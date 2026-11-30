@@ -126,6 +126,8 @@ export const agentGroups = pgTable(
     leadUserId: text().references(() => users.id, { onDelete: "set null" }),
     /** Who covers for the lead. */
     backupUserId: text().references(() => users.id, { onDelete: "set null" }),
+    /** Standing instructions shared by all agents in this group (docs/adr/doug-0086-common-agent-instructions.md). */
+    instructions: text().notNull().default(""),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index().on(t.orgId, t.position)],
@@ -155,6 +157,8 @@ export const agents = pgTable(
     role: text().notNull().default(""),
     /** Standing instructions, part of the system prompt. */
     instructions: text().notNull().default(""),
+    /** Opt out of workspace-wide common instructions (`organization_settings.common_instructions`). */
+    skipCommonInstructions: boolean().notNull().default(false),
     /**
      * The Doug team's template it runs with (`agents/<handle>.md`), or null. Its text is read by the server only when
      * it builds a prompt and is never stored here: `instructions` holds only the workspace's own additions
@@ -586,6 +590,8 @@ export const organizationSettings = pgTable("organization_settings", {
    * may cost, in cents, and only for an item a person already approved at a price no higher. Null: every purchase asks.
    */
   purchaseLimitCents: integer(),
+  /** Standing instructions inherited by every agent in the workspace (docs/adr/doug-0086-common-agent-instructions.md). */
+  commonInstructions: text().notNull().default(""),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

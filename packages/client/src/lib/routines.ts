@@ -1,5 +1,14 @@
-import type { AgentMailbox, Routine, RoutineHookOutcome, ScopeGrant } from "../api/types";
+import type { TFunction } from "i18next";
+import type { AgentMailbox, BrainKind, Model, Routine, RoutineHookOutcome, ScopeGrant } from "../api/types";
 import { clockHour } from "./format";
+import { planLabel } from "./no-ai";
+import { apiModelName } from "./providers";
+
+const compactModelName = (name: string) =>
+  name
+    .replace(/^Claude\s+/i, "")
+    .replace(/-\d{8}$/, "")
+    .trim();
 
 /** A plain reminder the agent posted (`meta.reminder`): shown as the agent's message with a "Reminder" label. */
 export const isReminderMessage = (meta: Record<string, unknown> | undefined) => meta?.reminder === true;
@@ -328,3 +337,52 @@ export const mailboxReader = (levels: AgentMailbox[]) => (accountId: string) =>
 /** Whether the agent reads a connection's tools, from its grants (a custom connection's `custom:<id>:read`). */
 export const connectionReader = (grants: ScopeGrant[]) => (connectionId: string) =>
   grants.some((g) => g.connectionId === connectionId && g.scope === `custom:${connectionId}:read`);
+
+function planChoiceOfKind(kind: BrainKind) {
+  switch (kind) {
+    case "claude_code":
+      return "claude" as const;
+    case "codex":
+      return "chatgpt" as const;
+    case "cursor":
+      return "cursor" as const;
+    case "opencode":
+      return "zen" as const;
+    case "grok":
+      return "grok" as const;
+    case "antigravity":
+      return "gemini" as const;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Concise summary of a routine's effective AI (`RoutineView.brain`), for list badges, routine strips and headers
+ * (`docs/adr/doug-0085-routine-brain.md`). Returns `null` when the routine has no custom AI override (`!brain.own`)
+ * and `onlyOwn` is true.
+ */
+export function routineBrainSummary(
+  t: TFunction,
+  brain: Routine["brain"] | null | undefined,
+  models: readonly Model[] = [],
+  options: { onlyOwn?: boolean } = {},
+): { own: boolean; label: string; kind: BrainKind } | null {
+  if (!brain) return null;
+  const own = Boolean(brain.own);
+  if (options.onlyOwn && !own) return null;
+  if (brain.kind === "model") {
+    const modelId = brain.model ?? "auto";
+    const found = models.find((m) => m.id === modelId);
+    const label = compactModelName(apiModelName(t, modelId, found?.label, undefined));
+    return { own, label, kind: "model" };
+  }
+  const plan = planChoiceOfKind(brain.kind);
+  const planText = plan ? planLabel(t, plan) : brain.kind;
+  const modelText = brain.model && brain.model !== "auto" ? compactModelName(brain.model) : null;
+  return {
+    own,
+    label: modelText ? `${planText} · ${modelText}` : planText,
+    kind: brain.kind,
+  };
+}

@@ -1419,6 +1419,13 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "kanban_card_activity_board" ON "kanban_card_activity" ("org_id", "board_id", "created_at")`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "crm_contact_id" uuid REFERENCES "crm_contacts"("id") ON DELETE set null`,
   `CREATE INDEX IF NOT EXISTS "whatsapp_chats_crm_contact" ON "whatsapp_chats" ("org_id", "crm_contact_id")`,
+  // A routine's own AI when it isn't its agent's (docs/adr/doug-0085-routine-brain.md): kept outside `target`, which
+  // `syncWidgetRoutine` rewrites whole.
+  `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "brain" jsonb`,
+  // Common instructions across all agents and agent groups (docs/adr/doug-0086-common-agent-instructions.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "common_instructions" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "agent_groups" ADD COLUMN IF NOT EXISTS "instructions" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "skip_common_instructions" boolean NOT NULL DEFAULT false`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

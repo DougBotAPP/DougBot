@@ -18,6 +18,8 @@ import type {
   Actor,
   ApiClient,
   ApiRule,
+  BrainEffortSetting,
+  BrainKind,
   CalendarEvent,
   CalendarProposal,
   Issue,
@@ -27,6 +29,8 @@ import type {
   IssueProjectRef,
   IssueStatus,
   Routine,
+  RoutineBrain,
+  RoutineBrainInput,
   RoutineHook,
   RoutineRun,
   RuleInfo,
@@ -87,6 +91,69 @@ const hookOf = (s: { hooks: Map<string, RoutineHook> }, routineId: string) => {
   s.hooks.set(routineId, hook);
   return hook;
 };
+
+function applyMockRoutineBrain(
+  agent: { model: string; brain?: { kind: BrainKind; model: string | null } } | undefined,
+  input: RoutineBrainInput,
+): Routine["brain"] {
+  const kind: BrainKind = input.brain?.brain ?? (input.model !== undefined ? "model" : (agent?.brain?.kind ?? "model"));
+  const model =
+    kind === "model"
+      ? (input.model ?? agent?.model ?? "claude-haiku-5-5")
+      : (input.brain?.model ?? agent?.brain?.model ?? null);
+  const effort: BrainEffortSetting | null = input.brain?.effort ?? null;
+  return { kind, machineName: null, own: true, model, effort };
+}
+
+function mockRoutineBrainView(
+  r: Routine,
+  agent: { id: string; model: string; brain?: { kind: BrainKind; model: string | null } } | undefined,
+): RoutineBrain {
+  const kind: BrainKind = r.brain.kind;
+  const apiModel =
+    kind === "model" ? (r.brain.model ?? agent?.model ?? "claude-sonnet-5-5") : (agent?.model ?? "claude-sonnet-5-5");
+  const planModel = kind === "model" ? null : (r.brain.model ?? agent?.brain?.model ?? null);
+  return {
+    agentId: r.agentId,
+    brain: kind,
+    model: planModel,
+    effectiveModel: planModel,
+    computer: null,
+    options: [
+      { kind: "model", available: true, models: [], defaultModel: null },
+      {
+        kind: "claude_code",
+        available: true,
+        models: [
+          { value: "sonnet", label: "Sonnet" },
+          { value: "haiku", label: "Haiku" },
+        ],
+        defaultModel: "sonnet",
+      },
+    ],
+    machines: [],
+    canEdit: r.canManage,
+    account: null,
+    accountPinned: false,
+    effort: r.brain.effort ?? null,
+    speed: "standard",
+    contextTokens: null,
+    accounts: [],
+    canManageAccounts: false,
+    accountsSupported: false,
+    onlyOwner: false,
+    canUsePlans: true,
+    canUseOthersPlans: true,
+    ownSignIn: false,
+    ownUsage: {},
+    autonomy: "always",
+    keys: [{ id: "cred-mock", provider: "anthropic" }],
+    own: Boolean(r.brain.own),
+    apiModel,
+    fullAccess: true,
+    line: { kind, model: planModel },
+  };
+}
 
 /** What a new routine carries besides what it was made with (ADR 0053: state, week, where it runs). */
 const routineDefaults = (): Pick<
@@ -879,10 +946,11 @@ export function createMockPlanning(
           trigger.url = hookOf(s, id).url;
           hookOf(s, id).methods = trigger.methods;
         }
+        const agent = agents.find((a) => a.id === input.agentId);
         const r: Routine = {
           ...routineDefaults(),
           id,
-          name: input.name?.trim() || `Rotina de ${agents.find((a) => a.id === input.agentId)?.name ?? "agente"}`,
+          name: input.name?.trim() || `Rotina de ${agent?.name ?? "agente"}`,
           agentId: input.agentId,
           prompt: input.prompt,
           target: input.target,
@@ -892,6 +960,11 @@ export function createMockPlanning(
           createdAt: ctx.now().toISOString(),
           access: "act",
           report: input.report ?? "when_new",
+          ...(input.brain
+            ? {
+                brain: applyMockRoutineBrain(agent, input.brain),
+              }
+            : {}),
         };
         s.routines.push(r);
         return clone(r);
@@ -901,10 +974,18 @@ export function createMockPlanning(
         const r = await findRoutine(orgId, id);
         if (patch.name !== undefined) r.name = patch.name;
         if (patch.prompt !== undefined) r.prompt = patch.prompt;
-        if (patch.agentId !== undefined) r.agentId = patch.agentId;
+        if (patch.agentId !== undefined && patch.agentId !== r.agentId) {
+          r.agentId = patch.agentId;
+          if (patch.brain === undefined) r.brain = { kind: "model", machineName: null };
+        }
         if (patch.target !== undefined) r.target = patch.target;
         if (patch.report !== undefined) r.report = patch.report;
         if (patch.ownActions !== undefined) r.ownActions = patch.ownActions;
+        if (patch.brain !== undefined) {
+          const agent = (await ctx.lookup.agents(orgId)).find((a) => a.id === r.agentId);
+          r.brain =
+            patch.brain === null ? { kind: "model", machineName: null } : applyMockRoutineBrain(agent, patch.brain);
+        }
         if (patch.active !== undefined) setActive(r, patch.active);
         if (patch.trigger?.type === "schedule") r.trigger = scheduleOf(patch.trigger);
         else if (patch.trigger?.type === "once")
@@ -1051,6 +1132,25 @@ export function createMockPlanning(
       addWebhookToRepo: async (orgId, repo) => {
         record("routines.addWebhookToRepo", repo);
         return clone(webhookOf(await store(orgId), "github"));
+      },
+      brain: async (orgId, id) => {
+        const r = await findRoutine(orgId, id);
+        const agent = (await ctx.lookup.agents(orgId)).find((a) => a.id === r.agentId);
+        return clone(mockRoutineBrainView(r, agent));
+      },
+      setBrain: async (orgId, id, input) => {
+        record("routines.setBrain", id, input);
+        const r = await findRoutine(orgId, id);
+        const agent = (await ctx.lookup.agents(orgId)).find((a) => a.id === r.agentId);
+        r.brain = applyMockRoutineBrain(agent, input);
+        return clone(mockRoutineBrainView(r, agent));
+      },
+      clearBrain: async (orgId, id) => {
+        record("routines.clearBrain", id);
+        const r = await findRoutine(orgId, id);
+        const agent = (await ctx.lookup.agents(orgId)).find((a) => a.id === r.agentId);
+        r.brain = { kind: "model", machineName: null };
+        return clone(mockRoutineBrainView(r, agent));
       },
     },
     calendar: {

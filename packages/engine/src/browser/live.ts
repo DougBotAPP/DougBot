@@ -18,6 +18,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { type MachineHub, MachineRequestError } from "../machine-hub";
 import { getMachineById, machineOnline } from "../machines";
 import { isRightHand } from "../right-hand";
+import { viewerSeat } from "../right-hand-seats";
 import type { ClaimedStream, StreamSocket } from "../streams";
 import {
   agentBrowserLink,
@@ -1263,6 +1264,43 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
           await streamsAgain();
         }
       })();
+    },
+
+    /**
+     * Inspects the DOM element at viewport coordinates `(x, y)` in the agent's browser
+     * (docs/adr/doug-0087-browser-annotation-mode.md). Requires viewing access and refuses when another person
+     * currently holds private control of the browser. Runs outside the daemon lock via direct CDP `Runtime.evaluate`.
+     */
+    async inspect(userId: string, orgId: string, agentId: string, point: { x: number; y: number }, shared = false) {
+      await requireBrowserAccess(deps.db, userId, orgId, agentId, undefined, "browser", shared);
+      if (!(await agentUsesScreen(deps.db, orgId, agentId))) {
+        throw new ForbiddenError("This agent can't use its browser");
+      }
+      const state = live.get(agentId);
+      if (state && hiddenFrom(state, userId)) {
+        throw new ForbiddenError("Someone else is in control of this browser", "browser.hidden");
+      }
+      const open = await openHandoffOf(deps.db, orgId, agentId, "browser", viewerSeat({ userId, shared }));
+      if (open && open.status === "active" && open.controllerUserId && open.controllerUserId !== userId) {
+        throw new ForbiddenError("Someone else is in control of this browser", "browser.hidden");
+      }
+      const machineId = await browserMachineOf(deps.db, orgId, agentId);
+      if (!machineId) throw new ValidationError("This agent has no computer");
+      const agent = await getAgentCached(deps.db, orgId, agentId);
+      if (!agent) throw new NotFoundError("Agent not found");
+      const scope: AgentScope = { id: agentId, handle: agent.handle, ...(agent.name ? { name: agent.name } : {}) };
+      try {
+        return await deps.hub.call<"browser.inspect">(
+          machineId,
+          { op: "browser.inspect", agent: scope, x: point.x, y: point.y },
+          { timeoutMs: 8_000 },
+        );
+      } catch (error) {
+        if (error instanceof MachineRequestError && error.code === "browser_closed") {
+          throw new ValidationError("The agent's browser isn't open", "browser.closed");
+        }
+        throw error;
+      }
     },
 
     /**

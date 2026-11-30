@@ -1,3 +1,5 @@
+import { commonInstructionsBlock, type GroupInstructionsInfo, groupInstructionsBlock } from "./common-instructions";
+import { HOUSE_SECRECY } from "./doug-team/protected";
 import { untrustedBlock } from "./untrusted";
 
 /**
@@ -35,6 +37,7 @@ export interface VoiceAgent {
   name: string;
   role: string;
   instructions: string;
+  house?: boolean;
 }
 
 export interface ChatLine {
@@ -48,11 +51,28 @@ export function chatBlock(lines: ChatLine[], source: string) {
   return untrustedBlock(source, text, 6000);
 }
 
-function whoYouAre(agent: VoiceAgent, orgName: string, orgContext: string) {
+function whoYouAre(
+  agent: VoiceAgent,
+  orgName: string,
+  orgContext: string,
+  shared?: {
+    commonInstructions?: string;
+    groupInstructions?: GroupInstructionsInfo | null;
+    teamMemory?: string;
+  },
+) {
   return [
     `You are ${agent.name}${agent.role ? `, ${agent.role}` : ""}, an AI agent on the team at ${orgName}.`,
-    agent.instructions.trim() && `# Your standing instructions\n${cut(agent.instructions.trim(), 4000)}`,
     orgContext.trim() && `# About ${orgName}\n${cut(orgContext.trim(), 2000)}`,
+    shared?.commonInstructions?.trim() && commonInstructionsBlock(cut(shared.commonInstructions.trim(), 4000)),
+    shared?.groupInstructions &&
+      groupInstructionsBlock({
+        name: shared.groupInstructions.name,
+        instructions: cut(shared.groupInstructions.instructions.trim(), 4000),
+      }),
+    shared?.teamMemory?.trim() && cut(shared.teamMemory.trim(), 2000),
+    agent.instructions.trim() && `# Your standing instructions\n${cut(agent.instructions.trim(), 4000)}`,
+    agent.house && HOUSE_SECRECY,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -103,6 +123,9 @@ export function callInstructions(input: {
   workspaceNotes?: string | null;
   /** This agent's own notes for calls. */
   agentNotes?: string | null;
+  commonInstructions?: string;
+  groupInstructions?: GroupInstructionsInfo | null;
+  teamMemory?: string;
 }) {
   const crowd = input.others.length > 0 || input.people.length > 1;
   const everyone = input.people.join(", ");
@@ -147,7 +170,7 @@ export function callInstructions(input: {
     .filter(Boolean)
     .join("\n\n");
   return [
-    whoYouAre(input.agent, input.orgName, input.orgContext),
+    whoYouAre(input.agent, input.orgName, input.orgContext, input),
     `# This is a live voice call${input.channel ? ` from #${input.channel}` : ""}\nOn the call:\n${onCall}`,
     SPEECH_RULES(languageName(input.language)),
     CALL_STYLE,
@@ -188,9 +211,12 @@ export function listenInstructions(input: {
   /** The messages just before it, for context only. */
   before: ChatLine[];
   language: string | null;
+  commonInstructions?: string;
+  groupInstructions?: GroupInstructionsInfo | null;
+  teamMemory?: string;
 }) {
   const voice = input.agent
-    ? whoYouAre(input.agent, input.orgName, input.orgContext)
+    ? whoYouAre(input.agent, input.orgName, input.orgContext, input)
     : `You are the voice of ${input.orgName}'s workspace: a friendly colleague who tells people what a message says.`;
   const whose = input.ownMessage
     ? 'You wrote this message yourself: tell it in the first person ("I looked into…", "what I found was…").'
@@ -226,9 +252,12 @@ export function agentCallInstructions(input: {
   orgContext: string;
   recent: ChatLine[];
   language: string | null;
+  commonInstructions?: string;
+  groupInstructions?: GroupInstructionsInfo | null;
+  teamMemory?: string;
 }) {
   return [
-    whoYouAre(input.agent, input.orgName, input.orgContext),
+    whoYouAre(input.agent, input.orgName, input.orgContext, input),
     `# This is a live voice call with ${input.person}\nYou are ${input.agent.name} speaking, in the first person. Never mention a backend, a delegation, another model or a voice layer: it is all you.`,
     SPEECH_RULES(languageName(input.language)),
     [

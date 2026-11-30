@@ -13,6 +13,7 @@ import type { DashboardsApi } from "../dashboards/api";
 import type { KanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { OnboardingStepId } from "../lib/onboarding";
+import type { PageAnnotation, PageRef, PageViewport } from "../lib/page-ref";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
 import type { Seat } from "../lib/seat";
 import type { TeamWeekAct } from "../lib/team-week";
@@ -157,6 +158,7 @@ import type {
   CliInstall,
   CodeSent,
   CommandApproval,
+  CommonInstructions,
   CompanyRequest,
   CompanyRequestInvite,
   CompanyRequestPage,
@@ -379,6 +381,8 @@ import type {
   RondaSchedule,
   RosterMember,
   Routine,
+  RoutineBrain,
+  RoutineBrainInput,
   RoutineHook,
   RoutineInput,
   RoutinePatch,
@@ -905,6 +909,10 @@ export interface ApiClient {
     instinct(orgId: string): Promise<InstinctMode>;
     /** Owners and administrators: turns instinct mode on or off. */
     setInstinct(orgId: string, input: { on?: boolean; purchaseLimitCents?: number | null }): Promise<InstinctMode>;
+    /** Standing instructions shared across every agent in the workspace. */
+    commonInstructions(orgId: string): Promise<CommonInstructions>;
+    /** Updates workspace-wide common instructions (`configure` or `manage_agents`). */
+    setCommonInstructions(orgId: string, instructions: string): Promise<CommonInstructions>;
     overview(orgId: string): Promise<OrgOverview>;
     /** Members with presence. */
     people(orgId: string): Promise<Person[]>;
@@ -975,7 +983,7 @@ export interface ApiClient {
     /** After the other groups, with `agentIds` in it in that order (out of any group they were in). */
     create(
       orgId: string,
-      input: { name: string; agentIds?: string[]; color?: string; icon?: string },
+      input: { name: string; agentIds?: string[]; color?: string; icon?: string; instructions?: string },
     ): Promise<AgentGroup[]>;
     /** Renames it, or moves it among the groups (`index`). */
     update(orgId: string, groupId: string, patch: AgentGroupPatch): Promise<AgentGroup[]>;
@@ -1308,11 +1316,11 @@ export interface ApiClient {
          */
         liveRef?: LiveRefInput;
         /**
-         * The web page open beside the conversation, read by the browser extension
-         * (docs/adr/doug-0078-browser-extension.md). The server stores `meta.page`; 400 `message.page` for an address
-         * that isn't http or https.
+         * The web page open beside the conversation (docs/adr/doug-0078-browser-extension.md) or annotated visually
+         * (docs/adr/doug-0087-browser-annotation-mode.md). The server stores `meta.page`; 400 `message.page` for an
+         * address that isn't http or https.
          */
-        page?: { url: string; title?: string; selection?: string; text?: string };
+        page?: Omit<PageRef, "title"> & { title?: string };
       },
     ): Promise<Message>;
     reactions(orgId: string, messageId: string): Promise<ReactionCount[]>;
@@ -1697,6 +1705,8 @@ export interface ApiClient {
     listTeam(orgId: string): Promise<Memory[]>;
     /** Tornar do time (ADR 0167): an agent's memory becomes the team's; its copies are archived. */
     makeTeam(orgId: string, memoryId: string): Promise<Memory>;
+    /** Adds a workspace-wide team rule directly (`kind: "preference"`). */
+    addTeam(orgId: string, content: string): Promise<void>;
     edit(orgId: string, memoryId: string, text: string): Promise<Memory>;
     setPinned(orgId: string, memoryId: string, pinned: boolean): Promise<Memory>;
     setArchived(orgId: string, memoryId: string, archived: boolean): Promise<Memory>;
@@ -2178,6 +2188,12 @@ export interface ApiClient {
     setWebhookSecret(orgId: string, provider: WebhookProvider, secret: string): Promise<WebhookSetup>;
     /** Adds the GitHub webhook to a repository (`owner/name`) with the workspace's GitHub access. */
     addWebhookToRepo(orgId: string, repo: string): Promise<WebhookSetup>;
+    /** What thinks on this routine: its own AI, or its agent's (`docs/adr/doug-0085-routine-brain.md`). */
+    brain(orgId: string, id: string): Promise<RoutineBrain>;
+    /** Sets an AI of its own for this routine's runs. */
+    setBrain(orgId: string, id: string, input: RoutineBrainInput): Promise<RoutineBrain>;
+    /** Restores the agent's own AI for this routine. */
+    clearBrain(orgId: string, id: string): Promise<RoutineBrain>;
   };
   /** The org wiki: pages in folders, `[[links]]`, backlinks, history and the graph. */
   wiki: {
@@ -2638,6 +2654,22 @@ export interface ApiClient {
      * stay), and every live view gets it again. Resolves once it closed. Only who may drive it (403 otherwise).
      */
     restart(orgId: string, agentId: string): Promise<void>;
+    /**
+     * Visual annotation mode (docs/adr/doug-0087-browser-annotation-mode.md): read-only DOM + framework inspection
+     * at viewport coordinates `(x, y)` in the agent's browser.
+     */
+    inspect?(
+      orgId: string,
+      agentId: string,
+      point: { x: number; y: number },
+      seat?: Seat,
+    ): Promise<{
+      found: boolean;
+      url?: string;
+      title?: string;
+      viewport?: PageViewport;
+      element?: Omit<PageAnnotation, "index" | "note">;
+    }>;
   };
   /**
    * Browser profiles (ADR 0110): named, shared logins on one computer. Everyone sees the list; creating, choosing

@@ -353,6 +353,7 @@ export interface FakeState {
   /** Whether the workspace is a separate operation (ADR doug-0035); absent: off, the owner may change it. */
   separateOperation?: SeparateOperation;
   instinct?: { on: boolean; canEdit: boolean; purchaseLimitCents?: number | null };
+  commonInstructions?: { instructions: string; canEdit: boolean };
   /** What the organization's GitHub reaches (`githubApp.repositories`); unset = not connected. */
   githubRepos?: GitHubRepositories;
   /** The GitHub connection whose token GitHub no longer takes (its id): skills from private links say so. */
@@ -2424,6 +2425,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         state.instinct = { ...now, ...input };
         return structuredClone({ purchaseLimitCents: null, ...state.instinct });
       },
+      commonInstructions: async () => structuredClone(state.commonInstructions ?? { instructions: "", canEdit: true }),
+      setCommonInstructions: async (orgId, instructions) => {
+        log("orgs.setCommonInstructions", orgId, instructions);
+        state.commonInstructions = {
+          instructions: instructions.trim(),
+          canEdit: state.commonInstructions?.canEdit ?? true,
+        };
+        return structuredClone(state.commonInstructions);
+      },
       setApprovalsLevel: async (orgId, { level, everyAgent }) => {
         log("orgs.setApprovalsLevel", orgId, { level, everyAgent });
         // As the backend: agents that follow the workspace take it, or every agent, their own choices cleared.
@@ -4322,6 +4332,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (!m) throw new ApiError(404, "not_found", "Memory not found");
         m.agentId = "";
         return m;
+      },
+      addTeam: async (orgId, content) => {
+        log("memory.addTeam", orgId, content);
       },
       revert: async (orgId, id) => {
         log("memory.revert", orgId, id);

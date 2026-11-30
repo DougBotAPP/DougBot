@@ -1,5 +1,6 @@
 import { SCREEN_KINDS } from "@dougbot/adapters";
 import {
+  ANNOTATION_FRAMEWORKS,
   cancelHandoff,
   claimHandoff,
   finishHandoff,
@@ -295,6 +296,84 @@ export function browserRoutes(deps: AppDeps) {
       const to = pageTarget(c.req.valid("json"));
       await openPageInControl(handoffDeps, deps.extras?.sandbox?.machines?.hub, c.get("user").id, orgId, agentId, to);
       return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/agents/{agentId}/browser/inspect",
+      tags,
+      security,
+      summary: "Inspect the DOM element at viewport coordinates (x, y) in the agent's browser for visual annotation",
+      description:
+        "Read-only CDP inspection outside the daemon lock (docs/adr/doug-0087-browser-annotation-mode.md). Refuses while another person holds private control (`browser.hidden`). Never returns password or sensitive input values.",
+      request: {
+        params: AgentParams,
+        query: SeatQuery,
+        body: body(
+          z.object({
+            x: z.number().finite().min(0).max(100_000),
+            y: z.number().finite().min(0).max(100_000),
+          }),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            found: z.boolean(),
+            url: z.string().optional(),
+            title: z.string().optional(),
+            viewport: z
+              .object({
+                width: z.number(),
+                height: z.number(),
+                dpr: z.number().optional(),
+              })
+              .optional(),
+            element: z
+              .object({
+                tag: z.string(),
+                id: z.string().optional(),
+                classes: z.array(z.string()).optional(),
+                role: z.string().optional(),
+                accessibleName: z.string().optional(),
+                dataTestId: z.string().optional(),
+                selector: z.string(),
+                ancestorChain: z.array(z.string()).optional(),
+                text: z.string().optional(),
+                outerHtmlSnippet: z.string().optional(),
+                rect: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
+                styles: z.record(z.string(), z.string()).optional(),
+                framework: z
+                  .object({
+                    kind: z.enum(ANNOTATION_FRAMEWORKS).optional(),
+                    component: z.string().optional(),
+                    ancestors: z.array(z.string()).optional(),
+                    source: z
+                      .object({
+                        file: z.string(),
+                        line: z.number().optional(),
+                        col: z.number().optional(),
+                      })
+                      .optional(),
+                  })
+                  .optional(),
+              })
+              .optional(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      const { x, y } = c.req.valid("json");
+      const shared = c.req.valid("query").seat === SHARED_SEAT;
+      const live = deps.extras?.browserLive;
+      if (!live) throw new ValidationError("Connected computers are not available on this server");
+      const result = await live.inspect(c.get("user").id, orgId, agentId, { x, y }, shared);
+      return c.json(result, 200);
     },
   );
 

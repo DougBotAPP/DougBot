@@ -2,6 +2,7 @@ import type { Agent, AgentGroup } from "@dougbot/client";
 import { useAgentGroupAction, useRoles } from "@dougbot/client";
 import { groupOf, NO_GROUP } from "@dougbot/client/lib/agent-groups";
 import { errorText } from "@dougbot/client/lib/errors";
+import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import {
   Button,
   colorFace,
@@ -17,10 +18,13 @@ import {
   MenuItem,
   MenuRadioGroup,
   MenuSeparator,
+  overLimit,
+  Textarea,
 } from "@dougbot/ui";
 import { type DragEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useTextLimit } from "@/hooks/useTextLimit";
 import type { MenuEntry } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { MenuEntries } from "./DesktopMenus";
@@ -40,18 +44,30 @@ export function GroupNameDialog({ purpose, onClose }: { purpose: GroupDialogFor;
   const [name, setName] = useState(renaming?.name ?? "");
   const [color, setColor] = useState(renaming?.color ?? "graphite");
   const [icon, setIcon] = useState(renaming?.icon ?? "person");
+  const [instructions, setInstructions] = useState(renaming?.instructions ?? "");
+  const groupLimit = useTextLimit(FIELD_LIMITS.groupInstructions);
+  const tooLong = overLimit(instructions, groupLimit);
   const save = () => {
     const value = name.trim();
-    if (!value) return;
-    if (renaming && value === renaming.name && color === renaming.color && icon === renaming.icon) return onClose();
+    const cleanedInstructions = instructions.trim();
+    if (!value || tooLong) return;
+    if (
+      renaming &&
+      value === renaming.name &&
+      color === renaming.color &&
+      icon === renaming.icon &&
+      cleanedInstructions === (renaming.instructions ?? "")
+    )
+      return onClose();
     action.mutate(
       renaming
-        ? { type: "update", groupId: renaming.id, name: value, color, icon }
+        ? { type: "update", groupId: renaming.id, name: value, color, icon, instructions: cleanedInstructions }
         : {
             type: "create",
             name: value,
             color,
             icon,
+            instructions: cleanedInstructions || undefined,
             agentIds: purpose.mode === "create" ? purpose.agentIds : undefined,
           },
       { onSuccess: onClose },
@@ -119,6 +135,15 @@ export function GroupNameDialog({ purpose, onClose }: { purpose: GroupDialogFor;
                 </div>
               </div>
             )}
+            <Field label={t("agentGroups.instructionsLabel")} id="agent-group-instructions">
+              <Textarea
+                rows={4}
+                limit={groupLimit}
+                value={instructions}
+                onChange={(e) => setInstructions(e.target.value)}
+                placeholder={t("agentGroups.instructionsPlaceholder")}
+              />
+            </Field>
           </DialogBody>
         </Locked>
         <DialogFooter>
@@ -128,7 +153,7 @@ export function GroupNameDialog({ purpose, onClose }: { purpose: GroupDialogFor;
           <Button
             type="submit"
             variant="primary"
-            disabled={!name.trim() || action.isPending}
+            disabled={!name.trim() || tooLong || action.isPending}
             loading={action.isPending}
           >
             {renaming ? t("common.save") : t("agentGroups.create")}
