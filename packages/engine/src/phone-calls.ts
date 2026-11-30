@@ -4,7 +4,7 @@ import { and, type Database, eq, schema } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { recordAudit } from "./audit";
 import { runPerson } from "./authority";
-import { requireChannelAccess } from "./channels";
+import { channelHasAgent, requireChannelAccess } from "./channels";
 import { openSecret, sealSecret } from "./crypto";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { openPersonAgentDm } from "./dms";
@@ -561,9 +561,14 @@ export async function requestPhoneCall(
   }
   const agentId = await rightHandId(deps.db, orgId);
   if (!agentId) throw new ValidationError("This workspace has no Doug", "phone.no_doug");
-  const channelId = input.channelId
-    ? (await requireChannelAccess(deps.db, userId, orgId, input.channelId)).channel.id
-    : (await openPersonAgentDm(deps.db, orgId, userId, agentId)).id;
+  let channelId: string;
+  if (input.channelId) {
+    channelId = (await requireChannelAccess(deps.db, userId, orgId, input.channelId)).channel.id;
+    if (!(await channelHasAgent(deps.db, orgId, channelId)))
+      throw new ValidationError("Phone calls are only available in conversations with agents", "phone.no_agent");
+  } else {
+    channelId = (await openPersonAgentDm(deps.db, orgId, userId, agentId)).id;
+  }
   const [person] = await deps.db
     .select({ name: schema.users.name })
     .from(schema.users)

@@ -53,7 +53,7 @@ describe("a session started with the pencil opens empty (the owner's TestFlight 
 
   test("the conversation reads the rule in both places it draws its start, and the empty view is the faint logo alone", () => {
     const chat = src("features/chat/ChatScreen.tsx");
-    expect(chat).toContain("const fresh = !isThread && freshSession(session.view?.sessions ?? []);");
+    expect(chat).toContain("const fresh = controls.sessions && freshSession(session.view?.sessions ?? []);");
     expect(chat).toContain("const setupIntro = setupSteps && !fresh;");
     expect(chat).toContain('start === "fresh" ? (');
     expect(chat).toContain("dmAgent && introAtTop(start)");

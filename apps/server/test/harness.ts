@@ -298,6 +298,7 @@ export async function createTestServer(
         whatsappAgent: engine.whatsappAgent,
         live: engine.live,
         liveDeps: engine.liveDeps,
+        liveVoice: engine.liveVoice,
         phone: engine.phone,
         ...(options.googleSignIn ? { googleSignIn: options.googleSignIn } : {}),
       },

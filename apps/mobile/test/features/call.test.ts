@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { LiveVoiceRoom } from "@dougbot/client";
 import { callPress, elapsedText, levelsFromStats, phoneHostsOthers, tilesOf } from "../../src/features/call/logic";
+import { conversationControls } from "../../src/features/chat/logic";
 
 /** Voice calls in the phone app (docs/adr/doug-0006-live-voice.md, the phone app): the rules apart from WebRTC. */
 
@@ -82,5 +85,157 @@ describe("the conversation's call button", () => {
   test("the call this phone is on opens, a live one here joins", () => {
     expect(callPress({ ...base, inThisCall: true, live: true })).toBe("open");
     expect(callPress({ ...base, live: true, dmAgent: true, keyOk: false })).toBe("join");
+  });
+});
+
+describe("conversation controls: person-to-person calls stay, agent-only actions stay with agents", () => {
+  test("person DM keeps regular audio call, hides sessions, AI live voice, Doug phone calls and agent actions", () => {
+    expect(
+      conversationControls({
+        isThread: false,
+        dmType: "person",
+        dmAgentTalkable: false,
+        channelMember: false,
+        channelAgentCount: 0,
+        hasRightHand: true,
+      }),
+    ).toEqual({
+      hasAgents: false,
+      callable: true,
+      liveVoice: false,
+      phoneCall: false,
+      sessions: false,
+      agentActions: false,
+    });
+  });
+
+  test("channel without agents keeps regular audio call, hides sessions, AI live voice, phone calls and agent actions", () => {
+    expect(
+      conversationControls({
+        isThread: false,
+        dmType: null,
+        dmAgentTalkable: false,
+        channelMember: true,
+        channelAgentCount: 0,
+        hasRightHand: true,
+      }),
+    ).toEqual({
+      hasAgents: false,
+      callable: true,
+      liveVoice: false,
+      phoneCall: false,
+      sessions: false,
+      agentActions: false,
+    });
+  });
+
+  test("reachable agent DM enables sessions, AI live voice, Doug phone calls and agent actions", () => {
+    expect(
+      conversationControls({
+        isThread: false,
+        dmType: "agent",
+        dmAgentTalkable: true,
+        channelMember: false,
+        channelAgentCount: 0,
+        hasRightHand: true,
+      }),
+    ).toEqual({
+      hasAgents: true,
+      callable: true,
+      liveVoice: true,
+      phoneCall: true,
+      sessions: true,
+      agentActions: true,
+    });
+  });
+
+  test("locked agent DM hides call, sessions, phone calls and agent actions", () => {
+    expect(
+      conversationControls({
+        isThread: false,
+        dmType: "agent",
+        dmAgentTalkable: false,
+        channelMember: false,
+        channelAgentCount: 0,
+        hasRightHand: true,
+      }),
+    ).toEqual({
+      hasAgents: true,
+      callable: false,
+      liveVoice: false,
+      phoneCall: false,
+      sessions: false,
+      agentActions: false,
+    });
+  });
+
+  test("channel with agents enables live voice, sessions and agent actions; phone calls require Doug", () => {
+    expect(
+      conversationControls({
+        isThread: false,
+        dmType: null,
+        dmAgentTalkable: false,
+        channelMember: true,
+        channelAgentCount: 2,
+        hasRightHand: false,
+      }),
+    ).toEqual({
+      hasAgents: true,
+      callable: true,
+      liveVoice: true,
+      phoneCall: false,
+      sessions: true,
+      agentActions: true,
+    });
+  });
+
+  test("threads hide calls and sessions and keep agent actions only when agents are present", () => {
+    expect(
+      conversationControls({
+        isThread: true,
+        dmType: "person",
+        dmAgentTalkable: false,
+        channelMember: false,
+        channelAgentCount: 0,
+        hasRightHand: true,
+      }),
+    ).toEqual({
+      hasAgents: false,
+      callable: false,
+      liveVoice: false,
+      phoneCall: false,
+      sessions: false,
+      agentActions: false,
+    });
+    expect(
+      conversationControls({
+        isThread: true,
+        dmType: null,
+        dmAgentTalkable: false,
+        channelMember: true,
+        channelAgentCount: 1,
+        hasRightHand: true,
+      }),
+    ).toEqual({
+      hasAgents: true,
+      callable: false,
+      liveVoice: false,
+      phoneCall: false,
+      sessions: false,
+      agentActions: true,
+    });
+  });
+
+  test("ChatScreen and AllSheet gate sessions, phone calls and agent-only controls via conversationControls", () => {
+    const chatSrc = readFileSync(resolve(import.meta.dir, "../../src/features/chat/ChatScreen.tsx"), "utf8");
+    expect(chatSrc).toContain("conversationControls({");
+    expect(chatSrc).toContain("controls.sessions");
+    expect(chatSrc).toContain("controls.liveVoice");
+    expect(chatSrc).toContain("controls.phoneCall");
+    expect(chatSrc).toContain("controls.agentActions");
+    expect(chatSrc).toContain('icon: "handset" as const');
+
+    const allSrc = readFileSync(resolve(import.meta.dir, "../../src/features/chats/AllSheet.tsx"), "utf8");
+    expect(allSrc).toContain("conversation.agents !== false");
   });
 });

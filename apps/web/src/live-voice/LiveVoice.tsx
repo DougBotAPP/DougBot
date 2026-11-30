@@ -698,7 +698,11 @@ export function CallButton({
         disabled={inThisCall || Boolean(dmAgent && live.agentCall && live.agentCall.getState().phase !== "ended")}
         onClick={start}
       >
-        {variant === "composer" ? <Icon name="waveform" size={20} /> : <HandsetIcon />}
+        {variant === "composer" && (dmAgent || agents.length > 0) ? (
+          <Icon name="waveform" size={20} />
+        ) : (
+          <HandsetIcon />
+        )}
       </button>
       {needsKey && <NeedsKeyDialog name={dmAgent?.name ?? ""} onClose={() => setNeedsKey(false)} />}
       {picking && (

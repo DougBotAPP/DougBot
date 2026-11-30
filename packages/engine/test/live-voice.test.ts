@@ -15,6 +15,7 @@ import {
   type LiveVoiceDeps,
   leaveLiveRoom,
   liveVoiceView,
+  openDm,
   pickLiveHost,
   pickLiveSpeaker,
   removeLiveVoiceKey,
@@ -623,5 +624,58 @@ describe("a call with one agent (as the Nordus call)", () => {
     expect(speakable("## Pronto\n- um `item`\n```ts\ncode()\n```\nveja https://a.b/c")).toBe(
       "Pronto\num item\n (the code is in the chat) \nveja (the link is in the chat)",
     );
+  });
+
+  test("agent-only calls are refused on people and agentless conversations, while person-to-person rooms stay allowed", async () => {
+    f = await setup();
+    const d = deps(openai().fetch);
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const personDm = await openDm(f.db, f.owner.id, f.org.id, { userId: bia.id });
+    const peopleOnly = await createChannel(f.db, f.owner.id, f.org.id, { name: "bate-papo", visibility: "public" });
+
+    // Person-to-person audio calls (`agentIds: []`) work without any live-voice key.
+    const dmRoom = await joinLiveRoom(d, f.owner.id, f.org.id, personDm.id, { agentIds: [] });
+    expect(dmRoom.agentIds).toEqual([]);
+    expect(dmRoom.status).toBe("live");
+    await endLiveRoom(d, f.owner.id, f.org.id, dmRoom.id);
+
+    const chRoom = await joinLiveRoom(d, f.owner.id, f.org.id, peopleOnly.id, { agentIds: [] });
+    expect(chRoom.agentIds).toEqual([]);
+    await endLiveRoom(d, f.owner.id, f.org.id, chRoom.id);
+
+    // Agent-only calls are refused in person DMs, agentless channels, or when targeting a person ID.
+    await saveLiveVoiceKey(d, f.owner.id, f.org.id, KEY);
+    await expect(
+      startLiveSession(d, f.owner.id, f.org.id, {
+        kind: "agent",
+        agentId: bia.id,
+        channelId: personDm.id,
+      }),
+    ).rejects.toThrow("Agent not found");
+    await expect(
+      startLiveSession(d, f.owner.id, f.org.id, {
+        kind: "agent",
+        agentId: f.agent.id,
+        channelId: personDm.id,
+      }),
+    ).rejects.toMatchObject({ code: "live_voice.no_agent" });
+    await expect(
+      startLiveSession(d, f.owner.id, f.org.id, {
+        kind: "agent",
+        sdp: "v=0",
+        agentId: f.agent.id,
+        channelId: peopleOnly.id,
+      }),
+    ).rejects.toMatchObject({ code: "live_voice.no_agent" });
+
+    await expect(joinLiveRoom(d, f.owner.id, f.org.id, personDm.id, { agentIds: [f.agent.id] })).rejects.toMatchObject({
+      code: "live_room.no_agents",
+    });
+    await expect(
+      joinLiveRoom(d, f.owner.id, f.org.id, peopleOnly.id, { agentIds: [f.agent.id] }),
+    ).rejects.toMatchObject({ code: "live_room.no_agents" });
+    await expect(joinLiveRoom(d, f.owner.id, f.org.id, f.general.id, { agentIds: [bia.id] })).rejects.toMatchObject({
+      code: "live_room.not_agent",
+    });
   });
 });
