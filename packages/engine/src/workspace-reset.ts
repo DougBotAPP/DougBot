@@ -280,10 +280,14 @@ export const RESET_ERASES = [
   "video_reviews",
   "whatsapp_messages",
   "whatsapp_chats",
-  // The workspace's boards, Quadros (docs/adr/doug-0050-boards.md): work like its tasks and wiki, cards first.
+  // The workspace's boards, Quadros (docs/adr/doug-0050-boards.md) and internal CRM (docs/adr/doug-0088-flexible-crm-boards.md):
+  // children first, then boards, then contacts and companies.
+  "kanban_card_activity",
   "kanban_cards",
   "kanban_lists",
   "kanban_boards",
+  "crm_contacts",
+  "crm_companies",
 ] as const;
 
 /**

@@ -8388,6 +8388,30 @@
     "tiktok_videos_write": {
       "label": "동영상을 임시 보관함에 보내기",
       "description": "Drive 동영상을 크리에이터의 TikTok 임시 보관함에 보내 그곳에서 게시를 마칩니다. 업로드할 때마다 승인을 요청합니다."
+    },
+    "google_workspace_calendar_read": {
+      "label": "Google 캘린더 읽기",
+      "description": "캘린더 목록 보기, 일정 읽기 및 가능한 시간 확인을 수행합니다."
+    },
+    "google_workspace_calendar_write": {
+      "label": "Google 캘린더 관리",
+      "description": "일정을 만들고 수정하고 응답합니다. 외부 참석자 초대와 일정 삭제는 승인을 요청합니다."
+    },
+    "google_workspace_drive_read": {
+      "label": "Google Drive 읽기",
+      "description": "파일을 검색 및 나열하고 세부 정보를 보며 문서를 내보내거나 다운로드합니다."
+    },
+    "google_workspace_drive_write": {
+      "label": "Google Drive 관리",
+      "description": "문서 생성, 파일 수정 및 업로드, 폴더 생성, 파일 이동을 수행합니다. 공유와 휴지통 이동은 승인을 요청합니다."
+    },
+    "google_workspace_gmail_read": {
+      "label": "Gmail 읽기",
+      "description": "메시지를 나열 및 검색하고 대화 스레드와 라벨, 임시보관함을 봅니다."
+    },
+    "google_workspace_gmail_write": {
+      "label": "Gmail 쓰기",
+      "description": "임시보관함을 만들고 라벨을 정리하며 편지함 규칙에 따라 이메일을 보내거나 답장 및 전달합니다."
     }
   },
   "issues": {
@@ -14042,6 +14066,12 @@
       "tiktok_ads": {
         "1": "캠페인, 광고 그룹, 성과 보기",
         "2": "캠페인과 광고 만들기 및 조정"
+      },
+      "google_workspace": {
+        "1": "Google 캘린더 일정 읽기, 만들기 및 업데이트",
+        "2": "Google Drive 파일 검색, 읽기, 내보내기, 업로드 및 편집",
+        "3": "포함되어 에이전트별로 허용된 경우 Gmail 읽기, 초안 작성, 정리 및 답장",
+        "ask": "외부 초대, 일정 삭제, Drive 공유 및 이메일 전송 시 승인을 요청합니다"
       }
     },
     "connectedList": "연결됨",
@@ -14050,7 +14080,13 @@
     "reconnectAdds": "{{name}}을(를) 다시 연결하면 에이전트가 {{what}} 수도 있어요.",
     "sendsToo": "함께 보냄: <names/>. 바꾸려면 다시 연결을 사용하세요.",
     "adds": {
-      "github_project": "GitHub Projects를 쓸(보드를 읽고 카드를 옮길)"
+      "github_project": "GitHub Projects를 쓸(보드를 읽고 카드를 옮길)",
+      "google_workspace_https___www_googleapis_com_auth_calendar": "Google 캘린더 사용",
+      "google_workspace_https___www_googleapis_com_auth_drive": "Google Drive 사용",
+      "google_workspace_https___www_googleapis_com_auth_drive_file": "Google Drive 파일 만들기 및 편집",
+      "google_workspace_https___www_googleapis_com_auth_gmail_modify": "Gmail 읽기 및 정리",
+      "google_workspace_https___www_googleapis_com_auth_gmail_compose": "Gmail 초안 작성",
+      "google_workspace_https___www_googleapis_com_auth_gmail_send": "Gmail 이메일 보내기"
     },
     "toolsCount_other": "도구 {{count}}개",
     "active": "활성",
@@ -14191,9 +14227,25 @@
       "x": "내 X 계정의 게시물: 작성, 멘션 읽기, 검색.",
       "threads": "내 Threads 계정의 게시물과 답글.",
       "tiktok": "내 TikTok 프로필과 동영상, 임시 보관함에 보낸 동영상.",
-      "tiktok_ads": "TikTok 광고 캠페인, 광고 그룹, 광고와 그 성과."
+      "tiktok_ads": "TikTok 광고 캠페인, 광고 그룹, 광고와 그 성과.",
+      "google_workspace": "한 번의 직접 Google 로그인으로 Gmail, Google 캘린더, Google Drive를 사용합니다."
     },
-    "needsApp": "이 서버에는 아직 {{name}} 앱이 없습니다. 서버 운영자가 {{name}}에 앱을 등록하고 변수를 설정해야 합니다(docs/social-apps-checklist.md)."
+    "needsApp": "이 서버에는 아직 {{name}} 앱이 없습니다. 서버 운영자가 {{name}}에 앱을 등록하고 변수를 설정해야 합니다(docs/social-apps-checklist.md).",
+    "googleMigration": {
+      "title": "Google 직접 연결 사용 가능",
+      "description": "Composio 의 Gmail 및 Google 커넥터를 에이전트 규칙 변경 없이 Google Workspace 직접 연결로 전환할 수 있습니다.",
+      "action": "Google로 전환",
+      "done": "메일함이 Google Workspace 직접 연결로 전환되었습니다.",
+      "connectFirst": "기존 메일함을 전환하려면 먼저 Gmail이 포함된 Google Workspace를 연결하세요."
+    },
+    "googleGmailAccess": {
+      "title": "Gmail 액세스(캘린더 및 Drive와 분리됨)",
+      "hint": "Gmail은 기본적으로 비공개로 유지되며 모든 도구나 캘린더/Drive로 자동 활성화되지 않습니다.",
+      "none": "접근 불가",
+      "read": "읽기 전용",
+      "write": "읽기 및 쓰기",
+      "onlyOwner": "이 계정을 연결한 사람만 Gmail 액세스 권한을 부여할 수 있습니다."
+    }
   },
   "toolNames": {
     "order": "verb-last",
@@ -15067,7 +15119,36 @@
       "list_videos": "동영상 목록",
       "get_creator_info": "게시 옵션 보기",
       "get_post_status": "업로드 상태 보기",
-      "upload_draft": "임시 보관함에 보내기"
+      "upload_draft": "임시 보관함에 보내기",
+      "search": "메시지 검색",
+      "read": "메시지 읽기",
+      "get_attachment": "첨부파일 가져오기",
+      "create_draft": "초안 만들기",
+      "update_draft": "초안 수정",
+      "modify_labels": "라벨 정리",
+      "mark": "이메일 표시",
+      "send": "이메일 보내기",
+      "forward": "이메일 전달",
+      "trash": "휴지통으로 이동",
+      "calendar_list_calendars": "캘린더 목록",
+      "calendar_list_events": "일정 목록 보기",
+      "calendar_get_event": "일정 보기",
+      "calendar_freebusy": "가능 시간 확인",
+      "calendar_respond_event": "초대 응답",
+      "calendar_create_event": "일정 만들기",
+      "calendar_update_event": "일정 수정",
+      "calendar_delete_event": "일정 삭제",
+      "drive_search": "Drive 검색",
+      "drive_get_file": "파일 세부 정보 보기",
+      "drive_read_file": "파일 읽기 또는 다운로드",
+      "drive_list_comments": "댓글 목록 보기",
+      "drive_create_file": "파일 만들기 또는 업로드",
+      "drive_update_file": "파일 수정",
+      "drive_create_folder": "폴더 만들기",
+      "drive_move_file": "파일 이동",
+      "drive_comment": "댓글 달기",
+      "drive_share_file": "파일 공유",
+      "drive_trash_file": "파일을 휴지통으로 이동"
     }
   },
   "toolReview": {
@@ -15264,6 +15345,30 @@
     },
     "x": {
       "consent": "X 권한을 받은 에이전트는 이 계정에 스스로 게시합니다. 게시물 삭제는 먼저 묻고, 각 에이전트 페이지에서 할 수 있는 일을 좁힐 수 있습니다. X 계정은 한 번에 하나의 워크스페이스에서만 작동합니다."
+    },
+    "googleBundles": {
+      "title": "포함할 항목",
+      "help": "이 계정에서 에이전트가 사용할 수 있는 Google Workspace 앱을 선택하세요.",
+      "privacyGmail": "Gmail은 기본적으로 비공개로 유지되며 연결 후에도 에이전트별 권한 부여가 필요합니다.",
+      "pickOne": "Google Workspace 앱을 하나 이상 선택하세요.",
+      "bundles": {
+        "calendar": {
+          "label": "Google 캘린더",
+          "desc": "일정 읽기, 만들기 및 수정, 가능 시간 확인이 가능합니다."
+        },
+        "drive": {
+          "label": "Google Drive(전체 드라이브)",
+          "desc": "전체 Drive에서 파일을 검색, 읽기, 내보내기, 업로드 및 정리합니다."
+        },
+        "drive_file": {
+          "label": "Google Drive(만들거나 연 파일)",
+          "desc": "좁은 Drive 권한 범위: 이 연동으로 만들거나 연 파일만 접근합니다."
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "스레드 읽기, 초안 작성, 라벨 정리 및 규칙에 따른 이메일 전송을 수행합니다."
+        }
+      }
     }
   },
   "database": {

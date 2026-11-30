@@ -682,6 +682,7 @@ function HelpLine({
 /** "Dev está usando este Mac": its mouse and keys, or a browser and where it is. */
 function UseLine({ home, work }: { home: Home | undefined; work: NotchWork }) {
   const { t } = useTranslation();
+  const store = useStore();
   const agent = agentOf(home, work.agent ?? { id: "", name: t("desktop.notch.someAgent") });
   const computer = work.use === "computer";
   return (
@@ -691,7 +692,20 @@ function UseLine({ home, work }: { home: Home | undefined; work: NotchWork }) {
         <b>{t(computer ? "desktop.notch.usingComputer" : "desktop.notch.usingBrowser", { agent: agent.name })}</b>
         <small>{computer ? t("desktop.notch.computerHint") : work.where}</small>
       </span>
-      <Icon name={computer ? "computerMac" : "globe"} size={16} className="dk-notch__use" />
+      {work.macDesktop ? (
+        <Button
+          size="sm"
+          variant="danger"
+          onClick={(e) => {
+            e.stopPropagation();
+            void store.request(work.homeId, { type: "desktop.stop" }).catch(() => {});
+          }}
+        >
+          {t("desktop.notch.stop")}
+        </Button>
+      ) : (
+        <Icon name={computer ? "computerMac" : "globe"} size={16} className="dk-notch__use" />
+      )}
     </div>
   );
 }
@@ -713,6 +727,7 @@ function DoneLine({ home, done, row }: { home: Home | undefined; done: Done; row
 
 function WorkRow({ home, work, now }: { home: Home | undefined; work: NotchWork; now: number }) {
   const { t, i18n } = useTranslation();
+  const store = useStore();
   const agent = work.agent ? agentOf(home, work.agent) : null;
   const what = saidText(t, work, (iso) => clock(iso, i18n.language, new Date()));
   const color = normalizeAppearance(agent?.look).color;
@@ -739,7 +754,20 @@ function WorkRow({ home, work, now }: { home: Home | undefined; work: NotchWork;
           {work.command && <code className="dk-code-inline">{work.command}</code>}
         </small>
       </span>
-      {Number.isFinite(started) && <span className="dk-notch__clock">{elapsedClock(now - started)}</span>}
+      {work.macDesktop ? (
+        <Button
+          size="sm"
+          variant="danger"
+          onClick={(e) => {
+            e.stopPropagation();
+            void store.request(work.homeId, { type: "desktop.stop" }).catch(() => {});
+          }}
+        >
+          {t("desktop.notch.stop")}
+        </Button>
+      ) : (
+        Number.isFinite(started) && <span className="dk-notch__clock">{elapsedClock(now - started)}</span>
+      )}
     </div>
   );
 }

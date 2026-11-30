@@ -176,7 +176,7 @@ export async function rememberKinds(
   level: ApprovalsLevel,
 ): Promise<RememberedKind[]> {
   if (!authority || level !== "risky" || tool.scope.startsWith("mail:")) return [];
-  if (tool.rememberTarget && tool.connectionId) {
+  if (tool.rememberTarget) {
     const target = tool.rememberTarget(input);
     return target ? [{ tool: tool.name, actions: [target] }] : [];
   }
@@ -1165,7 +1165,7 @@ export function createToolGateway(deps: {
       outside = readsOutsideText(tool, output);
       // Team actions (ADR 0064): what a person approved and went out is the team's too. Not of a person's own
       // connection: the record is told to anyone's run on the agent.
-      if (isOutsideTool(tool) && !output.isError && !tool.ownerUserId) {
+      if (isOutsideTool(tool, approval.params) && !output.isError && !tool.ownerUserId) {
         await recordTeamAction(ctx.db, {
           orgId: ctx.orgId,
           agentId: ctx.agentId,
@@ -1442,7 +1442,7 @@ export function createToolGateway(deps: {
       }
       // Team actions (ADR 0064): an outside call repeated after the agent was told the team already did it
       // may say why (kept on the record); the tool never sees it.
-      const outside = isOutsideTool(tool);
+      const outside = isOutsideTool(tool, call.input);
       let repeatWhy: string | null = null;
       const schemaProps = tool.inputSchema.properties as Record<string, unknown> | undefined;
       if (outside && !asksPerson(tool, decision) && "why" in call.input && schemaProps?.why === undefined) {

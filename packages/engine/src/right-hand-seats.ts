@@ -3,6 +3,7 @@ import { and, type Database, desc, type Executor, eq, isNotNull, isNull, schema,
 import { getAgentCached, workspaceHomeId } from "./agents";
 import { fedByRoutine, runAuthorityById, UUID } from "./authority";
 import { BROWSER_SCOPE, DESKTOP_SCOPE } from "./browser/types";
+import { machineRule, mayUseDevice } from "./devices";
 import type { MachineCaller } from "./machine-hub";
 import { personBehindCall } from "./requester";
 import { isRightHand, isRightHandId, RIGHT_HAND, soleReader } from "./right-hand";
@@ -231,7 +232,7 @@ export async function seatLive(db: Executor, seatId: string): Promise<boolean> {
 }
 
 /** A computer as a seat's rules read it. */
-type SeatMachine = { id: string; orgId: string; name: string; system: boolean };
+type SeatMachine = { id: string; orgId: string; name: string; system: boolean; kind?: string };
 
 /**
  * Why the right hand has no seat: the workspace has no computer of its own (`no_home`), this one isn't it
@@ -241,7 +242,9 @@ export type SeatRefusal = "no_home" | "not_home" | "not_system" | "no_seat";
 
 /**
  * `userId`'s seat (or with `SHARED_SEAT` the shared one) on `machine` as a request's agent, or why there is none. The
- * one place a seat is given: only on the workspace's own computer, and only where each agent is its own OS user.
+ * one place a seat is given: on the workspace's own computer (where each agent is its own OS user), or on a connected
+ * personal computer (`kind === "connected"`, docs/adr/doug-0100-vps-to-mac-direct-bridge.md) strictly when `userId` is
+ * a real person (never `SHARED_SEAT`) approved by `mayUseDevice` for that machine.
  * `told`: tells the workspace's computers of a seat just made, which they list like an agent (its containers, its
  * desktop kept), before its first request. `make` off (reading a screen's state): a seat that doesn't exist yet is
  * not made, and its scope is null.
@@ -253,7 +256,25 @@ async function seatOn(
   machine: SeatMachine | null,
   told?: (orgId: string) => Promise<void>,
   make = true,
+  options: { runId?: string | null } = {},
 ): Promise<{ ok: true; scope: AgentScope | null } | { ok: false; reason: SeatRefusal; message: string }> {
+  // Connected personal computer (e.g. a person's Mac): allowed strictly for an authorized requester, never SHARED_SEAT.
+  if (machine && machine.orgId === agent.orgId && machine.kind === "connected") {
+    if (userId === SHARED_SEAT) return { ok: false, reason: "not_home", message: notHomeMessage(machine.name) };
+    const row = await (await machines()).getMachine(db, agent.orgId, machine.id);
+    if (row?.kind !== "connected") {
+      return { ok: false, reason: "not_home", message: notHomeMessage(machine.name) };
+    }
+    const allowed = await mayUseDevice(db, agent.orgId, userId, machineRule(row), {
+      runId: options.runId ?? null,
+    });
+    if (!allowed) return { ok: false, reason: "not_home", message: notHomeMessage(machine.name) };
+    const seat = await seatOf(db, agent.orgId, userId, make);
+    if (!seat) return make ? { ok: false, reason: "no_seat", message: NO_SEAT_MESSAGE } : { ok: true, scope: null };
+    if (seat.made) await told?.(agent.orgId);
+    const [person] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId));
+    return { ok: true, scope: seatScope(seat.id, agent, { userId, person: person?.name ?? null }) };
+  }
   const home = await workspaceHomeId(db, agent.orgId);
   if (!home || !machine || machine.orgId !== agent.orgId) {
     return { ok: false, reason: "no_home", message: NO_HOME_MESSAGE };
@@ -384,7 +405,7 @@ export async function toolMachineId(
  * every agent as one user.
  */
 export async function machineScope(
-  hub: Pick<MachineCaller, "status" | "agentsChanged">,
+  hub: Pick<MachineCaller, "status"> & Partial<Pick<MachineCaller, "agentsChanged">>,
   ctx: ScopeContext,
   machineId: string,
 ): Promise<AgentScope> {
@@ -392,23 +413,33 @@ export async function machineScope(
   if (!isRightHand(agent)) {
     return { id: ctx.agentId, handle: agent?.handle ?? "agent", ...(agent?.name ? { name: agent.name } : {}) };
   }
-  const owner =
-    agent && ctx.channelId
-      ? await runSeat({
-          ...ctx,
-          channelId: ctx.channelId,
-          runId: ctx.runId ?? "",
-          triggerMessageId: ctx.triggerMessageId ?? "",
-        })
-      : null;
-  if (!agent || !owner) throw new (await sandbox()).SandboxUnavailableError(noSeatMessage(agent ? ctx : {}));
   const status = await hub.status(machineId);
+  const connected = status?.kind === "connected";
+  const run = ctx.channelId
+    ? {
+        ...ctx,
+        channelId: ctx.channelId,
+        runId: UUID.test(ctx.runId ?? "") ? (ctx.runId as string) : "",
+        triggerMessageId: UUID.test(ctx.triggerMessageId ?? "") ? (ctx.triggerMessageId as string) : "",
+      }
+    : null;
+  // On a connected personal computer, only a verified person behind the call may act (never SHARED_SEAT or unasked runs).
+  const owner = agent && run ? (connected ? await personBehindCall(run) : await runSeat(run)) : null;
+  if (!agent || !owner) throw new (await sandbox()).SandboxUnavailableError(noSeatMessage(agent ? ctx : {}));
   const seat = await seatOn(
     ctx.db,
     agent,
     owner,
-    status && { id: machineId, orgId: status.orgId, name: status.name, system: status.mode === "system" },
+    status && {
+      id: machineId,
+      orgId: status.orgId,
+      name: status.name,
+      system: status.mode === "system",
+      kind: status.kind,
+    },
     async (orgId) => hub.agentsChanged?.(orgId),
+    true,
+    { runId: ctx.runId ?? null },
   );
   if (!seat.ok) throw new (await sandbox()).SandboxUnavailableError(seat.message);
   if (!seat.scope) throw new (await sandbox()).SandboxUnavailableError(NO_SEAT_MESSAGE);

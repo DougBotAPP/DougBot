@@ -1,5 +1,6 @@
 import { createCalibrationApi } from "../calibration/api";
 import type { ConversationSession, PhoneCall, PhoneCallReadiness, SessionMessages } from "../conversation/types";
+import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -474,6 +475,14 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         (await request<{ account: MailAccount }>(`${org(orgId)}/mail/accounts/imap`, { json: input })).account,
       connectComposio: (orgId, input) =>
         request<{ accountId: string; redirectUrl: string }>(`${org(orgId)}/mail/accounts/composio`, { json: input }),
+      startGoogle: (orgId, input = {}) =>
+        request<{ authorizeUrl: string }>(`${org(orgId)}/mail/accounts/google`, { json: input }),
+      migrateGoogle: async (orgId, accountId, connectionId) =>
+        (
+          await request<{ account: MailAccount }>(`${org(orgId)}/mail/accounts/${enc(accountId)}/migrate-google`, {
+            json: { connectionId },
+          })
+        ).account,
       update: async (orgId, accountId, input) =>
         (
           await request<{ account: MailAccount }>(`${org(orgId)}/mail/accounts/${enc(accountId)}`, {
@@ -1291,10 +1300,16 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         (await request<{ pills: SectorPill[] }>(`${org(orgId)}/agents/${enc(agentId)}/sector-pills`)).pills,
       showSectorCard: (orgId, agentId, sector) =>
         request<{ id: string }>(`${org(orgId)}/agents/${enc(agentId)}/sector-cards/${enc(sector)}`, { method: "POST" }),
-      setRonda: (orgId, agentId, schedule, timezone, model) =>
+      setRonda: (orgId, agentId, schedule, timezone, model, options) =>
         request<Ronda>(`${org(orgId)}/agents/${enc(agentId)}/ronda`, {
           method: "PUT",
-          json: { schedule, ...(timezone ? { timezone } : {}), ...(model !== undefined ? { model } : {}) },
+          json: {
+            schedule,
+            ...(timezone ? { timezone } : {}),
+            ...(model !== undefined ? { model } : {}),
+            ...(options?.level !== undefined ? { level: options.level } : {}),
+            ...(options?.sources !== undefined ? { sources: options.sources } : {}),
+          },
         }),
       importFromGithub: (orgId, url) =>
         request<{ files: { path: string; text: string }[]; skipped?: string[] }>(`${org(orgId)}/agent-imports/github`, {
@@ -2146,7 +2161,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<ThreadInfo>(`${org(orgId)}/threads/${enc(threadId)}/${action}`, { json: {} }),
     },
     dashboards: createDashboardsApi(request),
-    kanban: createKanbanApi(request),
+    kanban: createKanbanApi(request, files),
+    crm: createCrmApi(request, files),
     calibration: createCalibrationApi(request),
     media: {
       overview: (orgId) => request<MediaOverview>(`${org(orgId)}/media`),

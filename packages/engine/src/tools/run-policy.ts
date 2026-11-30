@@ -93,6 +93,7 @@ export type InternalArea =
   | "desktop"
   | "dashboards"
   | "kanban"
+  | "crm"
   | "vault"
   | "skills"
   | "media";
@@ -176,6 +177,11 @@ const ELSEWHERE = new Set([
   "portal_clients",
   // A message to someone outside, as a WhatsApp number (docs/adr/doug-0004-whatsapp-bridge.md).
   "whatsapp_send",
+  // Native macOS automation on a connected Mac (docs/adr/doug-0100-vps-to-mac-direct-bridge.md): interactive runs only.
+  "mac_open_app",
+  "mac_run_shortcut",
+  "mac_applescript",
+  "mac_clipboard",
 ]);
 
 /** Long work's tools (ADR 0121), on the run's own work: `self`. */
@@ -256,6 +262,10 @@ const READS = new Set([
   "list_dashboards",
   "list_boards",
   "read_board",
+  "get_board_card",
+  "search_board_cards",
+  "crm_search_contacts",
+  "crm_search_companies",
   "phone_screenshot",
   "phone_logs",
   "portal_board",
@@ -337,11 +347,17 @@ const INTERNAL_BY_NAME: Readonly<Record<string, InternalArea>> = {
   create_dashboard: "dashboards",
   create_widget: "dashboards",
   share_dashboard: "dashboards",
-  // The workspace's boards (docs/adr/doug-0050-boards.md): every member edits them, and nothing here deletes.
+  // The workspace's boards and internal CRM (docs/adr/doug-0050-boards.md, doug-0088): nothing here hard-deletes.
   create_board: "kanban",
+  update_board: "kanban",
   add_board_list: "kanban",
+  update_board_list: "kanban",
   save_board_card: "kanban",
+  archive_board_card: "kanban",
   comment_board_card: "kanban",
+  crm_save_contact: "crm",
+  crm_save_company: "crm",
+  crm_link_whatsapp: "crm",
   // Images and videos paid from the workspace's wallet (ADR doug-0011): the agent's monthly cap and its approval
   // threshold are the brakes, so a routine may make them like any Drive file.
   generate_image: "media",

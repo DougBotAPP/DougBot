@@ -8419,6 +8419,30 @@
     "tiktok_videos_write": {
       "label": "Kirim video ke draf",
       "description": "Kirim video Drive ke draf TikTok kreator, yang menyelesaikan postingannya di sana. Setiap unggahan meminta persetujuan."
+    },
+    "google_workspace_calendar_read": {
+      "label": "Baca Google Kalender",
+      "description": "Buat daftar kalender, baca acara, dan periksa ketersediaan waktu."
+    },
+    "google_workspace_calendar_write": {
+      "label": "Kelola Google Kalender",
+      "description": "Buat, perbarui, dan tanggapi acara. Mengundang peserta luar dan menghapus acara butuh persetujuan."
+    },
+    "google_workspace_drive_read": {
+      "label": "Baca Google Drive",
+      "description": "Cari dan daftar file, lihat detail, serta ekspor atau unduh dokumen."
+    },
+    "google_workspace_drive_write": {
+      "label": "Kelola Google Drive",
+      "description": "Buat dokumen, perbarui dan unggah file, buat folder, dan pindahkan file. Berbagi dan membuang ke sampah meminta persetujuan."
+    },
+    "google_workspace_gmail_read": {
+      "label": "Baca Gmail",
+      "description": "Daftar dan cari pesan, baca percakapan, serta lihat label dan draf."
+    },
+    "google_workspace_gmail_write": {
+      "label": "Tulis di Gmail",
+      "description": "Buat draf, atur label, dan kirim, balas, atau teruskan email sesuai aturan kotak surat."
     }
   },
   "issues": {
@@ -14102,6 +14126,12 @@
       "tiktok_ads": {
         "1": "Lihat kampanye, grup iklan, dan hasil",
         "2": "Buat dan sesuaikan kampanye dan iklan"
+      },
+      "google_workspace": {
+        "1": "Baca, buat, dan perbarui acara Google Kalender",
+        "2": "Cari, baca, ekspor, unggah, dan edit file Google Drive",
+        "3": "Baca, buat draf, atur, dan balas Gmail saat disertakan dan diaktifkan per agen",
+        "ask": "Mengundang pihak luar, menghapus acara, berbagi Drive, dan mengirim email meminta persetujuan"
       }
     },
     "connectedList": "Terhubung",
@@ -14110,7 +14140,13 @@
     "reconnectAdds": "Hubungkan ulang {{name}} agar agen juga bisa {{what}}.",
     "sendsToo": "Juga mengirim: <names/>. Untuk mengubahnya, pakai Hubungkan ulang.",
     "adds": {
-      "github_project": "memakai GitHub Projects (membaca papan dan memindahkan kartu)"
+      "github_project": "memakai GitHub Projects (membaca papan dan memindahkan kartu)",
+      "google_workspace_https___www_googleapis_com_auth_calendar": "menggunakan Google Kalender",
+      "google_workspace_https___www_googleapis_com_auth_drive": "menggunakan Google Drive",
+      "google_workspace_https___www_googleapis_com_auth_drive_file": "membuat dan mengedit file di Google Drive",
+      "google_workspace_https___www_googleapis_com_auth_gmail_modify": "membaca dan mengatur Gmail",
+      "google_workspace_https___www_googleapis_com_auth_gmail_compose": "membuat draf Gmail",
+      "google_workspace_https___www_googleapis_com_auth_gmail_send": "mengirim email melalui Gmail"
     },
     "toolsCount_other": "{{count}} alat",
     "active": "Aktif",
@@ -14251,9 +14287,25 @@
       "x": "Postingan di akun X Anda: menulis, membaca sebutan, dan mencari.",
       "threads": "Postingan dan balasan di akun Threads Anda.",
       "tiktok": "Profil dan video TikTok Anda, serta video yang dikirim ke draf Anda.",
-      "tiktok_ads": "Kampanye, grup iklan, dan iklan TikTok beserta hasilnya."
+      "tiktok_ads": "Kampanye, grup iklan, dan iklan TikTok beserta hasilnya.",
+      "google_workspace": "Gmail, Google Kalender, dan Google Drive dalam satu login langsung ke Google."
     },
-    "needsApp": "Server ini belum punya aplikasi {{name}}: pengelolanya mendaftarkan satu di {{name}} dan mengatur variabelnya (docs/social-apps-checklist.md)."
+    "needsApp": "Server ini belum punya aplikasi {{name}}: pengelolanya mendaftarkan satu di {{name}} dan mengatur variabelnya (docs/social-apps-checklist.md).",
+    "googleMigration": {
+      "title": "Koneksi langsung Google tersedia",
+      "description": "Kamu bisa mengalihkan Gmail dan konektor Google dari Composio ke Google Workspace langsung tanpa mengubah aturan agen.",
+      "action": "Pindah ke Google",
+      "done": "Kotak surat dialihkan ke Google Workspace langsung.",
+      "connectFirst": "Hubungkan Google Workspace dengan Gmail terlebih dahulu untuk mengalihkan kotak surat."
+    },
+    "googleGmailAccess": {
+      "title": "Akses Gmail (terpisah dari Kalender & Drive)",
+      "hint": "Gmail tetap privat secara default dan tidak pernah aktif lewat Semua alat atau Kalender/Drive.",
+      "none": "Tanpa akses",
+      "read": "Hanya baca",
+      "write": "Baca & tulis",
+      "onlyOwner": "Hanya pemilik yang menghubungkan akun ini yang dapat memberi akses Gmail."
+    }
   },
   "toolNames": {
     "order": "head-first",
@@ -15127,7 +15179,36 @@
       "list_videos": "Daftar video",
       "get_creator_info": "Lihat opsi posting",
       "get_post_status": "Lihat status unggahan",
-      "upload_draft": "Kirim ke draf"
+      "upload_draft": "Kirim ke draf",
+      "search": "Cari pesan",
+      "read": "Baca pesan",
+      "get_attachment": "Ambil lampiran",
+      "create_draft": "Buat draf",
+      "update_draft": "Perbarui draf",
+      "modify_labels": "Atur label",
+      "mark": "Tandai email",
+      "send": "Kirim email",
+      "forward": "Teruskan email",
+      "trash": "Pindah ke sampah",
+      "calendar_list_calendars": "Daftar kalender",
+      "calendar_list_events": "Daftar acara kalender",
+      "calendar_get_event": "Lihat acara kalender",
+      "calendar_freebusy": "Periksa waktu kosong",
+      "calendar_respond_event": "Tanggapi undangan",
+      "calendar_create_event": "Buat acara kalender",
+      "calendar_update_event": "Perbarui acara",
+      "calendar_delete_event": "Hapus acara kalender",
+      "drive_search": "Cari di Drive",
+      "drive_get_file": "Lihat detail file",
+      "drive_read_file": "Baca atau unduh file",
+      "drive_list_comments": "Daftar komentar",
+      "drive_create_file": "Buat atau unggah file",
+      "drive_update_file": "Perbarui file",
+      "drive_create_folder": "Buat folder",
+      "drive_move_file": "Pindahkan file",
+      "drive_comment": "Tambahkan komentar",
+      "drive_share_file": "Bagikan file",
+      "drive_trash_file": "Buang file ke sampah"
     }
   },
   "toolReview": {
@@ -15324,6 +15405,30 @@
     },
     "x": {
       "consent": "Agen yang diberi X memposting di akun ini sendiri. Menghapus postingan bertanya dulu, dan halaman tiap agen membatasi apa yang boleh dilakukannya. Satu akun X berfungsi di satu workspace dalam satu waktu."
+    },
+    "googleBundles": {
+      "title": "Apa yang disertakan",
+      "help": "Pilih aplikasi Google Workspace yang boleh digunakan agen pada akun ini.",
+      "privacyGmail": "Gmail tetap privat secara default dan masih butuh akses per agen setelah terhubung.",
+      "pickOne": "Pilih setidaknya satu aplikasi Google Workspace.",
+      "bundles": {
+        "calendar": {
+          "label": "Google Kalender",
+          "desc": "Baca jadwal, buat dan perbarui acara, serta cek ketersediaan."
+        },
+        "drive": {
+          "label": "Google Drive (seluruh Drive)",
+          "desc": "Cari, baca, ekspor, unggah, dan atur file di seluruh Drive."
+        },
+        "drive_file": {
+          "label": "Google Drive (file yang dibuat & dibuka)",
+          "desc": "Cakupan Drive lebih sempit: hanya file yang dibuat atau dibuka dengan integrasi ini."
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "Baca percakapan, buat draf, atur label, dan kirim email sesuai aturan."
+        }
+      }
     }
   },
   "database": {

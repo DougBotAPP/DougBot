@@ -286,3 +286,172 @@ html:not([data-pointer]) .kb-template:has(:focus-visible) {
   line-height: 0;
   pointer-events: none;
 }
+
+/* ── CRM Tabs, Toolbar, Table, Funnel Metrics & Dialogs (doug-0088) ─────── */
+.kb-tabs {
+  margin-bottom: var(--space-3);
+}
+.kb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.kb-col__stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) var(--space-2);
+  font-size: 12px;
+  color: var(--muted);
+}
+.kb-col__sum {
+  font-weight: 600;
+  color: var(--ink);
+}
+.kb-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.kb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.kb-table th,
+.kb-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+.kb-table th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+.kb-table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.kb-table__open {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+.kb-table__open:hover {
+  text-decoration: underline;
+}
+html:not([data-pointer]) .kb-table__sort:focus-visible,
+html:not([data-pointer]) .kb-table__open:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: 4px;
+}
+.kb-table__title-row,
+.kb-table__labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+.kb-table__stage-cell {
+  min-width: 140px;
+}
+.kb-table__empty {
+  padding: var(--space-5);
+  text-align: center;
+}
+.kb-fields__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.kb-fields__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.kb-fields__main,
+.kb-fields__extra,
+.kb-fields__new,
+.kb-links__add,
+.crm-dir__bar,
+.crm-dir__actions,
+.crm-detail__merge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kb-fields__check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+}
+.kb-links,
+.kb-activity__list,
+.crm-detail__list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.kb-links__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kb-activity {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.crm-dir {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.crm-dir__bar {
+  justify-content: space-between;
+}
+.crm-detail__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: 13px;
+  color: var(--muted);
+}
+.crm-detail__section h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 var(--space-1);
+}

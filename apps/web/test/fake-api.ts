@@ -135,6 +135,7 @@ import { createFakeApps, type FakeApps } from "./fakes/apps";
 import { createMockArtifacts } from "./fakes/artifacts";
 import { createFakeBrowser, type FakeBrowser } from "./fakes/browser";
 import type { MockContext } from "./fakes/context";
+import { createFakeCrm, type FakeCrm } from "./fakes/crm";
 import { createMockCustomConnectors } from "./fakes/custom-connectors";
 import { createFakeDashboards, type FakeDashboards } from "./fakes/dashboards";
 import { createFakeDatabases, type FakeDatabases } from "./fakes/databases";
@@ -1376,6 +1377,7 @@ type FakedParts =
   | "missions"
   | "dashboards"
   | "kanban"
+  | "crm"
   | "calendar"
   | "customConnectors"
   | "mail"
@@ -4689,6 +4691,8 @@ export const fakeAppsOf = new WeakMap<ApiClient, FakeApps>();
 export const fakeDashboardsOf = new WeakMap<ApiClient, FakeDashboards>();
 /** The boards fake (Quadros, docs/adr/doug-0050-boards.md) behind each `createFakeApi` client. */
 export const fakeKanbanOf = new WeakMap<ApiClient, FakeKanban>();
+/** The internal CRM fake (docs/adr/doug-0088-flexible-crm-boards.md) behind each `createFakeApi` client. */
+export const fakeCrmOf = new WeakMap<ApiClient, FakeCrm>();
 /** The approval portal behind a fake client (ADR 9001): its cards, posts and sends. */
 export const fakePortalOf = new WeakMap<ApiClient, FakePortal>();
 
@@ -4757,6 +4761,12 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     (method, ...args) => state.calls.push({ method, args }),
     ctx.now,
     () => state.me?.user.id ?? null,
+  );
+  const crm = createFakeCrm(
+    (method, ...args) => state.calls.push({ method, args }),
+    ctx.now,
+    () => state.me?.user.id ?? null,
+    () => kanban.boards,
   );
   const browser = createFakeBrowser((method, ...args) => state.calls.push({ method, args }), ctx.now);
   // On only where the test's server says it has a portal (`authConfig.approvalPortal`), as the real one.
@@ -5029,6 +5039,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     databases: databases.client,
     dashboards: dashboards.client,
     kanban: kanban.client,
+    crm: crm.client,
     portal: portal.client,
     live: live.client,
     browser: browser.client,
@@ -5101,6 +5112,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   fakeDatabasesOf.set(client, databases);
   fakeDashboardsOf.set(client, dashboards);
   fakeKanbanOf.set(client, kanban);
+  fakeCrmOf.set(client, crm);
   fakePortalOf.set(client, portal);
   fakeLiveOf.set(client, live);
   fakeBrowserOf.set(client, browser);

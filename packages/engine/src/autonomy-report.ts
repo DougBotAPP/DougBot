@@ -677,3 +677,45 @@ export async function queueAutonomyEmail(db: Executor, payload: Record<string, u
     });
   }
 }
+
+/**
+ * Counts instinct check-ins (`meta.notice.kind = 'instinct_check_in'`) sent per UTC day and workspace in `range`,
+ * and how many of them led to a person reply or resolved action on the woken run (`resolved`).
+ */
+export async function instinctCheckInRows(
+  db: Executor,
+  range: Pick<AutonomyRange, "from" | "days" | "orgId">,
+): Promise<{ day: string; orgId: string; sent: number; answered: number }[]> {
+  const from = new Date(`${range.from}T00:00:00Z`);
+  const to = new Date(from.getTime() + range.days * DAY_MS);
+  const [start, end] = [from.toISOString(), to.toISOString()];
+  const orgWhere = range.orgId ? sql`and m.org_id = ${range.orgId}::uuid` : sql``;
+  const rows = rowsOf<{ day: string; org_id: string; sent: number | string; answered: number | string }>(
+    await db.execute(sql`
+      select (m.created_at at time zone 'UTC')::date::text as day,
+        m.org_id::text as org_id,
+        count(*)::int as sent,
+        count(*) filter (where exists (
+          select 1 from ${schema.messages} p
+          where p.org_id = m.org_id
+            and p.channel_id = m.channel_id
+            and p.author_type = 'person'
+            and p.deleted_at is null
+            and p.created_at > m.created_at
+            and p.created_at <= m.created_at + interval '24 hours'
+        ))::int as answered
+      from ${schema.messages} m
+      where m.created_at >= ${start}::timestamptz
+        and m.created_at < ${end}::timestamptz
+        and m.meta->'notice'->>'kind' = 'instinct_check_in'
+        ${orgWhere}
+      group by 1, 2
+      order by 1, 2`),
+  );
+  return rows.map((r) => ({
+    day: r.day,
+    orgId: r.org_id,
+    sent: Number(r.sent),
+    answered: Number(r.answered),
+  }));
+}

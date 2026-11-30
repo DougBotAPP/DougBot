@@ -284,6 +284,40 @@ export function Tools() {
             />
           }
         />
+        {host.platform === "mac" && (
+          <>
+            <PrefRow
+              lead={logo("code")}
+              htmlFor="tool-mac-automation"
+              title={t("desktop.tools.macAutomationName")}
+              hint={hintFor(t, t("desktop.tools.macAutomationName"), t("desktop.tools.macAutomationDesc"))}
+              end={
+                <Switch
+                  id="tool-mac-automation"
+                  aria-describedby="tool-mac-automation-hint"
+                  checked={tools.macAutomation === true}
+                  disabled={homes.length === 0 || pending !== null}
+                  onCheckedChange={(on) => void set("macAutomation", on)}
+                />
+              }
+            />
+            <PrefRow
+              lead={logo("computer")}
+              htmlFor="tool-mac-desktop"
+              title={t("desktop.tools.macDesktopName")}
+              hint={hintFor(t, t("desktop.tools.macDesktopName"), t("desktop.tools.macDesktopDesc"))}
+              end={
+                <Switch
+                  id="tool-mac-desktop"
+                  aria-describedby="tool-mac-desktop-hint"
+                  checked={tools.desktop === true}
+                  disabled={homes.length === 0 || pending !== null}
+                  onCheckedChange={(on) => void set("desktop", on)}
+                />
+              }
+            />
+          </>
+        )}
       </PrefCard>
 
       <ToolAccounts homes={homes} executors={executors} />

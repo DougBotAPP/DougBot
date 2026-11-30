@@ -9,6 +9,7 @@ import { queueConnectionCheck } from "../connection-check";
 import { openSecret, randomToken, sealSecret, sha256 } from "../crypto";
 import { ConflictError, ForbiddenError, MisconfiguredError, NotFoundError, ValidationError } from "../errors";
 import { forgetInstallationTokens } from "../git/github-app";
+import { syncGoogleWorkspaceMailbox } from "../mail/google-sync";
 import { outboundFetch, privateServerAllowed, type ResolveHost } from "../net-guard";
 import { can, requireChangePermission, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
@@ -41,12 +42,17 @@ const {
   agents,
   approvalRules,
   githubAppInstallations,
+  mailAccounts,
+  mailWatches,
 } = schema;
 
 export type ConnectorConnection = typeof connectorConnections.$inferSelect;
 
 /** What connecting did: a new account, a new sign-in for one ("Reconectar"), or the same account again. */
 export type ConnectOutcome = "connected" | "reconnected" | "same_account";
+
+/** Default tool prefix for a catalog connector id (`"google-workspace"` → `"google"`). */
+export const catalogPrefix = (id: string) => CONNECTOR_CATALOG[id]?.toolPrefix ?? id;
 
 /** A label as tool names start with it: `Stripe` → `stripe`, `Ads Brasil!` → `ads_brasil`. */
 export const toolPrefixOf = (label: string) =>
@@ -64,7 +70,7 @@ export const prefixService = (toolPrefix: string) => toolPrefix.replace(/_\d+$/,
  * its tools keep the names that version gave them, a catalog connector's id or a server's label as a slug.
  */
 export const toolPrefixOfConnection = (c: Pick<ConnectorConnection, "connector" | "label" | "toolPrefix">) =>
-  c.toolPrefix ?? (isCustom(c) ? toolPrefixOf(c.label) : c.connector);
+  c.toolPrefix ?? (isCustom(c) ? toolPrefixOf(c.label) : catalogPrefix(c.connector));
 
 const activeOf = (orgId: string) => and(eq(connectorConnections.orgId, orgId), isNull(connectorConnections.revokedAt));
 
@@ -82,7 +88,9 @@ export async function freeToolPrefix(tx: Executor, orgId: string, base: string, 
     })
     .from(connectorConnections)
     .where(activeOf(orgId));
-  const kept = Object.keys(CONNECTOR_CATALOG).filter((id) => id !== own && offersCatalog(id, oauthApps));
+  const kept = Object.keys(CONNECTOR_CATALOG)
+    .filter((id) => id !== own && offersCatalog(id, oauthApps))
+    .map(catalogPrefix);
   const taken = new Set([...rows.map(toolPrefixOfConnection), ...kept]);
   if (!taken.has(base)) return base;
   let n = 2;
@@ -198,6 +206,8 @@ export type OAuthApps = Record<
       clientSecret: string;
       /** Meta's Login for Business configuration: the authorize URL names it instead of scopes. */
       configId?: string;
+      /** Enabled incremental OAuth bundles (`google-workspace`: `calendar`, `drive`, `drive_file`, `gmail`). */
+      bundles?: readonly string[];
     }
   | undefined
 >;
@@ -245,39 +255,81 @@ export function connectorDefinition(id: string): ConnectorDefinition {
   return def;
 }
 
+const GOOGLE_DRIVE_FULL_SCOPE = "https://www.googleapis.com/auth/drive";
+
 /**
- * The OAuth scopes a catalog connection's sign-in lacks that the catalog asks for now (GitHub's `project`): Reconectar
- * adds them. None for a key, a server's own sign-in or a sign-in we don't know the scopes of.
+ * The OAuth scopes (or incremental bundles for `google-workspace`) a catalog connection's sign-in lacks that this
+ * server offers now: Reconectar adds them. None for a key, a server's own sign-in or a sign-in we don't know the
+ * scopes of.
  */
-export function missingOAuthScopes(c: Pick<ConnectorConnection, "connector" | "authType" | "oauthScopes">): string[] {
-  const wanted = CONNECTOR_CATALOG[c.connector]?.oauth?.scopes;
+export function missingOAuthScopes(
+  c: Pick<ConnectorConnection, "connector" | "authType" | "oauthScopes">,
+  oauthApps?: OAuthApps,
+): string[] {
+  const oauth = CONNECTOR_CATALOG[c.connector]?.oauth;
+  const wanted = oauth?.scopes;
   if (!wanted || c.authType !== "oauth" || c.oauthScopes === null) return [];
   const have = new Set(c.oauthScopes.split(/[\s,]+/));
+  if (oauth?.bundles) {
+    const allowed = oauthApps?.[c.connector]?.bundles;
+    if (!allowed || allowed.length === 0) return [];
+    const missing: string[] = [];
+    for (const bundle of allowed) {
+      const bundleScopes = oauth.bundles[bundle];
+      if (!bundleScopes) continue;
+      if (bundle === "drive_file" && have.has(GOOGLE_DRIVE_FULL_SCOPE)) continue;
+      for (const s of bundleScopes) {
+        if (!have.has(s)) missing.push(s);
+      }
+    }
+    return missing;
+  }
   return wanted.filter((scope) => !have.has(scope));
 }
 
+export function grantedBundlesOf(
+  c: Pick<ConnectorConnection, "connector" | "authType" | "oauthScopes">,
+): string[] | undefined {
+  const bundles = CONNECTOR_CATALOG[c.connector]?.oauth?.bundles;
+  if (!bundles) return undefined;
+  if (c.authType !== "oauth" || c.oauthScopes === null) return [];
+  const have = new Set(c.oauthScopes.split(/[\s,]+/).filter(Boolean));
+  return Object.entries(bundles)
+    .filter(([, scopes]) => scopes.every((s) => have.has(s)))
+    .map(([name]) => name);
+}
+
 /** Public view: no secrets. */
-export const connectionView = (c: ConnectorConnection) => ({
-  id: c.id,
-  ownerUserId: c.ownerUserId,
-  connector: c.connector,
-  label: c.label,
-  serverUrl: c.serverUrl,
-  authType: c.authType,
-  accountLabel: c.accountLabel,
-  tokenExpiresAt: c.tokenExpiresAt ? c.tokenExpiresAt.toISOString() : null,
-  createdAt: c.createdAt.toISOString(),
-  revokedAt: c.revokedAt ? c.revokedAt.toISOString() : null,
-  reconnectAdds: missingOAuthScopes(c),
-  status: c.status === "needs_reconnect" ? ("needs_reconnect" as const) : ("active" as const),
-});
+export const connectionView = (c: ConnectorConnection, oauthApps?: OAuthApps) => {
+  const grantedBundles = grantedBundlesOf(c);
+  return {
+    id: c.id,
+    ownerUserId: c.ownerUserId,
+    connector: c.connector,
+    label: c.label,
+    serverUrl: c.serverUrl,
+    authType: c.authType,
+    accountLabel: c.accountLabel,
+    tokenExpiresAt: c.tokenExpiresAt ? c.tokenExpiresAt.toISOString() : null,
+    createdAt: c.createdAt.toISOString(),
+    revokedAt: c.revokedAt ? c.revokedAt.toISOString() : null,
+    reconnectAdds: missingOAuthScopes(c, oauthApps),
+    ...(grantedBundles !== undefined ? { grantedBundles } : {}),
+    status: c.status === "needs_reconnect" ? ("needs_reconnect" as const) : ("active" as const),
+  };
+};
 
 /**
  * A connection as `actorId` may see it: someone else's personal connection shows its service, name and person only,
  * never its address, account or sign-in.
  */
-export function connectionViewFor(c: ConnectorConnection, actorId: string, agents?: Map<string, string[]>) {
-  const v = { ...connectionView(c), ...(c.ownerUserId ? { agentIds: agents?.get(c.id) ?? [] } : {}) };
+export function connectionViewFor(
+  c: ConnectorConnection,
+  actorId: string,
+  agents?: Map<string, string[]>,
+  oauthApps?: OAuthApps,
+) {
+  const v = { ...connectionView(c, oauthApps), ...(c.ownerUserId ? { agentIds: agents?.get(c.id) ?? [] } : {}) };
   if (!othersPersonal(c, actorId)) return v;
   return {
     ...v,
@@ -286,6 +338,7 @@ export function connectionViewFor(c: ConnectorConnection, actorId: string, agent
     accountLabel: null,
     tokenExpiresAt: null,
     reconnectAdds: [],
+    ...(v.grantedBundles !== undefined ? { grantedBundles: [] } : {}),
   };
 }
 
@@ -356,7 +409,7 @@ async function storeConnection(
         label: previous?.label ?? (await freeLabel(tx, input.orgId, input.label?.trim() || def.label, owner)),
         toolPrefix: previous
           ? toolPrefixOfConnection(previous)
-          : await freeToolPrefix(tx, input.orgId, def.id, deps.oauthApps, def.id),
+          : await freeToolPrefix(tx, input.orgId, catalogPrefix(def.id), deps.oauthApps, def.id),
         serverUrl: input.serverUrl,
         authType: input.authType,
         secretCiphertext: sealed?.ciphertext ?? null,
@@ -377,6 +430,31 @@ async function storeConnection(
       await tx.update(agentScopes).set({ connectionId: row.id }).where(eq(agentScopes.connectionId, previous.id));
       // "Aprovar sempre" (and the git proxy's grants through it) moves with them: Reconectar never asks again.
       await tx.update(approvalRules).set({ connectionId: row.id }).where(eq(approvalRules.connectionId, previous.id));
+      if (row.connector === "google-workspace") {
+        const now = deps.now?.() ?? new Date();
+        if (!previous.accountId || !input.accountId || previous.accountId === input.accountId) {
+          await tx
+            .update(mailAccounts)
+            .set({ connectorConnectionId: row.id, updatedAt: now })
+            .where(and(eq(mailAccounts.connectorConnectionId, previous.id), isNull(mailAccounts.revokedAt)));
+        } else {
+          const gone = await tx
+            .update(mailAccounts)
+            .set({ revokedAt: now, updatedAt: now })
+            .where(and(eq(mailAccounts.connectorConnectionId, previous.id), isNull(mailAccounts.revokedAt)))
+            .returning({ id: mailAccounts.id });
+          if (gone.length > 0) {
+            const ids = gone.map((a) => a.id);
+            await tx
+              .delete(agentScopes)
+              .where(and(eq(agentScopes.orgId, input.orgId), inArray(agentScopes.connectionId, ids)));
+            await tx
+              .update(mailWatches)
+              .set({ status: "needs_reconnect", lastError: "account_removed", externalTriggerId: null, updatedAt: now })
+              .where(inArray(mailWatches.accountId, ids));
+          }
+        }
+      }
     }
     // A custom server writes its own rows (`connector.custom_connected`, custom.ts).
     if (!input.connector.startsWith("custom:")) {
@@ -600,8 +678,11 @@ export async function revokeAtProvider(deps: ConnectorDeps, orgId: string, conne
     .select()
     .from(connectorConnections)
     .where(and(eq(connectorConnections.id, connectionId), eq(connectorConnections.orgId, orgId)));
-  const service = c ? nativeServiceOf(c.connector) : undefined;
-  if (c && !c.revokedAt && service?.revoke) {
+  if (!c || c.revokedAt) return false;
+  // A sign-in another workspace uses too (ADR 9002): its token stays, for them.
+  if (await signInShared(deps.db, c)) return false;
+  const service = nativeServiceOf(c.connector);
+  if (service?.revoke) {
     const secret = await openConnectionSecret(deps.keyWrappers, c).catch(() => null);
     if (!secret) return false;
     return service
@@ -609,9 +690,7 @@ export async function revokeAtProvider(deps: ConnectorDeps, orgId: string, conne
       .then(() => true)
       .catch(() => false);
   }
-  if (!c || c.revokedAt || c.connector !== "github" || c.authType !== "oauth") return false;
-  // A sign-in another workspace uses too (ADR 9002): its token stays, for them.
-  if (await signInShared(deps.db, c)) return false;
+  if (c.connector !== "github" || c.authType !== "oauth") return false;
   const app = deps.oauthApps?.github;
   const secret = await openConnectionSecret(deps.keyWrappers, c).catch(() => null);
   if (!app || !secret?.accessToken) return false;
@@ -751,9 +830,31 @@ export function forgetConnectionCaches(orgId: string) {
 
 /** Revokes a live connection in the caller's transaction: agents lose its scopes and its "Aprovar sempre" rules. */
 async function dropConnection(tx: Executor, orgId: string, row: ConnectorConnection, actor: AuditEntry["actor"]) {
-  await tx.update(connectorConnections).set({ revokedAt: new Date() }).where(eq(connectorConnections.id, row.id));
+  const now = new Date();
+  await tx.update(connectorConnections).set({ revokedAt: now }).where(eq(connectorConnections.id, row.id));
   await tx.delete(agentScopes).where(eq(agentScopes.connectionId, row.id));
   await tx.delete(approvalRules).where(eq(approvalRules.connectionId, row.id));
+  if (row.connector === "google-workspace") {
+    const linked = await tx
+      .update(mailAccounts)
+      .set({ revokedAt: now, updatedAt: now })
+      .where(
+        and(
+          eq(mailAccounts.orgId, orgId),
+          eq(mailAccounts.connectorConnectionId, row.id),
+          isNull(mailAccounts.revokedAt),
+        ),
+      )
+      .returning({ id: mailAccounts.id });
+    if (linked.length > 0) {
+      const ids = linked.map((a) => a.id);
+      await tx.delete(agentScopes).where(and(eq(agentScopes.orgId, orgId), inArray(agentScopes.connectionId, ids)));
+      await tx
+        .update(mailWatches)
+        .set({ status: "needs_reconnect", lastError: "account_removed", externalTriggerId: null, updatedAt: now })
+        .where(inArray(mailWatches.accountId, ids));
+    }
+  }
   await recordAudit(tx, {
     orgId,
     actor,
@@ -885,12 +986,33 @@ const base64url = (buf: Buffer) => buf.toString("base64url");
  * URL. State is random and single use (only its hash is stored); the PKCE
  * verifier is sealed. Admins only.
  */
+function resolveRequestedOAuthScopes(
+  def: ConnectorDefinition,
+  app: NonNullable<OAuthApps[string]>,
+  requestedBundles?: string[],
+): { scopes: string[]; stateScopes: string | null } {
+  const oauth = def.oauth!;
+  if (!oauth.bundles) return { scopes: oauth.scopes, stateScopes: null };
+  const available = app.bundles && app.bundles.length > 0 ? app.bundles : Object.keys(oauth.bundles);
+  const chosen = requestedBundles !== undefined ? [...new Set(requestedBundles)] : available;
+  if (chosen.length === 0) throw new ValidationError("Select at least one permission bundle", "connector.bundle_empty");
+  for (const b of chosen) {
+    if (!oauth.bundles[b]) throw new ValidationError(`Unknown permission bundle: ${b}`, "connector.bundle_unknown");
+    if (!available.includes(b))
+      throw new ValidationError(`Permission bundle ${b} is not enabled on this server`, "connector.bundle_disabled");
+  }
+  const allBundleScopes = new Set(Object.values(oauth.bundles).flat());
+  const identityScopes = oauth.scopes.filter((s) => !allBundleScopes.has(s));
+  const scopes = [...new Set([...identityScopes, ...chosen.flatMap((b) => oauth.bundles![b] ?? [])])];
+  return { scopes, stateScopes: scopes.join(" ") };
+}
+
 export async function startOAuth(
   deps: ConnectorDeps,
   actorId: string,
   orgId: string,
   connector: string,
-  options: { returnTo?: string; personal?: boolean } = {},
+  options: { returnTo?: string; personal?: boolean; bundles?: string[] } = {},
 ): Promise<{ authorizeUrl: string; state: string }> {
   const personal = options.personal === true;
   await requireConnect(deps.db, actorId, orgId, personal, connector);
@@ -906,6 +1028,7 @@ export async function startOAuth(
     if (native) return { authorizeUrl: native, state: "" };
     throw new ValidationError(`OAuth for ${def.label} is not configured on this server`);
   }
+  const { scopes, stateScopes } = resolveRequestedOAuthScopes(def, app, options.bundles);
   const returnTo = oauthReturnTo(options.returnTo);
   const state = randomToken(32);
   const verifier = randomToken(48);
@@ -924,6 +1047,7 @@ export async function startOAuth(
     wrappedDataKey: sealed.wrappedDataKey,
     kekId: sealed.kekId,
     serverUrl,
+    oauthScopes: stateScopes,
     returnTo,
     personal,
     expiresAt: new Date((deps.now?.() ?? new Date()).getTime() + OAUTH_STATE_TTL_MS),
@@ -935,7 +1059,12 @@ export async function startOAuth(
   if (app.configId) {
     url.searchParams.set("config_id", app.configId);
     url.searchParams.set("override_default_response_type", "true");
-  } else url.searchParams.set("scope", def.oauth.scopes.join(def.oauth.scopeSeparator ?? " "));
+  } else url.searchParams.set("scope", scopes.join(def.oauth.scopeSeparator ?? " "));
+  if (def.oauth.extraAuthParams) {
+    for (const [k, v] of Object.entries(def.oauth.extraAuthParams)) {
+      url.searchParams.set(k, v);
+    }
+  }
   url.searchParams.set("state", state);
   if (def.oauth.pkce !== false) {
     url.searchParams.set("code_challenge", challenge);
@@ -1140,8 +1269,35 @@ export async function completeOAuth(
     token.access_token = long.accessToken;
     token.expires_in = long.expiresIn;
   }
-  const signedIn: ConnectionSecret = { accessToken: token.access_token, refreshToken: token.refresh_token };
-  const account = await nativeAccount(deps, row.connector, signedIn);
+  const account = await nativeAccount(deps, row.connector, { accessToken: token.access_token });
+  let refreshToken = token.refresh_token;
+  if (!refreshToken && account) {
+    const [prev] = await deps.db
+      .select()
+      .from(connectorConnections)
+      .where(
+        and(
+          eq(connectorConnections.orgId, row.orgId),
+          eq(connectorConnections.connector, row.connector),
+          isNull(connectorConnections.revokedAt),
+          connectionsOf(row.personal ? user.id : null),
+        ),
+      );
+    if (prev && prev.accountId === account.id) {
+      const prevSecret = await openConnectionSecret(deps.keyWrappers, prev).catch(() => null);
+      if (prevSecret?.refreshToken) refreshToken = prevSecret.refreshToken;
+    }
+  }
+  const signedIn: ConnectionSecret = { accessToken: token.access_token, refreshToken };
+  const oauthScopes =
+    (typeof token.scope === "string"
+      ? token.scope.split(/[\s,]+/)
+      : row.oauthScopes
+        ? row.oauthScopes.split(/\s+/)
+        : def.oauth.scopes
+    )
+      .filter(Boolean)
+      .join(" ") || null;
   const stored = await storeConnection(deps, {
     orgId: row.orgId,
     actorId: user.id,
@@ -1152,11 +1308,12 @@ export async function completeOAuth(
     ...(account ? { accountLabel: account.label, accountId: account.id } : {}),
     tokenExpiresAt: token.expires_in ? new Date(at.getTime() + token.expires_in * 1000) : null,
     // An empty `scope` (a GitHub App's client, which has no scopes) is unknown, never "none granted".
-    oauthScopes:
-      (typeof token.scope === "string" ? token.scope.split(/[\s,]+/) : def.oauth.scopes).filter(Boolean).join(" ") ||
-      null,
+    oauthScopes,
     owner: row.personal ? user.id : null,
   });
+  if (stored.connection.connector === "google-workspace") {
+    await syncGoogleWorkspaceMailbox(deps, stored.connection, user.id);
+  }
   return { ...stored, returnTo: row.returnTo };
 }
 

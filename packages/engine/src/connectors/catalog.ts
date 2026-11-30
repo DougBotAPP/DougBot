@@ -52,6 +52,8 @@ export type ConnectorCategory =
 
 export interface ConnectorDefinition {
   id: string;
+  /** Default `toolPrefix` for tool names when it differs from `id` (`"google-workspace"` → `"google"`). */
+  toolPrefix?: string;
   label: string;
   description: string;
   category: ConnectorCategory;
@@ -69,6 +71,10 @@ export interface ConnectorDefinition {
     clientIdParam?: string;
     /** `false`: the vendor's web flow takes no PKCE. */
     pkce?: false;
+    /** Extra fixed query params added to the authorize URL (`access_type: "offline"`, `prompt: "consent select_account"`, `include_granted_scopes: "true"`). */
+    extraAuthParams?: Record<string, string>;
+    /** Incremental OAuth bundles (`calendar`, `drive`, `drive_file`, `gmail`) mapped to their provider OAuth scopes. */
+    bundles?: Record<string, readonly string[]>;
   };
   /**
    * Served by this server itself (ADR 0170): no MCP server, every tool `ours`, run by `connectors/native/<id>.ts`
@@ -474,6 +480,143 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
         sensitive: true,
         askAlways: true,
         title: "Create an invite link to Telegram chat {chat_id}",
+      },
+    },
+  },
+  "google-workspace": {
+    id: "google-workspace",
+    toolPrefix: "google",
+    category: "docs",
+    label: "Google Workspace",
+    description: "Gmail, Google Calendar and Google Drive in one Google account.",
+    serverUrl: "https://www.googleapis.com",
+    auth: ["oauth"],
+    native: true,
+    oauth: {
+      authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+      tokenUrl: "https://oauth2.googleapis.com/token",
+      scopes: [
+        "openid",
+        "https://www.googleapis.com/auth/userinfo.email",
+        "https://www.googleapis.com/auth/userinfo.profile",
+        "https://www.googleapis.com/auth/calendar",
+        "https://www.googleapis.com/auth/drive",
+        "https://www.googleapis.com/auth/gmail.modify",
+        "https://www.googleapis.com/auth/gmail.compose",
+        "https://www.googleapis.com/auth/gmail.send",
+      ],
+      scopeSeparator: " ",
+      bundles: {
+        calendar: ["https://www.googleapis.com/auth/calendar"],
+        drive: ["https://www.googleapis.com/auth/drive"],
+        drive_file: ["https://www.googleapis.com/auth/drive.file"],
+        gmail: [
+          "https://www.googleapis.com/auth/gmail.modify",
+          "https://www.googleapis.com/auth/gmail.compose",
+          "https://www.googleapis.com/auth/gmail.send",
+        ],
+      },
+      extraAuthParams: {
+        access_type: "offline",
+        prompt: "consent select_account",
+        include_granted_scopes: "true",
+      },
+    },
+    scopes: {
+      "calendar.read": s("Read Google Calendar", "List calendars, read events and check free/busy availability."),
+      "calendar.write": s(
+        "Manage Google Calendar",
+        "Create, update and respond to events. Inviting external attendees and deleting events ask for approval.",
+      ),
+      "drive.read": s("Read Google Drive", "Search and read Google Drive files, Docs, Sheets, Slides and comments."),
+      "drive.write": s(
+        "Edit Google Drive",
+        "Create, upload and update files and folders, move files and comment. Sharing and trashing ask for approval.",
+      ),
+      "gmail.read": s("Read Gmail", "Search and read Gmail messages, threads, labels and attachments."),
+      "gmail.write": s(
+        "Draft, organize and send Gmail",
+        "Create and update drafts, change labels and archive. Sending, replying, forwarding and trashing ask for approval.",
+      ),
+    },
+    tools: {
+      gmail_search: { scope: "gmail.read", ours: true },
+      gmail_read: { scope: "gmail.read", ours: true },
+      gmail_list_labels: { scope: "gmail.read", ours: true },
+      gmail_get_attachment: { scope: "gmail.read", ours: true },
+      gmail_create_draft: { scope: "gmail.write", ours: true },
+      gmail_update_draft: { scope: "gmail.write", ours: true },
+      gmail_modify_labels: { scope: "gmail.write", ours: true },
+      gmail_archive: { scope: "gmail.write", ours: true },
+      gmail_mark: { scope: "gmail.write", ours: true },
+      gmail_send: {
+        scope: "gmail.write",
+        ours: true,
+        sensitive: true,
+        title: "Send Gmail email to {to}: {subject}",
+      },
+      gmail_reply: {
+        scope: "gmail.write",
+        ours: true,
+        sensitive: true,
+        title: "Reply to Gmail message {message_id}",
+      },
+      gmail_forward: {
+        scope: "gmail.write",
+        ours: true,
+        sensitive: true,
+        title: "Forward Gmail message {message_id} to {to}",
+      },
+      gmail_trash: {
+        scope: "gmail.write",
+        ours: true,
+        sensitive: true,
+        title: "Move Gmail message {message_id} to trash",
+      },
+      calendar_list_calendars: { scope: "calendar.read", ours: true },
+      calendar_list_events: { scope: "calendar.read", ours: true },
+      calendar_get_event: { scope: "calendar.read", ours: true },
+      calendar_freebusy: { scope: "calendar.read", ours: true },
+      calendar_respond_event: { scope: "calendar.write", ours: true },
+      calendar_create_event: {
+        scope: "calendar.write",
+        ours: true,
+        sensitive: true,
+        title: "Create Google Calendar event: {summary}",
+      },
+      calendar_update_event: {
+        scope: "calendar.write",
+        ours: true,
+        sensitive: true,
+        title: "Update Google Calendar event {event_id}",
+      },
+      calendar_delete_event: {
+        scope: "calendar.write",
+        ours: true,
+        sensitive: true,
+        title: "Delete Google Calendar event {event_id}",
+      },
+      drive_search: { scope: "drive.read", ours: true },
+      drive_get_file: { scope: "drive.read", ours: true },
+      drive_read_file: { scope: "drive.read", ours: true },
+      drive_list_comments: { scope: "drive.read", ours: true },
+      drive_create_file: { scope: "drive.write", ours: true },
+      drive_update_file: { scope: "drive.write", ours: true },
+      drive_create_folder: { scope: "drive.write", ours: true },
+      drive_move_file: { scope: "drive.write", ours: true },
+      drive_comment: { scope: "drive.write", ours: true },
+      drive_share_file: {
+        scope: "drive.write",
+        ours: true,
+        sensitive: true,
+        askAlways: true,
+        title: "Share Google Drive file {file_id}",
+      },
+      drive_trash_file: {
+        scope: "drive.write",
+        ours: true,
+        sensitive: true,
+        title: "Move Google Drive file {file_id} to trash",
       },
     },
   },

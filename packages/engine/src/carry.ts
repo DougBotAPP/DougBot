@@ -9,6 +9,7 @@ import {
   aadFor,
   type ConnectorConnection,
   type ConnectorDeps,
+  catalogPrefix,
   freeLabel,
   freeToolPrefix,
   GITHUB_APP_AUTH,
@@ -483,7 +484,7 @@ async function carryConnection(
         label: await freeLabel(tx, target.orgId, c.label, c.ownerUserId),
         toolPrefix: custom
           ? await freeToolPrefix(tx, target.orgId, prefixService(toolPrefixOfConnection(c)), deps.oauthApps)
-          : await freeToolPrefix(tx, target.orgId, c.connector, deps.oauthApps, c.connector),
+          : await freeToolPrefix(tx, target.orgId, catalogPrefix(c.connector), deps.oauthApps, c.connector),
         serverUrl: c.serverUrl,
         authType: c.authType,
         secretCiphertext: sealed?.ciphertext ?? null,

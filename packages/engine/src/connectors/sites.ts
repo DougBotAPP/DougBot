@@ -21,6 +21,15 @@ export const CONNECTOR_NAMES: Record<string, readonly string[]> = {
   "microsoft-teams": ["Teams"],
   youtube: ["YouTube Studio"],
   whatsapp: ["WhatsApp Business"],
+  "google-workspace": [
+    "gmail",
+    "google mail",
+    "google calendar",
+    "agenda",
+    "google drive",
+    "drive",
+    "google workspace",
+  ],
 };
 
 export const CONNECTOR_SITES: Record<string, readonly string[]> = {
@@ -85,6 +94,14 @@ export const CONNECTOR_SITES: Record<string, readonly string[]> = {
   threads: ["threads.com", "threads.net"],
   tiktok: ["tiktok.com"],
   "tiktok-ads": ["ads.tiktok.com"],
+  "google-workspace": [
+    "mail.google.com",
+    "calendar.google.com",
+    "drive.google.com",
+    "docs.google.com",
+    "sheets.google.com",
+    "slides.google.com",
+  ],
 };
 
 function matches(site: string, host: string, path: string) {

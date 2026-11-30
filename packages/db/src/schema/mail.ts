@@ -14,6 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { connectorConnections } from "./connectors";
 import { organizations } from "./tenancy";
 import { routines } from "./work";
 
@@ -48,6 +49,8 @@ export const mailAccounts = pgTable(
     lastError: text(),
     /** Composio: connected account id (`ca_…`). */
     externalAccountId: text(),
+    /** Native Google Workspace (`via = google`): linked `connector_connections` row whose OAuth tokens sign calls. */
+    connectorConnectionId: uuid().references(() => connectorConnections.id, { onDelete: "set null" }),
     /** IMAP: preset id (`icloud`, `locaweb`, `custom`…), hosts and login. */
     preset: text(),
     imapHost: text(),
@@ -180,6 +183,10 @@ export const mailWatches = pgTable(
     externalTriggerId: text(),
     lastUid: bigint({ mode: "number" }),
     uidValidity: bigint({ mode: "number" }),
+    /** Gmail API `historyId` cursor (`via = google`, `EXTRA_COLUMNS`). */
+    cursor: text(),
+    /** Gmail `users.watch` expiration (`EXTRA_COLUMNS`). */
+    pushExpiresAt: timestamp({ withTimezone: true }),
     lastCheckedAt: timestamp({ withTimezone: true }),
     /** `active`, `needs_reconnect` or `error`. */
     status: text().notNull().default("active"),

@@ -130,6 +130,8 @@ import { currentProcess, isCompiled, selfCommand } from "./launch";
 import { tailLines } from "./logfile";
 import { adoptLoginPath } from "./login-path";
 import { LoopbackGuard, loopbackEndpoints, runnerEndpoints } from "./loopback-guard";
+import { MacAutomationRunner } from "./mac-automation";
+import { MacDesktopManager } from "./mac-desktop";
 import { McpBridge, type McpTaskInfo, mcpSocketPath } from "./mcp";
 import { RUNNER_COMMAND } from "./names";
 import {
@@ -151,6 +153,7 @@ import { type DeviceGrant, devicePair, type FetchFn, LINK_CODE, PairingError, un
 import { ackPark, takePark } from "./park";
 import { agentId8, agentWorkspace } from "./paths";
 import { iphonesWifiFileOf, PhoneManager, type PhoneManagerOptions } from "./phones";
+import { AcCaffeinate } from "./power";
 import { agentSecrets, dropStoredSiteSecrets, secretValue } from "./secrets";
 import { AGENTS_CGROUP, systemdBooted } from "./service";
 import {
@@ -278,6 +281,7 @@ export function configFromGrant(
     ...(prev?.taskMaxSeconds ? { taskMaxSeconds: prev.taskMaxSeconds } : {}),
     ...(prev?.brainIdleMinutes ? { brainIdleMinutes: prev.brainIdleMinutes } : {}),
     ...(prev?.brainMaxProcesses ? { brainMaxProcesses: prev.brainMaxProcesses } : {}),
+    ...(typeof prev?.keepAwakeOnAc === "boolean" ? { keepAwakeOnAc: prev.keepAwakeOnAc } : {}),
     ...(input.desktop || prev?.managedBy === "desktop" ? { managedBy: "desktop" as const } : {}),
     server: input.server,
     machineId: grant.machineId,
@@ -568,8 +572,19 @@ export class RunnerDaemon implements RequestObserver {
    * with, so a CLI installed since is found only through the registry.
    */
   private readonly refreshPath: (() => void) | undefined;
+  /** macOS: optional `caffeinate -i` while connected to AC power (ADR doug-0100). */
+  private readonly acPower: AcCaffeinate;
+  /** macOS: native automation ops (`mac.*`, ADR doug-0100). */
+  private readonly macAutomation = new MacAutomationRunner();
+  /** macOS: native Computer Use (`desktop.*`, ADR doug-0100, ADR 0031 §7). */
+  private readonly macDesktop: MacDesktopManager | null;
 
   constructor(private readonly opts: DaemonOptions) {
+    this.acPower = new AcCaffeinate({ allowed: opts.caffeinate !== false, log: opts.log });
+    this.macDesktop =
+      process.platform === "darwin"
+        ? new MacDesktopManager({ onSessionChange: () => this.queueStatus(), log: opts.log })
+        : null;
     this.uidNetworks = new AgentNetworks({}, readNetworkPins(opts.home));
     this.networkDrain = new NetworkDrain(readNetworkTransitions(opts.home));
     this.activity = new ActivityLog(opts.home);
@@ -921,6 +936,8 @@ export class RunnerDaemon implements RequestObserver {
     for (const t of this.timers) clearInterval(t);
     if (this.sharedLoginRetry) clearTimeout(this.sharedLoginRetry);
     this.desktops.close();
+    this.macDesktop?.stopAll();
+    this.acPower.stop();
     if (this.resumeTimer) clearTimeout(this.resumeTimer);
     this.pairing?.abort();
     this.pairing = null;
@@ -1050,6 +1067,7 @@ export class RunnerDaemon implements RequestObserver {
       });
     }
     this.armResume();
+    this.acPower.setEnabled(next?.keepAwakeOnAc === true);
     // The switch goes with its route, so a CLI left running would go out directly.
     if (!initial && prev?.claudeSharedLogin && !next?.claudeSharedLogin) {
       this.stopHosted("This computer's Claude login for all agents was turned off.");
@@ -1079,7 +1097,10 @@ export class RunnerDaemon implements RequestObserver {
       if (prevAccess.tools.browser !== true && nextAccess.tools.browser === true && !this.session?.supervisor) {
         void this.session?.browser.prepareInBackground();
       }
-      if (prevAccess.tools.desktop === true && nextAccess.tools.desktop !== true) void this.desktops.stopAll();
+      if (prevAccess.tools.desktop === true && nextAccess.tools.desktop !== true) {
+        void this.desktops.stopAll();
+        this.macDesktop?.stopSession();
+      }
       if (prevAccess.tools.terminal === true && nextAccess.tools.terminal !== true) this.terminals.closeAll();
       // Desktop use needs both: its helpers stop with either.
       const use = (a: RunnerAccess) => a.tools.desktop === true && a.tools.commands;
@@ -1167,6 +1188,7 @@ export class RunnerDaemon implements RequestObserver {
       browser: "the browser",
       desktop: "the agents' desktops",
       terminal: "the terminal",
+      macAutomation: "macOS automation",
     };
     for (const t of TOOL_NAMES)
       if ((a.tools[t] === true) !== (b.tools[t] === true)) {
@@ -1625,10 +1647,13 @@ export class RunnerDaemon implements RequestObserver {
       streams,
       browserViews: views,
       desktopUse,
+      macAutomation: this.macAutomation,
+      ...(this.macDesktop ? { macDesktop: this.macDesktop } : {}),
       desktopTaken: (agentId) => {
         if (supervisor) supervisor.desktopTaken(agentId);
         else {
           desktopUse.stopInput(agentId);
+          this.macDesktop?.stopInput(agentId);
           browser.stopInput(agentId);
         }
       },
@@ -1669,7 +1694,7 @@ export class RunnerDaemon implements RequestObserver {
           browser: browser.info(),
           desktop: this.desktops.info(),
           terminal: this.terminals.info(),
-          desktopUse: desktopUse.info(),
+          desktopUse: this.macDesktop ? this.macDesktop.info() : desktopUse.info(),
           ...(accounts ? { accounts } : {}),
           ...usage,
           // Who may control a desktop or open a terminal follows it (ADR 0058 §4).
@@ -2435,6 +2460,7 @@ export class RunnerDaemon implements RequestObserver {
       agents: this.agents.map((a) => ({ ...a })),
       access: this.access(),
       browsers,
+      ...(this.macDesktop ? { macDesktop: this.macDesktop.activeSession } : {}),
       ...(this.phones ? { phones: this.phones.list() } : {}),
       // In system mode each agent runs as a user of its own, not as the runner's.
       ...(OS_USER && c?.mode !== "system" && s?.mode !== "system" ? { user: OS_USER } : {}),
@@ -2488,6 +2514,11 @@ export class RunnerDaemon implements RequestObserver {
     const out = await s.browser.stop({ id: agentId, handle: agent?.handle ?? "agent" });
     this.browsersChanged();
     return out;
+  }
+
+  /** The Notch's "Parar": immediately stops an active macOS Computer Use session. */
+  desktopStop(): { stopped: boolean } {
+    return { stopped: this.macDesktop?.stopSession() ?? false };
   }
 
   /** The desktop app's iPhone setup asking to look at the iPhone again now (`phone.look`). */
@@ -2585,6 +2616,7 @@ export class RunnerDaemon implements RequestObserver {
       taskMaxSeconds: c.taskMaxSeconds ?? DEFAULT_LIMITS.taskMaxSeconds,
       brainIdleMinutes: c.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes,
       brainMaxProcesses: c.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
+      keepAwakeOnAc: c.keepAwakeOnAc === true,
       workspace: this.session?.workspaceReal ?? c.workspace,
       ...(c.managedBy === "desktop" ? { managedBy: c.managedBy } : {}),
     };
@@ -2599,6 +2631,12 @@ export class RunnerDaemon implements RequestObserver {
         throw new ControlError("bad_request", "name must have 1 to 100 characters");
       }
       next.name = patch.name.trim();
+    }
+    if (patch.keepAwakeOnAc !== undefined) {
+      if (typeof patch.keepAwakeOnAc !== "boolean") {
+        throw new ControlError("bad_request", "keepAwakeOnAc must be a boolean");
+      }
+      next.keepAwakeOnAc = patch.keepAwakeOnAc;
     }
     for (const key of Object.keys(LIMIT_BOUNDS) as (keyof typeof LIMIT_BOUNDS)[]) {
       const v = patch[key];

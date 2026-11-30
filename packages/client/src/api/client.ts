@@ -8,6 +8,7 @@ import type {
   PhoneCallRequest,
   SessionMessages,
 } from "../conversation/types";
+import type { CrmApi } from "../crm/api";
 import type { DashboardsApi } from "../dashboards/api";
 import type { KanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -361,6 +362,7 @@ import type {
   PortalTaskRef,
   PortalWeek,
   PostMedia,
+  ProactivityLevel,
   Proposal,
   ProposalEdits,
   PushDeviceInput,
@@ -378,6 +380,7 @@ import type {
   RoleMailLoss,
   Ronda,
   RondaSchedule,
+  RondaSources,
   RosterMember,
   Routine,
   RoutineBrain,
@@ -1156,6 +1159,7 @@ export interface ApiClient {
       timezone?: string,
       /** The API model its runs think with; null for the agent's own brain; absent keeps it (ADR 9004 §5). */
       model?: string | null,
+      options?: { level?: ProactivityLevel; sources?: RondaSources },
     ): Promise<Ronda>;
     /** The team file / agent definitions behind a GitHub link, read by the backend (onboarding import; nothing saved). */
     importFromGithub(
@@ -1392,7 +1396,11 @@ export interface ApiClient {
       input: { connector: string; apiKey: string; label?: string; personal?: boolean },
     ): Promise<Connection>;
     /** Returns the provider URL to open; the server redirects back to `returnTo`. `personal`: the person's own. */
-    startOAuth(orgId: string, connector: string, input: { returnTo: string; personal?: boolean }): Promise<string>;
+    startOAuth(
+      orgId: string,
+      connector: string,
+      input: { returnTo: string; personal?: boolean; bundles?: string[] },
+    ): Promise<string>;
     /** The workspace's Composio calls this month and its cap (any member). */
     composioUsage(orgId: string): Promise<ComposioUsage>;
     /**
@@ -1866,8 +1874,10 @@ export interface ApiClient {
   };
   /** Boards and widgets (ADR 0135). */
   dashboards: DashboardsApi;
-  /** Boards (Quadros, docs/adr/doug-0050-boards.md). */
+  /** Boards & Flexible CRM (Quadros, docs/adr/doug-0050-boards.md, doug-0088). */
   kanban: KanbanApi;
+  /** Internal CRM contacts, companies and WhatsApp context (docs/adr/doug-0088-flexible-crm-boards.md). */
+  crm: CrmApi;
   /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
   calibration: CalibrationApi;
   /**
@@ -2582,6 +2592,10 @@ export interface ApiClient {
       orgId: string,
       input: { provider: "gmail" | "outlook"; label?: string; accountId?: string; desktop?: boolean },
     ): Promise<{ accountId: string; redirectUrl: string }>;
+    /** Direct Google Workspace OAuth for Gmail (`via: "google"`). */
+    startGoogle?(orgId: string, input?: { personal?: boolean; returnTo?: string }): Promise<{ authorizeUrl: string }>;
+    /** Migrates a Composio Gmail mailbox to a connected native Google Workspace connection. */
+    migrateGoogle?(orgId: string, accountId: string, connectionId: string): Promise<MailAccount>;
     /** A new name, actions, other addresses and the default From, or a new app password (reconnects an IMAP mailbox). */
     update(orgId: string, accountId: string, input: MailAccountUpdate): Promise<MailAccount>;
     /** Addresses the mailbox has sent from (its sent folder), offered as its other addresses. */

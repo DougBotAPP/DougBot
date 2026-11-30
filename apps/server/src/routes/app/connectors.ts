@@ -90,6 +90,10 @@ const Connection = z
       description:
         "OAuth scopes this sign-in lacks that the connector asks for now (GitHub's `project`): reconnecting adds them.",
     }),
+    grantedBundles: z.array(z.string()).optional().openapi({
+      description:
+        "Granted incremental OAuth permission bundles (for Google Workspace: calendar, drive, drive_file, gmail).",
+    }),
     status: z.enum(["active", "needs_reconnect"]).openapi({
       description:
         "`needs_reconnect`: its sign-in stopped working (a refresh refused, a 401): no tools until reconnected.",
@@ -132,6 +136,9 @@ const CatalogEntry = z
       .boolean()
       .openapi({ description: "Signs in with OAuth here: our OAuth app, the vendor's MCP OAuth, or Composio's." }),
     available: z.boolean().openapi({ description: "Can be connected on this server." }),
+    availableBundles: z.array(z.string()).optional().openapi({
+      description: "Optional OAuth permission bundles enabled on this server (`google-workspace`).",
+    }),
     soon: z.boolean().openapi({
       description: "A one-click server whose vendor hasn't approved DougBot yet: listed, not connectable.",
     }),
@@ -239,7 +246,7 @@ export function connectorRoutes(deps: AppDeps) {
       const others = c.req.valid("query").others === "1";
       const rows = await listConnections(db, userId, orgId, { others });
       const agents = await personalAgents(db, orgId, rows);
-      return c.json({ connections: rows.map((r) => connectionViewFor(r, userId, agents)) }, 200);
+      return c.json({ connections: rows.map((r) => connectionViewFor(r, userId, agents, oauthApps)) }, 200);
     },
   );
 
@@ -272,7 +279,7 @@ export function connectorRoutes(deps: AppDeps) {
         c.req.valid("param").orgId,
         c.req.valid("json"),
       );
-      return c.json(connectionViewFor(row, c.get("user").id), 201);
+      return c.json(connectionViewFor(row, c.get("user").id, undefined, oauthApps), 201);
     },
   );
 
@@ -298,7 +305,7 @@ export function connectorRoutes(deps: AppDeps) {
       let row = label === undefined ? null : await renameConnection(db, userId, orgId, connectionId, label);
       if (personal === false) row = await moveConnectionToTeam(db, userId, orgId, connectionId);
       if (!row) throw new ValidationError("Nothing to change: send a label, or personal: false");
-      return c.json(connectionViewFor(row, userId), 200);
+      return c.json(connectionViewFor(row, userId, undefined, oauthApps), 200);
     },
   );
 
@@ -365,6 +372,10 @@ export function connectorRoutes(deps: AppDeps) {
         body: body(
           z.object({
             personal: Personal,
+            bundles: z.array(z.string().max(40)).max(10).optional().openapi({
+              description:
+                "Optional OAuth permission bundles to request (for Google Workspace: calendar, drive, drive_file, gmail).",
+            }),
             returnTo: z.string().max(500).optional().openapi({
               description:
                 'Path to land on afterwards; "app:connectors" from the phone app, "desktop:" + the path from the desktop app\'s window (the callback hands the code back to the app, which finishes with `oauth/complete`).',

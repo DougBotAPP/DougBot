@@ -7,7 +7,7 @@
  */
 import type { Host } from "../host/types";
 
-export const MAC_PERMISSIONS = ["screen", "disk", "network"] as const;
+export const MAC_PERMISSIONS = ["screen", "disk", "accessibility", "automation", "network"] as const;
 export type MacPermission = (typeof MAC_PERMISSIONS)[number];
 
 /**
@@ -37,11 +37,17 @@ export const hasLocalNetwork = (system?: string | null) => !system || Number.par
 
 /** Each permission's state, without raising a prompt. `localNetwork`: whether this macOS has that permission. */
 export async function readGrants(host: Host, asked: readonly MacPermission[], localNetwork = true): Promise<Grants> {
-  const [screen, disk] = await Promise.all([host.screenAccess(), host.diskAccess()]);
+  const [screen, disk, accessibility] = await Promise.all([
+    host.screenAccess(),
+    host.diskAccess(),
+    host.accessibilityAccess(),
+  ]);
   const state = (p: MacPermission, on: boolean): Grant => (on ? "on" : asked.includes(p) ? "off" : "ask");
   return {
     screen: state("screen", screen),
     disk: state("disk", disk),
+    accessibility: state("accessibility", accessibility),
+    automation: asked.includes("automation") ? "asked" : "ask",
     network: !localNetwork ? "none" : asked.includes("network") ? "asked" : "ask",
   };
 }
@@ -50,8 +56,9 @@ export async function readGrants(host: Host, asked: readonly MacPermission[], lo
 export const allDone = (grants: Grants) =>
   MAC_PERMISSIONS.every((p) => grants[p] === "on" || grants[p] === "asked" || grants[p] === "none");
 
-/** Its button opens System Settings: Full Disk Access always (no prompt asks for it), the others once asked. */
-export const viaSettings = (p: MacPermission, grant: Grant) => p === "disk" || grant === "off" || grant === "asked";
+/** Its button opens System Settings: Full Disk Access, Accessibility and Automation always, the others once asked. */
+export const viaSettings = (p: MacPermission, grant: Grant) =>
+  p === "disk" || p === "accessibility" || p === "automation" || grant === "off" || grant === "asked";
 
 /**
  * A setup macOS may quit the app in the middle of (the "Quit & Reopen" after Screen Recording or Full Disk Access),

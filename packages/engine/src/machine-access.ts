@@ -33,6 +33,7 @@ import { insertMessage, messageView } from "./messages";
 import { type NotificationDeps, notify, resolveNotifications } from "./notifications";
 import { requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
+import { machineScope } from "./right-hand-seats";
 import { replyThreadOf } from "./runs";
 import { hopLimitReached, runStretchOf } from "./stretch";
 import type { ToolContext } from "./tools/types";
@@ -341,7 +342,7 @@ export type FolderRequestResult =
  * `pending` (the decision comes later as `access.decided`). Never blocks.
  */
 export async function requestFolderAccess(
-  deps: AccessDeps & { hub: Pick<MachineCaller, "call" | "status"> },
+  deps: AccessDeps & { hub: Pick<MachineCaller, "call" | "status"> & Partial<Pick<MachineCaller, "agentsChanged">> },
   ctx: ToolContext,
   machineId: string,
   input: { path: string; reason: string },
@@ -363,6 +364,7 @@ export async function requestFolderAccess(
   if (!status?.online) throw new MachineOfflineError(machine.name, machine.kind);
   await assertNotPaused(deps.db, machine);
   const agent = await getAgentCached(deps.db, ctx.orgId, ctx.agentId);
+  const scope = await machineScope(deps.hub, ctx, machine.id);
   const now = new Date();
   const [row] = await deps.db
     .insert(machineAccessRequests)
@@ -383,7 +385,7 @@ export async function requestFolderAccess(
   if (!row) throw new Error("machine_access_requests insert returned nothing");
   try {
     const reply = await deps.hub.call(machine.id, {
-      agent: { id: ctx.agentId, handle: agent?.handle ?? "agent", ...(agent ? { name: agent.name } : {}) },
+      agent: scope,
       op: "access.request",
       requestId: row.id,
       path,

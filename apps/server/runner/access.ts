@@ -47,6 +47,7 @@ export const TOOL_NAMES: readonly (keyof RunnerTools)[] = [
   "browser",
   "desktop",
   "terminal",
+  "macAutomation",
 ];
 
 /** What each tool is, as the CLI names it (`tools list`, `doctor`). */
@@ -61,6 +62,7 @@ export const TOOL_LABELS: Record<keyof RunnerTools, string> = {
   browser: "Browser",
   desktop: "Desktops (each agent's own screen, watched and controlled from the app)",
   terminal: "Terminal (a shell as the agent, opened from the app)",
+  macAutomation: "macOS automation (open apps, Shortcuts, clipboard and approved AppleScript)",
 };
 
 const caseless = process.platform === "win32" || process.platform === "darwin";

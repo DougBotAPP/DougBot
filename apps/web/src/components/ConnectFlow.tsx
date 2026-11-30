@@ -62,6 +62,7 @@ import { partsOf, type ReviewTool, reviewDecisions, reviewToolsOf, toolName } fr
 import {
   Alert,
   Button,
+  CheckboxPill,
   Chip,
   Dialog,
   DialogBody,
@@ -284,6 +285,29 @@ function ConnectStep({
   const oauth = useStartOAuth(org.id);
   const githubApp = useGitHubApp(org.id);
   const installApp = useInstallGitHubApp(org.id);
+  const googleBundlesAvailable = def?.id === "google-workspace" ? (def.availableBundles ?? []) : [];
+  const defaultBundlesKey = (
+    item?.grantedBundles?.length
+      ? item.grantedBundles.filter((b) => googleBundlesAvailable.includes(b))
+      : googleBundlesAvailable
+  ).join(",");
+  const [bundles, setBundles] = useState<string[]>(() => (defaultBundlesKey ? defaultBundlesKey.split(",") : []));
+  useEffect(() => {
+    setBundles(defaultBundlesKey ? defaultBundlesKey.split(",") : []);
+  }, [defaultBundlesKey]);
+  const toggleBundle = (bundle: string, on: boolean) => {
+    setBundles((prev) => {
+      const next = new Set(prev);
+      if (on) {
+        if (bundle === "drive") next.delete("drive_file");
+        if (bundle === "drive_file") next.delete("drive");
+        next.add(bundle);
+      } else {
+        next.delete(bundle);
+      }
+      return googleBundlesAvailable.filter((b) => next.has(b));
+    });
+  };
   const [how, setHow] = useState<"app" | "account">("app");
   const [url, setUrl] = useState(initialUrl ?? "");
   const [label, setLabel] = useState("");
@@ -412,7 +436,15 @@ function ConnectStep({
         { onSuccess: byAddressResult, onError: failed },
       );
     } else if (def) {
-      oauth.mutate({ connector: def.id, returnTo: back, ...mine }, { onSuccess: (to) => navigateAway(to) });
+      oauth.mutate(
+        {
+          connector: def.id,
+          returnTo: back,
+          ...(googleBundlesAvailable.length > 0 && bundles.length > 0 ? { bundles } : {}),
+          ...mine,
+        },
+        { onSuccess: (to) => navigateAway(to) },
+      );
     }
   };
   const startApp = () => installApp.mutate(back, { onSuccess: (to) => navigateAway(to) });
@@ -602,6 +634,38 @@ function ConnectStep({
               onValueChange={setScope}
             />
           )}
+          {googleBundlesAvailable.length > 0 && (
+            <Field
+              label={t("connectFlow.googleBundles.title")}
+              id="cflow-google-bundles"
+              error={touched === "oauth" && bundles.length === 0 ? t("connectFlow.googleBundles.pickOne") : undefined}
+            >
+              <p className="small muted">{t("connectFlow.googleBundles.help")}</p>
+              <div className="newag__pills">
+                {googleBundlesAvailable.map((b) => (
+                  <CheckboxPill
+                    key={b}
+                    id={`cflow-gb-${b}`}
+                    checked={bundles.includes(b)}
+                    onCheckedChange={(on) => toggleBundle(b, Boolean(on))}
+                  >
+                    {b === "calendar"
+                      ? t("connectFlow.googleBundles.bundles.calendar.label")
+                      : b === "drive"
+                        ? t("connectFlow.googleBundles.bundles.drive.label")
+                        : b === "drive_file"
+                          ? t("connectFlow.googleBundles.bundles.drive_file.label")
+                          : b === "gmail"
+                            ? t("connectFlow.googleBundles.bundles.gmail.label")
+                            : b}
+                  </CheckboxPill>
+                ))}
+              </div>
+              {bundles.includes("gmail") && (
+                <p className="small muted">{t("connectFlow.googleBundles.privacyGmail")}</p>
+              )}
+            </Field>
+          )}
           {githubOrgs && <GithubOrgs />}
           {appOffered && (
             <OptionList
@@ -691,7 +755,7 @@ function ConnectStep({
           canOAuth && (
             <Button
               variant="primary"
-              disabled={busy}
+              disabled={busy || (googleBundlesAvailable.length > 0 && bundles.length === 0)}
               loading={(connect.isPending || oauth.isPending) && touched === "oauth"}
               onClick={startOAuth}
             >

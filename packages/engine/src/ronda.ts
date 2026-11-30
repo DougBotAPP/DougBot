@@ -11,17 +11,77 @@ import type { Judge } from "./judge";
 import type { MailDeps } from "./mail/accounts";
 import { requireActiveMembership } from "./organizations";
 import { isRightHand, RIGHT_HAND } from "./right-hand";
-import { isRondaTarget, RONDA_EVENT, type RondaChanges, rondaChanges, rondaEvent } from "./ronda-changes";
+import {
+  isRondaTarget,
+  RONDA_EVENT,
+  type RondaChanges,
+  type RondaSources,
+  rondaChanges,
+  rondaEvent,
+} from "./ronda-changes";
 
 const { agents, routines, routineRuns } = schema;
 
 /**
- * The ronda (ADR 9004): an agent looks at the operation on its own, as its owner would, with nobody asking. It is a
- * routine of the agent's (ADR 0053: a background run in its own room that speaks only through `hand_off`, in the DM of
- * the person who turned it on), marked `ronda` on its target, with a gate in code before any model runs (§2–§3).
+ * The ronda (ADR 9004, ADR doug-0089): an agent looks at the operation on its own, as its owner would, with nobody
+ * asking. It is a routine of the agent's (ADR 0053: a background run in its own room that speaks only through
+ * `hand_off`, in the DM of the person who turned it on), marked `ronda` on its target, with a gate in code before any
+ * model runs (§2–§3).
  */
 export const RONDA_SCHEDULES = ["off", "daily", "three_daily", "hourly"] as const;
 export type RondaSchedule = (typeof RONDA_SCHEDULES)[number];
+
+/**
+ * Proactivity levels per specialist agent (ADR doug-0089): controls the judge's worth threshold and whether the agent
+ * acts proactively on its own.
+ */
+export const PROACTIVITY_LEVELS = ["off", "conservative", "active", "autonomous"] as const;
+export type ProactivityLevel = (typeof PROACTIVITY_LEVELS)[number];
+
+export const PROACTIVITY_THRESHOLDS: Record<Exclude<ProactivityLevel, "off">, number> = {
+  conservative: 0.65,
+  active: 0.45,
+  autonomous: 0.3,
+};
+
+export interface AgentProactivity {
+  level: ProactivityLevel;
+  sources: RondaSources;
+}
+
+const strList = (v: unknown): string[] | undefined => {
+  if (!Array.isArray(v)) return undefined;
+  const out = v.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+  return out.length > 0 ? [...new Set(out)] : [];
+};
+
+export function parseProactivity(raw: unknown, fallbackLevel: ProactivityLevel = "active"): AgentProactivity {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const levelRaw = obj.level;
+  const level: ProactivityLevel =
+    typeof levelRaw === "string" && (PROACTIVITY_LEVELS as readonly string[]).includes(levelRaw)
+      ? (levelRaw as ProactivityLevel)
+      : fallbackLevel;
+  const srcRaw = obj.sources && typeof obj.sources === "object" ? (obj.sources as Record<string, unknown>) : {};
+  const boards = strList(srcRaw.boards);
+  const channels = strList(srcRaw.channels);
+  const whatsappAccounts = strList(srcRaw.whatsappAccounts);
+  const mailAccounts = strList(srcRaw.mailAccounts);
+  const sectors = strList(srcRaw.sectors);
+  const sources: RondaSources = {
+    ...(boards !== undefined ? { boards } : {}),
+    ...(channels !== undefined ? { channels } : {}),
+    ...(whatsappAccounts !== undefined ? { whatsappAccounts } : {}),
+    ...(mailAccounts !== undefined ? { mailAccounts } : {}),
+    ...(sectors !== undefined ? { sectors } : {}),
+  };
+  return { level, sources };
+}
+
+export function worthThresholdOf(level: ProactivityLevel): number {
+  if (level === "off") return 1;
+  return PROACTIVITY_THRESHOLDS[level] ?? RONDA_WORTH_THRESHOLD;
+}
 
 /** When each schedule passes, in the person's time zone: mornings, three times a day, or every hour of the day. */
 export const RONDA_CRON: Record<Exclude<RondaSchedule, "off">, string> = {
@@ -66,6 +126,10 @@ export interface RondaView {
   nextRunAt: string | null;
   /** The API model its runs think with (§5); null: the agent's own brain. */
   model: string | null;
+  /** Proactivity level (`off` | `conservative` | `active` | `autonomous`). */
+  level: ProactivityLevel;
+  /** Watched sources and sectors for this specialist agent. */
+  sources: RondaSources;
   /** Its latest slots, newest first: how each ended and why (`code`). */
   recent: { at: string; status: string; code: string | null; summary: string }[];
 }
@@ -105,10 +169,40 @@ const scheduleOf = (row: RoutineRow | null): RondaSchedule => {
   return found ?? "daily";
 };
 
+function resolveProactivity(agentRaw: unknown, routineRaw: unknown, schedule: RondaSchedule): AgentProactivity {
+  const fromAgent = parseProactivity(agentRaw, schedule === "off" ? "off" : "active");
+  const fromRoutine =
+    routineRaw && typeof routineRaw === "object" ? parseProactivity(routineRaw, fromAgent.level) : null;
+  const rawLevel =
+    (routineRaw && typeof routineRaw === "object" && (routineRaw as { level?: unknown }).level) ??
+    (agentRaw && typeof agentRaw === "object" && (agentRaw as { level?: unknown }).level);
+  const level: ProactivityLevel =
+    schedule === "off"
+      ? "off"
+      : typeof rawLevel === "string" &&
+          (PROACTIVITY_LEVELS as readonly string[]).includes(rawLevel) &&
+          rawLevel !== "off"
+        ? (rawLevel as ProactivityLevel)
+        : "active";
+  return {
+    level,
+    sources: {
+      ...fromAgent.sources,
+      ...(fromRoutine?.sources ?? {}),
+    },
+  };
+}
+
 /** The agent's ronda as its settings show it (any member who reads the agent). */
 export async function getRonda(db: Database, actorId: string, orgId: string, agentId: string): Promise<RondaView> {
   await requireActiveMembership(db, actorId, orgId);
-  const row = await rondaRoutine(db, orgId, agentId, (await rightHandOf(db, orgId, agentId)) ? actorId : undefined);
+  const [agentRow] = await db
+    .select({ builtin: agents.builtin, proactivity: agents.proactivity })
+    .from(agents)
+    .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
+  const row = await rondaRoutine(db, orgId, agentId, agentRow?.builtin === RIGHT_HAND ? actorId : undefined);
+  const schedule = scheduleOf(row);
+  const proactivity = resolveProactivity(agentRow?.proactivity, row?.proactivity, schedule);
   const recent = row
     ? await db
         .select({
@@ -123,11 +217,13 @@ export async function getRonda(db: Database, actorId: string, orgId: string, age
         .limit(5)
     : [];
   return {
-    schedule: scheduleOf(row),
+    schedule,
     routineId: row?.id ?? null,
     personId: row?.createdByUserId ?? null,
     nextRunAt: row?.active && row.nextRunAt ? row.nextRunAt.toISOString() : null,
     model: rondaModelOf(row?.target).model ?? null,
+    level: proactivity.level,
+    sources: proactivity.sources,
     recent: recent.map((r) => ({
       at: r.at.toISOString(),
       status: r.status,
@@ -135,6 +231,11 @@ export async function getRonda(db: Database, actorId: string, orgId: string, age
       summary: cutText(r.summary, 400),
     })),
   };
+}
+
+export interface SetRondaOptions {
+  level?: ProactivityLevel;
+  sources?: RondaSources;
 }
 
 /**
@@ -151,10 +252,14 @@ export async function setRonda(
   timezone: string,
   /** The API model its runs think with (§5): a catalog model, null for the agent's own brain, absent to keep it. */
   model?: string | null,
+  options?: SetRondaOptions,
 ): Promise<RondaView> {
   const { db } = deps;
   if (!RONDA_SCHEDULES.includes(schedule)) throw new ValidationError("unknown ronda schedule");
   if (model && !isKnownModel(model) && !isCustomModel(model)) throw new ValidationError("unknown model");
+  if (options?.level !== undefined && !(PROACTIVITY_LEVELS as readonly string[]).includes(options.level)) {
+    throw new ValidationError("unknown proactivity level");
+  }
   const membership = await requireActiveMembership(db, actorId, orgId);
   const [agent] = await db
     .select()
@@ -174,37 +279,82 @@ export async function setRonda(
   const existing = await rondaRoutine(db, orgId, agentId, own ? actorId : undefined);
   const keptModel = model === undefined ? rondaModelOf(existing?.target).model : model;
   const target: Record<string, unknown> = { type: "dm", ronda: true, ...(keptModel ? { model: keptModel } : {}) };
-  if (schedule === "off") {
-    if (existing && (existing.active || model !== undefined)) {
+
+  const effectiveSchedule: RondaSchedule = options?.level === "off" ? "off" : schedule;
+  const prevPro = resolveProactivity(
+    agent.proactivity,
+    existing?.proactivity,
+    effectiveSchedule === "off" ? "off" : effectiveSchedule,
+  );
+  const nextLevel: ProactivityLevel =
+    effectiveSchedule === "off"
+      ? "off"
+      : options?.level && options.level !== "off"
+        ? options.level
+        : prevPro.level !== "off"
+          ? prevPro.level
+          : "active";
+  const nextSources: RondaSources =
+    options?.sources !== undefined
+      ? parseProactivity({ sources: options.sources }, nextLevel).sources
+      : prevPro.sources;
+  const proactivityData: Record<string, unknown> = {
+    level: nextLevel,
+    ...(Object.keys(nextSources).length > 0 ? { sources: nextSources } : {}),
+  };
+
+  if (
+    !own &&
+    (options?.level !== undefined || options?.sources !== undefined || effectiveSchedule !== scheduleOf(existing))
+  ) {
+    await db
+      .update(agents)
+      .set({ proactivity: proactivityData, updatedAt: now })
+      .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)));
+  }
+
+  if (effectiveSchedule === "off") {
+    if (
+      existing &&
+      (existing.active || model !== undefined || options?.level !== undefined || options?.sources !== undefined)
+    ) {
       await db
         .update(routines)
-        .set({ active: false, nextRunAt: null, pausedReason: null, target, updatedAt: now })
+        .set({
+          active: false,
+          nextRunAt: null,
+          pausedReason: null,
+          target,
+          proactivity: proactivityData,
+          updatedAt: now,
+        })
         .where(eq(routines.id, existing.id));
       await recordAudit(db, {
         orgId,
         actor: { type: "person", id: actorId },
         action: "routine.updated",
         target: { type: "routine", id: existing.id },
-        details: { agentId, ronda: "off" },
+        details: { agentId, ronda: "off", level: "off" },
       });
       await publishListChanged(deps.pubsub, orgId, "routines");
       await publishRoutineRuns(deps.pubsub, orgId, existing.id).catch(() => {});
     }
     return getRonda(db, actorId, orgId, agentId);
   }
-  const cron = RONDA_CRON[schedule];
+  const cron = RONDA_CRON[effectiveSchedule];
   const fields = {
     agentId,
     name: "Ronda",
     // Instructions a person added in Rotinas stay ("look at the ads first"); the default otherwise.
     prompt: existing?.prompt.trim() ? existing.prompt : RONDA_PROMPT,
     target,
+    proactivity: proactivityData,
     triggerType: "schedule",
     phrase: null,
     cron,
     rule: null,
     timezone,
-    description: SCHEDULE_WORDS[schedule],
+    description: SCHEDULE_WORDS[effectiveSchedule],
     event: null,
     access: "act",
     report: "when_new",
@@ -233,7 +383,7 @@ export async function setRonda(
     actor: { type: "person", id: actorId },
     action: existing ? "routine.updated" : "routine.created",
     target: { type: "routine", id: routineId },
-    details: { agentId, ronda: schedule },
+    details: { agentId, ronda: effectiveSchedule, level: nextLevel },
   });
   await publishListChanged(deps.pubsub, orgId, "routines");
   await publishRoutineRuns(deps.pubsub, orgId, routineId).catch(() => {});
@@ -338,8 +488,9 @@ function validZone(zone: string | null): string {
 }
 
 /**
- * Where this ronda's window starts (§2): when its last gate looked (`until` on that slot's event, written whether the
- * slot ran or passed). Slots skipped before the gate (paused, the previous still running) looked at nothing.
+ * Where this ronda's window starts (§2): when its last non-failed gate looked (`until` on that slot's event). Slots
+ * skipped before the gate (paused, the previous still running) or runs that failed (`status = 'failed'`) do not spend
+ * the window, so nothing from a failed ronda is ever lost.
  */
 async function windowStart(db: Database, routineId: string, now: Date, currentRunId: string): Promise<Date> {
   const [last] = await db
@@ -350,12 +501,37 @@ async function windowStart(db: Database, routineId: string, now: Date, currentRu
         eq(routineRuns.routineId, routineId),
         sql`${routineRuns.id} <> ${currentRunId}::uuid`,
         sql`${routineRuns.event} ->> 'type' = ${RONDA_EVENT}`,
+        sql`coalesce(${routineRuns.status}, '') <> 'failed'`,
       ),
     )
     .orderBy(desc(sql`${routineRuns.event} ->> 'until'`))
     .limit(1);
   const until = last?.until ? new Date(last.until) : null;
   return until && !Number.isNaN(until.getTime()) ? until : new Date(now.getTime() - FIRST_WINDOW_MS);
+}
+
+/**
+ * Resilient window anchor for critical items (ADR doug-0089): the `until` of the last slot that actually completed a
+ * run (`reported` or `silent`). When a previous slot failed or was judged below the worth threshold (`ronda_quiet`),
+ * critical stateful items (overdue/due-soon/stale tasks & cards, unanswered WhatsApp, upcoming calendar, portal
+ * adjustments) remain inside the resilient window until a ronda actually runs on them.
+ */
+async function lastCompletedStart(db: Database, routineId: string, currentRunId: string): Promise<Date | null> {
+  const [last] = await db
+    .select({ until: sql<string | null>`${routineRuns.event} ->> 'until'` })
+    .from(routineRuns)
+    .where(
+      and(
+        eq(routineRuns.routineId, routineId),
+        sql`${routineRuns.id} <> ${currentRunId}::uuid`,
+        sql`${routineRuns.event} ->> 'type' = ${RONDA_EVENT}`,
+        inArray(routineRuns.status, ["reported", "silent"]),
+      ),
+    )
+    .orderBy(desc(sql`${routineRuns.event} ->> 'until'`))
+    .limit(1);
+  const until = last?.until ? new Date(last.until) : null;
+  return until && !Number.isNaN(until.getTime()) ? until : null;
 }
 
 /** The last thing a ronda told people (its record), for the judge not to spend a run on news already given. */
@@ -418,28 +594,53 @@ async function opensTheDay(
 /**
  * The gate before a ronda's run (§2–§3), called as its slot fires: what changed, from stored data (no model); nothing
  * → the slot passes (`ronda_nothing`). Something → the judge reads it with the agent's role and its last record and
- * says whether it is worth a run; below `RONDA_WORTH_THRESHOLD` the slot passes (`ronda_quiet`). A person's "Run
- * now" skips the judge, and runs even with nothing new: they asked. The judge failing or absent lets the run start:
- * a ronda that saw changes should not go silent because a cheap call failed.
+ * says whether it is worth a run; below the agent's proactivity threshold the slot passes (`ronda_quiet`). A person's
+ * "Run now" skips the judge, and runs even with nothing new: they asked. The judge failing or absent lets the run
+ * start: a ronda that saw changes should not go silent because a cheap call failed.
  */
 export async function rondaGate(
   deps: { db: Database; judge?: Judge | null; now?: Date; mail?: Omit<MailDeps, "db"> | null },
   input: {
-    routine: Pick<RoutineRow, "id" | "orgId" | "target"> & Partial<Pick<RoutineRow, "timezone">>;
+    routine: Pick<RoutineRow, "id" | "orgId" | "target"> & Partial<Pick<RoutineRow, "timezone" | "proactivity">>;
     run: { id: string; trigger: string };
-    agent: { id: string; name: string; handle: string; role: string; instructions: string; builtin?: string | null };
+    agent: {
+      id: string;
+      name: string;
+      handle: string;
+      role: string;
+      instructions: string;
+      builtin?: string | null;
+      proactivity?: Record<string, unknown> | null;
+    };
     personId: string;
   },
 ): Promise<RondaGate> {
   const now = deps.now ?? new Date();
-  const since = await windowStart(deps.db, input.routine.id, now, input.run.id);
+  const [since, lastCompletedAt, agentProRow] = await Promise.all([
+    windowStart(deps.db, input.routine.id, now, input.run.id),
+    lastCompletedStart(deps.db, input.routine.id, input.run.id),
+    input.agent.proactivity !== undefined
+      ? Promise.resolve({ proactivity: input.agent.proactivity })
+      : deps.db
+          .select({ proactivity: agents.proactivity })
+          .from(agents)
+          .where(and(eq(agents.orgId, input.routine.orgId), eq(agents.id, input.agent.id)))
+          .then((r) => r[0] ?? { proactivity: null }),
+  ]);
+  const proactivity = resolveProactivity(agentProRow?.proactivity, input.routine.proactivity, "daily");
+  if (proactivity.level === "off" && input.run.trigger !== "manual") {
+    return { skip: RONDA_NOTHING, since };
+  }
+  const threshold = worthThresholdOf(proactivity.level);
   const changes = await rondaChanges(deps.db, {
     orgId: input.routine.orgId,
     agentId: input.agent.id,
     personId: input.personId,
     since,
+    lastCompletedAt,
     now,
     mail: deps.mail,
+    sources: proactivity.sources,
   });
   // The right hand's first ronda of the day always runs (ADR 9005 §4): it opens the person's day.
   const opening =
@@ -450,22 +651,19 @@ export async function rondaGate(
     !asked &&
     (changes.count === 0
       ? RONDA_NOTHING
-      : deps.judge && !(await worthARun(deps.judge, input, changes, await lastRecord(deps.db, input.routine.id)))
+      : deps.judge &&
+          !(await worthARun(deps.judge, input, changes, await lastRecord(deps.db, input.routine.id), threshold))
         ? RONDA_QUIET
         : null);
   // Kept on the slot either way: the run reads it, and the next ronda's window starts at `until`.
-  const event = { ...rondaEvent(changes, since, now), ...(opening ? { opening: true } : {}) };
+  const event = {
+    ...rondaEvent(changes, since, now),
+    level: proactivity.level,
+    ...(Object.keys(proactivity.sources).length > 0 ? { sources: proactivity.sources } : {}),
+    ...(opening ? { opening: true } : {}),
+  };
   await deps.db.update(routineRuns).set({ event }).where(eq(routineRuns.id, input.run.id));
   return quiet ? { skip: quiet, since } : { event, opening, since };
-}
-
-/** Whether `agentId` is the workspace's right hand. */
-async function rightHandOf(db: Database, orgId: string, agentId: string) {
-  const [row] = await db
-    .select({ builtin: agents.builtin })
-    .from(agents)
-    .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
-  return row?.builtin === "right_hand";
 }
 
 /** The judge's read (§3): is there something here this agent should act on or bring to the person? */
@@ -477,6 +675,7 @@ async function worthARun(
   },
   changes: RondaChanges,
   record: string,
+  threshold = RONDA_WORTH_THRESHOLD,
 ): Promise<boolean> {
   try {
     const answers = await judge.ask({
@@ -506,7 +705,7 @@ async function worthARun(
         },
       },
     });
-    return (answers.worth?.noul ?? 1) >= RONDA_WORTH_THRESHOLD;
+    return (answers.worth?.noul ?? 1) >= threshold;
   } catch {
     return true;
   }
@@ -515,7 +714,21 @@ async function worthARun(
 /** Whether a routine row is a ronda (its target marked, ADR 9004 §1). */
 export const isRonda = (row: { target: unknown }) => isRondaTarget(row.target);
 
-export { isRondaTarget, RONDA_EVENT, rondaChanges };
+export {
+  isRondaTarget,
+  RONDA_CALENDAR_LOOKAHEAD_MS,
+  RONDA_DUE_SOON_MS,
+  RONDA_EVENT,
+  RONDA_FORGOTTEN_MS,
+  RONDA_HUMAN_STALLED_MS,
+  RONDA_KANBAN_STALE_HOURS,
+  RONDA_MAX_WINDOW_MS,
+  RONDA_STUCK_MS,
+  RONDA_WHATSAPP_UNANSWERED_MS,
+  type RondaChanges,
+  type RondaSources,
+  rondaChanges,
+} from "./ronda-changes";
 
 /** A ronda target's own model (§5), as a brief's field: `{ model }`, or nothing for the agent's own brain. */
 export function rondaModelOf(target: unknown): { model?: string } {

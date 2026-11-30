@@ -123,12 +123,26 @@ export const LEAVE_CRITERION =
   "Never when the question is about paying, buying, a price, sending or posting something to someone (a client, an email address, a group), deleting, cancelling or publishing, a secret, or a matter of taste: those wait for the person, so they are not this. Otherwise, instinct mode is on here and agents settle themselves what is free and can be undone: this is when it ends asking the person's leave ('want me to…?', 'shall I go ahead?', 'quer que eu faça?', 'posso seguir?') or which of two formats or ways, for the work `request` asked or a step of it that can be undone (making or changing a file, a draft, a task, a board, a search, a voice or an audio of its own), instead of doing it. Also when it asks them to connect an app, give it an access, or do a step by hand (open, download and send it a file, paste an address), while its `means` (the browser, the web, code on its computer) could get there another way. Not when `request` asked only for information, advice or the options themselves, nor when it did the work and only offers an extra step `request` didn't ask for.";
 
 /**
+ * Words of a question that always waits for the person even when a draft is mentioned: money, actually sending or
+ * forwarding to someone outside, deleting, cancelling, publishing/posting live, or a secret.
+ */
+const HARD_GATED_ASK =
+  /(r\$|us\$|€|\$\s?\d|\bcompr|\bpag|\bcobr|\bpre[çc]o|\bbuy|\bpay|\bpurchase|\bcharge|\bprice|\benvi[oaeá]|\bmand[oae]r?\s+(pra|para|ao|à|a)\b|\bsend\b|\bapag|\bexclu|\bdelet|\bremov|\bcancel|\bpublic|\bpubli[cq]|\bpost[ae]r\b|\bpublish\b|\bsenha|\bpassword|\btoken)/i;
+
+/**
  * Words of a question that waits for the person whatever the judge says (money, a send in their name, a delete, a
  * publish), in the languages the workspaces write in: a small judge can miss its criterion's exception, and a held
  * "shall I buy it?" must never read as leave. The approval cards stay the real gate (ADR 0173); this keeps the question.
  */
 const GATED_ASK =
   /(r\$|us\$|€|\$\s?\d|\bcompr|\bpag|\bcobr|\bpre[çc]o|\bbuy|\bpay|\bpurchase|\bcharge|\bprice|\benvi[oaeá]|\bmand[oae]r?\s+(pra|para|ao|à|a)\b|\bsend|\bemail|e-mail|@[\w.-]+\.\w|\bapag|\bexclu|\bdelet|\bremov|\bcancel|\bpublic|\bpubli[cq]|\bpost[ae]r?\b|\bpost\b|\bsenha|\bpassword|\btoken)/i;
+
+/**
+ * Questions asking only to draft or prepare content (e.g. "quer que eu rascunhe o e-mail?", "posso preparar um rascunho
+ * do post?", "want me to draft the email?") without sending, publishing, paying or deleting.
+ */
+const DRAFT_ONLY_ASK =
+  /\b(rascunh\w*|esbo[cç]\w*|draft\w*|(?:prepar\w*|escrev\w*|mont\w*|cri\w*|faz\w*|fa[cç]a|write|prepare|make|create)\s+(?:o\s+|um\s+|uma\s+|a\s+|the\s+)?(?:rascunho|esbo[cç]o|texto|copy|draft))\b/i;
 
 /**
  * The words of a reply that ends asking leave or which of two ways ("quer que eu…?", "posso…?", "prefere…?", "want me
@@ -150,5 +164,12 @@ export function leaveByWords(reply: string): "leave" | "done" {
   return LEAVE_WORDS.test(last) ? "leave" : "done";
 }
 
-/** Whether a reply's question is about something that always waits for the person (`GATED_ASK`). */
-export const asksGatedAction = (reply: string) => GATED_ASK.test(reply.slice(-600));
+/** Whether a reply's question is about something that always waits for the person (`GATED_ASK`), excluding draft-only questions. */
+export const asksGatedAction = (reply: string): boolean => {
+  const tail = reply.slice(-600);
+  if (!GATED_ASK.test(tail)) return false;
+  const sentences = tail.split(/(?<=[.!?\n])\s+/).filter(Boolean);
+  const questionSentence = sentences.slice(-1).join(" ") || tail;
+  if (DRAFT_ONLY_ASK.test(questionSentence) && !HARD_GATED_ASK.test(questionSentence)) return false;
+  return true;
+};

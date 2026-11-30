@@ -48,6 +48,7 @@ import {
 } from "@dougbot/ui";
 import { type DragEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { WhatsAppCrmPanel } from "@/components/kanban/WhatsAppCrmPanel";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useEmojiLabels } from "@/components/Reactions";
@@ -399,6 +400,7 @@ function Conversation({
   const [dropping, setDropping] = useState(false);
   const [quote, setQuote] = useState<WhatsAppMessage | null>(null);
   const [picture, setPicture] = useState<WhatsAppMessage | null>(null);
+  const [crmOpen, setCrmOpen] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const addFiles = (picked: File[]) => {
     const fit = picked.filter((file) => file.size > 0 && file.size <= FILE_MAX);
@@ -539,267 +541,289 @@ function Conversation({
   const title = chat ? chatTitle(chat, w) : "";
   let day = "";
   return (
-    <section
-      className="wa-conv"
-      aria-label={title}
-      onDragOver={(event) => {
-        if (!connected || !event.dataTransfer.types.includes("Files")) return;
-        event.preventDefault();
-        setDropping(true);
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
-      }}
-      onDrop={onDrop}
-    >
-      <header className="wa-conv__head">
-        <Button
-          className="wa-conv__back"
-          variant="ghost"
-          size="sm"
-          iconOnly
-          icon="chevronLeft"
-          aria-label={w.back}
-          onClick={onBack}
-        />
-        {chat && <Avatar name={title} size="md" imageUrl={whatsappPhotoUrl(org.id, account.id, chat) ?? undefined} />}
-        <span className="wa-conv__who">
-          <strong className="wa-conv__name">{title}</strong>
-          {chat?.agent ? (
-            <span className="wa-conv__phone" data-agent={chat.agent}>
-              {chat.agent === "quiet" && chat.agentQuietUntil
-                ? w.agent.quiet(formatTime(i18n.language, chat.agentQuietUntil))
-                : w.agent[chat.agent === "quiet" ? "on" : chat.agent]}
+    <div className="wa-conv-split">
+      <section
+        className="wa-conv"
+        aria-label={title}
+        onDragOver={(event) => {
+          if (!connected || !event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          setDropping(true);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+        }}
+        onDrop={onDrop}
+      >
+        <header className="wa-conv__head">
+          <Button
+            className="wa-conv__back"
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon="chevronLeft"
+            aria-label={w.back}
+            onClick={onBack}
+          />
+          {chat && <Avatar name={title} size="md" imageUrl={whatsappPhotoUrl(org.id, account.id, chat) ?? undefined} />}
+          <span className="wa-conv__who">
+            <strong className="wa-conv__name">{title}</strong>
+            {chat?.agent ? (
+              <span className="wa-conv__phone" data-agent={chat.agent}>
+                {chat.agent === "quiet" && chat.agentQuietUntil
+                  ? w.agent.quiet(formatTime(i18n.language, chat.agentQuietUntil))
+                  : w.agent[chat.agent === "quiet" ? "on" : chat.agent]}
+              </span>
+            ) : (
+              chat?.name && chat.phone && <span className="wa-conv__phone">{showPhone(chat.phone)}</span>
+            )}
+          </span>
+          {chat && !chat.group && (
+            <ContactWho
+              account={account}
+              chatId={chatId}
+              member={chat.member ?? null}
+              client={chat.client ?? null}
+              w={w}
+            />
+          )}
+          {chat && !chat.group && (
+            <Button
+              size="sm"
+              variant={crmOpen ? "default" : "ghost"}
+              icon="person"
+              aria-pressed={crmOpen}
+              onClick={() => setCrmOpen((v) => !v)}
+            >
+              {t("crm.whatsappPanel.title")}
+            </Button>
+          )}
+          {chat?.agent && (
+            <Switch
+              className="wa-conv__agent"
+              aria-label={w.agent.label}
+              checked={chat.agent === "on"}
+              disabled={setAgent.isPending}
+              onCheckedChange={(on) => setAgent.mutate({ chatId, on }, { onError: (e) => toast.show(say(e), "error") })}
+            />
+          )}
+        </header>
+        <div className="wa-conv__scroll" ref={scroller}>
+          {query.isPending ? (
+            <span className="wa-conv__wait" role="status">
+              <Spinner />
             </span>
           ) : (
-            chat?.name && chat.phone && <span className="wa-conv__phone">{showPhone(chat.phone)}</span>
-          )}
-        </span>
-        {chat && !chat.group && (
-          <ContactWho
-            account={account}
-            chatId={chatId}
-            member={chat.member ?? null}
-            client={chat.client ?? null}
-            w={w}
-          />
-        )}
-        {chat?.agent && (
-          <Switch
-            className="wa-conv__agent"
-            aria-label={w.agent.label}
-            checked={chat.agent === "on"}
-            disabled={setAgent.isPending}
-            onCheckedChange={(on) => setAgent.mutate({ chatId, on }, { onError: (e) => toast.show(say(e), "error") })}
-          />
-        )}
-      </header>
-      <div className="wa-conv__scroll" ref={scroller}>
-        {query.isPending ? (
-          <span className="wa-conv__wait" role="status">
-            <Spinner />
-          </span>
-        ) : (
-          <div className="wa-conv__list">
-            {query.hasNextPage ? (
-              <Button
-                className="wa-conv__older"
-                variant="ghost"
-                size="sm"
-                loading={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
-              >
-                {w.loadOlder}
-              </Button>
-            ) : (
-              // Everything kept here is on screen: the phone may still have what came before.
-              connected &&
-              messages.length > 0 && (
+            <div className="wa-conv__list">
+              {query.hasNextPage ? (
                 <Button
                   className="wa-conv__older"
                   variant="ghost"
                   size="sm"
-                  loading={older.isPending}
-                  onClick={() =>
-                    older.mutate(chatId, {
-                      onSuccess: () => toast.show(w.askedPhone),
-                      onError: (e) => toast.show(say(e), "error"),
-                    })
-                  }
+                  loading={query.isFetchingNextPage}
+                  onClick={() => void query.fetchNextPage()}
                 >
-                  {w.askPhone}
+                  {w.loadOlder}
                 </Button>
-              )
-            )}
-            {messages.map((message) => {
-              const label = dayLabel(t, i18n.language, message.at);
-              const divider = label !== day;
-              day = label;
-              return (
-                <div key={message.id} className="wa-conv__item">
-                  {divider && <DayDivider day={message.at}>{label}</DayDivider>}
-                  <Bubble
-                    message={message}
-                    fileUrl={whatsappFileUrl(org.id, account.id, message.id)}
-                    onOpenFile={() => setPicture(message)}
-                    onReply={() => {
-                      setQuote(message);
-                      box.current?.focus();
-                    }}
-                    group={chat?.group ?? false}
-                    answered={message.replyToId ? byId.get(message.replyToId) : undefined}
-                    author={
-                      message.sentByAgentId
-                        ? dir.agentById.get(message.sentByAgentId)?.name
-                        : message.sentByUserId
-                          ? dir.memberById.get(message.sentByUserId)?.name
-                          : undefined
+              ) : (
+                // Everything kept here is on screen: the phone may still have what came before.
+                connected &&
+                messages.length > 0 && (
+                  <Button
+                    className="wa-conv__older"
+                    variant="ghost"
+                    size="sm"
+                    loading={older.isPending}
+                    onClick={() =>
+                      older.mutate(chatId, {
+                        onSuccess: () => toast.show(w.askedPhone),
+                        onError: (e) => toast.show(say(e), "error"),
+                      })
                     }
-                    w={w}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-      {chat?.agent === "person" && (
-        <div className="wa-conv__notice" role="status">
-          <span>
-            {chat.agentNote === "limit"
-              ? w.agent.limit
-              : chat.agentNote === "failed"
-                ? w.agent.failed
-                : chat.agentNote.startsWith("failed: ")
-                  ? w.agent.failedWhy(chat.agentNote.slice(8))
-                  : chat.agentNote && chat.agentNote !== "handoff"
-                    ? `${w.agent.handed} ${chat.agentNote}`
-                    : w.agent.handed}
-          </span>
-          <Button
-            variant="default"
-            size="sm"
-            loading={setAgent.isPending}
-            onClick={() => setAgent.mutate({ chatId, on: true }, { onError: (e) => toast.show(say(e), "error") })}
-          >
-            {w.agent.giveBack}
-          </Button>
+                  >
+                    {w.askPhone}
+                  </Button>
+                )
+              )}
+              {messages.map((message) => {
+                const label = dayLabel(t, i18n.language, message.at);
+                const divider = label !== day;
+                day = label;
+                return (
+                  <div key={message.id} className="wa-conv__item">
+                    {divider && <DayDivider day={message.at}>{label}</DayDivider>}
+                    <Bubble
+                      message={message}
+                      fileUrl={whatsappFileUrl(org.id, account.id, message.id)}
+                      onOpenFile={() => setPicture(message)}
+                      onReply={() => {
+                        setQuote(message);
+                        box.current?.focus();
+                      }}
+                      group={chat?.group ?? false}
+                      answered={message.replyToId ? byId.get(message.replyToId) : undefined}
+                      author={
+                        message.sentByAgentId
+                          ? dir.agentById.get(message.sentByAgentId)?.name
+                          : message.sentByUserId
+                            ? dir.memberById.get(message.sentByUserId)?.name
+                            : undefined
+                      }
+                      w={w}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-      )}
-      <footer className="wa-conv__foot">
-        <Composer
-          id={`wa-composer-${chatId}`}
-          textareaRef={box}
-          value={text}
-          onChange={(value) => {
-            setText(value);
-            // The other side sees "typing…" while there are words here, as in WhatsApp's own apps.
-            if (value.trim()) typing.typing();
-            else typing.stopped();
-          }}
-          onSend={(body) => void submit(body)}
-          label={w.composer.placeholder}
-          placeholder={connected ? w.composer.placeholder : w.composer.offline}
-          sendLabel={w.composer.send}
-          attachLabel={w.composer.attach}
-          onFiles={connected ? addFiles : undefined}
-          emoji={{ ...emoji, button: w.stickers.button }}
-          pickerLabels={{ dialog: w.stickers.button, tabs: w.stickers.tabs }}
-          pickerTabs={
-            connected
-              ? [
-                  {
-                    id: "wa-stickers",
-                    label: w.stickers.tab,
-                    render: ({ close }) => (
-                      <StickerTab
-                        accountId={account.id}
-                        w={w}
-                        onPick={(messageId) => {
-                          close();
-                          sendSticker.mutate({ chatId, messageId }, { onError: (e) => toast.show(say(e), "error") });
-                        }}
-                      />
-                    ),
-                  },
-                ]
-              : undefined
-          }
-          voice={voice}
-          disabled={!connected}
-          canSendEmpty={files.length > 0}
-          sendBlocked={sending}
-          header={
-            quote ? (
-              <div className="wa-quote">
-                <Icon name="reply" size={16} />
-                <span className="wa-quote__words">{preview(quote.kind, quote.body, w)}</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  icon="close"
-                  aria-label={w.cancelReply}
-                  onClick={() => setQuote(null)}
-                />
-              </div>
-            ) : undefined
-          }
-          attachments={
-            files.length > 0
-              ? files.map((pending) => (
-                  <ComposerFile
-                    key={pending.key}
-                    name={pending.file.name}
-                    preview={pending.preview}
-                    detail={formatBytes(i18n.language, pending.file.size)}
-                    status={sending ? "uploading" : "done"}
-                    removeLabel={w.removeFile(pending.file.name)}
-                    onRemove={() => dropFile(pending.key)}
-                  />
-                ))
-              : undefined
-          }
-        />
-      </footer>
-      {dropping && (
-        <div className="wa-conv__drop" aria-hidden="true">
-          <Icon name="attach" size={20} />
-          <span>{w.dropHere}</span>
-        </div>
-      )}
-      {picture && (
-        <Dialog
-          open
-          onOpenChange={(open) => !open && setPicture(null)}
-          title={picture.body || w.kind.image}
-          closeLabel={w.connectDialog.close}
-          width={960}
-        >
-          <DialogBody>
-            <img
-              className="wa-picture"
-              src={whatsappFileUrl(org.id, account.id, picture.id)}
-              alt={picture.body || w.kind.image}
-            />
-          </DialogBody>
-          <DialogFooter>
+        {chat?.agent === "person" && (
+          <div className="wa-conv__notice" role="status">
+            <span>
+              {chat.agentNote === "limit"
+                ? w.agent.limit
+                : chat.agentNote === "failed"
+                  ? w.agent.failed
+                  : chat.agentNote.startsWith("failed: ")
+                    ? w.agent.failedWhy(chat.agentNote.slice(8))
+                    : chat.agentNote && chat.agentNote !== "handoff"
+                      ? `${w.agent.handed} ${chat.agentNote}`
+                      : w.agent.handed}
+            </span>
             <Button
               variant="default"
-              icon="download"
-              onClick={() => {
-                const link = document.createElement("a");
-                link.href = whatsappFileUrl(org.id, account.id, picture.id);
-                link.download = picture.media?.fileName ?? "whatsapp";
-                link.click();
-              }}
+              size="sm"
+              loading={setAgent.isPending}
+              onClick={() => setAgent.mutate({ chatId, on: true }, { onError: (e) => toast.show(say(e), "error") })}
             >
-              {w.fileDownload}
+              {w.agent.giveBack}
             </Button>
-          </DialogFooter>
-        </Dialog>
+          </div>
+        )}
+        <footer className="wa-conv__foot">
+          <Composer
+            id={`wa-composer-${chatId}`}
+            textareaRef={box}
+            value={text}
+            onChange={(value) => {
+              setText(value);
+              // The other side sees "typing…" while there are words here, as in WhatsApp's own apps.
+              if (value.trim()) typing.typing();
+              else typing.stopped();
+            }}
+            onSend={(body) => void submit(body)}
+            label={w.composer.placeholder}
+            placeholder={connected ? w.composer.placeholder : w.composer.offline}
+            sendLabel={w.composer.send}
+            attachLabel={w.composer.attach}
+            onFiles={connected ? addFiles : undefined}
+            emoji={{ ...emoji, button: w.stickers.button }}
+            pickerLabels={{ dialog: w.stickers.button, tabs: w.stickers.tabs }}
+            pickerTabs={
+              connected
+                ? [
+                    {
+                      id: "wa-stickers",
+                      label: w.stickers.tab,
+                      render: ({ close }) => (
+                        <StickerTab
+                          accountId={account.id}
+                          w={w}
+                          onPick={(messageId) => {
+                            close();
+                            sendSticker.mutate({ chatId, messageId }, { onError: (e) => toast.show(say(e), "error") });
+                          }}
+                        />
+                      ),
+                    },
+                  ]
+                : undefined
+            }
+            voice={voice}
+            disabled={!connected}
+            canSendEmpty={files.length > 0}
+            sendBlocked={sending}
+            header={
+              quote ? (
+                <div className="wa-quote">
+                  <Icon name="reply" size={16} />
+                  <span className="wa-quote__words">{preview(quote.kind, quote.body, w)}</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    icon="close"
+                    aria-label={w.cancelReply}
+                    onClick={() => setQuote(null)}
+                  />
+                </div>
+              ) : undefined
+            }
+            attachments={
+              files.length > 0
+                ? files.map((pending) => (
+                    <ComposerFile
+                      key={pending.key}
+                      name={pending.file.name}
+                      preview={pending.preview}
+                      detail={formatBytes(i18n.language, pending.file.size)}
+                      status={sending ? "uploading" : "done"}
+                      removeLabel={w.removeFile(pending.file.name)}
+                      onRemove={() => dropFile(pending.key)}
+                    />
+                  ))
+                : undefined
+            }
+          />
+        </footer>
+        {dropping && (
+          <div className="wa-conv__drop" aria-hidden="true">
+            <Icon name="attach" size={20} />
+            <span>{w.dropHere}</span>
+          </div>
+        )}
+        {picture && (
+          <Dialog
+            open
+            onOpenChange={(open) => !open && setPicture(null)}
+            title={picture.body || w.kind.image}
+            closeLabel={w.connectDialog.close}
+            width={960}
+          >
+            <DialogBody>
+              <img
+                className="wa-picture"
+                src={whatsappFileUrl(org.id, account.id, picture.id)}
+                alt={picture.body || w.kind.image}
+              />
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                variant="default"
+                icon="download"
+                onClick={() => {
+                  const link = document.createElement("a");
+                  link.href = whatsappFileUrl(org.id, account.id, picture.id);
+                  link.download = picture.media?.fileName ?? "whatsapp";
+                  link.click();
+                }}
+              >
+                {w.fileDownload}
+              </Button>
+            </DialogFooter>
+          </Dialog>
+        )}
+      </section>
+      {crmOpen && chat && !chat.group && (
+        <WhatsAppCrmPanel
+          chatId={chatId}
+          fallbackName={chat.name}
+          fallbackPhone={chat.phone}
+          fallbackJid={chatId}
+          onClose={() => setCrmOpen(false)}
+        />
       )}
-    </section>
+    </div>
   );
 }
 

@@ -42,6 +42,8 @@ export interface ConnectedItem {
   needsReconnect: boolean;
   /** OAuth scopes its sign-in lacks (GitHub's `project`): Reconectar adds what they let agents do. */
   reconnectAdds: string[];
+  /** Granted Google Workspace bundles when connected directly via Google OAuth. */
+  grantedBundles?: string[];
   /** A server by address whose tools couldn't be read last time (its words): agents have none from it now. */
   toolsError: string | null;
   createdAt: string;
@@ -83,6 +85,7 @@ export function fromConnection(c: Connection, catalog: ConnectorDef[]): Connecte
     viaGithubApp: c.authType === GITHUB_APP_AUTH,
     needsReconnect: c.status === "needs_reconnect",
     reconnectAdds: c.reconnectAdds ?? [],
+    ...(c.grantedBundles ? { grantedBundles: c.grantedBundles } : {}),
     toolsError: null,
     createdAt: c.createdAt,
     tools: def?.tools.length ?? 0,

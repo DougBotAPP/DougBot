@@ -2,6 +2,8 @@ import type { KanbanBoard, KanbanCard, KanbanLabel, KanbanList } from "@dougbot/
 import {
   checklistCount,
   dueState,
+  formatFieldValue,
+  isCardStale,
   useCreateKanbanCard,
   useCreateKanbanList,
   useDeleteKanbanBoard,
@@ -58,6 +60,7 @@ import {
   cardSteps,
   cleanName,
   columnAt,
+  columnTotalsText,
   columnWidth,
   dueText,
   labelHex,
@@ -312,7 +315,7 @@ function ListColumn({
   /** The list moved to this column: the board follows it. */
   onMoved: (index: number) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const toast = useToast();
   const failed = useFailed();
@@ -322,6 +325,10 @@ function ListColumn({
   const [renaming, setRenaming] = useState(false);
   const cardsView = useRef<ComponentRef<typeof ScrollView>>(null);
   const steps = listSteps(board, list.id);
+  const totalText = columnTotalsText(board, list, i18n.language);
+  const staleCount =
+    board.aggregations?.byList[list.id]?.staleCount ?? list.cards.filter((c) => isCardStale(c, list)).length;
+  const wipExceeded = list.wipLimit != null && list.cards.length > list.wipLimit;
   const moveTo = (position: number) => {
     update.mutate({ listId: list.id, position }, { onError: failed });
     onMoved(position);
@@ -374,13 +381,31 @@ function ListColumn({
             </Text>
           </Pressable>
         )}
-        <Text variant="footnote" tone="muted" style={[styles.tabular, styles.listCount]}>
-          {String(list.cards.length)}
+        <Text
+          variant="footnote"
+          tone="muted"
+          style={[styles.tabular, styles.listCount, wipExceeded ? styles.wipWarn : null]}
+        >
+          {list.wipLimit != null ? `${list.cards.length}/${list.wipLimit}` : String(list.cards.length)}
         </Text>
         {may ? (
           <IconButton icon="more" small label={t("mobile.kanban.listOptions", { name: list.name })} onPress={menu} />
         ) : null}
       </View>
+      {totalText || staleCount > 0 ? (
+        <View style={styles.listSummary}>
+          {totalText ? (
+            <Text variant="caption" tone="muted" style={styles.tabular} numberOfLines={1}>
+              {totalText}
+            </Text>
+          ) : null}
+          {staleCount > 0 ? (
+            <Text variant="caption" style={styles.staleWarn} numberOfLines={1}>
+              {t("mobile.kanban.staleCount", { count: staleCount })}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       <ScrollView
         ref={cardsView}
         style={styles.cardsScroll}
@@ -393,7 +418,15 @@ function ListColumn({
         }}
       >
         {list.cards.map((card) => (
-          <CardFace key={card.id} card={card} labels={board.labels} paint={paint} onMenu={onCardMenu} />
+          <CardFace
+            key={card.id}
+            card={card}
+            list={list}
+            fields={board.fields ?? []}
+            labels={board.labels}
+            paint={paint}
+            onMenu={onCardMenu}
+          />
         ))}
       </ScrollView>
       {may ? (
@@ -462,11 +495,15 @@ function AddLabel({ label }: { label: string }) {
  */
 function CardFace({
   card,
+  list,
+  fields,
   labels,
   paint,
   onMenu,
 }: {
   card: KanbanCard;
+  list: KanbanList;
+  fields: KanbanBoard["fields"];
   labels: readonly KanbanLabel[];
   paint: Paint;
   onMenu: ((card: KanbanCard) => void) | null;
@@ -474,6 +511,12 @@ function CardFace({
   const { t, i18n } = useTranslation();
   const { colors: c } = useTheme();
   const tags = labelsOn(card.labels, labels);
+  const stale = isCardStale(card, list);
+  const shownValues = (fields ?? [])
+    .filter((f) => f.showOnCard)
+    .map((f) => ({ id: f.id, text: formatFieldValue(f, card.values?.[f.id], i18n.language) }))
+    .filter((x) => x.text.length > 0)
+    .slice(0, 2);
   const due = dueText(card.due, i18n.language);
   const dueIs = dueState(card.due, card.done);
   const checks = checklistCount(card);
@@ -558,8 +601,22 @@ function CardFace({
           {card.title}
         </Text>
       </View>
-      {due || facts.length > 0 ? (
+      {due || stale || shownValues.length > 0 || facts.length > 0 ? (
         <View style={styles.facts}>
+          {stale ? (
+            <View style={styles.stalePill}>
+              <Text variant="caption" style={styles.staleWord}>
+                {t("mobile.kanban.card.staleBadge")}
+              </Text>
+            </View>
+          ) : null}
+          {shownValues.map((v) => (
+            <View key={v.id} style={[styles.valuePill, { backgroundColor: paint.list }]}>
+              <Text variant="caption" tone="ink2" style={styles.tabular} numberOfLines={1}>
+                {v.text}
+              </Text>
+            </View>
+          ))}
           {due ? (
             <View style={[styles.due, dueFill ? { backgroundColor: dueFill } : null]}>
               <Icon name="clock" size={12} color={dueInk} />
@@ -794,6 +851,24 @@ const styles = StyleSheet.create({
   renameField: { flex: 1, minWidth: 0, minHeight: 32, borderRadius: 8, borderWidth: 2, paddingHorizontal: 8 },
   tabular: { fontVariant: ["tabular-nums"] },
   listCount: { paddingTop: 7, paddingHorizontal: 4 },
+  wipWarn: { color: "#DC2626", fontWeight: "700" },
+  listSummary: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingBottom: 6,
+  },
+  staleWarn: { color: "#B45309", fontWeight: "600" },
+  stalePill: {
+    backgroundColor: "#FEF3C7",
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    minHeight: 20,
+    justifyContent: "center",
+  },
+  staleWord: { color: "#92400E", fontWeight: "600" },
+  valuePill: { borderRadius: 4, paddingHorizontal: 5, minHeight: 20, justifyContent: "center", maxWidth: 180 },
   cardsScroll: { flexGrow: 0, flexShrink: 1 },
   cards: { paddingHorizontal: 8, paddingBottom: 4, gap: 8 },
   listFoot: { height: 8 },

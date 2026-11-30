@@ -53,6 +53,7 @@ import {
   createConnectionRequestToolSource,
   createConnectorToolSource,
   createContextToolSource,
+  createCrmToolSource,
   createDashboardToolSource,
   createDatabaseToolSource,
   createDesignReviewToolSource,
@@ -80,6 +81,7 @@ import {
   createLiveFileToolSource,
   createLlmJudge,
   createMachineHub,
+  createMacToolSource,
   createMailToolSource,
   createMediaGenerationToolSource,
   createMediaToolSource,
@@ -621,6 +623,7 @@ export function buildEngine(o: EngineOptions) {
         judge: context.judge,
         tools: () => tools,
         gif: createAgentGifPoster(adapters.gifs),
+        artifacts,
       }),
       // Runs nobody called by name may stay quiet (reply-policy.ts): listed only for them.
       createPassToolSource(),
@@ -686,6 +689,7 @@ export function buildEngine(o: EngineOptions) {
       // Dashboards and widgets (ADR 0135 §10): boards for the person, and a widget run's only voice (`update_widget`).
       createDashboardToolSource({ db, pubsub: adapters.pubsub, context, ai: { gateway, machines: machineHub } }),
       createKanbanToolSource({ pubsub: adapters.pubsub }),
+      createCrmToolSource({ pubsub: adapters.pubsub }),
       createSkillToolSource({
         ...skillDeps,
         judge: context.judge,
@@ -724,6 +728,8 @@ export function buildEngine(o: EngineOptions) {
       createMailToolSource({
         keyWrappers,
         mail: adapters.mail,
+        oauthApps: connectorDeps.oauthApps,
+        http: o.http,
         publicUrl: config.PUBLIC_URL,
         resolveHost: o.resolveHost,
         artifacts,
@@ -754,6 +760,12 @@ export function buildEngine(o: EngineOptions) {
         pubsub: adapters.pubsub,
         artifacts,
         publicUrl: config.PUBLIC_URL,
+      }),
+      // Native macOS automation on connected Macs (docs/adr/doug-0100-vps-to-mac-direct-bridge.md).
+      createMacToolSource({
+        db,
+        machines: { hub: machineHub },
+        pubsub: adapters.pubsub,
       }),
       browserTools,
       webTask,
@@ -1213,6 +1225,9 @@ export function buildEngine(o: EngineOptions) {
     db,
     keyWrappers,
     mail: adapters.mail,
+    oauthApps: connectorDeps.oauthApps,
+    http: o.http,
+    pubsubTopic: config.CONNECTOR_GOOGLE_PUBSUB_TOPIC,
     publicUrl: config.PUBLIC_URL,
     resolveHost: o.resolveHost,
   };

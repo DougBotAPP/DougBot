@@ -62,7 +62,7 @@ export function useMacGrants(beforeQuit?: () => Promise<void>): MacGrants {
   const ask = (p: MacPermission) =>
     run(p, async () => {
       try {
-        if (p !== "network") await beforeQuit?.();
+        if (p === "screen" || p === "disk") await beforeQuit?.();
         const { version } = await host.appInfo();
         writePref(MAC_ASKED_PREF, withAsked(readPref<Asked | null>(MAC_ASKED_PREF, null), version, p));
         if (viaSettings(p, grants?.[p] ?? "ask")) await host.openPrivacy(p);
@@ -126,12 +126,14 @@ export function MacPermissionCard({
               ? t("desktop.prepare.screenAgain")
               : p === "network"
                 ? t("desktop.prepare.networkHint")
-                : null;
+                : p === "automation"
+                  ? t("desktop.prepare.automationHint")
+                  : null;
           const fix = p === "disk" && grant !== "on" ? t("desktop.prepare.diskHow") : null;
           const under = hinted ? fix : p === "screen" ? more : fix;
           const hint = hinted
             ? hintFor(t, title, more ? t("common.joinSentences", { a: desc, b: more }) : desc)
-            : p === "network" && more
+            : (p === "network" || p === "automation") && more
               ? hintFor(t, title, more)
               : undefined;
           return (
@@ -140,7 +142,7 @@ export function MacPermissionCard({
               title={title}
               hint={hint}
               chip={
-                p === "network" && grant ? (
+                (p === "network" || p === "automation") && grant ? (
                   <Chip>{t(grant === "asked" ? "desktop.prepare.asked" : "desktop.prepare.notAsked")}</Chip>
                 ) : undefined
               }

@@ -239,6 +239,8 @@ jobs:
             packages/engine/test/custom-mcp.test.ts
             packages/engine/test/oauth-return.test.ts
             packages/engine/test/connectors.test.ts
+            packages/engine/test/native-google-workspace.test.ts
+            packages/engine/test/google-mail-inbound.test.ts
             packages/engine/test/connectors-presets.test.ts
             packages/engine/test/composio-connectors.test.ts
             packages/engine/test/outbound.test.ts
@@ -255,6 +257,7 @@ jobs:
             apps/server/test/portal-whatsapp.test.ts
             apps/server/test/oauth.test.ts
             apps/server/test/connectors.test.ts
+            apps/server/test/google-gmail-webhook.test.ts
             apps/server/test/sidebar-items.test.ts
             apps/server/test/channel-icon.test.ts
             apps/server/test/channel-card.test.ts
@@ -275,8 +278,18 @@ jobs:
             packages/engine/test/workspace-reset.test.ts
             packages/engine/test/common-instructions.test.ts
             apps/server/test/common-instructions.test.ts
+            packages/engine/test/vps-mac-bridge.test.ts
+            apps/server/test/runner/mac-automation.test.ts
+            apps/server/test/runner/mac-desktop.test.ts
             apps/web/test/browser-card-stack.test.tsx
             apps/web/test/channel-display-name.test.tsx
+            packages/engine/test/kanban.test.ts
+            packages/engine/test/crm.test.ts
+            apps/server/test/kanban.test.ts
+            apps/server/test/crm.test.ts
+            apps/web/test/kanban.test.tsx
+            apps/mobile/test/features/kanban.test.ts
+            packages/engine/test/proactive-specialists.test.ts
           )
           echo "| Etapa | Resultado | Tempo |" > "$RUNNER_TEMP/portao/tabela.md"
           echo "|---|---|---|" >> "$RUNNER_TEMP/portao/tabela.md"

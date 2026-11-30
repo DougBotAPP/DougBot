@@ -33,31 +33,20 @@ export type AgentBrowserStatus =
       detail: string | null;
     };
 
-/**
- * Whether an agent's browser can be offered (ADR 0040 §3): its computer is a
- * connected machine on protocol 12 or later, the person turned the browser
- * on there (`access.tools.browser`) and the runner found it ready
- * (`hello.browser.available`, kept with the machine's executors). Offline
- * machines still count: the call says it's offline, as other tools do.
- */
-export async function agentBrowserStatus(
-  db: Database,
+/** Whether a specific computer serves the browser (protocol 12+, switch on, browser ready). */
+export async function machineBrowserStatus(
   hub: Pick<MachineCaller, "status"> | undefined,
   orgId: string,
-  agentId: string,
-  /** In a mission's thread: the mission's computer (ADR 0029). */
-  machineOverride?: string | null,
+  machineId: string,
 ): Promise<AgentBrowserStatus> {
-  const none = (code: BrowserUnavailable, machineId: string | null = null, machineName: string | null = null) => ({
+  const none = (code: BrowserUnavailable, id: string | null = null, machineName: string | null = null) => ({
     available: false as const,
     code,
-    machineId,
+    machineId: id,
     machineName,
     detail: null,
   });
-  const agent = await getAgentCached(db, orgId, agentId);
-  const machineId = machineOverride ?? (await toolMachineId(db, agent));
-  if (!machineId || !hub) return none("no_machine");
+  if (!hub) return none("no_machine");
   const status = await hub.status(machineId);
   if (!status || status.orgId !== orgId) return none("machine_removed", machineId);
   if (status.protocol < BROWSER_PROTOCOL) return none("outdated", machineId, status.name);
@@ -75,6 +64,29 @@ export async function agentBrowserStatus(
     protocol: status.protocol,
     kind: status.kind,
   };
+}
+
+/**
+ * Whether an agent's browser can be offered (ADR 0040 §3): its computer is a
+ * connected machine on protocol 12 or later, the person turned the browser
+ * on there (`access.tools.browser`) and the runner found it ready
+ * (`hello.browser.available`, kept with the machine's executors). Offline
+ * machines still count: the call says it's offline, as other tools do.
+ */
+export async function agentBrowserStatus(
+  db: Database,
+  hub: Pick<MachineCaller, "status"> | undefined,
+  orgId: string,
+  agentId: string,
+  /** In a mission's thread: the mission's computer (ADR 0029). */
+  machineOverride?: string | null,
+): Promise<AgentBrowserStatus> {
+  const agent = await getAgentCached(db, orgId, agentId);
+  const machineId = machineOverride ?? (await toolMachineId(db, agent));
+  if (!machineId || !hub) {
+    return { available: false, code: "no_machine", machineId: null, machineName: null, detail: null };
+  }
+  return machineBrowserStatus(hub, orgId, machineId);
 }
 
 /** One sentence for the agent (tool errors) about an unavailable browser. */

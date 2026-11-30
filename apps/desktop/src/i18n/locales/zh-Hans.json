@@ -485,7 +485,12 @@
     "tookEffect": "DougBot 已带着你的更改重新打开。",
     "skip": "暂时跳过",
     "prefsTitle": "权限",
-    "prefsHint": "应用更新时，macOS 可能会关闭这些权限。请在这里重新开启。"
+    "prefsHint": "应用更新时，macOS 可能会关闭这些权限。请在这里重新开启。",
+    "accessibility": "辅助功能",
+    "accessibilityDesc": "经你批准后，允许智能体查看窗口并控制鼠标和键盘。",
+    "automation": "自动化",
+    "automationDesc": "允许智能体使用 AppleScript 和快捷指令自动化你授权的应用。",
+    "automationHint": "首次自动化某个应用时 macOS 会询问。打开设置可随时查看。"
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -528,7 +533,11 @@
     "notFoundYet": "仍找不到 {{tool}}。",
     "browserName": "浏览器",
     "browserDesc": "在智能体自己的浏览器中为它们打开网站，不使用你的登录信息。",
-    "browserLogins": "智能体的登录信息会保存在这台 {{device}} 上它的文件夹中。请只使用测试账号或智能体自己的账号。"
+    "browserLogins": "智能体的登录信息会保存在这台 {{device}} 上它的文件夹中。请只使用测试账号或智能体自己的账号。",
+    "macAutomationName": "macOS 自动化",
+    "macAutomationDesc": "允许智能体打开应用、运行快捷指令、读取剪贴板以及运行已批准的 AppleScript。",
+    "macDesktopName": "屏幕控制",
+    "macDesktopDesc": "经你批准后，允许你自己的智能体查看屏幕并使用鼠标和键盘。移动鼠标或打字会立即暂停。"
   },
   "notch": {
     "label": "刘海中的智能体",
@@ -560,7 +569,8 @@
     "resume": "恢复",
     "open": "打开",
     "openApp": "打开 DougBot",
-    "someAgent": "一个智能体"
+    "someAgent": "一个智能体",
+    "stop": "停止"
   },
   "prefs": {
     "nav": {
@@ -610,7 +620,11 @@
       "compatTryCard": "再试一次显卡",
       "compatOwn": "目前由 WEBKIT_DISABLE_DMABUF_RENDERER 决定。要在这里选择，请退出应用，并在没有该变量的情况下重新打开。",
       "reopenTitle": "重新打开 agentes.chat？",
-      "reopenBody": "在应用重新打开之前，智能体无法使用这台电脑。已在运行的工作会先完成。"
+      "reopenBody": "在应用重新打开之前，智能体无法使用这台电脑。已在运行的工作会先完成。",
+      "backgroundTitle": "让这台 {{device}} 在后台保持可用",
+      "backgroundDesc": "即使退出应用，也让智能体保持连接。",
+      "keepAwakeTitle": "插电时防止休眠",
+      "keepAwakeDesc": "连接电源时让这台 {{device}} 保持唤醒。使用电池时按正常情况休眠。"
     },
     "thisMac": {
       "agents": "智能体",

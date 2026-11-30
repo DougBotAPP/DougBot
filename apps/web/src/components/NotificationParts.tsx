@@ -153,6 +153,7 @@ type WhatKey =
   | "dm"
   | "question"
   | "issueAssigned"
+  | "kanbanAssigned"
   | "issueComment"
   | "issueStatus"
   | "issueDone"
@@ -283,6 +284,8 @@ export function Headline({
       return k("question", { name });
     case "issue_assigned":
       return k("issueAssigned", { name });
+    case "kanban_assigned":
+      return k("kanbanAssigned", { name });
     case "issue_comment":
       return k("issueComment", { names, count });
     case "issue_status":

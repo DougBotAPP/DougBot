@@ -178,6 +178,9 @@ const EVENT_WORDS: Record<RoutineEvent, string> = {
   "sentry.issue_created": "a new error comes in from Sentry",
   "github.pr_opened": "a pull request is opened on GitHub",
   "issue.created": "a task is created here",
+  "issue.status_changed": "a task's status changes",
+  "issue.assigned": "a task is assigned",
+  "issue.overdue": "a task passes its due date",
   "deploy.succeeded": "a deploy succeeds",
   "frameio.comment_created": "someone comments on a file in Frame.io",
   "frameio.file_uploaded": "a file (or a new version of one) finishes uploading to Frame.io",
@@ -185,6 +188,18 @@ const EVENT_WORDS: Record<RoutineEvent, string> = {
   "webhook.received": "its webhook address is called",
   "telegram.message":
     "someone writes to the workspace's Telegram bot (a private chat, or a mention or reply in a group)",
+  "kanban.card_created": "a card is created on a Kanban board",
+  "kanban.card_moved": "a card is moved to another list on a Kanban board",
+  "kanban.card_updated": "a card is updated on a Kanban board",
+  "kanban.card_stale": "a card stays stalled on a Kanban board past its threshold",
+  "kanban.card_due_soon": "a Kanban card is due in the next 24–48 hours",
+  "whatsapp.message_received": "a WhatsApp message arrives",
+  "whatsapp.needs_person": "a WhatsApp conversation is handed over to a person",
+  "whatsapp.chat_unanswered": "a WhatsApp conversation stays unanswered past the threshold",
+  "calendar.event_starting_soon": "a calendar event is starting soon",
+  "calendar.event_ended": "a calendar event ends",
+  "portal.adjust_requested": "a client requests adjustments on a portal post",
+  "portal.post_approved": "a client approves a portal post",
 };
 
 /** The zone a routine's times are read in (schedules and one-offs have their own). */

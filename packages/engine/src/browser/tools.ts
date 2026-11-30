@@ -31,6 +31,14 @@ import {
 import { and, type Database, desc, eq, isNull, schema, sql } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgentCached } from "../agents";
+import {
+  checkDeviceUse,
+  deviceRoster,
+  noteDeviceInUse,
+  pickDevice,
+  rosterFacts,
+  workspaceDevices,
+} from "../device-resolve";
 import { ToolOffError } from "../errors";
 import type { Judge } from "../judge";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
@@ -113,7 +121,7 @@ import {
   type TurnResult,
   takeProfileTurn,
 } from "./profiles";
-import { type AgentBrowserStatus, agentBrowserStatus, browserUnavailableText } from "./status";
+import { type AgentBrowserStatus, agentBrowserStatus, browserUnavailableText, machineBrowserStatus } from "./status";
 import {
   type BrowserLink,
   type BrowserReply,
@@ -131,6 +139,7 @@ export {
   agentBrowserStatus,
   type BrowserUnavailable,
   browserUnavailableText,
+  machineBrowserStatus,
 } from "./status";
 
 import { publishChannelEvent } from "../events";
@@ -763,7 +772,10 @@ export function createBrowserToolSource(
   const now = deps.now ?? Date.now;
   /** The page each agent last saw: what changes are counted from, and the first target found on. */
   const seen = createLookMemory(now);
-  const seenKey = screenKey;
+  const seenKey = async (ctx: ToolContext, machineId?: string) => {
+    const base = await screenKey(ctx);
+    return machineId ? `${base}:${machineId}` : base;
+  };
 
   /** Bia's card says she waits for Ada's profile, and stops saying it once she has it (or gave up). */
   const announceWait = (
@@ -815,26 +827,46 @@ export function createBrowserToolSource(
     }
   }
 
-  async function machineOf(ctx: ToolContext) {
+  async function machineOf(
+    ctx: ToolContext,
+    computer?: string,
+  ): Promise<AgentBrowserStatus | { available: false; text: string }> {
+    const asked = computer?.trim() ?? "";
+    if (asked) {
+      const { computers } = await workspaceDevices(ctx.db, ctx.orgId);
+      const picked = pickDevice(computers, asked, "computer");
+      if (!picked.ok) return { available: false, text: picked.message };
+      const allowed = await checkDeviceUse(
+        { db: ctx.db, ...(deps.pubsub ? { pubsub: deps.pubsub } : {}) },
+        ctx,
+        { kind: "computer", computer: picked.item },
+        "Use the browser on this computer",
+      );
+      if (!allowed.ok) return { available: false, text: allowed.message };
+      return machineBrowserStatus(hub, ctx.orgId, picked.item.id);
+    }
     const mission = await missionOfRun(ctx);
     return agentBrowserStatus(ctx.db, hub, ctx.orgId, ctx.agentId, mission?.machineId ?? null);
   }
 
   /**
-   * The agent's browser for this call: its computer, the agent, its sites (or why it can't be used), and what the
+   * The agent's browser for this call: its computer (or a connected device named in `computer`,
+   * docs/adr/doug-0100-vps-to-mac-direct-bridge.md), the agent, its sites (or why it can't be used), and what the
    * runner's answers say their commands waited on, summed (`setup`, protocol 27).
    */
   async function linkFor(
     ctx: ToolContext,
-    opts: { own?: boolean } = {},
+    opts: { own?: boolean; computer?: string } = {},
   ): Promise<
     | {
         ok: true;
         link: BrowserLink;
         status: Extract<AgentBrowserStatus, { available: true }>;
         setup: BrowserSetup;
-        /** The profile the commands went to (the chat's chip); null: the agent's own browser. */
+        /** The profile the commands went to (the chat's chip); null: the agent's own browser or a named computer. */
         profile: { id: string; name: string } | null;
+        /** Non-null when targeting another computer via `computer` (isolates `seen` and skips `rememberBrowserMachine`). */
+        remoteMachineId: string | null;
         /** The page size its browser emulated at its last answer (protocol 52); undefined at its own. */
         emulated: () => NonNullable<BrowserViewport> | undefined;
         /** Its tabs at its last answer; undefined from a runner that doesn't say. */
@@ -844,11 +876,37 @@ export function createBrowserToolSource(
   > {
     if (!hub) return { ok: false, text: "Connected computers are not available on this server.", noComputer: true };
     const caller = hub;
+    const askedComputer = opts.own ? "" : (opts.computer?.trim() ?? "");
     // `own`: a web search's page never goes to a shared, signed-in profile, nor takes its turn.
-    const profileId = opts.own ? null : await runBrowserProfile(ctx.db, ctx);
+    // An explicit `computer` targets that device's browser directly without needing a shared browser profile.
+    const profileId = opts.own || askedComputer ? null : await runBrowserProfile(ctx.db, ctx);
     let status: Extract<AgentBrowserStatus, { available: true }>;
     let turn: Extract<TurnResult, { ok: true }> | null = null;
-    if (profileId) {
+    let remoteMachineId: string | null = null;
+    if (askedComputer) {
+      const { computers } = await workspaceDevices(ctx.db, ctx.orgId);
+      const picked = pickDevice(computers, askedComputer, "computer");
+      if (!picked.ok) return { ok: false, text: picked.message };
+      const comp = picked.item;
+      const allowed = await checkDeviceUse(
+        { db: ctx.db, ...(deps.pubsub ? { pubsub: deps.pubsub } : {}) },
+        ctx,
+        { kind: "computer", computer: comp },
+        "Use the browser on this computer",
+      );
+      if (!allowed.ok) return { ok: false, text: allowed.message };
+      const st = await machineBrowserStatus(caller, ctx.orgId, comp.id);
+      if (!st.available) return { ok: false, text: browserUnavailableText(st) };
+      status = st;
+      remoteMachineId = comp.id;
+      await noteDeviceInUse(
+        { db: ctx.db, ...(deps.pubsub ? { pubsub: deps.pubsub } : {}) },
+        ctx,
+        { kind: "computer", computer: comp },
+        allowed.requester,
+        "Browser",
+      );
+    } else if (profileId) {
       const row = await getBrowserProfile(ctx.db, ctx.orgId, profileId);
       if (!row) {
         await switchRunBrowser(ctx.db, ctx.runId, null);
@@ -877,7 +935,9 @@ export function createBrowserToolSource(
       };
     } else {
       const own = await machineOf(ctx);
-      if (!own.available) return { ok: false, text: browserUnavailableText(own), noComputer: true };
+      if (!own.available) {
+        return { ok: false, text: "text" in own ? own.text : browserUnavailableText(own), noComputer: true };
+      }
       status = own;
     }
     const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
@@ -896,8 +956,9 @@ export function createBrowserToolSource(
       for (const key of Object.keys(s) as (keyof BrowserSetup)[]) setup[key] = (setup[key] ?? 0) + (s[key] ?? 0);
     };
     const domains = agent?.browserAllowedDomains ?? null;
-    // A profile's Chrome is never on a desktop (the runner keeps it headless too).
-    const desktop = !profileId && (await browserOnDesktop(ctx.db, ctx.orgId, ctx.agentId, status.machineId));
+    // A profile's Chrome or a remote device's Chrome is not on the VPS desktop.
+    const desktop =
+      !profileId && !remoteMachineId && (await browserOnDesktop(ctx.db, ctx.orgId, ctx.agentId, status.machineId));
     const common = {
       agent: scope,
       ...(domains ? { allowedDomains: domains } : {}),
@@ -927,7 +988,7 @@ export function createBrowserToolSource(
     let tabs: BrowserTabs | undefined;
     // The live view, take over and Stop follow the computer the browser runs on (a mission's or the agent's own).
     const reachedOnce = async () => {
-      if (reached || profileId) return;
+      if (reached || profileId || remoteMachineId) return;
       reached = true;
       await rememberBrowserMachine(ctx.db, ctx.orgId, ctx.agentId, status.machineId).catch(() => {});
     };
@@ -1045,6 +1106,7 @@ export function createBrowserToolSource(
       status,
       setup,
       profile: turn ? { id: turn.profile.id, name: turn.profile.name } : null,
+      remoteMachineId,
       emulated: () => emulated,
       tabs: () => tabs,
     };
@@ -1056,8 +1118,9 @@ export function createBrowserToolSource(
     cmd: BrowserBatchCommand,
     done: (data: unknown) => string,
     extra?: (data: unknown) => Record<string, unknown>,
+    computer?: string,
   ): Promise<ToolOutput> {
-    const linked = await linkFor(ctx);
+    const linked = await linkFor(ctx, { computer });
     if (!linked.ok) return { content: linked.text, isError: true };
     const r = await linked.link.act(cmd);
     if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
@@ -1172,13 +1235,13 @@ export function createBrowserToolSource(
   async function plan(
     ctx: ToolContext,
     steps: ScreenStep[],
-    options: { trail?: boolean; made?: boolean; onReport?: (report: PlanReport) => void } = {},
+    options: { trail?: boolean; made?: boolean; computer?: string; onReport?: (report: PlanReport) => void } = {},
   ): Promise<ToolOutput> {
     for (const s of steps) {
       const refused = s.do === "open" && s.url ? await outboundRefusal(ctx, s.url) : null;
       if (refused) return refused;
     }
-    const linked = await linkFor(ctx);
+    const linked = await linkFor(ctx, { computer: options.computer });
     if (!linked.ok) return { content: linked.text, isError: true };
     // A secret is typed only on the site the person gave it for: found before anything runs.
     const sites = new Map<string, string>();
@@ -1210,7 +1273,7 @@ export function createBrowserToolSource(
       if (!held?.site || held.gone) return { content: secretMissingText(name, held), isError: true };
       sites.set(name, held.site);
     }
-    const key = await seenKey(ctx);
+    const key = await seenKey(ctx, linked.remoteMachineId ?? undefined);
     let paused: ToolOutput | null = null;
     // A take over that begins and ends within one step leaves no open handoff to see: it is checked too.
     const started = new Date();
@@ -1311,7 +1374,8 @@ export function createBrowserToolSource(
         const { item, kept } = await restoreMadePassword(vault, run, undo);
         return { content: undoneText(vaultItemName(item), kept) };
       }
-      const linked = await linkFor(ctx);
+      const computer = str(input.computer).trim() || undefined;
+      const linked = await linkFor(ctx, { computer });
       if (!linked.ok) return { content: linked.text, isError: true };
       const at = await linked.link.act({ command: "get", args: ["url"], timeoutSeconds: COMMAND_SECONDS });
       const website = at.ok ? pageOrigin(urlOf(at.data)) : null;
@@ -1338,6 +1402,7 @@ export function createBrowserToolSource(
         fields.map((target) => ({ do: "type_secret", target, login: saved.item.id })),
         {
           made: true,
+          computer,
           onReport: (report) => {
             filled = report.steps.every((s) => s.status === "done" || s.ran);
           },
@@ -1379,11 +1444,12 @@ export function createBrowserToolSource(
     target: string,
     link: BrowserLink,
     use: "upload",
+    remoteMachineId?: string | null,
   ): Promise<string | { error: string }> {
     const given = screenRef(target);
     if (given) return `@${given}`;
     if (CSS_SELECTOR.test(target.trim())) return target.trim();
-    const key = await seenKey(ctx);
+    const key = await seenKey(ctx, remoteMachineId ?? undefined);
     let page = seen.within(key, FRESH_LOOK_MS);
     if (!page) {
       const r = await link.act(LOOK);
@@ -1460,7 +1526,9 @@ export function createBrowserToolSource(
       inputSchema,
       (input, ctx) => {
         const s = toStep(input);
-        return typeof s === "string" ? Promise.resolve({ content: s, isError: true }) : plan(ctx, [s]);
+        return typeof s === "string"
+          ? Promise.resolve({ content: s, isError: true })
+          : plan(ctx, [s], { computer: str(input.computer).trim() || undefined });
       },
       { ...extra, onThePage: name !== "browser_open" && name !== "browser_back" },
     );
@@ -1475,7 +1543,7 @@ export function createBrowserToolSource(
     ...(deps.pubsub ? { pubsub: deps.pubsub } : {}),
     async onComputer(ctx, fn) {
       const status = await machineOf(ctx);
-      if (!status.available) throw new Error(browserUnavailableText(status));
+      if (!status.available) throw new Error("text" in status ? status.text : browserUnavailableText(status));
       if (!hub) throw new Error("Connected computers are not available on this server.");
       const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
       return withConnectedMachine(
@@ -1487,20 +1555,39 @@ export function createBrowserToolSource(
     },
   });
 
-  const targetSchema = (more: Record<string, JsonSchema> = {}, required: string[] = []): JsonSchema => ({
+  const computerProp = (devices: boolean): Record<string, JsonSchema> =>
+    devices
+      ? {
+          computer: {
+            type: "string",
+            maxLength: 120,
+            description:
+              "Another connected computer to run the browser on (by its name as computer_status lists it). Leave it out for your own computer.",
+          },
+        }
+      : {};
+
+  const targetSchema = (
+    devices: boolean,
+    more: Record<string, JsonSchema> = {},
+    required: string[] = [],
+  ): JsonSchema => ({
     type: "object",
-    properties: { target: targetProp, ...more },
+    properties: { target: targetProp, ...more, ...computerProp(devices) },
     required: ["target", ...required],
     additionalProperties: false,
   });
 
-  const definitions: ToolDefinition[] = [
+  const buildDefinitions = (devices: boolean): ToolDefinition[] => [
     tool(
       "browser_do",
       `${BROWSER_TOOL_INFO.browser_do.description} The fastest way to use the browser: write the whole task as \`steps\` in one call, from the \`open\` to the last click and wait, the way you'd do it by hand. You don't need to have seen a page to plan on it: name each target in words (\`the Email field\`, \`Export\`) and it is found on the page as it is at that step, even pages the plan reaches on its way. Give \`expect\` on steps whose result matters (\`signed in\`, \`the order is confirmed\`): it's checked, and the plan stops at the first step that fails or doesn't show what you expected, telling you why and what's on the page then, so you can go on from there. To report what the page says at the end, finish with a \`read\` step and \`find\` (\`the status message\`). ${changes}`,
       {
         type: "object",
-        properties: { steps: { type: "array", minItems: 1, maxItems: MAX_PLAN_STEPS, items: STEP_SCHEMA } },
+        properties: {
+          steps: { type: "array", minItems: 1, maxItems: MAX_PLAN_STEPS, items: STEP_SCHEMA },
+          ...computerProp(devices),
+        },
         required: ["steps"],
         additionalProperties: false,
       },
@@ -1515,7 +1602,7 @@ export function createBrowserToolSource(
           const stale = await requirePageRead(ctx.db, ctx);
           if (stale) return stale;
         }
-        return plan(ctx, valid, { trail: true });
+        return plan(ctx, valid, { trail: true, computer: str(input.computer).trim() || undefined });
       },
     ),
     tool(
@@ -1535,18 +1622,20 @@ export function createBrowserToolSource(
             required: ["device"],
             additionalProperties: false,
           },
+          ...computerProp(devices),
         },
         required: ["url"],
         additionalProperties: false,
       },
       async (input, ctx) => {
         const url = str(input.url).trim();
+        const computer = str(input.computer).trim() || undefined;
         if (!/^https?:\/\//i.test(url))
           return { content: "Give a full web address starting with https://.", isError: true };
-        if (input.viewport === undefined) return plan(ctx, [{ do: "open", url }]);
+        if (input.viewport === undefined) return plan(ctx, [{ do: "open", url }], { computer });
         const args = viewportArgs(input.viewport);
         if (!args) return { content: VIEWPORT_HELP, isError: true };
-        const linked = await linkFor(ctx);
+        const linked = await linkFor(ctx, { computer });
         if (!linked.ok) return { content: linked.text, isError: true };
         if (linked.status.protocol < BROWSER_VIEWPORT_PROTOCOL) {
           return {
@@ -1560,7 +1649,7 @@ export function createBrowserToolSource(
         // Before the page loads: its site sees the phone from the first request.
         const sized = await linked.link.act({ command: "agentes:viewport", args, timeoutSeconds: COMMAND_SECONDS });
         if (!sized.ok) return { content: neutralizeUntrusted(sized.text), isError: true };
-        const out = await plan(ctx, [{ do: "open", url }]);
+        const out = await plan(ctx, [{ do: "open", url }], { computer });
         // An emulated size is said by every answer while it lasts (`plan`).
         return args.length === 1 && args[0] === "desktop"
           ? { ...out, content: `The page shows at the window's own size again.\n${out.content}` }
@@ -1570,7 +1659,7 @@ export function createBrowserToolSource(
     step(
       "browser_back",
       `${BROWSER_TOOL_INFO.browser_back.description} ${changes}`,
-      { type: "object", properties: {}, additionalProperties: false },
+      { type: "object", properties: { ...computerProp(devices) }, additionalProperties: false },
       () => ({ do: "back" }),
     ),
     tool(
@@ -1586,6 +1675,7 @@ export function createBrowserToolSource(
             description: "For `switch` and `close`: the tab's id from `list` (`t2`), or its label.",
             maxLength: 64,
           },
+          ...computerProp(devices),
         },
         required: ["action"],
         additionalProperties: false,
@@ -1612,12 +1702,17 @@ export function createBrowserToolSource(
           if (tab === null) return { content: "Say which tab (`tab`: its id from `list`).", isError: true };
           args = [tab];
         } else args = ["close", ...(tab !== null ? [tab] : [])];
-        return run(ctx, { command: "tab", args, timeoutSeconds: COMMAND_SECONDS }, (d) =>
-          action === "list"
-            ? dataText(d)
-              ? wrapPage(dataText(d))
-              : "No tabs."
-            : `Done (${action}). Read the page with browser_read.`,
+        return run(
+          ctx,
+          { command: "tab", args, timeoutSeconds: COMMAND_SECONDS },
+          (d) =>
+            action === "list"
+              ? dataText(d)
+                ? wrapPage(dataText(d))
+                : "No tabs."
+              : `Done (${action}). Read the page with browser_read.`,
+          undefined,
+          str(input.computer).trim() || undefined,
         );
       },
     ),
@@ -1638,6 +1733,7 @@ export function createBrowserToolSource(
             description: "Only buttons, fields and links (shorter); default: the whole page.",
           },
           selector: { type: "string", description: "Only this part of the page (CSS selector).", maxLength: 500 },
+          ...computerProp(devices),
         },
         additionalProperties: false,
       },
@@ -1647,13 +1743,13 @@ export function createBrowserToolSource(
         // The whole tree: the compact one (`-c`) can drop a page's text. Only the controls: compact is fine.
         const args = input.interactive_only === true ? ["-i", "-c"] : [];
         if (str(input.selector)) args.push("-s", str(input.selector));
-        const linked = await linkFor(ctx);
+        const linked = await linkFor(ctx, { computer: str(input.computer).trim() || undefined });
         if (!linked.ok) return { content: linked.text, isError: true };
         const r = await linked.link.act({ command: "snapshot", args, timeoutSeconds: COMMAND_SECONDS });
         if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
         const url = urlOf(r.data);
         const page = whole ? observationOf(r.data) : null;
-        if (page) seen.remember(await seenKey(ctx), page);
+        if (page) seen.remember(await seenKey(ctx, linked.remoteMachineId ?? undefined), page);
         const sized = emulatedLine(linked.emulated()).slice(1);
         const head = `${url ? `Page: ${neutralizeUntrusted(url)}\n` : ""}${sized ? `${sized}\n` : ""}`;
         if (question && page && deps.judge) {
@@ -1693,27 +1789,29 @@ export function createBrowserToolSource(
     step(
       "browser_click",
       `${BROWSER_TOOL_INFO.browser_click.description} A banner or dialog in the way (cookies, a pop-up) is closed first when it clearly can be, without agreeing to anything. ${changes}`,
-      targetSchema(),
+      targetSchema(devices),
       (input) => ({ do: "click", target: str(input.target) }),
     ),
     step(
       "browser_fill",
       `${BROWSER_TOOL_INFO.browser_fill.description} It clears the field first. Never put passwords or codes here: use browser_type_secret. ${changes}`,
-      targetSchema({ text: { type: "string", maxLength: 10_000 } }, ["text"]),
+      targetSchema(devices, { text: { type: "string", maxLength: 10_000 } }, ["text"]),
       (input) => ({ do: "fill", target: str(input.target), text: str(input.text) }),
     ),
     step(
       "browser_select",
       `${BROWSER_TOOL_INFO.browser_select.description} ${changes}`,
-      targetSchema({ value: { type: "string", description: "The option's value or visible text.", maxLength: 1000 } }, [
-        "value",
-      ]),
+      targetSchema(
+        devices,
+        { value: { type: "string", description: "The option's value or visible text.", maxLength: 1000 } },
+        ["value"],
+      ),
       (input) => ({ do: "select", target: str(input.target), value: str(input.value) }),
     ),
     step(
       "browser_check",
       `${BROWSER_TOOL_INFO.browser_check.description} ${changes}`,
-      targetSchema({ checked: { type: "boolean", description: "Default true; false unticks it." } }),
+      targetSchema(devices, { checked: { type: "boolean", description: "Default true; false unticks it." } }),
       (input) => ({ do: input.checked === false ? "uncheck" : "check", target: str(input.target) }),
     ),
     step(
@@ -1723,6 +1821,7 @@ export function createBrowserToolSource(
         type: "object",
         properties: {
           key: { type: "string", description: "`Enter`, `Tab`, `Escape`, `Control+a`…", maxLength: 64 },
+          ...computerProp(devices),
         },
         required: ["key"],
         additionalProperties: false,
@@ -1737,6 +1836,7 @@ export function createBrowserToolSource(
         properties: {
           direction: { type: "string", enum: ["up", "down", "left", "right"] },
           pixels: { type: "integer", minimum: 50, maximum: 10_000, description: "Default 800." },
+          ...computerProp(devices),
         },
         required: ["direction"],
         additionalProperties: false,
@@ -1751,6 +1851,7 @@ export function createBrowserToolSource(
       "browser_upload",
       `${BROWSER_TOOL_INFO.browser_upload.description} The path is relative to your folder on the computer.`,
       targetSchema(
+        devices,
         {
           target: {
             ...targetProp,
@@ -1764,12 +1865,13 @@ export function createBrowserToolSource(
       async (input, ctx) => {
         const path = agentFolderPath(str(input.path));
         if (!path) return { content: "Give a path inside your own folder (relative, without `..`).", isError: true };
-        if (await runBrowserProfile(ctx.db, ctx)) {
+        const computer = str(input.computer).trim() || undefined;
+        if (!computer && (await runBrowserProfile(ctx.db, ctx))) {
           return { content: PROFILE_FILES_TEXT, isError: true };
         }
-        const linked = await linkFor(ctx);
+        const linked = await linkFor(ctx, { computer });
         if (!linked.ok) return { content: linked.text, isError: true };
-        const field = await selectorFor(ctx, str(input.target), linked.link, "upload");
+        const field = await selectorFor(ctx, str(input.target), linked.link, "upload", linked.remoteMachineId);
         if (typeof field !== "string") return { content: field.error, isError: true };
         const r = await linked.link.act({ command: "upload", args: [field, path], timeoutSeconds: OPEN_SECONDS });
         if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
@@ -1801,6 +1903,7 @@ export function createBrowserToolSource(
             description: "A Vault login's id (from vault_list), instead of `secret`.",
             maxLength: 64,
           },
+          ...computerProp(devices),
         },
         additionalProperties: false,
       },
@@ -1827,8 +1930,10 @@ export function createBrowserToolSource(
           // A Vault login is checked by the plan (the Vault, the computer's protocol, who it is shared with).
           if (str(input.login).trim()) return { ok: true };
           const name = str(input.secret);
-          const status = await machineOf(ctx);
-          if (!status.available) return { ok: false, message: browserUnavailableText(status) };
+          const status = await machineOf(ctx, str(input.computer).trim() || undefined);
+          if (!status.available) {
+            return { ok: false, message: "text" in status ? status.text : browserUnavailableText(status) };
+          }
           const held = await browserSecret(ctx, name, status.machineId);
           return held?.site && !held.gone ? { ok: true } : { ok: false, message: secretMissingText(name, held) };
         },
@@ -1865,6 +1970,7 @@ export function createBrowserToolSource(
             description:
               'Only when the person named where to keep it: `vault` (this workspace\'s Vault) or a connected password manager as vault_list names it (`1Password · "Agents"`).',
           },
+          ...computerProp(devices),
         },
         additionalProperties: false,
       },
@@ -1890,18 +1996,20 @@ export function createBrowserToolSource(
           selector: { type: "string", description: "Wait until this element shows up (CSS).", maxLength: 500 },
           load: { type: "string", enum: ["load", "domcontentloaded", "networkidle"] },
           timeout_seconds: { type: "integer", minimum: 1, maximum: MAX_WAIT_SECONDS, description: "Default 30." },
+          ...computerProp(devices),
         },
         additionalProperties: false,
       },
       (input, ctx) => {
         const seconds = int(input.timeout_seconds, COMMAND_SECONDS, 1, MAX_WAIT_SECONDS);
+        const computer = str(input.computer).trim() || undefined;
         if (str(input.until).trim()) {
           if (!deps.judge)
             return Promise.resolve({
               content: "Wait for a `text` instead: this server can't check conditions in words.",
               isError: true,
             });
-          return plan(ctx, [{ do: "wait", until: str(input.until).trim(), seconds }]);
+          return plan(ctx, [{ do: "wait", until: str(input.until).trim(), seconds }], { computer });
         }
         const args: string[] = [];
         if (str(input.text)) args.push("--text", str(input.text));
@@ -1915,7 +2023,7 @@ export function createBrowserToolSource(
           });
         }
         args.push("--timeout", String(seconds * 1000));
-        return run(ctx, { command: "wait", args, timeoutSeconds: seconds }, () => "It's there.");
+        return run(ctx, { command: "wait", args, timeoutSeconds: seconds }, () => "It's there.", undefined, computer);
       },
     ),
     tool(
@@ -1931,6 +2039,7 @@ export function createBrowserToolSource(
           },
           full_page: { type: "boolean", description: "The whole page, not only what fits the window." },
           share: SHARE_INPUT,
+          ...computerProp(devices),
         },
         additionalProperties: false,
       },
@@ -1943,8 +2052,9 @@ export function createBrowserToolSource(
         // The image is a PNG, whatever the name asked for; and agent-browser's `screenshot [selector] [path]` reads a
         // lone name without a slash or an image extension (`notes.txt`, `code`) as a selector, not where to save it.
         const path = /\.png$/i.test(chosen) ? chosen : `${chosen.replace(/\.[^./]*$/, "")}.png`;
-        if (await runBrowserProfile(ctx.db, ctx)) return { content: PROFILE_FILES_TEXT, isError: true };
-        const linked = await linkFor(ctx);
+        const computer = str(input.computer).trim() || undefined;
+        if (!computer && (await runBrowserProfile(ctx.db, ctx))) return { content: PROFILE_FILES_TEXT, isError: true };
+        const linked = await linkFor(ctx, { computer });
         if (!linked.ok) return { content: linked.text, isError: true };
         const r = await linked.link.act({
           command: "screenshot",
@@ -1964,18 +2074,24 @@ export function createBrowserToolSource(
     tool(
       "browser_close",
       `${BROWSER_TOOL_INFO.browser_close.description} To restart your browser, close it and open the page again with browser_open. While a person has your browser, close it only when the person using it asks you to restart it: that ends their turn. It also closes by itself after a while unused.`,
-      { type: "object", properties: {}, additionalProperties: false },
-      async (_input, ctx) => {
-        seen.forget(await seenKey(ctx));
-        return run(
-          ctx,
-          { command: "close", args: [], timeoutSeconds: COMMAND_SECONDS },
-          () => "Closed. Logins stay saved.",
-        );
+      { type: "object", properties: { ...computerProp(devices) }, additionalProperties: false },
+      async (input, ctx) => {
+        const computer = str(input.computer).trim() || undefined;
+        const linked = await linkFor(ctx, { computer });
+        if (!linked.ok) return { content: linked.text, isError: true };
+        seen.forget(await seenKey(ctx, linked.remoteMachineId ?? undefined));
+        const r = await linked.link.act({ command: "close", args: [], timeoutSeconds: COMMAND_SECONDS });
+        if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
+        return {
+          content: `Closed. Logins stay saved.${emulatedLine(linked.emulated())}${tabsLine(linked.tabs())}`,
+          data: { ...profileData(linked.profile) },
+        };
       },
       { restarts: true },
     ),
   ];
+
+  const baseDefinitions = buildDefinitions(false);
 
   /**
    * A page opened and read in the agent's own browser, for `web_search` when no search service answers
@@ -1984,7 +2100,7 @@ export function createBrowserToolSource(
    */
   async function readPage(ctx: ToolContext, url: string) {
     if (!hub) return null;
-    const open = definitions.find((d) => d.name === "browser_open");
+    const open = baseDefinitions.find((d) => d.name === "browser_open");
     const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
     if (!open || !isAllowed(toolAccess(granted, open))) return null;
     const linked = await linkFor(ctx, { own: true });
@@ -2089,11 +2205,28 @@ export function createBrowserToolSource(
       // Most agents have no browser: the cached grants decide before any machine lookup. Without them the
       // gateway keeps these from the agent, and `find_tools` names them as not allowed yet.
       const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
-      if (!definitions.some((t) => isAllowed(toolAccess(granted, t)))) return definitions;
-      const profiles = await agentBrowserProfiles(ctx.db, ctx.orgId, ctx.agentId);
-      const status = await machineOf(ctx);
-      if (!status.available && profiles.length === 0) return [];
-      const offered = profiles.length > 0 ? [...definitions, profileTool(profiles)] : definitions;
+      if (!baseDefinitions.some((t) => isAllowed(toolAccess(granted, t)))) return baseDefinitions;
+      const [profiles, status, roster] = await Promise.all([
+        agentBrowserProfiles(ctx.db, ctx.orgId, ctx.agentId),
+        machineOf(ctx),
+        deviceRoster(ctx.db, ctx.orgId),
+      ]);
+      const ownMachineId = status.available ? status.machineId : "machineId" in status ? status.machineId : null;
+      const { others: devices } = rosterFacts(roster, ownMachineId);
+      let hasBrowserDevice = false;
+      if (!status.available && profiles.length === 0 && devices) {
+        for (const c of roster.computers) {
+          if (c.id === ownMachineId) continue;
+          const st = await machineBrowserStatus(hub, ctx.orgId, c.id);
+          if (st.available) {
+            hasBrowserDevice = true;
+            break;
+          }
+        }
+      }
+      if (!status.available && profiles.length === 0 && !hasBrowserDevice) return [];
+      const defs = devices ? buildDefinitions(true) : baseDefinitions;
+      const offered = profiles.length > 0 ? [...defs, profileTool(profiles)] : defs;
       // A browser password needs `request_secret`: the computer's tools offer it when the agent may run code
       // there; otherwise this source does, bound to one site (one tool by that name either way).
       const sandboxOffers =

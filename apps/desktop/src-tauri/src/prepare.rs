@@ -163,6 +163,29 @@ pub fn screen_request() -> bool {
     screen_allowed(true)
 }
 
+#[cfg(target_os = "macos")]
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    fn AXIsProcessTrusted() -> bool;
+}
+
+/// Whether macOS Accessibility is granted to this app (needed for native desktop input and UI tree inspection).
+#[cfg(target_os = "macos")]
+fn accessibility_allowed() -> bool {
+    // SAFETY: AXIsProcessTrusted takes no arguments and returns a boolean.
+    unsafe { AXIsProcessTrusted() }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn accessibility_allowed() -> bool {
+    true
+}
+
+#[tauri::command]
+pub fn accessibility_access() -> bool {
+    accessibility_allowed()
+}
+
 /// Whether the first of `files` that is there opens.
 fn opens_first(files: &[PathBuf]) -> bool {
     files
@@ -273,6 +296,8 @@ fn pane_url(pane: &str) -> Option<String> {
         "screen" => "Privacy_ScreenCapture",
         "disk" => "Privacy_AllFiles",
         "network" => "Privacy_LocalNetwork",
+        "accessibility" => "Privacy_Accessibility",
+        "automation" => "Privacy_Automation",
         "microphone" => "Privacy_Microphone",
         _ => return None,
     };
@@ -351,6 +376,14 @@ mod tests {
         assert_eq!(
             pane_url("microphone").as_deref(),
             Some("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+        );
+        assert_eq!(
+            pane_url("accessibility").as_deref(),
+            Some("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        );
+        assert_eq!(
+            pane_url("automation").as_deref(),
+            Some("x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")
         );
         assert_eq!(pane_url("files"), None);
         assert_eq!(pane_url("x-apple.systempreferences:com.apple.Accounts"), None);

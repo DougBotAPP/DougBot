@@ -9257,6 +9257,30 @@
     "tiktok_videos_write": {
       "label": "Wysyłanie filmów do wersji roboczych",
       "description": "Wysyłanie filmu z Drive do wersji roboczych TikToka twórcy, który tam kończy post. Każde przesłanie wymaga zatwierdzenia."
+    },
+    "google_workspace_calendar_read": {
+      "label": "Czytaj Kalendarz Google",
+      "description": "Wyświetlaj kalendarze, czytaj wydarzenia i sprawdzaj dostępność."
+    },
+    "google_workspace_calendar_write": {
+      "label": "Zarządzaj Kalendarzem Google",
+      "description": "Twórz, zmieniaj i odpowiadaj na wydarzenia. Zapraszanie osób z zewnątrz i usuwanie wymagają zgody."
+    },
+    "google_workspace_drive_read": {
+      "label": "Czytaj Google Drive",
+      "description": "Wyszukuj i wyświetlaj pliki, sprawdzaj szczegóły oraz eksportuj lub pobieraj dokumenty."
+    },
+    "google_workspace_drive_write": {
+      "label": "Zarządzaj Google Drive",
+      "description": "Twórz dokumenty, aktualizuj i przesyłaj pliki, zakładaj foldery i przenoś pliki. Udostępnianie i kosz wymagają zgody."
+    },
+    "google_workspace_gmail_read": {
+      "label": "Czytaj Gmaila",
+      "description": "Wyświetlaj i wyszukuj wiadomości, czytaj wątki oraz przeglądaj etykiety i wersje robocze."
+    },
+    "google_workspace_gmail_write": {
+      "label": "Pisz w Gmailu",
+      "description": "Twórz wersje robocze, porządkuj etykiety i wysyłaj, odpowiadaj lub przesyłaj dalej zgodnie z zasadami."
     }
   },
   "issues": {
@@ -15599,6 +15623,12 @@
       "tiktok_ads": {
         "1": "Przeglądaj kampanie, grupy reklam i wyniki",
         "2": "Twórz i dostosowuj kampanie i reklamy"
+      },
+      "google_workspace": {
+        "1": "Czytaj, twórz i aktualizuj wydarzenia Kalendarza Google",
+        "2": "Wyszukuj, czytaj, eksportuj, przesyłaj i edytuj pliki w Google Drive",
+        "3": "Czytaj, szkicuj, porządkuj i odpowiadaj w Gmailu po włączeniu i przyznaniu agentowi",
+        "ask": "Zapraszanie zewnętrzne, usuwanie wydarzeń, udostępnianie w Drive i wysyłanie maili wymaga zgody"
       }
     },
     "connectedList": "Połączone",
@@ -15607,7 +15637,13 @@
     "reconnectAdds": "Połącz ponownie {{name}}, aby agenci mogli też {{what}}.",
     "sendsToo": "Wysyła też: <names/>. Aby to zmienić, użyj Połącz ponownie.",
     "adds": {
-      "github_project": "korzystać z GitHub Projects (czytać tablice i przenosić karty)"
+      "github_project": "korzystać z GitHub Projects (czytać tablice i przenosić karty)",
+      "google_workspace_https___www_googleapis_com_auth_calendar": "korzystać z Kalendarza Google",
+      "google_workspace_https___www_googleapis_com_auth_drive": "korzystać z Google Drive",
+      "google_workspace_https___www_googleapis_com_auth_drive_file": "tworzyć i edytować pliki w Google Drive",
+      "google_workspace_https___www_googleapis_com_auth_gmail_modify": "czytać i porządkować Gmaila",
+      "google_workspace_https___www_googleapis_com_auth_gmail_compose": "tworzyć wersje robocze w Gmailu",
+      "google_workspace_https___www_googleapis_com_auth_gmail_send": "wysyłać wiadomości przez Gmaila"
     },
     "toolsCount_one": "{{count}} narzędzie",
     "toolsCount_few": "{{count}} narzędzia",
@@ -15763,9 +15799,25 @@
       "x": "Posty na Twoim koncie X: pisanie, czytanie wzmianek i wyszukiwanie.",
       "threads": "Posty i odpowiedzi na Twoim koncie Threads.",
       "tiktok": "Twój profil i filmy w TikToku oraz filmy wysłane do wersji roboczych.",
-      "tiktok_ads": "Kampanie, grupy reklam i reklamy TikTok oraz ich wyniki."
+      "tiktok_ads": "Kampanie, grupy reklam i reklamy TikTok oraz ich wyniki.",
+      "google_workspace": "Gmail, Kalendarz Google i Google Drive w jednym bezpośrednim połączeniu z Google."
     },
-    "needsApp": "Ten serwer nie ma jeszcze aplikacji {{name}}: osoba, która nim zarządza, rejestruje ją w {{name}} i ustawia zmienne (docs/social-apps-checklist.md)."
+    "needsApp": "Ten serwer nie ma jeszcze aplikacji {{name}}: osoba, która nim zarządza, rejestruje ją w {{name}} i ustawia zmienne (docs/social-apps-checklist.md).",
+    "googleMigration": {
+      "title": "Dostępne bezpośrednie połączenie z Google",
+      "description": "Możesz przełączyć Gmaila i łączniki Google z Composio na bezpośrednie Google Workspace bez utraty reguł agentów.",
+      "action": "Przełącz na Google",
+      "done": "Skrzynka została przełączona na bezpośrednie Google Workspace.",
+      "connectFirst": "Najpierw połącz Google Workspace z Gmailem, aby przełączyć istniejące skrzynki."
+    },
+    "googleGmailAccess": {
+      "title": "Dostęp do Gmaila (oddzielnie od Kalendarza i Drive)",
+      "hint": "Gmail domyślnie pozostaje prywatny i nigdy nie włącza się przez Wszystkie narzędzia ani Kalendarz/Drive.",
+      "none": "Brak dostępu",
+      "read": "Tylko odczyt",
+      "write": "Odczyt i zapis",
+      "onlyOwner": "Tylko osoba, która połączyła to konto, może przyznać dostęp do Gmaila."
+    }
   },
   "toolNames": {
     "order": "head-first",
@@ -16639,7 +16691,36 @@
       "list_videos": "Lista filmów",
       "get_creator_info": "Pokaż opcje publikacji",
       "get_post_status": "Pokaż stan przesyłania",
-      "upload_draft": "Wyślij do wersji roboczych"
+      "upload_draft": "Wyślij do wersji roboczych",
+      "search": "Szukaj wiadomości",
+      "read": "Czytaj wiadomość",
+      "get_attachment": "Pobierz załącznik",
+      "create_draft": "Utwórz wersję roboczą",
+      "update_draft": "Zmień wersję roboczą",
+      "modify_labels": "Zmień etykiety",
+      "mark": "Oznacz wiadomość",
+      "send": "Wyślij wiadomość",
+      "forward": "Prześlij dalej",
+      "trash": "Przenieś do kosza",
+      "calendar_list_calendars": "Lista kalendarzy",
+      "calendar_list_events": "Lista wydarzeń",
+      "calendar_get_event": "Zobacz wydarzenie",
+      "calendar_freebusy": "Sprawdź dostępność",
+      "calendar_respond_event": "Odpowiedz na zaproszenie",
+      "calendar_create_event": "Utwórz wydarzenie",
+      "calendar_update_event": "Zmień wydarzenie",
+      "calendar_delete_event": "Usuń wydarzenie",
+      "drive_search": "Szukaj w Drive",
+      "drive_get_file": "Zobacz szczegóły pliku",
+      "drive_read_file": "Czytaj lub pobierz plik",
+      "drive_list_comments": "Lista komentarzy",
+      "drive_create_file": "Utwórz lub prześlij plik",
+      "drive_update_file": "Zaktualizuj plik",
+      "drive_create_folder": "Utwórz folder",
+      "drive_move_file": "Przenieś plik",
+      "drive_comment": "Dodaj komentarz",
+      "drive_share_file": "Udostępnij plik",
+      "drive_trash_file": "Przenieś plik do kosza"
     }
   },
   "toolReview": {
@@ -16899,6 +16980,30 @@
     },
     "x": {
       "consent": "Agenci z dostępem do X publikują na tym koncie samodzielnie. Usunięcie posta najpierw pyta, a strona każdego agenta ogranicza, co może robić. Konto X działa naraz tylko w jednym workspace."
+    },
+    "googleBundles": {
+      "title": "Co dołączyć",
+      "help": "Wybierz aplikacje Google Workspace, z których agenci mogą korzystać na tym koncie.",
+      "privacyGmail": "Gmail domyślnie pozostaje prywatny i nadal wymaga nadania dostępu poszczególnym agentom po połączeniu.",
+      "pickOne": "Wybierz co najmniej jedną aplikację Google Workspace.",
+      "bundles": {
+        "calendar": {
+          "label": "Kalendarz Google",
+          "desc": "Czytaj harmonogramy, twórz i aktualizuj wydarzenia oraz sprawdzaj dostępność."
+        },
+        "drive": {
+          "label": "Google Drive (cały Drive)",
+          "desc": "Wyszukuj, czytaj, eksportuj, przesyłaj i porządkuj pliki na całym Drive."
+        },
+        "drive_file": {
+          "label": "Google Drive (utworzone i otwarte pliki)",
+          "desc": "Węższy zakres Drive: tylko pliki utworzone lub otwarte przez tę integrację."
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "Czytaj wątki, twórz wersje robocze, porządkuj etykiety i wysyłaj wiadomości zgodnie z regułami."
+        }
+      }
     }
   },
   "database": {

@@ -118,6 +118,8 @@ export class ControlServer {
         return d.reconnect();
       case "browser.stop":
         return d.browserStop(str(m.agentId));
+      case "desktop.stop":
+        return d.desktopStop();
       case "accounts.list":
         return d.accountsList();
       case "account.begin":
