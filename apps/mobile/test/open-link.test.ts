@@ -224,17 +224,6 @@ describe("every link tap goes through the one helper", () => {
     },
     { file: "features/auth/EmailSteps.tsx", snippet: "Linking.openURL(mailApp.url)", why: "the mail app" },
     { file: "features/auth/LinkSteps.tsx", snippet: "Linking.openURL(mail.url)", why: "the mail app" },
-    {
-      file: "features/whatsapp/WhatsAppConversationScreen.tsx",
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: the source's own words, matched as text
-      snippet: "Linking.openURL(`tel:+${phone}`)",
-      why: "the WhatsApp change routes the conversation's links and call through openLink",
-    },
-    {
-      file: "features/whatsapp/WhatsAppConversationScreen.tsx",
-      snippet: "Linking.openURL(part.href as string)",
-      why: "the same",
-    },
   ];
 
   function sourceFiles(dir: string): string[] {
