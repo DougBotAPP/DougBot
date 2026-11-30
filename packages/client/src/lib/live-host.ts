@@ -124,6 +124,32 @@ export class LiveHost {
     if (this.personIdle) clearTimeout(this.personIdle);
   }
 
+  /** An agent joined an ongoing call: track its turn state and give it the word when nobody holds it yet. */
+  addAgent(agentId: string) {
+    if (this.stopped || this.voices.has(agentId)) return;
+    this.voices.set(agentId, { cut: false, said: "", idle: null, seen: this.lines.length });
+    if (!this.floor.holder) {
+      this.floor = initialFloor(agentId, this.now());
+      this.d.onHolder(this.floor.holder);
+      this.d.gate(this.floor.holder);
+      void this.d.api.floor(this.d.orgId, this.d.roomId, this.floor.holder, "manual").catch(() => {});
+    }
+  }
+
+  /** An agent was removed from an ongoing call: drop its state and hand off the word if it held it. */
+  removeAgent(agentId: string) {
+    if (this.stopped) return;
+    const voice = this.voices.get(agentId);
+    if (voice?.idle) clearTimeout(voice.idle);
+    this.voices.delete(agentId);
+    this.answers = this.answers.filter((a) => a.agentId !== agentId);
+    if (this.floor.holder === agentId) {
+      const next =
+        this.d.agents().find((a) => a.id !== agentId && this.voices.has(a.id) && this.d.live(a.id))?.id ?? null;
+      this.apply(giveFloor(this.floor, next, "manual"), false);
+    }
+  }
+
   /** An agent's session opened: it hears only if it has the word; the lead of a new call is asked to greet. */
   voiceOpened(agentId: string) {
     const leg = this.d.leg(agentId);

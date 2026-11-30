@@ -1,11 +1,13 @@
-import type { Agent, Message } from "@dougbot/client";
-import { useApi, useChannelLiveRoom, useLiveVoice } from "@dougbot/client";
+import type { Agent, LiveVoiceRoom, Message } from "@dougbot/client";
+import { keys, useApi, useChannelLiveRoom, useLiveVoice } from "@dougbot/client";
+import { mayAsk } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import type { FloorAgent } from "@dougbot/client/lib/live-floor";
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { Avatar, Button, Checkbox, Dialog, DialogBody, DialogFooter, Icon, Textarea } from "@dougbot/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   createContext,
@@ -76,6 +78,7 @@ function speechLanguage(lang: string) {
 export function LiveVoiceProvider({ children }: { children: ReactNode }) {
   const { org, me } = useOrg();
   const api = useApi();
+  const qc = useQueryClient();
   const { i18n } = useTranslation();
   const connection = useRealtimeConnection();
   const dir = useDirectory(org.id);
@@ -133,6 +136,23 @@ export function LiveVoiceProvider({ children }: { children: ReactNode }) {
       void call.start();
     },
     [listen],
+  );
+
+  // Keep the active call's agent directory fresh (e.g. if an agent is invited mid-call).
+  useEffect(() => {
+    room?.call.setAgents(floorAgents);
+  }, [room, floorAgents]);
+
+  // A conversation's call starts, changes or ends: its header's Join button follows at once.
+  useEffect(
+    () =>
+      connection?.onUserEvent((e) => {
+        const event = e as { type: string; room?: LiveVoiceRoom };
+        if (event.type !== "live.room" || !event.room) return;
+        const next = event.room;
+        qc.setQueryData(keys.liveRoom(org.id, next.channelId), next.status === "live" ? next : null);
+      }),
+    [connection, qc, org.id],
   );
 
   // Someone called this person into a call: their app rings until they join, say no, or it gives up.
@@ -288,11 +308,13 @@ function RoomStage({
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
+  const live = useLiveVoiceActions();
   const state = useCall(call);
   const now = useNow();
   const [captionsOn, setCaptionsOn] = useState(true);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const [invitingAgent, setInvitingAgent] = useState(false);
   const room = state.room;
   const people = room?.people.map((p) => p.userId) ?? [me.user.id];
   const ordered = [me.user.id, ...people.filter((u) => u !== me.user.id)];
@@ -382,16 +404,28 @@ function RoomStage({
         <span className="lv-top__acts">
           {state.phase === "joining" && <span className="lv-top__note">{t("liveVoice.room.joining")}</span>}
           {room && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="personAdd"
-              aria-label={t("liveVoice.room.invite")}
-              title={t("liveVoice.room.invite")}
-              onClick={() => setInviting(true)}
-            >
-              {t("liveVoice.room.invite")}
-            </Button>
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="agent"
+                aria-label={t("liveVoice.room.inviteAgent")}
+                title={t("liveVoice.room.inviteAgent")}
+                onClick={() => setInvitingAgent(true)}
+              >
+                {t("liveVoice.room.inviteAgent")}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="personAdd"
+                aria-label={t("liveVoice.room.invite")}
+                title={t("liveVoice.room.invite")}
+                onClick={() => setInviting(true)}
+              >
+                {t("liveVoice.room.invite")}
+              </Button>
+            </>
           )}
           <Button
             size="sm"
@@ -430,6 +464,7 @@ function RoomStage({
             voice={host ? state.agentVoices[agent.id] : undefined}
             face={<AgentAvatar agentId={agent.id} name={agent.name} size="xl" />}
             onGive={() => call.give(state.holder === agent.id ? null : agent.id)}
+            onRemove={() => void call.removeAgent(agent.id).catch(() => {})}
           />
         ))}
       </div>
@@ -506,6 +541,9 @@ function RoomStage({
         </span>
       </footer>
       {inviting && <InviteDialog call={call} onClose={() => setInviting(false)} />}
+      {invitingAgent && (
+        <InviteAgentDialog call={call} available={live?.available ?? false} onClose={() => setInvitingAgent(false)} />
+      )}
       <Dialog
         open={confirmEnd}
         onOpenChange={setConfirmEnd}
@@ -543,6 +581,7 @@ function Tile({
   working,
   voice,
   onGive,
+  onRemove,
 }: {
   call: RoomCall;
   who: Who;
@@ -555,6 +594,7 @@ function Tile({
   working?: boolean;
   voice?: "connecting" | "live" | "failed";
   onGive?: () => void;
+  onRemove?: () => void;
 }) {
   const { t } = useTranslation();
   const ref = useGlow(call, who);
@@ -578,10 +618,25 @@ function Tile({
       {voice === "failed" && (
         <span className="lv-tile__chip lv-tile__chip--bad">{t("liveVoice.room.voiceFailed")}</span>
       )}
-      {onGive && (
-        <button type="button" className="lv-tile__give" onClick={onGive}>
-          {holder ? t("liveVoice.room.takeWord") : t("liveVoice.room.giveWord")}
-        </button>
+      {(onGive || onRemove) && (
+        <span className="lv-tile__acts">
+          {onGive && (
+            <button type="button" className="lv-tile__give" onClick={onGive}>
+              {holder ? t("liveVoice.room.takeWord") : t("liveVoice.room.giveWord")}
+            </button>
+          )}
+          {onRemove && (
+            <button
+              type="button"
+              className="lv-tile__remove"
+              aria-label={t("liveVoice.room.removeAgent", { name })}
+              title={t("liveVoice.room.removeAgent", { name })}
+              onClick={onRemove}
+            >
+              <Icon name="close" />
+            </button>
+          )}
+        </span>
       )}
     </div>
   );
@@ -876,6 +931,99 @@ function InviteDialog({ call, onClose }: { call: RoomCall; onClose: () => void }
         <Button variant="primary" disabled={!picked.length || sending} onClick={() => void send()}>
           {t("liveVoice.invite.send")}
         </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
+const MAX_ROOM_AGENTS = 5;
+
+function InviteAgentDialog({ call, available, onClose }: { call: RoomCall; available: boolean; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const state = useCall(call);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const inCallIds = state.room?.agentIds;
+  const slots = Math.max(0, MAX_ROOM_AGENTS - (inCallIds?.length ?? 0));
+  const canTalkAtAll = can(org, "talk_to_agents");
+  const agents = useMemo(() => {
+    const inCall = new Set(inCallIds ?? []);
+    return [...dir.agentById.values()]
+      .filter((a) => a.listed !== false && mayAsk(org, a) && !inCall.has(a.id))
+      .sort((a, b) => Number(isRightHand(b)) - Number(isRightHand(a)));
+  }, [dir.agentById, org, inCallIds]);
+  const send = async () => {
+    setSending(true);
+    setError(null);
+    try {
+      await call.addAgents(picked);
+      onClose();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={t("liveVoice.inviteAgent.title")}
+      description={available ? t("liveVoice.inviteAgent.lead") : undefined}
+      closeLabel={t("common.close")}
+      width={420}
+    >
+      <DialogBody>
+        {!available ? (
+          <KeyWhere />
+        ) : !canTalkAtAll ? (
+          <p className="lv-pick__none">{t("liveVoice.inviteAgent.noPermission")}</p>
+        ) : slots === 0 ? (
+          <p className="lv-pick__none">{t("liveVoice.inviteAgent.full", { max: MAX_ROOM_AGENTS })}</p>
+        ) : !agents.length ? (
+          <p className="lv-pick__none">{t("liveVoice.inviteAgent.none")}</p>
+        ) : (
+          <div className="lv-pick">
+            {agents.map((agent) => {
+              const on = picked.includes(agent.id);
+              return (
+                <div key={agent.id} className="lv-pick__row">
+                  <Checkbox
+                    id={`lv-agent-${agent.id}`}
+                    checked={on}
+                    disabled={!on && picked.length >= slots}
+                    onCheckedChange={(next) =>
+                      setPicked((p) => (next ? [...p, agent.id] : p.filter((id) => id !== agent.id)))
+                    }
+                  />
+                  <label htmlFor={`lv-agent-${agent.id}`} className="lv-pick__label">
+                    <AgentAvatar agentId={agent.id} name={agent.name} size="sm" />
+                    <span className="lv-pick__name">{agent.name}</span>
+                    {agent.role && <span className="lv-pick__role">{agent.role}</span>}
+                  </label>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {error ? (
+          <p className="lv-pick__none" role="alert">
+            {errorText(t, error)}
+          </p>
+        ) : null}
+      </DialogBody>
+      <DialogFooter>
+        <Button onClick={onClose}>
+          {available && canTalkAtAll && slots > 0 ? t("common.cancel") : t("common.close")}
+        </Button>
+        {available && canTalkAtAll && slots > 0 && agents.length > 0 && (
+          <Button variant="primary" disabled={!picked.length || sending} onClick={() => void send()}>
+            {t("liveVoice.inviteAgent.send")}
+          </Button>
+        )}
       </DialogFooter>
     </Dialog>
   );

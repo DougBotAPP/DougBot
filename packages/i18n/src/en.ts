@@ -12940,6 +12940,15 @@ export const en = {
       refused: "Couldn't call {{names}}: only whoever manages this conversation can add people to it.",
       none: "Everyone in the workspace is already on the call.",
     },
+    inviteAgent: {
+      title: "Invite an agent",
+      lead: "The agent joins by live voice, hears the room, and everyone hears it.",
+      send: "Invite",
+      inCall: "In the call",
+      none: "No other agents you can invite right now.",
+      full: "The call already has the maximum of {{max}} agents.",
+      noPermission: "You don't have permission to talk to agents here.",
+    },
     ring: {
       title: "{{name}} is calling you",
       where: "Voice call in {{channel}}",
@@ -12995,6 +13004,8 @@ export const en = {
       leave: "Leave the call",
       endAll: "End for everyone",
       invite: "Call someone",
+      inviteAgent: "Invite agent",
+      removeAgent: "Remove {{name}} from the call",
       endTitle: "End the call for everyone?",
       endText:
         "The call's notes go to the conversation and Doug BOSS sends the report with what was decided and the next steps.",
@@ -13128,6 +13139,8 @@ export const en = {
       updateApp: "Calls here use the house voice. Update the app to call.",
       noHouse: "The house voice isn't available here.",
       badLimit: "A limit is a whole number of credits.",
+      agentForbidden: "You can't talk to this agent here.",
+      tooManyAgents: "A call can have at most 5 agents.",
     },
   },
   media: {

@@ -145,6 +145,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [current, hangUp, api, orgId, language],
   );
 
+  // Keep the active call's agent directory fresh (e.g. if an agent is invited mid-call).
+  useEffect(() => {
+    if (current?.kind === "room") current.call.setAgents(agents);
+  }, [current, agents]);
+
   // A call that ended leaves the bar.
   const phase = useCallPhase(current);
   useEffect(() => {

@@ -12934,6 +12934,15 @@ export const ptBR = {
       refused: "Não deu para chamar {{names}}: só quem cuida desta conversa pode adicionar pessoas a ela.",
       none: "Todo mundo do workspace já está na chamada.",
     },
+    inviteAgent: {
+      title: "Convidar agente",
+      lead: "O agente entra na chamada por voz ao vivo, ouve a sala e todos ouvem ele.",
+      send: "Convidar",
+      inCall: "Na chamada",
+      none: "Nenhum outro agente disponível para você convidar.",
+      full: "A chamada já tem o máximo de {{max}} agentes.",
+      noPermission: "Você não tem permissão para falar com agentes aqui.",
+    },
     ring: {
       title: "{{name}} está te chamando",
       where: "Chamada de voz em {{channel}}",
@@ -12990,6 +12999,8 @@ export const ptBR = {
       leave: "Sair da chamada",
       endAll: "Encerrar para todos",
       invite: "Chamar pessoa",
+      inviteAgent: "Convidar agente",
+      removeAgent: "Remover {{name}} da chamada",
       endTitle: "Encerrar a chamada para todos?",
       endText:
         "As notas da chamada vão para a conversa e o Doug BOSS manda o relatório com o que foi decidido e os próximos passos.",
@@ -13123,6 +13134,8 @@ export const ptBR = {
       updateApp: "As chamadas daqui usam a voz da casa. Atualize o app para ligar.",
       noHouse: "A voz da casa não está disponível aqui.",
       badLimit: "O limite é um número inteiro de créditos.",
+      agentForbidden: "Você não pode falar com este agente aqui.",
+      tooManyAgents: "Uma chamada pode ter no máximo 5 agentes.",
     },
   },
   /** GIFs and the agents' stickers in chat (ADR 0091). */

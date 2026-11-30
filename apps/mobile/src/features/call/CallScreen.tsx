@@ -45,7 +45,17 @@ function Gone() {
   );
 }
 
-function Top({ title, since, onMinimize }: { title: string; since: number; onMinimize: () => void }) {
+function Top({
+  title,
+  since,
+  onMinimize,
+  onInviteAgent,
+}: {
+  title: string;
+  since: number;
+  onMinimize: () => void;
+  onInviteAgent?: () => void;
+}) {
   const { t } = useTranslation();
   const now = useTick();
   return (
@@ -59,7 +69,11 @@ function Top({ title, since, onMinimize }: { title: string; since: number; onMin
           {elapsedText(since, now)}
         </Text>
       </View>
-      <View style={styles.side} />
+      {onInviteAgent ? (
+        <IconButton icon="agent" label={t("liveVoice.room.inviteAgent")} plate onPress={onInviteAgent} />
+      ) : (
+        <View style={styles.side} />
+      )}
     </View>
   );
 }
@@ -117,7 +131,12 @@ function RoomView({ call, active }: { call: PhoneRoom; active: ActiveCall }) {
   };
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
-      <Top title={active.title} since={s.startedAt} onMinimize={goBack} />
+      <Top
+        title={active.title}
+        since={s.startedAt}
+        onMinimize={goBack}
+        onInviteAgent={s.room ? () => router.push("/call-invite-agent") : undefined}
+      />
       {s.phase === "failed" ? (
         <View style={[styles.flex, styles.center]}>
           <Text variant="body" style={styles.centerText}>

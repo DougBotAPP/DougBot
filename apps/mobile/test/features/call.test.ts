@@ -1,6 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import type { LiveVoiceRoom } from "@dougbot/client";
-import { callPress, elapsedText, levelsFromStats, phoneHostsOthers, tilesOf } from "../../src/features/call/logic";
+import type { Agent, LiveVoiceRoom } from "@dougbot/client";
+import {
+  type CallAudioDriver,
+  callBarRoom,
+  callBarShown,
+  callLevel,
+  callPress,
+  createCallAudio,
+  elapsedText,
+  inviteableCallAgents,
+  levelsFromStats,
+  phoneHostsOthers,
+  tilesOf,
+} from "../../src/features/call/logic";
 
 /** Voice calls in the phone app (docs/adr/doug-0006-live-voice.md, the phone app): the rules apart from WebRTC. */
 
@@ -82,5 +94,81 @@ describe("the conversation's call button", () => {
   test("the call this phone is on opens, a live one here joins", () => {
     expect(callPress({ ...base, inThisCall: true, live: true })).toBe("open");
     expect(callPress({ ...base, live: true, dmAgent: true, keyOk: false })).toBe("join");
+  });
+});
+
+describe("phone audio routing (earpiece, speaker, headset-safe default)", () => {
+  test("earpiece uses default route (null, flag 0) so headsets keep audio; speaker forces loudspeaker and stops proximity", () => {
+    const log: string[] = [];
+    const driver: CallAudioDriver = {
+      start: (s) => log.push(`start:${s?.media}`),
+      stop: () => log.push("stop"),
+      setKeepScreenOn: (on) => log.push(`keepScreen:${on}`),
+      setForceSpeakerphoneOn: (flag) => log.push(`forceSpeaker:${String(flag)}`),
+      startProximitySensor: () => log.push("prox:on"),
+      stopProximitySensor: () => log.push("prox:off"),
+    };
+    const audio = createCallAudio(driver);
+    // Changing route before start does nothing.
+    audio.setRoute("speaker");
+    expect(log).toEqual([]);
+
+    audio.start("earpiece");
+    expect(log).toEqual(["start:audio", "keepScreen:true", "forceSpeaker:null", "prox:on"]);
+
+    log.length = 0;
+    audio.setRoute("speaker");
+    expect(log).toEqual(["forceSpeaker:true", "prox:off"]);
+
+    log.length = 0;
+    audio.setRoute("earpiece");
+    expect(log).toEqual(["forceSpeaker:null", "prox:on"]);
+
+    log.length = 0;
+    audio.stop();
+    expect(log).toEqual(["prox:off", "keepScreen:false", "stop"]);
+    expect(audio.isOn()).toBe(false);
+  });
+});
+
+describe("call bar while navigating and inviting agents mid-call", () => {
+  test("call bar shows outside /call while active, reserves space, and hides on /call or after end", () => {
+    expect(callBarShown(true, "live", "/")).toBe(true);
+    expect(callBarShown(true, "live", "/call")).toBe(false);
+    expect(callBarShown(true, "ended", "/")).toBe(false);
+    expect(callBarShown(false, "live", "/")).toBe(false);
+    expect(callBarRoom(true, 44)).toBeGreaterThan(44);
+    expect(callBarRoom(false, 44)).toBe(0);
+    expect(callLevel({ levels: { "person:me": 0.2, "person:bia": 0.8 } })).toBe(0.8);
+  });
+
+  test("inviteableCallAgents respects talk_to_agents, canTalk, excludes unlisted & in-call, puts the Doug first", () => {
+    const make = (over: Partial<Agent>): Agent =>
+      ({
+        id: "a",
+        handle: "a",
+        name: "A",
+        role: "",
+        instructions: "",
+        model: "m",
+        ownerUserId: null,
+        hasCredential: true,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        canTalk: true,
+        listed: true,
+        builtin: null,
+        ...over,
+      }) as Agent;
+    const ana = make({ id: "ana", name: "Ana", canTalk: true });
+    const doug = make({ id: "doug", name: "Doug", builtin: "right_hand", canTalk: true });
+    const priv = make({ id: "priv", name: "Priv", canTalk: false });
+    const hidden = make({ id: "hidden", name: "Hidden", listed: false });
+    const all = [ana, priv, hidden, doug];
+    const allowedOrg = { permissions: ["post", "talk_to_agents"] as const };
+    const noTalkOrg = { permissions: ["post"] as const };
+
+    expect(inviteableCallAgents(all, allowedOrg, []).map((a) => a.id)).toEqual(["doug", "ana"]);
+    expect(inviteableCallAgents(all, allowedOrg, ["doug"]).map((a) => a.id)).toEqual(["ana"]);
+    expect(inviteableCallAgents(all, noTalkOrg, [])).toEqual([]);
   });
 });

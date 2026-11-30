@@ -1,4 +1,5 @@
 import {
+  addAgentsToLiveRoom,
   addLiveLines,
   askFromLiveRoom,
   channelLiveRoom,
@@ -17,6 +18,7 @@ import {
   pickLiveSpeaker,
   pingLiveRoom,
   relayLiveSignal,
+  removeAgentFromLiveRoom,
   removeLiveVoiceKey,
   removePhoneLine,
   saveLiveCallNotes,
@@ -447,7 +449,9 @@ export function liveVoiceRoutes(deps: AppDeps) {
       const { orgId, channelId } = c.req.valid("param");
       const user = c.get("user");
       const input = c.req.valid("json");
-      return c.json(await joinLiveRoom(live(), user.id, orgId, channelId, input), 200);
+      const room = await joinLiveRoom(live(), user.id, orgId, channelId, input);
+      deps.wakeWorkers?.();
+      return c.json(room, 200);
     },
   );
 
@@ -661,7 +665,9 @@ export function liveVoiceRoutes(deps: AppDeps) {
       if (!(await allowed(`live-ask:${user.id}`, { limit: 20, windowMs: 60_000 })))
         return apiError(c, 429, "rate_limited", "Too many asks.");
       const { orgId, roomId } = c.req.valid("param");
-      return c.json(await askFromLiveRoom(live(), user.id, orgId, roomId, c.req.valid("json")), 200);
+      const asked = await askFromLiveRoom(live(), user.id, orgId, roomId, c.req.valid("json"));
+      deps.wakeWorkers?.();
+      return c.json(asked, 200);
     },
   );
 
@@ -709,7 +715,48 @@ export function liveVoiceRoutes(deps: AppDeps) {
       if (!(await allowed(`live-invite:${user.id}`, { limit: 30, windowMs: 60_000 })))
         return apiError(c, 429, "rate_limited", "Too many.");
       const { orgId, roomId } = c.req.valid("param");
-      return c.json(await inviteToLiveRoom(live(), user.id, orgId, roomId, c.req.valid("json")), 200);
+      const invited = await inviteToLiveRoom(live(), user.id, orgId, roomId, c.req.valid("json"));
+      deps.wakeWorkers?.();
+      return c.json(invited, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/live-rooms/{roomId}/agents",
+      tags,
+      security,
+      summary: "Invite agents into an ongoing voice call",
+      description: `Brings up to ${LIVE_ROOM_MAX_AGENTS} agents total into the live room: only agents this caller may talk to here, with workspace live voice enabled and billing/limits checked.`,
+      request: {
+        params: RoomParams,
+        body: body(z.object({ agentIds: z.array(z.uuid()).min(1).max(LIVE_ROOM_MAX_AGENTS) })),
+      },
+      responses: { 200: json(Room), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const user = c.get("user");
+      if (!(await allowed(`live-agents:${user.id}`, SESSIONS)))
+        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+      const { orgId, roomId } = c.req.valid("param");
+      return c.json(await addAgentsToLiveRoom(live(), user.id, orgId, roomId, c.req.valid("json")), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/live-rooms/{roomId}/agents/{agentId}",
+      tags,
+      security,
+      summary: "Remove an agent from an ongoing voice call",
+      request: { params: RoomParams.extend({ agentId: z.uuid() }) },
+      responses: { 200: json(Room), ...errors },
+    }),
+    async (c) => {
+      const { orgId, roomId, agentId } = c.req.valid("param");
+      return c.json(await removeAgentFromLiveRoom(live(), c.get("user").id, orgId, roomId, agentId), 200);
     },
   );
 

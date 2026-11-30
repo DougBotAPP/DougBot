@@ -11927,6 +11927,15 @@
       "refused": "{{names}} çağrılamadı: bu sohbete kişi eklemeyi yalnızca onu yöneten kişi yapabilir.",
       "none": "Çalışma alanındaki herkes zaten aramada."
     },
+    "inviteAgent": {
+      "title": "Ajan davet et",
+      "lead": "Ajan canlı sesle aramaya katılır, odayı duyar ve herkes onu duyar.",
+      "send": "Davet et",
+      "inCall": "Aramada",
+      "none": "Şu anda davet edebileceğiniz başka ajan yok.",
+      "full": "Arama zaten en fazla {{max}} ajan sınırına ulaştı.",
+      "noPermission": "Burada ajanlarla konuşma izniniz yok."
+    },
     "ring": {
       "title": "{{name}} sizi arıyor",
       "where": "{{channel}} içinde sesli arama",
@@ -11982,6 +11991,8 @@
       "leave": "Aramadan ayrıl",
       "endAll": "Herkes için bitir",
       "invite": "Birini çağır",
+      "inviteAgent": "Ajan davet et",
+      "removeAgent": "{{name}} ajanını aramadan çıkar",
       "endTitle": "Arama herkes için bitirilsin mi?",
       "endText": "Aramanın notları sohbete gider. Doug BOSS alınan kararları ve sonraki adımları içeren raporu gönderir.",
       "hasWord": "Söz sırası: {{name}}",
@@ -12108,7 +12119,9 @@
       "monthLimit": "Aramalar bu ayın kredi sınırına ulaştı. Çalışma alanını yapılandıran kişi bunu Ayarlar › Yapay zekâ ve plan › Ses bölümünden artırabilir.",
       "updateApp": "Buradaki aramalar varsayılan sesi kullanıyor. Aramak için uygulamayı güncelleyin.",
       "noHouse": "Varsayılan ses burada kullanılamıyor.",
-      "badLimit": "Sınır tam sayı olarak kredi cinsindendir."
+      "badLimit": "Sınır tam sayı olarak kredi cinsindendir.",
+      "agentForbidden": "Burada bu ajanla konuşamazsınız.",
+      "tooManyAgents": "Bir aramada en fazla 5 ajan olabilir."
     }
   },
   "media": {
