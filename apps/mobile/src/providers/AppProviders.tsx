@@ -7,6 +7,7 @@ import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { BotClockProvider } from "@/agent/bot-clock";
 import { frameClock } from "@/agent/clock";
 import { PickerHost } from "@/features/shared/PickerSheet";
 import { createApi } from "@/lib/api";
@@ -89,30 +90,32 @@ export function AppProviders({ children }: { children: ReactNode }) {
       <SafeAreaProvider>
         <KeyboardProvider>
           <ThemeProvider>
-            <I18nextProvider i18n={i18n}>
-              {/* Keyed by server: a query hook keeps the client it mounted with (TanStack's observer is made once), so
+            <BotClockProvider>
+              <I18nextProvider i18n={i18n}>
+                {/* Keyed by server: a query hook keeps the client it mounted with (TanStack's observer is made once), so
                   without a fresh tree the screens kept the first server's cache across a switch and asked this
                   server for another one's workspace (ADR 0154). */}
-              <QueryClientProvider key={scope.server} client={scope.queryClient}>
-                <ApiProvider client={scope.api}>
-                  <SessionProvider auth={scope.auth} server={server}>
-                    <OrgProvider>
-                      <AppTextSize>
-                        <RealtimeProvider>
-                          <PushProvider>
-                            <ToastHost>
-                              {children}
-                              {/* Every picker (`pickOne`) and Android's action menus, in the app's sheet, once for the whole app. */}
-                              <PickerHost />
-                            </ToastHost>
-                          </PushProvider>
-                        </RealtimeProvider>
-                      </AppTextSize>
-                    </OrgProvider>
-                  </SessionProvider>
-                </ApiProvider>
-              </QueryClientProvider>
-            </I18nextProvider>
+                <QueryClientProvider key={scope.server} client={scope.queryClient}>
+                  <ApiProvider client={scope.api}>
+                    <SessionProvider auth={scope.auth} server={server}>
+                      <OrgProvider>
+                        <AppTextSize>
+                          <RealtimeProvider>
+                            <PushProvider>
+                              <ToastHost>
+                                {children}
+                                {/* Every picker (`pickOne`) and Android's action menus, in the app's sheet, once for the whole app. */}
+                                <PickerHost />
+                              </ToastHost>
+                            </PushProvider>
+                          </RealtimeProvider>
+                        </AppTextSize>
+                      </OrgProvider>
+                    </SessionProvider>
+                  </ApiProvider>
+                </QueryClientProvider>
+              </I18nextProvider>
+            </BotClockProvider>
           </ThemeProvider>
         </KeyboardProvider>
       </SafeAreaProvider>

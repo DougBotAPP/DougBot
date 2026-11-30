@@ -2177,6 +2177,7 @@ function Chat({
             // presence); an agent at work keeps the lime ring round its tile.
             <AgentFace
               agentId={dmAgentId}
+              channelId={channelId}
               size={32}
               framed={false}
               mode={dmDoing ? "run" : "idle"}

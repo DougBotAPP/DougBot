@@ -34,6 +34,13 @@
       "types": "./src/brand/dougbot-avatar.d.ts",
       "default": "./src/brand/dougbot-avatar.js"
     },
+    "./brand/dougbot-avatares": {
+      "types": "./src/brand/dougbot-avatares.d.ts",
+      "default": "./src/brand/dougbot-avatares.js"
+    },
+    "./brand/bot-kit": "./src/brand/bot-kit.ts",
+    "./brand/bot-budget": "./src/brand/bot-budget.ts",
+    "./motion/bot-motion": "./src/motion/bot-motion.ts",
     "./motion/doug-face": "./src/motion/doug-face.ts",
     "./motion/pull": "./src/motion/pull.ts",
     "./motion/launch": "./src/motion/launch.ts",

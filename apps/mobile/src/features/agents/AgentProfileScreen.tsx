@@ -14,6 +14,7 @@ import {
   useUsage,
 } from "@dougbot/client";
 import { listsAgent, managesAgent, seesDetails } from "@dougbot/client/lib/audience";
+import { resolveBotState } from "@dougbot/client/lib/bot-state";
 import { brainLine } from "@dougbot/client/lib/brain";
 import { formatPercent } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -27,6 +28,7 @@ import { planLine } from "@dougbot/ui/plan-state";
 import { useTranslation } from "react-i18next";
 import { Alert, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAgentLiveBotState } from "@/agent/bot-live-state";
 import { useOrg } from "@/providers/org";
 import { Button, EmptyState, IconButton, Text } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -411,6 +413,15 @@ function Profile({ id }: { id: string }) {
   }
 
   const presence = status?.presence;
+  const liveState = useAgentLiveBotState(id);
+  const runState =
+    liveState === "pensando" || liveState === "trabalhando" || liveState === "pedindo" ? liveState : null;
+  const profileEstado = resolveBotState({
+    runState,
+    finished: liveState === "terminou",
+    mode: work.length > 0 ? "run" : "idle",
+    presence,
+  });
   // The face just under the bar's back button, as in the mockup.
   const top = insets.top + 40;
   const talkable = details || !ownerId;
@@ -440,7 +451,7 @@ function Profile({ id }: { id: string }) {
           : {})}
       />
       <ProfileView
-        face={{ look, mode: work.length > 0 ? "run" : "idle" }}
+        face={{ look, mode: work.length > 0 ? "run" : "idle", estado: profileEstado }}
         top={top}
         name={name}
         what={role}

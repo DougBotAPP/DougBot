@@ -12,6 +12,8 @@ export interface AgentLookInput {
   name?: string;
   handle?: string;
   role?: string;
+  /** `right_hand`: the team's right hand (ADR 0137), drawn as Doug whatever its name. */
+  builtin?: string | null;
   /** Its real photo (a backend path), shown instead of the drawing when it loads. */
   photo?: string | null;
   /** The DougBot form picked for it: with one, the bot is drawn as picked (form, color, eyes, accessory). */
@@ -34,6 +36,7 @@ export function rememberAgentLooks(list: Iterable<{ id: string } & AgentLookInpu
       ...(a.name ? { name: a.name } : {}),
       ...(a.handle ? { handle: a.handle } : {}),
       ...(a.role ? { role: a.role } : {}),
+      ...(a.builtin ? { builtin: a.builtin } : {}),
       ...(a.photo ? { photo: a.photo } : {}),
       ...(a.shape ? { shape: a.shape } : {}),
     });

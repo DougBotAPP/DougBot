@@ -119,7 +119,7 @@ export function TeamScreen() {
               <View style={styles.faces}>
                 {outside.slice(0, CHANNEL_FACES).map((a, i) => (
                   <View key={a.id} style={i > 0 ? styles.overlap : undefined}>
-                    <AgentFace agentId={a.id} size={24} live={false} />
+                    <AgentFace agentId={a.id} size={24} />
                   </View>
                 ))}
               </View>
@@ -209,7 +209,7 @@ function OrgChart({
             accessibilityLabel={[lodi.name, t("team.chart.lodi")].join(", ")}
             style={({ pressed }) => [styles.lead, pressed && styles.pressed]}
           >
-            <AgentFace agentId={lodi.id} size={LEAD} live={false} />
+            <AgentFace agentId={lodi.id} size={LEAD} />
             <View style={styles.grow}>
               <Text variant="title" numberOfLines={1}>
                 {lodi.name}
@@ -259,7 +259,7 @@ function OrgChart({
                   ]}
                 >
                   {i > 0 ? <View style={[styles.nodeLine, stem, { left: depth * INDENT + AGENT + 8 }]} /> : null}
-                  <AgentFace agentId={a.id} size={AGENT} mode={a.busy ? "run" : "idle"} live={false} />
+                  <AgentFace agentId={a.id} size={AGENT} mode={a.busy ? "run" : "idle"} />
                   <View style={styles.grow}>
                     <Text variant="footnote" tone="ink" style={styles.semibold} numberOfLines={1}>
                       {a.name}
@@ -322,7 +322,7 @@ function ChannelCard({
       <View style={styles.faces}>
         {agents.slice(0, CHANNEL_FACES).map((a, i) => (
           <View key={a.id} style={i > 0 ? styles.overlap : undefined}>
-            <AgentFace agentId={a.id} size={AGENT} mode={a.busy ? "run" : "idle"} live={false} ring={c.raised} />
+            <AgentFace agentId={a.id} size={AGENT} mode={a.busy ? "run" : "idle"} ring={c.raised} />
           </View>
         ))}
         {more > 0 ? (

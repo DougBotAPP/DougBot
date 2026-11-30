@@ -31,23 +31,18 @@ import {
   View,
 } from "react-native";
 import Animated, {
-  cancelAnimation,
   Easing,
   FadeIn,
   FadeOut,
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
   withTiming,
   ZoomIn,
 } from "react-native-reanimated";
-import Svg, { Circle } from "react-native-svg";
 import { useLoop } from "@/agent/loop";
 import { useOrg } from "@/providers/org";
 import { CHROME_MAX_SCALE, haptics, Icon, PixelStop, Text, useReducedMotion, useTheme } from "@/ui";
-import { glassInk } from "@/ui/glass-look";
-import { useStillMotion } from "@/ui/motion/still";
 import { AgentFace, AgentWho, Face } from "../shared/Face";
 import { useDirectory, useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -269,8 +264,12 @@ export function WorkingLine({
         accessibilityLiveRegion="polite"
       >
         {color || !someoneTypes(entries) || bothAtIt(entries) ? null : <TypingDots color={c.muted} />}
-        {/* One agent at work: the small ring turning where its face would be (its message above shows its face). */}
-        {step !== null && solo && !asking ? <WorkRing reduced={reduced} /> : null}
+        {/* One agent at work: its own live face (24 pt) in its run's kit state (docs/adr/doug-0083-bot-alive.md). */}
+        {step !== null && solo && !asking ? (
+          <View style={styles.liveFace} importantForAccessibility="no-hide-descendants">
+            <AgentFace agentId={solo.id} channelId={away?.channelId} size={24} mode="run" />
+          </View>
+        ) : null}
         {faces.length > 0 && !(step !== null && solo && !asking) ? (
           <View style={styles.stack} importantForAccessibility="no-hide-descendants">
             {faces.map((e, i) => {
@@ -301,8 +300,13 @@ export function WorkingLine({
                   </Animated.View>
                 );
               return (
-                <Animated.View key={`a:${e.id}`} entering={pop} style={[plate, gap]}>
-                  <AgentFace agentId={e.id} size={18} mode="run" />
+                <Animated.View key={`a:${e.id}`} entering={pop} style={[styles.liveFace, gap]}>
+                  <AgentFace
+                    agentId={e.id}
+                    channelId={runs.find((r) => r.agentId === e.id)?.channelId}
+                    size={24}
+                    mode="run"
+                  />
                 </Animated.View>
               );
             })}
@@ -416,47 +420,6 @@ export function WorkingLine({
         />
       ) : null}
     </View>
-  );
-}
-
-/**
- * The small ring of an agent at work (`.ring`): a lime arc over a faint track, turning on the UI thread; still with
- * Reduce Motion.
- */
-function WorkRing({ reduced }: { reduced: boolean }) {
-  const { scheme } = useTheme();
-  const turn = useSharedValue(0);
-  // Still off screen too (a conversation under a pushed screen keeps its rows mounted).
-  const still = useStillMotion(reduced);
-  useEffect(() => {
-    if (still) {
-      cancelAnimation(turn);
-      return;
-    }
-    turn.value = withRepeat(withTiming(1, { duration: 1400, easing: Easing.linear }), -1, false);
-    return () => cancelAnimation(turn);
-  }, [still, turn]);
-  const spun = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 360}deg` }] }));
-  const track = scheme === "dark" ? "rgba(255, 255, 255, 0.1)" : "rgba(13, 14, 12, 0.1)";
-  const arc = scheme === "dark" ? "#9CFA05" : glassInk(scheme).green;
-  // r 6.25 in a 16 box: its length, half of it lit.
-  const length = 2 * Math.PI * 6.25;
-  return (
-    <Animated.View style={[styles.ring, spun]} importantForAccessibility="no-hide-descendants">
-      <Svg width={16} height={16} viewBox="0 0 16 16">
-        <Circle cx={8} cy={8} r={6.25} stroke={track} strokeWidth={2.5} fill="none" />
-        <Circle
-          cx={8}
-          cy={8}
-          r={6.25}
-          stroke={arc}
-          strokeWidth={2.5}
-          fill="none"
-          strokeLinecap="round"
-          strokeDasharray={`${length / 2} ${length}`}
-        />
-      </Svg>
-    </Animated.View>
   );
 }
 
@@ -868,8 +831,8 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     paddingHorizontal: 2,
   },
-  ring: { width: 16, height: 16 },
   stack: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
+  liveFace: { flexShrink: 0, alignItems: "center", justifyContent: "center" },
   tok: { padding: 1.5, borderRadius: 7 },
   pair: { flexDirection: "row", alignItems: "center", gap: 1 },
   overlap: { marginLeft: -6 },
