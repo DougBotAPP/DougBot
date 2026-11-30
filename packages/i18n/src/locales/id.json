@@ -16312,7 +16312,8 @@
       "notOwner": "Hanya orang yang menghubungkan akun atau paket ini yang bisa melakukan ini."
     },
     "channel": {
-      "membersForbidden": "Hanya pembuat kanal atau Admin yang bisa menambahkan atau menghapus orang."
+      "membersForbidden": "Hanya pembuat kanal atau Admin yang bisa menambahkan atau menghapus orang.",
+      "invalidLeadMode": "Pilih mati, hanya saluran yang dipilih, atau Doug secara bawaan."
     },
     "handle": {
       "invalid": "@ terdiri dari {{min}} sampai {{max}} huruf kecil, angka, - atau _.",

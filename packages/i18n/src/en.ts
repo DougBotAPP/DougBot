@@ -17333,6 +17333,7 @@ export const en = {
     },
     channel: {
       membersForbidden: "Only the group's creator or an admin can add or remove people.",
+      invalidLeadMode: "Choose off, only chosen channels, or Doug by default.",
     },
     handle: {
       invalid: "An @ has {{min}} to {{max}} lowercase letters, numbers, - or _.",

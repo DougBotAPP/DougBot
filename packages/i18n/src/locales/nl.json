@@ -16904,7 +16904,8 @@
       "notOwner": "Alleen wie dit account of abonnement heeft gekoppeld, kan dit doen."
     },
     "channel": {
-      "membersForbidden": "Alleen wie het kanaal maakte of een beheerder kan mensen toevoegen of verwijderen."
+      "membersForbidden": "Alleen wie het kanaal maakte of een beheerder kan mensen toevoegen of verwijderen.",
+      "invalidLeadMode": "Kies uit, alleen gekozen kanalen of standaard Doug."
     },
     "handle": {
       "invalid": "Een @ heeft {{min}} tot {{max}} kleine letters, cijfers, - of _.",

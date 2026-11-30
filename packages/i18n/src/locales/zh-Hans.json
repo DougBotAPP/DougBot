@@ -16328,7 +16328,8 @@
       "notOwner": "只有连接此账号或套餐的人可以执行此操作。"
     },
     "channel": {
-      "membersForbidden": "只有频道创建者或管理员可以添加或移除成员。"
+      "membersForbidden": "只有频道创建者或管理员可以添加或移除成员。",
+      "invalidLeadMode": "请选择关闭、仅限所选频道或默认使用 Doug。"
     },
     "handle": {
       "invalid": "@ 名称需为 {{min}} 到 {{max}} 个小写字母、数字、- 或 _。",

@@ -17377,7 +17377,8 @@
       "notOwner": "Seule la personne qui a connecté ce compte ou cet abonnement peut faire cela."
     },
     "channel": {
-      "membersForbidden": "Seuls la personne qui a créé le canal ou un admin peuvent ajouter ou retirer des personnes."
+      "membersForbidden": "Seuls la personne qui a créé le canal ou un admin peuvent ajouter ou retirer des personnes.",
+      "invalidLeadMode": "Choisissez désactivé, uniquement les canaux choisis ou Doug par défaut."
     },
     "handle": {
       "invalid": "Un @ contient de {{min}} à {{max}} lettres minuscules, chiffres, - ou _.",

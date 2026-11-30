@@ -17929,7 +17929,8 @@
       "notOwner": "Może to zrobić tylko osoba, która połączyła to konto lub plan."
     },
     "channel": {
-      "membersForbidden": "Dodawać i usuwać osoby może tylko twórca kanału albo administrator."
+      "membersForbidden": "Dodawać i usuwać osoby może tylko twórca kanału albo administrator.",
+      "invalidLeadMode": "Wybierz wyłączone, tylko wybrane kanały lub domyślnie Doug."
     },
     "handle": {
       "invalid": "@ ma od {{min}} do {{max}} znaków: małe litery, cyfry, - lub _.",

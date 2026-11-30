@@ -16770,7 +16770,8 @@
       "notOwner": "Bunu yalnızca bu hesabı veya planı bağlayan kişi yapabilir."
     },
     "channel": {
-      "membersForbidden": "Kişi ekleyip çıkarmayı yalnızca kanalı oluşturan kişi veya bir yönetici yapabilir."
+      "membersForbidden": "Kişi ekleyip çıkarmayı yalnızca kanalı oluşturan kişi veya bir yönetici yapabilir.",
+      "invalidLeadMode": "Kapalı, yalnızca seçilen kanallar veya varsayılan olarak Doug seçeneklerinden birini seçin."
     },
     "handle": {
       "invalid": "Bir @ adı {{min}} ile {{max}} arasında küçük harf, rakam, - veya _ içerir.",

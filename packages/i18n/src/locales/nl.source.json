@@ -61407,5 +61407,8 @@
   },
   "channelLead.browserNone": {
     "value": "Nobody"
+  },
+  "errors.channel.invalidLeadMode": {
+    "value": "Choose off, only chosen channels, or Doug by default."
   }
 }

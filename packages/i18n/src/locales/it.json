@@ -17391,7 +17391,8 @@
       "notOwner": "Solo chi ha collegato questo account o piano può farlo."
     },
     "channel": {
-      "membersForbidden": "Solo chi ha creato il canale o un admin può aggiungere o rimuovere persone."
+      "membersForbidden": "Solo chi ha creato il canale o un admin può aggiungere o rimuovere persone.",
+      "invalidLeadMode": "Scegli disattivato, solo i canali scelti o Doug per impostazione predefinita."
     },
     "handle": {
       "invalid": "Una @ ha da {{min}} a {{max}} lettere minuscole, numeri, - o _.",

@@ -17301,7 +17301,8 @@
       "notOwner": "Solo quien conectó esta cuenta o plan puede hacer esto."
     },
     "channel": {
-      "membersForbidden": "Solo quien creó el grupo o un admin puede agregar o quitar personas."
+      "membersForbidden": "Solo quien creó el grupo o un admin puede agregar o quitar personas.",
+      "invalidLeadMode": "Elige desactivado, solo canales elegidos o Doug por defecto."
     },
     "handle": {
       "invalid": "Un @ tiene de {{min}} a {{max}} minúsculas, números, - o _.",
