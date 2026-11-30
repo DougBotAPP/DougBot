@@ -115,6 +115,46 @@ describe("the sidebar's agents", () => {
     expect(atlas.querySelector(".work-line")).toBeNull();
     expect(atlas.querySelector(".sidebar__item-role.ac-tag")?.textContent).toBe("Ops");
   });
+
+  test("a routine at work shows only the working face and keeps its normal subtitle; other states stay", async () => {
+    const state = seedState();
+    state.agentStatuses = [
+      status(ATLAS_ID, {
+        presence: "busy",
+        working: true,
+        work: work({
+          state: "working",
+          routine: true,
+          channelId: null,
+          channelKind: null,
+          channelName: null,
+          since: ago(26),
+        }),
+      }),
+      status(ADA_ID, {
+        work: work({
+          state: "you",
+          ask: "approval",
+          routine: true,
+          channelId: null,
+          channelKind: null,
+          channelName: null,
+          since: ago(3),
+        }),
+      }),
+    ];
+    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
+    await settle(8);
+    const atlas = agentRow(ATLAS_ID);
+    expect(atlas.querySelector(".ac-presence")?.getAttribute("data-presence")).toBe("working");
+    expect(atlas.querySelector(".sidebar__item")?.getAttribute("data-busy")).toBe("true");
+    expect(atlas.querySelector(".sidebar__item-label .ac-pixspin")).toBeTruthy();
+    expect(atlas.querySelector(".work-line")).toBeNull();
+    expect(atlas.querySelector(".sidebar__item-role.ac-tag")?.textContent).toBe("Ops");
+    const ada = agentRow(ADA_ID);
+    expect(ada.querySelector(".ac-presence")?.getAttribute("data-presence")).toBe("waiting");
+    expect(ada.querySelector(".sidebar__item")?.getAttribute("title")).toContain("Esperando você · 3 min");
+  });
 });
 
 describe("a return it set (ADR 0037 addendum)", () => {
