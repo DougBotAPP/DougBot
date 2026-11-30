@@ -5882,7 +5882,8 @@
         "list": "Cola de {{name}}",
         "move": "Mover la tarea #{{number}} en la cola. Arrástrala o usa las flechas arriba y abajo.",
         "moved": "La tarea #{{number}} ahora está en {{place}} de {{count}}."
-      }
+      },
+      "inReviewGroup": "En revisión ({{count}})"
     },
     "mission": "<b>{{name}}</b> te necesita en una misión",
     "seeAll": "Ver todo",
@@ -9435,7 +9436,26 @@
       "files_removed": "quitó {{names}} de los adjuntos",
       "criterion_checked": "marcó el criterio \"{{text}}\"",
       "criterion_unchecked": "desmarcó el criterio \"{{text}}\"",
-      "agent_asked": "le pidió a {{name}} que lo hiciera"
+      "agent_asked": "le pidió a {{name}} que lo hiciera",
+      "status_changed_auto": "cambió el estado automáticamente a {{status}} ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "tarjeta movida a Por hacer",
+      "portal_in_production": "tarjeta movida a En producción",
+      "portal_sent_for_approval": "enviado para aprobación del cliente",
+      "portal_new_version_sent": "nueva versión enviada al cliente",
+      "portal_client_adjust_requested": "el cliente pidió ajustes",
+      "portal_client_approved": "aprobado por el cliente",
+      "portal_scheduled": "publicación programada",
+      "portal_published": "publicación publicada",
+      "portal_card_done": "tarjeta marcada como completada",
+      "portal_card_shelved": "tarjeta movida a materiales del cliente",
+      "portal_card_unshelved": "tarjeta devuelta al calendario",
+      "portal_card_finance": "tarjeta movida a finanzas",
+      "review_submitted": "entrega enviada a revisión interna",
+      "review_changes_requested": "el equipo pidió cambios en la revisión",
+      "review_approved": "aprobado en la revisión interna",
+      "final_deliverable_uploaded": "archivo final adjuntado a la tarea"
     }
   },
   "kanban": {
@@ -18891,7 +18911,8 @@
         "credential": "una clave de IA",
         "vault": "el Vault",
         "other": "el espacio de trabajo"
-      }
+      },
+      "issueStatusAutoChanged": "Movió la tarea #{{number}} a {{status}} automáticamente ({{reason}})"
     },
     "panel": {
       "label": "Detalle de auditoría",

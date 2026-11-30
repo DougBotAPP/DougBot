@@ -3,6 +3,7 @@ import type { TeamAgendaTask } from "../src/api/types";
 import {
   addDays,
   agendaByAssignee,
+  agendaInReview,
   agendaView,
   daysBetween,
   localDay,
@@ -31,29 +32,28 @@ const task = (
 
 describe("team agenda", () => {
   test("by person, in their queue's order as sent, never by date; people with late or today's work first, agents last", () => {
-    const people = agendaByAssignee(
-      {
-        from: "2026-11-16",
-        to: "2026-11-22",
-        tasks: [
-          task("1", "ana", "2026-11-18"),
-          task("2", "bot", "2026-11-16", "agent"),
-          task("3", "ronny", "2026-11-17"),
-          task("4", "ronny", "2026-11-14"),
-          task("5", "ronny", "2026-11-16"),
-          task("6", "ana", "2026-11-19"),
-          task("7", "ronny", null, "person", "in_progress"),
-          task("8", "ronny", "2026-11-16", "person", "in_review"),
-        ],
-      },
-      (a) => a.id,
-    );
+    const agenda = {
+      from: "2026-11-16",
+      to: "2026-11-22",
+      tasks: [
+        task("1", "ana", "2026-11-18"),
+        task("2", "bot", "2026-11-16", "agent"),
+        task("3", "ronny", "2026-11-17"),
+        task("4", "ronny", "2026-11-14"),
+        task("5", "ronny", "2026-11-16"),
+        task("6", "ana", "2026-11-19"),
+        task("7", "ronny", null, "person", "in_progress"),
+        task("8", "ronny", "2026-11-16", "person", "in_review"),
+      ],
+    };
+    const people = agendaByAssignee(agenda, (a) => a.id);
     expect(people.map((p) => p.assignee.id)).toEqual(["ronny", "ana", "bot"]);
-    // The server's order is the queue: a later date earlier in it stays earlier.
-    expect(people[0]?.tasks.map((i) => i.task.id)).toEqual(["3", "4", "5", "7", "8"]);
-    // What is under way reads as "now", whatever its date.
-    expect(people[0]?.tasks.map((i) => i.kind)).toEqual(["day", "late", "day", "now", "now"]);
-    expect(people[0]).toMatchObject({ count: 5, now: 2, late: 1 });
+    // The server's order is the queue: a later date earlier in it stays earlier; in_review is excluded from creation work.
+    expect(people[0]?.tasks.map((i) => i.task.id)).toEqual(["3", "4", "5", "7"]);
+    // Only in_progress reads as "now"; in_review is separated via agendaInReview.
+    expect(people[0]?.tasks.map((i) => i.kind)).toEqual(["day", "late", "day", "now"]);
+    expect(people[0]).toMatchObject({ count: 4, now: 1, late: 1 });
+    expect(agendaInReview(agenda).map((t) => t.id)).toEqual(["8"]);
   });
 
   test("days are the person's own", () => {

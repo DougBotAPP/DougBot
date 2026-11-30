@@ -57,6 +57,7 @@ import {
   setPortalClientName,
   setPortalNoticeNumber,
   startPortalAgent,
+  syncPortalTaskForItem,
   syncPortalTasks,
   TEAM_APPROVAL_NOTE,
   USER_LOCALES,
@@ -675,6 +676,13 @@ export function portalRoutes(deps: AppDeps) {
             key: input.key ? `${orgId}:${input.key}` : undefined,
             by: user.id,
           });
+          if (job.state !== "failed" && (input.card || job.item)) {
+            await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, orgId, {
+              cardId: input.card,
+              client: input.client,
+              itemId: job.item ?? undefined,
+            });
+          }
           return c.json({ job }, 200);
         })();
       } catch (error) {
@@ -771,6 +779,10 @@ export function portalRoutes(deps: AppDeps) {
       try {
         return await (async () => {
           await portal.editItem(client, itemId, c.req.valid("json"), user.id);
+          await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, orgId, {
+            client,
+            itemId,
+          });
           return c.body(null, 204);
         })();
       } catch (error) {
@@ -841,6 +853,10 @@ export function portalRoutes(deps: AppDeps) {
       if (!portal) return portalOff(c);
       try {
         await portal.scheduleItem(client, itemId, c.req.valid("json").scheduledFor, user.id);
+        await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, orgId, {
+          client,
+          itemId,
+        });
         return c.body(null, 204);
       } catch (error) {
         return refused(c, error);
@@ -878,6 +894,10 @@ export function portalRoutes(deps: AppDeps) {
           action: "portal.approved_for_client",
           target: { type: "portal_post", id: `${client}/${itemId}` },
           details: { title: post.title, client, ...(note ? { note } : {}) },
+        });
+        await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, orgId, {
+          client,
+          itemId,
         });
         return c.body(null, 204);
       } catch (error) {
@@ -1043,6 +1063,7 @@ export function portalRoutes(deps: AppDeps) {
             today: z.array(PlanCard),
             next: z.array(PlanCard),
             undated: z.array(PlanCard),
+            inReview: z.array(PlanCard).optional(),
           }),
         ),
         502: unavailable,
@@ -1069,6 +1090,7 @@ export function portalRoutes(deps: AppDeps) {
           today: shown(work.today_),
           next: shown(work.next),
           undated: shown(work.undated),
+          inReview: shown(work.inReview),
         },
         200,
       );
@@ -1868,6 +1890,12 @@ export function portalRoutes(deps: AppDeps) {
         target: { type: "portal_post", id: `${client}/${itemId}` },
         details: { ...(input.postUrl ? { postUrl: input.postUrl } : {}) },
       });
+      if (adapters.approvalPortal) {
+        await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, adapters.approvalPortal, orgId, {
+          client,
+          itemId,
+        });
+      }
       return c.body(null, 204);
     },
   );

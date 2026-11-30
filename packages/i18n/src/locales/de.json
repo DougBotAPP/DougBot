@@ -5731,7 +5731,8 @@
         "list": "Warteschlange von {{name}}",
         "move": "Aufgabe #{{number}} in der Warteschlange verschieben. Ziehen oder die Pfeiltasten nach oben und unten verwenden.",
         "moved": "Aufgabe #{{number}} ist jetzt {{place}} von {{count}}."
-      }
+      },
+      "inReviewGroup": "In Prüfung ({{count}})"
     },
     "mission": "<b>{{name}}</b> braucht dich in einer Mission",
     "seeAll": "Alle ansehen",
@@ -9174,7 +9175,26 @@
       "files_removed": "hat {{names}} aus den Anhängen entfernt",
       "criterion_checked": "hat das Kriterium „{{text}}“ abgehakt",
       "criterion_unchecked": "hat das Kriterium „{{text}}“ wieder geöffnet",
-      "agent_asked": "hat {{name}} gebeten, sie zu erledigen"
+      "agent_asked": "hat {{name}} gebeten, sie zu erledigen",
+      "status_changed_auto": "hat den Status automatisch auf {{status}} geändert ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "Karte nach Zu erledigen verschoben",
+      "portal_in_production": "Karte nach In Produktion verschoben",
+      "portal_sent_for_approval": "zur Kundenfreigabe gesendet",
+      "portal_new_version_sent": "neue Version an den Kunden gesendet",
+      "portal_client_adjust_requested": "Kunde hat Anpassungen angefordert",
+      "portal_client_approved": "vom Kunden freigegeben",
+      "portal_scheduled": "Beitrag geplant",
+      "portal_published": "Beitrag veröffentlicht",
+      "portal_card_done": "Karte als erledigt markiert",
+      "portal_card_shelved": "Karte in Kundenmaterialien verschoben",
+      "portal_card_unshelved": "Karte zurück im Zeitplan",
+      "portal_card_finance": "Karte in Finanzen verschoben",
+      "review_submitted": "Ergebnis zur internen Prüfung gesendet",
+      "review_changes_requested": "Team hat Änderungen angefordert",
+      "review_approved": "intern freigegeben",
+      "final_deliverable_uploaded": "finale Datei an die Aufgabe angehängt"
     }
   },
   "kanban": {
@@ -18407,7 +18427,8 @@
         "credential": "KI-Schlüssel",
         "vault": "den Vault",
         "other": "Workspace"
-      }
+      },
+      "issueStatusAutoChanged": "Aufgabe #{{number}} automatisch auf {{status}} gesetzt ({{reason}})"
     },
     "panel": {
       "label": "Protokolldetail",

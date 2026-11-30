@@ -1455,7 +1455,8 @@
       "more_many": "+{{count}} en file d'attente",
       "more_other": "+{{count}} en file d'attente",
       "blocked": "Bloquée",
-      "lateOn": "En retard depuis {{date}}"
+      "lateOn": "En retard depuis {{date}}",
+      "inReviewGroup": "En révision ({{count}})"
     },
     "loadFailed": "Impossible de charger les tâches.",
     "createdBy": "créée par {{name}}",

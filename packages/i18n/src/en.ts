@@ -6247,6 +6247,7 @@ export const en = {
       high: "High",
       blocked: "Blocked",
       status: { in_progress: "In progress", in_review: "In review" },
+      inReviewGroup: "In review ({{count}})",
       /** Each one's tasks in the order they are to be done (ADR doug-0022), moved by a handle or its arrow keys. */
       queue: {
         /** The ordered list of a person's or an agent's tasks. */
@@ -9864,6 +9865,7 @@ export const en = {
       description_changed: "edited the description",
       criteria_changed: "edited the acceptance criteria",
       status_changed: "changed the status to {{status}}",
+      status_changed_auto: "changed the status to {{status}} automatically ({{reason}})",
       priority_changed: "changed the priority to {{priority}}",
       assigned: "assigned the task",
       unassigned: "removed an assignee",
@@ -9883,6 +9885,24 @@ export const en = {
       criterion_checked: 'checked the criterion "{{text}}"',
       criterion_unchecked: 'unchecked the criterion "{{text}}"',
       agent_asked: "asked {{name}} to do it",
+    },
+    autoReason: {
+      portal_todo: "card moved to To do",
+      portal_in_production: "card moved to In production",
+      portal_sent_for_approval: "sent for client approval",
+      portal_new_version_sent: "new version sent to client",
+      portal_client_adjust_requested: "client requested adjustments",
+      portal_client_approved: "approved by client",
+      portal_scheduled: "post scheduled",
+      portal_published: "post published",
+      portal_card_done: "card marked done",
+      portal_card_shelved: "card moved to client materials",
+      portal_card_unshelved: "card returned to schedule",
+      portal_card_finance: "card moved to finance",
+      review_submitted: "deliverable sent for team review",
+      review_changes_requested: "team requested changes in review",
+      review_approved: "approved in team review",
+      final_deliverable_uploaded: "final file attached to task",
     },
   },
   /** Boards (Quadros, docs/adr/doug-0050-boards.md): the team's own boards of lists and cards. */
@@ -19263,6 +19283,7 @@ export const en = {
     removed: "Removed",
     change: {
       mergedWithoutAsking: "Merged in {{repo}} without asking",
+      issueStatusAutoChanged: "Moved task #{{number}} to {{status}} automatically ({{reason}})",
       portalApprovedForClient: "Approved “{{title}}” for the client at the portal",
       /** A change to how one of the approval portal's clients is known: {{client}} is its id. */
       portalClient: {

@@ -164,9 +164,9 @@ describe("LabHome (Meu Mural Clean)", () => {
     const hero = screen().getByRole("region", { name: "Agenda da equipe" });
     expect(within(hero).getByRole("radio", { name: /^Hoje/ }).getAttribute("aria-checked")).toBe("true");
 
-    // Owner lane comes first, then teammates.
+    // Owner lane comes first, then teammates with creation work (Ada's in_review task is excluded from today's creation lanes).
     const laneNames = [...hero.querySelectorAll(".lab-mural__lane-name")].map((el) => el.textContent);
-    expect(laneNames).toEqual(["Walter", "João", "Ada"]);
+    expect(laneNames).toEqual(["Walter", "João"]);
 
     const joaoQueue = within(hero).getByRole("list", { name: "Fila de João" });
     const joaoTitlesToday = () => [...joaoQueue.querySelectorAll(".lab-mural__task-title")].map((el) => el.textContent);

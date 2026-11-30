@@ -5734,7 +5734,8 @@
         "list": "Wachtrij van {{name}}",
         "move": "Taak #{{number}} in de wachtrij verplaatsen. Sleep hem, of gebruik de pijltjestoetsen omhoog en omlaag.",
         "moved": "Taak #{{number}} staat nu op {{place}} van {{count}}."
-      }
+      },
+      "inReviewGroup": "In beoordeling ({{count}})"
     },
     "mission": "<b>{{name}}</b> heeft je nodig in een missie",
     "seeAll": "Alles bekijken",
@@ -9222,7 +9223,26 @@
       "files_removed": "heeft {{names}} uit de bijlagen gehaald",
       "criterion_checked": "heeft het criterium \"{{text}}\" aangevinkt",
       "criterion_unchecked": "heeft het criterium \"{{text}}\" uitgevinkt",
-      "agent_asked": "heeft {{name}} gevraagd het te doen"
+      "agent_asked": "heeft {{name}} gevraagd het te doen",
+      "status_changed_auto": "heeft de status automatisch gewijzigd in {{status}} ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "kaart verplaatst naar Te doen",
+      "portal_in_production": "kaart verplaatst naar In productie",
+      "portal_sent_for_approval": "verzonden voor klantgoedkeuring",
+      "portal_new_version_sent": "nieuwe versie naar klant verzonden",
+      "portal_client_adjust_requested": "klant vroeg om aanpassingen",
+      "portal_client_approved": "goedgekeurd door klant",
+      "portal_scheduled": "bericht ingepland",
+      "portal_published": "bericht gepubliceerd",
+      "portal_card_done": "kaart gemarkeerd als afgerond",
+      "portal_card_shelved": "kaart verplaatst naar klantmateriaal",
+      "portal_card_unshelved": "kaart teruggezet in planning",
+      "portal_card_finance": "kaart verplaatst naar financiën",
+      "review_submitted": "oplevering verzonden voor interne beoordeling",
+      "review_changes_requested": "team vroeg om wijzigingen",
+      "review_approved": "goedgekeurd in interne beoordeling",
+      "final_deliverable_uploaded": "definitief bestand aan taak toegevoegd"
     }
   },
   "kanban": {
@@ -18476,7 +18496,8 @@
         "credential": "een AI-sleutel",
         "vault": "de Vault",
         "other": "de werkruimte"
-      }
+      },
+      "issueStatusAutoChanged": "Taak #{{number}} automatisch verplaatst naar {{status}} ({{reason}})"
     },
     "panel": {
       "label": "Auditdetail",

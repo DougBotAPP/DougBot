@@ -5888,7 +5888,8 @@
         "list": "Coda di {{name}}",
         "move": "Sposta l'attività #{{number}} nella coda. Trascinala, o usa le frecce su e giù.",
         "moved": "L'attività #{{number}} ora è {{place}} di {{count}}."
-      }
+      },
+      "inReviewGroup": "In revisione ({{count}})"
     },
     "mission": "<b>{{name}}</b> ha bisogno di te in una missione",
     "seeAll": "Vedi tutto",
@@ -9495,7 +9496,26 @@
       "files_removed": "ha tolto {{names}} dagli allegati",
       "criterion_checked": "ha spuntato il criterio \"{{text}}\"",
       "criterion_unchecked": "ha tolto la spunta al criterio \"{{text}}\"",
-      "agent_asked": "ha chiesto a {{name}} di farla"
+      "agent_asked": "ha chiesto a {{name}} di farla",
+      "status_changed_auto": "ha cambiato lo stato automaticamente in {{status}} ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "scheda spostata in Da fare",
+      "portal_in_production": "scheda spostata in In produzione",
+      "portal_sent_for_approval": "inviato per approvazione del cliente",
+      "portal_new_version_sent": "nuova versione inviata al cliente",
+      "portal_client_adjust_requested": "il cliente ha richiesto modifiche",
+      "portal_client_approved": "approvato dal cliente",
+      "portal_scheduled": "post programmato",
+      "portal_published": "post pubblicato",
+      "portal_card_done": "scheda segnata come completata",
+      "portal_card_shelved": "scheda spostata nei materiali del cliente",
+      "portal_card_unshelved": "scheda riportata nel calendario",
+      "portal_card_finance": "scheda spostata in finanza",
+      "review_submitted": "consegna inviata per revisione interna",
+      "review_changes_requested": "il team ha richiesto modifiche",
+      "review_approved": "approvato nella revisione interna",
+      "final_deliverable_uploaded": "file finale allegato all’attività"
     }
   },
   "kanban": {
@@ -18981,7 +19001,8 @@
         "credential": "una chiave IA",
         "vault": "il Vault",
         "other": "lo spazio di lavoro"
-      }
+      },
+      "issueStatusAutoChanged": "Ha spostato l’attività #{{number}} su {{status}} automaticamente ({{reason}})"
     },
     "panel": {
       "label": "Dettaglio del registro",

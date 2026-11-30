@@ -9,6 +9,7 @@ import {
   portalClientOfToken,
   portalLogoKeyOf,
   STANDING_COLUMNS,
+  syncPortalTaskForItem,
   workRefusal,
 } from "@dougbot/engine";
 import type { OpenAPIHono } from "@hono/zod-openapi";
@@ -183,6 +184,18 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     if (!parsed.success) return apiError(c, 400, "invalid", "Check what you sent");
     // A post takes a decision once: `clientDecision` turns a row still waiting on the client, and refuses a second.
     const result = await clientDecision({ db, wake: () => deps.wakeWorkers?.() }, client, parsed.data);
+    // Sync the linked workspace task status immediately (in_review on approval, in_progress on adjustment).
+    if (adapters.approvalPortal) {
+      await syncPortalTaskForItem(
+        { db, pubsub: adapters.pubsub, log: deps.log },
+        adapters.approvalPortal,
+        client.orgId,
+        {
+          client: client.client,
+          itemId: parsed.data.postId,
+        },
+      );
+    }
     return c.json(result, 200, { "cache-control": "no-store" });
   });
 

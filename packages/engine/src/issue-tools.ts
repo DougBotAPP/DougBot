@@ -615,7 +615,7 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
     {
       name: UPDATE_ISSUE_TOOL,
       description:
-        "Change an issue's status, priority, title, description, assignees, labels, project or due date, check acceptance criteria you met, attach files or link a pull request to it. Linking a PR moves the issue to review on its own. No permission needed: the person sees the change with Undo.",
+        "Change an issue's status, priority, title, description, assignees, labels, project or due date, check acceptance criteria you met, attach files or link a pull request to it. Linking a PR, attaching a final deliverable, sending for review, or portal transitions (client approval, adjustment, published) move the issue's status on their own — don't manually override automatic portal/review status moves unless explicitly asked. No permission needed: the person sees the change with Undo.",
       scope: "issues:write",
       inputSchema: {
         type: "object",

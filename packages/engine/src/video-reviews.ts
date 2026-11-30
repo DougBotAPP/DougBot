@@ -23,6 +23,7 @@ import { lightKey } from "./file-reader";
 import { postPersonMessage } from "./messages";
 import { getMembership, requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
+import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { approvedOnCard } from "./review-gate";
 import { latestRounds, type ReviewRoundView, roundsOf, seeRounds } from "./review-rounds";
 import { replyThreadOf } from "./runs";
@@ -444,6 +445,20 @@ export async function sendForReview(
     return row.id;
   });
   if (versionId) await queueLight(deps, ctx.orgId, versionId);
+  const [reviewRow] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, reviewId));
+  if (reviewRow) {
+    await syncTaskForReviewEvent(
+      { db: deps.db, pubsub: deps.pubsub },
+      ctx.orgId,
+      reviewRow,
+      { kind: "team_review", reviewStatus: "in_review" },
+      {
+        actor: { type: "agent", agentId: ctx.agentId, channelId: ctx.channelId, runId: ctx.runId },
+        auditActor: { type: "agent", id: ctx.agentId },
+        details: { version: reviewRow.version, medium: "video" },
+      },
+    ).catch(() => {});
+  }
   const [review] = await summaries(deps.db, ctx.orgId, [reviewId]);
   if (!review) throw new Error("video review not found after send");
   return { review, link: deps.publicUrl.replace(/\/+$/, "") + reviewPath(ctx.orgId, review.id), created };
@@ -1329,6 +1344,17 @@ export async function decideVideoReview(
         ),
       );
   }
+  await syncTaskForReviewEvent(
+    { db: deps.db, pubsub: deps.pubsub },
+    orgId,
+    review,
+    { kind: "team_review", reviewStatus: input.decision === "approve" ? "approved" : "changes" },
+    {
+      actor: { type: "person", userId },
+      auditActor: { type: "person", id: userId },
+      details: { version: review.version, decision: input.decision },
+    },
+  ).catch(() => {});
   const facts = {
     design,
     notes: notes.map((n) => ({

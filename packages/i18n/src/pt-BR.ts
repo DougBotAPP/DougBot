@@ -6093,6 +6093,7 @@ export const ptBR = {
       high: "Alta",
       blocked: "Travada",
       status: { in_progress: "Em andamento", in_review: "Em revisão" },
+      inReviewGroup: "Em revisão ({{count}})",
       queue: {
         list: "Fila de {{name}}",
         move: "Mover a tarefa #{{number}} na fila. Arraste, ou use as setas para cima e para baixo.",
@@ -9799,6 +9800,7 @@ export const ptBR = {
       description_changed: "editou a descrição",
       criteria_changed: "editou os critérios de aceite",
       status_changed: "mudou o status para {{status}}",
+      status_changed_auto: "status alterado automaticamente para {{status}}: {{reason}}",
       priority_changed: "mudou a prioridade para {{priority}}",
       assigned: "atribuiu a tarefa",
       unassigned: "removeu um responsável",
@@ -9818,6 +9820,24 @@ export const ptBR = {
       criterion_checked: 'marcou o critério "{{text}}"',
       criterion_unchecked: 'desmarcou o critério "{{text}}"',
       agent_asked: "pediu a {{name}} para fazer",
+    },
+    autoReason: {
+      portal_todo: "cartão movido para A fazer",
+      portal_in_production: "cartão movido para Em produção",
+      portal_sent_for_approval: "enviado para aprovação do cliente",
+      portal_new_version_sent: "nova versão enviada para o cliente",
+      portal_client_adjust_requested: "cliente pediu ajuste",
+      portal_client_approved: "aprovado pelo cliente",
+      portal_scheduled: "post agendado",
+      portal_published: "post publicado",
+      portal_card_done: "cartão marcado como concluído",
+      portal_card_shelved: "cartão movido para materiais do cliente",
+      portal_card_unshelved: "cartão voltou ao cronograma",
+      portal_card_finance: "cartão movido para financeiro",
+      review_submitted: "entrega enviada para revisão interna",
+      review_changes_requested: "equipe pediu ajuste na revisão",
+      review_approved: "aprovado na revisão interna",
+      final_deliverable_uploaded: "arquivo final anexado à tarefa",
     },
   },
   /** Boards (Quadros, docs/adr/doug-0050-boards.md): the team's own boards of lists and cards. */
@@ -19137,6 +19157,7 @@ export const ptBR = {
     removed: "Removido",
     change: {
       mergedWithoutAsking: "Fez o merge em {{repo}} sem perguntar",
+      issueStatusAutoChanged: "Moveu a tarefa #{{number}} para {{status}} automaticamente ({{reason}})",
       portalApprovedForClient: "Aprovou “{{title}}” pelo cliente no portal",
       portalClient: {
         renamed: "Renomeou o cliente {{client}} no portal",

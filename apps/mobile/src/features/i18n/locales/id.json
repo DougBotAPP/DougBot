@@ -1283,7 +1283,8 @@
       "next": "Berikutnya",
       "more_other": "+{{count}} dalam antrean",
       "blocked": "Terhambat",
-      "lateOn": "Terlambat sejak {{date}}"
+      "lateOn": "Terlambat sejak {{date}}",
+      "inReviewGroup": "Dalam peninjauan ({{count}})"
     },
     "loadFailed": "Tidak bisa memuat tugas.",
     "createdBy": "dibuat oleh {{name}}",

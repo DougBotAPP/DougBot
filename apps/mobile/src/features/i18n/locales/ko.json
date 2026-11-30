@@ -1283,7 +1283,8 @@
       "next": "다음",
       "more_other": "대기열 +{{count}}개",
       "blocked": "막힘",
-      "lateOn": "{{date}}부터 지연"
+      "lateOn": "{{date}}부터 지연",
+      "inReviewGroup": "검토 중 ({{count}})"
     },
     "loadFailed": "작업을 불러오지 못했어요.",
     "createdBy": "{{name}}이(가) 만듦",

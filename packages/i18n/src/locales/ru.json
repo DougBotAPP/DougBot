@@ -6071,7 +6071,8 @@
         "list": "Очередь: {{name}}",
         "move": "Переместить задачу #{{number}} в очереди. Перетащите её или используйте стрелки вверх и вниз.",
         "moved": "Задача #{{number}} теперь {{place}} из {{count}}."
-      }
+      },
+      "inReviewGroup": "На проверке ({{count}})"
     },
     "mission": "<b>{{name}}</b> ждёт вас в миссии",
     "seeAll": "Показать все",
@@ -9737,7 +9738,26 @@
       "files_removed": "убрал(а) {{names}} из вложений",
       "criterion_checked": "отметил(а) критерий «{{text}}»",
       "criterion_unchecked": "снял(а) отметку с критерия «{{text}}»",
-      "agent_asked": "попросил(а) {{name}} выполнить задачу"
+      "agent_asked": "попросил(а) {{name}} выполнить задачу",
+      "status_changed_auto": "автоматически сменил(а) статус на «{{status}}» ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "карточка перенесена в «Сделать»",
+      "portal_in_production": "карточка перенесена в «В работе»",
+      "portal_sent_for_approval": "отправлено на согласование клиенту",
+      "portal_new_version_sent": "новая версия отправлена клиенту",
+      "portal_client_adjust_requested": "клиент запросил правки",
+      "portal_client_approved": "одобрено клиентом",
+      "portal_scheduled": "публикация запланирована",
+      "portal_published": "публикация вышла",
+      "portal_card_done": "карточка отмечена выполненной",
+      "portal_card_shelved": "карточка перенесена в материалы клиента",
+      "portal_card_unshelved": "карточка возвращена в расписание",
+      "portal_card_finance": "карточка перенесена в финансы",
+      "review_submitted": "материал отправлен на внутреннюю проверку",
+      "review_changes_requested": "команда запросила правки на проверке",
+      "review_approved": "одобрено на внутренней проверке",
+      "final_deliverable_uploaded": "финальный файл прикреплён к задаче"
     }
   },
   "kanban": {
@@ -19480,7 +19500,8 @@
         "credential": "ключ ИИ",
         "vault": "Vault",
         "other": "рабочее пространство"
-      }
+      },
+      "issueStatusAutoChanged": "Задача #{{number}} автоматически переведена в «{{status}}» ({{reason}})"
     },
     "panel": {
       "label": "Подробности записи",

@@ -57,8 +57,8 @@ describe("Option 3A daily bar on Conversas", () => {
     task(70, "Tarefa sem prazo", "u-lucas", { dueDate: null }),
   ];
 
-  test("splits Today (late, due today, in progress/review) cleanly from Tomorrow", () => {
-    expect(dailyTasksForDay(sample, TODAY, "today").map((t) => t.number)).toEqual([42, 18, 51, 47, 60]);
+  test("splits Today (late, due today, in progress) cleanly from Tomorrow and excludes in_review from creation work", () => {
+    expect(dailyTasksForDay(sample, TODAY, "today").map((t) => t.number)).toEqual([42, 18, 51, 47]);
     expect(dailyTasksForDay(sample, TODAY, "tomorrow").map((t) => t.number)).toEqual([53]);
   });
 
@@ -76,16 +76,15 @@ describe("Option 3A daily bar on Conversas", () => {
     });
     expect(allToday.hasContent).toBe(true);
     expect(allToday.alertCount).toBe(3);
-    expect(allToday.todayCount).toBe(5);
+    expect(allToday.todayCount).toBe(4);
     expect(allToday.tomorrowCount).toBe(1);
     expect(allToday.people.map((p) => [p.name, p.count, p.late])).toEqual([
       ["Você", 1, 0],
       ["Marina", 2, 1],
       ["Lucas", 1, 0],
-      ["Ada", 1, 0],
     ]);
     expect(allToday.stackPeople.map((p) => p.name)).toEqual(["Você", "Marina", "Lucas"]);
-    expect(allToday.tasks.map((t) => t.number)).toEqual([42, 18, 51, 47, 60]);
+    expect(allToday.tasks.map((t) => t.number)).toEqual([42, 18, 51, 47]);
 
     const visible = visibleDailyTasks(allToday.tasks);
     expect(visible.items.map((t) => t.number)).toEqual([42, 18, 51, 47]);

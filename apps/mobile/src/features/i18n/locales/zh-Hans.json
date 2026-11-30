@@ -1283,7 +1283,8 @@
       "next": "接下来",
       "more_other": "队列中还有 {{count}} 项",
       "blocked": "受阻",
-      "lateOn": "自 {{date}} 起逾期"
+      "lateOn": "自 {{date}} 起逾期",
+      "inReviewGroup": "审核中（{{count}}）"
     },
     "loadFailed": "无法加载任务。",
     "createdBy": "由 {{name}} 创建",

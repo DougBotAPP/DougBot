@@ -25,7 +25,7 @@ import {
   type ReviewsOf,
 } from "./approval-portal-plan";
 import { type CardReview, cardReviews } from "./approval-portal-reviews";
-import { portalHere } from "./approval-portal-tasks";
+import { portalHere, syncPortalTaskForItem } from "./approval-portal-tasks";
 import { type ArtifactActor, type ArtifactDeps, artifactFile, storedFileOfArtifact } from "./artifacts";
 import { ValidationError } from "./errors";
 import { can, getMembership, type Membership } from "./organizations";
@@ -842,6 +842,11 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
               : {};
         }
         const card = await portal.updateCard(str(input.card), { ...fields, ...place }, by);
+        if (input.state !== undefined && ctx.db) {
+          await syncPortalTaskForItem({ db: ctx.db as Database }, portal, ctx.orgId, { cardId: card.id }).catch(
+            () => {},
+          );
+        }
         // A new list, place or stage is a move (the line under the step: "1 cartão movido").
         const moved = Object.keys(place).length > 0 || input.state !== undefined;
         return {
@@ -880,7 +885,7 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
   return {
     name: SEND_FOR_APPROVAL_TOOL,
     description:
-      'Send a post to the client\'s approval at the approval portal. Only what the team already approved in Review goes up: every file must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"; an approved piece usually goes to the portal by itself), and anything else is refused. Use it when a person of the team tells you to send something for approval ("sobe para aprovação", "send it for approval"), never on your own judgment. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none. The send goes on by itself after this answers; the answer carries the post\'s link.',
+      'Send a post to the client\'s approval at the approval portal. Only what the team already approved in Review goes up: every file must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"; an approved piece usually goes to the portal by itself), and anything else is refused. Use it when a person of the team tells you to send something for approval ("sobe para aprovação", "send it for approval"), never on your own judgment. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none, and the card\'s task moves to `in_review` automatically (do not change its status by hand). The send goes on by itself after this answers; the answer carries the post\'s link.',
     scope: "",
     external: true,
     inputSchema: {
@@ -939,6 +944,13 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
         if (done.state === "failed") {
           return { content: `The send failed: ${done.error ?? "the portal gave no reason"}`, isError: true };
         }
+        if (ctx.db) {
+          await syncPortalTaskForItem({ db: ctx.db as Database }, portal, ctx.orgId, {
+            cardId: str(input.card) || undefined,
+            client: str(input.client),
+            itemId: done.item ?? undefined,
+          }).catch(() => {});
+        }
         return {
           content:
             (done.state === "done"
@@ -959,7 +971,7 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
   return {
     name: SEND_NEW_VERSION_TOOL,
     description:
-      "Put the new version of a post at the approval portal, once you made the change its client asked for. It goes to the client at once: nobody of the team approves it first, so don't ask anyone and don't wait for an OK. `item` is the post's id, as `portal_board` lists it under the adjustment the client asked. `artifact_ids` are the whole post again, in order (every slide of a carousel, changed or not; a reel's one video): uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). `note` says what changed, in one or two lines, in the client's language. Only a post the client asked a change on takes a new version. The answer carries the post's link: say it is up, with that link.",
+      "Put the new version of a post at the approval portal, once you made the change its client asked for. It goes to the client at once: nobody of the team approves it first, so don't ask anyone and don't wait for an OK. `item` is the post's id, as `portal_board` lists it under the adjustment the client asked. `artifact_ids` are the whole post again, in order (every slide of a carousel, changed or not; a reel's one video): uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). `note` says what changed, in one or two lines, in the client's language. Only a post the client asked a change on takes a new version. The linked task moves back to `in_review` automatically. The answer carries the post's link: say it is up, with that link.",
     scope: "",
     external: true,
     inputSchema: {
@@ -998,6 +1010,12 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
             content: `The new version didn't go up: ${done.error ?? "the portal gave no reason"}`,
             isError: true,
           };
+        }
+        if (ctx.db) {
+          await syncPortalTaskForItem({ db: ctx.db as Database }, portal, ctx.orgId, {
+            client: str(input.client),
+            itemId: str(input.item),
+          }).catch(() => {});
         }
         return {
           content:
@@ -1072,6 +1090,7 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
           section(`Today (${work.today})`, work.today_),
           section("Next", work.next),
           section("With no production date", work.undated),
+          section("Already in review (not to-do)", work.inReview),
         ]
           .filter(Boolean)
           .join("\n\n");
