@@ -282,7 +282,7 @@ export const toolAllowScope = (name: string) => `tool:${name}`;
 export const toolDenyScope = (name: string) => `deny:${name}`;
 
 /**
- * Connector scopes holding personal mailbox data (ADR 0038 / docs/adr/doug-0090-native-google-workspace.md) that
+ * Connector scopes holding personal mailbox data (ADR 0038 / docs/adr/doug-0099-native-google-workspace.md) that
  * wildcard grants (`*` and `connector:*`) must never cover automatically: only an explicit grant on that scope or
  * tool enables them.
  */

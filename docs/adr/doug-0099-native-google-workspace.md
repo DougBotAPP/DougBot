@@ -1,4 +1,4 @@
-# doug-0090: Native Google Workspace connector (Gmail, Calendar and Drive)
+# doug-0099: Native Google Workspace connector (Gmail, Calendar and Drive)
 
 Status: accepted (2026-11-29) · This instance's own
 

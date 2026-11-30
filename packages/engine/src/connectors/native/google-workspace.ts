@@ -5,7 +5,7 @@ import { googleAccount, googleRevoke } from "./google/oauth";
 import type { NativeService } from "./types";
 
 /**
- * Unified native Google Workspace connector (ADR doug-0090): Gmail, Google Calendar, and Google Drive through one
+ * Unified native Google Workspace connector (ADR doug-0099): Gmail, Google Calendar, and Google Drive through one
  * direct Google OAuth 2.0 connection with incremental permission bundles.
  */
 export const googleWorkspace: NativeService = {

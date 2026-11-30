@@ -1161,7 +1161,7 @@ export const envVars = {
   CONNECTOR_GOOGLE_CLIENT_ID: {
     schema: z.string().min(1).optional(),
     description:
-      "OAuth 2.0 Web client id of your Google Cloud app for the integrated native Google Workspace connector (Gmail, Google Calendar and Google Drive, docs/adr/doug-0090-native-google-workspace.md). Set together with `CONNECTOR_GOOGLE_CLIENT_SECRET`. Redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Uses direct Google OAuth only (never `GOOGLE_RELAY`). Without it, the native Google Workspace connector isn't offered.",
+      "OAuth 2.0 Web client id of your Google Cloud app for the integrated native Google Workspace connector (Gmail, Google Calendar and Google Drive, docs/adr/doug-0099-native-google-workspace.md). Set together with `CONNECTOR_GOOGLE_CLIENT_SECRET`. Redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Uses direct Google OAuth only (never `GOOGLE_RELAY`). Without it, the native Google Workspace connector isn't offered.",
     section: "Connectors",
   },
   CONNECTOR_GOOGLE_CLIENT_SECRET: {

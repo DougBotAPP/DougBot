@@ -1268,12 +1268,12 @@
       "templateLead": "仕事をすでに知っているエージェントです。あとから何でも変えられます。",
       "templateLeadPersonal": "あなたの毎日のためのエージェントです。あとから何でも変えられます。",
       "agents_other": "エージェント{{count}}人",
-      "allTeams": "すべてのチームを見る",
       "skip": "スキップ",
       "aiTitle": "プランを接続しましょう。",
       "aiLead": "一度サインインするだけ。エージェントはあなたのプランを使います。",
       "next": "次へ",
-      "opening": "DougBotを開いています…"
+      "opening": "DougBotを開いています…",
+      "allTeams": "すべてのチームを見る"
     },
     "stepsLabel": "はじめるための手順",
     "deleteLink": "このワークスペースを削除",
@@ -6046,123 +6046,6 @@
     "budgetDefaultHelpAmount": "空欄: ワークスペースのデフォルト（{{amount}}）。",
     "budgetInvalid": "0より大きい値を入力してください。",
     "notFound": "このエージェントは存在しないか、アーカイブされています。"
-  },
-  "lab": {
-    "newGroup": "新しいグループ",
-    "search": "検索",
-    "filter": "絞り込み",
-    "kinds": {
-      "all": "すべて",
-      "agents": "エージェント",
-      "people": "メンバー",
-      "groups": "グループ"
-    },
-    "new": "新規",
-    "show": "表示",
-    "all": "すべて",
-    "unread": "未読",
-    "noUnread": "未読はありません。",
-    "pinned": "ピン留め",
-    "noMatch": "その名前の会話はありません。",
-    "pages": "ページ",
-    "memory": "メモリー",
-    "usage": "使用量",
-    "aiUsage": "AIの使用量",
-    "aiUsageOf": "AIの使用量: {{plans}}",
-    "aiUsageRefresh": "使用量を再確認",
-    "aiUsageLeft": "残り {{percent}}%",
-    "aiUsageNoReading": "使用量データなし",
-    "aiUsageNoLimit": "上限の報告なし",
-    "aiUsageNotReported": "報告なし",
-    "aiUsageUnavailable": "利用できません",
-    "aiUsageResetDays": "{{days}}日 {{hours}}時間",
-    "aiUsageResetHours": "{{hours}}時間 {{minutes}}分",
-    "aiUsageResetMinutes": "{{minutes}}分",
-    "aiUsageCredits": "クレジット",
-    "aiUsageCreditsOf": "{{name}}: {{credits}} クレジット",
-    "apps": "アプリ",
-    "help": "ヘルプ",
-    "edit": "編集",
-    "clear": "クリア",
-    "memoryNew": "新しいノート",
-    "memorySearch": "ノートを検索",
-    "memoryNotes": "ノート",
-    "memoryNoNotes": "ノートはまだありません。",
-    "memoryLearned": "エージェントが学んだこと",
-    "memoryPick": "左のノートを選んでください。",
-    "memoryOf": "{{name}}が学んだこと",
-    "memoryLinksHere": "ここにリンクしているノート",
-    "memoryNoteTitle": "タイトル",
-    "memoryNoteBody": "ノートを書きます。[[別のノート]]でリンクできます。",
-    "memoryCreate": "ノートを作成",
-    "sessionNew": "新しいセッション",
-    "sessionNewWith": "{{name}}との新しいセッション",
-    "sessionAlreadyNew": "このセッションはすでに新しいものです",
-    "sessionClose": "このセッションを閉じて前のセッションに戻る",
-    "sessions": "ほかのセッション",
-    "sessionUntitled": "無題のセッション",
-    "sessionFirst": "会話",
-    "home": {
-      "title": "あなたを待っています",
-      "subtitle": "いま注目すべきこと",
-      "waiting": "あなたの返事が必要",
-      "unread": "未読",
-      "review": "レビュー中",
-      "inReview": "レビュー中",
-      "working": "作業中のエージェント",
-      "workingNow": "作業中",
-      "routines": "今日のルーティン",
-      "scheduled": "予定",
-      "empty": "待っているものはありません。すべて完了です。",
-      "agentChat": "エージェントとの会話",
-      "channel": "グループ",
-      "reason": {
-        "approval": "承認を求めています",
-        "question": "質問しました"
-      }
-    },
-    "listOptions": "リストのオプション",
-    "rowOptions": "{{name}}のオプション",
-    "conversations": "会話",
-    "folders": {
-      "moveTo": "カテゴリに移動",
-      "new": "新しいカテゴリ",
-      "takeOut": "{{name}}から外す",
-      "options": "{{name}}のオプション",
-      "rename": "カテゴリ名を変更",
-      "delete": "カテゴリを削除",
-      "empty": "まだ何もありません。会話のメニューからここに入れられます。",
-      "name": "名前",
-      "placeholder": "顧客、チーム、個人…"
-    },
-    "review": {
-      "video": "動画",
-      "design": "デザイン",
-      "needsYou": "あなた待ち",
-      "materials": "素材",
-      "decisions": "判断",
-      "parts": "あなたを待っているもの",
-      "subtitle": "レビューする素材と、あなたの判断を待っているもの",
-      "waitingMaterials": "レビュー中の素材: {{count}}",
-      "waitingDecisions": "あなたの判断待ち: {{count}}"
-    },
-    "portal": {
-      "clients": "クライアント",
-      "waiting": "クライアント待ち: {{count}}",
-      "copyLink": "{{name}}のポータルリンクをコピー",
-      "copied": "リンクをコピーしました。"
-    },
-    "agent": {
-      "brain": "頭脳",
-      "knows": "知っていること",
-      "does": "できること",
-      "rules": "ルール",
-      "instructions": "指示",
-      "none": "まだありません",
-      "audience": "話せる人",
-      "owner": "担当者",
-      "all": "すべての設定"
-    }
   },
   "simpleMode": {
     "agent": {
@@ -14020,10 +13903,6 @@
         "1": "訪問、ファネル、売上を見る",
         "2": "ファネルを作成・編集する"
       },
-      "tiktok_ads": {
-        "1": "キャンペーン、広告グループ、成果を見る",
-        "2": "キャンペーンと広告を作成・調整する"
-      },
       "meta_ads": {
         "1": "キャンペーンと成果を見る",
         "2": "キャンペーンを作成・調整する",
@@ -14190,6 +14069,10 @@
         "2": "動画を下書きに送り、TikTokで仕上げる",
         "ask": "アップロードごとに必ずあなたの承認を求めます"
       },
+      "tiktok_ads": {
+        "1": "キャンペーン、広告グループ、成果を見る",
+        "2": "キャンペーンと広告を作成・調整する"
+      },
       "google_workspace": {
         "1": "Google カレンダーの予定の閲覧・作成・更新",
         "2": "Google Drive のファイルの検索・閲覧・エクスポート・アップロード・編集",
@@ -14210,21 +14093,6 @@
       "google_workspace_https___www_googleapis_com_auth_gmail_modify": "Gmail を閲覧・整理する",
       "google_workspace_https___www_googleapis_com_auth_gmail_compose": "Gmail の下書きを作成する",
       "google_workspace_https___www_googleapis_com_auth_gmail_send": "Gmail でメールを送信する"
-    },
-    "googleMigration": {
-      "title": "Google との直接接続が利用可能です",
-      "description": "Composio の Gmail や Google コネクタを、エージェントのルールを保ったまま Google Workspace 直接接続へ切り替えられます。",
-      "action": "Google に切り替える",
-      "done": "メールボックスを Google Workspace 直接接続に切り替えました。",
-      "connectFirst": "既存のメールボックスを切り替えるには、先に Gmail を含む Google Workspace を接続してください。"
-    },
-    "googleGmailAccess": {
-      "title": "Gmail アクセス（カレンダーと Drive とは別設定）",
-      "hint": "Gmail は既定で非公開のままとなり、「すべてのツール」やカレンダー／Drive では有効になりません。",
-      "none": "アクセスなし",
-      "read": "読み取りのみ",
-      "write": "読み書き",
-      "onlyOwner": "Gmail へのアクセス権を付与できるのは、このアカウントを接続した本人のみです。"
     },
     "toolsCount_other": "{{count}}個のツール",
     "active": "有効",
@@ -14280,7 +14148,6 @@
       "intercom_eu": "Intercom（EU）"
     },
     "descriptions": {
-      "google_workspace": "1つの Google 直接連携で Gmail、Google カレンダー、Google Drive を利用できます。",
       "github": "コード、PR、Issue、Actions。",
       "sentry": "エラー、イベント、リリース。",
       "linear": "Issue、プロジェクト、サイクル。",
@@ -14338,7 +14205,6 @@
       "mixpanel": "イベント、レポート、ファネル。",
       "amplitude": "チャート、ダッシュボード、実験。",
       "himetrica": "訪問者、ファネル、売上、検索流入。",
-      "tiktok_ads": "TikTok の広告キャンペーン、広告グループ、広告とその成果。",
       "meta_ads": "FacebookとInstagramの広告キャンペーンと成果。",
       "klaviyo": "キャンペーン、フロー、リスト、プロフィール。",
       "millionsend": "メールキャンペーン、リスト、連絡先。",
@@ -14366,9 +14232,26 @@
       "telegram": "あなたのTelegramボット：そのチャット、グループ、チャンネル。",
       "x": "Xアカウントのポスト：投稿、メンションの確認、検索。",
       "threads": "Threadsアカウントの投稿と返信。",
-      "tiktok": "TikTokのプロフィールと動画、下書きに送られた動画。"
+      "tiktok": "TikTokのプロフィールと動画、下書きに送られた動画。",
+      "tiktok_ads": "TikTok の広告キャンペーン、広告グループ、広告とその成果。",
+      "google_workspace": "1つの Google 直接連携で Gmail、Google カレンダー、Google Drive を利用できます。"
     },
-    "needsApp": "このサーバーにはまだ{{name}}のアプリがありません。運用者が{{name}}でアプリを登録し、変数を設定します（docs/social-apps-checklist.md）。"
+    "needsApp": "このサーバーにはまだ{{name}}のアプリがありません。運用者が{{name}}でアプリを登録し、変数を設定します（docs/social-apps-checklist.md）。",
+    "googleMigration": {
+      "title": "Google との直接接続が利用可能です",
+      "description": "Composio の Gmail や Google コネクタを、エージェントのルールを保ったまま Google Workspace 直接接続へ切り替えられます。",
+      "action": "Google に切り替える",
+      "done": "メールボックスを Google Workspace 直接接続に切り替えました。",
+      "connectFirst": "既存のメールボックスを切り替えるには、先に Gmail を含む Google Workspace を接続してください。"
+    },
+    "googleGmailAccess": {
+      "title": "Gmail アクセス（カレンダーと Drive とは別設定）",
+      "hint": "Gmail は既定で非公開のままとなり、「すべてのツール」やカレンダー／Drive では有効になりません。",
+      "none": "アクセスなし",
+      "read": "読み取りのみ",
+      "write": "読み書き",
+      "onlyOwner": "Gmail へのアクセス権を付与できるのは、このアカウントを接続した本人のみです。"
+    }
   },
   "toolNames": {
     "order": "verb-last",
@@ -14843,35 +14726,6 @@
       "patch_event": "イベントを更新",
       "delete_event": "イベントを削除",
       "propose_event": "会議を提案",
-      "search": "メッセージを検索",
-      "read": "メッセージを読む",
-      "get_attachment": "添付ファイルを取得",
-      "create_draft": "下書きを作成",
-      "update_draft": "下書きを更新",
-      "modify_labels": "ラベルを変更",
-      "mark": "メールをマーク",
-      "send": "メールを送信",
-      "forward": "メールを転送",
-      "trash": "ゴミ箱へ移動",
-      "calendar_list_calendars": "カレンダー一覧",
-      "calendar_list_events": "予定を一覧表示",
-      "calendar_get_event": "予定を見る",
-      "calendar_freebusy": "空き状況を確認",
-      "calendar_respond_event": "招待に返信",
-      "calendar_create_event": "予定を作成",
-      "calendar_update_event": "予定を更新",
-      "calendar_delete_event": "予定を削除",
-      "drive_search": "Drive を検索",
-      "drive_get_file": "ファイルの詳細を見る",
-      "drive_read_file": "ファイルを読む・保存",
-      "drive_list_comments": "コメントを一覧表示",
-      "drive_create_file": "ファイルを作成・送信",
-      "drive_update_file": "ファイルを更新",
-      "drive_create_folder": "フォルダを作成",
-      "drive_move_file": "ファイルを移動",
-      "drive_comment": "コメントを追加",
-      "drive_share_file": "ファイルを共有",
-      "drive_trash_file": "ファイルをゴミ箱へ移動",
       "get_projects_in_team": "チームのプロジェクトを一覧表示",
       "get_files_in_project": "プロジェクト内のファイルを一覧表示",
       "get_file_nodes": "ファイルの一部を読み取り",
@@ -15271,7 +15125,36 @@
       "list_videos": "動画を一覧",
       "get_creator_info": "投稿オプションを見る",
       "get_post_status": "アップロード状況を見る",
-      "upload_draft": "下書きに送る"
+      "upload_draft": "下書きに送る",
+      "search": "メッセージを検索",
+      "read": "メッセージを読む",
+      "get_attachment": "添付ファイルを取得",
+      "create_draft": "下書きを作成",
+      "update_draft": "下書きを更新",
+      "modify_labels": "ラベルを変更",
+      "mark": "メールをマーク",
+      "send": "メールを送信",
+      "forward": "メールを転送",
+      "trash": "ゴミ箱へ移動",
+      "calendar_list_calendars": "カレンダー一覧",
+      "calendar_list_events": "予定を一覧表示",
+      "calendar_get_event": "予定を見る",
+      "calendar_freebusy": "空き状況を確認",
+      "calendar_respond_event": "招待に返信",
+      "calendar_create_event": "予定を作成",
+      "calendar_update_event": "予定を更新",
+      "calendar_delete_event": "予定を削除",
+      "drive_search": "Drive を検索",
+      "drive_get_file": "ファイルの詳細を見る",
+      "drive_read_file": "ファイルを読む・保存",
+      "drive_list_comments": "コメントを一覧表示",
+      "drive_create_file": "ファイルを作成・送信",
+      "drive_update_file": "ファイルを更新",
+      "drive_create_folder": "フォルダを作成",
+      "drive_move_file": "ファイルを移動",
+      "drive_comment": "コメントを追加",
+      "drive_share_file": "ファイルを共有",
+      "drive_trash_file": "ファイルをゴミ箱へ移動"
     }
   },
   "toolReview": {
@@ -15389,30 +15272,6 @@
     "namePlaceholder": "例: サポート",
     "continueIn": "{{name}}で続ける",
     "continueInComposio": "Composioで続ける",
-    "googleBundles": {
-      "title": "含める機能",
-      "help": "このアカウントでエージェントが使える Google Workspace アプリを選んでください。",
-      "privacyGmail": "Gmail は既定で非公開のままとなり、接続後もエージェントごとのアクセス許可が必要です。",
-      "pickOne": "Google Workspace アプリを少なくとも1つ選択してください。",
-      "bundles": {
-        "calendar": {
-          "label": "Google カレンダー",
-          "desc": "予定の閲覧、作成・更新、空き時間の確認ができます。"
-        },
-        "drive": {
-          "label": "Google Drive（ドライブ全体）",
-          "desc": "Drive 全体でファイルを検索・閲覧・エクスポート・アップロード・整理できます。"
-        },
-        "drive_file": {
-          "label": "Google Drive（作成・開いたファイルのみ）",
-          "desc": "範囲を絞った Drive 権限です。この連携で作成または開いたファイルのみ扱えます。"
-        },
-        "gmail": {
-          "label": "Gmail",
-          "desc": "スレッドの閲覧、下書き作成、ラベル整理、ルールに沿ったメール送信を行います。"
-        }
-      }
-    },
     "github": {
       "how": "エージェントがGitHubを使う方法",
       "app": "DougBot アプリ",
@@ -15492,6 +15351,30 @@
     },
     "x": {
       "consent": "Xを使えるエージェントはこのアカウントに自分でポストします。ポストの削除は事前に確認し、各エージェントのページでできることを絞り込めます。Xアカウントは一度に1つのワークスペースでのみ使えます。"
+    },
+    "googleBundles": {
+      "title": "含める機能",
+      "help": "このアカウントでエージェントが使える Google Workspace アプリを選んでください。",
+      "privacyGmail": "Gmail は既定で非公開のままとなり、接続後もエージェントごとのアクセス許可が必要です。",
+      "pickOne": "Google Workspace アプリを少なくとも1つ選択してください。",
+      "bundles": {
+        "calendar": {
+          "label": "Google カレンダー",
+          "desc": "予定の閲覧、作成・更新、空き時間の確認ができます。"
+        },
+        "drive": {
+          "label": "Google Drive（ドライブ全体）",
+          "desc": "Drive 全体でファイルを検索・閲覧・エクスポート・アップロード・整理できます。"
+        },
+        "drive_file": {
+          "label": "Google Drive（作成・開いたファイルのみ）",
+          "desc": "範囲を絞った Drive 権限です。この連携で作成または開いたファイルのみ扱えます。"
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "スレッドの閲覧、下書き作成、ラベル整理、ルールに沿ったメール送信を行います。"
+        }
+      }
     }
   },
   "database": {
@@ -16835,14 +16718,14 @@
     "belongsHint": "接続した人が抜けても残ります。所有者がいない間は全員が使えます。",
     "spillOwn": "あなたへの返信をここで考えられます",
     "spillOwnHint": "エージェントのコンピューターが満杯のとき、あなたへの返信はここで始まります。",
-    "spillOthers": "ほかの人のエージェントもここで考えられます",
-    "spillOthersHint": "エージェントのコンピューターが満杯のとき、ほかの人への返信もここで始められます。",
     "shareInternet": "エージェントがこのコンピューターのインターネットを使う",
     "shareInternetHint": "エージェントが開くサイトはこのコンピューターの接続を通るため、サイトからはあなたの場所が見えます。対象はウェブサイトのみで、あなた自身のネットワーク上のものには決してアクセスしません。このコンピューターがオフラインの間、エージェントはいつもの接続を使います。",
     "shareInternetInUse": "使用中",
     "shareInternetOther": "エージェントは今 {{name}} を使っています",
     "shareInternetPick": "これを使う",
     "shareInternetJoin": "エージェントはこのコンピューターのインターネットを通してもサイトを開くため、サイトからはあなたの場所が見えます。そのページでオフにできます。",
+    "spillOthers": "ほかの人のエージェントもここで考えられます",
+    "spillOthersHint": "エージェントのコンピューターが満杯のとき、ほかの人への返信もここで始められます。",
     "connectedBy": "{{name}}が接続",
     "downloadFor": "{{system}}版をダウンロード",
     "downloadApp": "アプリをダウンロード",
@@ -18599,8 +18482,8 @@
       "hoursMinutes": "{{h}}時間{{m}}分"
     },
     "line": {
-      "working": "バックグラウンドで作業中 · {{duration}}",
       "estimate": "バックグラウンド · 約{{duration}}",
+      "working": "バックグラウンドで作業中 · {{duration}}",
       "next": "次の更新まで約{{minutes}}分",
       "nextSoon": "まもなく次の更新",
       "queued": "順番待ち · {{agent}}のほかの作業が終わりしだい開始（{{position}}番目）",
@@ -18624,17 +18507,6 @@
     "plan": "エージェントの計画",
     "planProgress": "{{total}}件中{{done}}件",
     "lastUpdate": "最終更新",
-    "card": {
-      "background": "バックグラウンドで実行中",
-      "left": "残り約{{duration}}",
-      "for": "{{duration}}経過",
-      "done": "{{duration}}で完了",
-      "ready": "完了",
-      "taskClosed": "タスク #{{number}} を完了",
-      "steps": "ステップ · {{done}}/{{total}}",
-      "stepsAll": "ステップ · {{count}}",
-      "working": "作業中"
-    },
     "shareEveryone": "全員に表示",
     "shared": "このカードはワークスペースの全員に表示されるようになりました",
     "shareFailed": "このカードを全員に表示できませんでした。表示できるのは、作業を依頼した人、カードを作成した人、管理者だけです。",
@@ -18678,7 +18550,18 @@
       "failed": "ブロック中 · 完了しませんでした",
       "failedWhy": "ブロック中 · 完了しませんでした: {{why}}"
     },
-    "working": "バックグラウンドで作業中"
+    "working": "バックグラウンドで作業中",
+    "card": {
+      "background": "バックグラウンドで実行中",
+      "left": "残り約{{duration}}",
+      "for": "{{duration}}経過",
+      "done": "{{duration}}で完了",
+      "ready": "完了",
+      "taskClosed": "タスク #{{number}} を完了",
+      "steps": "ステップ · {{done}}/{{total}}",
+      "stepsAll": "ステップ · {{count}}",
+      "working": "作業中"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -18826,11 +18709,6 @@
       "block_female": "行ったこと",
       "details": "詳細を見る",
       "hideDetails": "詳細を隠す",
-      "line": {
-        "done_other": "完了 · {{count}}ステップ",
-        "step": "ステップ {{n}}",
-        "stepOf": "ステップ {{n}}/{{total}}"
-      },
       "used_other": "{{count}}個のツールを使用",
       "times": "×{{count}}",
       "erred": "{{activity}}にエラー",
@@ -18997,6 +18875,11 @@
         "typing": "書きました",
         "recordingVoice": "音声を録音しました",
         "writing": "書きました"
+      },
+      "line": {
+        "done_other": "完了 · {{count}}ステップ",
+        "step": "ステップ {{n}}",
+        "stepOf": "ステップ {{n}}/{{total}}"
       }
     },
     "activity": {
@@ -24434,6 +24317,123 @@
       "noScreen": "ここには専用のコンピューターがありません。"
     },
     "portalRing": "{{pct}}% 承認済み"
+  },
+  "lab": {
+    "newGroup": "新しいグループ",
+    "search": "検索",
+    "filter": "絞り込み",
+    "kinds": {
+      "all": "すべて",
+      "agents": "エージェント",
+      "people": "メンバー",
+      "groups": "グループ"
+    },
+    "new": "新規",
+    "show": "表示",
+    "all": "すべて",
+    "unread": "未読",
+    "noUnread": "未読はありません。",
+    "pinned": "ピン留め",
+    "noMatch": "その名前の会話はありません。",
+    "pages": "ページ",
+    "memory": "メモリー",
+    "usage": "使用量",
+    "aiUsage": "AIの使用量",
+    "aiUsageOf": "AIの使用量: {{plans}}",
+    "aiUsageRefresh": "使用量を再確認",
+    "aiUsageLeft": "残り {{percent}}%",
+    "aiUsageNoReading": "使用量データなし",
+    "aiUsageNoLimit": "上限の報告なし",
+    "aiUsageNotReported": "報告なし",
+    "aiUsageUnavailable": "利用できません",
+    "aiUsageResetDays": "{{days}}日 {{hours}}時間",
+    "aiUsageResetHours": "{{hours}}時間 {{minutes}}分",
+    "aiUsageResetMinutes": "{{minutes}}分",
+    "aiUsageCredits": "クレジット",
+    "aiUsageCreditsOf": "{{name}}: {{credits}} クレジット",
+    "apps": "アプリ",
+    "help": "ヘルプ",
+    "edit": "編集",
+    "clear": "クリア",
+    "memoryNew": "新しいノート",
+    "memorySearch": "ノートを検索",
+    "memoryNotes": "ノート",
+    "memoryNoNotes": "ノートはまだありません。",
+    "memoryLearned": "エージェントが学んだこと",
+    "memoryPick": "左のノートを選んでください。",
+    "memoryOf": "{{name}}が学んだこと",
+    "memoryLinksHere": "ここにリンクしているノート",
+    "memoryNoteTitle": "タイトル",
+    "memoryNoteBody": "ノートを書きます。[[別のノート]]でリンクできます。",
+    "memoryCreate": "ノートを作成",
+    "sessionNew": "新しいセッション",
+    "sessionNewWith": "{{name}}との新しいセッション",
+    "sessionAlreadyNew": "このセッションはすでに新しいものです",
+    "sessionClose": "このセッションを閉じて前のセッションに戻る",
+    "sessions": "ほかのセッション",
+    "sessionUntitled": "無題のセッション",
+    "sessionFirst": "会話",
+    "home": {
+      "title": "あなたを待っています",
+      "subtitle": "いま注目すべきこと",
+      "waiting": "あなたの返事が必要",
+      "unread": "未読",
+      "review": "レビュー中",
+      "inReview": "レビュー中",
+      "working": "作業中のエージェント",
+      "workingNow": "作業中",
+      "routines": "今日のルーティン",
+      "scheduled": "予定",
+      "empty": "待っているものはありません。すべて完了です。",
+      "agentChat": "エージェントとの会話",
+      "channel": "グループ",
+      "reason": {
+        "approval": "承認を求めています",
+        "question": "質問しました"
+      }
+    },
+    "listOptions": "リストのオプション",
+    "rowOptions": "{{name}}のオプション",
+    "conversations": "会話",
+    "folders": {
+      "moveTo": "カテゴリに移動",
+      "new": "新しいカテゴリ",
+      "takeOut": "{{name}}から外す",
+      "options": "{{name}}のオプション",
+      "rename": "カテゴリ名を変更",
+      "delete": "カテゴリを削除",
+      "empty": "まだ何もありません。会話のメニューからここに入れられます。",
+      "name": "名前",
+      "placeholder": "顧客、チーム、個人…"
+    },
+    "review": {
+      "video": "動画",
+      "design": "デザイン",
+      "needsYou": "あなた待ち",
+      "materials": "素材",
+      "decisions": "判断",
+      "parts": "あなたを待っているもの",
+      "subtitle": "レビューする素材と、あなたの判断を待っているもの",
+      "waitingMaterials": "レビュー中の素材: {{count}}",
+      "waitingDecisions": "あなたの判断待ち: {{count}}"
+    },
+    "portal": {
+      "clients": "クライアント",
+      "waiting": "クライアント待ち: {{count}}",
+      "copyLink": "{{name}}のポータルリンクをコピー",
+      "copied": "リンクをコピーしました。"
+    },
+    "agent": {
+      "brain": "頭脳",
+      "knows": "知っていること",
+      "does": "できること",
+      "rules": "ルール",
+      "instructions": "指示",
+      "none": "まだありません",
+      "audience": "話せる人",
+      "owner": "担当者",
+      "all": "すべての設定"
+    }
   },
   "calibration": {
     "title": "パフォーマンス",

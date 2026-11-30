@@ -1268,12 +1268,12 @@
       "templateLead": "已经懂行的智能体。之后都可以修改。",
       "templateLeadPersonal": "陪你度过每一天的智能体。之后都可以修改。",
       "agents_other": "{{count}} 个智能体",
-      "allTeams": "查看所有团队",
       "skip": "跳过",
       "aiTitle": "连接你的套餐。",
       "aiLead": "只需登录一次，智能体就会使用你的套餐。",
       "next": "下一步",
-      "opening": "正在打开 DougBot…"
+      "opening": "正在打开 DougBot…",
+      "allTeams": "查看所有团队"
     },
     "stepsLabel": "入门步骤",
     "deleteLink": "删除此工作区",
@@ -6057,123 +6057,6 @@
     "budgetDefaultHelpAmount": "留空：使用工作区默认值（{{amount}}）。",
     "budgetInvalid": "请输入大于零的值。",
     "notFound": "该智能体不存在或已归档。"
-  },
-  "lab": {
-    "newGroup": "新建群组",
-    "search": "搜索",
-    "filter": "筛选",
-    "kinds": {
-      "all": "全部",
-      "agents": "智能体",
-      "people": "成员",
-      "groups": "群组"
-    },
-    "new": "新建",
-    "show": "显示",
-    "all": "全部",
-    "unread": "未读",
-    "noUnread": "没有未读。",
-    "pinned": "已置顶",
-    "noMatch": "没有这个名字的对话。",
-    "pages": "页面",
-    "memory": "记忆",
-    "usage": "用量",
-    "aiUsage": "AI 用量",
-    "aiUsageOf": "AI 用量：{{plans}}",
-    "aiUsageRefresh": "重新查看用量",
-    "aiUsageLeft": "剩余 {{percent}}%",
-    "aiUsageNoReading": "没有用量数据",
-    "aiUsageNoLimit": "未报告限额",
-    "aiUsageNotReported": "未报告",
-    "aiUsageUnavailable": "不可用",
-    "aiUsageResetDays": "{{days}} 天 {{hours}} 小时",
-    "aiUsageResetHours": "{{hours}} 小时 {{minutes}} 分钟",
-    "aiUsageResetMinutes": "{{minutes}} 分钟",
-    "aiUsageCredits": "积分",
-    "aiUsageCreditsOf": "{{name}}：{{credits}} 积分",
-    "apps": "应用",
-    "help": "帮助",
-    "edit": "编辑",
-    "clear": "清除",
-    "memoryNew": "新建笔记",
-    "memorySearch": "搜索笔记",
-    "memoryNotes": "笔记",
-    "memoryNoNotes": "还没有笔记。",
-    "memoryLearned": "智能体学到的",
-    "memoryPick": "在左侧选一条笔记。",
-    "memoryOf": "{{name}} 学到的",
-    "memoryLinksHere": "链接到这里的笔记",
-    "memoryNoteTitle": "标题",
-    "memoryNoteBody": "写下笔记。[[另一条笔记]] 会链接到它。",
-    "memoryCreate": "创建笔记",
-    "sessionNew": "新会话",
-    "sessionNewWith": "与 {{name}} 的新会话",
-    "sessionAlreadyNew": "这个会话已经是新的",
-    "sessionClose": "关闭此会话并返回上一个会话",
-    "sessions": "其他会话",
-    "sessionUntitled": "无标题会话",
-    "sessionFirst": "对话",
-    "home": {
-      "title": "等你处理",
-      "subtitle": "现在值得关注的",
-      "waiting": "需要你回复",
-      "unread": "未读",
-      "review": "审阅中",
-      "inReview": "审阅中",
-      "working": "正在工作的智能体",
-      "workingNow": "工作中",
-      "routines": "今天的例行任务",
-      "scheduled": "已安排",
-      "empty": "没有等你处理的事。全部完成。",
-      "agentChat": "与智能体的对话",
-      "channel": "群组",
-      "reason": {
-        "approval": "请求你的批准",
-        "question": "提了一个问题"
-      }
-    },
-    "listOptions": "列表选项",
-    "rowOptions": "{{name}} 的选项",
-    "conversations": "对话",
-    "folders": {
-      "moveTo": "移到分类",
-      "new": "新建分类",
-      "takeOut": "从 {{name}} 移出",
-      "options": "{{name}} 的选项",
-      "rename": "重命名分类",
-      "delete": "删除分类",
-      "empty": "这里还没有内容。用对话的菜单把它放到这里。",
-      "name": "名称",
-      "placeholder": "客户、团队、个人…"
-    },
-    "review": {
-      "video": "视频",
-      "design": "设计稿",
-      "needsYou": "等你处理",
-      "materials": "素材",
-      "decisions": "决定",
-      "parts": "等你处理的",
-      "subtitle": "待审阅的素材和等你做的决定",
-      "waitingMaterials": "审阅中的素材：{{count}}",
-      "waitingDecisions": "等你做的决定：{{count}}"
-    },
-    "portal": {
-      "clients": "客户",
-      "waiting": "等待客户: {{count}}",
-      "copyLink": "复制 {{name}} 的门户链接",
-      "copied": "已复制链接。"
-    },
-    "agent": {
-      "brain": "大脑",
-      "knows": "知道",
-      "does": "做",
-      "rules": "规则",
-      "instructions": "指令",
-      "none": "暂无",
-      "audience": "谁可以对话",
-      "owner": "负责人",
-      "all": "全部设置"
-    }
   },
   "simpleMode": {
     "agent": {
@@ -14090,10 +13973,6 @@
         "1": "查看访问、漏斗和收入",
         "2": "创建和编辑漏斗"
       },
-      "tiktok_ads": {
-        "1": "查看广告系列、广告组和效果",
-        "2": "创建和调整广告系列与广告"
-      },
       "meta_ads": {
         "1": "查看广告系列和效果",
         "2": "创建和调整广告系列",
@@ -14260,6 +14139,10 @@
         "2": "把视频发到草稿，在 TikTok 中完成",
         "ask": "每次上传始终需要你的审批"
       },
+      "tiktok_ads": {
+        "1": "查看广告系列、广告组和效果",
+        "2": "创建和调整广告系列与广告"
+      },
       "google_workspace": {
         "1": "读取、创建和更新 Google 日历日程",
         "2": "在 Google Drive 中搜索、读取、导出、上传和编辑文件",
@@ -14280,21 +14163,6 @@
       "google_workspace_https___www_googleapis_com_auth_gmail_modify": "阅读和整理 Gmail",
       "google_workspace_https___www_googleapis_com_auth_gmail_compose": "创建 Gmail 草稿",
       "google_workspace_https___www_googleapis_com_auth_gmail_send": "通过 Gmail 发送邮件"
-    },
-    "googleMigration": {
-      "title": "可使用 Google 直接连接",
-      "description": "你可以将 Composio 中的 Gmail 和 Google 连接切换为直接连接 Google Workspace，同时保留智能体规则。",
-      "action": "切换到 Google",
-      "done": "邮箱已切换为直接连接 Google Workspace。",
-      "connectFirst": "请先连接包含 Gmail 的 Google Workspace，再迁移现有邮箱。"
-    },
-    "googleGmailAccess": {
-      "title": "Gmail 访问权限（与日历和 Drive 分开）",
-      "hint": "Gmail 默认保持私密，不会随“所有工具”或日历/Drive 权限自动开启。",
-      "none": "无权访问",
-      "read": "仅读取",
-      "write": "读取和写入",
-      "onlyOwner": "只有连接此账号的人才能授予 Gmail 访问权限。"
     },
     "toolsCount_other": "{{count}} 个工具",
     "active": "已启用",
@@ -14350,7 +14218,6 @@
       "intercom_eu": "Intercom（欧盟）"
     },
     "descriptions": {
-      "google_workspace": "通过一次直接的 Google 授权即可使用 Gmail、Google 日历和 Google Drive。",
       "github": "代码、PR、issue 和 Actions。",
       "sentry": "错误、事件和版本发布。",
       "linear": "issue、项目和周期。",
@@ -14408,7 +14275,6 @@
       "mixpanel": "事件、报表和漏斗。",
       "amplitude": "图表、仪表盘和实验。",
       "himetrica": "访客、漏斗、收入和搜索流量。",
-      "tiktok_ads": "TikTok 广告系列、广告组、广告及其效果。",
       "meta_ads": "Facebook 和 Instagram 广告系列及效果。",
       "klaviyo": "营销活动、流程、列表和用户档案。",
       "millionsend": "邮件营销活动、列表和联系人。",
@@ -14436,9 +14302,26 @@
       "telegram": "你自己的 Telegram 机器人：它的聊天、群组和频道。",
       "x": "你的 X 账号上的帖子：发帖、查看提及和搜索。",
       "threads": "你的 Threads 账号上的帖子和回复。",
-      "tiktok": "你的 TikTok 资料和视频，以及发到草稿的视频。"
+      "tiktok": "你的 TikTok 资料和视频，以及发到草稿的视频。",
+      "tiktok_ads": "TikTok 广告系列、广告组、广告及其效果。",
+      "google_workspace": "通过一次直接的 Google 授权即可使用 Gmail、Google 日历和 Google Drive。"
     },
-    "needsApp": "此服务器还没有 {{name}} 应用：运维者需在 {{name}} 注册一个应用并设置其变量（docs/social-apps-checklist.md）。"
+    "needsApp": "此服务器还没有 {{name}} 应用：运维者需在 {{name}} 注册一个应用并设置其变量（docs/social-apps-checklist.md）。",
+    "googleMigration": {
+      "title": "可使用 Google 直接连接",
+      "description": "你可以将 Composio 中的 Gmail 和 Google 连接切换为直接连接 Google Workspace，同时保留智能体规则。",
+      "action": "切换到 Google",
+      "done": "邮箱已切换为直接连接 Google Workspace。",
+      "connectFirst": "请先连接包含 Gmail 的 Google Workspace，再迁移现有邮箱。"
+    },
+    "googleGmailAccess": {
+      "title": "Gmail 访问权限（与日历和 Drive 分开）",
+      "hint": "Gmail 默认保持私密，不会随“所有工具”或日历/Drive 权限自动开启。",
+      "none": "无权访问",
+      "read": "仅读取",
+      "write": "读取和写入",
+      "onlyOwner": "只有连接此账号的人才能授予 Gmail 访问权限。"
+    }
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -14913,35 +14796,6 @@
       "patch_event": "更新活动",
       "delete_event": "删除活动",
       "propose_event": "提议会议",
-      "search": "搜索邮件",
-      "read": "阅读邮件",
-      "get_attachment": "获取附件",
-      "create_draft": "创建草稿",
-      "update_draft": "更新草稿",
-      "modify_labels": "整理标签",
-      "mark": "标记邮件",
-      "send": "发送邮件",
-      "forward": "转发邮件",
-      "trash": "移至回收站",
-      "calendar_list_calendars": "列出日历",
-      "calendar_list_events": "列出日历日程",
-      "calendar_get_event": "查看日历日程",
-      "calendar_freebusy": "查看日历空闲时间",
-      "calendar_respond_event": "回复日程邀请",
-      "calendar_create_event": "创建日历日程",
-      "calendar_update_event": "更新日历日程",
-      "calendar_delete_event": "删除日历日程",
-      "drive_search": "搜索 Drive",
-      "drive_get_file": "查看文件详情",
-      "drive_read_file": "读取或下载文件",
-      "drive_list_comments": "列出评论",
-      "drive_create_file": "创建或上传文件",
-      "drive_update_file": "更新文件",
-      "drive_create_folder": "创建文件夹",
-      "drive_move_file": "移动文件",
-      "drive_comment": "添加评论",
-      "drive_share_file": "共享文件",
-      "drive_trash_file": "将文件移至回收站",
       "get_projects_in_team": "列出团队的项目",
       "get_files_in_project": "列出项目中的文件",
       "get_file_nodes": "读取文件的一部分",
@@ -15341,7 +15195,36 @@
       "list_videos": "列出视频",
       "get_creator_info": "查看发布选项",
       "get_post_status": "查看上传状态",
-      "upload_draft": "发到草稿"
+      "upload_draft": "发到草稿",
+      "search": "搜索邮件",
+      "read": "阅读邮件",
+      "get_attachment": "获取附件",
+      "create_draft": "创建草稿",
+      "update_draft": "更新草稿",
+      "modify_labels": "整理标签",
+      "mark": "标记邮件",
+      "send": "发送邮件",
+      "forward": "转发邮件",
+      "trash": "移至回收站",
+      "calendar_list_calendars": "列出日历",
+      "calendar_list_events": "列出日历日程",
+      "calendar_get_event": "查看日历日程",
+      "calendar_freebusy": "查看日历空闲时间",
+      "calendar_respond_event": "回复日程邀请",
+      "calendar_create_event": "创建日历日程",
+      "calendar_update_event": "更新日历日程",
+      "calendar_delete_event": "删除日历日程",
+      "drive_search": "搜索 Drive",
+      "drive_get_file": "查看文件详情",
+      "drive_read_file": "读取或下载文件",
+      "drive_list_comments": "列出评论",
+      "drive_create_file": "创建或上传文件",
+      "drive_update_file": "更新文件",
+      "drive_create_folder": "创建文件夹",
+      "drive_move_file": "移动文件",
+      "drive_comment": "添加评论",
+      "drive_share_file": "共享文件",
+      "drive_trash_file": "将文件移至回收站"
     }
   },
   "toolReview": {
@@ -15459,30 +15342,6 @@
     "namePlaceholder": "例如：客服",
     "continueIn": "在 {{name}} 上继续",
     "continueInComposio": "在 Composio 上继续",
-    "googleBundles": {
-      "title": "要包含的服务",
-      "help": "选择智能体可在此账号中使用的 Google Workspace 应用。",
-      "privacyGmail": "Gmail 默认保持私密，连接后仍需按智能体单独授予访问权限。",
-      "pickOne": "请至少选择一个 Google Workspace 应用。",
-      "bundles": {
-        "calendar": {
-          "label": "Google 日历",
-          "desc": "读取日程、创建和更新事件并检查可用时间。"
-        },
-        "drive": {
-          "label": "Google Drive（整个 Drive）",
-          "desc": "在整个 Drive 中搜索、读取、导出、上传和整理文件。"
-        },
-        "drive_file": {
-          "label": "Google Drive（创建和打开的文件）",
-          "desc": "更窄的 Drive 权限：仅限通过此集成创建或打开的文件。"
-        },
-        "gmail": {
-          "label": "Gmail",
-          "desc": "阅读对话、创建草稿、整理标签并按规则发送邮件。"
-        }
-      }
-    },
     "github": {
       "how": "智能体如何访问 GitHub",
       "app": "DougBot 应用",
@@ -15562,6 +15421,30 @@
     },
     "x": {
       "consent": "获得 X 权限的智能体会自行在此账号发帖。删除帖子前会先询问，每个智能体的页面可以限制它能做的事。一个 X 账号同一时间只能在一个工作区使用。"
+    },
+    "googleBundles": {
+      "title": "要包含的服务",
+      "help": "选择智能体可在此账号中使用的 Google Workspace 应用。",
+      "privacyGmail": "Gmail 默认保持私密，连接后仍需按智能体单独授予访问权限。",
+      "pickOne": "请至少选择一个 Google Workspace 应用。",
+      "bundles": {
+        "calendar": {
+          "label": "Google 日历",
+          "desc": "读取日程、创建和更新事件并检查可用时间。"
+        },
+        "drive": {
+          "label": "Google Drive（整个 Drive）",
+          "desc": "在整个 Drive 中搜索、读取、导出、上传和整理文件。"
+        },
+        "drive_file": {
+          "label": "Google Drive（创建和打开的文件）",
+          "desc": "更窄的 Drive 权限：仅限通过此集成创建或打开的文件。"
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "阅读对话、创建草稿、整理标签并按规则发送邮件。"
+        }
+      }
     }
   },
   "database": {
@@ -16905,14 +16788,14 @@
     "belongsHint": "连接它的人离开后它仍会保留，没有所有者时所有人都可以使用。",
     "spillOwn": "给你的回复可以在这里思考",
     "spillOwnHint": "智能体的电脑满了时，它给你的回复会在这里开始。",
-    "spillOthers": "其他人的智能体也可以在这里思考",
-    "spillOthersHint": "智能体的电脑满了时，它给其他人的回复也可以在这里开始。",
     "shareInternet": "智能体使用这台电脑的网络",
     "shareInternetHint": "智能体打开的网站会经过这台电脑的网络连接，所以网站会看到你的位置。仅限网站，绝不会访问你自己网络中的任何内容。这台电脑离线时，智能体使用平常的连接。",
     "shareInternetInUse": "正在使用",
     "shareInternetOther": "智能体正在使用 {{name}}",
     "shareInternetPick": "使用这台",
     "shareInternetJoin": "智能体也会通过这台电脑的网络打开网站，所以网站会看到你的位置。你可以在它的页面上关闭。",
+    "spillOthers": "其他人的智能体也可以在这里思考",
+    "spillOthersHint": "智能体的电脑满了时，它给其他人的回复也可以在这里开始。",
     "connectedBy": "由 {{name}} 连接",
     "downloadFor": "下载 {{system}} 版",
     "downloadApp": "下载应用",
@@ -18663,8 +18546,8 @@
       "hoursMinutes": "{{h}} 小时 {{m}} 分钟"
     },
     "line": {
-      "working": "后台进行中 · {{duration}}",
       "estimate": "后台运行 · 约 {{duration}}",
+      "working": "后台进行中 · {{duration}}",
       "next": "大约 {{minutes}} 分钟后更新",
       "nextSoon": "随时会有更新",
       "queued": "排队中 · {{agent}} 的其他工作结束后开始（第 {{position}} 位）",
@@ -18688,17 +18571,6 @@
     "plan": "智能体的计划",
     "planProgress": "{{done}}/{{total}}",
     "lastUpdate": "最近更新",
-    "card": {
-      "background": "后台运行中",
-      "left": "还剩约 {{duration}}",
-      "for": "已进行 {{duration}}",
-      "done": "{{duration}}完成",
-      "ready": "已完成",
-      "taskClosed": "任务 #{{number}} 已关闭",
-      "steps": "步骤 · {{done}}/{{total}}",
-      "stepsAll": "步骤 · {{count}}",
-      "working": "进行中"
-    },
     "shareEveryone": "对所有人显示",
     "shared": "现在工作区中的所有人都能看到这张卡片",
     "shareFailed": "无法对所有人显示这张卡片。只有提出这项工作的人、创建卡片的人或管理员可以。",
@@ -18742,7 +18614,18 @@
       "failed": "已阻塞 · 未完成",
       "failedWhy": "已阻塞 · 未完成：{{why}}"
     },
-    "working": "后台进行中"
+    "working": "后台进行中",
+    "card": {
+      "background": "后台运行中",
+      "left": "还剩约 {{duration}}",
+      "for": "已进行 {{duration}}",
+      "done": "{{duration}}完成",
+      "ready": "已完成",
+      "taskClosed": "任务 #{{number}} 已关闭",
+      "steps": "步骤 · {{done}}/{{total}}",
+      "stepsAll": "步骤 · {{count}}",
+      "working": "进行中"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -18901,11 +18784,6 @@
       "block_female": "她做了什么",
       "details": "查看详情",
       "hideDetails": "隐藏详情",
-      "line": {
-        "done_other": "已完成 · {{count}} 个步骤",
-        "step": "第 {{n}} 步",
-        "stepOf": "第 {{n}}/{{total}} 步"
-      },
       "used_other": "使用了 {{count}} 个工具",
       "times": "×{{count}}",
       "erred": "{{activity}}时出错",
@@ -19072,6 +18950,11 @@
         "typing": "撰写了",
         "recordingVoice": "录制了语音",
         "writing": "撰写了"
+      },
+      "line": {
+        "done_other": "已完成 · {{count}} 个步骤",
+        "step": "第 {{n}} 步",
+        "stepOf": "第 {{n}}/{{total}} 步"
       }
     },
     "activity": {
@@ -24620,6 +24503,123 @@
       "noScreen": "这里没有它自己的计算机。"
     },
     "portalRing": "已批准 {{pct}}%"
+  },
+  "lab": {
+    "newGroup": "新建群组",
+    "search": "搜索",
+    "filter": "筛选",
+    "kinds": {
+      "all": "全部",
+      "agents": "智能体",
+      "people": "成员",
+      "groups": "群组"
+    },
+    "new": "新建",
+    "show": "显示",
+    "all": "全部",
+    "unread": "未读",
+    "noUnread": "没有未读。",
+    "pinned": "已置顶",
+    "noMatch": "没有这个名字的对话。",
+    "pages": "页面",
+    "memory": "记忆",
+    "usage": "用量",
+    "aiUsage": "AI 用量",
+    "aiUsageOf": "AI 用量：{{plans}}",
+    "aiUsageRefresh": "重新查看用量",
+    "aiUsageLeft": "剩余 {{percent}}%",
+    "aiUsageNoReading": "没有用量数据",
+    "aiUsageNoLimit": "未报告限额",
+    "aiUsageNotReported": "未报告",
+    "aiUsageUnavailable": "不可用",
+    "aiUsageResetDays": "{{days}} 天 {{hours}} 小时",
+    "aiUsageResetHours": "{{hours}} 小时 {{minutes}} 分钟",
+    "aiUsageResetMinutes": "{{minutes}} 分钟",
+    "aiUsageCredits": "积分",
+    "aiUsageCreditsOf": "{{name}}：{{credits}} 积分",
+    "apps": "应用",
+    "help": "帮助",
+    "edit": "编辑",
+    "clear": "清除",
+    "memoryNew": "新建笔记",
+    "memorySearch": "搜索笔记",
+    "memoryNotes": "笔记",
+    "memoryNoNotes": "还没有笔记。",
+    "memoryLearned": "智能体学到的",
+    "memoryPick": "在左侧选一条笔记。",
+    "memoryOf": "{{name}} 学到的",
+    "memoryLinksHere": "链接到这里的笔记",
+    "memoryNoteTitle": "标题",
+    "memoryNoteBody": "写下笔记。[[另一条笔记]] 会链接到它。",
+    "memoryCreate": "创建笔记",
+    "sessionNew": "新会话",
+    "sessionNewWith": "与 {{name}} 的新会话",
+    "sessionAlreadyNew": "这个会话已经是新的",
+    "sessionClose": "关闭此会话并返回上一个会话",
+    "sessions": "其他会话",
+    "sessionUntitled": "无标题会话",
+    "sessionFirst": "对话",
+    "home": {
+      "title": "等你处理",
+      "subtitle": "现在值得关注的",
+      "waiting": "需要你回复",
+      "unread": "未读",
+      "review": "审阅中",
+      "inReview": "审阅中",
+      "working": "正在工作的智能体",
+      "workingNow": "工作中",
+      "routines": "今天的例行任务",
+      "scheduled": "已安排",
+      "empty": "没有等你处理的事。全部完成。",
+      "agentChat": "与智能体的对话",
+      "channel": "群组",
+      "reason": {
+        "approval": "请求你的批准",
+        "question": "提了一个问题"
+      }
+    },
+    "listOptions": "列表选项",
+    "rowOptions": "{{name}} 的选项",
+    "conversations": "对话",
+    "folders": {
+      "moveTo": "移到分类",
+      "new": "新建分类",
+      "takeOut": "从 {{name}} 移出",
+      "options": "{{name}} 的选项",
+      "rename": "重命名分类",
+      "delete": "删除分类",
+      "empty": "这里还没有内容。用对话的菜单把它放到这里。",
+      "name": "名称",
+      "placeholder": "客户、团队、个人…"
+    },
+    "review": {
+      "video": "视频",
+      "design": "设计稿",
+      "needsYou": "等你处理",
+      "materials": "素材",
+      "decisions": "决定",
+      "parts": "等你处理的",
+      "subtitle": "待审阅的素材和等你做的决定",
+      "waitingMaterials": "审阅中的素材：{{count}}",
+      "waitingDecisions": "等你做的决定：{{count}}"
+    },
+    "portal": {
+      "clients": "客户",
+      "waiting": "等待客户: {{count}}",
+      "copyLink": "复制 {{name}} 的门户链接",
+      "copied": "已复制链接。"
+    },
+    "agent": {
+      "brain": "大脑",
+      "knows": "知道",
+      "does": "做",
+      "rules": "规则",
+      "instructions": "指令",
+      "none": "暂无",
+      "audience": "谁可以对话",
+      "owner": "负责人",
+      "all": "全部设置"
+    }
   },
   "calibration": {
     "title": "性能",
