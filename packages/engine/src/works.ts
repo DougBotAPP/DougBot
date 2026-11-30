@@ -126,6 +126,62 @@ export const workTopic = (runId: string) => `run-work:${runId}`;
 export const updatesThreadOf = (w: Pick<WorkRow, "ownThread" | "anchorMessageId" | "homeThreadId">) =>
   w.ownThread ? w.anchorMessageId : w.homeThreadId;
 
+/** Where a work was asked (`channelId` and `homeThreadId`), whether updates post there or in its anchor's thread. */
+export async function workHomeById(
+  db: Executor,
+  workId: string,
+): Promise<{ id: string; channelId: string; homeThreadId: string | null } | null> {
+  const [row] = await db
+    .select({ id: agentWorks.id, channelId: agentWorks.channelId, homeThreadId: agentWorks.homeThreadId })
+    .from(agentWorks)
+    .where(eq(agentWorks.id, workId));
+  return row ?? null;
+}
+
+/** Where a long work's human-facing cards go: the conversation it was asked in (ADR doug-0101), not its anchor's thread. */
+export async function workHomePlace(
+  db: Executor,
+  orgId: string,
+  runId: string,
+): Promise<{ workId: string; channelId: string; threadId: string | null; triggerMessageId: string } | null> {
+  const [row] = await db
+    .select({
+      workId: agentWorks.id,
+      channelId: agentWorks.channelId,
+      threadId: agentWorks.homeThreadId,
+      triggerMessageId: agentRuns.triggerMessageId,
+    })
+    .from(agentRuns)
+    .innerJoin(agentWorks, eq(agentWorks.id, agentRuns.workId))
+    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
+  return row ?? null;
+}
+
+/** Where a run's human-facing card or prompt lands: its long work's origin conversation when it has one, else `replyThreadOf`. */
+export async function personCardPlace(
+  db: Executor,
+  run: {
+    orgId: string;
+    id?: string | null;
+    runId?: string | null;
+    workId?: string | null;
+    channelId: string;
+    threadRootId: string;
+    triggerMessageId: string;
+  },
+): Promise<{ channelId: string; threadId: string | null }> {
+  if (run.workId) {
+    const home = await workHomeById(db, run.workId);
+    if (home) return { channelId: home.channelId, threadId: home.homeThreadId };
+  }
+  const runId = run.runId ?? run.id ?? null;
+  if (runId && run.workId === undefined) {
+    const home = await workHomePlace(db, run.orgId, runId);
+    if (home) return { channelId: home.channelId, threadId: home.threadId };
+  }
+  return { channelId: run.channelId, threadId: replyThreadOf(run) };
+}
+
 /** When an estimate of `n` minutes from `now` ends; null for no estimate (or one out of range). */
 const estimateEnd = (n: unknown, now: Date) =>
   typeof n === "number" && Number.isFinite(n) && n >= 1

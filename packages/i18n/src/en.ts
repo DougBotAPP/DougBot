@@ -20158,6 +20158,16 @@ export const en = {
       stepsAll: "Steps · {{count}}",
       working: "Working",
     },
+    /** Quiet in-chat work line and active strip above the composer (ADR doug-0101). */
+    chat: {
+      taskShort: "#{{number}}",
+      openTask: "Open task #{{number}}",
+      waitingYou: "Waiting for you",
+      waitingOther: "Waiting for {{name}}",
+      queued: "In line · #{{position}}",
+      stripMore: "+{{count}} more",
+      seeInChat: "See in chat",
+    },
     shareEveryone: "Show to everyone",
     shared: "Everyone in the workspace sees this card now",
     shareFailed: "Couldn't show this card to everyone. Only who asked for the work, who made the card or an admin can.",

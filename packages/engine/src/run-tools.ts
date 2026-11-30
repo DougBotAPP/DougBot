@@ -53,6 +53,7 @@ import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from 
 import { WIDGET_UP_FRONT_MAX, widgetUpFront, withWhy } from "./tools/run-policy";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
 import { withWikiLinks } from "./wiki-links";
+import { pauseWorkTimer, workHomeById } from "./works";
 
 const { agentRuns, agents, agentWorks, approvals, agentQuestions, secretRequests, machineTasks, messages } = schema;
 
@@ -950,7 +951,12 @@ export async function postPauseCards(tx: Executor, run: AgentRun, requests: Paus
   const trigger = await runTriggerOf(tx, run);
   const extra = runMessageMeta(run, trigger);
   const brief = run.background ? routineBriefOf(trigger?.meta) : null;
-  const home = brief?.deliverTo ?? { channelId: run.channelId, threadId: replyThreadOf(run) };
+  const workHome = !brief && run.workId ? await workHomeById(tx, run.workId) : null;
+  const home =
+    brief?.deliverTo ??
+    (workHome
+      ? { channelId: workHome.channelId, threadId: workHome.homeThreadId }
+      : { channelId: run.channelId, threadId: replyThreadOf(run) });
   // A consulted run asks from the agents' DM, which no person reads: its questions and secret requests go where
   // the person behind it asked, like its approvals (the gateway already placed those). Only a DM run answers one.
   const origin =
@@ -985,7 +991,7 @@ export async function postPauseCards(tx: Executor, run: AgentRun, requests: Paus
   for (const requestId of requests.secretRequestIds) {
     const [request] = await tx
       .update(secretRequests)
-      .set({ threadId: asked.threadId, ...(brief || origin ? { channelId: asked.channelId } : {}) })
+      .set({ threadId: asked.threadId, ...(brief || origin || workHome ? { channelId: asked.channelId } : {}) })
       // One card per request: a second call that waits on the same open one (`requestSecretTool`) posts none.
       .where(and(eq(secretRequests.id, requestId), isNull(secretRequests.messageId)))
       .returning();
@@ -1083,7 +1089,11 @@ export async function postPauseCards(tx: Executor, run: AgentRun, requests: Paus
       .set({
         messageId,
         // A routine's approval lives where its card is: decided, announced and listed there.
-        ...(brief ? { channelId: home.channelId, threadRootId: home.threadId ?? messageId } : {}),
+        ...(brief
+          ? { channelId: home.channelId, threadRootId: home.threadId ?? messageId }
+          : workHome
+            ? { channelId: home.channelId, threadRootId: home.threadId ?? run.triggerMessageId }
+            : {}),
       })
       .where(eq(approvals.id, approval.id))
       .returning();
@@ -1241,6 +1251,7 @@ export async function suspendRunForTool(
   }
   await publishPauseCards(deps, run, posted.pause);
   if (posted.changed) {
+    if (run.workId) await pauseWorkTimer(deps, run).catch(() => {});
     await publishChannelEvent(deps.pubsub, {
       type: "agent.run",
       ...where,

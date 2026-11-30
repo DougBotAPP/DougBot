@@ -22,9 +22,9 @@ import type { Notice } from "./notices";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
 import { deliverNoticeToRun } from "./run-resume";
-import { replyThreadOf } from "./runs";
 import { listsEveryTool } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { personCardPlace } from "./works";
 
 const { agentRuns, agents, artifacts, channelMembers, channels, choiceAnswers, messages, pollVotes, polls, users } =
   schema;
@@ -105,13 +105,16 @@ const failed = (error: unknown): ToolOutput => ({
   content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
   isError: true,
 });
-const actorOf = (ctx: ToolContext) => ({
-  type: "agent" as const,
-  agentId: ctx.agentId,
-  channelId: ctx.channelId,
-  threadId: replyThreadOf(ctx),
-  runId: ctx.runId,
-});
+const actorOf = async (ctx: ToolContext, db: Database) => {
+  const place = await personCardPlace(db, ctx);
+  return {
+    type: "agent" as const,
+    agentId: ctx.agentId,
+    channelId: place.channelId,
+    threadId: place.threadId,
+    runId: ctx.runId,
+  };
+};
 
 export interface PollVote {
   userId: string;
@@ -478,7 +481,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
       const hasSpec = spec !== undefined && spec !== null;
       if (!hasSpec && !html.trim()) return { content: BLOCK_MANUAL };
       try {
-        const actor = actorOf(ctx);
+        const actor = await actorOf(ctx, deps.db);
         const title = str(input.title);
         const subtitle = str(input.subtitle).trim() || undefined;
         const blockId = str(input.block_id);
@@ -530,7 +533,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
         const hours = typeof input.closes_in_hours === "number" ? input.closes_in_hours : DEFAULT_POLL_HOURS;
         const closesAt = new Date(Date.now() + Math.min(MAX_POLL_HOURS, Math.max(1, hours)) * 3600_000);
         const question = str(input.question);
-        const a = await createConversationArtifact(deps, actorOf(ctx), ctx.orgId, {
+        const a = await createConversationArtifact(deps, await actorOf(ctx, deps.db), ctx.orgId, {
           title: question,
           content: {
             kind: "poll",
@@ -602,7 +605,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
     describe: (input) => ({ title: `Ask: ${cutText(str(input.title), 60)}` }),
     async execute(input, ctx) {
       try {
-        const a = await createConversationArtifact(deps, actorOf(ctx), ctx.orgId, {
+        const a = await createConversationArtifact(deps, await actorOf(ctx, deps.db), ctx.orgId, {
           title: str(input.title).trim(),
           content: { kind: "choices", questions: (input.questions as ChoiceQuestion[]) ?? [] },
         });

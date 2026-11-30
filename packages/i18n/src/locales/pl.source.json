@@ -61399,6 +61399,27 @@
   "work.card.working": {
     "value": "Working"
   },
+  "work.chat.taskShort": {
+    "value": "#{{number}}"
+  },
+  "work.chat.openTask": {
+    "value": "Open task #{{number}}"
+  },
+  "work.chat.waitingYou": {
+    "value": "Waiting for you"
+  },
+  "work.chat.waitingOther": {
+    "value": "Waiting for {{name}}"
+  },
+  "work.chat.queued": {
+    "value": "In line · #{{position}}"
+  },
+  "work.chat.stripMore": {
+    "value": "+{{count}} more"
+  },
+  "work.chat.seeInChat": {
+    "value": "See in chat"
+  },
   "chat.work.line.done": {
     "value": {
       "one": "Done · {{count}} step",

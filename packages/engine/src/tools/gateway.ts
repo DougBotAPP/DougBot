@@ -66,6 +66,7 @@ import {
 } from "../team-actions";
 import { carriesCredential, promptAnswer, toolCommand, toolDetail } from "../tool-detail";
 import { untrustedBlock } from "../untrusted";
+import { workHomePlace } from "../works";
 import { checkToolCall } from "./checks";
 import { BROWSER_CONNECTOR_FIRST, browserFirst, browserOpens, connectorFirst } from "./connector-first";
 import { type BlockedTool, compactSchema, presentTools, resolveCall } from "./directory";
@@ -803,9 +804,10 @@ export function createToolGateway(deps: {
     const check = await checkToolCall(tool, input, ctx);
     if (!check.ok) return no(check.message);
     const slot = await request.slot();
-    const [owner, origin, level] = await Promise.all([
+    const [owner, origin, workOrigin, level] = await Promise.all([
       ownerOf(ctx),
       ctx.runId ? consultationOrigin(ctx.db, ctx.orgId, ctx.runId) : null,
+      ctx.runId ? workHomePlace(ctx.db, ctx.orgId, ctx.runId) : null,
       effectiveApprovalsLevel(ctx.db, ctx, authority),
     ]);
     // An agent that never asks: nothing waits for approval, so the stored call is the run's to do at its time.
@@ -818,8 +820,10 @@ export function createToolGateway(deps: {
         orgId: ctx.orgId,
         runId: ctx.runId,
         agentId: ctx.agentId,
-        channelId: origin?.channelId ?? ctx.channelId,
-        threadRootId: origin?.threadRootId ?? ctx.threadRootId,
+        channelId: origin?.channelId ?? workOrigin?.channelId ?? ctx.channelId,
+        threadRootId:
+          origin?.threadRootId ??
+          (workOrigin ? (workOrigin.threadId ?? workOrigin.triggerMessageId) : ctx.threadRootId),
         toolUseId: ctx.toolUseId ?? crypto.randomUUID(),
         tool: tool.name,
         scope: tool.scope,
@@ -1681,6 +1685,7 @@ export function createToolGateway(deps: {
           : ctx.runId
             ? await consultationOrigin(ctx.db, ctx.orgId, ctx.runId)
             : null;
+        const workOrigin = !origin && ctx.runId ? await workHomePlace(ctx.db, ctx.orgId, ctx.runId) : null;
         const asked = tool.approvers
           ? await tool.approvers(
               call.input,
@@ -1698,8 +1703,10 @@ export function createToolGateway(deps: {
             runId: ctx.runId,
             missionId: tool.missionId ?? null,
             agentId: ctx.agentId,
-            channelId: origin?.channelId ?? ctx.channelId,
-            threadRootId: origin?.threadRootId ?? ctx.threadRootId,
+            channelId: origin?.channelId ?? workOrigin?.channelId ?? ctx.channelId,
+            threadRootId:
+              origin?.threadRootId ??
+              (workOrigin ? (workOrigin.threadId ?? workOrigin.triggerMessageId) : ctx.threadRootId),
             toolUseId: call.toolUseId,
             tool: tool.name,
             scope: tool.scope,

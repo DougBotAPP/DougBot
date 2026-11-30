@@ -19139,6 +19139,15 @@
       "steps": "Adımlar · {{done}}/{{total}}",
       "stepsAll": "Adımlar · {{count}}",
       "working": "Çalışıyor"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "#{{number}} görevini aç",
+      "waitingYou": "Siz bekleniyor",
+      "waitingOther": "{{name}} bekleniyor",
+      "queued": "Sırada · #{{position}}",
+      "stripMore": "+{{count}} daha",
+      "seeInChat": "Sohbette gör"
     }
   },
   "chat": {

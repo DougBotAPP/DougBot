@@ -62,11 +62,12 @@ import {
   viewerScope,
 } from "../right-hand-seats";
 import { resumeRunWithResult } from "../run-resume";
-import { bodyCode, runWhere } from "../run-tools";
+import { bodyCode } from "../run-tools";
 import { SandboxUnavailableError } from "../sandbox";
 import { closedRefusal } from "../standing";
 import { grantedScopeKeys, isAllowed, toolAccess } from "../tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
+import { personCardPlace } from "../works";
 import { getBrowserProfile, runBrowserProfile } from "./profiles";
 import { agentBrowserStatus, browserUnavailableText } from "./status";
 import {
@@ -806,8 +807,7 @@ async function runPlace(db: Executor, orgId: string, runId: string | null) {
     .from(agentRuns)
     .where(and(eq(agentRuns.id, runId), eq(agentRuns.orgId, orgId)));
   if (!run) return null;
-  const where = runWhere(run);
-  return { channelId: where.channelId, threadId: where.threadId };
+  return personCardPlace(db, run);
 }
 
 /**
@@ -1062,7 +1062,7 @@ export function createBrowserHandoffToolSource(
     // with the agent (a run in a room between agents, or one they aren't in, would leave the request unreachable).
     // Several drivers: one in the conversation keeps it there, else whoever asked for the work's DM; else it stays
     // in the conversation and every driver gets it on the computer (a DM with an arbitrary one would be a stranger's).
-    const runAt = runWhere(run);
+    const runAt = await personCardPlace(ctx.db, run);
     let asked = recipient;
     if (!asked && drivers) {
       const [member] = await ctx.db

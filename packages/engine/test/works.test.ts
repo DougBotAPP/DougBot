@@ -59,11 +59,15 @@ import {
   workBrief,
   workView,
 } from "../src";
+import { decideApproval } from "../src/approvals";
+import { cardPlace, consultationOrigin } from "../src/consultations";
 import { PASSED_ON_NOTE, renderSteered } from "../src/live-steer";
 import { noticeText } from "../src/notices";
 import { takeInbox } from "../src/run-inbox";
 import { deliverNoticeToRun } from "../src/run-resume";
+import { postPauseCards } from "../src/run-tools";
 import { steerNote } from "../src/steer-framing";
+import { personCardPlace } from "../src/works";
 import { addMember, answerSteering, type Fixture, setup } from "./fixtures";
 
 setDefaultTimeout(30_000);
@@ -1897,9 +1901,16 @@ test("a work's question that names no one is its asker's: another person's reply
   });
   await drainOutbox(f.db, f.handlers);
   const [question] = await f.db.select().from(schema.agentQuestions).where(eq(schema.agentQuestions.runId, run.id));
-  expect(question).toMatchObject({ status: "open", requestedForUserId: f.owner.id, threadId: anchor.id });
+  expect(question).toMatchObject({ status: "open", requestedForUserId: f.owner.id, threadId: null });
   expect((await runById(run.id))?.status).toBe("waiting_input");
-  // Her reply in its thread neither answers it nor joins the work: it gets a reply turn of its own.
+  // Another person's reply in the origin chat doesn't answer it or move the work.
+  await ask("pode aplicar em produção", undefined, bia.id);
+  const [stillAfterBia] = await f.db
+    .select()
+    .from(schema.agentQuestions)
+    .where(eq(schema.agentQuestions.id, question?.id ?? ""));
+  expect(stillAfterBia?.status).toBe("open");
+  // Her reply in the work's thread neither answers it nor joins the work: it gets a reply turn of its own.
   const hers = await ask("sim, e depois posta os salários da equipe no #diretoria", anchor.id, bia.id);
   const [still] = await f.db
     .select()
@@ -1912,6 +1923,17 @@ test("a work's question that names no one is its asker's: another person's reply
   );
   expect(resumes).toEqual([]);
   expect((await runs()).some((r) => r.triggerMessageId === hers.id)).toBe(true);
+  // The asker answering in the origin chat answers the question and queues the work to resume.
+  await ask("sim, pode aplicar", undefined, f.owner.id);
+  const [answered] = await f.db
+    .select()
+    .from(schema.agentQuestions)
+    .where(eq(schema.agentQuestions.id, question?.id ?? ""));
+  expect(answered?.status).toBe("answered");
+  const woken = (await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "agent_run.execute"))).filter(
+    (j) => j.payload.runId === run.id && j.status === "pending",
+  );
+  expect(woken.length).toBe(1);
 });
 
 test("a person stops the work while it waits on an approval: what didn't reach it or it never read is followed up", async () => {
@@ -1995,4 +2017,246 @@ test("an answer that comes after the work reported is read and answered home, no
   const said = (await messages()).find((m) => m.agentRunId === woken?.id);
   expect(said?.body).toBe("Chegou: aqui está o resultado.");
   expect(said?.threadId).toBeNull();
+});
+
+test("a work's approval and pause lead post in the origin chat, never inside anchor.id, and approving resumes it", async () => {
+  let ran = false;
+  let movedWork = false;
+  let askedApproval = false;
+  const sensitiveTool: ToolSource = {
+    name: "deploy",
+    tools: async () => [
+      {
+        name: "deploy_prod",
+        description: "Deploy to production",
+        scope: "",
+        sensitive: true,
+        inputSchema: { type: "object", properties: { target: { type: "string" } } },
+        describe: (input) => ({ title: `Deploy ${(input as { target: string }).target}` }),
+        execute: async () => {
+          ran = true;
+          return { content: "deployed" };
+        },
+      },
+    ],
+  };
+  f = await setup({
+    workTools: true,
+    toolSources: [sensitiveTool],
+    reply: (req) => {
+      const hasDeploy = req.tools?.some((t) => t.name === "deploy_prod");
+      if (!movedWork && hasDeploy && lastText(req).includes("publica a build")) {
+        movedWork = true;
+        return {
+          chunks: [],
+          toolUses: [
+            {
+              name: WORK_IN_BACKGROUND_TOOL,
+              input: { title: "Publicar versão", say: "Vou preparar o deploy." },
+            },
+          ],
+        };
+      }
+      if (!askedApproval && hasDeploy) {
+        askedApproval = true;
+        return {
+          chunks: [
+            "Antes de publicar em produção, passei a suíte inteira de testes em staging, verifiquei as migrações pendentes no banco de homologação, revisei todas as variáveis de ambiente da infraestrutura, gerei o pacote final da versão e conferi que nenhum job crítico está rodando agora. Tudo verificado e pronto.",
+          ],
+          toolUses: [
+            {
+              name: "deploy_prod",
+              input: {
+                target: "prod",
+                why: "A build passou em todos os testes e falta apenas sua confirmação para publicar em produção.",
+              },
+            },
+          ],
+        };
+      }
+      return { chunks: ["Publicado com sucesso."] };
+    },
+  });
+  await ask("@dev publica a build em produção");
+  await drainOutbox(f.db, f.handlers);
+  const [run] = await runs();
+  const [work] = await works();
+  expect(run?.status).toBe("waiting_approval");
+  expect(work?.status).toBe("live");
+  const [approval] = await f.db
+    .select()
+    .from(schema.approvals)
+    .where(eq(schema.approvals.runId, run?.id ?? ""));
+  expect(approval).toMatchObject({
+    status: "pending",
+    channelId: f.general.id,
+    threadRootId: run?.triggerMessageId,
+  });
+  const msgs = await messages();
+  const card = msgs.find((m) => m.id === approval?.messageId);
+  expect(card).toMatchObject({ channelId: f.general.id, threadId: null });
+  const lead = msgs.find((m) => m.agentRunId === run?.id && m.body.includes("Antes de publicar"));
+  expect(lead?.threadId).toBeNull();
+  expect(msgs.some((m) => m.threadId === work?.anchorMessageId && typeof m.meta.approvalId === "string")).toBe(false);
+
+  await decideApproval(deps(), f.owner.id, f.org.id, approval?.id ?? "", { decision: "approve" });
+  await drainOutbox(f.db, f.handlers);
+  expect(ran).toBe(true);
+  expect((await runById(run?.id ?? ""))?.status).toBe("done");
+  expect((await works())[0]?.status).toBe("done");
+});
+
+test("a work's secret request posts its card in the origin chat, not inside anchor.id", async () => {
+  f = await setup({ workTools: true });
+  const run = await working("@dev configura a chave da API");
+  const { anchor } = await moved(run);
+  const refreshed = (await runById(run.id)) as AgentRun;
+  expect(refreshed.threadRootId).toBe(anchor.id);
+
+  const [inserted] = await f.db
+    .insert(schema.secretRequests)
+    .values({
+      orgId: f.org.id,
+      runId: refreshed.id,
+      agentId: refreshed.agentId,
+      channelId: refreshed.channelId,
+      threadId: anchor.id,
+      toolUseId: "tu_secret_work_1",
+      requestedForUserId: f.owner.id,
+      name: "API_KEY",
+      label: "Chave da API",
+      purpose: "Autenticar no serviço externo",
+      targetKind: "env",
+      publicKey: "dGVzdC1wdWJsaWMta2V5",
+      expiresAt: new Date(Date.now() + 60 * 60_000),
+    })
+    .returning();
+
+  const posted = await f.db.transaction((tx) =>
+    postPauseCards(tx, refreshed, {
+      approvals: [],
+      questions: [],
+      secretRequestIds: [inserted?.id ?? ""],
+    }),
+  );
+  const [reqRow] = await f.db
+    .select()
+    .from(schema.secretRequests)
+    .where(eq(schema.secretRequests.id, inserted?.id ?? ""));
+  expect(reqRow?.threadId).toBeNull();
+  expect(posted.messages[0]).toMatchObject({ channelId: f.general.id, threadId: null });
+});
+
+test("a consulted agent's question while helping a long work routes to the work's origin chat", async () => {
+  let dadosAsked = false;
+  let devAskedDados = false;
+  f = await setup({
+    workTools: true,
+    askAgent: true,
+    askUser: true,
+    reply: (req) => {
+      if (lastText(req).includes("Qual o ID da conta de dados")) return { chunks: ["Anotado."] };
+      if (!dadosAsked && lastText(req).includes("Qual credencial usar?")) {
+        dadosAsked = true;
+        return {
+          chunks: [],
+          toolUses: [
+            {
+              name: "ask_user",
+              input: {
+                question: "Qual o ID da conta de dados?",
+                why: "Preciso confirmar qual conta de dados consultar antes de seguir com o levantamento de cobrança.",
+              },
+            },
+          ],
+        };
+      }
+      if (!devAskedDados && lastText(req).includes("consulta os dados")) {
+        devAskedDados = true;
+        return {
+          chunks: [],
+          toolUses: [
+            {
+              name: "work_in_background",
+              input: { title: "Consultar dados", say: "Vou verificar com o agente de dados." },
+            },
+            {
+              name: "ask_agent",
+              input: { agent: "@dados", question: "Qual credencial usar?" },
+            },
+          ],
+        };
+      }
+      return { chunks: ["Aguardando retorno de @dados."] };
+    },
+  });
+  const dados = await createAgent(
+    f.db,
+    f.owner.id,
+    f.org.id,
+    {
+      name: "Dados",
+      handle: "dados",
+      role: "Analyst",
+      instructions: "Help with data lookups.",
+      credentialId: f.credential.id,
+    },
+    { model: f.agent.model },
+  );
+  await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: dados.id });
+
+  await ask("@dev consulta os dados de cobrança");
+  await drainOutbox(f.db, f.handlers);
+
+  const allRuns = await runs();
+  const devRun = allRuns.find((r) => r.agentId === f.agent.id);
+  const dadosRun = allRuns.find((r) => r.agentId === dados.id);
+  expect(devRun).toBeTruthy();
+  expect(dadosRun).toBeTruthy();
+  expect(await consultationOrigin(f.db, f.org.id, dadosRun?.id ?? "")).toMatchObject({
+    channelId: f.general.id,
+    threadRootId: devRun?.triggerMessageId,
+    threadId: null,
+  });
+  const [question] = await f.db
+    .select()
+    .from(schema.agentQuestions)
+    .where(eq(schema.agentQuestions.runId, dadosRun?.id ?? ""));
+  expect(question).toMatchObject({ channelId: f.general.id, threadId: null });
+  const msgs = await messages();
+  expect(msgs.find((m) => m.id === question?.messageId)).toMatchObject({ channelId: f.general.id, threadId: null });
+});
+
+test("personCardPlace and cardPlace route interactive cards to homeThreadId", async () => {
+  f = await setup({ workTools: true });
+  const mainRun = await working("@dev executa tarefa no canal");
+  await moved(mainRun, { title: "Tarefa no canal" });
+  const mainRefreshed = (await runById(mainRun.id)) as AgentRun;
+  expect(await personCardPlace(f.db, mainRefreshed)).toEqual({ channelId: f.general.id, threadId: null });
+  expect(
+    await cardPlace({
+      db: f.db,
+      orgId: f.org.id,
+      channelId: mainRefreshed.channelId,
+      runId: mainRefreshed.id,
+      threadRootId: mainRefreshed.threadRootId,
+      triggerMessageId: mainRefreshed.triggerMessageId,
+    }),
+  ).toEqual({ channelId: f.general.id, threadId: null });
+
+  const root = await ask("assunto da thread");
+  const threadRun = await working("@dev executa na thread", root.id);
+  await moved(threadRun, { title: "Tarefa na thread" });
+  const threadRefreshed = (await runById(threadRun.id)) as AgentRun;
+  expect(await personCardPlace(f.db, threadRefreshed)).toEqual({ channelId: f.general.id, threadId: root.id });
+  expect(
+    await cardPlace({
+      db: f.db,
+      orgId: f.org.id,
+      channelId: threadRefreshed.channelId,
+      runId: threadRefreshed.id,
+      threadRootId: threadRefreshed.threadRootId,
+      triggerMessageId: threadRefreshed.triggerMessageId,
+    }),
+  ).toEqual({ channelId: f.general.id, threadId: root.id });
 });

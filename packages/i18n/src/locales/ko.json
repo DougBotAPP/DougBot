@@ -18591,6 +18591,15 @@
       "steps": "단계 · {{done}}/{{total}}",
       "stepsAll": "단계 · {{count}}",
       "working": "작업 중"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "작업 #{{number}} 열기",
+      "waitingYou": "응답을 기다리는 중",
+      "waitingOther": "{{name}} 님의 응답을 기다리는 중",
+      "queued": "대기 중 · #{{position}}",
+      "stripMore": "+{{count}}개 더",
+      "seeInChat": "채팅에서 보기"
     }
   },
   "chat": {

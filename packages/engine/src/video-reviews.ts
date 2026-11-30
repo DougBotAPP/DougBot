@@ -29,6 +29,7 @@ import { replyThreadOf } from "./runs";
 import { readRefusal } from "./standing";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import type { WhatsAppDeps } from "./whatsapp/accounts";
+import { personCardPlace } from "./works";
 
 const {
   agents,
@@ -483,7 +484,10 @@ export async function reviewPlace(
     if (!found || (found.visibility !== "public" && member.length === 0)) {
       throw new ValidationError(`No group #${name} you are in`, "video_review.no_channel");
     }
-    return { channelId: found.id, threadId: found.id === ctx.channelId ? replyThreadOf(ctx) : null };
+    return {
+      channelId: found.id,
+      threadId: found.id === ctx.channelId ? (await personCardPlace(db, ctx)).threadId : null,
+    };
   }
   const [here] = await db
     .select({ kind: channels.kind, visibility: channels.visibility })
@@ -501,7 +505,7 @@ export async function reviewPlace(
       "video_review.nobody_here",
     );
   }
-  return { channelId: ctx.channelId, threadId: replyThreadOf(ctx) };
+  return personCardPlace(db, ctx);
 }
 
 /** The `channel` field both review tools take. */

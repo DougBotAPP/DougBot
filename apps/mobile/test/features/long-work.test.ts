@@ -4,6 +4,7 @@ import {
   autoUpdateText,
   blockedText,
   workAnchorBody,
+  workChatLine,
   workContinuable,
   workLine,
   workLineText,
@@ -305,5 +306,73 @@ describe("a finished work's anchor (ADR 0121, owner decisions)", () => {
     expect(workContinuable(end({ errorCode: "run.budget_exceeded" }))).toBeNull();
     expect(workContinuable({ workEnd: { id: "w1", status: "done" } })).toBeNull();
     expect(workContinuable({})).toBeNull();
+  });
+});
+
+describe("quiet in-chat work line (ADR doug-0101)", () => {
+  const plan = (): WorkView["plan"] => [
+    { id: "p1", text: "Ler o esquema", state: "done" },
+    { id: "p2", text: "Separar os cortes", state: "doing" },
+    { id: "p3", text: "Enviar ao cliente", state: "todo" },
+  ];
+  const soon = (m: number) => new Date(NOW.getTime() + m * 60_000).toISOString();
+
+  test("pt-BR: never mentions segundo plano or próximo update, uses discreet #N and current step", async () => {
+    const t = await translator("pt-BR");
+    const live = workChatLine(t, work({ plan: plan(), estimateAt: soon(4) }), ctx);
+    expect(live.tone).toBe("working");
+    expect(live.text).toBe("Separar os cortes");
+    expect(live.meta).toBe("faltam ~4 min");
+    expect(live.stepsLabel).toBe("Passos · 1 de 3");
+    expect(live.task).toEqual({ id: "i42", number: 42, label: "#42", ariaLabel: "Abrir tarefa #42" });
+    expect(live.strip).toBe("Separar os cortes");
+    expect(live.text.toLowerCase()).not.toContain("segundo plano");
+    expect(live.text.toLowerCase()).not.toContain("próximo update");
+
+    const elapsed = workChatLine(t, work({ estimateAt: null }), ctx);
+    expect(elapsed.text).toBe("Esquema lido; migrando as tabelas.");
+    expect(elapsed.meta).toBe("há 12 min");
+
+    const queued = workChatLine(t, work({ status: "queued", state: "queued", queuePosition: 2 }), ctx);
+    expect(queued.text).toBe("Na fila · #2");
+    expect(queued.meta).toBeNull();
+
+    const waitMe = workChatLine(
+      t,
+      work({ state: "waiting_approval", question: { text: "Qual corte?", messageId: "q1" } }),
+      ctx,
+    );
+    expect(waitMe.text).toBe("Aguardando você");
+
+    const waitOther = workChatLine(
+      t,
+      work({ state: "waiting_input", requestedByUserId: "bia", question: { text: "Qual corte?", messageId: "q1" } }),
+      ctx,
+    );
+    expect(waitOther.text).toBe("Aguardando Bia");
+    expect(waitOther.jumpMessageId).toBe("q1");
+
+    const done = workChatLine(
+      t,
+      work({ status: "done", state: null, plan: plan(), finishedAt: ago(-26), resultMessageId: "r9" }),
+      ctx,
+    );
+    expect(done.text).toBe("Pronto em 38 min");
+    expect(done.stepsLabel).toBe("Passos · 3");
+    expect(done.result?.label).toBe("Ver resultado");
+    expect(done.jumpMessageId).toBe("r9");
+  });
+
+  test("en: matches concise chat-first phrasing without background jargon", async () => {
+    const t = await translator("en");
+    const live = workChatLine(t, work({ estimateAt: soon(5) }), { ...ctx, locale: "en" });
+    expect(live.text).toBe("Esquema lido; migrando as tabelas.");
+    expect(live.meta).toBe("~5 min left");
+    expect(live.task).toEqual({ id: "i42", number: 42, label: "#42", ariaLabel: "Open task #42" });
+    expect(live.text.toLowerCase()).not.toContain("background");
+    expect(workChatLine(t, work({ state: "waiting_input" }), { ...ctx, locale: "en" }).text).toBe("Waiting for you");
+    expect(
+      workChatLine(t, work({ state: "waiting_input", requestedByUserId: "bia" }), { ...ctx, locale: "en" }).text,
+    ).toBe("Waiting for Bia");
   });
 });

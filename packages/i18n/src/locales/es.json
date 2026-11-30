@@ -19710,6 +19710,15 @@
       "steps": "Pasos · {{done}} de {{total}}",
       "stepsAll": "Pasos · {{count}}",
       "working": "Trabajando"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "Abrir tarea #{{number}}",
+      "waitingYou": "Esperando por ti",
+      "waitingOther": "Esperando a {{name}}",
+      "queued": "En fila · #{{position}}",
+      "stripMore": "+{{count}} más",
+      "seeInChat": "Ver en el chat"
     }
   },
   "chat": {

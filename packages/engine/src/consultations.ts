@@ -47,6 +47,7 @@ import { noAgentText } from "./team";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 import { USAGE_WAIT_CODES } from "./usage-pause";
+import { personCardPlace, workHomeById } from "./works";
 import { inWorkspaceWords } from "./workspace-mode";
 
 const { agentConsultations, agentRunSteps, agentRuns, agents, channels, machines, messages, outbox, users } = schema;
@@ -2574,6 +2575,7 @@ export async function consultationOrigin(
         channelId: agentRuns.channelId,
         threadRootId: agentRuns.threadRootId,
         triggerMessageId: agentRuns.triggerMessageId,
+        workId: agentRuns.workId,
         background: agentRuns.background,
       })
       .from(agentRuns)
@@ -2588,7 +2590,14 @@ export async function consultationOrigin(
         threadId: report.threadId,
       };
     }
-    origin = { channelId: asker.channelId, threadRootId: asker.threadRootId, threadId: replyThreadOf(asker) };
+    const askerHome = asker.workId ? await workHomeById(db, asker.workId) : null;
+    origin = askerHome
+      ? {
+          channelId: askerHome.channelId,
+          threadRootId: askerHome.homeThreadId ?? asker.triggerMessageId,
+          threadId: askerHome.homeThreadId,
+        }
+      : { channelId: asker.channelId, threadRootId: asker.threadRootId, threadId: replyThreadOf(asker) };
     current = row.askerRunId;
   }
   if (origin && (await answersAgentsOnly(db, orgId, runId))) return null;
@@ -2697,7 +2706,7 @@ export async function cardPlace(
     .select({ kind: channels.kind, dmKey: channels.dmKey })
     .from(channels)
     .where(and(eq(channels.orgId, ctx.orgId), eq(channels.id, ctx.channelId)));
-  if (!here || !isAgentOnlyDm(here)) return { channelId: ctx.channelId, threadId: replyThreadOf(ctx) };
+  if (!here || !isAgentOnlyDm(here)) return personCardPlace(ctx.db, ctx);
   const origin = ctx.runId ? await consultationOrigin(ctx.db, ctx.orgId, ctx.runId) : null;
   return origin ? { channelId: origin.channelId, threadId: origin.threadId } : null;
 }

@@ -19786,6 +19786,15 @@
       "steps": "Étapes · {{done}} sur {{total}}",
       "stepsAll": "Étapes · {{count}}",
       "working": "Au travail"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "Ouvrir la tâche #{{number}}",
+      "waitingYou": "En attente de votre réponse",
+      "waitingOther": "En attente de {{name}}",
+      "queued": "En file · #{{position}}",
+      "stripMore": "+{{count}} de plus",
+      "seeInChat": "Voir dans la discussion"
     }
   },
   "chat": {

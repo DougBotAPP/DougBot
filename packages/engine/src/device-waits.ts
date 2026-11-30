@@ -11,8 +11,8 @@ import { notify, resolveNotifications } from "./notifications";
 import { can, getMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { resumeRunWithResult, type StoredTranscript } from "./run-resume";
-import { replyThreadOf } from "./runs";
 import type { ToolContext, ToolOutput } from "./tools/types";
+import { personCardPlace } from "./works";
 
 const { agentRuns, machines, messages } = schema;
 
@@ -161,7 +161,7 @@ export async function startDeviceWait(
     until: new Date(now.getTime() + DEVICE_WAIT_MS).toISOString(),
     state: "waiting",
   };
-  const threadId = replyThreadOf(ctx);
+  const { threadId } = await personCardPlace(ctx.db, ctx);
   const message = await insertMessage(ctx.db, {
     orgId: ctx.orgId,
     channelId: ctx.channelId,
