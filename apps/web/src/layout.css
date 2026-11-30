@@ -9112,13 +9112,36 @@ html:not([data-pointer]) .machine-connect__toggle:focus-visible {
   margin-block: calc(11px - var(--control-h-sm) / 2);
 }
 @media (min-width: 641px) {
-  /* Its × on the first line beside the buttons, as tall as one line to the row (phones place it themselves). */
-  .ai-limit > .outage__close {
-    align-self: flex-start;
-    margin-block: calc(11px - var(--control-h-sm) / 2);
-  }
-  .outage:is(.hold-banner, .ai-limit):has(> .outage__acts > .ac-btn:not(.ac-btn--ghost)) {
+  .outage.hold-banner:has(> .outage__acts > .ac-btn:not(.ac-btn--ghost)) {
     padding-block: calc(var(--action-clear) + var(--control-h-sm) / 2 - 11px);
+  }
+  /*
+   * An AI account at its limit says two lines (what stopped, then the way out), so its buttons are an action line's
+   * (rule 17): a row of their own under the words, from their edge, the × staying beside the title on the first line.
+   */
+  .outage.ai-limit {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 10px;
+    padding-bottom: var(--space-3);
+  }
+  .ai-limit > .outage__text {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    row-gap: 0;
+  }
+  .ai-limit > .outage__close {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: flex-start;
+    margin-block: calc(11px - var(--control-h-sm) / 2) 0;
+  }
+  .ai-limit > .outage__acts {
+    grid-column: 2;
+    grid-row: 2;
+    margin-block: var(--space-2) 0;
   }
 }
 /* Where to write for help: the address reads as part of the sentence. */
