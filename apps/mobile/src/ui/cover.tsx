@@ -33,7 +33,10 @@ export function useCoverScroll(rest = 0) {
   }, [rest, restOffset]);
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
-      y.value = e.contentOffset.y + restOffset.value;
+      // Only a number: a scroll view hands a non-finite offset for a frame as it settles, and one that reached a
+      // Skia/SVG transform from here threw on the UI thread (`parallax.ts` guards again, this keeps `y` itself clean).
+      const offset = e.contentOffset.y;
+      y.value = Number.isFinite(offset) ? offset + restOffset.value : 0;
     },
   });
   return { y, onScroll };

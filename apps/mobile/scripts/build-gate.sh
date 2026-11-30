@@ -32,8 +32,11 @@ step "unit tests" bun test apps/mobile/test
 cd "$here"
 step "typecheck" bun run typecheck
 # Every native package at the version the SDK pins: a lone bump of one (build 27: `expo` without React Native) links
-# against symbols the other doesn't have and the app dies at launch.
-step "native packages match the Expo SDK" bun x expo install --check
+# against symbols the other doesn't have and the app dies at launch. `CI=1` is what keeps `expo install --check` from
+# asking "Fix dependencies? (Y/n)" — without it the gate waits on a prompt nobody can answer and the build hangs
+# instead of reporting; with it, a package the SDK's ranges don't match is the failure it should be, and a project at
+# the pinned versions exits 0 as before.
+step "native packages match the Expo SDK" env CI=1 bun x expo install --check
 
 if [ "${1:-}" = "--bundle" ]; then
   out="$(mktemp -d "${TMPDIR:-/tmp}/dougbot-bundle.XXXXXX")"

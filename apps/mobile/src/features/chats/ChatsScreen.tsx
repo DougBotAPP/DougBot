@@ -36,6 +36,7 @@ import type { SearchFilter } from "../search/logic";
 import { SearchResults } from "../search/SearchResults";
 import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
 import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/queries";
+import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { useTabHeader } from "../shared/tabHeader";
 import { TabScreen } from "../shell/TabScreen";
@@ -347,7 +348,11 @@ function Home() {
             <>
               {/* The redesign's widgets (rule 11): Decisões and Alterações first, two to a page, hold to edit. The
                   lab's list is the conversations alone, as a chat app's. */}
-              {lab ? null : <HomeWidgets />}
+              {lab ? null : (
+                <SectionErrorBoundary component="HomeWidgets" screen="/">
+                  <HomeWidgets />
+                </SectionErrorBoundary>
+              )}
               {/* Fixado: Doug's conversation, his logo for a face (rule 6). The lab's list puts him first itself. */}
               {pinnedRow && !lab ? (
                 <View>

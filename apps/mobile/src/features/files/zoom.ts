@@ -34,12 +34,16 @@ export function clampZoomTranslate(
   scale: number,
   width: number,
   height: number,
-  contentW = width,
-  contentH = height,
+  contentW?: number,
+  contentH?: number,
 ): { x: number; y: number } {
   "worklet";
-  const maxX = Math.max(0, (scale * contentW - width) / 2);
-  const maxY = Math.max(0, (scale * contentH - height) / 2);
+  // Inside the body, after `"worklet"`: a default parameter reading `width` is, on the UI thread, reading a name the
+  // transform only binds in the body (the same failure `camera.ts`'s `fitCam` explains).
+  const cw = contentW ?? width;
+  const ch = contentH ?? height;
+  const maxX = Math.max(0, (scale * cw - width) / 2);
+  const maxY = Math.max(0, (scale * ch - height) / 2);
   return { x: Math.min(Math.max(x, -maxX), maxX), y: Math.min(Math.max(y, -maxY), maxY) };
 }
 

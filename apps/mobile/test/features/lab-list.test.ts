@@ -77,7 +77,9 @@ describe("Conversas as one list (the web's lab shape)", () => {
   test("Conversas follows the web's rule for who gets it, and drops the widgets and its own Fixado there", () => {
     const screen = readFileSync(join(import.meta.dir, "../../src/features/chats/ChatsScreen.tsx"), "utf8");
     expect(screen).toContain("const lab = labShape(org);");
-    expect(screen).toContain("{lab ? null : <HomeWidgets />}");
+    expect(screen).toMatch(
+      /\{lab \? null :\s*\(\s*<SectionErrorBoundary component="HomeWidgets" screen="\/">\s*<HomeWidgets \/>\s*<\/SectionErrorBoundary>\s*\)\}/,
+    );
     expect(screen).toContain("{pinnedRow && !lab ? (");
     const menus = readFileSync(join(import.meta.dir, "../../src/features/chats/lab-menus.tsx"), "utf8");
     // The person's own categories, saved with their sidebar view, the same on every device.
