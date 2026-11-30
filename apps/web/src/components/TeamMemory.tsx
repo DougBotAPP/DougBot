@@ -23,10 +23,27 @@ export function TeamMemoryCard() {
   const act = useMemoryAction(org.id, "");
   const toast = useToast();
   const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [newRule, setNewRule] = useState("");
   const limit = useTextLimit(FIELD_LIMITS.memory);
   const tooLong = draft !== null && overLimit(draft.text, limit);
+  const newTooLong = overLimit(newRule, limit);
   const title = t("teamMemory.title");
   const items = list.data ?? [];
+  const add = () => {
+    const content = newRule.trim();
+    if (!content || newTooLong) return;
+    act.mutate(
+      { type: "addTeam", text: content },
+      {
+        onSuccess: () => {
+          setNewRule("");
+          setAdding(false);
+          toast.show(t("teamMemory.added"));
+        },
+      },
+    );
+  };
   const save = () =>
     draft &&
     !tooLong &&
@@ -46,7 +63,51 @@ export function TeamMemoryCard() {
         icon="members"
         title={title}
         hint={{ name: t("common.about", { label: title }), text: t("teamMemory.help") }}
+        action={
+          editable && !adding ? (
+            <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
+              {t("teamMemory.addRule")}
+            </Button>
+          ) : undefined
+        }
       />
+      {adding && editable && (
+        <div className="agp-stack" style={{ marginBottom: 12 }}>
+          <Locked when={act.isPending}>
+            <Field label={t("teamMemory.addLabel")} id="team-memory-new">
+              <Textarea
+                rows={3}
+                limit={limit}
+                value={newRule}
+                onChange={(e) => setNewRule(e.target.value)}
+                placeholder={t("teamMemory.addPlaceholder")}
+                autoFocus
+              />
+            </Field>
+          </Locked>
+          <span className="agp-row">
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={!newRule.trim() || newTooLong}
+              loading={act.isPending}
+              onClick={add}
+            >
+              {t("teamMemory.addAction")}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setAdding(false);
+                setNewRule("");
+              }}
+            >
+              {t("agentPage.memory.cancel")}
+            </Button>
+          </span>
+        </div>
+      )}
       {list.isPending ? (
         <LoadingLine />
       ) : list.isError ? (

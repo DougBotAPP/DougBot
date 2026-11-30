@@ -8,6 +8,7 @@ import { autonomyNoteFor, proposalCardOf } from "./brakes";
 import { readableChannelIds } from "./channels";
 import { threadFollowChoices } from "./follows";
 import { type Assignee, assigneesOfIssue } from "./issue-assignees";
+import { boardReadersAmong } from "./kanban-access";
 import { fileOfConversation } from "./live/conversation";
 import { type TaskEnd, taskEndLine } from "./machine-task-text";
 import { isMediaAfterReply } from "./media";
@@ -745,6 +746,73 @@ export async function notifyIssueComment(
     actor: issueActor(actor),
     source,
     latest: { text: snippet, title: issue.title },
+  });
+}
+
+export type KanbanNotifyActor = { type: "person"; id: string } | { type: "agent"; id: string };
+
+/**
+ * Notify people newly assigned to a board card (respecting board privacy), and resolve previous
+ * `kanban_assigned` inbox items for people removed from the card.
+ */
+export async function notifyKanbanCardAssigned(
+  deps: NotificationDeps,
+  actor: KanbanNotifyActor,
+  board: { id: string; orgId: string; name: string },
+  card: { id: string; title: string; description: string; updatedAt: Date },
+  assignees: { added: readonly string[]; removed: readonly string[] },
+) {
+  const removed = [...new Set(assignees.removed.filter(Boolean))];
+  if (removed.length > 0) {
+    await resolveNotifications(deps, board.orgId, {
+      groupKeyPrefix: `kanban_assigned:${card.id}:`,
+      userIds: removed,
+    });
+  }
+  const self = actor.type === "person" ? actor.id : null;
+  const added = [...new Set(assignees.added.filter((u) => Boolean(u) && u !== self))];
+  if (added.length === 0) return;
+  const visible = await boardReadersAmong(deps.db, board.id, added);
+  if (visible.length === 0) return;
+  await notify(deps, {
+    orgId: board.orgId,
+    userIds: visible,
+    kind: "kanban_assigned",
+    groupKey: `kanban_assigned:${card.id}:${card.updatedAt.getTime()}`,
+    actor: issueActor(actor),
+    source: { boardId: board.id, cardId: card.id, label: board.name },
+    latest: { title: card.title, text: notificationSnippet(card.description) },
+  });
+}
+
+/** Notify people `@mentioned` inside a board card comment, respecting board privacy. */
+export async function notifyKanbanCardComment(
+  deps: NotificationDeps,
+  actor: KanbanNotifyActor,
+  board: { id: string; orgId: string; name: string },
+  card: { id: string; title: string },
+  commentId: string,
+  text: string,
+) {
+  const handles = handlesIn(text);
+  if (handles.length === 0) return;
+  const named = await deps.db
+    .select({ userId: organizationMembers.userId })
+    .from(organizationMembers)
+    .where(and(eq(organizationMembers.orgId, board.orgId), inArray(organizationMembers.handle, handles)));
+  const self = actor.type === "person" ? actor.id : null;
+  const candidates = named.map((n) => n.userId).filter((u) => u !== self);
+  if (candidates.length === 0) return;
+  const visible = await boardReadersAmong(deps.db, board.id, candidates);
+  if (visible.length === 0) return;
+  await notify(deps, {
+    orgId: board.orgId,
+    userIds: visible,
+    kind: "mention",
+    groupKey: `mention:kanban-comment:${commentId}`,
+    actor: issueActor(actor),
+    source: { boardId: board.id, cardId: card.id, label: board.name },
+    latest: { text: notificationSnippet(text), title: card.title },
   });
 }
 

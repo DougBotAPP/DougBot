@@ -33,10 +33,12 @@ import { calendarRoutes } from "./routes/app/calendar";
 import { carryRoutes } from "./routes/app/carry";
 import { channelRoutes } from "./routes/app/channels";
 import { chatRoutes } from "./routes/app/chat";
+import { commonInstructionsRoutes } from "./routes/app/common-instructions";
 import { companyRequestRoutes, registerCompanyRequests } from "./routes/app/companies";
 import { connectorRoutes } from "./routes/app/connectors";
 import { customConnectorRoutes } from "./routes/app/connectors-custom";
 import { type AppDeps, agentDetailsGate, readOnlyWhileDeleting } from "./routes/app/context";
+import { crmRoutes } from "./routes/app/crm";
 import { dashboardRoutes } from "./routes/app/dashboards";
 import { databaseRoutes } from "./routes/app/databases";
 import { desktopRoutes } from "./routes/app/desktop";
@@ -279,6 +281,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", teamWeekRoutes(deps));
     api.route("/app", sectorCardRoutes(deps));
     api.route("/app", kanbanRoutes(deps));
+    api.route("/app", crmRoutes(deps));
     api.route("/app", dashboardRoutes(deps));
     api.route("/app", telemetryRoutes(deps));
     api.route("/app", serverUpdateRoutes(deps, { fetch: deps.extras?.updateFetch }));
@@ -297,6 +300,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", houseAiRoutes(deps));
     api.route("/app", fixedIpRoutes(deps));
     api.route("/app", instinctRoutes(deps));
+    api.route("/app", commonInstructionsRoutes(deps));
     api.route("/app", videoReviewRoutes(deps));
     api.route("/app", webhookAdminRoutes(deps));
     api.route("/app", githubAppRoutes(deps));

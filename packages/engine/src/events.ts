@@ -915,7 +915,7 @@ export const publishChannelsChanged = (pubsub: PubSub | undefined, orgId: string
 export const publishListChanged = (
   pubsub: PubSub | undefined,
   orgId: string,
-  list: "artifacts" | "calendar" | "routines" | "memory" | "kanban",
+  list: "artifacts" | "calendar" | "routines" | "memory" | "kanban" | "crm",
 ) => publishOrgEvent(pubsub, { type: "org.broadcast", orgId, event: { type: `${list}.changed` } });
 
 /** An event for one person (forwarded to every connection they have open in that organization). */

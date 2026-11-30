@@ -1,11 +1,15 @@
-import type {
-  KanbanAuthor,
-  KanbanBoard,
-  KanbanColor,
-  KanbanComment,
-  KanbanLabel,
-  KanbanLabelInput,
-  KanbanTemplate,
+import {
+  type CreateKanbanBoardInput,
+  formatFieldValue,
+  type KanbanAuthor,
+  type KanbanBoard,
+  type KanbanColor,
+  type KanbanComment,
+  type KanbanFieldInput,
+  type KanbanLabel,
+  type KanbanLabelInput,
+  type KanbanList,
+  type KanbanTemplate,
 } from "@dougbot/client";
 
 /**
@@ -63,17 +67,75 @@ export const toggledMember = (members: readonly KanbanAuthor[], who: KanbanAutho
   members.some((m) => sameMember(m, who)) ? members.filter((m) => !sameMember(m, who)) : [...members, who];
 
 /**
- * What a new board sends from its template: the lists and labels named in the person's language (`word` gives the
- * words of `lists.<key>` and `labels.<key>`), so the board reads in it from the start.
+ * What a new board sends from its template: the lists and labels (plus stage metadata and fields for CRM templates)
+ * named in the person's language (`word` gives the words of `lists.<key>`, `labels.<key>`, `fields.<key>`, `options.<key>`).
  */
 export function templateInput(
   template: KanbanTemplate,
-  word: (group: "lists" | "labels", key: string) => string,
-): { lists: string[]; labels: KanbanLabelInput[] } {
+  word: (group: "lists" | "labels" | "fields" | "options", key: string) => string,
+): Omit<CreateKanbanBoardInput, "name"> & {
+  lists: NonNullable<CreateKanbanBoardInput["lists"]>;
+  labels: KanbanLabelInput[];
+} {
+  const labels = template.labels.map((l) => ({ name: word("labels", l.key), color: l.color }));
+  if (!template.kind && !template.fields?.length && !template.listMeta) {
+    return {
+      lists: template.lists.map((key) => word("lists", key)),
+      labels,
+    };
+  }
+  const lists = template.lists.map((key) => {
+    const name = word("lists", key);
+    const meta = template.listMeta?.[key];
+    return meta ? { name, ...meta } : name;
+  });
+  const fields: KanbanFieldInput[] | undefined = template.fields?.map((f) => ({
+    id: f.id,
+    name: word("fields", f.key),
+    type: f.type,
+    ...(f.currency ? { currency: f.currency } : {}),
+    ...(f.showOnCard ? { showOnCard: true } : {}),
+    ...(f.optionKeys
+      ? {
+          options: f.optionKeys.map((o) => ({
+            id: o.id,
+            label: word("options", o.key),
+            ...(o.color ? { color: o.color } : {}),
+          })),
+        }
+      : {}),
+  }));
   return {
-    lists: template.lists.map((key) => word("lists", key)),
-    labels: template.labels.map((l) => ({ name: word("labels", l.key), color: l.color })),
+    ...(template.kind ? { kind: template.kind } : {}),
+    lists,
+    labels,
+    ...(fields && fields.length > 0 ? { fields } : {}),
   };
+}
+
+/** First currency/number field total for a list column (from server aggregations or cards). */
+export function columnTotalsText(board: KanbanBoard, list: KanbanList, locale: string): string | null {
+  const numeric = (board.fields ?? []).find((f) => f.type === "currency" || f.type === "number");
+  if (!numeric) return null;
+  const agg = board.aggregations?.byList[list.id]?.fields[numeric.id];
+  let sum = agg?.sum;
+  let count = agg?.count;
+  if (sum === undefined || count === undefined) {
+    let localSum = 0;
+    let localCount = 0;
+    for (const c of list.cards) {
+      if (c.archivedAt) continue;
+      const val = c.values?.[numeric.id];
+      if (typeof val === "number" && Number.isFinite(val)) {
+        localSum += val;
+        localCount++;
+      }
+    }
+    sum = localSum;
+    count = localCount;
+  }
+  if (!count) return null;
+  return formatFieldValue(numeric, sum, locale);
 }
 
 /** Where a card is on its board: its list (and the list's place), its own place there, and how many share it. */

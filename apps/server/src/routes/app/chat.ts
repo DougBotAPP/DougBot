@@ -1,4 +1,5 @@
 import {
+  ANNOTATION_FRAMEWORKS,
   activeRunsIn,
   addChannelMember,
   answerNow,
@@ -728,12 +729,89 @@ export function chatRoutes(deps: AppDeps) {
                   .string()
                   .max(PAGE_LIMITS.text * 4)
                   .optional(),
+                viewport: z
+                  .object({
+                    width: z.number().finite().positive().max(100_000),
+                    height: z.number().finite().positive().max(100_000),
+                    dpr: z.number().finite().min(0.1).max(10).optional(),
+                  })
+                  .optional(),
+                annotations: z
+                  .array(
+                    z.object({
+                      index: z.number().int().min(1).max(PAGE_LIMITS.maxAnnotations),
+                      note: z.string().max(PAGE_LIMITS.note * 2),
+                      tag: z.string().min(1).max(PAGE_LIMITS.tag),
+                      id: z.string().max(PAGE_LIMITS.id).optional(),
+                      classes: z.array(z.string().max(PAGE_LIMITS.className)).max(PAGE_LIMITS.maxClasses).optional(),
+                      role: z.string().max(PAGE_LIMITS.role).optional(),
+                      accessibleName: z
+                        .string()
+                        .max(PAGE_LIMITS.accessibleName * 2)
+                        .optional(),
+                      dataTestId: z.string().max(PAGE_LIMITS.dataTestId).optional(),
+                      selector: z
+                        .string()
+                        .min(1)
+                        .max(PAGE_LIMITS.selector * 2),
+                      ancestorChain: z
+                        .array(z.string().max(PAGE_LIMITS.ancestor))
+                        .max(PAGE_LIMITS.maxAncestors)
+                        .optional(),
+                      text: z
+                        .string()
+                        .max(PAGE_LIMITS.elementText * 2)
+                        .optional(),
+                      outerHtmlSnippet: z
+                        .string()
+                        .max(PAGE_LIMITS.outerHtmlSnippet * 2)
+                        .optional(),
+                      rect: z.object({
+                        x: z.number().finite().min(-100_000).max(100_000),
+                        y: z.number().finite().min(-100_000).max(100_000),
+                        width: z.number().finite().min(0).max(100_000),
+                        height: z.number().finite().min(0).max(100_000),
+                      }),
+                      styles: z
+                        .object({
+                          color: z.string().max(PAGE_LIMITS.styleValue).optional(),
+                          backgroundColor: z.string().max(PAGE_LIMITS.styleValue).optional(),
+                          fontSize: z.string().max(PAGE_LIMITS.styleValue).optional(),
+                          fontFamily: z.string().max(PAGE_LIMITS.styleValue).optional(),
+                          display: z.string().max(PAGE_LIMITS.styleValue).optional(),
+                          position: z.string().max(PAGE_LIMITS.styleValue).optional(),
+                          padding: z.string().max(PAGE_LIMITS.styleValue).optional(),
+                          margin: z.string().max(PAGE_LIMITS.styleValue).optional(),
+                          borderRadius: z.string().max(PAGE_LIMITS.styleValue).optional(),
+                        })
+                        .optional(),
+                      framework: z
+                        .object({
+                          kind: z.enum(ANNOTATION_FRAMEWORKS).optional(),
+                          component: z.string().max(PAGE_LIMITS.frameworkComponent).optional(),
+                          ancestors: z
+                            .array(z.string().max(PAGE_LIMITS.frameworkComponent))
+                            .max(PAGE_LIMITS.maxFrameworkAncestors)
+                            .optional(),
+                          source: z
+                            .object({
+                              file: z.string().min(1).max(PAGE_LIMITS.frameworkFile),
+                              line: z.number().int().min(0).max(1_000_000).optional(),
+                              col: z.number().int().min(0).max(1_000_000).optional(),
+                            })
+                            .optional(),
+                        })
+                        .optional(),
+                    }),
+                  )
+                  .max(PAGE_LIMITS.maxAnnotations)
+                  .optional(),
               })
               .nullable()
               .optional()
               .openapi({
                 description:
-                  "The web page open beside the conversation, read by the browser extension (docs/adr/doug-0078-browser-extension.md). Stored as `meta.page` ({ url, title, selection?, text? }), each text trimmed and cut (title 300, selection 4000, text 30000 characters); the agent reads it as outside data. 400 `message.page` when `url` isn't http or https.",
+                  "The web page open beside the conversation (docs/adr/doug-0078-browser-extension.md) or annotated visually (docs/adr/doug-0087-browser-annotation-mode.md). Stored as `meta.page` ({ url, title, selection?, text?, viewport?, annotations? }); every DOM-originated field is read by the agent as outside data, while each annotation's `note` is trusted author text. 400 `message.page` when `url` isn't http or https.",
               }),
             clientId: z
               .string()

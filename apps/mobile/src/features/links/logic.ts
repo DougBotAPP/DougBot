@@ -53,7 +53,10 @@ export type AppHref =
   | "/dashboards"
   | "/ai-accounts"
   | `/board/${string}`
-  | `/widget/${string}`;
+  | `/widget/${string}`
+  | "/kanban"
+  | `/kanban/${string}`
+  | `/kanban/card/${string}?board=${string}`;
 
 /**
  * A live file, opened on its own screen (the file screen sends it on to its kind's); with `messageId`, its
@@ -136,6 +139,8 @@ export interface PushPayload {
   issueNumber?: unknown;
   dashboardId?: unknown;
   widgetId?: unknown;
+  boardId?: unknown;
+  cardId?: unknown;
   artifactId?: unknown;
   /** An `admin_ask`'s reason, a word of the server's list: what is asked opens where it is done. */
   reason?: unknown;
@@ -158,6 +163,8 @@ const PUSH_IDS = [
   "topicId",
   "dashboardId",
   "widgetId",
+  "boardId",
+  "cardId",
   // A message in a live file's conversation (ADR 0199): the file.
   "artifactId",
   // A device's notifications (`device.*`): the phone, and the join or access request.
@@ -361,6 +368,11 @@ export function notificationHref(
   // A widget's alert or failure opens the widget; an agent asking to publish a dashboard, the dashboard (ADR 0135).
   if (n.kind === "widget_alert" || n.kind === "widget_failed") return widgetHref(s.widgetId, s.dashboardId);
   if (n.kind === "dashboard_proposal") return boardHref(s.dashboardId);
+  if (n.kind === "kanban_assigned" || isSafeId(s.boardId)) {
+    if (isSafeId(s.cardId) && isSafeId(s.boardId)) return `/kanban/card/${s.cardId}?board=${s.boardId}`;
+    if (isSafeId(s.boardId)) return `/kanban/${s.boardId}`;
+    return "/kanban";
+  }
   // A computer's disk is almost full (ADR 0115): that computer, where its shared folder's size shows.
   if (n.kind === "computer_disk_full" || n.kind === "computer_no_chrome")
     return isSafeId(s.machineId) ? `/settings/devices/${s.machineId}` : null;

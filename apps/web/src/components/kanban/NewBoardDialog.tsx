@@ -1,4 +1,4 @@
-import { KANBAN_TEMPLATES, type KanbanTemplate, useCreateKanbanBoard } from "@dougbot/client";
+import { buildBoardFromTemplate, KANBAN_TEMPLATES, type KanbanTemplate, useCreateKanbanBoard } from "@dougbot/client";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Input } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
@@ -30,25 +30,15 @@ export function NewBoardDialog({ open, onClose }: { open: boolean; onClose: () =
   const submit = () => {
     const chosen = KANBAN_TEMPLATES.find((x) => x.id === template) ?? KANBAN_TEMPLATES[0];
     if (!name.trim() || !chosen) return;
-    create.mutate(
-      {
-        name: name.trim(),
-        lists: chosen.lists.map((key) => say(`kanban.templates.${chosen.id}.lists.${key}`)),
-        labels: chosen.labels.map((l) => ({
-          name: say(`kanban.templates.${chosen.id}.labels.${l.key}`),
-          color: l.color,
-        })),
+    create.mutate(buildBoardFromTemplate(chosen, name.trim(), say), {
+      onError: failed,
+      onSuccess: (board) => {
+        setName("");
+        setTemplate("actions");
+        onClose();
+        void navigate({ to: "/org/$orgId/kanban/$boardId", params: { orgId: org.id, boardId: board.id } });
       },
-      {
-        onError: failed,
-        onSuccess: (board) => {
-          setName("");
-          setTemplate("actions");
-          onClose();
-          void navigate({ to: "/org/$orgId/kanban/$boardId", params: { orgId: org.id, boardId: board.id } });
-        },
-      },
-    );
+    });
   };
   return (
     <Dialog

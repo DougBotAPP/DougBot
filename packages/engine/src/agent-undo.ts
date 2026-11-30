@@ -209,6 +209,7 @@ const ROUTINE_FIELDS = [
   "access",
   "report",
   "ownActions",
+  "brain",
 ] as const;
 
 /** The fields a routine change can touch (what undo restores). */

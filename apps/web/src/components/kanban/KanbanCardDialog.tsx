@@ -4,16 +4,22 @@ import {
   type KanbanAuthor,
   type KanbanBoard,
   type KanbanCard,
+  type KanbanCardLink,
   type KanbanCardPatch,
+  type KanbanFieldDef,
+  useCrmCompanies,
+  useCrmContacts,
   useDeleteKanbanCard,
+  useKanbanCardActivity,
   useKanbanComment,
   useRemoveKanbanComment,
   useUpdateKanbanCard,
 } from "@dougbot/client";
-import { formatFullDate, relativeTime } from "@dougbot/client/lib/format";
+import { clockAt, formatFullDate, relativeTime } from "@dougbot/client/lib/format";
 import {
   Button,
   Checkbox,
+  Chip,
   DatePicker,
   Dialog,
   DialogBody,
@@ -27,6 +33,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
 import {
   DeleteCardDialog,
@@ -39,10 +46,8 @@ import {
 } from "./parts";
 
 /**
- * A card opened (docs/adr/doug-0050-boards.md), in the look of the schedule's own card: the mark that it is done and
- * its title as the head, then its list and place (the keyboard's way to move it), its due day, labels and members,
- * the description (kept when its field is left), the checklist, and on the side what was said about it, newest first.
- * Every change is kept as it is made. Its link and "Excluir cartão" are in the head.
+ * A card opened (docs/adr/doug-0050-boards.md, doug-0088): standard properties, typed custom fields,
+ * CRM contact/company links, external URLs, archive/restore, comments, and immutable card activity log.
  */
 export function KanbanCardDialog({
   board,
@@ -58,6 +63,7 @@ export function KanbanCardDialog({
   const { org } = useOrg();
   const failed = useKanbanFailed();
   const copyLink = useCopyKanbanLink();
+  const update = useUpdateKanbanCard(org.id, board.id);
   const remove = useDeleteKanbanCard(org.id, board.id);
   const [deleting, setDeleting] = useState(false);
   const card = cardId ? (cardOf(board, cardId) ?? null) : null;
@@ -67,14 +73,21 @@ export function KanbanCardDialog({
       onOpenChange={(o) => !o && onClose()}
       title={card?.title ?? ""}
       closeLabel={t("common.close")}
-      width={880}
+      width={920}
       className="portal-detail kb-detail"
-      // The head is the card's name itself, to press and rewrite, after the mark that says it is done. The dialog's
-      // own title stays for whoever hears the page.
       leading={card ? <TitleHead key={card.id} board={board} card={card} /> : undefined}
       actions={
         card && (
           <>
+            <Button
+              size="sm"
+              variant="ghost"
+              iconOnly
+              icon={card.archivedAt ? "unarchive" : "archiveBox"}
+              aria-label={card.archivedAt ? t("kanban.detail.restore") : t("kanban.detail.archive")}
+              title={card.archivedAt ? t("kanban.detail.restore") : t("kanban.detail.archive")}
+              onClick={() => update.mutate({ cardId: card.id, archived: !card.archivedAt }, { onError: failed })}
+            />
             <Button
               size="sm"
               variant="ghost"
@@ -117,7 +130,6 @@ function usePatch(board: KanbanBoard, card: KanbanCard) {
   return (patch: KanbanCardPatch) => update.mutate({ cardId: card.id, ...patch }, { onError: failed });
 }
 
-/** The head: the mark that the card is done (pressed to say so, or to take it back) and its title, kept when left. */
 function TitleHead({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
   const { t } = useTranslation();
   const patch = usePatch(board, card);
@@ -150,6 +162,7 @@ function TitleHead({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
           else setTitle(card.title);
         }}
       />
+      {card.archivedAt && <Chip icon="archiveBox">{t("kanban.detail.archivedBadge")}</Chip>}
     </span>
   );
 }
@@ -161,10 +174,14 @@ const newItemId = () =>
 
 function Detail({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
   const { t, i18n } = useTranslation();
+  const { org } = useOrg();
   const patch = usePatch(board, card);
   const people = useKanbanPeople();
+  const contactsQuery = useCrmContacts(org.id, { limit: 100 });
+  const companiesQuery = useCrmCompanies(org.id, { limit: 100 });
   const [description, setDescription] = useState(card.description);
   const [check, setCheck] = useState("");
+  const [newUrl, setNewUrl] = useState("");
   const lists = [...board.lists].sort((a, b) => a.position - b.position);
   const list = lists.find((l) => l.id === card.listId);
   const siblings = list ? [...list.cards].sort((a, b) => a.position - b.position) : [];
@@ -182,6 +199,15 @@ function Detail({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
     clear: t("kanban.detail.noDue"),
   };
   const checklist = card.checklist.map((c) => ({ id: c.id, text: c.text, done: c.done }));
+  const contacts = contactsQuery.data?.contacts ?? [];
+  const companies = companiesQuery.data?.companies ?? [];
+  const customFields = board.fields ?? [];
+  const links = card.links ?? [];
+
+  const setCustomValue = (fieldId: string, val: string | number | boolean | string[] | null) => {
+    patch({ values: { [fieldId]: val } });
+  };
+
   return (
     <DialogBody className="portal-detail__body kb-detail__body">
       <div className="portal-detail__top">
@@ -213,13 +239,52 @@ function Detail({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
               onChange={(due) => patch({ due })}
               onClear={() => patch({ due: null })}
               locale={i18n.language}
-              placeholder={t("kanban.detail.noDue")}
               labels={dateLabels}
             />
           </Field>
+          <Field label={t("kanban.detail.contact")}>
+            <Select
+              size="sm"
+              aria-label={t("kanban.detail.contact")}
+              value={card.contactId ?? ""}
+              onValueChange={(v) => patch({ contactId: v || null })}
+              options={[
+                { value: "", label: t("kanban.detail.noContact") },
+                ...contacts.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+            />
+          </Field>
+          <Field label={t("kanban.detail.company")}>
+            <Select
+              size="sm"
+              aria-label={t("kanban.detail.company")}
+              value={card.companyId ?? ""}
+              onValueChange={(v) => patch({ companyId: v || null })}
+              options={[
+                { value: "", label: t("kanban.detail.noCompany") },
+                ...companies.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+            />
+          </Field>
         </div>
-      </div>
-      <div className="portal-detail__desc">
+
+        {customFields.length > 0 && (
+          <Group label={t("kanban.detail.customFields")}>
+            <div className="kb-detail__props">
+              {customFields.map((f) => (
+                <CustomFieldControl
+                  key={f.id}
+                  field={f}
+                  value={card.values?.[f.id] ?? null}
+                  locale={i18n.language}
+                  contacts={contacts}
+                  onCommit={(val) => setCustomValue(f.id, val)}
+                />
+              ))}
+            </div>
+          </Group>
+        )}
+
         <Field label={t("kanban.detail.description")}>
           <Textarea
             value={description}
@@ -382,6 +447,54 @@ function Detail({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
               }}
             />
           </Group>
+
+          <Group label={t("kanban.detail.links")}>
+            {links.length > 0 && (
+              <ul className="kb-links">
+                {links.map((lk) => (
+                  <li key={`${lk.kind}:${lk.id}`} className="kb-links__row">
+                    <span className="small muted">{lk.kind}</span>
+                    {lk.kind === "url" ? (
+                      <a href={lk.id} target="_blank" rel="noopener noreferrer" className="ac-link">
+                        {lk.label || lk.id}
+                      </a>
+                    ) : (
+                      <span>{lk.label || lk.id}</span>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      iconOnly
+                      icon="close"
+                      aria-label={t("common.remove")}
+                      onClick={() => patch({ links: links.filter((x) => !(x.kind === lk.kind && x.id === lk.id)) })}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form
+              className="kb-links__add"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const url = newUrl.trim();
+                if (!url) return;
+                const next: KanbanCardLink = { kind: "url", id: url };
+                patch({ links: [...links, next] });
+                setNewUrl("");
+              }}
+            >
+              <Input
+                value={newUrl}
+                placeholder={t("kanban.detail.linkUrlPlaceholder")}
+                aria-label={t("kanban.detail.addLink")}
+                onChange={(e) => setNewUrl(e.target.value)}
+              />
+              <Button type="submit" size="sm" disabled={!newUrl.trim()}>
+                {t("kanban.detail.addLink")}
+              </Button>
+            </form>
+          </Group>
         </div>
       </div>
       <Comments board={board} card={card} />
@@ -389,7 +502,184 @@ function Detail({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
   );
 }
 
-/** A labelled part of the card that isn't one control (chips, a checklist): the field's label over it. */
+function CustomFieldControl({
+  field,
+  value,
+  locale,
+  contacts,
+  onCommit,
+}: {
+  field: KanbanFieldDef;
+  value: string | number | boolean | string[] | null;
+  locale: string;
+  contacts: readonly { id: string; name: string }[];
+  onCommit: (next: string | number | boolean | string[] | null) => void;
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const [draft, setDraft] = useState<string>(value === null ? "" : String(value));
+
+  if (field.type === "checkbox") {
+    const checkId = `kb-field-${field.id}`;
+    return (
+      <Field label={field.name}>
+        <label htmlFor={checkId} className="kb-fields__check">
+          <Checkbox id={checkId} checked={value === true} onCheckedChange={(on) => onCommit(on === true)} />
+          <span>{field.name}</span>
+        </label>
+      </Field>
+    );
+  }
+  if (field.type === "select") {
+    return (
+      <Field label={field.name}>
+        <Select
+          size="sm"
+          aria-label={field.name}
+          value={typeof value === "string" ? value : ""}
+          onValueChange={(v) => onCommit(v || null)}
+          options={[{ value: "", label: "—" }, ...(field.options ?? []).map((o) => ({ value: o.id, label: o.label }))]}
+        />
+      </Field>
+    );
+  }
+  if (field.type === "multi_select") {
+    const selected = Array.isArray(value) ? value : [];
+    const selectedLabels = (field.options ?? [])
+      .filter((o) => selected.includes(o.id))
+      .map((o) => o.label)
+      .join(", ");
+    return (
+      <Field label={field.name}>
+        <Popover
+          side="bottom"
+          label={field.name}
+          trigger={
+            <Button size="sm" variant="default">
+              {selectedLabels || "—"}
+            </Button>
+          }
+        >
+          <ul className="portal-detail__options">
+            {(field.options ?? []).map((opt) => (
+              <li key={opt.id}>
+                <Checkbox
+                  checked={selected.includes(opt.id)}
+                  onCheckedChange={(on) =>
+                    onCommit(on === true ? [...selected, opt.id] : selected.filter((x) => x !== opt.id))
+                  }
+                />
+                <span>{opt.label}</span>
+              </li>
+            ))}
+          </ul>
+        </Popover>
+      </Field>
+    );
+  }
+  if (field.type === "date") {
+    return (
+      <Field label={field.name}>
+        <DatePicker
+          size="sm"
+          value={typeof value === "string" ? value : null}
+          short
+          locale={locale}
+          labels={{
+            previousMonth: t("common.previousMonth"),
+            nextMonth: t("common.nextMonth"),
+            choose: t("common.chooseDate"),
+            clear: "—",
+          }}
+          onChange={(d) => onCommit(d)}
+          onClear={() => onCommit(null)}
+        />
+      </Field>
+    );
+  }
+  if (field.type === "person") {
+    return (
+      <Field label={field.name}>
+        <Select
+          size="sm"
+          aria-label={field.name}
+          value={typeof value === "string" ? value : ""}
+          onValueChange={(v) => onCommit(v || null)}
+          options={[{ value: "", label: "—" }, ...dir.members.map((m) => ({ value: m.userId, label: m.name }))]}
+        />
+      </Field>
+    );
+  }
+  if (field.type === "contact") {
+    return (
+      <Field label={field.name}>
+        <Select
+          size="sm"
+          aria-label={field.name}
+          value={typeof value === "string" ? value : ""}
+          onValueChange={(v) => onCommit(v || null)}
+          options={[{ value: "", label: "—" }, ...contacts.map((c) => ({ value: c.id, label: c.name }))]}
+        />
+      </Field>
+    );
+  }
+  if (field.type === "currency" || field.type === "number") {
+    return (
+      <Field label={field.type === "currency" && field.currency ? `${field.name} (${field.currency})` : field.name}>
+        <Input
+          type="number"
+          step="any"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => {
+            const clean = draft.trim();
+            if (!clean) {
+              if (value !== null) onCommit(null);
+              return;
+            }
+            const num = Number(clean);
+            if (Number.isFinite(num) && num !== value) onCommit(num);
+          }}
+        />
+      </Field>
+    );
+  }
+  if (field.type === "datetime") {
+    const localVal = typeof value === "string" ? value.slice(0, 16) : "";
+    return (
+      <Field label={field.name}>
+        <Input
+          type="datetime-local"
+          defaultValue={localVal}
+          onBlur={(e) => {
+            const raw = e.currentTarget.value.trim();
+            if (!raw) onCommit(null);
+            else {
+              const iso = new Date(raw).toISOString();
+              if (!Number.isNaN(Date.parse(iso))) onCommit(iso);
+            }
+          }}
+        />
+      </Field>
+    );
+  }
+  return (
+    <Field label={field.name}>
+      <Input
+        type={field.type === "email" ? "email" : field.type === "url" ? "url" : field.type === "phone" ? "tel" : "text"}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          const clean = draft.trim();
+          const prev = typeof value === "string" ? value : "";
+          if (clean !== prev) onCommit(clean || null);
+        }}
+      />
+    </Field>
+  );
+}
+
 function Group({ label, aside, children }: { label: string; aside?: string; children: ReactNode }) {
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset brings the browser's own frame and legend placement
@@ -403,7 +693,6 @@ function Group({ label, aside, children }: { label: string; aside?: string; chil
   );
 }
 
-/** What was said about the card, newest first, under a field to say more. One's own comments can be deleted. */
 function Comments({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -411,6 +700,7 @@ function Comments({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
   const people = useKanbanPeople();
   const add = useKanbanComment(org.id, board.id);
   const remove = useRemoveKanbanComment(org.id, board.id);
+  const activity = useKanbanCardActivity(org.id, card.id);
   const now = useNow(60_000);
   const [text, setText] = useState("");
   const send = () => {
@@ -476,6 +766,27 @@ function Comments({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
             );
           })}
       </ul>
+      <div className="kb-activity">
+        <h3 className="ac-field__label">{t("kanban.detail.activity")}</h3>
+        {(activity.data?.items.length ?? 0) === 0 ? (
+          <p className="small muted">{t("kanban.detail.noActivity")}</p>
+        ) : (
+          <ul className="kb-activity__list">
+            {activity.data?.items.map((item) => {
+              const whoName =
+                item.actorType === "system"
+                  ? t("kanban.detail.someone")
+                  : people.nameOf({ type: item.actorType, id: item.actorId });
+              const actLabel = t(`kanban.activityKind.${item.kind}`, { defaultValue: item.kind });
+              return (
+                <li key={item.id} className="small">
+                  <b>{whoName}</b> {actLabel} · <span className="muted">{clockAt(i18n.language, item.createdAt)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }

@@ -15,6 +15,13 @@ import { type Agent, getAgent } from "../agents";
 import type { ArtifactDeps } from "../artifacts";
 import { autoModelFor, autoProvider, orgAutoModels } from "../auto-model";
 import { recordPlanUsage, toolOff } from "../brains/claude-code";
+import {
+  commonInstructionsBlock,
+  commonInstructionsForOrg,
+  type GroupInstructionsInfo,
+  groupInstructionsBlock,
+  groupInstructionsForAgent,
+} from "../common-instructions";
 import type { ContextDeps } from "../context/summaries";
 import { retrieveForRun, teamMemoryForPrompt } from "../context/tools";
 import { agentInstructions, HOUSE_SECRECY, skillBodyOf } from "../doug-team/protected";
@@ -231,6 +238,10 @@ export function whatsappAgentPrompt(input: {
   now: Date;
   /** The organization's context, as every run of the agent reads it. */
   orgContext?: string;
+  /** Standing instructions shared across the workspace (`organization_settings.common_instructions`). */
+  commonInstructions?: string;
+  /** Standing instructions for the agent's group (`agent_groups.instructions`). */
+  groupInstructions?: GroupInstructionsInfo | null;
   /** "# Team memory" as every run reads it (`teamMemoryForPrompt`). */
   teamMemory?: string;
   /** What the agent's memory holds for this conversation (`retrieveForRun`). */
@@ -247,6 +258,13 @@ export function whatsappAgentPrompt(input: {
   const parts = [
     `# The business\n${input.workspace}`,
     input.orgContext?.trim() ? `# About the business\n${clip(input.orgContext.trim(), 6000)}` : "",
+    input.commonInstructions?.trim() ? commonInstructionsBlock(clip(input.commonInstructions.trim(), 6000)) : "",
+    input.groupInstructions
+      ? groupInstructionsBlock({
+          name: input.groupInstructions.name,
+          instructions: clip(input.groupInstructions.instructions.trim(), 4000),
+        })
+      : "",
     input.teamMemory?.trim() ? clip(input.teamMemory.trim(), 6000) : "",
     `# You\nName: ${input.agent.name}${input.agent.role ? `\nRole: ${input.agent.role}` : ""}`,
     agentInstructions(input.agent).trim()
@@ -380,13 +398,15 @@ const NO_CHANNEL = "00000000-0000-0000-0000-000000000000";
  */
 async function knowledgeFor(deps: WhatsAppAgentDeps, agent: Agent, conversation: string) {
   const db = deps.db;
-  const [org, teamMemory, memory, skills] = await Promise.all([
+  const [org, commonInstructions, groupInstructions, teamMemory, memory, skills] = await Promise.all([
     db
       .select({ context: schema.organizations.context })
       .from(schema.organizations)
       .where(eq(schema.organizations.id, agent.orgId))
       .then((rows) => rows[0]?.context ?? "")
       .catch(() => ""),
+    agent.skipCommonInstructions ? Promise.resolve("") : commonInstructionsForOrg(db, agent.orgId).catch(() => ""),
+    groupInstructionsForAgent(db, agent.orgId, agent.groupId).catch(() => null),
     teamMemoryForPrompt(db, agent.orgId).catch(() => ""),
     deps.context
       ? retrieveForRun(deps.context, {
@@ -428,7 +448,7 @@ async function knowledgeFor(deps: WhatsAppAgentDeps, agent: Agent, conversation:
       })
       .catch(() => []),
   ]);
-  return { orgContext: org, teamMemory, memory, skills };
+  return { orgContext: org, commonInstructions, groupInstructions, teamMemory, memory, skills };
 }
 
 /** The model's answer, checked: anything that isn't the shape asked for is no answer. */

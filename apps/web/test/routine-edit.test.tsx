@@ -339,6 +339,22 @@ describe("Rotinas: the routine's page, edited where it is", () => {
     await pick(within(aside(dialog)).getByRole("combobox", { name: "Quando posta" }), /^Toda vez/);
     expect(lastPatch(state)).toEqual({ report: "always" });
   });
+
+  test("IA da rotina toggles between the agent's AI and a routine-specific model", async () => {
+    const { state } = await open();
+    const dialog = await page();
+    const group = within(dialog).getByRole("radiogroup", { name: "IA da rotina" });
+    expect(within(group).getByRole("radio", { name: "Usar a IA do agente" }).getAttribute("aria-checked")).toBe("true");
+    await click(within(group).getByRole("radio", { name: "Escolher IA para esta rotina" }));
+    await settle(4);
+    expect(state.calls.some((c) => c.method === "routines.setBrain")).toBe(true);
+    expect(
+      within(group).getByRole("radio", { name: "Escolher IA para esta rotina" }).getAttribute("aria-checked"),
+    ).toBe("true");
+    await click(within(group).getByRole("radio", { name: "Usar a IA do agente" }));
+    await settle(4);
+    expect(state.calls.some((c) => c.method === "routines.clearBrain")).toBe(true);
+  });
 });
 
 describe("routine titles", () => {

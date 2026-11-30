@@ -248,6 +248,12 @@ export const routines = pgTable(
     prompt: text().notNull(),
     /** `{ type: "channel", channelId }`, `{ type: "dm" }` or `{ type: "artifact" }`. */
     target: jsonb().$type<Record<string, unknown>>().notNull(),
+    /**
+     * What thinks for this routine's runs when it isn't its agent's own AI (docs/adr/doug-0085-routine-brain.md):
+     * `{ brain, model, account, effort, credentialId? }`. Null: its agent's own AI. Kept outside `target` because
+     * `syncWidgetRoutine` rewrites `target` on every widget edit.
+     */
+    brain: jsonb().$type<Record<string, unknown> | null>(),
     /** `schedule` or `event`. */
     triggerType: text().notNull(),
     phrase: text(),
