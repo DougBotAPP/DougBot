@@ -436,6 +436,7 @@ export * from "./questions";
 export * from "./recovery";
 export * from "./reply-policy";
 export * from "./reporting";
+export * from "./review-files";
 export * from "./review-gate";
 export * from "./review-rounds";
 export * from "./right-hand";

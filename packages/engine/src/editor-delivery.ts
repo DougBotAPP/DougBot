@@ -277,8 +277,8 @@ export async function submitEditorVideo(
           version,
           senderUserId: review.senderUserId ?? userId,
           ...(toClient
-            ? { status: "approved" as const, decidedBy: userId, decidedAt: stamp }
-            : { status: "in_review" as const, decidedBy: null, decidedAt: null }),
+            ? { status: "approved" as const, archivedReason: null, decidedBy: userId, decidedAt: stamp }
+            : { status: "in_review" as const, archivedReason: null, decidedBy: null, decidedAt: null }),
           updatedAt: stamp,
         })
         .where(eq(videoReviews.id, review.id));

@@ -19284,6 +19284,7 @@ export const ptBR = {
         invitation: "um convite",
         credential: "uma chave de IA",
         vault: "Senhas e acessos",
+        video_review: "uma revisão",
         other: "o workspace",
       },
     },
@@ -25900,6 +25901,9 @@ export const ptBR = {
     emptyChangesText: "O que recebeu pedido de ajustes espera aqui a próxima versão.",
     emptyApproved: "Nada aprovado ainda",
     emptyApprovedText: "O que o time aprovar aparece aqui.",
+    fileRemoved: "O arquivo desta versão foi removido",
+    archived: "Arquivada",
+    archivedFilesRemoved: "Arquivada porque os arquivos desta versão foram removidos.",
   },
   // The portal's first screen in the redesign (docs/adr/doug-0055-redesign-vidro.md): the clients' cards, their replies.
   portalHome: {

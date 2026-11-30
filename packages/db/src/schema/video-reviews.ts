@@ -48,6 +48,8 @@ export const videoReviews = pgTable(
     /** Where the work comes from and goes: the task, the footage, the delivery. */
     links: jsonb().$type<VideoReviewLink[]>().notNull().default([]),
     status: text().$type<VideoReviewStatus>().notNull().default("in_review"),
+    /** Why a review was archived on its own (`files_removed` when every file of its latest version left the Drive). */
+    archivedReason: text(),
     /** The approval portal's client a design piece is for (its id there, `acme`); null: none known. */
     portalClient: text(),
     /** The portal's card it finishes, when it came from one (a portal task, ADR 9001 §11). */
@@ -79,7 +81,7 @@ export const videoReviews = pgTable(
   (t) => [index().on(t.orgId, t.status, t.updatedAt)],
 );
 
-export type VideoReviewStatus = "in_review" | "changes" | "approved";
+export type VideoReviewStatus = "in_review" | "changes" | "approved" | "archived";
 /** The parts of a post besides its video (docs/adr/doug-0012-editor-delivery.md). */
 export interface ReviewPost {
   /** The cover, a picture file of the review's conversation; absent: none chosen yet. */

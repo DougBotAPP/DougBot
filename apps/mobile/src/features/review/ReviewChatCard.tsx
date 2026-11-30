@@ -1,11 +1,12 @@
 import { reviewLinksIn, useApi, useVideoReviews } from "@dougbot/client";
 import { Image } from "expo-image";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button, Icon, Text } from "@/ui";
 import { useCardTop } from "../chat/look";
 import { useColors, useOrgId } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
+import { DESIGN_THUMB_WIDTH, designCoverUrl } from "./design-logic";
 import { reviewIdsOf } from "./logic";
 import { ownSource, useReviewWords } from "./media";
 import { openReview } from "./ReviewsScreen";
@@ -37,29 +38,35 @@ function ReviewChatCard({ id }: { id: string }) {
   const api = useApi();
   // From the list every card shares (read every 30 s), not a poll per card.
   const r = useVideoReviews(orgId).data?.find((x) => x.id === id);
+  const coverUri = r ? designCoverUrl(api.videoReviews?.pageUrl, orgId, r, DESIGN_THUMB_WIDTH) : "";
+  const [coverFailed, setCoverFailed] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset error state when another cover arrives
+  useEffect(() => {
+    setCoverFailed(false);
+  }, [coverUri]);
   // One source per cover: a new object each render starts the picture's fade over again.
-  const coverSource = useMemo(
-    () => (r?.cover ? ownSource(api.artifacts.pictureUrl(orgId, r.cover, { size: "tile" })) : null),
-    [api, orgId, r?.cover],
-  );
+  const coverSource = useMemo(() => (coverUri ? ownSource(coverUri, coverUri) : null), [coverUri]);
   // A review this person may not see (another conversation's), or one gone: no card, the link stays as it is.
   if (!r) return null;
   // The redesign's compact card (a decision's row, `.row2`): the piece small, its title on two lines at most, where it
   // stands and for whom on one, and the one action at the end.
   const facts = [w.status[r.status], r.client, w.version(r.version)].filter(Boolean).join(" · ");
   const design = r.medium === "design";
-  const cover = r.cover ? (
-    <Image
-      source={coverSource}
-      recyclingKey={r.cover}
-      style={StyleSheet.absoluteFill}
-      contentFit="cover"
-      transition={120}
-      accessibilityIgnoresInvertColors
-    />
-  ) : (
-    <Icon name={design ? "image" : "play"} size={20} color={c.muted} />
-  );
+  const cover =
+    coverSource && !coverFailed ? (
+      <Image
+        source={coverSource}
+        cachePolicy="memory-disk"
+        recyclingKey={coverUri}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        transition={120}
+        onError={() => setCoverFailed(true)}
+        accessibilityIgnoresInvertColors
+      />
+    ) : (
+      <Icon name={design ? "image" : "play"} size={20} color={c.muted} />
+    );
   return (
     <View style={[styles.card, surface, top]}>
       <Pressable

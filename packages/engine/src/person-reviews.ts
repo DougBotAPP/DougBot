@@ -177,6 +177,7 @@ export async function sendPersonWork(
         .set({
           version: next,
           status: "in_review",
+          archivedReason: null,
           decidedBy: null,
           decidedAt: null,
           updatedAt: stamp,

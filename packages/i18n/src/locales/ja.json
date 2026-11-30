@@ -17844,6 +17844,7 @@
         "invitation": "招待",
         "credential": "AIキー",
         "vault": "Vault",
+        "video_review": "レビュー",
         "other": "ワークスペース"
       },
       "issueStatusAutoChanged": "タスク #{{number}} を自動的に{{status}}に移動しました（{{reason}}）"
@@ -24034,7 +24035,10 @@
     "emptyChanges": "修正中のものはありません",
     "emptyChangesText": "修正を依頼されたものは、次のバージョンまでここで待ちます。",
     "emptyApproved": "まだ承認されたものはありません",
-    "emptyApprovedText": "チームが承認したものはここに表示されます。"
+    "emptyApprovedText": "チームが承認したものはここに表示されます。",
+    "fileRemoved": "このバージョンのファイルは削除されました",
+    "archived": "アーカイブ済み",
+    "archivedFilesRemoved": "このバージョンのファイルが削除されたためアーカイブされました。"
   },
   "portalHome": {
     "views": "表示する内容",

@@ -18999,6 +18999,7 @@
         "invitation": "une invitation",
         "credential": "une clé d'IA",
         "vault": "le Vault",
+        "video_review": "une révision",
         "other": "l'espace de travail"
       },
       "issueStatusAutoChanged": "A déplacé la tâche #{{number}} vers {{status}} automatiquement ({{reason}})"
@@ -25520,7 +25521,10 @@
     "emptyChanges": "Rien en retouche",
     "emptyChangesText": "Ce qui a reçu une demande de retouches attend ici sa prochaine version.",
     "emptyApproved": "Rien d'approuvé pour l'instant",
-    "emptyApprovedText": "Ce que l'équipe approuve apparaît ici."
+    "emptyApprovedText": "Ce que l'équipe approuve apparaît ici.",
+    "fileRemoved": "Le fichier de cette version a été supprimé",
+    "archived": "Archivée",
+    "archivedFilesRemoved": "Archivée car les fichiers de cette version ont été supprimés."
   },
   "portalHome": {
     "views": "Afficher",

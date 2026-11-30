@@ -69,8 +69,9 @@ const TONE: Record<VideoReviewSummary["status"], ChipTone> = {
   in_review: "waiting",
   changes: "neutral",
   approved: "done",
+  archived: "neutral",
 };
-const ICON = { in_review: "eye", changes: "edit", approved: "check" } as const;
+const ICON = { in_review: "eye", changes: "edit", approved: "check", archived: "archiveBox" } as const;
 const RATES = [0.5, 1, 1.5, 2] as const;
 /** Until the video says otherwise (`useFrameRate`): what the agents render shorts at. */
 const DEFAULT_FPS = 25;
@@ -142,7 +143,10 @@ function ReviewList() {
       {r.medium === "design" && r.cover ? (
         <img
           className="vr-row__cover"
-          src={api.artifacts.pictureUrl(org.id, r.cover, { size: "tile" })}
+          src={
+            api.videoReviews?.pageUrl?.(org.id, r.id, r.coverVersion ?? r.version, 1, { w: 320 }) ??
+            api.artifacts.pictureUrl(org.id, r.cover, { size: "tile" })
+          }
           alt=""
           loading="lazy"
         />
@@ -1022,13 +1026,15 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
 
   const lastRound = review.rounds?.at(-1);
   const decidedLine =
-    review.status === "changes" && lastRound?.fromClient && !lastRound.answeredAt
-      ? `${w.changesBy(lastRound.askedBy)} · ${relativeTime(t, i18n.language, lastRound.askedAt)}`
-      : review.decidedBy && review.status !== "in_review"
-        ? `${review.status === "approved" ? w.approvedBy(review.decidedBy.name) : w.changesBy(review.decidedBy.name)}${
-            review.decidedAt ? ` · ${relativeTime(t, i18n.language, review.decidedAt)}` : ""
-          }`
-        : null;
+    review.status === "archived"
+      ? t("reviewHome.archivedFilesRemoved")
+      : review.status === "changes" && lastRound?.fromClient && !lastRound.answeredAt
+        ? `${w.changesBy(lastRound.askedBy)} · ${relativeTime(t, i18n.language, lastRound.askedAt)}`
+        : review.decidedBy && review.status !== "in_review"
+          ? `${review.status === "approved" ? w.approvedBy(review.decidedBy.name) : w.changesBy(review.decidedBy.name)}${
+              review.decidedAt ? ` · ${relativeTime(t, i18n.language, review.decidedAt)}` : ""
+            }`
+          : null;
 
   const nearNote = (n: VideoReviewNote) =>
     n.atMs !== null && (n.endMs !== null ? nowMs >= n.atMs && nowMs <= n.endMs : Math.abs(nowMs - n.atMs) < 700);

@@ -17836,6 +17836,7 @@
         "invitation": "초대",
         "credential": "AI 키",
         "vault": "Vault",
+        "video_review": "검토",
         "other": "워크스페이스"
       },
       "issueStatusAutoChanged": "작업 #{{number}}의 상태를 자동으로 {{status}}(으)로 옮겼어요 ({{reason}})"
@@ -24026,7 +24027,10 @@
     "emptyChanges": "수정 중인 것이 없어요",
     "emptyChangesText": "수정 요청을 받은 작업은 다음 버전이 올 때까지 여기서 기다려요.",
     "emptyApproved": "아직 승인된 것이 없어요",
-    "emptyApprovedText": "팀이 승인한 것이 여기에 표시돼요."
+    "emptyApprovedText": "팀이 승인한 것이 여기에 표시돼요.",
+    "fileRemoved": "이 버전의 파일이 삭제되었습니다",
+    "archived": "보관됨",
+    "archivedFilesRemoved": "이 버전의 파일이 삭제되어 보관되었습니다."
   },
   "portalHome": {
     "views": "표시할 항목",

@@ -18508,6 +18508,7 @@
         "invitation": "een uitnodiging",
         "credential": "een AI-sleutel",
         "vault": "de Vault",
+        "video_review": "een beoordeling",
         "other": "de werkruimte"
       },
       "issueStatusAutoChanged": "Taak #{{number}} automatisch verplaatst naar {{status}} ({{reason}})"
@@ -24921,7 +24922,10 @@
     "emptyChanges": "Niets in aanpassing",
     "emptyChangesText": "Wat om wijzigingen is gevraagd, wacht hier op de volgende versie.",
     "emptyApproved": "Nog niets goedgekeurd",
-    "emptyApprovedText": "Wat het team goedkeurt, verschijnt hier."
+    "emptyApprovedText": "Wat het team goedkeurt, verschijnt hier.",
+    "fileRemoved": "Het bestand van deze versie is verwijderd",
+    "archived": "Gearchiveerd",
+    "archivedFilesRemoved": "Gearchiveerd omdat de bestanden van deze versie zijn verwijderd."
   },
   "portalHome": {
     "views": "Wat tonen",
