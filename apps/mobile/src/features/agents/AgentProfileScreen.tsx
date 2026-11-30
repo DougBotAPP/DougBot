@@ -13,7 +13,7 @@ import {
   useTeam,
   useUsage,
 } from "@dougbot/client";
-import { listsAgent, managesAgent, seesDetails } from "@dougbot/client/lib/audience";
+import { editsAgent, listsAgent, managesAgent, seesDetails } from "@dougbot/client/lib/audience";
 import { resolveBotState } from "@dougbot/client/lib/bot-state";
 import { brainLine } from "@dougbot/client/lib/brain";
 import { formatPercent } from "@dougbot/client/lib/format";
@@ -48,14 +48,8 @@ import { useWorkingNow } from "../shared/queries";
 import { useAgentProfileStatus } from "../status/hooks";
 import { agentTasksHref } from "../task-manager/logic";
 import { openAgentUsage } from "../usage/UsageScreen";
-import {
-  openAgentPermissions,
-  openAgentSettings,
-  openAgentSkills,
-  useAskDoug,
-  useOpenAgentSite,
-  useRemoveAgent,
-} from "./elsewhere";
+import { openAgentLook } from "./AgentLookScreen";
+import { openAgentPermissions, openAgentSettings, openAgentSkills, useAskDoug, useRemoveAgent } from "./elsewhere";
 import { openAgentAccess, openAgentInstructions } from "./InstructionsScreen";
 import { monthShare, todayRows } from "./lite";
 import {
@@ -105,7 +99,6 @@ function Profile({ id }: { id: string }) {
   const when = useWhen();
   const failed = useErrorToast();
   const openDm = useOpenDm();
-  const openSite = useOpenAgentSite();
   const askDoug = useAskDoug();
   const calls = useCalls();
   const voice = useLiveVoice(orgId);
@@ -114,7 +107,8 @@ function Profile({ id }: { id: string }) {
   // Someone it doesn't answer (not its owner, not an admin) sees only its public card: no tools or month.
   const details = seesDetails(agent);
   const rightHand = isRightHand(agent);
-  const dougName = rightHandOf(dir.agents)?.name ?? "Doug";
+  const doug = rightHandOf(dir.agents);
+  const dougName = doug?.name ?? "Doug";
   const detail = useAgentDetail(orgId, id);
   const access = useAgentAccess(orgId, id, details);
   const skills = useAgentSkills(orgId, id, details && !rightHand);
@@ -425,6 +419,32 @@ function Profile({ id }: { id: string }) {
   // The face just under the bar's back button, as in the mockup.
   const top = insets.top + 40;
   const talkable = details || !ownerId;
+  const canEditLook = Boolean(meId && agent?.ownerUserId === meId) || managesAgent(agent) || editsAgent(agent);
+  const menuActions = [
+    ...(canEditLook
+      ? [{ label: t("agentPage.settings.identity"), icon: "pen" as const, onPress: () => openAgentLook(id) }]
+      : []),
+    { label: t("mobile.agentLite.settings"), icon: "sliders" as const, onPress: () => openAgentSettings(id) },
+    ...(doug
+      ? [
+          {
+            label: t("mobile.agentLite.askDoug", { name: dougName }),
+            icon: "chat" as const,
+            onPress: () => askDoug(t("mobile.agentLite.askDougAbout", { name })),
+          },
+        ]
+      : []),
+    ...(managesAgent(agent)
+      ? [
+          {
+            label: t("mobile.vidro.places.deleteAgent"),
+            icon: "trash" as const,
+            destructive: true,
+            onPress: chooseRemove,
+          },
+        ]
+      : []),
+  ];
   return (
     <>
       <PushedHeader
@@ -436,15 +456,7 @@ function Profile({ id }: { id: string }) {
                 <IconButton
                   icon="more"
                   label={t("mobile.agentLite.menu")}
-                  onPress={() =>
-                    showActionSheet(name, [
-                      { label: t("mobile.agentLite.onSite"), onPress: () => openSite(id) },
-                      {
-                        label: t("mobile.agentLite.askDoug", { name: dougName }),
-                        onPress: () => askDoug(t("mobile.agentLite.askDougAbout", { name })),
-                      },
-                    ])
-                  }
+                  onPress={() => showActionSheet(name, menuActions)}
                 />
               ),
             }
