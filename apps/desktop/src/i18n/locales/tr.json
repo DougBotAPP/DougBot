@@ -631,7 +631,6 @@
       "backgroundDesc": "Uygulamadan çıksan bile ajanları bağlı tutar.",
       "keepAwakeTitle": "Şarjdayken uykuya geçmeyi önle",
       "keepAwakeDesc": "Güce bağlıyken bu {{device}} cihazını uyanık tutar. Pildeyken normal şekilde uyur."
-
     },
     "thisMac": {
       "agents": "Ajanlar",

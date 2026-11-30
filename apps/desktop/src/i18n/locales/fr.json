@@ -637,7 +637,6 @@
       "backgroundDesc": "Garde les agents connectés même après avoir quitté l’app.",
       "keepAwakeTitle": "Empêcher la veille sur secteur",
       "keepAwakeDesc": "Garde cet {{device}} éveillé tant qu’il est branché. Sur batterie, il se met en veille normalement."
-
     },
     "thisMac": {
       "agents": "Agents",

@@ -631,7 +631,6 @@
       "backgroundDesc": "Houdt agenten verbonden, ook nadat je de app afsluit.",
       "keepAwakeTitle": "Sluimerstand op netstroom voorkomen",
       "keepAwakeDesc": "Houdt deze {{device}} wakker zolang hij aan de stroom hangt. Op batterij gaat hij normaal in sluimerstand."
-
     },
     "thisMac": {
       "agents": "Agents",

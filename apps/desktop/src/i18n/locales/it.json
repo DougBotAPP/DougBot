@@ -637,7 +637,6 @@
       "backgroundDesc": "Mantiene gli agenti connessi anche dopo la chiusura dell’app.",
       "keepAwakeTitle": "Evita lo stop mentre è collegato alla corrente",
       "keepAwakeDesc": "Mantiene sveglio questo {{device}} mentre è collegato all’alimentazione. A batteria va in stop normalmente."
-
     },
     "thisMac": {
       "agents": "Agenti",

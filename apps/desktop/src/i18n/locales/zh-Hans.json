@@ -625,7 +625,6 @@
       "backgroundDesc": "即使退出应用，也让智能体保持连接。",
       "keepAwakeTitle": "插电时防止休眠",
       "keepAwakeDesc": "连接电源时让这台 {{device}} 保持唤醒。使用电池时按正常情况休眠。"
-
     },
     "thisMac": {
       "agents": "智能体",

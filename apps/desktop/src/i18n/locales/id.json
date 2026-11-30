@@ -625,7 +625,6 @@
       "backgroundDesc": "Menjaga agen tetap terhubung meski Anda menutup aplikasi.",
       "keepAwakeTitle": "Cegah tidur saat terhubung daya",
       "keepAwakeDesc": "Menjaga {{device}} ini tetap terjaga saat terhubung ke listrik. Dengan baterai, perangkat tidur seperti biasa."
-
     },
     "thisMac": {
       "agents": "Agen",

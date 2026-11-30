@@ -643,7 +643,6 @@
       "backgroundDesc": "Utrzymuje połączenie agentów nawet po zamknięciu aplikacji.",
       "keepAwakeTitle": "Zapobiegaj uśpieniu na zasilaczu",
       "keepAwakeDesc": "Utrzymuje tego {{device}} wybudzonego po podłączeniu do prądu. Na baterii usypia normalnie."
-
     },
     "thisMac": {
       "agents": "Agenci",

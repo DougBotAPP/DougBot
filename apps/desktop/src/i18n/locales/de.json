@@ -631,7 +631,6 @@
       "backgroundDesc": "Hält Agenten verbunden, auch nachdem du die App beendet hast.",
       "keepAwakeTitle": "Ruhezustand am Netzteil verhindern",
       "keepAwakeDesc": "Hält dieses {{device}} am Stromnetz wach. Im Akkubetrieb schläft es normal ein."
-
     },
     "thisMac": {
       "agents": "Agenten",
