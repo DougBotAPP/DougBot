@@ -727,6 +727,8 @@ export function buildEngine(o: EngineOptions) {
       createMailToolSource({
         keyWrappers,
         mail: adapters.mail,
+        oauthApps: connectorDeps.oauthApps,
+        http: o.http,
         publicUrl: config.PUBLIC_URL,
         resolveHost: o.resolveHost,
         artifacts,
@@ -1216,6 +1218,9 @@ export function buildEngine(o: EngineOptions) {
     db,
     keyWrappers,
     mail: adapters.mail,
+    oauthApps: connectorDeps.oauthApps,
+    http: o.http,
+    pubsubTopic: config.CONNECTOR_GOOGLE_PUBSUB_TOPIC,
     publicUrl: config.PUBLIC_URL,
     resolveHost: o.resolveHost,
   };

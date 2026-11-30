@@ -53,6 +53,7 @@ const COMPOSIO_ALIASES = new Map([
   ["metaads", "meta-ads"],
 ]);
 const OWN_LABELS = new Map([
+  ["google-workspace", "Google Workspace"],
   ["gmail", "Gmail"],
   ["outlook", "Outlook"],
   ["postgres", "Postgres"],

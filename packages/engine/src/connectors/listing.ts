@@ -4,7 +4,7 @@ import { type MailAccountRow, mailProviders, orgMailAccounts, usableAccount } fr
 import type { ToolDefinition } from "../tools/types";
 import { CONNECTOR_CATALOG, type ConnectorCategory } from "./catalog";
 import type { ComposioConnectors } from "./composio";
-import { activeConnections } from "./connections";
+import { activeConnections, type OAuthApps } from "./connections";
 import { isCustom } from "./custom";
 import { composioToolkitUrl, MCP_PRESETS, type McpPreset, presetForServer } from "./presets";
 import { CONNECTOR_NAMES } from "./sites";
@@ -22,6 +22,7 @@ export const CONNECTOR_BRANDS: Record<string, { file: string; color: string | nu
   linear: { file: "linear", color: "#5E6AD2" },
   sentry: { file: "sentry", color: null },
   notion: { file: "notion", color: null },
+  "google-workspace": { file: "googleworkspace", color: "#4285F4" },
   drive: { file: "googledrive", color: "#4285F4" },
   "google-docs": { file: "googledocs", color: "#4285F4" },
   "google-sheets": { file: "googlesheets", color: "#34A853" },
@@ -119,6 +120,8 @@ export interface ConnectorListingEntry {
   oauthConfigured: boolean;
   /** Can be connected on this server (an OAuth app, an API key, or Composio). */
   available: boolean;
+  /** Optional incremental OAuth permission bundles enabled on this server (`google-workspace`). */
+  availableBundles?: string[];
   /** A one-click server whose vendor hasn't approved DougBot yet, which Composio doesn't serve here ("Em breve"). */
   soon: boolean;
   /**
@@ -187,6 +190,12 @@ export function connectorListing(server: ServerCatalog): ConnectorListingEntry[]
   for (const d of Object.values(CONNECTOR_CATALOG)) {
     if (!offersCatalog(d.id, oauthApps)) continue;
     const oauthConfigured = Boolean(d.oauth && oauthApps[d.id]);
+    const appEntry = oauthApps[d.id] as { bundles?: readonly string[] } | undefined;
+    const availableBundles = d.oauth?.bundles
+      ? appEntry?.bundles?.length
+        ? [...appEntry.bundles]
+        : Object.keys(d.oauth.bundles)
+      : undefined;
     builtinWins.add(d.id);
     const sensitiveScopes = new Set(Object.values(d.tools).flatMap((t) => (t.sensitive ? [t.scope] : [])));
     builtins.push({
@@ -198,6 +207,7 @@ export function connectorListing(server: ServerCatalog): ConnectorListingEntry[]
       auth: d.auth,
       oauthConfigured,
       available: oauthConfigured || d.auth.includes("api_key"),
+      ...(availableBundles ? { availableBundles } : {}),
       soon: false,
       ...(d.native && !oauthConfigured && !d.auth.includes("api_key") && !server.cloud ? { needsApp: true } : {}),
       serverUrl: d.serverUrl,
@@ -233,7 +243,15 @@ export function connectorListing(server: ServerCatalog): ConnectorListingEntry[]
       tools: [],
     };
   });
-  return [...builtins, ...presets];
+  const entries = [...builtins, ...presets];
+  if (oauthApps["google-workspace"]) {
+    const idx = entries.findIndex((e) => e.id === "google-workspace" && e.available);
+    if (idx > 0) {
+      const [gw] = entries.splice(idx, 1);
+      if (gw) entries.unshift(gw);
+    }
+  }
+  return entries;
 }
 
 /** A connector of "Adicionar conector" the agent has no tool of, as `find_tools` names it (ADR 0043). */
@@ -267,7 +285,7 @@ const MAILBOXES: {
   {
     label: "Gmail",
     description: "Read, organize and answer Gmail email.",
-    offered: (m) => m.composio,
+    offered: (m) => m.google || m.composio,
     holds: (a) => a.provider === "gmail",
   },
   {
@@ -286,7 +304,7 @@ const MAILBOXES: {
     label: "Email",
     description: "A mailbox: Gmail, Outlook, iCloud or another provider.",
     names: ["mail", "mailbox", "inbox"],
-    offered: (m) => m.composio || m.imap,
+    offered: (m) => m.google || m.composio || m.imap,
     holds: () => true,
   },
 ];
@@ -353,7 +371,7 @@ export async function connectorStates(
     s.offered ||= entry.available;
     s.soon ||= entry.soon;
   }
-  const mail = mailProviders(catalog.mail);
+  const mail = mailProviders(catalog.mail, catalog.oauthApps as OAuthApps);
   for (const m of MAILBOXES) {
     const s = service(m.label, m.description);
     for (const name of m.names ?? []) s.names.add(name);

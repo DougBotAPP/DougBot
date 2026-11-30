@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createPublicKey, timingSafeEqual, verify } from "node:crypto";
 import { ComposioSignatureError, type ComposioWebhookEvent, WhatsAppGatewayError } from "@dougbot/adapters";
 import { connectorOAuthApps } from "@dougbot/config";
 import {
@@ -21,6 +21,7 @@ import {
   PORTAL_NOTICE_KEY_MAX,
   PORTAL_NOTICE_PHONE,
   PORTAL_NOTICE_TEXT_MAX,
+  pollGoogleMailboxByAddress,
   portalNoticeRecipients,
   portalTasksNow,
   receiveRoutineHook,
@@ -82,17 +83,123 @@ const HOOK_REFUSALS = {
   rate_limited: "Too many calls. Try again in a minute.",
 } as const;
 
+const GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
+const GOOGLE_JWKS_TTL_MS = 5 * 60_000;
+const GOOGLE_ISSUERS = new Set(["accounts.google.com", "https://accounts.google.com"]);
+
+type GoogleJwk = Record<string, unknown> & { kid?: string };
+let cachedGoogleJwks: { url: string; fetchedAt: number; keys: GoogleJwk[] } | null = null;
+
+/** Clears cached Google JWKS entries (intended for tests). */
+export function resetGoogleJwksCache() {
+  cachedGoogleJwks = null;
+}
+
+async function fetchGoogleJwks(http: typeof fetch, force = false): Promise<GoogleJwk[]> {
+  if (!force && cachedGoogleJwks && Date.now() - cachedGoogleJwks.fetchedAt < GOOGLE_JWKS_TTL_MS) {
+    return cachedGoogleJwks.keys;
+  }
+  const res = await http(GOOGLE_JWKS_URL, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`Google JWKS HTTP ${res.status}`);
+  const data = (await res.json()) as { keys?: GoogleJwk[] };
+  const keys = Array.isArray(data.keys) ? data.keys : [];
+  cachedGoogleJwks = { url: GOOGLE_JWKS_URL, fetchedAt: Date.now(), keys };
+  return keys;
+}
+
+/** Verifies Google Cloud Pub/Sub push OIDC RS256 bearer JWT (`Authorization: Bearer ...`). */
+export async function verifyGooglePubSubJwt(
+  authHeader: string | undefined,
+  options: { audience?: string; http?: typeof fetch; now?: () => Date } = {},
+): Promise<{ email?: string; aud?: string } | null> {
+  const token = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, sigB64] = parts as [string, string, string];
+  let header: { alg?: string; kid?: string };
+  let payload: { iss?: string; aud?: string; exp?: number; nbf?: number; email?: string };
+  try {
+    header = JSON.parse(Buffer.from(headerB64, "base64url").toString("utf8"));
+    payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (header.alg !== "RS256" || !header.kid) return null;
+  if (!payload.iss || !GOOGLE_ISSUERS.has(payload.iss)) return null;
+  const nowSec = Math.floor((options.now?.() ?? new Date()).getTime() / 1000);
+  if (typeof payload.exp !== "number" || payload.exp < nowSec - 30) return null;
+  if (typeof payload.nbf === "number" && payload.nbf > nowSec + 30) return null;
+  if (options.audience && payload.aud !== options.audience) return null;
+
+  const http = options.http ?? fetch;
+  let keys = await fetchGoogleJwks(http).catch(() => [] as GoogleJwk[]);
+  let jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) {
+    keys = await fetchGoogleJwks(http, true).catch(() => [] as GoogleJwk[]);
+    jwk = keys.find((k) => k.kid === header.kid);
+  }
+  if (!jwk) return null;
+  try {
+    const key = createPublicKey({ key: jwk as never, format: "jwk" });
+    const ok = verify("RSA-SHA256", Buffer.from(`${headerB64}.${payloadB64}`), key, Buffer.from(sigB64, "base64url"));
+    return ok ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Incoming webhooks: `POST /api/webhooks/{provider}/{endpointId}` (public,
  * signature-checked; no session), and the admin endpoint that creates one.
  */
 export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
+  const oauthApps = connectorOAuthApps(deps.config);
   const webhookDeps = {
     db: deps.db,
     keyWrappers: [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
     // A Frame.io event's comment or file is read through the workspace's Frame.io connection before routines run.
     connectors: routineConnectorDeps(deps),
   };
+  api.post("/webhooks/google/gmail", async (c) => {
+    if (!deps.config.CONNECTOR_GOOGLE_PUBSUB_TOPIC) return c.json({ error: "not found" }, 404);
+    const verified = await verifyGooglePubSubJwt(c.req.header("authorization"), {
+      audience: deps.config.CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE,
+      http: deps.extras?.http,
+    });
+    if (!verified) return c.json({ error: "unauthorized" }, 401);
+    const raw = await readWebhookText(c.req.raw, 256 * 1024);
+    if (raw === null) return c.json({ error: "too large" }, 413);
+    let bodyJson: { message?: { data?: string } };
+    try {
+      bodyJson = JSON.parse(raw) as { message?: { data?: string } };
+    } catch {
+      return c.json({ error: "invalid body" }, 400);
+    }
+    const encoded = bodyJson.message?.data;
+    if (typeof encoded !== "string" || !encoded) return c.json({ ok: true, checked: 0, fired: 0 }, 202);
+    let notice: { emailAddress?: string; historyId?: string | number };
+    try {
+      notice = JSON.parse(Buffer.from(encoded, "base64").toString("utf8"));
+    } catch {
+      return c.json({ error: "invalid data" }, 400);
+    }
+    if (!notice.emailAddress) return c.json({ ok: true, checked: 0, fired: 0 }, 202);
+    const result = await pollGoogleMailboxByAddress(
+      {
+        db: deps.db,
+        keyWrappers: [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
+        mail: deps.adapters.mail,
+        oauthApps,
+        publicUrl: deps.config.PUBLIC_URL,
+        http: deps.extras?.http,
+        resolveHost: deps.extras?.resolveHost,
+      },
+      notice.emailAddress,
+    );
+    if (result.fired > 0) deps.wakeWorkers?.();
+    return c.json({ ok: true, checked: result.checked, fired: result.fired }, 202);
+  });
   // The approval portal's bridge saying something changed there (ADR 9001 §12): its cards and their tasks are put in
   // step now instead of at the worker's next tick. It carries nothing: the bearer token is the one this server calls
   // the bridge with, and what changed is read from the bridge.

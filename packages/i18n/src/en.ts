@@ -9388,6 +9388,33 @@ export const en = {
       description:
         "Send a Drive video to the creator's TikTok drafts, where they finish the post. Each upload asks for approval.",
     },
+    google_workspace_calendar_read: {
+      label: "Read Google Calendar",
+      description: "List calendars, read events and check free/busy availability.",
+    },
+    google_workspace_calendar_write: {
+      label: "Manage Google Calendar",
+      description:
+        "Create, update and respond to events. Inviting external attendees and deleting events ask for approval.",
+    },
+    google_workspace_drive_read: {
+      label: "Read Google Drive",
+      description: "Search and list files, view metadata and export or download documents.",
+    },
+    google_workspace_drive_write: {
+      label: "Manage Google Drive",
+      description:
+        "Create documents, update and upload files, create folders and move files. Sharing always asks for approval and trashing asks for approval.",
+    },
+    google_workspace_gmail_read: {
+      label: "Read Gmail",
+      description: "List and search messages, read threads and inspect labels and drafts.",
+    },
+    google_workspace_gmail_write: {
+      label: "Write in Gmail",
+      description:
+        "Create drafts, organize labels and send, reply or forward emails. Sending, trashing and label edits ask according to mailbox rules.",
+    },
   },
   issues: {
     /** Missions live with the tasks (ADR doug-0018): the line on the board and their own view. */
@@ -15375,6 +15402,12 @@ export const en = {
         "2": "Send videos to your drafts to finish in TikTok",
         ask: "Each upload always asks for your approval",
       },
+      google_workspace: {
+        "1": "Read, create and update Google Calendar events",
+        "2": "Search, read, export, upload and edit Google Drive files",
+        "3": "Read, draft, organize and reply in Gmail when included and enabled per agent",
+        ask: "Inviting external attendees, deleting events, sharing Drive files and sending email ask for approval",
+      },
     },
     connectedList: "Connected",
     connected: "Connected",
@@ -15383,7 +15416,31 @@ export const en = {
     reconnectAdds: "Reconnect {{name}} so agents can also {{what}}.",
     /** On a connected server's row: the request headers it also sends (`<names/>`: X-API-Key). Reconnect is the menu item. */
     sendsToo: "Also sends: <names/>. To change that, use Reconnect.",
-    adds: { github_project: "use GitHub Projects (read boards and move cards)" },
+    adds: {
+      github_project: "use GitHub Projects (read boards and move cards)",
+      google_workspace_https___www_googleapis_com_auth_calendar: "use Google Calendar",
+      google_workspace_https___www_googleapis_com_auth_drive: "use Google Drive",
+      google_workspace_https___www_googleapis_com_auth_drive_file: "create and edit files in Google Drive",
+      google_workspace_https___www_googleapis_com_auth_gmail_modify: "read and organize Gmail",
+      google_workspace_https___www_googleapis_com_auth_gmail_compose: "create Gmail drafts",
+      google_workspace_https___www_googleapis_com_auth_gmail_send: "send Gmail emails",
+    },
+    googleMigration: {
+      title: "Direct Google connection available",
+      description:
+        "You can switch Composio Gmail and Google connectors to direct Google Workspace without changing agent rules.",
+      action: "Switch to Google",
+      done: "Mailbox switched to direct Google Workspace.",
+      connectFirst: "Connect Google Workspace with Gmail first to switch existing mailboxes.",
+    },
+    googleGmailAccess: {
+      title: "Gmail access (separate from Calendar & Drive)",
+      hint: "Gmail stays private by default and is never turned on by All tools or Calendar/Drive access.",
+      none: "No access",
+      read: "Read only",
+      write: "Read & write",
+      onlyOwner: "Only whoever connected this account can grant Gmail access.",
+    },
     toolsCount_one: "{{count}} tool",
     toolsCount_other: "{{count}} tools",
     active: "Active",
@@ -15450,6 +15507,7 @@ export const en = {
       intercom_eu: "Intercom (EU)",
     },
     descriptions: {
+      google_workspace: "Gmail, Google Calendar and Google Drive in one direct Google sign-in.",
       github: "Code, PRs, issues and Actions.",
       sentry: "Errors, events and releases.",
       linear: "Issues, projects and cycles.",
@@ -16035,6 +16093,36 @@ export const en = {
       patch_event: "Change event",
       delete_event: "Delete event",
       propose_event: "Propose meeting",
+      // Native Google Workspace
+      search: "Search messages",
+      read: "Read message",
+      get_attachment: "Get attachment",
+      create_draft: "Create draft",
+      update_draft: "Update draft",
+      modify_labels: "Organize labels",
+      mark: "Mark email",
+      send: "Send email",
+      forward: "Forward email",
+      trash: "Move to trash",
+      calendar_list_calendars: "List calendars",
+      calendar_list_events: "List calendar events",
+      calendar_get_event: "See calendar event",
+      calendar_freebusy: "Check calendar availability",
+      calendar_respond_event: "Respond to invite",
+      calendar_create_event: "Create calendar event",
+      calendar_update_event: "Update calendar event",
+      calendar_delete_event: "Delete calendar event",
+      drive_search: "Search Drive",
+      drive_get_file: "See file details",
+      drive_read_file: "Read or download file",
+      drive_list_comments: "List comments",
+      drive_create_file: "Create or upload file",
+      drive_update_file: "Update file",
+      drive_create_folder: "Create folder",
+      drive_move_file: "Move file",
+      drive_comment: "Add comment",
+      drive_share_file: "Share file",
+      drive_trash_file: "Move file to trash",
       // Figma
       get_projects_in_team: "List the projects of a team",
       get_files_in_project: "List the files of a project",
@@ -16559,6 +16647,30 @@ export const en = {
     namePlaceholder: "E.g. Support",
     continueIn: "Continue on {{name}}",
     continueInComposio: "Continue on Composio",
+    googleBundles: {
+      title: "What to include",
+      help: "Choose which Google Workspace apps agents can work with in this account.",
+      privacyGmail: "Gmail stays private by default and still requires per-agent access after connecting.",
+      pickOne: "Pick at least one Google Workspace app.",
+      bundles: {
+        calendar: {
+          label: "Google Calendar",
+          desc: "Read schedules, create and update events, and check availability.",
+        },
+        drive: {
+          label: "Google Drive (full drive)",
+          desc: "Search, read, export, upload and organize files across Drive.",
+        },
+        drive_file: {
+          label: "Google Drive (created & opened files)",
+          desc: "Narrower Drive scope: only files created or opened with this integration.",
+        },
+        gmail: {
+          label: "Gmail",
+          desc: "Read threads, create drafts, organize labels and send emails with rules.",
+        },
+      },
+    },
     /** On Reconnect GitHub: its sign-in asks about organizations only the first time. */
     /** Connecting GitHub where the server has the DougBot app: the app first, an account second. */
     github: {

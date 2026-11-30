@@ -219,3 +219,100 @@ describe("what Reconectar adds", () => {
     expect(reconnectAddsText(words, fromConnection(connection("GitHub", null), [GITHUB]))).toBeNull();
   });
 });
+
+describe("google-workspace Gmail privacy in access-levels", () => {
+  test("read and write connector levels never grant or wipe google-workspace:gmail.* scopes", async () => {
+    const { inputFromAccess, saveLevels } = await import("../src/lib/access-levels");
+    const access = {
+      all: false,
+      builtins: [],
+      connectors: [
+        {
+          connectionId: "conn-gw",
+          connector: "google-workspace",
+          label: "Google Workspace",
+          custom: false,
+          ownerUserId: null,
+          state: "off" as const,
+          scopes: [
+            {
+              scope: "google-workspace:calendar.read",
+              label: "Read Google Calendar",
+              state: "off" as const,
+              tools: [
+                {
+                  name: "google_calendar_list_events",
+                  label: "List events",
+                  description: "",
+                  connectionId: "conn-gw",
+                  scope: "google-workspace:calendar.read",
+                  sensitive: false,
+                  readOnly: true,
+                  state: "off" as const,
+                },
+              ],
+            },
+            {
+              scope: "google-workspace:calendar.write",
+              label: "Manage Google Calendar",
+              state: "off" as const,
+              tools: [
+                {
+                  name: "google_calendar_create_event",
+                  label: "Create event",
+                  description: "",
+                  connectionId: "conn-gw",
+                  scope: "google-workspace:calendar.write",
+                  sensitive: true,
+                  readOnly: false,
+                  state: "off" as const,
+                },
+              ],
+            },
+            {
+              scope: "google-workspace:gmail.read",
+              label: "Read Gmail",
+              state: "granted" as const,
+              tools: [
+                {
+                  name: "google_gmail_search",
+                  label: "Search Gmail",
+                  description: "",
+                  connectionId: "conn-gw",
+                  scope: "google-workspace:gmail.read",
+                  sensitive: false,
+                  readOnly: true,
+                  state: "granted" as const,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const next = inputFromAccess(access);
+    expect(next.scopes).toEqual([{ connectionId: "conn-gw", scope: "google-workspace:gmail.read" }]);
+
+    let savedInput: typeof next | null = null;
+    const fakeApi = {
+      scopes: { get: async () => [] },
+      access: {
+        get: async () => access,
+        set: async (_orgId: string, _agentId: string, body: typeof next) => {
+          savedInput = body;
+          return access;
+        },
+      },
+    } as never;
+
+    await saveLevels(fakeApi, "org-1", "agent-1", { "connector:conn-gw": "write" });
+    expect(savedInput!.connectors["conn-gw"]).toBe(true);
+    expect(savedInput!.scopes).toContainEqual({ connectionId: "conn-gw", scope: "google-workspace:gmail.read" });
+    expect(savedInput!.scopes.some((s) => s.scope === "google-workspace:gmail.write")).toBe(false);
+
+    await saveLevels(fakeApi, "org-1", "agent-1", { "connector:conn-gw": "none" });
+    expect(savedInput!.connectors["conn-gw"]).toBeUndefined();
+    expect(savedInput!.scopes).toEqual([{ connectionId: "conn-gw", scope: "google-workspace:gmail.read" }]);
+  });
+});

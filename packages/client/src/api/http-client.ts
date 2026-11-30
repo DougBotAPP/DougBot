@@ -475,6 +475,14 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         (await request<{ account: MailAccount }>(`${org(orgId)}/mail/accounts/imap`, { json: input })).account,
       connectComposio: (orgId, input) =>
         request<{ accountId: string; redirectUrl: string }>(`${org(orgId)}/mail/accounts/composio`, { json: input }),
+      startGoogle: (orgId, input = {}) =>
+        request<{ authorizeUrl: string }>(`${org(orgId)}/mail/accounts/google`, { json: input }),
+      migrateGoogle: async (orgId, accountId, connectionId) =>
+        (
+          await request<{ account: MailAccount }>(`${org(orgId)}/mail/accounts/${enc(accountId)}/migrate-google`, {
+            json: { connectionId },
+          })
+        ).account,
       update: async (orgId, accountId, input) =>
         (
           await request<{ account: MailAccount }>(`${org(orgId)}/mail/accounts/${enc(accountId)}`, {

@@ -41,6 +41,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { connectorBrand } from "@dougbot/client/lib/scopes";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import {
+  Alert,
   Button,
   Card,
   CardHeader,
@@ -92,7 +93,7 @@ import { useAgentsAccess } from "@/hooks/useAgentsAccess";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useFocusHome } from "@/hooks/useFocusHome";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
-import { takesConnectorReturn } from "@/lib/desktop";
+import { oauthReturnPath, takesConnectorReturn } from "@/lib/desktop";
 import { navigateAway } from "@/lib/navigate";
 import { useToast } from "@/lib/toast";
 
@@ -148,7 +149,7 @@ export function ConnectorsSection({
   const toast = useToast();
   const mailProviders = useMailProviders(org.id);
   const mailAccounts = useMailAccounts(org.id, true, others);
-  const { connectComposio } = useMailAction(org.id);
+  const { connectComposio, startGoogle, migrateGoogle } = useMailAction(org.id);
   const [mailFlow, setMailFlow] = useState<MailFlowState | null>(null);
   const [reconnecting, setReconnecting] = useState<MailAccount | null>(null);
   const [addressesOf, setAddressesOf] = useState<MailAccount | null>(null);
@@ -160,8 +161,16 @@ export function ConnectorsSection({
   const [scopingDb, setScopingDb] = useState<DatabaseConnection | null>(null);
   const [removingDb, setRemovingDb] = useState<DatabaseConnection | null>(null);
   const reconnect = (account: MailAccount) => {
-    // Gmail/Outlook sign in again on the provider's page; the rest take a new app password or API key.
-    if (account.via === "composio" && (account.provider === "gmail" || account.provider === "outlook")) {
+    // Native Google and Composio Gmail/Outlook sign in again on the provider's page; IMAP takes an app password.
+    if (account.via === "google") {
+      startGoogle.mutate(
+        {
+          personal: Boolean(account.ownerUserId) || undefined,
+          returnTo: oauthReturnPath(`/org/${org.id}/settings/connectors`),
+        },
+        { onSuccess: (started) => navigateAway(started.authorizeUrl) },
+      );
+    } else if (account.via === "composio" && (account.provider === "gmail" || account.provider === "outlook")) {
       connectComposio.mutate(
         { provider: account.provider, accountId: account.id, desktop: takesConnectorReturn() },
         { onSuccess: (started) => navigateAway(started.redirectUrl) },
@@ -207,6 +216,23 @@ export function ConnectorsSection({
   const mcps = items.filter(isMcpItem);
   const agentList = agents.data ?? [];
   const access = useAgentsAccess(agentList, everything.length > 0);
+  const googleDef = defs.find((d) => d.id === "google-workspace" && d.available);
+  const composioGmail = listedMail.filter((a) => a.via === "composio" && a.provider === "gmail");
+  const composioGoogleApps = apps.filter(
+    (a) => a.viaComposio && ["drive", "google-docs", "google-sheets", "google-calendar"].includes(a.def?.id ?? ""),
+  );
+  const nativeGoogleMailConns = everything.filter(
+    (i) =>
+      ownerScopeOf(i, me.user.id) !== "others" &&
+      i.def?.id === "google-workspace" &&
+      (i.grantedBundles?.includes("gmail") ?? false),
+  );
+  const migratableMail = composioGmail.find(() => nativeGoogleMailConns.length > 0);
+  const migratableConn = migratableMail
+    ? (nativeGoogleMailConns.find(
+        (c) => c.account && migratableMail.address && c.account.toLowerCase() === migratableMail.address.toLowerCase(),
+      ) ?? (nativeGoogleMailConns.length === 1 ? nativeGoogleMailConns[0] : undefined))
+    : undefined;
   const using = (item: ConnectedItem) =>
     ownerScopeOf(item, me.user.id) === "others"
       ? agentList.filter((a) => item.agentIds.includes(a.id))
@@ -380,6 +406,35 @@ export function ConnectorsSection({
         )}
         {personal && loaded && !noneYet && apps.length === 0 && (
           <p className="small muted">{t("connectors.personal.noApps")}</p>
+        )}
+        {googleDef && (composioGmail.length > 0 || composioGoogleApps.length > 0) && (
+          <Alert tone="neutral" icon="refresh">
+            <span>
+              <strong>{t("connectors.googleMigration.title")}.</strong> {t("connectors.googleMigration.description")}
+            </span>{" "}
+            {migratableMail && migratableConn ? (
+              <Button
+                size="sm"
+                disabled={migrateGoogle.isPending}
+                loading={migrateGoogle.isPending}
+                onClick={() =>
+                  migrateGoogle.mutate(
+                    { accountId: migratableMail.id, connectionId: migratableConn.id },
+                    {
+                      onSuccess: () => toast.show(t("connectors.googleMigration.done")),
+                      onError: (e) => toast.show(errorText(t, e, i18n.language), "error"),
+                    },
+                  )
+                }
+              >
+                {t("connectors.googleMigration.action")}
+              </Button>
+            ) : mayAdd ? (
+              <Button size="sm" onClick={() => setFlow({ step: 0, def: googleDef, personal })}>
+                {t("connectors.connectName", { name: googleDef.label })}
+              </Button>
+            ) : null}
+          </Alert>
         )}
         {apps.length + listedMail.length + dbList.length > 0 && (
           <List className="connected-list" aria-label={t("connectors.connectedList")}>

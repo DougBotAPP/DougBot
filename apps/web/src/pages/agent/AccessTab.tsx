@@ -1,12 +1,26 @@
-import { useAgentAccess, useAgentSkills, useCatalog, useTakeConnectionOffAgent } from "@dougbot/client";
-import { type AccessResource, asksAt, LEVELS, type Level } from "@dougbot/client/lib/access-levels";
+import { keys, useAgentAccess, useAgentSkills, useCatalog, useTakeConnectionOffAgent } from "@dougbot/client";
+import { type AccessResource, asksAt, inputFromAccess, LEVELS, type Level } from "@dougbot/client/lib/access-levels";
 import { errorText } from "@dougbot/client/lib/errors";
 import { can as orgCan } from "@dougbot/client/lib/permissions";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { Button, Card, Chip, EmptyState, Icon, Menu, MenuItem, SearchField, Segmented, Toolbar } from "@dougbot/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  Chip,
+  EmptyState,
+  Icon,
+  Menu,
+  MenuItem,
+  SearchField,
+  Segmented,
+  Toolbar,
+} from "@dougbot/ui";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/context";
 import {
   LevelRow,
   levelText,
@@ -113,6 +127,8 @@ export function AccessTab({ part = "all" }: { part?: "all" | "basic" | "advanced
               <ReposBlock />
               <MergeReposBlock />
             </>
+          ) : r.kind === "connector" && r.connector === "google-workspace" && r.connectionId ? (
+            <GoogleGmailAccessBlock connectionId={r.connectionId} editable={editable} />
           ) : undefined
         }
       />
@@ -392,4 +408,87 @@ function OthersPersonalRows({
       </li>
     );
   });
+}
+
+/**
+ * Separate Gmail toggle for a native `google-workspace` connection: Gmail scopes are private by default and stay
+ * independent of the connector's Calendar/Drive level.
+ */
+function GoogleGmailAccessBlock({ connectionId, editable }: { connectionId: string; editable: boolean }) {
+  const { t, i18n } = useTranslation();
+  const { org, me } = useOrg();
+  const { agent } = useAgentEdit();
+  const api = useApi();
+  const qc = useQueryClient();
+  const access = useAgentAccess(org.id, agent.id);
+  const branch = access.data?.connectors.find((c) => c.connectionId === connectionId);
+  const hasRead = branch?.scopes.some((s) => s.scope === "google-workspace:gmail.read") ?? false;
+  const hasWrite = branch?.scopes.some((s) => s.scope === "google-workspace:gmail.write") ?? false;
+  const isOwner = !branch?.ownerUserId || branch.ownerUserId === me.user.id;
+  const readGranted = branch?.scopes.find((s) => s.scope === "google-workspace:gmail.read")?.state === "granted";
+  const writeGranted = branch?.scopes.find((s) => s.scope === "google-workspace:gmail.write")?.state === "granted";
+  const current: "none" | "read" | "write" = writeGranted ? "write" : readGranted ? "read" : "none";
+
+  const save = useMutation({
+    mutationFn: async (nextLevel: "none" | "read" | "write") => {
+      if (!access.data) throw new Error("unavailable");
+      const raw = await api.scopes.get(org.id, agent.id);
+      const next = inputFromAccess(access.data, raw);
+      const isGmailTool = (name: string) => /^google_(?:\d+_)?gmail_/.test(name);
+      next.scopes = next.scopes.filter(
+        (s) =>
+          !(
+            s.connectionId === connectionId &&
+            (s.scope === "google-workspace:gmail.read" || s.scope === "google-workspace:gmail.write")
+          ),
+      );
+      next.tools.allow = next.tools.allow.filter((x) => !(x.connectionId === connectionId && isGmailTool(x.name)));
+      next.tools.deny = next.tools.deny.filter((x) => !(x.connectionId === connectionId && isGmailTool(x.name)));
+      if ((nextLevel === "read" || nextLevel === "write") && hasRead) {
+        next.scopes.push({ connectionId, scope: "google-workspace:gmail.read" });
+      }
+      if (nextLevel === "write" && hasWrite) {
+        next.scopes.push({ connectionId, scope: "google-workspace:gmail.write" });
+      }
+      return api.access.set(org.id, agent.id, next);
+    },
+    onSuccess: (updated) => {
+      qc.setQueryData(keys.agentAccess(org.id, agent.id), updated);
+      void qc.invalidateQueries({ queryKey: keys.agentAccess(org.id, agent.id) });
+      void qc.invalidateQueries({ queryKey: keys.access(org.id) });
+      void qc.invalidateQueries({ queryKey: keys.scopes(org.id, agent.id) });
+    },
+    meta: { silent: true },
+  });
+
+  if (!hasRead && !hasWrite) return null;
+
+  return (
+    <div className="agp-gmail">
+      <div className="level-row__main">
+        <div className="level-row__text">
+          <span className="small">{t("connectors.googleGmailAccess.title")}</span>
+          <p className="small muted">
+            {isOwner ? t("connectors.googleGmailAccess.hint") : t("connectors.googleGmailAccess.onlyOwner")}
+          </p>
+        </div>
+        <Segmented
+          size="sm"
+          label={t("connectors.googleGmailAccess.title")}
+          value={current}
+          disabled={!editable || !isOwner || save.isPending}
+          onValueChange={(next) => {
+            if (next === current) return;
+            save.mutate(next);
+          }}
+          options={[
+            { value: "none", label: t("connectors.googleGmailAccess.none") },
+            ...(hasRead ? [{ value: "read" as const, label: t("connectors.googleGmailAccess.read") }] : []),
+            ...(hasWrite ? [{ value: "write" as const, label: t("connectors.googleGmailAccess.write") }] : []),
+          ]}
+        />
+      </div>
+      {save.isError && <Alert>{errorText(t, save.error, i18n.language)}</Alert>}
+    </div>
+  );
 }

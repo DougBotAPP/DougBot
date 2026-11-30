@@ -1396,7 +1396,11 @@ export interface ApiClient {
       input: { connector: string; apiKey: string; label?: string; personal?: boolean },
     ): Promise<Connection>;
     /** Returns the provider URL to open; the server redirects back to `returnTo`. `personal`: the person's own. */
-    startOAuth(orgId: string, connector: string, input: { returnTo: string; personal?: boolean }): Promise<string>;
+    startOAuth(
+      orgId: string,
+      connector: string,
+      input: { returnTo: string; personal?: boolean; bundles?: string[] },
+    ): Promise<string>;
     /** The workspace's Composio calls this month and its cap (any member). */
     composioUsage(orgId: string): Promise<ComposioUsage>;
     /**
@@ -2588,6 +2592,10 @@ export interface ApiClient {
       orgId: string,
       input: { provider: "gmail" | "outlook"; label?: string; accountId?: string; desktop?: boolean },
     ): Promise<{ accountId: string; redirectUrl: string }>;
+    /** Direct Google Workspace OAuth for Gmail (`via: "google"`). */
+    startGoogle?(orgId: string, input?: { personal?: boolean; returnTo?: string }): Promise<{ authorizeUrl: string }>;
+    /** Migrates a Composio Gmail mailbox to a connected native Google Workspace connection. */
+    migrateGoogle?(orgId: string, accountId: string, connectionId: string): Promise<MailAccount>;
     /** A new name, actions, other addresses and the default From, or a new app password (reconnects an IMAP mailbox). */
     update(orgId: string, accountId: string, input: MailAccountUpdate): Promise<MailAccount>;
     /** Addresses the mailbox has sent from (its sent folder), offered as its other addresses. */
