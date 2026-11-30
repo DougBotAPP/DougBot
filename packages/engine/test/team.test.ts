@@ -8,15 +8,21 @@ import {
   createAgent,
   createAgentGroup,
   createCredential,
+  createFindAgentToolSource,
   drainOutbox,
   enableCaches,
+  enqueue,
+  FIND_AGENT_TOOL,
   forgetTeam,
+  INBOX_JOB,
   insertMessage,
+  loadDelegatorAgentStats,
   type MachineStatus,
   NO_PERSON,
   postPersonMessage,
   rosterScopeNames,
   setAgentAudience,
+  startOrJoinRun,
   summarizeScopes,
   teamPrompt,
   teamStatus,
@@ -349,4 +355,132 @@ test("the roster reads a computer once, however many agents share it", async () 
   } finally {
     enableCaches(false);
   }
+});
+
+test("find_agent and loadDelegatorAgentStats expose working/queued/ready status, queuedMessages, turnStartedAt, waitingFor, and lastActivityAt (ADR doug-0090)", async () => {
+  f = await setup({ askAgent: true, reply: () => ({ chunks: ["ok"] }) });
+  const infra = await addAgent("Infra", "infra", "Infrastructure");
+  const ops = await addAgent("Ops", "ops", "Operations");
+  const qa = await addAgent("QA", "qa", "Quality");
+
+  // 1. Infra: working on a running turn with 2 pending messages + 1 parked task_limit wake.
+  const m1 = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "person", userId: f.owner.id },
+    body: "@infra check deploy",
+  });
+  const mExtra1 = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "person", userId: f.owner.id },
+    body: "extra 1",
+  });
+  const mExtra2 = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "person", userId: f.owner.id },
+    body: "extra 2",
+  });
+  const sInfra = await startOrJoinRun(f.db, m1, infra.id, "mention");
+  const infraRunId = sInfra && "created" in sInfra ? sInfra.created.id : "";
+  const startedAt = new Date("2026-11-29T10:00:00.000Z");
+  await f.db
+    .update(schema.agentRuns)
+    .set({
+      status: "running",
+      startedAt,
+      workingSince: startedAt,
+      pendingMessageIds: [mExtra1.id],
+      afterMessageIds: [mExtra2.id],
+    })
+    .where(eq(schema.agentRuns.id, infraRunId));
+  await enqueue(f.db, {
+    orgId: f.org.id,
+    kind: INBOX_JOB,
+    payload: { messageId: mExtra2.id, agentId: infra.id, trigger: "dm", look: 1, parkReason: "task_limit" },
+    dedupeKey: `inbox:${infra.id}:parked`,
+  });
+
+  // 2. Ops: waiting_approval + a queued run -> status "queued", waitingFor ["approval"].
+  const mOps1 = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "person", userId: f.owner.id },
+    body: "@ops run migration",
+  });
+  const sOps1 = await startOrJoinRun(f.db, mOps1, ops.id, "mention");
+  const opsRun1Id = sOps1 && "created" in sOps1 ? sOps1.created.id : "";
+  await f.db.update(schema.agentRuns).set({ status: "waiting_approval" }).where(eq(schema.agentRuns.id, opsRun1Id));
+  const mOps2 = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "person", userId: f.owner.id },
+    body: "@ops second task",
+  });
+  await startOrJoinRun(f.db, mOps2, ops.id, "mention", { alongside: true });
+
+  // 3. QA: idle -> status "ready", queuedMessages 0, turnStartedAt null, waitingFor [].
+  const stats = await loadDelegatorAgentStats(f.db, f.org.id, [infra.id, ops.id, qa.id]);
+  expect(stats.get(infra.id)).toMatchObject({
+    status: "working",
+    queuedMessages: 3, // 1 pending + 1 after + 1 parked INBOX_JOB
+    turnStartedAt: startedAt.toISOString(),
+    waitingFor: ["task_limit"],
+  });
+  expect(stats.get(infra.id)?.lastActivityAt).toBeTruthy();
+
+  expect(stats.get(ops.id)).toMatchObject({
+    status: "queued",
+    queuedMessages: 1,
+    turnStartedAt: null,
+    waitingFor: ["approval"],
+  });
+
+  expect(stats.get(qa.id)).toEqual({
+    agentId: qa.id,
+    status: "ready",
+    queuedMessages: 0,
+    turnStartedAt: null,
+    waitingFor: [],
+    lastActivityAt: null,
+  });
+
+  // Verify find_agent returns both text and structured `data.agents`.
+  const callerMsg = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "person", userId: f.owner.id },
+    body: "@dev who is free?",
+  });
+  const callerStart = await startOrJoinRun(f.db, callerMsg, f.agent.id, "mention");
+  const callerRunId = callerStart && "created" in callerStart ? callerStart.created.id : "";
+  const ctx = {
+    db: f.db,
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    runId: callerRunId,
+    channelId: f.general.id,
+    threadRootId: callerMsg.id,
+    triggerMessageId: callerMsg.id,
+  };
+  const findTool = (await createFindAgentToolSource().tools(ctx)).find((t) => t.name === FIND_AGENT_TOOL);
+  if (!findTool) throw new Error("expected find_agent tool");
+  const out = await findTool.execute({}, ctx);
+  expect(out.content).toContain("State: working, queued: 3");
+  expect(out.content).toContain("waiting: task_limit");
+  expect(out.content).toContain("State: queued, queued: 1, waiting: approval");
+  expect(out.content).toContain("State: ready");
+  const dataAgents = (out.data as { agents?: Array<{ handle: string; status: string; queuedMessages: number }> })
+    ?.agents;
+  expect(dataAgents?.find((a) => a.handle === "infra")).toMatchObject({
+    status: "working",
+    queuedMessages: 3,
+    waitingFor: ["task_limit"],
+  });
+  expect(dataAgents?.find((a) => a.handle === "qa")).toMatchObject({
+    status: "ready",
+    queuedMessages: 0,
+    waitingFor: [],
+  });
 });

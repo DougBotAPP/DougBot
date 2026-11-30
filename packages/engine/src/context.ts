@@ -28,7 +28,7 @@ import { isSandboxedBrain } from "./brains/types";
 import { caches } from "./cache";
 import { summarizeScopes } from "./capabilities";
 import { peopleAllIn } from "./channels";
-import { consultationOrigin, type HandOff, handOffsFrom } from "./consultations";
+import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
@@ -578,6 +578,8 @@ export interface RunContext {
   stats: { historyMessages: number; systemChars: number; truncated: boolean; firstShownAt: Date | null };
   /** The issue this run works on: its thread is this agent's work on it, or its trigger starts that work. */
   issueId: string | null;
+  /** Non-synthetic answered consultations drained directly into this person-triggered turn (ADR doug-0090). */
+  drainedConsultationIds?: string[];
   /**
    * What a computer brain's system prompt holds that only a setting changes (the org's context, the agent's
    * name, role and instructions, the team's roster and its skills): kept for backward-compatible pre-deploy lookups.
@@ -1158,6 +1160,7 @@ export async function buildRunContext(
   // Most stable first, so prompt-cache prefixes are shared: the rules are the same for every agent with the same
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
   // the agent's block per agent.
+  let drainedConsultationIds: string[] = [];
   const system: ContextBlock[] = [
     {
       text: [
@@ -1379,13 +1382,15 @@ export async function buildRunContext(
           ? [
               "# Where you are",
               `A private conversation between agents: ${memberList}. Another agent asked you something (\`ask_agent\`) or handed you work or news (\`tell_agent\`) ${behindName ? `for ${behindName}` : "on its own, for no person"}. Your last message is your answer: it goes back up to that agent, and on to ${behindName ?? "the people"}. No person reads this conversation. Don't also answer where ${behindName ?? "they"} asked, and never ask another agent to pass something on to a person.${asksBehind ? ` When ${behindName} should hear something from you directly, \`send_dm\` reaches them, even unasked.` : ""} You see only the exchanges here made for ${behindName ?? "no person"}.`,
-              "- A question: answer it directly and completely with your own knowledge and tools, as one agent briefing another (facts, values, steps; no greetings).",
-              "- Work: do all of it now with your tools and check that it worked, then answer with what came of it: what you did, where it is, what is left and why.",
+              "- Always reply explicitly using this compact structure (no greetings or filler):\n  Status: done | partial | blocked\n  Result: <concrete outcome, facts, values, or what you did>\n  Evidence: <file, test, command, link, or none>\n  Unblock: <the one concrete action that unblocks the task> (required when Status: blocked or waiting on a person)",
+              "- A question: answer it directly and completely with your own knowledge and tools, as one agent briefing another.",
+              "- Work: do all of it now with your tools and check that it worked, then report the outcome in Status / Result / Evidence (and Unblock if blocked).",
+              "- Never hand the task back to the colleague who sent it to you, and never send a bare acknowledgement or thanks back in a loop; reply only with a concrete outcome, unblocking info, or a new requested action.",
               "- A part only another agent can do: hand it on yourself (tell_agent) and end your turn saying what you handed on. What comes of it goes back with your answer. News for an agent outside this request goes with `heads_up: true`: your answer then neither waits for it nor carries its reply.",
               "- News that something will come from someone else: don't look for it now and don't report it missing; answer in one line that you'll take it when it comes.",
               behindName
-                ? `- Before saying something is missing (a destination, an approval), check your rules and your conversations with ${behindName} (\`search_context\`). Still missing: ${asksBehind ? `ask ${behindName} with \`ask_user\`, saying` : "say in your answer"} exactly what; never ask the other agent back or blame it.`
-                : "- Don't ask the other agent questions back: if something is missing, say what in your answer.",
+                ? `- Before saying something is missing (a destination, an approval), check your rules and your conversations with ${behindName} (\`search_context\`). Still missing: ${asksBehind ? `ask ${behindName} with \`ask_user\`, saying` : "report Status: blocked with an explicit Unblock: line saying"} exactly what; never hand the task back to the other agent or blame it.`
+                : "- Don't hand the task back or ask the other agent questions back: if something is missing, report Status: blocked with a single concrete Unblock: line.",
               behindName
                 ? "You act for the person behind the request: tools that need a person's request (routines, reminders) accept it, within your own permissions. What asks a person's approval still does, unless a rule they gave you allows it."
                 : "Nobody is behind it: do it as yourself, within your own permissions; what needs a person's request (routines, reminders) is refused, and what asks a person's approval still does, unless a rule under # Rules people gave you allows it.",
@@ -1419,9 +1424,26 @@ export async function buildRunContext(
     ...(waitingOnThem ? await waitingOnThem.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
     ...(parkedHere ? await parkedHere.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
     ...(handOffs
-      ? await handOffs.then((rows) => {
-          const text = rows && handOffsBlock(rows, zone, new Date(), personal);
-          return text ? [{ turn: true, found: true, text }] : [];
+      ? await handOffs.then(async (rows) => {
+          if (!rows || rows.length === 0) return [];
+          const blocks: ContextBlock[] = [];
+          let adjusted = rows;
+          if (
+            trigger.authorType === "person" &&
+            rows.some((r) => r.status !== "open" && r.reportedAt === null && r.expectsReply !== false)
+          ) {
+            const drained = await flushReadyHandOffsForPersonTurn(db, run).catch(() => null);
+            if (drained) {
+              blocks.push({ turn: true, found: true, text: drained.text });
+              const ids = new Set(drained.consultationIds);
+              const now = new Date();
+              adjusted = rows.map((r) => (ids.has(r.id) ? { ...r, reportedAt: now } : r));
+              drainedConsultationIds = drained.realConsultationIds;
+            }
+          }
+          const text = handOffsBlock(adjusted, zone, new Date(), personal);
+          if (text) blocks.push({ turn: true, found: true, text });
+          return blocks;
         })
       : []),
   ];
@@ -1472,6 +1494,7 @@ export async function buildRunContext(
     // Permanent standing rules/context/agent block only (excludes volatile teamMemory, teamRows, options.skills).
     standingPrompt: system.slice(0, 3).map((b) => b.text),
     personal,
+    ...(drainedConsultationIds.length > 0 ? { drainedConsultationIds } : {}),
   };
 }
 

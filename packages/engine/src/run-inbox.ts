@@ -542,9 +542,14 @@ async function handOn(
 ): Promise<{ runId: string; messageIds: string[] } | null> {
   const ids = taken.filter((id) => !options.exclude?.includes(id));
   if (ids.length === 0) return null;
-  // An archived (or deleted) agent answers nobody: a run of its own would only fail, so what it was sent is dropped.
+  // An archived (or deleted) agent answers nobody: a run of its own would only fail, so what it was sent is dropped,
+  // and any open consultation waiting on those messages closes immediately with a structured failure note (ADR doug-0090).
   const [agent] = await db.select({ archivedAt: agents.archivedAt }).from(agents).where(eq(agents.id, run.agentId));
-  if (!agent || agent.archivedAt) return null;
+  if (!agent || agent.archivedAt) {
+    const { failDroppedConsultations } = await import("./consultations");
+    await failDroppedConsultations({ db, pubsub }, run.orgId, ids, "agent_archived").catch(() => {});
+    return null;
+  }
   const [channel] = await db
     .select({ kind: channels.kind, dmKey: channels.dmKey })
     .from(channels)
@@ -569,6 +574,7 @@ async function handOn(
     callers.at(-1);
   if (!last) return null;
   const trigger = await triggerFor(db, run, last);
+  const droppedIds: string[] = [];
   const started = await db.transaction(async (tx) => {
     // A question or note from another agent is answered by the run that has it now (ADR 0095).
     const adopt = (runId: string, messageIds: string[]) =>
@@ -594,6 +600,7 @@ async function handOn(
       if (!(await mayJoin(tx, m, taker))) {
         const own = await startOrJoinRun(tx, m, run.agentId, await triggerFor(tx, run, m));
         if (own) await adopt("created" in own ? own.created.id : own.joined, [m.id]);
+        else droppedIds.push(m.id);
         continue;
       }
       // Joined a run that already read its context: the rest go to it too (a new run reads them in the conversation).
@@ -603,7 +610,20 @@ async function handOn(
     await adopt(taker, taken);
     return out;
   });
-  if (!started) return null;
+  if (!started) {
+    const { failDroppedConsultations } = await import("./consultations");
+    await failDroppedConsultations(
+      { db, pubsub },
+      run.orgId,
+      rows.map((m) => m.id),
+      "could_not_start",
+    ).catch(() => {});
+    return null;
+  }
+  if (droppedIds.length > 0) {
+    const { failDroppedConsultations } = await import("./consultations");
+    await failDroppedConsultations({ db, pubsub }, run.orgId, droppedIds, "could_not_start").catch(() => {});
+  }
   const newRunId = "created" in started ? started.created.id : started.joined;
   const messageIds = rows.map((m) => m.id);
   await addRunStep(db, run, "context", {

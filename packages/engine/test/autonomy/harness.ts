@@ -78,6 +78,8 @@ export interface JudgeTable {
   stuck?: number;
   /** `note_reply`: whether a note's reply matters to its sender (default 0.9). */
   noteReply?: number;
+  /** `question_ack`: probability a question's reply is only a bare acknowledgement with no substance (default 0.05). */
+  questionAck?: number;
   /** `ask_check`: what an `ask_user` question asks for (default: something only a person can give); "fail" errors. */
   ask?: (state: Record<string, unknown>) => "findable" | "secret" | "person" | "none" | "fail";
   /** `alert_triage` (ADR 0131 §5): whether an unrequested item is work now or noise for the digest (default work). */
@@ -201,6 +203,8 @@ export async function world(options: WorldOptions) {
       case "note_reply":
       case "note_reply_matters":
         return table.noteReply ?? 0.9;
+      case "question_ack":
+        return table.questionAck ?? 0.05;
       default:
         if (!INCIDENTAL.has(kind)) unknownJudgments.push(kind);
         return undefined;

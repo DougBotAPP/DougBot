@@ -67,7 +67,13 @@ export async function awaitedEvents(db: Executor, run: { id: string; orgId: stri
     })
     .from(agentConsultations)
     .innerJoin(agents, eq(agents.id, agentConsultations.targetAgentId))
-    .where(and(eq(agentConsultations.orgId, run.orgId), eq(agentConsultations.askerRunId, run.id)))
+    .where(
+      and(
+        eq(agentConsultations.orgId, run.orgId),
+        eq(agentConsultations.askerRunId, run.id),
+        eq(agentConsultations.expectsReply, true),
+      ),
+    )
     .orderBy(desc(agentConsultations.createdAt))
     .limit(20);
   const line = (r: (typeof rows)[number]) => ({

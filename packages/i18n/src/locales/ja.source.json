@@ -47143,6 +47143,9 @@
   "chat.work.step.tellingAgent": {
     "value": "Told another agent"
   },
+  "chat.work.step.interruptingAgent": {
+    "value": "Interrupted another agent"
+  },
   "chat.work.step.findingTools": {
     "value": "Looked for tools"
   },
@@ -47520,6 +47523,9 @@
   },
   "chat.activity.tellingAgent": {
     "value": "telling another agent"
+  },
+  "chat.activity.interruptingAgent": {
+    "value": "interrupting another agent"
   },
   "chat.activity.findingTools": {
     "value": "looking for tools"

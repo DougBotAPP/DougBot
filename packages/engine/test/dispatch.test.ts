@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { and, eq, schema } from "@dougbot/db";
 import {
+  AGENT_TASK_LIMIT_DEFAULT,
   createAgent,
   createAgentRuns,
+  deliverParked,
   dispatchMentions,
+  INBOX_JOB,
   insertMessage,
+  kickParkedWakes,
+  openAgentDm,
+  openDm,
   parseMentionHandles,
   postPersonMessage,
   startOrJoinRun,
@@ -242,5 +248,117 @@ describe("dispatchMentions", () => {
     );
     await f.db.update(schema.agents).set({ archivedAt: new Date() }).where(eq(schema.agents.id, f.agent.id));
     expect((await dispatchMentions(f.db, { orgId: f.org.id, messageId: message.id }, { maxHops: 3 })).runs).toEqual([]);
+  });
+
+  test("agents DM isolates distinct origin thread lanes without mixing pendingMessageIds (ADR doug-0090)", async () => {
+    const infra = await qa();
+    const t1 = await post("@dev thread 1");
+    const [r1] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, t1.id));
+    if (!r1) throw new Error("expected r1");
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, r1.id));
+    const t2 = await post("@dev thread 2");
+    const [r2] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, t2.id));
+    if (!r2) throw new Error("expected r2");
+    const dm = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
+
+    const askLane1 = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "agent", agentId: f.agent.id, runId: r1.id, hop: 1 },
+      body: "Check task for thread 1",
+      meta: { consultation: { id: Bun.randomUUIDv7(), laneKey: `${f.general.id}:${t1.id}` } },
+    });
+    const askLane2 = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "agent", agentId: f.agent.id, runId: r2.id, hop: 1 },
+      body: "Check task for thread 2",
+      meta: { consultation: { id: Bun.randomUUIDv7(), laneKey: `${f.general.id}:${t2.id}` } },
+    });
+    const followUpLane1 = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "agent", agentId: f.agent.id, runId: r1.id, hop: 1 },
+      body: "Extra detail for thread 1",
+      meta: { consultation: { id: Bun.randomUUIDv7(), laneKey: `${f.general.id}:${t1.id}` } },
+    });
+
+    const s1 = await startOrJoinRun(f.db, askLane1, infra.id, "dm");
+    const s2 = await startOrJoinRun(f.db, askLane2, infra.id, "dm");
+    const s1Follow = await startOrJoinRun(f.db, followUpLane1, infra.id, "dm");
+
+    expect(s1 && "created" in s1).toBe(true);
+    expect(s2 && "created" in s2).toBe(true);
+    const run1Id = s1 && "created" in s1 ? s1.created.id : "";
+    const run2Id = s2 && "created" in s2 ? s2.created.id : "";
+    expect(run1Id).not.toBe(run2Id);
+    // Same-lane follow-up joins lane 1 cleanly; lane 2 stays separate.
+    expect(s1Follow).toEqual({ joined: run1Id });
+    const [lane1Row] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, run1Id));
+    const [lane2Row] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, run2Id));
+    expect(lane1Row?.pendingMessageIds).toEqual([followUpLane1.id]);
+    expect(lane2Row?.pendingMessageIds).toEqual([]);
+  });
+
+  test("per-agent task_limit parks overflow delegations in INBOX_JOB, exempts main person DM, and wakes when a slot frees", async () => {
+    expect(AGENT_TASK_LIMIT_DEFAULT).toBe(4);
+    const infra = await qa();
+    await f.db.update(schema.agents).set({ taskLimit: 2 }).where(eq(schema.agents.id, infra.id));
+    const dm = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
+
+    const makeAsk = async (n: number) => {
+      const m = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: dm.id,
+        author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+        body: `Task ${n}`,
+        meta: { consultation: { id: Bun.randomUUIDv7(), laneKey: `lane:${n}` } },
+      });
+      return { m, res: await startOrJoinRun(f.db, m, infra.id, "dm") };
+    };
+
+    const a1 = await makeAsk(1);
+    const a2 = await makeAsk(2);
+    const a3 = await makeAsk(3);
+
+    expect(a1.res && "created" in a1.res).toBe(true);
+    expect(a2.res && "created" in a2.res).toBe(true);
+    // 3rd delegation exceeds taskLimit=2 -> parked in outbox with parkReason: "task_limit".
+    expect(a3.res).toBeNull();
+    const parked = await f.db
+      .select()
+      .from(schema.outbox)
+      .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, INBOX_JOB)));
+    expect(parked).toHaveLength(1);
+    expect(parked[0]?.payload).toMatchObject({ messageId: a3.m.id, agentId: infra.id, parkReason: "task_limit" });
+
+    // Main person DM bypasses task_limit even while all 2 slots are full!
+    const personDm = await openDm(f.db, f.owner.id, f.org.id, { agentId: infra.id });
+    const personMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: personDm.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "Direct urgent ping",
+    });
+    const personStart = await startOrJoinRun(f.db, personMsg, infra.id, "dm");
+    expect(personStart && "created" in personStart).toBe(true);
+
+    // Pausing one delegation on `waiting_approval` frees a slot; kickParkedWakes + deliverParked starts the 3rd!
+    const run1Id = a1.res && "created" in a1.res ? a1.res.created.id : "";
+    await f.db.update(schema.agentRuns).set({ status: "waiting_approval" }).where(eq(schema.agentRuns.id, run1Id));
+    await kickParkedWakes(f.db, f.org.id, infra.id);
+    const parkedJob = parked[0];
+    if (!parkedJob) throw new Error("expected parked job");
+    const [kicked] = await f.db.select().from(schema.outbox).where(eq(schema.outbox.id, parkedJob.id));
+    expect(kicked?.nextAttemptAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+
+    await deliverParked(f.db, f.org.id, {
+      messageId: a3.m.id,
+      agentId: infra.id,
+      trigger: "dm",
+      look: 1,
+    });
+    const [started3] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, a3.m.id));
+    expect(started3?.status).toBe("queued");
   });
 });
