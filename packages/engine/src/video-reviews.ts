@@ -20,8 +20,10 @@ import { requireChannelAccess } from "./channels";
 import {
   afterApproveOf,
   attachApprovedCoverToVideo,
+  attachCoverToPendingVideoReview,
   cardCaptionOf,
   designDeliverSkipReason,
+  inspectDesignDelivery,
   queueDesignDelivery,
 } from "./design-delivery";
 import { decidePersonVideo, POST_CAPTION_CHARS } from "./editor-delivery";
@@ -1155,9 +1157,15 @@ export interface DesignDecisionFacts {
   editedBy: string | null;
   /**
    * The portal's client and what an approval means for it, when known: the server sends the slides itself
-   * (`delivered`), or the agent does, when the version has no pictures (made by hand).
+   * (`delivered`), holds a reel cover on its card while waiting for the video (`waitingForVideo`), or the agent
+   * sends when the version has no pictures (made by hand).
    */
-  portal?: { client: string; afterApprove: "portal" | "direct"; delivered: boolean } | null;
+  portal?: {
+    client: string;
+    afterApprove: "portal" | "direct";
+    delivered: boolean;
+    waitingForVideo?: boolean;
+  } | null;
   /** True when the design piece is a cover for a video/reel post and must stay on the card instead of uploading alone. */
   coverForVideo?: boolean;
 }
@@ -1203,11 +1211,13 @@ export function decisionMessage(input: {
         : `para a aprovação do cliente`;
     lines.push(
       "",
-      portal.delivered
-        ? `O DougBot já está subindo esta versão ao portal (${portal.client}), ${where}. Não suba você nem agende (agendar é só da equipe, no Portal): o resultado aparece nesta conversa.`
-        : `Esta versão não tem as lâminas em imagem: exporte os PNGs do HTML e suba ao portal (${portal.client}) com send_for_approval e review_id ${input.reviewId}, ${where}${
-            portal.afterApprove === "direct" ? " (sem data; agendar é só da equipe, no Portal)" : ""
-          }.`,
+      portal.waitingForVideo
+        ? `A capa foi aprovada e guardada no cartão (${portal.client}). Como o cartão ainda não tem vídeo, nada foi subido ao portal como imagem solta.`
+        : portal.delivered
+          ? `O DougBot já está subindo esta versão ao portal (${portal.client}), ${where}. Não suba você nem agende (agendar é só da equipe, no Portal): o resultado aparece nesta conversa.`
+          : `Esta versão não tem as lâminas em imagem: exporte os PNGs do HTML e suba ao portal (${portal.client}) com send_for_approval e review_id ${input.reviewId}, ${where}${
+              portal.afterApprove === "direct" ? " (sem data; agendar é só da equipe, no Portal)" : ""
+            }.`,
     );
   } else if (input.decision === "approve" && design?.coverForVideo) {
     lines.push(
@@ -1349,6 +1359,7 @@ export async function decideVideoReview(
   const message = cleanText(input.message ?? "");
   let design: DesignDecisionFacts | undefined;
   let designPages: { artifactId: string }[] = [];
+  let coverToAttach: { cardId: string | null; taskId: string | null; artifactId: string } | null = null;
   if (review.medium === "design") {
     const [v] = await deps.db
       .select({ source: videoReviewVersions.sourceArtifactId, editedBy: users.name })
@@ -1360,19 +1371,33 @@ export async function decideVideoReview(
       .from(videoReviewVersions)
       .where(and(eq(videoReviewVersions.reviewId, review.id), eq(videoReviewVersions.version, review.version)));
     designPages = pics?.pages ?? [];
-    const skip = review.portalClient
-      ? await designDeliverSkipReason(deps.db, deps.portal, review, designPages.length)
-      : null;
+    const pagesCount = designPages.length;
+    const skip = review.portalClient ? await designDeliverSkipReason(deps.db, deps.portal, review, pagesCount) : null;
     const afterApprove =
-      review.portalClient && !skip ? await afterApproveOf(deps.db, orgId, review.portalClient) : null;
+      review.portalClient && skip !== "already_sent" ? await afterApproveOf(deps.db, orgId, review.portalClient) : null;
+    const plan =
+      review.portalClient && afterApprove && deps.portal && pagesCount > 0
+        ? await inspectDesignDelivery({ db: deps.db, portal: deps.portal }, review, pagesCount)
+        : null;
+    // A reel cover whose card already has its approved video goes up as the whole reel (video + this cover).
+    const reelWithVideo = plan?.kind === "reel_with_video" && !plan.card?.item;
+    // Any other cover for a video post waits on its card for the video: never a standalone image.
+    const coverForVideo = !reelWithVideo && (skip === "video_post" || plan?.kind === "reel_cover_no_video");
+    if (coverForVideo && pagesCount === 1 && designPages[0]?.artifactId) {
+      coverToAttach = {
+        cardId: plan?.cardId ?? review.portalCard,
+        taskId: review.taskId,
+        artifactId: designPages[0].artifactId,
+      };
+    }
     design = {
       sourceArtifactId: v?.source ?? null,
       editedBy: v?.source ? (v.editedBy ?? null) : null,
-      ...(skip === "video_post" ? { coverForVideo: true } : {}),
+      ...(coverForVideo ? { coverForVideo: true } : {}),
       portal:
-        // No portal on this server, or a cover for a video/reel post: never auto-upload as a standalone image.
-        review.portalClient && afterApprove && deps.portal && !skip
-          ? { client: review.portalClient, afterApprove, delivered: designPages.length > 0 }
+        // No portal on this server, or a cover for a video/reel post waiting on its video: never a standalone image.
+        review.portalClient && afterApprove && deps.portal && !coverForVideo
+          ? { client: review.portalClient, afterApprove, delivered: pagesCount > 0 }
           : null,
     };
   }
@@ -1471,6 +1496,14 @@ export async function decideVideoReview(
     await putApprovedOnCard(deps, orgId, review.id, userId);
     if (review.medium === "design" && design?.coverForVideo && designPages.length === 1 && designPages[0]) {
       await attachApprovedCoverToVideo(deps.db, orgId, review, designPages[0].artifactId).catch(() => {});
+    }
+    if (coverToAttach) {
+      await attachCoverToPendingVideoReview(
+        deps.db,
+        orgId,
+        { cardId: coverToAttach.cardId, taskId: coverToAttach.taskId },
+        coverToAttach.artifactId,
+      ).catch(() => undefined);
     }
   }
   const [summary] = await summaries(deps.db, orgId, [review.id]);

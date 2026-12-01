@@ -22601,6 +22601,7 @@
       "confirm": "确认",
       "done": "已安排在 {{when}} 发布。",
       "past": "请选择一个还没过去的时间。",
+      "yours": "你的时间：{{when}}",
       "pending": "排期中…"
     },
     "approveForClient": {
@@ -22618,6 +22619,7 @@
       "type": "类型",
       "date": "日期",
       "time": "时间",
+      "zone": "时区",
       "owner": "负责人",
       "editor": "剪辑师",
       "note": "备注",

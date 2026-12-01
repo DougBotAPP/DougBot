@@ -732,6 +732,25 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "portal_cards_org_client" ON "portal_cards" ("org_id", "client", "order")`,
+  // Recoverable backup of card files: a card's files are never permanently dropped when removed, replaced or deleted.
+  `CREATE TABLE IF NOT EXISTS "portal_card_file_backups" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "client" text NOT NULL,
+    "card_id" text NOT NULL,
+    "card_title" text NOT NULL DEFAULT '',
+    "card_type" text NOT NULL DEFAULT 'image',
+    "card_snapshot" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "artifact_id" text NOT NULL,
+    "file_name" text NOT NULL DEFAULT '',
+    "blob_key" text,
+    "reason" text NOT NULL,
+    "by" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "restored_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_file_backups_org_card" ON "portal_card_file_backups" ("org_id", "card_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_file_backups_org_client" ON "portal_card_file_backups" ("org_id", "client", "created_at")`,
   `CREATE TABLE IF NOT EXISTS "portal_lists" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,

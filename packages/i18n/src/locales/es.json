@@ -23693,6 +23693,7 @@
       "confirm": "Confirmar",
       "done": "Liberada para {{when}}.",
       "past": "Elige una hora que aún no haya pasado.",
+      "yours": "Tu hora: {{when}}",
       "pending": "programando…"
     },
     "approveForClient": {
@@ -23710,6 +23711,7 @@
       "type": "Tipo",
       "date": "Fecha",
       "time": "Hora",
+      "zone": "Zona horaria",
       "owner": "Responsable",
       "editor": "Editor",
       "note": "Nota",

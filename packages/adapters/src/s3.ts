@@ -151,6 +151,8 @@ export function createS3BlobStore(
       payloadHash?: string;
       contentType?: string;
       timeoutMs?: number;
+      /** Caller-managed abort signal (used by `get` so header timeout and body download timeout are separate). */
+      signal?: AbortSignal;
       /** Extra request headers, signed on the request (S3's `Range`, for one). */
       headers?: Record<string, string>;
     } = {},
@@ -183,7 +185,7 @@ export function createS3BlobStore(
         headers: { ...sendHeaders, authorization },
         body: init.body,
         redirect: "manual",
-        signal: AbortSignal.timeout(init.timeoutMs ?? options.timeoutMs ?? 15_000),
+        signal: init.signal ?? AbortSignal.timeout(init.timeoutMs ?? options.timeoutMs ?? 15_000),
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -193,8 +195,8 @@ export function createS3BlobStore(
 
   const fail = async (res: Response) => s3Error(res.status, await res.text().catch(() => ""));
 
-  async function object(key: string, timeoutMs?: number) {
-    const res = await send("GET", key, { ...(timeoutMs ? { timeoutMs } : {}) });
+  async function object(key: string, timeoutMs?: number, signal?: AbortSignal) {
+    const res = await send("GET", key, { ...(timeoutMs ? { timeoutMs } : {}), ...(signal ? { signal } : {}) });
     if (res.status === 404) {
       const err = await fail(res);
       if (err.code === "not_found") return null;
@@ -220,12 +222,35 @@ export function createS3BlobStore(
       if (!res.ok) throw await fail(res);
     },
     async get(key) {
-      const res = await object(key);
-      if (!res) return null;
-      return {
-        body: new Uint8Array(await res.arrayBuffer()),
-        contentType: res.headers.get("content-type") ?? "application/octet-stream",
-      };
+      // Headers fail fast under the short request timeout; once headers arrive, reading a large body gets the full
+      // stream timeout so a 200+ MB video isn't aborted mid-download.
+      const headerMs = options.timeoutMs ?? 15_000;
+      const bodyMs = Math.max(headerMs, STREAM_TIMEOUT_MS);
+      const controller = new AbortController();
+      let timer = setTimeout(
+        () => controller.abort(new DOMException("The operation timed out.", "TimeoutError")),
+        headerMs,
+      );
+      try {
+        const res = await object(key, undefined, controller.signal);
+        if (!res) return null;
+        clearTimeout(timer);
+        timer = setTimeout(
+          () => controller.abort(new DOMException("The operation timed out.", "TimeoutError")),
+          bodyMs,
+        );
+        try {
+          return {
+            body: new Uint8Array(await res.arrayBuffer()),
+            contentType: res.headers.get("content-type") ?? "application/octet-stream",
+          };
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          throw new StorageError("network", `Could not read the stored object: ${reason}`);
+        }
+      } finally {
+        clearTimeout(timer);
+      }
     },
     async stream(key) {
       return (await object(key, STREAM_TIMEOUT_MS))?.body ?? null;

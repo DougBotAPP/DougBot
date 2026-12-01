@@ -23850,6 +23850,7 @@
       "confirm": "Conferma",
       "done": "Rilasciato per {{when}}.",
       "past": "Scegli un orario che non sia già passato.",
+      "yours": "La tua ora: {{when}}",
       "pending": "programmazione…"
     },
     "approveForClient": {
@@ -23867,6 +23868,7 @@
       "type": "Tipo",
       "date": "Data",
       "time": "Ora",
+      "zone": "Fuso orario",
       "owner": "Responsabile",
       "editor": "Editor",
       "note": "Nota",

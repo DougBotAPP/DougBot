@@ -23088,6 +23088,7 @@
       "confirm": "Bestätigen",
       "done": "Freigegeben für {{when}}.",
       "past": "Die Uhrzeit muss in der Zukunft liegen.",
+      "yours": "Deine Uhrzeit: {{when}}",
       "pending": "wird geplant…"
     },
     "approveForClient": {
@@ -23105,6 +23106,7 @@
       "type": "Typ",
       "date": "Datum",
       "time": "Uhrzeit",
+      "zone": "Zeitzone",
       "owner": "Verantwortlich",
       "editor": "Editor",
       "note": "Notiz",

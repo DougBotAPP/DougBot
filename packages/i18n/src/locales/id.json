@@ -22518,6 +22518,7 @@
       "confirm": "Konfirmasi",
       "done": "Dirilis untuk {{when}}.",
       "past": "Pilih jam yang belum lewat.",
+      "yours": "Waktu Anda: {{when}}",
       "pending": "menjadwalkan…"
     },
     "approveForClient": {
@@ -22535,6 +22536,7 @@
       "type": "Tipe",
       "date": "Tanggal",
       "time": "Jam",
+      "zone": "Zona waktu",
       "owner": "Penanggung jawab",
       "editor": "Editor",
       "note": "Catatan",
