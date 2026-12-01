@@ -10,7 +10,7 @@ import {
   TopProgress,
   useDelayed,
 } from "@dougbot/ui";
-import { notifyManager, useQueryClient } from "@tanstack/react-query";
+import { notifyManager, type Query, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -143,10 +143,22 @@ export function ErrorState({ error, onRetry }: { error?: unknown; onRetry?: () =
 }
 
 /**
- * A thin bar at the top of the page while cached data refreshes (queries
- * that already have data; polling and background queries opt out with
- * `meta: { quiet: true }`).
+ * Whether a query's refresh lights the bar: it already has data, it is no background query
+ * (`meta: { quiet: true }`), and nothing on screen polls it. A poll (`refetchInterval`) is the app keeping
+ * itself fresh, never something the person waits on, and the same query read again on an event (an agent's
+ * status, every run that starts or ends) is that same background: with many agents at work it kept the bar
+ * running without end.
  */
+export function refreshShows(q: Query): boolean {
+  if (q.state.fetchStatus !== "fetching" || q.state.data === undefined || q.meta?.quiet === true) return false;
+  return !q.observers.some((o) => {
+    const every = o.options.refetchInterval;
+    const ms = typeof every === "function" ? every(q as never) : every;
+    return typeof ms === "number" && ms > 0;
+  });
+}
+
+/** A thin bar at the top of the page while cached data the person waits on refreshes (`refreshShows`). */
 export function RefetchBar() {
   const { t } = useTranslation();
   const cache = useQueryClient().getQueryCache();
@@ -162,10 +174,6 @@ export function RefetchBar() {
     },
     [cache],
   );
-  const refreshing = useSyncExternalStore(subscribe, () =>
-    cache
-      .getAll()
-      .some((q) => q.state.fetchStatus === "fetching" && q.state.data !== undefined && q.meta?.quiet !== true),
-  );
+  const refreshing = useSyncExternalStore(subscribe, () => cache.getAll().some(refreshShows));
   return <TopProgress active={refreshing} label={t("common.refreshing")} />;
 }

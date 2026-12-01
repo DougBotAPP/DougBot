@@ -38,6 +38,10 @@ on:
         type: choice
         options: [all, macos+linux, macos, windows, linux]
         default: all
+      inspector:
+        description: "A test build with Safari's Web Inspector on (Cargo feature `inspector`); only with release = none"
+        type: boolean
+        default: false
 
 concurrency:
   group: desktop-${{ github.ref }}
@@ -62,6 +66,13 @@ jobs:
         with:
           fetch-depth: 0
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+
+      # An inspector build is for measuring on one Mac: never a version anyone updates to.
+      - name: Refuse an inspector build as a release
+        if: ${{ inputs.inspector && inputs.release != 'none' }}
+        run: |
+          echo "::error::The inspector build is a test build: run it with release = none"
+          exit 1
 
       # Before any build, so a failed bump costs no build minutes.
       - name: Bump the version, commit and tag
@@ -362,7 +373,9 @@ jobs:
         with:
           projectPath: apps/desktop
           tauriScript: bun run tauri
-          args: --target universal-apple-darwin --config src-tauri/tauri.native.conf.json
+          args: >-
+            --target universal-apple-darwin --config src-tauri/tauri.native.conf.json
+            ${{ inputs.inspector && '--features inspector' || '' }}
 
       # No Apple secrets: no APPLE_* variables at all (an empty one still counts as set for the bundler), and
       # no hardened runtime, which with an ad-hoc signature keeps WebKit's content process from starting.
@@ -378,6 +391,7 @@ jobs:
           args: >-
             --target universal-apple-darwin --config src-tauri/tauri.native.conf.json
             --config src-tauri/tauri.adhoc.conf.json
+            ${{ inputs.inspector && '--features inspector' || '' }}
 
       - name: Check the signature and the notarization
         shell: bash

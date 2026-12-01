@@ -55,6 +55,11 @@ objc2 = "0.6"
 # The window buttons placed again the moment AppKit moves them (main_window.rs `follow_lights`).
 block2 = "0.6"
 
+[features]
+# A test build of the Mac app with Safari's Web Inspector on, to measure where its time goes (desktop.yml's `inspector`
+# input, refused for a release): Tauri leaves the inspector to debug builds otherwise.
+inspector = ["tauri/devtools"]
+
 [profile.release]
 codegen-units = 1
 lto = true

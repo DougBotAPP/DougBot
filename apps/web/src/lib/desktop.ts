@@ -308,8 +308,24 @@ export function routeNewWindowLinks(): () => void {
 /** The app's Preferences tabs a page may open (`answerThisMac` in apps/desktop control/this-mac.ts). */
 export type PrefsTab = "folders" | "tools" | "updates" | "servers";
 
+/**
+ * How long a read of the app may take (`status`, `workspaces`). The app's own waits end sooner (10 s for its server
+ * here, 10 s per other server); one that never answers (the menu bar's popover not loaded yet) would otherwise leave
+ * its query fetching for good, polled again every minute behind it. Only reads: an action is never given up on.
+ */
+export const THIS_MAC_READ_MS = 30_000;
+
+/** A read of the app that fails after `ms` instead of waiting forever. */
+export function readWithin<T>(read: Promise<T>, ms = THIS_MAC_READ_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("this_mac_timeout")), ms);
+  });
+  return Promise.race([read, late]).finally(() => clearTimeout(timer));
+}
+
 export const thisMac = {
-  status: () => invoke<ThisMacStatus>({ kind: "status" }),
+  status: () => readWithin(invoke<ThisMacStatus>({ kind: "status" })),
   /**
    * The runner's code for the site to confirm; null when this computer is already in `orgId`. `orgName` is
    * what the app's own dialog names (display only).
@@ -365,7 +381,8 @@ export const thisMac = {
   /** The folder where the server the app runs here keeps its files, in Finder or the file manager. */
   revealFiles: () => invoke<unknown>({ kind: "files" }),
   /** The other servers' workspaces, as the app read them with each one's session (ADR 0154). */
-  workspaces: () => invoke<{ servers: DesktopServerWorkspaces[] }>({ kind: "workspaces" }).then((r) => r.servers),
+  workspaces: () =>
+    readWithin(invoke<{ servers: DesktopServerWorkspaces[] }>({ kind: "workspaces" })).then((r) => r.servers),
   /**
    * The window goes to a workspace of another server of the app's list, already signed in there. `account`: which of
    * that server's accounts it belongs to, when the app read several (ADR 0183).
