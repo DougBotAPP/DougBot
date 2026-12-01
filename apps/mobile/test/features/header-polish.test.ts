@@ -220,3 +220,16 @@ describe("performance, animation lifecycle, and safety guards", () => {
     expect(tabsLayout).not.toContain("BottomEdgeGlow");
   });
 });
+
+describe("pull to refresh moves only the Doug", () => {
+  test("the carbon backdrop is outside the list, goes up with a scroll and stays still on a pull", async () => {
+    const { backdropShift } = await import("../../src/ui/motion/header-polish");
+    expect(backdropShift(0)).toBe(0);
+    expect(backdropShift(-120)).toBe(0);
+    expect(backdropShift(80)).toBe(-80);
+    expect(backdropShift(Number.NaN)).toBe(0);
+    const tab = mobileFile("src/features/shell/TabScreen.tsx");
+    const list = tab.slice(tab.indexOf("<Animated.ScrollView\n"), tab.indexOf("</Animated.ScrollView>"));
+    expect(list).not.toContain("<HeaderCarbonBackdrop");
+  });
+});

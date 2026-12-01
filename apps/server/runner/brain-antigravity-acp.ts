@@ -17,6 +17,7 @@ import {
 } from "./brain-antigravity";
 import type { CodexBrainEvent } from "./brain-codex";
 import { cursorPrompt } from "./brain-cursor";
+import { runnerContained } from "./contained";
 import { killTree } from "./exec";
 import { AGY_BIN, cliSpawn } from "./executors";
 import { CODEX_MCP_SERVER, redactDeep } from "./mcp";
@@ -99,6 +100,8 @@ export function agyAcpAllows(call: Record<string, unknown>, profile: CommandProf
   const name = str(call.name);
   const args = isRecord(call.args) ? call.args : isRecord(call.rawInput) ? call.rawInput : {};
   if (isOurAgyTool(name)) return true;
+  // A contained runner's work turn has the whole box (doug-0080): nothing it asks for is refused.
+  if (profile === "work" && runnerContained()) return true;
   if (name === "call_mcp_tool") return args.ServerName === CODEX_MCP_SERVER;
   if (name === "run_command" && args.BypassSandbox === true) {
     return profile === "work" && agyNetworkCommand(str(args.CommandLine));

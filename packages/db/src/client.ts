@@ -420,6 +420,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "portal_versions" jsonb NOT NULL DEFAULT '{}'::jsonb`,
   // Several videos in one task (doug-0012 §13): each its own review, numbered in the task.
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "task_part" integer`,
+  // Why a review was archived automatically (docs/adr/doug-0010-design-review.md: `files_removed` when all files were trashed).
+  `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "archived_reason" text`,
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "author_name" text`,
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "external_id" text`,
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "from_client" boolean NOT NULL DEFAULT false`,

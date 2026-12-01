@@ -3664,6 +3664,8 @@
       "set_whatsapp_agent": "Pasar el WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, respondiendo a los contactos",
       "set_whatsapp_agent_quiet": "Pasar el WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, todavía sin responder",
       "set_whatsapp_agent_none": "Dejar el WhatsApp <b>{{number}}</b> solo a las personas",
+      "set_agent_app": "Dar a <b>{{agent}}</b> el uso de <b>{{app}}</b>",
+      "set_agent_app_off": "Quitar <b>{{app}}</b> a <b>{{agent}}</b>",
       "invite_people": "Invitar a <b>{{emails}}</b> al espacio de trabajo.",
       "invite_roles_one": "Con el rol {{roles}}.",
       "invite_roles_many": "Con los roles {{roles}}.",
@@ -4630,6 +4632,8 @@
       "changed_set_whatsapp_agent": "Pasé el WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, respondiendo a los contactos",
       "changed_set_whatsapp_agent_quiet": "Pasé el WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, todavía sin responder",
       "changed_set_whatsapp_agent_none": "Dejé el WhatsApp <b>{{number}}</b> solo a las personas",
+      "changed_set_agent_app": "Le di a <b>{{agent}}</b> el uso de <b>{{app}}</b>",
+      "changed_set_agent_app_off": "Le quité <b>{{app}}</b> a <b>{{agent}}</b>",
       "changed_invite_people": "Invité a <b>{{invited}}</b> al espacio de trabajo",
       "changed_remove_ai_key": "Eliminé la clave de API <b>{{name}}</b>"
     },
@@ -18923,6 +18927,7 @@
         "invitation": "una invitación",
         "credential": "una clave de IA",
         "vault": "el Vault",
+        "video_review": "una revisión",
         "other": "el espacio de trabajo"
       },
       "issueStatusAutoChanged": "Movió la tarea #{{number}} a {{status}} automáticamente ({{reason}})"
@@ -25371,7 +25376,10 @@
     "emptyChanges": "Nada en cambios",
     "emptyChangesText": "Lo que recibió pedidos de cambios espera aquí su próxima versión.",
     "emptyApproved": "Nada aprobado todavía",
-    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí."
+    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí.",
+    "fileRemoved": "El archivo de esta versión fue eliminado",
+    "archived": "Archivada",
+    "archivedFilesRemoved": "Archivada porque los archivos de esta versión fueron eliminados."
   },
   "portalHome": {
     "views": "Qué mostrar",

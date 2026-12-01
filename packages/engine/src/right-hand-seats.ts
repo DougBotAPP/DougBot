@@ -280,7 +280,11 @@ async function seatOn(
     return { ok: false, reason: "no_home", message: NO_HOME_MESSAGE };
   }
   if (machine.id !== home) return { ok: false, reason: "not_home", message: notHomeMessage(machine.name) };
-  if (!machine.system) return { ok: false, reason: "not_system", message: notSystemMessage(machine.name) };
+  // One user for every agent: no person's own place can be kept apart there, but the workspace's shared one can
+  // (docs/adr/doug-0103-doug-on-a-one-user-server.md).
+  if (!machine.system && userId !== SHARED_SEAT) {
+    return { ok: false, reason: "not_system", message: notSystemMessage(machine.name) };
+  }
   const seat = await seatOf(db, agent.orgId, userId, make);
   if (!seat) return make ? { ok: false, reason: "no_seat", message: NO_SEAT_MESSAGE } : { ok: true, scope: null };
   if (seat.made) await told?.(agent.orgId);
@@ -306,9 +310,30 @@ type SeatRun = Pick<ToolContext, "orgId" | "agentId" | "channelId" | "runId" | "
  *   widget, which others open; a routine that reports where others read.
  *
  * So what one person's seat holds is never worked on where another person reads or by a run they did not ask for, and
- * a run in the shared seat is never given a person's.
+ * a run in the shared seat is never given a person's. Where the workspace's own computer runs every agent as one user,
+ * there are no persons' seats: what would go to one goes to the shared seat (`homeRunsOneUser`).
  */
 export async function runSeat(ctx: SeatRun): Promise<string | null> {
+  // The workspace's own computer runs every agent as one user: no person's own place exists there to keep apart, so
+  // every run works in the shared one, a routine's report to one person's conversation included: the right hand runs
+  // the operation, and its morning round needs the computer as much as a request does (docs/adr/doug-0103-doug-on-a-
+  // one-user-server.md, addendum 2026-11-30). The command policy and the audit log still hold every command.
+  if (await homeRunsOneUser(ctx.db, ctx.orgId)) return SHARED_SEAT;
+  return runSeatOwner(ctx);
+}
+
+/** Whether the workspace's own computer runs every agent as one OS user (not `system` mode). False with none. */
+export async function homeRunsOneUser(db: Executor, orgId: string): Promise<boolean> {
+  const home = await workspaceHomeId(db, orgId);
+  if (!home) return false;
+  const [row] = await db
+    .select({ mode: sql<string | null>`${schema.machines.executors}->>'mode'` })
+    .from(schema.machines)
+    .where(eq(schema.machines.id, home));
+  return Boolean(row) && row?.mode !== "system";
+}
+
+async function runSeatOwner(ctx: SeatRun): Promise<string | null> {
   // Ids the database would refuse are no run's: nobody is behind them, and a failed read fails the call instead of
   // choosing a seat.
   const run = {
@@ -335,10 +360,10 @@ export async function runSeatId(ctx: SeatRun): Promise<string | null> {
 }
 
 /**
- * What a run of the right hand has of a computer: a person's own `seat`, the workspace's `shared` one, or `none`
- * at all.
+ * What a run of the right hand has of a computer: a person's own `seat`, the workspace's `shared` one, that shared one
+ * on a computer that runs every agent as one user (`oneUser`), or `none` at all.
  */
-export type SeatState = "seat" | "shared" | "none";
+export type SeatState = "seat" | "shared" | "oneUser" | "none";
 
 /**
  * `SeatState` of a run, for what its prompt says. It makes no seat: the first request does. `none` too while every
@@ -351,12 +376,13 @@ export async function seatState(
 ): Promise<SeatState> {
   const home = await workspaceHomeId(db, run.orgId);
   const machine = home ? await (await machines()).getMachine(db, run.orgId, home) : null;
-  if (machine?.executors?.mode !== "system") return "none";
+  if (!machine) return "none";
   const keys = await grantedScopeKeys(db, run.orgId, run.agentId);
   const has = (scope: string) => keys.has(grantKey(null, scope));
   const commands = has(SANDBOX_SCOPE) && (await (await sandbox()).getSandboxSettings(db, run.orgId)).enabled;
   if (!commands && !has(BROWSER_SCOPE) && !has(DESKTOP_SCOPE)) return "none";
   const owner = await runSeat({ db, ...run, runId: run.id });
+  if (owner === SHARED_SEAT && machine.executors?.mode !== "system") return "oneUser";
   return owner === SHARED_SEAT ? "shared" : owner ? "seat" : "none";
 }
 

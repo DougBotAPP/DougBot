@@ -178,6 +178,45 @@ describe("a card the team approved in Review", () => {
     expect(await tieSentCards(f.db, f.org.id, await portal.cards())).toBe(0);
   });
 
+  test("tieSentCards never marks an approved video review as sent when the portal item has no video", async () => {
+    f = await setup();
+    const { portal, card50, task50 } = await editorsWeek();
+    const vid = await review({ taskId: task50.id, portalCard: card50.id, medium: "video", status: "approved" });
+    await portal.updateCard(card50.id, { item: "up-img-only" });
+    const items = new Map([
+      [
+        "fontes/up-img-only",
+        {
+          client: "fontes",
+          id: "up-img-only",
+          title: "Capa solta",
+          type: "image" as const,
+          status: "sent" as const,
+          scheduledFor: null,
+          publishedAt: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: null,
+          editor: null,
+          caption: "",
+          files: 1,
+          video: false,
+          version: 1,
+          missing: [],
+          released: false,
+          lastNote: null,
+          postUrl: null,
+          link: "https://portal.example/up-img-only",
+        },
+      ],
+    ]);
+    expect(await tieSentCards(f.db, f.org.id, await portal.cards(), items)).toBe(0);
+    const [row] = await f.db
+      .select({ delivery: videoReviews.delivery })
+      .from(videoReviews)
+      .where(eq(videoReviews.id, vid.id));
+    expect(row?.delivery).toBeNull();
+  });
+
   test("the task follows Review once per decision, and the pass tells nobody the client approved it", async () => {
     f = await setup();
     const { deps, portal, card50, task50 } = await editorsWeek();

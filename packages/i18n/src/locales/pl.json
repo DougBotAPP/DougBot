@@ -3779,6 +3779,8 @@
       "set_whatsapp_agent": "Przekaż numer WhatsApp <b>{{number}}</b> agentowi <b>{{agent}}</b>, który odpowiada kontaktom",
       "set_whatsapp_agent_quiet": "Przekaż numer WhatsApp <b>{{number}}</b> agentowi <b>{{agent}}</b>, na razie bez odpowiadania",
       "set_whatsapp_agent_none": "Zostaw numer WhatsApp <b>{{number}}</b> tylko ludziom",
+      "set_agent_app": "Daj <b>{{agent}}</b> dostęp do <b>{{app}}</b>",
+      "set_agent_app_off": "Odbierz <b>{{agent}}</b> dostęp do <b>{{app}}</b>",
       "invite_people": "Zaproś <b>{{emails}}</b> do przestrzeni roboczej.",
       "invite_roles_one": "Z rolą {{roles}}.",
       "invite_roles_few": "Z rolami {{roles}}.",
@@ -4766,6 +4768,8 @@
       "changed_set_whatsapp_agent": "Przekazano numer WhatsApp <b>{{number}}</b> agentowi <b>{{agent}}</b>, który odpowiada kontaktom",
       "changed_set_whatsapp_agent_quiet": "Przekazano numer WhatsApp <b>{{number}}</b> agentowi <b>{{agent}}</b>, na razie bez odpowiadania",
       "changed_set_whatsapp_agent_none": "Zostawiono numer WhatsApp <b>{{number}}</b> tylko ludziom",
+      "changed_set_agent_app": "Dano <b>{{agent}}</b> dostęp do <b>{{app}}</b>",
+      "changed_set_agent_app_off": "Odebrano <b>{{agent}}</b> dostęp do <b>{{app}}</b>",
       "changed_invite_people": "Zaproszono <b>{{invited}}</b> do przestrzeni roboczej",
       "changed_remove_ai_key": "Usunięto klucz API <b>{{name}}</b>"
     },
@@ -19570,6 +19574,7 @@
         "invitation": "zaproszenie",
         "credential": "klucz AI",
         "vault": "Vault",
+        "video_review": "przegląd",
         "other": "przestrzeń roboczą"
       },
       "issueStatusAutoChanged": "Automatycznie przeniesiono zadanie #{{number}} do {{status}} ({{reason}})"
@@ -26155,7 +26160,10 @@
     "emptyChanges": "Nic w poprawkach",
     "emptyChangesText": "To, o czego zmiany poproszono, czeka tu na następną wersję.",
     "emptyApproved": "Jeszcze nic nie zatwierdzono",
-    "emptyApprovedText": "To, co zespół zatwierdzi, pojawi się tutaj."
+    "emptyApprovedText": "To, co zespół zatwierdzi, pojawi się tutaj.",
+    "fileRemoved": "Plik tej wersji został usunięty",
+    "archived": "Zarchiwizowana",
+    "archivedFilesRemoved": "Zarchiwizowano, ponieważ pliki tej wersji zostały usunięte."
   },
   "portalHome": {
     "views": "Co pokazać",

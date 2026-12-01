@@ -70,3 +70,24 @@ A piece may have up to 60 slides (`DESIGN_PAGES`), not 20. The client's sales de
 For a `direct` client the post is still sent and marked approved at the portal, but it is no longer released for its
 card's day: nothing schedules a post but a person, by hand, at the Portal (ADR 9001, addendum 2026-11-17). The
 conversation is told the post is ready and that the team schedules it.
+
+## Addendum 2026-11-30: archived when files leave the Drive, and light slide previews
+
+1. **Removed files close the review.** When every file of an open (`in_review`) review's latest version is trashed or
+   purged (whether by an agent's `trash_artifacts`, a person deleting it in the Drive, a draft sweep or a purge), the
+   review leaves "Para ver": `video_reviews.status` becomes `"archived"` with `archived_reason = "files_removed"`
+   (column in `EXTRA_COLUMNS`), and an audit row `video_review.archived` is recorded (`packages/engine/src/review-files.ts`).
+   Restoring a file from the Drive trash reopens the review (`status = "in_review"`, `archived_reason = null`, audit
+   `video_review.restored`). A one-off idempotent boot pass (`archiveReviewsWithRemovedFiles`) closes reviews already
+   in that state. Opening a slide whose file was removed returns 404 (`video_review.file_removed`, `"The file of this
+   version was removed"`), `getVideoReview` reports `missingPages`, and both apps show a clear removed-file state and a
+   loading indicator instead of a black box.
+2. **Light slide previews and design thumbnails.** `GET …/versions/:version/pages/:page?w=` snaps `w` to fixed buckets
+   (`320`, `720`, `1200`), generates a WebP (or JPEG fallback) preview once via `ffmpeg` (`createFfmpegImagePreview` in
+   `packages/adapters/src/image-preview.ts`), caches it beside the artifact version's bytes (`previewKey`, deleted on
+   purge) and in the server's process cache (`caches.designPreviews`), and serves it with `Cache-Control: private,
+   max-age=86400, immutable`. Requests without `?w=` keep returning the original bytes for zoom and download. The phone
+   uses `expo-image` `cachePolicy="memory-disk"` with a stable key and prefetches the next slide and neighboring
+   version's slide. In the Revisão list, hero card, chat card and home row, design pieces show their first slide's light
+   preview via the review's page route (`coverVersion`, readable by every workspace member per doug-0014) with no play
+   button; videos keep their poster and play mark.

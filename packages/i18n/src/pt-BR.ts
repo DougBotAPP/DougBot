@@ -3702,6 +3702,9 @@ export const ptBR = {
       set_whatsapp_agent: "Passar o WhatsApp <b>{{number}}</b> para <b>{{agent}}</b>, respondendo aos contatos",
       set_whatsapp_agent_quiet: "Passar o WhatsApp <b>{{number}}</b> para <b>{{agent}}</b>, ainda sem responder",
       set_whatsapp_agent_none: "Deixar o WhatsApp <b>{{number}}</b> só com as pessoas",
+      /** An agent given or denied a connected app or a built-in ability. */
+      set_agent_app: "Liberar <b>{{app}}</b> para <b>{{agent}}</b>",
+      set_agent_app_off: "Tirar <b>{{app}}</b> de <b>{{agent}}</b>",
       invite_people: "Convidar <b>{{emails}}</b> para o workspace.",
       /** Under it: the roles every address gets ("Vendas e Suporte"). `count`: how many roles. */
       invite_roles_one: "Com o cargo {{roles}}.",
@@ -4803,6 +4806,8 @@ export const ptBR = {
       changed_set_whatsapp_agent_quiet:
         "Passei o WhatsApp <b>{{number}}</b> para <b>{{agent}}</b>, ainda sem responder",
       changed_set_whatsapp_agent_none: "Deixei o WhatsApp <b>{{number}}</b> só com as pessoas",
+      changed_set_agent_app: "Liberei <b>{{app}}</b> para <b>{{agent}}</b>",
+      changed_set_agent_app_off: "Tirei <b>{{app}}</b> de <b>{{agent}}</b>",
       changed_invite_people: "Convidei <b>{{invited}}</b> para o workspace",
       changed_remove_ai_key: "Apaguei a chave de API <b>{{name}}</b>",
     },
@@ -19284,6 +19289,7 @@ export const ptBR = {
         invitation: "um convite",
         credential: "uma chave de IA",
         vault: "Senhas e acessos",
+        video_review: "uma revisão",
         other: "o workspace",
       },
     },
@@ -24168,6 +24174,9 @@ export const ptBR = {
       hasDescription: "Tem descrição",
       postOn: "Post: {{when}}",
       produceOn: "Produção: {{when}}",
+      agentWorking: "{{name}} produzindo",
+      agentQueued: "Na fila de {{name}} · {{place}}ª",
+      agentQueuedNoPlace: "Na fila de {{name}}",
       drag: {
         help: "Aperte Espaço para pegar o cartão, as setas para mover e Espaço de novo para soltar.",
         picked: "Pegou {{title}}.",
@@ -25900,6 +25909,9 @@ export const ptBR = {
     emptyChangesText: "O que recebeu pedido de ajustes espera aqui a próxima versão.",
     emptyApproved: "Nada aprovado ainda",
     emptyApprovedText: "O que o time aprovar aparece aqui.",
+    fileRemoved: "O arquivo desta versão foi removido",
+    archived: "Arquivada",
+    archivedFilesRemoved: "Arquivada porque os arquivos desta versão foram removidos.",
   },
   // The portal's first screen in the redesign (docs/adr/doug-0055-redesign-vidro.md): the clients' cards, their replies.
   portalHome: {

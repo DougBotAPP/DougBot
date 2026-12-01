@@ -3775,6 +3775,8 @@
       "set_whatsapp_agent": "Передать номер WhatsApp <b>{{number}}</b> агенту <b>{{agent}}</b>, который отвечает контактам",
       "set_whatsapp_agent_quiet": "Передать номер WhatsApp <b>{{number}}</b> агенту <b>{{agent}}</b>, пока без ответов",
       "set_whatsapp_agent_none": "Оставить номер WhatsApp <b>{{number}}</b> только людям",
+      "set_agent_app": "Дать <b>{{agent}}</b> доступ к <b>{{app}}</b>",
+      "set_agent_app_off": "Забрать <b>{{app}}</b> у <b>{{agent}}</b>",
       "invite_people": "Пригласить <b>{{emails}}</b> в рабочее пространство.",
       "invite_roles_one": "С ролью {{roles}}.",
       "invite_roles_few": "С ролями {{roles}}.",
@@ -4766,6 +4768,8 @@
       "changed_set_whatsapp_agent": "Номер WhatsApp <b>{{number}}</b> передан агенту <b>{{agent}}</b>, который отвечает контактам",
       "changed_set_whatsapp_agent_quiet": "Номер WhatsApp <b>{{number}}</b> передан агенту <b>{{agent}}</b>, пока без ответов",
       "changed_set_whatsapp_agent_none": "Номер WhatsApp <b>{{number}}</b> оставлен только людям",
+      "changed_set_agent_app": "Дал <b>{{agent}}</b> доступ к <b>{{app}}</b>",
+      "changed_set_agent_app_off": "Забрал <b>{{app}}</b> у <b>{{agent}}</b>",
       "changed_invite_people": "Приглашены в рабочее пространство: <b>{{invited}}</b>",
       "changed_remove_ai_key": "Удалён API-ключ <b>{{name}}</b>"
     },
@@ -19512,6 +19516,7 @@
         "invitation": "приглашение",
         "credential": "ключ ИИ",
         "vault": "Vault",
+        "video_review": "проверку",
         "other": "рабочее пространство"
       },
       "issueStatusAutoChanged": "Задача #{{number}} автоматически переведена в «{{status}}» ({{reason}})"
@@ -26065,7 +26070,10 @@
     "emptyChanges": "На правках ничего нет",
     "emptyChangesText": "То, по чему попросили правки, ждёт здесь следующей версии.",
     "emptyApproved": "Пока ничего не одобрено",
-    "emptyApprovedText": "Здесь появится то, что одобрит команда."
+    "emptyApprovedText": "Здесь появится то, что одобрит команда.",
+    "fileRemoved": "Файл этой версии был удалён",
+    "archived": "В архиве",
+    "archivedFilesRemoved": "В архиве, так как файлы этой версии были удалены."
   },
   "portalHome": {
     "views": "Что показать",

@@ -3,8 +3,7 @@ import { LIMIT_NEAR, overLimitText, tooLongText, tooLongToSend } from "@dougbot/
 import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, type TextInputInstance, type TextInputProps } from "react-native";
-import { Text, useSystemText } from "@/ui";
-import { useColors } from "./hooks";
+import { Text, useSystemText, useTheme } from "@/ui";
 
 /**
  * How much a field holds, in place of `maxLength`, which drops pasted or dictated text past it without a word: here
@@ -43,7 +42,7 @@ export function TextArea({
   limit?: TextLimit;
   ref?: Ref<TextInputInstance | null>;
 }) {
-  const c = useColors();
+  const { colors: c, scheme } = useTheme();
   const { t, i18n } = useTranslation();
   // What people write grows with their text size, as the text around it.
   const words = useSystemText("body");
@@ -63,6 +62,7 @@ export function TextArea({
         multiline
         textAlignVertical="top"
         placeholderTextColor={c.faint}
+        keyboardAppearance={scheme}
         {...props}
         style={[
           styles.field,

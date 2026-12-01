@@ -3813,6 +3813,9 @@ export const en = {
       set_whatsapp_agent: "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts",
       set_whatsapp_agent_quiet: "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet",
       set_whatsapp_agent_none: "Leave the WhatsApp number <b>{{number}}</b> to people only",
+      /** An agent given or denied a connected app or a built-in ability. */
+      set_agent_app: "Give <b>{{agent}}</b> the use of <b>{{app}}</b>",
+      set_agent_app_off: "Take <b>{{app}}</b> away from <b>{{agent}}</b>",
       /** `emails`: every address on the card, in a list ("ana@example.com, bia@example.com"). */
       invite_people: "Invite <b>{{emails}}</b> to the workspace.",
       /** Under it: the roles every address gets ("Sales and Support"). `count`: how many roles. */
@@ -4936,6 +4939,8 @@ export const en = {
       changed_set_whatsapp_agent_quiet:
         "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet",
       changed_set_whatsapp_agent_none: "Left the WhatsApp number <b>{{number}}</b> to people only",
+      changed_set_agent_app: "Gave <b>{{agent}}</b> the use of <b>{{app}}</b>",
+      changed_set_agent_app_off: "Took <b>{{app}}</b> away from <b>{{agent}}</b>",
       /** `invited`: the addresses that got an invitation, in a list. */
       changed_invite_people: "Invited <b>{{invited}}</b> to the workspace",
       changed_remove_ai_key: "Deleted the API key <b>{{name}}</b>",
@@ -19411,6 +19416,7 @@ export const en = {
         invitation: "an invitation",
         credential: "an AI key",
         vault: "Passwords and access",
+        video_review: "a review",
         other: "the workspace",
       },
     },
@@ -24303,6 +24309,10 @@ export const en = {
       hasDescription: "Has a description",
       postOn: "Post: {{when}}",
       produceOn: "Production: {{when}}",
+      /** The agent on the card (docs/adr/doug-0104-portal-agent-queue.md): at work on it, or its turn in line. */
+      agentWorking: "{{name}} is on it",
+      agentQueued: "In {{name}}'s queue · #{{place}}",
+      agentQueuedNoPlace: "In {{name}}'s queue",
       /** What a screen reader hears while a card is moved with the keyboard. */
       drag: {
         help: "Press Space to pick the card up, the arrows to move it, Space again to drop it.",
@@ -26132,6 +26142,9 @@ export const en = {
     emptyChangesText: "Work that got changes asked waits here for its next version.",
     emptyApproved: "Nothing approved yet",
     emptyApprovedText: "What the team approves shows here.",
+    fileRemoved: "The file of this version was removed",
+    archived: "Archived",
+    archivedFilesRemoved: "Archived because the files of this version were removed.",
   },
   // The portal's first screen in the redesign (docs/adr/doug-0055-redesign-vidro.md): the clients' cards, their replies.
   portalHome: {

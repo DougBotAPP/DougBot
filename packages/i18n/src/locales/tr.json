@@ -3551,6 +3551,8 @@
       "set_whatsapp_agent": "WhatsApp numarası <b>{{number}}</b> için <b>{{agent}}</b> atansın, kişilere yanıt versin",
       "set_whatsapp_agent_quiet": "WhatsApp numarası <b>{{number}}</b> için <b>{{agent}}</b> atansın, henüz yanıt vermeden",
       "set_whatsapp_agent_none": "WhatsApp numarası <b>{{number}}</b> yalnızca insanlara kalsın",
+      "set_agent_app": "<b>{{agent}}</b> için <b>{{app}}</b> kullanımını aç",
+      "set_agent_app_off": "<b>{{agent}}</b> için <b>{{app}}</b> kullanımını kapat",
       "invite_people": "Çalışma alanına davet et: <b>{{emails}}</b>.",
       "invite_roles_one": "{{roles}} rolüyle.",
       "invite_roles_other": "{{roles}} rolleriyle.",
@@ -4485,6 +4487,8 @@
       "changed_set_whatsapp_agent": "WhatsApp numarası <b>{{number}}</b> için <b>{{agent}}</b> atandı, kişilere yanıt veriyor",
       "changed_set_whatsapp_agent_quiet": "WhatsApp numarası <b>{{number}}</b> için <b>{{agent}}</b> atandı, henüz yanıt vermiyor",
       "changed_set_whatsapp_agent_none": "WhatsApp numarası <b>{{number}}</b> yalnızca insanlara bırakıldı",
+      "changed_set_agent_app": "<b>{{agent}}</b> için <b>{{app}}</b> kullanımını açtım",
+      "changed_set_agent_app_off": "<b>{{agent}}</b> için <b>{{app}}</b> kullanımını kapattım",
       "changed_invite_people": "Çalışma alanına davet ettim: <b>{{invited}}</b>",
       "changed_remove_ai_key": "<b>{{name}}</b> API anahtarını sildim"
     },
@@ -18374,6 +18378,7 @@
         "invitation": "bir davet",
         "credential": "bir yapay zeka anahtarı",
         "vault": "Vault",
+        "video_review": "bir inceleme",
         "other": "çalışma alanı"
       },
       "issueStatusAutoChanged": "#{{number}} numaralı görev otomatik olarak {{status}} durumuna taşındı ({{reason}})"
@@ -24665,7 +24670,10 @@
     "emptyChanges": "Düzeltmede bir şey yok",
     "emptyChangesText": "Değişiklik istenen işler bir sonraki sürümü burada bekler.",
     "emptyApproved": "Henüz onaylanan bir şey yok",
-    "emptyApprovedText": "Ekibin onayladıkları burada görünür."
+    "emptyApprovedText": "Ekibin onayladıkları burada görünür.",
+    "fileRemoved": "Bu sürümün dosyası kaldırıldı",
+    "archived": "Arşivlendi",
+    "archivedFilesRemoved": "Bu sürümün dosyaları kaldırıldığı için arşivlendi."
   },
   "portalHome": {
     "views": "Gösterilecekler",

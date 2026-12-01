@@ -492,7 +492,10 @@ export function PlanBoard({
             }}
           />
         </View>
-        <DragOverlay shadow={GHOST_SHADOW} radius={held?.kind === "list" ? 20 : 14}>
+        <DragOverlay
+          shadow={scheme === "dark" ? GHOST_SHADOW_DARK : GHOST_SHADOW_LIGHT}
+          radius={held?.kind === "list" ? 20 : 14}
+        >
           {heldList ? (
             <ListColumn
               {...listProps(heldList)}
@@ -530,7 +533,8 @@ export function PlanBoard({
  * The lifted card's or list's shadow and its green rim (the mockups' drag): the only shadow on the board, on the one
  * thing in the air.
  */
-const GHOST_SHADOW = "0px 0px 0px 2px rgba(156, 250, 5, 0.55), 0px 26px 40px -14px rgba(0, 0, 0, 0.7)";
+const GHOST_SHADOW_DARK = "0px 0px 0px 2px rgba(156, 250, 5, 0.55), 0px 26px 40px -14px rgba(0, 0, 0, 0.7)";
+const GHOST_SHADOW_LIGHT = "0px 0px 0px 2px rgba(62, 107, 0, 0.45), 0px 18px 30px -12px rgba(13, 14, 12, 0.24)";
 
 function Gap() {
   return <View style={styles.gap} />;

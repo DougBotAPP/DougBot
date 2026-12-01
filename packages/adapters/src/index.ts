@@ -34,6 +34,7 @@ export * from "./gifs";
 export { createGoogleMailAdapter } from "./google-mail";
 export { cleanOutside, decodeEntities, hasInvisible, htmlToText, replaceDisguised } from "./html-text";
 export * from "./human-check";
+export * from "./image-preview";
 export * from "./imap";
 export * from "./keys";
 export * from "./machine-protocol";

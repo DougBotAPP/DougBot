@@ -3555,6 +3555,8 @@
       "set_whatsapp_agent": "Die WhatsApp-Nummer <b>{{number}}</b> an <b>{{agent}}</b> geben, der den Kontakten antwortet",
       "set_whatsapp_agent_quiet": "Die WhatsApp-Nummer <b>{{number}}</b> an <b>{{agent}}</b> geben, noch ohne zu antworten",
       "set_whatsapp_agent_none": "Die WhatsApp-Nummer <b>{{number}}</b> nur Menschen überlassen",
+      "set_agent_app": "<b>{{agent}}</b> <b>{{app}}</b> freigeben",
+      "set_agent_app_off": "<b>{{agent}}</b> <b>{{app}}</b> entziehen",
       "invite_people": "<b>{{emails}}</b> in den Workspace einladen.",
       "invite_roles_one": "Mit der Rolle {{roles}}.",
       "invite_roles_other": "Mit den Rollen {{roles}}.",
@@ -4499,6 +4501,8 @@
       "changed_set_whatsapp_agent": "Die WhatsApp-Nummer <b>{{number}}</b> an <b>{{agent}}</b> gegeben, der den Kontakten antwortet",
       "changed_set_whatsapp_agent_quiet": "Die WhatsApp-Nummer <b>{{number}}</b> an <b>{{agent}}</b> gegeben, noch ohne zu antworten",
       "changed_set_whatsapp_agent_none": "Die WhatsApp-Nummer <b>{{number}}</b> nur Menschen überlassen",
+      "changed_set_agent_app": "<b>{{agent}}</b> <b>{{app}}</b> freigegeben",
+      "changed_set_agent_app_off": "<b>{{agent}}</b> <b>{{app}}</b> entzogen",
       "changed_invite_people": "<b>{{invited}}</b> in den Workspace eingeladen",
       "changed_remove_ai_key": "API-Schlüssel <b>{{name}}</b> gelöscht"
     },
@@ -18439,6 +18443,7 @@
         "invitation": "Einladung",
         "credential": "KI-Schlüssel",
         "vault": "den Vault",
+        "video_review": "eine Prüfung",
         "other": "Workspace"
       },
       "issueStatusAutoChanged": "Aufgabe #{{number}} automatisch auf {{status}} gesetzt ({{reason}})"
@@ -24737,7 +24742,10 @@
     "emptyChanges": "Nichts in Überarbeitung",
     "emptyChangesText": "Was Änderungswünsche bekommen hat, wartet hier auf die nächste Version.",
     "emptyApproved": "Noch nichts freigegeben",
-    "emptyApprovedText": "Was das Team freigibt, erscheint hier."
+    "emptyApprovedText": "Was das Team freigibt, erscheint hier.",
+    "fileRemoved": "Die Datei dieser Version wurde entfernt",
+    "archived": "Archiviert",
+    "archivedFilesRemoved": "Archiviert, weil die Dateien dieser Version entfernt wurden."
   },
   "portalHome": {
     "views": "Anzeigen",

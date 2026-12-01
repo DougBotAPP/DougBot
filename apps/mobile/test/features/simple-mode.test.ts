@@ -26,7 +26,17 @@ describe("a team's settings in simple mode", () => {
     // The shared rule (`SIMPLE_SETTINGS_PARTS`, docs/adr/doug-0055-redesign-vidro.md): what agents send and bringing
     // agents in or out go with the team.
     expect(ids(team)).toEqual(["media", "invites", "roles", "import"]);
-    expect(ids(advanced)).toEqual(["general", "skills", "vault", "access", "apps", "computers", "storage", "audit"]);
+    expect(ids(advanced)).toEqual([
+      "general",
+      "voice",
+      "skills",
+      "vault",
+      "access",
+      "apps",
+      "computers",
+      "storage",
+      "audit",
+    ]);
     // Each section this person opens is listed once, in one place or another.
     expect(main.length + team.length + advanced.length).toBe(visibleSections(org).length);
   });

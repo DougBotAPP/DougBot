@@ -59,6 +59,7 @@ import {
   adoptRestoredOperatorEvents,
   allowPrivateOutbound,
   allowsPrivateEndpoints,
+  archiveReviewsWithRemovedFiles,
   backfillMemoryTrust,
   cappedPlatformCredentials,
   composioRelayCredentials,
@@ -686,6 +687,12 @@ async function boot(
       })
       .catch((error: unknown) => log.warn("lending computers' notice failed", { error: String(error) }));
   }
+  // Off the boot path, idempotent: open reviews whose latest version's files were already trashed leave "Para ver".
+  void archiveReviewsWithRemovedFiles(database.db)
+    .then((archived) => {
+      if (archived > 0) log.info("reviews archived for removed files", { archived });
+    })
+    .catch((error: unknown) => log.warn("reviews archive backfill failed", { error: String(error) }));
   // A worker (`SERVER_ROLE=worker`) runs jobs only: no app, API, sockets or usage report, its health check alone. Its
   // runs reach computers through the process that holds their socket (`machine_rpc`).
   const worker = config.SERVER_ROLE === "worker";

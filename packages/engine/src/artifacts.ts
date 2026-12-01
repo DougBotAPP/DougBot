@@ -37,10 +37,12 @@ import { markdownToDocx } from "./docx";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishListChanged } from "./events";
 import {
+  DESIGN_PREVIEW_WIDTHS,
   lightKey,
   MODEL_FILE_READ_BYTES,
   type ModelFile,
   postKey,
+  previewKey,
   readForModel,
   tooBigToReadNote,
   transcriptKey,
@@ -63,6 +65,7 @@ import {
 } from "./live/preview";
 import { docOf, liveDocMeta, loadStored, toB64 } from "./live/store";
 import { cachedPicture, isRasterPicture, makePicture, type PictureSize, picturesRedraw } from "./picture";
+import { archiveReviewsForRemovedArtifacts, reopenReviewsForRestoredArtifacts } from "./review-files";
 
 export { tableToCsv };
 
@@ -3009,6 +3012,7 @@ export async function trashRows(
         details: why ? { title: a.title, why } : { title: a.title },
       });
     }
+    if (ids.size > 0) await archiveReviewsForRemovedArtifacts(tx, orgId, [...ids], actor);
     return ids;
   });
   for (const a of list) {
@@ -3126,6 +3130,7 @@ export async function restoreArtifact(deps: ArtifactDeps, userId: string, orgId:
       target: { type: "artifact", id: a.id },
       details: { title: a.title },
     });
+    await reopenReviewsForRestoredArtifacts(tx, orgId, [a.id], { type: "person", id: userId });
     return updated;
   });
   if (!row) throw new NotFoundError("Artifact not found", "artifact.not_found");
@@ -3141,6 +3146,9 @@ async function dropVersions(deps: ArtifactDeps, list: { version: VersionRow; org
     await store?.delete(transcriptKey(v.blobKey)).catch(() => undefined);
     await store?.delete(lightKey(v.blobKey)).catch(() => undefined);
     await store?.delete(postKey(v.blobKey)).catch(() => undefined);
+    for (const w of DESIGN_PREVIEW_WIDTHS) {
+      await store?.delete(previewKey(v.blobKey, w)).catch(() => undefined);
+    }
     await deps.db.delete(artifactVersions).where(eq(artifactVersions.id, v.id));
   }
   return list.length;
@@ -3175,7 +3183,19 @@ export async function purgeDeletedArtifacts(deps: ArtifactDeps, now = new Date()
     )
     .limit(100);
   for (const file of live) await dropLiveContent(deps, file.orgId, file.id);
-  return (await dropVersions(deps, versions)) + live.length;
+  const dropped = await dropVersions(deps, versions);
+  if (versions.length > 0) {
+    const byOrg = new Map<string, string[]>();
+    for (const v of versions) {
+      const list = byOrg.get(v.orgId) ?? [];
+      list.push(v.version.artifactId);
+      byOrg.set(v.orgId, list);
+    }
+    for (const [orgId, ids] of byOrg) {
+      await archiveReviewsForRemovedArtifacts(deps.db, orgId, ids, { type: "system", id: null });
+    }
+  }
+  return dropped + live.length;
 }
 
 /**
@@ -3208,6 +3228,7 @@ export async function purgeArtifactNow(deps: ArtifactDeps, userId: string, orgId
       target: { type: "artifact", id: a.id },
       details: { title: a.title },
     });
+    await archiveReviewsForRemovedArtifacts(tx, orgId, [a.id], { type: "person", id: userId });
   });
   const versions = await deps.db
     .select({ version: artifactVersions, orgId: artifacts.orgId })

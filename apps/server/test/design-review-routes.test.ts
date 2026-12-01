@@ -104,3 +104,60 @@ test("a person sends their own piece from Revisão: uploaded to a group, opened 
   expect(next.status).toBe(200);
   expect(((await next.json()) as { review: { version: number } }).review.version).toBe(2);
 });
+
+test("page preview route snaps sizes, sets cache headers, and returns 404 word when trashed", async () => {
+  t = await createTestServer();
+  const b = browser(t);
+  await signUp(b, "ana@example.com");
+  const { orgId, channelId, agentId } = await seedOrg(b);
+  const deps = t.engine.videoReviews;
+  const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 9, 9, 9]);
+  const widths: number[] = [];
+  deps.imagePreview = async (_bytes, { width }) => {
+    widths.push(width);
+    return { body: WEBP, contentType: "image/webp" };
+  };
+  const actor = { type: "agent" as const, agentId, channelId, runId: null };
+  const slide = await createFileArtifact(deps.artifacts, actor, orgId, {
+    title: "01.png",
+    name: "01.png",
+    bytes: PNG,
+    contentType: "image/png",
+    channelId,
+  });
+  const { review } = await sendDesignForReview(
+    deps,
+    { orgId, agentId, runId: crypto.randomUUID(), channelId, threadRootId: "", triggerMessageId: "" },
+    { pages: [slide.id], title: "Story" },
+  );
+  const base = `/api/app/organizations/${orgId}/video-reviews/${review.id}`;
+
+  const small = await b(`${base}/versions/1/pages/1?w=240`);
+  expect(small.status).toBe(200);
+  expect(small.headers.get("content-type")).toBe("image/webp");
+  expect(small.headers.get("cache-control")).toBe("private, max-age=86400, immutable");
+  expect(small.headers.get("x-design-preview")).toBe("320");
+  expect(new Uint8Array(await small.arrayBuffer())).toEqual(WEBP);
+
+  const large = await b(`${base}/versions/1/pages/1?w=1800`);
+  expect(large.status).toBe(200);
+  expect(large.headers.get("x-design-preview")).toBe("1200");
+  expect(widths).toEqual([320, 1200]);
+
+  const orig = await b(`${base}/versions/1/pages/1`);
+  expect(orig.status).toBe(200);
+  expect(orig.headers.get("x-design-preview")).toBe("original");
+  expect(new Uint8Array(await orig.arrayBuffer())).toEqual(PNG);
+
+  expect((await b(`${base}/versions/1/pages/1?w=0`)).status).toBe(400);
+  expect((await b(`${base}/versions/1/pages/1?w=abc`)).status).toBe(400);
+
+  // Trashing the slide archives the review and makes the page route return 404 with the removed-file message & code.
+  const del = await b(`/api/app/organizations/${orgId}/artifacts/${slide.id}`, { method: "DELETE" });
+  expect(del.status).toBe(204);
+  const gone = await b(`${base}/versions/1/pages/1?w=720`);
+  expect(gone.status).toBe(404);
+  expect(await gone.json()).toMatchObject({
+    error: { code: "video_review.file_removed", message: "The file of this version was removed" },
+  });
+});

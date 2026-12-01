@@ -37,6 +37,7 @@ import {
   WINDOWS_SANDBOX_MESSAGE,
   windowsMxcReady,
 } from "./codex-windows";
+import { runnerContained } from "./contained";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cachedCodexVersion, envValue } from "./executors";
@@ -298,8 +299,12 @@ export function chatFolder(runnerHome: string, agentId: string): string {
 export const codexProfileOf = (req: { permissions?: { mode?: unknown } }): CommandProfile =>
   req.permissions?.mode === "plan" ? "plan" : "work";
 
-/** The Codex sandbox of a profile (`--sandbox`, the app-server's `sandbox`): never with the network. */
-export const codexSandbox = (profile: CommandProfile) => (profile === "plan" ? "read-only" : "workspace-write");
+/**
+ * The Codex sandbox of a profile (`--sandbox`, the app-server's `sandbox`): never with the network, but in a contained
+ * runner, where a `work` turn has the whole box (doug-0080).
+ */
+export const codexSandbox = (profile: CommandProfile) =>
+  profile === "plan" ? "read-only" : runnerContained() ? "danger-full-access" : "workspace-write";
 
 /**
  * The workspace sandbox without the network, whatever the Codex home's own config says (a person's `network_access =

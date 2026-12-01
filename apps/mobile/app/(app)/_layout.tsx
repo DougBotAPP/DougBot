@@ -118,9 +118,9 @@ function AppStack() {
   // The workspaces as a sheet (ADR 0154, the mockup's `wssheet`): as tall as its rows (the mock's sheet hugs them), the
   // list scrolling inside past a cap for many.
   const workspacesSheet = useFormSheetOptions("fitToContents");
-  // Settings from the person's face (the redesign's rule 4, the mockup's `conta`): as tall as its sections, the top
-  // detent for Desenvolvedor and small screens.
-  const settingsSheet = useFormSheetOptions([0.62, 1]);
+  // Settings from the person's face (the redesign's rule 4, the mockup's `conta`): tall enough to show Aparência and
+  // Sair without scrolling, with full height for Desenvolvedor and small screens.
+  const settingsSheet = useFormSheetOptions([0.76, 1]);
   // Asking Doug for a phone call (the owner's addition to the redesign): its fields, the keyboard over them.
   const phoneCallSheet = useFormSheetOptions([0.8, 1]);
   const wikiSheet = useFormSheetOptions([0.55, 1]);
@@ -155,6 +155,8 @@ function AppStack() {
       <Stack.Screen name="agent-model/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-advanced/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-settings/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="agent-look/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="agent-new" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-permissions/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-skills/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-instructions/[id]" options={{ ...pushed, ...scrollUnder }} />
@@ -280,6 +282,7 @@ function AppStack() {
       <Stack.Screen name="me/status" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/zone" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/email" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="me/password" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/workspaces" options={{ ...pushed, ...scrollUnder }} />
       {/* The same list as a sheet, from a long press on the workspace's mark in the bar (ADR 0154). */}
       <Stack.Screen name="workspaces-sheet" options={workspacesSheet} />
@@ -354,7 +357,10 @@ function AppStack() {
       <Stack.Screen name="settings/audit/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/audit/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/apps" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="settings/apps-connect" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="settings/apps-token" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/media" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="settings/voice" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/storage" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/import" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/vault" options={{ ...pushed, headerShown: false }} />
@@ -362,6 +368,7 @@ function AppStack() {
       <Stack.Screen name="settings/vault-item" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/vault-new" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/vault-env" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="settings/vault-import" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/vault-access" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/vault-connect" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/vault-connection" options={{ ...pushed, ...scrollUnder }} />

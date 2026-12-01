@@ -3664,6 +3664,8 @@
       "set_whatsapp_agent": "Affidare il WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, che risponde ai contatti",
       "set_whatsapp_agent_quiet": "Affidare il WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, senza rispondere per ora",
       "set_whatsapp_agent_none": "Lasciare il WhatsApp <b>{{number}}</b> solo alle persone",
+      "set_agent_app": "Dare a <b>{{agent}}</b> l’uso di <b>{{app}}</b>",
+      "set_agent_app_off": "Togliere <b>{{app}}</b> a <b>{{agent}}</b>",
       "invite_people": "Invita <b>{{emails}}</b> nello spazio di lavoro.",
       "invite_roles_one": "Con il ruolo {{roles}}.",
       "invite_roles_many": "Con i ruoli {{roles}}.",
@@ -4636,6 +4638,8 @@
       "changed_set_whatsapp_agent": "Ho affidato il WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, che risponde ai contatti",
       "changed_set_whatsapp_agent_quiet": "Ho affidato il WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, senza rispondere per ora",
       "changed_set_whatsapp_agent_none": "Ho lasciato il WhatsApp <b>{{number}}</b> solo alle persone",
+      "changed_set_agent_app": "Ho dato a <b>{{agent}}</b> l’uso di <b>{{app}}</b>",
+      "changed_set_agent_app_off": "Ho tolto <b>{{app}}</b> a <b>{{agent}}</b>",
       "changed_invite_people": "Ho invitato <b>{{invited}}</b> nello spazio di lavoro",
       "changed_remove_ai_key": "Ho eliminato la chiave API <b>{{name}}</b>"
     },
@@ -19013,6 +19017,7 @@
         "invitation": "un invito",
         "credential": "una chiave IA",
         "vault": "il Vault",
+        "video_review": "una revisione",
         "other": "lo spazio di lavoro"
       },
       "issueStatusAutoChanged": "Ha spostato l’attività #{{number}} su {{status}} automaticamente ({{reason}})"
@@ -25529,7 +25534,10 @@
     "emptyChanges": "Niente in modifica",
     "emptyChangesText": "Ciò che ha ricevuto richieste di modifiche aspetta qui la prossima versione.",
     "emptyApproved": "Ancora niente di approvato",
-    "emptyApprovedText": "Ciò che il team approva appare qui."
+    "emptyApprovedText": "Ciò che il team approva appare qui.",
+    "fileRemoved": "Il file di questa versione è stato rimosso",
+    "archived": "Archiviata",
+    "archivedFilesRemoved": "Archiviata perché i file di questa versione sono stati rimossi."
   },
   "portalHome": {
     "views": "Cosa mostrare",

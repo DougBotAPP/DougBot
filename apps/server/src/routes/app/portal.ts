@@ -26,6 +26,7 @@ import {
   PORTAL_SEND_FILES,
   PORTAL_WHEN,
   personPortalReader,
+  portalAgentWork,
   portalBelongsTo,
   portalBoard,
   portalClientLogoFile,
@@ -402,7 +403,26 @@ export function portalRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: {
         200: json(
-          z.object({ tasks: z.array(z.object({ cardId: z.string(), id: z.string(), number: z.number().int() })) }),
+          z.object({
+            tasks: z.array(
+              z.object({
+                cardId: z.string(),
+                id: z.string(),
+                number: z.number().int(),
+                work: z
+                  .object({
+                    agentId: z.string(),
+                    state: z.enum(["working", "queued"]),
+                    place: z.number().int().nullable(),
+                  })
+                  .nullable()
+                  .openapi({
+                    description:
+                      "The agent on the card at work on it now, or the task waiting its turn in the agent's queue (`place`: 1 is next, by production day); null: neither.",
+                  }),
+              }),
+            ),
+          }),
         ),
         ...errors,
         404: off,
@@ -412,8 +432,18 @@ export function portalRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
       if (!adapters.approvalPortal) return portalOff(c);
-      const refs = await portalTaskRefs(db, orgId);
-      return c.json({ tasks: [...refs].map(([cardId, ref]) => ({ cardId, id: ref.id, number: ref.number })) }, 200);
+      const [refs, work] = await Promise.all([portalTaskRefs(db, orgId), portalAgentWork(db, orgId)]);
+      return c.json(
+        {
+          tasks: [...refs].map(([cardId, ref]) => ({
+            cardId,
+            id: ref.id,
+            number: ref.number,
+            work: work.get(ref.id) ?? null,
+          })),
+        },
+        200,
+      );
     },
   );
 

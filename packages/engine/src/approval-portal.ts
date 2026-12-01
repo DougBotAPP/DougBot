@@ -587,11 +587,20 @@ export interface PortalToolDeps {
    * one with its contacts and its link, docs/adr/doug-0031-embedded-approval-portal.md. Absent on a bridge's portal.
    */
   clients?: { publicUrl: string; secret: string };
+  /** Polling window for `settled()` (tests shorten this; production keeps 20 s / 1 s). */
+  settle?: { waitMs?: number; pollMs?: number };
 }
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
 const failed = (error: unknown): ToolOutput => {
-  if (error instanceof ApprovalPortalError || error instanceof ValidationError) {
+  if (error instanceof ApprovalPortalError) {
+    const extra =
+      error.item && !error.message.includes(error.item)
+        ? ` (item ${error.item}${error.link ? `, ${error.link}` : ""} was created at the portal)`
+        : "";
+    return { content: `The approval portal refused: ${error.message}${extra}`, isError: true };
+  }
+  if (error instanceof ValidationError) {
     return { content: `The approval portal refused: ${error.message}`, isError: true };
   }
   throw error;
@@ -1102,9 +1111,22 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
           },
         );
         // An image is at the portal within seconds; a video goes on converting there, and its link works meanwhile.
-        const done = await settled(portal, job);
+        const done = await settled(portal, job, deps.settle?.waitMs, deps.settle?.pollMs);
         if (done.state === "failed") {
-          return { content: `The send failed: ${done.error ?? "the portal gave no reason"}`, isError: true };
+          const cleaned = await cleanupFailedSend(portal, str(input.client), done, by);
+          const reason = cleaned.job.error ?? "the portal gave no reason";
+          if (cleaned.job.item) {
+            return {
+              content: `The send failed: ${reason}. Item ${cleaned.job.item} was already created at the portal${cleaned.job.link ? ` (${cleaned.job.link})` : ""}; check or remove it before sending again.`,
+              isError: true,
+            };
+          }
+          return {
+            content: cleaned.removedItem
+              ? `The send failed: ${reason} (removed partial item ${cleaned.removedItem} from the portal).`
+              : `The send failed: ${reason}`,
+            isError: true,
+          };
         }
         if (ctx.db) {
           await syncPortalTaskForItem({ db: ctx.db as Database }, portal, ctx.orgId, {
@@ -1117,7 +1139,7 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
           content:
             (done.state === "done"
               ? `Sent to ${done.client}'s approval: "${done.title ?? ""}" (item ${done.item ?? "?"}).`
-              : `Sending to ${job.client}'s approval; a video takes a few minutes to finish at the portal.`) +
+              : `Sending to ${job.client}'s approval (job ${done.id}${done.item ? `, item ${done.item}` : ""}); a video takes a few minutes to finish at the portal. Check portal_board before sending again.`) +
             (done.link ? ` Link: ${done.link}` : "") +
             (done.missing.length ? ` Still missing: ${done.missing.join(", ")}.` : ""),
           data: { outcome: stepOutcomeOf("posts_sent", 1) },
@@ -1170,7 +1192,7 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
             by,
           },
         );
-        const done = await settled(portal, job);
+        const done = await settled(portal, job, deps.settle?.waitMs, deps.settle?.pollMs);
         if (done.state === "failed") {
           return {
             content: `The new version didn't go up: ${done.error ?? "the portal gave no reason"}`,

@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
 import type {
   PlanCard,
+  PortalAgentWork,
   PortalCard,
   PortalCardReview,
   PortalClientColor,
@@ -731,6 +732,12 @@ export const portalWithResponsible = (members: readonly string[], id: string): s
 export const portalTaskNumbers = (
   tasks: readonly Pick<PortalTaskRef, "cardId" | "number">[] | undefined,
 ): Map<string, number> => new Map((tasks ?? []).map((ref) => [ref.cardId, ref.number]));
+
+/** Each card's agent at work or in line by the card's id (docs/adr/doug-0104-portal-agent-queue.md). */
+export const portalTaskWork = (
+  tasks: readonly Pick<PortalTaskRef, "cardId" | "work">[] | undefined,
+): Map<string, PortalAgentWork> =>
+  new Map((tasks ?? []).flatMap((ref) => (ref.work ? [[ref.cardId, ref.work] as const] : [])));
 
 /** Letters and digits only, no accents, lower case: "Café Aurora" and "cafe-aurora" read alike. */
 const plainName = (text: string) =>

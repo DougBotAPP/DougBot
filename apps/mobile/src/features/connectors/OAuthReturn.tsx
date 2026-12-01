@@ -44,6 +44,17 @@ export function ConnectorOAuthReturn() {
     ran.current = true;
     const leave = () => goBack("/connectors");
     if (state && isFinishing(state)) return leave();
+    if (state === "manifest") {
+      if (code === "created") {
+        successHaptic();
+        void qc.invalidateQueries({ queryKey: keys.githubApp(orgId) });
+        toast({ title: t("githubApp.server.created") });
+      } else {
+        errorHaptic();
+        toast({ title: error ? oauthReturnText(t, error) : t("oauthReturn.failed"), icon: "x" });
+      }
+      return void router.replace("/connectors");
+    }
     if (error || !state || !code) {
       // The GitHub account's owner was asked to install: news, not a failure.
       if (error !== "requested") errorHaptic();

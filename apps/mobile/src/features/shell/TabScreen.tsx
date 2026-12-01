@@ -33,6 +33,7 @@ import { barTint, glassInk, glassLook } from "@/ui/glass-look";
 import { HeaderCarbonBackdrop } from "@/ui/HeaderCarbonBackdrop";
 import { BottomEdgeGlow } from "@/ui/motion/BottomEdgeGlow";
 import {
+  backdropShift,
   headerBackdropHeight,
   TOP_GAP,
   TOP_ROW,
@@ -267,7 +268,7 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
     input.current?.blur();
     setOpen(false);
   };
-  const lime = scheme === "dark" ? "#C5FF52" : "#3F8500";
+  const lime = scheme === "dark" ? "#C5FF52" : ink.green;
   return (
     <View>
       <View style={styles.titleRow} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
@@ -293,6 +294,7 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
             autoCapitalize="none"
             clearButtonMode="while-editing"
             maxFontSizeMultiplier={CHROME_MAX_SCALE}
+            keyboardAppearance={scheme}
             selectionColor={lime}
             cursorColor={lime}
             style={[styles.searchText, styles.searchInput, { color: ink.ink }]}
@@ -351,7 +353,8 @@ export function SmallSearchField({
         clearButtonMode="while-editing"
         autoCorrect={false}
         maxFontSizeMultiplier={CHROME_MAX_SCALE}
-        selectionColor={scheme === "dark" ? "#C5FF52" : "#3F8500"}
+        keyboardAppearance={scheme}
+        selectionColor={scheme === "dark" ? "#C5FF52" : ink.green}
         style={[styles.searchText, styles.searchInput, { color: ink.ink }]}
       />
     </View>
@@ -428,9 +431,18 @@ export function TabScreen({
   const headerH = tabHeaderHeight(safe.top);
   const backdropH = headerBackdropHeight(safe.top, Boolean(above));
   const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version);
+  const backdropStyle = useAnimatedStyle(() => ({ transform: [{ translateY: backdropShift(y.value) }] }));
   return (
     <View style={styles.screen}>
       <Stage />
+      {/* Static carbon-fiber + top-left green glow behind the status bar, header and daily card: drawn once, outside
+          the list. It goes up with the list as it scrolls, and stays put while the list is pulled down: only the Doug
+          moves on a pull to refresh. */}
+      <Animated.View pointerEvents="none" style={[styles.backdrop, { height: backdropH }, backdropStyle]}>
+        <SectionErrorBoundary component="HeaderCarbonBackdrop" screen={route} silent>
+          <HeaderCarbonBackdrop height={backdropH} />
+        </SectionErrorBoundary>
+      </Animated.View>
       <LivePause paused={!focused}>
         <Animated.ScrollView
           ref={list}
@@ -450,11 +462,6 @@ export function TabScreen({
             paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0),
           }}
         >
-          {/* Static carbon-fiber + top-left green glow behind the status bar, header and daily card: drawn once,
-              scrolls naturally with the header content so large-title collapse stays consistent. */}
-          <SectionErrorBoundary component="HeaderCarbonBackdrop" screen={route} silent>
-            <HeaderCarbonBackdrop height={backdropH} />
-          </SectionErrorBoundary>
           {above}
           <TitleRow
             title={title}
@@ -515,6 +522,7 @@ function observeSearch(find: TabSearch, route: string) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   underBarGlow: { position: "absolute" },
+  backdrop: { position: "absolute", left: 0, right: 0, top: 0 },
   top: { position: "absolute", left: 0, right: 0, top: 0 },
   hair: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
   row: { height: TOP_ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: PAGE_X },

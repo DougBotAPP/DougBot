@@ -6,6 +6,7 @@ import {
   type BlobStore,
   type FileBackup,
   firstWords,
+  type ImagePreview,
   type LightCopy,
   type PubSub,
   type SpeechEngine,
@@ -18,8 +19,10 @@ import { rangePart } from "./byte-range";
 import { requireChannelAccess } from "./channels";
 import {
   afterApproveOf,
+  attachApprovedCoverToVideo,
   attachCoverToPendingVideoReview,
   cardCaptionOf,
+  designDeliverSkipReason,
   inspectDesignDelivery,
   queueDesignDelivery,
 } from "./design-delivery";
@@ -30,6 +33,7 @@ import { postPersonMessage } from "./messages";
 import { getMembership, requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { syncTaskForReviewEvent } from "./portal-task-apply";
+import { liveArtifactIds } from "./review-files";
 import { approvedOnCard } from "./review-gate";
 import { latestRounds, type ReviewRoundView, roundsOf, seeRounds } from "./review-rounds";
 import { replyThreadOf } from "./runs";
@@ -89,6 +93,8 @@ export interface VideoReviewDeps {
   publicUrl: string;
   /** Makes a version's light copy for phones (ffmpeg on the server); absent: the apps play the original. */
   lightCopy?: LightCopy | null;
+  /** Makes a design slide's light preview (WebP/JPEG via ffmpeg); absent: the apps receive the original. */
+  imagePreview?: ImagePreview | null;
   /** The approval portal, where an approved design piece goes (doug-0010 §8); absent: the agent delivers it. */
   portal?: ApprovalPortal | null;
   /** Copies made from a file on disk (a master of up to 2 GB): the light one and the post's (doug-0012). */
@@ -120,6 +126,8 @@ export interface VideoReviewVersionView {
   light: boolean;
   /** A design version's slides (picture files), in order; [] for a video or a page edited by hand. */
   pages: string[];
+  /** 1-based slide numbers in `pages` whose file was trashed or removed from storage. */
+  missingPages: number[];
   /** A design version has an editable page (`…/versions/{version}/source`). */
   source: boolean;
   /** Who made this version in the editor; null: the agent sent it. */
@@ -181,10 +189,14 @@ export interface VideoReviewSummary {
   title: string;
   client: string;
   status: VideoReviewStatus;
+  /** Why a review was archived automatically (`files_removed`), or null. */
+  archivedReason: string | null;
   version: number;
   artifactId: string | null;
   /** A design piece's first slide, from its newest version that has pictures: what lists and cards show. */
   cover: string | null;
+  /** Which version `cover` belongs to (so clients can request its slide 1 preview); null for videos or no pictures. */
+  coverVersion: number | null;
   agent: { id: string; name: string; handle: string } | null;
   /** A person of the team who sent it from a task (docs/adr/doug-0012-editor-delivery.md); null: an agent did. */
   sender: { id: string; name: string } | null;
@@ -416,6 +428,7 @@ export async function sendForReview(
         .set({
           version,
           status: "in_review",
+          archivedReason: null,
           decidedBy: null,
           decidedAt: null,
           updatedAt: now,
@@ -711,10 +724,10 @@ async function summaries(db: Database, orgId: string, ids?: string[]): Promise<V
     })
     .from(videoReviewVersions)
     .where(inArray(videoReviewVersions.reviewId, reviewIds));
-  const coverOf = (reviewId: string) =>
+  const coverEntryOf = (reviewId: string) =>
     versions
       .filter((v) => v.reviewId === reviewId && (v.pages ?? []).length > 0)
-      .sort((a, b) => b.version - a.version)[0]?.pages?.[0]?.artifactId ?? null;
+      .sort((a, b) => b.version - a.version)[0];
   const open = await db
     .select({ reviewId: videoReviewNotes.reviewId, version: videoReviewNotes.version })
     .from(videoReviewNotes)
@@ -723,28 +736,33 @@ async function summaries(db: Database, orgId: string, ids?: string[]): Promise<V
     db,
     rows.filter((r) => r.review.senderUserId).map((r) => r.review.id),
   );
-  return rows.map(({ review, agentName, agentHandle, senderName, taskNumber, taskTitle }) => ({
-    id: review.id,
-    medium: review.medium === "design" ? "design" : "video",
-    title: review.title,
-    client: review.client,
-    status: review.status,
-    version: review.version,
-    artifactId: versions.find((v) => v.reviewId === review.id && v.version === review.version)?.artifactId ?? null,
-    cover: review.medium === "design" ? coverOf(review.id) : null,
-    agent: review.agentId && agentName ? { id: review.agentId, name: agentName, handle: agentHandle ?? "" } : null,
-    sender: review.senderUserId ? { id: review.senderUserId, name: senderName ?? "" } : null,
-    taskId: review.taskId,
-    taskNumber: review.taskId ? (taskNumber ?? null) : null,
-    taskTitle: review.taskId ? (taskTitle ?? null) : null,
-    taskPart: review.taskId ? (review.taskPart ?? 1) : null,
-    round: rounds.get(review.id) ?? null,
-    channelId: review.channelId,
-    threadId: review.threadId,
-    openNotes: open.filter((n) => n.reviewId === review.id && n.version === review.version).length,
-    updatedAt: review.updatedAt.toISOString(),
-    createdAt: review.createdAt.toISOString(),
-  }));
+  return rows.map(({ review, agentName, agentHandle, senderName, taskNumber, taskTitle }) => {
+    const coverEntry = review.medium === "design" ? coverEntryOf(review.id) : undefined;
+    return {
+      id: review.id,
+      medium: review.medium === "design" ? "design" : "video",
+      title: review.title,
+      client: review.client,
+      status: review.status,
+      archivedReason: review.archivedReason ?? null,
+      version: review.version,
+      artifactId: versions.find((v) => v.reviewId === review.id && v.version === review.version)?.artifactId ?? null,
+      cover: coverEntry?.pages?.[0]?.artifactId ?? null,
+      coverVersion: coverEntry?.version ?? null,
+      agent: review.agentId && agentName ? { id: review.agentId, name: agentName, handle: agentHandle ?? "" } : null,
+      sender: review.senderUserId ? { id: review.senderUserId, name: senderName ?? "" } : null,
+      taskId: review.taskId,
+      taskNumber: review.taskId ? (taskNumber ?? null) : null,
+      taskTitle: review.taskId ? (taskTitle ?? null) : null,
+      taskPart: review.taskId ? (review.taskPart ?? 1) : null,
+      round: rounds.get(review.id) ?? null,
+      channelId: review.channelId,
+      threadId: review.threadId,
+      openNotes: open.filter((n) => n.reviewId === review.id && n.version === review.version).length,
+      updatedAt: review.updatedAt.toISOString(),
+      createdAt: review.createdAt.toISOString(),
+    };
+  });
 }
 
 /**
@@ -820,6 +838,14 @@ export async function getVideoReview(
     // One that failed (the storage or the server was down) is tried again, so a phone isn't left on the original.
     for (const v of versions) if (v.lightState === "failed") await retryLight(deps, orgId, v.id);
   }
+  const livePages =
+    review.medium === "design"
+      ? await liveArtifactIds(
+          deps.db,
+          orgId,
+          versions.flatMap((v) => (v.pages ?? []).map((p) => p.artifactId)),
+        )
+      : null;
   const editorIds = [...new Set(versions.flatMap((v) => (v.editedBy ? [v.editedBy] : [])))];
   const editors = editorIds.length
     ? await deps.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, editorIds))
@@ -860,6 +886,11 @@ export async function getVideoReview(
         .from(schema.issues)
         .where(and(eq(schema.issues.orgId, orgId), eq(schema.issues.id, review.taskId)))
     : [];
+  const currentPages = versions.find((v) => v.version === review.version)?.pages?.length ?? 0;
+  const designSkip =
+    review.medium === "design" && review.portalClient
+      ? await designDeliverSkipReason(deps.db, deps.portal, review, currentPages)
+      : null;
   return {
     ...summary,
     post: review.post ?? {},
@@ -873,29 +904,35 @@ export async function getVideoReview(
         }
       : null,
     rounds: review.senderUserId ? await roundsOf(deps.db, review.id) : [],
-    portal: review.portalClient
-      ? {
-          client: review.portalClient,
-          afterApprove: portalSetting[0]?.afterApprove === "direct" ? "direct" : "portal",
-          // The caption that goes up with it, while it can still be changed: read from the card only then.
-          ...(review.status !== "approved" || !review.delivery
-            ? { caption: review.post?.caption || (await cardCaptionOf(deps.db, deps.portal, review)) }
-            : {}),
-        }
-      : null,
+    portal:
+      review.portalClient && !designSkip
+        ? {
+            client: review.portalClient,
+            afterApprove: portalSetting[0]?.afterApprove === "direct" ? "direct" : "portal",
+            // The caption that goes up with it, while it can still be changed: read from the card only then.
+            ...(review.status !== "approved" || !review.delivery
+              ? { caption: review.post?.caption || (await cardCaptionOf(deps.db, deps.portal, review)) }
+              : {}),
+          }
+        : null,
     delivery: review.delivery ?? null,
     brief: review.brief,
     links: review.links ?? [],
-    versions: versions.map((v) => ({
-      version: v.version,
-      artifactId: v.artifactId,
-      note: v.note,
-      light: v.lightState === "ready",
-      pages: (v.pages ?? []).map((p) => p.artifactId),
-      source: v.sourceArtifactId !== null,
-      editedBy: v.editedBy ? (editors.find((e) => e.id === v.editedBy) ?? { id: v.editedBy, name: "" }) : null,
-      createdAt: v.createdAt.toISOString(),
-    })),
+    versions: versions.map((v) => {
+      const pageIds = (v.pages ?? []).map((p) => p.artifactId);
+      const missingPages = livePages ? pageIds.flatMap((id, idx) => (livePages.has(id) ? [] : [idx + 1])) : [];
+      return {
+        version: v.version,
+        artifactId: v.artifactId,
+        note: v.note,
+        light: v.lightState === "ready",
+        pages: pageIds,
+        missingPages,
+        source: v.sourceArtifactId !== null,
+        editedBy: v.editedBy ? (editors.find((e) => e.id === v.editedBy) ?? { id: v.editedBy, name: "" }) : null,
+        createdAt: v.createdAt.toISOString(),
+      };
+    }),
     notes: notes.map(({ note, authorName }) => ({
       id: note.id,
       version: note.version,
@@ -1129,6 +1166,8 @@ export interface DesignDecisionFacts {
     delivered: boolean;
     waitingForVideo?: boolean;
   } | null;
+  /** True when the design piece is a cover for a video/reel post and must stay on the card instead of uploading alone. */
+  coverForVideo?: boolean;
 }
 
 /** What the agent reads: the decision and every note of the version, by time (on a design piece, by slide). */
@@ -1179,6 +1218,11 @@ export function decisionMessage(input: {
           : `Esta versão não tem as lâminas em imagem: exporte os PNGs do HTML e suba ao portal (${portal.client}) com send_for_approval e review_id ${input.reviewId}, ${where}${
               portal.afterApprove === "direct" ? " (sem data; agendar é só da equipe, no Portal)" : ""
             }.`,
+    );
+  } else if (input.decision === "approve" && design?.coverForVideo) {
+    lines.push(
+      "",
+      "Capa aprovada e salva no cartão do post: ela não sobe sozinha como imagem e entra no campo de capa quando o vídeo for enviado.",
     );
   }
   if (design?.editedBy) {
@@ -1265,6 +1309,9 @@ export async function decideVideoReview(
   input: { decision: ReviewDecision; message?: string; caption?: string },
 ): Promise<VideoReviewSummary> {
   const review = await requireReview(deps.db, userId, orgId, reviewId);
+  if (review.status === "archived") {
+    throw new ConflictError("This review was archived", "video_review.not_open");
+  }
   if (review.status === "approved" && input.decision === "approve") {
     throw new ConflictError("This version is already approved", "video_review.decided");
   }
@@ -1311,6 +1358,7 @@ export async function decideVideoReview(
     );
   const message = cleanText(input.message ?? "");
   let design: DesignDecisionFacts | undefined;
+  let designPages: { artifactId: string }[] = [];
   let coverToAttach: { cardId: string | null; taskId: string | null; artifactId: string } | null = null;
   if (review.medium === "design") {
     const [v] = await deps.db
@@ -1322,33 +1370,34 @@ export async function decideVideoReview(
       .select({ pages: videoReviewVersions.pages })
       .from(videoReviewVersions)
       .where(and(eq(videoReviewVersions.reviewId, review.id), eq(videoReviewVersions.version, review.version)));
-    const afterApprove = review.portalClient ? await afterApproveOf(deps.db, orgId, review.portalClient) : null;
-    const pages = pics?.pages ?? [];
-    const pagesCount = pages.length;
+    designPages = pics?.pages ?? [];
+    const pagesCount = designPages.length;
+    const skip = review.portalClient ? await designDeliverSkipReason(deps.db, deps.portal, review, pagesCount) : null;
+    const afterApprove =
+      review.portalClient && skip !== "already_sent" ? await afterApproveOf(deps.db, orgId, review.portalClient) : null;
     const plan =
       review.portalClient && afterApprove && deps.portal && pagesCount > 0
         ? await inspectDesignDelivery({ db: deps.db, portal: deps.portal }, review, pagesCount)
         : null;
-    const waitingForVideo = plan?.kind === "reel_cover_no_video";
-    if (waitingForVideo && pagesCount === 1 && pages[0]?.artifactId) {
+    // A reel cover whose card already has its approved video goes up as the whole reel (video + this cover).
+    const reelWithVideo = plan?.kind === "reel_with_video" && !plan.card?.item;
+    // Any other cover for a video post waits on its card for the video: never a standalone image.
+    const coverForVideo = !reelWithVideo && (skip === "video_post" || plan?.kind === "reel_cover_no_video");
+    if (coverForVideo && pagesCount === 1 && designPages[0]?.artifactId) {
       coverToAttach = {
-        cardId: plan.cardId,
+        cardId: plan?.cardId ?? review.portalCard,
         taskId: review.taskId,
-        artifactId: pages[0].artifactId,
+        artifactId: designPages[0].artifactId,
       };
     }
     design = {
       sourceArtifactId: v?.source ?? null,
       editedBy: v?.source ? (v.editedBy ?? null) : null,
+      ...(coverForVideo ? { coverForVideo: true } : {}),
       portal:
-        // No portal on this server: the agent delivers as it always did, nothing said about it here.
-        review.portalClient && afterApprove && deps.portal
-          ? {
-              client: review.portalClient,
-              afterApprove,
-              delivered: pagesCount > 0 && !waitingForVideo,
-              ...(waitingForVideo ? { waitingForVideo: true } : {}),
-            }
+        // No portal on this server, or a cover for a video/reel post waiting on its video: never a standalone image.
+        review.portalClient && afterApprove && deps.portal && !coverForVideo
+          ? { client: review.portalClient, afterApprove, delivered: pagesCount > 0 }
           : null,
     };
   }
@@ -1445,6 +1494,9 @@ export async function decideVideoReview(
   }
   if (input.decision === "approve") {
     await putApprovedOnCard(deps, orgId, review.id, userId);
+    if (review.medium === "design" && design?.coverForVideo && designPages.length === 1 && designPages[0]) {
+      await attachApprovedCoverToVideo(deps.db, orgId, review, designPages[0].artifactId).catch(() => {});
+    }
     if (coverToAttach) {
       await attachCoverToPendingVideoReview(
         deps.db,

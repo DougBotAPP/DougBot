@@ -433,19 +433,22 @@ describe("the overview's pipeline (ADR 9001 §10)", () => {
     expect(portalSendType({ type: "image", files: [{ id: "a", name: "capa.png" }] })).toBe("image");
     expect(portalSendType({ type: "story", files: video })).toBe("story");
     expect(portalSendType({ type: "image", files: [...video, { id: "b", name: "b.mp4" }] })).toBe("image");
-    const videoAndCover = [
-      { id: "v", name: "tour.mp4" },
-      { id: "c", name: "capa.png" },
-    ];
-    expect(portalSendInitial({ type: "image", files: videoAndCover })).toEqual({
+    const cover = { id: "c", name: "capa.png" };
+    expect(portalSendType({ type: "image", files: [...video, cover] })).toBe("reel");
+    expect(portalSendInitial({ type: "reel", files: [...video, cover] })).toEqual({
       type: "reel",
-      files: [{ id: "v", name: "tour.mp4" }],
-      cover: { id: "c", name: "capa.png" },
+      files: video,
+      cover,
     });
-    expect(portalSendInitial({ type: "reel", files: videoAndCover })).toEqual({
+    expect(portalSendInitial({ type: "image", files: [...video, cover] })).toEqual({
       type: "reel",
-      files: [{ id: "v", name: "tour.mp4" }],
-      cover: { id: "c", name: "capa.png" },
+      files: video,
+      cover,
+    });
+    expect(portalSendInitial({ type: "carousel", files: [cover, { id: "d", name: "02.png" }] })).toEqual({
+      type: "carousel",
+      files: [cover, { id: "d", name: "02.png" }],
+      cover: null,
     });
   });
 

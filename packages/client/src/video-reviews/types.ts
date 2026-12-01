@@ -1,6 +1,6 @@
 /** Video review (docs/adr/doug-0007-video-review.md): what the server answers. */
 
-export type VideoReviewStatus = "in_review" | "changes" | "approved";
+export type VideoReviewStatus = "in_review" | "changes" | "approved" | "archived";
 /** A video, or a design piece: slides as pictures and the page they were drawn from (docs/adr/doug-0010-design-review.md). */
 export type ReviewMedium = "video" | "design";
 
@@ -10,11 +10,15 @@ export interface VideoReviewSummary {
   title: string;
   client: string;
   status: VideoReviewStatus;
+  /** Why a review was archived automatically (`files_removed`), or null. */
+  archivedReason?: string | null;
   version: number;
   /** The newest version's video file. */
   artifactId: string | null;
   /** A design piece's first slide (a picture file), from its newest version with pictures. */
   cover: string | null;
+  /** Which version `cover` belongs to, for requesting its slide 1 preview. */
+  coverVersion?: number | null;
   agent: { id: string; name: string; handle: string } | null;
   /** A person of the team who sent it from a task (docs/adr/doug-0012-editor-delivery.md); null: an agent did. */
   sender?: { id: string; name: string } | null;
@@ -96,6 +100,8 @@ export interface VideoReviewVersion {
   light: boolean;
   /** A design version's slides (picture files), in order; [] for a video or a page edited by hand. */
   pages: string[];
+  /** 1-based slide numbers whose file was trashed or removed. */
+  missingPages?: number[];
   /** A design version has an editable page. */
   source: boolean;
   /** Who made this version in the editor; null: the agent. */

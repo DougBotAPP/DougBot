@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createBridgeApprovalPortal } from "@dougbot/adapters";
+import { ApprovalPortalError, createBridgeApprovalPortal } from "@dougbot/adapters";
 import { portalOverview } from "../src/approval-portal";
 
 /**
@@ -44,4 +44,27 @@ test("a bridge's change requests land in the overview's adjusting column, per cl
   expect(of("aurora")?.approval).toBe(1);
   expect(of("ventosul")?.adjusting).toBe(1);
   expect(of("ipe")?.adjusting).toBe(0);
+});
+
+test("a bridge error response carrying a created item preserves item and link on ApprovalPortalError", async () => {
+  const fake = (async () =>
+    new Response(
+      JSON.stringify({
+        erro: "make_play falhou",
+        item: "up-cab2115c",
+        link: "https://mydoug.io/portal/i/lexeer/up-cab2115c",
+      }),
+      { status: 500 },
+    )) as unknown as typeof fetch;
+  const portal = createBridgeApprovalPortal({ url: "https://bridge.test", token: "t", fetch: fake });
+  let caught: unknown;
+  try {
+    await portal.send({ client: "lexeer", type: "reel", files: ["f1"] });
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(ApprovalPortalError);
+  expect((caught as ApprovalPortalError).status).toBe(500);
+  expect((caught as ApprovalPortalError).item).toBe("up-cab2115c");
+  expect((caught as ApprovalPortalError).link).toBe("https://mydoug.io/portal/i/lexeer/up-cab2115c");
 });

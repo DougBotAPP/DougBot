@@ -34,9 +34,9 @@ const ALL = [
 
 test("the catalog: direct tools and the discovery tools; search ranks names first; describe and call check names", () => {
   const listed = catalogList(ALL).map((t) => t.name);
-  expect(listed).toEqual(["say_now", "edit_instructions", "tool_search", "tool_describe", "tool_call"]);
+  expect(listed).toEqual(["say_now", "web_search", "edit_instructions", "tool_search", "tool_describe", "tool_call"]);
   expect(catalogList(ALL).find((t) => t.name === "tool_search")?.description).toContain(
-    "github_create_issue, drive_search, web_search",
+    "Catalog: github_create_issue, drive_search.",
   );
   // Nothing to hide: the list as it is.
   expect(catalogList([ALL[0] as BrainTool]).map((t) => t.name)).toEqual(["say_now", "edit_instructions"]);
@@ -74,6 +74,8 @@ test("on: the bridge lists the catalog; tool_call runs the inner tool through th
   expect(listed.length).toBeLessThan(every.length);
   for (const t of listed) expect(DIRECT_TOOLS.has(t.name) || DISCOVERY_TOOLS.has(t.name) || t.upFront).toBeTruthy();
   expect(listed.length).toBeLessThanOrEqual(25);
+  // Delivery up front (doug-0068 addendum 2026-12-01): upload_file is listed whenever the run has it.
+  if (every.some((t) => t.name === "upload_file")) expect(listed.map((t) => t.name)).toContain("upload_file");
 
   const search = await invokeToolForRun(deps, id, { id: "s1", name: "tool_search", input: { query: "artifact" } });
   expect(search.result.isError).toBeFalsy();

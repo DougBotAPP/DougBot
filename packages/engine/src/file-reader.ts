@@ -346,3 +346,16 @@ export const lightKey = (blobKey: string) => `${blobKey}.light.mp4`;
 
 /** Where an editor's video's post copy is kept, beside its bytes (docs/adr/doug-0012-editor-delivery.md). */
 export const postKey = (blobKey: string) => `${blobKey}.post.mp4`;
+
+/** Fixed width buckets for a design slide's light preview (docs/adr/doug-0010-design-review.md). */
+export const DESIGN_PREVIEW_WIDTHS = [320, 720, 1200] as const;
+export type DesignPreviewWidth = (typeof DESIGN_PREVIEW_WIDTHS)[number];
+
+/** Snaps any requested preview width up to the smallest bucket that covers it. */
+export function previewWidthOf(width: number): DesignPreviewWidth {
+  for (const w of DESIGN_PREVIEW_WIDTHS) if (width <= w) return w;
+  return DESIGN_PREVIEW_WIDTHS[DESIGN_PREVIEW_WIDTHS.length - 1] ?? 1200;
+}
+
+/** Where a design slide's light preview is kept, beside its version's bytes: made once, gone with them. */
+export const previewKey = (blobKey: string, width: DesignPreviewWidth) => `${blobKey}.preview-${width}`;

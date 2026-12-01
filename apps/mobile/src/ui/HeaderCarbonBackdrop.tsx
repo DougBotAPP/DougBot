@@ -28,8 +28,8 @@ export interface HeaderCarbonBackdropProps {
  * Static carbon-fiber + top-left green glow backdrop for tab headers.
  *
  * Drawn once via a static Skia RuntimeEffect (zero animations, zero shared values, zero per-frame redraws). Sits
- * inside the tab scroll view at `top: -HEADER_OVERSCROLL` so it covers behind the status bar, header row and daily
- * card, scrolls away with the header content naturally, and never shows a seam during pull-to-refresh overscroll.
+ * behind the tab's list (TabScreen moves its holder up as the list scrolls and keeps it still on a pull), from
+ * `top: -HEADER_OVERSCROLL` so it covers behind the status bar, header row and daily card.
  */
 export const HeaderCarbonBackdrop = memo(function HeaderCarbonBackdrop({ height }: HeaderCarbonBackdropProps) {
   const { scheme } = useTheme();

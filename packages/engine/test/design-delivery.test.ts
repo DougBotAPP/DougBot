@@ -25,7 +25,16 @@ afterEach(async () => {
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9]);
 
 /** A portal that answers at once and writes down what it was asked. */
-function fakePortal(card: { id: string; date: string | null; caption?: string } | null) {
+function fakePortal(
+  card: {
+    id: string;
+    date: string | null;
+    caption?: string;
+    type?: "reel" | "carousel" | "image" | "story";
+    files?: { id: string; name: string }[];
+    item?: string | null;
+  } | null,
+) {
   const calls: string[] = [];
   const captions: (string | undefined)[] = [];
   const job: PortalJob = {
@@ -62,7 +71,14 @@ function fakePortal(card: { id: string; date: string | null; caption?: string } 
     scheduleItem: async (_c: string, item: string, when: string) => {
       calls.push(`schedule ${item} ${when}`);
     },
-    cards: async () => (card ? [{ ...card, client: "cafe-aurora" }] : []),
+    cards: async () => (card ? [{ files: [], item: null, type: "image", ...card, client: "cafe-aurora" }] : []),
+    updateCard: async (id: string, patch: { files?: { id: string; name: string }[]; item?: string | null }) => {
+      if (card && card.id === id) {
+        if (patch.files !== undefined) card.files = patch.files;
+        if (patch.item !== undefined) card.item = patch.item;
+      }
+      return card ? { files: [], item: null, type: "image", ...card, client: "cafe-aurora" } : null;
+    },
   } as unknown as ApprovalPortal;
   return { portal, calls, captions };
 }
@@ -227,5 +243,284 @@ describe("design delivery", () => {
     expect(job).toBeUndefined();
     expect(await lastBody()).not.toContain("portal");
     void id;
+  });
+
+  test("cover approved on a reel card with an approved video never uploads as image, preserves the video and card, and sets the video's cover", async () => {
+    f = await setup({ rightHand: true });
+    const videoFile = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Tour virtual Casa Mar.mp4",
+      name: "tour-casa-mar.mp4",
+      bytes: new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]),
+      contentType: "video/mp4",
+      channelId: f.general.id,
+    });
+    const coverFile = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Vento Sul · Capa do reel Tour virtual · Casa Mar · V4",
+      name: "capa-v4.png",
+      bytes: PNG,
+      contentType: "image/png",
+      channelId: f.general.id,
+    });
+    const card = {
+      id: "card-tour-1",
+      date: null,
+      caption: "Casa Mar, room by room.",
+      type: "reel" as const,
+      files: [{ id: videoFile.id, name: "Tour virtual Casa Mar.mp4" }],
+      item: null as string | null,
+    };
+    const { portal, calls } = fakePortal(card);
+
+    const [task] = await f.db
+      .insert(schema.issues)
+      .values({
+        orgId: f.org.id,
+        number: 278,
+        title: "Tour virtual Casa Mar",
+        status: "in_review",
+        source: { type: "portal", client: "cafe-aurora", cardId: card.id },
+        createdByType: "user",
+        createdById: f.owner.id,
+      })
+      .returning();
+    if (!task) throw new Error("no task");
+
+    const [videoReview] = await f.db
+      .insert(schema.videoReviews)
+      .values({
+        orgId: f.org.id,
+        senderUserId: f.owner.id,
+        taskId: task.id,
+        channelId: f.general.id,
+        medium: "video",
+        title: "Tour virtual Casa Mar",
+        client: "cafe-aurora",
+        portalClient: "cafe-aurora",
+        portalCard: card.id,
+        status: "approved",
+        version: 1,
+      })
+      .returning();
+    if (!videoReview) throw new Error("no video review");
+    await f.db.insert(schema.videoReviewVersions).values({
+      orgId: f.org.id,
+      reviewId: videoReview.id,
+      version: 1,
+      artifactId: videoFile.id,
+    });
+
+    const sent = await sendDesignForReview(deps(portal), ctx(), {
+      pages: [coverFile.id],
+      title: "Vento Sul · Capa do reel Tour virtual · Casa Mar",
+      task: "#278",
+    });
+
+    // Before approval: the review must NOT tell the reviewer it will auto-upload to the portal as a post.
+    const before = await getVideoReview(deps(portal), f.owner.id, f.org.id, sent.review.id);
+    expect(before.portal).toBeNull();
+
+    await decideVideoReview(deps(portal), f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
+
+    // No portal delivery job queued, and the decision does not claim it is uploading alone.
+    const jobs = await f.db
+      .select()
+      .from(schema.outbox)
+      .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, DESIGN_DELIVER_JOB)));
+    expect(jobs).toHaveLength(0);
+    expect(await lastBody()).not.toContain("já está subindo esta versão ao portal");
+
+    // Defense in depth: even calling deliverDesign directly does NOT upload as image or touch card.item.
+    await deliverDesign({ ...deps(portal), portal }, sent.review.id, 1);
+    expect(calls).toEqual([]);
+    expect(card.item).toBeNull();
+
+    // Card keeps the video AND appends the approved cover (with image extension for SendDialog).
+    expect(card.files.map((x) => x.id)).toEqual([videoFile.id, coverFile.id]);
+    expect(card.files[1]?.name).toMatch(/\.png$/i);
+
+    // The approved cover is also wired onto the task's video review so Step 2 (Capa) is approved.
+    const [updatedVideo] = await f.db
+      .select({ post: schema.videoReviews.post })
+      .from(schema.videoReviews)
+      .where(eq(schema.videoReviews.id, videoReview.id));
+    expect(updatedVideo?.post).toMatchObject({ cover: coverFile.id, coverOk: true, noCover: false });
+  });
+
+  test("cover approved on a default-image card that has a video file or video review never uploads as image", async () => {
+    f = await setup({ rightHand: true });
+    const videoFile = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Vídeo sem extensão no título",
+      name: "openhouse.mov",
+      bytes: new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]),
+      contentType: "video/quicktime",
+      channelId: f.general.id,
+    });
+    const coverFile = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Arte capa",
+      name: "capa.png",
+      bytes: PNG,
+      contentType: "image/png",
+      channelId: f.general.id,
+    });
+    // Card left at default type "image", holding a video artifact whose title has no .mov extension!
+    const card = {
+      id: "card-openhouse-1",
+      date: null,
+      type: "image" as const,
+      files: [{ id: videoFile.id, name: "Vídeo sem extensão no título" }],
+      item: null as string | null,
+    };
+    const { portal, calls } = fakePortal(card);
+    const sent = await sendDesignForReview(deps(portal), ctx(), {
+      pages: [coverFile.id],
+      title: "Openhouse Casa Mar",
+      portalClient: "cafe-aurora",
+    });
+    await f.db
+      .update(schema.videoReviews)
+      .set({ portalCard: card.id })
+      .where(eq(schema.videoReviews.id, sent.review.id));
+
+    await decideVideoReview(deps(portal), f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
+    await deliverDesign({ ...deps(portal), portal }, sent.review.id, 1);
+
+    expect(calls).toEqual([]);
+    expect(card.item).toBeNull();
+    expect(card.files.map((x) => x.id)).toEqual([videoFile.id, coverFile.id]);
+  });
+
+  test("cover approved on a reel card with no video yet, or on a card already sent, or unlinked reel cover never uploads as standalone image", async () => {
+    f = await setup({ rightHand: true });
+    const coverFile = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Capa.png",
+      name: "capa.png",
+      bytes: PNG,
+      contentType: "image/png",
+      channelId: f.general.id,
+    });
+
+    // 1. Reel card with no video yet
+    const reelCard = { id: "card-reel-empty", date: null, type: "reel" as const, files: [], item: null };
+    const p1 = fakePortal(reelCard);
+    const r1 = await sendDesignForReview(deps(p1.portal), ctx(), {
+      pages: [coverFile.id],
+      title: "Capa 1",
+      portalClient: "cafe-aurora",
+    });
+    await f.db
+      .update(schema.videoReviews)
+      .set({ portalCard: reelCard.id })
+      .where(eq(schema.videoReviews.id, r1.review.id));
+    await decideVideoReview(deps(p1.portal), f.owner.id, f.org.id, r1.review.id, { decision: "approve" });
+    await deliverDesign({ ...deps(p1.portal), portal: p1.portal }, r1.review.id, 1);
+    expect(p1.calls).toEqual([]);
+
+    // 2. Card already sent to portal (card.item set)
+    const sentCard = { id: "card-already-sent", date: null, type: "image" as const, files: [], item: "up-existing" };
+    const p2 = fakePortal(sentCard);
+    const r2 = await sendDesignForReview(deps(p2.portal), ctx(), {
+      pages: [coverFile.id],
+      title: "Post já enviado",
+      portalClient: "cafe-aurora",
+    });
+    await f.db
+      .update(schema.videoReviews)
+      .set({ portalCard: sentCard.id })
+      .where(eq(schema.videoReviews.id, r2.review.id));
+    await decideVideoReview(deps(p2.portal), f.owner.id, f.org.id, r2.review.id, { decision: "approve" });
+    await deliverDesign({ ...deps(p2.portal), portal: p2.portal }, r2.review.id, 1);
+    expect(p2.calls).toEqual([]);
+
+    // 3. Unlinked 1-slide reel cover by title
+    const p3 = fakePortal(null);
+    const r3 = await sendDesignForReview(deps(p3.portal), ctx(), {
+      pages: [coverFile.id],
+      title: "Vento Sul · Capa do reel Tour virtual · Casa Mar",
+      portalClient: "cafe-aurora",
+    });
+    await decideVideoReview(deps(p3.portal), f.owner.id, f.org.id, r3.review.id, { decision: "approve" });
+    await deliverDesign({ ...deps(p3.portal), portal: p3.portal }, r3.review.id, 1);
+    expect(p3.calls).toEqual([]);
+  });
+
+  test("failed design delivery cleans up any item created on the portal, or records its id when deletion fails", async () => {
+    f = await setup({ rightHand: true });
+    const slide = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "slide-1.png",
+      name: "slide-1.png",
+      bytes: PNG,
+      contentType: "image/png",
+      channelId: f.general.id,
+    });
+
+    // 1. Delete succeeds: orphan item is deleted and delivery.item stays null.
+    const deleted: string[] = [];
+    const portalDel = {
+      upload: async () => "f-1",
+      send: async () => ({
+        id: "j-fail-1",
+        state: "failed" as const,
+        client: "cafe-aurora",
+        item: "up-orphan-1",
+        title: "Post falho",
+        missing: [],
+        link: "https://portal.example/i/cafe-aurora/up-orphan-1",
+        error: "erro pós-criação",
+      }),
+      job: async () => null,
+      deleteItem: async (client: string, item: string) => {
+        deleted.push(`${client}/${item}`);
+      },
+      cards: async () => [],
+    } as unknown as ApprovalPortal;
+    const r1 = await sendDesignForReview(deps(portalDel), ctx(), {
+      pages: [slide.id],
+      title: "Carrossel teste 1",
+      portalClient: "cafe-aurora",
+    });
+    await decideVideoReview(deps(portalDel), f.owner.id, f.org.id, r1.review.id, { decision: "approve" });
+    await deliverDesign({ ...deps(portalDel), portal: portalDel }, r1.review.id, 1);
+    expect(deleted).toEqual(["cafe-aurora/up-orphan-1"]);
+    const got1 = await getVideoReview(deps(portalDel), f.owner.id, f.org.id, r1.review.id);
+    expect(got1?.delivery?.state).toBe("failed");
+    expect(got1?.delivery?.item).toBeNull();
+
+    // 2. Delete fails: delivery records the created item id & link and chat message names it.
+    const portalKept = {
+      upload: async () => "f-2",
+      send: async () => ({
+        id: "j-fail-2",
+        state: "failed" as const,
+        client: "cafe-aurora",
+        item: "up-orphan-2",
+        title: "Post falho 2",
+        missing: [],
+        link: "https://portal.example/i/cafe-aurora/up-orphan-2",
+        error: "erro pós-criação",
+      }),
+      job: async () => null,
+      deleteItem: async () => {
+        throw new Error("delete refused");
+      },
+      cards: async () => [],
+    } as unknown as ApprovalPortal;
+    const r2 = await sendDesignForReview(deps(portalKept), ctx(), {
+      pages: [slide.id],
+      title: "Carrossel teste 2",
+      portalClient: "cafe-aurora",
+    });
+    await decideVideoReview(deps(portalKept), f.owner.id, f.org.id, r2.review.id, { decision: "approve" });
+    await deliverDesign({ ...deps(portalKept), portal: portalKept }, r2.review.id, 1);
+    const got2 = await getVideoReview(deps(portalKept), f.owner.id, f.org.id, r2.review.id);
+    expect(got2?.delivery?.state).toBe("failed");
+    expect(got2?.delivery?.item).toBe("up-orphan-2");
+    expect(got2?.delivery?.link).toBe("https://portal.example/i/cafe-aurora/up-orphan-2");
+    const [lastMsg] = await f.db
+      .select()
+      .from(schema.messages)
+      .where(and(eq(schema.messages.orgId, f.org.id), eq(schema.messages.channelId, f.general.id)))
+      .orderBy(desc(schema.messages.id))
+      .limit(1);
+    expect(lastMsg?.body).toContain("up-orphan-2");
   });
 });

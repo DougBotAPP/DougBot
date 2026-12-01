@@ -279,8 +279,8 @@ export async function submitEditorVideo(
           version,
           senderUserId: review.senderUserId ?? userId,
           ...(toClient
-            ? { status: "approved" as const, decidedBy: userId, decidedAt: stamp }
-            : { status: "in_review" as const, decidedBy: null, decidedAt: null }),
+            ? { status: "approved" as const, archivedReason: null, decidedBy: userId, decidedAt: stamp }
+            : { status: "in_review" as const, archivedReason: null, decidedBy: null, decidedAt: null }),
           updatedAt: stamp,
         })
         .where(eq(videoReviews.id, review.id));
@@ -756,6 +756,7 @@ export async function runEditorSend(
     cards.push(made);
   }
   const card = review.portalCard ? cards.find((c) => c.id === review.portalCard) : undefined;
+  if (done?.state === "failed" && done.item) return;
   const type: PortalType = card?.type === "story" ? "story" : "reel";
   const post = review.post ?? {};
   const hasCover = Boolean(post.cover && !post.noCover);
@@ -768,7 +769,7 @@ export async function runEditorSend(
     }).catch(() => undefined);
   }
   let job: PortalJob | null = done?.job ? await portal.job(done.job).catch(() => null) : null;
-  if (!job || job.state === "failed") {
+  if (!job || (job.state === "failed" && !job.item)) {
     let cover: string | undefined;
     if (hasCover && post.cover) {
       const file = await reviewVersionFile(deps, review.orgId, post.cover);

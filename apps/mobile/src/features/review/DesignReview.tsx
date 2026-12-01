@@ -1,7 +1,9 @@
 import { useApi, type VideoReview, type VideoReviewNote } from "@dougbot/client";
 import { Image } from "expo-image";
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
+  ActivityIndicator,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
@@ -12,14 +14,26 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { appHeaders, lastCookie } from "@/lib/auth";
 import { openLink } from "@/lib/open-link";
-import { Button, GroupedHeader, GroupedList, GroupedRow, Segmented, Sheet, Text, useTheme } from "@/ui";
+import { Button, GroupedHeader, GroupedList, GroupedRow, Icon, Segmented, Sheet, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useOrgId } from "../shared/hooks";
 import { PushedHeader, tapHaptic, useSurface } from "../shared/parts";
 import { Decided, Decision } from "./Decision";
 import { type PieceHandle, PieceView, usePieceSource } from "./DesignPiece";
-import { designNotesOf, designVersion, editable, openOn, pinNumbers, pinsOn } from "./design-logic";
+import {
+  DESIGN_SCREEN_WIDTH,
+  DESIGN_THUMB_WIDTH,
+  designNotesOf,
+  designPrefetchTargets,
+  designSlideState,
+  designVersion,
+  editable,
+  openOn,
+  pinNumbers,
+  pinsOn,
+} from "./design-logic";
 import { fraction, reviewOpen } from "./logic";
 import { ownSource, useReviewWords } from "./media";
 import { type Draft, NoteDraft } from "./NoteDraft";
@@ -59,6 +73,7 @@ function Pin({ n, sent, draft }: { n: number | null; sent?: boolean; draft?: boo
 export function DesignReview({ review }: { review: VideoReview }) {
   const w = useReviewWords();
   const d = w.design;
+  const { t } = useTranslation();
   const { colors: c } = useTheme();
   const api = useApi();
   const orgId = useOrgId();
@@ -71,6 +86,9 @@ export function DesignReview({ review }: { review: VideoReview }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [aspect, setAspect] = useState(4 / 5);
   const [liveSlides, setLiveSlides] = useState(0);
+  const [loadedSlides, setLoadedSlides] = useState<Record<string, boolean>>({});
+  const [failedSlides, setFailedSlides] = useState<Record<string, boolean>>({});
+  const [failedThumbs, setFailedThumbs] = useState<Record<string, boolean>>({});
   const pager = useRef<ComponentRef<typeof ScrollView>>(null);
   const piece = useRef<PieceHandle>(null);
 
@@ -87,15 +105,31 @@ export function DesignReview({ review }: { review: VideoReview }) {
 
   const shown = designVersion(review, version);
   const pages = shown?.pages ?? [];
+  const missingPages = shown?.missingPages ?? [];
   const live = pages.length === 0 && Boolean(shown?.source);
   const source = usePieceSource(review.id, version, live);
   const count = Math.max(1, pages.length || liveSlides);
   const open = reviewOpen(review, version);
   const notes = useMemo(() => designNotesOf(review.notes, version), [review.notes, version]);
   const numbers = useMemo(() => pinNumbers(notes), [notes]);
-  const pageUrl = (n: number) => api.videoReviews?.pageUrl?.(orgId, review.id, version, n) ?? "";
+  const pageUrl = (n: number, wPx?: number, v = version) =>
+    api.videoReviews?.pageUrl?.(orgId, review.id, v, n, wPx ? { w: wPx } : undefined) ?? "";
   const header = [review.client, w.version(version), w.status[review.status]].filter(Boolean).join(" · ");
   const height = width / aspect;
+
+  // Prefetch the next slide and neighboring version's slide into expo-image's memory-disk cache so swiping and
+  // switching versions feel instant.
+  useEffect(() => {
+    if (live) return;
+    const urls = designPrefetchTargets(review, version, slide)
+      .map(
+        (target) =>
+          api.videoReviews?.pageUrl?.(orgId, review.id, target.version, target.page, { w: DESIGN_SCREEN_WIDTH }) ?? "",
+      )
+      .filter(Boolean);
+    if (urls.length === 0) return;
+    void Image.prefetch(urls, { cachePolicy: "memory-disk", headers: appHeaders(lastCookie()) }).catch(() => {});
+  }, [api, live, orgId, review, slide, version]);
 
   const go = (n: number, animated = true) => {
     const next = Math.max(1, Math.min(count, n));
@@ -219,26 +253,66 @@ export function DesignReview({ review }: { review: VideoReview }) {
           >
             {pages.map((_, i) => {
               const n = i + 1;
+              const key = `${version}:${n}`;
+              const uri = pageUrl(n, DESIGN_SCREEN_WIDTH);
+              const state = designSlideState({
+                removed: missingPages.includes(n),
+                failed: Boolean(failedSlides[key]),
+                loaded: Boolean(loadedSlides[key]),
+              });
               return (
                 <Pressable
-                  key={n}
-                  disabled={!open}
+                  key={key}
+                  disabled={!open || state === "removed"}
                   onPress={(e) => noteAt(n, e.nativeEvent.locationX / width, e.nativeEvent.locationY / height)}
                   accessibilityRole="image"
                   accessibilityLabel={d.slideShort(n)}
-                  accessibilityHint={open ? d.tapHint : undefined}
-                  style={{ width, height }}
+                  accessibilityHint={open && state !== "removed" ? d.tapHint : undefined}
+                  style={{ width, height, backgroundColor: c.sunken }}
                 >
-                  <Image
-                    source={ownSource(pageUrl(n))}
-                    style={{ width, height }}
-                    contentFit="contain"
-                    transition={120}
-                    onLoad={(e) => {
-                      if (n === 1 && e.source.width > 0) setAspect(e.source.width / e.source.height);
-                    }}
-                  />
-                  {pinsHere(n, height)}
+                  {state === "removed" ? (
+                    <View style={[StyleSheet.absoluteFill, styles.center, styles.stateBox]}>
+                      <Icon name="image" size={28} color={c.faint} />
+                      <Text variant="footnote" tone="muted" style={styles.stateText}>
+                        {t("reviewHome.fileRemoved")}
+                      </Text>
+                    </View>
+                  ) : (
+                    <>
+                      <Image
+                        source={ownSource(uri, uri)}
+                        cachePolicy="memory-disk"
+                        recyclingKey={uri}
+                        style={{ width, height }}
+                        contentFit="contain"
+                        transition={120}
+                        onLoad={(e) => {
+                          setLoadedSlides((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+                          if (n === 1 && e.source.width > 0) setAspect(e.source.width / e.source.height);
+                        }}
+                        onError={() => {
+                          setFailedSlides((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+                        }}
+                      />
+                      {state === "loading" ? (
+                        <View
+                          style={[
+                            StyleSheet.absoluteFill,
+                            styles.center,
+                            styles.stateBox,
+                            { backgroundColor: c.sunken },
+                          ]}
+                          pointerEvents="none"
+                        >
+                          <ActivityIndicator color={c.muted} />
+                          <Text variant="footnote" tone="muted" style={styles.stateText}>
+                            {d.loading}
+                          </Text>
+                        </View>
+                      ) : null}
+                      {pinsHere(n, height)}
+                    </>
+                  )}
                 </Pressable>
               );
             })}
@@ -249,17 +323,36 @@ export function DesignReview({ review }: { review: VideoReview }) {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
             {pages.map((_, i) => {
               const n = i + 1;
+              const key = `${version}:${n}`;
+              const thumbUri = pageUrl(n, DESIGN_THUMB_WIDTH);
+              const thumbGone = missingPages.includes(n) || Boolean(failedThumbs[key]);
               const waiting = openOn(notes, n);
               return (
                 <Pressable
-                  key={n}
+                  key={key}
                   onPress={() => go(n)}
                   accessibilityRole="button"
                   accessibilityLabel={d.slideShort(n)}
                   accessibilityState={{ selected: n === slide }}
-                  style={[styles.thumb, { borderColor: n === slide ? c.green : c.line, aspectRatio: aspect }]}
+                  style={[
+                    styles.thumb,
+                    { borderColor: n === slide ? c.green : c.line, aspectRatio: aspect, backgroundColor: c.sunken },
+                  ]}
                 >
-                  <Image source={ownSource(pageUrl(n))} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  {thumbGone ? (
+                    <View style={[StyleSheet.absoluteFill, styles.center]}>
+                      <Icon name="image" size={16} color={c.faint} />
+                    </View>
+                  ) : (
+                    <Image
+                      source={ownSource(thumbUri, thumbUri)}
+                      cachePolicy="memory-disk"
+                      recyclingKey={thumbUri}
+                      style={StyleSheet.absoluteFill}
+                      contentFit="cover"
+                      onError={() => setFailedThumbs((prev) => (prev[key] ? prev : { ...prev, [key]: true }))}
+                    />
+                  )}
                   {waiting > 0 ? (
                     <View style={[styles.thumbCount, { backgroundColor: c.green }]}>
                       <Text variant="caption" style={[styles.pinText, { color: c.greenInk }]}>
@@ -381,6 +474,8 @@ const styles = StyleSheet.create({
   count: { fontWeight: "600", fontVariant: ["tabular-nums"] },
   sheet: { borderRadius: 12, overflow: "hidden", alignSelf: "center" },
   center: { alignItems: "center", justifyContent: "center" },
+  stateBox: { gap: 8, paddingHorizontal: 24 },
+  stateText: { textAlign: "center" },
   strip: { gap: 8, paddingVertical: 2 },
   thumb: { height: 64, borderRadius: 8, borderWidth: 2, overflow: "hidden" },
   thumbCount: {
