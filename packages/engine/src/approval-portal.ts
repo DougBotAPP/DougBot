@@ -224,6 +224,21 @@ export interface SendForApproval {
 /** A send takes this many files: a carousel's most. */
 export const PORTAL_SEND_FILES = 20;
 
+/** A Drive file ready to go to the portal: already in memory, or opened as a stream on upload. */
+export type PortalReadFile =
+  | { name: string; bytes: Uint8Array }
+  | { name: string; size: number; open: () => Promise<ReadableStream<Uint8Array> | Uint8Array> };
+
+const portalFileSize = (file: PortalReadFile) => ("bytes" in file ? file.bytes.byteLength : file.size);
+
+async function uploadPortalFile(portal: ApprovalPortal, file: PortalReadFile): Promise<string> {
+  if ("bytes" in file) return portal.upload(file.name, file.bytes);
+  const opened = await file.open();
+  if (opened instanceof Uint8Array) return portal.upload(file.name, opened);
+  if (portal.uploadStream) return portal.uploadStream(file.name, opened, file.size);
+  return portal.upload(file.name, new Uint8Array(await new Response(opened).arrayBuffer()));
+}
+
 /**
  * Sends Drive files to the portal for the client's approval. `read` is the caller's own reader (a person's or an
  * agent's), so each file passes that caller's access check before a byte leaves. The send goes on in the bridge: the
@@ -231,7 +246,7 @@ export const PORTAL_SEND_FILES = 20;
  */
 export async function sendForApproval(
   portal: ApprovalPortal,
-  read: (artifactId: string) => Promise<{ name: string; bytes: Uint8Array }>,
+  read: (artifactId: string) => Promise<PortalReadFile>,
   input: SendForApproval,
 ): Promise<PortalJob> {
   if (!input.artifactIds.length) throw new ValidationError("Nothing to send: pick at least one file");
@@ -241,12 +256,13 @@ export async function sendForApproval(
   if (input.type === "reel" && input.artifactIds.length !== 1) {
     throw new ValidationError("A reel is one video. Its cover goes as the cover, not as a second file");
   }
-  // Every file is read before the first goes up: a file the caller can't open stops the send with nothing sent.
-  const files: { name: string; bytes: Uint8Array }[] = [];
+  // Every file is checked before the first goes up: a file the caller can't open or one over the size cap stops the
+  // send with nothing uploaded.
+  const files: PortalReadFile[] = [];
   for (const id of input.artifactIds) files.push(await read(id));
   const cover = input.coverArtifactId ? await read(input.coverArtifactId) : null;
   for (const file of cover ? [...files, cover] : files) {
-    if (file.bytes.byteLength > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
+    if (portalFileSize(file) > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
   }
   // A send that finishes a card and says no caption takes the card's: the caption is written on the card (ADR 9001
   // §11), and a post that went up without it reached the client with none.
@@ -259,8 +275,8 @@ export async function sendForApproval(
     if (!caption) caption = before?.caption.trim() || undefined;
   }
   const uploaded = [];
-  for (const file of files) uploaded.push(await portal.upload(file.name, file.bytes));
-  const uploadedCover = cover ? await portal.upload(cover.name, cover.bytes) : undefined;
+  for (const file of files) uploaded.push(await uploadPortalFile(portal, file));
+  const uploadedCover = cover ? await uploadPortalFile(portal, cover) : undefined;
   let job: PortalJob;
   try {
     job = await portal.send({
@@ -379,7 +395,7 @@ export interface SendNewVersion {
  */
 export async function sendNewVersion(
   portal: ApprovalPortal,
-  read: (artifactId: string) => Promise<{ name: string; bytes: Uint8Array }>,
+  read: (artifactId: string) => Promise<PortalReadFile>,
   input: SendNewVersion,
 ): Promise<PortalJob> {
   if (!input.artifactIds.length) throw new ValidationError("Nothing to send: pick at least one file");
@@ -399,13 +415,13 @@ export async function sendNewVersion(
   if (post.type === "reel" && input.artifactIds.length !== 1) {
     throw new ValidationError("A reel's new version is one video");
   }
-  const files: { name: string; bytes: Uint8Array }[] = [];
+  const files: PortalReadFile[] = [];
   for (const id of input.artifactIds) files.push(await read(id));
   for (const file of files) {
-    if (file.bytes.byteLength > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
+    if (portalFileSize(file) > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
   }
   const uploaded = [];
-  for (const file of files) uploaded.push(await portal.upload(file.name, file.bytes));
+  for (const file of files) uploaded.push(await uploadPortalFile(portal, file));
   const job = await portal.newVersion(input.client, input.item, {
     files: uploaded,
     note: input.note?.trim() || undefined,
@@ -527,21 +543,56 @@ export async function portalFileBytes(
   return { name: stored.name, bytes: object.body };
 }
 
-/** A person's reader: the file as they may download it; a large video as its post copy (`portalFileBytes`). */
+/** Streams an uploaded file directly from storage where supported, avoiding S3's short `get()` timeout and RAM spikes. */
+function streamStoredFile(
+  deps: ArtifactDeps,
+  orgId: string,
+  id: string,
+  stored: { name: string; size: number; storageConfigId: string | null; blobKey: string },
+): PortalReadFile {
+  return {
+    name: stored.name,
+    size: stored.size,
+    open: async () => {
+      const store = await deps.blobs.forConfig(orgId, stored.storageConfigId);
+      if (store.stream) {
+        const stream = await store.stream(stored.blobKey);
+        if (!stream) throw new ValidationError(`The stored file of artifact ${id} is missing`);
+        return stream;
+      }
+      const object = await store.get(stored.blobKey);
+      if (!object) throw new ValidationError(`The stored file of artifact ${id} is missing`);
+      return object.body;
+    },
+  };
+}
+
+/**
+ * A person's reader: a large video as its post copy (`portalFileBytes`); any other uploaded file streamed from storage,
+ * so a big one never waits on the store's short `get()`; an exported document or table through `artifactFile`.
+ */
 export const personPortalReader =
-  (deps: ArtifactDeps, userId: string, orgId: string, copies?: VideoCopies | null) => async (artifactId: string) => {
+  (deps: ArtifactDeps, userId: string, orgId: string, copies?: VideoCopies | null) =>
+  async (artifactId: string): Promise<PortalReadFile> => {
     const stored = await storedFileOfArtifact(deps, { type: "person", userId }, orgId, artifactId).catch(() => null);
     if (stored && PORTAL_VIDEO.test(stored.name) && stored.size > PORTAL_VIDEO_COPY_FROM) {
       return portalFileBytes(deps, orgId, stored, copies);
     }
+    if (stored) return streamStoredFile(deps, orgId, artifactId, stored);
     const file = await artifactFile(deps, userId, orgId, artifactId);
     return { name: file.filename, bytes: file.body };
   };
 
 /** An agent's reader: an uploaded file it may see from the run's conversation, a large video as its post copy. */
 export const agentPortalReader =
-  (deps: ArtifactDeps, actor: ArtifactActor, orgId: string, copies?: VideoCopies | null) => async (id: string) =>
-    portalFileBytes(deps, orgId, await storedFileOfArtifact(deps, actor, orgId, id), copies);
+  (deps: ArtifactDeps, actor: ArtifactActor, orgId: string, copies?: VideoCopies | null) =>
+  async (id: string): Promise<PortalReadFile> => {
+    const stored = await storedFileOfArtifact(deps, actor, orgId, id);
+    if (PORTAL_VIDEO.test(stored.name) && stored.size > PORTAL_VIDEO_COPY_FROM) {
+      return portalFileBytes(deps, orgId, stored, copies);
+    }
+    return streamStoredFile(deps, orgId, id, stored);
+  };
 
 // ---------- agents' tools ----------
 

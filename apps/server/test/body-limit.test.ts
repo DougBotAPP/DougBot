@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { ARTIFACT_LIMITS, IMPORT_LIMITS } from "@dougbot/engine";
 import { SKILL_ZIP_BASE64_CHARS } from "@dougbot/tokens/skills";
-import { API_BODY_BYTES, apiBodyMax } from "../src/http/body-limit";
+import { API_BODY_BYTES, apiBodyMax, PORTAL_SEND_PATH } from "../src/http/body-limit";
 import { createTestServer, ORIGIN, type TestServer } from "./harness";
 
 let t: TestServer | undefined;
@@ -81,5 +81,8 @@ describe("a request body past its path's limit is refused before any route reads
     // Signing in keeps its limit whatever the path ends with.
     expect(apiBodyMax("/api/auth/x/feedback/files")).toBe(256 * 1024);
     expect(apiBodyMax("/api/auth/x/organizations/y/imports")).toBe(256 * 1024);
+    // Portal send disables Bun's idle timeout while streaming a large video to the bridge.
+    expect(PORTAL_SEND_PATH.test(`${org}/portal/send`)).toBe(true);
+    expect(PORTAL_SEND_PATH.test(`${org}/portal/cards`)).toBe(false);
   });
 });
