@@ -37,6 +37,7 @@ function fakePortal(
 ) {
   const calls: string[] = [];
   const captions: (string | undefined)[] = [];
+  const sends: { type: string; files: string[]; cover?: string; caption?: string; card?: string }[] = [];
   const job: PortalJob = {
     id: "job-1",
     state: "done",
@@ -56,11 +57,19 @@ function fakePortal(
       client: string;
       type: string;
       files: string[];
+      cover?: string;
       card?: string;
       key?: string;
       caption?: string;
     }) => {
       captions.push(input.caption);
+      sends.push({
+        type: input.type,
+        files: input.files,
+        cover: input.cover,
+        caption: input.caption,
+        card: input.card,
+      });
       calls.push(`send ${input.client} ${input.type} ${input.files.length} card=${input.card ?? "-"} key=${input.key}`);
       return job;
     },
@@ -80,7 +89,7 @@ function fakePortal(
       return card ? { files: [], item: null, type: "image", ...card, client: "cafe-aurora" } : null;
     },
   } as unknown as ApprovalPortal;
-  return { portal, calls, captions };
+  return { portal, calls, captions, sends };
 }
 
 const deps = (portal: ApprovalPortal | null): VideoReviewDeps => ({
@@ -245,7 +254,7 @@ describe("design delivery", () => {
     void id;
   });
 
-  test("cover approved on a reel card with an approved video never uploads as image, preserves the video and card, and sets the video's cover", async () => {
+  test("cover approved on a reel card with an approved video goes up as the whole reel (video as media, cover in the cover field), never as an image, keeping the video and the card", async () => {
     f = await setup({ rightHand: true });
     const videoFile = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
       title: "Tour virtual Casa Mar.mp4",
@@ -269,7 +278,7 @@ describe("design delivery", () => {
       files: [{ id: videoFile.id, name: "Tour virtual Casa Mar.mp4" }],
       item: null as string | null,
     };
-    const { portal, calls } = fakePortal(card);
+    const { portal, calls, sends } = fakePortal(card);
 
     const [task] = await f.db
       .insert(schema.issues)
@@ -315,38 +324,43 @@ describe("design delivery", () => {
       task: "#278",
     });
 
-    // Before approval: the review must NOT tell the reviewer it will auto-upload to the portal as a post.
-    const before = await getVideoReview(deps(portal), f.owner.id, f.org.id, sent.review.id);
-    expect(before.portal).toBeNull();
-
     await decideVideoReview(deps(portal), f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
 
-    // No portal delivery job queued, and the decision does not claim it is uploading alone.
+    // The approval queues the delivery of the whole reel, once.
     const jobs = await f.db
       .select()
       .from(schema.outbox)
       .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, DESIGN_DELIVER_JOB)));
-    expect(jobs).toHaveLength(0);
-    expect(await lastBody()).not.toContain("já está subindo esta versão ao portal");
+    expect(jobs).toHaveLength(1);
 
-    // Defense in depth: even calling deliverDesign directly does NOT upload as image or touch card.item.
     await deliverDesign({ ...deps(portal), portal }, sent.review.id, 1);
-    expect(calls).toEqual([]);
-    expect(card.item).toBeNull();
 
-    // Card keeps the video AND appends the approved cover (with image extension for SendDialog).
+    // One send, a REEL: the card's video as the only media, the approved cover in the cover field, the card's caption.
+    // Never an image or carousel post.
+    expect(sends).toHaveLength(1);
+    expect(sends[0]).toMatchObject({
+      type: "reel",
+      files: ["file-tour-casa-mar.mp4"],
+      caption: "Casa Mar, room by room.",
+      card: card.id,
+    });
+    expect(sends[0]?.cover).toMatch(/^file-.+\.png$/i);
+    expect(calls.some((c) => / (image|carousel) /.test(c))).toBe(false);
+
+    // The card is still on the board and keeps the video AND the approved cover (with image extension for SendDialog).
+    expect((await portal.cards("cafe-aurora")).find((c) => c.id === card.id)).toBeDefined();
     expect(card.files.map((x) => x.id)).toEqual([videoFile.id, coverFile.id]);
     expect(card.files[1]?.name).toMatch(/\.png$/i);
 
-    // The approved cover is also wired onto the task's video review so Step 2 (Capa) is approved.
+    // The video review is marked as delivered with this reel, so the video never goes up a second time on its own.
     const [updatedVideo] = await f.db
-      .select({ post: schema.videoReviews.post })
+      .select({ delivery: schema.videoReviews.delivery })
       .from(schema.videoReviews)
       .where(eq(schema.videoReviews.id, videoReview.id));
-    expect(updatedVideo?.post).toMatchObject({ cover: coverFile.id, coverOk: true, noCover: false });
+    expect(updatedVideo?.delivery).toMatchObject({ state: "sent", item: "item-9" });
   });
 
-  test("cover approved on a default-image card that has a video file or video review never uploads as image", async () => {
+  test("cover approved on a default-image card that has a video file goes up as a reel with that video, never as an image", async () => {
     f = await setup({ rightHand: true });
     const videoFile = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
       title: "Vídeo sem extensão no título",
@@ -370,7 +384,7 @@ describe("design delivery", () => {
       files: [{ id: videoFile.id, name: "Vídeo sem extensão no título" }],
       item: null as string | null,
     };
-    const { portal, calls } = fakePortal(card);
+    const { portal, calls, sends } = fakePortal(card);
     const sent = await sendDesignForReview(deps(portal), ctx(), {
       pages: [coverFile.id],
       title: "Openhouse Casa Mar",
@@ -384,8 +398,13 @@ describe("design delivery", () => {
     await decideVideoReview(deps(portal), f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
     await deliverDesign({ ...deps(portal), portal }, sent.review.id, 1);
 
-    expect(calls).toEqual([]);
-    expect(card.item).toBeNull();
+    // The card's video (found by its stored file, not its title) goes up as the reel's media, the cover as its cover.
+    expect(sends).toHaveLength(1);
+    expect(sends[0]).toMatchObject({ type: "reel", files: ["file-openhouse.mov"], card: card.id });
+    expect(sends[0]?.cover).toMatch(/^file-.+\.png$/i);
+    expect(calls.some((c) => / (image|carousel) /.test(c))).toBe(false);
+    // Nothing is lost: the card stays and keeps the video and the cover.
+    expect((await portal.cards("cafe-aurora")).find((c) => c.id === card.id)).toBeDefined();
     expect(card.files.map((x) => x.id)).toEqual([videoFile.id, coverFile.id]);
   });
 
