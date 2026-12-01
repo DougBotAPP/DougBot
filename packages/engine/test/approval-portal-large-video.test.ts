@@ -110,6 +110,20 @@ function startBridgeServer(seedItems: Record<string, unknown>[] = []) {
       if (req.method === "POST" && url.pathname === "/v1/subir") {
         const body = (await req.json()) as Record<string, unknown>;
         sends.push(body);
+        // The post now is at the portal, as a send's check reads it back (portal-send-verify).
+        if (!seedItems.some((i) => i.id === "up-12345678")) {
+          seedItems.push({
+            id: "up-12345678",
+            tenant: body.tenant,
+            titulo: body.titulo ?? "Reel",
+            tipo: body.tipo ?? "reel",
+            status: "enviado",
+            versao: 1,
+            midias: Array.isArray(body.arquivos) ? body.arquivos.length : 1,
+            video: true,
+            link: `https://mydoug.io/portal/i/${String(body.tenant)}/up-12345678`,
+          });
+        }
         return Response.json(
           {
             trabalho: {

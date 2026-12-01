@@ -34,7 +34,9 @@ import { type ArtifactActor, type ArtifactDeps, artifactFile, storedFileOfArtifa
 import { ValidationError } from "./errors";
 import { postKey } from "./file-reader";
 import { can, getMembership, type Membership } from "./organizations";
+import { safeDeleteCard } from "./portal-card-backup";
 import { cardDayRefusal } from "./portal-list-weeks";
+import { isPortalVideoName, unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
 import { personBehindCall } from "./requester";
 import { reviewGate, reviewGateRefusal } from "./review-gate";
 import { replyThreadOf } from "./runs";
@@ -260,8 +262,14 @@ export async function sendForApproval(
   // send with nothing uploaded.
   const files: PortalReadFile[] = [];
   for (const id of input.artifactIds) files.push(await read(id));
+  if (input.type === "reel" && !isPortalVideoName(files[0]?.name ?? "")) {
+    throw new ValidationError(
+      "A reel needs a video file (.mp4, .mov, .m4v, .webm or .mkv). Send its cover in cover_artifact_id, not as the reel file",
+    );
+  }
   const cover = input.coverArtifactId ? await read(input.coverArtifactId) : null;
   for (const file of cover ? [...files, cover] : files) {
+    if (portalFileSize(file) === 0) throw new ValidationError(`"${file.name}" is empty`);
     if (portalFileSize(file) > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
   }
   // A send that finishes a card and says no caption takes the card's: the caption is written on the card (ADR 9001
@@ -299,6 +307,7 @@ export async function sendForApproval(
       createdItem = afterCards.find((c) => c.id === input.card)?.item ?? null;
     }
     if (createdItem) {
+      await unlinkCardIfConsumed(portal, input.client, input.card, createdItem, input.by);
       let removed = false;
       try {
         await portal.deleteItem(input.client, createdItem, input.by);
@@ -322,17 +331,32 @@ export async function sendForApproval(
     }
     throw error;
   }
-  const { job: finalJob } = await cleanupFailedSend(portal, input.client, job, input.by);
-  if (input.card && finalJob.state !== "failed") {
-    await keepSentFiles(
-      portal,
-      input.client,
-      input.card,
-      input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? id })),
-      input.by,
-    ).catch(() => undefined);
+  // Before considering a card consumed, confirm the post landed at the portal with all files intact.
+  if (job.state === "done" && job.item) {
+    const verified = await verifyPortalPost(portal, {
+      client: input.client,
+      item: job.item,
+      type: input.type,
+      expectedFiles: files.length,
+      hasCover: Boolean(cover),
+    });
+    if (!verified.ok) {
+      await unlinkCardIfConsumed(portal, input.client, input.card, job.item, input.by);
+      throw new ApprovalPortalError(502, verified.reason);
+    }
+  } else if (job.state === "failed") {
+    await unlinkCardIfConsumed(portal, input.client, input.card, job.item, input.by);
+    const cleaned = await cleanupFailedSend(portal, input.client, job, input.by);
+    job = cleaned.job;
   }
-  return finalJob;
+  if (input.card && job.state !== "failed") {
+    const sentRefs = [
+      ...input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? id })),
+      ...(input.coverArtifactId && cover ? [{ id: input.coverArtifactId, name: cover.name }] : []),
+    ];
+    await keepSentFiles(portal, input.client, input.card, sentRefs, input.by).catch(() => undefined);
+  }
+  return job;
 }
 
 /**
@@ -428,12 +452,12 @@ export async function sendNewVersion(
     key: input.key,
     by: input.by,
   });
-  // The card keeps the post's files: the new ones take the old ones' place.
+  // The card keeps the post's new files first while preserving any existing files (never dropping prior files).
   const card = (await portal.cards(input.client).catch(() => [])).find((c) => c.item === input.item);
   if (card && job.state !== "failed") {
-    await portal
-      .updateCard(card.id, { files: input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? "" })) }, input.by)
-      .catch(() => {});
+    const sent = input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? "" }));
+    const kept = [...sent, ...card.files.filter((f) => !sent.some((s) => s.id === f.id))];
+    await portal.updateCard(card.id, { files: kept }, input.by).catch(() => {});
   }
   return job;
 }
@@ -1019,7 +1043,7 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
         }
         if (!str(input.card)) throw new ValidationError(`${String(input.action)} needs \`card\``);
         if (input.action === "delete") {
-          await portal.deleteCard(str(input.card), by);
+          await safeDeleteCard(ctx.db as Database | undefined, portal, ctx.orgId, str(input.card), by);
           return { content: `Deleted card ${str(input.card)}.`, data: { outcome: stepOutcomeOf("cards_deleted", 1) } };
         }
         // A move: another list (made if new) and or a place in the list. Its order is set between its new

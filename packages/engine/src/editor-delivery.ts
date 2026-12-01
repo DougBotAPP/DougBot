@@ -22,6 +22,8 @@ import { insertMessage, messageView } from "./messages";
 import { notifyMessage } from "./notification-producers";
 import { requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
+import { backupCardFiles } from "./portal-card-backup";
+import { unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
 import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { answerRounds, openRound } from "./review-rounds";
 import { rightHandId } from "./right-hand";
@@ -800,17 +802,26 @@ export async function runEditorSend(
   }
   const card = review.portalCard ? cards.find((c) => c.id === review.portalCard) : undefined;
   if (done?.state === "failed" && done.item) return;
+  const type: PortalType = card?.type === "story" ? "story" : "reel";
+  const post = review.post ?? {};
+  const hasCover = Boolean(post.cover && !post.noCover);
+  if (card && Array.isArray(card.files) && card.files.length > 0) {
+    await backupCardFiles(deps.db, review.orgId, {
+      card,
+      files: card.files,
+      reason: "card_sent",
+      by: by?.name ?? null,
+    }).catch(() => undefined);
+  }
   let job: PortalJob | null = done?.job ? await portal.job(done.job).catch(() => null) : null;
   if (!job || (job.state === "failed" && !job.item)) {
-    const post = review.post ?? {};
     let cover: string | undefined;
-    if (post.cover && !post.noCover) {
+    if (hasCover && post.cover) {
       const file = await reviewVersionFile(deps, review.orgId, post.cover);
       const bytes = file ? await file.store.get(file.blobKey) : null;
       if (!bytes) throw new Error("the cover's file is missing");
       cover = await portal.upload(fileName(`${review.title} capa`, "jpg"), bytes.body);
     }
-    const type: PortalType = card?.type === "story" ? "story" : "reel";
     job = await portal.send({
       client,
       type,
@@ -827,6 +838,7 @@ export async function runEditorSend(
   job = await waitFor(portal, job);
   if (job.state === "sending") throw new Error("the portal is still sending");
   if (job.state === "failed" || !job.item) {
+    await unlinkCardIfConsumed(portal, client, review.portalCard, job.item, by?.name ?? undefined);
     const cleaned = await cleanupFailedSend(portal, client, job, by?.name ?? undefined);
     const error =
       cleaned.job.error ??
@@ -843,6 +855,25 @@ export async function runEditorSend(
       ? `O item ${cleaned.job.item}${cleaned.job.link ? ` (${cleaned.job.link})` : ""} ficou criado no portal; confira ou remova antes de tentar de novo.`
       : "Dá para tentar de novo na tarefa.";
     await line(deps, review, "assistant", `«${review.title}» não subiu ao portal: ${error}. ${tail}`, "delivered");
+    return;
+  }
+  const verified = await verifyPortalPost(portal, {
+    client,
+    item: job.item,
+    type,
+    expectedFiles: 1,
+    hasCover,
+  });
+  if (!verified.ok) {
+    await unlinkCardIfConsumed(portal, client, review.portalCard, job.item, by?.name ?? undefined);
+    await setDelivery(deps.db, review.id, { state: "failed", job: job.id, error: verified.reason, at: now() });
+    await line(
+      deps,
+      review,
+      "assistant",
+      `«${review.title}» não passou na conferência no portal: ${verified.reason}. Dá para tentar de novo na tarefa.`,
+      "delivered",
+    );
     return;
   }
   const link = job.link ? ` ${job.link}` : "";

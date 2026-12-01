@@ -10,6 +10,7 @@ import { portalWorkspaceOf } from "./approval-portal-clients";
 import { ConflictError } from "./errors";
 import { assertStorageRoom } from "./limits";
 import { enqueue } from "./outbox";
+import { backupCardFiles } from "./portal-card-backup";
 import { portalNotifyPostKey } from "./portal-notices";
 
 const { portalCards, portalClients, portalJobs, portalLabels, portalLists, portalPostFiles, portalPostNotes } = schema;
@@ -411,42 +412,78 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
       return cardOf(card, await shelvesOf(orgId));
     },
 
-    updateCard: async (id, input) => {
+    updateCard: async (id, input, by) => {
       const orgId = await org();
-      const [card] = await db
-        .update(portalCards)
-        .set({
-          ...(input.title !== undefined ? { title: input.title } : {}),
-          ...(input.type !== undefined ? { type: input.type } : {}),
-          ...(input.state !== undefined ? { state: input.state } : {}),
-          ...(input.caption !== undefined ? { caption: input.caption } : {}),
-          ...(input.date !== undefined ? { date: input.date } : {}),
-          ...(input.editor !== undefined ? { editor: input.editor } : {}),
-          ...(input.owner !== undefined ? { owner: input.owner } : {}),
-          ...(input.note !== undefined ? { note: input.note } : {}),
-          ...(input.files !== undefined ? { files: input.files } : {}),
-          ...(input.produceOn !== undefined ? { produceOn: input.produceOn } : {}),
-          ...(input.list !== undefined ? { list: input.list } : {}),
-          ...(input.order !== undefined ? { order: input.order } : {}),
-          ...(input.description !== undefined ? { description: input.description } : {}),
-          ...(input.labels !== undefined ? { labels: input.labels } : {}),
-          ...(input.members !== undefined ? { members: input.members } : {}),
-          ...(input.checklist !== undefined ? { checklist: input.checklist } : {}),
-          ...(input.item !== undefined ? { item: input.item } : {}),
-          ...(input.task !== undefined ? { task: input.task } : {}),
-          ...(input.done !== undefined ? { done: input.done } : {}),
-          updatedAt: new Date(),
-        })
-        .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)))
-        .returning();
-      if (!card) throw new ApprovalPortalError(404, "card not found");
+      const card = await db.transaction(async (tx) => {
+        const [before] = await tx
+          .select()
+          .from(portalCards)
+          .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)));
+        if (!before) throw new ApprovalPortalError(404, "card not found");
+        // Every file removed from a card goes to recoverable backup first: card files are never lost.
+        if (input.files !== undefined) {
+          const nextIds = new Set(input.files.map((f) => f.id));
+          const removed = before.files.filter((f) => !nextIds.has(f.id));
+          if (removed.length > 0) {
+            await backupCardFiles(tx, orgId, {
+              card: before,
+              files: removed,
+              reason: "file_removed",
+              by,
+            });
+          }
+        }
+        const [updated] = await tx
+          .update(portalCards)
+          .set({
+            ...(input.title !== undefined ? { title: input.title } : {}),
+            ...(input.type !== undefined ? { type: input.type } : {}),
+            ...(input.state !== undefined ? { state: input.state } : {}),
+            ...(input.caption !== undefined ? { caption: input.caption } : {}),
+            ...(input.date !== undefined ? { date: input.date } : {}),
+            ...(input.editor !== undefined ? { editor: input.editor } : {}),
+            ...(input.owner !== undefined ? { owner: input.owner } : {}),
+            ...(input.note !== undefined ? { note: input.note } : {}),
+            ...(input.files !== undefined ? { files: input.files } : {}),
+            ...(input.produceOn !== undefined ? { produceOn: input.produceOn } : {}),
+            ...(input.list !== undefined ? { list: input.list } : {}),
+            ...(input.order !== undefined ? { order: input.order } : {}),
+            ...(input.description !== undefined ? { description: input.description } : {}),
+            ...(input.labels !== undefined ? { labels: input.labels } : {}),
+            ...(input.members !== undefined ? { members: input.members } : {}),
+            ...(input.checklist !== undefined ? { checklist: input.checklist } : {}),
+            ...(input.item !== undefined ? { item: input.item } : {}),
+            ...(input.task !== undefined ? { task: input.task } : {}),
+            ...(input.done !== undefined ? { done: input.done } : {}),
+            updatedAt: new Date(),
+          })
+          .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)))
+          .returning();
+        if (!updated) throw new ApprovalPortalError(404, "card not found");
+        return updated;
+      });
       const shelves = await shelvesOf(orgId);
       return cardOf(card, shelves);
     },
 
-    deleteCard: async (id) => {
+    deleteCard: async (id, by) => {
       const orgId = await org();
-      await db.delete(portalCards).where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)));
+      await db.transaction(async (tx) => {
+        const [before] = await tx
+          .select()
+          .from(portalCards)
+          .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)));
+        // A card's files are always saved to recoverable backup before the card row is deleted.
+        if (before && before.files.length > 0) {
+          await backupCardFiles(tx, orgId, {
+            card: before,
+            files: before.files,
+            reason: "card_deleted",
+            by,
+          });
+        }
+        await tx.delete(portalCards).where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)));
+      });
     },
 
     comment: async (cardId, text, by) => {
@@ -728,6 +765,32 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
           if (before) return [before];
           const uploads = await uploadsOf(orgId, input.files, tx);
           const cover = input.cover ? (await uploadsOf(orgId, [input.cover], tx))[0] : null;
+          if (uploads.length === 0) {
+            throw new ApprovalPortalError(400, "Nothing to send: at least one file is required");
+          }
+          if (input.type === "reel") {
+            const first = uploads[0];
+            const firstType = first ? first.contentType || portalContentType(first.name) : "";
+            if (uploads.length !== 1 || firstType.startsWith("image/")) {
+              throw new ApprovalPortalError(
+                400,
+                "A reel needs one video file; send its cover in the cover field, not as the reel file",
+              );
+            }
+          }
+          // Verify every uploaded blob actually exists and is non-empty before creating the post or consuming a card.
+          const allUploads = cover ? [...uploads, cover] : uploads;
+          for (const u of allUploads) {
+            if (u.size <= 0) {
+              throw new ApprovalPortalError(400, `The uploaded file "${u.name}" is empty`);
+            }
+            const present = blobs.getRange
+              ? await blobs.getRange(u.blobKey, 0, 0).catch(() => null)
+              : await blobs.get(u.blobKey).catch(() => null);
+            if (!present) {
+              throw new ApprovalPortalError(400, `The uploaded file "${u.name}" is missing from storage`);
+            }
+          }
           const video = input.type === "reel" || uploads.some((u) => isVideoFile(u.name, u.contentType));
           // A post's title: the send's own, else the card's it finishes, else its first file's name.
           const title = input.title?.trim() || (await cardTitle(orgId, input.card, tx)) || uploads[0]?.name || "";
@@ -765,12 +828,40 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
               storageConfigId: u.storageConfigId,
             });
           }
+          // Confirm every expected post file is stored before touching or consuming any card.
+          const verifiedFiles = await tx
+            .select({ role: portalPostFiles.role, size: portalPostFiles.size, blobKey: portalPostFiles.blobKey })
+            .from(portalPostFiles)
+            .where(
+              and(
+                eq(portalPostFiles.orgId, orgId),
+                eq(portalPostFiles.postId, post.id),
+                eq(portalPostFiles.version, 1),
+              ),
+            );
+          const verifiedMedia = verifiedFiles.filter((f) => f.role === "media" && f.size > 0 && Boolean(f.blobKey));
+          const verifiedCover = verifiedFiles.filter((f) => f.role === "cover" && f.size > 0 && Boolean(f.blobKey));
+          if (verifiedMedia.length !== uploads.length || (cover && verifiedCover.length !== 1)) {
+            throw new ApprovalPortalError(500, "Post files could not be verified at the portal");
+          }
           await tx
             .delete(portalUploads)
             .where(and(eq(portalUploads.orgId, orgId), inArray(portalUploads.id, input.files)));
           if (cover) await tx.delete(portalUploads).where(eq(portalUploads.id, cover.id));
-          // A card that is sent stays in its list, tied to the post it became (ADR 9001 §8).
+          // A card that is sent stays in its list, tied to the post it became only after all post files are verified.
           if (input.card) {
+            const [existingCard] = await tx
+              .select()
+              .from(portalCards)
+              .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, input.card)));
+            if (existingCard && existingCard.files.length > 0) {
+              await backupCardFiles(tx, orgId, {
+                card: existingCard,
+                files: existingCard.files,
+                reason: "card_sent",
+                by: input.by,
+              });
+            }
             await tx
               .update(portalCards)
               .set({ item: post.id, updatedAt: new Date() })
@@ -914,7 +1005,7 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .where(eq(portalPosts.id, post.id));
     },
 
-    deleteItem: async (client, item) => {
+    deleteItem: async (client, item, by) => {
       const orgId = await org();
       const [post] = await db
         .select()
@@ -925,18 +1016,42 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         throw new ApprovalPortalError(409, "a post already released to the publishing service can't be deleted");
       }
       const files = await db
-        .select({ blobKey: portalPostFiles.blobKey })
+        .select({ id: portalPostFiles.id, name: portalPostFiles.name, blobKey: portalPostFiles.blobKey })
         .from(portalPostFiles)
         .where(and(eq(portalPostFiles.orgId, orgId), eq(portalPostFiles.postId, post.id)));
-      // Its files and the client's notes go with it (the rows cascade); the card it was sent from keeps no post.
+      // Keep every post/card file in recoverable backup instead of deleting its blob.
       await db.transaction(async (tx) => {
+        const linked = await tx
+          .select()
+          .from(portalCards)
+          .where(and(eq(portalCards.orgId, orgId), eq(portalCards.item, post.id)));
+        for (const card of linked) {
+          if (card.files.length > 0) {
+            await backupCardFiles(tx, orgId, { card, files: card.files, reason: "item_deleted", by });
+          }
+        }
+        if (files.length > 0) {
+          const targetCard = linked[0] ?? {
+            id: post.card ?? post.id,
+            client: post.client,
+            title: post.title,
+            type: post.type,
+            caption: post.caption,
+            item: post.id,
+          };
+          await backupCardFiles(tx, orgId, {
+            card: targetCard,
+            files: files.map((f) => ({ id: f.id, name: f.name, blobKey: f.blobKey })),
+            reason: "item_deleted",
+            by,
+          });
+        }
         await tx
           .update(portalCards)
           .set({ item: null, updatedAt: new Date() })
           .where(and(eq(portalCards.orgId, orgId), eq(portalCards.item, post.id)));
         await tx.delete(portalPosts).where(eq(portalPosts.id, post.id));
       });
-      for (const file of files) await blobs.delete(file.blobKey).catch(() => undefined);
     },
 
     scheduleItem: async (client, item, when) => {
