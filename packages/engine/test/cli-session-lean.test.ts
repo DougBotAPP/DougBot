@@ -132,6 +132,9 @@ test("on: a turn reads a lean system, its essential memory, only the skills of i
   expect(turn?.system.length).toBeLessThanOrEqual(SYSTEM_BUDGET);
   expect(turn?.system).toContain("O dono prefere respostas em tópicos.");
   expect(turn?.system).not.toContain("# Available skills");
+  // The lab's rule on files (doug-0068 addendum 2026-12-01): a file made on the computer is attached, never a path.
+  expect(turn?.system).toContain("# Delivering files");
+  expect(turn?.system).toContain("upload_file");
   expect(turn?.skills?.map((s) => s.slug)).toEqual(["ronda"]);
   expect((f.context.judge as unknown as { calls: unknown[] }).calls).toEqual([]);
 });

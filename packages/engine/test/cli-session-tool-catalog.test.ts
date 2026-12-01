@@ -74,6 +74,8 @@ test("on: the bridge lists the catalog; tool_call runs the inner tool through th
   expect(listed.length).toBeLessThan(every.length);
   for (const t of listed) expect(DIRECT_TOOLS.has(t.name) || DISCOVERY_TOOLS.has(t.name) || t.upFront).toBeTruthy();
   expect(listed.length).toBeLessThanOrEqual(25);
+  // Delivery up front (doug-0068 addendum 2026-12-01): upload_file is listed whenever the run has it.
+  if (every.some((t) => t.name === "upload_file")) expect(listed.map((t) => t.name)).toContain("upload_file");
 
   const search = await invokeToolForRun(deps, id, { id: "s1", name: "tool_search", input: { query: "artifact" } });
   expect(search.result.isError).toBeFalsy();

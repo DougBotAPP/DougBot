@@ -40,6 +40,9 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "run_code",
   "web_search",
   "web_fetch",
+  // Delivery, up front as in the lab (doug-0068 addendum 2026-12-01): a file the CLI made in its folder reaches the
+  // person only through `upload_file`; behind `tool_call`, a model pasted the code and named a path nobody can open.
+  "upload_file",
 ]);
 
 export const CATALOG_SEARCH = "tool_search";
