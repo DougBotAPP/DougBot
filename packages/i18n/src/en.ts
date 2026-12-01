@@ -24309,6 +24309,10 @@ export const en = {
       hasDescription: "Has a description",
       postOn: "Post: {{when}}",
       produceOn: "Production: {{when}}",
+      /** The agent on the card (docs/adr/doug-0104-portal-agent-queue.md): at work on it, or its turn in line. */
+      agentWorking: "{{name}} is on it",
+      agentQueued: "In {{name}}'s queue · #{{place}}",
+      agentQueuedNoPlace: "In {{name}}'s queue",
       /** What a screen reader hears while a card is moved with the keyboard. */
       drag: {
         help: "Press Space to pick the card up, the arrows to move it, Space again to drop it.",

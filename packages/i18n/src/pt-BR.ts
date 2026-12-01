@@ -24174,6 +24174,9 @@ export const ptBR = {
       hasDescription: "Tem descrição",
       postOn: "Post: {{when}}",
       produceOn: "Produção: {{when}}",
+      agentWorking: "{{name}} produzindo",
+      agentQueued: "Na fila de {{name}} · {{place}}ª",
+      agentQueuedNoPlace: "Na fila de {{name}}",
       drag: {
         help: "Aperte Espaço para pegar o cartão, as setas para mover e Espaço de novo para soltar.",
         picked: "Pegou {{title}}.",

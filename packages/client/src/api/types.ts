@@ -9609,6 +9609,18 @@ export interface PortalTaskRef {
   cardId: string;
   id: string;
   number: number;
+  /**
+   * The agent on the card at work on it now, or the task waiting its turn in the agent's queue (`place`: 1 is next,
+   * by production day); null: neither. Older servers leave it out.
+   */
+  work?: PortalAgentWork | null;
+}
+
+/** Where an agent's work on a card's task stands (docs/adr/doug-0104-portal-agent-queue.md). */
+export interface PortalAgentWork {
+  agentId: string;
+  state: "working" | "queued";
+  place: number | null;
 }
 
 /**

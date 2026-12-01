@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createFakeApprovalPortal, type PortalItem } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
+import { and, eq, schema, sql } from "@dougbot/db";
+import { portalAgentWork, portalTaskWaitsBehind, startPortalAgent } from "@dougbot/engine";
 import {
   type Browser,
   browser,
@@ -563,6 +564,100 @@ test("a card is a task too: made with it, started by the agent put on it, cancel
 
   expect((await api(`/portal/cards/${card.id}`, { method: "DELETE" })).status).toBe(204);
   expect((await task()).status).toBe("canceled");
+});
+
+test("an agent put on a card gets it once, says so to the person, and its card says it is on it", async () => {
+  const portal = createFakeApprovalPortal();
+  const { api, agentId, orgId } = await start(portal);
+  const made = await api("/portal/cards", {
+    json: { client: "acme", title: "Carrossel premiação", produceOn: "2026-12-01", members: [agentId] },
+  });
+  expect(made.status).toBe(200);
+  const { card } = (await made.json()) as { card: { id: string } };
+  type Ref = { cardId: string; id: string; work: { agentId: string; state: string; place: number | null } | null };
+  const refs = async () => ((await (await api("/portal/tasks")).json()) as { tasks: Ref[] }).tasks;
+  expect((await refs())[0]).toMatchObject({ cardId: card.id, work: { agentId, state: "working", place: null } });
+
+  // Saving the card again, or a second start while the agent is on it, asks nothing more.
+  const deps = { db: t.db, pubsub: t.adapters.pubsub };
+  const [owner] = await t.db.select().from(schema.users).where(eq(schema.users.email, "owner@example.com"));
+  expect(await startPortalAgent(deps, owner?.id ?? "", orgId, card.id, agentId)).toBe(false);
+  const starts = await t.db
+    .select({ id: schema.messages.id })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, orgId), sql`${schema.messages.meta}->>'issueWorkStart' = 'true'`));
+  expect(starts).toHaveLength(1);
+
+  // The agent's line to the person, in their conversation, written without a run.
+  const said = await t.db
+    .select({ body: schema.messages.body, run: schema.messages.agentRunId, author: schema.messages.authorAgentId })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, orgId), sql`${schema.messages.meta} ? 'portalReceived'`));
+  expect(said).toHaveLength(1);
+  expect(said[0]).toMatchObject({ author: agentId, run: null });
+  expect(said[0]?.body).toContain('"Carrossel premiação"');
+});
+
+test("past its agent's limit a portal task waits its turn, the earliest production day first", async () => {
+  const portal = createFakeApprovalPortal();
+  const { api, agentId, orgId } = await start(portal);
+  await t.db.update(schema.agents).set({ taskLimit: 1 }).where(eq(schema.agents.id, agentId));
+  // The agent is busy on something else: its one place is taken.
+  const [room] = await t.db
+    .select({ id: schema.channels.id })
+    .from(schema.channels)
+    .where(eq(schema.channels.orgId, orgId));
+  const busy = Bun.randomUUIDv7();
+  await t.db.insert(schema.agentRuns).values({
+    orgId,
+    agentId,
+    channelId: room?.id ?? "",
+    threadRootId: busy,
+    triggerMessageId: busy,
+    trigger: "mention",
+    hop: 0,
+    status: "running",
+  });
+  const card = async (title: string, produceOn: string) => {
+    const res = await api("/portal/cards", { json: { client: "acme", title, produceOn, members: [agentId] } });
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { card: { id: string } }).card.id;
+  };
+  const first = await card("Primeiro", "2026-12-01");
+  const late = await card("Depois", "2026-12-09");
+  const soon = await card("Antes", "2026-12-03");
+  const ids = new Map(
+    ((await (await api("/portal/tasks")).json()) as { tasks: { cardId: string; id: string }[] }).tasks.map((r) => [
+      r.cardId,
+      r.id,
+    ]),
+  );
+  const work = await portalAgentWork(t.db, orgId);
+  expect(work.get(ids.get(first) ?? "")).toMatchObject({ state: "queued", place: 1 });
+  expect(work.get(ids.get(soon) ?? "")).toMatchObject({ state: "queued", place: 2 });
+  expect(work.get(ids.get(late) ?? "")).toMatchObject({ state: "queued", place: 3 });
+
+  // The one for the later day lets the earlier one go first when both look.
+  const startOf = async (cardId: string) => {
+    const [row] = await t.db
+      .select({ data: schema.issueActivity.data })
+      .from(schema.issueActivity)
+      .where(
+        and(eq(schema.issueActivity.issueId, ids.get(cardId) ?? ""), eq(schema.issueActivity.event, "agent_asked")),
+      );
+    return String((row?.data as { messageId?: string } | undefined)?.messageId);
+  };
+  expect(await portalTaskWaitsBehind(t.db, orgId, agentId, await startOf(late))).toBe(true);
+  expect(await portalTaskWaitsBehind(t.db, orgId, agentId, await startOf(soon))).toBe(true);
+  expect(await portalTaskWaitsBehind(t.db, orgId, agentId, await startOf(first))).toBe(false);
+
+  // The person heard where it is in line.
+  const said = await t.db
+    .select({ body: schema.messages.body })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, orgId), sql`${schema.messages.meta} ? 'portalReceived'`));
+  expect(said).toHaveLength(3);
+  expect(said.every((m) => /queue|fila/.test(m.body))).toBe(true);
 });
 
 test("the bridge's call is taken only with the portal's token, and puts cards and tasks in step at once", async () => {
