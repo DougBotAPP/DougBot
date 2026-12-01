@@ -2,24 +2,19 @@
  * The notch (on by default on a Mac, Preferências → Geral): a black
  * island over the MacBook's camera housing, its top corners curving into the menu bar as the hardware's do.
  * Closed, it grows wings: who is working on the left, the clock (or what needs you) on the right; under the
- * pointer it swells a little. When an agent needs a person, starts using this Mac (its mouse and keys) or a
- * browser, or the last work ends, it drops for a few seconds with one line; a click opens the list, with a tap of
+ * pointer it swells a little; it never opens by itself, as the lab's island: when an agent needs a person or the last
+ * work ends, the closed island says so for a few seconds with one line; a click opens the list, with a tap of
  * the trackpad. An agent's new message to the person (a reply, a question, an approval, a failed run: `island.rs`)
- * drops as a panel with its first lines, a field to answer it right there (the person's own message, posted by the
- * server's route) and "Abrir chat", which opens the window at that conversation. Nothing going on: hidden, and
+ * waits small inside the notch, its face on the left and what it is on the right; the pointer swells it a little and
+ * only a click opens the panel with its first lines, a field to answer it right there (the person's own message,
+ * posted by the server's route), "Abrir chat", which opens the window at that conversation, and "Dispensar", which
+ * lets it go until the next one. Closing the panel any other way leaves the small note. Nothing going on: hidden, and
  * nothing runs (no clock, no animation).
  * This window has its own store, as every window; Rust only finds the notch and places the window.
  */
+import type { ControlAgent } from "@dougbot/adapters/runner-control";
 import { Button, Icon, normalizeAppearance } from "@dougbot/ui";
-import {
-  type CSSProperties,
-  type FormEvent,
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../app";
 import { saidText } from "../control/activity";
@@ -31,7 +26,6 @@ import {
   type NotchWork,
   notchStateOf,
   oldestStart,
-  startedUseOf,
 } from "../control/notch";
 import { homeServer } from "../control/server";
 import { type Home, pairedHomes } from "../control/store";
@@ -43,8 +37,25 @@ import { clock, elapsedClock, since } from "../ui/time";
 
 /** Each wing beside the notch. */
 const WING = 74;
-const PEEK = { width: 400, extra: 50 };
 const OPEN_WIDTH = 420;
+/** A message opened from the notch is as wide as the lab island's (`dynamic-island-panel-wide`). */
+const MESSAGE_WIDTH = 590;
+/**
+ * The lab island's closed status (a message waiting, agents working): a 20 px face and the agent's name on the
+ * left, a colored badge on the right, 12 px from each edge; as wide as its sides need, from 360 to 412 px around
+ * a 192 px notch, moved by as much as this Mac's notch differs (`compactStatusGeometry` in the lab).
+ */
+const COMPACT = {
+  avatar: 20,
+  gap: 6,
+  overlap: 6,
+  edge: 12,
+  badgeChrome: 32,
+  nameMax: 72,
+  notch: 192,
+  min: 360,
+  max: 412,
+};
 /** Under the pointer the closed island swells by this much. */
 const HOVER = { width: 32, height: 8 };
 /** The top corners' inward curve, closed and dropped (`--dk-notch-s`); the window makes room for it. */
@@ -56,15 +67,16 @@ const SETTLE_MS = 700;
 /** Leaving, the content fades this long (`dk-notch-out`); the island waits the first part of it before closing. */
 const EXIT_MS = 280;
 const EXIT_LEAD_MS = 90;
-const PEEK_MS = { needs: 6000, use: 4500, done: 5000 };
+/** "Dev terminou" stays this long on the closed island. */
+const DONE_MS = 5000;
 /** A message panel stays this long while the pointer is away and nothing is typed in it. */
 const MESSAGE_MS = 12_000;
 /** "Enviado" shows this long before the panel goes. */
 const SENT_MS = 1200;
 
-type Mode = "closed" | "peek" | "open" | "message";
+type Mode = "closed" | "open" | "note" | "message";
 /** What the dropped island holds. */
-type Panel = "peek" | "open" | "message";
+type Panel = "open" | "message";
 /** Which of the lab's springs the island's size takes (`.dk-notch__shape[data-motion]`). */
 type Motion = "open" | "close" | "hover";
 interface Done {
@@ -83,12 +95,12 @@ export function Notch() {
   const [info, setInfo] = useState<NotchInfo | null>(null);
   const [mode, setMode] = useState<Mode>("closed");
   const [done, setDone] = useState<Done | null>(null);
-  const [using, setUsing] = useState<NotchWork | null>(null);
   const [hover, setHover] = useState(false);
   const [bodyHeight, setBodyHeight] = useState(0);
   const [message, setMessage] = useState<IslandMessage | null>(null);
   const [held, setHeld] = useState(false);
-  const lastPeek = useRef<ReactNode>(null);
+  // The opened message's first row, where the flying face lands.
+  const [identRow, setIdentRow] = useState(55);
   const body = useRef<HTMLDivElement>(null);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -113,31 +125,44 @@ export function Notch() {
     };
   }, [host]);
 
+  // What just ended shows for a while on the closed island, as the lab's: the island never opens by itself, only
+  // under the pointer or a click (the owner, 30 November 2026: it opened with no rollover).
   const peek = (ms: number) => {
     if (peekTimer.current) clearTimeout(peekTimer.current);
-    setMode((m) => (m === "open" ? m : "peek"));
-    peekTimer.current = setTimeout(() => {
-      setMode((m) => (m === "peek" ? "closed" : m));
-      setDone(null);
-      setUsing(null);
-    }, ms);
+    peekTimer.current = setTimeout(() => setDone(null), ms);
   };
   const haptic = () => void host.notchHaptic().catch(() => {});
 
-  // An agent's new message: the panel, over anything but the open list.
+  // An agent's new message: a small note inside the notch, never the panel by itself; a click opens it.
   useEffect(
     () =>
       host.onIslandMessage((m) => {
         setMessage(m);
-        setMode((cur) => (cur === "open" ? cur : "message"));
+        setMode((cur) => (cur === "open" || cur === "message" ? cur : "note"));
       }),
     [host],
   );
+  // The panel closed by the pointer leaving, a click elsewhere or Escape: the note stays.
   const closeMessage = () => {
-    setMode((m) => (m === "message" ? "closed" : m));
+    setMode((m) => (m === "message" ? "note" : m));
     setHeld(false);
   };
-  // It goes by itself while the pointer is away and nothing is typed.
+  // Answered, opened in the chat or dismissed: the note goes too, until the next message.
+  const dropMessage = () => {
+    setMode((m) => (m === "message" || m === "note" ? "closed" : m));
+    setMessage(null);
+    setHeld(false);
+  };
+  // Read elsewhere (the chat, the phone, the inbox): the note goes, as the lab's island lets a read reply go.
+  const heldId = message?.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: dropMessage is stable in what it does
+  useEffect(() => {
+    if (!heldId) return;
+    return host.onIslandRead((id) => {
+      if (id === heldId) dropMessage();
+    });
+  }, [host, heldId]);
+  // It goes back to the note by itself while the pointer is away and nothing is typed.
   // biome-ignore lint/correctness/useExhaustiveDependencies: restarts with each message and each hold
   useEffect(() => {
     if (mode !== "message" || held || hover) return;
@@ -145,19 +170,8 @@ export function Notch() {
     return () => clearTimeout(timer);
   }, [mode, held, hover, message]);
 
-  // A new request for a person drops the island; so does the end of the last work.
-  const helpKeys = state.help.map((h) => h.key).join("|");
-  const seenHelp = useRef<Set<string> | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the set of requests changes
-  useEffect(() => {
-    const keys = new Set(state.help.map((h) => h.key));
-    const fresh = seenHelp.current !== null && [...keys].some((k) => !seenHelp.current?.has(k));
-    seenHelp.current = keys;
-    if (fresh) peek(PEEK_MS.needs);
-  }, [helpKeys]);
-
-  // What each work uses counts too: an agent that starts using this Mac or a browser drops the island.
-  const workKeys = state.work.map((w) => `${w.key}:${w.use ?? ""}`).join("|");
+  // The end of the last work shows on the closed island for a while (a request for a person shows while it waits).
+  const workKeys = state.work.map((w) => w.key).join("|");
   const lastWork = useRef<NotchWork[] | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the set of work changes
   useEffect(() => {
@@ -166,15 +180,9 @@ export function Notch() {
     // What was already going on when the window opened doesn't announce itself.
     if (before === null) return;
     const ended = finishedOf(before, state.work, Date.now());
-    const started = startedUseOf(before, state.work);
     if (ended && state.kind === "idle") {
-      setUsing(null);
       setDone(ended);
-      peek(PEEK_MS.done);
-    } else if (started && state.kind !== "needs") {
-      setDone(null);
-      setUsing(started);
-      peek(PEEK_MS.use);
+      peek(DONE_MS);
     } else if (state.work.length > 0) {
       setDone(null);
     }
@@ -188,10 +196,12 @@ export function Notch() {
   );
 
   const showDone = done !== null && state.kind === "idle";
-  // The note about a use, while that agent still uses it.
-  const showUse = using !== null && state.work.some((w) => w.agent?.id === using.agent?.id && w.use === using.use);
   const visible =
-    info !== null && (state.kind !== "idle" || showDone || mode === "open" || (mode === "message" && !!message));
+    info !== null &&
+    (state.kind !== "idle" || showDone || mode === "open" || ((mode === "message" || mode === "note") && !!message));
+  const note = mode === "note" && message ? message : null;
+  // The message the closed status shows: waiting for its click, or open (its face flies into the panel).
+  const waiting = (mode === "note" || mode === "message") && message ? message : null;
 
   // The clock on the wing ticks while it shows.
   useEffect(() => {
@@ -201,20 +211,26 @@ export function Notch() {
   }, [visible]);
 
   // Closed by a click anywhere else (the window loses focus) or Escape.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Escape reads the mode it closes
   useEffect(() => {
     const close = () => {
       setHover(false);
       setHeld(false);
-      setMode((m) => (m === "open" || m === "message" ? "closed" : m));
+      setMode((m) => (m === "open" ? "closed" : m === "message" ? "note" : m));
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Escape on the note alone lets it go; on the panel it goes back to the note.
+      if (mode === "note") dropMessage();
+      else close();
+    };
     window.addEventListener("blur", close);
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("blur", close);
       window.removeEventListener("keydown", onKey);
     };
-  }, []);
+  }, [mode]);
 
   // The open list's height.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-observe the list each time it opens
@@ -230,16 +246,13 @@ export function Notch() {
 
   const nw = info?.width ?? 0;
   const nh = info?.height ?? 0;
-  const dropping = mode === "peek" && (state.kind === "needs" || showUse || showDone);
   const panel: Panel | null = !visible
     ? null
     : mode === "open"
       ? "open"
       : mode === "message" && message
         ? "message"
-        : dropping
-          ? "peek"
-          : null;
+        : null;
 
   // Leaving, as the lab's island: the content fades and shrinks for EXIT_MS while the island keeps its size the
   // first EXIT_LEAD_MS of it, then closes. Set before paint, so the content never blinks out.
@@ -264,21 +277,24 @@ export function Notch() {
   const sized = panel ?? (leaving?.holding ? leaving.panel : null);
   const showing = visible || leaving !== null;
 
-  const swell = visible && hover && mode === "closed" && !sized;
+  const swell = visible && hover && (mode === "closed" || mode === "note") && !sized;
+  // A message waiting for its click, or agents at work: the lab's status layout and width.
+  const status = visible ? statusOf(waiting, state, homes, t) : null;
+  const closedWidth = status ? statusWidth(nw, status) : nw + WING * 2;
   const island = !showing
     ? { width: nw, height: nh, radius: 10 }
-    : sized === "open" || sized === "message"
-      ? { width: OPEN_WIDTH, height: nh + bodyHeight, radius: 24 }
-      : sized === "peek"
-        ? { width: PEEK.width, height: nh + PEEK.extra, radius: 22 }
+    : sized === "message"
+      ? { width: MESSAGE_WIDTH, height: nh + bodyHeight, radius: 24 }
+      : sized === "open"
+        ? { width: OPEN_WIDTH, height: nh + bodyHeight, radius: 24 }
         : swell
-          ? { width: nw + WING * 2 + HOVER.width, height: nh + HOVER.height, radius: 16 }
-          : { width: nw + WING * 2, height: nh, radius: 14 };
+          ? { width: closedWidth + HOVER.width, height: nh + HOVER.height, radius: 14 }
+          : { width: closedWidth, height: nh, radius: 14 };
   const big = showing && sized !== null;
   const shoulder = big ? SHOULDER.big : SHOULDER.closed;
   // Closed, the window keeps room to swell and for the corners' curve, so the pointer never leaves it mid-spring.
   const closedRoom = { x: (HOVER.width / 2 + SHOULDER.closed) * 2, y: HOVER.height };
-  const winWidth = big ? island.width + PAD.x * 2 : nw + WING * 2 + closedRoom.x;
+  const winWidth = big ? island.width + PAD.x * 2 : closedWidth + closedRoom.x;
   const winHeight = big ? island.height + PAD.bottom : nh + closedRoom.y;
 
   // The spring for the size it goes to: growing opens, shrinking closes, the pointer's few points swell.
@@ -312,7 +328,6 @@ export function Notch() {
     return () => clearTimeout(timer);
   }, [host, info, showing, winWidth, winHeight]);
 
-  const homeOf = (id: string) => homes.find((h) => h.homeId === id);
   const style = {
     "--dk-notch-w": `${island.width}px`,
     "--dk-notch-h": `${island.height}px`,
@@ -320,22 +335,11 @@ export function Notch() {
     "--dk-notch-s": `${shoulder}px`,
     "--dk-notch-top": `${nh}px`,
     "--dk-notch-ear": `${sized ? nh : island.height}px`,
+    // The closed width: what sits beside the notch stays where it was while the island swells or opens.
+    "--dk-notch-cw": `${closedWidth}px`,
   } as CSSProperties;
-  // The dropped line, kept while it fades out (what it said may be gone by then: a timer cleared it).
-  const peekNode =
-    state.kind === "needs" && state.help[0] ? (
-      <HelpLine home={homeOf(state.help[0].homeId)} help={state.help[0]} onAct={haptic} />
-    ) : showUse && using ? (
-      <UseLine home={homeOf(using.homeId)} work={using} />
-    ) : done ? (
-      <DoneLine home={homeOf(done.work.homeId)} done={done} />
-    ) : null;
-  if (peekNode && panel === "peek") lastPeek.current = peekNode;
-  const use = state.work.some((w) => w.use === "computer")
-    ? "computer"
-    : state.work.some((w) => w.use === "browser")
-      ? "browser"
-      : undefined;
+  // Only this Mac's own mouse and keys mark the island; a browser is work like any other (the lab's island).
+  const use = state.work.some((w) => w.use === "computer") ? "computer" : undefined;
 
   return (
     <div className="dk-notch" data-theme="dark">
@@ -364,24 +368,38 @@ export function Notch() {
               aria-label={t("desktop.notch.label")}
               onClick={() => {
                 haptic();
-                setMode("open");
+                setMode(note ? "message" : "open");
               }}
             />
           )}
-          {visible && sized !== "open" && sized !== "message" && (
-            <Wings homes={homes} state={state} done={showDone ? done : null} now={now} peeking={sized === "peek"} />
+          {status && (!sized || sized === "message") && (
+            <StatusWings
+              status={status}
+              // Opening a message, as the lab's shared motion: the face flies to its place in the panel (a 36 px
+              // face 16 px in, centered on the panel's first row) and the badge drops away as the panel comes.
+              fly={
+                sized === "message"
+                  ? {
+                      face: {
+                        x: closedWidth / 2 - 12 - 9 - (MESSAGE_WIDTH / 2 - 16 - 18),
+                        y: nh / 2 + 12 + identRow / 2,
+                        scale: 2,
+                      },
+                      badge: { x: 33.75 + (COMPACT.max + (nw - COMPACT.notch) - closedWidth) / 2, y: 49.5 },
+                    }
+                  : null
+              }
+            />
           )}
-          {shown === "peek" && (
-            <div className="dk-notch__peek" data-leaving={!panel || undefined}>
-              {peekNode ?? lastPeek.current}
-            </div>
+          {visible && !(status && !sized) && sized !== "open" && sized !== "message" && (
+            <Wings homes={homes} state={state} done={showDone ? done : null} now={now} />
           )}
-          {panel && panel !== "peek" && (
+          {panel && (
             <button
               type="button"
               className="dk-notch__top"
               aria-label={t("desktop.common.close")}
-              onClick={() => setMode("closed")}
+              onClick={() => (mode === "message" ? closeMessage() : setMode("closed"))}
             />
           )}
           {shown === "message" && message && (
@@ -393,7 +411,9 @@ export function Notch() {
                 now={now}
                 onHold={setHeld}
                 onAct={haptic}
-                onDone={closeMessage}
+                onDone={dropMessage}
+                faceFlies={!!status}
+                onRow={setIdentRow}
               />
             </div>
           )}
@@ -419,6 +439,8 @@ function MessagePanel({
   onHold,
   onAct,
   onDone,
+  faceFlies,
+  onRow,
 }: {
   home: Home | undefined;
   message: IslandMessage;
@@ -426,6 +448,9 @@ function MessagePanel({
   onHold: (held: boolean) => void;
   onAct: () => void;
   onDone: () => void;
+  /** The closed status's face flies into this panel: its place is kept empty for it. */
+  faceFlies: boolean;
+  onRow: (height: number) => void;
 }) {
   const { t } = useTranslation();
   const host = useHost();
@@ -490,18 +515,33 @@ function MessagePanel({
     onDone();
   };
 
+  // "Rosa respondeu": the name bright, the rest muted, in whatever order the language puts them.
+  const [before = "", after = ""] = t(title, { agent: "\u0000" }).split("\u0000");
+  const said = message.approval?.title || message.text;
   return (
     <div className="dk-notch__msg">
-      <div className="dk-notch__line">
-        <AgentFace agent={agent} size="md" expression={message.mode === "failed" ? undefined : "happy"} />
-        <span className="dk-notch__text">
-          <b>{t(title, { agent: agent.name })}</b>
-          <small>{[message.label ?? message.orgName, when].filter(Boolean).join(" · ")}</small>
+      <div
+        className="dk-notch__ident-row"
+        ref={(el) => {
+          // Its layout height, not the scaled one it has while the panel grows in.
+          if (el) onRow(el.offsetHeight);
+        }}
+      >
+        {faceFlies ? (
+          <span className="dk-notch__ident-slot" aria-hidden="true" />
+        ) : (
+          <AgentFace agent={agent} size="md" expression={message.mode === "failed" ? undefined : "happy"} />
+        )}
+        <span className="dk-notch__ident-copy">
+          <span className="dk-notch__ident-title">
+            {before.trim() && <span className="dk-notch__ident-status">{before.trim()}</span>}
+            <span className="dk-notch__ident-name">{agent.name}</span>
+            {after.trim() && <span className="dk-notch__ident-status">{after.trim()}</span>}
+          </span>
+          {said && <span className="dk-notch__msg-text">{said}</span>}
         </span>
+        {when && <time className="dk-notch__ident-time">{when}</time>}
       </div>
-      {(message.approval?.title || message.text) && (
-        <p className="dk-notch__msg-text">{message.approval?.title || message.text}</p>
-      )}
       {decidable && deciding !== "approved" && deciding !== "refused" && deciding !== "skipped" && (
         <div className="dk-notch__decide">
           <Button size="sm" disabled={busy} loading={deciding === "refusing"} onClick={() => decide(false)}>
@@ -543,7 +583,7 @@ function MessagePanel({
             type="submit"
             size="sm"
             variant="primary"
-            icon={sending === "sent" ? "check" : "send"}
+            icon={sending === "sent" ? "check" : "arrowUp"}
             iconOnly
             aria-label={t("desktop.notch.send")}
             loading={sending === "sending"}
@@ -554,12 +594,24 @@ function MessagePanel({
       {sending === "failed" && <p className="dk-notch__msg-note">{t("desktop.notch.sendFailed")}</p>}
       {sending === "sent" && <p className="dk-notch__msg-note dk-notch__ok">{t("desktop.notch.sent")}</p>}
       <div className="dk-notch__msg-foot">
-        <Button size="sm" onClick={open}>
-          {t("desktop.notch.openChat")}
-        </Button>
-        {message.unread > 0 && (
-          <span className="dk-notch__muted">{t("desktop.notch.unread", { count: message.unread })}</span>
-        )}
+        <span className="dk-notch__unread">
+          {message.unread > 0 ? t("desktop.notch.unread", { count: message.unread }) : null}
+        </span>
+        <span className="dk-notch__msg-actions">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              onAct();
+              onDone();
+            }}
+          >
+            {t("desktop.notch.dismiss")}
+          </Button>
+          <Button size="sm" icon="message" onClick={open}>
+            {t("desktop.notch.openChat")}
+          </Button>
+        </span>
       </div>
     </div>
   );
@@ -582,20 +634,137 @@ function Shoulder({ side }: { side: "l" | "r" }) {
 const same = (a: NotchInfo | null, b: NotchInfo | null) =>
   a === b || (!!a && !!b && a.width === b.width && a.height === b.height);
 
+type BadgeKind = "working" | "message" | "question" | "approval" | "failed";
+interface Status {
+  /** Up to three faces; the name only when there is one. */
+  faces: { id: string; name: string; look?: ControlAgent["look"] }[];
+  name: string | null;
+  badge: BadgeKind;
+  label: string;
+}
+
+/** What the closed island shows the lab's way: a message waiting for its click, else agents at work. */
+function statusOf(
+  note: IslandMessage | null,
+  state: NotchState,
+  homes: Home[],
+  t: (key: string) => string,
+): Status | null {
+  if (note) {
+    const home = homes.find((h) => h.status?.org?.id === note.orgId);
+    const known = note.agent?.name ? note.agent : null;
+    const agent = known
+      ? { ...agentOf(home, known), ...(known.look ? { look: known.look } : {}) }
+      : { id: "", name: t("desktop.notch.someAgent") };
+    const badge: BadgeKind = note.mode;
+    return { faces: [agent], name: agent.name, badge, label: t(`desktop.notch.badge.${badge}`) };
+  }
+  if (state.kind !== "working") return null;
+  const seen = new Map<string, { id: string; name: string; look?: ControlAgent["look"] }>();
+  for (const w of state.work) {
+    if (w.agent && !seen.has(w.agent.id))
+      seen.set(
+        w.agent.id,
+        agentOf(
+          homes.find((h) => h.homeId === w.homeId),
+          w.agent,
+        ),
+      );
+  }
+  const faces = [...seen.values()].slice(0, 3);
+  if (faces.length === 0) return null;
+  return {
+    faces,
+    name: faces.length === 1 ? (faces[0]?.name ?? null) : null,
+    badge: "working",
+    label: t("desktop.notch.badge.working"),
+  };
+}
+
+let measurer: CanvasRenderingContext2D | null | undefined;
+/** A line's width in the island's 13 px semibold, as the lab measures its badge and name. */
+function textWidth(text: string): number {
+  if (measurer === undefined) {
+    measurer = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+    if (measurer) measurer.font = `600 13px ${getComputedStyle(document.body).fontFamily || "system-ui"}`;
+  }
+  return measurer ? measurer.measureText(text).width : text.length * 7.5;
+}
+
+/** The closed island's width for a status, the lab's `compactStatusGeometry` around this Mac's notch. */
+export function statusWidth(notch: number, status: Status, measure: (text: string) => number = textWidth): number {
+  const lead = status.name
+    ? COMPACT.avatar + COMPACT.gap + Math.min(COMPACT.nameMax, Math.ceil(measure(status.name)))
+    : COMPACT.avatar + Math.max(0, status.faces.length - 1) * (COMPACT.avatar - COMPACT.overlap);
+  const badge = Math.ceil(measure(status.label) + COMPACT.badgeChrome);
+  const content = notch + 2 * Math.max(COMPACT.edge + lead, COMPACT.edge + badge);
+  const shift = notch - COMPACT.notch;
+  return Math.min(Math.max(content, COMPACT.min + shift), COMPACT.max + shift);
+}
+
+/** The lab's closed status: faces and a name on the left, the colored badge on the right. */
+interface Fly {
+  face: { x: number; y: number; scale: number };
+  badge: { x: number; y: number };
+}
+function StatusWings({ status, fly }: { status: Status; fly: Fly | null }) {
+  // A new kind swaps in blurred, as the lab's mode swap; the same kind keeps still.
+  return (
+    <>
+      <span
+        key={`l-${status.badge}`}
+        className="dk-notch__wing dk-notch__wing--l dk-notch__ident"
+        data-flying={fly ? "" : undefined}
+      >
+        <span
+          className="dk-notch__faces"
+          style={
+            fly ? { transform: `translate(${fly.face.x}px, ${fly.face.y}px) scale(${fly.face.scale})` } : undefined
+          }
+        >
+          {status.faces.map((f) => (
+            <AgentFace
+              key={f.id || f.name}
+              agent={f}
+              size="xs"
+              state={status.badge === "working" ? "writing" : undefined}
+              expression={status.badge === "message" ? "happy" : undefined}
+            />
+          ))}
+        </span>
+        {status.name && <span className="dk-notch__name">{status.name}</span>}
+      </span>
+      <span
+        key={`r-${status.badge}`}
+        className="dk-notch__wing dk-notch__wing--r dk-notch__status-r"
+        data-flying={fly ? "" : undefined}
+        style={fly ? { transform: `translate(${fly.badge.x}px, ${fly.badge.y}px) scale(1.08)` } : undefined}
+      >
+        <StatusBadge kind={status.badge} label={status.label} />
+      </span>
+    </>
+  );
+}
+
+const BADGE_ICON = {
+  message: "message",
+  question: "question",
+  approval: "check",
+  failed: "alert",
+} as const;
+
+/** "Mensagem", "Trabalhando": the lab's light badge, its icon first. */
+function StatusBadge({ kind, label }: { kind: BadgeKind; label: string }) {
+  return (
+    <span className="dk-notch__badge" data-kind={kind}>
+      {kind === "working" ? <Spinner size={12} color="currentColor" /> : <Icon name={BADGE_ICON[kind]} size={14} />}
+      <span>{label}</span>
+    </span>
+  );
+}
+
 /** Up to two agents on the left wing; on the right, what matters now. */
-function Wings({
-  homes,
-  state,
-  done,
-  now,
-  peeking,
-}: {
-  homes: Home[];
-  state: NotchState;
-  done: Done | null;
-  now: number;
-  peeking: boolean;
-}) {
+function Wings({ homes, state, done, now }: { homes: Home[]; state: NotchState; done: Done | null; now: number }) {
   const seen = new Map<string, { home: Home | undefined; agent: { id: string; name: string } }>();
   const add = (homeId: string, agent?: { id: string; name: string }) => {
     if (agent && !seen.has(agent.id)) seen.set(agent.id, { home: homes.find((h) => h.homeId === homeId), agent });
@@ -609,19 +778,17 @@ function Wings({
   const face = state.kind === "working" ? "writing" : "waiting";
   return (
     <>
-      {!peeking && (
-        <span className="dk-notch__wing dk-notch__wing--l">
-          {faces.map((f) => (
-            <AgentFace
-              key={f.agent.id}
-              agent={agentOf(f.home, f.agent)}
-              size="xs"
-              state={done ? "idle" : face}
-              expression={done ? "happy" : undefined}
-            />
-          ))}
-        </span>
-      )}
+      <span className="dk-notch__wing dk-notch__wing--l">
+        {faces.map((f) => (
+          <AgentFace
+            key={f.agent.id}
+            agent={agentOf(f.home, f.agent)}
+            size="xs"
+            state={done ? "idle" : face}
+            expression={done ? "happy" : undefined}
+          />
+        ))}
+      </span>
       <span className="dk-notch__wing dk-notch__wing--r">
         {state.kind === "needs" ? (
           <Icon name="pointer" size={14} className="dk-notch__warn" />
@@ -633,8 +800,6 @@ function Wings({
           <>
             {state.work.some((w) => w.use === "computer") ? (
               <Icon name="computerMac" size={14} className="dk-notch__use" />
-            ) : state.work.some((w) => w.use === "browser") ? (
-              <Icon name="globe" size={14} className="dk-notch__use" />
             ) : (
               <Spinner size={14} color={normalizeAppearance(first?.look).color} />
             )}
@@ -680,37 +845,6 @@ function HelpLine({
       >
         {t("desktop.notch.open")}
       </Button>
-    </div>
-  );
-}
-
-/** "Dev está usando este Mac": its mouse and keys, or a browser and where it is. */
-function UseLine({ home, work }: { home: Home | undefined; work: NotchWork }) {
-  const { t } = useTranslation();
-  const store = useStore();
-  const agent = agentOf(home, work.agent ?? { id: "", name: t("desktop.notch.someAgent") });
-  const computer = work.use === "computer";
-  return (
-    <div className="dk-notch__line">
-      <AgentFace agent={agent} size="sm" state="writing" />
-      <span className="dk-notch__text">
-        <b>{t(computer ? "desktop.notch.usingComputer" : "desktop.notch.usingBrowser", { agent: agent.name })}</b>
-        <small>{computer ? t("desktop.notch.computerHint") : work.where}</small>
-      </span>
-      {work.macDesktop ? (
-        <Button
-          size="sm"
-          variant="danger"
-          onClick={(e) => {
-            e.stopPropagation();
-            void store.request(work.homeId, { type: "desktop.stop" }).catch(() => {});
-          }}
-        >
-          {t("desktop.notch.stop")}
-        </Button>
-      ) : (
-        <Icon name={computer ? "computerMac" : "globe"} size={16} className="dk-notch__use" />
-      )}
     </div>
   );
 }
