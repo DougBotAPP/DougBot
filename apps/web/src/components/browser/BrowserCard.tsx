@@ -45,6 +45,7 @@ import {
   useMachines,
   wheelEvent,
 } from "@dougbot/client";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { formatTime, lowerFirst } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { browserNoAnswerMessage, browserOffMessage, profileRefusalLine } from "@dougbot/client/lib/machines";
@@ -70,6 +71,7 @@ import {
   shortcut,
   Textarea,
 } from "@dougbot/ui";
+import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import {
   type CSSProperties,
@@ -101,7 +103,7 @@ import { DesktopView } from "../desktop/DesktopView";
 import { PASTE_MAX_BYTES, pasteBytes } from "../desktop/paste";
 import { MachineToolButton } from "../devices/ToolOneClick";
 import { useOrg } from "../org-context";
-import { colorOf } from "../Sky";
+import { botColorOf, colorOf } from "../Sky";
 import { useComputerEdition } from "../WorkspaceComputer";
 import { AddressBar } from "./AddressBar";
 import { AgentCursor } from "./AgentCursor";
@@ -382,6 +384,15 @@ export function BrowserCard({
   const agent = dir.agentById.get(agentId);
   const g = agentGrammar(name);
   const color = colorOf(agent);
+  const botColor = botColorOf(agent);
+  const navigate = useNavigate();
+  const manages = Boolean(agent && (managesAgent(agent) || agent.ownerUserId === me.user.id));
+  const chooseComputer = () =>
+    void navigate({
+      to: "/org/$orgId/agents/$agentId",
+      params: { orgId: org.id, agentId },
+      search: { tab: "settings", sec: "computer" },
+    });
   // In the conversation (not the dialog, not a computer's page that folds it away) the page is always in
   // view, framed in the agent's color.
   const chat = !surface && !onFold;
@@ -1144,7 +1155,22 @@ export function BrowserCard({
           ? t("browser.watch.live")
           : (head?.watching ?? sub);
   const [frameTop, frameBottom] = agentGradient(color);
-  const frameStyle = { "--mf-a": frameTop, "--mf-b": frameBottom } as CSSProperties;
+  const frameStyle = { "--mf-a": frameTop, "--mf-b": frameBottom, "--mf-bot": botColor } as CSSProperties;
+  const framedSub =
+    framed &&
+    host &&
+    !inControl &&
+    !otherInControl &&
+    !closed &&
+    !stuck &&
+    !reconnecting &&
+    !starting &&
+    lastStep?.tool === "browser_open"
+      ? t("browser.inCard.subWorking", {
+          name,
+          now: lowerFirst(t("browser.watch.step.browser_open_plain"), i18n.language),
+        })
+      : sub;
 
   // Watching: Assumir (a labelled, tactile button) and Parar (quiet, with a confirmation), never a lone red square.
   // A closed browser has nothing to stop: it opens straight into the person's control.
@@ -1274,6 +1300,50 @@ export function BrowserCard({
       <span>{withAgentFace(sub, name, agentId)}</span>
     </small>
   );
+  const blockerReason = unavailable?.reason;
+  const blockerIcon: IconName =
+    blockerReason === "offline" || blockerReason === "no_computer"
+      ? "computer"
+      : blockerReason === "forbidden" || live.error === "forbidden" || live.error === "not_found"
+        ? "lock"
+        : live.error === "too_many_browsers"
+          ? "layers"
+          : "alert";
+  const blockerHelp =
+    blockerReason === "offline"
+      ? !cloud
+        ? t("agentComputer.state.offlineHelpPlain", g)
+        : undefined
+      : blockerReason === "no_computer"
+        ? !cloud
+          ? t("agentPage.work.browserDialog.noComputer")
+          : undefined
+        : undefined;
+  const blockerAction =
+    blockerReason === "no_computer" && !cloud && !profile && manages ? (
+      <Button size="sm" onClick={chooseComputer}>
+        {t("agentComputer.choose")}
+      </Button>
+    ) : undefined;
+  const emptyStage = framed && !shows && !frame && !keptSrc && Boolean(blocker || stuck || hidden);
+  const stepsHistory =
+    steps.length > 0 ? (
+      <span className="brw-mf__hist" role="tooltip">
+        <ol>
+          {[...steps].reverse().map((s, i) => {
+            const now = i === 0 && s.running;
+            return (
+              <li key={s.id} className={now ? "ac-iconline is-now" : "ac-iconline"}>
+                {now ? <PixelSpinner size={14} color={color} /> : <Icon name={iconOf(s.tool)} size={14} />}
+                <span>{stepText(t, s)}</span>
+                {s.since && <small>{formatTime(i18n.language, new Date(s.since).toISOString())}</small>}
+              </li>
+            );
+          })}
+        </ol>
+      </span>
+    ) : null;
+
   const cover =
     switchingTo && (frame || keptSrc) ? (
       <Cover clear color={color} spinner text={switchingTo} />
@@ -1327,7 +1397,17 @@ export function BrowserCard({
         }
       />
     ) : blocker ? (
-      <Cover color={color} text={blocker} />
+      <Cover
+        color={color}
+        art={
+          <span className="brw-dim__tile" aria-hidden="true">
+            <Icon name={blockerIcon} size={16} />
+          </span>
+        }
+        text={blocker}
+        help={blockerHelp}
+        action={blockerAction}
+      />
     ) : hidden ? (
       // Its head says who is in control.
       <Cover color={color} icon="eyeOff" text={t("browser.inCard.hiddenHelp", g)} />
@@ -1376,6 +1456,7 @@ export function BrowserCard({
         closed && "is-closed",
         framed && "brw-mf",
         framed && live_ && "is-working",
+        emptyStage && "is-empty-stage",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -1387,14 +1468,17 @@ export function BrowserCard({
     >
       {!surface && !framed && <SkyStrip color={color} muted={inControl} moving={live_} />}
       {framed ? (
-        // The frame's top: where it is, and what it does now (its steps on hover), or the person's controls.
+        // The frame's top: a neutral browser toolbar with status dot, omnibox and fixed actions.
         <div className="brw-mf__top ac-on-dark">
+          <span
+            className={live_ ? "brw-mf__dot is-live" : inControl ? "brw-mf__dot is-control" : "brw-mf__dot"}
+            aria-hidden="true"
+          />
           <span className="brw-mf__site">
             {profile && <Chip>{profile.name}</Chip>}
             {asTitle === "host" ? <SiteIcon host={host} /> : <Icon name="globe" size={14} />}
             {titleText}
           </span>
-          <span className="brw-grow" />
           {inControl ? (
             // The page takes the person's clicks: full screen sits here, not over it.
             <span className="brw-mf__acts">
@@ -1402,27 +1486,30 @@ export function BrowserCard({
               {!blocker && <FullScreenButton full={full} onToggle={() => setFull(true)} />}
             </span>
           ) : (
-            // Focusable so the steps also open from the keyboard.
-            <span className="brw-mf__now" tabIndex={steps.length > 0 ? 0 : -1}>
-              {spinning && <PixelSpinner size={14} color={color} />}
-              <span>{withAgentFace(sub, name, agentId)}</span>
-              {steps.length > 0 && (
-                <span className="brw-mf__hist" role="tooltip">
-                  <ol>
-                    {[...steps].reverse().map((s, i) => {
-                      const now = i === 0 && s.running;
-                      return (
-                        <li key={s.id} className={now ? "ac-iconline is-now" : "ac-iconline"}>
-                          {now ? <PixelSpinner size={14} color={color} /> : <Icon name={iconOf(s.tool)} size={14} />}
-                          <span>{stepText(t, s)}</span>
-                          {s.since && <small>{formatTime(i18n.language, new Date(s.since).toISOString())}</small>}
-                        </li>
-                      );
-                    })}
-                  </ol>
+            !otherInControl &&
+            (!shows || screenState === "live") && (
+              <>
+                <span className={confirmStop || annotating ? "brw-mf__over is-pinned" : "brw-mf__over"}>
+                  {watchActs}
+                  {annotateBtn}
+                  {seeWhole}
+                  {!blocker && <FullScreenButton full={full} onToggle={() => setFull(true)} />}
                 </span>
-              )}
-            </span>
+                {Boolean(blocker) && steps.length > 0 && (
+                  <span className="brw-mf__now brw-mf__now--icon">
+                    <button
+                      type="button"
+                      className="brw-mf__now-btn"
+                      aria-label={t("browser.after.showSteps")}
+                      title={t("browser.after.showSteps")}
+                    >
+                      <Icon name="list" size={14} />
+                    </button>
+                    {stepsHistory}
+                  </span>
+                )}
+              </>
+            )
           )}
         </div>
       ) : surface ? (
@@ -1633,14 +1720,6 @@ export function BrowserCard({
             </span>
           )}
           {!shows && cover}
-          {framed && !inControl && !otherInControl && (!shows || screenState === "live") && (
-            <span className={confirmStop || annotating ? "brw-mf__over is-pinned" : "brw-mf__over"}>
-              {watchActs}
-              {annotateBtn}
-              {seeWhole}
-              {!blocker && <FullScreenButton full={full} onToggle={() => setFull(true)} />}
-            </span>
-          )}
         </div>
         {showLog && (
           <ol className="brw-log">
@@ -1722,6 +1801,21 @@ export function BrowserCard({
             </ul>
           )}
         </section>
+      )}
+      {framed && !inControl && !otherInControl && !blocker && !annotating && (
+        <div className="brw-mf__foot">
+          <span className="brw-mf__now" tabIndex={steps.length > 0 ? 0 : -1}>
+            <span className={spinning ? "brw-mf__dot is-live" : "brw-mf__dot"} aria-hidden="true" />
+            <span className="brw-mf__now-text">{withAgentFace(framedSub, name, agentId)}</span>
+            {steps.length > 0 && (
+              <span className="brw-mf__steps-hint" aria-hidden="true">
+                {t("chat.work.steps", { count: steps.length })}
+                <Icon name="chevronRight" size={14} />
+              </span>
+            )}
+            {stepsHistory}
+          </span>
+        </div>
       )}
       {inControl &&
         (failing ? (
