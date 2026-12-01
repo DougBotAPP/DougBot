@@ -304,7 +304,17 @@ function theme(dark: boolean): GridTheme {
 function recorder() {
   const calls: { op: string; args: unknown[]; fill: string }[] = [];
   const ctx: Record<string, unknown> = { fillStyle: "", strokeStyle: "", font: "", lineWidth: 1 };
-  for (const op of ["fillRect", "strokeRect", "fillText", "save", "restore", "beginPath", "rect", "clip"]) {
+  for (const op of [
+    "clearRect",
+    "fillRect",
+    "strokeRect",
+    "fillText",
+    "save",
+    "restore",
+    "beginPath",
+    "rect",
+    "clip",
+  ]) {
     ctx[op] = (...args: unknown[]) => calls.push({ op, args, fill: String(ctx.fillStyle) });
   }
   ctx.setTransform = () => {};
@@ -393,6 +403,34 @@ describe("drawing the visible window", () => {
       editing: { r: 0, c: 0 },
     });
     expect(texts().some((d) => d.text === "oculto")).toBe(false);
+  });
+
+  test("each frame starts from a cleared canvas, so a see-through cell color never piles up while scrolling", () => {
+    const { source } = sheetDoc([["a", "b", "c"]]);
+    // A glass panel's cell color: translucent white, as `--raised` is inside the app's panels in dark mode.
+    const glass = { ...theme(true), cell: "rgba(255, 255, 255, 0.045)" };
+    const { ctx, calls } = recorder();
+    const frame = {
+      source: source(),
+      dpr: 2,
+      theme: glass,
+      selection: null,
+      fillHandle: false,
+      fillTo: null,
+      marks: [],
+      editing: null,
+    };
+    // Two frames on the same canvas, as when scrolling sideways.
+    drawGrid(ctx, { ...frame, view: view() });
+    drawGrid(ctx, { ...frame, view: view({ scrollX: 120 }) });
+    const starts = calls.flatMap((c, i) => (c.op === "clearRect" ? [i] : []));
+    expect(starts).toHaveLength(2);
+    for (const at of starts) {
+      // The whole canvas is cleared, and before anything is painted on it.
+      expect(calls[at]?.args).toEqual([0, 0, view().width, view().height]);
+      const firstPaint = calls.findIndex((c, i) => i >= at && c.op === "fillRect");
+      expect(firstPaint).toBe(at + 1);
+    }
   });
 
   test("frozen panes: four panes, and a 2 px line at the frozen edge", () => {
