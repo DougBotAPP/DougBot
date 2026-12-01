@@ -636,6 +636,8 @@ export function buildEngine(o: EngineOptions) {
         artifacts,
         // A large video goes up as its post copy, the one the review's send makes (docs/adr/doug-0012).
         videoCopies: videoReviews.videoCopies,
+        // The private line an agent writes once a client's change is back with them (docs/adr/doug-0105).
+        pubsub: adapters.pubsub,
         // On a server that keeps its own portal, an agent may add a client and answer its link (docs/adr/doug-0031).
         ...(adapters.approvalPortalEmbedded
           ? { clients: { publicUrl: config.PUBLIC_URL, secret: config.AGENTES_SECRET } }

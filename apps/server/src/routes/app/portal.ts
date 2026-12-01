@@ -27,6 +27,7 @@ import {
   PORTAL_WHEN,
   personPortalReader,
   portalAgentWork,
+  portalAuthorOf,
   portalBelongsTo,
   portalBoard,
   portalClientLogoFile,
@@ -708,6 +709,8 @@ export function portalRoutes(deps: AppDeps) {
         return await (async () => {
           const job = await sendForApproval(portal, personPortalReader(artifacts, user.id, orgId, portalVideoCopies), {
             ...input,
+            // The agent that made the art holds the post when the person names nobody (doug-0105 §1).
+            editor: input.editor || (await portalAuthorOf(db, orgId, input.artifactIds)) || undefined,
             key: input.key ? `${orgId}:${input.key}` : undefined,
             by: user.id,
           });

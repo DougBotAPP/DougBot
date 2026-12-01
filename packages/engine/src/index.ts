@@ -423,6 +423,7 @@ export * from "./plan-usage";
 export * from "./portal-agent-work";
 export * from "./portal-card-backup";
 export * from "./portal-list-weeks";
+export * from "./portal-loop";
 export * from "./portal-notices";
 export * from "./portal-send-verify";
 export * from "./portal-task-apply";

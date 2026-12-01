@@ -14,10 +14,11 @@ import {
   type PortalState,
   type PortalStatus,
   type PortalType,
+  type PubSub,
   type VideoCopies,
 } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gte, isNull, lte, or, schema } from "@dougbot/db";
-import { listPortalClients, upsertPortalClient } from "./approval-portal-clients";
+import { and, type Database, desc, eq, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
+import { getPortalClient, listPortalClients, upsertPortalClient } from "./approval-portal-clients";
 import {
   cardStage,
   labelIdsByName,
@@ -36,6 +37,7 @@ import { postKey } from "./file-reader";
 import { can, getMembership, type Membership } from "./organizations";
 import { safeDeleteCard } from "./portal-card-backup";
 import { cardDayRefusal } from "./portal-list-weeks";
+import { tellNewVersionUp } from "./portal-loop";
 import { isPortalVideoName, unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
 import { personBehindCall } from "./requester";
 import { reviewGate, reviewGateRefusal } from "./review-gate";
@@ -239,6 +241,41 @@ async function uploadPortalFile(portal: ApprovalPortal, file: PortalReadFile): P
   if (opened instanceof Uint8Array) return portal.upload(file.name, opened);
   if (portal.uploadStream) return portal.uploadStream(file.name, opened, file.size);
   return portal.upload(file.name, new Uint8Array(await new Response(opened).arrayBuffer()));
+}
+
+/**
+ * Who made a post's files (docs/adr/doug-0105-client-portal-loop.md §1): the handle of the agent that made the first
+ * of them, in the post's order. A send that names no editor takes it, so the post's task goes to the agent that made
+ * the art and a change the client asks for reaches it at once, whoever sent the post (the agent that talks to the
+ * client, a person). Null when no file was made by an agent of the workspace.
+ */
+export async function portalAuthorOf(db: Database, orgId: string, artifactIds: readonly string[]) {
+  const ids = artifactIds.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (ids.length === 0) return null;
+  const made = await db
+    .select({ id: schema.artifacts.id, handle: schema.agents.handle })
+    .from(schema.artifacts)
+    .innerJoin(
+      schema.agents,
+      and(
+        eq(schema.agents.orgId, orgId),
+        sql`${schema.agents.id}::text = ${schema.artifacts.createdById}`,
+        isNull(schema.agents.archivedAt),
+      ),
+    )
+    .where(
+      and(
+        eq(schema.artifacts.orgId, orgId),
+        eq(schema.artifacts.createdByType, "agent"),
+        inArray(schema.artifacts.id, ids),
+      ),
+    );
+  const byId = new Map(made.map((m) => [m.id, m.handle]));
+  for (const id of ids) {
+    const handle = byId.get(id);
+    if (handle) return handle;
+  }
+  return null;
 }
 
 /**
@@ -640,6 +677,8 @@ export interface PortalToolDeps {
   clients?: { publicUrl: string; secret: string };
   /** Polling window for `settled()` (tests shorten this; production keeps 20 s / 1 s). */
   settle?: { waitMs?: number; pollMs?: number };
+  /** Live events: the private line an agent writes once it put a client's change up (doug-0105 §3). */
+  pubsub?: PubSub;
 }
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
@@ -1154,7 +1193,11 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
             coverArtifactId: str(input.cover_artifact_id) || undefined,
             title: str(input.title) || undefined,
             caption: str(input.caption) || undefined,
-            editor: str(input.editor) || undefined,
+            // The agent that made the art holds the post when the send names nobody (doug-0105 §1).
+            editor:
+              str(input.editor) ||
+              (await portalAuthorOf(ctx.db as Database, ctx.orgId, (input.artifact_ids as string[]) ?? [])) ||
+              undefined,
             card: str(input.card) || undefined,
             // One call sends once, however many times it is retried.
             key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
@@ -1255,11 +1298,21 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
             client: str(input.client),
             itemId: str(input.item),
           }).catch(() => {});
+          // The person hears it in private, in one line, without asking (doug-0105 §3): the change is done and back
+          // with the client.
+          await tellVersionUp(ctx, deps, {
+            client: str(input.client),
+            item: str(input.item),
+            title: done.title ?? "",
+            link: done.link ?? null,
+            note: str(input.note) || null,
+            by,
+          }).catch(() => {});
         }
         return {
           content:
             (done.state === "done"
-              ? `The new version of "${done.title ?? ""}" is at the portal, with the client to approve.`
+              ? `The new version of "${done.title ?? ""}" is at the portal, with the client to approve. Your person was told in private already: don't write them about it again.`
               : "The new version is going up; a video takes a few minutes to finish at the portal.") +
             (done.link ? ` Link: ${done.link}` : ""),
         };
@@ -1268,6 +1321,36 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
       }
     },
   };
+}
+
+/** The private line after a new version went up: the client's name and the post's version read here. */
+async function tellVersionUp(
+  ctx: ToolContext,
+  deps: PortalToolDeps,
+  up: { client: string; item: string; title: string; link: string | null; note: string | null; by: string },
+) {
+  const db = ctx.db as Database;
+  const client = await getPortalClient(db, ctx.orgId, up.client).catch(() => null);
+  const [post] = /^[0-9a-f-]{36}$/i.test(up.item)
+    ? await db
+        .select({ version: schema.portalPosts.version })
+        .from(schema.portalPosts)
+        .where(and(eq(schema.portalPosts.orgId, ctx.orgId), eq(schema.portalPosts.id, up.item)))
+    : [];
+  await tellNewVersionUp(
+    { db, pubsub: deps.pubsub },
+    {
+      orgId: ctx.orgId,
+      agentId: ctx.agentId,
+      runChannelId: ctx.channelId,
+      behind: up.by.startsWith("agent:") ? null : up.by,
+      clientName: client?.name ?? up.client,
+      title: up.title,
+      version: post?.version ?? null,
+      link: up.link,
+      note: up.note,
+    },
+  );
 }
 
 /** `YYYY-MM-DDTHH:MM`, with or without seconds and an offset: what a schedule's time looks like. */
