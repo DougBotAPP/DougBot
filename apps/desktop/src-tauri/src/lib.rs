@@ -805,6 +805,10 @@ pub fn run() {
             }
             WindowEvent::Focused(false) if window.label() == main_window::LABEL => {
                 main_window::keep_lights(window.app_handle());
+                // Read there, a note the notch still holds goes now rather than at the next minute's read.
+                if island::holds_note() {
+                    workspaces::trigger(window.app_handle());
+                }
             }
             // Closing it while agentes.chat is being set up only hides it: the setup goes on (Cancel stops it).
             WindowEvent::CloseRequested { api, .. }

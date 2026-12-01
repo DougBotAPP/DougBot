@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ApprovalPortal, BlobStore, PortalCard, PortalItem, PortalJob, PortalState } from "@dougbot/adapters";
 import { ApprovalPortalError, PORTAL_FILE_BYTES } from "@dougbot/adapters";
 import type { Database, Executor } from "@dougbot/db";
@@ -683,6 +687,65 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     upload: async (name, bytes) => {
       const orgId = await org();
       return (await keep(orgId, name, bytes, portalContentType(name))).id;
+    },
+
+    uploadStream: async (name, stream, size) => {
+      if (size > PORTAL_FILE_BYTES) {
+        await stream.cancel().catch(() => undefined);
+        throw new ApprovalPortalError(413, "That file is too large to send");
+      }
+      const orgId = await org();
+      const contentType = portalContentType(name);
+      if (!blobs.putFile) {
+        const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+        return (await keep(orgId, name, bytes, contentType)).id;
+      }
+      await assertStorageRoom(db, orgId, size).catch(async (error: unknown) => {
+        await stream.cancel().catch(() => undefined);
+        if (error instanceof ConflictError) throw new ApprovalPortalError(409, error.message);
+        throw error;
+      });
+      const dir = await mkdtemp(join(tmpdir(), "portal-upload-"));
+      try {
+        const path = join(dir, "file");
+        const sink = Bun.file(path).writer();
+        const hash = createHash("sha256");
+        let written = 0;
+        const reader = stream.getReader();
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value || value.byteLength === 0) continue;
+            written += value.byteLength;
+            if (written > PORTAL_FILE_BYTES) throw new ApprovalPortalError(413, "That file is too large to send");
+            hash.update(value);
+            sink.write(value);
+          }
+          await sink.end();
+        } catch (error) {
+          await reader.cancel().catch(() => undefined);
+          await Promise.resolve(sink.end()).catch(() => undefined);
+          throw error;
+        }
+        const id = Bun.randomUUIDv7();
+        const blobKey = `${PORTAL_BLOB_PREFIX(orgId)}/uploads/${id}${portalBlobExtension(name)}`;
+        await blobs.putFile(blobKey, path, { contentType, size: written, sha256: hash.digest("hex") });
+        const [row] = await db
+          .insert(portalUploads)
+          .values({
+            orgId,
+            name,
+            contentType,
+            size: written,
+            blobKey,
+          })
+          .returning();
+        if (!row) throw new ApprovalPortalError(500, "The file could not be kept");
+        return row.id;
+      } finally {
+        await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      }
     },
 
     send: async (input) => {

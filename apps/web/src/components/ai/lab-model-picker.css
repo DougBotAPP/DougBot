@@ -6,7 +6,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-width: 0;
+  /* Its floor is the mark and the chevron with their padding (12 + 14 + 8 + 8 + 14 + 8): below it the chevron sat on
+     the pill's edge in a narrow header. */
+  min-width: calc(var(--space-3) + 14px + 3 * var(--space-2) + 14px);
   max-width: 300px;
   height: var(--control-h-sm);
   padding: 0 var(--space-2) 0 var(--space-3);

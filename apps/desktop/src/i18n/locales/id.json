@@ -556,6 +556,14 @@
     "sent": "Terkirim",
     "sendFailed": "Gagal mengirim. Balas di chat.",
     "openChat": "Buka chat",
+    "dismiss": "Abaikan",
+    "badge": {
+      "working": "Bekerja",
+      "message": "Pesan",
+      "question": "Pertanyaan",
+      "approval": "Persetujuan",
+      "failed": "Gagal"
+    },
     "approve": "Setujui",
     "refuse": "Tolak",
     "approved": "Disetujui",

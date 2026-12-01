@@ -347,6 +347,11 @@ export interface ApprovalPortal {
   setClientLogo(client: string, file: string | null): Promise<void>;
   /** One file's bytes; answers the id `send` takes. */
   upload(name: string, bytes: Uint8Array): Promise<string>;
+  /**
+   * One file streamed as it is read (`size` is its exact byte length, sent as `Content-Length`): avoids holding a
+   * large video whole in memory or tripping a short single-read timeout on object storage.
+   */
+  uploadStream?(name: string, stream: ReadableStream<Uint8Array>, size: number): Promise<string>;
   send(input: PortalSend): Promise<PortalJob>;
   job(id: string): Promise<PortalJob | null>;
   /**
@@ -644,8 +649,16 @@ export interface BridgePortalOptions {
 export function createBridgeApprovalPortal(options: BridgePortalOptions): ApprovalPortal {
   const base = `${options.url.replace(/\/+$/, "")}/v1`;
   const call = options.fetch ?? fetch;
-  const request = async (path: string, init: { json?: unknown; bytes?: Uint8Array; timeoutMs?: number } = {}) => {
-    const post = init.json !== undefined || init.bytes !== undefined;
+  const request = async (
+    path: string,
+    init: {
+      json?: unknown;
+      bytes?: Uint8Array;
+      stream?: { body: ReadableStream<Uint8Array>; size: number };
+      timeoutMs?: number;
+    } = {},
+  ) => {
+    const post = init.json !== undefined || init.bytes !== undefined || init.stream !== undefined;
     let response: Response;
     try {
       response = await call(`${base}${path}`, {
@@ -655,8 +668,11 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
           Accept: "application/json",
           ...(init.json !== undefined ? { "Content-Type": "application/json" } : {}),
           ...(init.bytes ? { "Content-Type": "application/octet-stream" } : {}),
+          ...(init.stream
+            ? { "Content-Type": "application/octet-stream", "Content-Length": String(init.stream.size) }
+            : {}),
         },
-        body: init.bytes ?? (init.json !== undefined ? JSON.stringify(init.json) : undefined),
+        body: init.stream?.body ?? init.bytes ?? (init.json !== undefined ? JSON.stringify(init.json) : undefined),
         signal: AbortSignal.timeout(init.timeoutMs ?? 30_000),
       });
     } catch {
@@ -786,6 +802,17 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
     upload: async (name, bytes) => {
       if (bytes.byteLength > PORTAL_FILE_BYTES) throw new ApprovalPortalError(413, "That file is too large to send");
       const answer = await request(`/arquivos?nome=${encodeURIComponent(name)}`, { bytes, timeoutMs: 600_000 });
+      return String(answer.arquivo);
+    },
+    uploadStream: async (name, stream, size) => {
+      if (size > PORTAL_FILE_BYTES) {
+        await stream.cancel().catch(() => undefined);
+        throw new ApprovalPortalError(413, "That file is too large to send");
+      }
+      const answer = await request(`/arquivos?nome=${encodeURIComponent(name)}`, {
+        stream: { body: stream, size },
+        timeoutMs: 600_000,
+      });
       return String(answer.arquivo);
     },
     send: async (input) =>
@@ -1057,6 +1084,17 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
     },
     upload: async (name, bytes) => {
       check();
+      const id = next("f");
+      uploads.set(id, { name, bytes });
+      return id;
+    },
+    uploadStream: async (name, stream, size) => {
+      check();
+      if (size > PORTAL_FILE_BYTES) {
+        await stream.cancel().catch(() => undefined);
+        throw new ApprovalPortalError(413, "That file is too large to send");
+      }
+      const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
       const id = next("f");
       uploads.set(id, { name, bytes });
       return id;

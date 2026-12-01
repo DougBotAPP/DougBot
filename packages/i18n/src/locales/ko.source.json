@@ -54991,6 +54991,9 @@
   "portal.schedule.past": {
     "value": "Choose a time that hasn't passed."
   },
+  "portal.schedule.yours": {
+    "value": "Your time: {{when}}"
+  },
   "portal.schedule.pending": {
     "value": "scheduling…"
   },
@@ -55029,6 +55032,9 @@
   },
   "portal.form.time": {
     "value": "Time"
+  },
+  "portal.form.zone": {
+    "value": "Time zone"
   },
   "portal.form.owner": {
     "value": "Owner"

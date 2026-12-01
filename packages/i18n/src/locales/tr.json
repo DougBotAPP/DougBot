@@ -22833,6 +22833,7 @@
       "confirm": "Onayla",
       "done": "{{when}} için yayına bırakıldı.",
       "past": "Henüz geçmemiş bir saat seçin.",
+      "yours": "Sizin saatiniz: {{when}}",
       "pending": "planlanıyor…"
     },
     "approveForClient": {
@@ -22850,6 +22851,7 @@
       "type": "Tür",
       "date": "Tarih",
       "time": "Saat",
+      "zone": "Saat dilimi",
       "owner": "Sorumlu",
       "editor": "Editör",
       "note": "Not",
