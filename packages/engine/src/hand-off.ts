@@ -10,6 +10,7 @@ import type { Judge } from "./judge";
 import type { GifMedia } from "./media";
 import type { AgentGifPoster } from "./media-tools";
 import { insertMessage, type Message, unreachedAgents, unreachedNote, unreachedPeople } from "./messages";
+import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } from "./no-ask";
 import { runReadOutsideById } from "./outside";
 import { isRightHandId } from "./right-hand";
 import type { RoutineBrief } from "./routine-brief";
@@ -904,6 +905,8 @@ const SECRET_IN_CHAT = "Not asked: a secret typed in the chat stays in the conve
 export async function holdAsk(deps: ResourcefulDeps, ctx: ToolContext, question: string): Promise<string | null> {
   const repeated = await repeatedAsk(ctx.db, { id: ctx.runId, orgId: ctx.orgId }, question);
   if (repeated) return repeated;
+  if (asksNothingReal(question)) return ASKS_NOTHING_REAL;
+  if (await toldNotToAsk(ctx.db, ctx.orgId, ctx.triggerMessageId)) return TOLD_NOT_TO_ASK;
   if (deps.conductJudges === false) {
     if (saysNeedsNothing(question)) return ASKS_NOTHING;
     if (!NAMES_SECRET.test(question)) return null;
