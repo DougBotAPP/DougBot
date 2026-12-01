@@ -28,6 +28,7 @@ import {
 } from "./issues";
 import { insertMessage, messageView, postPersonMessage } from "./messages";
 import { notifyMessage } from "./notification-producers";
+import { portalTaskWork, receivedLine } from "./portal-agent-work";
 import { type KeptPlace, keptPlaceOf, restoreVanishedCards } from "./portal-card-keep";
 import { lastManualStatusChangesAt } from "./portal-task-apply";
 import {
@@ -829,8 +830,11 @@ export async function portalTaskRefs(db: Database, orgId: string) {
 }
 
 /**
- * A person put an agent on a card: the agent starts on its task at once, as "ask an agent" on the task does. Returns
- * false when the card has no task or the agent isn't one the person may ask.
+ * A person put an agent on a card: the task reaches the agent at once, as "ask an agent" on the task does, and starts
+ * now or waits its turn in the agent's queue (docs/adr/doug-0104-portal-agent-queue.md). Once per card and agent:
+ * while the agent is on the task or it waits in line, saving the card again starts nothing. The agent then tells the
+ * person in their conversation that it got the task, and whether it is on it or where it is in line. Returns false
+ * when the card has no task, the agent already has it, or the agent isn't one the person may ask.
  */
 export async function startPortalAgent(
   deps: PortalTaskDeps,
@@ -841,8 +845,42 @@ export async function startPortalAgent(
 ) {
   const row = await portalTaskOf(deps.db, orgId, cardId);
   if (!row || !deps.pubsub) return false;
-  await askAgentToImplement({ db: deps.db, pubsub: deps.pubsub }, userId, orgId, row.id, agentId);
+  if ((await portalTaskWork(deps.db, orgId, row.id))?.agentId === agentId) return false;
+  await askAgentToImplement({ db: deps.db, pubsub: deps.pubsub }, userId, orgId, row.id, agentId, undefined, {
+    queue: true,
+  });
+  await tellReceived(deps, userId, orgId, row, agentId).catch((error) =>
+    deps.log?.warn("approval portal: the agent couldn't say it got the task", {
+      task: row.id,
+      error: error instanceof Error ? error.message : String(error),
+    }),
+  );
   return true;
+}
+
+/** The agent's line to the person, in their conversation with it: it got the task, and it is on it or in line. */
+async function tellReceived(
+  deps: PortalTaskDeps,
+  userId: string,
+  orgId: string,
+  task: { id: string; number: number; title: string },
+  agentId: string,
+) {
+  const pubsub = deps.pubsub;
+  if (!pubsub) return;
+  const [person] = await deps.db.select({ locale: users.locale }).from(users).where(eq(users.id, userId));
+  const work = await portalTaskWork(deps.db, orgId, task.id);
+  const dm = await openPersonAgentDm(deps.db, orgId, userId, agentId);
+  const message = await insertMessage(deps.db, {
+    orgId,
+    channelId: dm.id,
+    // Written by code as the agent, outside any run: it wakes nobody.
+    author: { type: "agent", agentId, runId: null, hop: 0, stretchId: null },
+    body: receivedLine(person?.locale, task, work),
+    meta: { issueId: task.id, portalReceived: { state: work?.state ?? "working", place: work?.place ?? null } },
+  });
+  await publishMessageCreated(pubsub, messageView(message));
+  await notifyMessage({ db: deps.db, pubsub }, orgId, message.id).catch(() => undefined);
 }
 
 /** A card deleted by someone: its task is canceled, never deleted (its conversation and history stay). */

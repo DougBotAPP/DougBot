@@ -419,6 +419,7 @@ export * from "./pins";
 export * from "./places";
 export * from "./plan-models";
 export * from "./plan-usage";
+export * from "./portal-agent-work";
 export * from "./portal-list-weeks";
 export * from "./portal-notices";
 export * from "./portal-task-apply";

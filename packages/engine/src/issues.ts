@@ -20,6 +20,7 @@ import { audienceError, canTalkTo, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { runAuthorityById, runPerson } from "./authority";
 import { requireChannelAccess } from "./channels";
+import { startOrJoinRun } from "./dispatch";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import {
   publishChannelEvent,
@@ -1995,6 +1996,12 @@ export async function issueFromMessage(
   return { ...created, created: true };
 }
 
+/** `startOrJoinRun`'s answer as `enqueueRunJob`'s: a new run, the run it joined, or neither (parked in the agent's queue). */
+const queuedStart = (out: Awaited<ReturnType<typeof startOrJoinRun>>) => ({
+  run: out && "created" in out ? out.created : null,
+  steered: out && "joined" in out ? out.joined : null,
+});
+
 /**
  * "Ask Ada to implement": puts the agent first among the task's assignees and starts its work in the task's own conversation (ADR 0145), where
  * everyone who sees the task follows it and talks to it, on a short line from the person ("Please implement issue
@@ -2013,6 +2020,11 @@ export async function askAgentToImplement(
    * person's name, and is a `note` row of that run, so what comes of it goes back to their DM (`reportHandOffs`).
    */
   by?: { agentId: string; runId: string; hop: number },
+  /**
+   * The task waits its turn when the agent is at its limit of work at once (`agents.task_limit`), as a mention does,
+   * instead of starting beside it: a portal card's (docs/adr/doug-0104-portal-agent-queue.md).
+   */
+  options: { queue?: boolean } = {},
 ): Promise<IssueView> {
   const { db } = deps;
   if (!deps.pubsub) throw new Error("askAgentToImplement needs pub/sub");
@@ -2052,7 +2064,9 @@ export async function askAgentToImplement(
         ...(by ? { agentNote: { runId: by.runId }, consultation: { id: consultationId } } : {}),
       },
     });
-    const { run, steered } = await enqueueRunJob(tx, start, agentId);
+    const { run, steered } = options.queue
+      ? queuedStart(await startOrJoinRun(tx, start, agentId, "mention"))
+      : await enqueueRunJob(tx, start, agentId);
     const targetRunId = run?.id ?? steered;
     if (by) {
       await tx.insert(agentConsultations).values({
