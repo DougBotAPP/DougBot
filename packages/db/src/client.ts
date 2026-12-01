@@ -704,6 +704,27 @@ export const EXTRA_COLUMNS = [
     "at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "portal_post_notes_post" ON "portal_post_notes" ("post_id", "at")`,
+  // The client's marks as drafts, said aloud, with prints and links (docs/adr/doug-0105-client-portal-loop.md §4).
+  `ALTER TABLE "portal_post_notes" ADD COLUMN IF NOT EXISTS "draft" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "portal_post_notes" ADD COLUMN IF NOT EXISTS "voice" jsonb`,
+  `ALTER TABLE "portal_post_notes" ADD COLUMN IF NOT EXISTS "attachments" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "portal_post_notes" ADD COLUMN IF NOT EXISTS "links" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "portal_clients" ADD COLUMN IF NOT EXISTS "handle" text`,
+  // A post's history and the client's notices (doug-0105 §4).
+  `CREATE TABLE IF NOT EXISTS "portal_post_events" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "post_id" uuid NOT NULL REFERENCES "portal_posts"("id") ON DELETE CASCADE,
+    "client" text NOT NULL,
+    "kind" text NOT NULL,
+    "version" integer NOT NULL DEFAULT 1,
+    "by" text,
+    "text" text,
+    "at" timestamp with time zone NOT NULL DEFAULT now(),
+    "client_read_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "portal_post_events_post" ON "portal_post_events" ("post_id", "at")`,
+  `CREATE INDEX IF NOT EXISTS "portal_post_events_client" ON "portal_post_events" ("org_id", "client", "at")`,
   `CREATE TABLE IF NOT EXISTS "portal_cards" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,

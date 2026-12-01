@@ -76,6 +76,7 @@ import {
   releaseJobs,
   renewGoogleMailWatches,
   revisitOpenWork,
+  sendForgottenMarks,
   settleHouseAiCharges,
   sweepCompanyRequests,
   sweepEndedInboxes,
@@ -707,6 +708,13 @@ export function startWorkers(deps: WorkerDeps) {
         void ticks.get("outbox")?.();
       }
     });
+    if (deps.approvalPortalEmbedded) {
+      // Marks a client left unsent go by themselves (docs/adr/doug-0105-client-portal-loop.md §4).
+      every("portalDrafts", WORKER_INTERVALS_MS.portalTasks, async () => {
+        const sent = await sendForgottenMarks({ db, wake: () => void ticks.get("portalTasks")?.() });
+        if (sent > 0) log.info("approval portal: a client's unsent marks went by themselves", { posts: sent });
+      });
+    }
   }
 
   const ops = deps.opsReport;

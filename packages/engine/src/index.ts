@@ -422,6 +422,7 @@ export * from "./plan-models";
 export * from "./plan-usage";
 export * from "./portal-agent-work";
 export * from "./portal-card-backup";
+export * from "./portal-client-page";
 export * from "./portal-list-weeks";
 export * from "./portal-loop";
 export * from "./portal-notices";

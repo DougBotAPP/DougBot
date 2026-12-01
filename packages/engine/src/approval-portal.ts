@@ -31,7 +31,13 @@ import {
 } from "./approval-portal-plan";
 import { type CardReview, cardReviews } from "./approval-portal-reviews";
 import { portalHere, syncPortalTaskForItem } from "./approval-portal-tasks";
-import { type ArtifactActor, type ArtifactDeps, artifactFile, storedFileOfArtifact } from "./artifacts";
+import {
+  type ArtifactActor,
+  type ArtifactDeps,
+  artifactFile,
+  createFileArtifact,
+  storedFileOfArtifact,
+} from "./artifacts";
 import { ValidationError } from "./errors";
 import { postKey } from "./file-reader";
 import { can, getMembership, type Membership } from "./organizations";
@@ -710,7 +716,41 @@ const itemLine = (item: PortalItem) =>
   (item.released ? ", already released for scheduling" : "") +
   // The post's address is read here, so no agent builds one or asks another for it.
   (item.link ? `, at the portal: ${item.link}` : "") +
-  (item.lastNote?.text && portalColumnOf(item) === "adjusting" ? `\n  client's note: ${item.lastNote.text}` : "");
+  (portalColumnOf(item) === "adjusting" ? clientRequestText(item) : "");
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+
+/**
+ * Everything the client asked on a post in adjustment (docs/adr/doug-0105-client-portal-loop.md §2): each point they
+ * marked, where (a slide and a spot, or a second of the video), its words (a voice note's transcription), its prints
+ * (`portal_client_file` makes each a Drive file) and links. A bridge with no notes says the last one.
+ */
+function clientRequestText(item: PortalItem) {
+  const asked = (item.clientNotes ?? []).filter((n) => n.kind !== "approve" && n.version === item.version);
+  if (asked.length === 0) return item.lastNote?.text ? `\n  client's note: ${item.lastNote.text}` : "";
+  const lines = asked.map((n, i) => {
+    const where =
+      n.atSeconds !== null
+        ? `at ${clock(n.atSeconds)} of the video`
+        : n.page !== null
+          ? `slide ${n.page}${n.x !== null && n.y !== null ? `, at ${Math.round(n.x * 100)}% across and ${Math.round(n.y * 100)}% down` : ""}`
+          : "the whole post";
+    const said = n.text
+      ? n.voice
+        ? ` (said aloud) "${n.text}"`
+        : ` "${n.text}"`
+      : n.voice
+        ? " (a voice note nobody could transcribe)"
+        : "";
+    const files = (n.attachments ?? []).map((a) => `"${a.name}" (note ${n.id}, file ${a.id})`);
+    return (
+      `  ${i + 1}. ${where}:${said}` +
+      (files.length ? `; attached: ${files.join(", ")}` : "") +
+      (n.links?.length ? `; links: ${n.links.join(", ")}` : "")
+    );
+  });
+  return `\n  the client asked (every point, do them all):\n${lines.join("\n")}`;
+}
 /** What the team decided in Review, as an agent reads it beside a card not sent yet. */
 const REVIEW_WORDS: Record<CardReview["status"], string> = {
   in_review: "in the team's Review, waiting for a decision",
@@ -1353,6 +1393,85 @@ async function tellVersionUp(
   );
 }
 
+export const PORTAL_CLIENT_FILE_TOOL = "portal_client_file";
+
+/**
+ * A print or a file a client attached to a change they asked (docs/adr/doug-0105-client-portal-loop.md §2), made a
+ * Drive file of the run's own conversation so the agent opens it as any file (`read_artifact`, its computer). Once per
+ * file: the next call answers the same Drive file.
+ */
+function clientFileTool(deps: PortalToolDeps): ToolDefinition {
+  return {
+    name: PORTAL_CLIENT_FILE_TOOL,
+    description:
+      "Open a print or a file a client attached to a change they asked at the portal: `portal_board` lists each under the post, with its note and file ids. Answers a Drive file id you open like any other (`read_artifact`, or download it on your computer).",
+    scope: "",
+    inputSchema: {
+      type: "object",
+      properties: {
+        note: {
+          type: "string",
+          minLength: 36,
+          maxLength: 36,
+          description: "The note's id, as `portal_board` lists it.",
+        },
+        file: {
+          type: "string",
+          minLength: 36,
+          maxLength: 36,
+          description: "The file's id, as `portal_board` lists it.",
+        },
+      },
+      required: ["note", "file"],
+      additionalProperties: false,
+    },
+    describe: () => ({ title: "Open a file the client attached" }),
+    async execute(input, ctx) {
+      try {
+        const db = ctx.db as Database;
+        const [note] = await db
+          .select({ id: schema.portalPostNotes.id, attachments: schema.portalPostNotes.attachments })
+          .from(schema.portalPostNotes)
+          .where(
+            and(
+              eq(schema.portalPostNotes.orgId, ctx.orgId),
+              eq(schema.portalPostNotes.id, str(input.note)),
+              eq(schema.portalPostNotes.draft, false),
+            ),
+          );
+        const file = note?.attachments.find((a) => a.id === str(input.file));
+        if (!note || !file) return { content: "No such file on that note.", isError: true };
+        if (file.artifactId) return { content: `"${file.name}" is Drive file ${file.artifactId}.` };
+        const store = await deps.artifacts.blobs.forConfig(ctx.orgId, null);
+        const object = await store.get(file.key);
+        if (!object) return { content: `The file "${file.name}" is no longer kept.`, isError: true };
+        const made = await createFileArtifact(
+          deps.artifacts,
+          { type: "agent", agentId: ctx.agentId, channelId: ctx.channelId, runId: ctx.runId },
+          ctx.orgId,
+          {
+            title: file.name,
+            name: file.name,
+            contentType: file.contentType,
+            channelId: ctx.channelId,
+            note: "Attached by the client at the approval portal",
+            bytes: object.body,
+          },
+        );
+        await db
+          .update(schema.portalPostNotes)
+          .set({
+            attachments: note.attachments.map((a) => (a.id === file.id ? { ...a, artifactId: made.id } : a)),
+          })
+          .where(eq(schema.portalPostNotes.id, note.id));
+        return { content: `"${file.name}" is Drive file ${made.id}: open it with read_artifact.` };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
 /** `YYYY-MM-DDTHH:MM`, with or without seconds and an offset: what a schedule's time looks like. */
 export const PORTAL_WHEN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})?$/;
 
@@ -1585,7 +1704,7 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
         sendTool(deps, portal),
         versionTool(deps, portal),
         // The clients of the installation's own portal, and their links: only where this server keeps one.
-        ...(deps.clients ? [clientsTool(deps)] : []),
+        ...(deps.clients ? [clientsTool(deps), clientFileTool(deps)] : []),
       ];
     },
   };

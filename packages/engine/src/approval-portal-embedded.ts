@@ -11,6 +11,7 @@ import { ConflictError } from "./errors";
 import { assertStorageRoom } from "./limits";
 import { enqueue } from "./outbox";
 import { backupCardFiles } from "./portal-card-backup";
+import { recordPostEvent } from "./portal-client-page";
 import { portalNotifyPostKey } from "./portal-notices";
 
 const { portalCards, portalClients, portalJobs, portalLabels, portalLists, portalPostFiles, portalPostNotes } = schema;
@@ -146,7 +147,14 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
       ? db
           .select()
           .from(portalPostNotes)
-          .where(and(eq(portalPostNotes.orgId, orgId), inArray(portalPostNotes.postId, postIds)))
+          // A client's draft is theirs until they send it (doug-0105 §4): the team never reads one.
+          .where(
+            and(
+              eq(portalPostNotes.orgId, orgId),
+              inArray(portalPostNotes.postId, postIds),
+              eq(portalPostNotes.draft, false),
+            ),
+          )
           .orderBy(asc(portalPostNotes.at))
       : [];
 
@@ -191,6 +199,10 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         files: n.files,
         by: n.by,
         at: iso(n.at),
+        kind: n.kind,
+        voice: Boolean(n.voice),
+        attachments: n.attachments.map((a) => ({ id: a.id, name: a.name, contentType: a.contentType })),
+        links: n.links,
       })),
       postUrl: post.postUrl,
       // The team reads a post on the workspace's own board, never through a client's link (that one is the client's).
@@ -886,6 +898,7 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
           if (!made) throw SEND_TAKEN;
           // The client's notice goes in this same transaction: a send either keeps the post, its files and the job that
           // tells the client, or none of them.
+          await recordPostEvent(tx, { orgId, postId: post.id, client: input.client, kind: "sent", version: 1 });
           await notify(tx, orgId, input.client, post.id, 1);
           return [made];
         })
@@ -974,6 +987,15 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         if (!made) return [];
         // The notice names the version this transaction turned, and goes with it: a version and the note that tells
         // the client are kept together or not at all.
+        // The team's note says what changed: the client reads it in the post's versions and history (doug-0105).
+        await recordPostEvent(tx, {
+          orgId,
+          postId: post.id,
+          client,
+          kind: "new_version",
+          version,
+          text: input.note?.trim() || null,
+        });
         await notify(tx, orgId, client, post.id, version);
         return [made];
       });
@@ -992,6 +1014,10 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .from(portalPosts)
         .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.client, client), eq(portalPosts.id, item)));
       if (!post) throw new ApprovalPortalError(404, "item not found");
+      // The team approving for the client is in the post's history too (doug-0105).
+      if (edit.status === "approved" && post.status !== "approved") {
+        await recordPostEvent(db, { orgId, postId: post.id, client, kind: "approved", version: post.version });
+      }
       await db
         .update(portalPosts)
         .set({
@@ -1069,6 +1095,7 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .update(portalPosts)
         .set({ released: true, scheduledFor: new Date(when), status: "scheduled", updatedAt: new Date() })
         .where(eq(portalPosts.id, post.id));
+      await recordPostEvent(db, { orgId, postId: post.id, client, kind: "scheduled", version: post.version });
     },
 
     markPublished: async (client, item, input) => {
@@ -1090,6 +1117,7 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
           updatedAt: new Date(),
         })
         .where(eq(portalPosts.id, post.id));
+      await recordPostEvent(db, { orgId, postId: post.id, client, kind: "published", version: post.version });
     },
   };
 

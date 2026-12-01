@@ -309,6 +309,8 @@ const READS = new Set([
   "phone_logs",
   "portal_board",
   "portal_work",
+  // A print a client attached, made a Drive file of the run's own conversation (docs/adr/doug-0105).
+  "portal_client_file",
   "whatsapp_conversations",
   "whatsapp_read",
   "whatsapp_search",
