@@ -23656,6 +23656,7 @@
       "confirm": "Confirmer",
       "done": "Planifiée pour le {{when}}.",
       "past": "L'heure doit être à venir.",
+      "yours": "Votre heure : {{when}}",
       "pending": "programmation…"
     },
     "approveForClient": {
@@ -23673,6 +23674,7 @@
       "type": "Type",
       "date": "Date",
       "time": "Heure",
+      "zone": "Fuseau horaire",
       "owner": "Responsable",
       "editor": "Monteur",
       "note": "Note",
