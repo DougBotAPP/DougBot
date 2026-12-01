@@ -17,6 +17,7 @@ import { Route as ConectarRouteImport } from './routes/conectar'
 import { Route as DownloadRouteImport } from './routes/download'
 import { Route as EmailUndoRouteImport } from './routes/email-undo'
 import { Route as EmpresasRouteImport } from './routes/empresas'
+import { Route as JevCortesiaRouteImport } from './routes/jev-cortesia'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as OwnerRouteImport } from './routes/owner'
@@ -124,6 +125,11 @@ const EmailUndoRoute = EmailUndoRouteImport.update({
 const EmpresasRoute = EmpresasRouteImport.update({
   id: '/empresas',
   path: '/empresas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JevCortesiaRoute = JevCortesiaRouteImport.update({
+  id: '/jev-cortesia',
+  path: '/jev-cortesia',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -485,6 +491,7 @@ export interface FileRoutesByFullPath {
   '/download': typeof DownloadRoute
   '/email-undo': typeof EmailUndoRoute
   '/empresas': typeof EmpresasRoute
+  '/jev-cortesia': typeof JevCortesiaRoute
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/owner': typeof OwnerRoute
@@ -563,6 +570,7 @@ export interface FileRoutesByTo {
   '/download': typeof DownloadRoute
   '/email-undo': typeof EmailUndoRoute
   '/empresas': typeof EmpresasRoute
+  '/jev-cortesia': typeof JevCortesiaRoute
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/owner': typeof OwnerRoute
@@ -641,6 +649,7 @@ export interface FileRoutesById {
   '/download': typeof DownloadRoute
   '/email-undo': typeof EmailUndoRoute
   '/empresas': typeof EmpresasRoute
+  '/jev-cortesia': typeof JevCortesiaRoute
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/owner': typeof OwnerRoute
@@ -721,6 +730,7 @@ export interface FileRouteTypes {
     | '/download'
     | '/email-undo'
     | '/empresas'
+    | '/jev-cortesia'
     | '/login'
     | '/onboarding'
     | '/owner'
@@ -799,6 +809,7 @@ export interface FileRouteTypes {
     | '/download'
     | '/email-undo'
     | '/empresas'
+    | '/jev-cortesia'
     | '/login'
     | '/onboarding'
     | '/owner'
@@ -876,6 +887,7 @@ export interface FileRouteTypes {
     | '/download'
     | '/email-undo'
     | '/empresas'
+    | '/jev-cortesia'
     | '/login'
     | '/onboarding'
     | '/owner'
@@ -955,6 +967,7 @@ export interface RootRouteChildren {
   DownloadRoute: typeof DownloadRoute
   EmailUndoRoute: typeof EmailUndoRoute
   EmpresasRoute: typeof EmpresasRoute
+  JevCortesiaRoute: typeof JevCortesiaRoute
   LoginRoute: typeof LoginRoute
   OnboardingRoute: typeof OnboardingRoute
   OwnerRoute: typeof OwnerRoute
@@ -1034,6 +1047,13 @@ declare module '@tanstack/react-router' {
       path: '/empresas'
       fullPath: '/empresas'
       preLoaderRoute: typeof EmpresasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/jev-cortesia': {
+      id: '/jev-cortesia'
+      path: '/jev-cortesia'
+      fullPath: '/jev-cortesia'
+      preLoaderRoute: typeof JevCortesiaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -1632,6 +1652,7 @@ const rootRouteChildren: RootRouteChildren = {
   DownloadRoute: DownloadRoute,
   EmailUndoRoute: EmailUndoRoute,
   EmpresasRoute: EmpresasRoute,
+  JevCortesiaRoute: JevCortesiaRoute,
   LoginRoute: LoginRoute,
   OnboardingRoute: OnboardingRoute,
   OwnerRoute: OwnerRoute,

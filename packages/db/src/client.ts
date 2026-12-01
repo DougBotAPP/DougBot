@@ -1290,6 +1290,31 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
     CONSTRAINT "instance_composio_relay_one_row" CHECK ("id" = 1)
   )`,
+  // Jev's courtesy week through DougBot (docs/adr/doug-0105-jev-courtesy-relay.md): one trial per DougBot account on
+  // dougbot.app; on every other server, the trial this installation got.
+  `CREATE TABLE IF NOT EXISTS "jev_relay_trials" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "user_id" text UNIQUE REFERENCES "users"("id") ON DELETE set null,
+    "email" text NOT NULL UNIQUE,
+    "secret_hash" text UNIQUE,
+    "origin" text,
+    "started_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "ends_at" timestamp with time zone NOT NULL,
+    "calls" integer NOT NULL DEFAULT 0,
+    "last_seen_at" timestamp with time zone,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "blocked_at" timestamp with time zone
+  )`,
+  `CREATE TABLE IF NOT EXISTS "instance_jev_trial" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "relay_url" text NOT NULL,
+    "token" text NOT NULL,
+    "email" text NOT NULL,
+    "ends_at" timestamp with time zone NOT NULL,
+    "updated_by" text REFERENCES "users"("id") ON DELETE set null,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_jev_trial_one_row" CHECK ("id" = 1)
+  )`,
   // An AI account at its plan's limit with agents stopped on it, one row per episode (ADR doug-0003, addendum
   // 2026-11-27): the alert on its owner's screen and its one notice.
   `CREATE TABLE IF NOT EXISTS "ai_limit_alerts" (

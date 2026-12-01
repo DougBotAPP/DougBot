@@ -3071,6 +3071,9 @@
       "other": "{{count}} agents"
     }
   },
+  "onboarding.first.allTeams": {
+    "value": "See every team"
+  },
   "onboarding.first.skip": {
     "value": "Skip"
   },
@@ -3085,9 +3088,6 @@
   },
   "onboarding.first.opening": {
     "value": "Opening DougBot…"
-  },
-  "onboarding.first.allTeams": {
-    "value": "See every team"
   },
   "onboarding.stepsLabel": {
     "value": "Steps to get started"
@@ -5867,6 +5867,39 @@
   "webPushAsk.inline.why": {
     "value": "Even with the tab closed. Change it anytime in <link>Notifications</link>."
   },
+  "serverOutdated.label": {
+    "value": "New server version"
+  },
+  "serverOutdated.title": {
+    "value": "There's a new version of DougBot for this server: {{version}}."
+  },
+  "serverOutdated.sub": {
+    "value": "Update it to get what's new."
+  },
+  "serverOutdated.howTo": {
+    "value": "How to update"
+  },
+  "serverOutdated.hide": {
+    "value": "Hide for now"
+  },
+  "serverOutdated.dialogTitle": {
+    "value": "Update this server"
+  },
+  "serverOutdated.fromTo": {
+    "value": "From {{from}} to {{to}}"
+  },
+  "serverOutdated.run": {
+    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:"
+  },
+  "serverOutdated.kept": {
+    "value": "Your settings stay in .env, and nothing is lost."
+  },
+  "serverOutdated.news": {
+    "value": "What's new"
+  },
+  "serverOutdated.guide": {
+    "value": "Full guide"
+  },
   "aiLimit.region": {
     "value": "AI accounts at their limit"
   },
@@ -8018,6 +8051,9 @@
   "receipts.by.default": {
     "value": "Nobody was called, so {{name}} answered"
   },
+  "receipts.by.lead": {
+    "value": "{{name}} took the lead here"
+  },
   "rightHand.label": {
     "value": "your right hand"
   },
@@ -8711,6 +8747,21 @@
   "rightHand.action.set_action_check_off": {
     "value": "Turn off the check of what the team already did"
   },
+  "rightHand.action.set_whatsapp_agent": {
+    "value": "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts"
+  },
+  "rightHand.action.set_whatsapp_agent_quiet": {
+    "value": "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet"
+  },
+  "rightHand.action.set_whatsapp_agent_none": {
+    "value": "Leave the WhatsApp number <b>{{number}}</b> to people only"
+  },
+  "rightHand.action.set_agent_app": {
+    "value": "Give <b>{{agent}}</b> the use of <b>{{app}}</b>"
+  },
+  "rightHand.action.set_agent_app_off": {
+    "value": "Take <b>{{app}}</b> away from <b>{{agent}}</b>"
+  },
   "rightHand.action.invite_people": {
     "value": "Invite <b>{{emails}}</b> to the workspace."
   },
@@ -8749,21 +8800,6 @@
   },
   "teamWeek.stat.waiting": {
     "value": "wait for you"
-  },
-  "rightHand.action.set_whatsapp_agent": {
-    "value": "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts"
-  },
-  "rightHand.action.set_whatsapp_agent_quiet": {
-    "value": "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet"
-  },
-  "rightHand.action.set_whatsapp_agent_none": {
-    "value": "Leave the WhatsApp number <b>{{number}}</b> to people only"
-  },
-  "rightHand.action.set_agent_app": {
-    "value": "Give <b>{{agent}}</b> the use of <b>{{app}}</b>"
-  },
-  "rightHand.action.set_agent_app_off": {
-    "value": "Take <b>{{app}}</b> away from <b>{{agent}}</b>"
   },
   "teamWeek.stat.budget": {
     "value": "of {{budget}} this month"
@@ -9967,6 +10003,69 @@
   "instinct.purchaseLimitOff": {
     "value": "Every purchase asks"
   },
+  "channelLead.title": {
+    "value": "Channel lead"
+  },
+  "channelLead.help": {
+    "value": "One agent coordinates multi-agent requests and open messages in shared channels. Direct mentions always go straight to the named agent."
+  },
+  "channelLead.modeLabel": {
+    "value": "Lead mode"
+  },
+  "channelLead.modeOff": {
+    "value": "Off"
+  },
+  "channelLead.modeExplicit": {
+    "value": "Only chosen channels"
+  },
+  "channelLead.modeDougDefault": {
+    "value": "Doug by default in shared channels"
+  },
+  "channelLead.adminsOnly": {
+    "value": "Only people who configure the workspace can change this."
+  },
+  "channelLead.failed": {
+    "value": "Couldn't save. Try again."
+  },
+  "channelLead.channelLeadLabel": {
+    "value": "Channel lead"
+  },
+  "channelLead.channelLeadHelp": {
+    "value": "Coordinates multi-agent requests and open messages here when channel lead is enabled for the workspace."
+  },
+  "channelLead.channelLeadInherit": {
+    "value": "Follow workspace default"
+  },
+  "channelLead.channelLeadAgent": {
+    "value": "Specific agent"
+  },
+  "channelLead.channelLeadNone": {
+    "value": "No lead"
+  },
+  "channelLead.chooseAgent": {
+    "value": "Choose an agent"
+  },
+  "channelLead.isolatedLabel": {
+    "value": "Isolated memory"
+  },
+  "channelLead.isolatedHelp": {
+    "value": "What agents learn or remember here stays only in this channel and never shows up in other conversations."
+  },
+  "channelLead.browserLabel": {
+    "value": "Browser in this channel"
+  },
+  "channelLead.browserHelp": {
+    "value": "Controls which agents may open pages or browse the web here."
+  },
+  "channelLead.browserMembers": {
+    "value": "Any member with browser"
+  },
+  "channelLead.browserAgent": {
+    "value": "Only one agent"
+  },
+  "channelLead.browserNone": {
+    "value": "Nobody"
+  },
   "separateOperation.title": {
     "value": "Separate operation"
   },
@@ -10810,6 +10909,21 @@
   "agentActions.workspace.changed_set_action_check_off": {
     "value": "Turned off the check of what the team already did"
   },
+  "agentActions.workspace.changed_set_whatsapp_agent": {
+    "value": "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts"
+  },
+  "agentActions.workspace.changed_set_whatsapp_agent_quiet": {
+    "value": "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet"
+  },
+  "agentActions.workspace.changed_set_whatsapp_agent_none": {
+    "value": "Left the WhatsApp number <b>{{number}}</b> to people only"
+  },
+  "agentActions.workspace.changed_set_agent_app": {
+    "value": "Gave <b>{{agent}}</b> the use of <b>{{app}}</b>"
+  },
+  "agentActions.workspace.changed_set_agent_app_off": {
+    "value": "Took <b>{{app}}</b> away from <b>{{agent}}</b>"
+  },
   "agentActions.workspace.changed_invite_people": {
     "value": "Invited <b>{{invited}}</b> to the workspace"
   },
@@ -10848,21 +10962,6 @@
   },
   "agentActions.issueFields.githubUrl": {
     "value": "the GitHub link"
-  },
-  "agentActions.workspace.changed_set_whatsapp_agent": {
-    "value": "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts"
-  },
-  "agentActions.workspace.changed_set_whatsapp_agent_quiet": {
-    "value": "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet"
-  },
-  "agentActions.workspace.changed_set_whatsapp_agent_none": {
-    "value": "Left the WhatsApp number <b>{{number}}</b> to people only"
-  },
-  "agentActions.workspace.changed_set_agent_app": {
-    "value": "Gave <b>{{agent}}</b> the use of <b>{{app}}</b>"
-  },
-  "agentActions.workspace.changed_set_agent_app_off": {
-    "value": "Took <b>{{app}}</b> away from <b>{{agent}}</b>"
   },
   "agentActions.issueFields.criteria": {
     "value": "the criteria"
@@ -15279,6 +15378,321 @@
   },
   "agent.notFound": {
     "value": "This agent doesn't exist or was archived."
+  },
+  "lab.newGroup": {
+    "value": "New group"
+  },
+  "lab.search": {
+    "value": "Search"
+  },
+  "lab.filter": {
+    "value": "Filter"
+  },
+  "lab.kinds.all": {
+    "value": "Everything"
+  },
+  "lab.kinds.agents": {
+    "value": "Agents"
+  },
+  "lab.kinds.people": {
+    "value": "People"
+  },
+  "lab.kinds.groups": {
+    "value": "Groups"
+  },
+  "lab.new": {
+    "value": "New"
+  },
+  "lab.show": {
+    "value": "Show"
+  },
+  "lab.all": {
+    "value": "All"
+  },
+  "lab.unread": {
+    "value": "Unread"
+  },
+  "lab.noUnread": {
+    "value": "Nothing unread."
+  },
+  "lab.pinned": {
+    "value": "Pinned"
+  },
+  "lab.noMatch": {
+    "value": "No conversation with that name."
+  },
+  "lab.pages": {
+    "value": "Pages"
+  },
+  "lab.memory": {
+    "value": "Memory"
+  },
+  "lab.usage": {
+    "value": "Usage"
+  },
+  "lab.aiUsage": {
+    "value": "AI usage"
+  },
+  "lab.aiUsageOf": {
+    "value": "AI usage: {{plans}}"
+  },
+  "lab.aiUsageRefresh": {
+    "value": "Check usage again"
+  },
+  "lab.aiUsageLeft": {
+    "value": "{{percent}}% left"
+  },
+  "lab.aiUsageNoReading": {
+    "value": "No usage reading"
+  },
+  "lab.aiUsageNoLimit": {
+    "value": "No limit reported"
+  },
+  "lab.aiUsageNotReported": {
+    "value": "Not reported"
+  },
+  "lab.aiUsageUnavailable": {
+    "value": "Unavailable"
+  },
+  "lab.aiUsageResetDays": {
+    "value": "{{days}}d {{hours}}h"
+  },
+  "lab.aiUsageResetHours": {
+    "value": "{{hours}}h {{minutes}}m"
+  },
+  "lab.aiUsageResetMinutes": {
+    "value": "{{minutes}}m"
+  },
+  "lab.aiUsageCredits": {
+    "value": "Credits"
+  },
+  "lab.aiUsageCreditsOf": {
+    "value": "{{name}}: {{credits}} credits"
+  },
+  "lab.apps": {
+    "value": "Apps"
+  },
+  "lab.help": {
+    "value": "Help"
+  },
+  "lab.edit": {
+    "value": "Edit"
+  },
+  "lab.clear": {
+    "value": "Clear"
+  },
+  "lab.memoryNew": {
+    "value": "New note"
+  },
+  "lab.memorySearch": {
+    "value": "Search notes"
+  },
+  "lab.memoryNotes": {
+    "value": "Notes"
+  },
+  "lab.memoryNoNotes": {
+    "value": "No notes yet."
+  },
+  "lab.memoryLearned": {
+    "value": "What the agents learned"
+  },
+  "lab.memoryPick": {
+    "value": "Pick a note on the left."
+  },
+  "lab.memoryOf": {
+    "value": "What {{name}} learned"
+  },
+  "lab.memoryLinksHere": {
+    "value": "Notes that link here"
+  },
+  "lab.memoryNoteTitle": {
+    "value": "Title"
+  },
+  "lab.memoryNoteBody": {
+    "value": "Write the note. [[Another note]] links to it."
+  },
+  "lab.memoryCreate": {
+    "value": "Create note"
+  },
+  "lab.sessionNew": {
+    "value": "New session"
+  },
+  "lab.sessionNewWith": {
+    "value": "New session with {{name}}"
+  },
+  "lab.sessionAlreadyNew": {
+    "value": "This session is new already"
+  },
+  "lab.sessionClose": {
+    "value": "Close this session and go back to the previous one"
+  },
+  "lab.sessions": {
+    "value": "Other sessions"
+  },
+  "lab.sessionUntitled": {
+    "value": "Untitled session"
+  },
+  "lab.sessionFirst": {
+    "value": "Conversation"
+  },
+  "lab.home.title": {
+    "value": "Waiting for you"
+  },
+  "lab.home.subtitle": {
+    "value": "What deserves your attention now"
+  },
+  "lab.home.waiting": {
+    "value": "Needs your answer"
+  },
+  "lab.home.unread": {
+    "value": "Unread"
+  },
+  "lab.home.review": {
+    "value": "In review"
+  },
+  "lab.home.inReview": {
+    "value": "In review"
+  },
+  "lab.home.working": {
+    "value": "Agents working"
+  },
+  "lab.home.workingNow": {
+    "value": "Working"
+  },
+  "lab.home.routines": {
+    "value": "Today's routines"
+  },
+  "lab.home.scheduled": {
+    "value": "Scheduled"
+  },
+  "lab.home.empty": {
+    "value": "Nothing waiting for you. All caught up."
+  },
+  "lab.home.agentChat": {
+    "value": "Conversation with an agent"
+  },
+  "lab.home.channel": {
+    "value": "Group"
+  },
+  "lab.home.reason.approval": {
+    "value": "Asks for your approval"
+  },
+  "lab.home.reason.question": {
+    "value": "Asked a question"
+  },
+  "lab.listOptions": {
+    "value": "List options"
+  },
+  "lab.rowOptions": {
+    "value": "Options for {{name}}"
+  },
+  "lab.conversations": {
+    "value": "Conversations"
+  },
+  "lab.folders.moveTo": {
+    "value": "Move to category"
+  },
+  "lab.folders.new": {
+    "value": "New category"
+  },
+  "lab.folders.takeOut": {
+    "value": "Take out of {{name}}"
+  },
+  "lab.folders.options": {
+    "value": "Options for {{name}}"
+  },
+  "lab.folders.rename": {
+    "value": "Rename category"
+  },
+  "lab.folders.delete": {
+    "value": "Delete category"
+  },
+  "lab.folders.empty": {
+    "value": "Nothing here yet. Use a conversation's menu to put it here."
+  },
+  "lab.folders.name": {
+    "value": "Name"
+  },
+  "lab.folders.placeholder": {
+    "value": "Clients, Team, Personal…"
+  },
+  "lab.folders.edit": {
+    "value": "Edit category"
+  },
+  "lab.folders.members": {
+    "value": "Agents and groups"
+  },
+  "lab.folders.find": {
+    "value": "Search conversations"
+  },
+  "lab.folders.inOther": {
+    "value": "In {{name}}"
+  },
+  "lab.review.video": {
+    "value": "Video"
+  },
+  "lab.review.design": {
+    "value": "Piece"
+  },
+  "lab.review.needsYou": {
+    "value": "Waiting for you"
+  },
+  "lab.review.materials": {
+    "value": "Materials"
+  },
+  "lab.review.decisions": {
+    "value": "Decisions"
+  },
+  "lab.review.parts": {
+    "value": "What waits on you"
+  },
+  "lab.review.subtitle": {
+    "value": "Materials to review and decisions waiting on you"
+  },
+  "lab.review.waitingMaterials": {
+    "value": "Materials in review: {{count}}"
+  },
+  "lab.review.waitingDecisions": {
+    "value": "Decisions waiting on you: {{count}}"
+  },
+  "lab.portal.clients": {
+    "value": "Clients"
+  },
+  "lab.portal.waiting": {
+    "value": "Waiting on the client: {{count}}"
+  },
+  "lab.portal.copyLink": {
+    "value": "Copy {{name}}'s portal link"
+  },
+  "lab.portal.copied": {
+    "value": "Link copied."
+  },
+  "lab.agent.brain": {
+    "value": "Brain"
+  },
+  "lab.agent.knows": {
+    "value": "Knows"
+  },
+  "lab.agent.does": {
+    "value": "Does"
+  },
+  "lab.agent.rules": {
+    "value": "Rules"
+  },
+  "lab.agent.instructions": {
+    "value": "Instructions"
+  },
+  "lab.agent.none": {
+    "value": "None yet"
+  },
+  "lab.agent.audience": {
+    "value": "Who can talk to it"
+  },
+  "lab.agent.owner": {
+    "value": "Owner"
+  },
+  "lab.agent.all": {
+    "value": "All settings"
   },
   "simpleMode.agent.does": {
     "value": "What it does"
@@ -20927,6 +21341,102 @@
   "scopes.custom_write.description": {
     "value": "Use the write tools. Those marked sensitive always ask for approval."
   },
+  "scopes.telegram_messages_read.label": {
+    "value": "Read messages"
+  },
+  "scopes.telegram_messages_read.description": {
+    "value": "List the bot's chats and read what people wrote to it or where it is."
+  },
+  "scopes.telegram_messages_write.label": {
+    "value": "Send messages"
+  },
+  "scopes.telegram_messages_write.description": {
+    "value": "Send, edit and pin messages and files as the bot. Deleting messages, banning people and invite links ask for approval."
+  },
+  "scopes.x_posts_read.label": {
+    "value": "Read posts"
+  },
+  "scopes.x_posts_read.description": {
+    "value": "Read the account's posts and mentions, posts by id and recent posts by search."
+  },
+  "scopes.x_posts_write.label": {
+    "value": "Post"
+  },
+  "scopes.x_posts_write.description": {
+    "value": "Post on the account, with pictures or a video from the Drive. Deleting a post asks for approval."
+  },
+  "scopes.threads_posts_read.label": {
+    "value": "Read posts"
+  },
+  "scopes.threads_posts_read.description": {
+    "value": "Read the account's posts, their replies, mentions and results."
+  },
+  "scopes.threads_posts_write.label": {
+    "value": "Post and reply"
+  },
+  "scopes.threads_posts_write.description": {
+    "value": "Post with pictures or videos from the Drive, reply and hide replies. Deleting a post asks for approval."
+  },
+  "scopes.meta_ads_ads_read.label": {
+    "value": "Read ads"
+  },
+  "scopes.meta_ads_ads_read.description": {
+    "value": "List ad accounts, campaigns, ad sets and ads, and read their results."
+  },
+  "scopes.meta_ads_ads_write.label": {
+    "value": "Manage ads"
+  },
+  "scopes.meta_ads_ads_write.description": {
+    "value": "Create campaigns, ad sets and ads (always paused), edit and pause them. Turning one on and changing a budget always ask. Archiving and deleting ask."
+  },
+  "scopes.tiktok_videos_read.label": {
+    "value": "Read videos"
+  },
+  "scopes.tiktok_videos_read.description": {
+    "value": "Read the creator's profile, public videos and what they may post."
+  },
+  "scopes.tiktok_videos_write.label": {
+    "value": "Send videos to drafts"
+  },
+  "scopes.tiktok_videos_write.description": {
+    "value": "Send a Drive video to the creator's TikTok drafts, where they finish the post. Each upload asks for approval."
+  },
+  "scopes.google_workspace_calendar_read.label": {
+    "value": "Read Google Calendar"
+  },
+  "scopes.google_workspace_calendar_read.description": {
+    "value": "List calendars, read events and check free/busy availability."
+  },
+  "scopes.google_workspace_calendar_write.label": {
+    "value": "Manage Google Calendar"
+  },
+  "scopes.google_workspace_calendar_write.description": {
+    "value": "Create, update and respond to events. Inviting external attendees and deleting events ask for approval."
+  },
+  "scopes.google_workspace_drive_read.label": {
+    "value": "Read Google Drive"
+  },
+  "scopes.google_workspace_drive_read.description": {
+    "value": "Search and list files, view metadata and export or download documents."
+  },
+  "scopes.google_workspace_drive_write.label": {
+    "value": "Manage Google Drive"
+  },
+  "scopes.google_workspace_drive_write.description": {
+    "value": "Create documents, update and upload files, create folders and move files. Sharing always asks for approval and trashing asks for approval."
+  },
+  "scopes.google_workspace_gmail_read.label": {
+    "value": "Read Gmail"
+  },
+  "scopes.google_workspace_gmail_read.description": {
+    "value": "List and search messages, read threads and inspect labels and drafts."
+  },
+  "scopes.google_workspace_gmail_write.label": {
+    "value": "Write in Gmail"
+  },
+  "scopes.google_workspace_gmail_write.description": {
+    "value": "Create drafts, organize labels and send, reply or forward emails. Sending, trashing and label edits ask according to mailbox rules."
+  },
   "issues.missions.back": {
     "value": "Back to Tasks"
   },
@@ -23457,6 +23967,9 @@
   },
   "routines.event.frameio.file_uploaded": {
     "value": "New file on Frame.io"
+  },
+  "routines.event.telegram.message": {
+    "value": "Message to the Telegram bot"
   },
   "routines.when.event": {
     "value": "When: {{event}}"
@@ -27541,7 +28054,7 @@
     "value": "Jev"
   },
   "jev.about": {
-    "value": "A fast model by TypeSafe, made for quick decisions. agentes.chat asks it small questions, like who should answer. You pay TypeSafe directly, or through OpenRouter at the same price."
+    "value": "A fast model by TypeSafe, made for quick decisions. DougBot asks it small questions, like who should answer. You pay TypeSafe directly, or through OpenRouter at the same price."
   },
   "jev.lead": {
     "value": "Helps your agents work as a team."
@@ -27704,6 +28217,108 @@
   },
   "jev.remove.text": {
     "value": "Agents keep working without it."
+  },
+  "jev.courtesy.offer": {
+    "value": "Try DougBot's Jev free for 7 days"
+  },
+  "jev.courtesy.offerText": {
+    "value": "Sign in with your DougBot account. Connect your own key before the week ends."
+  },
+  "jev.courtesy.start": {
+    "value": "Use 7 days free"
+  },
+  "jev.courtesy.keyName": {
+    "value": "DougBot's Jev, courtesy week"
+  },
+  "jev.courtesy.account": {
+    "value": "Account {{email}}"
+  },
+  "jev.courtesy.daysLeft": {
+    "value": {
+      "one": "{{count}} day left",
+      "other": "{{count}} days left"
+    }
+  },
+  "jev.courtesy.lastDay": {
+    "value": "Ends today"
+  },
+  "jev.courtesy.note": {
+    "value": "When the week ends, Jev turns off here until you connect your own key."
+  },
+  "jev.courtesy.setOwn": {
+    "value": "Connect my key"
+  },
+  "jev.courtesy.stop": {
+    "value": "Stop using"
+  },
+  "jev.courtesy.ended": {
+    "value": "The courtesy week ended on {{date}}. Connect your key to turn Jev back on."
+  },
+  "jev.courtesy.started": {
+    "value": "Courtesy week on. Jev already works here."
+  },
+  "jev.courtesy.failed": {
+    "value": "The courtesy week didn't start. Try again."
+  },
+  "jev.courtesy.banner.label": {
+    "value": "Jev courtesy week"
+  },
+  "jev.courtesy.banner.title": {
+    "value": {
+      "one": "{{count}} day left of DougBot's Jev",
+      "other": "{{count}} days left of DougBot's Jev"
+    }
+  },
+  "jev.courtesy.banner.today": {
+    "value": "DougBot's Jev ends today"
+  },
+  "jev.courtesy.banner.sub": {
+    "value": "Connect your own Jev key so your agents keep working as a team."
+  },
+  "jev.courtesy.banner.endedTitle": {
+    "value": "DougBot's Jev ended"
+  },
+  "jev.courtesy.banner.endedSub": {
+    "value": "Jev is off here. Connect your key to turn it back on."
+  },
+  "jev.courtesy.banner.connect": {
+    "value": "Connect Jev"
+  },
+  "jev.courtesy.banner.hide": {
+    "value": "Hide until tomorrow"
+  },
+  "jev.consent.title": {
+    "value": "Use DougBot's Jev for 7 days"
+  },
+  "jev.consent.for": {
+    "value": "For the server at {{origin}}"
+  },
+  "jev.consent.text": {
+    "value": "Jev picks which agent answers each message. It's free for 7 days, once per account. After that, connect your own key on that server."
+  },
+  "jev.consent.privacy": {
+    "value": "During the week, the messages Jev reads pass through DougBot. Nothing is stored."
+  },
+  "jev.consent.confirm": {
+    "value": "Start the 7 days"
+  },
+  "jev.consent.useHere": {
+    "value": "Use on this server"
+  },
+  "jev.consent.running": {
+    "value": "Your week ends on {{date}}."
+  },
+  "jev.consent.ended": {
+    "value": "Your courtesy week ended on {{date}}. Connect a Jev key of your own on your server."
+  },
+  "jev.consent.invalid": {
+    "value": "This link is incomplete. Start again from your server's settings."
+  },
+  "jev.consent.unverified": {
+    "value": "Confirm your email address first, then come back here."
+  },
+  "jev.consent.unavailable": {
+    "value": "This isn't available here."
   },
   "aiAccounts.share.switch": {
     "value": "Answers other people"
@@ -34904,11 +35519,20 @@
   "connectors.can.himetrica.2": {
     "value": "Create and edit funnels"
   },
+  "connectors.can.tiktok_ads.1": {
+    "value": "See campaigns, ad groups and results"
+  },
+  "connectors.can.tiktok_ads.2": {
+    "value": "Create and adjust campaigns and ads"
+  },
   "connectors.can.meta_ads.1": {
     "value": "See campaigns and results"
   },
   "connectors.can.meta_ads.2": {
     "value": "Create and adjust campaigns"
+  },
+  "connectors.can.meta_ads.ask": {
+    "value": "Turning ads on and changing budgets always ask for your approval"
   },
   "connectors.can.google_docs.1": {
     "value": "Search and read documents"
@@ -35135,6 +35759,54 @@
   "connectors.can.database.3": {
     "value": "Never changes anything"
   },
+  "connectors.can.telegram.1": {
+    "value": "Read what people write to the bot"
+  },
+  "connectors.can.telegram.2": {
+    "value": "Send messages and files as the bot"
+  },
+  "connectors.can.telegram.ask": {
+    "value": "Deleting, banning and invite links always ask for your approval"
+  },
+  "connectors.can.x.1": {
+    "value": "Read the account's posts and mentions"
+  },
+  "connectors.can.x.2": {
+    "value": "Post with pictures or a video"
+  },
+  "connectors.can.x.ask": {
+    "value": "Deleting posts always asks for your approval"
+  },
+  "connectors.can.threads.1": {
+    "value": "See posts, replies and results"
+  },
+  "connectors.can.threads.2": {
+    "value": "Post with pictures or videos and reply"
+  },
+  "connectors.can.threads.ask": {
+    "value": "Deleting posts always asks for your approval"
+  },
+  "connectors.can.tiktok.1": {
+    "value": "See the profile and videos"
+  },
+  "connectors.can.tiktok.2": {
+    "value": "Send videos to your drafts to finish in TikTok"
+  },
+  "connectors.can.tiktok.ask": {
+    "value": "Each upload always asks for your approval"
+  },
+  "connectors.can.google_workspace.1": {
+    "value": "Read, create and update Google Calendar events"
+  },
+  "connectors.can.google_workspace.2": {
+    "value": "Search, read, export, upload and edit Google Drive files"
+  },
+  "connectors.can.google_workspace.3": {
+    "value": "Read, draft, organize and reply in Gmail when included and enabled per agent"
+  },
+  "connectors.can.google_workspace.ask": {
+    "value": "Inviting external attendees, deleting events, sharing Drive files and sending email ask for approval"
+  },
   "connectors.connectedList": {
     "value": "Connected"
   },
@@ -35152,6 +35824,57 @@
   },
   "connectors.adds.github_project": {
     "value": "use GitHub Projects (read boards and move cards)"
+  },
+  "connectors.adds.google_workspace_https___www_googleapis_com_auth_calendar": {
+    "value": "use Google Calendar"
+  },
+  "connectors.adds.google_workspace_https___www_googleapis_com_auth_drive": {
+    "value": "use Google Drive"
+  },
+  "connectors.adds.google_workspace_https___www_googleapis_com_auth_drive_file": {
+    "value": "create and edit files in Google Drive"
+  },
+  "connectors.adds.google_workspace_https___www_googleapis_com_auth_gmail_modify": {
+    "value": "read and organize Gmail"
+  },
+  "connectors.adds.google_workspace_https___www_googleapis_com_auth_gmail_compose": {
+    "value": "create Gmail drafts"
+  },
+  "connectors.adds.google_workspace_https___www_googleapis_com_auth_gmail_send": {
+    "value": "send Gmail emails"
+  },
+  "connectors.googleMigration.title": {
+    "value": "Direct Google connection available"
+  },
+  "connectors.googleMigration.description": {
+    "value": "You can switch Composio Gmail and Google connectors to direct Google Workspace without changing agent rules."
+  },
+  "connectors.googleMigration.action": {
+    "value": "Switch to Google"
+  },
+  "connectors.googleMigration.done": {
+    "value": "Mailbox switched to direct Google Workspace."
+  },
+  "connectors.googleMigration.connectFirst": {
+    "value": "Connect Google Workspace with Gmail first to switch existing mailboxes."
+  },
+  "connectors.googleGmailAccess.title": {
+    "value": "Gmail access (separate from Calendar & Drive)"
+  },
+  "connectors.googleGmailAccess.hint": {
+    "value": "Gmail stays private by default and is never turned on by All tools or Calendar/Drive access."
+  },
+  "connectors.googleGmailAccess.none": {
+    "value": "No access"
+  },
+  "connectors.googleGmailAccess.read": {
+    "value": "Read only"
+  },
+  "connectors.googleGmailAccess.write": {
+    "value": "Read & write"
+  },
+  "connectors.googleGmailAccess.onlyOwner": {
+    "value": "Only whoever connected this account can grant Gmail access."
   },
   "connectors.toolsCount": {
     "value": {
@@ -35308,6 +36031,9 @@
   },
   "connectors.names.intercom_eu": {
     "value": "Intercom (EU)"
+  },
+  "connectors.descriptions.google_workspace": {
+    "value": "Gmail, Google Calendar and Google Drive in one direct Google sign-in."
   },
   "connectors.descriptions.github": {
     "value": "Code, PRs, issues and Actions."
@@ -35480,6 +36206,9 @@
   "connectors.descriptions.himetrica": {
     "value": "Visitors, funnels, revenue and search traffic."
   },
+  "connectors.descriptions.tiktok_ads": {
+    "value": "TikTok ad campaigns, ad groups, ads and their results."
+  },
   "connectors.descriptions.meta_ads": {
     "value": "Facebook and Instagram ad campaigns and results."
   },
@@ -35551,6 +36280,21 @@
   },
   "connectors.descriptions.whatsapp": {
     "value": "WhatsApp Business messages and templates."
+  },
+  "connectors.descriptions.telegram": {
+    "value": "A Telegram bot of yours: its chats, groups and channels."
+  },
+  "connectors.descriptions.x": {
+    "value": "Posts on your X account: write, read mentions and search."
+  },
+  "connectors.descriptions.threads": {
+    "value": "Posts and replies on your Threads account."
+  },
+  "connectors.descriptions.tiktok": {
+    "value": "Your TikTok profile and videos, and videos sent to your drafts."
+  },
+  "connectors.needsApp": {
+    "value": "This server has no {{name}} app yet: whoever runs it registers one with {{name}} and sets its variables (docs/social-apps-checklist.md)."
   },
   "toolNames.order": {
     "value": "modifiers-first"
@@ -36953,6 +37697,93 @@
   "toolNames.label.propose_event": {
     "value": "Propose meeting"
   },
+  "toolNames.label.search": {
+    "value": "Search messages"
+  },
+  "toolNames.label.read": {
+    "value": "Read message"
+  },
+  "toolNames.label.get_attachment": {
+    "value": "Get attachment"
+  },
+  "toolNames.label.create_draft": {
+    "value": "Create draft"
+  },
+  "toolNames.label.update_draft": {
+    "value": "Update draft"
+  },
+  "toolNames.label.modify_labels": {
+    "value": "Organize labels"
+  },
+  "toolNames.label.mark": {
+    "value": "Mark email"
+  },
+  "toolNames.label.send": {
+    "value": "Send email"
+  },
+  "toolNames.label.forward": {
+    "value": "Forward email"
+  },
+  "toolNames.label.trash": {
+    "value": "Move to trash"
+  },
+  "toolNames.label.calendar_list_calendars": {
+    "value": "List calendars"
+  },
+  "toolNames.label.calendar_list_events": {
+    "value": "List calendar events"
+  },
+  "toolNames.label.calendar_get_event": {
+    "value": "See calendar event"
+  },
+  "toolNames.label.calendar_freebusy": {
+    "value": "Check calendar availability"
+  },
+  "toolNames.label.calendar_respond_event": {
+    "value": "Respond to invite"
+  },
+  "toolNames.label.calendar_create_event": {
+    "value": "Create calendar event"
+  },
+  "toolNames.label.calendar_update_event": {
+    "value": "Update calendar event"
+  },
+  "toolNames.label.calendar_delete_event": {
+    "value": "Delete calendar event"
+  },
+  "toolNames.label.drive_search": {
+    "value": "Search Drive"
+  },
+  "toolNames.label.drive_get_file": {
+    "value": "See file details"
+  },
+  "toolNames.label.drive_read_file": {
+    "value": "Read or download file"
+  },
+  "toolNames.label.drive_list_comments": {
+    "value": "List comments"
+  },
+  "toolNames.label.drive_create_file": {
+    "value": "Create or upload file"
+  },
+  "toolNames.label.drive_update_file": {
+    "value": "Update file"
+  },
+  "toolNames.label.drive_create_folder": {
+    "value": "Create folder"
+  },
+  "toolNames.label.drive_move_file": {
+    "value": "Move file"
+  },
+  "toolNames.label.drive_comment": {
+    "value": "Add comment"
+  },
+  "toolNames.label.drive_share_file": {
+    "value": "Share file"
+  },
+  "toolNames.label.drive_trash_file": {
+    "value": "Move file to trash"
+  },
   "toolNames.label.get_projects_in_team": {
     "value": "List the projects of a team"
   },
@@ -38054,6 +38885,102 @@
   "toolNames.label.contact_support": {
     "value": "Ask support for help"
   },
+  "toolNames.label.list_chats": {
+    "value": "List chats"
+  },
+  "toolNames.label.read_messages": {
+    "value": "Read messages"
+  },
+  "toolNames.label.get_chat": {
+    "value": "See chat"
+  },
+  "toolNames.label.send_file": {
+    "value": "Send file"
+  },
+  "toolNames.label.edit_message": {
+    "value": "Edit message"
+  },
+  "toolNames.label.pin_message": {
+    "value": "Pin message"
+  },
+  "toolNames.label.ban_member": {
+    "value": "Ban member"
+  },
+  "toolNames.label.create_invite_link": {
+    "value": "Create invite link"
+  },
+  "toolNames.label.get_my_posts": {
+    "value": "See my posts"
+  },
+  "toolNames.label.get_mentions": {
+    "value": "See mentions"
+  },
+  "toolNames.label.search_recent": {
+    "value": "Search recent posts"
+  },
+  "toolNames.label.get_replies": {
+    "value": "See replies"
+  },
+  "toolNames.label.get_insights": {
+    "value": "See results"
+  },
+  "toolNames.label.reply": {
+    "value": "Reply"
+  },
+  "toolNames.label.hide_reply": {
+    "value": "Hide reply"
+  },
+  "toolNames.label.list_ad_accounts": {
+    "value": "List ad accounts"
+  },
+  "toolNames.label.list_campaigns": {
+    "value": "List campaigns"
+  },
+  "toolNames.label.list_ad_sets": {
+    "value": "List ad sets"
+  },
+  "toolNames.label.list_ads": {
+    "value": "List ads"
+  },
+  "toolNames.label.create_campaign": {
+    "value": "Create campaign"
+  },
+  "toolNames.label.create_ad_set": {
+    "value": "Create ad set"
+  },
+  "toolNames.label.create_ad": {
+    "value": "Create ad"
+  },
+  "toolNames.label.update": {
+    "value": "Update"
+  },
+  "toolNames.label.pause": {
+    "value": "Pause"
+  },
+  "toolNames.label.activate": {
+    "value": "Turn on"
+  },
+  "toolNames.label.set_budget": {
+    "value": "Set budget"
+  },
+  "toolNames.label.archive": {
+    "value": "Archive"
+  },
+  "toolNames.label.delete": {
+    "value": "Delete"
+  },
+  "toolNames.label.list_videos": {
+    "value": "List videos"
+  },
+  "toolNames.label.get_creator_info": {
+    "value": "See posting options"
+  },
+  "toolNames.label.get_post_status": {
+    "value": "See upload status"
+  },
+  "toolNames.label.upload_draft": {
+    "value": "Send to drafts"
+  },
   "toolReview.title": {
     "value": "Review what the agent can do on its own"
   },
@@ -38381,6 +39308,42 @@
   "connectFlow.continueInComposio": {
     "value": "Continue on Composio"
   },
+  "connectFlow.googleBundles.title": {
+    "value": "What to include"
+  },
+  "connectFlow.googleBundles.help": {
+    "value": "Choose which Google Workspace apps agents can work with in this account."
+  },
+  "connectFlow.googleBundles.privacyGmail": {
+    "value": "Gmail stays private by default and still requires per-agent access after connecting."
+  },
+  "connectFlow.googleBundles.pickOne": {
+    "value": "Pick at least one Google Workspace app."
+  },
+  "connectFlow.googleBundles.bundles.calendar.label": {
+    "value": "Google Calendar"
+  },
+  "connectFlow.googleBundles.bundles.calendar.desc": {
+    "value": "Read schedules, create and update events, and check availability."
+  },
+  "connectFlow.googleBundles.bundles.drive.label": {
+    "value": "Google Drive (full drive)"
+  },
+  "connectFlow.googleBundles.bundles.drive.desc": {
+    "value": "Search, read, export, upload and organize files across Drive."
+  },
+  "connectFlow.googleBundles.bundles.drive_file.label": {
+    "value": "Google Drive (created & opened files)"
+  },
+  "connectFlow.googleBundles.bundles.drive_file.desc": {
+    "value": "Narrower Drive scope: only files created or opened with this integration."
+  },
+  "connectFlow.googleBundles.bundles.gmail.label": {
+    "value": "Gmail"
+  },
+  "connectFlow.googleBundles.bundles.gmail.desc": {
+    "value": "Read threads, create drafts, organize labels and send emails with rules."
+  },
   "connectFlow.github.how": {
     "value": "How agents reach GitHub"
   },
@@ -38593,6 +39556,15 @@
   },
   "connectFlow.done.ok": {
     "value": "Done"
+  },
+  "connectFlow.telegram.token": {
+    "value": "Bot token"
+  },
+  "connectFlow.telegram.steps": {
+    "value": "In Telegram, open @BotFather, send /newbot, pick a name and a username that ends in “bot”, then paste the token it gives you here. To read a group, add the bot to it. To post in a channel, make it an admin there."
+  },
+  "connectFlow.x.consent": {
+    "value": "Agents you give X post on this account by themselves. Deleting a post asks first, and each agent's page narrows what it may do. An X account works in one workspace at a time."
   },
   "database.name": {
     "value": "Database"
@@ -40968,6 +41940,9 @@
   "errors.channel.membersForbidden": {
     "value": "Only the channel's creator or an admin can add or remove people."
   },
+  "errors.channel.invalidLeadMode": {
+    "value": "Choose off, only chosen channels, or Doug by default."
+  },
   "errors.handle.invalid": {
     "value": "An @ has {{min}} to {{max}} lowercase letters, numbers, - or _."
   },
@@ -41858,6 +42833,12 @@
   "devices.spillOwnHint": {
     "value": "When an agent's computer is full, its replies to you start here."
   },
+  "devices.spillOthers": {
+    "value": "Other people's agents can think here"
+  },
+  "devices.spillOthersHint": {
+    "value": "When an agent's computer is full, its replies to other people can start here too."
+  },
   "devices.shareInternet": {
     "value": "Agents use this computer's internet"
   },
@@ -41875,12 +42856,6 @@
   },
   "devices.shareInternetJoin": {
     "value": "The agents will also open websites through this computer's internet, so sites see your location. You can turn it off on its page."
-  },
-  "devices.spillOthers": {
-    "value": "Other people's agents can think here"
-  },
-  "devices.spillOthersHint": {
-    "value": "When an agent's computer is full, its replies to other people can start here too."
   },
   "devices.connectedBy": {
     "value": "Connected by {{name}}"
@@ -46337,6 +47312,9 @@
   "work.line.working": {
     "value": "In the background · {{duration}}"
   },
+  "work.line.estimate": {
+    "value": "In the background · est. {{duration}}"
+  },
   "work.line.next": {
     "value": "next update in about {{minutes}} min"
   },
@@ -46402,6 +47380,54 @@
   },
   "work.lastUpdate": {
     "value": "Last update"
+  },
+  "work.card.background": {
+    "value": "In the background"
+  },
+  "work.card.left": {
+    "value": "~{{duration}} left"
+  },
+  "work.card.for": {
+    "value": "{{duration}} so far"
+  },
+  "work.card.done": {
+    "value": "Done in {{duration}}"
+  },
+  "work.card.ready": {
+    "value": "Done"
+  },
+  "work.card.taskClosed": {
+    "value": "Task #{{number}} closed"
+  },
+  "work.card.steps": {
+    "value": "Steps · {{done}} of {{total}}"
+  },
+  "work.card.stepsAll": {
+    "value": "Steps · {{count}}"
+  },
+  "work.card.working": {
+    "value": "Working"
+  },
+  "work.chat.taskShort": {
+    "value": "#{{number}}"
+  },
+  "work.chat.openTask": {
+    "value": "Open task #{{number}}"
+  },
+  "work.chat.waitingYou": {
+    "value": "Waiting for you"
+  },
+  "work.chat.waitingOther": {
+    "value": "Waiting for {{name}}"
+  },
+  "work.chat.queued": {
+    "value": "In line · #{{position}}"
+  },
+  "work.chat.stripMore": {
+    "value": "+{{count}} more"
+  },
+  "work.chat.seeInChat": {
+    "value": "See in chat"
   },
   "work.shareEveryone": {
     "value": "Show to everyone"
@@ -46875,6 +47901,18 @@
   },
   "chat.work.hideDetails": {
     "value": "Hide details"
+  },
+  "chat.work.line.done": {
+    "value": {
+      "one": "Done · {{count}} step",
+      "other": "Done · {{count}} steps"
+    }
+  },
+  "chat.work.line.step": {
+    "value": "step {{n}}"
+  },
+  "chat.work.line.stepOf": {
+    "value": "step {{n}} of {{total}}"
   },
   "chat.work.used": {
     "value": {
@@ -49799,6 +50837,9 @@
   "browser.watch.step.other": {
     "value": "Used the browser"
   },
+  "standing.updating": {
+    "value": "DougBot is updating. New requests start in a minute or two, and nothing is lost."
+  },
   "standing.paused": {
     "value": "Agents in this workspace are paused for review."
   },
@@ -50272,6 +51313,12 @@
   },
   "billing.ownBucket": {
     "value": "On your own bucket, with no limit from us"
+  },
+  "billing.connectors": {
+    "value": "X this month"
+  },
+  "billing.shareUsed": {
+    "value": "{{share}} used"
   },
   "limits.members.full": {
     "value": "This workspace has {{members}} of {{limit}} people."
@@ -59983,321 +61030,6 @@
   "places.tiles.approvalsHint": {
     "value": "what was decided"
   },
-  "lab.newGroup": {
-    "value": "New group"
-  },
-  "lab.search": {
-    "value": "Search"
-  },
-  "lab.filter": {
-    "value": "Filter"
-  },
-  "lab.kinds.all": {
-    "value": "Everything"
-  },
-  "lab.kinds.agents": {
-    "value": "Agents"
-  },
-  "lab.kinds.people": {
-    "value": "People"
-  },
-  "lab.kinds.groups": {
-    "value": "Groups"
-  },
-  "lab.new": {
-    "value": "New"
-  },
-  "lab.show": {
-    "value": "Show"
-  },
-  "lab.all": {
-    "value": "All"
-  },
-  "lab.unread": {
-    "value": "Unread"
-  },
-  "lab.noUnread": {
-    "value": "Nothing unread."
-  },
-  "lab.pinned": {
-    "value": "Pinned"
-  },
-  "lab.noMatch": {
-    "value": "No conversation with that name."
-  },
-  "lab.pages": {
-    "value": "Pages"
-  },
-  "lab.memory": {
-    "value": "Memory"
-  },
-  "lab.usage": {
-    "value": "Usage"
-  },
-  "lab.aiUsage": {
-    "value": "AI usage"
-  },
-  "lab.aiUsageOf": {
-    "value": "AI usage: {{plans}}"
-  },
-  "lab.aiUsageRefresh": {
-    "value": "Check usage again"
-  },
-  "lab.aiUsageLeft": {
-    "value": "{{percent}}% left"
-  },
-  "lab.aiUsageNoReading": {
-    "value": "No usage reading"
-  },
-  "lab.aiUsageNoLimit": {
-    "value": "No limit reported"
-  },
-  "lab.aiUsageNotReported": {
-    "value": "Not reported"
-  },
-  "lab.aiUsageUnavailable": {
-    "value": "Unavailable"
-  },
-  "lab.aiUsageResetDays": {
-    "value": "{{days}}d {{hours}}h"
-  },
-  "lab.aiUsageResetHours": {
-    "value": "{{hours}}h {{minutes}}m"
-  },
-  "lab.aiUsageResetMinutes": {
-    "value": "{{minutes}}m"
-  },
-  "lab.aiUsageCredits": {
-    "value": "Credits"
-  },
-  "lab.aiUsageCreditsOf": {
-    "value": "{{name}}: {{credits}} credits"
-  },
-  "lab.apps": {
-    "value": "Apps"
-  },
-  "lab.help": {
-    "value": "Help"
-  },
-  "lab.edit": {
-    "value": "Edit"
-  },
-  "lab.clear": {
-    "value": "Clear"
-  },
-  "lab.memoryNew": {
-    "value": "New note"
-  },
-  "lab.memorySearch": {
-    "value": "Search notes"
-  },
-  "lab.memoryNotes": {
-    "value": "Notes"
-  },
-  "lab.memoryNoNotes": {
-    "value": "No notes yet."
-  },
-  "lab.memoryLearned": {
-    "value": "What the agents learned"
-  },
-  "lab.memoryPick": {
-    "value": "Pick a note on the left."
-  },
-  "lab.memoryOf": {
-    "value": "What {{name}} learned"
-  },
-  "lab.memoryLinksHere": {
-    "value": "Notes that link here"
-  },
-  "lab.memoryNoteTitle": {
-    "value": "Title"
-  },
-  "lab.memoryNoteBody": {
-    "value": "Write the note. [[Another note]] links to it."
-  },
-  "lab.memoryCreate": {
-    "value": "Create note"
-  },
-  "lab.sessionNew": {
-    "value": "New session"
-  },
-  "lab.sessionNewWith": {
-    "value": "New session with {{name}}"
-  },
-  "lab.sessionAlreadyNew": {
-    "value": "This session is new already"
-  },
-  "lab.sessionClose": {
-    "value": "Close this session and go back to the previous one"
-  },
-  "lab.sessions": {
-    "value": "Other sessions"
-  },
-  "lab.sessionUntitled": {
-    "value": "Untitled session"
-  },
-  "lab.sessionFirst": {
-    "value": "Conversation"
-  },
-  "lab.home.title": {
-    "value": "Waiting for you"
-  },
-  "lab.home.subtitle": {
-    "value": "What deserves your attention now"
-  },
-  "lab.home.waiting": {
-    "value": "Needs your answer"
-  },
-  "lab.home.unread": {
-    "value": "Unread"
-  },
-  "lab.home.review": {
-    "value": "In review"
-  },
-  "lab.home.inReview": {
-    "value": "In review"
-  },
-  "lab.home.working": {
-    "value": "Agents working"
-  },
-  "lab.home.workingNow": {
-    "value": "Working"
-  },
-  "lab.home.routines": {
-    "value": "Today's routines"
-  },
-  "lab.home.scheduled": {
-    "value": "Scheduled"
-  },
-  "lab.home.empty": {
-    "value": "Nothing waiting for you. All caught up."
-  },
-  "lab.home.agentChat": {
-    "value": "Conversation with an agent"
-  },
-  "lab.home.channel": {
-    "value": "Group"
-  },
-  "lab.home.reason.approval": {
-    "value": "Asks for your approval"
-  },
-  "lab.home.reason.question": {
-    "value": "Asked a question"
-  },
-  "lab.listOptions": {
-    "value": "List options"
-  },
-  "lab.rowOptions": {
-    "value": "Options for {{name}}"
-  },
-  "lab.conversations": {
-    "value": "Conversations"
-  },
-  "lab.folders.moveTo": {
-    "value": "Move to category"
-  },
-  "lab.folders.new": {
-    "value": "New category"
-  },
-  "lab.folders.takeOut": {
-    "value": "Take out of {{name}}"
-  },
-  "lab.folders.options": {
-    "value": "Options for {{name}}"
-  },
-  "lab.folders.rename": {
-    "value": "Rename category"
-  },
-  "lab.folders.delete": {
-    "value": "Delete category"
-  },
-  "lab.folders.empty": {
-    "value": "Nothing here yet. Use a conversation's menu to put it here."
-  },
-  "lab.folders.name": {
-    "value": "Name"
-  },
-  "lab.folders.placeholder": {
-    "value": "Clients, Team, Personal…"
-  },
-  "lab.folders.edit": {
-    "value": "Edit category"
-  },
-  "lab.folders.members": {
-    "value": "Agents and groups"
-  },
-  "lab.folders.find": {
-    "value": "Search conversations"
-  },
-  "lab.folders.inOther": {
-    "value": "In {{name}}"
-  },
-  "lab.review.video": {
-    "value": "Video"
-  },
-  "lab.review.design": {
-    "value": "Piece"
-  },
-  "lab.review.needsYou": {
-    "value": "Waiting for you"
-  },
-  "lab.review.materials": {
-    "value": "Materials"
-  },
-  "lab.review.decisions": {
-    "value": "Decisions"
-  },
-  "lab.review.parts": {
-    "value": "What waits on you"
-  },
-  "lab.review.subtitle": {
-    "value": "Materials to review and decisions waiting on you"
-  },
-  "lab.review.waitingMaterials": {
-    "value": "Materials in review: {{count}}"
-  },
-  "lab.review.waitingDecisions": {
-    "value": "Decisions waiting on you: {{count}}"
-  },
-  "lab.portal.clients": {
-    "value": "Clients"
-  },
-  "lab.portal.waiting": {
-    "value": "Waiting on the client: {{count}}"
-  },
-  "lab.portal.copyLink": {
-    "value": "Copy {{name}}'s portal link"
-  },
-  "lab.portal.copied": {
-    "value": "Link copied."
-  },
-  "lab.agent.brain": {
-    "value": "Brain"
-  },
-  "lab.agent.knows": {
-    "value": "Knows"
-  },
-  "lab.agent.does": {
-    "value": "Does"
-  },
-  "lab.agent.rules": {
-    "value": "Rules"
-  },
-  "lab.agent.instructions": {
-    "value": "Instructions"
-  },
-  "lab.agent.none": {
-    "value": "None yet"
-  },
-  "lab.agent.audience": {
-    "value": "Who can talk to it"
-  },
-  "lab.agent.owner": {
-    "value": "Owner"
-  },
-  "lab.agent.all": {
-    "value": "All settings"
-  },
   "places.tiles.notificationsHint": {
     "value": "everything that happened"
   },
@@ -60973,45 +61705,6 @@
   "places.portalRing": {
     "value": "{{pct}}% approved"
   },
-  "serverOutdated.label": {
-    "value": "New server version"
-  },
-  "serverOutdated.title": {
-    "value": "There's a new version of DougBot for this server: {{version}}."
-  },
-  "serverOutdated.sub": {
-    "value": "Update it to get what's new."
-  },
-  "serverOutdated.howTo": {
-    "value": "How to update"
-  },
-  "serverOutdated.hide": {
-    "value": "Hide for now"
-  },
-  "serverOutdated.dialogTitle": {
-    "value": "Update this server"
-  },
-  "serverOutdated.fromTo": {
-    "value": "From {{from}} to {{to}}"
-  },
-  "serverOutdated.run": {
-    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:"
-  },
-  "serverOutdated.kept": {
-    "value": "Your settings stay in .env, and nothing is lost."
-  },
-  "serverOutdated.news": {
-    "value": "What's new"
-  },
-  "serverOutdated.guide": {
-    "value": "Full guide"
-  },
-  "work.line.estimate": {
-    "value": "In the background · est. {{duration}}"
-  },
-  "standing.updating": {
-    "value": "DougBot is updating. New requests start in a minute or two, and nothing is lost."
-  },
   "calibration.title": {
     "value": "Performance"
   },
@@ -61146,596 +61839,5 @@
   },
   "calibration.findings": {
     "value": "What changes your day"
-  },
-  "scopes.telegram_messages_read.label": {
-    "value": "Read messages"
-  },
-  "scopes.telegram_messages_read.description": {
-    "value": "List the bot's chats and read what people wrote to it or where it is."
-  },
-  "scopes.telegram_messages_write.label": {
-    "value": "Send messages"
-  },
-  "scopes.telegram_messages_write.description": {
-    "value": "Send, edit and pin messages and files as the bot. Deleting messages, banning people and invite links ask for approval."
-  },
-  "connectors.descriptions.telegram": {
-    "value": "A Telegram bot of yours: its chats, groups and channels."
-  },
-  "connectors.can.telegram.1": {
-    "value": "Read what people write to the bot"
-  },
-  "connectors.can.telegram.2": {
-    "value": "Send messages and files as the bot"
-  },
-  "connectors.can.telegram.ask": {
-    "value": "Deleting, banning and invite links always ask for your approval"
-  },
-  "toolNames.label.list_chats": {
-    "value": "List chats"
-  },
-  "toolNames.label.read_messages": {
-    "value": "Read messages"
-  },
-  "toolNames.label.get_chat": {
-    "value": "See chat"
-  },
-  "toolNames.label.send_file": {
-    "value": "Send file"
-  },
-  "toolNames.label.edit_message": {
-    "value": "Edit message"
-  },
-  "toolNames.label.pin_message": {
-    "value": "Pin message"
-  },
-  "toolNames.label.ban_member": {
-    "value": "Ban member"
-  },
-  "toolNames.label.create_invite_link": {
-    "value": "Create invite link"
-  },
-  "routines.event.telegram.message": {
-    "value": "Message to the Telegram bot"
-  },
-  "connectFlow.telegram.token": {
-    "value": "Bot token"
-  },
-  "connectFlow.telegram.steps": {
-    "value": "In Telegram, open @BotFather, send /newbot, pick a name and a username that ends in “bot”, then paste the token it gives you here. To read a group, add the bot to it. To post in a channel, make it an admin there."
-  },
-  "scopes.x_posts_read.label": {
-    "value": "Read posts"
-  },
-  "scopes.x_posts_read.description": {
-    "value": "Read the account's posts and mentions, posts by id and recent posts by search."
-  },
-  "scopes.x_posts_write.label": {
-    "value": "Post"
-  },
-  "scopes.x_posts_write.description": {
-    "value": "Post on the account, with pictures or a video from the Drive. Deleting a post asks for approval."
-  },
-  "connectors.descriptions.x": {
-    "value": "Posts on your X account: write, read mentions and search."
-  },
-  "connectors.can.x.1": {
-    "value": "Read the account's posts and mentions"
-  },
-  "connectors.can.x.2": {
-    "value": "Post with pictures or a video"
-  },
-  "connectors.can.x.ask": {
-    "value": "Deleting posts always asks for your approval"
-  },
-  "toolNames.label.get_my_posts": {
-    "value": "See my posts"
-  },
-  "toolNames.label.get_mentions": {
-    "value": "See mentions"
-  },
-  "toolNames.label.search_recent": {
-    "value": "Search recent posts"
-  },
-  "connectFlow.x.consent": {
-    "value": "Agents you give X post on this account by themselves. Deleting a post asks first, and each agent's page narrows what it may do. An X account works in one workspace at a time."
-  },
-  "connectors.needsApp": {
-    "value": "This server has no {{name}} app yet: whoever runs it registers one with {{name}} and sets its variables (docs/social-apps-checklist.md)."
-  },
-  "scopes.threads_posts_read.label": {
-    "value": "Read posts"
-  },
-  "scopes.threads_posts_read.description": {
-    "value": "Read the account's posts, their replies, mentions and results."
-  },
-  "scopes.threads_posts_write.label": {
-    "value": "Post and reply"
-  },
-  "scopes.threads_posts_write.description": {
-    "value": "Post with pictures or videos from the Drive, reply and hide replies. Deleting a post asks for approval."
-  },
-  "scopes.meta_ads_ads_read.label": {
-    "value": "Read ads"
-  },
-  "scopes.meta_ads_ads_read.description": {
-    "value": "List ad accounts, campaigns, ad sets and ads, and read their results."
-  },
-  "scopes.meta_ads_ads_write.label": {
-    "value": "Manage ads"
-  },
-  "scopes.meta_ads_ads_write.description": {
-    "value": "Create campaigns, ad sets and ads (always paused), edit and pause them. Turning one on and changing a budget always ask. Archiving and deleting ask."
-  },
-  "scopes.tiktok_videos_read.label": {
-    "value": "Read videos"
-  },
-  "scopes.tiktok_videos_read.description": {
-    "value": "Read the creator's profile, public videos and what they may post."
-  },
-  "scopes.tiktok_videos_write.label": {
-    "value": "Send videos to drafts"
-  },
-  "scopes.tiktok_videos_write.description": {
-    "value": "Send a Drive video to the creator's TikTok drafts, where they finish the post. Each upload asks for approval."
-  },
-  "connectors.descriptions.threads": {
-    "value": "Posts and replies on your Threads account."
-  },
-  "connectors.descriptions.tiktok": {
-    "value": "Your TikTok profile and videos, and videos sent to your drafts."
-  },
-  "connectors.can.threads.1": {
-    "value": "See posts, replies and results"
-  },
-  "connectors.can.threads.2": {
-    "value": "Post with pictures or videos and reply"
-  },
-  "connectors.can.threads.ask": {
-    "value": "Deleting posts always asks for your approval"
-  },
-  "connectors.can.tiktok.1": {
-    "value": "See the profile and videos"
-  },
-  "connectors.can.tiktok.2": {
-    "value": "Send videos to your drafts to finish in TikTok"
-  },
-  "connectors.can.tiktok.ask": {
-    "value": "Each upload always asks for your approval"
-  },
-  "toolNames.label.get_replies": {
-    "value": "See replies"
-  },
-  "toolNames.label.get_insights": {
-    "value": "See results"
-  },
-  "toolNames.label.reply": {
-    "value": "Reply"
-  },
-  "toolNames.label.hide_reply": {
-    "value": "Hide reply"
-  },
-  "toolNames.label.list_ad_accounts": {
-    "value": "List ad accounts"
-  },
-  "toolNames.label.list_campaigns": {
-    "value": "List campaigns"
-  },
-  "toolNames.label.list_ad_sets": {
-    "value": "List ad sets"
-  },
-  "toolNames.label.list_ads": {
-    "value": "List ads"
-  },
-  "toolNames.label.create_campaign": {
-    "value": "Create campaign"
-  },
-  "toolNames.label.create_ad_set": {
-    "value": "Create ad set"
-  },
-  "toolNames.label.create_ad": {
-    "value": "Create ad"
-  },
-  "toolNames.label.update": {
-    "value": "Update"
-  },
-  "toolNames.label.pause": {
-    "value": "Pause"
-  },
-  "toolNames.label.activate": {
-    "value": "Turn on"
-  },
-  "toolNames.label.set_budget": {
-    "value": "Set budget"
-  },
-  "toolNames.label.archive": {
-    "value": "Archive"
-  },
-  "toolNames.label.delete": {
-    "value": "Delete"
-  },
-  "toolNames.label.list_videos": {
-    "value": "List videos"
-  },
-  "toolNames.label.get_creator_info": {
-    "value": "See posting options"
-  },
-  "toolNames.label.get_post_status": {
-    "value": "See upload status"
-  },
-  "toolNames.label.upload_draft": {
-    "value": "Send to drafts"
-  },
-  "connectors.can.meta_ads.ask": {
-    "value": "Turning ads on and changing budgets always ask for your approval"
-  },
-  "billing.connectors": {
-    "value": "X this month"
-  },
-  "billing.shareUsed": {
-    "value": "{{share}} used"
-  },
-  "connectors.can.tiktok_ads.1": {
-    "value": "See campaigns, ad groups and results"
-  },
-  "connectors.can.tiktok_ads.2": {
-    "value": "Create and adjust campaigns and ads"
-  },
-  "connectors.descriptions.tiktok_ads": {
-    "value": "TikTok ad campaigns, ad groups, ads and their results."
-  },
-  "work.card.background": {
-    "value": "In the background"
-  },
-  "work.card.left": {
-    "value": "~{{duration}} left"
-  },
-  "work.card.for": {
-    "value": "{{duration}} so far"
-  },
-  "work.card.done": {
-    "value": "Done in {{duration}}"
-  },
-  "work.card.ready": {
-    "value": "Done"
-  },
-  "work.card.taskClosed": {
-    "value": "Task #{{number}} closed"
-  },
-  "work.card.steps": {
-    "value": "Steps · {{done}} of {{total}}"
-  },
-  "work.card.stepsAll": {
-    "value": "Steps · {{count}}"
-  },
-  "work.card.working": {
-    "value": "Working"
-  },
-  "work.chat.taskShort": {
-    "value": "#{{number}}"
-  },
-  "work.chat.openTask": {
-    "value": "Open task #{{number}}"
-  },
-  "work.chat.waitingYou": {
-    "value": "Waiting for you"
-  },
-  "work.chat.waitingOther": {
-    "value": "Waiting for {{name}}"
-  },
-  "work.chat.queued": {
-    "value": "In line · #{{position}}"
-  },
-  "work.chat.stripMore": {
-    "value": "+{{count}} more"
-  },
-  "work.chat.seeInChat": {
-    "value": "See in chat"
-  },
-  "chat.work.line.done": {
-    "value": {
-      "one": "Done · {{count}} step",
-      "other": "Done · {{count}} steps"
-    }
-  },
-  "chat.work.line.step": {
-    "value": "step {{n}}"
-  },
-  "chat.work.line.stepOf": {
-    "value": "step {{n}} of {{total}}"
-  },
-  "scopes.google_workspace_calendar_read.label": {
-    "value": "Read Google Calendar"
-  },
-  "scopes.google_workspace_calendar_read.description": {
-    "value": "List calendars, read events and check free/busy availability."
-  },
-  "scopes.google_workspace_calendar_write.label": {
-    "value": "Manage Google Calendar"
-  },
-  "scopes.google_workspace_calendar_write.description": {
-    "value": "Create, update and respond to events. Inviting external attendees and deleting events ask for approval."
-  },
-  "scopes.google_workspace_drive_read.label": {
-    "value": "Read Google Drive"
-  },
-  "scopes.google_workspace_drive_read.description": {
-    "value": "Search and list files, view metadata and export or download documents."
-  },
-  "scopes.google_workspace_drive_write.label": {
-    "value": "Manage Google Drive"
-  },
-  "scopes.google_workspace_drive_write.description": {
-    "value": "Create documents, update and upload files, create folders and move files. Sharing always asks for approval and trashing asks for approval."
-  },
-  "scopes.google_workspace_gmail_read.label": {
-    "value": "Read Gmail"
-  },
-  "scopes.google_workspace_gmail_read.description": {
-    "value": "List and search messages, read threads and inspect labels and drafts."
-  },
-  "scopes.google_workspace_gmail_write.label": {
-    "value": "Write in Gmail"
-  },
-  "scopes.google_workspace_gmail_write.description": {
-    "value": "Create drafts, organize labels and send, reply or forward emails. Sending, trashing and label edits ask according to mailbox rules."
-  },
-  "connectors.can.google_workspace.1": {
-    "value": "Read, create and update Google Calendar events"
-  },
-  "connectors.can.google_workspace.2": {
-    "value": "Search, read, export, upload and edit Google Drive files"
-  },
-  "connectors.can.google_workspace.3": {
-    "value": "Read, draft, organize and reply in Gmail when included and enabled per agent"
-  },
-  "connectors.can.google_workspace.ask": {
-    "value": "Inviting external attendees, deleting events, sharing Drive files and sending email ask for approval"
-  },
-  "connectors.adds.google_workspace_https___www_googleapis_com_auth_calendar": {
-    "value": "use Google Calendar"
-  },
-  "connectors.adds.google_workspace_https___www_googleapis_com_auth_drive": {
-    "value": "use Google Drive"
-  },
-  "connectors.adds.google_workspace_https___www_googleapis_com_auth_drive_file": {
-    "value": "create and edit files in Google Drive"
-  },
-  "connectors.adds.google_workspace_https___www_googleapis_com_auth_gmail_modify": {
-    "value": "read and organize Gmail"
-  },
-  "connectors.adds.google_workspace_https___www_googleapis_com_auth_gmail_compose": {
-    "value": "create Gmail drafts"
-  },
-  "connectors.adds.google_workspace_https___www_googleapis_com_auth_gmail_send": {
-    "value": "send Gmail emails"
-  },
-  "connectors.googleMigration.title": {
-    "value": "Direct Google connection available"
-  },
-  "connectors.googleMigration.description": {
-    "value": "You can switch Composio Gmail and Google connectors to direct Google Workspace without changing agent rules."
-  },
-  "connectors.googleMigration.action": {
-    "value": "Switch to Google"
-  },
-  "connectors.googleMigration.done": {
-    "value": "Mailbox switched to direct Google Workspace."
-  },
-  "connectors.googleMigration.connectFirst": {
-    "value": "Connect Google Workspace with Gmail first to switch existing mailboxes."
-  },
-  "connectors.googleGmailAccess.title": {
-    "value": "Gmail access (separate from Calendar & Drive)"
-  },
-  "connectors.googleGmailAccess.hint": {
-    "value": "Gmail stays private by default and is never turned on by All tools or Calendar/Drive access."
-  },
-  "connectors.googleGmailAccess.none": {
-    "value": "No access"
-  },
-  "connectors.googleGmailAccess.read": {
-    "value": "Read only"
-  },
-  "connectors.googleGmailAccess.write": {
-    "value": "Read & write"
-  },
-  "connectors.googleGmailAccess.onlyOwner": {
-    "value": "Only whoever connected this account can grant Gmail access."
-  },
-  "connectors.descriptions.google_workspace": {
-    "value": "Gmail, Google Calendar and Google Drive in one direct Google sign-in."
-  },
-  "toolNames.label.search": {
-    "value": "Search messages"
-  },
-  "toolNames.label.read": {
-    "value": "Read message"
-  },
-  "toolNames.label.get_attachment": {
-    "value": "Get attachment"
-  },
-  "toolNames.label.create_draft": {
-    "value": "Create draft"
-  },
-  "toolNames.label.update_draft": {
-    "value": "Update draft"
-  },
-  "toolNames.label.modify_labels": {
-    "value": "Organize labels"
-  },
-  "toolNames.label.mark": {
-    "value": "Mark email"
-  },
-  "toolNames.label.send": {
-    "value": "Send email"
-  },
-  "toolNames.label.forward": {
-    "value": "Forward email"
-  },
-  "toolNames.label.trash": {
-    "value": "Move to trash"
-  },
-  "toolNames.label.calendar_list_calendars": {
-    "value": "List calendars"
-  },
-  "toolNames.label.calendar_list_events": {
-    "value": "List calendar events"
-  },
-  "toolNames.label.calendar_get_event": {
-    "value": "See calendar event"
-  },
-  "toolNames.label.calendar_freebusy": {
-    "value": "Check calendar availability"
-  },
-  "toolNames.label.calendar_respond_event": {
-    "value": "Respond to invite"
-  },
-  "toolNames.label.calendar_create_event": {
-    "value": "Create calendar event"
-  },
-  "toolNames.label.calendar_update_event": {
-    "value": "Update calendar event"
-  },
-  "toolNames.label.calendar_delete_event": {
-    "value": "Delete calendar event"
-  },
-  "toolNames.label.drive_search": {
-    "value": "Search Drive"
-  },
-  "toolNames.label.drive_get_file": {
-    "value": "See file details"
-  },
-  "toolNames.label.drive_read_file": {
-    "value": "Read or download file"
-  },
-  "toolNames.label.drive_list_comments": {
-    "value": "List comments"
-  },
-  "toolNames.label.drive_create_file": {
-    "value": "Create or upload file"
-  },
-  "toolNames.label.drive_update_file": {
-    "value": "Update file"
-  },
-  "toolNames.label.drive_create_folder": {
-    "value": "Create folder"
-  },
-  "toolNames.label.drive_move_file": {
-    "value": "Move file"
-  },
-  "toolNames.label.drive_comment": {
-    "value": "Add comment"
-  },
-  "toolNames.label.drive_share_file": {
-    "value": "Share file"
-  },
-  "toolNames.label.drive_trash_file": {
-    "value": "Move file to trash"
-  },
-  "connectFlow.googleBundles.title": {
-    "value": "What to include"
-  },
-  "connectFlow.googleBundles.help": {
-    "value": "Choose which Google Workspace apps agents can work with in this account."
-  },
-  "connectFlow.googleBundles.privacyGmail": {
-    "value": "Gmail stays private by default and still requires per-agent access after connecting."
-  },
-  "connectFlow.googleBundles.pickOne": {
-    "value": "Pick at least one Google Workspace app."
-  },
-  "connectFlow.googleBundles.bundles.calendar.label": {
-    "value": "Google Calendar"
-  },
-  "connectFlow.googleBundles.bundles.calendar.desc": {
-    "value": "Read schedules, create and update events, and check availability."
-  },
-  "connectFlow.googleBundles.bundles.drive.label": {
-    "value": "Google Drive (full drive)"
-  },
-  "connectFlow.googleBundles.bundles.drive.desc": {
-    "value": "Search, read, export, upload and organize files across Drive."
-  },
-  "connectFlow.googleBundles.bundles.drive_file.label": {
-    "value": "Google Drive (created & opened files)"
-  },
-  "connectFlow.googleBundles.bundles.drive_file.desc": {
-    "value": "Narrower Drive scope: only files created or opened with this integration."
-  },
-  "connectFlow.googleBundles.bundles.gmail.label": {
-    "value": "Gmail"
-  },
-  "connectFlow.googleBundles.bundles.gmail.desc": {
-    "value": "Read threads, create drafts, organize labels and send emails with rules."
-  },
-  "receipts.by.lead": {
-    "value": "{{name}} took the lead here"
-  },
-  "channelLead.title": {
-    "value": "Channel lead"
-  },
-  "channelLead.help": {
-    "value": "One agent coordinates multi-agent requests and open messages in shared channels. Direct mentions always go straight to the named agent."
-  },
-  "channelLead.modeLabel": {
-    "value": "Lead mode"
-  },
-  "channelLead.modeOff": {
-    "value": "Off"
-  },
-  "channelLead.modeExplicit": {
-    "value": "Only chosen channels"
-  },
-  "channelLead.modeDougDefault": {
-    "value": "Doug by default in shared channels"
-  },
-  "channelLead.adminsOnly": {
-    "value": "Only people who configure the workspace can change this."
-  },
-  "channelLead.failed": {
-    "value": "Couldn't save. Try again."
-  },
-  "channelLead.channelLeadLabel": {
-    "value": "Channel lead"
-  },
-  "channelLead.channelLeadHelp": {
-    "value": "Coordinates multi-agent requests and open messages here when channel lead is enabled for the workspace."
-  },
-  "channelLead.channelLeadInherit": {
-    "value": "Follow workspace default"
-  },
-  "channelLead.channelLeadAgent": {
-    "value": "Specific agent"
-  },
-  "channelLead.channelLeadNone": {
-    "value": "No lead"
-  },
-  "channelLead.chooseAgent": {
-    "value": "Choose an agent"
-  },
-  "channelLead.isolatedLabel": {
-    "value": "Isolated memory"
-  },
-  "channelLead.isolatedHelp": {
-    "value": "What agents learn or remember here stays only in this channel and never shows up in other conversations."
-  },
-  "channelLead.browserLabel": {
-    "value": "Browser in this channel"
-  },
-  "channelLead.browserHelp": {
-    "value": "Controls which agents may open pages or browse the web here."
-  },
-  "channelLead.browserMembers": {
-    "value": "Any member with browser"
-  },
-  "channelLead.browserAgent": {
-    "value": "Only one agent"
-  },
-  "channelLead.browserNone": {
-    "value": "Nobody"
-  },
-  "errors.channel.invalidLeadMode": {
-    "value": "Choose off, only chosen channels, or Doug by default."
   }
 }

@@ -1,11 +1,11 @@
 import type { KeyWrapper } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gte, schema, sql } from "@dougbot/db";
 import { type AuditEntry, auditEveryOrg } from "./audit";
-import { openSecret, sealSecret } from "./crypto";
+import { openSecret, type SealedSecret, sealSecret } from "./crypto";
 import { ConflictError, ValidationError } from "./errors";
 import { monthStartUtc } from "./usage";
 
-const { instanceSecrets, usageRecords } = schema;
+const { instanceJevTrial, instanceSecrets, usageRecords } = schema;
 
 /**
  * The installation's key for Jev (ADR 0073): `TYPESAFE_API_KEY`, else the one its owner adds in Settings. A
@@ -20,11 +20,22 @@ export type JevState = "off" | "unchecked" | "ok" | "invalid" | "no_credit" | "r
 /** What screens show: the two states the key's owner can fix. A limit, an outage or a slow answer reads `ok`. */
 export type JevShownState = "off" | "ok" | "invalid" | "no_credit";
 
-/** Where Jev is called and paid: TypeSafe's own API, or OpenRouter with an OpenRouter key (ADR 0073 §9). */
-export type JevVia = "typesafe" | "openrouter";
+/**
+ * Where Jev is called and paid: TypeSafe's own API, OpenRouter with an OpenRouter key (ADR 0073 §9), or DougBot's
+ * relay during the courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md), paid by DougBot.
+ */
+export type JevVia = "typesafe" | "openrouter" | "relay";
 
-/** OpenRouter's keys start with `sk-or-` (`sk-or-v1-…`); any other key is TypeSafe's. */
-export const jevViaOf = (key: string): JevVia => (key.startsWith("sk-or-") ? "openrouter" : "typesafe");
+/** The courtesy week's credentials as a key: `jevr_<trialId>.<secret>`, sent to the relay without the prefix. */
+export const JEV_RELAY_KEY_PREFIX = "jevr_";
+
+/** OpenRouter's keys start with `sk-or-` (`sk-or-v1-…`), the relay's with `jevr_`; any other key is TypeSafe's. */
+export const jevViaOf = (key: string): JevVia =>
+  key.startsWith(JEV_RELAY_KEY_PREFIX) ? "relay" : key.startsWith("sk-or-") ? "openrouter" : "typesafe";
+
+/** Who answered, in an error's words. */
+const whoOf = (via: JevVia) =>
+  via === "openrouter" ? "OpenRouter" : via === "relay" ? "DougBot's Jev relay" : "TypeSafe";
 
 /**
  * Jev's name on OpenRouter: the aliases go to `~typesafe/jev-latest`, which also answers images and boxes there
@@ -37,13 +48,25 @@ const OPENROUTER_URL = "https://openrouter.ai";
 /** OpenRouter's attribution: the product, never a self-hosted server's own address (as for its models, ADR 0087 §5). */
 const OPENROUTER_HEADERS = { "HTTP-Referer": "https://dougbot.app", "X-OpenRouter-Title": "DougBot" };
 
+/** The courtesy week this installation holds: the DougBot account it is tied to and when it ends. */
+export interface JevTrialHold {
+  email: string;
+  endsAt: string;
+  ended: boolean;
+}
+
 export interface JevKeyView {
-  source: "env" | "settings" | null;
+  /** `trial`: the courtesy week, while no key of its own is set and it hasn't ended. */
+  source: "env" | "settings" | "trial" | null;
   /** Who the key is from. Null: no key, or a saved one this server can't open. */
   via: JevVia | null;
   /** The key's last 4 characters. The key itself never leaves the server. */
   hint: string | null;
   state: JevShownState;
+  /** The courtesy week, whether or not it is the one in use; null when none was started here. */
+  trial: JevTrialHold | null;
+  /** Whether the owner may start one: the relay is on (`JEV_RELAY_URL`), no key is in the environment, none started. */
+  trialOffered: boolean;
 }
 
 export interface JevKey {
@@ -60,12 +83,18 @@ export interface JevKey {
   /** `from`: a workspace's own key it was copied from (§9), named in the audit rows. */
   save(apiKey: string, userId: string, from?: { orgId: string; credentialId: string }): Promise<JevKeyView>;
   remove(userId: string): Promise<JevKeyView>;
+  /** The relay Jev's courtesy week calls (`JEV_RELAY_URL`); null when it is off. */
+  relayUrl: string | null;
+  /** Keeps the credentials the relay gave for the week, sealed (`instance_jev_trial`). */
+  saveTrial(trial: { token: string; email: string; endsAt: string }, userId: string): Promise<JevKeyView>;
+  /** Forgets the week here (the relay still counts it as started). */
+  removeTrial(userId: string): Promise<JevKeyView>;
   /** Asks again. An answer that says nothing about the key leaves its state as it was. */
   check(): Promise<JevKeyView>;
 }
 
 /** A fixed key (evals, tests), or the installation's. */
-export type JevKeySource = string | Pick<JevKey, "key" | "report" | "usable">;
+export type JevKeySource = string | (Pick<JevKey, "key" | "report" | "usable"> & { relayUrl?: string | null });
 
 /** No Jev key to call with now: the next step decides. */
 export class JevOffError extends Error {
@@ -128,6 +157,8 @@ export interface JevCall {
   headers?: Record<string, string>;
   fetch?: typeof fetch;
   baseURL?: string;
+  /** Where a relay key calls (`JevKey.relayUrl`). */
+  relayUrl?: string | null;
 }
 
 /**
@@ -138,10 +169,14 @@ export interface JevCall {
 async function systemOne(apiKey: string, call: JevCall) {
   const via = jevViaOf(apiKey);
   const openRouter = via === "openrouter";
+  if (via === "relay" && !call.relayUrl) return { state: "invalid" as const, status: 0, body: null };
   const url = openRouter
     ? `${OPENROUTER_URL}/api/alpha/decisions`
-    : `${(call.baseURL ?? "https://api.typesafe.ai").replace(/\/$/, "")}/v1/systemone`;
-  const auth = { authorization: `Bearer ${apiKey}`, "content-type": "application/json" };
+    : via === "relay"
+      ? `${call.relayUrl}/api/jev-relay/v1/systemone`
+      : `${(call.baseURL ?? "https://api.typesafe.ai").replace(/\/$/, "")}/v1/systemone`;
+  const bearer = via === "relay" ? apiKey.slice(JEV_RELAY_KEY_PREFIX.length) : apiKey;
+  const auth = { authorization: `Bearer ${bearer}`, "content-type": "application/json" };
   let res: Response;
   try {
     res = await (call.fetch ?? fetch)(url, {
@@ -170,13 +205,14 @@ async function systemOne(apiKey: string, call: JevCall) {
 
 /** A live call with the installation's key: its outcome reported, its answer returned. Any failure throws. */
 export async function callJev<T>(source: JevKeySource, call: JevCall): Promise<T> {
-  const jev = typeof source === "string" ? { key: async () => source, report: () => {} } : source;
+  const jev =
+    typeof source === "string" ? { key: async () => source, report: () => {}, relayUrl: call.relayUrl } : source;
   const apiKey = await jev.key();
   if (!apiKey) throw new JevOffError();
-  const r = await systemOne(apiKey, call);
+  const r = await systemOne(apiKey, { ...call, relayUrl: jev.relayUrl ?? call.relayUrl });
   if (r.state) jev.report(r.state, r.retryAfterMs, apiKey);
   if (r.state !== "ok" || r.body === null) {
-    const who = jevViaOf(apiKey) === "openrouter" ? "OpenRouter" : "TypeSafe";
+    const who = whoOf(jevViaOf(apiKey));
     throw new Error(r.status ? `${who} answered ${r.status}` : `${who} didn't answer`);
   }
   return r.body as T;
@@ -222,10 +258,8 @@ export async function deleteJevKey(tx: Executor, actor: AuditEntry["actor"]) {
 const envError = () =>
   new ConflictError("The Jev key is set in this server's settings (TYPESAFE_API_KEY).", "jev_key_env");
 const invalidError = (key: string) =>
-  new ValidationError(
-    `${jevViaOf(key) === "openrouter" ? "OpenRouter" : "TypeSafe"} didn't accept this key.`,
-    "jev_key_invalid",
-  );
+  new ValidationError(`${whoOf(jevViaOf(key))} didn't accept this key.`, "jev_key_invalid");
+const TRIAL_AAD = "instance-jev-trial";
 
 /**
  * The key and how its calls went, in memory: the saved row is read when built and again every 60 s (a second
@@ -238,6 +272,8 @@ export function createJevKey(deps: {
   envKey?: string;
   fetch?: typeof fetch;
   baseURL?: string;
+  /** `JEV_RELAY_URL`: where the courtesy week calls; null or undefined when it is off (or this server is the relay). */
+  relayUrl?: string | null;
   now?: () => number;
 }): JevKey {
   const now = deps.now ?? Date.now;
@@ -247,6 +283,9 @@ export function createJevKey(deps: {
   const tsa = { fetch: deps.fetch, baseURL: deps.baseURL };
   /** The saved row as last read. `key` is null when it doesn't open (another `AGENTES_SECRET`). */
   let saved: { key: string | null; hint: string; at: number } | null = null;
+  const relayUrl = deps.relayUrl ?? null;
+  /** The courtesy week as last read: `key` is null when it doesn't open or is for another relay. */
+  let trial: { key: string | null; email: string; endsAt: number; at: number } | null = null;
   let readAt = Number.NEGATIVE_INFINITY;
   let reading: Promise<void> | null = null;
   let state: JevState = env ? (envKey ? "unchecked" : "invalid") : "off";
@@ -258,9 +297,35 @@ export function createJevKey(deps: {
     skipUntil = 0;
     downs = 0;
   };
-  const current = () => (env ? envKey : (saved?.key ?? null));
+  const trialKey = () => (trial?.key && now() < trial.endsAt ? trial.key : null);
+  const current = () => (env ? envKey : (saved?.key ?? trialKey()));
+  const trialHold = (): JevTrialHold | null =>
+    trial ? { email: trial.email, endsAt: new Date(trial.endsAt).toISOString(), ended: now() >= trial.endsAt } : null;
+
+  async function readTrial() {
+    const [row] = await deps.db.select().from(instanceJevTrial).where(eq(instanceJevTrial.id, 1));
+    if (!row) {
+      trial = null;
+      return;
+    }
+    const at = row.updatedAt.getTime();
+    if (trial?.at === at) return;
+    let key: string | null = null;
+    if (relayUrl && row.relayUrl === relayUrl) {
+      const token = await openSecret(deps.keyWrappers, JSON.parse(row.token) as SealedSecret, TRIAL_AAD).catch(
+        () => null,
+      );
+      key = token ? `${JEV_RELAY_KEY_PREFIX}${token}` : null;
+    }
+    trial = { key, email: row.email, endsAt: row.endsAt.getTime(), at };
+    // A new week starts with a clean slate, as a new key does.
+    if (!saved && !env) restart("unchecked");
+  }
 
   async function read() {
+    await readTrial().catch(() => {
+      trial = null;
+    });
     const [row] = await deps.db.select().from(instanceSecrets).where(eq(instanceSecrets.name, NAME));
     readAt = now();
     if (!row) {
@@ -285,12 +350,17 @@ export function createJevKey(deps: {
   // Awaited by `ready()`; nobody else has to.
   initial.catch(() => {});
 
-  const snapshot = (): JevKeyView => ({
-    source: env ? "env" : saved ? "settings" : null,
-    via: env ? jevViaOf(env) : saved?.key ? jevViaOf(saved.key) : null,
-    hint: env ? env.slice(-4) : (saved?.hint ?? null),
-    state: !env && !saved ? "off" : state === "invalid" || state === "no_credit" ? state : "ok",
-  });
+  const snapshot = (): JevKeyView => {
+    const onTrial = !env && !saved && trialKey() !== null;
+    return {
+      source: env ? "env" : saved ? "settings" : onTrial ? "trial" : null,
+      via: env ? jevViaOf(env) : saved?.key ? jevViaOf(saved.key) : onTrial ? "relay" : null,
+      hint: env ? env.slice(-4) : (saved?.hint ?? null),
+      state: !env && !saved && !onTrial ? "off" : state === "invalid" || state === "no_credit" ? state : "ok",
+      trial: trialHold(),
+      trialOffered: Boolean(relayUrl) && !env && !trial,
+    };
+  };
 
   function report(s: JevState, retryAfterMs?: number, key?: string) {
     if (key !== undefined && key !== current()) return;
@@ -312,6 +382,7 @@ export function createJevKey(deps: {
     },
     usable: () => current() !== null && now() >= skipUntil,
     report,
+    relayUrl,
     async view() {
       await refresh();
       return snapshot();
@@ -351,6 +422,47 @@ export function createJevKey(deps: {
       saved = null;
       readAt = now();
       restart("off");
+      return snapshot();
+    },
+    async saveTrial(input, userId) {
+      if (!relayUrl) throw new ConflictError("Jev's courtesy week is off on this server.", "jev_trial_off");
+      const endsAt = new Date(input.endsAt);
+      const values = {
+        relayUrl,
+        token: JSON.stringify(await sealSecret(deps.keyWrapper, input.token, TRIAL_AAD)),
+        email: input.email,
+        endsAt,
+        updatedBy: userId,
+        updatedAt: new Date(),
+      };
+      await deps.db.transaction(async (tx) => {
+        await tx
+          .insert(instanceJevTrial)
+          .values({ id: 1, ...values })
+          .onConflictDoUpdate({ target: instanceJevTrial.id, set: values });
+        await auditEveryOrg(tx, NAME, { type: "person", id: userId }, "jev.trial_started", {
+          endsAt: values.endsAt.toISOString(),
+        });
+      });
+      trial = {
+        key: `${JEV_RELAY_KEY_PREFIX}${input.token}`,
+        email: input.email,
+        endsAt: endsAt.getTime(),
+        at: values.updatedAt.getTime(),
+      };
+      if (!saved && !env) restart("unchecked");
+      return snapshot();
+    },
+    async removeTrial(userId) {
+      await deps.db.transaction(async (tx) => {
+        const gone = await tx
+          .delete(instanceJevTrial)
+          .where(eq(instanceJevTrial.id, 1))
+          .returning({ id: instanceJevTrial.id });
+        if (gone.length) await auditEveryOrg(tx, NAME, { type: "person", id: userId }, "jev.trial_removed", {});
+      });
+      trial = null;
+      if (!saved && !env) restart("off");
       return snapshot();
     },
     async check() {

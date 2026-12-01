@@ -61,6 +61,7 @@ import type {
   InvitationWithStatus,
   InviteLink,
   IssuesView,
+  JevCourtesy,
   JevKey,
   JoinApproval,
   JoinClaim,
@@ -491,6 +492,8 @@ export interface FakeState {
   bugInviteToken?: string;
   /** `system.jev`: the installation's Jev key; unset = I'm not its owner on a self-hosted server (null). */
   jev?: JevKey;
+  /** DougBot's consent page: this account's courtesy week of Jev (null where the site doesn't run the relay). */
+  jevCourtesy?: JevCourtesy | null;
   /**
    * What TypeSafe says of a key `system.saveJev` checks: refused (422, nothing kept) or out of credit; else it works.
    * `rate_limited`: the server's limit answers the first try (429), and the next one goes through.
@@ -1722,6 +1725,22 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (!state.jev) throw new ApiError(404, "not_found", "Not found");
         state.jev = { ...state.jev, source: null, via: null, hint: null, state: "off" };
         return state.jev;
+      },
+      startJevTrial: async (redirect) => {
+        log("system.startJevTrial", redirect);
+        if (!state.jev?.trialOffered) throw new ApiError(404, "not_found", "Not found");
+        return { url: "https://dougbot.app/jev-cortesia?state=fake" };
+      },
+      stopJevTrial: async () => {
+        log("system.stopJevTrial");
+        if (!state.jev) throw new ApiError(404, "not_found", "Not found");
+        state.jev = { ...state.jev, source: null, via: null, state: "off", trial: null, trialOffered: true };
+        return state.jev;
+      },
+      jevCourtesy: async () => state.jevCourtesy ?? null,
+      grantJevCourtesy: async (input) => {
+        log("system.grantJevCourtesy", input);
+        return { redirect: `${new URL(input.return).origin}/api/app/jev/trial/callback?ticket=t&state=${input.state}` };
       },
       gifKey: async () => state.gifKey ?? null,
       saveGifKey: async (apiKey) => {

@@ -109,6 +109,8 @@ export async function createTestServer(
     emailArt?: EmailArt;
     /** Fake TypeSafe (checks of the Jev key). */
     jevFetch?: typeof fetch;
+    /** The Jev relay as the courtesy week's ticket trade reaches it (docs/adr/doug-0105-jev-courtesy-relay.md). */
+    jevRelayFetch?: typeof fetch;
     /** The bot check (`turnstileCheck`); absent or null = none, as without its keys. */
     humanCheck?: HumanCheck | null;
     /** The server's own file store's kind (`disk`, `postgres`, `s3`); it keeps files in memory either way. */
@@ -288,6 +290,7 @@ export async function createTestServer(
         router: engine.router,
         streams: engine.streams,
         jevKey: engine.jevKey,
+        jevRelayFetch: options.jevRelayFetch,
         gifKey,
         githubApp: engine.githubApp,
         speech: engine.speech,
