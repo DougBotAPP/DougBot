@@ -161,6 +161,7 @@ import type {
   IssueProjectRef,
   IssueStatus,
   IssuesView,
+  JevCourtesyAsk,
   JevKey,
   JevKeyInput,
   LiveVoice,
@@ -476,6 +477,25 @@ function useJevChange<T>(change: (api: ApiClient, input: T) => Promise<JevKey>, 
 export const useSaveJevKey = () => useJevChange((api, input: JevKeyInput) => api.system.saveJev(input), true);
 export const useCheckJevKey = () => useJevChange<void>((api) => api.system.checkJev());
 export const useRemoveJevKey = () => useJevChange<void>((api) => api.system.removeJev());
+/** Stops using DougBot's courtesy week here (docs/adr/doug-0105-jev-courtesy-relay.md). */
+export const useStopJevTrial = () => useJevChange<void>((api) => api.system.stopJevTrial());
+/** Starts the courtesy week: the browser then goes to DougBot's consent page. */
+export const useStartJevTrial = () => {
+  const api = useApi();
+  return useMutation({ mutationFn: (redirect: string) => api.system.startJevTrial(redirect) });
+};
+/** On DougBot's own site: this account's courtesy week. */
+export const useJevCourtesy = () => {
+  const api = useApi();
+  return useQuery({ queryKey: [...keys.jev, "courtesy"], queryFn: () => api.system.jevCourtesy() });
+};
+export const useGrantJevCourtesy = () => {
+  const api = useApi();
+  return useMutation({
+    mutationFn: (input: JevCourtesyAsk) => api.system.grantJevCourtesy(input),
+    meta: { silent: true },
+  });
+};
 
 /** The installation's GIPHY key (ADR 0091): `null` for everyone but its owner on a self-hosted server. */
 export const useGifKey = () => {

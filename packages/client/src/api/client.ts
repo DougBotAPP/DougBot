@@ -251,6 +251,8 @@ import type {
   IssueProjects,
   IssueStatus,
   IssuesView,
+  JevCourtesy,
+  JevCourtesyAsk,
   JevKey,
   JevKeyInput,
   JoinApproval,
@@ -546,6 +548,13 @@ export interface ApiClient {
     saveJev(input: JevKeyInput): Promise<JevKey>;
     checkJev(): Promise<JevKey>;
     removeJev(): Promise<JevKey>;
+    /** Starts the courtesy week: DougBot's consent page to send the browser to. */
+    startJevTrial(redirect: string): Promise<{ url: string }>;
+    stopJevTrial(): Promise<JevKey>;
+    /** On DougBot's own site: this account's week; null where the site doesn't run the relay. */
+    jevCourtesy(): Promise<JevCourtesy | null>;
+    /** On DougBot's own site: the week started (or handed over) for the installation that asked. */
+    grantJevCourtesy(input: JevCourtesyAsk): Promise<{ redirect: string }>;
     /** The GIPHY key (ADR 0091): `null` unless I am the installation's owner on a self-hosted server. */
     gifKey(): Promise<GifKey | null>;
     /** Checked with GIPHY first: `gif_key_invalid` (422) when it refuses, `gif_key_env` (409) with an env key. */

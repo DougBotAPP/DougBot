@@ -337,6 +337,8 @@ export function buildEngine(o: EngineOptions) {
     keyWrappers,
     envKey: config.TYPESAFE_API_KEY,
     fetch: o.jevFetch,
+    // DougBot's courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md): never through this server itself.
+    relayUrl: jevRelayOn(config) ? config.JEV_RELAY_URL : null,
   });
   // The small model that routes and judges on an organization's keys (ADR 0074): the deployment's own on a
   // Claude or an OpenAI key, the catalog's routing pick on the others.
@@ -1296,4 +1298,19 @@ function providedStorage(config: Config, host?: StorageHost): StorageDeps["provi
     region: config.STORAGE_HOST_REGION,
     host: host ?? createGarageStorageHost({ adminUrl: adminUrl as string, token: token as string }),
   };
+}
+
+/**
+ * Whether this installation may use DougBot's courtesy week of Jev (docs/adr/doug-0105-jev-courtesy-relay.md): the
+ * relay not turned off and not this server itself. A key of its own still wins on every call.
+ */
+export function jevRelayOn(
+  config: Pick<Config, "JEV_RELAY_URL" | "PUBLIC_URL">,
+): config is typeof config & { JEV_RELAY_URL: string } {
+  if (config.JEV_RELAY_URL === "off") return false;
+  try {
+    return new URL(config.JEV_RELAY_URL).host !== new URL(config.PUBLIC_URL).host;
+  } catch {
+    return false;
+  }
 }

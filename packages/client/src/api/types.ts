@@ -56,16 +56,36 @@ export interface ServerTelemetry {
 
 /** The installation's Jev key, for its pinned owner on a self-hosted server (`GET /api/app/jev`, ADR 0073). */
 export interface JevKey {
-  /** `env`: `TYPESAFE_API_KEY`, read-only here. `settings`: added in Settings. Null: none. */
-  source: "env" | "settings" | null;
-  /** Who the key is from: Jev called and paid through TypeSafe, or through OpenRouter. Null: no key. */
-  via: "typesafe" | "openrouter" | null;
+  /**
+   * `env`: `TYPESAFE_API_KEY`, read-only here. `settings`: added in Settings. `trial`: DougBot's courtesy week
+   * (docs/adr/doug-0105-jev-courtesy-relay.md), while no key is set. Null: none.
+   */
+  source: "env" | "settings" | "trial" | null;
+  /** Who the key is from: Jev called and paid through TypeSafe, OpenRouter, or DougBot's relay (the week). */
+  via: "typesafe" | "openrouter" | "relay" | null;
   /** The key's last 4 characters (the key itself is never returned). */
   hint: string | null;
   /** What its owner can fix: TypeSafe or OpenRouter refused the key, or its account is out of credit. Else `ok`. */
   state: "off" | "ok" | "invalid" | "no_credit";
   /** Jev's calls this month (UTC), every workspace together. */
   month: { decisions: number; costUsd: number };
+  /** The courtesy week, tied to a DougBot account; null when never started here. */
+  trial: { email: string; endsAt: string; ended: boolean } | null;
+  /** Whether the owner may start the courtesy week here. */
+  trialOffered: boolean;
+}
+
+/** A DougBot account's courtesy week of Jev, on DougBot's consent page (`GET /api/app/jev-relay/trial`). */
+export interface JevCourtesy {
+  trial: { startedAt: string; endsAt: string; ended: boolean; origin: string | null } | null;
+  days: number;
+}
+
+/** What DougBot's consent page sends back to the installation that asked. */
+export interface JevCourtesyAsk {
+  return: string;
+  state: string;
+  codeChallenge: string;
 }
 
 /** Jev's key to save: one pasted (TypeSafe's or OpenRouter's), or the workspace's own OpenRouter key. */
