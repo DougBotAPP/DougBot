@@ -23190,6 +23190,30 @@
     "files_other": "{{count}} bestanden",
     "next": "Volgende: {{when}}",
     "clientAsked": "De klant vroeg",
+    "history": {
+      "open": "Verzoek en geschiedenis",
+      "version": "Versie {{n}}",
+      "empty": "Er is nog niets gebeurd met dit bericht",
+      "failed": "De geschiedenis kon niet worden geopend",
+      "retry": "Opnieuw proberen",
+      "whole": "Het hele bericht",
+      "video": "Op {{at}} van de video",
+      "slide": "Dia {{n}}",
+      "slideAt": "Dia {{n}}, een gemarkeerde plek",
+      "approvedNote": "Goedgekeurd met een notitie",
+      "voicePending": "Spraakbericht wordt uitgeschreven",
+      "voiceFailed": "Spraakbericht zonder transcriptie",
+      "auto": "Vanzelf verstuurd: de klant markeerde het en drukte nooit op Versturen",
+      "events": {
+        "sent": "Ter goedkeuring verstuurd",
+        "seen": "Gezien door de klant",
+        "adjust_requested": "Wijziging gevraagd",
+        "new_version": "Nieuwe versie verstuurd",
+        "approved": "Goedgekeurd",
+        "scheduled": "Ingepland",
+        "published": "Gepubliceerd"
+      }
+    },
     "empty": {
       "clients": "Nog geen klanten in het portaal",
       "clientsText": "Een klant staat hier zodra het portaal er een heeft.",

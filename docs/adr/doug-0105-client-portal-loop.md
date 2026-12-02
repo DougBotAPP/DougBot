@@ -39,6 +39,13 @@ could stop at "I can't".
    general request with prints and links, approve, the caption, the versions with the team's note, the history),
    Calendário (read only), Postados (downloads of the final files) and its notices. The link stays the whole access
    (doug-0031 §4): no account, no password. The team's own name and mark sign it, never this product's.
+5. **The team reads all of it too, for the record.** Every post on the workspace's board opens "Pedido e histórico"
+   (`PostHistoryDialog`): each version, newest first, its events (sent, seen, a change asked, a new version with the
+   team's note, approved, scheduled, published) and every point the client sent, with where it is, its words, the
+   voice note to play, the prints and the links, read from `GET …/portal/clients/{client}/items/{itemId}/history`
+   (`teamPostHistory`) and `GET …/portal/notes/{noteId}/files/{fileId}` (`teamNoteFile`), for any member who reads the
+   workspace. A client's drafts stay theirs until sent and never show there. A request that went by itself after 20
+   minutes says so in words (`auto`).
 
 ## Consequences
 

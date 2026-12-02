@@ -23760,6 +23760,30 @@
     "files_other": "{{count}} fichiers",
     "next": "Prochain : {{when}}",
     "clientAsked": "Le client a demandé",
+    "history": {
+      "open": "Demande et historique",
+      "version": "Version {{n}}",
+      "empty": "Rien ne s'est encore passé sur cette publication",
+      "failed": "Impossible d'ouvrir l'historique",
+      "retry": "Réessayer",
+      "whole": "Toute la publication",
+      "video": "À {{at}} de la vidéo",
+      "slide": "Diapositive {{n}}",
+      "slideAt": "Diapositive {{n}}, un point marqué",
+      "approvedNote": "Approuvé avec une note",
+      "voicePending": "Transcription du message vocal",
+      "voiceFailed": "Message vocal sans transcription",
+      "auto": "Partie toute seule : le client l'a marquée sans appuyer sur Envoyer",
+      "events": {
+        "sent": "Envoyée pour approbation",
+        "seen": "Vue par le client",
+        "adjust_requested": "Modification demandée",
+        "new_version": "Nouvelle version envoyée",
+        "approved": "Approuvée",
+        "scheduled": "Programmée",
+        "published": "Publiée"
+      }
+    },
     "empty": {
       "clients": "Pas encore de clients sur le portail",
       "clientsText": "Un client s'affiche ici dès que le portail en a un.",

@@ -23768,6 +23768,30 @@
     "files_other": "{{count}} file",
     "next": "Prossimo: {{when}}",
     "clientAsked": "Il cliente ha chiesto",
+    "history": {
+      "open": "Richiesta e cronologia",
+      "version": "Versione {{n}}",
+      "empty": "Su questo post non è ancora successo nulla",
+      "failed": "Impossibile aprire la cronologia",
+      "retry": "Riprova",
+      "whole": "L'intero post",
+      "video": "A {{at}} del video",
+      "slide": "Slide {{n}}",
+      "slideAt": "Slide {{n}}, un punto segnato",
+      "approvedNote": "Approvato con una nota",
+      "voicePending": "Trascrizione del vocale in corso",
+      "voiceFailed": "Vocale senza trascrizione",
+      "auto": "Partita da sola: il cliente l'ha segnata e non ha premuto Invia",
+      "events": {
+        "sent": "Inviato per l'approvazione",
+        "seen": "Visto dal cliente",
+        "adjust_requested": "Modifica richiesta",
+        "new_version": "Nuova versione inviata",
+        "approved": "Approvato",
+        "scheduled": "Programmato",
+        "published": "Pubblicato"
+      }
+    },
     "empty": {
       "clients": "Ancora nessun cliente nel portale",
       "clientsText": "Un cliente compare qui non appena il portale ne ha uno.",

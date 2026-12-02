@@ -366,6 +366,7 @@ import type {
   PortalOverview,
   PortalPipeline,
   PortalPlan,
+  PortalPostHistory,
   PortalSendInput,
   PortalTaskRef,
   PortalWeek,
@@ -1965,6 +1966,10 @@ export interface ApiClient {
     pipeline(orgId: string): Promise<PortalPipeline>;
     /** Where a post's picture at this server's portal is read (`PortalPipelineEntry.picture`). Optional for fakes. */
     pictureUrl?(orgId: string, fileId: string): string;
+    /** What the client said on a post and its history, oldest first. Optional for fakes. */
+    history?(orgId: string, client: string, itemId: string): Promise<PortalPostHistory>;
+    /** Where a client's voice note (`voice`) or print on a note is played or opened. Optional for fakes. */
+    noteFileUrl?(orgId: string, noteId: string, fileId: string): string;
     /** Approved posts nobody scheduled yet, across every client, the longest waiting first. */
     toSchedule(orgId: string): Promise<{ items: PortalItem[] }>;
     /** Each card's task, to name it by its number and open it. */

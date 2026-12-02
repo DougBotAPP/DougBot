@@ -24364,6 +24364,30 @@
     "files_other": "{{count}} pliku",
     "next": "Następny: {{when}}",
     "clientAsked": "Klient poprosił",
+    "history": {
+      "open": "Prośba i historia",
+      "version": "Wersja {{n}}",
+      "empty": "Przy tym poście nic się jeszcze nie wydarzyło",
+      "failed": "Nie udało się otworzyć historii",
+      "retry": "Spróbuj ponownie",
+      "whole": "Cały post",
+      "video": "W {{at}} filmu",
+      "slide": "Slajd {{n}}",
+      "slideAt": "Slajd {{n}}, zaznaczone miejsce",
+      "approvedNote": "Zatwierdzono z notatką",
+      "voicePending": "Transkrypcja wiadomości głosowej",
+      "voiceFailed": "Wiadomość głosowa bez transkrypcji",
+      "auto": "Wysłano samo: klient zaznaczył i nie nacisnął Wyślij",
+      "events": {
+        "sent": "Wysłano do zatwierdzenia",
+        "seen": "Klient zobaczył",
+        "adjust_requested": "Poproszono o zmianę",
+        "new_version": "Wysłano nową wersję",
+        "approved": "Zatwierdzono",
+        "scheduled": "Zaplanowano",
+        "published": "Opublikowano"
+      }
+    },
     "empty": {
       "clients": "W portalu nie ma jeszcze klientów",
       "clientsText": "Klient pojawi się tutaj, gdy tylko portal będzie go miał.",

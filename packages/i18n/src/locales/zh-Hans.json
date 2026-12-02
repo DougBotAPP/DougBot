@@ -22519,6 +22519,30 @@
     "files_other": "{{count}} 个文件",
     "next": "下一条：{{when}}",
     "clientAsked": "客户的要求",
+    "history": {
+      "open": "请求与记录",
+      "version": "版本 {{n}}",
+      "empty": "这篇帖子还没有任何动态",
+      "failed": "无法打开记录",
+      "retry": "重试",
+      "whole": "整篇帖子",
+      "video": "视频的 {{at}} 处",
+      "slide": "第 {{n}} 张",
+      "slideAt": "第 {{n}} 张，标记的位置",
+      "approvedNote": "附留言批准",
+      "voicePending": "正在转写语音",
+      "voiceFailed": "语音没有转写",
+      "auto": "已自动发送：客户做了标记但没有点发送",
+      "events": {
+        "sent": "已发送审批",
+        "seen": "客户已查看",
+        "adjust_requested": "已要求修改",
+        "new_version": "已发送新版本",
+        "approved": "已批准",
+        "scheduled": "已排期",
+        "published": "已发布"
+      }
+    },
     "empty": {
       "clients": "门户里还没有客户",
       "clientsText": "门户里有了客户，就会显示在这里。",

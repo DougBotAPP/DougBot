@@ -55845,6 +55845,66 @@
   "portal.clientAsked": {
     "value": "The client asked"
   },
+  "portal.history.open": {
+    "value": "Request and history"
+  },
+  "portal.history.version": {
+    "value": "Version {{n}}"
+  },
+  "portal.history.empty": {
+    "value": "Nothing happened on this post yet"
+  },
+  "portal.history.failed": {
+    "value": "Couldn't open the history"
+  },
+  "portal.history.retry": {
+    "value": "Try again"
+  },
+  "portal.history.whole": {
+    "value": "The whole post"
+  },
+  "portal.history.video": {
+    "value": "At {{at}} of the video"
+  },
+  "portal.history.slide": {
+    "value": "Slide {{n}}"
+  },
+  "portal.history.slideAt": {
+    "value": "Slide {{n}}, a marked spot"
+  },
+  "portal.history.approvedNote": {
+    "value": "Approved with a note"
+  },
+  "portal.history.voicePending": {
+    "value": "Transcribing the voice note"
+  },
+  "portal.history.voiceFailed": {
+    "value": "Voice note without a transcription"
+  },
+  "portal.history.auto": {
+    "value": "Went by itself: the client marked it and never pressed Send"
+  },
+  "portal.history.events.sent": {
+    "value": "Sent for approval"
+  },
+  "portal.history.events.seen": {
+    "value": "Seen by the client"
+  },
+  "portal.history.events.adjust_requested": {
+    "value": "Change asked"
+  },
+  "portal.history.events.new_version": {
+    "value": "New version sent"
+  },
+  "portal.history.events.approved": {
+    "value": "Approved"
+  },
+  "portal.history.events.scheduled": {
+    "value": "Scheduled"
+  },
+  "portal.history.events.published": {
+    "value": "Published"
+  },
   "portal.empty.clients": {
     "value": "No clients at the portal yet"
   },

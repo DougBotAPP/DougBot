@@ -54,11 +54,11 @@ async function start() {
     for (const [key, value] of Object.entries(fields)) data.append(key, value);
     return t.app.request(`/p/api/${token}${path}`, { method: "POST", body: data });
   };
-  return { api, token, portal, page, post, form };
+  return { api, orgId, token, portal, page, post, form };
 }
 
 test("a client opens a post, marks two points as drafts, takes one back, sends the rest; the team reads every point", async () => {
-  const { portal, page, post, form, token } = await start();
+  const { api, orgId, portal, page, post, form, token } = await start();
   const a = await portal.upload("1.png", PNG);
   const b = await portal.upload("2.png", PNG);
   const job = await portal.send({
@@ -129,6 +129,27 @@ test("a client opens a post, marks two points as drafts, takes one back, sends t
   expect(
     (await t.app.request(`/p/api/${token}/marks/${printed?.id}/files/${printed?.attachments[0]?.id}`)).status,
   ).toBe(200);
+  // The team reads the whole request and the post's history, and opens the print, from the workspace's board.
+  const history = (await (await api(`/portal/clients/padaria-aurora/items/${id}/history`)).json()) as {
+    notes: { id: string; page: number | null; text: string; links: string[]; attachments: { id: string }[] }[];
+    events: { kind: string; by: string | null }[];
+  };
+  expect(history.notes.map((n) => [n.page, n.text, n.links, n.attachments.length])).toEqual([
+    [1, "Título maior", ["https://exemplo.com/ref"], 1],
+    [2, "Trocar a foto", [], 0],
+  ]);
+  expect(history.events.map((e) => e.kind)).toContain("adjust_requested");
+  const print = await api(`/portal/notes/${history.notes[0]?.id}/files/${history.notes[0]?.attachments[0]?.id}`);
+  expect(print.status).toBe(200);
+  expect(print.headers.get("content-security-policy")).toBe("sandbox");
+  expect((await api(`/portal/notes/${history.notes[0]?.id}/files/voice`)).status).toBe(404);
+  expect((await api(`/portal/clients/padaria-aurora/items/${crypto.randomUUID()}/history`)).status).toBe(404);
+  // Someone outside the workspace reads none of it.
+  const stranger = browser(t);
+  await signUp(stranger, "stranger@example.com");
+  expect(
+    (await stranger(`/api/app/organizations/${orgId}/portal/clients/padaria-aurora/items/${id}/history`)).status,
+  ).toBe(403);
 });
 
 test("the team's new version carries its note to the client, who is told, compares and approves", async () => {
@@ -185,7 +206,7 @@ test("a client may approve while its change is being made; a published carousel 
 });
 
 test("marks a client forgot to send go by themselves after twenty minutes", async () => {
-  const { portal, page, form } = await start();
+  const { api, portal, page, form } = await start();
   const a = await portal.upload("1.png", PNG);
   const job = await portal.send({ client: "padaria-aurora", type: "image", files: [a], title: "Post", caption: "x" });
   const id = job.item as string;
@@ -195,4 +216,9 @@ test("marks a client forgot to send go by themselves after twenty minutes", asyn
   const now = await page();
   expect(now.posts[0]?.status).toBe("adjust_requested");
   expect(now.posts[0]?.history.find((h) => h.kind === "adjust_requested")?.text).toBe("auto");
+  // The team reads that it went by itself, in words, never the marker.
+  const { events } = (await (await api(`/portal/clients/padaria-aurora/items/${id}/history`)).json()) as {
+    events: { kind: string; text: string | null; auto: boolean }[];
+  };
+  expect(events.find((e) => e.kind === "adjust_requested")).toMatchObject({ text: null, auto: true });
 });

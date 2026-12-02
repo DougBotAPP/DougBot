@@ -22326,6 +22326,30 @@
     "files_other": "파일 {{count}}개",
     "next": "다음: {{when}}",
     "clientAsked": "클라이언트 요청",
+    "history": {
+      "open": "요청과 기록",
+      "version": "버전 {{n}}",
+      "empty": "이 게시물에는 아직 아무 일도 없었습니다",
+      "failed": "기록을 열 수 없습니다",
+      "retry": "다시 시도",
+      "whole": "게시물 전체",
+      "video": "영상의 {{at}}",
+      "slide": "슬라이드 {{n}}",
+      "slideAt": "슬라이드 {{n}}, 표시한 위치",
+      "approvedNote": "메모와 함께 승인",
+      "voicePending": "음성 메시지를 받아쓰는 중",
+      "voiceFailed": "받아쓰기 없는 음성 메시지",
+      "auto": "자동으로 전송됨: 고객이 표시만 하고 보내기를 누르지 않았습니다",
+      "events": {
+        "sent": "승인 요청 보냄",
+        "seen": "고객이 확인함",
+        "adjust_requested": "수정 요청",
+        "new_version": "새 버전 보냄",
+        "approved": "승인됨",
+        "scheduled": "예약됨",
+        "published": "게시됨"
+      }
+    },
     "empty": {
       "clients": "포털에 아직 클라이언트가 없어요",
       "clientsText": "포털에 클라이언트가 생기면 여기에 표시돼요.",

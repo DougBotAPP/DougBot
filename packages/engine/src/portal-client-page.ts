@@ -827,3 +827,123 @@ export async function clientDownload(deps: { db: Database; blobs: BlobStore }, r
     body: zip(entries, { store: () => true }),
   };
 }
+
+/** One thing the client said on a post, as the team reads it in the post's history (doug-0105 §4, team side). */
+export interface TeamPostNote {
+  id: string;
+  version: number;
+  kind: "approve" | "adjust" | null;
+  by: string | null;
+  at: string;
+  /** Where: a second of the video, or a slide and a spot (0 to 1); all null for the whole post. */
+  atSeconds: number | null;
+  page: number | null;
+  x: number | null;
+  y: number | null;
+  /** The client's words, a voice note's transcription included. Outside text. */
+  text: string;
+  voice: { seconds: number; wave: number[]; transcription: PortalNoteVoice["transcription"] } | null;
+  attachments: { id: string; name: string; contentType: string; size: number }[];
+  links: string[];
+}
+
+/** A line of the post's history: sent, seen, a change asked, a new version, approved, scheduled, published. */
+export interface TeamPostEvent {
+  id: string;
+  kind: PortalEventKind;
+  version: number;
+  /** The client's contact for what the client did; null for the team. */
+  by: string | null;
+  /** A new version's note, the team's words. */
+  text: string | null;
+  /** A change the client marked and never sent, sent by itself after `PORTAL_DRAFT_SEND_MS`. */
+  auto: boolean;
+  at: string;
+}
+
+/**
+ * Everything the client said on a post and everything that happened to it, oldest first, for the team's board: each
+ * version's points with their words, voice notes, prints and links, and the history. A client's drafts stay theirs
+ * until sent, so they are never read here. Null when the workspace has no such post.
+ */
+export async function teamPostHistory(
+  db: Database,
+  orgId: string,
+  client: string,
+  postId: string,
+): Promise<{ notes: TeamPostNote[]; events: TeamPostEvent[] } | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(postId)) return null;
+  const [post] = await db
+    .select({ id: portalPosts.id })
+    .from(portalPosts)
+    .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.id, postId), eq(portalPosts.client, client)));
+  if (!post) return null;
+  const [notes, events] = await Promise.all([
+    db
+      .select()
+      .from(portalPostNotes)
+      .where(
+        and(eq(portalPostNotes.orgId, orgId), eq(portalPostNotes.postId, post.id), eq(portalPostNotes.draft, false)),
+      )
+      .orderBy(asc(portalPostNotes.at)),
+    db
+      .select()
+      .from(portalPostEvents)
+      .where(and(eq(portalPostEvents.orgId, orgId), eq(portalPostEvents.postId, post.id)))
+      .orderBy(asc(portalPostEvents.at)),
+  ]);
+  return {
+    notes: notes.map((n) => ({
+      id: n.id,
+      version: n.version,
+      kind: n.kind ?? null,
+      by: n.by,
+      at: n.at.toISOString(),
+      atSeconds: n.atSeconds,
+      page: n.page,
+      x: n.x,
+      y: n.y,
+      text: n.text,
+      voice: n.voice ? { seconds: n.voice.seconds, wave: n.voice.wave, transcription: n.voice.transcription } : null,
+      attachments: n.attachments.map((a) => ({ id: a.id, name: a.name, contentType: a.contentType, size: a.size })),
+      // Older notes kept their links in `files`.
+      links: [...new Set([...n.links, ...n.files])],
+    })),
+    events: events.map((e) => {
+      // `sendClientMarks` marks a request that went by itself with the word "auto" (sendForgottenMarks).
+      const auto = e.kind === "adjust_requested" && e.text === "auto";
+      return {
+        id: e.id,
+        kind: e.kind,
+        version: e.version,
+        by: e.by,
+        text: auto ? null : e.text,
+        auto,
+        at: e.at.toISOString(),
+      };
+    }),
+  };
+}
+
+/** A voice note (`fileId` "voice") or a print the client sent on a post, for the workspace's members. Never a draft. */
+export async function teamNoteFile(
+  deps: { db: Database; blobs: BlobStore },
+  orgId: string,
+  noteId: string,
+  fileId: string,
+) {
+  if (!/^[0-9a-f-]{36}$/i.test(noteId)) return null;
+  const [note] = await deps.db
+    .select({ voice: portalPostNotes.voice, attachments: portalPostNotes.attachments })
+    .from(portalPostNotes)
+    .where(and(eq(portalPostNotes.orgId, orgId), eq(portalPostNotes.id, noteId), eq(portalPostNotes.draft, false)));
+  if (!note) return null;
+  const file =
+    fileId === "voice" && note.voice
+      ? { key: note.voice.key, contentType: note.voice.contentType, name: "voice" }
+      : note.attachments.find((a) => a.id === fileId);
+  if (!file) return null;
+  const object = await deps.blobs.get(file.key);
+  if (!object) return null;
+  return { name: file.name, contentType: file.contentType, body: object.body };
+}
