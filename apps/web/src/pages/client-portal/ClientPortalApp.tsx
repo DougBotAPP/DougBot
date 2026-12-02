@@ -374,7 +374,14 @@ function PostCard({ ctx, post, onOpen }: { ctx: Ctx; post: ClientPost; onOpen: (
     <Card as="article" className="cp-card ac-card--interactive">
       <button type="button" className="cp-card__hit" onClick={onOpen} aria-label={w.reviewThis(post.title)} />
       <div className="cp-card__cover">
-        {cover && <img src={cover} alt="" loading="lazy" />}
+        {cover ? (
+          <img src={cover} alt="" loading="lazy" />
+        ) : (
+          media[0]?.kind === "video" && (
+            // A reel with no cover shows its own first second, as Instagram's grid would.
+            <video src={`${ctx.files.media(media[0].id)}#t=1`} preload="metadata" muted playsInline aria-hidden />
+          )
+        )}
         <span className="cp-type">
           <Icon name={TYPE_ICON[post.type]} size={14} />
           {w.typeOne[post.type]}
