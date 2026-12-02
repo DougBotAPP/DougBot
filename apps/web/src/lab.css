@@ -1768,3 +1768,9 @@ html[data-shape="lab"] .agp {
 html[data-shape="lab"] .agp--panel {
   --agp-bar: var(--lab-pane);
 }
+
+/* The profile's face is large and its bot smaller than its box: the presence dot by the bot, not past the box. */
+[data-theme] .lab-prof__head .ac-avatar--bot > .ac-avatar__badge {
+  right: 4%;
+  bottom: 4%;
+}

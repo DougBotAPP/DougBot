@@ -3636,7 +3636,17 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   display: inline-flex;
   align-items: center;
 }
-.vd-inl__faces > .ac-avatar + .ac-avatar {
+.vd-inl__face {
+  all: unset;
+  position: relative;
+  display: inline-flex;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.vd-inl__face:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+.vd-inl__faces > * + * {
   margin-inline-start: -6px;
 }
 /* The face is the sign here, at the messages' own face size (24, `--name-face` in a DM): its presence dot is the
