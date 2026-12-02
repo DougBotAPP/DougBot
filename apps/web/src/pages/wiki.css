@@ -577,7 +577,7 @@ html:not([data-pointer]) .wiki-read:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px 10px 10px 3px;
+  border-radius: 10px;
   background: var(--raised);
   box-shadow: var(--e1);
   color: var(--ink2);

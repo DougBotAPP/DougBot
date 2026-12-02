@@ -1757,10 +1757,6 @@ button.vd-fold {
   [data-theme] .shell__main--chat .channel__composer {
     padding-bottom: 20px;
   }
-  /* The working line right over the composer. */
-  [data-theme] .shell__main--chat .vd-inl-list {
-    padding-inline: 12px;
-  }
 }
 /* A message's time at its end shows when the pointer rests on it or it has focus, as the mock's clean lines (a name
    over a message keeps its time: "Rosa · Design · 09:19", "Você · 09:12"). Screen readers still read it. */
@@ -3572,27 +3568,66 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   color: var(--vd-ink-3);
 }
 
-/* What an agent is doing, under the last message (ChannelPage.tsx `InlineWorkLine`, the mock's "Montando a planilha"):
-   a small turning ring in the lime, the step in the ink's second tone, "ver" opening the agent's pane. In line with the
-   messages' words (past the face's column). */
+/* What an agent is doing, right over the composer (ChannelPage.tsx `InlineWorkLine`): a small glass pill as wide as its
+   words, its edge on the composer's and 8 over it. The face is 24 in a 32 pill, as far from its end as from its top (4);
+   "ver" is a pill inside, 4 from the other end. */
 .vd-inl-slot:empty {
   display: none;
 }
 .vd-inl-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  /* Right over the composer, from its words' edge (the box's 16 and its "+"). */
-  padding: 0 16px 6px;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 0 8px;
 }
 .vd-inl {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
+  min-height: 34px;
+  max-width: 100%;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--vd-edge);
+  border-radius: 17px;
+  background: var(--vd-pane-sheen), var(--vd-pane);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(190%);
+  box-shadow: var(--vd-chip-shadow);
   font-size: 12.5px;
   line-height: 16px;
-  color: var(--vd-ink-3);
+  color: var(--vd-ink-2);
+  animation: vd-inl-in var(--dur-base) var(--out);
+}
+.vd-inl:has(> .vd-inl__see) {
+  padding-inline-end: 4px;
+}
+.vd-inl--ask,
+.vd-inl:not(:has(> .vd-inl__faces)) {
+  padding-inline-start: 12px;
+}
+.vd-inl > [aria-hidden="true"]:has(+ .vd-inl__see) {
+  display: none;
+}
+@keyframes vd-inl-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vd-inl {
+    animation: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .vd-inl {
+    background: var(--vd-card);
+  }
 }
 /* The faces of who is at work, in place of the dots (docs/adr/doug-0083-bot-alive.md): each the avatar kit's, alive in
    its run's state, its eyes saying thinking, working or asking. Several overlap a little. */
@@ -3650,21 +3685,28 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 }
 .vd-inl__see {
   all: unset;
+  box-sizing: border-box;
+  position: relative;
   flex: none;
-  color: var(--vd-ink-2);
-  text-decoration: underline;
-  text-decoration-color: var(--vd-hair);
-  text-underline-offset: 3px;
-  text-transform: lowercase;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--vd-pill);
+  color: var(--vd-ink);
+  font-weight: 600;
+  line-height: 24px;
   cursor: pointer;
+  transition: background-color var(--dur-fast) var(--out);
+}
+.vd-inl__see::first-letter {
+  text-transform: uppercase;
 }
 .vd-inl__see:hover {
-  color: var(--vd-ink);
+  background: var(--vd-chosen);
 }
 .vd-inl__see:focus-visible {
   outline: 2px solid var(--vd-accent);
   outline-offset: 2px;
-  border-radius: 4px;
 }
 @keyframes vd-inl-turn {
   to {
@@ -4180,12 +4222,6 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
     flex: 1 1 auto;
     justify-content: center;
   }
-  [data-theme] .vd-inl > .vd-inl__see {
-    margin-left: auto;
-  }
-  [data-theme] .vd-inl > [aria-hidden="true"]:has(+ .vd-inl__see) {
-    display: none;
-  }
   [data-theme] .ac-msg:not(.ac-msg--own) .ac-msg__stamp {
     display: none;
   }
@@ -4292,13 +4328,10 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
     min-height: 44px;
     margin-block: -10px;
   }
-  [data-theme] .vd-inl__see {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
-    margin: -11px -12px;
+  [data-theme] .vd-inl__see::after {
+    content: "";
+    position: absolute;
+    inset: -10px -4px;
   }
   /* A switch on Ajustes' rows (Modo Dev's): the 36×20 track drawn in its content box, a 44 px box around it. */
   [data-theme] .vd-menu__row .ac-switch:not(:disabled) {
@@ -4306,21 +4339,6 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
     padding: 12px 4px;
     margin: -12px -4px;
     background-clip: content-box;
-  }
-}
-
-/*
- * A phone: the working line ("Montando a planilha · 3 de 4 · ver") right under the agent's last
- * message, as the mock's, not a row's height below it: no margin over its slot, and the list pulled up into the
- * message's own bottom padding, as on a desk.
- */
-@media (max-width: 760px) {
-  [data-theme] .shell__main--chat .vd-inl-slot {
-    margin-top: 0;
-  }
-  [data-theme] .shell__main--chat .vd-inl-list {
-    margin-top: -10px;
-    padding-top: 0;
   }
 }
 
@@ -4653,7 +4671,7 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
    drawer, a composer may be sticky) keeps it. */
 /* (The phone's rules sit in a cascade layer, which any rule here outranks whatever its weight: so the sidebar is
    positioned only at a desk's width, where it is a panel; on the phone it is the fixed drawer, positioned already.) */
-:where([data-theme] .shell__pages, .vd-glass) {
+:where([data-theme] .shell__pages, [data-theme] .ac-composer, .vd-glass) {
   position: relative;
 }
 @media (min-width: 761px) {
