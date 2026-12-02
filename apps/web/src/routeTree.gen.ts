@@ -33,7 +33,6 @@ import { Route as DesktopHandoverRouteImport } from './routes/desktop.handover'
 import { Route as DesktopSignInRouteImport } from './routes/desktop.sign-in'
 import { Route as DesktopSignedInRouteImport } from './routes/desktop.signed-in'
 import { Route as DevGalleryRouteImport } from './routes/dev.gallery'
-import { Route as DevPortalClienteRouteImport } from './routes/dev.portal-cliente'
 import { Route as DocsIndexRouteImport } from './routes/docs.index'
 import { Route as DocsSlugRouteImport } from './routes/docs.$slug'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
@@ -206,11 +205,6 @@ const DesktopSignedInRoute = DesktopSignedInRouteImport.update({
 const DevGalleryRoute = DevGalleryRouteImport.update({
   id: '/dev/gallery',
   path: '/dev/gallery',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DevPortalClienteRoute = DevPortalClienteRouteImport.update({
-  id: '/dev/portal-cliente',
-  path: '/dev/portal-cliente',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocsIndexRoute = DocsIndexRouteImport.update({
@@ -513,7 +507,6 @@ export interface FileRoutesByFullPath {
   '/desktop/sign-in': typeof DesktopSignInRoute
   '/desktop/signed-in': typeof DesktopSignedInRoute
   '/dev/gallery': typeof DevGalleryRoute
-  '/dev/portal-cliente': typeof DevPortalClienteRoute
   '/docs/$slug': typeof DocsSlugRoute
   '/invite/$token': typeof InviteTokenRoute
   '/org/$orgId': typeof OrgOrgIdRouteWithChildren
@@ -593,7 +586,6 @@ export interface FileRoutesByTo {
   '/desktop/sign-in': typeof DesktopSignInRoute
   '/desktop/signed-in': typeof DesktopSignedInRoute
   '/dev/gallery': typeof DevGalleryRoute
-  '/dev/portal-cliente': typeof DevPortalClienteRoute
   '/docs/$slug': typeof DocsSlugRoute
   '/invite/$token': typeof InviteTokenRoute
   '/p/$token': typeof PTokenRoute
@@ -673,7 +665,6 @@ export interface FileRoutesById {
   '/desktop/sign-in': typeof DesktopSignInRoute
   '/desktop/signed-in': typeof DesktopSignedInRoute
   '/dev/gallery': typeof DevGalleryRoute
-  '/dev/portal-cliente': typeof DevPortalClienteRoute
   '/docs/$slug': typeof DocsSlugRoute
   '/invite/$token': typeof InviteTokenRoute
   '/org/$orgId': typeof OrgOrgIdRouteWithChildren
@@ -755,7 +746,6 @@ export interface FileRouteTypes {
     | '/desktop/sign-in'
     | '/desktop/signed-in'
     | '/dev/gallery'
-    | '/dev/portal-cliente'
     | '/docs/$slug'
     | '/invite/$token'
     | '/org/$orgId'
@@ -835,7 +825,6 @@ export interface FileRouteTypes {
     | '/desktop/sign-in'
     | '/desktop/signed-in'
     | '/dev/gallery'
-    | '/dev/portal-cliente'
     | '/docs/$slug'
     | '/invite/$token'
     | '/p/$token'
@@ -914,7 +903,6 @@ export interface FileRouteTypes {
     | '/desktop/sign-in'
     | '/desktop/signed-in'
     | '/dev/gallery'
-    | '/dev/portal-cliente'
     | '/docs/$slug'
     | '/invite/$token'
     | '/org/$orgId'
@@ -995,7 +983,6 @@ export interface RootRouteChildren {
   DesktopSignInRoute: typeof DesktopSignInRoute
   DesktopSignedInRoute: typeof DesktopSignedInRoute
   DevGalleryRoute: typeof DevGalleryRoute
-  DevPortalClienteRoute: typeof DevPortalClienteRoute
   DocsSlugRoute: typeof DocsSlugRoute
   InviteTokenRoute: typeof InviteTokenRoute
   OrgOrgIdRoute: typeof OrgOrgIdRouteWithChildren
@@ -1172,13 +1159,6 @@ declare module '@tanstack/react-router' {
       path: '/dev/gallery'
       fullPath: '/dev/gallery'
       preLoaderRoute: typeof DevGalleryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/dev/portal-cliente': {
-      id: '/dev/portal-cliente'
-      path: '/dev/portal-cliente'
-      fullPath: '/dev/portal-cliente'
-      preLoaderRoute: typeof DevPortalClienteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/docs/': {
@@ -1688,7 +1668,6 @@ const rootRouteChildren: RootRouteChildren = {
   DesktopSignInRoute: DesktopSignInRoute,
   DesktopSignedInRoute: DesktopSignedInRoute,
   DevGalleryRoute: DevGalleryRoute,
-  DevPortalClienteRoute: DevPortalClienteRoute,
   DocsSlugRoute: DocsSlugRoute,
   InviteTokenRoute: InviteTokenRoute,
   OrgOrgIdRoute: OrgOrgIdRouteWithChildren,
