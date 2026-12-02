@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { brainProfileLaunch, claudeBrainArgs } from "../../runner/brain";
 import {
   cliSpawn,
+  commandMissing,
   envValue,
   findOnWindowsPath,
   npmNativeLauncher,
@@ -301,4 +302,29 @@ test("npm's launcher for a Node script starts node with the script, no cmd.exe b
 test("a % on cmd.exe's line stays text (the lab's %%cd:~,%)", () => {
   const run = windowsShellLine("C:\\t\\tool.bat", ["%PATH%"]);
   expect(run.args.at(-1)).toBe('""C:\\t\\tool.bat" "%%cd:~,%PATH%%cd:~,%""');
+});
+
+test("cmd.exe's \"not recognized\" counts as missing in the person's own language, even with its accents garbled", () => {
+  // Portuguese Windows: the message wraps in two lines and CP850's "ã" and "é" arrive as U+FFFD through UTF-8.
+  const pt = {
+    status: 1,
+    stdout: "",
+    stderr:
+      "'codex' n\uFFFDo \uFFFD reconhecido como um comando interno\r\nou externo, um programa oper\uFFFDvel ou um arquivo em lotes.\r\n",
+  };
+  expect(commandMissing(pt, "win32")).toBe(true);
+  expect(
+    commandMissing({ ...pt, stderr: pt.stderr.replaceAll("\uFFFD", (_, i) => (i % 2 ? "\u00e9" : "\u00e3")) }, "win32"),
+  ).toBe(true);
+  for (const stderr of [
+    "'codex' is not recognized as an internal or external command,\r\noperable program or batch file.",
+    "'codex' no se reconoce como un comando interno o externo,\r\nprograma o archivo por lotes ejecutable.",
+    '"codex" n\u2019est pas reconnu en tant que commande interne\r\nou externe.',
+    'Der Befehl "codex" ist entweder falsch geschrieben oder wird nicht als interner oder externer Befehl erkannt.',
+  ])
+    expect(commandMissing({ status: 1, stdout: "", stderr }, "win32")).toBe(true);
+  // A CLI that ran and failed, or the same words off Windows, is not "missing".
+  expect(commandMissing({ status: 1, stdout: "", stderr: "Error: token expired" }, "win32")).toBe(false);
+  expect(commandMissing(pt, "linux")).toBe(false);
+  expect(commandMissing({ status: 0, stdout: "", stderr: pt.stderr }, "win32")).toBe(false);
 });

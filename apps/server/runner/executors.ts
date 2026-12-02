@@ -40,16 +40,40 @@ type Run = ExecutorRun;
 const NOT_FOUND_EXITS = new Set([126, 127, 9009]);
 
 /**
+ * cmd.exe's "is not recognized as an internal or external command" in the languages Windows ships it in: the shell
+ * answers in the person's own, so an English-only match read a Portuguese PC's "não é reconhecido como um comando
+ * interno ou externo" as a CLI that is there and won't start. The words are matched without accents because the
+ * console's code page (CP850) reaches us as UTF-8, where "não" and "é" turn into replacement characters.
+ */
+const NOT_RECOGNIZED = [
+  /is not recognized as an internal or external command/i, // en
+  /n.o . reconhecido como um comando interno/i, // pt
+  /no se reconoce como un comando interno o externo/i, // es
+  /n.est pas reconnu en tant que commande interne/i, // fr
+  /wird nicht als interner oder externer Befehl/i, // de
+  /non . riconosciuto come comando interno o esterno/i, // it
+  /is niet herkend als een interne of externe opdracht/i, // nl
+  /nie jest rozpoznawana jako polecenie wewn/i, // pl
+  /nu este recunoscut ca/i, // ro
+];
+
+/** cmd.exe's own "not found" line, whatever language Windows speaks (the message wraps, so the lines are joined). */
+export const shellNotRecognized = (stderr: string) => {
+  const text = stderr.replace(/\s+/g, " ");
+  return NOT_RECOGNIZED.some((re) => re.test(text));
+};
+
+/**
  * Only a binary that isn't there is missing: not found, or a shell saying so (Windows runs CLIs through cmd.exe, an
  * npm shim whose `node` is gone exits 127). A timeout or a crash (a busy machine, a CLI mid-update) says nothing
  * about what is installed, so the last good look stands.
  */
-const missing = (r: RunResult) =>
+export const commandMissing = (r: RunResult, platform: NodeJS.Platform = process.platform) =>
   (r.error as { code?: unknown } | undefined)?.code === "ENOENT" ||
   (r.status !== null && NOT_FOUND_EXITS.has(r.status)) ||
-  (process.platform === "win32" &&
-    r.status !== 0 &&
-    /is not recognized as an internal or external command/i.test(r.stderr ?? ""));
+  (platform === "win32" && r.status !== 0 && shellNotRecognized(`${r.stderr ?? ""}\n${r.stdout}`));
+
+const missing = (r: RunResult) => commandMissing(r);
 
 export const isExecutable = (file: string) => {
   try {
@@ -68,7 +92,7 @@ export const isExecutable = (file: string) => {
 export function resolveCommand(
   command: string,
   pathList = process.env.PATH ?? "",
-  sharedBin = process.env[SHARED_BIN_ENV],
+  sharedBin = process.env[SHARED_BIN_ENV] ?? process.env.AGENTES_SHARED_BIN,
 ): string {
   if (process.platform === "win32" || command.includes("/")) return command;
   const picked = command === "codex" ? pickedCodex() : undefined;
@@ -625,7 +649,7 @@ export function newerVersion(a: string, b: string): boolean {
 export function codexCandidates(
   pathList = process.env.PATH ?? "",
   platform: NodeJS.Platform = process.platform,
-  sharedBin = process.env[SHARED_BIN_ENV],
+  sharedBin = process.env[SHARED_BIN_ENV] ?? process.env.AGENTES_SHARED_BIN,
 ): string[] {
   if (platform === "win32") return [];
   const dirs = [...pathList.split(delimiter), ...usualDirs()].filter((d) => isAbsolute(d) && d !== sharedBin);
