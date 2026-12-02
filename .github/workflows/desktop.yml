@@ -238,7 +238,8 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - run: bun install --frozen-lockfile
+      # Install both arm64 and x64 darwin optional deps so @koromix/koffi-darwin-x64 sits alongside arm64 in the universal app.
+      - run: bun install --frozen-lockfile --cpu="*"
 
       # Signing and notarization (Developer ID .p12 + App Store Connect API key) are optional (ADR 0036 §10): with all
       # six Apple secrets the app is signed and notarized by electron-builder; with none, it is ad-hoc signed and the
@@ -384,6 +385,8 @@ jobs:
           test -s "$RES/web/index.html"
           test -s "$RES/icons/tray/idle.png"
           test -s "$RES/app.asar"
+          test -s "$RES/app.asar.unpacked/node_modules/@koromix/koffi-darwin-arm64/darwin_arm64/koffi.node"
+          test -s "$RES/app.asar.unpacked/node_modules/@koromix/koffi-darwin-x64/darwin_x64/koffi.node"
           # The Mac's own words for the system's dialogs, one folder per language.
           test -s "$RES/pt-BR.lproj/InfoPlist.strings"
           if [ "$APPLE" != "true" ]; then

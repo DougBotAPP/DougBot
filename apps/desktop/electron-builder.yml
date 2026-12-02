@@ -66,6 +66,9 @@ mac:
   entitlementsInherit: build/Entitlements.plist
   icon: build/icons/app-icon.png
   darkModeSupport: true
+  # koffi ships one single-arch .node per CPU under @koromix/koffi-darwin-{arm64,x64}; both sit side by side in
+  # both slices of the universal build and koffi loads the one matching process.arch at runtime.
+  x64ArchFiles: "**/node_modules/@koromix/koffi-darwin-*/**/koffi.node"
   # Each language's usage descriptions (`InfoPlist.strings`) go to the bundle's Resources, where the Mac reads them.
   extraResources:
     - from: resources/binaries
