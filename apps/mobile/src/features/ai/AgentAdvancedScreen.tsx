@@ -7,6 +7,7 @@ import {
   advancedSummary,
   effortOf,
   isAdvancedDefault,
+  modelSetsEffort,
   SPEEDS,
   viewSpeedFits,
 } from "@dougbot/client/lib/brain-advanced";
@@ -146,7 +147,7 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
           <Note icon="x">{t("common.loadFailed")}</Note>
         ) : (
           <>
-            {kind || view.brain === "model" ? (
+            {(kind || view.brain === "model") && !modelSetsEffort(view.brain, view.effectiveModel) ? (
               <View style={styles.gap}>
                 <GroupedList>
                   {autoModel ? (

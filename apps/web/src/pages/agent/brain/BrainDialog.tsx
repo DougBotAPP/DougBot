@@ -12,6 +12,7 @@ import {
   effortLevelsOf,
   effortTextOf,
   isAdvancedDefault,
+  modelSetsEffort,
 } from "@dougbot/client/lib/brain-advanced";
 import { brainModelLine, brainPickText } from "@dougbot/client/lib/brain-picker";
 import { contextSize } from "@dougbot/client/lib/context-limits";
@@ -943,25 +944,30 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
       );
       return (
         <div className="bd-lines">
-          {line(
-            "effort",
-            t("agentPage.work.brain.effort"),
-            autoModel ? t("brain.auto.label") : t(`agentPage.work.brain.efforts.${m.effort ?? "none"}`),
-            autoModel ? (
-              // "Automático" picks the effort too: said where the ramp would be.
-              <p className="bd-fold__hint">{t("agentPage.work.brain.effortText.auto")}</p>
-            ) : (
-              <EffortPixels
-                label={t("agentPage.work.brain.effort")}
-                value={m.effort}
-                onValueChange={(e) => setMore({ ...m, effort: e })}
-                color={draft.look.color}
-                steps={effortLevelsOf(s.kind).map((e) => ({ value: e, label: t(`agentPage.work.brain.efforts.${e}`) }))}
-                hint={(e) => t(`agentPage.work.brain.effortText.${effortTextOf(s.kind, e)}`)}
-                unset={t("agentPage.work.brain.efforts.none")}
-              />
-            ),
-          )}
+          {/* A model whose name says its effort takes no other: no line for it. */}
+          {!modelSetsEffort(s.kind, s.modelNow) &&
+            line(
+              "effort",
+              t("agentPage.work.brain.effort"),
+              autoModel ? t("brain.auto.label") : t(`agentPage.work.brain.efforts.${m.effort ?? "none"}`),
+              autoModel ? (
+                // "Automático" picks the effort too: said where the ramp would be.
+                <p className="bd-fold__hint">{t("agentPage.work.brain.effortText.auto")}</p>
+              ) : (
+                <EffortPixels
+                  label={t("agentPage.work.brain.effort")}
+                  value={m.effort}
+                  onValueChange={(e) => setMore({ ...m, effort: e })}
+                  color={draft.look.color}
+                  steps={effortLevelsOf(s.kind).map((e) => ({
+                    value: e,
+                    label: t(`agentPage.work.brain.efforts.${e}`),
+                  }))}
+                  hint={(e) => t(`agentPage.work.brain.effortText.${effortTextOf(s.kind, e)}`)}
+                  unset={t("agentPage.work.brain.efforts.none")}
+                />
+              ),
+            )}
           {s.speedOn &&
             line(
               "speed",

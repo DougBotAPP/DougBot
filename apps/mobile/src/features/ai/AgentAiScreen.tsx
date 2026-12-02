@@ -9,7 +9,7 @@ import {
 } from "@dougbot/client/lib/ai-accounts";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { brainLine, thinksWith } from "@dougbot/client/lib/brain";
-import { advancedContents, viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
+import { advancedContents, modelSetsEffort, viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
 import { computerNameOf } from "@dougbot/client/lib/computer";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { aiChoiceOf, planOfKind } from "@dougbot/client/lib/no-ai";
@@ -22,11 +22,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import {
-  Glass,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
@@ -34,7 +33,6 @@ import {
   ProviderLogo,
   Text,
   useReducedMotion,
-  useTheme,
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -361,59 +359,20 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
   );
 }
 
-/** How far the dock travels to leave the screen, past its own height. */
-const DOCK_OUT = 28;
-const DOCK_SPRING = { stiffness: 240, damping: 26, mass: 1 };
-
-/**
- * The effort, floating over the model list in the thumb's reach, whatever is scrolled under it. It slides away with
- * "Automático", which picks the effort too.
- */
-function EffortDock({
-  agentId,
-  scope,
-  shown,
-  onHeight,
-}: {
-  agentId: string;
-  scope?: BrainScope;
-  shown: boolean;
-  onHeight: (h: number) => void;
-}) {
-  const { colors, shadows } = useTheme();
-  const reduced = useReducedMotion();
-  const insets = useSafeAreaInsets();
+/** The effort of the model checked, right under it. "Automático" picks the effort too, and has none. */
+function ModelEffort({ agentId, scope, view }: { agentId: string; scope?: BrainScope; view: AgentBrain }) {
   const dir = useDirectory();
-  const { orgId } = useOrg();
-  const view = useAgentBrain(orgId, agentId, true, false, scope).data;
-  const effort = useEffortChoice(agentId, view ? advancedOf(view).effort : undefined, scope);
-  const out = useSharedValue(shown ? 0 : 1);
-  const height = useSharedValue(0);
-  useEffect(() => {
-    out.value = reduced ? (shown ? 0 : 1) : withSpring(shown ? 0 : 1, DOCK_SPRING);
-  }, [shown, reduced, out]);
-  const slid = useAnimatedStyle(() => ({
-    transform: [{ translateY: out.value * (height.value + insets.bottom + DOCK_OUT) }],
-  }));
+  const reduced = useReducedMotion();
+  const effort = useEffortChoice(agentId, advancedOf(view).effort, scope);
   return (
-    <Animated.View
-      pointerEvents={shown ? "auto" : "none"}
-      accessibilityElementsHidden={!shown}
-      importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
-      onLayout={(e) => {
-        height.value = e.nativeEvent.layout.height;
-        onHeight(e.nativeEvent.layout.height);
-      }}
-      style={[styles.dock, { bottom: insets.bottom + 8, boxShadow: shadows.e2 }, slid]}
-    >
-      <Glass liquid intensity={70} style={[styles.dockGlass, { borderColor: colors.line2 }]}>
-        <EffortRamp
-          value={effort.value}
-          onChange={effort.change}
-          color={agentLook(dir.agentById.get(agentId)).color}
-          disabled={view?.canEdit !== true}
-        />
-      </Glass>
+    <Animated.View entering={reduced ? undefined : FadeIn.duration(180)} style={styles.effort}>
+      <EffortRamp
+        value={effort.value}
+        onChange={effort.change}
+        color={agentLook(dir.agentById.get(agentId)).color}
+        kind={view.brain}
+        disabled={!view.canEdit}
+      />
     </Animated.View>
   );
 }
@@ -441,13 +400,12 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
   const mark = (plan && view?.accounts.find((a) => a.id === view.account)?.provider) || (view?.brain ?? "");
   const hasModels = view !== undefined && view.brain !== "model";
   const fixed = hasModels && !isAuto(view.effectiveModel);
-  const [dock, setDock] = useState(0);
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>
       <PushedHeader title={t("agentPage.work.brain.planModel")} solid={false} grouped />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 + (fixed ? dock : 0) }]}
+        contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
       >
         {brain.isPending ? (
           <ActivityIndicator color={c.muted} style={styles.loading} />
@@ -459,26 +417,30 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
               {s.maker ? <GroupedHeader>{providerLabel(s.maker)}</GroupedHeader> : null}
               <GroupedList>
                 {s.rows.map((r) => (
-                  <GroupedRow
-                    key={r.value}
-                    label={r.label}
-                    {...(r.sub ? { sub: r.sub } : {})}
-                    {...(r.note ? { hint: { name: t("common.about", { label: r.label }), text: r.note } } : {})}
-                    {...(isAuto(r.value)
-                      ? { icon: "sparkle" as const }
-                      : { leading: <ProviderLogo id={r.maker ?? mark} size="sm" /> })}
-                    checked={r.checked}
-                    disabled={busy || !view.canEdit}
-                    onPress={() => {
-                      if (r.checked) return;
-                      const ai = aiChoiceOf(view);
-                      const done = t("agentPage.work.saved.brain", {
-                        ...g,
-                        brain: ai === "key" ? r.label : thinksWith(t, ai, r.label),
-                      });
-                      void save(modelInput(r.value, view), done);
-                    }}
-                  />
+                  <View key={r.value}>
+                    <GroupedRow
+                      label={r.label}
+                      {...(r.sub ? { sub: r.sub } : {})}
+                      {...(r.note ? { hint: { name: t("common.about", { label: r.label }), text: r.note } } : {})}
+                      {...(isAuto(r.value)
+                        ? { icon: "sparkle" as const }
+                        : { leading: <ProviderLogo id={r.maker ?? mark} size="sm" /> })}
+                      checked={r.checked}
+                      disabled={busy || !view.canEdit}
+                      onPress={() => {
+                        if (r.checked) return;
+                        const ai = aiChoiceOf(view);
+                        const done = t("agentPage.work.saved.brain", {
+                          ...g,
+                          brain: ai === "key" ? r.label : thinksWith(t, ai, r.label),
+                        });
+                        void save(modelInput(r.value, view), done);
+                      }}
+                    />
+                    {r.checked && fixed && !modelSetsEffort(view.brain, r.value) ? (
+                      <ModelEffort agentId={agentId} scope={scope} view={view} />
+                    ) : null}
+                  </View>
                 ))}
               </GroupedList>
             </Fragment>
@@ -486,7 +448,6 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
         )}
         {view && freeHint ? <Note icon="info">{freeHint}</Note> : null}
       </ScrollView>
-      {hasModels ? <EffortDock agentId={agentId} scope={scope} shown={fixed} onHeight={setDock} /> : null}
     </View>
   );
 }
@@ -500,13 +461,5 @@ const styles = StyleSheet.create({
   meter: { paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
   // A list without a header keeps a header's room above it.
   advanced: { marginTop: 20 },
-  dock: { position: "absolute", left: 10, right: 10, borderRadius: 28 },
-  dockGlass: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-    borderRadius: 28,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
+  effort: { paddingHorizontal: 14, paddingTop: 4, paddingBottom: 12 },
 });
