@@ -15926,6 +15926,7 @@ export const en = {
       send_for_approval: "Send for approval",
       send_new_version: "Send the new version",
       delete_portal_post: "Delete the post from the portal",
+      edit_portal_post: "Change the post at the portal",
       schedule_post: "Schedule post",
 
       // GitHub and GitLab: repositories, code, branches

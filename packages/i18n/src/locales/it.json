@@ -15755,6 +15755,7 @@
       "send_for_approval": "Invia per approvazione",
       "send_new_version": "Invia la nuova versione",
       "delete_portal_post": "Elimina il post dal portale",
+      "edit_portal_post": "Modifica il post nel portale",
       "schedule_post": "Programma post",
       "git_clone": "Clona repository",
       "create_repository": "Crea repository",

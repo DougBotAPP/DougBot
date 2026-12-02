@@ -376,6 +376,8 @@ export interface ApprovalPortal {
    */
   newVersion(client: string, item: string, input: PortalVersion): Promise<PortalJob>;
   editItem(client: string, item: string, edit: PortalItemEdit, by?: string): Promise<void>;
+  /** Puts (or changes) the cover of a reel already at the portal (`file`: an `upload` id). Same post, same version. */
+  setCover(client: string, item: string, file: string, by?: string): Promise<void>;
   /**
    * Takes a sent post off the portal: the client no longer sees it, nor its files and notes. Only before it is
    * released to the publishing service: a released, scheduled or published post is refused (409).
@@ -884,6 +886,12 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
       if (edit.editor !== undefined) json.editor = edit.editor;
       await request(`/itens/${encodeURIComponent(client)}/${encodeURIComponent(item)}/editar`, { json });
     },
+    setCover: async (client, item, file, by) => {
+      await request(`/itens/${encodeURIComponent(client)}/${encodeURIComponent(item)}/capa`, {
+        json: { arquivo: file, por: by },
+        timeoutMs: 180_000,
+      });
+    },
     scheduleItem: async (client, item, when, by) => {
       await request(`/itens/${encodeURIComponent(client)}/${encodeURIComponent(item)}/agendar`, {
         json: { agendado_para: when, por: by },
@@ -916,6 +924,7 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
   const uploads = new Map<string, { name: string; bytes: Uint8Array }>();
   const sends: (PortalSend & { names: string[] })[] = [];
   const edits: { client: string; item: string; edit: PortalItemEdit; by?: string }[] = [];
+  const covers: { client: string; item: string; name: string; by?: string }[] = [];
   const scheduled: { client: string; item: string; when: string; by?: string }[] = [];
   const versions: (PortalVersion & { client: string; item: string; names: string[] })[] = [];
   let failure: ApprovalPortalError | null = null;
@@ -1224,6 +1233,13 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
       if (edit.status !== undefined) found.status = edit.status;
       if (edit.editor !== undefined) found.editor = edit.editor;
     },
+    setCover: async (client, item, file, by) => {
+      check();
+      const found = items.find((i) => i.client === client && i.id === item);
+      if (!found) throw new ApprovalPortalError(404, "item not found");
+      covers.push({ client, item, name: uploads.get(file)?.name ?? "?", by });
+      found.missing = found.missing.filter((m) => m !== "cover");
+    },
     scheduleItem: async (client, item, when, by) => {
       check();
       const found = items.find((i) => i.client === client && i.id === item);
@@ -1247,6 +1263,7 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
   };
   const keys = new Map<string, string>();
   return Object.assign(portal, {
+    covers,
     sends,
     edits,
     scheduled,

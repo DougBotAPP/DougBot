@@ -683,6 +683,7 @@ export const PORTAL_CARD_TOOL = "portal_card";
 export const SEND_FOR_APPROVAL_TOOL = "send_for_approval";
 export const SEND_NEW_VERSION_TOOL = "send_new_version";
 export const DELETE_PORTAL_POST_TOOL = "delete_portal_post";
+export const EDIT_PORTAL_POST_TOOL = "edit_portal_post";
 
 export interface PortalToolDeps {
   /** null: this server has no approval portal, and the tools aren't listed. */
@@ -1566,6 +1567,78 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
   };
 }
 
+/** What an agent changes on a post already with the client, without a new version (doug-0110): words and a cover. */
+function editPostTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition {
+  return {
+    name: EDIT_PORTAL_POST_TOOL,
+    description:
+      "Change the caption, the title or the cover of a post already at the client's approval portal, when a person of the team asks: same post, same link, same version. Their request is the go-ahead. The cover (`cover_artifact_id`, a reel only) must be approved in Review. Only before the client approves: an approved, scheduled or published post is refused. Slides or the video itself: `send_new_version`. Needs no password, key or browser.",
+    scope: "",
+    external: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        client: { type: "string", maxLength: 64, description: "The client's id, as `portal_board` lists it." },
+        item: { type: "string", maxLength: 80, description: "The post's id at the portal." },
+        caption: { type: "string", maxLength: 5000, description: "The whole caption, as it should read." },
+        title: { type: "string", minLength: 1, maxLength: 120 },
+        cover_artifact_id: { type: "string", minLength: 36, maxLength: 36 },
+      },
+      required: ["client", "item"],
+      additionalProperties: false,
+    },
+    describe: (input) => ({ title: `Change ${str(input.client)}'s post ${str(input.item)} at the portal` }),
+    async execute(input, ctx) {
+      try {
+        const client = str(input.client);
+        const item = str(input.item);
+        const coverId = str(input.cover_artifact_id);
+        const words = {
+          ...(input.caption !== undefined ? { caption: str(input.caption) } : {}),
+          ...(input.title !== undefined ? { title: str(input.title) } : {}),
+        };
+        if (!coverId && Object.keys(words).length === 0) {
+          throw new ValidationError("Nothing to change: give a caption, a title or a cover");
+        }
+        const post = (await portal.items()).find((i) => i.client === client && i.id === item);
+        if (!post) throw new ValidationError(`No post ${item} of ${client} at the portal`);
+        if (!["approval", "adjusting"].includes(portalColumnOf(post)) || post.released) {
+          throw new ValidationError(`The client already decided on this post (${post.status}): a person changes it`);
+        }
+        const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
+        const done: string[] = [];
+        if (coverId) {
+          if (post.type !== "reel") throw new ValidationError("Only a reel has a cover");
+          const gate = await reviewGate(ctx.db as Database, ctx.orgId, { artifactIds: [], coverArtifactId: coverId });
+          if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
+          const read = agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId, deps.videoCopies);
+          const file = await read(coverId);
+          if (!/\.(png|jpe?g|webp)$/i.test(file.name)) throw new ValidationError("A cover is a .png, .jpg or .webp");
+          await portal.setCover(client, item, await uploadPortalFile(portal, file), by);
+          done.push("cover");
+        }
+        if (Object.keys(words).length) {
+          try {
+            await portal.editItem(client, item, words, by);
+          } catch (error) {
+            // The cover is up already: saying only "refused" would send it again.
+            const said = failed(error);
+            return done.length
+              ? { ...said, content: `The cover was changed, but not the words. ${said.content}` }
+              : said;
+          }
+          done.push(...Object.keys(words));
+        }
+        return {
+          content: `Changed the ${done.join(" and ")} of "${post.title}" (item ${item}).${post.link ? ` Link: ${post.link}` : ""}`,
+        };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
 /** Takes a sent post off the client's portal, when a person asked (doug-0110). Its card always stays (doug-0065). */
 function deletePostTool(portal: ApprovalPortal): ToolDefinition {
   return {
@@ -1954,6 +2027,7 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
         planTool(portal),
         sendTool(deps, portal),
         versionTool(deps, portal),
+        editPostTool(deps, portal),
         deletePostTool(portal),
         // The clients of the installation's own portal, and their links: only where this server keeps one.
         ...(deps.clients ? [clientsTool(deps), clientFileTool(deps)] : []),

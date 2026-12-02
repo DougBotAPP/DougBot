@@ -15665,6 +15665,7 @@
       "send_for_approval": "Enviar a aprobación",
       "send_new_version": "Enviar la nueva versión",
       "delete_portal_post": "Eliminar la publicación del portal",
+      "edit_portal_post": "Cambiar la publicación en el portal",
       "schedule_post": "Programar publicación",
       "git_clone": "Clonar repositorio",
       "create_repository": "Crear repositorio",

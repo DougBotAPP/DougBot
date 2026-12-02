@@ -15165,6 +15165,7 @@
       "send_for_approval": "Onaya gönder",
       "send_new_version": "Yeni sürümü gönder",
       "delete_portal_post": "Gönderiyi portaldan sil",
+      "edit_portal_post": "Portaldaki gönderiyi değiştir",
       "schedule_post": "Gönderiyi zamanla",
       "git_clone": "Depoyu klonla",
       "create_repository": "Depo oluştur",

@@ -16258,6 +16258,7 @@
       "send_for_approval": "Wyślij do zatwierdzenia",
       "send_new_version": "Wyślij nową wersję",
       "delete_portal_post": "Usuń post z portalu",
+      "edit_portal_post": "Zmień post w portalu",
       "schedule_post": "Zaplanuj post",
       "git_clone": "Sklonuj repozytorium",
       "create_repository": "Utwórz repozytorium",

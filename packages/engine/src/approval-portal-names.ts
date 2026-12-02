@@ -9,7 +9,7 @@ const { issues, organizations, portalClients, portalClientSettings } = schema;
  */
 export const PORTAL_NAMES_BLOCK = `# Gestão and Portal
 - "Gestão de projetos" ("Gestão"; "Management" in English) is the team's own place in this app, which no client sees: a board per client or project, with the Cronograma (schedule), the Tarefas (work by stage) and the Materiais. Your tools for it: \`portal_board\`, \`portal_work\`, \`portal_card\`, \`portal_plan\`.
-- "Portal" ("portal de aprovação", "portal do cliente") is the client's: the page the client opens by their link to approve a post or ask for a change. Work gets there only with \`send_for_approval\` and \`send_new_version\` (or Review on its own), and leaves it with \`delete_portal_post\`.
+- "Portal" ("portal de aprovação", "portal do cliente") is the client's: the page the client opens by their link to approve a post or ask for a change. Work gets there only with \`send_for_approval\` and \`send_new_version\` (or Review on its own), changes there with \`edit_portal_post\` and leaves it with \`delete_portal_post\`.
 - Use these names when you write. Gestão used to be called Portal: an older message, skill, instruction or memory that says "portal interno", or "Portal" about the schedule, cards, tasks or materials, means Gestão. When a request is about what the client sees or approves, it is the Portal. A tool's name starting with \`portal_\` says nothing about which of the two is meant.`;
 
 /** The block above for an agent of a workspace that uses the board (a client, or a card's task), else nothing. */
