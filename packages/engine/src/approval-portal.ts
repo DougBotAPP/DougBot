@@ -37,7 +37,7 @@ import {
   type ReviewsOf,
 } from "./approval-portal-plan";
 import { type CardReview, cardReviews } from "./approval-portal-reviews";
-import { portalHere, syncPortalTaskForItem } from "./approval-portal-tasks";
+import { cancelPortalTask, portalHere, syncPortalTaskForItem } from "./approval-portal-tasks";
 import {
   type ArtifactActor,
   type ArtifactDeps,
@@ -740,11 +740,16 @@ const cardFileRefs = (card: Pick<BoardCard, "files" | "review">) => {
 const filesInline = (files: { id: string; name: string }[]) =>
   files.length ? `, files: ${files.map((f) => `"${f.name}" (artifact ${f.id})`).join(", ")}` : "";
 
+/** What the client sees of a post: its version and how many files, so a change is checked without opening the page. */
+const sizeOf = (item: PortalItem) =>
+  `version ${item.version}, ${item.files} ${item.type === "carousel" ? (item.files === 1 ? "slide" : "slides") : item.files === 1 ? "file" : "files"}`;
+
 const itemLine = (item: PortalItem, linked?: { cardId: string; files: { id: string; name: string }[] }) =>
   `- [${item.status}] ${item.type} "${item.title}" (item ${item.id}${linked ? `, card ${linked.cardId}` : ""})` +
   (item.scheduledFor ? `, date ${item.scheduledFor}` : "") +
   (item.missing.length ? `, missing: ${item.missing.join(", ")}` : "") +
   (item.released ? ", already released for scheduling" : "") +
+  `, ${sizeOf(item)}` +
   (linked ? filesInline(linked.files) : "") +
   // The post's address is read here, so no agent builds one or asks another for it.
   (item.link ? `, at the portal: ${item.link}` : "") +
@@ -862,7 +867,7 @@ async function readPortalCard(portal: ApprovalPortal, ctx: ToolContext, ref: str
   const lines = [
     `Card "${title}" (${type}, card ${card?.id ?? clean}, client ${client}, stage: ${stage}${archived ? ", archived/deleted" : ""})`,
     item
-      ? `Portal item: ${item.id} [${item.status}]${item.link ? ` — ${item.link}` : ""}`
+      ? `Portal item: ${item.id} [${item.status}], ${sizeOf(item)}${item.link ? ` — ${item.link}` : ""}`
       : card?.item
         ? `Portal item: ${card.item}`
         : "",
@@ -1639,12 +1644,54 @@ function editPostTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinit
   };
 }
 
+/**
+ * What a deleted post leaves on the board (doug-0110). A card of the schedule never leaves it (doug-0065): it goes back
+ * to production, where its work is. A card the server made only to stand for the post (in no list, with nothing of its
+ * own) has nothing left to say, and would read as work to do: it goes, kept in the archive, with its task canceled.
+ */
+async function settleCardsOfDeleted(portal: ApprovalPortal, ctx: ToolContext, tied: PortalCard[], by: string) {
+  let kept = 0;
+  let missed = 0;
+  const db = ctx.db as Database | undefined;
+  // For the person who asked, as the app's own delete is.
+  const actor = by.startsWith("agent:")
+    ? ({ type: "agent", agentId: ctx.agentId, channelId: ctx.channelId } as const)
+    : ({ type: "person", userId: by } as const);
+  for (const card of tied) {
+    const standIn =
+      !card.list &&
+      card.files.length === 0 &&
+      !card.description &&
+      !card.note &&
+      card.checklist.length === 0 &&
+      card.comments.length === 0 &&
+      card.members.length === 0;
+    try {
+      if (standIn) {
+        // The task first: while it is open, a card that vanished is made again (doug-0065).
+        if (db) await cancelPortalTask({ db }, actor, ctx.orgId, card.id);
+        await safeDeleteCard(db, portal, ctx.orgId, card.id, by);
+      } else {
+        await portal.updateCard(card.id, { state: "doing" }, by);
+        if (db) await syncPortalTaskForItem({ db }, portal, ctx.orgId, { cardId: card.id });
+        kept += 1;
+      }
+    } catch {
+      missed += 1;
+    }
+  }
+  return (
+    (kept ? " Its card stays on the schedule, in production." : "") +
+    (missed ? " Its card could not be updated: check it on the board." : "")
+  );
+}
+
 /** Takes a sent post off the client's portal, when a person asked (doug-0110). Its card always stays (doug-0065). */
 function deletePostTool(portal: ApprovalPortal): ToolDefinition {
   return {
     name: DELETE_PORTAL_POST_TOOL,
     description:
-      "Take a post off the client's approval portal: a repeated or wrong one a person of the team asked to delete. Their request is the go-ahead: don't ask again, and never ask anyone for a password, key or browser sign-in for it. Read both posts with `portal_board` first when one of two stays, and delete only the one they named. The card on the schedule stays, with its files. A post already released, scheduled or published is refused. Never on your own judgment.",
+      "Take a post off the client's approval portal: a repeated or wrong one a person of the team asked to delete. Their request is the go-ahead: don't ask again, and never ask anyone for a password, key or browser sign-in for it. Read both posts with `portal_board` first when one of two stays, and delete only the one they named. Its card on the schedule stays, with its files, back in production. A post already released, scheduled or published is refused. Never on your own judgment.",
     scope: "",
     external: true,
     inputSchema: {
@@ -1668,10 +1715,11 @@ function deletePostTool(portal: ApprovalPortal): ToolDefinition {
             `This post is already ${post.status === "approved" ? "released" : post.status}: only a person takes it down`,
           );
         }
-        await portal.deleteItem(client, item, (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`);
-        return {
-          content: `Deleted "${post.title}" (item ${item}) from ${client}'s portal. Its card stays on the schedule.`,
-        };
+        const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
+        const tied = (await portal.cards(client).catch(() => [] as PortalCard[])).filter((c) => c.item === item);
+        await portal.deleteItem(client, item, by);
+        const left = await settleCardsOfDeleted(portal, ctx, tied, by);
+        return { content: `Deleted "${post.title}" (item ${item}) from ${client}'s portal.${left}` };
       } catch (error) {
         return failed(error);
       }

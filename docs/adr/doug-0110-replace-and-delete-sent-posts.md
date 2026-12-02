@@ -25,3 +25,6 @@ a carousel or remove a repeated one, agents sent a second post, then asked peopl
    `setCover`; the bridge answers `POST /v1/itens/<client>/<item>/capa`). A cover passes the review gate.
 7. A contained runner sends a file in paced pieces (`inPieces`, `apps/server/runner/push.ts`): pasta drops a large body
    written at once. The server puts no idle limit on that upload.
+8. After a delete, a schedule card goes back to production. A card made only to stand for the post (no list, nothing of
+   its own) is archived and its task canceled. `portal_board` says each post's version and file count, and the bridge's
+   `ultima_nota` is the client's alone.
