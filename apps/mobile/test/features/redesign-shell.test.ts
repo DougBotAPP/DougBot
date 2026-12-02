@@ -48,12 +48,12 @@ describe("the five places (rule 3)", () => {
     const t = await translator("pt-BR");
     const items = placeItems(t, { chats: 0, portal: 2, decisions: 3, review: 0, tools: 0 }, true);
     expect(items.map((i) => i.badge)).toEqual([undefined, "2", "3", undefined, undefined]);
-    expect(items.map((i) => i.label)).toEqual(["Conversas", "Portal", "Decisões", "Revisão", "Ferramentas"]);
+    expect(items.map((i) => i.label)).toEqual(["Conversas", "Gestão", "Decisões", "Revisão", "Ferramentas"]);
     expect(items[2]?.a11y).toBe("3 esperando");
     // Without the portal the tab stays (it says "Em breve"), never with a dot or a count, whatever was counted.
     const off = placeItems(t, { chats: 0, portal: 2, decisions: 0, review: 0, tools: 0 }, false);
     expect(off.map((i) => i.key)).toEqual(["(chats)", "portal", "activity", "reviews", "tools"]);
-    expect(off[1]).toEqual({ key: "portal", label: "Portal" });
+    expect(off[1]).toEqual({ key: "portal", label: "Gestão" });
   });
 
   test("Portal without the approval portal: 'Em breve' in one glass card, no data, nothing to press", async () => {
@@ -71,8 +71,8 @@ describe("the five places (rule 3)", () => {
       const t = await translator(lang);
       expect(t("mobile.vidro.board.portal.soonLine")).toBe(
         lang === "pt-BR"
-          ? "Aqui você vai aprovar posts e vídeos com seus clientes, por um link só deles."
-          : "Here you'll approve posts and videos with your clients, through a link of their own.",
+          ? "Aqui você vai organizar o trabalho de cada cliente e projeto: cronograma, tarefas e materiais."
+          : "Here you'll organize the work of each client and project: schedule, tasks and materials.",
       );
       expect(t("mobile.vidro.board.portal.soon")).toBe(lang === "pt-BR" ? "Em breve" : "Coming soon");
     }

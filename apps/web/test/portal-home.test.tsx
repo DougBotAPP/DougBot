@@ -76,6 +76,21 @@ describe("the portal's clients, as glass cards", () => {
     expect(within(main()).queryByRole("region", { name: "Agora" })).toBeNull();
   });
 
+  test("Novo makes a project: its board opens, and it is on the list as a project", async () => {
+    const app = await go();
+    const button = within(main()).getByRole("button", { name: "Novo cliente ou projeto" });
+    button.focus();
+    await act(async () => fireEvent.keyDown(button, { key: "Enter" }));
+    await settle(4);
+    await click(within(document.body).getByRole("menuitem", { name: "Novo projeto" }));
+    const dialog = within(document.body).getByRole("dialog");
+    await act(async () => fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Site Novo" } }));
+    await click(within(dialog).getByRole("button", { name: "Criar" }));
+    await settle(8);
+    expect(app.router.state.location.href).toContain("client=site-novo");
+    expect(main().querySelector("h1")?.textContent).toContain("Site Novo");
+  });
+
   test("the chips count the clients, the replies and what is scheduled; the latest reply opens its card", async () => {
     await go();
     expect(chip(/^Clientes · 5$/).getAttribute("aria-pressed")).toBe("true");

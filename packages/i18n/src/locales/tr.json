@@ -2620,7 +2620,7 @@
     "summary_one": "{{people}} üye · {{agents}} ajan",
     "summary_other": "{{people}} üye · {{agents}} ajan",
     "waiting": "Sizi bekliyor",
-    "portal": "Portal",
+    "portal": "Yönetim",
     "media": "Medya",
     "approvals": "İzin istekleri",
     "proposals": "İyileştirme önerileri",
@@ -13749,7 +13749,7 @@
     "proposals": "Öneriler",
     "tasks": "Görevler",
     "review": "İnceleme",
-    "portal": "Portal"
+    "portal": "Yönetim"
   },
   "blocks": {
     "send": "Gönder",
@@ -22872,7 +22872,7 @@
         "approved": "Onaylandı"
       }
     },
-    "title": "Portal",
+    "title": "Proje yönetimi",
     "subtitle": "Müşterilerinizin onayladıkları, müşteri bazında",
     "overview": "Genel bakış",
     "board": "Pano",
@@ -24979,7 +24979,7 @@
       "add": "Çalışma alanı ekleyin veya başka bir hesapla giriş yapın"
     },
     "header": {
-      "portal": "Müşteri portalı",
+      "portal": "Yönetim",
       "plan": "Takvim",
       "search": "Bu konuşmada ara",
       "materials": "Materyaller",
@@ -24993,7 +24993,7 @@
       "group": "Grupla konuşun"
     },
     "conversations": "Sohbetler",
-    "portal": "Portal",
+    "portal": "Yönetim",
     "decisions": "Kararlar",
     "review": "İnceleme",
     "tools": "Araçlar",
@@ -25221,7 +25221,7 @@
         "changes": "Değişiklikler",
         "working": "Ekip şu an",
         "agenda": "Bugünün ajandası",
-        "portal": "Portal",
+        "portal": "Yönetim",
         "review": "İnceleme",
         "deliveries": "Haftanın teslimleri",
         "aiUsage": "Yapay zekâ kullanımı",

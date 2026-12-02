@@ -198,6 +198,7 @@ import type {
   PortalJob,
   PortalLabelColor,
   PortalListKind,
+  PortalMadeAs,
   PortalOverview,
   PortalPlan,
   PortalSendInput,
@@ -8857,6 +8858,25 @@ export function useSetPortalClientMode(orgId: string) {
       if (context?.before) qc.setQueryData(keys.portalOverview(orgId), context.before);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.portalOverview(orgId) }),
+  });
+}
+
+/** Makes a client or a project in Gestão de projetos (docs/adr/doug-0111-project-management-name.md). */
+export function useMakePortalClient(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (input: { name: string; as: PortalMadeAs }) => {
+      const make = portalOf(api).makeClient;
+      if (!make) throw new ApiError(404, "portal.off", "This server has no approval portal");
+      return make(orgId, input);
+    },
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: keys.portalOverview(orgId) }),
+        qc.invalidateQueries({ queryKey: ["portal-clients", orgId] }),
+      ]),
   });
 }
 

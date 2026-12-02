@@ -109,6 +109,7 @@ test("the overview counts each client's columns and the board puts every post in
       logo: string | null;
       name: string | null;
       mode: string;
+      madeAs: string | null;
     }[];
   };
   // The client with open work first; what is posted isn't open.
@@ -120,6 +121,7 @@ test("the overview counts each client's columns and the board puts every post in
     next: "2026-12-01T10:00:00-03:00",
     color: null,
     logo: null,
+    madeAs: null,
     name: null,
     mode: "schedule",
   });
@@ -769,6 +771,18 @@ test("a client's name and hiding are the team's: kept here, audited, out of ever
   const overview = async () => (await (await api("/portal")).json()) as Overview;
   expect((await overview()).clients.map((c) => c.name)).toEqual([null, null]);
 
+  // A project made here shows at once, with nothing made at the portal.
+  const made = await api("/portal/clients", { method: "POST", json: { name: "Site Novo", as: "project" } });
+  expect(await made.json()).toEqual({ client: "site-novo", name: "Site Novo" });
+  expect((await overview()).clients.find((c) => c.client === "site-novo")).toMatchObject({
+    name: "Site Novo",
+    mode: "production",
+    madeAs: "project",
+  });
+  expect(await portal.cards("site-novo")).toEqual([]);
+  expect((await api("/portal/clients", { method: "POST", json: { name: " ", as: "client" } })).status).toBe(400);
+  await api("/portal/clients/site-novo/hidden", { method: "PUT", json: { hidden: true } });
+
   // A name, tidied; empty goes back to the slug's; too long is refused.
   const named = await api("/portal/clients/acme/name", { method: "PUT", json: { name: "  ACME   Corp " } });
   expect(await named.json()).toEqual({ name: "ACME Corp" });
@@ -781,7 +795,10 @@ test("a client's name and hiding are the team's: kept here, audited, out of ever
   );
   const hiddenNow = await overview();
   expect(hiddenNow.clients.map((c) => c.client)).toEqual(["acme"]);
-  expect(hiddenNow.hidden).toEqual([{ client: "teste-ajustes", name: null }]);
+  expect(hiddenNow.hidden).toEqual([
+    { client: "site-novo", name: "Site Novo" },
+    { client: "teste-ajustes", name: null },
+  ]);
   const pipeline = (await (await api("/portal/pipeline")).json()) as { entries: { client: string }[] };
   expect(pipeline.entries.every((e) => e.client === "acme")).toBe(true);
   const toSchedule = (await (await api("/portal/to-schedule")).json()) as { items: { client: string }[] };

@@ -1430,6 +1430,7 @@
       "mineClear": "Vous êtes à jour",
       "clearToday": "Rien en cours, en retard ou prévu aujourd'hui.",
       "clearWeek": "Rien en cours, en retard ou prévu cette semaine.",
+      "inReviewGroup": "En révision ({{count}})",
       "working_one": "{{count}} au travail",
       "working_many": "{{count}} au travail",
       "working_other": "{{count}} au travail",
@@ -1455,8 +1456,7 @@
       "more_many": "+{{count}} en file d'attente",
       "more_other": "+{{count}} en file d'attente",
       "blocked": "Bloquée",
-      "lateOn": "En retard depuis {{date}}",
-      "inReviewGroup": "En révision ({{count}})"
+      "lateOn": "En retard depuis {{date}}"
     },
     "loadFailed": "Impossible de charger les tâches.",
     "createdBy": "créée par {{name}}",
@@ -3893,7 +3893,7 @@
   "vidro": {
     "place": {
       "chats": "Chats",
-      "portal": "Portail",
+      "portal": "Gestion",
       "decisions": "Décisions",
       "review": "Revue",
       "tools": "Outils"
@@ -3980,7 +3980,7 @@
         "changes": "Changements",
         "working": "Équipe en cours",
         "agenda": "Agenda du jour",
-        "portal": "Portail",
+        "portal": "Gestion",
         "review": "Revue",
         "deliveries": "Travail de la semaine",
         "aiUsage": "Usage IA",

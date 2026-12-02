@@ -6,7 +6,7 @@
 export const shellEn = {
   place: {
     chats: "Chats",
-    portal: "Portal",
+    portal: "Management",
     decisions: "Decisions",
     review: "Review",
     tools: "Tools",
@@ -90,7 +90,7 @@ export const shellEn = {
 export const shellPtBR = {
   place: {
     chats: "Conversas",
-    portal: "Portal",
+    portal: "Gestão",
     decisions: "Decisões",
     review: "Revisão",
     tools: "Ferramentas",

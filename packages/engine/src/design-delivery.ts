@@ -915,7 +915,7 @@ export async function deliverDesign(deps: DeliveryDeps, reviewId: string, versio
   await say(
     deps,
     review,
-    `«${displayTitle}» aprovado e pronto no portal. Quando sai é a equipe que decide: agende o post no Portal, com o dia e a hora.${link}`,
+    `«${displayTitle}» aprovado e pronto no portal. Quando sai é a equipe que decide: agende o post na Gestão de projetos, com o dia e a hora.${link}`,
   );
   await syncTaskForReviewEvent(
     { db: deps.db, pubsub: deps.pubsub },

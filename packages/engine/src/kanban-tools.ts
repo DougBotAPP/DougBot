@@ -265,7 +265,7 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
         } catch (error) {
           if (/^(c|up)-[a-z0-9_-]+$/i.test(cardId)) {
             return {
-              content: `Card ${cardId} is an approval portal card/post, not a Kanban board card. Read it in full (with all attachments) using portal_board(card="${cardId}") or portal_work(card="${cardId}").`,
+              content: `Card ${cardId} is a card or post of Gestão de projetos, not a Kanban board card. Read it in full (with all attachments) using portal_board(card="${cardId}") or portal_work(card="${cardId}").`,
               isError: true,
             };
           }

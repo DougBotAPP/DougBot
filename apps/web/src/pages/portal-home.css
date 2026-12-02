@@ -259,26 +259,9 @@ html:not([data-pointer]) .ph-reply--scheduled:focus-visible {
 .ph .ph-ring {
   flex: none;
 }
-/* At a phone's width the small search sits beside the title, as phone.html?s=portal, left of the page's action. */
-@media (max-width: 760px) {
-  .page.portal:has(.ph) {
-    position: relative;
-  }
-  .page.portal .ph-search {
-    position: absolute;
-    z-index: 1;
-    top: 22px;
-    right: 72px;
-    width: 128px;
-  }
-  .ph-bar {
-    flex-direction: row;
-  }
-}
-
 /*
  * A phone, as phone.html?s=portal: each client's card leads with its ring (no mark beside it), three chips (Visão
- * completa is the wide screen's board, never cut at the edge), and no send in the head: the search takes its place.
+ * completa is the wide screen's board, never cut at the edge), and no send in the head, whose action is "New".
  */
 @media (max-width: 760px) {
   .ph-client > .portal-mark {
@@ -292,9 +275,6 @@ html:not([data-pointer]) .ph-reply--scheduled:focus-visible {
   }
   .page.portal:has(.ph) .portal-send-btn {
     display: none;
-  }
-  .page.portal:has(.ph) .ph-search {
-    right: 16px;
   }
 }
 /*

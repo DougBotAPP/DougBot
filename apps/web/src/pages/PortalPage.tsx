@@ -1,4 +1,4 @@
-import type { Channel, PortalCard } from "@dougbot/client";
+import type { Channel, PortalCard, PortalMadeAs } from "@dougbot/client";
 import {
   isPortalOff,
   useChannels,
@@ -35,6 +35,7 @@ import {
   usePortalClientLogos,
 } from "@/components/portal/client-color";
 import { HiddenClients } from "@/components/portal/client-edit";
+import { NewBoardDialog } from "@/components/portal/NewBoardDialog";
 import { NewListDialog } from "@/components/portal/NewListDialog";
 import { PlanLegend } from "@/components/portal/PlanLegend";
 import { PortalBoard } from "@/components/portal/PortalBoard";
@@ -77,7 +78,7 @@ function PortalSoon() {
   const { t } = useTranslation();
   return (
     <div className="page portal-soon">
-      <PageHeader title={t("places.portal")} />
+      <PageHeader title={t("portal.title")} />
       <section className="portal-soon__card vd-card" aria-labelledby="portal-soon-line">
         <DougMark size={56} className="portal-soon__mark" />
         <p className="portal-soon__line" id="portal-soon-line">
@@ -98,6 +99,7 @@ function PortalHere() {
   const board = usePortalBoard(org.id, client);
   const look = useRightHandLook();
   const [newList, setNewList] = useState(false);
+  const [newBoard, setNewBoard] = useState<PortalMadeAs | null>(null);
   const [legend, setLegend] = useState(false);
   const plan = usePortalPlan(org.id, legend ? client : null);
   // The client's group, as its sidebar row draws it (the mock's Cronograma header): who spoke last, the Doug over its
@@ -131,9 +133,27 @@ function PortalHere() {
   // On a client's page the mock keeps one action, "+ Lista", where there are lists (the schedule and the materials);
   // sending, the client's colour and the stages' legend are in the tabs' "···".
   const lists = tab === "plan" || tab === "materials";
-  const actions = changes && !off && (client ? board.data && lists : clients.length > 0) && (
+  const actions = changes && !off && (client ? board.data && lists : overview.data) && (
     <>
       {!client && (
+        <Menu
+          align="end"
+          label={t("portal.newBoard.label")}
+          trigger={
+            <Button icon="plus" className="portal-new-btn" aria-label={t("portal.newBoard.label")}>
+              <span className="portal-act__words">{t("portal.newBoard.button")}</span>
+            </Button>
+          }
+        >
+          <MenuItem icon="person" onSelect={() => setNewBoard("client")}>
+            {t("portal.newBoard.client")}
+          </MenuItem>
+          <MenuItem icon="layers" onSelect={() => setNewBoard("project")}>
+            {t("portal.newBoard.project")}
+          </MenuItem>
+        </Menu>
+      )}
+      {!client && clients.length > 0 && (
         <Button
           variant="primary"
           icon="send"
@@ -382,6 +402,16 @@ function PortalHere() {
         </>
       )}
 
+      {newBoard && (
+        <NewBoardDialog
+          as={newBoard}
+          onClose={() => setNewBoard(null)}
+          onMade={(made) => {
+            setNewBoard(null);
+            go({ client: made, tab: "plan" });
+          }}
+        />
+      )}
       {/* "New list": made first in the schedule, which then shows it; cards are made in the list itself. */}
       {client && (
         <NewListDialog

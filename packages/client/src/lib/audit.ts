@@ -58,14 +58,16 @@ export function auditActorName(t: TFunction, row: AuditRow): string | null {
   return row.actor.name ?? t("audit.removed");
 }
 
-const PORTAL_CLIENT_AUDIT: Record<string, "renamed" | "hidden" | "shown" | "color" | "logo" | "logoRemoved"> = {
-  "portal.client_renamed": "renamed",
-  "portal.client_hidden": "hidden",
-  "portal.client_shown": "shown",
-  "portal.client_color_set": "color",
-  "portal.client_logo_set": "logo",
-  "portal.client_logo_removed": "logoRemoved",
-};
+const PORTAL_CLIENT_AUDIT: Record<string, "made" | "renamed" | "hidden" | "shown" | "color" | "logo" | "logoRemoved"> =
+  {
+    "portal.client_made": "made",
+    "portal.client_renamed": "renamed",
+    "portal.client_hidden": "hidden",
+    "portal.client_shown": "shown",
+    "portal.client_color_set": "color",
+    "portal.client_logo_set": "logo",
+    "portal.client_logo_removed": "logoRemoved",
+  };
 
 /** "Usou o Gmail", "Criou uma tarefa", "Aprovou um pedido", "Criou uma rotina". */
 export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): string {
