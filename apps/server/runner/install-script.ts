@@ -7,6 +7,7 @@ import {
   CHROMIUM_NEEDED,
 } from "@dougbot/adapters/machine-protocol";
 import { TERM_SH } from "@dougbot/setup/src/term-sh";
+import { BOX_APT_PACKAGES } from "./box-plan";
 import { DEFAULT_AGENT_UID_RANGE, SYSTEM_RUNNER_HOME } from "./config";
 import { WINDOWS_TASK } from "./service";
 
@@ -132,10 +133,12 @@ export const CHROMIUM_DESKTOP_ENTRY = "/usr/local/share/applications/chromium.de
 
 /**
  * `--requirements` (the self-host setup's step, ADR 0153 §6): what it can install, as root, alone. The coding CLIs go
- * to /usr/local/bin, on every agent's PATH in either mode. On a Mac only the coding CLIs, for the person running it,
- * in ~/.local/bin (the runner's PATH there has it, login-path.ts): no root.
+ * to /usr/local/bin, on every agent's PATH in either mode. `box` is what a user's runner is boxed with (bubblewrap,
+ * passt and nftables, `BOX_APT_PACKAGES`), where its coding CLIs then work with full access inside it, safely
+ * (docs/adr/doug-0105-contained-runner-everywhere.md); apt only, the others are named. On a Mac only the coding CLIs,
+ * for the person running it, in ~/.local/bin (the runner's PATH there has it, login-path.ts): no root.
  */
-export const REQUIREMENTS = ["browser", "desktop", "claude", "codex"] as const;
+export const REQUIREMENTS = ["browser", "desktop", "claude", "codex", "box"] as const;
 export type Requirement = (typeof REQUIREMENTS)[number];
 /** Anthropic's installer for Claude Code (it checks what it downloads against its own manifest). */
 export const CLAUDE_INSTALL_URL = "https://claude.ai/install.sh";
@@ -237,6 +240,7 @@ LINK=${shQuote(options.link ?? "")}
 BUN_VERSION=${shQuote(RUNNER_BUN_VERSION)}
 ISOLATION_PACKAGES=${shQuote(ISOLATION_APT_PACKAGES.join(" "))}
 DESKTOP_PACKAGES=${shQuote(DESKTOP_APT_PACKAGES.join(" "))}
+BOX_PACKAGES=${shQuote(BOX_APT_PACKAGES.join(" "))}
 LOOK_PACKAGES=${shQuote(DESKTOP_LOOK_APT_PACKAGES.join(" "))}
 CJK_PACKAGES=${shQuote(DESKTOP_CJK_APT_PACKAGES.join(" "))}
 DOCK_PACKAGES=${shQuote(DESKTOP_DOCK_APT_PACKAGES.join(" "))}
@@ -725,6 +729,22 @@ desktop_packages() {
   t_step "The packages for the agents' screens"
 }
 
+# --requirements' box: what a user's runner is boxed with (docs/adr/doug-0105-contained-runner-everywhere.md). Where
+# apt has no one of them (Ubuntu 22.04 has no passt) the runner keeps the CLIs' own sandboxes, and says so.
+box_packages() {
+  if ! command -v apt-get >/dev/null 2>&1; then
+    t_warn "For the agents' box, install these packages (Debian names) with this computer's package manager: $BOX_PACKAGES"
+    return 0
+  fi
+  # shellcheck disable=SC2086
+  t_run "Installing the packages for the agents' box" apt_install $BOX_PACKAGES || {
+    t_tail "$T_LOG"
+    t_warn "No box for the agents: apt couldn't install $BOX_PACKAGES here, so their CLIs keep their own sandboxes"
+    return 0
+  }
+  t_step "The packages for the agents' box"
+}
+
 # Claude Code for every user (an agent's PATH is /usr/local/bin:/usr/bin:/bin): Anthropic's installer, run in a home
 # of its own that is thrown away, then its binary copied to $CLAUDE_EXE. On a Mac, for this user: the installer as is,
 # into ~/.local/bin.
@@ -839,10 +859,10 @@ install_requirements() {
   done
   for R in $R_LIST; do
     case "$R" in
-      browser | desktop) [ "$MAC_CLIS" = 0 ] || die "--requirements on a Mac takes claude and codex: not $R" ;;
+      browser | desktop | box) [ "$MAC_CLIS" = 0 ] || die "--requirements on a Mac takes claude and codex: not $R" ;;
     esac
     case "$R" in
-      browser | claude | codex) ;;
+      browser | claude | codex | box) ;;
       desktop) DESKTOP=1 ;;
       *) die "--requirements takes ${REQUIREMENTS.join(", ")}: not $R" ;;
     esac
@@ -852,6 +872,7 @@ install_requirements() {
     case "$R" in
       browser) get_chrome ;;
       desktop) desktop_packages ;;
+      box) box_packages ;;
       claude) get_cli claude "$CLAUDE_EXE" "Claude Code" ;;
       codex) get_cli codex "$CODEX_EXE" Codex ;;
     esac

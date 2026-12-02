@@ -29,6 +29,8 @@ export interface LockInfo {
    */
   version?: string;
   protocol?: number;
+  /** The runner runs in its box (docs/adr/doug-0105-contained-runner-everywhere.md): this pid is its launcher's. */
+  boxed?: true;
 }
 
 let thisBoot: string | undefined;
@@ -86,6 +88,7 @@ function parseLock(text: string): LockInfo | null {
       ...(typeof v.boot === "string" ? { boot: v.boot } : {}),
       ...(typeof v.version === "string" && v.version ? { version: v.version } : {}),
       ...(typeof v.protocol === "number" ? { protocol: v.protocol } : {}),
+      ...(v.boxed === true ? { boxed: true as const } : {}),
     };
   } catch {
     return null;
@@ -121,6 +124,7 @@ export function acquireLock(
     /** What this process is, for `status` to report: the version and machine protocol it puts in its `hello`. */
     version?: string;
     protocol?: number;
+    boxed?: boolean;
   } = {},
 ): LockResult {
   const pid = opts.pid ?? process.pid;
@@ -136,6 +140,7 @@ export function acquireLock(
     ...(boot ? { boot } : {}),
     ...(opts.version ? { version: opts.version } : {}),
     ...(opts.protocol === undefined ? {} : { protocol: opts.protocol }),
+    ...(opts.boxed ? { boxed: true as const } : {}),
   };
   const draft = `${file}.${pid}.${randomBytes(6).toString("hex")}`;
   writeFileSync(draft, JSON.stringify(info), { mode: 0o600 });
