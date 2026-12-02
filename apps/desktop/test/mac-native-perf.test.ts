@@ -1,47 +1,189 @@
-import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { WALK } from "@dougbot/ui/motion/doug-walk";
+import { FADE_LONG_MS, FADE_MS, OPENING_MS } from "../electron/main/cover";
+import { SERVED_HERE_TTL_MS } from "../electron/main/discover";
+import { windowOptions } from "../electron/main/main-window";
+import { configurePaths } from "../electron/main/paths";
+import { COALESCE_MS, load, resetWindowState, update, writeGeneration } from "../electron/main/window-state";
 
 const ROOT = path.join(import.meta.dir, "..");
 const readSrc = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
+const MAIN = path.join(ROOT, "electron/main");
+const mains = readdirSync(MAIN).filter((f) => f.endsWith(".ts"));
 
-describe("native macOS shell performance & vibrancy guards", () => {
-  test("main_window.rs enables NSVisualEffectView Sidebar, trackpad back/forward gestures, and coalesced layout sync", () => {
-    const rs = readSrc("src-tauri/src/main_window.rs");
-    expect(rs).toContain("Effect::Sidebar");
-    expect(rs).toContain("EffectState::FollowsWindowActiveState");
-    expect(rs).toContain("setAllowsBackForwardNavigationGestures: true");
-    expect(rs).toContain("LIGHTS_PENDING");
-    expect(rs).toContain("LAST_FIT");
+describe("native shell performance & vibrancy guards (Electron)", () => {
+  test("main-window.ts: the Mac's sidebar vibrancy, a hidden title bar with its buttons placed natively, no throttling, V8 code cache, back/forward swipe", () => {
+    const options = windowOptions({ width: 1240, height: 800 }, true, "darwin");
+    expect(options.vibrancy).toBe("sidebar");
+    expect(options.visualEffectState).toBe("followWindow");
+    expect(options.titleBarStyle).toBe("hidden");
+    expect(options.trafficLightPosition).toEqual({ x: 16, y: 16 });
+    expect(options.backgroundColor).toBe("#00000000");
+    expect(options.useContentSize).toBe(true);
+    expect({ minWidth: options.minWidth, minHeight: options.minHeight }).toEqual({ minWidth: 960, minHeight: 600 });
+    const web = options.webPreferences;
+    expect(web?.backgroundThrottling).toBe(false);
+    expect(web?.v8CacheOptions).toBe("bypassHeatCheck");
+    expect(web?.sandbox).toBe(true);
+    expect(web?.contextIsolation).toBe(true);
+    expect(web?.nodeIntegration).toBe(false);
+    expect(web?.webSecurity).toBe(true);
+    expect(String(web?.preload)).toMatch(/out\/preload\/main-window\.cjs$/);
+
+    // Windows draws its own caption buttons (no frame); Linux keeps the system's frame; neither has vibrancy.
+    const windows = windowOptions({ width: 1240, height: 800 }, false, "win32");
+    expect(windows.frame).toBe(false);
+    expect(windows.vibrancy).toBeUndefined();
+    expect(windows.backgroundColor).toBe("#f8f8f6");
+    const linux = windowOptions({ width: 1240, height: 800 }, true, "linux");
+    expect(linux.frame).toBeUndefined();
+    expect(linux.titleBarStyle).toBeUndefined();
+
+    const src = readSrc("electron/main/main-window.ts");
+    expect(src).toContain('win.on("swipe"');
+    expect(src).toContain("navigationHistory");
+    // The page's own sizes are told once per zoom and full-screen pair: the same again tells nothing.
+    expect(src).toMatch(/lastFit\.zoom === next\.zoom && lastFit\.full === next\.full/);
   });
 
-  test("lib.rs applies native Popover vibrancy effect on macOS", () => {
-    const rs = readSrc("src-tauri/src/lib.rs");
-    expect(rs).toContain("Effect::Popover");
-    expect(rs).toContain("EffectState::Active");
+  test("ui-windows.ts: the popover has the system's popover vibrancy, always active, and is made hidden shortly after start", () => {
+    const src = readSrc("electron/main/ui-windows.ts");
+    expect(src).toContain('vibrancy: "popover"');
+    expect(src).toContain('visualEffectState: "active"');
+    expect(src).toContain("PREWARM_MS");
+    expect(readSrc("electron/main/shell.ts")).toContain("ui.prewarmPopover()");
+    // Hidden, its page keeps answering the computers' bridge.
+    expect(src).toContain('backgroundThrottling: name !== "popover"');
   });
 
-  test("cover.rs closes cover webview after fade to free RAM and syncs fade duration with doug-walk.ts", () => {
-    const rs = readSrc("src-tauri/src/cover.rs");
-    expect(rs).toContain(`const FADE: Duration = Duration::from_millis(${WALK.exit});`);
-    expect(rs).toContain("cover.close()");
+  test("the first window is made before the slow work starts, and the connection to its server before the window", () => {
+    const index = readSrc("electron/main/index.ts");
+    expect(index).toContain("preconnect({ url: site.origin, numSockets: 4 })");
+    const ready = index.slice(index.indexOf("app\n  .whenReady()"));
+    // In order: the early boot (the list and the server here), the connection, the session, the windows, then the rest.
+    const order = ["bootEarly()", "preconnect(", "prepareSession()", "hooks.ready(started)", "bootLate()"].map(
+      (token) => ready.indexOf(token),
+    );
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // The rest is deferred, never awaited before a window.
+    expect(ready).toContain("setImmediate(() => void bootLate())");
+    expect(index).not.toMatch(/await (migrateLoginItem|refreshLoginItem)\(\)/);
+    const early = index.slice(
+      index.indexOf("export function bootEarly"),
+      index.indexOf("export async function bootLate"),
+    );
+    expect(early).toContain("servers.load()");
+    expect(early).toContain("local.load()");
+    expect(early).not.toMatch(
+      /await|runners\.startAll|hostSync\.start|workspaces\.start|migrateLoginItem|refreshLoginItem/,
+    );
+    const late = index.slice(index.indexOf("export async function bootLate"), index.indexOf("function wireApp"));
+    for (const call of ["migrateLoginItem()", "runners.startAll()", "hostSync.start()", "workspaces.start()"]) {
+      expect(late).toContain(call);
+    }
+    // The page's boot facts come from memory.
+    expect(readSrc("electron/main/boot-info.ts")).not.toMatch(/readFileSync|execFile|spawn|existsSync/);
+    // Never `await app.whenReady()` at the top level (it deadlocks the module load).
+    const code = (file: string) =>
+      readSrc(`electron/main/${file}`)
+        .split("\n")
+        .filter((line) => !/^\s*(\/\/|\/?\*)/.test(line))
+        .join("\n");
+    for (const file of mains) {
+      expect({ file, awaited: /await\s+app\.whenReady\(\)/.test(code(file)) }).toEqual({
+        file,
+        awaited: false,
+      });
+    }
+  });
+
+  test("koffi and the updater load on demand, never at start", () => {
+    for (const file of mains) {
+      const src = readSrc(`electron/main/${file}`);
+      expect({ file, eager: /^import[^\n]*from "(koffi|electron-updater)"/m.test(src) }).toEqual({
+        file,
+        eager: false,
+      });
+    }
+    const native = readSrc("electron/main/mac-native.ts");
+    expect(native).toContain('requireModule("koffi")');
+    expect(native).not.toMatch(/^import[^\n]*koffi/m);
+    expect(readSrc("electron/main/updater.ts")).toContain('await import("electron-updater")');
+    // What runs at start doesn't pull the Mac's calls in (they are asked for when the notch or a permission needs them).
+    for (const file of ["start.ts", "index.ts", "shell.ts", "main-window.ts", "ui-windows.ts", "tray.ts", "menus.ts"]) {
+      expect({ file, eager: /^import[^\n]*from "\.\/mac-native"/m.test(readSrc(`electron/main/${file}`)) }).toEqual({
+        file,
+        eager: false,
+      });
+    }
+    expect(readSrc("electron/main/notch.ts")).toContain('import("./mac-native")');
+  });
+
+  test("cover.ts closes its web contents after the fade to free RAM, and its fade is the Doug's own exit", () => {
+    expect(FADE_MS).toBe(WALK.exit);
+    expect(FADE_LONG_MS).toBeGreaterThanOrEqual(WALK.fly + WALK.exit);
+    expect(FADE_LONG_MS).toBe(600);
+    expect(OPENING_MS).toBe(600);
+    const src = readSrc("electron/main/cover.ts");
+    expect(src).toContain(`export const FADE_MS = ${WALK.exit};`);
+    expect(src).toContain("window.__coverFade?.()");
+    expect(src).toContain("webContents.close()");
+    expect(src).toContain("removeChildView(closing)");
     const coverTs = readSrc("src/cover/main.ts");
     expect(coverTs).toContain("stopTimers()");
     expect(coverTs).toContain("startTimers()");
   });
 
-  test("window_state.rs caches window geometry and flushes disk writes asynchronously", () => {
-    const rs = readSrc("src-tauri/src/window_state.rs");
-    expect(rs).toContain("CACHED");
-    expect(rs).toContain("std::thread::spawn");
-    expect(rs).toContain("WRITE_GEN");
+  describe("window-state.ts keeps the geometry in memory and writes it once for a burst", () => {
+    let dir = "";
+    afterEach(() => {
+      configurePaths(null);
+      resetWindowState();
+      if (dir) rmSync(dir, { recursive: true, force: true });
+    });
+
+    test("cache, a write generation, and no write for a frame that didn't change", async () => {
+      const src = readSrc("electron/main/window-state.ts");
+      expect(src).toContain("let cached: Saved | null = null;");
+      expect(src).toContain("WRITE_GEN");
+      expect(src).toContain("COALESCE_MS");
+      dir = mkdtempSync(path.join(tmpdir(), "dougbot-window-"));
+      configurePaths({ home: dir, platform: "darwin", env: {}, resources: null });
+      const file = path.join(dir, "Library", "Application Support", "app.dougbot.desktop", "window.json");
+      expect(load().width).toBeNull();
+      const before = writeGeneration();
+      for (let n = 1; n <= 20; n += 1) {
+        update((saved) => {
+          saved.x = n;
+          saved.width = 1000 + n;
+        });
+      }
+      // Twenty moves in memory at once; nothing on the disk yet, one write behind them all.
+      expect(writeGeneration() - before).toBe(20);
+      expect(existsSync(file)).toBe(false);
+      expect(load().width).toBe(1020);
+      await new Promise((done) => setTimeout(done, COALESCE_MS + 150));
+      expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ x: 20, width: 1020 });
+      // The same frame again changes nothing and asks for no write.
+      const settled = writeGeneration();
+      update((saved) => {
+        saved.x = 20;
+      });
+      expect(writeGeneration()).toBe(settled);
+    });
   });
 
-  test("notch and popover avoid idle polling timers", () => {
-    const notchRs = readSrc("src-tauri/src/notch.rs");
-    expect(notchRs).toContain("NSApplicationDidChangeScreenParametersNotification");
-    expect(notchRs).toContain("native::find().is_some()");
+  test("notch.ts follows the screens by Electron's own events, and nothing polls", () => {
+    const notch = readSrc("electron/main/notch.ts");
+    for (const event of ["display-metrics-changed", "display-added", "display-removed"]) expect(notch).toContain(event);
+    expect(notch).not.toMatch(/setInterval|watchScreens\(\(\)|NSApplicationDidChangeScreenParametersNotification/);
+    expect(notch).toContain('type: "panel"');
+    expect(notch).toContain("configureNotchWindow");
+    expect(notch).toContain("findNotch()");
 
     const notchTsx = readSrc("src/windows/Notch.tsx");
     expect(notchTsx).toContain("onNotchScreen");
@@ -51,20 +193,42 @@ describe("native macOS shell performance & vibrancy guards", () => {
     expect(popoverTsx).toContain('document.visibilityState === "visible"');
   });
 
-  test("backend helpers reuse HTTP agent, cache served_here & tray icons, and avoid /bin/date spawns", () => {
-    const workspacesRs = readSrc("src-tauri/src/workspaces.rs");
-    expect(workspacesRs).toContain("fn http_agent()");
-    expect(workspacesRs).toContain("OnceLock<ureq::Agent>");
+  test("the backend reuses what it learned: served-here answers, tray icons, and no program for the date", () => {
+    expect(SERVED_HERE_TTL_MS).toBe(120_000);
+    expect(readSrc("electron/main/discover.ts")).toContain("SERVED_HERE_TTL_MS");
 
-    const discoverRs = readSrc("src-tauri/src/discover.rs");
-    expect(discoverRs).toContain("SERVED_HERE_TTL");
+    const tray = readSrc("electron/main/tray.ts");
+    expect(tray).toContain("ICON_CACHE");
+    expect(tray).toContain("LAST_STATE");
+    // An image is read once; a state set again does nothing.
+    expect(tray).toMatch(/const cached = ICON_CACHE\.get\(name\);\s+if \(cached\) return cached;/);
+    expect(tray).toMatch(/if \(LAST_STATE === next\) return;/);
 
-    const serverRs = readSrc("src-tauri/src/local_server.rs");
-    expect(serverRs).toContain("libc::localtime_r");
-    expect(serverRs).not.toContain('Command::new("date")');
+    // The clock is the process's own: no program runs for the date.
+    for (const file of mains) {
+      expect({
+        file,
+        date: /(?:execFile|execFileSync|spawn|spawnSync|runProgram)\(\s*["']date["']/.test(
+          readSrc(`electron/main/${file}`),
+        ),
+      }).toEqual({
+        file,
+        date: false,
+      });
+    }
+    expect(readSrc("electron/main/server-folder.ts")).toContain("now.getHours()");
 
-    const trayRs = readSrc("src-tauri/src/tray.rs");
-    expect(trayRs).toContain("ICON_CACHE");
-    expect(trayRs).toContain("LAST_STATE");
+    // Every request to a server shares the process's own pooled connections.
+    const workspaces = readSrc("electron/main/workspaces.ts");
+    expect(workspaces).toMatch(/\bfetch\(/);
+    expect(workspaces).not.toMatch(/new (?:http|https)\.Agent|keepAlive:\s*false/);
+  });
+
+  test("the app opens its first window without waiting for anything of the disk it can do later", () => {
+    const shell = readSrc("electron/main/shell.ts");
+    const first = shell.slice(shell.indexOf("export function openFirstWindows"));
+    // The main window is opened with `void`: the call doesn't wait for its page.
+    expect(first).toContain("void main.open(page)");
+    expect(first).not.toMatch(/\bawait\b/);
   });
 });

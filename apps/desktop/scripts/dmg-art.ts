@@ -1,14 +1,14 @@
 /**
- * Draws the background of the macOS .dmg's window (tauri.macos.conf.json `bundle.macOS.dmg`): the Doug and the
+ * Draws the background of the macOS .dmg's window (electron-builder.yml `dmg`): the Doug and the
  * name on the brand's green, a soft light behind them, and a pixel hop from the app to Applications. Run by CI before
- * `tauri build` on macOS (`bun apps/desktop/scripts/dmg-art.ts`).
+ * packaging on macOS (`bun apps/desktop/scripts/dmg-art.ts`).
  *
  * The window is 660×400 points, the app at (180, 170) and Applications at (480, 170). Finder draws the icons and
  * their names over the picture, black on a light Mac and white on a dark one: the green under them is a mid one
  * (#4d8a00: 4.1:1 with white, 5.1:1 with black), where both read. No text but the name, so it suits any language.
  *
- * Outputs (ignored by git): src-tauri/dmg/background.png (660×400) and background@2x.png (1320×800), joined on
- * macOS into src-tauri/dmg/background.tiff (both sizes in one file, for Retina and non-Retina screens).
+ * Outputs (ignored by git): build/dmg/background.png (660×400) and background@2x.png (1320×800), joined on
+ * macOS into build/dmg/background.tiff (both sizes in one file, for Retina and non-Retina screens).
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -21,7 +21,7 @@ const WHITE: RGB = [255, 255, 255];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The window and the icons' centers, in points (tauri.macos.conf.json). */
+/** The window and the icons' centers, in points (electron-builder.yml `dmg`). */
 const W = 660;
 const H = 400;
 const APP = [180, 170] as const;
@@ -77,7 +77,7 @@ function background(k: number): Picture {
   return p;
 }
 
-const dir = join(root, "src-tauri", "dmg");
+const dir = join(root, "build", "dmg");
 mkdirSync(dir, { recursive: true });
 const one = join(dir, "background.png");
 const two = join(dir, "background@2x.png");

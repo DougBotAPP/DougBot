@@ -1,5 +1,5 @@
 /**
- * The main window's cover (cover.rs): the DougBot ground with the Doug, over the server's page while it
+ * The main window's cover (cover.ts): the DougBot ground with the Doug, over the server's page while it
  * loads, so the window is never blank. Rust shows it and hides it (the page says when it painted); this page
  * only tells, while it shows, whether the server open now can be reached ("No internet connection…" or
  * "Can't reach {{host}}…"), and when it is back it asks to load the page again. Over the server here it says
@@ -9,7 +9,6 @@
  */
 
 import { CLOUD_SERVER, isTailnet, serverHost } from "@dougbot/client/lib/server";
-import { invoke } from "@tauri-apps/api/core";
 import "@fontsource-variable/inter/index.css";
 import "@fontsource-variable/manrope/index.css";
 import "./cover.css";
@@ -33,6 +32,17 @@ import { stuckAction } from "./stuck";
 
 /** How long the cover waits before it asks whether the site can be reached, and how often after. */
 const CHECK_MS = 3000;
+
+/** What the shell gives the cover (the `cover` preload): its thirteen calls. A rejection is the plain string the command gave. */
+interface CoverBridge {
+  invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
+}
+
+/** Without the shell (a browser while designing) every call fails, as a call the shell refuses does: the cover's own `.catch`es take it. */
+function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const shell = (window as { __dougbotCover?: CoverBridge }).__dougbotCover;
+  return shell ? shell.invoke<T>(cmd, args) : Promise.reject(new Error("not inside the DougBot app"));
+}
 
 const strings = desktopStrings(systemLocale());
 const words = strings.cover;
@@ -172,14 +182,14 @@ function tick() {
   buttons(clock.slow ? [[words.copy, copyDiagnostics]] : []);
 }
 
-/** A workspace switch's words, as the site sent them through the app (cover.rs `note`). */
+/** A workspace switch's words, as the site sent them through the app (cover.ts `note`). */
 interface CoverNote {
   title: string;
   line: string;
 }
 
 /**
- * Shown again (cover.rs `show`): over a page already open (a reload) the logo is there at once, waiting; with a
+ * Shown again (cover.ts `show`): over a page already open (a reload) the logo is there at once, waiting; with a
  * workspace switch's words, the switch plays and says them. Nothing else is said yet.
  */
 function shown(note?: CoverNote | null) {
@@ -200,7 +210,7 @@ function shown(note?: CoverNote | null) {
   void check();
 }
 
-/** On its way out (cover.rs `hide`): the tile lifts and goes, the stage thins into the site. */
+/** On its way out (cover.ts `hide`): the tile lifts and goes, the stage thins into the site. */
 function fade() {
   root?.setAttribute("data-fading", "");
   stopTimers();

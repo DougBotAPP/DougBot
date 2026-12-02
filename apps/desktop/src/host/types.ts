@@ -17,7 +17,7 @@ import type { ServerList, ServerWorkspaces } from "../control/server";
 import type { ThisMacRequest } from "../control/this-mac";
 import type { TrayState } from "../control/tray";
 
-/** The app's windows (Tauri labels). */
+/** The app's windows (the labels the main process gives them). */
 export type WindowName = "popover" | "welcome" | "prefs" | "notch";
 export const WINDOW_NAMES: readonly WindowName[] = ["popover", "welcome", "prefs", "notch"];
 
@@ -37,7 +37,7 @@ export interface RunnerStateChange {
 }
 
 /**
- * What the island says of the person's workspaces (`island.rs`): an agent's new message (answered on the island),
+ * What the island says of the person's workspaces (`island.ts`): an agent's new message (answered on the island),
  * a question, an approval waiting or a run that failed; `link` opens that conversation.
  */
 export interface IslandMessage {
@@ -77,7 +77,7 @@ export interface AppInfo {
   details: string;
 }
 
-/** Linux's Compatibility mode (graphics.rs): drawing without the graphics card at the next opening. */
+/** Linux's Compatibility mode (graphics.ts): drawing without the graphics card at the next opening. */
 export interface CompatMode {
   on: boolean;
   /** This opening fell back: the last one, with the graphics card, never painted. True for the first ask only. */
@@ -99,7 +99,7 @@ export interface BadgeCounts {
 }
 
 /**
- * What the web view may ask of the app around it: the Tauri shell in the real app, an in-browser fake
+ * What the web view may ask of the app around it: the Electron shell in the real app, an in-browser fake
  * in development (`bun run dev`). Nothing here reaches the file system or a shell beyond these calls.
  */
 export interface Host {
@@ -145,7 +145,7 @@ export interface Host {
   /**
    * One request to a server of the app's list with the main window's session there (Preferences and the welcome
    * window): this computer's devices, who can use them, a phone's Stop and confirming this computer's own pairing
-   * code (`site_fetch` in workspaces.rs allows only those).
+   * code (`site_fetch` in workspaces.ts allows only those).
    */
   siteFetch(server: string, method: string, path: string, body?: string): Promise<SiteAnswer>;
   /**
@@ -172,7 +172,7 @@ export interface Host {
   revealFolder(path: string): Promise<void>;
   pickFolder(): Promise<string | null>;
   setTrayState(state: TrayState): Promise<void>;
-  /** The menu bar icon on a Mac (Windows and Linux always keep theirs, `tray.rs`). */
+  /** The menu bar icon on a Mac (Windows and Linux always keep theirs, `tray.ts`). */
   setTrayVisible(show: boolean): Promise<void>;
   showWindow(name: WindowName): Promise<void>;
   hideWindow(name: WindowName): Promise<void>;
@@ -223,23 +223,23 @@ export interface Host {
   islandOpen(m: Pick<IslandMessage, "server" | "link">): Promise<void>;
   /** The current window's size in points (the popover follows its content). */
   resize(width: number, height: number): Promise<void>;
-  /** The site in the main window asking this computer (the popover answers, `this_mac` in main_window.rs). */
+  /** The site in the main window asking this computer (the popover answers, `this_mac` in main-window.ts). */
   onThisMac(cb: (id: number, request: ThisMacRequest) => void): () => void;
   thisMacReply(id: number, ok: boolean, data: unknown): Promise<void>;
   /**
    * The menu bar's labels, the tray menu's on Windows and Linux and the pairing dialog's, in the app's
-   * language (only the popover sets them; `app_menu_set` in menus.rs).
+   * language (only the popover sets them; `app_menu_set` in menus.ts).
    */
   setAppMenu(labels: Record<string, string>): Promise<void>;
   /** A menu choice the popover owns (`menu://action`). */
   onMenuAction(cb: (action: MenuAction) => void): () => void;
-  /** The popover listens for the site's requests now (requests sent before that wait, main_window.rs). */
+  /** The popover listens for the site's requests now (requests sent before that wait, main-window.ts). */
   thisMacListening(): Promise<void>;
   /** Preferences › "Let me know about messages and requests": whether the site's notifications show. */
   setSiteNotify(on: boolean): Promise<void>;
   /** The Dock's counts whenever the site changes them. */
   onBadge(cb: (counts: BadgeCounts) => void): () => void;
-  /** The server here (`local_server.rs`): whether this build carries it, what `~/.agentes` holds, its state. */
+  /** The server here (`local-server.ts`): whether this build carries it, what `~/.agentes` holds, its state. */
   localServer(): Promise<LocalServerStatus>;
   onLocalServer(cb: (status: LocalServerStatus) => void): () => void;
   /**
@@ -305,7 +305,7 @@ export interface Host {
   askLocalNetwork(): Promise<void>;
   /** System Settings › Privacy & Security on the permission's own list (the microphone: for voice messages). */
   openPrivacy(pane: MacPermission | "microphone"): Promise<void>;
-  /** The setup macOS may quit the app in the middle of, kept until it is finished (`prepare.rs`). */
+  /** The setup macOS may quit the app in the middle of, kept until it is finished (`prepare.ts`). */
   setupState(): Promise<SetupState | null>;
   /** Keeps it (with the main window's page, to open there again) or, null, forgets it. */
   setSetupState(state: SetupState | null): Promise<void>;
@@ -321,5 +321,5 @@ export type MenuAction =
   | "pauseTomorrow"
   | "pauseManual"
   | "resume"
-  // The Mac's Servers › this computer's server › Restart (menus.rs `here_menu`).
+  // The Mac's Servers › this computer's server › Restart (menus.ts `here_menu`).
   | "hereRestart";

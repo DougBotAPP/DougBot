@@ -4,7 +4,7 @@
  * Closed, it grows wings: who is working on the left, the clock (or what needs you) on the right; under the
  * pointer it swells a little. When an agent needs a person, starts using this Mac (its mouse and keys) or a
  * browser, or the last work ends, it drops for a few seconds with one line; a click opens the list, with a tap of
- * the trackpad. An agent's new message to the person (a reply, a question, an approval, a failed run: `island.rs`)
+ * the trackpad. An agent's new message to the person (a reply, a question, an approval, a failed run: `island.ts`)
  * drops as a panel with its first lines, a field to answer it right there (the person's own message, posted by the
  * server's route) and "Abrir chat", which opens the window at that conversation. Nothing going on: hidden, and
  * nothing runs (no clock, no animation).

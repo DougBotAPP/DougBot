@@ -1,12 +1,27 @@
-import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  arrived,
+  backdrop,
+  ground,
+  rememberTheme,
+  savedTheme,
+  siteLoaded,
+  themeScript,
+  unpaintedOnGpu,
+  windowDetails,
+} from "../electron/main/cover";
+import { GPU_LOADED, GPU_LOADING } from "../electron/main/graphics";
+import { withTheme } from "../electron/main/protocol";
 import { coverTailnet } from "../src/control/local-server";
 import { STUCK_STEPS_MS, stuckAction } from "../src/cover/stuck";
 import { desktopEn } from "../src/i18n/keys.en";
 import { desktopPtBR } from "../src/i18n/keys.pt-BR";
 
 const COVER = join(import.meta.dir, "../src/cover");
+const MAIN = join(import.meta.dir, "../electron/main");
 const read = (file: string) => readFileSync(file, "utf8");
 
 test("the cover names only fonts its own page loads (it doesn't load the app's styles)", () => {
@@ -66,23 +81,17 @@ test("the cover never steps aside on its own while the page hasn't painted", () 
   expect(main).toContain('words.showAnyway, () => void invoke("cover_hide")');
 });
 
-test("the cover and the window's ground follow the person's own theme, then the system's (no Rust build here)", () => {
+test("the cover and the window's ground follow the person's own theme, then the system's", () => {
   const css = read(join(COVER, "cover.css"));
   // Light when the person chose it, whatever the system says; the system's only when they follow it.
   expect(css).toContain(':root[data-theme="light"] .cover {');
   expect(css).toMatch(/@media \(prefers-color-scheme: light\) \{\s*:root:not\(\[data-theme\]\) \.cover \{/);
-  const rs = (file: string) => read(join(import.meta.dir, "../src-tauri/src", file));
-  const cover = rs("cover.rs");
+  const cover = read(join(MAIN, "cover.ts"));
   // `page_ready` takes the site's choice and keeps it; the cover page gets it before it paints, its ground too.
-  expect(cover).toContain("pub fn page_ready(app: AppHandle, webview: tauri::Webview, theme: Option<String>)");
-  expect(cover).toContain("remember_theme(&app, theme)");
-  // The script, as Rust's `format!` writes it, runs where `<html>` doesn't exist yet (WebView2) and sets it once parsed.
-  const literal = cover.match(/initialization_script\(&format!\(\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? "";
-  const script = literal
-    .replaceAll('\\"', '"')
-    .replaceAll("{{", "{")
-    .replaceAll("}}", "}")
-    .replaceAll("{name}", "light");
+  expect(cover).toContain("export function pageReady(theme: unknown): void {\n  rememberTheme(theme);");
+  expect(cover).toContain('register(\n    "cover_hide"');
+  // The script runs where `<html>` doesn't exist yet and sets it once parsed; where it exists, at once.
+  const script = themeScript("light");
   expect(script).toContain("DOMContentLoaded");
   const attrs = new Map<string, string>();
   const root = { setAttribute: (k: string, v: string) => void attrs.set(k, v) };
@@ -98,17 +107,121 @@ test("the cover and the window's ground follow the person's own theme, then the 
   early.documentElement = root;
   (parsed as (() => void) | null)?.();
   expect(attrs.get("data-theme")).toBe("light");
-  // Where it exists already, at once.
   const ready = { documentElement: root, addEventListener: () => {} };
   attrs.clear();
   new Function("document", script)(ready);
   expect(attrs.get("data-theme")).toBe("light");
-  expect(cover).toContain(".background_color(ground)");
-  expect(cover).not.toContain(".background_color(SKY)");
-  // The window's ground at its making, and the system's change only for whom follows it.
-  expect(rs("main_window.rs")).toContain("crate::cover::saved_theme(app)");
-  expect(rs("lib.rs")).toContain("crate::cover::saved_theme(window.app_handle()).is_none()");
+  // The packed page has it from its first byte, too: the page the app serves carries the attribute on `<html>`.
+  expect(withTheme('<!doctype html><html lang="pt-BR"><head>', "dark")).toBe(
+    '<!doctype html><html data-theme="dark" lang="pt-BR"><head>',
+  );
+  expect(withTheme('<html data-theme="light">', "dark")).toBe('<html data-theme="light">');
+  expect(withTheme("<html>", null)).toBe("<html>");
+  expect(read(join(MAIN, "protocol.ts"))).toContain('withTheme(bytes.toString("utf8"), options.theme?.() ?? null)');
+  expect(read(join(MAIN, "shell.ts"))).toContain("installProtocol({ theme: () => cover.savedTheme() })");
+  // The window's ground at its making follows the person's theme, and the system's change only moves it for whom follows it.
+  const mainWindow = read(join(MAIN, "main-window.ts"));
+  expect(mainWindow).toContain('cover.savedTheme() ? cover.savedTheme() === "dark" : nativeTheme.shouldUseDarkColors');
+  expect(mainWindow).toContain("cover.savedTheme() !== null");
+  expect(cover).toContain('setBackgroundColor(process.platform === "win32" ? ground(dark) : "#00000000")');
   // The site says it: its own choice, "dark" when none (apps/web src/lib/desktop.ts `themeChoice`).
   const site = read(join(import.meta.dir, "../../web/src/lib/desktop.ts"));
   expect(site).toContain('tauri.invoke("page_ready", { theme: themeChoice() })');
+  // And the preload makes it the main window's own channel, with the theme as its only field.
+  expect(read(join(import.meta.dir, "../electron/preload/main-window.ts"))).toContain("return args.theme;");
+});
+
+describe("what the cover keeps of a theme and of a page that never painted", () => {
+  let dir = "";
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "dougbot-cover-"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("the theme: light, dark or system are kept (only when changed); anything else is ignored; system reads as none", () => {
+    expect(savedTheme(dir)).toBeNull();
+    rememberTheme("dark", dir);
+    expect(savedTheme(dir)).toBe("dark");
+    rememberTheme("system", dir);
+    expect(readFileSync(join(dir, "theme"), "utf8")).toBe("system");
+    expect(savedTheme(dir)).toBeNull();
+    rememberTheme("light", dir);
+    expect(savedTheme(dir)).toBe("light");
+    for (const bad of ["purple", "", null, 3, { theme: "dark" }, "dark\n../x"]) rememberTheme(bad, dir);
+    expect(savedTheme(dir)).toBe("light");
+    expect(ground(true, dir)).toBe("#f8f8f6");
+    expect(backdrop(true)).toBe("#0a0a09");
+    rmSync(join(dir, "theme"));
+    expect(ground(true, dir)).toBe("#0a0a09");
+    expect(ground(false, dir)).toBe("#f8f8f6");
+  });
+
+  test("a Linux opening that never painted on the graphics card falls back; one that didn't reach its page doesn't", () => {
+    const marker = join(dir, "page-pending");
+    writeFileSync(marker, GPU_LOADING);
+    // An error page (a proxy's 502, a server that is down) is a page too, but never the site's.
+    siteLoaded(502, marker);
+    expect(readFileSync(marker, "utf8")).toBe(GPU_LOADING);
+    expect(unpaintedOnGpu(marker)).toBe(false);
+    siteLoaded(null, marker);
+    expect(readFileSync(marker, "utf8")).toBe(GPU_LOADING);
+    siteLoaded(200, marker);
+    expect(readFileSync(marker, "utf8")).toBe(GPU_LOADED);
+    expect(unpaintedOnGpu(marker)).toBe(true);
+    // Said once: a later page of the same opening says nothing more.
+    siteLoaded(502, marker);
+    expect(unpaintedOnGpu(marker)).toBe(true);
+    expect([undefined, null, 0, 199, 200, 304, 399, 400, 404, 502].map(arrived)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    // No marker at all: nothing to say, nothing thrown.
+    rmSync(marker);
+    expect(() => siteLoaded(200, marker)).not.toThrow();
+    expect(unpaintedOnGpu(marker)).toBe(false);
+  });
+
+  test("the window's own details: the system line, the server, the last 40 lines of window.log", () => {
+    const log = Array.from({ length: 50 }, (_, n) => `${n + 1} 0.6.0 step ${n + 1}\n`).join("");
+    const text = windowDetails("DougBot 0.6.0 · macOS 15.1", "https://chat.example.com", log);
+    expect(text.startsWith("DougBot 0.6.0 · macOS 15.1\nserver: https://chat.example.com\n")).toBe(true);
+    // The last 40 lines only.
+    expect(text).toContain("11 0.6.0 step 11");
+    expect(text).not.toContain("\n10 0.6.0 step 10");
+    expect(windowDetails("DougBot 0.6.0 · macOS 15.1", "", "").endsWith("window.log:\n\n")).toBe(true);
+  });
+
+  test("a retry clears the web cache and nothing the person signed in with or typed", () => {
+    const cover = read(join(MAIN, "cover.ts"));
+    // `cover_retry` with `fresh` empties the HTTP cache of the default session, and only that.
+    expect(cover).toContain(".session.defaultSession.clearCache()");
+    expect(cover).not.toMatch(/clearStorageData|clearData|cookies\.(remove|set)|clearAuthCache|clearHostResolverCache/);
+    const retry = cover.slice(cover.indexOf('"cover_retry"'), cover.indexOf('register("cover_server"'));
+    expect(retry).toContain("const fresh = args.fresh === true;");
+    expect(retry).toMatch(/if \(fresh\) \{\s+clearHttpCache\(loadAgain\);\s+return;/);
+    // Only the cover asks it, and the log says why (80 characters at most).
+    expect(retry).toContain("args.why.length <= 80");
+    expect(cover).toContain("const only = [LABEL] as const;");
+    // The opening's cache step: the marker of an opening that never painted clears the cache on the next one.
+    expect(cover).toContain('logLine("the last opening never painted: clearing the web cache");');
+    // The site's own page can't be shown as a cover (a page of the app only).
+    expect(cover).toContain("will-navigate");
+  });
+
+  test("the cover page asks the shell through the cover's own bridge only", () => {
+    const main = read(join(COVER, "main.ts"));
+    expect(main).toContain("__dougbotCover?: CoverBridge");
+    expect(main).toContain(
+      'shell ? shell.invoke<T>(cmd, args) : Promise.reject(new Error("not inside the DougBot app"))',
+    );
+    expect(main).not.toMatch(/__dougbotElectron|__TAURI_INTERNALS__|@tauri-apps/);
+  });
 });

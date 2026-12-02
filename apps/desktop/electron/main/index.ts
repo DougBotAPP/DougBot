@@ -1,0 +1,113 @@
+/**
+ * The app proper, as far as the main process's core goes: the IPC door, the commands, and the loops that keep the
+ * computer's side going (the server list, the server here, the runners, the host sync, every server's workspaces, the
+ * links and the updates). The windows, the tray, the menus, the notch and the main window's bridge are the window
+ * layer's (`shell.ts`): it registers what it needs through `registerHooks`, `registerPage` and `register`. At start the
+ * order is the window's first: `bootEarly` (the server list and the server here, in memory), the session's policy, the
+ * main window and its cover, and only then `bootLate` (the runners, the host sync, the workspaces, the login item).
+ */
+import { app, ipcMain, session } from "electron";
+import { migrateLoginItem, refreshLoginItem, startedAtLogin } from "./autostart";
+import { bootInfo } from "./boot-info";
+import { registerCommands } from "./commands";
+import * as deepLink from "./deep-link";
+import { COMPAT_ARG, warmDetails } from "./graphics";
+import { type BootResult, hooks } from "./hooks";
+import * as hostSync from "./host-sync";
+import { installIpc } from "./ipc";
+import { beforeQuit, reopen, takeReopened } from "./lifecycle";
+import * as local from "./local-server";
+import { isLinux } from "./paths";
+import * as prepare from "./prepare";
+import { runners, setOwnServer } from "./runners";
+import * as servers from "./servers";
+import { installShell, prepareSession } from "./shell";
+import { setAppVersion } from "./version";
+import * as workspaces from "./workspaces";
+
+/**
+ * The computer's side of the app that the first window needs, and nothing more: the server list, the server here (its
+ * state is read and its start begun; its child starts on its own) and whether to show windows at all. Synchronous and
+ * small: the main window is made right after it, and everything slower is `bootLate`.
+ */
+export function bootEarly(): BootResult {
+  const reopened = takeReopened();
+  servers.load();
+  setOwnServer(local.answeringLoopback);
+  workspaces.setIsHere(local.isHere);
+  local.setHostSync(hostSync);
+  local.load();
+  const atLogin = startedAtLogin(process.argv, reopened);
+  const resume = prepare.resume(atLogin);
+  return { atLogin, resume };
+}
+
+/**
+ * The rest of the computer's side, after the window is up and never in its way: the login item (migrated and written
+ * again with its flag), the runners (the server here's homes start with them, so after it), the host sync and every
+ * server's workspaces, for the site's menu and Preferences.
+ */
+export async function bootLate(): Promise<void> {
+  const login = migrateLoginItem()
+    .then(() => refreshLoginItem())
+    .catch(() => {});
+  await runners.startAll().catch((error: unknown) => {
+    process.stderr.write(`DougBot: starting the runners: ${error instanceof Error ? error.message : String(error)}\n`);
+  });
+  hostSync.start();
+  workspaces.start();
+  // The Mac's version for "Copy details" and the cover's line: read now, never on the way to the first window.
+  void warmDetails();
+  await login;
+}
+
+function wireApp(): void {
+  setAppVersion(app.getVersion());
+  installIpc(ipcMain, bootInfo, (label, width, height) => hooks.resizePage(label, width, height));
+  registerCommands();
+  installShell();
+  // A link opened while the app runs (a Mac), or carried by a second launch (Windows, Linux).
+  app.on("open-url", (event, url) => {
+    event.preventDefault();
+    void deepLink.receive([url]);
+  });
+  app.on("second-instance", (_event, argv) => {
+    // `--compatibility-mode` over a running app: it reopens, drawing as the switch now says (graphics.ts).
+    if (isLinux() && argv.includes(COMPAT_ARG)) {
+      void reopen(app);
+      return;
+    }
+    if (deepLink.inArgs(argv)) void deepLink.receive(deepLink.urlsIn(argv));
+    else void hooks.openMain(null);
+  });
+  // A tray app: closing the last window never quits it; "Quit" does.
+  app.on("window-all-closed", () => {});
+  app.on("before-quit", (event) => beforeQuit(event, app));
+}
+
+wireApp();
+// Never `await app.whenReady()` at the top level of this module: it deadlocks (the app is ready only once the load ends).
+void app
+  .whenReady()
+  .then(() => {
+    const started = bootEarly();
+    // The connection to the server the window opens is started before the window is: DNS, TCP and TLS are done by the
+    // time its page is asked for.
+    const site = servers.current();
+    if (site) session.defaultSession.preconnect({ url: site.origin, numSockets: 4 });
+    prepareSession();
+    // The main window and its cover come first; the servers' and the runners' work follows without waiting for them.
+    void Promise.resolve(hooks.ready(started)).catch((error: unknown) => {
+      process.stderr.write(`DougBot: opening the windows: ${error instanceof Error ? error.message : String(error)}\n`);
+    });
+    setImmediate(() => void bootLate());
+    void deepLink.receive(deepLink.urlsIn(process.argv));
+  })
+  .catch((error: unknown) => {
+    process.stderr.write(
+      `DougBot: starting: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+    );
+  });
+
+// What the window layer takes from here (`surface.ts`), through the entry that loads it.
+export * from "./surface";

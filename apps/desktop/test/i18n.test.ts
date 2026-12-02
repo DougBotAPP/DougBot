@@ -19,6 +19,13 @@ import {
 import { desktopEn } from "../src/i18n/keys.en";
 import { desktopPtBR } from "../src/i18n/keys.pt-BR";
 
+const BUILD = join(import.meta.dir, "../build");
+
+/** The package's own settings (electron-builder.yml): what the bundle and the installer are made from. */
+// biome-ignore lint/suspicious/noExplicitAny: a parsed YAML file, read for the few keys the tests name
+const builder = async (): Promise<any> =>
+  Bun.YAML.parse(await Bun.file(join(import.meta.dir, "../electron-builder.yml")).text());
+
 /** Every leaf path of a strings tree. */
 function leaves(tree: object, prefix = ""): string[] {
   return Object.entries(tree).flatMap(([k, v]) =>
@@ -96,44 +103,104 @@ describe("desktop strings", () => {
   });
 
   test("the Mac lists only ready languages as the app's", async () => {
-    const plist = await Bun.file(join(import.meta.dir, "../src-tauri/Info.plist")).text();
+    const mac = (await builder()).mac;
+    expect(mac.extendInfo.CFBundleLocalizations).toEqual(LOCALES.filter((l) => l.ready).map((l) => l.code));
+    // The reference plist says the same (the package's `extendInfo` is what the bundle gets).
+    const plist = await Bun.file(join(BUILD, "Info.plist")).text();
     const listed = plist.match(/<key>CFBundleLocalizations<\/key>\s*<array>([\s\S]*?)<\/array>/)?.[1] ?? "";
     expect([...listed.matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1])).toEqual(
-      LOCALES.filter((l) => l.ready).map((l) => l.code),
+      mac.extendInfo.CFBundleLocalizations,
     );
+    expect(mac.extendInfo.CFBundleAllowMixedLocalizations).toBe(true);
   });
 
   test("the Mac's permission prompts in every language, each file in the bundle", async () => {
-    const tauri = join(import.meta.dir, "../src-tauri");
-    const plist = await Bun.file(join(tauri, "Info.plist")).text();
-    const prompts = [...plist.matchAll(/<key>(NS\w+UsageDescription)<\/key>/g)].map((m) => m[1]).sort();
+    const config = await builder();
+    const info = config.mac.extendInfo as Record<string, unknown>;
+    const prompts = Object.keys(info)
+      .filter((key) => /^NS\w+UsageDescription$/.test(key))
+      .sort();
     expect(prompts.length).toBe(6);
-    const config = await Bun.file(join(tauri, "tauri.macos.conf.json")).json();
-    const files: Record<string, string> = config.bundle.macOS.files;
+    // The reference plist and the package agree on every English prompt and on the Bonjour services.
+    const plist = await Bun.file(join(BUILD, "Info.plist")).text();
+    for (const key of prompts) {
+      const english = new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`).exec(plist)?.[1];
+      expect({ key, english }).toEqual({ key, english: info[key] as string });
+    }
+    const services = plist.match(/<key>NSBonjourServices<\/key>\s*<array>([\s\S]*?)<\/array>/)?.[1] ?? "";
+    expect([...services.matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1])).toEqual(
+      info.NSBonjourServices as string[],
+    );
+    // Each language's own prompts go to the bundle's Resources, where the Mac reads them (`mac.extraResources`).
+    expect(config.mac.extraResources).toContainEqual({ from: "build/locales", to: "." });
     for (const { code } of LOCALES.filter((l) => l.ready && l.code !== "en")) {
-      const path = `locales/${code}.lproj/InfoPlist.strings`;
-      expect({ code, mapped: files[`Resources/${code}.lproj/InfoPlist.strings`] }).toEqual({ code, mapped: path });
-      const strings = [...(await Bun.file(join(tauri, path)).text()).matchAll(/^"(\w+)" = "([^"]+)";$/gm)];
+      const path = join(BUILD, "locales", `${code}.lproj`, "InfoPlist.strings");
+      const strings = [...(await Bun.file(path).text()).matchAll(/^"(\w+)" = "([^"]+)";$/gm)];
       expect({ code, keys: strings.map((m) => m[1]).sort() }).toEqual({ code, keys: prompts });
     }
+    // The global resources are not replaced by the Mac's: electron-builder adds the two lists.
+    const global = config.extraResources.map((r: { to: string }) => r.to);
+    expect(global).toEqual(expect.arrayContaining(["icons", "licenses", "LICENSE", "NOTICE", "server", "web"]));
+    // The runner and agent-browser are the platform's own, so the list of one never replaces another's.
+    expect(global).not.toContain("bin");
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: electron-builder's own macro, written as it is
+    expect(config.win.extraResources).toEqual([{ from: "resources/binaries/${arch}", to: "bin" }]);
+    expect(config.linux.extraResources).toEqual([{ from: "resources/binaries", to: "bin" }]);
+    expect(config.mac.extraResources).toContainEqual({ from: "resources/binaries", to: "bin" });
   });
 
   test("the Windows installer has our words in each language it lists", async () => {
-    const tauri = join(import.meta.dir, "../src-tauri");
-    const config = await Bun.file(join(tauri, "tauri.windows.conf.json")).json();
-    const nsi = await Bun.file(join(tauri, "installer/installer.nsi")).text();
-    const lines = [...nsi.matchAll(/^LangString (\w+) \$\{LANG_(\w+)\} "[^"]+"$/gm)];
+    const config = (await builder()).nsis;
+    expect(config.include).toBe("build/installer/installer.nsh");
+    const nsh = await Bun.file(join(BUILD, "installer/installer.nsh")).text();
+    // Electron-builder's own template is the installer: nothing of the Tauri one's placeholders is left in ours.
+    expect(nsh).not.toMatch(/\{\{|nsis_tauri_utils|MAINBINARYNAME/);
+    for (const hook of ["customHeader", "customWelcomePage", "customPageAfterChangeDir", "customFinishPage"]) {
+      expect(nsh).toContain(`!macro ${hook}`);
+    }
+    const lines = [...nsh.matchAll(/^LangString (\w+) \$\{LANG_(\w+)\} "[^"]+"$/gm)];
     const keysOf = (lang: string) =>
       lines
         .filter((m) => m[2] === lang)
         .map((m) => m[1])
         .sort();
-    const listed: string[] = config.bundle.windows.nsis.languages;
-    // A LangString for a language the config leaves out fails makensis (its LANG_ constant is undefined).
-    expect([...new Set(lines.map((m) => m[2]))].sort()).toEqual(listed.map((l) => l.toUpperCase()).sort());
+    // electron-builder's names for the languages it lists (`SpanishInternational` for Spanish).
+    const nsisName: Record<string, string> = {
+      en_US: "ENGLISH",
+      pt_BR: "PORTUGUESEBR",
+      es_ES: "SPANISHINTERNATIONAL",
+      fr_FR: "FRENCH",
+      de_DE: "GERMAN",
+      it_IT: "ITALIAN",
+      nl_NL: "DUTCH",
+      ja_JP: "JAPANESE",
+      ko_KR: "KOREAN",
+      zh_CN: "SIMPCHINESE",
+      tr_TR: "TURKISH",
+      ru_RU: "RUSSIAN",
+    };
+    const listed: string[] = config.installerLanguages;
+    expect(config.multiLanguageInstaller).toBe(true);
+    expect(listed.every((l) => nsisName[l])).toBe(true);
+    // A LangString for a language the installer leaves out fails makensis (its LANG_ constant is undefined).
+    expect([...new Set(lines.map((m) => m[2]))].sort()).toEqual(listed.map((l) => nsisName[l]).sort());
     const english = keysOf("ENGLISH");
     expect(english.length).toBe(11);
-    for (const lang of listed) expect({ lang, keys: keysOf(lang.toUpperCase()) }).toEqual({ lang, keys: english });
+    for (const lang of listed) {
+      expect({ lang, keys: keysOf(nsisName[lang] ?? "") }).toEqual({ lang, keys: english });
+    }
+    // Every language the installer lists is one of the app's ready ones.
+    const ready = new Set(LOCALES.filter((l) => l.ready).map((l) => l.code.replace(/-.*/, "").toLowerCase()));
+    for (const lang of listed) expect(ready.has(lang.slice(0, 2).toLowerCase())).toBe(true);
+    // The pictures it names are the ones the CI step draws.
+    expect([config.installerSidebar, config.uninstallerSidebar, config.installerHeader]).toEqual([
+      "build/installer/side.bmp",
+      "build/installer/side-done.bmp",
+      "build/installer/header.bmp",
+    ]);
+    const art = await Bun.file(join(import.meta.dir, "../scripts/installer-art.ts")).text();
+    for (const picture of ["side.bmp", "side-done.bmp", "header.bmp"])
+      expect(art).toContain(`build/installer/${picture}`);
   });
 
   test("a window loads only its language and English, and the next one when picked", async () => {

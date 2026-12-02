@@ -15,7 +15,7 @@ import type { DesktopServerWorkspaces } from "./workspaces";
  * The site inside the DougBot desktop app (ADR 0036, ADR 0066): the app's main window loads it and
  * sets `window.__agentesDesktop` before it starts. The site gets nothing of the computer but how it draws
  * (`renderer`, and on Linux `system`: distribution, session, WebKitGTK, graphics card). It draws its own
- * title bar and sends Google/Apple sign-in to the browser (`apps/desktop/src-tauri/src/main_window.rs`).
+ * title bar and sends Google/Apple sign-in to the browser (`apps/desktop/electron/main/main-window.ts`).
  */
 export const inDesktopApp = () =>
   typeof window !== "undefined" && Boolean((window as { __agentesDesktop?: unknown }).__agentesDesktop);
@@ -159,9 +159,9 @@ export const oauthReturnPath = (path: string) => (takesConnectorReturn() ? `desk
 /** A mailbox's return in that link: `state=mail`, `code=connected|failed` (packages/engine oauth-return.ts). */
 export const DESKTOP_MAIL_STATE = "mail";
 
-/** The window opens this in the browser instead of loading it (main_window.rs). */
+/** The window opens this in the browser instead of loading it (main-window.ts). */
 export const BROWSER_SIGN_IN_PATH = "/desktop/sign-in";
-/** Loading this brings the window to the front (main_window.rs), then goes on to `to`. */
+/** Loading this brings the window to the front (main-window.ts), then goes on to `to`. */
 export const SIGNED_IN_PATH = "/desktop/signed-in";
 
 const base64url = (bytes: Uint8Array) =>
@@ -185,7 +185,7 @@ export const browserSignInUrl = (provider: SignInProvider, requestId: string, ac
   `${BROWSER_SIGN_IN_PATH}?${new URLSearchParams({ provider, request: requestId, ...(access ? { access } : {}) })}`;
 
 /**
- * What the site may ask of this computer (ADR 0036, `this_mac` in main_window.rs): which of this server's
+ * What the site may ask of this computer (ADR 0036, `this_mac` in main-window.ts): which of this server's
  * organizations it works for, pairing it with one (the app asks the person in its own dialog first; the site
  * then confirms the runner's code with its own session), reconnecting it, the app's Preferences on a tab, its
  * access requests, the badge, notifications and the app's icon (ADR 0179). Nothing else reaches the computer.
@@ -206,7 +206,7 @@ const invoke = <T>(request: Record<string, unknown>): Promise<T> => {
 };
 
 /**
- * The site painted its first screen: the app's cover over the window goes (apps/desktop cover.rs). Older apps
+ * The site painted its first screen: the app's cover over the window goes (apps/desktop cover.ts). Older apps
  * don't have it; nothing happens there.
  */
 export function pageReady() {
@@ -217,7 +217,7 @@ export function pageReady() {
 
 /**
  * The person's theme as they chose it ("light", "dark" or "system"; DougBot opens dark when nothing was chosen): the
- * app keeps it, so its window and its cover open in it next time, not only in the system's (apps/desktop cover.rs).
+ * app keeps it, so its window and its cover open in it next time, not only in the system's (apps/desktop cover.ts).
  */
 function themeChoice(): "light" | "dark" | "system" {
   const saved = storage.get(STORAGE_KEYS.theme);
@@ -275,7 +275,7 @@ export function pageReadyWhenSettled(watch: FetchWatch, capMs = SETTLE_CAP_MS): 
 
 /**
  * Links that open a new window (`target="_blank"`) in the app: the window's `on_new_window` sends them on, a page
- * of this server to the window and anything else to the browser (main_window.rs). The app's shell plugin adds
+ * of this server to the window and anything else to the browser (main-window.ts). The app's shell plugin adds
  * a click listener of its own to every page (on `body`, as the page loads) that takes these links, even one whose
  * click the page handled, and asks the app over IPC, which the site may not do, so a click did nothing. This one
  * takes the click at the last element under `body` on its way up (the React root, or what the site lays over it in
@@ -363,7 +363,7 @@ export const thisMac = {
   /**
    * The notch's island on a Mac, at once: a notification as it arrived, the agent's name and look as this page knows
    * them, and the workspace's unread count. The app shows only an agent's message, question, approval or failed run,
-   * and only while the window is behind (apps/desktop/src-tauri/src/island.rs).
+   * and only while the window is behind (apps/desktop/electron/main/island.ts).
    */
   island: (
     orgId: string,
