@@ -636,7 +636,7 @@
   height: 24px;
   border-radius: 50%;
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   font-size: 12px;
   font-weight: 800;
 }
@@ -1354,7 +1354,7 @@
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   font-weight: 600;
   transform: translateX(-50%);
   box-shadow: var(--e3);

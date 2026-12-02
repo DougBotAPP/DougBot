@@ -291,6 +291,8 @@ export interface PortalVersion {
   files: string[];
   /** What changed, for the client and the team. */
   note?: string;
+  /** The team replaces what the client has not decided on (sent, seen, adjusted), with no change asked (doug-0110). */
+  replace?: boolean;
   /** The same key never sends twice. */
   key?: string;
   /** Who asked, for the bridge's log. */
@@ -299,6 +301,12 @@ export interface PortalVersion {
 
 /** What no edit sets: a post is scheduled by `scheduleItem` alone, by a person, and posted by the portal. */
 export type PortalEditStatus = Exclude<PortalStatus, "scheduled" | "published">;
+
+/** Which posts take a new version: one the client sent back, or, when the team replaces it, one still undecided. */
+export const takesNewVersion = (status: PortalStatus, replace = false) =>
+  status === "adjust_requested" ||
+  status === "adjusting" ||
+  (replace && (status === "sent" || status === "seen" || status === "adjusted"));
 
 export interface PortalItemEdit {
   title?: string;
@@ -854,7 +862,13 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
       jobOf(
         (
           await request(`/itens/${encodeURIComponent(client)}/${encodeURIComponent(item)}/versao`, {
-            json: { arquivos: input.files, nota: input.note, chave: input.key, por: input.by },
+            json: {
+              arquivos: input.files,
+              nota: input.note,
+              chave: input.key,
+              por: input.by,
+              ...(input.replace ? { substituir: true } : {}),
+            },
           })
         ).trabalho as Wire,
       ),
@@ -1163,7 +1177,7 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
       if (again) return again;
       const found = items.find((i) => i.client === client && i.id === item);
       if (!found) throw new ApprovalPortalError(404, "item not found");
-      if (found.status !== "adjust_requested" && found.status !== "adjusting") {
+      if (!takesNewVersion(found.status, input.replace)) {
         throw new ApprovalPortalError(409, "a new version only goes up on a post the client asked a change on");
       }
       versions.push({ ...input, client, item, names: input.files.map((id) => uploads.get(id)?.name ?? "?") });

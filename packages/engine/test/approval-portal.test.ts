@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { type ApprovalPortal, ApprovalPortalError, createFakeApprovalPortal, type PortalItem } from "@dougbot/adapters";
 import {
   type ArtifactDeps,
+  alreadyWithClient,
   approveForClient,
   createPortalToolSource,
+  DELETE_PORTAL_POST_TOOL,
   labelIdsByName,
   memberIdsByName,
   myPortalWork,
@@ -70,6 +72,7 @@ describe("the portal's tools", () => {
       PORTAL_PLAN_TOOL,
       SEND_FOR_APPROVAL_TOOL,
       SEND_NEW_VERSION_TOOL,
+      DELETE_PORTAL_POST_TOOL,
     ]);
     // A routine's run only reads (it tells each person their day); a call with no run gets none.
     // No agent schedules a post: only a person does, at the Portal (ADR 9001, addendum 2026-11-17).
@@ -454,6 +457,71 @@ describe("sendNewVersion", () => {
     await expect(send()).rejects.toThrow("already with the client");
     expect(portal.versions).toHaveLength(1);
     expect(first.state).toBe("done");
+  });
+});
+
+describe("the team fixes what is already with the client (doug-0110)", () => {
+  const files: Record<string, { name: string; bytes: Uint8Array }> = {
+    a: { name: "one.png", bytes: new Uint8Array([1]) },
+    b: { name: "two.png", bytes: new Uint8Array([2]) },
+    v: { name: "reel.mp4", bytes: new Uint8Array([3]) },
+    cover: { name: "cover.jpg", bytes: new Uint8Array([4]) },
+  };
+  const read = async (id: string) => {
+    const file = files[id];
+    if (!file) throw new ValidationError(`no access to ${id}`);
+    return file;
+  };
+  test("a replacement keeps the post; approved and posted ones are refused", async () => {
+    for (const status of ["sent", "seen", "adjusted"] as const) {
+      const post = item({ id: "up-5", type: "image", status, video: false });
+      const portal = createFakeApprovalPortal({ items: [post] });
+      await sendNewVersion(portal, read, { client: "acme", item: "up-5", artifactIds: ["a"], replace: true });
+      expect(await portal.items()).toHaveLength(1);
+      expect(post).toMatchObject({ id: "up-5", status: "adjusted", version: 2 });
+    }
+    for (const status of ["approved", "scheduled", "published"] as const) {
+      const portal = createFakeApprovalPortal({ items: [item({ id: "up-5", status })] });
+      await expect(
+        sendNewVersion(portal, read, { client: "acme", item: "up-5", artifactIds: ["a"], replace: true }),
+      ).rejects.toThrow("has not decided");
+    }
+  });
+
+  test("a card already with the client, or the same open post, is never sent as another post", async () => {
+    const portal = createFakeApprovalPortal({
+      items: [
+        item({ id: "up-8", type: "carousel", status: "seen", title: "Award" }),
+        item({ id: "up-9", type: "reel", status: "published", title: "Old" }),
+      ],
+    });
+    const tied = await portal.createCard("acme", { title: "Anything", type: "image", item: "up-8" });
+    const of = (over: { card?: string; type?: string; title?: string; client?: string }) =>
+      alreadyWithClient(portal, { client: "acme", card: "", type: "carousel", title: "", ...over });
+    expect((await of({ card: tied.id }))?.item.id).toBe("up-8");
+    expect((await of({ title: " award " }))?.item.id).toBe("up-8");
+    expect(await of({ title: "Award", type: "reel" })).toBeNull();
+    expect(await of({ title: "Award", client: "other" })).toBeNull();
+    // A post already out is not repeated work: a new one may have its name.
+    expect(await of({ title: "Old", type: "reel" })).toBeNull();
+  });
+
+  test("deleting a repeated post keeps its card, and refuses what is scheduled", async () => {
+    const portal = createFakeApprovalPortal({
+      items: [item({ id: "up-6", status: "seen" }), item({ id: "up-7", status: "scheduled" })],
+    });
+    const card = await portal.createCard("acme", { title: "Reel", type: "reel", item: "up-6" });
+    const tool = (await createPortalToolSource({ portal, artifacts, here }).tools(ctx())).find(
+      (t) => t.name === DELETE_PORTAL_POST_TOOL,
+    );
+    // No run to read a person from: the delete is the agent's.
+    const alone = ctx({ runId: null as unknown as string });
+    const gone = await tool?.execute({ client: "acme", item: "up-6" }, alone);
+    expect(gone?.isError).toBeFalsy();
+    expect((await portal.items()).map((i) => i.id)).toEqual(["up-7"]);
+    expect((await portal.cards()).some((c) => c.id === card.id)).toBe(true);
+    expect((await tool?.execute({ client: "acme", item: "up-7" }, alone))?.isError).toBe(true);
+    expect(toolKind({ name: DELETE_PORTAL_POST_TOOL, scope: "" }).kind).toBe("elsewhere");
   });
 });
 

@@ -15,6 +15,7 @@ import {
   type PortalStatus,
   type PortalType,
   type PubSub,
+  takesNewVersion,
   type VideoCopies,
 } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
@@ -452,6 +453,8 @@ export interface SendNewVersion {
   artifactIds: string[];
   /** What changed. */
   note?: string;
+  /** The team's own replacement of a post the client has not decided on (doug-0110). */
+  replace?: boolean;
   key?: string;
   by?: string;
 }
@@ -472,12 +475,14 @@ export async function sendNewVersion(
   }
   const post = (await portal.items()).find((item) => item.client === input.client && item.id === input.item);
   if (!post) throw new ValidationError(`No post ${input.item} of ${input.client} at the portal`);
-  if (post.status === "adjusted") {
+  if (post.status === "adjusted" && !input.replace) {
     throw new ValidationError("This post's new version is already with the client: nothing to send again");
   }
-  if (portalColumnOf(post) !== "adjusting") {
+  if (!takesNewVersion(post.status, input.replace)) {
     throw new ValidationError(
-      `A new version only goes up on a post the client asked a change on. This one is ${post.status}`,
+      input.replace
+        ? `Only a post the client has not decided on can be replaced. This one is ${post.status}`
+        : `A new version only goes up on a post the client asked a change on. This one is ${post.status}; when a person of the team asked for the replacement, call again with \`replace\``,
     );
   }
   if (post.type === "reel" && input.artifactIds.length !== 1) {
@@ -493,6 +498,7 @@ export async function sendNewVersion(
   const job = await portal.newVersion(input.client, input.item, {
     files: uploaded,
     note: input.note?.trim() || undefined,
+    ...(input.replace ? { replace: true } : {}),
     key: input.key,
     by: input.by,
   });
@@ -668,6 +674,7 @@ export const PORTAL_BOARD_TOOL = "portal_board";
 export const PORTAL_CARD_TOOL = "portal_card";
 export const SEND_FOR_APPROVAL_TOOL = "send_for_approval";
 export const SEND_NEW_VERSION_TOOL = "send_new_version";
+export const DELETE_PORTAL_POST_TOOL = "delete_portal_post";
 
 export interface PortalToolDeps {
   /** null: this server has no approval portal, and the tools aren't listed. */
@@ -1299,6 +1306,27 @@ async function orderIn(
   return after === undefined ? before + 1 : (before + after) / 2;
 }
 
+/** The post this send would repeat: the one its card is tied to, or one of the same client, type and title still open. */
+export async function alreadyWithClient(
+  portal: Pick<ApprovalPortal, "items" | "cards">,
+  send: { client: string; card: string; type: string; title: string },
+): Promise<{ item: PortalItem; why: string } | null> {
+  const items = (await portal.items()).filter((i) => i.client === send.client);
+  const card = send.card ? (await portal.cards(send.client)).find((c) => c.id === send.card) : undefined;
+  const tied = card?.item ? items.find((i) => i.id === card.item) : undefined;
+  if (tied) return { item: tied, why: "the post of this card" };
+  const named = (send.title || card?.title || "").trim().toLowerCase();
+  const twin = named
+    ? items.find(
+        (i) =>
+          i.type === send.type &&
+          i.title.trim().toLowerCase() === named &&
+          ["approval", "adjusting"].includes(portalColumnOf(i)),
+      )
+    : undefined;
+  return twin ? { item: twin, why: "with the same type and title" } : null;
+}
+
 function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition {
   return {
     name: SEND_FOR_APPROVAL_TOOL,
@@ -1343,6 +1371,25 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
           reviewId: str(input.review_id) || undefined,
         });
         if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
+        // What is already with the client is replaced in place, never sent again as another post (doug-0110).
+        const twin = await alreadyWithClient(portal, {
+          client: str(input.client),
+          card: str(input.card),
+          type: str(input.type),
+          title: str(input.title),
+        });
+        if (twin) {
+          return {
+            content: `Not sent: this is already at the portal as item ${twin.item.id} (${twin.item.status}), ${twin.why}. ${
+              twin.item.status === "approved" ||
+              twin.item.released ||
+              ["scheduled", "published"].includes(twin.item.status)
+                ? "The client already decided on it: tell the person, and send nothing else."
+                : `Put these files on that same post with \`send_new_version\` (client "${twin.item.client}", item "${twin.item.id}"${portalColumnOf(twin.item) === "approval" ? ", replace: true" : ""}). You need no password, key or browser for it.`
+            }`,
+            isError: true,
+          };
+        }
         const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
         const job = await sendForApproval(
           portal,
@@ -1410,7 +1457,7 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
   return {
     name: SEND_NEW_VERSION_TOOL,
     description:
-      "Put the new version of a post at the approval portal, once you made the change its client asked for. It goes to the client at once: nobody of the team approves it first, so don't ask anyone and don't wait for an OK. `item` is the post's id, as `portal_board` lists it under the adjustment the client asked. `artifact_ids` are the whole post again, in order (every slide of a carousel, changed or not; a reel's one video): uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). `note` says what changed, in one or two lines, in the client's language. Only a post the client asked a change on takes a new version. The linked task moves back to `in_review` automatically. The answer carries the post's link: say it is up, with that link.",
+      "Put the new version of a post at the approval portal, once you made the change its client asked for. It goes to the client at once: nobody of the team approves it first, so don't ask anyone and don't wait for an OK. `item` is the post's id, as `portal_board` lists it under the adjustment the client asked. `artifact_ids` are the whole post again, in order (every slide of a carousel, changed or not; a reel's one video): uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). `note` says what changed, in one or two lines, in the client's language. A post the client asked a change on takes one by itself. A post already sent that the client has not decided on takes one only when a person of the team asked to replace it: pass `replace: true`, and its files must be the version the team approved in Review. It keeps the same post, link and caption: a new version of something already sent never goes up as another post, and needs no password, key or browser. The linked task moves back to `in_review` automatically. The answer carries the post's link: say it is up, with that link.",
     scope: "",
     external: true,
     inputSchema: {
@@ -1425,6 +1472,11 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
           maxItems: PORTAL_SEND_FILES,
         },
         note: { type: "string", maxLength: 2000, description: "What changed in this version." },
+        replace: {
+          type: "boolean",
+          description:
+            "A person of the team asked to replace a post the client has not decided on yet. Not for a change the client asked.",
+        },
       },
       required: ["client", "item", "artifact_ids"],
       additionalProperties: false,
@@ -1434,6 +1486,17 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
     }),
     async execute(input, ctx) {
       try {
+        // The team's own replacement passes what a first send passes (doug-0019); a change the client asked doesn't.
+        const post = input.replace
+          ? (await portal.items()).find((i) => i.client === str(input.client) && i.id === str(input.item))
+          : undefined;
+        const replace = Boolean(post) && portalColumnOf(post as PortalItem) === "approval";
+        if (replace) {
+          const gate = await reviewGate(ctx.db as Database, ctx.orgId, {
+            artifactIds: (input.artifact_ids as string[]) ?? [],
+          });
+          if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
+        }
         const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
         const job = await sendNewVersion(
           portal,
@@ -1443,6 +1506,7 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
             item: str(input.item),
             artifactIds: (input.artifact_ids as string[]) ?? [],
             note: str(input.note) || undefined,
+            replace,
             key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
             by,
           },
@@ -1476,6 +1540,46 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
               ? `The new version of "${done.title ?? ""}" is at the portal, with the client to approve. Your person was told in private already: don't write them about it again.`
               : "The new version is going up; a video takes a few minutes to finish at the portal.") +
             (done.link ? ` Link: ${done.link}` : ""),
+        };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
+/** Takes a sent post off the client's portal, when a person asked (doug-0110). Its card always stays (doug-0065). */
+function deletePostTool(portal: ApprovalPortal): ToolDefinition {
+  return {
+    name: DELETE_PORTAL_POST_TOOL,
+    description:
+      "Take a post off the client's approval portal: a repeated or wrong one a person of the team asked to delete. Their request is the go-ahead: don't ask again, and never ask anyone for a password, key or browser sign-in for it. Read both posts with `portal_board` first when one of two stays, and delete only the one they named. The card on the schedule stays, with its files. A post already released, scheduled or published is refused. Never on your own judgment.",
+    scope: "",
+    external: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        client: { type: "string", maxLength: 64, description: "The client's id, as `portal_board` lists it." },
+        item: { type: "string", maxLength: 80, description: "The post's id at the portal." },
+      },
+      required: ["client", "item"],
+      additionalProperties: false,
+    },
+    describe: (input) => ({ title: `Delete ${str(input.client)}'s post ${str(input.item)} from the portal` }),
+    async execute(input, ctx) {
+      try {
+        const client = str(input.client);
+        const item = str(input.item);
+        const post = (await portal.items()).find((i) => i.client === client && i.id === item);
+        if (!post) throw new ValidationError(`No post ${item} of ${client} at the portal`);
+        if (post.released || post.status === "scheduled" || post.status === "published") {
+          throw new ValidationError(
+            `This post is already ${post.status === "approved" ? "released" : post.status}: only a person takes it down`,
+          );
+        }
+        await portal.deleteItem(client, item, (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`);
+        return {
+          content: `Deleted "${post.title}" (item ${item}) from ${client}'s portal. Its card stays on the schedule.`,
         };
       } catch (error) {
         return failed(error);
@@ -1832,6 +1936,7 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
         planTool(portal),
         sendTool(deps, portal),
         versionTool(deps, portal),
+        deletePostTool(portal),
         // The clients of the installation's own portal, and their links: only where this server keeps one.
         ...(deps.clients ? [clientsTool(deps), clientFileTool(deps)] : []),
       ];
