@@ -12,6 +12,7 @@ import { cors } from "hono/cors";
 import { requestLimitIp } from "../http/client-ip";
 import { apiError, errorResponse } from "../http/errors";
 import { HUMAN_CHECK_HEADER, humanCheckRefusal } from "../http/human-check";
+import { landingPageOn } from "./app/companies";
 import { type AppDeps, allowedOrigins } from "./app/context";
 
 /** Joins per address per hour, and in total per hour (each one can send an email). */
@@ -125,14 +126,15 @@ const partners = createRoute({
  * `POST /api/waitlist`, `/api/waitlist/confirm` and `/api/partners/waitlist`: the landing
  * page's calls to action. With `LANDING_URL` the landing page is its own site, so these
  * routes, and only these, answer it through CORS: JSON only, no cookies. Without it, a
- * server that shows its own landing (`/` and `/empresas`, everywhere but DougBot's own
- * servers) takes the product's list from that page's email field, its confirmation link
- * opening `/empresas?lista=`; the partner list stays the landing site's.
+ * server that shows its own landing (`/` and `/empresas`: everywhere but DougBot's own
+ * servers, and the one of those with `landingPageOn`) takes the product's list from that
+ * page's email field, its confirmation link opening `/empresas?lista=`; the partner list
+ * stays the landing site's.
  */
 export function registerWaitlist(api: OpenAPIHono, deps: AppDeps) {
   const { config } = deps;
   const landing = config.LANDING_URL ? new URL(config.LANDING_URL).origin : null;
-  if (!landing && isAgentesCloud(config.PUBLIC_URL)) return;
+  if (!landing && isAgentesCloud(config.PUBLIC_URL) && !landingPageOn(config)) return;
   const ownPage = `${config.PUBLIC_URL.replace(/\/+$/, "")}/empresas?lista=`;
   const origins = new Set([...allowedOrigins(config), ...(landing ? [landing] : [])]);
   const { rateLimiter, humanCheck } = deps.adapters;

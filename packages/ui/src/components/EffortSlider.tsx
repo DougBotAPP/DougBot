@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
 import { reduced } from "./canvas-kit";
 import { useLocked } from "./Field";
+import { useHeldStep } from "./held-step";
 
 export interface EffortSliderStep<V extends string> {
   value: V;
@@ -272,7 +273,9 @@ export function EffortSlider<V extends string>({
 }: {
   /** Null: nothing chosen yet, the brain rests at `recommended`, faint. */
   value: V | null;
-  onValueChange: (value: V) => void;
+  /** A promise it returns is the save (the fresh `value` read back included): the bar holds its level until it ends. */
+  // biome-ignore lint/suspicious/noConfusingVoidType: a handler that saves nothing returns nothing
+  onValueChange: (value: V) => void | Promise<unknown>;
   steps: EffortSliderStep<V>[];
   label: string;
   faster: string;
@@ -296,12 +299,13 @@ export function EffortSlider<V extends string>({
     steps.findIndex((s) => s.value === recommended),
   );
   const chosen = steps.findIndex((s) => s.value === value);
-  const index = chosen < 0 ? rec : chosen;
+  const { held, choose } = useHeldStep(value, steps, onValueChange);
+  const index = held ?? (chosen < 0 ? rec : chosen);
   const galaxyAt = galaxy ? steps.findIndex((s) => s.value === galaxy) : -1;
   // While dragging: where the brain is, in steps (0..n-1).
   const [drag, setDrag] = useState<number | null>(null);
   const shown = drag === null ? index : Math.round(drag);
-  const current = chosen < 0 && drag === null ? null : steps[shown];
+  const current = chosen < 0 && drag === null && held === null ? null : steps[shown];
   const lit = galaxyAt >= 0 && shown === galaxyAt;
   const still = reduced();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -446,10 +450,6 @@ export function EffortSlider<V extends string>({
     if (!r?.width) return null;
     const span = r.width - 2 * BLEED - 2 * INSET;
     return Math.min(n - 1, Math.max(0, ((x - r.left - BLEED - INSET) / Math.max(1, span)) * (n - 1)));
-  };
-  const choose = (i: number) => {
-    const next = steps[Math.min(n - 1, Math.max(0, i))];
-    if (next && next.value !== value) onValueChange(next.value);
   };
   return (
     <div

@@ -16,7 +16,14 @@ describe("what a fieldset can't reach, inside Locked", () => {
     let picked = "";
     const { container } = render(
       <Locked when>
-        <EffortPixels value="low" onValueChange={(v) => (picked = v)} steps={steps} label="Esforço" />
+        <EffortPixels
+          value="low"
+          onValueChange={(v) => {
+            picked = v;
+          }}
+          steps={steps}
+          label="Esforço"
+        />
       </Locked>,
     );
     const slider = within(container).getByRole("slider");
