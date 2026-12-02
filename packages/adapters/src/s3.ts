@@ -209,7 +209,9 @@ export function createS3BlobStore(
   return {
     kind: "s3",
     async put(key, body, { contentType }) {
-      const res = await send("PUT", key, { body, contentType });
+      // 15 s is for a small object; a large one gets a second more for every 256 KB.
+      const timeoutMs = (options.timeoutMs ?? 15_000) + Math.ceil(body.byteLength / (256 * 1024)) * 1000;
+      const res = await send("PUT", key, { body, contentType, timeoutMs });
       if (!res.ok) throw await fail(res);
     },
     async putFile(key, path, { contentType, sha256 }) {

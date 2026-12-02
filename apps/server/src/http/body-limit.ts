@@ -48,6 +48,8 @@ export const FILE_UPLOAD_PATH = /^\/api\/app\/organizations\/[^/]+\/artifacts(\/
 
 /** A post sent to the approval portal from the app: streams up to 512 MiB to the portal bridge before answering. */
 export const PORTAL_SEND_PATH = /^\/api\/app\/organizations\/[^/]+\/portal\/send$/;
+/** A file a computer sends (`PUT /api/machines/uploads/{id}`). */
+export const MACHINE_UPLOAD_PATH = /^\/api\/machines\/uploads\/[^/]+$/;
 
 /** A skill's folder as a base64 zip: what the import's own schema accepts, and the fields around it. */
 const SKILL_ZIP_BYTES = SKILL_ZIP_BASE64_CHARS + MIB;

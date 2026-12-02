@@ -14686,6 +14686,7 @@
       "send_for_approval": "承認に送る",
       "send_new_version": "新しいバージョンを送る",
       "delete_portal_post": "ポータルから投稿を削除",
+      "edit_portal_post": "ポータルの投稿を変更",
       "schedule_post": "投稿を予約",
       "git_clone": "リポジトリをクローン",
       "create_repository": "リポジトリを作成",

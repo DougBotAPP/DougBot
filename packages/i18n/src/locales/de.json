@@ -15230,6 +15230,7 @@
       "send_for_approval": "Zur Freigabe senden",
       "send_new_version": "Neue Version senden",
       "delete_portal_post": "Beitrag aus dem Portal löschen",
+      "edit_portal_post": "Beitrag im Portal ändern",
       "schedule_post": "Beitrag planen",
       "git_clone": "Repository klonen",
       "create_repository": "Repository erstellen",

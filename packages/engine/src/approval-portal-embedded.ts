@@ -1047,6 +1047,44 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .where(eq(portalPosts.id, post.id));
     },
 
+    setCover: async (client, item, file) => {
+      const orgId = await org();
+      await db.transaction(async (tx) => {
+        const [post] = await tx
+          .select()
+          .from(portalPosts)
+          .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.client, client), eq(portalPosts.id, item)));
+        if (!post) throw new ApprovalPortalError(404, "item not found");
+        if (post.type !== "reel") throw new ApprovalPortalError(409, "only a reel has a cover");
+        const [cover] = await uploadsOf(orgId, [file], tx);
+        if (!cover) throw new ApprovalPortalError(404, "file not found");
+        // A cover is the post's, whatever its version: the new one takes the place of every earlier one.
+        await tx
+          .delete(portalPostFiles)
+          .where(
+            and(
+              eq(portalPostFiles.orgId, orgId),
+              eq(portalPostFiles.postId, post.id),
+              eq(portalPostFiles.role, "cover"),
+            ),
+          );
+        await tx.insert(portalPostFiles).values({
+          orgId,
+          postId: post.id,
+          version: post.version,
+          position: 0,
+          role: "cover",
+          name: cover.name,
+          contentType: cover.contentType,
+          size: cover.size,
+          blobKey: cover.blobKey,
+          storageConfigId: cover.storageConfigId,
+        });
+        await tx.delete(portalUploads).where(and(eq(portalUploads.orgId, orgId), eq(portalUploads.id, file)));
+        await tx.update(portalPosts).set({ updatedAt: new Date() }).where(eq(portalPosts.id, post.id));
+      });
+    },
+
     deleteItem: async (client, item, by) => {
       const orgId = await org();
       const [post] = await db

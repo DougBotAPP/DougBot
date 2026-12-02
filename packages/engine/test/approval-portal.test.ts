@@ -6,6 +6,7 @@ import {
   approveForClient,
   createPortalToolSource,
   DELETE_PORTAL_POST_TOOL,
+  EDIT_PORTAL_POST_TOOL,
   labelIdsByName,
   memberIdsByName,
   myPortalWork,
@@ -72,6 +73,7 @@ describe("the portal's tools", () => {
       PORTAL_PLAN_TOOL,
       SEND_FOR_APPROVAL_TOOL,
       SEND_NEW_VERSION_TOOL,
+      EDIT_PORTAL_POST_TOOL,
       DELETE_PORTAL_POST_TOOL,
     ]);
     // A routine's run only reads (it tells each person their day); a call with no run gets none.
@@ -504,6 +506,23 @@ describe("the team fixes what is already with the client (doug-0110)", () => {
     expect(await of({ title: "Award", client: "other" })).toBeNull();
     // A post already out is not repeated work: a new one may have its name.
     expect(await of({ title: "Old", type: "reel" })).toBeNull();
+  });
+
+  test("the caption and title change in place, and not once the client decided", async () => {
+    const post = item({ id: "up-4", status: "seen" });
+    const portal = createFakeApprovalPortal({ items: [post, item({ id: "up-3", status: "approved" })] });
+    const tool = (await createPortalToolSource({ portal, artifacts, here }).tools(ctx())).find(
+      (t) => t.name === EDIT_PORTAL_POST_TOOL,
+    );
+    const alone = ctx({ runId: null as unknown as string });
+    const done = await tool?.execute({ client: "acme", item: "up-4", caption: "New words" }, alone);
+    expect(done?.isError).toBeFalsy();
+    expect(post).toMatchObject({ caption: "New words", version: 1, status: "seen" });
+    for (const input of [{ item: "up-3", caption: "x" }, { item: "up-4" }, { item: "none", title: "x" }]) {
+      expect((await tool?.execute({ client: "acme", ...input }, alone))?.isError).toBe(true);
+    }
+    expect(portal.edits).toHaveLength(1);
+    expect(toolKind({ name: EDIT_PORTAL_POST_TOOL, scope: "" }).kind).toBe("elsewhere");
   });
 
   test("deleting a repeated post keeps its card, and refuses what is scheduled", async () => {

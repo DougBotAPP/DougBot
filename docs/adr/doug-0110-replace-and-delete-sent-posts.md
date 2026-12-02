@@ -21,3 +21,7 @@ a carousel or remove a repeated one, agents sent a second post, then asked peopl
    names the post to replace: a second post is never the way out of a refusal.
 5. The bridge drops an `editor` it doesn't know (doug-0105 sends the agent that made the art) instead of refusing the
    send: that refusal is what started the second post.
+6. `edit_portal_post` changes the caption, title or cover of a post the client has not decided on (`PortalItemEdit`,
+   `setCover`; the bridge answers `POST /v1/itens/<client>/<item>/capa`). A cover passes the review gate.
+7. A contained runner sends a file in paced pieces (`inPieces`, `apps/server/runner/push.ts`): pasta drops a large body
+   written at once. The server puts no idle limit on that upload.
