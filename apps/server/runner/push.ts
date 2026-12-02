@@ -40,6 +40,26 @@ export function contentTypeFor(name: string): string {
   return TYPES[ext] ?? "application/octet-stream";
 }
 
+/** How many bytes go out at a time, and the pause between pieces (ms). */
+const PIECE = 256 * 1024;
+const PIECE_PAUSE_MS = 2;
+
+/**
+ * The bytes in small pieces with a breath between them: in a contained runner the server is reached through pasta,
+ * which drops a large body written all at once (9 of 25 sends of 39 MB; none this way).
+ */
+export function inPieces(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  let at = 0;
+  return new ReadableStream({
+    async pull(controller) {
+      if (at >= bytes.byteLength) return controller.close();
+      if (at > 0) await new Promise((resolve) => setTimeout(resolve, PIECE_PAUSE_MS));
+      controller.enqueue(bytes.subarray(at, at + PIECE));
+      at += PIECE;
+    },
+  });
+}
+
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 /**
@@ -130,7 +150,7 @@ export async function pushPath(opts: PushOptions): Promise<MachineReplies["push"
   try {
     res = await doFetch(url, {
       method: "PUT",
-      body: bytes as unknown as RequestInit["body"],
+      body: (bytes.byteLength > PIECE ? inPieces(bytes) : bytes) as unknown as RequestInit["body"],
       headers: {
         authorization: `Bearer ${opts.token}`,
         "content-type": contentType,

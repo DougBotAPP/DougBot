@@ -340,6 +340,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   send_for_approval: "sendingForApproval",
   send_new_version: "sendingForApproval",
   delete_portal_post: "usingPortal",
+  edit_portal_post: "usingPortal",
   schedule_post: "schedulingPost",
   work_in_background: "startingWork",
   steer_work: "updatingWork",

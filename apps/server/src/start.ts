@@ -128,7 +128,7 @@ import { createApp } from "./app";
 import { createAuth } from "./auth";
 import { buildEngine } from "./engine";
 import { startFreezeWatch } from "./freeze-watch";
-import { FILE_UPLOAD_PATH, PORTAL_SEND_PATH, SERVER_BODY_BYTES } from "./http/body-limit";
+import { FILE_UPLOAD_PATH, MACHINE_UPLOAD_PATH, PORTAL_SEND_PATH, SERVER_BODY_BYTES } from "./http/body-limit";
 import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
 import { createLogger, type Logger } from "./logger";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
@@ -911,6 +911,8 @@ async function boot(
           if (req.method === "POST" && (FILE_UPLOAD_PATH.test(pathname) || PORTAL_SEND_PATH.test(pathname))) {
             srv.timeout(req, 0);
           }
+          // A computer's file: its bytes are stored before the answer, which a large video can keep quiet past the limit.
+          if (req.method === "PUT" && MACHINE_UPLOAD_PATH.test(pathname)) srv.timeout(req, 0);
           return ownHostAnswer(req) ?? realtime.fetch(req, srv, (r) => app.fetch(r));
         },
         websocket: realtime.websocket,

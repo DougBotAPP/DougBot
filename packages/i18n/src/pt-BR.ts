@@ -15908,6 +15908,7 @@ export const ptBR = {
       send_for_approval: "Subir para aprovação",
       send_new_version: "Subir a nova versão",
       delete_portal_post: "Apagar o post do portal",
+      edit_portal_post: "Mudar o post no portal",
       schedule_post: "Agendar post",
 
       git_clone: "Clonar repositório",

@@ -36806,6 +36806,9 @@
   "toolNames.label.delete_portal_post": {
     "value": "Delete the post from the portal"
   },
+  "toolNames.label.edit_portal_post": {
+    "value": "Change the post at the portal"
+  },
   "toolNames.label.send_new_version": {
     "value": "Send the new version"
   },
