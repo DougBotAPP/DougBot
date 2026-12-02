@@ -148,7 +148,9 @@ async function start(servers: string[] | null): Promise<Run> {
   const flags =
     process.platform === "linux"
       ? ["--no-sandbox", "--disable-gpu", `--remote-debugging-port=${port}`]
-      : [`--remote-debugging-port=${port}`];
+      : process.platform === "darwin"
+        ? ["--use-mock-keychain", `--remote-debugging-port=${port}`]
+        : [`--remote-debugging-port=${port}`];
   const command = program ?? join(root, "node_modules", ".bin", "electron");
   const args = program ? flags : [...flags, join(root, "out", "main", "start.js")];
   const child = spawn(command, args, { env, stdio: ["ignore", "pipe", "pipe"], cwd: root });
@@ -186,6 +188,7 @@ const COVER_PAGE = "dougbot-desktop://app/cover.html";
 console.log("first run: Welcome and the popover");
 {
   const run = await start(null);
+  const firstFailuresBefore = failures.length;
   try {
     const found = await waitFor("Welcome and the popover are up", async () => {
       const list = await pages(run.port);
@@ -274,6 +277,12 @@ console.log("first run: Welcome and the popover");
       run.child.exitCode === null ? undefined : { code: run.child.exitCode, log: run.log().slice(-1200) },
     );
   } finally {
+    if (failures.length > firstFailuresBefore) {
+      const logTail = run.log().slice(-2000);
+      const wlogTail = readWindowLog(run.home).slice(-2000);
+      if (logTail) console.log(`--- first run stderr/stdout ---\n${logTail}`);
+      if (wlogTail) console.log(`--- first run window.log ---\n${wlogTail}`);
+    }
     await run.stop();
   }
 }
@@ -296,6 +305,7 @@ console.log("a server chosen: the main window, its cover and its six calls");
   });
   const origin = `http://127.0.0.1:${site.port}`;
   const run = await start([origin]);
+  const serverFailuresBefore = failures.length;
   try {
     const main = await waitFor("the main window loads the server", async () => {
       const list = await pages(run.port);
@@ -307,7 +317,7 @@ console.log("a server chosen: the main window, its cover and its six calls");
         async () => (await pages(run.port)).find((p) => p.url === COVER_PAGE) ?? null,
       );
       await waitFor("the server's page is loaded", async () =>
-        (await evaluate(main, "document.readyState === 'complete' && Boolean(document.getElementById('h'))"))
+        (await evaluate(main, "document.readyState === 'complete' && Boolean(document.getElementById('h'))")) === true
           ? true
           : null,
       );
@@ -388,7 +398,7 @@ console.log("a server chosen: the main window, its cover and its six calls");
           return (await evaluate(
             candidate,
             "document.readyState === 'complete' && Boolean(document.getElementById('h'))",
-          ))
+          )) === true
             ? candidate
             : null;
         })) ?? main;
@@ -427,6 +437,12 @@ console.log("a server chosen: the main window, its cover and its six calls");
       run.child.exitCode === null ? undefined : { code: run.child.exitCode, log: run.log().slice(-1200) },
     );
   } finally {
+    if (failures.length > serverFailuresBefore) {
+      const logTail = run.log().slice(-2000);
+      const wlogTail = readWindowLog(run.home).slice(-2000);
+      if (logTail) console.log(`--- server chosen stderr/stdout ---\n${logTail}`);
+      if (wlogTail) console.log(`--- server chosen window.log ---\n${wlogTail}`);
+    }
     await run.stop();
     await site.stop(true);
   }
