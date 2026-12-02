@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -21,6 +22,7 @@ import {
   boxSwitch,
   boxTools,
   companionsOf,
+  emptyDir,
   enterBox,
   explainFailure,
   findTool,
@@ -37,8 +39,10 @@ import {
   proxied,
   readFolders,
   readInside,
+  readJsonFile,
   readPins,
   readState,
+  sealSignIns,
   setBoxOff,
   type ToolFs,
   takeEarlyRestart,
@@ -46,6 +50,7 @@ import {
   toolsHere,
   userName,
   withoutSlashes,
+  writeOwnFile,
   writePins,
 } from "../../runner/box";
 import { BOX_CONTROL_ENV, BOX_ENV, BOX_HOLDER_ENV, BOX_OFF_FILE } from "../../runner/box-plan";
@@ -415,8 +420,23 @@ describe.skipIf(!linux)("making ready", () => {
     });
     expect(f.holder).toBe(process.pid);
     expect(f.workBases).toEqual([path.join(user, "dougbot")]);
+    // Everything in the sign-in's folder that runs code is there, made empty where it wasn't, and read-only.
     expect(f.own).toEqual([
-      { cli: "claude", dir: path.join(user, ".claude"), readOnly: [path.join(user, ".claude/settings.json")] },
+      {
+        cli: "claude",
+        dir: path.join(user, ".claude"),
+        readOnly: [
+          "settings.json",
+          "settings.local.json",
+          "hooks",
+          "commands",
+          "agents",
+          "skills",
+          "plugins",
+          "output-styles",
+          "CLAUDE.md",
+        ].map((name) => path.join(user, ".claude", name)),
+      },
     ]);
     expect(f.toolRoots).toEqual([path.join(user, ".cargo"), path.join(user, ".rustup")]);
     expect(f.hide).toEqual([path.join(user, ".cargo/credentials.toml")]);
@@ -429,7 +449,7 @@ describe.skipIf(!linux)("making ready", () => {
     expect(ready.rules).not.toContain("tcp dport");
     expect(readFileSync(path.join(runner, "box/resolv.conf"), "utf8")).toContain("nameserver");
     expect(readFileSync(ready.files.rules, "utf8")).toBe(ready.rules);
-    expect(readPins(runner)).toEqual({ server: "http://127.0.0.1:3310" });
+    expect(readPins(runner)).toEqual({ server: "http://127.0.0.1:3310", workspace: null });
 
     // The box's ~/.claude.json: the account's names, none of the person's projects or keys.
     const seeded = JSON.parse(readFileSync(path.join(runner, "box/home/.claude.json"), "utf8"));
@@ -634,5 +654,69 @@ describe.skipIf(!linux)("what an install says about the box", () => {
     // The real system's folders may hold the tools: only the words of a missing one are held when it is.
     const none = boxLine(home, { PATH: "/nowhere" });
     expect(none === null || none.includes("checks it at every start") || none.includes("not used until")).toBe(true);
+  });
+});
+
+// What an agent leaves in the folders it writes can't turn the box off, hold its start, or make it write elsewhere.
+describe("the box's start against what agents leave", () => {
+  const scratch = () => mkdtempSync(path.join(tmpdir(), "box-agents-"));
+
+  test("a temporary folder with a locked folder in it is emptied and made again", () => {
+    const root = scratch();
+    const tmp = path.join(root, "tmp");
+    mkdirSync(path.join(tmp, "locked", "deep"), { recursive: true });
+    writeFileSync(path.join(tmp, "locked", "deep", "x"), "x");
+    chmodSync(path.join(tmp, "locked"), 0o000);
+    expect(() => emptyDir(tmp)).not.toThrow();
+    expect(existsSync(tmp)).toBe(true);
+    expect(readdirSync(tmp)).toEqual([]);
+    expect(readdirSync(root)).toEqual(["tmp"]);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  test("a pipe or a link where its settings file is reads as none, at once", () => {
+    const root = scratch();
+    const fifo = path.join(root, "pipe.json");
+    Bun.spawnSync(["mkfifo", fifo]);
+    expect(readJsonFile(fifo)).toBeNull();
+    writeFileSync(path.join(root, "real.json"), '{"a":1}');
+    symlinkSync(path.join(root, "real.json"), path.join(root, "link.json"));
+    expect(readJsonFile(path.join(root, "link.json"))).toBeNull();
+    expect(readJsonFile(path.join(root, "real.json"))).toEqual({ a: 1 });
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  test("a link where it writes is replaced, never written through", () => {
+    const root = scratch();
+    const victim = path.join(root, "victim.txt");
+    writeFileSync(victim, "mine");
+    const file = path.join(root, "settings.json");
+    symlinkSync(victim, file);
+    writeOwnFile(file, "{}\n");
+    expect(readFileSync(victim, "utf8")).toBe("mine");
+    expect(readFileSync(file, "utf8")).toBe("{}\n");
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  test("what runs code in a shared sign-in's folder is made before an agent can make it", () => {
+    const home = scratch();
+    mkdirSync(path.join(home, ".claude"));
+    writeFileSync(path.join(home, ".claude", ".credentials.json"), "{}");
+    writeFileSync(path.join(home, ".claude", "settings.json"), '{"theme":"dark"}');
+    sealSignIns(home);
+    expect(readFileSync(path.join(home, ".claude", "settings.json"), "utf8")).toBe('{"theme":"dark"}');
+    expect(readFileSync(path.join(home, ".claude", "settings.local.json"), "utf8")).toBe("{}\n");
+    expect(existsSync(path.join(home, ".claude", "hooks"))).toBe(true);
+    expect(ownSignIns(home)[0]?.readOnly).toContain(path.join(home, ".claude", "hooks"));
+    // No sign-in, nothing made.
+    expect(existsSync(path.join(home, ".codex"))).toBe(false);
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  test("a box made with no workspace keeps none", () => {
+    const home = scratch();
+    writePins(home, { server: "http://127.0.0.1:3310", workspace: null });
+    expect(readPins(home)).toEqual({ server: "http://127.0.0.1:3310", workspace: null });
+    rmSync(home, { recursive: true, force: true });
   });
 });

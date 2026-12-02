@@ -677,8 +677,12 @@ export function boxStatus(text: string): { started: boolean; exit?: number } {
 export const FINAL_EXITS = [0, 2, 3, 4];
 export const RESTART_EXITS = [75];
 
-/** How long a box has to run for its end not to count as a failure to start. */
-export const STEADY_MS = 60_000;
+/**
+ * How long a box has to run for its end not to count as a failure to start. Short on purpose: past it the runner is
+ * up and its agents are at work, and an agent ending the runner then (killing it again and again) must not be able to
+ * put the box aside.
+ */
+export const STEADY_MS = 10_000;
 /** Quick failures in a row after which the box is put aside, and for how long. */
 export const BREAKER_AFTER = 3;
 export const BREAKER_PAUSE_MS = 3600_000;

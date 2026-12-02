@@ -2,10 +2,14 @@ import { lookup } from "node:dns/promises";
 import type { EventEmitter } from "node:events";
 import {
   accessSync,
+  chmodSync,
+  closeSync,
   constants,
   existsSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -205,7 +209,8 @@ function writeState(home: string, state: BoxState): void {
  */
 interface Pins {
   server?: string;
-  workspace?: string;
+  /** Null: the box was made with no workspace folder, and a later one in the agents' reach doesn't widen it. */
+  workspace?: string | null;
 }
 
 export function readPins(home: string): Pins {
@@ -213,7 +218,7 @@ export function readPins(home: string): Pins {
     const raw = JSON.parse(readText(boxFile(home, BOX_PINS_FILE)) ?? "") as Record<string, unknown>;
     return {
       ...(typeof raw.server === "string" ? { server: raw.server } : {}),
-      ...(typeof raw.workspace === "string" ? { workspace: raw.workspace } : {}),
+      ...(typeof raw.workspace === "string" || raw.workspace === null ? { workspace: raw.workspace } : {}),
     };
   } catch {
     return {};
@@ -639,15 +644,82 @@ export const userName = (
   return passwdName(passwd(), uid) ?? named(env.USER) ?? named(env.LOGNAME) ?? String(uid >= 0 ? uid : "user");
 };
 
-const emptyDir = (dir: string) => {
+/** Removes what it can of a tree an agent wrote: a folder it made unreadable is opened first, nothing here throws. */
+function removeTree(target: string): void {
+  try {
+    const st = lstatSync(target);
+    if (st.isDirectory()) {
+      try {
+        chmodSync(target, 0o700);
+      } catch {
+        // removed below as far as it goes
+      }
+      for (const name of readdirSync(target)) removeTree(path.join(target, name));
+    }
+    rmSync(target, { recursive: true, force: true });
+  } catch {
+    // what can't go stays aside, never in the new folder
+  }
+}
+
+/**
+ * The box's temporary folder, empty at each start. The agents own what is in it, so nothing they leave there (a folder
+ * with no permissions, a file that won't go) may stop the start, which would start the runner without its box: the
+ * old folder is moved aside whole and a new one made, then the old one (and any left by earlier starts) removed.
+ */
+export function emptyDir(dir: string): void {
+  const parent = path.dirname(dir);
+  const aside = `${path.basename(dir)}.old-`;
+  try {
+    renameSync(dir, path.join(parent, `${aside}${Date.now()}-${process.pid}`));
+  } catch {
+    // not there yet, or it couldn't move: its contents are removed below as far as they can be
+    if (existsSync(dir)) for (const name of safeList(dir)) removeTree(path.join(dir, name));
+  }
+  for (const name of safeList(parent)) if (name.startsWith(aside)) removeTree(path.join(parent, name));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  for (const name of readdirSync(dir)) rmSync(path.join(dir, name), { recursive: true, force: true });
+}
+
+const safeList = (dir: string): string[] => {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
 };
 
 const dir = (file: string, mode = 0o700) => {
   mkdirSync(file, { recursive: true, mode });
   return file;
 };
+
+/**
+ * What runs code in a shared sign-in's folder and isn't there yet is made, empty, before the box starts: shown
+ * read-only like the rest, an agent can't be the one to create it (a hook the person's own CLI would run outside the
+ * box). An empty settings file is `{}`, any other an empty file, a name with no extension a folder. A name that is there,
+ * whatever it is, is left as it is.
+ */
+export function sealSignIns(home: string): void {
+  for (const own of OWN_SIGN_INS) {
+    const folder = path.join(home, own.dir);
+    if (!existsSync(path.join(folder, own.proof))) continue;
+    for (const name of own.readOnly) {
+      const file = path.join(folder, name);
+      try {
+        lstatSync(file);
+        continue;
+      } catch {
+        // not there: made below
+      }
+      try {
+        if (!path.extname(name)) mkdirSync(file, { mode: 0o700 });
+        else writeFileSync(file, name.endsWith(".json") ? "{}\n" : "", { mode: 0o600, flag: "wx" });
+      } catch {
+        // left out of the box's read-only list, as before
+      }
+    }
+  }
+}
 
 /** The CLIs' own sign-ins that hold a login here (`OWN_SIGN_INS`), each with what in its folder stays read-only. */
 export function ownSignIns(home: string, exists: (file: string) => boolean = existsSync): OwnShown[] {
@@ -673,13 +745,37 @@ export function companionsOf(root: string, home: string, exists: (file: string) 
 
 const JSON_MAX = 8 * 1024 * 1024;
 
-/** A small JSON file, or null (absent, too large, or not JSON). */
-function readJsonFile(file: string): unknown {
+/**
+ * A small JSON file, or null (absent, too large, not JSON, or not a plain file). The box's copy is in a folder the
+ * agents write, so a link, a pipe or a device there is never followed or read: it would point the start at another
+ * file, or hold it forever.
+ */
+export function readJsonFile(file: string): unknown {
+  let fd: number | null = null;
   try {
-    if (statSync(file).size > JSON_MAX) return null;
-    return JSON.parse(readFileSync(file, "utf8"));
+    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const st = fstatSync(fd);
+    if (!st.isFile() || st.size > JSON_MAX) return null;
+    return JSON.parse(readFileSync(fd, "utf8"));
   } catch {
     return null;
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+}
+
+/**
+ * Writes a file in a folder the agents write: a new file made beside it (never one that is there, a link included)
+ * and renamed over it, so a link they left in its place is replaced, never written through.
+ */
+export function writeOwnFile(file: string, text: string, mode = 0o600): void {
+  const temp = `${file}.${process.pid}-${Date.now()}.new`;
+  try {
+    writeFileSync(temp, text, { mode, flag: "wx" });
+    renameSync(temp, file);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
   }
 }
 
@@ -691,7 +787,7 @@ function seedClaude(home: string, boxHome: string, own: { cli: string }[]): void
   const next = seedClaudeConfig(readJsonFile(path.join(home, CLAUDE_CONFIG_FILE)), current);
   if (JSON.stringify(next) === JSON.stringify(current)) return;
   try {
-    writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+    writeOwnFile(file, `${JSON.stringify(next, null, 2)}\n`);
   } catch {
     // the CLI makes its own where it can
   }
@@ -739,7 +835,8 @@ export async function prepareBox(ctx: BoxContext, mode: "start" | "look"): Promi
 
   // Folders: the agents' own, and what the owner showed (never a secret, never the runner's own).
   const workBases = [defaultWorkBase(home)];
-  const workspace = pins.workspace ?? storedWorkspace(ctx);
+  // Pinned at the first start, null included: a workspace written later where agents write never widens the box.
+  const workspace = pins.workspace !== undefined ? pins.workspace : storedWorkspace(ctx);
   if (workspace) workBases.push(workspace);
   const bases = [...new Set(workBases)].filter((b) => !refusedForBox(b, home, runnerHome));
   for (const base of bases) {
@@ -752,11 +849,12 @@ export async function prepareBox(ctx: BoxContext, mode: "start" | "look"): Promi
   if (mode === "start" && !existsSync(boxFile(ctx.home, BOX_PINS_FILE))) {
     // The box's first start: what was allowed before it is shown, and the box is pinned to what it was made for.
     importAllowed(ctx.home, home, runnerHome);
-    writePins(ctx.home, { server, ...(workspace ? { workspace } : {}) });
+    writePins(ctx.home, { server, workspace: workspace ?? null });
   }
   const folders = readFolders(ctx.home).filter((f) => !refusedForBox(f.path, home, runnerHome));
 
   // The CLIs' own sign-ins that are there stay where they are, for the agents that think with the computer's own.
+  if (mode === "start") sealSignIns(home);
   const own = ownSignIns(home);
 
   const tools = hostTools([...(env.PATH ?? "").split(path.delimiter), ...usualDirs(home)], home);

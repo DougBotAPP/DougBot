@@ -169,3 +169,20 @@ address are refused at once; the home shows only what §2 says; `claude auth sta
 login, and every CLI runs; the real runner (the built bundle) starts in the box against a stand-in server and says `in a
 box` in `status`; `SIGUSR2` ends it with 75 once idle, `SIGTERM` with 0, and a killed launcher takes the box with it. A
 fake browser, a host the box can't reach and a server that is down each give the verdict §5 describes.
+
+## Addendum, 2026-12-02: what agents leave can't open the box
+
+The final review found ways for an agent inside the box to reach outside it through what the start reads or writes in
+folders the agent can write. The start now:
+
+- Moves the box's old temporary folder aside and makes a new one (`emptyDir`). A folder an agent locked can no longer
+  make the start fail, which would have started the runner without its box.
+- Reads the box's own `~/.claude.json` only if it is a plain file, never through a link or a pipe (`readJsonFile`). It
+  writes that file by renaming a new file over it (`writeOwnFile`), so a planted link is replaced, never written
+  through.
+- Counts a box's end as a failure to start only within its first 10 s (`STEADY_MS`). After that, an agent killing the
+  runner can't put the box aside.
+- Creates, empty, every file and folder of a shared sign-in that runs code (`sealSignIns`), so they are always shown
+  read-only. Before, an agent could create a hook the person's own CLI would run outside the box.
+- Pins the box's workspace even when it has none (`workspace: null`). A workspace written later where agents write
+  doesn't widen the box.
