@@ -1837,6 +1837,12 @@ export const envVars = {
       "`on`: an agent made from now on runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md), unless its workspace turned that off in its settings. `off` (default): new agents don't, whatever the workspace says; existing agents never change.",
     section: "Operator",
   },
+  LAB_PATH_DEFAULT: {
+    schema: z.enum(["off", "free"]).default("off"),
+    description:
+      "Where a workspace that hasn't chosen lets its cheap API models (DeepSeek V4.1 Flash) run as OpenCode's CLI on the agent's computer, as a CLI session (docs/adr/doug-0106-cheap-models-lab-path.md). `free`: on OpenCode's free models, which need no key and may train on what they're sent, so set it only where that is acceptable for every workspace that follows it. `off` (default): they stay on the API; with a server that was on `free`, an agent this default moved goes back at its next run. A workspace's own setting wins; an agent a person moved or put back on the API is left where they put it.",
+    section: "Operator",
+  },
   TELEMETRY: {
     schema: z
       .stringbool()

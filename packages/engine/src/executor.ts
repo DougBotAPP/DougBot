@@ -181,6 +181,8 @@ import {
 import { REACT_TOOL } from "./chat-tools";
 import { bindSession, replaceBoundSession } from "./cli-session/bindings";
 import { appendWorkEvent, recordedBrain } from "./cli-session/events";
+import { labFallsBack } from "./cli-session/lab-fallback";
+import { withLabPath } from "./cli-session/lab-path";
 import { holdForLane } from "./cli-session/lanes";
 import { pieceOf } from "./cli-session/pieces";
 import { catalogBrain } from "./cli-session/tool-catalog";
@@ -882,6 +884,11 @@ export interface Transcript {
    * runs track `keyStandInRefused` and `houseStandInRefused` separately (ADR doug-0094).
    */
   standInRefused?: true;
+  /**
+   * An agent on the lab path whose OpenCode couldn't think here: its API model answered this run, and it stays on it
+   * if the run resumes (docs/adr/doug-0106-cheap-models-lab-path.md). Never twice in one run.
+   */
+  labFallback?: true;
   /** The workspace API key stand-in was refused (401/402): the right hand may still fall back to house AI (ADR doug-0094). */
   keyStandInRefused?: true;
   /** The house AI stand-in was refused: no further model stand-in for this run (ADR doug-0094). */
@@ -2176,7 +2183,9 @@ async function executeRunInner(
   const needsContext = !run.transcript;
   /** What the run's policy refused of the tools the agent's scopes grant: who is behind it held them back. */
   const heldBack: string[] = [];
-  const stored = await getAgentCached(db, run.orgId, run.agentId);
+  // Where the workspace lets cheap API models run as OpenCode on the agent's computer, one that can moves there now
+  // (docs/adr/doug-0106-cheap-models-lab-path.md); no query for any other agent.
+  const stored = await withLabPath(db, await getAgentCached(db, run.orgId, run.agentId), deps.pubsub);
   /** Whose AI the right hand's run thinks with (ADR 0137 §11); null for any other agent. */
   const thinksFor = stored ? await rightHandPerson(db, stored, run) : null;
   // The right hand thinks with the AI of the person whose DM this is, when they chose their own (ADR 0137 §11).
@@ -4416,6 +4425,52 @@ async function executeRunInner(
     }
     // Only the computer that cut the turn may finish it, so the run waits for it.
     const onlyThisComputer = turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause);
+    // An agent on the lab path (docs/adr/doug-0106-cheap-models-lab-path.md): OpenCode can't think on its computer now,
+    // so its own API model answers this run, quietly, as its stored setup says. Not after the turn worked there (its
+    // session is where the work is), not twice, and only with a key for that model.
+    if (
+      agent.labFrom &&
+      !isRightHand(agent) &&
+      u.code !== "busy" &&
+      labFallsBack(
+        agent,
+        { code: u.code, ...(u.cause ? { cause: u.cause } : {}), ...(u.queued ? { queued: true } : {}) },
+        {
+          worked: onlyThisComputer,
+          again: Boolean(t.labFallback),
+          computerGone:
+            u.code === "machine_offline" && machineId
+              ? (await deps.machines
+                  ?.status(machineId)
+                  .then((s) => {
+                    const seen = s?.lastSeenAt ? Date.parse(s.lastSeenAt) : Number.NaN;
+                    return Boolean(
+                      s &&
+                        !s.online &&
+                        !s.standby &&
+                        Number.isFinite(seen) &&
+                        Date.now() - seen >= TASK_OFFLINE_GRACE_MS,
+                    );
+                  })
+                  .catch(() => false)) === true
+              : false,
+        },
+      ) &&
+      (await deps.gateway.hasModelCredential(thinker).catch(() => false))
+    ) {
+      await leaveLine();
+      t.labFallback = true;
+      plan = { kind: "model", ...(plan.missionId ? { missionId: plan.missionId } : {}) };
+      brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+      onDemandForOtherBrain(t);
+      await saveTranscript(db, t);
+      await recordRunBrain(db, run.id, "model");
+      run = { ...run, brain: "model" };
+      await addRunStep(db, run, "context", {
+        brainFallback: { from, code: u.code, message: u.message, labPath: true },
+      });
+      return "fallback";
+    }
     // The Doug on a plan (ADR 0137 §7, amended 2026-11-15; ADR doug-0003, addendum 2026-11-20, item 7): with no next
     // account of the person it answers (above), the workspace's key takes the turn over when it can (its reply gets
     // one line saying so), else house AI (ADR doug-0047). Workspace key refusal still allows house AI (ADR doug-0094).
@@ -8254,6 +8309,7 @@ function brainTurnOf(
     ...(model ? { model } : {}),
     ...(plan.session ? { session: t.sessionLost ? { ...plan.session, ownFolder: true } : plan.session } : {}),
     ...(plan.account ? { account: plan.account } : {}),
+    ...(agent.labFrom && plan.kind === "opencode" && !plan.account ? { freeTierOnly: true } : {}),
     ...(plan.effort ? { effort: plan.effort } : {}),
     ...(speed ? { speed } : {}),
     ...(agent.contextTokens ? { contextTokens: agent.contextTokens } : {}),

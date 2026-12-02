@@ -94,6 +94,7 @@ export * from "./cli-session/default";
 export * from "./cli-session/delegation";
 export * from "./cli-session/events";
 export * from "./cli-session/instructions";
+export * from "./cli-session/lab-path";
 export * from "./cli-session/lanes";
 export * from "./cli-session/lean";
 export * from "./cli-session/pieces";
