@@ -70,7 +70,9 @@ test("a file's name goes in the header as UTF-8, with an ASCII fallback, and no 
   const name = "foto 🍞 写真\n.jpeg";
   const upload = await portal.upload(name, new Uint8Array([1, 2, 3, 4, 5]));
   await portal.send({ client: "padaria-aurora", type: "image", files: [upload], title: "Foto", caption: "x" });
-  const page = (await (await t.app.request(`/p/api/${token}`)).json()) as { posts: { versions: { media: { id: string }[] }[] }[] };
+  const page = (await (await t.app.request(`/p/api/${token}`)).json()) as {
+    posts: { versions: { media: { id: string }[] }[] }[];
+  };
   const fileId = page.posts[0]?.versions[0]?.media[0]?.id as string;
   const res = await t.app.request(`/p/api/${token}/files/${fileId}`);
   expect(res.status).toBe(200);
@@ -89,7 +91,9 @@ test("a file is served in parts: a Range answers 206 with the part it asks for",
   const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
   const upload = await portal.upload("reel.mp4", new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
   await portal.send({ client: "padaria-aurora", type: "reel", files: [upload], title: "Reel", caption: "x" });
-  const page = (await (await t.app.request(`/p/api/${token}`)).json()) as { posts: { versions: { media: { id: string }[] }[] }[] };
+  const page = (await (await t.app.request(`/p/api/${token}`)).json()) as {
+    posts: { versions: { media: { id: string }[] }[] }[];
+  };
   const fileId = page.posts[0]?.versions[0]?.media[0]?.id as string;
   const res = await t.app.request(`/p/api/${token}/files/${fileId}`, { headers: { range: "bytes=2-5" } });
   expect(res.status).toBe(206);
@@ -238,7 +242,9 @@ test("a range off the end answers 416 with the file's own size; a multi-range is
   const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
   const upload = await portal.upload("reel.mp4", new Uint8Array(10));
   await portal.send({ client: "padaria-aurora", type: "reel", files: [upload], title: "Reel", caption: "x" });
-  const page = (await (await t.app.request(`/p/api/${token}`)).json()) as { posts: { versions: { media: { id: string }[] }[] }[] };
+  const page = (await (await t.app.request(`/p/api/${token}`)).json()) as {
+    posts: { versions: { media: { id: string }[] }[] }[];
+  };
   const fileId = page.posts[0]?.versions[0]?.media[0]?.id as string;
   const past = await t.app.request(`/p/api/${token}/files/${fileId}`, { headers: { range: "bytes=20-30" } });
   expect(past.status).toBe(416);
