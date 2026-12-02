@@ -10,7 +10,7 @@ import { runStretchOf } from "./stretch";
 import { maskCredentials, scrubSignIns } from "./tool-detail";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { withWikiLinks } from "./wiki-links";
-import { movableRun } from "./works";
+import { inTaskRoom, movableRun } from "./works";
 
 const { agentRuns, messages } = schema;
 
@@ -35,13 +35,13 @@ export interface SaidNow {
 }
 
 /**
- * Where the line may go: a person's run, in a conversation people read as it goes (a channel or a DM; not an agents'
- * DM, a mission's thread, background work or a routine's run). Elsewhere the tool refuses with the reason, and the
- * prompt doesn't speak of it.
+ * Where the line may go: a person's run, in a conversation people read as it goes (a channel or a DM, or a task's own
+ * conversation, which everyone who sees the task follows; not an agents' DM, a mission's thread, background work or a
+ * routine's run). Elsewhere the tool refuses with the reason, and the prompt doesn't speak of it.
  */
 export async function sayNowApplies(db: Executor, run: AgentRun) {
   if (run.background || run.workId) return false;
-  return movableRun(db, run);
+  return (await movableRun(db, run)) || (await inTaskRoom(db, run));
 }
 
 /** The words people read, as the line goes out: one line, no secret, no mention, cut to `SAY_NOW_MAX`. */
