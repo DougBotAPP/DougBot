@@ -2680,7 +2680,7 @@
     "summary_many": "{{people}} miembros · {{agents}} agentes",
     "summary_other": "{{people}} miembros · {{agents}} agentes",
     "waiting": "Te esperan",
-    "portal": "Portal",
+    "portal": "Gestión",
     "media": "Medios",
     "approvals": "Solicitudes de autorización",
     "proposals": "Propuestas de mejora",
@@ -14222,7 +14222,7 @@
     "proposals": "Propuestas",
     "tasks": "Tareas",
     "review": "Revisión",
-    "portal": "Portal"
+    "portal": "Gestión"
   },
   "blocks": {
     "send": "Enviar",
@@ -23542,7 +23542,7 @@
         "approved": "Aprobado"
       }
     },
-    "title": "Portal",
+    "title": "Gestión de proyectos",
     "subtitle": "Lo que tus clientes aprueban, por cliente",
     "overview": "Resumen",
     "board": "Tablero",
@@ -25689,7 +25689,7 @@
       "add": "Añadir un espacio de trabajo o entrar en otra cuenta"
     },
     "header": {
-      "portal": "Portal del cliente",
+      "portal": "Gestión",
       "plan": "Cronograma",
       "search": "Buscar en esta conversación",
       "materials": "Materiales",
@@ -25703,7 +25703,7 @@
       "group": "Habla con el grupo"
     },
     "conversations": "Conversaciones",
-    "portal": "Portal",
+    "portal": "Gestión",
     "decisions": "Decisiones",
     "review": "Revisión",
     "tools": "Herramientas",
@@ -25937,7 +25937,7 @@
         "changes": "Cambios",
         "working": "Equipo ahora",
         "agenda": "Agenda de hoy",
-        "portal": "Portal",
+        "portal": "Gestión",
         "review": "Revisión",
         "deliveries": "Entregas de la semana",
         "aiUsage": "Uso de IA",

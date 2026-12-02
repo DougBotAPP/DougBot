@@ -25,7 +25,7 @@ describe("shared tab places for native and web layouts", () => {
     const t = await translator("pt-BR");
     const standard = resolvedPlaces(t, { chats: 2, portal: 1, decisions: 4, review: 120, tools: 0 }, true, false);
     expect(standard.map((p) => p.route)).toEqual(["(chats)", "portal", "activity", "reviews", "tools"]);
-    expect(standard.map((p) => p.label)).toEqual(["Conversas", "Portal", "Decisões", "Revisão", "Ferramentas"]);
+    expect(standard.map((p) => p.label)).toEqual(["Conversas", "Gestão", "Decisões", "Revisão", "Ferramentas"]);
     expect(standard.map((p) => p.glyph)).toEqual(["chat", "portal", "decisions", "review", "tools"]);
     expect(standard.map((p) => p.sf)).toEqual([
       "bubble.left.and.bubble.right",
@@ -40,7 +40,7 @@ describe("shared tab places for native and web layouts", () => {
     // In lab shape, Decisões becomes Notificações with the bell icon, keeping the same route and count.
     const lab = resolvedPlaces(t, { chats: 2, portal: 3, decisions: 4, review: 0, tools: 0 }, false, true);
     expect(lab.map((p) => p.route)).toEqual(PLACES.map((p) => p.route));
-    expect(lab.map((p) => p.label)).toEqual(["Conversas", "Portal", "Notificações", "Revisão", "Ferramentas"]);
+    expect(lab.map((p) => p.label)).toEqual(["Conversas", "Gestão", "Notificações", "Revisão", "Ferramentas"]);
     expect(lab[2]?.glyph).toBe("bell");
     expect(lab[2]?.sf).toBe("bell");
     expect(lab[2]?.badge).toBe("4");

@@ -20,7 +20,7 @@ const PT = {
   approvals: "Aprovações",
   tasks: "Tarefas",
   review: "Revisão",
-  portal: "Portal",
+  portal: "Gestão",
   newCount: (n: number) => (n === 1 ? "1 nova" : `${n} novas`),
   openCount: (n: number) => (n === 1 ? "1 aberta" : `${n} abertas`),
   waitingCount: (n: number) => (n === 1 ? "1 esperando" : `${n} esperando`),
@@ -72,7 +72,7 @@ const PT = {
     ]
       .filter(Boolean)
       .join(" e ")}.`,
-  portalOpen: "Abrir portal",
+  portalOpen: "Abrir a Gestão",
 };
 
 const EN: typeof PT = {
@@ -87,7 +87,7 @@ const EN: typeof PT = {
   approvals: "Approvals",
   tasks: "Tasks",
   review: "Review",
-  portal: "Portal",
+  portal: "Management",
   newCount: (n) => `${n} new`,
   openCount: (n) => `${n} open`,
   waitingCount: (n) => `${n} waiting`,
@@ -133,7 +133,7 @@ const EN: typeof PT = {
     ]
       .filter(Boolean)
       .join(" and ")}.`,
-  portalOpen: "Open portal",
+  portalOpen: "Open Management",
 };
 
 export type CardWords = typeof PT;

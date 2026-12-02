@@ -258,6 +258,8 @@ export const portalClientSettings = pgTable(
     hiddenAt: timestamp({ withTimezone: true }),
     /** The client's board (ADR 9001 §21): null, the strategic schedule by week; "production", states with no dates. */
     boardMode: text().$type<"production">(),
+    /** Made in the app's "New" (docs/adr/doug-0111-project-management-name.md): listed even while empty. Null: not. */
+    madeAs: text().$type<"client" | "project">(),
     updatedBy: text().references(() => users.id, { onDelete: "set null" }),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

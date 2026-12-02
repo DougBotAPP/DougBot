@@ -2620,7 +2620,7 @@
     "summary_one": "{{people}} Mitglied · {{agents}} Agenten",
     "summary_other": "{{people}} Mitglieder · {{agents}} Agenten",
     "waiting": "Wartet auf dich",
-    "portal": "Portal",
+    "portal": "Verwaltung",
     "media": "Medien",
     "approvals": "Freigabeanfragen",
     "proposals": "Verbesserungsvorschläge",
@@ -13810,7 +13810,7 @@
     "proposals": "Vorschläge",
     "tasks": "Aufgaben",
     "review": "Prüfung",
-    "portal": "Portal"
+    "portal": "Verwaltung"
   },
   "blocks": {
     "send": "Senden",
@@ -22942,7 +22942,7 @@
         "approved": "Freigegeben"
       }
     },
-    "title": "Portal",
+    "title": "Projektmanagement",
     "subtitle": "Was deine Kunden freigeben, nach Kunde",
     "overview": "Übersicht",
     "board": "Board",
@@ -25050,7 +25050,7 @@
       "add": "Workspace hinzufügen oder bei einem anderen Konto anmelden"
     },
     "header": {
-      "portal": "Kundenportal",
+      "portal": "Verwaltung",
       "plan": "Zeitplan",
       "search": "In dieser Unterhaltung suchen",
       "materials": "Materialien",
@@ -25064,7 +25064,7 @@
       "group": "Sprich mit der Gruppe"
     },
     "conversations": "Unterhaltungen",
-    "portal": "Portal",
+    "portal": "Verwaltung",
     "decisions": "Entscheidungen",
     "review": "Prüfung",
     "tools": "Werkzeuge",
@@ -25292,7 +25292,7 @@
         "changes": "Änderungen",
         "working": "Team jetzt",
         "agenda": "Heutige Termine",
-        "portal": "Portal",
+        "portal": "Verwaltung",
         "review": "Prüfung",
         "deliveries": "Lieferungen der Woche",
         "aiUsage": "KI-Nutzung",

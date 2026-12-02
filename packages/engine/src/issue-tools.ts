@@ -134,7 +134,7 @@ async function describeIssue(deps: ArtifactDeps, ctx: ToolContext, i: IssueView)
     i.source.type === "portal"
       ? (() => {
           const synced = (i.source.synced as { card?: { item?: string } } | undefined)?.card;
-          return `Portal: client ${i.source.client}, card ${i.source.cardId}${synced?.item ? `, item ${synced.item}` : ""}`;
+          return `Gestão de projetos: client ${i.source.client}, card ${i.source.cardId}${synced?.item ? `, item ${synced.item}` : ""}`;
         })()
       : "";
   const attachments = await collectTaskAttachments(deps.db, ctx.orgId, i, deps.portal);

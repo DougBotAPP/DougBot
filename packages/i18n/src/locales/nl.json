@@ -2620,7 +2620,7 @@
     "summary_one": "{{people}} lid · {{agents}} agents",
     "summary_other": "{{people}} leden · {{agents}} agents",
     "waiting": "Wacht op jou",
-    "portal": "Portaal",
+    "portal": "Beheer",
     "media": "Media",
     "approvals": "Toestemmingsverzoeken",
     "proposals": "Verbeteringsvoorstellen",
@@ -13883,7 +13883,7 @@
     "proposals": "Voorstellen",
     "tasks": "Taken",
     "review": "Beoordeling",
-    "portal": "Portaal"
+    "portal": "Beheer"
   },
   "blocks": {
     "send": "Versturen",
@@ -23126,7 +23126,7 @@
         "approved": "Goedgekeurd"
       }
     },
-    "title": "Portaal",
+    "title": "Projectbeheer",
     "subtitle": "Wat je klanten goedkeuren, per klant",
     "overview": "Overzicht",
     "board": "Bord",
@@ -25234,7 +25234,7 @@
       "add": "Een werkruimte toevoegen of inloggen op een ander account"
     },
     "header": {
-      "portal": "Klantportaal",
+      "portal": "Beheer",
       "plan": "Planning",
       "search": "Zoeken in dit gesprek",
       "materials": "Materialen",
@@ -25248,7 +25248,7 @@
       "group": "Praat met de groep"
     },
     "conversations": "Gesprekken",
-    "portal": "Portaal",
+    "portal": "Beheer",
     "decisions": "Beslissingen",
     "review": "Beoordeling",
     "tools": "Hulpmiddelen",
@@ -25476,7 +25476,7 @@
         "changes": "Wijzigingen",
         "working": "Team nu",
         "agenda": "Agenda van vandaag",
-        "portal": "Portaal",
+        "portal": "Beheer",
         "review": "Beoordeling",
         "deliveries": "Leveringen deze week",
         "aiUsage": "AI-gebruik",

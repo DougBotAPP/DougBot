@@ -2561,7 +2561,7 @@
     "searchWorkspace": "Cari di ruang kerja",
     "summary_other": "{{people}} anggota · {{agents}} agen",
     "waiting": "Menunggumu",
-    "portal": "Portal",
+    "portal": "Manajemen",
     "media": "Media",
     "approvals": "Permintaan izin",
     "proposals": "Usulan perbaikan",
@@ -13343,7 +13343,7 @@
     "proposals": "Usulan",
     "tasks": "Tugas",
     "review": "Tinjauan",
-    "portal": "Portal"
+    "portal": "Manajemen"
   },
   "blocks": {
     "send": "Kirim",
@@ -22377,7 +22377,7 @@
         "approved": "Disetujui"
       }
     },
-    "title": "Portal",
+    "title": "Manajemen proyek",
     "subtitle": "Yang disetujui klienmu, per klien",
     "overview": "Ringkasan",
     "board": "Papan",
@@ -24445,7 +24445,7 @@
       "add": "Tambah ruang kerja atau masuk ke akun lain"
     },
     "header": {
-      "portal": "Portal klien",
+      "portal": "Manajemen",
       "plan": "Jadwal",
       "search": "Cari di percakapan ini",
       "materials": "Materi",
@@ -24459,7 +24459,7 @@
       "group": "Bicara dengan grup"
     },
     "conversations": "Percakapan",
-    "portal": "Portal",
+    "portal": "Manajemen",
     "decisions": "Keputusan",
     "review": "Tinjauan",
     "tools": "Alat",
@@ -24676,7 +24676,7 @@
         "changes": "Perubahan",
         "working": "Tim sekarang",
         "agenda": "Agenda hari ini",
-        "portal": "Portal",
+        "portal": "Manajemen",
         "review": "Tinjauan",
         "deliveries": "Kiriman minggu ini",
         "aiUsage": "Penggunaan AI",

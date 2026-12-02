@@ -1352,6 +1352,7 @@
       "mineClear": "Her şey tamam",
       "clearToday": "Devam eden, geciken ya da bugün teslim edilecek bir şey yok.",
       "clearWeek": "Devam eden, geciken ya da bu hafta teslim edilecek bir şey yok.",
+      "inReviewGroup": "İncelemede ({{count}})",
       "working_one": "{{count}} çalışıyor",
       "working_other": "{{count}} çalışıyor",
       "lateCount_one": "{{count}} gecikmiş",
@@ -1371,8 +1372,7 @@
       "more_one": "+{{count}} sırada",
       "more_other": "+{{count}} sırada",
       "blocked": "Engellendi",
-      "lateOn": "{{date}} tarihinden beri gecikmiş",
-      "inReviewGroup": "İncelemede ({{count}})"
+      "lateOn": "{{date}} tarihinden beri gecikmiş"
     },
     "loadFailed": "Görevler yüklenemedi.",
     "createdBy": "oluşturan: {{name}}",
@@ -3753,7 +3753,7 @@
   "vidro": {
     "place": {
       "chats": "Sohbetler",
-      "portal": "Portal",
+      "portal": "Yönetim",
       "decisions": "Kararlar",
       "review": "İnceleme",
       "tools": "Araçlar"
@@ -3838,7 +3838,7 @@
         "changes": "Değişiklikler",
         "working": "Ekip şimdi",
         "agenda": "Bugünün ajandası",
-        "portal": "Portal",
+        "portal": "Yönetim",
         "review": "İnceleme",
         "deliveries": "Haftanın işleri",
         "aiUsage": "YZ kullanımı",

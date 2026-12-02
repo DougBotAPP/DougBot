@@ -2561,7 +2561,7 @@
     "searchWorkspace": "ワークスペースを検索",
     "summary_other": "メンバー{{people}}人 · エージェント{{agents}}体",
     "waiting": "あなたの対応待ち",
-    "portal": "ポータル",
+    "portal": "管理",
     "media": "メディア",
     "approvals": "許可のリクエスト",
     "proposals": "改善提案",
@@ -13289,7 +13289,7 @@
     "proposals": "提案",
     "tasks": "タスク",
     "review": "レビュー",
-    "portal": "ポータル"
+    "portal": "管理"
   },
   "blocks": {
     "send": "送信",
@@ -22275,7 +22275,7 @@
         "approved": "承認済み"
       }
     },
-    "title": "ポータル",
+    "title": "プロジェクト管理",
     "subtitle": "クライアントが承認するものを、クライアントごとに",
     "overview": "概要",
     "board": "ボード",
@@ -24342,7 +24342,7 @@
       "add": "ワークスペースを追加するか、別のアカウントでログイン"
     },
     "header": {
-      "portal": "クライアントポータル",
+      "portal": "管理",
       "plan": "スケジュール",
       "search": "この会話を検索",
       "materials": "素材",
@@ -24356,7 +24356,7 @@
       "group": "グループと話す"
     },
     "conversations": "会話",
-    "portal": "ポータル",
+    "portal": "管理",
     "decisions": "決定",
     "review": "レビュー",
     "tools": "ツール",
@@ -24573,7 +24573,7 @@
         "changes": "変更",
         "working": "チームの今",
         "agenda": "今日の予定",
-        "portal": "ポータル",
+        "portal": "管理",
         "review": "レビュー",
         "deliveries": "今週の納品",
         "aiUsage": "AI の利用",

@@ -1214,9 +1214,9 @@ export function decisionMessage(input: {
       portal.waitingForVideo
         ? `A capa foi aprovada e guardada no cartão (${portal.client}). Como o cartão ainda não tem vídeo, nada foi subido ao portal como imagem solta.`
         : portal.delivered
-          ? `O DougBot já está subindo esta versão ao portal (${portal.client}), ${where}. Não suba você nem agende (agendar é só da equipe, no Portal): o resultado aparece nesta conversa.`
+          ? `O DougBot já está subindo esta versão ao portal (${portal.client}), ${where}. Não suba você nem agende (agendar é só da equipe, na Gestão de projetos): o resultado aparece nesta conversa.`
           : `Esta versão não tem as lâminas em imagem: exporte os PNGs do HTML e suba ao portal (${portal.client}) com send_for_approval e review_id ${input.reviewId}, ${where}${
-              portal.afterApprove === "direct" ? " (sem data; agendar é só da equipe, no Portal)" : ""
+              portal.afterApprove === "direct" ? " (sem data; agendar é só da equipe, na Gestão de projetos)" : ""
             }.`,
     );
   } else if (input.decision === "approve" && design?.coverForVideo) {

@@ -1516,6 +1516,7 @@
       "mineClear": "Всё сделано",
       "clearToday": "Ничего в работе, просроченного или на сегодня.",
       "clearWeek": "Ничего в работе, просроченного или на эту неделю.",
+      "inReviewGroup": "На проверке ({{count}})",
       "working_one": "{{count}} работает",
       "working_few": "{{count}} работают",
       "working_many": "{{count}} работают",
@@ -1547,8 +1548,7 @@
       "more_many": "+{{count}} в очереди",
       "more_other": "+{{count}} в очереди",
       "blocked": "Заблокирована",
-      "lateOn": "Просрочена с {{date}}",
-      "inReviewGroup": "На проверке ({{count}})"
+      "lateOn": "Просрочена с {{date}}"
     },
     "loadFailed": "Не удалось загрузить задачи.",
     "createdBy": "автор: {{name}}",
@@ -4063,7 +4063,7 @@
   "vidro": {
     "place": {
       "chats": "Чаты",
-      "portal": "Portal",
+      "portal": "Управление",
       "decisions": "Решения",
       "review": "Проверка",
       "tools": "Инструменты"
@@ -4152,7 +4152,7 @@
         "changes": "Правки",
         "working": "Команда сейчас",
         "agenda": "Планы на сегодня",
-        "portal": "Portal",
+        "portal": "Управление",
         "review": "Проверка",
         "deliveries": "Работа за неделю",
         "aiUsage": "Расход ИИ",

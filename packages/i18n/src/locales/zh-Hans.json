@@ -2561,7 +2561,7 @@
     "searchWorkspace": "搜索工作区",
     "summary_other": "{{people}} 位成员 · {{agents}} 个智能体",
     "waiting": "等你处理",
-    "portal": "门户",
+    "portal": "管理",
     "media": "媒体",
     "approvals": "授权请求",
     "proposals": "改进建议",
@@ -13363,7 +13363,7 @@
     "proposals": "提议",
     "tasks": "任务",
     "review": "审阅",
-    "portal": "门户"
+    "portal": "管理"
   },
   "blocks": {
     "send": "发送",
@@ -22460,7 +22460,7 @@
         "approved": "已通过"
       }
     },
-    "title": "门户",
+    "title": "项目管理",
     "subtitle": "按客户查看待审批的内容",
     "overview": "概览",
     "board": "看板",
@@ -24528,7 +24528,7 @@
       "add": "添加工作区或登录其他账号"
     },
     "header": {
-      "portal": "客户门户",
+      "portal": "管理",
       "plan": "排期",
       "search": "在此对话中搜索",
       "materials": "素材",
@@ -24542,7 +24542,7 @@
       "group": "和群组聊聊"
     },
     "conversations": "对话",
-    "portal": "门户",
+    "portal": "管理",
     "decisions": "决策",
     "review": "审核",
     "tools": "工具",
@@ -24759,7 +24759,7 @@
         "changes": "变更",
         "working": "团队动态",
         "agenda": "今日日程",
-        "portal": "门户",
+        "portal": "管理",
         "review": "审核",
         "deliveries": "本周交付",
         "aiUsage": "AI 用量",

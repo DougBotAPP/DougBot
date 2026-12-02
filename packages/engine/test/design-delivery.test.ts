@@ -238,7 +238,7 @@ describe("design delivery", () => {
     expect(calls).toContain("edit item-9 approved");
     expect(calls.some((c) => c.startsWith("schedule"))).toBe(false);
     expect(await lastBody()).toBe(
-      "«Glenwood vendida» aprovado e pronto no portal. Quando sai é a equipe que decide: agende o post no Portal, com o dia e a hora. https://portal.example/p/item-9",
+      "«Glenwood vendida» aprovado e pronto no portal. Quando sai é a equipe que decide: agende o post na Gestão de projetos, com o dia e a hora. https://portal.example/p/item-9",
     );
   });
 
