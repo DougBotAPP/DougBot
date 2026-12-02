@@ -12,6 +12,7 @@
 /** The pieces that bend: the floating controls, never long text or lists. */
 export const LENS_SELECTOR = [
   ".dg-glass",
+  ".ac-tabbar__capsule",
   ".channel__head-text",
   ".channel__acts",
   ".dm-who",
@@ -96,7 +97,14 @@ export function installLiquidGlass(doc: Document = document): () => void {
   const root = doc.documentElement;
   const win = doc.defaultView;
   const reduced = win?.matchMedia?.("(prefers-reduced-transparency: reduce)").matches === true;
-  if (!win || !lensSupported(win.CSS) || reduced || typeof win.ResizeObserver !== "function") {
+  if (
+    !win ||
+    root.dataset.desktop === "mac" ||
+    root.dataset.desktopRenderer === "cpu" ||
+    !lensSupported(win.CSS) ||
+    reduced ||
+    typeof win.ResizeObserver !== "function"
+  ) {
     delete root.dataset.glassLens;
     return () => {};
   }

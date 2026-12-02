@@ -223,6 +223,7 @@ export {
 } from "./components/DougScenes";
 export { DougStage } from "./components/DougStage";
 export { drawEffort, EffortPixels, type EffortStep } from "./components/EffortPixels";
+export { drawEffortBar, EffortSlider, type EffortSliderStep } from "./components/EffortSlider";
 export {
   EMOJI_COLUMNS,
   EmojiPicker,
@@ -311,6 +312,14 @@ export {
   type MessageProps,
   MessageText,
 } from "./components/Message";
+export {
+  type MobilePlaceGlyph,
+  MobilePlaceIcon,
+  MobileTabBar,
+  type MobileTabBarProps,
+  type MobileTabItem,
+  type MobileTabLinkRenderProps,
+} from "./components/MobileTabBar";
 export { stopPlayback } from "./components/media-playback";
 export { OptionList, type OptionListItem, type OptionListProps } from "./components/OptionList";
 export { PageHeader, type PageHeaderProps } from "./components/PageHeader";

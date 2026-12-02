@@ -49,6 +49,23 @@ test("the system text: under its budget, the agent's own parts first, the CLI's 
   expect(lean.dropped).toContain("Live files");
   // Same input, same text: the session's cache holds.
   expect(leanSystem(system).text).toBe(lean.text);
+
+  // doug-0098: # Conduct, # Security & data, # Approvals and # The house's material stay ahead of secondary blocks.
+  const conductFirst = leanSystem(
+    [
+      "You are Doug.",
+      block("Conduct", 2_700),
+      block("Security & data", 1_100),
+      block("Approvals", 900),
+      block("Chat format", 1_500),
+      block("The house's material", 520),
+      block("Your instructions", 3_000),
+      block("Extra catalog", 25_000),
+    ].join("\n\n"),
+  );
+  for (const kept of ["# Conduct", "# Security & data", "# Approvals", "# The house's material", "# Chat format"])
+    expect(conductFirst.text).toContain(kept);
+  expect(conductFirst.dropped).toContain("Extra catalog");
 });
 
 test("essential memory: the agent's own items whole, pinned first, only what this conversation may read", async () => {
@@ -115,6 +132,9 @@ test("on: a turn reads a lean system, its essential memory, only the skills of i
   expect(turn?.system.length).toBeLessThanOrEqual(SYSTEM_BUDGET);
   expect(turn?.system).toContain("O dono prefere respostas em tópicos.");
   expect(turn?.system).not.toContain("# Available skills");
+  // The lab's rule on files (doug-0068 addendum 2026-12-01): a file made on the computer is attached, never a path.
+  expect(turn?.system).toContain("# Delivering files");
+  expect(turn?.system).toContain("upload_file");
   expect(turn?.skills?.map((s) => s.slug)).toEqual(["ronda"]);
   expect((f.context.judge as unknown as { calls: unknown[] }).calls).toEqual([]);
 });

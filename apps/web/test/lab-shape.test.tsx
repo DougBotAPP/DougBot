@@ -3,11 +3,12 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { AiAccounts, PlanUsage } from "@dougbot/client";
+import type { AiAccounts, AppNotification, PlanUsage } from "@dougbot/client";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import {
   ADA_ID,
   createFakeApi,
+  ENG_ID,
   fakeMachinesOf,
   GENERAL_ID,
   LODI_ID,
@@ -17,11 +18,12 @@ import {
   withChatPrefs,
   withRightHand,
 } from "./fake-api";
+import { notification } from "./fakes/notifications";
 import { renderApp, screen, settle } from "./render";
 
 /*
  * The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the conversations on the left, a slim rail
- * of pages on the right, the pages the lab has no place for out of it, and "Esperando por você" as the Home.
+ * of pages on the right, the pages the lab has no place for out of it, and Meu Mural Clean as the Home.
  */
 
 afterEach(() => cleanup());
@@ -58,11 +60,11 @@ describe("the shell", () => {
       expect.stringMatching(/Notificações/),
       expect.stringMatching(/^Conta/),
     ]);
-    // The lab's list: quiet labels over the people (agents and humans alike) and the groups.
-    expect(
-      screen().getByRole("region", { name: "Pessoas" }).querySelector(`a[href$="/dm/agent/${ADA_ID}"]`),
-    ).toBeTruthy();
-    expect(screen().getByRole("region", { name: "Grupos" }).querySelector(`a[href$="/c/${GENERAL_ID}"]`)).toBeTruthy();
+    // One list as WhatsApp's, with no sections: agents, people and groups together.
+    const list = side.querySelector(".lab-side__list--all");
+    expect(list?.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`)).toBeTruthy();
+    expect(list?.querySelector(`a[href$="/c/${GENERAL_ID}"]`)).toBeTruthy();
+    expect(side.querySelector(".lab-side__heading")).toBeNull();
     expect(document.querySelector(".sidebar__dock")).toBeNull();
   });
 
@@ -237,8 +239,12 @@ describe("the usage, one button over Configurações", () => {
 });
 
 describe("the list", () => {
-  test("the Doug alone and large on top; what I pinned under Fixadas; then the rest", async () => {
+  const hrefs = () =>
+    [...document.querySelectorAll(".lab-side__list--all .lab-side__item a")].map((a) => a.getAttribute("href") ?? "");
+
+  test("the Doug alone and large on top; what I pinned first; then the rest, with no sections", async () => {
     const state = withChatPrefs(withRightHand(seedState()), {});
+    seedDm(state, { type: "agent", id: ADA_ID });
     state.sidebarView = {
       agentSort: "recent",
       showAllAgents: false,
@@ -252,35 +258,27 @@ describe("the list", () => {
     expect(doug?.getAttribute("href")).toEndWith(`/dm/agent/${LODI_ID}`);
     // The Doug has no row of its own besides.
     expect(document.querySelectorAll(`.lab-side__row[href$="/dm/agent/${LODI_ID}"]`)).toHaveLength(0);
-    const pinned = screen().getByRole("region", { name: "Fixadas" });
-    const items = [...pinned.querySelectorAll(".lab-side__item")];
-    expect(items).toHaveLength(1);
-    expect(items[0]?.querySelector("a")?.getAttribute("href")).toEndWith(`/c/${GENERAL_ID}`);
-    expect(screen().getByRole("region", { name: "Grupos" }).querySelector(`a[href$="/c/${GENERAL_ID}"]`)).toBeNull();
+    expect(hrefs()[0]).toEndWith(`/c/${GENERAL_ID}`);
+    expect(document.querySelector(".lab-side__heading")).toBeNull();
   });
 
-  test("on Todas what is unread leads under Não lidas, with its count on the face and on the tab", async () => {
+  test("on Todas the last message leads, unread or not, with its count on the face and on the tab", async () => {
     const state = withChatPrefs(withRightHand(seedState()), {});
     seedDm(state, { type: "agent", id: ADA_ID }, { unread: 2 });
     state.sidebarView = {
       agentSort: "recent",
       showAllAgents: false,
-      pins: { agents: [], channels: [GENERAL_ID], people: [] },
+      pins: { agents: [], channels: [], people: [] },
       hiddenAgents: [],
     };
     await go("home", state);
-    const unread = screen().getByRole("region", { name: /^Não lidas/ });
-    const row = unread.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`);
+    const row = document.querySelector(`.lab-side__list--all a[href$="/dm/agent/${ADA_ID}"]`);
     expect(row?.querySelector(".lab-side__face-count")?.textContent).toBe("2");
-    // Out of Pessoas while it waits, and a hairline before the rest.
-    expect(
-      screen().queryByRole("region", { name: "Pessoas" })?.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`),
-    ).toBeFalsy();
-    expect(document.querySelector(".lab-side__divider")).toBeTruthy();
+    expect(document.querySelector(".lab-side__divider")).toBeNull();
     expect(screen().getByRole("tab", { name: /Não lidas/ }).textContent).toBe("Não lidas1");
   });
 
-  test("a category of my own is a section, with what I put in it", async () => {
+  test("a category of my own is a tab beside Não lidas, with only what I put in it", async () => {
     const state = withChatPrefs(seedState(), {});
     state.sidebarView = {
       agentSort: "recent",
@@ -290,11 +288,51 @@ describe("the list", () => {
       folders: [{ id: "f1", name: "Clientes", items: [`a:${ADA_ID}`] }],
     };
     await go("home", state);
-    const section = screen().getByRole("region", { name: "Clientes" });
-    expect(section.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`)).toBeTruthy();
-    // The rest under Pessoas, Ada no longer there.
-    const rest = screen().getByRole("region", { name: "Pessoas" });
-    expect(rest.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`)).toBeNull();
+    // On Todas it stays in the one list, no section of its own.
+    expect(screen().queryByRole("region", { name: "Clientes" })).toBeNull();
+    expect(hrefs().some((h) => h.endsWith(`/dm/agent/${ADA_ID}`))).toBe(true);
+    await act(async () => fireEvent.click(screen().getByRole("tab", { name: "Clientes" })));
+    await settle(2);
+    expect(screen().getByRole("tab", { name: "Clientes" }).getAttribute("aria-selected")).toBe("true");
+    const shown = hrefs();
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toEndWith(`/dm/agent/${ADA_ID}`);
+  });
+});
+
+describe("a category of my own, made in one dialog", () => {
+  test("Nova categoria: its name and the conversations it holds, then a tab with only those", async () => {
+    const state = withChatPrefs(seedState(), {});
+    await go("home", state);
+    const pressMenu = async (button: HTMLElement) =>
+      act(async () => {
+        fireEvent.keyDown(button, { key: "Enter" });
+        fireEvent.keyUp(button, { key: "Enter" });
+      });
+    await pressMenu(screen().getByRole("button", { name: "Opções da lista" }));
+    await settle(2);
+    await act(async () => fireEvent.click(screen().getByRole("menuitem", { name: "Nova categoria" })));
+    await settle(2);
+    const dialog = screen().getByRole("dialog", { name: "Nova categoria" });
+    await act(async () =>
+      fireEvent.change(dialog.querySelector("#lab-folder-name") as HTMLElement, {
+        target: { value: "MARKETING CAFES DO BRASIL" },
+      }),
+    );
+    await act(async () => fireEvent.click(screen().getByRole("checkbox", { name: /^Ada/ })));
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Salvar" })));
+    await settle(4);
+    expect(state.sidebarView?.folders?.[0]).toMatchObject({
+      name: "MARKETING CAFES DO BRASIL",
+      items: [`a:${ADA_ID}`],
+    });
+    const tab = screen().getByRole("tab", { name: "MARKETING CAFES DO BRASIL" });
+    await act(async () => fireEvent.click(tab));
+    await settle(2);
+    const shown = [...document.querySelectorAll(".lab-side__list--all .lab-side__item a")];
+    expect(shown.map((a) => a.getAttribute("href"))).toEqual([
+      expect.stringMatching(new RegExp(`/dm/agent/${ADA_ID}$`)),
+    ]);
   });
 });
 
@@ -313,9 +351,66 @@ describe("an agent's page", () => {
 });
 
 describe("Home", () => {
-  test("is Esperando por você", async () => {
+  test("renders Meu Mural Clean with greeting, personalize menu, and Esperando você", async () => {
     await go("home");
-    expect(screen().getByRole("heading", { level: 1, name: "Esperando por você" })).toBeTruthy();
+    expect(document.querySelector(".lab-home")).toBeTruthy();
+    expect(screen().getByRole("heading", { level: 1, name: /^(Bom dia|Boa tarde|Boa noite), Walter$/ })).toBeTruthy();
+    expect(screen().getByRole("button", { name: "Personalizar" })).toBeTruthy();
+    expect(screen().getByRole("region", { name: "Esperando você" })).toBeTruthy();
+  });
+
+  test("differentiates multiple approvals by channel and question, and resolves working agent channel title from channelById", async () => {
+    const notifications: AppNotification[] = [
+      notification({
+        id: "n-ap-eng",
+        kind: "approval",
+        waiting: true,
+        actors: [{ type: "agent", id: ADA_ID }],
+        source: { approvalId: "ap-eng", channelId: ENG_ID },
+        latest: { title: "Publicar release" },
+      }),
+      notification({
+        id: "n-ap-gen",
+        kind: "approval",
+        waiting: true,
+        actors: [{ type: "agent", id: ADA_ID }],
+        source: { approvalId: "ap-gen", channelId: GENERAL_ID },
+        latest: { title: "" },
+      }),
+    ];
+    const state = withChatPrefs(seedState({ notifications }), {});
+    const eng = state.channels.find((c) => c.id === ENG_ID);
+    if (eng) eng.name = "Canal de Engenharia";
+    state.agentStatuses = [
+      {
+        agentId: ADA_ID,
+        presence: "online",
+        status: null,
+        activeAt: new Date().toISOString(),
+        work: {
+          state: "working",
+          ask: null,
+          channelId: ENG_ID,
+          channelName: "engenharia-slug",
+          channelKind: "channel",
+          since: new Date().toISOString(),
+          runId: "run-eng-1",
+          threadId: null,
+          messageId: null,
+          forAgentId: null,
+          routine: false,
+          count: 1,
+        },
+      },
+    ];
+    await go("home", state);
+    const details = [...document.querySelectorAll(".lab-mural__row-detail, .lab-home__row-detail")].map(
+      (el) => el.textContent,
+    );
+    expect(details).toContain("# Canal de Engenharia · Pede sua aprovação · Publicar release");
+    expect(details).toContain("# general · Pede sua aprovação");
+    expect(details).toContain("# Canal de Engenharia");
+    expect(details).not.toContain("# engenharia-slug");
   });
 });
 

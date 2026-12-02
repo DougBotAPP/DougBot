@@ -1,14 +1,13 @@
 import type { ConnectedApp, PersonalToken } from "@dougbot/client";
 import { useAppActions, useApps } from "@dougbot/client";
-import { appFacts, appMark, appsSettingsUrl, isAppsEmpty, tokenFacts } from "@dougbot/client/lib/apps";
+import { appFacts, appMark, isAppsEmpty, tokenFacts } from "@dougbot/client/lib/apps";
 import { settingsFrozen } from "@dougbot/client/lib/deletion";
 import { errorText } from "@dougbot/client/lib/errors";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { openLink } from "@/lib/open-link";
-import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, ProviderLogo, useToast } from "@/ui";
+import { router } from "@/ui/navigation";
 import { Note } from "../ai/parts";
 import { FirstUse } from "../shared/FirstUse";
 import { useColors } from "../shared/hooks";
@@ -17,8 +16,8 @@ import { CommandBlock, chooseAction, confirmAction, Gap, SettingsPage } from "./
 
 /**
  * Configurações › Apps de IA (ADR 0119), as the web's: this server's address, the apps connected here and the personal
- * tokens, each disconnected or revoked from its row's actions. Connecting an app and creating a token open the web,
- * where the steps and the shown-once token fit.
+ * tokens, each disconnected or revoked from its row's actions, with native screens for connecting an app and creating
+ * a personal token.
  */
 export function AppsScreen() {
   const { t, i18n } = useTranslation();
@@ -28,7 +27,8 @@ export function AppsScreen() {
   const list = useApps(orgId);
   const { disconnect, revokeToken } = useAppActions(orgId);
   const title = t("settings.section.apps");
-  const connect = () => openLink(appsSettingsUrl(serverUrl(), orgId));
+  const connect = () => router.push("/settings/apps-connect" as never);
+  const createToken = () => router.push("/settings/apps-token" as never);
   if (!list.data) {
     return (
       <SettingsPage title={title}>
@@ -130,7 +130,7 @@ export function AppsScreen() {
               onPress={() => drop("token", token)}
             />
           ))}
-          <GroupedRow icon="plus" label={t("apps.tokens.create")} chevron onPress={connect} />
+          <GroupedRow icon="plus" label={t("apps.tokens.create")} chevron onPress={createToken} />
         </GroupedList>
         <GroupedFooter>{t("apps.tokens.text")}</GroupedFooter>
         <GroupedFooter>{t("apps.footer")}</GroupedFooter>

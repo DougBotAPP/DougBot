@@ -3,6 +3,7 @@ import { userTopic } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import { LIVE_VOICE_NANO_USD_PER_SECOND, liveVoiceFor } from "@dougbot/providers/live-voice";
 import {
+  addAgentsToLiveRoom,
   addLiveLines,
   askFromLiveRoom,
   callInstructions,
@@ -15,8 +16,12 @@ import {
   type LiveVoiceDeps,
   leaveLiveRoom,
   liveVoiceView,
+  openDm,
   pickLiveHost,
   pickLiveSpeaker,
+  pingLiveRoom,
+  relayLiveSignal,
+  removeAgentFromLiveRoom,
   removeLiveVoiceKey,
   saveLiveVoiceKey,
   setLiveFloor,
@@ -623,5 +628,192 @@ describe("a call with one agent (as the Nordus call)", () => {
     expect(speakable("## Pronto\n- um `item`\n```ts\ncode()\n```\nveja https://a.b/c")).toBe(
       "Pronto\num item\n (the code is in the chat) \nveja (the link is in the chat)",
     );
+  });
+
+  test("agent-only calls are refused on people and agentless conversations, while person-to-person rooms stay allowed", async () => {
+    f = await setup();
+    const d = deps(openai().fetch);
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const personDm = await openDm(f.db, f.owner.id, f.org.id, { userId: bia.id });
+    const peopleOnly = await createChannel(f.db, f.owner.id, f.org.id, { name: "bate-papo", visibility: "public" });
+
+    // Person-to-person audio calls (`agentIds: []`) work without any live-voice key.
+    const dmRoom = await joinLiveRoom(d, f.owner.id, f.org.id, personDm.id, { agentIds: [] });
+    expect(dmRoom.agentIds).toEqual([]);
+    expect(dmRoom.status).toBe("live");
+    await endLiveRoom(d, f.owner.id, f.org.id, dmRoom.id);
+
+    const chRoom = await joinLiveRoom(d, f.owner.id, f.org.id, peopleOnly.id, { agentIds: [] });
+    expect(chRoom.agentIds).toEqual([]);
+    await endLiveRoom(d, f.owner.id, f.org.id, chRoom.id);
+
+    // Agent-only calls are refused in person DMs, agentless channels, or when targeting a person ID.
+    await saveLiveVoiceKey(d, f.owner.id, f.org.id, KEY);
+    await expect(
+      startLiveSession(d, f.owner.id, f.org.id, {
+        kind: "agent",
+        agentId: bia.id,
+        channelId: personDm.id,
+      }),
+    ).rejects.toThrow("Agent not found");
+    await expect(
+      startLiveSession(d, f.owner.id, f.org.id, {
+        kind: "agent",
+        agentId: f.agent.id,
+        channelId: personDm.id,
+      }),
+    ).rejects.toMatchObject({ code: "live_voice.no_agent" });
+    await expect(
+      startLiveSession(d, f.owner.id, f.org.id, {
+        kind: "agent",
+        sdp: "v=0",
+        agentId: f.agent.id,
+        channelId: peopleOnly.id,
+      }),
+    ).rejects.toMatchObject({ code: "live_voice.no_agent" });
+
+    await expect(joinLiveRoom(d, f.owner.id, f.org.id, personDm.id, { agentIds: [f.agent.id] })).rejects.toMatchObject({
+      code: "live_room.no_agents",
+    });
+    await expect(
+      joinLiveRoom(d, f.owner.id, f.org.id, peopleOnly.id, { agentIds: [f.agent.id] }),
+    ).rejects.toMatchObject({ code: "live_room.no_agents" });
+    await expect(joinLiveRoom(d, f.owner.id, f.org.id, f.general.id, { agentIds: [bia.id] })).rejects.toMatchObject({
+      code: "live_room.not_agent",
+    });
+  });
+});
+
+describe("person-to-person DM calls and inviting agents mid-call", () => {
+  test("starting a call in a person-to-person DM rings the other person (live.ring + message even without handle), relays signals, and survives ping/leave", async () => {
+    f = await setup();
+    const posted: { channelId: string; body: string; meta: Record<string, unknown> }[] = [];
+    const d = deps(openai().fetch, {
+      postMessage: async (_userId, _orgId, channelId, body, meta) => {
+        posted.push({ channelId, body, meta });
+        return { id: crypto.randomUUID() };
+      },
+    });
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    // No handle set on Bia — DM invite must still post so push notification fires.
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { userId: bia.id });
+    const biaEvents: Record<string, unknown>[] = [];
+    const ownerEvents: Record<string, unknown>[] = [];
+    f.pubsub.subscribe(userTopic(f.org.id, bia.id), (e) => biaEvents.push(e as Record<string, unknown>));
+    f.pubsub.subscribe(userTopic(f.org.id, f.owner.id), (e) => ownerEvents.push(e as Record<string, unknown>));
+
+    // No live voice key required for a person-to-person call.
+    const room = await joinLiveRoom(d, f.owner.id, f.org.id, dm.id, { agentIds: [], language: "pt-BR" });
+    expect(room.agentIds).toEqual([]);
+    expect(biaEvents.some((e) => e.type === "live.ring" && e.roomId === room.id && e.channelId === dm.id)).toBe(true);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]?.meta).toEqual({ liveInvite: { roomId: room.id } });
+
+    // Bia answers and joins; WebRTC offer/answer/ICE relay works both ways.
+    const joined = await joinLiveRoom(d, bia.id, f.org.id, dm.id, { agentIds: [], phone: true });
+    expect(joined.id).toBe(room.id);
+    expect(joined.hostUserId).toBe(f.owner.id);
+    expect(joined.people).toHaveLength(2);
+
+    await relayLiveSignal(d, f.owner.id, f.org.id, room.id, bia.id, {
+      kind: "desc",
+      description: { type: "offer", sdp: "v=0" },
+    });
+    expect(biaEvents.some((e) => e.type === "live.signal" && e.from === f.owner.id)).toBe(true);
+    await relayLiveSignal(d, bia.id, f.org.id, room.id, f.owner.id, {
+      kind: "ice",
+      candidate: { candidate: "candidate:1" },
+    });
+    expect(ownerEvents.some((e) => e.type === "live.signal" && e.from === bia.id)).toBe(true);
+
+    // Ping keeps the call alive; leaving hands host to Bia and ends when the last person leaves.
+    const pinged = await pingLiveRoom(d, bia.id, f.org.id, room.id);
+    expect(pinged.people).toHaveLength(2);
+    await leaveLiveRoom(d, f.owner.id, f.org.id, room.id);
+    // Owner can no longer signal after leaving.
+    await expect(relayLiveSignal(d, f.owner.id, f.org.id, room.id, bia.id, { kind: "ice" })).rejects.toThrow();
+    await leaveLiveRoom(d, bia.id, f.org.id, room.id);
+    const [row] = await f.db.select().from(schema.liveVoiceRooms).where(eq(schema.liveVoiceRooms.id, room.id));
+    expect(row?.status).toBe("ended");
+  });
+
+  test("inviting and removing agents during an ongoing call respects live voice switch, audience, budget, limits, and host election", async () => {
+    f = await setup();
+    const fake = openai();
+    const d = deps(fake.fetch);
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { userId: bia.id });
+    const events: Record<string, unknown>[] = [];
+    f.pubsub.subscribe(userTopic(f.org.id, f.owner.id), (e) => events.push(e as Record<string, unknown>));
+
+    // Start a person-to-person call (Bia on phone, owner on computer → owner is elected host).
+    const room = await joinLiveRoom(d, bia.id, f.org.id, dm.id, { agentIds: [], phone: true });
+    await joinLiveRoom(d, f.owner.id, f.org.id, dm.id, { agentIds: [] });
+
+    // Workspace with live voice OFF refuses inviting an agent with live_voice.off.
+    await expect(addAgentsToLiveRoom(d, bia.id, f.org.id, room.id, { agentIds: [f.agent.id] })).rejects.toMatchObject({
+      code: "live_voice.off",
+    });
+
+    await saveLiveVoiceKey(d, f.owner.id, f.org.id, KEY);
+
+    // An agent whose audience excludes Bia cannot be invited by Bia.
+    const [priv] = await f.db
+      .insert(schema.agents)
+      .values({
+        orgId: f.org.id,
+        handle: "privado",
+        name: "Privado",
+        model: "fake-model",
+        audienceMode: "owner",
+        ownerUserId: f.owner.id,
+      })
+      .returning();
+    if (!priv) throw new Error("no agent");
+    await expect(addAgentsToLiveRoom(d, bia.id, f.org.id, room.id, { agentIds: [priv.id] })).rejects.toMatchObject({
+      code: "live_voice.agent_forbidden",
+    });
+
+    // An agent over its monthly budget is refused by assertLiveVoiceAllowed.
+    const [broke] = await f.db
+      .insert(schema.agents)
+      .values({
+        orgId: f.org.id,
+        handle: "sem-saldo",
+        name: "Sem Saldo",
+        model: "fake-model",
+        monthlyBudgetNanoUsd: 0,
+      })
+      .returning();
+    if (!broke) throw new Error("no agent");
+    await expect(addAgentsToLiveRoom(d, f.owner.id, f.org.id, room.id, { agentIds: [broke.id] })).rejects.toThrow();
+
+    // Bia invites a talkable agent mid-call: computer (owner) stays host and can open its voice session.
+    const updated = await addAgentsToLiveRoom(d, bia.id, f.org.id, room.id, { agentIds: [f.agent.id] });
+    expect(updated.agentIds).toEqual([f.agent.id]);
+    expect(updated.hostUserId).toBe(f.owner.id);
+    expect(
+      events.some((e) => e.type === "live.room" && (e.room as { agentIds: string[] }).agentIds.includes(f.agent.id)),
+    ).toBe(true);
+
+    const session = await webrtc(d, { kind: "call", sdp: "v=0", roomId: room.id, agentId: f.agent.id }, f.owner.id);
+    expect(session.sdp).toBe("v=0 answer");
+
+    // Adding more than 5 agents total is rejected.
+    const extras: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const [a] = await f.db
+        .insert(schema.agents)
+        .values({ orgId: f.org.id, handle: `extra-${i}`, name: `Extra ${i}`, model: "fake-model" })
+        .returning();
+      if (a) extras.push(a.id);
+    }
+    await expect(addAgentsToLiveRoom(d, f.owner.id, f.org.id, room.id, { agentIds: extras })).rejects.toMatchObject({
+      code: "live_room.too_many_agents",
+    });
+
+    // Removing the agent drops it from the room and announces the update.
+    const removed = await removeAgentFromLiveRoom(d, bia.id, f.org.id, room.id, f.agent.id);
+    expect(removed.agentIds).toEqual([]);
   });
 });

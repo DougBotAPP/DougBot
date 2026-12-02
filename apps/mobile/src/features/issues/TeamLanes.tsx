@@ -66,6 +66,7 @@ export function LaneFilters({
  */
 export function TeamLanes({
   lanes,
+  inReview = [],
   today,
   range,
   mine = false,
@@ -73,6 +74,8 @@ export function TeamLanes({
   onOpen,
 }: {
   lanes: readonly Lane[];
+  /** Tasks already made and waiting in review, shown in a separate collapsed card (never counted as creation work). */
+  inReview?: readonly LaneTask[];
   today: string;
   range: LaneRange;
   mine?: boolean;
@@ -81,7 +84,10 @@ export function TeamLanes({
   onOpen: (task: LaneTask) => void;
 }) {
   const { t } = useTranslation();
+  const c = useColors();
+  const dir = useDirectory();
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(initialOpen ?? []));
+  const [reviewOpen, setReviewOpen] = useState(false);
   const toggle = (key: string) =>
     setOpen((prev) => {
       const next = new Set(prev);
@@ -89,7 +95,7 @@ export function TeamLanes({
       else next.add(key);
       return next;
     });
-  if (lanes.length === 0) {
+  if (lanes.length === 0 && inReview.length === 0) {
     return (
       <View style={styles.empty}>
         <Icon name="checkc" size={28} />
@@ -103,11 +109,14 @@ export function TeamLanes({
     );
   }
   const totals = laneTotals(lanes);
-  const summary = [
-    mine ? null : t("mobile.issues.team.working", { count: totals.working }),
-    totals.late > 0 ? t("mobile.issues.team.lateCount", { count: totals.late }) : null,
-    totals.blocked > 0 ? t("mobile.issues.team.blockedCount", { count: totals.blocked }) : null,
-  ].filter(Boolean);
+  const summary =
+    lanes.length > 0
+      ? [
+          mine ? null : t("mobile.issues.team.working", { count: totals.working }),
+          totals.late > 0 ? t("mobile.issues.team.lateCount", { count: totals.late }) : null,
+          totals.blocked > 0 ? t("mobile.issues.team.blockedCount", { count: totals.blocked }) : null,
+        ].filter(Boolean)
+      : [];
   return (
     <View style={styles.lanes}>
       {summary.length > 0 ? (
@@ -127,6 +136,40 @@ export function TeamLanes({
           onOpen={onOpen}
         />
       ))}
+      {inReview.length > 0 ? (
+        <View style={[styles.card, { backgroundColor: c.raised, borderColor: c.line }]}>
+          <Pressable
+            onPress={() => setReviewOpen((v) => !v)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: reviewOpen }}
+            style={({ pressed }) => [styles.head, pressed && styles.pressed]}
+          >
+            <View style={styles.headText}>
+              <Text variant="callout" tone="ink" style={styles.name}>
+                {t("mobile.issues.team.inReviewGroup", { count: inReview.length })}
+              </Text>
+            </View>
+            <View style={reviewOpen ? styles.flip : null}>
+              <Icon name="chev" size={18} color={c.faint} />
+            </View>
+          </Pressable>
+          {reviewOpen
+            ? inReview.map((task, n) => (
+                <NextTask
+                  key={`${task.id}:${task.assignee?.id ?? "none"}`}
+                  task={{
+                    ...task,
+                    project:
+                      task.project ?? (task.assignee ? { name: dir.nameOf(task.assignee), color: "slate" } : null),
+                  }}
+                  today={today}
+                  divider={n > 0}
+                  onOpen={onOpen}
+                />
+              ))
+            : null}
+        </View>
+      ) : null}
     </View>
   );
 }

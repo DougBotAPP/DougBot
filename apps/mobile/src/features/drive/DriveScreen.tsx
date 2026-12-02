@@ -7,7 +7,7 @@ import { RefreshControl, Text as RNText, ScrollView, StyleSheet, TextInput, View
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { useOrg } from "@/providers/org";
-import { Button, EmptyState, Icon, IconButton, PressScale, SkeletonList } from "@/ui";
+import { Button, EmptyState, Icon, IconButton, PressScale, SkeletonList, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
 import { LIVE_KINDS_MADE } from "../live-files/routes";
@@ -49,9 +49,16 @@ const FOLDERS = 3;
  * menu. "Novo" makes a document, a spreadsheet, a presentation or a canvas (ADR 0196 §9, opened on its own screen) or
  * sends a file from the phone. `highlightId`: the item "Ver nos arquivos" came from, marked.
  */
-export function DriveScreen({ highlightId = null }: { highlightId?: string | null }) {
+export function DriveScreen({
+  highlightId = null,
+  agentId = null,
+}: {
+  highlightId?: string | null;
+  agentId?: string | null;
+}) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
+  const { scheme } = useTheme();
   const look = useDriveLook();
   const insets = useSafeAreaInsets();
   const dir = useDirectory();
@@ -59,7 +66,7 @@ export function DriveScreen({ highlightId = null }: { highlightId?: string | nul
   const now = useNow(60_000);
   const [q, setQ] = useState("");
   const [type, setType] = useState<DriveType>("all");
-  const [who, setWho] = useState<ArtifactAuthor | null>(null);
+  const [who, setWho] = useState<ArtifactAuthor | null>(() => (agentId ? { type: "agent", id: agentId } : null));
   const [when, setWhen] = useState<DriveWhen>("any");
   const [folder, setFolder] = useState<DriveFolder | null>(null);
   const [order, setOrder] = useState<DriveOrder>("name");
@@ -426,7 +433,11 @@ export function DriveScreen({ highlightId = null }: { highlightId?: string | nul
           disabled={uploader.busy || maker.busy !== null}
           accessibilityRole="button"
           accessibilityLabel={t("live.kinds.newMenu")}
-          style={[styles.fab, { backgroundColor: look.fab, bottom: Math.max(insets.bottom + 2, 16) }]}
+          style={[
+            styles.fab,
+            scheme === "dark" ? styles.fabShadowDark : styles.fabShadowLight,
+            { backgroundColor: look.fab, bottom: Math.max(insets.bottom + 2, 16) },
+          ]}
           contentStyle={styles.fabIn}
         >
           <NewGlyph />
@@ -490,8 +501,9 @@ const styles = StyleSheet.create({
     right: 18,
     height: 58,
     borderRadius: 18,
-    boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
   },
+  fabShadowDark: { boxShadow: "0 8px 24px rgba(0,0,0,0.5)" },
+  fabShadowLight: { boxShadow: "0 6px 18px rgba(13,14,12,0.14), 0 0 0 1px rgba(13,14,12,0.06)" },
   fabIn: { flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 18, paddingRight: 22 },
   fabText: { fontFamily: driveText.semibold, fontSize: 15 },
 });

@@ -7,9 +7,12 @@ import {
   useModelLabel,
   useRemoveJevKey,
   useSaveJevKey,
+  useStartJevTrial,
+  useStopJevTrial,
 } from "@dougbot/client";
 import { errorCode, errorText } from "@dougbot/client/lib/errors";
-import { formatDecimal, formatUsd } from "@dougbot/client/lib/format";
+import { formatDecimal, formatFullDate, formatUsd } from "@dougbot/client/lib/format";
+import { courtesyDaysLeft } from "@dougbot/client/lib/jev-courtesy";
 import { can } from "@dougbot/client/lib/permissions";
 import { keyLooksValid } from "@dougbot/client/lib/providers";
 import { routingLineOf } from "@dougbot/client/lib/routing";
@@ -268,6 +271,12 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
   const save = useSaveJevKey();
   const check = useCheckJevKey();
   const remove = useRemoveJevKey();
+  const startTrial = useStartJevTrial();
+  const stopTrial = useStopJevTrial();
+  // Back from DougBot's consent page: `?jev_trial=started|failed|expired`.
+  const trialResult = useRouterState({
+    select: (s) => String((s.location.search as Record<string, unknown>).jev_trial ?? ""),
+  });
   // The workspace's own OpenRouter key, for whoever may manage its keys: handed to Jev without pasting it again.
   const admin = can(org, "manage_credentials");
   const credentials = useCredentials(org.id, admin);
@@ -301,6 +310,21 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
     box.current?.focus({ preventScroll: true });
   }, [hash]);
   if (!view) return null;
+  const onTrial = view.source === "trial";
+  const goToTrial = () =>
+    startTrial.mutate(`${window.location.pathname}${window.location.search.replace(/[?&]jev_trial=\w+/, "")}#jev`, {
+      onSuccess: ({ url }) => window.location.assign(url),
+    });
+  const trialNote =
+    trialResult === "started" && onTrial ? (
+      <SettingNote icon="check" live success>
+        {t("jev.courtesy.started")}
+      </SettingNote>
+    ) : trialResult === "failed" || trialResult === "expired" ? (
+      <SettingNote icon="alert" live>
+        {t("jev.courtesy.failed")}
+      </SettingNote>
+    ) : null;
   const env = view.source === "env";
   const chip = CHIP[view.state];
   const openRouter = view.via === "openrouter";
@@ -510,14 +534,62 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
         {view.source === null ? (
           <div className="ac-list__row jev__body">
             <JevWhy routing={routing} />
+            {trialNote}
+            {view.trial?.ended && (
+              <SettingNote icon="alert">
+                {t("jev.courtesy.ended", { date: formatFullDate(i18n.language, view.trial.endsAt) })}
+              </SettingNote>
+            )}
             {steps ? (
               chooser(false)
+            ) : view.trialOffered ? (
+              <div className="jev-ready">
+                <span className="jev-ready__key">
+                  <b>{t("jev.courtesy.offer")}</b>
+                  <span className="small muted">{t("jev.courtesy.offerText")}</span>
+                </span>
+                <span className="ac-acts">
+                  <Button size="sm" variant="primary" loading={startTrial.isPending} onClick={goToTrial}>
+                    {t("jev.courtesy.start")}
+                  </Button>
+                  <Button ref={opener} size="sm" variant="ghost" onClick={() => open("set")}>
+                    {t("jev.setUp")}
+                  </Button>
+                </span>
+              </div>
             ) : (
               <Button ref={opener} size="sm" variant="primary" onClick={() => open("set")}>
                 {t("jev.setUp")}
               </Button>
             )}
           </div>
+        ) : onTrial && view.trial ? (
+          <>
+            <div className="ac-list__row jev__key">
+              <span className="list-col">
+                <span className="ai-accounts__name">{t("jev.courtesy.keyName")}</span>
+                <span className="small muted">
+                  <span className="jev__fact">{t("jev.courtesy.account", { email: view.trial.email })}</span>
+                  {" · "}
+                  <span className="jev__fact">
+                    {courtesyDaysLeft(view.trial.endsAt) <= 1
+                      ? t("jev.courtesy.lastDay")
+                      : t("jev.courtesy.daysLeft", { count: courtesyDaysLeft(view.trial.endsAt) })}
+                  </span>
+                </span>
+                {trialNote}
+                <SettingNote icon="info">{t("jev.courtesy.note")}</SettingNote>
+              </span>
+              <span className="ac-acts ac-captail">
+                {ghost(t("jev.courtesy.setOwn"), () => open("set"), { ref: opener })}
+                {ghost(t("jev.courtesy.stop"), () => stopTrial.mutate(), {
+                  danger: true,
+                  loading: stopTrial.isPending,
+                })}
+              </span>
+            </div>
+            {steps === "set" && <div className="ac-list__row jev__body">{chooser(false)}</div>}
+          </>
         ) : (
           <>
             <div className="ac-list__row jev__key">

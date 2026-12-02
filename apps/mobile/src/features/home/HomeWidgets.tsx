@@ -9,7 +9,6 @@ import Animated, {
   Easing,
   interpolate,
   interpolateColor,
-  runOnJS,
   type SharedValue,
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -20,7 +19,10 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { DB_FONTES } from "@/brand/tokens";
+import { recordAction } from "@/lib/breadcrumbs";
+import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { haptics, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
@@ -65,17 +67,26 @@ export function HomeWidgets() {
   const cellW = (pageW - PAIR_GAP) / 2;
   const x = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => {
-    x.value = e.contentOffset.x;
+    // Never throws (`ui-thread-errors.ts`). A finite number only, as the vertical roots do: the dots divide by the
+    // page's step and interpolate with it.
+    try {
+      const offset = e?.contentOffset?.x;
+      x.value = typeof offset === "number" && Number.isFinite(offset) ? offset : 0;
+    } catch (error) {
+      uiThreadCaught("scroll:HomeWidgets", error);
+    }
   });
   const portalClients = usePortalOverview(useOrgId(), usePortalOn()).data?.clients ?? [];
 
   const startEditing = useCallback(() => {
     haptics.medium();
+    recordAction("HomeWidgets", "edit_start");
     setEditing(true);
   }, []);
   const remove = useCallback(
     (id: HomeWidget) => {
       haptics.selection();
+      recordAction("HomeWidgets", "remove");
       setWidgets(base.filter((w) => w !== id));
     },
     [base, setWidgets],
@@ -86,6 +97,7 @@ export function HomeWidgets() {
       const to = dropIndex(from, dx, cellW + PAIR_GAP, shown.length);
       if (to === from) return;
       haptics.selection();
+      recordAction("HomeWidgets", "reorder");
       // Moved among what shows, kept in place among the rest of the person's list.
       const target = shown[to];
       setWidgets(
@@ -94,17 +106,23 @@ export function HomeWidgets() {
     },
     [shown, base, setWidgets, cellW],
   );
-  const open = useCallback((id: HomeWidget) => router.push(widgetHref(id, portalClients) as never), [portalClients]);
+  const open = useCallback(
+    (id: HomeWidget) => {
+      recordAction("HomeWidgets", "open_widget");
+      router.push(widgetHref(id, portalClients) as never);
+    },
+    [portalClients],
+  );
+  const add = useCallback(() => {
+    recordAction("HomeWidgets", "add_widget_open");
+    setAdding(true);
+  }, []);
 
   return (
     <View>
       {editing ? (
         <View style={styles.editBar}>
-          <PressScale
-            onPress={() => setAdding(true)}
-            accessibilityRole="button"
-            accessibilityLabel={t("mobile.vidro.home.addWidget")}
-          >
+          <PressScale onPress={add} accessibilityRole="button" accessibilityLabel={t("mobile.vidro.home.addWidget")}>
             <GlassCard kind="clear" radius={999} style={styles.pill}>
               <RNText style={[styles.pillWords, { color: ink.ink }]}>{`+ ${t("mobile.vidro.home.widget")}`}</RNText>
             </GlassCard>
@@ -123,11 +141,7 @@ export function HomeWidgets() {
       ) : null}
       {shown.length === 0 ? (
         <View style={styles.emptyRow}>
-          <PressScale
-            onPress={() => setAdding(true)}
-            accessibilityRole="button"
-            accessibilityLabel={t("mobile.vidro.home.addWidget")}
-          >
+          <PressScale onPress={add} accessibilityRole="button" accessibilityLabel={t("mobile.vidro.home.addWidget")}>
             <GlassCard kind="clear" radius={22} style={styles.empty}>
               <RNText style={[styles.pillWords, { color: ink.ink2 }]}>{`+ ${t("mobile.vidro.home.widget")}`}</RNText>
             </GlassCard>
@@ -254,7 +268,8 @@ const Cell = memo(function Cell({
       dy.value = e.translationY;
     })
     .onEnd((e) => {
-      runOnJS(onMove)(id, e.translationX);
+      // `scheduleOnRN`, from `react-native-worklets`: Reanimated's own `runOnJS` is deprecated and logs on every call.
+      scheduleOnRN(onMove, id, e.translationX);
     })
     .onFinalize(() => {
       dx.value = withSpring(0, { damping: 20, stiffness: 260 });
@@ -322,8 +337,16 @@ function Dot({ i, x, step }: { i: number; x: SharedValue<number>; step: number }
   const off = scheme === "dark" ? "rgba(255, 255, 255, 0.18)" : "rgba(13, 14, 12, 0.15)";
   const on = scheme === "dark" ? "#D3D8DD" : "#9AA1A9";
   const style = useAnimatedStyle(() => {
+    // A page's step is its width plus the gap: a layout that hasn't measured yet hands over 0 or a negative one, and
+    // `x / 0` is `Infinity` (or `NaN` for 0/0), which `interpolate` carries into the width and the colour it returns.
+    // A narrow phone with the largest text can also make it negative. The dot then keeps its resting width.
+    if (!(step > 0) || !Number.isFinite(step) || !Number.isFinite(x.value)) return { width: 6, backgroundColor: off };
     const at = interpolate(x.value / step, [i - 1, i, i + 1], [0, 1, 0], "clamp");
-    return { width: 6 + 12 * at, backgroundColor: interpolateColor(at, [0, 1], [off, on]) };
+    const width = 6 + 12 * at;
+    return {
+      width: Number.isFinite(width) ? width : 6,
+      backgroundColor: interpolateColor(at, [0, 1], [off, on]),
+    };
   });
   return <Animated.View style={[styles.dot, style]} />;
 }

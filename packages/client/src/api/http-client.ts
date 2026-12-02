@@ -97,6 +97,7 @@ import type {
   BrowserProfile,
   BugDeskPeer,
   BugReportDesk,
+  BusyMessageMode,
   CalendarEvent,
   CalendarRange,
   CarryResult,
@@ -104,6 +105,7 @@ import type {
   Channel,
   ChannelCard,
   ChannelCategory,
+  ChannelLeadSettings,
   ChannelMember,
   ChannelOverride,
   Choices,
@@ -183,6 +185,7 @@ import type {
   IssueProjectRef,
   IssueProjects,
   IssuesView,
+  JevCourtesy,
   JevKey,
   JoinApproval,
   JoinClaim,
@@ -207,6 +210,7 @@ import type {
   Me,
   Member,
   Memory,
+  MemoryReviewSettings,
   Message,
   MessageCard,
   MessagePin,
@@ -264,6 +268,7 @@ import type {
   PortalOverview,
   PortalPipeline,
   PortalPlan,
+  PortalPostHistory,
   PortalTaskRef,
   Proposal,
   ReactionCount,
@@ -302,6 +307,7 @@ import type {
   SkillPick,
   SkillSettings,
   SkillSourceUpdate,
+  SkillSuggestionSaveResult,
   SpeechKey,
   StartChoice,
   StorageConfig,
@@ -696,8 +702,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<void>(`${org(orgId)}/video-reviews/${enc(reviewId)}/notes/${enc(noteId)}`, { method: "DELETE" }),
       decide: (orgId, reviewId, input) =>
         request<VideoReviewSummary>(`${org(orgId)}/video-reviews/${enc(reviewId)}/decision`, { json: input }),
-      pageUrl: (orgId, reviewId, version, page) =>
-        `${base}${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/pages/${page}`,
+      pageUrl: (orgId, reviewId, version, page, options) => {
+        const w = options?.w && options.w > 0 ? `?w=${Math.round(options.w)}` : "";
+        return `${base}${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/pages/${page}${w}`;
+      },
       source: async (orgId, reviewId, version) =>
         (await files.blob(`${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/source`)).text(),
       saveDesign: (orgId, reviewId, input) =>
@@ -891,6 +899,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<JevKey>("/api/app/jev", { method: "PUT", json: typeof input === "string" ? { apiKey: input } : input }),
       checkJev: () => request<JevKey>("/api/app/jev/check", { method: "POST" }),
       removeJev: () => request<JevKey>("/api/app/jev", { method: "DELETE" }),
+      startJevTrial: (redirect) => request<{ url: string }>("/api/app/jev/trial/start", { json: { redirect } }),
+      stopJevTrial: () => request<JevKey>("/api/app/jev/trial", { method: "DELETE" }),
+      jevCourtesy: () => nullOn(404, () => request<JevCourtesy>("/api/app/jev-relay/trial")),
+      grantJevCourtesy: (input) => request<{ redirect: string }>("/api/app/jev-relay/grant", { json: input }),
       gifKey: () => nullOn(404, () => request<GifKey>("/api/app/gif-key")),
       saveGifKey: (apiKey) => request<GifKey>("/api/app/gif-key", { method: "PUT", json: { apiKey } }),
       removeGifKey: () => request<GifKey>("/api/app/gif-key", { method: "DELETE" }),
@@ -1072,11 +1084,22 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           method: "PUT",
           json: input,
         }),
+      setBusyMessageMode: (orgId, input) =>
+        request<{ mode: BusyMessageMode }>(`${org(orgId)}/busy-message-mode`, {
+          method: "PUT",
+          json: input,
+        }),
       instinct: (orgId) => request<InstinctMode>(`${org(orgId)}/instinct`),
       setInstinct: (orgId, input) => request<InstinctMode>(`${org(orgId)}/instinct`, { method: "PUT", json: input }),
       commonInstructions: (orgId) => request<CommonInstructions>(`${org(orgId)}/common-instructions`),
       setCommonInstructions: (orgId, instructions) =>
         request<CommonInstructions>(`${org(orgId)}/common-instructions`, { method: "PUT", json: { instructions } }),
+      memoryReview: (orgId) => request<MemoryReviewSettings>(`${org(orgId)}/memory-review`),
+      setMemoryReview: (orgId, input) =>
+        request<MemoryReviewSettings>(`${org(orgId)}/memory-review`, { method: "PUT", json: input }),
+      channelLead: (orgId) => request<ChannelLeadSettings>(`${org(orgId)}/channel-lead`),
+      setChannelLead: (orgId, mode) =>
+        request<ChannelLeadSettings>(`${org(orgId)}/channel-lead`, { method: "PUT", json: { mode } }),
       overview: (orgId) => request<OrgOverview>(`${org(orgId)}/overview`),
       people: async (orgId) => (await request<{ people: Person[] }>(`${org(orgId)}/people`)).people,
       allInvitations: async (orgId) =>
@@ -1438,6 +1461,12 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ invited: string[]; refused: string[] }>(`${org(orgId)}/live-rooms/${enc(roomId)}/invite`, {
           json: { userIds, language },
         }),
+      addAgents: (orgId, roomId, agentIds) =>
+        request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/agents`, { json: { agentIds } }),
+      removeAgent: (orgId, roomId, agentId) =>
+        request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/agents/${enc(agentId)}`, {
+          method: "DELETE",
+        }),
       ping: (orgId, roomId) => request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/ping`, { json: {} }),
       leave: (orgId, roomId) => request<void>(`${org(orgId)}/live-rooms/${enc(roomId)}/leave`, { json: {} }),
       end: (orgId, roomId) =>
@@ -1703,6 +1732,18 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<Memory>(`${org(orgId)}/memories/${enc(id)}`, { method: "PATCH", json: { archived } }),
       setReach: (orgId, id, reach) =>
         request<Memory>(`${org(orgId)}/memories/${enc(id)}`, { method: "PATCH", json: { reach } }),
+      setInclusion: (orgId, id, inclusion) =>
+        request<Memory>(`${org(orgId)}/memories/${enc(id)}`, { method: "PATCH", json: { inclusion } }),
+      saveSkillSuggestion: (orgId, agentId, messageId) =>
+        request<SkillSuggestionSaveResult>(
+          `${org(orgId)}/agents/${enc(agentId)}/skill-suggestions/${enc(messageId)}/save`,
+          { json: {} },
+        ),
+      dismissSkillSuggestion: (orgId, agentId, messageId) =>
+        request<{ dismissed: true }>(
+          `${org(orgId)}/agents/${enc(agentId)}/skill-suggestions/${enc(messageId)}/dismiss`,
+          { json: {} },
+        ),
       confirm: (orgId, id) =>
         request<Memory>(`${org(orgId)}/memories/${enc(id)}`, { method: "PATCH", json: { confirmed: true } }),
       revert: async (orgId, id) => {
@@ -2227,6 +2268,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       mine: (orgId) => request<PortalMine>(`${org(orgId)}/portal/mine`),
       pipeline: (orgId) => request<PortalPipeline>(`${org(orgId)}/portal/pipeline`),
       pictureUrl: (orgId, fileId) => `${base}${org(orgId)}/portal/pictures/${enc(fileId)}`,
+      history: (orgId, client, itemId) =>
+        request<PortalPostHistory>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}/history`),
+      noteFileUrl: (orgId, noteId, fileId) => `${base}${org(orgId)}/portal/notes/${enc(noteId)}/files/${enc(fileId)}`,
       toSchedule: (orgId) => request<{ items: PortalItem[] }>(`${org(orgId)}/portal/to-schedule`),
       tasks: async (orgId) => (await request<{ tasks: PortalTaskRef[] }>(`${org(orgId)}/portal/tasks`)).tasks,
       createList: async (orgId, client, name, kind, week) =>

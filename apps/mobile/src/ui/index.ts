@@ -41,6 +41,12 @@ export {
   EventPillText,
 } from "./EventPill";
 export { type FilterItem, Filters, type FiltersProps } from "./Filters";
+export {
+  FloatingMenu,
+  type FloatingMenuAnchor,
+  type FloatingMenuGroup,
+  type FloatingMenuItem,
+} from "./FloatingMenu";
 export { Glass, type GlassProps, liquidHere } from "./Glass";
 export {
   GroupedField,
@@ -139,6 +145,7 @@ export {
   fonts,
   motion,
   type Scheme,
+  THEME_PREFERENCES,
   type Theme,
   type ThemePreference,
   ThemeProvider,

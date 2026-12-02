@@ -342,3 +342,241 @@ html:not([data-pointer]) .reply-line__toggle:focus-visible {
   font-size: 13px;
   line-height: 18px;
 }
+
+/* Quiet in-chat status line under a long work's anchor message (ADR doug-0101): no outer box,
+   inline discreet #N link to open the task dialog, expandable steps, and zero background jargon. */
+.work-chat-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-3);
+  max-width: min(100%, var(--msg-card-w), 560px);
+  margin-top: var(--space-2);
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.work-chat-line__head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.work-chat-line__mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.work-chat-line--working .work-chat-line__mark {
+  color: var(--ink2);
+}
+.work-chat-line--waiting .work-chat-line__mark,
+.work-chat-line--queued .work-chat-line__mark,
+.work-chat-line--paused .work-chat-line__mark {
+  color: var(--warn);
+}
+.work-chat-line--failed .work-chat-line__mark {
+  color: var(--danger);
+}
+.work-chat-line__text {
+  min-width: 0;
+  color: var(--muted);
+}
+.work-chat-line--working .work-chat-line__text,
+.work-chat-line--waiting .work-chat-line__text {
+  color: var(--ink2);
+}
+.work-chat-line__meta {
+  flex: none;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.work-chat-line__acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: 2px;
+}
+.work-chat-line__act {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  min-height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.work-chat-line__act:hover {
+  color: var(--ink2);
+}
+.work-chat-line__act:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+.work-chat-line__act::after {
+  content: "";
+  position: absolute;
+  inset: calc((20px - var(--control-h-sm)) / 2) -4px;
+}
+@media (pointer: coarse) {
+  .work-chat-line__act::after {
+    inset: calc((20px - var(--touch-target)) / 2) -4px;
+  }
+}
+.work-chat-line__act .ac-icon {
+  width: 12px;
+  height: 12px;
+}
+.work-chat-line__act--danger,
+.work-chat-line__act--danger:hover {
+  color: var(--danger);
+}
+.work-chat-line__act--primary {
+  color: var(--ink2);
+  font-weight: 600;
+}
+.work-chat-line__act--primary:hover {
+  color: var(--ink);
+}
+html:not([data-pointer]) .work-chat-line__act:focus-visible,
+html:not([data-pointer]) .active-work-strip__main:focus-visible,
+html:not([data-pointer]) .active-work-strip__act:focus-visible {
+  outline: none;
+  border-radius: var(--radius-xs);
+  box-shadow: var(--focus-ring);
+}
+.work-chat-line__steps,
+.work-chat-line__proof {
+  flex-basis: 100%;
+  width: 100%;
+  margin-top: var(--space-1);
+}
+.work-chat-line__steps {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Lightweight composer strip while work runs in this conversation (ADR doug-0101). */
+.active-work-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+.active-work-strip__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--lab-raised, var(--surface-raised, var(--raised)));
+  box-shadow: inset 0 0 0 1px var(--lab-hair, var(--line));
+  font-size: 12px;
+  line-height: 16px;
+}
+.active-work-strip__mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--ink2);
+}
+.active-work-strip__row--waiting .active-work-strip__mark,
+.active-work-strip__row--queued .active-work-strip__mark,
+.active-work-strip__row--paused .active-work-strip__mark {
+  color: var(--warn);
+}
+.active-work-strip__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control-h-sm);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.active-work-strip__main:hover .active-work-strip__text {
+  color: var(--ink);
+}
+.active-work-strip__agent {
+  flex: none;
+  color: var(--ink);
+  font-weight: 600;
+}
+.active-work-strip__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink2);
+}
+.active-work-strip__meta {
+  flex: none;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.active-work-strip__acts {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+}
+.active-work-strip__act {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h-sm);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.active-work-strip__act:hover {
+  color: var(--ink);
+}
+.active-work-strip__act--danger,
+.active-work-strip__act--danger:hover {
+  color: var(--danger);
+}
+.active-work-strip__act:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+@media (max-width: 380px) {
+  .active-work-strip__meta {
+    display: none;
+  }
+}

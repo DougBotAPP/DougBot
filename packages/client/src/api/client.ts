@@ -142,6 +142,7 @@ import type {
   BrowserProfile,
   BugDeskPeer,
   BugReportDesk,
+  BusyMessageMode,
   CalendarEvent,
   CalendarEventInput,
   CalendarEventPatch,
@@ -152,6 +153,7 @@ import type {
   ChannelCard,
   ChannelCategory,
   ChannelInput,
+  ChannelLeadSettings,
   ChannelMember,
   ChannelOverride,
   Choices,
@@ -249,6 +251,8 @@ import type {
   IssueProjects,
   IssueStatus,
   IssuesView,
+  JevCourtesy,
+  JevCourtesyAsk,
   JevKey,
   JevKeyInput,
   JoinApproval,
@@ -283,6 +287,9 @@ import type {
   Me,
   Member,
   Memory,
+  MemoryInclusion,
+  MemoryReviewInterval,
+  MemoryReviewSettings,
   Message,
   MessageCard,
   MessagePin,
@@ -320,6 +327,7 @@ import type {
   NotificationPage,
   OpenedBugReport,
   Organization,
+  OrgChannelLeadMode,
   OrgOverview,
   OrgPlanUsage,
   OrgRoles,
@@ -358,6 +366,7 @@ import type {
   PortalOverview,
   PortalPipeline,
   PortalPlan,
+  PortalPostHistory,
   PortalSendInput,
   PortalTaskRef,
   PortalWeek,
@@ -421,10 +430,12 @@ import type {
   Skill,
   SkillDetail,
   SkillInput,
+  SkillLearningMode,
   SkillPatch,
   SkillPick,
   SkillSettings,
   SkillSourceUpdate,
+  SkillSuggestionSaveResult,
   SpeechKey,
   SpeechKeyInput,
   StartChoice,
@@ -538,6 +549,13 @@ export interface ApiClient {
     saveJev(input: JevKeyInput): Promise<JevKey>;
     checkJev(): Promise<JevKey>;
     removeJev(): Promise<JevKey>;
+    /** Starts the courtesy week: DougBot's consent page to send the browser to. */
+    startJevTrial(redirect: string): Promise<{ url: string }>;
+    stopJevTrial(): Promise<JevKey>;
+    /** On DougBot's own site: this account's week; null where the site doesn't run the relay. */
+    jevCourtesy(): Promise<JevCourtesy | null>;
+    /** On DougBot's own site: the week started (or handed over) for the installation that asked. */
+    grantJevCourtesy(input: JevCourtesyAsk): Promise<{ redirect: string }>;
     /** The GIPHY key (ADR 0091): `null` unless I am the installation's owner on a self-hosted server. */
     gifKey(): Promise<GifKey | null>;
     /** Checked with GIPHY first: `gif_key_invalid` (422) when it refuses, `gif_key_env` (409) with an env key. */
@@ -647,6 +665,10 @@ export interface ApiClient {
       userIds: string[],
       language?: string | null,
     ): Promise<{ invited: string[]; refused: string[] }>;
+    /** Brings agents into an ongoing voice room (ADR doug-0006). */
+    addAgents(orgId: string, roomId: string, agentIds: string[]): Promise<LiveVoiceRoom>;
+    /** Removes an agent from an ongoing voice room (ADR doug-0006). */
+    removeAgent(orgId: string, roomId: string, agentId: string): Promise<LiveVoiceRoom>;
     ping(orgId: string, roomId: string): Promise<LiveVoiceRoom>;
     leave(orgId: string, roomId: string): Promise<void>;
     end(orgId: string, roomId: string): Promise<{ room: LiveVoiceRoom | null }>;
@@ -907,6 +929,8 @@ export interface ApiClient {
       orgId: string,
       input: { level: ApprovalsLevel; everyAgent?: boolean },
     ): Promise<{ level: ApprovalsLevel; ownAgents: number }>;
+    /** The workspace default busy-message mode (docs/adr/doug-0091-steer-like-lab.md). */
+    setBusyMessageMode(orgId: string, input: { mode: BusyMessageMode }): Promise<{ mode: BusyMessageMode }>;
     /** Whether the workspace is in instinct mode (docs/adr/doug-0080-instinct-mode.md). */
     instinct(orgId: string): Promise<InstinctMode>;
     /** Owners and administrators: turns instinct mode on or off. */
@@ -915,6 +939,17 @@ export interface ApiClient {
     commonInstructions(orgId: string): Promise<CommonInstructions>;
     /** Updates workspace-wide common instructions (`configure` or `manage_agents`). */
     setCommonInstructions(orgId: string, instructions: string): Promise<CommonInstructions>;
+    /** Background memory reviewer & skill learning settings (docs/adr/doug-0096-memory-reviewer.md). */
+    memoryReview(orgId: string): Promise<MemoryReviewSettings>;
+    /** Owners and administrators: updates memory review interval and skill learning mode. */
+    setMemoryReview(
+      orgId: string,
+      input: { interval?: MemoryReviewInterval; skillLearning?: SkillLearningMode },
+    ): Promise<MemoryReviewSettings>;
+    /** Workspace channel lead rollout setting (docs/adr/doug-0097-channel-lead-and-context.md). */
+    channelLead(orgId: string): Promise<ChannelLeadSettings>;
+    /** Changes the workspace channel lead mode (`configure` or `manage_channels`). */
+    setChannelLead(orgId: string, mode: OrgChannelLeadMode): Promise<ChannelLeadSettings>;
     overview(orgId: string): Promise<OrgOverview>;
     /** Members with presence. */
     people(orgId: string): Promise<Person[]>;
@@ -1719,6 +1754,12 @@ export interface ApiClient {
     setArchived(orgId: string, memoryId: string, archived: boolean): Promise<Memory>;
     /** Kept in this workspace or sent to the agent's copies in the others (ADR doug-0013). */
     setReach(orgId: string, memoryId: string, reach: "all" | "here"): Promise<Memory>;
+    /** Marks a memory as essential or searchable (docs/adr/doug-0096-memory-reviewer.md). */
+    setInclusion(orgId: string, memoryId: string, inclusion: MemoryInclusion): Promise<Memory>;
+    /** Saves a pending Ask-first skill suggestion from the background memory reviewer. */
+    saveSkillSuggestion(orgId: string, agentId: string, messageId: string): Promise<SkillSuggestionSaveResult>;
+    /** Dismisses a pending Ask-first skill suggestion. */
+    dismissSkillSuggestion(orgId: string, agentId: string, messageId: string): Promise<{ dismissed: true }>;
     /** Confirmar (ADR 0167): trusted and verified, by who may edit it or the person who said it. */
     confirm(orgId: string, memoryId: string): Promise<Memory>;
     /** Undoes a change the agent made from the chat (`update.undo.path`). */
@@ -1925,6 +1966,10 @@ export interface ApiClient {
     pipeline(orgId: string): Promise<PortalPipeline>;
     /** Where a post's picture at this server's portal is read (`PortalPipelineEntry.picture`). Optional for fakes. */
     pictureUrl?(orgId: string, fileId: string): string;
+    /** What the client said on a post and its history, oldest first. Optional for fakes. */
+    history?(orgId: string, client: string, itemId: string): Promise<PortalPostHistory>;
+    /** Where a client's voice note (`voice`) or print on a note is played or opened. Optional for fakes. */
+    noteFileUrl?(orgId: string, noteId: string, fileId: string): string;
     /** Approved posts nobody scheduled yet, across every client, the longest waiting first. */
     toSchedule(orgId: string): Promise<{ items: PortalItem[] }>;
     /** Each card's task, to name it by its number and open it. */
@@ -2383,9 +2428,10 @@ export interface ApiClient {
     ): string;
     /**
      * Same-origin URL of an uploaded picture's light copy (a WebP, `tile` about 640 px, `view` 2048 px), kept by the
-     * browser: for an `<img>`, never the original's weight. GIFs come back as they are.
+     * browser: for an `<img>`, never the original's weight. GIFs come back as they are. `thumb`: a list's small copy
+     * (312 px on the long side) of the latest version, a video's first frame included; 404 when there is no picture.
      */
-    pictureUrl(orgId: string, id: string, options: { version?: number; size: "tile" | "view" }): string;
+    pictureUrl(orgId: string, id: string, options: { version?: number; size: "thumb" | "tile" | "view" }): string;
     create(
       orgId: string,
       input: { title: string; channelId?: string | null; content: ArtifactContent },
@@ -2748,8 +2794,8 @@ export interface ApiClient {
       reviewId: string,
       input: { decision: VideoReviewDecision; message?: string; caption?: string },
     ): Promise<VideoReviewSummary>;
-    /** A design version's slide, as a picture (`page` from 1). */
-    pageUrl?(orgId: string, reviewId: string, version: number, page: number): string;
+    /** A design version's slide, as a picture (`page` from 1); `w` requests a cached light preview. */
+    pageUrl?(orgId: string, reviewId: string, version: number, page: number, options?: { w?: number }): string;
     /** A design version's editable page, as text (run only in an isolated frame). */
     source?(orgId: string, reviewId: string, version: number): Promise<string>;
     /** Saves a design piece edited by hand as its next version. */

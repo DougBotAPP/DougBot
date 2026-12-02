@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type ApprovalPortal,
   ApprovalPortalError,
@@ -11,9 +14,12 @@ import {
   type PortalState,
   type PortalStatus,
   type PortalType,
+  type PubSub,
+  takesNewVersion,
+  type VideoCopies,
 } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gte, isNull, lte, or, schema } from "@dougbot/db";
-import { listPortalClients, upsertPortalClient } from "./approval-portal-clients";
+import { and, type Database, desc, eq, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
+import { getPortalClient, listPortalClients, upsertPortalClient } from "./approval-portal-clients";
 import {
   cardStage,
   labelIdsByName,
@@ -25,11 +31,22 @@ import {
   type ReviewsOf,
 } from "./approval-portal-plan";
 import { type CardReview, cardReviews } from "./approval-portal-reviews";
-import { portalHere } from "./approval-portal-tasks";
-import { type ArtifactActor, type ArtifactDeps, artifactFile, storedFileOfArtifact } from "./artifacts";
+import { portalHere, syncPortalTaskForItem } from "./approval-portal-tasks";
+import {
+  type ArtifactActor,
+  type ArtifactDeps,
+  artifactFile,
+  createFileArtifact,
+  storedFileOfArtifact,
+} from "./artifacts";
 import { ValidationError } from "./errors";
+import { postKey } from "./file-reader";
 import { can, getMembership, type Membership } from "./organizations";
+import { collectPortalCardAttachments, findArchivedPortalCard, formatAttachmentLines } from "./portal-attachments";
+import { safeDeleteCard } from "./portal-card-backup";
 import { cardDayRefusal } from "./portal-list-weeks";
+import { tellNewVersionUp } from "./portal-loop";
+import { isPortalVideoName, unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
 import { personBehindCall } from "./requester";
 import { reviewGate, reviewGateRefusal } from "./review-gate";
 import { replyThreadOf } from "./runs";
@@ -219,6 +236,56 @@ export interface SendForApproval {
 /** A send takes this many files: a carousel's most. */
 export const PORTAL_SEND_FILES = 20;
 
+/** A Drive file ready to go to the portal: already in memory, or opened as a stream on upload. */
+export type PortalReadFile =
+  | { name: string; bytes: Uint8Array }
+  | { name: string; size: number; open: () => Promise<ReadableStream<Uint8Array> | Uint8Array> };
+
+const portalFileSize = (file: PortalReadFile) => ("bytes" in file ? file.bytes.byteLength : file.size);
+
+async function uploadPortalFile(portal: ApprovalPortal, file: PortalReadFile): Promise<string> {
+  if ("bytes" in file) return portal.upload(file.name, file.bytes);
+  const opened = await file.open();
+  if (opened instanceof Uint8Array) return portal.upload(file.name, opened);
+  if (portal.uploadStream) return portal.uploadStream(file.name, opened, file.size);
+  return portal.upload(file.name, new Uint8Array(await new Response(opened).arrayBuffer()));
+}
+
+/**
+ * Who made a post's files (docs/adr/doug-0105-client-portal-loop.md §1): the handle of the agent that made the first
+ * of them, in the post's order. A send that names no editor takes it, so the post's task goes to the agent that made
+ * the art and a change the client asks for reaches it at once, whoever sent the post (the agent that talks to the
+ * client, a person). Null when no file was made by an agent of the workspace.
+ */
+export async function portalAuthorOf(db: Database, orgId: string, artifactIds: readonly string[]) {
+  const ids = artifactIds.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (ids.length === 0) return null;
+  const made = await db
+    .select({ id: schema.artifacts.id, handle: schema.agents.handle })
+    .from(schema.artifacts)
+    .innerJoin(
+      schema.agents,
+      and(
+        eq(schema.agents.orgId, orgId),
+        sql`${schema.agents.id}::text = ${schema.artifacts.createdById}`,
+        isNull(schema.agents.archivedAt),
+      ),
+    )
+    .where(
+      and(
+        eq(schema.artifacts.orgId, orgId),
+        eq(schema.artifacts.createdByType, "agent"),
+        inArray(schema.artifacts.id, ids),
+      ),
+    );
+  const byId = new Map(made.map((m) => [m.id, m.handle]));
+  for (const id of ids) {
+    const handle = byId.get(id);
+    if (handle) return handle;
+  }
+  return null;
+}
+
 /**
  * Sends Drive files to the portal for the client's approval. `read` is the caller's own reader (a person's or an
  * agent's), so each file passes that caller's access check before a byte leaves. The send goes on in the bridge: the
@@ -226,7 +293,7 @@ export const PORTAL_SEND_FILES = 20;
  */
 export async function sendForApproval(
   portal: ApprovalPortal,
-  read: (artifactId: string) => Promise<{ name: string; bytes: Uint8Array }>,
+  read: (artifactId: string) => Promise<PortalReadFile>,
   input: SendForApproval,
 ): Promise<PortalJob> {
   if (!input.artifactIds.length) throw new ValidationError("Nothing to send: pick at least one file");
@@ -236,44 +303,125 @@ export async function sendForApproval(
   if (input.type === "reel" && input.artifactIds.length !== 1) {
     throw new ValidationError("A reel is one video. Its cover goes as the cover, not as a second file");
   }
-  // Every file is read before the first goes up: a file the caller can't open stops the send with nothing sent.
-  const files: { name: string; bytes: Uint8Array }[] = [];
+  // Every file is checked before the first goes up: a file the caller can't open or one over the size cap stops the
+  // send with nothing uploaded.
+  const files: PortalReadFile[] = [];
   for (const id of input.artifactIds) files.push(await read(id));
+  if (input.type === "reel" && !isPortalVideoName(files[0]?.name ?? "")) {
+    throw new ValidationError(
+      "A reel needs a video file (.mp4, .mov, .m4v, .webm or .mkv). Send its cover in cover_artifact_id, not as the reel file",
+    );
+  }
   const cover = input.coverArtifactId ? await read(input.coverArtifactId) : null;
   for (const file of cover ? [...files, cover] : files) {
-    if (file.bytes.byteLength > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
+    if (portalFileSize(file) === 0) throw new ValidationError(`"${file.name}" is empty`);
+    if (portalFileSize(file) > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
   }
   // A send that finishes a card and says no caption takes the card's: the caption is written on the card (ADR 9001
   // §11), and a post that went up without it reached the client with none.
   let caption = input.caption?.trim() || undefined;
-  if (!caption && input.card) {
+  let cardBeforeItem: string | null = null;
+  if (input.card) {
     const cards = await portal.cards(input.client).catch(() => []);
-    caption = cards.find((c) => c.id === input.card)?.caption.trim() || undefined;
+    const before = cards.find((c) => c.id === input.card);
+    cardBeforeItem = before?.item ?? null;
+    if (!caption) caption = before?.caption.trim() || undefined;
   }
   const uploaded = [];
-  for (const file of files) uploaded.push(await portal.upload(file.name, file.bytes));
-  const job = await portal.send({
-    client: input.client,
-    type: input.type,
-    files: uploaded,
-    cover: cover ? await portal.upload(cover.name, cover.bytes) : undefined,
-    title: input.title?.trim() || undefined,
-    caption,
-    editor: input.editor,
-    card: input.card,
-    key: input.key,
-    by: input.by,
-  });
+  for (const file of files) uploaded.push(await uploadPortalFile(portal, file));
+  const uploadedCover = cover ? await uploadPortalFile(portal, cover) : undefined;
+  let job: PortalJob;
+  try {
+    job = await portal.send({
+      client: input.client,
+      type: input.type,
+      files: uploaded,
+      cover: uploadedCover,
+      title: input.title?.trim() || undefined,
+      caption,
+      editor: input.editor,
+      card: input.card,
+      key: input.key,
+      by: input.by,
+    });
+  } catch (error) {
+    let createdItem = error instanceof ApprovalPortalError ? error.item : null;
+    const createdLink = error instanceof ApprovalPortalError ? error.link : null;
+    if (!createdItem && input.card && !cardBeforeItem) {
+      const afterCards = await portal.cards(input.client).catch(() => []);
+      createdItem = afterCards.find((c) => c.id === input.card)?.item ?? null;
+    }
+    if (createdItem) {
+      await unlinkCardIfConsumed(portal, input.client, input.card, createdItem, input.by);
+      let removed = false;
+      try {
+        await portal.deleteItem(input.client, createdItem, input.by);
+        removed = true;
+      } catch {
+        removed = false;
+      }
+      if (removed) {
+        if (error instanceof ApprovalPortalError && error.item) {
+          throw new ApprovalPortalError(error.status, error.message);
+        }
+        throw error;
+      }
+      const status = error instanceof ApprovalPortalError ? error.status : 502;
+      const baseMsg = error instanceof Error ? error.message : String(error);
+      const suffix = ` (item ${createdItem}${createdLink ? `, ${createdLink}` : ""} was created at the portal)`;
+      throw new ApprovalPortalError(status, baseMsg.includes(createdItem) ? baseMsg : `${baseMsg}${suffix}`, {
+        item: createdItem,
+        link: createdLink,
+      });
+    }
+    throw error;
+  }
+  // Before considering a card consumed, confirm the post landed at the portal with all files intact.
+  if (job.state === "done" && job.item) {
+    const verified = await verifyPortalPost(portal, {
+      client: input.client,
+      item: job.item,
+      type: input.type,
+      expectedFiles: files.length,
+      hasCover: Boolean(cover),
+    });
+    if (!verified.ok) {
+      await unlinkCardIfConsumed(portal, input.client, input.card, job.item, input.by);
+      throw new ApprovalPortalError(502, verified.reason);
+    }
+  } else if (job.state === "failed") {
+    await unlinkCardIfConsumed(portal, input.client, input.card, job.item, input.by);
+    const cleaned = await cleanupFailedSend(portal, input.client, job, input.by);
+    job = cleaned.job;
+  }
   if (input.card && job.state !== "failed") {
-    await keepSentFiles(
-      portal,
-      input.client,
-      input.card,
-      input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? id })),
-      input.by,
-    ).catch(() => undefined);
+    const sentRefs = [
+      ...input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? id })),
+      ...(input.coverArtifactId && cover ? [{ id: input.coverArtifactId, name: cover.name }] : []),
+    ];
+    await keepSentFiles(portal, input.client, input.card, sentRefs, input.by).catch(() => undefined);
   }
   return job;
+}
+
+/**
+ * A failed send that already created an item on the portal must not leave a duplicate or broken post waiting for the
+ * client: delete it immediately, and if deletion fails, preserve `item` and `link` on the returned job so every caller
+ * reports the created id instead of blindly retrying.
+ */
+export async function cleanupFailedSend(
+  portal: Pick<ApprovalPortal, "deleteItem">,
+  client: string,
+  job: PortalJob,
+  by?: string,
+): Promise<{ job: PortalJob; removedItem: string | null }> {
+  if (job.state !== "failed" || !job.item) return { job, removedItem: null };
+  try {
+    await portal.deleteItem(client || job.client, job.item, by);
+    return { job: { ...job, item: null, link: null }, removedItem: job.item };
+  } catch {
+    return { job, removedItem: null };
+  }
 }
 
 /**
@@ -305,6 +453,8 @@ export interface SendNewVersion {
   artifactIds: string[];
   /** What changed. */
   note?: string;
+  /** The team's own replacement of a post the client has not decided on (doug-0110). */
+  replace?: boolean;
   key?: string;
   by?: string;
 }
@@ -316,7 +466,7 @@ export interface SendNewVersion {
  */
 export async function sendNewVersion(
   portal: ApprovalPortal,
-  read: (artifactId: string) => Promise<{ name: string; bytes: Uint8Array }>,
+  read: (artifactId: string) => Promise<PortalReadFile>,
   input: SendNewVersion,
 ): Promise<PortalJob> {
   if (!input.artifactIds.length) throw new ValidationError("Nothing to send: pick at least one file");
@@ -325,36 +475,39 @@ export async function sendNewVersion(
   }
   const post = (await portal.items()).find((item) => item.client === input.client && item.id === input.item);
   if (!post) throw new ValidationError(`No post ${input.item} of ${input.client} at the portal`);
-  if (post.status === "adjusted") {
+  if (post.status === "adjusted" && !input.replace) {
     throw new ValidationError("This post's new version is already with the client: nothing to send again");
   }
-  if (portalColumnOf(post) !== "adjusting") {
+  if (!takesNewVersion(post.status, input.replace)) {
     throw new ValidationError(
-      `A new version only goes up on a post the client asked a change on. This one is ${post.status}`,
+      input.replace
+        ? `Only a post the client has not decided on can be replaced. This one is ${post.status}`
+        : `A new version only goes up on a post the client asked a change on. This one is ${post.status}; when a person of the team asked for the replacement, call again with \`replace\``,
     );
   }
   if (post.type === "reel" && input.artifactIds.length !== 1) {
     throw new ValidationError("A reel's new version is one video");
   }
-  const files: { name: string; bytes: Uint8Array }[] = [];
+  const files: PortalReadFile[] = [];
   for (const id of input.artifactIds) files.push(await read(id));
   for (const file of files) {
-    if (file.bytes.byteLength > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
+    if (portalFileSize(file) > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
   }
   const uploaded = [];
-  for (const file of files) uploaded.push(await portal.upload(file.name, file.bytes));
+  for (const file of files) uploaded.push(await uploadPortalFile(portal, file));
   const job = await portal.newVersion(input.client, input.item, {
     files: uploaded,
     note: input.note?.trim() || undefined,
+    ...(input.replace ? { replace: true } : {}),
     key: input.key,
     by: input.by,
   });
-  // The card keeps the post's files: the new ones take the old ones' place.
+  // The card keeps the post's new files first while preserving any existing files (never dropping prior files).
   const card = (await portal.cards(input.client).catch(() => [])).find((c) => c.item === input.item);
   if (card && job.state !== "failed") {
-    await portal
-      .updateCard(card.id, { files: input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? "" })) }, input.by)
-      .catch(() => {});
+    const sent = input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? "" }));
+    const kept = [...sent, ...card.files.filter((f) => !sent.some((s) => s.id === f.id))];
+    await portal.updateCard(card.id, { files: kept }, input.by).catch(() => {});
   }
   return job;
 }
@@ -398,19 +551,122 @@ export async function approveForClient(portal: ApprovalPortal, input: ApproveFor
   return { ...post, status: "approved" };
 }
 
-/** A person's reader: the file as they may download it. */
-export const personPortalReader = (deps: ArtifactDeps, userId: string, orgId: string) => async (artifactId: string) => {
-  const file = await artifactFile(deps, userId, orgId, artifactId);
-  return { name: file.filename, bytes: file.body };
-};
+/**
+ * A video past this goes to the portal as its post copy, never as the editor's export (docs/adr/doug-0012-editor-
+ * delivery.md, the copy the review's send already makes): a 282 MB master of a 72 s reel didn't get through a send,
+ * and the client watches it on a phone. What is smaller is light already and goes as it is.
+ */
+export const PORTAL_VIDEO_COPY_FROM = 50 * 1024 * 1024;
+const PORTAL_VIDEO = /\.(mp4|m4v|mov|webm|mkv|avi)$/i;
 
-/** An agent's reader: an uploaded file it may see from the run's conversation. */
-export const agentPortalReader = (deps: ArtifactDeps, actor: ArtifactActor, orgId: string) => async (id: string) => {
-  const stored = await storedFileOfArtifact(deps, actor, orgId, id);
-  const object = await (await deps.blobs.forConfig(orgId, stored.storageConfigId)).get(stored.blobKey);
-  if (!object) throw new ValidationError(`The stored file of artifact ${id} is missing`);
+/** Where a file's bytes are, as `storedFileOfArtifact` says. */
+interface StoredPortalFile {
+  name: string;
+  storageConfigId: string | null;
+  blobKey: string;
+  size: number;
+}
+
+/**
+ * A file as it goes to the portal: a video past `PORTAL_VIDEO_COPY_FROM` as its post copy (H.264 up to 1080p, AAC, its
+ * index at the front: `postCopyArgs`), kept beside its bytes (`postKey`) so a second send of it is at once, and made
+ * from a file on this server's disk, never the master whole in memory. With no ffmpeg, or a copy that fails, the
+ * original goes when the portal takes its size.
+ */
+export async function portalFileBytes(
+  deps: ArtifactDeps,
+  orgId: string,
+  stored: StoredPortalFile,
+  copies?: VideoCopies | null,
+): Promise<{ name: string; bytes: Uint8Array }> {
+  const store = await deps.blobs.forConfig(orgId, stored.storageConfigId);
+  if (PORTAL_VIDEO.test(stored.name) && stored.size > PORTAL_VIDEO_COPY_FROM) {
+    const name = `${stored.name.replace(PORTAL_VIDEO, "") || "video"}.mp4`;
+    const kept = await store.get(postKey(stored.blobKey)).catch(() => null);
+    if (kept) return { name, bytes: kept.body };
+    if (copies) {
+      const dir = await mkdtemp(join(tmpdir(), "portal-"));
+      try {
+        const input = join(dir, "in");
+        const stream = store.stream ? await store.stream(stored.blobKey) : null;
+        if (stream) await Bun.write(input, new Response(stream));
+        else {
+          const object = await store.get(stored.blobKey);
+          if (!object) throw new ValidationError(`The stored file of "${stored.name}" is missing`);
+          await Bun.write(input, object.body);
+        }
+        const output = join(dir, "post.mp4");
+        await copies("post", input, output);
+        const bytes = new Uint8Array(await readFile(output));
+        // Kept for the next send of the same file; a store that refuses it only makes the next one copy again.
+        await store.put(postKey(stored.blobKey), bytes, { contentType: "video/mp4" }).catch(() => undefined);
+        return { name, bytes };
+      } catch (error) {
+        if (error instanceof ValidationError) throw error;
+        // The copy failed: the original below, when the portal takes it.
+      } finally {
+        await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      }
+    }
+  }
+  if (stored.size > PORTAL_FILE_BYTES) {
+    throw new ValidationError(`"${stored.name}" is too large to send, and no lighter copy of it could be made`);
+  }
+  const object = await store.get(stored.blobKey);
+  if (!object) throw new ValidationError(`The stored file of "${stored.name}" is missing`);
   return { name: stored.name, bytes: object.body };
-};
+}
+
+/** Streams an uploaded file directly from storage where supported, avoiding S3's short `get()` timeout and RAM spikes. */
+function streamStoredFile(
+  deps: ArtifactDeps,
+  orgId: string,
+  id: string,
+  stored: { name: string; size: number; storageConfigId: string | null; blobKey: string },
+): PortalReadFile {
+  return {
+    name: stored.name,
+    size: stored.size,
+    open: async () => {
+      const store = await deps.blobs.forConfig(orgId, stored.storageConfigId);
+      if (store.stream) {
+        const stream = await store.stream(stored.blobKey);
+        if (!stream) throw new ValidationError(`The stored file of artifact ${id} is missing`);
+        return stream;
+      }
+      const object = await store.get(stored.blobKey);
+      if (!object) throw new ValidationError(`The stored file of artifact ${id} is missing`);
+      return object.body;
+    },
+  };
+}
+
+/**
+ * A person's reader: a large video as its post copy (`portalFileBytes`); any other uploaded file streamed from storage,
+ * so a big one never waits on the store's short `get()`; an exported document or table through `artifactFile`.
+ */
+export const personPortalReader =
+  (deps: ArtifactDeps, userId: string, orgId: string, copies?: VideoCopies | null) =>
+  async (artifactId: string): Promise<PortalReadFile> => {
+    const stored = await storedFileOfArtifact(deps, { type: "person", userId }, orgId, artifactId).catch(() => null);
+    if (stored && PORTAL_VIDEO.test(stored.name) && stored.size > PORTAL_VIDEO_COPY_FROM) {
+      return portalFileBytes(deps, orgId, stored, copies);
+    }
+    if (stored) return streamStoredFile(deps, orgId, artifactId, stored);
+    const file = await artifactFile(deps, userId, orgId, artifactId);
+    return { name: file.filename, bytes: file.body };
+  };
+
+/** An agent's reader: an uploaded file it may see from the run's conversation, a large video as its post copy. */
+export const agentPortalReader =
+  (deps: ArtifactDeps, actor: ArtifactActor, orgId: string, copies?: VideoCopies | null) =>
+  async (id: string): Promise<PortalReadFile> => {
+    const stored = await storedFileOfArtifact(deps, actor, orgId, id);
+    if (PORTAL_VIDEO.test(stored.name) && stored.size > PORTAL_VIDEO_COPY_FROM) {
+      return portalFileBytes(deps, orgId, stored, copies);
+    }
+    return streamStoredFile(deps, orgId, id, stored);
+  };
 
 // ---------- agents' tools ----------
 
@@ -418,11 +674,15 @@ export const PORTAL_BOARD_TOOL = "portal_board";
 export const PORTAL_CARD_TOOL = "portal_card";
 export const SEND_FOR_APPROVAL_TOOL = "send_for_approval";
 export const SEND_NEW_VERSION_TOOL = "send_new_version";
+export const DELETE_PORTAL_POST_TOOL = "delete_portal_post";
+export const EDIT_PORTAL_POST_TOOL = "edit_portal_post";
 
 export interface PortalToolDeps {
   /** null: this server has no approval portal, and the tools aren't listed. */
   portal: ApprovalPortal | null;
   artifacts: ArtifactDeps;
+  /** ffmpeg's copies: a large video goes up as its post copy (`portalFileBytes`); absent, the original. */
+  videoCopies?: VideoCopies | null;
   /** Whether the portal is the run's workspace's (ADR 9001 §18); `portalHere` unless a test says otherwise. */
   here?: (ctx: ToolContext) => Promise<boolean>;
   /**
@@ -430,11 +690,22 @@ export interface PortalToolDeps {
    * one with its contacts and its link, docs/adr/doug-0031-embedded-approval-portal.md. Absent on a bridge's portal.
    */
   clients?: { publicUrl: string; secret: string };
+  /** Polling window for `settled()` (tests shorten this; production keeps 20 s / 1 s). */
+  settle?: { waitMs?: number; pollMs?: number };
+  /** Live events: the private line an agent writes once it put a client's change up (doug-0105 §3). */
+  pubsub?: PubSub;
 }
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
 const failed = (error: unknown): ToolOutput => {
-  if (error instanceof ApprovalPortalError || error instanceof ValidationError) {
+  if (error instanceof ApprovalPortalError) {
+    const extra =
+      error.item && !error.message.includes(error.item)
+        ? ` (item ${error.item}${error.link ? `, ${error.link}` : ""} was created at the portal)`
+        : "";
+    return { content: `The approval portal refused: ${error.message}${extra}`, isError: true };
+  }
+  if (error instanceof ValidationError) {
     return { content: `The approval portal refused: ${error.message}`, isError: true };
   }
   throw error;
@@ -447,14 +718,63 @@ const actorOf = (ctx: ToolContext): ArtifactActor => ({
   runId: ctx.runId,
 });
 
-const itemLine = (item: PortalItem) =>
-  `- [${item.status}] ${item.type} "${item.title}" (item ${item.id})` +
+const cardFileRefs = (card: Pick<BoardCard, "files" | "review">) => {
+  const seen = new Set<string>();
+  const out: { id: string; name: string }[] = [];
+  for (const f of [...card.files, ...(card.review?.files ?? [])]) {
+    if (!f.id || seen.has(f.id)) continue;
+    seen.add(f.id);
+    out.push({ id: f.id, name: f.name || f.id });
+  }
+  return out;
+};
+
+const filesInline = (files: { id: string; name: string }[]) =>
+  files.length ? `, files: ${files.map((f) => `"${f.name}" (artifact ${f.id})`).join(", ")}` : "";
+
+const itemLine = (item: PortalItem, linked?: { cardId: string; files: { id: string; name: string }[] }) =>
+  `- [${item.status}] ${item.type} "${item.title}" (item ${item.id}${linked ? `, card ${linked.cardId}` : ""})` +
   (item.scheduledFor ? `, date ${item.scheduledFor}` : "") +
   (item.missing.length ? `, missing: ${item.missing.join(", ")}` : "") +
   (item.released ? ", already released for scheduling" : "") +
+  (linked ? filesInline(linked.files) : "") +
   // The post's address is read here, so no agent builds one or asks another for it.
   (item.link ? `, at the portal: ${item.link}` : "") +
-  (item.lastNote?.text && portalColumnOf(item) === "adjusting" ? `\n  client's note: ${item.lastNote.text}` : "");
+  (portalColumnOf(item) === "adjusting" ? clientRequestText(item) : "");
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+
+/**
+ * Everything the client asked on a post in adjustment (docs/adr/doug-0105-client-portal-loop.md §2): each point they
+ * marked, where (a slide and a spot, or a second of the video), its words (a voice note's transcription), its prints
+ * (`portal_client_file` makes each a Drive file) and links. A bridge with no notes says the last one.
+ */
+function clientRequestText(item: PortalItem) {
+  const asked = (item.clientNotes ?? []).filter((n) => n.kind !== "approve" && n.version === item.version);
+  if (asked.length === 0) return item.lastNote?.text ? `\n  client's note: ${item.lastNote.text}` : "";
+  const lines = asked.map((n, i) => {
+    const where =
+      n.atSeconds !== null
+        ? `at ${clock(n.atSeconds)} of the video`
+        : n.page !== null
+          ? `slide ${n.page}${n.x !== null && n.y !== null ? `, at ${Math.round(n.x * 100)}% across and ${Math.round(n.y * 100)}% down` : ""}`
+          : "the whole post";
+    const said = n.text
+      ? n.voice
+        ? ` (said aloud) "${n.text}"`
+        : ` "${n.text}"`
+      : n.voice
+        ? " (a voice note nobody could transcribe)"
+        : "";
+    const files = (n.attachments ?? []).map((a) => `"${a.name}" (note ${n.id}, file ${a.id})`);
+    return (
+      `  ${i + 1}. ${where}:${said}` +
+      (files.length ? `; attached: ${files.join(", ")}` : "") +
+      (n.links?.length ? `; links: ${n.links.join(", ")}` : "")
+    );
+  });
+  return `\n  the client asked (every point, do them all):\n${lines.join("\n")}`;
+}
 /** What the team decided in Review, as an agent reads it beside a card not sent yet. */
 const REVIEW_WORDS: Record<CardReview["status"], string> = {
   in_review: "in the team's Review, waiting for a decision",
@@ -469,30 +789,122 @@ const reviewsIn =
   async (cards) =>
     ctx.db ? cardReviews(ctx.db as Database, ctx.orgId, cards) : new Map();
 
-const cardLine = (card: BoardCard) =>
-  `- ${card.type} "${card.title}" (card ${card.id})` +
-  reviewNote(card.review) +
-  (card.date ? `, date ${card.date}` : "") +
-  (card.owner ? `, with ${card.owner}` : "") +
-  (card.files.length ? `, ${card.files.length} file(s)` : "") +
-  (card.note ? `\n  note: ${card.note}` : "");
+const cardLine = (card: BoardCard) => {
+  // Each file with its id: an agent opens it with read_artifact, whoever attached it (doug-0071).
+  const files = cardFileRefs(card);
+  return (
+    `- ${card.type} "${card.title}" (card ${card.id})` +
+    reviewNote(card.review) +
+    (card.date ? `, date ${card.date}` : "") +
+    (card.owner ? `, with ${card.owner}` : "") +
+    (files.length ? `, ${files.length} file(s)${filesInline(files)}` : "") +
+    (card.note ? `\n  note: ${card.note}` : "")
+  );
+};
+
+/**
+ * Reads one approval-portal card (by card id `c-…`/UUID or linked portal item id `up-…`), including sent, done,
+ * archived and deleted non-finance cards, with every attachment across the card, its reviews and its linked task.
+ */
+async function readPortalCard(portal: ApprovalPortal, ctx: ToolContext, ref: string): Promise<ToolOutput> {
+  const clean = ref.trim();
+  if (!clean) throw new ValidationError("give a portal card id or portal item id in `card`");
+  const [cards, items] = await Promise.all([
+    portal.cards().catch(() => [] as PortalCard[]),
+    portal.items().catch(() => [] as PortalItem[]),
+  ]);
+  const live = cards.find((c) => !c.finance && (c.id === clean || c.item === clean)) ?? null;
+  const archived = !live && ctx.db ? await findArchivedPortalCard(ctx.db as Database, ctx.orgId, clean) : null;
+  const card = live ?? archived?.card ?? null;
+  const itemId = card?.item ?? (items.some((i) => i.id === clean) ? clean : null);
+  const item = itemId
+    ? (items.find((i) => i.id === itemId && (!card?.client || i.client === card.client)) ?? null)
+    : null;
+  const extra = ctx.db
+    ? await collectPortalCardAttachments(ctx.db as Database, ctx.orgId, {
+        card,
+        cardId: card?.id ?? clean,
+        itemId: item?.id ?? itemId,
+        taskId: card?.task ?? null,
+      })
+    : {
+        attachments: (card?.files ?? []).map((f) => ({
+          id: f.id,
+          name: f.name || f.id,
+          contentType: null,
+          size: null,
+          deleted: false,
+          origins: ["card"],
+        })),
+        task: null,
+      };
+  if (!card && !item && extra.attachments.length === 0) {
+    return { content: `The approval portal refused: card "${clean}" not found.`, isError: true };
+  }
+  const stage = item
+    ? portalColumnOf(item)
+    : card?.done
+      ? "posted"
+      : archived
+        ? "archived/deleted"
+        : (card?.state ?? "unknown");
+  const title = card?.title || item?.title || clean;
+  const client = card?.client || item?.client || "unknown";
+  const type = card?.type || item?.type || "image";
+  const lines = [
+    `Card "${title}" (${type}, card ${card?.id ?? clean}, client ${client}, stage: ${stage}${archived ? ", archived/deleted" : ""})`,
+    item
+      ? `Portal item: ${item.id} [${item.status}]${item.link ? ` — ${item.link}` : ""}`
+      : card?.item
+        ? `Portal item: ${card.item}`
+        : "",
+    extra.task ? `Linked task: #${extra.task.number} [${extra.task.status}] (id ${extra.task.id})` : "",
+    card?.produceOn ? `Produce on: ${card.produceOn}` : "",
+    card?.date || item?.scheduledFor ? `Post date: ${item?.scheduledFor ?? card?.date}` : "",
+    card?.owner ? `Owner: ${card.owner}` : "",
+    card?.editor || item?.editor ? `Editor: ${item?.editor ?? card?.editor}` : "",
+    card?.caption || item?.caption ? `Caption:\n${card?.caption || item?.caption}` : "",
+    card?.description ? `Description:\n${card.description}` : "",
+    card?.note ? `Note: ${card.note}` : "",
+    card?.checklist.length
+      ? `Checklist:\n${card.checklist.map((c) => `- [${c.done ? "x" : " "}] ${c.text}`).join("\n")}`
+      : "",
+    card?.comments.length ? `Comments:\n${card.comments.map((c) => `- (${c.by}) ${c.text}`).join("\n")}` : "",
+    item?.lastNote?.text ? `Client's latest note: ${item.lastNote.text}` : "",
+    extra.attachments.length
+      ? `Attachments (${extra.attachments.length}):\n${formatAttachmentLines(extra.attachments).join("\n")}\nOpen any attachment with read_artifact(artifact_id) or download it to your computer with import_file(artifact_id).`
+      : "Attachments: none.",
+  ].filter(Boolean);
+  return {
+    content: untrustedBlock(`approval portal card, ${card?.id ?? clean}`, lines.join("\n")),
+    data: { outcome: stepOutcomeOf("posts_read", 1, { of: 1 }) },
+  };
+}
 
 function boardTool(portal: ApprovalPortal): ToolDefinition {
   return {
     name: PORTAL_BOARD_TOOL,
     description:
-      "The approval portal's board: what the team makes for each client and where each post is (to do, in production, waiting for the client's approval, adjustment asked by the client, approved, scheduled, posted). With no `client`: every client and its counts. With a `client`: that client's cards and posts, with ids, dates, what is missing, each post's address at the portal and the client's adjustment notes.",
+      "The approval portal's board: what the team makes for each client and where each post is (to do, in production, waiting for the client's approval, adjustment asked by the client, approved, scheduled, posted). With no `client` and no `card`: every client and its counts. With a `client`: that client's cards and posts, with ids, attached file artifact ids, dates, what is missing, each post's address at the portal and the client's adjustment notes. With `card` (a card id like `c-…` or a portal item id like `up-…`): opens that single card in full with all attachments (including sent, archived or deleted cards).",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
         client: { type: "string", maxLength: 64, description: "A client's id, as the overview lists it." },
+        card: {
+          type: "string",
+          maxLength: 80,
+          description:
+            "A portal card id (e.g. `c-…`) or portal item id (e.g. `up-…`) to read in full with all its attachments, including sent, archived or deleted cards.",
+        },
         posted: { type: "boolean", description: "Also list what was already posted (default false)." },
       },
       additionalProperties: false,
     },
     async execute(input, ctx) {
       try {
+        const cardRef = str(input.card).trim();
+        if (cardRef) return await readPortalCard(portal, ctx, cardRef);
         const client = str(input.client).trim();
         if (!client) {
           const clients = await portalOverview(portal, reviewsIn(ctx));
@@ -513,16 +925,26 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
               .join("\n"),
           };
         }
-        const board = await portalBoard(portal, client, reviewsIn(ctx));
+        const [board, allClientCards] = await Promise.all([
+          portalBoard(portal, client, reviewsIn(ctx)),
+          portal.cards(client).catch(() => [] as PortalCard[]),
+        ]);
+        const byItem = new Map<string, { cardId: string; files: { id: string; name: string }[] }>();
+        for (const c of allClientCards) {
+          if (c.item && !c.finance) {
+            byItem.set(c.item, { cardId: c.id, files: c.files });
+          }
+        }
+        const formatItem = (item: PortalItem) => itemLine(item, byItem.get(item.id));
         const section = (title: string, lines: string[]) => (lines.length ? `## ${title}\n${lines.join("\n")}` : "");
         const text = [
           section("To do", board.cards.todo.map(cardLine)),
           section("In production", board.cards.doing.map(cardLine)),
-          section("Waiting for the client's approval", board.items.approval.map(itemLine)),
-          section("Adjustment asked by the client", board.items.adjusting.map(itemLine)),
-          section("Approved by the client (to schedule)", board.items.approved.map(itemLine)),
-          section("Scheduled", board.items.scheduled.map(itemLine)),
-          input.posted === true ? section("Posted", board.items.posted.slice(0, 40).map(itemLine)) : "",
+          section("Waiting for the client's approval", board.items.approval.map(formatItem)),
+          section("Adjustment asked by the client", board.items.adjusting.map(formatItem)),
+          section("Approved by the client (to schedule)", board.items.approved.map(formatItem)),
+          section("Scheduled", board.items.scheduled.map(formatItem)),
+          input.posted === true ? section("Posted", board.items.posted.slice(0, 40).map(formatItem)) : "",
         ]
           .filter(Boolean)
           .join("\n\n");
@@ -696,12 +1118,12 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
   return {
     name: PORTAL_CARD_TOOL,
     description:
-      "Create, change or delete a card of the approval portal's board: a post the team still has to make (`todo`) or is making (`doing`). A card isn't at the portal yet: `send_for_approval` sends it. `action` `create` needs `client` and `title`; `update` and `delete` need `card`. To move a card, `update` it with another `list` (it goes last there) and or a `position` in its list (1 is first); `state` moves it between to do and in production.",
+      "Read, create, change or delete a card of the approval portal's board: a post the team still has to make (`todo`) or is making (`doing`). A card isn't at the portal yet: `send_for_approval` sends it. `action` `create` needs `client` and `title`; `read`, `update` and `delete` need `card` (`read` also opens sent, archived or deleted cards with all attachments). To move a card, `update` it with another `list` (it goes last there) and or a `position` in its list (1 is first); `state` moves it between to do and in production.",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
-        action: { enum: ["create", "update", "delete"] },
+        action: { enum: ["create", "update", "delete", "read"] },
         client: { type: "string", maxLength: 64 },
         card: { type: "string", maxLength: 40 },
         title: { type: "string", maxLength: 120 },
@@ -755,6 +1177,10 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
     },
     async execute(input, ctx) {
       try {
+        if (input.action === "read") {
+          if (!str(input.card).trim()) throw new ValidationError("read needs `card`");
+          return await readPortalCard(portal, ctx, str(input.card));
+        }
         const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
         const fields = {
           ...(input.title !== undefined ? { title: str(input.title) } : {}),
@@ -825,7 +1251,7 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
         }
         if (!str(input.card)) throw new ValidationError(`${String(input.action)} needs \`card\``);
         if (input.action === "delete") {
-          await portal.deleteCard(str(input.card), by);
+          await safeDeleteCard(ctx.db as Database | undefined, portal, ctx.orgId, str(input.card), by);
           return { content: `Deleted card ${str(input.card)}.`, data: { outcome: stepOutcomeOf("cards_deleted", 1) } };
         }
         // A move: another list (made if new) and or a place in the list. Its order is set between its new
@@ -842,6 +1268,11 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
               : {};
         }
         const card = await portal.updateCard(str(input.card), { ...fields, ...place }, by);
+        if (input.state !== undefined && ctx.db) {
+          await syncPortalTaskForItem({ db: ctx.db as Database }, portal, ctx.orgId, { cardId: card.id }).catch(
+            () => {},
+          );
+        }
         // A new list, place or stage is a move (the line under the step: "1 cartão movido").
         const moved = Object.keys(place).length > 0 || input.state !== undefined;
         return {
@@ -876,11 +1307,32 @@ async function orderIn(
   return after === undefined ? before + 1 : (before + after) / 2;
 }
 
+/** The post this send would repeat: the one its card is tied to, or one of the same client, type and title still open. */
+export async function alreadyWithClient(
+  portal: Pick<ApprovalPortal, "items" | "cards">,
+  send: { client: string; card: string; type: string; title: string },
+): Promise<{ item: PortalItem; why: string } | null> {
+  const items = (await portal.items()).filter((i) => i.client === send.client);
+  const card = send.card ? (await portal.cards(send.client)).find((c) => c.id === send.card) : undefined;
+  const tied = card?.item ? items.find((i) => i.id === card.item) : undefined;
+  if (tied) return { item: tied, why: "the post of this card" };
+  const named = (send.title || card?.title || "").trim().toLowerCase();
+  const twin = named
+    ? items.find(
+        (i) =>
+          i.type === send.type &&
+          i.title.trim().toLowerCase() === named &&
+          ["approval", "adjusting"].includes(portalColumnOf(i)),
+      )
+    : undefined;
+  return twin ? { item: twin, why: "with the same type and title" } : null;
+}
+
 function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition {
   return {
     name: SEND_FOR_APPROVAL_TOOL,
     description:
-      'Send a post to the client\'s approval at the approval portal. Only what the team already approved in Review goes up: every file must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"; an approved piece usually goes to the portal by itself), and anything else is refused. Use it when a person of the team tells you to send something for approval ("sobe para aprovação", "send it for approval"), never on your own judgment. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none. The send goes on by itself after this answers; the answer carries the post\'s link.',
+      'Send a post to the client\'s approval at the approval portal. Only what the team already approved in Review goes up: every file must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"; an approved piece usually goes to the portal by itself), and anything else is refused. Use it when a person of the team tells you to send something for approval ("sobe para aprovação", "send it for approval"), never on your own judgment. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none, and the card\'s task moves to `in_review` automatically (do not change its status by hand). The send goes on by itself after this answers; the answer carries the post\'s link.',
     scope: "",
     external: true,
     inputSchema: {
@@ -920,30 +1372,77 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
           reviewId: str(input.review_id) || undefined,
         });
         if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
-        const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
-        const job = await sendForApproval(portal, agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId), {
+        // What is already with the client is replaced in place, never sent again as another post (doug-0110).
+        const twin = await alreadyWithClient(portal, {
           client: str(input.client),
-          type: input.type as PortalType,
-          artifactIds: (input.artifact_ids as string[]) ?? [],
-          coverArtifactId: str(input.cover_artifact_id) || undefined,
-          title: str(input.title) || undefined,
-          caption: str(input.caption) || undefined,
-          editor: str(input.editor) || undefined,
-          card: str(input.card) || undefined,
-          // One call sends once, however many times it is retried.
-          key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
-          by,
+          card: str(input.card),
+          type: str(input.type),
+          title: str(input.title),
         });
+        if (twin) {
+          return {
+            content: `Not sent: this is already at the portal as item ${twin.item.id} (${twin.item.status}), ${twin.why}. ${
+              twin.item.status === "approved" ||
+              twin.item.released ||
+              ["scheduled", "published"].includes(twin.item.status)
+                ? "The client already decided on it: tell the person, and send nothing else."
+                : `Put these files on that same post with \`send_new_version\` (client "${twin.item.client}", item "${twin.item.id}"${portalColumnOf(twin.item) === "approval" ? ", replace: true" : ""}). You need no password, key or browser for it.`
+            }`,
+            isError: true,
+          };
+        }
+        const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
+        const job = await sendForApproval(
+          portal,
+          agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId, deps.videoCopies),
+          {
+            client: str(input.client),
+            type: input.type as PortalType,
+            artifactIds: (input.artifact_ids as string[]) ?? [],
+            coverArtifactId: str(input.cover_artifact_id) || undefined,
+            title: str(input.title) || undefined,
+            caption: str(input.caption) || undefined,
+            // The agent that made the art holds the post when the send names nobody (doug-0105 §1).
+            editor:
+              str(input.editor) ||
+              (await portalAuthorOf(ctx.db as Database, ctx.orgId, (input.artifact_ids as string[]) ?? [])) ||
+              undefined,
+            card: str(input.card) || undefined,
+            // One call sends once, however many times it is retried.
+            key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
+            by,
+          },
+        );
         // An image is at the portal within seconds; a video goes on converting there, and its link works meanwhile.
-        const done = await settled(portal, job);
+        const done = await settled(portal, job, deps.settle?.waitMs, deps.settle?.pollMs);
         if (done.state === "failed") {
-          return { content: `The send failed: ${done.error ?? "the portal gave no reason"}`, isError: true };
+          const cleaned = await cleanupFailedSend(portal, str(input.client), done, by);
+          const reason = cleaned.job.error ?? "the portal gave no reason";
+          if (cleaned.job.item) {
+            return {
+              content: `The send failed: ${reason}. Item ${cleaned.job.item} was already created at the portal${cleaned.job.link ? ` (${cleaned.job.link})` : ""}; check or remove it before sending again.`,
+              isError: true,
+            };
+          }
+          return {
+            content: cleaned.removedItem
+              ? `The send failed: ${reason} (removed partial item ${cleaned.removedItem} from the portal).`
+              : `The send failed: ${reason}`,
+            isError: true,
+          };
+        }
+        if (ctx.db) {
+          await syncPortalTaskForItem({ db: ctx.db as Database }, portal, ctx.orgId, {
+            cardId: str(input.card) || undefined,
+            client: str(input.client),
+            itemId: done.item ?? undefined,
+          }).catch(() => {});
         }
         return {
           content:
             (done.state === "done"
               ? `Sent to ${done.client}'s approval: "${done.title ?? ""}" (item ${done.item ?? "?"}).`
-              : `Sending to ${job.client}'s approval; a video takes a few minutes to finish at the portal.`) +
+              : `Sending to ${job.client}'s approval (job ${done.id}${done.item ? `, item ${done.item}` : ""}); a video takes a few minutes to finish at the portal. Check portal_board before sending again.`) +
             (done.link ? ` Link: ${done.link}` : "") +
             (done.missing.length ? ` Still missing: ${done.missing.join(", ")}.` : ""),
           data: { outcome: stepOutcomeOf("posts_sent", 1) },
@@ -959,7 +1458,7 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
   return {
     name: SEND_NEW_VERSION_TOOL,
     description:
-      "Put the new version of a post at the approval portal, once you made the change its client asked for. It goes to the client at once: nobody of the team approves it first, so don't ask anyone and don't wait for an OK. `item` is the post's id, as `portal_board` lists it under the adjustment the client asked. `artifact_ids` are the whole post again, in order (every slide of a carousel, changed or not; a reel's one video): uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). `note` says what changed, in one or two lines, in the client's language. Only a post the client asked a change on takes a new version. The answer carries the post's link: say it is up, with that link.",
+      "Put the new version of a post at the approval portal, once you made the change its client asked for. It goes to the client at once: nobody of the team approves it first, so don't ask anyone and don't wait for an OK. `item` is the post's id, as `portal_board` lists it under the adjustment the client asked. `artifact_ids` are the whole post again, in order (every slide of a carousel, changed or not; a reel's one video): uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). `note` says what changed, in one or two lines, in the client's language. A post the client asked a change on takes one by itself. A post already sent that the client has not decided on takes one only when a person of the team asked to replace it: pass `replace: true`, and its files must be the version the team approved in Review. It keeps the same post, link and caption: a new version of something already sent never goes up as another post, and needs no password, key or browser. The linked task moves back to `in_review` automatically. The answer carries the post's link: say it is up, with that link.",
     scope: "",
     external: true,
     inputSchema: {
@@ -974,6 +1473,11 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
           maxItems: PORTAL_SEND_FILES,
         },
         note: { type: "string", maxLength: 2000, description: "What changed in this version." },
+        replace: {
+          type: "boolean",
+          description:
+            "A person of the team asked to replace a post the client has not decided on yet. Not for a change the client asked.",
+        },
       },
       required: ["client", "item", "artifact_ids"],
       additionalProperties: false,
@@ -983,29 +1487,282 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
     }),
     async execute(input, ctx) {
       try {
+        // The team's own replacement passes what a first send passes (doug-0019); a change the client asked doesn't.
+        const post = input.replace
+          ? (await portal.items()).find((i) => i.client === str(input.client) && i.id === str(input.item))
+          : undefined;
+        const replace = Boolean(post) && portalColumnOf(post as PortalItem) === "approval";
+        if (replace) {
+          const gate = await reviewGate(ctx.db as Database, ctx.orgId, {
+            artifactIds: (input.artifact_ids as string[]) ?? [],
+          });
+          if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
+        }
         const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
-        const job = await sendNewVersion(portal, agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId), {
-          client: str(input.client),
-          item: str(input.item),
-          artifactIds: (input.artifact_ids as string[]) ?? [],
-          note: str(input.note) || undefined,
-          key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
-          by,
-        });
-        const done = await settled(portal, job);
+        const job = await sendNewVersion(
+          portal,
+          agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId, deps.videoCopies),
+          {
+            client: str(input.client),
+            item: str(input.item),
+            artifactIds: (input.artifact_ids as string[]) ?? [],
+            note: str(input.note) || undefined,
+            replace,
+            key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
+            by,
+          },
+        );
+        const done = await settled(portal, job, deps.settle?.waitMs, deps.settle?.pollMs);
         if (done.state === "failed") {
           return {
             content: `The new version didn't go up: ${done.error ?? "the portal gave no reason"}`,
             isError: true,
           };
         }
+        if (ctx.db) {
+          await syncPortalTaskForItem({ db: ctx.db as Database }, portal, ctx.orgId, {
+            client: str(input.client),
+            itemId: str(input.item),
+          }).catch(() => {});
+          // The person hears it in private, in one line, without asking (doug-0105 §3): the change is done and back
+          // with the client.
+          await tellVersionUp(ctx, deps, {
+            client: str(input.client),
+            item: str(input.item),
+            title: done.title ?? "",
+            link: done.link ?? null,
+            note: str(input.note) || null,
+            by,
+          }).catch(() => {});
+        }
         return {
           content:
             (done.state === "done"
-              ? `The new version of "${done.title ?? ""}" is at the portal, with the client to approve.`
+              ? `The new version of "${done.title ?? ""}" is at the portal, with the client to approve. Your person was told in private already: don't write them about it again.`
               : "The new version is going up; a video takes a few minutes to finish at the portal.") +
             (done.link ? ` Link: ${done.link}` : ""),
         };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
+/** What an agent changes on a post already with the client, without a new version (doug-0110): words and a cover. */
+function editPostTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition {
+  return {
+    name: EDIT_PORTAL_POST_TOOL,
+    description:
+      "Change the caption, the title or the cover of a post already at the client's approval portal, when a person of the team asks: same post, same link, same version. Their request is the go-ahead. The cover (`cover_artifact_id`, a reel only) must be approved in Review. Only before the client approves: an approved, scheduled or published post is refused. Slides or the video itself: `send_new_version`. Needs no password, key or browser.",
+    scope: "",
+    external: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        client: { type: "string", maxLength: 64, description: "The client's id, as `portal_board` lists it." },
+        item: { type: "string", maxLength: 80, description: "The post's id at the portal." },
+        caption: { type: "string", maxLength: 5000, description: "The whole caption, as it should read." },
+        title: { type: "string", minLength: 1, maxLength: 120 },
+        cover_artifact_id: { type: "string", minLength: 36, maxLength: 36 },
+      },
+      required: ["client", "item"],
+      additionalProperties: false,
+    },
+    describe: (input) => ({ title: `Change ${str(input.client)}'s post ${str(input.item)} at the portal` }),
+    async execute(input, ctx) {
+      try {
+        const client = str(input.client);
+        const item = str(input.item);
+        const coverId = str(input.cover_artifact_id);
+        const words = {
+          ...(input.caption !== undefined ? { caption: str(input.caption) } : {}),
+          ...(input.title !== undefined ? { title: str(input.title) } : {}),
+        };
+        if (!coverId && Object.keys(words).length === 0) {
+          throw new ValidationError("Nothing to change: give a caption, a title or a cover");
+        }
+        const post = (await portal.items()).find((i) => i.client === client && i.id === item);
+        if (!post) throw new ValidationError(`No post ${item} of ${client} at the portal`);
+        if (!["approval", "adjusting"].includes(portalColumnOf(post)) || post.released) {
+          throw new ValidationError(`The client already decided on this post (${post.status}): a person changes it`);
+        }
+        const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
+        const done: string[] = [];
+        if (coverId) {
+          if (post.type !== "reel") throw new ValidationError("Only a reel has a cover");
+          const gate = await reviewGate(ctx.db as Database, ctx.orgId, { artifactIds: [], coverArtifactId: coverId });
+          if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
+          const read = agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId, deps.videoCopies);
+          const file = await read(coverId);
+          if (!/\.(png|jpe?g|webp)$/i.test(file.name)) throw new ValidationError("A cover is a .png, .jpg or .webp");
+          await portal.setCover(client, item, await uploadPortalFile(portal, file), by);
+          done.push("cover");
+        }
+        if (Object.keys(words).length) {
+          try {
+            await portal.editItem(client, item, words, by);
+          } catch (error) {
+            // The cover is up already: saying only "refused" would send it again.
+            const said = failed(error);
+            return done.length
+              ? { ...said, content: `The cover was changed, but not the words. ${said.content}` }
+              : said;
+          }
+          done.push(...Object.keys(words));
+        }
+        return {
+          content: `Changed the ${done.join(" and ")} of "${post.title}" (item ${item}).${post.link ? ` Link: ${post.link}` : ""}`,
+        };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
+/** Takes a sent post off the client's portal, when a person asked (doug-0110). Its card always stays (doug-0065). */
+function deletePostTool(portal: ApprovalPortal): ToolDefinition {
+  return {
+    name: DELETE_PORTAL_POST_TOOL,
+    description:
+      "Take a post off the client's approval portal: a repeated or wrong one a person of the team asked to delete. Their request is the go-ahead: don't ask again, and never ask anyone for a password, key or browser sign-in for it. Read both posts with `portal_board` first when one of two stays, and delete only the one they named. The card on the schedule stays, with its files. A post already released, scheduled or published is refused. Never on your own judgment.",
+    scope: "",
+    external: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        client: { type: "string", maxLength: 64, description: "The client's id, as `portal_board` lists it." },
+        item: { type: "string", maxLength: 80, description: "The post's id at the portal." },
+      },
+      required: ["client", "item"],
+      additionalProperties: false,
+    },
+    describe: (input) => ({ title: `Delete ${str(input.client)}'s post ${str(input.item)} from the portal` }),
+    async execute(input, ctx) {
+      try {
+        const client = str(input.client);
+        const item = str(input.item);
+        const post = (await portal.items()).find((i) => i.client === client && i.id === item);
+        if (!post) throw new ValidationError(`No post ${item} of ${client} at the portal`);
+        if (post.released || post.status === "scheduled" || post.status === "published") {
+          throw new ValidationError(
+            `This post is already ${post.status === "approved" ? "released" : post.status}: only a person takes it down`,
+          );
+        }
+        await portal.deleteItem(client, item, (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`);
+        return {
+          content: `Deleted "${post.title}" (item ${item}) from ${client}'s portal. Its card stays on the schedule.`,
+        };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
+/** The private line after a new version went up: the client's name and the post's version read here. */
+async function tellVersionUp(
+  ctx: ToolContext,
+  deps: PortalToolDeps,
+  up: { client: string; item: string; title: string; link: string | null; note: string | null; by: string },
+) {
+  const db = ctx.db as Database;
+  const client = await getPortalClient(db, ctx.orgId, up.client).catch(() => null);
+  const [post] = /^[0-9a-f-]{36}$/i.test(up.item)
+    ? await db
+        .select({ version: schema.portalPosts.version })
+        .from(schema.portalPosts)
+        .where(and(eq(schema.portalPosts.orgId, ctx.orgId), eq(schema.portalPosts.id, up.item)))
+    : [];
+  await tellNewVersionUp(
+    { db, pubsub: deps.pubsub },
+    {
+      orgId: ctx.orgId,
+      agentId: ctx.agentId,
+      runChannelId: ctx.channelId,
+      behind: up.by.startsWith("agent:") ? null : up.by,
+      clientName: client?.name ?? up.client,
+      title: up.title,
+      version: post?.version ?? null,
+      link: up.link,
+      note: up.note,
+    },
+  );
+}
+
+export const PORTAL_CLIENT_FILE_TOOL = "portal_client_file";
+
+/**
+ * A print or a file a client attached to a change they asked (docs/adr/doug-0105-client-portal-loop.md §2), made a
+ * Drive file of the run's own conversation so the agent opens it as any file (`read_artifact`, its computer). Once per
+ * file: the next call answers the same Drive file.
+ */
+function clientFileTool(deps: PortalToolDeps): ToolDefinition {
+  return {
+    name: PORTAL_CLIENT_FILE_TOOL,
+    description:
+      "Open a print or a file a client attached to a change they asked at the portal: `portal_board` lists each under the post, with its note and file ids. Answers a Drive file id you open like any other (`read_artifact`, or download it on your computer).",
+    scope: "",
+    inputSchema: {
+      type: "object",
+      properties: {
+        note: {
+          type: "string",
+          minLength: 36,
+          maxLength: 36,
+          description: "The note's id, as `portal_board` lists it.",
+        },
+        file: {
+          type: "string",
+          minLength: 36,
+          maxLength: 36,
+          description: "The file's id, as `portal_board` lists it.",
+        },
+      },
+      required: ["note", "file"],
+      additionalProperties: false,
+    },
+    describe: () => ({ title: "Open a file the client attached" }),
+    async execute(input, ctx) {
+      try {
+        const db = ctx.db as Database;
+        const [note] = await db
+          .select({ id: schema.portalPostNotes.id, attachments: schema.portalPostNotes.attachments })
+          .from(schema.portalPostNotes)
+          .where(
+            and(
+              eq(schema.portalPostNotes.orgId, ctx.orgId),
+              eq(schema.portalPostNotes.id, str(input.note)),
+              eq(schema.portalPostNotes.draft, false),
+            ),
+          );
+        const file = note?.attachments.find((a) => a.id === str(input.file));
+        if (!note || !file) return { content: "No such file on that note.", isError: true };
+        if (file.artifactId) return { content: `"${file.name}" is Drive file ${file.artifactId}.` };
+        const store = await deps.artifacts.blobs.forConfig(ctx.orgId, null);
+        const object = await store.get(file.key);
+        if (!object) return { content: `The file "${file.name}" is no longer kept.`, isError: true };
+        const made = await createFileArtifact(
+          deps.artifacts,
+          { type: "agent", agentId: ctx.agentId, channelId: ctx.channelId, runId: ctx.runId },
+          ctx.orgId,
+          {
+            title: file.name,
+            name: file.name,
+            contentType: file.contentType,
+            channelId: ctx.channelId,
+            note: "Attached by the client at the approval portal",
+            bytes: object.body,
+          },
+        );
+        await db
+          .update(schema.portalPostNotes)
+          .set({
+            attachments: note.attachments.map((a) => (a.id === file.id ? { ...a, artifactId: made.id } : a)),
+          })
+          .where(eq(schema.portalPostNotes.id, note.id));
+        return { content: `"${file.name}" is Drive file ${made.id}: open it with read_artifact.` };
       } catch (error) {
         return failed(error);
       }
@@ -1023,7 +1780,7 @@ const workLine = (card: PlanCard, labels: Map<string, string>) =>
   (card.produceOn ? `, to make on ${card.produceOn}` : "") +
   (card.postOn ? `, goes out ${card.postOn}` : "") +
   (card.labels.length ? `, labels: ${card.labels.map((id) => labels.get(id) ?? id).join(", ")}` : "") +
-  (card.files.length ? `, files: ${card.files.map((f) => `"${f.name}" (artifact ${f.id})`).join(", ")}` : "") +
+  filesInline(cardFileRefs(card)) +
   (card.link ? `, at the portal: ${card.link}` : "") +
   (card.description ? `\n  brief: ${card.description.slice(0, 1500)}` : "") +
   (card.checklist.length
@@ -1035,18 +1792,26 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
   return {
     name: PORTAL_WORK_TOOL,
     description:
-      "What a person of the workspace has to make at the approval portal's board: the cards they are on that aren't out yet, late ones first, then today's, then what comes next, each with its brief, checklist, files and links. `member` is the person's name; with none, the person behind this conversation. With a `client`, that client's whole strategic schedule instead (lists, cards, stages). Use it to tell someone their day, or to answer a question about a task.",
+      "What a person of the workspace has to make at the approval portal's board: the cards they are on that aren't out yet, late ones first, then today's, then what comes next, each with its brief, checklist, files and links. `member` is the person's name; with none, the person behind this conversation. With a `client`, that client's whole strategic schedule instead (lists, cards, stages). With `card` (a card id like `c-…` or portal item id like `up-…`), opens that single card in full with all its attachments (including sent, archived or deleted cards). Use it to tell someone their day, or to answer a question about a task.",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
         member: { type: "string", maxLength: 120 },
         client: { type: "string", maxLength: 64 },
+        card: {
+          type: "string",
+          maxLength: 80,
+          description:
+            "A portal card id (e.g. `c-…`) or portal item id (e.g. `up-…`) to read in full with all its attachments, including sent, archived or deleted cards.",
+        },
       },
       additionalProperties: false,
     },
     async execute(input, ctx) {
       try {
+        const cardRef = str(input.card).trim();
+        if (cardRef) return await readPortalCard(portal, ctx, cardRef);
         const names = new Map((await portal.labels()).map((label) => [label.id, label.name]));
         if (str(input.client)) {
           const plan = await portalPlan(portal, str(input.client), reviewsIn(ctx));
@@ -1072,6 +1837,7 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
           section(`Today (${work.today})`, work.today_),
           section("Next", work.next),
           section("With no production date", work.undated),
+          section("Already in review (not to-do)", work.inReview),
         ]
           .filter(Boolean)
           .join("\n\n");
@@ -1206,12 +1972,16 @@ function clientsTool(deps: PortalToolDeps): ToolDefinition {
 }
 
 /** Waits a short while for a send to end, so the answer usually carries the link. */
-async function settled(portal: ApprovalPortal, job: PortalJob, waitMs = 20_000): Promise<PortalJob> {
+async function settled(portal: ApprovalPortal, job: PortalJob, waitMs = 20_000, pollMs = 1000): Promise<PortalJob> {
   const until = Date.now() + waitMs;
   let last = job;
   while (last.state === "sending" && Date.now() < until) {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    last = (await portal.job(job.id)) ?? last;
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    try {
+      last = (await portal.job(job.id)) ?? last;
+    } catch {
+      // A transient poll failure must not throw away an already-accepted send and trigger a duplicate.
+    }
   }
   return last;
 }
@@ -1239,8 +2009,10 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
         planTool(portal),
         sendTool(deps, portal),
         versionTool(deps, portal),
+        editPostTool(deps, portal),
+        deletePostTool(portal),
         // The clients of the installation's own portal, and their links: only where this server keeps one.
-        ...(deps.clients ? [clientsTool(deps)] : []),
+        ...(deps.clients ? [clientsTool(deps), clientFileTool(deps)] : []),
       ];
     },
   };

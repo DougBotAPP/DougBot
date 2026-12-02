@@ -635,6 +635,8 @@ async function copyMemory(db: Database, item: ItemRow, to: AgentRow, twinKey: st
     createdById: item.createdById,
     disputed: item.disputed,
     reach: item.reach,
+    inclusion: item.inclusion,
+    userControlled: item.userControlled,
   });
   await db
     .update(contextItems)

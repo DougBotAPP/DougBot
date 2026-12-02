@@ -13,7 +13,7 @@ import {
   formatUsd,
 } from "@dougbot/client/lib/format";
 import { covers } from "@dougbot/client/lib/repos";
-import { simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { devModeOn, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { excerpt } from "@dougbot/client/lib/text";
 import {
   type AgentColor,
@@ -247,7 +247,7 @@ export function ActivityTab() {
             <SearchField
               size="sm"
               aria-label={t("agent.runsSearch")}
-              placeholder={t("agent.runsPlaceholder")}
+              placeholder={t(devModeOn(org) ? "agent.runsPlaceholder" : "agent.runsPlaceholderSimple")}
               value={q}
               onChange={(e) => {
                 setQ(e.target.value);

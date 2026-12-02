@@ -275,15 +275,26 @@ export function workApproval(
   runId: string | null,
   shownId: string | null = null,
   now = Date.now(),
+  excludeMessageIds?: ReadonlySet<string>,
 ): Approval | null {
   if (!list) return null;
   if (shownId) {
     const shown = list.find((a) => a.id === shownId);
-    if (shown) return shown;
+    if (shown) {
+      if (shown.messageId && excludeMessageIds?.has(shown.messageId)) return null;
+      return shown;
+    }
   }
   if (!runId) return null;
   const waiting = list
-    .filter((a) => a.runId === runId && a.messageId && a.canDecide && asOfNow(a, now).status === "pending")
+    .filter(
+      (a) =>
+        a.runId === runId &&
+        a.messageId &&
+        !excludeMessageIds?.has(a.messageId) &&
+        a.canDecide &&
+        asOfNow(a, now).status === "pending",
+    )
     .sort(byAsked);
   return waiting[0] ?? null;
 }

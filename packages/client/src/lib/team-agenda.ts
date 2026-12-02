@@ -28,7 +28,8 @@ export interface AgendaPerson {
   late: number;
 }
 
-const UNDER_WAY = new Set(["in_progress", "in_review"]);
+/** Only active creation work (`in_progress`) is "under way": `in_review` is already made and belongs in its own group. */
+const UNDER_WAY = new Set(["in_progress"]);
 
 export function agendaKind(task: TeamAgendaTask, from: string): AgendaKind {
   if (UNDER_WAY.has(task.status)) return "now";
@@ -44,13 +45,14 @@ const tally = (p: Omit<AgendaPerson, "count" | "now" | "late">): AgendaPerson =>
 });
 
 /**
- * The agenda by who has to do it: a person or agent, then their tasks in their queue's order, as the server sends
- * them. People come before agents; among them, the most late and due today first, then the most in all; `name` breaks
- * ties so the order holds.
+ * The agenda by who has to create it: only creation work (`todo` and `in_progress`), never `in_review` (even if an
+ * older response included it in `tasks`). People come before agents; among them, the most late and due today first,
+ * then the most in all; `name` breaks ties so the order holds.
  */
 export function agendaByAssignee(agenda: TeamAgenda, name: (a: TeamAgendaTask["assignee"]) => string): AgendaPerson[] {
   const byKey = new Map<string, { assignee: TeamAgendaTask["assignee"]; tasks: AgendaItem[] }>();
   for (const task of agenda.tasks) {
+    if (task.status === "in_review") continue;
     const who = `${task.assignee.type}:${task.assignee.id}`;
     let person = byKey.get(who);
     if (!person) {
@@ -69,6 +71,22 @@ export function agendaByAssignee(agenda: TeamAgenda, name: (a: TeamAgendaTask["a
       b.count - a.count ||
       name(a.assignee).localeCompare(name(b.assignee)),
   );
+}
+
+/**
+ * Tasks already made and waiting in review (`in_review`), separate from creation work: reads `agenda.inReview` plus
+ * any `in_review` rows carried in `agenda.tasks` by older servers/fixtures, deduplicated per task & assignee.
+ */
+export function agendaInReview(agenda: TeamAgenda): TeamAgendaTask[] {
+  const seen = new Set<string>();
+  const out: TeamAgendaTask[] = [];
+  for (const task of [...(agenda.inReview ?? []), ...agenda.tasks.filter((t) => t.status === "in_review")]) {
+    const key = `${task.id}:${task.assignee.type}:${task.assignee.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(task);
+  }
+  return out;
 }
 
 /** Days between two calendar days (`YYYY-MM-DD`), `to` minus `from`. */

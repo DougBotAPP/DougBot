@@ -3,8 +3,10 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import type { PortalPostNote } from "@dougbot/client";
 import { ApiError, keys, PORTAL_JOB_POLL_MS } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { resolvePortalLink } from "@/components/portal/portal-link";
 import { createFakeApi, fakePortalOf, meWithRole, ORG_ID, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { type FakePortal, portalCard, portalItem } from "./fakes/portal";
@@ -145,8 +147,8 @@ describe("the overview", () => {
     const { portal } = await go("portal", withPortal(), (p) => {
       fill(p);
       p.fail = new ApiError(502, "portal.unavailable", "The approval portal isn't available right now");
-      // Down for the sidebar's Portal dot and for the page (docs/adr/doug-0055-redesign-vidro.md), up for the retry.
-      p.failCount = 2;
+      // Down for the initial overview query (shared by sidebar and page), up for the retry.
+      p.failCount = 1;
     });
     expect(within(main()).getByText("O portal de aprovação não está respondendo agora.")).toBeTruthy();
     expect(portal.fail).toBeNull();
@@ -253,6 +255,87 @@ describe("a client's board", () => {
     const note = asked.querySelector(".portal-card__note--asked") as HTMLElement;
     expect(note.textContent).toBe("JoanaTrocar a cor do <b>fundo</b>");
     expect(note.querySelectorAll("b").length).toBe(1);
+  });
+
+  test("a post's request and history: every point, its voice note, print and link, and what happened, by version", async () => {
+    const at = (min: number) => `2026-11-20T1${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}:00.000Z`;
+    const note = (over: Partial<PortalPostNote> & Pick<PortalPostNote, "id" | "at">): PortalPostNote => ({
+      version: 1,
+      kind: "adjust",
+      by: "Joana",
+      atSeconds: null,
+      page: null,
+      x: null,
+      y: null,
+      text: "",
+      voice: null,
+      attachments: [],
+      links: [],
+      ...over,
+    });
+    const history = {
+      notes: [
+        note({ id: "n1", at: at(10), page: 2, x: 0.4, y: 0.3, text: "Logo maior", links: ["https://ref.example/a"] }),
+        note({
+          id: "n2",
+          at: at(11),
+          text: "Trocar a cor do fundo",
+          voice: { seconds: 6, wave: [0.2, 0.8], transcription: "done" },
+          attachments: [{ id: "f1", name: "print.png", contentType: "image/png", size: 10 }],
+        }),
+        note({
+          id: "n3",
+          at: at(40),
+          version: 2,
+          atSeconds: 12,
+          text: "",
+          voice: { seconds: 3, wave: [], transcription: "failed" },
+        }),
+      ],
+      events: [
+        { id: "e1", kind: "sent", version: 1, by: null, text: null, auto: false, at: at(0) },
+        { id: "e2", kind: "adjust_requested", version: 1, by: "Joana", text: null, auto: true, at: at(12) },
+        { id: "e3", kind: "new_version", version: 2, by: null, text: "Fundo trocado", auto: false, at: at(30) },
+      ],
+    } satisfies FakePortal["history"][string];
+    await go("portal?client=acme-foods", withPortal(), (portal) => {
+      fill(portal);
+      portal.history.p2 = history;
+    });
+    const asked = within(column("Em ajuste")).getByRole("article", { name: "Promoção de sexta" });
+    await click(within(asked).getByRole("button", { name: "Pedido e histórico: Promoção de sexta" }));
+    const dialog = screen().getByRole("dialog", { name: "Promoção de sexta" });
+    await settle();
+    // Newest version first; each one's events and points in the order they happened.
+    expect([...dialog.querySelectorAll(".portal-history__heading")].map((h) => h.textContent)).toEqual([
+      "Versão 2",
+      "Versão 1",
+    ]);
+    const [v2, v1] = [...dialog.querySelectorAll(".portal-history__version")] as HTMLElement[];
+    expect([...(v1 as HTMLElement).querySelectorAll(".portal-history__what")].map((w) => w.textContent)).toEqual([
+      "Enviado para aprovação",
+      "Slide 2, ponto marcado · Joana",
+      "O post inteiro · Joana",
+      "Ajuste pedido · Joana",
+    ]);
+    expect(v1?.textContent).toContain("Logo maior");
+    expect(v1?.textContent).toContain("Foi sozinho: o cliente marcou e não apertou Enviar");
+    expect(
+      within(v1 as HTMLElement)
+        .getByRole("link", { name: "https://ref.example/a" })
+        .getAttribute("rel"),
+    ).toContain("noopener");
+    expect(v1?.querySelector("audio")?.getAttribute("src")).toBe(
+      `/api/app/organizations/${ORG_ID}/portal/notes/n2/files/voice`,
+    );
+    expect(
+      within(v1 as HTMLElement)
+        .getByRole("img", { name: "print.png" })
+        .getAttribute("src"),
+    ).toBe(`/api/app/organizations/${ORG_ID}/portal/notes/n2/files/f1`);
+    expect(v2?.textContent).toContain("Fundo trocado");
+    expect(v2?.textContent).toContain("Em 0:12 do vídeo");
+    expect(v2?.textContent).toContain("Áudio sem transcrição");
   });
 
   test("Postados: what went out, by month, with the way to the published post", async () => {
@@ -561,6 +644,126 @@ describe("a client's board", () => {
         .getAllByRole("menuitem")
         .map((i) => i.textContent),
     ).toEqual(["Copiar link do cartão"]);
+  });
+
+  test("embedded self-link resolves Abrir no portal to the client's public /p/<token> link when present, and hides it when absent", async () => {
+    const publicLink = "https://test.example/p/0123456789abcdef01234567";
+    const selfLink = (client: string) => `${window.location.origin}/org/${ORG_ID}/portal?client=${client}`;
+    expect(
+      resolvePortalLink("https://portal.example/acme-foods/p1", {
+        orgId: ORG_ID,
+        client: "acme-foods",
+        links: { "acme-foods": publicLink },
+      }),
+    ).toBe("https://portal.example/acme-foods/p1");
+    expect(
+      resolvePortalLink(selfLink("acme-foods"), {
+        orgId: ORG_ID,
+        client: "acme-foods",
+        links: { "acme-foods": publicLink },
+      }),
+    ).toBe(publicLink);
+    expect(
+      resolvePortalLink(`/org/${ORG_ID}/portal?client=acme-foods`, {
+        orgId: ORG_ID,
+        client: "acme-foods",
+        links: { "acme-foods": "/p/tok-acme" },
+      }),
+    ).toBe("/p/tok-acme");
+    expect(resolvePortalLink(selfLink("acme-foods"), { orgId: ORG_ID, client: "acme-foods", links: {} })).toBeNull();
+    expect(resolvePortalLink("javascript:alert(1)", { orgId: ORG_ID, client: "acme-foods" })).toBeNull();
+
+    const embedded = seedState({ authConfig: { approvalPortal: true, approvalPortalEmbedded: true } });
+    await go("portal?client=acme-foods", embedded, (portal) => {
+      fill(portal);
+      portal.items = portal.items.map((item) => ({ ...item, link: selfLink(item.client) }));
+      portal.accounts = {
+        "acme-foods": {
+          id: "acc-acme",
+          client: "acme-foods",
+          name: "Acme Foods",
+          contacts: [],
+          color: null,
+          link: publicLink,
+          revoked: false,
+          linkStale: false,
+          locale: null,
+          createdAt: "2026-11-01T00:00:00.000Z",
+        },
+      };
+    });
+    const links = within(main()).getAllByRole("link", { name: "Abrir no portal" });
+    expect(links.length).toBe(3);
+    expect(links.every((a) => a.getAttribute("href") === publicLink)).toBe(true);
+    cleanup();
+
+    // When the client has no public link (e.g. revoked or not created), the useless self-link is hidden.
+    await go("portal?client=blue-studio", embedded, (portal) => {
+      fill(portal);
+      portal.items = portal.items.map((item) => ({ ...item, link: selfLink(item.client) }));
+      portal.accounts = {};
+    });
+    expect(within(main()).queryByRole("link", { name: "Abrir no portal" })).toBeNull();
+  });
+
+  test("Postados and Subir para aprovação resolve internal self-links to the client's public /p/<token> link", async () => {
+    const publicLink = "https://test.example/p/abcdef0123456789abcdef01";
+    const selfLink = `${window.location.origin}/org/${ORG_ID}/portal?client=acme-foods`;
+    const embedded = seedState({ authConfig: { approvalPortal: true, approvalPortalEmbedded: true } });
+
+    await go("portal?client=acme-foods&tab=posted", embedded, (portal) => {
+      fill(portal);
+      portal.items = portal.items.map((item) =>
+        item.id === "p4" ? { ...item, postUrl: null, link: selfLink } : { ...item, link: selfLink },
+      );
+      portal.accounts = {
+        "acme-foods": {
+          id: "acc-acme",
+          client: "acme-foods",
+          name: "Acme Foods",
+          contacts: [],
+          color: null,
+          link: publicLink,
+          revoked: false,
+          linkStale: false,
+          locale: null,
+          createdAt: "2026-11-01T00:00:00.000Z",
+        },
+      };
+    });
+    expect(within(main()).getByRole("link", { name: "Abrir no portal" }).getAttribute("href")).toBe(publicLink);
+    cleanup();
+
+    // Sending from a card in embedded mode resolves job.link (/org/<orgId>/portal?client=...) to links[client].
+    const { portal, services } = await go("portal?client=acme-foods", embedded, (p) => {
+      fill(p);
+      p.accounts = {
+        "acme-foods": {
+          id: "acc-acme",
+          client: "acme-foods",
+          name: "Acme Foods",
+          contacts: [],
+          color: null,
+          link: publicLink,
+          revoked: false,
+          linkStale: false,
+          locale: null,
+          createdAt: "2026-11-01T00:00:00.000Z",
+        },
+      };
+    });
+    portal.holdSends = true;
+    const card = within(column("A produzir")).getByRole("article", { name: "Lançamento do cardápio" });
+    await click(within(card).getByRole("button", { name: "Subir para aprovação" }));
+    const dialog = screen().getByRole("dialog", { name: "Subir para aprovação" });
+    await click(within(dialog).getByRole("button", { name: "Subir" }));
+    const [job] = [...portal.jobs.keys()] as [string];
+    portal.finish(job, { missing: [] });
+    const madeJob = portal.jobs.get(job);
+    if (madeJob) madeJob.link = selfLink;
+    await act(async () => void (await services.queryClient.refetchQueries({ queryKey: keys.portalJob(ORG_ID, job) })));
+    await settle(6);
+    expect(within(dialog).getByRole("link", { name: "Abrir no portal" }).getAttribute("href")).toBe(publicLink);
   });
 });
 

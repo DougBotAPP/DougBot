@@ -104,10 +104,28 @@ function play() {
     const f = frameAt(performance.now() - playFrom);
     paint(f);
     if (!f.done) frameAsked = requestAnimationFrame(step);
+    else frameAsked = 0;
   };
   step();
 }
 play();
+
+let checkTimer: ReturnType<typeof setInterval> | null = null;
+let tickTimer: ReturnType<typeof setInterval> | null = null;
+function startTimers() {
+  if (!checkTimer) checkTimer = setInterval(() => void check(), CHECK_MS);
+  if (!tickTimer) tickTimer = setInterval(tick, 1000);
+}
+function stopTimers() {
+  if (checkTimer) {
+    clearInterval(checkTimer);
+    checkTimer = null;
+  }
+  if (tickTimer) {
+    clearInterval(tickTimer);
+    tickTimer = null;
+  }
+}
 
 function say(text: string) {
   if (line) line.textContent = text;
@@ -178,12 +196,14 @@ function shown(note?: CoverNote | null) {
   tick();
   buttons([]);
   root?.removeAttribute("data-fading");
+  startTimers();
   void check();
 }
 
 /** On its way out (cover.rs `hide`): the tile lifts and goes, the stage thins into the site. */
 function fade() {
   root?.setAttribute("data-fading", "");
+  stopTimers();
   exitAt = performance.now();
   play();
 }
@@ -394,5 +414,4 @@ function clockTime(ms: number): string {
   }
 }
 
-setInterval(() => void check(), CHECK_MS);
-setInterval(tick, 1000);
+startTimers();

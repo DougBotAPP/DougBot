@@ -5,8 +5,9 @@ import { openOwnPage } from "../ai/parts";
 import { appLinkFromUrl } from "./app-links";
 
 /**
- * A page of this server (`/org/…/settings/roles`): the app's own screen when it has one, the website in the in-app
- * browser only where it hasn't, so a screen the app has never sends the person out of it.
+ * Opens a server path (`/org/…`) by resolving native app routes first (`appLinkFromUrl`), so any in-app screen pushes
+ * natively and never leaves the app. Only opens the in-app browser for non-iOS external billing (`/settings/billing`,
+ * blocked on iOS by `webPathOpensHere` / `store-rules.ts`) or non-app web paths (such as operator-only pages or docs).
  */
 export function openWebPath(path: string) {
   // The plan's page never opens from the iPhone app (`store-rules.ts`).

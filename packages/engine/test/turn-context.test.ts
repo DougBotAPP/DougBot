@@ -185,24 +185,21 @@ describe("the prompt's rules", () => {
     if (!run) throw new Error("no run");
     const ctx = await buildRunContext(f.db, run, f.agent, { maxMessages: 30, toolsAvailable: true });
     const text = systemText(ctx.system);
+    // Consolidated into `# Conduct` (ADR doug-0098): try every path, delegate to teammates, hand over sign-ins, honesty.
+    expect(text).toContain("Vary query, source or tool on empty/failed results.");
     expect(text).toContain(
-      "An empty or blocked result is not a closed way: when a search, a page or a tool gives nothing, fails or is blocked, change the words, the source or the tool and try again.",
+      "Never refuse or claim no access before trying every path in order: connected tools, enabled skills (`load_skill`), web search and browser, then code on your computer",
     );
     expect(text).toContain(
-      "Before saying you or the team can't or lack a tool, a login or an access, check Your means: when a teammate holds it, ask it (ask_agent).",
+      "Outside your profile or naming a service a teammate may own: call `find_agent` before browsing, asking for sign-in or suggesting a connection, and delegate (`ask_agent`/`tell_agent`) by name, role or description",
     );
+    // A sign-in whose link or code goes to a mailbox the agent reads is the agent's own work; else hand over the step.
     expect(text).toContain(
-      "is never a blocker or a reason to say you can't: do everything up to it, hand it over with its request",
+      "Sign-in, QR, CAPTCHA or 2FA is no stop: check `vault_list` or a readable mailbox first; else open the step, call `browser_ask_person`/`desktop_ask_person` and wait.",
     );
+    expect(text).toContain("Service reached in the browser without its tool in your tools:");
     expect(text).toContain(
-      "A service with no connector but a web version (a messaging app, a social network, a bank): use it in your browser, the person signing in.",
-    );
-    // A sign-in whose link or code goes to a mailbox the agent reads is the agent's own work.
-    expect(text).toContain(
-      "when the site sends a link or a code to a mailbox you can read (yours, a webmail in your browser, a connected one), get it there and go on;",
-    );
-    expect(text).toContain(
-      "ask it yourself (ask_agent) when you need its answer, or hand it work or news (tell_agent): what comes of either reaches you here by itself.",
+      "Never claim a service was checked, sent or done without a tool result or teammate reply in this run",
     );
     expect(text).not.toContain("leave it a note");
     // Per-turn blocks last (the stable prefix stays cacheable), the time among them.

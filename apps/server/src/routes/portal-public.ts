@@ -1,17 +1,35 @@
 import { eq, schema } from "@dougbot/db";
 import {
+  addClientMark,
+  CLIENT_ATTACHMENT_BYTES,
   CLIENT_NOTE_MAX,
+  CLIENT_REQUEST_ATTACHMENTS,
+  CLIENT_VOICE_BYTES,
+  type ClientFile,
+  ConflictError,
+  clientApprove,
   clientDecision,
+  clientDownload,
+  clientGeneralRequest,
+  clientNoteFile,
+  clientOpenedPost,
+  clientPageData,
   clientPortalFileRange,
   clientPortalFileSize,
-  clientPortalPage,
+  clientReadNotices,
+  NotFoundError,
   PORTAL_CONTACT_NAME_MAX,
   portalClientOfToken,
   portalLogoKeyOf,
+  removeClientMark,
   STANDING_COLUMNS,
+  sendClientMarks,
+  syncPortalTaskForItem,
+  ValidationError,
   workRefusal,
 } from "@dougbot/engine";
 import type { OpenAPIHono } from "@hono/zod-openapi";
+import type { Context } from "hono";
 import { z } from "zod";
 import { requestLimitIp } from "../http/client-ip";
 import { apiError } from "../http/errors";
@@ -21,6 +39,9 @@ import type { AppDeps } from "./app/context";
 export const PORTAL_PAGE_PER_IP = { limit: 120, windowMs: 60_000 };
 export const PORTAL_DECISION_PER_IP = { limit: 40, windowMs: 60_000 };
 export const PORTAL_FILE_PER_IP = { limit: 600, windowMs: 60_000 };
+
+/** The most a mark's or a request's form holds: ten files of 10 MB, a recording, and the words around them. */
+export const PORTAL_FORM_BYTES = 110 * 1024 * 1024;
 
 /** The most a decision's body may hold: a note of 4000 characters and the fields around it, far inside this. */
 export const PORTAL_DECIDE_BYTES = 64 * 1024;
@@ -157,8 +178,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     const client = await portalClientOfToken(db, c.req.param("token"), config.AGENTES_SECRET);
     if (!client) return notFound();
     if (await closed(client.orgId)) return notFound();
-    const page = await clientPortalPage(db, client, true);
-    return c.json(page, 200, { "cache-control": "no-store", "x-robots-tag": "noindex" });
+    return c.json(await clientPageData(db, client), 200, { "cache-control": "no-store", "x-robots-tag": "noindex" });
   });
 
   // The client's decision: approve, or ask for a change (a note, maybe on a second of a video or a spot of a slide).
@@ -183,6 +203,18 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     if (!parsed.success) return apiError(c, 400, "invalid", "Check what you sent");
     // A post takes a decision once: `clientDecision` turns a row still waiting on the client, and refuses a second.
     const result = await clientDecision({ db, wake: () => deps.wakeWorkers?.() }, client, parsed.data);
+    // Sync the linked workspace task status immediately (in_review on approval, in_progress on adjustment).
+    if (adapters.approvalPortal) {
+      await syncPortalTaskForItem(
+        { db, pubsub: adapters.pubsub, log: deps.log },
+        adapters.approvalPortal,
+        client.orgId,
+        {
+          client: client.client,
+          itemId: parsed.data.postId,
+        },
+      );
+    }
     return c.json(result, 200, { "cache-control": "no-store" });
   });
 
@@ -230,6 +262,263 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
       },
     });
   });
+
+  // ---------- the page in the team portal's structure (docs/adr/doug-0105-client-portal-loop.md §4) ----------
+
+  /** The link's client, or the answer that closes the request: a bad token, too many requests, a closed workspace. */
+  const clientOf = async (c: Context, rule: { limit: number; windowMs: number }, key: string) => {
+    if (!TOKEN.safeParse(c.req.param("token")).success) return { refused: notFound() };
+    if (await limited(c, rule, key)) return { refused: apiError(c, 429, "rate_limited", "Slow down") };
+    const client = await portalClientOfToken(db, c.req.param("token") ?? "", config.AGENTES_SECRET);
+    if (!client || (await closed(client.orgId))) return { refused: notFound() };
+    return { client };
+  };
+  const done = (c: Context, body: unknown = { ok: true }) => c.json(body, 200, { "cache-control": "no-store" });
+  /** An engine refusal in the page's words: its code and status. */
+  const refusal = (c: Context, error: unknown) => {
+    if (error instanceof ValidationError) return apiError(c, 400, error.code ?? "invalid", error.message);
+    if (error instanceof ConflictError) return apiError(c, 409, error.code, error.message);
+    if (error instanceof NotFoundError) return notFound();
+    throw error;
+  };
+  const wake = () => deps.wakeWorkers?.();
+  const markDeps = () => ({
+    db,
+    blobs: adapters.platformBlobs,
+    speech: () => deps.extras?.videoReviews?.engines() ?? [],
+    wake,
+  });
+  /** A short JSON body, capped as a decision's. */
+  const jsonBody = async (c: Context) => {
+    const body = await decisionBody(c);
+    if ("tooLarge" in body) return { tooLarge: true as const };
+    if (!("bytes" in body)) return { value: {} as Record<string, unknown> };
+    try {
+      return { value: JSON.parse(new TextDecoder().decode(body.bytes)) as Record<string, unknown> };
+    } catch {
+      return { value: {} as Record<string, unknown> };
+    }
+  };
+  const byOf = (value: unknown) =>
+    typeof value === "string" ? value.trim().slice(0, PORTAL_CONTACT_NAME_MAX) || null : null;
+  const versionOf = (value: unknown) => {
+    const n = Number(value);
+    return Number.isInteger(n) && n >= 1 ? n : 0;
+  };
+  const numberOf = (value: unknown) => {
+    if (typeof value !== "string" || !value.trim()) return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  };
+  /** A multipart form, refused past what a request of the page ever holds. */
+  const formOf = async (c: Context) => {
+    const length = Number(c.req.header("content-length") ?? "0");
+    if (length > PORTAL_FORM_BYTES) return null;
+    return c.req.parseBody({ all: true });
+  };
+  const filesOf = async (value: unknown): Promise<ClientFile[]> => {
+    const list = Array.isArray(value) ? value : value ? [value] : [];
+    const out: ClientFile[] = [];
+    for (const one of list) {
+      if (!(one instanceof File)) continue;
+      if (one.size > CLIENT_ATTACHMENT_BYTES) {
+        throw new ValidationError(`"${one.name}" is larger than 10 MB`, "portal.file_too_large");
+      }
+      out.push({ name: one.name, contentType: one.type, bytes: new Uint8Array(await one.arrayBuffer()) });
+    }
+    return out;
+  };
+  const linksOf = (value: unknown) => {
+    if (typeof value !== "string" || !value.trim()) return [];
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed.filter((l): l is string => typeof l === "string").slice(0, 40) : [];
+    } catch {
+      return value.split(/\n+/).slice(0, 40);
+    }
+  };
+
+  // The client opened a post: it turns seen, and its notices read.
+  app.post("/p/api/:token/posts/:postId/open", async (c) => {
+    const got = await clientOf(c, PORTAL_DECISION_PER_IP, "open");
+    if (got.refused) return got.refused;
+    const body = await jsonBody(c);
+    if ("tooLarge" in body) return apiError(c, 413, "too_large", "Too large");
+    try {
+      await clientOpenedPost(db, got.client, c.req.param("postId"), byOf(body.value.by));
+      return done(c);
+    } catch (error) {
+      return refusal(c, error);
+    }
+  });
+
+  // A point marked on a post, kept as a draft: words, a voice note, prints and links.
+  app.post("/p/api/:token/posts/:postId/marks", async (c) => {
+    const got = await clientOf(c, PORTAL_DECISION_PER_IP, "mark");
+    if (got.refused) return got.refused;
+    const form = await formOf(c);
+    if (!form) return apiError(c, 413, "too_large", "Too large");
+    try {
+      const voice = form.voice instanceof File ? form.voice : null;
+      if (voice && voice.size > CLIENT_VOICE_BYTES) {
+        throw new ValidationError("The recording is too long", "portal.voice_too_long");
+      }
+      const mark = await addClientMark(markDeps(), got.client, c.req.param("postId"), {
+        version: versionOf(form.version),
+        page: numberOf(form.page),
+        x: numberOf(form.x),
+        y: numberOf(form.y),
+        atSeconds: numberOf(form.atSeconds),
+        text: typeof form.text === "string" ? form.text : "",
+        voice: voice
+          ? {
+              bytes: new Uint8Array(await voice.arrayBuffer()),
+              contentType: voice.type,
+              seconds: numberOf(form.seconds) ?? 0,
+              wave: typeof form.wave === "string" ? form.wave.split(",").map(Number).slice(0, 64) : [],
+            }
+          : null,
+        files: await filesOf(form.files),
+        links: linksOf(form.links),
+        by: byOf(form.by),
+      });
+      return done(c, { id: mark.id });
+    } catch (error) {
+      return refusal(c, error);
+    }
+  });
+
+  // A draft taken back.
+  app.delete("/p/api/:token/marks/:noteId", async (c) => {
+    const got = await clientOf(c, PORTAL_DECISION_PER_IP, "unmark");
+    if (got.refused) return got.refused;
+    try {
+      await removeClientMark({ db, blobs: adapters.platformBlobs }, got.client, c.req.param("noteId"));
+      return done(c);
+    } catch (error) {
+      return refusal(c, error);
+    }
+  });
+
+  // Every draft of the post's version, sent as one request to whoever holds the post.
+  app.post("/p/api/:token/posts/:postId/send", async (c) => {
+    const got = await clientOf(c, PORTAL_DECISION_PER_IP, "send");
+    if (got.refused) return got.refused;
+    const body = await jsonBody(c);
+    if ("tooLarge" in body) return apiError(c, 413, "too_large", "Too large");
+    try {
+      const sent = await sendClientMarks({ db, wake }, got.client, c.req.param("postId"), byOf(body.value.by));
+      await syncPortalTask(got.client, c.req.param("postId"));
+      return done(c, { sent });
+    } catch (error) {
+      return refusal(c, error);
+    }
+  });
+
+  // A general request, with no point marked: words, prints and links, sent at once.
+  app.post("/p/api/:token/posts/:postId/request", async (c) => {
+    const got = await clientOf(c, PORTAL_DECISION_PER_IP, "request");
+    if (got.refused) return got.refused;
+    const form = await formOf(c);
+    if (!form) return apiError(c, 413, "too_large", "Too large");
+    try {
+      const files = await filesOf(form.files);
+      if (files.length > CLIENT_REQUEST_ATTACHMENTS) {
+        throw new ValidationError(`At most ${CLIENT_REQUEST_ATTACHMENTS} files`, "portal.too_many_files");
+      }
+      const sent = await clientGeneralRequest(markDeps(), got.client, c.req.param("postId"), {
+        version: versionOf(form.version),
+        text: typeof form.text === "string" ? form.text : "",
+        files,
+        links: linksOf(form.links),
+        by: byOf(form.by),
+      });
+      await syncPortalTask(got.client, c.req.param("postId"));
+      return done(c, { sent });
+    } catch (error) {
+      return refusal(c, error);
+    }
+  });
+
+  // The client approves the version on screen.
+  app.post("/p/api/:token/posts/:postId/approve", async (c) => {
+    const got = await clientOf(c, PORTAL_DECISION_PER_IP, "approve");
+    if (got.refused) return got.refused;
+    const body = await jsonBody(c);
+    if ("tooLarge" in body) return apiError(c, 413, "too_large", "Too large");
+    try {
+      const result = await clientApprove({ db, wake }, got.client, c.req.param("postId"), {
+        version: versionOf(body.value.version),
+        by: byOf(body.value.by),
+        text: typeof body.value.text === "string" ? body.value.text.slice(0, CLIENT_NOTE_MAX) : undefined,
+      });
+      await syncPortalTask(got.client, c.req.param("postId"));
+      return done(c, result);
+    } catch (error) {
+      return refusal(c, error);
+    }
+  });
+
+  // The client read notices: some by id, or all.
+  app.post("/p/api/:token/notices/read", async (c) => {
+    const got = await clientOf(c, PORTAL_DECISION_PER_IP, "notices");
+    if (got.refused) return got.refused;
+    const body = await jsonBody(c);
+    if ("tooLarge" in body) return apiError(c, 413, "too_large", "Too large");
+    const ids = Array.isArray(body.value.ids) ? body.value.ids.filter((i): i is string => typeof i === "string") : [];
+    await clientReadNotices(db, got.client, body.value.all === true ? "all" : ids);
+    return done(c);
+  });
+
+  // A voice note or a print of the client's own marks.
+  app.get("/p/api/:token/marks/:noteId/files/:fileId", async (c) => {
+    const got = await clientOf(c, PORTAL_FILE_PER_IP, "markfile");
+    if (got.refused) return got.refused;
+    const fileId = c.req.param("fileId");
+    if (fileId !== "voice" && !z.string().uuid().safeParse(fileId).success) return notFound();
+    const file = await clientNoteFile({ db, blobs: adapters.platformBlobs }, got.client, c.req.param("noteId"), fileId);
+    if (!file) return notFound();
+    return new Response(file.body as Uint8Array<ArrayBuffer>, {
+      headers: {
+        "content-type": file.contentType,
+        "content-length": String(file.body.length),
+        "cache-control": "private, max-age=3600",
+        "content-disposition": contentDisposition(file.name),
+        "x-content-type-options": "nosniff",
+        "x-robots-tag": "noindex",
+      },
+    });
+  });
+
+  // A post's final files: one file as it is, a carousel's slides in one zip.
+  app.get("/p/api/:token/posts/:postId/download", async (c) => {
+    const got = await clientOf(c, PORTAL_FILE_PER_IP, "download");
+    if (got.refused) return got.refused;
+    try {
+      const file = await clientDownload({ db, blobs: adapters.platformBlobs }, got.client, c.req.param("postId"));
+      return new Response(file.body as Uint8Array<ArrayBuffer>, {
+        headers: {
+          "content-type": file.contentType,
+          "content-length": String(file.body.length),
+          "cache-control": "no-store",
+          "content-disposition": contentDisposition(file.name).replace(/^inline/, "attachment"),
+          "x-content-type-options": "nosniff",
+          "x-robots-tag": "noindex",
+        },
+      });
+    } catch (error) {
+      return refusal(c, error);
+    }
+  });
+
+  /** The post's task follows the client's answer at once (in_progress on a change, in_review on approval). */
+  const syncPortalTask = async (client: { orgId: string; client: string }, postId: string) => {
+    if (!adapters.approvalPortal) return;
+    await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, adapters.approvalPortal, client.orgId, {
+      client: client.client,
+      itemId: postId,
+    }).catch(() => undefined);
+  };
 
   // A client's logo, for its own page: the same token, and only the client's own file.
   app.get("/p/api/:token/logo", async (c) => {

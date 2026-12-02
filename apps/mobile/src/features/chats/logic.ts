@@ -1,4 +1,6 @@
 import type {
+  AgentStatusKind,
+  AgentWork,
   AppNotification,
   Channel,
   DirectMessage,
@@ -9,6 +11,7 @@ import type {
   ThreadActor,
   ThreadInfo,
 } from "@dougbot/client";
+import { isRoutineWork } from "@dougbot/client/lib/agent-work";
 import { hiddenAgentIds, hiddenDm } from "@dougbot/client/lib/audience";
 import { dmActivityAt } from "@dougbot/client/lib/recent";
 import type { ServerCheck, ServerProblem } from "@dougbot/client/lib/server";
@@ -652,4 +655,32 @@ export function teamLast<T extends { key: string }>(sections: readonly T[]): T[]
     .map((s, i) => ({ s, i }))
     .sort((a, b) => rank(a.s.key) - rank(b.s.key) || a.i - b.i)
     .map(({ s }) => s);
+}
+
+/**
+ * How an agent DM row draws its face vs its subtitle:
+ * - `faceWorking`: true whenever the agent is working (a routine included), so the avatar shows its working face.
+ * - `showWorkLine`: true when `work` replaces the subtitle (false for a routine at work; waits and non-routine work
+ *   stay).
+ * - `subtitleWorking`: true when a working line (`agentLine` or "trabalhando…") may replace the last message (false
+ *   when only a routine runs, so the row keeps its last message).
+ * - `showAgentLine`: true when `agentLine` may show (never for `kind === "routine"`).
+ */
+export function agentDmWorkDisplay(input: {
+  away: boolean;
+  rowWorking: boolean;
+  agentStateKind: "waiting" | "working" | "computer" | null;
+  work: Pick<AgentWork, "state" | "routine"> | null | undefined;
+  statusKind: AgentStatusKind | null | undefined;
+}): { faceWorking: boolean; showWorkLine: boolean; subtitleWorking: boolean; showAgentLine: boolean } {
+  if (input.away) return { faceWorking: false, showWorkLine: false, subtitleWorking: false, showAgentLine: false };
+  const routine = isRoutineWork(input.work);
+  const chatWorking = input.rowWorking || input.agentStateKind === "working";
+  const nonRoutineWorking = chatWorking || (input.work?.state === "working" && !routine);
+  return {
+    faceWorking: chatWorking || input.work?.state === "working",
+    showWorkLine: Boolean(input.work && !routine),
+    subtitleWorking: nonRoutineWorking,
+    showAgentLine: nonRoutineWorking && input.statusKind !== "routine",
+  };
 }

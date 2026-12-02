@@ -18,6 +18,7 @@ import { resolveChannelAgentAsks } from "./admin-asks";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { caches } from "./cache";
 import { endOfCategory, requireCategoryInOrg } from "./channel-categories";
+import { demoteChannelAgentPolicies } from "./channel-policies";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishChannelsChanged, publishOrgEvent, publishUserEvent } from "./events";
 import { followsThreadSql, threadReadAtSql } from "./follows";
@@ -258,6 +259,14 @@ export interface ChannelListItem {
   visibility: "public" | "private";
   /** Private and limited to these roles (ADR 0125); empty otherwise. */
   audienceRoleIds: string[];
+  /** Channel lead override (docs/adr/doug-0097-channel-lead-and-context.md). */
+  leadMode: "inherit" | "agent" | "none";
+  leadAgentId: string | null;
+  /** Isolated channel memory (docs/adr/doug-0097-channel-lead-and-context.md §4). */
+  isolated: boolean;
+  /** Channel browser rule (docs/adr/doug-0097-channel-lead-and-context.md §5). */
+  browserMode: "members" | "agent" | "none";
+  browserAgentId: string | null;
   createdByUserId: string | null;
   createdAt: Date;
   /** Its sidebar category; null: on top, with none. */
@@ -300,6 +309,11 @@ interface ChannelListRow {
   topic: string;
   visibility: "public" | "private";
   audience_role_ids: string[] | string;
+  lead_mode: "inherit" | "agent" | "none" | null;
+  lead_agent_id: string | null;
+  isolated: boolean | null;
+  browser_mode: "members" | "agent" | "none" | null;
+  browser_agent_id: string | null;
   created_by_user_id: string | null;
   created_at: Date | string;
   category_id: string | null;
@@ -348,7 +362,9 @@ export async function listChannels(db: Database, userId: string, orgId: string):
     -- Nor one more unread (ADR 0091): it is silent.
     and u.meta->>'mediaAfter' is null`;
   const rows = rowsOf<ChannelListRow>(
-    await db.execute(sql`select c.id, c.org_id, c.name, c.display_name, c.icon, c.topic, c.visibility, c.audience_role_ids, c.created_by_user_id, c.created_at,
+    await db.execute(sql`select c.id, c.org_id, c.name, c.display_name, c.icon, c.topic, c.visibility, c.audience_role_ids,
+        c.lead_mode, c.lead_agent_id, c.isolated, c.browser_mode, c.browser_agent_id,
+        c.created_by_user_id, c.created_at,
         c.category_id, c.position,
         (cm.id is not null) as is_member,
         (cm.id is null and c.visibility <> 'public' and not ${channelAudienceSql("c", sql`${userId}`)}) as seen_as_admin,
@@ -402,6 +418,11 @@ export async function listChannels(db: Database, userId: string, orgId: string):
       topic: r.topic,
       visibility: r.visibility,
       audienceRoleIds: uuidArray(r.audience_role_ids),
+      leadMode: r.lead_mode === "agent" || r.lead_mode === "none" ? r.lead_mode : "inherit",
+      leadAgentId: r.lead_agent_id ?? null,
+      isolated: r.isolated === true,
+      browserMode: r.browser_mode === "agent" || r.browser_mode === "none" ? r.browser_mode : "members",
+      browserAgentId: r.browser_agent_id ?? null,
       createdByUserId: r.created_by_user_id,
       createdAt: asDate(r.created_at),
       categoryId: r.category_id,
@@ -940,6 +961,50 @@ export async function listChannelMembers(db: Database, actorId: string, orgId: s
   );
 }
 
+/** Whether at least one active agent belongs to this conversation (channel or DM). */
+export async function channelHasAgent(db: Executor, orgId: string, channelId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: agents.id })
+    .from(channelMembers)
+    .innerJoin(agents, eq(agents.id, channelMembers.agentId))
+    .where(
+      and(
+        eq(channelMembers.orgId, orgId),
+        eq(channelMembers.channelId, channelId),
+        eq(agents.orgId, orgId),
+        isNull(agents.archivedAt),
+        isNull(agents.deletedAt),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
+/** Whether this active agent belongs to this conversation (channel or DM). */
+export async function channelIncludesAgent(
+  db: Executor,
+  orgId: string,
+  channelId: string,
+  agentId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: agents.id })
+    .from(channelMembers)
+    .innerJoin(agents, eq(agents.id, channelMembers.agentId))
+    .where(
+      and(
+        eq(channelMembers.orgId, orgId),
+        eq(channelMembers.channelId, channelId),
+        eq(channelMembers.agentId, agentId),
+        eq(agents.orgId, orgId),
+        isNull(agents.archivedAt),
+        isNull(agents.deletedAt),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
 /**
  * Removes a person or an agent from a channel. Allowed for yourself (leave),
  * the channel's creator, and admins; an agent also for whoever may put it
@@ -998,6 +1063,8 @@ export async function removeChannelMember(
     return;
   }
   caches.scopes.deletePrefix(`${orgId}:${member.agentId}:visible`);
+  // Fail-closed: if the removed agent was this channel's browser or lead agent, demote atomically (doug-0097 §2, §4).
+  if (gone.length > 0) await demoteChannelAgentPolicies(db, orgId, member.agentId, channelId);
   await publishChannelEvent(options.pubsub, {
     type: "channel.member_removed",
     channelId,

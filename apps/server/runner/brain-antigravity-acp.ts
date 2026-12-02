@@ -17,6 +17,7 @@ import {
 } from "./brain-antigravity";
 import type { CodexBrainEvent } from "./brain-codex";
 import { cursorPrompt } from "./brain-cursor";
+import { runnerContained } from "./contained";
 import { killTree } from "./exec";
 import { AGY_BIN, cliSpawn } from "./executors";
 import { CODEX_MCP_SERVER, redactDeep } from "./mcp";
@@ -64,6 +65,19 @@ export const AGY_WAKE_WAIT_MS = 60_000;
 /** A wake's model call ended (`usage_update`) and nothing came after it this long: the wake is over. */
 export const AGY_WAKE_SETTLE_MS = 2500;
 
+/**
+ * Prepended once when an ACP session resumes after its previous turn ended cleanly (`doug-0095` §5), so a model
+ * reading Antigravity's internal restart notice does not assume DougBot restarted or re-send delegated team work.
+ */
+export const ANTIGRAVITY_SESSION_RELOAD_NOTE = [
+  "<dougbot_session_reload>",
+  "DougBot stopped the idle process of this session and loaded the session again. No server restarted. If a notice says that your subagents and background tasks stopped because of a server restart: DougBot, your teammates and the tasks that you gave them with DougBot tools still run, and their replies still come to you. Do not send those tasks again. Start again only your own background work that you still need and that no longer runs.",
+  "</dougbot_session_reload>",
+].join("\n");
+
+/** ACP chats (`<runnerHome>:<chatKey>`) whose previous turn ended cleanly (`done` without error or cancel). */
+const cleanEndChats = new Set<string>();
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
@@ -86,6 +100,8 @@ export function agyAcpAllows(call: Record<string, unknown>, profile: CommandProf
   const name = str(call.name);
   const args = isRecord(call.args) ? call.args : isRecord(call.rawInput) ? call.rawInput : {};
   if (isOurAgyTool(name)) return true;
+  // A contained runner's work turn has the whole box (doug-0080): nothing it asks for is refused.
+  if (profile === "work" && runnerContained()) return true;
   if (name === "call_mcp_tool") return args.ServerName === CODEX_MCP_SERVER;
   if (name === "run_command" && args.BypassSandbox === true) {
     return profile === "work" && agyNetworkCommand(str(args.CommandLine));
@@ -174,6 +190,8 @@ export interface AgyAcpSetup {
  */
 export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" | "ended"> {
   const { input, opts, clean } = t;
+  const reloadKey = `${opts.runnerHome ?? ""}:${t.chatKey}`;
+  const wasCleanEnd = cleanEndChats.delete(reloadKey);
   const wakeWaitMs = t.timing?.wakeWaitMs ?? AGY_WAKE_WAIT_MS;
   const wakeSettleMs = t.timing?.wakeSettleMs ?? AGY_WAKE_SETTLE_MS;
   const silenceMs = t.timing?.silenceMs ?? AGY_ACP_SILENCE_MS;
@@ -514,7 +532,9 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
       },
     });
     starting.delete(input.runId);
-    prompt([{ type: "text", text: cursorPrompt(t.system, input.prompt, fresh) }]);
+    const basePrompt = cursorPrompt(t.system, input.prompt, fresh);
+    const firstPrompt = !fresh && wasCleanEnd ? `${ANTIGRAVITY_SESSION_RELOAD_NOTE}\n\n${basePrompt}` : basePrompt;
+    prompt([{ type: "text", text: firstPrompt }]);
 
     for (;;) {
       await finished;
@@ -597,6 +617,7 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
       }
     }
     readSteered(true);
+    if (!ended) cleanEndChats.add(reloadKey);
     emit({ type: "done", text: said, session: { id: input.sessionId } });
     return "ended";
   } finally {

@@ -184,7 +184,7 @@ const Timeline = memo(function Timeline({ steps }: { steps: TimelineStep[] }) {
               ]}
             >
               {s.state === "done" ? (
-                <RNText style={[styles.check, { color: dark ? "#9CFA05" : "#3F8500" }]}>✓</RNText>
+                <RNText style={[styles.check, { color: dark ? "#9CFA05" : "#336B00" }]}>✓</RNText>
               ) : s.state === "now" ? (
                 <View style={[styles.nowDot, { backgroundColor: lime }]} />
               ) : null}

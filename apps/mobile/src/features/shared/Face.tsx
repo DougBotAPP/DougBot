@@ -1,4 +1,5 @@
 import { opensDetails } from "@dougbot/client/lib/audience";
+import { type BotKitState, resolveBotState } from "@dougbot/client/lib/bot-state";
 import { isOutOfOffice } from "@dougbot/client/lib/presence";
 import { splitAtNames } from "@dougbot/client/lib/text";
 import type { Expression } from "@dougbot/ui/agent/engine";
@@ -6,6 +7,7 @@ import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { type Gaze, wearsDougLogo } from "@/agent/AgentAvatar";
+import { useAgentLiveBotState } from "@/agent/bot-live-state";
 import type { AgentLookInput } from "@/agent/looks";
 import { type AgentMode, agentLayout, framedByDefault } from "@/agent/poses";
 import { AgentAvatar, PersonAvatar, WithPresence } from "@/ui";
@@ -25,6 +27,8 @@ export function Face({
   who,
   size,
   mode = "idle",
+  estado,
+  channelId,
   live = true,
   framed,
   presence = false,
@@ -35,11 +39,13 @@ export function Face({
   who: { type: string; id: string | null } | null | undefined;
   size: number;
   mode?: AgentMode;
+  estado?: BotKitState | undefined;
+  channelId?: string | undefined;
   live?: boolean;
   /** Agents only: the sky tile (default by size, see AgentAvatar). */
   framed?: boolean;
   presence?: boolean;
-  /** With `presence`: false draws only the ring of work, no dot (a header, whose line says the presence). */
+  /** With `presence`: false omits the corner dot (e.g. a header whose subtitle already states the presence). */
   dot?: boolean;
   ring?: string;
   /** The tile's corner (default 30% of the side, see AgentAvatar). */
@@ -54,6 +60,8 @@ export function Face({
         agentId={who.id}
         size={size}
         mode={mode}
+        estado={estado}
+        channelId={channelId}
         live={live}
         framed={framed}
         presence={presence}
@@ -97,11 +105,13 @@ export function OpensAgent({ agentId, children }: { agentId: string; children: R
   );
 }
 
-/** An agent by id (its look from the directory); with `presence`, asleep while it is out of office. */
+/** An agent by id (its look from the directory); reads live run state (`botStateIn`) and celebration (`terminou`). */
 export function AgentFace({
   agentId,
   size,
   mode = "idle",
+  estado,
+  channelId,
   live = true,
   framed,
   presence = false,
@@ -115,12 +125,14 @@ export function AgentFace({
   agentId: string | null | undefined;
   size: number;
   mode?: AgentMode;
+  estado?: BotKitState | undefined;
+  channelId?: string | undefined;
   live?: boolean;
   /** The sky tile (default by size, see AgentAvatar). */
   framed?: boolean;
   /** Its presence badge outside the corner (ADR 0084). */
   presence?: boolean;
-  /** With `presence`: false draws only the ring of work, no dot (a header, whose line says the presence). */
+  /** With `presence`: false omits the corner dot (e.g. a header whose subtitle already states the presence). */
   dot?: boolean;
   /** The surface behind the badge (default the page's color). */
   ring?: string;
@@ -135,6 +147,10 @@ export function AgentFace({
 }) {
   const dir = useDirectory();
   const look = agentLook(agentId ? dir.anyAgent(agentId) : undefined);
+  const liveState = useAgentLiveBotState(agentId, channelId);
+  const runState =
+    liveState === "pensando" || liveState === "trabalhando" || liveState === "pedindo" ? liveState : null;
+  const finished = liveState === "terminou";
   const moment = { gaze, expression, bodyless, radius };
   if (presence && agentId)
     return (
@@ -143,6 +159,9 @@ export function AgentFace({
         look={look}
         size={size}
         mode={mode}
+        estado={estado}
+        runState={runState}
+        finished={finished}
         live={live}
         framed={framed}
         dot={dot}
@@ -150,11 +169,13 @@ export function AgentFace({
         moment={moment}
       />
     );
+  const resolved = resolveBotState({ estado, bodyless, expression, runState, finished, mode });
   return (
     <AgentAvatar
       agent={look}
       size={size}
       mode={mode}
+      estado={resolved}
       live={live}
       framed={framed}
       {...(gaze ? { gaze } : {})}
@@ -170,6 +191,9 @@ function PresentAgentFace({
   look,
   size,
   mode,
+  estado,
+  runState,
+  finished,
   live,
   framed,
   dot,
@@ -180,6 +204,9 @@ function PresentAgentFace({
   look: AgentLookInput;
   size: number;
   mode: AgentMode;
+  estado: BotKitState | undefined;
+  runState: "pensando" | "trabalhando" | "pedindo" | null;
+  finished: boolean;
   live: boolean;
   framed: boolean | undefined;
   dot: boolean;
@@ -191,15 +218,25 @@ function PresentAgentFace({
     radius?: number | undefined;
   };
 }) {
-  const status = usePresenceOf().agent(agentId)?.status?.status;
+  const shown = usePresenceOf().agent(agentId);
+  const status = shown?.status?.status;
   const asleep = mode === "idle" && isOutOfOffice(status);
+  const resolved = resolveBotState({
+    estado,
+    bodyless: moment.bodyless,
+    expression: moment.expression,
+    runState,
+    finished,
+    mode,
+    presence: shown?.presence,
+    asleep,
+  });
   return (
     <Badged
       who={{ type: "agent", id: agentId }}
       size={size}
       ring={ring}
       inset={agentBadgeInset(look, size, framed)}
-      // The Doug's logo fills its bottom right with his head: his dot goes outside the corner above, everywhere.
       corner={wearsDougLogo(look) ? "top" : "bottom"}
       dot={dot}
     >
@@ -207,6 +244,7 @@ function PresentAgentFace({
         agent={look}
         size={size}
         mode={asleep ? "sleep" : mode}
+        estado={resolved}
         live={live}
         framed={framed}
         {...(moment.gaze ? { gaze: moment.gaze } : {})}

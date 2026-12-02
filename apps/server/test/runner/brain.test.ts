@@ -20,6 +20,7 @@ import {
   LOCKED_BRAIN_PROTOCOL,
   MACHINE_PROTOCOL_VERSION,
   type MachineRequest,
+  PERMISSION_TOOL,
   parseBrainEvent,
   parseExecutors,
   parseRunnerFrame,
@@ -27,13 +28,17 @@ import {
   parseToolNotice,
   parseTurnContext,
   type RunnerFrame,
+  STEER_POLICY_PROTOCOL,
   STEER_PROTOCOL,
   type WireBrainEvent,
 } from "@dougbot/adapters/machine-protocol";
-import { ownSignInPrint as engineOwnSignInPrint } from "@dougbot/engine";
+import { ownSignInPrint as engineOwnSignInPrint, isCodingAgent } from "@dougbot/engine";
 import { accountSettingsEnv } from "../../runner/accounts";
 import {
   BRAIN_BUILTIN_TOOLS,
+  BRAIN_CODING_IDLE_MS,
+  BRAIN_DEFAULT_IDLE_MS,
+  BRAIN_MAX_PROCESSES,
   BrainManager,
   type BrainManagerOptions,
   type BrainTurnContext,
@@ -67,6 +72,7 @@ import { handleRequest } from "../../runner/handlers";
 import { chatToolsBreach, delegatedToolsBreach, type IpcReply, McpBridge, McpToolCache } from "../../runner/mcp";
 import { agentWorkspace } from "../../runner/paths";
 import { claudeSessionFile } from "../../runner/tasks";
+import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS } from "../../runner/work-hold";
 import { errorCode, removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
@@ -359,6 +365,7 @@ test("parser: a turn's usage says how many API calls it made and the most uncach
       calls: 3,
       maxUncached: 3400,
       maxContext: 14040,
+      lastContextTokens: 14040,
     },
   ]);
   // It reaches the server as said.
@@ -1477,7 +1484,10 @@ test.if(posix)(
 test.if(posix)("plan limit and login failures end the turn with retryable errors", async () => {
   const { turn } = setup();
   const lim = await turn(1, "LIMIT");
-  expect(lim.events[0]).toMatchObject({ type: "limit", resetsAt: new Date(1900000000 * 1000).toISOString() });
+  expect(lim.events.find((e) => e.type === "limit")).toMatchObject({
+    type: "limit",
+    resetsAt: new Date(1900000000 * 1000).toISOString(),
+  });
   expect(lim.final).toMatchObject({ type: "error", code: "plan_limit", retryable: true });
   const auth = await turn(2, "AUTH");
   expect(auth.final).toMatchObject({ type: "error", code: "not_logged_in", retryable: true });
@@ -1767,16 +1777,15 @@ test.if(posix)(
     // Same account and effort: the same process.
     await turn(2, "second", { account: ACCOUNT });
     expect(logged()).toHaveLength(1);
-    // Another effort: a new process (resumed: it answered in this account).
-    const c = await turn(3, "third", { account: ACCOUNT, effort: "low" });
+    // Another effort on the same account: applied live via apply_flag_settings on the same process (doug-0093).
+    const c = await turn(3, "STATE", { account: ACCOUNT, effort: "low" });
     expect(c.final).toMatchObject({ type: "done" });
-    expect(logged()).toHaveLength(2);
-    expect(logged()[1]?.args.join(" ")).toContain("--effort low");
-    expect(logged()[1]?.args.slice(-2)).toEqual(["--resume", SESSION(1)]);
+    expect(logged()).toHaveLength(1);
+    expect(c.final.type === "done" && c.final.text).toContain("effort=low");
     // Back on the machine's own sign-in: a new process, not in the account's folder.
     await turn(4, "fourth");
-    expect(logged()).toHaveLength(3);
-    expect(logged()[2]?.configDir).not.toBe(accountDir);
+    expect(logged()).toHaveLength(2);
+    expect(logged()[1]?.configDir).not.toBe(accountDir);
   },
 );
 
@@ -2244,7 +2253,7 @@ const NOW_CLI = { version: "2.1.309", caps: CAPS_NOW };
 async function steerWhenReady(
   m: BrainManager,
   run: string,
-  messages: { uuid: string; text: string; urgent?: boolean }[],
+  messages: { uuid: string; text: string; urgent?: boolean; waitsForRunningTools?: boolean }[],
 ) {
   let reply = m.steer(AGENT.id, { runId: run, session: SESSION(1), messages });
   const start = Date.now();
@@ -2257,6 +2266,8 @@ async function steerWhenReady(
 
 test("protocol 15: brain.steer parses; steer_read events travel, empty ones are dropped", () => {
   expect(MACHINE_PROTOCOL_VERSION).toBeGreaterThanOrEqual(STEER_PROTOCOL);
+  expect(MACHINE_PROTOCOL_VERSION).toBeGreaterThanOrEqual(STEER_POLICY_PROTOCOL);
+  expect(parseBrainEvent({ type: "turn_started" })).toEqual({ type: "turn_started" });
   expect(
     parseServerFrame(
       line({ type: "request", id: "r1", op: "brain.steer", runId: RUN(1), session: SESSION(1), messages: [] }),
@@ -2407,6 +2418,128 @@ test.if(posix)("urgent: `now` where the CLI can move work aside; unsupported whe
     expect((await pending).final).toMatchObject({ text: "echo 1: STEER work +now/human: stop that" });
   });
 });
+
+test.if(posix)(
+  "steer policy: person steer preempts running tool with priority now and recovers from aborted_tools",
+  async () => {
+    await withCli(NOW_CLI, async () => {
+      const { m, turn } = setup();
+      const pending = turn(1, "STEERABORT work");
+      await waitFor(() => (m.process(AGENT.id, SESSION(1))?.parser.inFlight().length ?? 0) > 0, 3000);
+      const reply = await steerWhenReady(m, RUN(1), [{ uuid: U(1), text: "muda o plano" }]);
+      expect(reply).toEqual({ status: "accepted", accepted: [U(1)] });
+      const { final, events } = await pending;
+      expect(events.some((e) => e.type === "turn_started")).toBe(true);
+      expect(events).toContainEqual({
+        type: "tool_call",
+        id: "s1",
+        name: "Bash",
+        input: { command: "make" },
+        executed: { content: "Interrupted by user message.", isError: true },
+      });
+      expect(events.filter((e) => e.type === "steer_read")).toEqual([{ type: "steer_read", uuids: [U(1)] }]);
+      expect(final).toMatchObject({ type: "done", text: "aborted-followup +now/human: muda o plano" });
+    });
+  },
+);
+
+test.if(posix)(
+  "steer policy: person steer with no tool in flight uses priority next; non-human steer waits for running tools",
+  async () => {
+    await withCli(NOW_CLI, async () => {
+      const { m, turn } = setup();
+      // No tool in flight yet when `STEER` waits: normal human steer gets priority "next".
+      const idle = turn(1, "STEER no-tool");
+      expect(await steerWhenReady(m, RUN(1), [{ uuid: U(1), text: "nota rapida" }])).toEqual({
+        status: "accepted",
+        accepted: [U(1)],
+      });
+      const r1 = await idle;
+      expect(r1.events.some((e) => e.type === "turn_started")).toBe(true);
+      expect(r1.final).toMatchObject({ text: "echo 1: STEER no-tool +next/human: nota rapida" });
+
+      // Tool in flight, but `waitsForRunningTools: true` (agent/routine): never "now", no human origin.
+      const busy = turn(2, "STEERINFLIGHT teammate");
+      await waitFor(() => (m.process(AGENT.id, SESSION(1))?.parser.inFlight().length ?? 0) > 0, 3000);
+      expect(
+        await steerWhenReady(m, RUN(2), [{ uuid: U(2), text: "reporte do colega", waitsForRunningTools: true }]),
+      ).toEqual({ status: "accepted", accepted: [U(2)] });
+      expect((await busy).final).toMatchObject({ text: "echo 2: STEERINFLIGHT teammate +next/-: reporte do colega" });
+    });
+  },
+);
+
+test.if(posix)("steer policy: CLI without interrupt_send_now_v1 degrades normal human steer to next", async () => {
+  await withCli({ version: "2.1.220", caps: CAPS_NEXT }, async () => {
+    const { m, turn } = setup();
+    const pending = turn(1, "STEERINFLIGHT old-cli");
+    await waitFor(() => (m.process(AGENT.id, SESSION(1))?.parser.inFlight().length ?? 0) > 0, 3000);
+    expect(await steerWhenReady(m, RUN(1), [{ uuid: U(1), text: "continua assim" }])).toEqual({
+      status: "accepted",
+      accepted: [U(1)],
+    });
+    expect((await pending).final).toMatchObject({
+      text: "echo 1: STEERINFLIGHT old-cli +next/human: continua assim",
+    });
+  });
+});
+
+test.if(posix)(
+  "steer policy: pending permission_prompt keeps personRequests active between polls and prevents priority now",
+  async () => {
+    await withCli(NOW_CLI, async () => {
+      let bridgeRef: McpBridge | null = null;
+      const { m, spawns, turn } = setup({ onTurnEnd: (id) => bridgeRef?.clearPersonWaits(id) });
+      let permResponse = JSON.stringify({ status: "pending", request_id: "perm-1" });
+      const bridge = new McpBridge({
+        socketPath: "unused",
+        task: (id) => m.mcpTask(id),
+        onCall: (id, delta) => m.bridgeCall(id, delta),
+        onPersonWait: (id, delta) => m.personWait(id, delta),
+        callTimeoutMs: 2000,
+      });
+      bridgeRef = bridge;
+      bridge.attach((f) => {
+        if (f.type === "mcp.call") {
+          bridge.result({ type: "mcp.result", callId: f.callId, ok: true, text: permResponse });
+        }
+      });
+
+      const pending = turn(1, "STEERINFLIGHT card-open");
+      await waitFor(() => (m.process(AGENT.id, SESSION(1))?.parser.inFlight().length ?? 0) > 0, 3000);
+      const args = spawns()[0]?.args ?? [];
+      const config = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1] as string, "utf8")) as {
+        mcpServers: { agentes: { args: string[]; env: { AGENTES_MCP_TOKEN: string } } };
+      };
+      const bridgeId = config.mcpServers.agentes.args.at(-1) as string;
+      const token = config.mcpServers.agentes.env.AGENTES_MCP_TOKEN;
+
+      // Initial permission_prompt returns `pending` and exits the RPC (simulating the sleep between polls).
+      const first = await bridge.handle({
+        taskId: bridgeId,
+        token,
+        tool: PERMISSION_TOOL,
+        args: { tool_name: "Bash", input: { command: "rm -rf tmp" } },
+      });
+      expect(first.ok).toBe(true);
+      const proc = m.process(AGENT.id, SESSION(1));
+      expect(proc?.personRequests).toBe(1);
+
+      // Even with a tool in flight AND urgent=true, steer must use priority "next" so the open card is not canceled.
+      const reply = await steerWhenReady(m, RUN(1), [{ uuid: U(1), text: "espera ai", urgent: true }]);
+      expect(reply).toEqual({ status: "accepted", accepted: [U(1)] });
+
+      // Subsequent poll resolves the card -> personRequests returns to 0.
+      permResponse = JSON.stringify({ behavior: "allow", updatedInput: { command: "rm -rf tmp" } });
+      await bridge.handle({ taskId: bridgeId, token, tool: PERMISSION_TOOL, args: { request_id: "perm-1" } });
+      expect(proc?.personRequests).toBe(0);
+
+      expect((await pending).final).toMatchObject({
+        text: "echo 1: STEERINFLIGHT card-open +next/human: espera ai",
+      });
+    });
+  },
+);
 
 test.if(posix)(
   "work an urgent message moved to the background: the request waits for the CLI's own turn, answers join",
@@ -2852,6 +2985,32 @@ test.if(posix)("delegated: root refuses what the CLI asks on stdout, and the tur
   expect(lines.join("\n")).toContain("control_request elicitation");
 });
 
+test.if(posix)(
+  "delegated: live setters change model and effort on the same PID while inbound control_requests stay refused",
+  async () => {
+    const lines: string[] = [];
+    const s = delegatedSetup();
+    (s.m as unknown as { log: (l: string) => void }).log = (l) => lines.push(l);
+    const r1 = await s.turn(1, "STATE", { model: "sonnet", effort: "medium" });
+    expect(r1.events.flatMap((e) => (e.type === "done" ? [e.text] : [])).join("")).toContain(
+      "model=sonnet effort=medium",
+    );
+    const r2 = await s.turn(2, "STATE", { model: "opus", effort: "high", session: { id: SESSION(1), resume: true } });
+    expect(r2.events.flatMap((e) => (e.type === "done" ? [e.text] : [])).join("")).toContain("model=opus effort=high");
+    expect(s.spawns().length).toBe(1);
+    const r3 = await s.turn(3, "ASKCONTROL", {
+      model: "opus",
+      effort: "high",
+      session: { id: SESSION(1), resume: true },
+    });
+    const ended3 = r3.events.flatMap((e) => (e.type === "done" ? [e.text] : [])).join("");
+    expect(ended3).toContain("Not allowed with this sign-in");
+    expect(s.spawns().length).toBe(1);
+    expect(s.m.configRestartCount).toBe(0);
+    expect(lines.join("\n")).toContain("control_request elicitation");
+  },
+);
+
 test("delegated: what the CLI would act on in a message itself goes in as text", () => {
   const ZW = "\u200b";
   expect(neutralizeCliInput("!cat secrets")).toBe(`${ZW}!cat secrets`);
@@ -3172,3 +3331,288 @@ test.if(posix)("turn.context: the worker's answer: the folder as the agent resol
   expect(said).toContain("?? CLAUDE.md");
   expect(said).toContain("first");
 });
+
+test.if(posix)(
+  "live setters (doug-0093): model and effort changes keep the same Claude process PID without restart",
+  async () => {
+    const controlFile = path.join(tempDir("claude-ctrl-"), "controls.jsonl");
+    dirs.push(path.dirname(controlFile));
+    process.env.FAKE_CLAUDE_CONTROL_LOG = controlFile;
+    try {
+      const logs: string[] = [];
+      const { m, spawns, turn } = setup({ log: (l) => logs.push(l) });
+      const first = await turn(1, "STATE", { model: "sonnet", effort: "medium" });
+      expect(first.final).toMatchObject({ type: "done" });
+      const pid1 = spawns()[0]?.pid;
+      expect(first.final.type === "done" && first.final.text).toBe(`state pid=${pid1} model=sonnet effort=medium`);
+
+      const second = await turn(2, "STATE", { model: "opus", effort: "high" });
+      expect(second.final).toMatchObject({ type: "done" });
+      expect(spawns()).toHaveLength(1);
+      expect(second.final.type === "done" && second.final.text).toBe(`state pid=${pid1} model=opus effort=high`);
+
+      // Clearing effort back to default also uses live apply_flag_settings without restart.
+      const third = await turn(3, "STATE", { model: "opus" });
+      expect(spawns()).toHaveLength(1);
+      expect(third.final.type === "done" && third.final.text).toBe(`state pid=${pid1} model=opus effort=none`);
+
+      const controls = readFileSync(controlFile, "utf8")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l) as { pid: number; request: Record<string, unknown> });
+      expect(controls.map((c) => c.request)).toEqual([
+        { subtype: "initialize" },
+        { subtype: "set_model", model: "opus" },
+        { subtype: "apply_flag_settings", settings: { effortLevel: "high" } },
+        { subtype: "apply_flag_settings", settings: { effortLevel: null } },
+      ]);
+      expect(m.configRestartCount).toBe(0);
+      expect(logs.some((l) => l.includes("cli_config_restart"))).toBe(false);
+    } finally {
+      delete process.env.FAKE_CLAUDE_CONTROL_LOG;
+    }
+  },
+);
+
+test.if(posix)(
+  "held-work ceilings: keeps server alive in normal idle, releases after 10m in releaseQuietHeld, 30m quiet, or 4h max even when active",
+  async () => {
+    let clock = 1_000_000;
+    const { m, turn } = setup({ idleMs: 40, now: () => clock });
+
+    // 1. Holds during normal idle (< 30m), then releases at 10m via releaseQuietHeld
+    await turn(1, "SERVE s1", { session: { id: SESSION(1), resume: false } });
+    const p1 = m.process(AGENT.id, SESSION(1));
+    await new Promise((r) => setTimeout(r, 120));
+    expect(p1?.exited).toBe(false);
+    expect(await m.releaseQuietHeld()).toBe(0);
+
+    clock += WORK_HOLD_LOW_MEM_QUIET_MS;
+    expect(p1?.holdsWork).toBe(true); // normal 30m hold still active
+    expect(await m.reclaimIdle()).toBe(false);
+    expect(await m.releaseQuietHeld()).toBe(1);
+    expect(p1?.exited).toBe(true);
+
+    // 2. Releases automatically after 30m without state change
+    await turn(2, "SERVE s2", { session: { id: SESSION(2), resume: false } });
+    const p2 = m.process(AGENT.id, SESSION(2));
+    clock += WORK_HOLD_QUIET_MS - 1_000;
+    await new Promise((r) => setTimeout(r, 90));
+    expect(p2?.exited).toBe(false);
+    clock += 2_000;
+    await waitFor(() => p2?.exited === true, 2000);
+
+    // 3. Releases after 4h absolute ceiling even if tasks keep changing every 20m
+    await turn(3, "SERVE s3", { session: { id: SESSION(3), resume: false } });
+    const p3 = m.process(AGENT.id, SESSION(3));
+    for (let step = 0; step < 11; step++) {
+      clock += 20 * 60_000;
+      m.toolNotice(AGENT.id, {
+        session: SESSION(3),
+        shellId: `bg-${step}`,
+        summary: "watch",
+        status: "running",
+        outputFile: "/tmp/out",
+      });
+    }
+    // 220 minutes elapsed (< 240m), changed just now: still held
+    await new Promise((r) => setTimeout(r, 90));
+    expect(p3?.exited).toBe(false);
+    expect(await m.reclaimIdle()).toBe(false);
+
+    // Crosses 4h (240m) right after another change: ceiling overrides fresh activity
+    clock += 20 * 60_000 + 1;
+    m.toolNotice(AGENT.id, {
+      session: SESSION(3),
+      shellId: "bg-last",
+      summary: "watch",
+      status: "running",
+      outputFile: "/tmp/out",
+    });
+    expect(p3?.holdsWork).toBe(false);
+    await waitFor(() => p3?.exited === true, 2000);
+  },
+);
+
+test.if(posix)(
+  "live setters fallback (doug-0093): older CLI rejecting or timing out falls back cleanly to process restart",
+  async () => {
+    for (const mode of ["error", "hang"] as const) {
+      process.env.FAKE_CLAUDE_LIVE_SETTERS = mode;
+      try {
+        const { spawns, turn } = setup({ controlTimeoutMs: 120 });
+        const a = await turn(1, "STATE", { model: "sonnet" });
+        expect(a.final).toMatchObject({ type: "done" });
+        expect(spawns()).toHaveLength(1);
+        const b = await turn(2, "STATE", { model: "opus", effort: "high" });
+        expect(b.final).toMatchObject({ type: "done" });
+        expect(spawns()).toHaveLength(2);
+        expect(b.final.type === "done" && b.final.text).toContain("model=opus effort=high");
+      } finally {
+        delete process.env.FAKE_CLAUDE_LIVE_SETTERS;
+      }
+    }
+  },
+);
+
+test.if(posix)(
+  "telemetry and cli_config_restart (doug-0093): lastContextTokens, contextWindow, provider_retry, native compaction and restart counters",
+  async () => {
+    process.env.FAKE_CLAUDE_CONTEXT_WINDOW = "200000";
+    try {
+      const logs: string[] = [];
+      const { m, spawns, turn } = setup({ log: (l) => logs.push(l) });
+      const res = await turn(1, "RETRIES3 COMPACT CTXUSAGE42000", { model: "sonnet" });
+      expect(res.final).toMatchObject({ type: "done" });
+      expect(res.events.filter((e) => e.type === "provider_retry")).toEqual([
+        { type: "provider_retry", attempt: 1, delayMs: 100, error: "overloaded" },
+        { type: "provider_retry", attempt: 2, delayMs: 200, error: "overloaded" },
+        { type: "provider_retry", attempt: 3, delayMs: 300, error: "overloaded" },
+      ]);
+      expect(res.events).toContainEqual({ type: "compaction", status: "completed", trigger: "native" });
+      expect(res.events).toContainEqual(
+        expect.objectContaining({ type: "usage", lastContextTokens: 42000, contextWindow: 200000 }),
+      );
+
+      // Structural change (contextTokens): restarts process and logs cli_config_restart with diff fields and count.
+      await turn(2, "secret prompt text never logged", { model: "sonnet", contextTokens: 400_000 });
+      expect(spawns()).toHaveLength(2);
+      expect(m.configRestartCount).toBe(1);
+      const restartLog = logs.find((l) => l.includes("cli_config_restart"));
+      expect(restartLog).toBe("claude cli_config_restart reason=configuration-change fields=context count=1");
+      expect(logs.join("\n")).not.toContain("secret prompt text never logged");
+    } finally {
+      delete process.env.FAKE_CLAUDE_CONTEXT_WINDOW;
+    }
+  },
+);
+
+test.if(posix)("coding plan model switch changing settings env restarts Claude process (doug-0093)", async () => {
+  const planDir = tempDir("claude-plan-");
+  dirs.push(planDir);
+  writeFileSync(path.join(planDir, "provider.json"), JSON.stringify({ provider: "zai", key: "zai-test-key" }));
+  const logs: string[] = [];
+  const { m, spawns, turn } = setup({
+    accounts: { accountDir: (kind, id) => (kind === "claude_code" && id === ACCOUNT ? planDir : null) },
+    log: (l) => logs.push(l),
+  });
+  // Z.ai maps haiku -> glm-5.3-flash and opus -> glm-5.3, changing CLAUDE_CODE_SUBAGENT_MODEL in settingsEnv.
+  const a = await turn(1, "STATE", { account: ACCOUNT, model: "haiku" });
+  expect(a.final).toMatchObject({ type: "done" });
+  const b = await turn(2, "STATE", { account: ACCOUNT, model: "opus" });
+  expect(b.final).toMatchObject({ type: "done" });
+  expect(spawns()).toHaveLength(2);
+  expect(m.configRestartCount).toBe(1);
+  expect(logs.some((l) => l.includes("claude cli_config_restart") && l.includes("fields=planEnv"))).toBe(true);
+  // Switching between two models that map to the same settingsEnv reuses the warm process.
+  const c = await turn(3, "STATE", { account: ACCOUNT, model: "sonnet" });
+  expect(c.final).toMatchObject({ type: "done" });
+  expect(spawns()).toHaveLength(2);
+  expect(m.configRestartCount).toBe(1);
+});
+
+test.if(posix)(
+  "browser handoff guard: neither idle timeout nor reclaimIdle closes an agent's CLI while hasHandoff is true",
+  async () => {
+    let handoff = true;
+    const { m, turn } = setup({ idleMs: 40, hasHandoff: (id) => id === AGENT.id && handoff });
+    await turn(1, "open login page");
+    const proc = m.process(AGENT.id, SESSION(1));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(proc?.exited).toBe(false);
+    expect(m.idleCandidate()).toBeNull();
+    expect(await m.reclaimIdle()).toBe(false);
+    expect(await m.releaseAllIdle({ includeCoding: true })).toBe(0);
+
+    handoff = false;
+    await waitFor(() => proc?.exited === true && m.size === 0, 2000);
+  },
+);
+
+test("idleTier classification and wire compatibility: JUNIN and repo agents get coding; unknown values fall back to default", () => {
+  expect(BRAIN_DEFAULT_IDLE_MS).toBe(10 * 60_000);
+  expect(BRAIN_CODING_IDLE_MS).toBe(45 * 60_000);
+  expect(BRAIN_MAX_PROCESSES).toBe(1);
+
+  expect(isCodingAgent({ handle: "junin", houseTemplate: null }, false)).toBe(true);
+  expect(isCodingAgent({ handle: "dev-helper", houseTemplate: "junin" }, false)).toBe(true);
+  expect(isCodingAgent({ handle: "bia", houseTemplate: "bia" }, true)).toBe(true);
+  expect(isCodingAgent({ handle: "bia", houseTemplate: "bia" }, false)).toBe(false);
+
+  expect(
+    parseServerFrame(line({ type: "request", id: "r1", op: "brain.turn", runId: RUN(1), idleTier: "coding" })),
+  ).toMatchObject({ op: "brain.turn", idleTier: "coding" });
+  expect(
+    parseServerFrame(line({ type: "request", id: "r2", op: "brain.turn", runId: RUN(2), idleTier: "default" })),
+  ).toMatchObject({ op: "brain.turn", idleTier: "default" });
+  const unknown = parseServerFrame(
+    line({ type: "request", id: "r3", op: "brain.turn", runId: RUN(3), idleTier: "turbo" }),
+  ) as Record<string, unknown>;
+  expect(unknown.op).toBe("brain.turn");
+  expect("idleTier" in unknown).toBe(false);
+});
+
+test.if(posix)(
+  "idleTier profiles: coding stays warm longer than default, manual idleMs overrides both, and reclaimIdle evicts default before coding",
+  async () => {
+    let clock = 5_000_000;
+    const JUNIN = { id: "0193bbbb-bbbb-7ccc-8ddd-eeeeffff0099", handle: "junin", name: "Junin" };
+    const { m, ws } = setup({
+      tierIdleMs: { default: 60, coding: 320 },
+      now: () => clock,
+    });
+    const devFolder = await agentWorkspace(ws, AGENT);
+    const juninFolder = await agentWorkspace(ws, JUNIN);
+    const runFor = (
+      n: number,
+      agent: typeof AGENT,
+      folder: string,
+      sessionId: string,
+      idleTier?: "default" | "coding",
+    ) =>
+      m.turn(
+        {
+          runId: RUN(n),
+          kind: "claude_code",
+          session: { id: sessionId, resume: false },
+          cwd: "",
+          system: "You are helpful.",
+          prompt: "ok",
+          mcp: { token: `tok_${n}` },
+          ...(idleTier ? { idleTier } : {}),
+        },
+        { agent, folder, signal: new AbortController().signal, emit: () => {} },
+      );
+
+    // Default closes after ~60ms while coding stays warm past 150ms
+    await runFor(61, JUNIN, juninFolder, SESSION(61), "coding");
+    await runFor(62, AGENT, devFolder, SESSION(62));
+    expect(m.size).toBe(2);
+    await waitFor(() => m.process(AGENT.id, SESSION(62)) === undefined, 1500);
+    expect(m.process(JUNIN.id, SESSION(61))?.exited).toBe(false);
+    await waitFor(() => m.process(JUNIN.id, SESSION(61)) === undefined, 1500);
+
+    // Reclaim priority: older coding (clock=5_000_000) survives while newer default (clock=5_010_000) closes first
+    m.setLimits({ idleMs: 60_000 });
+    expect(m.idleMsFor("coding")).toBe(60_000);
+    expect(m.idleMsFor("default")).toBe(60_000);
+    m.setLimits({ idleMs: null });
+    expect(m.idleMsFor("coding")).toBe(320);
+
+    m.setLimits({ idleMs: 60_000 });
+    clock = 5_000_000;
+    await runFor(63, JUNIN, juninFolder, SESSION(63), "coding");
+    clock = 5_010_000;
+    await runFor(64, AGENT, devFolder, SESSION(64), "default");
+    expect(m.idleCandidate()).toEqual({ since: 5_010_000, spare: false, tier: "default" });
+    expect(await m.reclaimIdle()).toBe(true);
+    expect(m.process(AGENT.id, SESSION(64))).toBeUndefined();
+    expect(m.process(JUNIN.id, SESSION(63))?.exited).toBe(false);
+
+    // Critical memory (`releaseAllIdle({ includeCoding: true })`) closes coding too
+    expect(await m.releaseAllIdle({ includeCoding: false })).toBe(0);
+    expect(m.process(JUNIN.id, SESSION(63))?.exited).toBe(false);
+    expect(await m.releaseAllIdle({ includeCoding: true })).toBe(1);
+    expect(m.size).toBe(0);
+  },
+);

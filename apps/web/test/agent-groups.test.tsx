@@ -108,7 +108,7 @@ describe("setores on Equipe (ADR 0083, ADR 0148)", () => {
     await click(within(edit).getByRole("button", { name: "Salvar" }));
     expect(calls(state, "agentGroups.update").at(-1)).toEqual([
       INTEGRATIONS,
-      { name: "APIs", color: "graphite", icon: "person" },
+      { name: "APIs", color: "graphite", icon: "person", instructions: "" },
     ]);
 
     await click(within(await openMenu("Opções de APIs")).getByRole("menuitem", { name: "Excluir setor" }));

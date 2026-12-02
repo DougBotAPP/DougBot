@@ -82,7 +82,7 @@ export function workLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkLin
   const update = over || question || c.inUpdatesThread ? null : (w.lastUpdate?.text ?? null);
   const base = { task, stop, threadId: w.threadId, update, question, next: null };
   const took = workDuration(t, (w.finishedAt ? Date.parse(w.finishedAt) : now.getTime()) - since);
-  if (w.status === "done")
+  if (w.status === "done" && !w.retrying)
     return {
       ...base,
       tone: "done",
@@ -123,8 +123,10 @@ export function workLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkLin
     waiting_input: (asked?.requestedForUserId ? asked.requestedForUserId === c.meId : mine)
       ? "work.line.waitingAnswerYou"
       : "work.line.waitingAnswer",
-    waiting_computer: "work.line.waitingComputer",
+    waiting_computer: w.retrying ? "work.line.waitingComputerRetrying" : "work.line.waitingComputer",
   };
+  if (w.retrying && w.state !== "waiting_computer")
+    return { ...base, tone: "waiting", text: say("work.line.waitingComputerRetrying"), result: null };
   if (w.state === "paused")
     return {
       ...base,
@@ -379,4 +381,91 @@ export function workEndBody(
   const head = say(key, { ...params, why, name, defaultValue: fallback });
   const last = typeof e.lastUpdate === "string" && e.lastUpdate ? `${say("work.lastUpdate")}: ${e.lastUpdate}` : "";
   return [head, last].filter(Boolean).join("\n\n");
+}
+
+/** Quiet in-chat status line and composer strip for a long work (ADR doug-0101). */
+export interface WorkChatLineView {
+  tone: WorkTone;
+  text: string;
+  meta: string | null;
+  stepsLabel: string | null;
+  task: { id: string; number: number; label: string; ariaLabel: string } | null;
+  stop: { runId: string } | null;
+  result: { messageId: string; label: string } | null;
+  jumpMessageId: string | null;
+  strip: string;
+}
+
+/** Quiet in-chat view of a long work: no background jargon, no duplicate question, discreet #N task link. */
+export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkChatLineView {
+  const say = loose(t);
+  const line = workLine(t, w, c);
+  const now = c.now ?? new Date();
+  const since = Date.parse(w.startedAt);
+  const plan = workPlanProgress(w);
+  const over = workIsOver(w);
+  const stepsLabel = plan
+    ? over
+      ? say("work.card.stepsAll", { count: plan.total })
+      : say("work.card.steps", plan)
+    : null;
+  const task = w.issue
+    ? {
+        ...w.issue,
+        label: say("work.chat.taskShort", { number: w.issue.number }),
+        ariaLabel: say("work.chat.openTask", { number: w.issue.number }),
+      }
+    : null;
+  const doingStep = w.plan.find((p) => p.state === "doing")?.text ?? null;
+  const jumpMessageId = w.question?.messageId ?? w.resultMessageId ?? w.anchorMessageId;
+
+  let text = line.text;
+  let meta: string | null = null;
+  let strip = text;
+
+  if (w.status === "queued" || w.state === "queued") {
+    text = say("work.chat.queued", { position: w.queuePosition ?? 1 });
+    strip = text;
+  } else if (w.status === "live" && w.state === "working") {
+    const progressText = doingStep ?? (c.inUpdatesThread ? null : w.lastUpdate?.text) ?? null;
+    text = progressText ?? say("work.card.working");
+    const leftMs = w.estimateAt ? Date.parse(w.estimateAt) - now.getTime() : null;
+    const elapsedMs = now.getTime() - since;
+    if (leftMs !== null && leftMs >= 60_000) {
+      meta = say("work.card.left", { duration: workDuration(t, leftMs) });
+    } else if (elapsedMs >= 60_000) {
+      meta = say("work.card.for", { duration: workDuration(t, elapsedMs) });
+    }
+    strip = doingStep ?? w.lastUpdate?.text ?? (w.title.trim() || say("work.card.working"));
+  } else if (w.state === "waiting_approval" || w.state === "waiting_input") {
+    const targetId = (w.state === "waiting_input" ? w.question?.requestedForUserId : null) ?? w.requestedByUserId;
+    const mine = Boolean(c.meId && targetId === c.meId);
+    const targetName = !mine && targetId ? (c.nameOf?.(targetId) ?? null) : null;
+    text = mine
+      ? say("work.chat.waitingYou")
+      : targetName
+        ? say("work.chat.waitingOther", { name: targetName })
+        : line.text;
+    strip = text;
+  } else if (w.state === "waiting_computer" || w.retrying) {
+    text = w.retrying ? say("work.chat.waitingComputerRetrying") : say("work.line.waitingComputer");
+    strip = text;
+  } else if (w.status === "done") {
+    const elapsedMs = Math.max(0, (w.finishedAt ? Date.parse(w.finishedAt) : now.getTime()) - since);
+    text =
+      elapsedMs >= 60_000 ? say("work.card.done", { duration: workDuration(t, elapsedMs) }) : say("work.card.ready");
+    strip = text;
+  }
+
+  return {
+    tone: line.tone,
+    text,
+    meta,
+    stepsLabel,
+    task,
+    stop: line.stop,
+    result: line.result,
+    jumpMessageId,
+    strip,
+  };
 }

@@ -61,6 +61,7 @@ import type {
   InvitationWithStatus,
   InviteLink,
   IssuesView,
+  JevCourtesy,
   JevKey,
   JoinApproval,
   JoinClaim,
@@ -354,6 +355,8 @@ export interface FakeState {
   separateOperation?: SeparateOperation;
   instinct?: { on: boolean; canEdit: boolean; purchaseLimitCents?: number | null };
   commonInstructions?: { instructions: string; canEdit: boolean };
+  memoryReview?: { interval: 0 | 10 | 20 | 40; skillLearning: "automatic" | "ask" | "off"; canEdit: boolean };
+  channelLead?: { mode: "off" | "explicit" | "doug_default"; canEdit: boolean };
   /** What the organization's GitHub reaches (`githubApp.repositories`); unset = not connected. */
   githubRepos?: GitHubRepositories;
   /** The GitHub connection whose token GitHub no longer takes (its id): skills from private links say so. */
@@ -396,6 +399,8 @@ export interface FakeState {
   lodiSwitches?: { teamWatch?: boolean; welcomePeople?: boolean };
   /** The workspace's approvals level (ADR 0173); unset: `risky`. */
   approvalsLevel?: "always" | "risky" | "never";
+  /** The workspace's busy-message mode (docs/adr/doug-0091-steer-like-lab.md); unset: `steer`. */
+  busyMessageMode?: "steer" | "queue";
   memories: Memory[];
   proposals: Proposal[];
   reactions: Record<string, ReactionCount[]>;
@@ -487,6 +492,8 @@ export interface FakeState {
   bugInviteToken?: string;
   /** `system.jev`: the installation's Jev key; unset = I'm not its owner on a self-hosted server (null). */
   jev?: JevKey;
+  /** DougBot's consent page: this account's courtesy week of Jev (null where the site doesn't run the relay). */
+  jevCourtesy?: JevCourtesy | null;
   /**
    * What TypeSafe says of a key `system.saveJev` checks: refused (422, nothing kept) or out of credit; else it works.
    * `rate_limited`: the server's limit answers the first try (429), and the next one goes through.
@@ -1719,6 +1726,22 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         state.jev = { ...state.jev, source: null, via: null, hint: null, state: "off" };
         return state.jev;
       },
+      startJevTrial: async (redirect) => {
+        log("system.startJevTrial", redirect);
+        if (!state.jev?.trialOffered) throw new ApiError(404, "not_found", "Not found");
+        return { url: "https://dougbot.app/jev-cortesia?state=fake" };
+      },
+      stopJevTrial: async () => {
+        log("system.stopJevTrial");
+        if (!state.jev) throw new ApiError(404, "not_found", "Not found");
+        state.jev = { ...state.jev, source: null, via: null, state: "off", trial: null, trialOffered: true };
+        return state.jev;
+      },
+      jevCourtesy: async () => state.jevCourtesy ?? null,
+      grantJevCourtesy: async (input) => {
+        log("system.grantJevCourtesy", input);
+        return { redirect: `${new URL(input.return).origin}/api/app/jev/trial/callback?ticket=t&state=${input.state}` };
+      },
       gifKey: async () => state.gifKey ?? null,
       saveGifKey: async (apiKey) => {
         log("system.saveGifKey", apiKey);
@@ -1882,6 +1905,12 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         credits: null,
       }),
       invite: async () => ({ invited: [], refused: [] }),
+      addAgents: async () => {
+        throw new ApiError(404, "not_found", "Not found");
+      },
+      removeAgent: async () => {
+        throw new ApiError(404, "not_found", "Not found");
+      },
       startSession: async () => {
         throw new ApiError(404, "not_found", "Not found");
       },
@@ -2412,6 +2441,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         teamWatch: state.lodiSwitches?.teamWatch ?? true,
         welcomePeople: state.lodiSwitches?.welcomePeople ?? true,
         approvalsLevel: state.approvalsLevel ?? "risky",
+        busyMessageMode: state.busyMessageMode ?? "steer",
         ...mediaSettings(state),
         mode: personalOrg(orgId) ? "personal" : "team",
         // Money: admins only, like the backend.
@@ -2434,6 +2464,26 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         };
         return structuredClone(state.commonInstructions);
       },
+      memoryReview: async () =>
+        structuredClone(state.memoryReview ?? { interval: 0, skillLearning: "automatic", canEdit: true }),
+      setMemoryReview: async (orgId, input) => {
+        log("orgs.setMemoryReview", orgId, input);
+        const now = {
+          interval: 0 as 0 | 10 | 20 | 40,
+          skillLearning: "automatic" as "automatic" | "ask" | "off",
+          canEdit: true,
+          ...state.memoryReview,
+        };
+        state.memoryReview = { ...now, ...input };
+        return structuredClone(state.memoryReview);
+      },
+      channelLead: async () => structuredClone(state.channelLead ?? { mode: "off", canEdit: true }),
+      setChannelLead: async (orgId, mode) => {
+        log("orgs.setChannelLead", orgId, mode);
+        const now = { mode: "off" as const, canEdit: true, ...state.channelLead };
+        state.channelLead = { ...now, mode };
+        return structuredClone(state.channelLead);
+      },
       setApprovalsLevel: async (orgId, { level, everyAgent }) => {
         log("orgs.setApprovalsLevel", orgId, { level, everyAgent });
         // As the backend: agents that follow the workspace take it, or every agent, their own choices cleared.
@@ -2442,6 +2492,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           if (everyAgent || a.approvalsLevelOwn === false)
             Object.assign(a, { approvalsLevel: level, approvalsLevelOwn: false });
         return { level, ownAgents: state.agents.filter((a) => a.approvalsLevelOwn === true).length };
+      },
+      setBusyMessageMode: async (orgId, { mode }) => {
+        log("orgs.setBusyMessageMode", orgId, { mode });
+        state.busyMessageMode = mode;
+        return { mode };
       },
       updateSettings: async (orgId, input) => {
         log("orgs.updateSettings", orgId, input);
@@ -4324,6 +4379,29 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       setPinned: async (orgId, id, pinned) => patchMemory(orgId, id, { pinned }),
       setArchived: async (orgId, id, archived) => patchMemory(orgId, id, { archived }),
       setReach: async (orgId, id, reach) => patchMemory(orgId, id, { reach }),
+      setInclusion: async (orgId, id, inclusion) => {
+        log("memory.setInclusion", orgId, id, inclusion);
+        const m = state.memories.find((x) => x.id === id);
+        if (!m) throw new ApiError(404, "not_found", "Memory not found");
+        m.inclusion = inclusion;
+        m.userControlled = true;
+        return structuredClone(m);
+      },
+      saveSkillSuggestion: async (orgId, agentId, messageId) => {
+        log("memory.saveSkillSuggestion", orgId, agentId, messageId);
+        return {
+          alreadySaved: false,
+          action: "created",
+          skillId: "skill-1",
+          slug: "skill-1",
+          name: "skill-1",
+          revision: 1,
+        };
+      },
+      dismissSkillSuggestion: async (orgId, agentId, messageId) => {
+        log("memory.dismissSkillSuggestion", orgId, agentId, messageId);
+        return { dismissed: true };
+      },
       confirm: async (orgId, id) => patchMemory(orgId, id, { confirmed: true }),
       listTeam: async () => state.memories.filter((m) => !m.agentId && !m.archived),
       makeTeam: async (orgId, id) => {

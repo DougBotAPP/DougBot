@@ -3,7 +3,15 @@ import { and, type Executor, eq, inArray, isNull, ne, or, schema, sql } from "@d
 import { isAutoModel } from "@dougbot/providers";
 import { autoPlanModel, claudeCodeModel, NEXT_ACCOUNT_KINDS, planOf } from "@dougbot/providers/plans";
 import type { Agent } from "./agents";
-import { type BrainPlan, computerBrainUnavailable, NO_AI_CODES, planIsOwners, storedPlanUsage } from "./brains/select";
+import {
+  accountFailureKey,
+  type BrainPlan,
+  computerBrainUnavailable,
+  NO_AI_CODES,
+  planIsOwners,
+  providerFailureHeld,
+  storedPlanUsage,
+} from "./brains/select";
 import type { BrainAccount, BrainSession } from "./brains/types";
 import { machineRule, mayUseDevice } from "./devices";
 import type { MachineStatus } from "./machine-hub";
@@ -209,6 +217,7 @@ export async function nextAccountPlan(
       if (limited && at > now && (earliest === null || at < earliest)) earliest = at;
     }
     if (why || tried.includes(r.id) || triedRows.some((t) => sameSeat(t, r))) continue;
+    if (providerFailureHeld(accountFailureKey(machineId, plan.kind, r.id), now)) continue;
     if (options.room && !options.room(usage, r.id)) continue;
     const { unavailable: _, usage: _usage, ...rest } = plan;
     return {

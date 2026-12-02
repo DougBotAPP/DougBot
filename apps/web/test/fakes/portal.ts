@@ -24,6 +24,7 @@ import type {
   PortalLabel,
   PortalList,
   PortalNoticeNumber,
+  PortalPostHistory,
   PortalState,
   PortalStatus,
   PortalTaskRef,
@@ -37,6 +38,8 @@ export interface FakePortal {
   clients: string[];
   cards: PortalCard[];
   items: PortalItem[];
+  /** What the client said on each post and its history, by post id (docs/adr/doug-0105 §4). */
+  history: Record<string, PortalPostHistory>;
   /** Each card's task: its id and number. */
   tasks: PortalTaskRef[];
   /** What the team decided in Review of a card not sent yet, by card id (ADR 9001, addendum 2026-11-18). */
@@ -231,6 +234,7 @@ export function createFakePortal(
     noticeNumbers: [],
     cards: [],
     items: [],
+    history: {},
     tasks: [],
     reviews: {},
     lists: [],
@@ -406,6 +410,11 @@ export function createFakePortal(
           undated: open.filter((c) => c.produceOn === null).sort(byOrder),
         });
       },
+      history: async (_orgId, _client, itemId) => {
+        guard();
+        return clone(fake.history[itemId] ?? { notes: [], events: [] });
+      },
+      noteFileUrl: (orgId, noteId, fileId) => `/api/app/organizations/${orgId}/portal/notes/${noteId}/files/${fileId}`,
       toSchedule: async () => {
         guard();
         return clone({

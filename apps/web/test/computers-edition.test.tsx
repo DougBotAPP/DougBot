@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { PIXEL_ART } from "@dougbot/ui";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -54,7 +55,9 @@ describe("Configurações → Computadores on the Cloud: one computer, nothing t
     // The page on how people's own computers work is self-host's alone.
     expect(screen().queryByRole("link", { name: "Como os computadores funcionam" })).toBeNull();
     // Drawn as a server, never as the cloud.
-    expect(document.querySelector(".setup-card canvas.ac-computer")?.getAttribute("data-kind")).toBe("linux");
+    expect(
+      document.querySelector(`.setup-card ${PIXEL_ART ? "canvas" : "svg"}.ac-computer`)?.getAttribute("data-kind"),
+    ).toBe("linux");
     expect(body()).not.toMatch(/na nuvem|seu computador|desligad|parear|terminal/i);
   });
 

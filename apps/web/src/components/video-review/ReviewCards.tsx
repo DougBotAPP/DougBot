@@ -9,15 +9,16 @@ import "./review-cards.css";
 /*
  * A video in review where it was talked about (docs/adr/doug-0007-video-review.md): under a message that links to a
  * review (the agent posts the link `send_for_review` answers) or that decided one (`meta.videoReview`), a card with
- * the video's first frame, its version and state, and "Revisar", which opens the Revisor in the app.
+ * the video's first frame (or a piece's cover, both as light copies), its version and state, and "Revisar", which opens the Revisor in the app.
  */
 
 const TONE: Record<VideoReviewSummary["status"], ChipTone> = {
   in_review: "waiting",
   changes: "neutral",
   approved: "done",
+  archived: "neutral",
 };
-const ICON = { in_review: "eye", changes: "edit", approved: "check" } as const;
+const ICON = { in_review: "eye", changes: "edit", approved: "check", archived: "archiveBox" } as const;
 
 /** The reviews a message points at, each once. */
 export function reviewIdsOf(message: Pick<Message, "body" | "meta">, orgId: string): string[] {
@@ -64,19 +65,36 @@ function ReviewCard({ review, w }: { review: VideoReviewSummary; w: ReviewWords 
       <span className="vr-card__poster" aria-hidden="true">
         {design ? (
           review.cover ? (
-            <img src={api.artifacts.fileUrl(org.id, review.cover)} alt="" loading="lazy" draggable={false} />
+            // The cover's light copy, kept by the browser: never the original (`file` is uncached, megabytes).
+            <img
+              src={
+                api.videoReviews?.pageUrl?.(org.id, review.id, review.coverVersion ?? review.version, 1, { w: 320 }) ??
+                api.artifacts.pictureUrl(org.id, review.cover, { size: "tile" })
+              }
+              alt=""
+              loading="lazy"
+              decoding="async"
+              draggable={false}
+            />
           ) : null
         ) : review.artifactId ? (
-          <video
-            src={`${api.artifacts.fileUrl(org.id, review.artifactId)}#t=0.5`}
-            preload="metadata"
-            muted
-            playsInline
+          // The video's first frame the server already cut (`thumb`), not a <video> reading the file to find one.
+          <img
+            src={api.artifacts.pictureUrl(org.id, review.artifactId, { size: "thumb" })}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onError={(e) => {
+              e.currentTarget.hidden = true;
+            }}
           />
         ) : null}
-        <span className="vr-card__play">
-          <Icon name={design ? "edit" : "play"} size={16} />
-        </span>
+        {!design && (
+          <span className="vr-card__play">
+            <Icon name="play" size={16} />
+          </span>
+        )}
       </span>
       <span className="vr-card__words">
         <span className="vr-card__kicker">{design ? w.design.card : w.card}</span>

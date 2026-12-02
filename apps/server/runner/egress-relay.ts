@@ -213,8 +213,9 @@ async function directDial(
  * programs and browsers are told to use `127.0.0.1:<port>` (HTTP CONNECT or SOCKS5, no authentication). While `lent()`,
  * a connection to port 80 or 443 asks the server for a lending computer (`dial`); anything else, nothing lent now, a
  * refusal or the server away, goes out this computer's own way, to public addresses only. After nothing lent or a
- * "doesn't borrow", it stays direct for `EGRESS_QUIET_MS` without asking. Only `notFound` (the lending computer found no
- * such site) fails the connection.
+ * "doesn't borrow", it stays direct for `EGRESS_QUIET_MS` without asking. `notFound` (the lending computer reached no
+ * such site) fails the connection only when this computer's own way doesn't reach it either; when it does, the lender
+ * is the one failing, and connections stay direct for `EGRESS_QUIET_MS` too.
  *
  * The workspace's fixed IP (docs/adr/doug-0075-ip-fixo.md) comes after a lent connection and before this computer's own
  * way: with `upstream()` set, a connection to port 80 or 443 nothing lent carries goes through that proxy, and back to
@@ -235,20 +236,31 @@ export async function startEgressProxy(
   const resolve = o.resolve ?? lookupAll;
   const fixedIp = fixedIpWay(o);
   let quietUntil = 0;
+  const own = async (target: Target): Promise<Opened> => {
+    // No person's internet now: the workspace's fixed IP when it has one (docs/adr/doug-0075-ip-fixo.md).
+    const tcp = await fixedIp(target);
+    if (tcp) return { tcp };
+    return directDial(target, resolve, o.connect ?? ((host, port) => tcpConnect({ host, port })));
+  };
   const open: Open = async (target) => {
     if (o.lent() && isEgressTarget(target) && now() >= quietUntil) {
       try {
         return { data: await o.dial(randomBytes(32).toString("base64url"), target) };
       } catch (error) {
         const code = (error as { closeCode?: number } | null)?.closeCode;
-        if (code === STREAM_CLOSE.notFound) throw error;
+        if (code === STREAM_CLOSE.notFound) {
+          // The lending computer reached nothing. A site that exists nowhere fails here too; one this computer
+          // reaches means the lender's own network is failing, so its agents stop waiting on it for a while
+          // instead of losing the internet with it (docs/adr/doug-0073-internet-emprestada.md, addendum 2026-11-30).
+          const opened = await own(target).catch(() => null);
+          if (!opened) throw error;
+          quietUntil = now() + EGRESS_QUIET_MS;
+          return opened;
+        }
         if (code !== STREAM_CLOSE.refused) quietUntil = now() + EGRESS_QUIET_MS;
       }
     }
-    // No person's internet now: the workspace's fixed IP when it has one (docs/adr/doug-0075-ip-fixo.md).
-    const tcp = await fixedIp(target);
-    if (tcp) return { tcp };
-    return directDial(target, resolve, o.connect ?? ((host, port) => tcpConnect({ host, port })));
+    return own(target);
   };
   const listen = (port: number) =>
     new Promise<Server>((done, fail) => {

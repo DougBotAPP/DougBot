@@ -99,9 +99,10 @@ export function SearchField({
           }}
           placeholder={placeholder ?? t("mobile.search.placeholder")}
           placeholderTextColor={colors.faint}
-          // The caret and the selection in the brand's lime (a deeper one on the light stage).
-          selectionColor={scheme === "dark" ? "#C5FF52" : "#3F8500"}
-          cursorColor={scheme === "dark" ? "#C5FF52" : "#3F8500"}
+          keyboardAppearance={scheme}
+          // The caret and the selection in the brand's lime (a deeper one on the light stage, AA).
+          selectionColor={scheme === "dark" ? "#C5FF52" : "#336B00"}
+          cursorColor={scheme === "dark" ? "#C5FF52" : "#336B00"}
           returnKeyType="search"
           autoCorrect={false}
           style={{ flex: 1, fontSize: systemText("body").fontSize, color: colors.ink, paddingVertical: 8 }}

@@ -5,6 +5,7 @@ import type { AppLocale } from "@dougbot/i18n/locale";
 import { runAuthority } from "./authority";
 import { getChannelCached } from "./context";
 import type { ContextDeps } from "./context/summaries";
+import { hasUnrecoveredFailure } from "./continuation";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { eligibleChannelAgents } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
@@ -22,11 +23,49 @@ import { ACTIVE_RUN_STATUSES, passedOnTo } from "./run-inbox";
 import { deliverNoticeToRun } from "./run-resume";
 import { type AgentRun, continuableEnd, isTerminal, personStopOf, replyThreadOf, runErrorDetail } from "./runs";
 import { runStretchOf } from "./stretch";
-import { ago, stepLine } from "./talker-snapshot";
 import { nameConversation } from "./thread-assess";
 import { maskCredentials } from "./tool-detail";
 
-const { agentQuestions, agentRunSteps, agentWorks, agentRuns, messages, threadFollows, users } = schema;
+const clipStep = (text: string, max = 300) => {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+
+const ago = (now: Date, at: Date) => {
+  const s = Math.max(0, Math.round((now.getTime() - at.getTime()) / 1000));
+  return s < 90 ? `${s}s ago` : `${Math.round(s / 60)} min ago`;
+};
+
+/** A run step as one line (null: nothing worth telling). */
+function stepLine(kind: string, data: Record<string, unknown>): string | null {
+  const name = typeof data.name === "string" ? data.name : "a tool";
+  switch (kind) {
+    case "model_call":
+      return typeof data.narration === "string" && data.narration ? `said: "${clipStep(data.narration, 300)}"` : null;
+    case "tool_call":
+      return `started tool ${name}`;
+    case "tool_result":
+      return `tool ${name} ${data.isError === true ? "failed" : "finished"}`;
+    case "message":
+      return "posted a message in the conversation";
+    case "approval":
+      return "asked for an approval";
+    case "error":
+      if (data.reason === "usage_wait")
+        return data.code === "budget" ? "ran out of its monthly budget" : "hit its plan's limit";
+      if (data.reason === "brain_stalled")
+        return data.resumed === true
+          ? "a step stopped responding on its computer and was started again from where it was"
+          : "a step stopped responding on its computer twice, so that work stopped";
+      return typeof data.reason === "string" ? `hit a problem: ${data.reason}` : "hit a problem";
+    case "context":
+      return Array.isArray(data.steeredMessageIds) ? "read new messages from people" : null;
+    default:
+      return null;
+  }
+}
+
+const { agentQuestions, agentRunSteps, agentWorks, agentRuns, issueActivity, messages, threadFollows, users } = schema;
 
 export type WorkRow = typeof agentWorks.$inferSelect;
 export type WorkPlanItem = schema.WorkPlanItem;
@@ -87,6 +126,62 @@ export const workTopic = (runId: string) => `run-work:${runId}`;
 /** Where a work's updates go: its anchor's own thread, or the thread the ask was in. */
 export const updatesThreadOf = (w: Pick<WorkRow, "ownThread" | "anchorMessageId" | "homeThreadId">) =>
   w.ownThread ? w.anchorMessageId : w.homeThreadId;
+
+/** Where a work was asked (`channelId` and `homeThreadId`), whether updates post there or in its anchor's thread. */
+export async function workHomeById(
+  db: Executor,
+  workId: string,
+): Promise<{ id: string; channelId: string; homeThreadId: string | null } | null> {
+  const [row] = await db
+    .select({ id: agentWorks.id, channelId: agentWorks.channelId, homeThreadId: agentWorks.homeThreadId })
+    .from(agentWorks)
+    .where(eq(agentWorks.id, workId));
+  return row ?? null;
+}
+
+/** Where a long work's human-facing cards go: the conversation it was asked in (ADR doug-0101), not its anchor's thread. */
+export async function workHomePlace(
+  db: Executor,
+  orgId: string,
+  runId: string,
+): Promise<{ workId: string; channelId: string; threadId: string | null; triggerMessageId: string } | null> {
+  const [row] = await db
+    .select({
+      workId: agentWorks.id,
+      channelId: agentWorks.channelId,
+      threadId: agentWorks.homeThreadId,
+      triggerMessageId: agentRuns.triggerMessageId,
+    })
+    .from(agentRuns)
+    .innerJoin(agentWorks, eq(agentWorks.id, agentRuns.workId))
+    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
+  return row ?? null;
+}
+
+/** Where a run's human-facing card or prompt lands: its long work's origin conversation when it has one, else `replyThreadOf`. */
+export async function personCardPlace(
+  db: Executor,
+  run: {
+    orgId: string;
+    id?: string | null;
+    runId?: string | null;
+    workId?: string | null;
+    channelId: string;
+    threadRootId: string;
+    triggerMessageId: string;
+  },
+): Promise<{ channelId: string; threadId: string | null }> {
+  if (run.workId) {
+    const home = await workHomeById(db, run.workId);
+    if (home) return { channelId: home.channelId, threadId: home.homeThreadId };
+  }
+  const runId = run.runId ?? run.id ?? null;
+  if (runId && run.workId === undefined) {
+    const home = await workHomePlace(db, run.orgId, runId);
+    if (home) return { channelId: home.channelId, threadId: home.threadId };
+  }
+  return { channelId: run.channelId, threadId: replyThreadOf(run) };
+}
 
 /** When an estimate of `n` minutes from `now` ends; null for no estimate (or one out of range). */
 const estimateEnd = (n: unknown, now: Date) =>
@@ -169,6 +264,8 @@ export interface WorkView {
   /** The right hand that made that stop at their word. */
   canceledByAgentId: string | null;
   errorCode: string | null;
+  /** True while paused after a computer drop and scheduled to resume automatically when it returns. */
+  retrying?: boolean;
 }
 
 /** Views of these works (by id), with their current runs' sub-states. */
@@ -189,6 +286,7 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
       error: agentRuns.error,
       waitingMachineId: agentRuns.waitingMachineId,
       code: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'code'`,
+      hasRecovery: sql<boolean>`coalesce((${agentRuns.transcript} ? 'workRecovery') or (${agentRuns.transcript}->'waitingForBrain'->>'code' = 'machine_dropped'), false)`,
       until: sql<
         string | null
       >`coalesce(${agentRuns.transcript}->'waitingForBrain'->>'resetsAt', ${agentRuns.transcript}->'waitingForBrain'->>'until')`,
@@ -322,6 +420,7 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
       canceledByUserId: stop?.userId ?? null,
       canceledByAgentId: stop?.agentId ?? null,
       errorCode: detail?.errorCode ?? (w.resultMessageId ? (reportCodes.get(w.resultMessageId) ?? null) : null),
+      ...(state === "waiting_computer" && run?.hasRecovery ? { retrying: true } : {}),
     });
   }
   return out;
@@ -375,6 +474,21 @@ export async function movableRun(db: Executor, run: RunLike): Promise<boolean> {
   if (run.background) return false;
   const channel = await getChannelCached(db as Database, run.orgId, run.channelId);
   if (!channel || (channel.kind !== "channel" && channel.kind !== "dm") || isAgentOnlyDm(channel)) return false;
+  const thread = replyThreadOf(run);
+  if (thread && (await missionOfThread(db, run.orgId, thread))) return false;
+  return (await runAuthority(db, run)).kind === "person";
+}
+
+/**
+ * Whether a run answers in a task's own conversation (ADR 0145) for a person: everyone who sees the task reads that
+ * room as it goes, so the line before slow work (`say_now`, ADR 0207) goes there too
+ * (docs/adr/doug-0107-portal-task-starts-producing.md). It never makes the run long work: the task is the work, and
+ * `movableRun` stays false there.
+ */
+export async function inTaskRoom(db: Executor, run: RunLike): Promise<boolean> {
+  if (run.background) return false;
+  const channel = await getChannelCached(db as Database, run.orgId, run.channelId);
+  if (channel?.kind !== "task") return false;
   const thread = replyThreadOf(run);
   if (thread && (await missionOfThread(db, run.orgId, thread))) return false;
   return (await runAuthority(db, run)).kind === "person";
@@ -604,11 +718,18 @@ async function workTitle(deps: { db: Database; context?: ContextDeps }, runId: s
 export const autoMovedText = (locale: AppLocale, minutes: number) =>
   serverText(locale, "chat.body.work_auto_moved", { minutes: String(minutes) });
 
-/** The update the server posts for a silent work (stored as the fallback; the apps word `work_auto_update`). */
-export const autoUpdateText = (locale: AppLocale, minutes: number) =>
-  serverText(locale, "work.autoUpdate", {
+/** The update the server writes for a silent work (stored on the work's card and its task's history). */
+export const autoUpdateText = (locale: AppLocale, minutes: number, line?: { kind: string; subject: string } | null) => {
+  const head = serverText(locale, "work.autoUpdate", {
     duration: serverText(locale, "work.duration.minutes", { count: String(minutes) }),
   });
+  if (!line?.kind) return head;
+  const key = `presence.agent.${line.kind}`;
+  const now = serverText(locale, key, { subject: line.subject });
+  if (!now || now === key) return head;
+  const lower = now[0] ? `${now[0].toLowerCase()}${now.slice(1)}` : now;
+  return `${head} ${serverText(locale, "work.autoUpdateNow", { now: lower })}`;
+};
 
 async function scheduleCheckIn(tx: Executor, work: Pick<WorkRow, "id" | "orgId" | "updateSeq" | "nextUpdateAt">) {
   if (!work.nextUpdateAt) return;
@@ -632,11 +753,13 @@ export async function workOfRun(db: Executor, runId: string): Promise<WorkRow | 
   return row?.work ?? null;
 }
 
-export type UpdateOutcome = { ok: true; message: Message; work: WorkRow } | { ok: false; reason: string };
+export type UpdateOutcome = { ok: true; work: WorkRow } | { ok: false; reason: string };
 
 /**
- * `post_update` (§3): one plain line in the work's thread, at least 5 min after the last unless `important` (then a
- * minute), with the next promise clamped to 5–20 min. Moves the card's plan and activity too.
+ * `post_update` (ADR 0121 §3, addendum 2026-11-29): updates the work's live card in the conversation where the person
+ * asked (via `agent.work`) and records the update in the linked task's history (`work_update`), without posting a
+ * separate reply in the task's thread. At least 5 min after the last unless `important` (then a minute), with the
+ * next promise clamped to 5–20 min.
  */
 export async function postWorkUpdate(
   deps: { db: Database; pubsub?: PubSub },
@@ -671,18 +794,8 @@ export async function postWorkUpdate(
         reason: `Too soon; your last update was ${Math.floor(since / 60_000)} min ago. Keep working; the next is due at ${due.toISOString().slice(11, 16)} UTC.`,
       };
     }
-    const [run] = await tx.select().from(agentRuns).where(eq(agentRuns.id, runId));
-    if (!run) return { ok: false as const, reason: "This work ended." };
     const seq = locked.updateSeq + 1;
     const next = clampNext(input.nextUpdateMin);
-    const message = await insertMessage(tx, {
-      orgId: locked.orgId,
-      channelId: locked.channelId,
-      threadId: updatesThreadOf(locked),
-      author: { type: "agent", agentId: locked.agentId, runId, hop: run.hop },
-      body: text,
-      meta: { workUpdate: { id: locked.id, seq } },
-    });
     const [updated] = await tx
       .update(agentWorks)
       .set({
@@ -698,10 +811,9 @@ export async function postWorkUpdate(
       .returning();
     if (!updated) return { ok: false as const, reason: "Another update just landed: keep working." };
     await scheduleCheckIn(tx, updated);
-    return { ok: true as const, message, work: updated };
+    return { ok: true as const, work: updated };
   });
   if (!out.ok) return out;
-  if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(out.message));
   if (out.work.issueId)
     await setWorkIssueState(deps, out.work, { update: text, plan: Boolean(input.plan) }).catch(() => null);
   await announceWork(deps.pubsub, deps.db, out.work.orgId, out.work.id);
@@ -775,6 +887,7 @@ async function postFallbackUpdate(deps: { db: Database; pubsub?: PubSub }, work:
   const line = agent?.runId === run.id && agent.kind ? { kind: agent.kind, subject: agent.subject ?? "" } : null;
   const minutes = Math.max(1, Math.round((now.getTime() - work.startedAt.getTime()) / 60_000));
   const locale = await lineLocale(deps.db, work.orgId, work.requestedByUserId, run.id);
+  const text = autoUpdateText(locale, minutes, line);
   const posted = await deps.db.transaction(async (tx) => {
     const seq = work.updateSeq + 1;
     const [updated] = await tx
@@ -782,38 +895,18 @@ async function postFallbackUpdate(deps: { db: Database; pubsub?: PubSub }, work:
       .set({
         updateSeq: seq,
         lastUpdateAt: now,
-        lastUpdateText: autoUpdateText(locale, minutes),
+        lastUpdateText: text,
         nextUpdateAt: new Date(now.getTime() + WORK_LIMITS.nextDefault * 60_000),
         updatedAt: now,
       })
       .where(and(eq(agentWorks.id, work.id), eq(agentWorks.updateSeq, work.updateSeq), eq(agentWorks.status, "live")))
       .returning();
     if (!updated) return null;
-    const message = await insertMessage(tx, {
-      orgId: work.orgId,
-      channelId: work.channelId,
-      threadId: updatesThreadOf(work),
-      author: { type: "agent", agentId: work.agentId, runId: run.id, hop: run.hop },
-      body: autoUpdateText(locale, minutes),
-      meta: {
-        workUpdate: {
-          id: work.id,
-          seq,
-          auto: true,
-          minutes,
-          ...(line ? { kind: line.kind, subject: line.subject } : {}),
-        },
-        bodyCode: "work_auto_update",
-        bodyParams: { minutes: String(minutes), ...(line ? { kind: line.kind, subject: line.subject } : {}) },
-      },
-    });
     await scheduleCheckIn(tx, updated);
-    return { message, work: updated };
+    return updated;
   });
   if (!posted) return false;
-  if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(posted.message));
-  if (posted.work.issueId)
-    await setWorkIssueState(deps, posted.work, { update: posted.work.lastUpdateText ?? "" }).catch(() => null);
+  if (posted.issueId) await setWorkIssueState(deps, posted, { update: posted.lastUpdateText ?? "" }).catch(() => null);
   await announceWork(deps.pubsub, deps.db, work.orgId, work.id);
   return true;
 }
@@ -883,7 +976,27 @@ export async function endWork(
       : [];
     const posted = reply?.meta.workEnd as { id?: unknown; status?: unknown } | undefined;
     const report = posted?.id === run.workId ? reply : undefined;
-    const status = report && runStatus === "done" && posted?.status === "failed" ? "failed" : runStatus;
+    // Belt-and-suspenders: a run that ended `done` with no reply/result after unrecovered errors must NEVER close its
+    // background work as `done` ("Concluído") (ADR 0121 addendum 2026-11-30).
+    let emptyAfterFailure = false;
+    if (!report && runStatus === "done") {
+      const tr = run.transcript as { interruptedTurn?: unknown; lastBrainError?: unknown } | null;
+      if (tr?.interruptedTurn || tr?.lastBrainError) {
+        emptyAfterFailure = true;
+      } else {
+        const recentSteps = (
+          await tx
+            .select({ kind: agentRunSteps.kind, data: agentRunSteps.data })
+            .from(agentRunSteps)
+            .where(eq(agentRunSteps.runId, run.id))
+            .orderBy(desc(agentRunSteps.seq))
+            .limit(25)
+        ).reverse();
+        emptyAfterFailure = hasUnrecoveredFailure(recentSteps);
+      }
+    }
+    const status =
+      (report && runStatus === "done" && posted?.status === "failed") || emptyAfterFailure ? "failed" : runStatus;
     const [work] = await tx
       .update(agentWorks)
       .set({ status, finishedAt: now, nextUpdateAt: null, updatedAt: now })
@@ -893,7 +1006,10 @@ export async function endWork(
     let resultId = report?.id ?? null;
     let end: Message | null = null;
     if (!resultId) {
-      const detail = status === "failed" ? runErrorDetail(run.error) : null;
+      const detail =
+        status === "failed"
+          ? (runErrorDetail(run.error) ?? (emptyAfterFailure ? { errorCode: "run.brain_interrupted" } : null))
+          : null;
       const minutes = Math.max(1, Math.round((now.getTime() - work.startedAt.getTime()) / 60_000));
       const stop = personStopOf(run.error);
       const byUserId = stop?.userId ?? null;
@@ -1332,20 +1448,22 @@ export async function workBrief(db: Executor, run: Pick<AgentRun, "orgId" | "age
       const plan = w.plan.length
         ? ` Plan: ${w.plan.map((p) => `[${p.state === "done" ? "x" : p.state === "doing" ? "~" : " "}] ${p.text}`).join("; ")}.`
         : "";
-      const [updates, steps] = await Promise.all([
-        db
-          .select({ body: messages.body })
-          .from(messages)
-          .where(
-            and(
-              eq(messages.orgId, w.orgId),
-              eq(messages.channelId, w.channelId),
-              gte(messages.createdAt, w.startedAt),
-              sql`${messages.meta}->'workUpdate'->>'id' = ${w.id}`,
-            ),
-          )
-          .orderBy(desc(messages.createdAt))
-          .limit(BRIEF_UPDATES),
+      const [activityUpdates, steps] = await Promise.all([
+        w.issueId
+          ? db
+              .select({ body: issueActivity.text })
+              .from(issueActivity)
+              .where(
+                and(
+                  eq(issueActivity.orgId, w.orgId),
+                  eq(issueActivity.issueId, w.issueId),
+                  eq(issueActivity.event, "work_update"),
+                  sql`${issueActivity.data}->>'workId' = ${w.id}`,
+                ),
+              )
+              .orderBy(desc(issueActivity.createdAt))
+              .limit(BRIEF_UPDATES)
+          : Promise.resolve([]),
         db
           .select({ kind: agentRunSteps.kind, data: agentRunSteps.data, createdAt: agentRunSteps.createdAt })
           .from(agentRunSteps)
@@ -1354,6 +1472,25 @@ export async function workBrief(db: Executor, run: Pick<AgentRun, "orgId" | "age
           .orderBy(desc(agentRunSteps.createdAt))
           .limit(BRIEF_STEPS),
       ]);
+      // Updates live in the task's history (and on the work row); fall back to legacy thread replies if any.
+      const updates =
+        activityUpdates.length > 0
+          ? activityUpdates
+          : w.lastUpdateText && w.updateSeq > 0
+            ? [{ body: w.lastUpdateText }]
+            : await db
+                .select({ body: messages.body })
+                .from(messages)
+                .where(
+                  and(
+                    eq(messages.orgId, w.orgId),
+                    eq(messages.channelId, w.channelId),
+                    gte(messages.createdAt, w.startedAt),
+                    sql`${messages.meta}->'workUpdate'->>'id' = ${w.id}`,
+                  ),
+                )
+                .orderBy(desc(messages.createdAt))
+                .limit(BRIEF_UPDATES);
       const told = updates.length
         ? ` Updates so far: ${updates
             .reverse()

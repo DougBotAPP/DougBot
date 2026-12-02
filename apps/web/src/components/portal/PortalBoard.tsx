@@ -10,7 +10,6 @@ import {
   PORTAL_BOARD_COLUMNS,
   PORTAL_STATUS_LOOK,
   portalErrorText,
-  portalLink,
   portalMovedAcross,
   portalScheduling,
   portalWhen,
@@ -46,6 +45,8 @@ import {
 import { useCopyCardLink } from "./card-link";
 import { ItemDialog } from "./ItemDialog";
 import { COLUMN_ICON } from "./PortalOverview";
+import { PostHistoryDialog } from "./PostHistoryDialog";
+import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
 import { ScheduleDialog } from "./ScheduleDialog";
 import { StageChip } from "./stage";
 
@@ -75,15 +76,19 @@ export function PortalBoard({
   changes,
   onOpen,
   onSend,
+  clientLinks,
 }: {
   board: Board;
   changes: boolean;
   /** A team card pressed: it opens in the card's dialog. */
   onOpen: (cardId: string) => void;
   onSend: (card: PortalCard) => void;
+  clientLinks?: Record<string, string>;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const fallbackLinks = usePortalClientLinks();
+  const links = clientLinks ?? fallbackLinks;
   const toast = useToast();
   const helpId = useId();
   const move = useMovePortalCardState(org.id, board.client);
@@ -93,6 +98,7 @@ export function PortalBoard({
   const [deletingItem, setDeletingItem] = useState<PortalItem | null>(null);
   const [scheduling, setScheduling] = useState<PortalItem | null>(null);
   const [approving, setApproving] = useState<PortalItem | null>(null);
+  const [historyOf, setHistoryOf] = useState<PortalItem | null>(null);
   // Approving in the client's place is an administrator's last resort (ADR 9001 §19).
   const approves = can(org, "administrator");
   const moveTo = (card: PortalCard, state: PortalCardState) =>
@@ -204,6 +210,7 @@ export function PortalBoard({
                     <PostCard
                       key={item.id}
                       item={item}
+                      link={resolvePortalLink(item.link, { orgId: org.id, client: item.client, links })}
                       onEdit={changes ? () => setEditingItem(item) : undefined}
                       // A post can leave the portal until it is released for publication: after that it is the
                       // publishing service's, and the portal refuses.
@@ -214,6 +221,7 @@ export function PortalBoard({
                         changes && column === "approved" && !item.released ? () => setScheduling(item) : undefined
                       }
                       onApprove={approves && column === "approval" ? () => setApproving(item) : undefined}
+                      onHistory={() => setHistoryOf(item)}
                     />
                   ))
                 ) : (
@@ -227,6 +235,7 @@ export function PortalBoard({
       <ItemDialog item={editingItem} onClose={() => setEditingItem(null)} />
       <ScheduleDialog item={scheduling} onClose={() => setScheduling(null)} />
       <ApproveForClientDialog item={approving} onClose={() => setApproving(null)} />
+      <PostHistoryDialog item={historyOf} onClose={() => setHistoryOf(null)} />
       <DeleteCardDialog card={deleting} onClose={() => setDeleting(null)} />
       <DeletePostDialog item={deletingItem} onClose={() => setDeletingItem(null)} />
     </div>
@@ -354,12 +363,16 @@ function TeamCard({
  */
 function PostCard({
   item,
+  link,
   onEdit,
   onDelete,
   onSchedule,
   onApprove,
+  onHistory,
 }: {
   item: PortalItem;
+  link: string | null;
+  onHistory: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
   onSchedule?: () => void;
@@ -368,7 +381,6 @@ function PostCard({
   const { t, i18n } = useTranslation();
   const look = PORTAL_STATUS_LOOK[item.status];
   const when = portalWhen(i18n.language, item.scheduledFor);
-  const link = portalLink(item.link);
   const facts: LineFact[] = [
     ...(when ? [{ key: "date", icon: "calendar" as const, text: when }] : []),
     ...(item.editor ? [{ key: "editor", icon: "person" as const, text: item.editor }] : []),
@@ -426,12 +438,22 @@ function PostCard({
           {item.lastNote.text}
         </p>
       )}
-      {link && (
-        <a className="ac-link small portal-card__link" href={link} target="_blank" rel="noopener noreferrer">
-          {t("portal.openAtPortal")}
-          <Icon name="external" size={14} />
-        </a>
-      )}
+      <div className="portal-card__links">
+        <button
+          type="button"
+          className="ac-link small portal-card__link"
+          aria-label={`${t("portal.history.open")}: ${item.title}`}
+          onClick={onHistory}
+        >
+          {t("portal.history.open")}
+        </button>
+        {link && (
+          <a className="ac-link small portal-card__link" href={link} target="_blank" rel="noopener noreferrer">
+            {t("portal.openAtPortal")}
+            <Icon name="external" size={14} />
+          </a>
+        )}
+      </div>
       {onSchedule && (
         <Button size="sm" variant="primary" icon="calendar" block onClick={onSchedule}>
           {t("portal.schedule.action")}

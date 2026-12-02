@@ -367,3 +367,21 @@ person sees and stops the whole tree.
 someone who manages the agent; the agent needs a computer brain (Claude Code, Codex, OpenCode or the Antigravity CLI)
 on a connected computer. The interrupt and the skills need runner protocol 68; an older runner runs the rest.
 `{ "on": false }` puts the agent back on the default path: the bindings stay and are simply not read.
+
+## Addendum 2026-11-30: the network up front
+
+`run_code`, `web_search` and `web_fetch` join `DIRECT_TOOLS`. Antigravity's and Codex's own terminal runs in a sandbox
+with no network, and their notes send the model to `run_code` by name (`AGY_SANDBOX_NOTE`); behind `tool_call` the
+model never saw it and answered "no network" on a plain download. Measured on production the same day, the same three
+checkable tasks (code, a download, a workspace task) on four agents, each in a new session: an Antigravity agent failed
+the download with the switch on and the tool behind the catalog.
+
+## Addendum 2026-12-01: delivering files, as the lab does
+
+`upload_file` joins `DIRECT_TOOLS`, and every CLI session's lean system carries `DELIVERY_RULE` ("# Delivering files",
+kept among the first sections): a file the agent makes on its computer reaches the person only when it is attached, never
+as a path or as its content pasted in the reply. The lab has the same rule in its developer instructions, with its
+attach tool listed directly. Measured on production and the lab the same day with Gemini 4 Hydrogen (high), the same
+five long tasks in two rounds, each in a new session, and two blind judges: the scores matched on four tasks, but on the
+script task production's agent wrote and tested the script in its own terminal, then pasted the code and named a path
+in its folder (6.5 against the lab's 8.8), with `upload_file` behind `tool_call` and no rule asking for it.

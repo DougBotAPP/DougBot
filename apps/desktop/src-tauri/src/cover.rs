@@ -28,7 +28,7 @@ pub const LABEL: &str = "main-cover";
 /// sends him flying into his place (`FADE_LONG`).
 pub const OPENING: Duration = Duration::from_millis(600);
 /// The cover fades out (`WALK.exit`) before it is hidden.
-const FADE: Duration = Duration::from_millis(240);
+const FADE: Duration = Duration::from_millis(260);
 /// Its way out when the Doug may still be walking (the opening, a workspace switch): he flies into his place first
 /// (`WALK.fly` + `WALK.exit` in packages/ui motion/doug-walk.ts, docs/adr/doug-0060-animations.md addendum 2026-11-29).
 const FADE_LONG: Duration = Duration::from_millis(600);
@@ -74,30 +74,35 @@ fn window_points(window: &tauri::Window) -> tauri::Result<LogicalSize<f64>> {
     Ok(window.inner_size()?.to_logical(window.scale_factor()?))
 }
 
+fn attach_webview(app: &AppHandle, window: &tauri::Window) -> tauri::Result<()> {
+    let size = window_points(window)?;
+    // The person's own theme when the site told it, else the system's: the ground before the cover paints, and
+    // the cover page's colors (set before its first paint).
+    let theme = saved_theme(app).or_else(|| window.theme().ok());
+    let ground = theme.map(main_window::backdrop).unwrap_or(SKY);
+    let mut cover = WebviewBuilder::new(LABEL, WebviewUrl::App("cover.html".into()))
+        // Transparent only where the site shows through it as it fades: a transparent WebView2 shows black, not
+        // the web view under it, and drops the color.
+        .transparent(!cfg!(target_os = "windows"))
+        .background_color(ground)
+        // A drop belongs to the site under it, never to the cover (main_window.rs disables the site's own).
+        .disable_drag_drop_handler()
+        .auto_resize();
+    // An init script can run before `<html>` exists (WebView2 does): set it now when it does, else as soon as the
+    // document is parsed.
+    if let Some(name) = saved_theme(app).map(theme_name) {
+        cover = cover.initialization_script(&format!(
+            "(() => {{ const set = () => document.documentElement && document.documentElement.setAttribute(\"data-theme\", \"{name}\"); if (document.documentElement) set(); else document.addEventListener(\"DOMContentLoaded\", set, {{ once: true }}); }})();"
+        ));
+    }
+    window.add_child(cover, LogicalPosition::new(0.0, 0.0), size)?;
+    Ok(())
+}
+
 /// Adds the cover to the freshly made main window, showing (the splash).
 pub fn attach(app: &AppHandle, window: &tauri::Window) -> tauri::Result<()> {
     if OVER_THE_SITE {
-        let size = window_points(window)?;
-        // The person's own theme when the site told it, else the system's: the ground before the cover paints, and
-        // the cover page's colors (set before its first paint).
-        let theme = saved_theme(app).or_else(|| window.theme().ok());
-        let ground = theme.map(main_window::backdrop).unwrap_or(SKY);
-        let mut cover = WebviewBuilder::new(LABEL, WebviewUrl::App("cover.html".into()))
-            // Transparent only where the site shows through it as it fades: a transparent WebView2 shows black, not
-            // the web view under it, and drops the color.
-            .transparent(!cfg!(target_os = "windows"))
-            .background_color(ground)
-            // A drop belongs to the site under it, never to the cover (main_window.rs disables the site's own).
-            .disable_drag_drop_handler()
-            .auto_resize();
-        // An init script can run before `<html>` exists (WebView2 does): set it now when it does, else as soon as the
-        // document is parsed.
-        if let Some(name) = saved_theme(app).map(theme_name) {
-            cover = cover.initialization_script(&format!(
-                "(() => {{ const set = () => document.documentElement && document.documentElement.setAttribute(\"data-theme\", \"{name}\"); if (document.documentElement) set(); else document.addEventListener(\"DOMContentLoaded\", set, {{ once: true }}); }})();"
-            ));
-        }
-        window.add_child(cover, LogicalPosition::new(0.0, 0.0), size)?;
+        attach_webview(app, window)?;
     }
     let mut shown = lock(app);
     shown.since = Some((Instant::now(), OPENING));
@@ -136,7 +141,15 @@ pub fn show(app: &AppHandle, min: Duration) {
         }
         (was_shown, note)
     };
-    let Some(cover) = app.get_webview(LABEL) else { return };
+    let cover = match app.get_webview(LABEL) {
+        Some(existing) => Some(existing),
+        None if OVER_THE_SITE => app.get_window(main_window::LABEL).and_then(|window| {
+            let _ = attach_webview(app, &window);
+            app.get_webview(LABEL)
+        }),
+        None => None,
+    };
+    let Some(cover) = cover else { return };
     if !was_shown {
         // The words as JSON: data for the cover's page, never script.
         let words = note.map(|n| n.to_string()).unwrap_or_else(|| "null".into());
@@ -161,7 +174,7 @@ fn window_is_key(app: &AppHandle) -> bool {
         .unwrap_or(false)
 }
 
-/// The site painted: the cover fades and steps aside (after its minimum, when it has one).
+/// The site painted: the cover fades and destroys its child webview to reclaim web process memory.
 pub fn hide(app: &AppHandle) {
     let (wait, generation, fade) = {
         let shown = lock(app);
@@ -190,10 +203,9 @@ pub fn hide(app: &AppHandle) {
         }
         let Some(cover) = cover else { return };
         let _ = cover.hide();
-        // Hidden, it still sits over the site, and macOS hands a drag to the view on top, hidden or not: files
-        // dragged into a conversation (from Finder, a screenshot's thumbnail) went to the cover and were lost. With
-        // no size it is under nothing; `show` gives it the window's size again.
         let _ = cover.set_size(LogicalSize::new(0.0, 0.0));
+        // Close the child webview so its WKWebView process memory is reclaimed until the next full reload (`show`).
+        let _ = cover.close();
         // Hiding a web view lays the window out anew, the buttons back at the title bar's top.
         main_window::keep_lights(&app);
         if window_is_key(&app) {
@@ -329,7 +341,7 @@ fn pending_path(app: &AppHandle) -> Option<PathBuf> {
 pub fn opening(app: &AppHandle) {
     let Some(path) = pending_path(app) else { return };
     if path.exists() {
-        note(app, "the last opening never painted: clearing the web cache");
+        log_line(app, "the last opening never painted: clearing the web cache");
         let handle = app.clone();
         clear_http_cache(app, move || load_again(&handle));
     }
@@ -347,7 +359,7 @@ fn load_again(app: &AppHandle) {
 }
 
 /// One line in the window's log: what the cover did to bring a stuck page back, to learn why it got stuck.
-fn note(app: &AppHandle, what: &str) {
+fn log_line(app: &AppHandle, what: &str) {
     let Ok(dir) = app.path().app_log_dir() else { return };
     let _ = std::fs::create_dir_all(&dir);
     let at = std::time::SystemTime::now()
@@ -418,7 +430,7 @@ pub fn cover_retry(
     let site = main_window::site(&app).ok_or("no server chosen")?;
     if let Some(why) = why.as_deref().filter(|w| w.len() <= 80) {
         let how = if fresh == Some(true) { " with the web cache cleared" } else { "" };
-        note(&app, &format!("{why}: loading again{how}"));
+        log_line(&app, &format!("{why}: loading again{how}"));
     }
     if fresh == Some(true) {
         let handle = app.clone();
@@ -467,7 +479,7 @@ pub fn cover_hide(app: AppHandle, webview: tauri::Webview) -> Result<(), String>
     if webview.label() != LABEL {
         return Err("only the cover asks this".into());
     }
-    note(&app, "the page never painted: shown as it is, by hand");
+    log_line(&app, "the page never painted: shown as it is, by hand");
     hide(&app);
     Ok(())
 }

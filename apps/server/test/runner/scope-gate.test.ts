@@ -1,14 +1,23 @@
 import { afterEach, expect, test } from "bun:test";
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Writable } from "node:stream";
+import { endProcessGroupOnExit } from "../../runner/process-group";
 import { spawnGated } from "../../runner/scope-gate";
 import { removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
-afterEach(() => removeDirs(dirs));
+const cleanupPids: number[] = [];
+afterEach(() => {
+  for (const pid of cleanupPids.splice(0)) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {}
+  }
+  removeDirs(dirs);
+});
 
 const posix = process.platform !== "win32";
 
@@ -136,3 +145,43 @@ test("a program that can't run fails as it would have, and isn't held", async ()
   expect(gated.error?.message).toBe(plain.error?.message);
   expect(asked).toBe(false);
 });
+
+test.if(posix)(
+  "after exec through the gate, PGID equals child.pid and endProcessGroupOnExit reaps a SIGTERM-ignoring MCP child",
+  async () => {
+    const dir = tempDir("gate-");
+    dirs.push(dir);
+    const mcp = path.join(dir, "mcp.mjs");
+    writeFileSync(
+      mcp,
+      'process.on("SIGTERM", () => {}); process.stdout.write("mcp:" + process.pid + "\\n"); setInterval(() => {}, 10_000);\n',
+    );
+    const cli = path.join(dir, "cli");
+    writeFileSync(
+      cli,
+      `#!/bin/sh\n"${process.execPath}" "${mcp}" &\nread -r line\necho "pgid:$(ps -o pgid= -p $$ | tr -d ' ')"\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    const child = spawnGated("cli", cli, [], { stdio: ["pipe", "pipe", "ignore"], detached: true }, async () => {});
+    endProcessGroupOnExit(child, { graceMs: 150 });
+    const out = watch(child);
+    await waitFor(() => out.text.includes("mcp:"));
+    const mcpPid = Number(/mcp:(\d+)/.exec(out.text)?.[1]);
+    expect(mcpPid).toBeGreaterThan(1);
+    cleanupPids.push(mcpPid);
+    const mcpPgid = Number(spawnSync("ps", ["-o", "pgid=", "-p", String(mcpPid)], { encoding: "utf8" }).stdout.trim());
+    expect(mcpPgid).toBe(child.pid ?? -1);
+    child.stdin?.end("go\n");
+    await waitFor(() => out.code !== undefined);
+    expect(out.code).toBe(0);
+    expect(out.text).toContain(`pgid:${child.pid}`);
+    await waitFor(() => {
+      try {
+        process.kill(mcpPid, 0);
+        return false;
+      } catch {
+        return true;
+      }
+    }, 2000);
+  },
+);

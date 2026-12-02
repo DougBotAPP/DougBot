@@ -8,6 +8,7 @@ import {
   type BrainPlan,
   type BrainTurn,
   clearPlanLimits,
+  clearProviderFailures,
   createAgent,
   createJobHandlers,
   createRoutine,
@@ -35,6 +36,7 @@ import { pairMachine } from "./machine-fixtures";
 let f: Fixture;
 afterEach(() => {
   clearPlanLimits();
+  clearProviderFailures();
   const fx: Fixture | undefined = f;
   f = undefined as unknown as Fixture;
   return fx?.close();
@@ -393,29 +395,47 @@ test("a provider failure on the turn never moves: the run fails on its own accou
   expect(moveOf((await runs(fx))[0])).toBeUndefined();
 });
 
+// Provider outages and expired sign-ins fail over to another eligible account (ADR doug-0094);
+// only a dropped computer (`machine_offline`) waits on its own account.
 for (const [cause, failure] of [
   ["an outage that may pass", { code: "claude_failed", message: "Overloaded", retryable: true }],
   ["a sign-in that ended", { code: "not_logged_in", message: "Please run /login", retryable: false }],
-  ["its computer dropping", { code: "machine_offline", message: "The computer is offline.", retryable: true }],
 ] as const) {
-  test(`${cause}, found on the turn, never moves the run, though another account of its owner has room`, async () => {
+  test(`${cause}, found on the turn, fails over to the owner's next account (ADR doug-0094)`, async () => {
     const { fx, account } = await world();
-    // Both have answered before: a sign-in that never worked ends at once on its own.
     await fx.db
       .update(schema.machineAccounts)
       .set({ lastSuccessAt: new Date() })
       .where(eq(schema.machineAccounts.id, OWN1));
     await account(OWN2, fx.owner.id, { lastSuccessAt: new Date() });
-    const { brain, seen } = scripted(() => [{ type: "error", ...failure }]);
+    const { brain, seen } = scripted((n) => (n === 0 ? [{ type: "error", ...failure }] : answers));
     await ask(fx);
-    await drainOutbox(fx.db, handlersWith(fx, brain)).catch(() => {});
-    expect(seen.length).toBeGreaterThan(0);
-    expect(seen.filter((t) => t.account?.id !== OWN1)).toEqual([]);
+    await drainOutbox(fx.db, handlersWith(fx, brain));
+    expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN2]);
     const [run] = await runs(fx);
-    expect(moveOf(run)).toBeUndefined();
-    expect(await notes(fx, "plan_account_moved")).toHaveLength(0);
+    expect(run?.status).toBe("done");
+    expect(moveOf(run)).toMatchObject({ from: OWN1, to: OWN2 });
   });
 }
+
+test("its computer dropping, found on the turn, never moves the run, though another account of its owner has room", async () => {
+  const { fx, account } = await world();
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({ lastSuccessAt: new Date() })
+    .where(eq(schema.machineAccounts.id, OWN1));
+  await account(OWN2, fx.owner.id, { lastSuccessAt: new Date() });
+  const { brain, seen } = scripted(() => [
+    { type: "error", code: "machine_offline", message: "The computer is offline.", retryable: true },
+  ]);
+  await ask(fx);
+  await drainOutbox(fx.db, handlersWith(fx, brain)).catch(() => {});
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.filter((t) => t.account?.id !== OWN1)).toEqual([]);
+  const [run] = await runs(fx);
+  expect(moveOf(run)).toBeUndefined();
+  expect(await notes(fx, "plan_account_moved")).toHaveLength(0);
+});
 
 test("a turn the plan cut after it worked goes on with the next account at once, told what it already did (ADR doug-0003)", async () => {
   const { fx, account } = await world();

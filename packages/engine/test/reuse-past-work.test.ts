@@ -141,9 +141,12 @@ describe("agents reuse past work", () => {
     expect(first).toContain("- NORTHWIND_API_KEY: an environment variable in your commands");
     expect(first).toContain("- NPM_TOKEN: the file .npmrc");
     expect(first).not.toContain("OLD_TOKEN");
-    // The prompt says to look for past work first and to save what took figuring out.
-    expect(first).toContain("Before a task, look for how it was done before");
+    // The prompt says to save what took figuring out and reuse it; `search_context` tells it to look first (ADR doug-0098).
     expect(first).toContain("save how you did it with `save_how_to`");
+    expect(first).toContain("Next time, find it there and reuse it.");
+    expect(f.provider.calls.at(-1)?.request.tools?.find((t) => t.name === "search_context")?.description).toContain(
+      "before a task you or a teammate may have done before",
+    );
 
     // search_context finds the earlier calls themselves (in #general, searched from #ops), with how each ended.
     const search = (await f.db.select().from(schema.agentRunSteps))

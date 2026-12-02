@@ -18,14 +18,14 @@ import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import type { Judge } from "./judge";
 import { MAX_MESSAGE_LENGTH, type MessageView, postPersonMessage } from "./messages";
+import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } from "./no-ask";
 import type { Notice } from "./notices";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
 import { deliverNoticeToRun } from "./run-resume";
-import { replyThreadOf } from "./runs";
-import type { Talker } from "./talker";
 import { listsEveryTool } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { personCardPlace } from "./works";
 
 const { agentRuns, agents, artifacts, channelMembers, channels, choiceAnswers, messages, pollVotes, polls, users } =
   schema;
@@ -106,13 +106,16 @@ const failed = (error: unknown): ToolOutput => ({
   content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
   isError: true,
 });
-const actorOf = (ctx: ToolContext) => ({
-  type: "agent" as const,
-  agentId: ctx.agentId,
-  channelId: ctx.channelId,
-  threadId: replyThreadOf(ctx),
-  runId: ctx.runId,
-});
+const actorOf = async (ctx: ToolContext, db: Database) => {
+  const place = await personCardPlace(db, ctx);
+  return {
+    type: "agent" as const,
+    agentId: ctx.agentId,
+    channelId: place.channelId,
+    threadId: place.threadId,
+    runId: ctx.runId,
+  };
+};
 
 export interface PollVote {
   userId: string;
@@ -259,7 +262,7 @@ export async function closePoll(deps: ArtifactDeps, orgId: string, artifactId: s
   return poll;
 }
 
-type ReplyDeps = ArtifactDeps & { pubsub: PubSub; judge?: Judge; talker?: Talker };
+type ReplyDeps = ArtifactDeps & { pubsub: PubSub; judge?: Judge };
 
 /**
  * What a person sent back from a block: their own message to the agent that made it, in the block's place. The apps
@@ -455,7 +458,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
     name: SHOW_BLOCK_TOOL,
     // The manual comes on first use (a call without html), not in every request (token-trim B2).
     description:
-      "Show a live block in your reply: a small interactive thing the person uses now (a what-if simulator, options to see side by side, a filterable view, a short form); what they pick comes back to you. Use it on your own whenever using something beats reading about it; nobody needs to ask for one, and it needs no approval: the app draws it from your description and it can't reach anything. Reports and documents are files; a question with plain choices is ask_choices. Call it first with only `title` to get the manual (the parts and formulas a block is described with), then with `spec`. To change a block you showed, send its block_id.",
+      "Show a live block in your reply: a small interactive thing the person uses now (a what-if simulator, options to see side by side, a filterable view, a short form); what they pick comes back to you. Use it on your own whenever using something beats reading about it; nobody needs to ask for one, and it needs no approval: the app draws it from your description and it can't reach anything. Plain numbers stay a table or a chart, reports and documents stay files, and a question with plain choices is ask_choices. Call it first with only `title` to get the manual (the parts and formulas a block is described with), then with `spec`. To change a block you showed, send its block_id.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -479,7 +482,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
       const hasSpec = spec !== undefined && spec !== null;
       if (!hasSpec && !html.trim()) return { content: BLOCK_MANUAL };
       try {
-        const actor = actorOf(ctx);
+        const actor = await actorOf(ctx, deps.db);
         const title = str(input.title);
         const subtitle = str(input.subtitle).trim() || undefined;
         const blockId = str(input.block_id);
@@ -531,7 +534,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
         const hours = typeof input.closes_in_hours === "number" ? input.closes_in_hours : DEFAULT_POLL_HOURS;
         const closesAt = new Date(Date.now() + Math.min(MAX_POLL_HOURS, Math.max(1, hours)) * 3600_000);
         const question = str(input.question);
-        const a = await createConversationArtifact(deps, actorOf(ctx), ctx.orgId, {
+        const a = await createConversationArtifact(deps, await actorOf(ctx, deps.db), ctx.orgId, {
           title: question,
           content: {
             kind: "poll",
@@ -603,9 +606,21 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
     describe: (input) => ({ title: `Ask: ${cutText(str(input.title), 60)}` }),
     async execute(input, ctx) {
       try {
-        const a = await createConversationArtifact(deps, actorOf(ctx), ctx.orgId, {
+        const questions = (input.questions as ChoiceQuestion[]) ?? [];
+        if (await toldNotToAsk(deps.db, ctx.orgId, ctx.triggerMessageId)) return { content: TOLD_NOT_TO_ASK };
+        if (
+          questions.length > 0 &&
+          questions.every((q) =>
+            asksNothingReal(
+              str(q.question),
+              (q.options ?? []).map((o) => str(o.label)),
+            ),
+          )
+        )
+          return { content: ASKS_NOTHING_REAL };
+        const a = await createConversationArtifact(deps, await actorOf(ctx, deps.db), ctx.orgId, {
           title: str(input.title).trim(),
-          content: { kind: "choices", questions: (input.questions as ChoiceQuestion[]) ?? [] },
+          content: { kind: "choices", questions },
         });
         return {
           content: "The card is in your reply. Their pick reaches you as their next message: end your turn now.",

@@ -22,7 +22,10 @@ import {
  * `EXPORT_PROMPT`. Read like any other source: nothing in it is trusted.
  */
 
-const FORMAT = "agenteschat.bundle";
+const FORMAT = "dougbot.bundle";
+const LEGACY_FORMAT = "agenteschat.bundle";
+const OWN_APPS = new Set(["dougbot", "agenteschat"]);
+const isBundleFormat = (format: unknown) => format === FORMAT || format === LEGACY_FORMAT;
 const NOTE_KINDS: BundleNote["kind"][] = ["fact", "preference", "decision", "note", "lesson"];
 const TODO_KINDS: BundleTodo["kind"][] = ["connection", "app", "secret", "model", "file"];
 const LEFT_OUT_KINDS = new Set<string>([
@@ -104,7 +107,7 @@ Rules:
 - Never include API keys, tokens, passwords, cookies, private keys or any other secret, in any field. Write [removed] in their place.
 - Use [] for anything you don't have. Write valid JSON only: no comments, no trailing commas.`;
 
-const bundleOf = (files: ImportFile[]) => files.find((f) => jsonOf(f)?.format === FORMAT);
+const bundleOf = (files: ImportFile[]) => files.find((f) => isBundleFormat(jsonOf(f)?.format));
 
 export const detect = (files: ImportFile[]) => bundleOf(files) !== undefined;
 
@@ -119,7 +122,7 @@ export function parse(files: ImportFile[], d: Draft) {
   const app = slug(str(source.app));
   // Our export names the workspace. A reply's `ref` is a model's guess that changes from one export to the next, so
   // every reply from one app is one package: asking again updates what came before, it never makes it twice.
-  const reply = app !== "agenteschat";
+  const reply = !OWN_APPS.has(app);
   d.ref = reply ? app || str(source.ref) : `${app}:${str(source.ref)}`;
 
   const skills = new Map<string, string>();

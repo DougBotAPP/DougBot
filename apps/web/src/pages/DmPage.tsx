@@ -1,11 +1,11 @@
 import type { DmTarget } from "@dougbot/client";
-import { addDm } from "@dougbot/client";
+import { addDm, useDms } from "@dougbot/client";
 import { audienceNotice, canTalk, seesDetails } from "@dougbot/client/lib/audience";
 import { isGone } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
 import { labShape } from "@dougbot/client/lib/simple-mode";
-import { Avatar, Button, EmptyState, MenuItem, MenuSeparator } from "@dougbot/ui";
+import { Avatar, Button, EmptyState, MenuItem } from "@dougbot/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -42,8 +42,10 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const api = useApi();
   const qc = useQueryClient();
   const dir = useDirectory(org.id);
+  const dms = useDms(org.id);
   const kind = "agentId" in target ? "agent" : "person";
   const id = "agentId" in target ? target.agentId : target.userId;
+  const knownDm = dms.data?.find((d) => d.with.type === kind && d.with.id === id);
   const dm = useQuery({
     queryKey: ["org", org.id, "dm", kind, id],
     queryFn: async () => {
@@ -52,12 +54,13 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       if (res.dm) addDm(qc, org.id, res.dm);
       return res;
     },
+    initialData: knownDm ? { channelId: knownDm.channelId, dm: knownDm } : undefined,
     staleTime: Number.POSITIVE_INFINITY,
   });
 
   const agent = "agentId" in target ? dir.agentById.get(target.agentId) : undefined;
   const person = "userId" in target ? dir.memberById.get(target.userId) : undefined;
-  const name = agent?.name ?? person?.name ?? "";
+  const name = agent?.name ?? person?.name ?? knownDm?.with.name ?? "";
   const rightHand = isRightHand(agent);
   // A new agent's setup checklist (ADR 0155 §2) for whoever sets it up: its greeting and the checklist on top.
   const setup = useSetupSteps(agent).length > 0;
@@ -85,7 +88,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       </main>
     );
   }
-  if (!dm.data || dir.loading) return <ChannelSkeleton dm={kind} />;
+  if (!dm.data || (!agent && !person && !knownDm && dir.loading)) return <ChannelSkeleton dm={kind} />;
 
   const owner = agent?.ownerUserId ? dir.memberById.get(agent.ownerUserId) : undefined;
   const role = agent ? agent.role || `@${agent.handle}` : "";
@@ -110,6 +113,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
     // The agent's panel open beside the conversation already shows its owner and how it thinks: the header keeps its role.
     // On a phone the line keeps the role alone too: the rest is one tap away, on the agent's page.
     const sideSays = Boolean(side?.open && side.docked) || compact;
+    const talkableAgent = Boolean(agent && canTalk(agent));
+    const hasRightHand = dir.agents.some(isRightHand);
     // The lab's header (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): who it is with as a pill, the
     // conversation's sessions as tabs with "+" for a new one, then how the agent thinks and the side panel's toggle.
     if (labShape(org))
@@ -126,9 +131,9 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               <h1 className="channel__title lab-head__name">{name}</h1>
             </div>
           </DmWho>
-          {agent && <SessionTabs channelId={dm.data.channelId} name={agent.name} />}
+          {talkableAgent && agent && <SessionTabs channelId={dm.data.channelId} name={agent.name} />}
           <div className="lab-head__end">
-            {agent && <LabModelPickerButton agent={agent} className="lab-head__brain" />}
+            {talkableAgent && agent && <LabModelPickerButton agent={agent} className="lab-head__brain" />}
             {side && (
               <Button
                 size="sm"
@@ -197,16 +202,15 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
             {agent && !rightHand && <ComputerButton agent={agent} queueOnly={side?.docked && seesDetails(agent)} />}
             {/* The same field as a channel's, held to this DM. */}
             <HeaderSearch channelId={dm.data.channelId} onOpen={onSearch} searching={searching} dm />
-            {/* New session and "···" (docs/adr/doug-0055-redesign-vidro.md); the voice call is the composer's waveform. */}
+            {/* New session and "···" (docs/adr/doug-0055-redesign-vidro.md); sessions and Doug phone calls only for reachable agents. */}
             <ConversationPill
               channelId={dm.data.channelId}
+              sessions={talkableAgent}
+              phoneCalls={talkableAgent && hasRightHand}
               more={
-                <>
-                  <MenuSeparator />
-                  <MenuItem icon="search" onSelect={() => focusSearchSoon(headerSearch?.field)}>
-                    {t("places.header.search")}
-                  </MenuItem>
-                </>
+                <MenuItem icon="search" onSelect={() => focusSearchSoon(headerSearch?.field)}>
+                  {t("places.header.search")}
+                </MenuItem>
               }
             />
             {/* Details on the right, after "···" (the owner, 24 November 2026); the pane closes from inside too. */}

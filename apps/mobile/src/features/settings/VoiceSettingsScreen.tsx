@@ -1,0 +1,492 @@
+import {
+  type Agent,
+  type LiveVoiceEngine,
+  useAgents,
+  useLiveVoice,
+  useRemoveLiveVoiceKey,
+  useSaveCallNotes,
+  useSaveLiveVoiceKey,
+  useSetLiveVoiceEngine,
+  useSetLiveVoiceLimit,
+  useUpdateAgent,
+} from "@dougbot/client";
+import { managesAgent } from "@dougbot/client/lib/audience";
+import { settingsFrozen } from "@dougbot/client/lib/deletion";
+import { errorText } from "@dougbot/client/lib/errors";
+import {
+  DEFAULT_HOUSE_VOICE,
+  HOUSE_VOICE_CATALOG,
+  houseVoiceInfo,
+  LIVE_VOICE_CATALOG,
+  liveVoiceFor,
+  liveVoiceLabel,
+} from "@dougbot/client/lib/live-voices";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
+import { useOrg } from "@/providers/org";
+import {
+  Button,
+  fieldText,
+  GROUPED_ROW,
+  GroupedField,
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  useToast,
+} from "@/ui";
+import { Note, OpenPage, PasteField, Step, StepsCard } from "../ai/parts";
+import { AgentFace } from "../shared/Face";
+import { useColors, useErrorToast, useMeId } from "../shared/hooks";
+import { pickOne } from "../shared/PickerSheet";
+import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
+import { TextArea } from "../shared/TextArea";
+import { confirmAction, Gap, SettingsPage } from "./parts";
+
+const OPENAI_KEYS = "https://platform.openai.com/api-keys";
+const KEY_MIN = 20;
+
+/**
+ * Configurações › Voz (ADR doug-0006, doug-0036): choose the calls engine (House voice in credits vs GPT-Live on the
+ * workspace's key), configure the monthly credit limit or GPT-Live API key, edit workspace call notes, and pick each
+ * agent's voice.
+ */
+export function VoiceSettingsScreen() {
+  const { t, i18n } = useTranslation();
+  const c = useColors();
+  const toast = useToast();
+  const { orgId, org } = useOrg();
+  const voice = useLiveVoice(orgId);
+  const saveKey = useSaveLiveVoiceKey(orgId);
+  const removeKey = useRemoveLiveVoiceKey(orgId);
+  const setEngine = useSetLiveVoiceEngine(orgId);
+  const setLimit = useSetLiveVoiceLimit(orgId);
+  const saveNotes = useSaveCallNotes(orgId);
+  const agents = useAgents(orgId);
+
+  const [steps, setSteps] = useState(false);
+  const [keyDraft, setKeyDraft] = useState("");
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const [engineError, setEngineError] = useState<string | null>(null);
+  const [limitDraft, setLimitDraft] = useState("");
+  const [limitError, setLimitError] = useState<string | null>(null);
+  const [notesDraft, setNotesDraft] = useState("");
+
+  const view = voice.data;
+  const savedLimit = view?.house?.monthlyCredits ?? null;
+  const savedNotes = view?.callNotes ?? "";
+
+  useEffect(() => {
+    setLimitDraft(savedLimit === null ? "" : String(savedLimit));
+  }, [savedLimit]);
+
+  useEffect(() => {
+    setNotesDraft(savedNotes);
+  }, [savedNotes]);
+
+  const title = t("settings.section.voice");
+
+  if (!view) {
+    return (
+      <SettingsPage title={title}>
+        {voice.isError ? (
+          <View style={styles.note}>
+            <Note icon="x">{t("common.loadFailed")}</Note>
+          </View>
+        ) : (
+          <ActivityIndicator color={c.muted} style={styles.loading} />
+        )}
+      </SettingsPage>
+    );
+  }
+
+  const on = view.state === "ok";
+  const engine: LiveVoiceEngine = view.engine ?? "gpt-live";
+  const house = engine === "house";
+  const editable = view.editable;
+  const team = (agents.data ?? []).filter((a) => !a.former);
+
+  const closeSteps = () => {
+    setSteps(false);
+    setKeyDraft("");
+    setKeyError(null);
+  };
+
+  const submitKey = () => {
+    const clean = keyDraft.trim();
+    if (clean.length < KEY_MIN || saveKey.isPending) return;
+    setKeyError(null);
+    saveKey.mutate(clean, {
+      onSuccess: () => {
+        successHaptic();
+        closeSteps();
+      },
+      onError: (err) => {
+        errorHaptic();
+        setKeyError(errorText(t, err, i18n.language));
+      },
+    });
+  };
+
+  const confirmRemoveKey = () => {
+    confirmAction({
+      title: t("liveVoice.settings.removeTitle"),
+      text: t("liveVoice.settings.removeText"),
+      action: t("settings.remove"),
+      cancel: t("common.cancel"),
+      onConfirm: () =>
+        removeKey.mutate(undefined, {
+          onSuccess: () => successHaptic(),
+          onError: (err) => {
+            errorHaptic();
+            toast({ title: errorText(t, err, i18n.language), icon: "x" });
+          },
+        }),
+    });
+  };
+
+  const changeEngine = (next: LiveVoiceEngine) => {
+    if (!editable || next === engine || setEngine.isPending) return;
+    setEngineError(null);
+    setEngine.mutate(next, {
+      onSuccess: () => successHaptic(),
+      onError: (err) => {
+        errorHaptic();
+        setEngineError(errorText(t, err, i18n.language));
+      },
+    });
+  };
+
+  const parsedLimit = limitDraft.trim() === "" ? null : Number(limitDraft);
+  const limitValid = parsedLimit === null || (Number.isInteger(parsedLimit) && parsedLimit >= 0);
+  const limitChanged = parsedLimit !== savedLimit;
+
+  const submitLimit = () => {
+    if (!editable || !limitValid || !limitChanged || setLimit.isPending) return;
+    setLimitError(null);
+    setLimit.mutate(parsedLimit, {
+      onSuccess: () => successHaptic(),
+      onError: (err) => {
+        errorHaptic();
+        setLimitError(errorText(t, err, i18n.language));
+      },
+    });
+  };
+
+  const notesChanged = notesDraft.trim() !== savedNotes.trim();
+  const submitNotes = () => {
+    if (!editable || !notesChanged || saveNotes.isPending) return;
+    saveNotes.mutate(notesDraft, {
+      onSuccess: () => successHaptic(),
+      onError: (err) => {
+        errorHaptic();
+        toast({ title: errorText(t, err, i18n.language), icon: "x" });
+      },
+    });
+  };
+
+  const houseHint =
+    view.house?.balance == null
+      ? t("liveVoice.settings.houseNoWallet", { perMinute: view.house?.perMinute ?? 0 })
+      : t("liveVoice.settings.houseCredits", {
+          perMinute: view.house.perMinute,
+          balance: view.house.balance,
+          minutes: Math.floor(view.house.balance / Math.max(1, view.house.perMinute)),
+        });
+
+  return (
+    <SettingsPage title={title} frozen={settingsFrozen(org, "voice")}>
+      <Loaded>
+        <GroupedFooter>{t("liveVoice.settings.lead")}</GroupedFooter>
+        {!editable ? (
+          <View style={styles.note}>
+            <Note icon="lock">{t("settings.readOnly")}</Note>
+          </View>
+        ) : null}
+
+        <Gap />
+        <GroupedList>
+          <GroupedRow
+            icon="phone"
+            label={t("liveVoice.settings.title")}
+            value={t(on ? "liveVoice.settings.on" : "liveVoice.settings.off")}
+          />
+        </GroupedList>
+
+        {view.house ? (
+          <>
+            <GroupedHeader>{t("liveVoice.settings.engine")}</GroupedHeader>
+            <GroupedList>
+              <GroupedRow
+                label={t("liveVoice.settings.house")}
+                checked={engine === "house"}
+                disabled={!editable || setEngine.isPending}
+                onPress={() => changeEngine("house")}
+              />
+              <GroupedRow
+                label={t("liveVoice.settings.gptLive")}
+                checked={engine === "gpt-live"}
+                disabled={!editable || setEngine.isPending}
+                onPress={() => changeEngine("gpt-live")}
+              />
+            </GroupedList>
+            {engineError ? (
+              <View style={styles.note}>
+                <Note icon="x">{engineError}</Note>
+              </View>
+            ) : (
+              <GroupedFooter>{house ? houseHint : t("liveVoice.settings.gptLiveHint")}</GroupedFooter>
+            )}
+          </>
+        ) : null}
+
+        {house && view.house ? (
+          <>
+            <GroupedHeader>{t("liveVoice.settings.monthly")}</GroupedHeader>
+            <GroupedList>
+              <GroupedField label={t("liveVoice.settings.monthly")}>
+                <TextInput
+                  value={limitDraft}
+                  onChangeText={(value) => {
+                    setLimitDraft(value.replace(/[^\d]/g, ""));
+                    setLimitError(null);
+                  }}
+                  editable={editable && !setLimit.isPending}
+                  inputMode="numeric"
+                  keyboardType="number-pad"
+                  placeholder={t("liveVoice.settings.monthlyNone")}
+                  placeholderTextColor={c.faint}
+                  accessibilityLabel={t("liveVoice.settings.monthly")}
+                  returnKeyType="done"
+                  onSubmitEditing={submitLimit}
+                  style={[styles.input, { color: c.ink }]}
+                />
+              </GroupedField>
+              {editable ? (
+                <GroupedRow
+                  icon="check"
+                  label={t("common.save")}
+                  disabled={!limitValid || !limitChanged || setLimit.isPending}
+                  onPress={submitLimit}
+                />
+              ) : null}
+            </GroupedList>
+            {limitError ? (
+              <View style={styles.note}>
+                <Note icon="x">{limitError}</Note>
+              </View>
+            ) : (
+              <GroupedFooter>
+                {savedLimit === null
+                  ? t("liveVoice.settings.spentNoLimit", { spent: view.house.spentThisMonth })
+                  : t("liveVoice.settings.spent", { spent: view.house.spentThisMonth, limit: savedLimit })}
+              </GroupedFooter>
+            )}
+          </>
+        ) : null}
+
+        {!house ? (
+          <>
+            <GroupedHeader>{t("settings.keyValue")}</GroupedHeader>
+            <GroupedList>
+              {on ? (
+                <>
+                  <GroupedRow
+                    icon="key"
+                    label={t("settings.keyValue")}
+                    {...(view.hint ? { value: t("settings.keyEndsIn", { hint: view.hint }) } : {})}
+                  />
+                  {editable ? (
+                    <GroupedRow icon="pen" label={t("settings.rotate")} onPress={() => setSteps(true)} />
+                  ) : null}
+                  {editable && !view.sharedKey ? (
+                    <GroupedRow
+                      icon="trash"
+                      label={t("settings.remove")}
+                      danger
+                      disabled={removeKey.isPending}
+                      onPress={confirmRemoveKey}
+                    />
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <GroupedRow label={t("liveVoice.settings.without")} labelLines={3} faint />
+                  {editable && !steps ? (
+                    <GroupedRow icon="plus" label={t("liveVoice.settings.setUp")} onPress={() => setSteps(true)} />
+                  ) : null}
+                </>
+              )}
+            </GroupedList>
+
+            {steps && editable ? (
+              <>
+                <Gap />
+                <StepsCard>
+                  <Step
+                    n={1}
+                    title={t("liveVoice.settings.stepKey")}
+                    hint={t("liveVoice.settings.stepKeyHint")}
+                    side={
+                      <OpenPage
+                        href={OPENAI_KEYS}
+                        label={t("liveVoice.settings.openSite")}
+                        primary={keyDraft.trim() === ""}
+                      />
+                    }
+                  />
+                  <Step
+                    n={2}
+                    title={t("liveVoice.settings.paste")}
+                    divider
+                    side={
+                      <>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          label={t("settings.saveKey")}
+                          loading={saveKey.isPending}
+                          disabled={keyDraft.trim().length < KEY_MIN || saveKey.isPending}
+                          onPress={submitKey}
+                        />
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          label={t("common.cancel")}
+                          disabled={saveKey.isPending}
+                          onPress={closeSteps}
+                        />
+                      </>
+                    }
+                  >
+                    <PasteField
+                      value={keyDraft}
+                      onChangeText={(value) => {
+                        setKeyDraft(value);
+                        setKeyError(null);
+                      }}
+                      onPasted={(value) => {
+                        setKeyDraft(value);
+                        setKeyError(null);
+                      }}
+                      label={t("liveVoice.settings.paste")}
+                      secret
+                      disabled={saveKey.isPending}
+                      onSubmit={submitKey}
+                    />
+                  </Step>
+                </StepsCard>
+                <View style={styles.note}>
+                  <Note icon={keyError ? "x" : "lock"}>{keyError ?? t("liveVoice.settings.sealed")}</Note>
+                </View>
+              </>
+            ) : null}
+
+            <GroupedFooter>{t("liveVoice.settings.price")}</GroupedFooter>
+          </>
+        ) : null}
+
+        {on ? (
+          <>
+            <GroupedHeader>{t("liveVoice.settings.notesTitle")}</GroupedHeader>
+            <TextArea
+              value={notesDraft}
+              onChangeText={setNotesDraft}
+              editable={editable && !saveNotes.isPending}
+              maxLength={3000}
+              minHeight={96}
+              placeholder={t("liveVoice.settings.notesExample")}
+              accessibilityLabel={t("liveVoice.settings.notesTitle")}
+            />
+            {editable && notesChanged ? (
+              <View style={styles.saveRow}>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  label={t("common.save")}
+                  loading={saveNotes.isPending}
+                  disabled={saveNotes.isPending}
+                  onPress={submitNotes}
+                />
+              </View>
+            ) : null}
+            <GroupedFooter>{t("liveVoice.settings.notesLead")}</GroupedFooter>
+          </>
+        ) : null}
+
+        {on && team.length > 0 ? (
+          <>
+            <GroupedHeader>{t("liveVoice.settings.voicesTitle")}</GroupedHeader>
+            <GroupedList>
+              {team.map((agent) => (
+                <AgentVoiceRow key={`${agent.id}-${engine}`} agent={agent} house={house} />
+              ))}
+            </GroupedList>
+          </>
+        ) : null}
+      </Loaded>
+    </SettingsPage>
+  );
+}
+
+function AgentVoiceRow({ agent, house }: { agent: Agent; house: boolean }) {
+  const { t, i18n } = useTranslation();
+  const { orgId } = useOrg();
+  const meId = useMeId();
+  const failed = useErrorToast();
+  const update = useUpdateAgent(orgId, agent.id);
+  const mayEdit = managesAgent(agent) || (meId !== null && agent.ownerUserId === meId);
+  const pending = update.isPending ? (house ? update.variables?.houseVoice : update.variables?.voice) : undefined;
+  const current = pending ?? (house ? (agent.houseVoice ?? DEFAULT_HOUSE_VOICE) : liveVoiceFor(agent.id, agent.voice));
+  const label = house ? (houseVoiceInfo(current)?.label ?? current) : liveVoiceLabel(current);
+
+  const choose = async () => {
+    if (!mayEdit) return;
+    const lang = i18n.language.slice(0, 2);
+    const options = house
+      ? HOUSE_VOICE_CATALOG.map((v) => ({
+          key: v.id,
+          label: v.label,
+          sub: t(`liveVoice.voices.${v.presentation}`),
+        }))
+      : [...LIVE_VOICE_CATALOG]
+          .sort((a, b) => Number(b.lang === lang) - Number(a.lang === lang))
+          .map((v) => ({
+            key: v.id,
+            label: liveVoiceLabel(v.id),
+            sub: [t(`liveVoice.voices.${v.presentation}`), v.accent ? t(`liveVoice.voices.accent.${v.accent}`) : null]
+              .filter(Boolean)
+              .join(" · "),
+          }));
+    const picked = await pickOne({
+      title: t("liveVoice.settings.voiceOf", { name: agent.name }),
+      value: current,
+      options,
+    });
+    if (!picked || picked === current) return;
+    update.mutate(house ? { houseVoice: picked } : { voice: picked }, {
+      onSuccess: () => successHaptic(),
+      onError: failed,
+    });
+  };
+
+  return (
+    <GroupedRow
+      leading={<AgentFace agentId={agent.id} size={32} live={false} />}
+      label={agent.name}
+      {...(agent.role ? { sub: agent.role } : {})}
+      value={label}
+      chevron={mayEdit}
+      disabled={update.isPending}
+      onPress={mayEdit ? () => void choose() : undefined}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  loading: { marginTop: 32 },
+  note: { paddingHorizontal: 4, paddingTop: 10 },
+  input: { flex: 1, paddingVertical: GROUPED_ROW.tallPadY, paddingHorizontal: 0, ...fieldText("callout") },
+  saveRow: { paddingTop: 10, alignItems: "flex-start" },
+});

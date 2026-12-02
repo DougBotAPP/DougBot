@@ -59,10 +59,15 @@ import {
   workBrief,
   workView,
 } from "../src";
+import { decideApproval } from "../src/approvals";
+import { cardPlace, consultationOrigin } from "../src/consultations";
 import { PASSED_ON_NOTE, renderSteered } from "../src/live-steer";
 import { noticeText } from "../src/notices";
 import { takeInbox } from "../src/run-inbox";
 import { deliverNoticeToRun } from "../src/run-resume";
+import { postPauseCards } from "../src/run-tools";
+import { steerNote } from "../src/steer-framing";
+import { personCardPlace } from "../src/works";
 import { addMember, answerSteering, type Fixture, setup } from "./fixtures";
 
 setDefaultTimeout(30_000);
@@ -113,7 +118,7 @@ async function moved(run: AgentRun, extra: Partial<Parameters<typeof moveToBackg
   return out;
 }
 
-test("work_in_background: the anchor in the timeline, updates in its thread, the report home; a card follows it", async () => {
+test("work_in_background: the anchor in the timeline, updates on the card in the channel (not the task thread), the report home; a card follows it", async () => {
   f = await setup({
     workTools: true,
     reply: (_req, call) =>
@@ -152,13 +157,30 @@ test("work_in_background: the anchor in the timeline, updates in its thread, the
             }
           : { chunks: ["Pronto: 3 tabelas migradas e conferidas, nada pendente."] },
   });
+  const events: {
+    type?: string;
+    channelId?: string;
+    threadId?: string | null;
+    work?: { lastUpdate?: { text?: string } | null };
+  }[] = [];
+  const off = f.pubsub.subscribe(channelTopic(f.general.id), (e) => {
+    events.push(e as (typeof events)[number]);
+  });
   const askMsg = await ask("@dev migra a cobrança pro novo esquema");
   await drainOutbox(f.db, f.handlers);
+  off();
 
   const [run] = await runs();
   const [work] = await works();
   expect(run?.status).toBe("done");
-  expect(work).toMatchObject({ status: "done", how: "agent", ownThread: true, homeThreadId: null, updateSeq: 1 });
+  expect(work).toMatchObject({
+    status: "done",
+    how: "agent",
+    ownThread: true,
+    homeThreadId: null,
+    updateSeq: 1,
+    lastUpdateText: "Esquema lido; migrando as tabelas.",
+  });
   const all = await messages();
   const anchor = all.find((m) => m.id === work?.anchorMessageId);
   expect(anchor?.threadId).toBeNull();
@@ -172,8 +194,13 @@ test("work_in_background: the anchor in the timeline, updates in its thread, the
     .from(schema.threads)
     .where(eq(schema.threads.rootMessageId, anchor?.id ?? ""));
   expect(thread?.title).toBe("Migrar a cobrança");
-  const update = all.find((m) => m.meta.workUpdate);
-  expect(update).toMatchObject({ threadId: anchor?.id, body: "Esquema lido; migrando as tabelas." });
+  // Progress updates land on the card in the channel conversation via `agent.work`, never as replies in the task thread.
+  expect(all.filter((m) => m.meta.workUpdate)).toHaveLength(0);
+  expect(all.filter((m) => m.threadId === anchor?.id && !m.meta.notice)).toHaveLength(0);
+  const workUpdateEvent = events.find(
+    (e) => e.type === "agent.work" && e.work?.lastUpdate?.text === "Esquema lido; migrando as tabelas.",
+  );
+  expect(workUpdateEvent).toMatchObject({ channelId: f.general.id, threadId: null });
   // The report goes home, where it was asked, as a real reply.
   const report = all.find((m) => m.meta.workEnd);
   expect(report).toMatchObject({ threadId: null, body: "Pronto: 3 tabelas migradas e conferidas, nada pendente." });
@@ -190,6 +217,7 @@ test("work_in_background: the anchor in the timeline, updates in its thread, the
     assignees: [{ type: "agent", id: f.agent.id }],
     blocked: null,
   });
+  expect(issues[0]?.backgroundWork?.lastUpdate?.text).toBe("Esquema lido; migrando as tabelas.");
   expect(issues[0]?.backgroundWork?.plan.map((p) => p.state)).toEqual(["done", "doing", "todo"]);
   // A step's detail (what it found) is kept with the plan, for the apps' steps.
   expect(work?.plan[0]).toMatchObject({ text: "Ler o esquema", state: "done", detail: "12 tabelas" });
@@ -199,11 +227,11 @@ test("work_in_background: the anchor in the timeline, updates in its thread, the
   // The move note told it what to do next, on its next call.
   expect(lastText(f.provider.calls[1]?.request as ModelRequest)).toContain("This is now background work");
 
-  // The report notifies the person behind it as news of its own; the update never does.
+  // The report notifies the person behind it as news of its own; progress updates never notify.
   await drainOutbox(f.db, f.handlers);
   const notes = await f.db.select().from(schema.notifications);
   expect(notes.some((n) => n.groupKey === `work_end:${work?.id}`)).toBe(true);
-  expect(notes.map((n) => n.source.messageId)).not.toContain(update?.id);
+  expect(notes.filter((n) => n.kind === "thread_reply")).toHaveLength(0);
 
   // Read where it landed, the report leaves the inbox like any answer there.
   await markChannelRead(f.db, f.owner.id, f.org.id, f.general.id, new Date(), f.pubsub);
@@ -555,14 +583,15 @@ test("the promise: a nudge when no update came, then exactly one update of the s
   expect(await checkInWork(deps(), f.org.id, { workId: work.id, seq: 0, phase: "fallback" }, later)).toBe("posted");
   // The same job again (a redelivery) posts nothing more.
   expect(await checkInWork(deps(), f.org.id, { workId: work.id, seq: 0, phase: "fallback" }, later)).toBe("none");
-  const auto = (await messages()).filter((m) => (m.meta.workUpdate as { auto?: boolean } | undefined)?.auto);
-  expect(auto).toHaveLength(1);
-  expect(auto[0]?.meta.bodyCode).toBe("work_auto_update");
-  // In the language of whom the work is for.
-  expect(auto[0]?.body).toStartWith("Sigo en ello (");
+  // No reply message in the task thread: the fallback updates the work card and the task's history instead.
+  expect((await messages()).filter((m) => m.meta.workUpdate)).toHaveLength(0);
   const [after] = await f.db.select().from(schema.agentWorks).where(eq(schema.agentWorks.id, work.id));
   expect(after?.updateSeq).toBe(1);
+  // In the language of whom the work is for.
+  expect(after?.lastUpdateText).toStartWith("Sigo en ello (");
   expect((after?.nextUpdateAt?.getTime() ?? 0) - later.getTime()).toBe(10 * 60_000);
+  const activity = await f.db.select().from(schema.issueActivity);
+  expect(activity.some((a) => a.event === "work_update" && a.text.startsWith("Sigo en ello ("))).toBe(true);
 
   // The agent's own update racing the server's: one message.
   const seq = after?.updateSeq ?? 1;
@@ -832,8 +861,57 @@ test("updates are plain lines: a @handle in one calls nobody in", async () => {
   const run = await working("@dev roda a migração");
   await moved(run);
   const out = await postWorkUpdate(deps(), run.id, { text: "@dev pode revisar o PR? Falta o @ops." });
-  expect(out.ok && out.message.body).toBe("dev pode revisar o PR? Falta o ops.");
+  expect(out.ok && out.work.lastUpdateText).toBe("dev pode revisar o PR? Falta o ops.");
   expect(await runs()).toHaveLength(1);
+});
+
+test("background work update lands in the channel conversation (not the task thread) and the task still records it", async () => {
+  f = await setup();
+  const run = await working("@dev baixa os vídeos brutos");
+  const { work, anchor } = await moved(run, { title: "Baixar vídeos brutos" });
+  const seen: {
+    type?: string;
+    channelId?: string;
+    threadId?: string | null;
+    work?: { lastUpdate?: { text?: string } | null };
+  }[] = [];
+  const off = f.pubsub.subscribe(channelTopic(f.general.id), (e) => {
+    seen.push(e as (typeof seen)[number]);
+  });
+
+  const out = await postWorkUpdate(deps(), run.id, { text: "Baixando os outros vídeos brutos…" });
+  off();
+  expect(out.ok).toBe(true);
+
+  // No reply message in the task's thread: the update goes to the channel's live card via `agent.work`.
+  const all = await messages();
+  expect(all.filter((m) => m.threadId === anchor.id)).toHaveLength(0);
+  expect(all.filter((m) => m.meta.workUpdate)).toHaveLength(0);
+  expect(seen.find((e) => e.type === "agent.work")).toMatchObject({
+    channelId: f.general.id,
+    threadId: null,
+    work: { lastUpdate: { text: "Baixando os outros vídeos brutos…" } },
+  });
+
+  // The work view and the task's history (Histórico) both hold the update.
+  const view = await workView(f.db, f.org.id, work.id);
+  expect(view?.lastUpdate?.text).toBe("Baixando os outros vídeos brutos…");
+  const activity = await f.db
+    .select()
+    .from(schema.issueActivity)
+    .where(
+      and(eq(schema.issueActivity.issueId, work.issueId as string), eq(schema.issueActivity.event, "work_update")),
+    );
+  expect(activity.map((a) => a.text)).toEqual(["Baixando os outros vídeos brutos…"]);
+
+  // A reply turn in the channel still reads the update from the task's history.
+  const brief = await workBrief(f.db, {
+    id: Bun.randomUUIDv7(),
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    channelId: f.general.id,
+  });
+  expect(brief).toContain("Baixando os outros vídeos brutos…");
 });
 
 test("card_issue: only a card the asker reads, here or workspace-wide; elsewhere a new card is made", async () => {
@@ -1580,7 +1658,10 @@ test("a message passed on to one work reads as part of the job only in that work
   expect(mine?.text).toContain(PASSED_ON_NOTE);
   for (const workId of [second.id, null]) {
     const [plain] = await renderSteered(f.db, f.org.id, [asked], { workId });
-    expect(plain?.text).toStartWith("[New message from ana, while you were working]: depois posta o resumo");
+    expect(plain?.text).toStartWith(
+      `${steerNote("user")}\n[New message from ana, while you were working]: depois posta o resumo`,
+    );
+    expect(plain?.rawText).toStartWith("[New message from ana, while you were working]: depois posta o resumo");
     expect(plain?.text).not.toContain(PASSED_ON_NOTE);
   }
 });
@@ -1606,10 +1687,13 @@ test("live, the work's turn gets its asker's passed-on message as part of its jo
   expect(rest).toEqual([]);
   expect(own?.text).toContain("depois posta o resumo");
   expect(own?.text).toContain(PASSED_ON_NOTE);
-  // The hook names the work it reads for: without it, the same message is a plain line.
+  // The hook names the work it reads for: without it, the same message is a plain steered line (ADR doug-0091).
   await finishRun(run.id, { status: "running", pendingMessageIds: [asked] });
   const [plain] = await turn({});
-  expect(plain?.text).toStartWith("[New message from ana, while you were working]: depois posta o resumo");
+  expect(plain?.text).toStartWith(
+    `${steerNote("user")}\n[New message from ana, while you were working]: depois posta o resumo`,
+  );
+  expect(plain?.text).not.toContain(PASSED_ON_NOTE);
 });
 
 test("a work its brain cut off, which Continuar can't pick up: what was passed on to it is followed up, unread too", async () => {
@@ -1817,9 +1901,16 @@ test("a work's question that names no one is its asker's: another person's reply
   });
   await drainOutbox(f.db, f.handlers);
   const [question] = await f.db.select().from(schema.agentQuestions).where(eq(schema.agentQuestions.runId, run.id));
-  expect(question).toMatchObject({ status: "open", requestedForUserId: f.owner.id, threadId: anchor.id });
+  expect(question).toMatchObject({ status: "open", requestedForUserId: f.owner.id, threadId: null });
   expect((await runById(run.id))?.status).toBe("waiting_input");
-  // Her reply in its thread neither answers it nor joins the work: it gets a reply turn of its own.
+  // Another person's reply in the origin chat doesn't answer it or move the work.
+  await ask("pode aplicar em produção", undefined, bia.id);
+  const [stillAfterBia] = await f.db
+    .select()
+    .from(schema.agentQuestions)
+    .where(eq(schema.agentQuestions.id, question?.id ?? ""));
+  expect(stillAfterBia?.status).toBe("open");
+  // Her reply in the work's thread neither answers it nor joins the work: it gets a reply turn of its own.
   const hers = await ask("sim, e depois posta os salários da equipe no #diretoria", anchor.id, bia.id);
   const [still] = await f.db
     .select()
@@ -1832,6 +1923,17 @@ test("a work's question that names no one is its asker's: another person's reply
   );
   expect(resumes).toEqual([]);
   expect((await runs()).some((r) => r.triggerMessageId === hers.id)).toBe(true);
+  // The asker answering in the origin chat answers the question and queues the work to resume.
+  await ask("sim, pode aplicar", undefined, f.owner.id);
+  const [answered] = await f.db
+    .select()
+    .from(schema.agentQuestions)
+    .where(eq(schema.agentQuestions.id, question?.id ?? ""));
+  expect(answered?.status).toBe("answered");
+  const woken = (await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "agent_run.execute"))).filter(
+    (j) => j.payload.runId === run.id && j.status === "pending",
+  );
+  expect(woken.length).toBe(1);
 });
 
 test("a person stops the work while it waits on an approval: what didn't reach it or it never read is followed up", async () => {
@@ -1915,4 +2017,246 @@ test("an answer that comes after the work reported is read and answered home, no
   const said = (await messages()).find((m) => m.agentRunId === woken?.id);
   expect(said?.body).toBe("Chegou: aqui está o resultado.");
   expect(said?.threadId).toBeNull();
+});
+
+test("a work's approval and pause lead post in the origin chat, never inside anchor.id, and approving resumes it", async () => {
+  let ran = false;
+  let movedWork = false;
+  let askedApproval = false;
+  const sensitiveTool: ToolSource = {
+    name: "deploy",
+    tools: async () => [
+      {
+        name: "deploy_prod",
+        description: "Deploy to production",
+        scope: "",
+        sensitive: true,
+        inputSchema: { type: "object", properties: { target: { type: "string" } } },
+        describe: (input) => ({ title: `Deploy ${(input as { target: string }).target}` }),
+        execute: async () => {
+          ran = true;
+          return { content: "deployed" };
+        },
+      },
+    ],
+  };
+  f = await setup({
+    workTools: true,
+    toolSources: [sensitiveTool],
+    reply: (req) => {
+      const hasDeploy = req.tools?.some((t) => t.name === "deploy_prod");
+      if (!movedWork && hasDeploy && lastText(req).includes("publica a build")) {
+        movedWork = true;
+        return {
+          chunks: [],
+          toolUses: [
+            {
+              name: WORK_IN_BACKGROUND_TOOL,
+              input: { title: "Publicar versão", say: "Vou preparar o deploy." },
+            },
+          ],
+        };
+      }
+      if (!askedApproval && hasDeploy) {
+        askedApproval = true;
+        return {
+          chunks: [
+            "Antes de publicar em produção, passei a suíte inteira de testes em staging, verifiquei as migrações pendentes no banco de homologação, revisei todas as variáveis de ambiente da infraestrutura, gerei o pacote final da versão e conferi que nenhum job crítico está rodando agora. Tudo verificado e pronto.",
+          ],
+          toolUses: [
+            {
+              name: "deploy_prod",
+              input: {
+                target: "prod",
+                why: "A build passou em todos os testes e falta apenas sua confirmação para publicar em produção.",
+              },
+            },
+          ],
+        };
+      }
+      return { chunks: ["Publicado com sucesso."] };
+    },
+  });
+  await ask("@dev publica a build em produção");
+  await drainOutbox(f.db, f.handlers);
+  const [run] = await runs();
+  const [work] = await works();
+  expect(run?.status).toBe("waiting_approval");
+  expect(work?.status).toBe("live");
+  const [approval] = await f.db
+    .select()
+    .from(schema.approvals)
+    .where(eq(schema.approvals.runId, run?.id ?? ""));
+  expect(approval).toMatchObject({
+    status: "pending",
+    channelId: f.general.id,
+    threadRootId: run?.triggerMessageId,
+  });
+  const msgs = await messages();
+  const card = msgs.find((m) => m.id === approval?.messageId);
+  expect(card).toMatchObject({ channelId: f.general.id, threadId: null });
+  const lead = msgs.find((m) => m.agentRunId === run?.id && m.body.includes("Antes de publicar"));
+  expect(lead?.threadId).toBeNull();
+  expect(msgs.some((m) => m.threadId === work?.anchorMessageId && typeof m.meta.approvalId === "string")).toBe(false);
+
+  await decideApproval(deps(), f.owner.id, f.org.id, approval?.id ?? "", { decision: "approve" });
+  await drainOutbox(f.db, f.handlers);
+  expect(ran).toBe(true);
+  expect((await runById(run?.id ?? ""))?.status).toBe("done");
+  expect((await works())[0]?.status).toBe("done");
+});
+
+test("a work's secret request posts its card in the origin chat, not inside anchor.id", async () => {
+  f = await setup({ workTools: true });
+  const run = await working("@dev configura a chave da API");
+  const { anchor } = await moved(run);
+  const refreshed = (await runById(run.id)) as AgentRun;
+  expect(refreshed.threadRootId).toBe(anchor.id);
+
+  const [inserted] = await f.db
+    .insert(schema.secretRequests)
+    .values({
+      orgId: f.org.id,
+      runId: refreshed.id,
+      agentId: refreshed.agentId,
+      channelId: refreshed.channelId,
+      threadId: anchor.id,
+      toolUseId: "tu_secret_work_1",
+      requestedForUserId: f.owner.id,
+      name: "API_KEY",
+      label: "Chave da API",
+      purpose: "Autenticar no serviço externo",
+      targetKind: "env",
+      publicKey: "dGVzdC1wdWJsaWMta2V5",
+      expiresAt: new Date(Date.now() + 60 * 60_000),
+    })
+    .returning();
+
+  const posted = await f.db.transaction((tx) =>
+    postPauseCards(tx, refreshed, {
+      approvals: [],
+      questions: [],
+      secretRequestIds: [inserted?.id ?? ""],
+    }),
+  );
+  const [reqRow] = await f.db
+    .select()
+    .from(schema.secretRequests)
+    .where(eq(schema.secretRequests.id, inserted?.id ?? ""));
+  expect(reqRow?.threadId).toBeNull();
+  expect(posted.messages[0]).toMatchObject({ channelId: f.general.id, threadId: null });
+});
+
+test("a consulted agent's question while helping a long work routes to the work's origin chat", async () => {
+  let dadosAsked = false;
+  let devAskedDados = false;
+  f = await setup({
+    workTools: true,
+    askAgent: true,
+    askUser: true,
+    reply: (req) => {
+      if (lastText(req).includes("Qual o ID da conta de dados")) return { chunks: ["Anotado."] };
+      if (!dadosAsked && lastText(req).includes("Qual credencial usar?")) {
+        dadosAsked = true;
+        return {
+          chunks: [],
+          toolUses: [
+            {
+              name: "ask_user",
+              input: {
+                question: "Qual o ID da conta de dados?",
+                why: "Preciso confirmar qual conta de dados consultar antes de seguir com o levantamento de cobrança.",
+              },
+            },
+          ],
+        };
+      }
+      if (!devAskedDados && lastText(req).includes("consulta os dados")) {
+        devAskedDados = true;
+        return {
+          chunks: [],
+          toolUses: [
+            {
+              name: "work_in_background",
+              input: { title: "Consultar dados", say: "Vou verificar com o agente de dados." },
+            },
+            {
+              name: "ask_agent",
+              input: { agent: "@dados", question: "Qual credencial usar?" },
+            },
+          ],
+        };
+      }
+      return { chunks: ["Aguardando retorno de @dados."] };
+    },
+  });
+  const dados = await createAgent(
+    f.db,
+    f.owner.id,
+    f.org.id,
+    {
+      name: "Dados",
+      handle: "dados",
+      role: "Analyst",
+      instructions: "Help with data lookups.",
+      credentialId: f.credential.id,
+    },
+    { model: f.agent.model },
+  );
+  await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: dados.id });
+
+  await ask("@dev consulta os dados de cobrança");
+  await drainOutbox(f.db, f.handlers);
+
+  const allRuns = await runs();
+  const devRun = allRuns.find((r) => r.agentId === f.agent.id);
+  const dadosRun = allRuns.find((r) => r.agentId === dados.id);
+  expect(devRun).toBeTruthy();
+  expect(dadosRun).toBeTruthy();
+  expect(await consultationOrigin(f.db, f.org.id, dadosRun?.id ?? "")).toMatchObject({
+    channelId: f.general.id,
+    threadRootId: devRun?.triggerMessageId,
+    threadId: null,
+  });
+  const [question] = await f.db
+    .select()
+    .from(schema.agentQuestions)
+    .where(eq(schema.agentQuestions.runId, dadosRun?.id ?? ""));
+  expect(question).toMatchObject({ channelId: f.general.id, threadId: null });
+  const msgs = await messages();
+  expect(msgs.find((m) => m.id === question?.messageId)).toMatchObject({ channelId: f.general.id, threadId: null });
+});
+
+test("personCardPlace and cardPlace route interactive cards to homeThreadId", async () => {
+  f = await setup({ workTools: true });
+  const mainRun = await working("@dev executa tarefa no canal");
+  await moved(mainRun, { title: "Tarefa no canal" });
+  const mainRefreshed = (await runById(mainRun.id)) as AgentRun;
+  expect(await personCardPlace(f.db, mainRefreshed)).toEqual({ channelId: f.general.id, threadId: null });
+  expect(
+    await cardPlace({
+      db: f.db,
+      orgId: f.org.id,
+      channelId: mainRefreshed.channelId,
+      runId: mainRefreshed.id,
+      threadRootId: mainRefreshed.threadRootId,
+      triggerMessageId: mainRefreshed.triggerMessageId,
+    }),
+  ).toEqual({ channelId: f.general.id, threadId: null });
+
+  const root = await ask("assunto da thread");
+  const threadRun = await working("@dev executa na thread", root.id);
+  await moved(threadRun, { title: "Tarefa na thread" });
+  const threadRefreshed = (await runById(threadRun.id)) as AgentRun;
+  expect(await personCardPlace(f.db, threadRefreshed)).toEqual({ channelId: f.general.id, threadId: root.id });
+  expect(
+    await cardPlace({
+      db: f.db,
+      orgId: f.org.id,
+      channelId: threadRefreshed.channelId,
+      runId: threadRefreshed.id,
+      threadRootId: threadRefreshed.threadRootId,
+      triggerMessageId: threadRefreshed.triggerMessageId,
+    }),
+  ).toEqual({ channelId: f.general.id, threadId: root.id });
 });

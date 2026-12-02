@@ -171,19 +171,3 @@ export function oldestStart(work: readonly NotchWork[]): number | null {
   }
   return oldest;
 }
-
-/** Who is using what: one key per agent and use (`<home>:<agent>:computer`). */
-const useKey = (w: NotchWork) => (w.use && w.agent ? `${w.homeId}:${w.agent.id}:${w.use}` : null);
-
-/**
- * "Dev está usando o computador": the work that just started using this Mac or a browser, the computer first (it
- * moves the person's own mouse), each agent and use once until it stops. Null when nothing new did.
- */
-export function startedUseOf(before: readonly NotchWork[], after: readonly NotchWork[]): NotchWork | null {
-  const had = new Set(before.map(useKey).filter(Boolean));
-  const fresh = after.filter((w) => {
-    const k = useKey(w);
-    return k !== null && !had.has(k);
-  });
-  return fresh.find((w) => w.use === "computer") ?? fresh[0] ?? null;
-}

@@ -21,7 +21,8 @@ import {
   updateAgent,
   ValidationError,
 } from "../src";
-import { approvalsLine, BACKSTAGE_WORK, HOW_YOU_WORK, howYouWork } from "../src/context";
+import { AGENT_CONDUCT_POLICY } from "../src/conduct-policy";
+import { approvalsLine, BACKSTAGE_WORK } from "../src/context";
 import { runPermissionPrompt } from "../src/mission-commands";
 import { approvalsLevelOf } from "../src/tools/run-policy";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -809,20 +810,17 @@ describe("what the agent is told", () => {
     expect(approvalsLine("risky", false)).toContain(BACKSTAGE_WORK);
     expect(never).toContain(BACKSTAGE_WORK);
     expect(always).not.toContain(BACKSTAGE_WORK);
-    expect(BACKSTAGE_WORK).toContain("never the commands, scripts or paths");
+    expect(BACKSTAGE_WORK).toContain("never waits for approval");
+    expect(AGENT_CONDUCT_POLICY).toContain("Never name your tools or functions, scripts or local paths");
   });
 
-  test("an agent that never asks is not told to ask before a merge or a deploy by the rules every agent reads", () => {
-    expect(HOW_YOU_WORK).toContain("before actions that can't be undone or leave the organization: merge, deploy");
-    expect(howYouWork("risky", false)).toBe(HOW_YOU_WORK);
-    expect(howYouWork("always", false)).toBe(HOW_YOU_WORK);
+  test("an agent that never asks is not told to ask before a merge or a deploy by the shared conduct policy", () => {
+    expect(AGENT_CONDUCT_POLICY).not.toContain("before actions that can't be undone");
+    expect(approvalsLine("risky", false)).toContain("merge, deploy, rollback");
     for (const personal of [false, true]) {
-      const never = howYouWork("never", personal);
-      expect(never).not.toContain("before actions that can't be undone");
-      expect(never).not.toContain("is asked with the action itself");
-      expect(never).toContain("You are set to never ask before acting");
-      expect(never).toContain("Never ask for a go first, in text or with `ask_user`");
-      expect(never.split("\n")).toHaveLength(HOW_YOU_WORK.split("\n").length);
+      const never = approvalsLine("never", personal);
+      expect(never).toContain("You are set to never ask");
+      expect(never).toContain("don't ask before acting either, in words or with ask_user");
     }
   });
 });

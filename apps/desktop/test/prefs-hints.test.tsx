@@ -124,9 +124,22 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
           },
           { title: "Show in the menu bar", hint: null, switch: null, line: null },
           {
+            title: "Keep this Mac available in the background",
+            hint: "Keeps agents connected even after you quit the app.",
+            switch: "Keeps agents connected even after you quit the app.",
+            line: null,
+          },
+          {
+            title: "Prevent sleep while plugged in",
+            hint: "Keeps this Mac awake while connected to power. On battery it sleeps as usual.",
+            switch: "Keeps this Mac awake while connected to power. On battery it sleeps as usual.",
+            line: null,
+          },
+          {
             title: "Show the agents in the notch",
-            hint: "On MacBooks with a notch: who is working shows around the camera.",
-            switch: "On MacBooks with a notch: who is working shows around the camera.",
+            hint: "On MacBooks with a notch: who is working shows around the camera, and it tells you when an agent uses the computer or the browser.",
+            switch:
+              "On MacBooks with a notch: who is working shows around the camera, and it tells you when an agent uses the computer or the browser.",
             line: null,
           },
         ]);
@@ -404,6 +417,14 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
           {
             title: "Browser",
             hint: "Opens websites for the agents in a browser of their own, without your logins. Logins an agent makes stay on this Mac, in its folder. Use only test accounts or the agent's own.",
+          },
+          {
+            title: "macOS automation",
+            hint: "Lets agents open apps, run Shortcuts, read the clipboard and run approved AppleScript.",
+          },
+          {
+            title: "Screen control",
+            hint: "Lets your own agents look at the screen and use the mouse and keyboard after you approve. Moving the mouse or typing pauses them right away.",
           },
         ]);
         const [claude] = card.querySelectorAll(".dk-crow");

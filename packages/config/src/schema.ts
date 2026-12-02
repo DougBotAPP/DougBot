@@ -517,6 +517,29 @@ export const envVars = {
       "Jev model for judgments over images (an agent finding a target on a screenshot of its browser or desktop). Needs a release that takes images.",
     section: "Agents",
   },
+  JEV_RELAY_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => new URL(u).origin),
+      ])
+      .default("https://dougbot.app"),
+    description:
+      "Jev's courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md): a server with no Jev key of its own may use DougBot's Jev for 7 days, once per DougBot account, while its owner connects their own. Started by the owner in Settings › AI accounts; during the week, the messages Jev reads go through DougBot's site to TypeSafe (nothing is stored there but a count). Default: `https://dougbot.app`. `off` hides the offer; a key of your own always takes its place.",
+    section: "Agents",
+  },
+  JEV_RELAY_SERVE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Runs the Jev relay at `/api/jev-relay/v1` and its consent page for other installations' courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md), with this server's own Jev key: DougBot's own site only. `on` without a Jev key serves nothing.",
+    section: "Agents",
+  },
   SERVER_BROWSER: {
     schema: z
       .stringbool()
@@ -578,6 +601,33 @@ export const envVars = {
     schema: z.coerce.number().min(0).max(1).default(0.6),
     description:
       "When an agent @mentions another, minimum probability (0–1) that the message plainly asks that agent to do something for it to answer. A mention is credit or a reference unless it asks: agents ask each other with ask_agent and tell_agent.",
+    section: "Agents",
+  },
+  QUICK_ACK: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Opt-in opening line before an agent's first reply on a work request (`quick_ack`, docs/adr/doug-0037-conversation-pace.md, docs/adr/doug-0098-agent-communication-policy.md). `off` (default): agents start work directly without a stock confirmation or extra judge call; `on` enables it.",
+    section: "Agents",
+  },
+  STATUS_JUDGE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Opt-in judge calls (`agent_status` and `status_fits`, ADR 0084, docs/adr/doug-0098-agent-communication-policy.md) that pick an agent's status line at the start of a run and recheck custom `set_status` lines mid-run. `off` (default): status lines come deterministically from tasks, missions, routines, tool activity and `set_status` with zero judge calls; `on` enables the judge.",
+    section: "Agents",
+  },
+  CONDUCT_JUDGES: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("on"),
+    description:
+      "End-of-turn and question conduct judgments (`follow_through` conduct verdicts, `held_reply`, `holdUntried`, and `ask_check` findable/none, docs/adr/doug-0098-agent-communication-policy.md). `on` (default) keeps them active while evaluated; `off` disables conduct nudges while keeping every safety gate active (secret-in-chat guards, gated actions, purchase checks, run policy).",
     section: "Agents",
   },
   AGENT_MAX_OUTPUT_TOKENS: {
@@ -1785,6 +1835,12 @@ export const envVars = {
       .default("off"),
     description:
       "`on`: an agent made from now on runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md), unless its workspace turned that off in its settings. `off` (default): new agents don't, whatever the workspace says; existing agents never change.",
+    section: "Operator",
+  },
+  LAB_PATH_DEFAULT: {
+    schema: z.enum(["off", "free"]).default("off"),
+    description:
+      "Where a workspace that hasn't chosen lets its cheap API models (DeepSeek V4.1 Flash) run as OpenCode's CLI on the agent's computer, as a CLI session (docs/adr/doug-0109-cheap-models-lab-path.md). `free`: on OpenCode's free models, which need no key and may train on what they're sent, so set it only where that is acceptable for every workspace that follows it. `off` (default): they stay on the API; with a server that was on `free`, an agent this default moved goes back at its next run. A workspace's own setting wins; an agent a person moved or put back on the API is left where they put it.",
     section: "Operator",
   },
   TELEMETRY: {

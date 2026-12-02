@@ -2,10 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import {
+  AGENT_CONDUCT_POLICY,
+  AGENT_CONDUCT_POLICY_PERSONAL,
   buildRunContext,
   type HandOff,
-  HOW_YOU_WORK,
-  HOW_YOU_WORK_PERSONAL,
   handOffsBlock,
   NO_PERSON,
   PERSONAL_INTERVIEW,
@@ -44,16 +44,15 @@ const makePersonal = (fx: Fixture) => updateOrgSettings(fx.db, fx.owner.id, fx.o
 
 describe("the rules every agent reads", () => {
   test("a personal workspace's rules keep every line, in words for one person", () => {
-    for (const word of TEAM_WORDS) expect(HOW_YOU_WORK_PERSONAL).not.toContain(word);
-    expect(HOW_YOU_WORK_PERSONAL).not.toContain("product choice");
-    expect(HOW_YOU_WORK_PERSONAL).toContain("what they told you, the files");
-    expect(HOW_YOU_WORK_PERSONAL).toContain("when another agent holds it, ask it (ask_agent)");
-    expect(HOW_YOU_WORK_PERSONAL).toContain("leave this workspace");
+    for (const word of TEAM_WORDS) expect(AGENT_CONDUCT_POLICY_PERSONAL).not.toContain(word);
+    expect(AGENT_CONDUCT_POLICY_PERSONAL).toContain("like a trusted assistant texting the person");
+    expect(AGENT_CONDUCT_POLICY_PERSONAL).toContain("naming a service another agent may own");
+    expect(AGENT_CONDUCT_POLICY_PERSONAL).toContain("Offer a specialist agent when none covers it;");
     // The same lines, only reworded: nothing taken out.
-    expect(HOW_YOU_WORK_PERSONAL.split("\n").length).toBe(HOW_YOU_WORK.split("\n").length);
+    expect(AGENT_CONDUCT_POLICY_PERSONAL.split("\n").length).toBe(AGENT_CONDUCT_POLICY.split("\n").length);
     // The team's text is untouched.
-    expect(HOW_YOU_WORK).toContain("the workspace, the files");
-    expect(HOW_YOU_WORK).toContain("when a teammate holds it, ask it (ask_agent)");
+    expect(AGENT_CONDUCT_POLICY).toContain("like a colleague texting the team");
+    expect(AGENT_CONDUCT_POLICY).toContain("naming a service a teammate may own");
     expect(REQUEST_APPROVAL_LINE).toContain("a role like the board");
     expect(REQUEST_APPROVAL_LINE_PERSONAL).not.toContain("board");
     expect(REQUEST_APPROVAL_LINE_PERSONAL).toContain("`request_approval`");
@@ -126,7 +125,7 @@ describe("the rules every agent reads", () => {
     expect(teamText).toContain('You work in "Acme" on DougBot, a workspace where people and AI agents work together.');
     expect(teamText).toContain("# About the organization\nAcme builds rockets.");
     expect(teamText).toContain("an AI agent of this organization.");
-    expect(teamText).toContain("Write like a colleague texting the team");
+    expect(teamText).toContain("like a colleague texting the team");
 
     await makePersonal(fx);
     const personal = await ask();
@@ -135,8 +134,9 @@ describe("the rules every agent reads", () => {
     expect(text).toContain('You work in "Acme" on DougBot, a personal workspace: one person, and maybe their family');
     expect(text).toContain("# About the person\nAcme builds rockets.");
     expect(text).toContain("one of this person's AI agents.");
-    expect(text).toContain("Write like a trusted assistant texting the person");
-    expect(text).toContain(HOW_YOU_WORK_PERSONAL);
+    expect(text).toContain("like a trusted assistant texting the person");
+    expect(text).toContain(AGENT_CONDUCT_POLICY_PERSONAL);
+    for (const word of TEAM_WORDS) expect(personal.system[0]?.text ?? "").not.toContain(word);
     expect(text).not.toContain("About the organization");
     expect(text).not.toContain("colleague");
     // Every capability stays: approvals, asking agents, the same tools.

@@ -108,6 +108,7 @@ import {
   writeConfig,
 } from "./config";
 import { type ConnectionOutcome, type Dial, RunnerConnection } from "./connection";
+import { runnerContained } from "./contained";
 import { DesktopManager } from "./desktop";
 import { DesktopSessions, type DesktopUser, runnerUser, systemDesktopUser } from "./desktop-session";
 import { EgressObservation, probeEgress } from "./egress";
@@ -133,6 +134,7 @@ import { LoopbackGuard, loopbackEndpoints, runnerEndpoints } from "./loopback-gu
 import { MacAutomationRunner } from "./mac-automation";
 import { MacDesktopManager } from "./mac-desktop";
 import { McpBridge, type McpTaskInfo, mcpSocketPath } from "./mcp";
+import { MemoryPressureMonitor, type MemoryPressureOptions } from "./memory-pressure";
 import { RUNNER_COMMAND } from "./names";
 import {
   AgentNetworks,
@@ -182,6 +184,7 @@ import { type SettledTask, TaskManager } from "./tasks";
 import { runnerTerminalUser, systemTerminalUser, Terminals, type TerminalUser } from "./terminal";
 import { requestUseOf, type ToolUse, toolUseOf } from "./tool-use";
 import { appleToolchains, cachedToolchains, TOOLCHAINS_FILE, xcodeBlocked } from "./toolchains";
+import { compareIdleCandidates } from "./work-hold";
 import { XcodeFixer, type XcodeFixOptions } from "./xcode-fix";
 
 /**
@@ -201,18 +204,26 @@ import { XcodeFixer, type XcodeFixOptions } from "./xcode-fix";
  */
 
 /**
- * Where the runner reads free memory (Linux), an idle CLI closes whenever a turn needs its room (`reclaim`), so keeping
- * it warm costs no admission: follow-ups minutes apart skip a cold start and keep the prompt cache. Elsewhere a count
- * of turns decides room, so idle CLIs close soon.
+ * Where the runner reads free memory (Linux and macOS via `MemoryPressureMonitor`), an idle CLI closes whenever a turn
+ * needs its room (`reclaim`) or memory runs low, so keeping it warm costs no admission: follow-ups minutes apart skip a
+ * cold start and keep the prompt cache. Elsewhere (Windows) a count of turns decides room, so idle CLIs close soon.
  */
-const MEMORY_READ = process.platform === "linux";
+const MEMORY_READ = process.platform === "linux" || process.platform === "darwin";
 
 export const DEFAULT_LIMITS = {
   maxConcurrentTasks: 3,
   taskMaxSeconds: 4 * 3600,
-  brainIdleMinutes: MEMORY_READ ? 20 : 3,
-  brainMaxProcesses: MEMORY_READ ? 2 : 1,
+  brainIdleMinutes: MEMORY_READ ? 10 : 3,
+  brainMaxProcesses: 1,
 } as const;
+
+/** Custom `idleMs` override when `brainIdleMinutes` is set in `config.json` (or on a host without memory reads). */
+const customIdleMs = (brainIdleMinutes: number | undefined): number | undefined =>
+  brainIdleMinutes !== undefined
+    ? brainIdleMinutes * 60_000
+    : MEMORY_READ
+      ? undefined
+      : DEFAULT_LIMITS.brainIdleMinutes * 60_000;
 
 /** Bounds for `config.set` (the app's Preferences). */
 const LIMIT_BOUNDS: Record<keyof typeof DEFAULT_LIMITS, [number, number]> = {
@@ -368,6 +379,9 @@ interface Session {
   supervisor: Supervisor | null;
   /** System mode: each agent's OS user, made on its first request. */
   agentUser: ((agent: AgentScope) => AgentUser) | null;
+  pressure: MemoryPressureMonitor | null;
+  releaseAllIdleClis: () => Promise<number>;
+  easeIdleBrowsers: () => Promise<number>;
 }
 
 export interface DaemonOptions {
@@ -432,6 +446,8 @@ export interface DaemonOptions {
   cliInstall?: Partial<CliInstallerOptions>;
   /** Tests: how `machine.calibrate` measures. */
   calibrate?: Partial<CalibratorOptions>;
+  /** Tests: proactive memory sampler overrides, or `false` to disable. */
+  memoryPressure?: Partial<MemoryPressureOptions> | false;
 }
 
 /** What a task is in its activity words: a shell task's command, or the CLI that works it (the app names it). */
@@ -960,14 +976,18 @@ export class RunnerDaemon implements RequestObserver {
   /**
    * Restart into the new version at a stopping point (ADR doug-0005): new turns are refused with `restarting` (the
    * server asks again a few seconds later, quietly), and once nothing runs here (no turn, command or file work; the
-   * background tasks go on through a restart) it stops with `restartDue`, for its service to start the new version.
+   * background tasks go on through a restart, but in a box they end with it, so they are waited for too) it stops
+   * with `restartDue`, for its service to start the new version.
    * After `maxMs` it restarts anyway: a turn still running then resumes on the new runner from its session.
    */
   async restartWhenIdle(maxMs = RESTART_IDLE_MAX_MS) {
     if (this.restartAskedAt !== null || this.stopped) return;
     const since = this.now();
     this.restartAskedAt = since;
-    const running = () => [...this.jobs.values()].filter((j) => !j.background).length;
+    // The background tasks go on through a restart, except in a box, which ends with the runner and takes them along.
+    const running = () =>
+      [...this.jobs.values()].filter((j) => !j.background).length +
+      (runnerContained() ? (this.session?.tasks.runningTasks().length ?? 0) : 0);
     // A request that started just before is in the jobs once the event chain got to it.
     await this.chain.catch(() => undefined);
     this.opts.log(`restart asked: new turns wait, ${running()} running here finish first`);
@@ -1113,7 +1133,7 @@ export class RunnerDaemon implements RequestObserver {
         defaultMaxSeconds: paired.taskMaxSeconds ?? DEFAULT_LIMITS.taskMaxSeconds,
       });
       const brainLimits = {
-        idleMs: (paired.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes) * 60_000,
+        idleMs: customIdleMs(paired.brainIdleMinutes) ?? null,
         maxProcesses: paired.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
       };
       this.session.brains.setLimits(brainLimits);
@@ -1146,6 +1166,7 @@ export class RunnerDaemon implements RequestObserver {
         maxConcurrentTasks: c?.maxConcurrentTasks ?? DEFAULT_LIMITS.maxConcurrentTasks,
         taskMaxSeconds: c?.taskMaxSeconds ?? DEFAULT_LIMITS.taskMaxSeconds,
         brainIdleMinutes: c?.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes,
+        ...(c?.brainIdleMinutes !== undefined || !MEMORY_READ ? { brainIdleCustom: true } : {}),
         brainMaxProcesses: c?.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
       },
     };
@@ -1325,21 +1346,28 @@ export class RunnerDaemon implements RequestObserver {
       ...(this.opts.caffeinate !== undefined ? { caffeinate: this.opts.caffeinate } : {}),
     });
     await tasks.init();
+    const initialIdleMs = customIdleMs(config.brainIdleMinutes);
+    let sessionBrowser: BrowserManager | null = null;
+    const singleUserHandoff = (agentId: string) => sessionBrowser?.hasHandoff(agentId) ?? false;
+    let mcpRef: McpBridge | null = null;
     const brains = new BrainManager({
       root: path.join(home, "brains"),
       mcp: mcpCommand,
       runnerHome: home,
-      idleMs: (config.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes) * 60_000,
+      ...(initialIdleMs !== undefined ? { idleMs: initialIdleMs } : {}),
       maxProcesses: config.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
       accounts: this.accounts,
+      hasHandoff: singleUserHandoff,
+      onTurnEnd: (id) => mcpRef?.clearPersonWaits(id),
       log,
     });
     const codexRuns = new Map<string, McpTaskInfo>();
     // Codex turns on long-lived app-servers (live steering); `codex exec` where they can't run.
     const codexApp = new CodexAppServers({
       runs: codexRuns,
-      idleMs: (config.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes) * 60_000,
+      ...(initialIdleMs !== undefined ? { idleMs: initialIdleMs } : {}),
       maxProcesses: config.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
+      hasHandoff: singleUserHandoff,
       onRateLimits: (account, rateLimits) =>
         this.accounts.noteCodexRateLimits(account ?? OWN_USAGE_ID.codex, rateLimits),
       log,
@@ -1348,8 +1376,10 @@ export class RunnerDaemon implements RequestObserver {
       socketPath,
       task: (taskId) => tasks.mcpTask(taskId) ?? brains.mcpTask(taskId) ?? codexRuns.get(taskId) ?? null,
       onCall: (taskId, delta) => brains.bridgeCall(taskId, delta),
+      onPersonWait: (taskId, delta) => brains.personWait(taskId, delta),
       log,
     });
+    mcpRef = mcp;
     await mcp
       .listen()
       .catch((err: unknown) => log(`mission tools unavailable: ${err instanceof Error ? err.message : String(err)}`));
@@ -1382,6 +1412,7 @@ export class RunnerDaemon implements RequestObserver {
       }),
       locale: (agent) => this.agents.find((a) => a.id === agent.id)?.locale,
     });
+    sessionBrowser = browser;
     // Browsers a previous run of this runner left open (a crash, a kill) close now.
     void browser.closeAll();
     // Single-user: every agent works as this runner's own user, so no `uids` and desktop use stays off (ADR 0062
@@ -1569,7 +1600,7 @@ export class RunnerDaemon implements RequestObserver {
           grants: (agentId) => realFoldersFor(this.access(), agentId),
           relay: this.self.command,
           shared: () => this.stored?.claudeSharedLogin,
-          idleMs: (config.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes) * 60_000,
+          ...(initialIdleMs !== undefined ? { idleMs: initialIdleMs } : {}),
           maxProcesses: config.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
           log,
         });
@@ -1619,14 +1650,23 @@ export class RunnerDaemon implements RequestObserver {
       brains,
       ...(accountBrains ? { accountBrains } : {}),
       // System mode: root runs only the CLIs of sign-ins several agents share; the others are their workers'.
-      // Idle CLIs first (they restart in seconds), then idle agents' browsers (their logins stay on disk).
+      // Idle CLIs first (`default` LRU → `coding` LRU → `spare`), then idle agents' browsers (their logins stay on disk).
       reclaimBrains: supervisor
         ? async (spare) =>
-            (await (accountBrains?.reclaim(spare) ?? supervisor.reclaimBrains(spare))) || supervisor.reclaimBrowsers()
-        : async (spare) => (await brains.reclaimIdle(spare)) || browser.reclaimIdle(),
+            (await (accountBrains ? accountBrains.reclaim(spare) : supervisor.reclaimBrains(spare))) ||
+            supervisor.reclaimBrowsers()
+        : async (spare) => {
+            const cIdle = brains.idleCandidate(spare);
+            const xIdle = codexApp.idleCandidate(spare);
+            const codexFirst = xIdle !== null && (cIdle === null || compareIdleCandidates(xIdle, cIdle) < 0);
+            const closed = codexFirst
+              ? (await codexApp.reclaimIdle(spare)) || (await brains.reclaimIdle(spare))
+              : (await brains.reclaimIdle(spare)) || (await codexApp.reclaimIdle(spare));
+            return closed || browser.reclaimIdle();
+          },
       warmBrain: supervisor
-        ? async (spare) => accountBrains?.warm(spare) || supervisor.warmBrain(spare)
-        : async (spare) => brains.warm(spare),
+        ? async (spare) => Boolean(accountBrains?.warm(spare)) || supervisor.warmBrain(spare)
+        : async (spare) => brains.warm(spare) || codexApp.warm(spare),
       codex: { runnerHome: home, mcp: mcpCommand, runs: codexRuns, app: codexApp },
       paused: () => this.stopping || this.pauseState().paused,
       restarting: () => this.restartAskedAt !== null,
@@ -1671,6 +1711,45 @@ export class RunnerDaemon implements RequestObserver {
       egressProxy: (on) => this.borrowEgress(on),
       egressUpstream: (upstream) => this.useFixedIp(upstream),
     };
+    const releaseQuietHeld = async () => {
+      const counts = await Promise.all([
+        brains.releaseQuietHeld(),
+        codexApp.releaseQuietHeld(),
+        accountBrains?.releaseQuietHeld() ?? 0,
+        supervisor?.releaseQuietHeld() ?? 0,
+      ]);
+      return counts.reduce((sum, n) => sum + n, 0);
+    };
+    const releaseAllIdleClis = async () => {
+      const counts = await Promise.all([
+        brains.releaseAllIdle({ includeCoding: true }),
+        codexApp.releaseAllIdle({ includeCoding: true }),
+        accountBrains?.releaseAllIdle({ includeCoding: true }) ?? 0,
+        supervisor?.releaseAllIdle({ includeCoding: true }) ?? 0,
+      ]);
+      return counts.reduce((sum, n) => sum + n, 0);
+    };
+    const easeIdleBrowsers = async () => {
+      const [own, workers] = await Promise.all([browser.easeIdle(), supervisor?.easeIdleBrowsers() ?? 0]);
+      return own + workers;
+    };
+    const pressure =
+      this.opts.memoryPressure === false
+        ? null
+        : new MemoryPressureMonitor({
+            log,
+            onLow: releaseQuietHeld,
+            onCritical: async () => {
+              const [clis, quiet, browsers] = await Promise.all([
+                releaseAllIdleClis(),
+                releaseQuietHeld(),
+                easeIdleBrowsers(),
+              ]);
+              return clis + quiet + browsers;
+            },
+            ...this.opts.memoryPressure,
+          });
+    pressure?.start();
     // `hello` lists the accounts it already knows; a fresh look (each runs its CLI) never delays connecting:
     // it lands in `hello` if it finishes first, else comes after as `accounts.changed`. Nothing reaches the
     // server between `hello` and `welcome`, so what changed in that gap goes out with `welcome`.
@@ -1680,6 +1759,7 @@ export class RunnerDaemon implements RequestObserver {
     const connection = new RunnerConnection({
       url: connectUrl(config.server),
       token: config.token,
+      ...(pressure ? { admission: { memAvailable: () => pressure.effectiveMemAvailable() } } : {}),
       info: () => {
         const accounts = this.accounts.snapshot();
         const usage = this.ownUsage();
@@ -1785,6 +1865,9 @@ export class RunnerDaemon implements RequestObserver {
       connection,
       supervisor,
       agentUser,
+      pressure,
+      releaseAllIdleClis,
+      easeIdleBrowsers,
     };
     this.session = session;
     // Asked before this session started (a runner started again mid-standby): it stays off the server.
@@ -1831,7 +1914,7 @@ export class RunnerDaemon implements RequestObserver {
     }
   }
 
-  /** An operator's park (`park.ts`): idle desktops parked, idle browsers eased, then the answer with how many. */
+  /** An operator's park (`park.ts`): idle desktops parked, idle browsers eased, idle CLIs closed, then the answer. */
   private checkPark() {
     if (this.parking) return;
     const ask = takePark(this.opts.home);
@@ -1839,9 +1922,14 @@ export class RunnerDaemon implements RequestObserver {
     this.parking = true;
     void (async () => {
       const desktops = await this.desktops.parkIdle();
-      const browsers = (await this.session?.browser.easeIdle()) ?? 0;
-      this.opts.log(`park: ${desktops} idle desktops parked, ${browsers} idle browsers eased`);
-      ackPark(this.opts.home, { id: ask.id, desktops, browsers });
+      const [browsers, clis] = await Promise.all([
+        this.session?.easeIdleBrowsers() ?? 0,
+        this.session?.releaseAllIdleClis() ?? 0,
+      ]);
+      this.opts.log(
+        `park: ${desktops} idle desktops parked, ${browsers} idle browsers eased, ${clis} idle CLIs closed`,
+      );
+      ackPark(this.opts.home, { id: ask.id, desktops, browsers, clis });
     })()
       .catch((err: unknown) => {
         this.opts.log(`park: ${err instanceof Error ? err.message : String(err)}`);
@@ -2090,6 +2178,7 @@ export class RunnerDaemon implements RequestObserver {
     this.egressRelay = null;
     this.egressGeneration++;
     this.egress.reset();
+    s.pressure?.stop();
     s.connection.stop();
     s.streams.closeAll();
     s.desktopUse.stopAll();

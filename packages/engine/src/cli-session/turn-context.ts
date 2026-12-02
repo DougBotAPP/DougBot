@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, type Executor, eq, schema } from "@dougbot/db";
 import type { BrainSession } from "../brains/types";
 import { type AgentCliSession, bindingOfSession, countTurn } from "./bindings";
-import { essentialMemory, jobSkills, leanSystem } from "./lean";
+import { DELIVERY_RULE, essentialMemory, jobSkills, leanSystem } from "./lean";
 import { queueReviewIfDue } from "./review";
 
 /**
@@ -140,9 +140,9 @@ export async function cliSessionTurn<T extends TurnText>(
     essentialMemory(db, { orgId: turn.orgId, agentId: turn.agentId, channelId: turn.channelId }),
     jobSkills(db, turn.orgId, turn.agentId),
   ]);
-  const lean = leanSystem([turn.system, memory].filter(Boolean).join("\n\n"));
+  const lean = leanSystem([turn.system, memory, DELIVERY_RULE].filter(Boolean).join("\n\n"));
   const plan = planTurnContext(binding.delivered, lean.text, session.resume);
-  const keep = (delivered: CliSessionDelivered) =>
+  const keep = (delivered: CliSessionDelivered | null) =>
     db
       .update(schema.agentCliSessions)
       .set({ delivered })
@@ -163,6 +163,13 @@ export async function cliSessionTurn<T extends TurnText>(
       if (counted) await queueReviewIfDue(db, counted, false);
     },
     failed: async () => {
+      // If the session's first turn (!session.resume or 0 turns completed) failed before completing, reset delivered
+      // to null so the next retry re-sends the full system context and replacement handoff
+      // (docs/adr/doug-0092-history-recall-and-session-handoff.md).
+      if (!session.resume || binding.turns === 0 || !binding.delivered) {
+        await keep(null);
+        return;
+      }
       if (plan.update) await keep(resendContext(plan.delivered));
     },
   };

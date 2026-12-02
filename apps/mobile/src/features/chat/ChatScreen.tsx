@@ -47,6 +47,7 @@ import {
   useThreadMission,
   useWaitingOnMe,
   useWorkingRuns,
+  type WorkView,
 } from "@dougbot/client";
 import { activityVerb, consultDetails, lineStep, listNames } from "@dougbot/client/lib/activity";
 import { handoffAsk } from "@dougbot/client/lib/agent-work";
@@ -155,6 +156,8 @@ import {
   type ComposerProps,
   type ComposerWorking,
   Count,
+  FloatingMenu,
+  type FloatingMenuGroup,
   type HeaderAction,
   Icon,
   LineIcon,
@@ -174,6 +177,7 @@ import { AgentSetupIntro, useSetupSteps } from "../agents/setup/SetupCard";
 import { usePlanHold } from "../ai/parts";
 import { BrowserCard, BrowserRunCard } from "../browser/BrowserCard";
 import { OpenHandoffProvider } from "../browser/open";
+import { useCallAction } from "../call/CallButton";
 import { AllSheet } from "../chats/AllSheet";
 import { threadTitle } from "../chats/logic";
 import { ImageMaking } from "../files/ImageMaking";
@@ -231,6 +235,7 @@ import {
   approvalIdOf,
   buildRows,
   type ChatRow,
+  conversationControls,
   dayInView,
   draftMessageOf,
   groupsWith,
@@ -262,7 +267,7 @@ import { usePullInfo } from "./pull-info";
 import { QuoteBar } from "./QuoteLine";
 import { AgentLocked, UnavailableLines } from "./ReachLines";
 import { ReturnLine, ReturnsSheet, useReturnsHere } from "./Returns";
-import { SessionsSheet, useChatSessions, useNewSession } from "./SessionsSheet";
+import { SessionsSheet, useChatSessions, useNewSession, useReopenSession } from "./SessionsSheet";
 import { SwipeReply } from "./SwipeReply";
 import {
   appendedKeys,
@@ -274,7 +279,7 @@ import {
   type Unseen,
   unseenBelow,
 } from "./scroll";
-import { freshSession, headerSession, heldRuns, inSessionView, sessionFloor } from "./sessions";
+import { ALL_ID, FIRST_ID, freshSession, headerSession, heldRuns, inSessionView, sessionFloor } from "./sessions";
 import {
   ChannelOptions,
   MessageActions,
@@ -288,7 +293,7 @@ import { movedOnKey, StoppedRunsContext, StopsMovedOnContext, stoppedRunsKey, st
 import { rememberTurn, turnItems, turnRuns, turnSignature, withOpacity } from "./turn";
 import { uploadFailureDetail } from "./upload-failure";
 import { useLiveVoiceButton, useVoiceMessagesOffHint } from "./useLiveVoiceButton";
-import { JumpToMessageContext } from "./WorkLine";
+import { ActiveWorkStrip, JumpToMessageContext, SeenMessagesContext } from "./WorkLine";
 
 /** Videos picked from the library for a conversation go as 1080p H.264 (iOS; Android keeps the original). */
 const LIGHT_VIDEO = ImagePicker.VideoExportPreset.H264_1920x1080;
@@ -532,7 +537,16 @@ function Chat({
   // An administrator reads every channel without joining it (ADR 0151): only what needs being in it waits for Entrar.
   const admin = can(useOrg().org, "administrator");
   const readable = member || admin;
-  const roster = useRoster(orgId, channelId, Boolean(channel?.isMember) && !isThread);
+  const roster = useRoster(orgId, channelId, Boolean(channel && readable));
+  const channelAgentCount = useMemo(() => (roster.data ?? []).filter((r) => r.type === "agent").length, [roster.data]);
+  const controls = conversationControls({
+    isThread,
+    dmType: dm ? dm.with.type : null,
+    dmAgentTalkable: Boolean(dmAgent && canTalk(dmAgent)),
+    channelMember: Boolean(channel?.isMember),
+    channelAgentCount,
+    hasRightHand: Boolean(rightHandId),
+  });
   const join = useJoinChannel(orgId, channelId);
   // The "@" picker's sections: a channel's members (also in its threads); a DM has none.
   const mentionMembers = useMentionMembers(channelId, !dm && Boolean(channel?.isMember));
@@ -554,12 +568,17 @@ function Chat({
   );
   const [older, setOlder] = useState<Message[]>([]);
   const [olderDone, setOlderDone] = useState(false);
-  // Nova sessão (the redesign's pencil): the screen starts at the current session, filtered here too so it holds before
-  // the server filters (and on a server without sessions, where the boundary is the phone's own).
-  const session = useChatSessions(orgId, channelId, readable && !isThread);
+  // Nova sessão (the redesign's pencil): only for conversations with an agent; person-to-person chats have no sessions.
+  const session = useChatSessions(orgId, channelId, readable && controls.sessions);
   const newSession = useNewSession(orgId, channelId);
+  const reopenSessionMut = useReopenSession(orgId, channelId);
+  const [menu, setMenu] = useState<"agent" | "plus" | "options" | null>(null);
+  const openPopover = (next: "agent" | "plus" | "options") => {
+    Keyboard.dismiss();
+    setMenu(next);
+  };
   // A session started with the pencil opens empty: no greeting, checklist or first-day message (the owner's call).
-  const fresh = !isThread && freshSession(session.view?.sessions ?? []);
+  const fresh = controls.sessions && freshSession(session.view?.sessions ?? []);
   // Who started it, as a quiet first line (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21).
   const startedBy = fresh
     ? startedByOf(
@@ -1523,8 +1542,17 @@ function Chat({
     type: a.mimeType ?? (a.type === "video" ? "video/mp4" : "image/jpeg"),
   });
   // "Tudo" with this conversation's own rows: what to do here and what to attach, each through `onPlus`.
-  const openPlus = () =>
-    sheet.open(<AllSheet conversation={{ media: mediaTabs.length > 0, onPick: (p) => void onPlus(p) }} />);
+  const openAllSheet = () =>
+    sheet.open(
+      <AllSheet
+        conversation={{
+          media: mediaTabs.length > 0,
+          agents: controls.agentActions,
+          onPick: (p) => void onPlus(p),
+        }}
+      />,
+    );
+  const openPlus = () => openPopover("plus");
   const onPlus = async (pick: PlusPick) => {
     // What opens next opens once the sheet is gone (`sheet.close` says when): the library, the camera and the files
     // picker presented over it while it slid out were taken away with it, and the app waited for an answer that never
@@ -1589,7 +1617,7 @@ function Chat({
   // ── Holding a message, swiping it ──
   // "Responder" quotes the message above the field, in the conversation or the thread (the server keeps the quote in
   // the same place), wherever I can write.
-  const canMission = !mission && (Boolean(dm) || Boolean(channel));
+  const canMission = !mission && controls.agentActions && (Boolean(dm) || Boolean(channel));
   const canReply =
     member &&
     !org?.deletion &&
@@ -1605,10 +1633,10 @@ function Chat({
       inThread: isThread,
       thread: linkThreads.get(m.threadId ?? m.id),
       onMission: (goal, rootId) => openNewMission(goal, rootId),
-      onRemind: (message) => openRemind({ message }),
+      onRemind: controls.agentActions ? (message) => openRemind({ message }) : undefined,
       onReply: canReply ? onReply : undefined,
     }),
-    [canMission, isThread, linkThreads, canReply, onReply],
+    [canMission, controls.agentActions, isThread, linkThreads, canReply, onReply],
   );
   // The app's own sheet only where the platform has no menu of its own: on iOS a hold is the system's.
   const sheetMenu = useCallback((m: Message) => sheet.open(<MessageActions {...menuOf(m)} />), [sheet, menuOf]);
@@ -1879,8 +1907,8 @@ function Chat({
   const ownLine = dmAgentId && dmDoing ? presence.agent(dmAgentId)?.line?.text : null;
   const agentLine = agentHeaderLine(ownLine || dmDoing, subtitle, t("mobile.vidro.chat.working"), i18n.language);
   // The session on show, in the header's second line (the lab's session tab): its title, "Nova sessão" for one just
-  // started with "+", nothing while there is only one. What an agent does now goes first.
-  const sessionNow = isThread ? null : headerSession(session.view?.sessions ?? []);
+  // started with "+", nothing while there is only one or in a human-only conversation. What an agent does now goes first.
+  const sessionNow = controls.sessions ? headerSession(session.view?.sessions ?? []) : null;
   const sessionWords = sessionNow ? (sessionNow.title ?? (sessionNow.fresh ? t("lab.sessionNew") : null)) : null;
   // The ⋯ of a DM with a person says how they appear, their line in a card under it.
   const personDm = dm && !dmAgentId && !isThread ? dm.with.id : null;
@@ -2005,41 +2033,51 @@ function Chat({
           <ThreadOptions
             thread={info}
             mission={mission}
-            onMission={() => openNewMission("", info.id)}
+            onMission={controls.agentActions ? () => openNewMission("", info.id) : undefined}
             onPins={openPins}
             canTask={canReply}
           />,
         )
-      : sheet.open(
-          <ChannelOptions
-            channelId={channelId}
-            title={title}
-            {...(optionsLine ? { subtitle: optionsLine } : {})}
-            leading={
-              dm ? (
-                <OpensAgent agentId={dm.with.id}>
-                  <Face who={{ type: dm.with.type, id: dm.with.id }} size={36} live={false} />
-                </OpensAgent>
-              ) : (
-                <Tile icon="hash" />
-              )
-            }
-            agentId={dmAgentId}
-            about={personDm ? <PersonStatusCard userId={personDm} /> : undefined}
-            onPins={openPins}
-            onMembers={channel && !dm ? openMembers : undefined}
-            onSearch={searchPlace ? openSearch : undefined}
-            // Sessions are a person's conversation with an agent: a group is everyone's (the owner, 25 November 2026).
-            onSessions={dm ? () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />) : undefined}
-            onPhoneCall={(mode) =>
-              router.push({
-                pathname: "/phone-call",
-                params: { mode, channelId, ...(dmAgentId ? { agentId: dmAgentId } : {}) },
-              })
-            }
-            callable={!isThread && Boolean(dm || channel?.isMember)}
-          />,
-        );
+      : personDm
+        ? sheet.open(
+            <ChannelOptions
+              channelId={channelId}
+              title={title}
+              {...(optionsLine ? { subtitle: optionsLine } : {})}
+              leading={
+                dm ? (
+                  dmAgentId ? (
+                    <OpensAgent agentId={dmAgentId}>
+                      <Face who={{ type: dm.with.type, id: dm.with.id }} size={36} live={false} />
+                    </OpensAgent>
+                  ) : (
+                    <Face who={{ type: dm.with.type, id: dm.with.id }} size={36} live={false} />
+                  )
+                ) : (
+                  <Tile icon="hash" />
+                )
+              }
+              agentId={dmAgentId}
+              about={<PersonStatusCard userId={personDm} />}
+              onPins={openPins}
+              onMembers={channel && !dm ? openMembers : undefined}
+              onSearch={searchPlace ? openSearch : undefined}
+              onSessions={
+                controls.sessions ? () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />) : undefined
+              }
+              onPhoneCall={
+                controls.phoneCall
+                  ? (mode) =>
+                      router.push({
+                        pathname: "/phone-call",
+                        params: { mode, channelId, ...(dmAgentId ? { agentId: dmAgentId } : {}) },
+                      })
+                  : undefined
+              }
+              callable={controls.callable}
+            />,
+          )
+        : openPopover("options");
   // Holding the pill: "Trocar de conversa". The pick swaps the conversation in place (the route's params; the
   // screen is keyed by them), not a new screen sliding in: the slide made the header's pill jump at its end.
   // The swap waits for the sheet to be gone (it lives in this screen, which the swap remounts): `sheet.close` says when.
@@ -2061,12 +2099,9 @@ function Chat({
   // icon buttons on Android (`PushedHeader actions`). The redesign keeps the bar short (rule 12, the ChatGPT app's):
   // the agent's tasks and its computer are on its profile and in the steps sheet ("Tela"). Live voice is its waveform
   // beside "···" (docs/adr/doug-0006-live-voice.md); the composer's green button records a voice message instead.
-  const liveVoice = useLiveVoiceButton(
-    channelId,
-    dm ? dm.with.name : channel ? `#${groupTitle(channel)}` : title,
-    dmAgentId ?? null,
-  );
-  const liveVoiceHere = !isThread && Boolean(dm || channel?.isMember);
+  const callTitle = dm ? dm.with.name : channel ? `#${groupTitle(channel)}` : title;
+  const liveVoice = useLiveVoiceButton(channelId, callTitle, dmAgentId ?? null);
+  const callAction = useCallAction(channelId, callTitle, dmAgentId ?? null);
   const voiceOffHint = useVoiceMessagesOffHint();
   const barActions: HeaderAction[] =
     (isThread && info) || dm || channel
@@ -2085,10 +2120,9 @@ function Chat({
                 },
               ]
             : []),
-          // "+": a new session of this conversation in one tap (`sessions.ts`); the earlier ones are in "···"; a thread has none.
-          ...(isThread
-            ? []
-            : [
+          // "+": a new session in one tap (`sessions.ts`); only where a reachable agent is in the conversation.
+          ...(controls.sessions
+            ? [
                 {
                   icon: "plus" as const,
                   sf: "plus" as const,
@@ -2096,10 +2130,11 @@ function Chat({
                   disabled: newSession.isPending,
                   onPress: () => newSession.mutate(),
                 },
-              ]),
-          // Live voice with this conversation, where the composer offered it before (a DM, a group one is in): its
-          // waveform, never a handset, which reads as "call someone".
-          ...(liveVoiceHere
+              ]
+            : []),
+          // Agent conversations offer live voice (waveform); human-only conversations keep regular person-to-person
+          // audio calls (handset), never gated on the workspace's AI voice key.
+          ...(controls.liveVoice
             ? [
                 {
                   icon: "waveform" as const,
@@ -2108,7 +2143,16 @@ function Chat({
                   onPress: liveVoice.onPress,
                 },
               ]
-            : []),
+            : controls.callable
+              ? [
+                  {
+                    icon: "handset" as const,
+                    sf: "phone" as const,
+                    label: callAction.label,
+                    onPress: callAction.run,
+                  },
+                ]
+              : []),
           // "···", the options, where finding here lives in every conversation.
           { icon: "more" as const, sf: "ellipsis" as const, label: t("mobile.chat.options"), onPress: openOptions },
         ]
@@ -2133,6 +2177,7 @@ function Chat({
             // presence); an agent at work keeps the lime ring round its tile.
             <AgentFace
               agentId={dmAgentId}
+              channelId={channelId}
               size={32}
               framed={false}
               mode={dmDoing ? "run" : "idle"}
@@ -2147,8 +2192,9 @@ function Chat({
         title={dm.with.name}
         subtitle={dmAgentId ? (dmDoing ? agentLine : (sessionWords ?? agentLine)) : (dmLine ?? dmDoing ?? subtitle)}
         working={Boolean(dmDoing)}
+        chevron={Boolean(dmAgentId)}
         buttons={barButtons}
-        onPress={dmAgentId ? () => router.push(`/agent/${dmAgentId}`) : openOptions}
+        onPress={dmAgentId ? () => openPopover("agent") : openOptions}
         {...hold}
         label={
           dmAgentId
@@ -2282,6 +2328,18 @@ function Chat({
     }
     return null;
   }, [list]);
+  const seenMessageIds = useMemo(() => new Set(shownMessages.map((m) => m.id)), [shownMessages]);
+  const activeLongWorks = useMemo(() => {
+    const seen = new Set<string>();
+    const out: WorkView[] = [];
+    for (const m of shownMessages) {
+      if (m.author.type !== "agent" || !m.longWork || workIsOver(m.longWork)) continue;
+      if (seen.has(m.longWork.id)) continue;
+      seen.add(m.longWork.id);
+      out.push(m.longWork);
+    }
+    return out;
+  }, [shownMessages]);
   const [offerAt, setOfferAt] = useState<string | null>(null);
   const { markOffered } = push;
   const mayOffer = push.offer.answer && member;
@@ -2301,7 +2359,11 @@ function Chat({
         newTurn={item.newTurn}
         run={runPosition(item.grouped, item.continued ?? false)}
         above={item.above}
-        aboveThread={item.above && !isThread ? linkThreads.has(item.above.id) : false}
+        aboveThread={
+          item.above && !isThread
+            ? linkThreads.has(item.above.id) && !(item.above.author.type === "agent" && item.above.longWork)
+            : false
+        }
         meId={meId}
         thread={isThread ? undefined : linkThreads.get(item.message.id)}
         inThread={isThread}
@@ -2907,6 +2969,226 @@ function Chat({
     ],
   );
 
+  const pinsCount = pinsData?.length ?? 0;
+  const menuTop = Math.max(headerHeight, insets.top + 44) + 6;
+  const menuBottom = Math.max(composerHeight, bottomPad + 56) + 8;
+  const agentMenuGroups: FloatingMenuGroup[] = dmAgentId
+    ? [
+        ...(controls.sessions
+          ? [
+              {
+                key: "sessions",
+                items: [
+                  {
+                    key: "main-chat",
+                    icon: "chat" as const,
+                    label: t("mobile.vidro.chat.mainChat"),
+                    checked: !fresh && session.view !== undefined,
+                    disabled: reopenSessionMut.isPending || !session.view,
+                    onPress: () => {
+                      if (session.view) {
+                        reopenSessionMut.mutate({
+                          id: session.view.local ? ALL_ID : FIRST_ID,
+                          local: session.view.local,
+                        });
+                      }
+                    },
+                  },
+                  {
+                    key: "new-session",
+                    icon: "plus" as const,
+                    label: t("mobile.vidro.chat.newSession"),
+                    disabled: newSession.isPending,
+                    onPress: () => newSession.mutate(),
+                  },
+                  {
+                    key: "sessions",
+                    icon: "clock" as const,
+                    label: t("mobile.vidro.chat.earlierSessions"),
+                    onPress: () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />),
+                  },
+                ],
+              },
+            ]
+          : []),
+        {
+          key: "agent",
+          items: [
+            {
+              key: "agent-info",
+              icon: "info",
+              label: t("mobile.vidro.chat.agentInfo"),
+              onPress: () => openAgentInfo(dmAgentId),
+            },
+            {
+              key: "agent-profile",
+              icon: "agent",
+              label: t("mobile.chat.profile"),
+              onPress: () => router.push(`/agent/${dmAgentId}`),
+            },
+          ],
+        },
+      ]
+    : [];
+  const plusHereItems = [
+    ...(mediaTabs.length > 0
+      ? [
+          {
+            key: "media",
+            icon: "sticker" as const,
+            label: t("mobile.plus.media"),
+            onPress: () => void onPlus("media"),
+          },
+        ]
+      : []),
+    ...(controls.agentActions
+      ? [
+          {
+            key: "mission",
+            icon: "target" as const,
+            label: t("mobile.homeTools.mission"),
+            onPress: () => void onPlus("mission"),
+          },
+          {
+            key: "remind",
+            icon: "clock" as const,
+            label: t("mobile.homeTools.remind"),
+            onPress: () => void onPlus("remind"),
+          },
+          {
+            key: "summary",
+            icon: "sparkle" as const,
+            label: t("mobile.homeTools.summary"),
+            onPress: () => void onPlus("summary"),
+          },
+        ]
+      : []),
+  ];
+  const plusMenuGroups: FloatingMenuGroup[] = [
+    {
+      key: "attach",
+      items: [
+        {
+          key: "photos",
+          icon: "image",
+          label: t("mobile.plus.photos"),
+          disabled: !canAttach,
+          onPress: () => void onPlus("photos"),
+        },
+        {
+          key: "camera",
+          icon: "camera",
+          label: t("mobile.plus.camera"),
+          disabled: !canAttach,
+          onPress: () => void onPlus("camera"),
+        },
+        {
+          key: "file",
+          icon: "file",
+          label: t("mobile.plus.file"),
+          disabled: !canAttach,
+          onPress: () => void onPlus("file"),
+        },
+      ],
+    },
+    ...(plusHereItems.length > 0 ? [{ key: "here", items: plusHereItems }] : []),
+    {
+      key: "more",
+      items: [
+        {
+          key: "all",
+          icon: "grid",
+          label: t("mobile.homeTools.all"),
+          onPress: openAllSheet,
+        },
+      ],
+    },
+  ];
+  const optionsMenuGroups: FloatingMenuGroup[] = [
+    {
+      key: "actions",
+      items: [
+        ...(searchPlace
+          ? [
+              {
+                key: "search",
+                icon: "search" as const,
+                label: t("mobile.homeTools.searchTile"),
+                onPress: openSearch,
+              },
+            ]
+          : []),
+        ...(channel && !dm
+          ? [
+              {
+                key: "members",
+                icon: "members" as const,
+                label: t("shell.members"),
+                onPress: openMembers,
+              },
+            ]
+          : []),
+        {
+          key: "pins",
+          icon: "pin",
+          label: t("mobile.pins.title"),
+          ...(pinsCount > 0 ? { badge: String(pinsCount) } : {}),
+          onPress: openPins,
+        },
+        ...(controls.liveVoice
+          ? [
+              {
+                key: "voice",
+                icon: "waveform" as const,
+                label: liveVoice.label,
+                onPress: liveVoice.onPress,
+              },
+            ]
+          : controls.callable
+            ? [
+                {
+                  key: "call",
+                  icon: "handset" as const,
+                  label: callAction.label,
+                  onPress: callAction.run,
+                },
+              ]
+            : []),
+        ...(controls.sessions
+          ? [
+              {
+                key: "sessions",
+                icon: "clock" as const,
+                label: t("mobile.vidro.chat.earlierSessions"),
+                onPress: () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />),
+              },
+            ]
+          : []),
+      ],
+    },
+    ...(dmAgentId
+      ? [
+          {
+            key: "agent",
+            items: [
+              {
+                key: "agent-info",
+                icon: "info" as const,
+                label: t("mobile.vidro.chat.agentInfo"),
+                onPress: () => openAgentInfo(dmAgentId),
+              },
+              {
+                key: "profile",
+                icon: "agent" as const,
+                label: t("mobile.chat.profile"),
+                onPress: () => router.push(`/agent/${dmAgentId}`),
+              },
+            ],
+          },
+        ]
+      : []),
+  ];
+
   return (
     <AskStoreProvider store={asks}>
       <WorkLineContext.Provider value={workLine}>
@@ -2955,75 +3237,77 @@ function Chat({
                       >
                         <StickerStageContext.Provider value={stickers}>
                           <JumpToMessageContext.Provider value={jumpToMessage}>
-                            <RowLookContext.Provider value={rowLook}>
-                              <StoppedRunsContext.Provider value={stoppedRuns}>
-                                <StopsMovedOnContext.Provider value={stopsMoved}>
-                                  <PickContext.Provider value={pickOffer}>
-                                    <OpenedMessagesContext.Provider value={openedMessages}>
-                                      <ConversationList
-                                        ref={listRef}
-                                        refScrollView={listScroll}
-                                        style={styles.grow}
-                                        onLayout={onListLayout}
-                                        onContentSizeChange={onContentSize}
-                                        data={shownRows}
-                                        keyExtractor={rowKey}
-                                        getItemType={rowType}
-                                        renderItem={renderItem}
-                                        // The list redraws mounted rows only when this changes: what a row shows beyond its
-                                        // message (the thread link that loads after it, a held state) lives in `renderItem`'s
-                                        // dependencies.
-                                        extraData={renderItem}
-                                        // Until a row of a kind (`rowType`) is measured, it is taken for this tall: about
-                                        // a message's average, so opening a long conversation corrects few places.
-                                        estimatedItemSize={ESTIMATED_ROW}
-                                        estimatedListSize={listSize}
-                                        drawDistance={Math.round(windowHeight)}
-                                        // Opens at the latest message; a short conversation starts under the header and
-                                        // grows down to the composer (the redesign's conversation, as the mockups draw it).
-                                        initialScrollAtEnd
-                                        // New messages, a reply growing word by word and the working line keep the end in view,
-                                        // but only while the person is near it.
-                                        maintainScrollAtEnd={!readHold}
-                                        maintainScrollAtEndThreshold={STICK_TO_END_THRESHOLD}
-                                        // Older pages above and rows changing size keep what is on screen still.
-                                        maintainVisibleContentPosition
-                                        // Our own insets, never the system's (the keyboard library's advice for chat lists): the
-                                        // bar's room is the content's top padding, the indicator kept below the bar.
-                                        contentInsetAdjustmentBehavior="never"
-                                        automaticallyAdjustContentInsets={false}
-                                        scrollIndicatorInsets={listIndicator}
-                                        // Still while a sheet or the agent's computer covers the conversation.
-                                        freeze={freeze}
-                                        onReady={revealList}
-                                        onStartReached={loadOlder}
-                                        // A look at the waiting requests' cards and the live rows, once a frame and only while
-                                        // there is one.
-                                        onScroll={onListScroll}
-                                        onViewableItemsChanged={onViewable}
-                                        viewabilityConfig={STICKER_VIEW}
-                                        onScrollBeginDrag={onDragStart}
-                                        onScrollEndDrag={onDragEnd}
-                                        onMomentumScrollBegin={showDay}
-                                        onMomentumScrollEnd={onScrollSettled}
-                                        onStartReachedThreshold={0.5}
-                                        keyboardDismissMode="interactive"
-                                        keyboardShouldPersistTaps="handled"
-                                        keyboardOffset={lift}
-                                        // The dock's height (who is working, someone typing, the connection, a request out of
-                                        // view) and the keyboard move the conversation only at its end. Above it nothing moves:
-                                        // with the library's default the words being read shifted each time an agent started
-                                        // or finished, under the person's finger.
-                                        keyboardLiftBehavior="whenAtEnd"
-                                        contentInsetEndAdjustment={endInset}
-                                        contentContainerStyle={listPad}
-                                        ListHeaderComponent={listHeader}
-                                      />
-                                    </OpenedMessagesContext.Provider>
-                                  </PickContext.Provider>
-                                </StopsMovedOnContext.Provider>
-                              </StoppedRunsContext.Provider>
-                            </RowLookContext.Provider>
+                            <SeenMessagesContext.Provider value={seenMessageIds}>
+                              <RowLookContext.Provider value={rowLook}>
+                                <StoppedRunsContext.Provider value={stoppedRuns}>
+                                  <StopsMovedOnContext.Provider value={stopsMoved}>
+                                    <PickContext.Provider value={pickOffer}>
+                                      <OpenedMessagesContext.Provider value={openedMessages}>
+                                        <ConversationList
+                                          ref={listRef}
+                                          refScrollView={listScroll}
+                                          style={styles.grow}
+                                          onLayout={onListLayout}
+                                          onContentSizeChange={onContentSize}
+                                          data={shownRows}
+                                          keyExtractor={rowKey}
+                                          getItemType={rowType}
+                                          renderItem={renderItem}
+                                          // The list redraws mounted rows only when this changes: what a row shows beyond its
+                                          // message (the thread link that loads after it, a held state) lives in `renderItem`'s
+                                          // dependencies.
+                                          extraData={renderItem}
+                                          // Until a row of a kind (`rowType`) is measured, it is taken for this tall: about
+                                          // a message's average, so opening a long conversation corrects few places.
+                                          estimatedItemSize={ESTIMATED_ROW}
+                                          estimatedListSize={listSize}
+                                          drawDistance={Math.round(windowHeight)}
+                                          // Opens at the latest message; a short conversation starts under the header and
+                                          // grows down to the composer (the redesign's conversation, as the mockups draw it).
+                                          initialScrollAtEnd
+                                          // New messages, a reply growing word by word and the working line keep the end in view,
+                                          // but only while the person is near it.
+                                          maintainScrollAtEnd={!readHold}
+                                          maintainScrollAtEndThreshold={STICK_TO_END_THRESHOLD}
+                                          // Older pages above and rows changing size keep what is on screen still.
+                                          maintainVisibleContentPosition
+                                          // Our own insets, never the system's (the keyboard library's advice for chat lists): the
+                                          // bar's room is the content's top padding, the indicator kept below the bar.
+                                          contentInsetAdjustmentBehavior="never"
+                                          automaticallyAdjustContentInsets={false}
+                                          scrollIndicatorInsets={listIndicator}
+                                          // Still while a sheet or the agent's computer covers the conversation.
+                                          freeze={freeze}
+                                          onReady={revealList}
+                                          onStartReached={loadOlder}
+                                          // A look at the waiting requests' cards and the live rows, once a frame and only while
+                                          // there is one.
+                                          onScroll={onListScroll}
+                                          onViewableItemsChanged={onViewable}
+                                          viewabilityConfig={STICKER_VIEW}
+                                          onScrollBeginDrag={onDragStart}
+                                          onScrollEndDrag={onDragEnd}
+                                          onMomentumScrollBegin={showDay}
+                                          onMomentumScrollEnd={onScrollSettled}
+                                          onStartReachedThreshold={0.5}
+                                          keyboardDismissMode="interactive"
+                                          keyboardShouldPersistTaps="handled"
+                                          keyboardOffset={lift}
+                                          // The dock's height (who is working, someone typing, the connection, a request out of
+                                          // view) and the keyboard move the conversation only at its end. Above it nothing moves:
+                                          // with the library's default the words being read shifted each time an agent started
+                                          // or finished, under the person's finger.
+                                          keyboardLiftBehavior="whenAtEnd"
+                                          contentInsetEndAdjustment={endInset}
+                                          contentContainerStyle={listPad}
+                                          ListHeaderComponent={listHeader}
+                                        />
+                                      </OpenedMessagesContext.Provider>
+                                    </PickContext.Provider>
+                                  </StopsMovedOnContext.Provider>
+                                </StoppedRunsContext.Provider>
+                              </RowLookContext.Provider>
+                            </SeenMessagesContext.Provider>
                           </JumpToMessageContext.Provider>
                         </StickerStageContext.Provider>
                       </ConversationSeat>
@@ -3145,6 +3429,14 @@ function Chat({
                       onSee={seeWaiting}
                     />
                   ) : null}
+                  {member && activeLongWorks.length > 0 ? (
+                    <ActiveWorkStrip
+                      works={activeLongWorks}
+                      onJump={(id) => {
+                        jumpToMessage(id);
+                      }}
+                    />
+                  ) : null}
                   {/* The working line is in the timeline (the redesign's `.inline-live`, `WorkRow`), not over the
                     composer. */}
                   {org?.deletion ? (
@@ -3188,7 +3480,7 @@ function Chat({
                       voiceOn={voiceOn}
                       // The green button at the field's end records a voice message; where they are off, it says
                       // how to turn them on (live voice is the waveform in the bar).
-                      {...(liveVoiceHere && !voiceOn ? { voiceOff: voiceOffHint } : {})}
+                      {...(controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}
                     />
                   ) : (
                     <>
@@ -3210,6 +3502,27 @@ function Chat({
               </KeyboardStickyView>
             )}
           </KeyboardGestureArea>
+          <FloatingMenu
+            open={menu === "agent" && Boolean(dmAgentId)}
+            onClose={() => setMenu(null)}
+            anchor="top-center"
+            topOffset={menuTop}
+            groups={agentMenuGroups}
+          />
+          <FloatingMenu
+            open={menu === "options"}
+            onClose={() => setMenu(null)}
+            anchor="top-right"
+            topOffset={menuTop}
+            groups={optionsMenuGroups}
+          />
+          <FloatingMenu
+            open={menu === "plus"}
+            onClose={() => setMenu(null)}
+            anchor="bottom-left"
+            bottomOffset={menuBottom}
+            groups={plusMenuGroups}
+          />
         </View>
       </WorkLineContext.Provider>
     </AskStoreProvider>

@@ -137,8 +137,20 @@ describe("inbox items", () => {
     );
     expect(hrefForPush({ kind: "admin_ask", channelId: "dm1", messageId: "m1" })).toBe("/chat/dm1?m=m1");
     expect(pushAsNotification({ kind: "admin_ask", reason: "<b>x</b>" }).latest).toEqual({});
-    // Another ask keeps its own place.
+    // Roles are given in Membros, webhooks set up in Rotinas, and adding an agent opens the channel.
+    expect(notificationHref(notification({ id: "n", kind: "admin_ask", latest: { reason: "create_agents" } }))).toBe(
+      "/me/members",
+    );
+    expect(notificationHref(notification({ id: "n", kind: "admin_ask", latest: { reason: "webhook" } }))).toBe(
+      "/routines",
+    );
     expect(notificationHref({ ...n, latest: { reason: "channel_agent" } })).toBe("/chat/dm1?m=m1");
+    // A change request is decided on its own card in Activity, never opening the asker's private DM.
+    expect(
+      notificationHref(
+        notification({ id: "n", kind: "change_request", source: { channelId: "dm1", messageId: "m1" } }),
+      ),
+    ).toBeNull();
   });
   test("a request to join opens the requests, whoever asked", () => {
     const n = notification({ id: "n", kind: "join_request", actors: [], count: 3, source: { label: "Alves Studio" } });
@@ -158,10 +170,13 @@ describe("inbox items", () => {
     expect(
       notificationHref(notification({ id: "n", kind: "issue_comment", source: { issueId: "i1", channelId: "c1" } })),
     ).toBe("/issues");
-    // The workspace's billing hold has no screen in the app: its web page opens in the browser.
+    // Only external billing hold or an operator's company request has a web path without a native screen.
     const hold = notification({ id: "n", kind: "org_standing", latest: { billingHold: "past_due" } });
     expect(notificationHref(hold)).toBeNull();
     expect(notificationWebPath(hold, "o1")).toBe("/org/o1/settings/billing");
+    const company = notification({ id: "n", kind: "company_request", source: { companyRequestId: "cr1" } });
+    expect(notificationHref(company)).toBeNull();
+    expect(notificationWebPath(company, "o1")).toBe("/org/o1/settings/companies");
   });
 
   test("people, connectors, computers and an agent's hold open their screens", () => {
@@ -236,7 +251,7 @@ describe("inbox items", () => {
       source: { machineId: "m1", label: "Build box" },
     });
     expect(notificationHref(n)).toBe("/settings/devices/m1");
-    expect(notificationHref({ ...n, source: { label: "Build box" } })).toBeNull();
+    expect(notificationHref({ ...n, source: { label: "Build box" } })).toBe("/settings/devices");
     // A computer without Google Chrome (ADR 0133) opens it too.
     expect(notificationHref({ ...n, kind: "computer_no_chrome" })).toBe("/settings/devices/m1");
   });

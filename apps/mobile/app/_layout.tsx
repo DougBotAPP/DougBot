@@ -21,11 +21,13 @@ import { OnboardingFlow } from "@/features/onboarding/OnboardingFlow";
 import { startPushButtons } from "@/features/push/actions";
 import { ServerDownPanel, useServerDown } from "@/features/server/ServerDown";
 import { ScreenError } from "@/features/shared/ScreenError";
+import { recordScreen } from "@/lib/breadcrumbs";
 import { catchGlobalErrors, setErrorScope, startErrorReports } from "@/lib/error-reports";
 import { keepLastCrash } from "@/lib/last-crash";
 import { newWorkspaceDone, newWorkspaceMade, newWorkspaceShown, useNewWorkspaceAsk } from "@/lib/new-workspace";
 import { enteringShown, firstRunMounted, suspendedOf } from "@/lib/org-choice";
 import { useServer } from "@/lib/server";
+import { installUiThreadGuard } from "@/lib/ui-thread-errors";
 import { AppProviders } from "@/providers/AppProviders";
 import { useAppFonts } from "@/providers/fonts";
 import { useOrgGate } from "@/providers/org";
@@ -42,6 +44,8 @@ keepLastCrash();
 // A notification's button pressed with the app closed starts it in the background: the press is sent before any screen.
 startPushButtons();
 catchGlobalErrors();
+// A worklet that throws on the UI thread is reported and skipped, never the app closing (ADR 0104, 2026-11-30).
+installUiThreadGuard();
 
 /**
  * Root: the providers, then the session gate. What breaks while drawing outside `(app)`'s own boundary (the sign-in
@@ -103,6 +107,9 @@ function Gate() {
   const suspended = ready && signedIn && org.state ? suspendedOf(org.state.orgs, org.state.orgId) : null;
   // Apagar conta opened from that screen goes over it: the screen steps aside while it is open.
   const pathname = usePathname();
+  // Every screen the person opens, as its route's pattern: what a report (or the file a crashed build leaves) is read
+  // beside when its stack says nothing (ADR 0104, addendum of 2026-11-29; `lib/breadcrumbs.ts`).
+  useEffect(() => recordScreen(pathname), [pathname]);
   const deletingAccount = pathname === "/account-delete";
   // "Criar um workspace novo" from Adicionar workspace (ADR 0154): the first run on that server once signed in there,
   // until the new workspace is chosen or they go back.

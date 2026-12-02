@@ -158,10 +158,11 @@
 }
 .portal-files__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-height: var(--control-h-lg);
-  padding: 0 var(--action-clear) 0 var(--space-3);
+  padding: var(--space-2) var(--action-clear) var(--space-2) var(--space-3);
 }
 .portal-files__row + .portal-files__row {
   border-top: 1px solid var(--line2);
@@ -170,15 +171,41 @@
   flex: none;
   color: var(--muted);
 }
+.portal-files__open {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.portal-files__open > .ac-icon {
+  flex: none;
+  color: var(--muted);
+}
+.portal-files__open:hover .portal-files__name {
+  text-decoration: underline;
+}
+html:not([data-pointer]) .portal-files__open:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
 .portal-files__name {
   flex: 1;
   min-width: 0;
-  padding-block: var(--space-2);
   overflow-wrap: anywhere;
 }
 .portal-files__acts {
   flex: none;
   display: flex;
+  margin-left: auto;
   gap: var(--space-2);
 }
 .portal-pick {
@@ -1414,6 +1441,7 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   padding-block: var(--space-2);
 }
 .portal-files__thumb {
+  position: relative;
   flex: none;
   display: grid;
   place-items: center;
@@ -1428,6 +1456,18 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.portal-files__play {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
 }
 .portal-detail__options .portal-detail__lead {
   margin-left: 0;
@@ -1615,6 +1655,19 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+.home-tasks__review,
+.team-agenda__review {
+  margin-top: var(--space-3);
+}
+.team-agenda__review-sum,
+.home-tasks__review > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: var(--space-3) var(--space-4);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
 }
 /* Words on a card that isn't picked up (a post of the portal's) can be selected, as any text. */
 .portal-card:not(.is-movable) {
@@ -2155,6 +2208,8 @@ html:not([data-pointer]) .portal-tile:focus-visible {
    in Manrope 800 with its count in a pill; each card a light card with its labels on top (the kind and the team's, in
    the brand's lime or clear glass), the title, the stage as a dot and its word, then the badges and its people. */
 .portal-plan .portal-canvas {
+  /* Without a separate canvas box (docs/adr/doug-0055-redesign-vidro.md), the feathered edge strips fade into the page's own ground instead of the old light canvas token. */
+  --canvas: var(--lab-pane, var(--vd-base, var(--pane)));
   background: none;
   box-shadow: none;
   padding-inline: 0;
@@ -2500,6 +2555,8 @@ html:not([data-pointer]) .portal-head-who:focus-visible {
   display: none;
 }
 [data-theme] .page.portal .portal-canvas {
+  /* Without the old canvas fill (docs/adr/doug-0055-redesign-vidro.md), the edge strips and foot feather must tint toward the page's own ground in both themes. */
+  --canvas: var(--lab-pane, var(--vd-base));
   background: none;
   box-shadow: none;
 }
@@ -2823,4 +2880,129 @@ html:not([data-pointer]) .portal-head-who:focus-visible {
   .page.portal .portal-back.ac-btn {
     min-width: 44px;
   }
+}
+/* A post's two ways out at its foot, "Request and history" and "Open at the portal", 16 apart, wrapping whole. */
+.portal-card__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+button.portal-card__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* A post's request and history (PostHistoryDialog): each version, newest first, its events and the client's points. */
+.portal-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.portal-history__version {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.portal-history__heading {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.portal-history__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.portal-history__event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-3);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink);
+}
+.portal-history__by,
+.portal-history__when,
+.portal-history__quiet {
+  color: var(--ink2);
+}
+.portal-history__when {
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.portal-history__quiet {
+  margin: 0;
+  font-size: 13px;
+}
+.portal-history__note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--sunken);
+}
+.portal-history__what {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.portal-history__text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.portal-history__event > .portal-history__text {
+  flex-basis: 100%;
+  color: var(--ink2);
+}
+.portal-history__audio {
+  width: 100%;
+  height: var(--control-h-md);
+}
+.portal-history__files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.portal-history__print {
+  display: block;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.portal-history__print > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.portal-history__links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.portal-history__links a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
 }

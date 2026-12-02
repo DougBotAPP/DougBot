@@ -25,11 +25,13 @@ export function Decided({ review, version }: { review: VideoReview; version: num
   if (version !== review.version || review.status === "in_review") return null;
   const by = review.decidedBy?.name ?? "";
   const line =
-    review.status === "approved"
-      ? by
-        ? w.approvedBy(by)
-        : w.status.approved
-      : [by ? w.changesBy(by) : w.status.changes, w.waitingNext(review.version + 1)].join(" ");
+    review.status === "archived"
+      ? w.archivedRemoved
+      : review.status === "approved"
+        ? by
+          ? w.approvedBy(by)
+          : w.status.approved
+        : [by ? w.changesBy(by) : w.status.changes, w.waitingNext(review.version + 1)].join(" ");
   return (
     <View style={[styles.dock, styles.decided, { paddingBottom: insets.bottom + 12, backgroundColor: c.grouped }]}>
       <Chip tone={statusTone(review.status)} icon={statusIcon(review.status)} label={line} />

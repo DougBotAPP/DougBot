@@ -45,7 +45,8 @@ type Paint = ReturnType<typeof glassBoardPaint>;
 type TeamColumn = "todo" | "doing";
 
 /** The held card's lift: one shadow, on the one card in the air (never on the cards in the lists). */
-const GHOST_SHADOW = "0px 18px 32px -12px rgba(0, 0, 0, 0.6)";
+const GHOST_SHADOW_DARK = "0px 18px 32px -12px rgba(0, 0, 0, 0.6)";
+const GHOST_SHADOW_LIGHT = "0px 14px 26px -10px rgba(13, 14, 12, 0.22)";
 /** The lists' first line on the board (`styles.lists`' top padding, as the schedule's), and the ring around a list. */
 const LISTS_TOP = 4;
 /** Room under the lists, over the dots: a list's foot is never cut. */
@@ -210,7 +211,7 @@ export function StageBoard({
           color: stageDot(col.column, scheme === "dark"),
         }))}
       />
-      <DragOverlay shadow={GHOST_SHADOW} radius={12}>
+      <DragOverlay shadow={scheme === "dark" ? GHOST_SHADOW_DARK : GHOST_SHADOW_LIGHT} radius={12}>
         {heldCard ? (
           <BoardCard
             w={w}

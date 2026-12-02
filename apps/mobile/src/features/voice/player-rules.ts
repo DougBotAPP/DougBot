@@ -66,10 +66,16 @@ export function meterLevel(db: number | null | undefined): number {
   return Math.max(BAR_FLOOR, Math.min(1, share));
 }
 
-/** The live wave after one more reading: the newest last, the oldest dropped past `max`. */
-export function pushLevel(levels: readonly number[], level: number, max = LIVE_BARS): number[] {
+/**
+ * The live wave after one more reading: the newest last, the oldest dropped past `max`. The default is read inside
+ * the body (as `fitCam` explains): a module constant in a default parameter is undefined on the UI thread.
+ */
+export function pushLevel(levels: readonly number[], level: number, max?: number): number[] {
   "worklet";
-  const next = levels.length >= max ? levels.slice(levels.length - max + 1) : levels.slice();
+  const limit = max ?? LIVE_BARS;
+  // A non-finite reading keeps the wave it had: one bad meter sample never blanks the strip while someone talks.
+  if (!Number.isFinite(level) || limit < 1) return levels.slice();
+  const next = levels.length >= limit ? levels.slice(levels.length - limit + 1) : levels.slice();
   next.push(level);
   return next;
 }

@@ -19,7 +19,7 @@ export function GlassMenu({ children }: { children: ReactNode }) {
   const hair = glassInk(scheme).hair;
   const rows = Children.toArray(children).filter(isValidElement);
   return (
-    <GlassCard radius={20}>
+    <GlassCard radius={18}>
       {rows.map((row, i) => (
         <View key={row.key ?? i}>
           {i > 0 ? <View style={[styles.hair, { backgroundColor: hair }]} /> : null}
@@ -66,8 +66,9 @@ export const GlassMenuRow = memo(function GlassMenuRow({
   disabled = false,
   onPress,
 }: GlassMenuRowProps) {
-  const { scheme } = useTheme();
+  const { colors, scheme } = useTheme();
   const ink = glassInk(scheme);
+  const dangerColor = scheme === "dark" ? "#FF8A8A" : colors.danger;
   const isSwitch = toggle !== undefined;
   return (
     <Pressable
@@ -88,18 +89,12 @@ export const GlassMenuRow = memo(function GlassMenuRow({
       {leading ? (
         leading
       ) : icon ? (
-        <GlassCard kind="clear" radius={10} style={styles.tile}>
-          <Icon name={icon} size={16} color={ink.ink} />
-        </GlassCard>
+        <View style={styles.iconSlot}>
+          <Icon name={icon} size={18} color={danger ? dangerColor : ink.ink} />
+        </View>
       ) : null}
       <View style={styles.words}>
-        <RNText
-          style={[
-            styles.label,
-            strong ? styles.strong : null,
-            { color: danger ? (scheme === "dark" ? "#FF8A8A" : "#D33333") : ink.ink },
-          ]}
-        >
+        <RNText style={[styles.label, strong ? styles.strong : null, { color: danger ? dangerColor : ink.ink }]}>
           {label}
         </RNText>
         {sub ? (
@@ -122,18 +117,17 @@ export const GlassMenuRow = memo(function GlassMenuRow({
 });
 
 const styles = StyleSheet.create({
-  hair: { height: StyleSheet.hairlineWidth, marginHorizontal: 14 },
+  hair: { height: StyleSheet.hairlineWidth, marginHorizontal: 16 },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 12,
-    // The mockup's `.mi`: 12 above and below one 14.5-point line (45); a tile's row grows to 54 with its tile.
-    minHeight: 45,
+    minHeight: 48,
   },
   off: { opacity: 0.5 },
-  tile: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
+  iconSlot: { width: 24, alignItems: "center", justifyContent: "center" },
   words: { flex: 1, minWidth: 0 },
   label: { fontFamily: DB_FONTES.texto400, fontSize: 14.5, lineHeight: 21 },
   strong: { fontFamily: DB_FONTES.texto600 },

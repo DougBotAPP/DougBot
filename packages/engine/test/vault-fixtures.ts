@@ -159,6 +159,8 @@ export async function vaultSetup(): Promise<VaultFixture> {
     { model: "claude-sonnet-5-5" },
   );
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: infra.id });
+  // Vault tests seed >4 un-drained queued runs per agent for access-matrix checks (ADR doug-0090 default limit is 4).
+  await f.db.update(schema.agents).set({ taskLimit: 32 }).where(eq(schema.agents.orgId, f.org.id));
   const source = fakeSource();
   const deps: VaultDeps = {
     db: f.db,

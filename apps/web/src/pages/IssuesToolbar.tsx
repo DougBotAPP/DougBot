@@ -182,10 +182,18 @@ function MiniLayout({ layout }: { layout: IssuesView["layout"] }) {
   if (layout === "board") {
     for (let k = 0; k < 3; k++) {
       const x = 2 + k * 15;
-      parts.push(<rect key={`well${k}`} className="issues-mini__well" x={x} y={2} width={13} height={26} />);
+      parts.push(<rect key={`well${k}`} className="issues-mini__well" x={x} y={2} width={13} height={26} rx={2} />);
       for (let j = 0; j < 3 - k; j++) {
         parts.push(
-          <rect key={`card${k}${j}`} className="issues-mini__card" x={x + 1} y={5 + j * 7} width={11} height={6} />,
+          <rect
+            key={`card${k}${j}`}
+            className="issues-mini__card"
+            x={x + 1}
+            y={5 + j * 7}
+            width={11}
+            height={6}
+            rx={1.5}
+          />,
           <rect
             key={`ink${k}${j}`}
             className="issues-mini__ink"
@@ -193,6 +201,7 @@ function MiniLayout({ layout }: { layout: IssuesView["layout"] }) {
             y={7 + j * 7}
             width={5 + ((j + k) % 3)}
             height={1}
+            rx={0.5}
           />,
         );
       }
@@ -207,6 +216,7 @@ function MiniLayout({ layout }: { layout: IssuesView["layout"] }) {
           y={3 + j * 5}
           width={44}
           height={4}
+          rx={j === 0 ? 2 : 1.5}
         />,
         <rect
           key={`ink${j}`}
@@ -215,19 +225,13 @@ function MiniLayout({ layout }: { layout: IssuesView["layout"] }) {
           y={4.5 + j * 5}
           width={j === 0 ? 10 : 18 + (j % 3) * 5}
           height={1}
+          rx={0.5}
         />,
       );
     }
   }
   return (
-    <svg
-      className="issues-mini"
-      viewBox="0 0 48 30"
-      width={96}
-      height={60}
-      shapeRendering="crispEdges"
-      aria-hidden="true"
-    >
+    <svg className="issues-mini" viewBox="0 0 48 30" width={96} height={60} aria-hidden="true">
       {parts}
     </svg>
   );

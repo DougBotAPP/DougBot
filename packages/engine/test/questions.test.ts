@@ -225,11 +225,11 @@ describe("ask_user", () => {
     expect(await questions()).toEqual([]);
     const request = f.provider.calls[0]?.request as ModelRequest;
     expect(request.tools?.map((t) => t.name)).toContain("ask_user");
-    expect(systemText(request.system)).toContain("ambiguous after you have looked with your tools");
-    // What not to ask about lives in the tool's own description, read beside the call, not twice in the prompt.
-    expect(request.tools?.find((t) => t.name === "ask_user")?.description).toContain(
-      "Don't ask before what you can just do and undo",
-    );
+    expect(systemText(request.system)).toContain("never stop on a promise or ask leave for reversible work");
+    // Detailed ask_user rules (when to ask and what not to ask) live in the tool's own description (ADR doug-0098).
+    const askDesc = request.tools?.find((t) => t.name === "ask_user")?.description;
+    expect(askDesc).toContain("still ambiguous after you looked with your tools");
+    expect(askDesc).toContain("Don't ask before what you can just do and undo");
   });
 
   test("a person skips the question: the card says so and the run goes on without an answer", async () => {

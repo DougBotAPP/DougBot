@@ -118,6 +118,7 @@ export interface Host {
   onRunnerState(cb: (change: RunnerStateChange) => void): () => void;
   /** A window was brought up (`show_window`). */
   onShown(cb: (name: WindowName) => void): () => void;
+  onNotchScreen?: (cb: () => void) => () => void;
   /**
    * A page of a server this app opens goes to the main window (switching to that server); a provider's
    * sign-in page opens in the person's browser. Nothing else opens.
@@ -207,6 +208,8 @@ export interface Host {
   notchHaptic(): Promise<void>;
   /** The island's news about the person's workspaces (the notch window only). */
   onIslandMessage(cb: (message: IslandMessage) => void): () => void;
+  /** A note's notification read elsewhere (the chat, the phone, the inbox), by its id: the notch lets it go. */
+  onIslandRead(cb: (id: string) => void): () => void;
   /** The person's reply from the island: their own message in that conversation, posted by the server's route. */
   islandReply(m: Pick<IslandMessage, "server" | "orgId" | "channelId" | "threadId">, text: string): Promise<void>;
   /**

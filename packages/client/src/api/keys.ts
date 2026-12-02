@@ -81,6 +81,8 @@ export const keys = {
   separateOperation: (orgId: string) => ["org", orgId, "separate-operation"] as const,
   instinct: (orgId: string) => ["org", orgId, "instinct"] as const,
   commonInstructions: (orgId: string) => ["org", orgId, "common-instructions"] as const,
+  memoryReview: (orgId: string) => ["org", orgId, "memory-review"] as const,
+  channelLead: (orgId: string) => ["org", orgId, "channel-lead"] as const,
   githubApp: (orgId: string) => ["org", orgId, "github-app"] as const,
   githubRepos: (orgId: string) => ["org", orgId, "github-repositories"] as const,
   githubAccess: (orgId: string) => ["org", orgId, "github-access"] as const,
@@ -343,6 +345,8 @@ export const keys = {
   portalMine: (orgId: string) => ["org", orgId, "portal", "mine"] as const,
   portalPipeline: (orgId: string) => ["org", orgId, "portal", "pipeline"] as const,
   portalToSchedule: (orgId: string) => ["org", orgId, "portal", "to-schedule"] as const,
+  portalHistory: (orgId: string, client: string, itemId: string) =>
+    ["org", orgId, "portal", "history", client, itemId] as const,
   portalTasks: (orgId: string) => ["org", orgId, "portal", "tasks"] as const,
   /** Outside `portal`: a change to the board never reads a send again. */
   portalJob: (orgId: string, jobId: string) => ["org", orgId, "portal-job", jobId] as const,

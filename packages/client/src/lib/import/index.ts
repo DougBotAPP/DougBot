@@ -355,7 +355,7 @@ function finish(d: Draft, app: ImportSource, files: ImportFile[]): { bundle: Mig
   const used = files.filter((f) => d.used.has(f.name));
   const seen = new Set<string>();
   const bundle: MigrationBundle = {
-    format: "agenteschat.bundle",
+    format: "dougbot.bundle" as MigrationBundle["format"],
     version: 1,
     source: {
       app,

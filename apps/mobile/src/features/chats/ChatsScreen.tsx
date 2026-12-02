@@ -17,9 +17,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { RefreshControl, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Filters, GroupedRow, Icon, PULL_TINT, PullOrbit, SkeletonList, SwipeRow, Text } from "@/ui";
+import { Filters, GroupedRow, PULL_TINT, PullOrbit, SkeletonList, SwipeRow, Text } from "@/ui";
 import { router } from "@/ui/navigation";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
 import { useCategoryMenus } from "../categories/menus";
@@ -36,12 +36,14 @@ import type { SearchFilter } from "../search/logic";
 import { SearchResults } from "../search/SearchResults";
 import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
 import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/queries";
+import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { useTabHeader } from "../shared/tabHeader";
 import { TabScreen } from "../shell/TabScreen";
 import { ConversationRowView } from "./ConversationRowView";
 import { DeletingNotice } from "./DeletingNotice";
 import { FirstAgentEmpty } from "./Greeting";
+import { HomeDailyBar } from "./HomeDailyBar";
 import { CollapsibleSection, SeeAllRow, useHomeCollapsed } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
 import { type LabRow, labHome } from "./lab-list";
@@ -61,9 +63,6 @@ import {
 import { usePins } from "./pins";
 import { useAgentRowStates } from "./useHomeNow";
 import { useWaitingItems } from "./useWaitingItems";
-
-/** Rows of the home whose agent moves (a long list stays light). */
-const LIVE_ROWS = 6;
 
 /** A section's "Ver todos", pushed: a kind, or one channel category (ADR 0080). */
 export const openKindList = (kind: ListKind | `category-${string}`) => router.push(`/conversations/${kind}`);
@@ -175,10 +174,14 @@ function Home() {
   );
   const pins = usePins();
   // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26), the web's rule: one list as a chat
-  // app's, the Doug first, the pins, then everything by its last message; sections only for the person's categories.
+  // app's, the Doug first, the pins, then everything by its last message, no sections; the person's categories are
+  // chips over the list (the owner, 29 November 2026).
   // Modo Dev and a personal workspace keep the sections below.
   const lab = labShape(org);
   const labMenus = useLabMenus(pinnedId);
+  // The category chip chosen over the list (null: Todas); one that went falls back to Todas.
+  const [labTab, setLabTab] = useState<string | null>(null);
+  const openFolder = labTab ? (labMenus.folders.find((f) => f.id === labTab) ?? null) : null;
   const labList = lab
     ? labHome(
         [
@@ -191,6 +194,7 @@ function Home() {
         labMenus.folders,
         pinnedId,
         labMenus.nameOf,
+        openFolder?.id ?? null,
       )
     : null;
   // Agents and people by their latest message alone, as WhatsApp's chats (docs/adr/doug-0014-latest-first.md): a pin
@@ -228,8 +232,7 @@ function Home() {
   // One conversation's row: its long press (the lab's menu or the sections'), and swiped left Fixar no topo (or
   // Desafixar) and on a channel Silenciar (or Reativar), on panes.
   const rowMenus = lab ? labMenus : menus;
-  // Rows whose agent moves, counted as they are drawn (a long list stays light).
-  let live = 0;
+  // Every visible row joins the shared mobile live-avatar budget (working agents first, capped at MOBILE_ALIVE_MAX).
   const rowOf = (r: ConversationRow, i: number, shown: boolean, pinned: boolean) => {
     const view = (
       <ConversationRowView
@@ -237,7 +240,7 @@ function Home() {
         row={r}
         divider={i > 0}
         compact
-        live={shown && live++ < LIVE_ROWS}
+        live={shown}
         agent={agentStates.get(r.key)}
         pinned={pinned}
         onHold={rowMenus.openRowMenu}
@@ -274,41 +277,31 @@ function Home() {
       </SwipeRow>
     );
   };
-  // The lab's list: the pinned rows, each of the person's categories under its name (its "⋯" renames or deletes it),
-  // then the rest, under "Conversas" only once a category exists.
+  // The lab's list: Todas and each of the person's categories as chips (only once one exists), then one list, the
+  // pinned rows first, the rest by its last message. A chosen category's options ("⋯": rename, delete) at the foot.
   const labRowsOf = (rows: readonly LabRow[], pinned: boolean) =>
     rows.map((r, i) => rowOf(r.row, i, true, pinned && !(r.row.kind === "dm" && r.row.with.id === pinnedId)));
   const labView = labList ? (
     <>
+      {labMenus.folders.length > 0 ? (
+        <Filters
+          items={[{ key: "all", label: t("lab.all") }, ...labMenus.folders.map((f) => ({ key: f.id, label: f.name }))]}
+          value={openFolder?.id ?? "all"}
+          onChange={(k) => setLabTab(k === "all" ? null : k)}
+        />
+      ) : null}
       {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen)}</View> : null}
-      {labList.folders.map(({ folder, rows }) => (
-        <View key={folder.id}>
-          <View style={styles.folderHead}>
-            <SectionLabel text={folder.name} />
-            <Pressable
-              onPress={() => labMenus.folderMenu(folder)}
-              accessibilityRole="button"
-              accessibilityLabel={t("lab.folders.options", { name: folder.name })}
-              hitSlop={10}
-              style={styles.folderMore}
-            >
-              <Icon name="more" size={18} color={c.muted} />
-            </Pressable>
-          </View>
-          {rows.length > 0 ? (
-            labRowsOf(rows, false)
-          ) : (
-            <Text variant="small" tone="faint" style={styles.folderEmpty}>
-              {t("lab.folders.empty")}
-            </Text>
-          )}
-        </View>
-      ))}
-      {labList.rest.length > 0 ? (
-        <View>
-          {labList.folders.length > 0 ? <SectionLabel text={t("lab.conversations")} /> : null}
-          {labRowsOf(labList.rest, false)}
-        </View>
+      {labList.rest.length > 0 ? <View>{labRowsOf(labList.rest, false)}</View> : null}
+      {openFolder && labList.pinned.length === 0 && labList.rest.length === 0 ? (
+        <Text variant="small" tone="faint" style={styles.folderEmpty}>
+          {t("lab.folders.empty")}
+        </Text>
+      ) : null}
+      {openFolder ? (
+        <SeeAllRow
+          label={t("lab.folders.options", { name: openFolder.name })}
+          onPress={() => labMenus.folderMenu(openFolder)}
+        />
       ) : null}
       <SeeAllRow label={t("lab.folders.new")} onPress={labMenus.newFolder} />
     </>
@@ -327,6 +320,11 @@ function Home() {
         onQuery: setQuery,
         chips: <Filters items={kinds} value={kind} onChange={(k) => setKind(k as SearchFilter)} />,
       }}
+      above={
+        lab && !query.trim() && !org?.deletion && !failed && !empty && !list.loading ? (
+          <HomeDailyBar waitingItems={waiting.items} />
+        ) : undefined
+      }
     >
       {query.trim() ? (
         <SearchResults q={query.trim()} filter={kind} />
@@ -347,7 +345,11 @@ function Home() {
             <>
               {/* The redesign's widgets (rule 11): Decisões and Alterações first, two to a page, hold to edit. The
                   lab's list is the conversations alone, as a chat app's. */}
-              {lab ? null : <HomeWidgets />}
+              {lab ? null : (
+                <SectionErrorBoundary component="HomeWidgets" screen="/">
+                  <HomeWidgets />
+                </SectionErrorBoundary>
+              )}
               {/* Fixado: Doug's conversation, his logo for a face (rule 6). The lab's list puts him first itself. */}
               {pinnedRow && !lab ? (
                 <View>
@@ -451,7 +453,5 @@ function Home() {
 }
 
 const styles = StyleSheet.create({
-  folderHead: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingRight: 16 },
-  folderMore: { paddingBottom: 2 },
   folderEmpty: { paddingHorizontal: 22, paddingVertical: 8 },
 });

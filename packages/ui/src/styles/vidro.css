@@ -663,17 +663,6 @@
 /* The composer: one glass bar, + on the left, the mic, and the green waveform at the end while it is empty. */
 [data-theme] .ac-composer {
   border-radius: 28px;
-  border: 1.5px solid transparent;
-  background:
-    var(--vd-glass) padding-box,
-    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
-    var(--vd-rim) border-box;
-  box-shadow: var(--vd-shadow);
-}
-[data-theme] .ac-composer:focus-within {
-  box-shadow:
-    var(--vd-shadow),
-    0 0 0 1px color-mix(in srgb, var(--vd-accent) 30%, transparent);
 }
 .ac-composer[data-trailing] .ac-composer__send:not([data-ready]) {
   display: none;
@@ -2263,21 +2252,295 @@ html[data-theme] .ac-composer .ac-btn {
 }
 .vd-tabbar :is(.places__count, .places__dot) {
   position: absolute;
-  top: 3px;
-  left: calc(50% + 6px);
+  top: 2px;
+  left: calc(50% + 10px);
   margin: 0;
 }
-/* The pages leave the tab bar's room at their end. */
+/* The pages leave the tab bar's room inside their scroll container so content glides under the Liquid Glass capsule
+   and the last row scrolls completely above it. */
 @media (max-width: 760px) {
-  [data-theme] .shell__work:has(~ .vd-tabbar),
-  [data-theme] .shell:has(.vd-tabbar) .shell__pages {
-    padding-bottom: 84px;
+  [data-theme] .shell:has(.vd-tabbar) {
+    --vd-tabbar-room: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+  [data-theme] .shell:has(.vd-tabbar) .shell__main:not(.shell__main--chat) {
+    padding-bottom: var(--vd-tabbar-room);
+  }
+  [data-theme] .shell:has(.vd-tabbar) :is(.cal, .wa__list, .wiki__body, .lab-home, .lab-page) {
+    padding-bottom: var(--vd-tabbar-room);
+  }
+  .lab-home__wrap > .vd-roster {
+    margin-top: 0;
+  }
+  [data-theme] .shell:has(.vd-tabbar) .agp-savebar {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+  [data-theme] .shell:is(:has(.channel__header), :has(.wa[data-open="chat"])) .shell__main {
+    padding-bottom: 0;
   }
 }
 @media (prefers-reduced-transparency: reduce) {
   .vd-tabbar {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+}
+
+/* ── iOS Liquid Glass floating bottom tab bar (`MobileTabBar`, phone browser only) ── */
+.vd-tabbar.ac-tabbar {
+  position: fixed;
+  z-index: 40;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 calc(10px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px))
+    calc(10px + env(safe-area-inset-left, 0px));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+}
+@media (min-width: 761px) {
+  .vd-tabbar.ac-tabbar {
+    display: none;
+  }
+}
+.vd-tabbar.ac-tabbar[data-hidden="true"] {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, calc(100% + 24px), 0);
+}
+.ac-tabbar__capsule {
+  position: relative;
+  pointer-events: auto;
+  width: 100%;
+  max-width: 440px;
+  display: grid;
+  grid-template-columns: repeat(var(--tab-count, 5), minmax(0, 1fr));
+  align-items: stretch;
+  padding: 4px;
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(255, 255, 255, 0.07) 100%),
+    rgba(16, 18, 16, 0.68);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  backdrop-filter: var(--dg-lens,) blur(26px) saturate(190%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 12px 32px -6px rgba(0, 0, 0, 0.65),
+    0 2px 8px rgba(0, 0, 0, 0.35);
+}
+[data-theme="light"] .ac-tabbar__capsule {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(246, 248, 244, 0.68) 52%,
+    rgba(255, 255, 255, 0.8) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -0.5px 0 rgba(13, 14, 12, 0.06),
+    inset 0 0 0 1px rgba(13, 14, 12, 0.09),
+    0 10px 28px -8px rgba(15, 20, 12, 0.22),
+    0 2px 6px rgba(15, 20, 12, 0.08);
+}
+.ac-tabbar__indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / var(--tab-count, 5));
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(197, 255, 82, 0.22) 0%, rgba(197, 255, 82, 0.1) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(226, 255, 143, 0.34),
+    inset 0 0 0 1px rgba(197, 255, 82, 0.28);
+  transform: translate3d(calc(var(--tab-index, 0) * 100%), 0, 0);
+  transition:
+    transform 0.32s cubic-bezier(0.22, 1.12, 0.36, 1),
+    opacity 0.18s ease;
+}
+.ac-tabbar__indicator[data-active="false"] {
+  opacity: 0;
+}
+[data-theme="light"] .ac-tabbar__indicator {
+  background: linear-gradient(180deg, rgba(140, 218, 12, 0.24) 0%, rgba(63, 133, 0, 0.12) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    inset 0 0 0 1px rgba(63, 133, 0, 0.26);
+}
+[data-theme] .vd-tabbar.ac-tabbar .ac-tabbar__item {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  min-height: 50px;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  margin: 0;
+  padding: 6px 1px 5px;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: rgba(242, 243, 239, 0.66);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  transform: translateZ(0) scale(1);
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1.25, 0.36, 1),
+    color 0.16s ease;
+}
+[data-theme="light"] .vd-tabbar.ac-tabbar .ac-tabbar__item {
+  color: rgba(13, 14, 12, 0.64);
+}
+[data-theme] .vd-tabbar.ac-tabbar .ac-tabbar__item[aria-current="page"] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--vd-accent);
+}
+[data-theme="light"] .vd-tabbar.ac-tabbar .ac-tabbar__item[aria-current="page"] {
+  color: #2c5e00;
+}
+.vd-tabbar.ac-tabbar .ac-tabbar__item:active {
+  transform: translateZ(0) scale(0.91);
+}
+html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
+  outline: 2px solid var(--vd-accent);
+  outline-offset: -2px;
+}
+.ac-tabbar__icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  transition: transform 0.16s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+.vd-tabbar.ac-tabbar .ac-tabbar__item:active .ac-tabbar__icon {
+  transform: scale(0.94);
+}
+[data-theme] .vd-tabbar.ac-tabbar .ac-tabbar__badge {
+  position: absolute;
+  top: -4px;
+  left: calc(50% + 4px);
+  margin: 0;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4.5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: #d92d20;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.5px var(--vd-base);
+  pointer-events: none;
+}
+[data-theme] .vd-tabbar.ac-tabbar .ac-tabbar__label {
+  display: block;
+  max-width: 100%;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 12px;
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-theme] .vd-tabbar.ac-tabbar .ac-tabbar__item[aria-current="page"] .ac-tabbar__label {
+  font-weight: 650;
+}
+@media (max-width: 380px) {
+  .vd-tabbar.ac-tabbar {
+    padding-inline: calc(8px + env(safe-area-inset-left, 0px)) calc(8px + env(safe-area-inset-right, 0px));
+  }
+  [data-theme] .vd-tabbar.ac-tabbar .ac-tabbar__label {
+    font-size: 9.5px;
+    letter-spacing: -0.025em;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ac-tabbar__capsule {
+    background: rgba(18, 20, 18, 0.96);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+      0 10px 24px -6px rgba(0, 0, 0, 0.6);
+  }
+  [data-theme="light"] .ac-tabbar__capsule {
+    background: rgba(248, 250, 247, 0.96);
+    box-shadow:
+      inset 0 1px 0 #ffffff,
+      inset 0 0 0 1px rgba(13, 14, 12, 0.12),
+      0 10px 24px -8px rgba(15, 20, 12, 0.2);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ac-tabbar__capsule {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--vd-base);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+      0 8px 20px -6px rgba(0, 0, 0, 0.5);
+  }
+  [data-theme="light"] .ac-tabbar__capsule {
+    background: #f6f7f4;
+    box-shadow:
+      inset 0 0 0 1px rgba(13, 14, 12, 0.14),
+      0 8px 20px -8px rgba(15, 20, 12, 0.18);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vd-tabbar.ac-tabbar,
+  .ac-tabbar__indicator,
+  [data-theme] .vd-tabbar.ac-tabbar .ac-tabbar__item,
+  .ac-tabbar__icon {
+    transition: none;
+  }
+  .vd-tabbar.ac-tabbar .ac-tabbar__item:active,
+  .vd-tabbar.ac-tabbar .ac-tabbar__item:active .ac-tabbar__icon {
+    transform: none;
+  }
+}
+/* Hide the floating tab bar when a chat screen is open OR a text composer/input is focused (on-screen keyboard). */
+@media (max-width: 760px) {
+  [data-theme]
+    .shell:is(
+      :has(.ac-composer :focus),
+      :has(textarea:focus),
+      :has(
+        input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not(
+            [type="submit"]
+          ):focus
+      ),
+      :has([contenteditable="true"]:focus)
+    )
+    .vd-tabbar.ac-tabbar {
+    opacity: 0;
+    pointer-events: none;
+    transform: translate3d(0, calc(100% + 24px), 0);
   }
 }
 
@@ -3688,6 +3951,14 @@ html[data-theme] .ac-composer .ac-btn {
 ):hover:not(:disabled) {
   background: var(--vd-chosen);
 }
+/* A button floating over the conversation ("Fim da resposta", the jump to the latest) is opaque: clear glass let the
+   words under it through its own. */
+[data-theme] :is(.ac-new-messages, .channel__latest-btn).ac-btn {
+  background: color-mix(in srgb, var(--vd-ink) 6%, var(--vd-base));
+}
+[data-theme] :is(.ac-new-messages, .channel__latest-btn).ac-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--vd-ink) 12%, var(--vd-base));
+}
 /* Light: what was a sunken gray well (board columns, calendar days, the review's track, Drive's previews, read-only
    values) is clear glass, white and translucent with a bright rim. */
 [data-theme="light"] {
@@ -4284,7 +4555,9 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
     rgba(255, 255, 255, 0.015) 62%,
     rgba(255, 255, 255, 0.06)
   );
-  --vd-edge: rgba(255, 255, 255, 0.26) rgba(255, 255, 255, 0.08) rgba(255, 255, 255, 0.05) rgba(255, 255, 255, 0.16);
+  /* One color on every side: four colors meet in a hard diagonal on a round corner (the owner saw it on the composer,
+     30 November 2026). The lit top is the inset highlight in the shadow, which follows the corner. */
+  --vd-edge: rgba(255, 255, 255, 0.11);
   --vd-pane-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.02),
     inset 0 -24px 48px -32px rgba(255, 255, 255, 0.05), 0 30px 60px -24px rgba(0, 0, 0, 0.7);
@@ -4367,7 +4640,7 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
     rgba(255, 255, 255, 0.08) 62%,
     rgba(255, 255, 255, 0.4)
   );
-  --vd-edge: rgba(255, 255, 255, 0.95) rgba(255, 255, 255, 0.55) rgba(255, 255, 255, 0.4) rgba(255, 255, 255, 0.85);
+  --vd-edge: rgba(255, 255, 255, 0.75);
   --vd-pane-shadow:
     inset 0 1.5px 0 #fff, inset 0 0 18px rgba(255, 255, 255, 0.45), 0 0 0 0.5px rgba(13, 14, 12, 0.08),
     0 24px 48px -24px rgba(20, 30, 10, 0.28);
@@ -4415,7 +4688,9 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 .vd-glass::before {
   content: "";
   position: absolute;
-  inset: 0;
+  /* Under the border too, so the glass and the border share one outer corner (at inset 0 the layer is 1 px smaller
+     with the same radius, and a dark sliver showed between them on the curve). */
+  inset: -1px;
   z-index: -1;
   border-radius: inherit;
   /* The grain and the sheen on the blur's own layer: painted on the panel they would sit under it and be frosted away. */
@@ -4424,10 +4699,46 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   backdrop-filter: blur(40px) saturate(180%);
   pointer-events: none;
 }
+/* The composer is the one glass over moving words: clearer than the panels, a brighter rim, and focus lights the border
+   itself (a ring outside it drew a second line around the box). */
+[data-theme="dark"] .ac-composer {
+  --vd-pane: rgba(30, 33, 30, 0.38);
+  --vd-edge: rgba(255, 255, 255, 0.14);
+  --vd-composer-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 24px rgba(255, 255, 255, 0.03),
+    0 24px 48px -20px rgba(0, 0, 0, 0.7);
+}
+[data-theme="light"] .ac-composer {
+  --vd-pane: rgba(255, 255, 255, 0.36);
+  --vd-composer-shadow: var(--vd-pane-shadow);
+}
+[data-theme] .ac-composer,
 [data-theme] .ac-composer:focus-within {
-  box-shadow:
-    var(--vd-pane-shadow),
-    0 0 0 1px color-mix(in srgb, var(--vd-accent) 35%, transparent);
+  box-shadow: var(--vd-composer-shadow);
+}
+[data-theme] .ac-composer::before {
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(190%);
+}
+[data-theme] .ac-composer:focus-within {
+  border-color: color-mix(in srgb, var(--vd-accent) 45%, transparent);
+}
+/* Less transparency asked for, or no blur to frost what is under it: the panels' denser pane. */
+@media (prefers-reduced-transparency: reduce) {
+  [data-theme="dark"] .ac-composer {
+    --vd-pane: rgba(14, 16, 14, 0.7);
+  }
+  [data-theme="light"] .ac-composer {
+    --vd-pane: rgba(250, 251, 249, 0.72);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-theme="dark"] .ac-composer {
+    --vd-pane: rgba(14, 16, 14, 0.86);
+  }
+  [data-theme="light"] .ac-composer {
+    --vd-pane: rgba(250, 251, 249, 0.86);
+  }
 }
 /* With the pane docked the page steps back (its glass is the conversation's panel). */
 @media (min-width: 761px) {
@@ -4483,10 +4794,10 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 }
 @media (prefers-contrast: more) {
   [data-theme="dark"] {
-    --vd-edge: rgba(255, 255, 255, 0.42) rgba(255, 255, 255, 0.2) rgba(255, 255, 255, 0.14) rgba(255, 255, 255, 0.3);
+    --vd-edge: rgba(255, 255, 255, 0.3);
   }
   [data-theme="light"] {
-    --vd-edge: rgba(13, 14, 12, 0.22) rgba(13, 14, 12, 0.14) rgba(13, 14, 12, 0.12) rgba(13, 14, 12, 0.18);
+    --vd-edge: rgba(13, 14, 12, 0.18);
   }
 }
 
@@ -4513,6 +4824,10 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   --sunken: rgba(255, 255, 255, 0.02);
   --surface-sunken: rgba(255, 255, 255, 0.02);
 }
+[data-theme="dark"] :is(.sidebar, .shell__pages, .dm-side) .ac-skeleton {
+  --skeleton: rgba(255, 255, 255, 0.09);
+  --skeleton-shine: rgba(255, 255, 255, 0.16);
+}
 [data-theme="light"] :is(.sidebar, .shell__pages, .dm-side) {
   --field-bg: rgba(255, 255, 255, 0.6);
   --field-line: rgba(13, 14, 12, 0.12);
@@ -4522,6 +4837,22 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   --raised: rgba(255, 255, 255, 0.55);
   --surface-raised: rgba(255, 255, 255, 0.55);
   --raised-2: rgba(255, 255, 255, 0.7);
+}
+/* Switch thumb stays solid opaque inside glass panels too (never reads the translucent --surface-raised above). */
+[data-theme="dark"] .ac-switch__thumb {
+  background: #ededed;
+}
+[data-theme="light"] .ac-switch__thumb {
+  background: #ffffff;
+}
+[data-theme] .ac-switch[data-state="checked"] .ac-switch__thumb {
+  background: var(--on-action, #0a0a0a);
+}
+[data-theme="dark"] .ac-switch:disabled:not([data-state="checked"]) .ac-switch__thumb {
+  background: var(--db-texto-3, #6b6b6b);
+}
+[data-theme="light"] .ac-switch:disabled:not([data-state="checked"]) .ac-switch__thumb {
+  background: var(--line-strong, #b5bab0);
 }
 
 /* The composer's line: the words, the + and the buttons share one middle line (the owner, 24 November 2026: the

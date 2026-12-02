@@ -377,20 +377,39 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
 }
 .lab-side__tablist {
   display: flex;
-  gap: 16px;
+  /* Small tabs (the owner, 29 November 2026: half the size), so the categories fit beside Todas and Não lidas. */
+  gap: 8px;
+  min-width: 0;
+  /* The person's categories follow Todas and Não lidas: past the width the tabs scroll sideways, the gear stays. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lab-side__tablist::-webkit-scrollbar {
+  display: none;
+}
+.lab-side__tablist[data-more-end] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+}
+.lab-side__tablist[data-more-start] {
+  mask-image: linear-gradient(to right, transparent, #000 32px);
+}
+.lab-side__tablist[data-more-start][data-more-end] {
+  mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
 }
 .lab-side__tablist > button {
   position: relative;
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 4px;
+  gap: 4px;
+  height: 28px;
+  padding: 0 2px;
   border: 0;
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 550;
   cursor: pointer;
 }
@@ -412,14 +431,14 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
   box-sizing: border-box;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ink) 12%, transparent);
   color: var(--ink);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -690,7 +709,20 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   color: var(--muted);
   font-size: 13px;
 }
+.lab-side__row-bottom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+/* A pinned row's pin, at the end of its last line under the time. */
+.lab-side__row-pin {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+}
 .lab-side__row-line {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -707,6 +739,77 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   margin: 8px;
   color: var(--muted);
   font-size: 14px;
+}
+.lab-side__empty-act {
+  margin: 0 8px;
+}
+
+/* A category's dialog: its name, then the conversations it holds, a box per row under a search. */
+.lab-folder {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lab-folder__pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.lab-folder__legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lab-folder__find {
+  flex: none;
+}
+.lab-folder__list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(320px, 45vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.lab-folder__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+}
+.lab-folder__row:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.lab-folder__label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.lab-folder__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.lab-folder__other {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 /* The rail of pages, right of the page: few pages in a round silver pill, as the full app's dock was. */
@@ -1116,9 +1219,31 @@ html[data-shape="lab"] .lab-head__name {
   line-height: 1;
   white-space: nowrap;
 }
+/* The header gives way from the words in, never past its fixed parts: the tab's icon, the "+" and the pills' ends stay,
+   the session's title leaves a narrow header and the model's name ends in "…" (its whole name is the button's label).
+   At min-width 0 the group shrank to 0 px while its icons kept painting over the model's pill (the owner saw it with the
+   agent's panel open, 30 November 2026). */
+html[data-shape="lab"] .channel__header.lab-head {
+  container: lab-head / inline-size;
+}
+@container lab-head (max-width: 560px) {
+  .lab-sessions__title {
+    display: none;
+  }
+}
+/* Narrower still (the agent's panel open beside it, which shows the name large): the face alone, a 40 circle. */
+@container lab-head (max-width: 400px) {
+  html[data-shape="lab"] .lab-head .lab-head__name {
+    display: none;
+  }
+  html[data-shape="lab"] .lab-head .lab-head__pill {
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+  }
+}
 .lab-sessions {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1182,6 +1307,7 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   cursor: default;
 }
 .lab-head__end {
+  min-width: 0;
   margin-left: auto;
   display: flex;
   align-items: center;

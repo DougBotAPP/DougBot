@@ -72,6 +72,7 @@ import {
   TabPanel,
   Tabs,
   Textarea,
+  useScrollSides,
 } from "@dougbot/ui";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
@@ -93,6 +94,7 @@ import { WhoPicksSection } from "@/components/ai/Jev";
 import { StandInOrderCard } from "@/components/ai/StandInOrder";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { BringOver } from "@/components/BringOver";
+import { ChannelLeadCard } from "@/components/ChannelLeadCard";
 import { CommonInstructionsCard } from "@/components/CommonInstructionsCard";
 import { CompanyRequestsSection } from "@/components/CompanyRequests";
 import { ConnectorsSection } from "@/components/Connectors";
@@ -105,6 +107,7 @@ import { InstinctModeCard } from "@/components/InstinctModeCard";
 import { BillingMeters } from "@/components/Limits";
 import { ErrorState, LoadingLine, LoadingList } from "@/components/Loading";
 import { MediaSettingsSection } from "@/components/MediaSettings";
+import { MemoryReviewCard } from "@/components/MemoryReviewCard";
 import { NoticePrefsSection } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { UsageTabs } from "@/components/PeopleUsage";
@@ -251,6 +254,7 @@ function Settings({
   }, [inAdvanced]);
   const strip = useRef<HTMLDivElement>(null);
   useCentreCurrent(strip, marked);
+  const stripSides = useScrollSides(strip);
   const sectionName = (id: SettingsSection) => t(settingsSectionNameKey(org, id));
   // An entry's name in the list: a team's Workspace, People and Connectors hold more than the section they open on.
   // In simple mode a team's four entries go by their own names (Account, Team, Connected apps, Usage and plan).
@@ -386,7 +390,7 @@ function Settings({
             </span>
           )}
         </div>
-        <div className="settings__groups" ref={strip}>
+        <div className="settings__groups" ref={strip} data-sides={stripSides}>
           <div className="settings__group">
             <ul>{nav.main.map(link)}</ul>
           </div>
@@ -736,6 +740,8 @@ function GeneralSection() {
       {personal ? workspaceCard : contextCard}
       <CommonInstructionsCard />
       <InstinctModeCard />
+      <MemoryReviewCard />
+      {!personal && <ChannelLeadCard />}
       <WorkspaceToolsCard />
 
       <TeamMemoryCard />

@@ -24,14 +24,14 @@ const work = (over: Partial<WorkView> = {}): WorkView => ({
   homeThreadId: null,
   runId: "r1",
   requestedByUserId: "u-walter",
-  startedAt: new Date().toISOString(),
+  startedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
   finishedAt: null,
   nextUpdateAt: null,
   estimateAt: null,
   lastUpdate: { text: "Revisei a lista.", at: new Date().toISOString(), seq: 1 },
   question: { text: QUESTION, messageId: "ask" },
   plan: [],
-  issue: { id: "i5", number: 5 },
+  issue: { id: "i131", number: 131 },
   resultMessageId: null,
   queuePosition: null,
   pausedUntil: null,
@@ -55,38 +55,54 @@ const message = (id: string, threadId: string | null, body: string, over: Partia
 
 let rendered: Awaited<ReturnType<typeof renderApp>>;
 
-/** A channel with the work's anchor and a reply in its thread, so the thread's own line shows too. */
-async function open(view: WorkView) {
+/** A channel with the work's anchor, optionally with a legacy reply in its thread. */
+async function open(view: WorkView, withReply = true) {
   const state = seedState();
   state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
   state.messages.push(message("anchor", null, "Vou cuidar disso.", { longWork: view }));
-  state.messages.push(message("ask", "anchor", QUESTION));
+  if (withReply) state.messages.push(message("ask", "anchor", QUESTION));
   const api = createFakeApi(state);
-  await (api.threads as never as { openByReply: (org: string, root: string, at: string) => Promise<void> }).openByReply(
-    ORG_ID,
-    "anchor",
-    new Date().toISOString(),
-  );
+  if (withReply) {
+    await (
+      api.threads as never as { openByReply: (org: string, root: string, at: string) => Promise<void> }
+    ).openByReply(ORG_ID, "anchor", new Date().toISOString());
+  }
   rendered = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
   await settle(8);
-  return document.querySelector(".reply-card") as HTMLElement;
+  return document.querySelector(".work-chat-line") as HTMLElement;
 }
 
-describe("Aguardando sua resposta, in the chat", () => {
-  test("the card says what it asks, in place of the last update, and Abrir thread opens the panel beside the chat", async () => {
+describe("long work in the chat (ADR doug-0101)", () => {
+  test("waiting on you: quiet line omits 'Em segundo plano', #131 opens IssueDialog in place, legacy replies stay reachable", async () => {
     const line = await open(work());
-    expect(line.querySelector(".reply-card__title")?.textContent).toContain("Aguardando sua resposta");
-    // What it asks is the card's step line, never the last update beside it.
-    expect(line.querySelector(".reply-card__sub")?.textContent).toBe(QUESTION);
-    await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Abrir thread" })));
+    expect(line).toBeTruthy();
+    expect(document.querySelector(".reply-card")).toBeNull();
+    expect(line.textContent).toContain("Aguardando você");
+    expect(line.textContent).not.toContain("Em segundo plano");
+    expect(line.textContent).not.toContain("próximo update");
+    expect(line.textContent).not.toContain(QUESTION);
+    expect(document.querySelector(".thread-line")).toBeNull();
+
+    // Clicking the discreet #131 link opens the IssueDialog over the chat without opening the thread panel or changing URL.
+    const taskBtn = within(line).getByRole("button", { name: "Abrir tarefa #131" });
+    await act(async () => fireEvent.click(taskBtn));
+    await settle(6);
+    expect(document.querySelector(".thread-panel")).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+    expect(rendered.router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
+
+    // Close dialog, then verify legacy thread replies still remain accessible via `1 resposta`.
+    const close = document.querySelector('[role="dialog"] button[aria-label]') as HTMLElement | null;
+    if (close) await act(async () => fireEvent.click(close));
+    await settle(2);
+    const repliesBtn = within(line).getByRole("button", { name: "1 resposta" });
+    await act(async () => fireEvent.click(repliesBtn));
     await settle(6);
     const panel = document.querySelector(".thread-panel") as HTMLElement;
     expect(panel.textContent).toContain(QUESTION);
-    // Still the conversation's page: the panel opens beside it, never the task's.
-    expect(rendered.router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
   });
 
-  test("on the task's page, Abrir thread lands on the question", async () => {
+  test("on the task's page, Ver no chat opens the origin conversation rather than anchor thread", async () => {
     const api = createFakeApi(seedState());
     const get = api.issues.get;
     api.issues.get = async (...args) => ({ ...(await get(...args)), backgroundWork: work() });
@@ -94,139 +110,133 @@ describe("Aguardando sua resposta, in the chat", () => {
     await settle(8);
     const line = document.querySelector(".ac-workline") as HTMLElement;
     expect(line.querySelector(".ac-workline__question")?.textContent).toBe(QUESTION);
-    await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Abrir thread" })));
+    await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Ver no chat" })));
     await settle(2);
-    expect(rendered.router.state.location.pathname).toBe(`/org/${ORG_ID}/threads/anchor`);
+    expect(rendered.router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
     expect(rendered.router.state.location.search).toMatchObject({ m: "ask" });
   });
 
-  test("waiting on an approval it opens the thread too; once working, the thread's own line is the one way in", async () => {
-    const approval = await open(work({ state: "waiting_approval", question: null }));
-    expect(within(approval).getByRole("button", { name: "Abrir thread" })).toBeTruthy();
-    cleanup();
-    const busy = await open(work({ state: "working", question: null }));
+  test("working without legacy replies: quiet line, discreet #131, Parar, and ActiveWorkStrip above composer", async () => {
+    const busy = await open(work({ state: "working", question: null }), false);
+    expect(document.querySelector(".thread-line")).toBeNull();
     expect(within(busy).queryByRole("button", { name: "Abrir thread" })).toBeNull();
-    expect(busy.querySelector(".reply-card__title")?.textContent).toBe("Em segundo plano");
-    expect(busy.querySelector(".reply-card__sub")?.textContent).toBe("Revisei a lista.");
-    // Parar, always in sight while it works.
+    expect(busy.querySelector(".work-chat-line__text")?.textContent).toBe("Revisei a lista.");
     expect(within(busy).getByRole("button", { name: "Parar" })).toBeTruthy();
-  });
-});
+    expect(within(busy).getByRole("button", { name: "Abrir tarefa #131" }).textContent).toBe("#131");
 
-describe("the last update, once", () => {
-  const UPDATE = "Montei um script para varrer todas as páginas.";
-  test("in the work's thread its update is the message under the anchor: the line doesn't repeat it", async () => {
+    const strip = document.querySelector(".active-work-strip") as HTMLElement;
+    expect(strip).toBeTruthy();
+    expect(strip.textContent).toContain("Ada");
+    expect(strip.textContent).toContain("Revisei a lista.");
+    expect(within(strip).getByRole("button", { name: "Abrir tarefa #131" })).toBeTruthy();
+    expect(within(strip).getByRole("button", { name: "Parar" })).toBeTruthy();
+  });
+
+  test("when an approval card already lives in the origin chat, WorkApproval never duplicates it under the anchor", async () => {
     const state = seedState();
     state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
-    const view = work({
-      state: "working",
-      question: null,
-      lastUpdate: { text: UPDATE, at: new Date().toISOString(), seq: 1 },
-    });
+    const view = work({ state: "waiting_approval", question: null });
     state.messages.push(message("anchor", null, "Vou cuidar disso.", { longWork: view }));
-    state.messages.push(message("u1", "anchor", UPDATE, { meta: { workUpdate: { id: "w1", seq: 1 } } }));
-    rendered = await renderApp(`/org/${ORG_ID}/threads/anchor`, { api: createFakeApi(state) });
+    state.messages.push(message("ap-chat", null, "Preciso do seu ok.", { meta: { approvalId: "ap-w" } }));
+    const base = state.approvals[0] as (typeof state.approvals)[number];
+    state.approvals = [
+      {
+        ...base,
+        id: "ap-w",
+        runId: "r1",
+        agentId: ADA_ID,
+        channelId: ENG_ID,
+        threadId: null,
+        messageId: "ap-chat",
+        status: "pending",
+        canDecide: true,
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    ];
+    rendered = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(8);
-    const line = document.querySelector(".reply-card") as HTMLElement;
-    expect(line.querySelector(".reply-card__title")?.textContent).toContain("Em segundo plano");
-    expect(line.querySelector(".reply-card__sub")).toBeNull();
-    const shown = Array.from(document.querySelectorAll(".ac-msg")).filter((m) => m.textContent?.includes(UPDATE));
-    expect(shown).toHaveLength(1);
+    expect(within(document.body).getAllByRole("button", { name: /^Aprovar/ })).toHaveLength(1);
+    const line = document.querySelector(".work-chat-line") as HTMLElement;
+    expect(line.textContent).toContain("Aguardando você");
+  });
+
+  test("legacy fallback: an approval card still inside the anchor thread renders once under the line and decides", async () => {
+    const state = seedState();
+    state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
+    const view = work({ state: "waiting_approval", question: null });
+    state.messages.push(message("anchor", null, "Vou cuidar disso.", { longWork: view }));
+    state.messages.push(message("card", "anchor", "Preciso do seu ok.", { meta: { approvalId: "ap-w" } }));
+    const base = state.approvals[0] as (typeof state.approvals)[number];
+    state.approvals = [
+      {
+        ...base,
+        id: "ap-w",
+        runId: "r1",
+        agentId: ADA_ID,
+        channelId: ENG_ID,
+        threadId: "anchor",
+        messageId: "card",
+        status: "pending",
+        canDecide: true,
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    ];
+    const api = createFakeApi(state);
+    await (
+      api.threads as never as { openByReply: (org: string, root: string, at: string) => Promise<void> }
+    ).openByReply(ORG_ID, "anchor", new Date().toISOString());
+    rendered = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(8);
+    const approve = within(document.body).getAllByRole("button", { name: /^Aprovar/ });
+    expect(approve).toHaveLength(1);
+    await act(async () => fireEvent.click(approve[0] as HTMLElement));
+    await settle(6);
+    expect(state.approvals[0]?.status).toBe("approved");
+    expect(within(document.body).queryByRole("button", { name: /^Aprovar/ })).toBeNull();
+    const line = document.querySelector(".work-chat-line") as HTMLElement;
+    await act(async () => fireEvent.click(within(line).getByRole("button", { name: "1 resposta" })));
+    await settle(6);
+    const panel = document.querySelector(".thread-panel") as HTMLElement;
+    expect(panel.textContent).toContain("Aprovado por você");
+    expect(within(panel).queryByRole("button", { name: /^Aprovar/ })).toBeNull();
   });
 });
 
-test("an anchor in a thread its updates no longer go to keeps the last update on its line", async () => {
-  const UPDATE = "Montei um script para varrer todas as páginas.";
-  const state = seedState();
-  state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
-  // Moved out of that thread (`move_here`): its updates land at the top of the channel now.
-  const view = work({
-    state: "working",
-    question: null,
-    threadId: null,
-    lastUpdate: { text: UPDATE, at: new Date().toISOString(), seq: 1 },
-  });
-  state.messages.push(message("root", null, "QA do site"));
-  state.messages.push(message("anchor", "root", "Vou cuidar disso.", { longWork: view }));
-  rendered = await renderApp(`/org/${ORG_ID}/threads/root`, { api: createFakeApi(state) });
-  await settle(8);
-  const line = document.querySelector(".reply-card") as HTMLElement;
-  expect(line.querySelector(".reply-card__sub")?.textContent).toBe(UPDATE);
-});
-
-test("waiting on your approval, its card shows under the line too: approved there, the thread's card is approved as well", async () => {
-  const state = seedState();
-  state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
-  const view = work({ state: "waiting_approval", question: null });
-  state.messages.push(message("anchor", null, "Vou cuidar disso.", { longWork: view }));
-  state.messages.push(message("card", "anchor", "Preciso do seu ok.", { meta: { approvalId: "ap-w" } }));
-  const base = state.approvals[0] as (typeof state.approvals)[number];
-  state.approvals = [
-    {
-      ...base,
-      id: "ap-w",
-      runId: "r1",
-      agentId: ADA_ID,
-      channelId: ENG_ID,
-      threadId: "anchor",
-      messageId: "card",
-      status: "pending",
-      canDecide: true,
-      createdAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-    },
-  ];
-  rendered = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
-  await settle(8);
-  // One card in the conversation, right under the line: no thread opened to decide.
-  const approve = within(document.body).getAllByRole("button", { name: /^Aprovar/ });
-  expect(approve).toHaveLength(1);
-  await act(async () => fireEvent.click(approve[0] as HTMLElement));
-  await settle(6);
-  expect(state.approvals[0]?.status).toBe("approved");
-  // The card stays where it was clicked, saying how it ended.
-  expect(within(document.body).queryByRole("button", { name: /^Aprovar/ })).toBeNull();
-  // The thread holds the same request: decided there too, nothing left to approve.
-  const line = document.querySelector(".reply-card") as HTMLElement;
-  await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Abrir thread" })));
-  await settle(6);
-  const panel = document.querySelector(".thread-panel") as HTMLElement;
-  expect(panel.textContent).toContain("Aprovado por você");
-  expect(within(panel).queryByRole("button", { name: /^Aprovar/ })).toBeNull();
-});
-
-describe("the card under the anchor (ADR doug-0046 addendum 2026-11-27)", () => {
+describe("quiet work line with plan & completion (ADR doug-0101)", () => {
   const plan: WorkView["plan"] = [
     { id: "p1", text: "Li a concepção do projeto", state: "done" },
     { id: "p2", text: "Buscando filmes de referência", state: "doing" },
     { id: "p3", text: "Montar a lista com trechos", state: "todo" },
     { id: "p4", text: "Salvar no Drive", state: "todo" },
   ];
-  test("at work: what's left, the bar, the step it is on, Passos opening the plan, Tarefa and Parar", async () => {
-    const card = await open(
+
+  test("at work: step on the line, remaining time, expandable Passos, #131 and Parar", async () => {
+    const line = await open(
       work({
         state: "working",
         question: null,
         plan,
-        estimateAt: new Date(Date.now() + 8 * 60_000).toISOString(),
+        estimateAt: new Date(Date.now() + 8 * 60_000 + 20_000).toISOString(),
         nextUpdateAt: new Date(Date.now() + 10 * 60_000 + 20_000).toISOString(),
       }),
+      false,
     );
-    expect(card.querySelector(".reply-card__side")?.textContent).toBe("faltam ~8 min");
-    expect(card.querySelector(".reply-card__bar")?.getAttribute("aria-valuenow")).toBe("25");
-    expect(card.querySelector(".reply-card__sub")?.textContent).toBe(
-      "Buscando filmes de referência · próximo update em ~10 min",
-    );
-    expect(within(card).getByRole("button", { name: "Tarefa #5" })).toBeTruthy();
-    expect(within(card).getByRole("button", { name: "Parar" })).toBeTruthy();
-    const fold = within(card).getByRole("button", { name: "Passos · 1 de 4" });
+    expect(document.querySelector(".thread-line")).toBeNull();
+    expect(line.querySelector(".work-chat-line__text")?.textContent).toBe("Buscando filmes de referência");
+    expect(line.querySelector(".work-chat-line__meta")?.textContent).toBe("faltam ~8 min");
+    expect(line.textContent).not.toContain("próximo update");
+    expect(within(line).getByRole("button", { name: "Abrir tarefa #131" })).toBeTruthy();
+    expect(within(line).getByRole("button", { name: "Parar" })).toBeTruthy();
+    const fold = within(line).getByRole("button", { name: "Passos · 1 de 4" });
     await act(async () => fireEvent.click(fold));
-    expect(card.querySelectorAll(".reply-card__plan-step")).toHaveLength(4);
-    expect(card.querySelector(".reply-card__plan-step--doing")?.textContent).toBe("Buscando filmes de referência");
+    expect(line.querySelectorAll(".reply-card__plan-step")).toHaveLength(4);
+    expect(line.querySelector(".reply-card__plan-step--doing")?.textContent).toBe("Buscando filmes de referência");
   });
 
-  test("done: ready in its time, the task it closed, the steps folded and Ver resultado", async () => {
-    const card = await open(
+  test("done: Pronto em 7 min, #131, folded steps, Ver resultado and ActiveWorkStrip gone", async () => {
+    const line = await open(
       work({
         status: "done",
         state: null,
@@ -236,12 +246,34 @@ describe("the card under the anchor (ADR doug-0046 addendum 2026-11-27)", () => 
         finishedAt: new Date().toISOString(),
         resultMessageId: "ask",
       }),
+      false,
     );
-    expect(card.querySelector(".reply-card__title")?.textContent).toBe("Pronto em 7 min");
-    expect(card.querySelector(".reply-card__side")?.textContent).toBe("Tarefa #5 fechada");
-    expect(card.querySelector(".reply-card__bar")).toBeNull();
-    expect(within(card).queryByRole("button", { name: "Parar" })).toBeNull();
-    expect(within(card).getByRole("button", { name: "Passos · 4" }).getAttribute("aria-expanded")).toBe("false");
-    expect(within(card).getByRole("button", { name: "Ver resultado" })).toBeTruthy();
+    expect(line.querySelector(".work-chat-line__text")?.textContent).toBe("Pronto em 7 min");
+    expect(document.querySelector(".active-work-strip")).toBeNull();
+    expect(within(line).queryByRole("button", { name: "Parar" })).toBeNull();
+    expect(within(line).getByRole("button", { name: "Passos · 4" }).getAttribute("aria-expanded")).toBe("false");
+    expect(within(line).getByRole("button", { name: "Abrir tarefa #131" })).toBeTruthy();
+    expect(within(line).getByRole("button", { name: "Ver resultado" })).toBeTruthy();
+  });
+
+  test("paused after computer drop: shows paused/retrying line and ActiveWorkStrip, never Pronto/Concluído", async () => {
+    const line = await open(
+      work({
+        status: "live",
+        state: "waiting_computer",
+        retrying: true,
+        question: null,
+      }),
+      false,
+    );
+    expect(line.className).toContain("work-chat-line--waiting");
+    expect(line.querySelector(".work-chat-line__text")?.textContent).toBe(
+      "Pausado · retomo quando o computador voltar",
+    );
+    expect(line.textContent).not.toContain("Concluído");
+    expect(line.textContent).not.toContain("Pronto");
+    const strip = document.querySelector(".active-work-strip") as HTMLElement;
+    expect(strip).toBeTruthy();
+    expect(strip.textContent).toContain("Pausado · retomo quando o computador voltar");
   });
 });

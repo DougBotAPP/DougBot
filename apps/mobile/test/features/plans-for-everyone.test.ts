@@ -29,9 +29,10 @@ test("Conta › E-mail: the code sent to the current address, then a link to the
   expect(page).not.toContain("authClient().changeEmail");
   expect(page).toContain('textContentType="oneTimeCode"');
   expect(page).toContain('t("proof.resendIn", { time: formatTimeLeft(left) })');
-  // Can't open that inbox: the same dialog on the website, where a sign-in again stands in for the code.
+  // Can't open that inbox: sign in again in place (`SignInAgain`), where a fresh sign-in stands in for the code.
   expect(page).toContain('label={t("shell.email.cantOpen")}');
-  expect(page).toContain("/settings/account?account=email`)");
+  expect(page).toContain("<SignInAgain state={reauth} />");
+  expect(page).not.toContain("openOwnPage");
   // An address never confirmed gets no code (`reauth.sign_in`): the same way on, with no code sent first.
   expect(page).toContain("if (errorCode(e) === REAUTH_SIGN_IN) setCantOpen(true);");
   expect(page).not.toContain("{sent && cantOpen ? (");

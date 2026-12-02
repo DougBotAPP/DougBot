@@ -133,7 +133,9 @@ const ServerLatest = z
       .openapi({ description: "What changed since `from`, newest first (first lines); empty without `from`." }),
     behind: z.number().int().nullable().openapi({ description: "How many commits `from` is behind, when known." }),
     howTo: z.object({
-      guideUrl: z.string().openapi({ description: "The guide: SELF_HOSTING.md's Updating section." }),
+      guideUrl: z
+        .string()
+        .openapi({ description: "The guide: the install page's Upgrades section on the public docs site." }),
       command: z.string().openapi({ example: "docker compose pull && docker compose up -d" }),
     }),
   })

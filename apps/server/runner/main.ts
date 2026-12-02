@@ -29,6 +29,20 @@ import {
   TOOL_NAMES,
 } from "./access";
 import { type AgentUser, AgentUsers, agentGid, denySchedulers, systemLauncher } from "./agent-users";
+import {
+  allowFolder,
+  boxApplies,
+  boxReport,
+  enterBox,
+  execInBox,
+  forgetFolder,
+  forgetPins,
+  listenForBox,
+  readFolders,
+  setBoxOff,
+  takeEarlyRestart,
+  takeLock,
+} from "./box";
 import { findChrome } from "./browser";
 import {
   POLICY_NOT_IN_FORCE_EXIT,
@@ -123,7 +137,8 @@ Usage:
       Connects with the code of a link made under Settings > Devices (what curl <server>/i/<code> | sh
       runs). The link's maker lets this computer join, or says no.
   dougbot-runner start
-      Connects and stays connected (reconnects on its own).
+      Connects and stays connected (reconnects on its own). On Linux it runs in a box where it can: no sudo,
+      none of this computer's own files, no private network, the internet open (see: box).
   dougbot-runner service install|uninstall
       Runs it in the background at login (systemd user unit, launchd agent, or Task Scheduler on Windows).
   dougbot-runner service install --system [--agent-uid-range <first-last>] [--no-start]
@@ -155,6 +170,11 @@ Usage:
       For a server hosting this computer that runs short of memory: the running runner parks the agents'
       desktops nobody used for an hour (each opens again as it was when next used) and eases their idle
       browsers, keeping every tab. Prints one JSON line: {"desktops", "browsers"}.
+  dougbot-runner box [status | off | on | allow <path> [--read-only] | forget <path> | exec <command…>]
+      Linux: the box the runner runs in (docs/adr/doug-0108-contained-runner-everywhere.md). status checks it
+      here and says why when it isn't used; off keeps the runner out of it for good (DOUGBOT_RUNNER_BOX=off
+      for one run); allow shows a folder to the box (folders allow does it too); both apply at the next start;
+      exec runs a command in it as the agents have it.
   dougbot-runner status
       The connection, the service, and whether the agents' desktops and the terminal can run here.
   dougbot-runner doctor [--wait | --no-wait] [--json]
@@ -191,9 +211,11 @@ Every command takes --home <dir> (default $AGENTES_RUNNER_HOME or ~/${RUNNER_DIR
 On the server's own computer each organization has its own connection in <home>/orgs: folders and tools
 take --org <id | name> to pick one when it serves several.
 Config: <home>/config.json, mode 600. For background tasks, optional "maxConcurrentTasks" (default 3)
-and "taskMaxSeconds" (default 14400). For agents thinking with Claude Code, optional "brainIdleMinutes"
-(default 20 on Linux, 3 elsewhere) and "brainMaxProcesses" (default 2 on Linux, 1 elsewhere). Changes apply while it runs.
-Background tasks keep running when the runner restarts. Their logs are in tasks/.
+and "taskMaxSeconds" (default 14400). For agents thinking with Claude Code or Codex, optional
+"brainIdleMinutes" (overrides profile defaults: Claude Code 10 min default / 45 min coding, Codex 30 min;
+3 min on Windows) and "brainMaxProcesses" (default 1). Changes apply while it runs.
+Background tasks keep running when the runner restarts (in a box they end with it, so a restart at a
+stopping point waits for them too). Their logs are in tasks/.
 Commands run as the user that runs the runner. Consider a dedicated OS user.`;
 
 const stamp = (line: string) => `${new Date().toISOString()} ${line}`;
@@ -412,6 +434,8 @@ async function pair(p: Parsed): Promise<number> {
     desktop: false,
   });
   writeConfig(next, home);
+  // What the box pinned of an earlier connection (its server, its folder) isn't this one's.
+  forgetPins(home);
   const found = await toolchains;
   if (found) {
     try {
@@ -462,7 +486,22 @@ async function start(): Promise<number> {
     console.error(`This runtime has no WebSocket client (${process.version}). Use Node.js 22 or newer, or Bun.`);
     return 1;
   }
-  const lock = acquireLock(home, "start", { version: RUNNER_VERSION, protocol: MACHINE_PROTOCOL_VERSION });
+  // In a box where this computer can have one (docs/adr/doug-0108-contained-runner-everywhere.md): this process is then
+  // the box's launcher and ends with the runner inside it. Anywhere else it goes on, as it always did.
+  const boxed = await enterBox({
+    command: "start",
+    home,
+    server: config.server,
+    chrome: findChrome(),
+    log,
+    protocol: MACHINE_PROTOCOL_VERSION,
+    locked: (holder) => {
+      console.error(lockedMessage(home, holder));
+      return serviceSafe(4);
+    },
+  });
+  if (boxed !== null) return boxed;
+  const lock = takeLock(home, "start", { version: RUNNER_VERSION, protocol: MACHINE_PROTOCOL_VERSION });
   if (!lock.ok) {
     console.error(lockedMessage(home, lock.holder));
     return serviceSafe(4);
@@ -473,6 +512,10 @@ async function start(): Promise<number> {
   process.once("SIGTERM", stop);
   // Restart into the new version once nothing runs here (ADR doug-0005): the deploy's, or the host's for its children.
   if (process.platform !== "win32") process.on("SIGUSR2", () => void daemon.restartWhenIdle());
+  // Inside a box those signals come as lines on stdin (pasta carries none into it).
+  listenForBox();
+  // A restart asked while a box was being checked, where none came of it.
+  if (takeEarlyRestart()) void daemon.restartWhenIdle();
   try {
     const outcome = await daemon.runStart();
     switch (outcome.reason) {
@@ -651,10 +694,28 @@ async function host(p: Parsed): Promise<number> {
     console.error(refusal);
     return 1;
   }
+  // In a box where this computer can have one, with every organization's runner inside it (a token in the environment
+  // can't reach it: the service's way is a token file).
+  if (!flags.tokenEnv) {
+    const boxed = await enterBox({
+      command: "host",
+      home: flags.state,
+      server: flags.server,
+      chrome: findChrome(),
+      ...(flags.tokenFile ? { readOnlyFiles: [flags.tokenFile] } : {}),
+      log,
+      protocol: MACHINE_PROTOCOL_VERSION,
+      locked: (holder) => {
+        console.error(lockedMessage(flags.state, holder));
+        return 4;
+      },
+    });
+    if (boxed !== null) return boxed;
+  }
   // Read once, then out of the environment: the organizations' runners (and their agents) never see it.
   const envToken = flags.tokenEnv ? process.env[flags.tokenEnv]?.trim() || null : null;
   if (flags.tokenEnv) delete process.env[flags.tokenEnv];
-  const lock = acquireLock(flags.state, "host", { version: RUNNER_VERSION, protocol: MACHINE_PROTOCOL_VERSION });
+  const lock = takeLock(flags.state, "host", { version: RUNNER_VERSION, protocol: MACHINE_PROTOCOL_VERSION });
   if (!lock.ok) {
     console.error(lockedMessage(flags.state, lock.holder));
     return 4;
@@ -691,6 +752,8 @@ async function host(p: Parsed): Promise<number> {
   process.once("SIGTERM", stop);
   // Restart into the new version once every organization's runner has nothing running (ADR doug-0005).
   if (process.platform !== "win32") process.on("SIGUSR2", () => computer.restartWhenIdle());
+  listenForBox();
+  if (takeEarlyRestart()) computer.restartWhenIdle();
   log(`${RUNNER_COMMAND} ${RUNNER_VERSION}: this server's computer for ${flags.server} (${flags.state})`);
   try {
     guard?.start();
@@ -858,7 +921,13 @@ async function park(): Promise<number> {
   for (const until = Date.now() + PARK_ANSWER_MS; Date.now() < until; await sleep(100)) {
     const done = parkDone(home, ask.id);
     if (!done) continue;
-    console.log(JSON.stringify({ desktops: done.desktops, browsers: done.browsers }));
+    console.log(
+      JSON.stringify({
+        desktops: done.desktops,
+        browsers: done.browsers,
+        ...(done.clis !== undefined ? { clis: done.clis } : {}),
+      }),
+    );
     return 0;
   }
   console.error("The runner didn't answer in time.");
@@ -952,8 +1021,11 @@ function status(): number {
   } else if (orgs.length) {
     for (const orgHome of orgs) printOrgConnection(term, orgHome);
   } else term.fail("Not connected.", isHostComputer(stored) ? HOST_COMPUTER_NOTE : undefined);
-  if (running) term.step(`Running: pid ${running.pid}${running.mode ? ` (${running.mode})` : ""}`);
-  else term.warn("Running: no");
+  if (running) {
+    term.step(
+      `Running: pid ${running.pid}${running.mode ? ` (${running.mode})` : ""}${running.boxed ? ", in a box" : ""}`,
+    );
+  } else term.warn("Running: no");
   const service = serviceStatus(undefined, stored?.mode === "system");
   // systemd says how the unit is ("(active)", "(inactive)", "(failed)"); launchd and Windows only that it's there.
   if (service && (service.endsWith("(active)") || !service.endsWith(")"))) term.step(`Service: ${service}`);
@@ -1107,6 +1179,7 @@ function folders(p: Parsed): number {
         }
         const real = checkFolder(target, { runnerHome: paired.home, workspace: paired.config.workspace });
         saveAccess(paired.home, addFolder(access, real, ids));
+        showToBox(paired.home, real);
         console.log(
           ids.length
             ? `Allowed ${real} for ${ids.map(nameOf).join(", ")}.`
@@ -1129,6 +1202,7 @@ function folders(p: Parsed): number {
         if (ids.length) for (const id of ids) next = removeFolder(next, found.path, id);
         else next = removeFolder(next, found.path);
         saveAccess(paired.home, next);
+        if (!ids.length) forgetFolder(paired.home, found.path);
         console.log(ids.length ? `Removed ${found.path} for ${ids.map(nameOf).join(", ")}.` : `Removed ${found.path}.`);
         return 0;
       }
@@ -1144,6 +1218,102 @@ function folders(p: Parsed): number {
       return 1;
     }
     throw err;
+  }
+}
+
+/** An allowed folder is shown to the box too, where this computer has one (the next start applies it). */
+function showToBox(home: string, folder: string) {
+  if (!boxApplies(home)) return;
+  const shown = allowFolder(home, home, folder, false);
+  if (shown.ok)
+    console.log(`Shown to the runner's box as well (it applies at the next start: ${RUNNER_COMMAND} box status).`);
+  else console.log(`Not shown to the runner's box: ${shown.why}.`);
+}
+
+const BOX_USAGE = `Usage: ${RUNNER_COMMAND} box [status | off | on | allow <path> [--read-only] | forget <path> | exec <command…>]`;
+
+/**
+ * What a look at the box knows of this home: a runner's own server, or, on the server's own computer (whose home keeps
+ * no connection of its own, only its organizations'), their server.
+ */
+function boxHome(home: string): { command: "start" | "host"; server: string | null } {
+  const own = storedOrNull(home)?.server;
+  if (own) return { command: "start", server: own };
+  const orgs = hostOrgHomes(home);
+  const server = orgs.map((h) => storedOrNull(h)?.server).find((v): v is string => Boolean(v));
+  return { command: orgs.length > 0 ? "host" : "start", server: server ?? null };
+}
+
+/** `dougbot-runner box exec <command…>`: a command in the box, as the agents have it. */
+async function boxExec(rest: string[]): Promise<number> {
+  const command = rest[0] === "--" ? rest.slice(1) : rest;
+  if (command.length === 0) {
+    console.error(`Usage: ${RUNNER_COMMAND} box exec [--] <command…>`);
+    return 1;
+  }
+  if (process.platform !== "linux") {
+    console.error("The box is for Linux: the CLIs keep their own sandboxes on this system.");
+    return 1;
+  }
+  const home = runnerHome();
+  return execInBox({ ...boxHome(home), home, log: () => undefined }, command);
+}
+
+/** `dougbot-runner box …`: the box the runner runs in on Linux (docs/adr/doug-0108-contained-runner-everywhere.md). */
+async function boxCommand(p: Parsed): Promise<number> {
+  const home = runnerHome();
+  const [, sub = "status", target] = p.positional;
+  switch (sub) {
+    case "status": {
+      const report = await boxReport({ ...boxHome(home), home, chrome: findChrome(), log: () => undefined });
+      for (const line of report.lines) console.log(line);
+      return 0;
+    }
+    case "off":
+    case "on":
+      setBoxOff(home, sub === "off");
+      console.log(
+        sub === "off"
+          ? "The runner starts without its box from now on: the CLIs keep their own sandboxes. Restart it to apply."
+          : "The runner starts in its box again where this computer can have one. Restart it to apply.",
+      );
+      return 0;
+    case "allow": {
+      if (!target) {
+        console.error(BOX_USAGE);
+        return 1;
+      }
+      const shown = allowFolder(home, home, target, p.flags.has("read-only"));
+      if (!shown.ok) {
+        console.error(`${shown.why}.`);
+        return 1;
+      }
+      console.log(
+        `${shown.folder} is shown to the box${p.flags.has("read-only") ? " (read-only)" : ""}. Restart the runner to apply.`,
+      );
+      return 0;
+    }
+    case "forget": {
+      if (!target) {
+        console.error(BOX_USAGE);
+        return 1;
+      }
+      if (!forgetFolder(home, target)) {
+        console.error(
+          `${target} isn't shown to the box (${
+            readFolders(home)
+              .map((f) => f.path)
+              .join(", ") || "none are"
+          }).`,
+        );
+        return 1;
+      }
+      console.log(`${target} is no longer shown to the box. Restart the runner to apply.`);
+      return 0;
+    }
+    default:
+      console.error(BOX_USAGE);
+      return 1;
   }
 }
 
@@ -1479,6 +1649,8 @@ async function checkTerminal(
 }
 
 async function main(argv: string[]): Promise<number> {
+  // `box exec <command…>` takes everything after it as the command, `--help` and `--version` included.
+  if (argv[0] === "box" && argv[1] === "exec") return boxExec(argv.slice(2));
   let p: Parsed;
   try {
     p = parseArgs(argv);
@@ -1507,6 +1679,8 @@ async function main(argv: string[]): Promise<number> {
       return app();
     case "status":
       return status();
+    case "box":
+      return boxCommand(p);
     case "doctor": {
       const json = p.flags.has("json");
       const interactive = process.stdout.isTTY === true && process.stdin.isTTY === true;

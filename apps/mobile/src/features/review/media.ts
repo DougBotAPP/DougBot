@@ -13,7 +13,11 @@ export function useReviewWords(): ReviewWords {
 }
 
 /** One of our files as the player or an image loads it: with the session, like every other picture of ours. */
-export const ownSource = (uri: string) => ({ uri, headers: appHeaders(lastCookie()) });
+export const ownSource = (uri: string, cacheKey?: string) => ({
+  uri,
+  headers: appHeaders(lastCookie()),
+  ...(cacheKey ? { cacheKey } : {}),
+});
 
 /**
  * A file on the phone as a form's part. The app's fetch is Expo's, whose FormData takes a part with `bytes()` (its

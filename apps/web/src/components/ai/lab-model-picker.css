@@ -6,7 +6,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-width: 0;
+  /* Its floor is the mark and the chevron with their padding (12 + 14 + 8 + 8 + 14 + 8): below it the chevron sat on
+     the pill's edge in a narrow header. */
+  min-width: calc(var(--space-3) + 14px + 3 * var(--space-2) + 14px);
   max-width: 300px;
   height: var(--control-h-sm);
   padding: 0 var(--space-2) 0 var(--space-3);
@@ -264,15 +266,9 @@ html[data-theme="light"] .ac-menu.ac-popover.mpl {
   color: var(--muted);
   font-size: var(--text-sm);
 }
-.mpl__effort {
-  width: auto;
-  min-width: 132px;
-}
-.mpl__effort .ac-select__trigger {
-  border: 0;
-  border-radius: 14px;
-  background: var(--mpl-field);
-  box-shadow: none;
+.mpl__foot--effort {
+  display: block;
+  padding: var(--space-3) var(--space-4) var(--space-2);
 }
 
 /* The team's right hand (ADR 0137 §11): with no plan of the person's, the panel says what goes here and offers to

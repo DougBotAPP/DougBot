@@ -14,6 +14,7 @@ import {
   agentStateIn,
   agentWorkingIn,
   MISSIONS_WAITING_COUNT,
+  RECENT_PREFETCH,
   runningAgents,
   useAgentGroups,
   useAgentStatuses,
@@ -42,7 +43,7 @@ import {
   useTasksUnread,
 } from "@dougbot/client";
 import { agentSections, groupOf } from "@dougbot/client/lib/agent-groups";
-import { WORK_TICK_MS, workLine } from "@dougbot/client/lib/agent-work";
+import { conversationWork, WORK_TICK_MS, workLine } from "@dougbot/client/lib/agent-work";
 import {
   audienceChip,
   audienceNames,
@@ -147,7 +148,7 @@ import { switchAccount } from "@/lib/accounts";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
 import { requestChannelDetails } from "@/lib/channel-details";
 import type { MenuEntry } from "@/lib/context-menu";
-import { onPhoneAsk, takePhoneAsk, thisMac } from "@/lib/desktop";
+import { inDesktopApp, onPhoneAsk, takePhoneAsk, thisMac, useWarmDesktopDmRoutes } from "@/lib/desktop";
 import { entityMenu } from "@/lib/entity-menu";
 import { useOpenParam } from "@/lib/open-param";
 import { markOpen } from "@/lib/perf";
@@ -176,7 +177,6 @@ import { AgoraButton } from "./Agora";
 import { ArchivedChannelsDialog } from "./ArchivedChannelsDialog";
 import { ChangeAvatarDialog } from "./AvatarBuilder";
 import { MoveChannelDialog, NewCategoryDialog, RenameCategoryDialog } from "./ChannelCategoryDialogs";
-import { openPalette } from "./CommandMenu";
 import { DeleteAccountDialog } from "./DeleteAccount";
 import { MenuEntries } from "./DesktopMenus";
 import { useAgentMenu, useChannelMenu, usePersonMenu } from "./entity-menus";
@@ -210,6 +210,7 @@ import {
   closeTabletSidebar,
   NEW_CHANNEL_EVENT,
   onSidebarChange,
+  openPalette,
   sidebarHandToggles,
   TABLET_QUERY,
   toggleSidebar,
@@ -398,7 +399,7 @@ export function Sidebar() {
   // Hover or focus loads the conversation before the click.
   const prefetch = usePrefetchMessages(orgId);
   // …and the unread and latest ones as soon as the workspace opens.
-  usePrefetchRecent(orgId);
+  usePrefetchRecent(orgId, inDesktopApp() ? 14 : RECENT_PREFETCH);
   // The right hand (ADR 0137): the first row of AGENTES; outside its audience, none.
   const rightHand = dir.agents.find((a) => isRightHand(a) && a.canTalk !== false);
   const dmOf = new Map((dms.data ?? []).map((d) => [d.with.id, d]));
@@ -417,6 +418,8 @@ export function Sidebar() {
     const member = d.with.type === "person" ? dir.memberById.get(d.with.id) : undefined;
     return member ? [{ dm: d, member }] : [];
   });
+  const firstAgentId = rightHand?.id ?? dir.agents.find((a) => canTalk(a) && !hiddenAgents.has(a.id))?.id;
+  useWarmDesktopDmRoutes(orgId, firstAgentId, directs[0]?.member.userId);
   const directsUnread = directs.reduce((n, x) => n + x.dm.unread, 0);
   // When each agent's DM last spoke, for AGENTES' "latest message first".
   const lastActive = new Map<string, string>();
@@ -2273,8 +2276,9 @@ function AgentRow({
   const busy = (state !== "idle" && !waitingFor) || work?.state === "working";
   const color = colorOf(a);
   const chip = audienceChip(t, a);
+  const rowWork = conversationWork(work);
   // Background work's minutes move with the anchor's line, every half minute; its work's every minute.
-  const clock = useNow(shown?.line?.kind === "work" || work !== null, work ? WORK_TICK_MS : 30_000);
+  const clock = useNow(shown?.line?.kind === "work" || rowWork !== null, rowWork ? WORK_TICK_MS : 30_000);
   const word = shown ? agentFaceWord(t, shown.presence) : null;
   const line = agentLine(t, shown?.line ?? null, i18n.language);
   const dir = useDirectory(org.id);
@@ -2283,11 +2287,11 @@ function AgentRow({
   const channelName = (id: string) => channelList?.find((c) => c.id === id)?.name;
   const out = shown?.presence === "out" && line ? line.text : null;
   // Under its name: for whom or where it works, what it waits on, and for how long; a return it set comes after why it
-  // is out.
+  // is out. A routine at work keeps the row's normal subtitle (only the working face shows).
   const doing =
-    work?.state === "later" && out
+    rowWork?.state === "later" && out
       ? null
-      : workLine(t, i18n.language, work, { agentName: (id) => dir.agentById.get(id)?.name, channelName }, clock);
+      : workLine(t, i18n.language, rowWork, { agentName: (id) => dir.agentById.get(id)?.name, channelName }, clock);
   const navigate = useNavigate();
   const agentEntries = useAgentMenu();
   const rowMenu = entityMenu(() => agentEntries(a, menuExtra));

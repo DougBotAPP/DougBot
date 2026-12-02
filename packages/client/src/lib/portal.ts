@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
 import type {
   PlanCard,
+  PortalAgentWork,
   PortalCard,
   PortalCardReview,
   PortalClientColor,
@@ -161,10 +162,104 @@ export const portalSendDate = (day: string, time: string) => `${day}T${time}`;
  * Whether a day and a time are still ahead, by this device's clock. The portal reads them in its own time zone and
  * has the last word (it refuses a time that passed, in its own words): this only keeps an obvious slip from going.
  */
-export function portalAhead(day: string | null, time: string, now = new Date()): boolean {
+export function portalAhead(day: string | null, time: string, now = new Date(), zone?: string): boolean {
   if (!day || !/^\d{2}:\d{2}$/.test(time)) return false;
-  const at = new Date(`${day}T${time}:00`);
-  return !Number.isNaN(at.getTime()) && at.getTime() > now.getTime();
+  const at = zone ? zoneInstant(day, time, zone) : new Date(`${day}T${time}:00`);
+  return at !== null && !Number.isNaN(at.getTime()) && at.getTime() > now.getTime();
+}
+
+/**
+ * The zone the portal reads a send's day and time in, and writes its dates in (`…-03:00`): Brasília's. A team away
+ * from Brazil schedules in its client's zone (`PORTAL_SCHEDULE_ZONES`, or any), and the apps turn that day and time
+ * into this zone's before sending (`portalSendIn`), so the portal's own reading never changes.
+ */
+export const PORTAL_ZONE = "America/Sao_Paulo";
+
+/** The zones offered first when scheduling, beside the device's own: the portal's, then the clients' usual ones. */
+export const PORTAL_SCHEDULE_ZONES: readonly string[] = [
+  PORTAL_ZONE,
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "Europe/Lisbon",
+  "Europe/London",
+  "Europe/Paris",
+];
+
+/** A moment on a zone's clock, by its numbers; null where the platform doesn't know the zone. */
+function zoneClock(at: Date, zone: string) {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(at);
+    const n = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value);
+    // Some engines write midnight as 24 even with h23.
+    const clock = { y: n("year"), m: n("month"), d: n("day"), h: n("hour") % 24, mi: n("minute") };
+    return Object.values(clock).some(Number.isNaN) ? null : clock;
+  } catch {
+    return null;
+  }
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** A moment as the day and time a zone's clock shows (`YYYY-MM-DD`, `HH:MM`); null for a zone the platform lacks. */
+export function zoneWall(at: Date, zone: string): { day: string; time: string } | null {
+  const c = zoneClock(at, zone);
+  return c ? { day: `${c.y}-${pad2(c.m)}-${pad2(c.d)}`, time: `${pad2(c.h)}:${pad2(c.mi)}` } : null;
+}
+
+/**
+ * A zone's day and time as a local `Date` carrying the same numbers: what a day list or a "today" built for this
+ * device's clock reads to follow that zone's calendar instead. Never a moment to compare or send.
+ */
+export function zoneToday(now: Date, zone: string): Date {
+  const c = zoneClock(now, zone);
+  return c ? new Date(c.y, c.m - 1, c.d, c.h, c.mi) : now;
+}
+
+/** The moment a day and time on a zone's clock stand for; null when they aren't one or the zone is unknown. */
+export function zoneInstant(day: string, time: string, zone: string): Date | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  const t = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!d || !t) return null;
+  const wall = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2]));
+  const offset = (ms: number) => {
+    const c = zoneClock(new Date(ms), zone);
+    return c ? Date.UTC(c.y, c.m - 1, c.d, c.h, c.mi) - Math.floor(ms / 60_000) * 60_000 : null;
+  };
+  // Twice: the zone's offset at the first guess may not be its offset at the moment itself (a clock change between).
+  const first = offset(wall);
+  if (first === null) return null;
+  const second = offset(wall - first);
+  return second === null ? null : new Date(wall - second);
+}
+
+/** A day and time picked on `zone`'s clock as the portal takes them: the same moment on Brasília's (`YYYY-MM-DDTHH:MM`). */
+export function portalSendIn(day: string, time: string, zone: string): string | null {
+  const at = zoneInstant(day, time, zone);
+  const wall = at && zoneWall(at, PORTAL_ZONE);
+  return wall ? portalSendDate(wall.day, wall.time) : null;
+}
+
+/**
+ * A date the portal wrote, on `zone`'s clock: its offset when it carries one, else read as Brasília's. Null when it
+ * has no time of day.
+ */
+export function portalWallIn(date: string | null | undefined, zone: string): { day: string; time: string } | null {
+  const day = portalDayOf(date);
+  const time = portalTimeOf(date);
+  if (!date || !day || !time) return null;
+  const offset = /(Z|[+-]\d{2}:\d{2})$/.test(date) ? new Date(date) : null;
+  const at = offset && !Number.isNaN(offset.getTime()) ? offset : zoneInstant(day, time, PORTAL_ZONE);
+  return at ? zoneWall(at, zone) : null;
 }
 
 /**
@@ -185,11 +280,34 @@ export type PortalSendProblem = "noFiles" | "tooMany" | "reelOneVideo" | "notMed
  * The type a card's send starts on: its own, except a card left at the default (`image`) that holds one video, the
  * approved video Review put on it (doug-0019 §4), which goes up as a reel.
  */
-export function portalSendType(card: Pick<PortalCard, "type" | "files"> | null): PortalType {
+export function portalSendType<F extends { name: string }>(
+  card: { type: PortalType; files: readonly F[] } | null,
+): PortalType {
   if (!card) return "reel";
-  const [only, ...more] = card.files;
-  if (card.type === "image" && only && more.length === 0 && previewKindOfName(only.name) === "video") return "reel";
+  if (card.type === "image") {
+    const videos = card.files.filter((f) => previewKindOfName(f.name) === "video");
+    const images = card.files.filter((f) => previewKindOfName(f.name) === "image");
+    if (videos.length === 1 && (card.files.length === 1 || (card.files.length === 2 && images.length === 1))) {
+      return "reel";
+    }
+  }
   return card.type;
+}
+
+/** Initial type, media files and cover for SendDialog: splits a reel card's video and cover into their own fields. */
+export function portalSendInitial<F extends { name: string }>(
+  card: { type: PortalType; files: F[] } | null,
+): { type: PortalType; files: F[]; cover: F | null } {
+  const type = portalSendType(card);
+  const all = card?.files ?? [];
+  if (type === "reel" && all.length === 2) {
+    const videos = all.filter((f) => previewKindOfName(f.name) === "video");
+    const images = all.filter((f) => previewKindOfName(f.name) === "image");
+    if (videos.length === 1 && images.length === 1 && images[0]) {
+      return { type, files: videos, cover: images[0] };
+    }
+  }
+  return { type, files: all, cover: null };
 }
 
 export function portalSendProblem(
@@ -708,6 +826,12 @@ export const portalWithResponsible = (members: readonly string[], id: string): s
 export const portalTaskNumbers = (
   tasks: readonly Pick<PortalTaskRef, "cardId" | "number">[] | undefined,
 ): Map<string, number> => new Map((tasks ?? []).map((ref) => [ref.cardId, ref.number]));
+
+/** Each card's agent at work or in line by the card's id (docs/adr/doug-0104-portal-agent-queue.md). */
+export const portalTaskWork = (
+  tasks: readonly Pick<PortalTaskRef, "cardId" | "work">[] | undefined,
+): Map<string, PortalAgentWork> =>
+  new Map((tasks ?? []).flatMap((ref) => (ref.work ? [[ref.cardId, ref.work] as const] : [])));
 
 /** Letters and digits only, no accents, lower case: "Café Aurora" and "cafe-aurora" read alike. */
 const plainName = (text: string) =>

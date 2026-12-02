@@ -8,6 +8,7 @@ import {
   eq,
   inArray,
   isNull,
+  ne,
   or,
   rowsOf,
   type SQL,
@@ -20,6 +21,7 @@ import { audienceError, canTalkTo, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { runAuthorityById, runPerson } from "./authority";
 import { requireChannelAccess } from "./channels";
+import { startOrJoinRun } from "./dispatch";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import {
   publishChannelEvent,
@@ -42,15 +44,24 @@ import {
 } from "./issue-assignees";
 import { boardColumns, columnForMove, columnOf, topRank } from "./issue-columns";
 import { type IssueProjectRef, projectForTask, projectsById } from "./issue-projects";
-import type { IssueWorkMeta } from "./issue-work";
+import { type IssueWorkMeta, issueStartLine } from "./issue-work";
 import { fileIdsOf, getMessage, insertMessage, type MessageView, messageView, postPersonMessage } from "./messages";
 import { enqueueRunJob } from "./mission-runs";
 import { notifyIssueChanged } from "./notification-producers";
 import { can, getMembership, requireActiveMembership } from "./organizations";
 import { membersWhoMaySql } from "./permissions";
+import {
+  autoStatusFallbackText,
+  CREATION_ISSUE_STATUSES,
+  derivePortalTaskTransition,
+  isFinalDeliverableFilename,
+  type PortalTaskSyncReason,
+} from "./portal-task-sync";
+import { personLocale } from "./requester";
 import { queueTaskCheck, queueTaskEnd, tellTaskEnd } from "./right-hand-follow";
 import { fireRoutineEvent } from "./routines";
-import { agentSearchChannels, enqueueIndex, registerDocumentBuilder } from "./search";
+import { ACTIVE_RUN_STATUSES } from "./run-inbox";
+import { agentSearchChannels, enqueueIndex, isRightHandAgent, registerDocumentBuilder } from "./search";
 import { AUDIENCE_MAX, type Audience, admitTaskAgents, fileConversationReaderSql, taskSeenSql } from "./task-access";
 import {
   ensureTaskConversation,
@@ -407,6 +418,8 @@ async function personSees(db: Database, userId: string, orgId: string, t: TaskSc
 /** An agent's own reach, whoever it works for: what it may list in any conversation of its own. */
 async function agentReaches(db: Database, actor: AgentActor, orgId: string, t: TaskRef) {
   if (!t.restricted && !t.channelId) return true;
+  // The right hand reaches every task of its workspace, restricted ones too (docs/adr/doug-0071-doug-reads-everything.md).
+  if (await isRightHandAgent(db, orgId, actor.agentId)) return true;
   if (t.conversationChannelId && actor.channelId === t.conversationChannelId) return true;
   const assigned = async () => !!t.id && (await isAssigned(db, t.id, { type: "agent", id: actor.agentId }));
   if (t.restricted) {
@@ -849,8 +862,12 @@ function eventDetail(event: string | null, data: Record<string, unknown>) {
       return titles(data.attachments) ? out("files_attached", { names: titles(data.attachments) }) : out(event);
     case "artifact_unlinked":
       return titles(data.files) ? out("files_removed", { names: titles(data.files) }) : {};
-    case "status_changed":
-      return s(data.to) ? out(event, { status: s(data.to) as string }) : {};
+    case "status_changed": {
+      const to = s(data.to);
+      if (!to) return {};
+      const reason = s(data.autoReason);
+      return reason ? out("status_changed_auto", { status: to, reason }) : out(event, { status: to });
+    }
     case "priority_changed":
       return s(data.to) ? out(event, { priority: s(data.to) as string }) : {};
     case "assigned":
@@ -1250,6 +1267,14 @@ export async function updateIssue(
     addFiles?: string[];
     /** Files to unlink: Desfazer on an agent's attach. */
     removeFiles?: string[];
+    /** True when the files in `addFiles` are explicitly marked as a final deliverable. */
+    finalFiles?: boolean;
+    /** Marks a status change as automatic (portal/review/deliverable sync) and records an org-scoped audit row. */
+    autoStatus?: {
+      reason: PortalTaskSyncReason;
+      details?: Record<string, unknown>;
+      auditActor?: { type: "person" | "agent" | "system"; id: string | null };
+    };
   },
 ): Promise<IssueView> {
   const { db } = deps;
@@ -1273,6 +1298,13 @@ export async function updateIssue(
     set.description = patch.description.slice(0, 50_000);
     events.push({ text: "edited the description", event: "description_changed" });
   }
+  let autoAudit: {
+    reason: PortalTaskSyncReason;
+    from: IssueStatus;
+    to: IssueStatus;
+    details?: Record<string, unknown>;
+    actor: { type: "person" | "agent" | "system"; id: string | null };
+  } | null = null;
   // A board column carries its stage; a bare status lands on top of the stage's first column.
   const column = patch.columnId ? await columnForMove(db, orgId, patch.columnId) : null;
   const status = column?.stage ?? patch.status;
@@ -1280,11 +1312,26 @@ export async function updateIssue(
   if (status && status !== current.status) {
     set.status = status;
     if (!column) set.columnId = null;
-    events.push({
-      text: `changed the status to ${STATUS_WORDS[status]}`,
-      event: "status_changed",
-      data: { from: current.status, to: status },
-    });
+    if (patch.autoStatus) {
+      events.push({
+        text: autoStatusFallbackText(status, patch.autoStatus.reason),
+        event: "status_changed",
+        data: { from: current.status, to: status, auto: true, autoReason: patch.autoStatus.reason },
+      });
+      autoAudit = {
+        reason: patch.autoStatus.reason,
+        from: current.status,
+        to: status,
+        details: patch.autoStatus.details,
+        actor: patch.autoStatus.auditActor ?? { type: "system", id: null },
+      };
+    } else {
+      events.push({
+        text: `changed the status to ${STATUS_WORDS[status]}`,
+        event: "status_changed",
+        data: { from: current.status, to: status },
+      });
+    }
   }
   if (patch.boardRank !== undefined && Number.isFinite(patch.boardRank)) set.boardRank = patch.boardRank;
   else if (set.columnId !== undefined) set.boardRank = topRank();
@@ -1386,6 +1433,33 @@ export async function updateIssue(
         data: { artifactIds: removed, files },
       });
   }
+  // An assignee (or explicit `finalFiles`) attaching a final deliverable moves creation work to review automatically.
+  if (added.length > 0 && !patch.status && !patch.columnId && !set.status) {
+    const finalMatches = patch.finalFiles === true ? added : added.filter((f) => isFinalDeliverableFilename(f.title));
+    if (finalMatches.length > 0 && (patch.finalFiles === true || (await isAssigned(db, current.id, author)))) {
+      const transition = derivePortalTaskTransition({
+        currentStatus: current.status,
+        trigger: { kind: "final_deliverable" },
+      });
+      if (transition.changed) {
+        set.status = transition.nextStatus;
+        set.columnId = null;
+        set.boardRank = topRank();
+        events.push({
+          text: autoStatusFallbackText(transition.nextStatus, transition.reason),
+          event: "status_changed",
+          data: { from: current.status, to: transition.nextStatus, auto: true, autoReason: transition.reason },
+        });
+        autoAudit = {
+          reason: transition.reason,
+          from: current.status,
+          to: transition.nextStatus,
+          details: { files: finalMatches.map((f) => f.title) },
+          actor: author,
+        };
+      }
+    }
+  }
   // Each assignee's queue (ADR doug-0022): someone new gets it at the end of theirs (`setAssignees`), and a closed
   // task opened again arrives again at the end of every assignee's.
   const reopened = !!set.status && OPEN_FOR_WORK.has(set.status) && !OPEN_FOR_WORK.has(current.status);
@@ -1395,6 +1469,21 @@ export async function updateIssue(
     if (assignees && !sameAssignees(assignees, had)) await setAssignees(tx, updated, assignees);
     if (reopened) await requeueTask(tx, updated);
     for (const e of events) await addActivity(tx, updated, { kind: "event", author, ...e });
+    if (autoAudit) {
+      await recordAudit(tx, {
+        orgId,
+        actor: autoAudit.actor,
+        action: "issue.status_auto_changed",
+        target: { type: "issue", id: updated.id },
+        details: {
+          number: updated.number,
+          from: autoAudit.from,
+          to: autoAudit.to,
+          reason: autoAudit.reason,
+          ...(autoAudit.details ?? {}),
+        },
+      });
+    }
     await enqueueIndex(tx, { orgId, kind: "issue", sourceId: updated.id });
     if (set.description !== undefined && (set.description.includes("[[") || current.description.includes("[["))) {
       await syncWikiLinks(tx, orgId, { type: "issue", id: updated.id, channelId: updated.channelId }, set.description);
@@ -1658,8 +1747,8 @@ export async function commentIssue(
   orgId: string,
   issueId: string,
   text: string,
-  /** `linkFileIds`: as `createIssue`'s. */
-  options: { attachmentIds?: string[]; linkFileIds?: string[] } = {},
+  /** `linkFileIds`: as `createIssue`'s. `final`: explicitly marks attached files as a final deliverable. */
+  options: { attachmentIds?: string[]; linkFileIds?: string[]; final?: boolean } = {},
 ): Promise<IssueActivityView> {
   const body = text.trim().slice(0, 20_000);
   if (!body && (options.attachmentIds ?? []).length + (options.linkFileIds ?? []).length === 0)
@@ -1692,6 +1781,28 @@ export async function commentIssue(
     .set({ updatedAt: new Date(), ...(files.length ? { artifactIds: linked } : {}) })
     .where(eq(issues.id, issue.id));
   await linkRun(deps, actor, issue);
+  // Final deliverable attached in a comment by an assignee (or explicitly marked final) moves creation work to review.
+  if (files.length > 0) {
+    const author = actorOf(actor);
+    const finalMatches = options.final === true ? files : files.filter((f) => isFinalDeliverableFilename(f.title));
+    if (finalMatches.length > 0 && (options.final === true || (await isAssigned(deps.db, issue.id, author)))) {
+      const fresh = (await reload(deps.db, issue)) ?? issue;
+      const transition = derivePortalTaskTransition({
+        currentStatus: fresh.status,
+        trigger: { kind: "final_deliverable" },
+      });
+      if (transition.changed) {
+        await updateIssue(deps, actor, orgId, issue.id, {
+          status: transition.nextStatus,
+          autoStatus: {
+            reason: transition.reason,
+            details: { files: finalMatches.map((f) => f.title) },
+            auditActor: author,
+          },
+        });
+      }
+    }
+  }
   return {
     id: message.id,
     kind: "comment",
@@ -1768,6 +1879,39 @@ export async function announceTaskConversation(deps: IssueDeps, orgId: string, m
           .returning()
       )[0] ?? issue)
     : issue;
+  // When an assignee posts a final deliverable file directly into the task's conversation, move creation work to review.
+  if (files.length > 0) {
+    const sender: WorkActor | null = message.authorUserId
+      ? { type: "person", id: message.authorUserId }
+      : message.authorAgentId
+        ? { type: "agent", id: message.authorAgentId }
+        : null;
+    if (sender && (await isAssigned(deps.db, row.id, sender))) {
+      const attached = await liveFiles(deps.db, orgId, files);
+      const finalMatches = attached.filter((f) => isFinalDeliverableFilename(f.title));
+      if (finalMatches.length > 0) {
+        const transition = derivePortalTaskTransition({
+          currentStatus: row.status,
+          trigger: { kind: "final_deliverable" },
+        });
+        if (transition.changed) {
+          const actor: IssueActor =
+            sender.type === "person"
+              ? { type: "person", userId: sender.id }
+              : { type: "agent", agentId: sender.id, channelId: message.channelId };
+          await updateIssue(deps, actor, orgId, row.id, {
+            status: transition.nextStatus,
+            autoStatus: {
+              reason: transition.reason,
+              details: { files: finalMatches.map((f) => f.title), messageId: message.id },
+              auditActor: sender,
+            },
+          });
+          return;
+        }
+      }
+    }
+  }
   await announce(deps, orgId, await one(deps.db, row), "issue.updated");
 }
 
@@ -1855,10 +1999,16 @@ export async function issueFromMessage(
   return { ...created, created: true };
 }
 
+/** `startOrJoinRun`'s answer as `enqueueRunJob`'s: a new run, the run it joined, or neither (parked in the agent's queue). */
+const queuedStart = (out: Awaited<ReturnType<typeof startOrJoinRun>>) => ({
+  run: out && "created" in out ? out.created : null,
+  steered: out && "joined" in out ? out.joined : null,
+});
+
 /**
  * "Ask Ada to implement": puts the agent first among the task's assignees and starts its work in the task's own conversation (ADR 0145), where
  * everyone who sees the task follows it and talks to it, on a short line from the person ("Please implement issue
- * #N", `meta.issueWorkStart`). The instructions never show in the chat: the run's context builds them from the
+ * #N", in their language, `meta.issueWorkStart`). The instructions never show in the chat: the run's context builds them from the
  * issue (`issueWorkBrief`). Criteria, PR and status stay on the issue. An issue made from a channel message gets one
  * discreet line there (`meta.issueTaken`); nothing else is posted in channels.
  */
@@ -1873,6 +2023,11 @@ export async function askAgentToImplement(
    * person's name, and is a `note` row of that run, so what comes of it goes back to their DM (`reportHandOffs`).
    */
   by?: { agentId: string; runId: string; hop: number },
+  /**
+   * The task waits its turn when the agent is at its limit of work at once (`agents.task_limit`), as a mention does,
+   * instead of starting beside it: a portal card's (docs/adr/doug-0104-portal-agent-queue.md).
+   */
+  options: { queue?: boolean } = {},
 ): Promise<IssueView> {
   const { db } = deps;
   if (!deps.pubsub) throw new Error("askAgentToImplement needs pub/sub");
@@ -1895,6 +2050,8 @@ export async function askAgentToImplement(
   await admitTaskAgents(db, orgId, conversation.channelId, { ids: [agentId] });
   const card: IssueWorkMeta = { issueId: issue.id, number: issue.number, title: issue.title, agentId };
   const author: WorkActor = by ? { type: "agent", id: by.agentId } : { type: "person", id: userId };
+  // The line is written in the language of the person it is for (`meta.bodyCode` words it again for each reader).
+  const startLine = issueStartLine(await personLocale(db, userId), issue.number);
   const { start, runId } = await db.transaction(async (tx) => {
     const consultationId = Bun.randomUUIDv7();
     // What starts the run, in the conversation: short and human (shown in the person's language).
@@ -1903,7 +2060,7 @@ export async function askAgentToImplement(
       channelId: conversation.channelId,
       threadId: conversation.rootId,
       author: by ? { type: "agent", agentId: by.agentId, runId: by.runId, hop: by.hop } : { type: "person", userId },
-      body: `Please implement issue #${issue.number}.`,
+      body: startLine,
       meta: {
         issueId: issue.id,
         issueWorkStart: true,
@@ -1912,7 +2069,9 @@ export async function askAgentToImplement(
         ...(by ? { agentNote: { runId: by.runId }, consultation: { id: consultationId } } : {}),
       },
     });
-    const { run, steered } = await enqueueRunJob(tx, start, agentId);
+    const { run, steered } = options.queue
+      ? queuedStart(await startOrJoinRun(tx, start, agentId, "mention"))
+      : await enqueueRunJob(tx, start, agentId);
     const targetRunId = run?.id ?? steered;
     if (by) {
       await tx.insert(agentConsultations).values({
@@ -2055,6 +2214,50 @@ export async function linkRunToIssue(
 
 const OPEN_TASKS_SHOWN = 5;
 
+/** What a run reads under the tasks another session of it is already on (docs/adr/doug-0107-portal-task-starts-producing.md). */
+const SESSION_ELSEWHERE =
+  "A session of yours is already on the tasks marked so and will deliver them there: don't start one of them again and don't touch its files from here. If what you were asked here is about one of them, tell the person it is on, and that what they write in the task's own conversation reaches that session at once.";
+
+/**
+ * The tasks, of those given, that another live session of the agent works on from a conversation other than
+ * `channelId`: `own` when that is the task's own conversation, `other` for any other. A run working on a task is linked to
+ * it (`agent_runs.issue_id`, `startedWork`, `linkRun`).
+ */
+async function sessionsElsewhere(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  channelId: string,
+  tasks: { id: string; conversationChannelId: string | null }[],
+) {
+  const out = new Map<string, "own" | "other">();
+  if (tasks.length === 0) return out;
+  const runs = await db
+    .select({ issueId: agentRuns.issueId, channelId: agentRuns.channelId })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.orgId, orgId),
+        eq(agentRuns.agentId, agentId),
+        eq(agentRuns.background, false),
+        inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
+        inArray(
+          agentRuns.issueId,
+          tasks.map((t) => t.id),
+        ),
+        ne(agentRuns.channelId, channelId),
+      ),
+    );
+  for (const run of runs) {
+    const task = tasks.find((t) => t.id === run.issueId);
+    if (!task) continue;
+    // One session in the task's own conversation is the one that will deliver: it wins over any other.
+    if (run.channelId === task.conversationChannelId) out.set(task.id, "own");
+    else if (!out.has(task.id)) out.set(task.id, "other");
+  }
+  return out;
+}
+
 /**
  * A run's reminder of the agent's open tasks: issues assigned to it, not done or canceled, that it can see
  * from the run's channel, newest activity first. `updates`: it has the tools to keep them updated. Null when
@@ -2070,62 +2273,90 @@ export async function openTasksBrief(
   personal = false,
 ) {
   const visible = await agentSearchChannels(db, orgId, agentId, channelId);
-  const rows = await db
-    .select({
-      number: issues.number,
-      title: issues.title,
-      status: issues.status,
-      criteria: issues.criteria,
-      project: issueProjects.name,
-    })
-    .from(issues)
-    // Its own row of each task: the agent's place in that task's queue (ADR doug-0022).
-    .innerJoin(
-      schema.issueAssignees,
-      and(queueJoin, eq(schema.issueAssignees.assigneeType, "agent"), eq(schema.issueAssignees.assigneeId, agentId)),
-    )
-    .leftJoin(issueProjects, eq(issueProjects.id, issues.projectId))
-    .where(
-      and(
-        eq(issues.orgId, orgId),
-        inArray(issues.status, [...OPEN_FOR_WORK]),
-        // What `canSee` lets it read from here: an issue of a private channel or DM would leak its title.
-        or(
-          and(eq(issues.restricted, false), isNull(issues.channelId)),
-          inArray(issues.channelId, visible),
-          seenFromDmSql(orgId, channelId, sql`${issues.channelId}`),
-          // From a task's own conversation: that task (ADR 0145), and what's tied to the same place.
-          eq(issues.conversationChannelId, channelId),
-          sql`${issues.channelId} = (select t.channel_id from ${issues} t where t.conversation_channel_id = ${channelId}::uuid)`,
-          // Limited to people: in a DM of someone it names.
-          sql`${issues.restricted} and exists (select 1
-            from ${channelMembers} dm_m join ${channels} dm on dm.id = dm_m.channel_id and dm.kind = 'dm'
-            where dm_m.channel_id = ${channelId}::uuid and dm_m.user_id = any(${issues.audienceUserIds}))`,
-        ),
-      ),
-    )
-    // Its queue's order (ADR doug-0022): the team's priority, which an administrator may have moved.
-    .orderBy(...queueOrder())
-    .limit(OPEN_TASKS_SHOWN);
-  if (rows.length === 0) return null;
-  return [
-    "# Your open tasks",
-    "Issues assigned to you, in the order the team wants them done (take the first one first, unless told otherwise):",
-    ...rows.map((r) => {
-      const done = r.criteria.filter((c) => c.done).length;
-      const facts = [
-        r.status,
-        ...(r.project ? [`project ${r.project}`] : []),
-        ...(r.criteria.length ? [`criteria ${done}/${r.criteria.length}`] : []),
-      ];
-      return `- #${r.number} ${r.title} (${facts.join(", ")})`;
-    }),
-    ...(updates
-      ? [
-          `When what you're doing belongs to one of them, keep that task updated as you go: a short progress comment (\`comment_issue\`) and each criterion as you meet it (\`update_issue\`); its status moves on its own. That also ties your run to it, so ${personal ? "the person" : "the team"} sees you working on it.`,
-        ]
-      : []),
-  ].join("\n");
+  const visibilityWhere = or(
+    and(eq(issues.restricted, false), isNull(issues.channelId)),
+    inArray(issues.channelId, visible),
+    seenFromDmSql(orgId, channelId, sql`${issues.channelId}`),
+    // From a task's own conversation: that task (ADR 0145), and what's tied to the same place.
+    eq(issues.conversationChannelId, channelId),
+    sql`${issues.channelId} = (select t.channel_id from ${issues} t where t.conversation_channel_id = ${channelId}::uuid)`,
+    // Limited to people: in a DM of someone it names.
+    sql`${issues.restricted} and exists (select 1
+      from ${channelMembers} dm_m join ${channels} dm on dm.id = dm_m.channel_id and dm.kind = 'dm'
+      where dm_m.channel_id = ${channelId}::uuid and dm_m.user_id = any(${issues.audienceUserIds}))`,
+  );
+  const readByStatuses = (statuses: readonly IssueStatus[]) =>
+    db
+      .select({
+        id: issues.id,
+        number: issues.number,
+        title: issues.title,
+        status: issues.status,
+        criteria: issues.criteria,
+        project: issueProjects.name,
+        conversationChannelId: issues.conversationChannelId,
+      })
+      .from(issues)
+      // Its own row of each task: the agent's place in that task's queue (ADR doug-0022).
+      .innerJoin(
+        schema.issueAssignees,
+        and(queueJoin, eq(schema.issueAssignees.assigneeType, "agent"), eq(schema.issueAssignees.assigneeId, agentId)),
+      )
+      .leftJoin(issueProjects, eq(issueProjects.id, issues.projectId))
+      .where(and(eq(issues.orgId, orgId), inArray(issues.status, [...statuses]), visibilityWhere))
+      // Its queue's order (ADR doug-0022): the team's priority, which an administrator may have moved.
+      .orderBy(...queueOrder())
+      .limit(OPEN_TASKS_SHOWN);
+  const [rows, reviewing] = await Promise.all([readByStatuses(CREATION_ISSUE_STATUSES), readByStatuses(["in_review"])]);
+  if (rows.length === 0 && reviewing.length === 0) return null;
+  // Another session of the agent already on a task, in a conversation other than this one (an agent put on a portal
+  // card works in the card's own conversation while its person writes to it in a channel).
+  const live = await sessionsElsewhere(db, orgId, agentId, channelId, [...rows, ...reviewing]);
+  const formatRow = (r: (typeof rows)[number]) => {
+    const done = r.criteria.filter((c) => c.done).length;
+    const where = live.get(r.id);
+    const facts = [
+      r.status,
+      ...(r.project ? [`project ${r.project}`] : []),
+      ...(r.criteria.length ? [`criteria ${done}/${r.criteria.length}`] : []),
+      ...(where ? [`a session of yours is on it now, in ${where === "own" ? "its own" : "another"} conversation`] : []),
+    ];
+    return `- #${r.number} ${r.title} (${facts.join(", ")})`;
+  };
+  const sections: string[] = [];
+  let noted = false;
+  /** The note after a list that has a task a session of the agent is already on, said once. */
+  const liveNote = (list: typeof rows) => {
+    if (noted || !list.some((r) => live.has(r.id))) return [];
+    noted = true;
+    return [SESSION_ELSEWHERE];
+  };
+  if (rows.length > 0) {
+    sections.push(
+      [
+        "# Your open tasks",
+        "Issues assigned to you, in the order the team wants them done (take the first one first, unless told otherwise):",
+        ...rows.map(formatRow),
+        ...liveNote(rows),
+        ...(updates
+          ? [
+              `When what you're doing belongs to one of them, keep that task updated as you go: a short progress comment (\`comment_issue\`) and each criterion as you meet it (\`update_issue\`); its status moves on its own. Portal, review, and final-file transitions also move statuses automatically (do not override them by hand unless asked). That also ties your run to it, so ${personal ? "the person" : "the team"} sees you working on it.`,
+            ]
+          : []),
+      ].join("\n"),
+    );
+  }
+  if (reviewing.length > 0) {
+    sections.push(
+      [
+        "# Already in review (not to-do)",
+        "These tasks are already made and waiting in internal review or client approval — do not count them as work to create today unless changes are requested:",
+        ...reviewing.map(formatRow),
+        ...liveNote(reviewing),
+      ].join("\n"),
+    );
+  }
+  return sections.join("\n\n");
 }
 
 registerDocumentBuilder("issue", async (db, orgId, id) => {

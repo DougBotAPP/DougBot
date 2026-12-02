@@ -1834,11 +1834,24 @@ export function NotificationsPage({
     action.mutate(
       { type: "readAll", filter },
       {
-        onSuccess: (res) =>
-          toast.show(t("notifications.toast.readAll", { count: res.ids.length || count }), "info", {
-            label: t("notifications.toast.undo"),
-            run: () => action.mutate({ type: "unreadMany", ids: res.ids }),
-          }),
+        onSuccess: (res) => {
+          const marked = res.ids.length || count;
+          toast.show(
+            t("notifications.toast.readAll", { count: marked }),
+            "info",
+            res.ids.length
+              ? {
+                  label: t("notifications.toast.undo"),
+                  run: () =>
+                    action.mutate(
+                      { type: "unreadMany", ids: res.ids },
+                      { onError: (e) => toast.show(errorText(t, e), "error") },
+                    ),
+                }
+              : undefined,
+          );
+        },
+        onError: (e) => toast.show(errorText(t, e), "error"),
       },
     );
   };

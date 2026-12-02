@@ -142,7 +142,7 @@ export const BUILTIN_TOOLS: Record<string, string[]> = {
  * Tools a built-in scope carries with no row of their own on the access page: turned off with their scope.
  */
 const UNLISTED_TOOLS: Record<string, string[]> = {
-  "context:read": ["read_conversation"],
+  "context:read": ["read_conversation", "history_search", "history_read"],
   "schedule:write": ["delete_routine", "run_routine_now"],
 };
 
@@ -192,6 +192,14 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   ask_user: { label: "Ask the person", description: "Asks a short question and waits for the answer." },
   react: { label: "React", description: "Reacts with an emoji instead of replying to a simple thanks or ok." },
   search_context: { label: "Search context", description: "Searches messages, summaries, facts and lessons." },
+  history_search: {
+    label: "Search conversation history",
+    description: "Searches earlier messages in this conversation.",
+  },
+  history_read: {
+    label: "Read conversation history",
+    description: "Reads earlier messages and captured work steps in this conversation.",
+  },
   get_summary: { label: "Read summary", description: "Reads the summary of a thread or period." },
   expand: { label: "Open item", description: "Opens a memory or message in full." },
   remember: { label: "Remember", description: "Saves a note when someone asks." },

@@ -112,25 +112,32 @@ async function open() {
 }
 
 describe("card or line under a reply", () => {
-  test("long work at it: a card with what's left, the bar, the step, Passos, Abrir thread, Tarefa and Parar", async () => {
+  test("long work at it: a card with what's left, the bar, the step, Passos, Tarefa and Parar", async () => {
     await open();
     const cards = document.querySelectorAll(".reply-card");
-    expect(cards).toHaveLength(3);
-    const working = document.querySelector(".reply-card--working") as HTMLElement;
-    expect(working.querySelector(".reply-card__title")?.textContent).toBe("Em segundo plano");
-    expect(working.querySelector(".reply-card__side")?.textContent).toBe("faltam ~8 min");
-    for (const name of ["Passos · 1 de 4", "Abrir thread", "Tarefa #97", "Parar"])
-      expect(within(working).getByRole("button", { name })).toBeTruthy();
+    expect(cards).toHaveLength(1);
+    const working = document.querySelector(".work-chat-line--working") as HTMLElement;
+    expect(working.querySelector(".work-chat-line__text")?.textContent).toBe(
+      "Buscando filmes de referência com cenas de perseguição noturna em ruas molhadas",
+    );
+    expect(working.querySelector(".work-chat-line__meta")?.textContent).toBe("faltam ~8 min");
+    expect(working.textContent).not.toContain("Em segundo plano");
+    expect(within(working).getByRole("button", { name: "Passos · 1 de 4" })).toBeTruthy();
+    expect(within(working).getByRole("button", { name: "Abrir tarefa #97" })).toBeTruthy();
+    expect(within(working).getByRole("button", { name: "Parar" })).toBeTruthy();
+    expect(within(working).queryByRole("button", { name: "Abrir thread" })).toBeNull();
     await act(async () => fireEvent.click(within(working).getByRole("button", { name: "Passos · 1 de 4" })));
     expect(working.querySelectorAll(".reply-card__plan-step")).toHaveLength(4);
+    expect(document.querySelector(".active-work-strip")).toBeTruthy();
   });
 
-  test("done: Pronto, the task it closed, Ver resultado; a reply that delivered files gets the same card", async () => {
+  test("done: quiet Pronto line with #97 and Ver resultado; a reply that delivered files keeps its card", async () => {
     await open();
-    const [files, done] = Array.from(document.querySelectorAll(".reply-card--done")) as HTMLElement[];
-    expect(done?.querySelector(".reply-card__title")?.textContent).toBe("Pronto em 7 min");
-    expect(done?.querySelector(".reply-card__side")?.textContent).toBe("Tarefa #97 fechada");
-    expect(within(done as HTMLElement).getByRole("button", { name: "Ver resultado" })).toBeTruthy();
+    const doneWork = document.querySelector(".work-chat-line--done") as HTMLElement;
+    expect(doneWork.querySelector(".work-chat-line__text")?.textContent).toBe("Pronto em 7 min");
+    expect(within(doneWork).getByRole("button", { name: "Abrir tarefa #97" })).toBeTruthy();
+    expect(within(doneWork).getByRole("button", { name: "Ver resultado" })).toBeTruthy();
+    const [files] = Array.from(document.querySelectorAll(".reply-card--done")) as HTMLElement[];
     expect(files?.querySelector(".reply-card__title")?.textContent).toBe("Pronto em 7 min");
     expect(files?.querySelectorAll(".proof-line__chip")).toHaveLength(3);
     expect(within(files as HTMLElement).getByRole("button", { name: "Passos · 4" })).toBeTruthy();

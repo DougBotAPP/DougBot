@@ -9,7 +9,8 @@
     "check": "bash scripts/build-gate.sh",
     "eas-build-post-install": "bash scripts/build-gate.sh",
     "build:preview": "eas build --profile preview --platform all --non-interactive --no-wait",
-    "eas-build-pre-install": "sh -c '[ -e ios/Podfile ] || rm -rf ios'"
+    "eas-build-pre-install": "sh -c '[ -e ios/Podfile ] || rm -rf ios'",
+    "sourcemaps": "bash scripts/export-sourcemaps.sh"
   },
   "license": "AGPL-3.0-only",
   "dependencies": {

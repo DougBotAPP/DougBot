@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { askVerdict, HOW_YOU_WORK, type Judge, type ToolSource, turnMeans } from "../../src";
+import {
+  AGENT_CONDUCT_POLICY,
+  askVerdict,
+  type Judge,
+  securityAndDataBlock,
+  type ToolSource,
+  turnMeans,
+} from "../../src";
 import { continuationVerdict, decideTurnEnd, type TurnEnd, untriedNudge } from "../../src/continuation";
 import { HAND_OVER_STEP } from "../../src/tools/directory";
 import { closeWorlds, type World, world } from "./harness";
@@ -130,10 +137,13 @@ for (const c of CASES) {
 
 describe("a step that needs the person is never a blocker", () => {
   test("the prompt carries the rule and the consent of a person's own request", () => {
-    expect(HOW_YOU_WORK).toContain(`- ${HAND_OVER_STEP} If nothing you have can hand it over`);
-    expect(HOW_YOU_WORK).toContain("consents to the access it needs: don't ask again or warn about privacy");
-    expect(HOW_YOU_WORK).toContain("Someone else's account is not consent; passwords never come through the chat");
-    expect(HOW_YOU_WORK).not.toContain("A real blocker is only");
+    expect(AGENT_CONDUCT_POLICY).toContain("Sign-in, QR, CAPTCHA or 2FA is no stop");
+    expect(AGENT_CONDUCT_POLICY).toContain("browser_ask_person");
+    expect(AGENT_CONDUCT_POLICY).toContain("say in one line what you tried and the one action that unblocks it");
+    const sec = securityAndDataBlock(true, false);
+    expect(sec).toContain("Asking for one's own messages, account or files consents to that access");
+    expect(sec).toContain("someone else's account is not consent");
+    expect(sec).toContain("Secrets or keys go only through `request_secret`, never in chat");
   });
 
   test("an approval the person gives is no `request_approval`, which asks someone else", () => {

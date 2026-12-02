@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import type { ModelRequest } from "@dougbot/providers";
 import { drainOutbox, postPersonMessage } from "../src";
 import { CAPABILITIES_LIMIT, COMPUTER_TOOLS_NOTE } from "../src/capabilities";
-import { HOW_YOU_WORK } from "../src/context";
+import { AGENT_CONDUCT_POLICY } from "../src/conduct-policy";
 import { RIGHT_HAND_TOOLS } from "../src/right-hand-prompt";
 import { type Fixture, setup } from "./fixtures";
 
@@ -32,7 +32,7 @@ test("an agent is told to say what failed and what to do, and never sent to supp
   // The rule is the only mention of support, and it forbids it.
   expect(system.replace("send anyone to support", "")).not.toMatch(SUPPORT);
   for (const line of [
-    HOW_YOU_WORK.replace("send anyone to support", ""),
+    AGENT_CONDUCT_POLICY.replace("send anyone to support", ""),
     CAPABILITIES_LIMIT,
     COMPUTER_TOOLS_NOTE,
     RIGHT_HAND_TOOLS,

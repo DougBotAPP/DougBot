@@ -248,3 +248,12 @@ never moved the agent by itself), and two "Claude Max" read alike on the Painel 
 
 Not done: the alert's title still names the account by its label and plan, not its email; the DM header's picker shows
 the account's email in its account choice but doesn't open on another account by itself when this one is at its limit.
+
+## Addendum 2026-11-29: cross-brain provider failover and temporary failure cooldown
+
+See `docs/adr/doug-0094-turn-failover-and-recovery.md`. Account stand-in in `use_order` now also covers eligible
+provider failures (authentication refusal, 5xx/overloaded, network drop, timeout, CLI crash, and single zero-step empty
+turns) both before and after tools ran, allowing cross-brain failover while respecting `brain_account_pinned`, `serves`,
+and an in-memory 10-minute cooldown (exponential backoff 5–60 min on auth refusals) cleared on the next success. Regular
+plan agents still never fall over silently to paid API keys, and on the Doug a workspace-key refusal (`keyStandInRefused`)
+no longer blocks `house-ai`.

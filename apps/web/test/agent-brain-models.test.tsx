@@ -559,9 +559,9 @@ describe("Quem pensa: Automático", () => {
     const state = await onClaude({ model: "auto", effectiveModel: "auto", effort: "auto" });
     const d = await brainDialog();
     await toScreen(d, "Mais opções");
-    // Claude Code on Automático summarises at 200K.
+    // Claude Code on Automático uses the provider's real reported window (ADR doug-0093, `autoContextFor` → null).
     await toScreen(d, "Janela de contexto");
-    expect(d.textContent).toContain("No Claude Code e no Codex, resume a conversa em 200K.");
+    expect(d.textContent).toContain("O que o modelo aguenta.");
     await toScreen(d, "Esforço");
     expect(within(d).queryByRole("slider", { name: "Esforço" })).toBeNull();
     await toScreen(d, "Voltar");

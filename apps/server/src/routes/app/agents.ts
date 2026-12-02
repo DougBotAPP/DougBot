@@ -11,6 +11,7 @@ import {
   agentView,
   allowsPrivateEndpoints,
   applyAgentSetup,
+  applyLabPath,
   archiveAgent,
   askAgentProposal,
   audienceMailLoss,
@@ -53,10 +54,13 @@ import {
   getBrand,
   getCliSession,
   getCliSessionDefault,
+  getLabPath,
+  getLabPathSetting,
   getMembership,
   getNewAgentSetup,
   getRonda,
   getTeam,
+  LAB_REFUSALS,
   listAgentGroups,
   listAgents,
   listCredentials,
@@ -97,6 +101,8 @@ import {
   setAgentVoice,
   setCliSession,
   setCliSessionDefaultFor,
+  setLabPath,
+  setLabPathSetting,
   setReportsTo,
   setRonda,
   speakerOf,
@@ -149,6 +155,7 @@ import {
   BrainKind,
   BrainMachine,
   BrainSpeed,
+  BusyMessageMode,
   CommandApproval,
   ContextLimit,
   Credential,
@@ -211,6 +218,28 @@ const CliSessionDefault = z
   .object({ server: z.boolean(), workspace: z.boolean().nullable(), newAgents: z.boolean() })
   .openapi("CliSessionDefault");
 const CliSession = z.object({ on: z.boolean(), access: z.enum(CLI_ACCESS_LEVELS) }).openapi("CliSession");
+const LabPathMode = z.enum(["off", "free"]);
+const LabPathAgent = z
+  .object({
+    on: z.boolean(),
+    optedOut: z.boolean(),
+    model: z.string().nullable(),
+    reason: z.enum(LAB_REFUSALS).optional(),
+    detail: z.string().optional(),
+    mode: LabPathMode,
+  })
+  .openapi("LabPathAgent");
+const LabPathSetting = z
+  .object({ server: LabPathMode, workspace: LabPathMode.nullable(), mode: LabPathMode })
+  .openapi("LabPathSetting");
+const LabPathApplied = z
+  .object({
+    moved: z.array(z.object({ agentId: z.uuid(), name: z.string(), model: z.string() })),
+    skipped: z.array(
+      z.object({ agentId: z.uuid(), name: z.string(), reason: z.enum(LAB_REFUSALS), detail: z.string().optional() }),
+    ),
+  })
+  .openapi("LabPathApplied");
 
 /** How this server reaches endpoints people type (ADR 0146). */
 export const endpointNet = (deps: AppDeps): EndpointNet => ({
@@ -315,6 +344,10 @@ const AgentFields = z.object({
   approvalsLevel: ApprovalsLevel.nullable().optional().openapi({
     description:
       "How much it asks before acting (ADR 0173), as its own choice. Null: it follows the workspace's level again. Needs `manage_agents`. A new agent follows the workspace. It never widens what the agent may use.",
+  }),
+  busyMessageMode: BusyMessageMode.nullable().optional().openapi({
+    description:
+      "How messages sent while this agent is busy are handled (docs/adr/doug-0091-steer-like-lab.md). Null follows the workspace default. Needs `manage_agents`.",
   }),
 });
 
@@ -2026,6 +2059,104 @@ export function agentRoutes(deps: AppDeps) {
   );
   app.openapi(
     createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/agents/{agentId}/lab-path",
+      tags,
+      security,
+      summary: "Whether the agent runs on the lab path",
+      description:
+        "docs/adr/doug-0109-cheap-models-lab-path.md. Who manages the agent. On, its cheap API model (DeepSeek V4.1 Flash) runs as OpenCode's CLI session on its computer; its API model answers when the computer can't. `reason` says why it isn't on it and can't be now.",
+      request: { params: AgentParams },
+      responses: { 200: json(LabPathAgent), ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      return c.json(await getLabPath(db, c.get("user").id, orgId, agentId), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/agents/{agentId}/lab-path",
+      tags,
+      security,
+      summary: "Put the agent on the lab path, or back on the API",
+      description:
+        "docs/adr/doug-0109-cheap-models-lab-path.md. Who manages the agent; audited as `agent.lab_path_changed`. On: moved now, whatever its workspace's mode says, or 409 `lab_path.unavailable` with the reason; it takes `acknowledge: true` (else 400 `lab_path.acknowledge`) because OpenCode's free models need no key and may train on what they are sent. An agent the workspace's default moved becomes this choice, which the workspace going off leaves be. Off: put back as it was, and the workspace's default leaves it there.",
+      request: {
+        params: AgentParams,
+        body: body(z.object({ on: z.boolean(), acknowledge: z.boolean().optional() })),
+      },
+      responses: { 200: json(LabPathAgent), ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      return c.json(
+        await setLabPath({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, agentId, c.req.valid("json")),
+        200,
+      );
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/lab-path",
+      tags,
+      security,
+      summary: "Where this workspace lets its cheap API models run as OpenCode",
+      description:
+        "docs/adr/doug-0109-cheap-models-lab-path.md. `server`: the server's `LAB_PATH_DEFAULT`; `workspace`: null follows it; `mode`: what applies here now.",
+      request: { params: OrgParams },
+      responses: { 200: json(LabPathSetting), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      return c.json(await getLabPathSetting(db, c.get("user").id, orgId), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/lab-path",
+      tags,
+      security,
+      summary: "Let this workspace's cheap API models run as OpenCode, or keep them on the API",
+      description:
+        "docs/adr/doug-0109-cheap-models-lab-path.md. Who manages agents; audited as `organization.lab_path_changed`. `free` (with `acknowledge: true`, else 400 `lab_path.acknowledge`): each agent on a measured model moves at its next run (or now with `apply`), on OpenCode's free models, which need no key and may train on what they are sent. When the mode that applies is `off` (set here or by the server), the agents this default moved go back to the API; one moved with its own switch stays until someone puts it back; one put back on the API is never moved.",
+      request: {
+        params: OrgParams,
+        body: body(z.object({ workspace: LabPathMode.nullable(), acknowledge: z.boolean().optional() })),
+      },
+      responses: { 200: json(LabPathSetting), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { workspace, acknowledge } = c.req.valid("json");
+      return c.json(
+        await setLabPathSetting({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, workspace, { acknowledge }),
+        200,
+      );
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/lab-path/apply",
+      tags,
+      security,
+      summary: "Move the agents that can run on the lab path now",
+      description:
+        "docs/adr/doug-0109-cheap-models-lab-path.md. Who manages agents; each one moved is audited. Needs the workspace's mode on. `skipped` names the agents with a measured model that stayed on the API, and why.",
+      request: { params: OrgParams },
+      responses: { 200: json(LabPathApplied), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      return c.json(await applyLabPath({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
       method: "patch",
       path: "/organizations/{orgId}/agents/{agentId}",
       tags,
@@ -2086,15 +2217,27 @@ export function agentRoutes(deps: AppDeps) {
       // talks to it never refuses the rest of the same change. Its voices and call notes, its owner's too, after.
       const changed = Object.values(fields).some((v) => v !== undefined);
       const voices = voice !== undefined || houseVoice !== undefined || liveCallNotes !== undefined;
+      let editMachineRelevant = false;
       let agent =
         changed || audience || editors || appearance !== undefined || !voices
-          ? await editAgent({ db, pubsub: adapters.pubsub }, actor, orgId, agentId, {
-              ...(changed ? { fields } : {}),
-              audience,
-              mailLossSeen,
-              editors,
-              appearance,
-            })
+          ? await editAgent(
+              { db, pubsub: adapters.pubsub },
+              actor,
+              orgId,
+              agentId,
+              {
+                ...(changed ? { fields } : {}),
+                audience,
+                mailLossSeen,
+                editors,
+                appearance,
+              },
+              {
+                onResult: (res) => {
+                  editMachineRelevant = res.machineRelevant;
+                },
+              },
+            )
           : null;
       if (voice !== undefined)
         agent = await setAgentVoice(db, actor, orgId, agentId, voice, { pubsub: adapters.pubsub });
@@ -2110,14 +2253,8 @@ export function agentRoutes(deps: AppDeps) {
         if (!agent) throw new NotFoundError("Agent not found");
       }
       // Its computer shows its name and look (the desktop app, ADR 0036) and names its folder by its handle, and a new
-      // owner may take its plan away.
-      if (
-        agent.machineId &&
-        (rest.name !== undefined ||
-          rest.handle !== undefined ||
-          appearance !== undefined ||
-          rest.ownerUserId !== undefined)
-      ) {
+      // owner may take its plan away. Suppressed on no-op or non-machine-relevant saves (doug-0093).
+      if (agent.machineId && editMachineRelevant) {
         await publishMachineAgentsChanged(adapters.pubsub, orgId);
       }
       const [seesCost, brains, viewer, old] = await Promise.all([
@@ -2613,14 +2750,25 @@ export function agentRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const input = c.req.valid("json");
-      const view = await setAgentBrain({ db }, c.get("user").id, orgId, agentId, {
-        ...input,
-        scope: input.scope ?? "mine",
-      });
-      // Its computers hear which account each agent thinks with (system mode lends the folders by it), on every save:
-      // the one an old plan was on may be none the view shows (the team's right hand, which is on no computer).
-      await publishMachineAgentsChanged(adapters.pubsub, orgId);
-      await publishAgentsChanged(adapters.pubsub, orgId);
+      let saveResult = { changed: true, machineRelevant: true };
+      const view = await setAgentBrain(
+        { db },
+        c.get("user").id,
+        orgId,
+        agentId,
+        {
+          ...input,
+          scope: input.scope ?? "mine",
+        },
+        {
+          onResult: (res) => {
+            saveResult = res;
+          },
+        },
+      );
+      // No-op saves emit nothing; model/effort/speed-only edits update the UI without churning runners (doug-0093).
+      if (saveResult.machineRelevant) await publishMachineAgentsChanged(adapters.pubsub, orgId);
+      if (saveResult.changed) await publishAgentsChanged(adapters.pubsub, orgId);
       return c.json(view, 200);
     },
   );

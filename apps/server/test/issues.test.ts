@@ -65,10 +65,11 @@ test("issues API: create, by number, patch, criteria, comments, activity, ask ag
   const thread = (await read.json()) as {
     messages: { author: { type: string }; body: string; meta: Record<string, unknown> }[];
   };
-  // The root stands for the task (never drawn); the replies are the conversation.
+  // The root stands for the task (never drawn); the replies are the conversation. The start is written in the language
+  // of the person who asked (this one reads Portuguese), and the apps word it again by its code.
   expect(thread.messages.filter((m) => !m.meta.taskConversation).map((m) => [m.author.type, m.body])).toEqual([
     ["person", "Olhando"],
-    ["person", "Please implement issue #1."],
+    ["person", "Pode fazer a tarefa #1."],
     ["agent", "Feito."],
   ]);
   const posted = await api(`/channels/${at.channelId}/messages`, { json: { body: "Valeu", threadId: at.rootId } });

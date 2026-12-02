@@ -6538,7 +6538,7 @@ function criarRosto(spec) {
       ctx.translate(60 - 60 * l.k, l.y - 61.5 * l.k);
       ctx.scale(l.k, l.k);
     };
-    const olhoBranco = (c) => mix4("#ffffff", mix4(c.corBase ?? c.cor, "#1A1A1A", 0.42), c.sono);
+    const olhoBranco = (c) => mix4("#ffffff", mix4(c.corBase ?? c.cor, "#2E3136", 0.42), c.sono);
     const lugares = [LUGAR.longe, LUGAR.perto];
     const cabecas = lugares.map((l) => p100(mover(CABECA, { s: l.k, cx: 60, cy: 61.5, tx: 60, ty: l.y })));
     const olhosDe = lugares.map((l) => {
@@ -7152,7 +7152,7 @@ function montarAvatar(host, inicial) {
     const chave = `${def.id}|${fundo}`;
     if (!sup || sup.chave !== chave || !host.contains(sup.canvas))
       sup = montarTela(host, chave, def, fundo);
-    const cor = mix4(quem.cor, "#1A1A1A", 0.84 * sono);
+    const cor = mix4(quem.cor, "#2E3136", 0.42 * sono);
     const olho = (lado) => ({
       aberto: Math.max(0.09, (1 - pose.blink) * (1 - 0.4 * (lado ? pose.squintR : pose.squintL))),
       arco: pose.eyes.arc,
@@ -7170,9 +7170,9 @@ function montarAvatar(host, inicial) {
         cor,
         corBase: quem.cor,
         sono,
-        tinta: mix4(TINTA, mix4(quem.cor, "#1A1A1A", 0.42), sono),
-        branco: mix4(BRANCO, "#5F6367", sono),
-        contraste: claro ? mix4(GRAFITE, "#3A3D41", sono) : mix4(BRANCO, "#5F6367", sono),
+        tinta: mix4(TINTA, "#2E3136", 0.2 * sono),
+        branco: mix4(BRANCO, "#9CA0A6", sono),
+        contraste: claro ? mix4(GRAFITE, "#454950", sono) : mix4(BRANCO, "#9CA0A6", sono),
         claro,
         perto: p.perto ?? (tamanho > 0 && tamanho < PERTO),
         olhos: [olho(0), olho(1)]

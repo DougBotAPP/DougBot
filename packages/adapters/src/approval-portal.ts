@@ -163,6 +163,14 @@ export interface PortalClientNote {
   files: string[];
   by: string | null;
   at: string | null;
+  /** `adjust` (a change asked) or `approve` (an approval's note); absent on a bridge from before. */
+  kind?: "approve" | "adjust" | null;
+  /** The words came from a voice note (docs/adr/doug-0105-client-portal-loop.md §4). */
+  voice?: boolean;
+  /** Prints and files the client attached on this server's own portal: `portal_client_file` opens each. */
+  attachments?: { id: string; name: string; contentType: string }[];
+  /** Links the client gave as references. */
+  links?: string[];
 }
 
 export interface PortalCheck {
@@ -283,6 +291,8 @@ export interface PortalVersion {
   files: string[];
   /** What changed, for the client and the team. */
   note?: string;
+  /** The team replaces what the client has not decided on (sent, seen, adjusted), with no change asked (doug-0110). */
+  replace?: boolean;
   /** The same key never sends twice. */
   key?: string;
   /** Who asked, for the bridge's log. */
@@ -291,6 +301,12 @@ export interface PortalVersion {
 
 /** What no edit sets: a post is scheduled by `scheduleItem` alone, by a person, and posted by the portal. */
 export type PortalEditStatus = Exclude<PortalStatus, "scheduled" | "published">;
+
+/** Which posts take a new version: one the client sent back, or, when the team replaces it, one still undecided. */
+export const takesNewVersion = (status: PortalStatus, replace = false) =>
+  status === "adjust_requested" ||
+  status === "adjusting" ||
+  (replace && (status === "sent" || status === "seen" || status === "adjusted"));
 
 export interface PortalItemEdit {
   title?: string;
@@ -347,6 +363,11 @@ export interface ApprovalPortal {
   setClientLogo(client: string, file: string | null): Promise<void>;
   /** One file's bytes; answers the id `send` takes. */
   upload(name: string, bytes: Uint8Array): Promise<string>;
+  /**
+   * One file streamed as it is read (`size` is its exact byte length, sent as `Content-Length`): avoids holding a
+   * large video whole in memory or tripping a short single-read timeout on object storage.
+   */
+  uploadStream?(name: string, stream: ReadableStream<Uint8Array>, size: number): Promise<string>;
   send(input: PortalSend): Promise<PortalJob>;
   job(id: string): Promise<PortalJob | null>;
   /**
@@ -355,6 +376,8 @@ export interface ApprovalPortal {
    */
   newVersion(client: string, item: string, input: PortalVersion): Promise<PortalJob>;
   editItem(client: string, item: string, edit: PortalItemEdit, by?: string): Promise<void>;
+  /** Puts (or changes) the cover of a reel already at the portal (`file`: an `upload` id). Same post, same version. */
+  setCover(client: string, item: string, file: string, by?: string): Promise<void>;
   /**
    * Takes a sent post off the portal: the client no longer sees it, nor its files and notes. Only before it is
    * released to the publishing service: a released, scheduled or published post is refused (409).
@@ -381,12 +404,17 @@ export interface ApprovalPortal {
 
 /** The portal answered no, in its own words (safe to show a member: never a secret). */
 export class ApprovalPortalError extends Error {
+  readonly item: string | null;
+  readonly link: string | null;
   constructor(
     readonly status: number,
     message: string,
+    extra?: { item?: string | null; link?: string | null },
   ) {
     super(message);
     this.name = "ApprovalPortalError";
+    this.item = extra?.item ?? null;
+    this.link = extra?.link ?? null;
   }
 }
 
@@ -639,8 +667,16 @@ export interface BridgePortalOptions {
 export function createBridgeApprovalPortal(options: BridgePortalOptions): ApprovalPortal {
   const base = `${options.url.replace(/\/+$/, "")}/v1`;
   const call = options.fetch ?? fetch;
-  const request = async (path: string, init: { json?: unknown; bytes?: Uint8Array; timeoutMs?: number } = {}) => {
-    const post = init.json !== undefined || init.bytes !== undefined;
+  const request = async (
+    path: string,
+    init: {
+      json?: unknown;
+      bytes?: Uint8Array;
+      stream?: { body: ReadableStream<Uint8Array>; size: number };
+      timeoutMs?: number;
+    } = {},
+  ) => {
+    const post = init.json !== undefined || init.bytes !== undefined || init.stream !== undefined;
     let response: Response;
     try {
       response = await call(`${base}${path}`, {
@@ -650,8 +686,11 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
           Accept: "application/json",
           ...(init.json !== undefined ? { "Content-Type": "application/json" } : {}),
           ...(init.bytes ? { "Content-Type": "application/octet-stream" } : {}),
+          ...(init.stream
+            ? { "Content-Type": "application/octet-stream", "Content-Length": String(init.stream.size) }
+            : {}),
         },
-        body: init.bytes ?? (init.json !== undefined ? JSON.stringify(init.json) : undefined),
+        body: init.stream?.body ?? init.bytes ?? (init.json !== undefined ? JSON.stringify(init.json) : undefined),
         signal: AbortSignal.timeout(init.timeoutMs ?? 30_000),
       });
     } catch {
@@ -659,9 +698,14 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
     }
     const answer = (await response.json().catch(() => null)) as Wire | null;
     if (!response.ok) {
+      const job = (answer?.trabalho as Wire | undefined) ?? undefined;
       throw new ApprovalPortalError(
         response.status,
         text(answer?.erro) ?? `The approval portal answered ${response.status}`,
+        {
+          item: text(answer?.item) ?? text(job?.item),
+          link: text(answer?.link) ?? text(job?.link),
+        },
       );
     }
     return answer ?? {};
@@ -778,6 +822,17 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
       const answer = await request(`/arquivos?nome=${encodeURIComponent(name)}`, { bytes, timeoutMs: 600_000 });
       return String(answer.arquivo);
     },
+    uploadStream: async (name, stream, size) => {
+      if (size > PORTAL_FILE_BYTES) {
+        await stream.cancel().catch(() => undefined);
+        throw new ApprovalPortalError(413, "That file is too large to send");
+      }
+      const answer = await request(`/arquivos?nome=${encodeURIComponent(name)}`, {
+        stream: { body: stream, size },
+        timeoutMs: 600_000,
+      });
+      return String(answer.arquivo);
+    },
     send: async (input) =>
       jobOf(
         (
@@ -809,7 +864,13 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
       jobOf(
         (
           await request(`/itens/${encodeURIComponent(client)}/${encodeURIComponent(item)}/versao`, {
-            json: { arquivos: input.files, nota: input.note, chave: input.key, por: input.by },
+            json: {
+              arquivos: input.files,
+              nota: input.note,
+              chave: input.key,
+              por: input.by,
+              ...(input.replace ? { substituir: true } : {}),
+            },
           })
         ).trabalho as Wire,
       ),
@@ -824,6 +885,12 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
       if (edit.status !== undefined) json.status = STATUS_OUT[edit.status];
       if (edit.editor !== undefined) json.editor = edit.editor;
       await request(`/itens/${encodeURIComponent(client)}/${encodeURIComponent(item)}/editar`, { json });
+    },
+    setCover: async (client, item, file, by) => {
+      await request(`/itens/${encodeURIComponent(client)}/${encodeURIComponent(item)}/capa`, {
+        json: { arquivo: file, por: by },
+        timeoutMs: 180_000,
+      });
     },
     scheduleItem: async (client, item, when, by) => {
       await request(`/itens/${encodeURIComponent(client)}/${encodeURIComponent(item)}/agendar`, {
@@ -857,6 +924,7 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
   const uploads = new Map<string, { name: string; bytes: Uint8Array }>();
   const sends: (PortalSend & { names: string[] })[] = [];
   const edits: { client: string; item: string; edit: PortalItemEdit; by?: string }[] = [];
+  const covers: { client: string; item: string; name: string; by?: string }[] = [];
   const scheduled: { client: string; item: string; when: string; by?: string }[] = [];
   const versions: (PortalVersion & { client: string; item: string; names: string[] })[] = [];
   let failure: ApprovalPortalError | null = null;
@@ -1051,6 +1119,17 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
       uploads.set(id, { name, bytes });
       return id;
     },
+    uploadStream: async (name, stream, size) => {
+      check();
+      if (size > PORTAL_FILE_BYTES) {
+        await stream.cancel().catch(() => undefined);
+        throw new ApprovalPortalError(413, "That file is too large to send");
+      }
+      const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+      const id = next("f");
+      uploads.set(id, { name, bytes });
+      return id;
+    },
     send: async (input) => {
       check();
       const again = input.key ? [...jobs.values()].find((job) => keys.get(job.id) === input.key) : undefined;
@@ -1107,7 +1186,7 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
       if (again) return again;
       const found = items.find((i) => i.client === client && i.id === item);
       if (!found) throw new ApprovalPortalError(404, "item not found");
-      if (found.status !== "adjust_requested" && found.status !== "adjusting") {
+      if (!takesNewVersion(found.status, input.replace)) {
         throw new ApprovalPortalError(409, "a new version only goes up on a post the client asked a change on");
       }
       versions.push({ ...input, client, item, names: input.files.map((id) => uploads.get(id)?.name ?? "?") });
@@ -1139,6 +1218,9 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
         throw new ApprovalPortalError(409, "a post already released to the publishing service can't be deleted");
       }
       items.splice(at, 1);
+      for (const [key, card] of cards) {
+        if (card.item === item) cards.set(key, { ...card, item: null });
+      }
     },
     editItem: async (client, item, edit, by) => {
       check();
@@ -1150,6 +1232,13 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
       if (edit.scheduledFor !== undefined) found.scheduledFor = edit.scheduledFor;
       if (edit.status !== undefined) found.status = edit.status;
       if (edit.editor !== undefined) found.editor = edit.editor;
+    },
+    setCover: async (client, item, file, by) => {
+      check();
+      const found = items.find((i) => i.client === client && i.id === item);
+      if (!found) throw new ApprovalPortalError(404, "item not found");
+      covers.push({ client, item, name: uploads.get(file)?.name ?? "?", by });
+      found.missing = found.missing.filter((m) => m !== "cover");
     },
     scheduleItem: async (client, item, when, by) => {
       check();
@@ -1174,6 +1263,7 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
   };
   const keys = new Map<string, string>();
   return Object.assign(portal, {
+    covers,
     sends,
     edits,
     scheduled,

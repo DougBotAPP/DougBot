@@ -210,3 +210,93 @@ export const glassInk = (scheme: Scheme) =>
         green: "#336B00",
         hair: "rgba(13, 14, 12, 0.08)",
       };
+
+/**
+ * Tokens for the static carbon-fiber + top-left green glow header backdrop on tab screens, in both themes.
+ * Dark uses a deep neutral carbon (#141614) with a soft brand lime glow from the Doug logo corner; light uses a
+ * very soft cool-neutral carbon (#E5E8E2) with a restrained darker brand green glow so all header text keeps AA.
+ */
+export interface HeaderCarbonLook {
+  /** Base carbon tone behind the weave (`#rrggbb`). */
+  base: string;
+  /** RGB tuple 0..1 for the Skia shader's base fill. */
+  baseRgb: readonly [number, number, number];
+  /** +45° diagonal weave highlight (RGBA 0..1). */
+  weaveLight: readonly [number, number, number, number];
+  /** -45° diagonal weave shadow (RGBA 0..1). */
+  weaveDark: readonly [number, number, number, number];
+  /** Top-left corner radial glow (RGBA 0..1 at the origin). */
+  glow: readonly [number, number, number, number];
+  /** Fallback linear gradient colors when Skia RuntimeEffect is unavailable. */
+  fallbackGlow: readonly [string, string, string];
+  /** Stage color the backdrop fades into before the list (`#rrggbb` + RGB 0..1). */
+  stage: string;
+  stageRgb: readonly [number, number, number];
+  /** Translucent fill for the daily card so the carbon weave reads subtly behind it while keeping AA text contrast. */
+  dailyCardFill: string;
+}
+
+const HEADER_CARBON: Record<Scheme, HeaderCarbonLook> = {
+  dark: {
+    base: "#141614",
+    baseRgb: [20 / 255, 22 / 255, 20 / 255],
+    weaveLight: [1, 1, 1, 0.038],
+    weaveDark: [0, 0, 0, 0.55],
+    glow: [182 / 255, 242 / 255, 62 / 255, 0.26],
+    fallbackGlow: ["rgba(182, 242, 62, 0.22)", "rgba(20, 22, 20, 0.9)", "#070807"],
+    stage: "#070807",
+    stageRgb: [7 / 255, 8 / 255, 7 / 255],
+    dailyCardFill: "rgba(255, 255, 255, 0.055)",
+  },
+  light: {
+    base: "#E5E8E2",
+    baseRgb: [229 / 255, 232 / 255, 226 / 255],
+    weaveLight: [1, 1, 1, 0.48],
+    weaveDark: [13 / 255, 14 / 255, 12 / 255, 0.048],
+    glow: [62 / 255, 107 / 255, 0, 0.11],
+    fallbackGlow: ["rgba(62, 107, 0, 0.10)", "rgba(229, 232, 226, 0.85)", "#EEF0EC"],
+    stage: "#EEF0EC",
+    stageRgb: [238 / 255, 240 / 255, 236 / 255],
+    dailyCardFill: "rgba(255, 255, 255, 0.84)",
+  },
+};
+
+export const headerCarbonLook = (scheme: Scheme): HeaderCarbonLook => HEADER_CARBON[scheme];
+
+/**
+ * Tokens for the travelling thin green gradient line + faint halo along the bottom edge of the daily card and
+ * the bottom tab bar. Dark uses bright brand lime; light uses the darker brand green for clear definition.
+ */
+export interface BottomEdgeGlowLook {
+  /** Horizontal 5-stop gradient for the 1.5 pt edge line: transparent at both ends, bright in the middle. */
+  line: readonly [string, string, string, string, string];
+  /** Three stacked halo tiers right below the line (near, mid, far) — no `boxShadow` offscreen layers. */
+  haloNear: readonly [string, string, string, string, string];
+  haloMid: readonly [string, string, string, string, string];
+  haloFar: readonly [string, string, string, string, string];
+}
+
+const glowBand = (rgb: string, peak: number): readonly [string, string, string, string, string] => [
+  `rgba(${rgb}, 0)`,
+  `rgba(${rgb}, ${(peak * 0.42).toFixed(3)})`,
+  `rgba(${rgb}, ${peak.toFixed(3)})`,
+  `rgba(${rgb}, ${(peak * 0.42).toFixed(3)})`,
+  `rgba(${rgb}, 0)`,
+];
+
+const BOTTOM_EDGE_GLOW: Record<Scheme, BottomEdgeGlowLook> = {
+  dark: {
+    line: glowBand("182, 242, 62", 0.95),
+    haloNear: glowBand("182, 242, 62", 0.3),
+    haloMid: glowBand("182, 242, 62", 0.15),
+    haloFar: glowBand("182, 242, 62", 0.07),
+  },
+  light: {
+    line: glowBand("62, 107, 0", 0.85),
+    haloNear: glowBand("62, 107, 0", 0.2),
+    haloMid: glowBand("62, 107, 0", 0.1),
+    haloFar: glowBand("62, 107, 0", 0.045),
+  },
+};
+
+export const bottomEdgeGlowLook = (scheme: Scheme): BottomEdgeGlowLook => BOTTOM_EDGE_GLOW[scheme];

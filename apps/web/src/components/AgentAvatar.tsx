@@ -1,5 +1,5 @@
-import type { Actor } from "@dougbot/client";
-import { agentStateIn, botStateIn } from "@dougbot/client";
+import type { Actor, RunBotState } from "@dougbot/client";
+import { agentStateIn, botStateIn, createFinishTracker } from "@dougbot/client";
 import { type AgentFace, agentFaceWord, isOutOfOffice } from "@dougbot/client/lib/presence";
 import { splitAtNames } from "@dougbot/client/lib/text";
 import {
@@ -55,10 +55,9 @@ type AgentAvatarProps = Omit<AvatarProps, "kind" | "running" | "state" | "appear
  */
 export function AgentAvatar(props: AgentAvatarProps) {
   const id = props.agentId ?? props.agent?.id;
-  if (id && props.presence === true) return <PresentAgentAvatar {...props} agentId={id} />;
-  const given = typeof props.presence === "string" ? props.presence : null;
-  if (id) return <LiveAgentAvatar {...props} presence={given} agentId={id} />;
+  if (id) return <LiveAgentAvatar {...props} agentId={id} />;
   const { agent, appearance, state, running, asleep: _s, channelId: _c, agentId: _a, presence: _p, ...rest } = props;
+  const given = typeof props.presence === "string" ? props.presence : null;
   const draft = agent as
     | { name?: string; handle?: string; role?: string; builtin?: string | null; photo?: string | null }
     | null
@@ -159,20 +158,6 @@ export function withAgentFaces(text: string, who: { name: string; agentId?: stri
   );
 }
 
-/** A real agent with its live presence badge; out of office, asleep while nothing of its runs. */
-function PresentAgentAvatar(props: AgentAvatarProps & { agentId: string }) {
-  const { t } = useTranslation();
-  const shown = useAgentPresence(props.agentId);
-  return (
-    <LiveAgentAvatar
-      {...props}
-      asleep={props.asleep ?? isOutOfOffice(shown?.line)}
-      presence={shown?.presence ?? null}
-      presenceLabel={shown ? agentFaceWord(t, shown.presence) : undefined}
-    />
-  );
-}
-
 function LiveAgentAvatar({
   agentId,
   agent,
@@ -182,19 +167,28 @@ function LiveAgentAvatar({
   running,
   presence,
   asleep,
+  presenceLabel,
   ...rest
-}: Omit<AgentAvatarProps, "presence"> & { agentId: string; presence: AgentFace | null }) {
+}: AgentAvatarProps & { agentId: string }) {
+  const { t } = useTranslation();
   const live = useStreams((s) => agentStateIn(s, agentId, channelId));
   // What its run does now, in the kit's words: thinking, at work, or asking a person (docs/adr/doug-0083-bot-alive.md).
   const doing = useStreams((s) => botStateIn(s, agentId, channelId));
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const known = dir.anyAgent(agentId);
-  // The bot shows its state on every face (IDENTIDADE.md §7), the badge only where asked for (`presence`).
+  // Read live presence once here instead of subscribing in both a wrapper and inner avatar.
   const shown = useAgentPresence(agentId);
+  const wantPresence = presence === true;
   const asks = shown?.waiting === true;
-  const idle = running ? "thinking" : asks ? "waiting" : asleep || isOutOfOffice(shown?.line) ? "sleeping" : "idle";
-  const finished = useJustFinished(agentId, doing ?? "idle");
+  const effectiveAsleep = asleep ?? isOutOfOffice(shown?.line);
+  const idle = running ? "thinking" : asks ? "waiting" : effectiveAsleep ? "sleeping" : "idle";
+  const finished = useJustFinished(agentId, doing);
+  const resolvedPresence = wantPresence
+    ? (shown?.presence ?? null)
+    : typeof presence === "string"
+      ? presence
+      : (shown?.presence ?? null);
   return (
     <Avatar
       kind="agent"
@@ -208,45 +202,28 @@ function LiveAgentAvatar({
       }
       imageUrl={(known as { photo?: string | null } | undefined)?.photo ?? undefined}
       initials={dir.agentInitials(agentId)}
-      presence={presence ?? shown?.presence ?? null}
+      presence={resolvedPresence}
+      presenceLabel={presenceLabel ?? (wantPresence && shown ? agentFaceWord(t, shown.presence) : undefined)}
       {...rest}
     />
   );
 }
 
 /**
- * A reply that just ended: the bot shows "terminou" (IDENTIDADE.md §7), then rests. The kit's celebration turn takes
- * 3.87 s (`DONE_TURN_S`): the face holds it a hair longer so the turn is never cut, then goes back to `ok`.
+ * A reply that just ended: the bot shows "terminou" (IDENTIDADE.md §7), then rests. Uses the shared finish tracker
+ * (`packages/client/src/lib/bot-state.ts`, 4000 ms for the kit's 3.87 s celebration turn) so every face of the agent
+ * celebrates together.
  */
-const FINISHED_MS = 4000;
-/**
- * When each agent's reply ended, shared by every face of it: the face that saw the run end (the list's, the rail's)
- * marks it, and a face drawn after it (the reply's own message, which takes the live row's place) still celebrates.
- */
-const finishedAt = new Map<string, number>();
-const finishedListeners = new Set<() => void>();
-function markFinished(agentId: string) {
-  finishedAt.set(agentId, Date.now() + FINISHED_MS);
-  for (const l of finishedListeners) l();
-  setTimeout(() => {
-    if ((finishedAt.get(agentId) ?? 0) <= Date.now()) finishedAt.delete(agentId);
-    for (const l of finishedListeners) l();
-  }, FINISHED_MS + 20);
-}
-const subscribeFinished = (l: () => void) => {
-  finishedListeners.add(l);
-  return () => finishedListeners.delete(l);
-};
-function useJustFinished(agentId: string, live: string): boolean {
-  const was = useRef(live);
+const finishTracker = createFinishTracker();
+function useJustFinished(agentId: string, live: RunBotState | null): boolean {
+  const was = useRef<RunBotState | null>(live);
   useEffect(() => {
-    // Out of work it did (thinking or at work); a wait that ends was no reply.
-    if (was.current !== "idle" && was.current !== "pedindo" && live === "idle") markFinished(agentId);
+    finishTracker.onTransition(agentId, was.current, live);
     was.current = live;
   }, [agentId, live]);
   return useSyncExternalStore(
-    subscribeFinished,
-    () => (finishedAt.get(agentId) ?? 0) > Date.now(),
+    finishTracker.subscribe,
+    () => finishTracker.isFinished(agentId),
     () => false,
   );
 }

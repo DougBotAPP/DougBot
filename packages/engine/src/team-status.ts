@@ -188,10 +188,11 @@ export async function teamStatus(
       : "";
   const task = (t: (typeof tasks)[number]) =>
     `- #${t.number} ${clean(t.title)}${owner(t)} ${appPageLink(orgId, `/issues/${t.number}`)}`;
-  const open = tasks.filter((t) => ["todo", "in_progress", "in_review"].includes(t.status));
+  const open = tasks.filter((t) => t.status === "todo" || t.status === "in_progress");
+  const inReview = tasks.filter((t) => t.status === "in_review");
   const moved = (t: (typeof tasks)[number]) => new Date(t.updatedAt).getTime();
   const stuck = open.filter(
-    (t) => agentsOn(t).length > 0 && t.status !== "todo" && now.getTime() - moved(t) > STUCK_MS,
+    (t) => agentsOn(t).length > 0 && t.status === "in_progress" && now.getTime() - moved(t) > STUCK_MS,
   );
   const done = tasks.filter((t) => t.status === "done" && now.getTime() - moved(t) < LATELY_MS);
 
@@ -226,6 +227,7 @@ export async function teamStatus(
       [...departments].map(([name, handles]) => `- ${name}: ${handles.join(", ")}`),
     ),
     section(`Open tasks (${open.length}):`, open.slice(0, TASKS_LISTED).map(task)),
+    section(`In review, already made (${inReview.length}):`, inReview.slice(0, TASKS_LISTED).map(task)),
     section("Stuck for hours:", stuck.slice(0, TASKS_LISTED).map(task)),
     section("Tasks done today:", done.slice(0, TASKS_LISTED).map(task)),
     section("Runs finished today:", counts("done")),

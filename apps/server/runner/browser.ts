@@ -4812,6 +4812,11 @@ export class BrowserManager {
     return this.handoffs.has(agentId) || (this.heldUntil.get(agentId) ?? 0) > this.now();
   }
 
+  /** Whether a person's browser handoff (`pending` or `active`) holds this agent's session open (doug-0095 §2). */
+  hasHandoff(agentId: string): boolean {
+    return this.personsTurn(agentId);
+  }
+
   /** A person's turn, or the agent holds its browser. */
   private held(agentId: string) {
     return this.personsTurn(agentId) || this.opts.kept?.(agentId) === true;

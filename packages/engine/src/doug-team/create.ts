@@ -596,10 +596,33 @@ export async function useDougTeam(
         out.byTemplate[a.handle] = agent.id;
       }
       // The QG de Tráfego's agents answer to its MARK (one level, `reporting.ts`).
+      const channelSupervisors = new Map<string, Set<string>>();
       for (const a of members) {
         const lead = a.reportsTo ? out.byTemplate[a.reportsTo] : undefined;
         const id = out.byTemplate[a.handle];
-        if (lead && id) await tx.update(agents).set({ reportsToAgentId: lead }).where(eq(agents.id, id));
+        if (lead && id) {
+          await tx.update(agents).set({ reportsToAgentId: lead }).where(eq(agents.id, id));
+          const draft = params.agents.find((d) => d.handle === handles.get(a.handle));
+          const chId = draft?.channel ? channelId.get(draft.channel) : undefined;
+          if (chId) {
+            const set = channelSupervisors.get(chId) ?? new Set<string>();
+            set.add(lead);
+            channelSupervisors.set(chId, set);
+          }
+        }
+      }
+      // A QG channel with a single local supervisor sets that supervisor as its explicit lead (dormant while
+      // `channel_lead_mode = 'off'`, docs/adr/doug-0097-channel-lead-and-context.md §2).
+      for (const [chId, supervisors] of channelSupervisors) {
+        if (supervisors.size === 1) {
+          const [supervisorId] = supervisors;
+          if (supervisorId) {
+            await tx
+              .update(schema.channels)
+              .set({ leadMode: "agent", leadAgentId: supervisorId })
+              .where(and(eq(schema.channels.orgId, orgId), eq(schema.channels.id, chId)));
+          }
+        }
       }
       if (rightHand) {
         out.byTemplate[DOUG_RIGHT_HAND] = lodi.id;

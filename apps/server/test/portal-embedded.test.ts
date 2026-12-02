@@ -1,6 +1,18 @@
 import { afterEach, expect, test } from "bun:test";
 import { type Browser, browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
 
+/** What the client's page reads (docs/adr/doug-0105-client-portal-loop.md §4), as far as these tests look. */
+type ClientPage = {
+  posts: {
+    id: string;
+    title: string;
+    type: string;
+    status: string;
+    can: { approve: boolean; mark: boolean };
+    versions: { media: { id: string; kind: string }[] }[];
+  }[];
+};
+
 // The approval portal kept in this server's own database (docs/adr/doug-0031-embedded-approval-portal.md): the team
 // makes its clients and their links in Settings, and a client opens its own page with no account.
 
@@ -107,11 +119,9 @@ test("a client approves through its own page; the workspace's people are told", 
     caption: "Nosso menu",
   });
 
-  const page = (await (await t.app.request(`/p/api/${token}`)).json()) as {
-    waiting: { id: string; title: string; video: boolean }[];
-  };
-  expect(page.waiting.map((p) => p.title)).toEqual(["Reel de dezembro"]);
-  expect(page.waiting[0]?.video).toBe(true);
+  const page = (await (await t.app.request(`/p/api/${token}`)).json()) as ClientPage;
+  expect(page.posts.map((p) => p.title)).toEqual(["Reel de dezembro"]);
+  expect(page.posts[0]).toMatchObject({ type: "reel", status: "sent", can: { approve: true, mark: true } });
 
   const decided = await t.app.request(`/p/api/${token}/decide`, {
     method: "POST",
@@ -144,10 +154,8 @@ test("a client's file is read only through its own link", async () => {
   const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
   const upload = await portal.upload("post.png", new Uint8Array([7, 7, 7]));
   await portal.send({ client: "padaria-aurora", type: "image", files: [upload], title: "Foto", caption: "x" });
-  const page = (await (await t.app.request(`/p/api/${auroraToken}`)).json()) as {
-    waiting: { media: { id: string }[] }[];
-  };
-  const fileId = page.waiting[0]?.media[0]?.id as string;
+  const page = (await (await t.app.request(`/p/api/${auroraToken}`)).json()) as ClientPage;
+  const fileId = page.posts[0]?.versions[0]?.media[0]?.id as string;
 
   expect((await t.app.request(`/p/api/${auroraToken}/files/${fileId}`)).status).toBe(200);
   // The other client's link doesn't reach it, nor a made-up token.
@@ -308,13 +316,13 @@ test("a post waiting for approval or approved is deleted from the board: it leav
   const waiting = (await send("Para aprovar")) as string;
   const approved = (await send("Aprovado")) as string;
   await portal.editItem("padaria-aurora", approved, { status: "approved" });
-  const page = (await (await t.app.request(`/p/api/${token}`)).json()) as { waiting: { media: { id: string }[] }[] };
-  const fileId = page.waiting[0]?.media[0]?.id as string;
+  const page = (await (await t.app.request(`/p/api/${token}`)).json()) as ClientPage;
+  const fileId = page.posts.find((p) => p.title === "Para aprovar")?.versions[0]?.media[0]?.id as string;
 
   expect((await api(`/portal/clients/padaria-aurora/items/${waiting}`, { method: "DELETE" })).status).toBe(204);
   expect((await api(`/portal/clients/padaria-aurora/items/${approved}`, { method: "DELETE" })).status).toBe(204);
   expect((await portal.items()).map((i) => i.id)).toEqual([]);
-  expect(((await (await t.app.request(`/p/api/${token}`)).json()) as { waiting: unknown[] }).waiting).toEqual([]);
+  expect(((await (await t.app.request(`/p/api/${token}`)).json()) as ClientPage).posts).toEqual([]);
   expect((await t.app.request(`/p/api/${token}/files/${fileId}`)).status).toBe(404);
   // Gone is gone: a second try is refused, as every refusal of the portal is.
   const again = await api(`/portal/clients/padaria-aurora/items/${waiting}`, { method: "DELETE" });

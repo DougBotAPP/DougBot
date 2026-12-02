@@ -10,9 +10,10 @@ import {
   useWhatsApp,
   useWhatsAppChats,
 } from "@dougbot/client";
+import { can } from "@dougbot/client/lib/permissions";
 import { type ToolTile, toolTilesHere } from "@dougbot/client/lib/places";
 import { badgeCount } from "@dougbot/client/lib/unread";
-import { Icon, PageHeader } from "@dougbot/ui";
+import { Icon, type IconName, PageHeader } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,20 +23,55 @@ import { openPalette } from "@/components/shell-events";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import "./tools.css";
 
+/** All tile ids rendered by Ferramentas, including the iPhone app's Senhas e acessos and Computador. */
+export type ToolsGridId = ToolTile | "vault" | "computer";
+
+/**
+ * Primary tools shown on Ferramentas' first grid, matching the iPhone app's order:
+ * Tarefas, Rotinas, Arquivos, Agenda, WhatsApp, Painéis, Mídia, Time, Senhas e acessos, Computador.
+ */
+export const PRIMARY_TOOLS: readonly ToolsGridId[] = [
+  "issues",
+  "routines",
+  "drive",
+  "calendar",
+  "whatsapp",
+  "dashboards",
+  "media",
+  "team",
+  "vault",
+  "computer",
+];
+
 /** Where each tile opens. */
-const TILE_TO = {
+const TILE_TO: Record<ToolsGridId, string> = {
   ...Object.fromEntries(Object.entries(SIDEBAR_TOOLS).map(([id, tool]) => [id, tool.to])),
   whatsapp: "/org/$orgId/whatsapp",
   notifications: "/org/$orgId/notifications",
   memory: "/org/$orgId/memory",
-} as Record<ToolTile, string>;
+  vault: "/org/$orgId/settings/vault",
+  computer: "/org/$orgId/settings/devices",
+} as Record<ToolsGridId, string>;
 
-/** After the mock's eight, under "Mais": the tools the mock's Ferramentas doesn't show on its first screen. */
+/** After the primary tools, under "Mais": the remaining tools from `@dougbot/client`. */
 const MORE = new Set<ToolTile>(["kanban", "wiki", "taskManager", "approvals", "proposals", "notifications", "memory"]);
-/** The mock's names for the tiles that had another one in the old sidebar (Rotinas, Arquivos, Agenda, Time). */
+/** The redesign's short names for the tiles that had another one in the old sidebar (Rotinas, Arquivos, Agenda, Time). */
 const MOCK_NAMES = new Set<ToolTile>(["routines", "drive", "calendar", "team"]);
 /** How often the tiles' live lines ask again while the page is open (the task manager's own pace is 3 s). */
 const LIVE_MS = 30_000;
+
+/** Computes the primary and secondary tool grids from `@dougbot/client`'s `toolTilesHere` plus workspace access tools. */
+export function toolsPageTiles(
+  hidden: readonly string[],
+  have: { media: boolean; whatsapp: boolean; member: boolean },
+): { first: ToolsGridId[]; more: ToolTile[] } {
+  const tiles = toolTilesHere(hidden, { media: have.media, whatsapp: have.whatsapp });
+  const baseFirst: ToolsGridId[] = tiles.filter((id) => !MORE.has(id));
+  const extra: ToolsGridId[] = have.member ? ["vault", "computer"] : [];
+  const first: ToolsGridId[] = [...baseFirst, ...extra];
+  const more = tiles.filter((id) => MORE.has(id));
+  return { first, more };
+}
 
 /** Today, from its first to its last moment, in this computer's day. */
 function today() {
@@ -47,10 +83,9 @@ function today() {
 }
 
 /**
- * Ferramentas (docs/adr/doug-0055-redesign-vidro.md): every tool that had a row in the old sidebar, as a glass tile with
- * its name as the mock gives it, a line that says what is live in it ("4 fazendo agora", "6 automáticas", "2 hoje",
- * "6 agentes · 5 pessoas", or what it is for while nothing is), and a count where something waits in it. Nothing left
- * the app: the five places are on top, the rest is here, and the technical settings are in Ajustes › Desenvolvedor.
+ * Ferramentas (docs/adr/doug-0055-redesign-vidro.md): every tool as a glass tile with its name, live status line,
+ * and count where something waits in it. Primary grid matches the iPhone app's tools (Tarefas, Rotinas, Arquivos,
+ * Agenda, WhatsApp, Painéis, Mídia, Time, Senhas e acessos, Computador); remaining tools sit under "Mais".
  */
 export function ToolsPage() {
   const { t } = useTranslation();
@@ -59,21 +94,15 @@ export function ToolsPage() {
   const media = useMediaOn();
   const whatsapp = useWhatsApp(org.id).data;
   const whatsappOn = !!whatsapp?.on && (whatsapp.manage || whatsapp.accounts.length > 0);
-  const tiles = toolTilesHere(hidden, { media, whatsapp: whatsappOn });
-  // The mock's tiles first, Time among them; one left alone in the phone's last row of two (Mídia off leaves Time so)
-  // takes the row's width, its icon beside its words (tools.css), so the grid never ends on a gap.
-  const first = tiles.filter((id) => !MORE.has(id));
-  const more = tiles.filter((id) => MORE.has(id));
+  const { first, more } = toolsPageTiles(hidden, { media, whatsapp: whatsappOn, member: can(org, "read") });
   const unread = useNotificationCount(org.id).data?.unread ?? 0;
   const overview = useOverview(org.id).data;
   const proposals = overview?.proposalsWaitingForMe ?? 0;
   const missions = useMissionList(org.id, MISSIONS_WAITING_COUNT).data?.counts.waitingYou ?? 0;
-  // Tarefas counts what waits on me there (missions for my ok, tasks with something I haven't read); WhatsApp, its
-  // conversations with messages nobody read yet (the number this person sees first), as the mock's tiles ("9", "4").
   const tasksNew = useTasksUnread(org.id).unread;
   const firstNumber = whatsappOn ? (whatsapp?.accounts[0]?.id ?? null) : null;
   const chats = useWhatsAppChats(org.id, firstNumber).data?.pages.flatMap((p) => p.chats) ?? [];
-  const counts: Partial<Record<ToolTile, number>> = {
+  const counts: Partial<Record<ToolsGridId, number>> = {
     notifications: unread,
     proposals,
     issues: missions + tasksNew,
@@ -87,20 +116,16 @@ export function ToolsPage() {
   const calendar = useCalendar(org.id, day.from, day.to);
   const agenda = calendar.data;
   const todayCount = (agenda?.events.length ?? 0) + (agenda?.reminders?.length ?? 0);
-  const label = (id: ToolTile) =>
-    id === "whatsapp"
-      ? "WhatsApp"
-      : id === "notifications"
-        ? t("shell.notifications")
-        : id === "memory"
-          ? t("places.memory.title")
-          : MOCK_NAMES.has(id)
-            ? t(`places.tiles.${id as "routines" | "drive" | "calendar" | "team"}`)
-            : t(`shell.${id}`);
-  // What is live in it, else what it is for, in a few words as the mock's tiles (one line, never cut).
-  // Nothing while its numbers load: never "nenhuma ligada" or "nada hoje" before the answer (an empty line keeps the
-  // tile's height).
-  const hint = (id: ToolTile): string => {
+  const label = (id: ToolsGridId) => {
+    if (id === "whatsapp") return "WhatsApp";
+    if (id === "vault") return t("settings.section.vault");
+    if (id === "computer") return t("appsDownload.computer");
+    if (id === "notifications") return t("shell.notifications");
+    if (id === "memory") return t("places.memory.title");
+    if (MOCK_NAMES.has(id)) return t(`places.tiles.${id as "routines" | "drive" | "calendar" | "team"}`);
+    return t(`shell.${id}`);
+  };
+  const hint = (id: ToolsGridId): string => {
     if ((id === "issues" && tasks.isLoading) || (id === "routines" && routines.isLoading)) return "";
     if (id === "calendar" && calendar.isLoading) return "";
     if (id === "issues")
@@ -113,15 +138,27 @@ export function ToolsPage() {
       return overview
         ? `${t("places.tiles.agents", { count: overview.agents })} · ${t("places.tiles.people", { count: overview.people })}`
         : "";
+    if (id === "vault") return t("places.dev.vaultSub");
+    if (id === "computer") return t("places.dev.computersSub");
     return t(`places.tiles.${id}Hint`);
   };
-  const icon = (id: Exclude<ToolTile, "whatsapp">) =>
-    id === "notifications" ? "bell" : id === "memory" ? "star" : SIDEBAR_TOOLS[id].icon;
-  const tile = (id: ToolTile) => {
+  const icon = (id: Exclude<ToolsGridId, "whatsapp">): IconName => {
+    if (id === "notifications") return "bell";
+    if (id === "memory") return "star";
+    if (id === "vault") return "lock";
+    if (id === "computer") return "computer";
+    return SIDEBAR_TOOLS[id].icon;
+  };
+  const tile = (id: ToolsGridId) => {
     const count = counts[id] ?? 0;
     return (
       <li key={id}>
-        <Link to={TILE_TO[id]} params={{ orgId: org.id }} className="tools-tile vd-card" data-tool={id}>
+        <Link
+          to={TILE_TO[id] as never}
+          params={{ orgId: org.id } as never}
+          className="tools-tile vd-card"
+          data-tool={id}
+        >
           <span className="tools-tile__icon">
             {id === "whatsapp" ? <WhatsAppMark size={18} /> : <Icon name={icon(id)} size={18} />}
           </span>
@@ -138,7 +175,6 @@ export function ToolsPage() {
         title={t("places.tools")}
         meta={t("places.toolsLead")}
         actions={
-          // The phone's small search beside the title (phone.html); hidden on a wide window (vidro.css).
           <button
             type="button"
             className="vd-home-search vd-pill"

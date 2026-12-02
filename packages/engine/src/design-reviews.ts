@@ -1,7 +1,10 @@
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { type ArtifactActor, createFileArtifact, storedFileOfArtifact } from "./artifacts";
+import { caches, cachesEnabled } from "./cache";
 import { portalPlaceOf } from "./design-delivery";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
+import { type DesignPreviewWidth, previewKey, previewWidthOf } from "./file-reader";
+import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { replyThreadOf } from "./runs";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import {
@@ -145,6 +148,7 @@ export async function sendDesignForReview(
         .set({
           version: next,
           status: "in_review",
+          archivedReason: null,
           decidedBy: null,
           decidedAt: null,
           updatedAt: now,
@@ -180,6 +184,20 @@ export async function sendDesignForReview(
     await tx.insert(videoReviewVersions).values({ orgId: ctx.orgId, reviewId: row.id, version: 1, ...version });
     return row.id;
   });
+  const [reviewRow] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, reviewId));
+  if (reviewRow) {
+    await syncTaskForReviewEvent(
+      { db: deps.db, pubsub: deps.pubsub },
+      ctx.orgId,
+      reviewRow,
+      { kind: "team_review", reviewStatus: "in_review" },
+      {
+        actor: { type: "agent", agentId: ctx.agentId, channelId: ctx.channelId, runId: ctx.runId },
+        auditActor: { type: "agent", id: ctx.agentId },
+        details: { version: reviewRow.version, medium: "design" },
+      },
+    ).catch(() => {});
+  }
   const [review] = await reviewSummaries(deps.db, ctx.orgId, [reviewId]);
   if (!review) throw new Error("design review not found after send");
   return { review, link: deps.publicUrl.replace(/\/+$/, "") + reviewPath(ctx.orgId, review.id), created };
@@ -310,25 +328,73 @@ async function versionRow(deps: Pick<VideoReviewDeps, "db">, reviewId: string, v
 async function bytesOf(deps: Pick<VideoReviewDeps, "db" | "artifacts">, orgId: string, artifactId: string) {
   const file = await reviewVersionFile(deps, orgId, artifactId);
   const object = file ? await file.store.get(file.blobKey) : null;
-  if (!object) throw new NotFoundError("The file of this version was removed");
+  if (!object) throw new NotFoundError("The file of this version was removed", "video_review.file_removed");
   return object;
 }
 
-/** One slide's picture, after the same check as the review itself. */
+/** Concurrent requests for the same slide preview share one generation and bucket read. */
+const inFlightPreviews = new Map<
+  string,
+  Promise<{ body: Uint8Array; contentType: string; previewWidth: DesignPreviewWidth | null }>
+>();
+
+/**
+ * One slide's picture, after the same check as the review itself. When `options.width` is given, serves a light
+ * preview (WebP/JPEG snapped to `DESIGN_PREVIEW_WIDTHS`) cached beside the artifact version's bytes and in process
+ * memory; without `width`, returns the original bytes for zoom and download.
+ */
 export async function designPage(
-  deps: Pick<VideoReviewDeps, "db" | "artifacts">,
+  deps: Pick<VideoReviewDeps, "db" | "artifacts" | "imagePreview">,
   userId: string,
   orgId: string,
   reviewId: string,
   version: number,
   page: number,
-): Promise<{ body: Uint8Array; contentType: string }> {
+  options: { width?: number } = {},
+): Promise<{ body: Uint8Array; contentType: string; previewWidth: DesignPreviewWidth | null }> {
   const review = await designReview(deps, userId, orgId, reviewId);
   const v = await versionRow(deps, review.id, version);
   const slide = (v.pages ?? [])[page - 1];
   if (!slide) throw new NotFoundError("No such slide");
-  const object = await bytesOf(deps, orgId, slide.artifactId);
-  return { body: object.body, contentType: object.contentType || "image/png" };
+  const file = await reviewVersionFile(deps, orgId, slide.artifactId);
+  if (!file) throw new NotFoundError("The file of this version was removed", "video_review.file_removed");
+  if (options.width === undefined) {
+    const object = await file.store.get(file.blobKey);
+    if (!object) throw new NotFoundError("The file of this version was removed", "video_review.file_removed");
+    return { body: object.body, contentType: object.contentType || "image/png", previewWidth: null };
+  }
+  const width = previewWidthOf(options.width);
+  const key = previewKey(file.blobKey, width);
+  const cacheId = `${orgId}:${file.storageConfigId ?? "platform"}:${key}`;
+  if (cachesEnabled()) {
+    const hit = caches.designPreviews.get(cacheId);
+    if (hit) return { ...hit, previewWidth: width };
+  }
+  const existing = inFlightPreviews.get(cacheId);
+  if (existing) return existing;
+  const load = (async () => {
+    const cached = await file.store.get(key).catch(() => null);
+    if (cached && cached.body.byteLength > 0) {
+      const result = { body: cached.body, contentType: cached.contentType || "image/webp" };
+      if (cachesEnabled()) caches.designPreviews.set(cacheId, result);
+      return { ...result, previewWidth: width };
+    }
+    const object = await file.store.get(file.blobKey);
+    if (!object) throw new NotFoundError("The file of this version was removed", "video_review.file_removed");
+    if (deps.imagePreview) {
+      const made = await deps.imagePreview(object.body, { width }).catch(() => null);
+      if (made && made.body.byteLength > 0) {
+        await file.store.put(key, made.body, { contentType: made.contentType }).catch(() => undefined);
+        if (cachesEnabled()) caches.designPreviews.set(cacheId, made);
+        return { ...made, previewWidth: width };
+      }
+    }
+    return { body: object.body, contentType: object.contentType || "image/png", previewWidth: null };
+  })().finally(() => {
+    inFlightPreviews.delete(cacheId);
+  });
+  inFlightPreviews.set(cacheId, load);
+  return load;
 }
 
 /** A version's editable page, as text: the editor runs it in a frame cut off from the app and the network. */

@@ -7,53 +7,21 @@
  * kit falls back to the flat material by itself.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { DougBotForma, DougBotOpcoes } from "../brand/dougbot-avatar.js";
+import { FIGURA_DA_FORMA, opcoesDoBot } from "../brand/bot-kit";
+import type { DougBotOpcoes } from "../brand/dougbot-avatar.js";
 import {
   type AvatarVivo,
   type EstadoDoKit,
-  type FormaDoKit,
   type FundoDoKit,
   type MaterialDoKit,
   montarAvatar,
   type OpcoesDoAvatar,
 } from "../brand/dougbot-avatares.js";
 import { cx } from "../cx";
+import { BotFace } from "./BotFace";
 import { type BotTier, joinBotBudget } from "./bot-budget";
 
-/**
- * A free agent's form (picked from its trade in brand/dougbot-time.ts) as the kit's figure of the same trade, the
- * one the team's bot of that trade has. `squircle` (no trade found) stays as it is.
- */
-export const FIGURA_DA_FORMA: Record<DougBotForma, FormaDoKit> = {
-  petala: "flor",
-  monitor: "monitor-mesa",
-  quadrado: "megafone",
-  torre: "torre-xadrez",
-  moeda: "saco",
-  hexagono: "chip",
-  squircle: "squircle",
-};
-
-/**
- * Who is drawn, in the kit's words. Every key is always there: `atualizar` merges, so a key left out would keep the
- * value of the bot drawn before.
- */
-export function opcoesDoBot(bot: DougBotOpcoes, classico = false): OpcoesDoAvatar {
-  if (bot.bot) {
-    return { bot: bot.bot, classico, forma: undefined, cor: undefined, olho: undefined, acessorio: undefined };
-  }
-  const forma = bot.forma ?? "squircle";
-  const figura = classico ? forma : FIGURA_DA_FORMA[forma];
-  return {
-    bot: undefined,
-    classico: false,
-    forma: figura,
-    cor: bot.cor,
-    olho: bot.olhos,
-    // The headset is SONY's own detail: a free agent's monitor comes without it, as in the SVG drawer.
-    acessorio: figura === "monitor-mesa" ? null : bot.acessorio,
-  };
-}
+export { FIGURA_DA_FORMA, opcoesDoBot };
 
 export interface BotVivoProps {
   /** Who it is: `botDoAgente(...)` from brand/dougbot-time.ts, the same value BotFace takes. */
@@ -76,6 +44,8 @@ export interface BotVivoProps {
   parado?: boolean;
   /** Its claim on glass when the page is full of faces: a face at work above one at rest, a large one above a small. */
   prioridade?: number;
+  /** Size hint (in px) for still `<BotFace>` fallback rendering. */
+  guess?: number;
   className?: string;
 }
 
@@ -88,9 +58,11 @@ export function BotVivo({
   fundo,
   parado,
   prioridade = 0,
+  guess = 36,
   className,
 }: BotVivoProps) {
   const box = useRef<HTMLSpanElement>(null);
+  const stage = useRef<HTMLSpanElement>(null);
   const vivo = useRef<AvatarVivo | null>(null);
   // The budget's word for this face; a face told what to be (`parado` given) stays out of it.
   const [tier, setTier] = useState<BotTier>(parado === undefined ? "parado" : parado ? "parado" : "vidro");
@@ -126,7 +98,8 @@ export function BotVivo({
   const atuais = useRef(opcoes);
   atuais.current = opcoes;
   useLayoutEffect(() => {
-    const el = box.current;
+    if (still) return;
+    const el = stage.current;
     if (!el) return;
     const avatar = montarAvatar(el, atuais.current);
     vivo.current = avatar;
@@ -134,18 +107,24 @@ export function BotVivo({
       vivo.current = null;
       avatar.destruir();
     };
-  }, []);
+  }, [still]);
   const chave = JSON.stringify(opcoes);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key is everything that is drawn
   useEffect(() => {
-    vivo.current?.atualizar(atuais.current);
-  }, [chave]);
+    if (!still) vivo.current?.atualizar(atuais.current);
+  }, [chave, still]);
   return (
     <span
       ref={box}
       className={cx("ac-bot", "ac-bot--vivo", className)}
       data-estado={estado}
       data-vivo={still ? undefined : now}
-    />
+    >
+      {still ? (
+        <BotFace bot={bot} estado={estado === "pensando" ? "trabalhando" : estado} guess={guess} />
+      ) : (
+        <span ref={stage} style={{ display: "block", position: "relative", width: "100%", height: "100%" }} />
+      )}
+    </span>
   );
 }

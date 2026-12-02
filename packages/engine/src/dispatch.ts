@@ -16,10 +16,12 @@ import {
 } from "@dougbot/db";
 import { audienceSql } from "./audience";
 import { messageRoot, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
+import { effectiveBusyMessageModeInTx } from "./busy-mode";
 import { agentLineRank, frontOfLine } from "./computer-queue";
 import { dmAgents, isAgentOnlyDm } from "./dms";
 import { getMessage, type Message } from "./messages";
 import { enqueue } from "./outbox";
+import { portalTaskWaitsBehind } from "./portal-agent-work";
 import { routineCreatorOf } from "./requester";
 import { rightHandReaches } from "./right-hand";
 import { holdsMessages } from "./run-hold";
@@ -32,6 +34,9 @@ const { agentConsultations, agents, agentWorks, channelMembers, channels, agentR
 
 /** The outbox job that looks again at an agent's wake waiting outside any run (`StartRunOptions.park`). */
 export const INBOX_JOB = "agent_inbox.deliver";
+
+/** Default concurrent non-main-person-DM runs per agent (docs/adr/doug-0090-agent-handoff-contract.md). */
+export const AGENT_TASK_LIMIT_DEFAULT = 4;
 
 /** How often a parked wake looks whether its agent has left the computer's line. */
 export const INBOX_LOOK_MS = 30_000;
@@ -59,7 +64,7 @@ export interface DispatchResult {
 type Trigger = Pick<
   Message,
   "id" | "orgId" | "channelId" | "threadId" | "hop" | "stretchId" | "authorAgentId" | "authorUserId" | "agentRunId"
->;
+> & { meta?: Message["meta"] };
 
 /**
  * Creates one `agent_run` per agent for a trigger message and enqueues its
@@ -191,7 +196,11 @@ export async function startOrJoinRun(
         !(await mayJoin(tx, message, run.id))
       )
         continue;
-      if (!(await queueOnRun(tx, run.id, message.id))) break;
+      const after =
+        run.status === "running" &&
+        message.meta?.steerNow !== true &&
+        (await effectiveBusyMessageModeInTx(tx, message.orgId, agentId)) === "queue";
+      if (!(await queueOnRun(tx, run.id, message.id, { after }))) break;
       if (run.waitingForComputer && message.hop >= 1) {
         // An agent's message keeps its depth: the run's replies carry its hop, so the hop limit still holds.
         await tx
@@ -234,6 +243,53 @@ export async function startOrJoinRun(
       return null;
     }
   }
+  // Concurrent task limit per agent (docs/adr/doug-0090-agent-handoff-contract.md):
+  // Non-main-person-DM runs (delegations/consultations, channel threads, background tasks) are bounded by
+  // `agents.task_limit ?? AGENT_TASK_LIMIT_DEFAULT`. A person's main 1:1 DM lane is exempt so direct requests are
+  // never blocked behind delegated or background work.
+  const [chan] = await tx
+    .select({ kind: channels.kind, dmKey: channels.dmKey })
+    .from(channels)
+    .where(and(eq(channels.orgId, message.orgId), eq(channels.id, message.channelId)));
+  const isMainPersonDm = !options.background && !message.threadId && chan?.kind === "dm" && !isAgentOnlyDm(chan);
+  if (!isMainPersonDm) {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`task_limit:${message.orgId}:${agentId}`}))`);
+    const [limitRow] = rowsOf<{ task_limit: number | null; active_count: number }>(
+      await tx.execute(sql`select
+        (select a.task_limit from ${agents} a where a.org_id = ${message.orgId}::uuid and a.id = ${agentId}::uuid) as task_limit,
+        (select count(*)::int from ${agentRuns} r
+          join ${channels} c on c.id = r.channel_id and c.org_id = r.org_id
+          where r.org_id = ${message.orgId}::uuid
+            and r.agent_id = ${agentId}::uuid
+            and r.status in ('queued', 'running')
+            and not (
+              r.background = false
+              and c.kind = 'dm'
+              and coalesce(c.dm_key, '') like '%u:%'
+              and r.thread_root_id = r.trigger_message_id
+            )) as active_count`),
+    );
+    const taskLimit = Math.max(1, Number(limitRow?.task_limit ?? AGENT_TASK_LIMIT_DEFAULT));
+    if (Number(limitRow?.active_count ?? 0) >= taskLimit) {
+      const look = options.park ?? 1;
+      await enqueue(tx, {
+        orgId: message.orgId,
+        kind: INBOX_JOB,
+        payload: {
+          messageId: message.id,
+          agentId,
+          trigger,
+          look,
+          since: options.parkedSince ?? Date.now(),
+          parkReason: "task_limit",
+          ...(options.background ? { background: true } : {}),
+        },
+        dedupeKey: `${INBOX_JOB}:${agentId}:${message.id}:${look}`,
+        runAt: new Date(Date.now() + INBOX_LOOK_MS),
+      });
+      return null;
+    }
+  }
   const [run] = await tx
     .insert(agentRuns)
     .values({
@@ -268,7 +324,14 @@ export async function startOrJoinRun(
 export async function deliverParked(
   db: Database,
   orgId: string,
-  input: { messageId: string; agentId: string; trigger: RunTrigger; look: number; since?: number },
+  input: {
+    messageId: string;
+    agentId: string;
+    trigger: RunTrigger;
+    look: number;
+    since?: number;
+    background?: boolean;
+  },
 ) {
   const message = await getMessage(db, orgId, input.messageId);
   if (!message || message.deletedAt) return;
@@ -284,9 +347,32 @@ export async function deliverParked(
   if (!still) return;
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`inbox:${input.agentId}`}))`);
+    // A portal task waits behind the agent's portal tasks with an earlier production day
+    // (docs/adr/doug-0104-portal-agent-queue.md): it looks again later, its place in line kept.
+    if (await portalTaskWaitsBehind(tx, orgId, input.agentId, message.id)) {
+      const look = input.look + 1;
+      await enqueue(tx, {
+        orgId,
+        kind: INBOX_JOB,
+        payload: {
+          messageId: message.id,
+          agentId: input.agentId,
+          trigger: input.trigger,
+          look,
+          since: input.since ?? Date.now(),
+          parkReason: "task_limit",
+          ...(input.background ? { background: true } : {}),
+        },
+        dedupeKey: `${INBOX_JOB}:${input.agentId}:${message.id}:${look}`,
+        runAt: new Date(Date.now() + INBOX_LOOK_MS),
+      });
+      await takeConsultation(tx, { orgId, messageId: message.id, agentId: input.agentId }, null);
+      return;
+    }
     const out = await startOrJoinRun(tx, message, input.agentId, input.trigger, {
       park: input.look + 1,
       parkedSince: input.since ?? Date.now(),
+      ...(input.background ? { background: true } : {}),
     });
     await takeConsultation(
       tx,
@@ -296,9 +382,13 @@ export async function deliverParked(
   });
 }
 
-/** The agent has no run left in its computer's line: its parked wakes look now, not at their next `INBOX_LOOK_MS`. */
+/**
+ * Wakes parked `INBOX_JOB` items immediately instead of waiting for `INBOX_LOOK_MS`:
+ * - `task_limit` parked wakes whenever any run frees a slot (even if the agent has another run in a computer line);
+ * - all parked wakes once the agent leaves its computer's line.
+ */
 export async function kickParkedWakes(db: Executor, orgId: string, agentId: string) {
-  if ((await agentLineRank(db, orgId, agentId)) !== null) return;
+  const inLine = (await agentLineRank(db, orgId, agentId)) !== null;
   const now = new Date();
   await db
     .update(outbox)
@@ -310,6 +400,7 @@ export async function kickParkedWakes(db: Executor, orgId: string, agentId: stri
         eq(outbox.status, "pending"),
         sql`${outbox.payload}->>'agentId' = ${agentId}`,
         sql`${outbox.nextAttemptAt} > ${now}`,
+        inLine ? sql`${outbox.payload}->>'parkReason' = 'task_limit'` : undefined,
       ),
     );
 }
@@ -504,9 +595,21 @@ export async function mayJoin(
     .where(and(eq(channels.orgId, message.orgId), eq(channels.id, message.channelId)));
   const agentsDm = !!channel && isAgentOnlyDm(channel);
   const [author] = await tx
-    .select({ type: messages.authorType, userId: messages.authorUserId })
+    .select({ type: messages.authorType, userId: messages.authorUserId, meta: messages.meta })
     .from(messages)
     .where(and(eq(messages.orgId, message.orgId), eq(messages.id, message.id)));
+  if (agentsDm) {
+    const incomingLane = (author?.meta?.consultation as { laneKey?: unknown } | undefined)?.laneKey;
+    const msgLane = typeof incomingLane === "string" && incomingLane ? incomingLane : null;
+    const [targetTrigger] = await tx
+      .select({ meta: messages.meta })
+      .from(agentRuns)
+      .innerJoin(messages, and(eq(messages.id, agentRuns.triggerMessageId), eq(messages.orgId, agentRuns.orgId)))
+      .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.id, runId)));
+    const targetLaneRaw = (targetTrigger?.meta?.consultation as { laneKey?: unknown } | undefined)?.laneKey;
+    const runLane = typeof targetLaneRaw === "string" && targetLaneRaw ? targetLaneRaw : null;
+    if ((msgLane || runLane) && msgLane !== runLane) return false;
+  }
   if (!agentsDm && author?.type === "person") {
     // Background work acts on its asker's access: another person's own words never join it (`steerWork`).
     const [work] = await tx

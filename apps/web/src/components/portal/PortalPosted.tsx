@@ -11,15 +11,26 @@ import { Chip, EmptyState, GroupHeading, Icon } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
 
 /**
  * What was published for a client (ADR 9001), newest first under the month it went out: its date, its title and the
  * way to the published post. Beside it, the way to its file in the workspace's own Drive: the first file of the
  * card the post came from, for a post that has one with files. Titles are outside text, shown as plain words.
  */
-export function PortalPosted({ client, items }: { client: string; items: PortalItem[] }) {
+export function PortalPosted({
+  client,
+  items,
+  clientLinks,
+}: {
+  client: string;
+  items: PortalItem[];
+  clientLinks?: Record<string, string>;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const fallbackLinks = usePortalClientLinks();
+  const links = clientLinks ?? fallbackLinks;
   const plan = usePortalPlan(org.id, client).data;
   // The Drive file of each post: the card tied to it (`item`) carries the files that went up.
   const fileOf = new Map(
@@ -37,7 +48,8 @@ export function PortalPosted({ client, items }: { client: string; items: PortalI
             <GroupHeading title={title} count={group.items.length} />
             <ul className="list-card portal-posted__list">
               {group.items.map((item) => {
-                const post = portalLink(item.postUrl) ?? portalLink(item.link);
+                const postUrl = portalLink(item.postUrl);
+                const post = postUrl ?? resolvePortalLink(item.link, { orgId: org.id, client: item.client, links });
                 const file = fileOf.get(item.id);
                 return (
                   <li key={item.id} className="portal-posted__row">
@@ -47,7 +59,7 @@ export function PortalPosted({ client, items }: { client: string; items: PortalI
                         <Chip>{t(`portal.types.${item.type}`)}</Chip>
                         {post && (
                           <a className="ac-link small" href={post} target="_blank" rel="noopener noreferrer">
-                            {t(item.postUrl ? "portal.seePost" : "portal.openAtPortal")}
+                            {t(postUrl ? "portal.seePost" : "portal.openAtPortal")}
                             <Icon name="external" size={14} />
                           </a>
                         )}

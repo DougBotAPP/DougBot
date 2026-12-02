@@ -100,7 +100,10 @@ describe("team agenda: each one's queue", () => {
     expect(rows[2]?.querySelector(".ac-chip--waiting")?.textContent).toContain("Era para");
     expect(rows[3]?.textContent).toContain("Em andamento");
     expect(rows[3]?.textContent).toContain("Travada");
-    expect(screen().getByRole("list", { name: "Fila de Ada" })).toBeTruthy();
+    // Ada's in_review task is separated into the collapsed "Em revisão" group, never mixed into creation queues.
+    expect(screen().queryByRole("list", { name: "Fila de Ada" })).toBeNull();
+    expect(screen().getByText("Em revisão (1)")).toBeTruthy();
+    expect(screen().getByText("Relatório da semana")).toBeTruthy();
   });
 
   test("the handle's arrow keys move a task one place, at once and on the server", async () => {

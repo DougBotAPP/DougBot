@@ -116,16 +116,21 @@ const cardOf = (app: string): ImportCard => IMPORT_CARDS.find((c) => c === app) 
 
 /**
  * The card and app name of a bundle (or of what one brought, `imports.sources`). One in our format names its app in
- * `source.ref` ("agenteschat:<org>" for our own export, "grok-bot" for a
+ * `source.ref` ("dougbot:<org>" or legacy "agenteschat:<org>" for our own export, "grok-bot" for a
  * reply to `EXPORT_PROMPT`, "grok-bot:…" for one imported before); `app` is null for an app we don't know.
  */
 export function bundleOrigin(bundle: { source: Pick<MigrationBundle["source"], "app" | "ref"> }): {
   card: ImportCard;
   app: string | null;
 } {
-  const source = IMPORT_SOURCES.find((s) => s === bundle.source.app);
+  const rawApp = bundle.source.app;
+  const source = IMPORT_SOURCES.find((s) => s === rawApp) ?? (rawApp === "dougbot" ? "agenteschat" : undefined);
   if (!source) return { card: "other", app: null };
-  if (source !== "agenteschat" || bundle.source.ref.startsWith("agenteschat:")) {
+  if (
+    source !== "agenteschat" ||
+    bundle.source.ref.startsWith("dougbot:") ||
+    bundle.source.ref.startsWith("agenteschat:")
+  ) {
     return { card: cardOf(source), app: SOURCE_NAME[source] };
   }
   const declared = EXPORT_PROMPT_APPS.find((a) => a.app === bundle.source.ref.split(":")[0]);

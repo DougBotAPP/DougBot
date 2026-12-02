@@ -1,6 +1,7 @@
 import { and, desc, type Executor, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { type AuthorityRun, fedByRoutine, type RunAuthority, runAuthority, transcriptKeys } from "./authority";
 import { caches, cachesEnabled } from "./cache";
+import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { postedBySql } from "./message-place";
 
 const { agentRuns, agentRunSteps, messages } = schema;
@@ -34,6 +35,10 @@ async function conversationReadOutside(db: Executor, run: OutsideRun, authority?
     .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
   if (!trigger) return false;
   if (trigger.meta.readOutside === true) return true;
+  // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): a run reads only the session current when its trigger
+  // came (`buildRunContext`), so only what it reads counts here; an outside read before the boundary is out of its
+  // context and can't steer it (ADR 0117 as amended 2026-11-30).
+  const session = await sessionWindowAt(db, run.orgId, trigger.channelId, trigger.createdAt).catch(() => null);
   const topLevel = inArray(
     messages.id,
     db
@@ -46,6 +51,7 @@ async function conversationReadOutside(db: Executor, run: OutsideRun, authority?
           isNull(messages.threadId),
           // What its context reads (`buildRunContext`).
           postedBySql(messages, { createdAt: trigger.createdAt, id: run.triggerMessageId }),
+          ...(session ? [inSessionSql(session, run.id)] : []),
         ),
       )
       .orderBy(desc(messages.createdAt))

@@ -1,6 +1,5 @@
 import type { PlanCard, PortalItem, PortalListKind, PortalPlan } from "@dougbot/client";
 import { usePortalPlan } from "@dougbot/client";
-import { portalLink } from "@dougbot/client/lib/portal";
 import { EmptyState } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +9,7 @@ import { ItemDialog } from "./ItemDialog";
 import { PlanBoard } from "./PlanBoard";
 import { PlanCalendar } from "./PlanCalendar";
 import { PortalNotices } from "./PortalNotices";
+import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
 
 /**
  * A client's strategic schedule (ADR 9001 §8): its lists as a board, or the same cards on a calendar; the legend of
@@ -31,6 +31,7 @@ export function PortalPlanTab({
   onSend,
   section = "plan",
   production = false,
+  clientLinks,
 }: {
   client: string;
   view: "board" | "calendar";
@@ -41,9 +42,12 @@ export function PortalPlanTab({
   section?: PortalListKind;
   /** The client's board is one of production states, with no dates. */
   production?: boolean;
+  clientLinks?: Record<string, string>;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const fallbackLinks = usePortalClientLinks();
+  const links = clientLinks ?? fallbackLinks;
   const plan = usePortalPlan(org.id, client);
   const [item, setItem] = useState<PortalItem | null>(null);
   if (plan.isLoading) return <LoadingCards count={3} />;
@@ -64,7 +68,7 @@ export function PortalPlanTab({
   const empty = shown.lists.length === 0 && shown.unlisted.length === 0;
   const openItem = (next: PortalItem) => {
     if (changes) return setItem(next);
-    const link = portalLink(next.link);
+    const link = resolvePortalLink(next.link, { orgId: org.id, client: next.client, links });
     if (link) window.open(link, "_blank", "noopener,noreferrer");
   };
   return (
@@ -100,6 +104,7 @@ export function PortalPlanTab({
               section={section}
               elsewhere={elsewhere}
               production={production}
+              clientLinks={links}
             />
           )}
         </>

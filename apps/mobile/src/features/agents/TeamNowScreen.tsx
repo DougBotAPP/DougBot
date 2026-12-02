@@ -62,6 +62,7 @@ export function TeamNowScreen() {
             ...base,
             order,
             mode: "think" as const,
+            estado: "pedindo" as const,
             line: state.what ?? t("mobile.teamNow.asks"),
             sub: t("mobile.teamNow.waitsYou"),
             waiting: true,

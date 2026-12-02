@@ -10,8 +10,11 @@ import {
   announcePresence,
   askRunStatus,
   createFakeJudge,
+  createJobHandlers,
   createSetStatusToolSource,
+  drainOutbox,
   followWork,
+  issueFromMessage,
   listMembers,
   loadAgentStatuses,
   memberPresence,
@@ -21,6 +24,7 @@ import {
   startRunStatus,
   statusCandidates,
   touchLastSeen,
+  updateIssue,
   ValidationError,
 } from "../src";
 import { toolPolicy } from "../src/tools/run-policy";
@@ -307,9 +311,49 @@ test("the line follows real work (heavy or long, at most every 30 s, a task stay
   const [tool] = await createSetStatusToolSource().tools({} as ToolContext);
   await tool?.execute({ text: "Escrevendo o relatório" }, ctxOf(f, run.id));
   const judge = createFakeJudge((kind) => (kind === "status_fits" ? 0.1 : undefined));
+  // Default (`statusJudge` off, doug-0098): followWork stays deterministic and asks no `status_fits` judge.
   await followWork({ db: f.db, judge }, ctx, browser);
+  expect(judge.calls).toHaveLength(0);
+  expect((await presenceOf(f))?.status).toMatchObject({ by: "self", text: "Escrevendo o relatório" });
+
+  // Opt-in (`statusJudge: true`): Jev replaces stale own words when the step changes.
+  await tool?.execute({ text: "Escrevendo o relatório" }, ctxOf(f, run.id));
+  await followWork({ db: f.db, judge, statusJudge: true }, ctx, browser);
   expect(judge.calls.map((c) => c.kind)).toEqual(["status_fits"]);
   expect((await presenceOf(f))?.status).toMatchObject({ by: "auto", kind: "browsing" });
+});
+
+test("executor run status (doug-0098): default skips agent_status judge while keeping sticky task status; statusJudge=true opts in", async () => {
+  const seenKinds: string[] = [];
+  f = await setup({
+    reply: () => ({ chunks: ["ok"] }),
+    judge: (kind, id) => {
+      seenKinds.push(kind);
+      if (kind === "agent_status" && id === "status_line") return "c0";
+      if (kind === "agent_status" && id === "status_worth_c0") return 0.9;
+      return undefined;
+    },
+  });
+  const deps = { db: f.db, pubsub: f.pubsub };
+  const msg = await postPersonMessage(deps, f.owner.id, f.org.id, f.general.id, { body: "Corrigir checkout" });
+  const issue = await issueFromMessage(deps, f.owner.id, f.org.id, msg.id);
+  await updateIssue(deps, { type: "person", userId: f.owner.id }, f.org.id, issue.id, {
+    assignees: [{ type: "agent", id: f.agent.id }],
+  });
+
+  // Default (`statusJudge` unset): zero `agent_status` judge calls.
+  await postPersonMessage(deps, f.owner.id, f.org.id, f.general.id, { body: "@dev olha isso" });
+  await drainOutbox(f.db, createJobHandlers(f.jobDeps));
+  // Wait briefly for the fire-and-forget status queryTrace to settle.
+  await Bun.sleep(50);
+  expect(seenKinds).not.toContain("agent_status");
+
+  // Opt-in (`statusJudge: true`): calls `agent_status`.
+  seenKinds.length = 0;
+  await postPersonMessage(deps, f.owner.id, f.org.id, f.general.id, { body: "@dev olha de novo" });
+  await drainOutbox(f.db, createJobHandlers({ ...f.jobDeps, statusJudge: true }));
+  await Bun.sleep(50);
+  expect(seenKinds).toContain("agent_status");
 });
 
 test("Jev's request of its own: the line, its worth and the weight; level probabilities, else the expected level", async () => {

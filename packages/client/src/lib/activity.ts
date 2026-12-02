@@ -79,6 +79,7 @@ export type ActivityKind =
   | "proposingAgent"
   | "askingAgent"
   | "tellingAgent"
+  | "interruptingAgent"
   | "findingTools"
   | "runningCommand"
   | "runningCommandAny"
@@ -283,6 +284,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   // Another agent of the team (the consultation card says who and what it answered).
   ask_agent: "askingAgent",
   tell_agent: "tellingAgent",
+  interrupt_agent: "interruptingAgent",
   // A CLI session's own tools (docs/adr/doug-0068-agent-as-cli-session.md): the engine shows a catalog call as the
   // tool it called and hides its searches; these are the words when one reaches an app all the same.
   send_message: "askingAgent",
@@ -313,6 +315,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   image_search: "searchingWeb",
   place_search: "searchingWeb",
   read_conversation: "readingConversation",
+  history_search: "searchingMemory",
+  history_read: "readingConversation",
   // A card of ours in the conversation: the card itself says what it holds.
   show_block: "preparingCard",
   offer_approvals: "preparingCard",
@@ -332,8 +336,11 @@ const BUILTIN: Record<string, ActivityKind> = {
   portal_card: "usingPortal",
   portal_plan: "usingPortal",
   portal_work: "usingPortal",
+  portal_client_file: "usingPortal",
   send_for_approval: "sendingForApproval",
   send_new_version: "sendingForApproval",
+  delete_portal_post: "usingPortal",
+  edit_portal_post: "usingPortal",
   schedule_post: "schedulingPost",
   work_in_background: "startingWork",
   steer_work: "updatingWork",
@@ -492,7 +499,7 @@ function activityOf(tool: string | null | undefined, connector?: string | null, 
   if (name === "find_tools" || name.endsWith("_find_tools")) return { kind: "findingTools" };
   // The agent's own browser (ADR 0040) and screen (ADR 0062): not apps called "browser" and "desktop".
   if (name.startsWith("browser_")) return { kind: "browsing" };
-  if (name.startsWith("desktop_")) return { kind: "usingScreen" };
+  if (name.startsWith("desktop_") || name.startsWith("mac_")) return { kind: "usingScreen" };
   if (name.startsWith("phone_")) return { kind: "testingOnPhone" };
   const label = connector?.trim();
   if (label) {

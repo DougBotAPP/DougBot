@@ -415,10 +415,10 @@ describe("context window (Configuração avançada)", () => {
       expect(contextFields(CONTEXT_LIMIT_PROTOCOL, chosen, kind)).toEqual(chosen);
       expect(contextFields(CONTEXT_LIMIT_PROTOCOL - 1, chosen, kind)).toEqual({});
     }
-    // "Automático": Claude Code and Codex summarise at 200K; programs that take no limit get none.
-    expect(contextFields(CONTEXT_LIMIT_PROTOCOL, {}, "claude_code")).toEqual({ contextTokens: 200_000 });
-    expect(contextFields(CONTEXT_LIMIT_PROTOCOL, {}, "codex")).toEqual({ contextTokens: 200_000 });
-    expect(contextFields(undefined, {}, "codex")).toEqual({ contextTokens: 200_000 });
+    // "Automático": no fixed 200K cap is injected — every brain follows the provider's reported window (doug-0093).
+    expect(contextFields(CONTEXT_LIMIT_PROTOCOL, {}, "claude_code")).toEqual({});
+    expect(contextFields(CONTEXT_LIMIT_PROTOCOL, {}, "codex")).toEqual({});
+    expect(contextFields(undefined, {}, "codex")).toEqual({});
     expect(contextFields(CONTEXT_LIMIT_PROTOCOL, {}, "cursor")).toEqual({});
     expect(contextFields(CONTEXT_LIMIT_PROTOCOL, {}, "antigravity")).toEqual({});
     // An older runner never sees it: it keeps compacting at the model's window.

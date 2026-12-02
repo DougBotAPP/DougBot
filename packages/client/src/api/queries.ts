@@ -161,6 +161,7 @@ import type {
   IssueProjectRef,
   IssueStatus,
   IssuesView,
+  JevCourtesyAsk,
   JevKey,
   JevKeyInput,
   LiveVoice,
@@ -178,6 +179,7 @@ import type {
   NotificationCount,
   NotificationEvent,
   NotificationFilter,
+  OrgChannelLeadMode,
   OrgRoles,
   OrgSettings,
   PendingReturn,
@@ -475,6 +477,25 @@ function useJevChange<T>(change: (api: ApiClient, input: T) => Promise<JevKey>, 
 export const useSaveJevKey = () => useJevChange((api, input: JevKeyInput) => api.system.saveJev(input), true);
 export const useCheckJevKey = () => useJevChange<void>((api) => api.system.checkJev());
 export const useRemoveJevKey = () => useJevChange<void>((api) => api.system.removeJev());
+/** Stops using DougBot's courtesy week here (docs/adr/doug-0105-jev-courtesy-relay.md). */
+export const useStopJevTrial = () => useJevChange<void>((api) => api.system.stopJevTrial());
+/** Starts the courtesy week: the browser then goes to DougBot's consent page. */
+export const useStartJevTrial = () => {
+  const api = useApi();
+  return useMutation({ mutationFn: (redirect: string) => api.system.startJevTrial(redirect) });
+};
+/** On DougBot's own site: this account's courtesy week. */
+export const useJevCourtesy = () => {
+  const api = useApi();
+  return useQuery({ queryKey: [...keys.jev, "courtesy"], queryFn: () => api.system.jevCourtesy() });
+};
+export const useGrantJevCourtesy = () => {
+  const api = useApi();
+  return useMutation({
+    mutationFn: (input: JevCourtesyAsk) => api.system.grantJevCourtesy(input),
+    meta: { silent: true },
+  });
+};
 
 /** The installation's GIPHY key (ADR 0091): `null` for everyone but its owner on a self-hosted server. */
 export const useGifKey = () => {
@@ -1839,10 +1860,10 @@ export function usePrefetchRecent(orgId: string, count = RECENT_PREFETCH) {
       cancelIdleCallback?: (handle: number) => void;
     };
     if (idle.requestIdleCallback) {
-      const handle = idle.requestIdleCallback(run, { timeout: 2_000 });
+      const handle = idle.requestIdleCallback(run, { timeout: 350 });
       return () => idle.cancelIdleCallback?.(handle);
     }
-    const timer = setTimeout(run, 300);
+    const timer = setTimeout(run, 150);
     return () => clearTimeout(timer);
   }, [ready, orgId, count, api, qc]);
 }
@@ -2890,6 +2911,64 @@ export function useSetCommonInstructions(orgId: string) {
   return useMutation({
     mutationFn: (instructions: string) => api.orgs.setCommonInstructions(orgId, instructions),
     onSuccess: (view: CommonInstructions) => qc.setQueryData(keys.commonInstructions(orgId), view),
+  });
+}
+
+/** Workspace background memory reviewer & skill learning settings (docs/adr/doug-0096-memory-reviewer.md). */
+export function useMemoryReview(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.memoryReview(orgId), queryFn: () => api.orgs.memoryReview(orgId), enabled });
+}
+
+export function useSetMemoryReview(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { interval?: 0 | 10 | 20 | 40; skillLearning?: "automatic" | "ask" | "off" }) =>
+      api.orgs.setMemoryReview(orgId, input),
+    onSuccess: (view) => qc.setQueryData(keys.memoryReview(orgId), view),
+  });
+}
+
+/** Saves an Ask-first skill suggestion from the background memory reviewer without starting a full turn. */
+export function useSaveSkillSuggestion(orgId: string, channelId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId, messageId }: { agentId: string; messageId: string }) =>
+      api.memory.saveSkillSuggestion(orgId, agentId, messageId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+    },
+  });
+}
+
+/** Dismisses a pending Ask-first skill suggestion. */
+export function useDismissSkillSuggestion(orgId: string, channelId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId, messageId }: { agentId: string; messageId: string }) =>
+      api.memory.dismissSkillSuggestion(orgId, agentId, messageId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
+    },
+  });
+}
+
+/** Workspace channel lead rollout setting (docs/adr/doug-0097-channel-lead-and-context.md). */
+export function useChannelLeadMode(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.channelLead(orgId), queryFn: () => api.orgs.channelLead(orgId), enabled });
+}
+
+export function useSetChannelLeadMode(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (mode: OrgChannelLeadMode) => api.orgs.setChannelLead(orgId, mode),
+    onSuccess: (view) => qc.setQueryData(keys.channelLead(orgId), view),
   });
 }
 
@@ -4262,15 +4341,50 @@ export function useDeleteChannel(orgId: string) {
 
 // ── Direct messages ─────────────────────────────────────────────────────────
 
-export const useDms = (orgId: string) => {
-  const api = useApi();
-  return useQuery({
+export const dmsQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({
     queryKey: keys.dms(orgId),
     queryFn: () => api.dms.list(orgId),
     staleTime: 30_000,
     ...BACK_TO_TAB,
   });
+
+export const useDms = (orgId: string) => {
+  const api = useApi();
+  return useQuery(dmsQuery(api, orgId));
 };
+
+/**
+ * Warms a DM route synchronously when its channel ID is already in the DM list cache, or fetches the DM list in the
+ * background without blocking navigation.
+ */
+export function prefetchDmRoute(
+  qc: QueryClient,
+  api: ApiClient,
+  orgId: string,
+  kind: "agent" | "person",
+  id: string,
+): void {
+  const seedAndPrefetch = (dm: DirectMessage | undefined) => {
+    if (!dm) return;
+    const dmKey = ["org", orgId, "dm", kind, id] as const;
+    if (!qc.getQueryData(dmKey)) {
+      qc.setQueryData(dmKey, { channelId: dm.channelId, dm });
+    }
+    void qc.prefetchQuery(messagesQuery(api, orgId, dm.channelId));
+    void qc.prefetchQuery(channelMembersQuery(api, orgId, dm.channelId));
+  };
+
+  const cached = qc.getQueryData<DirectMessage[]>(keys.dms(orgId));
+  if (cached) {
+    seedAndPrefetch(cached.find((d) => d.with.type === kind && d.with.id === id));
+    return;
+  }
+  void qc
+    .ensureQueryData(dmsQuery(api, orgId))
+    .then((list) => seedAndPrefetch(list.find((d) => d.with.type === kind && d.with.id === id)))
+    .catch(() => {});
+}
 
 /** "Visto" in a DM between people: where the others stopped reading (live: `channel.read`). */
 export function useDmReads(orgId: string, channelId: string, enabled: boolean) {
@@ -7180,8 +7294,23 @@ function optimistic(qc: QC, orgId: string, action: NotificationAction, now: stri
     case "snooze":
       return [{ ...action.item, snoozedUntil: action.until }];
     case "readAll": {
-      const loaded = allItems(qc.getQueryData<NotificationPages>(keys.notificationList(orgId, action.filter)));
-      return loaded.filter((n) => n.readAt === null).map((n) => ({ ...n, readAt: now }));
+      const seen = new Map<string, AppNotification>();
+      const caches =
+        action.filter === "all"
+          ? listCaches(qc, orgId)
+          : ([
+              [
+                keys.notificationList(orgId, action.filter),
+                qc.getQueryData<NotificationPages>(keys.notificationList(orgId, action.filter)),
+              ],
+            ] as const);
+      for (const [, data] of caches) {
+        for (const n of allItems(data)) {
+          if (n.readAt === null && matchesFilter(n, action.filter) && !seen.has(n.id))
+            seen.set(n.id, { ...n, readAt: now });
+        }
+      }
+      return [...seen.values()];
     }
     case "unreadMany":
       return action.ids.flatMap((id) => {
@@ -7202,7 +7331,11 @@ function optimistic(qc: QC, orgId: string, action: NotificationAction, now: stri
 
 const notificationActionKey = (orgId: string) => ["notificationAction", orgId] as const;
 
-const isBulk = (action: NotificationAction | undefined) => action?.type === "doneAll" || action?.type === "undoneMany";
+const isBulk = (action: NotificationAction | undefined) =>
+  action?.type === "readAll" ||
+  action?.type === "unreadMany" ||
+  action?.type === "doneAll" ||
+  action?.type === "undoneMany";
 
 /**
  * "Concluir todas" or its undo under way, from any screen or row: the inbox's own actions wait for it (each row runs
@@ -7261,6 +7394,13 @@ export function useNotificationAction(orgId: string) {
       const lists = listCaches(qc, orgId);
       const count = qc.getQueryData<NotificationCount>(keys.notificationCount(orgId));
       for (const item of optimistic(qc, orgId, action, new Date().toISOString())) cacheNotification(qc, orgId, item);
+      if (action.type === "readAll" && (action.filter === "all" || action.filter === "unread")) {
+        // Items beyond the loaded pages (or in unloaded lists) are marked read too: zero the unread badge at once.
+        qc.setQueryData<NotificationCount>(keys.notificationCount(orgId), (c) => (c ? { ...c, unread: 0 } : c));
+        for (const [key, data] of listCaches(qc, orgId))
+          if (data)
+            qc.setQueryData<NotificationPages>(key, withServerCounts(data, 0, data.pages[0]?.counts.waiting ?? 0));
+      }
       return { lists, count };
     },
     onError: (_error, _action, ctx) => {
@@ -7274,8 +7414,7 @@ export function useNotificationAction(orgId: string) {
     onSettled: (_r, _e, action) => {
       void qc.invalidateQueries({ queryKey: keys.notificationCount(orgId) });
       // A bulk action touches items beyond the loaded pages (and "Concluídas").
-      if (action.type === "readAll" || action.type === "unreadMany" || isBulk(action))
-        void qc.invalidateQueries({ queryKey: [...keys.notifications(orgId), "list"] });
+      if (isBulk(action)) void qc.invalidateQueries({ queryKey: [...keys.notifications(orgId), "list"] });
     },
   });
 }
@@ -7551,6 +7690,23 @@ export const UNREAD_REFRESH_MS = 2000;
 /** And up to this much more, at random: every member hears the same message, and their reads must not land at once. */
 export const UNREAD_SPREAD_MS = 3000;
 const activityTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const recentChannelActivity = new WeakMap<QueryClient, Set<string>>();
+
+/** Marks an inactive channel cache stale at most once per short burst so WS bursts skip redundant cache scans. */
+function markStaleOncePerBurst(qc: QueryClient, orgId: string, channelId: string) {
+  let seen = recentChannelActivity.get(qc);
+  if (!seen) {
+    seen = new Set<string>();
+    recentChannelActivity.set(qc, seen);
+  }
+  const key = `${orgId}:${channelId}`;
+  if (seen.has(key)) return;
+  seen.add(key);
+  setTimeout(() => {
+    seen?.delete(key);
+  }, 500);
+  void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId], refetchType: "none" });
+}
 
 /** Runs `read` once, `UNREAD_REFRESH_MS` plus some of `UNREAD_SPREAD_MS` after the first call for `key`; calls meanwhile join it. */
 function readOncePerBurst(key: string, read: () => void) {
@@ -7624,8 +7780,7 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
   if (e.type === "channel.activity") {
     // Said where no screen of this app listens (a list loaded ahead, on hover or at start, counts as fresh): that
     // conversation reads again when it is shown.
-    if (!openScreens.get(qc)?.has(`${orgId}:${e.channelId}`))
-      void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", e.channelId], refetchType: "none" });
+    if (!openScreens.get(qc)?.has(`${orgId}:${e.channelId}`)) markStaleOncePerBurst(qc, orgId, e.channelId);
     if (e.dm) readOncePerBurst(`${orgId}:dms`, () => void qc.invalidateQueries({ queryKey: keys.dms(orgId) }));
     else readOncePerBurst(`${orgId}:channels`, () => void qc.invalidateQueries({ queryKey: keys.channels(orgId) }));
     if (e.threadId) {
@@ -8801,6 +8956,24 @@ export const usePortalPipeline = (orgId: string, enabled = true) => {
     queryFn: () => portalOf(api).pipeline(orgId),
     enabled,
     refetchInterval: (q) => (isPortalOff(q.state.error) ? false : PORTAL_REFRESH_MS),
+    retry: false,
+    meta: { quiet: true },
+  });
+};
+
+/**
+ * What the client said on a post and its history (docs/adr/doug-0105-client-portal-loop.md §4), read when the team
+ * opens it. Under the portal's key, so a new request or version reads it again.
+ */
+export const usePortalHistory = (orgId: string, client: string, itemId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.portalHistory(orgId, client, itemId),
+    queryFn: () => {
+      const portal = portalOf(api);
+      return portal.history ? portal.history(orgId, client, itemId) : { notes: [], events: [] };
+    },
+    enabled,
     retry: false,
     meta: { quiet: true },
   });

@@ -5,6 +5,7 @@ import {
   autoLinkTwins,
   type BrowserLive,
   backfillListWeeks,
+  backfillPortalTaskStatusesOnce,
   type CarryDeps,
   type ConnectorDeps,
   type ContextDeps,
@@ -16,6 +17,7 @@ import {
   enqueue,
   enqueueAccountContacts,
   enqueueAutonomyReport,
+  enqueueIdleMemoryReviews,
   enqueueIdleReflections,
   enqueueOverdueAccountDeletions,
   enqueueOverdueDeletions,
@@ -73,6 +75,8 @@ import {
   refreshPlanModels,
   releaseJobs,
   renewGoogleMailWatches,
+  revisitOpenWork,
+  sendForgottenMarks,
   settleHouseAiCharges,
   sweepCompanyRequests,
   sweepEndedInboxes,
@@ -503,12 +507,27 @@ export function startWorkers(deps: WorkerDeps) {
     if (expired > 0) log.info("secret requests expired", { expired });
   });
 
+  let bootRecoveryPending = true;
   every("recovery", WORKER_INTERVALS_MS.recovery, async () => {
     const r = await recoverStaleRuns(
       { db, pubsub: deps.pubsub },
       { onError: (runId, error) => log.warn("a stale run couldn't be recovered", { runId, error: String(error) }) },
     );
     if (r.resumed.length + r.failed.length + r.requeued.length > 0) log.info("stale runs recovered", r);
+    // Revisit open/interrupted works & runs left behind by a restart/deploy or computer drop (ADR 0121 addendum).
+    const trigger = bootRecoveryPending ? "boot" : "sweep";
+    bootRecoveryPending = false;
+    const rev = await revisitOpenWork({ db, pubsub: deps.pubsub }, { trigger });
+    if (
+      rev.resumedRuns.length +
+        rev.continuedRuns.length +
+        rev.reopenedWorks.length +
+        rev.kickedWorks.length +
+        rev.kickedWakes.length >
+      0
+    ) {
+      log.info("open works revisited by recovery sweep", { trigger, ...rev });
+    }
     // Long work whose run ended without closing it (a crash between the two) gets its end, once (ADR 0121 §7).
     const closed = await reconcileWorks({ db, pubsub: deps.pubsub });
     if (closed > 0) log.warn("background works closed by the sweep", { works: closed });
@@ -668,6 +687,12 @@ export function startWorkers(deps: WorkerDeps) {
 
   const portal = deps.approvalPortal;
   if (portal) {
+    // One-off idempotent backfill after boot: logs dry-run counts first, then aligns existing portal task statuses
+    // without blocking boot (docs/adr/doug-0102-portal-task-status-sync.md).
+    void backfillPortalTaskStatusesOnce(
+      { db, pubsub: deps.pubsub, log, embedded: Boolean(deps.approvalPortalEmbedded) },
+      portal,
+    ).catch((error) => log.warn("approval portal: task status backfill failed", { error: String(error) }));
     every("portalTasks", WORKER_INTERVALS_MS.portalTasks, async () => {
       const r = await portalTasksTick(
         { db, pubsub: deps.pubsub, log, embedded: Boolean(deps.approvalPortalEmbedded) },
@@ -683,6 +708,13 @@ export function startWorkers(deps: WorkerDeps) {
         void ticks.get("outbox")?.();
       }
     });
+    if (deps.approvalPortalEmbedded) {
+      // Marks a client left unsent go by themselves (docs/adr/doug-0105-client-portal-loop.md §4).
+      every("portalDrafts", WORKER_INTERVALS_MS.portalTasks, async () => {
+        const sent = await sendForgottenMarks({ db, wake: () => void ticks.get("portalTasks")?.() });
+        if (sent > 0) log.info("approval portal: a client's unsent marks went by themselves", { posts: sent });
+      });
+    }
   }
 
   const ops = deps.opsReport;
@@ -701,6 +733,8 @@ export function startWorkers(deps: WorkerDeps) {
     every("reflections", WORKER_INTERVALS_MS.reflections, async () => {
       const queued = await enqueueIdleReflections(context);
       if (queued > 0) log.info("idle threads queued for reflection", { queued });
+      const reviews = await enqueueIdleMemoryReviews(context);
+      if (reviews > 0) log.info("idle conversations queued for memory review", { reviews });
     });
     // One consolidation job per organization per day (dedupe key = org + date: replicas don't double it), spread
     // over hours: they share the long lane with agent runs.

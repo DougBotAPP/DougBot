@@ -15,6 +15,7 @@ import type { CardReview } from "./approval-portal-reviews";
 import { ValidationError } from "./errors";
 import { listMembers } from "./organizations";
 import { cardDayRefusal } from "./portal-list-weeks";
+import { isCreationPortalWork } from "./portal-task-sync";
 import { personBehindCall } from "./requester";
 import type { ToolDefinition, ToolOutput } from "./tools/types";
 
@@ -120,17 +121,16 @@ export async function portalPlan(
 export interface MyPortalWork {
   /** The portal's own day (`YYYY-MM-DD`), the one "today" is read against. */
   today: string;
-  /** Production date before today, still not done. */
+  /** Production date before today, still to create or adjust. */
   late: PlanCard[];
   today_: PlanCard[];
   /** Dated after today, soonest first. */
   next: PlanCard[];
   /** On them with no production date. */
   undated: PlanCard[];
+  /** Already made and waiting in internal Review or with the client (never counted as creation to-do). */
+  inReview: PlanCard[];
 }
-
-/** Stages where the team still has work: a post with the client, approved or out is nobody's task. */
-const OPEN_STAGES: readonly PortalColumn[] = ["todo", "doing", "adjusting"];
 
 export const portalDay = (now: Date, timeZone: string) =>
   new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -152,12 +152,15 @@ export async function myPortalWork(
   const [reviews, place] = await Promise.all([reviewsOf(cards), schedulePlace(portal, cards)]);
   const byKey = new Map(items.map((item) => [`${item.client}/${item.id}`, item]));
   const today = portalDay(now, timeZone);
-  const work: MyPortalWork = { today, late: [], today_: [], next: [], undated: [] };
+  const work: MyPortalWork = { today, late: [], today_: [], next: [], undated: [], inReview: [] };
   for (const card of cards) {
     const item = card.item ? byKey.get(`${card.client}/${card.item}`) : undefined;
     const plan = planCard(card, new Map(item ? [[item.id, item]] : []), reviews.get(card.id) ?? null);
-    // Approved by the team, it waits on whoever sends it, not on the person who made it.
-    if (!OPEN_STAGES.includes(plan.stage)) continue;
+    // Already made (in internal Review, with the client, approved, scheduled, or posted): never creation work.
+    if (!isCreationPortalWork(plan.stage, plan.review?.status ?? null)) {
+      if (plan.stage === "approval" || plan.review?.status === "in_review") work.inReview.push(plan);
+      continue;
+    }
     if (!card.produceOn) work.undated.push(plan);
     else if (card.produceOn < today) work.late.push(plan);
     else if (card.produceOn === today) work.today_.push(plan);
@@ -171,7 +174,7 @@ export async function myPortalWork(
     place(a) - place(b) ||
     a.client.localeCompare(b.client) ||
     byOrder(a, b);
-  for (const bucket of [work.late, work.today_, work.next, work.undated])
+  for (const bucket of [work.late, work.today_, work.next, work.undated, work.inReview])
     bucket.sort((a, b) => byQueue(a, b) || bySchedule(a, b));
   return work;
 }
@@ -433,7 +436,9 @@ export async function portalPipeline(
       members: card.members,
       produceOn: card.produceOn,
       postOn: plan.postOn,
-      late: Boolean(card.produceOn && card.produceOn < day && OPEN_STAGES.includes(plan.stage)),
+      late: Boolean(
+        card.produceOn && card.produceOn < day && isCreationPortalWork(plan.stage, plan.review?.status ?? null),
+      ),
       note: plan.stage === "adjusting" ? (item?.lastNote?.text ?? null) : null,
       noteAt: plan.stage === "adjusting" ? (item?.lastNote?.at ?? null) : null,
       file: card.files[0] ?? null,

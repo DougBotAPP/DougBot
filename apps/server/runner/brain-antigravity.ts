@@ -20,6 +20,7 @@ import { LIMIT_TEXT } from "./brain";
 import { runAntigravityAcpTurn } from "./brain-antigravity-acp";
 import { type CodexBrainEvent, CodexThreads, chatFolder, codexProfileOf, codexThreadKey } from "./brain-codex";
 import { cursorPrompt } from "./brain-cursor";
+import { runnerContained } from "./contained";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { AGY_BIN, cliSpawn } from "./executors";
@@ -121,7 +122,7 @@ export function antigravityTurnArgs(input: {
     input.prompt,
     "--output-format",
     "stream-json",
-    "--sandbox",
+    ...((input.profile ?? "work") === "work" && !input.locked && runnerContained() ? [] : ["--sandbox"]),
     "--disable-slash-commands",
     ...(input.locked ? ["--agent", AGY_CHAT_AGENT] : input.profile === "plan" ? [] : ["--mode", "accept-edits"]),
     ...(input.model ? ["--model", input.model] : []),
@@ -351,7 +352,9 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
   const clean = (text: string) => (opts.redact ? opts.redact(text) : text);
   const hold = opts.redact ? (opts.redactHold ?? 0) : 0;
 
-  const system = input.chat ? input.system : [AGY_SANDBOX_NOTE, input.system].filter(Boolean).join("\n\n");
+  // In a contained runner a work turn's terminal has the network: no sandbox to explain (doug-0080).
+  const note = profile === "work" && runnerContained() ? "" : AGY_SANDBOX_NOTE;
+  const system = input.chat ? input.system : [note, input.system].filter(Boolean).join("\n\n");
   // Over ACP, so a person's messages reach the turn as it works; back to `-p` when that can't start.
   if (!input.chat && !opts.printOnly) {
     const acp = await runAntigravityAcpTurn({

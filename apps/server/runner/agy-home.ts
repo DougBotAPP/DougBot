@@ -11,6 +11,7 @@ import {
 import path from "node:path";
 import type { CommandProfile } from "@dougbot/adapters/command-policy";
 import { isObject } from "@dougbot/adapters/machine-protocol";
+import { runnerContained } from "./contained";
 import { readSmallJson } from "./json-file";
 import { CODEX_MCP_SERVER } from "./mcp";
 
@@ -86,14 +87,16 @@ export function writeAgySettings(
   profile?: CommandProfile,
 ) {
   const was = readSettings(home);
+  const free = profile === "work" && runnerContained();
   const kept = auth ?? agyAuthOf(home) ?? "oauth-personal";
   const seat = gcp ?? (isObject(was.gcp) ? was.gcp : undefined);
   const settings = {
     auth: { type: kept },
     ...(kept === "oauth-business" && seat ? { gcp: seat } : {}),
-    toolPermission: "proceed-in-sandbox",
-    enableTerminalSandbox: true,
-    allowNonWorkspaceAccess: false,
+    // In a contained runner a `work` turn has the whole box, with the network (doug-0080).
+    ...(free
+      ? { toolPermission: "always-proceed", enableTerminalSandbox: false, allowNonWorkspaceAccess: true }
+      : { toolPermission: "proceed-in-sandbox", enableTerminalSandbox: true, allowNonWorkspaceAccess: false }),
     useG1Credits: false,
     showTips: false,
     showFeedbackSurvey: false,

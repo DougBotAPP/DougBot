@@ -218,7 +218,6 @@ function mcpHandler(deps: AppDeps, version: string) {
       rateLimiter: deps.adapters.rateLimiter,
       publicUrl: deps.config.PUBLIC_URL,
       judge: deps.extras?.context?.judge,
-      talker: deps.extras?.talker,
       gifs: deps.adapters.gifs,
       context: deps.extras?.context,
       blobs: deps.extras?.artifacts?.blobs,

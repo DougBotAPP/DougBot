@@ -1,4 +1,4 @@
-import { useIsFocused, useScrollToTop } from "expo-router";
+import { useIsFocused, usePathname, useScrollToTop } from "expo-router";
 import { type ReactElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -23,24 +23,34 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LivePause } from "@/agent/live";
 import { DB_FONTES } from "@/brand/tokens";
+import { recordAction } from "@/lib/breadcrumbs";
+import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { useOrg } from "@/providers/org";
 import { type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTheme } from "@/ui";
 import { DougLogo } from "@/ui/DougLogo";
 import { GlassCard } from "@/ui/GlassCard";
 import { barTint, glassInk, glassLook } from "@/ui/glass-look";
+import { HeaderCarbonBackdrop } from "@/ui/HeaderCarbonBackdrop";
+import { BottomEdgeGlow } from "@/ui/motion/BottomEdgeGlow";
+import {
+  backdropShift,
+  headerBackdropHeight,
+  TOP_GAP,
+  TOP_ROW,
+  tabBarUnderGlowLayout,
+  tabHeaderHeight,
+} from "@/ui/motion/header-polish";
 import { PullDoug, useDougRefresh } from "@/ui/motion/PullDoug";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { PAGE_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { useMyFace } from "../shared/tabHeader";
+import { tabRootEnd } from "./places";
 
-/**
- * The fixed top bar's row (logo, DougBot, "+" and the person's face), under the status bar: the mockups' `.brand`
- * (2 over a 38 row), so the page's title starts 14 under it (`.ttl`), at the mock's line.
- */
-export const TOP_ROW = 40;
+export { TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
 
 /**
  * The top of every tab root (rule 5): the small official logo and "DougBot", "+" (new) and the person's face, which
@@ -57,7 +67,7 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
   const orgName = useOrg().org?.name ?? "";
   const glass = useAnimatedStyle(() => ({ opacity: y ? interpolate(y.value, [0, 14], [0, 1], "clamp") : 0 }));
   return (
-    <View style={[styles.top, { paddingTop: safe.top, height: safe.top + TOP_ROW }]}>
+    <View style={[styles.top, { paddingTop: safe.top + TOP_GAP, height: tabHeaderHeight(safe.top) }]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glass]}>
         <View style={[StyleSheet.absoluteFill, { backgroundColor: barTint(scheme, false) }]} />
         <View style={[styles.hair, { backgroundColor: ink.hair }]} />
@@ -258,7 +268,7 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
     input.current?.blur();
     setOpen(false);
   };
-  const lime = scheme === "dark" ? "#C5FF52" : "#3F8500";
+  const lime = scheme === "dark" ? "#C5FF52" : ink.green;
   return (
     <View>
       <View style={styles.titleRow} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
@@ -284,6 +294,7 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
             autoCapitalize="none"
             clearButtonMode="while-editing"
             maxFontSizeMultiplier={CHROME_MAX_SCALE}
+            keyboardAppearance={scheme}
             selectionColor={lime}
             cursorColor={lime}
             style={[styles.searchText, styles.searchInput, { color: ink.ink }]}
@@ -342,7 +353,8 @@ export function SmallSearchField({
         clearButtonMode="while-editing"
         autoCorrect={false}
         maxFontSizeMultiplier={CHROME_MAX_SCALE}
-        selectionColor={scheme === "dark" ? "#C5FF52" : "#3F8500"}
+        keyboardAppearance={scheme}
+        selectionColor={scheme === "dark" ? "#C5FF52" : ink.green}
         style={[styles.searchText, styles.searchInput, { color: ink.ink }]}
       />
     </View>
@@ -353,7 +365,15 @@ export function SmallSearchField({
 export function useTabScroll() {
   const y = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => {
-    y.value = e.contentOffset.y;
+    // Never throws: a scroll handler runs straight from the native event, where an exception closes the app
+    // (`ui-thread-errors.ts`). A finite number only: a scroll view hands a `NaN` offset for a frame as it settles, and
+    // this `y` reaches the pull's Skia paths and transforms (the crash of TestFlight build 57, ADR 0104).
+    try {
+      const offset = e?.contentOffset?.y;
+      y.value = typeof offset === "number" && Number.isFinite(offset) ? offset : 0;
+    } catch (error) {
+      uiThreadCaught("scroll:TabScreen", error);
+    }
   });
   return { y, onScroll };
 }
@@ -365,6 +385,8 @@ export interface TabScreenProps {
   noSearch?: boolean;
   /** The page's own search, in place (`TabSearch`); without it the field opens the workspace's search. */
   find?: TabSearch;
+  /** Above the title, scrolling with it (e.g. Conversas' compact daily summary bar). */
+  above?: ReactNode;
   /** Between the title and the content, scrolling with it (filters, chips). */
   below?: ReactNode;
   children?: ReactNode;
@@ -388,6 +410,7 @@ export function TabScreen({
   actions,
   noSearch,
   find,
+  above,
   below,
   children,
   refreshControl,
@@ -403,14 +426,31 @@ export function TabScreen({
   // A press on the tab already on show takes its list back to the top, as the system's bar did.
   const list = useRef<Animated.ScrollView>(null);
   useScrollToTop(list);
+  const route = usePathname();
+  const search = find ? observeSearch(find, route) : null;
+  const headerH = tabHeaderHeight(safe.top);
+  const backdropH = headerBackdropHeight(safe.top, Boolean(above));
+  const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version);
+  const backdropStyle = useAnimatedStyle(() => ({ transform: [{ translateY: backdropShift(y.value) }] }));
   return (
     <View style={styles.screen}>
       <Stage />
+      {/* Static carbon-fiber + top-left green glow behind the status bar, header and daily card: drawn once, outside
+          the list. It goes up with the list as it scrolls, and stays put while the list is pulled down: only the Doug
+          moves on a pull to refresh. */}
+      <Animated.View pointerEvents="none" style={[styles.backdrop, { height: backdropH }, backdropStyle]}>
+        <SectionErrorBoundary component="HeaderCarbonBackdrop" screen={route} silent>
+          <HeaderCarbonBackdrop height={backdropH} />
+        </SectionErrorBoundary>
+      </Animated.View>
       <LivePause paused={!focused}>
         <Animated.ScrollView
           ref={list}
           onScroll={onScroll}
-          onScrollBeginDrag={onScrollBeginDrag}
+          onScrollBeginDrag={() => {
+            onScrollBeginDrag?.();
+            if (!pull.refreshing) recordAction("TabScreen", "pull", route);
+          }}
           scrollEventThrottle={16}
           scrollEnabled={scrollEnabled}
           refreshControl={pull.refreshControl}
@@ -418,17 +458,42 @@ export function TabScreen({
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
-            paddingTop: safe.top + TOP_ROW,
+            paddingTop: headerH,
             paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0),
           }}
         >
-          <TitleRow title={title} {...(actions ? { actions } : {})} {...(find ? { find } : {})} search={!noSearch} />
+          {above}
+          <TitleRow
+            title={title}
+            {...(actions ? { actions } : {})}
+            {...(search ? { find: search.find } : {})}
+            search={!noSearch}
+          />
           {below}
-          {children}
+          {/* The page's own content, guarded: one of its blocks breaking shows a small "Tentar de novo" in place,
+              never the top bar, the tab bar or the other tabs (§0104's addendum). */}
+          <SectionErrorBoundary component="TabScreenContent" screen={route} onReset={search?.close}>
+            {children}
+          </SectionErrorBoundary>
         </Animated.ScrollView>
       </LivePause>
+      {/* Subtle travelling green line + halo on the screen background strictly behind the floating native bar (iOS 26+
+          Liquid Glass / web); omitted on Android and iOS < 26 where the native bar is docked/opaque. */}
+      {underBarGlow ? (
+        <BottomEdgeGlow
+          insetFraction={underBarGlow.insetFraction}
+          paused={!focused}
+          style={[
+            styles.underBarGlow,
+            { left: underBarGlow.sideInset, right: underBarGlow.sideInset, bottom: underBarGlow.bottom },
+          ]}
+        />
+      ) : null}
+      {/* Silent when it breaks: an ornament failing must never cost the screen its scroll. */}
       {refreshControl ? (
-        <PullDoug y={y} top={safe.top + TOP_ROW} refreshing={pull.refreshing} done={pull.done} />
+        <SectionErrorBoundary component="PullDoug" screen={route} silent>
+          <PullDoug y={y} top={headerH} refreshing={pull.refreshing} done={pull.done} />
+        </SectionErrorBoundary>
       ) : null}
       <TabTop y={y} />
       {foot?.node}
@@ -437,15 +502,27 @@ export function TabScreen({
 }
 
 /**
- * The room a tab root keeps at its list's end (docs/adr/doug-0070-native-chrome.md). iOS: the system's tab bar floats
- * over the list, and the tab's own safe area (`NativeTabs` gives each tab one) already counts it, so the list ends
- * that far up and a little more. Android: the tab sits above its bar already, so only the gap.
+ * The page's own search (`TabSearch`), recorded as it opens and closes: which screen the person searched on, never
+ * what they looked for (`breadcrumbs.ts`).
  */
-export const tabRootEnd = (os: string, safeBottom: number) => (os === "ios" ? safeBottom : 0) + TAB_ROOT_GAP;
-const TAB_ROOT_GAP = 16;
+function observeSearch(find: TabSearch, route: string) {
+  return {
+    find: {
+      ...find,
+      onQuery: (query: string) => {
+        if (Boolean(query.trim()) !== Boolean(find.query.trim()))
+          recordAction("TabSearch", query.trim() ? "search_open" : "search_close", route);
+        find.onQuery(query);
+      },
+    },
+    close: () => recordAction("TabSearch", "search_close", route),
+  };
+}
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  underBarGlow: { position: "absolute" },
+  backdrop: { position: "absolute", left: 0, right: 0, top: 0 },
   top: { position: "absolute", left: 0, right: 0, top: 0 },
   hair: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
   row: { height: TOP_ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: PAGE_X },

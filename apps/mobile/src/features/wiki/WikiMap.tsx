@@ -3,15 +3,13 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button, Filters, Icon, Text } from "@/ui";
+import { Button, Filters, Icon, Text, useTheme } from "@/ui";
+import { Stage } from "@/ui/Stage";
 import { Constellation } from "../constellation/Constellation";
 import { linkCount, mostLinked, pagesMap, type StarMap } from "../constellation/logic";
 import { useOrgId } from "../shared/hooks";
 import { PushedHeader } from "../shared/parts";
 import { openWikiPage } from "./WikiScreen";
-
-/** The night stays in both themes behind the stars (the constellation's own). */
-const NIGHT = "#070b14";
 
 type MapFilter = "all" | "agent" | `folder:${string}`;
 
@@ -39,6 +37,7 @@ export function filterMap(map: StarMap, filter: MapFilter): StarMap {
  */
 export function WikiMapScreen() {
   const { t } = useTranslation();
+  const { colors: c } = useTheme();
   const orgId = useOrgId();
   const graph = useWikiGraph(orgId, true);
   const insets = useSafeAreaInsets();
@@ -59,7 +58,8 @@ export function WikiMapScreen() {
     ...folders.map((f) => ({ key: `folder:${f}`, label: f })),
   ];
   return (
-    <View style={styles.fill}>
+    <View style={[styles.fill, { backgroundColor: c.bg }]}>
+      <Stage />
       {map && map.stars.length > 0 ? (
         <Constellation
           map={map}
@@ -81,10 +81,10 @@ export function WikiMapScreen() {
           />
         </View>
       ) : null}
-      {graph.isLoading ? <ActivityIndicator color="#ffffff" style={styles.center} /> : null}
+      {graph.isLoading ? <ActivityIndicator color={c.muted} style={styles.center} /> : null}
       {graph.isError && !graph.data ? (
         <View style={styles.center}>
-          <Text variant="subhead" style={styles.dim}>
+          <Text variant="subhead" tone="muted" style={styles.dim}>
             {t("common.loadFailed")}
           </Text>
           <Button variant="secondary" size="sm" label={t("mobile.common.retry")} onPress={() => void graph.refetch()} />
@@ -92,7 +92,7 @@ export function WikiMapScreen() {
       ) : null}
       {map && map.stars.length === 0 ? (
         <View style={styles.center}>
-          <Text variant="subhead" style={styles.dim}>
+          <Text variant="subhead" tone="muted" style={styles.dim}>
             {t("wiki.noMatch")}
           </Text>
         </View>
@@ -102,17 +102,21 @@ export function WikiMapScreen() {
           accessibilityRole="button"
           accessibilityHint={t("mobile.constellation.openHint")}
           onPress={() => openWikiPage(star.id)}
-          style={({ pressed }) => [styles.foot, { paddingBottom: insets.bottom + 12 }, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.foot,
+            { paddingBottom: insets.bottom + 12, backgroundColor: c.glass, borderTopColor: c.line2 },
+            pressed && styles.pressed,
+          ]}
         >
           <View style={styles.footText}>
             <Text variant="body" style={styles.footTitle} numberOfLines={1}>
               {star.title}
             </Text>
-            <Text variant="footnote" style={styles.footSub} numberOfLines={1}>
+            <Text variant="footnote" tone="muted" numberOfLines={1}>
               {[star.folder, t("mobile.wiki.links", { count: linkCount(map, star.id) })].filter(Boolean).join(" · ")}
             </Text>
           </View>
-          <Icon name="right" size={16} color="rgba(255,255,255,0.55)" />
+          <Icon name="right" size={16} color={c.faint} />
         </Pressable>
       ) : null}
     </View>
@@ -120,10 +124,10 @@ export function WikiMapScreen() {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: NIGHT },
+  fill: { flex: 1 },
   filters: { position: "absolute", left: 0, right: 0 },
   center: { position: "absolute", left: 16, right: 16, top: "45%", alignItems: "center", gap: 12 },
-  dim: { color: "rgba(255,255,255,0.72)", textAlign: "center" },
+  dim: { textAlign: "center" },
   foot: {
     position: "absolute",
     left: 0,
@@ -134,12 +138,9 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     paddingTop: 12,
-    backgroundColor: "rgba(7,11,20,0.86)",
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(255,255,255,0.14)",
   },
   footText: { flex: 1, minWidth: 0, gap: 2 },
-  footTitle: { color: "#ffffff", fontWeight: "600" },
-  footSub: { color: "rgba(255,255,255,0.66)" },
+  footTitle: { fontWeight: "600" },
   pressed: { opacity: 0.8 },
 });

@@ -8,6 +8,7 @@ export * from "./agent-deletion";
 export * from "./agent-for-you";
 export * from "./agent-groups";
 export * from "./agent-import";
+export * from "./agent-interrupt";
 export * from "./agent-proposals";
 export * from "./agent-setup";
 export * from "./agent-status";
@@ -54,9 +55,11 @@ export * from "./blocks";
 export * from "./brain-settings";
 export * from "./brains/claude-code";
 export * from "./brains/codex";
+export * from "./brains/compaction";
 export * from "./brains/model";
 export * from "./brains/prompt";
 export * from "./brains/select";
+export * from "./brains/session-metrics";
 export * from "./brains/types";
 export * from "./brakes";
 export * from "./browser/handoff";
@@ -66,6 +69,7 @@ export * from "./browser/settings";
 export * from "./browser/tools";
 export * from "./browser/types";
 export * from "./bug-reports";
+export * from "./busy-mode";
 export * from "./cache";
 export * from "./calendar";
 export * from "./calendar-tools";
@@ -77,7 +81,9 @@ export * from "./catch-up";
 export * from "./catch-up-triage";
 export * from "./channel-categories";
 export * from "./channel-deletion";
+export * from "./channel-lead";
 export * from "./channel-permissions";
+export * from "./channel-policies";
 export * from "./channels";
 export * from "./chat-prefs";
 export * from "./chat-tools";
@@ -88,6 +94,7 @@ export * from "./cli-session/default";
 export * from "./cli-session/delegation";
 export * from "./cli-session/events";
 export * from "./cli-session/instructions";
+export * from "./cli-session/lab-path";
 export * from "./cli-session/lanes";
 export * from "./cli-session/lean";
 export * from "./cli-session/pieces";
@@ -100,6 +107,7 @@ export * from "./company-requests";
 export * from "./composio-relay";
 export * from "./composio-relay-client";
 export * from "./computer-queue";
+export * from "./conduct-policy";
 export * from "./connection-check";
 export * from "./connection-requests";
 export * from "./connector-triggers";
@@ -131,11 +139,72 @@ export * from "./context/items";
 export { type Plan, planConsolidation } from "./context/judgments";
 export * from "./context/learn";
 export * from "./context/learned-skills";
+export * from "./context/memory-cleanup";
+export {
+  AGENT_SKILLS_CAP,
+  dismissSkillSuggestion,
+  eligibleDmConversation,
+  enqueueIdleMemoryReviews,
+  flushHeldNotices,
+  getMemoryReviewSettings,
+  MEMORY_REVIEW_IDLE_MS,
+  MEMORY_REVIEW_IDLE_TURNS,
+  MEMORY_REVIEW_INTERVALS,
+  MEMORY_REVIEW_JOB,
+  MEMORY_REVIEW_MAX_MESSAGES,
+  MEMORY_REVIEW_STALE_LOCK_MS,
+  type MemoryReviewInterval,
+  type MemoryReviewJobPayload,
+  type MemoryReviewJobResult,
+  type MemoryReviewSettings,
+  type MemoryReviewSettingsView,
+  memoryReviewSettingsOf,
+  onChatCleared,
+  onSideThreadClosed,
+  recordReviewTurn,
+  runMemoryReviewJob,
+  SKILL_LEARNING_MODES,
+  type SkillLearningMode,
+  saveSkillSuggestion,
+  setMemoryReviewSettings,
+} from "./context/memory-review";
+export * from "./context/memory-review-apply";
+export {
+  acceptedSkillSuggestion,
+  EARLIER_SUGGESTION_LIMIT,
+  ESSENTIAL_MEMORY_BUDGET_CHARS,
+  extractJsonObject,
+  formatReviewTranscript,
+  MEMORY_ITEM_LIMIT,
+  MEMORY_REVIEW_SEARCHABLE_CHARS,
+  MEMORY_TEXT_MAX_CHARS,
+  type MemoryReviewOperation,
+  type MemoryReviewPromptBase,
+  memoryReviewPrompt,
+  normalizeWords as normalizeReviewWords,
+  parseMemoryReviewOutput,
+  promptJson,
+  REVIEW_OPERATION_LIMIT,
+  type ReviewAgentProfile,
+  type ReviewChatMessage,
+  type ReviewMemoryEntry,
+  type ReviewSkillEntry,
+  redactForReview,
+  SKILL_DESCRIPTION_PROMPT_MAX,
+  SKILL_SUGGESTION_MESSAGE_MAX,
+  SKILL_SUGGESTION_NAME_MAX,
+  type SkillReviewInput,
+  type SkillReviewSuggestion,
+  selectReviewedMemories,
+} from "./context/memory-review-prompt";
 export * from "./context/outcomes";
 export * from "./context/proposals";
 export * from "./context/reflect";
+export * from "./context/review-model";
 export * from "./context/rules";
 export * from "./context/scorecard";
+export * from "./context/skill-learning";
+export * from "./context/skill-suggestion";
 export * from "./context/summaries";
 export * from "./context/tools";
 export * from "./continue-run";
@@ -217,6 +286,11 @@ export * from "./git/repos";
 export * from "./git/signature";
 export * from "./git/tools";
 export * from "./hand-off";
+export * from "./history/handoff";
+export * from "./history/queries";
+export * from "./history/tools";
+export * from "./history/visual-page-text";
+export * from "./history/work-steps";
 export * from "./host-computer";
 export * from "./house-ai";
 export * from "./id-refs";
@@ -234,6 +308,7 @@ export * from "./issue-work";
 export * from "./issues";
 export * from "./issues-view";
 export * from "./jev-key";
+export * from "./jev-relay";
 export * from "./jobs";
 export * from "./judge";
 export * from "./kanban";
@@ -346,8 +421,16 @@ export * from "./pins";
 export * from "./places";
 export * from "./plan-models";
 export * from "./plan-usage";
+export * from "./portal-agent-work";
+export * from "./portal-attachments";
+export * from "./portal-card-backup";
+export * from "./portal-client-page";
 export * from "./portal-list-weeks";
+export * from "./portal-loop";
 export * from "./portal-notices";
+export * from "./portal-send-verify";
+export * from "./portal-task-apply";
+export * from "./portal-task-sync";
 export * from "./portal-thumbnails";
 export * from "./proactive-events";
 export * from "./profile";
@@ -361,6 +444,7 @@ export * from "./questions";
 export * from "./recovery";
 export * from "./reply-policy";
 export * from "./reporting";
+export * from "./review-files";
 export * from "./review-gate";
 export * from "./review-rounds";
 export * from "./right-hand";
@@ -425,6 +509,7 @@ export * from "./skill-updates";
 export * from "./skills";
 export * from "./speech-settings";
 export * from "./standing";
+export * from "./steer-framing";
 export * from "./step-outcome";
 export * from "./storage";
 export * from "./streams";
@@ -432,7 +517,6 @@ export * from "./stretch";
 export * from "./stuck";
 export * from "./support";
 export * from "./support-tools";
-export * from "./talker";
 export * from "./task-access";
 export * from "./task-conversation";
 export * from "./task-manager";
@@ -460,6 +544,7 @@ export * from "./tools/schema-compat";
 export * from "./tools/scopes";
 export * from "./tools/types";
 export * from "./ttf";
+export * from "./turn-failure";
 export * from "./untrusted";
 export * from "./uploads";
 export * from "./usage";
@@ -496,6 +581,7 @@ export * from "./wiki-links";
 export * from "./wiki-tools";
 export * from "./withdraw-request-tool";
 export * from "./work-analytics";
+export * from "./work-recovery";
 export * from "./work-tools";
 export * from "./working";
 export * from "./works";

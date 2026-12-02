@@ -1,4 +1,5 @@
 import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
+import { memoryReviewSettingsOf } from "../context/memory-review";
 import { contextSections } from "./turn-context";
 
 /**
@@ -15,6 +16,13 @@ export const ESSENTIAL_MEMORY_BUDGET = 8_000;
 /** Most skills one agent's CLI holds, the ones of its job first. */
 export const SKILLS_MAX_PER_AGENT = 20;
 export const ESSENTIAL_HEADING = "# Your memory (essential)";
+export const DELIVERY_HEADING = "# Delivering files";
+/**
+ * Every CLI session's rule on files (doug-0068 addendum 2026-12-01), the lab's own: a file the agent makes on its
+ * computer is delivered by attaching it, never by a path or by its content pasted in the reply.
+ */
+export const DELIVERY_RULE = `${DELIVERY_HEADING}
+A file you make or change on your computer (a script, a CSV, a chart, a document) reaches the person only when you attach it with upload_file (or save it with create_artifact) before your final answer, each file the work produced. A path on your computer is not something they can open: never answer with only a path, or with a file's content pasted instead of the file.`;
 
 /** Sections a CLI session never reads in its system text: the CLI does these itself, or the agent asks for them. */
 const LEFT_OUT = [
@@ -24,17 +32,23 @@ const LEFT_OUT = [
   /^Your open tasks/i,
 ];
 
-/** Sections that always stay, in this order of priority: who the agent is and how it works. */
+/** Sections that always stay, in this order of priority: who the agent is and how it works (doug-0068 §12, doug-0098). */
 const FIRST = [
   /^Your (own )?instructions/i,
+  /^The house's material$/i,
   /^Your memory \(essential\)/i,
+  /^Conduct$/i,
+  /^Security & data$/i,
+  /^Approvals$/i,
   /^How you work/i,
+  /^Delivering files$/i,
   /^How you resolve/i,
-  /^About the organization/i,
+  /^About (the organization|the person)/i,
   /^Instructions for /i,
   /^Rules people gave you/i,
   /^Where you are/i,
-  /^How to reply/i,
+  /^(Chat format|How to reply)/i,
+  /^Instinct mode$/i,
   /^What you can do/i,
 ];
 
@@ -83,6 +97,7 @@ export async function essentialMemory(
   budget = ESSENTIAL_MEMORY_BUDGET,
 ): Promise<string | null> {
   const { contextItems } = schema;
+  const reviewActive = (await memoryReviewSettingsOf(db, where.orgId)).interval > 0;
   const rows = await db
     .select({ kind: contextItems.kind, title: contextItems.title, content: contextItems.content })
     .from(contextItems)
@@ -97,6 +112,7 @@ export async function essentialMemory(
         ),
         sql`${contextItems.scopeType} <> 'person'`,
         sql`${contextItems.kind} in ('fact', 'decision', 'preference', 'rule', 'note')`,
+        reviewActive ? or(eq(contextItems.inclusion, "essential"), eq(contextItems.pinned, true)) : undefined,
         or(
           sql`cardinality(${contextItems.channelIds}) = 0`,
           sql`${where.channelId}::uuid = any(${contextItems.channelIds})`,
@@ -104,7 +120,12 @@ export async function essentialMemory(
         isNull(contextItems.supersededBy),
       ),
     )
-    .orderBy(desc(contextItems.pinned), desc(contextItems.useCount), desc(contextItems.updatedAt))
+    .orderBy(
+      sql`(${contextItems.inclusion} = 'essential') desc nulls last`,
+      desc(contextItems.pinned),
+      desc(contextItems.useCount),
+      desc(contextItems.updatedAt),
+    )
     .limit(200);
   const lines: string[] = [];
   let room = budget;
@@ -127,11 +148,19 @@ export async function essentialMemory(
  * a manager): its body is still a `load_skill` away when someone names it.
  */
 export async function jobSkills(db: Executor, orgId: string, agentId: string) {
-  const { agentSkills, skills } = schema;
+  const { agentSkills, skillRevisions, skills } = schema;
   return db
-    .select({ slug: skills.slug, description: skills.description, body: skills.body })
+    .select({
+      slug: skills.slug,
+      description: sql<string>`coalesce(${skillRevisions.description}, ${skills.description})`,
+      body: sql<string>`coalesce(${skillRevisions.body}, ${skills.body})`,
+    })
     .from(agentSkills)
     .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+    .leftJoin(
+      skillRevisions,
+      and(eq(skillRevisions.skillId, skills.id), eq(skillRevisions.revision, agentSkills.installedRevision)),
+    )
     .where(
       and(
         eq(agentSkills.orgId, orgId),

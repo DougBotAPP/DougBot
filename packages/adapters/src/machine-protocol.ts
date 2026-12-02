@@ -743,6 +743,17 @@ export interface CliInstall {
  * `brainMaxProcesses`) and answers what they were. Older runners answer `bad_request`: the server asks none of them.
  */
 export const CALIBRATE_PROTOCOL = 72;
+/**
+ * From this protocol on (docs/adr/doug-0093-stable-cli-session.md): pre-turn compaction (`compactFirst`,
+ * `compactionTimeoutMs`) on `brain.turn`, real context telemetry (`lastContextTokens`, `contextWindow` on `usage`),
+ * provider retry notifications (`provider_retry`) and compaction lifecycle events (`compaction`). Older runners never
+ * receive `compactFirst` and continue working as before.
+ */
+export const SESSION_COMPACTION_PROTOCOL = 73;
+export const BRAIN_COMPACTION_STATUSES = ["started", "completed", "failed", "timed_out", "unsupported"] as const;
+export type BrainCompactionStatus = (typeof BRAIN_COMPACTION_STATUSES)[number];
+export const BRAIN_COMPACTION_TRIGGERS = ["requested", "native"] as const;
+export type BrainCompactionTrigger = (typeof BRAIN_COMPACTION_TRIGGERS)[number];
 /** The kinds of work a measurement recommends for (the measuring scripts' `dados/areas.json`). */
 export const CALIBRATION_AREAS = ["video", "design", "audio", "texto", "codigo", "ia_local", "pesquisa"] as const;
 export type CalibrationArea = (typeof CALIBRATION_AREAS)[number];
@@ -1151,6 +1162,12 @@ export type BrainSpeed = "standard" | "fast";
 export const BRAIN_SPEEDS: readonly BrainSpeed[] = ["standard", "fast"];
 export const isBrainSpeed = (v: unknown): v is BrainSpeed =>
   typeof v === "string" && (BRAIN_SPEEDS as readonly string[]).includes(v);
+
+/** Idle retention profile for persistent CLI sessions (`docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md` §3). */
+export type BrainIdleTier = "default" | "coding";
+export const BRAIN_IDLE_TIERS: readonly BrainIdleTier[] = ["default", "coding"];
+export const isBrainIdleTier = (v: unknown): v is BrainIdleTier => v === "default" || v === "coding";
+export const brainIdleTierOf = (v: unknown): BrainIdleTier => (v === "coding" ? "coding" : "default");
 
 /** A `brain.turn`'s `contextTokens` the runner applies (protocol 28): a whole number of tokens in a sane range. */
 export const isContextTokens = (v: unknown): v is number =>
@@ -2177,6 +2194,12 @@ export type WireBrainEvent =
       calls?: number;
       maxUncached?: number;
       maxContext?: number;
+      /**
+       * Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): context occupancy of the turn's last API call (not the
+       * turn sum) and the provider-reported context window. Absent when unknown — never coerced to zero.
+       */
+      lastContextTokens?: number;
+      contextWindow?: number;
     }
   | { type: "limit"; resetsAt?: string }
   | { type: "done"; text: string; session?: { id: string }; timings?: BrainTurnTimings }
@@ -2196,6 +2219,8 @@ export type WireBrainEvent =
     }
   /** Protocol 15: messages handed with `brain.steer` that the turn read (their `uuid`s). */
   | { type: "steer_read"; uuids: string[] }
+  /** Protocol 74 (`STEER_POLICY_PROTOCOL`): the CLI turn started and is ready for `brain.steer`. */
+  | { type: "turn_started" }
   /** Protocol 46: Fast failed (`message`: the provider's words) and this turn answered at standard speed. */
   | { type: "speed_fallback"; message: string }
   /** A call the brain starts on its own (Claude Code's Read, Bash, Task): its `tool_call` follows once it ended. */
@@ -2224,7 +2249,18 @@ export type WireBrainEvent =
    * brain's own words and whether it is done, under way or still to come, sent whole each time it changes. The text is
    * the model's, plain and on one line. An older server drops the event.
    */
-  | { type: "plan"; items: BrainPlanItem[] };
+  | { type: "plan"; items: BrainPlanItem[] }
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): the provider retried an API call during the turn. */
+  | { type: "provider_retry"; attempt: number; delayMs?: number; error?: string }
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): requested or native context compaction outcome. */
+  | {
+      type: "compaction";
+      status: BrainCompactionStatus;
+      trigger?: BrainCompactionTrigger;
+      usedTokens?: number;
+      contextWindow?: number;
+      reason?: string;
+    };
 
 /** A step of a brain's plan (`plan`). */
 export interface BrainPlanItem {
@@ -2270,11 +2306,20 @@ export type BrainStallPhase = (typeof BRAIN_STALL_PHASES)[number];
  * ones); a turn that can't take an urgent one answers `unsupported` (the
  * engine stops and restarts the turn instead).
  */
+/**
+ * From this protocol on (docs/adr/doug-0091-steer-like-lab.md): `brain.steer` carries `waitsForRunningTools` for
+ * non-person messages (never preempts running tools or interrupts turns), runners track open person-facing cards
+ * (`personRequests`), Claude Code preempts running tools for person steers (`priority: "now"` + `aborted_tools`),
+ * and runners emit `turn_started` when a turn is ready for live steers. Older runners ignore `waitsForRunningTools`
+ * and omit `turn_started`; older servers drop `turn_started`.
+ */
+export const STEER_POLICY_PROTOCOL = 74;
+
 export interface BrainSteerRequest {
   runId: string;
   /** The turn's session (as in its `brain.turn`): with the request's agent, it names the process. */
   session: string;
-  messages: Array<{ uuid: string; text: string; urgent?: boolean }>;
+  messages: Array<{ uuid: string; text: string; urgent?: boolean; waitsForRunningTools?: boolean }>;
 }
 
 /**
@@ -2305,6 +2350,12 @@ export interface BrainTurnRequest {
   kind: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
   /** The executor's session (a UUID, stable per thread); `resume`: the server knows it ran before (a hint). */
   session: { id: string; resume: boolean };
+  /**
+   * Protocol 75 (`HANDOFF_PROTOCOL`, docs/adr/doug-0092-history-recall-and-session-handoff.md): the server sent only
+   * this turn's delta expecting the existing CLI session to be resumed. If the session is missing on disk, the runner
+   * answers `error` with `code: "session_not_found"` (`retryable: true`) instead of silently starting an empty session.
+   */
+  requireResume?: boolean;
   /** Relative to the agent's folder ("" = the folder). */
   cwd: string;
   /** `opus`, `sonnet`, a full model id; absent: the CLI's default. */
@@ -2369,6 +2420,19 @@ export interface BrainTurnRequest {
    * (`PERSON_TURN_MIN_FREE_BYTES`). No protocol step: a runner that doesn't read it admits the turn like any other.
    */
   personWaiting?: boolean;
+  /**
+   * Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): compact the CLI session before starting the turn's prompt
+   * (Codex app-server `thread/compact/start`). Only sent to runners at `SESSION_COMPACTION_PROTOCOL` or newer.
+   */
+  compactFirst?: boolean;
+  /** Protocol 73: maximum milliseconds to wait for pre-turn compaction before interrupting and proceeding. */
+  compactionTimeoutMs?: number;
+  /**
+   * Idle retention profile (`docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md` §3): `"coding"` (`junin` and
+   * repository-backed coding agents) stays warm longer (`45 min` Claude Code / `30 min` Codex) and is evicted after
+   * `"default"` (`10 min` Claude Code / `30 min` Codex) on normal reclaim. Optional: no protocol step.
+   */
+  idleTier?: BrainIdleTier;
 }
 
 /**
@@ -2443,6 +2507,12 @@ export const EGRESS_PROXY_PROTOCOL = 71;
  * `egress.upstream_failed`, the server asks for another address. The server sends neither to an older runner.
  */
 export const EGRESS_UPSTREAM_PROTOCOL = 72;
+/**
+ * From this protocol on (docs/adr/doug-0092-history-recall-and-session-handoff.md): `brain.turn` carries
+ * `requireResume`, and the runner answers `error` with `code: "session_not_found"` when a session expected to be
+ * resumed is no longer on the computer's disk instead of starting an empty CLI session without history.
+ */
+export const HANDOFF_PROTOCOL = 75;
 /** A residential proxy a computer's web traffic is chained to (`EGRESS_UPSTREAM_PROTOCOL`). Never logged or shown. */
 export interface EgressUpstream {
   protocol: "http" | "socks5";
@@ -3957,6 +4027,8 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
         ...(num(v.calls) > 0 ? { calls: num(v.calls) } : {}),
         ...(num(v.maxUncached) > 0 ? { maxUncached: num(v.maxUncached) } : {}),
         ...(num(v.maxContext) > 0 ? { maxContext: num(v.maxContext) } : {}),
+        ...(num(v.lastContextTokens) > 0 ? { lastContextTokens: num(v.lastContextTokens) } : {}),
+        ...(num(v.contextWindow) > 0 ? { contextWindow: num(v.contextWindow) } : {}),
       };
     case "limit":
       return { type: "limit", ...(isString(v.resetsAt) ? { resetsAt: v.resetsAt.slice(0, 40) } : {}) };
@@ -4006,6 +4078,8 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
         .map((u) => u.slice(0, 64));
       return uuids.length ? { type: "steer_read", uuids } : null;
     }
+    case "turn_started":
+      return { type: "turn_started" };
     case "speed_fallback":
       return { type: "speed_fallback", message: (isString(v.message) ? v.message : "").slice(0, BRAIN_LIMITS.message) };
     case "tool_started":
@@ -4029,6 +4103,33 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
     case "plan": {
       const items = brainPlanItems(v.items);
       return items ? { type: "plan", items } : null;
+    }
+    case "provider_retry": {
+      const attempt = Math.round(finite(v.attempt) ?? 0);
+      if (attempt < 1) return null;
+      return {
+        type: "provider_retry",
+        attempt,
+        ...(num(v.delayMs) > 0 ? { delayMs: num(v.delayMs) } : {}),
+        ...(isString(v.error) && v.error ? { error: v.error.slice(0, 200) } : {}),
+      };
+    }
+    case "compaction": {
+      const status = BRAIN_COMPACTION_STATUSES.find((s) => s === v.status);
+      if (!status) return null;
+      const trigger = BRAIN_COMPACTION_TRIGGERS.find((t) => t === v.trigger);
+      const usedTokens =
+        finite(v.usedTokens) !== undefined && (v.usedTokens as number) >= 0
+          ? Math.round(v.usedTokens as number)
+          : undefined;
+      return {
+        type: "compaction",
+        status,
+        ...(trigger ? { trigger } : {}),
+        ...(usedTokens !== undefined ? { usedTokens } : {}),
+        ...(num(v.contextWindow) > 0 ? { contextWindow: num(v.contextWindow) } : {}),
+        ...(isString(v.reason) && v.reason ? { reason: v.reason.slice(0, 200) } : {}),
+      };
     }
     default:
       return null;
@@ -4345,6 +4446,7 @@ export function parseServerFrame(raw: string): ServerFrame | null {
   if (f.type === "request") {
     if (!isString(f.id) || !isString(f.op)) return null;
     if (!MACHINE_OPS.includes(f.op as MachineOp)) return null;
+    if (f.op === "brain.turn" && f.idleTier !== undefined && !isBrainIdleTier(f.idleTier)) delete f.idleTier;
   }
   if ((f.type === "cancel" || f.type === "request") && !isString(f.id)) return null;
   if (f.type === "task.ack" && !isString(f.taskId)) return null;

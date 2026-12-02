@@ -2,19 +2,24 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { and, desc, eq, schema } from "@dougbot/db";
 import {
   addReviewNote,
+  archiveReviewsWithRemovedFiles,
   createAgent,
   createDesignReviewToolSource,
   createFileArtifact,
   decideVideoReview,
+  deleteArtifact,
   designPage,
   designSource,
   getVideoReview,
   listVideoReviews,
   openAgentDm,
   outsideReferences,
+  previewKey,
+  restoreArtifact,
   saveDesignEdit,
   sendDesignForReview,
   sendForReview,
+  trashOwnFiles,
   type VideoReviewDeps,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
@@ -241,5 +246,135 @@ describe("design review", () => {
     const inRun = await source.tools({ ...ctx(), background: false } as never);
     expect(inRun.map((t) => t.name)).toEqual(["send_design_for_review"]);
     expect(await source.tools({ ...ctx(), background: true } as never)).toEqual([]);
+  });
+
+  test("trashing every slide closes the review with an audit row and restoring brings it back", async () => {
+    f = await setup();
+    const agentActor = { type: "agent" as const, agentId: f.agent.id, channelId: f.general.id, runId: null };
+    const agentSlide = (name: string) =>
+      createFileArtifact(f.artifactDeps, agentActor, f.org.id, {
+        title: name,
+        name,
+        bytes: PNG,
+        contentType: "image/png",
+        channelId: f.general.id,
+      });
+    const s1 = await agentSlide("01.png");
+    const s2 = await agentSlide("02.png");
+    const sent = await sendDesignForReview(deps(), ctx(), { pages: [s1.id, s2.id], title: "Post Duplo" });
+
+    // Trashing only one of two slides keeps the review open, while flagging slide 1 as missing.
+    await trashOwnFiles(f.artifactDeps, agentActor, f.org.id, [s1.id], "limpeza");
+    const partial = await getVideoReview(deps(), f.owner.id, f.org.id, sent.review.id);
+    expect(partial.status).toBe("in_review");
+    expect(partial.versions[0]?.missingPages).toEqual([1]);
+
+    // Trashing the last live slide archives the review with reason `files_removed` and an audit row.
+    await trashOwnFiles(f.artifactDeps, agentActor, f.org.id, [s2.id], "limpeza");
+    const closed = await getVideoReview(deps(), f.owner.id, f.org.id, sent.review.id);
+    expect(closed.status).toBe("archived");
+    expect(closed.archivedReason).toBe("files_removed");
+    expect(closed.versions[0]?.missingPages).toEqual([1, 2]);
+    await expect(designPage(deps(), f.owner.id, f.org.id, sent.review.id, 1, 1)).rejects.toThrow(
+      "The file of this version was removed",
+    );
+    await expect(
+      decideVideoReview(deps(), f.owner.id, f.org.id, sent.review.id, { decision: "approve" }),
+    ).rejects.toThrow("archived");
+
+    const auditArchived = await f.db
+      .select()
+      .from(schema.auditLog)
+      .where(and(eq(schema.auditLog.orgId, f.org.id), eq(schema.auditLog.action, "video_review.archived")));
+    expect(auditArchived).toHaveLength(1);
+    expect(auditArchived[0]).toMatchObject({
+      actorType: "agent",
+      actorId: f.agent.id,
+      targetType: "video_review",
+      targetId: sent.review.id,
+      details: { title: "Post Duplo", reason: "files_removed", version: 1 },
+    });
+
+    // Restoring a slide from the trash reopens the review and records the restore in audit.
+    await restoreArtifact(f.artifactDeps, f.owner.id, f.org.id, s1.id);
+    const reopened = await getVideoReview(deps(), f.owner.id, f.org.id, sent.review.id);
+    expect(reopened.status).toBe("in_review");
+    expect(reopened.archivedReason).toBeNull();
+    expect(reopened.versions[0]?.missingPages).toEqual([2]);
+
+    const auditRestored = await f.db
+      .select()
+      .from(schema.auditLog)
+      .where(and(eq(schema.auditLog.orgId, f.org.id), eq(schema.auditLog.action, "video_review.restored")));
+    expect(auditRestored).toHaveLength(1);
+    expect(auditRestored[0]).toMatchObject({
+      actorType: "person",
+      actorId: f.owner.id,
+      targetType: "video_review",
+      targetId: sent.review.id,
+    });
+
+    // Drive delete by a person archives it too.
+    await deleteArtifact(f.artifactDeps, f.owner.id, f.org.id, s1.id);
+    const closedAgain = await getVideoReview(deps(), f.owner.id, f.org.id, sent.review.id);
+    expect(closedAgain.status).toBe("archived");
+    expect(closedAgain.archivedReason).toBe("files_removed");
+  });
+
+  test("boot backfill archives already-dead open reviews and is idempotent", async () => {
+    f = await setup();
+    const s1 = await picture("01.png");
+    const sent = await sendDesignForReview(deps(), ctx(), { pages: [s1.id], title: "Antiga" });
+    // Simulate a review left in_review from before the hook existed by marking the artifact deleted directly.
+    await f.db.update(schema.artifacts).set({ deletedAt: new Date() }).where(eq(schema.artifacts.id, s1.id));
+
+    expect(await archiveReviewsWithRemovedFiles(f.db)).toBe(1);
+    const after = await getVideoReview(deps(), f.owner.id, f.org.id, sent.review.id);
+    expect(after.status).toBe("archived");
+    expect(after.archivedReason).toBe("files_removed");
+
+    // Second pass does nothing.
+    expect(await archiveReviewsWithRemovedFiles(f.db)).toBe(0);
+  });
+
+  test("designPage generates, snaps and caches a light preview while keeping the original", async () => {
+    f = await setup();
+    const s1 = await picture("01.png");
+    const sent = await sendDesignForReview(deps(), ctx(), { pages: [s1.id], title: "Preview" });
+    const calls: number[] = [];
+    const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4]);
+    const previewDeps: VideoReviewDeps = {
+      ...deps(),
+      imagePreview: async (_bytes, { width }) => {
+        calls.push(width);
+        return { body: WEBP, contentType: "image/webp" };
+      },
+    };
+
+    // Original stays untouched when width is omitted.
+    const original = await designPage(previewDeps, f.owner.id, f.org.id, sent.review.id, 1, 1);
+    expect(original.body).toEqual(PNG);
+    expect(original.previewWidth).toBeNull();
+    expect(calls).toEqual([]);
+
+    // Requesting width 400 snaps to the 720 bucket, calls imagePreview once, and stores the derived blob.
+    const first = await designPage(previewDeps, f.owner.id, f.org.id, sent.review.id, 1, 1, { width: 400 });
+    expect(first).toEqual({ body: WEBP, contentType: "image/webp", previewWidth: 720 });
+    expect(calls).toEqual([720]);
+
+    // Second request for the same bucket hits the cached derived blob without invoking imagePreview again.
+    const second = await designPage(previewDeps, f.owner.id, f.org.id, sent.review.id, 1, 1, { width: 600 });
+    expect(second).toEqual({ body: WEBP, contentType: "image/webp", previewWidth: 720 });
+    expect(calls).toEqual([720]);
+
+    // Verify the derived blob is keyed beside the artifact version's blobKey.
+    const [ver] = await f.db
+      .select({ blobKey: schema.artifactVersions.blobKey, storageConfigId: schema.artifactVersions.storageConfigId })
+      .from(schema.artifactVersions)
+      .where(eq(schema.artifactVersions.artifactId, s1.id));
+    expect(ver?.blobKey).toBeTruthy();
+    const store = await f.artifactDeps.blobs.forConfig(f.org.id, ver?.storageConfigId ?? null);
+    const stored = await store.get(previewKey(ver?.blobKey ?? "", 720));
+    expect(stored?.body).toEqual(WEBP);
   });
 });

@@ -416,6 +416,10 @@
     "sending": "Enviando…",
     "toLatest": "Ir a los mensajes más recientes",
     "toLatestNew": "Ir a los mensajes más recientes: {{text}}",
+    "pullInfo": {
+      "agent": "Info del agente",
+      "channel": "Info del grupo"
+    },
     "stopAgent": "Detener a {{name}}",
     "offlineWait": "Se envía cuando vuelva la conexión",
     "steer": {
@@ -609,10 +613,6 @@
           "routine": "Cada lunes, cuéntame qué hiciste en la semana"
         }
       }
-    },
-    "pullInfo": {
-      "agent": "Info del agente",
-      "channel": "Info del grupo"
     }
   },
   "plus": {
@@ -990,6 +990,9 @@
       "issue_assigned_one": "Una tarea para ti",
       "issue_assigned_many": "Tareas para ti",
       "issue_assigned_other": "Tareas para ti",
+      "kanban_assigned_one": "Una tarjeta para ti",
+      "kanban_assigned_many": "Tarjetas para ti",
+      "kanban_assigned_other": "Tarjetas para ti",
       "issue_comment_one": "{{names}} comentó en una tarea",
       "issue_comment_many": "{{names}} comentaron en una tarea",
       "issue_comment_other": "{{names}} comentaron en una tarea",
@@ -1205,6 +1208,8 @@
     "soundsOn": "Sonidos en la app",
     "soundsOff": "Desactivados",
     "soundsHint": "Suaves, mientras la app está abierta. En modo silencio no suena nada.",
+    "pullInfo": "Tirar para ver la información",
+    "pullInfoHint": "En una conversación, tira hacia arriba después del último mensaje para abrir la información del agente o del grupo.",
     "soundStyle": "Estilo",
     "soundTactile": "Táctil",
     "soundSky": "Cielo",
@@ -1314,9 +1319,7 @@
       "suggested": "Sugeridas",
       "all": "Todas",
       "none": "No hay ninguna zona horaria con ese nombre"
-    },
-    "pullInfo": "Tirar para ver la información",
-    "pullInfoHint": "En una conversación, tira hacia arriba después del último mensaje para abrir la información del agente o del grupo."
+    }
   },
   "delete": {
     "intro": "No se puede deshacer.",
@@ -1452,7 +1455,8 @@
       "more_many": "+{{count}} en la cola",
       "more_other": "+{{count}} en la cola",
       "blocked": "Bloqueada",
-      "lateOn": "Atrasada desde {{date}}"
+      "lateOn": "Atrasada desde {{date}}",
+      "inReviewGroup": "En revisión ({{count}})"
     },
     "loadFailed": "No se pudieron cargar las tareas.",
     "createdBy": "creada por {{name}}",
@@ -1804,6 +1808,24 @@
     "createWhat": "Quiero un agente nuevo para {{what}}",
     "inChannel": "trabajar en el grupo #{{channel}}:  ",
     "onPlan": "pensar con el plan {{plan}}:  "
+  },
+  "agentInfo": {
+    "title": "Información",
+    "missing": "Este agente ya no está aquí.",
+    "look": "Cambiar el aspecto en el sitio web",
+    "name": "Nombre",
+    "role": "Título",
+    "rolePlaceholder": "Describe lo que hace tu agente",
+    "doesEmpty": "Aún sin instrucciones",
+    "brain": "Cerebro",
+    "aiMore": "Ajustes de la IA",
+    "knows": "Sabe",
+    "memories": "Memorias",
+    "acts": "Hace",
+    "routines": "Rutinas",
+    "usage": "Uso",
+    "rules": "Reglas",
+    "profile": "Ver perfil"
   },
   "teamNow": {
     "title": "Tu equipo ahora",
@@ -3427,12 +3449,31 @@
     "startFrom": "Empezar desde",
     "blankText": "Sin listas, desde cero",
     "templates": {
+      "sales_crm": "Embudo de ventas (CRM)",
+      "onboarding": "Incorporación de clientes",
+      "support": "Atención y soporte",
       "schedule": "Cronograma estratégico",
       "actions": "Tablero de acciones",
       "content": "Calendario de contenido",
       "blank": "En blanco"
     },
     "lists": {
+      "lead": "Prospecto",
+      "qualification": "Calificación",
+      "proposal": "Propuesta",
+      "negotiation": "Negociación",
+      "won": "Ganado",
+      "lost": "Perdido",
+      "new_client": "Cliente nuevo",
+      "kickoff": "Inicio",
+      "implementation": "Implementación",
+      "go_live": "Lanzamiento",
+      "paused": "En pausa",
+      "triage": "Clasificación",
+      "in_progress": "En curso",
+      "waiting_customer": "Esperando al cliente",
+      "resolved": "Resuelto",
+      "closed": "Cerrado",
       "week1": "Semana 1",
       "week2": "Semana 2",
       "week3": "Semana 3",
@@ -3447,6 +3488,13 @@
       "posted": "Publicado"
     },
     "labels": {
+      "inbound": "Entrante",
+      "outbound": "Saliente",
+      "vip": "VIP",
+      "blocked": "Bloqueado",
+      "bug": "Error",
+      "question": "Consulta",
+      "request": "Solicitud",
       "priority": "Prioridad",
       "meeting": "Reunión",
       "delivery": "Entrega",
@@ -3455,6 +3503,43 @@
       "reel": "Reels",
       "carousel": "Carrusel",
       "story": "Story"
+    },
+    "staleCount_one": "{{count}} detenida",
+    "staleCount_many": "{{count}} detenidas",
+    "staleCount_other": "{{count}} detenidas",
+    "wipExceeded": "Por encima del límite ({{count}}/{{limit}})",
+    "crmBadge": "CRM",
+    "privateBadge": "Restringido",
+    "archivedToast": "Tarjeta archivada",
+    "restoredToast": "Tarjeta restaurada",
+    "fields": {
+      "value": "Valor estimado",
+      "source": "Origen",
+      "next_step": "Próximo paso",
+      "temperature": "Temperatura",
+      "plan": "Plan",
+      "mrr": "MRR",
+      "target_date": "Fecha objetivo",
+      "priority": "Prioridad",
+      "channel": "Canal",
+      "sla": "Plazo de SLA"
+    },
+    "options": {
+      "whatsapp": "WhatsApp",
+      "referral": "Recomendación",
+      "website": "Sitio web",
+      "outbound": "Prospección",
+      "hot": "Caliente",
+      "warm": "Tibio",
+      "cold": "Frío",
+      "starter": "Inicial",
+      "pro": "Profesional",
+      "enterprise": "Empresarial",
+      "low": "Baja",
+      "medium": "Media",
+      "high": "Alta",
+      "email": "Correo",
+      "app": "Aplicación"
     },
     "boardOptions": "Opciones del tablero",
     "rename": "Cambiar nombre",
@@ -3533,7 +3618,12 @@
       "deleteCardTitle": "¿Eliminar “{{title}}”?",
       "deleteCardText": "Su checklist y sus comentarios se van con ella. No se puede deshacer.",
       "cardDeleted": "Tarjeta eliminada",
-      "notFound": "Esta tarjeta ya no existe."
+      "notFound": "Esta tarjeta ya no existe.",
+      "customFields": "Campos personalizados",
+      "archive": "Archivar tarjeta",
+      "restore": "Restaurar tarjeta",
+      "archivedBadge": "Archivada",
+      "staleBadge": "Detenida"
     },
     "labelsEdit": {
       "title": "Etiquetas",
@@ -3814,6 +3904,12 @@
     "new": "Nuevo",
     "settings": "Ajustes",
     "search": "Buscar",
+    "workspaces": {
+      "title": "Tus workspaces",
+      "add": "Agregar un workspace o entrar con otra cuenta",
+      "switch": "{{name}}, cambiar de workspace",
+      "otherAccount": "otra cuenta"
+    },
     "sheet": {
       "switch": "Cambiar",
       "account": "Tu cuenta",
@@ -3850,8 +3946,8 @@
       "team": "agentes y personas",
       "proposals": "ideas de los agentes",
       "kanban": "tableros y tarjetas",
-      "memory": "las notas del equipo y lo que aprendieron los agentes",
       "wiki": "lo que sabe el equipo",
+      "memory": "las notas del equipo y lo que aprendieron los agentes",
       "vault": "accesos y claves",
       "computer": "donde trabajan los agentes",
       "people": "quién está en el espacio",
@@ -3859,6 +3955,24 @@
       "review": "videos por revisar",
       "portal": "tus clientes",
       "search": "encuentra lo que sea"
+    },
+    "computer": {
+      "inControl": "Tienes el control",
+      "asked": "{{name}} pidió tu ayuda"
+    },
+    "agenda": {
+      "today": "Hoy",
+      "tomorrow": "Mañana",
+      "kind": {
+        "event": "Cita",
+        "routine": "Rutina",
+        "reminder": "Recordatorio",
+        "deadline": "Vence"
+      },
+      "events_one": "cita",
+      "events_many": "citas",
+      "events_other": "citas",
+      "nothingToday": "Nada en la agenda hoy"
     },
     "home": {
       "w": {
@@ -3927,10 +4041,31 @@
     "chat": {
       "working": "trabajando…",
       "you": "Tú",
+      "youLower": "tú",
+      "seeFirst": "Ver antes",
+      "approveAs": {
+        "publish": "Puedes publicar",
+        "send": "Puedes enviar"
+      },
+      "pick": {
+        "use": "Usar la {{n}}.ª",
+        "change": "Cambiar algo",
+        "useReply": "Puedes usar la {{n}}.ª.",
+        "saved": "Guardé las {{count}} en Archivos",
+        "savedOne": "Guardado en Archivos"
+      },
+      "planStep": "{{done}} de {{total}}",
+      "talkTo": "Habla con {{name}}",
+      "talkToAgent": "Habla con {{name}}",
+      "talkToAgent_female": "Habla con {{name}}",
       "newSession": "Nueva sesión",
       "earlierSessions": "Sesiones anteriores",
       "noEarlierSessions": "Aún no hay sesiones anteriores aquí.",
       "sessionsLoading": "Cargando las sesiones…",
+      "sessionsUnreadable": "No se pudieron leer las sesiones ahora.",
+      "openFailed": "No se pudo abrir esta conversación ahora.",
+      "openFailedHint": "Revisa la conexión y vuelve a intentarlo.",
+      "conversation": "Conversación",
       "wholeConversation": "Toda la conversación",
       "sessionFrom": "Sesión del {{day}}",
       "sessionFailed": "La sesión no cambió. Inténtalo de nuevo.",
@@ -3963,33 +4098,14 @@
       "liveVoiceWith": "Voz en vivo con {{name}}",
       "liveSince": "Voz en vivo · {{time}}",
       "shareScreen": "Mostrar tu pantalla",
+      "minimize": "Minimizar",
       "voiceOffTitle": "La voz en vivo aún no está activa",
       "voiceOffOwner": "Actívala en Ajustes › Voz, en DougBot en tu ordenador. Después habla con tus agentes en voz alta aquí.",
       "voiceOffAsk": "Pide a quien administra este espacio que active la voz en vivo.",
       "callMe": "Llámame",
       "callSomeone": "Llamar a alguien",
-      "youLower": "tú",
-      "seeFirst": "Ver antes",
-      "approveAs": {
-        "publish": "Puedes publicar",
-        "send": "Puedes enviar"
-      },
-      "pick": {
-        "use": "Usar la {{n}}.ª",
-        "change": "Cambiar algo",
-        "useReply": "Puedes usar la {{n}}.ª.",
-        "saved": "Guardé las {{count}} en Archivos",
-        "savedOne": "Guardado en Archivos"
-      },
-      "planStep": "{{done}} de {{total}}",
-      "talkTo": "Habla con {{name}}",
-      "talkToAgent": "Habla con {{name}}",
-      "talkToAgent_female": "Habla con {{name}}",
-      "sessionsUnreadable": "No se pudieron leer las sesiones ahora.",
-      "minimize": "Minimizar",
-      "openFailed": "No se pudo abrir esta conversación ahora.",
-      "openFailedHint": "Revisa la conexión y vuelve a intentarlo.",
-      "conversation": "Conversación"
+      "mainChat": "Chat principal",
+      "agentInfo": "Info del agente"
     },
     "board": {
       "subtitle": {
@@ -4058,13 +4174,14 @@
       "approvedShort": "aprobado",
       "chipAll": "Todo · {{count}}",
       "chip": {
+        "all": "Todo",
         "approve": "Aprobar",
         "connect": "Conectar",
         "spend": "Gastos",
-        "history": "Historial",
-        "all": "Todo"
+        "history": "Historial"
       },
       "noneOfKind": "Nada de este tipo te espera.",
+      "seeHistory": "Ver el historial",
       "connect": "Conectar",
       "see": "Ver",
       "schedule": "Programar",
@@ -4088,7 +4205,14 @@
       "callTitle": "Llamar a {{name}}",
       "callVoice": "Voz en vivo",
       "callPhone": "Llamada telefónica",
-      "seeHistory": "Ver el historial"
+      "brainSection": "Cerebro",
+      "knowsSection": "Sabe",
+      "doesSection": "Hace",
+      "rulesSection": "Reglas",
+      "memories": "Recuerdos",
+      "permissions": "Permisos",
+      "deleteAgent": "Eliminar",
+      "infoTitle": "Información"
     },
     "phone": {
       "title": "Llamada telefónica",
@@ -4106,6 +4230,11 @@
       "sentToDoug": "Se lo pedí a Doug. Llama cuando lo apruebes.",
       "badNumber": "Escribe el número con su prefijo de país, como +55 11 99999-8888.",
       "needPurpose": "Di para qué es la llamada.",
+      "numberNeeded": "Escribe tu número con el código del país, como +55 11 99999-8888.",
+      "noCredits": "Ahora no hay créditos para llamar. Pide a un dueño del espacio de trabajo.",
+      "tooMany": "Demasiadas llamadas seguidas. Espera un minuto y vuelve a intentarlo.",
+      "checking": "Viendo si Doug puede llamar…",
+      "unreachable": "No se pudo revisar la línea de teléfono ahora.",
       "failed": "No se pudo pedir la llamada ahora. Inténtalo de nuevo.",
       "notAllowed": "Aquí solo los propietarios y administradores del espacio piden llamadas.",
       "noLine": "Aún no hay una línea telefónica aquí.",
@@ -4128,54 +4257,7 @@
       "showTranscript": "Ver lo que se dijo",
       "hideTranscript": "Ocultar",
       "agent": "Doug",
-      "person": "Esa persona",
-      "numberNeeded": "Escribe tu número con el código del país, como +55 11 99999-8888.",
-      "noCredits": "Ahora no hay créditos para llamar. Pide a un dueño del espacio de trabajo.",
-      "tooMany": "Demasiadas llamadas seguidas. Espera un minuto y vuelve a intentarlo.",
-      "checking": "Viendo si Doug puede llamar…",
-      "unreachable": "No se pudo revisar la línea de teléfono ahora."
-    },
-    "workspaces": {
-      "title": "Tus workspaces",
-      "add": "Agregar un workspace o entrar con otra cuenta",
-      "switch": "{{name}}, cambiar de workspace",
-      "otherAccount": "otra cuenta"
-    },
-    "agenda": {
-      "today": "Hoy",
-      "tomorrow": "Mañana",
-      "kind": {
-        "event": "Cita",
-        "routine": "Rutina",
-        "reminder": "Recordatorio",
-        "deadline": "Vence"
-      },
-      "nothingToday": "Nada en la agenda hoy",
-      "events_one": "cita",
-      "events_many": "citas",
-      "events_other": "citas"
-    },
-    "computer": {
-      "inControl": "Tienes el control",
-      "asked": "{{name}} pidió tu ayuda"
+      "person": "Esa persona"
     }
-  },
-  "agentInfo": {
-    "title": "Información",
-    "missing": "Este agente ya no está aquí.",
-    "look": "Cambiar el aspecto en el sitio web",
-    "name": "Nombre",
-    "role": "Título",
-    "rolePlaceholder": "Describe lo que hace tu agente",
-    "doesEmpty": "Aún sin instrucciones",
-    "brain": "Cerebro",
-    "aiMore": "Ajustes de la IA",
-    "knows": "Sabe",
-    "memories": "Memorias",
-    "acts": "Hace",
-    "routines": "Rutinas",
-    "usage": "Uso",
-    "rules": "Reglas",
-    "profile": "Ver perfil"
   }
 }

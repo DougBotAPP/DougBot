@@ -402,6 +402,10 @@
     "sending": "Versturen…",
     "toLatest": "Naar de nieuwste berichten",
     "toLatestNew": "Naar de nieuwste berichten: {{text}}",
+    "pullInfo": {
+      "agent": "Agentinfo",
+      "channel": "Groepsinfo"
+    },
     "stopAgent": "{{name}} stoppen",
     "offlineWait": "Gaat weg zodra de verbinding terug is",
     "steer": {
@@ -594,10 +598,6 @@
           "routine": "Vertel me elke maandag wat je deze week hebt gedaan"
         }
       }
-    },
-    "pullInfo": {
-      "agent": "Agentinfo",
-      "channel": "Groepsinfo"
     }
   },
   "plus": {
@@ -956,6 +956,8 @@
       "agent_question_other": "{{names}} hebben een vraag",
       "issue_assigned_one": "Een taak voor jou",
       "issue_assigned_other": "Taken voor jou",
+      "kanban_assigned_one": "Een kaart voor jou",
+      "kanban_assigned_other": "Kaarten voor jou",
       "issue_comment_one": "{{names}} reageerde op een taak",
       "issue_comment_other": "{{names}} reageerden op een taak",
       "issue_status_one": "{{names}} heeft een taak gewijzigd",
@@ -1131,6 +1133,8 @@
     "soundsOn": "Geluiden in de app",
     "soundsOff": "Uit",
     "soundsHint": "Zacht, terwijl de app open is. In de stille modus speelt er niets.",
+    "pullInfo": "Trekken voor info",
+    "pullInfoHint": "Trek in een gesprek na het nieuwste bericht omhoog om de info van de agent of de groep te openen.",
     "soundStyle": "Stijl",
     "soundTactile": "Tastbaar",
     "soundSky": "Lucht",
@@ -1237,9 +1241,7 @@
       "suggested": "Voorgesteld",
       "all": "Alle",
       "none": "Geen tijdzone met die naam"
-    },
-    "pullInfo": "Trekken voor info",
-    "pullInfoHint": "Trek in een gesprek na het nieuwste bericht omhoog om de info van de agent of de groep te openen."
+    }
   },
   "delete": {
     "intro": "Dit kan niet ongedaan worden.",
@@ -1369,7 +1371,8 @@
       "more_one": "+{{count}} in de wachtrij",
       "more_other": "+{{count}} in de wachtrij",
       "blocked": "Geblokkeerd",
-      "lateOn": "Te laat sinds {{date}}"
+      "lateOn": "Te laat sinds {{date}}",
+      "inReviewGroup": "In beoordeling ({{count}})"
     },
     "loadFailed": "De taken konden niet worden geladen.",
     "createdBy": "aangemaakt door {{name}}",
@@ -1711,6 +1714,24 @@
     "createWhat": "Ik wil een nieuwe agent om {{what}}",
     "inChannel": "te werken in de groep #{{channel}}:  ",
     "onPlan": "te denken met het {{plan}}-abonnement:  "
+  },
+  "agentInfo": {
+    "title": "Informatie",
+    "missing": "Deze agent is er niet meer.",
+    "look": "Uiterlijk wijzigen op de website",
+    "name": "Naam",
+    "role": "Titel",
+    "rolePlaceholder": "Beschrijf wat je agent doet",
+    "doesEmpty": "Nog geen instructies",
+    "brain": "Brein",
+    "aiMore": "AI-instellingen",
+    "knows": "Weet",
+    "memories": "Herinneringen",
+    "acts": "Doet",
+    "routines": "Routines",
+    "usage": "Gebruik",
+    "rules": "Regels",
+    "profile": "Profiel bekijken"
   },
   "teamNow": {
     "title": "Je team nu",
@@ -3301,12 +3322,31 @@
     "startFrom": "Beginnen vanuit",
     "blankText": "Geen lijsten, helemaal opnieuw",
     "templates": {
+      "sales_crm": "Verkooppijplijn (CRM)",
+      "onboarding": "Klant-onboarding",
+      "support": "Klantenondersteuning",
       "schedule": "Strategische planning",
       "actions": "Actiebord",
       "content": "Contentkalender",
       "blank": "Leeg"
     },
     "lists": {
+      "lead": "Kandidaat",
+      "qualification": "Kwalificatie",
+      "proposal": "Voorstel",
+      "negotiation": "Onderhandeling",
+      "won": "Gewonnen",
+      "lost": "Verloren",
+      "new_client": "Nieuwe klant",
+      "kickoff": "Startgesprek",
+      "implementation": "Implementatie",
+      "go_live": "Livegang",
+      "paused": "Gepauzeerd",
+      "triage": "Beoordeling",
+      "in_progress": "In behandeling",
+      "waiting_customer": "Wacht op klant",
+      "resolved": "Opgelost",
+      "closed": "Gesloten",
       "week1": "Week 1",
       "week2": "Week 2",
       "week3": "Week 3",
@@ -3321,6 +3361,13 @@
       "posted": "Gepubliceerd"
     },
     "labels": {
+      "inbound": "Inkomend",
+      "outbound": "Uitgaand",
+      "vip": "VIP",
+      "blocked": "Geblokkeerd",
+      "bug": "Fout",
+      "question": "Vraag",
+      "request": "Verzoek",
       "priority": "Prioriteit",
       "meeting": "Vergadering",
       "delivery": "Oplevering",
@@ -3329,6 +3376,42 @@
       "reel": "Reels",
       "carousel": "Carrousel",
       "story": "Story"
+    },
+    "staleCount_one": "{{count}} stilstaand",
+    "staleCount_other": "{{count}} stilstaand",
+    "wipExceeded": "Boven de limiet ({{count}}/{{limit}})",
+    "crmBadge": "CRM",
+    "privateBadge": "Beperkt",
+    "archivedToast": "Kaart gearchiveerd",
+    "restoredToast": "Kaart hersteld",
+    "fields": {
+      "value": "Geschatte waarde",
+      "source": "Bron",
+      "next_step": "Volgende stap",
+      "temperature": "Temperatuur",
+      "plan": "Abonnement",
+      "mrr": "MRR",
+      "target_date": "Streefdatum",
+      "priority": "Prioriteit",
+      "channel": "Kanaal",
+      "sla": "SLA-deadline"
+    },
+    "options": {
+      "whatsapp": "WhatsApp",
+      "referral": "Verwijzing",
+      "website": "Webpagina",
+      "outbound": "Acquisitie",
+      "hot": "Heet",
+      "warm": "Lauw",
+      "cold": "Koud",
+      "starter": "Basis",
+      "pro": "Professioneel",
+      "enterprise": "Zakelijk",
+      "low": "Laag",
+      "medium": "Gemiddeld",
+      "high": "Hoog",
+      "email": "E-mail",
+      "app": "Applicatie"
     },
     "boardOptions": "Bordopties",
     "rename": "Naam wijzigen",
@@ -3406,7 +3489,12 @@
       "deleteCardTitle": "‘{{title}}’ verwijderen?",
       "deleteCardText": "De checklist en reacties gaan mee. Dit kan niet ongedaan worden gemaakt.",
       "cardDeleted": "Kaart verwijderd",
-      "notFound": "Deze kaart bestaat niet meer."
+      "notFound": "Deze kaart bestaat niet meer.",
+      "customFields": "Aangepaste velden",
+      "archive": "Kaart archiveren",
+      "restore": "Kaart herstellen",
+      "archivedBadge": "Gearchiveerd",
+      "staleBadge": "Stilstaand"
     },
     "labelsEdit": {
       "title": "Labels",
@@ -3675,6 +3763,12 @@
     "new": "Nieuw",
     "settings": "Instellingen",
     "search": "Zoeken",
+    "workspaces": {
+      "title": "Je werkruimtes",
+      "add": "Werkruimte toevoegen of inloggen met een ander account",
+      "switch": "{{name}}, werkruimte wisselen",
+      "otherAccount": "ander account"
+    },
     "sheet": {
       "switch": "Wisselen",
       "account": "Jouw account",
@@ -3711,8 +3805,8 @@
       "team": "agents en mensen",
       "proposals": "ideeën van de agents",
       "kanban": "borden en kaarten",
-      "memory": "de notities van het team en wat de agenten leerden",
       "wiki": "wat het team weet",
+      "memory": "de notities van het team en wat de agenten leerden",
       "vault": "logins en sleutels",
       "computer": "waar agents werken",
       "people": "wie er in de werkruimte zit",
@@ -3720,6 +3814,23 @@
       "review": "video's om te bekijken",
       "portal": "jouw klanten",
       "search": "vind alles"
+    },
+    "computer": {
+      "inControl": "Jij hebt de controle",
+      "asked": "{{name}} vroeg om je hulp"
+    },
+    "agenda": {
+      "today": "Vandaag",
+      "tomorrow": "Morgen",
+      "kind": {
+        "event": "Afspraak",
+        "routine": "Routine",
+        "reminder": "Herinnering",
+        "deadline": "Deadline"
+      },
+      "events_one": "afspraak",
+      "events_other": "afspraken",
+      "nothingToday": "Niets op de agenda vandaag"
     },
     "home": {
       "w": {
@@ -3786,10 +3897,31 @@
     "chat": {
       "working": "aan het werk…",
       "you": "Jij",
+      "youLower": "jij",
+      "seeFirst": "Eerst bekijken",
+      "approveAs": {
+        "publish": "Mag geplaatst worden",
+        "send": "Mag verstuurd worden"
+      },
+      "pick": {
+        "use": "Nr. {{n}} gebruiken",
+        "change": "Iets aanpassen",
+        "useReply": "Gebruik nr. {{n}}.",
+        "saved": "Alle {{count}} opgeslagen in Bestanden",
+        "savedOne": "Opgeslagen in Bestanden"
+      },
+      "planStep": "{{done}} van {{total}}",
+      "talkTo": "Praat met {{name}}",
+      "talkToAgent": "Praat met {{name}}",
+      "talkToAgent_female": "Praat met {{name}}",
       "newSession": "Nieuwe sessie",
       "earlierSessions": "Eerdere sessies",
       "noEarlierSessions": "Hier zijn nog geen eerdere sessies.",
       "sessionsLoading": "Sessies laden…",
+      "sessionsUnreadable": "De sessies konden nu niet worden gelezen.",
+      "openFailed": "Dit gesprek kon nu niet worden geopend.",
+      "openFailedHint": "Controleer de verbinding en probeer het opnieuw.",
+      "conversation": "Gesprek",
       "wholeConversation": "Het hele gesprek",
       "sessionFrom": "Sessie van {{day}}",
       "sessionFailed": "De sessie is niet gewijzigd. Probeer het opnieuw.",
@@ -3821,33 +3953,14 @@
       "liveVoiceWith": "Live stem met {{name}}",
       "liveSince": "Live stem · {{time}}",
       "shareScreen": "Je scherm tonen",
+      "minimize": "Minimaliseren",
       "voiceOffTitle": "Live stem staat nog niet aan",
       "voiceOffOwner": "Zet het aan in Instellingen › Stem, in DougBot op je computer. Daarna praat je hier hardop met je agents.",
       "voiceOffAsk": "Vraag wie deze werkruimte beheert om live stem aan te zetten.",
       "callMe": "Bel mij",
       "callSomeone": "Bel iemand",
-      "youLower": "jij",
-      "seeFirst": "Eerst bekijken",
-      "approveAs": {
-        "publish": "Mag geplaatst worden",
-        "send": "Mag verstuurd worden"
-      },
-      "pick": {
-        "use": "Nr. {{n}} gebruiken",
-        "change": "Iets aanpassen",
-        "useReply": "Gebruik nr. {{n}}.",
-        "saved": "Alle {{count}} opgeslagen in Bestanden",
-        "savedOne": "Opgeslagen in Bestanden"
-      },
-      "planStep": "{{done}} van {{total}}",
-      "talkTo": "Praat met {{name}}",
-      "talkToAgent": "Praat met {{name}}",
-      "talkToAgent_female": "Praat met {{name}}",
-      "sessionsUnreadable": "De sessies konden nu niet worden gelezen.",
-      "minimize": "Minimaliseren",
-      "openFailed": "Dit gesprek kon nu niet worden geopend.",
-      "openFailedHint": "Controleer de verbinding en probeer het opnieuw.",
-      "conversation": "Gesprek"
+      "mainChat": "Hoofdchat",
+      "agentInfo": "Agentinfo"
     },
     "board": {
       "subtitle": {
@@ -3914,13 +4027,14 @@
       "approvedShort": "goedgekeurd",
       "chipAll": "Alles · {{count}}",
       "chip": {
+        "all": "Alles",
         "approve": "Goedkeuren",
         "connect": "Koppelen",
         "spend": "Uitgaven",
-        "history": "Geschiedenis",
-        "all": "Alles"
+        "history": "Geschiedenis"
       },
       "noneOfKind": "Niets van dit soort wacht op jou.",
+      "seeHistory": "Geschiedenis bekijken",
       "connect": "Koppelen",
       "see": "Bekijken",
       "schedule": "Inplannen",
@@ -3942,7 +4056,14 @@
       "callTitle": "Bel {{name}}",
       "callVoice": "Live stem",
       "callPhone": "Telefoongesprek",
-      "seeHistory": "Geschiedenis bekijken"
+      "brainSection": "Brein",
+      "knowsSection": "Weet",
+      "doesSection": "Doet",
+      "rulesSection": "Regels",
+      "memories": "Herinneringen",
+      "permissions": "Rechten",
+      "deleteAgent": "Verwijderen",
+      "infoTitle": "Informatie"
     },
     "phone": {
       "title": "Telefoongesprek",
@@ -3960,6 +4081,11 @@
       "sentToDoug": "Doug gevraagd. Hij belt zodra je goedkeurt.",
       "badNumber": "Schrijf het nummer met landcode, zoals +55 11 99999-8888.",
       "needPurpose": "Zeg waarvoor het gesprek is.",
+      "numberNeeded": "Schrijf je nummer met landcode, zoals +55 11 99999-8888.",
+      "noCredits": "Er zijn nu geen credits om te bellen. Vraag een eigenaar van de workspace.",
+      "tooMany": "Te veel oproepen achter elkaar. Wacht een minuut en probeer het opnieuw.",
+      "checking": "Even kijken of Doug kan bellen…",
+      "unreachable": "De telefoonlijn kon nu niet worden gecontroleerd.",
       "failed": "Het gesprek kon nu niet worden aangevraagd. Probeer het opnieuw.",
       "notAllowed": "Alleen eigenaren en beheerders van de werkruimte vragen hier gesprekken aan.",
       "noLine": "Er is hier nog geen telefoonlijn.",
@@ -3982,53 +4108,7 @@
       "showTranscript": "Bekijk wat er gezegd is",
       "hideTranscript": "Verbergen",
       "agent": "Doug",
-      "person": "Zij",
-      "numberNeeded": "Schrijf je nummer met landcode, zoals +55 11 99999-8888.",
-      "noCredits": "Er zijn nu geen credits om te bellen. Vraag een eigenaar van de workspace.",
-      "tooMany": "Te veel oproepen achter elkaar. Wacht een minuut en probeer het opnieuw.",
-      "checking": "Even kijken of Doug kan bellen…",
-      "unreachable": "De telefoonlijn kon nu niet worden gecontroleerd."
-    },
-    "workspaces": {
-      "title": "Je werkruimtes",
-      "add": "Werkruimte toevoegen of inloggen met een ander account",
-      "switch": "{{name}}, werkruimte wisselen",
-      "otherAccount": "ander account"
-    },
-    "agenda": {
-      "today": "Vandaag",
-      "tomorrow": "Morgen",
-      "kind": {
-        "event": "Afspraak",
-        "routine": "Routine",
-        "reminder": "Herinnering",
-        "deadline": "Deadline"
-      },
-      "nothingToday": "Niets op de agenda vandaag",
-      "events_one": "afspraak",
-      "events_other": "afspraken"
-    },
-    "computer": {
-      "inControl": "Jij hebt de controle",
-      "asked": "{{name}} vroeg om je hulp"
+      "person": "Zij"
     }
-  },
-  "agentInfo": {
-    "title": "Informatie",
-    "missing": "Deze agent is er niet meer.",
-    "look": "Uiterlijk wijzigen op de website",
-    "name": "Naam",
-    "role": "Titel",
-    "rolePlaceholder": "Beschrijf wat je agent doet",
-    "doesEmpty": "Nog geen instructies",
-    "brain": "Brein",
-    "aiMore": "AI-instellingen",
-    "knows": "Weet",
-    "memories": "Herinneringen",
-    "acts": "Doet",
-    "routines": "Routines",
-    "usage": "Gebruik",
-    "rules": "Regels",
-    "profile": "Profiel bekijken"
   }
 }

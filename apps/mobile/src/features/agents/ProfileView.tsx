@@ -1,3 +1,4 @@
+import type { BotKitState } from "@dougbot/client/lib/bot-state";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, ScrollView, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
@@ -10,7 +11,6 @@ import { AgentAvatar, type AgentMode, Button, Icon, type IconName, useTheme } fr
 import { GlassCard } from "@/ui/GlassCard";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassInk } from "@/ui/glass-look";
-import { DougFace } from "@/ui/motion/DougFace";
 import { PressScale } from "@/ui/PressScale";
 import { SCREEN_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
@@ -27,6 +27,7 @@ import { useColors } from "../shared/hooks";
 export interface ProfileFace {
   look: AgentLookInput;
   mode: AgentMode;
+  estado?: BotKitState | undefined;
   expression?: "happy";
 }
 
@@ -95,6 +96,25 @@ export interface ProfileViewProps {
   onConnectApps?: () => void;
   /** "Como trabalha": its approvals, its AI, what it knows, each opening its own screen. */
   how?: ProfileHow[];
+  /** Grouped glass menus for the organized profile layout. */
+  menu?: ProfileMenuSection[];
+}
+
+export interface ProfileMenuRow {
+  key: string;
+  icon: IconName;
+  label: string;
+  sub?: string;
+  value?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  onPress?: () => void;
+}
+
+export interface ProfileMenuSection {
+  key: string;
+  label?: string;
+  rows: ProfileMenuRow[];
 }
 
 export interface ProfileApp {
@@ -158,18 +178,15 @@ export function ProfileView(p: ProfileViewProps) {
         </View>
         <View style={styles.prof}>
           <View style={styles.face}>
-            {p.doug ? (
-              <DougFace size={FACE} face="idle" />
-            ) : (
-              <AgentAvatar
-                agent={p.face.look}
-                size={FACE}
-                mode={p.face.mode}
-                name={p.name}
-                radius={26}
-                {...(p.face.expression ? { expression: p.face.expression } : {})}
-              />
-            )}
+            <AgentAvatar
+              agent={p.doug ? { ...p.face.look, builtin: "right_hand" } : p.face.look}
+              size={FACE}
+              mode={p.face.mode}
+              estado={p.face.estado}
+              name={p.name}
+              radius={26}
+              {...(p.face.expression ? { expression: p.face.expression } : {})}
+            />
           </View>
           <RNText
             accessibilityRole="header"
@@ -209,7 +226,36 @@ export function ProfileView(p: ProfileViewProps) {
           ) : null}
         </View>
         <View style={styles.sections}>
-          {p.apps ? (
+          {p.note}
+          {p.menu
+            ? p.menu
+                .filter((s) => s.rows.length > 0)
+                .map((s) => (
+                  <View key={s.key} style={styles.menuGroup}>
+                    {s.label ? (
+                      <RNText accessibilityRole="header" style={[styles.menuLabel, { color: ink.ink3 }]}>
+                        {s.label}
+                      </RNText>
+                    ) : null}
+                    <GlassMenu>
+                      {s.rows.map((r) => (
+                        <GlassMenuRow
+                          key={r.key}
+                          strong
+                          icon={r.icon}
+                          label={r.label}
+                          {...(r.sub ? { sub: r.sub } : {})}
+                          {...(r.value ? { value: r.value } : {})}
+                          {...(r.danger ? { danger: true } : {})}
+                          {...(r.disabled ? { disabled: true } : {})}
+                          {...(r.onPress ? { onPress: r.onPress } : {})}
+                        />
+                      ))}
+                    </GlassMenu>
+                  </View>
+                ))
+            : null}
+          {!p.menu && p.apps ? (
             <>
               <RNText accessibilityRole="header" style={[styles.lbl, { color: ink.ink3 }]}>
                 {t("mobile.vidro.places.canUse")}
@@ -239,7 +285,7 @@ export function ProfileView(p: ProfileViewProps) {
               )}
             </>
           ) : null}
-          {p.how && p.how.length > 0 ? (
+          {!p.menu && p.how && p.how.length > 0 ? (
             <>
               <RNText accessibilityRole="header" style={[styles.lbl, { color: ink.ink3 }]}>
                 {t("mobile.vidro.places.howItWorks")}
@@ -350,7 +396,6 @@ function Rest({ p, simple }: { p: ProfileViewProps; simple: boolean }) {
           ) : null}
         </GlassCard>
       ) : null}
-      {p.note}
 
       <RNText accessibilityRole="header" style={[styles.section, { color: c.ink }]}>
         {t("common.today")}
@@ -491,6 +536,14 @@ const styles = StyleSheet.create({
   // Conversar and Ligar under the name, 8 apart.
   head: { flexDirection: "row", gap: 8, marginTop: 14 },
   sections: { paddingHorizontal: 16, gap: 10, paddingTop: 8 },
+  menuGroup: { gap: 8 },
+  menuLabel: {
+    fontFamily: DB_FONTES.texto500,
+    fontSize: 13,
+    lineHeight: 18,
+    paddingHorizontal: 6,
+    paddingTop: 6,
+  },
   lbl: {
     fontFamily: DB_FONTES.texto500,
     fontSize: 10.5,

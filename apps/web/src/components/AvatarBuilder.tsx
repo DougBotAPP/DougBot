@@ -15,6 +15,7 @@ import {
   type PersonField,
   PersonPortrait,
   type PersonRecipe,
+  PIXEL_ART,
   personSwatchOf,
   randomPerson,
   recipeOfUrl,
@@ -203,6 +204,7 @@ export function AvatarChoiceDialog({
  */
 export function ChangeAvatarDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [next, setNext] = useState<"build" | "photo" | null>(null);
+  if (!PIXEL_ART) return <ProfilePhotoDialog open={open} onClose={onClose} />;
   const go = (to: "build" | "photo") => {
     onClose();
     setNext(to);

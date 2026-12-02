@@ -10,6 +10,7 @@ import { hrefForPush, notificationWebPath, pushAsNotification } from "@/features
 import { openWebPath } from "@/features/links/open-web";
 import { watchLiveActivities } from "@/features/live-activity";
 import { isBlockPress } from "@/features/push/actions";
+import { sweepStalePushes } from "@/features/push/stale";
 import { openWorkspace } from "@/features/server";
 import { pushOpens } from "@/lib/org-choice";
 import {
@@ -25,6 +26,7 @@ import { readPushData } from "@/lib/push-payload";
 import { placeAccounts, placeKey, signedInServers } from "@/lib/server";
 import { pushPlace } from "@/lib/server-choice";
 import { readValueSync, STORED, writeValue } from "@/lib/storage";
+import { webPathOpensHere } from "@/lib/store";
 import { router } from "@/ui/navigation";
 import { useOrgMaybe } from "./org";
 
@@ -102,6 +104,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
       setPermission(now);
       setTurnedOff(off);
       if (now === "granted" && was !== "granted" && !off) await registerForPush({ ask: false, locale });
+      if (now === "granted") void sweepStalePushes(apiRef.current);
       was = now;
     };
     void check();
@@ -187,8 +190,9 @@ export function PushProvider({ children }: { children: ReactNode }) {
           : Promise.resolve(undefined);
       void ai.then((status) => {
         const href = hrefForPush(data, status);
-        // No screen of its own in the app (the workspace's billing hold): its page on the web, in the in-app browser.
-        const web = href || !orgId ? null : notificationWebPath(pushAsNotification(data), orgId);
+        // Only external billing off iOS (`store-rules.ts`) or operator-only `company_request` opens on the web.
+        const rawWeb = href || !orgId ? null : notificationWebPath(pushAsNotification(data), orgId);
+        const web = rawWeb && webPathOpensHere(rawWeb) ? rawWeb : null;
         setTimeout(() => (web ? openWebPath(web) : router.push(href ?? "/activity")), 0);
       });
     };

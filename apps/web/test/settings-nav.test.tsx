@@ -404,4 +404,34 @@ describe("the sections' strip on a phone", () => {
     expect(asked.at(-1)).toBe("instant");
     expect(middle()).toBe(195);
   });
+
+  test("the strip tracks horizontal scroll overflow with data-sides and CSS defines edge fades without pixelated charts", async () => {
+    await go("settings/storage");
+    const strip = document.querySelector(".settings__groups") as HTMLElement;
+    let left = 0;
+    Object.defineProperties(strip, {
+      clientWidth: { configurable: true, get: () => 390 },
+      scrollWidth: { configurable: true, get: () => 800 },
+      scrollLeft: { configurable: true, get: () => left, set: (v: number) => (left = v) },
+    });
+    const scroll = () =>
+      act(async () => {
+        fireEvent.scroll(strip);
+      });
+    await scroll();
+    expect(strip.getAttribute("data-sides")).toBe("end");
+    left = 120;
+    await scroll();
+    expect(strip.getAttribute("data-sides")).toBe("both");
+    left = 410;
+    await scroll();
+    expect(strip.getAttribute("data-sides")).toBe("start");
+
+    const css = await Bun.file(new URL("../src/layout.css", import.meta.url).pathname).text();
+    expect(css).not.toContain("image-rendering: pixelated");
+    expect(css).toContain('.settings__groups[data-sides="end"]');
+    expect(css).toContain('.settings__groups[data-sides="start"]');
+    expect(css).toContain('.settings__groups[data-sides="both"]');
+    expect(css).toContain("mask-image:");
+  });
 });

@@ -1,5 +1,13 @@
-import { useAgentBrain, useAiStatus, useMemory, useModels, useUpdateAgent } from "@dougbot/client";
-import { approvalsLevelOf } from "@dougbot/client/lib/approvals-level";
+import {
+  useAgentAccess,
+  useAgentBrain,
+  useAgentSkills,
+  useAiStatus,
+  useMemory,
+  useModels,
+  useRoutines,
+  useUpdateAgent,
+} from "@dougbot/client";
 import { canEditAudience, editsAgent, managesAgent, seesDetails } from "@dougbot/client/lib/audience";
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -8,6 +16,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAgentLiveBotState } from "@/agent/bot-live-state";
 import { useOrg } from "@/providers/org";
 import {
   AgentAvatar,
@@ -31,9 +40,10 @@ import { successHaptic } from "../shared/parts";
 import { agentTasksHref } from "../task-manager/logic";
 import { openAgentUsage } from "../usage/UsageScreen";
 import { openAgentEditors, useEditorsSummary } from "./AgentEditorsScreen";
-import { openAgentSettings, useOpenAgentSite } from "./elsewhere";
-import { openAgentAccess, openAgentInstructions } from "./InstructionsScreen";
-import { aiValue } from "./logic";
+import { openAgentLook } from "./AgentLookScreen";
+import { openAgentPermissions, openAgentSettings, openAgentSkills, useRemoveAgent } from "./elsewhere";
+import { openAgentInstructions } from "./InstructionsScreen";
+import { agentRoutinesCount, aiValue, enabledSkillsCount, permissionsSummary } from "./logic";
 
 /** Opens an agent's "Informações" sheet (pulling its conversation past the end, `EndPull.tsx`). */
 export const openAgentInfo = (agentId: string) =>
@@ -70,9 +80,13 @@ export function AgentInfoSheet({ id }: { id: string }) {
   const models = useModels().data?.models;
   const aiStatus = useAiStatus(orgId).data;
   const brain = useAgentBrain(orgId, id, picksAi && !rightHand).data;
+  const access = useAgentAccess(orgId, id, details && manages);
+  const skills = useAgentSkills(orgId, id, details && !rightHand);
+  const routines = useRoutines(orgId);
   const memory = useMemory(orgId, id);
   const editorsLine = useEditorsSummary();
-  const openSite = useOpenAgentSite();
+  const liveEstado = useAgentLiveBotState(id);
+  const { removing, chooseRemove } = useRemoveAgent(id, agent?.name ?? "", () => {});
 
   if (!agent)
     return (
@@ -82,6 +96,9 @@ export function AgentInfoSheet({ id }: { id: string }) {
     );
 
   const known = memory.data?.length;
+  const perms = permissionsSummary(access.data);
+  const enabledSkills = enabledSkillsCount(skills.data);
+  const routinesCount = agentRoutinesCount(routines.data, id);
   const ai = aiValue(
     t,
     exactAi(agent, {
@@ -104,11 +121,16 @@ export function AgentInfoSheet({ id }: { id: string }) {
         {t("mobile.agentInfo.title")}
       </Text>
       <View style={styles.face}>
-        <AgentAvatar agent={agentLook(agent)} size={88} name={agent.name} />
-        {edits ? (
-          // The phone draws no face editor: the look is changed on its page on the website.
+        <AgentAvatar agent={agentLook(agent)} size={88} estado={liveEstado ?? undefined} name={agent.name} />
+        {edits || (rightHand && manages) ? (
           <View style={styles.pencil}>
-            <IconButton icon="pen" plate small label={t("mobile.agentInfo.look")} onPress={() => openSite(id)} />
+            <IconButton
+              icon="pen"
+              plate
+              small
+              label={t("look.change")}
+              onPress={() => leaveFor(() => openAgentLook(id))}
+            />
           </View>
         ) : null}
       </View>
@@ -138,12 +160,12 @@ export function AgentInfoSheet({ id }: { id: string }) {
 
       {details ? (
         <>
-          <GroupedHeader>{t("mobile.agentInfo.brain")}</GroupedHeader>
+          <GroupedHeader>{t("mobile.vidro.places.brainSection")}</GroupedHeader>
           <GroupedList>
             <GroupedRow
-              icon="brain"
-              label={t("agentFront.ai")}
-              {...(ai ? { value: ai } : {})}
+              icon="cpu"
+              label={t("agentPage.fields.model")}
+              {...(ai ? { sub: ai } : {})}
               {...(picksAi ? { chevron: true, onPress: () => leaveFor(() => openChangeAi(id)) } : {})}
             />
             {picksAi && !rightHand ? (
@@ -156,18 +178,31 @@ export function AgentInfoSheet({ id }: { id: string }) {
             ) : null}
           </GroupedList>
 
-          <GroupedHeader>{t("mobile.agentInfo.knows")}</GroupedHeader>
+          <GroupedHeader>{t("mobile.vidro.places.knowsSection")}</GroupedHeader>
           <GroupedList>
             <GroupedRow
-              icon="bulb"
-              label={t("mobile.agentInfo.memories")}
+              icon="book"
+              label={t("mobile.vidro.places.memories")}
               {...(known !== undefined ? { value: t("mobile.vidro.places.things", { count: known }) } : {})}
               chevron
               onPress={() => leaveFor(() => router.push(`/memory?agent=${id}`))}
             />
+            <GroupedRow
+              icon="puzzle"
+              label={t("agentPage.fields.skills")}
+              {...(enabledSkills > 0 ? { value: String(enabledSkills) } : {})}
+              chevron
+              onPress={() => leaveFor(() => openAgentSkills(id))}
+            />
+            <GroupedRow
+              icon="drive"
+              label={t("agentPage.tabs.files")}
+              chevron
+              onPress={() => leaveFor(() => router.push({ pathname: "/drive", params: { agent: id } }))}
+            />
           </GroupedList>
 
-          <GroupedHeader>{t("mobile.agentInfo.acts")}</GroupedHeader>
+          <GroupedHeader>{t("mobile.vidro.places.doesSection")}</GroupedHeader>
           <GroupedList>
             <GroupedRow
               icon="issue"
@@ -176,14 +211,15 @@ export function AgentInfoSheet({ id }: { id: string }) {
               onPress={() => leaveFor(() => router.push(agentTasksHref(id, null)))}
             />
             <GroupedRow
-              icon="repeat"
-              label={t("mobile.agentInfo.routines")}
+              icon="calendar"
+              label={t("routines.title")}
+              {...(routinesCount > 0 ? { value: String(routinesCount) } : {})}
               chevron
-              onPress={() => leaveFor(() => router.push("/routines"))}
+              onPress={() => leaveFor(() => router.push({ pathname: "/routines", params: { agent: id } }))}
             />
             <GroupedRow
-              icon="chart"
-              label={t("mobile.agentInfo.usage")}
+              icon="gauge"
+              label={t("agentPage.tabs.usage")}
               chevron
               onPress={() => leaveFor(() => openAgentUsage(id))}
             />
@@ -191,23 +227,17 @@ export function AgentInfoSheet({ id }: { id: string }) {
         </>
       ) : null}
 
-      <GroupedHeader>{t("mobile.agentInfo.rules")}</GroupedHeader>
+      <GroupedHeader>{t("mobile.vidro.places.rulesSection")}</GroupedHeader>
       <GroupedList>
         {details && manages ? (
           <GroupedRow
-            icon="plug"
-            label={t("mobile.agentLite.uses")}
+            icon="shield"
+            label={t("mobile.vidro.places.permissions")}
+            {...(perms.total > 0 ? { value: String(perms.total) } : {})}
             chevron
-            onPress={() => leaveFor(() => openAgentAccess(id))}
+            onPress={() => leaveFor(() => openAgentPermissions(id))}
           />
         ) : null}
-        <GroupedRow
-          icon="check"
-          label={t("mobile.vidro.places.asksOk")}
-          value={t(`approvalsLevel.${approvalsLevelOf(agent)}.title`)}
-          chevron
-          onPress={settings}
-        />
         {details && !rightHand ? (
           <GroupedRow
             icon="pen"
@@ -229,6 +259,18 @@ export function AgentInfoSheet({ id }: { id: string }) {
           onPress={() => leaveFor(() => router.push(`/agent/${id}`))}
         />
       </GroupedList>
+
+      {!rightHand && managesAgent(agent) ? (
+        <GroupedList>
+          <GroupedRow
+            icon="trash"
+            label={t("mobile.vidro.places.deleteAgent")}
+            danger
+            disabled={removing}
+            onPress={() => leaveFor(chooseRemove)}
+          />
+        </GroupedList>
+      ) : null}
     </ScrollView>
   );
 }

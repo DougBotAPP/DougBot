@@ -1,9 +1,9 @@
 import { memo, type ReactNode } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
-import { haptics, Text, useTheme } from "@/ui";
+import { haptics, Icon, Text, useTheme } from "@/ui";
 import { glassInk } from "@/ui/glass-look";
-import { chatTitleWidth, TITLE_LEAD } from "./title-room";
+import { chatTitleWidth, chatTitleWidthLeft, TITLE_LEAD } from "./title-room";
 
 /** The gap between the face and the words. */
 const GAP = 8;
@@ -16,20 +16,21 @@ const WORDS_MAX_SCALE = BAR / (TITLE_LINE + STATUS_LINE);
 
 /**
  * A conversation's title in the native bar's title slot (docs/adr/doug-0070-native-chrome.md): the face, the name in
- * Manrope and one quiet line in green under it. It is still: no measuring, no springs, no breathing. While an agent
- * works the line says so with three dots before it, and its face keeps the lime ring. A tap opens who or where it is;
- * a hold (`onHold`) opens the conversation switcher.
+ * Manrope and one quiet line in green under it. While an agent works, its live face beside it says it (no three dots
+ * before the words, docs/adr/doug-0083-bot-alive.md), and its face keeps the lime ring. A tap opens who or where it
+ * is; a hold (`onHold`) opens the conversation switcher.
  */
 export const ChatTitle = memo(function ChatTitle({
   lead,
   title,
   subtitle,
-  working = false,
+  working: _working = false,
   onPress,
   onHold,
   label,
   holdHint,
   buttons = 0,
+  chevron = false,
 }: {
   lead?: ReactNode;
   title: string;
@@ -43,10 +44,14 @@ export const ChatTitle = memo(function ChatTitle({
   holdHint?: string;
   /** The bar buttons on the right, for the room the title keeps clear of them. */
   buttons?: number;
+  /** Shows a subtle downward chevron beside the title when tapping opens a contextual menu. */
+  chevron?: boolean;
 }) {
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const { width } = useWindowDimensions();
+  const maxW = Platform.OS === "ios" ? chatTitleWidth(width, buttons) : chatTitleWidthLeft(width, buttons);
+  const showChevron = chevron && maxW >= 120;
   return (
     <Pressable
       onPress={onPress}
@@ -64,21 +69,23 @@ export const ChatTitle = memo(function ChatTitle({
       accessibilityLabel={label}
       accessibilityHint={holdHint}
       hitSlop={6}
-      style={({ pressed }) => [styles.row, { maxWidth: chatTitleWidth(width, buttons) }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, { maxWidth: maxW }, pressed && styles.pressed]}
     >
       {lead ? <View style={styles.lead}>{lead}</View> : null}
       <View style={styles.words} importantForAccessibility="no-hide-descendants">
-        <Text
-          variant="callout"
-          numberOfLines={1}
-          maxFontSizeMultiplier={WORDS_MAX_SCALE}
-          style={[styles.title, { color: ink.ink }]}
-        >
-          {title}
-        </Text>
+        <View style={styles.titleRow}>
+          <Text
+            variant="callout"
+            numberOfLines={1}
+            maxFontSizeMultiplier={WORDS_MAX_SCALE}
+            style={[styles.title, { color: ink.ink }]}
+          >
+            {title}
+          </Text>
+          {showChevron ? <Icon name="down" size={11} color={ink.ink3} /> : null}
+        </View>
         {subtitle ? (
           <View style={styles.lineRow}>
-            {working ? <WorkDots color={ink.green} /> : null}
             <Text
               variant="caption"
               numberOfLines={1}
@@ -110,8 +117,15 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   lead: { width: TITLE_LEAD, alignItems: "center", justifyContent: "center" },
   words: { flexShrink: 1, minWidth: 0 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 3, minWidth: 0 },
   // The name in Manrope (DougBot's names and titles).
-  title: { fontFamily: DB_FONTES.titulo800, fontWeight: "800", lineHeight: TITLE_LINE, letterSpacing: -0.3 },
+  title: {
+    fontFamily: DB_FONTES.titulo800,
+    fontWeight: "800",
+    lineHeight: TITLE_LINE,
+    letterSpacing: -0.3,
+    flexShrink: 1,
+  },
   lineRow: { flexDirection: "row", alignItems: "center", minWidth: 0 },
   line: { flexShrink: 1, lineHeight: STATUS_LINE },
   dots: { flexDirection: "row", gap: 3, width: 18, marginRight: 6, alignItems: "center" },

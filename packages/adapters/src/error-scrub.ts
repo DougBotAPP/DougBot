@@ -1,7 +1,16 @@
 import type { Breadcrumb, Event } from "@sentry/core";
 import { redactCommon } from "./redact";
 
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+/** The breadcrumb shape a report takes (Sentry's), re-exported so the apps need no dependency on the SDK for it. */
+export type { Breadcrumb };
+
+/**
+ * An address, and not too little of it. The last label must be two letters or more (or a long new one): without that,
+ * the mask took the local name, the domain and the sentence's last word together (`ana@ex.co.então` matched nothing,
+ * and `ana@ex.co?` was read as `ana@ex.co` — the address went out whole). `g` only: a `\b` here would make it miss an
+ * address that follows a comma.
+ */
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?![\w-])/gi;
 const JWT = /\beyJ[\w-]{6,}\.[\w-]{6,}\.[\w-]*/g;
 const IPV4 = /\b\d{1,3}(?:\.\d{1,3}){3}\b/g;
 /** What may be an IPv6 address (`isIPv6` decides), compressed (`2001:db8::1`) and with a zone (`fe80::1%en0`). */
@@ -64,6 +73,18 @@ export function urlPattern(url: string): string {
 
 /** A breadcrumb's data a report keeps: where a request or a navigation went and how it ended, never what it carried. */
 const CRUMB_DATA = ["method", "status_code", "url", "from", "to"] as const;
+/**
+ * What a person did, kept beside the above (the phone app's trail, ADR 0104 addendum of 2026-11-29): the route as a
+ * pattern, the screen part that broke, and the action they took — a kind of thing, never words they typed. Scrubbed
+ * as everything else is, so no address, name or token survives in one.
+ */
+const NAMED_CRUMB_DATA = ["screen", "component", "action"] as const;
+
+/** A breadcrumb's name-like fields, scrubbed: the route has its ids as `:id`, the others lose what people wrote. */
+function scrubbedName(key: (typeof NAMED_CRUMB_DATA)[number], value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  return key === "screen" ? scrubText(pathPattern(value.split(/[?#]/)[0] ?? "")) : scrubText(value);
+}
 
 /** Console lines may hold anything, so they never go; a click keeps its element, not its labels. */
 export function scrubBreadcrumb(crumb: Breadcrumb): Breadcrumb | null {
@@ -74,8 +95,17 @@ export function scrubBreadcrumb(crumb: Breadcrumb): Breadcrumb | null {
     if (value === undefined) continue;
     data[key] = typeof value === "string" && key !== "method" ? urlPattern(value) : value;
   }
-  let message = crumb.message === undefined ? undefined : scrubText(crumb.message);
-  if (message && crumb.category?.startsWith("ui.")) message = message.replace(/\[[^\]]*\]/g, "");
+  for (const key of NAMED_CRUMB_DATA) {
+    const value = crumb.data?.[key];
+    // Only the plain ones: an object or a number here is something someone forgot to make a string of, never sent.
+    if (typeof value !== "string" || value === "") continue;
+    data[key] = scrubbedName(key, value);
+  }
+  let message = crumb.message;
+  // A click's element is kept, its labels are not (`button.send[aria-label="Ana Souza"]`): the brackets go before the
+  // masquerade, never after it, or `[email]` and `[token]` — the masks themselves — would be taken out with them.
+  if (message !== undefined && crumb.category?.startsWith("ui.")) message = message.replace(/\[[^\]]*\]/g, "");
+  if (message !== undefined) message = scrubText(message);
   return { ...crumb, message, data };
 }
 

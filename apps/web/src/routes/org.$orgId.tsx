@@ -3,15 +3,15 @@ import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
 import { usePageTextSize } from "@/chat/look";
 import { AiLimitNotices } from "@/components/AiLimitNotices";
 import { useFollowPickedAgent } from "@/components/AppIconPicker";
+import { JevCourtesyBanner } from "@/components/ai/JevCourtesyBanner";
 import { Arrival } from "@/components/arrival/Arrival";
 import { FeedbackHost } from "@/components/arrival/FeedbackDialog";
 import { ArtifactViewerProvider } from "@/components/artifacts/ArtifactViewer";
-import { CommandMenu } from "@/components/CommandMenu";
 import { ConnectAiProvider } from "@/components/ConnectAi";
 import { ComputerDialogProvider } from "@/components/computer/ComputerDialog";
 import { MenuBarActions } from "@/components/DesktopMenus";
@@ -35,9 +35,9 @@ import { PlacesTabBar } from "@/components/Places";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
 import { ServerOutdatedBanner } from "@/components/ServerOutdated";
 import { ghostOnScreen, ShellGhost } from "@/components/ShellGhost";
-import { Sidebar } from "@/components/Sidebar";
 import { SidebarResizer } from "@/components/SidebarResizer";
 import { DeletingBanner, HoldBanner, SuspendedScreen, UpdatingBanner } from "@/components/Standing";
+import { isPaletteShortcut } from "@/components/shell-events";
 import { useWebPushClear, useWebPushRefresh } from "@/components/WebPush";
 import { ComputerSetupNotice } from "@/components/WorkspaceComputer";
 import { HeaderSearchProvider } from "@/hooks/useWorkspaceSearch";
@@ -54,11 +54,43 @@ const LIVE_FILE_PATH = /\/drive\/[^/]+\/?$/;
 /** That page presenting (`?present`): the slide takes the window, the sidebar steps aside (ADR 0196 §9). */
 const PRESENTING = /[?&]present=(true|1)(&|$)/;
 
+const LazySidebar = lazy(() => import("@/components/Sidebar").then((m) => ({ default: m.Sidebar })));
+const LazyCommandMenu = lazy(() => import("@/components/CommandMenu").then((m) => ({ default: m.CommandMenu })));
+
+/** Mounts the ⌘K palette bundle only after the shortcut or palette event fires. */
+function PaletteHost() {
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (loaded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isPaletteShortcut(e)) return;
+      e.preventDefault();
+      setLoaded(true);
+    };
+    const onOpen = () => setLoaded(true);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("agentes:palette", onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("agentes:palette", onOpen);
+    };
+  }, [loaded]);
+  if (!loaded) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyCommandMenu initialOpen />
+    </Suspense>
+  );
+}
+
 /** The workspace shell of an organization: sidebar + page, and its WebSocket. */
 export const Route = createFileRoute("/org/$orgId")({
   beforeLoad: async ({ context, location, params }) => {
     const me = await requireUserIn(context, location.href, params.orgId);
     const membership = membershipIn(me, params.orgId);
+    if (!membership && storage.get(STORAGE_KEYS.lastOrg) === params.orgId) {
+      storage.remove(STORAGE_KEYS.lastOrg);
+    }
     // Back from its plan (`org.$orgId.onboarding.tsx`, ADR 0079) goes on to the onboarding with what it brings back.
     if (membership && settingUp(membership) && location.pathname !== `/org/${params.orgId}/onboarding`)
       throw redirect({ to: "/onboarding" });
@@ -98,12 +130,15 @@ function OrgLayout() {
   // An agent picked as the app icon follows its name and look in its workspace (ADR 0179).
   useFollowPickedAgent(orgId);
   useEffect(() => {
-    if (!membership) return;
+    if (!membership) {
+      if (storage.get(STORAGE_KEYS.lastOrg) === orgId) storage.remove(STORAGE_KEYS.lastOrg);
+      return;
+    }
     storage.set(STORAGE_KEYS.lastOrg, membership.id);
     // Where "Onde você parou" opens, and the workspace on screen: its bare address now means Início (ADR 0108).
     showWorkspace(membership.id);
     rememberPlace(membership.id, path);
-  }, [membership, path]);
+  }, [membership, orgId, path]);
   // Where "Criar agente" and the other flows go back to when left.
   useEffect(() => notePlace(href), [href]);
   // A workspace shown as being deleted that leaves `GET /me` was deleted for good: on to the person's start.
@@ -173,12 +208,18 @@ function OrgLayout() {
                     <NewAgentProvider>
                       <div className="shell" data-shape={lab ? "lab" : undefined} data-arrives={arrives || undefined}>
                         <RefetchBar />
-                        <CommandMenu />
+                        <PaletteHost />
                         <LeaveChannelDialog />
                         {!focused && (
                           <>
                             <NavScrim />
-                            {lab ? <LabSidebar /> : <Sidebar />}
+                            {lab ? (
+                              <LabSidebar />
+                            ) : (
+                              <Suspense fallback={null}>
+                                <LazySidebar />
+                              </Suspense>
+                            )}
                             {/* Its edge: dragged, the sidebar's width (the owner, 28 November 2026). */}
                             <SidebarResizer shape={lab ? "lab" : "classic"} />
                             <ShellBar />
@@ -194,6 +235,7 @@ function OrgLayout() {
                             <>
                               <UpdatingBanner />
                               <ServerOutdatedBanner />
+                              <JevCourtesyBanner />
                               <HoldBanner />
                               <ComputerSetupNotice />
                               <OutageNotices />

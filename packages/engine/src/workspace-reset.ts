@@ -158,6 +158,8 @@ export const RESET_ERASES = [
   // An AI account's limit episodes (ADR doug-0003, addendum 2026-11-27): about agents and runs it erases.
   "ai_limit_alerts",
   "app_sends",
+  // Per-session context budget and compaction brakes (docs/adr/doug-0093-stable-cli-session.md).
+  "brain_sessions",
   "approval_rules",
   "approvals",
   "artifact_uploads",
@@ -216,6 +218,9 @@ export const RESET_ERASES = [
   "mail_seen",
   "mail_sends",
   "mail_watches",
+  // Background memory reviewer state and cleanup proposals (docs/adr/doug-0096-memory-reviewer.md).
+  "memory_cleanup_proposals",
+  "memory_review_state",
   "message_client_ids",
   "message_pins",
   "message_reactions",
@@ -242,6 +247,7 @@ export const RESET_ERASES = [
   "search_documents",
   "secret_requests",
   "skill_files",
+  "skill_revisions",
   "skills",
   "team_action_checks",
   "team_actions",
@@ -265,9 +271,12 @@ export const RESET_ERASES = [
   "live_voice_rooms",
   "media_generations",
   "phone_calls",
+  "portal_post_events",
   "portal_post_notes",
   "portal_post_files",
   "portal_posts",
+  "portal_card_archives",
+  "portal_card_file_backups",
   "portal_cards",
   "portal_lists",
   "portal_jobs",
@@ -302,7 +311,13 @@ export const RESET_STORED_FILES = [
   "machine_file_pulls",
   "portal_post_files",
   "portal_uploads",
+  // The portal's files a card had, kept after their post or card went (they name the portal's bytes, in the default
+  // store: no storage config of their own).
+  "portal_card_file_backups",
 ] as const;
+
+/** Of `RESET_STORED_FILES`, the tables whose bytes are always in the workspace's default store. */
+const DEFAULT_STORE_ONLY: ReadonlySet<string> = new Set(["portal_card_file_backups"]);
 
 /** Messages deleted per statement before the reset's transaction. */
 export const MESSAGE_BATCH = 5000;
@@ -526,7 +541,10 @@ async function anOwner(db: Database, orgId: string) {
 /** Every stored file a reset erases (`RESET_STORED_FILES`), and the words read from the Drive's versions. */
 async function storedFiles(db: Database, orgId: string) {
   const named = RESET_STORED_FILES.map(
-    (table) => sql`select storage_config_id as "storageConfigId", blob_key as "blobKey" from ${sql.identifier(table)}
+    (
+      table,
+    ) => sql`select ${DEFAULT_STORE_ONLY.has(table) ? sql`null::uuid` : sql`storage_config_id`} as "storageConfigId",
+      blob_key as "blobKey" from ${sql.identifier(table)}
       where org_id = ${orgId}::uuid and blob_key is not null`,
   );
   const words = sql`select storage_config_id, blob_key || ${transcriptKey("")} from artifact_versions

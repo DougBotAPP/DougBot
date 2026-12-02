@@ -1221,12 +1221,12 @@ const phoneSignIn = {
 } satisfies BetterAuthPlugin;
 
 /** The phone app's URL scheme (deep links back from social sign-in). */
-export const APP_SCHEME = "agenteschat://";
+export const APP_SCHEME = "dougbot://";
 /**
- * Every scheme the phone app answers to (apps/mobile/app.config.ts `scheme`). `dougbot://` is its first, so a sign-in's
- * relative `callbackURL` comes back as `dougbot:///` and was refused while only `agenteschat://` was trusted.
+ * Every scheme the phone app answers to (apps/mobile/app.config.ts `scheme`). `dougbot://` is its first, and
+ * `agenteschat://` stays trusted for backwards compatibility with older mobile builds.
  */
-export const APP_SCHEMES = [APP_SCHEME, "dougbot://"];
+export const APP_SCHEMES = [APP_SCHEME, "agenteschat://"];
 export const APPLE_ORIGIN = "https://appleid.apple.com";
 /** Apple accepts a client secret valid for at most 6 months; we sign one per boot for 150 days. */
 const APPLE_SECRET_TTL_S = 150 * 24 * 3600;

@@ -3,21 +3,24 @@ import { MACHINE_PROTOCOL_VERSION, type RealtimeEvent } from "@dougbot/adapters"
 import { asc, eq, schema } from "@dougbot/db";
 import { type ModelRequest, systemText } from "@dougbot/providers";
 import {
+  AGENT_CONDUCT_POLICY,
   type AgentRun,
   ANSWER_NUDGE,
   absorbToolData,
   addChannelMember,
   addRunStep,
+  askAgentToImplement,
   type Brain,
   bridgeToolsFor,
   buildRunContext,
   createAgent,
   createAgentRuns,
+  createIssue,
   createJobHandlers,
   createPassToolSource,
   createSayNowToolSource,
+  createWorkToolSource,
   drainOutbox,
-  finishWhatYouStart,
   insertMessage,
   isSayNow,
   loadReplyPolicy,
@@ -30,7 +33,6 @@ import {
   queueOnRun,
   quietForPeople,
   runAtWork,
-  SAY_NOW_LINE,
   SAY_NOW_MAX,
   SAY_NOW_TOOL,
   sayNowApplies,
@@ -38,7 +40,6 @@ import {
   type ToolContext,
   type ToolSideEffects,
   type ToolSource,
-  WORK_IN_BACKGROUND_LINE,
   withoutSaidNow,
 } from "../src";
 import { AGENT_MEDIA_JOB, replySkip } from "../src/agent-media";
@@ -224,6 +225,14 @@ async function places() {
     brain: "model",
     mainSessionId: crypto.randomUUID(),
   });
+  // The conversation of a task the agent was asked to do (ADR 0145): its run, started by the person's line there.
+  const task = await createIssue(deps(), { type: "person", userId: f.owner.id }, f.org.id, {
+    title: "Relatório de outubro",
+    description: "Montar o relatório de outubro.",
+  });
+  const asked = await askAgentToImplement(deps(), f.owner.id, f.org.id, task.id, f.agent.id);
+  const [taskRun] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.issueId, task.id));
+  if (!taskRun || !asked.conversation) throw new Error("no run in the task's conversation");
   const working = await runOver(dm.id);
   const moved = await moveToBackground(deps(), working.id, {
     how: "agent",
@@ -239,6 +248,12 @@ async function places() {
     work: await runById(working.id),
     agentsDm: await runOver(agentsDm.id, { by: qa.id }),
     mission: await runOver(f.general.id, { threadId: missionRoot.id }),
+    task: await runById(taskRun.id),
+    // The same room, a run no person is behind: a colleague agent's request.
+    taskByAgent: await runOver(asked.conversation.channelId, {
+      by: qa.id,
+      threadId: asked.conversation.rootId,
+    }),
   };
 }
 
@@ -443,7 +458,32 @@ describe("the tool", () => {
       work: false,
       agentsDm: false,
       mission: false,
+      // A task's own conversation is read as it goes by everyone who sees the task: its agent says its first line there
+      // (docs/adr/doug-0107-portal-task-starts-producing.md), unless no person is behind the run.
+      task: true,
+      taskByAgent: false,
     });
+  });
+
+  test("in a task's own conversation the agent says what it starts with, there, as in a channel", async () => {
+    f = await setup({ sayNow: true });
+    const at = await places();
+    const room = at.task.channelId;
+    const line = "Comecei: baixando as fotos dos dois links, 6 lâminas.";
+    const result = await sayNow(at.task, line);
+    expect(result.isError).toBeFalsy();
+    const said = await lines();
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatchObject({ channelId: room, authorType: "agent", authorAgentId: f.agent.id, body: line });
+    // In the thread the task's work runs in, written outside any run, and the run still owes its reply.
+    expect(said[0]?.threadId).toBe(at.task.threadRootId);
+    expect(said[0]?.agentRunId).toBeNull();
+    expect(answerOwed(await runById(at.task.id))).toBe(true);
+    // Once per run, as anywhere.
+    expect(await sayNow(at.task, "Já estou nas fotos.")).toMatchObject({
+      content: expect.stringContaining("Already told them"),
+    });
+    expect(await lines()).toHaveLength(1);
   });
 
   test("elsewhere it says why and posts nothing; a routine's run doesn't list it at all", async () => {
@@ -457,7 +497,7 @@ describe("the tool", () => {
     expect(await listed(at.routine)).toBe(false);
     // Nor for a mission task's call through the bridge, which has no run of its own.
     expect(await createSayNowToolSource({}).tools({ ...ctxOf(at.dm), runId: "" })).toEqual([]);
-    for (const run of [at.agentsDm, at.mission]) {
+    for (const run of [at.agentsDm, at.mission, at.taskByAgent]) {
       expect(await sayNow(run, LINE)).toMatchObject({
         isError: true,
         content: expect.stringContaining("Nobody reads this conversation as it goes"),
@@ -735,24 +775,21 @@ describe("in a run", () => {
 });
 
 describe("the prompt", () => {
-  test("# How you work: the line after finishing what it starts and before the background's, only when told", async () => {
+  test("tool mechanics live on say_now and work_in_background descriptions; # Conduct stays static across flags", async () => {
     f = await setup();
     const run = await runOver(f.general.id);
     const base = { maxMessages: 30, toolsAvailable: true };
-    const howYouWork = async (options: { sayNow?: boolean; work?: boolean; toolsAvailable?: boolean }) => {
-      const built = await buildRunContext(f.db, run, f.agent, { ...base, ...options });
-      return built.system.map((b) => b.text).join("\n");
-    };
-    const inOrder = `${finishWhatYouStart(false)}\n${SAY_NOW_LINE}\n${WORK_IN_BACKGROUND_LINE}`;
-    expect(await howYouWork({ sayNow: true, work: true })).toContain(inOrder);
-    const without = await howYouWork({ work: true });
-    expect(without).toContain(`${finishWhatYouStart(false)}\n${WORK_IN_BACKGROUND_LINE}`);
-    expect(without).not.toContain(SAY_NOW_LINE);
-    // No tools, no "# How you work".
-    expect(await howYouWork({ sayNow: true, toolsAvailable: false })).not.toContain(SAY_NOW_LINE);
+    const ctx = { db: f.db, orgId: f.org.id, agentId: f.agent.id, runId: run.id } as ToolContext;
+    const [sayTool] = await createSayNowToolSource({}).tools(ctx);
+    const [workTool] = await createWorkToolSource({}).tools(ctx);
+    expect(sayTool?.description).toContain("Never for a quick answer, nor with work_in_background");
+    expect(workTool?.description).toContain("never poll your own work");
+    const withBoth = await buildRunContext(f.db, run, f.agent, { ...base, sayNow: true, work: true });
+    const without = await buildRunContext(f.db, run, f.agent, { ...base, sayNow: false, work: false });
+    expect(withBoth.system[0]?.text).toBe(without.system[0]?.text);
   });
 
-  test("a person's DM: the line in # How you work and the tool in hand from the first call; a routine's run: neither", async () => {
+  test("a person's DM: say_now is in hand from the first call; a routine's run: hand_off instead", async () => {
     f = await setup({
       sayNow: true,
       handOff: true,
@@ -764,7 +801,7 @@ describe("the prompt", () => {
     await drainOutbox(f.db, f.handlers);
     const inDm = f.provider.calls[0]?.request;
     expect(toolNames(inDm)).toContain(SAY_NOW_TOOL);
-    expect(systemText(inDm?.system ?? "")).toContain(SAY_NOW_LINE);
+    expect(systemText(inDm?.system ?? "")).toContain(AGENT_CONDUCT_POLICY);
 
     const before = f.provider.calls.length;
     await routed("confere os pedidos de hoje", { background: true });
@@ -772,7 +809,6 @@ describe("the prompt", () => {
     expect(toolNames(routine)).toContain("hand_off");
     expect(toolNames(routine)).not.toContain(SAY_NOW_TOOL);
     const system = systemText(routine?.system ?? "");
-    expect(system).toContain(finishWhatYouStart(false));
-    expect(system).not.toContain(SAY_NOW_LINE);
+    expect(system).toContain(AGENT_CONDUCT_POLICY);
   });
 });

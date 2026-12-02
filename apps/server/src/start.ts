@@ -3,6 +3,7 @@ import { freemem, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import {
   type Adapters,
+  type ApprovalPortal,
   createBitwardenSource,
   createBridgeApprovalPortal,
   createComposioClient,
@@ -58,6 +59,7 @@ import {
   adoptRestoredOperatorEvents,
   allowPrivateOutbound,
   allowsPrivateEndpoints,
+  archiveReviewsWithRemovedFiles,
   backfillMemoryTrust,
   cappedPlatformCredentials,
   composioRelayCredentials,
@@ -86,6 +88,7 @@ import {
   meterComposio,
   moveIssueComments,
   noticeLendingComputers,
+  portalHere,
   protectHouseMaterial,
   publicHttpsFetch,
   queueEmbeddingBackfill,
@@ -96,8 +99,10 @@ import {
   serverLending,
   setCliSessionDefault,
   setDougTeamTexts,
+  setLabPathServerDefault,
   setMessageLinkBase,
   setPlatformCapDefault,
+  setPortalCardFiles,
   setRestrictionNotices,
   setServerLending,
   setWorkspaceComputers,
@@ -123,7 +128,7 @@ import { createApp } from "./app";
 import { createAuth } from "./auth";
 import { buildEngine } from "./engine";
 import { startFreezeWatch } from "./freeze-watch";
-import { FILE_UPLOAD_PATH, SERVER_BODY_BYTES } from "./http/body-limit";
+import { FILE_UPLOAD_PATH, MACHINE_UPLOAD_PATH, PORTAL_SEND_PATH, SERVER_BODY_BYTES } from "./http/body-limit";
 import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
 import { createLogger, type Logger } from "./logger";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
@@ -178,6 +183,8 @@ export function applyBootSwitches(config: Config) {
   setWorkspaceComputers(config.MACHINE_PROVISIONING !== "off");
   // New agents as CLI sessions, where the server's flag says so and their workspace doesn't refuse it (doug-0068).
   setCliSessionDefault(config.CLI_SESSION_DEFAULT === "on");
+  // Where a workspace that hasn't chosen runs its cheap API models as OpenCode on the agent's computer (doug-0109).
+  setLabPathServerDefault(config.LAB_PATH_DEFAULT);
 }
 
 /**
@@ -186,6 +193,33 @@ export function applyBootSwitches(config: Config) {
  * Shared by the self-hosted entrypoint (`src/main.ts`) and any entrypoint
  * that adds public modules (ADR 0002); only `modules` differ.
  */
+/** How long the cards' files are kept before the portal is read again: a card attached a minute ago opens. */
+const PORTAL_CARD_FILES_MS = 30_000;
+
+/**
+ * The Drive files the approval portal's cards carry, for its own workspace only (ADR 9001 §18), read from the portal
+ * at most every `PORTAL_CARD_FILES_MS` (a bridge's is a call over the network). A client's finance cards carry none:
+ * what agents read of the portal never includes it (ADR 9001 §21), whatever portal this is given.
+ */
+export function portalCardFilesOf(portal: ApprovalPortal | null) {
+  if (!portal) return null;
+  let kept: { at: number; files: Promise<ReadonlySet<string>> } | null = null;
+  return async (db: Database, orgId: string): Promise<ReadonlySet<string>> => {
+    if (!(await portalHere(db, orgId))) return new Set();
+    if (!kept || Date.now() - kept.at > PORTAL_CARD_FILES_MS) {
+      const files = portal
+        .cards()
+        .then((cards) => new Set(cards.flatMap((card) => (card.finance ? [] : card.files.map((f) => f.id)))));
+      kept = { at: Date.now(), files };
+      // A failed read isn't kept: the next file asks again.
+      files.catch(() => {
+        if (kept?.files === files) kept = null;
+      });
+    }
+    return kept.files;
+  };
+}
+
 /**
  * The approval portal's adapters (ADR 9001, docs/adr/doug-0031-embedded-approval-portal.md): the installation's bridge
  * when it has one, else the portal kept in this server's own database. `APPROVAL_PORTAL_URL` without
@@ -659,6 +693,12 @@ async function boot(
       })
       .catch((error: unknown) => log.warn("lending computers' notice failed", { error: String(error) }));
   }
+  // Off the boot path, idempotent: open reviews whose latest version's files were already trashed leave "Para ver".
+  void archiveReviewsWithRemovedFiles(database.db)
+    .then((archived) => {
+      if (archived > 0) log.info("reviews archived for removed files", { archived });
+    })
+    .catch((error: unknown) => log.warn("reviews archive backfill failed", { error: String(error) }));
   // A worker (`SERVER_ROLE=worker`) runs jobs only: no app, API, sockets or usage report, its health check alone. Its
   // runs reach computers through the process that holds their socket (`machine_rpc`).
   const worker = config.SERVER_ROLE === "worker";
@@ -683,6 +723,8 @@ async function boot(
     }),
   };
   log.info("job slots", { start: slots, upTo: outbox.limits ?? "fixed", memoryBytes, role: config.SERVER_ROLE });
+  // Files the portal's cards carry open for every agent of its workspace (docs/adr/doug-0071-doug-reads-everything.md).
+  setPortalCardFiles(portalCardFilesOf(adapters.approvalPortal ?? null));
   // SVG pictures drawn as PNGs for exports and models (ADR 0196 §8); without it they are left out of those.
   if (!(await enableSvgRasterizer())) log.warn("svg pictures", { drawn: false, because: "resvg didn't load" });
   // The restart hold reads the workers (their long jobs) and the workers' pump reads the hold on its first turn,
@@ -778,7 +820,6 @@ async function boot(
         sandbox: engine.sandbox,
         browserLive: engine.browserLive,
         streams: engine.streams,
-        talker: engine.talker,
         router: engine.router,
         jevKey: engine.jevKey,
         gifKey: gifKey ?? undefined,
@@ -865,9 +906,13 @@ async function boot(
         // A conversation's file streams in up to 2 GB; each route still caps its own body (`apiBodyLimit`).
         maxRequestBodySize: SERVER_BODY_BYTES,
         fetch: (req, srv) => {
-          // A conversation's file of up to 2 GB is copied to storage after its last byte arrives, longer than the
-          // idle limit above may allow: its request waits on no idle limit (the route still caps its size).
-          if (req.method === "POST" && FILE_UPLOAD_PATH.test(new URL(req.url).pathname)) srv.timeout(req, 0);
+          // A conversation's file of up to 2 GB or a portal send streaming a large video can outlast the idle limit.
+          const pathname = new URL(req.url).pathname;
+          if (req.method === "POST" && (FILE_UPLOAD_PATH.test(pathname) || PORTAL_SEND_PATH.test(pathname))) {
+            srv.timeout(req, 0);
+          }
+          // A computer's file: its bytes are stored before the answer, which a large video can keep quiet past the limit.
+          if (req.method === "PUT" && MACHINE_UPLOAD_PATH.test(pathname)) srv.timeout(req, 0);
           return ownHostAnswer(req) ?? realtime.fetch(req, srv, (r) => app.fetch(r));
         },
         websocket: realtime.websocket,

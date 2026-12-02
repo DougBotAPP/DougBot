@@ -18,6 +18,13 @@
 /* ── Toolbar ────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 /* One row of 32 px controls in groups, scrolling sideways with faded edges when it doesn't fit. */
+.sheet-tools__wrap {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
 .sheet-tools {
   flex: none;
   display: flex;
@@ -33,11 +40,44 @@
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
+.sheet-tools__wrap > .sheet-tools {
+  flex: 1;
+  min-width: 0;
+}
 .sheet-tools::-webkit-scrollbar {
   display: none;
 }
 .sheet-tools > * {
   flex: none;
+}
+.sheet-tools__arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line2);
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.sheet-tools__arrow:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+html:not([data-pointer]) .sheet-tools__arrow:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
+}
+.sheet-tools__arrow--prev {
+  left: var(--space-1);
+}
+.sheet-tools__arrow--next {
+  right: var(--space-1);
 }
 .sheet-tools[data-sides="end"] {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);

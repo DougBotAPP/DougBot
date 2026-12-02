@@ -31,6 +31,7 @@ import { connectorName } from "@dougbot/client/lib/scopes";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
+import { webPathOpensHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import { EventPillAction, EventPillText, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -275,7 +276,11 @@ function OpenScreen({ card }: { card: Extract<Card, { kind: "open_page" }> }) {
         ? `#${channels.data?.find((c) => c.id === card.channelId)?.name ?? ""}`
         : t(page.label as never);
   const here = appPagePath(page.phone, card);
-  const web = appPagePath(page.web, card);
+  // Every in-app page has a native `phone` route; only external `billing` has `phone: null`, which `webPathOpensHere`
+  // keeps closed on iOS (`store-rules.ts`) and opens in the browser on Android.
+  const rawWeb = appPagePath(page.web, card);
+  const webPath = rawWeb ? `/org/${orgId}${rawWeb}` : null;
+  const web = webPath && webPathOpensHere(webPath) ? webPath : null;
   const allowed = !page.may || can(org, page.may);
   return (
     <OfferShell
@@ -284,8 +289,8 @@ function OpenScreen({ card }: { card: Extract<Card, { kind: "open_page" }> }) {
       why={card.why}
       done={null}
       action={allowed && (here || web) ? t(here ? "rightHand.open.open" : "rightHand.open.web") : null}
-      onAction={() => (here ? router.push(here as never) : openWebPath(`/org/${orgId}${web ?? ""}`))}
-      blocked={t("rightHand.open.notAllowed")}
+      onAction={() => (here ? router.push(here as never) : web ? openWebPath(web) : undefined)}
+      blocked={allowed ? "" : t("rightHand.open.notAllowed")}
     />
   );
 }

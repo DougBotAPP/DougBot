@@ -10,7 +10,7 @@ import { runStretchOf } from "./stretch";
 import { maskCredentials, scrubSignIns } from "./tool-detail";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { withWikiLinks } from "./wiki-links";
-import { movableRun } from "./works";
+import { inTaskRoom, movableRun } from "./works";
 
 const { agentRuns, messages } = schema;
 
@@ -35,13 +35,13 @@ export interface SaidNow {
 }
 
 /**
- * Where the line may go: a person's run, in a conversation people read as it goes (a channel or a DM; not an agents'
- * DM, a mission's thread, background work or a routine's run). Elsewhere the tool refuses with the reason, and the
- * prompt doesn't speak of it.
+ * Where the line may go: a person's run, in a conversation people read as it goes (a channel or a DM, or a task's own
+ * conversation, which everyone who sees the task follows; not an agents' DM, a mission's thread, background work or a
+ * routine's run). Elsewhere the tool refuses with the reason, and the prompt doesn't speak of it.
  */
 export async function sayNowApplies(db: Executor, run: AgentRun) {
   if (run.background || run.workId) return false;
-  return movableRun(db, run);
+  return (await movableRun(db, run)) || (await inTaskRoom(db, run));
 }
 
 /** The words people read, as the line goes out: one line, no secret, no mention, cut to `SAY_NOW_MAX`. */
@@ -119,7 +119,7 @@ export function createSayNowToolSource(deps: { pubsub?: PubSub }): ToolSource {
   const tool: ToolDefinition = {
     name: SAY_NOW_TOOL,
     description:
-      'Posts one short line in this conversation at once, before work that takes a while: a few words that you got it, in their language, as a person would ("Entendido, vou com a 1ª.", "Bora, já te mando."). Not your plan or the steps you\'ll take. Never a result, a time, a question or a request for a key: your final message brings the result.',
+      'Posts one short line in this conversation at once, before work that takes a while: a few words that you got it, in their language, as a person would ("Entendido, vou com a 1ª.", "Bora, já te mando."), in the same response as your first work call. Not your plan or the steps you\'ll take. Never for a quick answer, nor with work_in_background, nor a result, time, question or key request: your final message brings the result.',
     scope: "",
     inputSchema: {
       type: "object",

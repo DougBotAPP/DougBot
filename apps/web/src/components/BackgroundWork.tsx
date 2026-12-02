@@ -1,34 +1,30 @@
-import { type Issue, type Message, useApprovals, useChannels, useMembers, type WorkView } from "@dougbot/client";
+import { type Issue, keys, type Message, useApprovals, useChannels, useMembers, type WorkView } from "@dougbot/client";
 import { approvalCardItems, asOfNow, cardDeadline, workApproval } from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
-import {
-  workCard,
-  workIsOver,
-  workLine,
-  workLineText,
-  workPlanProgress,
-  workWaitsOnPerson,
-} from "@dougbot/client/lib/long-work";
+import { workChatLine, workIsOver, workLine, workLineText, workPlanProgress } from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
 import { Icon, Spinner, WorkLine, WorkLineAction, WorkPlan } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ApprovalCompact, ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { useChannelActions } from "@/components/channel-actions";
+import { useInPlace } from "@/components/InPlace";
 import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
 import { ProofLine } from "@/components/ProofLine";
-import { ReplyCard, ReplyCardAction } from "@/components/ReplyCard";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { useExpired } from "./RequestCard";
 
-/** The line of a long work (ADR 0121) and its actions, the same under the anchor and on the card. */
-function useWorkLine(work: WorkView, inUpdatesThread = false) {
+/** Loaded message IDs in the open conversation, so anchor cards never duplicate approvals already in the chat. */
+export const SeenMessagesContext = createContext<ReadonlySet<string> | undefined>(undefined);
+
+/** Hook resolving i18n, relative timer ticks, permissions, and stop action for a long work. */
+function useWorkActions(work: WorkView, inUpdatesThread = false) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -36,68 +32,83 @@ function useWorkLine(work: WorkView, inUpdatesThread = false) {
   const qc = useQueryClient();
   const toast = useToast();
   const live = work.status === "live" || work.status === "queued";
-  // A live work's minutes move every half minute.
   const now = new Date(useNow(live, 30_000));
   const agent = dir.agentById.get(work.agentId);
-  // As `mayStopRun` decides (who asked, the agent's owner, who manages it); the server has the last word, said in a
-  // toast.
   const canStop = managesAgent(agent) || agent?.ownerUserId === me.user.id || work.requestedByUserId === me.user.id;
   const stop = useMutation({
     mutationFn: (runId: string) => api.agents.cancelRun(org.id, runId),
     onError: () => toast.show(t("work.stopFailed"), "error"),
     onSettled: () => void qc.invalidateQueries({ queryKey: ["org", org.id, "channel", work.channelId] }),
   });
-  const view = workLine(t, work, {
+  const ctx = {
     locale: i18n.language,
     now,
     meId: me.user.id,
     agentName: agent?.name ?? t("channel.unknownAgent"),
-    nameOf: (id) => dir.memberById.get(id)?.name ?? null,
-    agentNameOf: (id) => dir.anyAgent(id)?.name,
+    nameOf: (id: string) => dir.memberById.get(id)?.name ?? null,
+    agentNameOf: (id: string) => dir.anyAgent(id)?.name,
     canStop,
     inUpdatesThread,
-  });
-  return { view, stop, t, now };
+  };
+  return { t, org, agent, stop, ctx };
+}
+
+/** Open the task dialog in place when inside a conversation, falling back to full-page task route. */
+function useOpenTask(work: WorkView) {
+  const { org } = useOrg();
+  const inPlace = useInPlace();
+  const navigate = useNavigate();
+  return () => {
+    if (!work.issue) return;
+    if (inPlace) {
+      inPlace.issue(work.issue.number);
+      return;
+    }
+    void navigate({
+      to: "/org/$orgId/issues/$number",
+      params: { orgId: org.id, number: String(work.issue.number) },
+    });
+  };
 }
 
 /**
- * Under the agent's "Vou cuidar disso": how the work stands, its last update or what it asks, Tarefa #, Parar, Ver
- * resultado. Once its thread has replies, the thread's own line under it opens the thread (`threaded`): no second way
- * in, unless it waits on someone, who goes straight to the card in the panel. In a thread view (`inThread`) its
- * updates are the messages right under it: the line doesn't repeat the last one.
+ * Quiet inline status line under a long work's anchor (ADR doug-0101): no framed background box, discreet `#N`
+ * opening the task dialog in place, legacy thread fallback only when people actually replied there, and zero duplicate
+ * approval cards when the approval already lives in the open conversation.
  */
 export function MessageWorkLine({
   message,
-  threaded,
+  replyCount = 0,
   inThread,
+  seenMessageIds,
 }: {
   message: Message;
-  threaded?: boolean;
+  replyCount?: number;
   inThread?: boolean;
+  seenMessageIds?: ReadonlySet<string>;
 }) {
+  const ctxSeen = useContext(SeenMessagesContext);
   const work = message.longWork;
   if (!work) return null;
   return (
     <>
-      <AnchorCard message={message} work={work} threaded={Boolean(threaded)} inThread={Boolean(inThread)} />
-      {/* In its thread the card is right there; elsewhere a copy of it, decided here as well. */}
-      {!inThread && <WorkApproval work={work} />}
+      <AnchorWorkLine message={message} work={work} replyCount={replyCount} inThread={Boolean(inThread)} />
+      {!inThread && <WorkApproval work={work} excludeMessageIds={seenMessageIds ?? ctxSeen} />}
     </>
   );
 }
 
 /**
- * The approval its run waits on from this reader, as the thread's own card under the line: decided where the person
- * talks, without opening the thread (`workApproval`). The same requests as the thread's card, so either one decides.
+ * Fallback inline approval under the anchor only when the approval card is not already loaded in the open
+ * conversation (e.g. legacy works created inside the anchor thread).
  */
-function WorkApproval({ work }: { work: WorkView }) {
+function WorkApproval({ work, excludeMessageIds }: { work: WorkView; excludeMessageIds?: ReadonlySet<string> }) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const approvals = useApprovals(org.id);
   const people = useMembers(org.id).data;
-  // Once shown, it stays, decided or not: the click's outcome reads where it was clicked.
   const [shownId, setShownId] = useState<string | null>(null);
-  const approval = workApproval(approvals.data, work.runId, shownId);
+  const approval = workApproval(approvals.data, work.runId, shownId, undefined, excludeMessageIds);
   if (approval && approval.id !== shownId) setShownId(approval.id);
   const items = approval?.messageId ? approvalCardItems(approvals.data, approval.messageId, approval) : [];
   useExpired(cardDeadline(items));
@@ -109,86 +120,202 @@ function WorkApproval({ work }: { work: WorkView }) {
   return <ApprovalCompact approval={approval} agent={agent} members={members} />;
 }
 
-/**
- * The work as a card under its anchor (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-11-27): how
- * it stands, what's left, the step it is on, "Passos" opening the agent's plan, Abrir thread, Tarefa #, Parar; once
- * done, "Pronto em 7 min", the task it closed, what it delivered and Ver resultado.
- */
-function AnchorCard({
+/** Status icon matching the work tone without extra noise. */
+function WorkToneMark({ tone }: { tone: ReturnType<typeof workChatLine>["tone"] }) {
+  if (tone === "working") return <Spinner size={12} />;
+  const icon = tone === "done" ? "check" : tone === "failed" ? "close" : tone === "stopped" ? "pause" : "clock";
+  return <Icon name={icon} size={14} />;
+}
+
+/** Quiet single-row status meta under the agent's anchor message. */
+function AnchorWorkLine({
   message,
   work,
-  threaded,
+  replyCount,
   inThread,
 }: {
   message: Message;
   work: WorkView;
-  threaded: boolean;
+  replyCount: number;
   inThread: boolean;
 }) {
   const { org } = useOrg();
-  const navigate = useNavigate();
+  const qc = useQueryClient();
   const actions = useChannelActions();
-  const { view, stop, t, now } = useWorkLine(work, inThread);
-  const card = workCard(t, work, view, now);
+  const [open, setOpen] = useState(false);
+  const panelThreadId = work.threadId ?? work.anchorMessageId;
+  const hasUpdateReplies =
+    inThread &&
+    Boolean(
+      qc
+        .getQueryData<Message[]>(keys.thread(org.id, work.channelId, panelThreadId))
+        ?.some((x) => (x.meta?.workUpdate as { id?: unknown } | undefined)?.id === work.id),
+    );
+  const { t, stop, ctx } = useWorkActions(work, hasUpdateReplies);
+  const openTask = useOpenTask(work);
+  const view = workChatLine(t, work, ctx);
   const over = workIsOver(work);
-  const openTask = () =>
-    void navigate({
-      to: "/org/$orgId/issues/$number",
-      params: { orgId: org.id, number: String(view.task?.number) },
-    });
-  const thread = view.threadId && (!threaded || workWaitsOnPerson(work)) && actions?.openThread;
+  const showLegacyReplies = !inThread && replyCount > 0 && Boolean(actions?.openThread && panelThreadId);
+
   return (
-    <ReplyCard
-      tone={view.tone}
-      title={card.title}
-      side={
-        card.side && view.tone === "done" && view.task ? (
-          <button type="button" className="reply-card__side-link" onClick={openTask}>
-            {card.side}
+    <div className={`work-chat-line work-chat-line--${view.tone}`} role="status">
+      <span className="work-chat-line__head ac-iconline">
+        <span className="work-chat-line__mark" aria-hidden="true">
+          <WorkToneMark tone={view.tone} />
+        </span>
+        <span className="work-chat-line__text">{view.text}</span>
+        {view.meta ? <span className="work-chat-line__meta">{view.meta}</span> : null}
+      </span>
+      <span className="work-chat-line__acts">
+        {view.stepsLabel && work.plan.length > 0 && (
+          <button type="button" className="work-chat-line__act" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+            <span>{view.stepsLabel}</span>
+            <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
           </button>
-        ) : (
-          card.side
-        )
-      }
-      progress={card.progress}
-      step={card.step}
-      next={view.next}
-      stepsLabel={card.steps}
-      steps={<PlanSteps plan={work.plan} />}
-      chips={over ? <ProofLine message={message} /> : null}
-      actions={
-        <>
-          {thread && !over && (
-            <ReplyCardAction
-              icon="thread"
-              onClick={() => actions.openThread?.(view.threadId as string, view.question?.messageId ?? undefined)}
-            >
-              {t("work.openThread")}
-            </ReplyCardAction>
-          )}
-          {view.task && view.tone !== "done" && (
-            <ReplyCardAction icon="issues" onClick={openTask}>
-              {view.task.label}
-            </ReplyCardAction>
-          )}
-          {view.stop && (
-            <ReplyCardAction
-              icon="stop"
-              danger
-              disabled={stop.isPending}
-              onClick={() => stop.mutate(view.stop?.runId as string)}
-            >
-              {t("work.stop")}
-            </ReplyCardAction>
-          )}
-          {view.result && (
-            <ReplyCardAction primary onClick={() => actions?.jumpTo?.(view.result?.messageId as string)}>
-              {view.result.label}
-            </ReplyCardAction>
-          )}
-        </>
-      }
-    />
+        )}
+        {view.task && (
+          <button type="button" className="work-chat-line__act" aria-label={view.task.ariaLabel} onClick={openTask}>
+            {view.task.label}
+          </button>
+        )}
+        {showLegacyReplies && (
+          <button
+            type="button"
+            className="work-chat-line__act"
+            onClick={() => actions?.openThread?.(panelThreadId, work.question?.messageId ?? undefined)}
+          >
+            {t("threads.line.replies", { count: replyCount })}
+          </button>
+        )}
+        {view.stop && (
+          <button
+            type="button"
+            className="work-chat-line__act work-chat-line__act--danger"
+            disabled={stop.isPending}
+            onClick={() => stop.mutate(view.stop?.runId as string)}
+          >
+            {t("work.stop")}
+          </button>
+        )}
+        {view.result && (
+          <button
+            type="button"
+            className="work-chat-line__act work-chat-line__act--primary"
+            onClick={() => actions?.jumpTo?.(view.result?.messageId as string)}
+          >
+            {view.result.label}
+          </button>
+        )}
+      </span>
+      {over && (
+        <div className="work-chat-line__proof">
+          <ProofLine message={message} />
+        </div>
+      )}
+      {open && work.plan.length > 0 && (
+        <div className="work-chat-line__steps">
+          <PlanSteps plan={work.plan} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Priority rank for ordering active works in the composer strip (waiting on person first, then live, then queued). */
+function stripPriority(work: WorkView, meId: string): number {
+  if (work.state === "waiting_approval" || work.state === "waiting_input") {
+    const target =
+      (work.state === "waiting_input" ? work.question?.requestedForUserId : null) ?? work.requestedByUserId;
+    return target === meId ? 0 : 1;
+  }
+  if (work.state === "working") return 2;
+  return 3;
+}
+
+/** Compact active-work bar above the composer while agents work on long tasks in this conversation (ADR doug-0101). */
+export function ActiveWorkStrip({
+  works,
+  onJump,
+}: {
+  works: readonly WorkView[];
+  onJump?: (messageId: string) => void;
+}) {
+  const { me } = useOrg();
+  const [expanded, setExpanded] = useState(false);
+  const active = works
+    .filter((w) => !workIsOver(w))
+    .sort((a, b) => stripPriority(a, me.user.id) - stripPriority(b, me.user.id));
+  if (active.length === 0) return null;
+  const shown = expanded ? active : active.slice(0, 1);
+  return (
+    <div className="active-work-strip">
+      {shown.map((w, idx) => (
+        <ActiveWorkStripRow
+          key={w.id}
+          work={w}
+          onJump={onJump}
+          extraCount={idx === 0 ? active.length - 1 : 0}
+          expanded={expanded}
+          onToggle={() => setExpanded((v) => !v)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ActiveWorkStripRow({
+  work,
+  onJump,
+  extraCount,
+  expanded,
+  onToggle,
+}: {
+  work: WorkView;
+  onJump?: (messageId: string) => void;
+  extraCount: number;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const { t, stop, ctx } = useWorkActions(work);
+  const openTask = useOpenTask(work);
+  const view = workChatLine(t, work, ctx);
+  return (
+    <div className={`active-work-strip__row active-work-strip__row--${view.tone}`}>
+      <span className="active-work-strip__mark" aria-hidden="true">
+        <WorkToneMark tone={view.tone} />
+      </span>
+      <button
+        type="button"
+        className="active-work-strip__main"
+        onClick={() => view.jumpMessageId && onJump?.(view.jumpMessageId)}
+      >
+        <span className="active-work-strip__agent">{ctx.agentName}</span>
+        <span className="active-work-strip__text">{view.strip}</span>
+        {view.meta ? <span className="active-work-strip__meta">{view.meta}</span> : null}
+      </button>
+      <span className="active-work-strip__acts">
+        {view.task && (
+          <button type="button" className="active-work-strip__act" aria-label={view.task.ariaLabel} onClick={openTask}>
+            {view.task.label}
+          </button>
+        )}
+        {view.stop && (
+          <button
+            type="button"
+            className="active-work-strip__act active-work-strip__act--danger"
+            disabled={stop.isPending}
+            onClick={() => stop.mutate(view.stop?.runId as string)}
+          >
+            {t("work.stop")}
+          </button>
+        )}
+        {extraCount > 0 && (
+          <button type="button" className="active-work-strip__act" aria-expanded={expanded} onClick={onToggle}>
+            {t("work.chat.stripMore", { count: extraCount })}
+          </button>
+        )}
+      </span>
+    </div>
   );
 }
 
@@ -208,7 +335,7 @@ export function PlanSteps({ plan }: { plan: WorkView["plan"] }) {
   );
 }
 
-/** On a card that tracks background work: its line, the agent's plan, Abrir conversa, Parar, Mostrar para todos. */
+/** On a card that tracks long work: its line, the agent's plan, Ver no chat, Parar, Mostrar para todos. */
 export function IssueWorkBlock({ issue }: { issue: Issue }) {
   const work = issue.backgroundWork;
   if (!work) return null;
@@ -222,7 +349,8 @@ function CardBlock({ issue, work }: { issue: Issue; work: WorkView }) {
   const toast = useToast();
   const navigate = useNavigate();
   const channels = useChannels(org.id);
-  const { view, stop, t } = useWorkLine(work);
+  const { stop, ctx, t } = useWorkActions(work);
+  const view = workLine(t, work, ctx);
   const progress = workPlanProgress(work);
   const share = useMutation({
     mutationFn: () => api.issues.share(org.id, issue.id),
@@ -232,23 +360,23 @@ function CardBlock({ issue, work }: { issue: Issue; work: WorkView }) {
     },
     onError: () => toast.show(t("work.shareFailed"), "error"),
   });
-  // Only a card a DM or a private channel holds back, for who may show it (who asked, its creator, an admin).
   const held = heldBack(issue, channels.data);
   const mayShare =
     work.requestedByUserId === me.user.id ||
     (issue.createdBy.type === "person" && issue.createdBy.id === me.user.id) ||
     can(org, "manage_agents");
+  const focusId = work.question?.messageId ?? work.resultMessageId ?? work.anchorMessageId;
   const openConversation = () =>
-    view.threadId
+    work.homeThreadId
       ? void navigate({
           to: "/org/$orgId/threads/$threadId",
-          params: { orgId: org.id, threadId: view.threadId },
-          search: view.question?.messageId ? { m: view.question.messageId } : {},
+          params: { orgId: org.id, threadId: work.homeThreadId },
+          search: { m: focusId },
         })
       : void navigate({
           to: "/org/$orgId/c/$channelId",
           params: { orgId: org.id, channelId: work.channelId },
-          search: { m: work.anchorMessageId },
+          search: { m: focusId },
         });
   return (
     <div className="issue-work-block">
@@ -259,7 +387,7 @@ function CardBlock({ issue, work }: { issue: Issue; work: WorkView }) {
         question={view.question?.text}
         actions={
           <>
-            <WorkLineAction onClick={openConversation}>{t("work.openThread")}</WorkLineAction>
+            <WorkLineAction onClick={openConversation}>{t("work.chat.seeInChat")}</WorkLineAction>
             {view.stop && (
               <WorkLineAction danger disabled={stop.isPending} onClick={() => stop.mutate(view.stop?.runId as string)}>
                 {t("work.stop")}

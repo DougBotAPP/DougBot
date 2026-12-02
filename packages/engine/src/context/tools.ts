@@ -22,8 +22,10 @@ import { agentsByHandle, handleOf } from "../agents";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "../agents-dm-reads";
 import { runAuthorityById, UUID } from "../authority";
 import { caches } from "../cache";
+import { isChannelIsolated } from "../channel-policies";
 import { isChannelMember, peopleAllIn, personReach } from "../channels";
 import { consultationOrigin } from "../consultations";
+import { inSessionSql, sessionWindowAt } from "../conversation-sessions";
 import { personAgentDmKey } from "../dms";
 import type { MemoryUpdate } from "../events";
 import { cutText } from "../format";
@@ -35,7 +37,14 @@ import { personWords, runReadOutsideById, UNASKED_DESTINATION, unaskedDestinatio
 import { personBehindCall, wikiActorOfCall } from "../requester";
 import { isRightHandId, rightHandReader } from "../right-hand";
 import { parseSchedule } from "../schedule";
-import { agentSearchChannels, agentVisibleChannels, indexSource, searchForUser, searchVisible } from "../search";
+import {
+  agentOwnChannels,
+  agentSearchChannels,
+  agentVisibleChannels,
+  indexSource,
+  searchForUser,
+  searchVisible,
+} from "../search";
 import { closedRefusal } from "../standing";
 import { noAgentText } from "../team";
 import type { ToolContext, ToolDefinition, ToolSource } from "../tools/types";
@@ -71,6 +80,7 @@ import {
 } from "./items";
 import { kindFamily, overlap } from "./judgments";
 import { learnTrust, ownWords } from "./learn";
+import { ESSENTIAL_MEMORY_BUDGET_CHARS } from "./memory-review-prompt";
 import { CARD_MAX_AGENTS, ownerDecides, type Proposal, proposeChange } from "./proposals";
 import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging, schedulesOf } from "./summaries";
 
@@ -338,6 +348,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             .select({ id: schema.channels.id, kind: schema.channels.kind, dmKey: schema.channels.dmKey })
             .from(schema.channels)
             .where(and(eq(schema.channels.orgId, ctx.orgId), eq(schema.channels.id, ctx.channelId)));
+          const isolated = await isChannelIsolated(ctx.db, ctx.orgId, ctx.channelId);
           const res = await consolidateItem(
             ctx.db,
             {
@@ -350,11 +361,12 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               subject: howToSubject(str(input.key).trim() || title),
               content: str(input.how).trim(),
               sourceIds: [ctx.triggerMessageId],
-              // Where it was worked out: a public channel's reaches every run, a private one's stays there, and an
-              // agents' DM's that names nobody reaches the agent's other work (ADR 0167).
-              channelIds: here
-                ? await howToChannels(ctx.db, ctx.orgId, here, `${title}\n${str(input.how)}`)
-                : [ctx.channelId],
+              // Isolated channels keep every saved memory inside the channel (docs/adr/doug-0097-channel-lead-and-context.md §4).
+              channelIds: isolated
+                ? [ctx.channelId]
+                : here
+                  ? await howToChannels(ctx.db, ctx.orgId, here, `${title}\n${str(input.how)}`)
+                  : [ctx.channelId],
               trust,
               evidence: [
                 { type: "self", ref: ctx.triggerMessageId, agentId: ctx.agentId, at: new Date().toISOString() },
@@ -362,6 +374,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               confidence: trust === "high" ? 0.8 : 0.5,
               createdByKind: "agent",
               createdById: ctx.agentId,
+              ...(isolated ? { reach: "here" as const } : {}),
             },
             { ...memoryJudging(deps), mayReplace: (old) => old.createdByKind !== "person" },
           );
@@ -572,6 +585,18 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           if (!root || !allowed.includes(root.channelId)) return notFound;
           place = { channelId: root.channelId, threadId: root.threadId ?? root.id };
         } else if (!allowed.includes(ctx.channelId)) return notFound;
+        const [runRow] = ctx.runId
+          ? await ctx.db
+              .select({ createdAt: agentRuns.createdAt })
+              .from(agentRuns)
+              .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)))
+          : [];
+        const sessionWindow = await sessionWindowAt(
+          ctx.db,
+          ctx.orgId,
+          place.channelId,
+          runRow?.createdAt ?? new Date(),
+        );
         const scope = and(
           eq(messages.orgId, ctx.orgId),
           eq(messages.channelId, place.channelId),
@@ -580,6 +605,9 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           place.threadId
             ? or(eq(messages.id, place.threadId), eq(messages.threadId, place.threadId))
             : isNull(messages.threadId),
+          sessionWindow
+            ? inSessionSql(sessionWindow, place.channelId === ctx.channelId ? ctx.runId : undefined)
+            : undefined,
         );
         const window = (where: SQL | undefined, order: "asc" | "desc", n: number) =>
           ctx.db
@@ -607,6 +635,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           const mine = await Promise.all(rows.map((m) => dm.ofMessages([m.id])));
           rows = rows.filter((_, i) => mine[i]);
         }
+        if (focus && !rows.some((r) => r.id === focus)) return notFound;
         // The asker's own DM, read from elsewhere: each line says it is private.
         if (asker && place.channelId === asker.channelId) {
           rows = rows.map((m) => ({ ...m, where: privateFrom(asker.name) }));
@@ -668,8 +697,9 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             .select({ kind: schema.channels.kind })
             .from(schema.channels)
             .where(and(eq(schema.channels.orgId, ctx.orgId), eq(schema.channels.id, ctx.channelId)));
+          const isolated = await isChannelIsolated(ctx.db, ctx.orgId, ctx.channelId);
           const theirsAlone =
-            kept.person !== null || (!rule && input.everywhere === true && said && here?.kind === "dm");
+            !isolated && (kept.person !== null || (!rule && input.everywhere === true && said && here?.kind === "dm"));
           // A rule's authority is the person who wrote this run's message: another agent's or a page's words give none.
           if (rule && !said) return { content: NOT_THEIR_RULE, isError: true };
           // Trust comes from the item's own source (ADR 0167): the person's own message vouches for it, also in a run
@@ -687,7 +717,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               subject: str(input.key).trim() || str(input.title) || content.slice(0, 120),
               content: quote ?? content,
               quoted: quote !== null,
-              everywhere: input.everywhere !== false,
+              everywhere: isolated ? false : input.everywhere !== false,
+              isolated,
             });
           }
           const res = await consolidateItem(
@@ -704,10 +735,12 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               subject: str(input.key).trim() || str(input.title) || content.slice(0, 120),
               content: quote ?? content,
               sourceIds: [ctx.triggerMessageId],
-              // A rule about the agent's own conduct holds in every conversation: no channel keeps it out of a run.
-              // Only when a person said it. What the right hand keeps for a person stays in their DM with it.
-              // Its rule too: it holds by its giver, not by channel (`rulesForPerson`), and lists only to who reads there.
-              channelIds: (rule || input.everywhere === true) && !kept.person && said ? [] : [ctx.channelId],
+              // Isolated channels force channelIds = [ctx.channelId] and reach = 'here' (doug-0097 §4).
+              channelIds: isolated
+                ? [ctx.channelId]
+                : (rule || input.everywhere === true) && !kept.person && said
+                  ? []
+                  : [ctx.channelId],
               trust: said ? "high" : trust,
               evidence: said
                 ? [
@@ -722,7 +755,14 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               confidence: said ? 0.95 : trust === "low" ? 0.5 : 0.75,
               createdByKind: said ? "person" : "agent",
               createdById: said ? person : ctx.agentId,
-              reach: input.reach === "this_workspace" ? "here" : input.reach === "all_workspaces" ? "all" : undefined,
+              userControlled: said,
+              reach: isolated
+                ? "here"
+                : input.reach === "this_workspace"
+                  ? "here"
+                  : input.reach === "all_workspaces"
+                    ? "all"
+                    : undefined,
             },
             // Only a person's words replace what a person wrote; the agent's own finding stands beside it. A rule
             // replaces only its giver's own.
@@ -787,6 +827,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           const author = requester && learned.outside ? await triggerPerson(ctx) : null;
           const said = author?.id === requester ? quoteOf(author.body) : null;
           const quote = said && item.trust === "high" && personSaid(item) ? `${item.content}\n${said}` : said;
+          const isolated = await isChannelIsolated(ctx.db, ctx.orgId, ctx.channelId);
           const next = await ctx.db.transaction(async (tx) => {
             const row = await supersede(tx, item, {
               orgId: ctx.orgId,
@@ -799,7 +840,12 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               title: quote ? str(input.title).trim() || cutText(str(input.content), 200) : str(input.title).trim(),
               content: quote ?? str(input.content),
               sourceIds: [...item.sourceIds, ctx.triggerMessageId],
-              channelIds: item.kind === "rule" ? [] : [...new Set([...item.channelIds, ctx.channelId])],
+              channelIds: isolated
+                ? [ctx.channelId]
+                : item.kind === "rule"
+                  ? []
+                  : [...new Set([...item.channelIds, ctx.channelId])],
+              ...(isolated ? { reach: "here" as const } : {}),
               trust,
               evidence: requester
                 ? [
@@ -893,6 +939,12 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           },
           change: { type: "string", maxLength: 2000 },
           replaces: { type: "string", minLength: 1, maxLength: 2000 },
+          section: {
+            type: "string",
+            minLength: 1,
+            maxLength: 120,
+            description: "Heading/section to place `change` under in place (never 'Learned').",
+          },
           roles: {
             type: "array",
             maxItems: CARD_MAX_AGENTS,
@@ -996,6 +1048,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             agentIds: target === "agents" ? handles.map(idOf) : undefined,
             change,
             replaces,
+            section: typeof input.section === "string" && input.section.trim() ? input.section.trim() : undefined,
             roles: roles.map((r) => ({ agentId: idOf(r.agent), role: r.role })),
             access: lines.map((l) => ({ agentId: idOf(l.agent), lines: [l.line] })),
             rationale: str(input.reason),
@@ -1101,15 +1154,56 @@ async function routineDraft(
 export const READ_CONVERSATION_TOOL = "read_conversation";
 const CONVERSATION_MAX = 40;
 const CONVERSATION_MESSAGE_CHARS = 1500;
+const CONVERSATION_HEAD_SHARE = 0.65;
+const CONVERSATION_PAGE_CHARS = 15_500;
 
-/** `read_conversation`'s lines: who, where, when and the link above each text; `focus` marked. */
+/**
+ * Bounded head+tail cut for a long message in `read_conversation`
+ * (docs/adr/doug-0092-history-recall-and-session-handoff.md): preserves start and end without splitting UTF-16
+ * surrogate pairs, and points to `history_read` with `messageId` and `offset`.
+ */
+function cutConversationBody(body: string, messageId: string, limit = CONVERSATION_MESSAGE_CHARS): string {
+  if (body.length <= limit) return body;
+  let head = Math.floor(limit * CONVERSATION_HEAD_SHARE);
+  if (head > 0 && head < body.length) {
+    const prev = body.charCodeAt(head - 1);
+    const curr = body.charCodeAt(head);
+    if (prev >= 0xd800 && prev <= 0xdbff && curr >= 0xdc00 && curr <= 0xdfff) head--;
+  }
+  let tail = limit - head;
+  const tailStart = body.length - tail;
+  if (tailStart > 0 && tailStart < body.length) {
+    const prev = body.charCodeAt(tailStart - 1);
+    const curr = body.charCodeAt(tailStart);
+    if (prev >= 0xd800 && prev <= 0xdbff && curr >= 0xdc00 && curr <= 0xdfff) tail--;
+  }
+  const omitted = Math.max(0, body.length - head - tail);
+  return `${body.slice(0, head)}\n[${omitted} characters left out; use history_read with messageId "${messageId}" and offset ${head} to read them.]\n${body.slice(body.length - tail)}`;
+}
+
+/** `read_conversation`'s lines: who, where, when and the link above each text; `focus` marked, bounded page size. */
 function conversationText(rows: DescribedMessage[], focus: string | null) {
-  const lines = rows.map((m) => {
+  const rendered = rows.map((m) => {
     const reply = m.threadId && m.threadId !== m.id ? ", in a thread" : "";
     const at = `${m.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-    return `${m.id === focus ? "→ " : ""}${m.who} in ${m.where}${reply}, ${at} ${m.link}\n${cutText(m.body, CONVERSATION_MESSAGE_CHARS)}`;
+    return {
+      id: m.id,
+      text: `${m.id === focus ? "→ " : ""}${m.who} in ${m.where}${reply}, ${at} ${m.link}\n${cutConversationBody(m.body, m.id)}`,
+    };
   });
-  return untrustedBlock("workspace messages", lines.join("\n\n"), 16_000);
+  const kept: string[] = [];
+  let used = 0;
+  for (let i = rendered.length - 1; i >= 0; i--) {
+    const entry = rendered[i];
+    if (!entry) continue;
+    const cost = entry.text.length + (kept.length > 0 ? 2 : 0);
+    if (kept.length > 0 && used + cost > CONVERSATION_PAGE_CHARS && entry.id !== focus) {
+      break;
+    }
+    kept.unshift(entry.text);
+    used += cost;
+  }
+  return untrustedBlock("workspace messages", kept.join("\n\n"), 16_000);
 }
 
 /**
@@ -1276,10 +1370,18 @@ async function saveForTeam(
     content: string;
     quoted: boolean;
     everywhere: boolean;
+    isolated?: boolean;
   },
 ) {
   const membership = await getMembership(ctx.db, input.person, ctx.orgId);
   if (!membership || closedRefusal(membership.standing) || !can(membership, "review_memory")) {
+    if (input.isolated) {
+      return {
+        content:
+          "This channel is isolated: team-wide context proposals cannot be created from inside an isolated channel.",
+        isError: true,
+      };
+    }
     const { proposals } = await proposeChange(deps, {
       orgId: ctx.orgId,
       agentId: ctx.agentId,
@@ -1319,7 +1421,8 @@ async function saveForTeam(
       subject: input.subject,
       content: input.content,
       sourceIds: [ctx.triggerMessageId],
-      channelIds: input.everywhere ? [] : [ctx.channelId],
+      channelIds: input.isolated ? [ctx.channelId] : input.everywhere ? [] : [ctx.channelId],
+      ...(input.isolated ? { reach: "here" as const } : {}),
       trust: "high",
       evidence: [
         {
@@ -1393,6 +1496,12 @@ async function changeableItem(ctx: ToolContext, id: string, requester: string | 
     return "Not found.";
   }
   if (item.agentId && item.agentId !== ctx.agentId) return "That memory belongs to another agent.";
+  // Isolated channel guard (docs/adr/doug-0097-channel-lead-and-context.md §4): never edit or forget memories from outside this channel.
+  if (await isChannelIsolated(ctx.db, ctx.orgId, ctx.channelId)) {
+    if (item.channelIds.length !== 1 || item.channelIds[0] !== ctx.channelId) {
+      return "This channel is isolated: you can only change or forget memories saved inside this channel.";
+    }
+  }
   // The right hand is in every person's DM: of its own memory, only this person's is theirs to change.
   if (kept.person && item.agentId && !(item.scopeType === "person" && item.scopeId === kept.person))
     return "Not found.";
@@ -1464,7 +1573,7 @@ function proposalSummary(
 
 /** Channels whose content may be injected into a run in `channelId`: that channel and public channels the agent is in. */
 async function injectableChannels(db: Database, orgId: string, agentId: string, channelId: string) {
-  return [...new Set([channelId, ...(await agentSearchChannels(db, orgId, agentId, channelId))])];
+  return [...new Set([channelId, ...(await agentOwnChannels(db, orgId, agentId, channelId))])];
 }
 
 /** How many top hits bring their linked items along, and how many each brings. */
@@ -1534,6 +1643,8 @@ export async function retrieveForRun(
     runId?: string;
     /** The holdout arm (`memoryArmOf`): its own items come in whatever the request, as before ADR 0167. */
     withOwn?: boolean;
+    /** Background memory reviewer active (docs/adr/doug-0096-memory-reviewer.md): essential full-text, no holdout. */
+    reviewActive?: boolean;
   },
 ): Promise<{ text: string; itemIds: string[]; matchedIds: string[] }> {
   const { db } = deps;
@@ -1563,7 +1674,7 @@ export async function retrieveForRun(
   );
   // Fresh beats merely popular: relevance with a 30-day recency, so what was used most doesn't stay on top forever.
   const freshness = sql`0.7 * ${contextItems.relevance} + 0.3 * exp(-extract(epoch from now() - ${contextItems.updatedAt}) / 2592000.0)`;
-  const [pinned, holders, said, personal, often, team, own] = await Promise.all([
+  const [pinned, holders, said, personal, often, team, own, essential] = await Promise.all([
     db
       .select()
       .from(contextItems)
@@ -1623,13 +1734,22 @@ export async function retrieveForRun(
       )
       .orderBy(asc(contextItems.createdAt))
       .limit(10),
-    input.withOwn
+    input.withOwn && !input.reviewActive
       ? db
           .select()
           .from(contextItems)
           .where(and(base, eq(contextItems.agentId, input.agentId), sql`not ${howToSql()}`))
           .orderBy(desc(contextItems.verified), desc(freshness))
           .limit(15)
+      : Promise.resolve([] as ContextItem[]),
+    // Essential memories (docs/adr/doug-0096-memory-reviewer.md): always injected whole (up to 8 KB), no holdout split.
+    input.reviewActive
+      ? db
+          .select()
+          .from(contextItems)
+          .where(and(base, eq(contextItems.agentId, input.agentId), eq(contextItems.inclusion, "essential")))
+          .orderBy(desc(contextItems.pinned), desc(contextItems.updatedAt))
+          .limit(100)
       : Promise.resolve([] as ContextItem[]),
   ]);
   let searched: ContextItem[] = [];
@@ -1656,10 +1776,10 @@ export async function retrieveForRun(
     searched = await withLinked(db, base, searched);
   }
   const budget = input.budgetChars ?? MEMORY_BUDGET_CHARS;
-  // The fixed core first and never cut: what people said and pinned. Then what matched this request, before who
-  // holds which access: the budget goes to what the run is about (ADR 0167).
-  const core = new Set([...team, ...pinned, ...personal, ...said].map((i) => i.id));
-  const candidates = [...team, ...pinned, ...personal, ...said, ...searched, ...own, ...holders];
+  // The fixed core first and never cut: what people said and pinned (plus essential memories when review is active).
+  const essentialIds = new Set(essential.map((i) => i.id));
+  const core = new Set([...team, ...essential, ...pinned, ...personal, ...said].map((i) => i.id));
+  const candidates = [...team, ...essential, ...pinned, ...personal, ...said, ...searched, ...own, ...holders];
   const fromDm = dm ? await Promise.all(candidates.map((i) => dm.item(i))) : null;
   const picked = pickDistinct(
     candidates.filter((_, i) => fromDm?.[i] !== false),
@@ -1670,17 +1790,27 @@ export async function retrieveForRun(
   const lines: string[] = [];
   const speakers = await speakersOf(db, picked);
   let used = 0;
+  let essentialUsed = 0;
   for (const item of picked) {
-    // Context on demand (ADR 0043): a long item goes in cut short; `expand` opens it in full by its id.
-    // A how-to's method is the point: it gets the room a pinned item does.
-    const room = item.pinned || isHowTo(item) ? 600 : MEMORY_ITEM_CHARS;
+    // Essential memories under the background reviewer are injected whole (no 240-char truncation) up to 8 KB.
+    const isEssential = Boolean(input.reviewActive && essentialIds.has(item.id));
     const content = item.content.replace(/\s+/g, " ");
-    const shown = content.length > room ? `${cutText(content, room)}… [more with expand]` : content;
+    let shown: string;
+    if (isEssential) {
+      if (essentialUsed + content.length > ESSENTIAL_MEMORY_BUDGET_CHARS) continue;
+      shown = content;
+    } else {
+      // Context on demand (ADR 0043): a long item goes in cut short; `expand` opens it in full by its id.
+      // A how-to's method is the point: it gets the room a pinned item does.
+      const room = item.pinned || isHowTo(item) ? 600 : MEMORY_ITEM_CHARS;
+      shown = content.length > room ? `${cutText(content, room)}… [more with expand]` : content;
+    }
     const line = `- ${itemLabel(item, speakers.get(item.id))}${item.pinned ? " (pinned)" : ""} ${itemText(item, shown)} (id ${item.id})`;
     if (used + line.length > budget && !core.has(item.id)) continue;
     seen.add(item.id);
     lines.push(line);
-    used += line.length;
+    if (isEssential) essentialUsed += content.length;
+    else used += line.length;
   }
   const rest = (dm ? await filterAsync(often, (i) => dm.item(i)) : often)
     .filter((i) => !seen.has(i.id))

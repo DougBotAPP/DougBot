@@ -21,7 +21,6 @@ import type {
   SpeechSettings,
   StorageDeps,
   StreamBroker,
-  Talker,
   VideoReviewDeps,
   VoiceDeps,
   WhatsAppAgentDeps,
@@ -59,8 +58,6 @@ export interface AppExtras {
   browserLive?: BrowserLive;
   /** Agents' desktop and terminal streams on this server (ADR 0058): who watches; absent = none counted. */
   streams?: StreamBroker;
-  /** Agents' conversation layer: fast replies while their task works or waits; absent = none. */
-  talker?: Talker;
   /** The router of messages nobody mentioned ("Responder agora" routes one again); null/absent = routing off. */
   router?: RouterDeps | null;
   /**
@@ -75,6 +72,9 @@ export interface AppExtras {
   googleSignIn?: GoogleSignIn;
   /** The installation's Jev key, for its owner's routes (ADR 0073); absent = those routes answer 404. */
   jevKey?: JevKey;
+  /** Calls to the Jev relay (docs/adr/doug-0105-jev-courtesy-relay.md): the courtesy week's ticket trade, and on
+   * DougBot's own site the relayed calls to TypeSafe. Absent = the global `fetch`. */
+  jevRelayFetch?: typeof fetch;
   /**
    * The installation's GIPHY key, for its owner's routes (ADR 0091, amended 2026-10-31); absent (DougBot's own
    * servers) = those routes answer 404.

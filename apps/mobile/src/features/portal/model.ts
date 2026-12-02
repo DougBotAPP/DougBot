@@ -19,12 +19,15 @@ import type {
 import { previewKindOfName } from "@dougbot/client/lib/files";
 import {
   PORTAL_BOARD_COLUMNS,
+  PORTAL_ZONE,
   type PortalBoardColumn,
   type PortalClientStatus,
   portalAhead,
   portalDayOf,
   portalSendProblem,
   portalTimeOf,
+  portalWallIn,
+  zoneToday,
 } from "@dougbot/client/lib/portal";
 import type { IconName } from "@/ui/Icon";
 import type { PortalWords } from "./words";
@@ -232,7 +235,8 @@ export function releaseDateOf(
   if (item.status !== "approved" || item.released) return null;
   const day = portalDayOf(item.scheduledFor);
   const time = portalTimeOf(item.scheduledFor);
-  if (!day || !time || !portalAhead(day, time, now)) return null;
+  // The portal's date is on Brasília's clock: ahead or not by that clock, wherever the phone is.
+  if (!day || !time || !portalAhead(day, time, now, PORTAL_ZONE)) return null;
   return `${day}T${time}`;
 }
 
@@ -695,9 +699,16 @@ export function stepClock(time: string, minutes: number): string {
  * Where the phone's scheduling starts: the post's own date and time when it carries one still ahead (a date proposed
  * for it), else tomorrow at 10:00, a time feeds read well at.
  */
-export function scheduleStart(item: Pick<PortalItem, "scheduledFor">, now = new Date()): { day: string; time: string } {
-  const day = portalDayOf(item.scheduledFor);
-  const time = portalTimeOf(item.scheduledFor) ?? "10:00";
-  if (day && portalAhead(day, time, now)) return { day, time };
-  return { day: ymdOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)), time: "10:00" };
+export function scheduleStart(
+  item: Pick<PortalItem, "scheduledFor">,
+  now = new Date(),
+  zone?: string,
+): { day: string; time: string } {
+  // On `zone`'s clock when one is given (the portal's dates are Brasília's), else as the portal wrote it.
+  const wall = zone ? portalWallIn(item.scheduledFor, zone) : null;
+  const day = wall?.day ?? portalDayOf(item.scheduledFor);
+  const time = wall?.time ?? portalTimeOf(item.scheduledFor) ?? "10:00";
+  if (day && portalAhead(day, time, now, zone)) return { day, time };
+  const today = zone ? zoneToday(now, zone) : now;
+  return { day: ymdOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)), time: "10:00" };
 }
