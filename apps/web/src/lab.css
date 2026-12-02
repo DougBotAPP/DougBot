@@ -1509,6 +1509,9 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
    stay production's. ── */
 @media (min-width: 761px) {
   html[data-shape="lab"] .settings__nav {
+    margin-top: 18px;
+    max-height: calc(100% - 18px);
+    box-sizing: border-box;
     padding: 12px;
     border-radius: 18px;
     background: var(--lab-raised);

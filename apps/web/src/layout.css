@@ -4506,6 +4506,15 @@ html:not([data-pointer]) .sidebar__org-button:focus-visible {
   padding: var(--page-top) var(--page-x) 96px;
   align-items: flex-start;
 }
+/* A section's title under the tab that already shows it (ui-polish 6a): for a screen reader alone. */
+.settings__body .ac-tabpanel .settings__tabtitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .settings__nav {
   flex: 0 0 216px;
   min-width: 0;

@@ -303,14 +303,7 @@ function Settings({
         current !== "vault" && (
           <PageHeader
             level={2}
-            // The selected tab right above already shows these words: the heading stays for a screen reader.
-            title={
-              tabs.includes(current) ? (
-                <span className="ac-visually-hidden">{sectionName(current)}</span>
-              ) : (
-                sectionName(current)
-              )
-            }
+            title={<span className="settings__tabtitle">{sectionName(current)}</span>}
             meta={
               current !== "devices" ? (
                 t(settingsSectionTextKey(org, current))
@@ -728,7 +721,7 @@ function GeneralSection() {
     <>
       <PageHeader
         level={2}
-        title={t(settingsSectionNameKey(org, "general"))}
+        title={<span className="settings__tabtitle">{t(settingsSectionNameKey(org, "general"))}</span>}
         meta={t(settingsSectionTextKey(org, "general"))}
         actions={
           <span className="settings__saved" data-on={saved || undefined} role="status">
