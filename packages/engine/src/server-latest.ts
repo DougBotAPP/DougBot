@@ -1,4 +1,5 @@
 import { type Database, eq, schema } from "@dougbot/db";
+import { appDocsUrl } from "@dougbot/i18n/docs";
 import { changesBetween } from "./server-update";
 
 /**
@@ -29,9 +30,12 @@ export type ServerLatest = {
   howTo: { guideUrl: string; command: string };
 };
 
-/** The guide's address in a GitHub repository: SELF_HOSTING.md's "Updating" section. */
-export function updateGuideUrl(sourceUrl: string) {
-  return `${sourceUrl.replace(/\/+$/, "")}/blob/main/SELF_HOSTING.md#updating`;
+/**
+ * The guide's address: the public install page's "Upgrades" section. The source repository can be private, where a
+ * link into it is a 404 for whoever isn't invited, so the guide lives on the site, which anyone can open.
+ */
+export function updateGuideUrl(_sourceUrl?: string) {
+  return appDocsUrl("install-on-a-server", "upgrades");
 }
 
 const COMMIT = /^[0-9a-f]{7,40}$/;
