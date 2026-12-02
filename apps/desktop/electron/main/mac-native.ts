@@ -1,9 +1,11 @@
 /**
- * The few macOS calls Electron has no API for, through `koffi` (loaded on first use, and never off a Mac): the
- * notch's size and the island's window (AppKit), a light tap of the trackpad, the permissions the agents need
+ * The few macOS calls Electron has no API for, through `koffi` (loaded on first use, and never off a Mac): reading the
+ * camera notch geometry (`NSScreen`, read-only), a light tap of the trackpad, the permissions the agents need
  * (CoreGraphics' Screen Recording, Accessibility), the system's version, and the short Bonjour browse that raises the
- * Local Network prompt. Anywhere else every function answers what a system with nothing to ask answers (yes, nothing,
- * null). A call that fails is logged to stderr and answers the same, so a missing symbol never takes the app down.
+ * Local Network prompt. Window placement and Window-menu exclusion use Electron's own `BrowserWindow` APIs directly so
+ * native `NSWindow` calls never re-enter V8 through FFI. Anywhere else every function answers what a system with
+ * nothing to ask answers (yes, nothing, null). A call that fails is logged to stderr and answers the same, so a missing
+ * symbol never takes the app down.
  *
  * ARM64 and x64 differ for one thing here: an Objective-C method that returns a struct larger than 16 bytes
  * (`NSEdgeInsets`, `CGRect`: four doubles each) is `objc_msgSend` on arm64, where it comes back in registers, and
@@ -29,6 +31,8 @@ export interface Rect {
 export interface Notch {
   /** The whole screen, in AppKit's coordinates (origin at the bottom left of the main screen). */
   screen: Rect;
+  /** The screen's top edge in Electron's DIP coordinates (origin at the top left of the primary screen). */
+  top: number;
   width: number;
   height: number;
 }
@@ -50,21 +54,22 @@ interface Runtime {
   longLong(receiver: unknown, selector: unknown): number;
   edgeInsets(receiver: unknown, selector: unknown): { top: number; left: number; bottom: number; right: number };
   rect(receiver: unknown, selector: unknown): Rect;
-  setLevel(window: unknown, level: number): void;
-  setBehavior(window: unknown, behavior: number): void;
-  setBool(window: unknown, selector: unknown, value: boolean): void;
-  setFrame(window: unknown, frame: Rect, display: boolean): void;
-  voidSend(receiver: unknown, selector: unknown): void;
   haptic(performer: unknown, selector: unknown): void;
-  pointerOf(handle: Buffer): unknown;
 }
 
-let runtime: Runtime | null = null;
+interface StructTypes {
+  CGRect: unknown;
+  NSEdgeInsets: unknown;
+}
 
-function objc(): Runtime {
-  if (runtime) return runtime;
-  const koffi = requireModule("koffi") as Koffi;
-  const lib = koffi.load("/usr/lib/libobjc.A.dylib");
+let cachedTypes: StructTypes | null = null;
+let runtime: Runtime | null = null;
+let cachedCgPreflight: (() => boolean) | null = null;
+let cachedCgRequest: (() => boolean) | null = null;
+let cachedAxTrusted: (() => boolean) | null = null;
+
+function structTypes(koffi: Koffi): StructTypes {
+  if (cachedTypes) return cachedTypes;
   const CGPoint = koffi.struct("CGPoint", { x: "double", y: "double" });
   const CGSize = koffi.struct("CGSize", { width: "double", height: "double" });
   const CGRect = koffi.struct("CGRect", { origin: CGPoint, size: CGSize });
@@ -74,22 +79,26 @@ function objc(): Runtime {
     bottom: "double",
     right: "double",
   });
+  cachedTypes = { CGRect, NSEdgeInsets };
+  return cachedTypes;
+}
+
+function objc(): Runtime {
+  if (runtime) return runtime;
+  const koffi = requireModule("koffi") as Koffi;
+  const lib = koffi.load("/usr/lib/libobjc.A.dylib");
+  const { CGRect, NSEdgeInsets } = structTypes(koffi);
   // Structs of four doubles come back through a pointer on x64 (`_stret`), in registers on arm64.
   const structSend = process.arch === "x64" ? "objc_msgSend_stret" : "objc_msgSend";
-  const send = (ret: string, args: string[]) => lib.func("objc_msgSend", ret, args);
+  const send = (ret: string, args: unknown[]) => lib.func("objc_msgSend", ret as string, args as string[]);
   const sendP = send("void *", ["void *", "void *"]);
   const sendPIndex = send("void *", ["void *", "void *", "unsigned long"]);
   const sendCount = send("unsigned long", ["void *", "void *"]);
   const sendBool = send("bool", ["void *", "void *"]);
   const sendResponds = send("bool", ["void *", "void *", "void *"]);
   const sendLong = send("long", ["void *", "void *"]);
-  const sendInsets = lib.func(structSend, NSEdgeInsets, ["void *", "void *"]);
-  const sendRect = lib.func(structSend, CGRect, ["void *", "void *"]);
-  const sendSetLong = send("void", ["void *", "void *", "long"]);
-  const sendSetULong = send("void", ["void *", "void *", "unsigned long"]);
-  const sendSetBool = send("void", ["void *", "void *", "bool"]);
-  const sendSetFrame = send("void", ["void *", "void *", CGRect as unknown as string, "bool"]);
-  const sendVoid = send("void", ["void *", "void *"]);
+  const sendInsets = lib.func(structSend, NSEdgeInsets as string, ["void *", "void *"]);
+  const sendRect = lib.func(structSend, CGRect as string, ["void *", "void *"]);
   const sendHaptic = send("void", ["void *", "void *", "long", "unsigned long"]);
   const selRegister = lib.func("void *sel_registerName(const char *name)");
   const getClass = lib.func("void *objc_getClass(const char *name)");
@@ -121,27 +130,9 @@ function objc(): Runtime {
     edgeInsets: (receiver, sel) =>
       sendInsets(receiver, sel) as { top: number; left: number; bottom: number; right: number },
     rect: (receiver, sel) => rectOf(sendRect(receiver, sel) as Parameters<typeof rectOf>[0]),
-    setLevel: (window, level) => sendSetLong(window, selector("setLevel:"), level),
-    setBehavior: (window, behavior) => sendSetULong(window, selector("setCollectionBehavior:"), behavior),
-    setBool: (window, sel, value) => sendSetBool(window, sel, value),
-    setFrame: (window, frame, display) =>
-      sendSetFrame(
-        window,
-        selector("setFrame:display:"),
-        { origin: { x: frame.x, y: frame.y }, size: { width: frame.width, height: frame.height } },
-        display,
-      ),
-    voidSend: (receiver, sel) => sendVoid(receiver, sel),
     haptic: (performer, sel) => sendHaptic(performer, sel, 0, 1),
-    pointerOf: (handle) => koffi.decode(handle, "void *"),
   };
   return runtime;
-}
-
-/** The NSWindow behind an Electron window's native handle (`getNativeWindowHandle()` is its NSView). */
-function nsWindowOf(handle: Buffer): unknown {
-  const o = objc();
-  return o.ptr(o.pointerOf(handle), o.sel("window"));
 }
 
 /**
@@ -152,19 +143,40 @@ export function findNotch(): Notch | null {
   if (!isMac()) return null;
   try {
     const o = objc();
-    const screens = o.ptr(o.cls("NSScreen"), o.sel("screens"));
+    const nsScreen = o.cls("NSScreen");
+    if (!nsScreen) return null;
+    const screens = o.ptr(nsScreen, o.sel("screens"));
     if (!screens) return null;
     const count = o.count(screens, o.sel("count"));
+    if (!Number.isInteger(count) || count <= 0 || count > 64) return null;
+    const primaryScreen = o.ptrOfIndex(screens, o.sel("objectAtIndex:"), 0);
+    const primary =
+      primaryScreen && o.respondsTo(primaryScreen, o.sel("frame")) ? o.rect(primaryScreen, o.sel("frame")) : null;
     for (let i = 0; i < count; i += 1) {
       const screen = o.ptrOfIndex(screens, o.sel("objectAtIndex:"), i);
-      if (!screen || !o.respondsTo(screen, o.sel("safeAreaInsets"))) continue;
+      if (
+        !screen ||
+        !o.respondsTo(screen, o.sel("safeAreaInsets")) ||
+        !o.respondsTo(screen, o.sel("frame")) ||
+        !o.respondsTo(screen, o.sel("auxiliaryTopLeftArea")) ||
+        !o.respondsTo(screen, o.sel("auxiliaryTopRightArea"))
+      ) {
+        continue;
+      }
       const insets = o.edgeInsets(screen, o.sel("safeAreaInsets"));
-      if (insets.top <= 0) continue;
+      if (!Number.isFinite(insets.top) || insets.top <= 0) continue;
       const frame = o.rect(screen, o.sel("frame"));
       const left = o.rect(screen, o.sel("auxiliaryTopLeftArea"));
       const right = o.rect(screen, o.sel("auxiliaryTopRightArea"));
+      if (!Number.isFinite(frame.width) || !Number.isFinite(frame.height)) continue;
+      const top = primary && Number.isFinite(primary.height) ? primary.height - (frame.y + frame.height) : 0;
       const width = frame.width - left.width - right.width;
-      return { screen: frame, width: width > 60 && width < frame.width / 2 ? width : 200, height: insets.top };
+      return {
+        screen: frame,
+        top,
+        width: width > 60 && width < frame.width / 2 ? width : 200,
+        height: insets.top,
+      };
     }
   } catch (error) {
     log("reading the notch", error);
@@ -172,68 +184,17 @@ export function findNotch(): Notch | null {
   return null;
 }
 
-/** Out of the Dock's list of windows and the Window menu (the popover's and the island's own panels). */
-export function excludeFromWindowsMenu(handle: Buffer): void {
-  if (!isMac()) return;
-  try {
-    const o = objc();
-    const window = nsWindowOf(handle);
-    if (window) o.setBool(window, o.sel("setExcludedFromWindowsMenu:"), true);
-  } catch (error) {
-    log("keeping a panel out of the window list", error);
-  }
-}
-
-/**
- * The island's window: above the menu bar (NSMainMenuWindowLevel is 24) so the wings sit on it; on every Space and over
- * full-screen apps; out of ⌘` and Mission Control; no shadow; out of the window list.
- */
-export function configureNotchWindow(handle: Buffer): void {
-  if (!isMac()) return;
-  try {
-    const o = objc();
-    const window = nsWindowOf(handle);
-    if (!window) return;
-    o.setLevel(window, 25);
-    // canJoinAllSpaces | stationary | ignoresCycle | fullScreenAuxiliary
-    o.setBehavior(window, (1 << 0) | (1 << 4) | (1 << 6) | (1 << 8));
-    o.setBool(window, o.sel("setHasShadow:"), false);
-    o.setBool(window, o.sel("setExcludedFromWindowsMenu:"), true);
-  } catch (error) {
-    log("configuring the island's window", error);
-  }
-}
-
-/** Top-centered on the notch, shown without taking focus from the app in front. */
-export function placeNotchWindow(handle: Buffer, notch: Notch, width: number, height: number): void {
-  if (!isMac()) return;
-  try {
-    const o = objc();
-    const window = nsWindowOf(handle);
-    if (!window) return;
-    o.setFrame(
-      window,
-      {
-        x: Math.round(notch.screen.x + (notch.screen.width - width) / 2),
-        y: notch.screen.y + notch.screen.height - height,
-        width,
-        height,
-      },
-      true,
-    );
-    o.voidSend(window, o.sel("orderFrontRegardless"));
-  } catch (error) {
-    log("placing the island's window", error);
-  }
-}
-
 /** A light tap of the trackpad (NSHapticFeedbackPatternGeneric, now); nothing where there's no Force Touch trackpad. */
 export function haptic(): void {
   if (!isMac()) return;
   try {
     const o = objc();
-    const performer = o.ptr(o.cls("NSHapticFeedbackManager"), o.sel("defaultPerformer"));
-    if (performer) o.haptic(performer, o.sel("performFeedbackPattern:performanceTime:"));
+    const manager = o.cls("NSHapticFeedbackManager");
+    if (!manager) return;
+    const performer = o.ptr(manager, o.sel("defaultPerformer"));
+    if (performer && o.respondsTo(performer, o.sel("performFeedbackPattern:performanceTime:"))) {
+      o.haptic(performer, o.sel("performFeedbackPattern:performanceTime:"));
+    }
   } catch (error) {
     log("the haptic tap", error);
   }
@@ -248,9 +209,16 @@ export function haptic(): void {
 export function screenCaptureAllowed(ask: boolean): boolean {
   if (!isMac()) return true;
   try {
-    const koffi = requireModule("koffi") as Koffi;
-    const lib = koffi.load("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics");
-    const call = lib.func(ask ? "bool CGRequestScreenCaptureAccess()" : "bool CGPreflightScreenCaptureAccess()");
+    let call = ask ? cachedCgRequest : cachedCgPreflight;
+    if (!call) {
+      const koffi = requireModule("koffi") as Koffi;
+      const lib = koffi.load("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics");
+      call = lib.func(
+        ask ? "bool CGRequestScreenCaptureAccess()" : "bool CGPreflightScreenCaptureAccess()",
+      ) as () => boolean;
+      if (ask) cachedCgRequest = call;
+      else cachedCgPreflight = call;
+    }
     return Boolean(call());
   } catch (error) {
     log("the Screen Recording permission", error);
@@ -262,9 +230,12 @@ export function screenCaptureAllowed(ask: boolean): boolean {
 export function accessibilityTrusted(): boolean {
   if (!isMac()) return true;
   try {
-    const koffi = requireModule("koffi") as Koffi;
-    const lib = koffi.load("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices");
-    return Boolean(lib.func("bool AXIsProcessTrusted()")());
+    if (!cachedAxTrusted) {
+      const koffi = requireModule("koffi") as Koffi;
+      const lib = koffi.load("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices");
+      cachedAxTrusted = lib.func("bool AXIsProcessTrusted()") as () => boolean;
+    }
+    return Boolean(cachedAxTrusted());
   } catch (error) {
     log("the Accessibility permission", error);
     return false;
@@ -274,6 +245,15 @@ export function accessibilityTrusted(): boolean {
 /** macOS's version (`15.1`), which says whether Local Network is a permission there (15 and later). Null elsewhere. */
 export function systemVersion(): string | null {
   if (!isMac()) return null;
+  const getSystemVersion = (process as { getSystemVersion?: () => string }).getSystemVersion;
+  if (typeof getSystemVersion === "function") {
+    try {
+      const version = getSystemVersion.call(process).trim();
+      if (version) return version;
+    } catch {
+      // Fall back to sysctlbyname when not running inside Electron.
+    }
+  }
   try {
     const koffi = requireModule("koffi") as Koffi;
     const lib = koffi.load("/usr/lib/libSystem.B.dylib");
@@ -301,23 +281,33 @@ export function systemVersion(): string | null {
  */
 export async function browseLocalNetwork(): Promise<void> {
   if (!isMac()) return;
-  const koffi = requireModule("koffi") as Koffi;
-  const lib = koffi.load("/usr/lib/libSystem.B.dylib");
-  const reply = koffi.proto(
-    "void DougBotBrowseReply(void *sd, uint32_t flags, uint32_t interfaceIndex, int32_t error, const char *name, const char *type, const char *domain, void *context)",
-  );
-  const browse = lib.func(
-    "int DNSServiceBrowse(_Out_ void **sd, uint32_t flags, uint32_t interfaceIndex, const char *type, const char *domain, DougBotBrowseReply *reply, void *context)",
-  );
-  const deallocate = lib.func("void DNSServiceRefDeallocate(void *sd)");
-  const ignore = koffi.register(() => {}, koffi.pointer(reply));
-  const sd: unknown[] = [null];
   try {
-    const error = browse(sd, 0, 0, "_adb-tls-connect._tcp", null, ignore, null) as number;
-    if (error !== 0) throw new Error(`browse failed (${error})`);
-    await sleep(2000);
-    deallocate(sd[0]);
-  } finally {
-    koffi.unregister(ignore);
+    const koffi = requireModule("koffi") as Koffi;
+    const lib = koffi.load("/usr/lib/libSystem.B.dylib");
+    const reply = koffi.proto(
+      "void DougBotBrowseReply(void *sd, uint32_t flags, uint32_t interfaceIndex, int32_t error, const char *name, const char *type, const char *domain, void *context)",
+    );
+    const browse = lib.func(
+      "int DNSServiceBrowse(_Out_ void **sd, uint32_t flags, uint32_t interfaceIndex, const char *type, const char *domain, DougBotBrowseReply *reply, void *context)",
+    );
+    const deallocate = lib.func("void DNSServiceRefDeallocate(void *sd)");
+    const ignore = koffi.register(() => {}, koffi.pointer(reply));
+    const sd: unknown[] = [null];
+    try {
+      const error = browse(sd, 0, 0, "_adb-tls-connect._tcp", null, ignore, null) as number;
+      if (error !== 0) throw new Error(`browse failed (${error})`);
+      await sleep(2000);
+    } finally {
+      if (sd[0]) {
+        try {
+          deallocate(sd[0]);
+        } catch {
+          // Ignore deallocation errors on cleanup.
+        }
+      }
+      koffi.unregister(ignore);
+    }
+  } catch (error) {
+    log("browsing Local Network", error);
   }
 }

@@ -177,13 +177,36 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     });
   });
 
-  test("notch.ts follows the screens by Electron's own events, and nothing polls", () => {
+  test("notch.ts follows the screens by Electron's own events, and nothing polls or mutates NSWindow via koffi", () => {
     const notch = readSrc("electron/main/notch.ts");
     for (const event of ["display-metrics-changed", "display-added", "display-removed"]) expect(notch).toContain(event);
     expect(notch).not.toMatch(/setInterval|watchScreens\(\(\)|NSApplicationDidChangeScreenParametersNotification/);
-    expect(notch).toContain('type: "panel"');
-    expect(notch).toContain("configureNotchWindow");
-    expect(notch).toContain("findNotch()");
+    expect(notch).not.toContain('type: "panel"');
+    expect(notch).toContain('setAlwaysOnTop(true, "main-menu", 1)');
+    expect(notch).toContain("setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })");
+    expect(notch).toContain("excludedFromShownWindowsMenu = true");
+    expect(notch).toContain("enableLargerThanScreen: true");
+    expect(notch).toContain("setBounds(");
+    expect(notch).toContain("showInactive()");
+    expect(notch).toContain("cachedNotch");
+
+    const native = readSrc("electron/main/mac-native.ts");
+    for (const forbidden of [
+      "setFrame:display:",
+      "orderFrontRegardless",
+      "setExcludedFromWindowsMenu:",
+      "setLevel:",
+      "setCollectionBehavior:",
+      "placeNotchWindow",
+      "configureNotchWindow",
+      "excludeFromWindowsMenu",
+    ]) {
+      expect(native).not.toContain(forbidden);
+    }
+
+    const ui = readSrc("electron/main/ui-windows.ts");
+    expect(ui).toContain("excludedFromShownWindowsMenu = true");
+    expect(ui).not.toContain("excludeFromWindowsMenu");
 
     const notchTsx = readSrc("src/windows/Notch.tsx");
     expect(notchTsx).toContain("onNotchScreen");

@@ -9,13 +9,14 @@
  * Nothing here awaits the app being ready: `await app.whenReady()` at the top level of an ES module never returns (the
  * module's load must finish for the app to become ready); the entry uses `app.whenReady().then(…)`.
  */
-import { app, protocol } from "electron";
+import { app, crashReporter, protocol } from "electron";
 import { choose } from "./graphics";
 import { APP_ID, appDataDir } from "./paths";
 import { privilegedScheme } from "./protocol";
 
 app.setName("DougBot");
 app.setPath("userData", appDataDir());
+crashReporter.start({ submitURL: "", uploadToServer: false, compress: false });
 // Windows groups the taskbar button and shows toasts under this name: the identifier of the package (`appId`).
 if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 app.enableSandbox();

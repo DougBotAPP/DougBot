@@ -209,11 +209,18 @@ export function pageReady(theme: unknown): void {
 
 // ───────────────────────────── the cover's view ─────────────────────────────
 
+function setBackdrop(target: WebContentsView, transparent: boolean): void {
+  const { nativeTheme } = api();
+  // Transparent only while fading out so raw macOS vibrancy never bleeds through at startup and transparent Skia views don't smear during SVG animations.
+  target.setBackgroundColor(
+    transparent && process.platform !== "win32" ? "#00000000" : ground(nativeTheme.shouldUseDarkColors),
+  );
+}
+
 function makeView(): WebContentsView | null {
   const window = mainWindow();
-  if (!window) return null;
-  const { WebContentsView, nativeTheme } = api();
-  const dark = nativeTheme.shouldUseDarkColors;
+  if (!window || window.isDestroyed()) return null;
+  const { WebContentsView } = api();
   const made = new WebContentsView({
     webPreferences: {
       preload: join(appRoot(), "out", "preload", "cover.cjs"),
@@ -225,9 +232,7 @@ function makeView(): WebContentsView | null {
       backgroundThrottling: false,
     },
   });
-  // Transparent only where the site shows through it as it fades: a transparent Windows web view shows black, not the
-  // view under it, and drops the color.
-  made.setBackgroundColor(process.platform === "win32" ? ground(dark) : "#00000000");
+  setBackdrop(made, false);
   registerPage(LABEL, made.webContents);
   made.webContents.on("will-navigate", (event, url) => {
     if (!isCoverPage(url)) event.preventDefault();
@@ -238,12 +243,16 @@ function makeView(): WebContentsView | null {
     made.webContents.on("dom-ready", () => void made.webContents.executeJavaScript(themeScript(own)).catch(() => {}));
   window.contentView.addChildView(made);
   const fit = () => {
+    if (window.isDestroyed() || made.webContents.isDestroyed()) return;
     const [width, height] = window.getContentSize();
     made.setBounds({ x: 0, y: 0, width: width ?? 0, height: height ?? 0 });
   };
   fit();
-  window.on("resize", fit);
-  followSize = () => window.removeListener("resize", fit);
+  const fitEvents = ["resize", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen", "show"] as const;
+  for (const event of fitEvents) window.on(event as "resize", fit);
+  followSize = () => {
+    for (const event of fitEvents) window.removeListener(event as "resize", fit);
+  };
   void made.webContents.loadURL(appPage("cover.html")).catch(() => {});
   view = made;
   return made;
@@ -261,22 +270,107 @@ function closeView(): void {
   followSize = null;
   if (!closing) return;
   const window = mainWindow();
+  // Return focus to the site before detaching the overlay view so AppKit/Chromium never dispatches focus to a dying view.
+  if (window && !window.isDestroyed() && mainFocused() && !window.webContents.isDestroyed()) {
+    try {
+      window.webContents.focus();
+    } catch {
+      // Window closing.
+    }
+  }
   try {
-    window?.contentView.removeChildView(closing);
+    closing.setVisible(false);
+    closing.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+  } catch {
+    // Already torn down.
+  }
+  try {
+    if (window && !window.isDestroyed()) {
+      const children = window.contentView.children;
+      if (!Array.isArray(children) || children.includes(closing)) {
+        window.contentView.removeChildView(closing);
+      }
+    }
   } catch {
     // Already off the window.
   }
   unregisterPage(LABEL, closing.webContents);
-  if (!closing.webContents.isDestroyed()) closing.webContents.close();
+  if (!closing.webContents.isDestroyed()) {
+    try {
+      closing.webContents.stop?.();
+    } catch {
+      // Ignore stop errors while closing.
+    }
+    // Defer WebContents destruction by one tick so AppKit finishes focus/layout unwinding first.
+    setImmediate(() => {
+      if (!closing.webContents.isDestroyed()) {
+        try {
+          closing.webContents.close();
+        } catch {
+          // Already closed.
+        }
+      }
+    });
+  }
 }
 
-/** Adds the cover to the freshly made main window, showing (the splash). */
-export function attach(): void {
-  if (!view || view.webContents.isDestroyed()) makeView();
+/** Tears down any live cover view when the main window closes or the app quits. */
+export function dispose(): void {
+  shown.since = null;
+  shown.generation += 1;
+  closeView();
+}
+
+/** Adds the cover to the freshly made main window, showing (the splash), and settles once cover.html finishes loading (or after a short fallback). */
+export function attach(): Promise<void> {
+  const current = view && !view.webContents.isDestroyed() ? view : makeView();
   shown.since = { at: Date.now(), min: OPENING_MS };
   shown.generation += 1;
   shown.longExit = true;
   shown.fading = false;
+  const generation = shown.generation;
+  if (!current || current.webContents.isDestroyed() || !current.webContents.isLoading()) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      current.webContents.removeListener?.("did-finish-load", onLoaded);
+      current.webContents.removeListener?.("did-fail-load", done);
+      resolve();
+    };
+    const onLoaded = () => {
+      // Start the minimum intro window once cover.html has actually painted/loaded frame 1.
+      if (shown.generation === generation && shown.since && !shown.fading) {
+        shown.since.at = Date.now();
+      }
+      done();
+    };
+    const timer = setTimeout(done, 250);
+    timer.unref?.();
+    current.webContents.once("did-finish-load", onLoaded);
+    current.webContents.once("did-fail-load", done);
+  });
+}
+
+/** Keeps the cover sized to the main window's current content area (e.g. right after maximize before show). */
+export function syncBounds(): void {
+  const window = mainWindow();
+  if (!view || view.webContents.isDestroyed() || !window || window.isDestroyed()) return;
+  const [width, height] = window.getContentSize();
+  view.setBounds({ x: 0, y: 0, width: width ?? 0, height: height ?? 0 });
+}
+
+/** Syncs the opening animation clock to the instant the main window becomes visible. */
+export function revealed(): void {
+  if (!shown.since || shown.fading) return;
+  shown.since.at = Date.now();
+  const current = view;
+  if (!current || current.webContents.isDestroyed()) return;
+  const run = () => void current.webContents.executeJavaScript("window.__coverStart?.()").catch(() => {});
+  if (current.webContents.isLoading()) current.webContents.once("dom-ready", run);
+  else run();
 }
 
 /** The site says a workspace switch loads next (`this_mac` `coverNote`): the cover that shows over that load says these words ("Switching workspace", where to) and plays the switch. */
@@ -301,6 +395,7 @@ export function show(minMs: number): void {
   if (!was || wasFading) shown.longExit = words !== null;
   const current = view && !view.webContents.isDestroyed() ? view : makeView();
   if (!current) return;
+  setBackdrop(current, false);
   if (!was || wasFading) {
     // The words as JSON: data for the cover's page, never script. A page still loading takes them once it has.
     const call = `window.__coverShown?.(${JSON.stringify(words)})`;
@@ -331,6 +426,7 @@ export function hide(): void {
     const closing = view;
     if (closing && !closing.webContents.isDestroyed()) {
       shown.fading = true;
+      setBackdrop(closing, true);
       void closing.webContents.executeJavaScript("window.__coverFade?.()").catch(() => {});
     }
     setTimeout(
@@ -338,8 +434,6 @@ export function hide(): void {
         if (shown.generation !== generation) return; // shown again meanwhile
         shown.since = null;
         closeView();
-        // Typing goes back to the site.
-        if (mainFocused()) mainWindow()?.webContents.focus();
       },
       closing ? fade : 0,
     );

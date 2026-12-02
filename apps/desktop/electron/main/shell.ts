@@ -57,6 +57,7 @@ export function windowHooks(): Partial<AppHooks> {
     },
     prepareToLeave: () => {
       // The main window's place is kept and every window hides at once; the children then stop in peace.
+      cover.dispose();
       const win = mainWindow();
       if (win) windowState.remember(win, false);
       windowState.flushNow();

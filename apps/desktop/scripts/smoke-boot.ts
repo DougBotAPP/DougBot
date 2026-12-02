@@ -16,13 +16,13 @@
  * Chromium sandbox. Exit 0 when every check holds.
  */
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const program = process.argv[2];
+const program = process.argv[2] ? resolve(process.argv[2]) : undefined;
 
 const failures: string[] = [];
 const check = (ok: boolean, what: string, detail?: unknown) => {
@@ -108,22 +108,47 @@ interface Run {
   stop: () => Promise<void>;
 }
 
+function configDir(home: string): string {
+  if (process.platform === "darwin") return join(home, "Library", "Application Support", "app.dougbot.desktop");
+  if (process.platform === "win32") return join(home, "AppData", "Roaming", "app.dougbot.desktop");
+  return join(home, ".config", "app.dougbot.desktop");
+}
+
+function windowLogPath(home: string): string {
+  if (process.platform === "darwin") return join(home, "Library", "Logs", "app.dougbot.desktop", "window.log");
+  if (process.platform === "win32") return join(home, "AppData", "Local", "app.dougbot.desktop", "logs", "window.log");
+  return join(home, ".local", "share", "app.dougbot.desktop", "logs", "window.log");
+}
+
+function readWindowLog(home: string): string {
+  try {
+    return readFileSync(windowLogPath(home), "utf8");
+  } catch {
+    return "";
+  }
+}
+
 /** Starts the app with its own empty home. `servers`: what the server list holds. */
 async function start(servers: string[] | null): Promise<Run> {
   const home = mkdtempSync(join(tmpdir(), "dougbot-smoke-"));
-  const config = join(home, ".config", "app.dougbot.desktop");
+  const config = configDir(home);
   mkdirSync(config, { recursive: true });
   if (servers) writeFileSync(join(config, "servers.json"), JSON.stringify({ current: servers[0], servers }));
   const port = await freePort();
-  const env = {
+  const env: Record<string, string | undefined> = {
     ...process.env,
     HOME: home,
     XDG_CONFIG_HOME: join(home, ".config"),
     XDG_DATA_HOME: join(home, ".local", "share"),
     XDG_CACHE_HOME: join(home, ".cache"),
-    APPDATA: join(home, "AppData"),
+    APPDATA: join(home, "AppData", "Roaming"),
+    LOCALAPPDATA: join(home, "AppData", "Local"),
   };
-  const flags = ["--no-sandbox", "--disable-gpu", `--remote-debugging-port=${port}`];
+  delete env.ELECTRON_RUN_AS_NODE;
+  const flags =
+    process.platform === "linux"
+      ? ["--no-sandbox", "--disable-gpu", `--remote-debugging-port=${port}`]
+      : [`--remote-debugging-port=${port}`];
   const command = program ?? join(root, "node_modules", ".bin", "electron");
   const args = program ? flags : [...flags, join(root, "out", "main", "start.js")];
   const child = spawn(command, args, { env, stdio: ["ignore", "pipe", "pipe"], cwd: root });
@@ -149,7 +174,7 @@ async function start(servers: string[] | null): Promise<Run> {
 
 /** What the main process says when it breaks (Chromium's own `ERROR:` lines are not it). */
 const crashed = (log: string) =>
-  /Uncaught Exception|JavaScript error occurred in the main process|UnhandledPromiseRejection|App threw an error during load/.test(
+  /Uncaught Exception|JavaScript error occurred in the main process|UnhandledPromiseRejection|uncaughtException|unhandledRejection|child-process-gone|App threw an error during load/.test(
     log,
   );
 
@@ -167,16 +192,19 @@ console.log("first run: Welcome and the popover");
       return list.filter((p) => p.url === APP_PAGE).length >= 2 ? list : null;
     });
     if (found) {
-      const labels: string[] = [];
-      for (const page of found.filter((p) => p.url === APP_PAGE)) {
-        labels.push(String(await evaluate(page, "window.__dougbotElectron && window.__dougbotElectron.window")));
+      const appPages = found.filter((p) => p.url === APP_PAGE);
+      const labeled: Array<{ page: Target; label: string }> = [];
+      for (const page of appPages) {
+        const label = String(await evaluate(page, "window.__dougbotElectron && window.__dougbotElectron.window"));
+        labeled.push({ page, label });
       }
+      const labels = labeled.map((item) => item.label);
       check(
         labels.sort().join() === "popover,welcome",
         "the pages are the popover and Welcome, each knowing its own label",
         labels,
       );
-      const first = found.find((p) => p.url === APP_PAGE);
+      const first = labeled.find((item) => item.label === "popover")?.page ?? appPages[0];
       if (first) {
         const body = await waitFor("the page renders its React tree", async () => {
           const length = await evaluate(
@@ -186,6 +214,28 @@ console.log("first run: Welcome and the popover");
           return typeof length === "number" && length > 100 ? length : null;
         });
         check(body !== null, "the page rendered its React tree");
+        const nativeChecks = (await evaluate(
+          first,
+          "Promise.all([window.__dougbotElectron.invoke('app_info'), window.__dougbotElectron.invoke('screen_access'), window.__dougbotElectron.invoke('accessibility_access'), window.__dougbotElectron.invoke('disk_access'), window.__dougbotElectron.invoke('notch_set', { on: true }).then(() => 'ok'), window.__dougbotElectron.invoke('notch_set', { on: false }).then(() => 'ok')])",
+        )) as [
+          { version?: string; os?: string; details?: string } | undefined,
+          unknown,
+          unknown,
+          unknown,
+          unknown,
+          unknown,
+        ];
+        check(
+          Array.isArray(nativeChecks) &&
+            Boolean(nativeChecks[0]?.version && nativeChecks[0]?.os && nativeChecks[0]?.details) &&
+            typeof nativeChecks[1] === "boolean" &&
+            typeof nativeChecks[2] === "boolean" &&
+            typeof nativeChecks[3] === "boolean" &&
+            nativeChecks[4] === "ok" &&
+            nativeChecks[5] === "ok",
+          "app_info, native permissions and notch setup answer cleanly",
+          nativeChecks,
+        );
         const headers = await evaluate(
           first,
           "fetch('dougbot-desktop://app/index.html').then(r => ({ csp: r.headers.get('content-security-policy'), cache: r.headers.get('cache-control'), sniff: r.headers.get('x-content-type-options') }))",
@@ -209,14 +259,14 @@ console.log("first run: Welcome and the popover");
       }
     }
     await sleep(500);
+    const firstLog = `${run.log()}\n${readWindowLog(run.home)}`;
     check(
-      !crashed(run.log()),
+      !crashed(firstLog),
       "nothing uncaught in the main process",
-      run
-        .log()
+      firstLog
         .split("\n")
-        .filter((l) => /Uncaught|Error/.test(l))
-        .slice(0, 3),
+        .filter((l) => /Uncaught|Error|uncaughtException|unhandledRejection|child-process-gone/.test(l))
+        .slice(0, 5),
     );
     check(
       run.child.exitCode === null,
@@ -257,7 +307,9 @@ console.log("a server chosen: the main window, its cover and its six calls");
         async () => (await pages(run.port)).find((p) => p.url === COVER_PAGE) ?? null,
       );
       await waitFor("the server's page is loaded", async () =>
-        (await evaluate(main, "document.readyState")) === "complete" ? true : null,
+        (await evaluate(main, "document.readyState === 'complete' && Boolean(document.getElementById('h'))"))
+          ? true
+          : null,
       );
       const facts = (await evaluate(
         main,
@@ -297,6 +349,18 @@ console.log("a server chosen: the main window, its cover and its six calls");
           "the cover asks its own commands and no other",
           coverCalls,
         );
+        const stageReady = await waitFor(
+          "the cover renders its Doug SVG stage",
+          async () => {
+            const state = (await evaluate(
+              cover,
+              "({ images: document.querySelectorAll('.cover__doug image').length, stage: getComputedStyle(document.querySelector('.cover')).getPropertyValue('--l-stage').trim() })",
+            )) as { images?: number; stage?: string };
+            return typeof state?.images === "number" && state.images >= 3 && state.stage === "1.000" ? state : null;
+          },
+          5000,
+        );
+        check(stageReady !== null, "the cover renders the Doug stage opaque before page_ready", stageReady);
       }
       await evaluate(
         main,
@@ -308,8 +372,38 @@ console.log("a server chosen: the main window, its cover and its six calls");
         10_000,
       );
       check(gone === true, "the cover is closed after it faded");
+      // Reload cycle: the cover re-attaches cleanly and closes a second time without leaving a broken view behind.
+      await evaluate(main, "location.reload(); 1");
+      const returned = await waitFor(
+        "the cover returns on reload",
+        async () => (await pages(run.port)).find((p) => p.url === COVER_PAGE) ?? null,
+        10_000,
+      );
+      check(returned !== null, "the cover returns on reload");
+      const reloadedMain =
+        (await waitFor("the reloaded main page is available", async () => {
+          const list = await pages(run.port);
+          const candidate = list.find((p) => p.url.startsWith(origin));
+          if (!candidate) return null;
+          return (await evaluate(
+            candidate,
+            "document.readyState === 'complete' && Boolean(document.getElementById('h'))",
+          ))
+            ? candidate
+            : null;
+        })) ?? main;
+      await evaluate(
+        reloadedMain,
+        "window.__TAURI_INTERNALS__.invoke('page_ready', { theme: 'dark' }).then(() => 'ok', (e) => String(e))",
+      );
+      const goneAgain = await waitFor(
+        "the cover closes again after reload",
+        async () => ((await pages(run.port)).some((p) => p.url === COVER_PAGE) ? null : true),
+        10_000,
+      );
+      check(goneAgain === true, "the cover closes cleanly a second time");
       // Where a link goes: out of the window for the sign-in and for the files it must never open.
-      await evaluate(main, "location.href = 'file:///etc/passwd'; 1");
+      await evaluate(reloadedMain, "location.href = 'file:///etc/passwd'; 1");
       await sleep(800);
       check(
         (await pages(run.port)).some((p) => p.url.startsWith(origin)),
@@ -318,14 +412,14 @@ console.log("a server chosen: the main window, its cover and its six calls");
       const hasPopover = (await pages(run.port)).some((p) => p.url === APP_PAGE);
       check(hasPopover, "the popover was made (hidden) for the bridge");
     }
+    const serverLog = `${run.log()}\n${readWindowLog(run.home)}`;
     check(
-      !crashed(run.log()),
+      !crashed(serverLog),
       "nothing uncaught in the main process",
-      run
-        .log()
+      serverLog
         .split("\n")
-        .filter((l) => /Uncaught|Error/.test(l))
-        .slice(0, 3),
+        .filter((l) => /Uncaught|Error|uncaughtException|unhandledRejection|child-process-gone/.test(l))
+        .slice(0, 5),
     );
     check(
       run.child.exitCode === null,

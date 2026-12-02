@@ -3,17 +3,18 @@
  * by default on a Mac (Preferences → General): the window only exists while it's on. The main process finds the notch
  * and places the window; the page draws the island and asks for its size.
  *
- * The window is a floating, non-activating panel (`type: "panel"`: it takes no focus from the app in front), above the
- * menu bar (level 25), on every Space and over full-screen apps, out of the Window menu and Mission Control. The few
- * AppKit calls Electron has no API for (the level, the collection behavior, the notch's size) come from `mac-native.ts`
- * (koffi, loaded when the notch is first asked for, never at start). A change of screens (a display plugged in or taken
- * away, a resolution or the notch's topology changing) is Electron's own `screen` events: no observer of our own, and
- * nothing polls.
+ * All window configuration and placement use Electron's own `BrowserWindow` APIs directly (`setAlwaysOnTop` above the
+ * menu bar at level 25, `setVisibleOnAllWorkspaces`, `setHiddenInMissionControl`, `setHasShadow`,
+ * `excludedFromShownWindowsMenu`, `enableLargerThanScreen`, `setBounds`, `showInactive`) so no `koffi` FFI call ever
+ * mutates an `NSWindow`. `mac-native.ts` is only used read-only for `findNotch()` (cached until screen geometry changes)
+ * and `haptic()`. A change of screens (a display plugged in or taken away, a resolution or the notch's topology changing)
+ * is Electron's own `screen` events: no observer of our own, and nothing polls.
  */
 import { join } from "node:path";
 import type { BrowserWindow } from "electron";
 import { api } from "./api";
 import { register } from "./ipc";
+import type { Notch } from "./mac-native";
 import { appRoot, inspectorBuild, isMac } from "./paths";
 import { appPage, isAppPage } from "./protocol";
 import { emitTo, registerPage, unregisterPage } from "./windows";
@@ -33,18 +34,20 @@ let win: BrowserWindow | null = null;
 let stopWatching: (() => void) | null = null;
 /** The island is on (Preferences): its window is made whenever a screen with a notch is there, now or later. */
 let wanted = false;
+let cachedNotch: Notch | null | undefined;
 
 export const window = (): BrowserWindow | null => (win && !win.isDestroyed() ? win : null);
 
 /** Whether the island's window exists now. */
 export const exists = (): boolean => window() !== null;
 
-type Native = Pick<typeof import("./mac-native"), "findNotch" | "configureNotchWindow">;
+type Native = Pick<typeof import("./mac-native"), "findNotch">;
 let native: Native | null = null;
 
 /** For tests: stands in for the AppKit calls (`mac-native.ts`); null puts them back. */
 export function provideNative(fake: Native | null): void {
   native = fake;
+  cachedNotch = undefined;
 }
 
 async function mac(): Promise<typeof import("./mac-native")> {
@@ -52,6 +55,17 @@ async function mac(): Promise<typeof import("./mac-native")> {
 }
 
 const appKit = async (): Promise<Native> => native ?? (await mac());
+
+async function readNotch(): Promise<Notch | null> {
+  if (cachedNotch !== undefined) return cachedNotch;
+  const kit = await appKit();
+  cachedNotch = kit.findNotch();
+  return cachedNotch;
+}
+
+function invalidateNotch(): void {
+  cachedNotch = undefined;
+}
 
 /**
  * The screens changed: the page asks for the notch again, once per burst (a change sends several events), and an island
@@ -67,6 +81,7 @@ function watchScreens(): void {
     pending = true;
     setTimeout(() => {
       pending = false;
+      invalidateNotch();
       if (wanted && !window()) void makeWindow().catch(() => {});
       emitTo(LABEL, SCREEN_EVENT, null);
     }, 100).unref?.();
@@ -92,6 +107,7 @@ export async function setEnabled(on: boolean): Promise<void> {
     window()?.destroy();
     stopWatching?.();
     stopWatching = null;
+    invalidateNotch();
     return;
   }
   if (!isMac()) return;
@@ -102,18 +118,20 @@ export async function setEnabled(on: boolean): Promise<void> {
 /** Makes the island's window when there is none and a screen has a notch. */
 async function makeWindow(): Promise<void> {
   if (window() || !isMac()) return;
-  const kit = await appKit();
-  if (!wanted || window() || !kit.findNotch()) return;
+  const found = await readNotch();
+  if (!wanted || window() || !found) return;
   const { BrowserWindow } = api();
   const made = new BrowserWindow({
     ...SIZE,
     title: "DougBot",
     show: false,
     useContentSize: true,
-    type: "panel",
     frame: false,
     transparent: true,
     hasShadow: false,
+    roundedCorners: false,
+    enableLargerThanScreen: true,
+    movable: false,
     resizable: false,
     maximizable: false,
     minimizable: false,
@@ -146,16 +164,19 @@ async function makeWindow(): Promise<void> {
     unregisterPage(LABEL, contents);
     if (win === made) win = null;
   });
-  // Above the menu bar, on every Space and over full-screen apps: the system's own level where Electron's is lower.
-  made.setAlwaysOnTop(true, "screen-saver");
-  kit.configureNotchWindow(made.getNativeWindowHandle());
+  // Above the menu bar (NSMainMenuWindowLevel 24 + 1 = 25), on every Space and over full-screen apps, via Electron's own window APIs.
+  made.setAlwaysOnTop(true, "main-menu", 1);
+  made.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  made.setHiddenInMissionControl(true);
+  made.setHasShadow(false);
+  made.excludedFromShownWindowsMenu = true;
   void made.loadURL(appPage("index.html")).catch(() => {});
 }
 
 /** The notch of the screen that has one, if any (an external display alone has none). */
 export async function info(): Promise<NotchInfo | null> {
   if (!isMac()) return null;
-  const found = (await mac()).findNotch();
+  const found = await readNotch();
   return found ? { width: found.width, height: found.height } : null;
 }
 
@@ -164,11 +185,24 @@ export async function place(width: number, height: number): Promise<NotchInfo | 
   const found = window();
   if (!found) throw "notch window not found";
   if (!isMac()) return null;
-  const native = await mac();
-  const notch = native.findNotch();
-  if (notch && width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height)) {
-    native.placeNotchWindow(found.getNativeWindowHandle(), notch, width, height);
-  } else {
+  const notch = await readNotch();
+  if (
+    notch &&
+    width > 0 &&
+    height > 0 &&
+    Number.isFinite(width) &&
+    Number.isFinite(height) &&
+    Number.isFinite(notch.screen.x) &&
+    Number.isFinite(notch.screen.width) &&
+    Number.isFinite(notch.top)
+  ) {
+    const w = Math.round(width);
+    const h = Math.round(height);
+    const x = Math.round(notch.screen.x + (notch.screen.width - w) / 2);
+    const y = Math.round(notch.top);
+    found.setBounds({ x, y, width: w, height: h }, false);
+    if (!found.isVisible()) found.showInactive();
+  } else if (found.isVisible()) {
     found.hide();
   }
   return notch ? { width: notch.width, height: notch.height } : null;
@@ -195,4 +229,5 @@ export function resetNotch(): void {
   win = null;
   wanted = false;
   native = null;
+  cachedNotch = undefined;
 }

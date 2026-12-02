@@ -700,14 +700,22 @@ function make(start: URL): void {
     .finally(() => {
       making = false;
     });
-  if (saved.maximized) win.maximize();
   if (saved.zoom !== null) contents.setZoomFactor(menus.restoreZoom(saved.zoom));
   // A new window starts with the bundle's icon on Windows and Linux: the person's pick (ADR 0179).
   appIcon.show();
-  cover.attach();
+  const coverReady = cover.attach();
   cover.opening();
-  win.show();
-  front();
+  let revealed = false;
+  const reveal = () => {
+    if (revealed || win.isDestroyed()) return;
+    revealed = true;
+    if (saved.maximized) win.maximize();
+    cover.syncBounds();
+    win.show();
+    front();
+    cover.revealed();
+  };
+  void coverReady.then(reveal, reveal);
 }
 
 function wirePage(win: BrowserWindow): void {
@@ -780,6 +788,7 @@ function wirePage(win: BrowserWindow): void {
   // After long in the background the system may end a window's page to free memory, which leaves it blank: it loads
   // again (the site opens from the disk cache, so it is back at once).
   contents.on("render-process-gone", (_event, details) => {
+    cover.logLine(`main renderer gone: ${details.reason} (exit ${details.exitCode})`);
     if (details.reason === "clean-exit" || contents.isDestroyed()) return;
     cover.show(0);
     contents.reload();
@@ -853,6 +862,7 @@ function wireWindow(win: BrowserWindow): void {
     win.hide();
   });
   win.on("closed", () => {
+    cover.dispose();
     unregisterPage(LABEL);
     setMainWindow(null);
   });

@@ -44,6 +44,7 @@
   inset: 0;
   background: var(--stage);
   opacity: var(--l-stage, 1);
+  will-change: opacity;
 }
 .cover__in {
   position: relative;
@@ -63,6 +64,7 @@
   width: var(--tile);
   height: var(--tile);
   overflow: visible;
+  will-change: transform, opacity;
 }
 .cover .db-stage__glow,
 .cover .db-stage__floor {
@@ -131,7 +133,7 @@
   line-height: 42px;
   letter-spacing: -0.035em;
   color: var(--ink);
-  opacity: var(--l-name, 1);
+  opacity: var(--l-name, 0);
 }
 .cover__word b {
   font-weight: 800;

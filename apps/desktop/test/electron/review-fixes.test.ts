@@ -153,6 +153,7 @@ describe("an update installs by quitting, with the windows let go first", () => 
 describe("the cover shown again while it fades out wakes up", () => {
   function fakeView() {
     const calls: string[] = [];
+    const backgrounds: string[] = [];
     let destroyed = false;
     let closed = 0;
     const contents = {
@@ -162,7 +163,9 @@ describe("the cover shown again while it fades out wakes up", () => {
       isLoading: () => false,
       once() {},
       on() {},
+      removeListener() {},
       send() {},
+      stop() {},
       setWindowOpenHandler() {},
       loadURL: async () => {},
       focus() {},
@@ -176,11 +179,14 @@ describe("the cover shown again while it fades out wakes up", () => {
     };
     const view = {
       webContents: contents,
-      setBackgroundColor() {},
+      backgrounds,
+      setBackgroundColor(color: string) {
+        backgrounds.push(color);
+      },
       setBounds() {},
       setVisible() {},
     };
-    return { view, contents, closed: () => closed };
+    return { view, contents, backgrounds, closed: () => closed };
   }
 
   test("show() mid-fade runs __coverShown again, and the pending close is cancelled: the cover is never left faded and inert", async () => {
@@ -188,10 +194,13 @@ describe("the cover shown again while it fades out wakes up", () => {
     const made = fakeView();
     class FakeView {
       webContents = made.contents;
-      setBackgroundColor() {}
+      setBackgroundColor(color: string) {
+        made.backgrounds.push(color);
+      }
       setBounds() {}
       setVisible() {}
     }
+    const children: unknown[] = [];
     provideApi({
       WebContentsView: FakeView as never,
       nativeTheme: { shouldUseDarkColors: true } as never,
@@ -200,7 +209,16 @@ describe("the cover shown again while it fades out wakes up", () => {
       isDestroyed: () => false,
       isFocused: () => false,
       getContentSize: () => [800, 600],
-      contentView: { addChildView() {}, removeChildView() {} },
+      contentView: {
+        children,
+        addChildView(child: unknown) {
+          children.push(child);
+        },
+        removeChildView(child: unknown) {
+          const i = children.indexOf(child);
+          if (i >= 0) children.splice(i, 1);
+        },
+      },
       on() {},
       removeListener() {},
       webContents: { focus() {} },
@@ -209,16 +227,20 @@ describe("the cover shown again while it fades out wakes up", () => {
       cover.resetCover();
       cover.show(0);
       expect(made.contents.calls.filter((c) => c.startsWith("window.__coverShown"))).toHaveLength(1);
+      // Starts with a solid backdrop matching the dark ground, never transparent.
+      expect(made.backgrounds.at(-1)).toBe("#0a0a09");
 
-      // The site painted: the cover is told to fade (its timers stop, `data-fading` is set).
+      // The site painted: the cover is told to fade (its timers stop, `data-fading` is set, and backdrop turns transparent for the cross-fade).
       cover.hide();
       await sleep(40);
       expect(made.contents.calls).toContain("window.__coverFade?.()");
+      expect(made.backgrounds.at(-1)).toBe("#00000000");
       expect(cover.covering()).toBe(true);
 
-      // A reload starts during the fade: the cover must show again, not stay faded.
+      // A reload starts during the fade: the cover must show again with a solid backdrop, not stay faded and transparent.
       cover.show(0);
       expect(made.contents.calls.filter((c) => c.startsWith("window.__coverShown"))).toHaveLength(2);
+      expect(made.backgrounds.at(-1)).toBe("#0a0a09");
 
       // Past the fade's own length: the close it had planned was cancelled.
       await sleep(cover.FADE_MS + 120);
@@ -229,11 +251,60 @@ describe("the cover shown again while it fades out wakes up", () => {
       cover.show(0);
       expect(made.contents.calls.filter((c) => c.startsWith("window.__coverShown"))).toHaveLength(2);
 
-      // And a fade nobody interrupts still closes it.
+      // And a fade nobody interrupts still closes it after the deferred tick.
       cover.hide();
-      await sleep(40 + cover.FADE_MS + 120);
+      await sleep(40 + cover.FADE_MS + 140);
       expect(made.closed()).toBe(1);
       expect(cover.covering()).toBe(false);
+    } finally {
+      cover.resetCover();
+      setMainWindow(null);
+    }
+  });
+
+  test("attach() uses a solid initial backdrop and switches to transparent only on fade", async () => {
+    configurePaths({ home: root, platform: "darwin", env: {}, resources: null });
+    const made = fakeView();
+    class FakeView {
+      webContents = made.contents;
+      setBackgroundColor(color: string) {
+        made.backgrounds.push(color);
+      }
+      setBounds() {}
+      setVisible() {}
+    }
+    const children: unknown[] = [];
+    provideApi({
+      WebContentsView: FakeView as never,
+      nativeTheme: { shouldUseDarkColors: true } as never,
+    });
+    setMainWindow({
+      isDestroyed: () => false,
+      isFocused: () => false,
+      getContentSize: () => [800, 600],
+      contentView: {
+        children,
+        addChildView(child: unknown) {
+          children.push(child);
+        },
+        removeChildView(child: unknown) {
+          const i = children.indexOf(child);
+          if (i >= 0) children.splice(i, 1);
+        },
+      },
+      on() {},
+      removeListener() {},
+      webContents: { focus() {} },
+    } as never);
+    try {
+      cover.resetCover();
+      await cover.attach();
+      expect(made.backgrounds).toEqual(["#0a0a09"]);
+      cover.hide();
+      await sleep(cover.OPENING_MS + 40);
+      expect(made.backgrounds.at(-1)).toBe("#00000000");
+      await sleep(cover.FADE_LONG_MS + 80);
+      expect(made.closed()).toBe(1);
     } finally {
       cover.resetCover();
       setMainWindow(null);
@@ -292,6 +363,12 @@ describe("the notch's island follows the screens even from a start with no notch
   class FakeWindow extends EventEmitter {
     static made: FakeWindow[] = [];
     destroyed = false;
+    excludedFromShownWindowsMenu = false;
+    visible = false;
+    bounds: { x: number; y: number; width: number; height: number } = { x: 0, y: 0, width: 0, height: 0 };
+    showInactiveCalls = 0;
+    hideCalls = 0;
+    options: Record<string, unknown>;
     webContents = {
       id: 31,
       isDestroyed: () => this.destroyed,
@@ -299,8 +376,9 @@ describe("the notch's island follows the screens even from a start with no notch
       setWindowOpenHandler() {},
       on() {},
     };
-    constructor() {
+    constructor(options: Record<string, unknown> = {}) {
       super();
+      this.options = options;
       FakeWindow.made.push(this);
     }
     isDestroyed = () => this.destroyed;
@@ -308,7 +386,22 @@ describe("the notch's island follows the screens even from a start with no notch
       this.destroyed = true;
       this.emit("closed");
     };
+    isVisible = () => this.visible;
+    setBounds = (next: { x: number; y: number; width: number; height: number }) => {
+      this.bounds = next;
+    };
+    showInactive = () => {
+      this.visible = true;
+      this.showInactiveCalls += 1;
+    };
+    hide = () => {
+      this.visible = false;
+      this.hideCalls += 1;
+    };
     setAlwaysOnTop() {}
+    setVisibleOnAllWorkspaces() {}
+    setHiddenInMissionControl() {}
+    setHasShadow() {}
     getNativeWindowHandle = () => Buffer.alloc(8);
     loadURL = async () => {};
   }
@@ -319,19 +412,12 @@ describe("the notch's island follows the screens even from a start with no notch
     const screen = new EventEmitter();
     provideApi({ BrowserWindow: FakeWindow as never, screen: screen as never });
     let hasNotch = false;
-    let configured = 0;
-    notch.provideNative({
-      findNotch: () => (hasNotch ? ({ width: 200, height: 32 } as never) : null),
-      configureNotchWindow: () => {
-        configured += 1;
-      },
-    });
     notch.resetNotch();
     notch.provideNative({
-      findNotch: () => (hasNotch ? ({ width: 200, height: 32 } as never) : null),
-      configureNotchWindow: () => {
-        configured += 1;
-      },
+      findNotch: () =>
+        hasNotch
+          ? ({ screen: { x: 0, y: 0, width: 1512, height: 982 }, top: 0, width: 200, height: 32 } as const)
+          : null,
     });
     try {
       await notch.setEnabled(true);
@@ -351,7 +437,9 @@ describe("the notch's island follows the screens even from a start with no notch
       await sleep(250);
       expect(notch.exists()).toBe(true);
       expect(FakeWindow.made).toHaveLength(1);
-      expect(configured).toBe(1);
+      expect(FakeWindow.made[0]?.excludedFromShownWindowsMenu).toBe(true);
+      expect(FakeWindow.made[0]?.options.enableLargerThanScreen).toBe(true);
+      expect(FakeWindow.made[0]?.options.roundedCorners).toBe(false);
       // A burst of events makes the one window.
       screen.emit("display-metrics-changed");
       screen.emit("display-added");
@@ -368,6 +456,71 @@ describe("the notch's island follows the screens even from a start with no notch
       screen.emit("display-added");
       await sleep(150);
       expect(FakeWindow.made).toHaveLength(1);
+    } finally {
+      notch.resetNotch();
+    }
+  });
+
+  test("place() uses native Electron setBounds + showInactive, caches findNotch(), and invalidates on display changes", async () => {
+    configurePaths({ home: root, platform: "darwin", env: {}, resources: null });
+    FakeWindow.made = [];
+    const screen = new EventEmitter();
+    provideApi({ BrowserWindow: FakeWindow as never, screen: screen as never });
+    let findCalls = 0;
+    let currentNotch = {
+      screen: { x: 0, y: 0, width: 1512, height: 982 },
+      top: 0,
+      width: 200,
+      height: 32,
+    };
+    notch.resetNotch();
+    notch.provideNative({
+      findNotch: () => {
+        findCalls += 1;
+        return currentNotch;
+      },
+    });
+    try {
+      await notch.setEnabled(true);
+      expect(FakeWindow.made).toHaveLength(1);
+      const win = FakeWindow.made[0];
+      expect(win).toBeDefined();
+      if (!win) throw new Error("expected notch window");
+      expect(findCalls).toBe(1);
+
+      // Primary screen placement (top: 0) reuses cached notch geometry without calling findNotch() again.
+      await notch.place(400, 40);
+      expect(findCalls).toBe(1);
+      expect(win.bounds).toEqual({ x: 556, y: 0, width: 400, height: 40 });
+      expect(win.visible).toBe(true);
+      expect(win.showInactiveCalls).toBe(1);
+
+      // Repeated info() / place() stay cached and do not re-call showInactive while already visible.
+      await notch.info();
+      await notch.place(420, 48);
+      expect(findCalls).toBe(1);
+      expect(win.bounds).toEqual({ x: 546, y: 0, width: 420, height: 48 });
+      expect(win.showInactiveCalls).toBe(1);
+
+      // Zero size hides the window natively.
+      await notch.place(0, 0);
+      expect(win.visible).toBe(false);
+      expect(win.hideCalls).toBe(1);
+
+      // Display change invalidates the cached notch geometry and recomputes secondary-monitor top coordinate.
+      currentNotch = {
+        screen: { x: -1512, y: 0, width: 1512, height: 982 },
+        top: 458,
+        width: 210,
+        height: 38,
+      };
+      screen.emit("display-metrics-changed");
+      await sleep(180);
+      await notch.place(400, 40);
+      expect(findCalls).toBe(2);
+      expect(win.bounds).toEqual({ x: -956, y: 458, width: 400, height: 40 });
+      expect(win.visible).toBe(true);
+      expect(win.showInactiveCalls).toBe(2);
     } finally {
       notch.resetNotch();
     }

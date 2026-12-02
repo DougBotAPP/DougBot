@@ -123,7 +123,11 @@ test("the cover and the window's ground follow the person's own theme, then the 
   const mainWindow = read(join(MAIN, "main-window.ts"));
   expect(mainWindow).toContain('cover.savedTheme() ? cover.savedTheme() === "dark" : nativeTheme.shouldUseDarkColors');
   expect(mainWindow).toContain("cover.savedTheme() !== null");
-  expect(cover).toContain('setBackgroundColor(process.platform === "win32" ? ground(dark) : "#00000000")');
+  expect(cover).toContain(
+    'transparent && process.platform !== "win32" ? "#00000000" : ground(nativeTheme.shouldUseDarkColors)',
+  );
+  expect(cover).toContain("setBackdrop(made, false)");
+  expect(cover).toContain("setBackdrop(closing, true)");
   // The site says it: its own choice, "dark" when none (apps/web src/lib/desktop.ts `themeChoice`).
   const site = read(join(import.meta.dir, "../../web/src/lib/desktop.ts"));
   expect(site).toContain('tauri.invoke("page_ready", { theme: themeChoice() })');

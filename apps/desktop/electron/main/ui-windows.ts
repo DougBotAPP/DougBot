@@ -31,8 +31,8 @@ export const MADE_ON_OPEN: readonly UiWindow[] = ["welcome", "prefs"];
 
 /** A click on the tray icon blurs the popover first, and that same click must not open it again. */
 export const POPOVER_DEBOUNCE_MS = 300;
-/** How long after the app starts the popover is made (hidden), so the first click on the tray is instant. */
-export const PREWARM_MS = 250;
+/** How long after the app starts the popover is made (hidden), deferred past the opening splash settle so the first paint stays uncontended. */
+export const PREWARM_MS = 750;
 
 export const POPOVER_SIZE = { width: 380, height: 520 } as const;
 
@@ -214,14 +214,9 @@ function create(name: UiWindow): BrowserWindow {
     unregisterPage(name, contents);
     if (windows.get(name) === win) windows.delete(name);
   });
-  // The Dock's list and the Window menu name only the app's real windows: the popover is a panel. (The system's call is
-  // made the first time it shows, so nothing of it loads while the app starts.)
+  // The Dock's list and the Window menu name only the app's real windows: the popover is a panel.
   if (name === "popover" && isMac()) {
-    win.once("show", () => {
-      void import("./mac-native").then((mac) => {
-        if (!win.isDestroyed()) mac.excludeFromWindowsMenu(win.getNativeWindowHandle());
-      });
-    });
+    win.excludedFromShownWindowsMenu = true;
   }
   // Named in the app's language (the Dock's list, the Window menu): never a second "DougBot".
   const key = titleKey[name];

@@ -10,6 +10,7 @@ import { app, ipcMain, session } from "electron";
 import { migrateLoginItem, refreshLoginItem, startedAtLogin } from "./autostart";
 import { bootInfo } from "./boot-info";
 import { registerCommands } from "./commands";
+import { logLine } from "./cover";
 import * as deepLink from "./deep-link";
 import { COMPAT_ARG, warmDetails } from "./graphics";
 import { type BootResult, hooks } from "./hooks";
@@ -63,6 +64,22 @@ export async function bootLate(): Promise<void> {
 
 function wireApp(): void {
   setAppVersion(app.getVersion());
+  process.on("uncaughtException", (error) => {
+    const msg = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    process.stderr.write(`DougBot: uncaughtException: ${msg}\n`);
+    logLine(`uncaughtException: ${msg}`);
+  });
+  process.on("unhandledRejection", (reason) => {
+    const msg = reason instanceof Error ? (reason.stack ?? reason.message) : String(reason);
+    process.stderr.write(`DougBot: unhandledRejection: ${msg}\n`);
+    logLine(`unhandledRejection: ${msg}`);
+  });
+  app.on("child-process-gone", (_event, details) => {
+    if (details.reason === "clean-exit") return;
+    const msg = `child-process-gone: ${details.type} ${details.reason} (exit ${details.exitCode})`;
+    process.stderr.write(`DougBot: ${msg}\n`);
+    logLine(msg);
+  });
   installIpc(ipcMain, bootInfo, (label, width, height) => hooks.resizePage(label, width, height));
   registerCommands();
   installShell();
