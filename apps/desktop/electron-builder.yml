@@ -113,19 +113,22 @@ mac:
         - universal
 dmg:
   title: ${productName} ${version}
-  # The Doug and the name on the brand's green, drawn by scripts/dmg-art.ts (CI, on the Mac).
+  # The name and the team's bots on the brand's green, drawn by scripts/dmg-art.ts (CI, on the Mac).
   background: build/dmg/background.tiff
   icon: build/icons/app-icon.png
+  iconSize: 104
+  iconTextSize: 15
   contents:
-    - x: 180
-      y: 170
-    - x: 480
-      y: 170
+    - x: 200
+      y: 312
+    - x: 520
+      y: 312
       type: link
       path: /Applications
   window:
-    width: 660
-    height: 400
+    # The title bar is part of the height.
+    width: 720
+    height: 500
 win:
   icon: build/icons/app-icon-tile.png
   extraResources:
