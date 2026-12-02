@@ -830,6 +830,10 @@ function wireWindow(win: BrowserWindow): void {
   win.on("enter-full-screen", () => fitPage());
   win.on("leave-full-screen", () => fitPage());
   win.on("focus", () => focused());
+  win.on("blur", () => {
+    // Read there, a note the notch still holds goes now rather than at the next minute's read.
+    if (island.holdsNote()) workspaces.trigger();
+  });
   // A two-finger swipe on the trackpad moves in the page's history, as the Mac's own browsers do.
   if (isMac()) {
     win.on("swipe", (_event, direction) => {

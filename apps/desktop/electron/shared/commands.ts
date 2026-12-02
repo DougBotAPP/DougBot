@@ -196,6 +196,7 @@ export const APP_EVENTS: readonly string[] = [
   "update://progress",
   "notch://screen",
   "notch-message",
+  "notch-message-read",
   "this-mac://request",
   "menu://action",
   "badge://counts",

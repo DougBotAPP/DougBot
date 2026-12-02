@@ -9,10 +9,13 @@ import {
   firstTime,
   fromPage,
   grew,
+  holdsNote,
   openUrl as islandOpenUrl,
   pick,
+  READ_EVENT,
   replyBody,
   resetIsland,
+  stillUnread,
 } from "../electron/main/island";
 import {
   type Caller,
@@ -40,6 +43,7 @@ import { placeOn } from "../electron/main/window-state";
 import { registerPage, unregisterPage } from "../electron/main/windows";
 import { sitePathAllowed } from "../electron/main/workspaces";
 import {
+  APP_EVENTS,
   APP_WINDOWS,
   CHANNELS,
   COVER_COMMANDS,
@@ -894,6 +898,30 @@ describe("the island: an approval is decided only as routine, a reply is a plain
     expect(fromPage("https://app.example", "Acme", 0, { orgId: "../x", notification: {} })).toBeNull();
     expect(firstTime("n-1")).toBe(true);
     expect(firstTime("n-1")).toBe(false);
+  });
+
+  test("a note read or gone is no longer unread, and the island starts empty", () => {
+    resetIsland();
+    expect(holdsNote()).toBe(false);
+    expect(APP_EVENTS).toContain(READ_EVENT);
+    expect(READ_EVENT).toBe("notch-message-read");
+    const id = "0b7a1c9e-0000-4000-8000-000000000101";
+    const note = {
+      id,
+      kind: "agent_reply",
+      actors: [{ type: "agent", id: AGENT }],
+      source: { channelId: CH },
+      latest: { text: "Pronto." },
+      readAt: null,
+      doneAt: null,
+      updatedAt: "2026-11-28T10:00:00Z",
+    };
+    expect(stillUnread({ items: [note] }, id)).toBe(true);
+    expect(stillUnread({ items: [{ ...note, readAt: "2026-11-28T10:05:00Z" }] }, id)).toBe(false);
+    expect(stillUnread({ items: [{ ...note, doneAt: "2026-11-28T10:05:00Z" }] }, id)).toBe(false);
+    expect(stillUnread({ items: [] }, id)).toBe(false);
+    // An answer that isn't the list says nothing.
+    expect(stillUnread({ error: "x" }, id)).toBe(true);
   });
 });
 

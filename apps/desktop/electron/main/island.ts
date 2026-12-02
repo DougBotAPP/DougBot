@@ -20,6 +20,8 @@ import { withSession } from "./workspaces";
 
 /** The event the notch window listens to. */
 export const MESSAGE_EVENT = "notch-message";
+/** The note's notification was read elsewhere (the chat, the phone, the inbox): the notch lets it go, as the lab's island does with a read reply. Carries the notification's id. */
+export const READ_EVENT = "notch-message-read";
 /** A reply's length (the server's own limit is the one people are told). */
 export const REPLY_MAX = 4000;
 /** What the island shows of the message. */
@@ -261,12 +263,40 @@ async function enrich(message: IslandMessage): Promise<void> {
   }
 }
 
+/** The note the notch holds now (server, workspace, notification), until it is read. */
+let shown: { server: string; orgId: string; id: string } | null = null;
+
+/** Whether the notch holds a note that may get read elsewhere. */
+export const holdsNote = (): boolean => shown !== null;
+
+/** Whether notification `id` is still unread in `GET …/notifications`. Gone from the list counts as read (it is old, or the server resolved it). */
+export function stillUnread(body: unknown, id: string): boolean {
+  const items = isRecord(body) && Array.isArray(body.items) ? body.items : null;
+  if (!items) return true;
+  const item = items.find((i) => isRecord(i) && text(i.id) === id);
+  return isRecord(item) && unset(item.readAt) && unset(item.doneAt);
+}
+
 function show(message: IslandMessage): void {
-  if (listening() && firstTime(message.id)) emitTo("notch", MESSAGE_EVENT, message);
+  if (listening() && firstTime(message.id)) {
+    shown = { server: message.server, orgId: message.orgId, id: message.id };
+    emitTo("notch", MESSAGE_EVENT, message);
+  }
+}
+
+/** The held note read since: the notch is told to let it go. */
+async function checkRead(): Promise<void> {
+  const held = shown;
+  if (!held) return;
+  const body = await getJson(held.server, `/api/app/organizations/${held.orgId}/notifications`);
+  if (body === null || stillUnread(body, held.id)) return;
+  if (shown?.id === held.id) shown = null;
+  emitTo("notch", READ_EVENT, held.id);
 }
 
 /** After a refresh: the newest of what grew, told to the island. */
 export async function tell(before: readonly ServerWorkspaces[], after: readonly ServerWorkspaces[]): Promise<void> {
+  await checkRead();
   if (!listening()) return;
   let newest: IslandMessage | null = null;
   for (const [server, orgId, orgName, unread] of grew(before, after)) {
@@ -396,4 +426,5 @@ export function registerCommands(open: (url: URL) => Promise<void>): void {
 /** For tests. */
 export function resetIsland(): void {
   TOLD.length = 0;
+  shown = null;
 }

@@ -558,6 +558,14 @@ export function createFakeHost(
       const timer = setTimeout(() => cb(message), 800);
       return () => clearTimeout(timer);
     },
+    // `?island=message&read=1` reads it elsewhere a few seconds later.
+    onIslandRead: (cb) => {
+      const params = new URLSearchParams(location.search);
+      if (!params.get("read")) return () => {};
+      const message = params.get("island") === "approval" ? FAKE_ISLAND_APPROVAL : FAKE_ISLAND_MESSAGE;
+      const timer = setTimeout(() => cb(message.id), 6000);
+      return () => clearTimeout(timer);
+    },
     islandReply: async (_m, text) => {
       console.info("[fake] island reply:", text);
       await new Promise((r) => setTimeout(r, 400));

@@ -564,6 +564,14 @@
     "sent": "Envoyé",
     "sendFailed": "Envoi impossible. Répondez dans le chat.",
     "openChat": "Ouvrir le chat",
+    "dismiss": "Ignorer",
+    "badge": {
+      "working": "En cours",
+      "message": "Message",
+      "question": "Question",
+      "approval": "Validation",
+      "failed": "Échec"
+    },
     "approve": "Approuver",
     "refuse": "Refuser",
     "approved": "Approuvé",

@@ -112,6 +112,7 @@ export function createElectronHost(): Host {
     notchPlace: (width, height) => invoke<NotchInfo | null>("notch_place", { width, height }),
     notchHaptic: () => invoke<void>("notch_haptic"),
     onIslandMessage: (cb) => subscribe<IslandMessage>("notch-message", cb),
+    onIslandRead: (cb) => subscribe<string>("notch-message-read", cb),
     islandReply: (m, text) =>
       invoke<void>("notch_reply", {
         server: m.server,
