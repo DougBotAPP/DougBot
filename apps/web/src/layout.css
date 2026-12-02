@@ -277,6 +277,9 @@ p {
   min-height: 44px;
   padding: var(--action-clear) 10px var(--action-clear) 16px;
 }
+.server-outdated__short {
+  display: none;
+}
 .outage + .outage {
   border-top: 1px solid var(--line);
 }

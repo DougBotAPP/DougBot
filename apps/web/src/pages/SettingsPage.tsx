@@ -303,7 +303,14 @@ function Settings({
         current !== "vault" && (
           <PageHeader
             level={2}
-            title={sectionName(current)}
+            // The selected tab right above already shows these words: the heading stays for a screen reader.
+            title={
+              tabs.includes(current) ? (
+                <span className="ac-visually-hidden">{sectionName(current)}</span>
+              ) : (
+                sectionName(current)
+              )
+            }
             meta={
               current !== "devices" ? (
                 t(settingsSectionTextKey(org, current))

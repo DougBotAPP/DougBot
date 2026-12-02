@@ -2004,7 +2004,7 @@ html:not([data-pointer]) .issues-dest:focus-visible {
 /* The labels 16 under the header's last line, as the spec's header, toolbar and content are: the strip's own 8 of top
    room makes the rest. */
 .issue-details .ac-tabs {
-  margin-top: -8px;
+  margin-top: -10px;
 }
 .issue-description__files {
   margin-top: 4px;

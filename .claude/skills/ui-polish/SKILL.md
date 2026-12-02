@@ -26,6 +26,11 @@ Layout
 5. Chat messages: the name's capitals start at the face's top (`.ac-faceline` with `.ac-captop`), and message text uses the full column width.
 6. A dialog's inner card reads square-ish, never a wide flat strip.
 
+6a. Words the selected tab shows are not repeated as a visible title under it or on the first card: the heading stays for a screen reader (`ac-visually-hidden`).
+6b. A notice that stays on every page until someone acts (a newer server) is one line on a phone: short words, its button, the ×.
+6c. An empty slot is a quiet plate, never a dashed cut-out. Dashed means "a file can land here".
+6d. A conversation beside a docked pane is a rounded panel as the pane is, its header inside its top corners.
+
 Alignment and spacing
 7. Controls side by side share one height. Shrink the taller one.
 8. Gaps between buttons are even and never zero: plated buttons 8 apart, icon buttons' plates 8 apart, header glyph boxes 32 and 8 apart. Header icon buttons get no plate on hover or press, only the icon colour changes.

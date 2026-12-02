@@ -9,7 +9,7 @@ import { CommandBlock } from "./machine-bits";
 /**
  * A newer DougBot server is out (docs/adr/doug-0071-outdated-server-notice.md): a line on top of the work area for
  * whoever owns or configures a workspace here, until the server is updated. "Como atualizar" opens the one command and
- * the guide. Hidden, it stays hidden until the page loads again (in memory only, so it can't be hidden for good).
+ * the guide. On a phone it is one line (the short words, the button beside them). Hidden, it stays hidden until the page loads again (in memory only, so it can't be hidden for good).
  */
 export function ServerOutdatedBanner() {
   const notice = useOrg().me.updateAvailable;
@@ -31,10 +31,15 @@ export function Outdated({ notice }: { notice: ServerUpdateNotice }) {
   };
   return (
     <section className="outages" aria-label={t("serverOutdated.label")}>
-      <div className="outage hold-banner" role="status">
+      <div className="outage hold-banner server-outdated" role="status">
         <Icon name="update" size={20} className="outage__icon" />
         <span className="outage__text">
-          <b>{t("serverOutdated.title", { version: latestLabel(notice, i18n.language) })}</b>
+          <b className="server-outdated__title">
+            {t("serverOutdated.title", { version: latestLabel(notice, i18n.language) })}
+          </b>
+          <b className="server-outdated__short" aria-hidden="true">
+            {t("serverOutdated.label")}
+          </b>
           <span>{t("serverOutdated.sub")}</span>
         </span>
         <span className="outage__acts">

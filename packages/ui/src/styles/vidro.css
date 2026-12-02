@@ -2327,7 +2327,7 @@ html[data-theme] .ac-composer .ac-btn {
   border-radius: 999px;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(255, 255, 255, 0.07) 100%),
-    rgba(16, 18, 16, 0.68);
+    rgba(16, 18, 16, 0.92);
   -webkit-backdrop-filter: blur(26px) saturate(190%);
   backdrop-filter: var(--dg-lens,) blur(26px) saturate(190%);
   box-shadow:
@@ -2340,9 +2340,9 @@ html[data-theme] .ac-composer .ac-btn {
 [data-theme="light"] .ac-tabbar__capsule {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.88) 0%,
-    rgba(246, 248, 244, 0.68) 52%,
-    rgba(255, 255, 255, 0.8) 100%
+    rgba(255, 255, 255, 0.97) 0%,
+    rgba(246, 248, 244, 0.93) 52%,
+    rgba(255, 255, 255, 0.95) 100%
   );
   box-shadow:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
