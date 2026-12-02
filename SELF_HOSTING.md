@@ -1459,6 +1459,16 @@ path (`readlink -f "$(command -v agy)"`), in `/etc/apparmor.d/agy`:
 `abi <abi/4.0>,` / `include <tunables/global>` / `profile agy /home/you/.local/bin/agy flags=(unconfined) { userns, }`,
 then `sudo apparmor_parser -r /etc/apparmor.d/agy`. Never allow its commands in its settings instead
 (`permissions.allow` with `command(*)`): they would run with no sandbox at all, as the runner's user.
+On Linux, a runner that runs as a user (the setup's simple mode, or one you connected) boxes itself when the computer can
+have a box (docs/adr/doug-0105-contained-runner-everywhere.md): no sudo, none of the computer's own files, no private
+network (10/8, 172.16/12, 192.168/16, the Tailscale and cloud-metadata ranges are refused), the internet open and the
+server's address reachable, and its coding CLIs then run without their own sandboxes, so a turn can `curl`, `git clone`
+or install a package. It needs `bubblewrap`, `passt` and `nftables` (`sudo apt install bubblewrap passt nftables`, or
+`--requirements box` in the installer, which the setup offers) and a kernel that lets a user make namespaces; the check
+runs at every start, and where it fails the runner starts as before and logs why. `dougbot-runner box status` says
+whether it is on, `box off` or `DOUGBOT_RUNNER_BOX=off` turns it off, `box allow <folder>` shows a folder to it, and
+`box exec <command>` runs a command in it as the agents have it. System mode (`--system`), a Mac and Windows keep the CLIs'
+own sandboxes.
 Commands run as the user that runs the runner, so give it a dedicated user or a VM.
 `agentes-runner tools disable commands` (or `claude`, `codex`, `cursor`, `opencode`, `grok` or `antigravity`) turns a capability off on that
 computer, and `agentes-runner folders allow <path>` shares a folder besides the agents' own.
