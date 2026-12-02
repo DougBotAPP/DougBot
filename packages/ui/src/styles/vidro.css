@@ -3951,6 +3951,14 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 ):hover:not(:disabled) {
   background: var(--vd-chosen);
 }
+/* A button floating over the conversation ("Fim da resposta", the jump to the latest) is opaque: clear glass let the
+   words under it through its own. */
+[data-theme] :is(.ac-new-messages, .channel__latest-btn).ac-btn {
+  background: color-mix(in srgb, var(--vd-ink) 6%, var(--vd-base));
+}
+[data-theme] :is(.ac-new-messages, .channel__latest-btn).ac-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--vd-ink) 12%, var(--vd-base));
+}
 /* Light: what was a sunken gray well (board columns, calendar days, the review's track, Drive's previews, read-only
    values) is clear glass, white and translucent with a bright rim. */
 [data-theme="light"] {

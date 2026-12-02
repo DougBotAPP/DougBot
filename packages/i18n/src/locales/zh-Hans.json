@@ -14755,6 +14755,7 @@
       "portal_card": "更新审批看板",
       "send_for_approval": "送去审批",
       "send_new_version": "提交新版本",
+      "delete_portal_post": "从门户删除帖子",
       "schedule_post": "排期帖子",
       "git_clone": "克隆仓库",
       "create_repository": "创建仓库",

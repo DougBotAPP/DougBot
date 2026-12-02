@@ -210,6 +210,8 @@ const ELSEWHERE = new Set([
   // A post leaves for a client's eyes (ADR 9001): only a run a person is behind sends it.
   "send_for_approval",
   "send_new_version",
+  // A sent post leaves the client's portal: only a run a person is behind (doug-0110).
+  "delete_portal_post",
   "portal_plan",
   "portal_card",
   // A client of the installation's own portal, with its contacts and its link (docs/adr/doug-0031).

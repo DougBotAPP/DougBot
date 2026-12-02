@@ -15229,6 +15229,7 @@
       "portal_card": "Freigabe-Board aktualisieren",
       "send_for_approval": "Zur Freigabe senden",
       "send_new_version": "Neue Version senden",
+      "delete_portal_post": "Beitrag aus dem Portal löschen",
       "schedule_post": "Beitrag planen",
       "git_clone": "Repository klonen",
       "create_repository": "Repository erstellen",

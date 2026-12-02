@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ApprovalPortal, BlobStore, PortalCard, PortalItem, PortalJob, PortalState } from "@dougbot/adapters";
-import { ApprovalPortalError, PORTAL_FILE_BYTES } from "@dougbot/adapters";
+import { ApprovalPortalError, PORTAL_FILE_BYTES, takesNewVersion } from "@dougbot/adapters";
 import type { Database, Executor } from "@dougbot/db";
 import { and, asc, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { portalWorkspaceOf } from "./approval-portal-clients";
@@ -946,7 +946,7 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
           .from(portalPosts)
           .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.client, client), eq(portalPosts.id, item)));
         if (!post) throw new ApprovalPortalError(404, "item not found");
-        if (post.status !== "adjust_requested" && post.status !== "adjusting") {
+        if (!takesNewVersion(post.status, input.replace)) {
           throw new ApprovalPortalError(409, "a new version only goes up on a post the client asked a change on");
         }
         const uploads = await uploadsOf(orgId, input.files, tx);
@@ -976,8 +976,13 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
             video: uploads.some((u) => isVideoFile(u.name, u.contentType)) || post.video,
             updatedAt: new Date(),
           })
+          // The version read above too: two replacements at once must not both go up.
           .where(
-            and(eq(portalPosts.id, post.id), inArray(portalPosts.status, ["adjust_requested", "adjusting"] as const)),
+            and(
+              eq(portalPosts.id, post.id),
+              eq(portalPosts.status, post.status),
+              eq(portalPosts.version, post.version),
+            ),
           )
           .returning({ id: portalPosts.id });
         if (!turned)
