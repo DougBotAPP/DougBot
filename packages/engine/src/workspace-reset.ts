@@ -310,7 +310,13 @@ export const RESET_STORED_FILES = [
   "machine_file_pulls",
   "portal_post_files",
   "portal_uploads",
+  // The portal's files a card had, kept after their post or card went (they name the portal's bytes, in the default
+  // store: no storage config of their own).
+  "portal_card_file_backups",
 ] as const;
+
+/** Of `RESET_STORED_FILES`, the tables whose bytes are always in the workspace's default store. */
+const DEFAULT_STORE_ONLY: ReadonlySet<string> = new Set(["portal_card_file_backups"]);
 
 /** Messages deleted per statement before the reset's transaction. */
 export const MESSAGE_BATCH = 5000;
@@ -534,7 +540,10 @@ async function anOwner(db: Database, orgId: string) {
 /** Every stored file a reset erases (`RESET_STORED_FILES`), and the words read from the Drive's versions. */
 async function storedFiles(db: Database, orgId: string) {
   const named = RESET_STORED_FILES.map(
-    (table) => sql`select storage_config_id as "storageConfigId", blob_key as "blobKey" from ${sql.identifier(table)}
+    (
+      table,
+    ) => sql`select ${DEFAULT_STORE_ONLY.has(table) ? sql`null::uuid` : sql`storage_config_id`} as "storageConfigId",
+      blob_key as "blobKey" from ${sql.identifier(table)}
       where org_id = ${orgId}::uuid and blob_key is not null`,
   );
   const words = sql`select storage_config_id, blob_key || ${transcriptKey("")} from artifact_versions
