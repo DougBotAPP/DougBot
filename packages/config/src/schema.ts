@@ -134,7 +134,7 @@ export const envVars = {
   LANDING_URL: {
     schema: z.url().optional(),
     description:
-      "Public URL of the DougBot landing page (its own site), without a trailing slash. That origin may call the waiting lists, the product's and the partner program's (CORS on `/api/waitlist` and `/api/partners/waitlist` only), and the confirmation email links there. With the bot check on, a token its page makes on this host counts for these lists and nothing else. Unset: the product's list takes the email field of this server's own landing (`/empresas`, not on DougBot's own servers) and its link opens there; no partner list.",
+      "Public URL of the DougBot landing page (its own site), without a trailing slash. That origin may call the waiting lists, the product's and the partner program's (CORS on `/api/waitlist` and `/api/partners/waitlist` only), and the confirmation email links there. With the bot check on, a token its page makes on this host counts for these lists and nothing else. Unset: the product's list takes the email field of this server's own landing (`/empresas`; on DougBot's own servers only with `LANDING_PAGE`) and its link opens there; no partner list.",
     section: "Server",
     example: "https://dougbot.app",
   },

@@ -31,7 +31,20 @@ test("without LANDING_URL the list takes this server's own landing, its link ope
   ).toBe(404);
 });
 
-test("DougBot's own servers take no list without LANDING_URL", async () => {
+test("the public site on dougbot.app, showing its own landing, takes that page's list", async () => {
+  await t.close();
+  t = await createTestServer({ env: { PUBLIC_URL: "https://dougbot.app", LANDING_PAGE: "true" } });
+  const anon = browser(t);
+  const origin = "https://dougbot.app";
+  const join = await anon("/api/waitlist", { json: { email: "ana@acme.com" }, origin });
+  expect(join.status).toBe(202);
+  await t.drain();
+  const token = t.email.sent.at(-1)?.text?.match(/dougbot\.app\/empresas\?lista=([A-Za-z0-9_-]+)/)?.[1];
+  expect(token).toBeTruthy();
+  expect((await anon("/api/waitlist/confirm", { json: { token }, origin })).status).toBe(200);
+});
+
+test("DougBot's own servers with no landing take no list without LANDING_URL", async () => {
   await t.close();
   t = await createTestServer({ env: { PUBLIC_URL: "https://agentes.chat" } });
   expect((await browser(t)("/api/waitlist", { json: { email: "ana@acme.com" } })).status).toBe(404);
