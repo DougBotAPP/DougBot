@@ -28,7 +28,7 @@ import {
 } from "./issues";
 import { insertMessage, messageView, postPersonMessage } from "./messages";
 import { notifyMessage } from "./notification-producers";
-import { portalTaskWork, receivedLine } from "./portal-agent-work";
+import { portalAgentWork, portalTaskWork, receivedLine } from "./portal-agent-work";
 import { type KeptPlace, keptPlaceOf, restoreVanishedCards } from "./portal-card-keep";
 import { lastManualStatusChangesAt } from "./portal-task-apply";
 import {
@@ -1169,6 +1169,8 @@ export async function watchPortalDates(deps: PortalTaskDeps, orgId: string, at =
   const locale = localeOf(who.locale);
   const unowned: Unowned[] = [];
   let said = 0;
+  // Who is at work on a post right now: the day of a post an agent is already making isn't news (below).
+  const working = await portalAgentWork(db, orgId);
   for (const { task, kind, key } of due) {
     try {
       // Marked first: a line that fails is skipped, never said twice.
@@ -1176,6 +1178,10 @@ export async function watchPortalDates(deps: PortalTaskDeps, orgId: string, at =
         .update(issues)
         .set({ source: sql`${issues.source} || ${JSON.stringify({ nudged: key })}::jsonb` })
         .where(eq(issues.id, task.id));
+      // "It is for today", said while an agent is already making the post, is only a line from the assistant in the middle
+      // of the agent's own conversation, read as the agent's first answer: its brief carries the day and people see it at
+      // work (docs/adr/doug-0107-portal-task-starts-producing.md). "It was for yesterday" is still said to everyone.
+      if (kind === "today" && task.assignee?.type === "agent" && working.get(task.id)?.state === "working") continue;
       const name = task.assignee?.type === "person" ? await mentionOf(db, orgId, task.assignee.id) : "";
       const line = `${name}${DATE_NOTICES[locale][kind](task.title)}`;
       const message = await commentIssue({ db, pubsub }, who.script, orgId, task.id, line);
