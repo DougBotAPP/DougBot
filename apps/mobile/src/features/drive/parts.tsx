@@ -144,8 +144,8 @@ export function ViewGlyph({ grid, color }: { grid: boolean; color: string }) {
 /** The plus of "Novo" in four colors. */
 export function NewGlyph() {
   const { scheme } = useTheme();
-  // The brand's lime, one stroke (the four colors were another app's).
-  const lime = scheme === "dark" ? "#9CFA05" : "#3F8500";
+  // The brand's lime, one stroke (AA green in light).
+  const lime = scheme === "dark" ? "#9CFA05" : "#336B00";
   return (
     <Svg width={26} height={26} viewBox="0 0 24 24" accessible={false}>
       <Path d="M12 4v16M4 12h16" stroke={lime} strokeWidth={3} strokeLinecap="round" />

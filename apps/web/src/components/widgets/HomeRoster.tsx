@@ -5,6 +5,7 @@ import { clientRoomOf } from "@dougbot/client/lib/portal";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
+import { Avatar } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -43,9 +44,10 @@ export function HomeRoster() {
   const teamFirst = useTeamFirst(org.id, false);
   if (!drawer?.compact) return null;
   const team = dir.agents.filter((a) => !isRightHand(a));
-  const recent = channels
+  const talked = channels
     .filter((c) => c.isMember && c.lastMessage)
     .sort((a, b) => (b.lastMessage?.createdAt ?? "").localeCompare(a.lastMessage?.createdAt ?? ""));
+  const recent = talked.length > 0 ? talked : channels.filter((c) => c.isMember);
   const isClientRoom = (c: (typeof recent)[number]) => Boolean(portalClients && clientRoomOf(c, portalClients));
   // While the clients load, one list under a quiet bar (the sidebar's `pending`): the title never flips. A read that
   // failed is known too (no clients until a later read brings them): the bar never stays.
@@ -91,9 +93,9 @@ export function HomeRoster() {
               )}
               {list.map((c) => {
                 const last = c.lastMessage;
-                if (!last) return null;
-                const body = previewBody(t, last.preview, last.meta ?? null, last.mediaKind);
+                const body = last ? previewBody(t, last.preview, last.meta ?? null, last.mediaKind) : (c.topic ?? "");
                 const unread = looksUnread(c) ? (c.unreadCount ?? 0) : 0;
+                const title = channelTitle(c);
                 return (
                   <Link
                     key={c.id}
@@ -101,19 +103,25 @@ export function HomeRoster() {
                     params={{ orgId: org.id, channelId: c.id }}
                     className="vd-roster__row"
                   >
-                    <ClientFaces last={last} rightHandId={doug?.id ?? null} />
+                    {last ? (
+                      <ClientFaces last={last} rightHandId={doug?.id ?? null} />
+                    ) : (
+                      <Avatar name={title} size="md" />
+                    )}
                     <span className="vd-roster__text">
-                      <b>{channelTitle(c)}</b>
-                      <small>
-                        {last.authorType === "person" && last.authorId === me.user.id
-                          ? `${t("shell.you")}: ${body}`
-                          : last.authorName
-                            ? `${shownName(last.authorName)}: ${body}`
-                            : body}
-                      </small>
+                      <b>{title}</b>
+                      {body && (
+                        <small>
+                          {last?.authorType === "person" && last.authorId === me.user.id
+                            ? `${t("shell.you")}: ${body}`
+                            : last?.authorName
+                              ? `${shownName(last.authorName)}: ${body}`
+                              : body}
+                        </small>
+                      )}
                     </span>
                     <span className="vd-roster__end">
-                      <small>{time(last.createdAt)}</small>
+                      {last && <small>{time(last.createdAt)}</small>}
                       {unread > 0 && <span className="vd-roster__count">{badgeCount(unread)}</span>}
                     </span>
                   </Link>

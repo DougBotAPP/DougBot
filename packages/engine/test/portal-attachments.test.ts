@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createFakeApprovalPortal, type PortalCard } from "@dougbot/adapters";
+import { type ApprovalPortal, createFakeApprovalPortal, type PortalCard } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
   addChannelMember,
@@ -16,8 +16,10 @@ import {
   createToolGateway,
   deleteArtifact,
   ensureRightHand,
+  getArtifact,
   grantScopes,
   insertMessage,
+  listArtifacts,
   NEW_AGENT_DEFAULTS,
   openPersonAgentDm,
   openTaskConversation,
@@ -26,7 +28,9 @@ import {
   PORTAL_WORK_TOOL,
   portalTaskOf,
   RIGHT_HAND,
+  safeDeleteCard,
   setAgentComputerTarget,
+  setPortalCardFiles,
   storedFileOfArtifact,
   syncPortalTasks,
   type ToolContext,
@@ -45,11 +49,19 @@ import { connectedComputer } from "./machine-fixtures";
 
 let f: Fixture;
 afterEach(async () => {
+  setPortalCardFiles(null);
   await f?.machineHub?.stop();
   await f?.close();
 });
 
 const VIDEO_BYTES = new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]);
+
+/**
+ * The files the portal's live cards carry, read as the server reads them at boot (`portalCardFilesOf` in
+ * `apps/server/src/start.ts`, tested there): the agents' view of the portal, so never a client's finance.
+ */
+const livePortalFiles = (agentsPortal: ApprovalPortal) =>
+  setPortalCardFiles(async () => new Set((await agentsPortal.cards()).flatMap((card) => card.files.map((x) => x.id))));
 
 async function makeAgent(name: string, handle: string) {
   const agent = await createAgent(f.db, f.owner.id, f.org.id, { name, handle }, NEW_AGENT_DEFAULTS);
@@ -140,6 +152,7 @@ describe("portal card and task attachments readable by every team agent", () => 
 
     const portal = createFakeApprovalPortal();
     const agentsPortal = withoutFinance(portal);
+    livePortalFiles(agentsPortal);
     const artifactDeps = { ...f.artifactDeps, portal: agentsPortal };
     const sources = [
       createArtifactToolSource(artifactDeps),
@@ -291,6 +304,7 @@ describe("portal card and task attachments readable by every team agent", () => 
 
     const portal = createFakeApprovalPortal();
     const agentsPortal = withoutFinance(portal);
+    livePortalFiles(agentsPortal);
     const artifactDeps = { ...f.artifactDeps, portal: agentsPortal };
     const sources = [
       createArtifactToolSource(artifactDeps),
@@ -368,6 +382,7 @@ describe("portal card and task attachments readable by every team agent", () => 
 
     const portal = createFakeApprovalPortal();
     const agentsPortal = withoutFinance(portal);
+    livePortalFiles(agentsPortal);
     const artifactDeps = { ...f.artifactDeps, portal: agentsPortal };
     const sources = [
       createArtifactToolSource(artifactDeps),
@@ -381,6 +396,13 @@ describe("portal card and task attachments readable by every team agent", () => 
       title: "fatura-privada.txt",
       name: "fatura-privada.txt",
       bytes: new TextEncoder().encode("Valor sigiloso R$ 99999"),
+      contentType: "text/plain",
+      channelId: secretChan.id,
+    });
+    const privateOnlyFile = await createFileArtifact(artifactDeps, { type: "person", userId: bob.id }, f.org.id, {
+      title: "so-do-bob.txt",
+      name: "so-do-bob.txt",
+      bytes: new TextEncoder().encode("Só da conversa privada do Bob"),
       contentType: "text/plain",
       channelId: secretChan.id,
     });
@@ -442,18 +464,19 @@ describe("portal card and task attachments readable by every team agent", () => 
     expect(trashedRead.isError).toBe(true);
     expect(trashedRead.content).toContain("deleted");
 
-    // Right hand (@doug) in a channel STILL refuses private tasks!
-    await ensureRightHand(f.db, f.org.id);
-    const [doug] = await f.db
-      .select()
-      .from(schema.agents)
-      .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, RIGHT_HAND)));
-    if (!doug) throw new Error("no right hand");
-    const dougCtx = await runCtx(doug.id, f.general.id, f.owner.id, "@doug abre a privada");
-    const privateOut = await invoke(sources, dougCtx, "list_issues", { issue: `#${privateTask.number}` });
+    // An agent of the team, in a channel, doesn't open the private task or learn what it holds either.
+    const privateOut = await invoke(sources, rosaCtx, "list_issues", { issue: `#${privateTask.number}` });
     expect(privateOut.isError).toBe(true);
     expect(privateOut.content).not.toContain("Salário");
     expect(privateOut.content).not.toContain(privateTaskFile.id);
+
+    // A card of the portal that is NOT finance does open (a file nobody else could read, on a normal card).
+    const openCard = await portal.createCard("lexeer", {
+      title: "Post aberto",
+      files: [{ id: privateOnlyFile.id, name: "so-do-bob.txt" }],
+    });
+    expect(openCard.finance).toBe(false);
+    expect((await invoke(sources, rosaCtx, "read_artifact", { artifact_id: privateOnlyFile.id })).isError).toBeFalsy();
   });
 
   test("embedded portal delete archives the card, regular workspace tasks expose attachments, and get_board_card guides portal ids", async () => {
@@ -517,6 +540,92 @@ describe("portal card and task attachments readable by every team agent", () => 
     expect(kanbanHint.content).toContain("portal_board");
   });
 
+  test("members read, and the Drive lists, what the team's work carries: a card's file, a deleted card's, a task's; never finance, a restricted task or a file nothing carries", async () => {
+    f = await setup();
+    const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
+    const clara = await addMember(f.db, f.org.id, "member", "Clara");
+    const rosa = await makeAgent("ROSA", "rosa");
+    const dm = await openPersonAgentDm(f.db, f.org.id, ronny.id, rosa.id);
+
+    const embedded = createEmbeddedApprovalPortal({
+      db: f.db,
+      blobs: f.platformBlobs,
+      publicUrl: "https://dougbot.test",
+      secret: "test-secret",
+    });
+    const artifactDeps = { ...f.artifactDeps, portal: withoutFinance(embedded) };
+    const inDm = (name: string) =>
+      createFileArtifact(artifactDeps, { type: "person", userId: ronny.id }, f.org.id, {
+        title: name,
+        name,
+        bytes: new TextEncoder().encode(name),
+        contentType: "text/plain",
+        channelId: dm.id,
+      });
+    const onCard = await inDm("na-aprovacao.txt");
+    const onDeletedCard = await inDm("do-cartao-apagado.txt");
+    const onFinanceCard = await inDm("fatura.txt");
+    const onLiveFinanceCard = await inDm("fatura-em-aberto.txt");
+    const onTask = await inDm("da-tarefa.txt");
+    const onRestrictedTask = await inDm("da-tarefa-restrita.txt");
+    const alone = await inDm("so-na-conversa.txt");
+
+    await embedded.createCard("lexeer", { title: "Post", files: [{ id: onCard.id, name: onCard.title }] });
+    const doomed = await embedded.createCard("lexeer", {
+      title: "Cartão apagado",
+      files: [{ id: onDeletedCard.id, name: onDeletedCard.title }],
+    });
+    const financeList = await embedded.createList("lexeer", "A cobrar", "finance");
+    const invoice = await embedded.createCard("lexeer", {
+      title: "Fatura",
+      list: financeList.id,
+      files: [{ id: onFinanceCard.id, name: onFinanceCard.title }],
+    });
+    await embedded.createCard("lexeer", {
+      title: "Fatura em aberto",
+      list: financeList.id,
+      files: [{ id: onLiveFinanceCard.id, name: onLiveFinanceCard.title }],
+    });
+    // The card goes the way the routes and the portal_card tool take it: its files backed up, its snapshot kept.
+    await safeDeleteCard(f.db, embedded, f.org.id, doomed.id, f.owner.id);
+    await safeDeleteCard(f.db, embedded, f.org.id, invoice.id, f.owner.id);
+    expect((await embedded.cards()).map((c) => c.title).sort()).toEqual(["Fatura em aberto", "Post"]);
+
+    const person = { type: "person", userId: ronny.id } as const;
+    const open = await createIssue({ db: f.db, pubsub: f.pubsub }, person, f.org.id, { title: "Entrega" });
+    await updateIssue({ db: f.db, pubsub: f.pubsub }, person, f.org.id, open.id, { addFiles: [onTask.id] });
+    const limited = await createIssue({ db: f.db, pubsub: f.pubsub }, person, f.org.id, {
+      title: "Só do Ronny",
+      audience: { mode: "people", userIds: [ronny.id] },
+    });
+    await updateIssue({ db: f.db, pubsub: f.pubsub }, person, f.org.id, limited.id, {
+      addFiles: [onRestrictedTask.id],
+    });
+
+    const asClara = { type: "person", userId: clara.id } as const;
+    const reads = async (id: string) => {
+      try {
+        return (await getArtifact(artifactDeps, asClara, f.org.id, id)).id === id;
+      } catch {
+        return false;
+      }
+    };
+    expect(await reads(onCard.id)).toBe(true);
+    expect(await reads(onDeletedCard.id)).toBe(true);
+    expect(await reads(onTask.id)).toBe(true);
+    expect(await reads(alone.id)).toBe(false);
+    expect(await reads(onFinanceCard.id)).toBe(false);
+    expect(await reads(onLiveFinanceCard.id)).toBe(false);
+    expect(await reads(onRestrictedTask.id)).toBe(false);
+
+    // The Drive lists the same, from a statement that reads the team's work once.
+    const listed = (await listArtifacts(f.db, asClara, f.org.id, { limit: 200 })).map((a) => a.id);
+    expect(listed).toEqual(expect.arrayContaining([onCard.id, onDeletedCard.id, onTask.id]));
+    for (const hidden of [alone.id, onFinanceCard.id, onLiveFinanceCard.id, onRestrictedTask.id]) {
+      expect(listed).not.toContain(hidden);
+    }
+  });
+
   test("ROSA and CHESS download video attachments to their computer with import_file (live, deleted, and background runs)", async () => {
     f = await setup({ machines: true });
     const rosa = await makeAgent("ROSA", "rosa");
@@ -530,6 +639,7 @@ describe("portal card and task attachments readable by every team agent", () => 
 
     const portal = createFakeApprovalPortal();
     const agentsPortal = withoutFinance(portal);
+    livePortalFiles(agentsPortal);
     const artifactDeps = { ...f.artifactDeps, portal: agentsPortal };
     if (!f.sandboxDeps) throw new Error("sandboxDeps missing");
     const sources = [

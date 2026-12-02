@@ -822,6 +822,59 @@ describe("the rest of the app through the right hand", () => {
     expect((await numberNow())?.agentId).toBeNull();
   });
 
+  test("an agent given an ability and a connected app at once, taken back, undone; a member gets a card", async () => {
+    f = await setup({ rightHand: true });
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const [app] = await f.db
+      .insert(schema.connectorConnections)
+      .values({
+        orgId: f.org.id,
+        connector: "frameio",
+        toolPrefix: "frame_io",
+        label: "Frame.io",
+        serverUrl: "https://frame.example.com/mcp",
+        authType: "none",
+      })
+      .returning();
+    if (!app) throw new Error("no app");
+    const grants = async () =>
+      (await f.db.select().from(schema.agentScopes).where(eq(schema.agentScopes.agentId, f.agent.id)))
+        .map((g) => `${g.connectionId ? "app" : ""}${g.scope}`)
+        .sort();
+    const start = await grants();
+    const ctx = await lodiRun(f, f.owner.id, "libera o computador e o frame.io para o dev");
+    const computer = await act(f, ctx, {
+      action: "set_agent_app",
+      input: { agent: `@${f.agent.handle}`, app: "computador" },
+    });
+    expect(computer.content).toContain("Done at once");
+    expect(await grants()).toContain("sandbox:run");
+    const frame = await act(f, ctx, {
+      action: "set_agent_app",
+      input: { agent: `@${f.agent.handle}`, app: "frame.io" },
+    });
+    expect(frame.content).toContain("Done at once");
+    expect(await grants()).toContain("appconnector:*");
+    const unknown = await act(f, ctx, {
+      action: "set_agent_app",
+      input: { agent: `@${f.agent.handle}`, app: "Trello" },
+    });
+    expect(unknown.content).toContain("Frame.io");
+    await act(f, ctx, { action: "set_agent_app", input: { agent: `@${f.agent.handle}`, app: "frame.io", on: false } });
+    expect(await grants()).not.toContain("appconnector:*");
+    const messageId = await reply(f, ctx);
+    expect((await undoMessageActions(deps, f.owner.id, f.org.id, messageId)).failed).toEqual([]);
+    expect(await grants()).toEqual(start);
+    // A member without the key to manage agents: a card for someone who may.
+    const bia = await addMember(f.db, f.org.id, "member", "Bia Teste");
+    const hers = await act(f, await lodiRun(f, bia.id, "libera o navegador para o dev"), {
+      action: "set_agent_app",
+      input: { agent: `@${f.agent.handle}`, app: "navegador" },
+    });
+    expect(hers.content).toContain("They can't make this change");
+    expect(await grants()).toEqual(start);
+  });
+
   test("another agent's routine: deleted for who may manage it, with Undo", async () => {
     f = await setup({ rightHand: true });
     const routine = await createRoutine({ db: f.db, pubsub: f.pubsub, context: f.context }, f.owner.id, f.org.id, {

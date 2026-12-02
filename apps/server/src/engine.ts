@@ -1,6 +1,7 @@
 import {
   type Adapters,
   type BrainTurnRequest,
+  createFfmpegImagePreview,
   createFfmpegLightCopy,
   createFfmpegVideoCopies,
   createFfmpegVideoGlance,
@@ -336,6 +337,8 @@ export function buildEngine(o: EngineOptions) {
     keyWrappers,
     envKey: config.TYPESAFE_API_KEY,
     fetch: o.jevFetch,
+    // DougBot's courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md): never through this server itself.
+    relayUrl: jevRelayOn(config) ? config.JEV_RELAY_URL : null,
   });
   // The small model that routes and judges on an organization's keys (ADR 0074): the deployment's own on a
   // Claude or an OpenAI key, the catalog's routing pick on the others.
@@ -403,6 +406,8 @@ export function buildEngine(o: EngineOptions) {
     publicUrl: config.PUBLIC_URL,
     // A light copy of every version for phones, where ffmpeg is installed (the image has it).
     lightCopy: createFfmpegLightCopy(),
+    // Light slide previews for design reviews, made once and cached beside the artifact version.
+    imagePreview: createFfmpegImagePreview(),
     portal: agentsPortal,
     // Where a person is told of the changes asked of them: the workspace's WhatsApp numbers (doug-0012 §11).
     whatsapp: adapters.whatsapp ? { db, gateway: adapters.whatsapp, keyWrappers } : null,
@@ -634,6 +639,8 @@ export function buildEngine(o: EngineOptions) {
       createPortalToolSource({
         portal: agentsPortal,
         artifacts,
+        // A large video goes up as its post copy, the one the review's send makes (docs/adr/doug-0012).
+        videoCopies: videoReviews.videoCopies,
         // On a server that keeps its own portal, an agent may add a client and answer its link (docs/adr/doug-0031).
         ...(adapters.approvalPortalEmbedded
           ? { clients: { publicUrl: config.PUBLIC_URL, secret: config.AGENTES_SECRET } }
@@ -1296,4 +1303,19 @@ function providedStorage(config: Config, host?: StorageHost): StorageDeps["provi
     region: config.STORAGE_HOST_REGION,
     host: host ?? createGarageStorageHost({ adminUrl: adminUrl as string, token: token as string }),
   };
+}
+
+/**
+ * Whether this installation may use DougBot's courtesy week of Jev (docs/adr/doug-0105-jev-courtesy-relay.md): the
+ * relay not turned off and not this server itself. A key of its own still wins on every call.
+ */
+export function jevRelayOn(
+  config: Pick<Config, "JEV_RELAY_URL" | "PUBLIC_URL">,
+): config is typeof config & { JEV_RELAY_URL: string } {
+  if (config.JEV_RELAY_URL === "off") return false;
+  try {
+    return new URL(config.JEV_RELAY_URL).host !== new URL(config.PUBLIC_URL).host;
+  } catch {
+    return false;
+  }
 }

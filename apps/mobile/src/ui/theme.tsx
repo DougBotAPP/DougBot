@@ -1,10 +1,27 @@
 import { durations, motion as motionCurves, type ShadowLayer, radius as tokenRadii } from "@dougbot/tokens";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, Platform, useColorScheme } from "react-native";
+import * as SystemUI from "expo-system-ui";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
+import { AccessibilityInfo, Appearance, Platform, useColorScheme } from "react-native";
 import { Easing } from "react-native-reanimated";
-import { readValue, STORED, writeValue } from "@/lib/storage";
+import { readValueSync, STORED, writeValue, writeValueSync } from "@/lib/storage";
 import { DB_FONTES, DB_RAIO } from "../brand/tokens";
 import { type AppColors, appColors, appShadows, type Scheme } from "./palette";
+import {
+  nativeColorSchemeFor,
+  readThemePreference,
+  resolveThemeScheme,
+  saveThemePreference,
+  type ThemePreference,
+} from "./theme-pref";
 
 /**
  * The radii, DougBot's (IDENTIDADE.md §6: 8 small items, 12 buttons and fields, 16 rows and notices, 22 panels, 34
@@ -30,8 +47,14 @@ const radii = {
  * the mono font only for code; counts in the system font (Doto only for a rare hero number).
  */
 export type { AppColors, Scheme } from "./palette";
+export {
+  nativeColorSchemeFor,
+  parseThemePreference,
+  resolveThemeScheme,
+  THEME_PREFERENCES,
+  type ThemePreference,
+} from "./theme-pref";
 export { weights } from "./type-scale";
-export type ThemePreference = "system" | Scheme;
 
 /** A token shadow as React Native's `boxShadow` string (New Architecture: layers, spread and inset). */
 export const boxShadow = (layers: readonly ShadowLayer[]) =>
@@ -104,32 +127,47 @@ export function makeTheme(scheme: Scheme, reducedMotion = false): Omit<Theme, "p
 
 const ThemeContext = createContext<Theme | null>(null);
 
-/** System light/dark, or the person's choice (kept in SecureStore), and the reduced-motion setting. */
+/** Keeps native surfaces (sheets, alerts, Liquid Glass/blur, keyboard) in sync with the chosen preference. */
+function applyNativeAppearance(preference: ThemePreference) {
+  if (Platform.OS !== "web" && typeof Appearance.setColorScheme === "function") {
+    try {
+      Appearance.setColorScheme(nativeColorSchemeFor(preference));
+    } catch {
+      // Unsupported host: React-level theme still applies.
+    }
+  }
+}
+
+/** System light/dark, or the person's choice (kept synchronously in SecureStore), and the reduced-motion setting. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme();
-  const [preference, setPref] = useState<ThemePreference>("system");
+  const [preference, setPref] = useState<ThemePreference>(() => readThemePreference(readValueSync, STORED.theme));
   const reducedMotion = useReducedMotionSetting();
 
-  useEffect(() => {
-    let alive = true;
-    readValue(STORED.theme).then((v) => {
-      if (alive && (v === "light" || v === "dark" || v === "system")) setPref(v);
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
+  useLayoutEffect(() => {
+    applyNativeAppearance(preference);
+  }, [preference]);
 
   const setPreference = useCallback((next: ThemePreference) => {
+    applyNativeAppearance(next);
     setPref(next);
-    void writeValue(STORED.theme, next);
+    saveThemePreference(next, writeValueSync, writeValue, STORED.theme);
   }, []);
 
-  const scheme: Scheme = preference === "system" ? (system === "dark" ? "dark" : "light") : preference;
+  const scheme: Scheme = resolveThemeScheme(preference, system);
   const value = useMemo<Theme>(
     () => ({ ...makeTheme(scheme, reducedMotion), preference, setPreference }),
     [scheme, reducedMotion, preference, setPreference],
   );
+
+  useEffect(() => {
+    if (Platform.OS === "web") {
+      if (typeof document !== "undefined") document.documentElement.style.colorScheme = scheme;
+      return;
+    }
+    void SystemUI.setBackgroundColorAsync(value.colors.bg).catch(() => {});
+  }, [scheme, value.colors.bg]);
+
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

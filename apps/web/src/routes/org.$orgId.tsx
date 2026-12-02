@@ -8,6 +8,7 @@ import { requireUserIn } from "@/app/guards";
 import { usePageTextSize } from "@/chat/look";
 import { AiLimitNotices } from "@/components/AiLimitNotices";
 import { useFollowPickedAgent } from "@/components/AppIconPicker";
+import { JevCourtesyBanner } from "@/components/ai/JevCourtesyBanner";
 import { Arrival } from "@/components/arrival/Arrival";
 import { FeedbackHost } from "@/components/arrival/FeedbackDialog";
 import { ArtifactViewerProvider } from "@/components/artifacts/ArtifactViewer";
@@ -234,6 +235,7 @@ function OrgLayout() {
                             <>
                               <UpdatingBanner />
                               <ServerOutdatedBanner />
+                              <JevCourtesyBanner />
                               <HoldBanner />
                               <ComputerSetupNotice />
                               <OutageNotices />

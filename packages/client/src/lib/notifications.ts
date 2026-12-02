@@ -59,6 +59,19 @@ export function canClearAll(
   return counts[filter] > loaded.filter((n) => n.waiting).length;
 }
 
+/**
+ * Whether "Marcar tudo como lido" has anything unread to mark: hidden in "Concluídas" (nothing there is in the inbox)
+ * and whenever there is nothing unread. `fallbackUnread` lets a screen use the live badge count before its list loads.
+ */
+export function canReadAll(
+  filter: NotificationFilter,
+  counts: Pick<NotificationCounts, "unread"> | undefined,
+  fallbackUnread?: number,
+): boolean {
+  if (filter === "done") return false;
+  return (counts?.unread ?? fallbackUnread ?? 0) > 0;
+}
+
 export function matchesFilter(n: AppNotification, filter: NotificationFilter, now = Date.now()) {
   if (filter === "done") return !!n.doneAt;
   if (!isVisible(n, now)) return false;

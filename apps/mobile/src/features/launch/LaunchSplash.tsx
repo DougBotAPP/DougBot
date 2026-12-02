@@ -17,7 +17,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { DB_FONTES } from "@/brand/tokens";
-import { TOP_ROW } from "@/features/shell/TabScreen";
+import { TOP_GAP, TOP_ROW } from "@/features/shell/TabScreen";
 import { Text } from "@/ui";
 import { DougWalkStage, type StageBox } from "@/ui/motion/DougWalkStage";
 import { PAGE_X } from "@/ui/rhythm";
@@ -103,7 +103,7 @@ export function LaunchSplash({
 
   const from: StageBox = { x: width / 2 - LOGO / 2, y: height / 2 - LOGO / 2, size: LOGO };
   const to: StageBox | null = toHeader
-    ? { x: PAGE_X, y: insets.top + (TOP_ROW - HEADER_LOGO) / 2, size: HEADER_LOGO }
+    ? { x: PAGE_X, y: insets.top + TOP_GAP + (TOP_ROW - HEADER_LOGO) / 2, size: HEADER_LOGO }
     : handing
       ? from
       : null;

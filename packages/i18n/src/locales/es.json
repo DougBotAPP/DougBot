@@ -1306,12 +1306,12 @@
       "agents_one": "{{count}} agente",
       "agents_many": "{{count}} de agentes",
       "agents_other": "{{count}} agentes",
+      "allTeams": "Ver todos los equipos",
       "skip": "Omitir",
       "aiTitle": "Conecta tu plan.",
       "aiLead": "Inicia sesión una vez. Tus agentes usan tu plan.",
       "next": "Siguiente",
-      "opening": "Abriendo DougBot…",
-      "allTeams": "Ver todos los equipos"
+      "opening": "Abriendo DougBot…"
     },
     "stepsLabel": "Pasos para empezar",
     "deleteLink": "Borrar este espacio de trabajo",
@@ -3664,6 +3664,8 @@
       "set_whatsapp_agent": "Pasar el WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, respondiendo a los contactos",
       "set_whatsapp_agent_quiet": "Pasar el WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, todavía sin responder",
       "set_whatsapp_agent_none": "Dejar el WhatsApp <b>{{number}}</b> solo a las personas",
+      "set_agent_app": "Dar a <b>{{agent}}</b> el uso de <b>{{app}}</b>",
+      "set_agent_app_off": "Quitar <b>{{app}}</b> a <b>{{agent}}</b>",
       "invite_people": "Invitar a <b>{{emails}}</b> al espacio de trabajo.",
       "invite_roles_one": "Con el rol {{roles}}.",
       "invite_roles_many": "Con los roles {{roles}}.",
@@ -4271,6 +4273,29 @@
     "skillDismissed": "Descartada",
     "skillSaveFailed": "No se pudo guardar la habilidad ahora. Intenta de nuevo."
   },
+  "channelLead": {
+    "title": "Líder de canal",
+    "help": "Un agente coordina pedidos para varios agentes y mensajes sin dueño en los canales compartidos. Las menciones directas siempre van directo al agente nombrado.",
+    "modeLabel": "Modo de líder",
+    "modeOff": "Apagado",
+    "modeExplicit": "Solo canales elegidos",
+    "modeDougDefault": "Doug por defecto en canales compartidos",
+    "adminsOnly": "Solo quienes configuran el workspace pueden cambiar esto.",
+    "failed": "No se pudo guardar. Inténtalo de nuevo.",
+    "channelLeadLabel": "Líder del canal",
+    "channelLeadHelp": "Coordina pedidos para varios agentes y mensajes sin dueño aquí cuando el líder de canal está activado en el workspace.",
+    "channelLeadInherit": "Seguir el valor del workspace",
+    "channelLeadAgent": "Agente específico",
+    "channelLeadNone": "Sin líder",
+    "chooseAgent": "Elige un agente",
+    "isolatedLabel": "Memoria aislada",
+    "isolatedHelp": "Lo que los agentes aprenden o recuerdan aquí se queda solo en este canal y nunca aparece en otras conversaciones.",
+    "browserLabel": "Navegador en este canal",
+    "browserHelp": "Define qué agentes pueden abrir páginas o navegar por la web aquí.",
+    "browserMembers": "Cualquier miembro con navegador",
+    "browserAgent": "Solo un agente",
+    "browserNone": "Nadie"
+  },
   "separateOperation": {
     "title": "Operación separada",
     "help": "Los agentes de aquí también trabajan en tus otros espacios de trabajo, como empleados de dos empresas. Solo el oficio va y viene: instrucciones, skills, lecciones, reglas y preferencias que no nombran nada de la otra empresa. Los hechos, decisiones, notas, clientes y conexiones se quedan en cada una.",
@@ -4630,6 +4655,8 @@
       "changed_set_whatsapp_agent": "Pasé el WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, respondiendo a los contactos",
       "changed_set_whatsapp_agent_quiet": "Pasé el WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, todavía sin responder",
       "changed_set_whatsapp_agent_none": "Dejé el WhatsApp <b>{{number}}</b> solo a las personas",
+      "changed_set_agent_app": "Le di a <b>{{agent}}</b> el uso de <b>{{app}}</b>",
+      "changed_set_agent_app_off": "Le quité <b>{{app}}</b> a <b>{{agent}}</b>",
       "changed_invite_people": "Invité a <b>{{invited}}</b> al espacio de trabajo",
       "changed_remove_ai_key": "Eliminé la clave de API <b>{{name}}</b>"
     },
@@ -5878,6 +5905,7 @@
         "in_progress": "En curso",
         "in_review": "En revisión"
       },
+      "inReviewGroup": "En revisión ({{count}})",
       "queue": {
         "list": "Cola de {{name}}",
         "move": "Mover la tarea #{{number}} en la cola. Arrástrala o usa las flechas arriba y abajo.",
@@ -6467,6 +6495,127 @@
     "budgetDefaultHelpAmount": "Vacío: el predeterminado del espacio de trabajo ({{amount}}).",
     "budgetInvalid": "Usa un valor mayor que cero.",
     "notFound": "Este agente no existe o fue archivado."
+  },
+  "lab": {
+    "newGroup": "Nuevo grupo",
+    "search": "Buscar",
+    "filter": "Filtrar",
+    "kinds": {
+      "all": "Todo",
+      "agents": "Agentes",
+      "people": "Personas",
+      "groups": "Grupos"
+    },
+    "new": "Nuevo",
+    "show": "Mostrar",
+    "all": "Todas",
+    "unread": "No leídas",
+    "noUnread": "Nada sin leer.",
+    "pinned": "Fijadas",
+    "noMatch": "Ninguna conversación con ese nombre.",
+    "pages": "Páginas",
+    "memory": "Memoria",
+    "usage": "Uso",
+    "aiUsage": "Uso de las IA",
+    "aiUsageOf": "Uso de las IA: {{plans}}",
+    "aiUsageRefresh": "Volver a consultar el uso",
+    "aiUsageLeft": "{{percent}} % restante",
+    "aiUsageNoReading": "Sin datos de uso",
+    "aiUsageNoLimit": "Ningún límite informado",
+    "aiUsageNotReported": "No informado",
+    "aiUsageUnavailable": "No disponible",
+    "aiUsageResetDays": "{{days}} d {{hours}} h",
+    "aiUsageResetHours": "{{hours}} h {{minutes}} min",
+    "aiUsageResetMinutes": "{{minutes}} min",
+    "aiUsageCredits": "Créditos",
+    "aiUsageCreditsOf": "{{name}}: {{credits}} créditos",
+    "apps": "Apps",
+    "help": "Ayuda",
+    "edit": "Editar",
+    "clear": "Borrar",
+    "memoryNew": "Nueva nota",
+    "memorySearch": "Buscar en las notas",
+    "memoryNotes": "Notas",
+    "memoryNoNotes": "Aún no hay notas.",
+    "memoryLearned": "Lo que aprendieron los agentes",
+    "memoryPick": "Elige una nota a la izquierda.",
+    "memoryOf": "Lo que aprendió {{name}}",
+    "memoryLinksHere": "Notas que enlazan aquí",
+    "memoryNoteTitle": "Título",
+    "memoryNoteBody": "Escribe la nota. [[Otra nota]] enlaza a ella.",
+    "memoryCreate": "Crear nota",
+    "sessionNew": "Nueva sesión",
+    "sessionNewWith": "Nueva sesión con {{name}}",
+    "sessionAlreadyNew": "Esta sesión ya es nueva",
+    "sessionClose": "Cerrar esta sesión y volver a la anterior",
+    "sessions": "Otras sesiones",
+    "sessionUntitled": "Sesión sin título",
+    "sessionFirst": "Conversación",
+    "home": {
+      "title": "Esperando por ti",
+      "subtitle": "Lo que merece tu atención ahora",
+      "waiting": "Necesita tu respuesta",
+      "unread": "No leídas",
+      "review": "En revisión",
+      "inReview": "En revisión",
+      "working": "Agentes trabajando",
+      "workingNow": "Trabajando",
+      "routines": "Rutinas de hoy",
+      "scheduled": "Programada",
+      "empty": "Nada te espera. Todo al día.",
+      "agentChat": "Conversación con un agente",
+      "channel": "Grupo",
+      "reason": {
+        "approval": "Pide tu aprobación",
+        "question": "Hizo una pregunta"
+      }
+    },
+    "listOptions": "Opciones de la lista",
+    "rowOptions": "Opciones de {{name}}",
+    "conversations": "Conversaciones",
+    "folders": {
+      "moveTo": "Mover a categoría",
+      "new": "Nueva categoría",
+      "takeOut": "Sacar de {{name}}",
+      "options": "Opciones de {{name}}",
+      "rename": "Renombrar categoría",
+      "delete": "Eliminar categoría",
+      "empty": "Nada aquí todavía. Usa el menú de una conversación para ponerla aquí.",
+      "name": "Nombre",
+      "placeholder": "Clientes, Equipo, Personal…",
+      "edit": "Editar categoría",
+      "members": "Agentes y grupos",
+      "find": "Buscar conversación",
+      "inOther": "En {{name}}"
+    },
+    "review": {
+      "video": "Vídeo",
+      "design": "Pieza",
+      "needsYou": "Te espera",
+      "materials": "Materiales",
+      "decisions": "Decisiones",
+      "parts": "Lo que te espera",
+      "subtitle": "Materiales para revisar y decisiones que te esperan",
+      "waitingMaterials": "Materiales en revisión: {{count}}",
+      "waitingDecisions": "Decisiones que te esperan: {{count}}"
+    },
+    "portal": {
+      "clients": "Clientes",
+      "waiting": "Esperando al cliente: {{count}}",
+      "copyLink": "Copiar el enlace del portal de {{name}}",
+      "copied": "Enlace copiado."
+    },
+    "agent": {
+      "brain": "Cerebro",
+      "knows": "Sabe",
+      "does": "Hace",
+      "rules": "Reglas",
+      "instructions": "Instrucciones",
+      "none": "Nada aún",
+      "audience": "Quién puede hablarle",
+      "owner": "Responsable",
+      "all": "Todos los ajustes"
+    }
   },
   "simpleMode": {
     "agent": {
@@ -9418,6 +9567,7 @@
       "description_changed": "editó la descripción",
       "criteria_changed": "editó los criterios de aceptación",
       "status_changed": "cambió el estado a {{status}}",
+      "status_changed_auto": "cambió el estado automáticamente a {{status}} ({{reason}})",
       "priority_changed": "cambió la prioridad a {{priority}}",
       "assigned": "asignó la tarea",
       "unassigned": "quitó a un responsable",
@@ -9436,6 +9586,24 @@
       "criterion_checked": "marcó el criterio \"{{text}}\"",
       "criterion_unchecked": "desmarcó el criterio \"{{text}}\"",
       "agent_asked": "le pidió a {{name}} que lo hiciera"
+    },
+    "autoReason": {
+      "portal_todo": "tarjeta movida a Por hacer",
+      "portal_in_production": "tarjeta movida a En producción",
+      "portal_sent_for_approval": "enviado para aprobación del cliente",
+      "portal_new_version_sent": "nueva versión enviada al cliente",
+      "portal_client_adjust_requested": "el cliente pidió ajustes",
+      "portal_client_approved": "aprobado por el cliente",
+      "portal_scheduled": "publicación programada",
+      "portal_published": "publicación publicada",
+      "portal_card_done": "tarjeta marcada como completada",
+      "portal_card_shelved": "tarjeta movida a materiales del cliente",
+      "portal_card_unshelved": "tarjeta devuelta al calendario",
+      "portal_card_finance": "tarjeta movida a finanzas",
+      "review_submitted": "entrega enviada a revisión interna",
+      "review_changes_requested": "el equipo pidió cambios en la revisión",
+      "review_approved": "aprobado en la revisión interna",
+      "final_deliverable_uploaded": "archivo final adjuntado a la tarea"
     }
   },
   "kanban": {
@@ -11892,6 +12060,48 @@
     "remove": {
       "title": "¿Quitar la clave de Jev?",
       "text": "Los agentes siguen trabajando sin ella."
+    },
+    "courtesy": {
+      "offer": "Prueba el Jev de DougBot gratis durante 7 días",
+      "offerText": "Inicia sesión con tu cuenta de DougBot. Conecta tu propia clave antes de que termine la semana.",
+      "start": "Usar 7 días gratis",
+      "keyName": "Jev de DougBot, semana de cortesía",
+      "account": "Cuenta {{email}}",
+      "daysLeft_one": "Queda {{count}} día",
+      "daysLeft_many": "Quedan {{count}} de días",
+      "daysLeft_other": "Quedan {{count}} días",
+      "lastDay": "Termina hoy",
+      "note": "Cuando termine la semana, Jev se apaga aquí hasta que conectes tu propia clave.",
+      "setOwn": "Conectar mi clave",
+      "stop": "Dejar de usar",
+      "ended": "La semana de cortesía terminó el {{date}}. Conecta tu clave para volver a activar Jev.",
+      "started": "Semana de cortesía activa. Jev ya funciona aquí.",
+      "failed": "La semana de cortesía no empezó. Inténtalo de nuevo.",
+      "banner": {
+        "label": "Semana de cortesía de Jev",
+        "title_one": "Queda {{count}} día del Jev de DougBot",
+        "title_many": "Quedan {{count}} de días del Jev de DougBot",
+        "title_other": "Quedan {{count}} días del Jev de DougBot",
+        "today": "El Jev de DougBot termina hoy",
+        "sub": "Conecta tu propia clave de Jev para que tus agentes sigan trabajando en equipo.",
+        "endedTitle": "El Jev de DougBot terminó",
+        "endedSub": "Jev está apagado aquí. Conecta tu clave para volver a activarlo.",
+        "connect": "Conectar Jev",
+        "hide": "Ocultar hasta mañana"
+      }
+    },
+    "consent": {
+      "title": "Usar el Jev de DougBot durante 7 días",
+      "for": "Para el servidor en {{origin}}",
+      "text": "Jev elige qué agente responde cada mensaje. Es gratis durante 7 días, una vez por cuenta. Después, conecta tu propia clave en ese servidor.",
+      "privacy": "Durante la semana, los mensajes que lee Jev pasan por DougBot. No se guarda nada.",
+      "confirm": "Empezar los 7 días",
+      "useHere": "Usar en este servidor",
+      "running": "Tu semana termina el {{date}}.",
+      "ended": "Tu semana de cortesía terminó el {{date}}. Conecta una clave de Jev propia en tu servidor.",
+      "invalid": "Este enlace está incompleto. Empieza de nuevo desde los ajustes de tu servidor.",
+      "unverified": "Confirma primero tu correo electrónico y vuelve aquí.",
+      "unavailable": "Esto no está disponible aquí."
     }
   },
   "aiAccounts": {
@@ -12353,6 +12563,15 @@
       "refused": "No se pudo llamar a {{names}}: solo quien administra esta conversación puede agregarle personas.",
       "none": "Todos en el espacio de trabajo ya están en la llamada."
     },
+    "inviteAgent": {
+      "title": "Invitar agente",
+      "lead": "El agente entra a la llamada por voz en vivo, escucha la sala y todos lo escuchan.",
+      "send": "Invitar",
+      "inCall": "En la llamada",
+      "none": "No hay otros agentes disponibles para invitar ahora.",
+      "full": "La llamada ya alcanzó el máximo de {{max}} agentes.",
+      "noPermission": "No tienes permiso para hablar con agentes aquí."
+    },
     "ring": {
       "title": "{{name}} te está llamando",
       "where": "Llamada de voz en {{channel}}",
@@ -12410,6 +12629,8 @@
       "leave": "Salir de la llamada",
       "endAll": "Finalizar para todos",
       "invite": "Llamar a alguien",
+      "inviteAgent": "Invitar agente",
+      "removeAgent": "Quitar a {{name}} de la llamada",
       "endTitle": "¿Finalizar la llamada para todos?",
       "endText": "Las notas de la llamada van a la conversación y Doug BOSS envía el informe con lo que se decidió y los próximos pasos.",
       "hasWord": "{{name}} tiene la palabra",
@@ -12536,7 +12757,9 @@
       "monthLimit": "Las llamadas llegaron al límite de créditos de este mes. Quien configura el workspace puede subirlo en Configuración › IA y plan › Voz.",
       "updateApp": "Las llamadas aquí usan la voz de la casa. Actualiza la app para llamar.",
       "noHouse": "La voz de la casa no está disponible aquí.",
-      "badLimit": "El límite es un número entero de créditos."
+      "badLimit": "El límite es un número entero de créditos.",
+      "agentForbidden": "No puedes hablar con este agente aquí.",
+      "tooManyAgents": "Una llamada puede tener como máximo 5 agentes."
     }
   },
   "media": {
@@ -14905,6 +15128,10 @@
         "1": "Ver visitas, embudos e ingresos",
         "2": "Crear y editar embudos"
       },
+      "tiktok_ads": {
+        "1": "Ver campañas, grupos de anuncios y resultados",
+        "2": "Crear y ajustar campañas y anuncios"
+      },
       "meta_ads": {
         "1": "Ver campañas y resultados",
         "2": "Crear y ajustar campañas",
@@ -15071,10 +15298,6 @@
         "2": "Enviar videos a tus borradores para terminar en TikTok",
         "ask": "Cada subida siempre pide tu aprobación"
       },
-      "tiktok_ads": {
-        "1": "Ver campañas, grupos de anuncios y resultados",
-        "2": "Crear y ajustar campañas y anuncios"
-      },
       "google_workspace": {
         "1": "Leer, crear y actualizar eventos en Google Calendar",
         "2": "Buscar, leer, exportar, subir y editar archivos de Google Drive",
@@ -15095,6 +15318,21 @@
       "google_workspace_https___www_googleapis_com_auth_gmail_modify": "leer y organizar Gmail",
       "google_workspace_https___www_googleapis_com_auth_gmail_compose": "crear borradores en Gmail",
       "google_workspace_https___www_googleapis_com_auth_gmail_send": "enviar correos en Gmail"
+    },
+    "googleMigration": {
+      "title": "Conexión directa con Google disponible",
+      "description": "Puedes cambiar Gmail y los conectores de Google de Composio a Google Workspace directo sin perder las reglas de los agentes.",
+      "action": "Cambiar a Google",
+      "done": "Buzón cambiado a Google Workspace directo.",
+      "connectFirst": "Conecta primero Google Workspace con Gmail para cambiar los buzones existentes."
+    },
+    "googleGmailAccess": {
+      "title": "Acceso a Gmail (separado de Calendar y Drive)",
+      "hint": "Gmail sigue siendo privado por defecto y nunca se activa con Todas las herramientas ni con Calendar/Drive.",
+      "none": "Sin acceso",
+      "read": "Solo lectura",
+      "write": "Lectura y escritura",
+      "onlyOwner": "Solo quien conectó esta cuenta puede dar acceso a Gmail."
     },
     "toolsCount_one": "{{count}} herramienta",
     "toolsCount_many": "{{count}} herramientas",
@@ -15160,6 +15398,7 @@
       "intercom_eu": "Intercom (UE)"
     },
     "descriptions": {
+      "google_workspace": "Gmail, Google Calendar y Google Drive en una conexión directa con Google.",
       "github": "Código, PR, issues y Actions.",
       "sentry": "Errores, eventos y releases.",
       "linear": "Issues, proyectos y ciclos.",
@@ -15217,6 +15456,7 @@
       "mixpanel": "Eventos, reportes y embudos.",
       "amplitude": "Gráficos, dashboards y experimentos.",
       "himetrica": "Visitantes, embudos, ingresos y tráfico de búsqueda.",
+      "tiktok_ads": "Campañas, grupos de anuncios y anuncios de TikTok y sus resultados.",
       "meta_ads": "Campañas de anuncios de Facebook e Instagram y sus resultados.",
       "klaviyo": "Campañas, flujos, listas y perfiles.",
       "millionsend": "Campañas de correo, listas y contactos.",
@@ -15244,26 +15484,9 @@
       "telegram": "Un bot tuyo de Telegram: sus chats, grupos y canales.",
       "x": "Publicaciones en tu cuenta de X: escribir, leer menciones y buscar.",
       "threads": "Publicaciones y respuestas en tu cuenta de Threads.",
-      "tiktok": "Tu perfil y videos de TikTok, y videos enviados a tus borradores.",
-      "tiktok_ads": "Campañas, grupos de anuncios y anuncios de TikTok y sus resultados.",
-      "google_workspace": "Gmail, Google Calendar y Google Drive en una conexión directa con Google."
+      "tiktok": "Tu perfil y videos de TikTok, y videos enviados a tus borradores."
     },
-    "needsApp": "Este servidor aún no tiene una app de {{name}}: quien lo administra registra una en {{name}} y define sus variables (docs/social-apps-checklist.md).",
-    "googleMigration": {
-      "title": "Conexión directa con Google disponible",
-      "description": "Puedes cambiar Gmail y los conectores de Google de Composio a Google Workspace directo sin perder las reglas de los agentes.",
-      "action": "Cambiar a Google",
-      "done": "Buzón cambiado a Google Workspace directo.",
-      "connectFirst": "Conecta primero Google Workspace con Gmail para cambiar los buzones existentes."
-    },
-    "googleGmailAccess": {
-      "title": "Acceso a Gmail (separado de Calendar y Drive)",
-      "hint": "Gmail sigue siendo privado por defecto y nunca se activa con Todas las herramientas ni con Calendar/Drive.",
-      "none": "Sin acceso",
-      "read": "Solo lectura",
-      "write": "Lectura y escritura",
-      "onlyOwner": "Solo quien conectó esta cuenta puede dar acceso a Gmail."
-    }
+    "needsApp": "Este servidor aún no tiene una app de {{name}}: quien lo administra registra una en {{name}} y define sus variables (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -15738,6 +15961,35 @@
       "patch_event": "Actualizar evento",
       "delete_event": "Borrar evento",
       "propose_event": "Proponer reunión",
+      "search": "Buscar mensajes",
+      "read": "Leer mensaje",
+      "get_attachment": "Obtener adjunto",
+      "create_draft": "Crear borrador",
+      "update_draft": "Editar borrador",
+      "modify_labels": "Organizar etiquetas",
+      "mark": "Marcar correo",
+      "send": "Enviar correo",
+      "forward": "Reenviar correo",
+      "trash": "Mover a la papelera",
+      "calendar_list_calendars": "Listar calendarios",
+      "calendar_list_events": "Listar eventos",
+      "calendar_get_event": "Ver evento",
+      "calendar_freebusy": "Consultar disponibilidad",
+      "calendar_respond_event": "Responder invitación",
+      "calendar_create_event": "Crear evento",
+      "calendar_update_event": "Actualizar evento",
+      "calendar_delete_event": "Borrar evento",
+      "drive_search": "Buscar en Drive",
+      "drive_get_file": "Ver detalles del archivo",
+      "drive_read_file": "Leer o descargar archivo",
+      "drive_list_comments": "Listar comentarios",
+      "drive_create_file": "Crear o subir archivo",
+      "drive_update_file": "Actualizar archivo",
+      "drive_create_folder": "Crear carpeta",
+      "drive_move_file": "Mover archivo",
+      "drive_comment": "Agregar comentario",
+      "drive_share_file": "Compartir archivo",
+      "drive_trash_file": "Mover archivo a la papelera",
       "get_projects_in_team": "Listar los proyectos de un equipo",
       "get_files_in_project": "Listar los archivos de un proyecto",
       "get_file_nodes": "Leer partes de un archivo",
@@ -16137,36 +16389,7 @@
       "list_videos": "Listar videos",
       "get_creator_info": "Ver opciones de publicación",
       "get_post_status": "Ver estado de la subida",
-      "upload_draft": "Enviar a borradores",
-      "search": "Buscar mensajes",
-      "read": "Leer mensaje",
-      "get_attachment": "Obtener adjunto",
-      "create_draft": "Crear borrador",
-      "update_draft": "Editar borrador",
-      "modify_labels": "Organizar etiquetas",
-      "mark": "Marcar correo",
-      "send": "Enviar correo",
-      "forward": "Reenviar correo",
-      "trash": "Mover a la papelera",
-      "calendar_list_calendars": "Listar calendarios",
-      "calendar_list_events": "Listar eventos",
-      "calendar_get_event": "Ver evento",
-      "calendar_freebusy": "Consultar disponibilidad",
-      "calendar_respond_event": "Responder invitación",
-      "calendar_create_event": "Crear evento",
-      "calendar_update_event": "Actualizar evento",
-      "calendar_delete_event": "Borrar evento",
-      "drive_search": "Buscar en Drive",
-      "drive_get_file": "Ver detalles del archivo",
-      "drive_read_file": "Leer o descargar archivo",
-      "drive_list_comments": "Listar comentarios",
-      "drive_create_file": "Crear o subir archivo",
-      "drive_update_file": "Actualizar archivo",
-      "drive_create_folder": "Crear carpeta",
-      "drive_move_file": "Mover archivo",
-      "drive_comment": "Agregar comentario",
-      "drive_share_file": "Compartir archivo",
-      "drive_trash_file": "Mover archivo a la papelera"
+      "upload_draft": "Enviar a borradores"
     }
   },
   "toolReview": {
@@ -16314,6 +16537,30 @@
     "namePlaceholder": "Ej.: Soporte",
     "continueIn": "Continuar en {{name}}",
     "continueInComposio": "Continuar en Composio",
+    "googleBundles": {
+      "title": "Qué incluir",
+      "help": "Elige qué aplicaciones de Google Workspace pueden usar los agentes en esta cuenta.",
+      "privacyGmail": "Gmail sigue siendo privado por defecto y aún requiere acceso por agente después de conectar.",
+      "pickOne": "Elige al menos una aplicación de Google Workspace.",
+      "bundles": {
+        "calendar": {
+          "label": "Google Calendar",
+          "desc": "Leer agendas, crear y actualizar eventos y consultar disponibilidad."
+        },
+        "drive": {
+          "label": "Google Drive (todo el Drive)",
+          "desc": "Buscar, leer, exportar, subir y organizar archivos en todo tu Drive."
+        },
+        "drive_file": {
+          "label": "Google Drive (archivos creados y abiertos)",
+          "desc": "Alcance menor en Drive: solo archivos creados o abiertos mediante esta integración."
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "Leer conversaciones, crear borradores, organizar etiquetas y enviar correos con reglas."
+        }
+      }
+    },
     "github": {
       "how": "Cómo llegan los agentes a GitHub",
       "app": "La app DougBot",
@@ -16403,30 +16650,6 @@
     },
     "x": {
       "consent": "Los agentes con acceso a X publican en esta cuenta por su cuenta. Borrar una publicación pregunta antes, y la página de cada agente limita lo que puede hacer. Una cuenta de X funciona en un workspace a la vez."
-    },
-    "googleBundles": {
-      "title": "Qué incluir",
-      "help": "Elige qué aplicaciones de Google Workspace pueden usar los agentes en esta cuenta.",
-      "privacyGmail": "Gmail sigue siendo privado por defecto y aún requiere acceso por agente después de conectar.",
-      "pickOne": "Elige al menos una aplicación de Google Workspace.",
-      "bundles": {
-        "calendar": {
-          "label": "Google Calendar",
-          "desc": "Leer agendas, crear y actualizar eventos y consultar disponibilidad."
-        },
-        "drive": {
-          "label": "Google Drive (todo el Drive)",
-          "desc": "Buscar, leer, exportar, subir y organizar archivos en todo tu Drive."
-        },
-        "drive_file": {
-          "label": "Google Drive (archivos creados y abiertos)",
-          "desc": "Alcance menor en Drive: solo archivos creados o abiertos mediante esta integración."
-        },
-        "gmail": {
-          "label": "Gmail",
-          "desc": "Leer conversaciones, crear borradores, organizar etiquetas y enviar correos con reglas."
-        }
-      }
     }
   },
   "database": {
@@ -17801,14 +18024,14 @@
     "belongsHint": "Se queda cuando se va la persona que lo conectó, y todos pueden usarlo mientras no tenga dueño.",
     "spillOwn": "Tus respuestas pueden pensar aquí",
     "spillOwnHint": "Cuando la computadora de un agente esté llena, sus respuestas para ti empiezan aquí.",
+    "spillOthers": "Los agentes de otras personas pueden pensar aquí",
+    "spillOthersHint": "Cuando la computadora de un agente esté llena, sus respuestas para otras personas también pueden empezar aquí.",
     "shareInternet": "Los agentes usan el internet de esta computadora",
     "shareInternetHint": "Los sitios que abren los agentes pasan por la conexión de esta computadora, así que ven tu ubicación. Solo sitios web y nunca nada de tu propia red. Mientras esta computadora esté sin conexión, los agentes usan su conexión de siempre.",
     "shareInternetInUse": "En uso ahora",
     "shareInternetOther": "Los agentes usan {{name}} ahora",
     "shareInternetPick": "Usar esta",
     "shareInternetJoin": "Los agentes también abrirán sitios por el internet de esta computadora, así que los sitios verán tu ubicación. Puedes desactivarlo en su página.",
-    "spillOthers": "Los agentes de otras personas pueden pensar aquí",
-    "spillOthersHint": "Cuando la computadora de un agente esté llena, sus respuestas para otras personas también pueden empezar aquí.",
     "connectedBy": "Conectado por {{name}}",
     "downloadFor": "Descargar para {{system}}",
     "downloadApp": "Descargar la app",
@@ -18778,6 +19001,7 @@
     "removed": "Eliminado",
     "change": {
       "mergedWithoutAsking": "Hizo merge en {{repo}} sin preguntar",
+      "issueStatusAutoChanged": "Movió la tarea #{{number}} a {{status}} automáticamente ({{reason}})",
       "portalApprovedForClient": "Aprobó “{{title}}” en nombre del cliente en el portal",
       "portalClient": {
         "renamed": "Renombró al cliente {{client}} en el portal",
@@ -18890,6 +19114,7 @@
         "invitation": "una invitación",
         "credential": "una clave de IA",
         "vault": "el Vault",
+        "video_review": "una revisión",
         "other": "el espacio de trabajo"
       }
     },
@@ -19631,8 +19856,8 @@
       "hoursMinutes": "{{h}} h {{m}} min"
     },
     "line": {
-      "estimate": "En segundo plano · est. {{duration}}",
       "working": "En segundo plano · {{duration}}",
+      "estimate": "En segundo plano · est. {{duration}}",
       "next": "próxima actualización en unos {{minutes}} min",
       "nextSoon": "próxima actualización en cualquier momento",
       "queued": "En cola · empieza cuando termine otro de los trabajos de {{agent}} (n.º {{position}} en la cola)",
@@ -19641,6 +19866,7 @@
       "waitingAnswerYou": "Esperando tu respuesta",
       "waitingAnswer": "Esperando una respuesta",
       "waitingComputer": "Esperando la computadora",
+      "waitingComputerRetrying": "En pausa · esperando a que vuelva la computadora",
       "paused": "En pausa por el límite del plan",
       "pausedUntil": "En pausa por el límite del plan · vuelve a las {{time}}",
       "done": "Terminado en {{duration}}",
@@ -19656,6 +19882,27 @@
     "plan": "El plan del agente",
     "planProgress": "{{done}} de {{total}}",
     "lastUpdate": "Última actualización",
+    "card": {
+      "background": "En segundo plano",
+      "left": "faltan ~{{duration}}",
+      "for": "hace {{duration}}",
+      "done": "Listo en {{duration}}",
+      "ready": "Listo",
+      "taskClosed": "Tarea #{{number}} cerrada",
+      "steps": "Pasos · {{done}} de {{total}}",
+      "stepsAll": "Pasos · {{count}}",
+      "working": "Trabajando"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "Abrir tarea #{{number}}",
+      "waitingYou": "Esperando por ti",
+      "waitingOther": "Esperando a {{name}}",
+      "queued": "En fila · #{{position}}",
+      "waitingComputerRetrying": "En pausa · retomo cuando vuelva la computadora",
+      "stripMore": "+{{count}} más",
+      "seeInChat": "Ver en el chat"
+    },
     "shareEveryone": "Mostrar a todos",
     "shared": "Ahora todos en el espacio de trabajo ven esta tarjeta",
     "shareFailed": "No se pudo mostrar esta tarjeta a todos. Solo pueden quien pidió el trabajo, quien hizo la tarjeta o un admin.",
@@ -19699,27 +19946,7 @@
       "failed": "Bloqueado · no terminó",
       "failedWhy": "Bloqueado · no terminó: {{why}}"
     },
-    "working": "En segundo plano",
-    "card": {
-      "background": "En segundo plano",
-      "left": "faltan ~{{duration}}",
-      "for": "hace {{duration}}",
-      "done": "Listo en {{duration}}",
-      "ready": "Listo",
-      "taskClosed": "Tarea #{{number}} cerrada",
-      "steps": "Pasos · {{done}} de {{total}}",
-      "stepsAll": "Pasos · {{count}}",
-      "working": "Trabajando"
-    },
-    "chat": {
-      "taskShort": "#{{number}}",
-      "openTask": "Abrir tarea #{{number}}",
-      "waitingYou": "Esperando por ti",
-      "waitingOther": "Esperando a {{name}}",
-      "queued": "En fila · #{{position}}",
-      "stripMore": "+{{count}} más",
-      "seeInChat": "Ver en el chat"
-    }
+    "working": "En segundo plano"
   },
   "chat": {
     "speedFallback": {
@@ -19877,6 +20104,12 @@
       "block_female": "Lo que hizo",
       "details": "Ver detalles",
       "hideDetails": "Ocultar detalles",
+      "line": {
+        "done_one": "Hecho · {{count}} paso",
+        "done_other": "Hecho · {{count}} pasos",
+        "step": "paso {{n}}",
+        "stepOf": "paso {{n}} de {{total}}"
+      },
       "used_one": "Usó {{count}} herramienta",
       "used_many": "Usó {{count}} herramientas",
       "used_other": "Usó {{count}} herramientas",
@@ -20046,12 +20279,6 @@
         "typing": "Escribió",
         "recordingVoice": "Grabó un audio",
         "writing": "Escribió"
-      },
-      "line": {
-        "done_one": "Hecho · {{count}} paso",
-        "done_other": "Hecho · {{count}} pasos",
-        "step": "paso {{n}}",
-        "stepOf": "paso {{n}} de {{total}}"
       }
     },
     "activity": {
@@ -20298,6 +20525,8 @@
       "work_end_failedWhy": "Este trabajo en segundo plano no terminó ({{minutes}} min): {{why}}.",
       "work_end_canceled": "Detenido después de {{minutes}} min.",
       "work_end_canceledBy": "Detenido por {{name}} después de {{minutes}} min.",
+      "work_computer_dropped": "Mi computadora se desconectó en medio del trabajo. lo retomo en cuanto vuelva.",
+      "work_computer_resumed": "Volví. retomando lo que quedó a medias.",
       "no_ai": "Todavía no puedo responder: no tengo una IA conectada.",
       "person_limit": "Quien pidió llegó a su límite de uso de este mes.",
       "no_ai_signed_out": "Todavía no puedo responder: mi IA tiene la sesión cerrada.",
@@ -23464,6 +23693,7 @@
       "confirm": "Confirmar",
       "done": "Liberada para {{when}}.",
       "past": "Elige una hora que aún no haya pasado.",
+      "yours": "Tu hora: {{when}}",
       "pending": "programando…"
     },
     "approveForClient": {
@@ -23481,6 +23711,7 @@
       "type": "Tipo",
       "date": "Fecha",
       "time": "Hora",
+      "zone": "Zona horaria",
       "owner": "Responsable",
       "editor": "Editor",
       "note": "Nota",
@@ -25333,7 +25564,10 @@
     "emptyChanges": "Nada en cambios",
     "emptyChangesText": "Lo que recibió pedidos de cambios espera aquí su próxima versión.",
     "emptyApproved": "Nada aprobado todavía",
-    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí."
+    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí.",
+    "fileRemoved": "El archivo de esta versión fue eliminado",
+    "archived": "Archivada",
+    "archivedFilesRemoved": "Archivada porque los archivos de esta versión fueron eliminados."
   },
   "portalHome": {
     "views": "Qué mostrar",
@@ -25762,127 +25996,6 @@
     },
     "portalRing": "{{pct}}% aprobado"
   },
-  "lab": {
-    "newGroup": "Nuevo grupo",
-    "search": "Buscar",
-    "filter": "Filtrar",
-    "kinds": {
-      "all": "Todo",
-      "agents": "Agentes",
-      "people": "Personas",
-      "groups": "Grupos"
-    },
-    "new": "Nuevo",
-    "show": "Mostrar",
-    "all": "Todas",
-    "unread": "No leídas",
-    "noUnread": "Nada sin leer.",
-    "pinned": "Fijadas",
-    "noMatch": "Ninguna conversación con ese nombre.",
-    "pages": "Páginas",
-    "memory": "Memoria",
-    "usage": "Uso",
-    "aiUsage": "Uso de las IA",
-    "aiUsageOf": "Uso de las IA: {{plans}}",
-    "aiUsageRefresh": "Volver a consultar el uso",
-    "aiUsageLeft": "{{percent}} % restante",
-    "aiUsageNoReading": "Sin datos de uso",
-    "aiUsageNoLimit": "Ningún límite informado",
-    "aiUsageNotReported": "No informado",
-    "aiUsageUnavailable": "No disponible",
-    "aiUsageResetDays": "{{days}} d {{hours}} h",
-    "aiUsageResetHours": "{{hours}} h {{minutes}} min",
-    "aiUsageResetMinutes": "{{minutes}} min",
-    "aiUsageCredits": "Créditos",
-    "aiUsageCreditsOf": "{{name}}: {{credits}} créditos",
-    "apps": "Apps",
-    "help": "Ayuda",
-    "edit": "Editar",
-    "clear": "Borrar",
-    "memoryNew": "Nueva nota",
-    "memorySearch": "Buscar en las notas",
-    "memoryNotes": "Notas",
-    "memoryNoNotes": "Aún no hay notas.",
-    "memoryLearned": "Lo que aprendieron los agentes",
-    "memoryPick": "Elige una nota a la izquierda.",
-    "memoryOf": "Lo que aprendió {{name}}",
-    "memoryLinksHere": "Notas que enlazan aquí",
-    "memoryNoteTitle": "Título",
-    "memoryNoteBody": "Escribe la nota. [[Otra nota]] enlaza a ella.",
-    "memoryCreate": "Crear nota",
-    "sessionNew": "Nueva sesión",
-    "sessionNewWith": "Nueva sesión con {{name}}",
-    "sessionAlreadyNew": "Esta sesión ya es nueva",
-    "sessionClose": "Cerrar esta sesión y volver a la anterior",
-    "sessions": "Otras sesiones",
-    "sessionUntitled": "Sesión sin título",
-    "sessionFirst": "Conversación",
-    "home": {
-      "title": "Esperando por ti",
-      "subtitle": "Lo que merece tu atención ahora",
-      "waiting": "Necesita tu respuesta",
-      "unread": "No leídas",
-      "review": "En revisión",
-      "inReview": "En revisión",
-      "working": "Agentes trabajando",
-      "workingNow": "Trabajando",
-      "routines": "Rutinas de hoy",
-      "scheduled": "Programada",
-      "empty": "Nada te espera. Todo al día.",
-      "agentChat": "Conversación con un agente",
-      "channel": "Grupo",
-      "reason": {
-        "approval": "Pide tu aprobación",
-        "question": "Hizo una pregunta"
-      }
-    },
-    "listOptions": "Opciones de la lista",
-    "rowOptions": "Opciones de {{name}}",
-    "conversations": "Conversaciones",
-    "folders": {
-      "moveTo": "Mover a categoría",
-      "new": "Nueva categoría",
-      "takeOut": "Sacar de {{name}}",
-      "options": "Opciones de {{name}}",
-      "rename": "Renombrar categoría",
-      "delete": "Eliminar categoría",
-      "empty": "Nada aquí todavía. Usa el menú de una conversación para ponerla aquí.",
-      "name": "Nombre",
-      "placeholder": "Clientes, Equipo, Personal…",
-      "edit": "Editar categoría",
-      "members": "Agentes y grupos",
-      "find": "Buscar conversación",
-      "inOther": "En {{name}}"
-    },
-    "review": {
-      "video": "Vídeo",
-      "design": "Pieza",
-      "needsYou": "Te espera",
-      "materials": "Materiales",
-      "decisions": "Decisiones",
-      "parts": "Lo que te espera",
-      "subtitle": "Materiales para revisar y decisiones que te esperan",
-      "waitingMaterials": "Materiales en revisión: {{count}}",
-      "waitingDecisions": "Decisiones que te esperan: {{count}}"
-    },
-    "portal": {
-      "clients": "Clientes",
-      "waiting": "Esperando al cliente: {{count}}",
-      "copyLink": "Copiar el enlace del portal de {{name}}",
-      "copied": "Enlace copiado."
-    },
-    "agent": {
-      "brain": "Cerebro",
-      "knows": "Sabe",
-      "does": "Hace",
-      "rules": "Reglas",
-      "instructions": "Instrucciones",
-      "none": "Nada aún",
-      "audience": "Quién puede hablarle",
-      "owner": "Responsable",
-      "all": "Todos los ajustes"
-    }
-  },
   "calibration": {
     "title": "Rendimiento",
     "about": "Mide este Mac para saber cuánto tarda cada trabajo en él y cuántos corren a la vez. Los agentes que trabajan en él usan el resultado.",
@@ -25935,28 +26048,5 @@
     "components": "Componentes medidos",
     "relative": "{{n}}× el Mac de referencia",
     "findings": "Lo que cambia tu día"
-  },
-  "channelLead": {
-    "title": "Líder de canal",
-    "help": "Un agente coordina pedidos para varios agentes y mensajes sin dueño en los canales compartidos. Las menciones directas siempre van directo al agente nombrado.",
-    "modeLabel": "Modo de líder",
-    "modeOff": "Apagado",
-    "modeExplicit": "Solo canales elegidos",
-    "modeDougDefault": "Doug por defecto en canales compartidos",
-    "adminsOnly": "Solo quienes configuran el workspace pueden cambiar esto.",
-    "failed": "No se pudo guardar. Inténtalo de nuevo.",
-    "channelLeadLabel": "Líder del canal",
-    "channelLeadHelp": "Coordina pedidos para varios agentes y mensajes sin dueño aquí cuando el líder de canal está activado en el workspace.",
-    "channelLeadInherit": "Seguir el valor del workspace",
-    "channelLeadAgent": "Agente específico",
-    "channelLeadNone": "Sin líder",
-    "chooseAgent": "Elige un agente",
-    "isolatedLabel": "Memoria aislada",
-    "isolatedHelp": "Lo que los agentes aprenden o recuerdan aquí se queda solo en este canal y nunca aparece en otras conversaciones.",
-    "browserLabel": "Navegador en este canal",
-    "browserHelp": "Define qué agentes pueden abrir páginas o navegar por la web aquí.",
-    "browserMembers": "Cualquier miembro con navegador",
-    "browserAgent": "Solo un agente",
-    "browserNone": "Nadie"
   }
 }

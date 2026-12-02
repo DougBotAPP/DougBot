@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, type Executor, eq, schema } from "@dougbot/db";
 import type { BrainSession } from "../brains/types";
 import { type AgentCliSession, bindingOfSession, countTurn } from "./bindings";
-import { essentialMemory, jobSkills, leanSystem } from "./lean";
+import { DELIVERY_RULE, essentialMemory, jobSkills, leanSystem } from "./lean";
 import { queueReviewIfDue } from "./review";
 
 /**
@@ -140,7 +140,7 @@ export async function cliSessionTurn<T extends TurnText>(
     essentialMemory(db, { orgId: turn.orgId, agentId: turn.agentId, channelId: turn.channelId }),
     jobSkills(db, turn.orgId, turn.agentId),
   ]);
-  const lean = leanSystem([turn.system, memory].filter(Boolean).join("\n\n"));
+  const lean = leanSystem([turn.system, memory, DELIVERY_RULE].filter(Boolean).join("\n\n"));
   const plan = planTurnContext(binding.delivered, lean.text, session.resume);
   const keep = (delivered: CliSessionDelivered | null) =>
     db

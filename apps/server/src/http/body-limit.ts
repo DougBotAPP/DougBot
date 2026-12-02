@@ -46,6 +46,9 @@ export const SERVER_BODY_BYTES = ARTIFACT_LIMITS.fileBytes + MULTIPART_SLACK_BYT
 /** A file sent to the Drive or a conversation, or a new version of one: the uploads that take up to 2 GB. */
 export const FILE_UPLOAD_PATH = /^\/api\/app\/organizations\/[^/]+\/artifacts(\/[^/]+)?\/files$/;
 
+/** A post sent to the approval portal from the app: streams up to 512 MiB to the portal bridge before answering. */
+export const PORTAL_SEND_PATH = /^\/api\/app\/organizations\/[^/]+\/portal\/send$/;
+
 /** A skill's folder as a base64 zip: what the import's own schema accepts, and the fields around it. */
 const SKILL_ZIP_BYTES = SKILL_ZIP_BASE64_CHARS + MIB;
 

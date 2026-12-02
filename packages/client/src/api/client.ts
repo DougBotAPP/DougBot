@@ -251,6 +251,8 @@ import type {
   IssueProjects,
   IssueStatus,
   IssuesView,
+  JevCourtesy,
+  JevCourtesyAsk,
   JevKey,
   JevKeyInput,
   JoinApproval,
@@ -546,6 +548,13 @@ export interface ApiClient {
     saveJev(input: JevKeyInput): Promise<JevKey>;
     checkJev(): Promise<JevKey>;
     removeJev(): Promise<JevKey>;
+    /** Starts the courtesy week: DougBot's consent page to send the browser to. */
+    startJevTrial(redirect: string): Promise<{ url: string }>;
+    stopJevTrial(): Promise<JevKey>;
+    /** On DougBot's own site: this account's week; null where the site doesn't run the relay. */
+    jevCourtesy(): Promise<JevCourtesy | null>;
+    /** On DougBot's own site: the week started (or handed over) for the installation that asked. */
+    grantJevCourtesy(input: JevCourtesyAsk): Promise<{ redirect: string }>;
     /** The GIPHY key (ADR 0091): `null` unless I am the installation's owner on a self-hosted server. */
     gifKey(): Promise<GifKey | null>;
     /** Checked with GIPHY first: `gif_key_invalid` (422) when it refuses, `gif_key_env` (409) with an env key. */
@@ -655,6 +664,10 @@ export interface ApiClient {
       userIds: string[],
       language?: string | null,
     ): Promise<{ invited: string[]; refused: string[] }>;
+    /** Brings agents into an ongoing voice room (ADR doug-0006). */
+    addAgents(orgId: string, roomId: string, agentIds: string[]): Promise<LiveVoiceRoom>;
+    /** Removes an agent from an ongoing voice room (ADR doug-0006). */
+    removeAgent(orgId: string, roomId: string, agentId: string): Promise<LiveVoiceRoom>;
     ping(orgId: string, roomId: string): Promise<LiveVoiceRoom>;
     leave(orgId: string, roomId: string): Promise<void>;
     end(orgId: string, roomId: string): Promise<{ room: LiveVoiceRoom | null }>;
@@ -2776,8 +2789,8 @@ export interface ApiClient {
       reviewId: string,
       input: { decision: VideoReviewDecision; message?: string; caption?: string },
     ): Promise<VideoReviewSummary>;
-    /** A design version's slide, as a picture (`page` from 1). */
-    pageUrl?(orgId: string, reviewId: string, version: number, page: number): string;
+    /** A design version's slide, as a picture (`page` from 1); `w` requests a cached light preview. */
+    pageUrl?(orgId: string, reviewId: string, version: number, page: number, options?: { w?: number }): string;
     /** A design version's editable page, as text (run only in an isolated frame). */
     source?(orgId: string, reviewId: string, version: number): Promise<string>;
     /** Saves a design piece edited by hand as its next version. */

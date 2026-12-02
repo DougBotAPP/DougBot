@@ -1455,7 +1455,8 @@
       "more_many": "+{{count}} en la cola",
       "more_other": "+{{count}} en la cola",
       "blocked": "Bloqueada",
-      "lateOn": "Atrasada desde {{date}}"
+      "lateOn": "Atrasada desde {{date}}",
+      "inReviewGroup": "En revisión ({{count}})"
     },
     "loadFailed": "No se pudieron cargar las tareas.",
     "createdBy": "creada por {{name}}",

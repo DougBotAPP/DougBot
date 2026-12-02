@@ -20,8 +20,6 @@ import { type ConversationRow, type ListKind, rowsOfKind, withoutQuietGeneral, w
 import { useAgentRowStates } from "./useHomeNow";
 import { useWaitingItems } from "./useWaitingItems";
 
-/** Rows whose agent moves (a long list stays light). */
-const LIVE_ROWS = 8;
 /** A row's height (`ListRow`'s 76): the list's guess before it measures, so a long list opens at once. */
 const ROW_HEIGHT = 76;
 
@@ -51,7 +49,7 @@ export function ConversationListScreen({ kind, categoryId }: { kind: ListKind; c
   const pull = usePullRefresh(list.refetch);
   const renderRow = useCallback(
     ({ item, index }: { item: ConversationRow; index: number }) => (
-      <ConversationRowView row={item} divider={index > 0} live={index < LIVE_ROWS} agent={agentStates.get(item.key)} />
+      <ConversationRowView row={item} divider={index > 0} live agent={agentStates.get(item.key)} />
     ),
     [agentStates],
   );

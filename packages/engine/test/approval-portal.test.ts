@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createFakeApprovalPortal, type PortalItem } from "@dougbot/adapters";
+import { type ApprovalPortal, ApprovalPortalError, createFakeApprovalPortal, type PortalItem } from "@dougbot/adapters";
 import {
   type ArtifactDeps,
   approveForClient,
@@ -216,6 +216,108 @@ describe("sendForApproval", () => {
       "Nothing to send",
     );
     expect(portal.sends).toHaveLength(0);
+  });
+
+  test("a failed send that already created an item deletes it; if deletion fails, it keeps the created item id", async () => {
+    const base = createFakeApprovalPortal();
+    const card = await base.createCard("acme", { title: "Tour 2501", type: "reel", caption: "Caption" });
+    const failingPortal: ApprovalPortal = {
+      ...base,
+      send: async (input) => {
+        const created = await base.send(input);
+        return { ...created, state: "failed", error: "make_play falhou" };
+      },
+    };
+
+    // Delete succeeds: no orphan item stays at the portal, and the card is unlinked again.
+    const cleaned = await sendForApproval(failingPortal, read, {
+      client: "acme",
+      type: "reel",
+      artifactIds: ["v"],
+      card: card.id,
+      by: "user-1",
+    });
+    expect(cleaned.state).toBe("failed");
+    expect(cleaned.item).toBeNull();
+    expect(await base.items()).toEqual([]);
+    expect((await base.cards("acme")).find((c) => c.id === card.id)?.item).toBeNull();
+
+    // Delete fails (e.g. bridge cannot delete): the returned failed job still exposes the created item id and link.
+    const undeletablePortal: ApprovalPortal = {
+      ...failingPortal,
+      deleteItem: async () => {
+        throw new ApprovalPortalError(502, "delete unavailable");
+      },
+    };
+    const kept = await sendForApproval(undeletablePortal, read, {
+      client: "acme",
+      type: "reel",
+      artifactIds: ["v"],
+      card: card.id,
+      by: "user-1",
+    });
+    expect(kept.state).toBe("failed");
+    expect(kept.item).toMatch(/^up-/);
+    expect(kept.link).toContain(kept.item ?? "");
+    expect((await base.items()).map((i) => i.id)).toEqual([kept.item ?? ""]);
+  });
+
+  test("an error thrown after an item was created removes the orphan item, or reports its id if removal fails", async () => {
+    // 1. Portal throws ApprovalPortalError carrying the created item id and deletion succeeds -> no item left.
+    const base1 = createFakeApprovalPortal();
+    let createdId = "";
+    const portal1: ApprovalPortal = {
+      ...base1,
+      send: async (input) => {
+        const made = await base1.send(input);
+        createdId = made.item ?? "";
+        throw new ApprovalPortalError(500, "make_play aborted", { item: made.item, link: made.link });
+      },
+    };
+    await expect(sendForApproval(portal1, read, { client: "acme", type: "reel", artifactIds: ["v"] })).rejects.toThrow(
+      "make_play aborted",
+    );
+    expect(createdId).toMatch(/^up-/);
+    expect(await base1.items()).toEqual([]);
+
+    // 2. Same error, but deleteItem fails -> rejected ApprovalPortalError carries and names the created item id.
+    const base2 = createFakeApprovalPortal();
+    let createdId2 = "";
+    const portal2: ApprovalPortal = {
+      ...base2,
+      send: async (input) => {
+        const made = await base2.send(input);
+        createdId2 = made.item ?? "";
+        throw new ApprovalPortalError(500, "make_play aborted", { item: made.item, link: made.link });
+      },
+      deleteItem: async () => {
+        throw new ApprovalPortalError(502, "cannot delete");
+      },
+    };
+    let caught2: unknown;
+    try {
+      await sendForApproval(portal2, read, { client: "acme", type: "reel", artifactIds: ["v"] });
+    } catch (err) {
+      caught2 = err;
+    }
+    expect(caught2).toBeInstanceOf(ApprovalPortalError);
+    expect((caught2 as ApprovalPortalError).item).toBe(createdId2);
+    expect((caught2 as ApprovalPortalError).message).toContain(createdId2);
+
+    // 3. Portal throws plain 502 after linking card.item -> detects card.item and deletes the orphan item.
+    const base3 = createFakeApprovalPortal();
+    const card3 = await base3.createCard("acme", { title: "Tour", type: "reel", caption: "Cap" });
+    const portal3: ApprovalPortal = {
+      ...base3,
+      send: async (input) => {
+        await base3.send(input);
+        throw new ApprovalPortalError(502, "The approval portal didn't answer");
+      },
+    };
+    await expect(
+      sendForApproval(portal3, read, { client: "acme", type: "reel", artifactIds: ["v"], card: card3.id }),
+    ).rejects.toThrow("The approval portal didn't answer");
+    expect(await base3.items()).toEqual([]);
   });
 });
 

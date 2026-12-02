@@ -146,6 +146,8 @@ export const caches = {
   routineWeekUsage: new TtlCache<unknown>(60_000, 1000),
   /** Workspace-wide common instructions and group instructions (`${orgId}:org` / `${orgId}:groups`). */
   commonInstructions: new TtlCache<unknown>(TTL_MS),
+  /** Light previews of design review slides (`orgId:config:previewKey`), avoiding repeated bucket reads. */
+  designPreviews: new TtlCache<{ body: Uint8Array; contentType: string }>(3600_000, 200),
 };
 
 /** `caches.contextPresence`'s key for whether an agent holds a rule people gave (`rulesForRun`). */

@@ -5,6 +5,7 @@ import type { AppLocale } from "@dougbot/i18n/locale";
 import { runAuthority } from "./authority";
 import { getChannelCached } from "./context";
 import type { ContextDeps } from "./context/summaries";
+import { hasUnrecoveredFailure } from "./continuation";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { eligibleChannelAgents } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
@@ -263,6 +264,8 @@ export interface WorkView {
   /** The right hand that made that stop at their word. */
   canceledByAgentId: string | null;
   errorCode: string | null;
+  /** True while paused after a computer drop and scheduled to resume automatically when it returns. */
+  retrying?: boolean;
 }
 
 /** Views of these works (by id), with their current runs' sub-states. */
@@ -283,6 +286,7 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
       error: agentRuns.error,
       waitingMachineId: agentRuns.waitingMachineId,
       code: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'code'`,
+      hasRecovery: sql<boolean>`coalesce((${agentRuns.transcript} ? 'workRecovery') or (${agentRuns.transcript}->'waitingForBrain'->>'code' = 'machine_dropped'), false)`,
       until: sql<
         string | null
       >`coalesce(${agentRuns.transcript}->'waitingForBrain'->>'resetsAt', ${agentRuns.transcript}->'waitingForBrain'->>'until')`,
@@ -416,6 +420,7 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
       canceledByUserId: stop?.userId ?? null,
       canceledByAgentId: stop?.agentId ?? null,
       errorCode: detail?.errorCode ?? (w.resultMessageId ? (reportCodes.get(w.resultMessageId) ?? null) : null),
+      ...(state === "waiting_computer" && run?.hasRecovery ? { retrying: true } : {}),
     });
   }
   return out;
@@ -956,7 +961,27 @@ export async function endWork(
       : [];
     const posted = reply?.meta.workEnd as { id?: unknown; status?: unknown } | undefined;
     const report = posted?.id === run.workId ? reply : undefined;
-    const status = report && runStatus === "done" && posted?.status === "failed" ? "failed" : runStatus;
+    // Belt-and-suspenders: a run that ended `done` with no reply/result after unrecovered errors must NEVER close its
+    // background work as `done` ("Concluído") (ADR 0121 addendum 2026-11-30).
+    let emptyAfterFailure = false;
+    if (!report && runStatus === "done") {
+      const tr = run.transcript as { interruptedTurn?: unknown; lastBrainError?: unknown } | null;
+      if (tr?.interruptedTurn || tr?.lastBrainError) {
+        emptyAfterFailure = true;
+      } else {
+        const recentSteps = (
+          await tx
+            .select({ kind: agentRunSteps.kind, data: agentRunSteps.data })
+            .from(agentRunSteps)
+            .where(eq(agentRunSteps.runId, run.id))
+            .orderBy(desc(agentRunSteps.seq))
+            .limit(25)
+        ).reverse();
+        emptyAfterFailure = hasUnrecoveredFailure(recentSteps);
+      }
+    }
+    const status =
+      (report && runStatus === "done" && posted?.status === "failed") || emptyAfterFailure ? "failed" : runStatus;
     const [work] = await tx
       .update(agentWorks)
       .set({ status, finishedAt: now, nextUpdateAt: null, updatedAt: now })
@@ -966,7 +991,10 @@ export async function endWork(
     let resultId = report?.id ?? null;
     let end: Message | null = null;
     if (!resultId) {
-      const detail = status === "failed" ? runErrorDetail(run.error) : null;
+      const detail =
+        status === "failed"
+          ? (runErrorDetail(run.error) ?? (emptyAfterFailure ? { errorCode: "run.brain_interrupted" } : null))
+          : null;
       const minutes = Math.max(1, Math.round((now.getTime() - work.startedAt.getTime()) / 60_000));
       const stop = personStopOf(run.error);
       const byUserId = stop?.userId ?? null;

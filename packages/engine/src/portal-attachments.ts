@@ -1,8 +1,20 @@
 import type { ApprovalPortal, PortalCard } from "@dougbot/adapters";
-import { and, type Database, desc, eq, inArray, isNull, or, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  inArray,
+  isNull,
+  or,
+  rowsOf,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { UUID } from "./authority";
 import { formatBytes } from "./format";
-import { artifactCol } from "./task-access";
 
 const {
   artifacts,
@@ -67,155 +79,135 @@ export function workspaceOpenTaskSql(alias: string): SQL {
 }
 
 /**
- * SQL condition over `artifacts` (for `listArtifacts` / `artifactScope`): files attached to team-visible work objects
- * in the workspace — non-finance portal cards (active or archived/deleted), workspace-open tasks (direct attachments,
- * task conversations, or synced portal card files), and team reviews (video/design versions, slides, source, cover,
- * and note attachments; ADR doug-0014). Never matches private DMs, private channels, private tasks, or finance cards.
+ * Every Drive file the team's own work carries in `orgId`, as a subquery of one text column, `id` (one pass over each
+ * table, no outer row): a non-finance card of the embedded portal, live or kept after it was deleted
+ * (`portal_card_archives`), a task the whole workspace sees (its attachments, and the files of the portal card it was
+ * made from), and a review, which every member sees (doug-0014: versions, sources, slides, cover, notes' files).
+ * Never a client's finance, nor a task limited to some people or tied to a private conversation.
  */
-export function teamWorkAttachmentSql(): SQL {
-  const id = artifactCol("id");
-  const orgId = artifactCol("org_id");
-  const chId = artifactCol("channel_id");
+function teamWorkFilesSql(orgId: string): SQL {
+  const org = sql`${orgId}::uuid`;
+  // A jsonb value that isn't a list holds nothing (`jsonb_array_elements` would refuse it).
+  const items = (column: SQL) =>
+    sql`jsonb_array_elements(case when jsonb_typeof(${column}) = 'array' then ${column} else '[]'::jsonb end)`;
   return sql`(
-    (${chId} is not null and exists (
-      select 1 from ${issues} tw_ic
-      where tw_ic.org_id = ${orgId} and tw_ic.conversation_channel_id = ${chId} and ${workspaceOpenTaskSql("tw_ic")}
-    ))
-    or exists (
-      select 1 from ${issues} tw_ia
-      where tw_ia.org_id = ${orgId} and ${id} = any(tw_ia.artifact_ids) and ${workspaceOpenTaskSql("tw_ia")}
-    )
-    or exists (
-      select 1 from ${issues} tw_ip
-      where tw_ip.org_id = ${orgId}
-        and tw_ip.source->>'type' = 'portal'
-        and ${workspaceOpenTaskSql("tw_ip")}
-        and jsonb_typeof(tw_ip.source->'synced'->'card'->'files') = 'array'
-        and (tw_ip.source->'synced'->'card'->'files') @> jsonb_build_array(jsonb_build_object('id', ${id}::text))
-    )
-    or exists (
-      select 1 from ${portalCards} tw_pc
-      where tw_pc.org_id = ${orgId}
-        and jsonb_typeof(tw_pc.files) = 'array'
-        and tw_pc.files @> jsonb_build_array(jsonb_build_object('id', ${id}::text))
-        and (tw_pc.list is null or not exists (
-          select 1 from ${portalLists} tw_pl where tw_pl.id = tw_pc.list and tw_pl.kind = 'finance'
-        ))
-    )
-    or exists (
-      select 1 from ${portalCardArchives} tw_pa
-      where tw_pa.org_id = ${orgId}
-        and jsonb_typeof(tw_pa.files) = 'array'
-        and tw_pa.files @> jsonb_build_array(jsonb_build_object('id', ${id}::text))
-    )
-    or exists (
-      select 1 from ${videoReviewVersions} tw_rv
-      where tw_rv.org_id = ${orgId}
-        and (tw_rv.artifact_id = ${id}
-          or tw_rv.source_artifact_id = ${id}
-          or (jsonb_typeof(tw_rv.pages) = 'array'
-            and tw_rv.pages @> jsonb_build_array(jsonb_build_object('artifactId', ${id}::text))))
-    )
-    or exists (
-      select 1 from ${videoReviews} tw_r
-      where tw_r.org_id = ${orgId} and tw_r.post->>'cover' = ${id}::text
-    )
-    or exists (
-      select 1 from ${videoReviewNotes} tw_rn
-      where tw_rn.org_id = ${orgId}
-        and jsonb_typeof(tw_rn.attachments) = 'array'
-        and tw_rn.attachments @> jsonb_build_array(jsonb_build_object('artifactId', ${id}::text))
-    )
+    select f.item->>'id' as id
+      from ${portalCards} tw_pc
+      cross join lateral ${items(sql`tw_pc.files`)} as f(item)
+     where tw_pc.org_id = ${org}
+       and (tw_pc.list is null or not exists (
+         select 1 from ${portalLists} tw_pl where tw_pl.id = tw_pc.list and tw_pl.kind = 'finance'))
+    union all
+    select f.item->>'id'
+      from ${portalCardArchives} tw_pa
+      cross join lateral ${items(sql`tw_pa.files`)} as f(item)
+     where tw_pa.org_id = ${org} and coalesce(tw_pa.snapshot->>'finance', 'false') <> 'true'
+    union all
+    select a.id::text
+      from ${issues} tw_ia
+      cross join lateral unnest(tw_ia.artifact_ids) as a(id)
+     where tw_ia.org_id = ${org} and ${workspaceOpenTaskSql("tw_ia")}
+    union all
+    select f.item->>'id'
+      from ${issues} tw_ip
+      cross join lateral ${items(sql`tw_ip.source->'synced'->'card'->'files'`)} as f(item)
+     where tw_ip.org_id = ${org} and tw_ip.source->>'type' = 'portal' and ${workspaceOpenTaskSql("tw_ip")}
+    union all
+    select tw_rv.artifact_id::text from ${videoReviewVersions} tw_rv where tw_rv.org_id = ${org}
+    union all
+    select tw_rv.source_artifact_id::text from ${videoReviewVersions} tw_rv
+     where tw_rv.org_id = ${org} and tw_rv.source_artifact_id is not null
+    union all
+    select p.item->>'artifactId'
+      from ${videoReviewVersions} tw_rp
+      cross join lateral ${items(sql`tw_rp.pages`)} as p(item)
+     where tw_rp.org_id = ${org}
+    union all
+    select tw_r.post->>'cover' from ${videoReviews} tw_r where tw_r.org_id = ${org}
+    union all
+    select n.item->>'artifactId'
+      from ${videoReviewNotes} tw_rn
+      cross join lateral ${items(sql`tw_rn.attachments`)} as n(item)
+     where tw_rn.org_id = ${org}
   )`;
 }
 
+/** The conversations of the tasks the whole workspace sees, as a subquery of one text column, `id`. */
+function teamWorkConversationsSql(orgId: string): SQL {
+  return sql`(
+    select tw_ic.conversation_channel_id::text as id
+      from ${issues} tw_ic
+     where tw_ic.org_id = ${orgId}::uuid and tw_ic.conversation_channel_id is not null
+       and ${workspaceOpenTaskSql("tw_ic")}
+  )`;
+}
+
+/** What the team's own work carries in a workspace (`teamWorkScope`): its files, and the conversations made for it. */
+export interface TeamWorkScope {
+  /** Every Drive file attached to team work. */
+  files: ReadonlySet<string>;
+  /** The conversations of the tasks the whole workspace sees: whatever is made in one is team work too. */
+  conversations: ReadonlySet<string>;
+}
+
 /**
- * Whether `artifactId` is attached to team-visible work in `orgId` (non-finance portal card — live, archived or
- * deleted — workspace-open task, or team review). Used by `canRead` and `shareArtifact` so every agent and member of
- * the workspace can open, download (`import_file`) and share attachments of portal cards and workspace tasks without
- * exposing private DMs, private channels, private tasks or finance cards.
+ * What the team's own work carries in `orgId`, read once (two statements) so a listing of the Drive asks the database
+ * for it a single time, never once per file (`teamWorkAttachmentSql`, `listArtifacts`). Ids only, and only well-formed
+ * ones.
+ */
+export async function teamWorkScope(db: Database, orgId: string): Promise<TeamWorkScope> {
+  const [files, conversations] = await Promise.all([
+    db.execute(sql`select distinct t.id from ${teamWorkFilesSql(orgId)} t where t.id is not null`),
+    db.execute(sql`select distinct t.id from ${teamWorkConversationsSql(orgId)} t`),
+  ]);
+  const ids = (result: unknown) =>
+    new Set(rowsOf<{ id: string | null }>(result).flatMap((r) => (r.id && UUID.test(r.id) ? [r.id] : [])));
+  return { files: ids(files), conversations: ids(conversations) };
+}
+
+/**
+ * The condition, over `artifacts`, that a file is team work (`scope` read once by `teamWorkScope`), or undefined when
+ * the team's work carries nothing. The ids go to the database as one array each, read as a set once per statement: a
+ * condition checked row by row against the tables (an `exists` per file) is what a large Drive can't afford.
+ */
+export function teamWorkAttachmentSql(scope: TeamWorkScope): SQL | undefined {
+  const list = (ids: ReadonlySet<string>) => `{${[...ids].join(",")}}`;
+  const parts: SQL[] = [];
+  if (scope.files.size > 0) parts.push(sql`${artifacts.id} in (select unnest(${list(scope.files)}::uuid[]))`);
+  if (scope.conversations.size > 0) {
+    parts.push(sql`${artifacts.channelId} in (select unnest(${list(scope.conversations)}::uuid[]))`);
+  }
+  return parts.length > 0 ? or(...parts) : undefined;
+}
+
+/**
+ * Whether `artifactId` is attached to team-visible work that the database keeps in `orgId`: a non-finance card of the
+ * embedded portal, live or archived/deleted, a workspace-open task, or a team review. A card of a bridge portal is
+ * outside the database: `onPortalCard` (`artifacts.ts`) says so. Used by `canRead` and `shareArtifact` (through
+ * `onTeamWork`) so every agent and member of the workspace can open, download (`import_file`) and share attachments of
+ * portal cards and workspace tasks without exposing private DMs, private channels, private tasks or finance cards.
+ * The same rule as `teamWorkScope`, asked of one file.
  */
 export async function isTeamWorkAttachment(
   db: Database,
   orgId: string,
   artifactId: string,
   artifactChannelId: string | null,
-  portal?: ApprovalPortal | null,
 ): Promise<boolean> {
   if (!UUID.test(artifactId)) return false;
   const [row] = rowsOf<{ yes: boolean | string }>(
     await db.execute(sql`select (
-      (${
-        artifactChannelId
-          ? sql`exists (
-        select 1 from ${issues} tw_ic
-        where tw_ic.org_id = ${orgId}::uuid
-          and tw_ic.conversation_channel_id = ${artifactChannelId}::uuid
-          and ${workspaceOpenTaskSql("tw_ic")}
-      )`
-          : sql`false`
-      })
-      or exists (
-        select 1 from ${issues} tw_ia
-        where tw_ia.org_id = ${orgId}::uuid
-          and ${artifactId}::uuid = any(tw_ia.artifact_ids)
-          and ${workspaceOpenTaskSql("tw_ia")}
-      )
-      or exists (
-        select 1 from ${issues} tw_ip
-        where tw_ip.org_id = ${orgId}::uuid
-          and tw_ip.source->>'type' = 'portal'
-          and ${workspaceOpenTaskSql("tw_ip")}
-          and jsonb_typeof(tw_ip.source->'synced'->'card'->'files') = 'array'
-          and (tw_ip.source->'synced'->'card'->'files') @> jsonb_build_array(jsonb_build_object('id', ${artifactId}::text))
-      )
-      or exists (
-        select 1 from ${portalCards} tw_pc
-        where tw_pc.org_id = ${orgId}::uuid
-          and jsonb_typeof(tw_pc.files) = 'array'
-          and tw_pc.files @> jsonb_build_array(jsonb_build_object('id', ${artifactId}::text))
-          and (tw_pc.list is null or not exists (
-            select 1 from ${portalLists} tw_pl where tw_pl.id = tw_pc.list and tw_pl.kind = 'finance'
-          ))
-      )
-      or exists (
-        select 1 from ${portalCardArchives} tw_pa
-        where tw_pa.org_id = ${orgId}::uuid
-          and jsonb_typeof(tw_pa.files) = 'array'
-          and tw_pa.files @> jsonb_build_array(jsonb_build_object('id', ${artifactId}::text))
-      )
-      or exists (
-        select 1 from ${videoReviewVersions} tw_rv
-        where tw_rv.org_id = ${orgId}::uuid
-          and (tw_rv.artifact_id = ${artifactId}::uuid
-            or tw_rv.source_artifact_id = ${artifactId}::uuid
-            or (jsonb_typeof(tw_rv.pages) = 'array'
-              and tw_rv.pages @> jsonb_build_array(jsonb_build_object('artifactId', ${artifactId}::text))))
-      )
-      or exists (
-        select 1 from ${videoReviews} tw_r
-        where tw_r.org_id = ${orgId}::uuid and tw_r.post->>'cover' = ${artifactId}::text
-      )
-      or exists (
-        select 1 from ${videoReviewNotes} tw_rn
-        where tw_rn.org_id = ${orgId}::uuid
-          and jsonb_typeof(tw_rn.attachments) = 'array'
-          and tw_rn.attachments @> jsonb_build_array(jsonb_build_object('artifactId', ${artifactId}::text))
-      )
+      exists (select 1 from ${teamWorkFilesSql(orgId)} t where t.id = ${artifactId}::text)
+      or (${artifactChannelId ?? null}::text is not null
+        and exists (select 1 from ${teamWorkConversationsSql(orgId)} t where t.id = ${artifactChannelId ?? null}::text))
     ) as yes`),
   );
-  if (row?.yes === true || row?.yes === "t") return true;
-  // Bridge portal cards live outside Postgres until synced: check the live non-finance cards when available.
-  if (portal) {
-    const cards = await portal.cards().catch(() => [] as PortalCard[]);
-    if (cards.some((c) => !c.finance && c.files.some((f) => f.id === artifactId))) return true;
-  }
-  return false;
+  return row?.yes === true || row?.yes === "t";
 }
 
 /** Saves a snapshot of a non-finance portal card before deletion so its metadata and attachments remain readable. */
 export async function archivePortalCard(
-  db: Database,
+  db: Executor,
   orgId: string,
   card: PortalCard,
   archivedBy?: string | null,
@@ -307,14 +299,15 @@ export async function findArchivedPortalCard(
     return { card, archivedAt: archived.archivedAt, archivedBy: archived.archivedBy, source: "archive" };
   }
 
-  // Fallback for cards deleted before `portal_card_archives` or directly at the bridge: reconstruct from the task row.
+  // Fallback for cards deleted before `portal_card_archives` or directly at the bridge: reconstruct from the task row,
+  // only a task the whole workspace sees (never one limited to some people or tied to a private conversation).
   const [task] = await db
     .select()
     .from(issues)
     .where(
       and(
         eq(issues.orgId, orgId),
-        eq(issues.restricted, false),
+        workspaceOpenTaskSql("issues"),
         sql`${issues.source}->>'type' = 'portal'`,
         sql`(${issues.source}->>'cardId' = ${ref}
           or ${issues.source}->>'cardId' = ${`merged:${ref}`}
@@ -455,7 +448,8 @@ export async function collectPortalCardAttachments(
   }
 
   // Locate the linked task (even if canceled/done) to collect task files, conversation uploads, and synced card files.
-  const unrestricted = input.allowRestrictedTask ? undefined : eq(issues.restricted, false);
+  // Unless the caller already opened this very task (`allowRestrictedTask`), only one the whole workspace sees.
+  const unrestricted = input.allowRestrictedTask ? undefined : workspaceOpenTaskSql("issues");
   let taskRow: typeof issues.$inferSelect | undefined;
   const candidateTaskId = input.taskId ?? input.card?.task ?? null;
   if (candidateTaskId && UUID.test(candidateTaskId)) {

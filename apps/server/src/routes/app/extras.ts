@@ -72,6 +72,9 @@ export interface AppExtras {
   googleSignIn?: GoogleSignIn;
   /** The installation's Jev key, for its owner's routes (ADR 0073); absent = those routes answer 404. */
   jevKey?: JevKey;
+  /** Calls to the Jev relay (docs/adr/doug-0105-jev-courtesy-relay.md): the courtesy week's ticket trade, and on
+   * DougBot's own site the relayed calls to TypeSafe. Absent = the global `fetch`. */
+  jevRelayFetch?: typeof fetch;
   /**
    * The installation's GIPHY key, for its owner's routes (ADR 0091, amended 2026-10-31); absent (DougBot's own
    * servers) = those routes answer 404.

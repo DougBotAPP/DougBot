@@ -420,6 +420,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "portal_versions" jsonb NOT NULL DEFAULT '{}'::jsonb`,
   // Several videos in one task (doug-0012 §13): each its own review, numbered in the task.
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "task_part" integer`,
+  // Why a review was archived automatically (docs/adr/doug-0010-design-review.md: `files_removed` when all files were trashed).
+  `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "archived_reason" text`,
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "author_name" text`,
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "external_id" text`,
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "from_client" boolean NOT NULL DEFAULT false`,
@@ -746,6 +748,25 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "portal_card_archives_org_card" ON "portal_card_archives" ("org_id", "card_id")`,
   `CREATE INDEX IF NOT EXISTS "portal_card_archives_org_item" ON "portal_card_archives" ("org_id", "item")`,
+  // Recoverable backup of card files: a card's files are never permanently dropped when removed, replaced or deleted.
+  `CREATE TABLE IF NOT EXISTS "portal_card_file_backups" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "client" text NOT NULL,
+    "card_id" text NOT NULL,
+    "card_title" text NOT NULL DEFAULT '',
+    "card_type" text NOT NULL DEFAULT 'image',
+    "card_snapshot" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "artifact_id" text NOT NULL,
+    "file_name" text NOT NULL DEFAULT '',
+    "blob_key" text,
+    "reason" text NOT NULL,
+    "by" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "restored_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_file_backups_org_card" ON "portal_card_file_backups" ("org_id", "card_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_file_backups_org_client" ON "portal_card_file_backups" ("org_id", "client", "created_at")`,
   `CREATE TABLE IF NOT EXISTS "portal_lists" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
@@ -1303,6 +1324,31 @@ export const EXTRA_COLUMNS = [
     "webhook_secret" text NOT NULL,
     "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
     CONSTRAINT "instance_composio_relay_one_row" CHECK ("id" = 1)
+  )`,
+  // Jev's courtesy week through DougBot (docs/adr/doug-0105-jev-courtesy-relay.md): one trial per DougBot account on
+  // dougbot.app; on every other server, the trial this installation got.
+  `CREATE TABLE IF NOT EXISTS "jev_relay_trials" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "user_id" text UNIQUE REFERENCES "users"("id") ON DELETE set null,
+    "email" text NOT NULL UNIQUE,
+    "secret_hash" text UNIQUE,
+    "origin" text,
+    "started_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "ends_at" timestamp with time zone NOT NULL,
+    "calls" integer NOT NULL DEFAULT 0,
+    "last_seen_at" timestamp with time zone,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "blocked_at" timestamp with time zone
+  )`,
+  `CREATE TABLE IF NOT EXISTS "instance_jev_trial" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "relay_url" text NOT NULL,
+    "token" text NOT NULL,
+    "email" text NOT NULL,
+    "ends_at" timestamp with time zone NOT NULL,
+    "updated_by" text REFERENCES "users"("id") ON DELETE set null,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_jev_trial_one_row" CHECK ("id" = 1)
   )`,
   // An AI account at its plan's limit with agents stopped on it, one row per episode (ADR doug-0003, addendum
   // 2026-11-27): the alert on its owner's screen and its one notice.

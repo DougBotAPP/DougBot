@@ -1,14 +1,17 @@
 import { useLiveVoice, useRoster } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
+import { can } from "@dougbot/client/lib/permissions";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import { useOrg } from "@/providers/org";
 import { Button, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SheetScreen, Text } from "@/ui";
 import { AgentFace, Face } from "../shared/Face";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { goBack } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
 import { useCalls, useRoomState } from "./CallProvider";
+import { inviteableCallAgents } from "./logic";
 import type { PhoneRoom } from "./phone-room";
 
 const MAX_AGENTS = 5;
@@ -188,6 +191,145 @@ function InviteRows({ call }: { call: PhoneRoom }) {
           }
         }}
       />
+    </SheetScreen>
+  );
+}
+
+/** "Convidar agente" during a call: adds talkable agents (or removes ones already in) when live voice is on. */
+export function InviteAgentSheet() {
+  const calls = useCalls();
+  const current = calls?.current;
+  if (current?.kind !== "room") return null;
+  return <InviteAgentRows call={current.call} />;
+}
+
+function InviteAgentRows({ call }: { call: PhoneRoom }) {
+  const { t, i18n } = useTranslation();
+  const { orgId, org } = useOrg();
+  const dir = useDirectory();
+  const status = useLiveVoice(orgId);
+  const s = useRoomState(call);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [sending, setSending] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const available = status.data?.state === "ok";
+  const canTalkAtAll = can(org, "talk_to_agents");
+  const currentIds = s.room?.agentIds ?? [];
+  const inCall = currentIds.flatMap((id) => {
+    const a = dir.agentById.get(id);
+    return a ? [a] : [];
+  });
+  const slots = Math.max(0, MAX_AGENTS - currentIds.length);
+  const agents = inviteableCallAgents(dir.agents, org, currentIds);
+  return (
+    <SheetScreen>
+      <Text variant="title2">{t("liveVoice.inviteAgent.title")}</Text>
+      {available ? (
+        <Text variant="footnote" tone="faint">
+          {t("liveVoice.inviteAgent.lead")}
+        </Text>
+      ) : null}
+      {inCall.length > 0 ? (
+        <View style={styles.group}>
+          <GroupedHeader>{t("liveVoice.inviteAgent.inCall")}</GroupedHeader>
+          <GroupedList>
+            {inCall.map((agent) => (
+              <GroupedRow
+                key={agent.id}
+                label={agent.name}
+                sub={agent.role ?? undefined}
+                leading={<AgentFace agentId={agent.id} size={28} />}
+                disabled={removing === agent.id}
+                remove={{
+                  label: t("liveVoice.room.removeAgent", { name: agent.name }),
+                  onPress: async () => {
+                    setRemoving(agent.id);
+                    setProblem(null);
+                    try {
+                      await call.removeAgent(agent.id);
+                    } catch (error) {
+                      setProblem(errorText(t, error, i18n.language));
+                    } finally {
+                      setRemoving(null);
+                    }
+                  },
+                }}
+              />
+            ))}
+          </GroupedList>
+        </View>
+      ) : null}
+      {!available ? (
+        <View style={styles.group}>
+          <Text variant="footnote" tone="faint">
+            {t("liveVoice.call.keyWhere")}
+          </Text>
+          {!can(org, "configure") ? (
+            <Text variant="footnote" tone="faint">
+              {t("liveVoice.call.keyAsk")}
+            </Text>
+          ) : null}
+        </View>
+      ) : !canTalkAtAll ? (
+        <Text variant="footnote" tone="faint">
+          {t("liveVoice.inviteAgent.noPermission")}
+        </Text>
+      ) : slots === 0 ? (
+        <Text variant="footnote" tone="faint">
+          {t("liveVoice.inviteAgent.full", { max: MAX_AGENTS })}
+        </Text>
+      ) : !agents.length ? (
+        <Text variant="footnote" tone="faint">
+          {t("liveVoice.inviteAgent.none")}
+        </Text>
+      ) : (
+        <View style={styles.group}>
+          <GroupedHeader>{t("liveVoice.phone.agents")}</GroupedHeader>
+          <GroupedList>
+            {agents.map((agent) => {
+              const on = picked.includes(agent.id);
+              return (
+                <GroupedRow
+                  key={agent.id}
+                  label={agent.name}
+                  sub={agent.role ?? undefined}
+                  leading={<AgentFace agentId={agent.id} size={28} />}
+                  checked={on}
+                  disabled={!on && picked.length >= slots}
+                  onPress={() => setPicked(on ? picked.filter((id) => id !== agent.id) : [...picked, agent.id])}
+                />
+              );
+            })}
+          </GroupedList>
+        </View>
+      )}
+      {problem ? (
+        <Text variant="footnote" tone="danger" accessibilityRole="alert">
+          {problem}
+        </Text>
+      ) : null}
+      {available && canTalkAtAll && slots > 0 && agents.length > 0 ? (
+        <Button
+          variant="primary"
+          wide
+          label={t("liveVoice.inviteAgent.send")}
+          disabled={!picked.length}
+          loading={sending}
+          onPress={async () => {
+            setSending(true);
+            setProblem(null);
+            try {
+              await call.addAgents(picked);
+              goBack();
+            } catch (error) {
+              setProblem(errorText(t, error, i18n.language));
+            } finally {
+              setSending(false);
+            }
+          }}
+        />
+      ) : null}
     </SheetScreen>
   );
 }

@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type ApprovalPortal,
   ApprovalPortalError,
@@ -11,6 +14,7 @@ import {
   type PortalState,
   type PortalStatus,
   type PortalType,
+  type VideoCopies,
 } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, isNull, lte, or, schema } from "@dougbot/db";
 import { listPortalClients, upsertPortalClient } from "./approval-portal-clients";
@@ -25,17 +29,15 @@ import {
   type ReviewsOf,
 } from "./approval-portal-plan";
 import { type CardReview, cardReviews } from "./approval-portal-reviews";
-import { portalHere } from "./approval-portal-tasks";
+import { portalHere, syncPortalTaskForItem } from "./approval-portal-tasks";
 import { type ArtifactActor, type ArtifactDeps, artifactFile, storedFileOfArtifact } from "./artifacts";
 import { ValidationError } from "./errors";
+import { postKey } from "./file-reader";
 import { can, getMembership, type Membership } from "./organizations";
-import {
-  archivePortalCard,
-  collectPortalCardAttachments,
-  findArchivedPortalCard,
-  formatAttachmentLines,
-} from "./portal-attachments";
+import { collectPortalCardAttachments, findArchivedPortalCard, formatAttachmentLines } from "./portal-attachments";
+import { safeDeleteCard } from "./portal-card-backup";
 import { cardDayRefusal } from "./portal-list-weeks";
+import { isPortalVideoName, unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
 import { personBehindCall } from "./requester";
 import { reviewGate, reviewGateRefusal } from "./review-gate";
 import { replyThreadOf } from "./runs";
@@ -225,6 +227,21 @@ export interface SendForApproval {
 /** A send takes this many files: a carousel's most. */
 export const PORTAL_SEND_FILES = 20;
 
+/** A Drive file ready to go to the portal: already in memory, or opened as a stream on upload. */
+export type PortalReadFile =
+  | { name: string; bytes: Uint8Array }
+  | { name: string; size: number; open: () => Promise<ReadableStream<Uint8Array> | Uint8Array> };
+
+const portalFileSize = (file: PortalReadFile) => ("bytes" in file ? file.bytes.byteLength : file.size);
+
+async function uploadPortalFile(portal: ApprovalPortal, file: PortalReadFile): Promise<string> {
+  if ("bytes" in file) return portal.upload(file.name, file.bytes);
+  const opened = await file.open();
+  if (opened instanceof Uint8Array) return portal.upload(file.name, opened);
+  if (portal.uploadStream) return portal.uploadStream(file.name, opened, file.size);
+  return portal.upload(file.name, new Uint8Array(await new Response(opened).arrayBuffer()));
+}
+
 /**
  * Sends Drive files to the portal for the client's approval. `read` is the caller's own reader (a person's or an
  * agent's), so each file passes that caller's access check before a byte leaves. The send goes on in the bridge: the
@@ -232,7 +249,7 @@ export const PORTAL_SEND_FILES = 20;
  */
 export async function sendForApproval(
   portal: ApprovalPortal,
-  read: (artifactId: string) => Promise<{ name: string; bytes: Uint8Array }>,
+  read: (artifactId: string) => Promise<PortalReadFile>,
   input: SendForApproval,
 ): Promise<PortalJob> {
   if (!input.artifactIds.length) throw new ValidationError("Nothing to send: pick at least one file");
@@ -242,44 +259,125 @@ export async function sendForApproval(
   if (input.type === "reel" && input.artifactIds.length !== 1) {
     throw new ValidationError("A reel is one video. Its cover goes as the cover, not as a second file");
   }
-  // Every file is read before the first goes up: a file the caller can't open stops the send with nothing sent.
-  const files: { name: string; bytes: Uint8Array }[] = [];
+  // Every file is checked before the first goes up: a file the caller can't open or one over the size cap stops the
+  // send with nothing uploaded.
+  const files: PortalReadFile[] = [];
   for (const id of input.artifactIds) files.push(await read(id));
+  if (input.type === "reel" && !isPortalVideoName(files[0]?.name ?? "")) {
+    throw new ValidationError(
+      "A reel needs a video file (.mp4, .mov, .m4v, .webm or .mkv). Send its cover in cover_artifact_id, not as the reel file",
+    );
+  }
   const cover = input.coverArtifactId ? await read(input.coverArtifactId) : null;
   for (const file of cover ? [...files, cover] : files) {
-    if (file.bytes.byteLength > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
+    if (portalFileSize(file) === 0) throw new ValidationError(`"${file.name}" is empty`);
+    if (portalFileSize(file) > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
   }
   // A send that finishes a card and says no caption takes the card's: the caption is written on the card (ADR 9001
   // §11), and a post that went up without it reached the client with none.
   let caption = input.caption?.trim() || undefined;
-  if (!caption && input.card) {
+  let cardBeforeItem: string | null = null;
+  if (input.card) {
     const cards = await portal.cards(input.client).catch(() => []);
-    caption = cards.find((c) => c.id === input.card)?.caption.trim() || undefined;
+    const before = cards.find((c) => c.id === input.card);
+    cardBeforeItem = before?.item ?? null;
+    if (!caption) caption = before?.caption.trim() || undefined;
   }
   const uploaded = [];
-  for (const file of files) uploaded.push(await portal.upload(file.name, file.bytes));
-  const job = await portal.send({
-    client: input.client,
-    type: input.type,
-    files: uploaded,
-    cover: cover ? await portal.upload(cover.name, cover.bytes) : undefined,
-    title: input.title?.trim() || undefined,
-    caption,
-    editor: input.editor,
-    card: input.card,
-    key: input.key,
-    by: input.by,
-  });
+  for (const file of files) uploaded.push(await uploadPortalFile(portal, file));
+  const uploadedCover = cover ? await uploadPortalFile(portal, cover) : undefined;
+  let job: PortalJob;
+  try {
+    job = await portal.send({
+      client: input.client,
+      type: input.type,
+      files: uploaded,
+      cover: uploadedCover,
+      title: input.title?.trim() || undefined,
+      caption,
+      editor: input.editor,
+      card: input.card,
+      key: input.key,
+      by: input.by,
+    });
+  } catch (error) {
+    let createdItem = error instanceof ApprovalPortalError ? error.item : null;
+    const createdLink = error instanceof ApprovalPortalError ? error.link : null;
+    if (!createdItem && input.card && !cardBeforeItem) {
+      const afterCards = await portal.cards(input.client).catch(() => []);
+      createdItem = afterCards.find((c) => c.id === input.card)?.item ?? null;
+    }
+    if (createdItem) {
+      await unlinkCardIfConsumed(portal, input.client, input.card, createdItem, input.by);
+      let removed = false;
+      try {
+        await portal.deleteItem(input.client, createdItem, input.by);
+        removed = true;
+      } catch {
+        removed = false;
+      }
+      if (removed) {
+        if (error instanceof ApprovalPortalError && error.item) {
+          throw new ApprovalPortalError(error.status, error.message);
+        }
+        throw error;
+      }
+      const status = error instanceof ApprovalPortalError ? error.status : 502;
+      const baseMsg = error instanceof Error ? error.message : String(error);
+      const suffix = ` (item ${createdItem}${createdLink ? `, ${createdLink}` : ""} was created at the portal)`;
+      throw new ApprovalPortalError(status, baseMsg.includes(createdItem) ? baseMsg : `${baseMsg}${suffix}`, {
+        item: createdItem,
+        link: createdLink,
+      });
+    }
+    throw error;
+  }
+  // Before considering a card consumed, confirm the post landed at the portal with all files intact.
+  if (job.state === "done" && job.item) {
+    const verified = await verifyPortalPost(portal, {
+      client: input.client,
+      item: job.item,
+      type: input.type,
+      expectedFiles: files.length,
+      hasCover: Boolean(cover),
+    });
+    if (!verified.ok) {
+      await unlinkCardIfConsumed(portal, input.client, input.card, job.item, input.by);
+      throw new ApprovalPortalError(502, verified.reason);
+    }
+  } else if (job.state === "failed") {
+    await unlinkCardIfConsumed(portal, input.client, input.card, job.item, input.by);
+    const cleaned = await cleanupFailedSend(portal, input.client, job, input.by);
+    job = cleaned.job;
+  }
   if (input.card && job.state !== "failed") {
-    await keepSentFiles(
-      portal,
-      input.client,
-      input.card,
-      input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? id })),
-      input.by,
-    ).catch(() => undefined);
+    const sentRefs = [
+      ...input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? id })),
+      ...(input.coverArtifactId && cover ? [{ id: input.coverArtifactId, name: cover.name }] : []),
+    ];
+    await keepSentFiles(portal, input.client, input.card, sentRefs, input.by).catch(() => undefined);
   }
   return job;
+}
+
+/**
+ * A failed send that already created an item on the portal must not leave a duplicate or broken post waiting for the
+ * client: delete it immediately, and if deletion fails, preserve `item` and `link` on the returned job so every caller
+ * reports the created id instead of blindly retrying.
+ */
+export async function cleanupFailedSend(
+  portal: Pick<ApprovalPortal, "deleteItem">,
+  client: string,
+  job: PortalJob,
+  by?: string,
+): Promise<{ job: PortalJob; removedItem: string | null }> {
+  if (job.state !== "failed" || !job.item) return { job, removedItem: null };
+  try {
+    await portal.deleteItem(client || job.client, job.item, by);
+    return { job: { ...job, item: null, link: null }, removedItem: job.item };
+  } catch {
+    return { job, removedItem: null };
+  }
 }
 
 /**
@@ -322,7 +420,7 @@ export interface SendNewVersion {
  */
 export async function sendNewVersion(
   portal: ApprovalPortal,
-  read: (artifactId: string) => Promise<{ name: string; bytes: Uint8Array }>,
+  read: (artifactId: string) => Promise<PortalReadFile>,
   input: SendNewVersion,
 ): Promise<PortalJob> {
   if (!input.artifactIds.length) throw new ValidationError("Nothing to send: pick at least one file");
@@ -342,25 +440,25 @@ export async function sendNewVersion(
   if (post.type === "reel" && input.artifactIds.length !== 1) {
     throw new ValidationError("A reel's new version is one video");
   }
-  const files: { name: string; bytes: Uint8Array }[] = [];
+  const files: PortalReadFile[] = [];
   for (const id of input.artifactIds) files.push(await read(id));
   for (const file of files) {
-    if (file.bytes.byteLength > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
+    if (portalFileSize(file) > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
   }
   const uploaded = [];
-  for (const file of files) uploaded.push(await portal.upload(file.name, file.bytes));
+  for (const file of files) uploaded.push(await uploadPortalFile(portal, file));
   const job = await portal.newVersion(input.client, input.item, {
     files: uploaded,
     note: input.note?.trim() || undefined,
     key: input.key,
     by: input.by,
   });
-  // The card keeps the post's files: the new ones take the old ones' place.
+  // The card keeps the post's new files first while preserving any existing files (never dropping prior files).
   const card = (await portal.cards(input.client).catch(() => [])).find((c) => c.item === input.item);
   if (card && job.state !== "failed") {
-    await portal
-      .updateCard(card.id, { files: input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? "" })) }, input.by)
-      .catch(() => {});
+    const sent = input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? "" }));
+    const kept = [...sent, ...card.files.filter((f) => !sent.some((s) => s.id === f.id))];
+    await portal.updateCard(card.id, { files: kept }, input.by).catch(() => {});
   }
   return job;
 }
@@ -404,19 +502,122 @@ export async function approveForClient(portal: ApprovalPortal, input: ApproveFor
   return { ...post, status: "approved" };
 }
 
-/** A person's reader: the file as they may download it. */
-export const personPortalReader = (deps: ArtifactDeps, userId: string, orgId: string) => async (artifactId: string) => {
-  const file = await artifactFile(deps, userId, orgId, artifactId);
-  return { name: file.filename, bytes: file.body };
-};
+/**
+ * A video past this goes to the portal as its post copy, never as the editor's export (docs/adr/doug-0012-editor-
+ * delivery.md, the copy the review's send already makes): a 282 MB master of a 72 s reel didn't get through a send,
+ * and the client watches it on a phone. What is smaller is light already and goes as it is.
+ */
+export const PORTAL_VIDEO_COPY_FROM = 50 * 1024 * 1024;
+const PORTAL_VIDEO = /\.(mp4|m4v|mov|webm|mkv|avi)$/i;
 
-/** An agent's reader: an uploaded file it may see from the run's conversation. */
-export const agentPortalReader = (deps: ArtifactDeps, actor: ArtifactActor, orgId: string) => async (id: string) => {
-  const stored = await storedFileOfArtifact(deps, actor, orgId, id);
-  const object = await (await deps.blobs.forConfig(orgId, stored.storageConfigId)).get(stored.blobKey);
-  if (!object) throw new ValidationError(`The stored file of artifact ${id} is missing`);
+/** Where a file's bytes are, as `storedFileOfArtifact` says. */
+interface StoredPortalFile {
+  name: string;
+  storageConfigId: string | null;
+  blobKey: string;
+  size: number;
+}
+
+/**
+ * A file as it goes to the portal: a video past `PORTAL_VIDEO_COPY_FROM` as its post copy (H.264 up to 1080p, AAC, its
+ * index at the front: `postCopyArgs`), kept beside its bytes (`postKey`) so a second send of it is at once, and made
+ * from a file on this server's disk, never the master whole in memory. With no ffmpeg, or a copy that fails, the
+ * original goes when the portal takes its size.
+ */
+export async function portalFileBytes(
+  deps: ArtifactDeps,
+  orgId: string,
+  stored: StoredPortalFile,
+  copies?: VideoCopies | null,
+): Promise<{ name: string; bytes: Uint8Array }> {
+  const store = await deps.blobs.forConfig(orgId, stored.storageConfigId);
+  if (PORTAL_VIDEO.test(stored.name) && stored.size > PORTAL_VIDEO_COPY_FROM) {
+    const name = `${stored.name.replace(PORTAL_VIDEO, "") || "video"}.mp4`;
+    const kept = await store.get(postKey(stored.blobKey)).catch(() => null);
+    if (kept) return { name, bytes: kept.body };
+    if (copies) {
+      const dir = await mkdtemp(join(tmpdir(), "portal-"));
+      try {
+        const input = join(dir, "in");
+        const stream = store.stream ? await store.stream(stored.blobKey) : null;
+        if (stream) await Bun.write(input, new Response(stream));
+        else {
+          const object = await store.get(stored.blobKey);
+          if (!object) throw new ValidationError(`The stored file of "${stored.name}" is missing`);
+          await Bun.write(input, object.body);
+        }
+        const output = join(dir, "post.mp4");
+        await copies("post", input, output);
+        const bytes = new Uint8Array(await readFile(output));
+        // Kept for the next send of the same file; a store that refuses it only makes the next one copy again.
+        await store.put(postKey(stored.blobKey), bytes, { contentType: "video/mp4" }).catch(() => undefined);
+        return { name, bytes };
+      } catch (error) {
+        if (error instanceof ValidationError) throw error;
+        // The copy failed: the original below, when the portal takes it.
+      } finally {
+        await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      }
+    }
+  }
+  if (stored.size > PORTAL_FILE_BYTES) {
+    throw new ValidationError(`"${stored.name}" is too large to send, and no lighter copy of it could be made`);
+  }
+  const object = await store.get(stored.blobKey);
+  if (!object) throw new ValidationError(`The stored file of "${stored.name}" is missing`);
   return { name: stored.name, bytes: object.body };
-};
+}
+
+/** Streams an uploaded file directly from storage where supported, avoiding S3's short `get()` timeout and RAM spikes. */
+function streamStoredFile(
+  deps: ArtifactDeps,
+  orgId: string,
+  id: string,
+  stored: { name: string; size: number; storageConfigId: string | null; blobKey: string },
+): PortalReadFile {
+  return {
+    name: stored.name,
+    size: stored.size,
+    open: async () => {
+      const store = await deps.blobs.forConfig(orgId, stored.storageConfigId);
+      if (store.stream) {
+        const stream = await store.stream(stored.blobKey);
+        if (!stream) throw new ValidationError(`The stored file of artifact ${id} is missing`);
+        return stream;
+      }
+      const object = await store.get(stored.blobKey);
+      if (!object) throw new ValidationError(`The stored file of artifact ${id} is missing`);
+      return object.body;
+    },
+  };
+}
+
+/**
+ * A person's reader: a large video as its post copy (`portalFileBytes`); any other uploaded file streamed from storage,
+ * so a big one never waits on the store's short `get()`; an exported document or table through `artifactFile`.
+ */
+export const personPortalReader =
+  (deps: ArtifactDeps, userId: string, orgId: string, copies?: VideoCopies | null) =>
+  async (artifactId: string): Promise<PortalReadFile> => {
+    const stored = await storedFileOfArtifact(deps, { type: "person", userId }, orgId, artifactId).catch(() => null);
+    if (stored && PORTAL_VIDEO.test(stored.name) && stored.size > PORTAL_VIDEO_COPY_FROM) {
+      return portalFileBytes(deps, orgId, stored, copies);
+    }
+    if (stored) return streamStoredFile(deps, orgId, artifactId, stored);
+    const file = await artifactFile(deps, userId, orgId, artifactId);
+    return { name: file.filename, bytes: file.body };
+  };
+
+/** An agent's reader: an uploaded file it may see from the run's conversation, a large video as its post copy. */
+export const agentPortalReader =
+  (deps: ArtifactDeps, actor: ArtifactActor, orgId: string, copies?: VideoCopies | null) =>
+  async (id: string): Promise<PortalReadFile> => {
+    const stored = await storedFileOfArtifact(deps, actor, orgId, id);
+    if (PORTAL_VIDEO.test(stored.name) && stored.size > PORTAL_VIDEO_COPY_FROM) {
+      return portalFileBytes(deps, orgId, stored, copies);
+    }
+    return streamStoredFile(deps, orgId, id, stored);
+  };
 
 // ---------- agents' tools ----------
 
@@ -429,6 +630,8 @@ export interface PortalToolDeps {
   /** null: this server has no approval portal, and the tools aren't listed. */
   portal: ApprovalPortal | null;
   artifacts: ArtifactDeps;
+  /** ffmpeg's copies: a large video goes up as its post copy (`portalFileBytes`); absent, the original. */
+  videoCopies?: VideoCopies | null;
   /** Whether the portal is the run's workspace's (ADR 9001 §18); `portalHere` unless a test says otherwise. */
   here?: (ctx: ToolContext) => Promise<boolean>;
   /**
@@ -436,11 +639,20 @@ export interface PortalToolDeps {
    * one with its contacts and its link, docs/adr/doug-0031-embedded-approval-portal.md. Absent on a bridge's portal.
    */
   clients?: { publicUrl: string; secret: string };
+  /** Polling window for `settled()` (tests shorten this; production keeps 20 s / 1 s). */
+  settle?: { waitMs?: number; pollMs?: number };
 }
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
 const failed = (error: unknown): ToolOutput => {
-  if (error instanceof ApprovalPortalError || error instanceof ValidationError) {
+  if (error instanceof ApprovalPortalError) {
+    const extra =
+      error.item && !error.message.includes(error.item)
+        ? ` (item ${error.item}${error.link ? `, ${error.link}` : ""} was created at the portal)`
+        : "";
+    return { content: `The approval portal refused: ${error.message}${extra}`, isError: true };
+  }
+  if (error instanceof ValidationError) {
     return { content: `The approval portal refused: ${error.message}`, isError: true };
   }
   throw error;
@@ -491,6 +703,7 @@ const reviewsIn =
     ctx.db ? cardReviews(ctx.db as Database, ctx.orgId, cards) : new Map();
 
 const cardLine = (card: BoardCard) => {
+  // Each file with its id: an agent opens it with read_artifact, whoever attached it (doug-0071).
   const files = cardFileRefs(card);
   return (
     `- ${card.type} "${card.title}" (card ${card.id})` +
@@ -951,13 +1164,8 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
         }
         if (!str(input.card)) throw new ValidationError(`${String(input.action)} needs \`card\``);
         if (input.action === "delete") {
-          const cardId = str(input.card);
-          const existing = (await portal.cards().catch(() => [] as PortalCard[])).find((c) => c.id === cardId);
-          if (existing && !existing.finance && ctx.db) {
-            await archivePortalCard(ctx.db as Database, ctx.orgId, existing, by).catch(() => {});
-          }
-          await portal.deleteCard(cardId, by);
-          return { content: `Deleted card ${cardId}.`, data: { outcome: stepOutcomeOf("cards_deleted", 1) } };
+          await safeDeleteCard(ctx.db as Database | undefined, portal, ctx.orgId, str(input.card), by);
+          return { content: `Deleted card ${str(input.card)}.`, data: { outcome: stepOutcomeOf("cards_deleted", 1) } };
         }
         // A move: another list (made if new) and or a place in the list. Its order is set between its new
         // neighbours, as the apps' drag sets it.
@@ -973,6 +1181,11 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
               : {};
         }
         const card = await portal.updateCard(str(input.card), { ...fields, ...place }, by);
+        if (input.state !== undefined && ctx.db) {
+          await syncPortalTaskForItem({ db: ctx.db as Database }, portal, ctx.orgId, { cardId: card.id }).catch(
+            () => {},
+          );
+        }
         // A new list, place or stage is a move (the line under the step: "1 cartão movido").
         const moved = Object.keys(place).length > 0 || input.state !== undefined;
         return {
@@ -1011,7 +1224,7 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
   return {
     name: SEND_FOR_APPROVAL_TOOL,
     description:
-      'Send a post to the client\'s approval at the approval portal. Only what the team already approved in Review goes up: every file must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"; an approved piece usually goes to the portal by itself), and anything else is refused. Use it when a person of the team tells you to send something for approval ("sobe para aprovação", "send it for approval"), never on your own judgment. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none. The send goes on by itself after this answers; the answer carries the post\'s link.',
+      'Send a post to the client\'s approval at the approval portal. Only what the team already approved in Review goes up: every file must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"; an approved piece usually goes to the portal by itself), and anything else is refused. Use it when a person of the team tells you to send something for approval ("sobe para aprovação", "send it for approval"), never on your own judgment. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none, and the card\'s task moves to `in_review` automatically (do not change its status by hand). The send goes on by itself after this answers; the answer carries the post\'s link.',
     scope: "",
     external: true,
     inputSchema: {
@@ -1052,29 +1265,53 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
         });
         if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
         const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
-        const job = await sendForApproval(portal, agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId), {
-          client: str(input.client),
-          type: input.type as PortalType,
-          artifactIds: (input.artifact_ids as string[]) ?? [],
-          coverArtifactId: str(input.cover_artifact_id) || undefined,
-          title: str(input.title) || undefined,
-          caption: str(input.caption) || undefined,
-          editor: str(input.editor) || undefined,
-          card: str(input.card) || undefined,
-          // One call sends once, however many times it is retried.
-          key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
-          by,
-        });
+        const job = await sendForApproval(
+          portal,
+          agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId, deps.videoCopies),
+          {
+            client: str(input.client),
+            type: input.type as PortalType,
+            artifactIds: (input.artifact_ids as string[]) ?? [],
+            coverArtifactId: str(input.cover_artifact_id) || undefined,
+            title: str(input.title) || undefined,
+            caption: str(input.caption) || undefined,
+            editor: str(input.editor) || undefined,
+            card: str(input.card) || undefined,
+            // One call sends once, however many times it is retried.
+            key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
+            by,
+          },
+        );
         // An image is at the portal within seconds; a video goes on converting there, and its link works meanwhile.
-        const done = await settled(portal, job);
+        const done = await settled(portal, job, deps.settle?.waitMs, deps.settle?.pollMs);
         if (done.state === "failed") {
-          return { content: `The send failed: ${done.error ?? "the portal gave no reason"}`, isError: true };
+          const cleaned = await cleanupFailedSend(portal, str(input.client), done, by);
+          const reason = cleaned.job.error ?? "the portal gave no reason";
+          if (cleaned.job.item) {
+            return {
+              content: `The send failed: ${reason}. Item ${cleaned.job.item} was already created at the portal${cleaned.job.link ? ` (${cleaned.job.link})` : ""}; check or remove it before sending again.`,
+              isError: true,
+            };
+          }
+          return {
+            content: cleaned.removedItem
+              ? `The send failed: ${reason} (removed partial item ${cleaned.removedItem} from the portal).`
+              : `The send failed: ${reason}`,
+            isError: true,
+          };
+        }
+        if (ctx.db) {
+          await syncPortalTaskForItem({ db: ctx.db as Database }, portal, ctx.orgId, {
+            cardId: str(input.card) || undefined,
+            client: str(input.client),
+            itemId: done.item ?? undefined,
+          }).catch(() => {});
         }
         return {
           content:
             (done.state === "done"
               ? `Sent to ${done.client}'s approval: "${done.title ?? ""}" (item ${done.item ?? "?"}).`
-              : `Sending to ${job.client}'s approval; a video takes a few minutes to finish at the portal.`) +
+              : `Sending to ${job.client}'s approval (job ${done.id}${done.item ? `, item ${done.item}` : ""}); a video takes a few minutes to finish at the portal. Check portal_board before sending again.`) +
             (done.link ? ` Link: ${done.link}` : "") +
             (done.missing.length ? ` Still missing: ${done.missing.join(", ")}.` : ""),
           data: { outcome: stepOutcomeOf("posts_sent", 1) },
@@ -1090,7 +1327,7 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
   return {
     name: SEND_NEW_VERSION_TOOL,
     description:
-      "Put the new version of a post at the approval portal, once you made the change its client asked for. It goes to the client at once: nobody of the team approves it first, so don't ask anyone and don't wait for an OK. `item` is the post's id, as `portal_board` lists it under the adjustment the client asked. `artifact_ids` are the whole post again, in order (every slide of a carousel, changed or not; a reel's one video): uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). `note` says what changed, in one or two lines, in the client's language. Only a post the client asked a change on takes a new version. The answer carries the post's link: say it is up, with that link.",
+      "Put the new version of a post at the approval portal, once you made the change its client asked for. It goes to the client at once: nobody of the team approves it first, so don't ask anyone and don't wait for an OK. `item` is the post's id, as `portal_board` lists it under the adjustment the client asked. `artifact_ids` are the whole post again, in order (every slide of a carousel, changed or not; a reel's one video): uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). `note` says what changed, in one or two lines, in the client's language. Only a post the client asked a change on takes a new version. The linked task moves back to `in_review` automatically. The answer carries the post's link: say it is up, with that link.",
     scope: "",
     external: true,
     inputSchema: {
@@ -1115,20 +1352,30 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
     async execute(input, ctx) {
       try {
         const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
-        const job = await sendNewVersion(portal, agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId), {
-          client: str(input.client),
-          item: str(input.item),
-          artifactIds: (input.artifact_ids as string[]) ?? [],
-          note: str(input.note) || undefined,
-          key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
-          by,
-        });
-        const done = await settled(portal, job);
+        const job = await sendNewVersion(
+          portal,
+          agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId, deps.videoCopies),
+          {
+            client: str(input.client),
+            item: str(input.item),
+            artifactIds: (input.artifact_ids as string[]) ?? [],
+            note: str(input.note) || undefined,
+            key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
+            by,
+          },
+        );
+        const done = await settled(portal, job, deps.settle?.waitMs, deps.settle?.pollMs);
         if (done.state === "failed") {
           return {
             content: `The new version didn't go up: ${done.error ?? "the portal gave no reason"}`,
             isError: true,
           };
+        }
+        if (ctx.db) {
+          await syncPortalTaskForItem({ db: ctx.db as Database }, portal, ctx.orgId, {
+            client: str(input.client),
+            itemId: str(input.item),
+          }).catch(() => {});
         }
         return {
           content:
@@ -1211,6 +1458,7 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
           section(`Today (${work.today})`, work.today_),
           section("Next", work.next),
           section("With no production date", work.undated),
+          section("Already in review (not to-do)", work.inReview),
         ]
           .filter(Boolean)
           .join("\n\n");
@@ -1345,12 +1593,16 @@ function clientsTool(deps: PortalToolDeps): ToolDefinition {
 }
 
 /** Waits a short while for a send to end, so the answer usually carries the link. */
-async function settled(portal: ApprovalPortal, job: PortalJob, waitMs = 20_000): Promise<PortalJob> {
+async function settled(portal: ApprovalPortal, job: PortalJob, waitMs = 20_000, pollMs = 1000): Promise<PortalJob> {
   const until = Date.now() + waitMs;
   let last = job;
   while (last.state === "sending" && Date.now() < until) {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    last = (await portal.job(job.id)) ?? last;
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    try {
+      last = (await portal.job(job.id)) ?? last;
+    } catch {
+      // A transient poll failure must not throw away an already-accepted send and trigger a duplicate.
+    }
   }
   return last;
 }

@@ -1547,7 +1547,8 @@
       "more_many": "+{{count}} w kolejce",
       "more_other": "+{{count}} w kolejce",
       "blocked": "Zablokowane",
-      "lateOn": "Po terminie od {{date}}"
+      "lateOn": "Po terminie od {{date}}",
+      "inReviewGroup": "W przeglądzie ({{count}})"
     },
     "loadFailed": "Nie udało się wczytać zadań.",
     "createdBy": "utworzone przez: {{name}}",

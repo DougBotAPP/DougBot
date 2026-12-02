@@ -1,4 +1,4 @@
-import type { PortalCard } from "@dougbot/adapters";
+import type { PortalCard, PortalItem } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, schema, sql } from "@dougbot/db";
 
 const { artifacts, issues, videoReviews, videoReviewVersions } = schema;
@@ -172,12 +172,18 @@ async function reviewFiles(
 export async function tieSentCards(
   db: Database,
   orgId: string,
-  cards: Pick<PortalCard, "id" | "item" | "task">[],
+  cards: (Pick<PortalCard, "id" | "item" | "task"> & { client?: string })[],
+  items?: ReadonlyMap<string, Pick<PortalItem, "video">>,
 ): Promise<number> {
   const sent = cards.filter((c) => c.item);
   if (sent.length === 0) return 0;
   const rows = await db
-    .select({ id: videoReviews.id, card: videoReviews.portalCard, taskId: videoReviews.taskId })
+    .select({
+      id: videoReviews.id,
+      card: videoReviews.portalCard,
+      taskId: videoReviews.taskId,
+      medium: videoReviews.medium,
+    })
     .from(videoReviews)
     .where(
       and(
@@ -195,6 +201,11 @@ export async function tieSentCards(
   for (const row of rows) {
     const card = sent.find((c) => c.id === row.card);
     if (!card?.item) continue;
+    // Never mark a video review as sent when the portal item it would tie to has no video (e.g. a stray cover upload).
+    if (items && row.medium === "video" && card.client) {
+      const post = items.get(`${card.client}/${card.item}`);
+      if (post && !post.video) continue;
+    }
     const [done] = await db
       .update(videoReviews)
       .set({ delivery: { state: "sent", item: card.item, at, by: "card" } })

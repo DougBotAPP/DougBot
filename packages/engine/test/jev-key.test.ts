@@ -102,11 +102,11 @@ describe("the key, saved and read", () => {
     const ts = typesafe(200);
     const key = jevKey(ts.fetch);
     await key.ready();
-    expect(await key.view()).toEqual({ source: null, via: null, hint: null, state: "off" });
+    expect(await key.view()).toMatchObject({ source: null, via: null, hint: null, state: "off" });
     expect(key.usable()).toBe(false);
 
     const view = await key.save("  ts_live_secret_9f2c  ", f.owner.id);
-    expect(view).toEqual({ source: "settings", via: "typesafe", hint: "9f2c", state: "ok" });
+    expect(view).toMatchObject({ source: "settings", via: "typesafe", hint: "9f2c", state: "ok" });
     expect(JSON.stringify(view)).not.toContain("secret");
     expect(ts.keys).toEqual(["ts_live_secret_9f2c"]);
     const [row] = await f.db.select().from(schema.instanceSecrets);
@@ -119,7 +119,7 @@ describe("the key, saved and read", () => {
     expect(audit[0]).toMatchObject({ actorType: "person", actorId: f.owner.id, details: { hint: "9f2c" } });
     expect(JSON.stringify(audit)).not.toContain("ts_live_secret");
 
-    expect(await key.remove(f.owner.id)).toEqual({ source: null, via: null, hint: null, state: "off" });
+    expect(await key.remove(f.owner.id)).toMatchObject({ source: null, via: null, hint: null, state: "off" });
     expect(await f.db.select().from(schema.instanceSecrets)).toEqual([]);
     expect(await key.key()).toBeNull();
     const removed = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "jev.key_removed"));
@@ -167,7 +167,7 @@ describe("the key, saved and read", () => {
     f = await setup();
     const key = jevKey(typesafe(200).fetch, "ts_from_env_abcd");
     await key.ready();
-    expect(await key.view()).toEqual({ source: "env", via: "typesafe", hint: "abcd", state: "ok" });
+    expect(await key.view()).toMatchObject({ source: "env", via: "typesafe", hint: "abcd", state: "ok" });
     expect(key.usable()).toBe(true);
     await expect(key.save("ts_other_key_1", f.owner.id)).rejects.toMatchObject({ code: "jev_key_env" });
     await expect(key.remove(f.owner.id)).rejects.toMatchObject({ code: "jev_key_env" });
@@ -182,7 +182,7 @@ describe("the key, saved and read", () => {
     const ts = typesafe(200);
     const key = jevKey(ts.fetch);
     await key.ready();
-    expect(await key.view()).toEqual({ source: "settings", via: null, hint: "ey_1", state: "invalid" });
+    expect(await key.view()).toMatchObject({ source: "settings", via: null, hint: "ey_1", state: "invalid" });
     expect(key.usable()).toBe(false);
     expect(await live(key, ts.fetch)).toBe("off");
     expect(ts.keys).toEqual([]);
@@ -202,7 +202,7 @@ describe("the key, saved and read", () => {
     const after = jevKey(restarted.fetch);
     await after.ready();
     expect(after.usable()).toBe(true);
-    expect(await after.view()).toEqual({ source: "settings", via: "typesafe", hint: "ey_1", state: "ok" });
+    expect(await after.view()).toMatchObject({ source: "settings", via: "typesafe", hint: "ey_1", state: "ok" });
     expect(restarted.keys).toEqual([]);
   });
 
@@ -300,7 +300,7 @@ describe("a broken key is skipped for a while", () => {
     await key.save("ts_new_key_1111", f.owner.id);
     release();
     expect(await call).toBe("failed");
-    expect(await key.view()).toEqual({ source: "settings", via: "typesafe", hint: "1111", state: "ok" });
+    expect(await key.view()).toMatchObject({ source: "settings", via: "typesafe", hint: "1111", state: "ok" });
     expect(await key.key()).toBe("ts_new_key_1111");
   });
 
@@ -408,7 +408,7 @@ describe("Jev through OpenRouter (ADR 0073 §9)", () => {
     const or = recorder();
     const key = jevKey(or.fetch);
     await key.ready();
-    expect(await key.save("sk-or-v1-secret_7a1e", f.owner.id)).toEqual({
+    expect(await key.save("sk-or-v1-secret_7a1e", f.owner.id)).toMatchObject({
       source: "settings",
       via: "openrouter",
       hint: "7a1e",
@@ -430,7 +430,7 @@ describe("Jev through OpenRouter (ADR 0073 §9)", () => {
     const or = recorder();
     const key = jevKey(or.fetch, "sk-or-v1-from_env_beef");
     await key.ready();
-    expect(await key.view()).toEqual({ source: "env", via: "openrouter", hint: "beef", state: "ok" });
+    expect(await key.view()).toMatchObject({ source: "env", via: "openrouter", hint: "beef", state: "ok" });
     expect(await live(key, or.fetch)).toBe("answered");
     expect(or.calls[0]?.url).toBe("https://openrouter.ai/api/alpha/decisions");
   });

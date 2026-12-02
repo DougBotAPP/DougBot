@@ -346,6 +346,10 @@ const snap = (v: number, dpr: number) => Math.round(v * dpr) / dpr;
 export function drawGrid(ctx: Ctx, frame: GridFrame): void {
   const { view, dpr, theme, source } = frame;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // Every frame starts from an empty canvas. Inside a glass panel the cell color is see-through (`--raised` is a
+  // translucent white there), so painting it over the last frame stacked each frame on the one before: scrolling
+  // smeared the grid into gray streaks and ghost text until the canvas was made again.
+  ctx.clearRect(0, 0, view.width, view.height);
   ctx.fillStyle = theme.cell;
   ctx.fillRect(0, 0, view.width, view.height);
   const panes = panesOf(source.rows, source.cols, view);

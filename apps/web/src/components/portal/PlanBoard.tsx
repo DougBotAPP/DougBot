@@ -1,5 +1,11 @@
 import type { PlanCard, PortalLabel, PortalList, PortalListKind, PortalPlan, PortalWeek } from "@dougbot/client";
-import { useMovePortalCard, useMovePortalCardAcross, usePortalLists, useSavePortalCard } from "@dougbot/client";
+import {
+  useMovePortalCard,
+  useMovePortalCardAcross,
+  usePortalLists,
+  usePortalTasks,
+  useSavePortalCard,
+} from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import {
   PORTAL_NO_LIST,
@@ -10,6 +16,7 @@ import {
   portalOrderAt,
   portalPlaceAt,
   portalReadyToSend,
+  portalTaskWork,
   portalWhen,
 } from "@dougbot/client/lib/portal";
 import { outsideWeek, weekMoveFor } from "@dougbot/client/lib/portal-week";
@@ -44,7 +51,7 @@ import {
   useListDrag,
 } from "./board-parts";
 import { useCopyCardLink } from "./card-link";
-import { MemberFaces } from "./members";
+import { AgentWorkChip, MemberFaces } from "./members";
 import { DeleteCardDialog } from "./PortalBoard";
 import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
 import { LabelChip, stageWords } from "./stage";
@@ -666,6 +673,8 @@ export function PlanCardFace({
   const fallbackLinks = usePortalClientLinks();
   const links = clientLinks ?? fallbackLinks;
   const copyLink = useCopyCardLink();
+  // Shared with every card of the board: one read of the portal's tasks (react-query keeps one).
+  const work = portalTaskWork(usePortalTasks(org.id, card.task !== null).data).get(card.id);
   const mine = card.labels.flatMap((id) => labels.find((l) => l.id === id) ?? []);
   const checks = portalChecks(card);
   const post = shortDay(i18n.language, card.postOn);
@@ -824,6 +833,7 @@ export function PlanCardFace({
           {mine.map((label) => (
             <LabelChip key={label.id} label={label} />
           ))}
+          <AgentWorkChip work={work} />
         </>
       }
       facts={facts}

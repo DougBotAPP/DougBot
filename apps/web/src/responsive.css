@@ -127,6 +127,10 @@
     background: var(--scrim);
     cursor: default;
   }
+  /* Phone browsers use the single floating bottom tab bar (`PlacesTabBar`) and `HomeRoster` — no duplicate sidebar drawer. */
+  html:not([data-desktop]) .shell .sidebar {
+    display: none;
+  }
 }
 .sidebar:focus {
   outline: none;

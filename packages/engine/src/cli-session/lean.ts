@@ -16,6 +16,13 @@ export const ESSENTIAL_MEMORY_BUDGET = 8_000;
 /** Most skills one agent's CLI holds, the ones of its job first. */
 export const SKILLS_MAX_PER_AGENT = 20;
 export const ESSENTIAL_HEADING = "# Your memory (essential)";
+export const DELIVERY_HEADING = "# Delivering files";
+/**
+ * Every CLI session's rule on files (doug-0068 addendum 2026-12-01), the lab's own: a file the agent makes on its
+ * computer is delivered by attaching it, never by a path or by its content pasted in the reply.
+ */
+export const DELIVERY_RULE = `${DELIVERY_HEADING}
+A file you make or change on your computer (a script, a CSV, a chart, a document) reaches the person only when you attach it with upload_file (or save it with create_artifact) before your final answer, each file the work produced. A path on your computer is not something they can open: never answer with only a path, or with a file's content pasted instead of the file.`;
 
 /** Sections a CLI session never reads in its system text: the CLI does these itself, or the agent asks for them. */
 const LEFT_OUT = [
@@ -34,6 +41,7 @@ const FIRST = [
   /^Security & data$/i,
   /^Approvals$/i,
   /^How you work/i,
+  /^Delivering files$/i,
   /^How you resolve/i,
   /^About (the organization|the person)/i,
   /^Instructions for /i,

@@ -622,6 +622,31 @@ describe("Notificações", () => {
     expect(undone.sort()).toEqual(["n-q", "n-rx", "n-thread"]);
   });
 
+  test("Marcar tudo como lido zeroes unread optimistically and rolls back with a toast on error", async () => {
+    const state = seedState({ notifications: inbox() });
+    const api = createFakeApi(state);
+    let rejectReadAll!: (err: Error) => void;
+    api.notifications.readAll = () =>
+      new Promise((_, reject) => {
+        rejectReadAll = reject;
+      });
+    await renderApp(`/org/${ORG_ID}/notifications`, { api });
+    await settle(6);
+    const btn = screen().getByRole("button", { name: "Marcar tudo como lido" }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(false);
+    await click(btn);
+    await settle(2);
+    // Optimistically marked read right away.
+    expect(btn.disabled).toBe(true);
+    expect(document.body.textContent).toContain("tudo lido");
+    // Server refuses: rolls back to unread and reports the error.
+    await act(async () => rejectReadAll(new Error("boom")));
+    await settle(4);
+    expect(btn.disabled).toBe(false);
+    expect(document.body.textContent).toContain("3 não lidas");
+    expect(document.querySelector(".ac-toast")).toBeTruthy();
+  });
+
   test("Abrir goes to the source and marks it read", async () => {
     const { state, router } = await go();
     const row = document.querySelector('[data-n="n-thread"]') as HTMLElement;

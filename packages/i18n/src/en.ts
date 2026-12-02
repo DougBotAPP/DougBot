@@ -3813,6 +3813,9 @@ export const en = {
       set_whatsapp_agent: "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts",
       set_whatsapp_agent_quiet: "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet",
       set_whatsapp_agent_none: "Leave the WhatsApp number <b>{{number}}</b> to people only",
+      /** An agent given or denied a connected app or a built-in ability. */
+      set_agent_app: "Give <b>{{agent}}</b> the use of <b>{{app}}</b>",
+      set_agent_app_off: "Take <b>{{app}}</b> away from <b>{{agent}}</b>",
       /** `emails`: every address on the card, in a list ("ana@example.com, bia@example.com"). */
       invite_people: "Invite <b>{{emails}}</b> to the workspace.",
       /** Under it: the roles every address gets ("Sales and Support"). `count`: how many roles. */
@@ -4936,6 +4939,8 @@ export const en = {
       changed_set_whatsapp_agent_quiet:
         "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet",
       changed_set_whatsapp_agent_none: "Left the WhatsApp number <b>{{number}}</b> to people only",
+      changed_set_agent_app: "Gave <b>{{agent}}</b> the use of <b>{{app}}</b>",
+      changed_set_agent_app_off: "Took <b>{{app}}</b> away from <b>{{agent}}</b>",
       /** `invited`: the addresses that got an invitation, in a list. */
       changed_invite_people: "Invited <b>{{invited}}</b> to the workspace",
       changed_remove_ai_key: "Deleted the API key <b>{{name}}</b>",
@@ -6247,6 +6252,7 @@ export const en = {
       high: "High",
       blocked: "Blocked",
       status: { in_progress: "In progress", in_review: "In review" },
+      inReviewGroup: "In review ({{count}})",
       /** Each one's tasks in the order they are to be done (ADR doug-0022), moved by a handle or its arrow keys. */
       queue: {
         /** The ordered list of a person's or an agent's tasks. */
@@ -9864,6 +9870,7 @@ export const en = {
       description_changed: "edited the description",
       criteria_changed: "edited the acceptance criteria",
       status_changed: "changed the status to {{status}}",
+      status_changed_auto: "changed the status to {{status}} automatically ({{reason}})",
       priority_changed: "changed the priority to {{priority}}",
       assigned: "assigned the task",
       unassigned: "removed an assignee",
@@ -9883,6 +9890,24 @@ export const en = {
       criterion_checked: 'checked the criterion "{{text}}"',
       criterion_unchecked: 'unchecked the criterion "{{text}}"',
       agent_asked: "asked {{name}} to do it",
+    },
+    autoReason: {
+      portal_todo: "card moved to To do",
+      portal_in_production: "card moved to In production",
+      portal_sent_for_approval: "sent for client approval",
+      portal_new_version_sent: "new version sent to client",
+      portal_client_adjust_requested: "client requested adjustments",
+      portal_client_approved: "approved by client",
+      portal_scheduled: "post scheduled",
+      portal_published: "post published",
+      portal_card_done: "card marked done",
+      portal_card_shelved: "card moved to client materials",
+      portal_card_unshelved: "card returned to schedule",
+      portal_card_finance: "card moved to finance",
+      review_submitted: "deliverable sent for team review",
+      review_changes_requested: "team requested changes in review",
+      review_approved: "approved in team review",
+      final_deliverable_uploaded: "final file attached to task",
     },
   },
   /** Boards (Quadros, docs/adr/doug-0050-boards.md): the team's own boards of lists and cards. */
@@ -12459,6 +12484,46 @@ export const en = {
       title: "Remove the Jev key?",
       text: "Agents keep working without it.",
     },
+    courtesy: {
+      offer: "Try DougBot's Jev free for 7 days",
+      offerText: "Sign in with your DougBot account. Connect your own key before the week ends.",
+      start: "Use 7 days free",
+      keyName: "DougBot's Jev, courtesy week",
+      account: "Account {{email}}",
+      daysLeft_one: "{{count}} day left",
+      daysLeft_other: "{{count}} days left",
+      lastDay: "Ends today",
+      note: "When the week ends, Jev turns off here until you connect your own key.",
+      setOwn: "Connect my key",
+      stop: "Stop using",
+      ended: "The courtesy week ended on {{date}}. Connect your key to turn Jev back on.",
+      started: "Courtesy week on. Jev already works here.",
+      failed: "The courtesy week didn't start. Try again.",
+      banner: {
+        label: "Jev courtesy week",
+        title_one: "{{count}} day left of DougBot's Jev",
+        title_other: "{{count}} days left of DougBot's Jev",
+        today: "DougBot's Jev ends today",
+        sub: "Connect your own Jev key so your agents keep working as a team.",
+        endedTitle: "DougBot's Jev ended",
+        endedSub: "Jev is off here. Connect your key to turn it back on.",
+        connect: "Connect Jev",
+        hide: "Hide until tomorrow",
+      },
+    },
+    consent: {
+      title: "Use DougBot's Jev for 7 days",
+      for: "For the server at {{origin}}",
+      text: "Jev picks which agent answers each message. It's free for 7 days, once per account. After that, connect your own key on that server.",
+      privacy: "During the week, the messages Jev reads pass through DougBot. Nothing is stored.",
+      confirm: "Start the 7 days",
+      useHere: "Use on this server",
+      running: "Your week ends on {{date}}.",
+      ended: "Your courtesy week ended on {{date}}. Connect a Jev key of your own on your server.",
+      invalid: "This link is incomplete. Start again from your server's settings.",
+      unverified: "Confirm your email address first, then come back here.",
+      unavailable: "This isn't available here.",
+    },
   },
   aiAccounts: {
     share: {
@@ -12940,6 +13005,15 @@ export const en = {
       refused: "Couldn't call {{names}}: only whoever manages this conversation can add people to it.",
       none: "Everyone in the workspace is already on the call.",
     },
+    inviteAgent: {
+      title: "Invite an agent",
+      lead: "The agent joins by live voice, hears the room, and everyone hears it.",
+      send: "Invite",
+      inCall: "In the call",
+      none: "No other agents you can invite right now.",
+      full: "The call already has the maximum of {{max}} agents.",
+      noPermission: "You don't have permission to talk to agents here.",
+    },
     ring: {
       title: "{{name}} is calling you",
       where: "Voice call in {{channel}}",
@@ -12995,6 +13069,8 @@ export const en = {
       leave: "Leave the call",
       endAll: "End for everyone",
       invite: "Call someone",
+      inviteAgent: "Invite agent",
+      removeAgent: "Remove {{name}} from the call",
       endTitle: "End the call for everyone?",
       endText:
         "The call's notes go to the conversation and Doug BOSS sends the report with what was decided and the next steps.",
@@ -13128,6 +13204,8 @@ export const en = {
       updateApp: "Calls here use the house voice. Update the app to call.",
       noHouse: "The house voice isn't available here.",
       badLimit: "A limit is a whole number of credits.",
+      agentForbidden: "You can't talk to this agent here.",
+      tooManyAgents: "A call can have at most 5 agents.",
     },
   },
   media: {
@@ -19263,6 +19341,7 @@ export const en = {
     removed: "Removed",
     change: {
       mergedWithoutAsking: "Merged in {{repo}} without asking",
+      issueStatusAutoChanged: "Moved task #{{number}} to {{status}} automatically ({{reason}})",
       portalApprovedForClient: "Approved “{{title}}” for the client at the portal",
       /** A change to how one of the approval portal's clients is known: {{client}} is its id. */
       portalClient: {
@@ -19377,6 +19456,7 @@ export const en = {
         invitation: "an invitation",
         credential: "an AI key",
         vault: "Passwords and access",
+        video_review: "a review",
         other: "the workspace",
       },
     },
@@ -20131,6 +20211,7 @@ export const en = {
       waitingAnswerYou: "Waiting for your answer",
       waitingAnswer: "Waiting for an answer",
       waitingComputer: "Waiting for the computer",
+      waitingComputerRetrying: "Paused · waiting for the computer to come back",
       paused: "Paused at the plan's limit",
       pausedUntil: "Paused at the plan's limit · back at {{time}}",
       done: "Finished in {{duration}}",
@@ -20165,6 +20246,7 @@ export const en = {
       waitingYou: "Waiting for you",
       waitingOther: "Waiting for {{name}}",
       queued: "In line · #{{position}}",
+      waitingComputerRetrying: "Paused · resuming when the computer is back",
       stripMore: "+{{count}} more",
       seeInChat: "See in chat",
     },
@@ -20889,6 +20971,9 @@ export const en = {
       work_end_failedWhy: "This background work didn't finish ({{minutes}} min): {{why}}.",
       work_end_canceled: "Stopped after {{minutes}} min.",
       work_end_canceledBy: "Stopped by {{name}} after {{minutes}} min.",
+      work_computer_dropped:
+        "My computer went offline in the middle of the work. I'll pick it back up as soon as it's back.",
+      work_computer_resumed: "I'm back. Picking up where I left off.",
       no_ai: "I can't answer yet: I have no AI connected.",
       person_limit: "The person who asked reached their usage limit for this month.",
       no_ai_signed_out: "I can't answer yet: my AI is signed out.",
@@ -24148,6 +24233,8 @@ export const en = {
       confirm: "Confirm",
       done: "Released for {{when}}.",
       past: "Choose a time that hasn't passed.",
+      /** The same moment on this device's clock, under the zone picked when it is another. */
+      yours: "Your time: {{when}}",
       /** On an approved post that was released and waits for the publishing service to take it. */
       pending: "scheduling…",
     },
@@ -24167,6 +24254,7 @@ export const en = {
       type: "Type",
       date: "Date",
       time: "Time",
+      zone: "Time zone",
       owner: "Owner",
       editor: "Editor",
       note: "Note",
@@ -24264,6 +24352,10 @@ export const en = {
       hasDescription: "Has a description",
       postOn: "Post: {{when}}",
       produceOn: "Production: {{when}}",
+      /** The agent on the card (docs/adr/doug-0104-portal-agent-queue.md): at work on it, or its turn in line. */
+      agentWorking: "{{name}} is on it",
+      agentQueued: "In {{name}}'s queue · #{{place}}",
+      agentQueuedNoPlace: "In {{name}}'s queue",
       /** What a screen reader hears while a card is moved with the keyboard. */
       drag: {
         help: "Press Space to pick the card up, the arrows to move it, Space again to drop it.",
@@ -26093,6 +26185,9 @@ export const en = {
     emptyChangesText: "Work that got changes asked waits here for its next version.",
     emptyApproved: "Nothing approved yet",
     emptyApprovedText: "What the team approves shows here.",
+    fileRemoved: "The file of this version was removed",
+    archived: "Archived",
+    archivedFilesRemoved: "Archived because the files of this version were removed.",
   },
   // The portal's first screen in the redesign (docs/adr/doug-0055-redesign-vidro.md): the clients' cards, their replies.
   portalHome: {

@@ -17,13 +17,16 @@ export function editorNow(
   reviews: readonly {
     id: string;
     title: string;
-    status: "changes" | "in_review" | "approved";
+    status: "changes" | "in_review" | "approved" | "archived";
     updatedAt: string;
     sender?: { id: string; name: string } | null;
   }[],
   meId: string | null | undefined,
 ): EditorNow | null {
-  const theirs = reviews.filter((r) => r.sender && r.sender.id !== meId);
+  const theirs = reviews.filter(
+    (r): r is typeof r & { status: EditorNow["status"] } =>
+      Boolean(r.sender) && r.sender?.id !== meId && r.status !== "archived",
+  );
   if (theirs.length === 0) return null;
   const last = theirs.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a));
   const name = last.sender?.name ?? "";

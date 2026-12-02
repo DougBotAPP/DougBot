@@ -21,7 +21,7 @@ test("iOS: the app's pages open the app once team and bundle ids are set, the on
   expect(details?.appIDs).toEqual(["ABCDE12345.chat.agentes.app", "ABCDE12345.chat.agentes.app.preview"]);
   // A settings address with a sign-in's result or a website-only action is left to the website.
   expect(details?.components.slice(0, APP_LINK_WEB_QUERIES.length) as unknown[]).toEqual(
-    ["mail", "connected", "outcome", "review", "install", "delete"].map((key) => ({
+    ["mail", "connected", "outcome", "review", "install"].map((key) => ({
       "/": "/org/*/settings/*",
       "?": { [key]: "*" },
       exclude: true,
@@ -29,10 +29,26 @@ test("iOS: the app's pages open the app once team and bundle ids are set, the on
   );
   const paths = details?.components.slice(APP_LINK_WEB_QUERIES.length).map((c) => c["/"]);
   expect(paths).toEqual(APP_LINK_PATHS);
-  for (const path of ["/invite/*", "/reset-password", "/signup", "/org/*/c/*", "/org/*/threads/*", "/org/*/dm/*"])
+  for (const path of [
+    "/invite/*",
+    "/reset-password",
+    "/signup",
+    "/org/*/c/*",
+    "/org/*/threads/*",
+    "/org/*/dm/*",
+    "/org/*/calendar",
+    "/org/*/kanban",
+    "/org/*/kanban/*",
+    "/org/*/whatsapp",
+    "/org/*/media",
+    "/org/*/media/*",
+    "/org/*/portal",
+    "/org/*/ai",
+    "/org/*/settings/voice",
+  ])
     expect(paths).toContain(path);
-  // Never the API, sign-in callbacks or pages the app has no screen for.
-  expect(paths?.some((p) => p.startsWith("/api") || /calendar|billing|voice|settings\/\*/.test(p))).toBe(false);
+  // Never the API, sign-in callbacks or external billing.
+  expect(paths?.some((p) => p.startsWith("/api") || /billing|settings\/\*/.test(p))).toBe(false);
 });
 
 test("Android: every package with every signing fingerprint, upper-cased; nothing without them", () => {

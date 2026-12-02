@@ -161,6 +161,7 @@ import type {
   IssueProjectRef,
   IssueStatus,
   IssuesView,
+  JevCourtesyAsk,
   JevKey,
   JevKeyInput,
   LiveVoice,
@@ -476,6 +477,25 @@ function useJevChange<T>(change: (api: ApiClient, input: T) => Promise<JevKey>, 
 export const useSaveJevKey = () => useJevChange((api, input: JevKeyInput) => api.system.saveJev(input), true);
 export const useCheckJevKey = () => useJevChange<void>((api) => api.system.checkJev());
 export const useRemoveJevKey = () => useJevChange<void>((api) => api.system.removeJev());
+/** Stops using DougBot's courtesy week here (docs/adr/doug-0105-jev-courtesy-relay.md). */
+export const useStopJevTrial = () => useJevChange<void>((api) => api.system.stopJevTrial());
+/** Starts the courtesy week: the browser then goes to DougBot's consent page. */
+export const useStartJevTrial = () => {
+  const api = useApi();
+  return useMutation({ mutationFn: (redirect: string) => api.system.startJevTrial(redirect) });
+};
+/** On DougBot's own site: this account's courtesy week. */
+export const useJevCourtesy = () => {
+  const api = useApi();
+  return useQuery({ queryKey: [...keys.jev, "courtesy"], queryFn: () => api.system.jevCourtesy() });
+};
+export const useGrantJevCourtesy = () => {
+  const api = useApi();
+  return useMutation({
+    mutationFn: (input: JevCourtesyAsk) => api.system.grantJevCourtesy(input),
+    meta: { silent: true },
+  });
+};
 
 /** The installation's GIPHY key (ADR 0091): `null` for everyone but its owner on a self-hosted server. */
 export const useGifKey = () => {
@@ -7274,8 +7294,23 @@ function optimistic(qc: QC, orgId: string, action: NotificationAction, now: stri
     case "snooze":
       return [{ ...action.item, snoozedUntil: action.until }];
     case "readAll": {
-      const loaded = allItems(qc.getQueryData<NotificationPages>(keys.notificationList(orgId, action.filter)));
-      return loaded.filter((n) => n.readAt === null).map((n) => ({ ...n, readAt: now }));
+      const seen = new Map<string, AppNotification>();
+      const caches =
+        action.filter === "all"
+          ? listCaches(qc, orgId)
+          : ([
+              [
+                keys.notificationList(orgId, action.filter),
+                qc.getQueryData<NotificationPages>(keys.notificationList(orgId, action.filter)),
+              ],
+            ] as const);
+      for (const [, data] of caches) {
+        for (const n of allItems(data)) {
+          if (n.readAt === null && matchesFilter(n, action.filter) && !seen.has(n.id))
+            seen.set(n.id, { ...n, readAt: now });
+        }
+      }
+      return [...seen.values()];
     }
     case "unreadMany":
       return action.ids.flatMap((id) => {
@@ -7296,7 +7331,11 @@ function optimistic(qc: QC, orgId: string, action: NotificationAction, now: stri
 
 const notificationActionKey = (orgId: string) => ["notificationAction", orgId] as const;
 
-const isBulk = (action: NotificationAction | undefined) => action?.type === "doneAll" || action?.type === "undoneMany";
+const isBulk = (action: NotificationAction | undefined) =>
+  action?.type === "readAll" ||
+  action?.type === "unreadMany" ||
+  action?.type === "doneAll" ||
+  action?.type === "undoneMany";
 
 /**
  * "Concluir todas" or its undo under way, from any screen or row: the inbox's own actions wait for it (each row runs
@@ -7355,6 +7394,13 @@ export function useNotificationAction(orgId: string) {
       const lists = listCaches(qc, orgId);
       const count = qc.getQueryData<NotificationCount>(keys.notificationCount(orgId));
       for (const item of optimistic(qc, orgId, action, new Date().toISOString())) cacheNotification(qc, orgId, item);
+      if (action.type === "readAll" && (action.filter === "all" || action.filter === "unread")) {
+        // Items beyond the loaded pages (or in unloaded lists) are marked read too: zero the unread badge at once.
+        qc.setQueryData<NotificationCount>(keys.notificationCount(orgId), (c) => (c ? { ...c, unread: 0 } : c));
+        for (const [key, data] of listCaches(qc, orgId))
+          if (data)
+            qc.setQueryData<NotificationPages>(key, withServerCounts(data, 0, data.pages[0]?.counts.waiting ?? 0));
+      }
       return { lists, count };
     },
     onError: (_error, _action, ctx) => {
@@ -7368,8 +7414,7 @@ export function useNotificationAction(orgId: string) {
     onSettled: (_r, _e, action) => {
       void qc.invalidateQueries({ queryKey: keys.notificationCount(orgId) });
       // A bulk action touches items beyond the loaded pages (and "Concluídas").
-      if (action.type === "readAll" || action.type === "unreadMany" || isBulk(action))
-        void qc.invalidateQueries({ queryKey: [...keys.notifications(orgId), "list"] });
+      if (isBulk(action)) void qc.invalidateQueries({ queryKey: [...keys.notifications(orgId), "list"] });
     },
   });
 }

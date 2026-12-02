@@ -21,6 +21,7 @@ import { agentLineRank, frontOfLine } from "./computer-queue";
 import { dmAgents, isAgentOnlyDm } from "./dms";
 import { getMessage, type Message } from "./messages";
 import { enqueue } from "./outbox";
+import { portalTaskWaitsBehind } from "./portal-agent-work";
 import { routineCreatorOf } from "./requester";
 import { rightHandReaches } from "./right-hand";
 import { holdsMessages } from "./run-hold";
@@ -346,6 +347,28 @@ export async function deliverParked(
   if (!still) return;
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`inbox:${input.agentId}`}))`);
+    // A portal task waits behind the agent's portal tasks with an earlier production day
+    // (docs/adr/doug-0104-portal-agent-queue.md): it looks again later, its place in line kept.
+    if (await portalTaskWaitsBehind(tx, orgId, input.agentId, message.id)) {
+      const look = input.look + 1;
+      await enqueue(tx, {
+        orgId,
+        kind: INBOX_JOB,
+        payload: {
+          messageId: message.id,
+          agentId: input.agentId,
+          trigger: input.trigger,
+          look,
+          since: input.since ?? Date.now(),
+          parkReason: "task_limit",
+          ...(input.background ? { background: true } : {}),
+        },
+        dedupeKey: `${INBOX_JOB}:${input.agentId}:${message.id}:${look}`,
+        runAt: new Date(Date.now() + INBOX_LOOK_MS),
+      });
+      await takeConsultation(tx, { orgId, messageId: message.id, agentId: input.agentId }, null);
+      return;
+    }
     const out = await startOrJoinRun(tx, message, input.agentId, input.trigger, {
       park: input.look + 1,
       parkedSince: input.since ?? Date.now(),

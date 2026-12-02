@@ -20,6 +20,9 @@ use crate::{main_window, notch, servers};
 
 /// The event the notch window listens to.
 pub const MESSAGE_EVENT: &str = "notch-message";
+/// The note's notification was read elsewhere (the chat, the phone, the inbox): the notch lets it go, as the lab's
+/// island does with a read reply. Carries the notification's id.
+pub const READ_EVENT: &str = "notch-message-read";
 /// A reply's length (the server's own limit is the one people are told).
 const REPLY_MAX: usize = 4000;
 /// What the island shows of the message.
@@ -248,12 +251,52 @@ pub fn approval_of(body: &Value, approval_id: &str) -> IslandApproval {
 
 fn show(app: &AppHandle, message: IslandMessage) {
     if listening(app) && first_time(&message.id) {
+        *SHOWN.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some((message.server.clone(), message.org_id.clone(), message.id.clone()));
         let _ = app.emit_to(notch::LABEL, MESSAGE_EVENT, message);
     }
 }
 
+/// The note the notch holds now (server, workspace, notification), until it is read.
+static SHOWN: Mutex<Option<(String, String, String)>> = Mutex::new(None);
+
+/// Whether the notch holds a note that may get read elsewhere.
+pub fn holds_note() -> bool {
+    SHOWN.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+}
+
+/// Whether notification `id` is still unread in `GET …/notifications`. Gone from the list counts as read (it is old,
+/// or the server resolved it).
+pub fn still_unread(body: &Value, id: &str) -> bool {
+    let Some(items) = body.get("items").and_then(Value::as_array) else { return true };
+    items.iter().find(|i| text(i.get("id")) == Some(id)).is_some_and(|i| {
+        i.get("readAt").is_none_or(Value::is_null) && i.get("doneAt").is_none_or(Value::is_null)
+    })
+}
+
+/// The held note read since: the notch is told to let it go. Blocking (the refresh's own thread).
+fn check_read(app: &AppHandle) {
+    let Some((server, org_id, id)) = SHOWN.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return };
+    let path = format!("/api/app/organizations/{org_id}/notifications");
+    let Ok(answer) = with_session(app, &server, "GET", &path, None) else { return };
+    if answer.status != 200 {
+        return;
+    }
+    let Ok(body) = serde_json::from_str::<Value>(&answer.body) else { return };
+    if still_unread(&body, &id) {
+        return;
+    }
+    let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+    if shown.as_ref().is_some_and(|(_, _, s)| s == &id) {
+        *shown = None;
+    }
+    drop(shown);
+    let _ = app.emit_to(notch::LABEL, READ_EVENT, id);
+}
+
 /// After a refresh: the newest of what grew, told to the island. Blocking (the refresh's own thread).
 pub fn tell(app: &AppHandle, before: &[ServerWorkspaces], after: &[ServerWorkspaces]) {
+    check_read(app);
     if !listening(app) {
         return;
     }
@@ -440,6 +483,22 @@ mod tests {
             "source": source, "latest": { "text": "Pronto: o plano de mídia está no Drive." },
             "readAt": null, "doneAt": null, "snoozedUntil": null, "createdAt": at, "updatedAt": at
         })
+    }
+
+    #[test]
+    fn a_note_read_or_gone_is_no_longer_unread() {
+        let id = "0b7a1c9e-0000-4000-8000-000000000101";
+        let unread = json!({ "items": [note(id, "agent_reply", "2026-11-28T10:00:00Z", json!({ "channelId": CH }))] });
+        assert!(still_unread(&unread, id));
+        let mut read = unread.clone();
+        read["items"][0]["readAt"] = json!("2026-11-28T10:05:00Z");
+        assert!(!still_unread(&read, id));
+        let mut done = unread.clone();
+        done["items"][0]["doneAt"] = json!("2026-11-28T10:05:00Z");
+        assert!(!still_unread(&done, id));
+        assert!(!still_unread(&json!({ "items": [] }), id));
+        // An answer that isn't the list says nothing.
+        assert!(still_unread(&json!({ "error": "x" }), id));
     }
 
     #[test]

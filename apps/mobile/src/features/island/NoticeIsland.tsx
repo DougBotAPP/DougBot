@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { brandSpot } from "@/lib/brand-spot";
 import { setIslandLive } from "@/lib/push";
+import { webPathOpensHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import { Assinatura, haptics, Icon, type IconName, LineIcon, Text, useTheme } from "@/ui";
@@ -423,7 +424,8 @@ function useOpenNotice(n: AppNotification, onOpened: () => void) {
   const orgId = useOrgId();
   const act = useNotificationAction(orgId);
   const href = notificationHref(n);
-  const web = href ? null : notificationWebPath(n, orgId);
+  const rawWeb = href ? null : notificationWebPath(n, orgId);
+  const web = rawWeb && webPathOpensHere(rawWeb) ? rawWeb : null;
   const open = () => {
     if (!n.readAt) act.mutate({ type: "read", item: n, read: true });
     island.settle(n.id);

@@ -18,6 +18,7 @@ import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import type { Judge } from "./judge";
 import { MAX_MESSAGE_LENGTH, type MessageView, postPersonMessage } from "./messages";
+import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } from "./no-ask";
 import type { Notice } from "./notices";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
@@ -605,9 +606,21 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
     describe: (input) => ({ title: `Ask: ${cutText(str(input.title), 60)}` }),
     async execute(input, ctx) {
       try {
+        const questions = (input.questions as ChoiceQuestion[]) ?? [];
+        if (await toldNotToAsk(deps.db, ctx.orgId, ctx.triggerMessageId)) return { content: TOLD_NOT_TO_ASK };
+        if (
+          questions.length > 0 &&
+          questions.every((q) =>
+            asksNothingReal(
+              str(q.question),
+              (q.options ?? []).map((o) => str(o.label)),
+            ),
+          )
+        )
+          return { content: ASKS_NOTHING_REAL };
         const a = await createConversationArtifact(deps, await actorOf(ctx, deps.db), ctx.orgId, {
           title: str(input.title).trim(),
-          content: { kind: "choices", questions: (input.questions as ChoiceQuestion[]) ?? [] },
+          content: { kind: "choices", questions },
         });
         return {
           content: "The card is in your reply. Their pick reaches you as their next message: end your turn now.",

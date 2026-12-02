@@ -1414,6 +1414,7 @@ export const featureKeysPtBR = {
       mineClear: "Você está em dia",
       clearToday: "Nada em andamento, atrasado ou para hoje.",
       clearWeek: "Nada em andamento, atrasado ou para esta semana.",
+      inReviewGroup: "Em revisão ({{count}})",
       working_one: "{{count}} trabalhando",
       working_other: "{{count}} trabalhando",
       lateCount_one: "{{count}} atrasada",

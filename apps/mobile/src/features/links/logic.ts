@@ -314,12 +314,15 @@ export function notificationHref(
       return chatHref(channelId, isSafeId(s.threadId) ? s.threadId : null, isSafeId(s.messageId) ? s.messageId : null);
   }
   if (n.kind === "computer_ready") return computerReadyHref(ai);
+  // A change someone sent to whoever decides (ADR 0137) is decided on its card in the row: the DM it came from is theirs.
+  if (n.kind === "change_request") return null;
   if (ROUTINE_TROUBLE.has(n.kind) || (n.kind === "routine_finished" && !s.messageId && !s.threadId))
     return routineHref(s.routineId);
-  // Asking for one more browser profile: the agent's page, where its browsers are.
-  if (n.kind === "agent_unreached" || n.kind === "browser_profile_request" || n.kind === "desktop_taken")
+  // Asking for one more browser profile: the agent's page, where its browsers are (or Devices without an agent id).
+  if (n.kind === "browser_profile_request") return isSafeId(s.agentId) ? `/agent/${s.agentId}` : "/settings/devices";
+  if (n.kind === "agent_unreached" || n.kind === "desktop_taken")
     return isSafeId(s.agentId) ? `/agent/${s.agentId}` : null;
-  if (n.kind === "approval") return isSafeId(s.approvalId) ? `/approval/${s.approvalId}` : null;
+  if (n.kind === "approval") return isSafeId(s.approvalId) ? `/approval/${s.approvalId}` : "/activity";
   // The agent's model left its plan's list: its model, to choose another.
   if (n.kind === "plan_model_dropped") return isSafeId(s.agentId) ? `/agent-model/${s.agentId}` : null;
   // Someone gave an agent the person's plan: their AI accounts, where the agents on each plan are.
@@ -328,21 +331,22 @@ export function notificationHref(
   if (n.kind === "ai_limit") return "/ai-accounts";
   if (n.kind === "plan_serves") return "/usage";
   // What the right hand found (ADR 0177 §1) opens where it is fixed: the AI accounts, the agent whose budget it is,
-  // the computer, the connections. A database is reconnected on the web alone, and a cause this build doesn't know
-  // has no screen: neither opens anything here, so the tap goes to its web page (`notificationWebPath`).
+  // the computer, the connections. A cause this build doesn't know has no screen here or on the web.
   if (n.kind === "team_watch") {
     const cause = n.latest?.reason;
     if (cause === "sign_in") return "/ai-accounts";
     if (cause === "budget_out" || cause === "budget_low") return isSafeId(s.agentId) ? `/agent/${s.agentId}` : "/usage";
     if (cause === "computer") return isSafeId(s.machineId) ? `/settings/devices/${s.machineId}` : "/settings/devices";
-    return cause === "connector" || cause === "mailbox" ? "/connectors" : null;
+    return cause === "connector" || cause === "mailbox" || cause === "database" ? "/connectors" : null;
   }
   // What an AI app created as the person: the newest agent, else the newest routine.
   if (n.kind === "app_created")
     return isSafeId(s.agentId) ? `/agent/${s.agentId}` : s.routineId ? routineHref(s.routineId) : null;
-  // An agent waits for an app to be connected (`request_connection`, docs/adr/doug-0039-connect-and-continue.md):
-  // Conectores, where it is connected and the agent goes on by itself. Never the conversation it was asked in, which
-  // may be a DM the admin can't open.
+  // "Pedir a um admin": roles are given in Membros, webhooks set up from Rotinas, apps connected in Conectores
+  // (`request_connection`, docs/adr/doug-0039-connect-and-continue.md; never the conversation it was asked in, which
+  // may be a DM the admin can't open); adding an agent to a channel opens that conversation below.
+  if (n.kind === "admin_ask" && n.latest?.reason === "create_agents") return "/me/members";
+  if (n.kind === "admin_ask" && n.latest?.reason === "webhook") return "/routines";
   if (n.kind === "admin_ask" && n.latest?.reason === "connector") return "/connectors";
   if (n.kind === "join_request") return "/join-requests";
   if (n.kind === "proposal_waiting") return "/proposals";
@@ -375,7 +379,7 @@ export function notificationHref(
   }
   // A computer's disk is almost full (ADR 0115): that computer, where its shared folder's size shows.
   if (n.kind === "computer_disk_full" || n.kind === "computer_no_chrome")
-    return isSafeId(s.machineId) ? `/settings/devices/${s.machineId}` : null;
+    return isSafeId(s.machineId) ? `/settings/devices/${s.machineId}` : "/settings/devices";
   // An agent's browser handoff (ADR 0040): its conversation, with the request's card in control.
   if (n.kind === "browser_handoff" && isSafeId(s.handoffId)) {
     // Sent to someone who can't open its conversation (it names none): the agent's computer, the request there.
@@ -403,8 +407,8 @@ export function notificationHref(
 }
 
 /**
- * The web page of an item the app has no screen for (the workspace's billing hold), opened in the
- * browser so a tap is never a dead end; null when there is none either.
+ * The web page of an item with no screen in the app (an external billing hold off iOS, or an operator's
+ * `company_request`), opened in the browser; null when there is none either.
  */
 export function notificationWebPath(
   n: Pick<AppNotification, "kind" | "source" | "actors" | "latest">,

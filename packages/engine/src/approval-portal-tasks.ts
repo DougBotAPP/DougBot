@@ -28,7 +28,15 @@ import {
 } from "./issues";
 import { insertMessage, messageView, postPersonMessage } from "./messages";
 import { notifyMessage } from "./notification-producers";
+import { portalTaskWork, receivedLine } from "./portal-agent-work";
 import { type KeptPlace, keptPlaceOf, restoreVanishedCards } from "./portal-card-keep";
+import { lastManualStatusChangesAt } from "./portal-task-apply";
+import {
+  derivePortalTaskTransition,
+  PORTAL_STAGE_STATUS,
+  type PortalTaskSyncReason,
+  type PortalTaskTrigger,
+} from "./portal-task-sync";
 import { bringClientNotes } from "./review-rounds";
 import { rightHandId } from "./right-hand";
 import { fireRoutineEvent } from "./routines";
@@ -45,21 +53,15 @@ const { agents, channels, issues, organizationMembers, organizations, users } = 
  * the side that moved since then wins, the card when both did.
  */
 
-/** A task's status for each stage of the board. */
-export const PORTAL_STAGE_STATUS: Record<PortalColumn, IssueStatus> = {
-  todo: "todo",
-  doing: "in_progress",
-  approval: "in_review",
-  adjusting: "in_progress",
-  approved: "in_review",
-  scheduled: "done",
-  posted: "done",
-};
+export { PORTAL_STAGE_STATUS };
 
 export interface PortalTaskDeps {
   db: Database;
   pubsub?: PubSub;
-  log?: { warn: (message: string, details?: Record<string, unknown>) => void };
+  log?: {
+    info?: (message: string, details?: Record<string, unknown>) => void;
+    warn: (message: string, details?: Record<string, unknown>) => void;
+  };
   /**
    * The portal is this server's own (docs/adr/doug-0031-embedded-approval-portal.md): its clients are in this database,
    * so a workspace that made none has nothing to put in step and the pass is skipped. Absent for a bridge's portal,
@@ -439,7 +441,7 @@ async function onePass(
   if (cards.length === 0) return result;
   // A card the team approved and a person sent from the schedule: its review is the post's from now on.
   try {
-    await tieSentCards(db, orgId, cards);
+    await tieSentCards(db, orgId, cards, items);
   } catch (error) {
     deps.log?.warn("approval portal: sent cards could not be tied to their reviews", {
       error: error instanceof Error ? error.message : String(error),
@@ -472,41 +474,81 @@ async function onePass(
     const client = (row.source as { client?: string }).client;
     if (client && row.projectId && !projects.has(client)) projects.set(client, row.projectId);
   }
+  const manualChanges = await lastManualStatusChangesAt(
+    db,
+    orgId,
+    rows.map((r) => r.id),
+  );
+  const passNowMs = Date.now();
 
   for (const card of cards) {
     try {
       const stage = stageOf(card, items);
+      const post = postOf(card);
+      const eventAtMs = portalEventTimestampMs(card, post);
       const row = byCard.get(card.id);
       if (card.finance) {
         // A client's finance (ADR 9001 §21) is private and nobody's work: it gets no task, nothing of it is said
         // anywhere, and the task it had (the work was delivered) is closed as done.
-        if (row && row.status !== "done" && row.status !== "canceled") {
-          await updateIssue({ db, pubsub: deps.pubsub }, who.script, orgId, row.id, { status: "done" });
+        if (row) {
+          const transition = derivePortalTaskTransition({
+            currentStatus: row.status,
+            trigger: { kind: "portal_stage", stage, finance: true },
+            nowMs: passNowMs,
+            lastManualStatusChangeAtMs: manualChanges.get(row.id) ?? null,
+            eventAtMs: eventAtMs ?? passNowMs,
+          });
+          if (transition.changed) {
+            await updateIssue({ db, pubsub: deps.pubsub }, who.script, orgId, row.id, {
+              status: transition.nextStatus,
+              autoStatus: { reason: transition.reason, details: { client: card.client, cardId: card.id } },
+            });
+          }
         }
         continue;
       }
       if (card.material) {
         // A client's material (ADR 9001 §20) is nobody's work: it gets no task, and an open one is put aside, marked
         // so it opens again if the card goes back to the schedule.
-        if (row && row.status !== "done" && row.status !== "canceled") {
-          await updateIssue({ db, pubsub: deps.pubsub }, who.script, orgId, row.id, { status: "canceled" });
-          await db
-            .update(issues)
-            .set({ source: { ...(row.source as PortalSource), shelved: true } })
-            .where(eq(issues.id, row.id));
+        if (row) {
+          const transition = derivePortalTaskTransition({
+            currentStatus: row.status,
+            trigger: { kind: "portal_stage", stage, material: true },
+            nowMs: passNowMs,
+            lastManualStatusChangeAtMs: manualChanges.get(row.id) ?? null,
+            eventAtMs: eventAtMs ?? passNowMs,
+          });
+          if (transition.changed) {
+            await updateIssue({ db, pubsub: deps.pubsub }, who.script, orgId, row.id, {
+              status: transition.nextStatus,
+              autoStatus: { reason: transition.reason, details: { client: card.client, cardId: card.id } },
+            });
+            await db
+              .update(issues)
+              .set({ source: { ...(row.source as PortalSource), shelved: true } })
+              .where(eq(issues.id, row.id));
+          }
         }
         continue;
       }
       if (row && (row.source as PortalSource).shelved) {
         // Back from the materials: its task opens again where the card stands, and the pair agrees from there.
-        if (row.status === "canceled") {
+        const transition = derivePortalTaskTransition({
+          currentStatus: row.status,
+          trigger: { kind: "portal_stage", stage, postStatus: post?.status ?? null, unshelved: true },
+          nowMs: passNowMs,
+          lastManualStatusChangeAtMs: manualChanges.get(row.id) ?? null,
+          eventAtMs: eventAtMs ?? passNowMs,
+        });
+        if (transition.changed) {
           await updateIssue({ db, pubsub: deps.pubsub }, who.script, orgId, row.id, {
-            status: PORTAL_STAGE_STATUS[stage],
+            status: transition.nextStatus,
+            autoStatus: { reason: transition.reason, details: { client: card.client, cardId: card.id, stage } },
           });
         }
         const fresh = (await reload(db, row.id)) ?? row;
         await saveSynced(db, fresh, card.client, card.id, {
-          card: cardSide(card, stage, postOf(card)?.lastNote?.at),
+          card: cardSide(card, stage, post?.lastNote?.at),
           issue: issueSide(await withLeadOf(db, fresh)),
         });
         continue;
@@ -529,9 +571,31 @@ async function onePass(
           projectId,
           source: { type: "portal", client: card.client, cardId: card.id },
         });
-        const status = PORTAL_STAGE_STATUS[stage];
+        const initial = derivePortalTaskTransition({
+          currentStatus: "todo",
+          trigger: {
+            kind: "portal_stage",
+            stage,
+            postStatus: post?.status ?? null,
+            cardDone: card.done && !card.item,
+          },
+          nowMs: passNowMs,
+        });
         await updateIssue({ db, pubsub: deps.pubsub }, who.script, orgId, made.id, {
-          ...(status !== "todo" ? { status } : {}),
+          ...(initial.changed
+            ? {
+                status: initial.nextStatus,
+                autoStatus: {
+                  reason: initial.reason,
+                  details: {
+                    client: card.client,
+                    cardId: card.id,
+                    stage,
+                    ...(post ? { postStatus: post.status } : {}),
+                  },
+                },
+              }
+            : {}),
           boardRank: scheduleRank(card.produceOn, place(card)),
         });
         const tied = await portal.updateCard(
@@ -542,7 +606,7 @@ async function onePass(
         const fresh = await reload(db, made.id);
         if (fresh)
           await saveSynced(db, fresh, card.client, card.id, {
-            card: cardSide(tied, stage, postOf(card)?.lastNote?.at),
+            card: cardSide(tied, stage, post?.lastNote?.at),
             issue: issueSide(await withLeadOf(db, fresh)),
           });
         result.created++;
@@ -558,15 +622,15 @@ async function onePass(
             from: "approval",
             to: stage,
             assignee,
-            link: postOf(card)?.link || null,
-            holder: heldBy(postOf(card)?.editor),
+            link: post?.link || null,
+            holder: heldBy(post?.editor),
           });
         }
         continue;
       }
 
       const was = (row.source as { synced?: Synced }).synced ?? null;
-      const noteAt = postOf(card)?.lastNote?.at ?? null;
+      const noteAt = post?.lastNote?.at ?? null;
       const had = await assigneesOfIssue(db, row.id);
       const rowLead = had[0]?.id ?? null;
       const now = { card: cardSide(card, stage, noteAt), issue: issueSide({ ...row, lead: rowLead }) };
@@ -599,10 +663,35 @@ async function onePass(
       } else if (lead.issue) {
         toCard.members = withLead(card.members, rowLead, was?.card.lead ?? null);
       }
+      const manualAt = manualChanges.get(row.id) ?? null;
       const stageMoved = !was || was.card.stage !== stage;
       if (stageMoved) {
-        if (row.status !== PORTAL_STAGE_STATUS[stage] && row.status !== "canceled") {
-          toTask.status = PORTAL_STAGE_STATUS[stage];
+        const transition = derivePortalTaskTransition({
+          currentStatus: row.status,
+          trigger: {
+            kind: "portal_stage",
+            stage,
+            fromStage: was?.card.stage ?? null,
+            postStatus: post?.status ?? null,
+            cardDone: card.done && !card.item,
+          },
+          nowMs: passNowMs,
+          lastManualStatusChangeAtMs: manualAt,
+          // A live stage transition observed since the last pass falls back to `passNowMs` when the portal adapter
+          // carries no wall-clock timestamp; an initial sync (`!was`) does not override a recent manual move.
+          eventAtMs: eventAtMs ?? (was ? passNowMs : null),
+        });
+        if (transition.changed) {
+          toTask.status = transition.nextStatus;
+          toTask.autoStatus = {
+            reason: transition.reason,
+            details: {
+              client: card.client,
+              cardId: card.id,
+              stage,
+              ...(post ? { itemId: post.id, postStatus: post.status } : {}),
+            },
+          };
         }
       } else if (was && was.issue.status !== row.status && !card.item) {
         // Before the post goes up the task's board moves the card too; after, the stage is the portal's alone.
@@ -615,8 +704,20 @@ async function onePass(
       const reviewNow = card.item || card.done ? null : (reviews.get(card.id)?.status ?? null);
       const reviewWas = (row.source as { review?: CardReviewStatus }).review ?? null;
       if (reviewNow && reviewNow !== reviewWas && toTask.status === undefined) {
-        const status: IssueStatus = reviewNow === "changes" ? "in_progress" : "in_review";
-        if (row.status !== status && row.status !== "done" && row.status !== "canceled") toTask.status = status;
+        const transition = derivePortalTaskTransition({
+          currentStatus: row.status,
+          trigger: { kind: "team_review", reviewStatus: reviewNow },
+          nowMs: passNowMs,
+          lastManualStatusChangeAtMs: manualAt,
+          eventAtMs: passNowMs,
+        });
+        if (transition.changed) {
+          toTask.status = transition.nextStatus;
+          toTask.autoStatus = {
+            reason: transition.reason,
+            details: { client: card.client, cardId: card.id, reviewStatus: reviewNow },
+          };
+        }
       }
       // The schedule orders its tasks: a card moved in its list, to another list or to another day moves its task.
       const rank = scheduleRank(toTask.dueDate !== undefined ? toTask.dueDate : row.dueDate, place(card));
@@ -675,8 +776,8 @@ async function onePass(
           from: was.card.stage,
           to: stage,
           assignee,
-          link: postOf(card)?.link || null,
-          holder: heldBy(postOf(card)?.editor),
+          link: post?.link || null,
+          holder: heldBy(post?.editor),
         });
       }
     } catch (error) {
@@ -729,8 +830,11 @@ export async function portalTaskRefs(db: Database, orgId: string) {
 }
 
 /**
- * A person put an agent on a card: the agent starts on its task at once, as "ask an agent" on the task does. Returns
- * false when the card has no task or the agent isn't one the person may ask.
+ * A person put an agent on a card: the task reaches the agent at once, as "ask an agent" on the task does, and starts
+ * now or waits its turn in the agent's queue (docs/adr/doug-0104-portal-agent-queue.md). Once per card and agent:
+ * while the agent is on the task or it waits in line, saving the card again starts nothing. The agent then tells the
+ * person in their conversation that it got the task, and whether it is on it or where it is in line. Returns false
+ * when the card has no task, the agent already has it, or the agent isn't one the person may ask.
  */
 export async function startPortalAgent(
   deps: PortalTaskDeps,
@@ -741,8 +845,42 @@ export async function startPortalAgent(
 ) {
   const row = await portalTaskOf(deps.db, orgId, cardId);
   if (!row || !deps.pubsub) return false;
-  await askAgentToImplement({ db: deps.db, pubsub: deps.pubsub }, userId, orgId, row.id, agentId);
+  if ((await portalTaskWork(deps.db, orgId, row.id))?.agentId === agentId) return false;
+  await askAgentToImplement({ db: deps.db, pubsub: deps.pubsub }, userId, orgId, row.id, agentId, undefined, {
+    queue: true,
+  });
+  await tellReceived(deps, userId, orgId, row, agentId).catch((error) =>
+    deps.log?.warn("approval portal: the agent couldn't say it got the task", {
+      task: row.id,
+      error: error instanceof Error ? error.message : String(error),
+    }),
+  );
   return true;
+}
+
+/** The agent's line to the person, in their conversation with it: it got the task, and it is on it or in line. */
+async function tellReceived(
+  deps: PortalTaskDeps,
+  userId: string,
+  orgId: string,
+  task: { id: string; number: number; title: string },
+  agentId: string,
+) {
+  const pubsub = deps.pubsub;
+  if (!pubsub) return;
+  const [person] = await deps.db.select({ locale: users.locale }).from(users).where(eq(users.id, userId));
+  const work = await portalTaskWork(deps.db, orgId, task.id);
+  const dm = await openPersonAgentDm(deps.db, orgId, userId, agentId);
+  const message = await insertMessage(deps.db, {
+    orgId,
+    channelId: dm.id,
+    // Written by code as the agent, outside any run: it wakes nobody.
+    author: { type: "agent", agentId, runId: null, hop: 0, stretchId: null },
+    body: receivedLine(person?.locale, task, work),
+    meta: { issueId: task.id, portalReceived: { state: work?.state ?? "working", place: work?.place ?? null } },
+  });
+  await publishMessageCreated(pubsub, messageView(message));
+  await notifyMessage({ db: deps.db, pubsub }, orgId, message.id).catch(() => undefined);
 }
 
 /** A card deleted by someone: its task is canceled, never deleted (its conversation and history stay). */
@@ -1184,6 +1322,271 @@ export function portalTasksTick(deps: PortalTaskDeps, portal: ApprovalPortal): P
 
 let ticks: Promise<unknown> = Promise.resolve();
 let asked = false;
+
+/**
+ * Wall-clock timestamp (epoch ms) of the latest portal change on a card or its post, normalizing Unix seconds
+ * (embedded portal), epoch ms (bridge adapter), and ISO strings (`PortalItem.updatedAt`). Returns null for fake
+ * monotonic counters or absent timestamps.
+ */
+function portalEventTimestampMs(card: PortalCard, post: PortalItem | undefined): number | null {
+  if (post?.updatedAt) {
+    const parsed = Date.parse(post.updatedAt);
+    if (Number.isFinite(parsed) && parsed > 1_000_000_000_000) return parsed;
+  }
+  if (typeof card.updatedAt === "number" && Number.isFinite(card.updatedAt)) {
+    if (card.updatedAt > 1_000_000_000_000) return card.updatedAt;
+    if (card.updatedAt > 1_000_000_000) return card.updatedAt * 1000;
+  }
+  return null;
+}
+
+/**
+ * Immediate best-effort sync after a portal action (send, new version, client decision, approve, schedule, publish):
+ * updates the matching card's task right away instead of waiting for the next 20s tick, and announces any stage change.
+ */
+export async function syncPortalTaskForItem(
+  deps: PortalTaskDeps,
+  portal: ApprovalPortal,
+  orgId: string,
+  ref: { cardId?: string; client?: string; itemId?: string },
+): Promise<PortalSyncResult | null> {
+  try {
+    let cardId = ref.cardId;
+    if (!cardId && ref.client && ref.itemId) {
+      const cards = await portal.cards(ref.client).catch(() => []);
+      cardId = cards.find((c) => c.item === ref.itemId)?.id;
+    }
+    if (!cardId) {
+      portalTasksNow(deps, portal);
+      return null;
+    }
+    const result = await syncPortalTasks(deps, portal, orgId, { cardId });
+    if (result.changes.length > 0) await announcePortalStages(deps, orgId, result.changes);
+    return result;
+  } catch (error) {
+    deps.log?.warn("approval portal: immediate task sync failed", {
+      cardId: ref.cardId,
+      client: ref.client,
+      itemId: ref.itemId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
+
+export interface PortalTaskBackfillChange {
+  issueId: string;
+  number: number;
+  client: string;
+  cardId: string;
+  from: IssueStatus;
+  to: IssueStatus;
+  reason: PortalTaskSyncReason;
+}
+
+export interface PortalTaskBackfillReport {
+  orgId: string;
+  dryRun: boolean;
+  scanned: number;
+  wouldChange: number;
+  changed: number;
+  skipped: Record<string, number>;
+  byTransition: Record<string, number>;
+  changes: PortalTaskBackfillChange[];
+}
+
+/**
+ * One-off, idempotent backfill pass that reconciles existing portal-linked tasks against their current portal/review
+ * state using `derivePortalTaskTransition` (docs/adr/doug-0102-portal-task-status-sync.md).
+ *
+ * Always computes and logs dry-run counts first; when `dryRun` is false, applies each change via `updateIssue`
+ * (recording `issue_activity` with `auto: true` and `audit_log` `issue.status_auto_changed`) and updates `source.synced`
+ * so historical posts never spam duplicate stage notifications on the next periodic tick.
+ */
+export async function backfillPortalTaskStatuses(
+  deps: PortalTaskDeps,
+  portal: ApprovalPortal,
+  orgId: string,
+  options: { dryRun?: boolean; nowMs?: number } = {},
+): Promise<PortalTaskBackfillReport> {
+  const dryRun = options.dryRun === true;
+  const nowMs = options.nowMs ?? Date.now();
+  const { db } = deps;
+  const report: PortalTaskBackfillReport = {
+    orgId,
+    dryRun,
+    scanned: 0,
+    wouldChange: 0,
+    changed: 0,
+    skipped: {},
+    byTransition: {},
+    changes: [],
+  };
+  const who = await writers(db, orgId);
+  if (!who) return report;
+
+  const [allCards, allItems, rows] = await Promise.all([
+    portal.cards(),
+    portal.items(),
+    db
+      .select()
+      .from(issues)
+      .where(and(eq(issues.orgId, orgId), sql`${issues.source}->>'type' = 'portal'`)),
+  ]);
+  if (rows.length === 0) return report;
+
+  const items = new Map(allItems.map((item) => [`${item.client}/${item.id}`, item]));
+  const cardsById = new Map(allCards.map((card) => [card.id, card]));
+  const [reviews, manualChanges] = await Promise.all([
+    cardReviews(db, orgId, allCards),
+    lastManualStatusChangesAt(
+      db,
+      orgId,
+      rows.map((r) => r.id),
+    ),
+  ]);
+
+  const planned: {
+    row: IssueRow;
+    card: PortalCard;
+    post: PortalItem | undefined;
+    stage: PortalColumn;
+    reviewNow: CardReviewStatus | null;
+    change: PortalTaskBackfillChange;
+  }[] = [];
+
+  for (const row of rows) {
+    const source = row.source as { cardId?: string; client?: string };
+    const card = source.cardId ? cardsById.get(source.cardId) : undefined;
+    if (!card) continue;
+    report.scanned++;
+    const stage = stageOf(card, items);
+    const post = card.item ? items.get(`${card.client}/${card.item}`) : undefined;
+    const reviewNow = card.item || card.done ? null : (reviews.get(card.id)?.status ?? null);
+    let trigger: PortalTaskTrigger;
+    if (card.finance) trigger = { kind: "portal_stage", stage, finance: true };
+    else if (card.material) trigger = { kind: "portal_stage", stage, material: true };
+    else if (card.item || card.done) {
+      trigger = {
+        kind: "portal_stage",
+        stage,
+        postStatus: post?.status ?? null,
+        cardDone: card.done && !card.item,
+      };
+    } else if (reviewNow) {
+      trigger = { kind: "team_review", reviewStatus: reviewNow };
+    } else {
+      trigger = { kind: "portal_stage", stage };
+    }
+
+    const transition = derivePortalTaskTransition({
+      currentStatus: row.status,
+      trigger,
+      nowMs,
+      lastManualStatusChangeAtMs: manualChanges.get(row.id) ?? null,
+      eventAtMs: portalEventTimestampMs(card, post),
+    });
+
+    if (!transition.changed) {
+      const key = transition.skipped ?? "unchanged";
+      report.skipped[key] = (report.skipped[key] ?? 0) + 1;
+      continue;
+    }
+
+    const bucket = `${transition.fromStatus}->${transition.nextStatus} (${transition.reason})`;
+    report.byTransition[bucket] = (report.byTransition[bucket] ?? 0) + 1;
+    const change: PortalTaskBackfillChange = {
+      issueId: row.id,
+      number: row.number,
+      client: card.client,
+      cardId: card.id,
+      from: transition.fromStatus,
+      to: transition.nextStatus,
+      reason: transition.reason,
+    };
+    report.changes.push(change);
+    planned.push({ row, card, post, stage, reviewNow, change });
+  }
+
+  report.wouldChange = planned.length;
+  deps.log?.info?.("approval portal: task status backfill dry-run", {
+    orgId,
+    dryRun,
+    scanned: report.scanned,
+    wouldChange: report.wouldChange,
+    byTransition: report.byTransition,
+    skipped: report.skipped,
+  });
+
+  if (dryRun || planned.length === 0) return report;
+
+  for (const item of planned) {
+    try {
+      await updateIssue({ db, pubsub: deps.pubsub }, who.script, orgId, item.row.id, {
+        status: item.change.to,
+        autoStatus: {
+          reason: item.change.reason,
+          details: {
+            backfill: true,
+            client: item.card.client,
+            cardId: item.card.id,
+            stage: item.stage,
+            ...(item.post ? { itemId: item.post.id, postStatus: item.post.status } : {}),
+            ...(item.reviewNow ? { reviewStatus: item.reviewNow } : {}),
+          },
+        },
+      });
+      const fresh = (await reload(db, item.row.id)) ?? item.row;
+      if (item.card.material) {
+        await db
+          .update(issues)
+          .set({ source: { ...(fresh.source as PortalSource), shelved: true } })
+          .where(eq(issues.id, fresh.id));
+      } else {
+        await saveSynced(
+          db,
+          fresh,
+          item.card.client,
+          item.card.id,
+          {
+            card: cardSide(item.card, item.stage, item.post?.lastNote?.at),
+            issue: issueSide(await withLeadOf(db, fresh)),
+          },
+          item.reviewNow,
+        );
+      }
+      report.changed++;
+    } catch (error) {
+      deps.log?.warn("approval portal: backfill could not update a task status", {
+        issueId: item.row.id,
+        cardId: item.card.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  deps.log?.info?.("approval portal: task status backfill applied", {
+    orgId,
+    scanned: report.scanned,
+    changed: report.changed,
+    byTransition: report.byTransition,
+  });
+  return report;
+}
+
+/**
+ * Startup backfill helper for `workers.ts`: locates the portal's workspace, skips workspaces with no embedded portal
+ * clients, and runs `backfillPortalTaskStatuses` safely and idempotently once after boot.
+ */
+export async function backfillPortalTaskStatusesOnce(
+  deps: PortalTaskDeps,
+  portal: ApprovalPortal,
+): Promise<PortalTaskBackfillReport | null> {
+  const orgId = await portalWorkspace(deps.db);
+  if (!orgId) return null;
+  if (deps.embedded && !(await hasPortalClients(deps.db))) return null;
+  return backfillPortalTaskStatuses(deps, portal, orgId, { dryRun: false });
+}
 
 /**
  * The bridge saw something change at the portal (ADR 9001 §12): one tick now, in place of waiting for the worker's.

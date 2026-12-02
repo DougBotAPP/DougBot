@@ -1,0 +1,43 @@
+import { type BottomTabBarProps, Tabs } from "expo-router/tabs";
+import { useCallback } from "react";
+import { HIDDEN_TAB_ROUTES, PLACES } from "@/features/shell/places";
+import { useTabPlaces } from "@/features/shell/useTabPlaces";
+import { WebTabBar } from "@/features/shell/WebTabBar";
+import { recordAction } from "@/lib/breadcrumbs";
+import { haptics, useTheme } from "@/ui";
+import { stageLook } from "@/ui/glass-look";
+
+/**
+ * Web-only tab layout (`_layout.web.tsx`, resolved by expo-router on web while iOS and Android keep `_layout.tsx`'s
+ * `NativeTabs` untouched). On web, `NativeTabs` falls back to a top tab strip that collides with the status bar;
+ * this layout renders a floating translucent bottom bar (`WebTabBar`) reusing the exact same shared places, icons,
+ * labels, badges and active state (`useTabPlaces`) as the native bar.
+ */
+export default function WebTabsLayout() {
+  const { scheme } = useTheme();
+  const tabs = useTabPlaces();
+  const stage = stageLook(scheme).base;
+  const renderTabBar = useCallback((props: BottomTabBarProps) => <WebTabBar {...props} tabs={tabs} />, [tabs]);
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        sceneStyle: { backgroundColor: stage },
+      }}
+      screenListeners={{
+        tabPress: () => {
+          haptics.selection();
+          recordAction("Tabs", "select");
+        },
+      }}
+      tabBar={renderTabBar}
+    >
+      {PLACES.map((p) => (
+        <Tabs.Screen key={p.route} name={p.route} />
+      ))}
+      {HIDDEN_TAB_ROUTES.map((route) => (
+        <Tabs.Screen key={route} name={route} options={{ href: null }} />
+      ))}
+    </Tabs>
+  );
+}

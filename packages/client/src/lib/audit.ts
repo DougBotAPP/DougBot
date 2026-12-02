@@ -86,6 +86,17 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
   if (row.action === "agent.merged_without_asking") {
     return t("audit.change.mergedWithoutAsking", { repo: row.target.id ?? "" });
   }
+  if (row.action === "issue.status_auto_changed") {
+    const to = auditStr(row.details.to);
+    const status = to ? t(`issues.status.${to}`, { defaultValue: to }) : "";
+    const reasonKey = auditStr(row.details.reason);
+    const reason = reasonKey ? t(`issues.autoReason.${reasonKey}`, { defaultValue: reasonKey }) : "";
+    return t("audit.change.issueStatusAutoChanged", {
+      number: row.details.number ? String(row.details.number) : "",
+      status,
+      reason,
+    });
+  }
   // A post an administrator approved in the client's place at the approval portal (ADR 9001 §19).
   if (row.action === "portal.approved_for_client") {
     return t("audit.change.portalApprovedForClient", { title: auditStr(row.details.title) ?? "" });
@@ -220,6 +231,7 @@ const AREAS = [
   "invitation",
   "credential",
   "vault",
+  "video_review",
 ] as const;
 
 /** What a call or a change didn't go through with, in the tool's own words (often English): the technical part's. */

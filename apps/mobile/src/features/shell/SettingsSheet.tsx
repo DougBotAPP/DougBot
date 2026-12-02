@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
 import { signOut } from "@/features/account";
 import { useOrg } from "@/providers/org";
-import { type IconName, PersonAvatar, useTheme } from "@/ui";
+import { Icon, type IconName, PersonAvatar, Segmented, THEME_PREFERENCES, type ThemePreference, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassInk } from "@/ui/glass-look";
@@ -35,7 +35,7 @@ const SHEET_ICONS: Record<string, IconName> = { members: "grid", connectors: "li
  */
 export function SettingsSheet() {
   const { t, i18n } = useTranslation();
-  const { scheme } = useTheme();
+  const { scheme, preference, setPreference } = useTheme();
   const ink = glassInk(scheme);
   const safe = useSafeAreaInsets();
   const { org, orgId } = useOrg();
@@ -147,6 +147,22 @@ export function SettingsSheet() {
         ) : null}
       </GlassMenu>
       <GlassMenu>
+        <View style={styles.appearance}>
+          <View style={styles.appearanceHead}>
+            <GlassCard kind="clear" radius={10} style={styles.tile}>
+              <Icon name={scheme === "dark" ? "moon" : "sun"} size={16} color={ink.ink} />
+            </GlassCard>
+            <RNText style={[styles.appearanceLabel, { color: ink.ink }]}>{t("mobile.me.appearance")}</RNText>
+          </View>
+          <Segmented
+            wide
+            value={preference}
+            onChange={(next) => setPreference(next as ThemePreference)}
+            items={THEME_PREFERENCES.map((key) => ({ key, label: t(`places.settings.theme.${key}`) }))}
+          />
+        </View>
+      </GlassMenu>
+      <GlassMenu>
         <GlassMenuRow key="signOut" label={t("mobile.me.signOut")} danger onPress={confirmSignOut} />
       </GlassMenu>
     </ScrollView>
@@ -164,4 +180,8 @@ const styles = StyleSheet.create({
   initials: { fontFamily: DB_FONTES.titulo700, fontSize: 15 },
   switch: { height: 34, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
   switchWords: { fontFamily: DB_FONTES.texto600, fontSize: 13 },
+  appearance: { paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
+  appearanceHead: { flexDirection: "row", alignItems: "center", gap: 12 },
+  tile: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
+  appearanceLabel: { fontFamily: DB_FONTES.texto400, fontSize: 14.5, lineHeight: 21 },
 });

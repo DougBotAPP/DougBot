@@ -1,3 +1,4 @@
+import type { BotKitState } from "@dougbot/client/lib/bot-state";
 import type { ReactNode } from "react";
 import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,6 +18,7 @@ export interface TeamNowRow {
   key: string;
   look: AgentLookInput;
   mode: AgentMode;
+  estado?: BotKitState | undefined;
   name: string;
   /** Its trade in plain words ("design"). */
   trade: string | null;
@@ -81,7 +83,7 @@ export function TeamNowView({ lead, rows, empty, top = 0, header }: TeamNowViewP
                   pressed ? styles.pressed : null,
                 ]}
               >
-                <AgentAvatar agent={r.look} size={38} mode={r.mode} name={r.name} />
+                <AgentAvatar agent={r.look} size={38} mode={r.mode} estado={r.estado} name={r.name} />
                 <View style={styles.grow}>
                   <RNText numberOfLines={1} style={[styles.name, { color: c.ink }]}>
                     {r.name}

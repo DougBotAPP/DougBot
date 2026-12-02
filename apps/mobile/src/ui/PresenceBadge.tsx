@@ -18,8 +18,6 @@ export interface PresenceBadgeProps {
  * deeper lime on the light one so the dot still stands out against white (3:1).
  */
 const AVAILABLE = { dark: "#9CFA05", light: "#5AA800" } as const;
-/** At work: the face's own lime ring (the mockups' `.bav.act`), never a dot on it. A border, no glow: faces repeat. */
-const AT_WORK = { dark: "rgba(156, 250, 5, 0.8)", light: "#7FD600" } as const;
 
 /**
  * How each presence is drawn (DougBot):
@@ -37,11 +35,10 @@ function look(
 ): { fill?: string; stroke?: string; dashed?: boolean } {
   switch (presence) {
     case "online":
+    case "working":
       return { fill: AVAILABLE[scheme] };
     case "busy":
       return { fill: colors.danger };
-    case "working":
-      return { fill: colors.agent };
     case "waiting":
     case "away":
       return { fill: colors.amber };
@@ -95,11 +92,10 @@ function sideOf(cell: number, ringed: boolean): number {
 }
 
 /**
- * An avatar of `size` points with its presence as a small dot outside its corner: the dot's center on the tile's
- * bottom right corner, ringed in the surface's color so it reads apart, never over the face. `corner="top"`: the
- * corner above, for a face that fills its bottom right (the Doug's official logo). `dot={false}`: no dot, only the
- * ring of work round the tile (a conversation's header, whose line under the name already says the presence). No
- * presence: the avatar alone.
+ * An avatar of `size` points with its presence as a small round dot outside its corner: the dot's center on the
+ * corner, ringed in the surface's color so it reads apart, never over the face. `corner="top"`: the corner above.
+ * `dot={false}`: no badge at all (e.g. a conversation header whose subtitle already states the presence). No square
+ * outline is ever drawn around the face tile — the live avatar kit 0.3 states convey working/asking directly.
  */
 export function WithPresence({
   size,
@@ -122,28 +118,8 @@ export function WithPresence({
   dot?: boolean;
   children: ReactNode;
 }) {
-  const { colors, scheme } = useTheme();
-  if (!presence) return <>{children}</>;
-  // At work: the lime ring around the face's tile instead of a dot on it (a dot sat on the Doug's foot).
-  if (presence === "working")
-    return (
-      <View style={{ width: size, height: size }}>
-        {children}
-        <View
-          pointerEvents="none"
-          style={[
-            styles.atWork,
-            {
-              borderRadius: Math.round(size * 0.3) + 2,
-              borderColor: AT_WORK[scheme],
-              left: inset - 2,
-              right: inset - 2,
-            },
-          ]}
-        />
-      </View>
-    );
-  if (!dot) return <>{children}</>;
+  const { colors } = useTheme();
+  if (!presence || !dot) return <>{children}</>;
   const c = cell ?? badgeCell(size);
   const ringColor = ring === undefined ? colors.bg : ring;
   const place = badgePlace(sideOf(c, ringColor !== null), inset, corner);
@@ -159,5 +135,4 @@ export function WithPresence({
 
 const styles = StyleSheet.create({
   corner: { position: "absolute" },
-  atWork: { position: "absolute", top: -2, bottom: -2, borderWidth: 1.5 },
 });

@@ -37,7 +37,7 @@ export function CodeInput({
   onSubmit,
   submitOnComplete = false,
 }: CodeInputProps) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const input = useRef<TextInputInstance | null>(null);
   const [focused, setFocused] = useState(false);
   const digits = value.replace(/\D/g, "").slice(0, length);
@@ -88,6 +88,7 @@ export function CodeInput({
         autoFocus={autoFocus}
         maxLength={length}
         keyboardType="number-pad"
+        keyboardAppearance={scheme}
         inputMode="numeric"
         textContentType="oneTimeCode"
         autoComplete="one-time-code"

@@ -66,8 +66,8 @@ export interface MessageActionsContext {
   inThread: boolean;
   thread: ThreadInfo | undefined;
   onMission: (goal: string, threadId: string) => void;
-  /** "Lembrar disso": the screen opens the reminder sheet for this message. */
-  onRemind: (m: Message) => void;
+  /** "Lembrar disso": the screen opens the reminder sheet for this message. Absent in conversations without agents. */
+  onRemind?: ((m: Message) => void) | undefined;
   /** "Responder": the next message answers this one, in the conversation (a quote). Absent where nothing can be written. */
   onReply?: ((m: Message) => void) | undefined;
 }
@@ -207,14 +207,18 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
             label: pinned ? t("mobile.pins.unpin") : t("mobile.pins.pin"),
             onPress: togglePin,
           },
-          {
-            key: "remind",
-            icon: "clock" as const,
-            symbol: "clock" as const,
-            label: t("mobile.remind.aboutThis"),
-            // The reminder's sheet takes this one's place (no close in between).
-            onPress: () => onRemind(m),
-          },
+          ...(onRemind
+            ? [
+                {
+                  key: "remind",
+                  icon: "clock" as const,
+                  symbol: "clock" as const,
+                  label: t("mobile.remind.aboutThis"),
+                  // The reminder's sheet takes this one's place (no close in between).
+                  onPress: () => onRemind(m),
+                },
+              ]
+            : []),
         ]
       : []),
     // Where something can be written here (`onReply`): the task is made by the person, from what they can read.

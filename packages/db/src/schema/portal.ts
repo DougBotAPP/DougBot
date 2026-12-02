@@ -380,3 +380,35 @@ export const portalCardArchives = pgTable(
     index("portal_card_archives_org_item").on(t.orgId, t.item),
   ],
 );
+
+/**
+ * Recoverable backup of every file ever removed from a portal card (or from a card being deleted or sent):
+ * a card's file is never lost, and can be listed and restored back onto the card with its snapshot.
+ */
+export const portalCardFileBackups = pgTable(
+  "portal_card_file_backups",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    client: text().notNull(),
+    cardId: text().notNull(),
+    cardTitle: text().notNull().default(""),
+    cardType: text().notNull().default("image"),
+    cardSnapshot: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    artifactId: text().notNull(),
+    fileName: text().notNull().default(""),
+    blobKey: text(),
+    reason: text().notNull(),
+    by: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    restoredAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index("portal_card_file_backups_org_card").on(t.orgId, t.cardId, t.createdAt),
+    index("portal_card_file_backups_org_client").on(t.orgId, t.client, t.createdAt),
+  ],
+);

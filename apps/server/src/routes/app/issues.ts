@@ -90,7 +90,17 @@ const AgendaTask = z
     blocked: z.boolean(),
   })
   .openapi("TeamAgendaTask");
-const TeamAgenda = z.object({ from: z.string(), to: z.string(), tasks: z.array(AgendaTask) }).openapi("TeamAgenda");
+const TeamAgenda = z
+  .object({
+    from: z.string(),
+    to: z.string(),
+    tasks: z.array(AgendaTask),
+    inReview: z
+      .array(AgendaTask)
+      .optional()
+      .openapi({ description: "Tasks already made and waiting in review, client approval, or scheduling." }),
+  })
+  .openapi("TeamAgenda");
 
 const ConversationRef = z.object({
   channelId: z.uuid().openapi({ description: "The conversation's own channel (kind `task`): the chat's routes." }),
@@ -733,6 +743,9 @@ export function issueRoutes(deps: AppDeps) {
               .max(10)
               .optional()
               .openapi({ description: "Drive files uploaded from the comment box (also linked to the issue)." }),
+            final: z.boolean().optional().openapi({
+              description: "True when the attached files are the final deliverable (moves creation work to review).",
+            }),
           }),
         ),
       },
@@ -740,8 +753,11 @@ export function issueRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
-      const { text, attachmentIds } = c.req.valid("json");
-      const comment = await commentIssue(issues, person(c.get("user").id), orgId, issueId, text, { attachmentIds });
+      const { text, attachmentIds, final } = c.req.valid("json");
+      const comment = await commentIssue(issues, person(c.get("user").id), orgId, issueId, text, {
+        attachmentIds,
+        final,
+      });
       return c.json(comment, 201);
     },
   );

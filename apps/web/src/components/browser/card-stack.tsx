@@ -14,7 +14,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useOrg } from "../org-context";
-import { colorOf } from "../Sky";
+import { botColorOf, colorOf } from "../Sky";
 import { SiteIcon } from "./SiteIcon";
 import "./browser.css";
 
@@ -154,13 +154,15 @@ export function FoldedBrowserCard({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const [top, bottom] = agentGradient(colorOf(dir.agentById.get(agentId)));
+  const agent = dir.agentById.get(agentId);
+  const [top, bottom] = agentGradient(colorOf(agent));
+  const botColor = botColorOf(agent);
   const time = at === null ? null : formatTime(i18n.language, typeof at === "number" ? new Date(at).toISOString() : at);
   const toggle = open ? t("browser.watch.hideScreen") : t("browser.watch.showScreen");
   return (
     <div
       className={open ? "brw-trail brw-mf-end brw-stack__line is-open" : "brw-trail brw-mf-end brw-stack__line"}
-      style={{ "--mf-a": top, "--mf-b": bottom } as CSSProperties}
+      style={{ "--mf-a": top, "--mf-b": bottom, "--mf-bot": botColor } as CSSProperties}
     >
       <button type="button" className="brw-mf-end__row" aria-expanded={open} title={toggle} onClick={onToggle}>
         {host ? <SiteIcon host={host} /> : <Icon name="globe" size={14} />}

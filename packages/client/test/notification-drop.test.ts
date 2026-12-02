@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { AppNotification } from "../src/index";
 import { applyNotificationEvent, dropNotification, keys } from "../src/index";
-import { canClearAll, type NotificationPages } from "../src/lib/notifications";
+import { canClearAll, canReadAll, type NotificationPages } from "../src/lib/notifications";
 
 const item = { id: "n1", kind: "mention", doneAt: "2026-10-16T04:00:00.000Z" } as AppNotification;
 const pages = (): NotificationPages => ({
@@ -54,4 +54,17 @@ test("Concluir todas has something to move only beyond what waits on the person"
   expect(canClearAll("waiting", counts, loaded)).toBe(false);
   expect(canClearAll("done", counts, loaded)).toBe(false);
   expect(canClearAll("all", undefined, [])).toBe(false);
+});
+
+test("Marcar tudo como lido shows only when something is unread and outside Concluídas", () => {
+  expect(canReadAll("all", { unread: 3 })).toBe(true);
+  expect(canReadAll("waiting", { unread: 2 })).toBe(true);
+  expect(canReadAll("mentions", { unread: 1 })).toBe(true);
+  expect(canReadAll("unread", { unread: 1 })).toBe(true);
+  expect(canReadAll("all", { unread: 0 })).toBe(false);
+  expect(canReadAll("waiting", { unread: 0 })).toBe(false);
+  expect(canReadAll("done", { unread: 5 })).toBe(false);
+  expect(canReadAll("waiting", undefined, 2)).toBe(true);
+  expect(canReadAll("waiting", undefined, 0)).toBe(false);
+  expect(canReadAll("done", undefined, 2)).toBe(false);
 });

@@ -28,6 +28,7 @@ export type KeyPurpose =
   | "operator-input-digest"
   | "portal-clients"
   | "google-relay"
+  | "jev-trial"
   | "connector-media";
 
 function deriveKey(masterSecret: string, purpose: KeyPurpose): Buffer {

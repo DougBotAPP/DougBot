@@ -82,7 +82,7 @@ export function workLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkLin
   const update = over || question || c.inUpdatesThread ? null : (w.lastUpdate?.text ?? null);
   const base = { task, stop, threadId: w.threadId, update, question, next: null };
   const took = workDuration(t, (w.finishedAt ? Date.parse(w.finishedAt) : now.getTime()) - since);
-  if (w.status === "done")
+  if (w.status === "done" && !w.retrying)
     return {
       ...base,
       tone: "done",
@@ -123,8 +123,10 @@ export function workLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkLin
     waiting_input: (asked?.requestedForUserId ? asked.requestedForUserId === c.meId : mine)
       ? "work.line.waitingAnswerYou"
       : "work.line.waitingAnswer",
-    waiting_computer: "work.line.waitingComputer",
+    waiting_computer: w.retrying ? "work.line.waitingComputerRetrying" : "work.line.waitingComputer",
   };
+  if (w.retrying && w.state !== "waiting_computer")
+    return { ...base, tone: "waiting", text: say("work.line.waitingComputerRetrying"), result: null };
   if (w.state === "paused")
     return {
       ...base,
@@ -444,6 +446,9 @@ export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): Wor
       : targetName
         ? say("work.chat.waitingOther", { name: targetName })
         : line.text;
+    strip = text;
+  } else if (w.state === "waiting_computer" || w.retrying) {
+    text = w.retrying ? say("work.chat.waitingComputerRetrying") : say("work.line.waitingComputer");
     strip = text;
   } else if (w.status === "done") {
     const elapsedMs = Math.max(0, (w.finishedAt ? Date.parse(w.finishedAt) : now.getTime()) - since);

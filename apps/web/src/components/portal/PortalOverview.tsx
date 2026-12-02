@@ -1,4 +1,4 @@
-import type { PortalClientSummary, PortalColumn, PortalPipelineEntry } from "@dougbot/client";
+import type { PortalAgentWork, PortalClientSummary, PortalColumn, PortalPipelineEntry } from "@dougbot/client";
 import { useChannels, usePortalPipeline, usePortalTasks } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import {
@@ -15,6 +15,7 @@ import {
   portalClientName,
   portalStatusWaits,
   portalTaskNumbers,
+  portalTaskWork,
   portalWhen,
   sortPipelineByProduction,
 } from "@dougbot/client/lib/portal";
@@ -42,7 +43,7 @@ import { BoardColumn, BoardFrame, CardFace } from "./board-parts";
 import { CardDialog } from "./CardDialog";
 import { ClientDot, ClientMark, usePortalClientColors, usePortalClientLogos } from "./client-color";
 import { HiddenClients } from "./client-edit";
-import { MemberFaces, usePortalPeople, WhoFace } from "./members";
+import { AgentWorkChip, MemberFaces, usePortalPeople, WhoFace } from "./members";
 import { StageLegend } from "./PlanLegend";
 import { type PortalSearch, usePortalSearch } from "./search";
 import { StageChip, stageName } from "./stage";
@@ -124,7 +125,9 @@ export function PortalOverview({
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const pipeline = usePortalPipeline(org.id);
-  const numbers = portalTaskNumbers(usePortalTasks(org.id).data);
+  const tasks = usePortalTasks(org.id).data;
+  const numbers = portalTaskNumbers(tasks);
+  const work = portalTaskWork(tasks);
   const { search, go } = usePortalSearch();
   const [creating, setCreating] = useState(false);
   const names = clients.map((c) => c.client);
@@ -204,7 +207,7 @@ export function PortalOverview({
         ) : search.view === "list" ? (
           <PipelineList entries={shown} numbers={numbers} />
         ) : (
-          <PipelineBoard entries={shown} numbers={numbers} />
+          <PipelineBoard entries={shown} numbers={numbers} work={work} />
         )}
       </section>
       <HiddenClients hidden={hidden} />
@@ -458,7 +461,16 @@ const taskOf = (numbers: ReadonlyMap<string, number>, e: PortalPipelineEntry) =>
  * out, who is on it, and what the client asked when it waits on an adjustment (outside text: plain words). A press
  * opens it at its client. The board's empty space drags it sideways; no card moves here.
  */
-function PipelineBoard({ entries, numbers }: { entries: PortalPipelineEntry[]; numbers: ReadonlyMap<string, number> }) {
+function PipelineBoard({
+  entries,
+  numbers,
+  work,
+}: {
+  entries: PortalPipelineEntry[];
+  numbers: ReadonlyMap<string, number>;
+  /** Each card's agent at work or in line (docs/adr/doug-0104-portal-agent-queue.md). */
+  work: ReadonlyMap<string, PortalAgentWork>;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
@@ -529,6 +541,7 @@ function PipelineBoard({ entries, numbers }: { entries: PortalPipelineEntry[]; n
                             {t("portal.home.late")}
                           </Chip>
                         )}
+                        {e.kind === "card" && <AgentWorkChip work={work.get(e.id)} />}
                       </>
                     }
                     facts={facts}

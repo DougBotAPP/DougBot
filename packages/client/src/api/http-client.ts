@@ -185,6 +185,7 @@ import type {
   IssueProjectRef,
   IssueProjects,
   IssuesView,
+  JevCourtesy,
   JevKey,
   JoinApproval,
   JoinClaim,
@@ -700,8 +701,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<void>(`${org(orgId)}/video-reviews/${enc(reviewId)}/notes/${enc(noteId)}`, { method: "DELETE" }),
       decide: (orgId, reviewId, input) =>
         request<VideoReviewSummary>(`${org(orgId)}/video-reviews/${enc(reviewId)}/decision`, { json: input }),
-      pageUrl: (orgId, reviewId, version, page) =>
-        `${base}${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/pages/${page}`,
+      pageUrl: (orgId, reviewId, version, page, options) => {
+        const w = options?.w && options.w > 0 ? `?w=${Math.round(options.w)}` : "";
+        return `${base}${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/pages/${page}${w}`;
+      },
       source: async (orgId, reviewId, version) =>
         (await files.blob(`${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/source`)).text(),
       saveDesign: (orgId, reviewId, input) =>
@@ -895,6 +898,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<JevKey>("/api/app/jev", { method: "PUT", json: typeof input === "string" ? { apiKey: input } : input }),
       checkJev: () => request<JevKey>("/api/app/jev/check", { method: "POST" }),
       removeJev: () => request<JevKey>("/api/app/jev", { method: "DELETE" }),
+      startJevTrial: (redirect) => request<{ url: string }>("/api/app/jev/trial/start", { json: { redirect } }),
+      stopJevTrial: () => request<JevKey>("/api/app/jev/trial", { method: "DELETE" }),
+      jevCourtesy: () => nullOn(404, () => request<JevCourtesy>("/api/app/jev-relay/trial")),
+      grantJevCourtesy: (input) => request<{ redirect: string }>("/api/app/jev-relay/grant", { json: input }),
       gifKey: () => nullOn(404, () => request<GifKey>("/api/app/gif-key")),
       saveGifKey: (apiKey) => request<GifKey>("/api/app/gif-key", { method: "PUT", json: { apiKey } }),
       removeGifKey: () => request<GifKey>("/api/app/gif-key", { method: "DELETE" }),
@@ -1452,6 +1459,12 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       invite: (orgId, roomId, userIds, language) =>
         request<{ invited: string[]; refused: string[] }>(`${org(orgId)}/live-rooms/${enc(roomId)}/invite`, {
           json: { userIds, language },
+        }),
+      addAgents: (orgId, roomId, agentIds) =>
+        request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/agents`, { json: { agentIds } }),
+      removeAgent: (orgId, roomId, agentId) =>
+        request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/agents/${enc(agentId)}`, {
+          method: "DELETE",
         }),
       ping: (orgId, roomId) => request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/ping`, { json: {} }),
       leave: (orgId, roomId) => request<void>(`${org(orgId)}/live-rooms/${enc(roomId)}/leave`, { json: {} }),

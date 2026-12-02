@@ -66,11 +66,13 @@ import {
 } from "./parts";
 import { LaneFilters, TeamLanes } from "./TeamLanes";
 import {
+  agendaInReviewTasks,
   agendaTasks,
   type LaneRange,
   type LaneTask,
   type LaneWho,
   myLaneTasks,
+  myReviewTasks,
   teamLanes,
   WEEK_DAYS,
 } from "./team-board";
@@ -541,6 +543,10 @@ function TeamView({ right, views, admin }: { right: ReactNode; views: ReactNode;
     () => (admin ? agendaTasks(agenda.data) : myLaneTasks(issues.data, meId)),
     [admin, agenda.data, issues.data, meId],
   );
+  const inReview = useMemo(
+    () => (admin ? agendaInReviewTasks(agenda.data, who) : myReviewTasks(issues.data, meId)),
+    [admin, agenda.data, who, issues.data, meId],
+  );
   const lanes = useMemo(
     () => teamLanes(tasks, { today, range, who: admin ? who : "all", name: (a) => dir.nameOf(a) ?? "" }),
     [tasks, today, range, who, admin, dir],
@@ -569,7 +575,7 @@ function TeamView({ right, views, admin }: { right: ReactNode; views: ReactNode;
           />
         </View>
       ) : (
-        <TeamLanes lanes={lanes} today={today} range={range} mine={!admin} onOpen={open} />
+        <TeamLanes lanes={lanes} inReview={inReview} today={today} range={range} mine={!admin} onOpen={open} />
       )}
     </PushedLargeTitle>
   );

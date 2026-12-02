@@ -182,3 +182,27 @@ microphone's words on both now say they are for calls too.
   feminine or masculine); a name they drop costs a voice, never a call. The voice picker plays each voice as the agent
   saying hello (a `sample` session, at least 15 s billed), records it in the page so hearing it again is free, and
   says when the key doesn't have the voice (OpenAI's answer names the one that spoke).
+
+### Addendum 2026-11-30: person-to-person reliability and inviting agents into an ongoing call
+
+- **Ringing in a person-to-person DM.** Starting a new room in a DM between people (`joinLiveRoom`) now rings the other
+  person automatically through `inviteToLiveRoom`: posts the invite message even when a member has no `@handle` (so the
+  DM push reaches phones and browsers in the background), publishes `live.ring` to their open apps, and wakes workers
+  right away (`deps.wakeWorkers`). The web app now updates `keys.liveRoom` on `live.room` events in real time, matching
+  the phone app.
+- **WebRTC signaling, reconnect, and mobile audio routing.** Both `RoomCall` (web) and `PhoneRoom` (mobile) now serialize
+  per-peer signaling, buffer ICE candidates that arrive before `setRemoteDescription`, trigger `restartIce()` on ICE
+  `failed` or persistent `disconnected` states, and resync the room (`ping` + peer recovery) on WebSocket reconnect.
+  `RoomCall` resumes a suspended `AudioContext` on start. On the phone (`route.ts`), switching back to the earpiece
+  passes `null` (flag `0`: default route — Bluetooth/wired headset when connected, else earpiece) instead of `false`
+  (flag `-1`, which forced Android's earpiece over headsets). Peer-to-peer calls still use public STUN only with no TURN
+  server configured: strict cellular/corporate NATs still need a TURN server to relay media.
+- **Inviting and removing agents during a call.** `POST …/live-rooms/{roomId}/agents` (`addAgentsToLiveRoom`) brings up
+  to `LIVE_ROOM_MAX_AGENTS` (5) agents into a live room, checking `post`, `talkableAgents` (`canTalkTo`/audience rules
+  and `talk_to_agents`), workspace live voice readiness (`assertRoomVoiceReady` — supporting both GPT-Live and the house
+  voice, fixing `joinLiveRoom` which previously required a GPT-Live key even on the house voice), and billing/limits
+  (`assertLiveVoiceAllowed`). `DELETE …/live-rooms/{roomId}/agents/{agentId}` (`removeAgentFromLiveRoom`) removes an
+  agent mid-call. Both announce the updated `live.room` so the elected host (`pickLiveHost`) dynamically opens or closes
+  each agent's voice leg (`syncVoices` in `RoomCall` and `PhoneRoom`, `LiveHost.addAgent`/`removeAgent`) and updates
+  tracks for all participants. Web (`RoomStage`) and phone (`CallScreen` + `/call-invite-agent`) expose "Convidar
+  agente" (showing why when live voice is off or the caller lacks permission) and agent removal.

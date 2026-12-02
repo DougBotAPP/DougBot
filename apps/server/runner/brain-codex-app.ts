@@ -32,6 +32,7 @@ import {
   shellScript,
 } from "./brain-codex";
 import { CODEX_WINDOWS_CONFIG, codexLaunch } from "./codex-windows";
+import { runnerContained } from "./contained";
 import { killTree } from "./exec";
 import { envValue } from "./executors";
 import {
@@ -227,7 +228,8 @@ export function codexAppServerArgs(input: {
  */
 export const codexThreadPolicy = (profile: CommandProfile, windows = false) => ({
   sandbox: codexSandbox(profile),
-  approvalPolicy: windows ? ("never" as const) : ("untrusted" as const),
+  // On Windows, and in a contained runner's work turn (doug-0080), the sandbox is the limit and nothing asks.
+  approvalPolicy: windows || (profile === "work" && runnerContained()) ? ("never" as const) : ("untrusted" as const),
 });
 
 // ── JSON-RPC client ──────────────────────────────────────────────────────────

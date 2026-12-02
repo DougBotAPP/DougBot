@@ -160,7 +160,8 @@ describe("Apagar conta on the phone's closed screens and first run", () => {
     expect(first.indexOf('label: t("deleteAccount.menu")')).toBeGreaterThan(
       first.indexOf('label: t("mobile.org.signOut")'),
     );
-    expect(first).toContain('openWebPath("/onboarding?account=delete")');
+    expect(first).toContain("<DeleteAccountScreen onClose={() => setDeletingAccount(false)} />");
+    expect(first).not.toContain("openWebPath");
     expect(first).not.toContain("onboarding.deleteLink");
   });
 
@@ -183,7 +184,26 @@ describe("Apagar conta on the phone's closed screens and first run", () => {
     const account = read("features/me/AccountPage.tsx");
     expect(account).toContain('label={t("deleteOrg.card.title")}');
     expect(account).toContain('router.push("/settings/delete")');
+    expect(account).toContain('router.push("/me/password")');
     expect(account).not.toContain("labelLines={2}\n          chevron");
+  });
+
+  test("adding a password and every way out of account or workspace deletion stay in the app", () => {
+    const password = read("features/me/PasswordPage.tsx");
+    expect(password).toContain("api.account.addPassword(password)");
+    expect(password).toContain("errorCode(e) === REAUTH_SIGN_IN");
+    expect(password).toContain("<SignInAgain state={signInAgain} />");
+    const deleteOrg = read("features/settings/DeleteWorkspaceScreen.tsx");
+    expect(deleteOrg).not.toContain("openWebPath");
+    expect(deleteOrg).toContain('router.push("/me/password")');
+    expect(deleteOrg).toContain("useOrgMaybe()");
+    const deleteAccount = read("features/me/DeleteAccountScreen.tsx");
+    expect(deleteAccount).not.toContain("openWebPath");
+    expect(deleteAccount).not.toContain("useOrg()");
+    expect(deleteAccount).toContain('router.push("/me/password")');
+    expect(deleteAccount).toContain("/settings/delete?orgId=");
+    expect(deleteAccount).toContain("<PasswordPage");
+    expect(deleteAccount).toContain("<DeleteWorkspaceScreen");
   });
 });
 
