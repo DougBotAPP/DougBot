@@ -876,6 +876,9 @@ describe("the agent's AI", () => {
     expect(screen).toContain("modelSections(rows).map(");
     expect(screen).toContain("<GroupedHeader>{providerLabel(s.maker)}</GroupedHeader>");
     expect(screen).toContain('hint: { name: t("common.about", { label: r.label }), text: r.note }');
+    // The effort right under the model checked, never floating at the foot; none where the model's name says it.
+    expect(screen).toContain("{r.checked && fixed && !modelSetsEffort(view.brain, r.value) ? (");
+    expect(screen).not.toContain("EffortDock");
     const route = await Bun.file(new URL("../../app/(app)/agent-model/[id].tsx", import.meta.url).pathname).text();
     expect(route).toContain("<AgentModelScreen agentId={id");
   });

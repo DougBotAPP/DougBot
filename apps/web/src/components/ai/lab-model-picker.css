@@ -138,7 +138,7 @@ html[data-theme="light"] .ac-menu.ac-popover.mpl {
   margin-top: auto;
 }
 
-/* The panel: the AI's name and its use, the search, the models in groups, the effort at the foot. */
+/* The panel: the AI's name and its use, the search, the models in groups, the effort under the chosen one. */
 .mpl__panel {
   flex: 1;
   min-width: 0;
@@ -266,9 +266,33 @@ html[data-theme="light"] .ac-menu.ac-popover.mpl {
   color: var(--muted);
   font-size: var(--text-sm);
 }
-.mpl__foot--effort {
-  display: block;
-  padding: var(--space-3) var(--space-4) var(--space-2);
+/* The chosen model and its effort on one plate, 12 corner: the row on top, the effort under it, open only on the
+   row that runs (its slider's glow has room in the plate's padding). */
+.mpl__chosen {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--mpl-hover);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+  scroll-margin-block: var(--space-2);
+}
+.mpl__chosen > .mpl__model:hover:not(:disabled) {
+  background: transparent;
+}
+.mpl__effort {
+  padding: 0 var(--space-3) var(--space-2);
+  animation: mpl-effort-in 0.22s ease-out;
+}
+@keyframes mpl-effort-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mpl__effort {
+    animation: none;
+  }
 }
 
 /* The team's right hand (ADR 0137 §11): with no plan of the person's, the panel says what goes here and offers to
