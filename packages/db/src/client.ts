@@ -159,6 +159,10 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "cli_session" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "cli_access" text NOT NULL DEFAULT 'full'`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "cli_session_default" boolean`,
+  // docs/adr/doug-0109-cheap-models-lab-path.md: a cheap API model run as OpenCode on the agent's computer.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "lab_from" jsonb`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "lab_optout" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "lab_path" text`,
   // The sidebar's tools an admin took out of a workspace (`organization_settings.hidden_tools`).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "hidden_tools" text[] NOT NULL DEFAULT '{}'::text[]`,
   // The Doug team made here (`organization_settings.doug_team`, docs/adr/doug-0030-time-doug.md).
@@ -753,6 +757,22 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "portal_cards_org_client" ON "portal_cards" ("org_id", "client", "order")`,
+  `CREATE TABLE IF NOT EXISTS "portal_card_archives" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "card_id" text NOT NULL,
+    "client" text NOT NULL,
+    "title" text NOT NULL DEFAULT '',
+    "type" text NOT NULL DEFAULT 'image',
+    "item" text,
+    "task" text,
+    "files" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "snapshot" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "archived_by" text,
+    "archived_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "portal_card_archives_org_card" ON "portal_card_archives" ("org_id", "card_id")`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_archives_org_item" ON "portal_card_archives" ("org_id", "item")`,
   // Recoverable backup of card files: a card's files are never permanently dropped when removed, replaced or deleted.
   `CREATE TABLE IF NOT EXISTS "portal_card_file_backups" (
     "id" uuid PRIMARY KEY,

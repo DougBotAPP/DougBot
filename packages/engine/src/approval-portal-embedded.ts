@@ -10,6 +10,7 @@ import { portalWorkspaceOf } from "./approval-portal-clients";
 import { ConflictError } from "./errors";
 import { assertStorageRoom } from "./limits";
 import { enqueue } from "./outbox";
+import { archivePortalCard } from "./portal-attachments";
 import { backupCardFiles } from "./portal-card-backup";
 import { recordPostEvent } from "./portal-client-page";
 import { portalNotifyPostKey } from "./portal-notices";
@@ -480,6 +481,8 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
 
     deleteCard: async (id, by) => {
       const orgId = await org();
+      // Read before the transaction opens: `shelvesOf` takes its own connection.
+      const shelves = await shelvesOf(orgId);
       await db.transaction(async (tx) => {
         const [before] = await tx
           .select()
@@ -493,6 +496,14 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
             reason: "card_deleted",
             by,
           });
+        }
+        // A non-finance card's snapshot stays readable after it goes, so agents still open it and its files. Its own
+        // savepoint: a snapshot that can't be saved never keeps the card from being deleted.
+        if (before) {
+          const view = cardOf(before, shelves);
+          if (!view.finance) {
+            await tx.transaction((sp) => archivePortalCard(sp, orgId, view, by ?? null)).catch(() => {});
+          }
         }
         await tx.delete(portalCards).where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)));
       });

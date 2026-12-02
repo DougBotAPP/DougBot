@@ -41,6 +41,7 @@ import {
 import { ValidationError } from "./errors";
 import { postKey } from "./file-reader";
 import { can, getMembership, type Membership } from "./organizations";
+import { collectPortalCardAttachments, findArchivedPortalCard, formatAttachmentLines } from "./portal-attachments";
 import { safeDeleteCard } from "./portal-card-backup";
 import { cardDayRefusal } from "./portal-list-weeks";
 import { tellNewVersionUp } from "./portal-loop";
@@ -709,11 +710,26 @@ const actorOf = (ctx: ToolContext): ArtifactActor => ({
   runId: ctx.runId,
 });
 
-const itemLine = (item: PortalItem) =>
-  `- [${item.status}] ${item.type} "${item.title}" (item ${item.id})` +
+const cardFileRefs = (card: Pick<BoardCard, "files" | "review">) => {
+  const seen = new Set<string>();
+  const out: { id: string; name: string }[] = [];
+  for (const f of [...card.files, ...(card.review?.files ?? [])]) {
+    if (!f.id || seen.has(f.id)) continue;
+    seen.add(f.id);
+    out.push({ id: f.id, name: f.name || f.id });
+  }
+  return out;
+};
+
+const filesInline = (files: { id: string; name: string }[]) =>
+  files.length ? `, files: ${files.map((f) => `"${f.name}" (artifact ${f.id})`).join(", ")}` : "";
+
+const itemLine = (item: PortalItem, linked?: { cardId: string; files: { id: string; name: string }[] }) =>
+  `- [${item.status}] ${item.type} "${item.title}" (item ${item.id}${linked ? `, card ${linked.cardId}` : ""})` +
   (item.scheduledFor ? `, date ${item.scheduledFor}` : "") +
   (item.missing.length ? `, missing: ${item.missing.join(", ")}` : "") +
   (item.released ? ", already released for scheduling" : "") +
+  (linked ? filesInline(linked.files) : "") +
   // The post's address is read here, so no agent builds one or asks another for it.
   (item.link ? `, at the portal: ${item.link}` : "") +
   (portalColumnOf(item) === "adjusting" ? clientRequestText(item) : "");
@@ -765,31 +781,122 @@ const reviewsIn =
   async (cards) =>
     ctx.db ? cardReviews(ctx.db as Database, ctx.orgId, cards) : new Map();
 
-const cardLine = (card: BoardCard) =>
-  `- ${card.type} "${card.title}" (card ${card.id})` +
-  reviewNote(card.review) +
-  (card.date ? `, date ${card.date}` : "") +
-  (card.owner ? `, with ${card.owner}` : "") +
+const cardLine = (card: BoardCard) => {
   // Each file with its id: an agent opens it with read_artifact, whoever attached it (doug-0071).
-  (card.files.length ? `, files: ${card.files.map((f) => `"${f.name}" (artifact ${f.id})`).join(", ")}` : "") +
-  (card.note ? `\n  note: ${card.note}` : "");
+  const files = cardFileRefs(card);
+  return (
+    `- ${card.type} "${card.title}" (card ${card.id})` +
+    reviewNote(card.review) +
+    (card.date ? `, date ${card.date}` : "") +
+    (card.owner ? `, with ${card.owner}` : "") +
+    (files.length ? `, ${files.length} file(s)${filesInline(files)}` : "") +
+    (card.note ? `\n  note: ${card.note}` : "")
+  );
+};
+
+/**
+ * Reads one approval-portal card (by card id `c-…`/UUID or linked portal item id `up-…`), including sent, done,
+ * archived and deleted non-finance cards, with every attachment across the card, its reviews and its linked task.
+ */
+async function readPortalCard(portal: ApprovalPortal, ctx: ToolContext, ref: string): Promise<ToolOutput> {
+  const clean = ref.trim();
+  if (!clean) throw new ValidationError("give a portal card id or portal item id in `card`");
+  const [cards, items] = await Promise.all([
+    portal.cards().catch(() => [] as PortalCard[]),
+    portal.items().catch(() => [] as PortalItem[]),
+  ]);
+  const live = cards.find((c) => !c.finance && (c.id === clean || c.item === clean)) ?? null;
+  const archived = !live && ctx.db ? await findArchivedPortalCard(ctx.db as Database, ctx.orgId, clean) : null;
+  const card = live ?? archived?.card ?? null;
+  const itemId = card?.item ?? (items.some((i) => i.id === clean) ? clean : null);
+  const item = itemId
+    ? (items.find((i) => i.id === itemId && (!card?.client || i.client === card.client)) ?? null)
+    : null;
+  const extra = ctx.db
+    ? await collectPortalCardAttachments(ctx.db as Database, ctx.orgId, {
+        card,
+        cardId: card?.id ?? clean,
+        itemId: item?.id ?? itemId,
+        taskId: card?.task ?? null,
+      })
+    : {
+        attachments: (card?.files ?? []).map((f) => ({
+          id: f.id,
+          name: f.name || f.id,
+          contentType: null,
+          size: null,
+          deleted: false,
+          origins: ["card"],
+        })),
+        task: null,
+      };
+  if (!card && !item && extra.attachments.length === 0) {
+    return { content: `The approval portal refused: card "${clean}" not found.`, isError: true };
+  }
+  const stage = item
+    ? portalColumnOf(item)
+    : card?.done
+      ? "posted"
+      : archived
+        ? "archived/deleted"
+        : (card?.state ?? "unknown");
+  const title = card?.title || item?.title || clean;
+  const client = card?.client || item?.client || "unknown";
+  const type = card?.type || item?.type || "image";
+  const lines = [
+    `Card "${title}" (${type}, card ${card?.id ?? clean}, client ${client}, stage: ${stage}${archived ? ", archived/deleted" : ""})`,
+    item
+      ? `Portal item: ${item.id} [${item.status}]${item.link ? ` — ${item.link}` : ""}`
+      : card?.item
+        ? `Portal item: ${card.item}`
+        : "",
+    extra.task ? `Linked task: #${extra.task.number} [${extra.task.status}] (id ${extra.task.id})` : "",
+    card?.produceOn ? `Produce on: ${card.produceOn}` : "",
+    card?.date || item?.scheduledFor ? `Post date: ${item?.scheduledFor ?? card?.date}` : "",
+    card?.owner ? `Owner: ${card.owner}` : "",
+    card?.editor || item?.editor ? `Editor: ${item?.editor ?? card?.editor}` : "",
+    card?.caption || item?.caption ? `Caption:\n${card?.caption || item?.caption}` : "",
+    card?.description ? `Description:\n${card.description}` : "",
+    card?.note ? `Note: ${card.note}` : "",
+    card?.checklist.length
+      ? `Checklist:\n${card.checklist.map((c) => `- [${c.done ? "x" : " "}] ${c.text}`).join("\n")}`
+      : "",
+    card?.comments.length ? `Comments:\n${card.comments.map((c) => `- (${c.by}) ${c.text}`).join("\n")}` : "",
+    item?.lastNote?.text ? `Client's latest note: ${item.lastNote.text}` : "",
+    extra.attachments.length
+      ? `Attachments (${extra.attachments.length}):\n${formatAttachmentLines(extra.attachments).join("\n")}\nOpen any attachment with read_artifact(artifact_id) or download it to your computer with import_file(artifact_id).`
+      : "Attachments: none.",
+  ].filter(Boolean);
+  return {
+    content: untrustedBlock(`approval portal card, ${card?.id ?? clean}`, lines.join("\n")),
+    data: { outcome: stepOutcomeOf("posts_read", 1, { of: 1 }) },
+  };
+}
 
 function boardTool(portal: ApprovalPortal): ToolDefinition {
   return {
     name: PORTAL_BOARD_TOOL,
     description:
-      "The approval portal's board: what the team makes for each client and where each post is (to do, in production, waiting for the client's approval, adjustment asked by the client, approved, scheduled, posted). With no `client`: every client and its counts. With a `client`: that client's cards and posts, with ids, dates, what is missing, each post's address at the portal and the client's adjustment notes.",
+      "The approval portal's board: what the team makes for each client and where each post is (to do, in production, waiting for the client's approval, adjustment asked by the client, approved, scheduled, posted). With no `client` and no `card`: every client and its counts. With a `client`: that client's cards and posts, with ids, attached file artifact ids, dates, what is missing, each post's address at the portal and the client's adjustment notes. With `card` (a card id like `c-…` or a portal item id like `up-…`): opens that single card in full with all attachments (including sent, archived or deleted cards).",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
         client: { type: "string", maxLength: 64, description: "A client's id, as the overview lists it." },
+        card: {
+          type: "string",
+          maxLength: 80,
+          description:
+            "A portal card id (e.g. `c-…`) or portal item id (e.g. `up-…`) to read in full with all its attachments, including sent, archived or deleted cards.",
+        },
         posted: { type: "boolean", description: "Also list what was already posted (default false)." },
       },
       additionalProperties: false,
     },
     async execute(input, ctx) {
       try {
+        const cardRef = str(input.card).trim();
+        if (cardRef) return await readPortalCard(portal, ctx, cardRef);
         const client = str(input.client).trim();
         if (!client) {
           const clients = await portalOverview(portal, reviewsIn(ctx));
@@ -810,16 +917,26 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
               .join("\n"),
           };
         }
-        const board = await portalBoard(portal, client, reviewsIn(ctx));
+        const [board, allClientCards] = await Promise.all([
+          portalBoard(portal, client, reviewsIn(ctx)),
+          portal.cards(client).catch(() => [] as PortalCard[]),
+        ]);
+        const byItem = new Map<string, { cardId: string; files: { id: string; name: string }[] }>();
+        for (const c of allClientCards) {
+          if (c.item && !c.finance) {
+            byItem.set(c.item, { cardId: c.id, files: c.files });
+          }
+        }
+        const formatItem = (item: PortalItem) => itemLine(item, byItem.get(item.id));
         const section = (title: string, lines: string[]) => (lines.length ? `## ${title}\n${lines.join("\n")}` : "");
         const text = [
           section("To do", board.cards.todo.map(cardLine)),
           section("In production", board.cards.doing.map(cardLine)),
-          section("Waiting for the client's approval", board.items.approval.map(itemLine)),
-          section("Adjustment asked by the client", board.items.adjusting.map(itemLine)),
-          section("Approved by the client (to schedule)", board.items.approved.map(itemLine)),
-          section("Scheduled", board.items.scheduled.map(itemLine)),
-          input.posted === true ? section("Posted", board.items.posted.slice(0, 40).map(itemLine)) : "",
+          section("Waiting for the client's approval", board.items.approval.map(formatItem)),
+          section("Adjustment asked by the client", board.items.adjusting.map(formatItem)),
+          section("Approved by the client (to schedule)", board.items.approved.map(formatItem)),
+          section("Scheduled", board.items.scheduled.map(formatItem)),
+          input.posted === true ? section("Posted", board.items.posted.slice(0, 40).map(formatItem)) : "",
         ]
           .filter(Boolean)
           .join("\n\n");
@@ -993,12 +1110,12 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
   return {
     name: PORTAL_CARD_TOOL,
     description:
-      "Create, change or delete a card of the approval portal's board: a post the team still has to make (`todo`) or is making (`doing`). A card isn't at the portal yet: `send_for_approval` sends it. `action` `create` needs `client` and `title`; `update` and `delete` need `card`. To move a card, `update` it with another `list` (it goes last there) and or a `position` in its list (1 is first); `state` moves it between to do and in production.",
+      "Read, create, change or delete a card of the approval portal's board: a post the team still has to make (`todo`) or is making (`doing`). A card isn't at the portal yet: `send_for_approval` sends it. `action` `create` needs `client` and `title`; `read`, `update` and `delete` need `card` (`read` also opens sent, archived or deleted cards with all attachments). To move a card, `update` it with another `list` (it goes last there) and or a `position` in its list (1 is first); `state` moves it between to do and in production.",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
-        action: { enum: ["create", "update", "delete"] },
+        action: { enum: ["create", "update", "delete", "read"] },
         client: { type: "string", maxLength: 64 },
         card: { type: "string", maxLength: 40 },
         title: { type: "string", maxLength: 120 },
@@ -1052,6 +1169,10 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
     },
     async execute(input, ctx) {
       try {
+        if (input.action === "read") {
+          if (!str(input.card).trim()) throw new ValidationError("read needs `card`");
+          return await readPortalCard(portal, ctx, str(input.card));
+        }
         const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
         const fields = {
           ...(input.title !== undefined ? { title: str(input.title) } : {}),
@@ -1482,7 +1603,7 @@ const workLine = (card: PlanCard, labels: Map<string, string>) =>
   (card.produceOn ? `, to make on ${card.produceOn}` : "") +
   (card.postOn ? `, goes out ${card.postOn}` : "") +
   (card.labels.length ? `, labels: ${card.labels.map((id) => labels.get(id) ?? id).join(", ")}` : "") +
-  (card.files.length ? `, files: ${card.files.map((f) => `"${f.name}" (artifact ${f.id})`).join(", ")}` : "") +
+  filesInline(cardFileRefs(card)) +
   (card.link ? `, at the portal: ${card.link}` : "") +
   (card.description ? `\n  brief: ${card.description.slice(0, 1500)}` : "") +
   (card.checklist.length
@@ -1494,18 +1615,26 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
   return {
     name: PORTAL_WORK_TOOL,
     description:
-      "What a person of the workspace has to make at the approval portal's board: the cards they are on that aren't out yet, late ones first, then today's, then what comes next, each with its brief, checklist, files and links. `member` is the person's name; with none, the person behind this conversation. With a `client`, that client's whole strategic schedule instead (lists, cards, stages). Use it to tell someone their day, or to answer a question about a task.",
+      "What a person of the workspace has to make at the approval portal's board: the cards they are on that aren't out yet, late ones first, then today's, then what comes next, each with its brief, checklist, files and links. `member` is the person's name; with none, the person behind this conversation. With a `client`, that client's whole strategic schedule instead (lists, cards, stages). With `card` (a card id like `c-…` or portal item id like `up-…`), opens that single card in full with all its attachments (including sent, archived or deleted cards). Use it to tell someone their day, or to answer a question about a task.",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
         member: { type: "string", maxLength: 120 },
         client: { type: "string", maxLength: 64 },
+        card: {
+          type: "string",
+          maxLength: 80,
+          description:
+            "A portal card id (e.g. `c-…`) or portal item id (e.g. `up-…`) to read in full with all its attachments, including sent, archived or deleted cards.",
+        },
       },
       additionalProperties: false,
     },
     async execute(input, ctx) {
       try {
+        const cardRef = str(input.card).trim();
+        if (cardRef) return await readPortalCard(portal, ctx, cardRef);
         const names = new Map((await portal.labels()).map((label) => [label.id, label.name]));
         if (str(input.client)) {
           const plan = await portalPlan(portal, str(input.client), reviewsIn(ctx));

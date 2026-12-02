@@ -99,6 +99,7 @@ import {
   serverLending,
   setCliSessionDefault,
   setDougTeamTexts,
+  setLabPathServerDefault,
   setMessageLinkBase,
   setPlatformCapDefault,
   setPortalCardFiles,
@@ -182,6 +183,8 @@ export function applyBootSwitches(config: Config) {
   setWorkspaceComputers(config.MACHINE_PROVISIONING !== "off");
   // New agents as CLI sessions, where the server's flag says so and their workspace doesn't refuse it (doug-0068).
   setCliSessionDefault(config.CLI_SESSION_DEFAULT === "on");
+  // Where a workspace that hasn't chosen runs its cheap API models as OpenCode on the agent's computer (doug-0109).
+  setLabPathServerDefault(config.LAB_PATH_DEFAULT);
 }
 
 /**
@@ -195,7 +198,8 @@ const PORTAL_CARD_FILES_MS = 30_000;
 
 /**
  * The Drive files the approval portal's cards carry, for its own workspace only (ADR 9001 §18), read from the portal
- * at most every `PORTAL_CARD_FILES_MS` (a bridge's is a call over the network).
+ * at most every `PORTAL_CARD_FILES_MS` (a bridge's is a call over the network). A client's finance cards carry none:
+ * what agents read of the portal never includes it (ADR 9001 §21), whatever portal this is given.
  */
 export function portalCardFilesOf(portal: ApprovalPortal | null) {
   if (!portal) return null;
@@ -203,7 +207,9 @@ export function portalCardFilesOf(portal: ApprovalPortal | null) {
   return async (db: Database, orgId: string): Promise<ReadonlySet<string>> => {
     if (!(await portalHere(db, orgId))) return new Set();
     if (!kept || Date.now() - kept.at > PORTAL_CARD_FILES_MS) {
-      const files = portal.cards().then((cards) => new Set(cards.flatMap((card) => card.files.map((f) => f.id))));
+      const files = portal
+        .cards()
+        .then((cards) => new Set(cards.flatMap((card) => (card.finance ? [] : card.files.map((f) => f.id)))));
       kept = { at: Date.now(), files };
       // A failed read isn't kept: the next file asks again.
       files.catch(() => {

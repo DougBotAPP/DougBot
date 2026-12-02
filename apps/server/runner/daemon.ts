@@ -108,6 +108,7 @@ import {
   writeConfig,
 } from "./config";
 import { type ConnectionOutcome, type Dial, RunnerConnection } from "./connection";
+import { runnerContained } from "./contained";
 import { DesktopManager } from "./desktop";
 import { DesktopSessions, type DesktopUser, runnerUser, systemDesktopUser } from "./desktop-session";
 import { EgressObservation, probeEgress } from "./egress";
@@ -975,14 +976,18 @@ export class RunnerDaemon implements RequestObserver {
   /**
    * Restart into the new version at a stopping point (ADR doug-0005): new turns are refused with `restarting` (the
    * server asks again a few seconds later, quietly), and once nothing runs here (no turn, command or file work; the
-   * background tasks go on through a restart) it stops with `restartDue`, for its service to start the new version.
+   * background tasks go on through a restart, but in a box they end with it, so they are waited for too) it stops
+   * with `restartDue`, for its service to start the new version.
    * After `maxMs` it restarts anyway: a turn still running then resumes on the new runner from its session.
    */
   async restartWhenIdle(maxMs = RESTART_IDLE_MAX_MS) {
     if (this.restartAskedAt !== null || this.stopped) return;
     const since = this.now();
     this.restartAskedAt = since;
-    const running = () => [...this.jobs.values()].filter((j) => !j.background).length;
+    // The background tasks go on through a restart, except in a box, which ends with the runner and takes them along.
+    const running = () =>
+      [...this.jobs.values()].filter((j) => !j.background).length +
+      (runnerContained() ? (this.session?.tasks.runningTasks().length ?? 0) : 0);
     // A request that started just before is in the jobs once the event chain got to it.
     await this.chain.catch(() => undefined);
     this.opts.log(`restart asked: new turns wait, ${running()} running here finish first`);
