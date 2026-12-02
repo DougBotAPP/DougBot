@@ -29,6 +29,7 @@ import {
   PORTAL_WHEN,
   personPortalReader,
   portalAgentWork,
+  portalAuthorOf,
   portalBelongsTo,
   portalBoard,
   portalClientLogoFile,
@@ -65,6 +66,8 @@ import {
   syncPortalTaskForItem,
   syncPortalTasks,
   TEAM_APPROVAL_NOTE,
+  teamNoteFile,
+  teamPostHistory,
   USER_LOCALES,
   upsertPortalClient,
   withoutFinance,
@@ -73,6 +76,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, errorResponse } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
+import { contentDisposition } from "../portal-public";
 import {
   type AppDeps,
   type AppEnv,
@@ -161,6 +165,42 @@ const Item = z
     link: z.string(),
   })
   .openapi("PortalItem");
+const PostNote = z
+  .object({
+    id: z.string(),
+    version: z.number().int(),
+    kind: z.enum(["approve", "adjust"]).nullable(),
+    by: z.string().nullable(),
+    at: z.string(),
+    atSeconds: z.number().nullable(),
+    page: z.number().int().nullable(),
+    x: z.number().nullable(),
+    y: z.number().nullable(),
+    text: z
+      .string()
+      .openapi({ description: "Outside text: the client's words, a voice note's transcription included." }),
+    voice: z
+      .object({
+        seconds: z.number(),
+        wave: z.array(z.number()),
+        transcription: z.enum(["pending", "done", "failed"]),
+      })
+      .nullable(),
+    attachments: z.array(z.object({ id: z.string(), name: z.string(), contentType: z.string(), size: z.number() })),
+    links: z.array(z.string()),
+  })
+  .openapi("PortalPostNote");
+const PostEvent = z
+  .object({
+    id: z.string(),
+    kind: z.enum(["sent", "seen", "adjust_requested", "new_version", "approved", "scheduled", "published"]),
+    version: z.number().int(),
+    by: z.string().nullable(),
+    text: z.string().nullable(),
+    auto: z.boolean().openapi({ description: "A change the client marked and never sent, sent by itself." }),
+    at: z.string(),
+  })
+  .openapi("PortalPostEvent");
 const CardFile = z.object({ id: z.uuid(), name: z.string().max(200) });
 const Card = z
   .object({
@@ -731,6 +771,8 @@ export function portalRoutes(deps: AppDeps) {
         return await (async () => {
           const job = await sendForApproval(portal, personPortalReader(artifacts, user.id, orgId, portalVideoCopies), {
             ...input,
+            // The agent that made the art holds the post when the person names nobody (doug-0105 §1).
+            editor: input.editor || (await portalAuthorOf(db, orgId, input.artifactIds)) || undefined,
             key: input.key ? `${orgId}:${input.key}` : undefined,
             by: user.id,
           });
@@ -774,6 +816,54 @@ export function portalRoutes(deps: AppDeps) {
       }
     },
   );
+
+  // Everything the client said on a post and its history, for the team (docs/adr/doug-0105-client-portal-loop.md §4):
+  // each version's points with words, voice notes, prints and links. The installation's own portal only; a bridge's
+  // posts are not kept here, so they read as none.
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/history",
+      tags,
+      security,
+      summary: "What the client said on a post and what happened to it, oldest first",
+      request: { params: OrgParams.extend({ client: ClientId, itemId: ItemId }) },
+      responses: {
+        200: json(z.object({ notes: z.array(PostNote), events: z.array(PostEvent) })),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, client, itemId } = c.req.valid("param");
+      await requirePermission(db, c.get("user").id, orgId, "read");
+      const history = await teamPostHistory(db, orgId, client, itemId);
+      if (!history) return apiError(c, 404, "portal.no_history", "This post has no history here");
+      return c.json(history, 200);
+    },
+  );
+
+  // A voice note (`voice`) or a print the client sent with a note, played or opened by the team. Its own type, never a
+  // page: `sandbox` and `nosniff`, as the thumbnails.
+  app.get("/organizations/:orgId/portal/notes/:noteId/files/:fileId", async (c) => {
+    const orgId = c.req.param("orgId");
+    await requirePermission(db, c.get("user").id, orgId, "read");
+    const fileId = c.req.param("fileId");
+    if (fileId !== "voice" && !z.uuid().safeParse(fileId).success) {
+      return apiError(c, 404, "portal.no_file", "No such file");
+    }
+    const file = await teamNoteFile({ db, blobs: adapters.platformBlobs }, orgId, c.req.param("noteId"), fileId);
+    if (!file) return apiError(c, 404, "portal.no_file", "No such file");
+    return new Response(file.body as Uint8Array<ArrayBuffer>, {
+      headers: {
+        "content-type": file.contentType,
+        "content-length": String(file.body.length),
+        "content-disposition": contentDisposition(file.name),
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "sandbox",
+        "cache-control": "private, max-age=3600",
+      },
+    });
+  });
 
   // A post's thumbnail for the apps' lists (Decisões' rows): its cover, first picture or video's first frame as a small
   // WebP (`portalItemThumbnail`), for the workspace's members as every portal read; its Review files read as their

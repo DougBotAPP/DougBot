@@ -8,6 +8,7 @@ import { recordAudit } from "./audit";
 import { rangePart } from "./byte-range";
 import { portalClientToken, sha256 } from "./crypto";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { recordPostEvent } from "./portal-client-page";
 import { fireRoutineEvent } from "./routines";
 
 const { portalClientLinks, portalClients, portalPostFiles, portalPostNotes, portalPosts } = schema;
@@ -374,6 +375,7 @@ export async function portalClientOfToken(db: Database, token: string, secret: s
       client: portalClients.client,
       name: portalClients.name,
       logo: portalClients.logo,
+      handle: portalClients.handle,
       contacts: portalClients.contacts,
     })
     .from(portalClientLinks)
@@ -632,6 +634,14 @@ export async function clientDecision(
       text,
       by: (input.by ?? null)?.slice(0, 120) || null,
       kind: input.decision,
+    });
+    await recordPostEvent(tx, {
+      orgId: clientRow.orgId,
+      postId: post.id,
+      client: clientRow.client,
+      kind: input.decision === "approve" ? "approved" : "adjust_requested",
+      version: turned.version,
+      by: input.by ?? null,
     });
   });
   // The workspace's watch (`portalTasksTick`) sees the change and carries it on: the card's task follows, whoever has

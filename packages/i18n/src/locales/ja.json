@@ -22334,6 +22334,30 @@
     "files_other": "{{count}} 件のファイル",
     "next": "次回：{{when}}",
     "clientAsked": "クライアントからの依頼",
+    "history": {
+      "open": "依頼と履歴",
+      "version": "バージョン {{n}}",
+      "empty": "この投稿にはまだ何も起きていません",
+      "failed": "履歴を開けませんでした",
+      "retry": "もう一度試す",
+      "whole": "投稿全体",
+      "video": "動画の {{at}}",
+      "slide": "スライド {{n}}",
+      "slideAt": "スライド {{n}}、指定した位置",
+      "approvedNote": "メモ付きで承認",
+      "voicePending": "音声を文字起こし中",
+      "voiceFailed": "文字起こしのない音声",
+      "auto": "自動で送信：クライアントが印をつけたまま送信を押しませんでした",
+      "events": {
+        "sent": "承認依頼を送信",
+        "seen": "クライアントが確認",
+        "adjust_requested": "修正を依頼",
+        "new_version": "新しいバージョンを送信",
+        "approved": "承認済み",
+        "scheduled": "予約済み",
+        "published": "公開済み"
+      }
+    },
     "empty": {
       "clients": "ポータルにまだクライアントがいません",
       "clientsText": "ポータルにクライアントができると、ここに表示されます。",

@@ -129,6 +129,64 @@ describe("the portal's tools", () => {
     expect((await board?.execute({ client: "zeta" }, ctx()))?.content).toBe("Nothing open for zeta.");
   });
 
+  test("a post in adjustment lists every point the client asked: where, its words, its prints and links", async () => {
+    const note = (over: Partial<NonNullable<PortalItem["clientNotes"]>[number]>) => ({
+      id: "00000000-0000-4000-8000-000000000001",
+      version: 2,
+      atSeconds: null,
+      page: null,
+      x: null,
+      y: null,
+      text: "",
+      files: [],
+      by: "Juliana",
+      at: null,
+      kind: "adjust" as const,
+      ...over,
+    });
+    const portal = createFakeApprovalPortal({
+      items: [
+        item({
+          id: "up-7",
+          status: "adjust_requested",
+          type: "carousel",
+          version: 2,
+          lastNote: { at: null, by: "Juliana", text: "only the last" },
+          clientNotes: [
+            note({ version: 1, text: "an old request, already done" }),
+            note({ page: 1, x: 0.3, y: 0.42, text: "Título maior" }),
+            note({
+              id: "00000000-0000-4000-8000-000000000002",
+              page: 3,
+              text: "Troca essa foto pela da prensa",
+              voice: true,
+              attachments: [{ id: "00000000-0000-4000-8000-0000000000f1", name: "ref.png", contentType: "image/png" }],
+              links: ["https://example.com/ref"],
+            }),
+            note({ kind: "approve", text: "not a change" }),
+          ],
+        }),
+        item({
+          id: "up-8",
+          status: "adjusting",
+          type: "reel",
+          clientNotes: [note({ version: 1, atSeconds: 16.4, text: "Corta aqui" })],
+        }),
+      ],
+    });
+    const [board] = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());
+    const text = (await board?.execute({ client: "acme" }, ctx()))?.content ?? "";
+    expect(text).toContain("the client asked (every point, do them all):");
+    expect(text).toContain('1. slide 1, at 30% across and 42% down: "Título maior"');
+    expect(text).toContain(
+      '2. slide 3: (said aloud) "Troca essa foto pela da prensa"; attached: "ref.png" (note 00000000-0000-4000-8000-000000000002, file 00000000-0000-4000-8000-0000000000f1); links: https://example.com/ref',
+    );
+    expect(text).toContain('1. at 0:16 of the video: "Corta aqui"');
+    expect(text).not.toContain("an old request");
+    expect(text).not.toContain("not a change");
+    expect(text).not.toContain("only the last");
+  });
+
   test("a portal that says no is a tool error in its own words, never a crash", async () => {
     const portal = createFakeApprovalPortal();
     const [board] = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());

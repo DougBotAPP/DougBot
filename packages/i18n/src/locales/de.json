@@ -23006,6 +23006,30 @@
     "files_other": "{{count}} Dateien",
     "next": "Nächster: {{when}}",
     "clientAsked": "Der Kunde wünscht",
+    "history": {
+      "open": "Anfrage und Verlauf",
+      "version": "Version {{n}}",
+      "empty": "Bei diesem Beitrag ist noch nichts passiert",
+      "failed": "Der Verlauf konnte nicht geöffnet werden",
+      "retry": "Erneut versuchen",
+      "whole": "Der ganze Beitrag",
+      "video": "Bei {{at}} im Video",
+      "slide": "Folie {{n}}",
+      "slideAt": "Folie {{n}}, eine markierte Stelle",
+      "approvedNote": "Mit einer Notiz freigegeben",
+      "voicePending": "Sprachnachricht wird transkribiert",
+      "voiceFailed": "Sprachnachricht ohne Transkription",
+      "auto": "Von selbst gesendet: Der Kunde hat sie markiert und nie auf Senden gedrückt",
+      "events": {
+        "sent": "Zur Freigabe gesendet",
+        "seen": "Vom Kunden gesehen",
+        "adjust_requested": "Änderung angefragt",
+        "new_version": "Neue Version gesendet",
+        "approved": "Freigegeben",
+        "scheduled": "Geplant",
+        "published": "Veröffentlicht"
+      }
+    },
     "empty": {
       "clients": "Noch keine Kunden im Portal",
       "clientsText": "Ein Kunde erscheint hier, sobald das Portal einen hat.",

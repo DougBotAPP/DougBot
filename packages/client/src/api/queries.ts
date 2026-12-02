@@ -8962,6 +8962,24 @@ export const usePortalPipeline = (orgId: string, enabled = true) => {
 };
 
 /**
+ * What the client said on a post and its history (docs/adr/doug-0105-client-portal-loop.md §4), read when the team
+ * opens it. Under the portal's key, so a new request or version reads it again.
+ */
+export const usePortalHistory = (orgId: string, client: string, itemId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.portalHistory(orgId, client, itemId),
+    queryFn: () => {
+      const portal = portalOf(api);
+      return portal.history ? portal.history(orgId, client, itemId) : { notes: [], events: [] };
+    },
+    enabled,
+    retry: false,
+    meta: { quiet: true },
+  });
+};
+
+/**
  * Approved posts nobody scheduled yet (ADR 9001, addendum 2026-11-17): Home's "Waiting on you" lists them with
  * "Schedule". Under the portal's key, so a schedule from anywhere reads it again.
  */

@@ -23611,6 +23611,30 @@
     "files_other": "{{count}} archivos",
     "next": "Próximo: {{when}}",
     "clientAsked": "El cliente pidió",
+    "history": {
+      "open": "Pedido e historial",
+      "version": "Versión {{n}}",
+      "empty": "Todavía no pasó nada en esta publicación",
+      "failed": "No se pudo abrir el historial",
+      "retry": "Intentar de nuevo",
+      "whole": "La publicación entera",
+      "video": "En el {{at}} del video",
+      "slide": "Diapositiva {{n}}",
+      "slideAt": "Diapositiva {{n}}, un punto marcado",
+      "approvedNote": "Aprobó con una nota",
+      "voicePending": "Transcribiendo el audio",
+      "voiceFailed": "Audio sin transcripción",
+      "auto": "Se envió sola: el cliente la marcó y no pulsó Enviar",
+      "events": {
+        "sent": "Enviada para aprobación",
+        "seen": "Vista por el cliente",
+        "adjust_requested": "Cambio pedido",
+        "new_version": "Nueva versión enviada",
+        "approved": "Aprobada",
+        "scheduled": "Programada",
+        "published": "Publicada"
+      }
+    },
     "empty": {
       "clients": "Aún no hay clientes en el portal",
       "clientsText": "Un cliente aparece aquí en cuanto el portal tenga uno.",

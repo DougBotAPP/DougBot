@@ -271,6 +271,7 @@ export const RESET_ERASES = [
   "live_voice_rooms",
   "media_generations",
   "phone_calls",
+  "portal_post_events",
   "portal_post_notes",
   "portal_post_files",
   "portal_posts",

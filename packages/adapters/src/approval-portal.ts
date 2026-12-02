@@ -163,6 +163,14 @@ export interface PortalClientNote {
   files: string[];
   by: string | null;
   at: string | null;
+  /** `adjust` (a change asked) or `approve` (an approval's note); absent on a bridge from before. */
+  kind?: "approve" | "adjust" | null;
+  /** The words came from a voice note (docs/adr/doug-0105-client-portal-loop.md §4). */
+  voice?: boolean;
+  /** Prints and files the client attached on this server's own portal: `portal_client_file` opens each. */
+  attachments?: { id: string; name: string; contentType: string }[];
+  /** Links the client gave as references. */
+  links?: string[];
 }
 
 export interface PortalCheck {

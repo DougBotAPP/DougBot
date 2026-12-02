@@ -22935,6 +22935,30 @@
     "files_other": "{{count}} dosya",
     "next": "Sıradaki: {{when}}",
     "clientAsked": "Müşterinin isteği",
+    "history": {
+      "open": "Talep ve geçmiş",
+      "version": "Sürüm {{n}}",
+      "empty": "Bu gönderide henüz bir şey olmadı",
+      "failed": "Geçmiş açılamadı",
+      "retry": "Tekrar dene",
+      "whole": "Gönderinin tamamı",
+      "video": "Videonun {{at}} anında",
+      "slide": "Slayt {{n}}",
+      "slideAt": "Slayt {{n}}, işaretli bir nokta",
+      "approvedNote": "Bir notla onayladı",
+      "voicePending": "Sesli mesaj yazıya dökülüyor",
+      "voiceFailed": "Yazıya dökülmemiş sesli mesaj",
+      "auto": "Kendiliğinden gitti: müşteri işaretledi ama Gönder'e basmadı",
+      "events": {
+        "sent": "Onaya gönderildi",
+        "seen": "Müşteri gördü",
+        "adjust_requested": "Değişiklik istendi",
+        "new_version": "Yeni sürüm gönderildi",
+        "approved": "Onaylandı",
+        "scheduled": "Planlandı",
+        "published": "Yayınlandı"
+      }
+    },
     "empty": {
       "clients": "Portalda henüz müşteri yok",
       "clientsText": "Portalda bir müşteri olduğunda burada görünür.",

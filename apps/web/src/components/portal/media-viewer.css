@@ -1,5 +1,5 @@
 /*
- * In-place modal viewer for portal media attachments (shared between CardDetailDialog and ClientPortalPage).
+ * In-place modal viewer for portal media attachments (the card dialog's).
  * Uses the kit's tokens for all spacing and radii so it stays consistent in dark, light and narrow viewports.
  */
 .portal-viewer__body {

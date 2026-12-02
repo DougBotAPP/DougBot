@@ -268,6 +268,7 @@ import type {
   PortalOverview,
   PortalPipeline,
   PortalPlan,
+  PortalPostHistory,
   PortalTaskRef,
   Proposal,
   ReactionCount,
@@ -2267,6 +2268,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       mine: (orgId) => request<PortalMine>(`${org(orgId)}/portal/mine`),
       pipeline: (orgId) => request<PortalPipeline>(`${org(orgId)}/portal/pipeline`),
       pictureUrl: (orgId, fileId) => `${base}${org(orgId)}/portal/pictures/${enc(fileId)}`,
+      history: (orgId, client, itemId) =>
+        request<PortalPostHistory>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}/history`),
+      noteFileUrl: (orgId, noteId, fileId) => `${base}${org(orgId)}/portal/notes/${enc(noteId)}/files/${enc(fileId)}`,
       toSchedule: (orgId) => request<{ items: PortalItem[] }>(`${org(orgId)}/portal/to-schedule`),
       tasks: async (orgId) => (await request<{ tasks: PortalTaskRef[] }>(`${org(orgId)}/portal/tasks`)).tasks,
       createList: async (orgId, client, name, kind, week) =>

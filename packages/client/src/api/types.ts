@@ -9501,6 +9501,42 @@ export interface PortalItem {
   link: string;
 }
 
+/** One thing the client said on a post (docs/adr/doug-0105-client-portal-loop.md §4). Its words are outside text. */
+export interface PortalPostNote {
+  id: string;
+  version: number;
+  kind: "approve" | "adjust" | null;
+  by: string | null;
+  at: string;
+  /** A second of the video, or a slide (from 1) and a spot (0 to 1); all null for the whole post. */
+  atSeconds: number | null;
+  page: number | null;
+  x: number | null;
+  y: number | null;
+  /** The client's words, a voice note's transcription included. */
+  text: string;
+  voice: { seconds: number; wave: number[]; transcription: "pending" | "done" | "failed" } | null;
+  attachments: { id: string; name: string; contentType: string; size: number }[];
+  links: string[];
+}
+
+/** A line of a post's history. `by` is the client's contact for what the client did, null for the team. */
+export interface PortalPostEvent {
+  id: string;
+  kind: "sent" | "seen" | "adjust_requested" | "new_version" | "approved" | "scheduled" | "published";
+  version: number;
+  by: string | null;
+  text: string | null;
+  /** A change the client marked and never sent, sent by itself after 20 minutes. */
+  auto: boolean;
+  at: string;
+}
+
+export interface PortalPostHistory {
+  notes: PortalPostNote[];
+  events: PortalPostEvent[];
+}
+
 /** A Drive file that goes up with a card. */
 export interface PortalCardFile {
   id: string;

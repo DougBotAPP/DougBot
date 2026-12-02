@@ -24140,6 +24140,33 @@ export const en = {
     next: "Next: {{when}}",
     /** Before the client's own words on a post they sent back. */
     clientAsked: "The client asked",
+    /** A post's request and history for the team: the client's points on each version and what happened to it. */
+    history: {
+      open: "Request and history",
+      version: "Version {{n}}",
+      empty: "Nothing happened on this post yet",
+      failed: "Couldn't open the history",
+      retry: "Try again",
+      whole: "The whole post",
+      /** {{at}} is minutes and seconds, as 0:12. */
+      video: "At {{at}} of the video",
+      slide: "Slide {{n}}",
+      slideAt: "Slide {{n}}, a marked spot",
+      approvedNote: "Approved with a note",
+      voicePending: "Transcribing the voice note",
+      voiceFailed: "Voice note without a transcription",
+      /** The client marked points and never pressed Send: they went by themselves 20 minutes later. */
+      auto: "Went by itself: the client marked it and never pressed Send",
+      events: {
+        sent: "Sent for approval",
+        seen: "Seen by the client",
+        adjust_requested: "Change asked",
+        new_version: "New version sent",
+        approved: "Approved",
+        scheduled: "Scheduled",
+        published: "Published",
+      },
+    },
     empty: {
       clients: "No clients at the portal yet",
       clientsText: "A client shows here once the portal has one.",

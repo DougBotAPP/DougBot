@@ -22436,6 +22436,30 @@
     "files_other": "{{count}} file",
     "next": "Berikutnya: {{when}}",
     "clientAsked": "Klien meminta",
+    "history": {
+      "open": "Permintaan dan riwayat",
+      "version": "Versi {{n}}",
+      "empty": "Belum ada yang terjadi pada postingan ini",
+      "failed": "Riwayat tidak bisa dibuka",
+      "retry": "Coba lagi",
+      "whole": "Seluruh postingan",
+      "video": "Di {{at}} video",
+      "slide": "Slide {{n}}",
+      "slideAt": "Slide {{n}}, titik yang ditandai",
+      "approvedNote": "Disetujui dengan catatan",
+      "voicePending": "Menyalin pesan suara",
+      "voiceFailed": "Pesan suara tanpa transkripsi",
+      "auto": "Terkirim sendiri: klien menandainya dan tidak menekan Kirim",
+      "events": {
+        "sent": "Dikirim untuk persetujuan",
+        "seen": "Dilihat klien",
+        "adjust_requested": "Perubahan diminta",
+        "new_version": "Versi baru dikirim",
+        "approved": "Disetujui",
+        "scheduled": "Dijadwalkan",
+        "published": "Diterbitkan"
+      }
+    },
     "empty": {
       "clients": "Belum ada klien di portal",
       "clientsText": "Klien akan muncul di sini begitu portal punya satu.",

@@ -14,10 +14,11 @@ import {
   type PortalState,
   type PortalStatus,
   type PortalType,
+  type PubSub,
   type VideoCopies,
 } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gte, isNull, lte, or, schema } from "@dougbot/db";
-import { listPortalClients, upsertPortalClient } from "./approval-portal-clients";
+import { and, type Database, desc, eq, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
+import { getPortalClient, listPortalClients, upsertPortalClient } from "./approval-portal-clients";
 import {
   cardStage,
   labelIdsByName,
@@ -30,13 +31,20 @@ import {
 } from "./approval-portal-plan";
 import { type CardReview, cardReviews } from "./approval-portal-reviews";
 import { portalHere, syncPortalTaskForItem } from "./approval-portal-tasks";
-import { type ArtifactActor, type ArtifactDeps, artifactFile, storedFileOfArtifact } from "./artifacts";
+import {
+  type ArtifactActor,
+  type ArtifactDeps,
+  artifactFile,
+  createFileArtifact,
+  storedFileOfArtifact,
+} from "./artifacts";
 import { ValidationError } from "./errors";
 import { postKey } from "./file-reader";
 import { can, getMembership, type Membership } from "./organizations";
 import { collectPortalCardAttachments, findArchivedPortalCard, formatAttachmentLines } from "./portal-attachments";
 import { safeDeleteCard } from "./portal-card-backup";
 import { cardDayRefusal } from "./portal-list-weeks";
+import { tellNewVersionUp } from "./portal-loop";
 import { isPortalVideoName, unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
 import { personBehindCall } from "./requester";
 import { reviewGate, reviewGateRefusal } from "./review-gate";
@@ -240,6 +248,41 @@ async function uploadPortalFile(portal: ApprovalPortal, file: PortalReadFile): P
   if (opened instanceof Uint8Array) return portal.upload(file.name, opened);
   if (portal.uploadStream) return portal.uploadStream(file.name, opened, file.size);
   return portal.upload(file.name, new Uint8Array(await new Response(opened).arrayBuffer()));
+}
+
+/**
+ * Who made a post's files (docs/adr/doug-0105-client-portal-loop.md §1): the handle of the agent that made the first
+ * of them, in the post's order. A send that names no editor takes it, so the post's task goes to the agent that made
+ * the art and a change the client asks for reaches it at once, whoever sent the post (the agent that talks to the
+ * client, a person). Null when no file was made by an agent of the workspace.
+ */
+export async function portalAuthorOf(db: Database, orgId: string, artifactIds: readonly string[]) {
+  const ids = artifactIds.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (ids.length === 0) return null;
+  const made = await db
+    .select({ id: schema.artifacts.id, handle: schema.agents.handle })
+    .from(schema.artifacts)
+    .innerJoin(
+      schema.agents,
+      and(
+        eq(schema.agents.orgId, orgId),
+        sql`${schema.agents.id}::text = ${schema.artifacts.createdById}`,
+        isNull(schema.agents.archivedAt),
+      ),
+    )
+    .where(
+      and(
+        eq(schema.artifacts.orgId, orgId),
+        eq(schema.artifacts.createdByType, "agent"),
+        inArray(schema.artifacts.id, ids),
+      ),
+    );
+  const byId = new Map(made.map((m) => [m.id, m.handle]));
+  for (const id of ids) {
+    const handle = byId.get(id);
+    if (handle) return handle;
+  }
+  return null;
 }
 
 /**
@@ -641,6 +684,8 @@ export interface PortalToolDeps {
   clients?: { publicUrl: string; secret: string };
   /** Polling window for `settled()` (tests shorten this; production keeps 20 s / 1 s). */
   settle?: { waitMs?: number; pollMs?: number };
+  /** Live events: the private line an agent writes once it put a client's change up (doug-0105 §3). */
+  pubsub?: PubSub;
 }
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
@@ -687,7 +732,41 @@ const itemLine = (item: PortalItem, linked?: { cardId: string; files: { id: stri
   (linked ? filesInline(linked.files) : "") +
   // The post's address is read here, so no agent builds one or asks another for it.
   (item.link ? `, at the portal: ${item.link}` : "") +
-  (item.lastNote?.text && portalColumnOf(item) === "adjusting" ? `\n  client's note: ${item.lastNote.text}` : "");
+  (portalColumnOf(item) === "adjusting" ? clientRequestText(item) : "");
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+
+/**
+ * Everything the client asked on a post in adjustment (docs/adr/doug-0105-client-portal-loop.md §2): each point they
+ * marked, where (a slide and a spot, or a second of the video), its words (a voice note's transcription), its prints
+ * (`portal_client_file` makes each a Drive file) and links. A bridge with no notes says the last one.
+ */
+function clientRequestText(item: PortalItem) {
+  const asked = (item.clientNotes ?? []).filter((n) => n.kind !== "approve" && n.version === item.version);
+  if (asked.length === 0) return item.lastNote?.text ? `\n  client's note: ${item.lastNote.text}` : "";
+  const lines = asked.map((n, i) => {
+    const where =
+      n.atSeconds !== null
+        ? `at ${clock(n.atSeconds)} of the video`
+        : n.page !== null
+          ? `slide ${n.page}${n.x !== null && n.y !== null ? `, at ${Math.round(n.x * 100)}% across and ${Math.round(n.y * 100)}% down` : ""}`
+          : "the whole post";
+    const said = n.text
+      ? n.voice
+        ? ` (said aloud) "${n.text}"`
+        : ` "${n.text}"`
+      : n.voice
+        ? " (a voice note nobody could transcribe)"
+        : "";
+    const files = (n.attachments ?? []).map((a) => `"${a.name}" (note ${n.id}, file ${a.id})`);
+    return (
+      `  ${i + 1}. ${where}:${said}` +
+      (files.length ? `; attached: ${files.join(", ")}` : "") +
+      (n.links?.length ? `; links: ${n.links.join(", ")}` : "")
+    );
+  });
+  return `\n  the client asked (every point, do them all):\n${lines.join("\n")}`;
+}
 /** What the team decided in Review, as an agent reads it beside a card not sent yet. */
 const REVIEW_WORDS: Record<CardReview["status"], string> = {
   in_review: "in the team's Review, waiting for a decision",
@@ -1275,7 +1354,11 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
             coverArtifactId: str(input.cover_artifact_id) || undefined,
             title: str(input.title) || undefined,
             caption: str(input.caption) || undefined,
-            editor: str(input.editor) || undefined,
+            // The agent that made the art holds the post when the send names nobody (doug-0105 §1).
+            editor:
+              str(input.editor) ||
+              (await portalAuthorOf(ctx.db as Database, ctx.orgId, (input.artifact_ids as string[]) ?? [])) ||
+              undefined,
             card: str(input.card) || undefined,
             // One call sends once, however many times it is retried.
             key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
@@ -1376,14 +1459,133 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
             client: str(input.client),
             itemId: str(input.item),
           }).catch(() => {});
+          // The person hears it in private, in one line, without asking (doug-0105 §3): the change is done and back
+          // with the client.
+          await tellVersionUp(ctx, deps, {
+            client: str(input.client),
+            item: str(input.item),
+            title: done.title ?? "",
+            link: done.link ?? null,
+            note: str(input.note) || null,
+            by,
+          }).catch(() => {});
         }
         return {
           content:
             (done.state === "done"
-              ? `The new version of "${done.title ?? ""}" is at the portal, with the client to approve.`
+              ? `The new version of "${done.title ?? ""}" is at the portal, with the client to approve. Your person was told in private already: don't write them about it again.`
               : "The new version is going up; a video takes a few minutes to finish at the portal.") +
             (done.link ? ` Link: ${done.link}` : ""),
         };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
+/** The private line after a new version went up: the client's name and the post's version read here. */
+async function tellVersionUp(
+  ctx: ToolContext,
+  deps: PortalToolDeps,
+  up: { client: string; item: string; title: string; link: string | null; note: string | null; by: string },
+) {
+  const db = ctx.db as Database;
+  const client = await getPortalClient(db, ctx.orgId, up.client).catch(() => null);
+  const [post] = /^[0-9a-f-]{36}$/i.test(up.item)
+    ? await db
+        .select({ version: schema.portalPosts.version })
+        .from(schema.portalPosts)
+        .where(and(eq(schema.portalPosts.orgId, ctx.orgId), eq(schema.portalPosts.id, up.item)))
+    : [];
+  await tellNewVersionUp(
+    { db, pubsub: deps.pubsub },
+    {
+      orgId: ctx.orgId,
+      agentId: ctx.agentId,
+      runChannelId: ctx.channelId,
+      behind: up.by.startsWith("agent:") ? null : up.by,
+      clientName: client?.name ?? up.client,
+      title: up.title,
+      version: post?.version ?? null,
+      link: up.link,
+      note: up.note,
+    },
+  );
+}
+
+export const PORTAL_CLIENT_FILE_TOOL = "portal_client_file";
+
+/**
+ * A print or a file a client attached to a change they asked (docs/adr/doug-0105-client-portal-loop.md §2), made a
+ * Drive file of the run's own conversation so the agent opens it as any file (`read_artifact`, its computer). Once per
+ * file: the next call answers the same Drive file.
+ */
+function clientFileTool(deps: PortalToolDeps): ToolDefinition {
+  return {
+    name: PORTAL_CLIENT_FILE_TOOL,
+    description:
+      "Open a print or a file a client attached to a change they asked at the portal: `portal_board` lists each under the post, with its note and file ids. Answers a Drive file id you open like any other (`read_artifact`, or download it on your computer).",
+    scope: "",
+    inputSchema: {
+      type: "object",
+      properties: {
+        note: {
+          type: "string",
+          minLength: 36,
+          maxLength: 36,
+          description: "The note's id, as `portal_board` lists it.",
+        },
+        file: {
+          type: "string",
+          minLength: 36,
+          maxLength: 36,
+          description: "The file's id, as `portal_board` lists it.",
+        },
+      },
+      required: ["note", "file"],
+      additionalProperties: false,
+    },
+    describe: () => ({ title: "Open a file the client attached" }),
+    async execute(input, ctx) {
+      try {
+        const db = ctx.db as Database;
+        const [note] = await db
+          .select({ id: schema.portalPostNotes.id, attachments: schema.portalPostNotes.attachments })
+          .from(schema.portalPostNotes)
+          .where(
+            and(
+              eq(schema.portalPostNotes.orgId, ctx.orgId),
+              eq(schema.portalPostNotes.id, str(input.note)),
+              eq(schema.portalPostNotes.draft, false),
+            ),
+          );
+        const file = note?.attachments.find((a) => a.id === str(input.file));
+        if (!note || !file) return { content: "No such file on that note.", isError: true };
+        if (file.artifactId) return { content: `"${file.name}" is Drive file ${file.artifactId}.` };
+        const store = await deps.artifacts.blobs.forConfig(ctx.orgId, null);
+        const object = await store.get(file.key);
+        if (!object) return { content: `The file "${file.name}" is no longer kept.`, isError: true };
+        const made = await createFileArtifact(
+          deps.artifacts,
+          { type: "agent", agentId: ctx.agentId, channelId: ctx.channelId, runId: ctx.runId },
+          ctx.orgId,
+          {
+            title: file.name,
+            name: file.name,
+            contentType: file.contentType,
+            channelId: ctx.channelId,
+            note: "Attached by the client at the approval portal",
+            bytes: object.body,
+          },
+        );
+        await db
+          .update(schema.portalPostNotes)
+          .set({
+            attachments: note.attachments.map((a) => (a.id === file.id ? { ...a, artifactId: made.id } : a)),
+          })
+          .where(eq(schema.portalPostNotes.id, note.id));
+        return { content: `"${file.name}" is Drive file ${made.id}: open it with read_artifact.` };
       } catch (error) {
         return failed(error);
       }
@@ -1631,7 +1833,7 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
         sendTool(deps, portal),
         versionTool(deps, portal),
         // The clients of the installation's own portal, and their links: only where this server keeps one.
-        ...(deps.clients ? [clientsTool(deps)] : []),
+        ...(deps.clients ? [clientsTool(deps), clientFileTool(deps)] : []),
       ];
     },
   };
