@@ -22,7 +22,7 @@ const notice: ServerUpdateNotice = {
   latest: { version: "2026.11.27.1", commit: NEW, date: "2026-11-27T12:00:00.000Z" },
   notes: ["Chat: respostas mais rápidas", "Celular: Editar abre uma tela do app"],
   howTo: {
-    guideUrl: "https://github.com/DougBotAPP/dougbot/blob/main/SELF_HOSTING.md#updating",
+    guideUrl: "https://dougbot.app/docs/install-on-a-server#upgrades",
     command: "docker compose pull && docker compose up -d",
   },
 };

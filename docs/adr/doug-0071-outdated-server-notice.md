@@ -19,7 +19,7 @@ at all.
 **DougBot's own site says what is newest.** It runs the newest server, so `GET /api/server/latest` answers with what it
 runs itself: its version (`APP_VERSION`), commit (`DOUG_COMMIT`), date (`DOUG_BUILT_AT`, the commit's date, a new
 build argument beside `DOUG_COMMIT` that `deploy/publish-image.sh` passes), what changed since the asking server's
-commit (`?from=`, GitHub's compare, as doug-0063 lists it), and how to update: the guide (SELF_HOSTING.md, "Updating")
+commit (`?from=`, GitHub's compare, as doug-0063 lists it), and how to update: the guide (the public install page's "Upgrades" section, since the repository can be private)
 and the one command, `docker compose pull && docker compose up -d`. Only DougBot's own servers answer it
 (`isAgentesCloud`); every other server and a server whose image doesn't say its commit answer 404.
 
