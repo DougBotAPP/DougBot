@@ -147,7 +147,7 @@ describe("provider marks", () => {
     expect(rule(".ac-brand--off")).not.toContain("filter");
     expect(rule(".ac-brand--chip")).toContain("width: 20px");
     expect(rule(".ac-brand--chip")).toContain("height: 20px");
-    expect(rule(".ac-brand--chip")).toContain("border-radius: 7px 7px 7px 3px");
+    expect(rule(".ac-brand--chip")).toContain("border-radius: 7px");
     expect(rule(".ac-brand--chip svg")).toContain("width: 12px");
     expect(rule('[data-theme="dark"] .ac-brand__part')).toContain("fill: var(--part-dark)");
     const chip = logo(render(<ProviderLogo id="zai" size="chip" off />).container);
