@@ -14685,6 +14685,7 @@
       "portal_card": "承認ボードを更新",
       "send_for_approval": "承認に送る",
       "send_new_version": "新しいバージョンを送る",
+      "delete_portal_post": "ポータルから投稿を削除",
       "schedule_post": "投稿を予約",
       "git_clone": "リポジトリをクローン",
       "create_repository": "リポジトリを作成",

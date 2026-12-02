@@ -14679,6 +14679,7 @@
       "portal_card": "승인 보드 업데이트",
       "send_for_approval": "승인 요청 보내기",
       "send_new_version": "새 버전 보내기",
+      "delete_portal_post": "포털에서 게시물 삭제",
       "schedule_post": "게시물 예약",
       "git_clone": "저장소 클론",
       "create_repository": "저장소 생성",
