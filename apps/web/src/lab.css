@@ -144,6 +144,21 @@ html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
   )::before {
     content: none;
   }
+  /* The conversation beside a docked pane is a panel as the pane is: solid, drawn once behind its header and messages,
+     the header inside its top corners. */
+  html[data-shape="lab"]
+  .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))::before {
+    content: "";
+    border: 0;
+    border-radius: var(--lab-radius);
+    background: var(--lab-pane);
+    box-shadow: inset 0 0 0 1px var(--lab-hair);
+  }
+  html[data-shape="lab"]
+    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))
+    > .channel__header {
+    border-radius: var(--lab-radius) var(--lab-radius) 0 0;
+  }
   html[data-shape="lab"] [data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked),
   html[data-shape="lab"][data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked) {
     background: var(--lab-pane);
@@ -688,9 +703,10 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   font-weight: 550;
   line-height: 20px;
 }
-/* An agent's role beside its name: a small quiet tag that gives way first. */
+/* An agent's role beside its name: a small quiet tag that gives way first, all of it before the name loses a letter (at
+   100 to 1 the name still lost half a pixel of a long role's overflow, and "Kiara" read "Kia…"). */
 .lab-side__row-tag {
-  flex: 0 100 auto;
+  flex: 0 1000000 auto;
   min-width: 24px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1493,6 +1509,9 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
    stay production's. ── */
 @media (min-width: 761px) {
   html[data-shape="lab"] .settings__nav {
+    margin-top: 18px;
+    max-height: calc(100% - 18px);
+    box-sizing: border-box;
     padding: 12px;
     border-radius: 18px;
     background: var(--lab-raised);
@@ -1767,4 +1786,10 @@ html[data-shape="lab"] .agp {
 }
 html[data-shape="lab"] .agp--panel {
   --agp-bar: var(--lab-pane);
+}
+
+/* The profile's face is large and its bot smaller than its box: the presence dot by the bot, not past the box. */
+[data-theme] .lab-prof__head .ac-avatar--bot > .ac-avatar__badge {
+  right: 4%;
+  bottom: 4%;
 }

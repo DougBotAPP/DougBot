@@ -133,7 +133,7 @@ export function MembersPage({ embedded = false }: { embedded?: boolean } = {}) {
     <div className={`${embedded ? "settings__section" : "page"} members-page`}>
       <PageHeader
         level={embedded ? 2 : 1}
-        title={t(settingsSectionNameKey(org, "members"))}
+        title={<span className="settings__tabtitle">{t(settingsSectionNameKey(org, "members"))}</span>}
         meta={t(modeKey(org, "members.subtitle"), {
           count: people.length,
           people: people.length,

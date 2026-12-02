@@ -12,7 +12,7 @@
   box-sizing: border-box;
   background: var(--raised);
   box-shadow: 0 0 0 1px var(--line2);
-  border-radius: 16px 16px 16px 4px;
+  border-radius: 16px;
 }
 /* Its own room outside a message: in one, the conversation's rhythm sets it (`.ac-msg .ac-msg__body > *`). */
 :where(:not(.ac-msg__body)) > .rq {
@@ -296,7 +296,7 @@ html:not([data-pointer]) .rq__more:focus-visible {
   gap: 10px;
   margin-top: 8px;
   padding: 12px 14px;
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 12px;
   background: var(--sunken);
   box-shadow: inset 0 0 0 1px var(--line);
   font-size: 13px;
@@ -426,7 +426,7 @@ html:not([data-pointer]) .rq__more:focus-visible {
   box-sizing: border-box;
   padding: 9px 12px;
   border: 0;
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 12px;
   background: var(--card-well);
   box-shadow: var(--card-well-shadow);
   font: inherit;
@@ -933,7 +933,7 @@ html:not([data-pointer]) .rq__choice:focus-visible {
   min-width: 0;
   padding: 8px;
   border: 0;
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 12px;
   background: var(--card-well);
   box-shadow: var(--card-well-shadow);
   color: var(--ink);

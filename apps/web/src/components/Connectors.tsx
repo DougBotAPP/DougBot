@@ -358,23 +358,28 @@ export function ConnectorsSection({
         </p>
       )}
       <Card id="conn-sec" aria-labelledby="sec-conn">
-        <CardHeader
-          id="sec-conn"
-          icon="plug"
-          title={t("connectors.title")}
-          action={
-            // The empty state takes over this button: one way in, in the middle of the card.
-            mayAdd &&
-            !noneYet && (
-              <div className="bring-over__acts">
-                <BringOver orgId={org.id} allowed={admin || personal} size="sm" />
-                <Button size="sm" variant="primary" icon="plus" onClick={() => setAdding(true)}>
-                  {t("connectors.add")}
-                </Button>
-              </div>
-            )
-          }
-        />
+        {noneYet || !loaded ? (
+          // The tab and the page already say it: the empty state (and the list while it loads) is the whole card.
+          <h2 id="sec-conn" className="ac-visually-hidden">
+            {t("connectors.title")}
+          </h2>
+        ) : (
+          <CardHeader
+            id="sec-conn"
+            icon="plug"
+            title={t("connectors.title")}
+            action={
+              mayAdd && (
+                <div className="bring-over__acts">
+                  <BringOver orgId={org.id} allowed={admin || personal} size="sm" />
+                  <Button size="sm" variant="primary" icon="plus" onClick={() => setAdding(true)}>
+                    {t("connectors.add")}
+                  </Button>
+                </div>
+              )
+            }
+          />
+        )}
         {composio.data && nearComposioLimit(composio.data) && (
           <p className="small muted">{composioUsageText(t, i18n.language, composio.data)}</p>
         )}

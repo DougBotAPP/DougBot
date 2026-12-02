@@ -85,7 +85,7 @@
   align-items: flex-start;
   gap: 8px;
   padding: 8px 10px;
-  border-radius: 11px 11px 11px 3px;
+  border-radius: 11px;
   background: var(--card-well, var(--sunken));
   box-shadow: var(--card-well-shadow, none);
   font-size: 13.5px;
@@ -126,7 +126,7 @@
   flex-direction: column;
   gap: 4px;
   padding: 12px 14px;
-  border-radius: 14px 14px 14px 4px;
+  border-radius: 14px;
   background: var(--card-well, var(--sunken));
   box-shadow: var(--card-well-shadow, none);
 }
