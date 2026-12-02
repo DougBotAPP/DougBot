@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ClientPortalPage } from "@/pages/ClientPortalPage";
-import "@/pages/portal-client.css";
 
 /**
  * The client's own page of the installation's approval portal (docs/adr/doug-0031-embedded-approval-portal.md): no
