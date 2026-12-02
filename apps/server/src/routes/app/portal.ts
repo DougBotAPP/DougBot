@@ -15,12 +15,14 @@ import {
   can,
   cancelPortalTask,
   cardReviews,
+  fileRefOf,
   getMembership,
   getPortalClient,
   listPortalClients,
   makeClientLink,
   memberPortalPicture,
   myPortalWork,
+  NotFoundError,
   PORTAL_BOARD_MODES,
   PORTAL_COLUMNS,
   PORTAL_SEND_FILES,
@@ -363,6 +365,24 @@ export function portalRoutes(deps: AppDeps) {
   };
 
   /**
+   * The files a card carries open for every member and agent of the workspace, wherever they were made
+   * (docs/adr/doug-0106-team-work-files.md), so a person puts on a card only a file they read themselves: one out of
+   * their reach is refused as a file that isn't there. The card's own files, already open to the team, stay as they are.
+   */
+  const requireReadableFiles = async (
+    orgId: string,
+    userId: string,
+    files: readonly { id: string }[] | undefined,
+    already: readonly { id: string }[] = [],
+  ) => {
+    const have = new Set(already.map((f) => f.id));
+    for (const file of files ?? []) {
+      if (have.has(file.id)) continue;
+      if (!(await fileRefOf(db, userId, orgId, file.id))) throw new NotFoundError("File not found");
+    }
+  };
+
+  /**
    * After a person changed a card: its task follows at once instead of at the worker's next pass, and an agent the
    * person just put first on it starts on the task (ADR 9001 §11). Never fails the change: the worker's pass repairs.
    */
@@ -586,6 +606,7 @@ export function portalRoutes(deps: AppDeps) {
       if (!portal) return portalOff(c);
       try {
         return await (async () => {
+          await requireReadableFiles(orgId, user.id, input.files);
           const card = await portal.createCard(client, input, user.id);
           await inStep(orgId, user.id, card.id, null, card.members[0] ?? null);
           return c.json({ card }, 200);
@@ -615,7 +636,9 @@ export function portalRoutes(deps: AppDeps) {
       try {
         return await (async () => {
           const patch = c.req.valid("json");
-          const before = patch.members ? (await portal.cards()).find((card) => card.id === cardId) : undefined;
+          const before =
+            patch.members || patch.files ? (await portal.cards()).find((card) => card.id === cardId) : undefined;
+          await requireReadableFiles(orgId, user.id, patch.files, before?.files);
           const card = await portal.updateCard(cardId, patch, user.id);
           await inStep(orgId, user.id, card.id, before?.members[0] ?? null, card.members[0] ?? null);
           return c.json({ card }, 200);

@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { createFakeApprovalPortal, type PortalItem } from "@dougbot/adapters";
 import { and, eq, schema, sql } from "@dougbot/db";
 import { portalAgentWork, portalTaskWaitsBehind, startPortalAgent } from "@dougbot/engine";
+import { portalCardFilesOf } from "../src/start";
 import {
   type Browser,
   browser,
@@ -883,4 +884,108 @@ test("an outside portal that doesn't keep a list's week: the week is refused in 
   const renamed = await api(`/portal/lists/${made.list.id}`, { method: "PATCH", json: { name: "Semana 1b" } });
   expect(renamed.status).toBe(200);
   expect(((await renamed.json()) as { list: { name: string } }).list.name).toBe("Semana 1b");
+});
+
+// A card's files open for every member and agent of the workspace (docs/adr/doug-0106-team-work-files.md), so what a
+// card may carry, and what agents read of the portal, is kept narrow.
+
+test("a card carries only files its person reads: one out of reach is refused, their own goes on", async () => {
+  const portal = createFakeApprovalPortal();
+  const { api, owner, orgId, base } = await start(portal);
+  const member = await joinByInvitation(t, owner, orgId, "ana@example.com");
+  const uploadAs = async (b: Browser, name: string, channelId?: string) => {
+    const form = new FormData();
+    form.set("file", new File([new TextEncoder().encode(name)], name, { type: "text/plain" }));
+    if (channelId) form.set("channelId", channelId);
+    const res = await t.app.request(`${base}/artifacts/files`, {
+      method: "POST",
+      headers: { cookie: b.cookie(), origin: ORIGIN },
+      body: form,
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { id: string }).id;
+  };
+  // The owner's private channel: the member isn't in it, so the file there is out of the member's reach.
+  const closed = (await (await api("/channels", { json: { name: "diretoria", visibility: "private" } })).json()) as {
+    id: string;
+  };
+  const secret = await uploadAs(owner, "orcamento.txt", closed.id);
+  const mine = await uploadAs(member, "minha-arte.txt");
+  const asMember = (path: string, init?: Parameters<Browser>[1]) => member(`${base}${path}`, init);
+
+  // Made with a file out of reach: refused as a file that isn't there, and no card is made.
+  const refused = await asMember("/portal/cards", {
+    json: { client: "acme", title: "Post", files: [{ id: secret, name: "orcamento.txt" }] },
+  });
+  expect(refused.status).toBe(404);
+  expect(await portal.cards()).toEqual([]);
+
+  // The member's own file goes on, at the making and in a change.
+  const made = await asMember("/portal/cards", {
+    json: { client: "acme", title: "Post", files: [{ id: mine, name: "minha-arte.txt" }] },
+  });
+  expect(made.status).toBe(200);
+  const { card } = (await made.json()) as { card: { id: string } };
+  const more = await asMember(`/portal/cards/${card.id}`, {
+    method: "PATCH",
+    json: {
+      files: [
+        { id: mine, name: "minha-arte.txt" },
+        { id: secret, name: "orcamento.txt" },
+      ],
+    },
+  });
+  expect(more.status).toBe(404);
+  expect((await portal.cards()).find((c) => c.id === card.id)?.files.map((f) => f.id)).toEqual([mine]);
+
+  // The owner reads the file where it lives, so the owner may put it on a card; what is already on the card stays
+  // whatever the next change says of it (the card's own files open to the team already).
+  const byOwner = await api(`/portal/cards/${card.id}`, {
+    method: "PATCH",
+    json: {
+      files: [
+        { id: mine, name: "minha-arte.txt" },
+        { id: secret, name: "orcamento.txt" },
+      ],
+    },
+  });
+  expect(byOwner.status).toBe(200);
+  const stillThere = await asMember(`/portal/cards/${card.id}`, {
+    method: "PATCH",
+    json: {
+      files: [
+        { id: mine, name: "minha-arte.txt" },
+        { id: secret, name: "orcamento.txt" },
+      ],
+      note: "kept",
+    },
+  });
+  expect(stillThere.status).toBe(200);
+});
+
+test("what agents read of the portal's cards never holds a client's finance, nor another workspace's", async () => {
+  const portal = createFakeApprovalPortal();
+  const { api, orgId } = await start(portal);
+  const other = browser(t);
+  await signUp(other, "consig@example.com");
+  const { orgId: otherId } = await seedOrg(other);
+
+  const normal = "7b0f6e0e-0000-4000-8000-000000000001";
+  const invoice = "7b0f6e0e-0000-4000-8000-000000000002";
+  const financeList = await portal.createList("acme", "A cobrar", "finance");
+  // A card makes its task here, which settles whose the portal is.
+  expect((await api("/portal/cards", { json: { client: "acme", title: "Story" } })).status).toBe(200);
+  await portal.createCard("acme", { title: "Reel", files: [{ id: normal, name: "reel.mp4" }] });
+  await portal.createCard("acme", {
+    title: "Fatura",
+    list: financeList.id,
+    files: [{ id: invoice, name: "fatura.pdf" }],
+  });
+
+  const read = portalCardFilesOf(portal);
+  if (!read) throw new Error("no reader");
+  expect([...(await read(t.db, orgId))]).toEqual([normal]);
+  // The portal is one workspace's (ADR 9001 §18): the other one reads none of it.
+  expect([...(await read(t.db, otherId))]).toEqual([]);
+  expect(portalCardFilesOf(null)).toBeNull();
 });

@@ -479,6 +479,21 @@ export async function movableRun(db: Executor, run: RunLike): Promise<boolean> {
   return (await runAuthority(db, run)).kind === "person";
 }
 
+/**
+ * Whether a run answers in a task's own conversation (ADR 0145) for a person: everyone who sees the task reads that
+ * room as it goes, so the line before slow work (`say_now`, ADR 0207) goes there too
+ * (docs/adr/doug-0107-portal-task-starts-producing.md). It never makes the run long work: the task is the work, and
+ * `movableRun` stays false there.
+ */
+export async function inTaskRoom(db: Executor, run: RunLike): Promise<boolean> {
+  if (run.background) return false;
+  const channel = await getChannelCached(db as Database, run.orgId, run.channelId);
+  if (channel?.kind !== "task") return false;
+  const thread = replyThreadOf(run);
+  if (thread && (await missionOfThread(db, run.orgId, thread))) return false;
+  return (await runAuthority(db, run)).kind === "person";
+}
+
 export interface MoveInput {
   how: "agent" | "auto";
   title: string;

@@ -9,11 +9,13 @@ import {
   absorbToolData,
   addChannelMember,
   addRunStep,
+  askAgentToImplement,
   type Brain,
   bridgeToolsFor,
   buildRunContext,
   createAgent,
   createAgentRuns,
+  createIssue,
   createJobHandlers,
   createPassToolSource,
   createSayNowToolSource,
@@ -223,6 +225,14 @@ async function places() {
     brain: "model",
     mainSessionId: crypto.randomUUID(),
   });
+  // The conversation of a task the agent was asked to do (ADR 0145): its run, started by the person's line there.
+  const task = await createIssue(deps(), { type: "person", userId: f.owner.id }, f.org.id, {
+    title: "Relatório de outubro",
+    description: "Montar o relatório de outubro.",
+  });
+  const asked = await askAgentToImplement(deps(), f.owner.id, f.org.id, task.id, f.agent.id);
+  const [taskRun] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.issueId, task.id));
+  if (!taskRun || !asked.conversation) throw new Error("no run in the task's conversation");
   const working = await runOver(dm.id);
   const moved = await moveToBackground(deps(), working.id, {
     how: "agent",
@@ -238,6 +248,12 @@ async function places() {
     work: await runById(working.id),
     agentsDm: await runOver(agentsDm.id, { by: qa.id }),
     mission: await runOver(f.general.id, { threadId: missionRoot.id }),
+    task: await runById(taskRun.id),
+    // The same room, a run no person is behind: a colleague agent's request.
+    taskByAgent: await runOver(asked.conversation.channelId, {
+      by: qa.id,
+      threadId: asked.conversation.rootId,
+    }),
   };
 }
 
@@ -442,7 +458,32 @@ describe("the tool", () => {
       work: false,
       agentsDm: false,
       mission: false,
+      // A task's own conversation is read as it goes by everyone who sees the task: its agent says its first line there
+      // (docs/adr/doug-0107-portal-task-starts-producing.md), unless no person is behind the run.
+      task: true,
+      taskByAgent: false,
     });
+  });
+
+  test("in a task's own conversation the agent says what it starts with, there, as in a channel", async () => {
+    f = await setup({ sayNow: true });
+    const at = await places();
+    const room = at.task.channelId;
+    const line = "Comecei: baixando as fotos dos dois links, 6 lâminas.";
+    const result = await sayNow(at.task, line);
+    expect(result.isError).toBeFalsy();
+    const said = await lines();
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatchObject({ channelId: room, authorType: "agent", authorAgentId: f.agent.id, body: line });
+    // In the thread the task's work runs in, written outside any run, and the run still owes its reply.
+    expect(said[0]?.threadId).toBe(at.task.threadRootId);
+    expect(said[0]?.agentRunId).toBeNull();
+    expect(answerOwed(await runById(at.task.id))).toBe(true);
+    // Once per run, as anywhere.
+    expect(await sayNow(at.task, "Já estou nas fotos.")).toMatchObject({
+      content: expect.stringContaining("Already told them"),
+    });
+    expect(await lines()).toHaveLength(1);
   });
 
   test("elsewhere it says why and posts nothing; a routine's run doesn't list it at all", async () => {
@@ -456,7 +497,7 @@ describe("the tool", () => {
     expect(await listed(at.routine)).toBe(false);
     // Nor for a mission task's call through the bridge, which has no run of its own.
     expect(await createSayNowToolSource({}).tools({ ...ctxOf(at.dm), runId: "" })).toEqual([]);
-    for (const run of [at.agentsDm, at.mission]) {
+    for (const run of [at.agentsDm, at.mission, at.taskByAgent]) {
       expect(await sayNow(run, LINE)).toMatchObject({
         isError: true,
         content: expect.stringContaining("Nobody reads this conversation as it goes"),

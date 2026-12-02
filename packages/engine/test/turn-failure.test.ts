@@ -116,6 +116,14 @@ describe("classifyTurnFailure", () => {
     expect(classifyTurnFailure(new BrainFailure("codex_failed", "Codex exited with code 1", false))).toBe(
       "provider_unavailable",
     );
+    // A model the computer's OpenCode can't run (a free one that was retired): the model isn't found there, before any
+    // work, so a backup can answer (docs/adr/doug-0109-cheap-models-lab-path.md).
+    expect(
+      classifyTurnFailure(
+        new BrainFailure("opencode_failed", "OpenCode here doesn't offer opencode/deepseek-v4.1-flash-free: x", false),
+      ),
+    ).toBe("model_not_found");
+    expect(classifyTurnFailure(new BrainFailure("opencode_failed", "OpenCode crashed oddly", false))).toBe("other");
 
     // Control/computer codes stay "other" so their dedicated handlers own them.
     expect(classifyTurnFailure(new BrainFailure("canceled", "canceled", false))).toBe("other");

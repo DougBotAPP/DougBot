@@ -595,6 +595,56 @@ export const isOpencodeFreeModel = (id: string) =>
   /^opencode\/[\w.-]+-free$/.test(id) || OPENCODE_FREE_MODELS.some((m) => m.id === id);
 
 /**
+ * A cheap model that thinks better as OpenCode's CLI session on the agent's computer than through the API
+ * (docs/adr/doug-0109-cheap-models-lab-path.md): the names the catalog, the aggregators and a workspace's own endpoint
+ * give it, and the free model OpenCode serves for it. Only models measured on that path are listed: a model joins by
+ * running the suite on it, never by its price.
+ */
+export interface LabModel {
+  /** What people call it. */
+  label: string;
+  /** Its names once the provider's prefix is off and `.` and `_` are `-` (`labModelName`). */
+  names: readonly RegExp[];
+  /** OpenCode's free variant, which its CLI runs with no key. */
+  free: string;
+}
+
+export const LAB_MODELS: readonly LabModel[] = [
+  {
+    label: "DeepSeek V4.1 Flash",
+    // `deepseek-flash` is the maker's own id for it; the others are the aggregators' (`opendesign:deepseek-v4.1-flash`,
+    // `commandcode:deepseek/deepseek-v4.1-flash`, OpenRouter's `deepseek/…`) and a workspace's endpoint's, which may
+    // end in its build (`deepseek-v4-1-flash-261017`). Its V4 Flash and V4 Pro are other models.
+    names: [/^deepseek-flash$/, /^deepseek-v4-1-flash(?:-eco)?(?:-\d{4,8})?$/],
+    free: "opencode/deepseek-v4.1-flash-free",
+  },
+];
+
+/** A model id with its provider's prefix off (`opendesign:`, `commandcode:deepseek/`, `custom:<id>:`) and `.` or `_` as `-`. */
+const labModelName = (model: string) =>
+  model
+    .trim()
+    .toLowerCase()
+    .replace(/^.*[:/]/, "")
+    .replace(/[._]/g, "-");
+
+/** The lab-path model an API model is, or null: not one measured there, "Automático", or a model nobody chose. */
+export function labModelOf(model: string | null | undefined): LabModel | null {
+  if (!model) return null;
+  const name = labModelName(model);
+  return LAB_MODELS.find((m) => m.names.some((n) => n.test(name))) ?? null;
+}
+
+/**
+ * Where a workspace lets its cheap API models run as OpenCode on the agent's computer: `off` (never), `free`
+ * (OpenCode's free models, which need no key and are served to OpenCode's CLI alone). Room for a paid route later
+ * without renaming what is stored.
+ */
+export const LAB_PATH_MODES = ["off", "free"] as const;
+export type LabPathMode = (typeof LAB_PATH_MODES)[number];
+export const isLabPathMode = (v: unknown): v is LabPathMode => LAB_PATH_MODES.includes(v as LabPathMode);
+
+/**
  * Grok Build's models (ADR 0142) where the agent's computer listed none (`grok models` asks xAI: none offline). What
  * the CLI lists comes first; with none chosen its own default runs.
  * ponytail: hand-copied list (grok-4.5 and grok-4.6 as Grok Build 1.0.34 listed them, grok-4.7 as OpenCode Go lists

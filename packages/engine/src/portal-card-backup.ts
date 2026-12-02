@@ -1,5 +1,6 @@
 import type { ApprovalPortal, PortalCard, PortalType } from "@dougbot/adapters";
 import { and, desc, type Executor, eq, inArray, schema } from "@dougbot/db";
+import { archivePortalCard } from "./portal-attachments";
 
 const { portalCardFileBackups } = schema;
 
@@ -214,7 +215,9 @@ export async function restoreCardFiles(
 
 /**
  * Deletes a card after backing up every file attached to it. Works for both the embedded portal and external bridges:
- * card files are always preserved in recoverable backup before deletion.
+ * card files are always preserved in recoverable backup before deletion. A non-finance card's snapshot is also kept
+ * (`archivePortalCard`), so agents can still open the card and read its files once it is gone; that is best effort and
+ * never keeps the card from being deleted.
  */
 export async function safeDeleteCard(
   db: Executor | null | undefined,
@@ -228,6 +231,7 @@ export async function safeDeleteCard(
     if (existing && existing.files.length > 0) {
       await backupCardFiles(db, orgId, { card: existing, files: existing.files, reason: "card_deleted", by });
     }
+    if (existing && !existing.finance) await archivePortalCard(db, orgId, existing, by ?? null).catch(() => {});
   }
   await portal.deleteCard(cardId, by);
 }

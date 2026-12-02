@@ -5,6 +5,7 @@ import { type AutoLine, autoLine, autoModelFor, autoProvider } from "./auto-mode
 import { brainOf } from "./brain-settings";
 import { brainAccountFor, chainStandIn, computerBrainUnavailable, NO_AI_CODES } from "./brains/select";
 import { BRAIN_PLAN_NAMES, type BrainKind, type ComputerBrainKind, isComputerBrain } from "./brains/types";
+import { labFallsBack } from "./cli-session/lab-fallback";
 import type { ModelGateway } from "./gateway";
 import type { MachineStatus } from "./machine-hub";
 import { TASK_OFFLINE_GRACE_MS } from "./machine-tasks";
@@ -92,7 +93,7 @@ export interface AiStatusDeps {
 }
 
 type AiAgent = Pick<Agent, "orgId" | "model" | "credentialId" | "brain" | "brainAccountId" | "machineId"> &
-  Partial<Pick<Agent, "builtin" | "ownerUserId" | "planForOthers" | "brainAccountPinned">>;
+  Partial<Pick<Agent, "builtin" | "ownerUserId" | "planForOthers" | "brainAccountPinned" | "labFrom">>;
 
 /** The run being checked: a mission's turn thinks with the mission's brain. */
 type AiRun = Pick<AgentRun, "id" | "orgId" | "agentId" | "threadRootId" | "triggerMessageId"> &
@@ -198,6 +199,20 @@ export async function agentAiState(
       ? null
       : computerBrainUnavailable(instead?.kind ?? kind, machineId, status, Date.now(), account);
   if (!unavailable) return READY;
+  // An agent on the lab path whose OpenCode can't think here is answered by its API model when that has a key
+  // (docs/adr/doug-0109-cheap-models-lab-path.md): the run starts, never `no_ai`.
+  if (
+    agent.labFrom &&
+    kind === "opencode" &&
+    labFallsBack(
+      { labFrom: agent.labFrom },
+      { code: unavailable.code },
+      { worked: false, again: false, computerGone: false },
+    ) &&
+    (await modelReady(deps, agent))
+  ) {
+    return READY;
+  }
   if (NO_AI_CODES.has(unavailable.code))
     return (
       (await standIn(unavailable.code)) ?? {
@@ -292,6 +307,7 @@ const agentFields = {
   builtin: schema.agents.builtin,
   planForOthers: schema.agents.planForOthers,
   ownerUserId: schema.agents.ownerUserId,
+  labFrom: schema.agents.labFrom,
 };
 
 const activeAgents = (db: Executor, orgId: string) =>

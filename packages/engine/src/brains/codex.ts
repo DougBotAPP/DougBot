@@ -386,8 +386,10 @@ export class CodexBrain implements Brain {
       yield { type: "error", code: account.code, message: account.message, retryable: true };
       return;
     }
-    // OpenCode with no account on a computer nobody connected: its free tier, never a key the computer holds.
-    const freeTier = this.kind === "opencode" && !turn.account && status.pairedByUserId === null;
+    // OpenCode with no account on a computer nobody connected, or an agent on the lab path: its free tier, never a key
+    // the computer holds.
+    const freeTier =
+      this.kind === "opencode" && !turn.account && (status.pairedByUserId === null || turn.freeTierOnly === true);
     if (freeTier && turn.model && !turn.model.startsWith("opencode/")) {
       yield {
         type: "error",
