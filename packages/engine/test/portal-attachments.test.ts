@@ -626,6 +626,68 @@ describe("portal card and task attachments readable by every team agent", () => 
     }
   });
 
+  test("a task opens its files for the team only where the whole workspace sees it: one tied to a private channel stays private, one in a public channel opens", async () => {
+    f = await setup();
+    const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
+    const clara = await addMember(f.db, f.org.id, "member", "Clara");
+    const rosa = await makeAgent("ROSA", "rosa");
+    const chess = await makeAgent("CHESS", "chess");
+    // Ronny's conversation with CHESS: Clara and ROSA are not in it.
+    const dm = await openPersonAgentDm(f.db, f.org.id, ronny.id, chess.id);
+    const person = { type: "person", userId: ronny.id } as const;
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const closed = await createChannel(f.db, ronny.id, f.org.id, { name: "reservado", visibility: "private" });
+    const open = await createChannel(f.db, ronny.id, f.org.id, { name: "aberto", visibility: "public" });
+    const inDm = (name: string) =>
+      createFileArtifact(f.artifactDeps, person, f.org.id, {
+        title: name,
+        name,
+        bytes: new TextEncoder().encode(name),
+        contentType: "text/plain",
+        channelId: dm.id,
+      });
+    const tiedToClosed = await createIssue(deps, person, f.org.id, { title: "No reservado", channelId: closed.id });
+    const tiedToOpen = await createIssue(deps, person, f.org.id, { title: "No aberto", channelId: open.id });
+    const attachedToClosed = await inDm("anexo-do-reservado.txt");
+    const attachedToOpen = await inDm("anexo-do-aberto.txt");
+    await updateIssue(deps, person, f.org.id, tiedToClosed.id, { addFiles: [attachedToClosed.id] });
+    await updateIssue(deps, person, f.org.id, tiedToOpen.id, { addFiles: [attachedToOpen.id] });
+    // What is made in each task's own conversation.
+    const inConversation = async (taskId: string, name: string) => {
+      const conversation = await openTaskConversation(f.db, person, f.org.id, taskId);
+      return createFileArtifact(f.artifactDeps, person, f.org.id, {
+        title: name,
+        name,
+        bytes: new TextEncoder().encode(name),
+        contentType: "text/plain",
+        channelId: conversation.channelId,
+        threadId: conversation.rootId,
+      });
+    };
+    const madeInClosed = await inConversation(tiedToClosed.id, "conversa-do-reservado.txt");
+    const madeInOpen = await inConversation(tiedToOpen.id, "conversa-do-aberto.txt");
+
+    const asClara = { type: "person", userId: clara.id } as const;
+    const asRosa = { type: "agent", agentId: rosa.id, channelId: f.general.id, runId: null } as const;
+    const reads = async (actor: typeof asClara | typeof asRosa, id: string) => {
+      try {
+        return (await getArtifact(f.artifactDeps, actor, f.org.id, id)).id === id;
+      } catch {
+        return false;
+      }
+    };
+    for (const actor of [asClara, asRosa]) {
+      expect(await reads(actor, attachedToOpen.id)).toBe(true);
+      expect(await reads(actor, madeInOpen.id)).toBe(true);
+      expect(await reads(actor, attachedToClosed.id)).toBe(false);
+      expect(await reads(actor, madeInClosed.id)).toBe(false);
+    }
+    // The Drive lists the same for the person.
+    const listed = (await listArtifacts(f.db, asClara, f.org.id, { limit: 200 })).map((a) => a.id);
+    expect(listed).toContain(attachedToOpen.id);
+    for (const hidden of [attachedToClosed.id, madeInClosed.id]) expect(listed).not.toContain(hidden);
+  });
+
   test("ROSA and CHESS download video attachments to their computer with import_file (live, deleted, and background runs)", async () => {
     f = await setup({ machines: true });
     const rosa = await makeAgent("ROSA", "rosa");

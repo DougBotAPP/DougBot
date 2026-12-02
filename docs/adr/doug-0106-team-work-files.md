@@ -55,5 +55,6 @@ members themselves read, and that reader took the portal whole, a client's finan
   database's own cards and every task open at once.
 - The right hand already read every file of its workspace (doug-0071 §1–2) and keeps doing so.
 - A change to who may read what is a change to this ADR. Tests: `packages/engine/test/portal-attachments.test.ts`
-  (agents, people, finance, private tasks, trashed files, deleted cards, `import_file`) and
+  (agents, people, finance, restricted tasks and tasks tied to a private channel, trashed files, deleted cards,
+  `import_file`) and
   `apps/server/test/portal.test.ts` (the card routes, the boot reader).
