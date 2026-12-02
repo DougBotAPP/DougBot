@@ -484,7 +484,7 @@ function PostScreen({
 
   const failed = (error: unknown) => {
     if (error instanceof PortalRequestError && error.code === "portal.version_changed") ctx.say(w.changed);
-    else ctx.say(error instanceof PortalRequestError && error.message ? error.message : w.failed);
+    else ctx.say((error instanceof PortalRequestError && w.refused[error.code]) || w.failed);
   };
   const approve = async () => {
     setBusy("approve");

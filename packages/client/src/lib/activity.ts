@@ -336,6 +336,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   portal_card: "usingPortal",
   portal_plan: "usingPortal",
   portal_work: "usingPortal",
+  portal_client_file: "usingPortal",
   send_for_approval: "sendingForApproval",
   send_new_version: "sendingForApproval",
   schedule_post: "schedulingPost",
