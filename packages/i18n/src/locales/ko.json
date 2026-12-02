@@ -2561,7 +2561,7 @@
     "searchWorkspace": "워크스페이스 검색",
     "summary_other": "멤버 {{people}}명 · 에이전트 {{agents}}명",
     "waiting": "내 확인 대기",
-    "portal": "포털",
+    "portal": "관리",
     "media": "미디어",
     "approvals": "승인 요청",
     "proposals": "개선 제안",
@@ -13283,7 +13283,7 @@
     "proposals": "제안",
     "tasks": "작업",
     "review": "검토",
-    "portal": "포털"
+    "portal": "관리"
   },
   "blocks": {
     "send": "보내기",
@@ -22268,7 +22268,7 @@
         "approved": "승인됨"
       }
     },
-    "title": "포털",
+    "title": "프로젝트 관리",
     "subtitle": "클라이언트가 승인하는 것을 클라이언트별로",
     "overview": "개요",
     "board": "보드",
@@ -24335,7 +24335,7 @@
       "add": "워크스페이스 추가 또는 다른 계정으로 로그인"
     },
     "header": {
-      "portal": "클라이언트 포털",
+      "portal": "관리",
       "plan": "일정",
       "search": "이 대화에서 검색",
       "materials": "자료",
@@ -24349,7 +24349,7 @@
       "group": "그룹에게 말하기"
     },
     "conversations": "대화",
-    "portal": "포털",
+    "portal": "관리",
     "decisions": "결정",
     "review": "검토",
     "tools": "도구",
@@ -24566,7 +24566,7 @@
         "changes": "변경",
         "working": "지금 팀",
         "agenda": "오늘 일정",
-        "portal": "포털",
+        "portal": "관리",
         "review": "검토",
         "deliveries": "이번 주 전달",
         "aiUsage": "AI 사용량",

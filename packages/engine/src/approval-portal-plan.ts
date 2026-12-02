@@ -293,7 +293,7 @@ export function planTool(portal: ApprovalPortal): ToolDefinition {
   return {
     name: PORTAL_PLAN_TOOL,
     description:
-      "Write a content strategy into a client's strategic schedule at the approval portal's board: lists (usually weeks, named as the team names them, e.g. \"Semana 16 a 20/11\") and the posts of each. Use it when a person asks you to put a strategy or a set of posts on the schedule. A list that already exists by that name gets the new posts; nothing is removed. `members` are people or agents of the workspace by name (the first is the one responsible: an agent there starts on it), `labels` the team's labels by name; `produce_on` is the day a person makes the post, `post_on` the day it goes out.",
+      "Write a content strategy into a client's schedule (Cronograma) in Gestão de projetos, the team's board: lists (usually weeks, named as the team names them, e.g. \"Semana 16 a 20/11\") and the posts of each. Use it when a person asks you to put a strategy or a set of posts on the schedule. A list that already exists by that name gets the new posts; nothing is removed. `members` are people or agents of the workspace by name (the first is the one responsible: an agent there starts on it), `labels` the team's labels by name; `produce_on` is the day a person makes the post, `post_on` the day it goes out.",
     scope: "",
     inputSchema: {
       type: "object",

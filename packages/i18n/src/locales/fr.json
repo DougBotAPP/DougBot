@@ -2681,7 +2681,7 @@
     "summary_many": "{{people}} membres · {{agents}} agents",
     "summary_other": "{{people}} membres · {{agents}} agents",
     "waiting": "Vous attend",
-    "portal": "Portail",
+    "portal": "Gestion",
     "media": "Médias",
     "approvals": "Demandes d'autorisation",
     "proposals": "Propositions d'amélioration",
@@ -14298,7 +14298,7 @@
     "proposals": "Propositions",
     "tasks": "Tâches",
     "review": "Relecture",
-    "portal": "Portail"
+    "portal": "Gestion"
   },
   "blocks": {
     "send": "Envoyer",
@@ -23692,7 +23692,7 @@
         "approved": "Approuvé"
       }
     },
-    "title": "Portail",
+    "title": "Gestion de projets",
     "subtitle": "Ce que vos clients approuvent, par client",
     "overview": "Vue d'ensemble",
     "board": "Tableau",
@@ -25839,7 +25839,7 @@
       "add": "Ajouter un espace de travail ou se connecter à un autre compte"
     },
     "header": {
-      "portal": "Portail client",
+      "portal": "Gestion",
       "plan": "Planning",
       "search": "Rechercher dans cette conversation",
       "materials": "Supports",
@@ -25853,7 +25853,7 @@
       "group": "Parler au groupe"
     },
     "conversations": "Conversations",
-    "portal": "Portail",
+    "portal": "Gestion",
     "decisions": "Décisions",
     "review": "Révision",
     "tools": "Outils",
@@ -26087,7 +26087,7 @@
         "changes": "Modifications",
         "working": "Équipe en ce moment",
         "agenda": "Agenda du jour",
-        "portal": "Portail",
+        "portal": "Gestion",
         "review": "Révision",
         "deliveries": "Livraisons de la semaine",
         "aiUsage": "Usage de l'IA",

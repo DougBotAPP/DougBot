@@ -6378,7 +6378,7 @@
     "value": "Waiting on you"
   },
   "shell.portal": {
-    "value": "Portal"
+    "value": "Management"
   },
   "shell.media": {
     "value": "Media"
@@ -33413,7 +33413,7 @@
     "value": "Review"
   },
   "sectorPills.portal": {
-    "value": "Portal"
+    "value": "Management"
   },
   "blocks.send": {
     "value": "Send"
@@ -36787,6 +36787,9 @@
   },
   "toolNames.label.send_new_version": {
     "value": "Send the new version"
+  },
+  "toolNames.label.delete_portal_post": {
+    "value": "Delete the post from the portal"
   },
   "toolNames.label.schedule_post": {
     "value": "Schedule post"
@@ -55675,7 +55678,7 @@
     "value": "Approved"
   },
   "portal.title": {
-    "value": "Portal"
+    "value": "Project management"
   },
   "portal.subtitle": {
     "value": "What your clients approve, by client"
@@ -60938,7 +60941,7 @@
     "value": "Add a workspace or sign in to another account"
   },
   "places.header.portal": {
-    "value": "Client portal"
+    "value": "Management"
   },
   "places.header.plan": {
     "value": "Schedule"
@@ -60968,7 +60971,7 @@
     "value": "Conversations"
   },
   "places.portal": {
-    "value": "Portal"
+    "value": "Management"
   },
   "places.decisions": {
     "value": "Decisions"
@@ -61574,7 +61577,7 @@
     "value": "Today's agenda"
   },
   "places.widgets.kind.portal": {
-    "value": "Portal"
+    "value": "Management"
   },
   "places.widgets.kind.review": {
     "value": "Review"

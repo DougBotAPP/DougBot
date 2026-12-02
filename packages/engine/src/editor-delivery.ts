@@ -915,7 +915,7 @@ export async function runEditorSend(
     deps,
     review,
     "assistant",
-    `«${review.title}» aprovado e pronto no portal. Quando sai é a equipe que decide: agende no Portal, com o dia e a hora.${link}`,
+    `«${review.title}» aprovado e pronto no portal. Quando sai é a equipe que decide: agende na Gestão de projetos, com o dia e a hora.${link}`,
     "delivered",
   );
   await syncTaskForReviewEvent(

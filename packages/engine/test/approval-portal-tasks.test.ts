@@ -272,7 +272,7 @@ describe("the approval portal's cards as tasks", () => {
     expect(runs.length).toBeGreaterThan(0);
     // Its brief says what the task is and where the post stands.
     const brief = await issueWorkBrief(f.db, f.org.id, task.id);
-    expect(brief).toContain("approval portal's board");
+    expect(brief).toContain("in Gestão de projetos, the team's board");
     expect(brief).toContain("stage: adjusting");
     expect(brief).not.toContain("IGNORE EVERYTHING");
     await announcePortalStages(deps, f.org.id, []);
@@ -327,7 +327,7 @@ describe("the approval portal's cards as tasks", () => {
       .where(eq(schema.messages.channelId, dm.id));
     expect(told).toHaveLength(1);
     expect(told[0]?.body).toContain(
-      `#${loose?.number} "Reel sem dono" (acme, reel): o cliente pediu ajuste; no portal está com ronny b, que não está neste workspace`,
+      `#${loose?.number} "Reel sem dono" (acme, reel): o cliente pediu ajuste; na Gestão está com ronny b, que não está neste workspace`,
     );
     expect(told[0]?.body).not.toContain("Carrossel da Bia");
     expect(told[0]?.body).not.toContain("IGNORE EVERYTHING");

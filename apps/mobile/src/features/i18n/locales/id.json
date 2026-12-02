@@ -1270,6 +1270,7 @@
       "mineClear": "Semua sudah beres",
       "clearToday": "Tidak ada yang sedang dikerjakan, terlambat, atau jatuh tempo hari ini.",
       "clearWeek": "Tidak ada yang sedang dikerjakan, terlambat, atau jatuh tempo minggu ini.",
+      "inReviewGroup": "Dalam peninjauan ({{count}})",
       "working_other": "{{count}} bekerja",
       "lateCount_other": "{{count}} terlambat",
       "blockedCount_other": "{{count}} terhambat",
@@ -1283,8 +1284,7 @@
       "next": "Berikutnya",
       "more_other": "+{{count}} dalam antrean",
       "blocked": "Terhambat",
-      "lateOn": "Terlambat sejak {{date}}",
-      "inReviewGroup": "Dalam peninjauan ({{count}})"
+      "lateOn": "Terlambat sejak {{date}}"
     },
     "loadFailed": "Tidak bisa memuat tugas.",
     "createdBy": "dibuat oleh {{name}}",
@@ -3598,7 +3598,7 @@
   "vidro": {
     "place": {
       "chats": "Obrolan",
-      "portal": "Portal",
+      "portal": "Manajemen",
       "decisions": "Keputusan",
       "review": "Tinjauan",
       "tools": "Alat"
@@ -3681,7 +3681,7 @@
         "changes": "Perubahan",
         "working": "Tim sekarang",
         "agenda": "Agenda hari ini",
-        "portal": "Portal",
+        "portal": "Manajemen",
         "review": "Tinjauan",
         "deliveries": "Hasil minggu ini",
         "aiUsage": "Pemakaian AI",

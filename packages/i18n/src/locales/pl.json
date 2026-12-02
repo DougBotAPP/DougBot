@@ -2741,7 +2741,7 @@
     "summary_many": "{{people}} członków · agenci: {{agents}}",
     "summary_other": "{{people}} członków · agenci: {{agents}}",
     "waiting": "Czeka na ciebie",
-    "portal": "Portal",
+    "portal": "Zarządzanie",
     "media": "Media",
     "approvals": "Prośby o zgodę",
     "proposals": "Propozycje ulepszeń",
@@ -14796,7 +14796,7 @@
     "proposals": "Propozycje",
     "tasks": "Zadania",
     "review": "Przegląd",
-    "portal": "Portal"
+    "portal": "Zarządzanie"
   },
   "blocks": {
     "send": "Wyślij",
@@ -24291,7 +24291,7 @@
         "approved": "Zaakceptowano"
       }
     },
-    "title": "Portal",
+    "title": "Zarządzanie projektami",
     "subtitle": "Co zatwierdzają twoi klienci, według klienta",
     "overview": "Przegląd",
     "board": "Tablica",
@@ -26479,7 +26479,7 @@
       "add": "Dodaj przestrzeń roboczą lub zaloguj się na inne konto"
     },
     "header": {
-      "portal": "Portal klienta",
+      "portal": "Zarządzanie",
       "plan": "Harmonogram",
       "search": "Szukaj w tej rozmowie",
       "materials": "Materiały",
@@ -26493,7 +26493,7 @@
       "group": "Napisz do grupy"
     },
     "conversations": "Rozmowy",
-    "portal": "Portal",
+    "portal": "Zarządzanie",
     "decisions": "Decyzje",
     "review": "Przegląd",
     "tools": "Narzędzia",
@@ -26743,7 +26743,7 @@
         "changes": "Zmiany",
         "working": "Zespół teraz",
         "agenda": "Dzisiejszy plan",
-        "portal": "Portal",
+        "portal": "Zarządzanie",
         "review": "Przegląd",
         "deliveries": "Dostawy w tym tygodniu",
         "aiUsage": "Użycie AI",

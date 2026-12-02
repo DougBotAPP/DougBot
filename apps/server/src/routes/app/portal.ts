@@ -20,11 +20,13 @@ import {
   getPortalClient,
   listPortalClients,
   makeClientLink,
+  makePortalBoard,
   memberPortalPicture,
   myPortalWork,
   NotFoundError,
   PORTAL_BOARD_MODES,
   PORTAL_COLUMNS,
+  PORTAL_MADE_AS,
   PORTAL_SEND_FILES,
   PORTAL_WHEN,
   personPortalReader,
@@ -534,6 +536,9 @@ export function portalRoutes(deps: AppDeps) {
                   description:
                     "`schedule`: the strategic schedule, by week and date. `production`: a board of the work's states, no dates (ADR 9001 §21).",
                 }),
+                madeAs: z.enum(PORTAL_MADE_AS).nullable().openapi({
+                  description: "What it was made as in Gestão de projetos; null: it came from the portal.",
+                }),
               }),
             ),
             hidden: z
@@ -553,9 +558,12 @@ export function portalRoutes(deps: AppDeps) {
       const portal = await portalFor(c);
       if (!portal) return portalOff(c);
       try {
-        const [summaries, naming] = await Promise.all([
-          portalOverview(portal, reviewsOf(orgId)),
-          portalClientNaming(db, orgId),
+        const [{ summaries, naming }, state] = await Promise.all([
+          portalClientNaming(db, orgId).then(async (naming) => ({
+            naming,
+            summaries: await portalOverview(portal, reviewsOf(orgId), naming.made.keys()),
+          })),
+          portal.state(),
         ]);
         return c.json(
           {
@@ -566,9 +574,10 @@ export function portalRoutes(deps: AppDeps) {
                 logo: summary.logo ? portalLogoPath(orgId, summary.client, summary.logo) : null,
                 name: naming.names.get(summary.client) ?? null,
                 mode: naming.modes.get(summary.client) ?? ("schedule" as const),
+                madeAs: naming.made.get(summary.client) ?? null,
               })),
             hidden: [...naming.hidden].sort().map((client) => ({ client, name: naming.names.get(client) ?? null })),
-            state: await portal.state(),
+            state,
           },
           200,
         );
@@ -1490,6 +1499,44 @@ export function portalRoutes(deps: AppDeps) {
       target: { type: "portal_client", id: client },
       details: { client, ...details },
     });
+
+  // A client or a project made in Gestão de projetos (docs/adr/doug-0111-project-management-name.md). Where the server
+  // keeps the portal itself, its side gets the client too, with its link; a bridge's portal makes its own clients.
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/portal/clients",
+      tags,
+      security,
+      summary: "Make a client or a project in Gestão de projetos (assign_work)",
+      description: "Answers the id of its board, made from the name. A project starts on the production board.",
+      request: {
+        params: OrgParams,
+        body: body(z.object({ name: z.string().trim().min(1).max(60), as: z.enum(PORTAL_MADE_AS) })),
+      },
+      responses: {
+        200: json(z.object({ client: z.string(), name: z.string() })),
+        502: unavailable,
+        ...errors,
+        404: off,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const user = c.get("user");
+      await requireChangePermission(db, user.id, orgId, "assign_work");
+      const { name, as } = c.req.valid("json");
+      const out = await guarded(c, async (portal) => {
+        const known = (await portalOverview(portal)).map((s) => s.client);
+        const made = await makePortalBoard(db, orgId, { name, as, known }, user.id);
+        if (adapters.approvalPortalEmbedded) {
+          await upsertPortalClient(clientDeps(), orgId, { client: made.client, name: made.name }, user.id);
+        }
+        return made;
+      });
+      return out.ok ? c.json(out.value, 200) : out.response;
+    },
+  );
 
   // The portal has no rename or delete for a client: the team's name and hiding are kept here (ADR 9001, addendum
   // 2026-11-18), and change nothing at the portal.

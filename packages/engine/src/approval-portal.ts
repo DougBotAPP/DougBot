@@ -19,7 +19,13 @@ import {
   type VideoCopies,
 } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
-import { getPortalClient, listPortalClients, upsertPortalClient } from "./approval-portal-clients";
+import {
+  getPortalClient,
+  listPortalClients,
+  type PortalClientNaming,
+  portalClientNaming,
+  upsertPortalClient,
+} from "./approval-portal-clients";
 import {
   cardStage,
   labelIdsByName,
@@ -144,6 +150,8 @@ const emptyCounts = (): Record<PortalColumn, number> => ({
 export async function portalOverview(
   portal: ApprovalPortal,
   reviewsOf: ReviewsOf = async () => new Map(),
+  /** Clients and projects made in the app, listed even while they have nothing yet. */
+  made: Iterable<string> = [],
 ): Promise<PortalClientSummary[]> {
   const [items, cards, looks] = await Promise.all([portal.items(), portal.cards(), portal.clientLooks()]);
   const reviews = await reviewsOf(cards);
@@ -178,7 +186,7 @@ export async function portalOverview(
     if (card.item || card.done || card.material || card.finance) continue;
     summary.counts[cardStage(card, undefined, reviews.get(card.id) ?? null)] += 1;
   }
-  for (const client of [...Object.keys(looks.colors), ...Object.keys(looks.logos)]) of(client);
+  for (const client of [...Object.keys(looks.colors), ...Object.keys(looks.logos), ...made]) of(client);
   for (const summary of byClient.values()) {
     summary.open = PORTAL_COLUMNS.reduce((sum, c) => sum + (c === "posted" ? 0 : summary.counts[c]), 0);
   }
@@ -876,7 +884,7 @@ async function readPortalCard(portal: ApprovalPortal, ctx: ToolContext, ref: str
       : "Attachments: none.",
   ].filter(Boolean);
   return {
-    content: untrustedBlock(`approval portal card, ${card?.id ?? clean}`, lines.join("\n")),
+    content: untrustedBlock(`Gestão de projetos card, ${card?.id ?? clean}`, lines.join("\n")),
     data: { outcome: stepOutcomeOf("posts_read", 1, { of: 1 }) },
   };
 }
@@ -885,7 +893,7 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
   return {
     name: PORTAL_BOARD_TOOL,
     description:
-      "The approval portal's board: what the team makes for each client and where each post is (to do, in production, waiting for the client's approval, adjustment asked by the client, approved, scheduled, posted). With no `client` and no `card`: every client and its counts. With a `client`: that client's cards and posts, with ids, attached file artifact ids, dates, what is missing, each post's address at the portal and the client's adjustment notes. With `card` (a card id like `c-…` or a portal item id like `up-…`): opens that single card in full with all attachments (including sent, archived or deleted cards).",
+      "Gestão de projetos (Gestão), the team's own board, which no client sees: what the team makes for each client or project and where each post is (to do, in production, waiting for the client's approval, adjustment asked by the client, approved, scheduled, posted). With no `client` and no `card`: every client and its counts. With a `client`: that client's cards and posts, with ids, attached file artifact ids, dates, what is missing, each post's address at the portal and the client's adjustment notes. With `card` (a card id like `c-…` or a portal item id like `up-…`): opens that single card in full with all attachments (including sent, archived or deleted cards).",
     scope: "",
     inputSchema: {
       type: "object",
@@ -895,7 +903,7 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
           type: "string",
           maxLength: 80,
           description:
-            "A portal card id (e.g. `c-…`) or portal item id (e.g. `up-…`) to read in full with all its attachments, including sent, archived or deleted cards.",
+            "A card id (e.g. `c-…`) or portal item id (e.g. `up-…`) to read in full with all its attachments, including sent, archived or deleted cards.",
         },
         posted: { type: "boolean", description: "Also list what was already posted (default false)." },
       },
@@ -907,8 +915,18 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
         if (cardRef) return await readPortalCard(portal, ctx, cardRef);
         const client = str(input.client).trim();
         if (!client) {
-          const clients = await portalOverview(portal, reviewsIn(ctx));
-          if (!clients.length) return { content: "The approval portal has no clients yet." };
+          // The board still answers when the team's own names can't be read.
+          const { made, names, hidden } = await portalClientNaming(ctx.db as Database, ctx.orgId).catch(
+            (): Pick<PortalClientNaming, "made" | "names" | "hidden"> => ({
+              made: new Map(),
+              names: new Map(),
+              hidden: new Set(),
+            }),
+          );
+          const clients = (await portalOverview(portal, reviewsIn(ctx), made.keys())).filter(
+            (c) => !hidden.has(c.client) || !made.has(c.client),
+          );
+          if (!clients.length) return { content: "Gestão de projetos has no clients or projects yet." };
           // What it read, for the line under the step: the work open on the board (what was posted is history).
           const read = clients.reduce(
             (sum, c) => sum + Object.values(c.counts).reduce((a, b) => a + b, 0) - c.counts.posted,
@@ -919,7 +937,7 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
             content: clients
               .map(
                 (c) =>
-                  `- ${c.client}: to do ${c.counts.todo}, in production ${c.counts.doing}, waiting for approval ${c.counts.approval}, adjustment asked ${c.counts.adjusting}, approved ${c.counts.approved}, scheduled ${c.counts.scheduled}, posted ${c.counts.posted}` +
+                  `- ${c.client}${made.get(c.client) === "project" ? ` (project "${names.get(c.client) ?? c.client}")` : ""}: to do ${c.counts.todo}, in production ${c.counts.doing}, waiting for approval ${c.counts.approval}, adjustment asked ${c.counts.adjusting}, approved ${c.counts.approved}, scheduled ${c.counts.scheduled}, posted ${c.counts.posted}` +
                   (c.next ? `, next date ${c.next}` : ""),
               )
               .join("\n"),
@@ -959,7 +977,7 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
           (input.posted === true ? Math.min(board.items.posted.length, 40) : 0);
         // Titles, captions and notes are typed by clients and by the team: outside text for a model.
         return {
-          content: text ? untrustedBlock(`approval portal, ${client}`, text) : `Nothing open for ${client}.`,
+          content: text ? untrustedBlock(`Gestão de projetos, ${client}`, text) : `Nothing open for ${client}.`,
           data: { outcome: stepOutcomeOf("posts_read", read, { of: 1 }) },
         };
       } catch (error) {
@@ -1118,7 +1136,7 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
   return {
     name: PORTAL_CARD_TOOL,
     description:
-      "Read, create, change or delete a card of the approval portal's board: a post the team still has to make (`todo`) or is making (`doing`). A card isn't at the portal yet: `send_for_approval` sends it. `action` `create` needs `client` and `title`; `read`, `update` and `delete` need `card` (`read` also opens sent, archived or deleted cards with all attachments). To move a card, `update` it with another `list` (it goes last there) and or a `position` in its list (1 is first); `state` moves it between to do and in production.",
+      "Read, create, change or delete a card of Gestão de projetos (the team's board): a post the team still has to make (`todo`) or is making (`doing`). A card isn't at the client's portal yet: `send_for_approval` sends it. `action` `create` needs `client` and `title`; `read`, `update` and `delete` need `card` (`read` also opens sent, archived or deleted cards with all attachments). To move a card, `update` it with another `list` (it goes last there) and or a `position` in its list (1 is first); `state` moves it between to do and in production.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -1792,7 +1810,7 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
   return {
     name: PORTAL_WORK_TOOL,
     description:
-      "What a person of the workspace has to make at the approval portal's board: the cards they are on that aren't out yet, late ones first, then today's, then what comes next, each with its brief, checklist, files and links. `member` is the person's name; with none, the person behind this conversation. With a `client`, that client's whole strategic schedule instead (lists, cards, stages). With `card` (a card id like `c-…` or portal item id like `up-…`), opens that single card in full with all its attachments (including sent, archived or deleted cards). Use it to tell someone their day, or to answer a question about a task.",
+      "What a person of the workspace has to make in Gestão de projetos (the team's board): the cards they are on that aren't out yet, late ones first, then today's, then what comes next, each with its brief, checklist, files and links. `member` is the person's name; with none, the person behind this conversation. With a `client`, that client's whole strategic schedule instead (lists, cards, stages). With `card` (a card id like `c-…` or portal item id like `up-…`), opens that single card in full with all its attachments (including sent, archived or deleted cards). Use it to tell someone their day, or to answer a question about a task.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -1803,7 +1821,7 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
           type: "string",
           maxLength: 80,
           description:
-            "A portal card id (e.g. `c-…`) or portal item id (e.g. `up-…`) to read in full with all its attachments, including sent, archived or deleted cards.",
+            "A card id (e.g. `c-…`) or portal item id (e.g. `up-…`) to read in full with all its attachments, including sent, archived or deleted cards.",
         },
       },
       additionalProperties: false,
@@ -1821,7 +1839,7 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
             .join("\n\n");
           return {
             content: text
-              ? untrustedBlock(`approval portal schedule, ${plan.client}`, text)
+              ? untrustedBlock(`Gestão de projetos schedule, ${plan.client}`, text)
               : `${plan.client}'s schedule is empty.`,
           };
         }
@@ -1841,7 +1859,7 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
         ]
           .filter(Boolean)
           .join("\n\n");
-        return { content: text ? untrustedBlock("approval portal work", text) : "Nothing to make right now." };
+        return { content: text ? untrustedBlock("Gestão de projetos work", text) : "Nothing to make right now." };
       } catch (error) {
         return failed(error);
       }
@@ -1872,7 +1890,7 @@ function clientsTool(deps: PortalToolDeps): ToolDefinition {
   return {
     name: PORTAL_CLIENTS_TOOL,
     description:
-      "The installation's approval portal: its clients. With no `client`: every client, its contacts and the address of its own link (`<server>/p/<token>`), which opens its page with no account. With `client`, a name and its contacts: makes the client or changes it, and answers its link; the team sends that link to the client, who then approves the posts at it. A contact is a name with an e-mail address and/or a WhatsApp number with the country code. Use it when a person asks to add a client or to get (or fix) a client's link.",
+      "The clients of the approval portal (the Portal, where each client approves their posts). With no `client`: every client, its contacts and the address of its own link (`<server>/p/<token>`), which opens its page with no account. With `client`, a name and its contacts: makes the client or changes it, and answers its link; the team sends that link to the client, who then approves the posts at it. A contact is a name with an e-mail address and/or a WhatsApp number with the country code. Use it when a person asks to add a client or to get (or fix) a client's link.",
     scope: "",
     external: true,
     inputSchema: {

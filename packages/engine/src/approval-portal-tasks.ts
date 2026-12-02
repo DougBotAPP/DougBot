@@ -894,14 +894,14 @@ type NoticeLocale = "pt-BR" | "en";
 const NOTICES: Record<NoticeLocale, Partial<Record<PortalColumn, (title: string) => string>>> = {
   "pt-BR": {
     approval: (t) => `"${t}" subiu para a aprovação do cliente.`,
-    adjusting: (t) => `O cliente pediu ajuste em "${t}". O pedido está no cartão do Portal.`,
+    adjusting: (t) => `O cliente pediu ajuste em "${t}". O pedido está no cartão da Gestão de projetos.`,
     approved: (t) => `O cliente aprovou "${t}". Já pode ser agendado.`,
     scheduled: (t) => `"${t}" está agendado.`,
     posted: (t) => `"${t}" foi publicado.`,
   },
   en: {
     approval: (t) => `"${t}" went up for the client's approval.`,
-    adjusting: (t) => `The client asked for a change on "${t}". The request is on the card in the Portal.`,
+    adjusting: (t) => `The client asked for a change on "${t}". The request is on the card in Gestão de projetos.`,
     approved: (t) => `The client approved "${t}". It can be scheduled now.`,
     scheduled: (t) => `"${t}" is scheduled.`,
     posted: (t) => `"${t}" is out.`,
@@ -925,7 +925,7 @@ const VERSION_NOTICES: Record<
   "pt-BR": {
     up: (t) => `A nova versão de "${t}" já está no portal, pronta para o cliente aprovar.`,
     more: (t) =>
-      `O cliente pediu mais um ajuste em "${t}", antes de a nova versão subir. O pedido está no cartão do Portal.`,
+      `O cliente pediu mais um ajuste em "${t}", antes de a nova versão subir. O pedido está no cartão da Gestão de projetos.`,
     yours: "Quando terminar, suba a nova versão direto no portal.",
     yoursHere: "Quando terminar, mande a nova versão aqui na tarefa, em Enviar vídeo: ela vai direto para o cliente.",
     at: (link) => `Abrir no portal: ${link}`,
@@ -933,7 +933,7 @@ const VERSION_NOTICES: Record<
   en: {
     up: (t) => `The new version of "${t}" is at the portal, ready for the client to approve.`,
     more: (t) =>
-      `The client asked for one more change on "${t}", before the new version went up. The request is on the card in the Portal.`,
+      `The client asked for one more change on "${t}", before the new version went up. The request is on the card in Gestão de projetos.`,
     yours: "When it is done, put the new version up at the portal itself.",
     yoursHere:
       "When it is done, send the new version here on the task, with Send video: it goes straight to the client.",
@@ -957,14 +957,14 @@ const UNOWNED: Record<
   { head: string; why: Record<"adjusting" | "today" | "late", string>; held: (name: string) => string }
 > = {
   "pt-BR": {
-    head: "Aviso automático do Portal: estes posts estão sem responsável. Passe cada um para quem deve fazer e me diga em uma linha com quem ficou.",
+    head: "Aviso automático da Gestão de projetos: estes posts estão sem responsável. Passe cada um para quem deve fazer e me diga em uma linha com quem ficou.",
     why: { adjusting: "o cliente pediu ajuste", today: "é para hoje", late: "era para ontem" },
-    held: (name) => `; no portal está com ${name}, que não está neste workspace`,
+    held: (name) => `; na Gestão está com ${name}, que não está neste workspace`,
   },
   en: {
-    head: "Automatic notice from the Portal: nobody has these posts. Hand each to whoever should make it and tell me in one line who has it.",
+    head: "Automatic notice from Gestão de projetos: nobody has these posts. Hand each to whoever should make it and tell me in one line who has it.",
     why: { adjusting: "the client asked for a change", today: "it is for today", late: "it was for yesterday" },
-    held: (name) => `; at the portal ${name} has it, who isn't in this workspace`,
+    held: (name) => `; in Gestão ${name} has it, who isn't in this workspace`,
   },
 };
 const localeOf = (locale: string | null | undefined): NoticeLocale =>
@@ -1208,12 +1208,12 @@ export const PORTAL_ADJUST_STALL_MS = 2 * 60 * 60_000;
 
 const STALLED: Record<NoticeLocale, { head: string; held: (name: string) => string; nobody: string }> = {
   "pt-BR": {
-    head: "Aviso automático do Portal: o cliente pediu ajuste nestes posts há mais de 2 horas e a nova versão ainda não subiu. Veja o que travou com quem está com cada um, destrave e me diga em uma linha como ficou.",
+    head: "Aviso automático da Gestão de projetos: o cliente pediu ajuste nestes posts há mais de 2 horas e a nova versão ainda não subiu. Veja o que travou com quem está com cada um, destrave e me diga em uma linha como ficou.",
     held: (name) => `está com ${name}`,
     nobody: "sem responsável",
   },
   en: {
-    head: "Automatic notice from the Portal: the client asked for a change on these posts over 2 hours ago and the new version isn't up yet. See what is holding each with whoever has it, get it moving and tell me in one line how it stands.",
+    head: "Automatic notice from Gestão de projetos: the client asked for a change on these posts over 2 hours ago and the new version isn't up yet. See what is holding each with whoever has it, get it moving and tell me in one line how it stands.",
     held: (name) => `${name} has it`,
     nobody: "nobody has it",
   },

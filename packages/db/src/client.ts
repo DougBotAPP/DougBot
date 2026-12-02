@@ -411,6 +411,8 @@ export const EXTRA_COLUMNS = [
   // A client's board kind (ADR 9001 §21): null is the strategic schedule, by week and date; "production" a board of
   // the work's states, with no dates.
   `ALTER TABLE "portal_client_settings" ADD COLUMN IF NOT EXISTS "board_mode" text`,
+  // Made in Gestão de projetos itself (docs/adr/doug-0111-project-management-name.md): a client or a project.
+  `ALTER TABLE "portal_client_settings" ADD COLUMN IF NOT EXISTS "made_as" text`,
   // A person's video sent from a task, and the post around it (docs/adr/doug-0012-editor-delivery.md): who sent it,
   // the task it delivers, the post's cover and caption, the final kept and backed up, and each version's post copy.
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "sender_user_id" text`,
