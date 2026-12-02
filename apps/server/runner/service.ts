@@ -541,7 +541,7 @@ export function installService(io: ServiceIo): number {
     if (!how) return 1;
     print(startedLine(systemdUnitPath(), how));
     print(`Logs: journalctl --user -u ${SERVICE_NAME} -f`);
-    // Whether the runner will run in its box (docs/adr/doug-0105-contained-runner-everywhere.md): the start decides.
+    // Whether the runner will run in its box (docs/adr/doug-0108-contained-runner-everywhere.md): the start decides.
     const box = boxLine(launch.home);
     if (box) print(box);
     const user = os.userInfo().username;

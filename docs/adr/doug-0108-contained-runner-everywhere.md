@@ -1,4 +1,4 @@
-# doug-0105: Every runner runs in a box where its computer can have one
+# doug-0108: Every runner runs in a box where its computer can have one
 
 Status: accepted (2026-12-02) · This instance's own · Builds on doug-0080 (a runner in a box gives its agents the whole
 box), ADR 0053 §3 (a CLI's own sandbox), ADR 0059 (the computer's own sign-in), doug-0005 (restart at a stopping point)

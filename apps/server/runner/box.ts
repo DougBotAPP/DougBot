@@ -74,7 +74,7 @@ import { usualDirs } from "./login-path";
 import { execFile, spawn, spawnSync } from "./spawn";
 
 /**
- * The runner's box, run (docs/adr/doug-0105-contained-runner-everywhere.md): `box-plan.ts` says what it is; this
+ * The runner's box, run (docs/adr/doug-0108-contained-runner-everywhere.md): `box-plan.ts` says what it is; this
  * gathers what the computer has, checks that a box works here and that the server is reachable from it, runs the
  * runner inside it and keeps watch. Anything that stops the box from coming up leaves the runner running as it was
  * before the box, with the CLIs' own sandboxes: `DOUGBOT_RUNNER_CONTAINED` is set only inside a box that is up.

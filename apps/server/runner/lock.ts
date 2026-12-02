@@ -29,7 +29,7 @@ export interface LockInfo {
    */
   version?: string;
   protocol?: number;
-  /** The runner runs in its box (docs/adr/doug-0105-contained-runner-everywhere.md): this pid is its launcher's. */
+  /** The runner runs in its box (docs/adr/doug-0108-contained-runner-everywhere.md): this pid is its launcher's. */
   boxed?: true;
 }
 

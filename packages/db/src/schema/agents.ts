@@ -42,7 +42,7 @@ export interface StoredEndpoint {
 }
 
 /**
- * What an agent was before it moved onto the lab path (docs/adr/doug-0106-cheap-models-lab-path.md), to put it back:
+ * What an agent was before it moved onto the lab path (docs/adr/doug-0109-cheap-models-lab-path.md), to put it back:
  * its computer brain's model and account (null: it was on the API) and whether it was a CLI session.
  */
 export interface LabFrom {
@@ -333,7 +333,7 @@ export const agents = pgTable(
      */
     cliAccess: text().$type<"workspace" | "ask" | "full">().notNull().default("full"),
     /**
-     * Set while the agent runs on the lab path (docs/adr/doug-0106-cheap-models-lab-path.md): its API model moved onto
+     * Set while the agent runs on the lab path (docs/adr/doug-0109-cheap-models-lab-path.md): its API model moved onto
      * OpenCode's CLI on its computer, as a CLI session. What its brain was before, to put it back. Null: it thinks as
      * its brain says. Its API model and key stay in `model` and `credential_id`: they answer when the computer can't.
      * Created by `EXTRA_COLUMNS`.
@@ -623,7 +623,7 @@ export const organizationSettings = pgTable("organization_settings", {
    */
   cliSessionDefault: boolean(),
   /**
-   * Where its cheap API models run as OpenCode on the agent's computer (docs/adr/doug-0106-cheap-models-lab-path.md):
+   * Where its cheap API models run as OpenCode on the agent's computer (docs/adr/doug-0109-cheap-models-lab-path.md):
    * `off` or `free`; null follows the server's `LAB_PATH_DEFAULT`. Created by `EXTRA_COLUMNS`.
    */
   labPath: text(),

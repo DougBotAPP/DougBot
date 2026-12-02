@@ -424,7 +424,7 @@ export function computerBrainUnavailable(
   /** The model the turn would run (`BrainPlan.model`): on a plan whose models have their own limits, its own counts. */
   model?: string,
   /**
-   * An agent on the lab path (docs/adr/doug-0106-cheap-models-lab-path.md) with no account: OpenCode's free tier alone,
+   * An agent on the lab path (docs/adr/doug-0109-cheap-models-lab-path.md) with no account: OpenCode's free tier alone,
    * on any computer. The runner takes every sign-in of the computer out of its turn, so none thinks for it.
    */
   labFree = false,
@@ -1309,7 +1309,7 @@ export async function resolveBrain(
     return { kind, ...base, ...(effort ? { effort } : {}) };
   }
   // A lab-path run that fell back to its API model stays there when it resumes (an approval, an answer): its
-  // transcript is the API's (docs/adr/doug-0106-cheap-models-lab-path.md).
+  // transcript is the API's (docs/adr/doug-0109-cheap-models-lab-path.md).
   if (agent.labFrom && kind === "opencode" && run.brain === "model" && !mission) return { kind: "model", ...base };
   let model = brainModelFor(kind, agent, mission);
   const machineId = mission?.session?.machineId ?? agent.machineId ?? null;

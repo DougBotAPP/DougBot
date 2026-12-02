@@ -2,7 +2,7 @@ import { BlockList, isIP } from "node:net";
 import path from "node:path";
 
 /**
- * The runner's box, planned (docs/adr/doug-0105-contained-runner-everywhere.md). Everything here is a plain function of
+ * The runner's box, planned (docs/adr/doug-0108-contained-runner-everywhere.md). Everything here is a plain function of
  * facts about the computer, so it is tested without root, without bubblewrap and without a network; `box.ts` gathers
  * the facts, runs the probe and supervises the box.
  *

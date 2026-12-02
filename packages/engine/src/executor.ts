@@ -886,7 +886,7 @@ export interface Transcript {
   standInRefused?: true;
   /**
    * An agent on the lab path whose OpenCode couldn't think here: its API model answered this run, and it stays on it
-   * if the run resumes (docs/adr/doug-0106-cheap-models-lab-path.md). Never twice in one run.
+   * if the run resumes (docs/adr/doug-0109-cheap-models-lab-path.md). Never twice in one run.
    */
   labFallback?: true;
   /** The workspace API key stand-in was refused (401/402): the right hand may still fall back to house AI (ADR doug-0094). */
@@ -2184,7 +2184,7 @@ async function executeRunInner(
   /** What the run's policy refused of the tools the agent's scopes grant: who is behind it held them back. */
   const heldBack: string[] = [];
   // Where the workspace lets cheap API models run as OpenCode on the agent's computer, one that can moves there now
-  // (docs/adr/doug-0106-cheap-models-lab-path.md); no query for any other agent.
+  // (docs/adr/doug-0109-cheap-models-lab-path.md); no query for any other agent.
   const stored = await withLabPath(db, await getAgentCached(db, run.orgId, run.agentId), deps.pubsub);
   /** Whose AI the right hand's run thinks with (ADR 0137 §11); null for any other agent. */
   const thinksFor = stored ? await rightHandPerson(db, stored, run) : null;
@@ -4425,7 +4425,7 @@ async function executeRunInner(
     }
     // Only the computer that cut the turn may finish it, so the run waits for it.
     const onlyThisComputer = turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause);
-    // An agent on the lab path (docs/adr/doug-0106-cheap-models-lab-path.md): OpenCode can't think on its computer now,
+    // An agent on the lab path (docs/adr/doug-0109-cheap-models-lab-path.md): OpenCode can't think on its computer now,
     // so its own API model answers this run, quietly, as its stored setup says. Not after the turn worked there (its
     // session is where the work is), not twice, and only with a key for that model.
     if (

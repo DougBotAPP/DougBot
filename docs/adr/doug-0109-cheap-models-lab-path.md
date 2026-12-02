@@ -1,4 +1,4 @@
-# doug-0106: A cheap API model thinks as an OpenCode CLI session where a computer can
+# doug-0109: A cheap API model thinks as an OpenCode CLI session where a computer can
 
 Status: accepted, 2026-12-02 · This instance's own · Builds on doug-0068 (an agent as a CLI session), doug-0080 (a runner
 in a box), ADR 0132 (OpenCode's free tier), ADR 0186 (OpenDesign Go), ADR doug-0094 (turn failover) and ADR 0059

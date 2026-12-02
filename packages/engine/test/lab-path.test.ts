@@ -32,7 +32,7 @@ import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 /**
- * The lab path (docs/adr/doug-0106-cheap-models-lab-path.md): an agent on a cheap API model (DeepSeek V4.1 Flash) runs as
+ * The lab path (docs/adr/doug-0109-cheap-models-lab-path.md): an agent on a cheap API model (DeepSeek V4.1 Flash) runs as
  * OpenCode's CLI session on its computer, on OpenCode's free models, and its API model answers when the computer can't.
  */
 

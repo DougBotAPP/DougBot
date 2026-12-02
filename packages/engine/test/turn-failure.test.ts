@@ -117,7 +117,7 @@ describe("classifyTurnFailure", () => {
       "provider_unavailable",
     );
     // A model the computer's OpenCode can't run (a free one that was retired): the model isn't found there, before any
-    // work, so a backup can answer (docs/adr/doug-0106-cheap-models-lab-path.md).
+    // work, so a backup can answer (docs/adr/doug-0109-cheap-models-lab-path.md).
     expect(
       classifyTurnFailure(
         new BrainFailure("opencode_failed", "OpenCode here doesn't offer opencode/deepseek-v4.1-flash-free: x", false),

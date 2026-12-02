@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { isLabPathMode, isOpencodeFreeModel, LAB_MODELS, LAB_PATH_MODES, labModelOf } from "../src/plans";
 
-/** The cheap models that run as OpenCode on the agent's computer (docs/adr/doug-0106-cheap-models-lab-path.md). */
+/** The cheap models that run as OpenCode on the agent's computer (docs/adr/doug-0109-cheap-models-lab-path.md). */
 
 test("DeepSeek V4.1 Flash is the same model under every name the catalog and the aggregators give it", () => {
   for (const id of [

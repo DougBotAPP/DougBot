@@ -163,7 +163,7 @@ export interface BrainTurn {
   /** Computer brains: the account to run with (absent: the computer's own sign-in). */
   account?: BrainAccount;
   /**
-   * OpenCode on the lab path with no account (docs/adr/doug-0106-cheap-models-lab-path.md): its own free models alone,
+   * OpenCode on the lab path with no account (docs/adr/doug-0109-cheap-models-lab-path.md): its own free models alone,
    * with none of the computer's sign-ins, whoever connected the computer.
    */
   freeTierOnly?: boolean;

@@ -1251,7 +1251,7 @@ export async function setAgentBrain(
         contextTokens,
         planForOthers,
         // A person moved an agent off the lab path (another brain, account or model): it stays where they put it, as it
-        // was before the lab path, and the workspace's default leaves it be (docs/adr/doug-0106-cheap-models-lab-path.md).
+        // was before the lab path, and the workspace's default leaves it be (docs/adr/doug-0109-cheap-models-lab-path.md).
         ...(agent.labFrom && (brain !== "opencode" || account !== agent.brainAccountId || model !== agent.brainModel)
           ? { labFrom: null, labOptout: true, cliSession: agent.labFrom.cliSession }
           : {}),

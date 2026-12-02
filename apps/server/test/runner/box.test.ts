@@ -52,7 +52,7 @@ import { BOX_CONTROL_ENV, BOX_ENV, BOX_HOLDER_ENV, BOX_OFF_FILE } from "../../ru
 import { RUNNER_CONTAINED_ENV } from "../../runner/contained";
 import { RUNNER_VERSION } from "../../runner/errors";
 
-// docs/adr/doug-0105-contained-runner-everywhere.md: what a start of the box reads and decides, tried on folders of
+// docs/adr/doug-0108-contained-runner-everywhere.md: what a start of the box reads and decides, tried on folders of
 // its own, stub tools and no root.
 
 const made: string[] = [];

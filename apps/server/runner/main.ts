@@ -171,7 +171,7 @@ Usage:
       desktops nobody used for an hour (each opens again as it was when next used) and eases their idle
       browsers, keeping every tab. Prints one JSON line: {"desktops", "browsers"}.
   dougbot-runner box [status | off | on | allow <path> [--read-only] | forget <path> | exec <command…>]
-      Linux: the box the runner runs in (docs/adr/doug-0105-contained-runner-everywhere.md). status checks it
+      Linux: the box the runner runs in (docs/adr/doug-0108-contained-runner-everywhere.md). status checks it
       here and says why when it isn't used; off keeps the runner out of it for good (DOUGBOT_RUNNER_BOX=off
       for one run); allow shows a folder to the box (folders allow does it too); both apply at the next start;
       exec runs a command in it as the agents have it.
@@ -486,7 +486,7 @@ async function start(): Promise<number> {
     console.error(`This runtime has no WebSocket client (${process.version}). Use Node.js 22 or newer, or Bun.`);
     return 1;
   }
-  // In a box where this computer can have one (docs/adr/doug-0105-contained-runner-everywhere.md): this process is then
+  // In a box where this computer can have one (docs/adr/doug-0108-contained-runner-everywhere.md): this process is then
   // the box's launcher and ends with the runner inside it. Anywhere else it goes on, as it always did.
   const boxed = await enterBox({
     command: "start",
@@ -1259,7 +1259,7 @@ async function boxExec(rest: string[]): Promise<number> {
   return execInBox({ ...boxHome(home), home, log: () => undefined }, command);
 }
 
-/** `dougbot-runner box …`: the box the runner runs in on Linux (docs/adr/doug-0105-contained-runner-everywhere.md). */
+/** `dougbot-runner box …`: the box the runner runs in on Linux (docs/adr/doug-0108-contained-runner-everywhere.md). */
 async function boxCommand(p: Parsed): Promise<number> {
   const home = runnerHome();
   const [, sub = "status", target] = p.positional;

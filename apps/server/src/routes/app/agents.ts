@@ -2065,7 +2065,7 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: "Whether the agent runs on the lab path",
       description:
-        "docs/adr/doug-0106-cheap-models-lab-path.md. Who manages the agent. On, its cheap API model (DeepSeek V4.1 Flash) runs as OpenCode's CLI session on its computer; its API model answers when the computer can't. `reason` says why it isn't on it and can't be now.",
+        "docs/adr/doug-0109-cheap-models-lab-path.md. Who manages the agent. On, its cheap API model (DeepSeek V4.1 Flash) runs as OpenCode's CLI session on its computer; its API model answers when the computer can't. `reason` says why it isn't on it and can't be now.",
       request: { params: AgentParams },
       responses: { 200: json(LabPathAgent), ...errors },
     }),
@@ -2082,7 +2082,7 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: "Put the agent on the lab path, or back on the API",
       description:
-        "docs/adr/doug-0106-cheap-models-lab-path.md. Who manages the agent; audited as `agent.lab_path_changed`. On: moved now, whatever its workspace's mode says, or 409 `lab_path.unavailable` with the reason; it takes `acknowledge: true` (else 400 `lab_path.acknowledge`) because OpenCode's free models need no key and may train on what they are sent. An agent the workspace's default moved becomes this choice, which the workspace going off leaves be. Off: put back as it was, and the workspace's default leaves it there.",
+        "docs/adr/doug-0109-cheap-models-lab-path.md. Who manages the agent; audited as `agent.lab_path_changed`. On: moved now, whatever its workspace's mode says, or 409 `lab_path.unavailable` with the reason; it takes `acknowledge: true` (else 400 `lab_path.acknowledge`) because OpenCode's free models need no key and may train on what they are sent. An agent the workspace's default moved becomes this choice, which the workspace going off leaves be. Off: put back as it was, and the workspace's default leaves it there.",
       request: {
         params: AgentParams,
         body: body(z.object({ on: z.boolean(), acknowledge: z.boolean().optional() })),
@@ -2105,7 +2105,7 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: "Where this workspace lets its cheap API models run as OpenCode",
       description:
-        "docs/adr/doug-0106-cheap-models-lab-path.md. `server`: the server's `LAB_PATH_DEFAULT`; `workspace`: null follows it; `mode`: what applies here now.",
+        "docs/adr/doug-0109-cheap-models-lab-path.md. `server`: the server's `LAB_PATH_DEFAULT`; `workspace`: null follows it; `mode`: what applies here now.",
       request: { params: OrgParams },
       responses: { 200: json(LabPathSetting), ...errors },
     }),
@@ -2122,7 +2122,7 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: "Let this workspace's cheap API models run as OpenCode, or keep them on the API",
       description:
-        "docs/adr/doug-0106-cheap-models-lab-path.md. Who manages agents; audited as `organization.lab_path_changed`. `free` (with `acknowledge: true`, else 400 `lab_path.acknowledge`): each agent on a measured model moves at its next run (or now with `apply`), on OpenCode's free models, which need no key and may train on what they are sent. When the mode that applies is `off` (set here or by the server), the agents this default moved go back to the API; one moved with its own switch stays until someone puts it back; one put back on the API is never moved.",
+        "docs/adr/doug-0109-cheap-models-lab-path.md. Who manages agents; audited as `organization.lab_path_changed`. `free` (with `acknowledge: true`, else 400 `lab_path.acknowledge`): each agent on a measured model moves at its next run (or now with `apply`), on OpenCode's free models, which need no key and may train on what they are sent. When the mode that applies is `off` (set here or by the server), the agents this default moved go back to the API; one moved with its own switch stays until someone puts it back; one put back on the API is never moved.",
       request: {
         params: OrgParams,
         body: body(z.object({ workspace: LabPathMode.nullable(), acknowledge: z.boolean().optional() })),
@@ -2146,7 +2146,7 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: "Move the agents that can run on the lab path now",
       description:
-        "docs/adr/doug-0106-cheap-models-lab-path.md. Who manages agents; each one moved is audited. Needs the workspace's mode on. `skipped` names the agents with a measured model that stayed on the API, and why.",
+        "docs/adr/doug-0109-cheap-models-lab-path.md. Who manages agents; each one moved is audited. Needs the workspace's mode on. `skipped` names the agents with a measured model that stayed on the API, and why.",
       request: { params: OrgParams },
       responses: { 200: json(LabPathApplied), ...errors },
     }),

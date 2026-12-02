@@ -596,7 +596,7 @@ export const isOpencodeFreeModel = (id: string) =>
 
 /**
  * A cheap model that thinks better as OpenCode's CLI session on the agent's computer than through the API
- * (docs/adr/doug-0106-cheap-models-lab-path.md): the names the catalog, the aggregators and a workspace's own endpoint
+ * (docs/adr/doug-0109-cheap-models-lab-path.md): the names the catalog, the aggregators and a workspace's own endpoint
  * give it, and the free model OpenCode serves for it. Only models measured on that path are listed: a model joins by
  * running the suite on it, never by its price.
  */

@@ -200,7 +200,7 @@ export async function agentAiState(
       : computerBrainUnavailable(instead?.kind ?? kind, machineId, status, Date.now(), account);
   if (!unavailable) return READY;
   // An agent on the lab path whose OpenCode can't think here is answered by its API model when that has a key
-  // (docs/adr/doug-0106-cheap-models-lab-path.md): the run starts, never `no_ai`.
+  // (docs/adr/doug-0109-cheap-models-lab-path.md): the run starts, never `no_ai`.
   if (
     agent.labFrom &&
     kind === "opencode" &&

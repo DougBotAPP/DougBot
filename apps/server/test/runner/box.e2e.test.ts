@@ -6,7 +6,7 @@ import { checkBox, execInBox, prepareBox, probeChain } from "../../runner/box";
 
 /**
  * The real box on the computer that runs this test: bubblewrap, pasta and nftables, the real chain
- * (docs/adr/doug-0105-contained-runner-everywhere.md). Off by default, since a machine that runs tests (CI, a
+ * (docs/adr/doug-0108-contained-runner-everywhere.md). Off by default, since a machine that runs tests (CI, a
  * container) rarely lets a user make namespaces or has a route for pasta to copy:
  *
  *   BOX_E2E=1 bun test apps/server/test/runner/box.e2e.test.ts

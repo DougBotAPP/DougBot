@@ -183,7 +183,7 @@ export function applyBootSwitches(config: Config) {
   setWorkspaceComputers(config.MACHINE_PROVISIONING !== "off");
   // New agents as CLI sessions, where the server's flag says so and their workspace doesn't refuse it (doug-0068).
   setCliSessionDefault(config.CLI_SESSION_DEFAULT === "on");
-  // Where a workspace that hasn't chosen runs its cheap API models as OpenCode on the agent's computer (doug-0106).
+  // Where a workspace that hasn't chosen runs its cheap API models as OpenCode on the agent's computer (doug-0109).
   setLabPathServerDefault(config.LAB_PATH_DEFAULT);
 }
 

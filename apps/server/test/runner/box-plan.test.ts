@@ -37,7 +37,7 @@ import {
   toolRoot,
 } from "../../runner/box-plan";
 
-// docs/adr/doug-0105-contained-runner-everywhere.md: the box is a plain function of facts about the computer, so
+// docs/adr/doug-0108-contained-runner-everywhere.md: the box is a plain function of facts about the computer, so
 // what it is made of is held here with no root, no bubblewrap and no network.
 
 describe("the box's network", () => {

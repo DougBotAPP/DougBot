@@ -135,7 +135,7 @@ export const CHROMIUM_DESKTOP_ENTRY = "/usr/local/share/applications/chromium.de
  * `--requirements` (the self-host setup's step, ADR 0153 §6): what it can install, as root, alone. The coding CLIs go
  * to /usr/local/bin, on every agent's PATH in either mode. `box` is what a user's runner is boxed with (bubblewrap,
  * passt and nftables, `BOX_APT_PACKAGES`), where its coding CLIs then work with full access inside it, safely
- * (docs/adr/doug-0105-contained-runner-everywhere.md); apt only, the others are named. On a Mac only the coding CLIs,
+ * (docs/adr/doug-0108-contained-runner-everywhere.md); apt only, the others are named. On a Mac only the coding CLIs,
  * for the person running it, in ~/.local/bin (the runner's PATH there has it, login-path.ts): no root.
  */
 export const REQUIREMENTS = ["browser", "desktop", "claude", "codex", "box"] as const;
@@ -729,7 +729,7 @@ desktop_packages() {
   t_step "The packages for the agents' screens"
 }
 
-# --requirements' box: what a user's runner is boxed with (docs/adr/doug-0105-contained-runner-everywhere.md). Where
+# --requirements' box: what a user's runner is boxed with (docs/adr/doug-0108-contained-runner-everywhere.md). Where
 # apt has no one of them (Ubuntu 22.04 has no passt) the runner keeps the CLIs' own sandboxes, and says so.
 box_packages() {
   if ! command -v apt-get >/dev/null 2>&1; then

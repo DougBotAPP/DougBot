@@ -1460,7 +1460,7 @@ path (`readlink -f "$(command -v agy)"`), in `/etc/apparmor.d/agy`:
 then `sudo apparmor_parser -r /etc/apparmor.d/agy`. Never allow its commands in its settings instead
 (`permissions.allow` with `command(*)`): they would run with no sandbox at all, as the runner's user.
 On Linux, a runner that runs as a user (the setup's simple mode, or one you connected) boxes itself when the computer can
-have a box (docs/adr/doug-0105-contained-runner-everywhere.md): no sudo, none of the computer's own files, no private
+have a box (docs/adr/doug-0108-contained-runner-everywhere.md): no sudo, none of the computer's own files, no private
 network (10/8, 172.16/12, 192.168/16, the Tailscale and cloud-metadata ranges are refused), the internet open and the
 server's address reachable, and its coding CLIs then run without their own sandboxes, so a turn can `curl`, `git clone`
 or install a package. It needs `bubblewrap`, `passt` and `nftables` (`sudo apt install bubblewrap passt nftables`, or

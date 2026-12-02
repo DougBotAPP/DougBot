@@ -13,7 +13,7 @@ import { isRightHand } from "../right-hand";
 import { wakeAgentsBrainWaits } from "../usage-pause";
 
 /**
- * The lab path for cheap models (docs/adr/doug-0106-cheap-models-lab-path.md): an agent whose API model is one measured
+ * The lab path for cheap models (docs/adr/doug-0109-cheap-models-lab-path.md): an agent whose API model is one measured
  * on it (`labModelOf`, DeepSeek V4.1 Flash) thinks as OpenCode's CLI on its computer, as a CLI session, the way the
  * lab runs it, instead of the API's tool loop. Stored, not guessed at each run: the agent's brain becomes `opencode`
  * with the free model OpenCode serves for it and `cli_session` on, and what it was is kept (`agents.lab_from`) to put it

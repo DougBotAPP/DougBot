@@ -174,7 +174,7 @@ describe("loadConfig", () => {
     );
     expect(loadConfig(valid).CLI_SESSION_DEFAULT).toBe("off");
     expect(loadConfig({ ...valid, CLI_SESSION_DEFAULT: "on" }).CLI_SESSION_DEFAULT).toBe("on");
-    // Where a workspace that hasn't chosen runs its cheap API models (docs/adr/doug-0106-cheap-models-lab-path.md).
+    // Where a workspace that hasn't chosen runs its cheap API models (docs/adr/doug-0109-cheap-models-lab-path.md).
     expect(loadConfig(valid).LAB_PATH_DEFAULT).toBe("off");
     expect(loadConfig({ ...valid, LAB_PATH_DEFAULT: "free" }).LAB_PATH_DEFAULT).toBe("free");
     expect(() => loadConfig({ ...valid, LAB_PATH_DEFAULT: "any" })).toThrow(/LAB_PATH_DEFAULT/);

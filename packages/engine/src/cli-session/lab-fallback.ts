@@ -3,7 +3,7 @@ import { PRE_WORK_FAILOVER_CAUSES, type TurnFailureCause } from "../turn-failure
 
 /**
  * When a run of an agent on the lab path is answered by its API model instead of OpenCode
- * (docs/adr/doug-0106-cheap-models-lab-path.md). Kept apart from the rest of the lab path so the AI status and the
+ * (docs/adr/doug-0109-cheap-models-lab-path.md). Kept apart from the rest of the lab path so the AI status and the
  * executor read it without pulling the settings in.
  */
 
