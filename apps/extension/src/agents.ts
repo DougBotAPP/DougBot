@@ -284,6 +284,7 @@ export function createAgents(deps: Deps) {
                   hide();
                   return answer({ ok: true, allowed: false });
                 }
+                ensureDebuggerDetachListener();
                 allowed = true;
                 postToWorker({ type: "agent-state", allowed: true, workingAgent: null });
                 deps.changed();
@@ -327,17 +328,29 @@ export function createAgents(deps: Deps) {
     return active.id;
   }
 
+  const hookedDetachEvents = new WeakSet<object>();
+  const ensureDebuggerDetachListener = () => {
+    const onDetachEvent = chrome.debugger?.onDetach;
+    if (!onDetachEvent || hookedDetachEvents.has(onDetachEvent)) return;
+    hookedDetachEvents.add(onDetachEvent);
+    onDetachEvent.addListener((source, reason) => {
+      if (source.tabId === undefined || !attached.has(source.tabId)) return;
+      attached.delete(source.tabId);
+      forgetTab(source.tabId);
+      if (reason === "canceled_by_user") void stop(false);
+    });
+  };
+
   async function attach(tabId: number) {
     if (attached.has(tabId)) return;
+    ensureDebuggerDetachListener();
     await workerRpc("attach", { tabId });
     attached.add(tabId);
   }
 
-  chrome.debugger.onDetach.addListener((source, reason) => {
-    if (source.tabId === undefined || !attached.has(source.tabId)) return;
-    attached.delete(source.tabId);
-    forgetTab(source.tabId);
-    if (reason === "canceled_by_user") void stop(false);
+  ensureDebuggerDetachListener();
+  chrome.permissions?.onAdded?.addListener((added) => {
+    if (added.permissions?.includes("debugger")) ensureDebuggerDetachListener();
   });
 
   chrome.tabs.onRemoved.addListener((tabId) => {

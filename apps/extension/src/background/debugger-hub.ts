@@ -17,6 +17,24 @@ let restored: Promise<void> | undefined;
 
 type DetachListener = (tabId: number, reason: string) => void;
 const detachListeners = new Set<DetachListener>();
+const hookedDetachEvents = new WeakSet<object>();
+
+function ensureDebuggerDetachListener() {
+  const onDetachEvent = chrome.debugger?.onDetach;
+  if (!onDetachEvent || hookedDetachEvents.has(onDetachEvent)) return;
+  hookedDetachEvents.add(onDetachEvent);
+  onDetachEvent.addListener((source, reason) => {
+    const tabId = source.tabId;
+    if (tabId === undefined) return;
+    void restore().then(async () => {
+      if (!attached.has(tabId)) return;
+      attached.delete(tabId);
+      recordEvent("debugger.onDetach", { tabId, reason });
+      await persist();
+      for (const listener of detachListeners) listener(tabId, reason);
+    });
+  });
+}
 
 function persist() {
   const obj: Record<string, string> = {};
@@ -71,6 +89,10 @@ export function describeAttachError(error: unknown, url?: string): string {
 export async function attach(tabId: number): Promise<void> {
   await restore();
   if (attached.has(tabId)) return;
+  if (!chrome.debugger) {
+    throw new Error("Debugger permission has not been granted.");
+  }
+  ensureDebuggerDetachListener();
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
   try {
     await chrome.debugger.attach({ tabId }, "1.3");
@@ -105,7 +127,9 @@ export async function markAttached(tabId: number): Promise<void> {
 export async function detach(tabId: number): Promise<void> {
   await restore();
   const had = attached.delete(tabId);
-  await chrome.debugger.detach({ tabId }).catch(() => undefined);
+  if (chrome.debugger) {
+    await chrome.debugger.detach({ tabId }).catch(() => undefined);
+  }
   if (had) {
     recordEvent("debugger.detached", { tabId });
     await persist();
@@ -116,8 +140,10 @@ export async function detachAll(): Promise<number[]> {
   await restore();
   const ids = Array.from(attached.keys());
   attached.clear();
-  for (const tabId of ids) {
-    await chrome.debugger.detach({ tabId }).catch(() => undefined);
+  if (chrome.debugger) {
+    for (const tabId of ids) {
+      await chrome.debugger.detach({ tabId }).catch(() => undefined);
+    }
   }
   if (ids.length > 0) {
     recordEvent("debugger.detachedAll", { count: ids.length });
@@ -140,16 +166,9 @@ export function onDetach(listener: DetachListener) {
 }
 
 export function installDebuggerHubListeners() {
-  chrome.debugger.onDetach.addListener((source, reason) => {
-    const tabId = source.tabId;
-    if (tabId === undefined) return;
-    void restore().then(async () => {
-      if (!attached.has(tabId)) return;
-      attached.delete(tabId);
-      recordEvent("debugger.onDetach", { tabId, reason });
-      await persist();
-      for (const listener of detachListeners) listener(tabId, reason);
-    });
+  ensureDebuggerDetachListener();
+  chrome.permissions?.onAdded?.addListener((added) => {
+    if (added.permissions?.includes("debugger")) ensureDebuggerDetachListener();
   });
 
   chrome.tabs.onRemoved.addListener((tabId) => {

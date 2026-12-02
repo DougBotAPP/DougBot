@@ -125,6 +125,7 @@ declare namespace chrome {
     }
     function request(p: Request): Promise<boolean>;
     function contains(p: Request): Promise<boolean>;
+    const onAdded: { addListener(cb: (permissions: Request) => void): void };
   }
   export namespace sidePanel {
     function setPanelBehavior(b: { openPanelOnActionClick: boolean }): Promise<void>;

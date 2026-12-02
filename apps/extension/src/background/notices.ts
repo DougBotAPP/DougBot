@@ -81,11 +81,36 @@ export async function notifyDebuggingBarCanceled(): Promise<void> {
     .catch(() => undefined);
 }
 
+const hookedNoticeEvents = new WeakSet<object>();
+
+function ensureNoticeListeners() {
+  const onClicked = chrome.notifications?.onClicked;
+  if (!onClicked || hookedNoticeEvents.has(onClicked)) return;
+  hookedNoticeEvents.add(onClicked);
+  onClicked.addListener((notificationId) => {
+    const tabId = handoffTabs.get(notificationId);
+    if (tabId === undefined) return;
+    handoffTabs.delete(notificationId);
+    void chrome.notifications?.clear(notificationId).catch(() => undefined);
+    void chrome.tabs
+      .get(tabId)
+      .then(async (tab) => {
+        await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
+        await chrome.tabs.update(tabId, { active: true }).catch(() => undefined);
+      })
+      .catch(() => undefined);
+  });
+  chrome.notifications?.onClosed?.addListener((notificationId) => {
+    handoffTabs.delete(notificationId);
+  });
+}
+
 /** Optional notification when an agent needs approval on a tab; clicking focuses that tab. */
 export async function notifyApprovalNeeded(tabId: number, agentName: string, label: string): Promise<void> {
   const enabled =
     parseToggle(await readStorageKey(AGENT_NOTIFY_HANDOFF_KEY), DEFAULT_SETTINGS.agentNotifyHandoff) === "on";
   if (!enabled || !(await canNotify())) return;
+  ensureNoticeListeners();
   const id = `${HANDOFF_NOTIFICATION_PREFIX}${tabId}`;
   handoffTabs.set(id, tabId);
   await chrome.notifications
@@ -114,21 +139,8 @@ export async function clearApprovalNotice(tabId?: number): Promise<void> {
 }
 
 export function installNoticeListeners() {
-  if (!chrome.notifications?.onClicked) return;
-  chrome.notifications.onClicked.addListener((notificationId) => {
-    const tabId = handoffTabs.get(notificationId);
-    if (tabId === undefined) return;
-    handoffTabs.delete(notificationId);
-    void chrome.notifications.clear(notificationId).catch(() => undefined);
-    void chrome.tabs
-      .get(tabId)
-      .then(async (tab) => {
-        await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
-        await chrome.tabs.update(tabId, { active: true }).catch(() => undefined);
-      })
-      .catch(() => undefined);
-  });
-  chrome.notifications.onClosed.addListener((notificationId) => {
-    handoffTabs.delete(notificationId);
+  ensureNoticeListeners();
+  chrome.permissions?.onAdded?.addListener((added) => {
+    if (added.permissions?.includes("notifications")) ensureNoticeListeners();
   });
 }
