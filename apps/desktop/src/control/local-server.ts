@@ -1,5 +1,5 @@
 /**
- * The server here ("Run DougBot on this computer") as the windows see it: `local_server.rs` keeps it and
+ * The server here ("Run DougBot on this computer") as the windows see it: `local-server.ts` keeps it and
  * says how it is; this decides what each window shows (the first run's steps and screens, the popover's
  * banners, the cover's line, Preferences' words). Pure, so it is tested without the app.
  */

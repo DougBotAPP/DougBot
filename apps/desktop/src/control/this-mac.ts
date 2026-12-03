@@ -1,6 +1,6 @@
 /**
  * The site in the app's main window asks this computer a few things, relayed by Rust (`this_mac` in
- * main_window.rs, which checked the request and added the asking page's own `origin` and whether agents
+ * main-window.ts, which checked the request and added the asking page's own `origin` and whether agents
  * may work here for it, `agentsHere`): which of its organizations this computer works for, pairing it with
  * one, reconnecting it, Preferences on a tab, the access requests (the popover), and on the server here the
  * folder of its files (Storage's "Show the folder"). The popover answers, since it owns the runners. Pairing
@@ -24,7 +24,7 @@ import {
 } from "./store";
 
 /**
- * `local`: the asking page is the server here (`local_server.rs`), whose own homes point at its loopback
+ * `local`: the asking page is the server here (`local-server.ts`), whose own homes point at its loopback
  * address, `also`, whichever address the page has.
  */
 export type ThisMacRequest =

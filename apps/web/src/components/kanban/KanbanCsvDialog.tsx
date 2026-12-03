@@ -5,6 +5,9 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useKanbanFailed } from "./parts";
 
+/** The column names the importer reads, as written in the file: not a translation. */
+const CSV_EXAMPLE = "Title,List,Description\n...";
+
 /** Import CSV cards into a board OR contacts into the CRM directory. */
 export function KanbanCsvDialog({
   open,
@@ -117,7 +120,7 @@ function CsvInner({ mode, board, onClose }: { mode: "board" | "contacts"; board?
           rows={8}
           value={csv}
           onChange={(e) => setCsv(e.target.value)}
-          placeholder="Title,List,Description&#10;..."
+          placeholder={CSV_EXAMPLE}
         />
         {result && (
           <p className="small" role="status">

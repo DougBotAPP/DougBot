@@ -17,6 +17,7 @@ import {
   cx,
   Dialog,
   DialogBody,
+  DialogFooter,
   EmptyState,
   Kbd,
   modKey,
@@ -133,6 +134,7 @@ export function LiveFilePage({
   }, []);
   const [selection, setSelection] = useState<LiveSelection | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(() => Boolean(search.v));
+  const [confirmRestore, setConfirmRestore] = useState<number | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const [followId, setFollowId] = useState<number | null>(null);
@@ -420,14 +422,7 @@ export function LiveFilePage({
                     busy={restore.isPending}
                     onRestore={() => {
                       const v = search.v;
-                      if (!v) return;
-                      restore.mutate(v, {
-                        onSuccess: () => {
-                          toast.show(t("live.shell.versions.restored", { version: v }));
-                          onSearch({ v: undefined });
-                        },
-                        onError: (error) => toast.show(errorText(t, error, i18n.language), "error"),
-                      });
+                      if (v) setConfirmRestore(v);
                     }}
                     onBack={() => onSearch({ v: undefined })}
                   />
@@ -509,6 +504,44 @@ export function LiveFilePage({
               }
             />
             <ShortcutsDialog open={keysOpen} kind={kind} onClose={() => setKeysOpen(false)} />
+            <Dialog
+              open={confirmRestore !== null}
+              onOpenChange={(o) => !o && !restore.isPending && setConfirmRestore(null)}
+              title={t("live.shell.versions.restore")}
+              closeLabel={t("common.close")}
+              width={420}
+            >
+              {confirmRestore !== null && (
+                <>
+                  <DialogBody>
+                    <p className="small muted">{t("live.shell.versions.number", { version: confirmRestore })}</p>
+                  </DialogBody>
+                  <DialogFooter>
+                    <Button disabled={restore.isPending} onClick={() => setConfirmRestore(null)}>
+                      {t("common.cancel")}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      loading={restore.isPending}
+                      disabled={restore.isPending}
+                      onClick={() => {
+                        const v = confirmRestore;
+                        restore.mutate(v, {
+                          onSuccess: () => {
+                            toast.show(t("live.shell.versions.restored", { version: v }));
+                            setConfirmRestore(null);
+                            onSearch({ v: undefined });
+                          },
+                          onError: (error) => toast.show(errorText(t, error, i18n.language), "error"),
+                        });
+                      }}
+                    >
+                      {t("live.shell.versions.restore")}
+                    </Button>
+                  </DialogFooter>
+                </>
+              )}
+            </Dialog>
             {remover.dialog}
             {share.dialog}
           </div>

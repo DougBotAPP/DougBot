@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 
-/** The longest label Rust takes (`app_menu_set` in menus.rs refuses the whole set past it). */
+/** The longest label Rust takes (`app_menu_set` in menus.ts refuses the whole set past it). */
 export const MAX_MENU_LABEL = 120;
 
 /**
@@ -31,7 +31,7 @@ export function menuLabels(t: TFunction): Record<string, string> {
     serverFailing: t("desktop.server.failing"),
     serverStart: t("desktop.server.start"),
     serverStop: t("desktop.server.stop"),
-    // The Mac's Servers › this computer's server (menus.rs `here_menu`, ADR 0158).
+    // The Mac's Servers › this computer's server (menus.ts `here_menu`, ADR 0158).
     serverOpen: t("desktop.servers.open"),
     serverRestart: t("desktop.server.restart"),
     serverStop1h: t("desktop.server.stopFor1h"),
@@ -47,14 +47,14 @@ export function menuLabels(t: TFunction): Record<string, string> {
     hereBackBody: t("desktop.server.updateBackBody"),
     setupFailed: t("desktop.here.notifyFailed"),
     setupFailedBody: t("desktop.here.notifyFailedBody"),
-    // Another server's new notifications (workspaces.rs, ADR 0154): "{count}" is left for Rust.
+    // Another server's new notifications (workspaces.ts, ADR 0154): "{count}" is left for Rust.
     serversCloud: t("desktop.servers.cloud"),
     // The app's own windows by name, so the Dock's list never shows three "DougBot".
     windowWelcome: t("desktop.windowTitle.welcome"),
     windowPrefs: t("desktop.windowTitle.prefs"),
     workspaceNewsOne: t("desktop.servers.newsOne"),
     workspaceNewsMany: t("desktop.servers.newsMany", { n: "{count}" }),
-    // The Stop on the notification of a phone someone's agent uses (main_window.rs `show_notice`).
+    // The Stop on the notification of a phone someone's agent uses (main-window.ts `show_notice`).
     notifyStop: t("devices.stop"),
   };
 }

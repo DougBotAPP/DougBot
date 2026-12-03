@@ -562,7 +562,8 @@
       "message": "메시지",
       "question": "질문",
       "approval": "승인",
-      "failed": "실패"
+      "failed": "실패",
+      "takeover": "제어하기"
     },
     "approve": "승인",
     "refuse": "거절",
