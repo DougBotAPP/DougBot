@@ -100,8 +100,9 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
 
    The published image carries the Doug team (19 agents and their skills): in a company's workspace it
    is the first of the ready-made teams, on a new server and on one that updates (agents made before stay
-   as they were). Its texts are a file in the image, so whoever runs the server can read them; inside the
-   app no screen or API shows them. `DOUG_TEAM_TEXTS=off` in `.env` turns the team off.
+   as they were). Its texts are a file in the public image, so anyone with the image or the server's disk
+   can read them; inside the app no screen or API shows them and the agents don't hand them over.
+   `DOUG_TEAM_TEXTS=off` in `.env` turns the team off.
 5. **Key expiry.** The server leaves your tailnet when its Tailscale node key expires (after 180 days,
    unless your tailnet sets otherwise), and the setup prints that date. On
    https://console.tailscale.com/admin/machines, open the server's **⋯** menu and choose

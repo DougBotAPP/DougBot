@@ -50,8 +50,8 @@ os bots e as integrações. Num workspace de empresa, o time Doug inteiro é o p
 times por negócio são recortes dele; o workspace pessoal tem os times dele. Quem já tinha o servidor instalado passa a
 ver o time depois da atualização, e os agentes criados antes continuam como estavam.
 
-Os textos do time vão dentro da imagem. Quem administra o servidor consegue lê-los no disco; para as pessoas dentro do
-DougBot eles continuam fechados: não aparecem nas telas nem na API, e os agentes não os repassam. `DOUG_TEAM_TEXTS=off`
+Os textos do time vão dentro da imagem, que é pública: quem a baixa, e quem administra o servidor, consegue lê-los no
+disco. Dentro do DougBot eles não aparecem nas telas nem na API, e os agentes não os repassam. `DOUG_TEAM_TEXTS=off`
 no `.env` desliga o time. Uma imagem que você monta do código não os traz.
 
 As chaves de IA (Claude, OpenAI, Gemini e outras) você coloca em **Configurações › IA e uso**: ficam criptografadas no

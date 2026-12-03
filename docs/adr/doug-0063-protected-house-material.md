@@ -83,10 +83,12 @@ What the repository published before this decision stays in its history and in t
 
 ## Addendum 2026-12-03: the published image carries the texts
 
-The owner decided that every self-hosted server gets the Doug team, knowing that whoever runs a server can read the
-texts on its disk. This replaces, in §5, "unset: the team is not offered" for the published image. The rest stands:
-the repository holds the roster only, and inside the app the material is used and never handed over (§1 to §3:
-references in the database, `shownContent`, `HOUSE_SECRECY`, the withholding).
+The owner decided that every self-hosted server gets the Doug team, in a **public** image: anyone who pulls it can read
+the texts. **The protection holds in the product, not on disk.** Inside the app the material is used and never handed
+over (§1 to §3: references in the database, `shownContent`, `HOUSE_SECRECY`, the withholding: an agent doesn't deliver
+its texts); on a self-hosted server the texts are public in the image. This replaces, in §5, "unset: the team is not
+offered" for the published image, and makes §5's private repository the place the texts are written, no longer a
+secret. The repository still holds the roster only.
 
 - **In the image.** A build with `.doug-texts/texts.json` in its context (git ignores the folder) copies it to
   `/usr/local/share/dougbot/doug-team-texts.json`, outside the code tree, the web app and `FILES_DIR`
@@ -96,10 +98,11 @@ references in the database, `shownContent`, `HOUSE_SECRECY`, the withholding).
   that can't be read is logged and the server starts without the team.
 - **Publishing.** `deploy/publish-image.sh` refuses to build without the file, so no published image goes out without
   the team.
+- **What is public.** What goes in that file is read first as a public text: no client's, person's or company's name,
+  contact, real number, path or secret, and no text of someone else's that its licence doesn't let us redistribute.
+  Third-party skills are not in it: the `doug_team.skills` job still installs each from its public link.
 - **What stays out.** git, and the source a server offers (git's export of the commit, which never has the folder).
 - **Servers already installed.** The update brings the file; the whole team then leads the ready-made teams of a
-  company's workspace, in the onboarding and in the app's picker (web and phone). Agents made from the generic teams
-  are not touched.
-- **What this accepts.** Anyone with the image or with root on a server reads the texts, and a computer brain already
-  saw them (§6). Texts once published can't be taken back.
-
+  company's workspace, in the onboarding and in the app's picker (web and phone), which an empty Equipe page now opens.
+  Agents made from the generic teams are not touched.
+- **What this accepts.** The house craft is published; texts once published can't be taken back.
