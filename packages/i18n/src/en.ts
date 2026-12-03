@@ -3726,7 +3726,7 @@ export const en = {
     addComputer: "Add a computer",
     /** The row where the workspace's computer runs every agent as one OS user. */
     computerOneUser:
-      "No computer here. The workspace's computer runs every agent as one user, so it can't keep each person's place apart. A Linux server set up with the installer's --system option can.",
+      "No computer here. The workspace's computer runs every agent as one user, so it can't keep each person's place apart.",
     /** "Workspace powers" on its page: what only the right hand does, one line each (`RIGHT_HAND_POWERS`). */
     powers: {
       title: "Workspace powers",

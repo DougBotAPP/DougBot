@@ -8580,7 +8580,7 @@
     "value": "Add a computer"
   },
   "rightHand.computerOneUser": {
-    "value": "No computer here. The workspace's computer runs every agent as one user, so it can't keep each person's place apart. A Linux server set up with the installer's --system option can."
+    "value": "No computer here. The workspace's computer runs every agent as one user, so it can't keep each person's place apart."
   },
   "rightHand.powers.title": {
     "value": "Workspace powers"
