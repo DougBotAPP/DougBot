@@ -210,6 +210,10 @@ html:not([data-pointer]) .auth__quiet:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
+.auth__selfhost {
+  align-self: center;
+  font-size: 13px;
+}
 .auth__help {
   display: flex;
   align-items: center;

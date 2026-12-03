@@ -11,7 +11,7 @@ import { browser, createTestServer, pairComputer, seedOrg, signUp, type TestServ
 
 let t: TestServer | null = null;
 afterEach(async () => {
-  await t?.close();
+  await (t as TestServer | null)?.close();
   t = null;
 });
 /** The current test's server (set by the test). */
@@ -279,6 +279,186 @@ test("update: 204 for an app on the newest version or past it, and the update fo
   // No `current`, or one that isn't a version: the updater decides by itself.
   expect((await server().app.request("/api/desktop/update?target=darwin&arch=aarch64")).status).toBe(200);
   expect(await status("nonsense")).toBe(200);
+});
+
+test("update: an installed Tauri app (0.8.19) is offered the Electron release's bridge files under the names it knows", async () => {
+  // The bridge: the Electron release also carries what the Tauri updater installs (ADR doug-0104): the Mac's
+  // .app.tar.gz, Windows' setup.exe and Linux' AppImage, each with its minisign .sig, beside the download and its sum.
+  const v = "0.8.20";
+  const bridge = release(v, {
+    assets: [
+      asset(`DougBot_${v}_universal.dmg`),
+      asset(`DougBot_${v}_universal.dmg.sha256`),
+      asset(`DougBot_${v}_universal.app.tar.gz`),
+      asset(`DougBot_${v}_universal.app.tar.gz.sig`),
+      asset(`DougBot_${v}_x64-setup.exe`),
+      asset(`DougBot_${v}_x64-setup.exe.sha256`),
+      asset(`DougBot_${v}_x64-setup.exe.sig`),
+      asset(`DougBot_${v}_arm64-setup.exe`),
+      asset(`DougBot_${v}_arm64-setup.exe.sha256`),
+      asset(`DougBot_${v}_arm64-setup.exe.sig`),
+      asset(`DougBot_${v}_amd64.deb`),
+      asset(`DougBot_${v}_amd64.deb.sha256`),
+      asset(`DougBot_${v}_amd64.AppImage`),
+      asset(`DougBot_${v}_amd64.AppImage.sha256`),
+      asset(`DougBot_${v}_amd64.AppImage.sig`),
+      asset(`DougBot_${v}_arm64.deb`),
+      asset(`DougBot_${v}_arm64.deb.sha256`),
+      asset(`DougBot_${v}_arm64.AppImage`),
+      asset(`DougBot_${v}_arm64.AppImage.sha256`),
+      asset(`DougBot_${v}_arm64.AppImage.sig`),
+    ],
+  });
+  t = await createTestServer({
+    env: { DESKTOP_RELEASES_TOKEN: "ghp_test", DESKTOP_BRIDGE_MAC: "true" },
+    desktopFetch: fakeGithub([bridge]).fetch,
+  });
+  const update = async (query: string) => {
+    const res = await server().app.request(`/api/desktop/update?${query}&current=0.8.19`);
+    return res.status === 200
+      ? ((await res.json()) as { version: string; url: string; signature: string })
+      : res.status;
+  };
+  // The request the installed app makes: `target`, `arch` (Rust's names), `bundle` (Tauri's `{{bundle_type}}`).
+  const file = (u: { url: string }) => u.url.split("/").pop();
+  const mac = await update("target=darwin&arch=aarch64&bundle=app");
+  expect(mac).toMatchObject({ version: v, signature: "SIGNATURE-BASE64" });
+  expect(file(mac as { url: string })).toBe(`DougBot_${v}_universal.app.tar.gz`);
+  expect(file((await update("target=darwin&arch=x86_64&bundle=app")) as { url: string })).toBe(
+    `DougBot_${v}_universal.app.tar.gz`,
+  );
+  expect(file((await update("target=windows&arch=x86_64&bundle=nsis")) as { url: string })).toBe(
+    `DougBot_${v}_x64-setup.exe`,
+  );
+  expect(file((await update("target=windows&arch=aarch64&bundle=nsis")) as { url: string })).toBe(
+    `DougBot_${v}_arm64-setup.exe`,
+  );
+  expect(file((await update("target=linux&arch=x86_64&bundle=appimage")) as { url: string })).toBe(
+    `DougBot_${v}_amd64.AppImage`,
+  );
+  expect(file((await update("target=linux&arch=aarch64&bundle=appimage")) as { url: string })).toBe(
+    `DougBot_${v}_arm64.AppImage`,
+  );
+  // A deb updates by downloading again, never in place.
+  expect(await update("target=linux&arch=x86_64&bundle=deb")).toBe(204);
+  // The Windows installer is signed as the very file the updater downloads (no zip around it).
+  const exe = await server().app.request(`/api/desktop/download/${v}/DougBot_${v}_x64-setup.exe`);
+  expect(exe.status).toBe(200);
+});
+
+test("a Mac of the Tauri era keeps the Tauri release until the Mac bridge is on; the download page keeps its last build", async () => {
+  // 0.8.20 is the first Electron release (it carries `latest-mac.yml`), 0.8.19 the last Tauri one.
+  const electron = release("0.8.20", {
+    assets: [
+      asset("DougBot_0.8.20_universal.dmg"),
+      asset("DougBot_0.8.20_universal.dmg.sha256"),
+      asset("DougBot_0.8.20_universal.app.tar.gz"),
+      asset("DougBot_0.8.20_universal.app.tar.gz.sig"),
+      asset("latest-mac.yml"),
+      asset("DougBot_0.8.20_x64-setup.exe"),
+      asset("DougBot_0.8.20_x64-setup.exe.sha256"),
+      asset("DougBot_0.8.20_x64-setup.exe.sig"),
+    ],
+  });
+  const tauri = release("0.8.19", {
+    assets: [
+      asset("DougBot_0.8.19_universal.dmg"),
+      asset("DougBot_0.8.19_universal.dmg.sha256"),
+      asset("DougBot_0.8.19_universal.app.tar.gz"),
+      asset("DougBot_0.8.19_universal.app.tar.gz.sig"),
+    ],
+  });
+  const make = async (bridge: boolean) => {
+    t = await createTestServer({
+      env: { DESKTOP_RELEASES_TOKEN: "ghp_test", ...(bridge ? { DESKTOP_BRIDGE_MAC: "true" } : {}) },
+      desktopFetch: fakeGithub([electron, tauri]).fetch,
+    });
+    return async (query: string) => {
+      const res = await server().app.request(`/api/desktop/update?${query}`);
+      return res.status === 200 ? ((await res.json()) as { version: string; url: string }) : res.status;
+    };
+  };
+  const mac = (current: string) => `target=darwin&arch=x86_64&bundle=app&current=${current}`;
+
+  // Off (the default): the app already is the newest Tauri release, so there is nothing to install; an older one
+  // is taken to 0.8.19, never to Electron.
+  let update = await make(false);
+  expect(await update(mac("0.8.19"))).toBe(204);
+  expect(await update(mac("0.8.18"))).toMatchObject({ version: "0.8.19" });
+  // Windows is not affected.
+  expect(await update("target=windows&arch=x86_64&bundle=nsis&current=0.8.19")).toMatchObject({ version: "0.8.20" });
+  // The download page still gets the newest build, and the Mac's last build of the Tauri era beside it.
+  const latest = await server().app.request("/api/desktop/latest?target=darwin&arch=aarch64");
+  const body = (await latest.json()) as { version: string; legacy?: { version: string; url: string; sha256: string } };
+  expect(body.version).toBe("0.8.20");
+  expect(body.legacy?.version).toBe("0.8.19");
+  expect(body.legacy?.url).toContain("/api/desktop/download/0.8.19/DougBot_0.8.19_universal.dmg");
+  expect((await server().app.request(new URL(body.legacy?.url ?? "", "http://x").pathname)).status).toBe(200);
+  await (t as TestServer | null)?.close();
+  t = null;
+
+  // On: the Mac goes to Electron.
+  update = await make(true);
+  expect(await update(mac("0.8.19"))).toMatchObject({ version: "0.8.20" });
+  await (t as TestServer | null)?.close();
+
+  // With no Electron release, the newest Tauri one is the newest, and there is no second link.
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: fakeGithub([tauri]).fetch });
+  const only = (await (await server().app.request("/api/desktop/latest?target=darwin&arch=aarch64")).json()) as {
+    legacy?: unknown;
+  };
+  expect(only.legacy).toBeUndefined();
+});
+
+test("a Linux AppImage of the Tauri era keeps the Tauri release until the Linux bridge is on", async () => {
+  const files = (v: string, arch: string) => [
+    `DougBot_${v}_${arch}.deb`,
+    `DougBot_${v}_${arch}.deb.sha256`,
+    `DougBot_${v}_${arch}.AppImage`,
+    `DougBot_${v}_${arch}.AppImage.sha256`,
+    `DougBot_${v}_${arch}.AppImage.sig`,
+  ];
+  // 0.8.20 is Electron's (each architecture's own `latest-linux*.yml`), 0.8.19 the last Tauri one.
+  const electron = release("0.8.20", {
+    assets: [
+      ...files("0.8.20", "amd64"),
+      ...files("0.8.20", "arm64"),
+      "latest-linux.yml",
+      "latest-linux-arm64.yml",
+    ].map(asset),
+  });
+  const tauri = release("0.8.19", { assets: [...files("0.8.19", "amd64"), ...files("0.8.19", "arm64")].map(asset) });
+  const make = async (bridge: boolean) => {
+    t = await createTestServer({
+      env: { DESKTOP_RELEASES_TOKEN: "ghp_test", ...(bridge ? { DESKTOP_BRIDGE_LINUX: "true" } : {}) },
+      desktopFetch: fakeGithub([electron, tauri]).fetch,
+    });
+    return async (query: string) => {
+      const res = await server().app.request(`/api/desktop/update?${query}`);
+      return res.status === 200 ? ((await res.json()) as { version: string; url: string }) : res.status;
+    };
+  };
+  const image = (arch: string, current: string, bundle = "appimage") =>
+    `target=linux&arch=${arch}&bundle=${bundle}&current=${current}`;
+
+  let update = await make(false);
+  expect(await update(image("x86_64", "0.8.19"))).toBe(204);
+  expect(await update(image("aarch64", "0.8.19"))).toBe(204);
+  expect(await update(image("x86_64", "0.8.18"))).toMatchObject({ version: "0.8.19" });
+  // The page still offers the newest build.
+  const latest = (await (await server().app.request("/api/desktop/latest?target=linux&arch=x86_64")).json()) as {
+    version: string;
+  };
+  expect(latest.version).toBe("0.8.20");
+  await (t as TestServer | null)?.close();
+
+  update = await make(true);
+  const x64 = (await update(image("x86_64", "0.8.19"))) as { version: string; url: string };
+  expect(x64.version).toBe("0.8.20");
+  expect(x64.url.endsWith("DougBot_0.8.20_amd64.AppImage")).toBe(true);
+  expect(await update(image("aarch64", "0.8.19"))).toMatchObject({ version: "0.8.20" });
+  // A deb never updates in place.
+  expect(await update(image("x86_64", "0.8.19", "deb"))).toBe(204);
 });
 
 test("download links are on PUBLIC_URL, whatever address the request came in on", async () => {

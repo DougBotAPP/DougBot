@@ -10,6 +10,121 @@
 
 !include nsDialogs.nsh
 
+; The bridge from the Tauri app (docs/adr/doug-0104-desktop-electron.md, "Self-update"): an installed Tauri app updates
+; itself by running this installer, signed with its own key, with the arguments of Tauri's updater
+; (`/P /UPDATE /R /ARGS <the app's own arguments>`, tauri-plugin-updater's `updater_parameters`). Those arguments mean:
+; no questions (only the progress page), remove the Tauri install, and open the app again, with the same arguments.
+; The template's uninstaller is built from this file too, where none of this is used (an unused function is an error there).
+!ifndef BUILD_UNINSTALLER
+Var BridgeUpdate
+Var BridgeArgs
+; The new app's exe: `APP_EXECUTABLE_FILENAME` is only defined after this file is read, so `customInstall` fills it.
+Var BridgeExe
+!endif
+
+; Never the "for all users / only me" page: this installer is only ever per user.
+!macro customInstallMode
+  StrCpy $isForceCurrentInstall "1"
+!macroend
+
+!macro customInit
+  StrCpy $BridgeUpdate "0"
+  StrCpy $BridgeArgs ""
+  ${GetParameters} $R0
+  ${GetOptions} $R0 "/UPDATE" $R1
+  ${IfNot} ${Errors}
+    StrCpy $BridgeUpdate "1"
+    ${GetOptions} $R0 "/ARGS" $BridgeArgs
+    ${If} ${Errors}
+      StrCpy $BridgeArgs ""
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+!macroend
+
+!ifndef BUILD_UNINSTALLER
+Function BridgeSkipPage
+  ${If} $BridgeUpdate == "1"
+    Abort
+  ${EndIf}
+FunctionEnd
+
+; What the Tauri app (identifier app.dougbot.desktop, per user) left: its files in its own folder, its uninstall entry
+; (`Uninstall\DougBot`, with `MainBinaryName`, which only Tauri's installer writes), its install-folder key under the
+; publisher, its login entry. The person's own data lives elsewhere (`%APPDATA%\app.dougbot.desktop`, `~\.agentes`) and
+; is never touched. The shortcuts have the same names as this installer's, which has just written them over.
+Function RemoveTauriInstall
+  Push $R0
+  Push $R1
+  Push $R2
+  Push $R3
+  Push $R4
+  ClearErrors
+  ReadRegStr $R2 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DougBot" "MainBinaryName"
+  ReadRegStr $R3 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DougBot" "Publisher"
+  ReadRegStr $R1 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DougBot" "InstallLocation"
+  ${If} $R2 == ""
+    Goto done
+  ${EndIf}
+  ; The location is stored in quotes.
+  StrCpy $R4 $R1 1
+  ${If} $R4 == '"'
+    StrCpy $R1 $R1 "" 1
+    StrCpy $R4 $R1 1 -1
+    ${If} $R4 == '"'
+      StrCpy $R1 $R1 -1
+    ${EndIf}
+  ${EndIf}
+  ${If} $R1 == ""
+    StrCpy $R1 "$LOCALAPPDATA\DougBot"
+  ${EndIf}
+  ; Only what is surely the Tauri app's folder, and never this installation's own.
+  ${If} $R1 == $INSTDIR
+    Goto done
+  ${EndIf}
+  ${IfNot} ${FileExists} "$R1\uninstall.exe"
+    Goto done
+  ${EndIf}
+  ; Whatever of it still runs (the app, its runner, its browser) stops first.
+  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -C "Get-CimInstance -ClassName Win32_Process | ? {$$_.Path -and $$_.Path.StartsWith('$R1', 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force }"`
+  Pop $R4
+  Sleep 1500
+  RMDir /r "$R1"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DougBot"
+  ${If} $R3 != ""
+    ReadRegStr $R4 HKCU "Software\$R3\DougBot" ""
+    ${If} $R4 == $R1
+      DeleteRegKey HKCU "Software\$R3\DougBot"
+      DeleteRegKey /ifempty HKCU "Software\$R3"
+    ${EndIf}
+  ${EndIf}
+  ; Its login entry (the autostart plugin's) names the exe just removed: it now starts this app, with the same flag.
+  ReadRegStr $R4 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "DougBot"
+  ${If} $R4 != ""
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "DougBot" '"$BridgeExe" --autostart'
+  ${EndIf}
+  done:
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Pop $R0
+FunctionEnd
+!endif
+
+!macro customInstall
+  StrCpy $BridgeExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  ${If} $BridgeUpdate == "1"
+    SetAutoClose true
+  ${EndIf}
+  Call RemoveTauriInstall
+  ; The Tauri updater asked for a restart (`/R`, always, in the passive mode it uses): the app opens again, as the
+  ; person who is signed in, with the arguments the old one had. The finish page, which does it otherwise, is skipped.
+  ${If} $BridgeUpdate == "1"
+    ${StdUtils.ExecShellAsUser} $0 "$BridgeExe" "open" "$BridgeArgs"
+  ${EndIf}
+!macroend
+
 ; The words come with the header: electron-builder inserts the installer's languages (which define `LANG_…`) just before
 ; it, and the pages above use the words by name, which NSIS resolves at the end.
 !macro customHeader
@@ -168,6 +283,7 @@ LangString runApp ${LANG_RUSSIAN} "Открыть ${PRODUCT_NAME}"
   !define MUI_WELCOMEPAGE_TITLE "$(welcomeTitle)"
   !define MUI_WELCOMEPAGE_TEXT "$(welcomeText)"
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW WelcomeShow
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE BridgeSkipPage
   !insertmacro MUI_PAGE_WELCOME
   Function WelcomeShow
     GetDlgItem $0 $HWNDPARENT 1
@@ -180,6 +296,7 @@ LangString runApp ${LANG_RUSSIAN} "Открыть ${PRODUCT_NAME}"
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW InstFilesShow
   Function InstFilesShow
     ${if} ${isUpdated}
+    ${orIf} $BridgeUpdate == "1"
       !insertmacro MUI_HEADER_TEXT "$(updatingTitle)" "$(updatingText)"
     ${else}
       !insertmacro MUI_HEADER_TEXT "$(installingTitle)" "$(installingText)"
@@ -192,6 +309,7 @@ LangString runApp ${LANG_RUSSIAN} "Открыть ${PRODUCT_NAME}"
   !define MUI_FINISHPAGE_TITLE "$(finishTitle)"
   !define MUI_FINISHPAGE_TEXT "$(finishText)"
   !define MUI_FINISHPAGE_RUN_TEXT "$(runApp)"
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE BridgeSkipPage
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShow
   !define MUI_FINISHPAGE_RUN
   !define MUI_FINISHPAGE_RUN_FUNCTION "StartApp"

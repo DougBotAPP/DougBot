@@ -193,7 +193,9 @@ export function ToastProvider({
       {children}
       {/* In <body>, beside any side panel (also there): everything else goes inert under one, and a Desfazer must not. */}
       {createPortal(
-        <div className="ac-toasts">
+        // `aria-live` here, there before any dialog opens: a modal hides from assistive tech all but live regions, and a
+        // toast raised under one must keep its Desfazer within reach.
+        <div className="ac-toasts" aria-live="polite">
           {lead}
           {toasts.map((toast) => (
             // biome-ignore lint/a11y/noStaticElementInteractions: hover/focus pauses auto-dismiss while reading.

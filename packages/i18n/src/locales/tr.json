@@ -812,6 +812,13 @@
         "join": "Bekleme listesi",
         "signIn": "Giriş yap"
       },
+      "self": {
+        "title": "Kendi sunucunuzu mu tercih edersiniz?",
+        "lead": "Ücretsiz. Bir Linux sunucusunda bunu terminale yapıştırın:",
+        "guide": "Kurulum kılavuzu",
+        "apps": "Uygulamaları indir",
+        "jump": "Kendi sunucunuzda çalıştırın"
+      },
       "hero": {
         "eyebrow": "Bekleme listesi açık",
         "title": "Sağ kolun, koca bir yapay zeka ekibiyle.",
@@ -1054,8 +1061,8 @@
         "confirmedLead": "Yerin ayrıldı. Davet e-postana gelecek."
       },
       "foot": {
-        "credits": "Açık kaynak kodu içerir:",
-        "line": "Sağ kolun, bir yapay zeka ekibiyle."
+        "line": "Sağ kolun, bir yapay zeka ekibiyle.",
+        "credits": "Açık kaynak kodu içerir:"
       }
     },
     "interests": {
@@ -1131,6 +1138,7 @@
     "invitedYou": "{{name}} sizi {{org}} çalışma alanına davet etti",
     "invitedYouNoName": "{{org}} çalışma alanına davet edildiniz",
     "joinAs": "<b>{{role}}</b> olarak katılırsınız.",
+    "getApp": "Telefon uygulamasını edinin",
     "emailHelp": "Davet yalnızca bu e-posta için geçerli.",
     "createPassword": "Bir şifre oluşturun",
     "accept": "Kabul et ve {{org}} çalışma alanına katıl",
@@ -2096,6 +2104,40 @@
     "all": "Tümünü gör",
     "closes": "kapatır"
   },
+  "safety": {
+    "report": "Bildir",
+    "reportTitle": "Bu mesajı bildir",
+    "reportIntro": "Sorunun ne olduğunu bize anlatın. Bu çalışma alanını yöneten ve barındıran kişiler inceleyecektir.",
+    "reasonLabel": "Neden bildiriyorsunuz?",
+    "reasons": {
+      "spam": "Spam veya dolandırıcılık",
+      "harassment": "Taciz veya nefret söylemi",
+      "sexual": "Cinsel içerik",
+      "violence": "Şiddet veya kendine zarar verme",
+      "illegal": "Yasa dışı bir içerik",
+      "harmfulAi": "Zararlı, yanlış veya güvensiz bir yapay zekâ yanıtı",
+      "other": "Başka bir neden"
+    },
+    "noteLabel": "Eklemek istediğiniz bir şey var mı? (isteğe bağlı)",
+    "notePlaceholder": "Birkaç kelime durumu anlamamıza yardımcı olur.",
+    "send": "Bildirimi gönder",
+    "sent": "Bildirim gönderildi. Teşekkürler.",
+    "alreadySent": "Bu mesajı zaten bildirmiştiniz.",
+    "blockSelf": "Kendinizi engelleyemezsiniz.",
+    "ownMessage": "Kendi mesajınızı bildiremezsiniz.",
+    "block": "Engelle",
+    "unblock": "Engeli kaldır",
+    "blockedToast": "{{name}} engellendi.",
+    "unblockedToast": "{{name}} için engel kaldırıldı.",
+    "blockHelp": "Engellenen bir kişi size mesaj atamaz ve ondan hiçbir bildirim almazsınız. Kanallardaki mesajları sizin için katlı kalır.",
+    "blockedTitle": "Engellenen kişiler",
+    "blockedHelp": "Sizinle doğrudan konuşma başlatamaz veya sürdüremezler ve onlardan bildirim almazsınız.",
+    "blockedEmpty": "Henüz kimseyi engellemediniz.",
+    "blockedMessage": "Engellediğiniz birinden mesaj",
+    "show": "Göster",
+    "hide": "Gizle",
+    "blockedDm": "Bu kişiye mesaj gönderemezsiniz."
+  },
   "contextMenu": {
     "label": "İşlemler",
     "react": "Tepki ver",
@@ -2163,7 +2205,13 @@
       "confirmLong": "Yine de Aç'a tekrar tıklayın ve Touch ID veya Mac parolanızla onaylayın.",
       "done": "Tamam: artık doğrudan açılır.",
       "stuckTitle": "Düğme hâlâ yok mu, ya da Mac'iniz uygulamanın hasarlı olduğunu mu söylüyor?",
-      "stuckText": "Bunu Terminal'e yapıştırın ve uygulamayı tekrar açın:"
+      "stuckText": "Bunu Terminal'e yapıştırın ve uygulamayı tekrar açın:",
+      "oldTitle": "macOS 11 veya 12: {{version}} sürümü",
+      "oldText": "En yeni sürüm macOS 13 veya üstünü gerektirir. Bu, macOS 11 ve 12'de açılan son sürümdür.",
+      "oldDownload": "{{version}} sürümünü indir",
+      "whyChecked": "<b>Apple tarafından imzalandı ve denetlendi.</b> İlk seferinde Mac'iniz indirilen bir dosya için her zamanki soruyu sorar:",
+      "open": "DougBot'u açın ve Aç'a tıklayın.",
+      "openLong": "DougBot'u Uygulamalar'dan açın. Mac'iniz internetten indirildiğini bildirdiğinde Aç'a tıklayın."
     },
     "windows": {
       "why": "<b>Uygulama beta aşamasında.</b> Bu yüzden ilk seferde Windows onay ister:",
@@ -2197,12 +2245,23 @@
       "useX64": "x64 sürümünü indir",
       "unavailable": "Uygulama şu anda buradan indirilemiyor. Birazdan tekrar deneyin.",
       "installOn": "{{system}} için kur",
+      "phoneTitle": "Telefonunuzda DougBot",
+      "phoneText": "Workspace'iniz cebinizde, bildirimlerle birlikte.",
+      "phoneApkHow": "İndirme bitince dosyayı açın ve tarayıcınızın yüklemesine izin verin.",
+      "phoneTestflightHow": "Apple'ın beta sürümler için uygulaması TestFlight'ı App Store'dan yükleyin. Ardından daveti açın ya da {{code}} kodunu oraya yazın.",
+      "phoneNoAndroid": "Bu sunucu henüz Android uygulaması sunmuyor. DougBot'u burada, tarayıcınızda kullanın.",
+      "phoneNoIos": "Bu sunucu henüz iPhone uygulaması sunmuyor. DougBot'u burada, tarayıcınızda kullanın.",
+      "phoneServer": "Sonra DougBot'u açın, “Kendi sunucum var” seçeneğine dokunun ve <0>{{host}}</0> yazın.",
+      "phoneNeedsHttps": "Telefon uygulaması yalnızca HTTPS üzerinden bağlanır ve bu sunucunun henüz bir HTTPS adresi yok. Sunucuyu yöneten kişiden kurulum aracını yeniden çalıştırıp Tailscale veya bir alan adı seçmesini isteyin.",
+      "phoneBrowser": "Tarayıcıda kullan",
+      "phoneComputer": "Bilgisayar uygulamasını mı arıyorsunuz? Bu sayfayı bilgisayarınızda açın.",
       "system": "Sistem",
       "whyTitle": "Bilgisayarım neden onay istiyor?",
       "whyText": "DougBot beta aşamasında: Mac sürümü henüz Apple tarafından onaylanmadı (notarize edilmedi) ve Windows yükleyicisi henüz bir Microsoft sertifikası taşımıyor. Bunlar olmadan bilgisayarınız, internetten indirilen bir uygulamayı açmadan önce bir kez sorar. Sonrasında doğrudan açılır ve kendini günceller. Beta bitmeden bu adım kalkacak.",
       "openSource": "Açık kaynak",
-      "onlyHere": "Yalnızca burada ve projenin sürümlerinde yayımlanır",
-      "signedUpdates": "İmzalı güncellemeler"
+      "onlyHere": "Yalnızca burada yayımlanır",
+      "signedUpdates": "İmzalı güncellemeler",
+      "whyTextChecked": "Mac uygulaması Apple tarafından imzalanmış ve onaylanmıştır: Mac'iniz yalnızca indirilen bir dosyayı açmak istediğinizi doğrulamanızı ister. DougBot beta aşamasında ve Windows yükleyicisinin henüz Microsoft sertifikası yok, bu yüzden Windows bir kez onay ister. Sonrasında doğrudan açılır ve kendini günceller."
     },
     "scene": {
       "finder": "Finder",
@@ -2248,7 +2307,11 @@
       "runAnyway": "Yine de çalıştır",
       "activities": "Etkinlikler",
       "readingLists": "Paket listeleri okunuyor... Bitti",
-      "settingUp": "dougbot ({{version}}) ayarlanıyor ..."
+      "settingUp": "dougbot ({{version}}) ayarlanıyor ...",
+      "openTitle": "“{{app}}” açılsın mı?",
+      "openText": "İnternetten indirildi. Apple kötü amaçlı yazılım denetimi yaptı ve bir şey bulmadı.",
+      "open": "Aç",
+      "cancel": "Vazgeç"
     }
   },
   "appIcon": {
@@ -2446,6 +2509,13 @@
     "kept": "Ayarlarınız .env içinde kalır, hiçbir şey kaybolmaz.",
     "news": "Yenilikler",
     "guide": "Tam rehber"
+  },
+  "macAppOutdated": {
+    "label": "Yeni DougBot uygulaması",
+    "title": "Mac'iniz için yeni bir DougBot uygulaması var: {{version}}.",
+    "sub": "macOS 13 veya üstünü gerektirir. Bu uygulama Mac'inizde olduğu gibi çalışmaya devam eder.",
+    "download": "İndirmeyi gör",
+    "hide": "Şimdilik gizle"
   },
   "aiLimit": {
     "region": "Sınırına ulaşan yapay zekâ hesapları",
@@ -2708,7 +2778,10 @@
     "dropHere": "Ajanları buraya sürükleyin",
     "moved": "{{name}}, {{group}} departmanına geçti",
     "movedOut": "{{name}}, {{group}} departmanından ayrıldı",
-    "undo": "Geri al"
+    "undo": "Geri al",
+    "instructionsLabel": "Bu departman için kalıcı talimatlar",
+    "instructionsPlaceholder": "Bu departmandaki her ajanın uyduğu isteğe bağlı kurallar.",
+    "instructionsEmpty": "Bu departman için henüz kalıcı talimat yok."
   },
   "sidebarAgents": {
     "options": "Ajan seçenekleri",
@@ -2787,8 +2860,10 @@
     "private": "Bu kodu tarayan herkes sizin adınıza giriş yapar.",
     "failed": "Kod oluşturulamadı.",
     "localOnly": "Bu sunucu yalnızca çalıştığı bilgisayarda açılıyor, bu yüzden telefonunuz ona ulaşamıyor.",
-    "localOnlyHow": "O bilgisayardaki DougBot uygulamasında Tercihler › Sunucular bölümünden Telefonunuzdan ve ekip arkadaşlarınızdan erişin seçeneğini açın. Sonra buraya dönün.",
-    "localOnlyHere": "Telefonunuzdan ve ekip arkadaşlarınızdan erişin seçeneğini açın. Sonra buraya dönün."
+    "localOnlyHow": "Bir sunucuya mı kuruldu? Kurulum aracını yeniden çalıştırın ve Tailscale ya da bir alan adı seçin. DougBot uygulamasının içinde mi çalışıyor? Tercihler › Sunucular'dan telefon ve ekip erişimini açın. Sonra buraya dönün.",
+    "localOnlyHere": "Telefonunuzdan ve ekip arkadaşlarınızdan erişin seçeneğini açın. Sonra buraya dönün.",
+    "needsHttps": "Telefonunuz bir HTTPS adresine ihtiyaç duyuyor ve bu sunucu HTTPS olmadan {{host}} adresinde çalışıyor.",
+    "needsHttpsHow": "Sunucuda kurulum aracını yeniden çalıştırın ve Tailscale'i (özel, alan adı gerekmez) veya kendi alan adınızı seçin. Ardından DougBot'u yeni adreste açın ve buraya dönün."
   },
   "team": {
     "title": "Ekip",
@@ -3045,7 +3120,21 @@
       "drop": "Sayfayı kaldır",
       "reading": "Sayfa okunuyor…",
       "failed": "Okunamadı. Yukarıdaki çubuktan izin ver.",
-      "line": "{{title}} sayfasıyla gönderildi ({{host}})"
+      "line": "{{title}} sayfasıyla gönderildi ({{host}})",
+      "annotate": "Öğeleri işaretle",
+      "annotatingTitle": "Görsel işaretleme modu",
+      "annotating": "Sayfa işaretleniyor ({{count}}/{{max}})",
+      "finishAnnotate": "Bitti",
+      "cancelAnnotate": "İptal",
+      "clickToPin": "İşaretlemek için sayfadaki öğelere tıklayın (çıkmak için Esc).",
+      "annotationsList": "İşaretlenen öğeler",
+      "annotationsCount_one": "{{count}} işaret",
+      "annotationsCount_other": "{{count}} işaret",
+      "notePlaceholder": "Burada ne değişmeli?",
+      "pinNoteLabel": "#{{index}} numaralı işaret için not",
+      "removePin": "#{{index}} numaralı işareti kaldır",
+      "previewAlt": "İşaretli ekran görüntüsü önizlemesi",
+      "limitReached": "Mesaj başına en fazla 10 işaret."
     },
     "jumpMissing": "Bu mesaja buradan ulaşılamadı. Silinmiş veya çok eski olabilir.",
     "emoji": "Emoji",
@@ -4111,6 +4200,23 @@
     "purchaseLimitExample": "Örn. 200",
     "purchaseLimitOff": "Her alışveriş sorar"
   },
+  "commonInstructions": {
+    "title": "Ortak talimatlar (tüm ajanlar)",
+    "shortTitle": "Ortak talimatlar",
+    "help": "Her ajanın kendi talimatlarından önce okuduğu kalıcı kurallar. Şirket politikaları, üslup ve her ajan için tekrarlamak istemediğiniz kurallar için bunu kullanın.",
+    "placeholder": "Örn. Her zaman öz yanıt verin, kaynakları belirtin ve dışarıya bir şey göndermeden önce onay isteyin.",
+    "empty": "Henüz ortak talimat yok.",
+    "saved": "Ortak talimatlar kaydedildi",
+    "saveFailed": "Ortak talimatlar kaydedilemedi. Tekrar deneyin.",
+    "edit": "Düzenle",
+    "inheritedTitle": "Tüm ajanlar tarafından devralınır",
+    "groupTitle": "{{name}} departmanından devralınır",
+    "skipLabel": "Bu ajan için ortak talimatları yoksay",
+    "skipHint": "Açık olduğunda bu ajan yukarıdaki çalışma alanı kurallarını atlar ve yalnızca kendi talimatlarını (varsa departmanınınkileri de) izler.",
+    "stateOn": "Etkin",
+    "stateOff": "Yoksayılıyor",
+    "readOnly": "Ortak talimatları yalnızca çalışma alanını yapılandıran veya ajanları yöneten kişiler değiştirebilir."
+  },
   "memoryReview": {
     "title": "Bellek incelemesi",
     "help": "Tek bir arka plan inceleyici, her ajanın belleğini ve yeniden kullanılabilir becerilerini belirli turlarda veya duraklamalardan sonra günceller ve bir kişinin yazdığına dokunmaz.",
@@ -4193,7 +4299,27 @@
     "failed": "Devriye değiştirilemedi",
     "model": "Devriyede kim düşünür",
     "modelHelp": "Devriye, çalışma alanının anahtarıyla ajanınkinden daha ucuz bir modelle çalışabilir. Neyin değiştiğine bakmak ve harekete geçmeye değip değmediğine karar vermek ikisini de kullanmaz: burada seçilen model yalnızca devriye iş yaparken devreye girer.",
-    "modelAgent": "Ajanın kendi yapay zekâsı"
+    "modelAgent": "Ajanın kendi yapay zekâsı",
+    "level": "Proaktiflik düzeyi",
+    "levelHelp": "Değişiklik bulduğunda ajanın ne ölçüde kendi başına hareket edip sonraki adımları önereceğini belirler. Dış işlemler ve gönderimler yine onayınızı ister.",
+    "levels": {
+      "off": "Kapalı",
+      "conservative": "Temkinli (yalnızca acil olanlar)",
+      "active": "Etkin (öngörür ve önerir)",
+      "autonomous": "Özerk (hazırlar ve önünü açar)"
+    },
+    "sources": "Neleri izler",
+    "sourcesHelp": "Bu uzmanın bu operasyonda hangi alanları izleyeceğini seçin. Hiçbiri işaretli değilse görebildiği her şeyi izler.",
+    "sourcesAll": "Ajanın görebildiği her şey",
+    "sectors": {
+      "kanban": "Panolar",
+      "tasks": "Görevler",
+      "whatsapp": "WhatsApp",
+      "calendar": "Takvim",
+      "portal": "Yönetim",
+      "mail": "E-posta",
+      "channels": "Konuşmalar"
+    }
   },
   "brakes": {
     "title": "Kimsenin istemediği iş",
@@ -4540,7 +4666,8 @@
       "schedule": "zamanlamayı",
       "active": "durumu",
       "access": "kendi başına neler yapabileceğini",
-      "report": "ne zaman paylaşım yapacağını"
+      "report": "ne zaman paylaşım yapacağını",
+      "brain": "yapay zekâyı"
     },
     "someFields": "bazı alanları",
     "someone": "biri",
@@ -5880,6 +6007,7 @@
       "dm": "<b>{{name}}</b> size bir mesaj gönderdi",
       "question": "<b>{{name}}</b> bir soru sordu",
       "issueAssigned": "<b>{{name}}</b> size bir görev atadı",
+      "kanbanAssigned": "<b>{{name}}</b> size bir kart atadı",
       "issueComment_one": "<b>{{names}}</b> takip ettiğiniz bir göreve yorum yaptı",
       "issueComment_other": "<b>{{names}}</b> takip ettiğiniz bir göreve yorum yaptı",
       "issueStatus": "<b>{{name}}</b> takip ettiğiniz bir görevi taşıdı",
@@ -6921,7 +7049,8 @@
       "brain": "Düşünen yapay zeka",
       "repos": "GitHub depoları",
       "group": "Departman",
-      "handle": "Bahsetmeler"
+      "handle": "Bahsetmeler",
+      "skipCommonInstructions": "Ortak talimatlar"
     },
     "lines": {
       "added_one": "{{count}} yeni satır",
@@ -7291,7 +7420,12 @@
     "remove": "Kaldır",
     "removed": "Ekip hafızasından kaldırıldı",
     "make": "Ekibin yap",
-    "made": "Artık tüm ajanlar bunu saklıyor"
+    "made": "Artık tüm ajanlar bunu saklıyor",
+    "addRule": "+ Ekip kuralı ekle",
+    "addLabel": "Yeni ekip kuralı",
+    "addPlaceholder": "Örn. Müşterilere her zaman adlarıyla hitap edin.",
+    "added": "Ekip hafızasına eklendi",
+    "addAction": "Kural ekle"
   },
   "memory": {
     "fromRefusal": "Bir daha önerilmesin: {{text}}",
@@ -9316,6 +9450,11 @@
     "title": "Panolar",
     "subtitle": "Ekibin takvimleri ve iş panoları",
     "new": "Yeni pano",
+    "tabs": {
+      "boards": "Panolar",
+      "contacts": "Kişiler",
+      "companies": "Şirketler"
+    },
     "empty": {
       "title": "Henüz pano yok",
       "text": "Herkesin düzenleyebildiği kart listeleriyle bir takvim, bir iş panosu veya bir içerik takvimi oluşturun."
@@ -9325,7 +9464,9 @@
       "cards_other": "{{count}} kart",
       "done_one": "{{count}} tamamlandı",
       "done_other": "{{count}} tamamlandı",
-      "updated": "{{when}} değişti"
+      "updated": "{{when}} değişti",
+      "crmBadge": "CRM hunisi",
+      "privateBadge": "Özel"
     },
     "newBoard": {
       "title": "Yeni pano",
@@ -9335,6 +9476,92 @@
       "create": "Pano oluştur"
     },
     "templates": {
+      "sales_crm": {
+        "name": "Satış hunisi (CRM)",
+        "about": "Potansiyel müşteriden kapanan anlaşmaya tam süreç",
+        "lists": {
+          "lead": "Potansiyel müşteri",
+          "qualification": "Değerlendirme",
+          "proposal": "Teklif",
+          "negotiation": "Pazarlık",
+          "won": "Kazanıldı",
+          "lost": "Kaybedildi"
+        },
+        "labels": {
+          "inbound": "Gelen",
+          "outbound": "Dış temas",
+          "urgent": "Acil"
+        },
+        "fields": {
+          "value": "Değer",
+          "source": "Kaynak",
+          "next_step": "Sonraki adım",
+          "temperature": "Sıcaklık"
+        },
+        "options": {
+          "whatsapp": "WhatsApp üzerinden",
+          "referral": "Referans",
+          "website": "Web sitesi",
+          "outbound": "Dış erişim",
+          "hot": "Sıcak",
+          "warm": "Ilık",
+          "cold": "Soğuk"
+        }
+      },
+      "onboarding": {
+        "name": "Müşteri devreye alma",
+        "about": "Başlangıç toplantısı, kurulum ve canlıya geçişi takip edin",
+        "lists": {
+          "new_client": "Yeni müşteri",
+          "kickoff": "Başlangıç toplantısı",
+          "implementation": "Kurulum",
+          "go_live": "Canlıya geçiş",
+          "paused": "Duraklatıldı"
+        },
+        "labels": {
+          "vip": "Öncelikli",
+          "blocked": "Engellendi"
+        },
+        "fields": {
+          "plan": "Paket",
+          "mrr": "Aylık gelir",
+          "target_date": "Hedef tarih"
+        },
+        "options": {
+          "starter": "Başlangıç",
+          "pro": "Profesyonel",
+          "enterprise": "Kurumsal"
+        }
+      },
+      "support": {
+        "name": "Müşteri desteği",
+        "about": "Ön inceleme, araştırma, müşteri bekleme ve çözüm",
+        "lists": {
+          "triage": "Ön inceleme",
+          "in_progress": "Devam ediyor",
+          "waiting_customer": "Müşteri bekleniyor",
+          "resolved": "Çözüldü",
+          "closed": "Kapatıldı"
+        },
+        "labels": {
+          "bug": "Hata",
+          "question": "Soru",
+          "request": "İstek"
+        },
+        "fields": {
+          "priority": "Öncelik",
+          "channel": "Kanal",
+          "sla": "Yanıt süresi (SLA)"
+        },
+        "options": {
+          "low": "Düşük",
+          "medium": "Orta",
+          "high": "Yüksek",
+          "whatsapp": "WhatsApp üzerinden",
+          "email": "E-posta",
+          "app": "Uygulama"
+        }
+      },
       "schedule": {
         "name": "Stratejik takvim",
         "about": "Ayın her haftası için bir liste",
@@ -9395,7 +9622,25 @@
       "deleteText": "“{{name}}” ve tüm kartları herkes için kaybolur.",
       "views": "Görünüm",
       "viewBoard": "Pano",
+      "viewTable": "Tablo",
       "viewCalendar": "Takvim",
+      "fields": "Kart alanları",
+      "privacy": "Bu panoyu kim görür",
+      "exportCsv": "CSV dışa aktar",
+      "importCsv": "CSV içe aktar",
+      "showArchived": "Arşivlenenleri göster",
+      "searchPlaceholder": "Kartlarda ara…",
+      "filterAllLists": "Tüm listeler",
+      "filterAllLabels": "Tüm etiketler",
+      "filterAllMembers": "Tüm sorumlular",
+      "filterStaleOnly": "Yalnızca hareketsizler",
+      "sortByPosition": "Pano sırası",
+      "sortByUpdated": "Son güncellenen",
+      "sortByDue": "En yakın son tarih",
+      "sortByTitle": "Alfabetik",
+      "sortByField": "{{name}} alanına göre sırala",
+      "clearFilters": "Filtreleri temizle",
+      "noResults": "Filtrelerinize uyan kart yok.",
       "notFound": "Bu pano artık yok. Biri silmiş olabilir."
     },
     "list": {
@@ -9404,6 +9649,17 @@
       "name": "Liste adı",
       "actions": "{{name}} listesinin seçenekleri",
       "rename": "Yeniden adlandır",
+      "settings": "Aşama ayarları",
+      "stageKind": "Aşama türü",
+      "stageNone": "Standart liste",
+      "stageOpen": "Açık",
+      "stageWon": "Kazanıldı veya tamamlandı",
+      "stageLost": "Kaybedildi veya iptal edildi",
+      "wipLimit": "Etkin kart sınırı",
+      "wipExceeded": "Sınır aşıldı ({{count}}/{{limit}})",
+      "staleAfterHours": "Hareketsiz işaretleme süresi (saat)",
+      "staleCount_one": "{{count}} hareketsiz",
+      "staleCount_other": "{{count}} hareketsiz",
       "moveLeft": "Sola taşı",
       "moveRight": "Sağa taşı",
       "delete": "Listeyi sil",
@@ -9455,7 +9711,83 @@
       "comment": "Yorum yap",
       "noComments": "Henüz yorum yok.",
       "deleteComment": "Yorumu sil",
-      "someone": "Biri"
+      "someone": "Biri",
+      "customFields": "Özel alanlar",
+      "contact": "Bağlı kişi",
+      "noContact": "Kişi yok",
+      "company": "Bağlı şirket",
+      "noCompany": "Şirket yok",
+      "links": "Bağlantılar ve referanslar",
+      "addLink": "Bağlantı ekle",
+      "linkUrlPlaceholder": "https://baglantiniz…",
+      "activity": "Kart etkinliği",
+      "noActivity": "Henüz kayıtlı bir hareket yok.",
+      "archive": "Kartı arşivle",
+      "restore": "Kartı geri yükle",
+      "archivedBadge": "Arşivlendi",
+      "staleBadge": "Hareketsiz"
+    },
+    "fieldsEditor": {
+      "title": "Kart alanları",
+      "subtitle": "Değerleri, kaynakları, tarihleri ve sorumluları takip etmek için özel türde alanlar tanımlayın.",
+      "empty": "Henüz özel alan yok.",
+      "add": "Yeni alan",
+      "name": "Alan adı",
+      "type": "Tür",
+      "currency": "Para birimi",
+      "showOnCard": "Kartta göster",
+      "optionsPlaceholder": "Virgülle ayrılmış seçenekler",
+      "save": "Alanları kaydet",
+      "types": {
+        "currency": "Para birimi",
+        "number": "Sayı",
+        "text": "Metin",
+        "select": "Tekli seçim",
+        "multi_select": "Çoklu seçim",
+        "date": "Tarih",
+        "datetime": "Tarih ve saat",
+        "email": "E-posta",
+        "phone": "Telefon",
+        "url": "Web bağlantısı",
+        "checkbox": "Onay kutusu",
+        "person": "Ekip üyesi",
+        "contact": "CRM kişisi"
+      }
+    },
+    "access": {
+      "title": "Bu panoyu kim görür",
+      "subtitle": "Çalışma alanındaki herkesin mi yoksa yalnızca seçilen kişilerin ve rollerin mi erişebileceğini kontrol edin.",
+      "everyone": "Çalışma alanındaki herkes",
+      "everyoneAbout": "Çalışma alanındaki tüm üyeler bu panoyu görüntüleyebilir ve düzenleyebilir.",
+      "people": "Seçilen kişiler ve roller",
+      "peopleAbout": "Bu panoya yalnızca aşağıda seçtiğiniz kişiler ve roller erişebilir.",
+      "owner": "Yalnızca ben",
+      "ownerAbout": "Bu panoyu sizden başka kimse göremez.",
+      "save": "Erişimi kaydet"
+    },
+    "csv": {
+      "importTitle": "CSV'den kartları içe aktar",
+      "importContactsTitle": "CSV'den kişileri içe aktar",
+      "pasteOrPick": "Virgülle ayrılmış bir dosya yükleyin veya içeriğini aşağıya yapıştırın.",
+      "pickFile": "Dosya seç",
+      "targetList": "Varsayılan hedef aşama",
+      "dedupeMode": "Yinelenen kayıt bulunduğunda",
+      "dedupeMerge": "Mevcut olanla birleştir",
+      "dedupeSkip": "Yineleneni atla",
+      "importAction": "Şimdi içe aktar",
+      "resultSummary": "{{created}} oluşturuldu, {{errors}} sorunlu.",
+      "contactsResultSummary": "{{created}} oluşturuldu, {{merged}} birleştirildi, {{skipped}} atlandı."
+    },
+    "activityKind": {
+      "created": "kartı oluşturdu",
+      "moved": "aşamayı değiştirdi",
+      "updated": "ayrıntıları güncelledi",
+      "values_changed": "alanları güncelledi",
+      "archived": "kartı arşivledi",
+      "restored": "kartı geri yükledi",
+      "commented": "yorum yaptı",
+      "linked": "kaydı bağladı",
+      "unlinked": "bağlantıyı kaldırdı"
     },
     "labels": {
       "title": "Etiketler",
@@ -9490,9 +9822,77 @@
       "canceled": "{{title}} yerine döndü."
     }
   },
+  "crm": {
+    "contactsTitle": "Kişiler",
+    "companiesTitle": "Şirketler",
+    "newContact": "Yeni kişi",
+    "newCompany": "Yeni şirket",
+    "searchContacts": "Ad, e-posta, telefon veya kaynağa göre ara…",
+    "searchCompanies": "Ad, alan adı veya sektöre göre şirket ara…",
+    "emptyContacts": "Henüz kişi yok.",
+    "emptyCompanies": "Henüz şirket yok.",
+    "fields": {
+      "name": "Ad",
+      "email": "E-posta",
+      "phone": "Telefon",
+      "whatsappJid": "WhatsApp kimliği",
+      "role": "Unvan",
+      "source": "Kaynak",
+      "tags": "Etiketler",
+      "company": "Şirket",
+      "domain": "Alan adı",
+      "segment": "Sektör",
+      "notes": "Notlar",
+      "owner": "Sorumlu"
+    },
+    "cardsCount_one": "{{count}} kart",
+    "cardsCount_other": "{{count}} kart",
+    "contactsCount_one": "{{count}} kişi",
+    "contactsCount_other": "{{count}} kişi",
+    "duplicateFound": "Eşleşen bilgilere sahip bir kişi zaten var.",
+    "mergeInto": "Başka bir kişiyle birleştir",
+    "mergeConfirm": "{{source}} kaydının {{target}} ile birleştirilmesini onayla",
+    "mergeHint": "Bağlı pano kartları ve WhatsApp sohbetleri seçilen kişiye taşınır.",
+    "timeline": "Zaman çizelgesi",
+    "noTimeline": "Kayıtlı görünür etkinlik yok.",
+    "linkedCards": "Bağlı kartlar",
+    "linkedChats": "WhatsApp konuşmaları",
+    "deleteContact": "Kişiyi sil",
+    "deleteCompany": "Şirketi sil",
+    "edit": "Düzenle",
+    "confirm": "Onayla",
+    "whatsappPanel": {
+      "title": "Kişi CRM'i",
+      "unlinked": "Sohbet bir kişiye bağlı değil.",
+      "suggested": "Önerilen eşleşmeler",
+      "link": "Bağla",
+      "unlink": "Bağlantıyı kaldır",
+      "createFromChat": "Sohbetten kişi oluştur",
+      "createDeal": "Panoda kart oluştur",
+      "pickBoard": "Pano",
+      "pickList": "Aşama",
+      "dealTitlePlaceholder": "Fırsat veya kart başlığı",
+      "openCard": "Kartı aç"
+    }
+  },
   "routines": {
     "filters": "Rutinleri filtrele",
     "agentFilter": "Ajan",
+    "ai": {
+      "label": "Rutin yapay zekâsı",
+      "agent": "Ajanın yapay zekâsını kullan",
+      "own": "Bu rutin için yapay zekâ seç",
+      "ownChip": "Kendi yapay zekâsı · {{model}}",
+      "agentHint": "{{agent}} üzerinde ayarlı yapay zekâ ile çalışır.",
+      "ownHint": "Yalnızca bu rutini {{model}} ile çalıştırır, {{agent}} ajanının ana yapay zekâsını değiştirmez.",
+      "saved": "Bu rutin artık {{model}} ile çalışıyor.",
+      "restored": "Bu rutin yeniden {{agent}} ajanının yapay zekâsını kullanıyor.",
+      "model": "Yapay zekâ modeli",
+      "effort": "Çaba",
+      "account": "Hesap",
+      "kind": "Kim düşünüyor",
+      "auto": "Otomatik"
+    },
     "resume": "Sürdür",
     "pause": "Duraklat",
     "edit": "Düzenle",
@@ -9941,6 +10341,46 @@
         "name": "Hafta kapanışı",
         "text": "Cuma saat 17'de: kararlar ve açık işler.",
         "prompt": "Haftayı özetle: kararlar, kapanan görevler ve hâlâ açık olanlar."
+      },
+      "meetingBrief": {
+        "name": "Toplantı öncesi özet",
+        "text": "Bir toplantı başlamak üzereyken bağlamı hazırlar.",
+        "prompt": "Yakında başlayacak toplantıyı, kimlerin katılacağını ve bu kişilerle görevlerde, panolarda veya konuşmalarda nelerin açık kaldığını kontrol edin. Ele alınacak 3 maddeyle kısa bir özet hazırlayın."
+      },
+      "meetingFollowUp": {
+        "name": "Toplantı sonrası sonraki adımlar",
+        "text": "Bir toplantı bittiğinde takip görevlerini ve açık kalan konuları düzenler.",
+        "prompt": "Toplantı sona erdi. Toplantıyla bağlantılı notları veya konuşmaları gözden geçirin ve sorumluları ile son tarihleriyle birlikte takip görevleri önerin."
+      },
+      "kanbanStale": {
+        "name": "Panodaki duran kartı harekete geçir",
+        "text": "Bir kart bir sütunda sınırını aşacak kadar beklediğinde adım önerir.",
+        "prompt": "Panodaki duran kartı okuyun, son yorumu veya hareketi kontrol edin ve kartı ilerletmek ya da sorumlusuyla takip etmek için sonraki adımı önerin."
+      },
+      "kanbanDueSoon": {
+        "name": "Tarihi yaklaşan pano kartını hazırla",
+        "text": "Bir kartın son tarihine 48 saat kaldığında kalanları önceden hazırlar.",
+        "prompt": "Tarihi yaklaşan pano kartını kontrol edin. Zamanında bitirmek için nelerin eksik kaldığına bakın ve bir taslak veya eylem önerisi hazırlayın."
+      },
+      "whatsappUnanswered": {
+        "name": "Yanıtsız WhatsApp için yanıt taslağı",
+        "text": "Bir müşteri WhatsApp'ta yanıt beklediğinde taslak hazırlar.",
+        "prompt": "Yanıt bekleyen WhatsApp sohbetini okuyun. Kendi başınıza göndermeden, tek tıkla onay için `proposals` (`draft_message`) içinde açık ve samimi bir taslak hazırlayın."
+      },
+      "whatsappHandoff": {
+        "name": "WhatsApp kişi istediğinde özet",
+        "text": "Bir WhatsApp sohbeti bir kişi istediğinde durumu özetler.",
+        "prompt": "Bir kişi isteyen WhatsApp sohbetini okuyun. Müşterinin neye ihtiyacı olduğunu ve son geçmişi özetleyin, onaya hazır bir yanıt önerisi bırakın."
+      },
+      "portalAdjust": {
+        "name": "Portalda istenen düzeltmeyi hazırla",
+        "text": "Bir müşteri portal gönderisinde değişiklik istediğinde revizyonu hazırlar.",
+        "prompt": "Müşterinin onay portalında bıraktığı değişiklik isteğini okuyun. Yenilenmiş açıklama metnini veya senaryoyu hazırlayın ve inceleme görevini önerin."
+      },
+      "taskOverdue": {
+        "name": "Gecikmiş görevi ilerlet",
+        "text": "Bir görevin süresi geçtiğinde takip eder veya yeni bir plan önerir.",
+        "prompt": "Süresi geçmiş görevi kontrol edin. İlerlemeyi neyin durdurduğuna bakın ve sorumlusu için somut sonraki adımı ya da yeni bir tarih önerin."
       }
     },
     "close": "Kapat",
@@ -9952,7 +10392,10 @@
         "pr_opened": "GitHub'da PR açıldı"
       },
       "issue": {
-        "created": "DougBot'ta görev oluşturuldu"
+        "created": "DougBot'ta görev oluşturuldu",
+        "status_changed": "Görev durumu değişti",
+        "assigned": "Görev atandı",
+        "overdue": "Görevin süresi geçti"
       },
       "deploy": {
         "succeeded": "Dağıtım tamamlandı"
@@ -9963,6 +10406,26 @@
       },
       "telegram": {
         "message": "Telegram botuna mesaj"
+      },
+      "kanban": {
+        "card_created": "Panoda kart oluşturuldu",
+        "card_moved": "Kart panoda başka bir sütuna taşındı",
+        "card_updated": "Panoda kart güncellendi",
+        "card_stale": "Kart panoda saatlerdir hareketsiz",
+        "card_due_soon": "Pano kartının son tarihine 48 saat kaldı"
+      },
+      "whatsapp": {
+        "message_received": "WhatsApp'ta mesaj alındı",
+        "needs_person": "WhatsApp sohbeti bir kişi istedi",
+        "chat_unanswered": "Müşteri WhatsApp'ta yanıt bekliyor"
+      },
+      "calendar": {
+        "event_starting_soon": "Toplantı yakında başlıyor",
+        "event_ended": "Toplantı sona erdi"
+      },
+      "portal": {
+        "adjust_requested": "Müşteri portalda değişiklik istedi",
+        "post_approved": "Gönderi portalda onaylandı"
       }
     },
     "when": {
@@ -14407,6 +14870,16 @@
     "more": "Diğer hizmetler",
     "tileConnected": "{{name}}, bağlı",
     "tileSoon": "{{name}}, yakında",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Sayfaları Markdown olarak okur, URL’leri haritalar ve siteleri kredisiz yerel olarak tarar.",
+      "chip": "Yerleşik · Ücretsiz",
+      "activePill": "Yerleşik olarak aktif · 0 kredi",
+      "tileAria": "{{name}}, yerleşik ve ücretsiz",
+      "detailCan": "Yerleşik olarak neler dahil",
+      "detail": "DougBot içinde 0 kredi ve API anahtarı gerektirmeden yerleşik olarak aktiftir. Temiz Markdown okuma (`web_fetch`), site URL haritalama (`web_map`), çok sayfalı doküman tarama (`web_crawl`), JavaScript işleme ve yerel PDF ile Office ayrıştırma içerir.",
+      "tip": "Sohbete herhangi bir bağlantı yapıştırın veya Doug’dan bir siteyi okumasını, haritalamasını ya da taramasını isteyin. Kurulum gerekmez."
+    },
     "otherTitle": "Başka bir hizmet",
     "otherDetail": "Ajanlar için bağlantı sunan herhangi bir hizmet, adresiyle (https:// ile başlar).",
     "otherSteps": {
@@ -14791,6 +15264,11 @@
         "2": "Yanıt vermek için verileri sorgular",
         "3": "Hiçbir şeyi değiştirmez"
       },
+      "firecrawl_local": {
+        "1": "JavaScript sayfaları, PDF’ler ve Office dosyaları dahil her web sayfasını temiz Markdown olarak okuma",
+        "2": "Önemli sayfaları bulmak için bir sitenin tüm URL’lerini haritalama",
+        "3": "Çok sayfalı dokümanları ve siteleri otomatik olarak tarama"
+      },
       "telegram": {
         "1": "İnsanların bota yazdıklarını okuma",
         "2": "Bot olarak mesaj ve dosya gönderme",
@@ -14816,11 +15294,6 @@
         "2": "Google Drive dosyalarını ara, oku, dışa aktar, yükle ve düzenle",
         "3": "Dahil edilip ajan başına açıldığında Gmail'de oku, taslak oluştur, düzenle ve yanıtla",
         "ask": "Dış davetler, etkinlik silme, Drive paylaşımı ve e-posta gönderimi onay ister"
-      },
-      "firecrawl_local": {
-        "1": "JavaScript sayfaları, PDF’ler ve Office dosyaları dahil her web sayfasını temiz Markdown olarak okuma",
-        "2": "Önemli sayfaları bulmak için bir sitenin tüm URL’lerini haritalama",
-        "3": "Çok sayfalı dokümanları ve siteleri otomatik olarak tarama"
       }
     },
     "connectedList": "Bağlı",
@@ -14999,17 +15472,7 @@
       "threads": "Threads hesabınızdaki gönderiler ve yanıtlar.",
       "tiktok": "TikTok profiliniz ve videolarınız, taslaklarınıza gönderilen videolar."
     },
-    "needsApp": "Bu sunucunun henüz bir {{name}} uygulaması yok: sunucuyu yöneten kişi {{name}}'de bir uygulama kaydeder ve değişkenlerini ayarlar (docs/social-apps-checklist.md).",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "Sayfaları Markdown olarak okur, URL’leri haritalar ve siteleri kredisiz yerel olarak tarar.",
-      "chip": "Yerleşik · Ücretsiz",
-      "activePill": "Yerleşik olarak aktif · 0 kredi",
-      "tileAria": "{{name}}, yerleşik ve ücretsiz",
-      "detailCan": "Yerleşik olarak neler dahil",
-      "detail": "DougBot içinde 0 kredi ve API anahtarı gerektirmeden yerleşik olarak aktiftir. Temiz Markdown okuma (`web_fetch`), site URL haritalama (`web_map`), çok sayfalı doküman tarama (`web_crawl`), JavaScript işleme ve yerel PDF ile Office ayrıştırma içerir.",
-      "tip": "Sohbete herhangi bir bağlantı yapıştırın veya Doug’dan bir siteyi okumasını, haritalamasını ya da taramasını isteyin. Kurulum gerekmez."
-    }
+    "needsApp": "Bu sunucunun henüz bir {{name}} uygulaması yok: sunucuyu yöneten kişi {{name}}'de bir uygulama kaydeder ve değişkenlerini ayarlar (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -15831,6 +16294,8 @@
       "commit_co_author": "Commit'lerdeki ajan satırını aç veya kapat",
       "web_search": "Web'de ara",
       "web_fetch": "Web sayfasını oku",
+      "web_map": "Siteyi haritala · Firecrawl Local",
+      "web_crawl": "Siteyi tara · Firecrawl Local",
       "image_search": "Görsel ara",
       "place_search": "Yer ara",
       "create_routine": "Rutin oluştur",
@@ -15914,9 +16379,7 @@
       "list_videos": "Videoları listele",
       "get_creator_info": "Paylaşım seçeneklerini gör",
       "get_post_status": "Yükleme durumunu gör",
-      "upload_draft": "Taslaklara gönder",
-      "web_map": "Siteyi haritala · Firecrawl Local",
-      "web_crawl": "Siteyi tara · Firecrawl Local"
+      "upload_draft": "Taslaklara gönder"
     }
   },
   "toolReview": {
@@ -16736,6 +17199,7 @@
   "errors": {
     "tooLarge": "Bu, sunucunun kabul ettiğinden büyük.",
     "tooLargeMax": "Bu, sunucunun kabul ettiğinden büyük: en fazla {{max}} MB.",
+    "tooLongMax": "Bu çok uzun. En fazla {{max}} karakter kullanın.",
     "passwordLink": {
       "email": "Bu sunucu e-posta gönderiyor: kişi kendi bağlantısını Şifremi unuttum bölümünden ister.",
       "serverOwner": "Bu sunucuyu kuran kişi, sunucunun çalıştığı bilgisayardan bağlantısız girer.",
@@ -16814,6 +17278,9 @@
       "audienceEmpty": "Kimlerin göreceğini seçin."
     },
     "connector": {
+      "bundleDisabled": "Bu izin kümesi burada kullanılamıyor.",
+      "bundleEmpty": "En az bir izin kümesi seçin.",
+      "bundleUnknown": "Bu uygulama için böyle bir izin kümesi yok.",
       "labelTaken": "Bu ad başka bir bağlayıcıda zaten var.",
       "labelInvalid": "Ad 1 ile 80 karakter arasında olmalı.",
       "otherAccount": "Başka bir hesaba giriş yaptınız. Onu bağlamak için Başka bir hesap ekle seçeneğini kullanın.",
@@ -16860,6 +17327,7 @@
       "refType": "Referans olarak bir görsel, video ya da ses dosyası kullan."
     },
     "phone": {
+      "noAgent": "Telefon aramaları yalnızca ajanların bulunduğu konuşmalarda çalışır.",
       "tokenInvalid": "Arama hizmeti bu tokenı reddetti.",
       "unreachable": "O adresteki arama hizmetine ulaşılamadı.",
       "noCredits": "Ev sesi kredilerle ödenir, krediler burada kullanılamıyor.",
@@ -16871,7 +17339,64 @@
       "numberInvalid": "Numarayı ülke koduyla yazın, örneğin +90 532 123 45 67.",
       "numberNeeded": "Numaranız bir kez, ülke koduyla gerekli."
     },
+    "calibration": {
+      "macOnly": "Şimdilik yalnızca bir Mac ölçülebilir.",
+      "outdated": "Bu bilgisayardaki uygulama güncel değil. Güncelleyip yeniden ölçün.",
+      "level": "Bu ölçümde o seviye için sınır yok. Yeniden ölçün.",
+      "missing": "Önce bu bilgisayarı ölçün.",
+      "notFound": "Bu ölçüm artık burada değil.",
+      "nothingApplied": "Burada hiçbir seviye uygulanmadı, bu yüzden geri alınacak bir şey yok."
+    },
+    "session": {
+      "noAgent": "Ajan bulunmayan bir konuşmanın oturumu yoktur."
+    },
+    "liveRoom": {
+      "noAgents": "Bu konuşmada aramaya eklenecek ajan yok.",
+      "notAgent": "Bir aramaya yapay zekâ olarak yalnızca ajanlar eklenebilir.",
+      "agentNotHere": "Bu ajan bu konuşmada değil."
+    },
+    "csv": {
+      "empty": "Dosyada sütun adlarını içeren ilk satır yok.",
+      "headers": "İlk satırdaki her sütunun bir adı olmalı.",
+      "limit": "Dosyada çok fazla satır var. Bölüp parça parça içe aktarın.",
+      "malformed": "Dosya bozuk: bir tırnak işareti açılmış ama hiç kapatılmamış.",
+      "tooLarge": "Dosya çok büyük. Bölüp parça parça içe aktarın."
+    },
+    "crm": {
+      "company": "Bu şirket bu çalışma alanında değil.",
+      "duplicate": "Bu e-posta, telefon veya WhatsApp ile kayıtlı bir kişi zaten var.",
+      "email": "Bu e-posta adresi geçerli değil.",
+      "limit": "Bu çalışma alanı şirket veya kişi sınırına ulaştı.",
+      "mergeSame": "Birleştirmek için farklı bir kişi seçin.",
+      "name": "Bir ad gerekli.",
+      "notFound": "Bu şirket veya kişi artık burada değil.",
+      "owner": "Sorumlu kişinin bu çalışma alanının üyesi olması gerekir.",
+      "phone": "Telefon numarasını ülke koduyla yazın, örneğin +90 532 123 45 67.",
+      "whatsappNotFound": "Bu WhatsApp konuşması artık burada değil."
+    },
+    "marketplace": {
+      "protectedHouse": "Doug ekibinin kendi ajanları ve becerileri yayımlanamaz.",
+      "personalSkill": "Bu başka bir kişinin kişisel becerisi. Yalnızca kendisi yayımlayabilir.",
+      "reservedAuthor": "Bu yazar adı ayrılmıştır. Başka bir ad seçin."
+    },
+    "whatsapp": {
+      "aiFailed": "Numaranın yapay zekası yanıt vermedi. Tekrar deneyin.",
+      "metaUnsupported": "Meta resmi API kullanan bir numara bunu yapamaz.",
+      "noPix": "Önce numara ayarlarından bir Pix anahtarı ekleyin.",
+      "shortcutTaken": "Başka bir hızlı yanıt bu kısayolu zaten kullanıyor.",
+      "voiceUnavailable": "Ses şu anda kullanılamıyor. Birazdan tekrar deneyin."
+    },
+    "bugReport": {
+      "inviteInvalid": "Bu davet bağlantısı artık çalışmıyor. Yenisini isteyin.",
+      "inviteOnly": "Hata bildirimleri yalnızca davetle açılır. Bir davet bağlantısı isteyin.",
+      "inviteUsed": "Bu davet zaten kullanıldı. Yenisini isteyin."
+    },
+    "browser": {
+      "hidden": "Şu anda bu tarayıcıyı başka biri kontrol ediyor."
+    },
     "review": {
+      "badWidth": "Bu görsel boyutu geçerli değil.",
+      "fileRemoved": "Bu sürümün dosyası kaldırıldı.",
       "noConversation": "Bu işin geldiği konuşma arşivlendi."
     },
     "role": {
@@ -16914,6 +17439,10 @@
       "alwaysUnavailable": "Bu istek kalıcı olarak onaylanamaz. Yalnızca bunu onaylayın."
     },
     "mail": {
+      "relayUnreachable": "DougBot'un bağlayıcı hizmeti yanıt vermedi, bu yüzden bu uygulama şu an bağlanamıyor. Birkaç dakika sonra tekrar deneyin.",
+      "addressMismatch": "Bu Google hesabının adresi bu posta kutusundan farklı. Doğru hesapla giriş yapın.",
+      "googleDisabled": "Gmail'i doğrudan bağlamak burada ayarlı değil.",
+      "googleScopeMissing": "Önce Google Workspace'i yeniden bağlayın ve Gmail erişimine izin verin.",
       "accountNotFound": "Bu posta kutusu artık bağlı değil. Bağlayıcılar bölümünden yeniden bağlayın.",
       "fromNotMailbox": "“Gönderen” bu posta kutusunun adreslerinden biri olmalı. Başka birini seçin.",
       "ownerOnly": "{{address}} adresine bir ajana erişim yalnızca {{ownerName}} verebilir: onu o bağladı.",
@@ -17009,6 +17538,7 @@
       "notYours": "Bu takibi yalnızca ilgili kişi, agent'ın sahibi veya bir yönetici iptal edebilir."
     },
     "routine": {
+      "agentArchived": "Bu rutinin ajanı arşivlendi. Başka bir ajan seçin veya geri yükleyin.",
       "tooFrequent": "Bir rutin en sık 15 dakikada bir çalışır. Daha uzun bir aralık seçin.",
       "tooMany": "Bu ajanın zaten 20 etkin rutini var. Önce birini duraklatın veya silin.",
       "creatorCannotPost": "Rutini oluşturan kişi konuşmada olmalı ve oraya yazabilmeli.",
@@ -17020,7 +17550,9 @@
       "continueExtraUsedUp": "Bu planın kullanım dönemi doldu ve ücretli ek kullanımı da bitti ya da kullanılamıyor. Sıfırlamadan sonra kaldığı yerden sürer.",
       "actionsNeedApprover": "Bir rutinin kendi başına hareket etmesine yalnızca ajanın sahibi veya eylemlerini onaylayan kişi izin verebilir.",
       "editorOnly": "Rutini yalnızca oluşturan kişi, ajanın sahibi, ajanı düzenleyebilen biri veya bir yönetici değiştirebilir.",
-      "widgetFixed": "Bu rutin bir widget'ı güncel tutar. Widget'ından değiştirin."
+      "widgetFixed": "Bu rutin bir widget'ı güncel tutar. Widget'ından değiştirin.",
+      "modelUnavailable": "Bu çalışma alanında o API modeli için henüz bir anahtar yapılandırılmadı.",
+      "invalidKey": "Bu çalışma alanında o model için geçerli bir API anahtarı seçin."
     },
     "run": {
       "notContinuable": "Bu yanıta artık devam edilemez.",
@@ -17050,6 +17582,17 @@
       "timeZone": "Listeden bir saat dilimi seçin (kaydırma değil, bölge adı)."
     },
     "kanban": {
+      "noAccess": "Bu panoya erişiminiz yok.",
+      "company": "Bu şirket bu çalışma alanında değil.",
+      "contact": "Bu kişi bu çalışma alanında değil.",
+      "fieldFilters": "Bu alan filtreleri okunamadı.",
+      "fieldType": "Bu alan türü desteklenmiyor.",
+      "fieldUnknown": "Bu panoda böyle bir alan yok.",
+      "fieldValue": "Alanlardan birinde yanlış türde bir değer var: sayılar sayı, metinler metin gerektirir.",
+      "kind": "Böyle bir pano türü yok.",
+      "link": "Bir karta olan bu bağlantı geçerli değil.",
+      "stageKind": "Böyle bir aşama türü yok.",
+      "url": "http:// veya https:// ile başlayan bir web adresi kullanın.",
       "name": "Bir ad verin.",
       "due": "Son tarih bir tarih olmalı.",
       "limit": "Sınıra ulaştınız: buraya daha fazla bir şey sığmaz.",
@@ -17162,6 +17705,7 @@
       "undoSkillsAdmins": "Becerilerindeki bir değişikliği yalnızca ajanı düzenleyebilenler geri alabilir veya yineleyebilir."
     },
     "account": {
+      "system": "Bu yapay zekâ henüz bu bilgisayarın sisteminde çalışamıyor.",
       "notRestorable": "Bu hesap artık geri yüklenemez.",
       "notOwner": "Bunu yalnızca bu hesabı veya planı bağlayan kişi yapabilir."
     },
@@ -18480,6 +19024,7 @@
       "issueStatusAutoChanged": "#{{number}} numaralı görev otomatik olarak {{status}} durumuna taşındı ({{reason}})",
       "portalApprovedForClient": "Portalda “{{title}}” öğesini müşteri adına onayladı",
       "portalClient": {
+        "made": "Proje yönetiminde {{client}} kaydını oluşturdu",
         "renamed": "Portalda {{client}} müşterisini yeniden adlandırdı",
         "hidden": "{{client}} müşterisini portalın listelerinden kaldırdı",
         "shown": "{{client}} müşterisini portalda yeniden gösterdi",
@@ -19707,6 +20252,9 @@
         "sendingWhatsApp": "WhatsApp mesajı gönderdi",
         "readingBoards": "Panolara baktı",
         "updatingBoard": "Bir pano üzerinde çalıştı",
+        "usingCrm": "Kişiler ve şirketlerle çalıştı",
+        "checkingPurchase": "Bir satın almayı kontrol etti",
+        "publishingMarketplace": "Marketplace’te yayınlandı",
         "pushingBranch": "Kod göndermek için izin istedi",
         "deletingBranches": "Dalları sildi",
         "postingMessage": "Bir mesaj paylaştı",
@@ -19837,6 +20385,9 @@
       "sendingWhatsApp": "WhatsApp mesajı gönderiyor",
       "readingBoards": "panolara bakıyor",
       "updatingBoard": "bir pano üzerinde çalışıyor",
+      "usingCrm": "kişiler ve şirketlerle çalışıyor",
+      "checkingPurchase": "bir satın almayı kontrol ediyor",
+      "publishingMarketplace": "Marketplace’te yayınlıyor",
       "pushingBranch": "kod göndermek için izin istiyor",
       "deletingBranches": "dalları siliyor",
       "postingMessage": "bir mesaj paylaşıyor",
@@ -20679,6 +21230,14 @@
       "hideSteps": "Adımları gizle",
       "openSite": "{{site}} sitesini tarayıcınızda açın",
       "noSite": "Bir sayfa açmadan önce"
+    },
+    "annotate": {
+      "button": "İşaretle",
+      "attach": "Mesaja ekle",
+      "inspecting": "Öğe inceleniyor…",
+      "hint": "Öğeleri işaretlemek için tarayıcı görünümüne tıklayın (çıkmak için Esc).",
+      "notFound": "Bu noktada öğe bulunamadı.",
+      "failed": "Bu öğe incelenemedi."
     },
     "inCard": {
       "scrollHint": "Kaydırma artık sayfayı hareket ettirir. Çıkmak için Esc",
@@ -22995,6 +23554,16 @@
       "noDate": "Tarih yok"
     },
     "newCard": "Yeni kart",
+    "newBoard": {
+      "button": "Yeni",
+      "label": "Yeni müşteri veya proje",
+      "client": "Yeni müşteri",
+      "project": "Yeni proje",
+      "clientText": "Burada bir takvime, görevlere ve materyallere, ayrıca Portalda gönderileri onaylamak için bir bağlantıya sahip olur.",
+      "clientTextOutside": "Burada bir takvime, görevlere ve materyallere sahip olur. Onay Portalına erişimi, bu sayfanın adresindeki kimlikle portalın kendisinde oluşturulur.",
+      "projectText": "Tarihsiz bir üretim panosuna ve materyallere sahip olur. Haftalık takvim seçeneklerdedir.",
+      "make": "Oluştur"
+    },
     "task": "Görev #{{number}}",
     "send": "Onaya gönder",
     "openAtPortal": "Portalda aç",
@@ -23179,6 +23748,9 @@
       "hasDescription": "Açıklaması var",
       "postOn": "Gönderi: {{when}}",
       "produceOn": "Üretim: {{when}}",
+      "agentWorking": "{{name}} üzerinde çalışıyor",
+      "agentQueued": "{{name}} sırasında · #{{place}}",
+      "agentQueuedNoPlace": "{{name}} sırasında",
       "drag": {
         "help": "Kartı almak için Boşluk tuşuna, taşımak için ok tuşlarına, bırakmak için yeniden Boşluk tuşuna basın.",
         "picked": "{{title}} alındı.",
@@ -24932,6 +25504,7 @@
     "adjusting": "{{count}} düzeltmede",
     "making": "{{count}} üretimde",
     "visited": "{{when}} ziyaret etti",
+    "project": "Proje",
     "nothingOpen": "Açık iş yok",
     "waits_one": "{{count}} ekibi bekliyor",
     "waits_other": "{{count}} ekibi bekliyor",

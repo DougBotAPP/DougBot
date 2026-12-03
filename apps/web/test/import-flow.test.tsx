@@ -25,6 +25,8 @@ afterEach(() => {
 const FIXTURES = join(import.meta.dir, "fixtures", "agent-import");
 type State = ReturnType<typeof seedState>;
 
+/** The reading line of the import (the notices' live region is a status too, on every page). */
+const reading = () => within(document.querySelector(".imp-pick") as HTMLElement).getByRole("status");
 const go = async (state: State = seedState(), api: ApiClient = createFakeApi(state)) => {
   const r = await renderApp(`/org/${ORG_ID}/settings/import`, { api });
   await settle(6);
@@ -936,7 +938,7 @@ describe("Configurações → Importar e exportar", () => {
     api.imports = { ...api.imports, apply: () => new Promise<ImportPlan>((resolve) => (answer = resolve)) };
     await go(state, api);
     await pick("Arquivos para importar", [fixture("sales-desk.openmaus.json")]);
-    expect(screen().getByRole("status").textContent).toContain("Comparando com o que já está aqui…");
+    expect(reading().textContent).toContain("Comparando com o que já está aqui…");
     await click(button("Cancelar"), 2);
     expect(document.activeElement?.textContent).toContain("Solte aqui a pasta, o arquivo ou o .zip");
     await act(async () => answer({ items: [{ kind: "agent", key: "lead", label: "Morgan", action: "create" }] }));
@@ -957,7 +959,7 @@ describe("Configurações → Importar e exportar", () => {
     };
     await go(state, api);
     await pick("Arquivos para importar", [fixture("sales-desk.openmaus.json")]);
-    expect(screen().getByRole("status").textContent).toContain("Comparando com o que já está aqui…");
+    expect(reading().textContent).toContain("Comparando com o que já está aqui…");
     const zone = document.querySelector(".imp-pick") as HTMLElement;
     const dataTransfer = {
       files: [fixture("sales-desk.openmaus.json")],
@@ -978,7 +980,7 @@ describe("Configurações → Importar e exportar", () => {
     // Default prevented: the browser doesn't navigate to the file.
     expect([over, dropped]).toEqual([false, false]);
     expect(asked).toBe(1);
-    expect(screen().getByRole("status").textContent).toContain("Comparando com o que já está aqui…");
+    expect(reading().textContent).toContain("Comparando com o que já está aqui…");
   });
 
   test("an apply that fails keeps what came, says so, and Importar again brings the rest", async () => {

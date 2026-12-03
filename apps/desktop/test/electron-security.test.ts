@@ -350,6 +350,9 @@ describe("the main window's navigation: where a link goes", () => {
     expect(go("https://app.example/desktop/sign-in?provider=google")).toBe("outside");
     expect(go("https://app.example/api/app/github-app/manifest/start?state=s")).toBe("outside");
     expect(go("https://app.example/help/memory")).toBe("outside");
+    expect(go("https://app.example/docs")).toBe("outside");
+    expect(go("https://app.example/docs/install-on-a-server")).toBe("outside");
+    expect(go("https://app.example/docsx")).toBe("stay");
     expect(go("https://app.example/desktop/signed-in?to=%2F")).toBe("front");
     expect(go("https://app.example:443/org/x")).toBe("stay");
     expect(go("http://app.example/")).toBe("outside");

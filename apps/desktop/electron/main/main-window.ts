@@ -46,8 +46,10 @@ export const LABEL = "main";
 export const BROWSER_SIGN_IN = "/desktop/sign-in";
 /** The site comes here once the browser handed the session over: the window comes to the front. */
 export const SIGNED_IN = "/desktop/signed-in";
-/** The help pages: background reading opens in the browser, never in place of the conversation. */
-export const HELP = "/help/";
+/** The help pages: background reading opens in the browser, never in place of the conversation. The site's pages are `/docs` and `/docs/<page>`; `/help` is the older address, which the server redirects there. */
+export const HELP = ["/docs", "/help"] as const;
+/** `path` is one of the help pages (the folder itself or anything under it, never `/docsx`). */
+export const isHelpPath = (path: string): boolean => HELP.some((root) => path === root || path.startsWith(`${root}/`));
 /** The server's page that posts its GitHub App manifest to github.com (ADR 0156): the window would hand that post to the browser without its form, so the whole page opens there. */
 export const GITHUB_APP_MANIFEST = "/api/app/github-app/manifest/start";
 /** Cloudflare Turnstile, the bot check of the site's sign-in pages: its frame loads inside the page. */
@@ -97,7 +99,7 @@ export function route(url: URL, site: URL): Route {
         const path = url.pathname;
         if (path === BROWSER_SIGN_IN || path === GITHUB_APP_MANIFEST) return "outside";
         if (path === SIGNED_IN) return "front";
-        if (path.startsWith(HELP)) return "outside";
+        if (isHelpPath(path)) return "outside";
         return "stay";
       }
       if (url.protocol === "https:" && url.hostname === BOT_CHECK_HOST && url.port === "") return "stay";

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createGeminiProvider, type ModelRequest, ProviderError } from "../src";
+import { createGeminiProvider, keyCheckRequest, keyRefusalOf, type ModelRequest, ProviderError } from "../src";
 import { sseData } from "../src/sse";
 import { scripted } from "./scripted";
 
@@ -418,4 +418,19 @@ describe("server-sent events over fetch", () => {
     for await (const data of sseData(body)) out.push(data);
     expect(out).toEqual(['{"a":1}', "x\ny", "[DONE]"]);
   });
+});
+
+test("a refused key, which Google answers as a list, reads as a key that was refused", async () => {
+  // The body `POST /v1beta/interactions` gives a key it doesn't know.
+  const body = [
+    { error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT" } },
+  ];
+  const provider = createGeminiProvider({
+    fetch: (async () => new Response(JSON.stringify(body), { status: 400 })) as unknown as typeof fetch,
+  });
+  const request = keyCheckRequest("gemini", new AbortController().signal);
+  if (!request) throw new Error("Gemini has no model to check a key with");
+  const error = await provider.stream(request, { apiKey: "not-a-key", onDelta: () => {} }).catch((e) => e);
+  expect(error).toBeInstanceOf(ProviderError);
+  expect(keyRefusalOf(error)).toBe("invalid");
 });

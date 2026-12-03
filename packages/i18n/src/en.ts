@@ -860,6 +860,13 @@ export const en = {
         join: "Waiting list",
         signIn: "Sign in",
       },
+      self: {
+        title: "Prefer your own server?",
+        lead: "It's free. On a Linux server, paste this in the terminal:",
+        guide: "Installation guide",
+        apps: "Download the apps",
+        jump: "Run it on your own server",
+      },
       hero: {
         eyebrow: "Waiting list open",
         title: "Your right hand, with a whole AI team.",
@@ -1126,6 +1133,8 @@ export const en = {
     invitedYou: "{{name}} invited you to {{org}}",
     invitedYouNoName: "You were invited to {{org}}",
     joinAs: "You join as <b>{{role}}</b>.",
+    /** On a phone, under the invitation's step. */
+    getApp: "Get the phone app",
     emailHelp: "The invitation is only valid for this email.",
     createPassword: "Create a password",
     accept: "Accept and join {{org}}",
@@ -2342,6 +2351,14 @@ export const en = {
       done: "Done: from now on it opens straight away.",
       stuckTitle: "Still no button, or your Mac says the app is damaged?",
       stuckText: "Paste this in Terminal and open the app again:",
+      /** Under the steps: the Mac's last build that opens below macOS 13 (the newest needs 13). */
+      oldTitle: "macOS 11 or 12: version {{version}}",
+      oldText: "The newest version needs macOS 13 or later. This is the last one that opens on macOS 11 and 12.",
+      oldDownload: "Download {{version}}",
+      whyChecked:
+        "<b>Signed and checked by Apple.</b> The first time, your Mac asks the usual question about a download:",
+      open: "Open DougBot and click Open.",
+      openLong: "Open DougBot from Applications. When your Mac says it was downloaded from the internet, click Open.",
     },
     windows: {
       why: "<b>The app is in beta.</b> So the first time, Windows asks you to confirm:",
@@ -2378,13 +2395,29 @@ export const en = {
       useX64: "Get the x64 version",
       unavailable: "The app can't be downloaded from here right now. Try again in a moment.",
       installOn: "Install on {{system}}",
+      /** `/download` on a phone: the app this device takes, then what to type in it. */
+      phoneTitle: "DougBot on your phone",
+      phoneText: "Your workspace in your pocket, with notifications.",
+      phoneApkHow: "When the download ends, open the file and allow your browser to install it.",
+      phoneTestflightHow:
+        "Install TestFlight, Apple's app for betas, from the App Store. Then open the invitation, or type the code {{code}} there.",
+      phoneNoAndroid: "This server offers no Android app yet. Use DougBot here in your browser.",
+      phoneNoIos: "This server offers no iPhone app yet. Use DougBot here in your browser.",
+      /** "I have my own server" is the phone app's first screen's button (`mobile.auth.where.own`). */
+      phoneServer: "Then open DougBot, tap “I have my own server” and type <0>{{host}}</0>.",
+      phoneNeedsHttps:
+        "The phone app only connects over HTTPS, and this server has no HTTPS address yet. Ask whoever runs it to run the installer again and choose Tailscale or a domain.",
+      phoneBrowser: "Use it in the browser",
+      phoneComputer: "Looking for the computer app? Open this page on your computer.",
       system: "System",
       whyTitle: "Why does my computer ask to confirm?",
       whyText:
         "DougBot is in beta: the Mac version isn't notarized by Apple yet, and the Windows installer doesn't carry a Microsoft certificate yet. Without them, your computer asks once before it opens an app downloaded from the internet. After that, it opens straight away and updates itself. Before the beta ends, this step goes away.",
       openSource: "Open source",
-      onlyHere: "Published only here and in the project's releases",
+      onlyHere: "Published only here",
       signedUpdates: "Signed updates",
+      whyTextChecked:
+        "The Mac app is signed and notarized by Apple: your Mac only asks you to confirm that you want to open a download. DougBot is in beta, and the Windows installer doesn't carry a Microsoft certificate yet, so Windows asks you to confirm once. After that, it opens straight away and updates itself.",
     },
     /** The system's own words in the drawings: as the system shows them in this language. */
     scene: {
@@ -2434,6 +2467,10 @@ export const en = {
       activities: "Activities",
       readingLists: "Reading package lists... Done",
       settingUp: "Setting up dougbot ({{version}}) ...",
+      openTitle: "Open “{{app}}”?",
+      openText: "It was downloaded from the internet. Apple checked it for malicious software and found none.",
+      open: "Open",
+      cancel: "Cancel",
     },
   },
   /** The icon a person picks for the app on this device (ADR 0179): Settings › Account › This device, and the phone's You. */
@@ -2623,6 +2660,14 @@ export const en = {
     kept: "Your settings stay in .env, and nothing is lost.",
     news: "What's new",
     guide: "Full guide",
+  },
+  /** Only inside the older (Tauri) desktop app on a Mac: the new app is out, and it needs macOS 13 (doug-0104). */
+  macAppOutdated: {
+    label: "New DougBot app",
+    title: "There's a new DougBot app for your Mac: {{version}}.",
+    sub: "It needs macOS 13 or later. This one keeps working on your Mac as it is.",
+    download: "See the download",
+    hide: "Hide for now",
   },
   aiLimit: {
     /** An AI account at its limit with agents stopped on it (ADR doug-0003, addendum 2026-11-27). */
@@ -2999,8 +3044,12 @@ export const en = {
     /** The desktop app's server with access from other devices off: no phone reaches it. */
     localOnly: "This server only opens on the computer it runs on, so your phone can't reach it.",
     localOnlyHow:
-      "In the DougBot app on that computer, turn on Reach it from your phone and teammates in Preferences › Servers. Then come back here.",
+      "Installed on a server? Run the installer again and choose Tailscale or a domain. Running inside the DougBot app? Turn on access from the phone and the team in Preferences › Servers. Then come back here.",
     localOnlyHere: "Turn on Reach it from your phone and teammates. Then come back here.",
+    /** A self-hosted server at a plain http address, or only on its own computer: the app takes https only. */
+    needsHttps: "Your phone needs an HTTPS address, and this server is at {{host}} without one.",
+    needsHttpsHow:
+      "On the server, run the installer again and choose Tailscale (private, no domain needed) or your own domain. Then open DougBot at the new address and come back here.",
   },
   team: {
     title: "Team",
@@ -17709,6 +17758,14 @@ export const en = {
       personalSkill: "This is another person's personal skill. Only they can publish it.",
       reservedAuthor: "This author name is reserved. Pick another one.",
     },
+    /** WhatsApp numbers' refusals (docs/adr/doug-0001-whatsapp-numbers.md). */
+    whatsapp: {
+      aiFailed: "The number's AI didn't answer. Try again.",
+      metaUnsupported: "A number on Meta's official API can't do this.",
+      noPix: "Add a Pix key in the number's settings first.",
+      shortcutTaken: "Another quick reply already uses this shortcut.",
+      voiceUnavailable: "Voice isn't available right now. Try again in a moment.",
+    },
     bugReport: {
       inviteInvalid: "This invitation link doesn't work anymore. Ask for a new one.",
       inviteOnly: "Bug reports are by invitation only. Ask for an invitation link.",
@@ -17766,6 +17823,8 @@ export const en = {
       alwaysUnavailable: "This request can't be approved for good. Approve just this one.",
     },
     mail: {
+      relayUnreachable:
+        "DougBot's connector service didn't answer, so this app can't be connected now. Try again in a few minutes.",
       addressMismatch: "That Google account has a different address than this mailbox. Sign in with the right one.",
       googleDisabled: "Connecting Gmail directly isn't set up here.",
       googleScopeMissing: "Reconnect Google Workspace and allow access to Gmail first.",
@@ -20807,6 +20866,7 @@ export const en = {
         updatingBoard: "Worked on a board",
         usingCrm: "Worked with contacts and companies",
         checkingPurchase: "Checked a purchase",
+        publishingMarketplace: "Published to the Marketplace",
         pushingBranch: "Asked to send code",
         deletingBranches: "Deleted branches",
         postingMessage: "Posted a message",
@@ -20940,6 +21000,7 @@ export const en = {
       updatingBoard: "working on a board",
       usingCrm: "working with contacts and companies",
       checkingPurchase: "checking a purchase",
+      publishingMarketplace: "publishing to the Marketplace",
       pushingBranch: "asking to send code",
       deletingBranches: "deleting branches",
       postingMessage: "posting a message",

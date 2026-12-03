@@ -451,23 +451,22 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
       // "theo, resume a semana" → just Theo; otherwise the first three.
       const named = askable.filter((a) => text.toLowerCase().startsWith(a.name.toLowerCase()));
       const targets = (named.length > 0 ? named : askable).slice(0, 3);
-      return [
-        searchItem,
-        ...targets.map((a) => {
-          const body = named.length > 0 ? text.slice(a.name.length).replace(/^[\s,:]+/, "") : text;
-          return {
-            key: `ask:${a.id}`,
-            group: t("palette.ask"),
-            label: t("palette.askLabel", { name: a.name, text: body || text }),
-            sub: t("palette.newConversation"),
-            mark: <AgentAvatar agentId={a.id} size="sm" name={a.name} />,
-            onSelect: () => {
-              setDraftFor(`agent:${a.id}`, body || text);
-              void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: a.id } });
-            },
-          };
-        }),
-      ];
+      const asks = targets.map((a) => {
+        const body = named.length > 0 ? text.slice(a.name.length).replace(/^[\s,:]+/, "") : text;
+        return {
+          key: `ask:${a.id}`,
+          group: t("palette.ask"),
+          label: t("palette.askLabel", { name: a.name, text: body || text }),
+          sub: t("palette.newConversation"),
+          mark: <AgentAvatar agentId={a.id} size="sm" name={a.name} />,
+          onSelect: () => {
+            setDraftFor(`agent:${a.id}`, body || text);
+            void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: a.id } });
+          },
+        };
+      });
+      // Called by name ("theo, resume a semana"), Enter asks that agent; otherwise it searches.
+      return named.length > 0 ? [...asks, searchItem] : [searchItem, ...asks];
     },
     [askable, goTo, navigate, org.id, t],
   );

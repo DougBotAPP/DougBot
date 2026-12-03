@@ -518,8 +518,7 @@ const GROUP_LABELS: Record<string, string> = {
   [LIVE_FILES_GROUP]: "Live spreadsheets, slides, canvases and documents, and pictures in them",
   issues: "Issues",
   [KANBAN_GROUP]: "Boards (quadros: strategic schedules, CRM pipelines and action boards as lists of cards)",
-  [MARKETPLACE_GROUP]:
-    "Marketplace (publish this bot or a skill as a workspace or public template when a person asks in chat)",
+  [MARKETPLACE_GROUP]: "Marketplace (publish bot or skill)",
   [CRM_GROUP]: "CRM (contacts, companies, and linking WhatsApp chats to contacts)",
   calendar: "Calendar",
   schedule: "Schedule, reminders and routines",

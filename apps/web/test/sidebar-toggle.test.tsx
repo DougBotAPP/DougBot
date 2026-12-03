@@ -123,19 +123,36 @@ describe("the sidebar's toggle stays in one place at every width", () => {
 
   // The drawer is a personal workspace's at a phone's width: a team's has the tab bar, the back arrow in a
   // conversation and the face's account sheet instead (docs/adr/doug-0055-redesign-vidro.md).
-  test("a phone-width window's drawer has the toggle in the same place, and it closes the drawer", async () => {
+  test("a narrow app window's drawer has the toggle in the same place, and it closes the drawer; a phone's browser has no drawer button", async () => {
     widthIs(DESKTOP_QUERY);
     await open(personal());
     const expanded = place();
     cleanup();
     media?.mockRestore();
+    // A phone's browser goes by its bottom tab bar: no button opens the drawer there.
     widthIs(COMPACT_QUERY);
     await open(personal());
-    await click(screen().getAllByRole("button", { name: "Abrir menu" })[0] as HTMLElement);
-    expect(nav().dataset.open).toBe("true");
-    expect(place()).toEqual(expanded);
-    await click(toggle());
+    expect(screen().queryByRole("button", { name: "Abrir menu" })).toBeNull();
     expect(nav().dataset.open).toBe("false");
+    expect(document.querySelector(".vd-tabbar.ac-tabbar")).not.toBeNull();
+    cleanup();
+    media?.mockRestore();
+    // The app's window that narrow keeps the drawer.
+    const w = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
+    w.__agentesDesktop = { version: "0.6.0" };
+    w.__TAURI_INTERNALS__ = { invoke: async (cmd: string) => (cmd === "this_mac" ? { orgs: [] } : {}) };
+    try {
+      widthIs(COMPACT_QUERY);
+      await open(personal());
+      await click(screen().getAllByRole("button", { name: "Abrir menu" })[0] as HTMLElement);
+      expect(nav().dataset.open).toBe("true");
+      expect(place()).toEqual(expanded);
+      await click(toggle());
+      expect(nav().dataset.open).toBe("false");
+    } finally {
+      delete w.__agentesDesktop;
+      delete w.__TAURI_INTERNALS__;
+    }
   });
 
   test("in the Mac app the title bar carries it at a tablet's width too, and it opens the drawer when the window is that narrow", async () => {

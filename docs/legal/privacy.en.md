@@ -86,6 +86,7 @@ Besides model providers, the installation may use external services. Each is tur
 {{#if svc.giphy}}
 - **GIPHY**, to search GIFs. The server does the search and serves each GIF: browsers and apps never talk to GIPHY, which receives only the search term, from a person or an agent, coming from the server.
 {{/if}}
+- **WhatsApp, through Meta's official API**, when the customer company connects one of its numbers that way. Messages, files and the number of whoever is talking go through Meta's servers, under Meta's terms. The number's access token is kept encrypted in the installation's database, and the conversations are kept in that same database.
 {{#if svc.whatsapp}}
 - **WhatsApp, through an Evolution Go gateway** turned on by the customer company. The gateway keeps only the WhatsApp sessions, in databases of its own, outside the backup in section 8. The conversations stay in the installation's database. The gateway talks to WhatsApp's servers, and using WhatsApp follows its terms. An account can be banned for that use.
 {{/if}}
@@ -288,6 +289,7 @@ The table shows, for each service, whether it is on in this installation, accord
 | Jev router (TypeSafe or OpenRouter) | Choosing who answers, tidying memory | The text of recent messages, the channel and the topic | {{on:svc.jev}} |
 | GIPHY | Searching GIFs | The search term | {{on:svc.giphy}} |
 | WhatsApp gateway | Reading and sending WhatsApp messages | The number's conversations | {{on:svc.whatsapp}} |
+| Meta (WhatsApp's official API) | Reading and sending WhatsApp messages | The number's conversations | Only for the numbers the company connects through this API |
 | E-mail provider | Sending invitations, codes, notices and support requests | The recipient's e-mail and name, and the text | {{on:svc.email}} |
 | Support by e-mail | Handling requests for help | The request, and the asker's name and e-mail | {{on:svc.support}} |
 | S3 storage | Keeping Drive files and attachments | The workspace's files | {{on:storageS3}} |

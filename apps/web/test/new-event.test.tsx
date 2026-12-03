@@ -104,10 +104,13 @@ describe("DatePicker (interaction)", () => {
       expect(active().getAttribute("data-day")).toBe("2026-10-22");
       await key(active(), "PageDown");
       expect(active().getAttribute("data-day")).toBe("2026-11-22");
+      // The week drawn in pt-BR goes from Sunday to Saturday: Home and End are its ends.
+      await key(active(), "End");
+      expect(active().getAttribute("data-day")).toBe("2026-11-28");
       await key(active(), "Home");
-      expect(active().getAttribute("data-day")).toBe("2026-11-16");
+      expect(active().getAttribute("data-day")).toBe("2026-11-22");
       await key(active(), "Enter");
-      expect(document.querySelector("output")?.textContent).toBe("2026-11-16");
+      expect(document.querySelector("output")?.textContent).toBe("2026-11-22");
     },
     10_000,
   );

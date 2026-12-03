@@ -1,18 +1,19 @@
 import type { DesktopRelease } from "@dougbot/client";
-import { platformOf } from "@dougbot/client/lib/machines";
+import { downloadHref, platformOf } from "@dougbot/client/lib/machines";
 import { Button, Icon } from "@dougbot/ui";
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { type DesktopDownload, DownloadButtons, useBuildName, useDesktopDownloads } from "@/components/devices/parts";
 import { CommandBlock } from "@/components/machine-bits";
+import { isNewerVersion } from "@/lib/desktop";
 import { SCENE_H, SCENE_W, Scene, type SceneId } from "./scenes";
 import type { InstallSystem } from "./system";
 import "./install.css";
 
 /*
- * Installing the desktop app the first time (ADR 0036 §10). While the app is in beta the Mac build isn't notarized
- * and the Windows installer isn't signed, so the first open asks once, in a place nobody finds alone. The same steps
- * show under every download (`DownloadWithGuide`: frames that move on by themselves) and on the public `/download`
+ * Installing the desktop app the first time (ADR 0036 §10). From `CHECKED_SINCE` the Mac's disk image is
+ * notarized too, so the Mac asks the one question it asks of any download; before it, and on Windows (not signed yet),
+ * the first open asks once, in a place nobody finds alone. The same steps show under every download (`DownloadWithGuide`: frames that move on by themselves) and on the public `/download`
  * page (`InstallSteps`: every step with its drawing).
  */
 
@@ -31,12 +32,15 @@ export function buildTarget({ system, arm }: InstallBuild) {
   return { target: system, arch: arm ? "aarch64" : "x86_64" } as const;
 }
 
-/** The file a release's link downloads (`agentes_<v>_arm64-setup.exe`…), or the name a build's file would have. */
+/**
+ * The file a release's link downloads (`agentes_<v>_arm64-setup.exe`…). With no release, the build's name with `*` for
+ * the version, which a terminal matches with whichever version was downloaded.
+ */
 export function fileOf({ system, arm }: InstallBuild, release: DesktopRelease | null): string {
   const named = release?.url.split("?")[0]?.split("/").pop();
   // DougBot: the server saves the download under this app's own name (`savedName`), so the steps name that file.
   if (named) return decodeURIComponent(named).replace(/^agentes_/, "DougBot_");
-  const v = release?.version ?? "<version>";
+  const v = release?.version ?? "*";
   if (system === "windows") return `DougBot_${v}_${arm ? "arm64" : "x64"}-setup.exe`;
   if (system === "linux") return `DougBot_${v}_${arm ? "arm64" : "amd64"}.deb`;
   return `DougBot_${v}_universal.dmg`;
@@ -55,6 +59,12 @@ export const QUARANTINE_FIX = "xattr -dr com.apple.quarantine /Applications/Doug
 /** System Settings › Privacy & Security, scrolled to Security (a Mac's browser asks before it opens it). */
 const MAC_SECURITY = "x-apple.systempreferences:com.apple.preference.security?Security";
 
+/** The Mac's first version whose disk image is notarized (docs/adr/doug-0104-desktop-electron.md). */
+const CHECKED_SINCE = "0.8.20";
+/** Whether Apple checked what this release downloads on a Mac: never said of an older build, or of none. */
+export const macChecked = (release: DesktopRelease | null | undefined) =>
+  !!release && !isNewerVersion(CHECKED_SINCE, release.version);
+
 interface Step {
   scene: SceneId;
   /** The step in one line (under the frames). */
@@ -69,11 +79,24 @@ interface Step {
   settings?: boolean;
 }
 
-/** The line over the frames: the app is in beta, so the system asks once (`<b>` marks the first sentence). */
-type WhyKey = "install.mac.why" | "install.windows.why" | "install.linux.why";
+/** The line over the frames: what the system asks the first time (`<b>` marks the first sentence). */
+type WhyKey = "install.mac.why" | "install.mac.whyChecked" | "install.windows.why" | "install.linux.why";
 
-function useSteps(system: InstallSystem, file: string): { why: WhyKey; steps: Step[] } {
+function useSteps(system: InstallSystem, file: string, release: DesktopRelease | null): { why: WhyKey; steps: Step[] } {
   const { t } = useTranslation();
+  if (system === "mac" && macChecked(release))
+    return {
+      why: "install.mac.whyChecked",
+      steps: [
+        { scene: "macDrag", text: t("install.mac.drag"), long: t("install.mac.dragLong") },
+        {
+          scene: "macOpen",
+          text: t("install.mac.open"),
+          long: t("install.mac.openLong"),
+          sub: t("install.mac.done"),
+        },
+      ],
+    };
   if (system === "mac")
     return {
       why: "install.mac.why",
@@ -134,6 +157,8 @@ function useSteps(system: InstallSystem, file: string): { why: WhyKey; steps: St
  * a longer translation still lands on it); 1 shows the whole desktop.
  */
 function FitScene({ id, version, file, zoom = 1 }: { id: SceneId; version: string; file: string; zoom?: number }) {
+  // A drawing shows a file's name, never a terminal's `*`: with no release, the name without a version.
+  const shown = file.replace("_*", "");
   const box = useRef<HTMLDivElement>(null);
   const shot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -169,7 +194,7 @@ function FitScene({ id, version, file, zoom = 1 }: { id: SceneId; version: strin
   return (
     <div ref={box} className="isc-box" aria-hidden="true">
       <div ref={shot} className="isc-fit">
-        <Scene id={id} version={version} file={file} />
+        <Scene id={id} version={version} file={shown} />
       </div>
     </div>
   );
@@ -181,6 +206,7 @@ const ZOOM: Record<SceneId, number> = {
   macBlocked: 1.25,
   macSettings: 1.3,
   macConfirm: 1.05,
+  macOpen: 1.15,
   winKeep: 1.2,
   winMore: 1.1,
   winRun: 1.1,
@@ -189,7 +215,7 @@ const ZOOM: Record<SceneId, number> = {
 };
 
 /**
- * The steps as frames under a download: why the system asks (beta), one drawing at a time with its line, moving on
+ * The steps as frames under a download: what the system asks, one drawing at a time with its line, moving on
  * by themselves (a bar fills; hovering pauses it; the bars and arrows move it by hand), and the full page.
  */
 export function InstallFrames({ build, release }: { build: InstallBuild; release: DesktopRelease }) {
@@ -197,7 +223,7 @@ export function InstallFrames({ build, release }: { build: InstallBuild; release
   const buildName = useBuildName();
   const { system, arm } = build;
   const file = fileOf(build, release);
-  const { why, steps } = useSteps(system, file);
+  const { why, steps } = useSteps(system, file, release);
   const [at, setAt] = useState(0);
   const go = (i: number) => setAt((i + steps.length) % steps.length);
   const step = steps[at] ?? steps[0];
@@ -306,8 +332,12 @@ export function InstallSteps({ build, release }: { build: InstallBuild; release:
   const { system } = build;
   const version = release?.version ?? "";
   const file = fileOf(build, release);
-  const { steps } = useSteps(system, file);
+  const { steps } = useSteps(system, file, release);
   const onMac = typeof navigator !== "undefined" && platformOf(navigator.userAgent) === "mac";
+  const appImage = release?.appImage;
+  // The server's link may be a path of its own: the file and the line that runs it come from this address.
+  const appImageHref =
+    appImage && downloadHref(appImage.url, typeof window === "undefined" ? "" : window.location.origin);
   return (
     <>
       <ol className="ist">
@@ -345,20 +375,36 @@ export function InstallSteps({ build, release }: { build: InstallBuild; release:
           </div>
         </div>
       )}
+      {/* A Mac below macOS 13: the last build that opens there (the newest needs 13). */}
+      {system === "mac" && release?.legacy && (
+        <div className="ist__stuck ac-iconline">
+          <Icon name="question" />
+          <div>
+            <p className="ist__line">{t("install.mac.oldTitle", { version: release.legacy.version })}</p>
+            <p className="ist__sub">{t("install.mac.oldText")}</p>
+            <Button asChild size="sm">
+              <a href={release.legacy.url} download>
+                <Icon name="download" />
+                {t("install.mac.oldDownload", { version: release.legacy.version })}
+              </a>
+            </Button>
+          </div>
+        </div>
+      )}
       {/* A distribution that takes no deb (Arch, Fedora…): the same release's AppImage, when it has one. */}
-      {system === "linux" && release?.appImage && (
+      {system === "linux" && appImage && appImageHref && (
         <div className="ist__stuck ac-iconline">
           <Icon name="question" />
           <div>
             <p className="ist__line">{t("install.linux.otherTitle")}</p>
             <p className="ist__sub">{t("install.linux.otherText")}</p>
             <Button asChild size="sm">
-              <a href={release.appImage.url} download>
+              <a href={appImageHref} download>
                 <Icon name="download" />
                 {t("install.linux.appImage")}
               </a>
             </Button>
-            <CommandBlock command={appImageCommand(release.appImage.url)} copied={t("install.copied")} />
+            <CommandBlock command={appImageCommand(appImage.url)} copied={t("install.copied")} />
           </div>
         </div>
       )}
