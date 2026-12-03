@@ -224,18 +224,20 @@ describe("what the build carries", () => {
 
   test("Siri's phrases and the buttons' words are in every ready language, each phrase naming the app", () => {
     const ready = LOCALES.filter((l) => l.ready).map((l) => l.code);
-    for (const path of ["targets/live-activity/DougTalk.xcstrings", "plugins/talk-shortcuts/AppShortcuts.xcstrings"])
-      for (const entry of Object.values(catalog(path).strings))
-        expect(Object.keys(entry.localizations).sort()).toEqual([...ready].sort());
-    const phrases = Object.values(catalog("plugins/talk-shortcuts/AppShortcuts.xcstrings").strings).flatMap((s) =>
-      Object.values(s.localizations).flatMap((l) => (l as { stringSet: { values: string[] } }).stringSet.values),
-    );
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: Apple's own placeholder
-    expect(phrases.filter((p) => !p.includes("${applicationName}"))).toEqual([]);
+    for (const entry of Object.values(catalog("targets/live-activity/DougTalk.xcstrings").strings))
+      expect(Object.keys(entry.localizations).sort()).toEqual([...ready].sort());
+    const phrases = JSON.parse(read("plugins/talk-shortcuts/phrases.json")) as Record<string, Record<string, string>>;
+    expect(Object.keys(phrases).sort()).toEqual([...ready].sort());
     const provider = read("plugins/talk-shortcuts/DougTalkShortcuts.swift");
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: Apple's own placeholder
-    for (const key of Object.keys(catalog("plugins/talk-shortcuts/AppShortcuts.xcstrings").strings))
-      expect(provider).toContain(key.replace("${applicationName}", "\\(.applicationName)"));
+    for (const said of Object.values(phrases))
+      for (const [key, words] of Object.entries(said)) {
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: Apple's own placeholder
+        expect(words).toContain("${applicationName}");
+        expect(words.includes("{agent}")).toBe(key.includes("{agent}"));
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: Apple's own placeholders
+        const swift = key.replace("${applicationName}", "\\(.applicationName)").replace("${agent}", "\\(\\.$agent)");
+        expect(provider).toContain(swift);
+      }
   });
 
   test("the app's side and the intents name the same stored keys", () => {
