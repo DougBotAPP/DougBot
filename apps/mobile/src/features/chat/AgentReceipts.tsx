@@ -2,6 +2,7 @@ import {
   type DecidedBy,
   type Message,
   type MessageReceipt,
+  quotaText,
   receiptView,
   useAiStatus,
   useApi,
@@ -111,8 +112,10 @@ export const AgentReceiptLine = memo(function AgentReceiptLine({
   const aiStatus = useAiStatus(orgId, line?.words?.key === "noAi.receipt").data;
   if (!receiptShows(line, Boolean(steer))) return null;
   const name = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
-  const say = (w: ReceiptLine["label"]) =>
-    t(w.key, { count: w.agents.length, names: listNames(t, w.agents.map(name)) });
+  const say = (w: ReceiptLine["label"]) => {
+    const agents = { count: w.agents.length, names: listNames(t, w.agents.map(name)) };
+    return w.quota ? quotaText(t, i18n.language, w.quota, agents) : t(w.key, agents);
+  };
   const label = say(line.label);
   // One agent failed: why, in place of only saying that it did (the web's line on its failed run).
   const failedAgent =
@@ -430,7 +433,11 @@ function ReceiptsSheet({
             key={r.agentId}
             leading={<AgentFace agentId={r.agentId} size={30} live={false} />}
             title={name(r.agentId)}
-            subtitle={t(phaseKey(r.phase, held))}
+            subtitle={
+              r.phase === "outage" && receipt?.quota?.[r.agentId]
+                ? quotaText(t, i18n.language, receipt.quota[r.agentId])
+                : t(phaseKey(r.phase, held))
+            }
           />
         ))}
       </Card>

@@ -1,6 +1,7 @@
 import type { DecidedBy, Message, SteerState } from "@dougbot/client";
 import {
   type MessageReceipt,
+  quotaText,
   type ReceiptPhase,
   type ReceiptView,
   receiptTicks,
@@ -26,6 +27,7 @@ import { useOpenBilling } from "@/components/BillingLinkButton";
 import { FanOutStrip, QueuedWords } from "@/components/ComputerQueue";
 import { useConnectAi } from "@/components/ConnectAi";
 import { HelpLink } from "@/components/HelpLink";
+import { FailedRunFix } from "@/components/NoAi";
 import { useStopRun } from "@/components/StopRun";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
@@ -296,7 +298,9 @@ function MessageReceiptsInner({
             : t("noAi.receipt")
           : status.kind === "platform_cap"
             ? t("receipts.platformCap")
-            : t(`receipts.${status.kind}`, { count: status.agents.length, names: names(status.agents) });
+            : status.kind === "outage" && status.quota
+              ? quotaText(t, i18n.language, status.quota, { count: status.agents.length, names: names(status.agents) })
+              : t(`receipts.${status.kind}`, { count: status.agents.length, names: names(status.agents) });
   const label = [
     view.picking && t("receipts.picking"),
     view.seen.length > 0 && t("receipts.seenBy", { names: names(view.seen) }),
@@ -311,6 +315,8 @@ function MessageReceiptsInner({
     if (phase === "no_ai") return t(held ? "noAi.kept.receipt" : "noAi.chip");
     // A reaction was its answer, whatever its run's state says.
     if (reacted.has(id)) return t("receipts.status.reacted");
+    const quota = phase === "outage" ? receipt?.quota?.[id] : undefined;
+    if (quota) return quotaText(t, i18n.language, quota);
     return view.referenced.includes(id) && phase === "seen"
       ? t("receipts.status.referenced")
       : t(`receipts.status.${phase}`);
@@ -426,6 +432,14 @@ function MessageReceiptsInner({
       {status?.kind === "failed" && actions && (
         <span className="ac-receipt__words">
           <span>{failedWhy ?? t("receipts.failedShort")}</span>
+          {/* The failed row's one fix stays when this line says why (the row closed, or after a reload). */}
+          {failedAgent && failure && (
+            <FailedRunFix
+              code={failure.code}
+              agentId={failedAgent}
+              line={(control) => <ReceiptAction>{control}</ReceiptAction>}
+            />
+          )}
           {/* Only who asked: anyone else's click would be refused (`run.answer_forbidden`). */}
           {message.author.id === me.user.id && (
             <ReceiptAction>
