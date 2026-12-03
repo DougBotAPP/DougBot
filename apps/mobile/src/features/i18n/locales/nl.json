@@ -3845,6 +3845,7 @@
     "longPressSteps": "Houd het DougBot-pictogram ingedrukt en kies Praten of Dicteren. Sleep er een uit om die op het startscherm te houden.",
     "tile": "Snelle instellingen",
     "tileAdd": "Tik om de tegel Praten toe te voegen aan het paneel bovenaan.",
+    "tileThere": "De tegel Praten staat al in het paneel.",
     "tileSteps": "Veeg twee keer van boven naar beneden, tik op het potlood en sleep Praat met je agent erin.",
     "widget": "Widget op het startscherm",
     "widgetAdd": "Tik om Praten en Dicteren op het startscherm te zetten.",

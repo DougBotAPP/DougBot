@@ -4048,6 +4048,7 @@ export const featureKeysEn = {
     longPressSteps: "Hold the DougBot icon and choose Talk or Dictate. Drag one out to keep it on the home screen.",
     tile: "Quick Settings",
     tileAdd: "Tap to add the Talk tile to the panel you pull down from the top.",
+    tileThere: "The Talk tile is already in the panel.",
     tileSteps: "Pull down from the top twice, tap the pencil and drag Talk to your agent in.",
     widget: "Home screen widget",
     widgetAdd: "Tap to add Talk and Dictate to the home screen.",

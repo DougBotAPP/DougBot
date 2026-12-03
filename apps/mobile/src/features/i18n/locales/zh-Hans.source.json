@@ -9455,6 +9455,9 @@
   "talkAndroid.tileAdd": {
     "value": "Tap to add the Talk tile to the panel you pull down from the top."
   },
+  "talkAndroid.tileThere": {
+    "value": "The Talk tile is already in the panel."
+  },
   "talkAndroid.tileSteps": {
     "value": "Pull down from the top twice, tap the pencil and drag Talk to your agent in."
   },

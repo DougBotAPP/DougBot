@@ -3928,6 +3928,7 @@ export const featureKeysPtBR = {
     longPressSteps: "Segure o ícone do DougBot e escolha Falar ou Ditar. Arraste um deles para deixar na tela inicial.",
     tile: "Configurações rápidas",
     tileAdd: "Toque para pôr o bloco Falar no painel que você puxa do topo da tela.",
+    tileThere: "O bloco Falar já está no painel.",
     tileSteps: "Puxe o topo da tela duas vezes, toque no lápis e arraste Falar com o agente.",
     widget: "Widget da tela inicial",
     widgetAdd: "Toque para pôr Falar e Ditar na tela inicial.",

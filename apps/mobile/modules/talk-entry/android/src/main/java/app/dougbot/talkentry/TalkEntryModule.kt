@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.provider.Settings
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -60,17 +61,26 @@ class TalkEntryModule : Module() {
     }
 
     // The system asks the person; the tile and the widget are added only with their yes.
-    AsyncFunction("addTile") {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        context
-          .getSystemService(StatusBarManager::class.java)
-          .requestAddTileService(
-            component("TalkTileService"),
-            context.getString(R.string.doug_talk_talk_long),
-            Icon.createWithResource(context, R.drawable.doug_talk_mic),
-            context.mainExecutor,
-          ) {}
-      }
+    // "there": it was in the panel already, and the system shows nothing.
+    AsyncFunction("addTile") { promise: Promise ->
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@AsyncFunction promise.resolve("failed")
+      context
+        .getSystemService(StatusBarManager::class.java)
+        .requestAddTileService(
+          component("TalkTileService"),
+          context.getString(R.string.doug_talk_talk_long),
+          Icon.createWithResource(context, R.drawable.doug_talk_mic),
+          context.mainExecutor,
+        ) { result ->
+          promise.resolve(
+            when (result) {
+              StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "there"
+              StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "added"
+              StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> "no"
+              else -> "failed"
+            },
+          )
+        }
     }
 
     AsyncFunction("addWidget") {

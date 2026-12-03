@@ -4155,6 +4155,7 @@
     "longPressSteps": "Przytrzymaj ikonę DougBot i wybierz Rozmawiaj lub Dyktuj. Przeciągnij jedną, aby została na ekranie głównym.",
     "tile": "Szybkie ustawienia",
     "tileAdd": "Dotknij, aby dodać kafelek Rozmawiaj do panelu wysuwanego z góry.",
+    "tileThere": "Kafelek Rozmawiaj jest już w panelu.",
     "tileSteps": "Przesuń dwa razy z góry, dotknij ołówka i przeciągnij Rozmawiaj z agentem.",
     "widget": "Widżet na ekranie głównym",
     "widgetAdd": "Dotknij, aby dodać Rozmawiaj i Dyktuj do ekranu głównego.",

@@ -3985,6 +3985,7 @@
     "longPressSteps": "Tieni premuta l'icona di DougBot e scegli Parla o Detta. Trascinane una per lasciarla nella schermata Home.",
     "tile": "Impostazioni rapide",
     "tileAdd": "Tocca per aggiungere il riquadro Parla al pannello che scende dall'alto.",
+    "tileThere": "Il riquadro Parla è già nel pannello.",
     "tileSteps": "Scorri due volte dall'alto, tocca la matita e trascina Parla con il tuo agente.",
     "widget": "Widget nella schermata Home",
     "widgetAdd": "Tocca per aggiungere Parla e Detta alla schermata Home.",

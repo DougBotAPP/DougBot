@@ -3985,6 +3985,7 @@
     "longPressSteps": "Mantén pulsado el icono de DougBot y elige Hablar o Dictar. Arrastra uno para dejarlo en la pantalla de inicio.",
     "tile": "Ajustes rápidos",
     "tileAdd": "Toca para añadir el mosaico Hablar al panel que bajas desde arriba.",
+    "tileThere": "El mosaico Hablar ya está en el panel.",
     "tileSteps": "Desliza desde arriba dos veces, toca el lápiz y arrastra Hablar con tu agente.",
     "widget": "Widget de la pantalla de inicio",
     "widgetAdd": "Toca para añadir Hablar y Dictar a la pantalla de inicio.",

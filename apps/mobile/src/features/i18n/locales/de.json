@@ -3845,6 +3845,7 @@
     "longPressSteps": "Halte das DougBot-Symbol gedrückt und wähle Sprechen oder Diktieren. Zieh eines heraus, um es auf dem Startbildschirm zu behalten.",
     "tile": "Schnelleinstellungen",
     "tileAdd": "Tippe, um die Kachel Sprechen in das Feld am oberen Rand aufzunehmen.",
+    "tileThere": "Die Kachel Sprechen ist schon im Feld.",
     "tileSteps": "Wische zweimal von oben, tippe auf den Stift und zieh Mit dem Agenten sprechen hinein.",
     "widget": "Widget auf dem Startbildschirm",
     "widgetAdd": "Tippe, um Sprechen und Diktieren auf den Startbildschirm zu legen.",

@@ -15,7 +15,7 @@ export interface AndroidTalkState {
 
 interface AndroidTalkNative {
   state(): AndroidTalkState;
-  addTile(): Promise<void>;
+  addTile(): Promise<"added" | "there" | "no" | "failed">;
   addWidget(): Promise<boolean>;
   setIcon(on: boolean): Promise<void>;
   setAssistant(on: boolean): Promise<void>;

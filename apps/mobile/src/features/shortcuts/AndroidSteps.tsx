@@ -13,11 +13,14 @@ export function AndroidSteps() {
   const toast = useToast();
   const [state, setState] = useState(() => native?.state() ?? null);
   if (!native || !state) return null;
+  const failed = () => toast({ title: t("mobile.app.failed"), icon: "x" });
+  const addTile = () =>
+    void native.addTile().then((result) => {
+      if (result === "there") toast({ title: t("mobile.talkAndroid.tileThere"), icon: "check" });
+      else if (result === "failed") failed();
+    }, failed);
   const run = (what: () => Promise<unknown>) =>
-    void what().then(
-      () => setState(native.state()),
-      () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-    );
+    void what().then(() => setState(native.state()), failed);
   return (
     <>
       <GroupedHeader>{t("mobile.talkAndroid.title")}</GroupedHeader>
@@ -35,7 +38,7 @@ export function AndroidSteps() {
           labelLines={2}
           sub={t(`mobile.talkAndroid.${state.canAddTile ? "tileAdd" : "tileSteps"}`)}
           subLines={0}
-          {...(state.canAddTile ? { chevron: true, onPress: () => run(() => native.addTile()) } : {})}
+          {...(state.canAddTile ? { chevron: true, onPress: addTile } : {})}
         />
         <GroupedRow
           key="widget"

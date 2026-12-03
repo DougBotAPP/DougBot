@@ -3845,6 +3845,7 @@
     "longPressSteps": "DougBot simgesini basılı tutup Konuş veya Dikte et'i seç. Ana ekranda kalması için birini sürükle.",
     "tile": "Hızlı Ayarlar",
     "tileAdd": "Konuş kutucuğunu yukarıdan çekilen panele eklemek için dokun.",
+    "tileThere": "Konuş kutucuğu zaten panelde.",
     "tileSteps": "Yukarıdan iki kez çek, kaleme dokun ve Ajanınla konuş'u sürükle.",
     "widget": "Ana ekran widget'ı",
     "widgetAdd": "Konuş ve Dikte et'i ana ekrana eklemek için dokun.",

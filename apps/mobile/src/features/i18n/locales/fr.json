@@ -3985,6 +3985,7 @@
     "longPressSteps": "Maintenez l'icône DougBot et choisissez Parler ou Dicter. Faites-en glisser une pour la garder sur l'écran d'accueil.",
     "tile": "Réglages rapides",
     "tileAdd": "Touchez pour ajouter la tuile Parler au panneau qui descend du haut de l'écran.",
+    "tileThere": "La tuile Parler est déjà dans le panneau.",
     "tileSteps": "Balayez deux fois depuis le haut, touchez le crayon et faites glisser Parler à votre agent.",
     "widget": "Widget de l'écran d'accueil",
     "widgetAdd": "Touchez pour ajouter Parler et Dicter à l'écran d'accueil.",
