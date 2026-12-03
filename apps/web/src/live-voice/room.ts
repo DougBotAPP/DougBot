@@ -60,6 +60,9 @@ export interface RoomCallState {
 const ICE = [{ urls: "stun:stun.l.google.com:19302" }];
 const PING_MS = 20_000;
 const AGENT_LINE_IDLE_MS = 1300;
+/** A delegation waits for the ask's last words until they stop coming, up to the limit. */
+const ASK_QUIET_MS = 300;
+const ASK_WAIT_MS = 700;
 const JUDGE_WAIT_MS = 900;
 /** An answer to work asked on the call waits for a pause this long before it is told. */
 const ANSWER_PAUSE_MS = 1500;
@@ -807,6 +810,7 @@ export class RoomCall {
    */
   private peopleSaid(delta: string) {
     this.personText += delta;
+    this.lastHeardAt = Date.now();
     this.lastSoundAt = Date.now();
     const who = this.loudestPerson();
     this.liveCaption(`person:${who}`, this.personText.trim());
@@ -899,18 +903,24 @@ export class RoomCall {
   private delegated(agentId: string, delegationId: string) {
     const room = this.state.room;
     if (!room) return;
-    // Its last words and the person's arrive just after the delegation: wait for them.
-    setTimeout(() => {
+    // Its last words and the person's arrive just after the delegation: until they stop coming.
+    const began = Date.now();
+    const ask = () => {
+      const quiet = Date.now() - Math.max(this.lastHeardAt, began);
+      if (quiet < ASK_QUIET_MS && Date.now() - began < ASK_WAIT_MS) {
+        setTimeout(ask, 50);
+        return;
+      }
       const recent = this.lines.slice(-6);
       const lastPerson = [...recent].reverse().find((l) => l.who.type === "person")?.text ?? "";
       const now = this.personText.trim();
-      const ask = [
+      const request = [
         now || lastPerson,
         `(Pedido feito na chamada de voz. O que se disse por último:\n${this.format(recent)}${now ? `\n${this.nameOf(`person:${this.loudestPerson()}`)}: ${now}` : ""})`,
       ]
         .filter(Boolean)
         .join("\n\n");
-      this.o.api.liveVoice.ask(this.o.orgId, room.id, { agentId, ask, delegationId }).catch(() => {
+      this.o.api.liveVoice.ask(this.o.orgId, room.id, { agentId, ask: request, delegationId }).catch(() => {
         this.voices
           .get(agentId)
           ?.leg?.answer(
@@ -918,13 +928,16 @@ export class RoomCall {
             "That couldn't be started right now. Say so briefly, and that it can be asked in the chat.",
           );
       });
-    }, 700);
+    };
+    ask();
   }
 
   /** Answers to work asked on the call, waiting for a pause to be told. */
   private answers: { agentId: string; delegationId: string; text: string | null; at: number }[] = [];
   /** The last time anyone said something (an agent's words or a person's). */
   private lastSoundAt = 0;
+  /** The last time the people said something, as the agent with the word heard it. */
+  private lastHeardAt = 0;
 
   /**
    * Tells an answer when the call has a pause (nobody talking, no words for a moment), or after a while at the next

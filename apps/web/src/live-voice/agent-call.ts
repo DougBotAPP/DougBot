@@ -72,17 +72,10 @@ export class AgentCall {
 
   async start() {
     try {
-      this.mic = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-      const track = this.mic.getAudioTracks()[0];
-      if (!track) throw new Error("no microphone");
       this.ctx = new AudioContext();
-      this.micAnalyser = this.ctx.createAnalyser();
-      this.micAnalyser.fftSize = 1024;
-      this.ctx.createMediaStreamSource(this.mic).connect(this.micAnalyser);
+      // The microphone and the session at once: neither waits for the other.
       this.leg = await openVoiceLeg(
-        track,
+        this.openMic(),
         (extra) =>
           this.o.api.liveVoice.startVoice(this.o.orgId, {
             ...extra,
@@ -118,6 +111,23 @@ export class AgentCall {
       this.set({ phase: "failed", error });
       this.cleanup();
     }
+  }
+
+  private async openMic(): Promise<MediaStreamTrack> {
+    const mic = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    const track = mic.getAudioTracks()[0];
+    // Hung up while the browser asked: the microphone goes off again.
+    if (this.done) for (const t of mic.getTracks()) t.stop();
+    if (!track) throw new Error("no microphone");
+    this.mic = mic;
+    if (this.ctx && !this.done) {
+      this.micAnalyser = this.ctx.createAnalyser();
+      this.micAnalyser.fftSize = 1024;
+      this.ctx.createMediaStreamSource(mic).connect(this.micAnalyser);
+    }
+    return track;
   }
 
   private caption(who: "agent" | "me", delta: string) {
