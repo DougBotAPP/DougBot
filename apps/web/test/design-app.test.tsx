@@ -339,10 +339,14 @@ describe("⌘K palette", () => {
     await press();
     const input = screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
     await type(input, "Ada, resume a semana");
-    const ask = within(screen().getByRole("listbox", { name: "Resultados" })).getByRole("option", {
-      name: /Ada, resume a semana/,
-    });
-    await click(ask);
+    // The agent named is asked by Enter; searching for the words comes after it.
+    const options = within(screen().getByRole("listbox", { name: "Resultados" })).getAllByRole("option");
+    expect(options.map((o) => o.querySelector(".ac-palette__label")?.textContent?.includes("Buscar"))).toEqual([
+      false,
+      true,
+    ]);
+    expect(options[0]?.getAttribute("aria-selected")).toBe("true");
+    await act(async () => fireEvent.keyDown(input, { key: "Enter" }));
     await settle(8);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dm/agent/${ADA_ID}`);
     const composer = screen().getByRole("combobox", { name: "Mensagem para Ada" }) as HTMLTextAreaElement;
