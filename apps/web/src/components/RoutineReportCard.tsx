@@ -85,7 +85,7 @@ export function RoutineReportCard({
         ))}
       </dl>
       {parts.blocked && (
-        <div className="rrc__blocked" role="note">
+        <div className="rrc__blocked ac-iconline" role="note">
           <Icon name="alert" size={16} />
           <span>{parts.blocked}</span>
         </div>

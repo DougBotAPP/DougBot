@@ -179,6 +179,12 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
   color: var(--ink-muted);
   font-weight: 500;
 }
+/* The narrowest phones: the layout's name alone, so the toolbar keeps two lines. */
+@media (max-width: 360px) {
+  .issues-display__sub {
+    display: none;
+  }
+}
 .issues-display__trigger .issues-display__chev {
   width: 14px;
   height: 14px;
@@ -1866,6 +1872,16 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   gap: 8px;
   font-size: 14px;
   color: var(--ink-muted);
+}
+/* On a phone "create another" has its own line, so the two buttons stay side by side. */
+@media (max-width: 480px) {
+  .issue-new__foot > .issue-new__again {
+    flex: 1 1 100%;
+  }
+  /* The keyboard's hint is no use there. */
+  .issue-new__foot > .issue-new__grow.small {
+    display: none;
+  }
 }
 /* Files dragged over the dialog: the whole card takes them. */
 .issue-new__drop {

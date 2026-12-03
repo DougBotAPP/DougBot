@@ -245,3 +245,34 @@ place for what waits on the person. Revisão becomes that place.
 4. **Old links keep working.** `/waiting` (the Decisões page) opens Revisão › Decisões in this shape and stays the page
    it was in Modo Dev. `/approvals` keeps its page in both: it holds what Revisão doesn't (one request read in full
    beside the list from `?open=<id>`, the decided history), and the notices that link to a request land there.
+
+## Addendum 2026-12-03: directional specular bevels, tactile depth layers, light-mode glass and edge clearance
+
+While keeping the layout of Addendum 2026-11-26 intact (conversations sidebar on the left, solid scrollable page pane in
+the middle, slim floating rail on the right) and keeping Modo Dev (`vidro.css`) unchanged, `apps/web/src/lab.css` and
+`apps/web/src/pages/lab-home.css` refine the glass material in both themes:
+
+1. **Explicit light and dark specular tokens.** Previously `--lab-silver-rim` derived from `--dg-luz`, which flips to
+   `#0a0a0a` in `[data-theme="light"]` (`packages/ui/src/styles/dougbot-tokens.css`), turning light-mode reflections dark
+   grey. `html[data-shape="lab"][data-theme="light"]` now declares crisp `#ffffff` specular bevels (`--lab-glass-rim`,
+   `--lab-pane-rim`, `--lab-lens-shadow`, `--lab-card-rim`) over a cool silver-ice ground (`#dfe5ea`).
+2. **Directional `border-box` bevels without scrolling blur.** Chrome containers (`.lab-side`, `.lab-rail__group`,
+   `.lab-head`), `.ac-composer`, `.settings__nav`, and Bento tiles (`.lab-mural__tile`) use layered `padding-box` /
+   `border-box` gradients and top specular highlights. `.shell__pages` keeps its solid pane (`::before { content: none }`,
+   no `backdrop-filter`) so conversation and list scrolling retain §8 performance.
+3. **Three depth layers.** Recessed wells (`.lab-side__search`, `.lab-sessions__tab`, desktop `.titlebar__search`),
+   elevated luminous lenses (`.lab-side__doug`, active `.lab-side__row`, `.lab-head__pill`, active `.lab-rail__button`,
+   active `.settings__link`), and tactile lime CTAs (`.lab-side__new`, `.ac-btn--primary`, `.vd-voice`, active
+   `.ac-composer__send`).
+4. **Generous edge clearance and reduced-motion-safe motion.** `.lab-side__doug` increases inner clearance (`16px 24px`,
+   `min-width: 128px`) alongside roomier rows, header pills, session tabs, and Bento tiles (`20px 22px`). Premium
+   interactions are driven by lightweight hooks in `apps/web/src/components/lab/lab-motion.ts`:
+   - Sliding active glass lens (`.lab-rail__lens`) across `.lab-rail__group` and sliding tab underline
+     (`.lab-side__tab-indicator`) in `.lab-side__tablist` using `measureIndicator` / `useSlidingIndicator`.
+   - Passive `requestAnimationFrame`-coalesced mouse specular spotlight (`useSpecularPointer`) setting `--spec-x` /
+     `--spec-y` on `.lab-side__doug`, `.lab-mural__tile`, and `.ac-composer`, plus a tactile ready border highlight on
+     `.ac-composer:has(.ac-composer__send[data-ready])`.
+   - Origin-aware spring pop (`var(--spring)`) on `.ac-popover` / `.ac-menu` via Radix transform-origin vars.
+   - Staggered Bento tile entrance (`--tile-delay`) in `apps/web/src/pages/lab-home.css` via `@starting-style`.
+   All transitions, keyframes, and pointer tracking honor `prefers-reduced-motion: reduce` and
+   `prefers-reduced-transparency: reduce`.
