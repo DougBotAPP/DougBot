@@ -634,3 +634,11 @@
     margin: 0 -8px 0 0;
   }
 }
+
+/* Habilidades: its two buttons go one under the other on a phone, never past the card's edge. */
+@media (max-width: 480px) {
+  .skills-head__acts {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+}
