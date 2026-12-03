@@ -118,6 +118,9 @@
             if (href.endsWith(".css")) {
               link.rel = "preload";
               link.as = "style";
+              // The stylesheet that uses it is a `crossorigin` link (Vite's): the same credentials mode, or the
+              // browser warns the preload was not used and fetches the file twice.
+              link.crossOrigin = "";
             } else link.rel = "modulepreload";
             link.href = href;
             document.head.append(link);
