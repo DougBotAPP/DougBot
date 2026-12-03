@@ -7,6 +7,7 @@ import { editsAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { mapInBatches } from "./batches";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
+import { SKILL_FILES } from "./doug-team/files.gen";
 import { dougSkillHere } from "./doug-team/texts";
 import { type ErrorParams, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
@@ -2223,12 +2224,12 @@ export async function readSkillRevision(
 }
 
 /**
- * Whether a skill has something to read. A house skill this server has no text for (the image left it out,
- * docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03) and the workspace added nothing to is neither
- * listed to the agent nor loaded; its row stays, and it is back when the text is.
+ * Whether a skill has something to read. A house skill of the roster this server has no text for (the image left it
+ * out, docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03) and the workspace added nothing to is
+ * neither listed to the agent nor loaded; its row stays, and it is back when the text is.
  */
 const hasText = (skill: { houseSkill: string | null }, own: boolean) =>
-  own || skill.houseSkill === null || dougSkillHere(skill.houseSkill);
+  own || skill.houseSkill === null || !Object.hasOwn(SKILL_FILES, skill.houseSkill) || dougSkillHere(skill.houseSkill);
 
 /** The agent's enabled skills a run may use (name and description only: the body loads on demand). */
 export async function enabledSkills(db: Database, orgId: string, agentId: string, runId?: string | null) {
@@ -2258,7 +2259,11 @@ export async function enabledSkills(db: Database, orgId: string, agentId: string
       ),
     )
     .orderBy(asc(skills.name));
-  const usable = await usableInRun(db, { orgId, agentId, runId }, rows.filter((r) => hasText(r, r.hasOwnText)));
+  const usable = await usableInRun(
+    db,
+    { orgId, agentId, runId },
+    rows.filter((r) => hasText(r, r.hasOwnText)),
+  );
   return usable.map(({ ownerUserId: _o, hasOwnText: _t, ...s }) => s);
 }
 

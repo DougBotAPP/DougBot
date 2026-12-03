@@ -119,7 +119,10 @@ describe("the build takes the context's texts out of the code tree", () => {
       "skills/uma is a text kept out",
     );
     expect(renamed).not.toContain("proibido de teste");
-    const line = refused(cleaned({ agents: { ana: "x\nlinha trocada de teste\ny" }, skills: { uma: "b" } }), "agents/ana");
+    const line = refused(
+      cleaned({ agents: { ana: "x\nlinha trocada de teste\ny" }, skills: { uma: "b" } }),
+      "agents/ana",
+    );
     expect(line).not.toContain("linha trocada");
   });
 

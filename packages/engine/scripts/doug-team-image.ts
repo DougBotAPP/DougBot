@@ -92,7 +92,10 @@ export function missingTexts(bundle: unknown, roster = ROSTER) {
 }
 
 const isTexts = (v: unknown): v is Record<string, string> =>
-  Boolean(v) && typeof v === "object" && !Array.isArray(v) && Object.values(v as object).every((s) => typeof s === "string");
+  Boolean(v) &&
+  typeof v === "object" &&
+  !Array.isArray(v) &&
+  Object.values(v as object).every((s) => typeof s === "string");
 
 /** Why a bundle can't go into the public image, or null when it can. */
 export function refusalOf(raw: string, roster = ROSTER, rules = IMAGE_RULES): string | null {

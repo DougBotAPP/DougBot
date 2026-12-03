@@ -19,7 +19,8 @@ export const BUSINESSES = [
 export type Business = (typeof BUSINESSES)[number];
 
 /** MARK and the traffic team that answers to him: paid ads come as one group. */
-const TRAFFIC = () => offeredDougAgents().flatMap((a) => (a.handle === "mark" || a.team === "trafego" ? [a.handle] : []));
+const TRAFFIC = () =>
+  offeredDougAgents().flatMap((a) => (a.handle === "mark" || a.team === "trafego" ? [a.handle] : []));
 
 /** Each business's agents by handle, besides the DOUG, who is always there; `all` is every one. */
 const PICKS: Record<Business, "all" | readonly (string | typeof TRAFFIC)[]> = {

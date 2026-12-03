@@ -56,7 +56,10 @@ const standIns = {
     Object.entries(TEST_DOUG_TEAM_TEXTS.skills).filter(([slug]) => !IMAGE_RULES.withheld.includes(slug)),
   ),
 };
-const cleaned = JSON.stringify({ ...standIns, cleaned: { version: CLEANING_VERSION, sha256: contentDigest(standIns) } });
+const cleaned = JSON.stringify({
+  ...standIns,
+  cleaned: { version: CLEANING_VERSION, sha256: contentDigest(standIns) },
+});
 const check = "docker run --rm -i --network none -v ";
 
 let runs = 0;
