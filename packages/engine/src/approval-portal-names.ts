@@ -1,4 +1,5 @@
 import { type Database, eq, schema, sql } from "@dougbot/db";
+import { caches } from "./cache";
 
 const { issues, organizations, portalClients, portalClientSettings } = schema;
 
@@ -14,7 +15,12 @@ export const PORTAL_NAMES_BLOCK = `# Gestão and Portal
 
 /** The block above for an agent of a workspace that uses the board (a client, or a card's task), else nothing. */
 export async function portalNamesBlock(db: Database, orgId: string): Promise<string> {
-  // One small read, on every run.
+  // One small read, kept for a minute: it runs on every run and almost never changes.
+  const here = await caches.portalInUse.getOrLoad(`${orgId}:portal`, () => portalInUse(db, orgId));
+  return here ? PORTAL_NAMES_BLOCK : "";
+}
+
+async function portalInUse(db: Database, orgId: string): Promise<boolean> {
   const [row] = await db
     .select({
       here: sql<boolean>`(
@@ -25,5 +31,5 @@ export async function portalNamesBlock(db: Database, orgId: string): Promise<str
     })
     .from(organizations)
     .where(eq(organizations.id, orgId));
-  return row?.here ? PORTAL_NAMES_BLOCK : "";
+  return row?.here === true;
 }
