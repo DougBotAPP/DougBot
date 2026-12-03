@@ -49,29 +49,35 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
 1. **Tailscale.** No tailnet yet? Sign up at https://login.tailscale.com/start. Install Tailscale on
    the computer you'll use (https://tailscale.com/download) and sign in. Done when that computer is
    listed on https://console.tailscale.com/admin/machines.
-2. **MagicDNS and HTTPS.** Open https://console.tailscale.com/admin/dns. If you see
-   **Enable MagicDNS**, click it. Under **HTTPS Certificates**, click **Enable HTTPS** and confirm.
-   The server's name and your tailnet's go into a public certificate log; the setup's `--hostname`
-   names the server something other than `dougbot`. Done when the page shows both on.
-3. **An auth key.** Open https://console.tailscale.com/admin/settings/keys and click
-   **Generate auth key**. Leave **Reusable** and **Ephemeral** off, turn **Pre-approved** on if you
-   see it, and click **Generate key**. Copy the key (`tskey-auth-…`): it's shown once, and works once.
-4. **Install.** On the server:
+2. **Install.** On the server:
 
    ```sh
    curl -fsSL https://dougbot.app/install | sh
    ```
 
    It installs what's missing, then runs the setup in `/opt/dougbot` (`~/dougbot` for a user who
-   can already use Docker). Press Enter for **Tailscale**, paste the key, and press Enter to skip
-   email, or set it up (Email, under Configuration). Then Enter once more to make this server your
-   agents' computer (This server as the agents' computer, under Agent computers), and once more for
-   the usage statistics question (Optional services and what they receive). The setup checks
-   Docker, writes `.env` with generated secrets (readable by you only), downloads
+   can already use Docker). Press Enter for **Tailscale**, then Enter again at the auth key
+   question: it shows a link and a QR code to sign in to Tailscale and add this server. Enter also
+   takes the defaults that follow: no email for now (Email, under Configuration), this server as your
+   agents' computer (This server as the agents' computer, under Agent computers), installing what
+   the agents need, and the usage statistics (Optional services and what they receive). The setup
+   checks Docker, writes `.env` with generated secrets (readable by you only), downloads
    `docker-compose.yml`, starts Tailscale, writes `PUBLIC_URL` from the address Tailscale gives the
    server, starts the app, waits for the certificate and `/api/health`, and sets up the agents'
    computer. The first time, it downloads about 2 GB, and the agents' computer takes a few minutes
-   more. Done when it prints:
+   more.
+3. **HTTPS in your tailnet.** A new tailnet has it off. The setup says so, with the link, and waits:
+   open https://console.tailscale.com/admin/dns, click **Enable MagicDNS** if you see it, then,
+   under **HTTPS Certificates**, **Enable HTTPS** and confirm. The server's name and your tailnet's
+   go into a public certificate log; the setup's `--hostname` names the server something other than
+   `dougbot`.
+
+   An auth key works instead of the link, and without a terminal it is needed: on
+   https://console.tailscale.com/admin/settings/keys click **Generate auth key** (leave Reusable and
+   Ephemeral off, turn Pre-approved on if you see it), and paste the key (`tskey-auth-…`) or pass it
+   as `--tailscale-key`. It's shown once and works once.
+
+   Done when it prints:
 
    ```
    ◇  On your tailnet as dougbot.tail1234.ts.net
@@ -86,11 +92,12 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
    │    App:  dougbot://connect?server=https%3A%2F%2Fdougbot.tail1234.ts.net
    ```
 
-   then that link's QR code for your phone, what to do next, and `└  Done`.
-5. **Your account.** On a computer in your tailnet, open that address and sign up. The first account
+   then that link's QR code for your phone, what to do next (with the iPhone and Android apps and
+   the desktop download), the one thing to do now, and `└  Done`.
+4. **Your account.** On a computer in your tailnet, open that address and sign up. The first account
    is always allowed and becomes the owner; after it, sign-up is closed and people join by
    invitation. Onboarding then creates your organization and asks for its model key.
-6. **Key expiry.** The server leaves your tailnet when its Tailscale key expires (after 180 days,
+5. **Key expiry.** The server leaves your tailnet when its Tailscale node key expires (after 180 days,
    unless your tailnet sets otherwise), and the setup prints that date. On
    https://console.tailscale.com/admin/machines, open the server's **⋯** menu and choose
    **Disable Key Expiry**. A server added with an OAuth client secret (For AI agents) never expires.
@@ -366,7 +373,7 @@ A runbook for an AI agent, or a script, installing DougBot on a server where it 
 commands.
 
 **What needs a person.** In the Tailscale admin console, once per tailnet: MagicDNS and HTTPS on
-(Quick start, step 2), and a key for the server. That can be a one-off auth key for each install
+(Quick start, step 3), and a key for the server. That can be a one-off auth key for each install
 (step 3), or an OAuth client secret, created once, which installs with nobody at the console:
 
 1. On https://console.tailscale.com/admin/acls, add the tag under `"tagOwners"` and save:
@@ -475,7 +482,7 @@ A failure names the check, what happened and the fix:
 | `docker.daemon`, `docker.permission` | Docker isn't running, or this user can't use it | `sudo systemctl start docker`; `sudo usermod -aG docker $USER`, then log in again. |
 | `tailscale.key` | No key, or Tailscale refused it: expired, revoked, or a one-off key already used | A new auth key, or the OAuth client secret. |
 | `tailscale.approval` | The server waits for device approval | Machines page: the server marked **Needs approval**, its **⋯** menu, **Approve**. A pre-approved key or an OAuth client secret skips this. |
-| `tailscale.magicdns`, `tailscale.https` | MagicDNS or HTTPS certificates are off in the tailnet | Quick start, step 2. |
+| `tailscale.magicdns`, `tailscale.https` | MagicDNS or HTTPS certificates are off in the tailnet | Quick start, step 3. |
 | `tailscale.tag` | Tailscale refused the OAuth client secret's tag | The tag under `tagOwners`, the one the OAuth client has, passed with `--tailscale-tag`. |
 | `tailscale.serve`, `tailscale.cert` | The HTTPS proxy or its certificate didn't come up | `docker compose logs tailscale`. After many tries, Let's Encrypt makes one name wait. |
 | `port` | Another program uses the app's port, or 80 and 443 for a public domain | `HOST_PORT=3001` in `.env`, or stop that program. |
