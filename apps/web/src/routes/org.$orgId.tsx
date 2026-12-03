@@ -23,6 +23,7 @@ import { InviteDialogProvider } from "@/components/invite/InviteDialog";
 import { LeaveChannelDialog } from "@/components/LeaveChannelDialog";
 import { RefetchBar } from "@/components/Loading";
 import { LabSidebar, PageRail } from "@/components/lab/LabShell";
+import { MacAppOutdatedBanner } from "@/components/MacAppOutdated";
 import { OutageNotices } from "@/components/MachineOutages";
 import { NavDrawerProvider, NavScrim, ShellBar } from "@/components/NavDrawer";
 import { NoticeIsland } from "@/components/NoticeIsland";
@@ -235,6 +236,7 @@ function OrgLayout() {
                             <>
                               <UpdatingBanner />
                               <ServerOutdatedBanner />
+                              <MacAppOutdatedBanner />
                               <JevCourtesyBanner />
                               <HoldBanner />
                               <ComputerSetupNotice />

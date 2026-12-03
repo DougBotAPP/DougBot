@@ -61914,5 +61914,29 @@
   },
   "calibration.findings": {
     "value": "What changes your day"
+  },
+  "macAppOutdated.label": {
+    "value": "New DougBot app"
+  },
+  "macAppOutdated.title": {
+    "value": "There's a new DougBot app for your Mac: {{version}}."
+  },
+  "macAppOutdated.sub": {
+    "value": "It needs macOS 13 or later. This one keeps working on your Mac as it is."
+  },
+  "macAppOutdated.download": {
+    "value": "See the download"
+  },
+  "macAppOutdated.hide": {
+    "value": "Hide for now"
+  },
+  "install.mac.oldTitle": {
+    "value": "macOS 11 or 12: version {{version}}"
+  },
+  "install.mac.oldText": {
+    "value": "The newest version needs macOS 13 or later. This is the last one that opens on macOS 11 and 12."
+  },
+  "install.mac.oldDownload": {
+    "value": "Download {{version}}"
   }
 }

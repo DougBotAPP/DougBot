@@ -2220,7 +2220,10 @@
       "confirmLong": "Haz clic otra vez en Abrir igualmente y confirma con Touch ID o la contraseña de tu Mac.",
       "done": "Listo: a partir de ahora se abre directamente.",
       "stuckTitle": "¿Sigue sin aparecer el botón, o tu Mac dice que la app está dañada?",
-      "stuckText": "Pega esto en Terminal y abre la app otra vez:"
+      "stuckText": "Pega esto en Terminal y abre la app otra vez:",
+      "oldTitle": "macOS 11 o 12: versión {{version}}",
+      "oldText": "La versión más reciente necesita macOS 13 o posterior. Esta es la última que abre en macOS 11 y 12.",
+      "oldDownload": "Descargar {{version}}"
     },
     "windows": {
       "why": "<b>La app está en beta.</b> Por eso, la primera vez, Windows te pide que confirmes:",
@@ -2503,6 +2506,13 @@
     "kept": "Tu configuración se queda en .env y no se pierde nada.",
     "news": "Novedades",
     "guide": "Guía completa"
+  },
+  "macAppOutdated": {
+    "label": "Nueva app de DougBot",
+    "title": "Hay una nueva app de DougBot para tu Mac: {{version}}.",
+    "sub": "Necesita macOS 13 o posterior. Esta sigue funcionando en tu Mac tal como está.",
+    "download": "Ver la descarga",
+    "hide": "Ocultar por ahora"
   },
   "aiLimit": {
     "region": "Cuentas de IA en su límite",

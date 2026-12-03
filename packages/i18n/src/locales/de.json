@@ -2162,7 +2162,10 @@
       "confirmLong": "Klick noch einmal auf Dennoch öffnen und bestätige mit Touch ID oder dem Passwort deines Macs.",
       "done": "Fertig: Ab jetzt öffnet sie sich sofort.",
       "stuckTitle": "Immer noch keine Taste, oder dein Mac sagt, die App sei beschädigt?",
-      "stuckText": "Füge das im Terminal ein und öffne die App noch einmal:"
+      "stuckText": "Füge das im Terminal ein und öffne die App noch einmal:",
+      "oldTitle": "macOS 11 oder 12: Version {{version}}",
+      "oldText": "Die neueste Version braucht macOS 13 oder neuer. Dies ist die letzte, die unter macOS 11 und 12 startet.",
+      "oldDownload": "{{version}} herunterladen"
     },
     "windows": {
       "why": "<b>Die App ist in der Beta.</b> Deshalb bittet Windows beim ersten Mal um eine Bestätigung:",
@@ -2445,6 +2448,13 @@
     "kept": "Deine Einstellungen bleiben in .env, nichts geht verloren.",
     "news": "Neuerungen",
     "guide": "Vollständige Anleitung"
+  },
+  "macAppOutdated": {
+    "label": "Neue DougBot-App",
+    "title": "Es gibt eine neue DougBot-App für deinen Mac: {{version}}.",
+    "sub": "Sie braucht macOS 13 oder neuer. Diese hier läuft auf deinem Mac unverändert weiter.",
+    "download": "Download ansehen",
+    "hide": "Vorerst ausblenden"
   },
   "aiLimit": {
     "region": "KI-Konten am Limit",

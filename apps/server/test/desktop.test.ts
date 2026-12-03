@@ -11,7 +11,7 @@ import { browser, createTestServer, pairComputer, seedOrg, signUp, type TestServ
 
 let t: TestServer | null = null;
 afterEach(async () => {
-  await t?.close();
+  await (t as TestServer | null)?.close();
   t = null;
 });
 /** The current test's server (set by the test). */
@@ -309,7 +309,10 @@ test("update: an installed Tauri app (0.8.19) is offered the Electron release's 
       asset(`DougBot_${v}_arm64.AppImage.sig`),
     ],
   });
-  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: fakeGithub([bridge]).fetch });
+  t = await createTestServer({
+    env: { DESKTOP_RELEASES_TOKEN: "ghp_test", DESKTOP_BRIDGE_MAC: "true" },
+    desktopFetch: fakeGithub([bridge]).fetch,
+  });
   const update = async (query: string) => {
     const res = await server().app.request(`/api/desktop/update?${query}&current=0.8.19`);
     return res.status === 200
@@ -341,6 +344,70 @@ test("update: an installed Tauri app (0.8.19) is offered the Electron release's 
   // The Windows installer is signed as the very file the updater downloads (no zip around it).
   const exe = await server().app.request(`/api/desktop/download/${v}/DougBot_${v}_x64-setup.exe`);
   expect(exe.status).toBe(200);
+});
+
+test("a Mac of the Tauri era keeps the Tauri release until the Mac bridge is on; the download page keeps its last build", async () => {
+  // 0.8.20 is the first Electron release (it carries `latest-mac.yml`), 0.8.19 the last Tauri one.
+  const electron = release("0.8.20", {
+    assets: [
+      asset("DougBot_0.8.20_universal.dmg"),
+      asset("DougBot_0.8.20_universal.dmg.sha256"),
+      asset("DougBot_0.8.20_universal.app.tar.gz"),
+      asset("DougBot_0.8.20_universal.app.tar.gz.sig"),
+      asset("latest-mac.yml"),
+      asset("DougBot_0.8.20_x64-setup.exe"),
+      asset("DougBot_0.8.20_x64-setup.exe.sha256"),
+      asset("DougBot_0.8.20_x64-setup.exe.sig"),
+    ],
+  });
+  const tauri = release("0.8.19", {
+    assets: [
+      asset("DougBot_0.8.19_universal.dmg"),
+      asset("DougBot_0.8.19_universal.dmg.sha256"),
+      asset("DougBot_0.8.19_universal.app.tar.gz"),
+      asset("DougBot_0.8.19_universal.app.tar.gz.sig"),
+    ],
+  });
+  const make = async (bridge: boolean) => {
+    t = await createTestServer({
+      env: { DESKTOP_RELEASES_TOKEN: "ghp_test", ...(bridge ? { DESKTOP_BRIDGE_MAC: "true" } : {}) },
+      desktopFetch: fakeGithub([electron, tauri]).fetch,
+    });
+    return async (query: string) => {
+      const res = await server().app.request(`/api/desktop/update?${query}`);
+      return res.status === 200 ? ((await res.json()) as { version: string; url: string }) : res.status;
+    };
+  };
+  const mac = (current: string) => `target=darwin&arch=x86_64&bundle=app&current=${current}`;
+
+  // Off (the default): the app already is the newest Tauri release, so there is nothing to install; an older one
+  // is taken to 0.8.19, never to Electron.
+  let update = await make(false);
+  expect(await update(mac("0.8.19"))).toBe(204);
+  expect(await update(mac("0.8.18"))).toMatchObject({ version: "0.8.19" });
+  // Windows is not affected.
+  expect(await update("target=windows&arch=x86_64&bundle=nsis&current=0.8.19")).toMatchObject({ version: "0.8.20" });
+  // The download page still gets the newest build, and the Mac's last build of the Tauri era beside it.
+  const latest = await server().app.request("/api/desktop/latest?target=darwin&arch=aarch64");
+  const body = (await latest.json()) as { version: string; legacy?: { version: string; url: string; sha256: string } };
+  expect(body.version).toBe("0.8.20");
+  expect(body.legacy?.version).toBe("0.8.19");
+  expect(body.legacy?.url).toContain("/api/desktop/download/0.8.19/DougBot_0.8.19_universal.dmg");
+  expect((await server().app.request(new URL(body.legacy?.url ?? "", "http://x").pathname)).status).toBe(200);
+  await (t as TestServer | null)?.close();
+  t = null;
+
+  // On: the Mac goes to Electron.
+  update = await make(true);
+  expect(await update(mac("0.8.19"))).toMatchObject({ version: "0.8.20" });
+  await (t as TestServer | null)?.close();
+
+  // With no Electron release, the newest Tauri one is the newest, and there is no second link.
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: fakeGithub([tauri]).fetch });
+  const only = (await (await server().app.request("/api/desktop/latest?target=darwin&arch=aarch64")).json()) as {
+    legacy?: unknown;
+  };
+  expect(only.legacy).toBeUndefined();
 });
 
 test("download links are on PUBLIC_URL, whatever address the request came in on", async () => {

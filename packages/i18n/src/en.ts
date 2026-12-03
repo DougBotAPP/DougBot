@@ -2340,6 +2340,10 @@ export const en = {
       done: "Done: from now on it opens straight away.",
       stuckTitle: "Still no button, or your Mac says the app is damaged?",
       stuckText: "Paste this in Terminal and open the app again:",
+      /** Under the steps: the Mac's last build that opens below macOS 13 (the newest needs 13). */
+      oldTitle: "macOS 11 or 12: version {{version}}",
+      oldText: "The newest version needs macOS 13 or later. This is the last one that opens on macOS 11 and 12.",
+      oldDownload: "Download {{version}}",
     },
     windows: {
       why: "<b>The app is in beta.</b> So the first time, Windows asks you to confirm:",
@@ -2621,6 +2625,14 @@ export const en = {
     kept: "Your settings stay in .env, and nothing is lost.",
     news: "What's new",
     guide: "Full guide",
+  },
+  /** Only inside the older (Tauri) desktop app on a Mac: the new app is out, and it needs macOS 13 (doug-0104). */
+  macAppOutdated: {
+    label: "New DougBot app",
+    title: "There's a new DougBot app for your Mac: {{version}}.",
+    sub: "It needs macOS 13 or later. This one keeps working on your Mac as it is.",
+    download: "See the download",
+    hide: "Hide for now",
   },
   aiLimit: {
     /** An AI account at its limit with agents stopped on it (ADR doug-0003, addendum 2026-11-27). */

@@ -115,5 +115,24 @@ made by `apps/desktop/scripts/bridge-sign.sh` (the pinned Tauri CLI) and checked
 `bridge-sig.ts` before upload. On Windows the updater runs the installer with `/P /UPDATE /R /ARGS …`: `installer.nsh`
 shows only the progress, removes the Tauri install (folder, processes, uninstall entry, publisher key), points the login
 entry at the new exe, opens the app again with the old arguments and leaves the person's data alone. A deb has no
-in-place update (the server answers 204). Electron 45 needs macOS 13, Tauri's apps ran on 11: the updater's request
-carries no OS version, so a Mac on 11 or 12 that updates cannot open the new app (accepted risk, stated here).
+in-place update (the server answers 204).
+
+### macOS 11 and 12 are never left without an app
+
+Electron 45 needs macOS 13 and the Tauri apps ran on 11. Read from the 0.8.19 source and tauri-plugin-updater: nothing
+can stop the swap from the app's side (the plugin checks no `LSMinimumSystemVersion`; the request carries `target`,
+`arch`, `current` and `bundle`, a fixed user agent and no system version; the site's page gets `window.__agentesDesktop`
+with `version` and `platform` but no system version, the WebKit user agent freezes it at 10_15_7, and the install is a
+command of the app's own windows, which the night's auto-update calls from the menu bar popover and Preferences
+from a click, never from the page). So the decision is the server's:
+
+- `DESKTOP_BRIDGE_MAC` (default off). While off, `/api/desktop/update` for a Mac keeps offering the newest Tauri-era
+  release (`darwin-tauri` in `routes/desktop.ts`), which is the build the app already is: 204 for 0.8.19. A release is
+  of the Tauri era when it carries no `latest-mac.yml` (electron-builder's manifest, which every Electron release
+  publishes), whatever its version number. Windows and Linux are not affected. Turning it on is the decision that every
+  Mac below 13 may be given an app that does not open.
+- The older Mac app shows, once a newer build exists, a dismissible line (`MacAppOutdated.tsx`, only when
+  `__agentesDesktop` says no `engine: "electron"` on a Mac) that the new app needs macOS 13, with a button to the download
+  page.
+- `/api/desktop/latest` for a Mac adds `legacy`, the newest Tauri-era Mac release, and the download page shows it under
+  the Mac steps ("macOS 11 or 12: version 0.8.19"), from `/api/desktop/download/0.8.19/…`.

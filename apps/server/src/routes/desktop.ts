@@ -52,6 +52,8 @@ export interface DesktopRelease {
    * Fedora…). It runs as it is and updates itself. Absent when the release has no AppImage or no checksum of it.
    */
   appImage?: { url: string; sha256: string };
+  /** A Mac's last build of the Tauri era, for a Mac the newest build doesn't run on (below macOS 13). */
+  legacy?: { version: string; url: string; sha256: string };
 }
 
 interface GitHubAsset {
@@ -85,7 +87,15 @@ export const findAsset = <A extends { name: string }>(assets: readonly A[], name
  * The builds the app comes in, as `/desktop/latest` and the updater ask for them (Tauri's `{{target}}` and
  * `{{arch}}`): one universal Mac build, and Windows and Linux for x64 (`windows`, `linux`) and ARM64.
  */
-export type DesktopTarget = "darwin" | "windows" | "windows-arm64" | "linux" | "linux-arm64";
+export type DesktopTarget = "darwin" | "darwin-tauri" | "windows" | "windows-arm64" | "linux" | "linux-arm64";
+
+/**
+ * `darwin-tauri` is the Mac build of the Tauri era: the newest release that carries no Electron manifest. Electron's
+ * builds always have `latest-mac.yml` (electron-builder writes it, desktop.yml publishes it); a Tauri release never
+ * has, whatever its version. What an installed Tauri Mac app is offered while `DESKTOP_BRIDGE_MAC` is off, and what
+ * the download page offers a Mac below macOS 13 (docs/adr/doug-0104-desktop-electron.md, addendum 2026-12-03).
+ */
+export const ELECTRON_MAC_MARK = "latest-mac.yml";
 
 /**
  * A build's files in a release: what a person downloads, and what the app's updater installs. Windows'
@@ -274,7 +284,9 @@ export function createDesktopReleases(options: ReleaseSource) {
   return releaseReader<DesktopRelease, DesktopTarget>({
     ...options,
     prefix: DESKTOP_TAG_PREFIX,
-    has: (assets, version, target) => findAsset(assets, desktopAssets(target, version).download) !== undefined,
+    has: (assets, version, target) =>
+      findAsset(assets, desktopAssets(target, version).download) !== undefined &&
+      (target !== "darwin-tauri" || !assets.some((a) => a.name === ELECTRON_MAC_MARK)),
     read: async ({ release, version, assets, text }, target) => {
       const names = desktopAssets(target, version);
       const file = findAsset(assets, names.download);
@@ -400,6 +412,12 @@ const Latest = z
       .object({ url: z.string(), sha256: z.string() })
       .optional()
       .openapi({ description: "Linux only: the AppImage, for a distribution that takes no deb. It updates itself." }),
+    legacy: z
+      .object({ version: z.string(), url: z.string(), sha256: z.string() })
+      .optional()
+      .openapi({
+        description: "Mac only: the last build of the Tauri era, for a Mac below macOS 13 (the newest needs 13).",
+      }),
   })
   .openapi("DesktopRelease");
 
@@ -459,11 +477,16 @@ export function registerDesktopRoutes(
       const release = platform ? await releases.latest(platform).catch(() => null) : null;
       if (!release) return apiError(c, 404, "desktop.no_release", "No desktop build for this computer yet");
       const { updater: _, appImage, ...latest } = release;
+      // A Mac below macOS 13 can't run the newest build: the last one that it can, when it is another release.
+      const old = platform === "darwin" ? await releases.latest("darwin-tauri").catch(() => null) : null;
       return c.json(
         {
           ...latest,
           url: `${base}${latest.url}`,
           ...(appImage ? { appImage: { ...appImage, url: `${base}${appImage.url}` } } : {}),
+          ...(old && old.version !== latest.version
+            ? { legacy: { version: old.version, url: `${base}${old.url}`, sha256: old.sha256 } }
+            : {}),
         },
         200,
       );
@@ -480,7 +503,11 @@ export function registerDesktopRoutes(
     // On Linux the updater bundle is the AppImage, which only an AppImage install takes in place: a deb (or an
     // app that doesn't say which it is, `bundle`) updates by downloading again, from `/desktop/latest`'s link.
     if (platform && onLinux(platform) && c.req.query("bundle") !== "appimage") return c.body(null, 204);
-    const release = platform ? await releases.latest(platform).catch(() => null) : null;
+    // A Mac app of the Tauri era can't be told apart from one on macOS 13 or later (the request carries no system
+    // version), and the Electron build only opens on 13: until `DESKTOP_BRIDGE_MAC` is on, it keeps being offered the
+    // newest Tauri release, which is the one it already has.
+    const key = platform === "darwin" && !deps.config.DESKTOP_BRIDGE_MAC ? "darwin-tauri" : platform;
+    const release = key ? await releases.latest(key).catch(() => null) : null;
     if (!release?.updater) return c.body(null, 204);
     // Nothing to install for an app on the newest version or past it (a build of ours not released yet): 204.
     const current = c.req.query("current");
