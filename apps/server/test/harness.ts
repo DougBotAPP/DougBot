@@ -131,6 +131,8 @@ export async function createTestServer(
     approvalPortalEmbedded?: boolean;
     /** The Zim Mídia service (ADR doug-0011); absent = no media generation. */
     zimMedia?: ZimMedia | null;
+    /** Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md); absent or null = none, as without its program. */
+    firecrawlLocal?: { url: string } | null;
     /** GIF search (ADR 0091); absent = the fake provider (`createFakeGifs`), null = none, as without its key. */
     gifs?: GifProvider | null;
     /**
@@ -274,6 +276,7 @@ export async function createTestServer(
       auth,
       config,
       adapters,
+      firecrawlLocal: options.firecrawlLocal ?? null,
       extras: {
         http: options.http,
         mcpConnect: options.mcpConnect,

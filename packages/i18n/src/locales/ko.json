@@ -14329,6 +14329,11 @@
         "2": "Google Drive 파일 검색, 읽기, 내보내기, 업로드 및 편집",
         "3": "포함되어 에이전트별로 허용된 경우 Gmail 읽기, 초안 작성, 정리 및 답장",
         "ask": "외부 초대, 일정 삭제, Drive 공유 및 이메일 전송 시 승인을 요청합니다"
+      },
+      "firecrawl_local": {
+        "1": "JavaScript 페이지, PDF, Office 파일을 포함해 모든 웹 페이지를 깔끔한 Markdown으로 읽기",
+        "2": "사이트의 모든 URL을 맵핑해 필요한 내용 찾기",
+        "3": "여러 페이지로 된 문서와 사이트를 자동으로 크롤링하기"
       }
     },
     "connectedList": "연결됨",
@@ -14502,7 +14507,17 @@
       "threads": "내 Threads 계정의 게시물과 답글.",
       "tiktok": "내 TikTok 프로필과 동영상, 임시 보관함에 보낸 동영상."
     },
-    "needsApp": "이 서버에는 아직 {{name}} 앱이 없습니다. 서버 운영자가 {{name}}에 앱을 등록하고 변수를 설정해야 합니다(docs/social-apps-checklist.md)."
+    "needsApp": "이 서버에는 아직 {{name}} 앱이 없습니다. 서버 운영자가 {{name}}에 앱을 등록하고 변수를 설정해야 합니다(docs/social-apps-checklist.md).",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "크레딧 없이 기본으로 페이지를 Markdown으로 읽고 URL을 맵핑하며 사이트를 크롤링합니다.",
+      "chip": "기본 내장 · 무료",
+      "activePill": "기본 활성화 · 0 크레딧",
+      "tileAria": "{{name}}, 기본 내장 및 무료",
+      "detailCan": "기본으로 포함된 기능",
+      "detail": "DougBot에 크레딧 0, API 키 없이 기본으로 활성화되어 있습니다. 깔끔한 Markdown 읽기(`web_fetch`), 사이트 URL 맵핑(`web_map`), 여러 페이지 문서 크롤링(`web_crawl`), JavaScript 렌더링, 로컬 PDF 및 Office 분석을 지원합니다.",
+      "tip": "채팅에 링크를 붙여넣거나 Doug에게 사이트를 읽고 맵핑하거나 크롤링해 달라고 하세요. 설치가 필요 없습니다."
+    }
   },
   "toolNames": {
     "order": "verb-last",
@@ -15407,7 +15422,9 @@
       "list_videos": "동영상 목록",
       "get_creator_info": "게시 옵션 보기",
       "get_post_status": "업로드 상태 보기",
-      "upload_draft": "임시 보관함에 보내기"
+      "upload_draft": "임시 보관함에 보내기",
+      "web_map": "사이트 맵핑 · Firecrawl Local",
+      "web_crawl": "사이트 크롤링 · Firecrawl Local"
     }
   },
   "toolReview": {
@@ -18174,7 +18191,8 @@
       "version": "버전",
       "license": "<license>GNU Affero General Public License v3</license>에 따른 자유 소프트웨어이며 보증은 없습니다.",
       "source": "소스 코드",
-      "copyright": "Copyright © 2026 Codari Global, LLC 및 기여자"
+      "copyright": "Copyright © 2026 Codari Global, LLC 및 기여자",
+      "firecrawlLocal": "<repo>Firecrawl Local</repo> 기반 기본 웹 추출 · AGPL-3.0"
     },
     "title": "설정",
     "account": {

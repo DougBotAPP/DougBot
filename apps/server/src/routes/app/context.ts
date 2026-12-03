@@ -37,6 +37,8 @@ export interface AppDeps {
    * apps show, the tools it turns off, the agents it leaves out, the onboarding's words. Null: the shared behavior.
    */
   client?: ClientOverrides | null;
+  /** Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md); absent or null: none. */
+  firecrawlLocal?: { readonly url: string } | null;
   /** Wakes the in-process workers after something was enqueued (lower latency than the poll interval). */
   wakeWorkers?: () => void;
   /** Backend services (see `extras.ts`). */

@@ -11,12 +11,13 @@ import {
 } from "@dougbot/client";
 import { levelsOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { workLine } from "@dougbot/client/lib/agent-work";
-import { canTalk, managesAgent, opensDm } from "@dougbot/client/lib/audience";
+import { canTalk, managesAgent, opensDm, seesDetails } from "@dougbot/client/lib/audience";
 import { formatPercent, formatTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { usageShown } from "@dougbot/client/lib/plan-usage";
 import { agentFaceWord, agentStatusText } from "@dougbot/client/lib/presence";
 import { pendingOnAgent } from "@dougbot/client/lib/proposals";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { supervisorOf } from "@dougbot/client/lib/team-views";
 import { excerpt } from "@dougbot/client/lib/text";
@@ -44,6 +45,8 @@ import { AgentSetupCard } from "@/components/AgentSetup";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ModelPickerDialog } from "@/components/ai/ModelPicker";
 import { useOpenComputer } from "@/components/computer/open";
+import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
+import { useMarketplaceWords } from "@/components/marketplace/words";
 import { NoAiChip } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
 import { UsageQueueChip } from "@/components/UsageQueue";
@@ -103,6 +106,10 @@ function AgentFrontFull({
   const navigate = useNavigate();
   const toast = useToast();
   const dir = useDirectory(org.id);
+  const marketplace = useMarketplaceWords();
+  const [publishing, setPublishing] = useState(false);
+  const canPublish =
+    !isRightHand(agent) && !agent.houseInstructions && seesDetails(agent) && !org.hiddenTools?.includes("marketplace");
   // Per agent (ADR 0085 addendum of 2026-11-17): "Editar agentes" reaches only some agents.
   const viewer = managesAgent(agent) ? "admin" : agent.ownerUserId === me.user.id ? "owner" : "member";
   const detail = useAgentDetail(org.id, agent.id);
@@ -153,40 +160,56 @@ function AgentFrontFull({
       <MenuItem icon="settings" onSelect={() => onOpen("settings")}>
         {t("agentFront.settings")}
       </MenuItem>
+      {canPublish && (
+        <MenuItem icon="sparkle" onSelect={() => setPublishing(true)}>
+          {marketplace.publishing.fromBotButton}
+        </MenuItem>
+      )}
     </Menu>
+  );
+  const publishDialog = publishing && (
+    <PublishMarketplaceDialog initialKind="bot" initialAgent={agent} locked onClose={() => setPublishing(false)} />
   );
   // The lab's compact profile (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26); Modo Dev keeps this page.
   if (labShape(org))
-    return <LabProfile agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} menu={moreMenu} panel={panel} />;
+    return (
+      <>
+        <LabProfile agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} menu={moreMenu} panel={panel} />
+        {publishDialog}
+      </>
+    );
   return (
-    <div className={cx("page page--full agf", panel && "agf--panel")}>
-      <div className="agf-top">
-        {/* Its DM, where the server opens it: who its "Quem pode editar" names reaches this page without talking to it. */}
-        {!panel && opensDm(agent) && (
-          <Button asChild size="sm">
-            <Link to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: agent.id }}>
-              <Icon name="message" size={14} />
-              {t("agent.chat")}
-            </Link>
-          </Button>
-        )}
-        {moreMenu}
-      </div>
-
-      <header className="agf-who">
-        <AgentAvatar agentId={agent.id} size="xl" name={agent.name} />
-        <h1 className="agf-name">{agent.name}</h1>
-        {agent.role && <p className="agf-role">{agent.role}</p>}
-        <div className="agf-states">
-          <AgentState agent={agent} channelName={(id) => channels.data?.find((c) => c.id === id)?.name} />
-          <NoAiChip agentId={agent.id} />
-          <UsageQueueChip agentId={agent.id} />
+    <>
+      <div className={cx("page page--full agf", panel && "agf--panel")}>
+        <div className="agf-top">
+          {/* Its DM, where the server opens it: who its "Quem pode editar" names reaches this page without talking to it. */}
+          {!panel && opensDm(agent) && (
+            <Button asChild size="sm">
+              <Link to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: agent.id }}>
+                <Icon name="message" size={14} />
+                {t("agent.chat")}
+              </Link>
+            </Button>
+          )}
+          {moreMenu}
         </div>
-      </header>
 
-      {/* Simple mode (docs/adr/doug-0045-simple-mode.md): four blocks, and Advanced (the full page) at the end. */}
-      <AllFront agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} />
-    </div>
+        <header className="agf-who">
+          <AgentAvatar agentId={agent.id} size="xl" name={agent.name} />
+          <h1 className="agf-name">{agent.name}</h1>
+          {agent.role && <p className="agf-role">{agent.role}</p>}
+          <div className="agf-states">
+            <AgentState agent={agent} channelName={(id) => channels.data?.find((c) => c.id === id)?.name} />
+            <NoAiChip agentId={agent.id} />
+            <UsageQueueChip agentId={agent.id} />
+          </div>
+        </header>
+
+        {/* Simple mode (docs/adr/doug-0045-simple-mode.md): four blocks, and Advanced (the full page) at the end. */}
+        <AllFront agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} />
+      </div>
+      {publishDialog}
+    </>
   );
 }
 

@@ -81,6 +81,7 @@ import { useUnreadTitle } from "@/hooks/useUnreadTitle";
 import { inDesktopApp, useWarmDesktopDmRoutes } from "@/lib/desktop";
 import { markOpen } from "@/lib/perf";
 import { AgentAvatar } from "../AgentAvatar";
+import { useMarketplaceWords } from "../marketplace/words";
 import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "../NavDrawer";
 import { NewChannelDialog } from "../NewChannelDialog";
 import { useNewAgent } from "../new-agent/NewAgentDialog";
@@ -1014,6 +1015,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const mediaOn = useMediaOn();
   const reviews = useVideoReviews(orgId);
   const reviewWords = useReviewWords();
+  const marketplaceWords = useMarketplaceWords();
   // Revisão holds materials and decisions (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-27): its dot is both.
   const inReview = (reviews.data ?? []).filter((r) => r.status === "in_review").length;
   const decisions = useDecisionsCount() ?? 0;
@@ -1055,6 +1057,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           },
         ]
       : []),
+    ...page("marketplace", "/org/$orgId/marketplace", "sparkle", marketplaceWords.title),
     {
       id: "apps",
       to: "/org/$orgId/settings/$section",
