@@ -1,7 +1,8 @@
-import type { Message, TeamAgentDraft, TeamPlan, TeamProposalCard } from "@dougbot/client";
+import type { Message, TeamAgentDraft, TeamPlan, TeamProposalCard, TeamTemplate } from "@dougbot/client";
 import {
   useAiStatus,
   useApplyTeamTemplate,
+  useDougTemplate,
   useFormerAgents,
   useMessages,
   useTeamCard,
@@ -16,6 +17,8 @@ import {
   answerPicks,
   answerText,
   managesTeamAgents,
+  pickerFaces,
+  pickerTeams,
   replyChipsOf,
   teamColumns,
   teamCounts,
@@ -667,6 +670,18 @@ export function TeamMapDialog({ plan, open, onClose }: { plan: TeamPlan; open: b
   );
 }
 
+function GalleryFaces({ agents }: { agents: TeamPlan["agents"] }) {
+  const { shown, more } = pickerFaces(agents);
+  return (
+    <span className="tp-gallery__faces" aria-hidden="true">
+      {shown.map((a) => (
+        <AgentAvatar key={a.handle} name={a.name} appearance={lookOf(a)} size="xs" />
+      ))}
+      {more > 0 && <small>+{more}</small>}
+    </span>
+  );
+}
+
 /**
  * "Team templates": the templates by business type, one picked (`initial`: the business row 1 saved), and "Create the
  * team" makes it at once (ADR 0155 §6). Under the list, the other ways in: an import, or one agent from scratch. In a
@@ -691,11 +706,13 @@ export function TeamTemplatesDialog({
   const name = lodi?.name ?? "Lodi";
   const personal = isPersonal(org);
   const list = useTeamTemplates(org.id, i18n.language, open);
+  // The whole Doug team goes first (a company's): nothing is listed until the server says whether it offers it.
+  const doug = useDougTemplate(org.id, i18n.language, open && !personal);
   const use = useApplyTeamTemplate(org.id);
   const newAgent = useNewAgent();
   const [picked, setPicked] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const templates = list.data ?? [];
+  const templates = doug.isLoading ? [] : pickerTeams<TeamTemplate>(doug.data, list.data ?? []);
   const chosen = templates.find((x) => x.id === (picked ?? initial)) ?? templates[0];
   let preview: ReactNode = <Spinner />;
   if (chosen) {
@@ -736,11 +753,7 @@ export function TeamTemplatesDialog({
                     aria-pressed={x.id === chosen?.id}
                     onClick={() => setPicked(x.id)}
                   >
-                    <span className="tp-gallery__faces" aria-hidden="true">
-                      {x.team.agents.map((a) => (
-                        <AgentAvatar key={a.handle} name={a.name} appearance={lookOf(a)} size="xs" />
-                      ))}
-                    </span>
+                    <GalleryFaces agents={x.team.agents} />
                     <span className="tp-gallery__text">
                       <b>{x.name}</b>
                       <small>{x.sub}</small>

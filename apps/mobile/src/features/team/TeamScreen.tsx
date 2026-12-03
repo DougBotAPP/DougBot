@@ -9,12 +9,15 @@ import {
   sectorSupervisor,
   supervisorOf,
 } from "@dougbot/client/lib/team-views";
+import { modeKey } from "@dougbot/client/lib/workspace-mode";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { EmptyState, Icon, IconButton, ListRow, SCREEN_X, SectionHeader, Text, weights } from "@/ui";
+import { Button, EmptyState, Icon, IconButton, ListRow, SCREEN_X, SectionHeader, Text, weights } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
+import { TeamTemplatesSheet } from "../right-hand/TeamCard";
 import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
@@ -54,6 +57,8 @@ export function TeamScreen() {
   const pull = usePullRefresh(() =>
     Promise.allSettled([team.refetch(), groups.refetch(), channels.refetch(), members.refetch()]),
   );
+  // A workspace with no team has its way to the ready-made ones here (the whole Doug team first where offered).
+  const [templates, setTemplates] = useState(false);
   const lodi = rightHandOf(dir.agents);
   const agents = (team.data?.agents ?? []).filter((a) => a.id !== lodi?.id);
   const people = new Set((members.data ?? []).map((m) => m.userId));
@@ -99,6 +104,17 @@ export function TeamScreen() {
 
       <SectionHeader title={t("team.view.chart")} />
       <OrgChart lodi={lodi ? { id: lodi.id, name: lodi.name } : null} columns={chart} />
+      {team.data && agents.length === 0 && can(org, "create_agents") ? (
+        <>
+          <Button
+            variant="primary"
+            wide
+            label={t(modeKey(org, "teamPlan.start.templates"))}
+            onPress={() => setTemplates(true)}
+          />
+          <TeamTemplatesSheet open={templates} onClose={() => setTemplates(false)} onNone={() => setTemplates(false)} />
+        </>
+      ) : null}
 
       {rooms.length > 0 || outside.length > 0 ? (
         <>

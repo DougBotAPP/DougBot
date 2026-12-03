@@ -26,6 +26,20 @@ export type BusinessType = (typeof BUSINESS_TYPES)[number];
 /** Every business type but `other` is a team template's id too (the server's `BUSINESS_TEMPLATES`). */
 export const isTemplateBusiness = (b: BusinessType): b is Exclude<BusinessType, "other"> => b !== "other";
 
+/**
+ * What the in-app team picker lists (web and phone): the whole Doug team first, where the server offers it (it has the
+ * team's texts, docs/adr/doug-0063-protected-house-material.md), then the gallery's. Creating it takes every agent.
+ */
+export function pickerTeams<T extends { id: string }>(doug: T | null | undefined, gallery: readonly T[]): T[] {
+  return doug ? [doug, ...gallery.filter((x) => x.id !== doug.id)] : [...gallery];
+}
+
+/** The faces a picker's row draws: all of a small team, else two and how many more, so its name keeps its room. */
+export function pickerFaces<T>(agents: readonly T[]) {
+  const shown = agents.length > 4 ? agents.slice(0, 2) : [...agents];
+  return { shown, more: agents.length - shown.length };
+}
+
 /** The Doug team's id, which the gallery only gives apart (`?with=doug`) and the team step never picks by itself. */
 export const DOUG_TEMPLATE_ID = "doug";
 

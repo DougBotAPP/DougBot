@@ -4,8 +4,10 @@ import {
   type TeamAgentDraft,
   type TeamPlan,
   type TeamProposalCard,
+  type TeamTemplate,
   useAiStatus,
   useApplyTeamTemplate,
+  useDougTemplate,
   useMessages,
   usePostMessage,
   useTeamCard,
@@ -20,6 +22,8 @@ import {
   answerPicks,
   answerText,
   firstTasks,
+  pickerFaces,
+  pickerTeams,
   replyChipsOf,
   teamColumns,
   teamCounts,
@@ -773,6 +777,8 @@ export function TeamTemplatesSheet({
   const personal = isPersonal(org);
   const name = dir.agents.find(isRightHand)?.name ?? RIGHT_HAND_DEFAULT.name;
   const list = useTeamTemplates(orgId, i18n.language, open);
+  // The whole Doug team goes first (a company's): nothing is listed until the server says whether it offers it.
+  const doug = useDougTemplate(orgId, i18n.language, open && !personal);
   const use = useApplyTeamTemplate(orgId);
   const [picked, setPicked] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -780,7 +786,8 @@ export function TeamTemplatesSheet({
     if (open) setPicked(initial ?? null);
     setRefused(null);
   }, [open, initial]);
-  const chosen = list.data?.find((x) => x.id === picked) ?? null;
+  const templates = doug.isLoading ? [] : pickerTeams<TeamTemplate>(doug.data, list.data ?? []);
+  const chosen = templates.find((x) => x.id === picked) ?? null;
   return (
     <Sheet open={open} onClose={onClose} solid>
       <ScrollView contentContainerStyle={styles.form}>
@@ -841,7 +848,7 @@ export function TeamTemplatesSheet({
           </>
         ) : (
           <>
-            {(list.data ?? []).map((x) => (
+            {templates.map((x) => (
               <Pressable
                 key={x.id}
                 accessibilityRole="button"
@@ -852,9 +859,14 @@ export function TeamTemplatesSheet({
                 ]}
               >
                 <View style={styles.faces}>
-                  {x.team.agents.map((a) => (
+                  {pickerFaces(x.team.agents).shown.map((a) => (
                     <AgentAvatar key={a.handle} agent={fullLook(a.appearance)} size={22} name={a.name} live={false} />
                   ))}
+                  {pickerFaces(x.team.agents).more > 0 ? (
+                    <Text variant="caption" tone="muted">
+                      +{pickerFaces(x.team.agents).more}
+                    </Text>
+                  ) : null}
                 </View>
                 <View style={styles.fill}>
                   <Text variant="body" style={styles.bold}>
