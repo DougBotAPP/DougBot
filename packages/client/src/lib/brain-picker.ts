@@ -767,6 +767,18 @@ export function modelPickerUndo(
   return saved.model !== undefined && saved.model !== before.apiModel ? { brain, model: before.apiModel } : { brain };
 }
 
+/**
+ * "Trocar a IA" (the dialog), by the server's rule for saving a brain: who manages the agent (`admin`) or its owner.
+ * On the team's right hand it changes the workspace's AI (`scope: "workspace"`), never a person's own.
+ */
+export function mayChangeAi(
+  agent: Pick<Agent, "ownerUserId"> | undefined,
+  meId: string | null | undefined,
+  admin: boolean,
+): boolean {
+  return Boolean(agent && (admin || (meId && agent.ownerUserId === meId)));
+}
+
 /** Whether the viewer changes this agent's AI and model in place: an admin or its owner, never for the team's right hand. */
 export function mayPickModel(
   agent: Pick<Agent, "builtin" | "ownerUserId"> | undefined,

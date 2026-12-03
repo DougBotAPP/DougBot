@@ -11,6 +11,7 @@ import {
   brainPickValue,
   keyModelFirst,
   keyModelGroups,
+  mayChangeAi,
   mayPickModel,
   modelPickerModels,
   modelPickerSave,
@@ -538,4 +539,13 @@ describe("the model picker: the agent's AI changed in place", () => {
       model: "gpt-6",
     });
   });
+});
+
+test("who may Trocar a IA: who manages the agent or its owner, the right hand included, as the server saves it", () => {
+  const hand = { builtin: "right_hand", ownerUserId: "u1" } as const;
+  expect(mayPickModel(hand, "u1", true)).toBe(false);
+  expect(mayChangeAi(hand, "u1", false)).toBe(true);
+  expect(mayChangeAi(hand, "u2", true)).toBe(true);
+  expect(mayChangeAi(hand, "u2", false)).toBe(false);
+  expect(mayChangeAi(undefined, "u1", true)).toBe(false);
 });

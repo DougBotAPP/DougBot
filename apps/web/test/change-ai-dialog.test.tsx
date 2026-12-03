@@ -5,7 +5,17 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, fakeAgentBrain, NOW, ORG_ID, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  createFakeApi,
+  ENG_ID,
+  fakeAgentBrain,
+  LODI_ID,
+  NOW,
+  ORG_ID,
+  seedState,
+  withRightHand,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /*
@@ -283,5 +293,24 @@ describe("ChangeAiDialog (ADR doug-0003, ADR doug-0017)", () => {
     const dialog = screen().getByRole("dialog", { name: "Trocar a IA da Ada" });
     expect(dialog).toBeTruthy();
     expect(dialog.querySelector(".ac-setnote--danger")).toBeTruthy();
+  });
+});
+
+describe("the right hand's AI is the workspace's, changed by whoever the server lets", () => {
+  test("the owner changes it from the Painel de IA: the dialog reads and says the workspace's AI", async () => {
+    const api = createFakeApi(withRightHand(seedState()));
+    const asked: unknown[] = [];
+    const brain = api.agents.brain;
+    api.agents.brain = async (org, id, scope) => {
+      if (id === LODI_ID) asked.push(scope);
+      return brain(org, id, scope);
+    };
+    await renderApp(`/org/${ORG_ID}/ai`, { api });
+    await settle(8);
+    await click(screen().getByRole("button", { name: "Trocar a IA do Doug" }));
+    const dialog = screen().getByRole("dialog", { name: "Trocar a IA do Doug" });
+    expect(asked).toContain("workspace");
+    expect(plain(dialog.textContent)).toContain("Quem não tem plano próprio conversa com o Doug por esta IA.");
+    expect(plain(dialog.textContent)).not.toContain("Só admins");
   });
 });

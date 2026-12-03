@@ -12,11 +12,12 @@ import {
   pricesInReais,
 } from "@dougbot/client/lib/ai-panel";
 import { managesAgent } from "@dougbot/client/lib/audience";
-import { mayPickModel, modelPickerSave, modelPickerUndo, type PickerBefore } from "@dougbot/client/lib/brain-picker";
+import { mayChangeAi, modelPickerSave, modelPickerUndo, type PickerBefore } from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
 import { planMeterText } from "@dougbot/client/lib/plan-usage";
 import { modelChoices } from "@dougbot/client/lib/providers";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import {
   Button,
   Dialog,
@@ -48,20 +49,22 @@ const INTENT_ICON: Record<Intent, IconName> = { smart: "bulb", balanced: "swap",
  * one click away in "Mais opções" (Quem pensa in the agent's Ajustes). With the agent's account at its limit it says so,
  * offers only places with room, each naming its account by who it is, and "Conectar outra conta"; what waited on the
  * old account goes on at once with the new one (ADR doug-0003, addendum 2026-11-28). Opened from the Painel de IA, the
- * alert at the top and the agent's note in its conversation.
+ * alert at the top, the agent's note in its conversation and, for the right hand, its conversation's picker: there it
+ * changes the workspace's AI (ADR 0137 §11), what everyone without a plan of their own talks to it through.
  */
 export function ChangeAiDialog({ agent, onClose }: { agent: Agent; onClose: () => void }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
-  const may = mayPickModel(agent, me.user.id, managesAgent(agent));
-  const brain = useAgentBrain(org.id, agent.id, may);
+  const may = mayChangeAi(agent, me.user.id, managesAgent(agent));
+  const rightHand = isRightHand(agent);
+  const brain = useAgentBrain(org.id, agent.id, may, false, rightHand ? "workspace" : undefined);
   const g = agentGrammar(agent.name);
   return (
     <Dialog
       open
       onOpenChange={(open) => !open && onClose()}
       title={t("aiPanel.dialog.title", g)}
-      description={agent.role || undefined}
+      description={rightHand ? t("rightHand.settings.workspaceHelp", g) : agent.role || undefined}
       closeLabel={t("common.close")}
       width={520}
     >
@@ -104,8 +107,11 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
   const credentials = useCredentials(org.id, can(org, "manage_credentials"));
   const platform = usePlatformKey(org.id);
   const choices = modelChoices(models, credentials.data ?? view.keys ?? [], platform.data ?? false);
-  const options = intentOptions(t, i18n.language, view, agent.ownerUserId, choices, agent.model, models);
-  const places = intentPlaces(t, view, agent.ownerUserId, choices, agent.model, models);
+  const rightHand = isRightHand(agent);
+  // The right hand thinks with a plan signed in as an account, never a computer's own sign-in (the server refuses it).
+  const offered = rightHand ? { ...view, ownSignIn: false } : view;
+  const options = intentOptions(t, i18n.language, offered, agent.ownerUserId, choices, agent.model, models);
+  const places = intentPlaces(t, offered, agent.ownerUserId, choices, agent.model, models);
   const stuck = limitedHere(view, places);
   const stuckPlace = stuck ? places.find((p) => p.account === stuck) : undefined;
   const meterText = planMeterText(t, i18n.language);
@@ -195,7 +201,8 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
       void qc.invalidateQueries({ queryKey: key });
   };
   const apply = async (input: ReturnType<typeof modelPickerSave>) => {
-    if (input.brain) await api.agents.setBrain(org.id, agent.id, input.brain);
+    if (input.brain)
+      await api.agents.setBrain(org.id, agent.id, rightHand ? { ...input.brain, scope: "workspace" } : input.brain);
     if (input.model !== undefined) await api.agents.update(org.id, agent.id, { model: input.model });
   };
   const save = async () => {
