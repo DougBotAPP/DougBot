@@ -92,6 +92,8 @@ const FORBIDDEN_FOLDERS = new Set([
   "doug-texts",
 ]);
 
+const ANDROID_OUTPUT = /(^|\/)android\/(build|\.gradle|\.kotlin|\.cxx)\//;
+
 const FORBIDDEN_FILES = [
   /^\.env($|\.)/,
   /\.env$/,
@@ -100,7 +102,7 @@ const FORBIDDEN_FILES = [
   /^(credentials|google-services|service-account[\w-]*)\.json$/i,
   /^GoogleService-Info\.plist$/i,
   /^doug[\w-]*texts?[\w-]*\.json$/i,
-  /\.(log|dump|tsbuildinfo|pyc)$/,
+  /\.(log|dump|tsbuildinfo|pyc|class)$/,
   /\.(js|mjs|cjs|css|ts)\.map$/,
   /^\.DS_Store$/,
 ];
@@ -113,6 +115,8 @@ export function leftOut(path: string): string | null {
   if (LEFT_OUT_FOLDERS.some((folder) => path.startsWith(folder))) return "design boards";
   if (top === "clients" && parts.length > 1 && !CLIENTS_KEPT.has(parts[1] as string)) return "a client's folder";
   if (parts.slice(0, -1).some((p) => FORBIDDEN_FOLDERS.has(p))) return "forbidden folder";
+  // What Gradle writes beside an Android module, should it ever be committed: caches that name the machine.
+  if (ANDROID_OUTPUT.test(path)) return "build output";
   if (FORBIDDEN_FILES.some((re) => re.test(parts.at(-1) as string))) return "forbidden file";
   return null;
 }
