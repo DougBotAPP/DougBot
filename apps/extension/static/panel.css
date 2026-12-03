@@ -163,6 +163,25 @@ input:focus-visible {
 .bar[hidden] {
   display: none;
 }
+.bar__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--db-texto-2);
+}
+.bar[data-tone="working"] .bar__dot {
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.22);
+}
+.bar[data-tone="waiting"] .bar__dot {
+  background: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.24);
+}
+.bar[data-tone="neutral"] .bar__dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+}
 /* Its words at their whole width first: when they don't fit on one line, they take the row and the buttons go under. */
 .bar__text {
   flex: 1 1 auto;
@@ -171,5 +190,14 @@ input:focus-visible {
 .bar__actions {
   display: flex;
   flex: none;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+}
+button.icon-btn {
+  width: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
 }
