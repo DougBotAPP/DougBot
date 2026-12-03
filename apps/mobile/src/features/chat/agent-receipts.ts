@@ -1,6 +1,7 @@
 import {
   type Message,
   type MessageReceipt,
+  type QuotaWait,
   type ReceiptPhase,
   type ReceiptsState,
   receiptTicks,
@@ -33,9 +34,9 @@ export interface ReceiptLine {
   more: number;
   mark: ReceiptMark;
   /** The words, an i18n key and the agents it names (`names` / `count`); null: faces and the mark only. */
-  words: { key: ReceiptWords; agents: string[] } | null;
+  words: { key: ReceiptWords; agents: string[]; quota?: QuotaWait } | null;
   /** The words for a screen reader when the line shows none (`receipts.picked`, …). */
-  label: { key: ReceiptWords; agents: string[] };
+  label: { key: ReceiptWords; agents: string[]; quota?: QuotaWait };
   /** What a tap on the line's own button does: send it again, or connect an AI. */
   action: "retry" | "connect" | null;
   /** A failure or no AI reads in the danger tone. */
@@ -99,7 +100,11 @@ export function receiptLine(receipt: MessageReceipt | undefined): ReceiptLine | 
       const words = { key: `receipts.${status.kind}` as const, agents: status.agents };
       return { ...faces(status.agents), mark, words, label: words, action: null, alert: false };
     }
-    case "outage":
+    case "outage": {
+      const quota = status.quota ? { quota: status.quota } : {};
+      const words = { key: "receipts.outage" as const, agents: status.agents, ...quota };
+      return { ...faces(status.agents), mark: "none", words, label: words, action: null, alert: false };
+    }
     case "queued":
     case "away":
     case "plan":

@@ -30,6 +30,7 @@ import {
   type ContentBlock,
   ensureOpenRouterModels,
   isAutoModel,
+  keyLacksModel,
   type ModelMessage,
   type ModelResult,
   modelInfo,
@@ -329,7 +330,7 @@ import {
   unreachedPeople,
 } from "./messages";
 import { missionAsksPerson, missionReportSince, scheduleKeepGoing } from "./missions-engine";
-import { forgetSpentModel, modelSpent, noteSpentModel, unspentModel } from "./model-quota";
+import { forgetSpentModel, modelLacked, modelSpent, noteSpentModel, unspentModel } from "./model-quota";
 import { type NoAiCardReason, postNoAiCard, postStandInLine } from "./no-ai";
 import { type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import {
@@ -910,6 +911,8 @@ export interface Transcript {
   failoverTried?: string[];
   /** Its "Automático" model had no quota or wasn't offered: its provider's other models stand in (docs/adr/doug-0122). */
   modelSwap?: true;
+  /** The fixed model this run found the key can't answer with: the reply of another says so (`meta.modelStandIn`). */
+  lackedModel?: string;
   /** True once this run failed over to a backup so `team_actions` deduplicates same-run external calls (ADR doug-0094). */
   failedOver?: true;
   /** The house AI stands in for this run (docs/adr/doug-0047-house-ai.md): it keeps it when the run resumes. */
@@ -981,7 +984,15 @@ export interface Transcript {
    * (`waitId`: the job that resumes it, at `at`) since `since` (ms), `n` times so far. Cleared by the next model call
    * that answers. On a rate limit it also waits in its key's line (`key-line.ts`).
    */
-  outage?: { since: number; n: number; waitId: string; noteId?: string; quotaUntil?: number } & KeyLinePlace;
+  outage?: {
+    since: number;
+    n: number;
+    waitId: string;
+    noteId?: string;
+    quotaUntil?: number;
+    /** It waits on a spent quota, not a provider that is down: what the receipt says, with its renewal if known. */
+    quota?: { until?: string };
+  } & KeyLinePlace;
   /**
    * Tries in a row that failed with a retryable error since its last turn that answered (`OUTAGE_PARK.tries`). Counted
    * on the run, not the job: a wait for room between two tries hands the run a new job whose attempts start over.
@@ -1793,6 +1804,8 @@ async function executeRunInner(
     threadId: string | null;
     text: string;
   } | null = null;
+  /** A parked outage that is a spent quota says so beside `outage` (the apps don't call the provider down). */
+  const quotaWait = () => (transcript?.outage?.quota ? { quota: transcript.outage.quota } : {});
   /** `outage`: parked on a provider outage (`parkOutage`), the apps say the provider is down, not that it asks. */
   const finished = async (
     status: "done" | "failed" | "waiting_approval" | "waiting_input" | "canceled",
@@ -1869,7 +1882,7 @@ async function executeRunInner(
       ...bg,
       status,
       ...(error ? { error, ...runErrorDetail(error) } : {}),
-      ...(outage ? { outage } : {}),
+      ...(outage ? { outage, ...quotaWait() } : {}),
       ...(computer ? { computer } : {}),
       ...(passed ? { passed } : {}),
       ...(usage ? { usage } : {}),
@@ -1906,7 +1919,7 @@ async function executeRunInner(
       status,
       ...(error === NO_AI ? { reason: NO_AI } : {}),
       ...(status === "failed" && error !== NO_AI ? runErrorDetail(error) : {}),
-      ...(outage ? { outage } : {}),
+      ...(outage ? { outage, ...quotaWait() } : {}),
       ...(computer ? { computer } : {}),
       ...(passed ? { passed } : {}),
       ...(usage ? { usage } : {}),
@@ -1965,7 +1978,7 @@ async function executeRunInner(
     agentId: run.agentId,
     status,
     ...bg,
-    ...(outage ? { outage } : {}),
+    ...(outage ? { outage, ...quotaWait() } : {}),
     ...(computer ? { computer } : {}),
     ...(usage ? { usage } : {}),
     ...(error ? { error, ...runErrorDetail(error) } : {}),
@@ -3233,6 +3246,10 @@ async function executeRunInner(
     const machineId = own ? (plan.session?.machineId ?? agent.machineId ?? null) : null;
     const brain = isComputerBrain(plan.kind) ? plan.kind : "claude_code";
     const words = outageNote(error, plan.account, BRAIN_NAMES[brain], thinker.model);
+    if (words.bodyCode.startsWith("provider_wait_daily_quota")) {
+      const until = words.bodyParams?.until;
+      t.outage.quota = typeof until === "string" ? { until } : {};
+    }
     const said = quota
       ? quotaNote(String(words.bodyParams?.provider ?? ""), String(words.bodyParams?.model ?? ""), quota.retryAt)
       : PROVIDER_UNAVAILABLE_TEXT;
@@ -3840,6 +3857,18 @@ async function executeRunInner(
       transcript.house = true;
     } else delete transcript.house;
   }
+  // A fixed model this key was just refused outright goes straight to the one that stands in (docs/adr/doug-0122).
+  if (brainPlan.kind === "model" && !isAutoModel(agent.model) && !agent.brainAccountPinned && !transcript.house) {
+    const keyOf = (model: string) => apiFailureKey(run.orgId, thinker.credentialId, model);
+    if (modelLacked(keyOf(thinker.model))) {
+      const model = unspentModel(thinker.model, keyOf, (key) => providerFailureHeld(key) !== null);
+      if (model !== thinker.model) {
+        transcript.modelSwap = true;
+        transcript.lackedModel = thinker.model;
+        thinker = { ...thinker, model };
+      }
+    }
+  }
   // The context budget reads the model's window: an OpenRouter model's comes with its list.
   await modelInfoFor(db, thinker.model, run.orgId);
   let plan: BrainPlan = brainPlan;
@@ -4411,9 +4440,9 @@ async function executeRunInner(
       const credId = entry.credentialId === undefined ? (agent.credentialId ?? null) : (entry.credentialId ?? null);
       candidates.push({ model: entry.model.trim(), credentialId: credId });
     }
-    // The model's quota is spent or the key isn't offered it, and the agent is on "Automático": its provider's other
-    // models, on the same key (docs/adr/doug-0122). A model a person fixed never changes.
-    if (t.modelSwap && isAutoModel(agent.model)) {
+    // The model gives way (`modelSwap`): its provider's other models, on the same key (docs/adr/doug-0122). That is
+    // "Automático" out of quota or not offered a model, and a fixed model only when the key can't answer with it at all.
+    if (t.modelSwap) {
       for (const model of siblingModels(thinker.model)) {
         if (!modelSpent(apiFailureKey(run.orgId, thinker.credentialId, model)))
           candidates.push({ model, credentialId: thinker.credentialId ?? null });
@@ -7154,12 +7183,18 @@ async function executeRunInner(
         // Model-brain failover to `agents.backup_models` (or house AI for the right hand), through the Model Gateway
         // so budget and usage are enforced on every attempt (ADR doug-0094).
         if (turnPlan.kind === "model") {
+          const lacks = error instanceof ProviderError && keyLacksModel(error);
           if (error instanceof ProviderError && (error.quota || turnCause === "model_not_found")) {
             noteSpentModel(apiFailureKey(run.orgId, thinker.credentialId, thinker.model), error);
             if (isAutoModel(agent.model)) transcript.modelSwap = true;
+            else if (lacks && !agent.brainAccountPinned) {
+              transcript.modelSwap = true;
+              transcript.lackedModel ??= thinker.model;
+            }
           }
           const modelWorked = (transcript.executedCalls ?? 0) > 0;
-          if (isFailoverEligible(turnCause, modelWorked) && (await failoverModelBrain(turnCause))) {
+          // A model refused outright answered nothing: what the run did before stays, whatever the cause reads as.
+          if ((lacks || isFailoverEligible(turnCause, modelWorked)) && (await failoverModelBrain(turnCause))) {
             continue;
           }
           // Nothing done or said yet: the run starts again, whole, on a plan of its computer.
@@ -7261,6 +7296,19 @@ async function executeRunInner(
         standIn = null;
         clearProviderFailure(apiFailureKey(run.orgId, thinker.credentialId, thinker.model));
         forgetSpentModel(apiFailureKey(run.orgId, thinker.credentialId, thinker.model));
+        // Another model answered for the fixed one the key lacks: the reply says which.
+        const lacked = transcript.lackedModel;
+        if (lacked === thinker.model) {
+          delete transcript.lackedModel;
+          delete transcript.modelStandIn;
+        } else if (lacked && !transcript.house) {
+          const from = modelInfo(lacked);
+          transcript.modelStandIn = {
+            plan: PROVIDERS[from?.provider as keyof typeof PROVIDERS]?.label ?? from?.provider ?? "",
+            from: from?.label ?? lacked,
+            to: modelInfo(thinker.model)?.label ?? thinker.model,
+          };
+        }
       }
       // Clear per-turn failover cap once the turn produces work or text (not on an empty zero-step reply, which may
       // still fail over once below; keep `failedOver` for same-run `team_actions` dedupe, ADR doug-0094).

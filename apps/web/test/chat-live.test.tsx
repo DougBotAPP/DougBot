@@ -657,6 +657,32 @@ describe("receipts: a check with a popover", () => {
     expect(screen().queryByRole("dialog", { name: "Agentes" })).toBeNull();
   });
 
+  test("a failure read back with a gone model keeps its fix beside 'Tentar de novo'", async () => {
+    const { socket, state } = await open(seedState());
+    await sendText("quanto é 8 x 7?");
+    await settle(4);
+    const root = lastPerson(state);
+    const receipt = () =>
+      [...(rowsWith("quanto é 8 x 7?")[0]?.querySelectorAll(".ac-receipt") ?? [])].find((r) =>
+        r.textContent?.includes("Tentar de novo"),
+      ) as HTMLElement;
+    await push(socket, { type: "message.routed", messageId: root?.id, seenBy: [ADA_ID], pickedBy: [ADA_ID] });
+    await push(socket, { type: "message.claimed", messageId: root?.id, agentId: ADA_ID });
+    await push(socket, {
+      type: "message.handled",
+      messageId: root?.id,
+      agentId: ADA_ID,
+      status: "failed",
+      errorCode: "run.provider_model_unavailable",
+      errorParams: { provider: "Gemini" },
+    });
+    await settle(4);
+    expect(receipt().textContent).toContain("·Trocar modelo·Tentar de novo");
+    const fix = within(receipt()).getByRole("link", { name: "Trocar modelo" });
+    expect(fix.classList.contains("ac-receipt__action")).toBe(true);
+    expect(fix.getAttribute("href")).toContain(`/agents/${ADA_ID}`);
+  });
+
   test("failure: alert icon + 'Não conseguiu responder · Tentar de novo'; nobody: two checks, its popover says it with 'Chamar um agente', each by its face", async () => {
     const seeded = seedState();
     const [ada, atlas] = seeded.agents;
