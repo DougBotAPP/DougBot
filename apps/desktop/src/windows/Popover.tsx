@@ -341,7 +341,7 @@ export function Popover() {
         )
         .catch(() => {});
     });
-    // Requests the site sent while this window was starting were waiting for this (main_window.rs).
+    // Requests the site sent while this window was starting were waiting for this (main-window.ts).
     void host.thisMacListening().catch(() => {});
     return off;
   }, [host, store]);
@@ -351,7 +351,7 @@ export function Popover() {
     void host.setSiteNotify(readPref(SITE_NOTIFY_PREF, true)).catch(() => {});
   }, [host]);
 
-  // The menus and the pairing dialog in the app's language (menus.rs); the choices the popover owns come back here.
+  // The menus and the pairing dialog in the app's language (menus.ts); the choices the popover owns come back here.
   useEffect(() => {
     void host.setAppMenu(menuLabels(t)).catch(() => {});
   }, [host, t]);
@@ -367,7 +367,7 @@ export function Popover() {
         } else if (action === "resume") {
           pauseRef.current("resume");
         } else if (action === "hereRestart") {
-          // The Mac's Servers › this computer's server › Restart (menus.rs).
+          // The Mac's Servers › this computer's server › Restart (menus.ts).
           void host.restartLocalServer().catch(() => {});
         } else if (action === "quit" && runningJobs.current === 0 && !localRuns.current) {
           // Nothing running on this Mac: quits at once, like any Mac app.

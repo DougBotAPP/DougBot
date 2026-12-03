@@ -98,6 +98,7 @@ import { wikiRoutes } from "./routes/app/wiki";
 import { composioRelayRoutes } from "./routes/composio-relay";
 import {
   createDesktopReleases,
+  createElectronFeed,
   createNativeReleases,
   registerDesktopRoutes,
   registerNativeRoutes,
@@ -327,6 +328,11 @@ export function createApp(options: AppOptions) {
       api,
       deps,
       createDesktopReleases({
+        token: deps.config.DESKTOP_RELEASES_TOKEN,
+        repo: deps.config.DESKTOP_RELEASES_REPO,
+        fetch: deps.extras?.desktopFetch,
+      }),
+      createElectronFeed({
         token: deps.config.DESKTOP_RELEASES_TOKEN,
         repo: deps.config.DESKTOP_RELEASES_REPO,
         fetch: deps.extras?.desktopFetch,

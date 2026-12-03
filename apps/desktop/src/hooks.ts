@@ -134,7 +134,7 @@ export function useUpdateCheck(auto: boolean): UpdateCheck {
   return { state: updateStateOf(version ?? "0.0.0", latest), checkedAt, checking, failed, check, version };
 }
 
-/** The server here (`local_server.rs`), kept current. */
+/** The server here (`local-server.ts`), kept current. */
 export function useLocalServer(): LocalServerStatus {
   const host = useHost();
   const [local, setLocal] = useState<LocalServerStatus>(NO_SERVER);

@@ -65,10 +65,14 @@ import {
   Chip,
   cx,
   DetailsDialog,
+  Dialog,
+  DialogBody,
+  DialogFooter,
   EmptyState,
   ExpiryFuse,
   type Fact,
   FactStrip,
+  Field,
   GroupHeading,
   Icon,
   type IconName,
@@ -76,12 +80,14 @@ import {
   LimitLine,
   Locked,
   limitShown,
+  modKey,
   overLimit,
   PageHeader,
   SearchInput,
   Segmented,
   StepTrack,
   type StepTrackStep,
+  Textarea,
   Tip,
   Toolbar,
   WorkSweep,
@@ -140,8 +146,15 @@ import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import "./approvals.css";
 
-type Filter = "pending" | "approved" | "refused" | "expired" | "all";
-const FILTERS: Filter[] = ["pending", "approved", "refused", "expired", "all"];
+export type ApprovalFilter = "pending" | "approved" | "refused" | "expired" | "all";
+export const APPROVAL_FILTERS: ApprovalFilter[] = ["pending", "approved", "refused", "expired", "all"];
+type Filter = ApprovalFilter;
+const FILTERS = APPROVAL_FILTERS;
+
+export interface ApprovalsSearchState {
+  filter?: ApprovalFilter;
+  q?: string;
+}
 const TTL_MS = 24 * 3_600_000;
 const URGENT_MS = 3_600_000;
 
@@ -236,16 +249,31 @@ function prLink(a: Approval) {
  * The requests are a list; the open one (`?open=<id>`, else the first) reads beside it (`ReviewHead`, `ReviewBody`,
  * `DecisionBar`), the same review the details dialog shows on other pages.
  */
-export function ApprovalsPage() {
+export function ApprovalsPage({
+  urlSearch,
+  onSearchChange,
+}: {
+  urlSearch?: ApprovalsSearchState;
+  onSearchChange?: (patch: Partial<ApprovalsSearchState>) => void;
+} = {}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const approvals = useApprovals(org.id);
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id);
-  const [filter, setFilter] = useState<Filter>("pending");
-  const [q, setQ] = useState("");
+  const [filter, setFilterState] = useState<Filter>(urlSearch?.filter ?? "pending");
+  const [q, setQState] = useState(urlSearch?.q ?? "");
+  const setFilter = (next: Filter) => {
+    setFilterState(next);
+    onSearchChange?.({ filter: next });
+  };
+  const setQ = (next: string) => {
+    setQState(next);
+    onSearchChange?.({ q: next });
+  };
   const [openId, setOpenId] = useOpenParam();
   const [refusing, setRefusing] = useState<string | null>(null);
+  const [refuseDrafts, setRefuseDrafts] = useState<Record<string, string>>({});
   // Unfolded runs, by card and `runKeys`: here, not in the run's card, which remounts when its card regroups.
   const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(new Set());
   const all = useMemo(() => approvals.data ?? [], [approvals.data]);
@@ -287,20 +315,23 @@ export function ApprovalsPage() {
     linked.current = openId;
     const target = approvals.data.find((a) => a.id === openId);
     // Its phase read here, not from the render's `phaseOf`: that one is made anew each render and would re-run this.
-    if (target && filter !== "all" && bucketOf(approvalPhase(target, Date.now(), lines.get(target.id))) !== filter)
-      setFilter("all");
-  }, [openId, approvals.data, filter, lines]);
+    if (target && filter !== "all" && bucketOf(approvalPhase(target, Date.now(), lines.get(target.id))) !== filter) {
+      setFilterState("all");
+      onSearchChange?.({ filter: "all" });
+    }
+  }, [openId, approvals.data, filter, lines, onSearchChange]);
   const selectedId = openId && order.includes(openId) ? openId : (order[0] ?? null);
   const selected = all.find((a) => a.id === selectedId) ?? null;
   const cardOf = new Map(shownCards.flatMap((items) => items.map((a) => [a.id, items] as const)));
   // A newly opened request starts at its top, not where the last one was scrolled to: in its own column on a wide
-  // window, in the page under the list on a narrow one.
+  // window, in the page under the list on a narrow one (whether scrolled above or sitting below the fold).
   useEffect(() => {
     if (!selectedId) return;
     const pane = document.querySelector<HTMLElement>(".ap-review");
     if (!pane) return;
     pane.scrollTop = 0;
-    if (pane.getBoundingClientRect().top < 0) pane.scrollIntoView?.({ block: "start" });
+    const rect = pane.getBoundingClientRect();
+    if (rect.top < 0 || rect.top > window.innerHeight * 0.7) pane.scrollIntoView?.({ block: "start" });
   }, [selectedId]);
   const selectedCard = selected ? cardOf.get(selected.id) : undefined;
   const select = (id: string) => {
@@ -589,6 +620,14 @@ export function ApprovalsPage() {
                   <DecisionBar
                     approval={selected}
                     refusing={refusing === selected.id}
+                    draft={refuseDrafts[selected.id] ?? ""}
+                    onDraft={(v) => setRefuseDrafts((d) => ({ ...d, [selected.id]: v }))}
+                    onClearDraft={() =>
+                      setRefuseDrafts((d) => {
+                        const { [selected.id]: _, ...rest } = d;
+                        return rest;
+                      })
+                    }
                     onRefuse={() => setRefusing(selected.id)}
                     onCancelRefuse={() => setRefusing(null)}
                     also={selectedCard ? approveAlwaysAlso(selectedCard, selected) : undefined}
@@ -970,6 +1009,8 @@ export function ApproveAll({ items, label, children }: { items: Approval[]; labe
   const { org } = useOrg();
   const decide = useDecideApprovals(org.id);
   const { ids } = approveAllScope(items);
+  const [confirmRefuse, setConfirmRefuse] = useState(false);
+  const [reason, setReason] = useState("");
   if (ids.length < 2) return null;
   const high = items.some((a) => ids.includes(a.id) && approvalRisk(a) === "high");
   return (
@@ -989,10 +1030,53 @@ export function ApproveAll({ items, label, children }: { items: Approval[]; labe
         size="sm"
         disabled={decide.isPending}
         loading={decide.isPending && decide.variables?.decision === "refuse"}
-        onClick={() => decide.mutate({ ids, decision: "refuse" })}
+        onClick={() => setConfirmRefuse(true)}
       >
         {t("approval.all.refuse")}
       </Button>
+      <Dialog
+        open={confirmRefuse}
+        onOpenChange={(o) => {
+          if (!o && !decide.isPending) setConfirmRefuse(false);
+        }}
+        title={t("approval.all.refuse")}
+        closeLabel={t("common.close")}
+        width={440}
+      >
+        <DialogBody>
+          <Field label={t("approvals.refuseLabel")}>
+            <Textarea
+              rows={2}
+              value={reason}
+              maxLength={APPROVAL_REASON_MAX}
+              placeholder={t("approvals.refusePlaceholder")}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </Field>
+        </DialogBody>
+        <DialogFooter>
+          <Button disabled={decide.isPending} onClick={() => setConfirmRefuse(false)}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            variant="danger"
+            loading={decide.isPending && decide.variables?.decision === "refuse"}
+            onClick={() =>
+              decide.mutate(
+                { ids, decision: "refuse", ...(reason.trim() ? { reason: reason.trim() } : {}) },
+                {
+                  onSuccess: () => {
+                    setConfirmRefuse(false);
+                    setReason("");
+                  },
+                },
+              )
+            }
+          >
+            {t("approvals.refuseConfirm")}
+          </Button>
+        </DialogFooter>
+      </Dialog>
     </>
   );
 }
@@ -1011,12 +1095,31 @@ export function approveAllPartial(t: TFunction, items: Approval[], who: string |
 const SUGGESTIONS = ["later", "review", "tests", "smaller"] as const;
 
 /** Refuse with a reason the agent reads (and keeps as a lesson). */
-export function RefuseBox({ approval, agent, onCancel }: { approval: Approval; agent?: Agent; onCancel: () => void }) {
+export function RefuseBox({
+  approval,
+  agent,
+  draft,
+  onDraft,
+  onClearDraft,
+  onCancel,
+}: {
+  approval: Approval;
+  agent?: Agent;
+  draft?: string;
+  onDraft?: (value: string) => void;
+  onClearDraft?: () => void;
+  onCancel: () => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const decide = useDecideApproval(org.id);
-  const [reason, setReason] = useState("");
+  const [localReason, setLocalReason] = useState(draft ?? "");
+  const reason = draft ?? localReason;
+  const setReason = (next: string) => {
+    setLocalReason(next);
+    onDraft?.(next);
+  };
   const g = agentGrammar(agent?.name ?? "");
   const id = `ap-reason-${approval.id}`;
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -1027,10 +1130,16 @@ export function RefuseBox({ approval, agent, onCancel }: { approval: Approval; a
     !tooLong &&
     decide.mutate(
       { id: approval.id, decision: "refuse", reason: reason.trim() || undefined },
-      { onSuccess: () => toast.show(t("approvals.refused", { name: g.name }), "info") },
+      {
+        onSuccess: () => {
+          setLocalReason("");
+          onClearDraft?.();
+          toast.show(t("approvals.refused", { name: g.name }), "info");
+        },
+      },
     );
   return (
-    <div className="ap-refuse">
+    <div className="ap-refuse" data-esc-own="">
       <Locked when={decide.isPending}>
         <label htmlFor={id}>{t("approvals.refuseLabel")}</label>
         <textarea
@@ -1044,7 +1153,10 @@ export function RefuseBox({ approval, agent, onCancel }: { approval: Approval; a
           onChange={(e) => setReason(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
-            if (e.key === "Escape") onCancel();
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              onCancel();
+            }
           }}
         />
         <LimitLine id={`${id}-limit`} value={reason} limit={limit} />
@@ -1064,7 +1176,7 @@ export function RefuseBox({ approval, agent, onCancel }: { approval: Approval; a
             <Button
               variant="danger"
               size="sm"
-              kbd={["⌘", "↵"]}
+              kbd={[modKey(), "↵"]}
               disabled={tooLong}
               loading={decide.isPending}
               onClick={send}
@@ -1598,17 +1710,25 @@ const PHASE_STATUS: Record<
 function DecisionBar({
   approval: a,
   refusing,
+  draft,
+  onDraft,
+  onClearDraft,
   onRefuse,
   onCancelRefuse,
   also,
   floating,
+  inDialog,
 }: {
   approval: Approval;
   refusing: boolean;
+  draft?: string;
+  onDraft?: (value: string) => void;
+  onClearDraft?: () => void;
   onRefuse: () => void;
   onCancelRefuse: () => void;
   also?: string[];
   floating?: boolean;
+  inDialog?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -1653,7 +1773,14 @@ function DecisionBar({
   if (refusing)
     return (
       <div className={cx("ap-bar ap-bar--refuse", floating && "ap-bar--float")}>
-        <RefuseBox approval={a} agent={agent} onCancel={onCancelRefuse} />
+        <RefuseBox
+          approval={a}
+          agent={agent}
+          draft={draft}
+          onDraft={onDraft}
+          onClearDraft={onClearDraft}
+          onCancel={onCancelRefuse}
+        />
       </div>
     );
   // A routine asks the same thing every time it runs: the answer that ends the asking leads ("Sempre nesta
@@ -1673,7 +1800,7 @@ function DecisionBar({
           {approveAlwaysOffered(a) && !forGood && <ApproveAlways approval={a} agent={agent} also={also} />}
           <Button size="sm" onClick={onRefuse}>
             {t("approval.refuse")}
-            <Kbd>R</Kbd>
+            {!inDialog && <Kbd>R</Kbd>}
           </Button>
           <ApproveButton approval={a} tip={note} once={forGood} />
           {forGood && <ApproveAlways approval={a} agent={agent} also={also} primary />}
@@ -1842,7 +1969,9 @@ function ApprovalDetails({
             .join(" · ")}
         </span>
       }
-      footer={<DecisionBar approval={a} refusing={refusing} onRefuse={onRefuse} onCancelRefuse={onCancelRefuse} />}
+      footer={
+        <DecisionBar approval={a} refusing={refusing} onRefuse={onRefuse} onCancelRefuse={onCancelRefuse} inDialog />
+      }
     >
       <ReviewBody approval={a} channel={channel} />
     </DetailsDialog>

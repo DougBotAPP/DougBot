@@ -13,6 +13,22 @@
         height: 100%;
         background: transparent;
       }
+      .cover__stage {
+        position: fixed;
+        inset: 0;
+        background: #0a0a0a;
+      }
+      :root[data-theme="light"] .cover__stage {
+        background: #f4f6f2;
+      }
+      @media (prefers-color-scheme: light) {
+        :root:not([data-theme]) .cover__stage {
+          background: #f4f6f2;
+        }
+      }
+      .cover__word {
+        opacity: 0;
+      }
     </style>
   </head>
   <body>

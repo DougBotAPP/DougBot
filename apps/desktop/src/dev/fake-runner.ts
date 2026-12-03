@@ -2,7 +2,7 @@
  * An in-browser runner for design work (`bun run dev`, ADR 0036 §10): it speaks the same control
  * protocol as `agentes-runner app` (packages/adapters/src/runner-control.ts) with realistic data
  * (two organizations, one with a logo, agents at work, a folder request), so every screen can be seen
- * without the Tauri shell. Never part of the real app's behaviour: the host picks it only outside Tauri.
+ * without the app's shell. Never part of the real app's behaviour: the host picks it only outside Electron.
  */
 import type { RunnerAccess, RunnerAccountInfo, RunnerPause, RunnerPhone } from "@dougbot/adapters/machine-protocol";
 import {

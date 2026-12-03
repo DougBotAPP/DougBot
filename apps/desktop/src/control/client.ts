@@ -6,7 +6,7 @@
  * Every window has its own client. The Rust side broadcasts each stdout line to all windows, so
  * ids carry a per-window prefix and a reply nobody here asked for is ignored.
  *
- * Pure TypeScript (no Tauri, no DOM): the transport is injected, so tests and the fake runner use it too.
+ * Pure TypeScript (no Electron, no DOM): the transport is injected, so tests and the fake runner use it too.
  */
 import {
   CONTROL_MAX_LINE,
