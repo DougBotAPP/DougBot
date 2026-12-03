@@ -461,6 +461,142 @@ test("a Linux AppImage of the Tauri era keeps the Tauri release until the Linux 
   expect(await update(image("x86_64", "0.8.19", "deb"))).toBe(204);
 });
 
+/** 0.8.20 is the first Electron release (its manifests), 0.8.19 the last Tauri one, for the three systems. */
+function bridgeReleases() {
+  const tauri = (v: string) => [
+    `DougBot_${v}_universal.dmg`,
+    `DougBot_${v}_universal.dmg.sha256`,
+    `DougBot_${v}_universal.app.tar.gz`,
+    `DougBot_${v}_universal.app.tar.gz.sig`,
+    ...["x64", "arm64"].flatMap((a) => [
+      `DougBot_${v}_${a}-setup.exe`,
+      `DougBot_${v}_${a}-setup.exe.sha256`,
+      `DougBot_${v}_${a}-setup.exe.sig`,
+    ]),
+    ...["amd64", "arm64"].flatMap((a) => [
+      `DougBot_${v}_${a}.deb`,
+      `DougBot_${v}_${a}.deb.sha256`,
+      `DougBot_${v}_${a}.AppImage`,
+      `DougBot_${v}_${a}.AppImage.sha256`,
+      `DougBot_${v}_${a}.AppImage.sig`,
+    ]),
+  ];
+  const electron = release("0.8.20", {
+    assets: [...tauri("0.8.20"), "latest-mac.yml", "latest.yml", "latest-linux.yml", "latest-linux-arm64.yml"].map(
+      asset,
+    ),
+  });
+  return fakeGithub([electron, release("0.8.19", { assets: tauri("0.8.19").map(asset) })]);
+}
+
+const SYSTEMS = {
+  mac: "target=darwin&arch=x86_64&bundle=app",
+  windows: "target=windows&arch=x86_64&bundle=nsis",
+  "windows-arm64": "target=windows&arch=aarch64&bundle=nsis",
+  linux: "target=linux&arch=x86_64&bundle=appimage",
+  "linux-arm64": "target=linux&arch=aarch64&bundle=appimage",
+} as const;
+
+/** What an app on 0.8.19 is offered: the version, or the status (204) when there is nothing to install. */
+async function offered(query: string, headers: Record<string, string> = {}) {
+  const res = await server().app.request(`/api/desktop/update?${query}&current=0.8.19`, { headers });
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  return res.status === 200 ? ((await res.json()) as { version: string }).version : res.status;
+}
+
+test("each bridge switch opens its own system, Windows' for both its architectures", async () => {
+  const github = bridgeReleases();
+  const run = async (env: Record<string, string>) => {
+    t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test", ...env }, desktopFetch: github.fetch });
+    const answers: Record<string, unknown> = {};
+    for (const [name, query] of Object.entries(SYSTEMS)) answers[name] = await offered(query);
+    await (t as TestServer | null)?.close();
+    t = null;
+    return answers;
+  };
+  const off = 204;
+  expect(await run({})).toEqual({ mac: off, windows: off, "windows-arm64": off, linux: off, "linux-arm64": off });
+  expect(await run({ DESKTOP_BRIDGE_WINDOWS: "true" })).toEqual({
+    mac: off,
+    windows: "0.8.20",
+    "windows-arm64": "0.8.20",
+    linux: off,
+    "linux-arm64": off,
+  });
+  expect(await run({ DESKTOP_BRIDGE_MAC: "true" })).toMatchObject({ mac: "0.8.20", windows: off, linux: off });
+  expect(await run({ DESKTOP_BRIDGE_LINUX: "true" })).toMatchObject({
+    mac: off,
+    windows: off,
+    linux: "0.8.20",
+    "linux-arm64": "0.8.20",
+  });
+});
+
+test("an address of DESKTOP_BRIDGE_TEST_IPS gets the bridge on every system with the switches off; no header can claim one", async () => {
+  const github = bridgeReleases();
+  t = await createTestServer({
+    env: {
+      DESKTOP_RELEASES_TOKEN: "ghp_test",
+      DESKTOP_BRIDGE_TEST_IPS: "203.0.113.7, 198.51.100.0/24, 2001:db8:abcd::/48",
+    },
+    desktopFetch: github.fetch,
+  });
+  const everywhere = async (headers: Record<string, string>) => {
+    const all: unknown[] = [];
+    for (const query of Object.values(SYSTEMS)) all.push(await offered(query, headers));
+    return all;
+  };
+  const yes = Array(5).fill("0.8.20");
+  const no = Array(5).fill(204);
+  // The proxy in front sets x-forwarded-for to the client alone: an address, a range's, an IPv6 range's, a mapped one.
+  expect(await everywhere({ "x-forwarded-for": "203.0.113.7" })).toEqual(yes);
+  expect(await everywhere({ "x-forwarded-for": "198.51.100.200" })).toEqual(yes);
+  expect(await everywhere({ "x-forwarded-for": "2001:db8:abcd:1::9" })).toEqual(yes);
+  expect(await everywhere({ "x-forwarded-for": "::ffff:203.0.113.7" })).toEqual(yes);
+  // Out of the list; nothing at all; a proxy's own internal hop after the client.
+  expect(await everywhere({ "x-forwarded-for": "192.0.2.5" })).toEqual(no);
+  expect(await everywhere({ "x-forwarded-for": "2001:db8:ffff::1" })).toEqual(no);
+  expect(await everywhere({})).toEqual(no);
+  expect(await everywhere({ "x-forwarded-for": "203.0.113.7, 100.64.0.2" })).toEqual(yes);
+  // Forged: a listed address written by the client (further left), or in the headers a proxy sets for itself or Cloudflare does.
+  expect(await everywhere({ "x-forwarded-for": "203.0.113.7, 192.0.2.5" })).toEqual(no);
+  expect(await everywhere({ "x-forwarded-for": "203.0.113.7, 198.51.100.1, 192.0.2.5" })).toEqual(no);
+  expect(await everywhere({ "x-real-ip": "203.0.113.7" })).toEqual(no);
+  expect(await everywhere({ "cf-connecting-ip": "203.0.113.7" })).toEqual(no);
+  expect(await everywhere({ "true-client-ip": "203.0.113.7", forwarded: "for=203.0.113.7" })).toEqual(no);
+  expect(
+    await everywhere({ "x-forwarded-for": "192.0.2.5", "x-real-ip": "203.0.113.7", "cf-connecting-ip": "203.0.113.7" }),
+  ).toEqual(no);
+  // What the list never touches: the page's latest build and the downloads are the same for every address.
+  for (const headers of [{}, { "x-forwarded-for": "203.0.113.7" }] as Record<string, string>[]) {
+    const latest = await server().app.request("/api/desktop/latest?target=windows&arch=x86_64", { headers });
+    expect(((await latest.json()) as { version: string }).version).toBe("0.8.20");
+    const old = await server().app.request("/api/desktop/download/0.8.19/DougBot_0.8.19_x64-setup.exe", { headers });
+    expect(old.status).toBe(200);
+  }
+});
+
+test("DESKTOP_BRIDGE_TEST_IPS: valid entries parse, and one that is not an address or a range stops the boot", async () => {
+  const { loadConfig } = await import("@dougbot/config");
+  const base = { DATABASE_URL: "postgres://u:p@localhost:5432/db", AGENTES_SECRET: "x".repeat(48) };
+  expect(loadConfig({ ...base }).DESKTOP_BRIDGE_TEST_IPS).toEqual([]);
+  expect(
+    loadConfig({ ...base, DESKTOP_BRIDGE_TEST_IPS: " 203.0.113.7 ,2001:db8::/32, 10.0.0.0/8," })
+      .DESKTOP_BRIDGE_TEST_IPS,
+  ).toEqual(["203.0.113.7", "2001:db8::/32", "10.0.0.0/8"]);
+  for (const bad of [
+    "nonsense",
+    "203.0.113.7/33",
+    "2001:db8::/129",
+    "203.0.113.7/",
+    "1.2.3.4/8/9",
+    "203.0.113.7;5",
+    "999.1.1.1",
+  ]) {
+    expect(() => loadConfig({ ...base, DESKTOP_BRIDGE_TEST_IPS: `203.0.113.8,${bad}` })).toThrow();
+  }
+});
+
 test("download links are on PUBLIC_URL, whatever address the request came in on", async () => {
   const signed = release("0.6.0", {
     assets: [
