@@ -54,7 +54,7 @@ RUN apt-get update \
 # without DOUG_COMMIT, the image carries no archive. Nothing serves it unless SOURCE_ARCHIVE=on.
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS source-offer
 WORKDIR /offer
-COPY scripts/source-offer.ts tool/
+COPY scripts/source-offer.ts scripts/leak-names.ts tool/
 COPY .source-offer/ in/
 ARG DOUG_COMMIT=""
 RUN bun tool/source-offer.ts --in in --out out --commit "$DOUG_COMMIT"

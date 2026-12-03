@@ -6,7 +6,7 @@
  * `<in>/commit.tar` is `git archive --format=tar <commit>`, made where git is, before the image's build: the build's
  * context has no `.git`, and packing the context's files would take whatever sits untracked in that checkout. Git's
  * archive holds the commit's own files and names the commit in its first header. Here the forbidden paths are left
- * out, what stays is searched for keys (a finding fails the build), and the result is `dougbot-source-<commit>.tar.gz`
+ * out, what stays is searched for keys, house texts and denied names (a finding fails the build), and the result is `dougbot-source-<commit>.tar.gz`
  * with its SHA-256 and `source-offer.json`, which the server reads. With no export, `<out>` stays empty.
  *
  * Runs in the build stage of the Dockerfile with nothing installed: Node's modules, GNU tar and gzip only.
@@ -27,6 +27,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { exemptFromNames, namesIn } from "./leak-names";
 
 /** The top-level entries that go in: what building, running and changing this server takes, and its terms. */
 export const INCLUDED = [
@@ -100,6 +101,7 @@ const FORBIDDEN_FILES = [
   /^GoogleService-Info\.plist$/i,
   /^doug[\w-]*texts?[\w-]*\.json$/i,
   /\.(log|dump|tsbuildinfo|pyc)$/,
+  /\.(js|mjs|cjs|css|ts)\.map$/,
   /^\.DS_Store$/,
 ];
 
@@ -165,6 +167,21 @@ export function secretsIn(bytes: Buffer): Finding[] {
       found.push({ kind, line: text.slice(0, match.index).split("\n").length, fingerprint });
     }
   return found;
+}
+
+/**
+ * The names the repository may not carry, in a file's path or text, each by its hash (`leak-names.ts`: the same list
+ * and the same exemptions as the repository's guard). A binary file holds no words to read.
+ */
+export function clientNames(
+  path: string,
+  bytes: Buffer,
+  cache?: Map<string, string>,
+  denied?: ReadonlySet<string>,
+): string[] {
+  const found = namesIn(path, path, cache, denied);
+  if (!exemptFromNames(path) && !bytes.includes(0)) found.push(...namesIn(path, bytes.toString("utf8"), cache, denied));
+  return [...new Set(found)].map((leak) => leak.slice(0, 22));
 }
 
 /**
@@ -244,7 +261,13 @@ export interface Built {
   leftOut: Record<string, string[]>;
 }
 
-export async function buildSourceOffer(options: { input: string; out: string; commit: string }): Promise<Built | null> {
+export async function buildSourceOffer(options: {
+  input: string;
+  out: string;
+  commit: string;
+  /** More denied words, by hash, than `leak-names.ts` has (a test's made-up one). */
+  denied?: ReadonlySet<string>;
+}): Promise<Built | null> {
   const out = resolve(options.out);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
@@ -271,6 +294,7 @@ export async function buildSourceOffer(options: { input: string; out: string; co
 
     const dropped: Record<string, string[]> = {};
     const problems: string[] = [];
+    const seen = new Map<string, string>();
     let files = 0;
     for (const { path, regular } of [...filesUnder(tree)]) {
       const why = leftOut(path);
@@ -288,10 +312,12 @@ export async function buildSourceOffer(options: { input: string; out: string; co
       const bytes = readFileSync(join(tree, path));
       for (const f of secretsIn(bytes)) problems.push(`${path}:${f.line}: ${f.kind} (${f.fingerprint})`);
       if (carriesHouseText(path, bytes)) problems.push(`${path}: the house team's text`);
+      for (const leak of clientNames(path, bytes, seen, options.denied))
+        problems.push(`${path}: a denied name (${leak})`);
       files += 1;
     }
     if (problems.length)
-      throw new Error(`source offer: refused, remove these or list a made-up key:\n${problems.join("\n")}`);
+      throw new Error(`source offer: refused, remove these (a made-up key may be listed):\n${problems.join("\n")}`);
     // Folders emptied by the filter leave with it.
     run(["find", tree, "-mindepth", "1", "-type", "d", "-empty", "-delete"]);
     writeFileSync(join(tree, "SOURCE-OFFER.md"), rebuildNotes(commit, new Date(time * 1000).toISOString()));

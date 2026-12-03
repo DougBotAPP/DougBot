@@ -3,10 +3,12 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { nameHash } from "./leak-names";
 import {
   archiveName,
   buildSourceOffer,
   carriesHouseText,
+  clientNames,
   INCLUDED,
   LEFT_OUT,
   leftOut,
@@ -44,6 +46,7 @@ const REQUIRED = [
   "packages/engine/src/vault/items.ts",
   "packages/engine/src/doug-team/agents/doug.md",
   "scripts/source-offer.ts",
+  "scripts/leak-names.ts",
   "deploy/publish-image.sh",
   "docs/adr/0001.md",
   "clients/package.json",
@@ -56,6 +59,8 @@ const FORBIDDEN = [
   ".env.example",
   "apps/server/.env.local",
   "apps/web/dist/index.html",
+  "apps/web/public/app.js.map",
+  "packages/ui/src/styles/doug.css.map",
   "packages/db/node_modules/x/index.js",
   ".vault/dougbot.env",
   "deploy/prod.env",
@@ -161,6 +166,29 @@ describe("scripts/source-offer.ts", () => {
     expect(buildSourceOffer(at)).rejects.toThrow("the house team's text");
   });
 
+  test("no .git, env file, source map, build output or module gets in, wherever it sits", () => {
+    for (const path of [
+      ".git/config",
+      "apps/.git/HEAD",
+      "apps/web/x.js.map",
+      "apps/x/dist/a.js",
+      "packages/x/.env.production",
+    ])
+      expect(leftOut(path)).not.toBeNull();
+  });
+
+  test("a denied name in a file or in its path refuses the archive, said by its hash alone", async () => {
+    // A made-up word, denied for this test alone: no real name is written anywhere.
+    const word = ["zz", "cliente", "inventado"].join("");
+    const denied = new Set([nameHash(word)]);
+    for (const files of [{ "docs/a.md": `Feito para a ${word}.\n` }, { [`docs/${word}.md`]: "nada\n" }]) {
+      const at = exported(files);
+      const refused = await buildSourceOffer({ ...at, denied }).catch((e: Error) => e.message);
+      expect(refused).toContain(`a denied name (1-gram:${nameHash(word).slice(0, 15)})`);
+      expect(readdirSync(at.out)).toEqual([]);
+    }
+  });
+
   test("the export must be of the image's commit; without one, or without the commit, no archive", async () => {
     const at = exported(tree(["LICENSE"]));
     expect(buildSourceOffer({ ...at, commit: "0".repeat(40) })).rejects.toThrow("commit.tar is of");
@@ -178,16 +206,18 @@ describe("this repository", () => {
     expect([...tops].filter((t) => !INCLUDED.includes(t) && !LEFT_OUT.includes(t))).toEqual([]);
   });
 
-  test("holds no key the image's build would refuse, and no house text", () => {
+  test("holds no key, house text or denied name the image's build would refuse", () => {
     const hits: string[] = [];
+    const seen = new Map<string, string>();
     for (const path of tracked) {
       if (leftOut(path) || !Bun.file(join(root, path)).size) continue;
       const bytes = readFileSync(join(root, path));
       for (const f of secretsIn(bytes)) hits.push(`${path}:${f.line}: ${f.kind} (${f.fingerprint})`);
       if (carriesHouseText(path, bytes)) hits.push(`${path}: house text`);
+      for (const leak of clientNames(path, bytes, seen)) hits.push(`${path}: ${leak}`);
     }
     expect(hits).toEqual([]);
-  }, 60_000);
+  }, 180_000);
 
   test("the only client folder is the example", () => {
     const folders = new Set(tracked.filter((p) => /^clients\/[^/]+\//.test(p)).map((p) => p.split("/")[1]));
@@ -197,6 +227,7 @@ describe("this repository", () => {
   test("the Dockerfile builds the archive from the export and the final image takes only the result", () => {
     const dockerfile = readFileSync(join(root, "Dockerfile"), "utf8");
     expect(dockerfile).toContain('RUN bun tool/source-offer.ts --in in --out out --commit "$DOUG_COMMIT"');
+    expect(dockerfile).toContain("COPY scripts/source-offer.ts scripts/leak-names.ts tool/");
     expect(dockerfile).toContain("COPY --from=source-offer /offer/out /app/source-offer");
     expect(dockerfile).toContain("RUN rm -rf .source-offer");
   });
