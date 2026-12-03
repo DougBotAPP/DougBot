@@ -2717,7 +2717,7 @@
     "private": "扫描此二维码的人会以你的身份登录。",
     "failed": "无法生成二维码。",
     "localOnly": "这台服务器只能在运行它的电脑上打开，所以你的手机无法访问它。",
-    "localOnlyHow": "在那台电脑的 DougBot 应用中，打开偏好设置 › 服务器里的“从你的手机和队友那里访问”，然后回到这里。",
+    "localOnlyHow": "安装在服务器上？请再次运行安装程序，选择 Tailscale 或域名。在 DougBot 应用内运行？请在“偏好设置 › 服务器”中开启手机和团队访问。然后回到这里。",
     "localOnlyHere": "打开“从你的手机和队友那里访问”，然后回到这里。"
   },
   "team": {
@@ -16471,6 +16471,7 @@
       "alwaysUnavailable": "这个请求不能永久批准，只能批准这一次。"
     },
     "mail": {
+      "relayUnreachable": "DougBot 的连接器服务没有响应，暂时无法连接此应用。请几分钟后重试。",
       "accountNotFound": "这个邮箱已不再连接，请在“连接器”中重新连接。",
       "fromNotMailbox": "“发件身份”必须是这个邮箱的地址之一，请换一个。",
       "ownerOnly": "只有 {{ownerName}} 可以授予智能体访问 {{address}} 的权限，因为是他们连接的。",

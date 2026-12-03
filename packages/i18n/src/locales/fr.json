@@ -2859,7 +2859,7 @@
     "private": "Toute personne qui scanne ce code se connecte en tant que vous.",
     "failed": "Impossible de créer le code.",
     "localOnly": "Ce serveur ne s'ouvre que sur l'ordinateur où il tourne, donc votre téléphone ne peut pas le joindre.",
-    "localOnlyHow": "Dans l'app DougBot de cet ordinateur, activez Y accéder depuis votre téléphone et vos collègues dans Préférences › Serveurs. Puis revenez ici.",
+    "localOnlyHow": "Installé sur un serveur ? Relancez l’installateur et choisissez Tailscale ou un domaine. Il tourne dans l’app DougBot ? Activez l’accès depuis le téléphone et par l’équipe dans Préférences › Serveurs. Puis revenez ici.",
     "localOnlyHere": "Activez Y accéder depuis votre téléphone et vos collègues. Puis revenez ici."
   },
   "team": {
@@ -17522,6 +17522,7 @@
       "alwaysUnavailable": "Cette demande ne peut pas être approuvée définitivement. Approuvez seulement celle-ci."
     },
     "mail": {
+      "relayUnreachable": "Le service de connecteurs de DougBot n’a pas répondu : cette app ne peut pas être connectée pour le moment. Réessayez dans quelques minutes.",
       "accountNotFound": "Cette boîte mail n'est plus connectée. Reconnectez-la dans Connecteurs.",
       "fromNotMailbox": "« Envoyer en tant que » doit être l'une des adresses de cette boîte mail. Choisissez-en une autre.",
       "ownerOnly": "Seule la personne qui a connecté {{address}}, {{ownerName}}, peut y donner accès à un agent.",

@@ -2787,7 +2787,7 @@
     "private": "Wer diesen Code scannt, ist als du angemeldet.",
     "failed": "Der Code konnte nicht erstellt werden.",
     "localOnly": "Dieser Server öffnet sich nur auf dem Computer, auf dem er läuft, deshalb erreicht dein Handy ihn nicht.",
-    "localOnlyHow": "Schalte in der DougBot-App auf diesem Computer unter Einstellungen › Server die Option Von deinem Handy und deinem Team erreichbar ein. Komm dann hierher zurück.",
+    "localOnlyHow": "Auf einem Server installiert? Führe den Installer erneut aus und wähle Tailscale oder eine Domain. Läuft er in der DougBot-App? Aktiviere unter Einstellungen › Server den Zugriff vom Handy und vom Team. Komm dann hierher zurück.",
     "localOnlyHere": "Schalte Von deinem Handy und deinem Team erreichbar ein. Komm dann hierher zurück."
   },
   "team": {
@@ -16979,6 +16979,7 @@
       "alwaysUnavailable": "Diese Anfrage kann nicht dauerhaft freigegeben werden. Gib nur diese eine frei."
     },
     "mail": {
+      "relayUnreachable": "Der Connector-Dienst von DougBot hat nicht geantwortet, daher lässt sich diese App gerade nicht verbinden. Versuche es in ein paar Minuten erneut.",
       "accountNotFound": "Dieses Postfach ist nicht mehr verbunden. Verbinde es unter Konnektoren erneut.",
       "fromNotMailbox": "„Senden als“ muss eine der Adressen dieses Postfachs sein. Wähl eine andere.",
       "ownerOnly": "Nur {{ownerName}} kann einem Agent Zugriff auf {{address}} geben: Diese Person hat es verbunden.",

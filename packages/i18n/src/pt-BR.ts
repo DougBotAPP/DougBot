@@ -2903,7 +2903,7 @@ export const ptBR = {
     failed: "Não deu para gerar o código.",
     localOnly: "Este servidor só abre no computador onde ele roda, então o celular não chega a ele.",
     localOnlyHow:
-      "No app do DougBot desse computador, ligue Acessar pelo celular e pela equipe em Preferências › Servidores. Depois volte aqui.",
+      "Instalado num servidor? Rode o instalador de novo e escolha Tailscale ou um domínio. Dentro do app do DougBot? Ligue Acessar pelo celular e pela equipe em Preferências › Servidores. Depois volte aqui.",
     localOnlyHere: "Ligue Acessar pelo celular e pela equipe. Depois volte aqui.",
     needsHttps: "O celular precisa de um endereço HTTPS, e este servidor está em {{host}}, sem HTTPS.",
     needsHttpsHow:
@@ -17729,6 +17729,8 @@ export const ptBR = {
       alwaysUnavailable: "Este pedido não pode ser aprovado para sempre. Aprove só este.",
     },
     mail: {
+      relayUnreachable:
+        "O serviço de conectores do DougBot não respondeu, então este app não conecta agora. Tente de novo em alguns minutos.",
       addressMismatch: "Essa conta do Google tem outro endereço, diferente desta caixa. Entre com a conta certa.",
       googleDisabled: "Conectar o Gmail direto não está configurado aqui.",
       googleScopeMissing: "Reconecte o Google Workspace e permita o acesso ao Gmail primeiro.",

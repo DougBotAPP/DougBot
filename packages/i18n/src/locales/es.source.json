@@ -6828,7 +6828,7 @@
     "value": "This server only opens on the computer it runs on, so your phone can't reach it."
   },
   "openOnPhone.localOnlyHow": {
-    "value": "In the agentes.chat app on that computer, turn on Reach it from your phone and teammates in Preferences › Servers. Then come back here."
+    "value": "Installed on a server? Run the installer again and choose Tailscale or a domain. Running inside the DougBot app? Turn on access from the phone and the team in Preferences › Servers. Then come back here."
   },
   "openOnPhone.localOnlyHere": {
     "value": "Turn on Reach it from your phone and teammates. Then come back here."
@@ -41318,6 +41318,9 @@
   },
   "errors.approval.alwaysUnavailable": {
     "value": "This request can't be approved for good. Approve just this one."
+  },
+  "errors.mail.relayUnreachable": {
+    "value": "DougBot's connector service didn't answer, so this app can't be connected now. Try again in a few minutes."
   },
   "errors.mail.accountNotFound": {
     "value": "This mailbox is no longer connected. Connect it again in Connectors."

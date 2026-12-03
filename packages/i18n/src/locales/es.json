@@ -2858,7 +2858,7 @@
     "private": "Quien escanee este código inicia sesión como tú.",
     "failed": "No se pudo generar el código.",
     "localOnly": "Este servidor solo se abre en la computadora donde se ejecuta, así que tu teléfono no llega a él.",
-    "localOnlyHow": "En la app de DougBot de esa computadora, activa Accede desde tu teléfono y tu equipo en Preferencias › Servidores. Luego vuelve aquí.",
+    "localOnlyHow": "¿Instalado en un servidor? Vuelve a ejecutar el instalador y elige Tailscale o un dominio. ¿Funciona dentro de la app de DougBot? Activa el acceso desde el móvil y el equipo en Preferencias › Servidores. Después vuelve aquí.",
     "localOnlyHere": "Activa Accede desde tu teléfono y tu equipo. Luego vuelve aquí."
   },
   "team": {
@@ -17446,6 +17446,7 @@
       "alwaysUnavailable": "Este pedido no se puede aprobar para siempre. Aprueba solo este."
     },
     "mail": {
+      "relayUnreachable": "El servicio de conectores de DougBot no respondió, así que esta app no se puede conectar ahora. Inténtalo de nuevo en unos minutos.",
       "accountNotFound": "Este buzón ya no está conectado. Conéctalo de nuevo en Conectores.",
       "fromNotMailbox": "“Enviar como” debe ser una de las direcciones de este buzón. Elige otra.",
       "ownerOnly": "Solo {{ownerName}} puede darle a un agente acceso a {{address}}: es quien lo conectó.",

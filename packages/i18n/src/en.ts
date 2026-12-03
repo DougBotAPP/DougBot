@@ -3015,7 +3015,7 @@ export const en = {
     /** The desktop app's server with access from other devices off: no phone reaches it. */
     localOnly: "This server only opens on the computer it runs on, so your phone can't reach it.",
     localOnlyHow:
-      "In the DougBot app on that computer, turn on Reach it from your phone and teammates in Preferences › Servers. Then come back here.",
+      "Installed on a server? Run the installer again and choose Tailscale or a domain. Running inside the DougBot app? Turn on access from the phone and the team in Preferences › Servers. Then come back here.",
     localOnlyHere: "Turn on Reach it from your phone and teammates. Then come back here.",
     /** A self-hosted server at a plain http address, or only on its own computer: the app takes https only. */
     needsHttps: "Your phone needs an HTTPS address, and this server is at {{host}} without one.",
@@ -17786,6 +17786,8 @@ export const en = {
       alwaysUnavailable: "This request can't be approved for good. Approve just this one.",
     },
     mail: {
+      relayUnreachable:
+        "DougBot's connector service didn't answer, so this app can't be connected now. Try again in a few minutes.",
       addressMismatch: "That Google account has a different address than this mailbox. Sign in with the right one.",
       googleDisabled: "Connecting Gmail directly isn't set up here.",
       googleScopeMissing: "Reconnect Google Workspace and allow access to Gmail first.",
