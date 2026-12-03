@@ -617,6 +617,7 @@ export const desktopPtBR = {
       question: "Pergunta",
       approval: "Aprovação",
       failed: "Falhou",
+      takeover: "Assumir",
     },
     approve: "Aprovar",
     refuse: "Recusar",

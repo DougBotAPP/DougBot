@@ -1,14 +1,17 @@
 /**
- * The notch: a borderless window over the MacBook's camera housing that shows what the agents are doing on this Mac. On
- * by default on a Mac (Preferences → General): the window only exists while it's on. The main process finds the notch
- * and places the window; the page draws the island and asks for its size.
+ * The notch: a transparent floating `type: "panel"` window over the MacBook's camera housing that shows what the agents
+ * are doing and lets the person answer inline without activating DougBot or stealing focus from the app in front.
+ * On by default on a Mac (Preferences → General): the window only exists while it's on. It stays at a compact height
+ * with click-through forwarding while idle or collapsed (`setIgnoreMouseEvents(true, { forward: true })`), expands its
+ * bounds on pointer hover or open panels, and enables keyboard focus only while a reply field inside it is clicked,
+ * returning focus to the previous window on exit (`dynamic-island-window.ts`).
  *
- * All window configuration and placement use Electron's own `BrowserWindow` APIs directly (`setAlwaysOnTop` above the
- * menu bar at level 25, `setVisibleOnAllWorkspaces`, `setHiddenInMissionControl`, `setHasShadow`,
- * `excludedFromShownWindowsMenu`, `enableLargerThanScreen`, `setBounds`, `showInactive`) so no `koffi` FFI call ever
- * mutates an `NSWindow`. `mac-native.ts` is only used read-only for `findNotch()` (cached until screen geometry changes)
- * and `haptic()`. A change of screens (a display plugged in or taken away, a resolution or the notch's topology changing)
- * is Electron's own `screen` events: no observer of our own, and nothing polls.
+ * All window configuration and placement use Electron's own `BrowserWindow` APIs directly (`type: "panel"`,
+ * `setAlwaysOnTop(true, "status")`, `setVisibleOnAllWorkspaces`, `setHiddenInMissionControl`, `setHasShadow`,
+ * `excludedFromShownWindowsMenu`, `enableLargerThanScreen`, `setIgnoreMouseEvents`, `setFocusable`, `setBounds`,
+ * `showInactive`) so no `koffi` FFI call ever mutates an `NSWindow`. `mac-native.ts` is only used read-only for
+ * `findNotch()` (cached until screen geometry changes) and `haptic()`. A change of screens (a display plugged in or
+ * taken away, a resolution or the notch's topology changing) uses Electron's own `screen` events: no polling.
  */
 import { join } from "node:path";
 import type { BrowserWindow } from "electron";
@@ -20,7 +23,12 @@ import { appPage, isAppPage } from "./protocol";
 import { emitTo, registerPage, unregisterPage } from "./windows";
 
 export const LABEL = "notch";
-export const SIZE = { width: 400, height: 40 } as const;
+export const WINDOW_SIZE = { width: 614, height: 380 } as const;
+export const COMPACT_MIN_HEIGHT = 50;
+export const COMPACT_HOVER_ROOM = 18;
+export const COLLAPSE_SETTLE_MS = 700;
+/** @deprecated Kept for callers/tests inspecting compact default bounds. */
+export const SIZE = { width: WINDOW_SIZE.width, height: COMPACT_MIN_HEIGHT } as const;
 /** The event the page listens to when the screens change. */
 export const SCREEN_EVENT = "notch://screen";
 
@@ -35,11 +43,30 @@ let stopWatching: (() => void) | null = null;
 /** The island is on (Preferences): its window is made whenever a screen with a notch is there, now or later. */
 let wanted = false;
 let cachedNotch: Notch | null | undefined;
+let interactive = false;
+let collapseTimer: ReturnType<typeof setTimeout> | null = null;
+let keyboardReturn: BrowserWindow | null = null;
 
 export const window = (): BrowserWindow | null => (win && !win.isDestroyed() ? win : null);
 
 /** Whether the island's window exists now. */
 export const exists = (): boolean => window() !== null;
+
+/** Compact or expanded panel geometry centered on the MacBook's notch (the lab window's own frame math). */
+export function boundsFor(notch: Notch, expanded: boolean): { x: number; y: number; width: number; height: number } {
+  return {
+    x: Math.round(notch.screen.x + (notch.screen.width - WINDOW_SIZE.width) / 2),
+    y: Math.round(notch.top),
+    width: WINDOW_SIZE.width,
+    height: expanded ? WINDOW_SIZE.height : Math.max(COMPACT_MIN_HEIGHT, Math.round(notch.height) + COMPACT_HOVER_ROOM),
+  };
+}
+
+function cancelCollapse(): void {
+  if (collapseTimer === null) return;
+  clearTimeout(collapseTimer);
+  collapseTimer = null;
+}
 
 type Native = Pick<typeof import("./mac-native"), "findNotch">;
 let native: Native | null = null;
@@ -82,7 +109,24 @@ function watchScreens(): void {
     setTimeout(() => {
       pending = false;
       invalidateNotch();
-      if (wanted && !window()) void makeWindow().catch(() => {});
+      if (wanted) {
+        const existing = window();
+        if (!existing) {
+          void makeWindow().catch(() => {});
+        } else {
+          void readNotch()
+            .then((next) => {
+              if (existing.isDestroyed() || window() !== existing) return;
+              if (next) {
+                existing.setBounds(boundsFor(next, interactive || collapseTimer !== null), false);
+                if (!existing.isVisible()) existing.showInactive();
+              } else if (existing.isVisible()) {
+                existing.hide();
+              }
+            })
+            .catch(() => {});
+        }
+      }
       emitTo(LABEL, SCREEN_EVENT, null);
     }, 100).unref?.();
   };
@@ -104,6 +148,9 @@ function watchScreens(): void {
 export async function setEnabled(on: boolean): Promise<void> {
   wanted = on;
   if (!on) {
+    cancelCollapse();
+    interactive = false;
+    keyboardReturn = null;
     window()?.destroy();
     stopWatching?.();
     stopWatching = null;
@@ -115,19 +162,22 @@ export async function setEnabled(on: boolean): Promise<void> {
   await makeWindow();
 }
 
-/** Makes the island's window when there is none and a screen has a notch. */
+/** Makes the island's non-activating panel window when there is none and a screen has a notch. */
 async function makeWindow(): Promise<void> {
   if (window() || !isMac()) return;
   const found = await readNotch();
   if (!wanted || window() || !found) return;
   const { BrowserWindow } = api();
+  const compact = boundsFor(found, false);
   const made = new BrowserWindow({
-    ...SIZE,
+    ...compact,
     title: "DougBot",
+    type: "panel",
     show: false,
     useContentSize: true,
     frame: false,
     transparent: true,
+    backgroundColor: "#00000000",
     hasShadow: false,
     roundedCorners: false,
     enableLargerThanScreen: true,
@@ -138,7 +188,7 @@ async function makeWindow(): Promise<void> {
     fullscreenable: false,
     alwaysOnTop: true,
     skipTaskbar: true,
-    focusable: true,
+    focusable: false,
     acceptFirstMouse: true,
     hiddenInMissionControl: true,
     webPreferences: {
@@ -160,17 +210,79 @@ async function makeWindow(): Promise<void> {
   contents.on("will-navigate", (event, url) => {
     if (!isAppPage(url)) event.preventDefault();
   });
+  made.once("ready-to-show", () => {
+    if (win !== made || made.isDestroyed()) return;
+    made.showInactive();
+  });
+  made.on("blur", () => {
+    void setInteractive(false, false).catch(() => {});
+  });
+  made.on("move", () => {
+    if (win !== made || made.isDestroyed() || !cachedNotch) return;
+    const want = boundsFor(cachedNotch, interactive || collapseTimer !== null);
+    const cur = made.getBounds?.();
+    if (cur && cur.x === want.x && cur.y === want.y) return;
+    made.setBounds(want, false);
+  });
   made.on("closed", () => {
+    cancelCollapse();
+    interactive = false;
+    keyboardReturn = null;
     unregisterPage(LABEL, contents);
     if (win === made) win = null;
   });
-  // Above the menu bar (NSMainMenuWindowLevel 24 + 1 = 25), on every Space and over full-screen apps, via Electron's own window APIs.
-  made.setAlwaysOnTop(true, "main-menu", 1);
-  made.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // Above the menu bar and full-screen apps as a non-activating panel, out of Mission Control and Switcher.
+  made.setAlwaysOnTop(true, "status");
+  made.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   made.setHiddenInMissionControl(true);
   made.setHasShadow(false);
+  made.setWindowButtonVisibility?.(false);
   made.excludedFromShownWindowsMenu = true;
+  made.setIgnoreMouseEvents?.(true, { forward: true });
+  made.setFocusable?.(false);
   void made.loadURL(appPage("index.html")).catch(() => {});
+}
+
+/**
+ * Switches click-through and keyboard focus on the notch panel as the pointer enters/leaves or a reply field is clicked.
+ * When leaving, keeps expanded bounds for `COLLAPSE_SETTLE_MS` while the spring animation finishes so nothing is clipped.
+ */
+export async function setInteractive(on: boolean, keyboard = false): Promise<void> {
+  const found = window();
+  if (!found || !isMac()) return;
+  const notch = await readNotch();
+  interactive = on;
+  cancelCollapse();
+  if (on && notch) {
+    found.setBounds(boundsFor(notch, true), false);
+    if (!found.isVisible()) found.showInactive();
+  }
+  found.setIgnoreMouseEvents?.(!on, { forward: true });
+  const wantsKeyboard = on && keyboard;
+  if (wantsKeyboard && keyboardReturn === null) {
+    const focused = api().BrowserWindow.getFocusedWindow?.() ?? null;
+    if (focused && focused !== found) keyboardReturn = focused;
+  }
+  const returnTo = on ? null : keyboardReturn;
+  if (!on) keyboardReturn = null;
+  const wasFocused = found.isFocused?.() === true;
+  found.setFocusable?.(wantsKeyboard);
+  if (wantsKeyboard && !wasFocused) found.focus?.();
+  if (!on && notch) {
+    collapseTimer = setTimeout(() => {
+      collapseTimer = null;
+      if (interactive || found.isDestroyed() || !cachedNotch) return;
+      found.setBounds(boundsFor(cachedNotch, false), false);
+    }, COLLAPSE_SETTLE_MS);
+    collapseTimer.unref?.();
+  }
+  if (wasFocused && !wantsKeyboard) {
+    if (returnTo && returnTo !== found && !returnTo.isDestroyed() && returnTo.isVisible() && !returnTo.isMinimized()) {
+      returnTo.focus?.();
+    } else {
+      found.blur?.();
+    }
+  }
 }
 
 /** The notch of the screen that has one, if any (an external display alone has none). */
@@ -220,10 +332,14 @@ export function registerCommands(): void {
   register("notch_info", () => info());
   register("notch_place", (args) => place(Number(args.width), Number(args.height)));
   register("notch_haptic", () => haptic());
+  register("notch_interactive", (args) => setInteractive(args.interactive === true, args.keyboard === true));
 }
 
 /** For tests. */
 export function resetNotch(): void {
+  cancelCollapse();
+  interactive = false;
+  keyboardReturn = null;
   stopWatching?.();
   stopWatching = null;
   win = null;

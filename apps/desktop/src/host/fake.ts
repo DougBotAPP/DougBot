@@ -550,6 +550,10 @@ export function createFakeHost(
     notchInfo: async () => FAKE_NOTCH,
     notchPlace: async () => FAKE_NOTCH,
     notchHaptic: async () => {},
+    notchInteractive: async () => {},
+    notchOpenApp: async () => {
+      console.info("[fake] notch open app");
+    },
     // `?island=message` drops an agent's message on the fake notch a moment after it opens.
     onIslandMessage: (cb) => {
       const which = new URLSearchParams(location.search).get("island");

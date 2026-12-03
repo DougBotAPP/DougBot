@@ -94,7 +94,7 @@ export function registerWindowCommands(exit: AppExit): void {
   main.registerCommands();
   cover.registerCommands(graphics.details);
   notch.registerCommands();
-  island.registerCommands(main.open);
+  island.registerCommands(main.open, main.openApp);
   register("set_tray_state", (args) => tray.setState(args.state));
   register("tray_visible", (args) => tray.setVisible(args.show === true), ["popover", "prefs"]);
   register("app_menu_set", (args) => menus.setLabels(args.labels), ["popover"]);

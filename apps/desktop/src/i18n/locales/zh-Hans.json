@@ -562,7 +562,8 @@
       "message": "消息",
       "question": "问题",
       "approval": "审批",
-      "failed": "失败"
+      "failed": "失败",
+      "takeover": "接管"
     },
     "approve": "批准",
     "refuse": "拒绝",

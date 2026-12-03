@@ -27,6 +27,8 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "notch_info",
     "notch_place",
     "notch_haptic",
+    "notch_interactive",
+    "notch_open_app",
     "notch_reply",
     "notch_open",
     "notch_decide",

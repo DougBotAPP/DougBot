@@ -566,7 +566,8 @@
       "message": "Bericht",
       "question": "Vraag",
       "approval": "Goedkeuring",
-      "failed": "Mislukt"
+      "failed": "Mislukt",
+      "takeover": "Overnemen"
     },
     "approve": "Goedkeuren",
     "refuse": "Afwijzen",

@@ -391,8 +391,11 @@ export async function reply(
   if (answer.status < 200 || answer.status >= 300) throw `status ${answer.status}`;
 }
 
-/** Registers the island's commands, which answer the notch alone. `open` takes the main window to a conversation. */
-export function registerCommands(open: (url: URL) => Promise<void>): void {
+/** Registers the island's commands, which answer the notch alone. `open` takes the main window to a conversation; `openApp` brings DougBot forward when the idle notch is clicked. */
+export function registerCommands(
+  open: (url: URL) => Promise<void>,
+  openApp: () => Promise<void> = async () => {},
+): void {
   const only = ["notch"] as const;
   const str = (value: unknown): string => (typeof value === "string" ? value : "");
   register(
@@ -421,6 +424,7 @@ export function registerCommands(open: (url: URL) => Promise<void>): void {
     },
     only,
   );
+  register("notch_open_app", () => openApp(), only);
 }
 
 /** For tests. */

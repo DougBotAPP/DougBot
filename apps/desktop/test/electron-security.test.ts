@@ -114,6 +114,17 @@ describe("the door the pages knock on checks every call against its window", () 
     }
   });
 
+  test("the notch commands are allowed for notch and refused for all other windows", async () => {
+    expect(WINDOW_COMMANDS.notch).toContain("notch_interactive");
+    expect(WINDOW_COMMANDS.notch).toContain("notch_open_app");
+    for (const command of ["notch_interactive", "notch_open_app"]) {
+      for (const label of ALL_LABELS) {
+        if (label === "notch") continue;
+        await expect(dispatch(command, {}, label)).rejects.toBe(`${command} not allowed for ${label}`);
+      }
+    }
+  });
+
   test("a call with no window of ours, or for a command that isn't there, is refused with a plain string", async () => {
     await expect(dispatch("servers_get", {}, null)).rejects.toBe("unknown window");
     await expect(dispatch("shell_exec", {}, "popover")).rejects.toBe("unknown command: shell_exec");

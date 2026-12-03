@@ -181,9 +181,14 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     const notch = readSrc("electron/main/notch.ts");
     for (const event of ["display-metrics-changed", "display-added", "display-removed"]) expect(notch).toContain(event);
     expect(notch).not.toMatch(/setInterval|watchScreens\(\(\)|NSApplicationDidChangeScreenParametersNotification/);
-    expect(notch).not.toContain('type: "panel"');
-    expect(notch).toContain('setAlwaysOnTop(true, "main-menu", 1)');
-    expect(notch).toContain("setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })");
+    expect(notch).toContain('type: "panel"');
+    expect(notch).toContain("focusable: false");
+    expect(notch).toContain('backgroundColor: "#00000000"');
+    expect(notch).toContain('setAlwaysOnTop(true, "status")');
+    expect(notch).toContain(
+      "setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })",
+    );
+    expect(notch).toContain("setIgnoreMouseEvents?.(");
     expect(notch).toContain("excludedFromShownWindowsMenu = true");
     expect(notch).toContain("enableLargerThanScreen: true");
     expect(notch).toContain("setBounds(");

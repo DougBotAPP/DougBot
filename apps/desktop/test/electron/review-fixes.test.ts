@@ -362,12 +362,18 @@ describe("the details line names the Mac's version", () => {
 describe("the notch's island follows the screens even from a start with no notch", () => {
   class FakeWindow extends EventEmitter {
     static made: FakeWindow[] = [];
+    static focused: FakeWindow | null = null;
+    static getFocusedWindow = () => FakeWindow.focused;
     destroyed = false;
     excludedFromShownWindowsMenu = false;
     visible = false;
+    focusable = false;
+    focusCalls = 0;
+    blurCalls = 0;
     bounds: { x: number; y: number; width: number; height: number } = { x: 0, y: 0, width: 0, height: 0 };
     showInactiveCalls = 0;
     hideCalls = 0;
+    ignoreMouseCalls: Array<{ ignore: boolean; options?: { forward?: boolean } }> = [];
     options: Record<string, unknown>;
     webContents = {
       id: 31,
@@ -379,14 +385,26 @@ describe("the notch's island follows the screens even from a start with no notch
     constructor(options: Record<string, unknown> = {}) {
       super();
       this.options = options;
+      if (typeof options.width === "number" && typeof options.height === "number") {
+        this.bounds = {
+          x: typeof options.x === "number" ? options.x : 0,
+          y: typeof options.y === "number" ? options.y : 0,
+          width: options.width,
+          height: options.height,
+        };
+      }
       FakeWindow.made.push(this);
     }
     isDestroyed = () => this.destroyed;
     destroy = () => {
       this.destroyed = true;
+      if (FakeWindow.focused === this) FakeWindow.focused = null;
       this.emit("closed");
     };
     isVisible = () => this.visible;
+    isMinimized = () => false;
+    isFocused = () => FakeWindow.focused === this;
+    getBounds = () => ({ ...this.bounds });
     setBounds = (next: { x: number; y: number; width: number; height: number }) => {
       this.bounds = next;
     };
@@ -398,10 +416,25 @@ describe("the notch's island follows the screens even from a start with no notch
       this.visible = false;
       this.hideCalls += 1;
     };
+    focus = () => {
+      FakeWindow.focused = this;
+      this.focusCalls += 1;
+    };
+    blur = () => {
+      if (FakeWindow.focused === this) FakeWindow.focused = null;
+      this.blurCalls += 1;
+    };
+    setFocusable = (value: boolean) => {
+      this.focusable = value;
+    };
+    setIgnoreMouseEvents = (ignore: boolean, options?: { forward?: boolean }) => {
+      this.ignoreMouseCalls.push({ ignore, options });
+    };
     setAlwaysOnTop() {}
     setVisibleOnAllWorkspaces() {}
     setHiddenInMissionControl() {}
     setHasShadow() {}
+    setWindowButtonVisibility() {}
     getNativeWindowHandle = () => Buffer.alloc(8);
     loadURL = async () => {};
   }
@@ -522,6 +555,79 @@ describe("the notch's island follows the screens even from a start with no notch
       expect(win.visible).toBe(true);
       expect(win.showInactiveCalls).toBe(2);
     } finally {
+      notch.resetNotch();
+    }
+  });
+
+  test("panel window boots compact non-focusable, toggles interactive/keyboard focus, returns focus, and settles collapse", async () => {
+    configurePaths({ home: root, platform: "darwin", env: {}, resources: null });
+    FakeWindow.made = [];
+    const prevWin = new FakeWindow();
+    prevWin.visible = true;
+    FakeWindow.focused = prevWin;
+    FakeWindow.made = [];
+    const screen = new EventEmitter();
+    provideApi({ BrowserWindow: FakeWindow as never, screen: screen as never });
+    notch.resetNotch();
+    notch.provideNative({
+      findNotch: () => ({ screen: { x: 0, y: 0, width: 1512, height: 982 }, top: 0, width: 192, height: 32 }),
+    });
+    try {
+      await notch.setEnabled(true);
+      const win = FakeWindow.made[0];
+      expect(win).toBeDefined();
+      if (!win) throw new Error("expected notch panel");
+
+      expect(win.options.type).toBe("panel");
+      expect(win.options.focusable).toBe(false);
+      expect(win.options.backgroundColor).toBe("#00000000");
+      expect(win.bounds).toEqual({
+        x: Math.round((1512 - notch.WINDOW_SIZE.width) / 2),
+        y: 0,
+        width: notch.WINDOW_SIZE.width,
+        height: notch.COMPACT_MIN_HEIGHT,
+      });
+      expect(win.ignoreMouseCalls[0]).toEqual({ ignore: true, options: { forward: true } });
+
+      win.emit("ready-to-show");
+      expect(win.visible).toBe(true);
+      expect(win.showInactiveCalls).toBe(1);
+
+      // Hover interaction expands bounds and turns click-through off without stealing keyboard focus.
+      await notch.setInteractive(true, false);
+      expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
+      expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: false, options: { forward: true } });
+      expect(win.focusable).toBe(false);
+      expect(win.focusCalls).toBe(0);
+      expect(FakeWindow.focused).toBe(prevWin);
+
+      // Clicking a reply input requests keyboard focus and remembers the previous window.
+      await notch.setInteractive(true, true);
+      expect(win.focusable).toBe(true);
+      expect(win.focusCalls).toBe(1);
+      expect(FakeWindow.focused).toBe(win);
+
+      // Exiting interaction re-enables click-through, returns focus, and keeps expanded height until settle expires.
+      await notch.setInteractive(false, false);
+      expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: true, options: { forward: true } });
+      expect(win.focusable).toBe(false);
+      expect(prevWin.focusCalls).toBe(1);
+      expect(FakeWindow.focused).toBe(prevWin);
+      expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
+
+      await sleep(notch.COLLAPSE_SETTLE_MS + 60);
+      expect(win.bounds.height).toBe(notch.COMPACT_MIN_HEIGHT);
+
+      // With a non-Electron app active prior to typing (`focused = null`), exiting blurs cleanly instead of trapping focus.
+      FakeWindow.focused = null;
+      await notch.setInteractive(true, true);
+      expect(FakeWindow.getFocusedWindow()).toBe(win);
+      await notch.setInteractive(false, false);
+      expect(win.blurCalls).toBe(1);
+      expect(FakeWindow.getFocusedWindow()).toBeNull();
+      await sleep(notch.COLLAPSE_SETTLE_MS + 60);
+    } finally {
+      FakeWindow.focused = null;
       notch.resetNotch();
     }
   });
