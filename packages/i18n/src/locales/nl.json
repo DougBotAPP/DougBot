@@ -812,6 +812,13 @@
         "join": "Wachtlijst",
         "signIn": "Inloggen"
       },
+      "self": {
+        "title": "Liever op je eigen server?",
+        "lead": "Het is gratis. Plak dit op een Linux-server in de terminal:",
+        "guide": "Installatiegids",
+        "apps": "Apps downloaden",
+        "jump": "Draai het op je eigen server"
+      },
       "hero": {
         "eyebrow": "Wachtlijst open",
         "title": "Je rechterhand, met een heel AI-team.",
@@ -2200,7 +2207,10 @@
       "stuckText": "Plak dit in Terminal en open de app opnieuw:",
       "oldTitle": "macOS 11 of 12: versie {{version}}",
       "oldText": "De nieuwste versie heeft macOS 13 of nieuwer nodig. Dit is de laatste die opent op macOS 11 en 12.",
-      "oldDownload": "{{version}} downloaden"
+      "oldDownload": "{{version}} downloaden",
+      "whyChecked": "<b>Ondertekend en gecontroleerd door Apple.</b> De eerste keer stelt je Mac de gewone vraag bij een download:",
+      "open": "Open DougBot en klik op Open.",
+      "openLong": "Open DougBot vanuit Apps. Als je Mac meldt dat het van internet is gedownload, klik je op Open."
     },
     "windows": {
       "why": "<b>De app is in beta.</b> Daarom vraagt Windows de eerste keer om een bevestiging:",
@@ -2238,8 +2248,9 @@
       "whyTitle": "Waarom vraagt mijn computer om een bevestiging?",
       "whyText": "DougBot is in beta: de Mac-versie is nog niet door Apple genotariseerd, en het Windows-installatieprogramma heeft nog geen Microsoft-certificaat. Zonder die twee vraagt je computer één keer om bevestiging voordat hij een app van internet opent. Daarna opent hij meteen en werkt hij zichzelf bij. Voordat de beta afloopt, verdwijnt deze stap.",
       "openSource": "Opensource",
-      "onlyHere": "Alleen hier en in de releases van het project gepubliceerd",
-      "signedUpdates": "Ondertekende updates"
+      "onlyHere": "Alleen hier gepubliceerd",
+      "signedUpdates": "Ondertekende updates",
+      "whyTextChecked": "De Mac-app is door Apple ondertekend en genotariseerd: je Mac vraagt alleen te bevestigen dat je een download wilt openen. DougBot is in bèta en het Windows-installatieprogramma heeft nog geen Microsoft-certificaat, dus Windows vraagt één keer om bevestiging. Daarna opent de app meteen en werkt hij zichzelf bij."
     },
     "scene": {
       "finder": "Finder",
@@ -2285,7 +2296,11 @@
       "runAnyway": "Toch uitvoeren",
       "activities": "Activiteiten",
       "readingLists": "Pakketlijsten worden ingelezen... Klaar",
-      "settingUp": "dougbot ({{version}}) wordt ingesteld ..."
+      "settingUp": "dougbot ({{version}}) wordt ingesteld ...",
+      "openTitle": "‘{{app}}’ openen?",
+      "openText": "Het is van internet gedownload. Apple heeft op schadelijke software gecontroleerd en niets gevonden.",
+      "open": "Open",
+      "cancel": "Annuleer"
     }
   },
   "appIcon": {
@@ -2834,7 +2849,7 @@
     "private": "Wie deze code scant, logt in als jou.",
     "failed": "Wie deze code scant, logt in als jij.",
     "localOnly": "Deze server opent alleen op de computer waarop hij draait, dus je telefoon kan hem niet bereiken.",
-    "localOnlyHow": "Zet in de DougBot-app op die computer Bereik het vanaf je telefoon en je teamgenoten aan bij Voorkeuren › Servers. Kom daarna hier terug.",
+    "localOnlyHow": "Op een server geïnstalleerd? Voer het installatieprogramma opnieuw uit en kies Tailscale of een domein. Draait hij in de DougBot-app? Zet in Voorkeuren › Servers toegang vanaf de telefoon en door het team aan. Kom daarna hier terug.",
     "localOnlyHere": "Zet Bereik het vanaf je telefoon en je teamgenoten aan. Kom daarna hier terug."
   },
   "team": {
@@ -17545,6 +17560,7 @@
       "alwaysUnavailable": "Dit verzoek kan niet voorgoed goedgekeurd worden. Keur alleen dit verzoek goed."
     },
     "mail": {
+      "relayUnreachable": "De connectordienst van DougBot gaf geen antwoord, dus deze app kan nu niet worden verbonden. Probeer het over een paar minuten opnieuw.",
       "addressMismatch": "Dat Google-account heeft een ander adres dan deze mailbox. Log in met het juiste account.",
       "googleDisabled": "Gmail rechtstreeks koppelen is hier niet ingesteld.",
       "googleScopeMissing": "Koppel Google Workspace opnieuw en geef eerst toegang tot Gmail.",

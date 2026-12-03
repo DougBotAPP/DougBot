@@ -826,6 +826,13 @@
         "join": "Lista de espera",
         "signIn": "Iniciar sesión"
       },
+      "self": {
+        "title": "¿Prefieres tu propio servidor?",
+        "lead": "Es gratis. En un servidor Linux, pega esto en la terminal:",
+        "guide": "Guía de instalación",
+        "apps": "Descargar las apps",
+        "jump": "Usarlo en tu propio servidor"
+      },
       "hero": {
         "eyebrow": "Lista de espera abierta",
         "title": "Tu mano derecha, con todo un equipo de IA.",
@@ -2258,7 +2265,10 @@
       "stuckText": "Pega esto en Terminal y abre la app otra vez:",
       "oldTitle": "macOS 11 o 12: versión {{version}}",
       "oldText": "La versión más reciente necesita macOS 13 o posterior. Esta es la última que abre en macOS 11 y 12.",
-      "oldDownload": "Descargar {{version}}"
+      "oldDownload": "Descargar {{version}}",
+      "whyChecked": "<b>Firmada y revisada por Apple.</b> La primera vez, tu Mac hace la pregunta habitual de una descarga:",
+      "open": "Abre DougBot y haz clic en Abrir.",
+      "openLong": "Abre DougBot desde Aplicaciones. Cuando tu Mac avise de que se descargó de internet, haz clic en Abrir."
     },
     "windows": {
       "why": "<b>La app está en beta.</b> Por eso, la primera vez, Windows te pide que confirmes:",
@@ -2296,8 +2306,9 @@
       "whyTitle": "¿Por qué mi computadora pide confirmación?",
       "whyText": "DougBot está en beta: la versión para Mac todavía no está notarizada por Apple, y el instalador de Windows todavía no lleva un certificado de Microsoft. Sin ellos, tu computadora pregunta una vez antes de abrir una app descargada de internet. Después, se abre directamente y se actualiza sola. Antes de que termine la beta, este paso desaparece.",
       "openSource": "Código abierto",
-      "onlyHere": "Publicada solo aquí y en los lanzamientos del proyecto",
-      "signedUpdates": "Actualizaciones firmadas"
+      "onlyHere": "Publicado solo aquí",
+      "signedUpdates": "Actualizaciones firmadas",
+      "whyTextChecked": "La app para Mac está firmada y notarizada por Apple: tu Mac solo pide confirmar que quieres abrir una descarga. DougBot está en beta y el instalador de Windows aún no tiene un certificado de Microsoft, así que Windows pide confirmación una vez. Después se abre directamente y se actualiza sola."
     },
     "scene": {
       "finder": "Finder",
@@ -2343,7 +2354,11 @@
       "runAnyway": "Ejecutar de todas formas",
       "activities": "Actividades",
       "readingLists": "Leyendo lista de paquetes... Hecho",
-      "settingUp": "Configurando dougbot ({{version}}) ..."
+      "settingUp": "Configurando dougbot ({{version}}) ...",
+      "openTitle": "¿Abrir “{{app}}”?",
+      "openText": "Se descargó de internet. Apple buscó software malicioso y no encontró ninguno.",
+      "open": "Abrir",
+      "cancel": "Cancelar"
     }
   },
   "appIcon": {
@@ -2905,7 +2920,7 @@
     "private": "Quien escanee este código inicia sesión como tú.",
     "failed": "No se pudo generar el código.",
     "localOnly": "Este servidor solo se abre en la computadora donde se ejecuta, así que tu teléfono no llega a él.",
-    "localOnlyHow": "En la app de DougBot de esa computadora, activa Accede desde tu teléfono y tu equipo en Preferencias › Servidores. Luego vuelve aquí.",
+    "localOnlyHow": "¿Instalado en un servidor? Vuelve a ejecutar el instalador y elige Tailscale o un dominio. ¿Funciona dentro de la app de DougBot? Activa el acceso desde el móvil y el equipo en Preferencias › Servidores. Después vuelve aquí.",
     "localOnlyHere": "Activa Accede desde tu teléfono y tu equipo. Luego vuelve aquí."
   },
   "team": {
@@ -17943,6 +17958,7 @@
       "alwaysUnavailable": "Este pedido no se puede aprobar para siempre. Aprueba solo este."
     },
     "mail": {
+      "relayUnreachable": "El servicio de conectores de DougBot no respondió, así que esta app no se puede conectar ahora. Inténtalo de nuevo en unos minutos.",
       "addressMismatch": "Esa cuenta de Google tiene otra dirección distinta a la de este buzón. Inicia sesión con la cuenta correcta.",
       "googleDisabled": "Conectar Gmail directamente no está configurado aquí.",
       "googleScopeMissing": "Vuelve a conectar Google Workspace y permite primero el acceso a Gmail.",

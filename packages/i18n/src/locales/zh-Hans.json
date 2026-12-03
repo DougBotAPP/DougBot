@@ -798,6 +798,13 @@
         "join": "候补名单",
         "signIn": "登录"
       },
+      "self": {
+        "title": "想用自己的服务器？",
+        "lead": "完全免费。在 Linux 服务器的终端里粘贴这一行：",
+        "guide": "安装指南",
+        "apps": "下载应用",
+        "jump": "在自己的服务器上运行"
+      },
       "hero": {
         "eyebrow": "候补名单已开放",
         "title": "你的得力助手，带着一整支 AI 团队。",
@@ -2143,7 +2150,10 @@
       "stuckText": "把这段粘贴到“终端”中，然后再次打开应用：",
       "oldTitle": "macOS 11 或 12：版本 {{version}}",
       "oldText": "最新版本需要 macOS 13 或更高版本。这是最后一个能在 macOS 11 和 12 上打开的版本。",
-      "oldDownload": "下载 {{version}}"
+      "oldDownload": "下载 {{version}}",
+      "whyChecked": "<b>已由 Apple 签名并检查。</b>第一次打开时，Mac 会像对待任何下载内容一样询问一次：",
+      "open": "打开 DougBot 并点按“打开”。",
+      "openLong": "从“应用程序”中打开 DougBot。当 Mac 提示它是从互联网下载的，点按“打开”。"
     },
     "windows": {
       "why": "<b>应用还在测试阶段。</b>所以第一次打开时，Windows 会要求你确认：",
@@ -2181,8 +2191,9 @@
       "whyTitle": "为什么我的电脑要求确认？",
       "whyText": "DougBot 还在测试阶段：Mac 版本还没有经过 Apple 公证，Windows 安装程序也还没有 Microsoft 证书。没有这些，电脑在打开从网上下载的应用之前会询问一次。之后它会直接打开，并自动更新。测试阶段结束前，这一步会取消。",
       "openSource": "开源",
-      "onlyHere": "只在这里和项目的发布页发布",
-      "signedUpdates": "签名更新"
+      "onlyHere": "仅在此发布",
+      "signedUpdates": "签名更新",
+      "whyTextChecked": "Mac 版应用已由 Apple 签名并公证：Mac 只会请你确认是否打开下载的内容。DougBot 处于测试阶段，Windows 安装程序还没有 Microsoft 证书，因此 Windows 会请你确认一次。之后即可直接打开并自动更新。"
     },
     "scene": {
       "finder": "访达",
@@ -2228,7 +2239,11 @@
       "runAnyway": "仍要运行",
       "activities": "活动",
       "readingLists": "正在读取软件包列表... 完成",
-      "settingUp": "正在设置 dougbot ({{version}}) ..."
+      "settingUp": "正在设置 dougbot ({{version}}) ...",
+      "openTitle": "要打开“{{app}}”吗？",
+      "openText": "此应用从互联网下载。Apple 已检查，未发现恶意软件。",
+      "open": "打开",
+      "cancel": "取消"
     }
   },
   "appIcon": {
@@ -2764,7 +2779,7 @@
     "private": "扫描此二维码的人会以你的身份登录。",
     "failed": "无法生成二维码。",
     "localOnly": "这台服务器只能在运行它的电脑上打开，所以你的手机无法访问它。",
-    "localOnlyHow": "在那台电脑的 DougBot 应用中，打开偏好设置 › 服务器里的“从你的手机和队友那里访问”，然后回到这里。",
+    "localOnlyHow": "安装在服务器上？请再次运行安装程序，选择 Tailscale 或域名。在 DougBot 应用内运行？请在“偏好设置 › 服务器”中开启手机和团队访问。然后回到这里。",
     "localOnlyHere": "打开“从你的手机和队友那里访问”，然后回到这里。"
   },
   "team": {
@@ -16964,6 +16979,7 @@
       "alwaysUnavailable": "这个请求不能永久批准，只能批准这一次。"
     },
     "mail": {
+      "relayUnreachable": "DougBot 的连接器服务没有响应，暂时无法连接此应用。请几分钟后重试。",
       "addressMismatch": "该 Google 账号的地址与此邮箱不一致，请使用正确的账号登录。",
       "googleDisabled": "这里尚未配置直接连接 Gmail。",
       "googleScopeMissing": "请先重新连接 Google Workspace，并允许访问 Gmail。",

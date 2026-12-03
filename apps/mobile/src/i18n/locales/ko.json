@@ -50,6 +50,7 @@
       "unreachableTailscale": "{{host}}에 연결할 수 없어요. Tailscale에 있는 서버예요. Tailscale 앱을 열고 연결한 뒤 다시 시도하세요. 이미 연결돼 있나요? 서버 컴퓨터가 잠자기 상태이거나 앱이 닫혀 있을 수 있어요.",
       "certificate": "{{host}}의 인증서가 유효하지 않아요. 서버 관리자에게 문의해 주세요.",
       "notAgentes": "{{host}}은(는) agentes.chat 서버가 아니에요. 주소를 확인해 주세요.",
+      "needsHttps": "{{host}}에는 HTTPS가 없고 휴대폰 앱에는 HTTPS가 필요합니다. 서버에서 설치 프로그램을 다시 실행하고 Tailscale 또는 도메인을 선택하세요.",
       "serverTooOld": "{{host}}을(를) 이 앱에서 쓰려면 서버 업데이트가 필요해요.",
       "appTooOld": "{{host}}을(를) 쓰려면 DougBot 앱을 업데이트해 주세요.",
       "down": {
@@ -70,6 +71,7 @@
       "checking": "서버를 확인하는 중…",
       "notALink": "agentes.chat 서버의 링크가 아니에요.",
       "tokenFailed": "코드가 만료되었거나 이미 사용되었어요. 이메일로 로그인하거나 컴퓨터에서 새 코드를 띄워 주세요.",
+      "tokenFailedStill": "코드가 만료되었거나 이미 사용되었습니다. 로그인 상태는 그대로입니다. 컴퓨터에서 새 코드를 표시하세요.",
       "signInSlow": "로그인이 평소보다 오래 걸리고 있어요. 이메일로 로그인하거나 컴퓨터에서 새 코드를 띄워 주세요."
     },
     "scan": {

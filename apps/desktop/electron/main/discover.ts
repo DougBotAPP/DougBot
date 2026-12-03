@@ -1,8 +1,8 @@
 /**
  * "Found" on Connect: where a DougBot server may be. This computer first (a server installed from the terminal
  * writes `~/.agentes/server.json`; the usual ports otherwise), then the person's Tailscale network when its
- * command-line tool answers: the setup's default name, `agentes.<the tailnet>`, and online devices whose name starts
- * with "agentes". Only addresses: the welcome window asks each one whether it is a server. No scan of the local
+ * command-line tool answers: the setup's default name, `dougbot.<the tailnet>` (and the older `agentes.<the tailnet>`), and online devices whose name starts
+ * with "dougbot" or "agentes". Only addresses: the welcome window asks each one whether it is a server. No scan of the local
  * network: servers listen on their own machine, and plain http across it is refused.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -44,7 +44,10 @@ export function here(home: string): string[] {
   return out;
 }
 
-/** The tailnet, from `tailscale status --json`: `agentes.<suffix>`, then online peers named agentes…. */
+/** The names a server's machine goes by on a tailnet: the installer's `dougbot`, and `agentes` from the older installs. */
+const TAILNET_NAMES = ["dougbot", "agentes"];
+
+/** The tailnet, from `tailscale status --json`: `dougbot.<suffix>` then `agentes.<suffix>`, then online peers named dougbot… or agentes…. */
 export function tailnetServers(status: Record<string, unknown>): string[] {
   const current = status.CurrentTailnet;
   const raw =
@@ -52,12 +55,14 @@ export function tailnetServers(status: Record<string, unknown>): string[] {
     (isRecord(current) && typeof current.MagicDNSSuffix === "string" ? current.MagicDNSSuffix : "");
   const suffix = raw.replace(/^\.+|\.+$/g, "");
   const out: string[] = [];
-  if (suffix) out.push(`https://agentes.${suffix}`);
+  if (suffix) for (const name of TAILNET_NAMES) out.push(`https://${name}.${suffix}`);
   if (isRecord(status.Peer)) {
     let taken = 0;
     for (const peer of Object.values(status.Peer)) {
       if (!isRecord(peer) || peer.Online !== true) continue;
-      if (typeof peer.HostName !== "string" || !peer.HostName.toLowerCase().startsWith("agentes")) continue;
+      if (typeof peer.HostName !== "string") continue;
+      const host = peer.HostName.toLowerCase();
+      if (!TAILNET_NAMES.some((name) => host.startsWith(name))) continue;
       if (taken >= MAX_PEERS) break;
       taken += 1;
       if (typeof peer.DNSName === "string") out.push(`https://${peer.DNSName.replace(/\.+$/, "")}`);

@@ -63,6 +63,14 @@ export interface ComposioRelayClientOptions {
   now?: () => number;
 }
 
+/** DougBot's connector relay gave no answer (down, or this server can't get out to it): said as such, never a 500. */
+export class ComposioRelayUnreachableError extends MailError {
+  constructor(cause: unknown) {
+    super(`could not reach DougBot's connector relay: ${String(cause)}`, true);
+    this.name = "ComposioRelayUnreachableError";
+  }
+}
+
 /**
  * A `ComposioClient` that goes through the relay. Registers lazily (`POST {url}/instances`). A 401 means the relay no
  * longer knows this installation: it registers again once and retries once. A refusal reads as the error the direct
@@ -93,7 +101,7 @@ export function createComposioRelayClient(options: ComposioRelayClientOptions): 
           signal: AbortSignal.timeout(timeoutMs),
         });
       } catch (error) {
-        throw new MailError(`could not reach DougBot's connector relay: ${String(error)}`, true);
+        throw new ComposioRelayUnreachableError(error);
       }
       const payload = (await res.json().catch(() => ({}))) as RelayErrorBody & Partial<ComposioRelayIdentity>;
       if (!res.ok) throw failure(res.status, payload);
@@ -142,7 +150,7 @@ export function createComposioRelayClient(options: ComposioRelayClientOptions): 
           signal: AbortSignal.timeout(timeoutMs),
         });
       } catch (error) {
-        throw new MailError(`could not reach DougBot's connector relay: ${String(error)}`, true);
+        throw new ComposioRelayUnreachableError(error);
       }
       const payload = (await res.json().catch(() => ({}))) as RelayErrorBody & T;
       if (res.ok) return payload;

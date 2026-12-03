@@ -798,6 +798,13 @@
         "join": "Daftar tunggu",
         "signIn": "Masuk"
       },
+      "self": {
+        "title": "Lebih suka server sendiri?",
+        "lead": "Gratis. Di server Linux, tempel ini di terminal:",
+        "guide": "Panduan pemasangan",
+        "apps": "Unduh aplikasi",
+        "jump": "Jalankan di servermu sendiri"
+      },
       "hero": {
         "eyebrow": "Daftar tunggu dibuka",
         "title": "Tangan kananmu, dengan satu tim AI lengkap.",
@@ -2143,7 +2150,10 @@
       "stuckText": "Tempel ini di Terminal lalu buka aplikasinya lagi:",
       "oldTitle": "macOS 11 atau 12: versi {{version}}",
       "oldText": "Versi terbaru membutuhkan macOS 13 atau lebih baru. Ini versi terakhir yang bisa dibuka di macOS 11 dan 12.",
-      "oldDownload": "Unduh {{version}}"
+      "oldDownload": "Unduh {{version}}",
+      "whyChecked": "<b>Ditandatangani dan diperiksa oleh Apple.</b> Pertama kali, Mac-mu mengajukan pertanyaan biasa untuk unduhan:",
+      "open": "Buka DougBot lalu klik Buka.",
+      "openLong": "Buka DougBot dari Aplikasi. Saat Mac-mu memberi tahu bahwa ini diunduh dari internet, klik Buka."
     },
     "windows": {
       "why": "<b>Aplikasinya masih beta.</b> Jadi pada kali pertama, Windows meminta konfirmasi:",
@@ -2181,8 +2191,9 @@
       "whyTitle": "Kenapa komputerku meminta konfirmasi?",
       "whyText": "DougBot masih beta: versi Mac belum dinotarisasi oleh Apple, dan penginstal Windows belum membawa sertifikat Microsoft. Tanpa keduanya, komputermu bertanya sekali sebelum membuka aplikasi yang diunduh dari internet. Setelah itu, aplikasinya langsung terbuka dan memperbarui dirinya sendiri. Sebelum beta berakhir, langkah ini akan hilang.",
       "openSource": "Sumber terbuka",
-      "onlyHere": "Hanya diterbitkan di sini dan di rilis proyek",
-      "signedUpdates": "Pembaruan bertanda tangan"
+      "onlyHere": "Hanya diterbitkan di sini",
+      "signedUpdates": "Pembaruan bertanda tangan",
+      "whyTextChecked": "Aplikasi Mac ditandatangani dan dinotarisasi oleh Apple: Mac-mu hanya meminta konfirmasi untuk membuka unduhan. DougBot masih beta dan penginstal Windows belum punya sertifikat Microsoft, jadi Windows meminta konfirmasi sekali. Setelah itu aplikasi langsung terbuka dan memperbarui dirinya sendiri."
     },
     "scene": {
       "finder": "Finder",
@@ -2228,7 +2239,11 @@
       "runAnyway": "Tetap jalankan",
       "activities": "Aktivitas",
       "readingLists": "Membaca daftar paket... Selesai",
-      "settingUp": "Menyiapkan dougbot ({{version}}) ..."
+      "settingUp": "Menyiapkan dougbot ({{version}}) ...",
+      "openTitle": "Buka “{{app}}”?",
+      "openText": "Diunduh dari internet. Apple memeriksanya dari perangkat lunak berbahaya dan tidak menemukannya.",
+      "open": "Buka",
+      "cancel": "Batalkan"
     }
   },
   "appIcon": {
@@ -2764,7 +2779,7 @@
     "private": "Siapa pun yang memindai kode ini akan masuk sebagai kamu.",
     "failed": "Kode tidak bisa dibuat.",
     "localOnly": "Server ini hanya terbuka di komputer tempat ia berjalan, jadi ponselmu tidak bisa menjangkaunya.",
-    "localOnlyHow": "Di aplikasi DougBot pada komputer itu, nyalakan Akses dari ponselmu dan rekan tim di Preferensi › Server. Lalu kembali ke sini.",
+    "localOnlyHow": "Dipasang di server? Jalankan lagi penginstal dan pilih Tailscale atau domain. Berjalan di dalam aplikasi DougBot? Aktifkan akses dari ponsel dan tim di Preferensi › Server. Lalu kembali ke sini.",
     "localOnlyHere": "Nyalakan Akses dari ponselmu dan rekan tim. Lalu kembali ke sini."
   },
   "team": {
@@ -16948,6 +16963,7 @@
       "alwaysUnavailable": "Permintaan ini tidak bisa disetujui untuk seterusnya. Setujui yang ini saja."
     },
     "mail": {
+      "relayUnreachable": "Layanan konektor DougBot tidak menjawab, jadi aplikasi ini belum bisa dihubungkan. Coba lagi beberapa menit lagi.",
       "addressMismatch": "Akun Google itu memiliki alamat yang berbeda dari kotak surat ini. Masuk dengan akun yang benar.",
       "googleDisabled": "Menghubungkan Gmail secara langsung belum diatur di sini.",
       "googleScopeMissing": "Hubungkan ulang Google Workspace dan izinkan akses ke Gmail terlebih dahulu.",
