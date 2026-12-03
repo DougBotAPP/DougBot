@@ -17,7 +17,7 @@ afterEach(async () => {
 
 const isRoutine = (req: ModelRequest) => (req.tools ?? []).some((t) => t.name === "hand_off");
 const seen = (req: ModelRequest) => JSON.stringify(req.messages);
-const PROMPT = "Todos os dias às 9h America/Sao_Paulo, nesta DM privada com Gabriel, cobre os documentos da Espanha.";
+const PROMPT = "Todos os dias às 9h America/Sao_Paulo, nesta DM privada com Ana, cobre as notas do mês.";
 
 describe("a routine named from its instructions", () => {
   test("is cut at its last whole word with …, never mid-name", () => {
@@ -76,7 +76,7 @@ describe("hand_off's report", () => {
       },
     });
     const routine = await channelRoutine(f, {
-      name: "Documentos da Espanha",
+      name: "Documentos do mês",
       prompt: "Cobre os documentos.",
       target: { type: "dm" },
       trigger: { type: "schedule", phrase: "0 9 * * *" },
