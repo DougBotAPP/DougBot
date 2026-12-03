@@ -4,6 +4,7 @@ import { cx } from "../cx";
 import type { AgentColor } from "./AgentLook";
 import { reduced, token } from "./canvas-kit";
 import { useLocked } from "./Field";
+import { useHeldStep } from "./held-step";
 
 export interface EffortStep<V extends string> {
   value: V;
@@ -85,7 +86,9 @@ export function EffortPixels<V extends string>({
 }: {
   /** Null: nothing chosen yet, the ramp stays empty. */
   value: V | null;
-  onValueChange: (value: V) => void;
+  /** A promise it returns is the save (the fresh `value` read back included): the ramp holds its level until it ends. */
+  // biome-ignore lint/suspicious/noConfusingVoidType: a handler that saves nothing returns nothing
+  onValueChange: (value: V) => void | Promise<unknown>;
   steps: EffortStep<V>[];
   label: string;
   /** What a step means (null: nothing chosen), on the label's line; follows the finger while dragging. */
@@ -100,7 +103,8 @@ export function EffortPixels<V extends string>({
   const disabled = off || locked;
   const canvas = useRef<HTMLCanvasElement>(null);
   const n = steps.length;
-  const index = steps.findIndex((s) => s.value === value);
+  const { held, choose } = useHeldStep(value, steps, onValueChange);
+  const index = held ?? steps.findIndex((s) => s.value === value);
   // While dragging: how far the fill reaches, in steps.
   const [drag, setDrag] = useState<number | null>(null);
   const shown = drag === null ? index : Math.min(n - 1, Math.max(0, Math.ceil(drag) - 1));
@@ -143,10 +147,6 @@ export function EffortPixels<V extends string>({
     if (!r?.width) return null;
     return Math.min(n, Math.max(0.3, ((x - r.left) / r.width) * n));
   };
-  const step = (by: number) => {
-    const next = steps[Math.min(n - 1, Math.max(0, index + by))];
-    if (next && next.value !== value) onValueChange(next.value);
-  };
   const current = steps[shown];
   return (
     <div
@@ -163,7 +163,7 @@ export function EffortPixels<V extends string>({
         const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
         if (!by || disabled) return;
         e.preventDefault();
-        step(by);
+        choose(index + by);
       }}
     >
       <span className="ac-effort__head">
@@ -183,9 +183,8 @@ export function EffortPixels<V extends string>({
         }}
         onPointerUp={() => {
           if (drag === null) return;
-          const next = steps[shown];
           setDrag(null);
-          if (next && next.value !== value) onValueChange(next.value);
+          choose(shown);
         }}
         onPointerCancel={() => setDrag(null)}
       />
@@ -201,7 +200,7 @@ export function EffortPixels<V extends string>({
             tabIndex={-1}
             disabled={disabled}
             data-on={i === shown || undefined}
-            onClick={() => s.value !== value && onValueChange(s.value)}
+            onClick={() => choose(i)}
           >
             {s.label}
           </button>

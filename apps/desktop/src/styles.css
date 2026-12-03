@@ -150,7 +150,7 @@ p {
 .dk-logo {
   width: 32px;
   height: 32px;
-  border-radius: 10px 10px 10px 3px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
   flex: none;
@@ -165,7 +165,7 @@ p {
 .dk-logo--lg {
   width: 48px;
   height: 48px;
-  border-radius: 14px 14px 14px 4px;
+  border-radius: 14px;
 }
 /*
  * Tailscale's icon in its own colors: its black file on light, its white file on dark (`ServerTile`). In its 48 px
@@ -186,7 +186,7 @@ p {
   place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: 6px 6px 6px 2px;
+  border-radius: 6px;
   font-weight: 700;
   font-size: 10.5px;
   letter-spacing: -0.02em;
@@ -197,13 +197,13 @@ p {
   width: 16px;
   height: 16px;
   font-size: 9px;
-  border-radius: 5px 5px 5px 2px;
+  border-radius: 5px;
 }
 .dk-org[data-size="lg"] {
   width: 30px;
   height: 30px;
   font-size: 13px;
-  border-radius: 9px 9px 9px 3px;
+  border-radius: 9px;
 }
 .dk-org--logo {
   display: inline-block;
@@ -951,7 +951,7 @@ body[data-window="popover"] {
   flex: none;
   width: 24px;
   height: 24px;
-  border-radius: 8px 8px 8px 3px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
   font-family: var(--font-dot);
@@ -995,7 +995,7 @@ body[data-window="popover"] {
   height: 132px;
   margin-bottom: 18px;
   overflow: hidden;
-  border-radius: 16px 16px 16px 4px;
+  border-radius: 16px;
   display: grid;
   place-items: center;
 }

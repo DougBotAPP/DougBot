@@ -11,11 +11,20 @@ import {
   effortOf,
   effortTextOf,
   isAdvancedDefault,
+  modelSetsEffort,
   viewSpeedFits,
 } from "../src/lib/brain-advanced";
 import { autoContextLine } from "../src/lib/context-limits";
 
 describe("the engine an agent thinks with", () => {
+  test("a Gemini whose name says its effort has no effort bar", () => {
+    expect(modelSetsEffort("antigravity", "gemini-4-argon-high")).toBe(true);
+    expect(modelSetsEffort("antigravity", "gemini-4-hydrogen-xhigh")).toBe(true);
+    expect(modelSetsEffort("antigravity", "gemini-4-argon")).toBe(false);
+    expect(modelSetsEffort("claude_code", "x-high")).toBe(false);
+    expect(modelSetsEffort("antigravity", null)).toBe(false);
+  });
+
   test("agents.brain maps to its engine; the API and anything unknown is the agent itself", () => {
     expect(engineOfBrain("claude_code")).toBe("claude_code");
     expect(engineOfBrain("codex")).toBe("codex");

@@ -103,7 +103,11 @@ function RolesLoading({ page }: { page: boolean }) {
   if (page) return <LoadingList count={4} trailing />;
   return (
     <div className="roles">
-      <PageHeader level={2} title={t("settings.section.roles")} meta={t("settings.sectionText.roles")} />
+      <PageHeader
+        level={2}
+        title={<span className="settings__tabtitle">{t("settings.section.roles")}</span>}
+        meta={t("settings.sectionText.roles")}
+      />
       <div className="ac-groups">
         <section className="section section--tight">
           <GroupHeading title={t("rolesPage.base")} />
@@ -464,7 +468,7 @@ function RoleList({ data, people, create }: { data: OrgRoles; people: Person[]; 
     <div className="roles">
       <PageHeader
         level={2}
-        title={t("settings.section.roles")}
+        title={<span className="settings__tabtitle">{t("settings.section.roles")}</span>}
         meta={t("settings.sectionText.roles")}
         actions={
           manages &&

@@ -47,11 +47,11 @@ const main = () => document.querySelector<HTMLElement>(".page") as HTMLElement;
 describe("Portal where the workspace has no approval portal (ADR 9001 §18)", () => {
   test("the place stays, with no dot, and opens Em breve: its title, the Doug, one line, nothing to press", async () => {
     await go("portal", false);
-    expect(portalPlace()?.textContent).toContain("Portal");
+    expect(portalPlace()?.textContent).toContain("Gestão");
     expect(portalPlace()?.querySelector(".places__dot, .places__count")).toBeNull();
-    expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("Portal");
+    expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("Gestão de projetos");
     const card = screen().getByRole("region", {
-      name: "Aqui você vai aprovar posts e vídeos com seus clientes, por um link só deles.",
+      name: "Aqui você vai organizar o trabalho de cada cliente e projeto: cronograma, tarefas e materiais.",
     });
     expect(within(card).getByText("Em breve")).toBeTruthy();
     expect(card.querySelector(".db-mark, svg, img")).not.toBeNull();

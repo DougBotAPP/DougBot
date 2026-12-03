@@ -2881,3 +2881,128 @@ html:not([data-pointer]) .portal-head-who:focus-visible {
     min-width: 44px;
   }
 }
+/* A post's two ways out at its foot, "Request and history" and "Open at the portal", 16 apart, wrapping whole. */
+.portal-card__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+button.portal-card__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* A post's request and history (PostHistoryDialog): each version, newest first, its events and the client's points. */
+.portal-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.portal-history__version {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.portal-history__heading {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.portal-history__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.portal-history__event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-3);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink);
+}
+.portal-history__by,
+.portal-history__when,
+.portal-history__quiet {
+  color: var(--ink2);
+}
+.portal-history__when {
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.portal-history__quiet {
+  margin: 0;
+  font-size: 13px;
+}
+.portal-history__note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--sunken);
+}
+.portal-history__what {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.portal-history__text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.portal-history__event > .portal-history__text {
+  flex-basis: 100%;
+  color: var(--ink2);
+}
+.portal-history__audio {
+  width: 100%;
+  height: var(--control-h-md);
+}
+.portal-history__files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.portal-history__print {
+  display: block;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.portal-history__print > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.portal-history__links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.portal-history__links a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}

@@ -8,6 +8,7 @@ import {
   eq,
   inArray,
   isNull,
+  ne,
   or,
   rowsOf,
   type SQL,
@@ -20,6 +21,7 @@ import { audienceError, canTalkTo, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { runAuthorityById, runPerson } from "./authority";
 import { requireChannelAccess } from "./channels";
+import { startOrJoinRun } from "./dispatch";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import {
   publishChannelEvent,
@@ -42,7 +44,7 @@ import {
 } from "./issue-assignees";
 import { boardColumns, columnForMove, columnOf, topRank } from "./issue-columns";
 import { type IssueProjectRef, projectForTask, projectsById } from "./issue-projects";
-import type { IssueWorkMeta } from "./issue-work";
+import { type IssueWorkMeta, issueStartLine } from "./issue-work";
 import { fileIdsOf, getMessage, insertMessage, type MessageView, messageView, postPersonMessage } from "./messages";
 import { enqueueRunJob } from "./mission-runs";
 import { notifyIssueChanged } from "./notification-producers";
@@ -55,8 +57,10 @@ import {
   isFinalDeliverableFilename,
   type PortalTaskSyncReason,
 } from "./portal-task-sync";
+import { personLocale } from "./requester";
 import { queueTaskCheck, queueTaskEnd, tellTaskEnd } from "./right-hand-follow";
 import { fireRoutineEvent } from "./routines";
+import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { agentSearchChannels, enqueueIndex, isRightHandAgent, registerDocumentBuilder } from "./search";
 import { AUDIENCE_MAX, type Audience, admitTaskAgents, fileConversationReaderSql, taskSeenSql } from "./task-access";
 import {
@@ -1995,10 +1999,16 @@ export async function issueFromMessage(
   return { ...created, created: true };
 }
 
+/** `startOrJoinRun`'s answer as `enqueueRunJob`'s: a new run, the run it joined, or neither (parked in the agent's queue). */
+const queuedStart = (out: Awaited<ReturnType<typeof startOrJoinRun>>) => ({
+  run: out && "created" in out ? out.created : null,
+  steered: out && "joined" in out ? out.joined : null,
+});
+
 /**
  * "Ask Ada to implement": puts the agent first among the task's assignees and starts its work in the task's own conversation (ADR 0145), where
  * everyone who sees the task follows it and talks to it, on a short line from the person ("Please implement issue
- * #N", `meta.issueWorkStart`). The instructions never show in the chat: the run's context builds them from the
+ * #N", in their language, `meta.issueWorkStart`). The instructions never show in the chat: the run's context builds them from the
  * issue (`issueWorkBrief`). Criteria, PR and status stay on the issue. An issue made from a channel message gets one
  * discreet line there (`meta.issueTaken`); nothing else is posted in channels.
  */
@@ -2013,6 +2023,11 @@ export async function askAgentToImplement(
    * person's name, and is a `note` row of that run, so what comes of it goes back to their DM (`reportHandOffs`).
    */
   by?: { agentId: string; runId: string; hop: number },
+  /**
+   * The task waits its turn when the agent is at its limit of work at once (`agents.task_limit`), as a mention does,
+   * instead of starting beside it: a portal card's (docs/adr/doug-0104-portal-agent-queue.md).
+   */
+  options: { queue?: boolean } = {},
 ): Promise<IssueView> {
   const { db } = deps;
   if (!deps.pubsub) throw new Error("askAgentToImplement needs pub/sub");
@@ -2035,6 +2050,8 @@ export async function askAgentToImplement(
   await admitTaskAgents(db, orgId, conversation.channelId, { ids: [agentId] });
   const card: IssueWorkMeta = { issueId: issue.id, number: issue.number, title: issue.title, agentId };
   const author: WorkActor = by ? { type: "agent", id: by.agentId } : { type: "person", id: userId };
+  // The line is written in the language of the person it is for (`meta.bodyCode` words it again for each reader).
+  const startLine = issueStartLine(await personLocale(db, userId), issue.number);
   const { start, runId } = await db.transaction(async (tx) => {
     const consultationId = Bun.randomUUIDv7();
     // What starts the run, in the conversation: short and human (shown in the person's language).
@@ -2043,7 +2060,7 @@ export async function askAgentToImplement(
       channelId: conversation.channelId,
       threadId: conversation.rootId,
       author: by ? { type: "agent", agentId: by.agentId, runId: by.runId, hop: by.hop } : { type: "person", userId },
-      body: `Please implement issue #${issue.number}.`,
+      body: startLine,
       meta: {
         issueId: issue.id,
         issueWorkStart: true,
@@ -2052,7 +2069,9 @@ export async function askAgentToImplement(
         ...(by ? { agentNote: { runId: by.runId }, consultation: { id: consultationId } } : {}),
       },
     });
-    const { run, steered } = await enqueueRunJob(tx, start, agentId);
+    const { run, steered } = options.queue
+      ? queuedStart(await startOrJoinRun(tx, start, agentId, "mention"))
+      : await enqueueRunJob(tx, start, agentId);
     const targetRunId = run?.id ?? steered;
     if (by) {
       await tx.insert(agentConsultations).values({
@@ -2195,6 +2214,50 @@ export async function linkRunToIssue(
 
 const OPEN_TASKS_SHOWN = 5;
 
+/** What a run reads under the tasks another session of it is already on (docs/adr/doug-0107-portal-task-starts-producing.md). */
+const SESSION_ELSEWHERE =
+  "A session of yours is already on the tasks marked so and will deliver them there: don't start one of them again and don't touch its files from here. If what you were asked here is about one of them, tell the person it is on, and that what they write in the task's own conversation reaches that session at once.";
+
+/**
+ * The tasks, of those given, that another live session of the agent works on from a conversation other than
+ * `channelId`: `own` when that is the task's own conversation, `other` for any other. A run working on a task is linked to
+ * it (`agent_runs.issue_id`, `startedWork`, `linkRun`).
+ */
+async function sessionsElsewhere(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  channelId: string,
+  tasks: { id: string; conversationChannelId: string | null }[],
+) {
+  const out = new Map<string, "own" | "other">();
+  if (tasks.length === 0) return out;
+  const runs = await db
+    .select({ issueId: agentRuns.issueId, channelId: agentRuns.channelId })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.orgId, orgId),
+        eq(agentRuns.agentId, agentId),
+        eq(agentRuns.background, false),
+        inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
+        inArray(
+          agentRuns.issueId,
+          tasks.map((t) => t.id),
+        ),
+        ne(agentRuns.channelId, channelId),
+      ),
+    );
+  for (const run of runs) {
+    const task = tasks.find((t) => t.id === run.issueId);
+    if (!task) continue;
+    // One session in the task's own conversation is the one that will deliver: it wins over any other.
+    if (run.channelId === task.conversationChannelId) out.set(task.id, "own");
+    else if (!out.has(task.id)) out.set(task.id, "other");
+  }
+  return out;
+}
+
 /**
  * A run's reminder of the agent's open tasks: issues assigned to it, not done or canceled, that it can see
  * from the run's channel, newest activity first. `updates`: it has the tools to keep them updated. Null when
@@ -2225,11 +2288,13 @@ export async function openTasksBrief(
   const readByStatuses = (statuses: readonly IssueStatus[]) =>
     db
       .select({
+        id: issues.id,
         number: issues.number,
         title: issues.title,
         status: issues.status,
         criteria: issues.criteria,
         project: issueProjects.name,
+        conversationChannelId: issues.conversationChannelId,
       })
       .from(issues)
       // Its own row of each task: the agent's place in that task's queue (ADR doug-0022).
@@ -2244,22 +2309,35 @@ export async function openTasksBrief(
       .limit(OPEN_TASKS_SHOWN);
   const [rows, reviewing] = await Promise.all([readByStatuses(CREATION_ISSUE_STATUSES), readByStatuses(["in_review"])]);
   if (rows.length === 0 && reviewing.length === 0) return null;
+  // Another session of the agent already on a task, in a conversation other than this one (an agent put on a portal
+  // card works in the card's own conversation while its person writes to it in a channel).
+  const live = await sessionsElsewhere(db, orgId, agentId, channelId, [...rows, ...reviewing]);
   const formatRow = (r: (typeof rows)[number]) => {
     const done = r.criteria.filter((c) => c.done).length;
+    const where = live.get(r.id);
     const facts = [
       r.status,
       ...(r.project ? [`project ${r.project}`] : []),
       ...(r.criteria.length ? [`criteria ${done}/${r.criteria.length}`] : []),
+      ...(where ? [`a session of yours is on it now, in ${where === "own" ? "its own" : "another"} conversation`] : []),
     ];
     return `- #${r.number} ${r.title} (${facts.join(", ")})`;
   };
   const sections: string[] = [];
+  let noted = false;
+  /** The note after a list that has a task a session of the agent is already on, said once. */
+  const liveNote = (list: typeof rows) => {
+    if (noted || !list.some((r) => live.has(r.id))) return [];
+    noted = true;
+    return [SESSION_ELSEWHERE];
+  };
   if (rows.length > 0) {
     sections.push(
       [
         "# Your open tasks",
         "Issues assigned to you, in the order the team wants them done (take the first one first, unless told otherwise):",
         ...rows.map(formatRow),
+        ...liveNote(rows),
         ...(updates
           ? [
               `When what you're doing belongs to one of them, keep that task updated as you go: a short progress comment (\`comment_issue\`) and each criterion as you meet it (\`update_issue\`); its status moves on its own. Portal, review, and final-file transitions also move statuses automatically (do not override them by hand unless asked). That also ties your run to it, so ${personal ? "the person" : "the team"} sees you working on it.`,
@@ -2274,6 +2352,7 @@ export async function openTasksBrief(
         "# Already in review (not to-do)",
         "These tasks are already made and waiting in internal review or client approval — do not count them as work to create today unless changes are requested:",
         ...reviewing.map(formatRow),
+        ...liveNote(reviewing),
       ].join("\n"),
     );
   }

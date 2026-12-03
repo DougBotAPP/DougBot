@@ -5,6 +5,7 @@ import {
   AGENT_CONDUCT_POLICY,
   buildRunContext,
   CONDUCT_POLICY_MAX_CHARS,
+  FOLLOW_THROUGH,
   postPersonMessage,
   RIGHT_HAND_RESOLVE,
   RIGHT_HAND_RESOLVE_MAX_CHARS,
@@ -48,6 +49,7 @@ test("the rules every agent reads stay within their budget", async () => {
   });
   const rules = ctx.system[0]?.text ?? "";
   expect(rules.startsWith("# Conduct")).toBe(true);
+  expect(rules).toContain(FOLLOW_THROUGH);
   expect(rules.length).toBeLessThanOrEqual(SYSTEM_RULES_MAX_CHARS);
   expect(systemText(ctx.system).length).toBeLessThan(15_000);
 });

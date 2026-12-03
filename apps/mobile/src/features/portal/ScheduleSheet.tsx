@@ -1,6 +1,16 @@
 import type { PortalItem } from "@dougbot/client";
 import { useSchedulePortalItem } from "@dougbot/client";
-import { portalAhead, portalErrorText, portalSendDate, portalWhen } from "@dougbot/client/lib/portal";
+import {
+  PORTAL_ZONE,
+  portalAhead,
+  portalErrorText,
+  portalSendDate,
+  portalSendIn,
+  portalWhen,
+  zoneInstant,
+  zoneToday,
+} from "@dougbot/client/lib/portal";
+import { timezoneName } from "@dougbot/client/lib/routines";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -11,6 +21,7 @@ import { SheetTitle } from "../shared/PromptForm";
 import { successHaptic, Tile } from "../shared/parts";
 import { usePortalWords } from "./hooks";
 import { SCHEDULE_STEP, scheduleDays, scheduleStart, stepClock } from "./model";
+import { ScheduleZone, useScheduleZone } from "./ScheduleZone";
 
 /** The days the sheet offers: today and the next four weeks. */
 const DAYS = 28;
@@ -19,8 +30,9 @@ const DAYS = 28;
  * "Para agendar" (ADR 9001, addendum 2026-11-17) on the phone: the client's approved posts nobody released yet, each
  * saying "Publicação aprovada, toque para agendar"; a press picks its day and time and confirms, as the web's
  * `ScheduleDialog`. The day and time are the reminders' own picker (day chips, an hour and a minute stepper: no native
- * picker). A time that already passed can't be confirmed (by this device's clock; the portal, in its own zone, has the
- * last word, and its refusal shows here in its own words). Opened on one post (`start`), it goes straight to its form.
+ * picker), on the clock of the zone picked under them (`ScheduleZone`). A time that already passed in that zone can't
+ * be confirmed (the portal has the last word, and its refusal shows here in its own words). Opened on one post
+ * (`start`), it goes straight to its form.
  */
 export function ScheduleSheet({
   open,
@@ -98,15 +110,18 @@ function ScheduleForm({ item, onBack, onDone }: { item: PortalItem; onBack: (() 
   const orgId = useOrgId();
   const toast = useToast();
   const schedule = useSchedulePortalItem(orgId);
-  // The days are fixed while the sheet is open; "now" moves, so a time that was ahead may not be any more.
-  const first = useMemo(() => scheduleStart(item), [item]);
-  const days = useMemo(() => scheduleDays(new Date(), DAYS, first.day), [first.day]);
+  const kept = useScheduleZone(orgId, item.client);
+  const [zone, setZone] = useState(kept.zone);
+  // The days follow the zone's calendar; "now" moves, so a time that was ahead may not be any more.
+  const [first] = useState(() => scheduleStart(item, new Date(), kept.zone));
+  const days = useMemo(() => scheduleDays(zoneToday(new Date(), zone), DAYS, first.day), [first.day, zone]);
   const [day, setDay] = useState(first.day);
   const [time, setTime] = useState(first.time);
   const [error, setError] = useState<string | null>(null);
-  const ahead = portalAhead(day, time, new Date());
-  const at = portalSendDate(day, time);
-  const when = portalWhen(i18n.language, at) ?? at;
+  const ahead = portalAhead(day, time, new Date(), zone);
+  const at = portalSendIn(day, time, zone);
+  const picked = portalWhen(i18n.language, portalSendDate(day, time)) ?? portalSendDate(day, time);
+  const when = zone === PORTAL_ZONE ? picked : `${picked} (${timezoneName(zone, i18n.language)})`;
   const [hh, mm] = time.split(":");
   const dayLabel = (d: string, i: number) => {
     if (i === 0) return w.today;
@@ -117,12 +132,13 @@ function ScheduleForm({ item, onBack, onDone }: { item: PortalItem; onBack: (() 
       .replace(/\./g, "");
   };
   const submit = () => {
-    if (!ahead || schedule.isPending) return;
+    if (!ahead || !at || schedule.isPending) return;
     setError(null);
     schedule.mutate(
       { client: item.client, itemId: item.id, scheduledFor: at },
       {
         onSuccess: () => {
+          kept.remember(zone);
           successHaptic();
           toast({ title: w.scheduled(when), icon: "check" });
           onDone();
@@ -166,6 +182,17 @@ function ScheduleForm({ item, onBack, onDone }: { item: PortalItem; onBack: (() 
             />
           </View>
         </Card>
+        <ScheduleZone
+          value={zone}
+          onChange={(z) => {
+            setError(null);
+            setZone(z);
+            // A day the new zone's calendar no longer offers (its today came later) moves to its first.
+            const next = scheduleDays(zoneToday(new Date(), z), DAYS, first.day);
+            if (!next.includes(day)) setDay(next[0] ?? day);
+          }}
+          at={ahead ? zoneInstant(day, time, zone) : null}
+        />
       </Locked>
       <Text
         variant="small"
@@ -184,7 +211,7 @@ function ScheduleForm({ item, onBack, onDone }: { item: PortalItem; onBack: (() 
         icon="calendar"
         label={w.scheduleConfirm}
         loading={schedule.isPending}
-        disabled={!ahead}
+        disabled={!ahead || !at}
         onPress={submit}
       />
       {onBack ? <Button variant="ghost" wide label={w.back} disabled={schedule.isPending} onPress={onBack} /> : null}

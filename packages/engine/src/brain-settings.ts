@@ -1250,6 +1250,11 @@ export async function setAgentBrain(
         brainSpeed: speed,
         contextTokens,
         planForOthers,
+        // A person moved an agent off the lab path (another brain, account or model): it stays where they put it, as it
+        // was before the lab path, and the workspace's default leaves it be (docs/adr/doug-0109-cheap-models-lab-path.md).
+        ...(agent.labFrom && (brain !== "opencode" || account !== agent.brainAccountId || model !== agent.brainModel)
+          ? { labFrom: null, labOptout: true, cliSession: agent.labFrom.cliSession }
+          : {}),
         // Unused here, but the previous release still reads it while a deploy rolls out or after a rollback: a plan
         // that changes hands keeps it off there too, so that release never spends someone else's extra usage.
         // Goes with the column (ADR 0118's 2026-11-15 addendum).

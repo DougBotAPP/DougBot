@@ -28,6 +28,7 @@ import {
 } from "./issues";
 import { insertMessage, messageView, postPersonMessage } from "./messages";
 import { notifyMessage } from "./notification-producers";
+import { portalAgentWork, portalTaskWork, receivedLine } from "./portal-agent-work";
 import { type KeptPlace, keptPlaceOf, restoreVanishedCards } from "./portal-card-keep";
 import { lastManualStatusChangesAt } from "./portal-task-apply";
 import {
@@ -829,8 +830,11 @@ export async function portalTaskRefs(db: Database, orgId: string) {
 }
 
 /**
- * A person put an agent on a card: the agent starts on its task at once, as "ask an agent" on the task does. Returns
- * false when the card has no task or the agent isn't one the person may ask.
+ * A person put an agent on a card: the task reaches the agent at once, as "ask an agent" on the task does, and starts
+ * now or waits its turn in the agent's queue (docs/adr/doug-0104-portal-agent-queue.md). Once per card and agent:
+ * while the agent is on the task or it waits in line, saving the card again starts nothing. The agent then tells the
+ * person in their conversation that it got the task, and whether it is on it or where it is in line. Returns false
+ * when the card has no task, the agent already has it, or the agent isn't one the person may ask.
  */
 export async function startPortalAgent(
   deps: PortalTaskDeps,
@@ -841,8 +845,42 @@ export async function startPortalAgent(
 ) {
   const row = await portalTaskOf(deps.db, orgId, cardId);
   if (!row || !deps.pubsub) return false;
-  await askAgentToImplement({ db: deps.db, pubsub: deps.pubsub }, userId, orgId, row.id, agentId);
+  if ((await portalTaskWork(deps.db, orgId, row.id))?.agentId === agentId) return false;
+  await askAgentToImplement({ db: deps.db, pubsub: deps.pubsub }, userId, orgId, row.id, agentId, undefined, {
+    queue: true,
+  });
+  await tellReceived(deps, userId, orgId, row, agentId).catch((error) =>
+    deps.log?.warn("approval portal: the agent couldn't say it got the task", {
+      task: row.id,
+      error: error instanceof Error ? error.message : String(error),
+    }),
+  );
   return true;
+}
+
+/** The agent's line to the person, in their conversation with it: it got the task, and it is on it or in line. */
+async function tellReceived(
+  deps: PortalTaskDeps,
+  userId: string,
+  orgId: string,
+  task: { id: string; number: number; title: string },
+  agentId: string,
+) {
+  const pubsub = deps.pubsub;
+  if (!pubsub) return;
+  const [person] = await deps.db.select({ locale: users.locale }).from(users).where(eq(users.id, userId));
+  const work = await portalTaskWork(deps.db, orgId, task.id);
+  const dm = await openPersonAgentDm(deps.db, orgId, userId, agentId);
+  const message = await insertMessage(deps.db, {
+    orgId,
+    channelId: dm.id,
+    // Written by code as the agent, outside any run: it wakes nobody.
+    author: { type: "agent", agentId, runId: null, hop: 0, stretchId: null },
+    body: receivedLine(person?.locale, task, work),
+    meta: { issueId: task.id, portalReceived: { state: work?.state ?? "working", place: work?.place ?? null } },
+  });
+  await publishMessageCreated(pubsub, messageView(message));
+  await notifyMessage({ db: deps.db, pubsub }, orgId, message.id).catch(() => undefined);
 }
 
 /** A card deleted by someone: its task is canceled, never deleted (its conversation and history stay). */
@@ -856,14 +894,14 @@ type NoticeLocale = "pt-BR" | "en";
 const NOTICES: Record<NoticeLocale, Partial<Record<PortalColumn, (title: string) => string>>> = {
   "pt-BR": {
     approval: (t) => `"${t}" subiu para a aprovação do cliente.`,
-    adjusting: (t) => `O cliente pediu ajuste em "${t}". O pedido está no cartão do Portal.`,
+    adjusting: (t) => `O cliente pediu ajuste em "${t}". O pedido está no cartão da Gestão de projetos.`,
     approved: (t) => `O cliente aprovou "${t}". Já pode ser agendado.`,
     scheduled: (t) => `"${t}" está agendado.`,
     posted: (t) => `"${t}" foi publicado.`,
   },
   en: {
     approval: (t) => `"${t}" went up for the client's approval.`,
-    adjusting: (t) => `The client asked for a change on "${t}". The request is on the card in the Portal.`,
+    adjusting: (t) => `The client asked for a change on "${t}". The request is on the card in Gestão de projetos.`,
     approved: (t) => `The client approved "${t}". It can be scheduled now.`,
     scheduled: (t) => `"${t}" is scheduled.`,
     posted: (t) => `"${t}" is out.`,
@@ -887,7 +925,7 @@ const VERSION_NOTICES: Record<
   "pt-BR": {
     up: (t) => `A nova versão de "${t}" já está no portal, pronta para o cliente aprovar.`,
     more: (t) =>
-      `O cliente pediu mais um ajuste em "${t}", antes de a nova versão subir. O pedido está no cartão do Portal.`,
+      `O cliente pediu mais um ajuste em "${t}", antes de a nova versão subir. O pedido está no cartão da Gestão de projetos.`,
     yours: "Quando terminar, suba a nova versão direto no portal.",
     yoursHere: "Quando terminar, mande a nova versão aqui na tarefa, em Enviar vídeo: ela vai direto para o cliente.",
     at: (link) => `Abrir no portal: ${link}`,
@@ -895,7 +933,7 @@ const VERSION_NOTICES: Record<
   en: {
     up: (t) => `The new version of "${t}" is at the portal, ready for the client to approve.`,
     more: (t) =>
-      `The client asked for one more change on "${t}", before the new version went up. The request is on the card in the Portal.`,
+      `The client asked for one more change on "${t}", before the new version went up. The request is on the card in Gestão de projetos.`,
     yours: "When it is done, put the new version up at the portal itself.",
     yoursHere:
       "When it is done, send the new version here on the task, with Send video: it goes straight to the client.",
@@ -919,14 +957,14 @@ const UNOWNED: Record<
   { head: string; why: Record<"adjusting" | "today" | "late", string>; held: (name: string) => string }
 > = {
   "pt-BR": {
-    head: "Aviso automático do Portal: estes posts estão sem responsável. Passe cada um para quem deve fazer e me diga em uma linha com quem ficou.",
+    head: "Aviso automático da Gestão de projetos: estes posts estão sem responsável. Passe cada um para quem deve fazer e me diga em uma linha com quem ficou.",
     why: { adjusting: "o cliente pediu ajuste", today: "é para hoje", late: "era para ontem" },
-    held: (name) => `; no portal está com ${name}, que não está neste workspace`,
+    held: (name) => `; na Gestão está com ${name}, que não está neste workspace`,
   },
   en: {
-    head: "Automatic notice from the Portal: nobody has these posts. Hand each to whoever should make it and tell me in one line who has it.",
+    head: "Automatic notice from Gestão de projetos: nobody has these posts. Hand each to whoever should make it and tell me in one line who has it.",
     why: { adjusting: "the client asked for a change", today: "it is for today", late: "it was for yesterday" },
-    held: (name) => `; at the portal ${name} has it, who isn't in this workspace`,
+    held: (name) => `; in Gestão ${name} has it, who isn't in this workspace`,
   },
 };
 const localeOf = (locale: string | null | undefined): NoticeLocale =>
@@ -1131,6 +1169,8 @@ export async function watchPortalDates(deps: PortalTaskDeps, orgId: string, at =
   const locale = localeOf(who.locale);
   const unowned: Unowned[] = [];
   let said = 0;
+  // Who is at work on a post right now: the day of a post an agent is already making isn't news (below).
+  const working = await portalAgentWork(db, orgId);
   for (const { task, kind, key } of due) {
     try {
       // Marked first: a line that fails is skipped, never said twice.
@@ -1138,6 +1178,10 @@ export async function watchPortalDates(deps: PortalTaskDeps, orgId: string, at =
         .update(issues)
         .set({ source: sql`${issues.source} || ${JSON.stringify({ nudged: key })}::jsonb` })
         .where(eq(issues.id, task.id));
+      // "It is for today", said while an agent is already making the post, is only a line from the assistant in the middle
+      // of the agent's own conversation, read as the agent's first answer: its brief carries the day and people see it at
+      // work (docs/adr/doug-0107-portal-task-starts-producing.md). "It was for yesterday" is still said to everyone.
+      if (kind === "today" && task.assignee?.type === "agent" && working.get(task.id)?.state === "working") continue;
       const name = task.assignee?.type === "person" ? await mentionOf(db, orgId, task.assignee.id) : "";
       const line = `${name}${DATE_NOTICES[locale][kind](task.title)}`;
       const message = await commentIssue({ db, pubsub }, who.script, orgId, task.id, line);
@@ -1164,12 +1208,12 @@ export const PORTAL_ADJUST_STALL_MS = 2 * 60 * 60_000;
 
 const STALLED: Record<NoticeLocale, { head: string; held: (name: string) => string; nobody: string }> = {
   "pt-BR": {
-    head: "Aviso automático do Portal: o cliente pediu ajuste nestes posts há mais de 2 horas e a nova versão ainda não subiu. Veja o que travou com quem está com cada um, destrave e me diga em uma linha como ficou.",
+    head: "Aviso automático da Gestão de projetos: o cliente pediu ajuste nestes posts há mais de 2 horas e a nova versão ainda não subiu. Veja o que travou com quem está com cada um, destrave e me diga em uma linha como ficou.",
     held: (name) => `está com ${name}`,
     nobody: "sem responsável",
   },
   en: {
-    head: "Automatic notice from the Portal: the client asked for a change on these posts over 2 hours ago and the new version isn't up yet. See what is holding each with whoever has it, get it moving and tell me in one line how it stands.",
+    head: "Automatic notice from Gestão de projetos: the client asked for a change on these posts over 2 hours ago and the new version isn't up yet. See what is holding each with whoever has it, get it moving and tell me in one line how it stands.",
     held: (name) => `${name} has it`,
     nobody: "nobody has it",
   },

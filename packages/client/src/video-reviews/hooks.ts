@@ -80,6 +80,31 @@ export const useDecideVideoReview = (orgId: string, reviewId: string) =>
       reviewsOf(api).decide(orgId, reviewId, input),
   );
 
+/**
+ * Approves several reviews at once (Revisão › Selecionar): each as if it were opened and approved, one after the
+ * other so the server's cards and deliveries keep their order. Answers how many went through and how many did not.
+ */
+export function useApproveManyReviews(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (ids: readonly string[]) => {
+      let ok = 0;
+      let failed = 0;
+      for (const id of ids) {
+        try {
+          await reviewsOf(api).decide(orgId, id, { decision: "approve" });
+          ok += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      return { ok, failed };
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: reviewKeys.all(orgId) }),
+  });
+}
+
 /** A design version's editable page (a version never changes: read once). */
 export function useDesignSource(orgId: string, reviewId: string, version: number, enabled: boolean) {
   const api = useApi();

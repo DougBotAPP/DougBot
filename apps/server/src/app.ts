@@ -54,6 +54,7 @@ import { instinctRoutes } from "./routes/app/instinct";
 import { inviteRoutes } from "./routes/app/invites";
 import { issueRoutes } from "./routes/app/issues";
 import { jevRoutes } from "./routes/app/jev";
+import { jevRelayAppRoutes } from "./routes/app/jev-relay";
 import { kanbanRoutes } from "./routes/app/kanban";
 import { knowledgeRoutes } from "./routes/app/knowledge";
 import { legalRoutes } from "./routes/app/legal";
@@ -106,6 +107,7 @@ import { githubAppRoutes, registerGitHubAppWebhook } from "./routes/github-app";
 import { betterAuthGoogle, googleRelayRoutes } from "./routes/google-relay";
 import { registerHealth } from "./routes/health";
 import { registerInstance, registerServerLatest } from "./routes/instance";
+import { jevRelayRoutes } from "./routes/jev-relay";
 import { machineAppRoutes, registerMachinePublicRoutes } from "./routes/machines";
 import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./routes/oauth";
 import { registerPortalPublicRoutes } from "./routes/portal-public";
@@ -165,6 +167,8 @@ export interface AppOptions {
  *   COMPOSIO_RELAY_SERVE, docs/adr/doug-0072-connectors-via-dougbot.md)
  * - `/api/push-relay/v1/*` other installations' phone pushes, server to server (only with PUSH_RELAY_SERVE, ADR 0152)
  * - `/api/google-relay/*` other servers' Google sign-in (only with GOOGLE_RELAY_SERVE, docs/adr/doug-0061-google-relay.md)
+ * - `/api/jev-relay/v1/*` other installations' courtesy week of Jev (only with JEV_RELAY_SERVE,
+ *   docs/adr/doug-0105-jev-courtesy-relay.md)
  * - `/mcp`                AI apps' MCP endpoint, bearer tokens only (ADR 0119); `/.well-known/oauth-*` its discovery
  * - `/api/ws`             WebSocket (real-time)
  * - `/api/live`           WebSocket: one live file, a spreadsheet, presentation or canvas (ADR 0196)
@@ -291,6 +295,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", realtimeTicketRoutes(deps));
     api.route("/app", tabLinkRoutes(deps));
     api.route("/app", jevRoutes(deps));
+    api.route("/app", jevRelayAppRoutes(deps));
     api.route("/app", feedbackRoutes(deps));
     api.route("/app", bugReportRoutes(deps));
     api.route("/app", gifKeyRoutes(deps));
@@ -389,6 +394,21 @@ export function createApp(options: AppOptions) {
           keyWrappers: () => [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
           monthlyCap: deps.config.COMPOSIO_RELAY_CALLS_PER_MONTH,
           trustedProxies: deps.config.TRUSTED_PROXIES,
+          log,
+        }),
+      );
+    }
+    // Jev's courtesy week for other installations (docs/adr/doug-0105-jev-courtesy-relay.md), with this server's own
+    // Jev key: each call checks the key is still there.
+    if (deps.config.JEV_RELAY_SERVE === "on" && deps.extras?.jevKey) {
+      api.route(
+        "/jev-relay/v1",
+        jevRelayRoutes({
+          db: deps.db,
+          jevKey: deps.extras.jevKey,
+          rateLimiter: deps.adapters.rateLimiter,
+          trustedProxies: deps.config.TRUSTED_PROXIES,
+          fetch: deps.extras.jevRelayFetch,
           log,
         }),
       );

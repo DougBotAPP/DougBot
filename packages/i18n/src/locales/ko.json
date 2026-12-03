@@ -1268,12 +1268,12 @@
       "templateLead": "이미 일을 아는 에이전트예요. 나중에 모두 바꿀 수 있어요.",
       "templateLeadPersonal": "하루를 돕는 에이전트예요. 나중에 모두 바꿀 수 있어요.",
       "agents_other": "에이전트 {{count}}명",
+      "allTeams": "모든 팀 보기",
       "skip": "건너뛰기",
       "aiTitle": "플랜을 연결하세요.",
       "aiLead": "한 번만 로그인하면 에이전트가 내 플랜을 써요.",
       "next": "다음",
-      "opening": "DougBot을 여는 중…",
-      "allTeams": "모든 팀 보기"
+      "opening": "DougBot을 여는 중…"
     },
     "stepsLabel": "시작 단계",
     "deleteLink": "이 워크스페이스 삭제",
@@ -2561,7 +2561,7 @@
     "searchWorkspace": "워크스페이스 검색",
     "summary_other": "멤버 {{people}}명 · 에이전트 {{agents}}명",
     "waiting": "내 확인 대기",
-    "portal": "포털",
+    "portal": "관리",
     "media": "미디어",
     "approvals": "승인 요청",
     "proposals": "개선 제안",
@@ -4009,6 +4009,29 @@
     "skillSaved": "스킬이 저장되었어요",
     "skillDismissed": "닫힘",
     "skillSaveFailed": "지금은 스킬을 저장하지 못했어요. 다시 시도해 주세요."
+  },
+  "channelLead": {
+    "title": "채널 리더",
+    "help": "공유 채널에서 여러 에이전트 협업 요청과 담당자가 없는 메시지를 한 에이전트가 조율해요. 직접 멘션은 항상 지목한 에이전트에게 바로 전달돼요.",
+    "modeLabel": "리더 모드",
+    "modeOff": "꺼짐",
+    "modeExplicit": "선택한 채널만",
+    "modeDougDefault": "공유 채널에서 기본으로 Doug",
+    "adminsOnly": "워크스페이스를 설정하는 사람만 바꿀 수 있어요.",
+    "failed": "저장하지 못했어요. 다시 시도해 주세요.",
+    "channelLeadLabel": "채널 리더",
+    "channelLeadHelp": "워크스페이스에서 채널 리더가 켜져 있을 때 여러 에이전트 요청과 담당자가 없는 메시지를 여기서 조율해요.",
+    "channelLeadInherit": "워크스페이스 기본값 따르기",
+    "channelLeadAgent": "특정 에이전트",
+    "channelLeadNone": "리더 없음",
+    "chooseAgent": "에이전트 선택",
+    "isolatedLabel": "독립 메모리",
+    "isolatedHelp": "에이전트가 여기서 배우거나 기억한 내용은 이 채널에만 남고 다른 대화에는 나타나지 않아요.",
+    "browserLabel": "이 채널의 브라우저",
+    "browserHelp": "여기서 페이지를 열거나 웹을 탐색할 수 있는 에이전트를 정해요.",
+    "browserMembers": "브라우저가 있는 모든 멤버",
+    "browserAgent": "에이전트 한 명만",
+    "browserNone": "아무도 안 됨"
   },
   "separateOperation": {
     "title": "별도 사업",
@@ -5548,12 +5571,12 @@
         "in_progress": "진행 중",
         "in_review": "검토 중"
       },
+      "inReviewGroup": "검토 중 ({{count}})",
       "queue": {
         "list": "{{name}}의 대기열",
         "move": "작업 #{{number}}을(를) 대기열에서 옮깁니다. 끌거나 위아래 화살표 키를 사용하세요.",
         "moved": "작업 #{{number}}이(가) 이제 {{count}}개 중 {{place}}번째입니다."
-      },
-      "inReviewGroup": "검토 중 ({{count}})"
+      }
     },
     "mission": "<b>{{name}}</b>이(가) 미션에서 나를 필요로 해요",
     "seeAll": "모두 보기",
@@ -6080,6 +6103,127 @@
     "budgetDefaultHelpAmount": "비워 두면 워크스페이스 기본값({{amount}})이 적용돼요.",
     "budgetInvalid": "0보다 큰 값을 입력하세요.",
     "notFound": "이 에이전트는 존재하지 않거나 보관되었어요."
+  },
+  "lab": {
+    "newGroup": "새 그룹",
+    "search": "검색",
+    "filter": "필터",
+    "kinds": {
+      "all": "전체",
+      "agents": "에이전트",
+      "people": "사람",
+      "groups": "그룹"
+    },
+    "new": "새로 만들기",
+    "show": "보기",
+    "all": "전체",
+    "unread": "읽지 않음",
+    "noUnread": "읽지 않은 항목이 없습니다.",
+    "pinned": "고정됨",
+    "noMatch": "그 이름의 대화가 없습니다.",
+    "pages": "페이지",
+    "memory": "메모리",
+    "usage": "사용량",
+    "aiUsage": "AI 사용량",
+    "aiUsageOf": "AI 사용량: {{plans}}",
+    "aiUsageRefresh": "사용량 다시 확인",
+    "aiUsageLeft": "{{percent}}% 남음",
+    "aiUsageNoReading": "사용량 데이터 없음",
+    "aiUsageNoLimit": "보고된 한도 없음",
+    "aiUsageNotReported": "보고되지 않음",
+    "aiUsageUnavailable": "사용할 수 없음",
+    "aiUsageResetDays": "{{days}}일 {{hours}}시간",
+    "aiUsageResetHours": "{{hours}}시간 {{minutes}}분",
+    "aiUsageResetMinutes": "{{minutes}}분",
+    "aiUsageCredits": "크레딧",
+    "aiUsageCreditsOf": "{{name}}: 크레딧 {{credits}}",
+    "apps": "앱",
+    "help": "도움말",
+    "edit": "편집",
+    "clear": "지우기",
+    "memoryNew": "새 노트",
+    "memorySearch": "노트 검색",
+    "memoryNotes": "노트",
+    "memoryNoNotes": "아직 노트가 없습니다.",
+    "memoryLearned": "에이전트가 배운 것",
+    "memoryPick": "왼쪽에서 노트를 고르세요.",
+    "memoryOf": "{{name}}이(가) 배운 것",
+    "memoryLinksHere": "여기로 연결되는 노트",
+    "memoryNoteTitle": "제목",
+    "memoryNoteBody": "노트를 쓰세요. [[다른 노트]]로 연결됩니다.",
+    "memoryCreate": "노트 만들기",
+    "sessionNew": "새 세션",
+    "sessionNewWith": "{{name}}와(과) 새 세션",
+    "sessionAlreadyNew": "이 세션은 이미 새 세션입니다",
+    "sessionClose": "이 세션을 닫고 이전 세션으로 돌아가기",
+    "sessions": "다른 세션",
+    "sessionUntitled": "제목 없는 세션",
+    "sessionFirst": "대화",
+    "home": {
+      "title": "회원님을 기다리는 일",
+      "subtitle": "지금 살펴볼 것",
+      "waiting": "회원님의 답이 필요해요",
+      "unread": "읽지 않음",
+      "review": "검토 중",
+      "inReview": "검토 중",
+      "working": "일하는 에이전트",
+      "workingNow": "작업 중",
+      "routines": "오늘의 루틴",
+      "scheduled": "예약됨",
+      "empty": "기다리는 일이 없습니다. 모두 처리했어요.",
+      "agentChat": "에이전트와의 대화",
+      "channel": "그룹",
+      "reason": {
+        "approval": "승인을 요청합니다",
+        "question": "질문했습니다"
+      }
+    },
+    "listOptions": "목록 옵션",
+    "rowOptions": "{{name}} 옵션",
+    "conversations": "대화",
+    "folders": {
+      "moveTo": "카테고리로 이동",
+      "new": "새 카테고리",
+      "takeOut": "{{name}}에서 빼기",
+      "options": "{{name}} 옵션",
+      "rename": "카테고리 이름 바꾸기",
+      "delete": "카테고리 삭제",
+      "empty": "아직 비어 있습니다. 대화의 메뉴로 여기에 넣을 수 있어요.",
+      "name": "이름",
+      "placeholder": "고객, 팀, 개인…",
+      "edit": "카테고리 편집",
+      "members": "에이전트와 그룹",
+      "find": "대화 검색",
+      "inOther": "{{name}}에 있음"
+    },
+    "review": {
+      "video": "영상",
+      "design": "디자인",
+      "needsYou": "회원님 차례",
+      "materials": "자료",
+      "decisions": "결정",
+      "parts": "나를 기다리는 것",
+      "subtitle": "검토할 자료와 나를 기다리는 결정",
+      "waitingMaterials": "검토 중인 자료: {{count}}",
+      "waitingDecisions": "나를 기다리는 결정: {{count}}"
+    },
+    "portal": {
+      "clients": "고객",
+      "waiting": "고객 대기: {{count}}",
+      "copyLink": "{{name}} 포털 링크 복사",
+      "copied": "링크를 복사했어요."
+    },
+    "agent": {
+      "brain": "두뇌",
+      "knows": "아는 것",
+      "does": "하는 일",
+      "rules": "규칙",
+      "instructions": "지시",
+      "none": "아직 없음",
+      "audience": "대화할 수 있는 사람",
+      "owner": "담당자",
+      "all": "모든 설정"
+    }
   },
   "simpleMode": {
     "agent": {
@@ -8843,6 +8987,7 @@
       "description_changed": "설명을 편집했어요",
       "criteria_changed": "완료 조건을 편집했어요",
       "status_changed": "상태를 {{status}}(으)로 바꿨어요",
+      "status_changed_auto": "상태가 자동으로 {{status}}(으)로 변경되었어요 ({{reason}})",
       "priority_changed": "우선순위를 {{priority}}(으)로 바꿨어요",
       "assigned": "작업을 배정했어요",
       "unassigned": "담당자 한 명을 없앴어요",
@@ -8860,8 +9005,7 @@
       "files_removed": "{{names}}을(를) 첨부 파일에서 뺐어요",
       "criterion_checked": "조건 \"{{text}}\"을(를) 체크했어요",
       "criterion_unchecked": "조건 \"{{text}}\"의 체크를 해제했어요",
-      "agent_asked": "{{name}}에게 맡겼어요",
-      "status_changed_auto": "상태가 자동으로 {{status}}(으)로 변경되었어요 ({{reason}})"
+      "agent_asked": "{{name}}에게 맡겼어요"
     },
     "autoReason": {
       "portal_todo": "카드를 할 일로 이동함",
@@ -11122,6 +11266,44 @@
     "remove": {
       "title": "Jev 키를 삭제할까요?",
       "text": "키가 없어도 에이전트는 계속 일해요."
+    },
+    "courtesy": {
+      "offer": "DougBot의 Jev를 7일 동안 무료로 사용해 보세요",
+      "offerText": "DougBot 계정으로 로그인하세요. 일주일이 끝나기 전에 본인의 키를 연결하세요.",
+      "start": "7일 무료로 사용",
+      "keyName": "DougBot의 Jev, 체험 1주일",
+      "account": "계정 {{email}}",
+      "daysLeft_other": "{{count}}일 남음",
+      "lastDay": "오늘 종료",
+      "note": "일주일이 끝나면 본인의 키를 연결할 때까지 여기서 Jev가 꺼집니다.",
+      "setOwn": "내 키 연결",
+      "stop": "사용 중지",
+      "ended": "체험 1주일이 {{date}}에 끝났습니다. Jev를 다시 켜려면 키를 연결하세요.",
+      "started": "체험 1주일이 시작되었습니다. Jev가 이미 여기서 작동합니다.",
+      "failed": "체험 1주일을 시작하지 못했습니다. 다시 시도하세요.",
+      "banner": {
+        "label": "Jev 체험 1주일",
+        "title_other": "DougBot의 Jev {{count}}일 남음",
+        "today": "DougBot의 Jev가 오늘 끝납니다",
+        "sub": "에이전트가 계속 팀으로 일하도록 본인의 Jev 키를 연결하세요.",
+        "endedTitle": "DougBot의 Jev가 끝났습니다",
+        "endedSub": "여기서 Jev가 꺼져 있습니다. 다시 켜려면 키를 연결하세요.",
+        "connect": "Jev 연결",
+        "hide": "내일까지 숨기기"
+      }
+    },
+    "consent": {
+      "title": "DougBot의 Jev를 7일 동안 사용",
+      "for": "{{origin}} 서버용",
+      "text": "Jev는 각 메시지에 어떤 에이전트가 답할지 고릅니다. 계정당 한 번, 7일 동안 무료입니다. 그 후에는 해당 서버에서 본인의 키를 연결하세요.",
+      "privacy": "이 일주일 동안 Jev가 읽는 메시지는 DougBot을 거칩니다. 아무것도 저장되지 않습니다.",
+      "confirm": "7일 시작",
+      "useHere": "이 서버에서 사용",
+      "running": "체험은 {{date}}에 끝납니다.",
+      "ended": "체험 1주일이 {{date}}에 끝났습니다. 서버에 본인의 Jev 키를 연결하세요.",
+      "invalid": "이 링크가 완전하지 않습니다. 서버 설정에서 다시 시작하세요.",
+      "unverified": "먼저 이메일 주소를 확인한 다음 여기로 돌아오세요.",
+      "unavailable": "여기서는 사용할 수 없습니다."
     }
   },
   "aiAccounts": {
@@ -13101,7 +13283,7 @@
     "proposals": "제안",
     "tasks": "작업",
     "review": "검토",
-    "portal": "포털"
+    "portal": "관리"
   },
   "blocks": {
     "send": "보내기",
@@ -13971,6 +14153,10 @@
         "1": "방문, 퍼널, 매출 보기",
         "2": "퍼널 만들기와 편집"
       },
+      "tiktok_ads": {
+        "1": "캠페인, 광고 그룹, 성과 보기",
+        "2": "캠페인과 광고 만들기 및 조정"
+      },
       "meta_ads": {
         "1": "캠페인과 성과 보기",
         "2": "캠페인 만들기와 조정",
@@ -14137,10 +14323,6 @@
         "2": "동영상을 임시 보관함에 보내 TikTok에서 마무리",
         "ask": "업로드할 때마다 항상 승인을 요청합니다"
       },
-      "tiktok_ads": {
-        "1": "캠페인, 광고 그룹, 성과 보기",
-        "2": "캠페인과 광고 만들기 및 조정"
-      },
       "google_workspace": {
         "1": "Google 캘린더 일정 읽기, 만들기 및 업데이트",
         "2": "Google Drive 파일 검색, 읽기, 내보내기, 업로드 및 편집",
@@ -14161,6 +14343,21 @@
       "google_workspace_https___www_googleapis_com_auth_gmail_modify": "Gmail 읽기 및 정리",
       "google_workspace_https___www_googleapis_com_auth_gmail_compose": "Gmail 초안 작성",
       "google_workspace_https___www_googleapis_com_auth_gmail_send": "Gmail 이메일 보내기"
+    },
+    "googleMigration": {
+      "title": "Google 직접 연결 사용 가능",
+      "description": "Composio 의 Gmail 및 Google 커넥터를 에이전트 규칙 변경 없이 Google Workspace 직접 연결로 전환할 수 있습니다.",
+      "action": "Google로 전환",
+      "done": "메일함이 Google Workspace 직접 연결로 전환되었습니다.",
+      "connectFirst": "기존 메일함을 전환하려면 먼저 Gmail이 포함된 Google Workspace를 연결하세요."
+    },
+    "googleGmailAccess": {
+      "title": "Gmail 액세스(캘린더 및 Drive와 분리됨)",
+      "hint": "Gmail은 기본적으로 비공개로 유지되며 모든 도구나 캘린더/Drive로 자동 활성화되지 않습니다.",
+      "none": "접근 불가",
+      "read": "읽기 전용",
+      "write": "읽기 및 쓰기",
+      "onlyOwner": "이 계정을 연결한 사람만 Gmail 액세스 권한을 부여할 수 있습니다."
     },
     "toolsCount_other": "도구 {{count}}개",
     "active": "활성",
@@ -14216,6 +14413,7 @@
       "intercom_eu": "Intercom(EU)"
     },
     "descriptions": {
+      "google_workspace": "한 번의 직접 Google 로그인으로 Gmail, Google 캘린더, Google Drive를 사용합니다.",
       "github": "코드, PR, 이슈, Actions.",
       "sentry": "오류, 이벤트, 릴리스.",
       "linear": "이슈, 프로젝트, 사이클.",
@@ -14273,6 +14471,7 @@
       "mixpanel": "이벤트, 리포트, 퍼널.",
       "amplitude": "차트, 대시보드, 실험.",
       "himetrica": "방문자, 퍼널, 매출, 검색 유입.",
+      "tiktok_ads": "TikTok 광고 캠페인, 광고 그룹, 광고와 그 성과.",
       "meta_ads": "Facebook과 Instagram 광고 캠페인과 성과.",
       "klaviyo": "캠페인, 플로, 목록, 프로필.",
       "millionsend": "이메일 캠페인, 목록, 연락처.",
@@ -14300,26 +14499,9 @@
       "telegram": "내 텔레그램 봇: 채팅, 그룹, 채널.",
       "x": "내 X 계정의 게시물: 작성, 멘션 읽기, 검색.",
       "threads": "내 Threads 계정의 게시물과 답글.",
-      "tiktok": "내 TikTok 프로필과 동영상, 임시 보관함에 보낸 동영상.",
-      "tiktok_ads": "TikTok 광고 캠페인, 광고 그룹, 광고와 그 성과.",
-      "google_workspace": "한 번의 직접 Google 로그인으로 Gmail, Google 캘린더, Google Drive를 사용합니다."
+      "tiktok": "내 TikTok 프로필과 동영상, 임시 보관함에 보낸 동영상."
     },
-    "needsApp": "이 서버에는 아직 {{name}} 앱이 없습니다. 서버 운영자가 {{name}}에 앱을 등록하고 변수를 설정해야 합니다(docs/social-apps-checklist.md).",
-    "googleMigration": {
-      "title": "Google 직접 연결 사용 가능",
-      "description": "Composio 의 Gmail 및 Google 커넥터를 에이전트 규칙 변경 없이 Google Workspace 직접 연결로 전환할 수 있습니다.",
-      "action": "Google로 전환",
-      "done": "메일함이 Google Workspace 직접 연결로 전환되었습니다.",
-      "connectFirst": "기존 메일함을 전환하려면 먼저 Gmail이 포함된 Google Workspace를 연결하세요."
-    },
-    "googleGmailAccess": {
-      "title": "Gmail 액세스(캘린더 및 Drive와 분리됨)",
-      "hint": "Gmail은 기본적으로 비공개로 유지되며 모든 도구나 캘린더/Drive로 자동 활성화되지 않습니다.",
-      "none": "접근 불가",
-      "read": "읽기 전용",
-      "write": "읽기 및 쓰기",
-      "onlyOwner": "이 계정을 연결한 사람만 Gmail 액세스 권한을 부여할 수 있습니다."
-    }
+    "needsApp": "이 서버에는 아직 {{name}} 앱이 없습니다. 서버 운영자가 {{name}}에 앱을 등록하고 변수를 설정해야 합니다(docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "verb-last",
@@ -14497,6 +14679,8 @@
       "portal_card": "승인 보드 업데이트",
       "send_for_approval": "승인 요청 보내기",
       "send_new_version": "새 버전 보내기",
+      "delete_portal_post": "포털에서 게시물 삭제",
+      "edit_portal_post": "포털 게시물 변경",
       "schedule_post": "게시물 예약",
       "git_clone": "저장소 클론",
       "create_repository": "저장소 생성",
@@ -14794,6 +14978,35 @@
       "patch_event": "일정 업데이트",
       "delete_event": "일정 삭제",
       "propose_event": "회의 제안",
+      "search": "메시지 검색",
+      "read": "메시지 읽기",
+      "get_attachment": "첨부파일 가져오기",
+      "create_draft": "초안 만들기",
+      "update_draft": "초안 수정",
+      "modify_labels": "라벨 정리",
+      "mark": "이메일 표시",
+      "send": "이메일 보내기",
+      "forward": "이메일 전달",
+      "trash": "휴지통으로 이동",
+      "calendar_list_calendars": "캘린더 목록",
+      "calendar_list_events": "일정 목록 보기",
+      "calendar_get_event": "일정 보기",
+      "calendar_freebusy": "가능 시간 확인",
+      "calendar_respond_event": "초대 응답",
+      "calendar_create_event": "일정 만들기",
+      "calendar_update_event": "일정 수정",
+      "calendar_delete_event": "일정 삭제",
+      "drive_search": "Drive 검색",
+      "drive_get_file": "파일 세부 정보 보기",
+      "drive_read_file": "파일 읽기 또는 다운로드",
+      "drive_list_comments": "댓글 목록 보기",
+      "drive_create_file": "파일 만들기 또는 업로드",
+      "drive_update_file": "파일 수정",
+      "drive_create_folder": "폴더 만들기",
+      "drive_move_file": "파일 이동",
+      "drive_comment": "댓글 달기",
+      "drive_share_file": "파일 공유",
+      "drive_trash_file": "파일을 휴지통으로 이동",
       "get_projects_in_team": "팀 프로젝트 목록 조회",
       "get_files_in_project": "프로젝트 파일 목록 조회",
       "get_file_nodes": "파일 일부 읽기",
@@ -15193,36 +15406,7 @@
       "list_videos": "동영상 목록",
       "get_creator_info": "게시 옵션 보기",
       "get_post_status": "업로드 상태 보기",
-      "upload_draft": "임시 보관함에 보내기",
-      "search": "메시지 검색",
-      "read": "메시지 읽기",
-      "get_attachment": "첨부파일 가져오기",
-      "create_draft": "초안 만들기",
-      "update_draft": "초안 수정",
-      "modify_labels": "라벨 정리",
-      "mark": "이메일 표시",
-      "send": "이메일 보내기",
-      "forward": "이메일 전달",
-      "trash": "휴지통으로 이동",
-      "calendar_list_calendars": "캘린더 목록",
-      "calendar_list_events": "일정 목록 보기",
-      "calendar_get_event": "일정 보기",
-      "calendar_freebusy": "가능 시간 확인",
-      "calendar_respond_event": "초대 응답",
-      "calendar_create_event": "일정 만들기",
-      "calendar_update_event": "일정 수정",
-      "calendar_delete_event": "일정 삭제",
-      "drive_search": "Drive 검색",
-      "drive_get_file": "파일 세부 정보 보기",
-      "drive_read_file": "파일 읽기 또는 다운로드",
-      "drive_list_comments": "댓글 목록 보기",
-      "drive_create_file": "파일 만들기 또는 업로드",
-      "drive_update_file": "파일 수정",
-      "drive_create_folder": "폴더 만들기",
-      "drive_move_file": "파일 이동",
-      "drive_comment": "댓글 달기",
-      "drive_share_file": "파일 공유",
-      "drive_trash_file": "파일을 휴지통으로 이동"
+      "upload_draft": "임시 보관함에 보내기"
     }
   },
   "toolReview": {
@@ -15340,6 +15524,30 @@
     "namePlaceholder": "예: 고객 지원",
     "continueIn": "{{name}}에서 계속",
     "continueInComposio": "Composio에서 계속",
+    "googleBundles": {
+      "title": "포함할 항목",
+      "help": "이 계정에서 에이전트가 사용할 수 있는 Google Workspace 앱을 선택하세요.",
+      "privacyGmail": "Gmail은 기본적으로 비공개로 유지되며 연결 후에도 에이전트별 권한 부여가 필요합니다.",
+      "pickOne": "Google Workspace 앱을 하나 이상 선택하세요.",
+      "bundles": {
+        "calendar": {
+          "label": "Google 캘린더",
+          "desc": "일정 읽기, 만들기 및 수정, 가능 시간 확인이 가능합니다."
+        },
+        "drive": {
+          "label": "Google Drive(전체 드라이브)",
+          "desc": "전체 Drive에서 파일을 검색, 읽기, 내보내기, 업로드 및 정리합니다."
+        },
+        "drive_file": {
+          "label": "Google Drive(만들거나 연 파일)",
+          "desc": "좁은 Drive 권한 범위: 이 연동으로 만들거나 연 파일만 접근합니다."
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "스레드 읽기, 초안 작성, 라벨 정리 및 규칙에 따른 이메일 전송을 수행합니다."
+        }
+      }
+    },
     "github": {
       "how": "에이전트가 GitHub에 접근하는 방법",
       "app": "DougBot 앱",
@@ -15419,30 +15627,6 @@
     },
     "x": {
       "consent": "X 권한을 받은 에이전트는 이 계정에 스스로 게시합니다. 게시물 삭제는 먼저 묻고, 각 에이전트 페이지에서 할 수 있는 일을 좁힐 수 있습니다. X 계정은 한 번에 하나의 워크스페이스에서만 작동합니다."
-    },
-    "googleBundles": {
-      "title": "포함할 항목",
-      "help": "이 계정에서 에이전트가 사용할 수 있는 Google Workspace 앱을 선택하세요.",
-      "privacyGmail": "Gmail은 기본적으로 비공개로 유지되며 연결 후에도 에이전트별 권한 부여가 필요합니다.",
-      "pickOne": "Google Workspace 앱을 하나 이상 선택하세요.",
-      "bundles": {
-        "calendar": {
-          "label": "Google 캘린더",
-          "desc": "일정 읽기, 만들기 및 수정, 가능 시간 확인이 가능합니다."
-        },
-        "drive": {
-          "label": "Google Drive(전체 드라이브)",
-          "desc": "전체 Drive에서 파일을 검색, 읽기, 내보내기, 업로드 및 정리합니다."
-        },
-        "drive_file": {
-          "label": "Google Drive(만들거나 연 파일)",
-          "desc": "좁은 Drive 권한 범위: 이 연동으로 만들거나 연 파일만 접근합니다."
-        },
-        "gmail": {
-          "label": "Gmail",
-          "desc": "스레드 읽기, 초안 작성, 라벨 정리 및 규칙에 따른 이메일 전송을 수행합니다."
-        }
-      }
     }
   },
   "database": {
@@ -16785,14 +16969,14 @@
     "belongsHint": "연결한 사람이 떠나도 남아 있고, 소유자가 없는 동안에는 누구나 사용할 수 있어요.",
     "spillOwn": "내 답장을 여기서 생각할 수 있어요",
     "spillOwnHint": "에이전트의 컴퓨터가 가득 차면 나에게 오는 답장이 여기서 시작돼요.",
+    "spillOthers": "다른 사람의 에이전트도 여기서 생각할 수 있어요",
+    "spillOthersHint": "에이전트의 컴퓨터가 가득 차면 다른 사람에게 가는 답장도 여기서 시작될 수 있어요.",
     "shareInternet": "에이전트가 이 컴퓨터의 인터넷을 써요",
     "shareInternetHint": "에이전트가 여는 사이트는 이 컴퓨터의 연결을 거치므로 사이트에 내 위치가 보여요. 웹사이트만 열고, 내 네트워크에 있는 것에는 절대 접근하지 않아요. 이 컴퓨터가 오프라인인 동안에는 에이전트가 평소 연결을 써요.",
     "shareInternetInUse": "지금 사용 중",
     "shareInternetOther": "에이전트가 지금 {{name}}을(를) 써요",
     "shareInternetPick": "이걸로 쓰기",
     "shareInternetJoin": "에이전트가 이 컴퓨터의 인터넷으로도 사이트를 열기 때문에 사이트에 내 위치가 보여요. 컴퓨터 페이지에서 끌 수 있어요.",
-    "spillOthers": "다른 사람의 에이전트도 여기서 생각할 수 있어요",
-    "spillOthersHint": "에이전트의 컴퓨터가 가득 차면 다른 사람에게 가는 답장도 여기서 시작될 수 있어요.",
     "connectedBy": "{{name}} 님이 연결함",
     "downloadFor": "{{system}}용 다운로드",
     "downloadApp": "앱 다운로드",
@@ -17728,6 +17912,7 @@
     "removed": "삭제됨",
     "change": {
       "mergedWithoutAsking": "{{repo}}에서 묻지 않고 병합했어요",
+      "issueStatusAutoChanged": "작업 #{{number}}의 상태를 자동으로 {{status}}(으)로 옮겼어요 ({{reason}})",
       "portalApprovedForClient": "포털에서 클라이언트 대신 “{{title}}” 승인",
       "portalClient": {
         "renamed": "포털에서 고객 {{client}}의 이름을 바꿨습니다",
@@ -17842,8 +18027,7 @@
         "vault": "Vault",
         "video_review": "검토",
         "other": "워크스페이스"
-      },
-      "issueStatusAutoChanged": "작업 #{{number}}의 상태를 자동으로 {{status}}(으)로 옮겼어요 ({{reason}})"
+      }
     },
     "panel": {
       "label": "감사 세부 정보",
@@ -18551,8 +18735,8 @@
       "hoursMinutes": "{{h}}시간 {{m}}분"
     },
     "line": {
-      "estimate": "백그라운드에서 · 약 {{duration}}",
       "working": "백그라운드 · {{duration}}",
+      "estimate": "백그라운드에서 · 약 {{duration}}",
       "next": "약 {{minutes}}분 후 다음 업데이트",
       "nextSoon": "곧 다음 업데이트",
       "queued": "대기 중 · {{agent}}의 다른 작업이 끝나면 시작해요(대기 {{position}}번째)",
@@ -18561,13 +18745,13 @@
       "waitingAnswerYou": "내 답변 대기 중",
       "waitingAnswer": "답변 대기 중",
       "waitingComputer": "컴퓨터 대기 중",
+      "waitingComputerRetrying": "일시 중지됨 · 컴퓨터 복구 대기 중",
       "paused": "요금제 한도로 일시 중지",
       "pausedUntil": "요금제 한도로 일시 중지 · {{time}}에 재개",
       "done": "{{duration}} 만에 끝남",
       "failed": "끝내지 못했어요",
       "canceled": "{{duration}} 후 {{name}}이(가) 중지함",
-      "canceledAnon": "{{duration}} 후 중지됨",
-      "waitingComputerRetrying": "일시 중지됨 · 컴퓨터 복구 대기 중"
+      "canceledAnon": "{{duration}} 후 중지됨"
     },
     "task": "작업 #{{number}}",
     "stop": "중지",
@@ -18577,6 +18761,27 @@
     "plan": "에이전트의 계획",
     "planProgress": "{{total}}개 중 {{done}}개",
     "lastUpdate": "마지막 업데이트",
+    "card": {
+      "background": "백그라운드에서 진행 중",
+      "left": "약 {{duration}} 남음",
+      "for": "{{duration}} 경과",
+      "done": "{{duration}} 만에 완료",
+      "ready": "완료",
+      "taskClosed": "작업 #{{number}} 완료됨",
+      "steps": "단계 · {{done}}/{{total}}",
+      "stepsAll": "단계 · {{count}}",
+      "working": "작업 중"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "작업 #{{number}} 열기",
+      "waitingYou": "응답을 기다리는 중",
+      "waitingOther": "{{name}} 님의 응답을 기다리는 중",
+      "queued": "대기 중 · #{{position}}",
+      "waitingComputerRetrying": "일시 중지됨 · 컴퓨터가 돌아오면 이어서 진행합니다",
+      "stripMore": "+{{count}}개 더",
+      "seeInChat": "채팅에서 보기"
+    },
     "shareEveryone": "모두에게 표시",
     "shared": "이제 워크스페이스의 모든 사람이 이 카드를 볼 수 있어요",
     "shareFailed": "이 카드를 모두에게 표시하지 못했어요. 작업을 요청한 사람, 카드를 만든 사람 또는 관리자만 할 수 있어요.",
@@ -18620,28 +18825,7 @@
       "failed": "막힘 · 끝내지 못함",
       "failedWhy": "막힘 · 끝내지 못함: {{why}}"
     },
-    "working": "백그라운드",
-    "card": {
-      "background": "백그라운드에서 진행 중",
-      "left": "약 {{duration}} 남음",
-      "for": "{{duration}} 경과",
-      "done": "{{duration}} 만에 완료",
-      "ready": "완료",
-      "taskClosed": "작업 #{{number}} 완료됨",
-      "steps": "단계 · {{done}}/{{total}}",
-      "stepsAll": "단계 · {{count}}",
-      "working": "작업 중"
-    },
-    "chat": {
-      "taskShort": "#{{number}}",
-      "openTask": "작업 #{{number}} 열기",
-      "waitingYou": "응답을 기다리는 중",
-      "waitingOther": "{{name}} 님의 응답을 기다리는 중",
-      "queued": "대기 중 · #{{position}}",
-      "stripMore": "+{{count}}개 더",
-      "seeInChat": "채팅에서 보기",
-      "waitingComputerRetrying": "일시 중지됨 · 컴퓨터가 돌아오면 이어서 진행합니다"
-    }
+    "working": "백그라운드"
   },
   "chat": {
     "speedFallback": {
@@ -18793,6 +18977,11 @@
       "block_female": "한 일",
       "details": "자세히 보기",
       "hideDetails": "자세히 숨기기",
+      "line": {
+        "done_other": "완료 · {{count}}단계",
+        "step": "{{n}}단계",
+        "stepOf": "{{n}}/{{total}}단계"
+      },
       "used_other": "도구 {{count}}개 사용",
       "times": "×{{count}}",
       "erred": "{{activity}} 오류 발생",
@@ -18960,11 +19149,6 @@
         "typing": "작성했어요",
         "recordingVoice": "오디오를 녹음했어요",
         "writing": "작성했어요"
-      },
-      "line": {
-        "done_other": "완료 · {{count}}단계",
-        "step": "{{n}}단계",
-        "stepOf": "{{n}}/{{total}}단계"
       }
     },
     "activity": {
@@ -19209,6 +19393,8 @@
       "work_end_failedWhy": "이 백그라운드 작업을 끝내지 못했어요({{minutes}}분): {{why}}.",
       "work_end_canceled": "{{minutes}}분 후 중지했어요.",
       "work_end_canceledBy": "{{name}}님이 {{minutes}}분 후 중지했어요.",
+      "work_computer_dropped": "작업 도중 컴퓨터 연결이 끊어졌습니다. 돌아오는 대로 바로 이어서 진행하겠습니다.",
+      "work_computer_resumed": "돌아왔습니다. 중단되었던 작업을 이어서 진행하겠습니다.",
       "no_ai": "아직 답할 수 없어요: 연결된 AI가 없어요.",
       "person_limit": "요청한 사람이 이번 달 사용 한도에 도달했어요.",
       "no_ai_signed_out": "아직 답할 수 없어요: AI가 로그아웃됐어요.",
@@ -19271,9 +19457,7 @@
       },
       "interrupted": "서버 재시작으로 중단됐어요. 계속하려면 다시 요청하세요.",
       "step_limit": "끝내기 전에 단계를 모두 썼어요.",
-      "stuck": "막혀서 끝내기 전에 멈췄어요.",
-      "work_computer_dropped": "작업 도중 컴퓨터 연결이 끊어졌습니다. 돌아오는 대로 바로 이어서 진행하겠습니다.",
-      "work_computer_resumed": "돌아왔습니다. 중단되었던 작업을 이어서 진행하겠습니다."
+      "stuck": "막혀서 끝내기 전에 멈췄어요."
     }
   },
   "builtinTools": {
@@ -22084,7 +22268,7 @@
         "approved": "승인됨"
       }
     },
-    "title": "포털",
+    "title": "프로젝트 관리",
     "subtitle": "클라이언트가 승인하는 것을 클라이언트별로",
     "overview": "개요",
     "board": "보드",
@@ -22144,6 +22328,30 @@
     "files_other": "파일 {{count}}개",
     "next": "다음: {{when}}",
     "clientAsked": "클라이언트 요청",
+    "history": {
+      "open": "요청과 기록",
+      "version": "버전 {{n}}",
+      "empty": "이 게시물에는 아직 아무 일도 없었습니다",
+      "failed": "기록을 열 수 없습니다",
+      "retry": "다시 시도",
+      "whole": "게시물 전체",
+      "video": "영상의 {{at}}",
+      "slide": "슬라이드 {{n}}",
+      "slideAt": "슬라이드 {{n}}, 표시한 위치",
+      "approvedNote": "메모와 함께 승인",
+      "voicePending": "음성 메시지를 받아쓰는 중",
+      "voiceFailed": "받아쓰기 없는 음성 메시지",
+      "auto": "자동으로 전송됨: 고객이 표시만 하고 보내기를 누르지 않았습니다",
+      "events": {
+        "sent": "승인 요청 보냄",
+        "seen": "고객이 확인함",
+        "adjust_requested": "수정 요청",
+        "new_version": "새 버전 보냄",
+        "approved": "승인됨",
+        "scheduled": "예약됨",
+        "published": "게시됨"
+      }
+    },
     "empty": {
       "clients": "포털에 아직 클라이언트가 없어요",
       "clientsText": "포털에 클라이언트가 생기면 여기에 표시돼요.",
@@ -22226,6 +22434,7 @@
       "confirm": "확인",
       "done": "{{when}}에 게시되도록 넘겼어요.",
       "past": "아직 지나지 않은 시간을 골라 주세요.",
+      "yours": "내 시간: {{when}}",
       "pending": "예약 중…"
     },
     "approveForClient": {
@@ -22243,6 +22452,7 @@
       "type": "유형",
       "date": "날짜",
       "time": "시간",
+      "zone": "시간대",
       "owner": "담당자",
       "editor": "편집자",
       "note": "메모",
@@ -24125,7 +24335,7 @@
       "add": "워크스페이스 추가 또는 다른 계정으로 로그인"
     },
     "header": {
-      "portal": "클라이언트 포털",
+      "portal": "관리",
       "plan": "일정",
       "search": "이 대화에서 검색",
       "materials": "자료",
@@ -24139,7 +24349,7 @@
       "group": "그룹에게 말하기"
     },
     "conversations": "대화",
-    "portal": "포털",
+    "portal": "관리",
     "decisions": "결정",
     "review": "검토",
     "tools": "도구",
@@ -24356,7 +24566,7 @@
         "changes": "변경",
         "working": "지금 팀",
         "agenda": "오늘 일정",
-        "portal": "포털",
+        "portal": "관리",
         "review": "검토",
         "deliveries": "이번 주 전달",
         "aiUsage": "AI 사용량",
@@ -24414,127 +24624,6 @@
     },
     "portalRing": "{{pct}}% 승인됨"
   },
-  "lab": {
-    "newGroup": "새 그룹",
-    "search": "검색",
-    "filter": "필터",
-    "kinds": {
-      "all": "전체",
-      "agents": "에이전트",
-      "people": "사람",
-      "groups": "그룹"
-    },
-    "new": "새로 만들기",
-    "show": "보기",
-    "all": "전체",
-    "unread": "읽지 않음",
-    "noUnread": "읽지 않은 항목이 없습니다.",
-    "pinned": "고정됨",
-    "noMatch": "그 이름의 대화가 없습니다.",
-    "pages": "페이지",
-    "memory": "메모리",
-    "usage": "사용량",
-    "aiUsage": "AI 사용량",
-    "aiUsageOf": "AI 사용량: {{plans}}",
-    "aiUsageRefresh": "사용량 다시 확인",
-    "aiUsageLeft": "{{percent}}% 남음",
-    "aiUsageNoReading": "사용량 데이터 없음",
-    "aiUsageNoLimit": "보고된 한도 없음",
-    "aiUsageNotReported": "보고되지 않음",
-    "aiUsageUnavailable": "사용할 수 없음",
-    "aiUsageResetDays": "{{days}}일 {{hours}}시간",
-    "aiUsageResetHours": "{{hours}}시간 {{minutes}}분",
-    "aiUsageResetMinutes": "{{minutes}}분",
-    "aiUsageCredits": "크레딧",
-    "aiUsageCreditsOf": "{{name}}: 크레딧 {{credits}}",
-    "apps": "앱",
-    "help": "도움말",
-    "edit": "편집",
-    "clear": "지우기",
-    "memoryNew": "새 노트",
-    "memorySearch": "노트 검색",
-    "memoryNotes": "노트",
-    "memoryNoNotes": "아직 노트가 없습니다.",
-    "memoryLearned": "에이전트가 배운 것",
-    "memoryPick": "왼쪽에서 노트를 고르세요.",
-    "memoryOf": "{{name}}이(가) 배운 것",
-    "memoryLinksHere": "여기로 연결되는 노트",
-    "memoryNoteTitle": "제목",
-    "memoryNoteBody": "노트를 쓰세요. [[다른 노트]]로 연결됩니다.",
-    "memoryCreate": "노트 만들기",
-    "sessionNew": "새 세션",
-    "sessionNewWith": "{{name}}와(과) 새 세션",
-    "sessionAlreadyNew": "이 세션은 이미 새 세션입니다",
-    "sessionClose": "이 세션을 닫고 이전 세션으로 돌아가기",
-    "sessions": "다른 세션",
-    "sessionUntitled": "제목 없는 세션",
-    "sessionFirst": "대화",
-    "home": {
-      "title": "회원님을 기다리는 일",
-      "subtitle": "지금 살펴볼 것",
-      "waiting": "회원님의 답이 필요해요",
-      "unread": "읽지 않음",
-      "review": "검토 중",
-      "inReview": "검토 중",
-      "working": "일하는 에이전트",
-      "workingNow": "작업 중",
-      "routines": "오늘의 루틴",
-      "scheduled": "예약됨",
-      "empty": "기다리는 일이 없습니다. 모두 처리했어요.",
-      "agentChat": "에이전트와의 대화",
-      "channel": "그룹",
-      "reason": {
-        "approval": "승인을 요청합니다",
-        "question": "질문했습니다"
-      }
-    },
-    "listOptions": "목록 옵션",
-    "rowOptions": "{{name}} 옵션",
-    "conversations": "대화",
-    "folders": {
-      "moveTo": "카테고리로 이동",
-      "new": "새 카테고리",
-      "takeOut": "{{name}}에서 빼기",
-      "options": "{{name}} 옵션",
-      "rename": "카테고리 이름 바꾸기",
-      "delete": "카테고리 삭제",
-      "empty": "아직 비어 있습니다. 대화의 메뉴로 여기에 넣을 수 있어요.",
-      "name": "이름",
-      "placeholder": "고객, 팀, 개인…",
-      "edit": "카테고리 편집",
-      "members": "에이전트와 그룹",
-      "find": "대화 검색",
-      "inOther": "{{name}}에 있음"
-    },
-    "review": {
-      "video": "영상",
-      "design": "디자인",
-      "needsYou": "회원님 차례",
-      "materials": "자료",
-      "decisions": "결정",
-      "parts": "나를 기다리는 것",
-      "subtitle": "검토할 자료와 나를 기다리는 결정",
-      "waitingMaterials": "검토 중인 자료: {{count}}",
-      "waitingDecisions": "나를 기다리는 결정: {{count}}"
-    },
-    "portal": {
-      "clients": "고객",
-      "waiting": "고객 대기: {{count}}",
-      "copyLink": "{{name}} 포털 링크 복사",
-      "copied": "링크를 복사했어요."
-    },
-    "agent": {
-      "brain": "두뇌",
-      "knows": "아는 것",
-      "does": "하는 일",
-      "rules": "규칙",
-      "instructions": "지시",
-      "none": "아직 없음",
-      "audience": "대화할 수 있는 사람",
-      "owner": "담당자",
-      "all": "모든 설정"
-    }
-  },
   "calibration": {
     "title": "성능",
     "about": "이 Mac을 측정하면 작업마다 걸리는 시간과 동시에 실행할 수 있는 수를 알 수 있습니다. 이 Mac에서 일하는 에이전트도 결과를 사용합니다.",
@@ -24587,28 +24676,5 @@
     "components": "측정한 부품",
     "relative": "기준 Mac의 {{n}}배",
     "findings": "하루가 달라지는 점"
-  },
-  "channelLead": {
-    "title": "채널 리더",
-    "help": "공유 채널에서 여러 에이전트 협업 요청과 담당자가 없는 메시지를 한 에이전트가 조율해요. 직접 멘션은 항상 지목한 에이전트에게 바로 전달돼요.",
-    "modeLabel": "리더 모드",
-    "modeOff": "꺼짐",
-    "modeExplicit": "선택한 채널만",
-    "modeDougDefault": "공유 채널에서 기본으로 Doug",
-    "adminsOnly": "워크스페이스를 설정하는 사람만 바꿀 수 있어요.",
-    "failed": "저장하지 못했어요. 다시 시도해 주세요.",
-    "channelLeadLabel": "채널 리더",
-    "channelLeadHelp": "워크스페이스에서 채널 리더가 켜져 있을 때 여러 에이전트 요청과 담당자가 없는 메시지를 여기서 조율해요.",
-    "channelLeadInherit": "워크스페이스 기본값 따르기",
-    "channelLeadAgent": "특정 에이전트",
-    "channelLeadNone": "리더 없음",
-    "chooseAgent": "에이전트 선택",
-    "isolatedLabel": "독립 메모리",
-    "isolatedHelp": "에이전트가 여기서 배우거나 기억한 내용은 이 채널에만 남고 다른 대화에는 나타나지 않아요.",
-    "browserLabel": "이 채널의 브라우저",
-    "browserHelp": "여기서 페이지를 열거나 웹을 탐색할 수 있는 에이전트를 정해요.",
-    "browserMembers": "브라우저가 있는 모든 멤버",
-    "browserAgent": "에이전트 한 명만",
-    "browserNone": "아무도 안 됨"
   }
 }

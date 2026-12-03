@@ -1287,12 +1287,12 @@
       "templateLeadPersonal": "Agenten für deinen Alltag. Du kannst später alles ändern.",
       "agents_one": "{{count}} Agent",
       "agents_other": "{{count}} Agenten",
+      "allTeams": "Alle Teams ansehen",
       "skip": "Überspringen",
       "aiTitle": "Verbinde deinen Plan.",
       "aiLead": "Einmal anmelden. Deine Agenten nutzen deinen Plan.",
       "next": "Weiter",
-      "opening": "DougBot wird geöffnet…",
-      "allTeams": "Alle Teams ansehen"
+      "opening": "DougBot wird geöffnet…"
     },
     "stepsLabel": "Schritte für den Start",
     "deleteLink": "Diesen Workspace löschen",
@@ -2620,7 +2620,7 @@
     "summary_one": "{{people}} Mitglied · {{agents}} Agenten",
     "summary_other": "{{people}} Mitglieder · {{agents}} Agenten",
     "waiting": "Wartet auf dich",
-    "portal": "Portal",
+    "portal": "Verwaltung",
     "media": "Medien",
     "approvals": "Freigabeanfragen",
     "proposals": "Verbesserungsvorschläge",
@@ -4147,6 +4147,29 @@
     "skillSaved": "Fähigkeit gespeichert",
     "skillDismissed": "Verworfen",
     "skillSaveFailed": "Die Fähigkeit konnte gerade nicht gespeichert werden. Versuche es erneut."
+  },
+  "channelLead": {
+    "title": "Kanalleitung",
+    "help": "Ein Agent koordiniert Anfragen an mehrere Agenten und offene Nachrichten in gemeinsamen Kanälen. Direkte Erwähnungen gehen immer direkt an den genannten Agenten.",
+    "modeLabel": "Leitungsmodus",
+    "modeOff": "Aus",
+    "modeExplicit": "Nur ausgewählte Kanäle",
+    "modeDougDefault": "Doug standardmäßig in gemeinsamen Kanälen",
+    "adminsOnly": "Nur Personen, die den Workspace einrichten, können das ändern.",
+    "failed": "Speichern fehlgeschlagen. Versuche es erneut.",
+    "channelLeadLabel": "Kanalleitung",
+    "channelLeadHelp": "Koordiniert hier Anfragen an mehrere Agenten und offene Nachrichten, wenn die Kanalleitung für den Workspace aktiv ist.",
+    "channelLeadInherit": "Workspace-Standard folgen",
+    "channelLeadAgent": "Bestimmter Agent",
+    "channelLeadNone": "Keine Leitung",
+    "chooseAgent": "Agent auswählen",
+    "isolatedLabel": "Isolierter Speicher",
+    "isolatedHelp": "Was Agenten hier lernen oder sich merken, bleibt nur in diesem Kanal und erscheint nie in anderen Gesprächen.",
+    "browserLabel": "Browser in diesem Kanal",
+    "browserHelp": "Legt fest, welche Agenten hier Seiten öffnen oder im Web suchen dürfen.",
+    "browserMembers": "Jedes Mitglied mit Browser",
+    "browserAgent": "Nur ein Agent",
+    "browserNone": "Niemand"
   },
   "separateOperation": {
     "title": "Getrennter Betrieb",
@@ -5731,12 +5754,12 @@
         "in_progress": "In Arbeit",
         "in_review": "In Prüfung"
       },
+      "inReviewGroup": "In Prüfung ({{count}})",
       "queue": {
         "list": "Warteschlange von {{name}}",
         "move": "Aufgabe #{{number}} in der Warteschlange verschieben. Ziehen oder die Pfeiltasten nach oben und unten verwenden.",
         "moved": "Aufgabe #{{number}} ist jetzt {{place}} von {{count}}."
-      },
-      "inReviewGroup": "In Prüfung ({{count}})"
+      }
     },
     "mission": "<b>{{name}}</b> braucht dich in einer Mission",
     "seeAll": "Alle ansehen",
@@ -6294,6 +6317,127 @@
     "budgetDefaultHelpAmount": "Leer: der Standard des Workspace ({{amount}}).",
     "budgetInvalid": "Gib einen Wert über null ein.",
     "notFound": "Diesen Agenten gibt es nicht oder er wurde archiviert."
+  },
+  "lab": {
+    "newGroup": "Neue Gruppe",
+    "search": "Suchen",
+    "filter": "Filtern",
+    "kinds": {
+      "all": "Alles",
+      "agents": "Agenten",
+      "people": "Personen",
+      "groups": "Gruppen"
+    },
+    "new": "Neu",
+    "show": "Anzeigen",
+    "all": "Alle",
+    "unread": "Ungelesen",
+    "noUnread": "Nichts ungelesen.",
+    "pinned": "Angeheftet",
+    "noMatch": "Keine Unterhaltung mit diesem Namen.",
+    "pages": "Seiten",
+    "memory": "Gedächtnis",
+    "usage": "Nutzung",
+    "aiUsage": "KI-Nutzung",
+    "aiUsageOf": "KI-Nutzung: {{plans}}",
+    "aiUsageRefresh": "Nutzung neu abrufen",
+    "aiUsageLeft": "{{percent}} % übrig",
+    "aiUsageNoReading": "Keine Nutzungsdaten",
+    "aiUsageNoLimit": "Kein Limit gemeldet",
+    "aiUsageNotReported": "Nicht gemeldet",
+    "aiUsageUnavailable": "Nicht verfügbar",
+    "aiUsageResetDays": "{{days}} T {{hours}} Std.",
+    "aiUsageResetHours": "{{hours}} Std. {{minutes}} Min.",
+    "aiUsageResetMinutes": "{{minutes}} Min.",
+    "aiUsageCredits": "Guthaben",
+    "aiUsageCreditsOf": "{{name}}: {{credits}} Credits",
+    "apps": "Apps",
+    "help": "Hilfe",
+    "edit": "Bearbeiten",
+    "clear": "Leeren",
+    "memoryNew": "Neue Notiz",
+    "memorySearch": "Notizen durchsuchen",
+    "memoryNotes": "Notizen",
+    "memoryNoNotes": "Noch keine Notizen.",
+    "memoryLearned": "Was die Agenten gelernt haben",
+    "memoryPick": "Wähle links eine Notiz.",
+    "memoryOf": "Was {{name}} gelernt hat",
+    "memoryLinksHere": "Notizen, die hierher verlinken",
+    "memoryNoteTitle": "Titel",
+    "memoryNoteBody": "Schreib die Notiz. [[Andere Notiz]] verlinkt dorthin.",
+    "memoryCreate": "Notiz erstellen",
+    "sessionNew": "Neue Sitzung",
+    "sessionNewWith": "Neue Sitzung mit {{name}}",
+    "sessionAlreadyNew": "Diese Sitzung ist schon neu",
+    "sessionClose": "Diese Sitzung schließen und zur vorherigen zurückkehren",
+    "sessions": "Andere Sitzungen",
+    "sessionUntitled": "Sitzung ohne Titel",
+    "sessionFirst": "Unterhaltung",
+    "home": {
+      "title": "Wartet auf dich",
+      "subtitle": "Was jetzt deine Aufmerksamkeit verdient",
+      "waiting": "Braucht deine Antwort",
+      "unread": "Ungelesen",
+      "review": "In Prüfung",
+      "inReview": "In Prüfung",
+      "working": "Agenten bei der Arbeit",
+      "workingNow": "Arbeitet",
+      "routines": "Routinen für heute",
+      "scheduled": "Geplant",
+      "empty": "Nichts wartet auf dich. Alles erledigt.",
+      "agentChat": "Unterhaltung mit einem Agenten",
+      "channel": "Gruppe",
+      "reason": {
+        "approval": "Bittet um deine Freigabe",
+        "question": "Hat eine Frage gestellt"
+      }
+    },
+    "listOptions": "Listenoptionen",
+    "rowOptions": "Optionen für {{name}}",
+    "conversations": "Unterhaltungen",
+    "folders": {
+      "moveTo": "In Kategorie verschieben",
+      "new": "Neue Kategorie",
+      "takeOut": "Aus {{name}} nehmen",
+      "options": "Optionen für {{name}}",
+      "rename": "Kategorie umbenennen",
+      "delete": "Kategorie löschen",
+      "empty": "Noch nichts hier. Nutze das Menü einer Unterhaltung, um sie hierher zu legen.",
+      "name": "Name",
+      "placeholder": "Kunden, Team, Privat…",
+      "edit": "Kategorie bearbeiten",
+      "members": "Agenten und Gruppen",
+      "find": "Unterhaltungen suchen",
+      "inOther": "In {{name}}"
+    },
+    "review": {
+      "video": "Video",
+      "design": "Entwurf",
+      "needsYou": "Wartet auf dich",
+      "materials": "Materialien",
+      "decisions": "Entscheidungen",
+      "parts": "Was auf dich wartet",
+      "subtitle": "Materialien zum Prüfen und Entscheidungen, die auf dich warten",
+      "waitingMaterials": "Materialien in Prüfung: {{count}}",
+      "waitingDecisions": "Entscheidungen, die auf dich warten: {{count}}"
+    },
+    "portal": {
+      "clients": "Kunden",
+      "waiting": "Wartet auf den Kunden: {{count}}",
+      "copyLink": "Portal-Link von {{name}} kopieren",
+      "copied": "Link kopiert."
+    },
+    "agent": {
+      "brain": "Gehirn",
+      "knows": "Weiß",
+      "does": "Macht",
+      "rules": "Regeln",
+      "instructions": "Anweisungen",
+      "none": "Noch nichts",
+      "audience": "Wer mit ihm sprechen darf",
+      "owner": "Verantwortlich",
+      "all": "Alle Einstellungen"
+    }
   },
   "simpleMode": {
     "agent": {
@@ -9162,6 +9306,7 @@
       "description_changed": "hat die Beschreibung bearbeitet",
       "criteria_changed": "hat die Akzeptanzkriterien bearbeitet",
       "status_changed": "hat den Status auf {{status}} geändert",
+      "status_changed_auto": "hat den Status automatisch auf {{status}} geändert ({{reason}})",
       "priority_changed": "hat die Priorität auf {{priority}} geändert",
       "assigned": "hat die Aufgabe zugewiesen",
       "unassigned": "hat eine zuständige Person entfernt",
@@ -9179,8 +9324,7 @@
       "files_removed": "hat {{names}} aus den Anhängen entfernt",
       "criterion_checked": "hat das Kriterium „{{text}}“ abgehakt",
       "criterion_unchecked": "hat das Kriterium „{{text}}“ wieder geöffnet",
-      "agent_asked": "hat {{name}} gebeten, sie zu erledigen",
-      "status_changed_auto": "hat den Status automatisch auf {{status}} geändert ({{reason}})"
+      "agent_asked": "hat {{name}} gebeten, sie zu erledigen"
     },
     "autoReason": {
       "portal_todo": "Karte nach Zu erledigen verschoben",
@@ -11562,6 +11706,46 @@
     "remove": {
       "title": "Jev-Schlüssel entfernen?",
       "text": "Die Agenten arbeiten ohne ihn weiter."
+    },
+    "courtesy": {
+      "offer": "Teste Jev von DougBot 7 Tage kostenlos",
+      "offerText": "Melde dich mit deinem DougBot-Konto an. Verbinde deinen eigenen Schlüssel, bevor die Woche endet.",
+      "start": "7 Tage kostenlos nutzen",
+      "keyName": "Jev von DougBot, Kulanzwoche",
+      "account": "Konto {{email}}",
+      "daysLeft_one": "Noch {{count}} Tag",
+      "daysLeft_other": "Noch {{count}} Tage",
+      "lastDay": "Endet heute",
+      "note": "Wenn die Woche endet, ist Jev hier aus, bis du deinen eigenen Schlüssel verbindest.",
+      "setOwn": "Meinen Schlüssel verbinden",
+      "stop": "Nicht mehr nutzen",
+      "ended": "Die Kulanzwoche endete am {{date}}. Verbinde deinen Schlüssel, um Jev wieder einzuschalten.",
+      "started": "Kulanzwoche aktiv. Jev funktioniert hier schon.",
+      "failed": "Die Kulanzwoche hat nicht begonnen. Versuche es noch einmal.",
+      "banner": {
+        "label": "Kulanzwoche für Jev",
+        "title_one": "Noch {{count}} Tag mit Jev von DougBot",
+        "title_other": "Noch {{count}} Tage mit Jev von DougBot",
+        "today": "Jev von DougBot endet heute",
+        "sub": "Verbinde deinen eigenen Jev-Schlüssel, damit deine Agenten weiter als Team arbeiten.",
+        "endedTitle": "Jev von DougBot ist beendet",
+        "endedSub": "Jev ist hier aus. Verbinde deinen Schlüssel, um es wieder einzuschalten.",
+        "connect": "Jev verbinden",
+        "hide": "Bis morgen ausblenden"
+      }
+    },
+    "consent": {
+      "title": "Jev von DougBot 7 Tage nutzen",
+      "for": "Für den Server unter {{origin}}",
+      "text": "Jev wählt, welcher Agent jede Nachricht beantwortet. Es ist 7 Tage kostenlos, einmal pro Konto. Danach verbindest du deinen eigenen Schlüssel auf diesem Server.",
+      "privacy": "Während der Woche laufen die Nachrichten, die Jev liest, über DougBot. Es wird nichts gespeichert.",
+      "confirm": "Die 7 Tage starten",
+      "useHere": "Auf diesem Server nutzen",
+      "running": "Deine Woche endet am {{date}}.",
+      "ended": "Deine Kulanzwoche endete am {{date}}. Verbinde auf deinem Server einen eigenen Jev-Schlüssel.",
+      "invalid": "Dieser Link ist unvollständig. Beginne noch einmal in den Einstellungen deines Servers.",
+      "unverified": "Bestätige zuerst deine E-Mail-Adresse und komm dann hierher zurück.",
+      "unavailable": "Das ist hier nicht verfügbar."
     }
   },
   "aiAccounts": {
@@ -13626,7 +13810,7 @@
     "proposals": "Vorschläge",
     "tasks": "Aufgaben",
     "review": "Prüfung",
-    "portal": "Portal"
+    "portal": "Verwaltung"
   },
   "blocks": {
     "send": "Senden",
@@ -14514,6 +14698,10 @@
         "1": "Besuche, Funnels und Umsatz ansehen",
         "2": "Funnels erstellen und bearbeiten"
       },
+      "tiktok_ads": {
+        "1": "Kampagnen, Anzeigengruppen und Ergebnisse ansehen",
+        "2": "Kampagnen und Anzeigen erstellen und anpassen"
+      },
       "meta_ads": {
         "1": "Kampagnen und Ergebnisse ansehen",
         "2": "Kampagnen erstellen und anpassen",
@@ -14680,10 +14868,6 @@
         "2": "Videos in deine Entwürfe senden, fertig in TikTok",
         "ask": "Jeder Upload fragt immer nach deiner Freigabe"
       },
-      "tiktok_ads": {
-        "1": "Kampagnen, Anzeigengruppen und Ergebnisse ansehen",
-        "2": "Kampagnen und Anzeigen erstellen und anpassen"
-      },
       "google_workspace": {
         "1": "Termine in Google Kalender lesen, anlegen und ändern",
         "2": "Dateien in Google Drive suchen, lesen, exportieren, hochladen und bearbeiten",
@@ -14704,6 +14888,21 @@
       "google_workspace_https___www_googleapis_com_auth_gmail_modify": "Gmail zu lesen und zu ordnen",
       "google_workspace_https___www_googleapis_com_auth_gmail_compose": "Gmail-Entwürfe zu erstellen",
       "google_workspace_https___www_googleapis_com_auth_gmail_send": "E-Mails über Gmail zu senden"
+    },
+    "googleMigration": {
+      "title": "Direkte Google-Verbindung verfügbar",
+      "description": "Du kannst Gmail- und Google-Verbindungen von Composio direkt auf Google Workspace umstellen, ohne Regeln zu verlieren.",
+      "action": "Auf Google umstellen",
+      "done": "Postfach direkt auf Google Workspace umgestellt.",
+      "connectFirst": "Verbinde zuerst Google Workspace mit Gmail, um vorhandene Postfächer umzustellen."
+    },
+    "googleGmailAccess": {
+      "title": "Gmail-Zugriff (getrennt von Kalender & Drive)",
+      "hint": "Gmail bleibt standardmäßig privat und wird nie über Alle Tools oder Kalender/Drive aktiviert.",
+      "none": "Kein Zugriff",
+      "read": "Nur lesen",
+      "write": "Lesen & schreiben",
+      "onlyOwner": "Nur die Person, die dieses Konto verbunden hat, kann Gmail freigeben."
     },
     "toolsCount_one": "{{count}} Tool",
     "toolsCount_other": "{{count}} Tools",
@@ -14764,6 +14963,7 @@
       "intercom_eu": "Intercom (EU)"
     },
     "descriptions": {
+      "google_workspace": "Gmail, Google Kalender und Google Drive mit einer direkten Google-Anmeldung.",
       "github": "Code, PRs, Issues und Actions.",
       "sentry": "Fehler, Events und Releases.",
       "linear": "Issues, Projekte und Zyklen.",
@@ -14821,6 +15021,7 @@
       "mixpanel": "Events, Berichte und Funnels.",
       "amplitude": "Diagramme, Dashboards und Experimente.",
       "himetrica": "Besucher, Funnels, Umsatz und Suchtraffic.",
+      "tiktok_ads": "TikTok-Werbekampagnen, Anzeigengruppen, Anzeigen und ihre Ergebnisse.",
       "meta_ads": "Werbekampagnen auf Facebook und Instagram und ihre Ergebnisse.",
       "klaviyo": "Kampagnen, Flows, Listen und Profile.",
       "millionsend": "E-Mail-Kampagnen, Listen und Kontakte.",
@@ -14848,26 +15049,9 @@
       "telegram": "Ein eigener Telegram-Bot: seine Chats, Gruppen und Kanäle.",
       "x": "Beiträge auf deinem X-Konto: schreiben, Erwähnungen lesen und suchen.",
       "threads": "Beiträge und Antworten auf deinem Threads-Konto.",
-      "tiktok": "Dein TikTok-Profil und deine Videos, und Videos in deinen Entwürfen.",
-      "tiktok_ads": "TikTok-Werbekampagnen, Anzeigengruppen, Anzeigen und ihre Ergebnisse.",
-      "google_workspace": "Gmail, Google Kalender und Google Drive mit einer direkten Google-Anmeldung."
+      "tiktok": "Dein TikTok-Profil und deine Videos, und Videos in deinen Entwürfen."
     },
-    "needsApp": "Dieser Server hat noch keine {{name}}-App: Wer ihn betreibt, registriert eine bei {{name}} und setzt ihre Variablen (docs/social-apps-checklist.md).",
-    "googleMigration": {
-      "title": "Direkte Google-Verbindung verfügbar",
-      "description": "Du kannst Gmail- und Google-Verbindungen von Composio direkt auf Google Workspace umstellen, ohne Regeln zu verlieren.",
-      "action": "Auf Google umstellen",
-      "done": "Postfach direkt auf Google Workspace umgestellt.",
-      "connectFirst": "Verbinde zuerst Google Workspace mit Gmail, um vorhandene Postfächer umzustellen."
-    },
-    "googleGmailAccess": {
-      "title": "Gmail-Zugriff (getrennt von Kalender & Drive)",
-      "hint": "Gmail bleibt standardmäßig privat und wird nie über Alle Tools oder Kalender/Drive aktiviert.",
-      "none": "Kein Zugriff",
-      "read": "Nur lesen",
-      "write": "Lesen & schreiben",
-      "onlyOwner": "Nur die Person, die dieses Konto verbunden hat, kann Gmail freigeben."
-    }
+    "needsApp": "Dieser Server hat noch keine {{name}}-App: Wer ihn betreibt, registriert eine bei {{name}} und setzt ihre Variablen (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -15045,6 +15229,8 @@
       "portal_card": "Freigabe-Board aktualisieren",
       "send_for_approval": "Zur Freigabe senden",
       "send_new_version": "Neue Version senden",
+      "delete_portal_post": "Beitrag aus dem Portal löschen",
+      "edit_portal_post": "Beitrag im Portal ändern",
       "schedule_post": "Beitrag planen",
       "git_clone": "Repository klonen",
       "create_repository": "Repository erstellen",
@@ -15342,6 +15528,35 @@
       "patch_event": "Termin ändern",
       "delete_event": "Termin löschen",
       "propose_event": "Meeting vorschlagen",
+      "search": "Nachrichten suchen",
+      "read": "Nachricht lesen",
+      "get_attachment": "Anhang abrufen",
+      "create_draft": "Entwurf erstellen",
+      "update_draft": "Entwurf ändern",
+      "modify_labels": "Labels ordnen",
+      "mark": "E-Mail markieren",
+      "send": "E-Mail senden",
+      "forward": "E-Mail weiterleiten",
+      "trash": "In den Papierkorb",
+      "calendar_list_calendars": "Kalender auflisten",
+      "calendar_list_events": "Termine auflisten",
+      "calendar_get_event": "Termin ansehen",
+      "calendar_freebusy": "Verfügbarkeit prüfen",
+      "calendar_respond_event": "Einladung beantworten",
+      "calendar_create_event": "Termin erstellen",
+      "calendar_update_event": "Termin ändern",
+      "calendar_delete_event": "Termin löschen",
+      "drive_search": "Drive durchsuchen",
+      "drive_get_file": "Dateidetails ansehen",
+      "drive_read_file": "Datei lesen oder laden",
+      "drive_list_comments": "Kommentare auflisten",
+      "drive_create_file": "Datei erstellen oder senden",
+      "drive_update_file": "Datei ändern",
+      "drive_create_folder": "Ordner erstellen",
+      "drive_move_file": "Datei verschieben",
+      "drive_comment": "Kommentar schreiben",
+      "drive_share_file": "Datei teilen",
+      "drive_trash_file": "Datei in den Papierkorb",
       "get_projects_in_team": "Projekte eines Teams auflisten",
       "get_files_in_project": "Dateien eines Projekts auflisten",
       "get_file_nodes": "Teile einer Datei lesen",
@@ -15741,36 +15956,7 @@
       "list_videos": "Videos auflisten",
       "get_creator_info": "Post-Optionen ansehen",
       "get_post_status": "Upload-Status ansehen",
-      "upload_draft": "In die Entwürfe senden",
-      "search": "Nachrichten suchen",
-      "read": "Nachricht lesen",
-      "get_attachment": "Anhang abrufen",
-      "create_draft": "Entwurf erstellen",
-      "update_draft": "Entwurf ändern",
-      "modify_labels": "Labels ordnen",
-      "mark": "E-Mail markieren",
-      "send": "E-Mail senden",
-      "forward": "E-Mail weiterleiten",
-      "trash": "In den Papierkorb",
-      "calendar_list_calendars": "Kalender auflisten",
-      "calendar_list_events": "Termine auflisten",
-      "calendar_get_event": "Termin ansehen",
-      "calendar_freebusy": "Verfügbarkeit prüfen",
-      "calendar_respond_event": "Einladung beantworten",
-      "calendar_create_event": "Termin erstellen",
-      "calendar_update_event": "Termin ändern",
-      "calendar_delete_event": "Termin löschen",
-      "drive_search": "Drive durchsuchen",
-      "drive_get_file": "Dateidetails ansehen",
-      "drive_read_file": "Datei lesen oder laden",
-      "drive_list_comments": "Kommentare auflisten",
-      "drive_create_file": "Datei erstellen oder senden",
-      "drive_update_file": "Datei ändern",
-      "drive_create_folder": "Ordner erstellen",
-      "drive_move_file": "Datei verschieben",
-      "drive_comment": "Kommentar schreiben",
-      "drive_share_file": "Datei teilen",
-      "drive_trash_file": "Datei in den Papierkorb"
+      "upload_draft": "In die Entwürfe senden"
     }
   },
   "toolReview": {
@@ -15903,6 +16089,30 @@
     "namePlaceholder": "Z. B. Support",
     "continueIn": "Weiter bei {{name}}",
     "continueInComposio": "Weiter bei Composio",
+    "googleBundles": {
+      "title": "Was einbezogen wird",
+      "help": "Wähle aus, welche Google Workspace-Apps Agenten über dieses Konto nutzen dürfen.",
+      "privacyGmail": "Gmail bleibt standardmäßig privat und erfordert nach dem Verbinden weiterhin eine Freigabe pro Agent.",
+      "pickOne": "Wähle mindestens eine Google Workspace-App aus.",
+      "bundles": {
+        "calendar": {
+          "label": "Google Kalender",
+          "desc": "Kalender lesen, Termine anlegen und ändern sowie Verfügbarkeit prüfen."
+        },
+        "drive": {
+          "label": "Google Drive (gesamtes Drive)",
+          "desc": "Dateien in deinem gesamten Drive suchen, lesen, exportieren, hochladen und ordnen."
+        },
+        "drive_file": {
+          "label": "Google Drive (erstellte & geöffnete Dateien)",
+          "desc": "Engerer Drive-Bereich: nur Dateien, die über diese Integration erstellt oder geöffnet wurden."
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "Verläufe lesen, Entwürfe erstellen, Labels ordnen und E-Mails nach Regeln senden."
+        }
+      }
+    },
     "github": {
       "how": "Wie Agenten GitHub erreichen",
       "app": "Die DougBot-App",
@@ -15988,30 +16198,6 @@
     },
     "x": {
       "consent": "Agenten mit Zugriff auf X posten selbstständig auf diesem Konto. Einen Beitrag löschen fragt vorher, und die Seite jedes Agenten schränkt ein, was er darf. Ein X-Konto funktioniert in jeweils einem Workspace."
-    },
-    "googleBundles": {
-      "title": "Was einbezogen wird",
-      "help": "Wähle aus, welche Google Workspace-Apps Agenten über dieses Konto nutzen dürfen.",
-      "privacyGmail": "Gmail bleibt standardmäßig privat und erfordert nach dem Verbinden weiterhin eine Freigabe pro Agent.",
-      "pickOne": "Wähle mindestens eine Google Workspace-App aus.",
-      "bundles": {
-        "calendar": {
-          "label": "Google Kalender",
-          "desc": "Kalender lesen, Termine anlegen und ändern sowie Verfügbarkeit prüfen."
-        },
-        "drive": {
-          "label": "Google Drive (gesamtes Drive)",
-          "desc": "Dateien in deinem gesamten Drive suchen, lesen, exportieren, hochladen und ordnen."
-        },
-        "drive_file": {
-          "label": "Google Drive (erstellte & geöffnete Dateien)",
-          "desc": "Engerer Drive-Bereich: nur Dateien, die über diese Integration erstellt oder geöffnet wurden."
-        },
-        "gmail": {
-          "label": "Gmail",
-          "desc": "Verläufe lesen, Entwürfe erstellen, Labels ordnen und E-Mails nach Regeln senden."
-        }
-      }
     }
   },
   "database": {
@@ -17371,14 +17557,14 @@
     "belongsHint": "Es bleibt, wenn die Person geht, die es verbunden hat, und alle können es nutzen, solange es niemandem gehört.",
     "spillOwn": "Deine Antworten können hier denken",
     "spillOwnHint": "Wenn der Computer eines Agenten voll ist, starten seine Antworten an dich hier.",
+    "spillOthers": "Agenten anderer Personen können hier denken",
+    "spillOthersHint": "Wenn der Computer eines Agenten voll ist, können seine Antworten an andere Personen auch hier starten.",
     "shareInternet": "Agenten nutzen die Internetverbindung dieses Computers",
     "shareInternetHint": "Websites, die die Agenten öffnen, laufen über die Verbindung dieses Computers und sehen deshalb deinen Standort. Nur Websites und nie etwas in deinem eigenen Netzwerk. Solange dieser Computer offline ist, nutzen die Agenten ihre übliche Verbindung.",
     "shareInternetInUse": "Gerade in Benutzung",
     "shareInternetOther": "Agenten nutzen gerade {{name}}",
     "shareInternetPick": "Diesen nutzen",
     "shareInternetJoin": "Die Agenten öffnen Websites auch über die Internetverbindung dieses Computers, daher sehen Websites deinen Standort. Du kannst das auf seiner Seite ausschalten.",
-    "spillOthers": "Agenten anderer Personen können hier denken",
-    "spillOthersHint": "Wenn der Computer eines Agenten voll ist, können seine Antworten an andere Personen auch hier starten.",
     "connectedBy": "Verbunden von {{name}}",
     "downloadFor": "Für {{system}} herunterladen",
     "downloadApp": "App herunterladen",
@@ -18331,6 +18517,7 @@
     "removed": "Entfernt",
     "change": {
       "mergedWithoutAsking": "In {{repo}} ohne Nachfrage gemergt",
+      "issueStatusAutoChanged": "Aufgabe #{{number}} automatisch auf {{status}} gesetzt ({{reason}})",
       "portalApprovedForClient": "„{{title}}“ im Portal für den Kunden freigegeben",
       "portalClient": {
         "renamed": "Hat den Kunden {{client}} im Portal umbenannt",
@@ -18445,8 +18632,7 @@
         "vault": "den Vault",
         "video_review": "eine Prüfung",
         "other": "Workspace"
-      },
-      "issueStatusAutoChanged": "Aufgabe #{{number}} automatisch auf {{status}} gesetzt ({{reason}})"
+      }
     },
     "panel": {
       "label": "Protokolldetail",
@@ -19170,8 +19356,8 @@
       "hoursMinutes": "{{h}} Std. {{m}} Min."
     },
     "line": {
-      "estimate": "Im Hintergrund · ca. {{duration}}",
       "working": "Im Hintergrund · {{duration}}",
+      "estimate": "Im Hintergrund · ca. {{duration}}",
       "next": "nächstes Update in etwa {{minutes}} Min.",
       "nextSoon": "nächstes Update jeden Moment",
       "queued": "In der Warteschlange · startet, wenn eine der anderen Arbeiten von {{agent}} endet (Platz {{position}})",
@@ -19180,13 +19366,13 @@
       "waitingAnswerYou": "Wartet auf deine Antwort",
       "waitingAnswer": "Wartet auf eine Antwort",
       "waitingComputer": "Wartet auf den Computer",
+      "waitingComputerRetrying": "Pausiert · wartet darauf, dass der Computer zurückkommt",
       "paused": "Am Abo-Limit pausiert",
       "pausedUntil": "Am Abo-Limit pausiert · zurück um {{time}}",
       "done": "Beendet nach {{duration}}",
       "failed": "Nicht fertig geworden",
       "canceled": "Von {{name}} nach {{duration}} gestoppt",
-      "canceledAnon": "Nach {{duration}} gestoppt",
-      "waitingComputerRetrying": "Pausiert · wartet darauf, dass der Computer zurückkommt"
+      "canceledAnon": "Nach {{duration}} gestoppt"
     },
     "task": "Aufgabe #{{number}}",
     "stop": "Stoppen",
@@ -19196,6 +19382,27 @@
     "plan": "Der Plan des Agenten",
     "planProgress": "{{done}} von {{total}}",
     "lastUpdate": "Letztes Update",
+    "card": {
+      "background": "Im Hintergrund",
+      "left": "noch ~{{duration}}",
+      "for": "seit {{duration}}",
+      "done": "Fertig nach {{duration}}",
+      "ready": "Fertig",
+      "taskClosed": "Aufgabe #{{number}} erledigt",
+      "steps": "Schritte · {{done}} von {{total}}",
+      "stepsAll": "Schritte · {{count}}",
+      "working": "Arbeitet"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "Aufgabe #{{number}} öffnen",
+      "waitingYou": "Wartet auf dich",
+      "waitingOther": "Wartet auf {{name}}",
+      "queued": "In der Reihe · #{{position}}",
+      "waitingComputerRetrying": "Pausiert · geht weiter, sobald der Computer zurück ist",
+      "stripMore": "+{{count}} weitere",
+      "seeInChat": "Im Chat ansehen"
+    },
     "shareEveryone": "Allen zeigen",
     "shared": "Alle im Workspace sehen diese Karte jetzt",
     "shareFailed": "Diese Karte konnte nicht allen gezeigt werden. Das können nur, wer die Arbeit angefragt hat, wer die Karte erstellt hat oder ein Admin.",
@@ -19239,28 +19446,7 @@
       "failed": "Blockiert · nicht fertig geworden",
       "failedWhy": "Blockiert · nicht fertig geworden: {{why}}"
     },
-    "working": "Im Hintergrund",
-    "card": {
-      "background": "Im Hintergrund",
-      "left": "noch ~{{duration}}",
-      "for": "seit {{duration}}",
-      "done": "Fertig nach {{duration}}",
-      "ready": "Fertig",
-      "taskClosed": "Aufgabe #{{number}} erledigt",
-      "steps": "Schritte · {{done}} von {{total}}",
-      "stepsAll": "Schritte · {{count}}",
-      "working": "Arbeitet"
-    },
-    "chat": {
-      "taskShort": "#{{number}}",
-      "openTask": "Aufgabe #{{number}} öffnen",
-      "waitingYou": "Wartet auf dich",
-      "waitingOther": "Wartet auf {{name}}",
-      "queued": "In der Reihe · #{{position}}",
-      "stripMore": "+{{count}} weitere",
-      "seeInChat": "Im Chat ansehen",
-      "waitingComputerRetrying": "Pausiert · geht weiter, sobald der Computer zurück ist"
-    }
+    "working": "Im Hintergrund"
   },
   "chat": {
     "speedFallback": {
@@ -19415,6 +19601,12 @@
       "block_female": "Was sie getan hat",
       "details": "Details ansehen",
       "hideDetails": "Details ausblenden",
+      "line": {
+        "done_one": "Erledigt · {{count}} Schritt",
+        "done_other": "Erledigt · {{count}} Schritte",
+        "step": "Schritt {{n}}",
+        "stepOf": "Schritt {{n}} von {{total}}"
+      },
       "used_one": "{{count}} Tool genutzt",
       "used_other": "{{count}} Tools genutzt",
       "times": "×{{count}}",
@@ -19583,12 +19775,6 @@
         "typing": "Geschrieben",
         "recordingVoice": "Audio aufgenommen",
         "writing": "Geschrieben"
-      },
-      "line": {
-        "done_one": "Erledigt · {{count}} Schritt",
-        "done_other": "Erledigt · {{count}} Schritte",
-        "step": "Schritt {{n}}",
-        "stepOf": "Schritt {{n}} von {{total}}"
       }
     },
     "activity": {
@@ -19834,6 +20020,8 @@
       "work_end_failedWhy": "Diese Arbeit im Hintergrund wurde nicht abgeschlossen ({{minutes}} Min.): {{why}}.",
       "work_end_canceled": "Nach {{minutes}} Min. gestoppt.",
       "work_end_canceledBy": "Von {{name}} nach {{minutes}} Min. gestoppt.",
+      "work_computer_dropped": "Mein Computer ist mitten in der Arbeit ausgefallen. ich mache weiter, sobald er wieder da ist.",
+      "work_computer_resumed": "Ich bin wieder da und mache dort weiter, wo ich aufgehört habe.",
       "no_ai": "Ich kann noch nicht antworten: Ich habe keine KI verbunden.",
       "person_limit": "Die anfragende Person hat ihr Nutzungslimit für diesen Monat erreicht.",
       "no_ai_signed_out": "Ich kann noch nicht antworten: Meine KI ist abgemeldet.",
@@ -19899,9 +20087,7 @@
       },
       "interrupted": "Durch einen Neustart des Servers unterbrochen. Frag noch einmal, um weiterzumachen.",
       "step_limit": "Mir sind die Schritte ausgegangen, bevor ich fertig war.",
-      "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war.",
-      "work_computer_dropped": "Mein Computer ist mitten in der Arbeit ausgefallen. ich mache weiter, sobald er wieder da ist.",
-      "work_computer_resumed": "Ich bin wieder da und mache dort weiter, wo ich aufgehört habe."
+      "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war."
     }
   },
   "builtinTools": {
@@ -22757,7 +22943,7 @@
         "approved": "Freigegeben"
       }
     },
-    "title": "Portal",
+    "title": "Projektmanagement",
     "subtitle": "Was deine Kunden freigeben, nach Kunde",
     "overview": "Übersicht",
     "board": "Board",
@@ -22822,6 +23008,30 @@
     "files_other": "{{count}} Dateien",
     "next": "Nächster: {{when}}",
     "clientAsked": "Der Kunde wünscht",
+    "history": {
+      "open": "Anfrage und Verlauf",
+      "version": "Version {{n}}",
+      "empty": "Bei diesem Beitrag ist noch nichts passiert",
+      "failed": "Der Verlauf konnte nicht geöffnet werden",
+      "retry": "Erneut versuchen",
+      "whole": "Der ganze Beitrag",
+      "video": "Bei {{at}} im Video",
+      "slide": "Folie {{n}}",
+      "slideAt": "Folie {{n}}, eine markierte Stelle",
+      "approvedNote": "Mit einer Notiz freigegeben",
+      "voicePending": "Sprachnachricht wird transkribiert",
+      "voiceFailed": "Sprachnachricht ohne Transkription",
+      "auto": "Von selbst gesendet: Der Kunde hat sie markiert und nie auf Senden gedrückt",
+      "events": {
+        "sent": "Zur Freigabe gesendet",
+        "seen": "Vom Kunden gesehen",
+        "adjust_requested": "Änderung angefragt",
+        "new_version": "Neue Version gesendet",
+        "approved": "Freigegeben",
+        "scheduled": "Geplant",
+        "published": "Veröffentlicht"
+      }
+    },
     "empty": {
       "clients": "Noch keine Kunden im Portal",
       "clientsText": "Ein Kunde erscheint hier, sobald das Portal einen hat.",
@@ -22904,6 +23114,7 @@
       "confirm": "Bestätigen",
       "done": "Freigegeben für {{when}}.",
       "past": "Die Uhrzeit muss in der Zukunft liegen.",
+      "yours": "Deine Uhrzeit: {{when}}",
       "pending": "wird geplant…"
     },
     "approveForClient": {
@@ -22921,6 +23132,7 @@
       "type": "Typ",
       "date": "Datum",
       "time": "Uhrzeit",
+      "zone": "Zeitzone",
       "owner": "Verantwortlich",
       "editor": "Editor",
       "note": "Notiz",
@@ -24839,7 +25051,7 @@
       "add": "Workspace hinzufügen oder bei einem anderen Konto anmelden"
     },
     "header": {
-      "portal": "Kundenportal",
+      "portal": "Verwaltung",
       "plan": "Zeitplan",
       "search": "In dieser Unterhaltung suchen",
       "materials": "Materialien",
@@ -24853,7 +25065,7 @@
       "group": "Sprich mit der Gruppe"
     },
     "conversations": "Unterhaltungen",
-    "portal": "Portal",
+    "portal": "Verwaltung",
     "decisions": "Entscheidungen",
     "review": "Prüfung",
     "tools": "Werkzeuge",
@@ -25081,7 +25293,7 @@
         "changes": "Änderungen",
         "working": "Team jetzt",
         "agenda": "Heutige Termine",
-        "portal": "Portal",
+        "portal": "Verwaltung",
         "review": "Prüfung",
         "deliveries": "Lieferungen der Woche",
         "aiUsage": "KI-Nutzung",
@@ -25152,127 +25364,6 @@
     },
     "portalRing": "{{pct}} % freigegeben"
   },
-  "lab": {
-    "newGroup": "Neue Gruppe",
-    "search": "Suchen",
-    "filter": "Filtern",
-    "kinds": {
-      "all": "Alles",
-      "agents": "Agenten",
-      "people": "Personen",
-      "groups": "Gruppen"
-    },
-    "new": "Neu",
-    "show": "Anzeigen",
-    "all": "Alle",
-    "unread": "Ungelesen",
-    "noUnread": "Nichts ungelesen.",
-    "pinned": "Angeheftet",
-    "noMatch": "Keine Unterhaltung mit diesem Namen.",
-    "pages": "Seiten",
-    "memory": "Gedächtnis",
-    "usage": "Nutzung",
-    "aiUsage": "KI-Nutzung",
-    "aiUsageOf": "KI-Nutzung: {{plans}}",
-    "aiUsageRefresh": "Nutzung neu abrufen",
-    "aiUsageLeft": "{{percent}} % übrig",
-    "aiUsageNoReading": "Keine Nutzungsdaten",
-    "aiUsageNoLimit": "Kein Limit gemeldet",
-    "aiUsageNotReported": "Nicht gemeldet",
-    "aiUsageUnavailable": "Nicht verfügbar",
-    "aiUsageResetDays": "{{days}} T {{hours}} Std.",
-    "aiUsageResetHours": "{{hours}} Std. {{minutes}} Min.",
-    "aiUsageResetMinutes": "{{minutes}} Min.",
-    "aiUsageCredits": "Guthaben",
-    "aiUsageCreditsOf": "{{name}}: {{credits}} Credits",
-    "apps": "Apps",
-    "help": "Hilfe",
-    "edit": "Bearbeiten",
-    "clear": "Leeren",
-    "memoryNew": "Neue Notiz",
-    "memorySearch": "Notizen durchsuchen",
-    "memoryNotes": "Notizen",
-    "memoryNoNotes": "Noch keine Notizen.",
-    "memoryLearned": "Was die Agenten gelernt haben",
-    "memoryPick": "Wähle links eine Notiz.",
-    "memoryOf": "Was {{name}} gelernt hat",
-    "memoryLinksHere": "Notizen, die hierher verlinken",
-    "memoryNoteTitle": "Titel",
-    "memoryNoteBody": "Schreib die Notiz. [[Andere Notiz]] verlinkt dorthin.",
-    "memoryCreate": "Notiz erstellen",
-    "sessionNew": "Neue Sitzung",
-    "sessionNewWith": "Neue Sitzung mit {{name}}",
-    "sessionAlreadyNew": "Diese Sitzung ist schon neu",
-    "sessionClose": "Diese Sitzung schließen und zur vorherigen zurückkehren",
-    "sessions": "Andere Sitzungen",
-    "sessionUntitled": "Sitzung ohne Titel",
-    "sessionFirst": "Unterhaltung",
-    "home": {
-      "title": "Wartet auf dich",
-      "subtitle": "Was jetzt deine Aufmerksamkeit verdient",
-      "waiting": "Braucht deine Antwort",
-      "unread": "Ungelesen",
-      "review": "In Prüfung",
-      "inReview": "In Prüfung",
-      "working": "Agenten bei der Arbeit",
-      "workingNow": "Arbeitet",
-      "routines": "Routinen für heute",
-      "scheduled": "Geplant",
-      "empty": "Nichts wartet auf dich. Alles erledigt.",
-      "agentChat": "Unterhaltung mit einem Agenten",
-      "channel": "Gruppe",
-      "reason": {
-        "approval": "Bittet um deine Freigabe",
-        "question": "Hat eine Frage gestellt"
-      }
-    },
-    "listOptions": "Listenoptionen",
-    "rowOptions": "Optionen für {{name}}",
-    "conversations": "Unterhaltungen",
-    "folders": {
-      "moveTo": "In Kategorie verschieben",
-      "new": "Neue Kategorie",
-      "takeOut": "Aus {{name}} nehmen",
-      "options": "Optionen für {{name}}",
-      "rename": "Kategorie umbenennen",
-      "delete": "Kategorie löschen",
-      "empty": "Noch nichts hier. Nutze das Menü einer Unterhaltung, um sie hierher zu legen.",
-      "name": "Name",
-      "placeholder": "Kunden, Team, Privat…",
-      "edit": "Kategorie bearbeiten",
-      "members": "Agenten und Gruppen",
-      "find": "Unterhaltungen suchen",
-      "inOther": "In {{name}}"
-    },
-    "review": {
-      "video": "Video",
-      "design": "Entwurf",
-      "needsYou": "Wartet auf dich",
-      "materials": "Materialien",
-      "decisions": "Entscheidungen",
-      "parts": "Was auf dich wartet",
-      "subtitle": "Materialien zum Prüfen und Entscheidungen, die auf dich warten",
-      "waitingMaterials": "Materialien in Prüfung: {{count}}",
-      "waitingDecisions": "Entscheidungen, die auf dich warten: {{count}}"
-    },
-    "portal": {
-      "clients": "Kunden",
-      "waiting": "Wartet auf den Kunden: {{count}}",
-      "copyLink": "Portal-Link von {{name}} kopieren",
-      "copied": "Link kopiert."
-    },
-    "agent": {
-      "brain": "Gehirn",
-      "knows": "Weiß",
-      "does": "Macht",
-      "rules": "Regeln",
-      "instructions": "Anweisungen",
-      "none": "Noch nichts",
-      "audience": "Wer mit ihm sprechen darf",
-      "owner": "Verantwortlich",
-      "all": "Alle Einstellungen"
-    }
-  },
   "calibration": {
     "title": "Leistung",
     "about": "Miss diesen Mac, um zu sehen, wie lange jede Arbeit dort dauert und wie viele gleichzeitig laufen. Die Agenten, die darauf arbeiten, nutzen das Ergebnis.",
@@ -25325,28 +25416,5 @@
     "components": "Gemessene Komponenten",
     "relative": "{{n}}× der Referenz-Mac",
     "findings": "Was deinen Tag verändert"
-  },
-  "channelLead": {
-    "title": "Kanalleitung",
-    "help": "Ein Agent koordiniert Anfragen an mehrere Agenten und offene Nachrichten in gemeinsamen Kanälen. Direkte Erwähnungen gehen immer direkt an den genannten Agenten.",
-    "modeLabel": "Leitungsmodus",
-    "modeOff": "Aus",
-    "modeExplicit": "Nur ausgewählte Kanäle",
-    "modeDougDefault": "Doug standardmäßig in gemeinsamen Kanälen",
-    "adminsOnly": "Nur Personen, die den Workspace einrichten, können das ändern.",
-    "failed": "Speichern fehlgeschlagen. Versuche es erneut.",
-    "channelLeadLabel": "Kanalleitung",
-    "channelLeadHelp": "Koordiniert hier Anfragen an mehrere Agenten und offene Nachrichten, wenn die Kanalleitung für den Workspace aktiv ist.",
-    "channelLeadInherit": "Workspace-Standard folgen",
-    "channelLeadAgent": "Bestimmter Agent",
-    "channelLeadNone": "Keine Leitung",
-    "chooseAgent": "Agent auswählen",
-    "isolatedLabel": "Isolierter Speicher",
-    "isolatedHelp": "Was Agenten hier lernen oder sich merken, bleibt nur in diesem Kanal und erscheint nie in anderen Gesprächen.",
-    "browserLabel": "Browser in diesem Kanal",
-    "browserHelp": "Legt fest, welche Agenten hier Seiten öffnen oder im Web suchen dürfen.",
-    "browserMembers": "Jedes Mitglied mit Browser",
-    "browserAgent": "Nur ein Agent",
-    "browserNone": "Niemand"
   }
 }

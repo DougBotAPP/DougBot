@@ -3,6 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import type { PortalPostNote } from "@dougbot/client";
 import { ApiError, keys, PORTAL_JOB_POLL_MS } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { resolvePortalLink } from "@/components/portal/portal-link";
@@ -111,7 +112,7 @@ describe("the overview", () => {
   test("the header counts clients and open work; a row per client, who asked for adjustments first", async () => {
     // The full overview (docs/adr/doug-0055-redesign-vidro.md: the clients' cards come first, portal-home.test.tsx).
     await go("portal?view=board");
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Portal");
+    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Gestão de projetos");
     expect(main().querySelector(".ac-pagehead")?.textContent).toContain("2 clientes · 6 em aberto");
     const clients = [...main().querySelectorAll(".portal-clientcard")];
     expect(clients.map((c) => c.querySelector(".portal-clientcard__name")?.textContent)).toEqual([
@@ -178,17 +179,17 @@ describe("how fresh the portal's side is", () => {
       p.state = { stale: true, readAt: today(9, 5), queued: 2 };
     });
     expect(notices()).toEqual([
-      "O portal não está respondendo. Mostrando os dados de 09:05.",
-      "2 alterações aguardando chegar ao portal.",
+      "Não deu para atualizar agora. Mostrando os dados de 09:05.",
+      "2 alterações esperando para ser salvas.",
     ]);
     // The warning is announced as one, the count is a plain notice.
-    expect(within(main()).getByRole("alert").textContent).toContain("O portal não está respondendo.");
+    expect(within(main()).getByRole("alert").textContent).toContain("Não deu para atualizar agora.");
     // What was read last still shows under it, and a client's board says the same.
     expect(main().querySelectorAll(".ph-client").length).toBe(2);
     await click(within(main()).getByRole("link", { name: /Acme Foods/ }));
     expect(notices()).toEqual([
-      "O portal não está respondendo. Mostrando os dados de 09:05.",
-      "2 alterações aguardando chegar ao portal.",
+      "Não deu para atualizar agora. Mostrando os dados de 09:05.",
+      "2 alterações esperando para ser salvas.",
     ]);
     expect(cardsIn("Em ajuste")).toEqual(["Promoção de sexta"]);
   });
@@ -198,12 +199,12 @@ describe("how fresh the portal's side is", () => {
       fill(p);
       p.state = { stale: false, readAt: null, queued: 1 };
     });
-    expect(notices()).toEqual(["1 alteração aguardando chegar ao portal."]);
+    expect(notices()).toEqual(["1 alteração esperando para ser salva."]);
     expect(within(main()).queryByRole("alert")).toBeNull();
     portal.state = { stale: true, readAt: null, queued: 0 };
     await act(async () => void (await services.queryClient.refetchQueries({ queryKey: keys.portal(ORG_ID) })));
     await settle(4);
-    expect(notices()).toEqual(["O portal não está respondendo. Mostrando a última leitura."]);
+    expect(notices()).toEqual(["Não deu para atualizar agora. Mostrando a última leitura."]);
   });
 });
 
@@ -254,6 +255,87 @@ describe("a client's board", () => {
     const note = asked.querySelector(".portal-card__note--asked") as HTMLElement;
     expect(note.textContent).toBe("JoanaTrocar a cor do <b>fundo</b>");
     expect(note.querySelectorAll("b").length).toBe(1);
+  });
+
+  test("a post's request and history: every point, its voice note, print and link, and what happened, by version", async () => {
+    const at = (min: number) => `2026-11-20T1${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}:00.000Z`;
+    const note = (over: Partial<PortalPostNote> & Pick<PortalPostNote, "id" | "at">): PortalPostNote => ({
+      version: 1,
+      kind: "adjust",
+      by: "Joana",
+      atSeconds: null,
+      page: null,
+      x: null,
+      y: null,
+      text: "",
+      voice: null,
+      attachments: [],
+      links: [],
+      ...over,
+    });
+    const history = {
+      notes: [
+        note({ id: "n1", at: at(10), page: 2, x: 0.4, y: 0.3, text: "Logo maior", links: ["https://ref.example/a"] }),
+        note({
+          id: "n2",
+          at: at(11),
+          text: "Trocar a cor do fundo",
+          voice: { seconds: 6, wave: [0.2, 0.8], transcription: "done" },
+          attachments: [{ id: "f1", name: "print.png", contentType: "image/png", size: 10 }],
+        }),
+        note({
+          id: "n3",
+          at: at(40),
+          version: 2,
+          atSeconds: 12,
+          text: "",
+          voice: { seconds: 3, wave: [], transcription: "failed" },
+        }),
+      ],
+      events: [
+        { id: "e1", kind: "sent", version: 1, by: null, text: null, auto: false, at: at(0) },
+        { id: "e2", kind: "adjust_requested", version: 1, by: "Joana", text: null, auto: true, at: at(12) },
+        { id: "e3", kind: "new_version", version: 2, by: null, text: "Fundo trocado", auto: false, at: at(30) },
+      ],
+    } satisfies FakePortal["history"][string];
+    await go("portal?client=acme-foods", withPortal(), (portal) => {
+      fill(portal);
+      portal.history.p2 = history;
+    });
+    const asked = within(column("Em ajuste")).getByRole("article", { name: "Promoção de sexta" });
+    await click(within(asked).getByRole("button", { name: "Pedido e histórico: Promoção de sexta" }));
+    const dialog = screen().getByRole("dialog", { name: "Promoção de sexta" });
+    await settle();
+    // Newest version first; each one's events and points in the order they happened.
+    expect([...dialog.querySelectorAll(".portal-history__heading")].map((h) => h.textContent)).toEqual([
+      "Versão 2",
+      "Versão 1",
+    ]);
+    const [v2, v1] = [...dialog.querySelectorAll(".portal-history__version")] as HTMLElement[];
+    expect([...(v1 as HTMLElement).querySelectorAll(".portal-history__what")].map((w) => w.textContent)).toEqual([
+      "Enviado para aprovação",
+      "Slide 2, ponto marcado · Joana",
+      "O post inteiro · Joana",
+      "Ajuste pedido · Joana",
+    ]);
+    expect(v1?.textContent).toContain("Logo maior");
+    expect(v1?.textContent).toContain("Foi sozinho: o cliente marcou e não apertou Enviar");
+    expect(
+      within(v1 as HTMLElement)
+        .getByRole("link", { name: "https://ref.example/a" })
+        .getAttribute("rel"),
+    ).toContain("noopener");
+    expect(v1?.querySelector("audio")?.getAttribute("src")).toBe(
+      `/api/app/organizations/${ORG_ID}/portal/notes/n2/files/voice`,
+    );
+    expect(
+      within(v1 as HTMLElement)
+        .getByRole("img", { name: "print.png" })
+        .getAttribute("src"),
+    ).toBe(`/api/app/organizations/${ORG_ID}/portal/notes/n2/files/f1`);
+    expect(v2?.textContent).toContain("Fundo trocado");
+    expect(v2?.textContent).toContain("Em 0:12 do vídeo");
+    expect(v2?.textContent).toContain("Áudio sem transcrição");
   });
 
   test("Postados: what went out, by month, with the way to the published post", async () => {
@@ -455,18 +537,18 @@ describe("a client's board", () => {
     expect(within(scheduled).queryByRole("button", { name: /^Excluir/ })).toBeNull();
   });
 
-  test("Por etapa stays a tab: after Cronograma or Materiais, one click brings the board back", async () => {
+  test("Tarefas stays a tab: after Cronograma or Materiais, one click brings the board back", async () => {
     const { router } = await go("portal?client=acme-foods");
     const tab = (name: RegExp) => within(main()).getByRole("radio", { name });
-    expect(tab(/^Por etapa$/).getAttribute("aria-checked")).toBe("true");
+    expect(tab(/^Tarefas$/).getAttribute("aria-checked")).toBe("true");
     await click(tab(/^Cronograma$/));
     expect(router.state.location.search).toEqual({ client: "acme-foods", tab: "plan" });
-    await click(tab(/^Por etapa$/));
+    await click(tab(/^Tarefas$/));
     expect(router.state.location.search).toEqual({ client: "acme-foods" });
     expect(cardsIn("Para aprovação")).toEqual(["Reel de inauguração"]);
     await click(tab(/^Materiais$/));
     expect(router.state.location.search).toEqual({ client: "acme-foods", tab: "materials" });
-    await click(tab(/^Por etapa$/));
+    await click(tab(/^Tarefas$/));
     expect(router.state.location.search).toEqual({ client: "acme-foods" });
   });
 
@@ -855,7 +937,7 @@ describe("Portal in the sidebar", () => {
     expect(pair.closest(".sidebar__dock")).toBeNull();
     expect([...pair.children].map((c) => c.querySelector(".sidebar__item-label")?.textContent)).toEqual([
       "Esperando você",
-      "Portal",
+      "Gestão",
     ]);
     // What waits on me keeps its count beside its name.
     expect(pair.querySelector(".ac-count")?.textContent).toBe("1");
@@ -871,7 +953,7 @@ describe("Portal in the sidebar", () => {
 });
 
 describe("a card's task on Tarefas", () => {
-  test("the task says it is a client's post in the Portal, and the link opens that client's board on the card", async () => {
+  test("the task says it is a client's post in Gestão, and the link opens that client's board on the card", async () => {
     const api = createFakeApi(withPortal());
     fill(fakePortalOf.get(api) as FakePortal);
     // The task as the server sends a card's: its source names the client and the card.
@@ -882,7 +964,7 @@ describe("a card's task on Tarefas", () => {
     });
     const { router } = await renderApp(`/org/${ORG_ID}/issues/131`, { api });
     await settle(8);
-    const link = screen().getByRole("link", { name: "Post de Acme Foods no Portal" });
+    const link = screen().getByRole("link", { name: "Post de Acme Foods na Gestão" });
     expect(link.getAttribute("href")).toBe(`/org/${ORG_ID}/portal?client=acme-foods&card=c-000001`);
     await click(link);
     expect(router.state.location.search).toEqual({ client: "acme-foods", card: "c-000001" });

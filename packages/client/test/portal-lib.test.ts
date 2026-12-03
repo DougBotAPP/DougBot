@@ -8,6 +8,7 @@ import {
   PORTAL_BOARD_COLUMNS,
   PORTAL_COLUMNS,
   PORTAL_PIPELINE_STAGES,
+  PORTAL_ZONE,
   pipelineClientStatus,
   pipelineClients,
   pipelineNextPost,
@@ -31,6 +32,7 @@ import {
   portalReadyToSend,
   portalScheduling,
   portalSendDate,
+  portalSendIn,
   portalSendInitial,
   portalSendProblem,
   portalSendType,
@@ -39,12 +41,16 @@ import {
   portalTextParts,
   portalTimeOf,
   portalTotals,
+  portalWallIn,
   portalWhen,
   portalWithResponsible,
   rememberPortalClientNames,
   renumberedInPlan,
   sortPipelineByProduction,
   sortPortalClients,
+  zoneInstant,
+  zoneToday,
+  zoneWall,
 } from "../src/lib/portal";
 
 const counts = (over: Partial<Record<PortalColumn, number>> = {}): Record<PortalColumn, number> => ({
@@ -136,6 +142,39 @@ describe("the approval portal's board (ADR 9001)", () => {
     expect(portalAhead("2026-11-12", "23:00", now)).toBe(false);
     expect(portalAhead(null, "12:30", now)).toBe(false);
     expect(portalAhead("2026-11-14", "", now)).toBe(false);
+  });
+
+  test("a team away from Brazil schedules on its client's clock, and the portal gets Brasília's", () => {
+    // 10:00 in Lisbon on 30 Nov 2026 is 07:00 in Brasília; 10:00 in New York is 12:00 there.
+    expect(portalSendIn("2026-11-30", "10:00", "Europe/Lisbon")).toBe("2026-11-30T07:00");
+    expect(portalSendIn("2026-11-30", "10:00", "America/New_York")).toBe("2026-11-30T12:00");
+    expect(portalSendIn("2026-11-30", "10:00", PORTAL_ZONE)).toBe("2026-11-30T10:00");
+    // Late at night in Los Angeles is already the next day in Brasília.
+    expect(portalSendIn("2026-11-30", "22:30", "America/Los_Angeles")).toBe("2026-12-01T03:30");
+    // Across New York's clock change (8 Mar 2026), the offset is the one of that day.
+    expect(portalSendIn("2026-03-09", "10:00", "America/New_York")).toBe("2026-03-09T11:00");
+    expect(portalSendIn("2026-11-30", "10:00", "Not/AZone")).toBeNull();
+    expect(zoneInstant("2026-11-30", "10:00", "America/New_York")?.toISOString()).toBe("2026-11-30T15:00:00.000Z");
+    expect(zoneWall(new Date("2026-11-30T15:00:00Z"), "Europe/Paris")).toEqual({ day: "2026-11-30", time: "16:00" });
+  });
+
+  test("a time is ahead by the clock of the zone it was picked in, not this device's", () => {
+    // 12:00 in Lisbon is 09:00 in Brasília: 10:00 Brasília is still ahead, 08:00 is not.
+    const now = new Date("2026-11-30T12:00:00Z");
+    expect(portalAhead("2026-11-30", "10:00", now, PORTAL_ZONE)).toBe(true);
+    expect(portalAhead("2026-11-30", "08:00", now, PORTAL_ZONE)).toBe(false);
+    expect(portalAhead("2026-11-30", "08:00", now, "America/Los_Angeles")).toBe(true);
+    expect(portalAhead("2026-11-30", "13:00", now, "Europe/Lisbon")).toBe(true);
+    expect(portalAhead("2026-11-30", "11:59", now, "Europe/Lisbon")).toBe(false);
+  });
+
+  test("the portal's dates read on another zone's clock", () => {
+    expect(portalWallIn("2026-11-30T12:00:00-03:00", "America/New_York")).toEqual({ day: "2026-11-30", time: "10:00" });
+    expect(portalWallIn("2026-11-30T12:00", "Europe/Lisbon")).toEqual({ day: "2026-11-30", time: "15:00" });
+    expect(portalWallIn("2026-11-30", "Europe/Lisbon")).toBeNull();
+    expect(portalWallIn(null, "Europe/Lisbon")).toBeNull();
+    const today = zoneToday(new Date("2026-12-01T02:00:00Z"), "America/New_York");
+    expect([today.getFullYear(), today.getMonth(), today.getDate(), today.getHours()]).toEqual([2026, 10, 30, 21]);
   });
 
   test("an approved post that was released waits for the publishing service, whatever date it carries", () => {

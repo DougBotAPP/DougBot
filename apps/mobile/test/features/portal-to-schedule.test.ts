@@ -3,7 +3,9 @@ import {
   hhmmOf,
   pendingBadge,
   SCHEDULE_DAYS,
+  schedulePicked,
   scheduleReady,
+  scheduleRezone,
   scheduleSendOf,
   scheduleStart,
   toScheduleRows,
@@ -81,5 +83,48 @@ describe("Pronto para agendar: the day and time", () => {
     const pick = { dayOffset: 99, time: { hour: 10, minute: 0 } };
     expect(scheduleSendOf(days, pick)).toBeNull();
     expect(scheduleReady(days, pick, NOW)).toBe(false);
+  });
+});
+
+describe("Pronto para agendar: a client in another time zone", () => {
+  // 12:00 in Lisbon on 30 Nov 2026 (UTC): 09:00 in Brasília, 07:00 in New York.
+  const LISBON_NOON = new Date("2026-11-30T12:00:00Z");
+
+  test("the day and time are the client's clock, and go to the portal as Brasília's", () => {
+    const { days, pick } = scheduleStart({ scheduledFor: null }, LISBON_NOON, "America/New_York");
+    expect(ymdOf(days[0] as Date)).toBe("2026-11-30");
+    const tenThere = { dayOffset: 0, time: { hour: 10, minute: 0 } };
+    expect(schedulePicked(days, tenThere)).toBe("2026-11-30T10:00");
+    expect(scheduleSendOf(days, tenThere, "America/New_York")).toBe("2026-11-30T12:00");
+    // 10:00 in New York is still ahead though 10:00 in Lisbon passed: the old block was the device's clock.
+    expect(scheduleReady(days, tenThere, LISBON_NOON, "America/New_York")).toBe(true);
+    expect(scheduleReady(days, { dayOffset: 0, time: { hour: 6, minute: 0 } }, LISBON_NOON, "America/New_York")).toBe(
+      false,
+    );
+    expect(pick.dayOffset).toBe(0);
+  });
+
+  test("a proposed Brasília date opens on the client's clock", () => {
+    const { days, pick } = scheduleStart(
+      { scheduledFor: "2026-12-02T12:00:00-03:00" },
+      LISBON_NOON,
+      "America/New_York",
+    );
+    expect(schedulePicked(days, pick)).toBe("2026-12-02T10:00");
+    expect(scheduleSendOf(days, pick, "America/New_York")).toBe("2026-12-02T12:00");
+  });
+
+  test("late at night the client's calendar may still be on the day before", () => {
+    // 02:00 UTC on 1 Dec is 21:00 on 30 Nov in New York.
+    const { days } = scheduleStart({ scheduledFor: null }, new Date("2026-12-01T02:00:00Z"), "America/New_York");
+    expect(ymdOf(days[0] as Date)).toBe("2026-11-30");
+  });
+
+  test("changing the zone keeps the date picked while it is still offered", () => {
+    const { days } = scheduleStart({ scheduledFor: null }, LISBON_NOON, "America/Sao_Paulo");
+    const next = scheduleRezone(days, { dayOffset: 2, time: { hour: 9, minute: 0 } }, "Asia/Tokyo", LISBON_NOON);
+    // Tokyo is already on 30 Nov 21:00; 2 Dec stays 2 Dec, now its second day after today.
+    expect(ymdOf(next.days[0] as Date)).toBe("2026-11-30");
+    expect(schedulePicked(next.days, next.pick)).toBe("2026-12-02T09:00");
   });
 });

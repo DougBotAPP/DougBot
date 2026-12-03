@@ -444,6 +444,7 @@ import { ToLatest } from "@/components/ToLatest";
 import { LiveTools, SavedTools } from "@/components/ToolCalls";
 import { AgentTasksPanel } from "@/components/tasks/AgentTasksPanel";
 import { AgentTasksContext } from "@/components/tasks/agent-tasks-context";
+import { lineName, RunPeek } from "@/components/tasks/RunPeek";
 import { RangeBar, RangeRows, useRangeAdjust } from "@/components/threads/RangeSelect";
 import {
   ArchivedThreadsNote,
@@ -4574,8 +4575,8 @@ function useAsksOutOfView(scroller: { current: HTMLElement | null }, registry: A
  * The bar right above the composer, one for everyone at work here and always one width: a glass pill (in
  * the first agent's color while agents work), their small faces (the typing dots first when only people type)
  * and one line that says it all. Agents simply at work aren't the bar's (docs/adr/doug-0055-redesign-vidro.md): their
- * step is one quiet line under the last message (`InlineWorkLine`, in `inlineSlot`), with "ver" opening the agent's
- * pane, where its stop is; no clock. The bar keeps a request waiting for you, what waits here, a question one agent
+ * step is one glass line over the composer (`InlineWorkLine`, in `inlineSlot`), with "Ver" opening what the run is doing
+ * (`RunPeek`: the ask, the steps, the time and the stop) and the name or face its profile; no clock. The bar keeps a request waiting for you, what waits here, a question one agent
  * asked another, an agent in its browser, and people typing.
  */
 function ActivityBar({
@@ -4624,7 +4625,7 @@ function ActivityBar({
   inlineSlot?: HTMLElement | null;
   /** That line says the agent's name (a group; a DM with an agent is only ever that agent). */
   named?: boolean;
-  /** The line's "ver": the agent's pane (a DM's side panel, else its panel). */
+  /** The line's name or face: the agent's profile (a DM's side panel, else its panel). */
   onSeePane?: (agentId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -4936,16 +4937,15 @@ function ActivityBar({
             {working.length === 1 && typers.length === 0 ? (
               <InlineWorkLine
                 run={working[0] as LiveRun}
-                name={
-                  named ? (dir.agentById.get((working[0] as LiveRun).agentId)?.name ?? t("channel.unknownAgent")) : null
-                }
+                name={lineName(dir.agentById.get((working[0] as LiveRun).agentId)?.name, t("channel.unknownAgent"))}
+                named={named}
                 now={now}
                 onSee={onSeePane}
               />
             ) : (
               <InlineWorkTogether
                 runs={working}
-                nameOf={(id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent")}
+                nameOf={(id) => lineName(dir.agentById.get(id)?.name, t("channel.unknownAgent"))}
                 typers={typers}
                 now={now}
                 onSee={onSeePane}
@@ -4959,56 +4959,104 @@ function ActivityBar({
 }
 
 /**
- * What an agent is doing, as the mock says it under the last message (docs/adr/doug-0055-redesign-vidro.md): the
- * agent's own face, alive in its run's state (thinking, at work, asking: docs/adr/doug-0083-bot-alive.md), the step in
- * lay words ("Montando a planilha"), the agent's name first in a group, and "ver" opening its pane (the steps, and the
- * stop). No clock.
+ * What an agent is doing, in a glass line over the composer (docs/adr/doug-0055-redesign-vidro.md): the agent's own
+ * face, alive in its run's state (docs/adr/doug-0083-bot-alive.md), the step in lay words ("Montando a planilha"), its
+ * name first in a group. "Ver" opens what the run is doing (`RunPeek`); the face and the name open its profile. No clock.
  */
 function InlineWorkLine({
   run,
   name,
+  named,
   now,
   onSee,
 }: {
   run: LiveRun;
-  name: string | null;
+  name: string;
+  /** Says the agent's name (a group). */
+  named: boolean;
   now: number;
   onSee?: (agentId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   // The simple screens' phrase; technical screens (doug-0045) keep the agent's own words for a long step.
-  const said = runStepWords(t, run, i18n.language, now, simpleScreens(org));
-  const step = said.charAt(0).toLocaleUpperCase(i18n.language) + said.slice(1);
+  const stepOf = (r: LiveRun) => {
+    const said = runStepWords(t, r, i18n.language, now, simpleScreens(org));
+    return said.charAt(0).toLocaleUpperCase(i18n.language) + said.slice(1);
+  };
   // How far it is in its own plan, when its computer brain keeps one ("3 de 4", `agent.plan`).
   const position = planPosition(run.plan);
   return (
     <div className="vd-inl" role="status">
-      <span className="vd-inl__faces" aria-hidden="true">
-        <AgentAvatar agentId={run.agentId} channelId={run.channelId} size="sm" name={name ?? ""} />
-      </span>
+      <LineFaces ids={[run.agentId]} runs={[run]} nameOf={() => name} onSee={onSee} />
       <span className="vd-inl__text">
-        {name && <b>{name}</b>}
-        {name && " · "}
-        {step}
+        {named && (
+          <>
+            <LineName name={name} onSee={onSee && (() => onSee(run.agentId))} />
+            {" · "}
+          </>
+        )}
+        {stepOf(run)}
         {position && ` · ${t("places.run.planAt", position)}`}
       </span>
-      {onSee && (
-        <>
-          <span aria-hidden="true">·</span>
-          <button type="button" className="vd-inl__see" onClick={() => onSee(run.agentId)}>
-            {t("run.strip.see")}
-          </button>
-        </>
-      )}
+      <RunPeek runs={[run]} nameOf={() => name} stepOf={stepOf} now={now} />
     </div>
+  );
+}
+
+/** An agent's name on the line: opens its profile. */
+function LineName({ name, onSee }: { name: string; onSee?: () => void }) {
+  return onSee ? (
+    <button type="button" className="vd-inl__name" onClick={onSee}>
+      {name}
+    </button>
+  ) : (
+    <b>{name}</b>
+  );
+}
+
+/** The faces of who is at work, a few at most (the names say the rest), each opening its profile. */
+function LineFaces({
+  ids,
+  runs,
+  nameOf,
+  onSee,
+}: {
+  ids: string[];
+  runs: LiveRun[];
+  nameOf: (agentId: string) => string;
+  onSee?: (agentId: string) => void;
+}) {
+  return (
+    <span className="vd-inl__faces">
+      {ids.slice(0, 3).map((id) => {
+        const face = (
+          <AgentAvatar
+            key={id}
+            agentId={id}
+            channelId={runs.find((r) => r.agentId === id)?.channelId}
+            size="sm"
+            name={nameOf(id)}
+          />
+        );
+        return onSee ? (
+          <button key={id} type="button" className="vd-inl__face" aria-label={nameOf(id)} onClick={() => onSee(id)}>
+            {face}
+          </button>
+        ) : (
+          <span key={id} aria-hidden="true">
+            {face}
+          </span>
+        );
+      })}
+    </span>
   );
 }
 
 /**
  * Several agents at work, and the people typing, on one line under the last message (the owner, 27 November 2026:
  * "lado a lado ao invés de um em cima do outro"): their names in a list ("JUNIN, CHESS e NAPOLEÃO"), each opening its
- * own pane, then what they do (their step when it is the same for all, else "trabalhando"), then who is typing.
+ * profile, then what they do (their step when it is the same for all, else "trabalhando"), who is typing, and "Ver" with each one's task.
  */
 function InlineWorkTogether({
   runs,
@@ -5027,7 +5075,8 @@ function InlineWorkTogether({
   const { org } = useOrg();
   // One name per agent, even when one runs two things at once (docs/adr/doug-0038-parallel-work.md).
   const ids = [...new Set(runs.map((r) => r.agentId))];
-  const steps = new Set(runs.map((r) => runStepWords(t, r, i18n.language, now, simpleScreens(org))));
+  const wordsOf = (r: LiveRun) => runStepWords(t, r, i18n.language, now, simpleScreens(org));
+  const steps = new Set(runs.map(wordsOf));
   const said = steps.size === 1 ? ([...steps][0] as string) : t("sky.busy.thinking");
   const step = said.charAt(0).toLocaleUpperCase(i18n.language) + said.slice(1);
   // "A, B e C" in the reader's language, each name in its place.
@@ -5035,37 +5084,12 @@ function InlineWorkTogether({
   const list = typers.length > 0 ? new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(typers) : "";
   return (
     <div className="vd-inl" role="status">
-      {ids.length > 0 && (
-        // Each agent's face, alive in its own run's state, a few at most (the names say the rest).
-        <span className="vd-inl__faces" aria-hidden="true">
-          {ids.slice(0, 3).map((id) => (
-            <AgentAvatar
-              key={id}
-              agentId={id}
-              channelId={runs.find((r) => r.agentId === id)?.channelId}
-              size="sm"
-              name={nameOf(id)}
-            />
-          ))}
-        </span>
-      )}
+      {ids.length > 0 && <LineFaces ids={ids} runs={runs} nameOf={nameOf} onSee={onSee} />}
       <span className="vd-inl__text">
         {parts.map((part, i) =>
           part.type === "element" ? (
-            onSee ? (
-              <button
-                // biome-ignore lint/suspicious/noArrayIndexKey: the list's parts never move
-                key={i}
-                type="button"
-                className="vd-inl__name"
-                onClick={() => onSee(part.value)}
-              >
-                {nameOf(part.value)}
-              </button>
-            ) : (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the list's parts never move
-              <b key={i}>{nameOf(part.value)}</b>
-            )
+            // biome-ignore lint/suspicious/noArrayIndexKey: the list's parts never move
+            <LineName key={i} name={nameOf(part.value)} onSee={onSee && (() => onSee(part.value))} />
           ) : (
             // biome-ignore lint/suspicious/noArrayIndexKey: the list's parts never move
             <span key={i}>{part.value}</span>
@@ -5074,6 +5098,17 @@ function InlineWorkTogether({
         {ids.length > 0 && ` · ${step}`}
         {list && `${ids.length > 0 ? " · " : ""}${t("channel.typing", { names: list, count: typers.length })}`}
       </span>
+      {runs.length > 0 && (
+        <RunPeek
+          runs={runs}
+          nameOf={nameOf}
+          stepOf={(r) => {
+            const words = wordsOf(r);
+            return words.charAt(0).toLocaleUpperCase(i18n.language) + words.slice(1);
+          }}
+          now={now}
+        />
+      )}
     </div>
   );
 }

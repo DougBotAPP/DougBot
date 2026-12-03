@@ -1219,7 +1219,7 @@ export const computerCommand = (install: ComputerInstall) =>
 // ── What the agents need on this machine ───────────────────────────────────
 
 /** What the requirements step can install (the computers' installer's `--requirements`, ADR 0153 §6). */
-export const REQUIREMENTS = ["browser", "desktop", "claude", "codex"] as const;
+export const REQUIREMENTS = ["browser", "desktop", "claude", "codex", "box"] as const;
 export type Requirement = (typeof REQUIREMENTS)[number];
 
 /** `--requirements`: `all`, `none`, or a comma-separated list; null when it isn't one of those. */
@@ -1243,9 +1243,11 @@ export interface RequirementCheck {
 
 /**
  * What the agents need on this Linux machine and whether it's there, where the runner looks for each: the browser
- * (Google Chrome, or Chromium on ARM), the packages for their screens, and Claude Code and Codex on an agent's PATH
- * (/usr/local/bin or /usr/bin). On a Mac, Claude Code and Codex alone, where the runner finds them there (`home`'s
- * ~/.local/bin, where the installer puts them, or Homebrew's): the agents run as the person, with their browser.
+ * (Google Chrome, or Chromium on ARM), the packages for their screens, Claude Code and Codex on an agent's PATH
+ * (/usr/local/bin or /usr/bin), and, in simple mode only (system mode keeps each agent as a user of its own), the
+ * three tools the runner's box is made of: its coding CLIs then work with full access inside it, safely. On a Mac,
+ * Claude Code and Codex alone, where the runner finds them there (`home`'s ~/.local/bin, where the installer puts
+ * them, or Homebrew's): the agents run as the person, with their browser.
  */
 export function checkRequirements(m: {
   mac: boolean;
@@ -1304,6 +1306,20 @@ export function checkRequirements(m: {
       present: any(["/usr/local/bin/codex", "/usr/bin/codex"]),
       withComputer: false,
     },
+    ...(m.simple
+      ? [
+          {
+            id: "box" as const,
+            label:
+              "A box for the agents' computer (bubblewrap, passt and nftables: their coding CLIs then work with full access inside it, safely)",
+            present:
+              any(["/usr/bin/bwrap", "/bin/bwrap"]) &&
+              any(["/usr/bin/pasta", "/bin/pasta"]) &&
+              any(["/usr/sbin/nft", "/usr/bin/nft", "/sbin/nft"]),
+            withComputer: false,
+          },
+        ]
+      : []),
   ];
 }
 

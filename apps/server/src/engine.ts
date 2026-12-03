@@ -337,6 +337,8 @@ export function buildEngine(o: EngineOptions) {
     keyWrappers,
     envKey: config.TYPESAFE_API_KEY,
     fetch: o.jevFetch,
+    // DougBot's courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md): never through this server itself.
+    relayUrl: jevRelayOn(config) ? config.JEV_RELAY_URL : null,
   });
   // The small model that routes and judges on an organization's keys (ADR 0074): the deployment's own on a
   // Claude or an OpenAI key, the catalog's routing pick on the others.
@@ -386,9 +388,14 @@ export function buildEngine(o: EngineOptions) {
     fetch: o.s3Fetch,
     resolveHost: o.resolveHost,
   };
-  const artifacts: ArtifactDeps = { db, blobs: createBlobStoreResolver(storage), pubsub: adapters.pubsub };
   // What agents (and the reviews they send from) read of the portal: never a client's finance (ADR 9001 §21).
   const agentsPortal = adapters.approvalPortal ? withoutFinance(adapters.approvalPortal) : null;
+  const artifacts: ArtifactDeps = {
+    db,
+    blobs: createBlobStoreResolver(storage),
+    pubsub: adapters.pubsub,
+    portal: agentsPortal,
+  };
   const media: MediaDeps = { db, zimMedia: adapters.zimMedia ?? null, artifacts };
   // Videos agents send for the team's review (docs/adr/doug-0007-video-review.md); voice notes use the speech chain.
   const videoReviews: VideoReviewDeps = {
@@ -634,6 +641,8 @@ export function buildEngine(o: EngineOptions) {
         artifacts,
         // A large video goes up as its post copy, the one the review's send makes (docs/adr/doug-0012).
         videoCopies: videoReviews.videoCopies,
+        // The private line an agent writes once a client's change is back with them (docs/adr/doug-0105).
+        pubsub: adapters.pubsub,
         // On a server that keeps its own portal, an agent may add a client and answer its link (docs/adr/doug-0031).
         ...(adapters.approvalPortalEmbedded
           ? { clients: { publicUrl: config.PUBLIC_URL, secret: config.AGENTES_SECRET } }
@@ -1296,4 +1305,19 @@ function providedStorage(config: Config, host?: StorageHost): StorageDeps["provi
     region: config.STORAGE_HOST_REGION,
     host: host ?? createGarageStorageHost({ adminUrl: adminUrl as string, token: token as string }),
   };
+}
+
+/**
+ * Whether this installation may use DougBot's courtesy week of Jev (docs/adr/doug-0105-jev-courtesy-relay.md): the
+ * relay not turned off and not this server itself. A key of its own still wins on every call.
+ */
+export function jevRelayOn(
+  config: Pick<Config, "JEV_RELAY_URL" | "PUBLIC_URL">,
+): config is typeof config & { JEV_RELAY_URL: string } {
+  if (config.JEV_RELAY_URL === "off") return false;
+  try {
+    return new URL(config.JEV_RELAY_URL).host !== new URL(config.PUBLIC_URL).host;
+  } catch {
+    return false;
+  }
 }

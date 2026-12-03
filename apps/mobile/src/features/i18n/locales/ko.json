@@ -1270,6 +1270,7 @@
       "mineClear": "모두 처리했어요",
       "clearToday": "진행 중이거나 지연됐거나 오늘 마감인 작업이 없어요.",
       "clearWeek": "진행 중이거나 지연됐거나 이번 주 마감인 작업이 없어요.",
+      "inReviewGroup": "검토 중 ({{count}})",
       "working_other": "작업 중 {{count}}",
       "lateCount_other": "지연 {{count}}개",
       "blockedCount_other": "막힘 {{count}}개",
@@ -1283,8 +1284,7 @@
       "next": "다음",
       "more_other": "대기열 +{{count}}개",
       "blocked": "막힘",
-      "lateOn": "{{date}}부터 지연",
-      "inReviewGroup": "검토 중 ({{count}})"
+      "lateOn": "{{date}}부터 지연"
     },
     "loadFailed": "작업을 불러오지 못했어요.",
     "createdBy": "{{name}}이(가) 만듦",
@@ -3598,7 +3598,7 @@
   "vidro": {
     "place": {
       "chats": "채팅",
-      "portal": "Portal",
+      "portal": "관리",
       "decisions": "결정",
       "review": "검토",
       "tools": "도구"
@@ -3681,7 +3681,7 @@
         "changes": "변경 요청",
         "working": "지금 팀",
         "agenda": "오늘 일정",
-        "portal": "Portal",
+        "portal": "관리",
         "review": "검토",
         "deliveries": "이번 주 성과",
         "aiUsage": "AI 사용량",

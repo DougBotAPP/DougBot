@@ -251,6 +251,8 @@ import type {
   IssueProjects,
   IssueStatus,
   IssuesView,
+  JevCourtesy,
+  JevCourtesyAsk,
   JevKey,
   JevKeyInput,
   JoinApproval,
@@ -359,11 +361,13 @@ import type {
   PortalLabelColor,
   PortalList,
   PortalListKind,
+  PortalMadeAs,
   PortalMine,
   PortalNoticeNumber,
   PortalOverview,
   PortalPipeline,
   PortalPlan,
+  PortalPostHistory,
   PortalSendInput,
   PortalTaskRef,
   PortalWeek,
@@ -546,6 +550,13 @@ export interface ApiClient {
     saveJev(input: JevKeyInput): Promise<JevKey>;
     checkJev(): Promise<JevKey>;
     removeJev(): Promise<JevKey>;
+    /** Starts the courtesy week: DougBot's consent page to send the browser to. */
+    startJevTrial(redirect: string): Promise<{ url: string }>;
+    stopJevTrial(): Promise<JevKey>;
+    /** On DougBot's own site: this account's week; null where the site doesn't run the relay. */
+    jevCourtesy(): Promise<JevCourtesy | null>;
+    /** On DougBot's own site: the week started (or handed over) for the installation that asked. */
+    grantJevCourtesy(input: JevCourtesyAsk): Promise<{ redirect: string }>;
     /** The GIPHY key (ADR 0091): `null` unless I am the installation's owner on a self-hosted server. */
     gifKey(): Promise<GifKey | null>;
     /** Checked with GIPHY first: `gif_key_invalid` (422) when it refuses, `gif_key_env` (409) with an env key. */
@@ -1956,6 +1967,10 @@ export interface ApiClient {
     pipeline(orgId: string): Promise<PortalPipeline>;
     /** Where a post's picture at this server's portal is read (`PortalPipelineEntry.picture`). Optional for fakes. */
     pictureUrl?(orgId: string, fileId: string): string;
+    /** What the client said on a post and its history, oldest first. Optional for fakes. */
+    history?(orgId: string, client: string, itemId: string): Promise<PortalPostHistory>;
+    /** Where a client's voice note (`voice`) or print on a note is played or opened. Optional for fakes. */
+    noteFileUrl?(orgId: string, noteId: string, fileId: string): string;
     /** Approved posts nobody scheduled yet, across every client, the longest waiting first. */
     toSchedule(orgId: string): Promise<{ items: PortalItem[] }>;
     /** Each card's task, to name it by its number and open it. */
@@ -1994,6 +2009,8 @@ export interface ApiClient {
     setClientName?(orgId: string, client: string, name: string | null): Promise<{ name: string | null }>;
     /** A client's board: the schedule by week, or production states with no dates (ADR 9001 §21). */
     setClientMode?(orgId: string, client: string, mode: PortalBoardMode): Promise<{ mode: PortalBoardMode }>;
+    /** Makes a client or a project of the team's; answers its board's id. */
+    makeClient?(orgId: string, input: { name: string; as: PortalMadeAs }): Promise<{ client: string; name: string }>;
     /** Hides a client from every list, or shows it again; nothing changes at the portal. */
     setClientHidden?(orgId: string, client: string, hidden: boolean): Promise<void>;
     /** A client's logo, cropped square by the app; `null` takes it away. */

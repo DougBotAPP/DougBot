@@ -162,6 +162,11 @@ export interface BrainTurn {
   skills?: { slug: string; description: string; body: string }[];
   /** Computer brains: the account to run with (absent: the computer's own sign-in). */
   account?: BrainAccount;
+  /**
+   * OpenCode on the lab path with no account (docs/adr/doug-0109-cheap-models-lab-path.md): its own free models alone,
+   * with none of the computer's sign-ins, whoever connected the computer.
+   */
+  freeTierOnly?: boolean;
   /** How hard it thinks (absent: the CLI's or the API's default); the model brain only gets one from "Automático". */
   effort?: BrainEffort;
   /** Codex: `fast` on a conversation's turn of an agent set to it (`brainSpeedFor`); absent: standard speed. */

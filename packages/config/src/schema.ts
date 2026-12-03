@@ -134,7 +134,7 @@ export const envVars = {
   LANDING_URL: {
     schema: z.url().optional(),
     description:
-      "Public URL of the DougBot landing page (its own site), without a trailing slash. That origin may call the waiting lists, the product's and the partner program's (CORS on `/api/waitlist` and `/api/partners/waitlist` only), and the confirmation email links there. With the bot check on, a token its page makes on this host counts for these lists and nothing else. Unset: the product's list takes the email field of this server's own landing (`/empresas`, not on DougBot's own servers) and its link opens there; no partner list.",
+      "Public URL of the DougBot landing page (its own site), without a trailing slash. That origin may call the waiting lists, the product's and the partner program's (CORS on `/api/waitlist` and `/api/partners/waitlist` only), and the confirmation email links there. With the bot check on, a token its page makes on this host counts for these lists and nothing else. Unset: the product's list takes the email field of this server's own landing (`/empresas`; on DougBot's own servers only with `LANDING_PAGE`) and its link opens there; no partner list.",
     section: "Server",
     example: "https://dougbot.app",
   },
@@ -515,6 +515,29 @@ export const envVars = {
       .default("jev-preview"),
     description:
       "Jev model for judgments over images (an agent finding a target on a screenshot of its browser or desktop). Needs a release that takes images.",
+    section: "Agents",
+  },
+  JEV_RELAY_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => new URL(u).origin),
+      ])
+      .default("https://dougbot.app"),
+    description:
+      "Jev's courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md): a server with no Jev key of its own may use DougBot's Jev for 7 days, once per DougBot account, while its owner connects their own. Started by the owner in Settings › AI accounts; during the week, the messages Jev reads go through DougBot's site to TypeSafe (nothing is stored there but a count). Default: `https://dougbot.app`. `off` hides the offer; a key of your own always takes its place.",
+    section: "Agents",
+  },
+  JEV_RELAY_SERVE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Runs the Jev relay at `/api/jev-relay/v1` and its consent page for other installations' courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md), with this server's own Jev key: DougBot's own site only. `on` without a Jev key serves nothing.",
     section: "Agents",
   },
   SERVER_BROWSER: {
@@ -1812,6 +1835,12 @@ export const envVars = {
       .default("off"),
     description:
       "`on`: an agent made from now on runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md), unless its workspace turned that off in its settings. `off` (default): new agents don't, whatever the workspace says; existing agents never change.",
+    section: "Operator",
+  },
+  LAB_PATH_DEFAULT: {
+    schema: z.enum(["off", "free"]).default("off"),
+    description:
+      "Where a workspace that hasn't chosen lets its cheap API models (DeepSeek V4.1 Flash) run as OpenCode's CLI on the agent's computer, as a CLI session (docs/adr/doug-0109-cheap-models-lab-path.md). `free`: on OpenCode's free models, which need no key and may train on what they're sent, so set it only where that is acceptable for every workspace that follows it. `off` (default): they stay on the API; with a server that was on `free`, an agent this default moved goes back at its next run. A workspace's own setting wins; an agent a person moved or put back on the API is left where they put it.",
     section: "Operator",
   },
   TELEMETRY: {

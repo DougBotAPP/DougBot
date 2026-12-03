@@ -254,7 +254,7 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
           type: "string",
           maxLength: 12,
           description:
-            "The portal task this piece is for (e.g. `#125`): once approved, the piece goes to that client's portal by itself, to the client or straight to scheduling as the client is set.",
+            "The Gestão de projetos task this piece is for (e.g. `#125`): once approved, the piece goes to that client's portal by itself, to the client or straight to scheduling as the client is set.",
         },
         portal_client: {
           type: "string",

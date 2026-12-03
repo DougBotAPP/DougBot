@@ -8,6 +8,7 @@ import { recordAudit } from "./audit";
 import { rangePart } from "./byte-range";
 import { portalClientToken, sha256 } from "./crypto";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { recordPostEvent } from "./portal-client-page";
 import { fireRoutineEvent } from "./routines";
 
 const { portalClientLinks, portalClients, portalPostFiles, portalPostNotes, portalPosts } = schema;
@@ -374,6 +375,7 @@ export async function portalClientOfToken(db: Database, token: string, secret: s
       client: portalClients.client,
       name: portalClients.name,
       logo: portalClients.logo,
+      handle: portalClients.handle,
       contacts: portalClients.contacts,
     })
     .from(portalClientLinks)
@@ -633,6 +635,14 @@ export async function clientDecision(
       by: (input.by ?? null)?.slice(0, 120) || null,
       kind: input.decision,
     });
+    await recordPostEvent(tx, {
+      orgId: clientRow.orgId,
+      postId: post.id,
+      client: clientRow.client,
+      kind: input.decision === "approve" ? "approved" : "adjust_requested",
+      version: turned.version,
+      by: input.by ?? null,
+    });
   });
   // The workspace's watch (`portalTasksTick`) sees the change and carries it on: the card's task follows, whoever has
   // it is told, and an agent starts on the change at once.
@@ -795,7 +805,13 @@ export interface PortalClientNaming {
   hidden: Set<string>;
   /** The clients whose board is one of production states, with no dates (ADR 9001 §21). */
   modes: Map<string, PortalBoardMode>;
+  /** What was made in the app itself ("New"): shown even while it has no card. */
+  made: Map<string, PortalMadeAs>;
 }
+
+/** What "New" makes: a client (the schedule by week, approves at the portal) or a project (the team's, no dates). */
+export const PORTAL_MADE_AS = ["client", "project"] as const;
+export type PortalMadeAs = (typeof PORTAL_MADE_AS)[number];
 
 /**
  * A client's board (ADR 9001 §21): `schedule`, the strategic schedule by week and date (every client's until the team
@@ -812,12 +828,14 @@ export async function portalClientNaming(db: Database, orgId: string): Promise<P
       name: portalClientSettings.displayName,
       hiddenAt: portalClientSettings.hiddenAt,
       mode: portalClientSettings.boardMode,
+      madeAs: portalClientSettings.madeAs,
     })
     .from(portalClientSettings)
     .where(eq(portalClientSettings.orgId, orgId));
   const names = new Map<string, string>();
   const hidden = new Set<string>();
   const modes = new Map<string, PortalBoardMode>();
+  const made = new Map<string, PortalMadeAs>();
   // The name the team gave on the board (`display_name`) first, else the one typed in "Clientes do portal"
   // (`portal_clients.name`, the server's own portal); the slug's only when neither is known.
   const kept = await db
@@ -832,8 +850,9 @@ export async function portalClientNaming(db: Database, orgId: string): Promise<P
     if (row.name) names.set(row.client, row.name);
     if (row.hiddenAt) hidden.add(row.client);
     if (row.mode === "production") modes.set(row.client, "production");
+    if (row.madeAs) made.set(row.client, row.madeAs);
   }
-  return { names, hidden, modes };
+  return { names, hidden, modes, made };
 }
 
 /** The name a person typed, tidied: one line, spaces collapsed; empty is no name (back to the slug's). */
@@ -916,6 +935,56 @@ export async function setPortalClientMode(
     details: { client, from: before, to: mode },
   });
   return mode;
+}
+
+/**
+ * Makes a client or a project in Gestão de projetos (docs/adr/doug-0111-project-management-name.md), audited: its name
+ * here and an id of its own from it (a number at the end when the id is taken, by what is `known` or hidden). A project
+ * starts on the production board. Nothing is made at the client's portal. Answers the id.
+ */
+export async function makePortalBoard(
+  db: Database,
+  orgId: string,
+  input: { name: string; as: PortalMadeAs; known: Iterable<string> },
+  userId: string,
+): Promise<{ client: string; name: string }> {
+  const name = portalClientNameOf(input.name);
+  if (!name) throw new ValidationError("Give it a name");
+  const naming = await portalClientNaming(db, orgId);
+  const rows = await db
+    .select({ client: portalClientSettings.client })
+    .from(portalClientSettings)
+    .where(eq(portalClientSettings.orgId, orgId));
+  const taken = new Set([...input.known, ...naming.names.keys(), ...rows.map((r) => r.client)]);
+  // A name with no letter of the alphabet still gets an id.
+  const base = slugOf(name).slice(0, 58) || input.as;
+  for (let n = 1; n < 1000; n++) {
+    const client = n === 1 ? base : `${base}-${n}`;
+    if (taken.has(client)) continue;
+    const [row] = await db
+      .insert(portalClientSettings)
+      .values({
+        orgId,
+        client,
+        displayName: name,
+        madeAs: input.as,
+        boardMode: input.as === "project" ? ("production" as const) : null,
+        updatedBy: userId,
+      })
+      .onConflictDoNothing()
+      .returning({ client: portalClientSettings.client });
+    // Two people made the same name at once: the second takes the next id.
+    if (!row) continue;
+    await recordAudit(db, {
+      orgId,
+      actor: { type: "person", id: userId },
+      action: "portal.client_made",
+      target: { type: "portal_client", id: client },
+      details: { client, name, as: input.as },
+    });
+    return { client, name };
+  }
+  throw new ValidationError("That name is taken");
 }
 
 /** Hides a client from every list of the apps, or shows it again, audited. Nothing changes at the portal. */

@@ -1268,12 +1268,12 @@
       "templateLead": "Agen yang sudah paham pekerjaannya. Semuanya bisa diubah nanti.",
       "templateLeadPersonal": "Agen untuk harimu. Semuanya bisa diubah nanti.",
       "agents_other": "{{count}} agen",
+      "allTeams": "Lihat semua tim",
       "skip": "Lewati",
       "aiTitle": "Hubungkan paketmu.",
       "aiLead": "Masuk sekali. Agenmu memakai paketmu.",
       "next": "Lanjut",
-      "opening": "Membuka DougBot…",
-      "allTeams": "Lihat semua tim"
+      "opening": "Membuka DougBot…"
     },
     "stepsLabel": "Langkah untuk memulai",
     "deleteLink": "Hapus ruang kerja ini",
@@ -2561,7 +2561,7 @@
     "searchWorkspace": "Cari di ruang kerja",
     "summary_other": "{{people}} anggota · {{agents}} agen",
     "waiting": "Menunggumu",
-    "portal": "Portal",
+    "portal": "Manajemen",
     "media": "Media",
     "approvals": "Permintaan izin",
     "proposals": "Usulan perbaikan",
@@ -4021,6 +4021,29 @@
     "skillSaved": "Keterampilan tersimpan",
     "skillDismissed": "Diabaikan",
     "skillSaveFailed": "Tidak dapat menyimpan keterampilan saat ini. Coba lagi."
+  },
+  "channelLead": {
+    "title": "Pimpinan kanal",
+    "help": "Satu agen mengoordinasikan permintaan lintas agen dan pesan terbuka di kanal bersama. Sebutan langsung selalu langsung menuju agen yang disebut.",
+    "modeLabel": "Mode pimpinan",
+    "modeOff": "Nonaktif",
+    "modeExplicit": "Hanya kanal terpilih",
+    "modeDougDefault": "Doug secara bawaan di kanal bersama",
+    "adminsOnly": "Hanya orang yang mengatur workspace yang bisa mengubah ini.",
+    "failed": "Gagal menyimpan. Coba lagi.",
+    "channelLeadLabel": "Pimpinan kanal",
+    "channelLeadHelp": "Mengoordinasikan permintaan lintas agen dan pesan terbuka di sini saat pimpinan kanal aktif untuk workspace.",
+    "channelLeadInherit": "Ikuti bawaan workspace",
+    "channelLeadAgent": "Agen tertentu",
+    "channelLeadNone": "Tanpa pimpinan",
+    "chooseAgent": "Pilih agen",
+    "isolatedLabel": "Memori terisolasi",
+    "isolatedHelp": "Hal yang dipelajari atau diingat agen di sini tetap hanya di kanal ini dan tidak pernah muncul di percakapan lain.",
+    "browserLabel": "Peramban di kanal ini",
+    "browserHelp": "Mengatur agen mana yang boleh membuka halaman atau menjelajah web di sini.",
+    "browserMembers": "Anggota mana pun yang punya peramban",
+    "browserAgent": "Hanya satu agen",
+    "browserNone": "Tidak seorang pun"
   },
   "separateOperation": {
     "title": "Operasi terpisah",
@@ -5563,12 +5586,12 @@
         "in_progress": "Sedang dikerjakan",
         "in_review": "Sedang ditinjau"
       },
+      "inReviewGroup": "Dalam peninjauan ({{count}})",
       "queue": {
         "list": "Antrean {{name}}",
         "move": "Pindahkan tugas #{{number}} di antrean. Seret, atau gunakan tombol panah atas dan bawah.",
         "moved": "Tugas #{{number}} sekarang di urutan {{place}} dari {{count}}."
-      },
-      "inReviewGroup": "Dalam peninjauan ({{count}})"
+      }
     },
     "mission": "<b>{{name}}</b> membutuhkanmu dalam misi",
     "seeAll": "Lihat semua",
@@ -6097,6 +6120,127 @@
     "budgetDefaultHelpAmount": "Kosong: default ruang kerja ({{amount}}).",
     "budgetInvalid": "Gunakan nilai lebih dari nol.",
     "notFound": "Agen ini tidak ada atau sudah diarsipkan."
+  },
+  "lab": {
+    "newGroup": "Grup baru",
+    "search": "Cari",
+    "filter": "Saring",
+    "kinds": {
+      "all": "Semua",
+      "agents": "Agen",
+      "people": "Orang",
+      "groups": "Grup"
+    },
+    "new": "Baru",
+    "show": "Tampilkan",
+    "all": "Semua",
+    "unread": "Belum dibaca",
+    "noUnread": "Tidak ada yang belum dibaca.",
+    "pinned": "Disematkan",
+    "noMatch": "Tidak ada percakapan dengan nama itu.",
+    "pages": "Halaman",
+    "memory": "Memori",
+    "usage": "Pemakaian",
+    "aiUsage": "Penggunaan AI",
+    "aiUsageOf": "Penggunaan AI: {{plans}}",
+    "aiUsageRefresh": "Periksa penggunaan lagi",
+    "aiUsageLeft": "Sisa {{percent}}%",
+    "aiUsageNoReading": "Tidak ada data pemakaian",
+    "aiUsageNoLimit": "Tidak ada batas yang dilaporkan",
+    "aiUsageNotReported": "Tidak dilaporkan",
+    "aiUsageUnavailable": "Tidak tersedia",
+    "aiUsageResetDays": "{{days}} hr {{hours}} j",
+    "aiUsageResetHours": "{{hours}} j {{minutes}} mnt",
+    "aiUsageResetMinutes": "{{minutes}} mnt",
+    "aiUsageCredits": "Kredit",
+    "aiUsageCreditsOf": "{{name}}: {{credits}} kredit",
+    "apps": "Aplikasi",
+    "help": "Bantuan",
+    "edit": "Ubah",
+    "clear": "Hapus isian",
+    "memoryNew": "Catatan baru",
+    "memorySearch": "Cari catatan",
+    "memoryNotes": "Catatan",
+    "memoryNoNotes": "Belum ada catatan.",
+    "memoryLearned": "Yang dipelajari para agen",
+    "memoryPick": "Pilih catatan di kiri.",
+    "memoryOf": "Yang dipelajari {{name}}",
+    "memoryLinksHere": "Catatan yang menaut ke sini",
+    "memoryNoteTitle": "Judul",
+    "memoryNoteBody": "Tulis catatannya. [[Catatan lain]] menaut ke sana.",
+    "memoryCreate": "Buat catatan",
+    "sessionNew": "Sesi baru",
+    "sessionNewWith": "Sesi baru dengan {{name}}",
+    "sessionAlreadyNew": "Sesi ini sudah baru",
+    "sessionClose": "Tutup sesi ini dan kembali ke sesi sebelumnya",
+    "sessions": "Sesi lainnya",
+    "sessionUntitled": "Sesi tanpa judul",
+    "sessionFirst": "Percakapan",
+    "home": {
+      "title": "Menunggu Anda",
+      "subtitle": "Yang perlu perhatian Anda sekarang",
+      "waiting": "Butuh jawaban Anda",
+      "unread": "Belum dibaca",
+      "review": "Dalam tinjauan",
+      "inReview": "Dalam tinjauan",
+      "working": "Agen yang bekerja",
+      "workingNow": "Bekerja",
+      "routines": "Rutinitas hari ini",
+      "scheduled": "Terjadwal",
+      "empty": "Tidak ada yang menunggu Anda. Semua beres.",
+      "agentChat": "Percakapan dengan agen",
+      "channel": "Grup",
+      "reason": {
+        "approval": "Meminta persetujuan Anda",
+        "question": "Mengajukan pertanyaan"
+      }
+    },
+    "listOptions": "Opsi daftar",
+    "rowOptions": "Opsi untuk {{name}}",
+    "conversations": "Percakapan",
+    "folders": {
+      "moveTo": "Pindahkan ke kategori",
+      "new": "Kategori baru",
+      "takeOut": "Keluarkan dari {{name}}",
+      "options": "Opsi untuk {{name}}",
+      "rename": "Ganti nama kategori",
+      "delete": "Hapus kategori",
+      "empty": "Belum ada apa-apa. Gunakan menu percakapan untuk menaruhnya di sini.",
+      "name": "Nama",
+      "placeholder": "Klien, Tim, Pribadi…",
+      "edit": "Ubah kategori",
+      "members": "Agen dan grup",
+      "find": "Cari percakapan",
+      "inOther": "Di {{name}}"
+    },
+    "review": {
+      "video": "Video",
+      "design": "Desain",
+      "needsYou": "Menunggu Anda",
+      "materials": "Materi",
+      "decisions": "Keputusan",
+      "parts": "Yang menunggu Anda",
+      "subtitle": "Materi untuk ditinjau dan keputusan yang menunggu Anda",
+      "waitingMaterials": "Materi dalam tinjauan: {{count}}",
+      "waitingDecisions": "Keputusan yang menunggu Anda: {{count}}"
+    },
+    "portal": {
+      "clients": "Klien",
+      "waiting": "Menunggu klien: {{count}}",
+      "copyLink": "Salin tautan portal {{name}}",
+      "copied": "Tautan disalin."
+    },
+    "agent": {
+      "brain": "Otak",
+      "knows": "Tahu",
+      "does": "Lakukan",
+      "rules": "Aturan",
+      "instructions": "Instruksi",
+      "none": "Belum ada",
+      "audience": "Siapa yang bisa bicara",
+      "owner": "Penanggung jawab",
+      "all": "Semua pengaturan"
+    }
   },
   "simpleMode": {
     "agent": {
@@ -8883,6 +9027,7 @@
       "description_changed": "mengedit deskripsi",
       "criteria_changed": "mengedit kriteria penerimaan",
       "status_changed": "mengubah status menjadi {{status}}",
+      "status_changed_auto": "mengubah status secara otomatis menjadi {{status}} ({{reason}})",
       "priority_changed": "mengubah prioritas menjadi {{priority}}",
       "assigned": "menugaskan tugas",
       "unassigned": "menghapus satu penanggung jawab",
@@ -8900,8 +9045,7 @@
       "files_removed": "menghapus {{names}} dari lampiran",
       "criterion_checked": "mencentang kriteria \"{{text}}\"",
       "criterion_unchecked": "menghapus centang kriteria \"{{text}}\"",
-      "agent_asked": "meminta {{name}} mengerjakannya",
-      "status_changed_auto": "mengubah status secara otomatis menjadi {{status}} ({{reason}})"
+      "agent_asked": "meminta {{name}} mengerjakannya"
     },
     "autoReason": {
       "portal_todo": "kartu dipindahkan ke Akan dikerjakan",
@@ -11177,6 +11321,44 @@
     "remove": {
       "title": "Hapus kunci Jev?",
       "text": "Agen tetap bekerja tanpanya."
+    },
+    "courtesy": {
+      "offer": "Coba Jev dari DougBot gratis selama 7 hari",
+      "offerText": "Masuk dengan akun DougBot Anda. Hubungkan kunci Anda sendiri sebelum minggu ini berakhir.",
+      "start": "Pakai 7 hari gratis",
+      "keyName": "Jev dari DougBot, minggu percobaan",
+      "account": "Akun {{email}}",
+      "daysLeft_other": "Sisa {{count}} hari",
+      "lastDay": "Berakhir hari ini",
+      "note": "Saat minggu ini berakhir, Jev mati di sini sampai Anda menghubungkan kunci Anda sendiri.",
+      "setOwn": "Hubungkan kunci saya",
+      "stop": "Berhenti memakai",
+      "ended": "Minggu percobaan berakhir pada {{date}}. Hubungkan kunci Anda untuk menyalakan Jev lagi.",
+      "started": "Minggu percobaan aktif. Jev sudah bekerja di sini.",
+      "failed": "Minggu percobaan tidak dimulai. Coba lagi.",
+      "banner": {
+        "label": "Minggu percobaan Jev",
+        "title_other": "Sisa {{count}} hari Jev dari DougBot",
+        "today": "Jev dari DougBot berakhir hari ini",
+        "sub": "Hubungkan kunci Jev Anda sendiri agar agen Anda tetap bekerja sebagai tim.",
+        "endedTitle": "Jev dari DougBot telah berakhir",
+        "endedSub": "Jev mati di sini. Hubungkan kunci Anda untuk menyalakannya lagi.",
+        "connect": "Hubungkan Jev",
+        "hide": "Sembunyikan sampai besok"
+      }
+    },
+    "consent": {
+      "title": "Pakai Jev dari DougBot selama 7 hari",
+      "for": "Untuk server di {{origin}}",
+      "text": "Jev memilih agen mana yang menjawab setiap pesan. Gratis selama 7 hari, sekali per akun. Setelah itu, hubungkan kunci Anda sendiri di server tersebut.",
+      "privacy": "Selama seminggu ini, pesan yang dibaca Jev melewati DougBot. Tidak ada yang disimpan.",
+      "confirm": "Mulai 7 hari",
+      "useHere": "Pakai di server ini",
+      "running": "Minggu Anda berakhir pada {{date}}.",
+      "ended": "Minggu percobaan Anda berakhir pada {{date}}. Hubungkan kunci Jev milik Anda sendiri di server Anda.",
+      "invalid": "Tautan ini tidak lengkap. Mulai lagi dari pengaturan server Anda.",
+      "unverified": "Konfirmasi alamat email Anda dulu, lalu kembali ke sini.",
+      "unavailable": "Ini tidak tersedia di sini."
     }
   },
   "aiAccounts": {
@@ -13161,7 +13343,7 @@
     "proposals": "Usulan",
     "tasks": "Tugas",
     "review": "Tinjauan",
-    "portal": "Portal"
+    "portal": "Manajemen"
   },
   "blocks": {
     "send": "Kirim",
@@ -14031,6 +14213,10 @@
         "1": "Melihat kunjungan, funnel, dan pendapatan",
         "2": "Membuat dan mengedit funnel"
       },
+      "tiktok_ads": {
+        "1": "Lihat kampanye, grup iklan, dan hasil",
+        "2": "Buat dan sesuaikan kampanye dan iklan"
+      },
       "meta_ads": {
         "1": "Melihat kampanye dan hasilnya",
         "2": "Membuat dan menyesuaikan kampanye",
@@ -14197,10 +14383,6 @@
         "2": "Kirim video ke draf untuk diselesaikan di TikTok",
         "ask": "Setiap unggahan selalu meminta persetujuan Anda"
       },
-      "tiktok_ads": {
-        "1": "Lihat kampanye, grup iklan, dan hasil",
-        "2": "Buat dan sesuaikan kampanye dan iklan"
-      },
       "google_workspace": {
         "1": "Baca, buat, dan perbarui acara Google Kalender",
         "2": "Cari, baca, ekspor, unggah, dan edit file Google Drive",
@@ -14221,6 +14403,21 @@
       "google_workspace_https___www_googleapis_com_auth_gmail_modify": "membaca dan mengatur Gmail",
       "google_workspace_https___www_googleapis_com_auth_gmail_compose": "membuat draf Gmail",
       "google_workspace_https___www_googleapis_com_auth_gmail_send": "mengirim email melalui Gmail"
+    },
+    "googleMigration": {
+      "title": "Koneksi langsung Google tersedia",
+      "description": "Kamu bisa mengalihkan Gmail dan konektor Google dari Composio ke Google Workspace langsung tanpa mengubah aturan agen.",
+      "action": "Pindah ke Google",
+      "done": "Kotak surat dialihkan ke Google Workspace langsung.",
+      "connectFirst": "Hubungkan Google Workspace dengan Gmail terlebih dahulu untuk mengalihkan kotak surat."
+    },
+    "googleGmailAccess": {
+      "title": "Akses Gmail (terpisah dari Kalender & Drive)",
+      "hint": "Gmail tetap privat secara default dan tidak pernah aktif lewat Semua alat atau Kalender/Drive.",
+      "none": "Tanpa akses",
+      "read": "Hanya baca",
+      "write": "Baca & tulis",
+      "onlyOwner": "Hanya pemilik yang menghubungkan akun ini yang dapat memberi akses Gmail."
     },
     "toolsCount_other": "{{count}} alat",
     "active": "Aktif",
@@ -14276,6 +14473,7 @@
       "intercom_eu": "Intercom (UE)"
     },
     "descriptions": {
+      "google_workspace": "Gmail, Google Kalender, dan Google Drive dalam satu login langsung ke Google.",
       "github": "Kode, PR, issue, dan Actions.",
       "sentry": "Error, event, dan rilis.",
       "linear": "Issue, proyek, dan siklus.",
@@ -14333,6 +14531,7 @@
       "mixpanel": "Event, laporan, dan funnel.",
       "amplitude": "Grafik, dashboard, dan eksperimen.",
       "himetrica": "Pengunjung, funnel, pendapatan, dan trafik pencarian.",
+      "tiktok_ads": "Kampanye, grup iklan, dan iklan TikTok beserta hasilnya.",
       "meta_ads": "Kampanye iklan Facebook dan Instagram beserta hasilnya.",
       "klaviyo": "Kampanye, flow, daftar, dan profil.",
       "millionsend": "Kampanye email, daftar, dan kontak.",
@@ -14360,26 +14559,9 @@
       "telegram": "Bot Telegram milik Anda: obrolan, grup, dan kanalnya.",
       "x": "Postingan di akun X Anda: menulis, membaca sebutan, dan mencari.",
       "threads": "Postingan dan balasan di akun Threads Anda.",
-      "tiktok": "Profil dan video TikTok Anda, serta video yang dikirim ke draf Anda.",
-      "tiktok_ads": "Kampanye, grup iklan, dan iklan TikTok beserta hasilnya.",
-      "google_workspace": "Gmail, Google Kalender, dan Google Drive dalam satu login langsung ke Google."
+      "tiktok": "Profil dan video TikTok Anda, serta video yang dikirim ke draf Anda."
     },
-    "needsApp": "Server ini belum punya aplikasi {{name}}: pengelolanya mendaftarkan satu di {{name}} dan mengatur variabelnya (docs/social-apps-checklist.md).",
-    "googleMigration": {
-      "title": "Koneksi langsung Google tersedia",
-      "description": "Kamu bisa mengalihkan Gmail dan konektor Google dari Composio ke Google Workspace langsung tanpa mengubah aturan agen.",
-      "action": "Pindah ke Google",
-      "done": "Kotak surat dialihkan ke Google Workspace langsung.",
-      "connectFirst": "Hubungkan Google Workspace dengan Gmail terlebih dahulu untuk mengalihkan kotak surat."
-    },
-    "googleGmailAccess": {
-      "title": "Akses Gmail (terpisah dari Kalender & Drive)",
-      "hint": "Gmail tetap privat secara default dan tidak pernah aktif lewat Semua alat atau Kalender/Drive.",
-      "none": "Tanpa akses",
-      "read": "Hanya baca",
-      "write": "Baca & tulis",
-      "onlyOwner": "Hanya pemilik yang menghubungkan akun ini yang dapat memberi akses Gmail."
-    }
+    "needsApp": "Server ini belum punya aplikasi {{name}}: pengelolanya mendaftarkan satu di {{name}} dan mengatur variabelnya (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -14557,6 +14739,8 @@
       "portal_card": "Perbarui papan persetujuan",
       "send_for_approval": "Kirim untuk persetujuan",
       "send_new_version": "Kirim versi baru",
+      "delete_portal_post": "Hapus postingan dari portal",
+      "edit_portal_post": "Ubah postingan di portal",
       "schedule_post": "Jadwalkan postingan",
       "git_clone": "Clone repositori",
       "create_repository": "Buat repositori",
@@ -14854,6 +15038,35 @@
       "patch_event": "Ubah acara",
       "delete_event": "Hapus acara",
       "propose_event": "Usulkan meeting",
+      "search": "Cari pesan",
+      "read": "Baca pesan",
+      "get_attachment": "Ambil lampiran",
+      "create_draft": "Buat draf",
+      "update_draft": "Perbarui draf",
+      "modify_labels": "Atur label",
+      "mark": "Tandai email",
+      "send": "Kirim email",
+      "forward": "Teruskan email",
+      "trash": "Pindah ke sampah",
+      "calendar_list_calendars": "Daftar kalender",
+      "calendar_list_events": "Daftar acara kalender",
+      "calendar_get_event": "Lihat acara kalender",
+      "calendar_freebusy": "Periksa waktu kosong",
+      "calendar_respond_event": "Tanggapi undangan",
+      "calendar_create_event": "Buat acara kalender",
+      "calendar_update_event": "Perbarui acara",
+      "calendar_delete_event": "Hapus acara kalender",
+      "drive_search": "Cari di Drive",
+      "drive_get_file": "Lihat detail file",
+      "drive_read_file": "Baca atau unduh file",
+      "drive_list_comments": "Daftar komentar",
+      "drive_create_file": "Buat atau unggah file",
+      "drive_update_file": "Perbarui file",
+      "drive_create_folder": "Buat folder",
+      "drive_move_file": "Pindahkan file",
+      "drive_comment": "Tambahkan komentar",
+      "drive_share_file": "Bagikan file",
+      "drive_trash_file": "Buang file ke sampah",
       "get_projects_in_team": "Daftar proyek tim",
       "get_files_in_project": "Daftar file proyek",
       "get_file_nodes": "Baca bagian file",
@@ -15253,36 +15466,7 @@
       "list_videos": "Daftar video",
       "get_creator_info": "Lihat opsi posting",
       "get_post_status": "Lihat status unggahan",
-      "upload_draft": "Kirim ke draf",
-      "search": "Cari pesan",
-      "read": "Baca pesan",
-      "get_attachment": "Ambil lampiran",
-      "create_draft": "Buat draf",
-      "update_draft": "Perbarui draf",
-      "modify_labels": "Atur label",
-      "mark": "Tandai email",
-      "send": "Kirim email",
-      "forward": "Teruskan email",
-      "trash": "Pindah ke sampah",
-      "calendar_list_calendars": "Daftar kalender",
-      "calendar_list_events": "Daftar acara kalender",
-      "calendar_get_event": "Lihat acara kalender",
-      "calendar_freebusy": "Periksa waktu kosong",
-      "calendar_respond_event": "Tanggapi undangan",
-      "calendar_create_event": "Buat acara kalender",
-      "calendar_update_event": "Perbarui acara",
-      "calendar_delete_event": "Hapus acara kalender",
-      "drive_search": "Cari di Drive",
-      "drive_get_file": "Lihat detail file",
-      "drive_read_file": "Baca atau unduh file",
-      "drive_list_comments": "Daftar komentar",
-      "drive_create_file": "Buat atau unggah file",
-      "drive_update_file": "Perbarui file",
-      "drive_create_folder": "Buat folder",
-      "drive_move_file": "Pindahkan file",
-      "drive_comment": "Tambahkan komentar",
-      "drive_share_file": "Bagikan file",
-      "drive_trash_file": "Buang file ke sampah"
+      "upload_draft": "Kirim ke draf"
     }
   },
   "toolReview": {
@@ -15400,6 +15584,30 @@
     "namePlaceholder": "Mis. Dukungan",
     "continueIn": "Lanjutkan di {{name}}",
     "continueInComposio": "Lanjutkan di Composio",
+    "googleBundles": {
+      "title": "Apa yang disertakan",
+      "help": "Pilih aplikasi Google Workspace yang boleh digunakan agen pada akun ini.",
+      "privacyGmail": "Gmail tetap privat secara default dan masih butuh akses per agen setelah terhubung.",
+      "pickOne": "Pilih setidaknya satu aplikasi Google Workspace.",
+      "bundles": {
+        "calendar": {
+          "label": "Google Kalender",
+          "desc": "Baca jadwal, buat dan perbarui acara, serta cek ketersediaan."
+        },
+        "drive": {
+          "label": "Google Drive (seluruh Drive)",
+          "desc": "Cari, baca, ekspor, unggah, dan atur file di seluruh Drive."
+        },
+        "drive_file": {
+          "label": "Google Drive (file yang dibuat & dibuka)",
+          "desc": "Cakupan Drive lebih sempit: hanya file yang dibuat atau dibuka dengan integrasi ini."
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "Baca percakapan, buat draf, atur label, dan kirim email sesuai aturan."
+        }
+      }
+    },
     "github": {
       "how": "Cara agen menjangkau GitHub",
       "app": "Aplikasi DougBot",
@@ -15479,30 +15687,6 @@
     },
     "x": {
       "consent": "Agen yang diberi X memposting di akun ini sendiri. Menghapus postingan bertanya dulu, dan halaman tiap agen membatasi apa yang boleh dilakukannya. Satu akun X berfungsi di satu workspace dalam satu waktu."
-    },
-    "googleBundles": {
-      "title": "Apa yang disertakan",
-      "help": "Pilih aplikasi Google Workspace yang boleh digunakan agen pada akun ini.",
-      "privacyGmail": "Gmail tetap privat secara default dan masih butuh akses per agen setelah terhubung.",
-      "pickOne": "Pilih setidaknya satu aplikasi Google Workspace.",
-      "bundles": {
-        "calendar": {
-          "label": "Google Kalender",
-          "desc": "Baca jadwal, buat dan perbarui acara, serta cek ketersediaan."
-        },
-        "drive": {
-          "label": "Google Drive (seluruh Drive)",
-          "desc": "Cari, baca, ekspor, unggah, dan atur file di seluruh Drive."
-        },
-        "drive_file": {
-          "label": "Google Drive (file yang dibuat & dibuka)",
-          "desc": "Cakupan Drive lebih sempit: hanya file yang dibuat atau dibuka dengan integrasi ini."
-        },
-        "gmail": {
-          "label": "Gmail",
-          "desc": "Baca percakapan, buat draf, atur label, dan kirim email sesuai aturan."
-        }
-      }
     }
   },
   "database": {
@@ -16847,14 +17031,14 @@
     "belongsHint": "Perangkat ini tetap ada saat orang yang menghubungkannya keluar, dan semua orang bisa memakainya selama tidak ada pemiliknya.",
     "spillOwn": "Balasan untukmu bisa berpikir di sini",
     "spillOwnHint": "Saat komputer agen penuh, balasannya untukmu mulai di sini.",
+    "spillOthers": "Agen orang lain bisa berpikir di sini",
+    "spillOthersHint": "Saat komputer agen penuh, balasannya untuk orang lain juga bisa mulai di sini.",
     "shareInternet": "Agen memakai internet komputer ini",
     "shareInternetHint": "Situs yang dibuka agen lewat koneksi komputer ini, jadi situs melihat lokasimu. Hanya situs web dan tidak pernah apa pun di jaringanmu sendiri. Selama komputer ini offline, agen memakai koneksi biasa mereka.",
     "shareInternetInUse": "Sedang dipakai",
     "shareInternetOther": "Agen sedang memakai {{name}}",
     "shareInternetPick": "Pakai yang ini",
     "shareInternetJoin": "Agen juga akan membuka situs lewat internet komputer ini, jadi situs melihat lokasimu. Kamu bisa mematikannya di halamannya.",
-    "spillOthers": "Agen orang lain bisa berpikir di sini",
-    "spillOthersHint": "Saat komputer agen penuh, balasannya untuk orang lain juga bisa mulai di sini.",
     "connectedBy": "Dihubungkan oleh {{name}}",
     "downloadFor": "Unduh untuk {{system}}",
     "downloadApp": "Unduh aplikasinya",
@@ -17790,6 +17974,7 @@
     "removed": "Dihapus",
     "change": {
       "mergedWithoutAsking": "Merge di {{repo}} tanpa bertanya",
+      "issueStatusAutoChanged": "Memindahkan tugas #{{number}} ke {{status}} secara otomatis ({{reason}})",
       "portalApprovedForClient": "Menyetujui “{{title}}” atas nama klien di portal",
       "portalClient": {
         "renamed": "Mengganti nama klien {{client}} di portal",
@@ -17904,8 +18089,7 @@
         "vault": "Vault",
         "video_review": "tinjauan",
         "other": "ruang kerja"
-      },
-      "issueStatusAutoChanged": "Memindahkan tugas #{{number}} ke {{status}} secara otomatis ({{reason}})"
+      }
     },
     "panel": {
       "label": "Detail audit",
@@ -18613,8 +18797,8 @@
       "hoursMinutes": "{{h}} j {{m}} mnt"
     },
     "line": {
-      "estimate": "Di latar belakang · perk. {{duration}}",
       "working": "Di latar belakang · {{duration}}",
+      "estimate": "Di latar belakang · perk. {{duration}}",
       "next": "kabar berikutnya sekitar {{minutes}} mnt lagi",
       "nextSoon": "kabar berikutnya sebentar lagi",
       "queued": "Dalam antrean · mulai saat salah satu pekerjaan lain {{agent}} selesai (antrean ke-{{position}})",
@@ -18623,13 +18807,13 @@
       "waitingAnswerYou": "Menunggu jawabanmu",
       "waitingAnswer": "Menunggu jawaban",
       "waitingComputer": "Menunggu komputer",
+      "waitingComputerRetrying": "Dijeda · menunggu komputer kembali terhubung",
       "paused": "Dijeda karena batas paket",
       "pausedUntil": "Dijeda karena batas paket · kembali pukul {{time}}",
       "done": "Selesai dalam {{duration}}",
       "failed": "Tidak selesai",
       "canceled": "Dihentikan oleh {{name}} setelah {{duration}}",
-      "canceledAnon": "Dihentikan setelah {{duration}}",
-      "waitingComputerRetrying": "Dijeda · menunggu komputer kembali terhubung"
+      "canceledAnon": "Dihentikan setelah {{duration}}"
     },
     "task": "Tugas #{{number}}",
     "stop": "Hentikan",
@@ -18639,6 +18823,27 @@
     "plan": "Rencana agen",
     "planProgress": "{{done}} dari {{total}}",
     "lastUpdate": "Kabar terakhir",
+    "card": {
+      "background": "Di latar belakang",
+      "left": "sisa ~{{duration}}",
+      "for": "sudah {{duration}}",
+      "done": "Selesai dalam {{duration}}",
+      "ready": "Selesai",
+      "taskClosed": "Tugas #{{number}} ditutup",
+      "steps": "Langkah · {{done}} dari {{total}}",
+      "stepsAll": "Langkah · {{count}}",
+      "working": "Sedang bekerja"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "Buka tugas #{{number}}",
+      "waitingYou": "Menunggu Anda",
+      "waitingOther": "Menunggu {{name}}",
+      "queued": "Dalam antrean · #{{position}}",
+      "waitingComputerRetrying": "Dijeda · lanjut lagi saat komputer kembali",
+      "stripMore": "+{{count}} lainnya",
+      "seeInChat": "Lihat di obrolan"
+    },
     "shareEveryone": "Tampilkan ke semua orang",
     "shared": "Semua orang di ruang kerja sekarang melihat kartu ini",
     "shareFailed": "Kartu ini tidak bisa ditampilkan ke semua orang. Hanya yang meminta pekerjaannya, pembuat kartu, atau admin yang bisa.",
@@ -18682,28 +18887,7 @@
       "failed": "Terhambat · tidak selesai",
       "failedWhy": "Terhambat · tidak selesai: {{why}}"
     },
-    "working": "Di latar belakang",
-    "card": {
-      "background": "Di latar belakang",
-      "left": "sisa ~{{duration}}",
-      "for": "sudah {{duration}}",
-      "done": "Selesai dalam {{duration}}",
-      "ready": "Selesai",
-      "taskClosed": "Tugas #{{number}} ditutup",
-      "steps": "Langkah · {{done}} dari {{total}}",
-      "stepsAll": "Langkah · {{count}}",
-      "working": "Sedang bekerja"
-    },
-    "chat": {
-      "taskShort": "#{{number}}",
-      "openTask": "Buka tugas #{{number}}",
-      "waitingYou": "Menunggu Anda",
-      "waitingOther": "Menunggu {{name}}",
-      "queued": "Dalam antrean · #{{position}}",
-      "stripMore": "+{{count}} lainnya",
-      "seeInChat": "Lihat di obrolan",
-      "waitingComputerRetrying": "Dijeda · lanjut lagi saat komputer kembali"
-    }
+    "working": "Di latar belakang"
   },
   "chat": {
     "speedFallback": {
@@ -18855,6 +19039,11 @@
       "block_female": "Yang dilakukannya",
       "details": "Lihat detail",
       "hideDetails": "Sembunyikan detail",
+      "line": {
+        "done_other": "Selesai · {{count}} langkah",
+        "step": "langkah {{n}}",
+        "stepOf": "langkah {{n}} dari {{total}}"
+      },
       "used_other": "Memakai {{count}} alat",
       "times": "×{{count}}",
       "erred": "Gagal saat {{activity}}",
@@ -19022,11 +19211,6 @@
         "typing": "Menulis",
         "recordingVoice": "Merekam audio",
         "writing": "Menulis"
-      },
-      "line": {
-        "done_other": "Selesai · {{count}} langkah",
-        "step": "langkah {{n}}",
-        "stepOf": "langkah {{n}} dari {{total}}"
       }
     },
     "activity": {
@@ -19271,6 +19455,8 @@
       "work_end_failedWhy": "Pekerjaan latar belakang ini tidak selesai ({{minutes}} menit): {{why}}.",
       "work_end_canceled": "Dihentikan setelah {{minutes}} menit.",
       "work_end_canceledBy": "Dihentikan oleh {{name}} setelah {{minutes}} menit.",
+      "work_computer_dropped": "Komputer saya terputus di tengah pekerjaan. saya akan melanjutkannya segera setelah kembali.",
+      "work_computer_resumed": "Saya kembali. melanjutkan pekerjaan yang sempat tertunda.",
       "no_ai": "Aku belum bisa menjawab: aku belum punya AI yang terhubung.",
       "person_limit": "Orang yang meminta sudah mencapai batas pemakaiannya bulan ini.",
       "no_ai_signed_out": "Aku belum bisa menjawab: AI-ku sudah keluar.",
@@ -19333,9 +19519,7 @@
       },
       "interrupted": "Terputus karena server dimulai ulang. Minta lagi untuk melanjutkan.",
       "step_limit": "Langkahku habis sebelum selesai.",
-      "stuck": "Aku macet dan berhenti sebelum selesai.",
-      "work_computer_dropped": "Komputer saya terputus di tengah pekerjaan. saya akan melanjutkannya segera setelah kembali.",
-      "work_computer_resumed": "Saya kembali. melanjutkan pekerjaan yang sempat tertunda."
+      "stuck": "Aku macet dan berhenti sebelum selesai."
     }
   },
   "builtinTools": {
@@ -22194,7 +22378,7 @@
         "approved": "Disetujui"
       }
     },
-    "title": "Portal",
+    "title": "Manajemen proyek",
     "subtitle": "Yang disetujui klienmu, per klien",
     "overview": "Ringkasan",
     "board": "Papan",
@@ -22254,6 +22438,30 @@
     "files_other": "{{count}} file",
     "next": "Berikutnya: {{when}}",
     "clientAsked": "Klien meminta",
+    "history": {
+      "open": "Permintaan dan riwayat",
+      "version": "Versi {{n}}",
+      "empty": "Belum ada yang terjadi pada postingan ini",
+      "failed": "Riwayat tidak bisa dibuka",
+      "retry": "Coba lagi",
+      "whole": "Seluruh postingan",
+      "video": "Di {{at}} video",
+      "slide": "Slide {{n}}",
+      "slideAt": "Slide {{n}}, titik yang ditandai",
+      "approvedNote": "Disetujui dengan catatan",
+      "voicePending": "Menyalin pesan suara",
+      "voiceFailed": "Pesan suara tanpa transkripsi",
+      "auto": "Terkirim sendiri: klien menandainya dan tidak menekan Kirim",
+      "events": {
+        "sent": "Dikirim untuk persetujuan",
+        "seen": "Dilihat klien",
+        "adjust_requested": "Perubahan diminta",
+        "new_version": "Versi baru dikirim",
+        "approved": "Disetujui",
+        "scheduled": "Dijadwalkan",
+        "published": "Diterbitkan"
+      }
+    },
     "empty": {
       "clients": "Belum ada klien di portal",
       "clientsText": "Klien akan muncul di sini begitu portal punya satu.",
@@ -22336,6 +22544,7 @@
       "confirm": "Konfirmasi",
       "done": "Dirilis untuk {{when}}.",
       "past": "Pilih jam yang belum lewat.",
+      "yours": "Waktu Anda: {{when}}",
       "pending": "menjadwalkan…"
     },
     "approveForClient": {
@@ -22353,6 +22562,7 @@
       "type": "Tipe",
       "date": "Tanggal",
       "time": "Jam",
+      "zone": "Zona waktu",
       "owner": "Penanggung jawab",
       "editor": "Editor",
       "note": "Catatan",
@@ -24236,7 +24446,7 @@
       "add": "Tambah ruang kerja atau masuk ke akun lain"
     },
     "header": {
-      "portal": "Portal klien",
+      "portal": "Manajemen",
       "plan": "Jadwal",
       "search": "Cari di percakapan ini",
       "materials": "Materi",
@@ -24250,7 +24460,7 @@
       "group": "Bicara dengan grup"
     },
     "conversations": "Percakapan",
-    "portal": "Portal",
+    "portal": "Manajemen",
     "decisions": "Keputusan",
     "review": "Tinjauan",
     "tools": "Alat",
@@ -24467,7 +24677,7 @@
         "changes": "Perubahan",
         "working": "Tim sekarang",
         "agenda": "Agenda hari ini",
-        "portal": "Portal",
+        "portal": "Manajemen",
         "review": "Tinjauan",
         "deliveries": "Kiriman minggu ini",
         "aiUsage": "Penggunaan AI",
@@ -24525,127 +24735,6 @@
     },
     "portalRing": "{{pct}}% disetujui"
   },
-  "lab": {
-    "newGroup": "Grup baru",
-    "search": "Cari",
-    "filter": "Saring",
-    "kinds": {
-      "all": "Semua",
-      "agents": "Agen",
-      "people": "Orang",
-      "groups": "Grup"
-    },
-    "new": "Baru",
-    "show": "Tampilkan",
-    "all": "Semua",
-    "unread": "Belum dibaca",
-    "noUnread": "Tidak ada yang belum dibaca.",
-    "pinned": "Disematkan",
-    "noMatch": "Tidak ada percakapan dengan nama itu.",
-    "pages": "Halaman",
-    "memory": "Memori",
-    "usage": "Pemakaian",
-    "aiUsage": "Penggunaan AI",
-    "aiUsageOf": "Penggunaan AI: {{plans}}",
-    "aiUsageRefresh": "Periksa penggunaan lagi",
-    "aiUsageLeft": "Sisa {{percent}}%",
-    "aiUsageNoReading": "Tidak ada data pemakaian",
-    "aiUsageNoLimit": "Tidak ada batas yang dilaporkan",
-    "aiUsageNotReported": "Tidak dilaporkan",
-    "aiUsageUnavailable": "Tidak tersedia",
-    "aiUsageResetDays": "{{days}} hr {{hours}} j",
-    "aiUsageResetHours": "{{hours}} j {{minutes}} mnt",
-    "aiUsageResetMinutes": "{{minutes}} mnt",
-    "aiUsageCredits": "Kredit",
-    "aiUsageCreditsOf": "{{name}}: {{credits}} kredit",
-    "apps": "Aplikasi",
-    "help": "Bantuan",
-    "edit": "Ubah",
-    "clear": "Hapus isian",
-    "memoryNew": "Catatan baru",
-    "memorySearch": "Cari catatan",
-    "memoryNotes": "Catatan",
-    "memoryNoNotes": "Belum ada catatan.",
-    "memoryLearned": "Yang dipelajari para agen",
-    "memoryPick": "Pilih catatan di kiri.",
-    "memoryOf": "Yang dipelajari {{name}}",
-    "memoryLinksHere": "Catatan yang menaut ke sini",
-    "memoryNoteTitle": "Judul",
-    "memoryNoteBody": "Tulis catatannya. [[Catatan lain]] menaut ke sana.",
-    "memoryCreate": "Buat catatan",
-    "sessionNew": "Sesi baru",
-    "sessionNewWith": "Sesi baru dengan {{name}}",
-    "sessionAlreadyNew": "Sesi ini sudah baru",
-    "sessionClose": "Tutup sesi ini dan kembali ke sesi sebelumnya",
-    "sessions": "Sesi lainnya",
-    "sessionUntitled": "Sesi tanpa judul",
-    "sessionFirst": "Percakapan",
-    "home": {
-      "title": "Menunggu Anda",
-      "subtitle": "Yang perlu perhatian Anda sekarang",
-      "waiting": "Butuh jawaban Anda",
-      "unread": "Belum dibaca",
-      "review": "Dalam tinjauan",
-      "inReview": "Dalam tinjauan",
-      "working": "Agen yang bekerja",
-      "workingNow": "Bekerja",
-      "routines": "Rutinitas hari ini",
-      "scheduled": "Terjadwal",
-      "empty": "Tidak ada yang menunggu Anda. Semua beres.",
-      "agentChat": "Percakapan dengan agen",
-      "channel": "Grup",
-      "reason": {
-        "approval": "Meminta persetujuan Anda",
-        "question": "Mengajukan pertanyaan"
-      }
-    },
-    "listOptions": "Opsi daftar",
-    "rowOptions": "Opsi untuk {{name}}",
-    "conversations": "Percakapan",
-    "folders": {
-      "moveTo": "Pindahkan ke kategori",
-      "new": "Kategori baru",
-      "takeOut": "Keluarkan dari {{name}}",
-      "options": "Opsi untuk {{name}}",
-      "rename": "Ganti nama kategori",
-      "delete": "Hapus kategori",
-      "empty": "Belum ada apa-apa. Gunakan menu percakapan untuk menaruhnya di sini.",
-      "name": "Nama",
-      "placeholder": "Klien, Tim, Pribadi…",
-      "edit": "Ubah kategori",
-      "members": "Agen dan grup",
-      "find": "Cari percakapan",
-      "inOther": "Di {{name}}"
-    },
-    "review": {
-      "video": "Video",
-      "design": "Desain",
-      "needsYou": "Menunggu Anda",
-      "materials": "Materi",
-      "decisions": "Keputusan",
-      "parts": "Yang menunggu Anda",
-      "subtitle": "Materi untuk ditinjau dan keputusan yang menunggu Anda",
-      "waitingMaterials": "Materi dalam tinjauan: {{count}}",
-      "waitingDecisions": "Keputusan yang menunggu Anda: {{count}}"
-    },
-    "portal": {
-      "clients": "Klien",
-      "waiting": "Menunggu klien: {{count}}",
-      "copyLink": "Salin tautan portal {{name}}",
-      "copied": "Tautan disalin."
-    },
-    "agent": {
-      "brain": "Otak",
-      "knows": "Tahu",
-      "does": "Lakukan",
-      "rules": "Aturan",
-      "instructions": "Instruksi",
-      "none": "Belum ada",
-      "audience": "Siapa yang bisa bicara",
-      "owner": "Penanggung jawab",
-      "all": "Semua pengaturan"
-    }
-  },
   "calibration": {
     "title": "Performa",
     "about": "Ukur Mac ini untuk tahu berapa lama tiap pekerjaan di sana dan berapa yang bisa berjalan bersamaan. Agen yang bekerja di sana memakai hasilnya.",
@@ -24698,28 +24787,5 @@
     "components": "Komponen yang diukur",
     "relative": "{{n}}× Mac acuan",
     "findings": "Yang mengubah harimu"
-  },
-  "channelLead": {
-    "title": "Pimpinan kanal",
-    "help": "Satu agen mengoordinasikan permintaan lintas agen dan pesan terbuka di kanal bersama. Sebutan langsung selalu langsung menuju agen yang disebut.",
-    "modeLabel": "Mode pimpinan",
-    "modeOff": "Nonaktif",
-    "modeExplicit": "Hanya kanal terpilih",
-    "modeDougDefault": "Doug secara bawaan di kanal bersama",
-    "adminsOnly": "Hanya orang yang mengatur workspace yang bisa mengubah ini.",
-    "failed": "Gagal menyimpan. Coba lagi.",
-    "channelLeadLabel": "Pimpinan kanal",
-    "channelLeadHelp": "Mengoordinasikan permintaan lintas agen dan pesan terbuka di sini saat pimpinan kanal aktif untuk workspace.",
-    "channelLeadInherit": "Ikuti bawaan workspace",
-    "channelLeadAgent": "Agen tertentu",
-    "channelLeadNone": "Tanpa pimpinan",
-    "chooseAgent": "Pilih agen",
-    "isolatedLabel": "Memori terisolasi",
-    "isolatedHelp": "Hal yang dipelajari atau diingat agen di sini tetap hanya di kanal ini dan tidak pernah muncul di percakapan lain.",
-    "browserLabel": "Peramban di kanal ini",
-    "browserHelp": "Mengatur agen mana yang boleh membuka halaman atau menjelajah web di sini.",
-    "browserMembers": "Anggota mana pun yang punya peramban",
-    "browserAgent": "Hanya satu agen",
-    "browserNone": "Tidak seorang pun"
   }
 }

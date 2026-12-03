@@ -10,7 +10,13 @@ import {
   useUpdateAgent,
 } from "@dougbot/client";
 import { managesAgent } from "@dougbot/client/lib/audience";
-import { type EffortLevel, effortLevelsOf, effortOf, effortTextOf } from "@dougbot/client/lib/brain-advanced";
+import {
+  type EffortLevel,
+  effortLevelsOf,
+  effortOf,
+  effortTextOf,
+  modelSetsEffort,
+} from "@dougbot/client/lib/brain-advanced";
 import {
   mayPickModel,
   modelPickerModels,
@@ -45,7 +51,7 @@ import {
   UsageRing,
 } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { type CSSProperties, type ReactElement, useState } from "react";
+import { type CSSProperties, type ReactElement, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { TeamScene } from "@/components/arrival/TeamScene";
@@ -283,7 +289,7 @@ export interface BrainTarget {
  * What every picker does with a pick (the popover, the dialog, the lab's header): the AIs the agent can switch to,
  * a pick saved at once with Desfazer in its toast, the effort set on the AI it thinks with.
  */
-export function usePicker(agent: Agent, view: AgentBrain, onClose: () => void, target?: BrainTarget) {
+export function usePicker(agent: Agent, view: AgentBrain, target?: BrainTarget) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
@@ -302,10 +308,12 @@ export function usePicker(agent: Agent, view: AgentBrain, onClose: () => void, t
   const [busy, setBusy] = useState(false);
   const effort = effortOf(view.brain, view.effort);
 
-  const refresh = () => {
-    for (const key of [keys.agentBrain(org.id, agent.id), keys.agents(org.id), keys.aiStatus(org.id)])
-      void qc.invalidateQueries({ queryKey: key });
-  };
+  const refresh = () =>
+    Promise.all(
+      [keys.agentBrain(org.id, agent.id), keys.agents(org.id), keys.aiStatus(org.id)].map((queryKey) =>
+        qc.invalidateQueries({ queryKey }),
+      ),
+    );
   const apply = async (brainInput: Parameters<typeof api.agents.setBrain>[2] | null, model?: string) => {
     if (target) return target.apply(brainInput, model);
     if (brainInput) await api.agents.setBrain(org.id, agent.id, brainInput);
@@ -317,11 +325,12 @@ export function usePicker(agent: Agent, view: AgentBrain, onClose: () => void, t
     } catch {
       toast.show(t("agentPage.work.failed"), "error");
     } finally {
-      refresh();
+      void refresh();
     }
   };
+  /** True once saved. The card stays open: the model's effort is set next, right under it. */
   const pick = async (tile: PickerTile, account: PickerAccount | undefined, row: PickerModel) => {
-    if (busy || row.checked) return;
+    if (busy || row.checked) return false;
     const before: PickerBefore = {
       brain: view.brain,
       account: view.account,
@@ -333,7 +342,6 @@ export function usePicker(agent: Agent, view: AgentBrain, onClose: () => void, t
     setBusy(true);
     try {
       await apply(saving.brain, saving.model);
-      onClose();
       toast.show(
         target ? target.saved(row.label) : t("brain.picker.saved", { agent: agent.name, model: row.label }),
         "success",
@@ -342,22 +350,31 @@ export function usePicker(agent: Agent, view: AgentBrain, onClose: () => void, t
           run: () => void putBack(modelPickerUndo(before, saving)),
         },
       );
+      return true;
     } catch {
       toast.show(t("agentPage.work.failed"), "error");
+      return false;
     } finally {
       setBusy(false);
-      refresh();
+      void refresh();
     }
   };
-  const setEffort = async (tile: PickerTile, e: EffortLevel) => {
-    if (e === effort) return;
-    try {
-      await apply({ brain: tile.kind, effort: e });
-    } catch {
-      toast.show(t("agentPage.work.failed"), "error");
-    } finally {
-      refresh();
-    }
+  // Effort saves go one at a time and the last asked wins: two at once could land in either order.
+  const effortQueue = useRef<{ tail: Promise<void>; last: number }>({ tail: Promise.resolve(), last: 0 });
+  /** Ends once the last effort asked is saved and read back. */
+  const setEffort = (tile: PickerTile, e: EffortLevel) => {
+    const queue = effortQueue.current;
+    const mine = ++queue.last;
+    queue.tail = queue.tail.then(async () => {
+      if (mine !== queue.last) return;
+      try {
+        await apply({ brain: tile.kind, effort: e });
+      } catch {
+        toast.show(t("agentPage.work.failed"), "error");
+      }
+      if (mine === queue.last) await refresh();
+    });
+    return queue.tail;
   };
   return { tiles, choices, apiModel, busy, effort, pick, setEffort };
 }
@@ -379,15 +396,7 @@ function PickerBody({
   const { t, i18n } = useTranslation();
   const connect = useConnectAi();
   const openPanel = useOpenAgentPanel();
-  const {
-    tiles,
-    choices,
-    apiModel,
-    busy,
-    effort,
-    pick: pickOn,
-    setEffort: setEffortOn,
-  } = usePicker(agent, view, onClose, target);
+  const { tiles, choices, apiModel, busy, effort, pick: pickOn, setEffort } = usePicker(agent, view, target);
   const [tileKey, setTileKey] = useState(() => (tiles.find((x) => x.current) ?? tiles[0])?.key);
   const tile = tiles.find((x) => x.key === tileKey) ?? tiles[0];
   const [accountId, setAccountId] = useState<string | null | undefined>(undefined);
@@ -396,9 +405,14 @@ function PickerBody({
   const [q, setQ] = useState("");
   const shown = q.trim() ? rows.filter((r) => r.label.toLowerCase().includes(q.trim().toLowerCase())) : rows;
   const checked = rows.find((r) => r.checked);
-  const effortOn = tile?.current && checked && !checked.auto;
+  const effortOn = tile?.current && checked && !checked.auto && !modelSetsEffort(tile.kind, checked.value);
   const pick = (row: PickerModel) => (tile ? pickOn(tile, account, row) : undefined);
-  const setEffort = (e: EffortLevel) => (tile ? setEffortOn(tile, e) : undefined);
+  const effortRef = useRef<HTMLDivElement>(null);
+  const effortKey = effortOn && checked ? `${tile?.key}:${checked.value}` : null;
+  // The effort opening under a row low in the list comes into view.
+  useEffect(() => {
+    if (effortKey) effortRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [effortKey]);
   const usage = account?.usage ?? null;
   const meterText = planMeterText(t, i18n.language);
   const meter = usage ? planLine(usage, meterText) : null;
@@ -513,44 +527,55 @@ function PickerBody({
         />
       )}
       <div className="mp__models" role="listbox" aria-label={tile?.name ?? ""}>
-        {shown.map((r) => (
-          <button
-            key={r.value}
-            type="button"
-            role="option"
-            aria-selected={r.checked}
-            className="ac-menu__item mp__model"
-            data-refused={r.refused || undefined}
-            disabled={busy}
-            onClick={() => void pick(r)}
-          >
-            <span className="ac-menu__label">
-              <span className="mp__model-name">{r.label}</span>
-              {(r.auto || r.refused || r.textOnly) && (
-                <span className="ac-menu__desc">
-                  {r.refused ? t("brain.picker.refused") : r.auto ? r.sub : t("brain.picker.textOnly")}
-                </span>
-              )}
-            </span>
-            <svg className="ac-menu__check" viewBox="0 0 20 20" aria-hidden="true">
-              <path d="m5.5 10.5 3 3 6-7" />
-            </svg>
-          </button>
-        ))}
+        {shown.map((r) => {
+          const row = (
+            <button
+              key={r.value}
+              type="button"
+              role="option"
+              aria-selected={r.checked}
+              className="ac-menu__item mp__model"
+              data-refused={r.refused || undefined}
+              disabled={busy}
+              onClick={() => void pick(r)}
+            >
+              <span className="ac-menu__label">
+                <span className="mp__model-name">{r.label}</span>
+                {(r.auto || r.refused || r.textOnly) && (
+                  <span className="ac-menu__desc">
+                    {r.refused ? t("brain.picker.refused") : r.auto ? r.sub : t("brain.picker.textOnly")}
+                  </span>
+                )}
+              </span>
+              <svg className="ac-menu__check" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="m5.5 10.5 3 3 6-7" />
+              </svg>
+            </button>
+          );
+          if (!r.checked || !effortOn || !tile) return row;
+          // The chosen model and its effort on one plate: what the effort is of, right above it.
+          return (
+            <div key={r.value} className="mp__chosen">
+              {row}
+              <div className="mp__effort" ref={effortRef}>
+                <EffortPixels
+                  label={t("agentPage.work.brain.effort")}
+                  value={effort}
+                  onValueChange={(e) => setEffort(tile, e)}
+                  disabled={busy}
+                  color={fullLook(lookOf(agent)).color}
+                  steps={effortLevelsOf(tile.kind).map((e) => ({
+                    value: e,
+                    label: t(`agentPage.work.brain.efforts.${e}`),
+                  }))}
+                  hint={(e) => t(`agentPage.work.brain.effortText.${effortTextOf(tile.kind, e)}`)}
+                  unset={t("agentPage.work.brain.efforts.none")}
+                />
+              </div>
+            </div>
+          );
+        })}
       </div>
-      {effortOn && tile && (
-        <div className="mp__effort">
-          <EffortPixels
-            label={t("agentPage.work.brain.effort")}
-            value={effort}
-            onValueChange={(e) => void setEffort(e)}
-            color={fullLook(lookOf(agent)).color}
-            steps={effortLevelsOf(tile.kind).map((e) => ({ value: e, label: t(`agentPage.work.brain.efforts.${e}`) }))}
-            hint={(e) => t(`agentPage.work.brain.effortText.${effortTextOf(tile.kind, e)}`)}
-            unset={t("agentPage.work.brain.efforts.none")}
-          />
-        </div>
-      )}
       <div className="mp__foot">
         <small>{t("brain.picker.applies")}</small>
         {(onMore || openPanel) && !target && (

@@ -178,6 +178,15 @@ describe("typing bar above the composer", () => {
     const run = { threadId: null, runId: "r-live", agentId: ATLAS_ID };
     await push(socket, { type: "agent.thinking", ...run });
     expect(lines()).toEqual(["Atlas · Pensando"]);
+    // "Ver" opens the task's card, never the profile, and says "Fechar" while it is open.
+    const see = () => document.querySelector(".vd-inl__see") as HTMLElement;
+    await act(async () => see().click());
+    expect(see().textContent).toBe("Fechar");
+    expect(see().getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector(".run-peek__task")?.textContent).toContain("Pensando");
+    expect(document.querySelector(".lab-prof__head")).toBeNull();
+    await act(async () => see().click());
+    expect(document.querySelector(".run-peek__task")).toBeNull();
     await push(socket, { type: "agent.typing", ...run });
     await push(socket, { type: "agent.delta", ...run, seq: 1, text: "Deploy ok" });
     await settle();

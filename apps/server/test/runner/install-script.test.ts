@@ -1052,11 +1052,42 @@ printf '#!/bin/sh\\necho "Chromium 157.0.8103.38 snap"\\n' > '${pc.at("snap/chro
   30_000,
 );
 
+test.skipIf(process.platform === "win32")(
+  "--requirements box: apt's bubblewrap, passt and nftables; where apt lacks one the CLIs keep their own sandboxes, said so",
+  () => {
+    const pc = rootArm();
+    const ok = pc.install(pc.script, ["--requirements", "box"]);
+    expect(ok.status).toBe(0);
+    expect(ok.log).toContain("install -y --no-install-recommends bubblewrap passt nftables\n");
+    expect(ok.out).toContain("The packages for the agents' box");
+    // Nothing else: the runner, the browser and the screens are no part of it.
+    expect(ok.log).not.toContain("agentes-runner.mjs");
+    expect(ok.log).not.toContain("chromium");
+    // Ubuntu 22.04's apt has no passt: a warning, not a failure, and the runner keeps the CLIs' own sandboxes.
+    writeFileSync(
+      path.join(pc.fake, "apt-get"),
+      '#!/bin/sh\necho "apt-get $*" >> "$LOG"\ncase " $* " in *" passt "*) exit 100 ;; esac\n',
+      { mode: 0o755 },
+    );
+    const lacking = pc.install(pc.script, ["--requirements", "box"]);
+    expect(lacking.status).toBe(0);
+    expect(lacking.out).toContain("No box for the agents");
+    expect(lacking.out).toContain("keep their own sandboxes");
+    expect(lacking.out).not.toContain("The packages for the agents' box");
+    // Without apt the names are given, as for the screens.
+    rmSync(path.join(pc.fake, "apt-get"));
+    const noApt = pc.install(pc.script, ["--requirements", "box"]);
+    expect(noApt.status).toBe(0);
+    expect(noApt.out).toContain("bubblewrap passt nftables");
+  },
+  30_000,
+);
+
 test.skipIf(process.platform === "win32")("--requirements goes alone, as root, with names it knows", () => {
   const root = rootArm();
   const unknown = root.install(root.script, ["--requirements", "browser,chrome"]);
   expect(unknown.status).toBe(1);
-  expect(unknown.out).toContain("--requirements takes browser, desktop, claude, codex: not chrome");
+  expect(unknown.out).toContain("--requirements takes browser, desktop, claude, codex, box: not chrome");
   expect(unknown.log).toBe("");
   const withSystem = root.install(root.script, ["--requirements", "claude", "--system"]);
   expect(withSystem.status).toBe(1);

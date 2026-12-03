@@ -45,8 +45,8 @@ async function openLab(state = labState()) {
   return { state, header };
 }
 
-async function openPicker() {
-  const { state, header } = await openLab();
+async function openPicker(seed?: ReturnType<typeof labState>) {
+  const { state, header } = await openLab(seed);
   const trigger = within(header).getByRole("button", { name: /^Mudar o modelo de Ada/ });
   await click(trigger);
   return { state, trigger, panel: document.querySelector(".mpl") as HTMLElement };
@@ -66,7 +66,11 @@ test("the lab's header pill opens the AIs as a strip and the shown one's models"
 });
 
 test("Claude's models in its account's group; the search filters; a pick saves the agent's model", async () => {
-  const { state, panel } = await openPicker();
+  // Ada is mine, so a plan's pick (only its owner talks to it then) keeps her conversation and her pill.
+  const mine = labState();
+  const ada = mine.agents.find((a) => a.id === ADA_ID);
+  if (ada && mine.me) ada.ownerUserId = mine.me.user.id;
+  const { state, panel } = await openPicker(mine);
   await click(within(panel).getByRole("tab", { name: "Claude" }));
   expect(state.calls.some((c) => c.method === "agents.setBrain")).toBe(false);
   const names = [...panel.querySelectorAll(".mpl__model-name")].map((n) => n.textContent);
@@ -78,11 +82,65 @@ test("Claude's models in its account's group; the search filters; a pick saves t
   expect([...panel.querySelectorAll(".mpl__model-name")].map((n) => n.textContent)).toEqual(["Sonnet 5.5"]);
   await act(async () => fireEvent.change(search, { target: { value: "" } }));
   await settle(2);
-  await click(within(panel).getByRole("option", { name: /Opus/ }));
+  // The model first: the card stays open and the effort opens right under the row picked, on one plate with it.
+  await act(async () => fireEvent.click(within(panel).getByRole("option", { name: /Opus/ })));
+  expect(document.querySelector(".mpl")).toBe(panel);
+  const plate = panel.querySelector(".mpl__chosen") as HTMLElement;
+  expect(plate.querySelector(".mpl__model-name")?.textContent).toBe("Opus 5.5");
+  expect(within(plate).getByRole("slider", { name: "Esforço" })).toBeTruthy();
+  expect(panel.querySelectorAll(".mpl__effort")).toHaveLength(1);
+  await settle(6);
   const call = state.calls.find((c) => c.method === "agents.setBrain");
   expect(call?.args[2]).toMatchObject({ brain: "claude_code", model: "opus" });
-  expect(document.querySelector(".mpl")).toBeNull();
+  // Saved, the card is still there, the effort under Opus.
+  expect(document.querySelector(".mpl .mpl__chosen .mpl__model-name")?.textContent).toBe("Opus 5.5");
   expect(screen().getByRole("button", { name: "Desfazer" })).toBeTruthy();
+});
+
+test("efforts asked while one saves go one at a time, and the last wins", async () => {
+  const state = labState();
+  const ada = state.agents.find((a) => a.id === ADA_ID);
+  if (ada && state.me) ada.ownerUserId = state.me.user.id;
+  const api = createFakeApi(state);
+  const sent: unknown[] = [];
+  const ends: (() => void)[] = [];
+  let effort = "medium";
+  const view = () =>
+    fakeAgentBrain(ADA_ID, {
+      brain: "claude_code",
+      model: "opus",
+      effectiveModel: "opus",
+      effort,
+    } as Partial<AgentBrain>);
+  api.agents.brain = async () => view();
+  api.agents.setBrain = async (_org, _id, input) => {
+    sent.push(input.effort);
+    await new Promise<void>((end) => ends.push(end));
+    effort = input.effort as string;
+    return view();
+  };
+  await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
+  await settle(8);
+  const header = document.querySelector(".lab-head") as HTMLElement;
+  await click(within(header).getByRole("button", { name: /^Mudar o modelo de Ada/ }));
+  const slider = () => document.querySelector(".mpl [role=slider]") as HTMLElement;
+  const key = (k: string) => act(async () => fireEvent.keyDown(slider(), { key: k }));
+  const was = slider().getAttribute("aria-valuetext");
+  await key("ArrowRight");
+  await key("ArrowRight");
+  await key("ArrowLeft");
+  await key("ArrowLeft");
+  // Four asked, back where it was: one in flight, nothing beside it.
+  expect(sent).toEqual(["high"]);
+  expect(slider().getAttribute("aria-valuetext")).toBe(was);
+  await act(async () => ends[0]?.());
+  await settle(4);
+  expect(sent).toEqual(["high", "medium"]);
+  expect(slider().getAttribute("aria-valuetext")).toBe(was);
+  await act(async () => ends[1]?.());
+  await settle(6);
+  expect(slider().getAttribute("aria-valuetext")).toBe(was);
+  expect(effort).toBe("medium");
 });
 
 test("the arrow keys move along the strip and show that AI's models", async () => {

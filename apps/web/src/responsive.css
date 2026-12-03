@@ -60,7 +60,7 @@
     align-items: center;
     gap: 4px;
     min-height: 52px;
-    padding: calc(env(safe-area-inset-top, 0px) + 6px) 8px 6px;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 8px 6px;
     border-bottom: 1px solid var(--line);
     background: var(--surface);
   }
@@ -581,11 +581,49 @@
     translate: none;
   }
   /* A lone main button takes the notice's width, under the words (rule 23). */
-  .outage__acts:has(> .ac-btn:only-child:not(.ac-btn--ghost)) {
+  .outage:not(.server-outdated) > .outage__acts:has(> .ac-btn:only-child:not(.ac-btn--ghost)) {
     grid-column: 1 / -1;
     margin-top: 6px;
   }
   .outage__acts > .ac-btn:only-child:not(.ac-btn--ghost) {
     flex: 1 1 auto;
+  }
+  /* A newer server stays on top of every page until it is updated: one line here, its short words, the button beside
+     them, the ×. The whole sentence stays for a screen reader, and the button's dialog says it. */
+  .server-outdated {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+  }
+  .server-outdated > * {
+    align-self: center;
+  }
+  .server-outdated > .outage__icon.outage__icon {
+    grid-column: 1;
+    grid-row: 1;
+    translate: none;
+  }
+  .server-outdated > .outage__text > span,
+  .server-outdated__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .server-outdated__short.server-outdated__short {
+    display: block;
+    white-space: normal;
+  }
+  .server-outdated > .outage__acts {
+    align-self: center;
+    grid-column: 3;
+    grid-row: 1;
+    margin: 0;
+  }
+  .server-outdated > .outage__close {
+    grid-column: 4;
+    margin: 0 -8px 0 0;
   }
 }

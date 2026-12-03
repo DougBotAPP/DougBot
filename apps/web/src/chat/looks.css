@@ -259,6 +259,19 @@
   white-space: nowrap;
   visibility: hidden;
 }
+/* No time drawn in the bubble (it is over it, or another of the run carries it): no room kept for one, which wrapped
+   onto a line of its own, 20 of nothing under the words. */
+.ac-msg[data-look="bubbles"]:not(.ac-msg--streaming)
+  .ac-msg__text:not(:has(> .ac-msg__stamp))
+  .md
+  > :is(p, ul, ol):last-child::after,
+.ac-msg[data-look="bubbles"]:not(.ac-msg--streaming)
+  .ac-msg__text:not(:has(> .ac-msg__stamp))
+  .md
+  > :is(ul, ol):last-child
+  > li:last-child::after {
+  content: none;
+}
 /*
  * A time on a line of its own (after a table or code, with no words, while a reply streams, with what the row is
  * doing, a stop button and all, or a send that takes long) is in the bubble's flow, at its right: the bubble is at

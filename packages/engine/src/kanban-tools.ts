@@ -257,8 +257,20 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
     describe: () => ({ title: "Read full card details" }),
     execute: (input, ctx) =>
       guard(async () => {
+        const cardId = str(input.card_id).trim();
         const actor = await actorFor(ctx);
-        const card = await getCard(ctx.db, actor, ctx.orgId, str(input.card_id));
+        let card: Awaited<ReturnType<typeof getCard>>;
+        try {
+          card = await getCard(ctx.db, actor, ctx.orgId, cardId);
+        } catch (error) {
+          if (/^(c|up)-[a-z0-9_-]+$/i.test(cardId)) {
+            return {
+              content: `Card ${cardId} is a card or post of Gestão de projetos, not a Kanban board card. Read it in full (with all attachments) using portal_board(card="${cardId}") or portal_work(card="${cardId}").`,
+              isError: true,
+            };
+          }
+          throw error;
+        }
         const [board, activity] = await Promise.all([
           getBoard(ctx.db, actor, ctx.orgId, card.boardId, { includeArchived: Boolean(card.archivedAt) }),
           listCardActivity(ctx.db, actor, ctx.orgId, card.id, { limit: 25 }),
