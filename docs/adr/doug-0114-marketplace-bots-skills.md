@@ -1,0 +1,60 @@
+# doug-0114: Marketplace of Bots and Skills
+
+Status: accepted (2026-12-03)
+
+## Context
+
+Teams adopting DougBot often want ready-to-use specialist agents and repeatable skills without drafting standing instructions, initial knowledge, and skill files from scratch. They also build valuable bots and skills inside a workspace and want to share them inside their organization or across workspaces on the same instance.
+
+At the same time, DougBot enforces strict workspace isolation, role-based editing boundaries, credential guardrails, and protected house material rules (`docs/adr/doug-0063-protected-house-material.md`). The marketplace must fit these guarantees without adding numbered Drizzle migrations or exposing protected material.
+
+## Decision
+
+### 1. Goals and Core Flows
+
+- **One-click bot import**: Importing a bot creates a real agent in the target workspace with its name, handle (automatically deduplicated on collision, e.g. `maia` to `maia-2`), role, appearance, standing instructions, curated or published knowledge items (`context_items`), and bundled skills enabled for that agent.
+- **Targeted skill import**: Importing a skill installs or reuses the skill in the workspace and optionally assigns it to 0, 1, or N agents chosen by the caller. Re-sending an already enabled skill to an agent is idempotent.
+- **Workspace and instance publishing**: Managers can publish a workspace bot or team skill to the marketplace with either `org` visibility (visible only inside the publishing workspace) or `public` visibility (visible to every workspace on the instance).
+- **URL-safe item identifiers**: Marketplace items use `builtin-bot-<slug>`, `builtin-skill-<slug>`, and `listing-<uuid>` so every identifier is safe in URL path segments without colons or escaping issues.
+
+### 2. Schema and Lifecycle
+
+Two tenant-owned tables are defined in `packages/db/src/schema/marketplace.ts` and created idempotently through `EXTRA_COLUMNS` in `packages/db/src/client.ts`:
+
+- `marketplace_listings`: Stores published workspace bots and skills (`org_id`, `kind`, `slug`, `name`, `summary`, `description`, `category`, `tags`, `visibility`, JSONB `payload`, `author_name`, source references, `created_by_user_id`, `install_count`, timestamps). Unique on `(org_id, kind, slug)`.
+- `marketplace_installs`: Audit and adoption ledger for every bot or skill import (`org_id`, `item_key`, `kind`, `listing_id`, `agent_id`, `skill_id`, `target_agent_ids`, `installed_by_user_id`, `created_at`).
+
+Both tables carry `org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE` and are registered in `RESET_ERASES` (`marketplace_installs` before `marketplace_listings`) in `packages/engine/src/workspace-reset.ts` so a workspace reset clears them cleanly.
+
+### 3. Permissions and Personal-Skill Fallback
+
+- **Catalog read**: Requires `read` permission in the workspace. Returns only `editableAgents` for which `editsAgent(agent, actorId, membership)` holds, and hides private agents (`!seesAgentDetails`) from `installedAgentId` and `assignedAgentIds`. Aggregate `installCount` queries are scoped to curated items and `public` listings (plus current-org installs for `org` listings).
+- **Bot import**: Requires `create_agents`. When attaching bundled skills:
+  1. Reuse an existing active team skill matching the slug if one exists.
+  2. Otherwise, if the actor has `manage_agents`, install the bundled skill as a team skill.
+  3. Otherwise, reuse or install the bundled skill as the actor's personal skill (`ownerUserId = actorId`, with `autoEnablePersonal: false`).
+  - Restoring a soft-deleted skill via marketplace passes `resetDeletedAssignments: true` to `saveSkill` so prior `agent_skills` assignments stay disabled and `defaultForNewAgents` resets to `false` unless explicitly specified.
+  - Imported knowledge is stored with `createdByKind = "job"`, `evidence = [{ type: "app", ref: itemId, at }]`, and a non-empty `subject` (`title` or leading `content`). Every imported `"rule"` item (whether from curated bots or listings) is converted to `"lesson"` so it stays retrievable via `retrieveForRun` without elevating into standing person permissions via `rulesForPerson`, and marketplace-seeded items remain excluded from `shareAcrossAgents` consolidation so repeated bot imports never lose pins or leak across unrelated workspace agents.
+- **Skill import**: Requires `read`. Every requested target agent is validated up front against `orgId`, active status, and `editsAgent(agent, actorId, membership)` before any write occurs.
+  - Explicitly requesting a team skill (`personal: false`) without `manage_agents` is refused with `ForbiddenError`.
+  - When `personal` is omitted and the actor lacks `manage_agents`, an existing active team skill with the same slug is reused when available. Otherwise a personal skill is installed for the actor with `autoEnablePersonal: false`.
+  - Restoring a soft-deleted skill via marketplace passes `resetDeletedAssignments: true` so pre-deletion `agent_skills` assignments and `defaultForNewAgents` do not silently revive.
+  - `defaultForNewAgents` is applied only for team skills managed by someone with `manage_agents`.
+- **Publishing and deleting**: Any workspace member with `read` permission can publish eligible bots and skills from the compact Agent profile (`LabProfile`), Bot Settings (`MarketplaceCard`), Agent `Mais ações` menu, Skill details sheet (`SkillSheet`), Marketplace, or directly in chat (`publish_bot_to_marketplace`, `publish_skill_to_marketplace`). In the default glass UI (`LabShell`), Marketplace sits on the right `PageRail` (hidden automatically when `hiddenTools` includes `"marketplace"`):
+  - **Bot publishing & preview**: Requires `seesAgentDetails(agent, actorId, membership)` per ADR 0085 (any member who talks to or edits the bot can publish it; other people's private `owner` bots stay forbidden). Before publishing a bot, `GET /organizations/{orgId}/marketplace/publish-preview/bot/{agentId}` computes the exact publishable snapshot and the publish dialog blocks submission until the preview loads without error.
+  - **Skill publishing**: Any member can publish team skills (`ownerUserId = null`) or their own personal skills (`ownerUserId = actorId`), exporting only the skill markdown (`description`, `body`, `metadata`) without attached files. Publishing another person's personal skill is still refused (`marketplace.personal_skill`).
+  - **Direct chat tools**: `publish_bot_to_marketplace` and `publish_skill_to_marketplace` are built-in Marketplace tools grouped under `"marketplace"` and listed under `ELSEWHERE` in `run-policy.ts` (refused in routines, routine-fed runs, and widget runs). On execution they enforce `ownWords(ctx)` (refusing indirect prompt injection after outside reads or third-party messages) and `hiddenTools` (`"marketplace"` disabled in workspace settings).
+  - **Deleting**: Deleting a listing requires either `manage_agents` or being the listing's `createdByUserId`, and is strictly scoped to the listing's own `orgId`.
+
+### 4. Safeguards
+
+- **Protected house material (`docs/adr/doug-0063-protected-house-material.md`)**:
+  - Built-in catalog bots and skills are 100% original and never copy protected house templates or client details.
+  - Publishing refuses any agent with `houseTemplate !== null` or `isRightHand(agent)`, refuses any skill with `houseSkill !== null`, refuses publishing another person's personal skill (`marketplace.personal_skill`), and refuses the reserved curated author name `"DougBot"` (`marketplace.reserved_author`).
+- **Private memory and secret filtering**:
+  - Publishing refuses bots whose standing instructions match `looksLikeSecret`, skills whose joined metadata or body match `looksLikeSecret`, and listing metadata (`name`, `role`, `summary`, `description`, `tags`, `authorName`) matching `looksLikeSecret`.
+  - When previewing or publishing a bot, only active, non-superseded, `scopeType = "agent"`, non-playbook, empty-`channelIds`, `trust = "high"`, non-disputed knowledge items and team non-house skills free of `looksLikeSecret` (checked across joined title/content and skill fields) are included. Person-scoped, channel-bound, playbook, low-trust, disputed, secret-like, personal, and house items never leave the workspace.
+  - When importing a bot, knowledge items are defensively checked with `looksLikeSecret` (across joined title/content) before insertion into `context_items`.
+- **Multi-tenant isolation**:
+  - Catalog reads expose only curated built-ins, the current workspace's own listings, and listings explicitly marked `public`.
+  - Listings from another workspace with `visibility = "org"` cannot be viewed, imported, or deleted outside their owning workspace.

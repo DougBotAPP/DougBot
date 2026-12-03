@@ -758,6 +758,13 @@ export async function shareAcrossAgents(deps: ContextDeps, orgId: string) {
     );
   const groups = new Map<string, ContextItem[]>();
   for (const r of rows) {
+    // Untitled entries and marketplace-seeded agent knowledge stay out of cross-agent consolidation so unrelated
+    // lessons never collide on empty subjectKey and repeated bot imports keep their per-agent pins.
+    const isMarketplaceSeed =
+      r.createdByKind === "job" &&
+      r.evidence.length > 0 &&
+      r.evidence.every((e) => e.type === "app" && (e.ref.startsWith("builtin-bot-") || e.ref.startsWith("listing-")));
+    if (!r.subjectKey || isMarketplaceSeed) continue;
     const key = `${r.kind}|${r.subjectKey}|${[...r.channelIds].sort().join(",")}`;
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
@@ -780,6 +787,7 @@ export async function shareAcrossAgents(deps: ContextDeps, orgId: string) {
         trust: "high",
         evidence: group.reduce<ContextItem["evidence"]>((ev, g) => mergeEvidence(ev, g.evidence), []),
         confidence: Math.max(...group.map((g) => g.confidence)),
+        pinned: group.some((g) => g.pinned),
         createdByKind: newest.createdByKind as "agent" | "job" | "person",
       });
       await tx

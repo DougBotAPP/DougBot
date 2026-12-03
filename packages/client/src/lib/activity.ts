@@ -333,6 +333,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   cancel_follow_up: "cancelingFollowUp",
   web_search: "searchingWeb",
   web_fetch: "readingWeb",
+  web_map: "readingWeb",
+  web_crawl: "readingWeb",
   image_search: "searchingWeb",
   place_search: "searchingWeb",
   read_conversation: "readingConversation",
