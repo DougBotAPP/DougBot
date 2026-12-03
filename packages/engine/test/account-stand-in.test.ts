@@ -461,7 +461,7 @@ async function rightHandOrder(order: (ids: Awaited<ReturnType<typeof chain>>["id
     },
   });
   await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
-    body: `@${f.agent.handle} o que o Ronny fez essa semana?`,
+    body: `@${f.agent.handle} o que o Diego fez essa semana?`,
   });
   await drainOutbox(f.db, handlers);
   const [run] = await f.db.select().from(schema.agentRuns);
@@ -472,7 +472,7 @@ const answering = (kind: Brain["kind"], seen: (string | undefined)[]): Brain => 
   kind,
   async *run(turn) {
     seen.push(turn.account?.id);
-    yield { type: "done", text: "O Ronny fechou os três reels." };
+    yield { type: "done", text: "O Diego fechou os três reels." };
   },
 });
 

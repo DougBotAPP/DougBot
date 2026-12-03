@@ -94,7 +94,7 @@ describe("case (a): approved reel cover when card has video uploads as REEL with
     const cover = await uploadArtifact("capa-v4.png", PNG, "image/png");
 
     const card = await portal.createCard("cafe-aurora", {
-      title: "Tour virtual 2501",
+      title: "Tour virtual Casa Ipê",
       type: "reel",
       caption: "Tour completo da casa, comodo por comodo.",
       editor: "alex",
@@ -103,7 +103,7 @@ describe("case (a): approved reel cover when card has video uploads as REEL with
 
     const sent = await sendDesignForReview(reviewDeps(), agentCtx(), {
       pages: [cover.id],
-      title: "Capa do reel Tour virtual 2501",
+      title: "Capa do reel Tour virtual Casa Ipê",
       portalClient: "cafe-aurora",
     });
     await f.db
@@ -123,7 +123,7 @@ describe("case (a): approved reel cover when card has video uploads as REEL with
       type: "reel",
       video: true,
       files: 1,
-      title: "Tour virtual 2501",
+      title: "Tour virtual Casa Ipê",
       caption: "Tour completo da casa, comodo por comodo.",
       editor: "alex",
     });
@@ -155,7 +155,7 @@ describe("case (a): approved reel cover when card has video uploads as REEL with
   test("even if card.type was left as image, an approved video on card/task still triggers REEL upload (exact regression)", async () => {
     await makeClient();
     const card = await portal.createCard("cafe-aurora", {
-      title: "Tour virtual 2501",
+      title: "Tour virtual Casa Ipê",
       type: "image", // default type forgotten when card was created
       caption: "Room by room walkthrough.",
     });
@@ -164,7 +164,7 @@ describe("case (a): approved reel cover when card has video uploads as REEL with
       .values({
         orgId: f.org.id,
         number: 278,
-        title: "Tour virtual 2501",
+        title: "Tour virtual Casa Ipê",
         description: "Tour",
         status: "in_review",
         source: { type: "portal", client: "cafe-aurora", cardId: card.id },
@@ -197,7 +197,7 @@ describe("case (a): approved reel cover when card has video uploads as REEL with
     const cover = await uploadArtifact("capa-v4.png", PNG, "image/png");
     const coverSent = await sendDesignForReview(reviewDeps(), agentCtx(), {
       pages: [cover.id],
-      title: "Capa do reel Tour virtual 2501",
+      title: "Capa do reel Tour virtual Casa Ipê",
       task: "#278",
     });
     await decideVideoReview(reviewDeps(), f.owner.id, f.org.id, coverSent.review.id, { decision: "approve" });
@@ -209,7 +209,7 @@ describe("case (a): approved reel cover when card has video uploads as REEL with
       type: "reel",
       video: true,
       files: 1,
-      title: "Tour virtual 2501",
+      title: "Tour virtual Casa Ipê",
       caption: "Room by room walkthrough.",
     });
     expect(items[0]?.missing).not.toContain("cover");
@@ -557,7 +557,7 @@ describe("case (d): card files are never deleted and always go to recoverable ba
     const video = await uploadArtifact("Tour Visita.mp4", MP4, "video/mp4");
     const cover = await uploadArtifact("capa-v4.png", PNG, "image/png");
     const card = await portal.createCard("cafe-aurora", {
-      title: "Tour virtual 2501",
+      title: "Tour virtual Casa Ipê",
       type: "reel",
       caption: "Legenda reel",
       files: [
@@ -590,7 +590,7 @@ describe("case (d): card files are never deleted and always go to recoverable ba
     expect(deletedRows.map((b) => b.artifactId).sort()).toEqual([cover.id, video.id].sort());
 
     const recreated = await restoreCardFiles(f.db, portal, f.org.id, card.id, f.owner.id);
-    expect(recreated?.card.title).toBe("Tour virtual 2501");
+    expect(recreated?.card.title).toBe("Tour virtual Casa Ipê");
     expect(recreated?.card.type).toBe("reel");
     expect(recreated?.card.caption).toBe("Legenda reel");
     expect(recreated?.card.files.map((x) => x.id).sort()).toEqual([cover.id, video.id].sort());

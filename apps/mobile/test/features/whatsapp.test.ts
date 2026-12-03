@@ -141,7 +141,7 @@ const chat = (over: Partial<WhatsAppChat>): WhatsAppChat =>
 describe("the list", () => {
   const list = [
     chat({ id: "1", name: "Fernanda Lima", unread: 2, lastText: "Quinta às 15h" }),
-    chat({ id: "2", name: "Alliance Group", group: true, phone: null, unread: 3, lastText: "vídeo novo" }),
+    chat({ id: "2", name: "Equipe Aurora", group: true, phone: null, unread: 3, lastText: "vídeo novo" }),
     chat({ id: "3", name: "Marcos", lastText: "Combinado" }),
   ];
   test("the filters: all, unread, groups", () => {
@@ -187,8 +187,8 @@ describe("the list", () => {
   });
   test("a photo without a picture: initials, else the number's last digits, on a tone that is always its own", () => {
     expect(initialsOf("Fernanda Lima")).toBe("FL");
-    expect(initialsOf("Marcos · Obra 3720")).toBe("MO");
-    expect(initialsOf("Dr. Mancini")).toBe("DM");
+    expect(initialsOf("Marcos · Obra 120")).toBe("MO");
+    expect(initialsOf("Dr. Moura")).toBe("DM");
     expect(initialsOf("ana")).toBe("AN");
     expect(initialsOf("+55 11 99999-0000")).toBe("00");
     const tones = ["#1", "#2", "#3"];

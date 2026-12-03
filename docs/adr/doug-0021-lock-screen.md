@@ -7,7 +7,7 @@ blocks), 0152 (the push relay), 0178 (iPhones straight to APNs) and 0084 (agents
 
 The phone's lock screen is where a person sees their day before they open anything. Two things were missing there:
 
-- An agent's card that asks something ("Confirmo a call das 10h com a Connor?") arrived as a plain notification. To
+- An agent's card that asks something ("Confirmo a call das 10h com a Aurora?") arrived as a plain notification. To
   answer, the person had to unlock, open the app, find the card and press its button.
 - Work sent to an agent ("revisa a Lâmina 21") left no trace once the app was closed: the person couldn't see whether it
   was still going, waiting on them, or done, without opening the conversation.

@@ -65,6 +65,16 @@ interface Ctx {
   say: (words: string) => void;
 }
 
+/** The server's source, one quiet link, where it offers it (docs/adr/doug-0125-source-offer.md). */
+function SourceLink({ href, w }: { href: string | null | undefined; w: Words }) {
+  if (!href) return null;
+  return (
+    <a className="cp-source" href={href} rel="noopener noreferrer">
+      {w.sourceCode}
+    </a>
+  );
+}
+
 function useCompact() {
   const query = "(max-width: 767px)";
   const [compact, setCompact] = useState(() => window.matchMedia(query).matches);
@@ -169,6 +179,7 @@ export function ClientPortalApp({
           </nav>
           <p className="cp-side__foot">
             {w.sentBy} <strong>{data.team.name}</strong>
+            <SourceLink href={data.source} w={w} />
           </p>
         </aside>
       )}
@@ -200,6 +211,7 @@ export function ClientPortalApp({
             {tab === "approve" && <ApproveScreen ctx={ctx} onOpen={open} />}
             {tab === "calendar" && <CalendarScreen ctx={ctx} onOpen={open} />}
             {tab === "posted" && <PostedScreen ctx={ctx} onOpen={open} />}
+            {compact && <SourceLink href={data.source} w={w} />}
           </>
         )}
       </main>

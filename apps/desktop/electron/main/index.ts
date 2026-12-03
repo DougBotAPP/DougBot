@@ -60,6 +60,15 @@ export async function bootLate(): Promise<void> {
   workspaces.start();
   // The Mac's version for "Copy details" and the cover's line: read now, never on the way to the first window.
   void warmDetails();
+  // Registering protocol links (AppImage launcher + xdg-mime / source launch) runs after the first window paints.
+  const linkTimer = setTimeout(() => {
+    try {
+      registerLinkHandler();
+    } catch {
+      // The links still open the app where the package registered them.
+    }
+  }, 1_500);
+  linkTimer.unref();
   await login;
 }
 
@@ -124,11 +133,6 @@ void app
       })
       .then(() => deepLink.markReady(deepLink.urlsIn(process.argv)));
     setImmediate(() => void bootLate());
-    try {
-      registerLinkHandler();
-    } catch {
-      // The links still open the app where the package registered them.
-    }
   })
   .catch((error: unknown) => {
     process.stderr.write(

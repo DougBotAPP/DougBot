@@ -25,6 +25,11 @@ function flushOverflows() {
 
 let sharedObserver: ResizeObserver | null = null;
 let sharedObserverCtor: typeof ResizeObserver | null = null;
+function isNativeResizeObserver(): boolean {
+  return (
+    typeof ResizeObserver === "function" && Function.prototype.toString.call(ResizeObserver).includes("[native code]")
+  );
+}
 function getSharedObserver(): ResizeObserver | null {
   if (typeof ResizeObserver === "undefined") return null;
   if (!sharedObserver || sharedObserverCtor !== ResizeObserver) {
@@ -77,9 +82,15 @@ export function useOverflows(box: RefObject<HTMLElement | null>, active = true, 
         setCut((prev) => (prev === next ? prev : next));
       },
     };
-    const initial = listener.measure();
-    if (initial !== null) listener.apply(initial);
     const ro = getSharedObserver();
+    // Native ResizeObserver emits an initial observation right after Chromium's layout pass with borderBoxSize
+    // already computed (zero forced layout and zero synchronous re-render on channel switch or streaming mount).
+    // Only fall back to synchronous measurement when ResizeObserver is absent or replaced by a non-native stub
+    // (e.g., happy-dom's NoopResizeObserver) that never emits initial layout callbacks.
+    if (!ro || !isNativeResizeObserver()) {
+      const initial = listener.measure();
+      if (initial !== null) listener.apply(initial);
+    }
     if (!ro) return;
     const watched: Element[] = [el];
     if (el.firstElementChild) watched.push(el.firstElementChild);

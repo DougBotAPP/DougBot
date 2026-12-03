@@ -190,7 +190,7 @@ describe("a long work's card (ADR doug-0046 addendum 2026-11-27)", () => {
     errorCode: null,
   };
   const card = (w: WorkView) =>
-    workCard(t, w, workLine(t, w, { locale: "pt-BR", now, agentName: "Napoleão", canStop: true }), now);
+    workCard(t, w, workLine(t, w, { locale: "pt-BR", now, agentName: "Sebastião", canStop: true }), now);
 
   test("at work: in the background, what's left, the plan's progress and the step it is on", () => {
     expect(card(base)).toEqual({

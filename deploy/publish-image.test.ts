@@ -1,5 +1,14 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -27,6 +36,7 @@ set -euo pipefail
 state=$STUB_STATE
 printf '%s\\n' "docker $*" >>"$state/calls"
 case "$*" in
+"buildx build "*) git get-tar-commit-id <.source-offer/commit.tar >"$state/exported" ;;
 "buildx inspect --bootstrap "*) echo "Name: $3"; echo "Platforms: $(cat "$state/platforms")" ;;
 "buildx inspect "*) [[ -f $state/builder ]] ;;
 "buildx create "*) touch "$state/builder" ;;
@@ -60,6 +70,9 @@ function machine(opts: { builder?: boolean; platforms: string; published?: strin
   return {
     commit,
     builtAt,
+    /** The commit of the export the build saw, and whether the export is still there afterwards. */
+    exported: () => readFileSync(join(state, "exported"), "utf8").trim(),
+    exportLeft: () => existsSync(join(repo, ".source-offer/commit.tar")),
     publish(args: string[] = []) {
       const run = Bun.spawnSync(["bash", join(repo, "deploy/publish-image.sh"), ...args], {
         cwd: dir,
@@ -74,6 +87,13 @@ function machine(opts: { builder?: boolean; platforms: string; published?: strin
 const amd64WithArm = "linux/amd64, linux/amd64/v2, linux/arm64, linux/386";
 
 describe("deploy/publish-image.sh", () => {
+  test("the build gets the commit's export for the source offer, and none stays behind", () => {
+    const at = machine({ platforms: amd64WithArm, published: ["linux/amd64", "linux/arm64"] });
+    expect(at.publish().code).toBe(0);
+    expect(at.exported()).toBe(at.commit);
+    expect(at.exportLeft()).toBe(false);
+  });
+
   test("first run: makes its builder, then pushes one tag for amd64 and arm64 with the commit in the image", () => {
     const at = machine({ platforms: amd64WithArm, published: ["linux/amd64", "linux/arm64", "unknown/unknown"] });
     const { code, out, calls } = at.publish();

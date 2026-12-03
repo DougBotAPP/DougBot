@@ -26,7 +26,7 @@ export function WorkspacesSheet() {
   const { height } = useWindowDimensions();
   const rows = switcherRows(groups, orgId);
   const cap = Math.round(height * 0.62);
-  // The mock's lines: "dougbot.app · gabriel@" on the open one, "· outra conta" on another account's.
+  // The mock's lines: "dougbot.app · ana@" on the open one, "· outra conta" on another account's.
   const where = (r: (typeof rows)[number]) =>
     [r.place, r.whose ?? (r.otherAccount ? t("mobile.vidro.workspaces.otherAccount") : null)]
       .filter(Boolean)

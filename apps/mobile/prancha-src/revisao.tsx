@@ -24,7 +24,7 @@ import { useTheme } from "@/ui/theme";
 
 const ORG = "0198a4b2-0000-7000-8000-000000000001";
 const ME = "0198a4b2-0000-7000-8000-0000000000aa";
-const AGENT = { id: "0198a4b2-0000-7000-8000-0000000000bb", name: "Editor Alliance", handle: "editor-alliance" };
+const AGENT = { id: "0198a4b2-0000-7000-8000-0000000000bb", name: "Editor Aurora", handle: "editor-aurora" };
 const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 const origin = () => (Platform.OS === "web" ? window.location.origin : "");
 
@@ -39,7 +39,7 @@ const summary = (
   id,
   medium: "video",
   title,
-  client: "Alliance",
+  client: "Café Aurora",
   status,
   version,
   artifactId: `a-${id}`,
@@ -54,22 +54,22 @@ const summary = (
 
 const R1 = "0198a4b2-0000-7000-8000-000000000101";
 const REVIEWS: VideoReviewSummary[] = [
-  summary(R1, "Daley_Krom_Real_Wealth_9x16", 3, "in_review", 12, 4),
-  summary("0198a4b2-0000-7000-8000-000000000102", "Daley_Krom_Protection_Afterthought_9x16", 1, "in_review", 47),
-  summary("0198a4b2-0000-7000-8000-000000000103", "Daley_Krom_Overlooked_Protection_9x16", 2, "changes", 180),
-  summary("0198a4b2-0000-7000-8000-000000000104", "Melissa_Vazquez_Living_Benefits_9x16", 4, "approved", 1500),
+  summary(R1, "Cafe_Aurora_Torra_Artesanal_9x16", 3, "in_review", 12, 4),
+  summary("0198a4b2-0000-7000-8000-000000000102", "Cafe_Aurora_Guia_Expresso_9x16", 1, "in_review", 47),
+  summary("0198a4b2-0000-7000-8000-000000000103", "Cafe_Aurora_Bastidores_9x16", 2, "changes", 180),
+  summary("0198a4b2-0000-7000-8000-000000000104", "Vento_Sul_Tour_Apartamento_9x16", 4, "approved", 1500),
   // An editor's own deliveries from a task (docs/adr/doug-0012-editor-delivery.md): Revisão gives them a tab.
   {
-    ...summary("0198a4b2-0000-7000-8000-000000000105", "Built_to_Endure_Ep12_Corte1", 2, "in_review", 25, 2),
+    ...summary("0198a4b2-0000-7000-8000-000000000105", "Ipe_Serie_Ep12_Corte1", 2, "in_review", 25, 2),
     agent: null,
-    sender: { id: "0198a4b2-0000-7000-8000-0000000000dd", name: "Ronny Alves" },
-    client: "Built to Endure",
+    sender: { id: "0198a4b2-0000-7000-8000-0000000000dd", name: "Diego Nunes" },
+    client: "Ipê Investimentos",
   },
   {
-    ...summary("0198a4b2-0000-7000-8000-000000000106", "Built_to_Endure_Ep12_Corte2", 1, "in_review", 70),
+    ...summary("0198a4b2-0000-7000-8000-000000000106", "Ipe_Serie_Ep12_Corte2", 1, "in_review", 70),
     agent: null,
-    sender: { id: "0198a4b2-0000-7000-8000-0000000000dd", name: "Ronny Alves" },
-    client: "Built to Endure",
+    sender: { id: "0198a4b2-0000-7000-8000-0000000000dd", name: "Diego Nunes" },
+    client: "Ipê Investimentos",
   },
 ];
 
@@ -92,7 +92,7 @@ const note = (n: Partial<VideoReviewNote> & Pick<VideoReviewNote, "id" | "body">
 const REVIEW: VideoReview = {
   ...(REVIEWS[0] as VideoReviewSummary),
   brief:
-    "Pergunta 2 da entrevista da Daley (real wealth), pedida pela Lê no Asana. Sem direcionamento de estilo: segui o padrão azul aprovado nos shorts da Melissa, 9:16, até 60 s.",
+    "Pergunta 2 da série de torra artesanal do Café Aurora, pedida pela Mariana. Segui o padrão aprovado na série anterior, 9:16, até 60 s.",
   links: [
     { label: "Tarefa no Asana", url: "https://app.asana.com/0/1/2" },
     { label: "Brutos no Frame.io", url: "https://next.frame.io/project/x" },
@@ -170,7 +170,7 @@ const REVIEW: VideoReview = {
 const ROSA = { id: "0198a4b2-0000-7000-8000-0000000000cc", name: "ROSA", handle: "rosa" };
 const DESIGN_ID = "0198a4b2-0000-7000-8000-000000000201";
 const DESIGN_SUMMARY: VideoReviewSummary = {
-  ...summary(DESIGN_ID, "Carrossel venda 1015 N Glenwood", 1, "in_review", 3, 3),
+  ...summary(DESIGN_ID, "Carrossel Casa Ipê", 1, "in_review", 3, 3),
   medium: "design",
   client: "Café Aurora",
   artifactId: "p1",
@@ -181,7 +181,7 @@ REVIEWS.unshift(DESIGN_SUMMARY);
 const DESIGN: VideoReview = {
   ...DESIGN_SUMMARY,
   brief:
-    "Carrossel de venda da casa da Glenwood, 4 lâminas, identidade Café Aurora. Copy aprovada em inglês pela Mariana.",
+    "Carrossel de apresentação da Casa Ipê, 4 lâminas, identidade Café Aurora. Copy aprovada em inglês pela Mariana.",
   links: [{ label: "Post no portal", url: "https://dougbot.app/portal" }],
   versions: [
     {
@@ -306,10 +306,10 @@ export function RevisaoVideo() {
 
 function Mensagem() {
   const { colors: c } = useTheme();
-  const body = `Pergunta 2 (real wealth) está no Revisor, com QA OK: https://dougbot.app/org/${ORG}/review/${R1} . Ela só vai para o Frame.io depois do Aprovar de uma pessoa.`;
+  const body = `Pergunta 2 (estúdio) está no Revisor, com QA OK: https://dougbot.app/org/${ORG}/review/${R1} . Ela só vai para o Frame.io depois do Aprovar de uma pessoa.`;
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={styles.chat}>
-      <Text variant="callout">Editor Alliance</Text>
+      <Text variant="callout">Editor Aurora</Text>
       <Text variant="body">{body}</Text>
       <ReviewChatCards body={body} meta={null} />
     </ScrollView>

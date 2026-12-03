@@ -30,7 +30,7 @@ export function foldersIn<T extends Folder>(folders: T[], parentId: string | nul
     .sort((a, b) => a.name.localeCompare(b.name, locale, { sensitivity: "base", numeric: true }));
 }
 
-/** "Clientes / Alliance": a folder's way down, for a file's line; "" for the top. */
+/** "Clientes / Aurora": a folder's way down, for a file's line; "" for the top. */
 export function folderPathOf(folders: Folder[], id: string | null | undefined, separator = " / "): string {
   return folderChain(folders, id ?? null)
     .map((f) => f.name)

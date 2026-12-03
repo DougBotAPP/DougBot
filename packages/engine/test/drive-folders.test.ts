@@ -56,11 +56,11 @@ describe("folders", () => {
     const me = person(f.owner.id);
     const a = await createArtifact(f.artifactDeps, me, f.org.id, { title: "Roteiro", content: doc("# 1") });
     const b = await createArtifact(f.artifactDeps, me, f.org.id, { title: "Solto", content: doc("# 2") });
-    const made = await folderAtPath(f.artifactDeps, me, f.org.id, "Clientes / Alliance/Roteiros", { create: true });
-    expect(made?.made).toEqual(["Clientes", "Alliance", "Roteiros"]);
-    const again = await folderAtPath(f.artifactDeps, me, f.org.id, "clientes/ALLIANCE/roteiros", { create: true });
+    const made = await folderAtPath(f.artifactDeps, me, f.org.id, "Clientes / Aurora/Roteiros", { create: true });
+    expect(made?.made).toEqual(["Clientes", "Aurora", "Roteiros"]);
+    const again = await folderAtPath(f.artifactDeps, me, f.org.id, "clientes/AURORA/roteiros", { create: true });
     expect(again).toEqual({ id: made?.id ?? null, made: [] });
-    expect(await paths()).toEqual(["Clientes", "Clientes/Alliance", "Clientes/Alliance/Roteiros"]);
+    expect(await paths()).toEqual(["Clientes", "Clientes/Aurora", "Clientes/Aurora/Roteiros"]);
 
     const [filed] = await fileArtifacts(f.artifactDeps, me, f.org.id, [a.id], made?.id ?? null);
     expect(filed?.folderId).toBe(made?.id ?? "");
@@ -188,7 +188,7 @@ describe("the agent's tools", () => {
                   title: "Teste de cor",
                   kind: "document",
                   markdown: "# x",
-                  folder: "Clientes/Alliance",
+                  folder: "Clientes/Aurora",
                   draft: true,
                 },
               },
@@ -208,16 +208,16 @@ describe("the agent's tools", () => {
       postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
     await post("@dev salva o teste");
     await drainOutbox(f.db, f.handlers);
-    expect(results.at(-1)).toContain('Filed in the folder \\"Clientes/Alliance\\" (new folders: Clientes, Alliance).');
+    expect(results.at(-1)).toContain('Filed in the folder \\"Clientes/Aurora\\" (new folders: Clientes, Aurora).');
     expect(results.at(-1)).toContain("A draft: it goes to the trash on its own 7 days after its last version.");
     const [row] = await f.db.select().from(schema.artifacts);
     expect(row?.folderId).toBeTruthy();
     expect(row?.expiresAt).toBeInstanceOf(Date);
-    expect(await paths()).toEqual(["Clientes", "Clientes/Alliance"]);
+    expect(await paths()).toEqual(["Clientes", "Clientes/Aurora"]);
 
     await post("@dev quais pastas tem?");
     await drainOutbox(f.db, f.handlers);
-    expect(results.at(-1)).toContain("Clientes/Alliance — 1 file");
+    expect(results.at(-1)).toContain("Clientes/Aurora — 1 file");
     expect(results.at(-1)).toContain("In no folder: 0 files.");
 
     // Filing says what it did as counts, for the line under its step (`stepOutcome`): "1 arquivo salvo".

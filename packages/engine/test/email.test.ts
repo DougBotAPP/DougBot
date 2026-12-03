@@ -435,14 +435,14 @@ describe("the look", () => {
   });
 
   test("on a narrow screen the host moves to the next line whole, with the word before it, never split at a hyphen", () => {
-    const box = emailArtAt("https://161-97-103-35.sslip.io");
+    const box = emailArtAt("https://192-0-2-10.sslip.io");
     expect(renderEmail(verify, box).html).toContain(
-      'Sent by the DougBot server <span style="display:inline-block">at 161-97-103-35.sslip.io.</span></p>',
+      'Sent by the DougBot server <span style="display:inline-block">at 192-0-2-10.sslip.io.</span></p>',
     );
     expect(renderEmail({ ...verify, locale: "pt-BR" }, box).html).toContain(
-      'Enviado pelo servidor do DougBot <span style="display:inline-block">em 161-97-103-35.sslip.io.</span></p>',
+      'Enviado pelo servidor do DougBot <span style="display:inline-block">em 192-0-2-10.sslip.io.</span></p>',
     );
-    expect(renderEmail(verify, box).text).toContain("\nSent by the DougBot server at 161-97-103-35.sslip.io.\n");
+    expect(renderEmail(verify, box).text).toContain("\nSent by the DougBot server at 192-0-2-10.sslip.io.\n");
     // Too long to share a 320 px line with the word before it, which would split it again or leave the word alone on
     // a line: it moves down alone.
     for (const host of ["ec2-203-0-113-25.compute-1.amazonaws.com", "agentes.consultoriaempresarialpaulista.com.br"]) {

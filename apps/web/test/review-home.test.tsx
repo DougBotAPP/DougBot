@@ -73,7 +73,7 @@ const go = async (path = `/org/${ORG_ID}/review`) => {
   const first = review({});
   const reviews = [
     first,
-    review({ id: PIECE, medium: "design", title: "Carrossel Glenwood", cover: "p1", notes: [], version: 1 }),
+    review({ id: PIECE, medium: "design", title: "Carrossel Aurora", cover: "p1", notes: [], version: 1 }),
     review({ id: DONE, title: "Teaser antigo", status: "approved", notes: [] }),
   ];
   const api = createFakeApi(seedState()) as ApiClient;
@@ -111,7 +111,7 @@ test("opens on the first piece waiting: its player, pins at the comments' second
   expect(within(main).getByText("Cliente · pelo portal")).toBeTruthy();
   // The other piece waiting is one click away; the approved one is under its own chip.
   const side = within(main).getByRole("complementary", { name: "Também para ver" });
-  expect(within(side).getByText("Carrossel Glenwood")).toBeTruthy();
+  expect(within(side).getByText("Carrossel Aurora")).toBeTruthy();
   expect(within(main).queryByText("Teaser antigo")).toBeNull();
 });
 
@@ -137,9 +137,9 @@ test("Comentar no vídeo writes a comment at the paused second; Pedir ajustes se
 
 test("a piece from the side comes to the front; the chips filter; Todos opens the full list", async () => {
   const { main, router } = await go();
-  await act(async () => fireEvent.click(within(main).getByRole("button", { name: /Carrossel Glenwood/ })));
+  await act(async () => fireEvent.click(within(main).getByRole("button", { name: /Carrossel Aurora/ })));
   await settle(6);
-  expect(within(main).getByText("Carrossel Glenwood · versão 1")).toBeTruthy();
+  expect(within(main).getByText("Carrossel Aurora · versão 1")).toBeTruthy();
   expect(within(main).getByRole("link", { name: "Ver a peça" }).getAttribute("href")).toBe(
     `/org/${ORG_ID}/review/${PIECE}`,
   );

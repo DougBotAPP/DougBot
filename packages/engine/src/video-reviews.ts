@@ -561,7 +561,7 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
       properties: {
         artifact_id: { type: "string", minLength: 36, maxLength: 36 },
         title: { type: "string", maxLength: 200, description: "What the video is, as the team would call it." },
-        client: { type: "string", maxLength: 80, description: "The client it is for (e.g. Alliance)." },
+        client: { type: "string", maxLength: 80, description: "The client it is for (e.g. Aurora)." },
         note: { type: "string", maxLength: 2000 },
         review_id: { type: "string", minLength: 36, maxLength: 36 },
         brief: BRIEF_SCHEMA,

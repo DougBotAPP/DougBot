@@ -40,6 +40,12 @@ export interface RequestOptions {
   method?: Method;
   json?: unknown;
   query?: Record<string, string | number | undefined | null>;
+  /**
+   * A read people are looking at (a conversation's messages): still with no answer at each of these waits (ms), it is
+   * asked once more beside the ones before, and the first answer is the read's. A request lost on a dead connection
+   * costs the first wait instead of the whole deadline, and a slow one is never thrown away.
+   */
+  askAgainAfterMs?: readonly number[];
   /** This request's own, such as the bot check's token. */
   headers?: Record<string, string>;
   /** Stops a write the caller can stop (a large upload's Cancel). */
@@ -63,6 +69,58 @@ export type HeadersSource = () => Record<string, string> | Promise<Record<string
  * it fails as a `NetworkError`, which the query client tries again.
  */
 export const READ_TIMEOUT_MS = 30_000;
+
+/** The waits of `askAgainAfterMs` for what opens a conversation: past a slow phone network, well short of the deadline. */
+export const ASK_AGAIN_MS: readonly number[] = [2000, 6000];
+
+/**
+ * The first answer among `attempt`s started one after another, at `waits`. An attempt that fails before the first wait
+ * fails the read (the query client tries again); one that only got lost gives its place to the others, and the server's
+ * refusal is an answer like any other. Those left over are stopped.
+ */
+function firstAnswer<T>(
+  attempt: (signal: AbortSignal) => Promise<T>,
+  waits: readonly number[],
+  deadline: AbortSignal,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const stops: AbortController[] = [];
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    let running = 0;
+    let over = false;
+    const end = (settle: () => void) => {
+      if (over) return;
+      over = true;
+      for (const timer of timers) clearTimeout(timer);
+      deadline.removeEventListener("abort", stopAll);
+      settle();
+      stopAll();
+    };
+    const stopAll = () => {
+      for (const stop of stops) stop.abort();
+    };
+    const start = () => {
+      const stop = new AbortController();
+      stops.push(stop);
+      running += 1;
+      attempt(stop.signal).then(
+        (value) => end(() => resolve(value)),
+        (error) => {
+          running -= 1;
+          if (running === 0 || error instanceof ApiError) end(() => reject(error));
+        },
+      );
+    };
+    deadline.addEventListener("abort", stopAll);
+    start();
+    for (const wait of waits)
+      timers.push(
+        setTimeout(() => {
+          if (!over && !deadline.aborted) start();
+        }, wait),
+      );
+  });
+}
 
 /** Where requests go and how. Defaults: same origin, the global `fetch`, the browser's cookie. */
 export interface TransportOptions {
@@ -179,6 +237,13 @@ export function createRequester(options: TransportOptions = {}) {
     const timer = deadline ? setTimeout(() => deadline.abort(), readTimeoutMs) : null;
     const signal = deadline?.signal ?? options.signal;
     try {
+      if (deadline && options.askAgainAfterMs?.length)
+        return await firstAnswer(
+          async (attempt) =>
+            parseResponse<T>(await t.fetch(url, { method, headers, credentials: t.credentials, signal: attempt })),
+          options.askAgainAfterMs,
+          deadline.signal,
+        );
       const progress = options.onUploadProgress;
       const xhr = progress && method === "POST" && !t.ownFetch ? platformXhr() : undefined;
       const res =
