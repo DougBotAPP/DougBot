@@ -240,7 +240,7 @@ test("an assignee's queue: owners and admins move a task, a member can't, the ag
   const agenda = (await (await api("/team-agenda?from=2026-11-16")).json()) as { tasks: { id: string }[] };
   expect(agenda.tasks.map((x) => x.id)).toEqual([second, first]);
 
-  const member = await joinByInvitation(t, owner, orgId, "ronny@example.com");
+  const member = await joinByInvitation(t, owner, orgId, "diego@example.com");
   const refused = await member(`/api/app/organizations/${orgId}/queues/agent/${agentId}`, {
     method: "PUT",
     json: { taskId: first, afterId: null },
