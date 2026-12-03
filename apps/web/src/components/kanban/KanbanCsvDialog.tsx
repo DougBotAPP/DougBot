@@ -116,12 +116,7 @@ function CsvInner({ mode, board, onClose }: { mode: "board" | "contacts"; board?
             />
           </Field>
         )}
-        <Textarea
-          rows={8}
-          value={csv}
-          onChange={(e) => setCsv(e.target.value)}
-          placeholder={CSV_EXAMPLE}
-        />
+        <Textarea rows={8} value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={CSV_EXAMPLE} />
         {result && (
           <p className="small" role="status">
             {result}
