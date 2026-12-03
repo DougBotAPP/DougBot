@@ -398,4 +398,21 @@ describe("team templates", () => {
     await click(within(dialog).getByRole("button", { name: "Criar o time" }), 12);
     expect(calls(state, "agents.applyTeamTemplate").map((x) => x.args[1])).toEqual(["doug"]);
   });
+
+  test("a company workspace with no team reaches the templates from the empty Equipe page", async () => {
+    const state = withRightHand(seedState({ agents: [] }), { setup: { role: null, done: [] } });
+    state.dougTemplate = {
+      id: "doug",
+      name: "Time Doug",
+      sub: "Todos os agentes",
+      description: "O time inteiro.",
+      team: CARD.params,
+      members: [],
+      needsComputer: [],
+    };
+    await renderApp(`/org/${ORG_ID}/team`, { api: createFakeApi(state) });
+    await settle(10);
+    await click(button("Ver modelos de time"), 10);
+    expect(screen().getByRole("dialog", { name: "Modelos de time" }).textContent).toContain("Time Doug");
+  });
 });
