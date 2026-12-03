@@ -188,6 +188,28 @@ describe("a routine's run ends its own routine", () => {
     f = undefined as unknown as Fixture;
   });
 
+  test("finished, then its report is refused (the conversation is gone): its people still hear", async () => {
+    let step = 0;
+    f = await world((req) => {
+      if (!isRoutine(req)) return { chunks: ["Ok."] };
+      step++;
+      if (step === 1) return { chunks: [], toolUses: [{ name: "finish_routine", input: {} }] };
+      if (step > 2) return { chunks: ["Registro: objetivo cumprido."] };
+      return {
+        chunks: ["Vou avisar."],
+        // The conversation it reports to is archived while the model answers.
+        hold: Promise.resolve(f.db.update(schema.channels).set({ archivedAt: new Date() })),
+        toolUses: [{ name: "hand_off", input: { message: NEWS } }],
+      };
+    });
+    const routine = await channelRoutine(f);
+    await run(routine.id);
+    expect((await runsOf(routine.id))[0]).toMatchObject({ status: "skipped", code: "creator_no_access" });
+    expect(await notificationsOf(f, "routine_paused")).toMatchObject([
+      { userId: f.owner.id, latest: { reason: "completed" } },
+    ]);
+  });
+
   test("a person can turn a finished routine back on: the reason cleared, its next run ahead", async () => {
     const s = script(() => [{ name: "finish_routine", input: {} }]);
     f = await world(s.reply);

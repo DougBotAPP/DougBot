@@ -192,3 +192,41 @@ export async function retireSpentOnce(db: Executor, routineId: string) {
       ),
     );
 }
+
+/**
+ * Whether this still-open run is the one that finished its own routine and has reported nothing yet: the mark
+ * `finishRoutineFromRun` leaves in its code (docs/adr/doug-0128-finite-routines-and-cooldown.md). Read it before an
+ * ending writes its own code over it.
+ */
+export const endedItsRoutine = (run: { status: string; code: string | null } | undefined) =>
+  run?.code === "completed" && (run.status === "starting" || run.status === "started");
+
+/**
+ * A routine its own run turned off without handing anything off: its creator and the agent's owner hear it once.
+ * Nothing when a person has since resumed or deleted it (both clear the reason).
+ */
+export async function tellRoutineFinished(
+  deps: { db: Database; pubsub?: PubSub },
+  ended: { orgId: string; routineId: string; routineRunId: string },
+) {
+  const [r] = await deps.db
+    .select({
+      name: routines.name,
+      agentId: routines.agentId,
+      creator: routines.createdByUserId,
+      reason: routines.pausedReason,
+    })
+    .from(routines)
+    .where(and(eq(routines.id, ended.routineId), eq(routines.orgId, ended.orgId)));
+  if (r?.reason !== "completed") return;
+  await notifyRoutinePaused(deps, {
+    orgId: ended.orgId,
+    routineId: ended.routineId,
+    name: r.name,
+    agentId: r.agentId,
+    creatorUserId: r.creator,
+    reason: "completed",
+    text: routineCodeText("completed"),
+    key: ended.routineRunId,
+  });
+}
