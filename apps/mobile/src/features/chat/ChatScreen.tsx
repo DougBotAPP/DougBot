@@ -2314,7 +2314,7 @@ function Chat({
     ? threadMessages.isLoading || (threadMessages.isPlaceholderData && (thread.data?.replyCount ?? 1) > 0)
     : top.isLoading;
   // The messages couldn't be read and none are kept from before: the conversation says so (`OpenFailed`).
-  const openFailed = !isThread && top.isError && !top.data;
+  const openFailed = isThread ? threadMessages.isError && !threadMessages.data : top.isError && !top.data;
 
   // ── Asking for notifications where it makes sense ──
   // Right after an agent says it will take a while (a long work it is still on, ADR 0121), once, under that
@@ -3324,10 +3324,15 @@ function Chat({
                         title={dm?.with.name ?? (channel ? groupTitle(channel) : null)}
                         topInset={headerHeight}
                         bottomInset={composerHeight}
-                        retrying={top.isFetching}
+                        retrying={isThread ? threadMessages.isFetching : top.isFetching}
                         onRetry={() => {
-                          void top.refetch();
-                          void channels.refetch();
+                          if (isThread) {
+                            void threadMessages.refetch();
+                            void thread.refetch();
+                          } else {
+                            void top.refetch();
+                            void channels.refetch();
+                          }
                         }}
                       />
                     ) : start === "fresh" ? (
