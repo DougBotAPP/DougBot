@@ -2112,6 +2112,7 @@
       "keep": "Kalau browser-mu bertanya, pilih Simpan.",
       "more": "Buka penginstalnya lalu klik Info selengkapnya.",
       "moreLong": "Buka penginstalnya. Kalau muncul Windows melindungi PC kamu, klik Info selengkapnya.",
+      "smartAppControl": "Di Windows 11, Smart App Control bisa memblokir penginstal tanpa tombol Info lebih lanjut. Jika begitu, matikan di Keamanan Windows › Kontrol aplikasi & browser, lalu buka penginstal lagi.",
       "run": "Klik Tetap jalankan.",
       "runLong": "Klik Tetap jalankan lalu ikuti penginstalnya.",
       "done": "Beres: mulai sekarang aplikasinya langsung terbuka."

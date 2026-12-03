@@ -278,19 +278,43 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
     dpr: Math.round((window.devicePixelRatio || 1) * 100) / 100,
   });
 
-  // ── Shadow DOM setup ───────────────────────────────────────────────────────────────────────────────────────────────
+  // ── Top-layer Shadow DOM + non-top-layer edge vignette ────────────────────────────────────────────────────────────
+
+  const vignette = document.createElement("div");
+  vignette.style.cssText =
+    "all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483640 !important; pointer-events: none !important; box-shadow: inset 0 0 0 2px rgba(224, 79, 51, 0.55), inset 0 0 22px rgba(224, 79, 51, 0.14) !important; transition: opacity 160ms ease !important;";
 
   const host = document.createElement("div");
   host.id = HOST_ID;
+  host.setAttribute("popover", "manual");
   host.style.cssText =
-    "all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483647 !important; pointer-events: none !important;";
-  const shadow = host.attachShadow({ mode: "open" });
+    "all: initial !important; position: fixed !important; inset: 0 !important; width: 0 !important; height: 0 !important; overflow: visible !important; border: 0 !important; padding: 0 !important; margin: 0 !important; background: transparent !important; z-index: 2147483647 !important; pointer-events: none !important;";
+  const shadow = host.attachShadow({ mode: "closed" });
 
   const style = document.createElement("style");
   style.textContent = `
-    *, *::before, *::after { box-sizing: border-box; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    :host {
+      all: initial;
+      color-scheme: light dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    *, *::before, *::after {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
     .layer { position: fixed; inset: 0; pointer-events: none; }
     .layer.is-hidden { display: none !important; }
+    @keyframes db-pop-in {
+      from { opacity: 0; transform: translate(-50%, -6px) scale(0.98); }
+      to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
+    @keyframes db-card-in {
+      from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .hud, .popover { animation: none !important; }
+    }
     .hover-box {
       position: fixed;
       border: 2px solid #2563eb;
@@ -302,19 +326,20 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
     }
     .hover-tag {
       position: fixed;
-      background: #0f172a;
-      color: #f8fafc;
+      background: #161616;
+      color: #f4f4f5;
+      border: 0.5px solid rgba(255, 255, 255, 0.14);
       font-size: 11px;
       line-height: 1.3;
-      padding: 2px 6px;
-      border-radius: 4px;
+      padding: 3px 7px;
+      border-radius: 6px;
       white-space: nowrap;
       max-width: 280px;
       overflow: hidden;
       text-overflow: ellipsis;
       pointer-events: none;
       display: none;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.28);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
     }
     .pin-rect {
       position: fixed;
@@ -337,83 +362,105 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
       align-items: center;
       justify-content: center;
       border: 2px solid #ffffff;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.32);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
       cursor: pointer;
       pointer-events: auto;
       transform: translate(-50%, -50%);
       user-select: none;
+      transition: background-color 120ms ease, transform 120ms ease;
     }
-    .pin-badge:hover { background: #c53d22; }
+    .pin-badge:hover { background: #c53d22; transform: translate(-50%, -50%) scale(1.06); }
     .hud {
       position: fixed;
-      top: 12px;
+      top: 14px;
       left: 50%;
       transform: translateX(-50%);
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 10px 6px 12px;
-      background: rgba(15, 23, 42, 0.94);
-      color: #f8fafc;
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 6px 10px 6px 13px;
+      background: #161616;
+      color: #f4f4f5;
+      border: 0.5px solid rgba(255, 255, 255, 0.14);
       border-radius: 999px;
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.34);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.2);
       font-size: 12.5px;
       line-height: 1;
       pointer-events: auto;
-      backdrop-filter: blur(8px);
+      animation: db-pop-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
     }
-    .hud__dot { width: 8px; height: 8px; border-radius: 999px; background: #e04f33; flex: none; }
-    .hud__text { white-space: nowrap; }
+    .hud__dot { width: 8px; height: 8px; border-radius: 999px; background: #e04f33; box-shadow: 0 0 0 3px rgba(224, 79, 51, 0.24); flex: none; }
+    .hud__text { white-space: nowrap; font-weight: 500; }
     .hud__btn {
       appearance: none;
       border: 0;
       border-radius: 999px;
-      padding: 5px 10px;
+      padding: 6px 11px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      background: rgba(255, 255, 255, 0.12);
-      color: #f8fafc;
+      background: rgba(255, 255, 255, 0.11);
+      color: #f4f4f5;
+      transition: background-color 120ms ease;
     }
-    .hud__btn:hover { background: rgba(255, 255, 255, 0.22); }
+    .hud__btn:hover { background: rgba(255, 255, 255, 0.2); }
     .hud__btn--primary { background: #e04f33; color: #ffffff; }
     .hud__btn--primary:hover { background: #c53d22; }
     .hud__btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .popover {
       position: fixed;
-      width: 272px;
-      background: #0f172a;
-      color: #f8fafc;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 10px;
-      padding: 10px;
-      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.42);
+      width: 280px;
+      background: #161616;
+      color: #f4f4f5;
+      border: 0.5px solid rgba(255, 255, 255, 0.15);
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.22);
       pointer-events: auto;
       display: none;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
+      animation: db-card-in 150ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
     }
     .popover.is-open { display: flex; }
-    .popover__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: #cbd5e1; }
-    .popover__sel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px; }
+    .popover__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: #a1a1aa; }
+    .popover__sel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
     .popover__input {
       width: 100%;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(255, 255, 255, 0.08);
-      color: #ffffff;
-      border-radius: 6px;
-      padding: 6px 8px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f4f4f5;
+      border-radius: 8px;
+      padding: 7px 9px;
       font-size: 12.5px;
       outline: none;
     }
     .popover__input:focus { border-color: #e04f33; }
     .popover__acts { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .popover__del {
-      appearance: none; border: 0; background: transparent; color: #fca5a5;
-      font-size: 11.5px; cursor: pointer; padding: 4px 6px; border-radius: 4px;
+      appearance: none; border: 0; background: transparent; color: #f87171;
+      font-size: 12px; font-weight: 500; cursor: pointer; padding: 5px 8px; border-radius: 6px;
     }
     .popover__del:hover { background: rgba(248, 113, 113, 0.14); }
+    @media (prefers-color-scheme: light) {
+      .hover-tag, .hud, .popover {
+        background: #ffffff;
+        color: #18181b;
+        border-color: rgba(0, 0, 0, 0.12);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
+      }
+      .hud__btn { background: rgba(0, 0, 0, 0.06); color: #18181b; }
+      .hud__btn:hover { background: rgba(0, 0, 0, 0.11); }
+      .hud__btn--primary { background: #e04f33; color: #ffffff; }
+      .hud__btn--primary:hover { background: #c53d22; }
+      .popover__head { color: #52525b; }
+      .popover__input {
+        background: #f4f4f5;
+        border-color: rgba(0, 0, 0, 0.14);
+        color: #18181b;
+      }
+      .popover__del { color: #dc2626; }
+    }
   `;
 
   const layer = document.createElement("div");
@@ -474,7 +521,14 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
 
   layer.append(hoverBox, hoverTag, pinsLayer, hud, popover);
   shadow.append(style, layer);
-  (document.documentElement || document.body).appendChild(host);
+  const rootParent = document.documentElement || document.body;
+  rootParent.appendChild(vignette);
+  rootParent.appendChild(host);
+  try {
+    (host as HTMLElement & { showPopover?: () => void }).showPopover?.();
+  } catch {
+    // Popover unsupported or already open; fixed positioning remains active.
+  }
 
   interface LivePin {
     el: Element;
@@ -612,9 +666,9 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
   };
 
   const isOwnEvent = (e: Event): boolean => {
-    if (e.target === host) return true;
+    if (e.target === host || e.target === vignette) return true;
     const path = typeof e.composedPath === "function" ? e.composedPath() : [];
-    return path.includes(host) || path.includes(shadow);
+    return path.includes(host) || path.includes(vignette) || path.includes(shadow);
   };
 
   const onMouseMove = (e: MouseEvent) => {
@@ -624,7 +678,13 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
       return;
     }
     const target = document.elementFromPoint(e.clientX, e.clientY);
-    if (!target || target === host || target === document.documentElement || target === document.body) {
+    if (
+      !target ||
+      target === host ||
+      target === vignette ||
+      target === document.documentElement ||
+      target === document.body
+    ) {
       hoverBox.style.display = "none";
       hoverTag.style.display = "none";
       return;
@@ -769,6 +829,7 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
       const current = snapshotPins();
       const vp = viewportNow();
       layer.classList.add("is-hidden");
+      vignette.style.display = "none";
       requestAnimationFrame(() => {
         sendResponse({
           ok: true,
@@ -782,6 +843,7 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
     }
     if (msg.type === "restore-after-capture") {
       layer.classList.remove("is-hidden");
+      vignette.style.display = "";
       renderPins();
       sendResponse({ ok: true });
       return false;
@@ -811,6 +873,7 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
     window.removeEventListener("resize", scheduleRender);
     chrome.runtime.onMessage.removeListener(onRuntimeMessage);
     host.remove();
+    vignette.remove();
     if (win.__dougbotAnnotator?.destroy === destroy) delete win.__dougbotAnnotator;
   }
 

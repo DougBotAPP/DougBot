@@ -2169,6 +2169,7 @@
       "keep": "Als je browser het vraagt, kies Behouden.",
       "more": "Open het installatieprogramma en klik op Meer informatie.",
       "moreLong": "Open het installatieprogramma. Als Uw pc is beveiligd door Windows verschijnt, klik op Meer informatie.",
+      "smartAppControl": "Op Windows 11 kan Smart App Control het installatieprogramma blokkeren zonder knop Meer info. Zet het dan uit in Windows-beveiliging › App- en browserbeheer en open het installatieprogramma opnieuw.",
       "run": "Klik op Toch uitvoeren.",
       "runLong": "Klik op Toch uitvoeren en volg het installatieprogramma.",
       "done": "Klaar: vanaf nu opent hij meteen."

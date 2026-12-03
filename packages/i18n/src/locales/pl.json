@@ -2286,6 +2286,7 @@
       "keep": "Jeśli przeglądarka zapyta, wybierz Zachowaj.",
       "more": "Otwórz instalator i kliknij Więcej informacji.",
       "moreLong": "Otwórz instalator. Jeśli pojawi się System Windows ochronił ten komputer, kliknij Więcej informacji.",
+      "smartAppControl": "W systemie Windows 11 Inteligentna kontrola aplikacji może zablokować instalator bez przycisku Więcej informacji. Wtedy wyłącz ją w Zabezpieczeniach Windows › Kontrola aplikacji i przeglądarki i otwórz instalator ponownie.",
       "run": "Kliknij Uruchom mimo to.",
       "runLong": "Kliknij Uruchom mimo to i przejdź przez instalator.",
       "done": "Gotowe: od teraz otwiera się od razu."

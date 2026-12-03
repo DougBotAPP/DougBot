@@ -28,11 +28,13 @@ import {
   GroupedList,
   GroupedRow,
   type IconName,
+  SkeletonList,
   THEME_PREFERENCES,
   type ThemePreference,
   useTheme,
   useToast,
 } from "@/ui";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { Page } from "./parts";
 
 /**
@@ -129,7 +131,11 @@ export function NotificationsPage() {
         />
       </GroupedList>
       {/* No heading over nothing: the kinds show only once there are kinds to show. */}
-      {prefs.data && prefs.data.categories.length > 0 ? (
+      {prefs.isLoading && !prefs.data ? (
+        <SkeletonList rows={4} />
+      ) : prefs.isError && !prefs.data ? (
+        <RetryLine onRetry={() => void prefs.refetch()} />
+      ) : prefs.data && prefs.data.categories.length > 0 ? (
         <>
           <GroupedHeader
             hint={{

@@ -2227,6 +2227,7 @@
       "keep": "Si tu navegador pregunta, elige Conservar.",
       "more": "Abre el instalador y haz clic en Más información.",
       "moreLong": "Abre el instalador. Si aparece Windows protegió su PC, haz clic en Más información.",
+      "smartAppControl": "En Windows 11, el Control inteligente de aplicaciones puede bloquear el instalador sin mostrar Más información. Si pasa, desactívalo en Seguridad de Windows › Control de aplicaciones y navegador y abre el instalador otra vez.",
       "run": "Haz clic en Ejecutar de todas formas.",
       "runLong": "Haz clic en Ejecutar de todas formas y sigue el instalador.",
       "done": "Listo: a partir de ahora se abre directamente."

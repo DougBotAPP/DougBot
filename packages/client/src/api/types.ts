@@ -429,8 +429,9 @@ export interface Instance {
   /** No account yet, and the first one only through the owner link the setup printed (absent: false). */
   ownerClaim?: boolean;
   /**
-   * One of agentes.chat's own servers: `/terms` and `/privacy` are agentes.chat Cloud's documents there. Any other
-   * server serves DougBot's own, or sends them to its own `TERMS_URL` and `PRIVACY_URL` (absent: an older server).
+   * One of DougBot's own servers (dougbot.app): `/terms` and `/privacy` are DougBot's own documents there by default,
+   * in English, with `/termos` and `/privacidade` in Portuguese. Any other server serves them when it names its
+   * company, or sends them to its own `TERMS_URL` and `PRIVACY_URL` (absent: an older server).
    */
   cloud?: boolean;
   /**
@@ -8306,6 +8307,16 @@ export interface MessagePin {
   pinnedByUserId: string | null;
   pinnedAt: string;
   message: Message;
+}
+
+/** Why a message is reported: the server's list (`REPORT_REASONS`, docs/adr/doug-0120-report-and-block.md). */
+export type ReportReason = "spam" | "harassment" | "sexual" | "violence" | "illegal" | "harmful_ai" | "other";
+
+/** A person the signed-in person blocked in a workspace (`GET …/blocks`). */
+export interface BlockedPerson {
+  userId: string;
+  name: string;
+  blockedAt: string;
 }
 
 /** "Trabalhando agora": an agent run in progress in a conversation you are in (`GET …/active-runs`). */

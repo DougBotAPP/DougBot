@@ -2,6 +2,8 @@ import type { Agent, Channel } from "@dougbot/client";
 import {
   keys,
   useArchiveChannel,
+  useBlockedPeople,
+  useBlockPerson,
   useDms,
   useMarkChannelRead,
   useMuteChannel,
@@ -374,6 +376,10 @@ export function usePersonMenu() {
   const copyId = useCopyId();
   const mention = useMention();
   const pins = useSidebarPins();
+  const toast = useToast();
+  // "Bloquear" (docs/adr/doug-0120-report-and-block.md): no DM either way, and nothing from them reaches me.
+  const blocked = useBlockedPeople(org.id).data;
+  const setBlocked = useBlockPerson(org.id);
   const viewer = { role: org.role, rank: org.rank, userId: me.user.id, permissions: org.permissions };
   return (p: { userId: string; name: string; handle?: string | null }, openCard?: () => void): MenuEntry[] => {
     const dm = dms?.find((d) => d.with.id === p.userId);
@@ -404,6 +410,27 @@ export function usePersonMenu() {
       ...mention(handle),
       ...copyHandle(handle),
       ...markRead(dm?.channelId, dm?.unread ?? 0),
+      ...(mine || !blocked
+        ? []
+        : ([
+            {
+              kind: "item",
+              id: "block",
+              label: t(blocked.some((b) => b.userId === p.userId) ? "safety.unblock" : "safety.block"),
+              icon: "block",
+              run: () => {
+                const next = !blocked.some((b) => b.userId === p.userId);
+                setBlocked.mutate(
+                  { userId: p.userId, blocked: next },
+                  {
+                    onSuccess: () =>
+                      toast.show(t(next ? "safety.blockedToast" : "safety.unblockedToast", { name: p.name })),
+                    onError: (e) => toast.show(errorText(t, e), "error"),
+                  },
+                );
+              },
+            },
+          ] satisfies MenuEntry[])),
       ...(out
         ? ([
             { kind: "separator" },

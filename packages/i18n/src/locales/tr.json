@@ -2169,6 +2169,7 @@
       "keep": "Tarayıcınız sorarsa Sakla'yı seçin.",
       "more": "Yükleyiciyi açın ve Ek bilgi'ye tıklayın.",
       "moreLong": "Yükleyiciyi açın. Windows bilgisayarınızı korudu mesajı çıkarsa Ek bilgi'ye tıklayın.",
+      "smartAppControl": "Windows 11'de Akıllı Uygulama Denetimi, Daha fazla bilgi düğmesi olmadan yükleyiciyi engelleyebilir. Öyleyse Windows Güvenliği › Uygulama ve tarayıcı denetimi bölümünden kapatın ve yükleyiciyi yeniden açın.",
       "run": "Yine de çalıştır'a tıklayın.",
       "runLong": "Yine de çalıştır'a tıklayın ve yükleyicinin adımlarını izleyin.",
       "done": "Tamam: artık doğrudan açılır."

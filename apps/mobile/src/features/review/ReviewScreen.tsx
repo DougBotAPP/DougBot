@@ -1,12 +1,15 @@
-import { useApi, useVideoReview, type VideoReview } from "@dougbot/client";
+import { ApiError, useApi, useVideoReview, useVideoReviews, type VideoReview } from "@dougbot/client";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { useTranslation } from "react-i18next";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { openLink } from "@/lib/open-link";
-import { Button, GroupedHeader, GroupedList, GroupedRow, Segmented, Sheet, Text, useTheme } from "@/ui";
+import { Button, GroupedHeader, GroupedList, GroupedRow, Icon, Segmented, Sheet, Text, useTheme } from "@/ui";
+import { router } from "@/ui/navigation";
 import { useOrgId } from "../shared/hooks";
 import { PushedHeader, useSurface } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { Decided, Decision } from "./Decision";
 import { DesignReview } from "./DesignReview";
 import { notesOf, reviewOpen, versionFile } from "./logic";
@@ -28,16 +31,19 @@ export function ReviewScreen({ id }: { id: string }) {
   const orgId = useOrgId();
   const q = useVideoReview(orgId, id);
   if (!q.data) {
+    const missing = q.error instanceof ApiError && q.error.status === 404;
     return (
       <View style={[styles.fill, { backgroundColor: c.grouped }]}>
         <PushedHeader title="" solid={false} grouped />
         <View style={styles.center}>
           {q.isLoading ? (
             <ActivityIndicator color={c.muted} />
-          ) : (
+          ) : missing ? (
             <Text tone="muted" style={styles.centerText}>
               {w.notFound}
             </Text>
+          ) : (
+            <RetryLine onRetry={() => void q.refetch()} />
           )}
         </View>
       </View>
@@ -48,15 +54,26 @@ export function ReviewScreen({ id }: { id: string }) {
   return <Detail review={q.data} />;
 }
 
+function formatDuration(fromIso: string, toIso: string) {
+  const minutes = Math.max(0, Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+  return `${Math.round(hours / 24)} d`;
+}
+
 function Detail({ review }: { review: VideoReview }) {
   const w = useReviewWords();
+  const { i18n } = useTranslation();
   const { colors: c } = useTheme();
   const api = useApi();
   const orgId = useOrgId();
   const insets = useSafeAreaInsets();
   const surface = useSurface();
+  const reviews = useVideoReviews(orgId);
   const [version, setVersion] = useState(review.version);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
   // The light copy plays (4G); HD swaps to the original at the same place.
   const [hd, setHd] = useState(false);
   const startAt = useRef(0);
@@ -77,6 +94,19 @@ function Detail({ review }: { review: VideoReview }) {
   const notes = notesOf(review.notes, version);
   const shownVersion = review.versions.find((v) => v.version === version);
   const header = [review.client, w.version(version), w.status[review.status]].filter(Boolean).join(" · ");
+  const parts = review.taskId
+    ? (reviews.data ?? [])
+        .filter((r) => r.taskId === review.taskId)
+        .sort((a, b) => (a.taskPart ?? 1) - (b.taskPart ?? 1))
+    : [];
+  const rounds = review.rounds ?? [];
+  const fmtWhen = (iso: string) =>
+    new Date(iso).toLocaleString(i18n.language, {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
 
   const seek = (ms: number) => {
     controls.current?.seek(ms);
@@ -93,6 +123,38 @@ function Detail({ review }: { review: VideoReview }) {
         bottomOffset={24}
         contentContainerStyle={[styles.content, { paddingBottom: 120 + insets.bottom }]}
       >
+        {parts.length > 1 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.parts}>
+            <Text variant="footnote" tone="muted" style={styles.partsLabel}>
+              {w.editor.videosOfTask}
+            </Text>
+            {parts.map((part) => {
+              const current = part.id === review.id;
+              return (
+                <Pressable
+                  key={part.id}
+                  onPress={() => !current && router.replace(`/review/${part.id}`)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: current }}
+                  accessibilityLabel={`${w.editor.part(part.taskPart ?? 1)} · ${w.status[part.status]}`}
+                  style={[
+                    styles.partPill,
+                    { borderColor: current ? c.ink : c.line2, backgroundColor: current ? c.ink : "transparent" },
+                  ]}
+                >
+                  {part.status === "approved" ? (
+                    <Icon name="check" size={12} color={current ? c.bg : c.ink} />
+                  ) : part.status === "changes" ? (
+                    <Icon name="pen" size={12} color={current ? c.bg : c.ink} />
+                  ) : null}
+                  <Text variant="footnote" style={{ color: current ? c.bg : c.ink, fontVariant: ["tabular-nums"] }}>
+                    {part.taskPart ?? 1}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
         {review.versions.length > 1 ? (
           <Segmented
             wide
@@ -205,6 +267,49 @@ function Detail({ review }: { review: VideoReview }) {
             {w.agentGone}
           </Text>
         ) : null}
+        {rounds.length > 0 ? (
+          <>
+            <Pressable
+              onPress={() => setLogOpen((o) => !o)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: logOpen }}
+              style={styles.logToggle}
+            >
+              <GroupedHeader>{`${w.editor.log} · ${rounds.length}`}</GroupedHeader>
+              <Icon name={logOpen ? "down" : "right"} size={14} color={c.muted} />
+            </Pressable>
+            {logOpen ? (
+              <GroupedList>
+                {[...rounds].reverse().map((r) => {
+                  const sub = [
+                    w.editor.asked(r.askedBy, fmtWhen(r.askedAt)),
+                    r.notified?.whatsapp
+                      ? w.editor.told(r.notified.whatsapp.chat, fmtWhen(r.notified.whatsapp.at))
+                      : r.notified?.error
+                        ? w.editor.toldFailed(r.notified.error)
+                        : w.editor.notTold,
+                    r.seenAt ? w.editor.seen(fmtWhen(r.seenAt)) : w.editor.notSeen,
+                    r.answeredAt && r.answeredVersion
+                      ? w.editor.answered(
+                          r.answeredVersion,
+                          fmtWhen(r.answeredAt),
+                          formatDuration(r.askedAt, r.answeredAt),
+                        )
+                      : w.editor.waiting,
+                  ].join("\n");
+                  return (
+                    <GroupedRow
+                      key={r.id}
+                      label={r.fromClient ? `V${r.version} · ${w.editor.fromClient}` : `V${r.version}`}
+                      sub={sub}
+                      subLines={4}
+                    />
+                  );
+                })}
+              </GroupedList>
+            ) : null}
+          </>
+        ) : null}
       </KeyboardAwareScrollView>
       {/* A note opens over the video, where the finger is, not at the foot of the screen; the picture's ring stays. */}
       <Sheet open={open && draft !== null} onClose={() => setDraft(null)} solid>
@@ -235,6 +340,20 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   hint: { textAlign: "center" },
   empty: { borderRadius: 16, padding: 12 },
+  parts: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 },
+  partsLabel: { marginRight: 2 },
+  partPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    minWidth: 34,
+    height: 30,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  logToggle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 4 },
   dock: { position: "absolute", left: 0, right: 0, bottom: 0 },
   dockIn: { paddingHorizontal: 16, paddingTop: 12, gap: 10 },
   decided: { paddingHorizontal: 16, paddingTop: 12, alignItems: "center" },

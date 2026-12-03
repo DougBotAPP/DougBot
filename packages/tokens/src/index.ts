@@ -200,8 +200,8 @@ export const radius = {
   full: 999,
 } as const;
 
-/** The agent symbol's corners (`--radius-agent`), as fractions of its size: top-left, top-right, bottom-right, bottom-left. */
-export const agentRadius = [0.3, 0.3, 0.3, 0.3] as const;
+/** The agent symbol's corners (`--radius-agent`), all four alike, as a fraction of its size. */
+export const agentRadius = 0.3;
 
 /** Spacing steps (px), by `--space-N`. */
 export const space = {

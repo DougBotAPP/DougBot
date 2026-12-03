@@ -2169,6 +2169,7 @@
       "keep": "Wenn dein Browser fragt, wähl Beibehalten.",
       "more": "Öffne das Installationsprogramm und klick auf Weitere Informationen.",
       "moreLong": "Öffne das Installationsprogramm. Wenn Der Computer wurde durch Windows geschützt erscheint, klick auf Weitere Informationen.",
+      "smartAppControl": "Unter Windows 11 kann die Smart-App-Steuerung das Installationsprogramm ohne die Schaltfläche Weitere Informationen blockieren. Dann schalte sie unter Windows-Sicherheit › App- & Browsersteuerung aus und öffne das Installationsprogramm erneut.",
       "run": "Klick auf Trotzdem ausführen.",
       "runLong": "Klick auf Trotzdem ausführen und folge dem Installationsprogramm.",
       "done": "Fertig: Ab jetzt öffnet sie sich sofort."
