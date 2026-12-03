@@ -116,6 +116,7 @@ import { registerPortalPublicRoutes } from "./routes/portal-public";
 import { pushRelayRoutes } from "./routes/push-relay";
 import { registerWaitlist } from "./routes/waitlist";
 import { registerRoutineHooks, registerWebhookReceiver, webhookAdminRoutes } from "./routes/webhooks";
+import { loadSourceOffer, registerSourceOffer } from "./source-offer";
 
 export interface AppOptions {
   edition: Edition;
@@ -175,6 +176,7 @@ export interface AppOptions {
  * - `/api/ws`             WebSocket (real-time)
  * - `/api/live`           WebSocket: one live file, a spreadsheet, presentation or canvas (ADR 0196)
  * - `/api/openapi.json`   OpenAPI 3.1 document; `/api/reference` interactive docs
+ * - `/source/*`           public: this server's source archive, only with SOURCE_ARCHIVE=on (ADR doug-0125)
  * - `/install`            the self-host installer, `install.sh` (`curl -fsSL <server>/install | sh`)
  * - `/i/<code>`           a new computer's installer with a connect link baked in (`/i/<code>/ps` for Windows)
  * - `/install/docker-compose.yml` the compose file of this release, which the setup downloads
@@ -205,6 +207,9 @@ export function createApp(options: AppOptions) {
     description: "Session cookie set by `/api/auth/sign-in/*`.",
   });
 
+  // The source of this commit, offered only with SOURCE_ARCHIVE=on (docs/adr/doug-0125-source-offer.md).
+  const sourceOffer = options.services ? loadSourceOffer(options.services.config, log) : null;
+
   registerHealth(api, {
     version,
     edition: options.edition,
@@ -228,7 +233,7 @@ export function createApp(options: AppOptions) {
       return res;
     });
     const deps: AppDeps = { log, client: options.client ?? null, ...options.services };
-    registerInstance(api, deps, version);
+    registerInstance(api, deps, version, sourceOffer?.url);
     registerServerLatest(api, deps, { fetch: deps.extras?.updateFetch });
     registerFeedbackFiles(api, deps);
     registerFeedbackInbox(api, deps);
@@ -504,6 +509,7 @@ export function createApp(options: AppOptions) {
   app.notFound((c) =>
     c.req.path.startsWith("/api/") ? apiError(c, 404, "not_found", "Route not found") : c.text("Not found", 404),
   );
+  registerSourceOffer(app, sourceOffer);
   for (const path of ["/install", "/install.sh"]) {
     app.get(path, (c) =>
       c.body(installScript, 200, { "content-type": "text/x-shellscript; charset=utf-8", "cache-control": "no-store" }),

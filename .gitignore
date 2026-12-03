@@ -31,3 +31,7 @@ apps/server/.demo-seed/
 
 # What a new version brings, written before the image is built (apps/web/vite-release-notes.ts).
 release-log.txt
+
+# The commit's export for the image's source offer, made before a build (docs/adr/doug-0125-source-offer.md).
+.source-offer/*
+!.source-offer/README.md
