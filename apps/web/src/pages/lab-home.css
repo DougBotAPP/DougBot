@@ -74,10 +74,22 @@
   flex-direction: column;
   gap: 14px;
   min-width: 0;
-  padding: 18px 20px;
-  border-radius: 16px;
+  padding: 20px 22px;
+  border-radius: 18px;
   background: var(--lab-raised, var(--surface-raised));
   box-shadow: inset 0 0 0 1px var(--lab-hair, var(--line));
+}
+html[data-shape="lab"] .lab-mural__tile {
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  background:
+    var(--lab-card-bg) padding-box,
+    var(--lab-card-rim) border-box;
+  box-shadow: var(--lab-card-shadow);
+  transition:
+    opacity var(--dur-base) var(--out),
+    transform var(--dur-base) var(--out),
+    box-shadow var(--dur-base) var(--out);
 }
 
 .lab-mural__head {
@@ -384,9 +396,9 @@ html:not([data-pointer]) .lab-mural__task-link:focus-visible {
   gap: 10px;
   width: 100%;
   min-height: 44px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -508,7 +520,7 @@ html:not([data-pointer]) .lab-mural__row:focus-visible {
   align-items: center;
   gap: 5px;
   min-height: 28px;
-  padding: 4px 10px;
+  padding: 4px 12px;
   border: 0;
   border-radius: var(--control-r-sm);
   background: var(--lab-control, var(--raised));
@@ -520,11 +532,16 @@ html:not([data-pointer]) .lab-mural__row:focus-visible {
   max-width: 100%;
   transition:
     color var(--dur-fast) ease,
-    background var(--dur-fast) ease;
+    background var(--dur-fast) ease,
+    transform var(--dur-fast) var(--spring);
 }
 
 .lab-mural__pill:hover {
   color: var(--ink);
+}
+
+.lab-mural__pill:active {
+  transform: scale(0.97);
 }
 
 .lab-mural__pill[aria-pressed="true"] {
@@ -613,13 +630,26 @@ html:not([data-pointer]) .lab-mural__pill:focus-visible {
   padding: 6px 2px;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    html[data-shape="lab"] .lab-mural__tile {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html[data-shape="lab"] .lab-mural__tile,
   .lab-mural__more,
   .lab-mural__task,
   .lab-mural__grip,
   .lab-mural__row,
   .lab-mural__pill {
     transition: none;
+  }
+  .lab-mural__pill:active {
+    transform: none;
   }
 }
 
