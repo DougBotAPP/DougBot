@@ -28,3 +28,16 @@ model was not offered to new users at all.
 
 - A restart forgets the spent models: one refused call teaches each again.
 - A key change wakes every parked run of the workspace; one whose AI didn't change spends one try.
+
+## Addendum 2026-12-03: a model the key can't answer with at all
+
+The apps save a choice by intent ("Mais inteligente") as an exact model, which can't be told from one a person typed
+in without a new column. Google answers 404 "no longer available to new users" for Gemini 4 Argon, and its free tier
+gives a limit of 0 of Gemini 4 Neon and of Carbon, the successor the 404 names: an agent put on one of them never
+answered.
+
+- A model the key can't answer with at all (`keyLacksModel`: a 404, or a limit of 0 on its tier) gives way even when
+  fixed, to the provider's other models on the same key, with the same memory. The agent's model stays as the person
+  chose it, and the reply says which refused and which answered (`meta.modelStandIn`).
+- A spent quota that renews still keeps a fixed model: the run waits. A pinned account never moves.
+- The catalog is unchanged: no key here reaches Carbon (limit 0 on the free tier).
