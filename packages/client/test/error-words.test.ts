@@ -425,13 +425,6 @@ const PLAIN_LINE = new Set([
   "whatsapp.not_client",
   "whatsapp.number_not_found",
   "whatsapp.portal_disconnected",
-  // Of what only the web asks for (charges, quick replies, the AI beside a conversation, a spoken text;
-  // `components/whatsapp/extra-words.ts`), and what a number on Meta's Cloud API can't do, which both apps word.
-  "whatsapp.no_pix",
-  "whatsapp.shortcut_taken",
-  "whatsapp.ai_failed",
-  "whatsapp.voice_unavailable",
-  "whatsapp.meta_unsupported",
   // A card's button that already ran (docs/adr/doug-0020-doug-sector-cards.md): the button shows "Feito" from the
   // block's state, and a late second press gets the card's own "didn't go through".
   "block_act.done",
