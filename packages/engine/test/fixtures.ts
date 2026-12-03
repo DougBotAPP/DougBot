@@ -43,6 +43,7 @@ import {
   createJobHandlers,
   createLocalKeyWrapper,
   createMachineHub,
+  createMarketplaceToolSource,
   createMediaToolSource,
   createMissionHooks,
   createMissionToolSource,
@@ -221,6 +222,7 @@ export async function setup(
     calendarTools?: boolean;
     /** Add the skill tools (load_skill, read_skill_file). */
     skillTools?: boolean;
+    marketplaceTools?: boolean;
     /** `ADMIN_COMMAND_KEY`: the sandbox offers `run_as_admin` (docs/adr/doug-0064-admin-commands.md). */
     adminCommandKey?: string;
     /**
@@ -419,6 +421,7 @@ export async function setup(
           }),
         ]
       : []),
+    ...(options.marketplaceTools ? [createMarketplaceToolSource()] : []),
     ...(options.contextTools
       ? [createContextToolSource(context), createHistoryToolSource({ blobs: artifactDeps.blobs })]
       : []),

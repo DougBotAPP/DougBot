@@ -1,0 +1,670 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { setupDom } from "@dougbot/ui/testing/dom";
+
+setupDom();
+
+import type { Agent } from "@dougbot/client";
+import { ApiError } from "@dougbot/client";
+import { cleanup, fireEvent, within } from "@testing-library/react";
+import { tagsOf } from "@/components/marketplace/PublishMarketplaceDialog";
+import { marketplaceWords } from "@/components/marketplace/words";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  type FakeState,
+  fakeMarketplaceOf,
+  ORG_ID,
+  seedState,
+  withChatPrefs,
+} from "./fake-api";
+import type { FakeMarketplace } from "./fakes/marketplace";
+import { renderApp, screen, settle } from "./render";
+
+/** The Marketplace of bots and skills (docs/adr/doug-0114-marketplace-bots-skills.md). */
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+async function open({
+  path = "",
+  state = seedState(),
+  set,
+}: {
+  path?: string;
+  state?: FakeState;
+  set?: (fake: FakeMarketplace) => void;
+} = {}) {
+  const api = createFakeApi(state);
+  const fake = fakeMarketplaceOf.get(api) as FakeMarketplace;
+  set?.(fake);
+  const app = await renderApp(`/org/${ORG_ID}/marketplace${path}`, { api });
+  await settle(8);
+  return { ...app, api, state, fake };
+}
+
+const card = (name: string) => screen().getByRole("article", { name });
+const noCard = (name: string) => expect(screen().queryByRole("article", { name })).toBeNull();
+const dialog = () => screen().getByRole("dialog");
+const press = async (root: ReturnType<typeof within>, name: string | RegExp, role = "button") => {
+  fireEvent.click(root.getByRole(role, { name }));
+  await settle(8);
+};
+const inCard = (name: string) => within(card(name));
+const inDialog = () => within(dialog());
+const type = async (root: ReturnType<typeof within>, label: string, value: string) => {
+  fireEvent.change(root.getByLabelText(label), { target: { value } });
+  await settle(4);
+};
+const calls = (state: FakeState, method: string) => state.calls.filter((c) => c.method === method).map((c) => c.args);
+const openTab = async (name: RegExp) => {
+  const tab = inDialog().getByRole("tab", { name });
+  fireEvent.mouseDown(tab, { button: 0 });
+  await settle(4);
+};
+/** Picks an option of the publish dialog's searchable list. */
+const choose = async (label: string, option: string | RegExp) => {
+  fireEvent.click(inDialog().getByLabelText(label));
+  await settle(4);
+  const found = screen().getByRole("option", { name: option });
+  fireEvent.mouseDown(found);
+  fireEvent.click(found);
+  await settle(4);
+};
+/** Every plain string of the words, what a function says included. */
+const strings = (value: unknown): string[] =>
+  typeof value === "string"
+    ? [value]
+    : typeof value === "function"
+      ? [value("X", 2, 3) as string]
+      : value && typeof value === "object"
+        ? Object.values(value).flatMap(strings)
+        : [];
+
+describe("words", () => {
+  test("Portuguese for pt, English for any other, with no semicolon or em dash", () => {
+    expect(marketplaceWords("pt-BR").importBot).toBe("Importar bot");
+    expect(marketplaceWords("de").importBot).toBe("Import bot");
+    for (const lang of ["pt-BR", "en"])
+      for (const text of strings(marketplaceWords(lang))) expect(text).not.toMatch(/[;—]/);
+  });
+
+  test("tags come trimmed, once each and at most ten", () => {
+    expect(tagsOf(" vendas, e-mails,, vendas ")).toEqual(["vendas", "e-mails"]);
+    expect(tagsOf(Array.from({ length: 14 }, (_, i) => `t${i}`).join(","))).toHaveLength(10);
+    expect(tagsOf("x".repeat(50))[0]).toHaveLength(32);
+  });
+});
+
+describe("the page", () => {
+  test("shows bots and skills, and the tabs show one of the two, in the address", async () => {
+    const { router } = await open();
+    expect(screen().getByRole("heading", { name: "Marketplace" })).toBeTruthy();
+    card("Maia");
+    card("Calendário editorial");
+    await press(screen(), "Bots", "radio");
+    card("Maia");
+    noCard("Calendário editorial");
+    expect(router.state.location.search).toEqual({ tab: "bots" });
+    await press(screen(), "Skills", "radio");
+    noCard("Maia");
+    card("Calendário editorial");
+    await press(screen(), "Todos", "radio");
+    card("Maia");
+    expect(router.state.location.search).toEqual({});
+  });
+
+  test("search ignores accents and case, and an empty search offers to clear", async () => {
+    await open();
+    await type(screen(), "Buscar bots e skills", "CALENDARIO");
+    card("Calendário editorial");
+    // The bot that brings the skill is found by it.
+    card("Maia");
+    noCard("Vitor");
+    await type(screen(), "Buscar bots e skills", "zzzz");
+    expect(screen().getByText("Nada encontrado")).toBeTruthy();
+    await press(screen(), "Limpar filtros");
+    card("Vitor");
+  });
+
+  test("a category narrows both lists, only the ones that hold something are offered", async () => {
+    const { router } = await open();
+    expect(screen().queryByRole("button", { name: "Jurídico" })).toBeNull();
+    await press(screen(), "Vendas");
+    card("Vitor");
+    card("Prospecção outbound");
+    noCard("Maia");
+    expect(router.state.location.search).toEqual({ category: "sales" });
+    await press(screen(), "Vendas");
+    card("Maia");
+  });
+
+  test("the address opens on its tab and category, and one it doesn't know opens everything", async () => {
+    await open({ path: "?tab=skills&category=support" });
+    card("Atendimento com empatia");
+    noCard("Bia");
+    noCard("Calendário editorial");
+    cleanup();
+    await open({ path: "?tab=nope" });
+    card("Maia");
+  });
+
+  test("a failed read says so and tries again", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const { catalog } = api.marketplace;
+    api.marketplace.catalog = async () => {
+      throw new ApiError(500, "internal", "boom");
+    };
+    await renderApp(`/org/${ORG_ID}/marketplace`, { api });
+    await settle(8);
+    api.marketplace.catalog = catalog;
+    await press(screen(), "Tentar de novo");
+    card("Maia");
+  });
+
+  test("the sidebar leads here, unless the workspace hid it", async () => {
+    await open({ state: withChatPrefs(seedState(), {}) });
+    expect(document.querySelector(`.lab-rail a[href="/org/${ORG_ID}/marketplace"]`)).toBeTruthy();
+    cleanup();
+    const state = withChatPrefs(seedState(), {});
+    const org = state.me?.organizations[0];
+    if (org) org.hiddenTools = ["marketplace"];
+    await open({ state });
+    expect(document.querySelector(`.lab-rail a[href="/org/${ORG_ID}/marketplace"]`)).toBeNull();
+  });
+});
+
+describe("importing a bot", () => {
+  test("one click imports it, says what came and turns the card into the bot's link", async () => {
+    const { state, router } = await open();
+    await press(inCard("Maia"), "Importar bot Maia");
+    expect(calls(state, "marketplace.importBot")).toEqual([[ORG_ID, "builtin-bot-maia", { locale: "pt-BR" }]]);
+    const toast = document.querySelector(".ac-toast--success") as HTMLElement;
+    expect(toast.textContent).toContain("importado com 2 skills e 2 conhecimentos");
+    const made = state.agents.find((a) => a.handle === "maia") as Agent;
+    expect(made.name).toBe("Maia");
+    expect(inCard("Maia").getByText("Importado")).toBeTruthy();
+    const link = inCard("Maia").getByRole("link", { name: "Abrir bot Maia" });
+    expect(link.getAttribute("href")).toBe(`/org/${ORG_ID}/dm/agent/${made.id}`);
+    await press(within(toast), "Abrir conversa");
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dm/agent/${made.id}`);
+  });
+
+  test("while one comes, no second click makes a second bot", async () => {
+    let go = () => {};
+    const { state, fake } = await open();
+    fake.hold = new Promise<void>((r) => {
+      go = r;
+    });
+    fireEvent.click(inCard("Maia").getByRole("button", { name: "Importar bot Maia" }));
+    await settle(2);
+    expect(inCard("Maia").getByRole("button", { name: "Importar bot Maia" }).getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(inCard("Maia").getByRole("button", { name: "Importar bot Maia" }));
+    fireEvent.click(inCard("Vitor").getByRole("button", { name: "Importar bot Vitor" }));
+    go();
+    await settle(10);
+    expect(calls(state, "marketplace.importBot")).toHaveLength(1);
+  });
+
+  test("a taken handle comes back with another, and the toast says it", async () => {
+    const state = seedState();
+    state.agents.push({ ...(state.agents[0] as Agent), id: crypto.randomUUID(), name: "Outra", handle: "maia" });
+    await open({ state });
+    await press(inCard("Maia"), "Importar bot Maia");
+    expect(document.querySelector(".ac-toast--success")?.textContent).toContain("@maia-2");
+  });
+
+  test("a refusal is said once, in the person's words", async () => {
+    const { fake } = await open();
+    fake.failNext = new ApiError(400, "marketplace.contains_secret", "secret");
+    await press(inCard("Maia"), "Importar bot Maia");
+    const errors = document.querySelectorAll(".ac-toast--error");
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.textContent).toContain("senha ou chave");
+    expect(inCard("Maia").getByRole("button", { name: "Importar bot Maia" })).toBeTruthy();
+  });
+
+  test("the details show instructions, knowledge and skills, and import what the person chose", async () => {
+    const { state } = await open();
+    await press(inCard("Maia"), "Ver detalhes de Maia");
+    expect(inDialog().getByText(/Confirme o público/)).toBeTruthy();
+    await openTab(/Conhecimento/);
+    expect(inDialog().getByText("Regra")).toBeTruthy();
+    expect(inDialog().getByText("Fixado")).toBeTruthy();
+    expect(inDialog().getByText("Cada peça leva a uma ação só.")).toBeTruthy();
+    await openTab(/Skills/);
+    await press(inDialog(), /Calendário editorial/);
+    expect(inDialog().getAllByText("Entregue com exemplos.").length).toBeGreaterThan(0);
+    await type(inDialog(), "Nome", "Maia Dois");
+    await type(inDialog(), "Identificador", "@maia-dois");
+    await press(inDialog(), "Importar conhecimento", "checkbox");
+    await press(inDialog(), "Importar bot completo");
+    expect(calls(state, "marketplace.importBot")).toEqual([
+      [
+        ORG_ID,
+        "builtin-bot-maia",
+        { name: "Maia Dois", handle: "maia-dois", includeSkills: true, includeKnowledge: false, locale: "pt-BR" },
+      ],
+    ]);
+    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(state.agents.some((a) => a.handle === "maia-dois")).toBe(true);
+  });
+
+  test("a failed full import keeps the dialog and says why", async () => {
+    const { fake } = await open();
+    await press(inCard("Maia"), "Ver detalhes de Maia");
+    fake.failNext = new ApiError(400, "marketplace.contains_secret", "secret");
+    await press(inDialog(), "Importar bot completo");
+    expect(inDialog().getByRole("alert").textContent).toContain("senha ou chave");
+  });
+});
+
+describe("sending a skill", () => {
+  const start = async (options: Parameters<typeof open>[0] = {}) => {
+    const app = await open({ path: "?tab=skills", ...options });
+    await press(inCard("Calendário editorial"), /Enviar para/);
+    return app;
+  };
+
+  test("goes to the bots picked, found by search", async () => {
+    const { state } = await start();
+    await type(inDialog(), "Buscar bots", "ops");
+    expect(inDialog().queryByRole("checkbox", { name: "Ada" })).toBeNull();
+    await press(inDialog(), "Atlas", "checkbox");
+    await press(inDialog(), "Enviar para 1 bot");
+    expect(calls(state, "marketplace.importSkill")).toEqual([
+      [ORG_ID, "builtin-skill-calendario-editorial", { agentIds: [ATLAS_ID], locale: "pt-BR" }],
+    ]);
+    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(inCard("Calendário editorial").getByText("Em 1 bot")).toBeTruthy();
+    // Opened again, Atlas has it: checked, off limits and out of the count.
+    await press(inCard("Calendário editorial"), /Enviar para mais/);
+    expect(inDialog().getByText("Já possui")).toBeTruthy();
+    expect((inDialog().getByRole("checkbox", { name: "Atlas" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((inDialog().getByRole("button", { name: "Salvar" }) as HTMLButtonElement).disabled).toBe(true);
+    await press(inDialog(), "Selecionar todos");
+    await press(inDialog(), "Enviar para 1 bot");
+    expect(calls(state, "marketplace.importSkill")[1]?.[2]).toEqual({ agentIds: [ADA_ID], locale: "pt-BR" });
+  });
+
+  test("the row's words pick the bot too, once", async () => {
+    await start();
+    fireEvent.click(inDialog().getByText("Ada"));
+    await settle(2);
+    expect(inDialog().getByRole("checkbox", { name: "Ada" }).getAttribute("aria-checked")).toBe("true");
+    expect(inDialog().getByText("1 selecionado")).toBeTruthy();
+  });
+
+  test("all at once, none at once, and with none only the library gets it", async () => {
+    const { state } = await start();
+    await press(inDialog(), "Selecionar todos");
+    expect(inDialog().getByRole("button", { name: "Enviar para 2 bots" })).toBeTruthy();
+    await press(inDialog(), "Limpar seleção");
+    await press(inDialog(), "Importar na biblioteca");
+    expect(calls(state, "marketplace.importSkill")).toEqual([
+      [ORG_ID, "builtin-skill-calendario-editorial", { agentIds: [], locale: "pt-BR" }],
+    ]);
+    expect(inCard("Calendário editorial").getByText("Na biblioteca")).toBeTruthy();
+  });
+
+  test("with a search, selecting takes the ones found and keeps the ones picked before", async () => {
+    const { state } = await start();
+    await press(inDialog(), "Atlas", "checkbox");
+    await type(inDialog(), "Buscar bots", "ada");
+    await press(inDialog(), "Selecionar encontrados");
+    await press(inDialog(), "Enviar para 2 bots");
+    const sent = calls(state, "marketplace.importSkill")[0]?.[2] as { agentIds: string[] } | undefined;
+    expect(sent?.agentIds.toSorted()).toEqual([ADA_ID, ATLAS_ID].toSorted());
+  });
+
+  test("an admin turns it on for new agents, and leaving the switch untouched keeps an existing default", async () => {
+    const { state } = await start();
+    await press(inDialog(), "Ativar para novos agentes", "switch");
+    await press(inDialog(), "Importar na biblioteca");
+    expect(calls(state, "marketplace.importSkill")[0]?.[2]).toEqual({
+      agentIds: [],
+      defaultForNewAgents: true,
+      locale: "pt-BR",
+    });
+
+    // Re-open: switch reflects `defaultForNewAgents: true`, and sending to a bot without touching it omits `defaultForNewAgents`.
+    await press(inCard("Calendário editorial"), /Enviar para/);
+    expect(inDialog().getByRole("switch", { name: "Ativar para novos agentes" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    await press(inDialog(), "Atlas", "checkbox");
+    await press(inDialog(), "Enviar para 1 bot");
+    expect(calls(state, "marketplace.importSkill")[1]?.[2]).toEqual({
+      agentIds: [ATLAS_ID],
+      locale: "pt-BR",
+    });
+  });
+
+  test("with no bots it still goes to the library", async () => {
+    await start({ state: seedState({ agents: [] }) });
+    expect(inDialog().getByText("Você ainda não tem bots para receber.")).toBeTruthy();
+    expect(inDialog().getByRole("button", { name: "Importar na biblioteca" })).toBeTruthy();
+  });
+
+  test("the details show its text, lead to a bot that brings it and to the bots to pick", async () => {
+    await open();
+    await press(inCard("Calendário editorial"), "Ver detalhes de Calendário editorial");
+    expect(inDialog().getByText("Entregue com exemplos.")).toBeTruthy();
+    await press(inDialog(), "Escolher bots e enviar");
+    expect(screen().getByRole("dialog", { name: "Enviar Calendário editorial" })).toBeTruthy();
+    await press(inDialog(), "Cancelar");
+    await press(inCard("Calendário editorial"), "Ver detalhes de Calendário editorial");
+    await press(inDialog(), "Maia");
+    expect(inDialog().getByRole("button", { name: "Importar bot completo" })).toBeTruthy();
+  });
+});
+
+describe("publishing", () => {
+  test("a bot becomes a listing, and deleting it asks first and sends the bare uuid", async () => {
+    const { state, fake } = await open();
+    await press(screen(), "Publicar");
+    await choose("Bot", /Ada/);
+    expect((inDialog().getByLabelText("Nome") as HTMLInputElement).value).toBe("Ada");
+    await type(inDialog(), "Nome", "Ada Pública");
+    await type(inDialog(), "Tags", "código, revisão");
+    await press(inDialog(), "Público na instância", "radio");
+    await press(inDialog(), "Publicar");
+    expect(calls(state, "marketplace.publishBot")).toEqual([
+      [
+        ORG_ID,
+        {
+          agentId: ADA_ID,
+          name: "Ada Pública",
+          summary: "Dev",
+          description: "",
+          category: "productivity",
+          tags: ["código", "revisão"],
+          visibility: "public",
+        },
+      ],
+    ]);
+    expect(inCard("Ada Pública").getByText("Comunidade")).toBeTruthy();
+    await press(screen(), "Publicados");
+    noCard("Maia");
+    await press(inCard("Ada Pública"), "Ver detalhes de Ada Pública");
+    await press(inDialog(), "Excluir publicação");
+    expect(calls(state, "marketplace.deleteListing")).toEqual([]);
+    const uuid = fake.bots.find((b) => b.name === "Ada Pública")?.id.replace("listing-", "");
+    const ask = screen().getByRole("dialog", { name: "Excluir esta publicação?" });
+    await press(within(ask), "Excluir");
+    expect(calls(state, "marketplace.deleteListing")).toEqual([[ORG_ID, uuid]]);
+    expect(screen().queryByRole("dialog")).toBeNull();
+    noCard("Ada Pública");
+    // The last listing took its filter with it.
+    card("Maia");
+  });
+
+  test("a team skill becomes a listing, and can be deleted", async () => {
+    const { state } = await open();
+    await press(screen(), "Publicar");
+    await openTab(/Publicar skill/);
+    await choose("Skill", "Atendimento");
+    await press(inDialog(), "Publicar");
+    const [args] = calls(state, "marketplace.publishSkill");
+    expect(args?.[1]).toMatchObject({ name: "Atendimento", visibility: "org", category: "productivity" });
+    expect(inCard("Atendimento").getByText("Workspace")).toBeTruthy();
+    await press(inCard("Atendimento"), "Ver detalhes de Atendimento");
+    await press(inDialog(), "Excluir publicação");
+    await press(within(screen().getByRole("dialog", { name: "Excluir esta publicação?" })), "Excluir");
+    expect(calls(state, "marketplace.deleteListing")).toHaveLength(1);
+    noCard("Atendimento");
+  });
+
+  test("the Doug, the Doug team's bots and hidden-detail bots aren't offered, while shared bots without manage_agents are, and the preview shows what goes out", async () => {
+    const state = seedState();
+    if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
+    state.agents.push(
+      { ...(state.agents[0] as Agent), id: crypto.randomUUID(), name: "Doug", handle: "doug", builtin: "right_hand" },
+      { ...(state.agents[0] as Agent), id: crypto.randomUUID(), name: "Casa", handle: "casa", houseInstructions: true },
+      {
+        ...(state.agents[0] as Agent),
+        id: crypto.randomUUID(),
+        name: "Privado",
+        handle: "privado",
+        ownerUserId: "u-other-owner",
+        audience: { mode: "owner", userIds: [] },
+        seesDetails: false,
+      },
+      {
+        ...(state.agents[0] as Agent),
+        id: crypto.randomUUID(),
+        name: "Compartilhado",
+        handle: "compartilhado",
+        canManage: false,
+        seesDetails: true,
+      },
+    );
+    const { api } = await open({
+      state,
+      set: (fake) => {
+        fake.botPreviews = {
+          [ADA_ID]: {
+            knowledge: [{ kind: "lesson", title: "Checklist", content: "Sempre rodar os testes." }],
+            skills: [
+              {
+                slug: "revisao-de-pr",
+                name: "revisao-de-pr",
+                description: "Revisa PRs",
+                body: "# PR checklist body",
+              },
+            ],
+            skippedPrivateMemories: 2,
+            skippedSecretItems: 0,
+            skippedSkills: 1,
+          },
+        };
+      },
+    });
+    await press(screen(), "Publicar");
+    fireEvent.click(inDialog().getByLabelText("Bot"));
+    await settle(4);
+    expect(screen().getByRole("option", { name: /Ada/ })).toBeTruthy();
+    expect(screen().getByRole("option", { name: /Compartilhado/ })).toBeTruthy();
+    expect(screen().queryByRole("option", { name: /Doug|Casa|Privado/ })).toBeNull();
+    const adaOpt = screen().getByRole("option", { name: /Ada/ });
+    fireEvent.mouseDown(adaOpt);
+    fireEvent.click(adaOpt);
+    await settle(6);
+    expect(inDialog().getByText("O que vai ser publicado")).toBeTruthy();
+    expect(inDialog().getByText("Checklist: Sempre rodar os testes.")).toBeTruthy();
+    expect(inDialog().getByText("revisao-de-pr")).toBeTruthy();
+    expect(inDialog().getByText("PR checklist body")).toBeTruthy();
+    expect(inDialog().getByText(/Ficaram de fora automaticamente/)).toBeTruthy();
+    expect((inDialog().getByRole("button", { name: "Publicar" }) as HTMLButtonElement).disabled).toBe(false);
+
+    // When preview fails to load, the error shows and Publish stays blocked.
+    api.marketplace.previewBotPublish = async () => {
+      throw new ApiError(500, "internal", "boom");
+    };
+    await choose("Bot", /Atlas/);
+    await settle(6);
+    expect(inDialog().getByRole("alert")).toBeTruthy();
+    expect((inDialog().getByRole("button", { name: "Publicar" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test("a secret in the text is said in the dialog, nothing is published", async () => {
+    const { fake } = await open();
+    await press(screen(), "Publicar");
+    await choose("Bot", /Ada/);
+    fake.failNext = new ApiError(400, "marketplace.contains_secret", "secret");
+    await press(inDialog(), "Publicar");
+    expect(inDialog().getByRole("alert").textContent).toContain("senha ou chave");
+    expect(document.querySelectorAll(".ac-toast--error")).toHaveLength(0);
+  });
+
+  test("from Bot Settings as any member, publishes a bot as a public template and hides protected/hidden workspaces", async () => {
+    const state = seedState();
+    if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
+    const ada = state.agents.find((a) => a.id === ADA_ID);
+    if (ada) Object.assign(ada, { canManage: false, canEdit: false, seesDetails: true });
+    const api = createFakeApi(state);
+    const { router } = await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api });
+    await settle(8);
+    expect(screen().getByText("Template do Marketplace")).toBeTruthy();
+    await press(screen(), "Publicar no Marketplace");
+    await settle(4);
+    // Locked source: neither kind tabs nor Bot search selector appear, while live preview is ready.
+    expect(inDialog().queryByRole("tab", { name: /Publicar skill/ })).toBeNull();
+    expect(inDialog().getByText("O que vai ser publicado")).toBeTruthy();
+    await press(inDialog(), "Público na instância", "radio");
+    await press(inDialog(), "Publicar");
+    expect(calls(state, "marketplace.publishBot")).toEqual([
+      [
+        ORG_ID,
+        {
+          agentId: ADA_ID,
+          name: "Ada",
+          summary: "Dev",
+          description: "",
+          category: "productivity",
+          tags: [],
+          visibility: "public",
+        },
+      ],
+    ]);
+    const toast = document.querySelector(".ac-toast--success") as HTMLElement;
+    await press(within(toast), "Abrir Marketplace");
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/marketplace`);
+
+    // Hidden when Marketplace is turned off in workspace settings or on house/right-hand agents.
+    cleanup();
+    const hiddenState = seedState();
+    if (hiddenState.me?.organizations[0]) hiddenState.me.organizations[0].hiddenTools = ["marketplace"];
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api: createFakeApi(hiddenState) });
+    await settle(8);
+    expect(screen().queryByText("Template do Marketplace")).toBeNull();
+  });
+
+  test("from LabProfile Regras row, any member with details opens locked publish dialog", async () => {
+    const state = withChatPrefs(seedState(), {});
+    if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
+    const ada = state.agents.find((a) => a.id === ADA_ID);
+    if (ada) Object.assign(ada, { canManage: false, seesDetails: true });
+    const api = createFakeApi(state);
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api });
+    await settle(8);
+    const rules = screen().getByRole("region", { name: "Regras" });
+    await press(within(rules), /Publicar no Marketplace/);
+    expect(inDialog().getByText("O que vai ser publicado")).toBeTruthy();
+    expect(inDialog().queryByRole("tab", { name: /Publicar skill/ })).toBeNull();
+  });
+
+  test("from Agent Front menu and Skill details, any member can publish a team or personal skill as public template", async () => {
+    const state = seedState();
+    if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
+    const ada = state.agents.find((a) => a.id === ADA_ID);
+    if (ada) Object.assign(ada, { canManage: false, seesDetails: true });
+    const api = createFakeApi(state);
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api });
+    await settle(8);
+    const moreTrigger = screen().getAllByRole("button", { name: "Mais ações" })[0] as HTMLElement;
+    fireEvent.pointerDown(moreTrigger, { button: 0, ctrlKey: false });
+    await settle(4);
+    await press(within(screen().getByRole("menu")), "Publicar no Marketplace", "menuitem");
+    await press(inDialog(), "Público na instância", "radio");
+    await press(inDialog(), "Publicar");
+    expect(calls(state, "marketplace.publishBot")).toHaveLength(1);
+
+    cleanup();
+    const skillState = seedState();
+    if (skillState.me?.organizations[0]) skillState.me.organizations[0].role = "member";
+    const skillApi = createFakeApi(skillState);
+    await renderApp(`/org/${ORG_ID}/settings/skills`, { api: skillApi });
+    await settle(8);
+    fireEvent.click(screen().getByRole("radio", { name: /Equipe/ }));
+    await settle(4);
+    await press(screen(), "Atendimento");
+    const sheet = screen().getByRole("dialog", { name: "Atendimento" });
+    await press(within(sheet), "Publicar no Marketplace");
+    const publishDialog = () => within(screen().getByRole("dialog", { name: "Publicar no Marketplace" }));
+    await press(publishDialog(), "Público na instância", "radio");
+    await press(publishDialog(), "Publicar");
+    expect(calls(skillState, "marketplace.publishSkill")).toHaveLength(1);
+    expect(calls(skillState, "marketplace.publishSkill")[0]?.[1]).toMatchObject({
+      name: "Atendimento",
+      visibility: "public",
+    });
+  });
+});
+
+describe("permissions", () => {
+  test("who may not create agents nor manage them reads, and sends a skill as their own", async () => {
+    await open({
+      set: (fake) => {
+        fake.permissions = { canImportBots: false, canInstallTeamSkills: false, canPublish: false };
+      },
+    });
+    expect(screen().queryByRole("button", { name: "Publicar" })).toBeNull();
+    expect(screen().queryByRole("button", { name: /Importar bot/ })).toBeNull();
+    await press(inCard("Maia"), "Ver detalhes de Maia");
+    expect((inDialog().getByRole("button", { name: "Importar bot completo" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect(inDialog().queryByLabelText("Nome")).toBeNull();
+    fireEvent.click(inDialog().getAllByRole("button", { name: "Fechar" })[0] as HTMLElement);
+    await settle(4);
+    await press(inCard("Calendário editorial"), /Enviar para/);
+    expect(inDialog().getByText(/skill pessoal/)).toBeTruthy();
+    expect(inDialog().queryByRole("switch")).toBeNull();
+  });
+});
+
+describe("worst-case data", () => {
+  test("very long names, many tags and many bots still show whole and stay searchable", async () => {
+    const long =
+      "Assistente especializadíssima em relacionamento, atendimento e acompanhamento de clientes internacionais";
+    const state = seedState();
+    for (let i = 0; i < 60; i++)
+      state.agents.push({
+        ...(state.agents[0] as Agent),
+        id: crypto.randomUUID(),
+        name: `${i} ${long}`,
+        handle: `bot-muito-longo-${i}`,
+        role: long,
+      });
+    await open({
+      state,
+      set: (fake) => {
+        const [bot] = fake.bots;
+        const [skill] = fake.skills;
+        if (bot) Object.assign(bot, { name: long, role: long, summary: `${long} `.repeat(6), source: "listing" });
+        if (bot) bot.tags = Array.from({ length: 10 }, (_, i) => `etiqueta-comprida-${i}`);
+        if (skill) Object.assign(skill, { name: long, description: `${long} `.repeat(6) });
+      },
+    });
+    expect(screen().getAllByText(long).length).toBeGreaterThan(1);
+    await press(within(screen().getAllByRole("article", { name: long })[1] as HTMLElement), /Enviar/);
+    expect(inDialog().getAllByRole("checkbox")).toHaveLength(62);
+    await type(inDialog(), "Buscar bots", "bot-muito-longo-59");
+    expect(inDialog().getAllByRole("checkbox")).toHaveLength(1);
+    await type(inDialog(), "Buscar bots", "zzzz");
+    expect(inDialog().getByText("Nenhum bot encontrado.")).toBeTruthy();
+    expect((inDialog().getByRole("button", { name: "Selecionar encontrados" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  test("a bot with nothing inside says so", async () => {
+    await open({
+      set: (fake) => {
+        const [bot] = fake.bots;
+        if (bot) Object.assign(bot, { instructions: "", knowledge: [], skills: [], tags: [] });
+      },
+    });
+    await press(inCard("Maia"), "Ver detalhes de Maia");
+    expect(inDialog().getByText("Sem instruções.")).toBeTruthy();
+    await openTab(/Conhecimento/);
+    expect(inDialog().getByText("Este bot não traz conhecimento.")).toBeTruthy();
+    await openTab(/Skills/);
+    expect(inDialog().getByText("Este bot não traz skills.")).toBeTruthy();
+  });
+});

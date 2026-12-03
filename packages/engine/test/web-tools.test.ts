@@ -2,18 +2,26 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import {
   AGENT_CONDUCT_POLICY,
   askVerdict,
+  BUILTIN_TOOLS,
+  checkOutboundUrl,
   createWebToolSource,
   type Judge,
   type JudgeRequest,
   parseDuckDuckGoHtml,
   presentTools,
+  recordRead,
   resetAnswerIds,
+  rightHandTools,
   securityAndDataBlock,
   type ToolContext,
   type ToolDefinition,
   toolPolicy,
   turnMeans,
+  WEB_CRAWL_TOOL,
+  WEB_MAP_TOOL,
+  widgetUpFront,
 } from "../src";
+import { readsOutside } from "../src/context/learn";
 import {
   advance,
   CONTINUE,
@@ -23,6 +31,7 @@ import {
   decideTurnEnd,
   type TurnEnd,
 } from "../src/continuation";
+import { toolDetail } from "../src/tool-detail";
 
 // ADR 0109: web reading for every agent, the general means, and the controller's `untried` verdict.
 
@@ -282,6 +291,404 @@ describe("web_fetch", () => {
     const routine = { kind: "routine", personId: null, brief: null } as const;
     for (const name of ["web_search", "web_fetch"])
       expect(toolPolicy(routine, { name, scope: "" }).action).toBe("allow");
+  });
+});
+
+describe("Firecrawl Local (doug-0113)", () => {
+  const LOCAL = "http://127.0.0.1:4567";
+  const CLOUD = "https://api.firecrawl.dev";
+  type Asked = { method: string; url: string; body: Record<string, unknown>; auth: string | null };
+
+  /** The tools with a fake of each Firecrawl and of the web: `routes` by "METHOD address", the longest match first. */
+  function local(
+    routes: Record<string, (asked: Asked) => Response | Promise<Response>>,
+    extra: Parameters<typeof createWebToolSource>[0] = {},
+  ) {
+    const asked: Asked[] = [];
+    const usage: { model: string; costNanoUsd: number }[] = [];
+    const source = createWebToolSource({
+      firecrawlLocal: { url: LOCAL },
+      fetch: async (url, init) => {
+        const call = {
+          method: init?.method ?? "GET",
+          url,
+          body: init?.body ? JSON.parse(String(init.body)) : {},
+          auth: new Headers(init?.headers).get("authorization"),
+        };
+        asked.push(call);
+        const hit = Object.entries(routes)
+          .sort(([a], [b]) => b.length - a.length)
+          .find(([route]) => `${call.method} ${url}`.startsWith(route));
+        if (!hit) throw new Error("connection refused");
+        return hit[1](call);
+      },
+      resolveHost: async (host) => (host.endsWith(".internal.example") ? ["10.0.0.7"] : ["93.184.216.34"]),
+      usage: { recordExternalUsage: async (u) => void usage.push({ model: u.model, costNanoUsd: u.costNanoUsd }) },
+      ...extra,
+    });
+    const run = async (name: string, input: Record<string, unknown>, over: Partial<ToolContext> = {}) => {
+      const tool = (await source.tools(ctx)).find((t) => t.name === name);
+      if (!tool) throw new Error(name);
+      return tool.execute(input, { ...ctx, ...over });
+    };
+    return { asked, usage, run, source, at: () => asked.map((a) => `${a.method} ${a.url}`) };
+  }
+  const scraped = (markdown: string, status = 200, url = "https://site.example.com/a", title = "A") => ({
+    markdown,
+    metadata: { statusCode: status, url, title },
+  });
+  const ok = (data: unknown) => () => Response.json({ success: true, data });
+
+  describe("web_fetch", () => {
+    test("Local first, at no cost, and nothing else is asked", async () => {
+      const w = local({ [`POST ${LOCAL}/v2/scrape`]: ok(scraped("# Olá")) }, { firecrawl: { key: "fc-key" } });
+      const out = await w.run("web_fetch", { url: "http://site.example.com/a" });
+      expect(out).toEqual({
+        content: "Page: https://site.example.com/a\n# Olá",
+        data: { url: "https://site.example.com/a", status: 200, via: "firecrawl-local" },
+      });
+      expect(w.at()).toEqual([`POST ${LOCAL}/v2/scrape`]);
+      expect(w.asked[0]?.body).toEqual({
+        url: "https://site.example.com/a",
+        formats: ["markdown"],
+        onlyMainContent: true,
+        timeout: 40_000,
+      });
+      // The hosted service's key never goes to the local one.
+      expect(w.asked[0]?.auth).toBeNull();
+      expect(w.usage).toEqual([{ model: "firecrawl-local", costNanoUsd: 0 }]);
+    });
+
+    test("a private or internal address reaches no Firecrawl, Local or hosted", async () => {
+      const w = local({}, { firecrawl: { key: "fc-key" } });
+      for (const url of [
+        "https://127.0.0.1/",
+        "https://10.1.2.3/x",
+        "https://169.254.169.254/latest/meta-data",
+        "https://localhost:3000/",
+        "https://db.internal/",
+        "https://x.internal.example/",
+        "file:///etc/passwd",
+        "https://user:pw@site.example.com/",
+      ]) {
+        for (const tool of ["web_fetch", "web_map", "web_crawl"]) {
+          const out = await w.run(tool, { url });
+          expect([tool, url, out.isError]).toEqual([tool, url, true]);
+        }
+      }
+      expect(w.asked).toEqual([]);
+      expect(w.usage).toEqual([]);
+    });
+
+    test("an internal server the admin allowed is read by this server alone", async () => {
+      process.env.MCP_PRIVATE_SERVERS = "https://tools.internal.example";
+      try {
+        const w = local({ "GET https://tools.internal.example/": () => new Response("inside") });
+        expect((await w.run("web_fetch", { url: "https://tools.internal.example/x" })).content).toContain("inside");
+        expect((await w.run("web_map", { url: "https://tools.internal.example/x" })).isError).toBe(true);
+        expect(w.at()).toEqual(["GET https://tools.internal.example/x"]);
+      } finally {
+        delete process.env.MCP_PRIVATE_SERVERS;
+      }
+    });
+
+    test("blocked for Local: the hosted one, with its key and its price; then this server's own GET", async () => {
+      const routes = {
+        [`POST ${LOCAL}/v2/scrape`]: ok(scraped("Access denied", 403)),
+        [`POST ${CLOUD}/v2/scrape`]: ok(scraped("# Preço")),
+      };
+      const w = local(routes, { firecrawl: { key: "fc-key" } });
+      const out = await w.run("web_fetch", { url: "https://site.example.com/a" });
+      expect(out.data).toMatchObject({ via: "firecrawl" });
+      expect(w.at()).toEqual([`POST ${LOCAL}/v2/scrape`, `POST ${CLOUD}/v2/scrape`]);
+      expect(w.asked[1]?.auth).toBe("Bearer fc-key");
+      expect(w.usage).toEqual([{ model: "firecrawl", costNanoUsd: 1_000_000 }]);
+
+      const none = local({
+        ...routes,
+        [`POST ${CLOUD}/v2/scrape`]: () => new Response("", { status: 500 }),
+        "GET https://site.example.com/a": () => new Response("plain text"),
+      });
+      expect((await none.run("web_fetch", { url: "https://site.example.com/a" })).content).toContain("plain text");
+      expect(none.usage).toEqual([{ model: "fetch", costNanoUsd: 0 }]);
+    });
+
+    test("Local down: the plain GET; nothing reads it: the error says what was tried", async () => {
+      const w = local({ "GET https://site.example.com/a": () => new Response("plain text") });
+      const out = await w.run("web_fetch", { url: "https://site.example.com/a" });
+      expect(out.isError).toBeUndefined();
+      expect(out.content).toContain("plain text");
+      expect(out.data?.via).toBeUndefined();
+
+      const down = local({ "GET https://site.example.com/a": () => new Response("no", { status: 403 }) });
+      const failed = await down.run("web_fetch", { url: "https://site.example.com/a" });
+      expect(failed.isError).toBe(true);
+      expect(failed.content).toContain("answered 403");
+      expect(failed.content).toContain("Firecrawl Local: Firecrawl didn't answer: connection refused");
+    });
+
+    test("a workspace whose pages leave another way reads that way first, Local when that can't", async () => {
+      const lent = async (url: string) =>
+        url.endsWith("/a") ? new Response("palavra ".repeat(60)) : new Response("no", { status: 403 });
+      const w = local({ [`POST ${LOCAL}/v2/scrape`]: ok(scraped("# Local")) }, { lent: async () => lent });
+      expect((await w.run("web_fetch", { url: "https://site.example.com/a" })).content).toContain("palavra");
+      expect(w.asked).toEqual([]);
+      const blocked = await w.run("web_fetch", { url: "https://site.example.com/b" });
+      expect(blocked.data).toMatchObject({ via: "firecrawl-local" });
+    });
+  });
+
+  describe("web_map", () => {
+    test("addresses as texts or with a title, once each, up to the limit, at no cost", async () => {
+      const w = local({
+        [`POST ${LOCAL}/v2/map`]: () =>
+          Response.json({
+            success: true,
+            links: [
+              "https://docs.example.com/a",
+              { url: "https://docs.example.com/b", title: "B\n  page", description: "about b" },
+              "https://docs.example.com/a",
+              "javascript:alert(1)",
+              "/c",
+              42,
+              "https://docs.example.com/d",
+            ],
+          }),
+      });
+      const out = await w.run("web_map", { url: "https://docs.example.com", limit: 3 });
+      expect(out.content).toBe(
+        "Addresses on https://docs.example.com (3):\n- https://docs.example.com/a\n- https://docs.example.com/b (B page)\n- https://docs.example.com/c",
+      );
+      expect(out.data).toEqual({ url: "https://docs.example.com", count: 3, via: "firecrawl-local" });
+      expect(w.asked[0]?.body).toEqual({ url: "https://docs.example.com", limit: 3 });
+      expect(w.usage).toEqual([{ model: "firecrawl-local", costNanoUsd: 0 }]);
+    });
+
+    test("`search` keeps the addresses with it; `data.links` is read too; the limits hold", async () => {
+      const links = Array.from({ length: 150 }, (_, i) => `https://docs.example.com/${i % 2 ? "api" : "guide"}/${i}`);
+      const w = local({ [`POST ${LOCAL}/v2/map`]: ok({ links }) });
+      const out = await w.run("web_map", { url: "https://docs.example.com", search: "API" });
+      expect(out.data).toMatchObject({ count: 40 });
+      expect(out.content).not.toContain("guide");
+      expect(w.asked[0]?.body).toEqual({ url: "https://docs.example.com", limit: 40, search: "API" });
+      expect((await w.run("web_map", { url: "https://docs.example.com", limit: 5000 })).data).toMatchObject({
+        count: 100,
+      });
+      // A search with no match is an answer, and never costs a hosted map.
+      const none = await w.run("web_map", { url: "https://docs.example.com", search: "zebra" });
+      expect(none.isError).toBeUndefined();
+      expect(none.content).toContain('No addresses with "zebra"');
+    });
+
+    test("Local down, or a site it lists nothing of: the hosted one; neither: the error", async () => {
+      const hosted = {
+        [`POST ${CLOUD}/v2/map`]: () => Response.json({ success: true, links: ["https://a.example/x"] }),
+      };
+      const down = local(hosted, { firecrawl: { key: "k" } });
+      expect((await down.run("web_map", { url: "https://a.example" })).data).toMatchObject({ via: "firecrawl" });
+      expect(down.usage).toEqual([{ model: "firecrawl", costNanoUsd: 1_000_000 }]);
+      const empty = local(
+        { ...hosted, [`POST ${LOCAL}/v2/map`]: () => Response.json({ success: true, links: [] }) },
+        { firecrawl: { key: "k" } },
+      );
+      expect((await empty.run("web_map", { url: "https://a.example" })).data).toMatchObject({ via: "firecrawl" });
+      const out = await local({}).run("web_map", { url: "https://a.example" });
+      expect(out.isError).toBe(true);
+      expect(out.content).toContain("web_fetch");
+    });
+  });
+
+  describe("web_crawl", () => {
+    const START = `POST ${LOCAL}/v2/crawl`;
+    const JOB = `${LOCAL}/v2/crawl/job-1`;
+    const started = () => Response.json({ success: true, id: "job-1" });
+    const status = (s: string, data: unknown[]) => Response.json({ success: true, status: s, data });
+
+    test("starts the job, asks until it ends, gives each page with its heading", async () => {
+      let polls = 0;
+      const w = local({
+        [START]: started,
+        [`GET ${JOB}`]: () =>
+          ++polls < 2
+            ? status("scraping", [scraped("um")])
+            : status("completed", [
+                scraped("# Um", 200, "https://docs.example.com/um", "Página um"),
+                scraped("# Dois", 200, "https://docs.example.com/dois", ""),
+                scraped("sumiu", 404, "https://docs.example.com/tres"),
+              ]),
+      });
+      const out = await w.run("web_crawl", {
+        url: "https://docs.example.com/",
+        limit: 99,
+        max_depth: 9,
+        include_paths: ["^/docs/.*"],
+        exclude_paths: [" ", "^/blog"],
+      });
+      expect(w.asked[0]?.body).toEqual({
+        url: "https://docs.example.com/",
+        limit: 15,
+        maxDiscoveryDepth: 3,
+        includePaths: ["^/docs/.*"],
+        excludePaths: ["^/blog"],
+        scrapeOptions: { formats: ["markdown"], onlyMainContent: true },
+      });
+      expect(out.content).toBe(
+        "Pages read from https://docs.example.com/ (2):\n\n## Página um\nPage: https://docs.example.com/um\n\n# Um\n\n## https://docs.example.com/dois\nPage: https://docs.example.com/dois\n\n# Dois",
+      );
+      expect(out.data).toEqual({ url: "https://docs.example.com/", pages: 2, via: "firecrawl-local" });
+      expect(w.usage).toEqual([{ model: "firecrawl-local", costNanoUsd: 0 }]);
+      expect(w.at().filter((a) => a.startsWith("DELETE"))).toEqual([]);
+    });
+
+    test("a page that ended at an internal address is left out", async () => {
+      const w = local({
+        [START]: started,
+        [`GET ${JOB}`]: () =>
+          status("completed", [
+            scraped("secret", 200, "https://x.internal.example/admin"),
+            scraped("secret", 200, "http://169.254.169.254/latest"),
+            { markdown: "no address" },
+            scraped("public", 200, "http://docs.example.com/p"),
+          ]),
+      });
+      const out = await w.run("web_crawl", { url: "https://docs.example.com/" });
+      expect(out.data).toMatchObject({ pages: 1 });
+      expect(out.content).toContain("public");
+      expect(out.content).not.toContain("secret");
+      expect(out.content).not.toContain("no address");
+    });
+
+    test("at most 30,000 characters, every page with its share", async () => {
+      const w = local({
+        [START]: started,
+        [`GET ${JOB}`]: () =>
+          status("completed", [
+            scraped("a".repeat(100_000), 200, "https://docs.example.com/1", "One"),
+            scraped("short", 200, "https://docs.example.com/2", "Two"),
+            scraped("c".repeat(100_000), 200, "https://docs.example.com/3", "Three"),
+          ]),
+      });
+      const { content } = await w.run("web_crawl", { url: "https://docs.example.com/" });
+      expect(content.length).toBeLessThanOrEqual(30_000);
+      expect(content.length).toBeGreaterThan(29_000);
+      for (const heading of ["## One", "## Two", "## Three", "short"]) expect(content).toContain(heading);
+    });
+
+    test("a run stopped halfway cancels the job and asks nobody else", async () => {
+      const stop = new AbortController();
+      const w = local(
+        {
+          [START]: started,
+          [`GET ${JOB}`]: () => {
+            setTimeout(() => stop.abort(), 20);
+            return status("scraping", [scraped("um")]);
+          },
+          [`DELETE ${JOB}`]: () => Response.json({ success: true }),
+        },
+        { firecrawl: { key: "k" } },
+      );
+      const began = Date.now();
+      const out = await w.run("web_crawl", { url: "https://docs.example.com/" }, { signal: stop.signal });
+      expect(out.isError).toBe(true);
+      expect(out.content).toContain("stopped");
+      expect(Date.now() - began).toBeLessThan(400);
+      expect(w.at()).toEqual([START, `GET ${JOB}`, `DELETE ${JOB}`]);
+    });
+
+    test("out of time: the pages so far, said as not all, and the job cancelled", async () => {
+      const w = local(
+        {
+          [START]: started,
+          [`GET ${JOB}`]: () => status("scraping", [scraped("um")]),
+          [`DELETE ${JOB}`]: () => new Response("", { status: 500 }),
+        },
+        { crawlMaxMs: 60, firecrawl: { key: "k" } },
+      );
+      const out = await w.run("web_crawl", { url: "https://docs.example.com/" });
+      expect(out.isError).toBeUndefined();
+      expect(out.data).toMatchObject({ pages: 1, partial: true, via: "firecrawl-local" });
+      expect(out.content).toContain("not all of them");
+      expect(w.at().at(-1)).toBe(`DELETE ${JOB}`);
+    });
+
+    test("Local down, or failed with no page: the hosted one, at a credit a page", async () => {
+      const hosted = {
+        [`POST ${CLOUD}/v2/crawl`]: () => Response.json({ success: true, id: "c/1" }),
+        [`GET ${CLOUD}/v2/crawl/c%2F1`]: () =>
+          Response.json({ success: true, status: "completed", creditsUsed: 2, data: [scraped("x"), scraped("y")] }),
+      };
+      const down = local(hosted, { firecrawl: { key: "k" } });
+      expect((await down.run("web_crawl", { url: "https://docs.example.com/" })).data).toMatchObject({
+        pages: 2,
+        via: "firecrawl",
+      });
+      expect(down.usage).toEqual([{ model: "firecrawl", costNanoUsd: 2_000_000 }]);
+      const failed = local(
+        { ...hosted, [START]: started, [`GET ${JOB}`]: () => status("failed", []) },
+        { firecrawl: { key: "k" } },
+      );
+      expect((await failed.run("web_crawl", { url: "https://docs.example.com/" })).data).toMatchObject({
+        via: "firecrawl",
+      });
+      const none = await local({}).run("web_crawl", { url: "https://docs.example.com/" });
+      expect(none.isError).toBe(true);
+      expect(none.content).toContain("Firecrawl didn't answer");
+    });
+  });
+
+  test("offered only with a Firecrawl, named for the one it uses, allowed to every run, shown by site alone", async () => {
+    const names = async (deps: Parameters<typeof createWebToolSource>[0]) =>
+      (await createWebToolSource(deps).tools(ctx)).map((t) => t.name);
+    expect(await names({})).toEqual(["web_search", "web_fetch", "image_search"]);
+    const all = ["web_search", "web_fetch", "web_map", "web_crawl", "image_search"];
+    expect(await names({ firecrawlLocal: { url: LOCAL } })).toEqual(all);
+    expect(await names({ firecrawl: { key: "k" } })).toEqual(all);
+    const described = async (deps: Parameters<typeof createWebToolSource>[0]) =>
+      (await createWebToolSource(deps).tools(ctx)).filter((t) => t.description.includes("Firecrawl Local"));
+    expect((await described({ firecrawlLocal: { url: LOCAL } })).map((t) => t.name)).toEqual([
+      "web_fetch",
+      "web_map",
+      "web_crawl",
+    ]);
+    expect(await described({ firecrawl: { key: "k" } })).toEqual([]);
+
+    const routine = { kind: "routine", personId: null, brief: null } as const;
+    for (const name of [WEB_MAP_TOOL, WEB_CRAWL_TOOL]) {
+      expect(BUILTIN_TOOLS[""]).toContain(name);
+      expect(toolPolicy(routine, { name, scope: "" }).action).toBe("allow");
+      expect(widgetUpFront({ name, scope: "" })).toBe(true);
+      expect(readsOutside({ name } as Parameters<typeof readsOutside>[0])).toBe(true);
+      expect(toolDetail(name, { url: "https://u:p@Docs.example.com/guide/?token=s3cret#x" })).toBe(
+        "docs.example.com/guide",
+      );
+    }
+    expect(toolDetail("web_fetch", { url: "https://docs.example.com/a?token=s3cret" })).toBe("docs.example.com/a");
+  });
+
+  test("what agents and the Doug read: it is built in, at no credits", () => {
+    const [means] = turnMeans(new Set(["web_search", "web_fetch", "web_map", "web_crawl"]));
+    expect(means).toContain("powered natively by Firecrawl Local");
+    for (const name of ["web_search", "web_fetch", "web_map", "web_crawl"]) expect(means).toContain(`\`${name}\``);
+    // One taken away is not named.
+    expect(turnMeans(new Set(["web_fetch", "web_map"])).join()).not.toContain("web_crawl");
+    for (const computer of ["none", "seat", "shared", "oneUser"] as const)
+      expect(rightHandTools(computer)).toContain("it is already active and ready to use right now");
+  });
+
+  test("what a crawl read is the public web's, not private text: its addresses may be opened", async () => {
+    const runId = crypto.randomUUID();
+    const secret = "the-quarterly-forecast-for-the-northern-region";
+    recordRead(runId, "web_crawl", `Page: https://docs.example.com/a\n\n${secret}`);
+    const db = { select: () => ({ from: () => ({ where: () => ({ orderBy: async () => [] }) }) }) };
+    const run = {
+      ...ctx,
+      db,
+      runId,
+      channelId: "c",
+      threadRootId: "t",
+      triggerMessageId: "m",
+    } as unknown as ToolContext;
+    expect(await checkOutboundUrl(run, `https://search.example.com/?q=${secret}`)).toBeNull();
   });
 });
 

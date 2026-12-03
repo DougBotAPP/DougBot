@@ -15395,6 +15395,11 @@
         "2": "Cerca, leggi, esporta, carica e modifica file di Google Drive",
         "3": "Leggi, prepara bozze, organizza e rispondi in Gmail quando incluso e abilitato per agente",
         "ask": "Invitare esterni, eliminare eventi, condividere file su Drive e inviare email chiede approvazione"
+      },
+      "firecrawl_local": {
+        "1": "Leggere qualsiasi pagina web in Markdown pulito, incluse pagine JavaScript, PDF e file Office",
+        "2": "Mappare tutti gli URL di un sito per trovare ciò che conta",
+        "3": "Scansionare automaticamente documentazione e siti multipagina"
       }
     },
     "connectedList": "Collegati",
@@ -15578,7 +15583,17 @@
       "threads": "Post e risposte sul tuo account Threads.",
       "tiktok": "Il tuo profilo e i tuoi video TikTok, e video inviati alle bozze."
     },
-    "needsApp": "Questo server non ha ancora un'app {{name}}: chi lo gestisce ne registra una su {{name}} e imposta le sue variabili (docs/social-apps-checklist.md)."
+    "needsApp": "Questo server non ha ancora un'app {{name}}: chi lo gestisce ne registra una su {{name}} e imposta le sue variabili (docs/social-apps-checklist.md).",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Legge pagine in Markdown, mappa URL e scansiona siti nativamente senza crediti.",
+      "chip": "Integrato · Gratis",
+      "activePill": "Attivo nativamente · 0 crediti",
+      "tileAria": "{{name}}, integrato e gratis",
+      "detailCan": "Cosa è incluso nativamente",
+      "detail": "Già attivo nativamente in DougBot con 0 crediti e senza chiave API. Lettura pulita in Markdown (`web_fetch`), mappatura degli URL (`web_map`), scansione di documentazione multipagina (`web_crawl`), rendering JavaScript e lettura locale di PDF e Office.",
+      "tip": "Incolla un link in chat o chiedi a Doug di leggere, mappare o scansionare un sito. Nessuna installazione richiesta."
+    }
   },
   "toolNames": {
     "order": "head-first",
@@ -16483,7 +16498,9 @@
       "list_videos": "Elencare i video",
       "get_creator_info": "Vedere le opzioni di pubblicazione",
       "get_post_status": "Vedere lo stato del caricamento",
-      "upload_draft": "Inviare alle bozze"
+      "upload_draft": "Inviare alle bozze",
+      "web_map": "Mappa sito · Firecrawl Local",
+      "web_crawl": "Scansiona sito · Firecrawl Local"
     }
   },
   "toolReview": {
@@ -19356,7 +19373,8 @@
       "version": "Versione",
       "license": "Software libero sotto la <license>GNU Affero General Public License v3</license>, senza garanzia.",
       "source": "Codice sorgente",
-      "copyright": "Copyright © 2026 Codari Global, LLC e collaboratori"
+      "copyright": "Copyright © 2026 Codari Global, LLC e collaboratori",
+      "firecrawlLocal": "Estrazione web nativa con <repo>Firecrawl Local</repo> · AGPL-3.0"
     },
     "title": "Impostazioni",
     "account": {
