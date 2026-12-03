@@ -131,8 +131,8 @@ export function createGeminiProvider(
           throw new ProviderError("could not reach provider", true);
         }
         if (!res.ok || !res.body) {
-          const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
-          throw errorOf(res.status, body?.error?.code, body?.error?.message);
+          const { code, message } = failureOf(await res.json().catch(() => null));
+          throw errorOf(res.status, code, message);
         }
         for await (const data of sseData(res.body)) {
           if (data === "[DONE]") break;
@@ -334,6 +334,19 @@ function usageOf(u: Usage): ModelUsage {
     outputTokens: (u.total_output_tokens ?? 0) + (u.total_thought_tokens ?? 0),
     cacheReadTokens: cached,
     cacheWriteTokens: 0,
+  };
+}
+
+/**
+ * What a failed call's body says. The streaming endpoint answers it as a list of one (`[{ error }]`, a refused key
+ * included), with the HTTP status as `code`: only a word is an error code.
+ */
+function failureOf(body: unknown): { code?: string; message?: string } {
+  const first = Array.isArray(body) ? body[0] : body;
+  const error = (first as { error?: { code?: unknown; message?: unknown } } | null | undefined)?.error;
+  return {
+    code: typeof error?.code === "string" ? error.code : undefined,
+    message: typeof error?.message === "string" ? error.message : undefined,
   };
 }
 

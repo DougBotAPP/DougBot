@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { LanguageSelect } from "@/components/LanguageSelect";
+import { CommandBlock } from "@/components/machine-bits";
 import { Crew } from "./landing/Crew";
 import { DougLogo } from "./landing/DougLogo";
 import { GlassField } from "./landing/GlassField";
@@ -30,6 +31,8 @@ const NAMES: Record<DougBotNome, string> = {
 /** The comparison's rows: what a cloud bot service does (from its own page), and what DougBot does instead. */
 const ROWS = ["where", "talk", "setup", "price"] as const;
 const STEPS = ["join", "talk", "install"] as const;
+/** The one line that installs DougBot on a server of one's own. */
+const SELF_HOST_COMMAND = "curl -fsSL https://dougbot.app/install | sh";
 
 /** What the team is doing, on the moving strip under the hero: who, which line, and in which state. */
 type State = "done" | "working" | "waiting";
@@ -123,6 +126,8 @@ export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinSt
             </span>
           </div>
         </section>
+
+        <SelfHost />
       </main>
 
       <footer className="cl-foot">
@@ -259,6 +264,9 @@ function Hero() {
           <Icon name="lock" size={16} />
           {t("companies.landing.hero.note")}
         </p>
+        <a className="ac-link cl-hero__self cl-rise" href="#servidor" style={{ "--d": 4 } as CSSProperties}>
+          {t("companies.landing.self.jump")}
+        </a>
       </div>
 
       <div className="cl-hero__stage cl-rise" style={{ "--d": 5 } as CSSProperties}>
@@ -504,6 +512,30 @@ function Steps() {
             </li>
           ))}
         </ol>
+      </div>
+    </section>
+  );
+}
+
+/** The way in for whoever runs a server of their own, small under the list: the one-line install, its guide, the apps. */
+function SelfHost() {
+  const { t } = useTranslation();
+  return (
+    <section className="cl-section cl-self" id="servidor" aria-labelledby="cl-self">
+      <div className="cl-self__card cl-glass" data-reveal>
+        <h2 className="cl-self__title" id="cl-self">
+          {t("companies.landing.self.title")}
+        </h2>
+        <p className="cl-self__lead">{t("companies.landing.self.lead")}</p>
+        <CommandBlock command={SELF_HOST_COMMAND} labelled />
+        <p className="cl-self__links">
+          <Link className="ac-link" to="/docs/$slug" params={{ slug: "install-on-a-server" }}>
+            {t("companies.landing.self.guide")}
+          </Link>
+          <Link className="ac-link" to="/download">
+            {t("companies.landing.self.apps")}
+          </Link>
+        </p>
       </div>
     </section>
   );

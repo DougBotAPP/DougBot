@@ -597,7 +597,10 @@ configs:
 
       hold_for_restart() {
         container=$$1
-        if ! docker kill --signal USR2 "$$container" >/dev/null 2>&1; then
+        # Sent from inside the container. `docker kill` with a signal marks it as stopped by hand (the image names no
+        # STOPSIGNAL for dockerd to tell them apart), and `restart: unless-stopped` then leaves it down after a reboot or
+        # a crash should this update be cut short. PID 1 is Docker's init (`init: true`), which passes it to the server.
+        if ! docker exec "$$container" sh -c 'kill -USR2 1' >/dev/null 2>&1; then
           say "couldn't announce the restart, swapping now"
           return
         fi

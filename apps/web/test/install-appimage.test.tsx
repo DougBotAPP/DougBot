@@ -6,7 +6,7 @@ setupDom();
 import type { DesktopRelease } from "@dougbot/client";
 import { cleanup, render } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
-import { appImageCommand, InstallSteps } from "@/components/install/guide";
+import { appImageCommand, InstallSteps, macChecked } from "@/components/install/guide";
 import { createI18n } from "@/i18n";
 
 afterEach(() => cleanup());
@@ -21,7 +21,7 @@ const release = (over: Partial<DesktopRelease> = {}): DesktopRelease => ({
   ...over,
 });
 
-const steps = (system: "linux" | "mac", r: DesktopRelease) =>
+const steps = (system: "linux" | "mac", r: DesktopRelease | null) =>
   render(
     <I18nextProvider i18n={createI18n("en")}>
       <InstallSteps build={{ system, arm: false }} release={r} />
@@ -57,6 +57,41 @@ describe("the download page on Linux: the AppImage for a distribution that takes
       expect(el.textContent).not.toContain("agentes_");
     }
     expect(steps("mac", release()).textContent).toContain("DougBot");
+  });
+
+  test("with no release, the line matches whichever version was downloaded, never a placeholder", () => {
+    const el = steps("linux", null);
+    expect(el.textContent).toContain("sudo apt install ./DougBot_*_amd64.deb");
+    expect(el.textContent).not.toContain("<version>");
+    // The drawing names a file, without the terminal's `*`.
+    expect(el.querySelector(".isc-box")?.textContent).not.toContain("*");
+  });
+
+  test("a link the server gives as a path downloads from this address", () => {
+    const path = "/api/desktop/download/0.7.1/agentes_0.7.1_amd64.AppImage";
+    const el = steps("linux", release({ appImage: { url: path, sha256: "b".repeat(64) } }));
+    expect(el.querySelector(".ist__stuck a")?.getAttribute("href")).toBe(`${window.location.origin}${path}`);
+  });
+
+  test("a Mac release whose disk image Apple checked: drag and open, no button to look for", () => {
+    const el = steps("mac", { ...release(), version: "0.8.20" });
+    expect(el.querySelectorAll(".ist__step")).toHaveLength(2);
+    expect(el.textContent).not.toContain("Open Anyway");
+    expect(el.querySelector(".ist")?.textContent).not.toContain("xattr");
+  });
+
+  test("before it (0.8.19), and with no release, the steps that get past the Mac's refusal", () => {
+    for (const r of [{ ...release(), version: "0.8.19" }, null]) {
+      const el = steps("mac", r);
+      expect(el.querySelectorAll(".ist__step")).toHaveLength(4);
+      expect(el.textContent).toContain("Open Anyway");
+      expect(el.textContent).not.toContain("checked by Apple");
+      cleanup();
+    }
+    expect(macChecked(null)).toBe(false);
+    expect(macChecked({ ...release(), version: "0.8.19" })).toBe(false);
+    expect(macChecked({ ...release(), version: "0.8.20" })).toBe(true);
+    expect(macChecked({ ...release(), version: "0.10.0" })).toBe(true);
   });
 
   test("the line names the file the link downloads", () => {

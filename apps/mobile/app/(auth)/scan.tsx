@@ -1,4 +1,4 @@
-import { checkServer, parseConnectLink, serverHost } from "@dougbot/client/lib/server";
+import { checkServer, needsHttps, parseConnectLink, serverHost } from "@dougbot/client/lib/server";
 import { skyHourOf, workspaceInk } from "@dougbot/ui/sky/workspace";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -55,7 +55,8 @@ export default function Scan() {
   const reduced = useReducedMotion();
   const { colors } = useTheme();
   const [permission, requestPermission, readPermission] = useCameraPermissions();
-  const [notOurs, setNotOurs] = useState(false);
+  // Why the last code read can't be used, in the person's words; null before any.
+  const [refusal, setRefusal] = useState<string | null>(null);
   const [read, setRead] = useState<{ server: string; token?: string } | null>(null);
   const done = useRef(false);
   const lock = useSharedValue(1);
@@ -141,7 +142,10 @@ export default function Scan() {
         onBarcodeScanned={({ data }) => {
           if (done.current) return;
           const link = parseConnectLink(data, { allowHttp: ALLOW_HTTP });
-          if (!link) return setNotOurs(true);
+          if (!link) {
+            const host = needsHttps(data, { allowHttp: ALLOW_HTTP });
+            return setRefusal(host ? t("mobile.auth.server.needsHttps", { host }) : t("mobile.auth.scan.notOurs"));
+          }
           done.current = true;
           // The read is the moment: the corners lock on and take the server's color, with one success tap on that
           // frame; nothing more until the confirmation.
@@ -181,8 +185,8 @@ export default function Scan() {
           accessibilityLiveRegion="polite"
         >
           <Glass style={styles.hintGlass}>
-            <Text variant="subhead" tone={notOurs ? "danger" : undefined} style={styles.hintText}>
-              {notOurs ? t("mobile.auth.scan.notOurs") : t("mobile.auth.scan.hint")}
+            <Text variant="subhead" tone={refusal ? "danger" : undefined} style={styles.hintText}>
+              {refusal ?? t("mobile.auth.scan.hint")}
             </Text>
           </Glass>
           {/* The camera comes first (a team's computer shows the code); the address stays one tap away. */}

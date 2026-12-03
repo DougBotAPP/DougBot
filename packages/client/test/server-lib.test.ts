@@ -8,6 +8,7 @@ import {
   helpUrl,
   isLoopback,
   isTailnet,
+  needsHttps,
   normalizeServer,
   pairLink,
   parseConnectLink,
@@ -179,6 +180,26 @@ describe("connect links", () => {
       "https://localhost",
     ])
       expect(appPairsWith(other)).toBe(false);
+  });
+});
+
+describe("a server refused only for being plain http", () => {
+  test("a typed address or a connect link says its host; anything else says nothing", () => {
+    expect(needsHttps("http://192.168.0.5:3000")).toBe("192.168.0.5:3000");
+    expect(needsHttps("http://chat.example.com/login")).toBe("chat.example.com");
+    expect(needsHttps("dougbot://connect?server=http%3A%2F%2Flocalhost%3A3000")).toBe("localhost:3000");
+    expect(needsHttps("agenteschat://connect?server=http%3A%2F%2Fbox.local")).toBe("box.local");
+    expect(needsHttps("https://chat.example.com")).toBeNull();
+    expect(needsHttps("chat.example.com")).toBeNull();
+    expect(needsHttps("dougbot://connect?server=https%3A%2F%2Fchat.example.com")).toBeNull();
+    expect(needsHttps("https://example.com/qr")).toBeNull();
+    expect(needsHttps("WIFI:S:casa;;")).toBeNull();
+    expect(needsHttps("http://user:secret@example.com")).toBeNull();
+  });
+
+  test("a development build takes the local network over http, so nothing is refused there", () => {
+    expect(needsHttps("http://192.168.0.5:3000", { allowHttp: true })).toBeNull();
+    expect(needsHttps("http://chat.example.com", { allowHttp: true })).toBe("chat.example.com");
   });
 });
 

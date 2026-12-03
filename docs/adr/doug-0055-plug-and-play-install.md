@@ -46,3 +46,13 @@ report holds does not change (ADR 0060).
   aside; servers can turn it off earlier with `IOS_TESTFLIGHT_URL=off`.
 - The default report address is a service the DougBot team runs; a server that should send elsewhere sets
   `TELEMETRY_URL`, and `TELEMETRY=off` still stops it.
+
+## Addendum, 2026-12-03: what a first install runs into
+
+- `--plan` no longer stops where a real run would for want of a terminal or of `--yes`: it says "A real run stops here"
+  with the fix and shows the rest of the plan.
+- Before the images are downloaded, the setup compares the free space on Docker's disk, as a container sees it (the
+  same on Linux and inside a Mac's Docker virtual machine), with what the missing images take (about 6 GB on a fresh
+  Docker 29). A machine that has the images is never stopped.
+- On a Mac the installer checks for Compose too: with Colima it offers Homebrew's plugin; else it says what Docker
+  Desktop, OrbStack and Colima each need.

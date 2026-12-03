@@ -121,7 +121,7 @@ describe("deploy/updater/update.sh", () => {
     const { calls } = run();
     expect(calls).toContain("docker pull --quiet ghcr.io/dougbotapp/dougbot:latest");
     expect(calls).not.toContain("migrate");
-    expect(calls).not.toContain("kill");
+    expect(calls).not.toContain("USR2");
     expect(compose()).toBe(OLD_COMPOSE);
   });
 
@@ -130,13 +130,15 @@ describe("deploy/updater/update.sh", () => {
     expect(compose()).toBe(NEW_COMPOSE);
     const order = [
       "docker compose run --rm --no-deps -T dougbot migrate",
-      "docker kill --signal USR2 app1",
+      "docker exec app1 sh -c kill -USR2 1",
       // Every service but the updater itself, which a container of its own recreates after.
       "docker compose up --detach --remove-orphans --wait --wait-timeout 150 postgres dougbot caddy",
       "docker run --detach --rm",
     ].map((line) => calls.indexOf(line));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // Never `docker kill`: a container signalled that way isn't restarted by Docker after a reboot.
+    expect(calls).not.toContain("docker kill");
     expect(out).toContain("updated to 222222222222");
     expect(existsSync(skip())).toBe(false);
   });
@@ -166,7 +168,7 @@ describe("deploy/updater/update.sh", () => {
   test("a failed migration: the running version keeps serving and that image isn't tried again", () => {
     writeFileSync(join(state, "migrate_fails"), "1");
     const { calls } = run();
-    expect(calls).not.toContain("kill");
+    expect(calls).not.toContain("USR2");
     expect(calls).not.toContain("compose up");
     expect(compose()).toBe(OLD_COMPOSE);
     expect(readFileSync(skip(), "utf8").trim()).toBe(NEW);
