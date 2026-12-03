@@ -53,7 +53,14 @@ import {
   planOpened,
 } from "./audience";
 import { recordAudit } from "./audit";
-import { BRAIN_KINDS, BRAIN_NAMES, type BrainKind, brainRunsOn, geminiRunnerOld, isComputerBrain } from "./brains/types";
+import {
+  BRAIN_KINDS,
+  BRAIN_NAMES,
+  type BrainKind,
+  brainRunsOn,
+  geminiRunnerOld,
+  isComputerBrain,
+} from "./brains/types";
 import { caches } from "./cache";
 import { defaultCredentials, providerKeyOf } from "./credentials";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";

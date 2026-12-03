@@ -404,7 +404,7 @@ const KNOWN = {
   "video_review.no_conversation": "errors.review.noConversation",
   // Refusals a person can meet in the CRM, CSV imports, boards, calls, measurements, mail and reviews: said in plain words.
   "account.system": "errors.account.system",
-  "board_access_denied": "errors.kanban.noAccess",
+  board_access_denied: "errors.kanban.noAccess",
   "browser.hidden": "errors.browser.hidden",
   "bug_report.invite_invalid": "errors.bugReport.inviteInvalid",
   "bug_report.invite_only": "errors.bugReport.inviteOnly",
