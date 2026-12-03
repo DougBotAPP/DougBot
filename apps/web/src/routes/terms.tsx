@@ -1,17 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { legalPage } from "@/app/guards";
-import { CloudLegalPage, NoLegalPage } from "@/pages/CloudLegalPage";
 import { LegalPage } from "@/pages/LegalPage";
+import { NoLegalPage } from "@/pages/NoLegalPage";
 
 /**
- * The Terms of Use in English, public: agentes.chat Cloud's on the Cloud, DougBot's own on a server that serves it, a
- * server's own address when `TERMS_URL` names one elsewhere (`legalPage`), else none.
+ * The Terms of Use in English, public: DougBot's own document on a server that serves it (dougbot.app included), a server's
+ * own address when `TERMS_URL` names one elsewhere (`legalPage`), else none. Never another project's contract.
  */
 export const Route = createFileRoute("/terms")({
   loader: ({ context }) => legalPage(context, "terms"),
   component: function Terms() {
-    const page = Route.useLoaderData();
-    if (page === "cloud") return <CloudLegalPage kind="terms" />;
-    return page === "own" ? <LegalPage kind="terms" lang="en" /> : <NoLegalPage kind="terms" />;
+    return Route.useLoaderData() === "own" ? <LegalPage kind="terms" lang="en" /> : <NoLegalPage kind="terms" />;
   },
 });

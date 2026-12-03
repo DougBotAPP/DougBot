@@ -3,19 +3,19 @@
 > [!warning] Draft, subject to legal review
 > This document is a draft and must be reviewed by a lawyer before it is used with customers. Fields between brackets, `[to be filled]`, are company details that have not been provided yet.
 
-Last updated on December 2, 2026.
+Last updated on December 3, 2026.
 
 ## 1. Overview and roles
 
-This Policy explains which personal data DougBot processes, for what purpose, for how long, with whom it is shared, and how each person can exercise their rights under Law No. 13.709/2018 (LGPD).
+This Policy explains which personal data DougBot processes, for what purpose, for how long, with whom it is shared, and how each person can exercise their rights under Law No. 13.709/2018 (LGPD) and, for people in the European Economic Area, the United Kingdom and California, under the GDPR, the UK GDPR and the California Consumer Privacy Act (CCPA/CPRA).
 
 There are two roles, and they must be clear:
 
-- **The customer company is the controller** of the data that people and agents put into the workspace: messages, files, tasks, wiki, agent memory, usage records and everything else that belongs to the workspace. It decides what is processed, for what purpose and who gets in.
-- **The Provider is the processor** of that data: it processes workspace content only to operate the installation, following the customer company's instructions and the Data Processing Addendum in Annex I.
+- **The customer company is the controller** (a company, or a person whose workspace is their own) of the data that people and agents put into the workspace: messages, files, tasks, wiki, agent memory, usage records and everything else that belongs to the workspace. It decides what is processed, for what purpose and who gets in.
+- **The Provider is the processor** of that data: it processes workspace content only to operate the installation, following the customer company's instructions and the Data Processing Addendum in Annex I, which applies without a separate signature.
 - **The Provider is the controller** of the account data it creates and keeps to give access to the Service (name, e-mail, credentials, sessions), and of the installation's security and operation data.
 
-Each installation belongs to one Customer and sits on its server, in {{serverLocation}}. One Customer's data is not mixed with another's.
+DougBot is a hosted service shared by many workspaces. It runs on servers in {{serverLocation}}, and the Service ties every record to the workspace it belongs to, so one workspace's data is kept apart from another's. It is available on the web, in the Mac, Windows and Linux apps, in the iPhone and Android apps and in a browser extension, and this Policy covers all of them.
 
 ## 2. Data we process
 
@@ -26,6 +26,7 @@ Each installation belongs to one Customer and sits on its server, in {{serverLoc
 - login sessions, with the IP address, the browser or app, and start and expiry times
 - notification tokens for the devices the person signs in on (phone and browser)
 - security records, such as sign-in attempts, emailed codes and blocks
+- records of reports and of holds placed on an account, a workspace or an agent after an abuse review
 
 **Workspace data, of which the customer company is controller and the Provider is processor:**
 
@@ -53,13 +54,15 @@ Each installation belongs to one Customer and sits on its server, in {{serverLoc
 
 We process personal data on the following LGPD grounds:
 
-- **Performance of a contract** (Art. 7, V): creating and keeping the account, giving access to the workspace, operating the agents, charging for the deployment where there is a charge.
+- **Performance of a contract** (Art. 7, V): creating and keeping the account, giving access to the workspace, operating the agents, charging for a paid plan, where there is one.
 - **Compliance with a legal or regulatory obligation** (Art. 7, II): keeping tax documents, answering court and administrative orders, keeping access records required by law.
 - **Legitimate interest** (Art. 7, IX): keeping the installation secure, preventing abuse and fraud, fixing faults, measuring how the Service runs, which includes the anonymous usage report in section 11. The interest is in keeping the Service safe and working, the report carries only counts and sizes, and a person can object by turning it off, as section 11 explains.
 - **Consent** (Art. 7, I): when the customer company or the person chooses to turn on an optional feature that involves personal data, such as voice transcription by an external service or a connected model account, and when a company joins the waiting list (section 12). Consent can be withdrawn at any time through the setting that turned it on.
 - **Protection of life or health** (Art. 7, VII) and **regular exercise of rights** (Art. 7, VI): only where a concrete situation requires it, such as answering an emergency or defending a right in a proceeding.
 
-We do not sell personal data, and the Provider does not use workspace content to train AI models. What each model provider does with what it receives, training included, follows that provider's own terms and settings, which the customer company chooses: check them before connecting an account (section 4).
+For people in the European Economic Area and the United Kingdom, the same purposes rest on the GDPR and the UK GDPR: performance of a contract (Art. 6(1)(b)), a legal obligation (Art. 6(1)(c)), legitimate interests (Art. 6(1)(f)) and consent (Art. 6(1)(a)). Where we rely on legitimate interests, a person may object, as section 14 explains.
+
+We do not sell personal data, and we do not share it for cross-context behavioral advertising. The Provider does not use workspace content to train AI models. What each model provider does with what it receives, training included, follows that provider's own terms and settings, which the customer company chooses: check them before connecting an account (section 4).
 
 ## 4. What agents send to AI models
 
@@ -114,7 +117,7 @@ Besides model providers, the installation may use external services. Each is tur
 - **Voice transcription** through a speech service configured by the installation (AssemblyAI, ElevenLabs, Soniox, Groq, OpenAI or DeepInfra, in the order the installation tries them). It receives the voice message's audio. Agents that speak on WhatsApp with ElevenLabs send it the text they are about to say. A speech server of the installation's own, on the same network, sends nothing out.
 {{/if}}
 {{#if svc.push}}
-- **Phone notifications**, with the notice's text and the device token, sent{{#if svc.pushDirect}} straight to Firebase Cloud Messaging (Android) and the Apple Push Notification service (iPhone), with the installation's credentials{{/if}}{{#if svc.pushRelay}}{{#if svc.pushDirect}}, and, where the installation has no credentials for a platform,{{/if}} through the agentes.chat project's notification relay, which every notice's text passes through{{/if}}.
+- **Phone notifications**, with the notice's text and the device token, sent{{#if svc.pushDirect}} straight to Firebase Cloud Messaging (Android) and the Apple Push Notification service (iPhone), with the installation's credentials{{/if}}{{#if svc.pushRelay}}{{#if svc.pushDirect}}, and, where the installation has no credentials for a platform,{{/if}} through DougBot's notification relay (dougbot.app), which every notice's text passes through{{/if}}.
 {{/if}}
 - **Browser notifications** (Web Push), encrypted and delivered by the browser's own notification service (Google, Mozilla or Apple), with the key the server generates.
 {{#if svc.composio}}
@@ -130,7 +133,7 @@ Besides model providers, the installation may use external services. Each is tur
 {{#if svc.billing}}
 - **Billing**, through a separate service. When a person opens the plan and billing page, the server hands it, in a signed link, the workspace's name and identifier, the person's identifier, name, e-mail, role and language, and usage counts (members, agents, messages, channels, files, storage). DougBot stores no card numbers.
 {{/if}}
-- **Hosting**: the server the installation runs on, contracted by the Provider or by the customer company, in {{serverLocation}}.
+- **Hosting**: the servers the Service runs on, contracted by the Provider, in {{serverLocation}}.
 {{#if svc.telemetry}}
 - **Anonymous usage report** to the DougBot project, described in section 11.
 {{/if}}
@@ -164,7 +167,7 @@ The backup covers the database only. Files kept in a bucket or in a folder on th
 
 Data deleted in the Service may remain in a backup until the period above. It is not used for anything and goes with the backup's expiry.
 {{else}}
-This installation has no database backup configured. If the Provider or the customer company keeps copies some other way, the agreement says how and for how long.
+This installation has no database backup configured. If the Provider keeps copies some other way, it says how and for how long in this Policy.
 {{/if}}
 
 ## 9. Security
@@ -175,18 +178,18 @@ If the Provider learns of a security incident that may cause relevant risk or ha
 
 ## 10. International transfers
 
-The installation is in {{serverLocation}}. Model providers and the services in section 5 may process data in other countries, under their own terms and safeguards. When a transfer leaves Brazil, it relies on the grounds in Art. 33 of the LGPD, in particular specific contractual clauses, standard contractual clauses or the supplier's binding corporate rules.
+The installation is in {{serverLocation}}. Model providers and the services in section 5 may process data in other countries, under their own terms and safeguards. When a transfer leaves Brazil, it relies on the grounds in Art. 33 of the LGPD, in particular specific contractual clauses, standard contractual clauses or the supplier's binding corporate rules. For personal data of people in the European Economic Area or the United Kingdom, a transfer to a country without an adequacy decision relies on the European Commission's standard contractual clauses (with the UK addendum), or on the supplier's participation in an approved framework, and a person may ask the data protection officer how a given transfer is protected.
 
 ## 11. Anonymous usage report
 
 {{#if svc.telemetry}}
-The installation sends an anonymous usage report once a day to the telemetry address of the DougBot project, from which DougBot derives. The report carries counts and sizes: how many people, agents and computers exist, which models were used and how many tokens, the sizes of the machines and how much the agents' browsers carried. It never carries messages, files, names, e-mails, addresses, paths or identifiers of people, workspaces or computers. The only identifier is a random number created at the installation's first start.
+The installation sends an anonymous usage report once a day to the DougBot project's own usage panel. The report carries counts and sizes: how many people, agents and computers exist, which models were used and how many tokens, the sizes of the machines and how much the agents' browsers carried. It never carries messages, files, names, e-mails, addresses, paths or identifiers of people, workspaces or computers. The only identifier is a random number created at the installation's first start.
 
 Sending is **on by default** (it is an opt-out, and does not rest on consent), and the legal basis is legitimate interest under Art. 7, IX, of the LGPD: the project's interest in knowing how the software runs so it can maintain and fix it, with data that identifies no one.
 {{#if telemetryForced}}
 On DougBot's own servers the report cannot be turned off.
 {{else}}
-To turn it off, the installation's owner sets `TELEMETRY=off` in the server's configuration or uses the switch in Settings › General. Turned off, nothing is sent. The `agentes telemetry` command shows exactly what would be sent.
+To turn it off, the installation's owner sets `TELEMETRY=off` in the server's configuration or uses the switch in Settings › General. Turned off, nothing is sent. The server's `telemetry` command shows exactly what would be sent.
 {{/if}}
 {{else}}
 This installation sends no usage report: sending is turned off by configuration (`TELEMETRY=off`).
@@ -222,6 +225,10 @@ How to exercise each:
 - **Withdrawing consent and objecting:** write to the data protection officer, or turn off in the Service the feature that relied on consent.
 - **Complaint:** a person may complain to the ANPD (https://www.gov.br/anpd).
 
+**People in the European Economic Area and the United Kingdom** also have, under the GDPR and the UK GDPR, the rights of access, rectification, erasure, restriction of processing, data portability and objection to processing based on legitimate interests, and the right not to be subject to a decision based solely on automated processing with legal or similarly significant effects (the Service makes none). They are exercised in the same ways as above, and a person may complain to the data protection authority of the country where they live, work or where the issue happened.
+
+**People in California** have, under the CCPA/CPRA, the rights to know what personal information is collected, used and disclosed, to delete it, to correct it, to opt out of its sale or sharing (we do neither) and to limit the use of sensitive personal information (we use it only to provide the Service), and not to be treated worse for using these rights. Write to the data protection officer to exercise them.
+
 When a request concerns workspace content, the Provider forwards it to the customer company, which is the controller, and helps it answer, as Annex I provides. The Provider answers the requests it controls within the period the LGPD sets.
 
 ## 15. Data protection officer
@@ -230,7 +237,7 @@ The Provider's data protection officer (DPO) is {{dpo}}, and the contact is {{dp
 
 ## 16. Children and adolescents
 
-The Service is for people at least 18 years old. We do not knowingly collect data from children or adolescents. If it happens, tell the data protection officer, and the data will be erased.
+The Service is for people at least 18 years old and is not directed to children or adolescents. We do not knowingly collect their data. If it happens, tell the data protection officer, and the data will be erased.
 
 ## 17. Changes to this Policy
 
@@ -242,9 +249,9 @@ Questions, requests and complaints go to the data protection officer: {{dpo}}, {
 
 ## Annex I: Data Processing Addendum (DPA)
 
-This Annex is part of the Terms of Use. It applies to all personal data the Provider processes on behalf of the customer company (the "Controller") while operating the DougBot installation.
+This Annex is part of the Terms of Use. It applies, without a separate signature, to all personal data the Provider processes on behalf of the customer company (the "Controller") while operating the Service, and it is meant to meet the requirements of Art. 28 of the GDPR and the UK GDPR and Art. 39 of the LGPD.
 
-**1. Subject.** The Provider processes personal data only to provide, operate, maintain, update, protect and back up the DougBot installation, and to provide the contracted support.
+**1. Subject.** The Provider processes personal data only to provide, operate, maintain, update, protect and back up the Service, and to provide support.
 
 **2. Nature and purpose.** Processing includes storing, organizing, consulting, transmitting, encrypting, copying and erasing data, according to the Controller's instructions and its use of the Service. The Provider does not use the data for its own purpose, does not sell it and does not use it to train models.
 
@@ -254,7 +261,7 @@ This Annex is part of the Terms of Use. It applies to all personal data the Prov
 
 **5. Confidentiality.** Anyone who accesses the data on the Provider's behalf is bound by confidentiality and accesses only what their role requires.
 
-**6. Security.** The Provider applies the technical and administrative measures in section 9 of this Policy, and any others the agreement provides. The measures are reviewed when the risk changes.
+**6. Security.** The Provider applies the technical and administrative measures in section 9 of this Policy, and any others it adopts. The measures are reviewed when the risk changes.
 
 **7. Sub-processors.** The Controller authorizes the Provider to use the services in Annex II, which receive only what their purpose requires. The Provider keeps the list up to date, tells the Controller before adding a new sub-processor that processes personal data, and answers to the Controller for each one's duties.
 
@@ -264,7 +271,7 @@ This Annex is part of the Terms of Use. It applies to all personal data the Prov
 
 **10. Impact assessment.** When the Controller needs a data protection impact assessment, the Provider supplies the information it has about the processing it carries out.
 
-**11. Termination.** When the agreement ends, the Provider returns or erases the personal data as the Controller chooses, except for backups for the period in section 8 of this Policy and what the law requires to be kept. When a deployment's agreement ends, its installation is shut down and its data is erased as section 7 of this Policy describes.
+**11. Termination.** When the Controller deletes the workspace or stops using the Service, the Provider erases the personal data as section 7 of this Policy describes, and before that the Controller can export or ask for its content, except for backups for the period in section 8 of this Policy and what the law requires to be kept.
 
 **12. Audit.** The Provider gives the Controller the information reasonably needed to show compliance with this Annex, including reports and answers to questionnaires, and allows audits agreed in advance, without compromising the installation's security and that of other customers.
 
@@ -297,7 +304,7 @@ The table shows, for each service, whether it is on in this installation, accord
 | Semantic search | Finding texts by meaning | The indexed stretches | {{on:svc.embeddings}} |
 | Error reports (Sentry) | Diagnosing faults | The error, the stack and the version | {{on:svc.errors}} |
 | Anonymous usage report | Measuring how the project runs | Counts and sizes, never content | {{on:svc.telemetry}} |
-| Billing service | Charging for the deployment, where there is one | Account data and usage counts | {{on:svc.billing}} |
+| Billing service | Charging for a paid plan, where there is one | Account data and usage counts | {{on:svc.billing}} |
 | Database backup | Restoring the installation | The database, without bucket files | {{on:backup}} |
 | Hosting | Keeping the installation running | Everything the installation keeps | Always |
 
