@@ -21176,6 +21176,7 @@
       "provider_wait_daily_quota": "Il limite giornaliero di {{model}} su {{provider}} è esaurito. Si rinnova {{when}} e risponderò allora. Per una risposta subito, cambia il mio modello o la mia IA nelle impostazioni, oppure collega un piano.",
       "provider_wait_daily_quota_unknown": "Il limite giornaliero di {{model}} su {{provider}} è esaurito. Risponderò quando si rinnova. Per una risposta subito, cambia il mio modello o la mia IA nelle impostazioni, oppure collega un piano.",
       "provider_back": "La mia IA è tornata.",
+      "provider_wait_stopped": "La mia IA non è riuscita a rispondere e l'attesa è stata interrotta. Invialo di nuovo quando vuoi.",
       "brain_busy": "Il mio computer è occupato con altre attività in questo momento. Risponderò appena sarà libero.",
       "brain_queued": "Sono ancora in coda per il computer. Rispondo appena ha memoria libera.",
       "brain_interrupted": "{{brain}} si è fermato prima di finire. Già fatto, non ripetuto: {{tools}}.",

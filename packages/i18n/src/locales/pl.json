@@ -21768,6 +21768,7 @@
       "provider_wait_daily_quota": "Dzienny limit modelu {{model}} u dostawcy {{provider}} został wyczerpany. Odnowi się {{when}} i wtedy odpowiem. Aby dostać odpowiedź teraz, zmień mój model lub AI w ustawieniach albo podłącz plan.",
       "provider_wait_daily_quota_unknown": "Dzienny limit modelu {{model}} u dostawcy {{provider}} został wyczerpany. Odpowiem, gdy się odnowi. Aby dostać odpowiedź teraz, zmień mój model lub AI w ustawieniach albo podłącz plan.",
       "provider_back": "Moja AI wróciła.",
+      "provider_wait_stopped": "Moja AI nie mogła odpowiedzieć, a oczekiwanie zostało zatrzymane. Wyślij ponownie, kiedy chcesz.",
       "brain_busy": "Mój komputer jest teraz zajęty innymi zadaniami. Odpowiem, gdy tylko się zwolni.",
       "brain_queued": "Wciąż jestem w kolejce do komputera. Odpowiem, gdy tylko będzie miał wolną pamięć.",
       "brain_interrupted": "{{brain}} przerwał przed zakończeniem. Już zrobione, bez powtarzania: {{tools}}.",

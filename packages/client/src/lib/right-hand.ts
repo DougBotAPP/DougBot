@@ -1,3 +1,4 @@
+import { endpointFailed } from "@dougbot/providers/catalog";
 import type { TFunction } from "i18next";
 import type { ApiClient } from "../api/client";
 import type {
@@ -11,6 +12,7 @@ import type {
   Message,
   Model,
 } from "../api/types";
+import { CUSTOM_PROVIDER } from "./endpoints";
 import { agentGrammar } from "./grammar";
 import { keyName, keyThinks, modelOnKey, providerLabel, savedKeyReach } from "./providers";
 import { answerAfter } from "./team-plan";
@@ -141,6 +143,8 @@ export async function settleSavedKey(
   agent: { id: string; name: string; model?: string | undefined; brain?: string | undefined } | undefined,
   models: readonly Model[],
 ): Promise<SavedKey> {
+  // An endpoint whose tests all failed moves nobody by itself: its panel says so (`savedKeyLine`), a person may pin it.
+  if (key.provider === CUSTOM_PROVIDER && endpointFailed(key.endpoint?.models)) return { kind: "other", other: "" };
   if (agent) {
     await agentOnKey(api, orgId, agent, key, models);
     return { kind: "agent", agent: agent.name };

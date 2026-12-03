@@ -227,6 +227,8 @@ export async function checkEndpoint(
     .where(where);
   caches.credentials.delete(`${orgId}:${credentialId}`);
   caches.credentials.delete(`${orgId}:endpoints`);
+  // The test decides whether the endpoint may be picked on its own (`newestOrgKey`).
+  caches.credentials.deletePrefix(`${orgId}:default:`);
   return results;
 }
 
