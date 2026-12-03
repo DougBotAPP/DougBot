@@ -2140,7 +2140,10 @@
       "confirmLong": "‘그래도 열기’를 한 번 더 클릭하고 Touch ID나 Mac 암호로 확인하세요.",
       "done": "끝났어요. 이제부터는 바로 열려요.",
       "stuckTitle": "버튼이 여전히 없거나 Mac에서 앱이 손상됐다고 하나요?",
-      "stuckText": "이걸 터미널에 붙여 넣고 앱을 다시 여세요:"
+      "stuckText": "이걸 터미널에 붙여 넣고 앱을 다시 여세요:",
+      "oldTitle": "macOS 11 또는 12: {{version}} 버전",
+      "oldText": "최신 버전은 macOS 13 이상이 필요해요. 이 버전은 macOS 11과 12에서 열리는 마지막 버전이에요.",
+      "oldDownload": "{{version}} 다운로드"
     },
     "windows": {
       "why": "<b>앱이 베타 버전이에요.</b> 그래서 처음 한 번은 Windows가 확인을 요청해요:",
@@ -2423,6 +2426,13 @@
     "kept": "설정은 .env에 남고 잃는 것은 없습니다.",
     "news": "새로운 기능",
     "guide": "전체 가이드"
+  },
+  "macAppOutdated": {
+    "label": "새 DougBot 앱",
+    "title": "Mac용 새 DougBot 앱이 나왔어요: {{version}}.",
+    "sub": "macOS 13 이상이 필요해요. 지금 쓰는 앱은 이 Mac에서 그대로 계속 동작해요.",
+    "download": "다운로드 보기",
+    "hide": "나중에 보기"
   },
   "aiLimit": {
     "region": "한도에 도달한 AI 계정",
@@ -19671,7 +19681,8 @@
         "thinking": "생각했어요",
         "typing": "작성했어요",
         "recordingVoice": "오디오를 녹음했어요",
-        "writing": "작성했어요"
+        "writing": "작성했어요",
+        "publishingMarketplace": "Marketplace에 게시함"
       }
     },
     "activity": {
@@ -19799,7 +19810,8 @@
       "updatingThread": "스레드를 업데이트하는 중",
       "addingAgent": "에이전트를 채널에 추가하는 중",
       "readingConversation": "대화를 읽는 중",
-      "usingTool": "도구를 사용하는 중"
+      "usingTool": "도구를 사용하는 중",
+      "publishingMarketplace": "Marketplace에 게시하는 중"
     },
     "tokens": "토큰 {{value}}개",
     "sayHiAgent": "{{name}}에게 인사하기",

@@ -2140,7 +2140,10 @@
       "confirmLong": "もう一度「このまま開く」をクリックし、Touch IDまたはMacのパスワードで確認します。",
       "done": "完了です。次回からはすぐに開きます。",
       "stuckTitle": "ボタンが表示されない、またはアプリが壊れているとMacに表示される場合",
-      "stuckText": "これをターミナルに貼り付けて、もう一度アプリを開いてください:"
+      "stuckText": "これをターミナルに貼り付けて、もう一度アプリを開いてください:",
+      "oldTitle": "macOS 11 または 12：バージョン {{version}}",
+      "oldText": "最新バージョンには macOS 13 以降が必要です。これは macOS 11 と 12 で開ける最後のバージョンです。",
+      "oldDownload": "{{version}} をダウンロード"
     },
     "windows": {
       "why": "<b>アプリはベータ版です。</b>そのため、初回はWindowsが確認を求めます:",
@@ -2423,6 +2426,13 @@
     "kept": "設定は .env に残り、何も失われません。",
     "news": "新機能",
     "guide": "詳しいガイド"
+  },
+  "macAppOutdated": {
+    "label": "新しい DougBot アプリ",
+    "title": "お使いの Mac 用の新しい DougBot アプリがあります：{{version}}。",
+    "sub": "macOS 13 以降が必要です。今お使いのアプリは、そのままこの Mac で使い続けられます。",
+    "download": "ダウンロードを見る",
+    "hide": "しばらく非表示"
   },
   "aiLimit": {
     "region": "上限に達した AI アカウント",
@@ -19679,7 +19689,8 @@
         "thinking": "考えました",
         "typing": "書きました",
         "recordingVoice": "音声を録音しました",
-        "writing": "書きました"
+        "writing": "書きました",
+        "publishingMarketplace": "Marketplaceに公開しました"
       }
     },
     "activity": {
@@ -19807,7 +19818,8 @@
       "updatingThread": "スレッドを更新中",
       "addingAgent": "エージェントをチャンネルに追加中",
       "readingConversation": "会話を読み中",
-      "usingTool": "ツールを使用中"
+      "usingTool": "ツールを使用中",
+      "publishingMarketplace": "Marketplaceに公開中"
     },
     "tokens": "{{value}}トークン",
     "sayHiAgent": "{{name}}にあいさつしましょう",

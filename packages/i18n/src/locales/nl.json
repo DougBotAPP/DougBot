@@ -2197,7 +2197,10 @@
       "confirmLong": "Klik nog een keer op Open toch en bevestig met Touch ID of het wachtwoord van je Mac.",
       "done": "Klaar: vanaf nu opent hij meteen.",
       "stuckTitle": "Nog steeds geen knop, of zegt je Mac dat de app beschadigd is?",
-      "stuckText": "Plak dit in Terminal en open de app opnieuw:"
+      "stuckText": "Plak dit in Terminal en open de app opnieuw:",
+      "oldTitle": "macOS 11 of 12: versie {{version}}",
+      "oldText": "De nieuwste versie heeft macOS 13 of nieuwer nodig. Dit is de laatste die opent op macOS 11 en 12.",
+      "oldDownload": "{{version}} downloaden"
     },
     "windows": {
       "why": "<b>De app is in beta.</b> Daarom vraagt Windows de eerste keer om een bevestiging:",
@@ -2480,6 +2483,13 @@
     "kept": "Je instellingen blijven in .env, er gaat niets verloren.",
     "news": "Nieuw",
     "guide": "Volledige handleiding"
+  },
+  "macAppOutdated": {
+    "label": "Nieuwe DougBot-app",
+    "title": "Er is een nieuwe DougBot-app voor je Mac: {{version}}.",
+    "sub": "Die heeft macOS 13 of nieuwer nodig. Deze blijft op je Mac gewoon werken zoals hij is.",
+    "download": "Download bekijken",
+    "hide": "Voorlopig verbergen"
   },
   "aiLimit": {
     "region": "AI-accounts op hun limiet",
@@ -20375,7 +20385,8 @@
         "thinking": "Nagedacht",
         "typing": "Geschreven",
         "recordingVoice": "Audio opgenomen",
-        "writing": "Geschreven"
+        "writing": "Geschreven",
+        "publishingMarketplace": "Gepubliceerd op de Marketplace"
       }
     },
     "activity": {
@@ -20503,7 +20514,8 @@
       "updatingThread": "een thread aan het bijwerken",
       "addingAgent": "een agent aan een kanaal aan het toevoegen",
       "readingConversation": "het gesprek aan het lezen",
-      "usingTool": "een tool aan het gebruiken"
+      "usingTool": "een tool aan het gebruiken",
+      "publishingMarketplace": "publiceren op de Marketplace"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Zeg hoi tegen {{name}}",

@@ -2140,7 +2140,10 @@
       "confirmLong": "Klik Tetap Buka lagi lalu konfirmasi dengan Touch ID atau kata sandi Mac-mu.",
       "done": "Beres: mulai sekarang aplikasinya langsung terbuka.",
       "stuckTitle": "Tombolnya tetap tidak ada, atau Mac-mu bilang aplikasinya rusak?",
-      "stuckText": "Tempel ini di Terminal lalu buka aplikasinya lagi:"
+      "stuckText": "Tempel ini di Terminal lalu buka aplikasinya lagi:",
+      "oldTitle": "macOS 11 atau 12: versi {{version}}",
+      "oldText": "Versi terbaru membutuhkan macOS 13 atau lebih baru. Ini versi terakhir yang bisa dibuka di macOS 11 dan 12.",
+      "oldDownload": "Unduh {{version}}"
     },
     "windows": {
       "why": "<b>Aplikasinya masih beta.</b> Jadi pada kali pertama, Windows meminta konfirmasi:",
@@ -2423,6 +2426,13 @@
     "kept": "Pengaturan Anda tetap di .env, tidak ada yang hilang.",
     "news": "Yang baru",
     "guide": "Panduan lengkap"
+  },
+  "macAppOutdated": {
+    "label": "Aplikasi DougBot baru",
+    "title": "Ada aplikasi DougBot baru untuk Mac Anda: {{version}}.",
+    "sub": "Aplikasi ini membutuhkan macOS 13 atau lebih baru. Yang ini tetap berfungsi di Mac Anda seperti sekarang.",
+    "download": "Lihat unduhan",
+    "hide": "Sembunyikan dulu"
   },
   "aiLimit": {
     "region": "Akun AI yang mencapai batas",
@@ -19733,7 +19743,8 @@
         "thinking": "Berpikir",
         "typing": "Menulis",
         "recordingVoice": "Merekam audio",
-        "writing": "Menulis"
+        "writing": "Menulis",
+        "publishingMarketplace": "Dipublikasikan ke Marketplace"
       }
     },
     "activity": {
@@ -19861,7 +19872,8 @@
       "updatingThread": "memperbarui utas",
       "addingAgent": "menambahkan agen ke kanal",
       "readingConversation": "membaca percakapan",
-      "usingTool": "memakai alat"
+      "usingTool": "memakai alat",
+      "publishingMarketplace": "memublikasikan ke Marketplace"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Sapa {{name}}",

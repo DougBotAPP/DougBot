@@ -2140,7 +2140,10 @@
       "confirmLong": "再次点击“仍要打开”，然后用触控 ID 或 Mac 的密码确认。",
       "done": "完成：以后它会直接打开。",
       "stuckTitle": "还是没有按钮，或者 Mac 提示应用已损坏？",
-      "stuckText": "把这段粘贴到“终端”中，然后再次打开应用："
+      "stuckText": "把这段粘贴到“终端”中，然后再次打开应用：",
+      "oldTitle": "macOS 11 或 12：版本 {{version}}",
+      "oldText": "最新版本需要 macOS 13 或更高版本。这是最后一个能在 macOS 11 和 12 上打开的版本。",
+      "oldDownload": "下载 {{version}}"
     },
     "windows": {
       "why": "<b>应用还在测试阶段。</b>所以第一次打开时，Windows 会要求你确认：",
@@ -2423,6 +2426,13 @@
     "kept": "你的设置保留在 .env 中，不会丢失任何内容。",
     "news": "新功能",
     "guide": "完整指南"
+  },
+  "macAppOutdated": {
+    "label": "新的 DougBot 应用",
+    "title": "你的 Mac 有新的 DougBot 应用了：{{version}}。",
+    "sub": "它需要 macOS 13 或更高版本。现在这个应用会在你的 Mac 上照常使用。",
+    "download": "查看下载",
+    "hide": "暂时隐藏"
   },
   "aiLimit": {
     "region": "已达上限的 AI 账号",
@@ -19754,7 +19764,8 @@
         "thinking": "思考了",
         "typing": "撰写了",
         "recordingVoice": "录制了语音",
-        "writing": "撰写了"
+        "writing": "撰写了",
+        "publishingMarketplace": "已发布到 Marketplace"
       }
     },
     "activity": {
@@ -19882,7 +19893,8 @@
       "updatingThread": "更新话题",
       "addingAgent": "把智能体添加到频道",
       "readingConversation": "阅读对话",
-      "usingTool": "使用工具"
+      "usingTool": "使用工具",
+      "publishingMarketplace": "正在发布到 Marketplace"
     },
     "tokens": "{{value}} 个 token",
     "sayHiAgent": "跟 {{name}} 打个招呼",

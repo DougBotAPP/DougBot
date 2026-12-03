@@ -2256,7 +2256,10 @@
       "confirmLong": "Cliquez à nouveau sur Ouvrir quand même et confirmez avec Touch ID ou le mot de passe de votre Mac.",
       "done": "C'est fait : désormais, elle s'ouvre directement.",
       "stuckTitle": "Toujours pas de bouton, ou votre Mac dit que l'app est endommagée ?",
-      "stuckText": "Collez ceci dans Terminal et rouvrez l'app :"
+      "stuckText": "Collez ceci dans Terminal et rouvrez l'app :",
+      "oldTitle": "macOS 11 ou 12 : version {{version}}",
+      "oldText": "La version la plus récente nécessite macOS 13 ou version ultérieure. Celle-ci est la dernière qui s'ouvre sur macOS 11 et 12.",
+      "oldDownload": "Télécharger la {{version}}"
     },
     "windows": {
       "why": "<b>L'app est en bêta.</b> La première fois, Windows vous demande donc de confirmer :",
@@ -2539,6 +2542,13 @@
     "kept": "Vos réglages restent dans .env, rien n'est perdu.",
     "news": "Nouveautés",
     "guide": "Guide complet"
+  },
+  "macAppOutdated": {
+    "label": "Nouvelle app DougBot",
+    "title": "Une nouvelle app DougBot est disponible pour votre Mac : {{version}}.",
+    "sub": "Elle nécessite macOS 13 ou version ultérieure. Celle-ci continue de fonctionner sur votre Mac telle quelle.",
+    "download": "Voir le téléchargement",
+    "hide": "Masquer pour l'instant"
   },
   "aiLimit": {
     "region": "Comptes d’IA à leur limite",
@@ -20894,7 +20904,8 @@
         "thinking": "A réfléchi",
         "typing": "A écrit",
         "recordingVoice": "A enregistré un audio",
-        "writing": "A écrit"
+        "writing": "A écrit",
+        "publishingMarketplace": "Publié sur le Marketplace"
       }
     },
     "activity": {
@@ -21022,7 +21033,8 @@
       "updatingThread": "mise à jour d'un fil",
       "addingAgent": "ajout d'un agent à un canal",
       "readingConversation": "lecture de la conversation",
-      "usingTool": "utilisation d'un outil"
+      "usingTool": "utilisation d'un outil",
+      "publishingMarketplace": "publication sur le Marketplace"
     },
     "tokens": "{{value}} jetons",
     "sayHiAgent": "Dites bonjour à {{name}}",

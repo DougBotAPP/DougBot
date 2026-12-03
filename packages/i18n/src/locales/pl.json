@@ -2314,7 +2314,10 @@
       "confirmLong": "Kliknij ponownie Otwórz mimo to i potwierdź za pomocą Touch ID lub hasła do Maca.",
       "done": "Gotowe: od teraz otwiera się od razu.",
       "stuckTitle": "Nadal nie ma przycisku albo Mac twierdzi, że aplikacja jest uszkodzona?",
-      "stuckText": "Wklej to w Terminalu i otwórz aplikację ponownie:"
+      "stuckText": "Wklej to w Terminalu i otwórz aplikację ponownie:",
+      "oldTitle": "macOS 11 lub 12: wersja {{version}}",
+      "oldText": "Najnowsza wersja wymaga macOS 13 lub nowszego. To ostatnia, która otwiera się na macOS 11 i 12.",
+      "oldDownload": "Pobierz {{version}}"
     },
     "windows": {
       "why": "<b>Aplikacja jest w wersji beta.</b> Dlatego za pierwszym razem Windows prosi o potwierdzenie:",
@@ -2597,6 +2600,13 @@
     "kept": "Ustawienia zostają w .env, nic nie przepada.",
     "news": "Nowości",
     "guide": "Pełny przewodnik"
+  },
+  "macAppOutdated": {
+    "label": "Nowa aplikacja DougBot",
+    "title": "Jest nowa aplikacja DougBot na Twojego Maca: {{version}}.",
+    "sub": "Wymaga macOS 13 lub nowszego. Ta działa na Twoim Macu dalej bez zmian.",
+    "download": "Zobacz pobieranie",
+    "hide": "Ukryj na razie"
   },
   "aiLimit": {
     "region": "Konta AI na limicie",
@@ -21491,7 +21501,8 @@
         "thinking": "Myślenie",
         "typing": "Pisanie",
         "recordingVoice": "Nagrywanie dźwięku",
-        "writing": "Pisanie"
+        "writing": "Pisanie",
+        "publishingMarketplace": "Opublikowano w Marketplace"
       }
     },
     "activity": {
@@ -21619,7 +21630,8 @@
       "updatingThread": "aktualizowanie wątku",
       "addingAgent": "dodawanie agenta do kanału",
       "readingConversation": "czytanie rozmowy",
-      "usingTool": "korzystanie z narzędzia"
+      "usingTool": "korzystanie z narzędzia",
+      "publishingMarketplace": "publikowanie w Marketplace"
     },
     "tokens": "{{value}} tokenów",
     "sayHiAgent": "Przywitaj się z {{name}}",

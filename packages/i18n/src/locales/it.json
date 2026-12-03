@@ -2256,7 +2256,10 @@
       "confirmLong": "Fai di nuovo clic su Apri comunque e conferma con Touch ID o con la password del Mac.",
       "done": "Fatto: da ora in poi si apre subito.",
       "stuckTitle": "Il pulsante ancora non c'è, o il Mac dice che l'app è danneggiata?",
-      "stuckText": "Incolla questo in Terminale e apri di nuovo l'app:"
+      "stuckText": "Incolla questo in Terminale e apri di nuovo l'app:",
+      "oldTitle": "macOS 11 o 12: versione {{version}}",
+      "oldText": "La versione più recente richiede macOS 13 o successivo. Questa è l'ultima che si apre su macOS 11 e 12.",
+      "oldDownload": "Scarica la {{version}}"
     },
     "windows": {
       "why": "<b>L'app è in beta.</b> Per questo, la prima volta, Windows ti chiede di confermare:",
@@ -2539,6 +2542,13 @@
     "kept": "Le tue impostazioni restano in .env, non si perde nulla.",
     "news": "Novità",
     "guide": "Guida completa"
+  },
+  "macAppOutdated": {
+    "label": "Nuova app DougBot",
+    "title": "C'è una nuova app DougBot per il tuo Mac: {{version}}.",
+    "sub": "Richiede macOS 13 o successivo. Questa continua a funzionare sul tuo Mac così com'è.",
+    "download": "Vedi il download",
+    "hide": "Nascondi per ora"
   },
   "aiLimit": {
     "region": "Account di IA al limite",
@@ -20902,7 +20912,8 @@
         "thinking": "Ha pensato",
         "typing": "Ha scritto",
         "recordingVoice": "Ha registrato un audio",
-        "writing": "Ha scritto"
+        "writing": "Ha scritto",
+        "publishingMarketplace": "Pubblicato sul Marketplace"
       }
     },
     "activity": {
@@ -21030,7 +21041,8 @@
       "updatingThread": "aggiornando un thread",
       "addingAgent": "aggiungendo un agente a un canale",
       "readingConversation": "leggendo la conversazione",
-      "usingTool": "usando uno strumento"
+      "usingTool": "usando uno strumento",
+      "publishingMarketplace": "pubblicazione sul Marketplace"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Saluta {{name}}",
