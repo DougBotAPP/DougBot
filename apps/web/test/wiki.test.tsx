@@ -551,7 +551,8 @@ describe("links everywhere", () => {
     const state = seedState();
     await go(`c/${ENG_ID}`, state);
     // The "…" of Ada's reply (in the agent action bar).
-    const bar = screen().getByRole("toolbar", { name: "Ações da mensagem de Ada" });
+    const reply = document.querySelector('article[data-message-id="m-2"]') as HTMLElement;
+    const bar = within(reply).getByRole("toolbar", { name: "Ações da mensagem de Ada" });
     const more = within(bar).getByRole("button", { name: "Mais ações da mensagem" });
     more.focus();
     await act(async () => {
