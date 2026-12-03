@@ -389,6 +389,7 @@ export function accountRoutes(deps: AppDeps) {
       commit: config.DOUG_COMMIT,
       version: config.APP_VERSION ?? null,
       sourceUrl: config.SOURCE_URL,
+      builtAt: config.DOUG_BUILT_AT,
     });
     return notice ? { updateAvailable: notice } : {};
   };

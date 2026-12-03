@@ -80,3 +80,16 @@ test("stored once a day; a failed check keeps what was heard; an updated server 
     notes: [],
   });
 });
+
+test("an image newer than what the site runs is not told of a new version", async () => {
+  const { db } = handle;
+  const latest = { version: "2026.11.27", commit: NEW, date: "2026-11-27T10:00:00Z", notes: [] };
+  const fetch = (async () => new Response(JSON.stringify(latest))) as unknown as typeof globalThis.fetch;
+  await checkServerLatest(db, { url: "https://dougbot.app", commit: OLD, fetch });
+  const ask = (builtAt: string | undefined) =>
+    serverUpdateNotice(db, { commit: OLD, version: null, sourceUrl: SOURCE, builtAt });
+  expect(await ask("2026-11-28T08:00:00-03:00")).toBeNull();
+  expect(await ask("2026-11-26T08:00:00Z")).not.toBeNull();
+  // An image that doesn't say its date goes by the commit, as before.
+  expect(await ask(undefined)).not.toBeNull();
+});

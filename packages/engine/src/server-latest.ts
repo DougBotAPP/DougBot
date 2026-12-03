@@ -158,16 +158,18 @@ export type ServerUpdateNotice = {
 };
 
 /**
- * The notice while this server is older than the newest one it heard of; null when it is the same, or nothing was
- * heard. A server whose image doesn't say its commit (built before images carried it) is older than any that does.
+ * The notice while this server is older than the newest one it heard of; null when it is the same or newer (both
+ * commits' dates say so, `DOUG_BUILT_AT`: an image can be ahead of what DougBot's site runs), or nothing was heard. A
+ * server whose image doesn't say its commit (built before images carried it) is older than any that does.
  */
 export async function serverUpdateNotice(
   db: Database,
-  current: { commit: string | undefined; version: string | null; sourceUrl: string },
+  current: { commit: string | undefined; version: string | null; sourceUrl: string; builtAt?: string | undefined },
 ): Promise<ServerUpdateNotice | null> {
   const row = await storedRow(db);
   if (!row?.latestCommit) return null;
   if (current.commit && sameCommit(current.commit, row.latestCommit)) return null;
+  if (current.builtAt && row.latestDate && Date.parse(current.builtAt) >= row.latestDate.getTime()) return null;
   // The notes were listed from the commit that asked; after an update to a commit between, they say too much.
   const notes = (row.checkedFor ?? null) === (current.commit ?? null) ? (row.notes ?? []) : [];
   return {
