@@ -2429,6 +2429,9 @@
   "companies.landing.join.confirmedLead": {
     "value": "Your spot is saved. The invitation arrives in your email."
   },
+  "companies.landing.foot.credits": {
+    "value": "Includes open source code from:"
+  },
   "companies.landing.foot.line": {
     "value": "Your right hand, with an AI team."
   },
