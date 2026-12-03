@@ -17973,6 +17973,13 @@
       "personalSkill": "Questa è una skill personale di un'altra persona. Solo lei può pubblicarla.",
       "reservedAuthor": "Questo nome autore è riservato. Scegline un altro."
     },
+    "whatsapp": {
+      "aiFailed": "L'IA del numero non ha risposto. Riprova.",
+      "metaUnsupported": "Un numero sull'API ufficiale di Meta non può farlo.",
+      "noPix": "Aggiungi prima una chiave Pix nelle impostazioni del numero.",
+      "shortcutTaken": "Un'altra risposta rapida usa già questa scorciatoia.",
+      "voiceUnavailable": "La voce non è disponibile in questo momento. Riprova tra poco."
+    },
     "bugReport": {
       "inviteInvalid": "Questo link di invito non funziona più. Chiedine uno nuovo.",
       "inviteOnly": "Le segnalazioni di bug sono solo su invito. Chiedi un link di invito.",

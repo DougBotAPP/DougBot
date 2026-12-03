@@ -18520,6 +18520,13 @@
       "personalSkill": "To osobista umiejętność innej osoby. Tylko ona może ją opublikować.",
       "reservedAuthor": "Ta nazwa autora jest zarezerwowana. Wybierz inną."
     },
+    "whatsapp": {
+      "aiFailed": "AI tego numeru nie odpowiedziało. Spróbuj ponownie.",
+      "metaUnsupported": "Numer korzystający z oficjalnego API Meta nie może tego zrobić.",
+      "noPix": "Najpierw dodaj klucz Pix w ustawieniach numeru.",
+      "shortcutTaken": "Inna szybka odpowiedź używa już tego skrótu.",
+      "voiceUnavailable": "Głos jest teraz niedostępny. Spróbuj ponownie za chwilę."
+    },
     "bugReport": {
       "inviteInvalid": "Ten link z zaproszeniem już nie działa. Poproś o nowy.",
       "inviteOnly": "Zgłoszenia błędów są dostępne tylko na zaproszenie. Poproś o link z zaproszeniem.",

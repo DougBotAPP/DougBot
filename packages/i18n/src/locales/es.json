@@ -17883,6 +17883,13 @@
       "personalSkill": "Esta es una habilidad personal de otra persona. Solo ella puede publicarla.",
       "reservedAuthor": "Este nombre de autor está reservado. Elige otro."
     },
+    "whatsapp": {
+      "aiFailed": "La IA del número no respondió. Inténtalo de nuevo.",
+      "metaUnsupported": "Un número con la API oficial de Meta no puede hacer esto.",
+      "noPix": "Agrega primero una clave Pix en la configuración del número.",
+      "shortcutTaken": "Otra respuesta rápida ya usa este atajo.",
+      "voiceUnavailable": "La voz no está disponible ahora. Inténtalo de nuevo en un momento."
+    },
     "bugReport": {
       "inviteInvalid": "Este enlace de invitación ya no funciona. Pide uno nuevo.",
       "inviteOnly": "Los reportes de errores son solo por invitación. Pide un enlace de invitación.",

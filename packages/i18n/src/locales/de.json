@@ -17416,6 +17416,13 @@
       "personalSkill": "Das ist der persönliche Skill einer anderen Person. Nur sie kann ihn veröffentlichen.",
       "reservedAuthor": "Dieser Autorenname ist reserviert. Wähle einen anderen."
     },
+    "whatsapp": {
+      "aiFailed": "Die KI der Nummer hat nicht geantwortet. Versuche es noch einmal.",
+      "metaUnsupported": "Eine Nummer mit der offiziellen API von Meta kann das nicht.",
+      "noPix": "Füge zuerst einen Pix-Schlüssel in den Einstellungen der Nummer hinzu.",
+      "shortcutTaken": "Eine andere Schnellantwort verwendet dieses Kürzel bereits.",
+      "voiceUnavailable": "Die Sprachfunktion ist gerade nicht verfügbar. Versuche es gleich noch einmal."
+    },
     "bugReport": {
       "inviteInvalid": "Dieser Einladungslink funktioniert nicht mehr. Bitte um einen neuen.",
       "inviteOnly": "Fehlerberichte sind nur auf Einladung möglich. Bitte um einen Einladungslink.",

@@ -17721,6 +17721,14 @@ export const en = {
       personalSkill: "This is another person's personal skill. Only they can publish it.",
       reservedAuthor: "This author name is reserved. Pick another one.",
     },
+    /** WhatsApp numbers' refusals (docs/adr/doug-0001-whatsapp-numbers.md). */
+    whatsapp: {
+      aiFailed: "The number's AI didn't answer. Try again.",
+      metaUnsupported: "A number on Meta's official API can't do this.",
+      noPix: "Add a Pix key in the number's settings first.",
+      shortcutTaken: "Another quick reply already uses this shortcut.",
+      voiceUnavailable: "Voice isn't available right now. Try again in a moment.",
+    },
     bugReport: {
       inviteInvalid: "This invitation link doesn't work anymore. Ask for a new one.",
       inviteOnly: "Bug reports are by invitation only. Ask for an invitation link.",

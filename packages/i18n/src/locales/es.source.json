@@ -63201,5 +63201,10 @@
   },
   "chat.activity.publishingMarketplace": {
     "value": "publishing to the Marketplace"
-  }
+  },
+  "errors.whatsapp.aiFailed": "The number's AI didn't answer. Try again.",
+  "errors.whatsapp.metaUnsupported": "A number on Meta's official API can't do this.",
+  "errors.whatsapp.noPix": "Add a Pix key in the number's settings first.",
+  "errors.whatsapp.shortcutTaken": "Another quick reply already uses this shortcut.",
+  "errors.whatsapp.voiceUnavailable": "Voice isn't available right now. Try again in a moment."
 }

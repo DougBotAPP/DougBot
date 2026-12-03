@@ -17667,6 +17667,14 @@ export const ptBR = {
       personalSkill: "Esta é uma habilidade pessoal de outra pessoa. Só ela pode publicar.",
       reservedAuthor: "Este nome de autor é reservado. Escolha outro.",
     },
+    /** Recusas dos números de WhatsApp (docs/adr/doug-0001-whatsapp-numbers.md). */
+    whatsapp: {
+      aiFailed: "A IA do número não respondeu. Tente de novo.",
+      metaUnsupported: "Um número na API oficial da Meta não faz isso.",
+      noPix: "Cadastre antes uma chave Pix nas configurações do número.",
+      shortcutTaken: "Outra resposta rápida já usa este atalho.",
+      voiceUnavailable: "A voz não está disponível agora. Tente de novo daqui a pouco.",
+    },
     bugReport: {
       inviteInvalid: "Este convite não vale mais. Peça um novo.",
       inviteOnly: "Os relatos de erro são só por convite. Peça um link de convite.",

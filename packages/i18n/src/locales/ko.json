@@ -16828,6 +16828,13 @@
       "personalSkill": "다른 사람의 개인 스킬이에요. 본인만 게시할 수 있어요.",
       "reservedAuthor": "이 작성자 이름은 예약되어 있어요. 다른 이름을 골라 주세요."
     },
+    "whatsapp": {
+      "aiFailed": "이 번호의 AI가 응답하지 않았어요. 다시 시도해 보세요.",
+      "metaUnsupported": "Meta 공식 API 번호에서는 이 기능을 사용할 수 없어요.",
+      "noPix": "먼저 번호 설정에서 Pix 키를 추가해 주세요.",
+      "shortcutTaken": "다른 빠른 답장에서 이미 이 단축키를 사용하고 있어요.",
+      "voiceUnavailable": "지금은 음성을 사용할 수 없어요. 잠시 후 다시 시도해 보세요."
+    },
     "bugReport": {
       "inviteInvalid": "이 초대 링크는 더 이상 사용할 수 없어요. 새 링크를 요청해 주세요.",
       "inviteOnly": "오류 보고는 초대받은 사람만 할 수 있어요. 초대 링크를 요청해 주세요.",

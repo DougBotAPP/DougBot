@@ -17351,6 +17351,13 @@
       "personalSkill": "Bu başka bir kişinin kişisel becerisi. Yalnızca kendisi yayımlayabilir.",
       "reservedAuthor": "Bu yazar adı ayrılmıştır. Başka bir ad seçin."
     },
+    "whatsapp": {
+      "aiFailed": "Numaranın yapay zekası yanıt vermedi. Tekrar deneyin.",
+      "metaUnsupported": "Meta resmi API kullanan bir numara bunu yapamaz.",
+      "noPix": "Önce numara ayarlarından bir Pix anahtarı ekleyin.",
+      "shortcutTaken": "Başka bir hızlı yanıt bu kısayolu zaten kullanıyor.",
+      "voiceUnavailable": "Ses şu anda kullanılamıyor. Birazdan tekrar deneyin."
+    },
     "bugReport": {
       "inviteInvalid": "Bu davet bağlantısı artık çalışmıyor. Yenisini isteyin.",
       "inviteOnly": "Hata bildirimleri yalnızca davetle açılır. Bir davet bağlantısı isteyin.",

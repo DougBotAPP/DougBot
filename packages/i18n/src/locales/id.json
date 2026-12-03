@@ -16888,6 +16888,13 @@
       "personalSkill": "Ini adalah skill pribadi orang lain. Hanya mereka yang bisa memublikasikannya.",
       "reservedAuthor": "Nama pembuat ini sudah dicadangkan. Pilih yang lain."
     },
+    "whatsapp": {
+      "aiFailed": "AI nomor ini tidak menjawab. Coba lagi.",
+      "metaUnsupported": "Nomor dengan API resmi Meta tidak dapat melakukan ini.",
+      "noPix": "Tambahkan kunci Pix di pengaturan nomor terlebih dahulu.",
+      "shortcutTaken": "Balasan cepat lain sudah menggunakan pintasan ini.",
+      "voiceUnavailable": "Suara tidak tersedia saat ini. Coba lagi sebentar lagi."
+    },
     "bugReport": {
       "inviteInvalid": "Tautan undangan ini tidak berfungsi lagi. Minta yang baru.",
       "inviteOnly": "Laporan bug hanya lewat undangan. Minta tautan undangan.",

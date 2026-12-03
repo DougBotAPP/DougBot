@@ -17959,6 +17959,13 @@
       "personalSkill": "C'est la compétence personnelle d'une autre personne. Elle seule peut la publier.",
       "reservedAuthor": "Ce nom d'auteur est réservé. Choisissez-en un autre."
     },
+    "whatsapp": {
+      "aiFailed": "L'IA du numéro n'a pas répondu. Réessayez.",
+      "metaUnsupported": "Un numéro sur l'API officielle de Meta ne peut pas faire cela.",
+      "noPix": "Ajoutez d'abord une clé Pix dans les paramètres du numéro.",
+      "shortcutTaken": "Une autre réponse rapide utilise déjà ce raccourci.",
+      "voiceUnavailable": "La voix n'est pas disponible pour le moment. Réessayez dans un instant."
+    },
     "bugReport": {
       "inviteInvalid": "Ce lien d'invitation ne fonctionne plus. Demandez-en un nouveau.",
       "inviteOnly": "Les signalements de bugs se font uniquement sur invitation. Demandez un lien d'invitation.",

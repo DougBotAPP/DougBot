@@ -17485,6 +17485,13 @@
       "personalSkill": "Dit is een persoonlijke skill van iemand anders. Alleen die persoon kan hem publiceren.",
       "reservedAuthor": "Deze auteursnaam is gereserveerd. Kies een andere."
     },
+    "whatsapp": {
+      "aiFailed": "De AI van het nummer heeft niet geantwoord. Probeer het opnieuw.",
+      "metaUnsupported": "Een nummer op de officiële API van Meta kan dit niet.",
+      "noPix": "Voeg eerst een Pix-sleutel toe in de instellingen van het nummer.",
+      "shortcutTaken": "Een ander snel antwoord gebruikt deze snelkoppeling al.",
+      "voiceUnavailable": "Spraak is nu niet beschikbaar. Probeer het zo meteen opnieuw."
+    },
     "bugReport": {
       "inviteInvalid": "Deze uitnodigingslink werkt niet meer. Vraag een nieuwe aan.",
       "inviteOnly": "Bugmeldingen werken alleen op uitnodiging. Vraag om een uitnodigingslink.",
