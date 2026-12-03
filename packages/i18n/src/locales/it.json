@@ -1068,8 +1068,8 @@
         "confirmedLead": "Il tuo posto è salvato. L'invito arriva nella tua email."
       },
       "foot": {
-        "credits": "Include codice open source di:",
-        "line": "Il tuo braccio destro, con un team di IA."
+        "line": "Il tuo braccio destro, con un team di IA.",
+        "credits": "Include codice open source di:"
       }
     },
     "interests": {
@@ -2155,6 +2155,40 @@
     "all": "Vedi tutte",
     "closes": "chiude"
   },
+  "safety": {
+    "report": "Segnala",
+    "reportTitle": "Segnala questo messaggio",
+    "reportIntro": "Spiegaci cosa c'è che non va. Chi gestisce questo spazio di lavoro e chi lo ospita lo esaminerà.",
+    "reasonLabel": "Perché lo stai segnalando?",
+    "reasons": {
+      "spam": "Spam o truffa",
+      "harassment": "Molestie o incitamento all'odio",
+      "sexual": "Contenuto sessuale",
+      "violence": "Violenza o autolesionismo",
+      "illegal": "Qualcosa di illegale",
+      "harmfulAi": "Una risposta dell'IA dannosa, falsa o non sicura",
+      "other": "Altro"
+    },
+    "noteLabel": "Vuoi aggiungere altro? (facoltativo)",
+    "notePlaceholder": "Bastano poche parole per aiutarci a capire.",
+    "send": "Invia segnalazione",
+    "sent": "Segnalazione inviata. Grazie.",
+    "alreadySent": "Avevi già segnalato questo messaggio.",
+    "blockSelf": "Non puoi bloccare te stesso.",
+    "ownMessage": "Non puoi segnalare un tuo messaggio.",
+    "block": "Blocca",
+    "unblock": "Sblocca",
+    "blockedToast": "Hai bloccato {{name}}.",
+    "unblockedToast": "Hai sbloccato {{name}}.",
+    "blockHelp": "Una persona bloccata non può scriverti e non ricevi nulla da lei. I suoi messaggi nei canali restano nascosti per te.",
+    "blockedTitle": "Persone bloccate",
+    "blockedHelp": "Non possono iniziare o continuare una conversazione diretta con te e non ricevi notifiche da loro.",
+    "blockedEmpty": "Non hai bloccato nessuno.",
+    "blockedMessage": "Messaggio da una persona che hai bloccato",
+    "show": "Mostra",
+    "hide": "Nascondi",
+    "blockedDm": "Non puoi inviare messaggi a questa persona."
+  },
   "contextMenu": {
     "label": "Azioni",
     "react": "Reagisci",
@@ -2222,7 +2256,10 @@
       "confirmLong": "Fai di nuovo clic su Apri comunque e conferma con Touch ID o con la password del Mac.",
       "done": "Fatto: da ora in poi si apre subito.",
       "stuckTitle": "Il pulsante ancora non c'è, o il Mac dice che l'app è danneggiata?",
-      "stuckText": "Incolla questo in Terminale e apri di nuovo l'app:"
+      "stuckText": "Incolla questo in Terminale e apri di nuovo l'app:",
+      "oldTitle": "macOS 11 o 12: versione {{version}}",
+      "oldText": "La versione più recente richiede macOS 13 o successivo. Questa è l'ultima che si apre su macOS 11 e 12.",
+      "oldDownload": "Scarica la {{version}}"
     },
     "windows": {
       "why": "<b>L'app è in beta.</b> Per questo, la prima volta, Windows ti chiede di confermare:",
@@ -2506,6 +2543,13 @@
     "news": "Novità",
     "guide": "Guida completa"
   },
+  "macAppOutdated": {
+    "label": "Nuova app DougBot",
+    "title": "C'è una nuova app DougBot per il tuo Mac: {{version}}.",
+    "sub": "Richiede macOS 13 o successivo. Questa continua a funzionare sul tuo Mac così com'è.",
+    "download": "Vedi il download",
+    "hide": "Nascondi per ora"
+  },
   "aiLimit": {
     "region": "Account di IA al limite",
     "title": "Il tuo account {{account}} ha raggiunto il limite",
@@ -2776,7 +2820,10 @@
     "dropHere": "Trascina qui gli agenti",
     "moved": "{{name}} è passato a {{group}}",
     "movedOut": "{{name}} ha lasciato {{group}}",
-    "undo": "Annulla"
+    "undo": "Annulla",
+    "instructionsLabel": "Istruzioni fisse di questo reparto",
+    "instructionsPlaceholder": "Regole facoltative condivise da tutti gli agenti di questo reparto.",
+    "instructionsEmpty": "Ancora nessuna istruzione fissa per questo reparto."
   },
   "sidebarAgents": {
     "options": "Opzioni degli agenti",
@@ -3131,7 +3178,21 @@
       "drop": "Togli la pagina",
       "reading": "Lettura della pagina…",
       "failed": "Impossibile leggerla. Consentilo nella barra sopra.",
-      "line": "Inviato con la pagina {{title}} ({{host}})"
+      "line": "Inviato con la pagina {{title}} ({{host}})",
+      "annotate": "Annota elementi",
+      "annotatingTitle": "Modalità annotazione visiva",
+      "annotating": "Annotazione della pagina ({{count}}/{{max}})",
+      "finishAnnotate": "Fatto",
+      "cancelAnnotate": "Annulla",
+      "clickToPin": "Fai clic sugli elementi della pagina per segnarli (Esc per uscire).",
+      "annotationsList": "Elementi annotati",
+      "annotationsCount_one": "{{count}} annotazione",
+      "annotationsCount_other": "{{count}} annotazioni",
+      "notePlaceholder": "Cosa va cambiato qui?",
+      "pinNoteLabel": "Nota per il segnaposto #{{index}}",
+      "removePin": "Rimuovi segnaposto #{{index}}",
+      "previewAlt": "Anteprima dello screenshot annotato",
+      "limitReached": "Fino a 10 annotazioni per messaggio."
     },
     "jumpMissing": "Non è stato possibile raggiungere quel messaggio qui. Potrebbe essere stato eliminato o essere troppo indietro.",
     "emoji": "Emoji",
@@ -4254,6 +4315,23 @@
     "purchaseLimitExample": "Es. 200",
     "purchaseLimitOff": "Ogni acquisto chiede"
   },
+  "commonInstructions": {
+    "title": "Istruzioni comuni (tutti gli agenti)",
+    "shortTitle": "Istruzioni comuni",
+    "help": "Regole fisse che ogni agente legge prima delle proprie istruzioni. Usale per policy aziendali, tono di voce e regole che non vuoi ripetere per ciascun agente.",
+    "placeholder": "Es.: Rispondi sempre in modo conciso, cita le fonti e chiedi conferma prima di inviare qualcosa all'esterno.",
+    "empty": "Ancora nessuna istruzione comune.",
+    "saved": "Istruzioni comuni salvate",
+    "saveFailed": "Impossibile salvare le istruzioni comuni. Riprova.",
+    "edit": "Modifica",
+    "inheritedTitle": "Ereditato da tutti gli agenti",
+    "groupTitle": "Ereditato da {{name}}",
+    "skipLabel": "Ignora le istruzioni comuni per questo agente",
+    "skipHint": "Quando è attivo, questo agente salta le regole dello spazio di lavoro qui sopra e segue solo le proprie istruzioni (e quelle del suo reparto, se presenti).",
+    "stateOn": "Attive",
+    "stateOff": "Ignorate",
+    "readOnly": "Solo chi configura lo spazio di lavoro o gestisce gli agenti modifica le istruzioni comuni."
+  },
   "memoryReview": {
     "title": "Revisione della memoria",
     "help": "Un unico revisore in background aggiorna la memoria e le competenze riutilizzabili di ogni agente dopo alcuni turni o pause, senza toccare ciò che una persona ha scritto.",
@@ -4336,7 +4414,27 @@
     "failed": "Impossibile cambiare la ronda",
     "model": "Chi pensa durante la ronda",
     "modelHelp": "La ronda può lavorare con un modello più economico di quello dell'agente, usando la chiave del workspace. Vedere cosa è cambiato e decidere se vale la pena agire non usano nessuno dei due: quello scelto qui entra solo quando la ronda lavora.",
-    "modelAgent": "L'IA dell'agente stesso"
+    "modelAgent": "L'IA dell'agente stesso",
+    "level": "Livello di proattività",
+    "levelHelp": "Stabilisce con quanta prontezza l'agente agisce e propone i prossimi passi da solo quando trova novità. Le azioni esterne e gli invii chiedono comunque la tua approvazione.",
+    "levels": {
+      "off": "Disattivato",
+      "conservative": "Conservativo (solo urgenze)",
+      "active": "Attivo (anticipa e propone)",
+      "autonomous": "Autonomo (prepara e sblocca)"
+    },
+    "sources": "Cosa controlla",
+    "sourcesHelp": "Scegli quali aree di questa operazione controlla questo specialista. Se non ne selezioni nessuna, controlla tutto ciò che può vedere.",
+    "sourcesAll": "Tutto ciò che l'agente può vedere",
+    "sectors": {
+      "kanban": "Bacheche",
+      "tasks": "Attività",
+      "whatsapp": "WhatsApp",
+      "calendar": "Agenda",
+      "portal": "Gestione",
+      "mail": "E-mail",
+      "channels": "Conversazioni"
+    }
   },
   "brakes": {
     "title": "Lavoro che nessuno ha chiesto",
@@ -4691,7 +4789,8 @@
       "schedule": "la pianificazione",
       "active": "lo stato",
       "access": "cosa può fare da sola",
-      "report": "quando pubblica"
+      "report": "quando pubblica",
+      "brain": "l'IA"
     },
     "someFields": "alcuni campi",
     "someone": "qualcuno",
@@ -6003,6 +6102,7 @@
       "title": "Scorciatoie",
       "move": "Spostati tra le notifiche",
       "done": "Segna come fatto",
+      "unread": "Segna come letta o non letta",
       "reply": "Rispondi",
       "open": "Apri"
     },
@@ -6066,6 +6166,7 @@
       "dm": "<b>{{name}}</b> ti ha mandato un messaggio",
       "question": "<b>{{name}}</b> ha fatto una domanda",
       "issueAssigned": "<b>{{name}}</b> ti ha assegnato un'attività",
+      "kanbanAssigned": "<b>{{name}}</b> ti ha assegnato a una scheda",
       "issueComment_one": "<b>{{names}}</b> ha commentato un'attività che segui",
       "issueComment_many": "<b>{{names}}</b> hanno commentato un'attività che segui",
       "issueComment_other": "<b>{{names}}</b> hanno commentato un'attività che segui",
@@ -6198,6 +6299,10 @@
     "replyTip": "Rispondi · R",
     "done": "Fatto",
     "doneTip": "Fatto · E",
+    "markRead": "Segna come letta",
+    "markReadTip": "Segna come letta · U",
+    "markUnread": "Segna come non letta",
+    "markUnreadTip": "Segna come non letta · U",
     "restore": "Ripristina",
     "restoreTip": "Ripristina · E",
     "snooze": "Ricordamelo dopo",
@@ -7159,7 +7264,8 @@
       "brain": "Chi pensa",
       "repos": "Repository GitHub",
       "group": "Reparto",
-      "handle": "Menzioni"
+      "handle": "Menzioni",
+      "skipCommonInstructions": "Istruzioni comuni"
     },
     "lines": {
       "added_one": "{{count}} riga nuova",
@@ -7568,7 +7674,12 @@
     "remove": "Rimuovi",
     "removed": "Rimossa dalla memoria del team",
     "make": "Rendi del team",
-    "made": "Ora tutti gli agenti la tengono"
+    "made": "Ora tutti gli agenti la tengono",
+    "addRule": "+ Aggiungi regola del team",
+    "addLabel": "Nuova regola del team",
+    "addPlaceholder": "Es.: Rivolgiti sempre ai clienti per nome.",
+    "added": "Aggiunta alla memoria del team",
+    "addAction": "Aggiungi regola"
   },
   "memory": {
     "fromRefusal": "Da non riproporre: {{text}}",
@@ -9673,6 +9784,11 @@
     "title": "Bacheche",
     "subtitle": "Programmi e bacheche di azioni del team",
     "new": "Nuova bacheca",
+    "tabs": {
+      "boards": "Bacheche",
+      "contacts": "Contatti",
+      "companies": "Aziende"
+    },
     "empty": {
       "title": "Ancora nessuna bacheca",
       "text": "Crea un programma, una bacheca di azioni o un calendario dei contenuti, con liste di schede che tutti possono modificare."
@@ -9684,7 +9800,9 @@
       "done_one": "{{count}} fatta",
       "done_many": "{{count}} fatte",
       "done_other": "{{count}} fatte",
-      "updated": "modificata {{when}}"
+      "updated": "modificata {{when}}",
+      "crmBadge": "Pipeline CRM",
+      "privateBadge": "Privata"
     },
     "newBoard": {
       "title": "Nuova bacheca",
@@ -9694,6 +9812,92 @@
       "create": "Crea bacheca"
     },
     "templates": {
+      "sales_crm": {
+        "name": "Pipeline di vendita (CRM)",
+        "about": "Pipeline completa dal lead alla chiusura della trattativa",
+        "lists": {
+          "lead": "Nuovo lead",
+          "qualification": "Qualificazione",
+          "proposal": "Proposta",
+          "negotiation": "Negoziazione",
+          "won": "Vinto",
+          "lost": "Perso"
+        },
+        "labels": {
+          "inbound": "In entrata",
+          "outbound": "Prospezione",
+          "urgent": "Urgente"
+        },
+        "fields": {
+          "value": "Valore",
+          "source": "Origine",
+          "next_step": "Prossimo passo",
+          "temperature": "Temperatura"
+        },
+        "options": {
+          "whatsapp": "Via WhatsApp",
+          "referral": "Passaparola",
+          "website": "Sito web",
+          "outbound": "Contatto diretto",
+          "hot": "Caldo",
+          "warm": "Tiepido",
+          "cold": "Freddo"
+        }
+      },
+      "onboarding": {
+        "name": "Onboarding clienti",
+        "about": "Segui avvio, implementazione e messa online",
+        "lists": {
+          "new_client": "Nuovo cliente",
+          "kickoff": "Riunione iniziale",
+          "implementation": "Implementazione",
+          "go_live": "Messa online",
+          "paused": "In pausa"
+        },
+        "labels": {
+          "vip": "Prioritario",
+          "blocked": "Bloccato"
+        },
+        "fields": {
+          "plan": "Piano",
+          "mrr": "Ricavo mensile",
+          "target_date": "Data prevista"
+        },
+        "options": {
+          "starter": "Base",
+          "pro": "Professionale",
+          "enterprise": "Aziendale"
+        }
+      },
+      "support": {
+        "name": "Assistenza clienti",
+        "about": "Smistamento, analisi, attesa cliente e risoluzione",
+        "lists": {
+          "triage": "Smistamento",
+          "in_progress": "In analisi",
+          "waiting_customer": "In attesa del cliente",
+          "resolved": "Risolto",
+          "closed": "Chiuso"
+        },
+        "labels": {
+          "bug": "Errore",
+          "question": "Domanda",
+          "request": "Richiesta"
+        },
+        "fields": {
+          "priority": "Priorità",
+          "channel": "Canale",
+          "sla": "Tempo di risposta"
+        },
+        "options": {
+          "low": "Bassa",
+          "medium": "Media",
+          "high": "Alta",
+          "whatsapp": "Via WhatsApp",
+          "email": "E-mail",
+          "app": "Applicazione"
+        }
+      },
       "schedule": {
         "name": "Programma strategico",
         "about": "Una lista per ogni settimana del mese",
@@ -9754,7 +9958,25 @@
       "deleteText": "“{{name}}” e tutte le sue schede spariscono per tutti.",
       "views": "Visualizza come",
       "viewBoard": "Bacheca",
+      "viewTable": "Tabella",
       "viewCalendar": "Calendario",
+      "fields": "Campi della scheda",
+      "privacy": "Chi vede questa bacheca",
+      "exportCsv": "Esporta CSV",
+      "importCsv": "Importa CSV",
+      "showArchived": "Mostra archiviate",
+      "searchPlaceholder": "Cerca schede…",
+      "filterAllLists": "Tutte le liste",
+      "filterAllLabels": "Tutte le etichette",
+      "filterAllMembers": "Tutti gli assegnatari",
+      "filterStaleOnly": "Solo ferme",
+      "sortByPosition": "Ordine della bacheca",
+      "sortByUpdated": "Aggiornate di recente",
+      "sortByDue": "Scadenza più vicina",
+      "sortByTitle": "Ordine alfabetico",
+      "sortByField": "Ordina per {{name}}",
+      "clearFilters": "Cancella filtri",
+      "noResults": "Nessuna scheda corrisponde ai filtri.",
       "notFound": "Questa bacheca non esiste più. Forse qualcuno l'ha eliminata."
     },
     "list": {
@@ -9763,6 +9985,17 @@
       "name": "Nome della lista",
       "actions": "Opzioni della lista {{name}}",
       "rename": "Rinomina",
+      "settings": "Impostazioni della fase",
+      "stageKind": "Tipo di fase",
+      "stageNone": "Lista standard",
+      "stageOpen": "Aperta",
+      "stageWon": "Vinta o completata",
+      "stageLost": "Persa o annullata",
+      "wipLimit": "Limite di schede attive",
+      "wipExceeded": "Oltre il limite ({{count}}/{{limit}})",
+      "staleAfterHours": "Segna come ferma dopo (ore)",
+      "staleCount_one": "{{count}} ferma",
+      "staleCount_other": "{{count}} ferme",
       "moveLeft": "Sposta a sinistra",
       "moveRight": "Sposta a destra",
       "delete": "Elimina lista",
@@ -9815,7 +10048,83 @@
       "comment": "Commenta",
       "noComments": "Ancora nessun commento.",
       "deleteComment": "Elimina commento",
-      "someone": "Qualcuno"
+      "someone": "Qualcuno",
+      "customFields": "Campi personalizzati",
+      "contact": "Contatto collegato",
+      "noContact": "Nessun contatto",
+      "company": "Azienda collegata",
+      "noCompany": "Nessuna azienda",
+      "links": "Collegamenti e riferimenti",
+      "addLink": "Aggiungi link",
+      "linkUrlPlaceholder": "https://tuo-link…",
+      "activity": "Cronologia della scheda",
+      "noActivity": "Ancora nessun movimento registrato.",
+      "archive": "Archivia scheda",
+      "restore": "Ripristina scheda",
+      "archivedBadge": "Archiviata",
+      "staleBadge": "Ferma"
+    },
+    "fieldsEditor": {
+      "title": "Campi della scheda",
+      "subtitle": "Definisci campi tipizzati per monitorare valori, origini, date e responsabili.",
+      "empty": "Ancora nessun campo personalizzato.",
+      "add": "Nuovo campo",
+      "name": "Nome del campo",
+      "type": "Tipo",
+      "currency": "Valuta",
+      "showOnCard": "Mostra sulla scheda",
+      "optionsPlaceholder": "Opzioni separate da virgola",
+      "save": "Salva campi",
+      "types": {
+        "currency": "Valuta",
+        "number": "Numero",
+        "text": "Testo",
+        "select": "Selezione singola",
+        "multi_select": "Scelta multipla",
+        "date": "Data",
+        "datetime": "Data e ora",
+        "email": "E-mail",
+        "phone": "Telefono",
+        "url": "Link web",
+        "checkbox": "Casella di controllo",
+        "person": "Membro del team",
+        "contact": "Contatto CRM"
+      }
+    },
+    "access": {
+      "title": "Chi vede questa bacheca",
+      "subtitle": "Controlla se possono accedere tutti nello spazio di lavoro o solo le persone e i ruoli scelti.",
+      "everyone": "Tutti nello spazio di lavoro",
+      "everyoneAbout": "Qualsiasi membro dello spazio di lavoro può vedere e modificare questa bacheca.",
+      "people": "Persone e ruoli selezionati",
+      "peopleAbout": "Solo le persone e i ruoli che scegli qui sotto possono accedere a questa bacheca.",
+      "owner": "Solo io",
+      "ownerAbout": "Nessun altro può vedere questa bacheca.",
+      "save": "Salva accesso"
+    },
+    "csv": {
+      "importTitle": "Importa schede da CSV",
+      "importContactsTitle": "Importa contatti da CSV",
+      "pasteOrPick": "Carica un file separato da virgole o incolla il contenuto qui sotto.",
+      "pickFile": "Scegli file",
+      "targetList": "Fase di destinazione predefinita",
+      "dedupeMode": "Quando trova un duplicato",
+      "dedupeMerge": "Unisci all'esistente",
+      "dedupeSkip": "Salta duplicato",
+      "importAction": "Importa ora",
+      "resultSummary": "{{created}} create, {{errors}} con problemi.",
+      "contactsResultSummary": "{{created}} creati, {{merged}} uniti, {{skipped}} saltati."
+    },
+    "activityKind": {
+      "created": "ha creato la scheda",
+      "moved": "ha cambiato fase",
+      "updated": "ha aggiornato i dati",
+      "values_changed": "ha aggiornato i campi",
+      "archived": "ha archiviato la scheda",
+      "restored": "ha ripristinato la scheda",
+      "commented": "ha commentato",
+      "linked": "ha collegato un elemento",
+      "unlinked": "ha rimosso un collegamento"
     },
     "labels": {
       "title": "Etichette",
@@ -9851,9 +10160,77 @@
       "canceled": "{{title}} è tornata al suo posto."
     }
   },
+  "crm": {
+    "contactsTitle": "Contatti",
+    "companiesTitle": "Aziende",
+    "newContact": "Nuovo contatto",
+    "newCompany": "Nuova azienda",
+    "searchContacts": "Cerca per nome, e-mail, telefono o origine…",
+    "searchCompanies": "Cerca azienda per nome, dominio o segmento…",
+    "emptyContacts": "Ancora nessun contatto.",
+    "emptyCompanies": "Ancora nessuna azienda.",
+    "fields": {
+      "name": "Nome",
+      "email": "E-mail",
+      "phone": "Telefono",
+      "whatsappJid": "ID WhatsApp",
+      "role": "Ruolo aziendale",
+      "source": "Origine",
+      "tags": "Etichette",
+      "company": "Azienda",
+      "domain": "Dominio",
+      "segment": "Settore",
+      "notes": "Note",
+      "owner": "Responsabile"
+    },
+    "cardsCount_one": "{{count}} scheda",
+    "cardsCount_other": "{{count}} schede",
+    "contactsCount_one": "{{count}} contatto",
+    "contactsCount_other": "{{count}} contatti",
+    "duplicateFound": "Esiste già un contatto con questi dati.",
+    "mergeInto": "Unisci a un altro contatto",
+    "mergeConfirm": "Conferma l'unione di {{source}} in {{target}}",
+    "mergeHint": "Le schede delle bacheche e le chat di WhatsApp collegate passeranno al contatto scelto.",
+    "timeline": "Cronologia",
+    "noTimeline": "Nessuna attività visibile registrata.",
+    "linkedCards": "Schede collegate",
+    "linkedChats": "Conversazioni WhatsApp",
+    "deleteContact": "Elimina contatto",
+    "deleteCompany": "Elimina azienda",
+    "edit": "Modifica",
+    "confirm": "Conferma",
+    "whatsappPanel": {
+      "title": "CRM del contatto",
+      "unlinked": "Chat non collegata a un contatto.",
+      "suggested": "Corrispondenze suggerite",
+      "link": "Collega",
+      "unlink": "Scollega",
+      "createFromChat": "Crea contatto dalla chat",
+      "createDeal": "Crea scheda nella bacheca",
+      "pickBoard": "Bacheca",
+      "pickList": "Fase",
+      "dealTitlePlaceholder": "Titolo dell'opportunità o della scheda",
+      "openCard": "Apri scheda"
+    }
+  },
   "routines": {
     "filters": "Filtra routine",
     "agentFilter": "Agente",
+    "ai": {
+      "label": "IA della routine",
+      "agent": "Usa l'IA dell'agente",
+      "own": "Scegli l'IA per questa routine",
+      "ownChip": "IA dedicata · {{model}}",
+      "agentHint": "Viene eseguita con l'IA configurata per {{agent}}.",
+      "ownHint": "Esegue solo questa routine con {{model}}, lasciando invariata l'IA principale di {{agent}}.",
+      "saved": "Ora questa routine viene eseguita con {{model}}.",
+      "restored": "Questa routine usa di nuovo l'IA di {{agent}}.",
+      "model": "Modello",
+      "effort": "Impegno",
+      "account": "Account IA",
+      "kind": "Chi pensa",
+      "auto": "Automatico"
+    },
     "resume": "Riprendi",
     "pause": "Metti in pausa",
     "edit": "Modifica",
@@ -10307,6 +10684,46 @@
         "name": "Bilancio della settimana",
         "text": "Venerdì alle 17: decisioni e punti aperti.",
         "prompt": "Riassumi la settimana: decisioni, attività chiuse e cosa è ancora aperto."
+      },
+      "meetingBrief": {
+        "name": "Briefing pre-riunione",
+        "text": "Quando una riunione sta per iniziare, prepara il contesto.",
+        "prompt": "Controlla la riunione in partenza, chi partecipa e cosa c'è in sospeso con quelle persone tra attività, bacheche o conversazioni. Prepara un breve briefing con 3 punti da trattare."
+      },
+      "meetingFollowUp": {
+        "name": "Prossimi passi post-riunione",
+        "text": "Quando una riunione finisce, organizza le attività successive e i punti aperti.",
+        "prompt": "La riunione è terminata. Rivedi eventuali note o conversazioni collegate e proponi le attività successive con responsabili e scadenze."
+      },
+      "kanbanStale": {
+        "name": "Sblocca scheda ferma nella bacheca",
+        "text": "Quando una scheda resta ferma in una colonna oltre il limite, propone un'azione.",
+        "prompt": "Leggi la scheda ferma nella bacheca, controlla l'ultimo commento o spostamento e proponi il prossimo passo per sbloccarla o aggiornarti con il responsabile."
+      },
+      "kanbanDueSoon": {
+        "name": "Prepara scheda in scadenza",
+        "text": "Quando una scheda scade entro 48 ore, anticipa cosa manca.",
+        "prompt": "Controlla la scheda della bacheca in scadenza a breve. Verifica cosa manca per completarla in tempo e prepara una bozza o una proposta d'azione."
+      },
+      "whatsappUnanswered": {
+        "name": "Prepara bozza di risposta su WhatsApp",
+        "text": "Quando un cliente aspetta risposta su WhatsApp, prepara una bozza.",
+        "prompt": "Leggi la chat di WhatsApp in attesa di risposta. Prepara una bozza chiara e cordiale in `proposals` (`draft_message`) da approvare in 1 clic, senza inviare di tua iniziativa."
+      },
+      "whatsappHandoff": {
+        "name": "Riassunto quando WhatsApp richiede una persona",
+        "text": "Quando una chat di WhatsApp chiede di parlare con una persona, riassume il caso.",
+        "prompt": "Leggi la chat di WhatsApp che ha chiesto una persona. Riassumi di cosa ha bisogno il cliente, la cronologia recente e lascia pronta una proposta di risposta da approvare."
+      },
+      "portalAdjust": {
+        "name": "Prepara modifica richiesta nel portale",
+        "text": "Quando un cliente chiede modifiche su un post del portale, prepara la revisione.",
+        "prompt": "Leggi la richiesta di modifica lasciata dal cliente nel portale di approvazione. Prepara la didascalia o il testo rivisto e proponi l'attività di revisione."
+      },
+      "taskOverdue": {
+        "name": "Sblocca attività in ritardo",
+        "text": "Quando un'attività supera la scadenza, sollecita o propone un nuovo piano.",
+        "prompt": "Controlla l'attività in ritardo. Verifica cosa ha bloccato i progressi e proponi il prossimo passo concreto o una nuova scadenza per il responsabile."
       }
     },
     "close": "Chiudi",
@@ -10318,7 +10735,10 @@
         "pr_opened": "PR aperta su GitHub"
       },
       "issue": {
-        "created": "Attività creata in DougBot"
+        "created": "Attività creata in DougBot",
+        "status_changed": "Stato dell'attività cambiato",
+        "assigned": "Attività assegnata",
+        "overdue": "Attività scaduta"
       },
       "deploy": {
         "succeeded": "Deploy completato"
@@ -10329,6 +10749,26 @@
       },
       "telegram": {
         "message": "Messaggio al bot di Telegram"
+      },
+      "kanban": {
+        "card_created": "Scheda creata in una bacheca",
+        "card_moved": "Scheda spostata in un'altra colonna della bacheca",
+        "card_updated": "Scheda aggiornata in una bacheca",
+        "card_stale": "Scheda ferma da ore in una bacheca",
+        "card_due_soon": "Scheda della bacheca in scadenza entro 48 ore"
+      },
+      "whatsapp": {
+        "message_received": "Messaggio ricevuto su WhatsApp",
+        "needs_person": "La chat di WhatsApp ha chiesto una persona",
+        "chat_unanswered": "Cliente in attesa di risposta su WhatsApp"
+      },
+      "calendar": {
+        "event_starting_soon": "Riunione in partenza",
+        "event_ended": "Riunione terminata"
+      },
+      "portal": {
+        "adjust_requested": "Il cliente ha chiesto modifiche nel portale",
+        "post_approved": "Post approvato nel portale"
       }
     },
     "when": {
@@ -14987,6 +15427,16 @@
     "more": "Altri servizi",
     "tileConnected": "{{name}}, collegato",
     "tileSoon": "{{name}}, in arrivo",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Legge pagine in Markdown, mappa URL e scansiona siti nativamente senza crediti.",
+      "chip": "Integrato · Gratis",
+      "activePill": "Attivo nativamente · 0 crediti",
+      "tileAria": "{{name}}, integrato e gratis",
+      "detailCan": "Cosa è incluso nativamente",
+      "detail": "Già attivo nativamente in DougBot con 0 crediti e senza chiave API. Lettura pulita in Markdown (`web_fetch`), mappatura degli URL (`web_map`), scansione di documentazione multipagina (`web_crawl`), rendering JavaScript e lettura locale di PDF e Office.",
+      "tip": "Incolla un link in chat o chiedi a Doug di leggere, mappare o scansionare un sito. Nessuna installazione richiesta."
+    },
     "otherTitle": "Un altro servizio",
     "otherDetail": "Qualsiasi servizio che offra un collegamento per agenti, tramite il suo indirizzo (inizia con https://).",
     "otherSteps": {
@@ -15371,6 +15821,11 @@
         "2": "Interrogare i dati per rispondere",
         "3": "Non modifica mai nulla"
       },
+      "firecrawl_local": {
+        "1": "Leggere qualsiasi pagina web in Markdown pulito, incluse pagine JavaScript, PDF e file Office",
+        "2": "Mappare tutti gli URL di un sito per trovare ciò che conta",
+        "3": "Scansionare automaticamente documentazione e siti multipagina"
+      },
       "telegram": {
         "1": "Leggere cosa scrivono al bot",
         "2": "Inviare messaggi e file come bot",
@@ -15396,11 +15851,6 @@
         "2": "Cerca, leggi, esporta, carica e modifica file di Google Drive",
         "3": "Leggi, prepara bozze, organizza e rispondi in Gmail quando incluso e abilitato per agente",
         "ask": "Invitare esterni, eliminare eventi, condividere file su Drive e inviare email chiede approvazione"
-      },
-      "firecrawl_local": {
-        "1": "Leggere qualsiasi pagina web in Markdown pulito, incluse pagine JavaScript, PDF e file Office",
-        "2": "Mappare tutti gli URL di un sito per trovare ciò che conta",
-        "3": "Scansionare automaticamente documentazione e siti multipagina"
       }
     },
     "connectedList": "Collegati",
@@ -15584,17 +16034,7 @@
       "threads": "Post e risposte sul tuo account Threads.",
       "tiktok": "Il tuo profilo e i tuoi video TikTok, e video inviati alle bozze."
     },
-    "needsApp": "Questo server non ha ancora un'app {{name}}: chi lo gestisce ne registra una su {{name}} e imposta le sue variabili (docs/social-apps-checklist.md).",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "Legge pagine in Markdown, mappa URL e scansiona siti nativamente senza crediti.",
-      "chip": "Integrato · Gratis",
-      "activePill": "Attivo nativamente · 0 crediti",
-      "tileAria": "{{name}}, integrato e gratis",
-      "detailCan": "Cosa è incluso nativamente",
-      "detail": "Già attivo nativamente in DougBot con 0 crediti e senza chiave API. Lettura pulita in Markdown (`web_fetch`), mappatura degli URL (`web_map`), scansione di documentazione multipagina (`web_crawl`), rendering JavaScript e lettura locale di PDF e Office.",
-      "tip": "Incolla un link in chat o chiedi a Doug di leggere, mappare o scansionare un sito. Nessuna installazione richiesta."
-    }
+    "needsApp": "Questo server non ha ancora un'app {{name}}: chi lo gestisce ne registra una su {{name}} e imposta le sue variabili (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -16416,6 +16856,8 @@
       "commit_co_author": "Attiva o disattiva la riga degli agenti nei commit",
       "web_search": "Cerca sul web",
       "web_fetch": "Leggi pagina web",
+      "web_map": "Mappa sito · Firecrawl Local",
+      "web_crawl": "Scansiona sito · Firecrawl Local",
       "image_search": "Cerca immagini",
       "place_search": "Cerca luoghi",
       "create_routine": "Crea routine",
@@ -16499,9 +16941,7 @@
       "list_videos": "Elencare i video",
       "get_creator_info": "Vedere le opzioni di pubblicazione",
       "get_post_status": "Vedere lo stato del caricamento",
-      "upload_draft": "Inviare alle bozze",
-      "web_map": "Mappa sito · Firecrawl Local",
-      "web_crawl": "Scansiona sito · Firecrawl Local"
+      "upload_draft": "Inviare alle bozze"
     }
   },
   "toolReview": {
@@ -17353,6 +17793,7 @@
   "errors": {
     "tooLarge": "È più grande di quanto il server accetti.",
     "tooLargeMax": "È più grande di quanto il server accetti: fino a {{max}} MB.",
+    "tooLongMax": "È troppo lungo. Usa al massimo {{max}} caratteri.",
     "passwordLink": {
       "email": "Questo server invia email: la persona chiede il proprio link in Password dimenticata.",
       "serverOwner": "Chi ha installato questo server accede dal computer dove gira, senza link.",
@@ -17431,6 +17872,9 @@
       "audienceEmpty": "Scegli chi lo vede."
     },
     "connector": {
+      "bundleDisabled": "Questo set di permessi non è disponibile qui.",
+      "bundleEmpty": "Scegli almeno un set di permessi.",
+      "bundleUnknown": "Questo set di permessi non esiste per questa app.",
       "labelTaken": "Un altro connettore ha già questo nome.",
       "labelInvalid": "Il nome deve avere da 1 a 80 caratteri.",
       "otherAccount": "Hai effettuato l'accesso a un altro account. Per collegarlo, usa Aggiungi un altro account.",
@@ -17477,6 +17921,7 @@
       "refType": "Usa un’immagine, un video o un audio come riferimento."
     },
     "phone": {
+      "noAgent": "Le chiamate telefoniche funzionano solo nelle conversazioni con gli agenti.",
       "tokenInvalid": "Il servizio di chiamate ha rifiutato questo token.",
       "unreachable": "Non siamo riusciti a raggiungere il servizio di chiamate a quell’indirizzo.",
       "noCredits": "La voce della casa si paga in crediti, che qui non sono disponibili.",
@@ -17488,7 +17933,57 @@
       "numberInvalid": "Scrivi il numero con il prefisso internazionale, come +39 312 345 6789.",
       "numberNeeded": "Il tuo numero serve una volta, con il prefisso internazionale."
     },
+    "calibration": {
+      "macOnly": "Per ora è possibile misurare solo un Mac.",
+      "outdated": "L'app di questo computer non è aggiornata. Aggiornala, poi misura di nuovo.",
+      "level": "Questa misurazione non ha limiti per quel livello. Misura di nuovo.",
+      "missing": "Prima misura questo computer.",
+      "notFound": "Questa misurazione non c'è più.",
+      "nothingApplied": "Qui non è stato applicato nessun livello, quindi non c'è nulla da annullare."
+    },
+    "session": {
+      "noAgent": "Una conversazione senza agenti non ha sessioni."
+    },
+    "liveRoom": {
+      "noAgents": "Questa conversazione non ha agenti da aggiungere alla chiamata.",
+      "notAgent": "Solo gli agenti possono essere aggiunti a una chiamata come IA.",
+      "agentNotHere": "Questo agente non è in questa conversazione."
+    },
+    "csv": {
+      "empty": "Il file non ha una prima riga con i nomi delle colonne.",
+      "headers": "Ogni colonna della prima riga deve avere un nome.",
+      "limit": "Il file ha troppe righe. Dividilo e importalo a parti.",
+      "malformed": "Il file è danneggiato: sono state aperte delle virgolette senza chiuderle.",
+      "tooLarge": "Il file è troppo grande. Dividilo e importalo a parti."
+    },
+    "crm": {
+      "company": "Questa azienda non è in questo spazio di lavoro.",
+      "duplicate": "Esiste già un contatto con questa e-mail, telefono o WhatsApp.",
+      "email": "Questo indirizzo e-mail non è valido.",
+      "limit": "Questo spazio di lavoro ha raggiunto il limite di aziende o contatti.",
+      "mergeSame": "Scegli un altro contatto con cui unirlo.",
+      "name": "Serve un nome.",
+      "notFound": "Questa azienda o contatto non c'è più.",
+      "owner": "La persona responsabile deve essere un membro di questo spazio di lavoro.",
+      "phone": "Scrivi il numero di telefono con il prefisso internazionale, come +39 312 345 6789.",
+      "whatsappNotFound": "Questa conversazione su WhatsApp non c'è più."
+    },
+    "marketplace": {
+      "protectedHouse": "Gli agenti e le skill del team Doug non possono essere pubblicati.",
+      "personalSkill": "Questa è una skill personale di un'altra persona. Solo lei può pubblicarla.",
+      "reservedAuthor": "Questo nome autore è riservato. Scegline un altro."
+    },
+    "bugReport": {
+      "inviteInvalid": "Questo link di invito non funziona più. Chiedine uno nuovo.",
+      "inviteOnly": "Le segnalazioni di bug sono solo su invito. Chiedi un link di invito.",
+      "inviteUsed": "Questo invito è già stato usato. Chiedine uno nuovo."
+    },
+    "browser": {
+      "hidden": "Qualcun altro ha il controllo di questo browser in questo momento."
+    },
     "review": {
+      "badWidth": "Queste dimensioni dell'immagine non sono valide.",
+      "fileRemoved": "Il file di questa versione è stato rimosso.",
       "noConversation": "La conversazione da cui è nato questo lavoro è stata archiviata."
     },
     "role": {
@@ -17531,6 +18026,9 @@
       "alwaysUnavailable": "Questa richiesta non può essere approvata per sempre. Approva solo questa."
     },
     "mail": {
+      "addressMismatch": "Quell'account Google ha un indirizzo diverso da questa casella di posta. Accedi con quello giusto.",
+      "googleDisabled": "Il collegamento diretto di Gmail non è configurato qui.",
+      "googleScopeMissing": "Prima ricollega Google Workspace e consenti l'accesso a Gmail.",
       "accountNotFound": "Questa casella di posta non è più collegata. Ricollegala in Connettori.",
       "fromNotMailbox": "“Invia come” deve essere uno degli indirizzi di questa casella. Scegline un altro.",
       "ownerOnly": "Solo {{ownerName}} può dare a un agente l'accesso a {{address}}, perché l'ha collegato.",
@@ -17626,6 +18124,7 @@
       "notYours": "Solo la persona a cui è rivolto, il proprietario dell'agente o un admin può annullare questo follow-up."
     },
     "routine": {
+      "agentArchived": "L'agente di questa routine è archiviato. Scegli un altro agente o ripristinalo.",
       "tooFrequent": "Una routine si esegue al massimo ogni 15 minuti. Scegli un intervallo più lungo.",
       "tooMany": "Questo agente ha già 20 routine attive. Prima mettine in pausa o eliminane una.",
       "creatorCannotPost": "Chi crea la routine deve essere nella conversazione e poterci scrivere.",
@@ -17637,7 +18136,9 @@
       "continueExtraUsedUp": "La finestra di questo piano è esaurita e il suo utilizzo extra a pagamento è esaurito o non disponibile. Riprende dopo il reset.",
       "actionsNeedApprover": "Solo il responsabile dell'agente o chi approva le sue azioni può lasciare che una routine agisca da sola.",
       "editorOnly": "Solo chi ha creato la routine, il responsabile dell'agente, chi può modificare l'agente o un admin può modificarla.",
-      "widgetFixed": "Questa routine tiene aggiornato un widget. Modificala dal suo widget."
+      "widgetFixed": "Questa routine tiene aggiornato un widget. Modificala dal suo widget.",
+      "modelUnavailable": "Quel modello API non ha ancora una chiave configurata in questo spazio di lavoro.",
+      "invalidKey": "Scegli una chiave API valida per quel modello in questo spazio di lavoro."
     },
     "run": {
       "notContinuable": "Questa risposta non può più essere continuata.",
@@ -17667,6 +18168,17 @@
       "timeZone": "Scegli un fuso orario dall'elenco (il nome della regione, mai lo scostamento)."
     },
     "kanban": {
+      "noAccess": "Non hai accesso a questa bacheca.",
+      "company": "Questa azienda non è in questo spazio di lavoro.",
+      "contact": "Questo contatto non è in questo spazio di lavoro.",
+      "fieldFilters": "Impossibile leggere questi filtri dei campi.",
+      "fieldType": "Questo tipo di campo non è supportato.",
+      "fieldUnknown": "Questa bacheca non ha un campo del genere.",
+      "fieldValue": "Uno dei campi ha un valore del tipo sbagliato: i numeri vogliono un numero, il testo vuole del testo.",
+      "kind": "Questo tipo di bacheca non esiste.",
+      "link": "Questo collegamento a una scheda non è valido.",
+      "stageKind": "Questo tipo di fase non esiste.",
+      "url": "Usa un indirizzo web che inizi con http:// o https://.",
       "name": "Dagli un nome.",
       "due": "La scadenza deve essere una data.",
       "limit": "Hai raggiunto il limite: qui non c'è più spazio.",
@@ -17780,6 +18292,7 @@
       "undoSkillsAdmins": "Solo chi può modificare l'agente può annullare o ripetere una modifica alle sue skill."
     },
     "account": {
+      "system": "Quell'IA non può ancora funzionare sul sistema di questo computer.",
       "notRestorable": "Questo account non si può più ripristinare.",
       "notOwner": "Solo chi ha collegato questo account o piano può farlo."
     },
@@ -19116,6 +19629,7 @@
       "issueStatusAutoChanged": "Ha spostato l’attività #{{number}} su {{status}} automaticamente ({{reason}})",
       "portalApprovedForClient": "Ha approvato “{{title}}” per conto del cliente nel portale",
       "portalClient": {
+        "made": "Ha creato {{client}} in Gestione progetti",
         "renamed": "Ha rinominato il cliente {{client}} nel portale",
         "hidden": "Ha rimosso il cliente {{client}} dagli elenchi del portale",
         "shown": "Ha mostrato di nuovo il cliente {{client}} nel portale",
@@ -20374,6 +20888,8 @@
         "sendingWhatsApp": "Ha inviato un messaggio su WhatsApp",
         "readingBoards": "Ha guardato le bacheche",
         "updatingBoard": "Ha lavorato su una bacheca",
+        "usingCrm": "Ha lavorato con contatti e aziende",
+        "checkingPurchase": "Ha controllato un acquisto",
         "pushingBranch": "Ha chiesto di inviare codice",
         "deletingBranches": "Ha eliminato dei branch",
         "postingMessage": "Ha pubblicato un messaggio",
@@ -20396,7 +20912,8 @@
         "thinking": "Ha pensato",
         "typing": "Ha scritto",
         "recordingVoice": "Ha registrato un audio",
-        "writing": "Ha scritto"
+        "writing": "Ha scritto",
+        "publishingMarketplace": "Pubblicato sul Marketplace"
       }
     },
     "activity": {
@@ -20504,6 +21021,8 @@
       "sendingWhatsApp": "inviando un messaggio su WhatsApp",
       "readingBoards": "guardando le bacheche",
       "updatingBoard": "lavorando su una bacheca",
+      "usingCrm": "lavorando con contatti e aziende",
+      "checkingPurchase": "controllando un acquisto",
       "pushingBranch": "chiedendo di inviare codice",
       "deletingBranches": "eliminando dei branch",
       "postingMessage": "pubblicando un messaggio",
@@ -20522,7 +21041,8 @@
       "updatingThread": "aggiornando un thread",
       "addingAgent": "aggiungendo un agente a un canale",
       "readingConversation": "leggendo la conversazione",
-      "usingTool": "usando uno strumento"
+      "usingTool": "usando uno strumento",
+      "publishingMarketplace": "pubblicazione sul Marketplace"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Saluta {{name}}",
@@ -21380,6 +21900,14 @@
       "hideSteps": "Nascondi i passaggi",
       "openSite": "Apri {{site}} nel tuo browser",
       "noSite": "Prima di aprire una pagina"
+    },
+    "annotate": {
+      "button": "Annota",
+      "attach": "Allega al messaggio",
+      "inspecting": "Ispezione dell'elemento…",
+      "hint": "Fai clic sulla vista del browser per segnare gli elementi (Esc per uscire).",
+      "notFound": "Nessun elemento trovato in quel punto.",
+      "failed": "Impossibile ispezionare questo elemento."
     },
     "inCard": {
       "scrollHint": "Ora lo scorrimento muove la pagina. Esc per uscire",
@@ -23823,6 +24351,16 @@
       "noDate": "Senza data"
     },
     "newCard": "Nuova scheda",
+    "newBoard": {
+      "button": "Nuovo",
+      "label": "Nuovo cliente o progetto",
+      "client": "Nuovo cliente",
+      "project": "Nuovo progetto",
+      "clientText": "Ottiene un calendario, attività e materiali qui, e un link per approvare i post nel Portale.",
+      "clientTextOutside": "Ottiene un calendario, attività e materiali qui. Il suo accesso al Portale di approvazione si crea nel portale stesso, con l'ID che trovi nell'indirizzo di questa pagina.",
+      "projectText": "Ottiene una bacheca di produzione senza date e i materiali. Il calendario settimanale si trova nelle opzioni.",
+      "make": "Crea"
+    },
     "task": "Attività #{{number}}",
     "send": "Invia in approvazione",
     "openAtPortal": "Apri nel portale",
@@ -24008,6 +24546,9 @@
       "hasDescription": "Ha una descrizione",
       "postOn": "Post: {{when}}",
       "produceOn": "Produzione: {{when}}",
+      "agentWorking": "{{name}} ci sta lavorando",
+      "agentQueued": "Nella coda di {{name}} · #{{place}}",
+      "agentQueuedNoPlace": "Nella coda di {{name}}",
       "drag": {
         "help": "Premi Spazio per prendere la scheda, le frecce per spostarla e di nuovo Spazio per rilasciarla.",
         "picked": "Scheda presa: {{title}}.",
@@ -25794,6 +26335,7 @@
     "adjusting": "{{count}} in modifica",
     "making": "{{count}} in produzione",
     "visited": "ultima visita {{when}}",
+    "project": "Progetto",
     "nothingOpen": "Nessun lavoro aperto",
     "waits_one": "{{count}} in attesa del team",
     "waits_many": "{{count}} in attesa del team",

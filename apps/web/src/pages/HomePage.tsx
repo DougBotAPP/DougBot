@@ -40,6 +40,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AppsNudge } from "@/components/AppsDownload";
 import { useFirstRun } from "@/components/FirstRun";
+import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useMissionsWaitingYou } from "@/components/missions/MissionWaiting";
 import { useNotificationOpener } from "@/components/NotificationOpen";
 import { Face, Headline, SystemFace } from "@/components/NotificationParts";
@@ -86,8 +87,10 @@ export function HomePage() {
   const active = useMissionList(org.id, { status: "active" });
   const routines = useRoutines(org.id);
   const dms = useDms(org.id);
+  const savePrefs = useSetChatPrefs(org.id);
   const hidden = new Set(org.chatPrefs?.homeHidden ?? []);
   const shows = (section: HomeSection) => !hidden.has(section);
+  const [waitingExpanded, setWaitingExpanded] = useState(false);
 
   const listed = (id: string) => listsAgent(org, dir.agentById.get(id));
   const waiting = homeWaiting(allItems(waitingList.data), now);
@@ -120,6 +123,12 @@ export function HomePage() {
   const firstRun = useFirstRun(lodi);
   const showSteps = firstRun.ready && firstRun.state === "open";
   const loaded = waitingList.isSuccess && inbox.isSuccess && missionList.isSuccess && !runs.isLoading;
+  const loadError = (waitingList.isError && !waitingList.data) || (inbox.isError && !inbox.data);
+  const offered = HOME_SECTIONS.filter((s) =>
+    s === "team" ? can(org, "administrator") : s === "tasks" ? portalOn : true,
+  );
+  const allHidden = loaded && offered.every((s) => hidden.has(s));
+  const hasNonInboxWaiting = toSchedule.length > 0 || missions.length > 0;
   const calm = loaded && !showSteps && waitingCount === 0 && working.length === 0 && done.length === 0;
 
   const summary =
@@ -147,127 +156,167 @@ export function HomePage() {
 
       <HomeWidgets />
 
-      {showSteps && lodi && (
-        <Link
-          className="home-continue ac-mediarow ac-mediarow--row"
-          to="/org/$orgId/dm/agent/$agentId"
-          params={{ orgId: org.id, agentId: lodi.id }}
-        >
-          <span className="ac-mediarow__face">
-            <AgentAvatar agentId={lodi.id} name={lodi.name} size="sm" />
-          </span>
-          <span className="ac-mediarow__head">
-            {t("home.firstRun", {
-              done: firstRun.steps.filter((s) => firstRun.done.has(s)).length,
-              total: firstRun.steps.length,
-            })}
-          </span>
-          <span className="ac-mediarow__end">
-            <Icon name="chevronRight" size={16} />
-          </span>
-        </Link>
-      )}
-
-      {/* Once per person on this browser: DougBot on their computer and iPhone (doug-0055). */}
-      {loaded && <AppsNudge orgId={org.id} userId={me.user.id} />}
-
-      {/* Owners and admins: what each person is doing now and has to do today and in the next days. */}
-      {shows("team") && <TeamAgenda />}
-
-      {/* The person's own cards of the approval portal (ADR 9001 §8), only where the server has one and they have some. */}
-      {shows("tasks") && <HomeTasks />}
-
       <ScheduleDialog item={scheduling} onClose={() => setScheduling(null)} />
 
-      {shows("board") && (
-        <HomeMural
-          orgId={org.id}
-          waiting={{
-            title: t("home.waiting.title"),
-            count: waitingCount,
-            action:
-              waitingCount > HOME_ROWS ? (
-                <Link className="home-sec__more" to="/org/$orgId/notifications" params={{ orgId: org.id }}>
-                  {t("home.seeAll")}
-                </Link>
-              ) : null,
-            body:
-              waitingCount > 0 ? (
-                <ul className="home-list">
-                  {[
-                    ...toSchedule.map((item) => (
-                      <ScheduleRow
-                        key={`${item.client}/${item.id}`}
-                        item={item}
-                        now={now}
-                        onSchedule={() => setScheduling(item)}
-                      />
-                    )),
-                    ...waiting.map((n) =>
-                      widgetNoticeOf(n) ? (
-                        <WidgetNoticeRow key={n.id} n={n} dir={dir} now={now} />
-                      ) : (
-                        <InboxRow key={n.id} n={n} dir={dir} now={now} waits />
-                      ),
-                    ),
-                    ...failures.map((n) => <WidgetNoticeRow key={n.id} n={n} dir={dir} now={now} />),
-                    ...missions.map((m) => <MissionRow key={m.id} m={m} dir={dir} />),
-                    ...mentions.map((n) => <InboxRow key={n.id} n={n} dir={dir} now={now} waits />),
-                  ].slice(0, HOME_ROWS)}
-                </ul>
-              ) : calm ? (
-                <EmptyState
-                  size="panel"
-                  agent={lookOf(askable[0] ?? dir.agents[0]) ?? true}
-                  who={askable[0] ?? dir.agents[0]}
-                  mood="deal"
-                  title={t("home.calm.title")}
-                >
-                  {t("home.calm.text")}
-                </EmptyState>
-              ) : loaded ? (
-                <p className="wg__empty">{t("home.summary.calm")}</p>
-              ) : null,
-            horizon: !(waitingCount === 0 && calm),
-          }}
-          working={{
-            title: t("home.working.title"),
-            count: working.length,
-            action: (
-              <Link className="home-sec__more" to="/org/$orgId/task-manager" params={{ orgId: org.id }}>
-                {t("taskManager.actions.openManager")}
-              </Link>
-            ),
-            body:
-              working.length > 0 ? (
-                <ul className="home-list">
-                  {working.slice(0, HOME_ROWS).map((w) => (
-                    <WorkRow key={w.key} w={w} dir={dir} now={now} />
-                  ))}
-                </ul>
-              ) : (
-                <p className="wg__empty">{t("home.working.none")}</p>
-              ),
+      {loadError ? (
+        <ErrorState
+          error={waitingList.error ?? inbox.error}
+          onRetry={() => {
+            void waitingList.refetch();
+            void inbox.refetch();
+            void missionList.refetch();
           }}
         />
-      )}
-
-      {shows("since") && loaded && (done.length > 0 || !showSteps) && (
-        <Section title={t("home.done.title")} count={done.length} more={done.length > HOME_ROWS}>
-          {done.length > 0 ? (
-            done.slice(0, HOME_ROWS).map((n) => <InboxRow key={n.id} n={n} dir={dir} now={now} />)
-          ) : (
-            <li className="home-list__none">{t("home.done.none")}</li>
+      ) : !loaded ? (
+        <LoadingCards count={2} />
+      ) : (
+        <>
+          {showSteps && lodi && (
+            <Link
+              className="home-continue ac-mediarow ac-mediarow--row"
+              to="/org/$orgId/dm/agent/$agentId"
+              params={{ orgId: org.id, agentId: lodi.id }}
+            >
+              <span className="ac-mediarow__face">
+                <AgentAvatar agentId={lodi.id} name={lodi.name} size="sm" />
+              </span>
+              <span className="ac-mediarow__head">
+                {t("home.firstRun", {
+                  done: firstRun.steps.filter((s) => firstRun.done.has(s)).length,
+                  total: firstRun.steps.length,
+                })}
+              </span>
+              <span className="ac-mediarow__end">
+                <Icon name="chevronRight" size={16} />
+              </span>
+            </Link>
           )}
-        </Section>
-      )}
 
-      {shows("routines") && upcoming.length > 0 && (
-        <Section title={t("home.routines.title")} to="routines">
-          {upcoming.map((r) => (
-            <RoutineRow key={r.id} r={r} dir={dir} now={now} />
-          ))}
-        </Section>
+          {/* Once per person on this browser: DougBot on their computer and iPhone (doug-0055). */}
+          <AppsNudge orgId={org.id} userId={me.user.id} />
+
+          {allHidden && !showSteps ? (
+            <EmptyState
+              size="panel"
+              icon="eyeOff"
+              title={t("home.customize.title")}
+              actions={
+                <Button size="sm" onClick={() => savePrefs.mutate({ homeHidden: [] })} loading={savePrefs.isPending}>
+                  {t("home.seeAll")}
+                </Button>
+              }
+            />
+          ) : (
+            <>
+              {/* Owners and admins: what each person is doing now and has to do today and in the next days. */}
+              {shows("team") && <TeamAgenda />}
+
+              {/* The person's own cards of the approval portal (ADR 9001 §8), only where the server has one and they have some. */}
+              {shows("tasks") && <HomeTasks />}
+
+              {shows("board") && (
+                <HomeMural
+                  orgId={org.id}
+                  waiting={{
+                    title: t("home.waiting.title"),
+                    count: waitingCount,
+                    action:
+                      waitingCount > HOME_ROWS ? (
+                        hasNonInboxWaiting ? (
+                          <button
+                            type="button"
+                            className="home-sec__more"
+                            onClick={() => setWaitingExpanded((v) => !v)}
+                          >
+                            {t(waitingExpanded ? "notifications.hide" : "notifications.more")}
+                          </button>
+                        ) : (
+                          <Link className="home-sec__more" to="/org/$orgId/notifications" params={{ orgId: org.id }}>
+                            {t("home.seeAll")}
+                          </Link>
+                        )
+                      ) : null,
+                    body:
+                      waitingCount > 0 ? (
+                        <ul className="home-list">
+                          {[
+                            ...toSchedule.map((item) => (
+                              <ScheduleRow
+                                key={`${item.client}/${item.id}`}
+                                item={item}
+                                now={now}
+                                onSchedule={() => setScheduling(item)}
+                              />
+                            )),
+                            ...waiting.map((n) =>
+                              widgetNoticeOf(n) ? (
+                                <WidgetNoticeRow key={n.id} n={n} dir={dir} now={now} />
+                              ) : (
+                                <InboxRow key={n.id} n={n} dir={dir} now={now} waits />
+                              ),
+                            ),
+                            ...failures.map((n) => <WidgetNoticeRow key={n.id} n={n} dir={dir} now={now} />),
+                            ...missions.map((m) => <MissionRow key={m.id} m={m} dir={dir} />),
+                            ...mentions.map((n) => <InboxRow key={n.id} n={n} dir={dir} now={now} waits />),
+                          ].slice(0, waitingExpanded ? undefined : HOME_ROWS)}
+                        </ul>
+                      ) : calm ? (
+                        <EmptyState
+                          size="panel"
+                          agent={lookOf(askable[0] ?? dir.agents[0]) ?? true}
+                          who={askable[0] ?? dir.agents[0]}
+                          mood="deal"
+                          title={t("home.calm.title")}
+                        >
+                          {t("home.calm.text")}
+                        </EmptyState>
+                      ) : (
+                        <p className="wg__empty">{t("home.summary.calm")}</p>
+                      ),
+                    horizon: !(waitingCount === 0 && calm),
+                  }}
+                  working={{
+                    title: t("home.working.title"),
+                    count: working.length,
+                    action: (
+                      <Link className="home-sec__more" to="/org/$orgId/task-manager" params={{ orgId: org.id }}>
+                        {t("taskManager.actions.openManager")}
+                      </Link>
+                    ),
+                    body:
+                      working.length > 0 ? (
+                        <ul className="home-list">
+                          {working.slice(0, HOME_ROWS).map((w) => (
+                            <WorkRow key={w.key} w={w} dir={dir} now={now} />
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="wg__empty">{t("home.working.none")}</p>
+                      ),
+                  }}
+                />
+              )}
+
+              {shows("since") && (done.length > 0 || !showSteps) && (
+                <Section title={t("home.done.title")} count={done.length} more={done.length > HOME_ROWS}>
+                  {done.length > 0 ? (
+                    done.slice(0, HOME_ROWS).map((n) => <InboxRow key={n.id} n={n} dir={dir} now={now} />)
+                  ) : (
+                    <li className="home-list__none">{t("home.done.none")}</li>
+                  )}
+                </Section>
+              )}
+
+              {shows("routines") && upcoming.length > 0 && (
+                <Section title={t("home.routines.title")} to="routines">
+                  {upcoming.map((r) => (
+                    <RoutineRow key={r.id} r={r} dir={dir} now={now} />
+                  ))}
+                </Section>
+              )}
+            </>
+          )}
+        </>
       )}
 
       <HomeRoster />

@@ -149,6 +149,8 @@ export const STORAGE_KEYS = {
    * `@dougbot/client/lib/composer-drafts`), forgotten on sign-out.
    */
   composerDrafts: "agentes.drafts",
+  /** The newest app version the "new app for your Mac" line was hidden for, in the older Mac app. */
+  macAppNoticeHidden: "dougbot.macAppNoticeHidden",
 } as const;
 
 /** The right hand's DM opened, here or from any other way in (`rightHandSeenKey`): its row's "Novo" is gone. */

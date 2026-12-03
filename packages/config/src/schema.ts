@@ -1660,6 +1660,12 @@ export const envVars = {
       "GitHub repository (`owner/repo`) whose releases tagged `desktop-v<version>` hold the desktop app, and `v<version>` the packages without Docker.",
     section: "Sandbox",
   },
+  DESKTOP_BRIDGE_MAC: {
+    schema: z.stringbool().default(false),
+    description:
+      "Lets the desktop apps of the Tauri era on a Mac update themselves to the Electron build (docs/adr/doug-0104-desktop-electron.md). The Electron build needs macOS 13 and the Tauri apps ran on 11, and the update request can't say which system it comes from, so while this is off `/api/desktop/update` keeps offering a Mac the newest Tauri release (nothing to install for the app it already is). Windows and Linux are not affected. Turn it on once the Mac's bridge is wanted.",
+    section: "Sandbox",
+  },
   OPERATOR_API_TOKEN: {
     schema: z
       .string()
