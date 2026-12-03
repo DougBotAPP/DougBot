@@ -1067,6 +1067,7 @@
         "confirmedLead": "Ta place est réservée. L'invitation arrive dans ta boîte mail."
       },
       "foot": {
+        "credits": "Inclut du code open source de :",
         "line": "Votre bras droit, avec une équipe d'IA."
       }
     },

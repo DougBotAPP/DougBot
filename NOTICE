@@ -74,6 +74,9 @@ Third-party software keeps its own license. The license texts are next to what t
   paperclip icon, ISC), and sample files of OpenBot (MIT, Copyright (c) 2026 CopilotKit). The
   README in apps/web/public/brands gives each logo's source, and the license texts are in
   apps/web/test/fixtures/agent-import.
+- Parts changed from OpenMausBot (Apache-2.0, "Copyright 2026 Milind Soni and OpenMausBot
+  contributors", https://github.com/milind-soni/OpenMausBot), modified by DougBot. The license text is
+  in apps/web/test/fixtures/agent-import.
 - Packages installed from npm and crates.io: the license in each package. The container
   image is built on the oven/bun image (Debian and Bun), whose parts keep their licenses.
 - deploy/speech: the speech image (the compose file's speech profile) holds NVIDIA's Parakeet TDT
