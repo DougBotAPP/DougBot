@@ -1433,12 +1433,6 @@ export function checkRequirements(m: {
   ];
 }
 
-/**
- * The box's packages where dnf installs them (Fedora, AlmaLinux 9.2 or newer): the computers' installer installs with
- * apt alone.
- */
-export const BOX_DNF_PACKAGES = ["bubblewrap", "passt", "nftables"];
-
 /** What of the requirements asked for is really here, looked at again after installing (`checkRequirements`). */
 export function requirementsOutcome(asked: Requirement[], after: RequirementCheck[]) {
   const missing = after.filter((c) => asked.includes(c.id) && !c.present);
@@ -1450,7 +1444,15 @@ export const requirementsMissingText = (missing: RequirementCheck[], apt: boolea
     apt
       ? "The package manager couldn't bring it (see above)."
       : "The computers' installer installs these with apt, which this machine doesn't have."
-  } DougBot works, and agents here go without it until you install it and run the setup again.`;
+  } DougBot works, and agents here go without ${missing.length > 1 ? "them" : "it"}${
+    apt
+      ? " until you install what's missing and run the setup again."
+      : `: Debian or Ubuntu bring all of it.${
+          missing.some((c) => c.id === "box")
+            ? " Without the box (not used under SELinux, Fedora's and AlmaLinux's default) their coding CLIs keep their own sandboxes."
+            : ""
+        }`
+  }`;
 
 /** The requirements to ask about: missing and not brought by the computer's own installer. */
 export const askableRequirements = (checks: RequirementCheck[]) => checks.filter((c) => !c.present && !c.withComputer);

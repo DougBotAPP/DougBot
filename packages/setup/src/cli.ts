@@ -28,7 +28,6 @@ import {
   appOnThisMachine,
   appServiceOf,
   askableRequirements,
-  BOX_DNF_PACKAGES,
   COMPOSE_FILES,
   COMPOSE_URL,
   COMPUTER_PROBLEMS,
@@ -1779,23 +1778,14 @@ async function setUpComputer(
     ui.wait(`Installing for the agents: ${requirements.join(", ")}`, "A few minutes the first time.");
     const has = (name: string) => succeeds("sh", ["-c", `command -v ${name}`]);
     const apt = computer.mac || has("apt-get");
-    // The computers' installer installs with apt alone: where dnf is, the box's packages come with it here.
-    const dnf = !apt && requirements.includes("box") && has("dnf");
-    if (dnf) {
-      const run = await streamed(ui, "dnf", ["install", "-y", ...BOX_DNF_PACKAGES]);
-      if (run.code !== 0) showTail(ui, run.output);
-    }
-    const rest = requirements.filter((id) => !(dnf && id === "box"));
-    if (rest.length) {
-      const run = await streamed(ui, "sh", ["-s", "--", "--requirements", rest.join(",")], await installer());
-      if (run.code !== 0) {
-        showTail(ui, run.output);
-        throw new SetupError({
-          check: "computer.requirements",
-          error: `Installing what the agents need failed: ${lastLine(run.output)}`,
-          fix: `Fix what the output above says, then run the setup again (or ${requirementsCommand(computer.install, rest)}): DougBot itself is up.`,
-        });
-      }
+    const run = await streamed(ui, "sh", ["-s", "--", "--requirements", requirements.join(",")], await installer());
+    if (run.code !== 0) {
+      showTail(ui, run.output);
+      throw new SetupError({
+        check: "computer.requirements",
+        error: `Installing what the agents need failed: ${lastLine(run.output)}`,
+        fix: `Fix what the output above says, then run the setup again (or ${requirementsCommand(computer.install, requirements)}): DougBot itself is up.`,
+      });
     }
     // The installer ends well even where it could only name a package: only what's really here is announced.
     const after = checkRequirements({
