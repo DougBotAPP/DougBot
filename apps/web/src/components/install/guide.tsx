@@ -101,7 +101,12 @@ function useSteps(system: InstallSystem, file: string): { why: WhyKey; steps: St
       why: "install.windows.why",
       steps: [
         { scene: "winKeep", text: t("install.windows.keep") },
-        { scene: "winMore", text: t("install.windows.more"), long: t("install.windows.moreLong") },
+        {
+          scene: "winMore",
+          text: t("install.windows.more"),
+          long: t("install.windows.moreLong"),
+          sub: t("install.windows.smartAppControl"),
+        },
         {
           scene: "winRun",
           text: t("install.windows.run"),
