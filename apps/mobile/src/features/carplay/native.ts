@@ -34,7 +34,7 @@ export interface CarAgentsView {
 
 export type CarEvent =
   | { type: "active" | "background" | "disconnect" }
-  | { type: "talk" | "mute" | "end" | "agents" }
+  | { type: "talk" | "mute" | "end" | "agents" | "agentsClosed" }
   | { type: "agent"; id: string }
   | { type: "interrupted" }
   | { type: "resumed"; resume: boolean };

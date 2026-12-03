@@ -88,16 +88,18 @@ class DougCarKeychain: NSObject {
 }
 
 /// The templates, and what the driver presses on them. Every word comes from JavaScript but "locked".
-final class DougCarScreen {
+final class DougCarScreen: NSObject, CPInterfaceControllerDelegate {
   static let shared = DougCarScreen()
 
   private(set) var interface: CPInterfaceController?
   private(set) var active = false
   private var voice: CPVoiceControlTemplate?
+  private var list: CPListTemplate?
   var send: (([String: Any]) -> Void)?
 
   func connect(_ controller: CPInterfaceController) {
     interface = controller
+    controller.delegate = self
     let center = NotificationCenter.default
     center.removeObserver(self)
     center.addObserver(
@@ -110,6 +112,7 @@ final class DougCarScreen {
     NotificationCenter.default.removeObserver(self)
     interface = nil
     voice = nil
+    list = nil
     active = false
     send?(["type": "disconnect"])
   }
@@ -169,14 +172,26 @@ final class DougCarScreen {
       let made = CPListItem(text: item["name"] as? String ?? "", detailText: detail.isEmpty ? nil : detail)
       let id = item["id"] as? String ?? ""
       made.handler = { [weak self] _, completion in
-        self?.send?(["type": "agent", "id": id])
         completion()
+        // Chosen: the list leaving is no going back.
+        self?.list = nil
+        self?.send?(["type": "agent", "id": id])
       }
       return made
     }
     let list = CPListTemplate(title: view["title"] as? String, sections: [CPListSection(items: items)])
+    self.list = list
     // The list is the second screen: the limit of this category is three.
     interface.pushTemplate(list, animated: true) { ok, _ in done(ok) }
+  }
+
+  // MARK: - What the driver closes with CarPlay's own buttons
+
+  func templateDidDisappear(_ template: CPTemplate, animated: Bool) {
+    if template === list {
+      list = nil
+      send?(["type": "agentsClosed"])
+    }
   }
 
   // MARK: - Pieces
@@ -186,6 +201,7 @@ final class DougCarScreen {
       done?(false)
       return
     }
+    list = nil
     interface.setRootTemplate(template, animated: false) { ok, error in
       if let error { NSLog("DougCar: root template refused: %@", error.localizedDescription) }
       done?(ok)
@@ -198,11 +214,11 @@ final class DougCarScreen {
 
   private func state(_ id: String, _ titles: [String]) -> CPVoiceControlState {
     CPVoiceControlState(
-      identifier: id, titleVariants: titles, image: Self.image(id), repeats: true)
+      identifier: id, titleVariants: titles, image: image(id), repeats: true)
   }
 
   /// The state as a symbol, moving while it listens or speaks. Never a picture of an answer.
-  private static func image(_ id: String) -> UIImage? {
+  private func image(_ id: String) -> UIImage? {
     let names: [String]
     switch id {
     case "listening": names = ["waveform"]
@@ -212,11 +228,13 @@ final class DougCarScreen {
     case "connecting": names = ["ellipsis"]
     default: names = ["mic.fill"]
     }
+    // The car's light or dark, not the phone's: the symbol is drawn here, so it can't follow by itself.
+    let dark = interface?.carTraitCollection.userInterfaceStyle != .light
     let size = CGSize(width: 120, height: 120)
-    let config = UIImage.SymbolConfiguration(pointSize: 64, weight: .medium)
+    let config = UIImage.SymbolConfiguration(pointSize: 84, weight: .medium)
     let frames = names.compactMap { name -> UIImage? in
       guard let symbol = UIImage(systemName: name, withConfiguration: config)?
-        .withTintColor(.label, renderingMode: .alwaysOriginal)
+        .withTintColor(dark ? .white : .black, renderingMode: .alwaysOriginal)
       else { return nil }
       return UIGraphicsImageRenderer(size: size).image { _ in
         let fit = min(1, min(size.width / symbol.size.width, size.height / symbol.size.height))

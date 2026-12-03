@@ -135,6 +135,10 @@ export class CarController {
       case "agents":
         void this.list();
         return;
+      case "agentsClosed":
+        // Back from the list with nobody chosen: nothing starts by itself, and the voice screen under it says so.
+        void this.notice("ended");
+        return;
       case "agent": {
         const agent = this.known.find((a) => a.id === e.id);
         if (agent) this.picked = agent;
@@ -306,8 +310,6 @@ export class CarController {
         this.known = found.agents;
       }
       if (!this.known.length) return void (await this.notice("noAgent", mine));
-      // The screen under the list never says it is listening.
-      await this.notice("ended", mine);
       const { maxItems } = await this.o.native.status();
       if (!mine()) return;
       await this.o.native.showAgents({

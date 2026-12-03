@@ -345,7 +345,14 @@ describe("the conversation", () => {
     t.send({ type: "agents" });
     await settle();
     expect(t.call.log.at(-1)).toBe("stop");
-    expect(t.shown.slice(-2)).toEqual(["notice:notice.ended+talk", "agents:Doug,Rosa"]);
+    expect(t.shown.at(-1)).toBe("agents:Doug,Rosa");
+    // Back with nobody chosen: ready, and nothing opened by itself.
+    t.send({ type: "agentsClosed" });
+    await settle();
+    expect(t.shown.at(-1)).toBe("notice:notice.ended+talk");
+    expect(t.calls).toHaveLength(1);
+    t.send({ type: "agents" });
+    await settle();
     t.send({ type: "agent", id: "b" });
     await settle();
     expect(t.calls.at(-1)?.agent).toEqual(B);
