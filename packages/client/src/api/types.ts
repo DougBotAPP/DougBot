@@ -1582,6 +1582,11 @@ export interface DougTeamTemplate extends TeamTemplate {
    * the type the company picked. Absent from an older server, which checks every one.
    */
   picks?: Partial<Record<string, string[]>>;
+  /**
+   * The workspace has the Doug team already: it and the business types made of it are refused (`doug_team.made`).
+   * Absent from an older server, which says so only on the click.
+   */
+  made?: boolean;
 }
 
 /** One agent of the Doug team's template, as the gallery lists it (docs/adr/doug-0030-time-doug.md). */

@@ -1,5 +1,5 @@
 import { type TeamAgent, useAgentGroups, useChannels, useMembers, useTeam } from "@dougbot/client";
-import { can } from "@dougbot/client/lib/permissions";
+import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import {
   type ChartNode,
@@ -57,7 +57,8 @@ export function TeamScreen() {
   const pull = usePullRefresh(() =>
     Promise.allSettled([team.refetch(), groups.refetch(), channels.refetch(), members.refetch()]),
   );
-  // A workspace with no team has its way to the ready-made ones here (the whole Doug team first where offered).
+  // The ready-made teams (the whole Doug team first where offered), for who may create agents: the page's main
+  // button while there is no team, a quiet one under the chart once there is.
   const [templates, setTemplates] = useState(false);
   const lodi = rightHandOf(dir.agents);
   const agents = (team.data?.agents ?? []).filter((a) => a.id !== lodi?.id);
@@ -104,15 +105,22 @@ export function TeamScreen() {
 
       <SectionHeader title={t("team.view.chart")} />
       <OrgChart lodi={lodi ? { id: lodi.id, name: lodi.name } : null} columns={chart} />
-      {team.data && agents.length === 0 && can(org, "create_agents") ? (
+      {team.data && makesAgents(org) ? (
         <>
-          <Button
-            variant="primary"
-            wide
-            label={t(modeKey(org, "teamPlan.start.templates"))}
-            onPress={() => setTemplates(true)}
+          <View style={styles.page}>
+            <Button
+              variant={agents.length === 0 ? "primary" : "ghost"}
+              wide
+              label={t(modeKey(org, "teamPlan.start.templates"))}
+              onPress={() => setTemplates(true)}
+            />
+          </View>
+          <TeamTemplatesSheet
+            open={templates}
+            onClose={() => setTemplates(false)}
+            onNone={() => setTemplates(false)}
+            onMade={(channelId) => router.push(chatHref(channelId))}
           />
-          <TeamTemplatesSheet open={templates} onClose={() => setTemplates(false)} onNone={() => setTemplates(false)} />
         </>
       ) : null}
 

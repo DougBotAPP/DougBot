@@ -24,6 +24,7 @@ import {
   firstTasks,
   pickerFaces,
   pickerTeams,
+  renamedHandles,
   replyChipsOf,
   teamColumns,
   teamCounts,
@@ -759,9 +760,12 @@ export function TeamTemplatesSheet({
   onClose,
   onNone,
   initial,
+  onMade,
 }: {
   open: boolean;
   onClose: () => void;
+  /** The team was made, its card in this channel (the DM with the right hand): a screen with no card there opens it. */
+  onMade?: ((channelId: string) => void) | undefined;
   /** "Nenhum desses": back to writing what they do. */
   onNone: () => void;
   /** The business the first run's row 1 saved (ADR 0155 §6): its template opens picked. */
@@ -788,6 +792,9 @@ export function TeamTemplatesSheet({
   }, [open, initial]);
   const templates = doug.isLoading ? [] : pickerTeams<TeamTemplate>(doug.data, list.data ?? []);
   const chosen = templates.find((x) => x.id === picked) ?? null;
+  // A workspace with the Doug team already makes no second one, nor a business type of it: said before the tap.
+  const made = !personal && doug.data?.made === true;
+  const renamed = chosen && !made ? renamedHandles(chosen.team.agents) : "";
   return (
     <Sheet open={open} onClose={onClose} solid>
       <ScrollView contentContainerStyle={styles.form}>
@@ -799,8 +806,14 @@ export function TeamTemplatesSheet({
               ? t(modeKey(org, "teamPlan.templates.heldLead"))
               : t(modeKey(org, "teamPlan.templates.lead"), { name })}
         </Text>
+        {made ? (
+          <Text variant="small" tone="muted">
+            {t("errors.dougTeam.made")}
+          </Text>
+        ) : null}
         {chosen ? (
           <>
+            {renamed ? <Text variant="small">{t("teamPlan.templates.renamed", { handles: renamed })}</Text> : null}
             <TeamRows plan={chosen.team} reviewer={name} personal={personal} />
             {held ? null : (
               <Text variant="footnote" tone="muted">
@@ -814,20 +827,23 @@ export function TeamTemplatesSheet({
               variant="primary"
               wide
               label={t(modeKey(org, "teamPlan.templates.create"))}
+              disabled={made}
               loading={use.isPending}
               onPress={() =>
                 use.mutate(
                   { templateId: chosen.id, locale: i18n.language },
                   {
                     // A step that failed: its reason, and the card stays open in the right hand's DM.
-                    onSuccess: (out) =>
-                      out.state === "created"
-                        ? onClose()
-                        : setRefused(
-                            out.error
-                              ? teamFailureText(t, out.error, i18n.language)
-                              : t(modeKey(org, "teamPlan.templates.failed")),
-                          ),
+                    onSuccess: (out) => {
+                      if (out.state !== "created")
+                        return setRefused(
+                          out.error
+                            ? teamFailureText(t, out.error, i18n.language)
+                            : t(modeKey(org, "teamPlan.templates.failed")),
+                        );
+                      onClose();
+                      onMade?.(out.channelId);
+                    },
                     onError: failed,
                   },
                 )

@@ -23414,6 +23414,7 @@ export const ptBR = {
       none: "Nenhum desses",
       noneSub: "Conte o que você faz e o {{name}} monta",
       tailor: "Depois é só me pedir para ajustar ao seu negócio.",
+      renamed: "Nenhum agente seu é apagado nem renomeado. Onde o @ já existe, o novo entra como {{handles}}.",
       titlePersonal: "Os seus agentes",
       leadPersonal: "Agentes prontos para o que você quer de ajuda. Depois o {{name}} ajusta com você.",
       heldLeadPersonal: "Escolha o mais perto do que você precisa. Você muda tudo depois.",

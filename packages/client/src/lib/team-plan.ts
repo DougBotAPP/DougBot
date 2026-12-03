@@ -34,6 +34,17 @@ export function pickerTeams<T extends { id: string }>(doug: T | null | undefined
   return doug ? [doug, ...gallery.filter((x) => x.id !== doug.id)] : [...gallery];
 }
 
+/**
+ * The @names a template's agents would come in with because theirs are taken here (the server gives `rosa-2` when
+ * `rosa` is somebody else's), as the picker says them before the team is made: three by name and how many more, empty
+ * when none. No template's own handle ends in a number.
+ */
+export function renamedHandles(agents: readonly { handle: string }[]): string {
+  const taken = agents.filter((a) => /-\d+$/.test(a.handle)).map((a) => `@${a.handle}`);
+  const more = taken.length - 3;
+  return [taken.slice(0, 3).join(", "), more > 0 ? `+${more}` : ""].filter(Boolean).join(" ");
+}
+
 /** The faces a picker's row draws: all of a small team, else two and how many more, so its name keeps its room. */
 export function pickerFaces<T>(agents: readonly T[]) {
   const shown = agents.length > 4 ? agents.slice(0, 2) : [...agents];

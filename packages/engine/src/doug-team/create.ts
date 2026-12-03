@@ -104,6 +104,8 @@ export interface DougTemplateView {
    * listed unchecked; docs/adr/doug-0051-team-by-business.md).
    */
   picks: Record<Business, string[]>;
+  /** The workspace has the Doug team already: using it, or a business of it, is refused (`doug_team.made`). */
+  made: boolean;
 }
 
 /** A channel name in one language, or its English one where that language's isn't a valid name. */
@@ -295,13 +297,10 @@ export async function dougTemplateView(
   const locale = await personLocale(deps.db, userId, preferred);
   const personal = await isPersonalWorkspace(deps.db, orgId);
   const all = offeredDougAgents();
-  const { params, channelOf } = await dougParams(
-    deps,
-    { orgId, channelId: "", personId: userId },
-    all,
-    locale,
-    personal,
-  );
+  const [{ params, channelOf }, live] = await Promise.all([
+    dougParams(deps, { orgId, channelId: "", personId: userId }, all, locale, personal),
+    liveDougTeam(deps.db, orgId),
+  ]);
   return {
     id: DOUG_TEMPLATE,
     name: serverText(locale, "dougTeam.name"),
@@ -326,6 +325,7 @@ export async function dougTemplateView(
     }),
     needsComputer: all.filter((a) => a.needsComputer).map((a) => a.handle),
     picks: dougPicks(),
+    made: live !== null,
   };
 }
 

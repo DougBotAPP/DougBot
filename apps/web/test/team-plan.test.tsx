@@ -416,3 +416,69 @@ describe("team templates", () => {
     expect(screen().getByRole("dialog", { name: "Modelos de time" }).textContent).toContain("Time Doug");
   });
 });
+
+describe("the ready-made teams in a company that has agents", () => {
+  const doug = (made: boolean): FakeState["dougTemplate"] => ({
+    id: "doug",
+    name: "Time Doug",
+    sub: "Todos os agentes",
+    description: "O time inteiro.",
+    team: {
+      ...CARD.params,
+      agents: [
+        { ...(CARD.params.agents[0] as never as TeamProposalCard["params"]["agents"][number]), handle: "iara-2" },
+      ],
+    },
+    members: [],
+    needsComputer: [],
+    made,
+  });
+  const open = async (state: FakeState) => {
+    await renderApp(`/org/${ORG_ID}/team`, { api: createFakeApi(state) });
+    await settle(10);
+    await click(screen().getByRole("button", { name: "Criar agente" }), 10);
+    const maker = screen().getByRole("dialog", { name: "Novo agente" });
+    await click(within(maker).getByRole("button", { name: "Ver modelos de time" }), 10);
+    return screen().getByRole("dialog", { name: "Modelos de time" });
+  };
+
+  test("Criar agente leads to the same picker, the Doug team first, and a taken @ is said", async () => {
+    const state = withRightHand(seedState(), { setup: { role: null, done: [] } });
+    state.dougTemplate = doug(false);
+    const dialog = await open(state);
+    expect(within(dialog).getByRole("button", { pressed: true }).textContent).toContain("Time Doug");
+    expect(dialog.textContent).toContain("Onde o @ já existe, o novo entra como @iara-2.");
+    await click(within(dialog).getByRole("button", { name: "Criar o time" }), 12);
+    expect(calls(state, "agents.applyTeamTemplate").map((c) => c.args[1])).toEqual(["doug"]);
+    // Made: both dialogs go, the new agent's one too.
+    expect(screen().queryByRole("dialog", { name: "Modelos de time" })).toBeNull();
+    expect(screen().queryByRole("dialog", { name: "Novo agente" })).toBeNull();
+  });
+
+  test("closing the picker is the way back to the new agent", async () => {
+    const state = withRightHand(seedState(), { setup: { role: null, done: [] } });
+    state.dougTemplate = doug(false);
+    const dialog = await open(state);
+    await click(within(dialog).getByRole("button", { name: "Criar um agente do zero" }), 10);
+    expect(screen().queryByRole("dialog", { name: "Modelos de time" })).toBeNull();
+    expect(screen().getByRole("dialog", { name: "Novo agente" })).toBeTruthy();
+  });
+
+  test("with the Doug team made already, it says so before the click and creates nothing", async () => {
+    const state = withRightHand(seedState(), { setup: { role: null, done: [] } });
+    state.dougTemplate = doug(true);
+    const dialog = await open(state);
+    expect(dialog.textContent).toContain("Este workspace já tem o Time Doug.");
+    expect(dialog.textContent).not.toContain("o novo entra como");
+    expect((within(dialog).getByRole("button", { name: "Criar o time" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test("who may not create agents has no way in", async () => {
+    const state = withRightHand(seedState(), { setup: { role: null, done: [] } });
+    meWithRole(state, []);
+    await renderApp(`/org/${ORG_ID}/team`, { api: createFakeApi(state) });
+    await settle(10);
+    expect(screen().queryByRole("button", { name: "Criar agente" })).toBeNull();
+    expect(screen().queryByRole("button", { name: "Ver modelos de time" })).toBeNull();
+  });
+});

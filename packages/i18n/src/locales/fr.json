@@ -23522,6 +23522,7 @@
       "none": "Aucun de ceux-ci",
       "noneSub": "Dis ce que tu fais et {{name}} la monte",
       "tailor": "Ensuite, demandez-moi simplement de l'adapter à votre activité.",
+      "renamed": "Vos agents ne sont ni supprimés ni renommés. Quand un @ est déjà pris, le nouveau arrive en {{handles}}.",
       "titlePersonal": "Tes agents",
       "leadPersonal": "Des agents prêts pour ce dont tu as besoin. Ensuite {{name}} les ajuste avec toi.",
       "heldLeadPersonal": "Choisissez ce qui se rapproche le plus de vos besoins. Vous changez tout après.",

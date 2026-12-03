@@ -19,6 +19,7 @@ import {
   managesTeamAgents,
   pickerFaces,
   pickerTeams,
+  renamedHandles,
   replyChipsOf,
   teamColumns,
   teamCounts,
@@ -691,10 +692,16 @@ export function TeamTemplatesDialog({
   open,
   onClose,
   initial,
+  over,
 }: {
   open: boolean;
   onClose: () => void;
   initial?: string | undefined;
+  /**
+   * Opened over the new agent's dialog: `leave` closes that one too when this one goes somewhere else (the team made,
+   * the import), and "one agent from scratch" is only the way back to it.
+   */
+  over?: { leave: () => void } | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -714,6 +721,13 @@ export function TeamTemplatesDialog({
   const [failed, setFailed] = useState<string | null>(null);
   const templates = doug.isLoading ? [] : pickerTeams<TeamTemplate>(doug.data, list.data ?? []);
   const chosen = templates.find((x) => x.id === (picked ?? initial)) ?? templates[0];
+  // A workspace with the Doug team already makes no second one, nor a business type of it: said before the click.
+  const made = !personal && doug.data?.made === true;
+  const renamed = chosen && !made ? renamedHandles(chosen.team.agents) : "";
+  const leave = () => {
+    onClose();
+    over?.leave();
+  };
   let preview: ReactNode = <Spinner />;
   if (chosen) {
     preview = (
@@ -789,7 +803,7 @@ export function TeamTemplatesDialog({
               type="button"
               className="ac-link"
               onClick={() => {
-                onClose();
+                leave();
                 void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "import" } });
               }}
             >
@@ -800,6 +814,7 @@ export function TeamTemplatesDialog({
               className="ac-link"
               onClick={() => {
                 onClose();
+                if (over) return;
                 // One agent from scratch: the new agent's dialog (ADR 0164).
                 if (newAgent) newAgent.open();
                 else void navigate({ to: "/org/$orgId/agents/new", params: { orgId: org.id } });
@@ -814,15 +829,23 @@ export function TeamTemplatesDialog({
         note={
           failed ? (
             <span className="tp-gallery__error">{failed}</span>
+          ) : made ? (
+            t("errors.dougTeam.made")
           ) : chosen ? (
-            countsText(t, chosen.team, personal)
+            // In the footer, in sight before the click on a phone too, where the preview is under the list.
+            <>
+              {countsText(t, chosen.team, personal)}
+              {renamed && (
+                <span className="tp-gallery__renamed">{t("teamPlan.templates.renamed", { handles: renamed })}</span>
+              )}
+            </>
           ) : null
         }
       >
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button
           variant="primary"
-          disabled={!chosen}
+          disabled={!chosen || made}
           loading={use.isPending}
           onClick={() =>
             chosen &&
@@ -838,7 +861,7 @@ export function TeamTemplatesDialog({
                         : t(modeKey(org, "teamPlan.templates.failed")),
                     );
                   setFailed(null);
-                  onClose();
+                  leave();
                   if (lodi)
                     void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: lodi.id } });
                 },

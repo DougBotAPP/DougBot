@@ -7,6 +7,7 @@ import {
   BUSINESSES,
   brandMissing,
   brandPending,
+  createAgent,
   DOUG_QGS,
   DOUG_TEAM_SKILLS_JOB,
   DOUG_TEMPLATE,
@@ -31,6 +32,7 @@ import {
   undoTeam,
   updateOrgSettings,
   useDougTeam,
+  useTeamTemplate,
 } from "../src";
 import { SKILL_FILES } from "../src/doug-team/files.gen";
 import { agentInstructions } from "../src/doug-team/protected";
@@ -327,6 +329,32 @@ describe("making it", () => {
     expect(card.created?.skipped).toContain("skills");
     expect(card.created?.skillIds).toEqual([]);
     expect(await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, DOUG_TEAM_SKILLS_JOB))).toEqual([]);
+  });
+
+  test("a workspace with agents of its own: nothing of theirs changes, a taken @ comes in as `rosa-2`", async () => {
+    f = await setup({ rightHand: true });
+    const mine = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Rosa", handle: "rosa", role: "Padeira", instructions: "Assa o pão." },
+      { model: "claude-sonnet-5-5" },
+    );
+    const before = (await agentsByHandle()).get("rosa");
+    const view = await dougTemplateView({ db: f.db }, f.owner.id, f.org.id, "pt-BR");
+    expect(view.made).toBe(false);
+    expect(view.team.agents.map((a) => a.handle)).toContain("rosa-2");
+    const made = await useDougTeam(deps(), f.owner.id, f.org.id, { handles: ["rosa"], locale: "pt-BR" });
+    expect(made.state).toBe("created");
+    const after = await agentsByHandle();
+    expect(after.get("rosa")).toEqual(before as never);
+    expect(after.get("rosa-2")?.id).not.toBe(mine.id);
+    expect(after.get("dev")).toBeDefined();
+    // Said by the gallery before another click: this workspace has the Doug team.
+    expect((await dougTemplateView({ db: f.db }, f.owner.id, f.org.id, "pt-BR")).made).toBe(true);
+    await expect(useTeamTemplate(deps(), f.owner.id, f.org.id, "clinic", "pt-BR")).rejects.toMatchObject({
+      code: "doug_team.made",
+    });
   });
 
   test("the manager's role is the DOUG's alone: another agent made the right hand afterwards gets none of it", async () => {
