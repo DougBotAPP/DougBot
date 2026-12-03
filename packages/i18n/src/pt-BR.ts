@@ -4510,7 +4510,7 @@ export const ptBR = {
       whatsapp: "WhatsApp",
       calendar: "Agenda",
       portal: "Gestão",
-      mail: "Email",
+      mail: "E-mail",
       channels: "Conversas",
     },
   },

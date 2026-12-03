@@ -194,6 +194,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // the admins' line about it only where `ownerCreates` (false on agentes.chat, ADR 0156).
     "githubApp.server.",
     "githubApp.ownerHint",
+    // The outdated-server notice (docs/adr/doug-0071-outdated-server-notice.md): absent on DougBot's own servers.
+    "serverOutdated.",
   ],
   email: [
     // Said once the link to a new address went out, which only a server that sends e-mail does.

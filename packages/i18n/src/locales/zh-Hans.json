@@ -1040,8 +1040,8 @@
         "confirmedLead": "你的位置已保留，邀请会发到你的邮箱。"
       },
       "foot": {
-        "credits": "包含以下项目的开源代码：",
-        "line": "你的得力助手，带着一支 AI 团队。"
+        "line": "你的得力助手，带着一支 AI 团队。",
+        "credits": "包含以下项目的开源代码："
       }
     },
     "interests": {
@@ -2039,6 +2039,40 @@
     "all": "查看全部",
     "closes": "关闭"
   },
+  "safety": {
+    "report": "举报",
+    "reportTitle": "举报此消息",
+    "reportIntro": "请告诉我们哪里出了问题。管理此工作区的成员以及服务器托管方会进行查看。",
+    "reasonLabel": "你为什么要举报它？",
+    "reasons": {
+      "spam": "垃圾信息或诈骗",
+      "harassment": "骚扰或仇恨言论",
+      "sexual": "色情内容",
+      "violence": "暴力或自残内容",
+      "illegal": "违法内容",
+      "harmfulAi": "有害、虚假或不安全的 AI 回复",
+      "other": "其他原因"
+    },
+    "noteLabel": "还有什么要补充的吗？（可选）",
+    "notePlaceholder": "简短几句话就能帮我们了解情况。",
+    "send": "提交举报",
+    "sent": "举报已提交，谢谢。",
+    "alreadySent": "你已经举报过这条消息了。",
+    "blockSelf": "你不能屏蔽自己。",
+    "ownMessage": "你不能举报自己的消息。",
+    "block": "屏蔽",
+    "unblock": "取消屏蔽",
+    "blockedToast": "已屏蔽 {{name}}。",
+    "unblockedToast": "已取消屏蔽 {{name}}。",
+    "blockHelp": "被你屏蔽的人无法给你发消息，你也不会收到对方的任何通知。对方在频道中的消息也会为你折叠收起。",
+    "blockedTitle": "已屏蔽的成员",
+    "blockedHelp": "对方无法向你发起或继续私信对话，你也不会收到来自对方的任何通知。",
+    "blockedEmpty": "你还没有屏蔽任何人。",
+    "blockedMessage": "来自你屏蔽的人的消息",
+    "show": "显示",
+    "hide": "隐藏",
+    "blockedDm": "你无法向该成员发送消息。"
+  },
   "contextMenu": {
     "label": "操作",
     "react": "回应",
@@ -2642,7 +2676,10 @@
     "dropHere": "把智能体拖到这里",
     "moved": "{{name}} 已移到 {{group}}",
     "movedOut": "{{name}} 已离开 {{group}}",
-    "undo": "撤销"
+    "undo": "撤销",
+    "instructionsLabel": "此部门的通用指令",
+    "instructionsPlaceholder": "可选，此部门中所有智能体都会共同遵循的规则。",
+    "instructionsEmpty": "此部门还没有设置通用指令。"
   },
   "sidebarAgents": {
     "options": "智能体选项",
@@ -2961,7 +2998,20 @@
       "drop": "移除页面",
       "reading": "正在读取页面…",
       "failed": "无法读取。请在上方栏中允许。",
-      "line": "随页面 {{title}} 发送（{{host}}）"
+      "line": "随页面 {{title}} 发送（{{host}}）",
+      "annotate": "标注元素",
+      "annotatingTitle": "可视化标注模式",
+      "annotating": "正在标注页面（{{count}}/{{max}}）",
+      "finishAnnotate": "完成",
+      "cancelAnnotate": "取消",
+      "clickToPin": "点击页面上的元素即可标记（按 Esc 退出）。",
+      "annotationsList": "已标注的元素",
+      "annotationsCount_other": "{{count}} 处标注",
+      "notePlaceholder": "这里需要改什么？",
+      "pinNoteLabel": "标记 #{{index}} 的说明",
+      "removePin": "移除标记 #{{index}}",
+      "previewAlt": "已标注截图预览",
+      "limitReached": "每条消息最多添加 10 处标注。"
     },
     "jumpMissing": "无法在此处跳转到该消息。它可能已被删除或过于久远。",
     "emoji": "表情",
@@ -3989,6 +4039,23 @@
     "purchaseLimitExample": "例如 200",
     "purchaseLimitOff": "每次购买都询问"
   },
+  "commonInstructions": {
+    "title": "通用指令（所有智能体）",
+    "shortTitle": "通用指令",
+    "help": "每个智能体在读取自身工作方式之前都会先遵循的通用规则。适合用来设置公司规范、沟通语气，以及不想在每个智能体中重复填写的规则。",
+    "placeholder": "例如：始终简明回复、标明信息来源，并在对外发送任何内容前先请求确认。",
+    "empty": "还没有设置通用指令。",
+    "saved": "通用指令已保存",
+    "saveFailed": "无法保存通用指令，请重试。",
+    "edit": "编辑",
+    "inheritedTitle": "所有智能体都会继承",
+    "groupTitle": "继承自 {{name}}",
+    "skipLabel": "此智能体忽略通用指令",
+    "skipHint": "开启后，此智能体会跳过上面的工作区通用规则，只遵循自身的工作方式（以及所属部门的规则，如果有的话）。",
+    "stateOn": "已启用",
+    "stateOff": "已忽略",
+    "readOnly": "只有配置工作区或管理智能体的成员可以修改通用指令。"
+  },
   "memoryReview": {
     "title": "记忆回顾",
     "help": "单一后台审查器会在每隔若干轮或对话暂停后更新每位智能体的记忆与可复用技能，且不会修改成员手写的内容。",
@@ -4071,7 +4138,27 @@
     "failed": "无法更改巡查",
     "model": "巡查时由谁思考",
     "modelHelp": "巡查可以使用比代理更便宜的模型，通过工作区的密钥运行。查看变化和判断是否值得行动都不使用这两者：这里选择的模型只在巡查干活时才会用到。",
-    "modelAgent": "代理自己的 AI"
+    "modelAgent": "代理自己的 AI",
+    "level": "主动程度",
+    "levelHelp": "设定智能体在发现变化时自主行动和提出下一步建议的积极程度。对外操作和发送消息仍会先请求你批准。",
+    "levels": {
+      "off": "关闭",
+      "conservative": "保守（仅处理紧急事项）",
+      "active": "积极（主动预判并提出建议）",
+      "autonomous": "自主（提前准备并疏通阻碍）"
+    },
+    "sources": "关注范围",
+    "sourcesHelp": "选择这位专员需要关注哪些业务板块。如果都不勾选，它会关注自己能看到的所有内容。",
+    "sourcesAll": "智能体能看到的所有内容",
+    "sectors": {
+      "kanban": "看板",
+      "tasks": "任务",
+      "whatsapp": "WhatsApp",
+      "calendar": "日历",
+      "portal": "管理",
+      "mail": "邮件",
+      "channels": "对话"
+    }
   },
   "brakes": {
     "title": "没人要求的工作",
@@ -4411,7 +4498,8 @@
       "schedule": "时间安排",
       "active": "状态",
       "access": "可自行执行的操作",
-      "report": "发布时机"
+      "report": "发布时机",
+      "brain": "AI"
     },
     "someFields": "部分字段",
     "someone": "某人",
@@ -5705,6 +5793,7 @@
       "dm": "<b>{{name}}</b> 给你发了消息",
       "question": "<b>{{name}}</b> 提了一个问题",
       "issueAssigned": "<b>{{name}}</b> 给你分配了一个任务",
+      "kanbanAssigned": "<b>{{name}}</b> 给你分配了一张卡片",
       "issueComment_other": "<b>{{names}}</b> 评论了你关注的任务",
       "issueStatus": "<b>{{name}}</b> 移动了你关注的任务",
       "issueDone": "<b>{{name}}</b> 完成了你关注的任务",
@@ -6741,7 +6830,8 @@
       "brain": "思考方式",
       "repos": "GitHub 仓库",
       "group": "部门",
-      "handle": "提及"
+      "handle": "提及",
+      "skipCommonInstructions": "通用指令"
     },
     "lines": {
       "added_other": "新增 {{count}} 行",
@@ -7112,7 +7202,12 @@
     "remove": "移除",
     "removed": "已从团队记忆中移除",
     "make": "设为团队记忆",
-    "made": "现在所有智能体都会记住它"
+    "made": "现在所有智能体都会记住它",
+    "addRule": "+ 添加团队规则",
+    "addLabel": "新建团队规则",
+    "addPlaceholder": "例如：始终用名字称呼客户。",
+    "added": "已添加到团队记忆",
+    "addAction": "添加规则"
   },
   "memory": {
     "fromRefusal": "不再提议：{{text}}",
@@ -9088,6 +9183,11 @@
     "title": "看板",
     "subtitle": "团队的日程表和行动看板",
     "new": "新建看板",
+    "tabs": {
+      "boards": "看板",
+      "contacts": "联系人",
+      "companies": "公司"
+    },
     "empty": {
       "title": "还没有看板",
       "text": "用大家都能编辑的卡片列表，做一份日程表、行动看板或内容日历。"
@@ -9095,7 +9195,9 @@
     "meta": {
       "cards_other": "{{count}} 张卡片",
       "done_other": "{{count}} 张已完成",
-      "updated": "{{when}}更新"
+      "updated": "{{when}}更新",
+      "crmBadge": "CRM 销售漏斗",
+      "privateBadge": "私密"
     },
     "newBoard": {
       "title": "新建看板",
@@ -9105,6 +9207,92 @@
       "create": "创建看板"
     },
     "templates": {
+      "sales_crm": {
+        "name": "销售漏斗（CRM）",
+        "about": "从线索获取到成交的完整销售漏斗",
+        "lists": {
+          "lead": "新线索",
+          "qualification": "需求评估",
+          "proposal": "方案报价",
+          "negotiation": "商务洽谈",
+          "won": "赢单",
+          "lost": "输单"
+        },
+        "labels": {
+          "inbound": "自然流入",
+          "outbound": "主动开发",
+          "urgent": "紧急"
+        },
+        "fields": {
+          "value": "金额",
+          "source": "来源",
+          "next_step": "下一步",
+          "temperature": "热度"
+        },
+        "options": {
+          "whatsapp": "通过 WhatsApp",
+          "referral": "转介绍",
+          "website": "官网",
+          "outbound": "主动外拓",
+          "hot": "高热",
+          "warm": "温和",
+          "cold": "冷淡"
+        }
+      },
+      "onboarding": {
+        "name": "客户上线引导",
+        "about": "跟踪启动会、实施部署和正式上线",
+        "lists": {
+          "new_client": "新客户",
+          "kickoff": "启动会",
+          "implementation": "实施部署",
+          "go_live": "正式上线",
+          "paused": "已暂停"
+        },
+        "labels": {
+          "vip": "重点客户",
+          "blocked": "受阻"
+        },
+        "fields": {
+          "plan": "套餐",
+          "mrr": "月收入",
+          "target_date": "目标日期"
+        },
+        "options": {
+          "starter": "入门版",
+          "pro": "专业版",
+          "enterprise": "企业版"
+        }
+      },
+      "support": {
+        "name": "客户支持",
+        "about": "分流、排查、等待客户与解决",
+        "lists": {
+          "triage": "待分流",
+          "in_progress": "处理中",
+          "waiting_customer": "等待客户",
+          "resolved": "已解决",
+          "closed": "已关闭"
+        },
+        "labels": {
+          "bug": "故障",
+          "question": "咨询",
+          "request": "需求"
+        },
+        "fields": {
+          "priority": "优先级",
+          "channel": "渠道",
+          "sla": "响应时效"
+        },
+        "options": {
+          "low": "低",
+          "medium": "中",
+          "high": "高",
+          "whatsapp": "通过 WhatsApp",
+          "email": "电子邮件",
+          "app": "应用"
+        }
+      },
       "schedule": {
         "name": "战略日程表",
         "about": "每月的每一周一个列表",
@@ -9165,7 +9353,25 @@
       "deleteText": "“{{name}}”及其所有卡片将对所有人消失。",
       "views": "查看方式",
       "viewBoard": "看板",
+      "viewTable": "表格",
       "viewCalendar": "日历",
+      "fields": "卡片字段",
+      "privacy": "谁能看到此看板",
+      "exportCsv": "导出 CSV",
+      "importCsv": "导入 CSV",
+      "showArchived": "显示已归档",
+      "searchPlaceholder": "搜索卡片…",
+      "filterAllLists": "全部列表",
+      "filterAllLabels": "全部标签",
+      "filterAllMembers": "全部负责人",
+      "filterStaleOnly": "仅看停滞",
+      "sortByPosition": "看板顺序",
+      "sortByUpdated": "最近更新",
+      "sortByDue": "临近截止日期",
+      "sortByTitle": "按名称排序",
+      "sortByField": "按{{name}}排序",
+      "clearFilters": "清除筛选",
+      "noResults": "没有符合筛选条件的卡片。",
       "notFound": "这个看板已不存在，可能有人删除了它。"
     },
     "list": {
@@ -9174,6 +9380,16 @@
       "name": "列表名称",
       "actions": "列表“{{name}}”的选项",
       "rename": "重命名",
+      "settings": "阶段设置",
+      "stageKind": "阶段类型",
+      "stageNone": "普通列表",
+      "stageOpen": "进行中",
+      "stageWon": "赢单或已完成",
+      "stageLost": "输单或已取消",
+      "wipLimit": "进行中卡片上限",
+      "wipExceeded": "超出上限（{{count}}/{{limit}}）",
+      "staleAfterHours": "超时标记为停滞（小时）",
+      "staleCount_other": "{{count}} 张停滞",
       "moveLeft": "向左移",
       "moveRight": "向右移",
       "delete": "删除列表",
@@ -9224,7 +9440,83 @@
       "comment": "发表评论",
       "noComments": "还没有评论。",
       "deleteComment": "删除评论",
-      "someone": "某人"
+      "someone": "某人",
+      "customFields": "自定义字段",
+      "contact": "关联联系人",
+      "noContact": "未关联联系人",
+      "company": "关联公司",
+      "noCompany": "未关联公司",
+      "links": "链接与参考",
+      "addLink": "添加链接",
+      "linkUrlPlaceholder": "https://你的链接…",
+      "activity": "卡片动态",
+      "noActivity": "尚无动态记录。",
+      "archive": "归档卡片",
+      "restore": "恢复卡片",
+      "archivedBadge": "已归档",
+      "staleBadge": "停滞"
+    },
+    "fieldsEditor": {
+      "title": "卡片字段",
+      "subtitle": "设置不同类型的字段，用于跟踪金额、来源、日期和负责人。",
+      "empty": "还没有自定义字段。",
+      "add": "新建字段",
+      "name": "字段名称",
+      "type": "类型",
+      "currency": "货币",
+      "showOnCard": "在卡片上显示",
+      "optionsPlaceholder": "用逗号分隔多个选项",
+      "save": "保存字段",
+      "types": {
+        "currency": "货币金额",
+        "number": "数字",
+        "text": "文本",
+        "select": "单选",
+        "multi_select": "多选",
+        "date": "日期",
+        "datetime": "日期和时间",
+        "email": "邮箱",
+        "phone": "电话",
+        "url": "网页链接",
+        "checkbox": "复选框",
+        "person": "团队成员",
+        "contact": "CRM 联系人"
+      }
+    },
+    "access": {
+      "title": "谁能看到此看板",
+      "subtitle": "设置是工作区所有成员都可以访问，还是仅限选定的成员和角色访问。",
+      "everyone": "工作区所有人",
+      "everyoneAbout": "工作区中的任何成员都可以查看和编辑此看板。",
+      "people": "指定成员和角色",
+      "peopleAbout": "只有你在下方选择的成员和角色可以访问此看板。",
+      "owner": "仅自己",
+      "ownerAbout": "其他人都看不到此看板。",
+      "save": "保存权限"
+    },
+    "csv": {
+      "importTitle": "从 CSV 导入卡片",
+      "importContactsTitle": "从 CSV 导入联系人",
+      "pasteOrPick": "上传以逗号分隔的文件，或在下方粘贴其内容。",
+      "pickFile": "选择文件",
+      "targetList": "默认目标阶段",
+      "dedupeMode": "发现重复记录时",
+      "dedupeMerge": "合并到现有记录",
+      "dedupeSkip": "跳过重复记录",
+      "importAction": "立即导入",
+      "resultSummary": "已创建 {{created}} 项，{{errors}} 项存在问题。",
+      "contactsResultSummary": "已创建 {{created}} 个，已合并 {{merged}} 个，已跳过 {{skipped}} 个。"
+    },
+    "activityKind": {
+      "created": "创建了卡片",
+      "moved": "切换了阶段",
+      "updated": "更新了详情",
+      "values_changed": "更新了字段",
+      "archived": "归档了卡片",
+      "restored": "恢复了卡片",
+      "commented": "发表了评论",
+      "linked": "关联了记录",
+      "unlinked": "移除了关联"
     },
     "labels": {
       "title": "标签",
@@ -9258,9 +9550,75 @@
       "canceled": "{{title}} 已回到原位。"
     }
   },
+  "crm": {
+    "contactsTitle": "联系人",
+    "companiesTitle": "公司",
+    "newContact": "新建联系人",
+    "newCompany": "新建公司",
+    "searchContacts": "按名称、邮箱、电话或来源搜索…",
+    "searchCompanies": "按名称、域名或行业搜索公司…",
+    "emptyContacts": "还没有联系人。",
+    "emptyCompanies": "还没有公司。",
+    "fields": {
+      "name": "名称",
+      "email": "邮箱",
+      "phone": "电话",
+      "whatsappJid": "WhatsApp 标识",
+      "role": "职位",
+      "source": "来源",
+      "tags": "标签",
+      "company": "公司",
+      "domain": "域名",
+      "segment": "行业",
+      "notes": "备注",
+      "owner": "负责人"
+    },
+    "cardsCount_other": "{{count}} 张卡片",
+    "contactsCount_other": "{{count}} 位联系人",
+    "duplicateFound": "已存在信息相符的联系人。",
+    "mergeInto": "合并到另一个联系人",
+    "mergeConfirm": "确认将 {{source}} 合并到 {{target}}",
+    "mergeHint": "关联的看板卡片和 WhatsApp 对话将转移到所选联系人名下。",
+    "timeline": "时间线",
+    "noTimeline": "暂无可见的动态记录。",
+    "linkedCards": "关联的卡片",
+    "linkedChats": "WhatsApp 对话",
+    "deleteContact": "删除联系人",
+    "deleteCompany": "删除公司",
+    "edit": "编辑",
+    "confirm": "确认",
+    "whatsappPanel": {
+      "title": "联系人 CRM",
+      "unlinked": "此对话尚未关联联系人。",
+      "suggested": "建议匹配",
+      "link": "关联",
+      "unlink": "取消关联",
+      "createFromChat": "从对话创建联系人",
+      "createDeal": "在看板创建卡片",
+      "pickBoard": "看板",
+      "pickList": "阶段",
+      "dealTitlePlaceholder": "商机或卡片标题",
+      "openCard": "打开卡片"
+    }
+  },
   "routines": {
     "filters": "筛选例行工作",
     "agentFilter": "智能体",
+    "ai": {
+      "label": "例行工作 AI",
+      "agent": "使用智能体的 AI",
+      "own": "为此例行工作选择 AI",
+      "ownChip": "独立 AI · {{model}}",
+      "agentHint": "使用为 {{agent}} 配置的 AI 运行。",
+      "ownHint": "仅使用 {{model}} 运行此例行工作，不影响 {{agent}} 的主 AI 设置。",
+      "saved": "此例行工作现在将使用 {{model}} 运行。",
+      "restored": "此例行工作已恢复使用 {{agent}} 的 AI。",
+      "model": "模型",
+      "effort": "投入程度",
+      "account": "账号",
+      "kind": "由谁思考",
+      "auto": "自动"
+    },
     "resume": "恢复",
     "pause": "暂停",
     "edit": "编辑",
@@ -9704,6 +10062,46 @@
         "name": "每周总结",
         "text": "周五下午 5 点：决定和待办事项。",
         "prompt": "总结这一周：做出的决定、已完成的任务，以及仍未完成的事项。"
+      },
+      "meetingBrief": {
+        "name": "会前简报",
+        "text": "会议即将开始时，整理相关背景信息。",
+        "prompt": "查看即将开始的会议、参会成员，以及与这些人在任务、看板或对话中尚未处理的事项。输出一份包含 3 个要点的简短简报。"
+      },
+      "meetingFollowUp": {
+        "name": "会后待办跟进",
+        "text": "会议结束后，整理跟进任务和未决事项。",
+        "prompt": "会议已经结束。查看与之相关的笔记或对话，并提出带有负责人和截止日期的跟进任务。"
+      },
+      "kanbanStale": {
+        "name": "推进看板停滞卡片",
+        "text": "当卡片在某列停留超过时限时，提出下一步行动建议。",
+        "prompt": "查看看板上停滞的卡片，检查最近一条评论或移动记录，并提出下一步推进方案或向负责人跟进。"
+      },
+      "kanbanDueSoon": {
+        "name": "准备即将到期的看板卡片",
+        "text": "当卡片将在 48 小时内到期时，提前梳理未完成事项。",
+        "prompt": "查看即将到期的看板卡片。确认按时完成还缺少什么，并提前准备草稿或行动建议。"
+      },
+      "whatsappUnanswered": {
+        "name": "为未回复的 WhatsApp 起草回复",
+        "text": "当客户在 WhatsApp 等待回复时，提前准备回复草稿。",
+        "prompt": "阅读等待回复的 WhatsApp 对话。在 `proposals`（`draft_message`）中准备一份清晰友好的回复草稿，等待一键批准，不要自行发送。"
+      },
+      "whatsappHandoff": {
+        "name": "WhatsApp 需要人工介入时生成摘要",
+        "text": "当 WhatsApp 对话请求转交人工时，总结当前情况。",
+        "prompt": "阅读请求人工接手的 WhatsApp 对话。总结客户需求和近期沟通记录，并准备一条待批准的建议回复。"
+      },
+      "portalAdjust": {
+        "name": "准备门户中请求的修改",
+        "text": "当客户在门户帖子上提出修改请求时，提前准备修订版本。",
+        "prompt": "阅读客户在审批门户中留下的修改请求。准备好修订后的文案或脚本，并提出审阅任务。"
+      },
+      "taskOverdue": {
+        "name": "推进逾期任务",
+        "text": "当任务逾期时，跟进情况或提出新的计划。",
+        "prompt": "查看已逾期的任务。了解是什么阻碍了进度，并向负责人提出具体的下一步措施或重新安排时间。"
       }
     },
     "close": "关闭",
@@ -9715,7 +10113,10 @@
         "pr_opened": "GitHub 上创建了 PR"
       },
       "issue": {
-        "created": "在 DougBot 中创建了任务"
+        "created": "在 DougBot 中创建了任务",
+        "status_changed": "任务状态已变更",
+        "assigned": "任务已分配",
+        "overdue": "任务已逾期"
       },
       "deploy": {
         "succeeded": "部署完成"
@@ -9726,6 +10127,26 @@
       },
       "telegram": {
         "message": "发给 Telegram 机器人的消息"
+      },
+      "kanban": {
+        "card_created": "看板中创建了卡片",
+        "card_moved": "看板卡片移至其他列",
+        "card_updated": "看板卡片已更新",
+        "card_stale": "看板卡片停滞数小时",
+        "card_due_soon": "看板卡片将在 48 小时内到期"
+      },
+      "whatsapp": {
+        "message_received": "收到 WhatsApp 消息",
+        "needs_person": "WhatsApp 对话请求人工接入",
+        "chat_unanswered": "客户在 WhatsApp 等待回复"
+      },
+      "calendar": {
+        "event_starting_soon": "会议即将开始",
+        "event_ended": "会议已结束"
+      },
+      "portal": {
+        "adjust_requested": "客户在门户中提出了修改请求",
+        "post_approved": "帖子已在门户中获批"
       }
     },
     "when": {
@@ -14003,6 +14424,16 @@
     "more": "更多服务",
     "tileConnected": "{{name}}，已连接",
     "tileSoon": "{{name}}，即将推出",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "内置零积分能力，以 Markdown 读取网页、映射网址并抓取站点。",
+      "chip": "内置 · 免费",
+      "activePill": "已原生启用 · 0 积分",
+      "tileAria": "{{name}}，内置免费",
+      "detailCan": "内置原生能力",
+      "detail": "已在 DougBot 中原生启用，0 积分且无需 API 密钥。本地支持清晰的 Markdown 读取（`web_fetch`）、站点 URL 映射（`web_map`）、多页文档抓取（`web_crawl`）、JavaScript 渲染以及本地 PDF 与 Office 解析。",
+      "tip": "直接在聊天中粘贴链接，或让 Doug 读取、映射或抓取站点即可，无需安装。"
+    },
     "otherTitle": "其他服务",
     "otherDetail": "任何为智能体提供连接的服务，通过它的地址连接（以 https:// 开头）。",
     "otherSteps": {
@@ -14387,6 +14818,11 @@
         "2": "查询数据来回答问题",
         "3": "从不更改任何内容"
       },
+      "firecrawl_local": {
+        "1": "以清晰的 Markdown 读取任意网页，包括 JavaScript 页面、PDF 和 Office 文件",
+        "2": "映射站点的全部 URL，快速定位重要内容",
+        "3": "自动抓取多页文档和站点内容"
+      },
       "telegram": {
         "1": "读取别人发给机器人的内容",
         "2": "以机器人身份发送消息和文件",
@@ -14412,11 +14848,6 @@
         "2": "在 Google Drive 中搜索、读取、导出、上传和编辑文件",
         "3": "在包含并为智能体启用时阅读、起草、整理和回复 Gmail",
         "ask": "邀请外部人员、删除日程、共享 Drive 文件及发送邮件需要审批"
-      },
-      "firecrawl_local": {
-        "1": "以清晰的 Markdown 读取任意网页，包括 JavaScript 页面、PDF 和 Office 文件",
-        "2": "映射站点的全部 URL，快速定位重要内容",
-        "3": "自动抓取多页文档和站点内容"
       }
     },
     "connectedList": "已连接",
@@ -14590,17 +15021,7 @@
       "threads": "你的 Threads 账号上的帖子和回复。",
       "tiktok": "你的 TikTok 资料和视频，以及发到草稿的视频。"
     },
-    "needsApp": "此服务器还没有 {{name}} 应用：运维者需在 {{name}} 注册一个应用并设置其变量（docs/social-apps-checklist.md）。",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "内置零积分能力，以 Markdown 读取网页、映射网址并抓取站点。",
-      "chip": "内置 · 免费",
-      "activePill": "已原生启用 · 0 积分",
-      "tileAria": "{{name}}，内置免费",
-      "detailCan": "内置原生能力",
-      "detail": "已在 DougBot 中原生启用，0 积分且无需 API 密钥。本地支持清晰的 Markdown 读取（`web_fetch`）、站点 URL 映射（`web_map`）、多页文档抓取（`web_crawl`）、JavaScript 渲染以及本地 PDF 与 Office 解析。",
-      "tip": "直接在聊天中粘贴链接，或让 Doug 读取、映射或抓取站点即可，无需安装。"
-    }
+    "needsApp": "此服务器还没有 {{name}} 应用：运维者需在 {{name}} 注册一个应用并设置其变量（docs/social-apps-checklist.md）。"
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -15422,6 +15843,8 @@
       "commit_co_author": "开启或关闭提交中的智能体署名",
       "web_search": "搜索网页",
       "web_fetch": "读取网页",
+      "web_map": "映射网站 · Firecrawl Local",
+      "web_crawl": "抓取网站 · Firecrawl Local",
       "image_search": "搜索图片",
       "place_search": "搜索地点",
       "create_routine": "创建例行工作",
@@ -15505,9 +15928,7 @@
       "list_videos": "列出视频",
       "get_creator_info": "查看发布选项",
       "get_post_status": "查看上传状态",
-      "upload_draft": "发到草稿",
-      "web_map": "映射网站 · Firecrawl Local",
-      "web_crawl": "抓取网站 · Firecrawl Local"
+      "upload_draft": "发到草稿"
     }
   },
   "toolReview": {
@@ -16293,6 +16714,7 @@
   "errors": {
     "tooLarge": "超出了服务器接受的大小。",
     "tooLargeMax": "超出了服务器接受的大小：最大 {{max}} MB。",
+    "tooLongMax": "内容过长，最多只能使用 {{max}} 个字符。",
     "passwordLink": {
       "email": "这台服务器会发送邮件：对方可以在「忘记密码」中自己申请链接。",
       "serverOwner": "安装这台服务器的人在运行它的电脑上直接登录，不需要链接。",
@@ -16371,6 +16793,9 @@
       "audienceEmpty": "请选择谁能看到。"
     },
     "connector": {
+      "bundleDisabled": "这组权限在这里不可用。",
+      "bundleEmpty": "请至少选择一组权限。",
+      "bundleUnknown": "此应用没有这组权限。",
       "labelTaken": "已有其他连接器使用这个名称。",
       "labelInvalid": "名称需为 1 到 80 个字符。",
       "otherAccount": "你登录的是另一个账号。要连接它，请使用“添加另一个账号”。",
@@ -16417,6 +16842,7 @@
       "refType": "请用图片、视频或音频文件作为参考。"
     },
     "phone": {
+      "noAgent": "电话通话仅支持在包含智能体的对话中使用。",
       "tokenInvalid": "通话服务拒绝了这个令牌。",
       "unreachable": "无法连接到该地址的通话服务。",
       "noCredits": "内置语音用点数支付，但这里没有可用的点数。",
@@ -16428,7 +16854,57 @@
       "numberInvalid": "请带国家代码填写号码，例如 +86 138 0013 8000。",
       "numberNeeded": "需要你的号码一次，请带国家代码。"
     },
+    "calibration": {
+      "macOnly": "目前只能测量 Mac。",
+      "outdated": "这台电脑上的应用版本过旧，请更新后再重新测量。",
+      "level": "这次测量结果中没有该档位的限值，请重新测量。",
+      "missing": "请先测量这台电脑。",
+      "notFound": "该测量记录已不存在。",
+      "nothingApplied": "这里尚未应用任何档位，因此没有可撤销的内容。"
+    },
+    "session": {
+      "noAgent": "没有智能体的对话不存在会话。"
+    },
+    "liveRoom": {
+      "noAgents": "这段对话中没有可加入通话的智能体。",
+      "notAgent": "只有智能体能作为 AI 加入通话。",
+      "agentNotHere": "该智能体不在这段对话中。"
+    },
+    "csv": {
+      "empty": "该文件缺少包含列名的首行。",
+      "headers": "第一行的每一列都需要有名称。",
+      "limit": "文件行数过多，请拆分后分批导入。",
+      "malformed": "文件格式有误：有一个引号未闭合。",
+      "tooLarge": "文件过大，请拆分后分批导入。"
+    },
+    "crm": {
+      "company": "该公司不在此工作区中。",
+      "duplicate": "已存在使用此邮箱、电话或 WhatsApp 的联系人。",
+      "email": "该邮箱地址无效。",
+      "limit": "此工作区的公司或联系人数量已达上限。",
+      "mergeSame": "请选择另一个要合并的联系人。",
+      "name": "请填写名称。",
+      "notFound": "该公司或联系人已不存在。",
+      "owner": "负责人必须是此工作区的成员。",
+      "phone": "请填写带国家或地区代码的电话号码，例如 +86 138 0013 8000。",
+      "whatsappNotFound": "该 WhatsApp 对话已不存在。"
+    },
+    "marketplace": {
+      "protectedHouse": "Doug 团队自有的智能体和技能无法发布。",
+      "personalSkill": "这是其他成员的个人技能，只有本人可以发布。",
+      "reservedAuthor": "此作者名称已被保留，请换一个。"
+    },
+    "bugReport": {
+      "inviteInvalid": "此邀请链接已失效，请重新索取一个。",
+      "inviteOnly": "错误报告仅限受邀访问，请索取邀请链接。",
+      "inviteUsed": "此邀请已被使用，请重新索取一个。"
+    },
+    "browser": {
+      "hidden": "目前正由其他人控制此浏览器。"
+    },
     "review": {
+      "badWidth": "该图片尺寸无效。",
+      "fileRemoved": "此版本的文件已被移除。",
       "noConversation": "这项工作所来自的对话已归档。"
     },
     "role": {
@@ -16471,6 +16947,9 @@
       "alwaysUnavailable": "这个请求不能永久批准，只能批准这一次。"
     },
     "mail": {
+      "addressMismatch": "该 Google 账号的地址与此邮箱不一致，请使用正确的账号登录。",
+      "googleDisabled": "这里尚未配置直接连接 Gmail。",
+      "googleScopeMissing": "请先重新连接 Google Workspace，并允许访问 Gmail。",
       "accountNotFound": "这个邮箱已不再连接，请在“连接器”中重新连接。",
       "fromNotMailbox": "“发件身份”必须是这个邮箱的地址之一，请换一个。",
       "ownerOnly": "只有 {{ownerName}} 可以授予智能体访问 {{address}} 的权限，因为是他们连接的。",
@@ -16566,6 +17045,7 @@
       "notYours": "只有相关的人、智能体的所有者或管理员可以取消此跟进。"
     },
     "routine": {
+      "agentArchived": "此例行工作的智能体已归档，请选择其他智能体或将其恢复。",
       "tooFrequent": "例行工作最短每 15 分钟运行一次，请选择更长的间隔。",
       "tooMany": "这个智能体已有 20 项启用中的例行工作，请先暂停或删除一项。",
       "creatorCannotPost": "创建例行工作的人必须在对话中，并且能在那里发消息。",
@@ -16577,7 +17057,9 @@
       "continueExtraUsedUp": "这个套餐的时间窗口额度已用完，付费额外用量也已用完或不可用。它会在额度重置后继续。",
       "actionsNeedApprover": "只有智能体负责人或批准其操作的人可以让例行工作自行执行。",
       "editorOnly": "只有例行工作的创建者、智能体负责人、能编辑该智能体的人或管理员可以修改它。",
-      "widgetFixed": "这项例行工作负责保持小组件最新。请从小组件修改。"
+      "widgetFixed": "这项例行工作负责保持小组件最新。请从小组件修改。",
+      "modelUnavailable": "此工作区尚未为该 API 模型配置密钥。",
+      "invalidKey": "请在此工作区中为该模型选择一个有效的 API 密钥。"
     },
     "run": {
       "notContinuable": "这个回答已无法继续。",
@@ -16607,6 +17089,17 @@
       "timeZone": "从列表中选择一个时区（用地区名称，而不是偏移量）。"
     },
     "kanban": {
+      "noAccess": "你没有权限访问此看板。",
+      "company": "该公司不在此工作区中。",
+      "contact": "该联系人不在此工作区中。",
+      "fieldFilters": "无法读取这些字段筛选条件。",
+      "fieldType": "不支持这种类型的字段。",
+      "fieldUnknown": "此看板没有这个字段。",
+      "fieldValue": "有一个字段的值类型不正确：数字字段只能填数字，文本字段只能填文本。",
+      "kind": "不存在这种类型的看板。",
+      "link": "该卡片关联无效。",
+      "stageKind": "不存在这种类型的阶段。",
+      "url": "请使用以 http:// 或 https:// 开头的网址。",
       "name": "请起个名字。",
       "due": "截止日期必须是日期。",
       "limit": "已达上限：这里放不下更多内容了。",
@@ -16718,6 +17211,7 @@
       "undoSkillsAdmins": "只有能编辑该智能体的人能撤销或重做对其技能的更改。"
     },
     "account": {
+      "system": "该 AI 暂时还无法在这台电脑的系统上运行。",
       "notRestorable": "这个账号已无法恢复。",
       "notOwner": "只有连接此账号或套餐的人可以执行此操作。"
     },
@@ -18018,6 +18512,7 @@
       "issueStatusAutoChanged": "已自动将任务 #{{number}} 移至{{status}}（{{reason}}）",
       "portalApprovedForClient": "在门户中代客户批准了“{{title}}”",
       "portalClient": {
+        "made": "在项目管理中创建了 {{client}}",
         "renamed": "在门户中重命名了客户 {{client}}",
         "hidden": "在门户中把客户 {{client}} 从列表中隐藏了",
         "shown": "在门户中重新显示了客户 {{client}}",
@@ -19235,6 +19730,8 @@
         "sendingWhatsApp": "发送了一条 WhatsApp 消息",
         "readingBoards": "查看了看板",
         "updatingBoard": "更新了一个看板",
+        "usingCrm": "处理了联系人和公司",
+        "checkingPurchase": "核查了一笔购买",
         "pushingBranch": "请求发送代码",
         "deletingBranches": "删除了分支",
         "postingMessage": "发布了一条消息",
@@ -19365,6 +19862,8 @@
       "sendingWhatsApp": "发送 WhatsApp 消息",
       "readingBoards": "查看看板",
       "updatingBoard": "更新看板",
+      "usingCrm": "处理联系人和公司",
+      "checkingPurchase": "核查购买记录",
       "pushingBranch": "请求发送代码",
       "deletingBranches": "删除分支",
       "postingMessage": "发布消息",
@@ -20225,6 +20724,14 @@
       "hideSteps": "隐藏步骤",
       "openSite": "在你的浏览器中打开 {{site}}",
       "noSite": "打开页面之前"
+    },
+    "annotate": {
+      "button": "标注",
+      "attach": "附加到消息",
+      "inspecting": "正在检查元素…",
+      "hint": "点击浏览器画面即可标记元素（按 Esc 退出）。",
+      "notFound": "该位置没有找到元素。",
+      "failed": "无法检查此元素。"
     },
     "inCard": {
       "scrollHint": "现在滚动会移动页面。按 Esc 退出",
@@ -22579,6 +23086,16 @@
       "noDate": "无日期"
     },
     "newCard": "新建卡片",
+    "newBoard": {
+      "button": "新建",
+      "label": "新建客户或项目",
+      "client": "新建客户",
+      "project": "新建项目",
+      "clientText": "这里会为其创建排期表、任务和素材区，以及一个供客户在门户中审批帖子的链接。",
+      "clientTextOutside": "这里会为其创建排期表、任务和素材区。审批门户的访问权限需要在门户中创建，并使用此页面地址中的 id。",
+      "projectText": "这里会为其创建一个不带日期的制作看板和素材区。每周排期表可在选项中开启。",
+      "make": "创建"
+    },
     "task": "任务 #{{number}}",
     "send": "送去审批",
     "openAtPortal": "在门户中打开",
@@ -22762,6 +23279,9 @@
       "hasDescription": "有描述",
       "postOn": "发布：{{when}}",
       "produceOn": "制作：{{when}}",
+      "agentWorking": "{{name}} 正在处理",
+      "agentQueued": "在 {{name}} 的队列中 · 第 {{place}} 位",
+      "agentQueuedNoPlace": "在 {{name}} 的队列中",
       "drag": {
         "help": "按空格键拿起卡片，用方向键移动，再按空格键放下。",
         "picked": "已拿起 {{title}}。",
@@ -24484,6 +25004,7 @@
     "adjusting": "{{count}} 个修改中",
     "making": "{{count}} 个制作中",
     "visited": "{{when}}访问过",
+    "project": "项目",
     "nothingOpen": "没有进行中的工作",
     "waits_other": "{{count}} 个等待团队处理",
     "lastReply": "最新回复",

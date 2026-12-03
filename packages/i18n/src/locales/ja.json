@@ -1040,8 +1040,8 @@
         "confirmedLead": "枠を確保しました。招待はメールで届きます。"
       },
       "foot": {
-        "credits": "使用しているオープンソースコード：",
-        "line": "あなたの右腕と、AIチーム。"
+        "line": "あなたの右腕と、AIチーム。",
+        "credits": "使用しているオープンソースコード："
       }
     },
     "interests": {
@@ -2039,6 +2039,40 @@
     "all": "すべて見る",
     "closes": "で閉じる"
   },
+  "safety": {
+    "report": "報告",
+    "reportTitle": "このメッセージを報告",
+    "reportIntro": "問題の内容をお知らせください。このワークスペースの管理者と運営ホストが確認します。",
+    "reasonLabel": "報告の理由は何ですか？",
+    "reasons": {
+      "spam": "スパムや詐欺",
+      "harassment": "嫌がらせやヘイト行為",
+      "sexual": "性的なコンテンツ",
+      "violence": "暴力や自傷行為",
+      "illegal": "違法な内容",
+      "harmfulAi": "有害、誤り、または安全でないAIの回答",
+      "other": "その他の理由"
+    },
+    "noteLabel": "補足はありますか？（任意）",
+    "notePlaceholder": "一言添えていただけると状況がわかりやすくなります。",
+    "send": "報告を送信",
+    "sent": "報告を送信しました。ありがとうございます。",
+    "alreadySent": "このメッセージはすでに報告済みです。",
+    "blockSelf": "自分自身はブロックできません。",
+    "ownMessage": "自分自身のメッセージは報告できません。",
+    "block": "ブロック",
+    "unblock": "ブロック解除",
+    "blockedToast": "{{name}}をブロックしました。",
+    "unblockedToast": "{{name}}のブロックを解除しました。",
+    "blockHelp": "ブロックした相手はあなたにメッセージを送れなくなり、その人からの通知も届きません。チャンネル内のその人のメッセージは折りたたまれた状態になります。",
+    "blockedTitle": "ブロックした人",
+    "blockedHelp": "ブロックした相手はあなたとのダイレクトメッセージを開始したり続けたりできず、通知も届きません。",
+    "blockedEmpty": "まだ誰もブロックしていません。",
+    "blockedMessage": "ブロックした人からのメッセージ",
+    "show": "表示",
+    "hide": "非表示",
+    "blockedDm": "この人にはメッセージを送れません。"
+  },
   "contextMenu": {
     "label": "操作",
     "react": "リアクション",
@@ -2642,7 +2676,10 @@
     "dropHere": "ここにエージェントをドラッグ",
     "moved": "{{name}} は {{group}} に移動しました",
     "movedOut": "{{name}} は {{group}} から外れました",
-    "undo": "元に戻す"
+    "undo": "元に戻す",
+    "instructionsLabel": "この部署の指示",
+    "instructionsPlaceholder": "この部署のすべてのエージェントが共有する任意のルール。",
+    "instructionsEmpty": "この部署の指示はまだありません。"
   },
   "sidebarAgents": {
     "options": "エージェントのオプション",
@@ -2961,7 +2998,20 @@
       "drop": "ページを外す",
       "reading": "ページを読み込み中…",
       "failed": "読み込めませんでした。上のバーで許可してください。",
-      "line": "ページ {{title}} を添えて送信 ({{host}})"
+      "line": "ページ {{title}} を添えて送信 ({{host}})",
+      "annotate": "要素に注釈を付ける",
+      "annotatingTitle": "画面注釈モード",
+      "annotating": "ページに注釈を付けています（{{count}}/{{max}}）",
+      "finishAnnotate": "完了",
+      "cancelAnnotate": "キャンセル",
+      "clickToPin": "ページ上の要素をクリックしてピン留めします（Escで終了）。",
+      "annotationsList": "注釈を付けた要素",
+      "annotationsCount_other": "注釈 {{count}}件",
+      "notePlaceholder": "ここをどう変えますか？",
+      "pinNoteLabel": "ピン #{{index}} のメモ",
+      "removePin": "ピン #{{index}} を削除",
+      "previewAlt": "注釈付きスクリーンショットのプレビュー",
+      "limitReached": "1つのメッセージにつき注釈は最大10件までです。"
     },
     "jumpMissing": "ここではそのメッセージまで移動できません。削除されたか、古すぎる可能性があります。",
     "emoji": "絵文字",
@@ -3986,6 +4036,23 @@
     "purchaseLimitExample": "例：200",
     "purchaseLimitOff": "すべての購入を確認"
   },
+  "commonInstructions": {
+    "title": "共通の指示（すべてのエージェント）",
+    "shortTitle": "共通の指示",
+    "help": "すべてのエージェントが自身の「仕事のしかた」より先に読む共通ルールです。社内ポリシーや話し方のトーンなど、エージェントごとに繰り返したくないルールにお使いください。",
+    "placeholder": "例: 常に簡潔に返信し、出典を示して、外部に送信する前に必ず確認する。",
+    "empty": "共通の指示はまだありません。",
+    "saved": "共通の指示を保存しました",
+    "saveFailed": "共通の指示を保存できませんでした。もう一度お試しください。",
+    "edit": "編集",
+    "inheritedTitle": "すべてのエージェントに継承されます",
+    "groupTitle": "{{name}}から継承",
+    "skipLabel": "このエージェントでは共通の指示を無視する",
+    "skipHint": "オンにすると、このエージェントは上のワークスペース共通ルールを飛ばし、自身の「仕事のしかた」（および部署の指示があればそれ）だけに従います。",
+    "stateOn": "有効",
+    "stateOff": "無視",
+    "readOnly": "共通の指示を変更できるのは、ワークスペースを設定する人か、エージェントを管理する人だけです。"
+  },
   "memoryReview": {
     "title": "メモリレビュー",
     "help": "単一のバックグラウンドレビュアーが、数ターンごとまたは待機後に各エージェントのメモリと再利用可能なスキルを更新します。人が書いた内容は変更しません。",
@@ -4068,7 +4135,27 @@
     "failed": "巡回を変更できませんでした",
     "model": "巡回で考えるAI",
     "modelHelp": "巡回はエージェントより安いモデルで、ワークスペースのキーを使って動かせます。変化の確認と、動くべきかの判断にはどちらも使いません。ここで選んだモデルは巡回が作業するときだけ使われます。",
-    "modelAgent": "エージェント自身のAI"
+    "modelAgent": "エージェント自身のAI",
+    "level": "積極性レベル",
+    "levelHelp": "変更を見つけたときに、エージェントが自分からどれくらい動き、次の手順を提案するかを設定します。外部への操作や送信は引き続きあなたの承認を求めます。",
+    "levels": {
+      "off": "オフ",
+      "conservative": "慎重（緊急のみ）",
+      "active": "積極的（先読みして提案）",
+      "autonomous": "自律（準備して詰まりを解消）"
+    },
+    "sources": "見守る対象",
+    "sourcesHelp": "このスペシャリストが見守る業務領域を選びます。何もチェックされていないときは、見られるすべてを見守ります。",
+    "sourcesAll": "エージェントが見られるすべて",
+    "sectors": {
+      "kanban": "ボード",
+      "tasks": "タスク",
+      "whatsapp": "WhatsApp",
+      "calendar": "カレンダー",
+      "portal": "管理",
+      "mail": "メール",
+      "channels": "会話"
+    }
   },
   "brakes": {
     "title": "誰も頼んでいない作業",
@@ -4410,7 +4497,8 @@
       "schedule": "スケジュール",
       "active": "状態",
       "access": "自分で行えること",
-      "report": "投稿するタイミング"
+      "report": "投稿するタイミング",
+      "brain": "AI"
     },
     "someFields": "一部の項目",
     "someone": "誰か",
@@ -5702,6 +5790,7 @@
       "dm": "<b>{{name}}</b>からメッセージが届きました",
       "question": "<b>{{name}}</b>が質問しました",
       "issueAssigned": "<b>{{name}}</b>があなたにタスクを割り当てました",
+      "kanbanAssigned": "<b>{{name}}</b>があなたにカードを割り当てました",
       "issueComment_other": "<b>{{names}}</b>がフォロー中のタスクにコメントしました",
       "issueStatus": "<b>{{name}}</b>がフォロー中のタスクを移動しました",
       "issueDone": "<b>{{name}}</b>がフォロー中のタスクを完了しました",
@@ -6713,7 +6802,8 @@
       "brain": "考えるAI",
       "repos": "GitHubリポジトリ",
       "group": "部署",
-      "handle": "メンション"
+      "handle": "メンション",
+      "skipCommonInstructions": "共通の指示"
     },
     "lines": {
       "added_other": "{{count}}行追加",
@@ -7066,7 +7156,12 @@
     "remove": "削除",
     "removed": "チームのメモリーから削除しました",
     "make": "チームのものにする",
-    "made": "すべてのエージェントが覚えています"
+    "made": "すべてのエージェントが覚えています",
+    "addRule": "+ チームのルールを追加",
+    "addLabel": "新しいチームのルール",
+    "addPlaceholder": "例: クライアントには常に下の名前で呼びかける。",
+    "added": "チームのメモリーに追加しました",
+    "addAction": "ルールを追加"
   },
   "memory": {
     "fromRefusal": "再度提案しない: {{text}}",
@@ -9041,6 +9136,11 @@
     "title": "ボード",
     "subtitle": "チームのスケジュールとアクションボード",
     "new": "新しいボード",
+    "tabs": {
+      "boards": "ボード",
+      "contacts": "連絡先",
+      "companies": "会社"
+    },
     "empty": {
       "title": "まだボードがありません",
       "text": "スケジュール、アクションボード、コンテンツカレンダーを、みんなで編集できるカードのリストで作りましょう。"
@@ -9048,7 +9148,9 @@
     "meta": {
       "cards_other": "カード{{count}}枚",
       "done_other": "{{count}}件完了",
-      "updated": "{{when}}に変更"
+      "updated": "{{when}}に変更",
+      "crmBadge": "CRMパイプライン",
+      "privateBadge": "非公開"
     },
     "newBoard": {
       "title": "新しいボード",
@@ -9058,6 +9160,92 @@
       "create": "ボードを作成"
     },
     "templates": {
+      "sales_crm": {
+        "name": "営業パイプライン（CRM）",
+        "about": "リード獲得から成約までのフルパイプライン",
+        "lists": {
+          "lead": "新規リード",
+          "qualification": "案件精査",
+          "proposal": "提案",
+          "negotiation": "交渉",
+          "won": "受注",
+          "lost": "失注"
+        },
+        "labels": {
+          "inbound": "インバウンド",
+          "outbound": "アウトバウンド",
+          "urgent": "緊急"
+        },
+        "fields": {
+          "value": "金額",
+          "source": "流入元",
+          "next_step": "次のステップ",
+          "temperature": "温度感"
+        },
+        "options": {
+          "whatsapp": "WhatsApp経由",
+          "referral": "紹介",
+          "website": "Webサイト",
+          "outbound": "新規開拓",
+          "hot": "ホット",
+          "warm": "ウォーム",
+          "cold": "コールド"
+        }
+      },
+      "onboarding": {
+        "name": "顧客オンボーディング",
+        "about": "キックオフ、導入、本番稼働までの進行管理",
+        "lists": {
+          "new_client": "新規顧客",
+          "kickoff": "キックオフ",
+          "implementation": "導入作業",
+          "go_live": "本番稼働",
+          "paused": "一時停止"
+        },
+        "labels": {
+          "vip": "重要顧客",
+          "blocked": "ブロック中"
+        },
+        "fields": {
+          "plan": "プラン",
+          "mrr": "月間収益",
+          "target_date": "目標日"
+        },
+        "options": {
+          "starter": "スターター",
+          "pro": "プロ",
+          "enterprise": "エンタープライズ"
+        }
+      },
+      "support": {
+        "name": "カスタマーサポート",
+        "about": "トリアージ、調査、顧客待ち、解決までの管理",
+        "lists": {
+          "triage": "トリアージ",
+          "in_progress": "対応中",
+          "waiting_customer": "顧客の返答待ち",
+          "resolved": "解決済み",
+          "closed": "完了"
+        },
+        "labels": {
+          "bug": "バグ",
+          "question": "質問",
+          "request": "リクエスト"
+        },
+        "fields": {
+          "priority": "優先度",
+          "channel": "チャンネル",
+          "sla": "返信期限（SLA）"
+        },
+        "options": {
+          "low": "低",
+          "medium": "中",
+          "high": "高",
+          "whatsapp": "WhatsApp経由",
+          "email": "メール",
+          "app": "アプリ"
+        }
+      },
       "schedule": {
         "name": "戦略スケジュール",
         "about": "月の週ごとに1つのリスト",
@@ -9118,7 +9306,25 @@
       "deleteText": "「{{name}}」とそのすべてのカードが、全員の画面から消えます。",
       "views": "表示方法",
       "viewBoard": "ボード",
+      "viewTable": "テーブル",
       "viewCalendar": "カレンダー",
+      "fields": "カードの項目",
+      "privacy": "このボードを見られる人",
+      "exportCsv": "CSVをエクスポート",
+      "importCsv": "CSVをインポート",
+      "showArchived": "アーカイブ済みを表示",
+      "searchPlaceholder": "カードを検索…",
+      "filterAllLists": "すべてのリスト",
+      "filterAllLabels": "すべてのラベル",
+      "filterAllMembers": "すべての担当者",
+      "filterStaleOnly": "停滞中のみ",
+      "sortByPosition": "ボードの並び順",
+      "sortByUpdated": "最近の更新順",
+      "sortByDue": "期限が近い順",
+      "sortByTitle": "名前順",
+      "sortByField": "{{name}}で並べ替え",
+      "clearFilters": "フィルターをクリア",
+      "noResults": "条件に一致するカードはありません。",
       "notFound": "このボードはもうありません。誰かが削除した可能性があります。"
     },
     "list": {
@@ -9127,6 +9333,16 @@
       "name": "リスト名",
       "actions": "リスト「{{name}}」のオプション",
       "rename": "名前を変更",
+      "settings": "ステージ設定",
+      "stageKind": "ステージの種類",
+      "stageNone": "通常のリスト",
+      "stageOpen": "進行中",
+      "stageWon": "受注・完了",
+      "stageLost": "失注・キャンセル",
+      "wipLimit": "進行中カードの上限",
+      "wipExceeded": "上限超過（{{count}}/{{limit}}）",
+      "staleAfterHours": "停滞とみなす時間（時間）",
+      "staleCount_other": "停滞中 {{count}}件",
       "moveLeft": "左へ移動",
       "moveRight": "右へ移動",
       "delete": "リストを削除",
@@ -9177,7 +9393,83 @@
       "comment": "コメントする",
       "noComments": "まだコメントはありません。",
       "deleteComment": "コメントを削除",
-      "someone": "誰か"
+      "someone": "誰か",
+      "customFields": "カスタム項目",
+      "contact": "関連する連絡先",
+      "noContact": "連絡先なし",
+      "company": "関連する会社",
+      "noCompany": "会社なし",
+      "links": "リンクと参照",
+      "addLink": "リンクを追加",
+      "linkUrlPlaceholder": "https://リンクのURL…",
+      "activity": "カードの履歴",
+      "noActivity": "まだ履歴はありません。",
+      "archive": "カードをアーカイブ",
+      "restore": "カードを復元",
+      "archivedBadge": "アーカイブ済み",
+      "staleBadge": "停滞中"
+    },
+    "fieldsEditor": {
+      "title": "カードの項目",
+      "subtitle": "金額、流入元、日付、担当者などを記録するための項目を設定します。",
+      "empty": "カスタム項目はまだありません。",
+      "add": "新しい項目",
+      "name": "項目名",
+      "type": "種類",
+      "currency": "通貨",
+      "showOnCard": "カードに表示",
+      "optionsPlaceholder": "選択肢をカンマ区切りで入力",
+      "save": "項目を保存",
+      "types": {
+        "currency": "通貨・金額",
+        "number": "数値",
+        "text": "テキスト",
+        "select": "単一選択",
+        "multi_select": "複数選択",
+        "date": "日付",
+        "datetime": "日時",
+        "email": "メールアドレス",
+        "phone": "電話番号",
+        "url": "Webリンク",
+        "checkbox": "チェックボックス",
+        "person": "メンバー",
+        "contact": "CRMの連絡先"
+      }
+    },
+    "access": {
+      "title": "このボードを見られる人",
+      "subtitle": "ワークスペースの全員が見られるか、選んだメンバーとロールだけが見られるかを設定します。",
+      "everyone": "ワークスペースの全員",
+      "everyoneAbout": "ワークスペースのすべてのメンバーがこのボードを閲覧・編集できます。",
+      "people": "選んだ人とロール",
+      "peopleAbout": "下で選んだ人とロールだけがこのボードにアクセスできます。",
+      "owner": "自分だけ",
+      "ownerAbout": "ほかの人はこのボードを見られません。",
+      "save": "アクセス設定を保存"
+    },
+    "csv": {
+      "importTitle": "CSVからカードをインポート",
+      "importContactsTitle": "CSVから連絡先をインポート",
+      "pasteOrPick": "カンマ区切りのファイルをアップロードするか、内容を下に貼り付けてください。",
+      "pickFile": "ファイルを選択",
+      "targetList": "デフォルトの追加先ステージ",
+      "dedupeMode": "重複が見つかったとき",
+      "dedupeMerge": "既存の項目に統合",
+      "dedupeSkip": "重複をスキップ",
+      "importAction": "今すぐインポート",
+      "resultSummary": "{{created}}件を作成し、{{errors}}件でエラーがありました。",
+      "contactsResultSummary": "{{created}}件を作成、{{merged}}件を統合、{{skipped}}件をスキップしました。"
+    },
+    "activityKind": {
+      "created": "カードを作成",
+      "moved": "ステージを移動",
+      "updated": "詳細を更新",
+      "values_changed": "項目を更新",
+      "archived": "カードをアーカイブ",
+      "restored": "カードを復元",
+      "commented": "コメント",
+      "linked": "関連付けを追加",
+      "unlinked": "関連付けを解除"
     },
     "labels": {
       "title": "ラベル",
@@ -9211,9 +9503,75 @@
       "canceled": "{{title}}を元の位置に戻しました。"
     }
   },
+  "crm": {
+    "contactsTitle": "連絡先",
+    "companiesTitle": "会社",
+    "newContact": "新しい連絡先",
+    "newCompany": "新しい会社",
+    "searchContacts": "名前、メール、電話番号、流入元で検索…",
+    "searchCompanies": "会社名、ドメイン、セグメントで検索…",
+    "emptyContacts": "連絡先はまだありません。",
+    "emptyCompanies": "会社はまだありません。",
+    "fields": {
+      "name": "名前",
+      "email": "メールアドレス",
+      "phone": "電話番号",
+      "whatsappJid": "WhatsAppのID",
+      "role": "役職",
+      "source": "流入元",
+      "tags": "タグ",
+      "company": "会社",
+      "domain": "ドメイン",
+      "segment": "セグメント",
+      "notes": "メモ",
+      "owner": "担当者"
+    },
+    "cardsCount_other": "カード{{count}}枚",
+    "contactsCount_other": "連絡先{{count}}件",
+    "duplicateFound": "同じ情報を持つ連絡先がすでに存在します。",
+    "mergeInto": "別の連絡先に統合",
+    "mergeConfirm": "{{source}}を{{target}}に統合しますか？",
+    "mergeHint": "関連付けられたボードのカードとWhatsAppの会話が、選んだ連絡先に移動します。",
+    "timeline": "タイムライン",
+    "noTimeline": "表示できる履歴はまだありません。",
+    "linkedCards": "関連するカード",
+    "linkedChats": "WhatsAppの会話",
+    "deleteContact": "連絡先を削除",
+    "deleteCompany": "会社を削除",
+    "edit": "編集",
+    "confirm": "確定",
+    "whatsappPanel": {
+      "title": "連絡先のCRM",
+      "unlinked": "この会話は連絡先とリンクされていません。",
+      "suggested": "一致する候補",
+      "link": "リンクする",
+      "unlink": "リンクを解除",
+      "createFromChat": "この会話から連絡先を作成",
+      "createDeal": "ボードにカードを作成",
+      "pickBoard": "ボード",
+      "pickList": "ステージ",
+      "dealTitlePlaceholder": "商談またはカードのタイトル",
+      "openCard": "カードを開く"
+    }
+  },
   "routines": {
     "filters": "ルーティンを絞り込む",
     "agentFilter": "エージェント",
+    "ai": {
+      "label": "ルーティンのAI",
+      "agent": "エージェントのAIを使う",
+      "own": "このルーティン用のAIを選ぶ",
+      "ownChip": "専用AI · {{model}}",
+      "agentHint": "{{agent}}に設定されたAIで実行されます。",
+      "ownHint": "このルーティンだけを{{model}}で実行し、{{agent}}のメインAIは変更しません。",
+      "saved": "このルーティンは今後{{model}}で実行されます。",
+      "restored": "このルーティンは再び{{agent}}のAIを使います。",
+      "model": "モデル",
+      "effort": "思考レベル",
+      "account": "アカウント",
+      "kind": "考えるAI",
+      "auto": "自動"
+    },
     "resume": "再開",
     "pause": "一時停止",
     "edit": "編集",
@@ -9660,6 +10018,46 @@
         "name": "週のまとめ",
         "text": "金曜の17時に、決定事項と未完了の項目をまとめます。",
         "prompt": "今週をまとめてください。決定事項、完了したタスク、まだ未完了のものを挙げてください。"
+      },
+      "meetingBrief": {
+        "name": "会議前のブリーフィング",
+        "text": "会議が始まる直前に、前提情報をまとめます。",
+        "prompt": "まもなく始まる会議、参加者、そしてその人たちとの間でタスク、ボード、会話に未対応の事項がないか確認してください。押さえるべき3つのポイントをまとめた短いブリーフィングを届けてください。"
+      },
+      "meetingFollowUp": {
+        "name": "会議後の次のステップ",
+        "text": "会議が終わると、フォローアップのタスクや未対応事項を整理します。",
+        "prompt": "会議が終了しました。関連するメモや会話を確認し、担当者と期限付きのフォローアップタスクを提案してください。"
+      },
+      "kanbanStale": {
+        "name": "ボードの停滞カードを動かす",
+        "text": "カードが列の上限時間を超えて止まっているときに、次の対応を提案します。",
+        "prompt": "ボード上で停滞しているカードを読み、最新のコメントや移動履歴を確認して、状況を動かすための次のステップや担当者への確認を提案してください。"
+      },
+      "kanbanDueSoon": {
+        "name": "期限が近いボードカードを準備",
+        "text": "カードの期限が48時間以内に迫ったとき、残りの作業を先回りして確認します。",
+        "prompt": "期限が迫っているボードカードを確認してください。期限内に完了するために足りないものを把握し、下書きやアクション案を準備してください。"
+      },
+      "whatsappUnanswered": {
+        "name": "未返信のWhatsAppに返信案を作成",
+        "text": "お客様がWhatsAppで返信を待っているとき、返信の下書きを用意します。",
+        "prompt": "返信待ちのWhatsAppの会話を読んでください。自分で送信はせず、ワンクリックで承認できるように、わかりやすく丁寧な下書きを `proposals`（`draft_message`）に用意してください。"
+      },
+      "whatsappHandoff": {
+        "name": "WhatsAppで人への引き継ぎが必要なときの要約",
+        "text": "WhatsAppの会話で人による対応が求められたとき、内容を要約します。",
+        "prompt": "人による対応を求められたWhatsAppの会話を読んでください。お客様が何を必要としているかと直近の経緯を要約し、承認できる状態の返信案を残してください。"
+      },
+      "portalAdjust": {
+        "name": "ポータルで依頼された修正を準備",
+        "text": "ポータルの投稿にクライアントから修正依頼が来たとき、改訂案を準備します。",
+        "prompt": "承認ポータルにクライアントが残した修正依頼を読んでください。改訂したキャプションや台本を準備し、確認用のタスクを提案してください。"
+      },
+      "taskOverdue": {
+        "name": "期限切れタスクの停滞を解消",
+        "text": "タスクが期限を過ぎたとき、状況を確認して新しい計画を提案します。",
+        "prompt": "期限を過ぎたタスクを確認してください。進行を止めている原因を調べ、担当者向けに具体的な次のステップまたは再スケジュールを提案してください。"
       }
     },
     "close": "閉じる",
@@ -9671,7 +10069,10 @@
         "pr_opened": "GitHubでPRが作成されたとき"
       },
       "issue": {
-        "created": "agentesでタスクが作成されたとき"
+        "created": "agentesでタスクが作成されたとき",
+        "status_changed": "タスクのステータスが変わったとき",
+        "assigned": "タスクが割り当てられたとき",
+        "overdue": "タスクの期限が過ぎたとき"
       },
       "deploy": {
         "succeeded": "デプロイが完了したとき"
@@ -9682,6 +10083,26 @@
       },
       "telegram": {
         "message": "Telegramボットへのメッセージ"
+      },
+      "kanban": {
+        "card_created": "ボードでカードが作成されたとき",
+        "card_moved": "ボードでカードが別の列に移動したとき",
+        "card_updated": "ボードでカードが更新されたとき",
+        "card_stale": "ボードでカードが何時間も停滞しているとき",
+        "card_due_soon": "ボードカードの期限が48時間以内のとき"
+      },
+      "whatsapp": {
+        "message_received": "WhatsAppでメッセージを受信したとき",
+        "needs_person": "WhatsAppの会話で人による対応が求められたとき",
+        "chat_unanswered": "お客様がWhatsAppで返信を待っているとき"
+      },
+      "calendar": {
+        "event_starting_soon": "会議がまもなく始まるとき",
+        "event_ended": "会議が終わったとき"
+      },
+      "portal": {
+        "adjust_requested": "クライアントがポータルで修正を依頼したとき",
+        "post_approved": "ポータルで投稿が承認されたとき"
       }
     },
     "when": {
@@ -13933,6 +14354,16 @@
     "more": "その他のサービス",
     "tileConnected": "{{name}}、接続済み",
     "tileSoon": "{{name}}、近日公開",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "ページのMarkdown読み取り、URLマップ、サイトクロールを無料で標準利用できます。",
+      "chip": "内蔵 · 無料",
+      "activePill": "標準で有効 · 0クレジット",
+      "tileAria": "{{name}}、内蔵・無料",
+      "detailCan": "標準で含まれる機能",
+      "detail": "DougBotでクレジット不要・APIキー不要のまま標準で有効です。きれいなMarkdown読み取り（`web_fetch`）、サイトURLマップ（`web_map`）、複数ページのドキュメントクロール（`web_crawl`）、JavaScript描画、ローカルのPDF・Office解析に対応しています。",
+      "tip": "チャットにリンクを貼るか、Dougにサイトの読み取り・マップ・クロールを頼むだけで使えます。インストールは不要です。"
+    },
     "otherTitle": "別のサービス",
     "otherDetail": "エージェント向けの接続を提供しているサービスなら、アドレス（https://で始まるもの）で接続できます。",
     "otherSteps": {
@@ -14317,6 +14748,11 @@
         "2": "データにクエリして答える",
         "3": "何も変更しません"
       },
+      "firecrawl_local": {
+        "1": "JavaScriptページ、PDF、Officeファイルを含め、あらゆるウェブページをきれいなMarkdownで読み取る",
+        "2": "サイト内のすべてのURLを一覧化して必要なページを見つける",
+        "3": "複数ページのドキュメントやサイトを自動でクロールする"
+      },
       "telegram": {
         "1": "ボット宛てのメッセージを読む",
         "2": "ボットとしてメッセージやファイルを送る",
@@ -14342,11 +14778,6 @@
         "2": "Google Drive のファイルの検索・閲覧・エクスポート・アップロード・編集",
         "3": "含まれていてエージェントごとに許可されている場合、Gmail の閲覧・下書き・整理・返信",
         "ask": "外部招待、予定の削除、Drive の共有、メール送信には承認が必要です"
-      },
-      "firecrawl_local": {
-        "1": "JavaScriptページ、PDF、Officeファイルを含め、あらゆるウェブページをきれいなMarkdownで読み取る",
-        "2": "サイト内のすべてのURLを一覧化して必要なページを見つける",
-        "3": "複数ページのドキュメントやサイトを自動でクロールする"
       }
     },
     "connectedList": "接続済み",
@@ -14520,17 +14951,7 @@
       "threads": "Threadsアカウントの投稿と返信。",
       "tiktok": "TikTokのプロフィールと動画、下書きに送られた動画。"
     },
-    "needsApp": "このサーバーにはまだ{{name}}のアプリがありません。運用者が{{name}}でアプリを登録し、変数を設定します（docs/social-apps-checklist.md）。",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "ページのMarkdown読み取り、URLマップ、サイトクロールを無料で標準利用できます。",
-      "chip": "内蔵 · 無料",
-      "activePill": "標準で有効 · 0クレジット",
-      "tileAria": "{{name}}、内蔵・無料",
-      "detailCan": "標準で含まれる機能",
-      "detail": "DougBotでクレジット不要・APIキー不要のまま標準で有効です。きれいなMarkdown読み取り（`web_fetch`）、サイトURLマップ（`web_map`）、複数ページのドキュメントクロール（`web_crawl`）、JavaScript描画、ローカルのPDF・Office解析に対応しています。",
-      "tip": "チャットにリンクを貼るか、Dougにサイトの読み取り・マップ・クロールを頼むだけで使えます。インストールは不要です。"
-    }
+    "needsApp": "このサーバーにはまだ{{name}}のアプリがありません。運用者が{{name}}でアプリを登録し、変数を設定します（docs/social-apps-checklist.md）。"
   },
   "toolNames": {
     "order": "verb-last",
@@ -15352,6 +15773,8 @@
       "commit_co_author": "コミットのエージェント表記をオンまたはオフ",
       "web_search": "Webを検索",
       "web_fetch": "Webページを読み取り",
+      "web_map": "サイトをマップ · Firecrawl Local",
+      "web_crawl": "サイトをクロール · Firecrawl Local",
       "image_search": "画像を検索",
       "place_search": "場所を検索",
       "create_routine": "ルーティンを作成",
@@ -15435,9 +15858,7 @@
       "list_videos": "動画を一覧",
       "get_creator_info": "投稿オプションを見る",
       "get_post_status": "アップロード状況を見る",
-      "upload_draft": "下書きに送る",
-      "web_map": "サイトをマップ · Firecrawl Local",
-      "web_crawl": "サイトをクロール · Firecrawl Local"
+      "upload_draft": "下書きに送る"
     }
   },
   "toolReview": {
@@ -16223,6 +16644,7 @@
   "errors": {
     "tooLarge": "サーバーが受け付けるサイズを超えています。",
     "tooLargeMax": "サーバーが受け付けるサイズを超えています。上限は{{max}} MBです。",
+    "tooLongMax": "長すぎます。{{max}}文字以内で入力してください。",
     "passwordLink": {
       "email": "このサーバーはメールを送ります。本人が「パスワードを忘れた」から自分のリンクを依頼します。",
       "serverOwner": "このサーバーをインストールした人は、サーバーが動いているコンピューターからリンクなしで入ります。",
@@ -16301,6 +16723,9 @@
       "audienceEmpty": "閲覧できる人を選んでください。"
     },
     "connector": {
+      "bundleDisabled": "その権限セットはここでは利用できません。",
+      "bundleEmpty": "権限セットを少なくとも1つ選んでください。",
+      "bundleUnknown": "その権限セットはこのアプリには存在しません。",
       "labelTaken": "この名前はすでに別のコネクタで使われています。",
       "labelInvalid": "名前は1〜80文字にしてください。",
       "otherAccount": "別のアカウントでログインしました。接続するには「別のアカウントを追加」を使ってください。",
@@ -16347,6 +16772,7 @@
       "refType": "参照には画像、動画、または音声ファイルを使ってください。"
     },
     "phone": {
+      "noAgent": "電話通話はエージェントとの会話でのみ利用できます。",
       "tokenInvalid": "通話サービスがこのトークンを拒否しました。",
       "unreachable": "そのアドレスの通話サービスに接続できませんでした。",
       "noCredits": "ハウスボイスはクレジットで支払いますが、ここでは利用できません。",
@@ -16358,7 +16784,57 @@
       "numberInvalid": "国番号付きで番号を書いてください（例: +81 90 1234 5678）。",
       "numberNeeded": "あなたの番号が一度だけ必要です（国番号付き）。"
     },
+    "calibration": {
+      "macOnly": "現在のところ、測定できるのはMacのみです。",
+      "outdated": "このコンピューターのアプリが古くなっています。更新してからもう一度測定してください。",
+      "level": "この測定結果にはそのレベルの上限値がありません。もう一度測定してください。",
+      "missing": "先にこのコンピューターを測定してください。",
+      "notFound": "その測定結果はもうありません。",
+      "nothingApplied": "ここにはレベルが適用されていないため、元に戻すものがありません。"
+    },
+    "session": {
+      "noAgent": "エージェントのいない会話にはセッションがありません。"
+    },
+    "liveRoom": {
+      "noAgents": "この会話には通話に追加できるエージェントがいません。",
+      "notAgent": "AIとして通話に追加できるのはエージェントだけです。",
+      "agentNotHere": "そのエージェントはこの会話に参加していません。"
+    },
+    "csv": {
+      "empty": "ファイルの1行目に列名が設定されていません。",
+      "headers": "1行目のすべての列に名前が必要です。",
+      "limit": "ファイルの行数が多すぎます。分割して少しずつインポートしてください。",
+      "malformed": "ファイルが破損しています。開かれた引用符が閉じられていません。",
+      "tooLarge": "ファイルが大きすぎます。分割して少しずつインポートしてください。"
+    },
+    "crm": {
+      "company": "その会社はこのワークスペースにありません。",
+      "duplicate": "このメールアドレス、電話番号、またはWhatsAppを持つ連絡先がすでにあります。",
+      "email": "そのメールアドレスは有効ではありません。",
+      "limit": "このワークスペースの会社または連絡先の登録上限に達しました。",
+      "mergeSame": "統合する別の連絡先を選んでください。",
+      "name": "名前を入力してください。",
+      "notFound": "その会社または連絡先はもうここにありません。",
+      "owner": "担当者はこのワークスペースのメンバーである必要があります。",
+      "phone": "電話番号は国番号付きで入力してください（例: +81 90 1234 5678）。",
+      "whatsappNotFound": "そのWhatsAppの会話はもうここにありません。"
+    },
+    "marketplace": {
+      "protectedHouse": "Dougチーム自身のエージェントとスキルは公開できません。",
+      "personalSkill": "これは別の人の個人スキルです。本人のみが公開できます。",
+      "reservedAuthor": "この作成者名は予約されています。別の名前を選んでください。"
+    },
+    "bugReport": {
+      "inviteInvalid": "この招待リンクはもう使えません。新しいリンクを依頼してください。",
+      "inviteOnly": "バグ報告は招待制です。招待リンクを依頼してください。",
+      "inviteUsed": "この招待はすでに使われています。新しい招待を依頼してください。"
+    },
+    "browser": {
+      "hidden": "現在ほかの人がこのブラウザを操作しています。"
+    },
     "review": {
+      "badWidth": "その画像サイズは有効ではありません。",
+      "fileRemoved": "このバージョンのファイルは削除されました。",
       "noConversation": "この作業の元になった会話はアーカイブされました。"
     },
     "role": {
@@ -16401,6 +16877,9 @@
       "alwaysUnavailable": "このリクエストは常に承認することはできません。今回だけ承認してください。"
     },
     "mail": {
+      "addressMismatch": "そのGoogleアカウントのメールアドレスはこのメールボックスと異なります。正しいアカウントでログインしてください。",
+      "googleDisabled": "ここではGmailの直接接続が設定されていません。",
+      "googleScopeMissing": "まずGoogle Workspaceを再接続して、Gmailへのアクセスを許可してください。",
       "accountNotFound": "このメールボックスはもう接続されていません。コネクタでもう一度接続してください。",
       "fromNotMailbox": "「送信元」はこのメールボックスのアドレスのいずれかにしてください。別のものを選んでください。",
       "ownerOnly": "{{address}}へのアクセスをエージェントに与えられるのは、接続した{{ownerName}}だけです。",
@@ -16496,6 +16975,7 @@
       "notYours": "このフォローアップを取り消せるのは、その対象の人、エージェントの所有者、または管理者だけです。"
     },
     "routine": {
+      "agentArchived": "このルーティンのエージェントはアーカイブされています。別のエージェントを選ぶか、復元してください。",
       "tooFrequent": "ルーティンの実行間隔は最短15分です。もっと長い間隔を選んでください。",
       "tooMany": "このエージェントにはすでに有効なルーティンが20個あります。先にどれかを一時停止するか削除してください。",
       "creatorCannotPost": "ルーティンを作成する人は、その会話に参加していて投稿できる必要があります。",
@@ -16507,7 +16987,9 @@
       "continueExtraUsedUp": "このプランの利用枠を使い切り、有料の追加利用も使い切ったか利用できません。リセット後に再開します。",
       "actionsNeedApprover": "ルーティンに自動で実行させられるのは、エージェントのオーナーか、そのアクションを承認する人だけです。",
       "editorOnly": "変更できるのは、ルーティンを作成した人、エージェントのオーナー、エージェントを編集できる人、または管理者だけです。",
-      "widgetFixed": "このルーティンはウィジェットを最新に保っています。ウィジェットから変更してください。"
+      "widgetFixed": "このルーティンはウィジェットを最新に保っています。ウィジェットから変更してください。",
+      "modelUnavailable": "そのAPIモデルには、このワークスペースでまだキーが設定されていません。",
+      "invalidKey": "このワークスペースで、そのモデル用の有効なAPIキーを選んでください。"
     },
     "run": {
       "notContinuable": "この回答はもう続けられません。",
@@ -16537,6 +17019,17 @@
       "timeZone": "リストからタイムゾーンを選んでください（地域名で、オフセットではありません）。"
     },
     "kanban": {
+      "noAccess": "このボードへのアクセス権がありません。",
+      "company": "その会社はこのワークスペースにありません。",
+      "contact": "その連絡先はこのワークスペースにありません。",
+      "fieldFilters": "その項目フィルターを読み取れませんでした。",
+      "fieldType": "その種類の項目には対応していません。",
+      "fieldUnknown": "このボードにはその項目がありません。",
+      "fieldValue": "いずれかの項目に種類の異なる値が入力されています。数値項目には数値を、テキスト項目には文字を入力してください。",
+      "kind": "その種類のボードはありません。",
+      "link": "そのカードへのリンクは有効ではありません。",
+      "stageKind": "その種類のステージはありません。",
+      "url": "http:// または https:// で始まるWebアドレスを入力してください。",
       "name": "名前を付けてください。",
       "due": "期限には日付を入れてください。",
       "limit": "上限に達しました。ここにはこれ以上追加できません。",
@@ -16648,6 +17141,7 @@
       "undoSkillsAdmins": "スキルの変更を元に戻したりやり直したりできるのは、エージェントを編集できる人だけです。"
     },
     "account": {
+      "system": "そのAIは、まだこのコンピューターのシステムでは実行できません。",
       "notRestorable": "このアカウントはもう復元できません。",
       "notOwner": "これができるのは、このアカウントまたはプランを接続した人だけです。"
     },
@@ -17948,6 +18442,7 @@
       "issueStatusAutoChanged": "タスク #{{number}} を自動的に{{status}}に移動しました（{{reason}}）",
       "portalApprovedForClient": "ポータルでクライアントの代わりに「{{title}}」を承認しました",
       "portalClient": {
+        "made": "プロジェクト管理で {{client}} を作成しました",
         "renamed": "ポータルで顧客 {{client}} の名前を変更しました",
         "hidden": "ポータルで顧客 {{client}} を一覧から外しました",
         "shown": "ポータルで顧客 {{client}} を再び表示しました",
@@ -19160,6 +19655,8 @@
         "sendingWhatsApp": "WhatsAppでメッセージを送りました",
         "readingBoards": "ボードを確認しました",
         "updatingBoard": "ボードを更新しました",
+        "usingCrm": "連絡先と会社で作業しました",
+        "checkingPurchase": "購入を確認しました",
         "pushingBranch": "コードの送信を依頼しました",
         "deletingBranches": "ブランチを削除しました",
         "postingMessage": "メッセージを投稿しました",
@@ -19290,6 +19787,8 @@
       "sendingWhatsApp": "WhatsAppでメッセージを送信中",
       "readingBoards": "ボードを確認中",
       "updatingBoard": "ボードを更新中",
+      "usingCrm": "連絡先と会社で作業中",
+      "checkingPurchase": "購入を確認中",
       "pushingBranch": "コードの送信を依頼中",
       "deletingBranches": "ブランチを削除中",
       "postingMessage": "メッセージを投稿中",
@@ -20124,6 +20623,14 @@
       "hideSteps": "ステップを隠す",
       "openSite": "ブラウザで{{site}}を開く",
       "noSite": "ページを開く前"
+    },
+    "annotate": {
+      "button": "注釈を付ける",
+      "attach": "メッセージに添付",
+      "inspecting": "要素を調べています…",
+      "hint": "ブラウザ画面をクリックして要素をピン留めします（Escで終了）。",
+      "notFound": "その位置に要素が見つかりませんでした。",
+      "failed": "この要素を調べられませんでした。"
     },
     "inCard": {
       "scrollHint": "スクロールでページが動きます。Escで終了",
@@ -22394,6 +22901,16 @@
       "noDate": "日付なし"
     },
     "newCard": "新しいカード",
+    "newBoard": {
+      "button": "新規",
+      "label": "新しいクライアントまたはプロジェクト",
+      "client": "新しいクライアント",
+      "project": "新しいプロジェクト",
+      "clientText": "ここでのスケジュール、タスク、素材と、ポータルで投稿を承認するためのリンクが作成されます。",
+      "clientTextOutside": "ここでのスケジュール、タスク、素材が作成されます。承認ポータルへのアクセスは、このページのアドレスにあるIDを使ってポータル側で作成します。",
+      "projectText": "日付なしの制作ボードと素材が作成されます。週間スケジュールはオプションの中にあります。",
+      "make": "作成"
+    },
     "task": "タスク #{{number}}",
     "send": "承認に送る",
     "openAtPortal": "ポータルで開く",
@@ -22577,6 +23094,9 @@
       "hasDescription": "説明あり",
       "postOn": "投稿：{{when}}",
       "produceOn": "制作：{{when}}",
+      "agentWorking": "{{name}}が対応中",
+      "agentQueued": "{{name}}の順番待ち · {{place}}番目",
+      "agentQueuedNoPlace": "{{name}}の順番待ち",
       "drag": {
         "help": "スペースキーでカードを持ち上げ、矢印キーで動かし、もう一度スペースキーで置きます。",
         "picked": "{{title}} を持ち上げました。",
@@ -24298,6 +24818,7 @@
     "adjusting": "修正中 {{count}} 件",
     "making": "制作中 {{count}} 件",
     "visited": "{{when}}に訪問",
+    "project": "プロジェクト",
     "nothingOpen": "進行中の作業はありません",
     "waits_other": "チーム対応待ち {{count}} 件",
     "lastReply": "最新の返信",
