@@ -4441,7 +4441,8 @@ async function executeRunInner(
     if (plan.kind !== "model" || agent.brainAccountPinned) return false;
     const currentKey = apiFailureKey(run.orgId, thinker.credentialId, thinker.model);
     const triedKeys = new Set(t.failoverTried ?? []);
-    if (triedKeys.has(currentKey)) return false;
+    // A model that failed before for a passing reason and now has no quota still gives way: its siblings were never asked.
+    if (triedKeys.has(currentKey) && !t.modelSwap) return false;
     triedKeys.add(currentKey);
     t.failoverTried = [...triedKeys];
 
