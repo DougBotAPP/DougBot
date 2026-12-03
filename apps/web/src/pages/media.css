@@ -401,8 +401,10 @@ html:not([data-pointer]) .media-clip__play:focus-visible {
   color: #fff;
   transition: opacity var(--dur-fast) var(--out);
 }
-.media-clip__knob[data-playing] {
-  opacity: 0;
+@media (hover: hover) {
+  .media-clip__knob[data-playing] {
+    opacity: 0;
+  }
 }
 .media-clip__frame:hover .media-clip__knob,
 .media-clip__play:focus-visible .media-clip__knob {

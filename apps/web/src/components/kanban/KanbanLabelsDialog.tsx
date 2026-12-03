@@ -5,7 +5,7 @@ import {
   type KanbanLabelInput,
   useUpdateKanbanBoard,
 } from "@dougbot/client";
-import { Button, Dialog, DialogBody, EmptyState, Input, Select } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, DialogFooter, EmptyState, Input, Select } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -35,6 +35,9 @@ export function KanbanLabelsDialog({
   const update = useUpdateKanbanBoard(org.id, board.id);
   const [name, setName] = useState("");
   const [color, setColor] = useState<KanbanColor>("green");
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
+  const usedCards = (labelId: string) =>
+    board.lists.reduce((sum, l) => sum + l.cards.filter((c) => c.labels.includes(labelId)).length, 0);
   const current = (): KanbanLabelInput[] =>
     // A label shown before the server answered has no id of its own yet: the server gives it one.
     board.labels.map((l) => ({
@@ -85,7 +88,7 @@ export function KanbanLabelsDialog({
                 iconOnly
                 icon="trash"
                 aria-label={t("kanban.labels.delete", { name: label.name })}
-                onClick={() => save(current().filter((l) => l.id !== label.id))}
+                onClick={() => setDeleting({ id: label.id, name: label.name })}
               />
             </li>
           ))}
@@ -113,6 +116,35 @@ export function KanbanLabelsDialog({
           </Button>
         </form>
       </DialogBody>
+      <Dialog
+        open={deleting !== null}
+        onOpenChange={(o) => !o && !update.isPending && setDeleting(null)}
+        title={deleting ? t("kanban.labels.delete", { name: deleting.name }) : ""}
+        description={
+          deleting && usedCards(deleting.id) > 0 ? t("kanban.meta.cards", { count: usedCards(deleting.id) }) : undefined
+        }
+        closeLabel={t("common.close")}
+        width={420}
+      >
+        <DialogFooter>
+          <Button disabled={update.isPending} onClick={() => setDeleting(null)}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            variant="danger"
+            loading={update.isPending}
+            onClick={() => {
+              if (!deleting) return;
+              update.mutate(
+                { labels: current().filter((l) => l.id !== deleting.id) },
+                { onSuccess: () => setDeleting(null), onError: failed },
+              );
+            }}
+          >
+            {deleting ? t("kanban.labels.delete", { name: deleting.name }) : ""}
+          </Button>
+        </DialogFooter>
+      </Dialog>
     </Dialog>
   );
 }

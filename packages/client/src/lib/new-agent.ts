@@ -320,12 +320,15 @@ export interface DraftCheck {
   budget: string;
   /** The chosen model can be used (a key for its provider, or the platform key). */
   modelOk: boolean;
+  /** The instructions text exceeds the configured character limit. */
+  instructionsTooLong?: boolean;
 }
 
 export type DraftError =
   | { field: "role"; code: "required" }
   | { field: "name"; code: "required" }
   | { field: "handle"; code: HandleProblem }
+  | { field: "instructions"; code: "tooLong" }
   | { field: "audience"; code: "noOwner" | "nobody" }
   | { field: "budget"; code: "invalid" }
   | { field: "model"; code: "unavailable" };
@@ -339,6 +342,7 @@ export function stepErrors(step: NewAgentStep, d: DraftCheck): DraftError[] {
     const h = handleProblem(d.handle, d.taken);
     if (h) out.push({ field: "handle", code: h });
   }
+  if (step === "instructions" && d.instructionsTooLong) out.push({ field: "instructions", code: "tooLong" });
   if (step === "where") {
     if (d.audience.mode === "owner" && !d.ownerUserId) out.push({ field: "audience", code: "noOwner" });
     const nobody = d.audience.userIds.length === 0 && (d.audience.roleIds?.length ?? 0) === 0;

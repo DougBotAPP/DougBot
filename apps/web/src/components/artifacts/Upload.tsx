@@ -11,6 +11,7 @@ import { useToast } from "@/lib/toast";
 /** One file of an upload batch, for the progress toast. */
 export interface UploadItem {
   name: string;
+  file: File;
   status: "waiting" | "sending" | "done" | "failed";
 }
 
@@ -18,7 +19,7 @@ export interface UploadItem {
  * Sends files to the Drive one at a time: the 50 MB limit is checked here
  * first (a translated message, nothing sent), then the server checks again.
  * `artifactId`: a new version of that file instead of a new file. `queue`:
- * the batch being sent, file by file (empty once it's over).
+ * the batch being sent, or failed items kept until retried or dismissed.
  */
 export function useDriveUpload(onUploaded?: (saved: ArtifactDetail, file: File) => void) {
   const { t } = useTranslation();
@@ -28,10 +29,15 @@ export function useDriveUpload(onUploaded?: (saved: ArtifactDetail, file: File) 
   const mutation = useUploadFile(org.id);
   const [current, setCurrent] = useState<string | null>(null);
   const [queue, setQueue] = useState<UploadItem[]>([]);
-  const mark = (i: number, status: UploadItem["status"]) =>
-    setQueue((q) => q.map((item, j) => (j === i ? { ...item, status } : item)));
+  const targetRef = useRef<{ artifactId: string } | undefined>(undefined);
   const upload = async (files: File[], target?: { artifactId: string }) => {
-    setQueue(files.map((f) => ({ name: f.name, status: "waiting" })));
+    targetRef.current = target;
+    let list: UploadItem[] = files.map((file) => ({ name: file.name, file, status: "waiting" }));
+    const mark = (i: number, status: UploadItem["status"]) => {
+      list = list.map((item, j) => (j === i ? { ...item, status } : item));
+      setQueue(list);
+    };
+    setQueue(list);
     for (const [i, file] of files.entries()) {
       if (!fitsUpload(file)) {
         toast.show(t("files.tooLarge", { name: file.name, max: MAX_UPLOAD_MB }), "error");
@@ -50,9 +56,14 @@ export function useDriveUpload(onUploaded?: (saved: ArtifactDetail, file: File) 
       }
     }
     setCurrent(null);
-    setQueue([]);
+    if (!list.some((item) => item.status === "failed")) setQueue([]);
   };
-  return { upload, busy: current !== null, current, queue };
+  const retryFailed = async () => {
+    const failedFiles = queue.filter((item) => item.status === "failed").map((item) => item.file);
+    if (failedFiles.length > 0) await upload(failedFiles, targetRef.current);
+  };
+  const clear = () => setQueue([]);
+  return { upload, retryFailed, clear, busy: current !== null, current, queue };
 }
 
 /** A button that opens the file picker (the input itself stays hidden). */
