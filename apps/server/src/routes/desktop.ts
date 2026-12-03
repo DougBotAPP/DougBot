@@ -194,14 +194,16 @@ function releaseReader<T, K extends string>(
     return (await res.json()) as R;
   }
 
-  /** An asset's bytes: GitHub redirects to a signed URL, which must not get our token. */
+  /**
+   * An asset's bytes: GitHub redirects to a signed URL, which must not get our token. `range`: the part a
+   * client asked for (differential updates or resumed downloads), asked of the signed URL, never with our token.
+   */
   async function assetResponse(asset: GitHubAsset, range?: string | null): Promise<Response> {
     const first = await http(asset.url, {
       headers: { ...headers(), accept: "application/octet-stream" },
       redirect: "manual",
     });
     const location = first.headers.get("location");
-    // A `Range` goes only to the storage address: a resumed download asks for the rest of the file.
     if (first.status >= 300 && first.status < 400 && location) {
       return http(location, { redirect: "follow", ...(range ? { headers: { range } } : {}) });
     }
@@ -241,7 +243,10 @@ function releaseReader<T, K extends string>(
       return value;
     },
 
-    /** The bytes of one asset of the release of this kind and version; null when it isn't one. */
+    /**
+     * The bytes of one asset of the release of this kind and version (the part `range` names, when it does); null
+     * when it isn't one.
+     */
     async download(
       version: string,
       file: string,
@@ -255,7 +260,7 @@ function releaseReader<T, K extends string>(
       const asset = (release.assets ?? []).find((a) => a.name === file);
       if (!asset) return null;
       const response = await assetResponse(asset, range);
-      // 416: the range asked past the end of the file, which the person's download manager must hear.
+      // 416: the range asked past the end of the file, which the client must hear.
       return response.ok || response.status === 416 ? { response, name: asset.name } : null;
     },
   };
@@ -303,6 +308,48 @@ export function createDesktopReleases(options: ReleaseSource) {
 }
 
 /**
+ * The Electron app's update feed (`electron-updater`'s generic provider, read at
+ * `/api/desktop/electron-update/<file>`): the manifest of each system, which electron-builder writes beside its
+ * builds, and the builds and blockmaps those manifests name. Each manifest is read from the newest published
+ * `dougbot-desktop-v*` release that has it, so a release without a system keeps the newest one that has it.
+ */
+export const ELECTRON_MANIFESTS: readonly string[] = [
+  "latest-mac.yml",
+  "latest.yml",
+  "latest-linux.yml",
+  "latest-linux-arm64.yml",
+];
+
+/** What a build of the app is called (`artifactName` in electron-builder.yml): `DougBot_<version>_<arch>.<ext>`, and its `.blockmap`. */
+const ELECTRON_BUILD =
+  /^DougBot_(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)_[\w.-]+\.(?:dmg|zip|exe|AppImage|deb)(?:\.blockmap)?$/;
+
+/** The version a build's name carries, or null when the name is not one of an app build. */
+export function electronBuildVersion(file: string): string | null {
+  const version = ELECTRON_BUILD.exec(file)?.[1];
+  return version && SEMVER.test(version) ? version : null;
+}
+
+export interface ElectronManifest {
+  version: string;
+  yaml: string;
+}
+
+export function createElectronFeed(options: ReleaseSource) {
+  return releaseReader<ElectronManifest, string>({
+    ...options,
+    prefix: DESKTOP_TAG_PREFIX,
+    has: (assets, _version, name) => assets.some((a) => a.name === name),
+    read: async ({ version, assets, text }, name) => {
+      const manifest = assets.find((a) => a.name === name);
+      return manifest ? { version, yaml: await text(manifest) } : null;
+    },
+  });
+}
+
+export type ElectronFeed = ReturnType<typeof createElectronFeed>;
+
+/**
  * The server's own releases (`v<version>`) carry the native packages (ADR 0060 §2): `native.json`,
  * which names each computer's package with its SHA-256, and `native.json.sig`, its minisign
  * signature. The installer checks that signature with the key pinned in it, so this route needn't
@@ -338,6 +385,8 @@ export type NativeReleases = ReturnType<typeof createNativeReleases>;
 /** Light limits: the app checks every 6 hours; downloads are people clicking. */
 const LATEST_LIMIT = { limit: 60, windowMs: 60_000 };
 const DOWNLOAD_LIMIT = { limit: 20, windowMs: 60_000 };
+/** `electron-updater`'s differential download asks for the parts of a build one `Range` request at a time (the `.blockmap` says which: dozens): a bucket of its own, so they never meet the full downloads' limit. */
+const RANGE_LIMIT = { limit: 120, windowMs: 60_000 };
 
 const Latest = z
   .object({
@@ -359,7 +408,12 @@ const Latest = z
  * `GET /api/desktop/download/{version}/{file}` (ADR 0036 §9): public, no session;
  * 404 (204 for the updater) without `DESKTOP_RELEASES_TOKEN`.
  */
-export function registerDesktopRoutes(api: OpenAPIHono, deps: AppDeps, releases: DesktopReleases) {
+export function registerDesktopRoutes(
+  api: OpenAPIHono,
+  deps: AppDeps,
+  releases: DesktopReleases,
+  electronFeed?: ElectronFeed,
+) {
   const { rateLimiter } = deps.adapters;
   // Download links are on `PUBLIC_URL`, whatever address a request came in on.
   const base = withoutTrailingSlashes(deps.config.PUBLIC_URL);
@@ -444,6 +498,55 @@ export function registerDesktopRoutes(api: OpenAPIHono, deps: AppDeps, releases:
   });
 
   registerDownload(api, deps, "desktop", releases);
+  if (electronFeed) registerElectronUpdate(api, deps, releases, electronFeed);
+}
+
+/**
+ * `GET /api/desktop/electron-update/{file}` (the Electron app's `electron-updater`, generic provider): a system's
+ * manifest (`latest-mac.yml`, `latest.yml`, `latest-linux.yml`, `latest-linux-arm64.yml`) as the release published
+ * it, and the builds and blockmaps a manifest names, by their own names (which carry the version), streamed under our
+ * headers with the byte ranges differential downloads ask for. Public, no session; 404 without `DESKTOP_RELEASES_TOKEN`.
+ */
+function registerElectronUpdate(api: OpenAPIHono, deps: AppDeps, releases: DesktopReleases, feed: ElectronFeed) {
+  api.get("/desktop/electron-update/:file", async (c) => {
+    const file = c.req.param("file");
+    const manifest = ELECTRON_MANIFESTS.includes(file);
+    const version = manifest ? null : electronBuildVersion(file);
+    if (!manifest && !version) return apiError(c, 404, "desktop.not_found", "This build is not available");
+    const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
+    // A ranged request is a part of a build a differential update asks for; a whole one is a download.
+    const ranged = !manifest && c.req.header("range") !== undefined;
+    const limit = await deps.adapters.rateLimiter.consume(
+      `${manifest ? "desktop-electron-feed" : ranged ? "desktop-electron-range" : "desktop-electron-download"}:${ip}`,
+      manifest ? LATEST_LIMIT : ranged ? RANGE_LIMIT : DOWNLOAD_LIMIT,
+    );
+    if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many requests. Try again in a minute.");
+    if (manifest) {
+      const found = await feed.latest(file).catch(() => null);
+      if (!found) return apiError(c, 404, "desktop.no_release", "No desktop build for this computer yet");
+      return c.body(found.yaml, 200, {
+        "content-type": "text/yaml; charset=utf-8",
+        "cache-control": "public, max-age=60",
+        "x-content-type-options": "nosniff",
+      });
+    }
+    const found = await releases.download(version ?? "", file, c.req.header("range")).catch(() => null);
+    if (!found) return apiError(c, 404, "desktop.not_found", "This build is not available");
+    const upstream = found.response;
+    const headers = new Headers({
+      "content-type": upstream.headers.get("content-type") || "application/octet-stream",
+      "content-disposition": `attachment; filename="${savedName(found.name, "desktop")}"`,
+      "cache-control": "private, max-age=300",
+      "accept-ranges": "bytes",
+      "x-content-type-options": "nosniff",
+    });
+    for (const name of ["content-length", "content-range"]) {
+      const value = upstream.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    const status = upstream.status === 206 || upstream.status === 416 ? upstream.status : 200;
+    return new Response(status === 416 ? null : upstream.body, { status, headers });
+  });
 }
 
 /**

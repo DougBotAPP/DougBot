@@ -4,15 +4,15 @@
  * and the head solid in it, its eyes as holes (the head and eyes are the identity's drawer's,
  * apps/mobile/src/brand/dougbot-avatar.js); the app icon
  * is the official logo too, the peek icon in color (apps/mobile/src/brand/doug-icons.js). Run by CI
- * before `tauri build` (`bun apps/desktop/scripts/icons.ts`), then `tauri icon` makes the .icns, .ico and PNG sizes
- * from a 1024 px master: app-icon.png on macOS, app-icon-tile.png on Windows and Linux (both the peek icon).
+ * before packaging (`bun apps/desktop/scripts/icons.ts`); electron-builder makes the .icns and .ico from the 1024 px
+ * master: app-icon.png on macOS, app-icon-tile.png on Windows and Linux (both the peek icon).
  *
  * Outputs (all ignored by git):
- *   src-tauri/icons/tray/{idle,working,paused,offline,update,browsing,needs}.png  36×36 template images (18 pt @2x)
- *   src-tauri/icons/tray/color.png                                 64×64 the peek icon in color (Windows, Linux tray)
- *   app-icon.png                                                   1024×1024 app icon master, macOS's shape (ADR 0179)
- *   app-icon-tile.png                                              1024×1024 the same, a full rounded square (Windows, Linux)
- *   src-tauri/icons/app/<id>.png, <id>-tile.png                    the icons a person may pick, Dock and window
+ *   resources/icons/tray/{idle,working,paused,offline,update,browsing,needs}.png  36×36 template images (18 pt @2x)
+ *   resources/icons/tray/color.png                                 64×64 the peek icon in color (Windows, Linux tray)
+ *   build/icons/app-icon.png                                       1024×1024 app icon master, macOS's shape (ADR 0179)
+ *   build/icons/app-icon-tile.png                                  1024×1024 the same, a full rounded square (Windows, Linux)
+ *   resources/icons/app/<id>.png, <id>-tile.png                    the icons a person may pick, Dock and window
  *
  * Dependencies: a tiny PNG encoder over node:zlib for the tray; resvg for the app icon.
  */
@@ -239,9 +239,9 @@ function macSvg(icon: (typeof READY_ICONS)[keyof typeof READY_ICONS]["light"]): 
 }
 
 /**
- * The bundle's masters (1024; `tauri icon` makes the .icns, .ico and PNGs from one) are the Doug's own drawing, on
+ * The bundle's masters (1024; electron-builder makes the .icns, .ico and PNGs from one) are the Doug's own drawing, on
  * every system. Every icon's Dock picture (512, macOS's shape) and window picture (256, the rounded square) are what
- * the person may pick while the app runs (src/app_icon.rs embeds them): the shipped one is the Doug's drawing too, the
+ * the person may pick while the app runs (electron/main/app-icon.ts shows them from the app's resources): the shipped one is the Doug's drawing too, the
  * others the Doug's app icons, the same as the phone's and the web's.
  */
 function appIcons(): {
@@ -269,16 +269,18 @@ function appIcons(): {
 
 /* ---------- Write ---------- */
 
-const trayDir = join(root, "src-tauri", "icons", "tray");
+const trayDir = join(root, "resources", "icons", "tray");
 mkdirSync(trayDir, { recursive: true });
 for (const state of ["idle", "working", "paused", "offline", "update", "browsing", "needs"] as const) {
   writeFileSync(join(trayDir, `${state}.png`), trayPng(state));
 }
 writeFileSync(join(trayDir, "color.png"), trayColorPng());
 const icons = appIcons();
-writeFileSync(join(root, "app-icon.png"), icons.master);
-writeFileSync(join(root, "app-icon-tile.png"), icons.tile);
-const appDir = join(root, "src-tauri", "icons", "app");
+const buildDir = join(root, "build", "icons");
+mkdirSync(buildDir, { recursive: true });
+writeFileSync(join(buildDir, "app-icon.png"), icons.master);
+writeFileSync(join(buildDir, "app-icon-tile.png"), icons.tile);
+const appDir = join(root, "resources", "icons", "app");
 mkdirSync(appDir, { recursive: true });
 for (const [id, bytes] of icons.dock) writeFileSync(join(appDir, `${id}.png`), bytes);
 for (const [id, bytes] of icons.window) writeFileSync(join(appDir, `${id}-tile.png`), bytes);

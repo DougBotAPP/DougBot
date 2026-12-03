@@ -642,6 +642,7 @@ export const desktopEn = {
       question: "Question",
       approval: "Approval",
       failed: "Failed",
+      takeover: "Take over",
     },
     approve: "Approve",
     refuse: "Decline",

@@ -6,7 +6,7 @@ import { STORAGE_KEYS, storage } from "./storage";
 
 /**
  * The right click: each screen says what its menu has, once, and this draws it as our menu (`MenuAt`, the default)
- * or, in the desktop app, as the system's own (`context_menu` in apps/desktop/src-tauri/src/menus.rs), as the person
+ * or, in the desktop app, as the system's own (`context_menu` in apps/desktop/electron/main/menus.ts), as the person
  * chose. In the browser, links and empty space keep the browser's menu.
  */
 export type MenuEntry =
@@ -53,7 +53,7 @@ export function tidy(entries: MenuEntry[]): MenuEntry[] {
   return out;
 }
 
-/** What the system's menu gets (menus.rs `ContextItem`), and what each choice runs. */
+/** What the system's menu gets (menus.ts `ContextItem`), and what each choice runs. */
 export type SystemItem =
   | { type: "item"; id: string; label: string; disabled?: boolean }
   | { type: "header"; label: string }
@@ -160,7 +160,7 @@ const tauriInvoke = (): Invoke | null => {
 
 let show: ((menu: OpenMenu | null) => void) | null = null;
 let seq = 0;
-/** The system's menu answers with its token and the chosen id (menus.rs); older menus are ignored. */
+/** The system's menu answers with its token and the chosen id (menus.ts); older menus are ignored. */
 let systemToken = 0;
 let systemRuns = new Map<string, () => void>();
 
