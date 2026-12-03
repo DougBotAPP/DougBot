@@ -582,7 +582,7 @@ describe("agent page: inline editing and the save bar", () => {
       [ADA_ID]: {
         copies: [copy(1, "Cliente Café Aurora")],
         hidden: 0,
-        candidates: [copy(2, "ConsigBOT")],
+        candidates: [copy(2, "Estúdio Farol")],
         off: false,
         syncedAt: NOW.toISOString(),
         missing: [{ orgName: "Cliente Café Aurora", kind: "connection", label: "Figma" }],
@@ -783,7 +783,7 @@ describe("agent page: memory and proposals", () => {
     cleanup();
     state.agentTwins = {
       [ADA_ID]: {
-        copies: [{ agentId: "ada-2", orgId: "org-2", orgName: "Unbuilt", name: "Ada", handle: "ada" }],
+        copies: [{ agentId: "ada-2", orgId: "org-2", orgName: "Vento Sul", name: "Ada", handle: "ada" }],
         hidden: 0,
         candidates: [],
         off: false,

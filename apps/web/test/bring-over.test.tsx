@@ -177,7 +177,7 @@ describe("Trazer de outro workspace", () => {
     const withKey: CarrySource[] = [
       {
         id: "org-c",
-        name: "ConsigBOT",
+        name: "Estúdio Farol",
         logo: null,
         connections: [],
         agents: [],
