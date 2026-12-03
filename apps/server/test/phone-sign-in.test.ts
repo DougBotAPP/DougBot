@@ -135,6 +135,8 @@ describe("GET /api/instance", () => {
       signup: "open",
       ownerClaim: false,
       cloud: false,
+      // Firecrawl Local runs only where the server started it (docs/adr/doug-0113-firecrawl-local.md).
+      firecrawlLocal: false,
       // No client customizations on this server (ADR doug-0032): the answer is the build's own, with no `client` key.
     });
     await signUp(browser(t), "owner@example.com");

@@ -1,5 +1,5 @@
 import { instanceQuery } from "@dougbot/client";
-import { LICENSE_URL, PUBLIC_SOURCE_URL } from "@dougbot/client/lib/about";
+import { FIRECRAWL_SOURCE_URL, LICENSE_URL, PUBLIC_SOURCE_URL } from "@dougbot/client/lib/about";
 import { shownAddress } from "@dougbot/client/lib/sites";
 import { DOCS_SITE } from "@dougbot/i18n/docs";
 import { useQuery } from "@tanstack/react-query";
@@ -38,6 +38,11 @@ export function AboutSection() {
         <Trans i18nKey="settings.about.license" components={{ license: <Out href={LICENSE_URL} /> }} />{" "}
         {t("settings.about.copyright")}
       </p>
+      {instance.data?.firecrawlLocal && (
+        <p>
+          <Trans i18nKey="settings.about.firecrawlLocal" components={{ repo: <Out href={FIRECRAWL_SOURCE_URL} /> }} />
+        </p>
+      )}
     </section>
   );
 }

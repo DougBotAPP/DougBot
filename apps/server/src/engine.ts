@@ -86,6 +86,7 @@ import {
   createMachineHub,
   createMacToolSource,
   createMailToolSource,
+  createMarketplaceToolSource,
   createMediaGenerationToolSource,
   createMediaToolSource,
   createMissionHooks,
@@ -252,6 +253,8 @@ export interface EngineOptions {
   errors?: ErrorReporter;
   /** The Doug's browser on this server (docs/adr/doug-0062-doug-server-browser.md); absent: none. */
   serverBrowser?: ServerBrowser | null;
+  /** Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md); absent: none. */
+  firecrawlLocal?: { readonly url: string } | null;
 }
 
 /**
@@ -706,6 +709,7 @@ export function buildEngine(o: EngineOptions) {
         judge: context.judge,
         computer: sandbox,
       }),
+      createMarketplaceToolSource(),
       createCalendarToolSource({ db, pubsub: adapters.pubsub, publicUrl: config.PUBLIC_URL }),
       createScheduleToolSource({
         pubsub: adapters.pubsub,
@@ -786,7 +790,9 @@ export function buildEngine(o: EngineOptions) {
       createWebToolSource({
         braveKey: config.BRAVE_SEARCH_API_KEY,
         searxngUrl: config.SEARXNG_URL,
-        // Pages a plain GET can't read, through Firecrawl when it is set (docs/adr/doug-0068-firecrawl.md).
+        // Firecrawl Local first, at no credits (docs/adr/doug-0113-firecrawl-local.md); pages it or a plain GET can't
+        // read, through Firecrawl when it is set (docs/adr/doug-0068-firecrawl.md).
+        firecrawlLocal: o.firecrawlLocal ?? null,
         firecrawl:
           config.FIRECRAWL_API_KEY || config.FIRECRAWL_URL
             ? { key: config.FIRECRAWL_API_KEY, url: config.FIRECRAWL_URL }

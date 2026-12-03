@@ -15360,6 +15360,17 @@ export const en = {
     more: "More services",
     tileConnected: "{{name}}, connected",
     tileSoon: "{{name}}, soon",
+    firecrawlLocal: {
+      name: "Firecrawl Local",
+      description: "Read pages in Markdown, map URLs and crawl sites natively at zero cost.",
+      chip: "Built-in · Free",
+      activePill: "Active natively · 0 credits",
+      tileAria: "{{name}}, built-in and free",
+      detailCan: "What's included natively",
+      detail:
+        "Already active natively in DougBot with 0 credits and no API key required. Clean Markdown reading (`web_fetch`), site URL mapping (`web_map`), multi-page docs crawling (`web_crawl`), JavaScript rendering and local PDF/Office parsing run locally.",
+      tip: "Just paste any link in chat or ask Doug to read, map or crawl a site. No installation needed.",
+    },
     otherTitle: "Another service",
     otherDetail: "Any service that offers a connection for agents, by its address (it starts with https://).",
     otherSteps: {
@@ -15561,6 +15572,11 @@ export const en = {
         ask: "Sending messages always asks for your approval",
       },
       database: { "1": "See the tables", "2": "Query the data to answer", "3": "Never changes anything" },
+      firecrawl_local: {
+        "1": "Read any web page in clean Markdown, including JavaScript pages, PDFs and Office files",
+        "2": "Map all URLs of a site to find what matters",
+        "3": "Crawl multi-page documentation and sites automatically",
+      },
       telegram: {
         "1": "Read what people write to the bot",
         "2": "Send messages and files as the bot",
@@ -16629,6 +16645,8 @@ export const en = {
       commit_co_author: "Turn the agents' line on commits on or off",
       web_search: "Search the web",
       web_fetch: "Read web page",
+      web_map: "Map site · Firecrawl Local",
+      web_crawl: "Crawl site · Firecrawl Local",
       image_search: "Search for pictures",
       place_search: "Search for places",
       create_routine: "Create recurring task",
@@ -19662,6 +19680,7 @@ export const en = {
       license: "Free software under the <license>GNU Affero General Public License v3</license>, with no warranty.",
       source: "Source code",
       copyright: "Copyright © 2026 Codari Global, LLC and contributors",
+      firecrawlLocal: "Native web extraction powered by <repo>Firecrawl Local</repo> · AGPL-3.0",
     },
     title: "Settings",
     account: {
