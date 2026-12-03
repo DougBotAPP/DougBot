@@ -257,8 +257,9 @@ describe("app icons on the phone (ADR 0179; the Doug's, doug-0010)", () => {
 
   test("the desktop app lists the same icons, and the web has their files at their sizes", () => {
     const ROOT = join(import.meta.dir, "..", "..", "..");
-    const rust = readFileSync(join(ROOT, "apps/desktop/src-tauri/src/app_icon.rs"), "utf8");
-    expect([...rust.matchAll(/icon!\("(\w+)"\)/g)].map((m) => m[1])).toEqual([...APP_ICONS]);
+    const desktop = readFileSync(join(ROOT, "apps/desktop/electron/main/app-icon.ts"), "utf8");
+    const listed = /export const APP_ICONS = \[([^\]]*)\] as const;/.exec(desktop)?.[1] ?? "";
+    expect([...listed.matchAll(/"(\w+)"/g)].map((m) => m[1])).toEqual([...APP_ICONS]);
     const read = (path: string) => readFileSync(join(ROOT, path));
     /** A PNG's width and height (its IHDR), and an .ico's images' sizes. */
     const sizeOf = (bytes: Buffer) => [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];

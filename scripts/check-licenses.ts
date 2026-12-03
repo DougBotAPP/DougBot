@@ -34,6 +34,12 @@ const REVIEWED = new Set([
   "khroma", // no license field; its license file is MIT
   "node-forge", // "(BSD-3-Clause OR GPL-2.0)", used under BSD-3-Clause
   "@zone-eu/mailsplit", // "(MIT OR EUPL-1.1+)", used under MIT
+  // electron-builder's packaging tool (builder-util → sanitize-filename → truncate-utf8-bytes → utf8-byte-length) reaches
+  // the desktop app's build only: none of it ships in the app. WTFPL grants every use with no condition, and each
+  // package is also offered under ISC or MIT except truncate-utf8-bytes, whose WTFPL alone is as permissive.
+  "sanitize-filename", // "WTFPL OR ISC", used under ISC
+  "truncate-utf8-bytes", // "WTFPL", no conditions
+  "utf8-byte-length", // "(WTFPL OR MIT)", used under MIT
 ]);
 
 /** Why a package's `package.json` license is not acceptable, or null when it is. */

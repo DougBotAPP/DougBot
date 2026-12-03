@@ -566,7 +566,8 @@
       "message": "Nachricht",
       "question": "Frage",
       "approval": "Freigabe",
-      "failed": "Fehlgeschlagen"
+      "failed": "Fehlgeschlagen",
+      "takeover": "Übernehmen"
     },
     "approve": "Freigeben",
     "refuse": "Ablehnen",

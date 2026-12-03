@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY, PHONE_QUERY } from "@/components/NavDrawer";
-import { createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 let media: ReturnType<typeof spyOn> | null = null;
@@ -37,7 +37,8 @@ const click = async (el: Element) => {
 describe("the phone's account sheet (phone.html's conta)", () => {
   test("the face in the top bar opens it: me, my role and the workspace, my settings and the workspace's, Sair", async () => {
     phone();
-    const { router } = await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(seedState()) });
+    // Simple mode (Modo Dev off): Desenvolvedor is an entry only with the choice on, or on a server with no choice.
+    const { router } = await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(withChatPrefs(seedState())) });
     await settle(8);
     const face = screen().getByRole("button", { name: "Sua conta e o workspace" });
     expect(face.getAttribute("aria-haspopup")).toBe("dialog");

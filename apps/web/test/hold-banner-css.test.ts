@@ -11,24 +11,24 @@ test("what ships wraps a hold from its top, its lead and its button on the first
       .at(-1)?.[1];
 
   // The bold line takes the whole width and wraps.
-  expect(last(shipped, ".hold-banner .outage__text", "flex-wrap")).toBe("wrap");
-  expect(last(shipped, ".hold-banner .outage__text b", "max-width")).toBe("none");
+  expect(last(shipped, ":is(.hold-banner,.ai-limit) .outage__text", "flex-wrap")).toBe("wrap");
+  expect(last(shipped, ":is(.hold-banner,.ai-limit) .outage__text b", "max-width")).toBe("none");
   // A long name never leaves the end of the date alone on the last line.
-  expect(last(shipped, ".hold-banner .outage__text b", "text-wrap")).toBe("pretty");
+  expect(last(shipped, ":is(.hold-banner,.ai-limit) .outage__text b", "text-wrap")).toBe("pretty");
   expect(last(phone, ".outage__text b", "max-width")).toBe("none");
 
   // From the top, 11px over the first line and under the last: one 22px line is the 44px strip, at every width.
-  expect(last(shipped, ".outage.hold-banner", "align-items")).toBe("flex-start");
-  expect(last(shipped, ".outage.hold-banner", "padding-block")).toBe("11px");
+  expect(last(shipped, ".outage:is(.hold-banner,.ai-limit)", "align-items")).toBe("flex-start");
+  expect(last(shipped, ".outage:is(.hold-banner,.ai-limit)", "padding-block")).toBe("11px");
   // The lead's middle on the first line's capitals' middle, as an `.ac-iconline` lead's: the 22px line without lh.
-  expect(last(shipped, ".hold-banner>:first-child", "translate")).toBe("0 calc(11px - var(--cap-mid) - 50%)");
+  expect(last(shipped, ":is(.hold-banner,.ai-limit)>:first-child", "translate")).toBe("0 calc(11px - var(--cap-mid) - 50%)");
   expect(css).toContain(
-    "@supports (top:1lh){.hold-banner>:first-child{translate:0 calc(.5lh - var(--cap-mid) - 50%)}}",
+    "@supports (top:1lh){:is(.hold-banner,.ai-limit)>:first-child{translate:0 calc(.5lh - var(--cap-mid) - 50%)}}",
   );
   // The button on the first line, as tall as one line to the row; on phones, on a row of its own.
-  expect(last(shipped, ".hold-banner>.outage__acts", "align-self")).toBe("flex-start");
-  expect(last(shipped, ".hold-banner>.outage__acts", "margin-block")).toBe("calc(11px - var(--control-h-sm) / 2)");
-  expect(last(phone, ".hold-banner>.outage__acts", "margin-block")).toBe("0");
+  expect(last(shipped, ":is(.hold-banner,.ai-limit)>.outage__acts", "align-self")).toBe("flex-start");
+  expect(last(shipped, ":is(.hold-banner,.ai-limit)>.outage__acts", "margin-block")).toBe("calc(11px - var(--control-h-sm) / 2)");
+  expect(last(phone, ":is(.hold-banner,.ai-limit)>.outage__acts", "margin-block")).toBe("0");
 
   // The offline computer and setup notices keep their centred one-line strip, the × at the buttons' own gap.
   expect(last(shipped, ".outage", "align-items")).toBe("center");
@@ -57,11 +57,11 @@ test("what ships wraps a hold from its top, its lead and its button on the first
   expect(phone).not.toContain(".outage__acts>.ac-btn:not(.ac-btn--icon)");
   // A lone main button takes the notice's width under the words (rule 23); words with no lead before them start on
   // the padding, with no lift.
-  expect(last(phone, ".outage__acts:has(>.ac-btn:only-child:not(.ac-btn--ghost))", "grid-column")).toBe("1/-1");
+  expect(last(phone, ".outage:not(.server-outdated)>.outage__acts:has(>.ac-btn:only-child:not(.ac-btn--ghost))", "grid-column")).toBe("1/-1");
   expect(last(phone, ".outage__acts>.ac-btn:only-child:not(.ac-btn--ghost)", "flex")).toMatch(/^(1 1 auto|auto)$/);
   expect(last(phone, ".outage>.outage__text:first-child", "grid-column")).toBe("1/-1");
   expect(last(phone, ".outage>.outage__text:first-child", "translate")).toBe("none");
-  expect(last(shipped, ".hold-banner>.outage__text:first-child", "translate")).toBe("none");
+  expect(last(shipped, ":is(.hold-banner,.ai-limit)>.outage__text:first-child", "translate")).toBe("none");
   // On a wider screen a hold with a plated button keeps the notice's room above and below it.
   const wide = atRule(css, "@media (min-width: 641px)");
   expect(last(wide, ".outage.hold-banner:has(>.outage__acts>.ac-btn:not(.ac-btn--ghost))", "padding-block")).toBe(

@@ -4857,8 +4857,10 @@ function ActivityBar({
   // Agents at work said under the last message take the people typing into the same line (the owner, 27 November 2026:
   // side by side, "JUNIN, CHESS e NAPOLEÃO · … · Messi está digitando"), so the bar keeps them only with no agent there.
   const typingInline = Boolean(inlineSlot) && quietWork && working.length > 0;
-  const typers = typingInline ? entries.filter((e) => e.type === "person").map((e) => e.name) : [];
-  const pillEntries = quietWork ? entries.filter((e) => e.type !== "agent" && !typingInline) : entries;
+  // Only who types: who records a voice message keeps the bar, which says it (it never reads "digitando").
+  const isTyper = (e: (typeof entries)[number]) => e.type === "person" && e.activity.kind === "typing";
+  const typers = typingInline ? entries.filter(isTyper).map((e) => e.name) : [];
+  const pillEntries = quietWork ? entries.filter((e) => e.type !== "agent" && !(typingInline && isTyper(e))) : entries;
   // A request waiting for you, or what waits here, out of view: said under the last message (the card itself is what
   // waits, docs/adr/doug-0055-redesign-vidro.md), not in the bar; the bar keeps them only where there is no such line.
   const askHere = Boolean(inlineSlot) && Boolean(ask || away);

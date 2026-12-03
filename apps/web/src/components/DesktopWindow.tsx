@@ -52,7 +52,7 @@ function useMaximized(): boolean {
 }
 
 /**
- * Windows' caption buttons, drawn by the page (the window has no frame there, main_window.rs): minimize, maximize or
+ * Windows' caption buttons, drawn by the page (the window has no frame there, main-window.ts): minimize, maximize or
  * restore, close; full height, Windows' widths and glyphs, the close one red under the pointer as the system's.
  */
 export function WindowButtons() {
