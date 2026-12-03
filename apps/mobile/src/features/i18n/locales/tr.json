@@ -3,6 +3,90 @@
     "failed": "Olmadı. Tekrar deneyin.",
     "send": "Gönder"
   },
+  "shortcuts": {
+    "title": "Kestirmeler",
+    "on": "Uygulama dışında bir ajanla konuş",
+    "agent": "Ajan",
+    "agentDefault": "Sağ kol",
+    "agentDefaultSub": "Açık çalışma alanını yöneten ajan",
+    "yourAgent": "ajanın",
+    "modeTitle": "Basınca",
+    "modeVoice": "Sesle konuş",
+    "modeVoiceSub": "Sohbeti açar, ajan hemen seni dinler.",
+    "modeDictate": "Mesaj dikte et",
+    "modeDictateSub": "Sohbeti açar ve hemen kaydeder. Bitince sen gönderirsin.",
+    "test": "Şimdi dene",
+    "open": "Kestirmeleri aç",
+    "write": "Yaz",
+    "startTalk": "Konuşmaya başla",
+    "startDictate": "Mesaj dikte et",
+    "turnOnVoice": "Sesi aç",
+    "starting": "{{name}} aranıyor",
+    "signInTitle": "Ajanınla konuşmak için giriş yap",
+    "signInBody": "Giriş yaptığında sohbet başlar.",
+    "bar": {
+      "connecting": "Aranıyor",
+      "speaking": "Konuşuyor",
+      "listening": "Dinliyor",
+      "muted": "Mikrofon kapalı",
+      "failed": "Bağlanamadı",
+      "stop": "Konuşmayı durdur"
+    },
+    "ios": {
+      "title": "Bu iPhone’da",
+      "action": "Eylem düğmesi",
+      "actionSteps": "iPhone Ayarları’nda Eylem düğmesini aç, Kestirme’yi seç ve Ajanla konuş ya da Ajana dikte et’e dokun.",
+      "lock": "Kilit ekranı düğmesi",
+      "lockSteps": "Kilit ekranını basılı tut, Özelleştir’e dokun, alttaki düğmelerden birini kaldır, +’ya dokun ve Kestirme’yi seç. iOS 18 veya sonrası.",
+      "siri": "Siri ile",
+      "siriSteps": "Şunu söyle: DougBot ile ajanımla konuş.",
+      "backTap": "iPhone’un arkası",
+      "backTapSteps": "iPhone Ayarları’nda Erişilebilirlik, Dokunma, Arkaya Dokunma’yı aç ve kestirmeyi seç.",
+      "openApp": "Kestirmeler uygulamasını aç",
+      "locked": "iPhone kilitliyken önce Face ID veya parola ister. Sonra sohbet kendiliğinden başlar."
+    },
+    "stop": {
+      "confirm": {
+        "title": "{{name}} ile konuşulsun mu?",
+        "body": "Bu ekranı bir bağlantı açtı. Düğmeye dokunana kadar mikrofonun kapalı."
+      },
+      "off": {
+        "title": "Kestirmeler kapalı",
+        "body": "Uygulama dışında bir ajanla konuşmak için aç."
+      },
+      "gone": {
+        "title": "Bu çalışma alanı bu telefonda yok",
+        "body": "Kestirmeler’de başka bir ajan seç ya da o hesaba giriş yap."
+      },
+      "agentGone": {
+        "title": "Bu ajan artık yok",
+        "body": "Kestirmeler’de başka birini seç."
+      },
+      "agentLocked": {
+        "title": "{{name}} ile konuşamazsın",
+        "body": "Kestirmeler’de başka bir ajan seç."
+      },
+      "voiceOff": {
+        "title": "Bu çalışma alanında sesli aramalar kapalı",
+        "body": "{{name}} için dikte edebilir ya da yazabilirsin. Çalışma alanını yöneten kişi sesi açabilir."
+      },
+      "dictateOff": {
+        "title": "Bu çalışma alanında sesli mesajlar kapalı",
+        "body": "{{name}} için yine de yazabilirsin."
+      },
+      "micBlocked": {
+        "title": "Mikrofon engellendi",
+        "body": "Telefonun Ayarlar’ında mikrofona izin ver. Döndüğünde sohbet başlar."
+      },
+      "offline": {
+        "title": "Sunucu yanıt vermiyor",
+        "body": "Bağlantını kontrol edip yeniden dene."
+      },
+      "failed": {
+        "title": "Sohbet başlamadı"
+      }
+    }
+  },
   "categories": {
     "title": "Kategoriler",
     "where": "#{{channel}} kanalının göründüğü yer",

@@ -3,6 +3,90 @@
     "failed": "Eso no funcionó. Inténtalo de nuevo.",
     "send": "Enviar"
   },
+  "shortcuts": {
+    "title": "Atajos",
+    "on": "Hablar con un agente fuera de la app",
+    "agent": "Agente",
+    "agentDefault": "Mano derecha",
+    "agentDefaultSub": "Quien lidera el espacio abierto",
+    "yourAgent": "tu agente",
+    "modeTitle": "Al pulsar",
+    "modeVoice": "Hablar por voz",
+    "modeVoiceSub": "Abre la conversación con el agente ya escuchándote.",
+    "modeDictate": "Dictar un mensaje",
+    "modeDictateSub": "Abre la conversación grabando ya. Lo envías al terminar.",
+    "test": "Probar ahora",
+    "open": "Abrir Atajos",
+    "write": "Escribir",
+    "startTalk": "Empezar a hablar",
+    "startDictate": "Dictar un mensaje",
+    "turnOnVoice": "Activar la voz",
+    "starting": "Llamando a {{name}}",
+    "signInTitle": "Inicia sesión para hablar con tu agente",
+    "signInBody": "La conversación empieza en cuanto inicies sesión.",
+    "bar": {
+      "connecting": "Llamando",
+      "speaking": "Hablando",
+      "listening": "Escuchando",
+      "muted": "Micrófono apagado",
+      "failed": "No conectó",
+      "stop": "Dejar de hablar"
+    },
+    "ios": {
+      "title": "En este iPhone",
+      "action": "Botón de acción",
+      "actionSteps": "En los Ajustes del iPhone, abre Botón de acción, elige Atajo y toca Hablar con el agente o Dictar al agente.",
+      "lock": "Botón de la pantalla bloqueada",
+      "lockSteps": "Mantén pulsada la pantalla bloqueada, toca Personalizar, quita uno de los botones de abajo, toca + y elige Atajo. iOS 18 o posterior.",
+      "siri": "Con Siri",
+      "siriSteps": "Di: Hablar con mi agente en DougBot.",
+      "backTap": "Parte trasera del iPhone",
+      "backTapSteps": "En los Ajustes del iPhone, abre Accesibilidad, Tocar, Tocar atrás y elige el atajo.",
+      "openApp": "Abrir la app Atajos",
+      "locked": "Con el iPhone bloqueado, primero pide Face ID o el código. Luego la conversación empieza sola."
+    },
+    "stop": {
+      "confirm": {
+        "title": "¿Hablar con {{name}}?",
+        "body": "Un enlace abrió esta pantalla. El micrófono sigue apagado hasta que toques el botón."
+      },
+      "off": {
+        "title": "Los atajos están desactivados",
+        "body": "Actívalos para hablar con un agente fuera de la app."
+      },
+      "gone": {
+        "title": "Este espacio no está en este teléfono",
+        "body": "Elige otro agente en Atajos o inicia sesión en esa cuenta."
+      },
+      "agentGone": {
+        "title": "Este agente ya no existe",
+        "body": "Elige otro en Atajos."
+      },
+      "agentLocked": {
+        "title": "No puedes hablar con {{name}}",
+        "body": "Elige otro agente en Atajos."
+      },
+      "voiceOff": {
+        "title": "Las llamadas de voz están desactivadas en este espacio",
+        "body": "Puedes dictar o escribir a {{name}}. Quien gestiona el espacio puede activar la voz."
+      },
+      "dictateOff": {
+        "title": "Los mensajes de voz están desactivados en este espacio",
+        "body": "Aún puedes escribir a {{name}}."
+      },
+      "micBlocked": {
+        "title": "El micrófono está bloqueado",
+        "body": "Permite el micrófono en los Ajustes del teléfono. La conversación empieza cuando vuelvas."
+      },
+      "offline": {
+        "title": "El servidor no responde",
+        "body": "Revisa tu conexión e inténtalo de nuevo."
+      },
+      "failed": {
+        "title": "La conversación no empezó"
+      }
+    }
+  },
   "categories": {
     "title": "Categorías",
     "where": "Dónde aparece #{{channel}}",

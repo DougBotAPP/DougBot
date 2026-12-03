@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { LOCALES } from "@dougbot/i18n/locale";
+import appConfig from "../../app.config";
 import {
   DEFAULT_TALK,
   keptAgent,
@@ -196,5 +200,50 @@ describe("dictating on arrival", () => {
     expect(takeDictation("c1", 2)).toBe(false);
     requestDictation("c1", 0);
     expect(takeDictation("c1", DICTATION_WAIT_MS + 1)).toBe(false);
+  });
+});
+
+describe("what the build carries", () => {
+  const APP = join(import.meta.dir, "../..");
+  const read = (path: string) => readFileSync(join(APP, path), "utf8");
+  const catalog = (path: string) =>
+    JSON.parse(read(path)) as { strings: Record<string, { localizations: Record<string, unknown> }> };
+
+  test("the app and the widget share one call state, field for field", () => {
+    expect(read("modules/talk-entry/ios/DougCallAttributes.swift")).toBe(
+      read("targets/live-activity/DougCallAttributes.swift"),
+    );
+  });
+
+  test("the intents are in the app's own target with or without the extensions", () => {
+    const { plugins } = appConfig({ config: {} } as never);
+    expect(plugins).toContain("./plugins/with-talk-shortcuts");
+    const { SOURCES, STRINGS } = require(join(APP, "plugins/with-talk-shortcuts")) as Record<string, string[]>;
+    for (const file of [...(SOURCES ?? []), ...(STRINGS ?? [])]) expect(existsSync(join(APP, file))).toBe(true);
+  });
+
+  test("Siri's phrases and the buttons' words are in every ready language, each phrase naming the app", () => {
+    const ready = LOCALES.filter((l) => l.ready).map((l) => l.code);
+    for (const path of ["targets/live-activity/DougTalk.xcstrings", "plugins/talk-shortcuts/AppShortcuts.xcstrings"])
+      for (const entry of Object.values(catalog(path).strings))
+        expect(Object.keys(entry.localizations).sort()).toEqual([...ready].sort());
+    const phrases = Object.values(catalog("plugins/talk-shortcuts/AppShortcuts.xcstrings").strings).flatMap((s) =>
+      Object.values(s.localizations).flatMap((l) => (l as { stringSet: { values: string[] } }).stringSet.values),
+    );
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: Apple's own placeholder
+    expect(phrases.filter((p) => !p.includes("${applicationName}"))).toEqual([]);
+    const provider = read("plugins/talk-shortcuts/DougTalkShortcuts.swift");
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: Apple's own placeholder
+    for (const key of Object.keys(catalog("plugins/talk-shortcuts/AppShortcuts.xcstrings").strings))
+      expect(provider).toContain(key.replace("${applicationName}", "\\(.applicationName)"));
+  });
+
+  test("the app's side and the intents name the same stored keys", () => {
+    const intents = read("targets/live-activity/DougTalkIntents.swift");
+    const module = read("modules/talk-entry/ios/TalkEntryModule.swift");
+    for (const key of ["doug.talk.config", "doug.talk.key", "doug.talk.press", "doug.talk.pressed"]) {
+      expect(intents).toContain(`"${key}"`);
+      expect(module).toContain(`"${key}"`);
+    }
   });
 });

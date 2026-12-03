@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { Linking, Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { usePlace, usePlaceAccounts, useSignedInServers } from "@/lib/server";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
@@ -133,7 +134,7 @@ function IosSteps() {
           key="open"
           label={t("mobile.shortcuts.ios.openApp")}
           chevron
-          onPress={() => void Linking.openURL("shortcuts://").catch(() => undefined)}
+          onPress={() => openLink("shortcuts://")}
         />
       </GroupedList>
       <GroupedFooter>{t("mobile.shortcuts.ios.locked")}</GroupedFooter>

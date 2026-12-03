@@ -56,7 +56,7 @@ export const featureKeysPtBR = {
       lock: "Botão da tela bloqueada",
       lockSteps:
         "Segure a tela bloqueada, toque em Personalizar, tire um dos botões de baixo, toque em + e escolha Atalho. iOS 18 ou mais novo.",
-      siri: "Siri",
+      siri: "Com a Siri",
       siriSteps: "Diga: Falar com meu agente no DougBot.",
       backTap: "Traseira do iPhone",
       backTapSteps: "Nos Ajustes do iPhone, abra Acessibilidade, Toque, Tocar Atrás e escolha o atalho.",

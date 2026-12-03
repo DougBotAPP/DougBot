@@ -50,7 +50,7 @@ export const featureKeysEn = {
       lock: "Lock Screen button",
       lockSteps:
         "Hold the Lock Screen, tap Customize, remove one of the bottom buttons, tap + and choose Shortcut. iOS 18 or later.",
-      siri: "Siri",
+      siri: "With Siri",
       siriSteps: "Say: Talk to my agent in DougBot.",
       backTap: "Back of the iPhone",
       backTapSteps: "In the iPhone's Settings, open Accessibility, Touch, Back Tap and pick the shortcut.",

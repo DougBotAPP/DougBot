@@ -3,6 +3,90 @@
     "failed": "Ça n'a pas marché. Réessayez.",
     "send": "Envoyer"
   },
+  "shortcuts": {
+    "title": "Raccourcis",
+    "on": "Parler à un agent hors de l’app",
+    "agent": "Agent",
+    "agentDefault": "Bras droit",
+    "agentDefaultSub": "Qui mène l’espace ouvert",
+    "yourAgent": "ton agent",
+    "modeTitle": "À l’appui",
+    "modeVoice": "Parler de vive voix",
+    "modeVoiceSub": "Ouvre la conversation, l’agent t’écoute déjà.",
+    "modeDictate": "Dicter un message",
+    "modeDictateSub": "Ouvre la conversation et enregistre déjà. Tu envoies quand tu as fini.",
+    "test": "Essayer maintenant",
+    "open": "Ouvrir Raccourcis",
+    "write": "Écrire",
+    "startTalk": "Commencer à parler",
+    "startDictate": "Dicter un message",
+    "turnOnVoice": "Activer la voix",
+    "starting": "Appel de {{name}}",
+    "signInTitle": "Connecte-toi pour parler à ton agent",
+    "signInBody": "La conversation commence dès que tu es connecté.",
+    "bar": {
+      "connecting": "Appel",
+      "speaking": "Parle",
+      "listening": "Écoute",
+      "muted": "Micro coupé",
+      "failed": "Pas de connexion",
+      "stop": "Arrêter de parler"
+    },
+    "ios": {
+      "title": "Sur cet iPhone",
+      "action": "Bouton Action",
+      "actionSteps": "Dans les Réglages de l’iPhone, ouvre Bouton Action, choisis Raccourci puis Parler à l’agent ou Dicter à l’agent.",
+      "lock": "Bouton de l’écran verrouillé",
+      "lockSteps": "Maintiens l’écran verrouillé, touche Personnaliser, retire un des boutons du bas, touche + et choisis Raccourci. iOS 18 ou plus récent.",
+      "siri": "Avec Siri",
+      "siriSteps": "Dis : Parler à mon agent dans DougBot.",
+      "backTap": "Dos de l’iPhone",
+      "backTapSteps": "Dans les Réglages de l’iPhone, ouvre Accessibilité, Toucher, Toucher le dos de l’appareil et choisis le raccourci.",
+      "openApp": "Ouvrir l’app Raccourcis",
+      "locked": "iPhone verrouillé, il demande d’abord Face ID ou le code. Puis la conversation commence toute seule."
+    },
+    "stop": {
+      "confirm": {
+        "title": "Parler à {{name}} ?",
+        "body": "Un lien a ouvert cet écran. Le micro reste coupé tant que tu ne touches pas le bouton."
+      },
+      "off": {
+        "title": "Les raccourcis sont désactivés",
+        "body": "Active-les pour parler à un agent hors de l’app."
+      },
+      "gone": {
+        "title": "Cet espace n’est pas sur ce téléphone",
+        "body": "Choisis un autre agent dans Raccourcis ou connecte-toi à ce compte."
+      },
+      "agentGone": {
+        "title": "Cet agent n’existe plus",
+        "body": "Choisis-en un autre dans Raccourcis."
+      },
+      "agentLocked": {
+        "title": "Tu ne peux pas parler à {{name}}",
+        "body": "Choisis un autre agent dans Raccourcis."
+      },
+      "voiceOff": {
+        "title": "Les appels vocaux sont désactivés dans cet espace",
+        "body": "Tu peux dicter ou écrire à {{name}}. La personne qui gère l’espace peut activer la voix."
+      },
+      "dictateOff": {
+        "title": "Les messages vocaux sont désactivés dans cet espace",
+        "body": "Tu peux encore écrire à {{name}}."
+      },
+      "micBlocked": {
+        "title": "Le micro est bloqué",
+        "body": "Autorise le micro dans les Réglages du téléphone. La conversation commence à ton retour."
+      },
+      "offline": {
+        "title": "Le serveur ne répond pas",
+        "body": "Vérifie ta connexion et réessaie."
+      },
+      "failed": {
+        "title": "La conversation n’a pas commencé"
+      }
+    }
+  },
   "categories": {
     "title": "Catégories",
     "where": "Où #{{channel}} apparaît",
