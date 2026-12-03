@@ -24,9 +24,11 @@ function flushOverflows() {
 }
 
 let sharedObserver: ResizeObserver | null = null;
+let sharedObserverCtor: typeof ResizeObserver | null = null;
 function getSharedObserver(): ResizeObserver | null {
   if (typeof ResizeObserver === "undefined") return null;
-  if (!sharedObserver) {
+  if (!sharedObserver || sharedObserverCtor !== ResizeObserver) {
+    sharedObserverCtor = ResizeObserver;
     sharedObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const blockSize = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
@@ -75,12 +77,10 @@ export function useOverflows(box: RefObject<HTMLElement | null>, active = true, 
         setCut((prev) => (prev === next ? prev : next));
       },
     };
+    const initial = listener.measure();
+    if (initial !== null) listener.apply(initial);
     const ro = getSharedObserver();
-    if (!ro) {
-      const next = listener.measure();
-      if (next !== null) listener.apply(next);
-      return;
-    }
+    if (!ro) return;
     const watched: Element[] = [el];
     if (el.firstElementChild) watched.push(el.firstElementChild);
     for (const target of watched) {

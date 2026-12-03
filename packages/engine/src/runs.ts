@@ -20,6 +20,10 @@ export type RunStatus = AgentRun["status"];
 export const outageParkedSql = sql<boolean>`(${agentRuns.status} = 'waiting_input' and ${agentRuns.transcript} -> 'outage' is not null
   and ${agentRuns.waitingMachineId} is null and ${agentRuns.transcript} -> 'waitingForBrain' is null)`;
 
+/** For a select over `agent_runs`: the parked outage is a spent quota, with when it renews if the provider said. */
+export const outageQuotaSql = sql<{ until?: string } | null>`case when ${outageParkedSql}
+  then ${agentRuns.transcript} -> 'outage' -> 'quota' end`;
+
 /** `outageParkedSql` for a loaded run. */
 export function outageParkedOf(run: Pick<AgentRun, "status" | "waitingMachineId" | "transcript">): boolean {
   const t = run.transcript as { outage?: unknown; waitingForBrain?: unknown } | null;
