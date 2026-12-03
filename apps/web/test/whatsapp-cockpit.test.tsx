@@ -772,9 +772,10 @@ describe("a number's rules and settings", () => {
 
 describe("the sidebar, and a server that knows less", () => {
   test("WhatsApp counts what is unread and who waits for a person", async () => {
-    await go({ open: false, account: { unreadCount: 3, needsPersonCount: 2 } });
-    const link = screen().getByRole("link", { name: "WhatsApp · 5" });
-    expect(link.querySelector(".lab-rail__dot")).toBeTruthy();
+    const app = await go({ open: false, account: { unreadCount: 3, needsPersonCount: 2 } });
+    await act(async () => void app.router.navigate({ to: "/org/$orgId/tools", params: { orgId: ORG_ID } }));
+    await settle(8);
+    expect(document.querySelector('[data-tool="whatsapp"] .tools-tile__count')?.textContent).toBe("5");
   });
 
   test("an older server and its number: the conversation reads and answers, with nothing it couldn't do", async () => {
