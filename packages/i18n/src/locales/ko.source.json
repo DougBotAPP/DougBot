@@ -8138,6 +8138,18 @@
       "other": "{{names}}: the AI provider is down · retries by itself"
     }
   },
+  "receipts.quota": {
+    "value": {
+      "one": "{{names}}: the AI usage limit is used up · retries by itself",
+      "other": "{{names}}: the AI usage limit is used up · retries by itself"
+    }
+  },
+  "receipts.quotaUntil": {
+    "value": {
+      "one": "{{names}}: the AI usage limit is used up · back {{when}}",
+      "other": "{{names}}: the AI usage limit is used up · back {{when}}"
+    }
+  },
   "receipts.queued": {
     "value": {
       "one": "{{names}} is in line for the computer",
@@ -8197,6 +8209,12 @@
   },
   "receipts.status.outage": {
     "value": "The AI provider is down · retries by itself"
+  },
+  "receipts.status.quota": {
+    "value": "The AI usage limit is used up · retries by itself"
+  },
+  "receipts.status.quotaUntil": {
+    "value": "The AI usage limit is used up · back {{when}}"
   },
   "receipts.status.queued": {
     "value": "In line for the computer"

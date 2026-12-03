@@ -9,6 +9,7 @@ import {
   forgetSpentModels,
   openPersonAgentDm,
   postPersonMessage,
+  receiptsFor,
   updateAgent,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
@@ -72,6 +73,11 @@ test("a fixed model never changes: it waits for the reset, says until when, and 
     bodyCode: "provider_wait_daily_quota",
     bodyParams: { until: new Date(until).toISOString() },
   });
+  // The receipt says a spent quota with its renewal, not a provider that is down.
+  const [asked] = await w.fx.db.select().from(schema.messages).where(eq(schema.messages.authorUserId, w.fx.owner.id));
+  if (!asked) throw new Error("no message");
+  const receipt = (await receiptsFor(w.fx.db, w.fx.org.id, [asked])).get(asked.id);
+  expect(receipt?.handled[0]).toMatchObject({ outage: true, quota: { until: new Date(until).toISOString() } });
   // A known daily quota isn't asked again for a message.
   await w.say("oi?");
   expect(w.asked()).toEqual(["claude-sonnet-5-5"]);

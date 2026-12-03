@@ -1,6 +1,7 @@
 import type { DecidedBy, Message, SteerState } from "@dougbot/client";
 import {
   type MessageReceipt,
+  quotaText,
   type ReceiptPhase,
   type ReceiptView,
   receiptTicks,
@@ -296,7 +297,9 @@ function MessageReceiptsInner({
             : t("noAi.receipt")
           : status.kind === "platform_cap"
             ? t("receipts.platformCap")
-            : t(`receipts.${status.kind}`, { count: status.agents.length, names: names(status.agents) });
+            : status.kind === "outage" && status.quota
+              ? quotaText(t, i18n.language, status.quota, { count: status.agents.length, names: names(status.agents) })
+              : t(`receipts.${status.kind}`, { count: status.agents.length, names: names(status.agents) });
   const label = [
     view.picking && t("receipts.picking"),
     view.seen.length > 0 && t("receipts.seenBy", { names: names(view.seen) }),
@@ -311,6 +314,8 @@ function MessageReceiptsInner({
     if (phase === "no_ai") return t(held ? "noAi.kept.receipt" : "noAi.chip");
     // A reaction was its answer, whatever its run's state says.
     if (reacted.has(id)) return t("receipts.status.reacted");
+    const quota = phase === "outage" ? receipt?.quota?.[id] : undefined;
+    if (quota) return quotaText(t, i18n.language, quota);
     return view.referenced.includes(id) && phase === "seen"
       ? t("receipts.status.referenced")
       : t(`receipts.status.${phase}`);

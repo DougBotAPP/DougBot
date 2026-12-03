@@ -143,6 +143,8 @@ export type ChannelEvent =
       background?: true;
       /** `waiting_input` parked on a provider outage: it retries by itself, nobody is asked. */
       outage?: true;
+      /** That outage is a spent quota, with when it renews if the provider said. */
+      quota?: { until?: string };
       /** `waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`). */
       computer?: "queued" | "away" | "line";
       /** `waiting_input` on its plan's limit or its budget: it answers when that renews, nobody is asked. */
@@ -360,6 +362,8 @@ export type ChannelEvent =
       status: "done" | "failed" | "waiting_approval" | "waiting_input" | "canceled";
       /** `waiting_input` parked on a provider outage. */
       outage?: true;
+      /** That outage is a spent quota, with when it renews if the provider said. */
+      quota?: { until?: string };
       /** `waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`). */
       computer?: "queued" | "away" | "line";
       /** `waiting_input` on its plan's limit or its budget: it answers when that renews, nobody is asked. */
@@ -531,6 +535,8 @@ export type ChannelEvent =
       errorParams?: Record<string, string>;
       /** `waiting_input` parked on a provider outage. */
       outage?: true;
+      /** That outage is a spent quota, with when it renews if the provider said. */
+      quota?: { until?: string };
       /** `waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`). */
       computer?: "queued" | "away" | "line";
       /** `waiting_input` on its plan's limit or its budget: it answers when that renews, nobody is asked. */

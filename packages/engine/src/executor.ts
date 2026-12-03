@@ -981,7 +981,15 @@ export interface Transcript {
    * (`waitId`: the job that resumes it, at `at`) since `since` (ms), `n` times so far. Cleared by the next model call
    * that answers. On a rate limit it also waits in its key's line (`key-line.ts`).
    */
-  outage?: { since: number; n: number; waitId: string; noteId?: string; quotaUntil?: number } & KeyLinePlace;
+  outage?: {
+    since: number;
+    n: number;
+    waitId: string;
+    noteId?: string;
+    quotaUntil?: number;
+    /** It waits on a spent quota, not a provider that is down: what the receipt says, with its renewal if known. */
+    quota?: { until?: string };
+  } & KeyLinePlace;
   /**
    * Tries in a row that failed with a retryable error since its last turn that answered (`OUTAGE_PARK.tries`). Counted
    * on the run, not the job: a wait for room between two tries hands the run a new job whose attempts start over.
@@ -1793,6 +1801,8 @@ async function executeRunInner(
     threadId: string | null;
     text: string;
   } | null = null;
+  /** A parked outage that is a spent quota says so beside `outage` (the apps don't call the provider down). */
+  const quotaWait = () => (transcript?.outage?.quota ? { quota: transcript.outage.quota } : {});
   /** `outage`: parked on a provider outage (`parkOutage`), the apps say the provider is down, not that it asks. */
   const finished = async (
     status: "done" | "failed" | "waiting_approval" | "waiting_input" | "canceled",
@@ -1869,7 +1879,7 @@ async function executeRunInner(
       ...bg,
       status,
       ...(error ? { error, ...runErrorDetail(error) } : {}),
-      ...(outage ? { outage } : {}),
+      ...(outage ? { outage, ...quotaWait() } : {}),
       ...(computer ? { computer } : {}),
       ...(passed ? { passed } : {}),
       ...(usage ? { usage } : {}),
@@ -1906,7 +1916,7 @@ async function executeRunInner(
       status,
       ...(error === NO_AI ? { reason: NO_AI } : {}),
       ...(status === "failed" && error !== NO_AI ? runErrorDetail(error) : {}),
-      ...(outage ? { outage } : {}),
+      ...(outage ? { outage, ...quotaWait() } : {}),
       ...(computer ? { computer } : {}),
       ...(passed ? { passed } : {}),
       ...(usage ? { usage } : {}),
@@ -1965,7 +1975,7 @@ async function executeRunInner(
     agentId: run.agentId,
     status,
     ...bg,
-    ...(outage ? { outage } : {}),
+    ...(outage ? { outage, ...quotaWait() } : {}),
     ...(computer ? { computer } : {}),
     ...(usage ? { usage } : {}),
     ...(error ? { error, ...runErrorDetail(error) } : {}),
@@ -3233,6 +3243,10 @@ async function executeRunInner(
     const machineId = own ? (plan.session?.machineId ?? agent.machineId ?? null) : null;
     const brain = isComputerBrain(plan.kind) ? plan.kind : "claude_code";
     const words = outageNote(error, plan.account, BRAIN_NAMES[brain], thinker.model);
+    if (words.bodyCode.startsWith("provider_wait_daily_quota")) {
+      const until = words.bodyParams?.until;
+      t.outage.quota = typeof until === "string" ? { until } : {};
+    }
     const said = quota
       ? quotaNote(String(words.bodyParams?.provider ?? ""), String(words.bodyParams?.model ?? ""), quota.retryAt)
       : PROVIDER_UNAVAILABLE_TEXT;
