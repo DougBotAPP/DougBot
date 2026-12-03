@@ -2227,6 +2227,7 @@
       "keep": "Si votre navigateur le demande, choisissez Conserver.",
       "more": "Ouvrez le programme d'installation et cliquez sur Informations complémentaires.",
       "moreLong": "Ouvrez le programme d'installation. Si Windows a protégé votre ordinateur s'affiche, cliquez sur Informations complémentaires.",
+      "smartAppControl": "Sous Windows 11, le Contrôle intelligent des applications peut bloquer le programme d'installation sans afficher Informations complémentaires. Dans ce cas, désactivez-le dans Sécurité Windows › Contrôle des applications et du navigateur, puis rouvrez le programme d'installation.",
       "run": "Cliquez sur Exécuter quand même.",
       "runLong": "Cliquez sur Exécuter quand même et suivez le programme d'installation.",
       "done": "C'est fait : désormais, elle s'ouvre directement."

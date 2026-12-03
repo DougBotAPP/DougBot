@@ -2227,6 +2227,8 @@ export const ptBR = {
       keep: "Se o navegador perguntar, escolha Manter.",
       more: "Abra o instalador e clique em Mais informações.",
       moreLong: "Abra o instalador. Se aparecer O Windows protegeu o computador, clique em Mais informações.",
+      smartAppControl:
+        "No Windows 11, o Controle inteligente de aplicativos pode bloquear o instalador sem o botão Mais informações. Se for o caso, desligue em Segurança do Windows\u00a0›\u00a0Controle de aplicativos e navegador e abra o instalador de novo.",
       run: "Clique em Executar assim mesmo.",
       runLong: "Clique em Executar assim mesmo e siga o instalador.",
       done: "Pronto: das próximas vezes, ele abre direto.",

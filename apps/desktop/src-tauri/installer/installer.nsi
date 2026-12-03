@@ -72,7 +72,11 @@ ${StrLoc}
 !define WEBVIEW2INSTALLERPATH "{{webview2_installer_path}}"
 !define MINIMUMWEBVIEW2VERSION "{{minimum_webview2_version}}"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCTNAME}"
-!define MANUKEY "Software\${MANUFACTURER}"
+; agentes.chat: the registry key that remembers the install folder stays the one every installed copy already has
+; ("Software\dougbot", Tauri's default publisher: the identifier's second part), however the publisher shown in
+; Installed apps reads (bundle.publisher in tauri.windows.conf.json). Following the publisher would make an upgrade
+; look for the folder under a new key and not find it.
+!define MANUKEY "Software\dougbot"
 !define MANUPRODUCTKEY "${MANUKEY}\${PRODUCTNAME}"
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
 !define ESTIMATEDSIZE "{{estimated_size}}"
