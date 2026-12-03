@@ -84,7 +84,7 @@ export interface SendDesignInput {
   channel?: string;
   /** The portal task the piece is for (`#125`): it gives the portal's client and card (doug-0010 §8). */
   task?: string;
-  /** The portal's client id, when there is no task (`lexeer`). */
+  /** The portal's client id, when there is no task (`aurora`). */
   portalClient?: string;
 }
 

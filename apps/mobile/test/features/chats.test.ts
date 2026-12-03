@@ -745,8 +745,8 @@ describe("Doug pinned on Início (docs/adr/doug-0016-doug-pinned.md)", () => {
   });
 
   test("the greeting stays only while it shares the line", () => {
-    expect(dougGreetingFits("Boa noite, Gabriel.", "Nada esperando você")).toBe(true);
-    expect(dougGreetingFits("Boa noite, Gabriel.", "12 decisões esperando você")).toBe(false);
+    expect(dougGreetingFits("Boa noite, Mariana.", "Nada esperando você")).toBe(true);
+    expect(dougGreetingFits("Boa noite, Mariana.", "12 decisões esperando você")).toBe(false);
     expect(dougGreetingFits("", "Nada esperando você")).toBe(false);
   });
 });

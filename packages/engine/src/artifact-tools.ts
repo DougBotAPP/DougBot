@@ -75,7 +75,7 @@ export const FOLDER_INPUT = {
   type: "string",
   maxLength: 400,
   description:
-    'The Drive folder to file it in, as a path, project first: "Clientes/Alliance/Roteiros". Missing folders are made. Look at drive_folders first and reuse what is there; a folder is for a project or a kind of work, never one per file. "" = the top of the Drive.',
+    'The Drive folder to file it in, as a path, project first: "Clientes/Aurora/Roteiros". Missing folders are made. Look at drive_folders first and reuse what is there; a folder is for a project or a kind of work, never one per file. "" = the top of the Drive.',
 } as const;
 
 /** A working file that goes away on its own (docs/adr/doug-0036-drive-folders.md). */
@@ -383,7 +383,7 @@ export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
             type: "string",
             maxLength: 400,
             description:
-              'Only files in this folder and the folders under it ("Clientes/Alliance"); "" = only files in no folder, the loose ones to tidy.',
+              'Only files in this folder and the folders under it ("Clientes/Aurora"); "" = only files in no folder, the loose ones to tidy.',
           },
           drafts: { type: "boolean", description: "Only drafts (files that go to the trash on their own)." },
         },
@@ -464,7 +464,7 @@ export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
     {
       name: "file_artifacts",
       description:
-        'File Drive files in a folder (a path, "Clientes/Alliance"; missing folders are made; "" = the top of the Drive). Use it to tidy: loose files into their project\'s folder. Filing never changes who sees a file.',
+        'File Drive files in a folder (a path, "Clientes/Aurora"; missing folders are made; "" = the top of the Drive). Use it to tidy: loose files into their project\'s folder. Filing never changes who sees a file.',
       scope: "drive:write",
       inputSchema: {
         type: "object",
@@ -503,7 +503,7 @@ export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
       inputSchema: {
         type: "object",
         properties: {
-          folder: { type: "string", minLength: 1, maxLength: 400, description: 'Its path: "Clientes/Alliance".' },
+          folder: { type: "string", minLength: 1, maxLength: 400, description: 'Its path: "Clientes/Aurora".' },
           rename: { type: "string", maxLength: 80, description: "Its new name." },
           move_to: {
             type: "string",

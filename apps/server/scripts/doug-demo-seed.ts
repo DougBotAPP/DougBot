@@ -88,7 +88,7 @@ async function seedContent() {
   }
 
   const channelDefs = [
-    { name: "cafe-aurora", display: "Café Aurora", topic: "Reels Built to Endure e renders 3D" },
+    { name: "cafe-aurora", display: "Café Aurora", topic: "Reels da coleção nova e renders 3D" },
     { name: "vento-sul", display: "Vento Sul Imóveis", topic: "Reels com avatar e institucional" },
     { name: "ipe-investimentos", display: "Ipê Investimentos", topic: "Conteúdo semanal de investimentos" },
     { name: "estudio-farol", display: "Estúdio Farol", topic: "Produto, lançamentos e promo" },
@@ -118,7 +118,7 @@ async function seedContent() {
     });
 
   const lx = channels["cafe-aurora"] as string;
-  await person(lx, "Bom dia, time! Precisamos do reels do 724 Palm Dr. até sexta. Quem pega o quê?");
+  await person(lx, "Bom dia, time! Precisamos do reels da torra especial até sexta. Quem pega o quê?");
   await agent(
     lx,
     "doug",
@@ -127,7 +127,7 @@ async function seedContent() {
   await agent(
     lx,
     "rosa",
-    'Voice-over pronto em rascunho: 6 beats, 52 s. Deixei o gancho na primeira frase: "Some homes are built. This one was built to endure."',
+    'Voice-over pronto em rascunho: 6 beats, 52 s. Deixei o gancho na primeira frase: "Todo bom café começa na torra."',
   );
   await agent(
     lx,
@@ -138,7 +138,7 @@ async function seedContent() {
   await agent(lx, "kiara", "Fechado. Mando duas versões da cartela (prata fosca e prata polida) em 20 minutos.");
 
   const el = channels["vento-sul"] as string;
-  await person(el, "O Vento Sul pediu o Flórida x Texas V4 com dados atualizados de 2026.");
+  await person(el, "O Vento Sul pediu o comparativo Centro x Litoral V4 com dados atualizados de 2026.");
   await agent(
     el,
     "junin",
@@ -168,7 +168,7 @@ async function seedContent() {
   await agent(
     dm.id,
     "doug",
-    "Claro. Hoje:\n- #cafe-aurora: reels 724 Palm em montagem, voice-over pronto.\n- #vento-sul: dados da V4 atualizados, roteiro em ajuste.\n- #ipe-investimentos: 3 ganchos aguardando sua escolha.\n- #estudio-farol: storyboard do promo pronto para revisão.\n\nNada bloqueado. Quer que eu cobre a KIARA pela cartela?",
+    "Claro. Hoje:\n- #cafe-aurora: reels da torra especial em montagem, voice-over pronto.\n- #vento-sul: dados da V4 atualizados, roteiro em ajuste.\n- #ipe-investimentos: 3 ganchos aguardando sua escolha.\n- #estudio-farol: storyboard do promo pronto para revisão.\n\nNada bloqueado. Quer que eu cobre a KIARA pela cartela?",
   );
   await person(dm.id, "Pode cobrar, valeu!");
   await agent(dm.id, "doug", "Feito. Te aviso assim que ela mandar.");
@@ -234,7 +234,7 @@ async function seedTeam() {
         heartbeatAt: new Date(Date.now() + 30 * 24 * 3600_000),
       });
     };
-    await working("sony", "@sony monta o reels 724 Palm no ritmo da trilha.");
+    await working("sony", "@sony monta o reels da torra especial no ritmo da trilha.");
     await working("rosa", "@rosa fecha as três capas de quinta.");
     await working("editor", "@editor corta o podcast em três Reels.");
   }

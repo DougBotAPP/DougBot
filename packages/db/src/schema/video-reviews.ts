@@ -41,7 +41,7 @@ export const videoReviews = pgTable(
      * people can edit; docs/adr/doug-0010-design-review.md).
      */
     medium: text().$type<ReviewMedium>().notNull().default("video"),
-    /** The client it is for ("Alliance"), as the agent says it; a filter in the list. */
+    /** The client it is for ("Aurora"), as the agent says it; a filter in the list. */
     client: text().notNull().default(""),
     /** What was asked of the editor, in the asker's words, and whether there was any direction; "" when not told. */
     brief: text().notNull().default(""),

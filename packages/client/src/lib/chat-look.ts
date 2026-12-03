@@ -67,7 +67,7 @@ export interface ChatPrefs {
 }
 
 /**
- * Owner's decision: a channel reads as one log, and in a DM right and left already say who spoke. Doug (after Nordus's
+ * Owner's decision: a channel reads as one log, and in a DM right and left already say who spoke. Doug (bubble
  * chat): a channel opens in bubbles too, mine on the right; whoever chose another look keeps it.
  */
 export const DEFAULT_CHANNEL_STYLE: ChatStyle = "bubbles";

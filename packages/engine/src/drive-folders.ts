@@ -56,7 +56,7 @@ export function cleanFolderName(raw: string): string {
   return name;
 }
 
-/** A path's names, "Clientes / Alliance/Roteiros" → ["Clientes", "Alliance", "Roteiros"]; "" or "/" → []. */
+/** A path's names, "Clientes / Aurora/Roteiros" → ["Clientes", "Aurora", "Roteiros"]; "" or "/" → []. */
 export function splitFolderPath(path: string): string[] {
   return path
     .split("/")
@@ -82,7 +82,7 @@ export async function listFolders(db: Database, actor: ArtifactActor, orgId: str
   return rows.map(viewOf);
 }
 
-/** Each folder's path ("Clientes/Alliance"), by id. */
+/** Each folder's path ("Clientes/Aurora"), by id. */
 export function folderPaths(list: Pick<DriveFolderView, "id" | "parentId" | "name">[]): Map<string, string> {
   const byId = new Map(list.map((f) => [f.id, f]));
   const out = new Map<string, string>();
@@ -224,7 +224,7 @@ export async function createFolder(
 
 /**
  * The folder at a path, made with every missing folder on the way when `create` (an agent filing into
- * "Clientes/Alliance" makes both if need be). Names match whatever their case. Null for the top ("" or "/"), or for a
+ * "Clientes/Aurora" makes both if need be). Names match whatever their case. Null for the top ("" or "/"), or for a
  * path not there without `create`.
  */
 export async function folderAtPath(

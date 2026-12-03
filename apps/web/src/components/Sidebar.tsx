@@ -496,7 +496,7 @@ export function Sidebar() {
   const groups = useAgentGroups(orgId).data ?? [];
   const byGroup = agentSections(shownAgents, groups, (a) => a.id);
   const ordered = (items: Agent[]) => sortAgents(items, view.agentSort, me.user.id, busy, lastActive);
-  // Doug (after Nordus's pinned hero): up to four agents pinned on top leave the list for a row of big faces under the
+  // Pinned hero: up to four agents pinned on top leave the list for a row of big faces under the
   // search. The rail keeps them as rows.
   // DougBot: the right hand (the Doug, the team's chief) always first in the row, fixed; then the pinned ones.
   const pinnedLoose = splitPinned(byGroup.ungrouped, pins.agents, (a) => a.id).top;
@@ -2162,7 +2162,7 @@ function PinnedMark() {
 const HERO_MAX = 4;
 
 /**
- * Doug's pinned hero (after Nordus's PinnedHero): the agents pinned on top as a row of big glass faces under the search,
+ * Doug's pinned hero: the agents pinned on top as a row of big glass faces under the search,
  * each with its name under it. Each is its DM's link, with the row's own right-click menu (pin, hide, group, settings),
  * its unread count on the face and its drag into a group, so nothing the row did is lost.
  */
