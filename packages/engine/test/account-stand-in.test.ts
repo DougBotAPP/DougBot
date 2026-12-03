@@ -6,6 +6,7 @@ import {
   type BrainEvent,
   type BrainTurn,
   brainAccountFor,
+  brainEffortFor,
   chainStandIn,
   clearPlanLimits,
   clearUnlocked,
@@ -17,6 +18,7 @@ import {
   notePlanLimit,
   postPersonMessage,
   setStandInOrder,
+  turnLevel,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -335,7 +337,8 @@ test("an order holds only the caller's own accounts", async () => {
 test("a run whose Claude accounts are past 90% thinks on ChatGPT's GPT-6.1, its brain recorded", async () => {
   f = await setup({ reply: () => ({ chunks: ["pela API"] }) });
   const { ids, set } = await chain(f);
-  await setStandInOrder(f, f.owner.id, f.org.id, [ids.claude, ids.gpt, ids.gemini]);
+  await setStandInOrder(f, f.owner.id, f.org.id, [ids.claude, ids.gpt, ids.gemini], { [ids.gpt]: "low" });
+  await f.db.update(schema.agents).set({ brainEffort: "max" }).where(eq(schema.agents.id, f.agent.id));
   await set(ids.claude, 96);
   await set(ids.claude2, 99);
   const seen: BrainTurn[] = [];
@@ -368,7 +371,7 @@ test("a run whose Claude accounts are past 90% thinks on ChatGPT's GPT-6.1, its 
   });
   await drainOutbox(f.db, handlers);
   const [run] = await f.db.select().from(schema.agentRuns);
-  expect(seen.map((t) => [t.account?.id, t.model])).toEqual([[ids.gpt, "gpt-6.1-sol"]]);
+  expect(seen.map((t) => [t.account?.id, t.model, t.effort])).toEqual([[ids.gpt, "gpt-6.1-sol", "low"]]);
   expect(run?.brain).toBe("codex");
   expect(run?.status).toBe("done");
   expect(f.provider.calls).toHaveLength(0);
@@ -530,4 +533,58 @@ test("a CLI that broke the lock in the turn: the same run goes on with the next 
     person: f.owner.id,
   });
   expect(next?.account.id).toBe(ids.claude);
+});
+
+/** Addendum 2026-12-03: each backup account has its own level of effort. */
+test("a backup account thinks at the level its owner chose, never the agent's, and only a level its AI takes", async () => {
+  f = await setup();
+  const { machineId, ids, agent, set } = await chain(f);
+  await setStandInOrder(f, f.owner.id, f.org.id, [ids.claude, ids.gpt, ids.gemini], {
+    [ids.claude]: "low",
+    [ids.gpt]: "medium",
+    [ids.gemini]: "xhigh",
+  });
+  const xhigh = { ...agent, brainEffort: "xhigh" };
+  await f.db.update(schema.agents).set({ brainEffort: "xhigh" }).where(eq(schema.agents.id, agent.id));
+  const level = async () => {
+    const account = await brainAccountFor(f.db, xhigh, "claude_code", machineId);
+    const other = await chainStandIn(f.db, f.org.id, "claude_code", machineId, account);
+    const kind = other?.kind ?? ("claude_code" as const);
+    const effort = brainEffortFor(xhigh, kind);
+    return turnLevel({
+      kind,
+      model: other?.model ?? "opus",
+      account: other?.account ?? account,
+      ...(effort ? { effort } : {}),
+    });
+  };
+  // On its own account: its own level, also with one set on that account for when it stands in.
+  expect(await level()).toEqual({ model: "opus", effort: "xhigh" });
+  await set(ids.claude2, 95);
+  expect(await level()).toEqual({ model: "opus", effort: "low" });
+  await set(ids.claude, 95);
+  expect(await level()).toEqual({ model: "gpt-6.1-sol", effort: "medium" });
+  // Gemini's level is in the model's name.
+  await set(ids.gpt, 95);
+  expect(await level()).toEqual({ model: "gemini-4-hydrogen-xhigh", effort: "xhigh" });
+
+  // Moved without levels (an older app): each keeps its own. Back to automatic, as before.
+  await setStandInOrder(f, f.owner.id, f.org.id, [ids.gemini, ids.claude]);
+  expect((await level()).model).toBe("gemini-4-hydrogen-xhigh");
+  await setStandInOrder(f, f.owner.id, f.org.id, [ids.gemini], { [ids.gemini]: null });
+  expect(await level()).toEqual({ model: "gemini-4-hydrogen-medium", effort: undefined });
+  const left = await f.db.select({ e: schema.machineAccounts.standInEffort }).from(schema.machineAccounts);
+  expect(left.every((r) => r.e === null)).toBe(true);
+
+  const bad = (efforts: Record<string, unknown>) => setStandInOrder(f, f.owner.id, f.org.id, [ids.gpt], efforts);
+  await expect(bad({ [ids.gpt]: "max" })).rejects.toThrow();
+  await expect(bad({ [ids.gpt]: "huge" })).rejects.toThrow();
+  await expect(bad({ [ids.claude]: "low" })).rejects.toThrow();
+});
+
+test("an account's level is never read by the agents whose own it is", async () => {
+  f = await setup();
+  const { machineId, ids, agent } = await chain(f);
+  await setStandInOrder(f, f.owner.id, f.org.id, [ids.claude2], { [ids.claude2]: "low" });
+  expect(await brainAccountFor(f.db, agent, "claude_code", machineId)).not.toHaveProperty("standInEffort");
 });

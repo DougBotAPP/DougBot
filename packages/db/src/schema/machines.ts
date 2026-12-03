@@ -412,6 +412,11 @@ export const machineAccounts = pgTable(
      */
     useOrder: integer(),
     /**
+     * How hard it thinks while it stands in for another account (a `BrainEffort`; ADR doug-0003, addendum 2026-12-03).
+     * Null: automatic. Never for an agent whose own account this is. Only the person who connected it sets it.
+     */
+    standInEffort: text(),
+    /**
      * How it signs in (protocol 50): `cli_login`, `setup_token` or `api_key`. Set when its sign-in starts and from
      * what the runner reports, never cleared by a report that doesn't say; null: unknown.
      */

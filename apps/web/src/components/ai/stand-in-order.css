@@ -34,7 +34,20 @@
 }
 .stand-in__acts {
   display: flex;
+  align-items: center;
   gap: var(--space-1);
+}
+.stand-in__level {
+  margin-right: var(--space-1);
+}
+@media (max-width: 760px) {
+  .stand-in__acts {
+    grid-column: 2 / -1;
+  }
+  .stand-in__level {
+    flex: 1;
+    min-width: 0;
+  }
 }
 .stand-in__last {
   margin: var(--space-3) 0 0;

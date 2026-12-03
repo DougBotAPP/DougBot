@@ -40,6 +40,7 @@ import {
   planModelById,
   planOf,
   speedFits,
+  standInEfforts,
 } from "@dougbot/providers/plans";
 import { type Agent, getAgent, rememberAgentSetup, setupOfAgent } from "./agents";
 import {
@@ -1658,7 +1659,8 @@ export const STAND_IN_ORDER_MAX = 12;
  * their order of use (`machine_accounts.use_order`), first first. From 90% of a window an agent's account gives way to
  * the first of these with room, of any brain (`chainStandIn`); at a plan's limit a run goes on with the next of its
  * own CLI (`nextAccountPlan`), these first. The caller's accounts not listed lose their place (at a limit they still
- * follow, after the placed ones). Only accounts the caller connected, signed in or not. Audited
+ * follow, after the placed ones) and their level. `efforts`: how hard an account thinks while it stands in, by its id
+ * (null: automatic; one left out keeps its own), only levels its CLI takes (`standInEfforts`). Only accounts the caller connected, signed in or not. Audited
  * (`account.stand_in_order`).
  */
 export async function setStandInOrder(
@@ -1666,6 +1668,7 @@ export async function setStandInOrder(
   userId: string,
   orgId: string,
   accountIds: unknown,
+  efforts: unknown = {},
 ): Promise<{ accountIds: string[] }> {
   if (
     !Array.isArray(accountIds) ||
@@ -1679,12 +1682,24 @@ export async function setStandInOrder(
   await requirePermission(deps.db, userId, orgId, "read");
   const { machineAccounts } = schema;
   const mine = await deps.db
-    .select({ id: machineAccounts.id, machineId: machineAccounts.machineId, status: machineAccounts.status })
+    .select({
+      id: machineAccounts.id,
+      machineId: machineAccounts.machineId,
+      status: machineAccounts.status,
+      kind: machineAccounts.kind,
+    })
     .from(machineAccounts)
     .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.createdBy, userId)));
   const listed = mine.filter((r) => LISTED_ACCOUNT_STATUSES.includes(r.status));
   if (ids.some((id) => !listed.some((r) => r.id === id))) {
     throw new ForbiddenError("Only the accounts you connected go in your order", "account.not_owner");
+  }
+  const levels = new Map(Object.entries((efforts ?? {}) as Record<string, unknown>));
+  for (const [id, level] of levels) {
+    const row = ids.includes(id) ? listed.find((r) => r.id === id) : undefined;
+    if (!row || (level !== null && !standInEfforts(row.kind).some((e) => e === level))) {
+      throw new ValidationError("Choose a level this account's AI takes", "brain.invalid_effort");
+    }
   }
   await deps.db.transaction(async (tx) => {
     await tx
@@ -1694,16 +1709,32 @@ export async function setStandInOrder(
     for (const [i, id] of ids.entries()) {
       await tx
         .update(machineAccounts)
-        .set({ useOrder: i + 1, updatedAt: new Date() })
+        .set({
+          useOrder: i + 1,
+          ...(levels.has(id) ? { standInEffort: levels.get(id) as string | null } : {}),
+          updatedAt: new Date(),
+        })
         .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, id)));
     }
+    // Out of the order, no level of its own.
+    await tx
+      .update(machineAccounts)
+      .set({ standInEffort: null })
+      .where(
+        and(
+          eq(machineAccounts.orgId, orgId),
+          eq(machineAccounts.createdBy, userId),
+          isNull(machineAccounts.useOrder),
+          isNotNull(machineAccounts.standInEffort),
+        ),
+      );
   });
   await recordAudit(deps.db, {
     orgId,
     actor: { type: "person", id: userId },
     action: "account.stand_in_order",
     target: { type: "machine_account", id: ids[0] ?? userId },
-    details: { accounts: ids },
+    details: { accounts: ids, ...(levels.size ? { efforts: Object.fromEntries(levels) } : {}) },
   });
   for (const machineId of new Set(mine.map((r) => r.machineId))) {
     await publishAccountsChanged(deps.pubsub, orgId, machineId);

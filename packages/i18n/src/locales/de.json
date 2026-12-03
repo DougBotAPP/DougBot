@@ -19831,7 +19831,10 @@
       "up": "{{label}} nach oben",
       "down": "{{label}} nach unten",
       "remove": "{{label}} entfernen",
-      "saved": "Reihenfolge der Ersatzkonten gespeichert."
+      "saved": "Reihenfolge der Ersatzkonten gespeichert.",
+      "level": "Aufwand von {{label}} als Ersatz",
+      "levelAbout": "Der Aufwand jedes Kontos gilt nur, solange es ein anderes ersetzt. Bei automatisch behält dieselbe KI den Aufwand des Agenten und eine andere KI nutzt ihren Standard.",
+      "xhigh": "sehr hoch"
     },
     "logins_one": "{{count}} Anmeldung",
     "logins_other": "{{count}} Anmeldungen",

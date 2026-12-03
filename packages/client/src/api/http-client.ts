@@ -2010,10 +2010,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           method: "PUT",
           json: { serves },
         }),
-      setStandInOrder: (orgId, accountIds) =>
+      setStandInOrder: (orgId, accountIds, efforts) =>
         request<{ accountIds: string[] }>(`${org(orgId)}/ai-accounts/stand-in-order`, {
           method: "PUT",
-          json: { accountIds },
+          json: { accountIds, ...(efforts ? { efforts } : {}) },
         }),
       aiLimits: (orgId) => request<{ alerts: AiLimit[] }>(`${org(orgId)}/ai-limits`),
       chooseBackup: (orgId, accountId, backupId) =>

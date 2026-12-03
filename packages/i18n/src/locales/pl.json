@@ -20998,7 +20998,10 @@
       "up": "Przesuń {{label}} w górę",
       "down": "Przesuń {{label}} w dół",
       "remove": "Usuń {{label}}",
-      "saved": "Zapisano kolejność kont zapasowych."
+      "saved": "Zapisano kolejność kont zapasowych.",
+      "level": "Wysiłek konta {{label}} jako zapasowego",
+      "levelAbout": "Wysiłek każdego konta obowiązuje tylko wtedy, gdy zastępuje ono inne. W trybie automatycznym ta sama AI zachowuje wysiłek agenta, a inna używa swojego domyślnego.",
+      "xhigh": "bardzo wysoki"
     },
     "logins_one": "{{count}} logowanie",
     "logins_few": "{{count}} logowania",

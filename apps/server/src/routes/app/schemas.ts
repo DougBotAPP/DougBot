@@ -1225,6 +1225,10 @@ export const MachineAccount = z
       description:
         "Its place in its owner's order of use (1 first; ADR 0041 §6, one order with the stand-ins of ADR doug-0003, addendum 2026-11-20): from 90% of a window an agent's account gives way to the first placed one with room, of any brain; at a plan's limit a run goes on with the next account of its CLI that serves its agent, its owner's placed ones first. Null: no place.",
     }),
+    standInEffort: BrainEffort.nullable().openapi({
+      description:
+        "How hard it thinks while it stands in for another account, only for its owner (ADR doug-0003, addendum 2026-12-03). Null: automatic.",
+    }),
     movable: z.boolean().openapi({
       description:
         "A run at another account's limit may go on with it at once: Claude Code's or Codex's own sign-in (never a key), shared between agents and signed in (ADR 0041 §6).",

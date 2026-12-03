@@ -19272,7 +19272,10 @@
       "up": "Naikkan {{label}}",
       "down": "Turunkan {{label}}",
       "remove": "Hapus {{label}}",
-      "saved": "Urutan akun cadangan disimpan."
+      "saved": "Urutan akun cadangan disimpan.",
+      "level": "Upaya {{label}} sebagai cadangan",
+      "levelAbout": "Upaya setiap akun hanya berlaku saat akun itu menggantikan akun lain. Pada otomatis, AI yang sama memakai upaya agen dan AI lain memakai bawaannya sendiri.",
+      "xhigh": "ekstra tinggi"
     },
     "logins_other": "{{count}} login",
     "noWindows": "Batasnya muncul setelah akun ini dipakai lagi.",

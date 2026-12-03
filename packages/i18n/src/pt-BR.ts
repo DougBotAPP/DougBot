@@ -20142,6 +20142,11 @@ export const ptBR = {
       down: "Descer {{label}}",
       remove: "Tirar {{label}}",
       saved: "Ordem das contas reserva salva.",
+      level: "Esforço de {{label}} como reserva",
+      levelAbout:
+        "O esforço de cada conta vale só enquanto ela substitui outra. No automático, a mesma IA segue o esforço do agente e outra IA usa o padrão dela.",
+      /** After "Esforço", as `effortsLower`. */
+      xhigh: "extra alto",
     },
     /** One row for several logins of one account. */
     logins_one: "{{count}} login",
