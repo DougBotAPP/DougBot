@@ -121,7 +121,8 @@ describe("@dougbot/tokens equals tokens.css", () => {
     for (const [key, value] of Object.entries(radius)) expect<unknown>(value).toBe(px(`radius-${key}`));
     const cssRadii = [...sharedVars.keys()].filter((k) => k.startsWith("radius-") && k !== "radius-agent");
     expect<unknown>(cssRadii.map((k) => k.slice("radius-".length)).sort()).toEqual(Object.keys(radius).sort());
-    expect<unknown>(agentRadius.map((v) => `${Math.round(v * 100)}%`).join(" ")).toBe(
+    // Every corner alike (the CSS writes the one value as the shorthand).
+    expect<unknown>([...new Set(agentRadius.map((v) => `${Math.round(v * 100)}%`))].join(" ")).toBe(
       sharedVars.get("radius-agent") ?? "",
     );
     for (const [key, value] of Object.entries(space)) expect<unknown>(value).toBe(px(`space-${key}`));
@@ -140,8 +141,9 @@ describe("@dougbot/tokens equals tokens.css", () => {
     expect<unknown>([...motion.ios]).toEqual(bezier("drawer"));
     for (const [key, value] of Object.entries(durations))
       expect<unknown>(`${value}ms`).toBe(sharedVars.get(`dur-${key}`));
-    // UI motion stays short: presses, menus and arrivals within 120 to 200ms, a panel's slide at most 260ms.
-    for (const ms of [durations.fast, durations.base]) expect(ms >= 120 && ms <= 200).toBe(true);
+    // UI motion stays short: presses, menus and arrivals within 120 to 200ms, a message and a panel's slide at most 260ms.
+    for (const ms of [durations.fast, durations.pop, durations.base]) expect(ms >= 120 && ms <= 200).toBe(true);
+    expect(durations.msg).toBeLessThanOrEqual(260);
     expect(durations.panel).toBeLessThanOrEqual(260);
   });
 });
