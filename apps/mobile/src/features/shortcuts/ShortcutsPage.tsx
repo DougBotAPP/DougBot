@@ -101,6 +101,7 @@ export function ShortcutsPage() {
               onPress={() => setTalkSettings({ mode: "dictate" })}
             />
           </GroupedList>
+          <View style={styles.gap} />
           <GroupedList>
             {/* A tap in the app is the person's own: it starts as a button would. */}
             <GroupedRow key="test" label={t("mobile.shortcuts.test")} onPress={() => pressTalk({}, true)} />
