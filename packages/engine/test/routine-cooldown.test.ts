@@ -18,6 +18,7 @@ import {
   startCooledRoutineRuns,
   updateRoutine,
 } from "../src";
+import { missStaleRoutineRun } from "../src/routine-firing";
 import { pauseRoutine } from "../src/routine-state";
 import { type Fixture, SECRET, setup } from "./fixtures";
 import { agentRunRow, minutesFromNow, routineDeps, routineRow, routineRunRow } from "./routine-fixtures";
@@ -107,6 +108,33 @@ describe("event cooldown", () => {
     await executeRoutineRun(routineDeps(f), waiting?.id ?? "");
     expect((await runsOf(routine.id))[1]).toMatchObject({ status: "started" });
     expect(await f.db.select().from(schema.agentRuns)).toHaveLength(2);
+  });
+
+  test("a cooldown longer than the catch-up window doesn't make what waited too late to run", async () => {
+    f = await setup();
+    const routine = await justRan({ cooldownMinutes: MAX_ROUTINE_COOLDOWN_MINUTES });
+    await send(2);
+    const [, waiting] = await runsOf(routine.id);
+    // Its first event came almost a day ago: that is how long a day's cooldown holds it.
+    const day = MAX_ROUTINE_COOLDOWN_MINUTES * 60_000;
+    await f.db
+      .update(schema.routineRuns)
+      .set({ at: new Date(Date.now() - day + 60_000) })
+      .where(eq(schema.routineRuns.id, waiting?.id ?? ""));
+    await f.db
+      .update(schema.routines)
+      .set({ lastRunAt: new Date(Date.now() - day - 60_000) })
+      .where(eq(schema.routines.id, routine.id));
+    expect(await cooled(0)).toBe(1);
+    await executeRoutineRun(routineDeps(f), waiting?.id ?? "");
+    const started = await routineRunRow(f, waiting?.id ?? "");
+    const late = (hours: number) =>
+      missStaleRoutineRun({ db: f.db, pubsub: f.pubsub }, started.agentRunId ?? "", minutesFromNow(hours * 60));
+    // Its computer is away for an hour, then for more than 12: only the second is too late.
+    expect(await late(1)).toBe(false);
+    expect((await routineRunRow(f, started.id)).status).toBe("started");
+    expect(await late(13)).toBe(true);
+    expect(await routineRunRow(f, started.id)).toMatchObject({ status: "missed", code: "stale" });
   });
 
   test("a burst stays one run, capped, the rest counted", async () => {

@@ -15825,6 +15825,7 @@
       "create_routine": "ルーティンを作成",
       "update_routine": "ルーティンを更新",
       "delete_routine": "ルーティンを削除",
+      "finish_routine": "ルーティンを終了",
       "run_routine_now": "ルーティンを今すぐ実行",
       "list_routines": "ルーティンを一覧表示",
       "schedule_action": "アクションをスケジュール",

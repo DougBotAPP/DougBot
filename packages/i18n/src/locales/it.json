@@ -16902,6 +16902,7 @@
       "create_routine": "Crea routine",
       "update_routine": "Modifica routine",
       "delete_routine": "Elimina routine",
+      "finish_routine": "Termina routine",
       "run_routine_now": "Esegui routine ora",
       "list_routines": "Elenca routine",
       "schedule_action": "Programma azione",

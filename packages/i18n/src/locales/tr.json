@@ -16310,6 +16310,7 @@
       "create_routine": "Rutin oluştur",
       "update_routine": "Rutini güncelle",
       "delete_routine": "Rutini sil",
+      "finish_routine": "Rutini bitir",
       "run_routine_now": "Rutini şimdi çalıştır",
       "list_routines": "Rutinleri listele",
       "schedule_action": "Eylem zamanla",

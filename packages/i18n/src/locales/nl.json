@@ -16444,6 +16444,7 @@
       "create_routine": "Routine maken",
       "update_routine": "Routine bijwerken",
       "delete_routine": "Routine verwijderen",
+      "finish_routine": "Routine beëindigen",
       "run_routine_now": "Routine nu uitvoeren",
       "list_routines": "Routines weergeven",
       "schedule_action": "Actie plannen",

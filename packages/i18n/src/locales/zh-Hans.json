@@ -15895,6 +15895,7 @@
       "create_routine": "创建例行工作",
       "update_routine": "更新例行工作",
       "delete_routine": "删除例行工作",
+      "finish_routine": "结束例行工作",
       "run_routine_now": "立即运行例行工作",
       "list_routines": "列出例行工作",
       "schedule_action": "安排操作",

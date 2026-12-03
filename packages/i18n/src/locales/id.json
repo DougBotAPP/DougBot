@@ -15879,6 +15879,7 @@
       "create_routine": "Buat rutinitas",
       "update_routine": "Ubah rutinitas",
       "delete_routine": "Hapus rutinitas",
+      "finish_routine": "Akhiri rutinitas",
       "run_routine_now": "Jalankan rutinitas sekarang",
       "list_routines": "Daftar rutinitas",
       "schedule_action": "Jadwalkan aksi",

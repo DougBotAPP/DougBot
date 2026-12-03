@@ -4,12 +4,14 @@ import { type ModelRequest, systemText } from "@dougbot/providers";
 import {
   createReminder,
   createRoutine,
+  decideApproval,
   drainOutbox,
   fireDueRoutines,
   getRoutineView,
   reapRoutineRuns,
   runRoutineNow,
   setAgentHold,
+  setRoutineActive,
 } from "../src";
 import { toolPolicy } from "../src/tools/run-policy";
 import { type Fixture, setup } from "./fixtures";
@@ -38,16 +40,18 @@ const NEWS = "O PR #42 foi mesclado.";
 type Call = { name: string; input: Record<string, unknown> };
 
 /**
- * A model that makes `calls` one per step in a routine's run, then writes its record; any other run just replies.
- * Keeps each routine step's request.
+ * A model that makes `calls` one per step in a routine's run, then writes its record (or, with `breaks`, fails for
+ * good); any other run just replies. Keeps each routine step's request.
  */
-function script(calls: () => Call[]) {
+function script(calls: () => Call[], options: { breaks?: boolean } = {}) {
   const requests: ModelRequest[] = [];
   const reply = (req: ModelRequest) => {
     if (!isRoutine(req)) return { chunks: ["Ok."] };
     requests.push(req);
     const next = calls()[requests.length - 1];
-    return next ? { chunks: [], toolUses: [next] } : { chunks: ["Registro: objetivo cumprido."] };
+    if (next) return { chunks: [], toolUses: [next] };
+    if (options.breaks) return { chunks: [], failMidStream: { retryable: false, inputTokens: 10 } };
+    return { chunks: ["Registro: objetivo cumprido."] };
   };
   return { requests, reply };
 }
@@ -166,6 +170,53 @@ describe("a routine's run ends its own routine", () => {
     expect(await noFailedJobs()).toEqual([]);
     const audit = (await f.db.select().from(schema.auditLog)).find((a) => a.action === "routine.deleted");
     expect(audit).toMatchObject({ actorType: "agent", actorId: f.agent.id });
+  });
+
+  test("finished or deleted, then the run fails before telling anyone: its people still hear that it stopped", async () => {
+    for (const name of ["finish_routine", "delete_routine"]) {
+      let id = "";
+      const s = script(() => [{ name, input: name === "delete_routine" ? { id } : {} }], { breaks: true });
+      f = await world(s.reply);
+      id = (await channelRoutine(f)).id;
+      await run(id);
+      expect((await runsOf(id))[0]).toMatchObject({ status: "failed" });
+      expect(await said()).toEqual([]);
+      const heard = await notificationsOf(f, "routine_paused");
+      expect(heard).toMatchObject([{ userId: f.owner.id, latest: { reason: "completed" } }]);
+      await f.close();
+    }
+    f = undefined as unknown as Fixture;
+  });
+
+  test("a person can turn a finished routine back on: the reason cleared, its next run ahead", async () => {
+    const s = script(() => [{ name: "finish_routine", input: {} }]);
+    f = await world(s.reply);
+    const routine = await channelRoutine(f);
+    await run(routine.id);
+    const resumed = await setRoutineActive(routineDeps(f), f.owner.id, f.org.id, routine.id, true);
+    expect(resumed).toMatchObject({ active: true, pausedReason: null, state: "active" });
+    expect((await routineRow(f, routine.id)).nextRunAt?.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  test("an agent that always asks gets a card first: it ends only once a person says so", async () => {
+    const s = script(() => [
+      {
+        name: "finish_routine",
+        input: { why: "O PR #42 foi mesclado agora há pouco: o objetivo desta rotina acabou." },
+      },
+    ]);
+    f = await world(s.reply);
+    await f.db.update(schema.agents).set({ approvalsLevel: "always" }).where(eq(schema.agents.id, f.agent.id));
+    const routine = await channelRoutine(f);
+    await run(routine.id);
+    const [card] = await f.db.select().from(schema.approvals);
+    expect(card).toMatchObject({ tool: "finish_routine", status: "pending" });
+    expect(await routineRow(f, routine.id)).toMatchObject({ active: true, pausedReason: null });
+    await decideApproval({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, card?.id ?? "", { decision: "approve" });
+    await drainOutbox(f.db, f.handlers);
+    expect(await routineRow(f, routine.id)).toMatchObject({ active: false, pausedReason: "completed" });
+    expect((await runsOf(routine.id))[0]?.finishedAt).not.toBeNull();
+    expect(await noFailedJobs()).toEqual([]);
   });
 
   test("never another routine, never a new one, never its own instructions", async () => {

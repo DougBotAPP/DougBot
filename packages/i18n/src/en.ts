@@ -16720,6 +16720,7 @@ export const en = {
       create_routine: "Create recurring task",
       update_routine: "Change recurring task",
       delete_routine: "Delete recurring task",
+      finish_routine: "Finish recurring task",
       run_routine_now: "Run recurring task now",
       list_routines: "List recurring tasks",
       schedule_action: "Schedule action",

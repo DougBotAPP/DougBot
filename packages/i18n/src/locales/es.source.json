@@ -39899,6 +39899,9 @@
   "toolNames.label.delete_routine": {
     "value": "Delete routine"
   },
+  "toolNames.label.finish_routine": {
+    "value": "Finish recurring task"
+  },
   "toolNames.label.run_routine_now": {
     "value": "Run routine now"
   },

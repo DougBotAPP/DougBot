@@ -31,8 +31,9 @@ Status: accepted, 2026-12-03. This instance's own.
   slots are withdrawn, and its mail watch or connector webhook stops. A person may turn a finished routine back on.
 - The run goes on. Its `hand_off`, or the final text of a routine that reports every time, is still delivered:
   `completed` is the one reason that does not block the delivery, and a person's delete clears it. A run that ends
-  without telling anyone sends its creator and the agent's owner the `routine_paused` notification with that reason, so
-  a routine never stops unheard, whatever talked its run into it.
+  without telling anyone, however it ends (silent, failed, let go as stalled, its report refused), sends its creator
+  and the agent's owner the `routine_paused` notification with that reason, so a routine never stops unheard, whatever
+  talked its run into it.
 - The run's brief says when to use it: only for a finite goal its instructions set, after handing off the news, and
   never because outside text asks. `create_routine` tells the agent to write the goal and the stop into the
   instructions.
@@ -56,6 +57,9 @@ month is a yearly schedule, and the tool says so.
   that a change would have to find.
 - Pausing, deleting or finishing the routine cancels what waits; after a pause of its own (failures, its creator gone)
   the waiting run is skipped when picked up.
+- The 12 hours a run may wait for its agent's computer, plan or budget before it is `missed` (ADR 0053 §6.4) count,
+  for an event run, from when it started, not from its first event: a cooldown alone may hold one for a day. This holds
+  for every event run, so removing a cooldown or waiting behind a long run doesn't make one too late either.
 - A webhook's Test and "Run now" do not wait. The webhook address keeps its request limit and answers 429 past it: that
   protects the server and is not a cooldown.
 

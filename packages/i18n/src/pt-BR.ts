@@ -16675,6 +16675,7 @@ export const ptBR = {
       create_routine: "Criar tarefa que se repete",
       update_routine: "Alterar tarefa que se repete",
       delete_routine: "Apagar tarefa que se repete",
+      finish_routine: "Encerrar tarefa que se repete",
       run_routine_now: "Rodar tarefa que se repete agora",
       list_routines: "Listar tarefas que se repetem",
       schedule_action: "Agendar ação",
