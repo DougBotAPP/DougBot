@@ -54,6 +54,10 @@ const InstanceResponse = z
       description:
         "Where to download the Android app as an APK before Google Play lists it (`ANDROID_APK_URL`). Null: none to offer.",
     }),
+    firecrawlLocal: z.boolean().openapi({
+      description:
+        "Agents here read, map and crawl the public web with Firecrawl Local, built into this server at no credits (docs/adr/doug-0113-firecrawl-local.md).",
+    }),
     client: z
       .object({
         name: z
@@ -108,6 +112,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
         cloud: isAgentesCloud(config.PUBLIC_URL),
         testflight: testflightOf(config.IOS_TESTFLIGHT_URL),
         androidApk: config.ANDROID_APK_URL === "off" ? null : config.ANDROID_APK_URL,
+        firecrawlLocal: Boolean(deps.firecrawlLocal),
         // Absent, not null, on a server with no client: its answer is the build's own, byte for byte (ADR doug-0032).
         ...(deps.client ? { client: { name: deps.client.name, accent: deps.client.accent } } : {}),
       },

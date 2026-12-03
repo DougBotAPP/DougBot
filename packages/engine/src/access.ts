@@ -53,6 +53,8 @@ export const BUILTIN_TOOLS: Record<string, string[]> = {
     "ask_choices",
     "web_search",
     "web_fetch",
+    "web_map",
+    "web_crawl",
     "image_search",
     "place_search",
   ],

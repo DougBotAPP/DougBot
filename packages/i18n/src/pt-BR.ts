@@ -15316,6 +15316,17 @@ export const ptBR = {
     more: "Mais serviços",
     tileConnected: "{{name}}, conectado",
     tileSoon: "{{name}}, em breve",
+    firecrawlLocal: {
+      name: "Firecrawl Local",
+      description: "Lê páginas em Markdown, mapeia URLs e rastreia sites nativamente, sem créditos.",
+      chip: "Nativo · Grátis",
+      activePill: "Ativo nativamente · 0 créditos",
+      tileAria: "{{name}}, nativo e grátis",
+      detailCan: "O que já vem ativo nativamente",
+      detail:
+        "Já vem ativo nativamente no DougBot com 0 créditos e sem precisar de chave de API. Leitura em Markdown limpo (`web_fetch`), mapeamento de URLs (`web_map`), rastreamento de documentações com várias páginas (`web_crawl`), renderização JavaScript e leitura local de PDF/Office.",
+      tip: "Basta enviar qualquer link no chat ou pedir para o Doug ler, mapear ou rastrear um site. Sem precisar instalar nada.",
+    },
     otherTitle: "Outro serviço",
     otherDetail: "Qualquer serviço que ofereça conexão para agentes, pelo endereço dele (começa com https://).",
     otherSteps: {
@@ -15520,6 +15531,11 @@ export const ptBR = {
         ask: "Enviar mensagens sempre pede sua autorização",
       },
       database: { "1": "Ver as tabelas", "2": "Consultar os dados para responder", "3": "Nunca altera nada" },
+      firecrawl_local: {
+        "1": "Ler qualquer página web em Markdown limpo, incluindo páginas com JavaScript, PDFs e arquivos Office",
+        "2": "Mapear todas as URLs de um site para encontrar o que importa",
+        "3": "Rastrear documentações e sites com várias páginas automaticamente",
+      },
       telegram: {
         "1": "Ler o que as pessoas escrevem para o bot",
         "2": "Enviar mensagens e arquivos como o bot",
@@ -16553,6 +16569,8 @@ export const ptBR = {
       commit_co_author: "Ligar ou desligar a linha dos agentes nos commits",
       web_search: "Buscar na web",
       web_fetch: "Ler página da web",
+      web_map: "Mapear site · Firecrawl Local",
+      web_crawl: "Rastrear site · Firecrawl Local",
       image_search: "Buscar imagens",
       place_search: "Buscar lugares",
       create_routine: "Criar tarefa que se repete",
@@ -19484,6 +19502,7 @@ export const ptBR = {
       license: "Software livre sob a <license>GNU Affero General Public License v3</license>, sem garantia.",
       source: "Código-fonte",
       copyright: "Copyright © 2026 Codari Global, LLC e colaboradores",
+      firecrawlLocal: "Extração web nativa via <repo>Firecrawl Local</repo> · AGPL-3.0",
     },
     title: "Configurações",
     account: {
