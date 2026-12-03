@@ -580,6 +580,69 @@ describe("model brain failover and Doug key/house chain", () => {
     ).toBe(true);
   });
 
+  const refusedKey = async (pinned = false, serves: "everyone" | "owner" = "everyone") => {
+    f = await setup({
+      reply: () => {
+        throw new ProviderError("[code=insufficient_balance] wallet balance is insufficient", false, 402);
+      },
+    });
+    const { machineId, a, b } = await setupComputerWorld(f, { pinned });
+    await f.db
+      .update(schema.agents)
+      .set({ brain: "model", brainAccountId: null })
+      .where(eq(schema.agents.id, f.agent.id));
+    if (serves === "owner") {
+      const other = await addMember(f.db, f.org.id, "member", "Other");
+      await f.db.update(schema.machineAccounts).set({ serves, createdBy: other.id });
+    }
+    const turns: BrainTurn[] = [];
+    const claudeBrain: Brain = {
+      kind: "claude_code",
+      async *run(turn) {
+        turns.push(turn);
+        yield { type: "done", text: "Answered on the plan." };
+      },
+    };
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      brains: { claude_code: () => claudeBrain },
+      machines: { status: async () => statusOf(machineId) },
+    });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev responde",
+    });
+    for (let i = 0; i < 4; i++) {
+      await drainOutbox(f.db, handlers);
+      await f.db
+        .update(schema.outbox)
+        .set({ nextAttemptAt: new Date(0) })
+        .where(eq(schema.outbox.status, "pending"));
+    }
+    const [run] = await f.db.select().from(schema.agentRuns);
+    return { turns, run, accounts: [a, b] };
+  };
+
+  test("API agent with no credit starts again on a plan of its computer", async () => {
+    const { turns, run, accounts } = await refusedKey();
+    expect(run?.status).toBe("done");
+    expect(turns).toHaveLength(1);
+    expect(run?.brain).toBe("claude_code");
+    expect((run?.transcript as { planStandIn?: { accountId: string } }).planStandIn?.accountId).toBe(
+      accounts[0] as string,
+    );
+    expect(f!.provider.calls).toHaveLength(1);
+    const [agent] = await f!.db.select().from(schema.agents).where(eq(schema.agents.id, f!.agent.id));
+    expect(agent?.brain).toBe("model");
+  });
+
+  test("API agent kept to its account, or another person's private plan: no stand-in", async () => {
+    const pinned = await refusedKey(true);
+    expect([pinned.run?.status, pinned.turns.length]).toEqual(["failed", 0]);
+    await f!.close();
+    const priv = await refusedKey(false, "owner");
+    expect([priv.run?.status, priv.turns.length]).toEqual(["failed", 0]);
+  });
+
   test("BudgetExceededError never triggers failover to backup_models", async () => {
     f = await setup({ reply: () => ({ chunks: ["Should never call provider"] }) });
     await f.db
