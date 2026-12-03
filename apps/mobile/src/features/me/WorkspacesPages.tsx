@@ -12,6 +12,7 @@ import { askNewWorkspace, offersNewWorkspaceHere } from "@/lib/new-workspace";
 import { openOrgs } from "@/lib/org-choice";
 import {
   ALLOW_HTTP,
+  placeKey,
   serverUrl,
   signedInServers,
   usePlace,
@@ -19,7 +20,7 @@ import {
   useServer,
   useSignedInServers,
 } from "@/lib/server";
-import { serverOf } from "@/lib/server-choice";
+import { placeOn, serverOf } from "@/lib/server-choice";
 import { useOrg, useOrgMaybe } from "@/providers/org";
 import {
   GroupedFooter,
@@ -241,7 +242,7 @@ export function AddWorkspacePage() {
     askNewWorkspace(CLOUD_SERVER);
     // Signed in to DougBot already: its first run opens over the app; otherwise its sign-in comes first.
     if (serverUrl() === CLOUD_SERVER) router.dismissTo("/");
-    else void openWorkspace(CLOUD_SERVER, null);
+    else void openWorkspace(placeOn(CLOUD_SERVER, placeKey(), signedInServers()), null);
   };
   return (
     <SheetScreen fit>
@@ -318,7 +319,8 @@ export function TeamServerPage() {
     }
     if (signedInServers().some((place) => serverOf(place) === check.server))
       toast({ title: t("mobile.auth.server.now", { host: serverHost(check.server) }) });
-    await openWorkspace(check.server, null);
+    // The account signed in there, which a one-time sign-in may have put in a place of its own (`followConnect`).
+    await openWorkspace(placeOn(check.server, placeKey(), signedInServers()), null);
   };
 
   return (

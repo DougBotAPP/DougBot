@@ -144,7 +144,7 @@ export const withoutServer = (list: readonly string[], server: string) => list.f
 /**
  * Choosing a server or following a connect link (a QR code or `agenteschat://connect`): the app moves to it and every
  * other server stays signed in (ADR 0154). Only a one-time sign-in on a server someone is already signed in to signs
- * them out there first: one account per server.
+ * them out there, once the server took it (`followConnect`): the link replaces that account.
  */
 export function connectPlan(current: string, target: { server: string; token?: string }, signedInThere: boolean) {
   return {

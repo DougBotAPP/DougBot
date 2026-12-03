@@ -24,6 +24,8 @@ const EMAIL_SIGN_IN = { pathname: "/sign-in", params: { via: "email" } } as cons
  * tap would spend a used code).
  */
 let followed: string | null = null;
+/** The same for a server entered with no code: which link asked, and the server to land on once its session answers. */
+let entering: { link: string; to: string } | null = null;
 
 /**
  * A connect link, `agenteschat://connect?server=…[&token=…]` (the web app's QR code, the self-host setup):
@@ -46,6 +48,7 @@ export default function Connect() {
   const [refused, setRefused] = useState(false);
   const [signingIn, setSigningIn] = useState(() => token !== undefined && followed === token);
   const [slow, setSlow] = useState(false);
+  const [heading, setHeading] = useState(() => (entering?.link === address ? entering.to : null));
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` asks again (Tentar de novo)
   useEffect(() => {
@@ -76,7 +79,17 @@ export default function Connect() {
     return () => clearTimeout(timer);
   }, [signingIn, session.signedIn]);
 
+  // Into the app on that server: its workspaces when signed in there, else its sign-in at the e-mail (a code was just
+  // read, and the sign-in's first screen would only send the person back to the camera). Only once that server's session
+  // answered: before it, the sign-in's screens are still closed and the address would be dropped.
+  useEffect(() => {
+    if (!heading || session.pending) return;
+    entering = null;
+    router.replace(signedInServers().some((place) => serverOf(place) === heading) ? "/" : EMAIL_SIGN_IN);
+  }, [heading, session.pending]);
+
   const leave = () => {
+    entering = null;
     followed = null;
     router.replace(session.signedIn ? "/" : "/sign-in");
   };
@@ -84,7 +97,8 @@ export default function Connect() {
   if (!server)
     return (
       <AuthScaffold
-        title={httpHost ? t("mobile.auth.server.needsHttps", { host: httpHost }) : t("mobile.auth.connect.notALink")}
+        title={t(httpHost ? "mobile.auth.server.title" : "mobile.auth.connect.notALink")}
+        subtitle={httpHost ? t("mobile.auth.server.needsHttps", { host: httpHost }) : undefined}
         onBack={leave}
       >
         <Button variant="primary" wide label={t("mobile.common.back")} onPress={leave} />
@@ -97,18 +111,18 @@ export default function Connect() {
   const signedInThere = signedInServers().includes(placeOn(target, placeKey(), signedInServers()));
   const plan = connectPlan(serverUrl(), { server: target, token }, signedInThere);
 
-  /** Into the app on that server: its workspaces when signed in there, else its sign-in at the e-mail. */
   const enter = async (to: string) => {
     followed = null;
+    entering = { link: address, to };
+    setBusy(true);
     await connectToServer({ server: to });
-    // A code was just read: the sign-in's first screen would only send the person back to the camera.
-    router.replace(signedInServers().some((place) => serverOf(place) === to) ? "/" : EMAIL_SIGN_IN);
+    setHeading(to);
   };
 
   const confirm = async () => {
     if (!check?.ok) return;
-    setBusy(true);
     if (!token) return enter(check.server);
+    setBusy(true);
     followed = token;
     if (await connectToServer({ server: check.server, token })) return setSigningIn(true);
     followed = null;
@@ -128,9 +142,9 @@ export default function Connect() {
       subtitleStrong
       skyHost={host}
       onBack={leave}
-      agentMode={!check || busy || signingIn ? "run" : "idle"}
+      agentMode={!check || busy || signingIn || heading ? "run" : "idle"}
     >
-      {plan.signOut && !stuck && !busy && !signingIn ? (
+      {plan.signOut && !stuck && !busy && !signingIn && !heading ? (
         <Text tone="muted" variant="footnote" style={CENTER}>
           {t("mobile.auth.connect.leave")}
         </Text>
@@ -145,7 +159,13 @@ export default function Connect() {
         </Text>
       ) : null}
       {stuck ? (
-        <Button variant="primary" wide label={t("mobile.common.continue")} onPress={() => void enter(target)} />
+        <Button
+          variant="primary"
+          wide
+          label={t("mobile.common.continue")}
+          loading={busy}
+          onPress={() => void enter(target)}
+        />
       ) : problem ? (
         <Button variant="primary" wide label={t("mobile.common.retry")} onPress={() => setAttempt((a) => a + 1)} />
       ) : (
@@ -153,7 +173,7 @@ export default function Connect() {
           variant="primary"
           wide
           label={check ? t("mobile.auth.connect.confirm") : t("mobile.auth.connect.checking")}
-          loading={!check || busy || signingIn}
+          loading={!check || busy || signingIn || heading !== null}
           onPress={() => void confirm()}
         />
       )}
