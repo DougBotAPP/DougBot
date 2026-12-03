@@ -50404,6 +50404,9 @@
   "chat.body.provider_back": {
     "value": "My AI is back."
   },
+  "chat.body.provider_wait_stopped": {
+    "value": "My AI couldn't answer, and the wait was stopped. Send it again when you want."
+  },
   "chat.body.brain_busy": {
     "value": "My computer is busy with other tasks right now. I'll answer as soon as it's free."
   },

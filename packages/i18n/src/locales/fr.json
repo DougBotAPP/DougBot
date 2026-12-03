@@ -21171,6 +21171,7 @@
       "provider_wait_daily_quota": "La limite quotidienne de {{model}} chez {{provider}} est atteinte. Elle se renouvelle {{when}} et je répondrai alors. Pour une réponse maintenant, changez mon modèle ou mon IA dans les réglages, ou connectez un forfait.",
       "provider_wait_daily_quota_unknown": "La limite quotidienne de {{model}} chez {{provider}} est atteinte. Je répondrai quand elle se renouvellera. Pour une réponse maintenant, changez mon modèle ou mon IA dans les réglages, ou connectez un forfait.",
       "provider_back": "Mon IA est de retour.",
+      "provider_wait_stopped": "Mon IA n'a pas pu répondre et l'attente a été arrêtée. Renvoie le message quand tu veux.",
       "brain_busy": "Mon ordinateur est occupé par d'autres tâches pour le moment. Je répondrai dès qu'il sera libre.",
       "brain_queued": "Je suis encore dans la file de l'ordinateur. Je réponds dès qu'il a de la mémoire libre.",
       "brain_interrupted": "{{brain}} s'est arrêté avant de terminer. Déjà fait, non répété : {{tools}}.",

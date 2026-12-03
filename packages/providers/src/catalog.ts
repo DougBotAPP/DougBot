@@ -812,6 +812,13 @@ export const isCustomModel = (id: string) => CUSTOM_ID.test(id);
 const CHECK_RANK = { ok: 0, unchecked: 1, no_tools: 2, failed: 3 } as const;
 
 /**
+ * Every model of an endpoint failed its last test: nothing picks it on its own (Automático, a connect flow) while the
+ * workspace has another way. A person may still pin one of its models: a gateway may only refuse the test.
+ */
+export const endpointFailed = (models: readonly { check?: "ok" | "no_tools" | "failed" | null }[] | undefined) =>
+  Boolean(models?.length) && (models ?? []).every((m) => m.check === "failed");
+
+/**
  * The one endpoint model an agent runs when nothing names one (Automático on an endpoint key, or a key just connected),
  * as its `custom:` id: the best last test (`CHECK_RANK`), the admin's order among equals. Null when it offers none.
  */

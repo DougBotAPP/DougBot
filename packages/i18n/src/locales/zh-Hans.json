@@ -20025,6 +20025,7 @@
       "provider_wait_daily_quota": "{{provider}} 上 {{model}} 的每日额度已用完。额度将于{{when}}重置，届时我会回复。若要立即得到回复，请在设置中更换我的模型或 AI，或连接订阅方案。",
       "provider_wait_daily_quota_unknown": "{{provider}} 上 {{model}} 的每日额度已用完。额度重置后我会回复。若要立即得到回复，请在设置中更换我的模型或 AI，或连接订阅方案。",
       "provider_back": "我的 AI 已恢复。",
+      "provider_wait_stopped": "我的 AI 没能回复，等待已停止。需要时请再发一次。",
       "brain_busy": "我的电脑正忙于其他任务。空闲后我会尽快回复。",
       "brain_queued": "我还在电脑的队列里。它一有空闲内存我就回复。",
       "brain_interrupted": "{{brain}} 在完成前停止了。已完成的不会重复：{{tools}}。",

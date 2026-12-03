@@ -464,7 +464,7 @@ import {
   spillTarget,
 } from "./spill";
 import { billingHold, standingErrorDetail, standingRefusal } from "./standing";
-import { withoutSteerNote } from "./steer-framing";
+import { unansweredNote, withoutSteerNote } from "./steer-framing";
 import { personAskedLately, rerootRun, runStretchOf } from "./stretch";
 import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, type StuckState } from "./stuck";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
@@ -756,6 +756,8 @@ export interface Transcript {
   postedUpTo: number;
   /** Chat messages this run posted so far. */
   postedCount: number;
+  /** People's messages read before the first reply, besides the one that called the run (`unansweredNote`). */
+  readBeforeReply?: number;
   /**
    * System wait/outage notices included in `postedCount` (`brain_unavailable`, `provider_unavailable`, usage waits,
    * computer drop/resume notices): excluded when checking whether the run actually posted a reply/result.
@@ -3613,6 +3615,17 @@ async function executeRunInner(
     const raw = rows.map((m) => m.rawText).join("\n\n");
     const t = transcript as Transcript;
     appendUserText(t, text);
+    // Before the first reply, what people wrote since waits for it with what called the run: the model is told so.
+    let note = "";
+    // A person's message is the one that doesn't wait for running tools (`renderSteered`).
+    const people = beforeStart ? rows.filter((m) => !m.waitsForRunningTools).length : 0;
+    if (people > 0) {
+      t.readBeforeReply = (t.readBeforeReply ?? 0) + people;
+      const asked = triggerMessage?.authorType === "person" && !triggerMessage.meta?.routine ? 1 : 0;
+      const waiting = t.readBeforeReply + asked;
+      if (waiting > 1) note = unansweredNote(waiting);
+      if (note) appendUserText(t, note);
+    }
     widenRequest(t, raw);
     await oweAnswer(
       t,
@@ -3626,7 +3639,7 @@ async function executeRunInner(
       ...where,
       messageIds: rows.map((m) => m.id),
     });
-    return text;
+    return note ? `${text}\n\n${note}` : text;
   };
 
   /**

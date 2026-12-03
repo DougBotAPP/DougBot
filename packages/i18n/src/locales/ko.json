@@ -19941,6 +19941,7 @@
       "provider_wait_daily_quota": "{{provider}}의 {{model}} 일일 한도를 모두 사용했습니다. {{when}} 초기화되면 답하겠습니다. 지금 답을 받으려면 설정에서 제 모델이나 AI를 바꾸거나 요금제를 연결하세요.",
       "provider_wait_daily_quota_unknown": "{{provider}}의 {{model}} 일일 한도를 모두 사용했습니다. 초기화되면 답하겠습니다. 지금 답을 받으려면 설정에서 제 모델이나 AI를 바꾸거나 요금제를 연결하세요.",
       "provider_back": "AI가 돌아왔어요.",
+      "provider_wait_stopped": "AI가 답하지 못했고 대기가 중지되었어요. 원할 때 다시 보내 주세요.",
       "brain_busy": "지금 컴퓨터가 다른 작업으로 바빠요. 여유가 생기는 대로 답할게요.",
       "brain_queued": "아직 컴퓨터 대기열에 있어요. 남은 메모리가 생기면 바로 답할게요.",
       "brain_interrupted": "{{brain}}이(가) 끝내기 전에 멈췄어요. 이미 완료되어 반복하지 않은 것: {{tools}}.",

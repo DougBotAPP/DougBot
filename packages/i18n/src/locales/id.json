@@ -20003,6 +20003,7 @@
       "provider_wait_daily_quota": "Batas harian {{model}} di {{provider}} sudah habis. Batas diatur ulang {{when}} dan saya akan menjawab saat itu. Untuk jawaban sekarang, ganti model atau AI saya di pengaturan, atau hubungkan paket.",
       "provider_wait_daily_quota_unknown": "Batas harian {{model}} di {{provider}} sudah habis. Saya akan menjawab setelah diatur ulang. Untuk jawaban sekarang, ganti model atau AI saya di pengaturan, atau hubungkan paket.",
       "provider_back": "AI-ku sudah kembali.",
+      "provider_wait_stopped": "AI-ku tidak bisa menjawab dan penantiannya dihentikan. Kirim lagi kapan saja.",
       "brain_busy": "Komputerku sedang sibuk dengan tugas lain. Aku akan menjawab begitu ia luang.",
       "brain_queued": "Aku masih di antrean komputer. Aku jawab begitu ada memori kosong.",
       "brain_interrupted": "{{brain}} berhenti sebelum selesai. Sudah dikerjakan, tidak diulang: {{tools}}.",

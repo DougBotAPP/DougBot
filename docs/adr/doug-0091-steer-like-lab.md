@@ -135,3 +135,12 @@ accurately when delivered directly with clear framing and predictable runner pri
   open; model brains read `pending_message_ids` at the next loop step (or cut the model call on `steer: "now"`).
 - **Text stops rely on the main model:** typing `"para"` in chat is now steered directly to the running turn (guided by
   `context.ts`) rather than canceled by a small-model stop classifier; the Stop button (`cancelRun`) remains immediate.
+
+## Addendum 2026-12-03: messages read together before the first reply
+
+A run that waited for its AI (a spent quota, a provider down) or a burst reads what came since with the message that
+called it, in one turn. The turn's closing reminder ("Current request, again") repeated only the last of them, and the
+standing rule says to answer the last message: a small model (Gemini 3.5 Flash-Lite) answered only that one, and the
+first was lost without a word (6 of 10 runs). Now the reminder repeats every message appended to the turn, and a
+`<dougbot_steer>` note after them (`unansweredNote`) says how many wait and that all must be answered. With the same
+model and questions, 10 of 10 answered both.

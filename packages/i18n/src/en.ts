@@ -21138,6 +21138,7 @@ export const en = {
       provider_wait_daily_quota_unknown:
         "{{provider}}'s daily limit for {{model}} is used up. I'll answer when it resets. To get an answer now, change my model or AI in my settings, or connect a plan.",
       provider_back: "My AI is back.",
+      provider_wait_stopped: "My AI couldn't answer, and the wait was stopped. Send it again when you want.",
       brain_busy: "My computer is busy with other tasks right now. I'll answer as soon as it's free.",
       brain_queued: "Still in line for the computer. I'll answer as soon as it has free memory.",
       brain_interrupted: "{{brain}} stopped before finishing. Already done, not repeated: {{tools}}.",
