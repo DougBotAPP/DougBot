@@ -73,6 +73,30 @@ test('"Automático" out of quota answers the same run with another model on the 
   expect(w.asked().slice(2)).not.toContain(first);
 });
 
+test('"Automático": a passing failure first, and the spent quota on the retry, still goes to another model', async () => {
+  let first = "";
+  let tries = 0;
+  const w = await world("auto", (model) => {
+    first ||= model;
+    if (model !== first) return null;
+    tries += 1;
+    return tries === 1 ? new ProviderError("provider error", true, 503) : spent(Date.now() + 3600_000);
+  });
+  await w.say("oi");
+  // Only the job's own retry is brought forward: a run parked for the reset is the failure this holds.
+  for (let i = 0; i < 4 && !["done", "waiting_input"].includes((await w.runs())[0]?.status ?? ""); i++) {
+    await w.fx.db
+      .update(schema.outbox)
+      .set({ nextAttemptAt: new Date(0) })
+      .where(eq(schema.outbox.status, "pending"));
+    clearProviderFailures();
+    await drainOutbox(w.fx.db, w.handlers);
+  }
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  expect(tries).toBeGreaterThan(1);
+  expect(w.asked().at(-1)).not.toBe(first);
+});
+
 test("a fixed model never changes: it waits for the reset, says until when, and a new AI wakes it at once", async () => {
   const until = Date.now() + 16 * 3600_000;
   const w = await world("claude-sonnet-5-5", (model) => (model === "claude-sonnet-5-5" ? spent(until) : null));
