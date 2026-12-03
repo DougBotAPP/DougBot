@@ -12,7 +12,9 @@ class TalkTileService : TileService() {
     super.onStartListening()
     qsTile?.apply {
       state = Tile.STATE_INACTIVE
-      label = getString(R.string.doug_talk_talk_long)
+      // Short: a long name scrolls in the tile.
+      label = getString(R.string.doug_talk_talk)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) subtitle = applicationInfo.loadLabel(packageManager)
       updateTile()
     }
   }

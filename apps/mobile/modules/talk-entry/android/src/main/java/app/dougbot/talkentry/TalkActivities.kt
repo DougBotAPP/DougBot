@@ -5,7 +5,11 @@ import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.view.View
+import android.view.WindowManager
 
 /**
  * A door with no screen of its own: it sends the person to the app's talk screen. On the lock screen it shows only
@@ -14,42 +18,88 @@ import android.os.SystemClock
  * shown one.
  */
 abstract class TalkDoorActivity(private val trusted: Boolean) : Activity() {
+  private val handler = Handler(Looper.getMainLooper())
   private var openedAt = 0L
   private var asking = false
   private var done = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    openedAt = SystemClock.elapsedRealtime()
+    startWait()
+    // Before it is first shown: behind the lock screen it would never resume.
+    if (locked()) overLock()
   }
 
   // Pressed again while it waits: the newer ask is the one that counts, with a time of its own.
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
+    startWait()
+  }
+
+  // Left waiting on a locked phone: a later unlock is for something else, so it doesn't start the microphone.
+  private fun startWait() {
     openedAt = SystemClock.elapsedRealtime()
+    handler.removeCallbacksAndMessages(null)
+    handler.postDelayed({ close() }, WAIT_MS)
   }
 
   override fun onResume() {
     super.onResume()
-    if (done || asking) return
-    val keyguard = getSystemService(KeyguardManager::class.java)
-    if (!keyguard.isKeyguardLocked || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return go()
-    // Left waiting on a locked phone: a later unlock is for something else, so it doesn't start the microphone.
+    if (done) return
+    if (!locked()) return go()
     if (stale()) return close()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) setShowWhenLocked(true)
-    setContentView(R.layout.doug_talk_unlock)
+    overLock()
+    // Asked before it is drawn over the lock screen, the system cancels the unlock by itself.
+    handler.postDelayed({ askUnlock() }, SETTLE_MS)
+  }
+
+  override fun onPause() {
+    asking = false
+    super.onPause()
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus && !done && !locked()) go()
+  }
+
+  override fun onDestroy() {
+    handler.removeCallbacksAndMessages(null)
+    super.onDestroy()
+  }
+
+  // Canceled, the screen stays and a tap asks again; back leaves.
+  private fun askUnlock() {
+    if (done || asking || isFinishing || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    if (!locked()) return go()
     asking = true
-    keyguard.requestDismissKeyguard(
+    getSystemService(KeyguardManager::class.java).requestDismissKeyguard(
       this,
       object : KeyguardManager.KeyguardDismissCallback() {
         override fun onDismissSucceeded() = go()
 
-        override fun onDismissCancelled() = close()
+        override fun onDismissCancelled() {
+          asking = false
+        }
 
-        override fun onDismissError() = close()
+        override fun onDismissError() {
+          asking = false
+        }
       },
     )
+  }
+
+  // Before Android 8 no app can ask for the unlock: the app opens behind the lock screen, as any does.
+  private fun locked() =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+      getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+  private fun overLock() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) setShowWhenLocked(true)
+    else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+    setContentView(R.layout.doug_talk_unlock)
+    findViewById<View>(R.id.doug_talk_unlock).setOnClickListener { askUnlock() }
   }
 
   private fun stale() = SystemClock.elapsedRealtime() - openedAt > WAIT_MS
@@ -70,6 +120,7 @@ abstract class TalkDoorActivity(private val trusted: Boolean) : Activity() {
 
   private companion object {
     const val WAIT_MS = 30_000L
+    const val SETTLE_MS = 700L
   }
 }
 
