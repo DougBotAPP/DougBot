@@ -299,6 +299,8 @@ const READS = new Set([
   "get_context",
   "web_search",
   "web_fetch",
+  "web_map",
+  "web_crawl",
   "image_search",
   "place_search",
   "list_dashboards",
@@ -612,6 +614,9 @@ function widgetRunPolicy(what: ToolKind, asks: boolean): PolicyDecision {
   }
 }
 
+/** The public web's reads a widget's refresh run starts with. */
+const WIDGET_WEB = new Set(["web_search", "web_fetch", "web_map", "web_crawl", "place_search"]);
+
 /** Most tools a widget's refresh run starts with in hand (`widgetUpFront`): past it, a search away as before. */
 // ponytail: a count in list order; rank by the widget's ask and its last `sources` when workspaces outgrow it.
 export const WIDGET_UP_FRONT_MAX = 60;
@@ -625,7 +630,7 @@ export function widgetUpFront(tool: PolicyTool): boolean {
   const what = toolKind(tool);
   if (what.kind === "widget") return true;
   if (tool.connectionId) return what.kind === "read" || what.kind === "directory";
-  return tool.name === "web_search" || tool.name === "web_fetch" || tool.name === "place_search";
+  return WIDGET_WEB.has(tool.name);
 }
 
 /** Where an approval asked while nobody watched comes from (`approvals.origin`): the card and notification say so. */
