@@ -2,7 +2,8 @@ import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 interface OverflowListener {
   box: HTMLElement;
-  run: (blockSize?: number) => void;
+  measure: (blockSize?: number) => boolean | null;
+  apply: (next: boolean) => void;
 }
 
 const callbacks = new WeakMap<Element, Set<OverflowListener>>();
@@ -13,7 +14,13 @@ function flushOverflows() {
   frame = 0;
   const work = pending;
   pending = new Map();
-  for (const [item, blockSize] of work) item.run(blockSize);
+  // Read layout across all pending elements before flushing React state writes to avoid read-after-write thrash.
+  const updates: [OverflowListener, boolean][] = [];
+  for (const [item, blockSize] of work) {
+    const next = item.measure(blockSize);
+    if (next !== null) updates.push([item, next]);
+  }
+  for (const [item, next] of updates) item.apply(next);
 }
 
 let sharedObserver: ResizeObserver | null = null;
@@ -53,22 +60,27 @@ export function useOverflows(box: RefObject<HTMLElement | null>, active = true, 
     if (!el || !active) return;
     const listener: OverflowListener = {
       box: el,
-      run: (blockSize?: number) => {
-        if (el.checkVisibility?.({ contentVisibilityAuto: true }) === false) return;
+      measure: (blockSize?: number) => {
+        if (!el.isConnected) return null;
+        if (blockSize === 0) return null;
+        if (blockSize === undefined && el.checkVisibility?.({ contentVisibilityAuto: true }) === false) return null;
         if (over !== undefined && !cutRef.current && blockSize !== undefined && blockSize > 0 && blockSize < over - 4) {
-          return;
+          return null;
         }
         const next = el.scrollHeight > (over ?? el.clientHeight) + 1;
+        return next === cutRef.current ? null : next;
+      },
+      apply: (next: boolean) => {
         cutRef.current = next;
         setCut((prev) => (prev === next ? prev : next));
       },
     };
-    // A conversation's rows are skipped while off screen (`content-visibility: auto` in layout.css): measuring one
-    // lays it out anyway, about 10 ms each, a second for a conversation that opens with a hundred. A skipped one is
-    // measured by the shared observer on the next frame once it comes on screen.
-    if (el.checkVisibility?.({ contentVisibilityAuto: true }) !== false) listener.run();
     const ro = getSharedObserver();
-    if (!ro) return;
+    if (!ro) {
+      const next = listener.measure();
+      if (next !== null) listener.apply(next);
+      return;
+    }
     const watched: Element[] = [el];
     if (el.firstElementChild) watched.push(el.firstElementChild);
     for (const target of watched) {

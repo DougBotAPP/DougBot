@@ -481,10 +481,14 @@ html[data-desktop="mac"] .shell__main .ac-composer {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html[data-desktop="mac"] .channel__messages .ac-msg {
+html[data-desktop] .channel__messages .ac-msg {
   contain: style;
 }
-html[data-desktop="mac"] .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="ok"] > .ac-bot:not(.ac-bot--vivo),
-html[data-desktop="mac"] .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="repouso"] > .ac-bot:not(.ac-bot--vivo) {
+html[data-desktop] .channel__composer,
+html[data-desktop] .channel__messages {
+  contain: style;
+}
+html[data-desktop] .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="ok"] > .ac-bot:not(.ac-bot--vivo),
+html[data-desktop] .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="repouso"] > .ac-bot:not(.ac-bot--vivo) {
   animation: none;
 }

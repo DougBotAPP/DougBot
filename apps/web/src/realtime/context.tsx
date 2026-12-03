@@ -108,7 +108,17 @@ import { playSound, soundForEvent } from "@dougbot/client/lib/sounds";
 import { playAgentReaction } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  startTransition,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { checkAppVersion } from "@/lib/app-version";
@@ -231,7 +241,7 @@ export function createStreamsStore(
     if (batched && batchFrames()) {
       frame ??= requestAnimationFrame(() => {
         frame = null;
-        notify();
+        startTransition(notify);
       });
       return;
     }
@@ -275,7 +285,8 @@ export function createStreamsStore(
               [(event as unknown as RunContinuedEvent).runId]: (event as unknown as RunContinuedEvent).newRunId,
             }
           : state.continued;
-      const streaming = event.type === "agent.delta" || event.type === ("agent.tool.output" as string);
+      const streaming =
+        event.type === "agent.delta" || event.type === "agent.draft" || event.type === ("agent.tool.output" as string);
       let streams = applyChannelEvent(state.streams, event, now());
       // Tentar de novo: a new run took a message whose run failed (the server deleted that one), so its failed row goes
       // and only the new run's shows.

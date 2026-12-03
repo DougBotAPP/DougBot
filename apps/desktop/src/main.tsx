@@ -14,7 +14,7 @@ import { readPref } from "./hooks";
 import { createElectronHost, inElectron } from "./host/electron";
 import { createFakeHost, SCENARIOS, type Scenario } from "./host/fake";
 import { type Host, WINDOW_NAMES, type WindowName } from "./host/types";
-import { LOCALE_PREF, loadDesktopI18n, pickLocale, switchDesktopLocale, systemLocale } from "./i18n";
+import { LOCALE_PREF, loadDesktopI18n, pickLocale, switchDesktopLocale, systemLocale } from "./i18n/runtime";
 import { ToastProvider } from "./ui/Toast";
 import { baseName } from "./ui/time";
 import { WindowError, WindowView } from "./WindowView";

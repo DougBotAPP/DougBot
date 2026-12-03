@@ -31,8 +31,8 @@ export const MADE_ON_OPEN: readonly UiWindow[] = ["welcome", "prefs"];
 
 /** A click on the tray icon blurs the popover first, and that same click must not open it again. */
 export const POPOVER_DEBOUNCE_MS = 300;
-/** How long after the app starts the popover is made (hidden), deferred past the opening splash settle so the first paint stays uncontended. */
-export const PREWARM_MS = 750;
+/** How long after the app starts the popover is made (hidden), deferred past first hydration & paint so warm startup stays uncontended. */
+export const PREWARM_MS = 2500;
 
 export const POPOVER_SIZE = { width: 380, height: 520 } as const;
 

@@ -3283,7 +3283,7 @@ function tick(now) {
       ready.push(s);
   }
   for (const s of ready)
-    s.measure?.();
+    s.measure?.(pointer, now);
   for (const s of ready) {
     const next = s.draw(time, pointer);
     if (typeof next === "number")
@@ -7054,12 +7054,48 @@ function vigiar(olha) {
   };
 }
 var PERTO = 60;
+var resizeTargets = new WeakMap;
+var sharedAvatarResizeObserver = null;
+function watchAvatarResize(el, cb) {
+  if (typeof ResizeObserver === "undefined")
+    return null;
+  if (!sharedAvatarResizeObserver) {
+    sharedAvatarResizeObserver = new ResizeObserver((es) => {
+      for (const e of es)
+        resizeTargets.get(e.target)?.(e.contentRect.width);
+    });
+  }
+  resizeTargets.set(el, cb);
+  sharedAvatarResizeObserver.observe(el);
+  return () => {
+    resizeTargets.delete(el);
+    sharedAvatarResizeObserver?.unobserve(el);
+  };
+}
+var intersectTargets = new WeakMap;
+var sharedAvatarIntersectObserver = null;
+function watchAvatarIntersect(el, cb) {
+  if (typeof IntersectionObserver === "undefined")
+    return null;
+  if (!sharedAvatarIntersectObserver) {
+    sharedAvatarIntersectObserver = new IntersectionObserver((es) => {
+      for (const e of es)
+        intersectTargets.get(e.target)?.(e.isIntersecting);
+    }, { rootMargin: `${MARGEM_VISTA}px` });
+  }
+  intersectTargets.set(el, cb);
+  sharedAvatarIntersectObserver.observe(el);
+  return () => {
+    intersectTargets.delete(el);
+    sharedAvatarIntersectObserver?.unobserve(el);
+  };
+}
 function montarAvatar(host, inicial) {
   let o = { ...inicial };
   const animador = createAnimator();
   let quem = null, chaveQuem = "", rosto = null;
-  let rect = null, sup = null, falhou = false, sujo = true, soltaPonteiro = null;
-  let tamanho = host.clientWidth, visivel = true;
+  let rect = null, rectAt = -Infinity, lastRectPointer = null, sup = null, falhou = false, sujo = true, soltaPonteiro = null;
+  let tamanho = typeof ResizeObserver === "undefined" ? host.clientWidth : 0, visivel = true;
   let sono = o.estado === "dormindo" ? 1 : 0, chamando = o.estado === "pedindo" ? 1 : 0, antes = null;
   let fundoVisto = "escuro", fundoEm = -Infinity;
   let animando = false, soltaVigia = null;
@@ -7070,25 +7106,25 @@ function montarAvatar(host, inicial) {
     sujo = true;
     requestFrame();
   };
-  const redimensiona = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(([e]) => {
-    const w = e.contentRect.width;
+  const unwatchResize = watchAvatarResize(host, (w) => {
     if (w === tamanho)
       return;
     tamanho = w;
+    rect = null;
+    rectAt = -Infinity;
     sujo = true;
     requestFrame();
   });
-  redimensiona?.observe(host);
-  const cruza = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((es) => {
-    const v = es[es.length - 1].isIntersecting;
+  const unwatchIntersect = watchAvatarIntersect(host, (v) => {
     if (v === visivel)
       return;
     visivel = v;
+    rect = null;
+    rectAt = -Infinity;
     if (visivel)
       requestFrame();
-  }, { rootMargin: `${MARGEM_VISTA}px` });
-  cruza?.observe(host);
-  if (getComputedStyle(host).position === "static")
+  });
+  if (host.style.position !== "relative" && getComputedStyle(host).position === "static")
     host.style.position = "relative";
   const sincroniza = () => {
     fundoEm = -Infinity;
@@ -7183,8 +7219,16 @@ function montarAvatar(host, inicial) {
   };
   sincroniza();
   const sai = subscribeFrames({
-    measure: () => {
-      rect = visivel && o.seguir && !o.parado && !o.olharPara ? host.getBoundingClientRect() : null;
+    measure: (ponteiro, agora) => {
+      if (!visivel || !o.seguir || o.parado || o.olharPara || !ponteiro) {
+        rect = null;
+        return;
+      }
+      if (rect === null || ponteiro !== lastRectPointer || agora - rectAt > 250) {
+        rect = host.getBoundingClientRect();
+        lastRectPointer = ponteiro;
+        rectAt = agora;
+      }
     },
     draw: (time, ponteiro) => {
       animando = false;
@@ -7217,12 +7261,16 @@ function montarAvatar(host, inicial) {
     },
     destruir() {
       sai();
-      redimensiona?.disconnect();
-      cruza?.disconnect();
+      unwatchResize?.();
+      unwatchIntersect?.();
       soltaPonteiro?.();
       soltaPonteiro = null;
       soltaVigia?.();
       soltaVigia = null;
+      if (sup?.canvas) {
+        sup.canvas.width = 0;
+        sup.canvas.height = 0;
+      }
       host.textContent = "";
       sup = null;
     }

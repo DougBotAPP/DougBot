@@ -220,11 +220,24 @@ export function PickerHeading({ label, description }: { label: ReactNode; descri
 export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string, on = true) {
   const prevLenRef = useRef<number>(-1);
   const sizedRef = useRef(false);
+  const widthRef = useRef(0);
   useLayoutEffect(() => {
     const prevLen = prevLenRef.current;
     prevLenRef.current = value.length;
     if (!on || !ref.current) return;
     const el = ref.current;
+    // Skip forced reflow on short single-line append keystrokes that trivially fit the known box width.
+    if (
+      sizedRef.current &&
+      prevLen >= 0 &&
+      value.length > 0 &&
+      value.length >= prevLen &&
+      !value.includes("\n") &&
+      widthRef.current > 0 &&
+      value.length * 14 < widthRef.current - 32
+    ) {
+      return;
+    }
     // Skip expensive height reset + synchronous reflow on single-line append keystrokes that already fit.
     if (
       sizedRef.current &&
@@ -241,10 +254,10 @@ export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: s
   useLayoutEffect(() => {
     const el = ref.current;
     if (!on || !el || typeof ResizeObserver === "undefined") return;
-    let width = el.clientWidth;
+    widthRef.current = el.clientWidth;
     const observer = new ResizeObserver(() => {
-      if (el.clientWidth === width) return;
-      width = el.clientWidth;
+      if (el.clientWidth === widthRef.current) return;
+      widthRef.current = el.clientWidth;
       fitText(el);
       sizedRef.current = true;
     });

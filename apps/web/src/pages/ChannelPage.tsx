@@ -114,7 +114,7 @@ import {
   entersWithMotion,
   isScrollUpKey,
   messageUsage,
-  nearBottom,
+  NEAR_BOTTOM_PX,
   type RunPosition,
   runPosition,
   screenAboveEnd,
@@ -270,6 +270,7 @@ import {
   type SetStateAction,
   useCallback,
   useContext,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -581,7 +582,32 @@ export interface ChannelChrome {
   task?: boolean;
 }
 
-const sameRuns = (a: LiveRun[], b: LiveRun[]) => a.length === b.length && a.every((r, i) => r === b[i]);
+const sameActivityRun = (a: LiveRun, b: LiveRun) =>
+  a === b ||
+  (a.runId === b.runId &&
+    a.status === b.status &&
+    a.agentId === b.agentId &&
+    a.threadId === b.threadId &&
+    a.startedAt === b.startedAt &&
+    a.workingSince === b.workingSince &&
+    a.provisional === b.provisional &&
+    a.tool === b.tool &&
+    a.connector === b.connector &&
+    a.service === b.service &&
+    a.serviceIcon === b.serviceIcon &&
+    a.toolDetail === b.toolDetail &&
+    a.step === b.step &&
+    a.stopping === b.stopping &&
+    a.browserWait === b.browserWait &&
+    a.canceledBy === b.canceledBy &&
+    a.code === b.code &&
+    a.work === b.work &&
+    a.output === b.output &&
+    a.plan === b.plan &&
+    a.steerNow === b.steerNow &&
+    Boolean(a.draft?.text.trim()) === Boolean(b.draft?.text.trim()));
+const sameActivityRuns = (a: LiveRun[], b: LiveRun[]) =>
+  a.length === b.length && a.every((r, i) => b[i] !== undefined && sameActivityRun(r, b[i]));
 const sameList = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((r, i) => r === b[i]);
 
 /** Going to a message: how many older pages to look through (the server's largest), and how long it stays lit. */
@@ -1497,8 +1523,9 @@ function ChannelView({
   // More than a screen above the end: the round button shows even with nothing new below. Never while pinned to
   // the end, so it stays gone while its own click glides down.
   const [far, setFar] = useState(false);
+  const measureFarMetrics = (gap: number, height: number) => setFar(!stick.current && screenAboveEnd(gap, height));
   const measureFar = (el: HTMLElement) =>
-    setFar(!stick.current && screenAboveEnd(el.scrollHeight - el.scrollTop - el.clientHeight, el.clientHeight));
+    measureFarMetrics(el.scrollHeight - el.scrollTop - el.clientHeight, el.clientHeight);
   const datePill = useRef<DatePillHandle>(null);
   // "Última mensagem lida" with something unread: it opens at the "Novas" line, kept as it was on opening because
   // reading moves it. Threads open at their end.
@@ -2971,25 +2998,29 @@ function ChannelView({
                             onPointerDown={(e) => (e.target === e.currentTarget ? markUpGesture() : markGesture())}
                             onKeyDown={(e) => (isScrollUpKey(e) ? markUpGesture() : markGesture())}
                             onScroll={(e) => {
+                              const el = e.currentTarget;
+                              const top = el.scrollTop;
+                              const height = el.clientHeight;
+                              const total = el.scrollHeight;
+                              const gap = total - top - height;
                               const previousTop = lastScrollTop.current;
-                              lastScrollTop.current = e.currentTarget.scrollTop;
-                              measureFar(e.currentTarget);
+                              lastScrollTop.current = top;
+                              measureFarMetrics(gap, height);
                               // Only the person scrolling unpins (or loads older pages); layout changes never do.
                               const byPerson = Date.now() - lastGesture.current < GESTURE_MS;
                               // A drag selecting text past the top edge scrolls up too: the person is reading.
                               const upByPerson =
-                                Date.now() - lastUpGesture.current < GESTURE_MS ||
-                                (byPerson && selectingIn(e.currentTarget));
+                                Date.now() - lastUpGesture.current < GESTURE_MS || (byPerson && selectingIn(el));
                               if (byPerson) datePill.current?.poke();
-                              if (byPerson && e.currentTarget.scrollTop < 240) loadOlder();
-                              if (upByPerson && previousTop !== null && e.currentTarget.scrollTop < previousTop) {
+                              if (byPerson && top < 240) loadOlder();
+                              if (upByPerson && previousTop !== null && top < previousTop) {
                                 letGo();
                                 return;
                               }
-                              const near = nearBottom(e.currentTarget);
+                              const near = gap < NEAR_BOTTOM_PX;
                               if (!near && (!byPerson || Date.now() < autoScrollUntil.current)) return;
                               // Pinned again only when the person comes back down, not by layout.
-                              const movedDown = previousTop !== null && e.currentTarget.scrollTop > previousTop;
+                              const movedDown = previousTop !== null && top > previousTop;
                               if (near && !stick.current && !(byPerson && movedDown)) return;
                               stick.current = near;
                               if (near) clearUnseen();
@@ -4618,18 +4649,24 @@ const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].
 function useBlocksInView(scroller: { current: HTMLElement | null }, key: string) {
   const [inView, setInView] = useState<Set<string>>(() => new Set());
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` changes when blocks come or go
-  useLayoutEffect(() => {
+  useEffect(() => {
     const root = scroller.current;
     if (!root) return;
     const rows = Array.from(root.querySelectorAll<HTMLElement>("[data-run-id]"));
-    const box = root.getBoundingClientRect();
-    const now = new Set<string>();
-    for (const row of rows) {
-      const r = row.getBoundingClientRect();
-      if (r.height > 0 && r.bottom > box.top && r.top < box.bottom) now.add(row.dataset.runId ?? "");
+    if (rows.length === 0) {
+      setInView((prev) => (prev.size === 0 ? prev : new Set()));
+      return;
     }
-    setInView((prev) => (sameSet(prev, now) ? prev : now));
-    if (typeof IntersectionObserver === "undefined" || rows.length === 0) return;
+    if (typeof IntersectionObserver === "undefined") {
+      const box = root.getBoundingClientRect();
+      const now = new Set<string>();
+      for (const row of rows) {
+        const r = row.getBoundingClientRect();
+        if (r.height > 0 && r.bottom > box.top && r.top < box.bottom) now.add(row.dataset.runId ?? "");
+      }
+      setInView((prev) => (sameSet(prev, now) ? prev : now));
+      return;
+    }
     const io = new IntersectionObserver(
       (entries) =>
         setInView((prev) => {
@@ -4774,7 +4811,10 @@ function ActivityBar({
   const dir = useDirectory(org.id);
   // The returns agents set here (a thread's own, else the main timeline's): the bar holds them while nobody works.
   const returns = returnsHere(useFollowUps(org.id, channelId).data, threadId);
-  const all = useStreams((s) => runsInChannel(s, channelId).filter((r) => visible?.current(r) ?? true), sameRuns);
+  const all = useStreams(
+    (s) => runsInChannel(s, channelId).filter((r) => visible?.current(r) ?? true),
+    sameActivityRuns,
+  );
   const runs = all.filter((r) => r.status !== "failed");
   const typing = useLive((s) => s.typing[channelId]);
   // Ticks while someone is on it (a question out counts: seen on the last render).
@@ -5326,6 +5366,12 @@ const TimelineRow = memo(function TimelineRow({
   // At work: its words show whole once posted. Meanwhile its face and what it has to show (its browser card, a quiet
   // run's notice), no name or time; the bar above the composer says what it does, for how long, and stops it.
   const waiting = Boolean(live && waitsForWords(live));
+  const liveDraft = live && waiting ? live.draft : undefined;
+  const deferredDraft = useDeferredValue(liveDraft);
+  const shownDraftText =
+    deferredDraft && deferredDraft.key === liveDraft?.key && deferredDraft.text.trim()
+      ? deferredDraft.text
+      : (liveDraft?.text ?? "");
   // A sent message that waits for the connection: not "Não enviada", it goes out on its own.
   const queued = useWaiting(m.local === "failed" ? m.clientId : undefined);
   const local = m.local === "failed" && queued ? "pending" : m.local;
@@ -5763,6 +5809,7 @@ const TimelineRow = memo(function TimelineRow({
                   agentId={m.author.id}
                   name={name}
                   state={live ? agentStateOfRun(live) : "idle"}
+                  parado={!live || undefined}
                   reactionKey={live ? undefined : m.id}
                   presence
                 />
@@ -5872,11 +5919,11 @@ const TimelineRow = memo(function TimelineRow({
           // Its reply as it is written (docs/adr/doug-0054-rich-answers.md): its message takes this place once posted.
           <Parts resetKey={m}>
             <MessageText key="body">
-              <ClippedBody whole={answerRefs(live.draft.text).length > 0}>
+              <ClippedBody whole={answerRefs(shownDraftText).length > 0}>
                 {(clip) => (
                   <MessageBody
                     className={clip}
-                    body={live.draft?.text ?? ""}
+                    body={shownDraftText}
                     resolveMention={dir.mentionName}
                     mentionTone={dir.mentionTone}
                     renderMention={renderMention}
