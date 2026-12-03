@@ -2281,7 +2281,7 @@ test("steer_work wakes a work stopped on a Connect card; stopped on an approval,
   expect(await workBrief(f.db, reply)).toContain("STOPPED now, waiting on an app to be connected");
   expect(await steerWork(deps(), reply, work.id)).toMatchObject({ delivered: 1, waitingOn: null });
   const woke = await runById(run.id);
-  expect((woke?.transcript as { detachedWaits?: unknown[] }).detachedWaits).toHaveLength(1);
+  expect((woke?.transcript as { detachedWaits?: unknown[] } | null | undefined)?.detachedWaits).toHaveLength(1);
   expect(woke?.pendingMessageIds).toContain(reply.triggerMessageId);
   await finishRun(reply.id);
 
