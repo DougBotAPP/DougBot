@@ -6,6 +6,8 @@
 **/dist
 .data
 .claude
+# The Doug team's texts go in on purpose when they are there (docs/adr/doug-0063, addendum 2026-12-03).
+!.doug-texts
 coverage
 # docs/ stays out of the image, but the web app bundles the terms and privacy texts from docs/legal
 # (apps/web/src/legal/text.ts imports them with ?raw).

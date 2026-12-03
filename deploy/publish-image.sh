@@ -11,6 +11,8 @@
 # builder of its own (docker-container driver, which publishes several platforms under one tag), made on the first
 # run. Docker must already be signed in to ghcr.io with a token that writes the package.
 #
+# The Doug team's texts must be at .doug-texts/texts.json (not in git); the image carries them.
+#
 # IMAGE (ghcr.io/dougbotapp/dougbot) and PLATFORMS (linux/amd64,linux/arm64) change where and what.
 set -euo pipefail
 
@@ -27,6 +29,14 @@ esac
 cd "$(dirname "$0")/.."
 commit=$(git rev-parse HEAD)
 built_at=$(git log -1 --format=%cI)
+
+# A published image always carries the Doug team (docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03);
+# the Dockerfile then refuses a file that is broken or lacks a text.
+if [[ ! -s .doug-texts/texts.json ]]; then
+  echo "Missing $PWD/.doug-texts/texts.json: the image would go out without the Doug team, so nothing was published." >&2
+  echo "Copy texts.json from the texts' private repository there and run this again." >&2
+  exit 1
+fi
 
 if ! docker buildx inspect "$BUILDER" >/dev/null 2>&1; then
   docker buildx create --name "$BUILDER" --driver docker-container >/dev/null

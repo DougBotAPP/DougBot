@@ -16,6 +16,10 @@ RUN bun install --frozen-lockfile \
 # DougBot: the setup the installer runs, served at /install/setup.js so it matches this image
 # (docs/adr/doug-0044-dougbot-official-repo.md).
 RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js
+# The Doug team's texts, when the build context has them (`.doug-texts/texts.json`, never in git:
+# docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03): taken out of the code tree into /doug-texts.
+# An unreadable or incomplete file fails the build; without one the image carries none.
+RUN bun packages/engine/scripts/doug-team-image.ts .doug-texts /doug-texts
 # The packages again, for the platform the image runs on (amd64 → x64, arm64 → arm64). No install scripts: they
 # would run this machine's binaries against the other platform's, and nothing the server runs needs one.
 ARG TARGETARCH
@@ -76,6 +80,8 @@ COPY --from=firecrawl-local /usr/local/cargo/bin/firecrawl-local /usr/local/bin/
 RUN printf '#!/bin/sh\nexec /usr/bin/chromium --no-sandbox "$@"\n' > /usr/local/bin/firecrawl-chromium \
  && chmod 755 /usr/local/bin/firecrawl-chromium
 ENV FIRECRAWL_CHROME_PATH=/usr/local/bin/firecrawl-chromium
+# The Doug team's texts, outside /app and the web app: the server reads them at boot, no route serves them.
+COPY --from=build /doug-texts/ /usr/local/share/dougbot/
 # A named volume mounted on an empty image directory takes its owner: FILES_DIR in docker-compose.yml.
 RUN install -d -o bun -g bun /data/files
 COPY --from=build /app /app

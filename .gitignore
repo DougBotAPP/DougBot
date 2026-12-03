@@ -31,3 +31,6 @@ apps/server/.demo-seed/
 
 # What a new version brings, written before the image is built (apps/web/vite-release-notes.ts).
 release-log.txt
+
+# The Doug team's texts for an image's build, from their private repository (docs/adr/doug-0063, addendum 2026-12-03).
+.doug-texts/

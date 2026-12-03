@@ -37,7 +37,7 @@ esac
 `;
 
 let runs = 0;
-function machine(opts: { builder?: boolean; platforms: string; published?: string[] }) {
+function machine(opts: { builder?: boolean; platforms: string; published?: string[]; texts?: boolean }) {
   runs += 1;
   const repo = join(dir, `repo-${runs}`);
   const state = join(dir, `state-${runs}`);
@@ -51,6 +51,10 @@ function machine(opts: { builder?: boolean; platforms: string; published?: strin
   git(repo, "commit", "--quiet", "-m", "first");
   const commit = git(repo, "rev-parse", "HEAD");
   const builtAt = git(repo, "log", "-1", "--format=%cI");
+  if (opts.texts !== false) {
+    mkdirSync(join(repo, ".doug-texts"));
+    writeFileSync(join(repo, ".doug-texts/texts.json"), "{}");
+  }
   writeFileSync(join(bin, "docker"), stubDocker);
   chmodSync(join(bin, "docker"), 0o755);
   writeFileSync(join(state, "calls"), "");
@@ -124,6 +128,14 @@ describe("deploy/publish-image.sh", () => {
     expect(out).toContain("dry run: nothing pushed");
     expect(calls.find((c) => c.startsWith("docker buildx build"))).toContain("--output type=image,push=false .");
     expect(calls.some((c) => c.includes("imagetools"))).toBe(false);
+  });
+
+  test("without the Doug team's texts nothing is built or published, and it says where to put them", () => {
+    const at = machine({ builder: true, platforms: amd64WithArm, texts: false });
+    const { code, out, calls } = at.publish();
+    expect(code).toBe(1);
+    expect(out).toContain(".doug-texts/texts.json: the image would go out without the Doug team");
+    expect(calls).toEqual([]);
   });
 
   test("anything else is refused", () => {
