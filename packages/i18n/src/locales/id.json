@@ -798,6 +798,13 @@
         "join": "Daftar tunggu",
         "signIn": "Masuk"
       },
+      "self": {
+        "title": "Lebih suka server sendiri?",
+        "lead": "Gratis. Di server Linux, tempel ini di terminal:",
+        "guide": "Panduan pemasangan",
+        "apps": "Unduh aplikasi",
+        "jump": "Jalankan di servermu sendiri"
+      },
       "hero": {
         "eyebrow": "Daftar tunggu dibuka",
         "title": "Tangan kananmu, dengan satu tim AI lengkap.",
@@ -1040,8 +1047,8 @@
         "confirmedLead": "Tempatmu sudah disimpan. Undangannya datang ke email kamu."
       },
       "foot": {
-        "credits": "Menyertakan kode sumber terbuka dari:",
-        "line": "Tangan kananmu, dengan tim AI."
+        "line": "Tangan kananmu, dengan tim AI.",
+        "credits": "Menyertakan kode sumber terbuka dari:"
       }
     },
     "interests": {
@@ -2039,6 +2046,40 @@
     "all": "Lihat semua",
     "closes": "menutup"
   },
+  "safety": {
+    "report": "Laporkan",
+    "reportTitle": "Laporkan pesan ini",
+    "reportIntro": "Beri tahu kami apa masalahnya. Orang yang mengelola ruang kerja ini dan penyedia hostingnya akan memeriksanya.",
+    "reasonLabel": "Mengapa kamu melaporkannya?",
+    "reasons": {
+      "spam": "Spam atau penipuan",
+      "harassment": "Pelecehan atau ujaran kebencian",
+      "sexual": "Konten seksual",
+      "violence": "Kekerasan atau menyakiti diri sendiri",
+      "illegal": "Sesuatu yang ilegal",
+      "harmfulAi": "Balasan AI yang berbahaya, salah, atau tidak aman",
+      "other": "Alasan lain"
+    },
+    "noteLabel": "Ada yang ingin ditambahkan? (opsional)",
+    "notePlaceholder": "Beberapa kata sudah membantu kami memahami.",
+    "send": "Kirim laporan",
+    "sent": "Laporan terkirim. Terima kasih.",
+    "alreadySent": "Kamu sudah pernah melaporkan pesan ini.",
+    "blockSelf": "Kamu tidak bisa memblokir dirimu sendiri.",
+    "ownMessage": "Kamu tidak bisa melaporkan pesanmu sendiri.",
+    "block": "Blokir",
+    "unblock": "Buka blokir",
+    "blockedToast": "{{name}} diblokir.",
+    "unblockedToast": "Blokir {{name}} dibuka.",
+    "blockHelp": "Orang yang diblokir tidak bisa mengirimimu pesan, dan kamu tidak menerima kabar apa pun dari mereka. Pesan mereka di kanal tetap terlipat untukmu.",
+    "blockedTitle": "Orang yang diblokir",
+    "blockedHelp": "Mereka tidak bisa memulai atau melanjutkan percakapan langsung denganmu, dan kamu tidak mendapat notifikasi dari mereka.",
+    "blockedEmpty": "Kamu belum memblokir siapa pun.",
+    "blockedMessage": "Pesan dari seseorang yang kamu blokir",
+    "show": "Tampilkan",
+    "hide": "Sembunyikan",
+    "blockedDm": "Kamu tidak bisa mengirim pesan ke orang ini."
+  },
   "contextMenu": {
     "label": "Tindakan",
     "react": "Beri reaksi",
@@ -2106,7 +2147,13 @@
       "confirmLong": "Klik Tetap Buka lagi lalu konfirmasi dengan Touch ID atau kata sandi Mac-mu.",
       "done": "Beres: mulai sekarang aplikasinya langsung terbuka.",
       "stuckTitle": "Tombolnya tetap tidak ada, atau Mac-mu bilang aplikasinya rusak?",
-      "stuckText": "Tempel ini di Terminal lalu buka aplikasinya lagi:"
+      "stuckText": "Tempel ini di Terminal lalu buka aplikasinya lagi:",
+      "oldTitle": "macOS 11 atau 12: versi {{version}}",
+      "oldText": "Versi terbaru membutuhkan macOS 13 atau lebih baru. Ini versi terakhir yang bisa dibuka di macOS 11 dan 12.",
+      "oldDownload": "Unduh {{version}}",
+      "whyChecked": "<b>Ditandatangani dan diperiksa oleh Apple.</b> Pertama kali, Mac-mu mengajukan pertanyaan biasa untuk unduhan:",
+      "open": "Buka DougBot lalu klik Buka.",
+      "openLong": "Buka DougBot dari Aplikasi. Saat Mac-mu memberi tahu bahwa ini diunduh dari internet, klik Buka."
     },
     "windows": {
       "why": "<b>Aplikasinya masih beta.</b> Jadi pada kali pertama, Windows meminta konfirmasi:",
@@ -2144,8 +2191,9 @@
       "whyTitle": "Kenapa komputerku meminta konfirmasi?",
       "whyText": "DougBot masih beta: versi Mac belum dinotarisasi oleh Apple, dan penginstal Windows belum membawa sertifikat Microsoft. Tanpa keduanya, komputermu bertanya sekali sebelum membuka aplikasi yang diunduh dari internet. Setelah itu, aplikasinya langsung terbuka dan memperbarui dirinya sendiri. Sebelum beta berakhir, langkah ini akan hilang.",
       "openSource": "Sumber terbuka",
-      "onlyHere": "Hanya diterbitkan di sini dan di rilis proyek",
-      "signedUpdates": "Pembaruan bertanda tangan"
+      "onlyHere": "Hanya diterbitkan di sini",
+      "signedUpdates": "Pembaruan bertanda tangan",
+      "whyTextChecked": "Aplikasi Mac ditandatangani dan dinotarisasi oleh Apple: Mac-mu hanya meminta konfirmasi untuk membuka unduhan. DougBot masih beta dan penginstal Windows belum punya sertifikat Microsoft, jadi Windows meminta konfirmasi sekali. Setelah itu aplikasi langsung terbuka dan memperbarui dirinya sendiri."
     },
     "scene": {
       "finder": "Finder",
@@ -2191,7 +2239,11 @@
       "runAnyway": "Tetap jalankan",
       "activities": "Aktivitas",
       "readingLists": "Membaca daftar paket... Selesai",
-      "settingUp": "Menyiapkan dougbot ({{version}}) ..."
+      "settingUp": "Menyiapkan dougbot ({{version}}) ...",
+      "openTitle": "Buka “{{app}}”?",
+      "openText": "Diunduh dari internet. Apple memeriksanya dari perangkat lunak berbahaya dan tidak menemukannya.",
+      "open": "Buka",
+      "cancel": "Batalkan"
     }
   },
   "appIcon": {
@@ -2389,6 +2441,13 @@
     "kept": "Pengaturan Anda tetap di .env, tidak ada yang hilang.",
     "news": "Yang baru",
     "guide": "Panduan lengkap"
+  },
+  "macAppOutdated": {
+    "label": "Aplikasi DougBot baru",
+    "title": "Ada aplikasi DougBot baru untuk Mac Anda: {{version}}.",
+    "sub": "Aplikasi ini membutuhkan macOS 13 atau lebih baru. Yang ini tetap berfungsi di Mac Anda seperti sekarang.",
+    "download": "Lihat unduhan",
+    "hide": "Sembunyikan dulu"
   },
   "aiLimit": {
     "region": "Akun AI yang mencapai batas",
@@ -2642,7 +2701,10 @@
     "dropHere": "Seret agen ke sini",
     "moved": "{{name}} pindah ke {{group}}",
     "movedOut": "{{name}} keluar dari {{group}}",
-    "undo": "Urungkan"
+    "undo": "Urungkan",
+    "instructionsLabel": "Instruksi tetap untuk departemen ini",
+    "instructionsPlaceholder": "Aturan opsional yang diikuti semua agen di departemen ini.",
+    "instructionsEmpty": "Belum ada instruksi tetap untuk departemen ini."
   },
   "sidebarAgents": {
     "options": "Opsi agen",
@@ -2717,7 +2779,7 @@
     "private": "Siapa pun yang memindai kode ini akan masuk sebagai kamu.",
     "failed": "Kode tidak bisa dibuat.",
     "localOnly": "Server ini hanya terbuka di komputer tempat ia berjalan, jadi ponselmu tidak bisa menjangkaunya.",
-    "localOnlyHow": "Di aplikasi DougBot pada komputer itu, nyalakan Akses dari ponselmu dan rekan tim di Preferensi › Server. Lalu kembali ke sini.",
+    "localOnlyHow": "Dipasang di server? Jalankan lagi penginstal dan pilih Tailscale atau domain. Berjalan di dalam aplikasi DougBot? Aktifkan akses dari ponsel dan tim di Preferensi › Server. Lalu kembali ke sini.",
     "localOnlyHere": "Nyalakan Akses dari ponselmu dan rekan tim. Lalu kembali ke sini."
   },
   "team": {
@@ -2961,7 +3023,20 @@
       "drop": "Hapus halaman",
       "reading": "Membaca halaman…",
       "failed": "Tidak bisa dibaca. Izinkan di bilah di atas.",
-      "line": "Dikirim dengan halaman {{title}} ({{host}})"
+      "line": "Dikirim dengan halaman {{title}} ({{host}})",
+      "annotate": "Beri anotasi elemen",
+      "annotatingTitle": "Mode anotasi visual",
+      "annotating": "Memberi anotasi halaman ({{count}}/{{max}})",
+      "finishAnnotate": "Selesai",
+      "cancelAnnotate": "Batal",
+      "clickToPin": "Klik elemen di halaman untuk menandainya (Esc untuk keluar).",
+      "annotationsList": "Elemen yang diberi anotasi",
+      "annotationsCount_other": "{{count}} anotasi",
+      "notePlaceholder": "Apa yang perlu diubah di sini?",
+      "pinNoteLabel": "Catatan untuk penanda #{{index}}",
+      "removePin": "Hapus penanda #{{index}}",
+      "previewAlt": "Pratinjau tangkapan layar beranotasi",
+      "limitReached": "Maksimal 10 anotasi per pesan."
     },
     "jumpMissing": "Pesan itu tidak bisa dijangkau di sini. Mungkin sudah dihapus atau terlalu jauh ke belakang.",
     "emoji": "Emoji",
@@ -3996,6 +4071,23 @@
     "purchaseLimitExample": "Mis. 200",
     "purchaseLimitOff": "Setiap pembelian meminta izin"
   },
+  "commonInstructions": {
+    "title": "Instruksi umum (semua agen)",
+    "shortTitle": "Instruksi umum",
+    "help": "Aturan tetap yang dibaca setiap agen sebelum instruksinya sendiri. Gunakan untuk kebijakan perusahaan, gaya bahasa, dan aturan yang tidak ingin kamu ulangi di tiap agen.",
+    "placeholder": "Mis.: Selalu balas dengan ringkas, cantumkan sumber, dan konfirmasi sebelum mengirim apa pun ke luar.",
+    "empty": "Belum ada instruksi umum.",
+    "saved": "Instruksi umum disimpan",
+    "saveFailed": "Tidak bisa menyimpan instruksi umum. Coba lagi.",
+    "edit": "Ubah",
+    "inheritedTitle": "Diwarisi oleh semua agen",
+    "groupTitle": "Diwarisi dari {{name}}",
+    "skipLabel": "Abaikan instruksi umum untuk agen ini",
+    "skipHint": "Saat aktif, agen ini melewati aturan ruang kerja di atas dan hanya mengikuti instruksinya sendiri (serta instruksi departemennya, jika ada).",
+    "stateOn": "Aktif",
+    "stateOff": "Diabaikan",
+    "readOnly": "Hanya yang mengatur ruang kerja atau mengelola agen yang bisa mengubah instruksi umum."
+  },
   "memoryReview": {
     "title": "Tinjauan memori",
     "help": "Satu peninjau latar belakang memperbarui memori dan keterampilan yang dapat dipakai ulang setiap agen setelah beberapa giliran atau jeda, tanpa mengubah yang ditulis orang.",
@@ -4078,7 +4170,27 @@
     "failed": "Patroli tidak bisa diubah",
     "model": "Siapa yang berpikir saat patroli",
     "modelHelp": "Patroli bisa bekerja dengan model yang lebih murah dari model agen, memakai kunci workspace. Melihat apa yang berubah dan memutuskan perlu bertindak atau tidak tidak memakai keduanya: model yang dipilih di sini hanya dipakai saat patroli bekerja.",
-    "modelAgent": "AI milik agen sendiri"
+    "modelAgent": "AI milik agen sendiri",
+    "level": "Tingkat proaktivitas",
+    "levelHelp": "Mengatur seberapa siap agen bertindak dan mengusulkan langkah berikutnya sendiri saat menemukan perubahan. Tindakan keluar dan pengiriman tetap meminta persetujuanmu.",
+    "levels": {
+      "off": "Mati",
+      "conservative": "Konservatif (hanya yang mendesak)",
+      "active": "Aktif (mengantisipasi dan mengusulkan)",
+      "autonomous": "Otonom (menyiapkan dan melancarkan)"
+    },
+    "sources": "Yang dipantau",
+    "sourcesHelp": "Pilih area operasional mana yang dipantau spesialis ini. Jika tidak ada yang dipilih, ia memantau semua yang bisa dilihatnya.",
+    "sourcesAll": "Semua yang bisa dilihat agen",
+    "sectors": {
+      "kanban": "Papan",
+      "tasks": "Tugas",
+      "whatsapp": "WhatsApp",
+      "calendar": "Kalender",
+      "portal": "Manajemen",
+      "mail": "Surel",
+      "channels": "Percakapan"
+    }
   },
   "brakes": {
     "title": "Pekerjaan yang tidak diminta siapa pun",
@@ -4421,7 +4533,8 @@
       "schedule": "jadwal",
       "active": "status",
       "access": "apa yang boleh dilakukannya sendiri",
-      "report": "kapan memposting"
+      "report": "kapan memposting",
+      "brain": "AI-nya"
     },
     "someFields": "beberapa kolom",
     "someone": "seseorang",
@@ -5716,6 +5829,7 @@
       "dm": "<b>{{name}}</b> mengirimimu pesan",
       "question": "<b>{{name}}</b> mengajukan pertanyaan",
       "issueAssigned": "<b>{{name}}</b> memberimu tugas",
+      "kanbanAssigned": "<b>{{name}}</b> menugaskanmu ke sebuah kartu",
       "issueComment_other": "<b>{{names}}</b> berkomentar di tugas yang kamu ikuti",
       "issueStatus": "<b>{{name}}</b> memindahkan tugas yang kamu ikuti",
       "issueDone": "<b>{{name}}</b> menyelesaikan tugas yang kamu ikuti",
@@ -6728,7 +6842,8 @@
       "brain": "Siapa yang berpikir",
       "repos": "Repositori GitHub",
       "group": "Departemen",
-      "handle": "Sebutan"
+      "handle": "Sebutan",
+      "skipCommonInstructions": "Instruksi umum"
     },
     "lines": {
       "added_other": "{{count}} baris baru",
@@ -7081,7 +7196,12 @@
     "remove": "Hapus",
     "removed": "Dihapus dari memori tim",
     "make": "Jadikan milik tim",
-    "made": "Sekarang semua agen menyimpannya"
+    "made": "Sekarang semua agen menyimpannya",
+    "addRule": "+ Tambah aturan tim",
+    "addLabel": "Aturan tim baru",
+    "addPlaceholder": "Mis.: Selalu panggil klien dengan nama depannya.",
+    "added": "Ditambahkan ke memori tim",
+    "addAction": "Tambah aturan"
   },
   "memory": {
     "fromRefusal": "Jangan usulkan lagi: {{text}}",
@@ -9078,6 +9198,11 @@
     "title": "Papan",
     "subtitle": "Jadwal dan papan tindakan tim",
     "new": "Papan baru",
+    "tabs": {
+      "boards": "Papan",
+      "contacts": "Kontak",
+      "companies": "Perusahaan"
+    },
     "empty": {
       "title": "Belum ada papan",
       "text": "Buat jadwal, papan tindakan, atau kalender konten, dengan daftar kartu yang bisa diedit semua orang."
@@ -9085,7 +9210,9 @@
     "meta": {
       "cards_other": "{{count}} kartu",
       "done_other": "{{count}} selesai",
-      "updated": "diubah {{when}}"
+      "updated": "diubah {{when}}",
+      "crmBadge": "Alur CRM",
+      "privateBadge": "Privat"
     },
     "newBoard": {
       "title": "Papan baru",
@@ -9095,6 +9222,92 @@
       "create": "Buat papan"
     },
     "templates": {
+      "sales_crm": {
+        "name": "Alur penjualan (CRM)",
+        "about": "Alur lengkap dari prospek hingga kesepakatan ditutup",
+        "lists": {
+          "lead": "Prospek",
+          "qualification": "Kualifikasi",
+          "proposal": "Penawaran",
+          "negotiation": "Negosiasi",
+          "won": "Menang",
+          "lost": "Kalah"
+        },
+        "labels": {
+          "inbound": "Masuk",
+          "outbound": "Penjangkauan",
+          "urgent": "Mendesak"
+        },
+        "fields": {
+          "value": "Nilai",
+          "source": "Sumber",
+          "next_step": "Langkah berikutnya",
+          "temperature": "Suhu"
+        },
+        "options": {
+          "whatsapp": "Lewat WhatsApp",
+          "referral": "Referensi",
+          "website": "Situs web",
+          "outbound": "Penjangkauan aktif",
+          "hot": "Panas",
+          "warm": "Hangat",
+          "cold": "Dingin"
+        }
+      },
+      "onboarding": {
+        "name": "Orientasi pelanggan",
+        "about": "Pantau rapat awal, implementasi, dan peluncuran",
+        "lists": {
+          "new_client": "Pelanggan baru",
+          "kickoff": "Rapat awal",
+          "implementation": "Implementasi",
+          "go_live": "Peluncuran",
+          "paused": "Dijeda"
+        },
+        "labels": {
+          "vip": "Prioritas",
+          "blocked": "Terhambat"
+        },
+        "fields": {
+          "plan": "Paket",
+          "mrr": "Pendapatan bulanan",
+          "target_date": "Tanggal target"
+        },
+        "options": {
+          "starter": "Pemula",
+          "pro": "Profesional",
+          "enterprise": "Korporat"
+        }
+      },
+      "support": {
+        "name": "Dukungan pelanggan",
+        "about": "Triase, pemeriksaan, menunggu pelanggan, dan penyelesaian",
+        "lists": {
+          "triage": "Triase",
+          "in_progress": "Sedang ditangani",
+          "waiting_customer": "Menunggu pelanggan",
+          "resolved": "Selesai ditangani",
+          "closed": "Ditutup"
+        },
+        "labels": {
+          "bug": "Kendala",
+          "question": "Pertanyaan",
+          "request": "Permintaan"
+        },
+        "fields": {
+          "priority": "Prioritas",
+          "channel": "Saluran",
+          "sla": "Batas waktu balasan"
+        },
+        "options": {
+          "low": "Rendah",
+          "medium": "Sedang",
+          "high": "Tinggi",
+          "whatsapp": "Lewat WhatsApp",
+          "email": "Surel",
+          "app": "Aplikasi"
+        }
+      },
       "schedule": {
         "name": "Jadwal strategis",
         "about": "Satu daftar untuk setiap minggu dalam bulan",
@@ -9155,7 +9368,25 @@
       "deleteText": "“{{name}}” dan semua kartunya hilang untuk semua orang.",
       "views": "Lihat sebagai",
       "viewBoard": "Papan",
+      "viewTable": "Tabel",
       "viewCalendar": "Kalender",
+      "fields": "Kolom kartu",
+      "privacy": "Siapa yang melihat papan ini",
+      "exportCsv": "Ekspor CSV",
+      "importCsv": "Impor CSV",
+      "showArchived": "Tampilkan yang diarsipkan",
+      "searchPlaceholder": "Cari kartu…",
+      "filterAllLists": "Semua daftar",
+      "filterAllLabels": "Semua label",
+      "filterAllMembers": "Semua penanggung jawab",
+      "filterStaleOnly": "Hanya yang macet",
+      "sortByPosition": "Urutan papan",
+      "sortByUpdated": "Baru diperbarui",
+      "sortByDue": "Tenggat terdekat",
+      "sortByTitle": "Urutan abjad",
+      "sortByField": "Urutkan menurut {{name}}",
+      "clearFilters": "Hapus filter",
+      "noResults": "Tidak ada kartu yang cocok dengan filtermu.",
       "notFound": "Papan ini sudah tidak ada. Mungkin seseorang sudah menghapusnya."
     },
     "list": {
@@ -9164,6 +9395,16 @@
       "name": "Nama daftar",
       "actions": "Opsi daftar {{name}}",
       "rename": "Ganti nama",
+      "settings": "Pengaturan tahap",
+      "stageKind": "Jenis tahap",
+      "stageNone": "Daftar standar",
+      "stageOpen": "Terbuka",
+      "stageWon": "Menang atau selesai",
+      "stageLost": "Kalah atau dibatalkan",
+      "wipLimit": "Batas kartu aktif",
+      "wipExceeded": "Melebihi batas ({{count}}/{{limit}})",
+      "staleAfterHours": "Tandai macet setelah (jam)",
+      "staleCount_other": "{{count}} macet",
       "moveLeft": "Geser ke kiri",
       "moveRight": "Geser ke kanan",
       "delete": "Hapus daftar",
@@ -9214,7 +9455,83 @@
       "comment": "Kirim komentar",
       "noComments": "Belum ada komentar.",
       "deleteComment": "Hapus komentar",
-      "someone": "Seseorang"
+      "someone": "Seseorang",
+      "customFields": "Kolom khusus",
+      "contact": "Kontak tertaut",
+      "noContact": "Tanpa kontak",
+      "company": "Perusahaan tertaut",
+      "noCompany": "Tanpa perusahaan",
+      "links": "Tautan dan referensi",
+      "addLink": "Tambah tautan",
+      "linkUrlPlaceholder": "https://tautan-kamu…",
+      "activity": "Aktivitas kartu",
+      "noActivity": "Belum ada aktivitas yang tercatat.",
+      "archive": "Arsipkan kartu",
+      "restore": "Pulihkan kartu",
+      "archivedBadge": "Diarsipkan",
+      "staleBadge": "Macet"
+    },
+    "fieldsEditor": {
+      "title": "Kolom kartu",
+      "subtitle": "Tentukan kolom berjenis khusus untuk melacak nilai, sumber, tanggal, dan penanggung jawab.",
+      "empty": "Belum ada kolom khusus.",
+      "add": "Kolom baru",
+      "name": "Nama kolom",
+      "type": "Jenis",
+      "currency": "Mata uang",
+      "showOnCard": "Tampilkan di kartu",
+      "optionsPlaceholder": "Opsi dipisahkan koma",
+      "save": "Simpan kolom",
+      "types": {
+        "currency": "Mata uang",
+        "number": "Angka",
+        "text": "Teks",
+        "select": "Pilihan tunggal",
+        "multi_select": "Pilihan ganda",
+        "date": "Tanggal",
+        "datetime": "Tanggal dan waktu",
+        "email": "Alamat email",
+        "phone": "Telepon",
+        "url": "Tautan web",
+        "checkbox": "Kotak centang",
+        "person": "Anggota tim",
+        "contact": "Kontak CRM"
+      }
+    },
+    "access": {
+      "title": "Siapa yang melihat papan ini",
+      "subtitle": "Atur apakah semua orang di ruang kerja atau hanya orang dan peran tertentu yang bisa mengaksesnya.",
+      "everyone": "Semua orang di ruang kerja",
+      "everyoneAbout": "Setiap anggota di ruang kerja bisa melihat dan mengubah papan ini.",
+      "people": "Orang dan peran tertentu",
+      "peopleAbout": "Hanya orang dan peran yang kamu pilih di bawah yang bisa mengakses papan ini.",
+      "owner": "Hanya aku",
+      "ownerAbout": "Tidak ada orang lain yang bisa melihat papan ini.",
+      "save": "Simpan akses"
+    },
+    "csv": {
+      "importTitle": "Impor kartu dari CSV",
+      "importContactsTitle": "Impor kontak dari CSV",
+      "pasteOrPick": "Unggah file yang dipisahkan koma atau tempel isinya di bawah.",
+      "pickFile": "Pilih file",
+      "targetList": "Tahap tujuan bawaan",
+      "dedupeMode": "Saat ada data ganda",
+      "dedupeMerge": "Gabungkan ke yang ada",
+      "dedupeSkip": "Lewati yang ganda",
+      "importAction": "Impor sekarang",
+      "resultSummary": "{{created}} dibuat, {{errors}} bermasalah.",
+      "contactsResultSummary": "{{created}} dibuat, {{merged}} digabungkan, {{skipped}} dilewati."
+    },
+    "activityKind": {
+      "created": "membuat kartu",
+      "moved": "memindahkan tahap",
+      "updated": "memperbarui detail",
+      "values_changed": "memperbarui kolom",
+      "archived": "mengarsipkan kartu",
+      "restored": "memulihkan kartu",
+      "commented": "berkomentar",
+      "linked": "menautkan data",
+      "unlinked": "menghapus tautan"
     },
     "labels": {
       "title": "Label",
@@ -9248,9 +9565,75 @@
       "canceled": "{{title}} kembali ke tempatnya."
     }
   },
+  "crm": {
+    "contactsTitle": "Kontak",
+    "companiesTitle": "Perusahaan",
+    "newContact": "Kontak baru",
+    "newCompany": "Perusahaan baru",
+    "searchContacts": "Cari berdasarkan nama, email, telepon, atau sumber…",
+    "searchCompanies": "Cari perusahaan berdasarkan nama, domain, atau segmen…",
+    "emptyContacts": "Belum ada kontak.",
+    "emptyCompanies": "Belum ada perusahaan.",
+    "fields": {
+      "name": "Nama",
+      "email": "Alamat email",
+      "phone": "Telepon",
+      "whatsappJid": "ID WhatsApp",
+      "role": "Jabatan",
+      "source": "Sumber",
+      "tags": "Tag",
+      "company": "Perusahaan",
+      "domain": "Nama domain",
+      "segment": "Segmen",
+      "notes": "Catatan",
+      "owner": "Penanggung jawab"
+    },
+    "cardsCount_other": "{{count}} kartu",
+    "contactsCount_other": "{{count}} kontak",
+    "duplicateFound": "Kontak dengan data yang sama sudah ada.",
+    "mergeInto": "Gabungkan ke kontak lain",
+    "mergeConfirm": "Konfirmasi penggabungan {{source}} ke {{target}}",
+    "mergeHint": "Kartu papan dan percakapan WhatsApp yang tertaut akan pindah ke kontak yang dipilih.",
+    "timeline": "Linimasa",
+    "noTimeline": "Belum ada aktivitas terlihat yang tercatat.",
+    "linkedCards": "Kartu tertaut",
+    "linkedChats": "Percakapan WhatsApp",
+    "deleteContact": "Hapus kontak",
+    "deleteCompany": "Hapus perusahaan",
+    "edit": "Ubah",
+    "confirm": "Konfirmasi",
+    "whatsappPanel": {
+      "title": "CRM kontak",
+      "unlinked": "Percakapan belum ditautkan ke kontak.",
+      "suggested": "Saran yang cocok",
+      "link": "Tautkan",
+      "unlink": "Lepas tautan",
+      "createFromChat": "Buat kontak dari percakapan",
+      "createDeal": "Buat kartu di papan",
+      "pickBoard": "Papan",
+      "pickList": "Tahap",
+      "dealTitlePlaceholder": "Judul peluang atau kartu",
+      "openCard": "Buka kartu"
+    }
+  },
   "routines": {
     "filters": "Saring rutinitas",
     "agentFilter": "Agen",
+    "ai": {
+      "label": "AI rutinitas",
+      "agent": "Gunakan AI milik agen",
+      "own": "Pilih AI untuk rutinitas ini",
+      "ownChip": "AI sendiri · {{model}}",
+      "agentHint": "Berjalan dengan AI yang diatur pada {{agent}}.",
+      "ownHint": "Hanya menjalankan rutinitas ini dengan {{model}}, tanpa mengubah AI utama {{agent}}.",
+      "saved": "Rutinitas ini sekarang berjalan dengan {{model}}.",
+      "restored": "Rutinitas ini kembali menggunakan AI milik {{agent}}.",
+      "model": "Model AI",
+      "effort": "Upaya",
+      "account": "Akun",
+      "kind": "Yang berpikir",
+      "auto": "Otomatis"
+    },
     "resume": "Lanjutkan",
     "pause": "Jeda",
     "edit": "Ubah",
@@ -9697,6 +10080,46 @@
         "name": "Rangkuman minggu ini",
         "text": "Jumat pukul 5 sore: keputusan dan hal yang masih terbuka.",
         "prompt": "Ringkas minggu ini: keputusan, tugas yang selesai, dan apa yang masih terbuka."
+      },
+      "meetingBrief": {
+        "name": "Ringkasan sebelum rapat",
+        "text": "Saat rapat hampir dimulai, menyiapkan konteksnya.",
+        "prompt": "Periksa rapat yang segera dimulai, siapa yang hadir, dan apa yang masih terbuka dengan orang-orang tersebut di tugas, papan, atau percakapan. Sampaikan ringkasan singkat berisi 3 poin untuk dibahas."
+      },
+      "meetingFollowUp": {
+        "name": "Langkah berikutnya setelah rapat",
+        "text": "Saat rapat selesai, merapikan tugas tindak lanjut dan hal yang masih terbuka.",
+        "prompt": "Rapat sudah selesai. Tinjau catatan atau percakapan yang terkait dengannya dan usulkan tugas tindak lanjut beserta penanggung jawab dan tenggatnya."
+      },
+      "kanbanStale": {
+        "name": "Tangani kartu papan yang macet",
+        "text": "Saat sebuah kartu tertahan di kolom melewati batasnya, mengusulkan tindakan.",
+        "prompt": "Baca kartu papan yang macet, periksa komentar atau perpindahan terakhir, lalu usulkan langkah berikutnya untuk melancarkannya atau menindaklanjuti penanggung jawabnya."
+      },
+      "kanbanDueSoon": {
+        "name": "Siapkan kartu papan yang segera jatuh tempo",
+        "text": "Saat kartu jatuh tempo dalam 48 jam, mengantisipasi yang masih tersisa.",
+        "prompt": "Periksa kartu papan yang segera jatuh tempo. Lihat apa yang masih kurang untuk menyelesaikannya tepat waktu dan siapkan draf atau usulan tindakan."
+      },
+      "whatsappUnanswered": {
+        "name": "Buat draf balasan WhatsApp yang belum terjawab",
+        "text": "Saat pelanggan menunggu balasan di WhatsApp, menyiapkan draf.",
+        "prompt": "Baca percakapan WhatsApp yang menunggu balasan. Siapkan draf yang jelas dan ramah di `proposals` (`draft_message`) untuk disetujui dengan 1 klik, tanpa mengirim sendiri."
+      },
+      "whatsappHandoff": {
+        "name": "Ringkasan saat WhatsApp membutuhkan orang",
+        "text": "Saat percakapan WhatsApp meminta berbicara dengan orang, merangkum kasusnya.",
+        "prompt": "Baca percakapan WhatsApp yang meminta ditangani orang. Rangkum kebutuhan pelanggan, riwayat terbarunya, dan siapkan saran balasan untuk disetujui."
+      },
+      "portalAdjust": {
+        "name": "Siapkan revisi yang diminta di portal",
+        "text": "Saat klien meminta revisi pada postingan di portal, menyiapkan perbaikannya.",
+        "prompt": "Baca permintaan revisi yang ditinggalkan klien di portal persetujuan. Siapkan takarir atau naskah yang sudah direvisi dan usulkan tugas peninjauannya."
+      },
+      "taskOverdue": {
+        "name": "Tangani tugas yang terlambat",
+        "text": "Saat tugas melewati tenggat, menindaklanjuti atau mengusulkan rencana baru.",
+        "prompt": "Periksa tugas yang melewati tenggat. Lihat apa yang menghambat kemajuannya dan usulkan langkah nyata berikutnya atau penjadwalan ulang untuk penanggung jawabnya."
       }
     },
     "close": "Tutup",
@@ -9708,7 +10131,10 @@
         "pr_opened": "PR dibuka di GitHub"
       },
       "issue": {
-        "created": "Tugas dibuat di DougBot"
+        "created": "Tugas dibuat di DougBot",
+        "status_changed": "Status tugas berubah",
+        "assigned": "Tugas ditugaskan",
+        "overdue": "Tugas melewati tenggat"
       },
       "deploy": {
         "succeeded": "Deploy selesai"
@@ -9719,6 +10145,26 @@
       },
       "telegram": {
         "message": "Pesan ke bot Telegram"
+      },
+      "kanban": {
+        "card_created": "Kartu dibuat di papan",
+        "card_moved": "Kartu dipindahkan ke kolom lain di papan",
+        "card_updated": "Kartu diperbarui di papan",
+        "card_stale": "Kartu macet berjam-jam di papan",
+        "card_due_soon": "Kartu papan jatuh tempo dalam 48 jam"
+      },
+      "whatsapp": {
+        "message_received": "Pesan diterima di WhatsApp",
+        "needs_person": "Percakapan WhatsApp meminta orang",
+        "chat_unanswered": "Pelanggan menunggu balasan di WhatsApp"
+      },
+      "calendar": {
+        "event_starting_soon": "Rapat segera dimulai",
+        "event_ended": "Rapat selesai"
+      },
+      "portal": {
+        "adjust_requested": "Klien meminta revisi di portal",
+        "post_approved": "Postingan disetujui di portal"
       }
     },
     "when": {
@@ -13987,6 +14433,16 @@
     "more": "Layanan lainnya",
     "tileConnected": "{{name}}, terhubung",
     "tileSoon": "{{name}}, segera",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Baca halaman dalam Markdown, petakan URL, dan rayapi situs secara bawaan tanpa kredit.",
+      "chip": "Bawaan · Gratis",
+      "activePill": "Aktif bawaan · 0 kredit",
+      "tileAria": "{{name}}, bawaan dan gratis",
+      "detailCan": "Yang sudah aktif bawaan",
+      "detail": "Sudah aktif secara bawaan di DougBot dengan 0 kredit dan tanpa kunci API. Pembacaan Markdown bersih (`web_fetch`), pemetaan URL situs (`web_map`), perayapan dokumentasi banyak halaman (`web_crawl`), rendering JavaScript, dan pembacaan lokal PDF serta Office.",
+      "tip": "Cukup tempel tautan di obrolan atau minta Doug membaca, memetakan, atau merayapi situs. Tidak perlu instalasi."
+    },
     "otherTitle": "Layanan lain",
     "otherDetail": "Layanan apa pun yang menyediakan koneksi untuk agen, lewat alamatnya (diawali https://).",
     "otherSteps": {
@@ -14371,6 +14827,11 @@
         "2": "Menjalankan query ke data untuk menjawab",
         "3": "Tidak pernah mengubah apa pun"
       },
+      "firecrawl_local": {
+        "1": "Membaca halaman web mana pun dalam Markdown bersih, termasuk halaman JavaScript, PDF, dan file Office",
+        "2": "Memetakan semua URL situs untuk menemukan bagian yang penting",
+        "3": "Merayapi dokumentasi dan situs banyak halaman secara otomatis"
+      },
       "telegram": {
         "1": "Baca apa yang orang tulis ke bot",
         "2": "Kirim pesan dan file sebagai bot",
@@ -14396,11 +14857,6 @@
         "2": "Cari, baca, ekspor, unggah, dan edit file Google Drive",
         "3": "Baca, buat draf, atur, dan balas Gmail saat disertakan dan diaktifkan per agen",
         "ask": "Mengundang pihak luar, menghapus acara, berbagi Drive, dan mengirim email meminta persetujuan"
-      },
-      "firecrawl_local": {
-        "1": "Membaca halaman web mana pun dalam Markdown bersih, termasuk halaman JavaScript, PDF, dan file Office",
-        "2": "Memetakan semua URL situs untuk menemukan bagian yang penting",
-        "3": "Merayapi dokumentasi dan situs banyak halaman secara otomatis"
       }
     },
     "connectedList": "Terhubung",
@@ -14574,17 +15030,7 @@
       "threads": "Postingan dan balasan di akun Threads Anda.",
       "tiktok": "Profil dan video TikTok Anda, serta video yang dikirim ke draf Anda."
     },
-    "needsApp": "Server ini belum punya aplikasi {{name}}: pengelolanya mendaftarkan satu di {{name}} dan mengatur variabelnya (docs/social-apps-checklist.md).",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "Baca halaman dalam Markdown, petakan URL, dan rayapi situs secara bawaan tanpa kredit.",
-      "chip": "Bawaan · Gratis",
-      "activePill": "Aktif bawaan · 0 kredit",
-      "tileAria": "{{name}}, bawaan dan gratis",
-      "detailCan": "Yang sudah aktif bawaan",
-      "detail": "Sudah aktif secara bawaan di DougBot dengan 0 kredit dan tanpa kunci API. Pembacaan Markdown bersih (`web_fetch`), pemetaan URL situs (`web_map`), perayapan dokumentasi banyak halaman (`web_crawl`), rendering JavaScript, dan pembacaan lokal PDF serta Office.",
-      "tip": "Cukup tempel tautan di obrolan atau minta Doug membaca, memetakan, atau merayapi situs. Tidak perlu instalasi."
-    }
+    "needsApp": "Server ini belum punya aplikasi {{name}}: pengelolanya mendaftarkan satu di {{name}} dan mengatur variabelnya (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -15406,6 +15852,8 @@
       "commit_co_author": "Aktifkan atau nonaktifkan baris agen di commit",
       "web_search": "Cari di web",
       "web_fetch": "Baca halaman web",
+      "web_map": "Petakan situs · Firecrawl Local",
+      "web_crawl": "Rayapi situs · Firecrawl Local",
       "image_search": "Cari gambar",
       "place_search": "Cari tempat",
       "create_routine": "Buat rutinitas",
@@ -15489,9 +15937,7 @@
       "list_videos": "Daftar video",
       "get_creator_info": "Lihat opsi posting",
       "get_post_status": "Lihat status unggahan",
-      "upload_draft": "Kirim ke draf",
-      "web_map": "Petakan situs · Firecrawl Local",
-      "web_crawl": "Rayapi situs · Firecrawl Local"
+      "upload_draft": "Kirim ke draf"
     }
   },
   "toolReview": {
@@ -16277,6 +16723,7 @@
   "errors": {
     "tooLarge": "Ini lebih besar dari yang diterima server.",
     "tooLargeMax": "Ini lebih besar dari yang diterima server: maksimal {{max}} MB.",
+    "tooLongMax": "Terlalu panjang. Gunakan paling banyak {{max}} karakter.",
     "passwordLink": {
       "email": "Server ini mengirim email: orang itu meminta tautannya sendiri di Lupa kata sandi.",
       "serverOwner": "Orang yang memasang server ini masuk dari komputer tempat server berjalan, tanpa tautan.",
@@ -16355,6 +16802,9 @@
       "audienceEmpty": "Pilih siapa yang melihat."
     },
     "connector": {
+      "bundleDisabled": "Paket izin tersebut tidak tersedia di sini.",
+      "bundleEmpty": "Pilih setidaknya satu paket izin.",
+      "bundleUnknown": "Paket izin tersebut tidak ada untuk aplikasi ini.",
       "labelTaken": "Konektor lain sudah memakai nama ini.",
       "labelInvalid": "Nama harus terdiri dari 1 sampai 80 karakter.",
       "otherAccount": "Kamu masuk ke akun lain. Untuk menghubungkannya, pakai Tambah akun lain.",
@@ -16401,6 +16851,7 @@
       "refType": "Gunakan gambar, video, atau file audio sebagai referensi."
     },
     "phone": {
+      "noAgent": "Panggilan telepon hanya berfungsi di percakapan dengan agen.",
       "tokenInvalid": "Layanan panggilan menolak token ini.",
       "unreachable": "Tidak bisa menghubungi layanan panggilan di alamat itu.",
       "noCredits": "Suara bawaan dibayar dengan kredit, yang tidak tersedia di sini.",
@@ -16412,7 +16863,57 @@
       "numberInvalid": "Tulis nomor dengan kode negara, seperti +62 812 3456 7890.",
       "numberNeeded": "Nomormu dibutuhkan sekali, dengan kode negara."
     },
+    "calibration": {
+      "macOnly": "Untuk saat ini hanya Mac yang bisa diukur.",
+      "outdated": "Aplikasi di komputer ini sudah versi lama. Perbarui, lalu ukur lagi.",
+      "level": "Pengukuran ini belum punya batas untuk tingkat tersebut. Ukur lagi.",
+      "missing": "Ukur komputer ini terlebih dahulu.",
+      "notFound": "Pengukuran itu sudah tidak ada di sini.",
+      "nothingApplied": "Belum ada tingkat yang diterapkan di sini, jadi tidak ada yang bisa diurungkan."
+    },
+    "session": {
+      "noAgent": "Percakapan tanpa agen tidak memiliki sesi."
+    },
+    "liveRoom": {
+      "noAgents": "Percakapan ini tidak punya agen untuk ditambahkan ke panggilan.",
+      "notAgent": "Hanya agen yang bisa ditambahkan ke panggilan sebagai AI.",
+      "agentNotHere": "Agen itu tidak ada di percakapan ini."
+    },
+    "csv": {
+      "empty": "File tidak memiliki baris pertama berisi nama kolom.",
+      "headers": "Setiap kolom di baris pertama harus punya nama.",
+      "limit": "File memiliki terlalu banyak baris. Pisahkan lalu impor sebagian demi sebagian.",
+      "malformed": "File rusak: ada tanda kutip yang dibuka tetapi tidak pernah ditutup.",
+      "tooLarge": "File terlalu besar. Pisahkan lalu impor sebagian demi sebagian."
+    },
+    "crm": {
+      "company": "Perusahaan itu tidak ada di ruang kerja ini.",
+      "duplicate": "Sudah ada kontak dengan email, telepon, atau WhatsApp ini.",
+      "email": "Alamat email itu tidak valid.",
+      "limit": "Ruang kerja ini sudah mencapai batas jumlah perusahaan atau kontak.",
+      "mergeSame": "Pilih kontak lain untuk digabungkan.",
+      "name": "Nama wajib diisi.",
+      "notFound": "Perusahaan atau kontak itu sudah tidak ada di sini.",
+      "owner": "Penanggung jawabnya harus menjadi anggota ruang kerja ini.",
+      "phone": "Tulis nomor telepon dengan kode negaranya, misalnya +62 812 3456 7890.",
+      "whatsappNotFound": "Percakapan WhatsApp itu sudah tidak ada di sini."
+    },
+    "marketplace": {
+      "protectedHouse": "Agen dan skill milik tim Doug sendiri tidak bisa dipublikasikan.",
+      "personalSkill": "Ini adalah skill pribadi orang lain. Hanya mereka yang bisa memublikasikannya.",
+      "reservedAuthor": "Nama pembuat ini sudah dicadangkan. Pilih yang lain."
+    },
+    "bugReport": {
+      "inviteInvalid": "Tautan undangan ini tidak berfungsi lagi. Minta yang baru.",
+      "inviteOnly": "Laporan bug hanya lewat undangan. Minta tautan undangan.",
+      "inviteUsed": "Undangan ini sudah dipakai. Minta yang baru."
+    },
+    "browser": {
+      "hidden": "Orang lain sedang mengendalikan browser ini sekarang."
+    },
     "review": {
+      "badWidth": "Ukuran gambar itu tidak valid.",
+      "fileRemoved": "File untuk versi ini telah dihapus.",
       "noConversation": "Percakapan asal pekerjaan ini sudah diarsipkan."
     },
     "role": {
@@ -16455,6 +16956,10 @@
       "alwaysUnavailable": "Permintaan ini tidak bisa disetujui untuk seterusnya. Setujui yang ini saja."
     },
     "mail": {
+      "relayUnreachable": "Layanan konektor DougBot tidak menjawab, jadi aplikasi ini belum bisa dihubungkan. Coba lagi beberapa menit lagi.",
+      "addressMismatch": "Akun Google itu memiliki alamat yang berbeda dari kotak surat ini. Masuk dengan akun yang benar.",
+      "googleDisabled": "Menghubungkan Gmail secara langsung belum diatur di sini.",
+      "googleScopeMissing": "Hubungkan ulang Google Workspace dan izinkan akses ke Gmail terlebih dahulu.",
       "accountNotFound": "Kotak surat ini sudah tidak terhubung. Hubungkan lagi di Konektor.",
       "fromNotMailbox": "“Kirim sebagai” harus salah satu alamat kotak surat ini. Pilih yang lain.",
       "ownerOnly": "Hanya {{ownerName}} yang bisa memberi agen akses ke {{address}}: dia yang menghubungkannya.",
@@ -16550,6 +17055,7 @@
       "notYours": "Hanya orang yang dituju, pemilik agen, atau Admin yang bisa membatalkan tindak lanjut ini."
     },
     "routine": {
+      "agentArchived": "Agen rutinitas ini diarsipkan. Pilih agen lain atau pulihkan agen ini.",
       "tooFrequent": "Rutinitas berjalan paling sering setiap 15 menit. Pilih interval yang lebih panjang.",
       "tooMany": "Agen ini sudah punya 20 rutinitas aktif. Jeda atau hapus salah satunya dulu.",
       "creatorCannotPost": "Pembuat rutinitas harus ada di percakapan dan bisa memposting di sana.",
@@ -16561,7 +17067,9 @@
       "continueExtraUsedUp": "Jatah periode paket ini sudah habis dan pemakaian tambahan berbayarnya juga habis atau tidak tersedia. Agen melanjutkan setelah reset.",
       "actionsNeedApprover": "Hanya pemilik agen atau orang yang menyetujui tindakannya yang bisa membiarkan rutinitas bertindak sendiri.",
       "editorOnly": "Hanya pembuat rutinitas, pemilik agen, yang bisa mengedit agen, atau Admin yang bisa mengubahnya.",
-      "widgetFixed": "Rutinitas ini menjaga widget tetap terbaru. Ubah dari widget-nya."
+      "widgetFixed": "Rutinitas ini menjaga widget tetap terbaru. Ubah dari widget-nya.",
+      "modelUnavailable": "Model API tersebut belum memiliki kunci yang diatur di ruang kerja ini.",
+      "invalidKey": "Pilih kunci API yang valid untuk model tersebut di ruang kerja ini."
     },
     "run": {
       "notContinuable": "Jawaban ini sudah tidak bisa dilanjutkan.",
@@ -16591,6 +17099,17 @@
       "timeZone": "Pilih zona waktu dari daftar (nama wilayah, bukan selisih waktu)."
     },
     "kanban": {
+      "noAccess": "Kamu tidak punya akses ke papan ini.",
+      "company": "Perusahaan itu tidak ada di ruang kerja ini.",
+      "contact": "Kontak itu tidak ada di ruang kerja ini.",
+      "fieldFilters": "Filter kolom tersebut tidak bisa dibaca.",
+      "fieldType": "Jenis kolom seperti itu tidak didukung.",
+      "fieldUnknown": "Papan ini tidak punya kolom seperti itu.",
+      "fieldValue": "Salah satu kolom memiliki nilai dengan jenis yang salah: angka perlu angka, teks perlu teks.",
+      "kind": "Jenis papan itu tidak ada.",
+      "link": "Tautan ke kartu itu tidak valid.",
+      "stageKind": "Jenis tahap itu tidak ada.",
+      "url": "Gunakan alamat web yang diawali http:// atau https://.",
       "name": "Beri nama.",
       "due": "Tenggat harus berupa tanggal.",
       "limit": "Sudah batasnya: tidak ada lagi yang muat di sini.",
@@ -16702,6 +17221,7 @@
       "undoSkillsAdmins": "Hanya yang bisa mengedit agen yang bisa membatalkan atau mengulang perubahan pada skill-nya."
     },
     "account": {
+      "system": "AI tersebut belum bisa berjalan di sistem komputer ini.",
       "notRestorable": "Akun ini sudah tidak bisa dipulihkan.",
       "notOwner": "Hanya orang yang menghubungkan akun atau paket ini yang bisa melakukan ini."
     },
@@ -18002,6 +18522,7 @@
       "issueStatusAutoChanged": "Memindahkan tugas #{{number}} ke {{status}} secara otomatis ({{reason}})",
       "portalApprovedForClient": "Menyetujui “{{title}}” atas nama klien di portal",
       "portalClient": {
+        "made": "Membuat {{client}} di manajemen proyek",
         "renamed": "Mengganti nama klien {{client}} di portal",
         "hidden": "Menyembunyikan klien {{client}} dari daftar portal",
         "shown": "Menampilkan lagi klien {{client}} di portal",
@@ -19214,6 +19735,8 @@
         "sendingWhatsApp": "Mengirim pesan WhatsApp",
         "readingBoards": "Melihat papan",
         "updatingBoard": "Mengerjakan papan",
+        "usingCrm": "Mengelola kontak dan perusahaan",
+        "checkingPurchase": "Memeriksa pembelian",
         "pushingBranch": "Meminta untuk mengirim kode",
         "deletingBranches": "Menghapus branch",
         "postingMessage": "Memposting pesan",
@@ -19345,6 +19868,8 @@
       "sendingWhatsApp": "mengirim pesan WhatsApp",
       "readingBoards": "melihat papan",
       "updatingBoard": "mengerjakan papan",
+      "usingCrm": "mengelola kontak dan perusahaan",
+      "checkingPurchase": "memeriksa pembelian",
       "pushingBranch": "meminta untuk mengirim kode",
       "deletingBranches": "menghapus branch",
       "postingMessage": "memposting pesan",
@@ -20180,6 +20705,14 @@
       "hideSteps": "Sembunyikan langkah-langkahnya",
       "openSite": "Buka {{site}} di browsermu",
       "noSite": "Sebelum membuka halaman"
+    },
+    "annotate": {
+      "button": "Beri anotasi",
+      "attach": "Lampirkan ke pesan",
+      "inspecting": "Memeriksa elemen…",
+      "hint": "Klik tampilan browser untuk menandai elemen (Esc untuk keluar).",
+      "notFound": "Tidak ada elemen yang ditemukan di titik itu.",
+      "failed": "Tidak bisa memeriksa elemen ini."
     },
     "inCard": {
       "scrollHint": "Menggulir sekarang menggerakkan halaman. Esc untuk keluar",
@@ -22498,6 +23031,16 @@
       "noDate": "Tanpa tanggal"
     },
     "newCard": "Kartu baru",
+    "newBoard": {
+      "button": "Baru",
+      "label": "Klien atau proyek baru",
+      "client": "Klien baru",
+      "project": "Proyek baru",
+      "clientText": "Mendapatkan jadwal, tugas, dan materi di sini, serta tautan untuk menyetujui postingan di Portal.",
+      "clientTextOutside": "Mendapatkan jadwal, tugas, dan materi di sini. Aksesnya ke Portal persetujuan dibuat di portal itu sendiri, dengan id yang ada di alamat halaman ini.",
+      "projectText": "Mendapatkan papan produksi tanpa tanggal, beserta materi. Jadwal mingguan ada di opsi.",
+      "make": "Buat"
+    },
     "task": "Tugas #{{number}}",
     "send": "Kirim untuk persetujuan",
     "openAtPortal": "Buka di portal",
@@ -22681,6 +23224,9 @@
       "hasDescription": "Ada deskripsi",
       "postOn": "Postingan: {{when}}",
       "produceOn": "Produksi: {{when}}",
+      "agentWorking": "{{name}} sedang mengerjakannya",
+      "agentQueued": "Di antrean {{name}} · #{{place}}",
+      "agentQueuedNoPlace": "Di antrean {{name}}",
       "drag": {
         "help": "Tekan Spasi untuk mengambil kartu, tombol panah untuk memindahkannya, lalu Spasi lagi untuk meletakkannya.",
         "picked": "{{title}} diambil.",
@@ -24403,6 +24949,7 @@
     "adjusting": "{{count}} sedang direvisi",
     "making": "{{count}} sedang diproduksi",
     "visited": "berkunjung {{when}}",
+    "project": "Proyek",
     "nothingOpen": "Tidak ada pekerjaan terbuka",
     "waits_other": "{{count}} menunggu tim",
     "lastReply": "Balasan terakhir",
@@ -24798,7 +25345,7 @@
     "staleBattery": "Diukur saat memakai baterai. Saat dicolok, waktunya lebih singkat.",
     "recommended": "Disarankan",
     "inUse": "Dipakai: {{level}}",
-    "levelLabel": "Level",
+    "levelLabel": "Tingkat",
     "apply": "Terapkan {{level}}",
     "undo": "Urungkan",
     "heavyJobs": "Pekerjaan berat bersamaan",

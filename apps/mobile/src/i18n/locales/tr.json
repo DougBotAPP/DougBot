@@ -50,6 +50,7 @@
       "unreachableTailscale": "{{host}} adresine ulaşamıyoruz. Tailscale üzerinde: Tailscale uygulamasını açın, bağlanın ve tekrar deneyin. Zaten bağlı mısınız? Sunucunun bilgisayarı uykuda ya da uygulaması kapalı olabilir.",
       "certificate": "{{host}} sertifikası geçerli değil. Sunucuyu yöneten kişiyle konuşun.",
       "notAgentes": "{{host}} bir agentes.chat sunucusu değil. Adresi kontrol edin.",
+      "needsHttps": "{{host}} adresinde HTTPS yok ve telefon uygulaması bunu gerektiriyor. Sunucuda yükleyiciyi yeniden çalıştırıp Tailscale veya bir alan adı seçin.",
       "serverTooOld": "{{host}} bu uygulamayla çalışmak için güncellenmeli.",
       "appTooOld": "{{host}} sunucusunu kullanmak için DougBot uygulamasını güncelleyin.",
       "down": {
@@ -71,6 +72,7 @@
       "checking": "Sunucu kontrol ediliyor…",
       "notALink": "Bu bağlantı bir agentes.chat sunucusuna ait değil.",
       "tokenFailed": "Kodun süresi doldu ya da kod zaten kullanıldı. E-postanızla giriş yapın veya bilgisayarda yeni bir kod gösterin.",
+      "tokenFailedStill": "Kodun süresi doldu veya kod zaten kullanıldı. Oturumunuz açık kalıyor. Bilgisayarda yeni bir kod gösterin.",
       "signInSlow": "Giriş beklenenden uzun sürüyor. E-postanızla giriş yapın veya bilgisayarda yeni bir kod gösterin."
     },
     "scan": {

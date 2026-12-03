@@ -1982,6 +1982,21 @@
   "companies.landing.nav.signIn": {
     "value": "Sign in"
   },
+  "companies.landing.self.title": {
+    "value": "Prefer your own server?"
+  },
+  "companies.landing.self.lead": {
+    "value": "It's free. On a Linux server, paste this in the terminal:"
+  },
+  "companies.landing.self.guide": {
+    "value": "Installation guide"
+  },
+  "companies.landing.self.apps": {
+    "value": "Download the apps"
+  },
+  "companies.landing.self.jump": {
+    "value": "Run it on your own server"
+  },
   "companies.landing.hero.eyebrow": {
     "value": "Waiting list open"
   },
@@ -2429,11 +2444,11 @@
   "companies.landing.join.confirmedLead": {
     "value": "Your spot is saved. The invitation arrives in your email."
   },
-  "companies.landing.foot.credits": {
-    "value": "Includes open source code from:"
-  },
   "companies.landing.foot.line": {
     "value": "Your right hand, with an AI team."
+  },
+  "companies.landing.foot.credits": {
+    "value": "Includes open source code from:"
   },
   "companies.interests.design": {
     "value": "Design"
@@ -5048,6 +5063,96 @@
   "island.closes": {
     "value": "closes"
   },
+  "safety.report": {
+    "value": "Report"
+  },
+  "safety.reportTitle": {
+    "value": "Report this message"
+  },
+  "safety.reportIntro": {
+    "value": "Tell us what is wrong with it. The people who run this workspace and host it will look at it."
+  },
+  "safety.reasonLabel": {
+    "value": "Why are you reporting it?"
+  },
+  "safety.reasons.spam": {
+    "value": "Spam or scam"
+  },
+  "safety.reasons.harassment": {
+    "value": "Harassment or hate"
+  },
+  "safety.reasons.sexual": {
+    "value": "Sexual content"
+  },
+  "safety.reasons.violence": {
+    "value": "Violence or self-harm"
+  },
+  "safety.reasons.illegal": {
+    "value": "Something illegal"
+  },
+  "safety.reasons.harmfulAi": {
+    "value": "An AI reply that is harmful, false or unsafe"
+  },
+  "safety.reasons.other": {
+    "value": "Something else"
+  },
+  "safety.noteLabel": {
+    "value": "Anything to add? (optional)"
+  },
+  "safety.notePlaceholder": {
+    "value": "A few words help us understand."
+  },
+  "safety.send": {
+    "value": "Send report"
+  },
+  "safety.sent": {
+    "value": "Report sent. Thank you."
+  },
+  "safety.alreadySent": {
+    "value": "You had already reported this message."
+  },
+  "safety.blockSelf": {
+    "value": "You can't block yourself."
+  },
+  "safety.ownMessage": {
+    "value": "You can't report your own message."
+  },
+  "safety.block": {
+    "value": "Block"
+  },
+  "safety.unblock": {
+    "value": "Unblock"
+  },
+  "safety.blockedToast": {
+    "value": "{{name}} is blocked."
+  },
+  "safety.unblockedToast": {
+    "value": "{{name}} is unblocked."
+  },
+  "safety.blockHelp": {
+    "value": "A blocked person can't message you, and you hear nothing from them. Their messages in channels stay folded for you."
+  },
+  "safety.blockedTitle": {
+    "value": "Blocked people"
+  },
+  "safety.blockedHelp": {
+    "value": "They can't start or continue a direct conversation with you, and you get no notifications from them."
+  },
+  "safety.blockedEmpty": {
+    "value": "You haven't blocked anyone."
+  },
+  "safety.blockedMessage": {
+    "value": "Message from someone you blocked"
+  },
+  "safety.show": {
+    "value": "Show"
+  },
+  "safety.hide": {
+    "value": "Hide"
+  },
+  "safety.blockedDm": {
+    "value": "You can't message this person."
+  },
   "contextMenu.label": {
     "value": "Actions"
   },
@@ -5195,51 +5300,6 @@
   "install.copied": {
     "value": "Copied. Paste it in the terminal."
   },
-  "install.mac.why": {
-    "value": "<b>The app is in beta.</b> So the first time, your Mac asks you to confirm:"
-  },
-  "install.mac.drag": {
-    "value": "Drag agentes.chat to Applications."
-  },
-  "install.mac.dragLong": {
-    "value": "Open the downloaded file and drag agentes.chat to Applications."
-  },
-  "install.mac.blocked": {
-    "value": "Open the app and click Done."
-  },
-  "install.mac.blockedSub": {
-    "value": "Don't click Move to Trash."
-  },
-  "install.mac.settings": {
-    "value": "In Settings › Privacy & Security, click Open Anyway."
-  },
-  "install.mac.settingsLong": {
-    "value": "Right after, open System Settings › Privacy & Security, scroll to Security and click Open Anyway."
-  },
-  "install.mac.settingsSub": {
-    "value": "The button shows there only after you try to open the app (step 2), and goes away after about an hour. Not there? Open the app again and come back."
-  },
-  "install.mac.settingsShort": {
-    "value": "It shows only right after step 2."
-  },
-  "install.mac.openSettings": {
-    "value": "Open Privacy & Security"
-  },
-  "install.mac.confirm": {
-    "value": "Confirm with Touch ID or your password."
-  },
-  "install.mac.confirmLong": {
-    "value": "Click Open Anyway again and confirm with Touch ID or your Mac's password."
-  },
-  "install.mac.done": {
-    "value": "Done: from now on it opens straight away."
-  },
-  "install.mac.stuckTitle": {
-    "value": "Still no button, or your Mac says the app is damaged?"
-  },
-  "install.mac.stuckText": {
-    "value": "Paste this in Terminal and open the app again:"
-  },
   "install.windows.why": {
     "value": "<b>The app is in beta.</b> So the first time, Windows asks you to confirm:"
   },
@@ -5324,149 +5384,14 @@
   "install.page.whyTitle": {
     "value": "Why does my computer ask to confirm?"
   },
-  "install.page.whyText": {
-    "value": "agentes.chat is in beta: the Mac version isn't notarized by Apple yet, and the Windows installer doesn't carry a Microsoft certificate yet. Without them, your computer asks once before it opens an app downloaded from the internet. After that, it opens straight away and updates itself. Before the beta ends, this step goes away."
-  },
   "install.page.openSource": {
     "value": "Open source"
   },
   "install.page.onlyHere": {
-    "value": "Published only here and in the project's releases"
+    "value": "Published only here"
   },
   "install.page.signedUpdates": {
     "value": "Signed updates"
-  },
-  "install.scene.finder": {
-    "value": "Finder"
-  },
-  "install.scene.file": {
-    "value": "File"
-  },
-  "install.scene.edit": {
-    "value": "Edit"
-  },
-  "install.scene.view": {
-    "value": "View"
-  },
-  "install.scene.window": {
-    "value": "Window"
-  },
-  "install.scene.applications": {
-    "value": "Applications"
-  },
-  "install.scene.notOpened": {
-    "value": "“{{app}}” Not Opened"
-  },
-  "install.scene.notOpenedText": {
-    "value": "Apple could not verify “{{app}}” is free of malware that may harm your Mac or compromise your privacy."
-  },
-  "install.scene.done": {
-    "value": "Done"
-  },
-  "install.scene.moveToTrash": {
-    "value": "Move to Trash"
-  },
-  "install.scene.search": {
-    "value": "Search"
-  },
-  "install.scene.account": {
-    "value": "Apple Account"
-  },
-  "install.scene.general": {
-    "value": "General"
-  },
-  "install.scene.appearance": {
-    "value": "Appearance"
-  },
-  "install.scene.accessibility": {
-    "value": "Accessibility"
-  },
-  "install.scene.privacy": {
-    "value": "Privacy & Security"
-  },
-  "install.scene.desktopDock": {
-    "value": "Desktop & Dock"
-  },
-  "install.scene.displays": {
-    "value": "Displays"
-  },
-  "install.scene.security": {
-    "value": "Security"
-  },
-  "install.scene.allowFrom": {
-    "value": "Allow applications from"
-  },
-  "install.scene.allowValue": {
-    "value": "App Store & Known Developers"
-  },
-  "install.scene.blocked": {
-    "value": "“{{app}}” was blocked to protect your Mac."
-  },
-  "install.scene.openAnyway": {
-    "value": "Open Anyway"
-  },
-  "install.scene.confirmTitle": {
-    "value": "Open “{{app}}”?"
-  },
-  "install.scene.confirmText": {
-    "value": "Open it only if you trust where it came from."
-  },
-  "install.scene.touchIdTitle": {
-    "value": "System Settings"
-  },
-  "install.scene.touchIdText": {
-    "value": "Use Touch ID or enter your password to allow this."
-  },
-  "install.scene.password": {
-    "value": "Password"
-  },
-  "install.scene.downloads": {
-    "value": "Downloads"
-  },
-  "install.scene.rare": {
-    "value": "This file isn't commonly downloaded. Make sure you trust it before you open it."
-  },
-  "install.scene.delete": {
-    "value": "Delete"
-  },
-  "install.scene.keep": {
-    "value": "Keep"
-  },
-  "install.scene.protectedTitle": {
-    "value": "Windows protected your PC"
-  },
-  "install.scene.protectedText": {
-    "value": "Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk."
-  },
-  "install.scene.protectedShort": {
-    "value": "Microsoft Defender SmartScreen prevented an unrecognized app from starting."
-  },
-  "install.scene.moreInfo": {
-    "value": "More info"
-  },
-  "install.scene.dontRun": {
-    "value": "Don't run"
-  },
-  "install.scene.appLabel": {
-    "value": "App:"
-  },
-  "install.scene.publisher": {
-    "value": "Publisher:"
-  },
-  "install.scene.unknownPublisher": {
-    "value": "Unknown publisher"
-  },
-  "install.scene.runAnyway": {
-    "value": "Run anyway"
-  },
-  "install.scene.activities": {
-    "value": "Activities"
-  },
-  "install.scene.readingLists": {
-    "value": "Reading package lists... Done"
-  },
-  "install.scene.settingUp": {
-    "value": "Setting up dougbot ({{version}}) ..."
   },
   "appIcon.title": {
     "value": "App icon"
@@ -6629,6 +6554,15 @@
   "agentGroups.undo": {
     "value": "Undo"
   },
+  "agentGroups.instructionsLabel": {
+    "value": "Standing instructions for this department"
+  },
+  "agentGroups.instructionsPlaceholder": {
+    "value": "Optional rules shared by every agent in this department."
+  },
+  "agentGroups.instructionsEmpty": {
+    "value": "No standing instructions for this department yet."
+  },
   "sidebarAgents.options": {
     "value": "Agents options"
   },
@@ -6828,7 +6762,7 @@
     "value": "This server only opens on the computer it runs on, so your phone can't reach it."
   },
   "openOnPhone.localOnlyHow": {
-    "value": "In the agentes.chat app on that computer, turn on Reach it from your phone and teammates in Preferences › Servers. Then come back here."
+    "value": "Installed on a server? Run the installer again and choose Tailscale or a domain. Running inside the DougBot app? Turn on access from the phone and the team in Preferences › Servers. Then come back here."
   },
   "openOnPhone.localOnlyHere": {
     "value": "Turn on Reach it from your phone and teammates. Then come back here."
@@ -7438,6 +7372,48 @@
   },
   "channel.page.line": {
     "value": "Sent with the page {{title}} ({{host}})"
+  },
+  "channel.page.annotate": {
+    "value": "Annotate elements"
+  },
+  "channel.page.annotatingTitle": {
+    "value": "Visual annotation mode"
+  },
+  "channel.page.annotating": {
+    "value": "Annotating page ({{count}}/{{max}})"
+  },
+  "channel.page.finishAnnotate": {
+    "value": "Done"
+  },
+  "channel.page.cancelAnnotate": {
+    "value": "Cancel"
+  },
+  "channel.page.clickToPin": {
+    "value": "Click elements on the page to pin them (Esc to exit)."
+  },
+  "channel.page.annotationsList": {
+    "value": "Annotated elements"
+  },
+  "channel.page.annotationsCount": {
+    "value": {
+      "one": "{{count}} annotation",
+      "other": "{{count}} annotations"
+    }
+  },
+  "channel.page.notePlaceholder": {
+    "value": "What should change here?"
+  },
+  "channel.page.pinNoteLabel": {
+    "value": "Note for pin #{{index}}"
+  },
+  "channel.page.removePin": {
+    "value": "Remove pin #{{index}}"
+  },
+  "channel.page.previewAlt": {
+    "value": "Annotated screenshot preview"
+  },
+  "channel.page.limitReached": {
+    "value": "Up to 10 annotations per message."
   },
   "channel.jumpMissing": {
     "value": "Couldn't reach that message here. It may be deleted or too far back."
@@ -10009,6 +9985,51 @@
   "instinct.purchaseLimitOff": {
     "value": "Every purchase asks"
   },
+  "commonInstructions.title": {
+    "value": "Common instructions (all agents)"
+  },
+  "commonInstructions.shortTitle": {
+    "value": "Common instructions"
+  },
+  "commonInstructions.help": {
+    "value": "Standing rules that every agent reads before its own instructions. Use this for company policies, tone of voice and rules you don't want to repeat per agent."
+  },
+  "commonInstructions.placeholder": {
+    "value": "E.g. Always reply concisely, cite sources and confirm before sending anything externally."
+  },
+  "commonInstructions.empty": {
+    "value": "No common instructions yet."
+  },
+  "commonInstructions.saved": {
+    "value": "Common instructions saved"
+  },
+  "commonInstructions.saveFailed": {
+    "value": "Couldn't save common instructions. Try again."
+  },
+  "commonInstructions.edit": {
+    "value": "Edit"
+  },
+  "commonInstructions.inheritedTitle": {
+    "value": "Inherited by all agents"
+  },
+  "commonInstructions.groupTitle": {
+    "value": "Inherited from {{name}}"
+  },
+  "commonInstructions.skipLabel": {
+    "value": "Ignore common instructions for this agent"
+  },
+  "commonInstructions.skipHint": {
+    "value": "When on, this agent skips the workspace rules above and follows only its own instructions (and its department's, if any)."
+  },
+  "commonInstructions.stateOn": {
+    "value": "Active"
+  },
+  "commonInstructions.stateOff": {
+    "value": "Ignored"
+  },
+  "commonInstructions.readOnly": {
+    "value": "Only who configures the workspace or manages agents changes common instructions."
+  },
   "channelLead.title": {
     "value": "Channel lead"
   },
@@ -10155,6 +10176,54 @@
   },
   "ronda.modelAgent": {
     "value": "The agent's own AI"
+  },
+  "ronda.level": {
+    "value": "Proactivity level"
+  },
+  "ronda.levelHelp": {
+    "value": "Sets how readily the agent acts and proposes next steps on its own when it finds changes. External actions and sends still ask for your approval."
+  },
+  "ronda.levels.off": {
+    "value": "Off"
+  },
+  "ronda.levels.conservative": {
+    "value": "Conservative (urgent only)"
+  },
+  "ronda.levels.active": {
+    "value": "Active (anticipates and proposes)"
+  },
+  "ronda.levels.autonomous": {
+    "value": "Autonomous (prepares and unblocks)"
+  },
+  "ronda.sources": {
+    "value": "What it watches"
+  },
+  "ronda.sourcesHelp": {
+    "value": "Choose which areas of this operation this specialist watches. When none are checked, it watches everything it can see."
+  },
+  "ronda.sourcesAll": {
+    "value": "Everything the agent can see"
+  },
+  "ronda.sectors.kanban": {
+    "value": "Boards"
+  },
+  "ronda.sectors.tasks": {
+    "value": "Tasks"
+  },
+  "ronda.sectors.whatsapp": {
+    "value": "WhatsApp"
+  },
+  "ronda.sectors.calendar": {
+    "value": "Calendar"
+  },
+  "ronda.sectors.portal": {
+    "value": "Management"
+  },
+  "ronda.sectors.mail": {
+    "value": "Email"
+  },
+  "ronda.sectors.channels": {
+    "value": "Conversations"
   },
   "brakes.title": {
     "value": "Work nobody asked for"
@@ -10995,6 +11064,9 @@
   },
   "agentActions.routineFields.report": {
     "value": "when it posts"
+  },
+  "agentActions.routineFields.brain": {
+    "value": "the AI"
   },
   "agentActions.someFields": {
     "value": "some fields"
@@ -14097,6 +14169,9 @@
   "notifications.keys.done": {
     "value": "Mark as done"
   },
+  "notifications.keys.unread": {
+    "value": "Mark as read or unread"
+  },
   "notifications.keys.reply": {
     "value": "Reply"
   },
@@ -14246,6 +14321,9 @@
   },
   "notifications.what.issueAssigned": {
     "value": "<b>{{name}}</b> assigned you a task"
+  },
+  "notifications.what.kanbanAssigned": {
+    "value": "<b>{{name}}</b> assigned you to a card"
   },
   "notifications.what.issueComment": {
     "value": {
@@ -14591,6 +14669,18 @@
   },
   "notifications.doneTip": {
     "value": "Done · E"
+  },
+  "notifications.markRead": {
+    "value": "Mark as read"
+  },
+  "notifications.markReadTip": {
+    "value": "Mark as read · U"
+  },
+  "notifications.markUnread": {
+    "value": "Mark as unread"
+  },
+  "notifications.markUnreadTip": {
+    "value": "Mark as unread · U"
   },
   "notifications.restore": {
     "value": "Move back"
@@ -16922,6 +17012,9 @@
   "agentPage.fields.handle": {
     "value": "Mentions"
   },
+  "agentPage.fields.skipCommonInstructions": {
+    "value": "Common instructions"
+  },
   "agentPage.lines.added": {
     "value": {
       "one": "{{count}} new line",
@@ -17868,6 +17961,21 @@
   },
   "teamMemory.made": {
     "value": "Every agent keeps it now"
+  },
+  "teamMemory.addRule": {
+    "value": "+ Add team rule"
+  },
+  "teamMemory.addLabel": {
+    "value": "New team rule"
+  },
+  "teamMemory.addPlaceholder": {
+    "value": "E.g. Always address clients by first name."
+  },
+  "teamMemory.added": {
+    "value": "Added to team memory"
+  },
+  "teamMemory.addAction": {
+    "value": "Add rule"
   },
   "memory.fromRefusal": {
     "value": "Not to propose again: {{text}}"
@@ -22516,6 +22624,15 @@
   "kanban.new": {
     "value": "New board"
   },
+  "kanban.tabs.boards": {
+    "value": "Boards"
+  },
+  "kanban.tabs.contacts": {
+    "value": "Contacts"
+  },
+  "kanban.tabs.companies": {
+    "value": "Companies"
+  },
   "kanban.empty.title": {
     "value": "No boards yet"
   },
@@ -22537,6 +22654,12 @@
   "kanban.meta.updated": {
     "value": "changed {{when}}"
   },
+  "kanban.meta.crmBadge": {
+    "value": "CRM pipeline"
+  },
+  "kanban.meta.privateBadge": {
+    "value": "Private"
+  },
   "kanban.newBoard.title": {
     "value": "New board"
   },
@@ -22551,6 +22674,174 @@
   },
   "kanban.newBoard.create": {
     "value": "Create board"
+  },
+  "kanban.templates.sales_crm.name": {
+    "value": "Sales pipeline (CRM)"
+  },
+  "kanban.templates.sales_crm.about": {
+    "value": "Full pipeline from lead to closed deal"
+  },
+  "kanban.templates.sales_crm.lists.lead": {
+    "value": "Lead"
+  },
+  "kanban.templates.sales_crm.lists.qualification": {
+    "value": "Qualification"
+  },
+  "kanban.templates.sales_crm.lists.proposal": {
+    "value": "Proposal"
+  },
+  "kanban.templates.sales_crm.lists.negotiation": {
+    "value": "Negotiation"
+  },
+  "kanban.templates.sales_crm.lists.won": {
+    "value": "Won"
+  },
+  "kanban.templates.sales_crm.lists.lost": {
+    "value": "Lost"
+  },
+  "kanban.templates.sales_crm.labels.inbound": {
+    "value": "Inbound"
+  },
+  "kanban.templates.sales_crm.labels.outbound": {
+    "value": "Outbound"
+  },
+  "kanban.templates.sales_crm.labels.urgent": {
+    "value": "Urgent"
+  },
+  "kanban.templates.sales_crm.fields.value": {
+    "value": "Value"
+  },
+  "kanban.templates.sales_crm.fields.source": {
+    "value": "Source"
+  },
+  "kanban.templates.sales_crm.fields.next_step": {
+    "value": "Next step"
+  },
+  "kanban.templates.sales_crm.fields.temperature": {
+    "value": "Temperature"
+  },
+  "kanban.templates.sales_crm.options.whatsapp": {
+    "value": "WhatsApp"
+  },
+  "kanban.templates.sales_crm.options.referral": {
+    "value": "Referral"
+  },
+  "kanban.templates.sales_crm.options.website": {
+    "value": "Website"
+  },
+  "kanban.templates.sales_crm.options.outbound": {
+    "value": "Outbound"
+  },
+  "kanban.templates.sales_crm.options.hot": {
+    "value": "Hot"
+  },
+  "kanban.templates.sales_crm.options.warm": {
+    "value": "Warm"
+  },
+  "kanban.templates.sales_crm.options.cold": {
+    "value": "Cold"
+  },
+  "kanban.templates.onboarding.name": {
+    "value": "Customer onboarding"
+  },
+  "kanban.templates.onboarding.about": {
+    "value": "Track kickoff, implementation and go-live"
+  },
+  "kanban.templates.onboarding.lists.new_client": {
+    "value": "New customer"
+  },
+  "kanban.templates.onboarding.lists.kickoff": {
+    "value": "Kickoff"
+  },
+  "kanban.templates.onboarding.lists.implementation": {
+    "value": "Implementation"
+  },
+  "kanban.templates.onboarding.lists.go_live": {
+    "value": "Go-live"
+  },
+  "kanban.templates.onboarding.lists.paused": {
+    "value": "Paused"
+  },
+  "kanban.templates.onboarding.labels.vip": {
+    "value": "VIP"
+  },
+  "kanban.templates.onboarding.labels.blocked": {
+    "value": "Blocked"
+  },
+  "kanban.templates.onboarding.fields.plan": {
+    "value": "Plan"
+  },
+  "kanban.templates.onboarding.fields.mrr": {
+    "value": "Monthly revenue"
+  },
+  "kanban.templates.onboarding.fields.target_date": {
+    "value": "Target date"
+  },
+  "kanban.templates.onboarding.options.starter": {
+    "value": "Starter"
+  },
+  "kanban.templates.onboarding.options.pro": {
+    "value": "Pro"
+  },
+  "kanban.templates.onboarding.options.enterprise": {
+    "value": "Enterprise"
+  },
+  "kanban.templates.support.name": {
+    "value": "Customer support"
+  },
+  "kanban.templates.support.about": {
+    "value": "Triage, investigation, waiting customer and resolution"
+  },
+  "kanban.templates.support.lists.triage": {
+    "value": "Triage"
+  },
+  "kanban.templates.support.lists.in_progress": {
+    "value": "In progress"
+  },
+  "kanban.templates.support.lists.waiting_customer": {
+    "value": "Waiting customer"
+  },
+  "kanban.templates.support.lists.resolved": {
+    "value": "Resolved"
+  },
+  "kanban.templates.support.lists.closed": {
+    "value": "Closed"
+  },
+  "kanban.templates.support.labels.bug": {
+    "value": "Bug"
+  },
+  "kanban.templates.support.labels.question": {
+    "value": "Question"
+  },
+  "kanban.templates.support.labels.request": {
+    "value": "Request"
+  },
+  "kanban.templates.support.fields.priority": {
+    "value": "Priority"
+  },
+  "kanban.templates.support.fields.channel": {
+    "value": "Channel"
+  },
+  "kanban.templates.support.fields.sla": {
+    "value": "Response SLA"
+  },
+  "kanban.templates.support.options.low": {
+    "value": "Low"
+  },
+  "kanban.templates.support.options.medium": {
+    "value": "Medium"
+  },
+  "kanban.templates.support.options.high": {
+    "value": "High"
+  },
+  "kanban.templates.support.options.whatsapp": {
+    "value": "WhatsApp"
+  },
+  "kanban.templates.support.options.email": {
+    "value": "Email"
+  },
+  "kanban.templates.support.options.app": {
+    "value": "App"
   },
   "kanban.templates.schedule.name": {
     "value": "Strategic schedule"
@@ -22666,8 +22957,62 @@
   "kanban.board.viewBoard": {
     "value": "Board"
   },
+  "kanban.board.viewTable": {
+    "value": "Table"
+  },
   "kanban.board.viewCalendar": {
     "value": "Calendar"
+  },
+  "kanban.board.fields": {
+    "value": "Card fields"
+  },
+  "kanban.board.privacy": {
+    "value": "Who sees this board"
+  },
+  "kanban.board.exportCsv": {
+    "value": "Export CSV"
+  },
+  "kanban.board.importCsv": {
+    "value": "Import CSV"
+  },
+  "kanban.board.showArchived": {
+    "value": "Show archived"
+  },
+  "kanban.board.searchPlaceholder": {
+    "value": "Search cards…"
+  },
+  "kanban.board.filterAllLists": {
+    "value": "All lists"
+  },
+  "kanban.board.filterAllLabels": {
+    "value": "All labels"
+  },
+  "kanban.board.filterAllMembers": {
+    "value": "All assignees"
+  },
+  "kanban.board.filterStaleOnly": {
+    "value": "Stale only"
+  },
+  "kanban.board.sortByPosition": {
+    "value": "Board order"
+  },
+  "kanban.board.sortByUpdated": {
+    "value": "Recently updated"
+  },
+  "kanban.board.sortByDue": {
+    "value": "Closest due date"
+  },
+  "kanban.board.sortByTitle": {
+    "value": "Alphabetical"
+  },
+  "kanban.board.sortByField": {
+    "value": "Sort by {{name}}"
+  },
+  "kanban.board.clearFilters": {
+    "value": "Clear filters"
+  },
+  "kanban.board.noResults": {
+    "value": "No cards match your filters."
   },
   "kanban.board.notFound": {
     "value": "This board doesn't exist anymore. Someone may have deleted it."
@@ -22686,6 +23031,39 @@
   },
   "kanban.list.rename": {
     "value": "Rename"
+  },
+  "kanban.list.settings": {
+    "value": "Stage settings"
+  },
+  "kanban.list.stageKind": {
+    "value": "Stage type"
+  },
+  "kanban.list.stageNone": {
+    "value": "Standard list"
+  },
+  "kanban.list.stageOpen": {
+    "value": "Open"
+  },
+  "kanban.list.stageWon": {
+    "value": "Won or completed"
+  },
+  "kanban.list.stageLost": {
+    "value": "Lost or canceled"
+  },
+  "kanban.list.wipLimit": {
+    "value": "Active cards limit"
+  },
+  "kanban.list.wipExceeded": {
+    "value": "Over limit ({{count}}/{{limit}})"
+  },
+  "kanban.list.staleAfterHours": {
+    "value": "Mark stale after (hours)"
+  },
+  "kanban.list.staleCount": {
+    "value": {
+      "one": "{{count}} stale",
+      "other": "{{count}} stale"
+    }
   },
   "kanban.list.moveLeft": {
     "value": "Move left"
@@ -22831,6 +23209,204 @@
   "kanban.detail.someone": {
     "value": "Someone"
   },
+  "kanban.detail.customFields": {
+    "value": "Custom fields"
+  },
+  "kanban.detail.contact": {
+    "value": "Linked contact"
+  },
+  "kanban.detail.noContact": {
+    "value": "No contact"
+  },
+  "kanban.detail.company": {
+    "value": "Linked company"
+  },
+  "kanban.detail.noCompany": {
+    "value": "No company"
+  },
+  "kanban.detail.links": {
+    "value": "Links and references"
+  },
+  "kanban.detail.addLink": {
+    "value": "Add link"
+  },
+  "kanban.detail.linkUrlPlaceholder": {
+    "value": "https://your-link…"
+  },
+  "kanban.detail.activity": {
+    "value": "Card activity"
+  },
+  "kanban.detail.noActivity": {
+    "value": "No activity recorded yet."
+  },
+  "kanban.detail.archive": {
+    "value": "Archive card"
+  },
+  "kanban.detail.restore": {
+    "value": "Restore card"
+  },
+  "kanban.detail.archivedBadge": {
+    "value": "Archived"
+  },
+  "kanban.detail.staleBadge": {
+    "value": "Stale"
+  },
+  "kanban.fieldsEditor.title": {
+    "value": "Card fields"
+  },
+  "kanban.fieldsEditor.subtitle": {
+    "value": "Define typed fields to track values, sources, dates and owners."
+  },
+  "kanban.fieldsEditor.empty": {
+    "value": "No custom fields yet."
+  },
+  "kanban.fieldsEditor.add": {
+    "value": "New field"
+  },
+  "kanban.fieldsEditor.name": {
+    "value": "Field name"
+  },
+  "kanban.fieldsEditor.type": {
+    "value": "Type"
+  },
+  "kanban.fieldsEditor.currency": {
+    "value": "Currency"
+  },
+  "kanban.fieldsEditor.showOnCard": {
+    "value": "Show on card"
+  },
+  "kanban.fieldsEditor.optionsPlaceholder": {
+    "value": "Comma-separated options"
+  },
+  "kanban.fieldsEditor.save": {
+    "value": "Save fields"
+  },
+  "kanban.fieldsEditor.types.currency": {
+    "value": "Currency"
+  },
+  "kanban.fieldsEditor.types.number": {
+    "value": "Number"
+  },
+  "kanban.fieldsEditor.types.text": {
+    "value": "Text"
+  },
+  "kanban.fieldsEditor.types.select": {
+    "value": "Single select"
+  },
+  "kanban.fieldsEditor.types.multi_select": {
+    "value": "Multi select"
+  },
+  "kanban.fieldsEditor.types.date": {
+    "value": "Date"
+  },
+  "kanban.fieldsEditor.types.datetime": {
+    "value": "Date and time"
+  },
+  "kanban.fieldsEditor.types.email": {
+    "value": "Email"
+  },
+  "kanban.fieldsEditor.types.phone": {
+    "value": "Phone"
+  },
+  "kanban.fieldsEditor.types.url": {
+    "value": "Web link"
+  },
+  "kanban.fieldsEditor.types.checkbox": {
+    "value": "Checkbox"
+  },
+  "kanban.fieldsEditor.types.person": {
+    "value": "Team member"
+  },
+  "kanban.fieldsEditor.types.contact": {
+    "value": "CRM contact"
+  },
+  "kanban.access.title": {
+    "value": "Who sees this board"
+  },
+  "kanban.access.subtitle": {
+    "value": "Control whether everyone in the workspace or only selected people and roles can access it."
+  },
+  "kanban.access.everyone": {
+    "value": "Everyone in workspace"
+  },
+  "kanban.access.everyoneAbout": {
+    "value": "Any member in the workspace can view and edit this board."
+  },
+  "kanban.access.people": {
+    "value": "Selected people and roles"
+  },
+  "kanban.access.peopleAbout": {
+    "value": "Only the people and roles you choose below can access this board."
+  },
+  "kanban.access.owner": {
+    "value": "Only me"
+  },
+  "kanban.access.ownerAbout": {
+    "value": "Nobody else can see this board."
+  },
+  "kanban.access.save": {
+    "value": "Save access"
+  },
+  "kanban.csv.importTitle": {
+    "value": "Import cards from CSV"
+  },
+  "kanban.csv.importContactsTitle": {
+    "value": "Import contacts from CSV"
+  },
+  "kanban.csv.pasteOrPick": {
+    "value": "Upload a comma-separated file or paste its content below."
+  },
+  "kanban.csv.pickFile": {
+    "value": "Choose file"
+  },
+  "kanban.csv.targetList": {
+    "value": "Default target stage"
+  },
+  "kanban.csv.dedupeMode": {
+    "value": "When duplicate matches"
+  },
+  "kanban.csv.dedupeMerge": {
+    "value": "Merge into existing"
+  },
+  "kanban.csv.dedupeSkip": {
+    "value": "Skip duplicate"
+  },
+  "kanban.csv.importAction": {
+    "value": "Import now"
+  },
+  "kanban.csv.resultSummary": {
+    "value": "{{created}} created, {{errors}} with issues."
+  },
+  "kanban.csv.contactsResultSummary": {
+    "value": "{{created}} created, {{merged}} merged, {{skipped}} skipped."
+  },
+  "kanban.activityKind.created": {
+    "value": "created card"
+  },
+  "kanban.activityKind.moved": {
+    "value": "moved stage"
+  },
+  "kanban.activityKind.updated": {
+    "value": "updated details"
+  },
+  "kanban.activityKind.values_changed": {
+    "value": "updated fields"
+  },
+  "kanban.activityKind.archived": {
+    "value": "archived card"
+  },
+  "kanban.activityKind.restored": {
+    "value": "restored card"
+  },
+  "kanban.activityKind.commented": {
+    "value": "commented"
+  },
+  "kanban.activityKind.linked": {
+    "value": "linked record"
+  },
+  "kanban.activityKind.unlinked": {
+    "value": "removed link"
+  },
   "kanban.labels.title": {
     "value": "Labels"
   },
@@ -22903,11 +23479,191 @@
   "kanban.drag.canceled": {
     "value": "{{title}} went back."
   },
+  "crm.contactsTitle": {
+    "value": "Contacts"
+  },
+  "crm.companiesTitle": {
+    "value": "Companies"
+  },
+  "crm.newContact": {
+    "value": "New contact"
+  },
+  "crm.newCompany": {
+    "value": "New company"
+  },
+  "crm.searchContacts": {
+    "value": "Search by name, email, phone or source…"
+  },
+  "crm.searchCompanies": {
+    "value": "Search company by name, domain or segment…"
+  },
+  "crm.emptyContacts": {
+    "value": "No contacts yet."
+  },
+  "crm.emptyCompanies": {
+    "value": "No companies yet."
+  },
+  "crm.fields.name": {
+    "value": "Name"
+  },
+  "crm.fields.email": {
+    "value": "Email"
+  },
+  "crm.fields.phone": {
+    "value": "Phone"
+  },
+  "crm.fields.whatsappJid": {
+    "value": "WhatsApp ID"
+  },
+  "crm.fields.role": {
+    "value": "Job title"
+  },
+  "crm.fields.source": {
+    "value": "Source"
+  },
+  "crm.fields.tags": {
+    "value": "Tags"
+  },
+  "crm.fields.company": {
+    "value": "Company"
+  },
+  "crm.fields.domain": {
+    "value": "Domain"
+  },
+  "crm.fields.segment": {
+    "value": "Segment"
+  },
+  "crm.fields.notes": {
+    "value": "Notes"
+  },
+  "crm.fields.owner": {
+    "value": "Owner"
+  },
+  "crm.cardsCount": {
+    "value": {
+      "one": "{{count}} card",
+      "other": "{{count}} cards"
+    }
+  },
+  "crm.contactsCount": {
+    "value": {
+      "one": "{{count}} contact",
+      "other": "{{count}} contacts"
+    }
+  },
+  "crm.duplicateFound": {
+    "value": "A contact with matching details already exists."
+  },
+  "crm.mergeInto": {
+    "value": "Merge into another contact"
+  },
+  "crm.mergeConfirm": {
+    "value": "Confirm merge of {{source}} into {{target}}"
+  },
+  "crm.mergeHint": {
+    "value": "Linked board cards and WhatsApp chats will move to the chosen contact."
+  },
+  "crm.timeline": {
+    "value": "Timeline"
+  },
+  "crm.noTimeline": {
+    "value": "No visible activity recorded."
+  },
+  "crm.linkedCards": {
+    "value": "Linked cards"
+  },
+  "crm.linkedChats": {
+    "value": "WhatsApp conversations"
+  },
+  "crm.deleteContact": {
+    "value": "Delete contact"
+  },
+  "crm.deleteCompany": {
+    "value": "Delete company"
+  },
+  "crm.edit": {
+    "value": "Edit"
+  },
+  "crm.confirm": {
+    "value": "Confirm"
+  },
+  "crm.whatsappPanel.title": {
+    "value": "Contact CRM"
+  },
+  "crm.whatsappPanel.unlinked": {
+    "value": "Chat not linked to a contact."
+  },
+  "crm.whatsappPanel.suggested": {
+    "value": "Suggested matches"
+  },
+  "crm.whatsappPanel.link": {
+    "value": "Link"
+  },
+  "crm.whatsappPanel.unlink": {
+    "value": "Unlink"
+  },
+  "crm.whatsappPanel.createFromChat": {
+    "value": "Create contact from chat"
+  },
+  "crm.whatsappPanel.createDeal": {
+    "value": "Create card on board"
+  },
+  "crm.whatsappPanel.pickBoard": {
+    "value": "Board"
+  },
+  "crm.whatsappPanel.pickList": {
+    "value": "Stage"
+  },
+  "crm.whatsappPanel.dealTitlePlaceholder": {
+    "value": "Deal or card title"
+  },
+  "crm.whatsappPanel.openCard": {
+    "value": "Open card"
+  },
   "routines.filters": {
     "value": "Filter routines"
   },
   "routines.agentFilter": {
     "value": "Agent"
+  },
+  "routines.ai.label": {
+    "value": "Routine AI"
+  },
+  "routines.ai.agent": {
+    "value": "Use the agent's AI"
+  },
+  "routines.ai.own": {
+    "value": "Choose AI for this routine"
+  },
+  "routines.ai.ownChip": {
+    "value": "Own AI · {{model}}"
+  },
+  "routines.ai.agentHint": {
+    "value": "Runs with the AI configured on {{agent}}."
+  },
+  "routines.ai.ownHint": {
+    "value": "Runs only this routine with {{model}}, leaving {{agent}}'s main AI unchanged."
+  },
+  "routines.ai.saved": {
+    "value": "This routine now runs with {{model}}."
+  },
+  "routines.ai.restored": {
+    "value": "This routine uses {{agent}}'s AI again."
+  },
+  "routines.ai.model": {
+    "value": "Model"
+  },
+  "routines.ai.effort": {
+    "value": "Effort"
+  },
+  "routines.ai.account": {
+    "value": "Account"
+  },
+  "routines.ai.kind": {
+    "value": "Who thinks"
+  },
+  "routines.ai.auto": {
+    "value": "Automatic"
   },
   "routines.resume": {
     "value": "Resume"
@@ -23953,6 +24709,78 @@
   "routines.presets.week.prompt": {
     "value": "Summarize the week: decisions, closed tasks and what's still open."
   },
+  "routines.presets.meetingBrief.name": {
+    "value": "Pre-meeting briefing"
+  },
+  "routines.presets.meetingBrief.text": {
+    "value": "When a meeting is about to start, prepares the context."
+  },
+  "routines.presets.meetingBrief.prompt": {
+    "value": "Check the meeting starting soon, who is attending, and what is open with those people in tasks, boards or conversations. Deliver a short briefing with 3 points to cover."
+  },
+  "routines.presets.meetingFollowUp.name": {
+    "value": "Post-meeting next steps"
+  },
+  "routines.presets.meetingFollowUp.text": {
+    "value": "When a meeting ends, organizes follow-up tasks and open items."
+  },
+  "routines.presets.meetingFollowUp.prompt": {
+    "value": "The meeting has ended. Review any notes or conversations tied to it and propose follow-up tasks with owners and due dates."
+  },
+  "routines.presets.kanbanStale.name": {
+    "value": "Unblock stalled board card"
+  },
+  "routines.presets.kanbanStale.text": {
+    "value": "When a card sits in a column past its limit, proposes action."
+  },
+  "routines.presets.kanbanStale.prompt": {
+    "value": "Read the stalled board card, check the last comment or move, and propose the next step to unblock it or follow up with its owner."
+  },
+  "routines.presets.kanbanDueSoon.name": {
+    "value": "Prepare board card due soon"
+  },
+  "routines.presets.kanbanDueSoon.text": {
+    "value": "When a card is due within 48h, anticipates what's left."
+  },
+  "routines.presets.kanbanDueSoon.prompt": {
+    "value": "Check the board card due soon. See what is still missing to finish it on time and prepare a draft or action proposal."
+  },
+  "routines.presets.whatsappUnanswered.name": {
+    "value": "Draft reply for unanswered WhatsApp"
+  },
+  "routines.presets.whatsappUnanswered.text": {
+    "value": "When a customer waits for a reply on WhatsApp, prepares a draft."
+  },
+  "routines.presets.whatsappUnanswered.prompt": {
+    "value": "Read the WhatsApp chat waiting for a reply. Prepare a clear, friendly draft in `proposals` (`draft_message`) for 1-click approval, without sending on your own."
+  },
+  "routines.presets.whatsappHandoff.name": {
+    "value": "Summary when WhatsApp needs a person"
+  },
+  "routines.presets.whatsappHandoff.text": {
+    "value": "When a WhatsApp chat asks for a person, summarizes the case."
+  },
+  "routines.presets.whatsappHandoff.prompt": {
+    "value": "Read the WhatsApp chat that asked for a person. Summarize what the customer needs, the recent history, and leave a suggested reply ready for approval."
+  },
+  "routines.presets.portalAdjust.name": {
+    "value": "Prepare adjustment requested in portal"
+  },
+  "routines.presets.portalAdjust.text": {
+    "value": "When a client requests changes on a portal post, prepares the revision."
+  },
+  "routines.presets.portalAdjust.prompt": {
+    "value": "Read the change request the client left in the approval portal. Prepare the revised caption or script and propose the review task."
+  },
+  "routines.presets.taskOverdue.name": {
+    "value": "Unblock overdue task"
+  },
+  "routines.presets.taskOverdue.text": {
+    "value": "When a task becomes overdue, follows up or proposes a new plan."
+  },
+  "routines.presets.taskOverdue.prompt": {
+    "value": "Check the overdue task. See what blocked progress and propose the concrete next step or reschedule for its owner."
+  },
   "routines.close": {
     "value": "Close"
   },
@@ -23965,6 +24793,15 @@
   "routines.event.issue.created": {
     "value": "Task created in DougBot"
   },
+  "routines.event.issue.status_changed": {
+    "value": "Task status changed"
+  },
+  "routines.event.issue.assigned": {
+    "value": "Task assigned"
+  },
+  "routines.event.issue.overdue": {
+    "value": "Task became overdue"
+  },
   "routines.event.deploy.succeeded": {
     "value": "Deploy finished"
   },
@@ -23976,6 +24813,42 @@
   },
   "routines.event.telegram.message": {
     "value": "Message to the Telegram bot"
+  },
+  "routines.event.kanban.card_created": {
+    "value": "Card created on a board"
+  },
+  "routines.event.kanban.card_moved": {
+    "value": "Card moved to another column on a board"
+  },
+  "routines.event.kanban.card_updated": {
+    "value": "Card updated on a board"
+  },
+  "routines.event.kanban.card_stale": {
+    "value": "Card stalled for hours on a board"
+  },
+  "routines.event.kanban.card_due_soon": {
+    "value": "Board card due within 48h"
+  },
+  "routines.event.whatsapp.message_received": {
+    "value": "Message received on WhatsApp"
+  },
+  "routines.event.whatsapp.needs_person": {
+    "value": "WhatsApp chat asked for a person"
+  },
+  "routines.event.whatsapp.chat_unanswered": {
+    "value": "Customer waiting for a reply on WhatsApp"
+  },
+  "routines.event.calendar.event_starting_soon": {
+    "value": "Meeting starting soon"
+  },
+  "routines.event.calendar.event_ended": {
+    "value": "Meeting ended"
+  },
+  "routines.event.portal.adjust_requested": {
+    "value": "Client asked for changes in the portal"
+  },
+  "routines.event.portal.post_approved": {
+    "value": "Post approved in the portal"
   },
   "routines.when.event": {
     "value": "When: {{event}}"
@@ -40911,6 +41784,9 @@
   "errors.tooLargeMax": {
     "value": "This is bigger than the server takes: up to {{max}} MB."
   },
+  "errors.tooLongMax": {
+    "value": "That's too long. Use at most {{max}} characters."
+  },
   "errors.passwordLink.email": {
     "value": "This server sends email: they ask for their own link in Forgot password."
   },
@@ -41112,6 +41988,15 @@
   "errors.issue.audienceEmpty": {
     "value": "Choose who sees it."
   },
+  "errors.connector.bundleDisabled": {
+    "value": "That set of permissions isn't available here."
+  },
+  "errors.connector.bundleEmpty": {
+    "value": "Choose at least one set of permissions."
+  },
+  "errors.connector.bundleUnknown": {
+    "value": "That set of permissions doesn't exist for this app."
+  },
   "errors.connector.labelTaken": {
     "value": "Another connector already has this name."
   },
@@ -41232,6 +42117,9 @@
   "errors.media.refType": {
     "value": "Use a picture, a video or an audio file as a reference."
   },
+  "errors.phone.noAgent": {
+    "value": "Phone calls only work in conversations with agents."
+  },
   "errors.phone.tokenInvalid": {
     "value": "The calling service refused this token."
   },
@@ -41261,6 +42149,108 @@
   },
   "errors.phone.numberNeeded": {
     "value": "Your number is needed once, with its country code."
+  },
+  "errors.calibration.macOnly": {
+    "value": "Only a Mac can be measured for now."
+  },
+  "errors.calibration.outdated": {
+    "value": "This computer's app is out of date. Update it, then measure again."
+  },
+  "errors.calibration.level": {
+    "value": "This measurement has no limits for that level. Measure again."
+  },
+  "errors.calibration.missing": {
+    "value": "Measure this computer first."
+  },
+  "errors.calibration.notFound": {
+    "value": "That measurement isn't here anymore."
+  },
+  "errors.calibration.nothingApplied": {
+    "value": "No level was applied here, so there's nothing to undo."
+  },
+  "errors.session.noAgent": {
+    "value": "A conversation without agents has no sessions."
+  },
+  "errors.liveRoom.noAgents": {
+    "value": "This conversation has no agents to add to the call."
+  },
+  "errors.liveRoom.notAgent": {
+    "value": "Only agents can be added to a call as AI."
+  },
+  "errors.liveRoom.agentNotHere": {
+    "value": "That agent isn't in this conversation."
+  },
+  "errors.csv.empty": {
+    "value": "The file has no first row with column names."
+  },
+  "errors.csv.headers": {
+    "value": "Every column in the first row needs a name."
+  },
+  "errors.csv.limit": {
+    "value": "The file has too many rows. Split it and import in parts."
+  },
+  "errors.csv.malformed": {
+    "value": "The file is broken: a quotation mark was opened and never closed."
+  },
+  "errors.csv.tooLarge": {
+    "value": "The file is too large. Split it and import in parts."
+  },
+  "errors.crm.company": {
+    "value": "That company isn't in this workspace."
+  },
+  "errors.crm.duplicate": {
+    "value": "There's already a contact with this email, phone or WhatsApp."
+  },
+  "errors.crm.email": {
+    "value": "That email address isn't valid."
+  },
+  "errors.crm.limit": {
+    "value": "This workspace reached the limit of companies or contacts."
+  },
+  "errors.crm.mergeSame": {
+    "value": "Pick a different contact to merge with."
+  },
+  "errors.crm.name": {
+    "value": "A name is needed."
+  },
+  "errors.crm.notFound": {
+    "value": "That company or contact isn't here anymore."
+  },
+  "errors.crm.owner": {
+    "value": "The person in charge has to be a member of this workspace."
+  },
+  "errors.crm.phone": {
+    "value": "Write the phone number with its country code, like +1 415 555 0100."
+  },
+  "errors.crm.whatsappNotFound": {
+    "value": "That WhatsApp conversation isn't here anymore."
+  },
+  "errors.marketplace.protectedHouse": {
+    "value": "The Doug team's own agents and skills can't be published."
+  },
+  "errors.marketplace.personalSkill": {
+    "value": "This is another person's personal skill. Only they can publish it."
+  },
+  "errors.marketplace.reservedAuthor": {
+    "value": "This author name is reserved. Pick another one."
+  },
+  "errors.bugReport.inviteInvalid": {
+    "value": "This invitation link doesn't work anymore. Ask for a new one."
+  },
+  "errors.bugReport.inviteOnly": {
+    "value": "Bug reports are by invitation only. Ask for an invitation link."
+  },
+  "errors.bugReport.inviteUsed": {
+    "value": "This invitation was already used. Ask for a new one."
+  },
+  "errors.browser.hidden": {
+    "value": "Someone else is in control of this browser right now."
+  },
+  "errors.review.badWidth": {
+    "value": "That picture size isn't valid."
+  },
+  "errors.review.fileRemoved": {
+    "value": "The file of this version was removed."
   },
   "errors.review.noConversation": {
     "value": "The conversation this work came from was archived."
@@ -41342,6 +42332,18 @@
   },
   "errors.approval.alwaysUnavailable": {
     "value": "This request can't be approved for good. Approve just this one."
+  },
+  "errors.mail.relayUnreachable": {
+    "value": "DougBot's connector service didn't answer, so this app can't be connected now. Try again in a few minutes."
+  },
+  "errors.mail.addressMismatch": {
+    "value": "That Google account has a different address than this mailbox. Sign in with the right one."
+  },
+  "errors.mail.googleDisabled": {
+    "value": "Connecting Gmail directly isn't set up here."
+  },
+  "errors.mail.googleScopeMissing": {
+    "value": "Reconnect Google Workspace and allow access to Gmail first."
   },
   "errors.mail.accountNotFound": {
     "value": "This mailbox is no longer connected. Connect it again in Connectors."
@@ -41574,6 +42576,9 @@
   "errors.followUp.notYours": {
     "value": "Only the person it's for, the agent's owner or an admin can cancel this follow-up."
   },
+  "errors.routine.agentArchived": {
+    "value": "This routine's agent is archived. Pick another agent or restore it."
+  },
   "errors.routine.tooFrequent": {
     "value": "A routine runs at most every 15 minutes. Pick a longer interval."
   },
@@ -41609,6 +42614,12 @@
   },
   "errors.routine.widgetFixed": {
     "value": "This routine keeps a widget up to date. Change it from its widget."
+  },
+  "errors.routine.modelUnavailable": {
+    "value": "That API model does not have a key configured in this workspace yet."
+  },
+  "errors.routine.invalidKey": {
+    "value": "Choose a valid API key for that model in this workspace."
   },
   "errors.run.notContinuable": {
     "value": "This answer can't be continued anymore."
@@ -41678,6 +42689,39 @@
   },
   "errors.artifact.timeZone": {
     "value": "Choose a time zone from the list (the region's name, never an offset)."
+  },
+  "errors.kanban.noAccess": {
+    "value": "You don't have access to this board."
+  },
+  "errors.kanban.company": {
+    "value": "That company isn't in this workspace."
+  },
+  "errors.kanban.contact": {
+    "value": "That contact isn't in this workspace."
+  },
+  "errors.kanban.fieldFilters": {
+    "value": "Those field filters couldn't be read."
+  },
+  "errors.kanban.fieldType": {
+    "value": "That kind of field isn't supported."
+  },
+  "errors.kanban.fieldUnknown": {
+    "value": "This board has no field like that."
+  },
+  "errors.kanban.fieldValue": {
+    "value": "One of the fields has a value of the wrong kind: numbers need a number, text needs text."
+  },
+  "errors.kanban.kind": {
+    "value": "That kind of board doesn't exist."
+  },
+  "errors.kanban.link": {
+    "value": "That link to a card isn't valid."
+  },
+  "errors.kanban.stageKind": {
+    "value": "That kind of stage doesn't exist."
+  },
+  "errors.kanban.url": {
+    "value": "Use a web address that starts with http:// or https://."
   },
   "errors.kanban.name": {
     "value": "Give it a name."
@@ -41942,6 +42986,9 @@
   },
   "errors.agent.undoSkillsAdmins": {
     "value": "Only whoever can edit the agent can undo or redo a change to its skills."
+  },
+  "errors.account.system": {
+    "value": "That AI can't run on this computer's system yet."
   },
   "errors.account.notRestorable": {
     "value": "This account can't be restored anymore."
@@ -45257,6 +46304,9 @@
   "audit.change.portalApprovedForClient": {
     "value": "Approved “{{title}}” for the client at the portal"
   },
+  "audit.change.portalClient.made": {
+    "value": "Made {{client}} in project management"
+  },
   "audit.change.portalClient.renamed": {
     "value": "Renamed the client {{client}} at the portal"
   },
@@ -48352,6 +49402,12 @@
   "chat.work.step.updatingBoard": {
     "value": "Worked on a board"
   },
+  "chat.work.step.usingCrm": {
+    "value": "Worked with contacts and companies"
+  },
+  "chat.work.step.checkingPurchase": {
+    "value": "Checked a purchase"
+  },
   "chat.work.step.pushingBranch": {
     "value": "Asked to send code"
   },
@@ -48732,6 +49788,12 @@
   },
   "chat.activity.updatingBoard": {
     "value": "working on a board"
+  },
+  "chat.activity.usingCrm": {
+    "value": "working with contacts and companies"
+  },
+  "chat.activity.checkingPurchase": {
+    "value": "checking a purchase"
   },
   "chat.activity.pushingBranch": {
     "value": "asking to send code"
@@ -50518,6 +51580,24 @@
   },
   "browser.after.noSite": {
     "value": "Before opening a page"
+  },
+  "browser.annotate.button": {
+    "value": "Annotate"
+  },
+  "browser.annotate.attach": {
+    "value": "Attach to message"
+  },
+  "browser.annotate.inspecting": {
+    "value": "Inspecting element…"
+  },
+  "browser.annotate.hint": {
+    "value": "Click on the browser view to pin elements (Esc to exit)."
+  },
+  "browser.annotate.notFound": {
+    "value": "No element found at that point."
+  },
+  "browser.annotate.failed": {
+    "value": "Couldn't inspect this element."
   },
   "browser.inCard.scrollHint": {
     "value": "Scrolling now moves the page. Esc to leave"
@@ -55935,6 +57015,30 @@
   "portal.newCard": {
     "value": "New card"
   },
+  "portal.newBoard.button": {
+    "value": "New"
+  },
+  "portal.newBoard.label": {
+    "value": "New client or project"
+  },
+  "portal.newBoard.client": {
+    "value": "New client"
+  },
+  "portal.newBoard.project": {
+    "value": "New project"
+  },
+  "portal.newBoard.clientText": {
+    "value": "It gets a schedule, tasks and materials here, and a link to approve posts at the Portal."
+  },
+  "portal.newBoard.clientTextOutside": {
+    "value": "It gets a schedule, tasks and materials here. Its access to the approval Portal is made at the portal itself, with the id in this page's address."
+  },
+  "portal.newBoard.projectText": {
+    "value": "It gets a production board with no dates, and materials. The weekly schedule is in the options."
+  },
+  "portal.newBoard.make": {
+    "value": "Create"
+  },
   "portal.task": {
     "value": "Task #{{number}}"
   },
@@ -56403,6 +57507,15 @@
   },
   "portal.plan.produceOn": {
     "value": "Production: {{when}}"
+  },
+  "portal.plan.agentWorking": {
+    "value": "{{name}} is on it"
+  },
+  "portal.plan.agentQueued": {
+    "value": "In {{name}}'s queue · #{{place}}"
+  },
+  "portal.plan.agentQueuedNoPlace": {
+    "value": "In {{name}}'s queue"
   },
   "portal.plan.drag.help": {
     "value": "Press Space to pick the card up, the arrows to move it, Space again to drop it."
@@ -60799,6 +61912,9 @@
   "portalHome.visited": {
     "value": "visited {{when}}"
   },
+  "portalHome.project": {
+    "value": "Project"
+  },
   "portalHome.nothingOpen": {
     "value": "No open work"
   },
@@ -61918,10 +63034,238 @@
   "calibration.findings": {
     "value": "What changes your day"
   },
+  "macAppOutdated.label": {
+    "value": "New DougBot app"
+  },
+  "macAppOutdated.title": {
+    "value": "There's a new DougBot app for your Mac: {{version}}."
+  },
+  "macAppOutdated.sub": {
+    "value": "It needs macOS 13 or later. This one keeps working on your Mac as it is."
+  },
+  "macAppOutdated.download": {
+    "value": "See the download"
+  },
+  "macAppOutdated.hide": {
+    "value": "Hide for now"
+  },
   "chat.work.step.publishingMarketplace": {
     "value": "Published to the Marketplace"
   },
   "chat.activity.publishingMarketplace": {
     "value": "publishing to the Marketplace"
+  },
+  "install.mac.why": {
+    "value": "<b>The app is in beta.</b> So the first time, your Mac asks you to confirm:"
+  },
+  "install.mac.drag": {
+    "value": "Drag agentes.chat to Applications."
+  },
+  "install.mac.dragLong": {
+    "value": "Open the downloaded file and drag agentes.chat to Applications."
+  },
+  "install.mac.blocked": {
+    "value": "Open the app and click Done."
+  },
+  "install.mac.blockedSub": {
+    "value": "Don't click Move to Trash."
+  },
+  "install.mac.settings": {
+    "value": "In Settings › Privacy & Security, click Open Anyway."
+  },
+  "install.mac.settingsLong": {
+    "value": "Right after, open System Settings › Privacy & Security, scroll to Security and click Open Anyway."
+  },
+  "install.mac.settingsSub": {
+    "value": "The button shows there only after you try to open the app (step 2), and goes away after about an hour. Not there? Open the app again and come back."
+  },
+  "install.mac.settingsShort": {
+    "value": "It shows only right after step 2."
+  },
+  "install.mac.openSettings": {
+    "value": "Open Privacy & Security"
+  },
+  "install.mac.confirm": {
+    "value": "Confirm with Touch ID or your password."
+  },
+  "install.mac.confirmLong": {
+    "value": "Click Open Anyway again and confirm with Touch ID or your Mac's password."
+  },
+  "install.mac.done": {
+    "value": "Done: from now on it opens straight away."
+  },
+  "install.mac.stuckTitle": {
+    "value": "Still no button, or your Mac says the app is damaged?"
+  },
+  "install.mac.stuckText": {
+    "value": "Paste this in Terminal and open the app again:"
+  },
+  "install.page.whyText": {
+    "value": "agentes.chat is in beta: the Mac version isn't notarized by Apple yet, and the Windows installer doesn't carry a Microsoft certificate yet. Without them, your computer asks once before it opens an app downloaded from the internet. After that, it opens straight away and updates itself. Before the beta ends, this step goes away."
+  },
+  "install.scene.finder": {
+    "value": "Finder"
+  },
+  "install.scene.file": {
+    "value": "File"
+  },
+  "install.scene.edit": {
+    "value": "Edit"
+  },
+  "install.scene.view": {
+    "value": "View"
+  },
+  "install.scene.window": {
+    "value": "Window"
+  },
+  "install.scene.applications": {
+    "value": "Applications"
+  },
+  "install.scene.notOpened": {
+    "value": "“{{app}}” Not Opened"
+  },
+  "install.scene.notOpenedText": {
+    "value": "Apple could not verify “{{app}}” is free of malware that may harm your Mac or compromise your privacy."
+  },
+  "install.scene.done": {
+    "value": "Done"
+  },
+  "install.scene.moveToTrash": {
+    "value": "Move to Trash"
+  },
+  "install.scene.search": {
+    "value": "Search"
+  },
+  "install.scene.account": {
+    "value": "Apple Account"
+  },
+  "install.scene.general": {
+    "value": "General"
+  },
+  "install.scene.appearance": {
+    "value": "Appearance"
+  },
+  "install.scene.accessibility": {
+    "value": "Accessibility"
+  },
+  "install.scene.privacy": {
+    "value": "Privacy & Security"
+  },
+  "install.scene.desktopDock": {
+    "value": "Desktop & Dock"
+  },
+  "install.scene.displays": {
+    "value": "Displays"
+  },
+  "install.scene.security": {
+    "value": "Security"
+  },
+  "install.scene.allowFrom": {
+    "value": "Allow applications from"
+  },
+  "install.scene.allowValue": {
+    "value": "App Store & Known Developers"
+  },
+  "install.scene.blocked": {
+    "value": "“{{app}}” was blocked to protect your Mac."
+  },
+  "install.scene.openAnyway": {
+    "value": "Open Anyway"
+  },
+  "install.scene.confirmTitle": {
+    "value": "Open “{{app}}”?"
+  },
+  "install.scene.confirmText": {
+    "value": "Open it only if you trust where it came from."
+  },
+  "install.scene.touchIdTitle": {
+    "value": "System Settings"
+  },
+  "install.scene.touchIdText": {
+    "value": "Use Touch ID or enter your password to allow this."
+  },
+  "install.scene.password": {
+    "value": "Password"
+  },
+  "install.scene.downloads": {
+    "value": "Downloads"
+  },
+  "install.scene.rare": {
+    "value": "This file isn't commonly downloaded. Make sure you trust it before you open it."
+  },
+  "install.scene.delete": {
+    "value": "Delete"
+  },
+  "install.scene.keep": {
+    "value": "Keep"
+  },
+  "install.scene.protectedTitle": {
+    "value": "Windows protected your PC"
+  },
+  "install.scene.protectedText": {
+    "value": "Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk."
+  },
+  "install.scene.protectedShort": {
+    "value": "Microsoft Defender SmartScreen prevented an unrecognized app from starting."
+  },
+  "install.scene.moreInfo": {
+    "value": "More info"
+  },
+  "install.scene.dontRun": {
+    "value": "Don't run"
+  },
+  "install.scene.appLabel": {
+    "value": "App:"
+  },
+  "install.scene.publisher": {
+    "value": "Publisher:"
+  },
+  "install.scene.unknownPublisher": {
+    "value": "Unknown publisher"
+  },
+  "install.scene.runAnyway": {
+    "value": "Run anyway"
+  },
+  "install.scene.activities": {
+    "value": "Activities"
+  },
+  "install.scene.readingLists": {
+    "value": "Reading package lists... Done"
+  },
+  "install.scene.settingUp": {
+    "value": "Setting up dougbot ({{version}}) ..."
+  },
+  "install.mac.oldTitle": {
+    "value": "macOS 11 or 12: version {{version}}"
+  },
+  "install.mac.oldText": {
+    "value": "The newest version needs macOS 13 or later. This is the last one that opens on macOS 11 and 12."
+  },
+  "install.mac.oldDownload": {
+    "value": "Download {{version}}"
+  },
+  "install.mac.whyChecked": {
+    "value": "<b>Signed and checked by Apple.</b> The first time, your Mac asks the usual question about a download:"
+  },
+  "install.mac.open": {
+    "value": "Open DougBot and click Open."
+  },
+  "install.mac.openLong": {
+    "value": "Open DougBot from Applications. When your Mac says it was downloaded from the internet, click Open."
+  },
+  "install.scene.openTitle": {
+    "value": "Open “{{app}}”?"
+  },
+  "install.scene.openText": {
+    "value": "It was downloaded from the internet. Apple checked it for malicious software and found none."
+  },
+  "install.page.whyTextChecked": {
+    "value": "The Mac app is signed and notarized by Apple: your Mac only asks you to confirm that you want to open a download. DougBot is in beta, and the Windows installer doesn't carry a Microsoft certificate yet, so Windows asks you to confirm once. After that, it opens straight away and updates itself."
+  },
+  "install.scene.open": {
+    "value": "Open"
+  },
+  "install.scene.cancel": {
+    "value": "Cancel"
   }
 }

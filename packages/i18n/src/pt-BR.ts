@@ -851,6 +851,13 @@ export const ptBR = {
         join: "Lista de espera",
         signIn: "Entrar",
       },
+      self: {
+        title: "Prefere no seu servidor?",
+        lead: "É grátis. Num servidor Linux, cole isto no terminal:",
+        guide: "Guia de instalação",
+        apps: "Baixar os apps",
+        jump: "Rodar no seu próprio servidor",
+      },
       hero: {
         eyebrow: "Lista de espera aberta",
         title: "Seu braço direito, com um time de IA inteiro.",
@@ -1114,6 +1121,7 @@ export const ptBR = {
     invitedYou: "{{name}} convidou você para a {{org}}",
     invitedYouNoName: "Você foi convidado para a {{org}}",
     joinAs: "Você entra como <b>{{role}}</b>.",
+    getApp: "Baixar o app do celular",
     emailHelp: "O convite vale só para este e-mail.",
     createPassword: "Crie uma senha",
     accept: "Aceitar e entrar na {{org}}",
@@ -2260,6 +2268,13 @@ export const ptBR = {
       done: "Pronto: das próximas vezes, ele abre direto.",
       stuckTitle: "Mesmo assim o botão não aparece, ou o Mac diz que o app está danificado?",
       stuckText: "Cole isto no Terminal e abra o app de novo:",
+      oldTitle: "macOS 11 ou 12: versão {{version}}",
+      oldText: "A versão mais nova precisa do macOS 13 ou mais recente. Esta é a última que abre no macOS 11 e no 12.",
+      oldDownload: "Baixar a {{version}}",
+      whyChecked:
+        "<b>Assinado e conferido pela Apple.</b> Na primeira vez, o Mac faz a pergunta normal de um download:",
+      open: "Abra o DougBot e clique em Abrir.",
+      openLong: "Abra o DougBot em Aplicativos. Quando o Mac avisar que ele foi baixado da internet, clique em Abrir.",
     },
     windows: {
       why: "<b>O app está em beta.</b> Por isso, na primeira vez, o Windows pede uma confirmação:",
@@ -2295,13 +2310,27 @@ export const ptBR = {
       useX64: "Baixar a versão x64",
       unavailable: "Não dá para baixar o app daqui agora. Tente de novo em instantes.",
       installOn: "Instalar no {{system}}",
+      phoneTitle: "DougBot no seu celular",
+      phoneText: "Seu workspace no bolso, com notificações.",
+      phoneApkHow: "Quando o download terminar, abra o arquivo e permita que o navegador o instale.",
+      phoneTestflightHow:
+        "Instale o TestFlight, o app de betas da Apple, pela App Store. Depois abra o convite, ou digite lá o código {{code}}.",
+      phoneNoAndroid: "Este servidor ainda não oferece o app para Android. Use o DougBot aqui no navegador.",
+      phoneNoIos: "Este servidor ainda não oferece o app para iPhone. Use o DougBot aqui no navegador.",
+      phoneServer: "Depois abra o DougBot, toque em “Tenho meu próprio servidor” e digite <0>{{host}}</0>.",
+      phoneNeedsHttps:
+        "O app do celular só conecta por HTTPS, e este servidor ainda não tem um endereço HTTPS. Peça a quem cuida dele para rodar o instalador de novo e escolher Tailscale ou um domínio.",
+      phoneBrowser: "Usar no navegador",
+      phoneComputer: "Procurando o app de computador? Abra esta página no computador.",
       system: "Sistema",
       whyTitle: "Por que o sistema pede uma confirmação?",
       whyText:
         "O DougBot está em beta: a versão para Mac ainda não é notarizada pela Apple, e o instalador do Windows ainda não tem o certificado da Microsoft. Sem esses selos, o sistema pergunta uma vez antes de abrir um app baixado da internet. Depois disso, ele abre direto e se atualiza sozinho. Antes de sair do beta, esse passo deixa de existir.",
       openSource: "Código aberto",
-      onlyHere: "Publicado só aqui e nas releases do projeto",
+      onlyHere: "Publicado só aqui",
       signedUpdates: "Atualizações assinadas",
+      whyTextChecked:
+        "O app para Mac é assinado e notarizado pela Apple: o Mac só pede para confirmar que você quer abrir um download. O DougBot está em beta, e o instalador do Windows ainda não tem o certificado da Microsoft, então o Windows pede uma confirmação na primeira vez. Depois disso, ele abre direto e se atualiza sozinho.",
     },
     /** As palavras do próprio sistema nos desenhos: como o macOS, o Windows e o Ubuntu mostram em português. */
     scene: {
@@ -2351,6 +2380,10 @@ export const ptBR = {
       activities: "Atividades",
       readingLists: "Lendo listas de pacotes... Pronto",
       settingUp: "Configurando dougbot ({{version}}) ...",
+      openTitle: "Abrir “{{app}}”?",
+      openText: "Ele foi baixado da internet. A Apple verificou e não encontrou software malicioso.",
+      open: "Abrir",
+      cancel: "Cancelar",
     },
   },
   /** The icon a person picks for the app on this device (ADR 0179): Settings › Account › This device, and the phone's You. */
@@ -2527,6 +2560,13 @@ export const ptBR = {
     kept: "Suas configurações ficam no .env e nada se perde.",
     news: "Novidades",
     guide: "Guia completo",
+  },
+  macAppOutdated: {
+    label: "Novo app do DougBot",
+    title: "Tem um app novo do DougBot para o seu Mac: {{version}}.",
+    sub: "Ele precisa do macOS 13 ou mais recente. Este continua funcionando no seu Mac do jeito que está.",
+    download: "Ver o download",
+    hide: "Ocultar por enquanto",
   },
   aiLimit: {
     /** An AI account at its limit with agents stopped on it (ADR doug-0003, addendum 2026-11-27). */
@@ -2890,8 +2930,11 @@ export const ptBR = {
     failed: "Não deu para gerar o código.",
     localOnly: "Este servidor só abre no computador onde ele roda, então o celular não chega a ele.",
     localOnlyHow:
-      "No app do DougBot desse computador, ligue Acessar pelo celular e pela equipe em Preferências › Servidores. Depois volte aqui.",
+      "Instalado num servidor? Rode o instalador de novo e escolha Tailscale ou um domínio. Dentro do app do DougBot? Ligue Acessar pelo celular e pela equipe em Preferências › Servidores. Depois volte aqui.",
     localOnlyHere: "Ligue Acessar pelo celular e pela equipe. Depois volte aqui.",
+    needsHttps: "O celular precisa de um endereço HTTPS, e este servidor está em {{host}}, sem HTTPS.",
+    needsHttpsHow:
+      "No servidor, rode o instalador de novo e escolha Tailscale (privado, sem precisar de domínio) ou um domínio seu. Depois abra o DougBot no endereço novo e volte aqui.",
   },
   team: {
     title: "Equipe",
@@ -4510,7 +4553,7 @@ export const ptBR = {
       whatsapp: "WhatsApp",
       calendar: "Agenda",
       portal: "Gestão",
-      mail: "Email",
+      mail: "E-mail",
       channels: "Conversas",
     },
   },
@@ -17713,6 +17756,8 @@ export const ptBR = {
       alwaysUnavailable: "Este pedido não pode ser aprovado para sempre. Aprove só este.",
     },
     mail: {
+      relayUnreachable:
+        "O serviço de conectores do DougBot não respondeu, então este app não conecta agora. Tente de novo em alguns minutos.",
       addressMismatch: "Essa conta do Google tem outro endereço, diferente desta caixa. Entre com a conta certa.",
       googleDisabled: "Conectar o Gmail direto não está configurado aqui.",
       googleScopeMissing: "Reconecte o Google Workspace e permita o acesso ao Gmail primeiro.",

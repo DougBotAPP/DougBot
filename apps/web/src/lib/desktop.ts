@@ -20,6 +20,29 @@ import type { DesktopServerWorkspaces } from "./workspaces";
 export const inDesktopApp = () =>
   typeof window !== "undefined" && Boolean((window as { __agentesDesktop?: unknown }).__agentesDesktop);
 
+/**
+ * An installed Tauri-era app on a Mac (docs/adr/doug-0104-desktop-electron.md, addendum 2026-12-03): the app says
+ * `engine: "electron"` from the Electron build on, and never before. Its version, when it says one.
+ */
+export function oldMacApp(): { version: string | null } | null {
+  if (!inDesktopApp()) return null;
+  const app = (window as { __agentesDesktop?: { platform?: unknown; engine?: unknown; version?: unknown } })
+    .__agentesDesktop;
+  if (app?.engine === "electron" || (app?.platform !== undefined && app.platform !== "mac")) return null;
+  return { version: typeof app?.version === "string" ? app.version : null };
+}
+
+/** Whether version `a` is newer than `b` (their dot-separated numbers; a missing part is 0). */
+export function isNewerVersion(a: string, b: string): boolean {
+  const x = a.split("-")[0]?.split(".").map(Number) ?? [];
+  const y = b.split("-")[0]?.split(".").map(Number) ?? [];
+  for (let i = 0; i < 3; i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d !== 0) return d > 0;
+  }
+  return false;
+}
+
 export type DesktopPlatform = "mac" | "windows" | "linux";
 
 /** The system the app runs on; apps from before Windows and Linux say nothing, and were Macs. */

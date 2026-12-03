@@ -5939,6 +5939,8 @@ export interface DesktopRelease {
   size?: number | null;
   /** Linux only: the AppImage, for a distribution that takes no deb (it runs as it is and updates itself). */
   appImage?: { url: string; sha256: string } | null;
+  /** Mac only: the last build that opens below macOS 13 (the newest needs 13). */
+  legacy?: { version: string; url: string; sha256: string } | null;
 }
 
 /** A computer brain that runs on a connected machine. */

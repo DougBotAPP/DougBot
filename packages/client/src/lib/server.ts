@@ -171,6 +171,20 @@ export function parseConnectLink(raw: string, opts: { allowHttp?: boolean | "loo
   return link;
 }
 
+/**
+ * The host of a typed address or a connect link that is refused only for being plain http: the phone needs https
+ * there, and says so in place of "not a DougBot server". Null for anything else, an address the app takes included.
+ */
+export function needsHttps(input: string, opts: { allowHttp?: boolean | "loopback" } = {}): string | null {
+  const text = input.trim();
+  if (text.length > MAX_LINK) return null;
+  const link = CONNECT_LINK.exec(text);
+  const address = link ? (new URLSearchParams(link[1] ?? "").get("server") ?? "").trim() : text;
+  if (!/^http:\/\//i.test(address) || normalizeServer(address, opts)) return null;
+  const secure = normalizeServer(`https://${address.slice("http://".length)}`);
+  return secure ? serverHost(secure) : null;
+}
+
 export type ServerProblem = "unreachable" | "certificate" | "not-agentes" | "server-too-old" | "app-too-old";
 /** `server`: the address to use, or the one that failed (a server's own address can differ from the one typed). */
 export type ServerCheck =

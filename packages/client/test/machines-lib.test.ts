@@ -43,6 +43,7 @@ import {
   otherThanHint,
   pausedByText,
   pauseUntil,
+  phoneOf,
   platformOf,
   profileRefusalLine,
   profileToolOff,
@@ -683,4 +684,15 @@ test("whose internet a borrowing computer uses: the computer in the line, who co
   expect(egressViaParts(words, { kind: "host", online: true, egressVia: via })?.name).toBe("Ana's iMac");
   expect(egressViaText(t, { kind: "connected", online: true, egressVia: null })).toBeNull();
   expect(egressViaText(t, { kind: "managed", online: true, egressVia: null })).toBeNull();
+});
+
+describe("the phone app a device takes", () => {
+  test("Android, an iPhone, an iPad that says it is a Mac; none on a computer", () => {
+    expect(phoneOf("Mozilla/5.0 (Linux; Android 15; Pixel 8) Mobile Safari")).toBe("android");
+    expect(phoneOf("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")).toBe("ios");
+    expect(phoneOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari", 5)).toBe("ios");
+    expect(phoneOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari", 0)).toBeNull();
+    expect(phoneOf("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 10)).toBeNull();
+    expect(phoneOf("Mozilla/5.0 (X11; Linux x86_64)")).toBeNull();
+  });
 });

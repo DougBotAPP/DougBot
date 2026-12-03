@@ -2130,8 +2130,10 @@ html[data-theme] .ac-composer .ac-btn {
   [data-theme] .shell.shell:is(:has(.channel__header), :has(.wa[data-open="chat"])) :is(.shell__work, .shell__pages) {
     padding-bottom: 0;
   }
-  /* Who is in a group, under its name, as the phone mock's ("Rosa, Sony, Doug e você"). */
-  [data-theme] .channel__head-text .channel__topic.channel__who {
+  /* Who is in a group, under its name, as the phone mock's ("Rosa, Sony, Doug e você"). Only where the two faces
+     lay it out under the name: a group with no agent has the name alone (channel-header.css), since beside the name
+     it squeezed the name to a broken word ("genera / l"). */
+  [data-theme] .channel__head-text:has(> .channel__faces) .channel__topic.channel__who {
     display: flex;
   }
   [data-theme] .channel__head-text:has(> .channel__faces) .channel__who > span {

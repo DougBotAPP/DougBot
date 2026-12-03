@@ -13,6 +13,7 @@ export type SceneId =
   | "macBlocked"
   | "macSettings"
   | "macConfirm"
+  | "macOpen"
   | "winKeep"
   | "winMore"
   | "winRun"
@@ -269,6 +270,20 @@ export function Scene({ id, version, file }: { id: SceneId; version: string; fil
               <span>{t("install.scene.touchIdText")}</span>
               <span className="isc-touchid__field">{t("install.scene.password")}</span>
             </div>
+          </div>
+        </Mac>
+      );
+    case "macOpen":
+      return (
+        <Mac app dock={false}>
+          <div className="isc-alert">
+            <AppIcon />
+            <b>{t("install.scene.openTitle", { app: APP })}</b>
+            <p>{t("install.scene.openText")}</p>
+            <span className="isc-alert__btns">
+              <Hit className="isc-capsule isc-capsule--default">{t("install.scene.open")}</Hit>
+              <span className="isc-capsule isc-off">{t("install.scene.cancel")}</span>
+            </span>
           </div>
         </Mac>
       );

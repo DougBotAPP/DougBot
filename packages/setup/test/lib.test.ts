@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { mobileEn } from "../../../apps/mobile/src/i18n/keys.en";
 import { mobilePtBR } from "../../../apps/mobile/src/i18n/keys.pt-BR";
 import {
+  androidApkOf,
   appLink,
   appOnThisMachine,
   appServiceOf,
@@ -22,11 +23,15 @@ import {
   DEFAULT_HOSTNAME,
   DEFAULT_TAG,
   DEFAULT_TIMEOUT_S,
+  DISK_SPARE_MB,
   decideComputer,
   decideTelemetry,
+  dfAvailableMb,
   diagnoseAppLogs,
   diagnoseCompose,
   diagnoseTailscaleLogs,
+  diskNeededMb,
+  diskProblem,
   domainProblem,
   emailFromProblem,
   envFlag,
@@ -41,6 +46,7 @@ import {
   jevStep,
   lastLine,
   legacyEntries,
+  linkEntries,
   managedEntries,
   memoryEntries,
   networkOf,
@@ -48,6 +54,7 @@ import {
   normalizeDomain,
   OVERRIDE_MARK,
   operatorOverride,
+  outOfSpace,
   outputLine,
   overrideFileOf,
   type PlanInput,
@@ -61,7 +68,11 @@ import {
   quoteEnvValue,
   type Requirement,
   RUNNER_NAMES,
+  readTailscaleLogin,
   readTailscaleStatus,
+  removeComputerCommand,
+  requirementsMissingText,
+  requirementsOutcome,
   resolveChoice,
   runnerNamesIn,
   SIMPLE_HOME,
@@ -78,6 +89,7 @@ import {
   tailnetHostname,
   tailscaleKeyEntries,
   tailscaleKeyProblem,
+  tailscaleUpArgs,
   telemetryOf,
   testflightOf,
   theEnd,
@@ -1220,6 +1232,7 @@ describe("the end", () => {
       phoneLink: tailnet.link,
       desktopDownload: "https://dougbot.app/download",
       testflight: null,
+      androidApk: null,
       computer: "on",
       telemetry: "on",
       jev: "ok",
@@ -1276,7 +1289,7 @@ describe("the end", () => {
       ssh: SSH,
     });
     expect(steps[0]).toBe(
-      "On a computer or phone signed in to your tailnet, open https://dougbot.tail1234.ts.net and create your account: the first one owns this instance.",
+      "On your computer, install Tailscale (https://tailscale.com/download) and sign in with the same account. Then open https://dougbot.tail1234.ts.net and create your account: the first one owns this instance.",
     );
     expect(steps.join("\n")).toContain('"Disable Key Expiry", or it leaves your tailnet on 2027-04-19');
     const local = nextSteps({
@@ -1452,7 +1465,7 @@ describe("the plan", () => {
     expect(planSteps(base)).toEqual([
       ".env: create it, readable by you only, with DOUGBOT_SECRET and POSTGRES_PASSWORD generated",
       "network: Tailscale, COMPOSE_PROFILES=tailscale, device name dougbot",
-      "Tailscale: show the admin console steps and ask for an auth key",
+      "Tailscale: sign in with a link (or paste an auth key)",
       "email: none for now (set SMTP_URL or MILLIONSEND_API_KEY later)",
       "agents' computer: this machine, each agent a user of its own with a screen (HOST_COMPUTER_TOKEN, also in host-computer-token)",
       "usage statistics: sent to DougBot (TELEMETRY=on)",
@@ -1882,4 +1895,115 @@ test("a domain starts privately only while no owner link guards the first accoun
   expect(startsPrivately("PUBLIC_URL=https://chat.example.com\n", "chat.example.com")).toBe(false);
   // Another name than the one live: privately again, unless an owner link guards it.
   expect(startsPrivately("PUBLIC_URL=https://old.example.com\n", "chat.example.com")).toBe(true);
+});
+
+describe("signing in to Tailscale with a link", () => {
+  const status = (BackendState: string, AuthURL = "") => JSON.stringify({ BackendState, AuthURL });
+
+  test("the link while it waits, and done once the node is in, approval pending or not", () => {
+    expect(readTailscaleLogin("")).toEqual({ kind: "starting" });
+    expect(readTailscaleLogin(status("NoState"))).toEqual({ kind: "starting" });
+    expect(readTailscaleLogin(status("NeedsLogin"))).toEqual({ kind: "login", url: null });
+    const url = "https://login.tailscale.com/a/abc123";
+    expect(readTailscaleLogin(status("NeedsLogin", url))).toEqual({ kind: "login", url });
+    expect(readTailscaleLogin(status("NeedsMachineAuth"))).toEqual({ kind: "in" });
+    expect(readTailscaleLogin(status("Running"))).toEqual({ kind: "in" });
+  });
+
+  test("tailscale up as the entrypoint runs it, and a key (with its tag) left behind", () => {
+    expect(tailscaleUpArgs("dougbot", "--login-server=http://x:8080 ")).toEqual([
+      "up",
+      "--hostname=dougbot",
+      "--accept-dns=false",
+      "--login-server=http://x:8080",
+    ]);
+    expect(linkEntries("TS_AUTHKEY=tskey-client-x\n", "--advertise-tags=tag:dougbot --ssh")).toEqual({
+      TS_AUTHKEY: "",
+      TS_EXTRA_ARGS: "--ssh",
+    });
+    expect(linkEntries("", null)).toEqual({});
+  });
+
+  test("the end offers the Android APK unless the server turned it off", () => {
+    expect(androidApkOf(null)).toEndWith("doug-android.apk");
+    expect(androidApkOf("ANDROID_APK_URL=off\n")).toBeNull();
+  });
+});
+
+describe("disk space before the download", () => {
+  const images = [
+    "ghcr.io/dougbotapp/dougbot:latest",
+    "pgvector/pgvector:0.8.7-pg18@sha256:2358",
+    "docker:29.9.2-cli@sha256:5e6b",
+  ];
+
+  test("what's missing is what's asked for, and nothing once the images are here", () => {
+    expect(diskNeededMb([])).toBe(0);
+    expect(diskNeededMb(images)).toBe(5200 + 650 + 250 + DISK_SPARE_MB);
+    expect(diskNeededMb([images[1] as string])).toBe(650 + DISK_SPARE_MB);
+  });
+
+  test("df's answer, and a machine's way to get room: a Mac's Docker has a disk of its own", () => {
+    const df = "Filesystem 1024-blocks Used Available Capacity Mounted on\noverlay 7000000 3000000 4096000 43% /\n";
+    expect(dfAvailableMb(df)).toBe(4000);
+    expect(dfAvailableMb("df: not found")).toBeNull();
+    expect(diskProblem(4000, 7100, "linux")).toMatchObject({ check: "disk" });
+    expect(diskProblem(4000, 7100, "linux").error).toContain("3.9 GB free");
+    expect(diskProblem(4000, 7100, "darwin").fix).toContain("Virtual disk limit");
+    expect(diskProblem(4000, 7100, "darwin").fix).toContain("colima start --disk");
+  });
+
+  test("a full disk is named from the logs, not left at 'unhealthy'", () => {
+    const logs = 'initdb: error: could not create directory "/var/lib/postgresql/18": No space left on device';
+    expect(outOfSpace(logs)).toBe(true);
+    expect(diagnoseAppLogs(logs)).toMatchObject({ check: "disk" });
+  });
+});
+
+describe("a database that refuses .env's password", () => {
+  test("said at once, the earlier .env first and never erasing", () => {
+    const problem = diagnoseAppLogs('PostgresError: password authentication failed for user "agentes"\n code: "28P01"');
+    expect(problem).toMatchObject({ check: "database.password" });
+    expect(problem?.fix).toContain("put the earlier install's .env back");
+    expect(problem?.fix).toContain("psql -U agentes -d postgres -c '\\password agentes'");
+    expect(problem?.fix).not.toMatch(/down -v|volume rm|delete|erase/i);
+  });
+});
+
+describe("taking this server's computer away", () => {
+  const command = "/home/dougbot/.dougbot-runner/bin/dougbot-runner";
+
+  test("simple mode: the shared user's own unit, without --host (which means the root unit)", () => {
+    const line = removeComputerCommand({ mac: false, simple: true, root: true, command });
+    expect(line).toStartWith("runuser -u ");
+    expect(line).toContain("XDG_RUNTIME_DIR=/run/user/$(id -u ");
+    expect(line).toEndWith(`${command} service uninstall`);
+    expect(removeComputerCommand({ mac: false, simple: true, root: false, command })).toStartWith("sudo runuser ");
+  });
+
+  test("system mode and a Mac keep --host", () => {
+    const system = "/usr/local/bin/agentes-runner";
+    expect(removeComputerCommand({ mac: false, simple: false, root: false, command: system })).toBe(
+      `sudo ${system} service uninstall --host`,
+    );
+    expect(removeComputerCommand({ mac: true, simple: false, root: false, command: system })).toBe(
+      `${system} service uninstall --host`,
+    );
+  });
+});
+
+describe("what the agents got installed", () => {
+  test("only what's there after installing is announced, the rest named", () => {
+    const after = checkRequirements({
+      mac: false,
+      simple: true,
+      arch: "x64",
+      exists: (path) => path === "/usr/local/bin/claude" || path === "/usr/local/bin/codex",
+    });
+    const outcome = requirementsOutcome(["browser", "desktop", "claude", "codex", "box"], after);
+    expect(outcome.installed).toEqual(["claude", "codex"]);
+    const text = requirementsMissingText(outcome.missing, false);
+    expect(text).toContain("Google Chrome, A screen for each agent, A box");
+    expect(text).toContain("apt");
+  });
 });
