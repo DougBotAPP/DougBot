@@ -125,17 +125,20 @@ export function memberLine(
 
 /**
  * What a person's row offers in its menu, in order: a message to anyone but oneself, their cargos when the viewer may
- * give one (P11, "Cargos de Carla"), then removing them (or leaving, on one's own row) when the viewer may. Empty: the
+ * give one (P11, "Cargos de Carla"), blocking or unblocking them, then removing them (or leaving, on one's own row) when the viewer may. Empty: the
  * row has no menu.
  */
 export function memberActions(
   mine: boolean,
   removable: boolean,
   cargos = false,
-): ("dm" | "roles" | "remove" | "leave")[] {
+  /** Whether the viewer blocked them (docs/adr/doug-0120-report-and-block.md): null where the server has no blocking. */
+  blocked: boolean | null = null,
+): ("dm" | "roles" | "block" | "unblock" | "remove" | "leave")[] {
   return [
     ...(mine ? [] : (["dm"] as const)),
     ...(cargos ? (["roles"] as const) : []),
+    ...(mine || blocked === null ? [] : ([blocked ? "unblock" : "block"] as const)),
     ...(removable ? ([mine ? "leave" : "remove"] as const) : []),
   ];
 }

@@ -163,6 +163,9 @@ const KNOWN = {
   "machine.not_owner": "errors.machine.notOwner",
   "machine.ask_self": "errors.machine.askSelf",
   "admin_ask.self": "errors.machine.adminAskSelf",
+  // Reporting and blocking (docs/adr/doug-0120-report-and-block.md).
+  "block.dm": "safety.blockedDm",
+  "report.own": "safety.ownMessage",
   // A computer that can't take the request now (`MachineOfflineError`, `MachinePausedError`: `name`), or its own
   // refusal (`MachineRequestError`, as `machine.<code>`).
   "machine.offline": "errors.machine.offline",

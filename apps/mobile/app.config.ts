@@ -23,10 +23,60 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 const variant = process.env.APP_VARIANT ?? "production";
 const prancha = process.env.DOUGBOT_PRANCHA === "1";
 const suffix = variant === "production" ? "" : `.${variant}`;
+// The lock screen's extensions (docs/adr/doug-0021-lock-screen.md): the Live Activity's widget and the notification service
+// extension. Off until their identifiers exist on the Apple team (see `plugins`), and `NSSupportsLiveActivities` is declared
+// only with them: an app that says it starts Live Activities but ships no widget for them is declaring what it can't do.
+const appleTargets = process.env.DOUGBOT_APPLE_TARGETS === "1";
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "https://dougbot.app";
 // Links to this host open the app (universal links / App Links); the server publishes the matching /.well-known
 // files (apps/server/src/app-links.ts).
 const linkHost = new URL(apiUrl).host;
+
+/**
+ * Apple's privacy manifest for the app itself (what Expo's modules and React Native bring declare their own): the
+ * required-reason APIs the app's code and Expo use, the data the app sends to its server (docs/legal/privacy.en.md,
+ * section 2: account, messages and files, voice, device tokens and crash reports; all linked to the account, none used
+ * for tracking, none sold) and no tracking. The same answers as the App Store's "App Privacy" (docs/stores).
+ */
+const linked = (type: string, purposes: string[] = ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]) => ({
+  NSPrivacyCollectedDataType: type,
+  NSPrivacyCollectedDataTypeLinked: true,
+  NSPrivacyCollectedDataTypeTracking: false,
+  NSPrivacyCollectedDataTypePurposes: purposes,
+});
+export const PRIVACY_MANIFEST = {
+  NSPrivacyTracking: false,
+  NSPrivacyTrackingDomains: [] as string[],
+  NSPrivacyAccessedAPITypes: [
+    // UserDefaults: the app's own settings (CA92.1).
+    {
+      NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults",
+      NSPrivacyAccessedAPITypeReasons: ["CA92.1"],
+    },
+    // File timestamps of files the app made, for its cache (C617.1).
+    {
+      NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp",
+      NSPrivacyAccessedAPITypeReasons: ["C617.1"],
+    },
+    // Free disk space, to check an upload or a download fits (E174.1).
+    { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryDiskSpace", NSPrivacyAccessedAPITypeReasons: ["E174.1"] },
+    // Time since boot, to measure intervals (35F9.1).
+    {
+      NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategorySystemBootTime",
+      NSPrivacyAccessedAPITypeReasons: ["35F9.1"],
+    },
+  ],
+  NSPrivacyCollectedDataTypes: [
+    linked("NSPrivacyCollectedDataTypeName"),
+    linked("NSPrivacyCollectedDataTypeEmailAddress"),
+    linked("NSPrivacyCollectedDataTypeUserID"),
+    linked("NSPrivacyCollectedDataTypeDeviceID"),
+    linked("NSPrivacyCollectedDataTypePhotosorVideos"),
+    linked("NSPrivacyCollectedDataTypeAudioData"),
+    linked("NSPrivacyCollectedDataTypeOtherUserContent"),
+    linked("NSPrivacyCollectedDataTypeCrashData"),
+  ],
+};
 
 /** The link schemes iOS may be asked about (`LSApplicationQueriesSchemes`, see `infoPlist`). */
 export const IOS_APP_SCHEMES = [
@@ -159,7 +209,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // sign-in, OAuth returns and the "open on the phone" QR codes (apps/server/src/auth.ts `APP_SCHEME`,
   // packages/engine/src/connectors/oauth-return.ts, packages/client/src/lib/server.ts).
   scheme: ["dougbot", "agenteschat"],
-  version: "0.1.0",
+  // The store version: 1.0.0 is the first public release. `runtimeVersion` follows it, so an update over the air only reaches
+  // builds of the same version.
+  version: "1.0.0",
   // Upright everywhere (the plugin below); only the agent's screen, in control, lies down (`useSideways`).
   orientation: "default",
   // The icon the app ships with (ADR 0179); the others a person may pick are added by ./plugins/with-app-icons.
@@ -183,14 +235,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     associatedDomains: [`applinks:${linkHost}`],
     // App Store Connect asks about encryption on every build: only the system's HTTPS, so exempt (no export papers).
     config: { usesNonExemptEncryption: false },
+    privacyManifests: PRIVACY_MANIFEST,
     // A voice call goes on with the screen locked or another app open (docs/adr/doug-0006-live-voice.md, the phone app).
     // Live Activities (docs/adr/doug-0021-lock-screen.md): an agent at work on the lock screen and in the Dynamic
     // Island, updated by the server through APNs; frequent updates, as a run moves every few seconds.
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       UIBackgroundModes: ["audio"],
-      NSSupportsLiveActivities: true,
-      NSSupportsLiveActivitiesFrequentUpdates: true,
+      ...(appleTargets ? { NSSupportsLiveActivities: true, NSSupportsLiveActivitiesFrequentUpdates: true } : {}),
       // The apps a link may be handed to (`src/lib/open-link.ts`): iOS answers `canOpenURL` only for the schemes
       // listed here. Today only Google Maps is asked (its app, else Apple Maps); the rest are the apps of
       // `APP_LINK_SITES`, so asking about one later needs no new build setting. Android asks nothing: the system
@@ -355,7 +407,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // and the notification service extension that registers a live block's buttons (targets/notification-service),
     // signed with the app's team and listed for EAS's credentials like the share extension. Their plugin,
     // "@bacons/apple-targets", stays off until app.dougbot.notice and app.dougbot.live exist on the Apple team:
-    // the App Store Connect key can't register an identifier, and EAS stops the whole build on it.
+    // the App Store Connect key can't register an identifier, and EAS stops the whole build on it. Turned on by
+    // `DOUGBOT_APPLE_TARGETS=1`, which also declares `NSSupportsLiveActivities`.
+    ...(appleTargets ? ["@bacons/apple-targets" as const] : []),
     [
       // Salvar em Fotos: add-only access (the read text matches expo-image-picker's). No granular reads on Android:
       // saveToPhotos asks write-only, which needs none from Android 13 on.
