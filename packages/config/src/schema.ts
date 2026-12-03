@@ -948,7 +948,7 @@ export const envVars = {
     description:
       "The only connected WhatsApp numbers an agent may start a conversation from, writing first to a phone number that never talked to them (`whatsapp_send` with `phone`, a person approving each message): their digits only, country code first, separated by commas. `number=handle` keeps that number's new conversations to that one agent (by its @handle); a bare number lets any agent that sees it start one. Empty: agents only write into conversations a number already has. Each start counts against the number's own limit of new conversations a day, the same one the app spends.",
     section: "Chat",
-    example: "13212048550=doug,34603892669=piseiro",
+    example: "5511999990001=doug,5511999990002=rosa",
   },
   WHATSAPP_GATEWAY_URL: {
     schema: z.url().optional(),
@@ -986,7 +986,7 @@ export const envVars = {
     description:
       "The connected WhatsApp number that sends the portal's notices: its digits only, country code first, as the number shows once connected. While it isn't connected the notices are refused (409), never kept for later.",
     section: "Chat",
-    example: "13212048550",
+    example: "5511999990001",
   },
   PORTAL_WHATSAPP_TO: {
     schema: z

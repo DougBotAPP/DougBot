@@ -86,7 +86,7 @@ export function PurposeScene({
               ) : "you" in f ? (
                 <PersonAvatar name={you.name} size={size} photo={you.photo} />
               ) : (
-                <PersonAvatar name="Letícia" size={size} />
+                <PersonAvatar name="Carla" size={size} />
               )}
             </View>
           );

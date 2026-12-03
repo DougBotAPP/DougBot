@@ -20,7 +20,7 @@ import { ToastHost, useTheme } from "@/ui";
 const ORG = "0198a4b2-0000-7000-8000-000000000001";
 const CHANNEL = "0198a4b2-0000-7000-8000-000000000a01";
 const ME = "0198a4b2-0000-7000-8000-0000000000aa";
-const LETICIA = "0198a4b2-0000-7000-8000-0000000000ab";
+const MARIANA = "0198a4b2-0000-7000-8000-0000000000ab";
 const SOCIAL = "0198a4b2-0000-7000-8000-0000000000c1";
 const SONY = "0198a4b2-0000-7000-8000-0000000000c2";
 const DOUG = "0198a4b2-0000-7000-8000-0000000000c3";
@@ -69,7 +69,7 @@ const member = (userId: string, name: string, handle: string) => ({
   handle,
   timezone: "America/Sao_Paulo",
 });
-const MEMBERS = [member(ME, "Ana Ribeiro", "ana"), member(LETICIA, "Mariana Alves", "leticia")];
+const MEMBERS = [member(ME, "Ana Ribeiro", "ana"), member(MARIANA, "Mariana Alves", "mariana")];
 
 const msg = (id: string, author: Message["author"], body: string, min: number, over: Partial<Message> = {}) =>
   ({
@@ -89,7 +89,7 @@ const person = (id: string) => ({ type: "person" as const, id });
 const bot = (id: string) => ({ type: "agent" as const, id });
 
 const MESSAGES: Message[] = [
-  msg("m1", person(LETICIA), "Suba a capa agora", 30),
+  msg("m1", person(MARIANA), "Suba a capa agora", 30),
   msg("m2", bot(SOCIAL), "Capa no portal, feita pelo SONY.", 26, { agentRunId: "r1" }),
   msg("m3", person(ME), "Perfeito, obrigado!", 20),
   msg("m4", bot(SOCIAL), "@doug @rosa usem essa capa.", 18, {
@@ -139,7 +139,7 @@ const WORST: Message[] = [
     "⚠ Model produced invalid output. Não consigo subir só a capa no item up-08fdd3d7 (https://dougbot.app/portal/i/cafe-aurora/up-08fdd3d7): a ferramenta de nova versão do portal exige enviar o vídeo do reel inteiro novamente.",
     52,
   ),
-  msg("w9", person(LETICIA), "🎉🎉🎉", 51),
+  msg("w9", person(MARIANA), "🎉🎉🎉", 51),
   msg("w10", person(ME), "🔥", 50),
   msg(
     "w11",

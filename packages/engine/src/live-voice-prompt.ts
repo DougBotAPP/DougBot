@@ -241,7 +241,7 @@ export function listenInstructions(input: {
 }
 
 /**
- * A call with one agent, as the Nordus Live call did it: the voice is the agent, and its real work (its tools, files,
+ * A call with one agent (live voice): the voice is the agent, and its real work (its tools, files,
  * memory, the team's systems) runs as an ordinary turn in its conversation, which the voice hands off and then tells.
  * OpenAI trained GPT-Live on these headings, so they stay as they are.
  */

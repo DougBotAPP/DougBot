@@ -110,7 +110,7 @@ pre,
   --e2: var(--db-vidro-brilho), 0 0 0 1px var(--db-vidro-borda), var(--db-sombra);
   --e3: var(--db-vidro-brilho), 0 0 0 1px var(--db-vidro-borda), var(--db-sombra-grande);
   --dg-ease: var(--db-saida);
-  /* Round 3.1's glass (Nordus's rim, the portal's card), on the identity's light: white rims on the dark stage, ink
+  /* Glass rim and card tokens on the identity's light: white rims on the dark stage, ink
      rims on the light one (`--dg-luz`). */
   --dg-blur: 20px;
   --dg-sombra-funda: rgba(0, 0, 0, 0.85);
@@ -163,7 +163,7 @@ pre,
   background: transparent;
 }
 
-/* ── The glass, after Nordus's `.nb-glass`: what floats over the content (pills, bars, menus) ── */
+/* ── The glass: what floats over the content (pills, bars, menus) ── */
 [data-theme] :is(.dg-glass, .ac-menu, .ac-popover, .ac-dialog, .ac-toast) {
   background: radial-gradient(120% 50% at 50% -12%, var(--dg-reflection), transparent 60%), var(--db-vidro);
   -webkit-backdrop-filter: blur(24px) saturate(var(--dg-saturate));
@@ -182,7 +182,7 @@ pre,
   -webkit-backdrop-filter: blur(8px) saturate(120%);
   backdrop-filter: blur(8px) saturate(120%);
 }
-/* Menu rows: a glass pill under the pointer (Nordus), the checked one's mark in lime. */
+/* Menu rows: a glass pill under the pointer, the checked one's mark in lime. */
 [data-theme] .ac-menu__item {
   border-radius: 10px;
 }
@@ -223,7 +223,7 @@ pre,
   }
 }
 
-/* ── Sidebar: the portal's floating glass panel (`.side`), Nordus's structure inside ── */
+/* ── Sidebar: floating glass panel (`.side`), glass hierarchy inside ── */
 [data-theme] .sidebar {
   background: var(--db-vidro);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
@@ -319,7 +319,7 @@ pre,
   background: var(--agent);
   box-shadow: 0 0 8px var(--dg-glow);
 }
-/* An agent's row (Nordus's bot row): the name in ink, the role under it as plain words, no plate. */
+/* An agent's row: the name in ink, the role under it as plain words, no plate. */
 [data-theme] .sidebar__row .sidebar__item .sidebar__item-label {
   color: var(--ink);
   font-weight: 550;
@@ -337,7 +337,7 @@ pre,
 [data-theme] .sidebar__item[data-status="active"] .sidebar__item-role {
   color: var(--db-texto-2);
 }
-/* Section headers, as Nordus's: a short title in sentence case, its chevron after it. */
+/* Section headers: a short title in sentence case, its chevron after it. */
 [data-theme] .sidebar__label,
 [data-theme] .sidebar__section--part .sidebar__section-head .sidebar__label {
   font-size: 12px;
@@ -369,7 +369,7 @@ pre,
 [data-theme] .sidebar__org-button:hover {
   background: color-mix(in srgb, var(--dg-luz) 5%, transparent);
 }
-/* Go to…: a round glass pill (Nordus's search). */
+/* Go to…: a round glass pill for search. */
 [data-theme] .sidebar__jump {
   border-radius: 999px;
   background: var(--dg-pill);
@@ -387,8 +387,8 @@ pre,
   border-radius: 999px;
 }
 
-/* ── The dock: the tools as one glass bar of icons (after Nordus's footer nav in its toolbar form and its glass
-   segmented control). Each icon keeps its name for a screen reader and on hover; counts sit on its corner. ── */
+/* ── The dock: the tools as one glass bar of icons (bottom toolbar and segmented glass
+   control). Each icon keeps its name for a screen reader and on hover; counts sit on its corner. ── */
 .sidebar:not([data-rail="true"]) .sidebar__dock {
   flex-direction: row;
   flex-wrap: nowrap;
@@ -477,7 +477,7 @@ pre,
   background: var(--agent);
 }
 
-/* ── The pinned hero (Nordus's PinnedHero): big glass faces in a row under the search, the name under each ── */
+/* ── The pinned hero: big glass faces in a row under the search, the name under each ── */
 .sidebar__hero {
   display: flex;
   justify-content: center;
@@ -560,7 +560,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   color: var(--ink);
 }
 
-/* The person at the foot: a glass pill (Nordus's profile button), the bell a round glass button beside. */
+/* The person at the foot: a glass pill profile button, the bell a round glass button beside. */
 [data-theme] .sidebar__me {
   border-radius: 999px;
   background: var(--dg-pill);
@@ -605,7 +605,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   }
 }
 
-/* ── The conversation's head: no bar. Nordus's chathead: the name in a glass pill and the buttons in another,
+/* ── The conversation's head: no bar. Floating chathead: the name in a glass pill and the buttons in another,
    floating over the conversation, which fades out under them. ── */
 [data-theme] .channel__header {
   position: relative;
@@ -695,7 +695,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   -webkit-backdrop-filter: blur(var(--dg-blur)) saturate(var(--dg-saturate));
   backdrop-filter: blur(var(--dg-blur)) saturate(var(--dg-saturate));
 }
-/* In the pill the face keeps a column beside its two short lines (the name, the line under it), as Nordus's chathead:
+/* In the pill the face keeps a column beside its two short lines (the name, the line under it):
    the line under the name sets the pill's width too, wrapping only at the pill's cap. */
 [data-theme] .dm-who__text {
   display: grid;
@@ -725,7 +725,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   padding-top: 28px;
 }
 
-/* ── The composer (Nordus's): a 26px pill of glass, a round glass + to attach, the send a lime circle ── */
+/* ── The composer: a 26px pill of glass, a round glass + to attach, the send a lime circle ── */
 [data-theme] .ac-composer {
   border-radius: 26px;
   border-color: transparent;
@@ -772,7 +772,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
     0 6px 18px -6px color-mix(in srgb, var(--db-verde-acento) 54.9%, transparent);
 }
 
-/* ── Messages, in bubbles (Nordus's chat): theirs on a glass card on the left, mine on the right in the lime's
+/* ── Messages, in bubbles: theirs on a glass card on the left, mine on the right in the lime's
    wash. Cards, threads and files keep the kit's places. ── */
 [data-theme] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
   background: var(--db-palco-3);
@@ -788,7 +788,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
     inset 0 1px 0 color-mix(in srgb, var(--db-verde-acento) 10%, transparent),
     inset 0 0 0 1px color-mix(in srgb, var(--db-verde-acento) 20%, transparent);
 }
-/* A message's actions on hover (Nordus's MessageActions): a glass pill of round buttons. */
+/* A message's actions on hover: a glass pill of round buttons. */
 [data-theme] .ac-msg__actions {
   --bar-r: 999px;
   --bar-pad: 3px;
@@ -848,7 +848,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   background: color-mix(in srgb, var(--dg-luz) 6%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dg-luz) 6%, transparent);
 }
-/* The segmented control in glass (Nordus's GlassSegmented): a pill track, the chosen option on a glass pill. */
+/* The segmented control in glass: a pill track, the chosen option on a glass pill. */
 [data-theme] .ac-seg {
   --seg-r: 999px;
   background: color-mix(in srgb, var(--dg-luz) 5%, transparent);
@@ -885,7 +885,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
 [data-theme="light"] .ac-switch:disabled:not([data-state="checked"]) .ac-switch__thumb {
   background: var(--line-strong, #b5bab0);
 }
-/* Presence: round dots with a ring cut from the surface (Nordus's StatusDot), no pixel cells. Offline and hidden stay
+/* Presence: round dots with a ring cut from the surface, no pixel cells. Offline and hidden stay
    outlines, as the kit draws them. */
 [data-theme] .ac-presence {
   border-radius: 999px;
@@ -1748,7 +1748,7 @@ img.ac-logo__mark {
     --r-outer: 36px;
   }
 }
-/* ── Reduced transparency: the glass turns into solid chips with the same rim (Nordus). ── */
+/* ── Reduced transparency: the glass turns into solid chips with the same rim. ── */
 @media (prefers-reduced-transparency: reduce) {
   [data-theme]
     :is(
