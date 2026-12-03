@@ -1224,6 +1224,7 @@ const KEY_FAILURES = new Set([
   "run.credential_revoked",
   "run.credential_wrong_provider",
   "run.provider_account",
+  "run.provider_daily_quota",
   "run.provider_no_credit",
   "run.provider_invalid_key",
   "run.provider_no_access",
@@ -1247,7 +1248,12 @@ export function failedRunFix(
   code: string | null | undefined,
   who: { keys: boolean; admin: boolean; owner: boolean },
 ): "useKey" | "changeModel" | "changeAccount" | null {
-  if (code === "run.model_unlisted" || code === "run.provider_model_unavailable" || code === FILES_TEXT_ONLY)
+  if (
+    code === "run.model_unlisted" ||
+    code === "run.provider_model_unavailable" ||
+    code === "run.provider_daily_quota" ||
+    code === FILES_TEXT_ONLY
+  )
     return who.admin || who.owner ? "changeModel" : null;
   if (code === "run.account_missing") return who.admin || who.owner ? "changeAccount" : null;
   return code && KEY_FAILURES.has(code) && who.keys ? "useKey" : null;

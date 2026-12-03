@@ -274,7 +274,13 @@ export const OUR_ERROR = "Stopped after an error";
 /** Starts a `provider_error:`'s detail in older rows, when the provider refused the key's account. */
 const PROVIDER_ACCOUNT = "account: ";
 
-const OUR_KEY_CAUSES: ReadonlySet<ProviderCause> = new Set(["no_credit", "invalid_key", "no_access", "rate_limit"]);
+const OUR_KEY_CAUSES: ReadonlySet<ProviderCause> = new Set([
+  "no_credit",
+  "invalid_key",
+  "no_access",
+  "rate_limit",
+  "daily_quota",
+]);
 
 /** A key refused for what the key is, on every call until someone fixes it: no retry and no wait gets past it. */
 const KEY_REFUSALS: ReadonlySet<ProviderCause> = new Set(["no_credit", "invalid_key", "no_access"]);
@@ -301,7 +307,7 @@ export function providerFailureOf(error: ProviderError) {
 
 /** `cause@Provider: detail`, after a stored `provider_error:` or `gave_up:`. Older rows hold only the detail. */
 const PROVIDER_FAILURE =
-  /^(no_credit|invalid_key|no_access|model_unavailable|rate_limit|down|timeout|unreachable|said|ours)@(.*?): ([\s\S]*)$/;
+  /^(no_credit|invalid_key|no_access|model_unavailable|rate_limit|daily_quota|down|timeout|unreachable|said|ours)@(.*?): ([\s\S]*)$/;
 
 /** A provider failure as a run stores it (`runErrorDetail` reads it back). */
 export function providerFailureText(kind: "provider_error" | "gave_up", error: ProviderError) {

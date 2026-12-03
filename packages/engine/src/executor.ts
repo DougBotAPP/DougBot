@@ -32,10 +32,12 @@ import {
   isAutoModel,
   type ModelMessage,
   type ModelResult,
+  modelInfo,
   PROVIDERS,
   ProviderError,
   type StopReason,
   type SystemBlock,
+  siblingModels,
   type ToolImage,
   textOf,
 } from "@dougbot/providers";
@@ -327,6 +329,7 @@ import {
   unreachedPeople,
 } from "./messages";
 import { missionAsksPerson, missionReportSince, scheduleKeepGoing } from "./missions-engine";
+import { forgetSpentModel, modelSpent, noteSpentModel, unspentModel } from "./model-quota";
 import { type NoAiCardReason, postNoAiCard, postStandInLine } from "./no-ai";
 import { type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import {
@@ -905,6 +908,8 @@ export interface Transcript {
   houseStandInRefused?: true;
   /** Account or API model keys already failed over from in this turn (max 1 failover per pair, ADR doug-0094). */
   failoverTried?: string[];
+  /** Its "Automático" model had no quota or wasn't offered: its provider's other models stand in (docs/adr/doug-0122). */
+  modelSwap?: true;
   /** True once this run failed over to a backup so `team_actions` deduplicates same-run external calls (ADR doug-0094). */
   failedOver?: true;
   /** The house AI stands in for this run (docs/adr/doug-0047-house-ai.md): it keeps it when the run resumes. */
@@ -976,7 +981,7 @@ export interface Transcript {
    * (`waitId`: the job that resumes it, at `at`) since `since` (ms), `n` times so far. Cleared by the next model call
    * that answers. On a rate limit it also waits in its key's line (`key-line.ts`).
    */
-  outage?: { since: number; n: number; waitId: string; noteId?: string } & KeyLinePlace;
+  outage?: { since: number; n: number; waitId: string; noteId?: string; quotaUntil?: number } & KeyLinePlace;
   /**
    * Tries in a row that failed with a retryable error since its last turn that answered (`OUTAGE_PARK.tries`). Counted
    * on the run, not the job: a wait for room between two tries hands the run a new job whose attempts start over.
@@ -1343,8 +1348,16 @@ const computersOwn = (error: unknown, account?: { provider?: string }) => {
   return cli ? "brain" in cli : !error.provider.cause;
 };
 
+/** The note of a spent daily quota, in English: the apps word it in the reader's language (`bodyCode`). */
+const quotaNote = (provider: string, model: string, until?: number) => {
+  const when = until
+    ? ` It resets at ${new Date(until).toISOString().slice(0, 16).replace("T", " ")} UTC, and I'll answer then.`
+    : "";
+  return `The daily limit of ${model || "this model"} at ${provider || "my AI provider"} is used up.${when} To get an answer now, change my model or AI in my settings, or connect a plan.`;
+};
+
 /** `brain`: the turn's brain in words, for a refusal of its runner's (a CLI's own failure names its CLI). */
-const outageNote = (error: unknown, account: { provider?: string } | undefined, brain: string) => {
+const outageNote = (error: unknown, account: { provider?: string } | undefined, brain: string, model: string) => {
   // The computer failing on its own isn't its provider: the wait is said as its brain's, a CLI's with what it said.
   const cli = error instanceof BrainFailure ? cliFailureOf(error, account) : null;
   if (cli && "brain" in cli) {
@@ -1362,6 +1375,14 @@ const outageNote = (error: unknown, account: { provider?: string } | undefined, 
         : null;
   if (!failure?.provider) return bodyCode("provider_unavailable");
   const { cause, provider, detail } = failure;
+  if (error instanceof ProviderError && error.quota && cause !== "ours") {
+    const until = error.quota.retryAt;
+    return bodyCode(until ? "provider_wait_daily_quota" : "provider_wait_daily_quota_unknown", {
+      provider,
+      model: modelInfo(model)?.label ?? model,
+      ...(until ? { until: new Date(until).toISOString() } : {}),
+    });
+  }
   return bodyCode(`provider_wait_${OUTAGE_CAUSES.has(cause) ? cause : "said"}`, { provider, detail });
 };
 
@@ -3182,8 +3203,14 @@ async function executeRunInner(
     const people = Boolean(t.roomPeople) || (!run.background && run.hop <= 1 && viaRoutine === null);
     const step = OUTAGE_PARK.ladderMinutes[Math.min(n, OUTAGE_PARK.ladderMinutes.length - 1)] ?? 60;
     const minutes = line && people ? Math.min(step, KEY_LINE_PERSON_MINUTES) : step;
-    const at = Date.now() + minutes * 60_000;
+    const quota = error instanceof ProviderError ? error.quota : undefined;
+    // A daily quota with a known end waits for it, never past the day a run waits at most.
+    const reset =
+      quota?.retryAt && quota.retryAt > Date.now() ? Math.min(quota.retryAt, since + OUTAGE_PARK.maxMs - 60_000) : 0;
+    const at = reset || Date.now() + minutes * 60_000;
     const noteId = t.outage?.noteId;
+    // The next wake tries every stand-in afresh.
+    if (plan.kind === "model") delete t.failoverTried;
     // Woken before its resume (its computer back, a person's message): that resume is replaced, never one more.
     const before = t.outage?.waitId;
     if (before) {
@@ -3191,13 +3218,34 @@ async function executeRunInner(
         .delete(outbox)
         .where(and(eq(outbox.dedupeKey, outageJobKey(run.id, before)), eq(outbox.status, "pending")));
     }
-    t.outage = { since, n: n + 1, waitId, at, ...(noteId ? { noteId } : {}), ...(line ? { line, people } : {}) };
+    t.outage = {
+      since,
+      n: n + 1,
+      waitId,
+      at,
+      ...(noteId ? { noteId } : {}),
+      ...(line ? { line, people } : {}),
+      ...(reset ? { quotaUntil: reset } : {}),
+    };
     // The computer failing on its own waits on the same ladder as a wait for that computer: the apps say it waits for
     // its computer, and the computer coming back resumes it (`resumeRunsWaitingForMachine`).
     const own = error instanceof BrainFailure && computersOwn(error, plan.account) ? error.code : null;
     const machineId = own ? (plan.session?.machineId ?? agent.machineId ?? null) : null;
     const brain = isComputerBrain(plan.kind) ? plan.kind : "claude_code";
-    const words = outageNote(error, plan.account, BRAIN_NAMES[brain]);
+    const words = outageNote(error, plan.account, BRAIN_NAMES[brain], thinker.model);
+    const said = quota
+      ? quotaNote(String(words.bodyParams?.provider ?? ""), String(words.bodyParams?.model ?? ""), quota.retryAt)
+      : PROVIDER_UNAVAILABLE_TEXT;
+    // Parked again for another reason (a new AI, a quota now spent): the note already posted says today's.
+    if (noteId && !own) {
+      const [row] = await db
+        .update(messages)
+        .set({ body: said, meta: sql`${messages.meta} || ${JSON.stringify({ ...words, retrying: true })}::jsonb` })
+        .where(and(eq(messages.orgId, run.orgId), eq(messages.id, noteId)))
+        .returning();
+      const [view] = row ? await withWikiLinks(db, run.orgId, [messageView(row)]) : [];
+      if (view) await publishMessageCreated(deps.pubsub, view);
+    }
     await deferred;
     await addRunStep(db, run, "error", { reason: "provider_outage", message, parked: n + 1 });
     // Said once where it answers, so the wait reads as the provider's or the computer's, not as a question to a person.
@@ -3213,7 +3261,7 @@ async function executeRunInner(
                 ? words.bodyCode === "provider_wait_said"
                   ? `${words.bodyParams.provider} answered with an error (${words.bodyParams.detail}). I'll try again and answer as soon as it works.`
                   : `${words.bodyParams.brain} can't answer right now. I'll answer when it's back.`
-                : PROVIDER_UNAVAILABLE_TEXT,
+                : said,
               own ? { ...words, brainUnavailable: { brain, code: own }, retrying: true } : { ...words, retrying: true },
               undefined,
               true,
@@ -3757,6 +3805,12 @@ async function executeRunInner(
       throw outage;
     }
     ({ agent: thinker, plan: brainPlan } = withAuto(agent, brainPlan, applied));
+    // "Automático" never goes back to a model this key just found spent or not offered (docs/adr/doug-0122).
+    if (brainPlan.kind === "model" && isAutoModel(agent.model)) {
+      const keyOf = (model: string) => apiFailureKey(run.orgId, thinker.credentialId, model);
+      const model = unspentModel(thinker.model, keyOf, (key) => providerFailureHeld(key) !== null);
+      if (model !== thinker.model) thinker = { ...thinker, model };
+    }
     if (autoBrain) {
       const model = autoPlanModel(brainPlan.account?.provider, brainPlan.model, brainPlan.usage);
       if (model) brainPlan = { ...brainPlan, model };
@@ -4356,6 +4410,14 @@ async function executeRunInner(
       if (!entry || typeof entry.model !== "string" || !entry.model.trim()) continue;
       const credId = entry.credentialId === undefined ? (agent.credentialId ?? null) : (entry.credentialId ?? null);
       candidates.push({ model: entry.model.trim(), credentialId: credId });
+    }
+    // The model's quota is spent or the key isn't offered it, and the agent is on "Automático": its provider's other
+    // models, on the same key (docs/adr/doug-0122). A model a person fixed never changes.
+    if (t.modelSwap && isAutoModel(agent.model)) {
+      for (const model of siblingModels(thinker.model)) {
+        if (!modelSpent(apiFailureKey(run.orgId, thinker.credentialId, model)))
+          candidates.push({ model, credentialId: thinker.credentialId ?? null });
+      }
     }
     if (isRightHand(agent) && !t.house && !t.houseStandInRefused && !t.standInRefused) {
       const housed = houseThinker(agent);
@@ -7092,6 +7154,10 @@ async function executeRunInner(
         // Model-brain failover to `agents.backup_models` (or house AI for the right hand), through the Model Gateway
         // so budget and usage are enforced on every attempt (ADR doug-0094).
         if (turnPlan.kind === "model") {
+          if (error instanceof ProviderError && (error.quota || turnCause === "model_not_found")) {
+            noteSpentModel(apiFailureKey(run.orgId, thinker.credentialId, thinker.model), error);
+            if (isAutoModel(agent.model)) transcript.modelSwap = true;
+          }
           const modelWorked = (transcript.executedCalls ?? 0) > 0;
           if (isFailoverEligible(turnCause, modelWorked) && (await failoverModelBrain(turnCause))) {
             continue;
@@ -7119,6 +7185,12 @@ async function executeRunInner(
               throw new Error("the key was refused: the run starts again on a plan of its computer");
             }
           }
+        }
+        // A spent daily quota with nothing to stand in: no try in the next minutes can answer, so the run waits for the
+        // reset at once and says until when (docs/adr/doug-0122).
+        if (turnPlan.kind === "model" && error instanceof ProviderError && error.quota) {
+          if (await parkOutage(error)) return;
+          return fail(gaveUp(error));
         }
         // A CLI's failure says who failed it and what it said; the computer only ran it. One that refused to start
         // would fail every retry the same way: it ends here too.
@@ -7188,6 +7260,7 @@ async function executeRunInner(
       if (turnPlan.kind === "model") {
         standIn = null;
         clearProviderFailure(apiFailureKey(run.orgId, thinker.credentialId, thinker.model));
+        forgetSpentModel(apiFailureKey(run.orgId, thinker.credentialId, thinker.model));
       }
       // Clear per-turn failover cap once the turn produces work or text (not on an empty zero-step reply, which may
       // still fail over once below; keep `failedOver` for same-run `team_actions` dedupe, ADR doug-0094).

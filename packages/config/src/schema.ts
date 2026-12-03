@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { z } from "zod";
 import { parseFirebaseServiceAccount, parsePemKey } from "./pem";
 
@@ -1671,6 +1672,38 @@ export const envVars = {
     description:
       "Lets the AppImage of the Tauri era on Linux update itself to the Electron build (docs/adr/doug-0104-desktop-electron.md), as `DESKTOP_BRIDGE_MAC` does for a Mac: while this is off `/api/desktop/update` keeps offering a Linux AppImage the newest Tauri-era release (one with no `latest-linux*.yml`), which is the build it already is. A deb is never updated in place. Windows is not affected.",
     section: "Sandbox",
+  },
+  DESKTOP_BRIDGE_WINDOWS: {
+    schema: z.stringbool().default(false),
+    description:
+      "Lets the Windows apps of the Tauri era update themselves to the Electron build (docs/adr/doug-0104-desktop-electron.md), as `DESKTOP_BRIDGE_MAC` does for a Mac: while this is off `/api/desktop/update` keeps offering a Windows app (x64 and ARM64) the newest Tauri-era release (one with no `latest.yml`), which is the build it already is.",
+    section: "Sandbox",
+  },
+  DESKTOP_BRIDGE_TEST_IPS: {
+    schema: z
+      .string()
+      .optional()
+      .transform((value, ctx) => {
+        const entries = (value ?? "")
+          .split(",")
+          .map((entry) => entry.trim())
+          .filter(Boolean);
+        for (const entry of entries) {
+          const [address = "", bits, ...rest] = entry.split("/");
+          const family = isIP(address);
+          const max = family === 6 ? 128 : 32;
+          const okBits = bits === undefined || (/^\d{1,3}$/.test(bits) && Number(bits) <= max);
+          if (!family || rest.length > 0 || !okBits) {
+            ctx.addIssue({ code: "custom", message: `"${entry}" is not an IP address or a CIDR range` });
+            return z.NEVER;
+          }
+        }
+        return entries;
+      }),
+    description:
+      "Comma-separated IPv4 and IPv6 addresses or CIDR ranges. A desktop app update check whose real client address is in the list gets the Tauri→Electron bridge on all three systems, whatever `DESKTOP_BRIDGE_MAC`, `DESKTOP_BRIDGE_LINUX` and `DESKTOP_BRIDGE_WINDOWS` say, so the first real updates can be made from one's own address before the switches go on. The address is the one the server finds for its rate limits (`x-forwarded-for` from the right, past `TRUSTED_PROXIES`); the proxy in front must set that header to the client alone. An entry that isn't an address or a range stops the server at boot. Empty (default): nobody.",
+    section: "Sandbox",
+    example: "203.0.113.7, 2001:db8::/48",
   },
   OPERATOR_API_TOKEN: {
     schema: z

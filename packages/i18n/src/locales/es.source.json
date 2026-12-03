@@ -17927,6 +17927,9 @@
   "agentPage.activity.errors.provider_rate_limit": {
     "value": "Too many requests to {{provider}} right now. Ask again in a little while."
   },
+  "agentPage.activity.errors.provider_daily_quota": {
+    "value": "{{provider}}'s daily limit for this model is used up. Choose another model or connect a plan."
+  },
   "agentPage.activity.errors.provider_down": {
     "value": "The AI at {{provider}} is down or overloaded. Ask again in a little while."
   },
@@ -50340,6 +50343,12 @@
   },
   "chat.body.provider_wait_ours": {
     "value": "Something on our side is blocking my AI, not your account. I'll answer as soon as it's fixed."
+  },
+  "chat.body.provider_wait_daily_quota": {
+    "value": "{{provider}}'s daily limit for {{model}} is used up. It resets {{when}}, and I'll answer then. To get an answer now, change my model or AI in my settings, or connect a plan."
+  },
+  "chat.body.provider_wait_daily_quota_unknown": {
+    "value": "{{provider}}'s daily limit for {{model}} is used up. I'll answer when it resets. To get an answer now, change my model or AI in my settings, or connect a plan."
   },
   "chat.body.provider_back": {
     "value": "My AI is back."

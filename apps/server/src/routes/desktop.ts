@@ -1,6 +1,7 @@
+import { BlockList, isIP } from "node:net";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { withoutTrailingSlashes } from "../../runner/install-script";
-import { requestLimitIp } from "../http/client-ip";
+import { clientIp, requestLimitIp } from "../http/client-ip";
 import { apiError, errorResponse } from "../http/errors";
 import { type AppDeps, json } from "./app/context";
 
@@ -95,7 +96,9 @@ export type DesktopTarget =
   | "linux"
   | "linux-arm64"
   | "linux-tauri"
-  | "linux-arm64-tauri";
+  | "linux-arm64-tauri"
+  | "windows-tauri"
+  | "windows-arm64-tauri";
 
 /**
  * `darwin-tauri` is the Mac build of the Tauri era: the newest release that carries no Electron manifest. Electron's
@@ -105,16 +108,23 @@ export type DesktopTarget =
  */
 export const ELECTRON_MAC_MARK = "latest-mac.yml";
 
-/** The same for Linux, per architecture: a Tauri-era release has neither manifest (`DESKTOP_BRIDGE_LINUX`). */
-const ELECTRON_LINUX_MARK = {
+/**
+ * The manifest that marks a release as Electron's, for each `-tauri` key (`DESKTOP_BRIDGE_LINUX`, `DESKTOP_BRIDGE_WINDOWS`):
+ * a Tauri-era release has none of them. Windows' two architectures share `latest.yml`; Linux has one per architecture.
+ */
+const ELECTRON_MARK = {
+  "darwin-tauri": ELECTRON_MAC_MARK,
   "linux-tauri": "latest-linux.yml",
   "linux-arm64-tauri": "latest-linux-arm64.yml",
+  "windows-tauri": "latest.yml",
+  "windows-arm64-tauri": "latest.yml",
 } as const;
+type TauriKey = keyof typeof ELECTRON_MARK;
 
 /** The build a `-tauri` key stands for. */
-const baseTarget = (target: DesktopTarget): Exclude<DesktopTarget, `${string}-tauri`> =>
+const baseTarget = (target: DesktopTarget): Exclude<DesktopTarget, TauriKey> =>
   target.endsWith("-tauri")
-    ? (target.slice(0, -"-tauri".length) as "darwin" | "linux" | "linux-arm64")
+    ? (target.slice(0, -"-tauri".length) as "darwin" | "linux" | "linux-arm64" | "windows" | "windows-arm64")
     : (target as never);
 
 /**
@@ -149,6 +159,40 @@ export function desktopTarget(target: string | undefined, arch: string | undefin
     return target === "windows" ? "windows-arm64" : "linux-arm64";
   }
   return null;
+}
+
+/**
+ * `DESKTOP_BRIDGE_TEST_IPS` as a list of addresses and ranges (IPv4 and IPv6), or null when it is empty. The config has
+ * checked every entry, so the boot has already failed on one that isn't.
+ */
+export function bridgeTestList(entries: readonly string[] | undefined): BlockList | null {
+  if (!entries?.length) return null;
+  const list = new BlockList();
+  for (const entry of entries) {
+    const [address = "", bits] = entry.split("/");
+    const type = isIP(address) === 6 ? "ipv6" : "ipv4";
+    if (bits === undefined) list.addAddress(address, type);
+    else list.addSubnet(address, Number(bits), type);
+  }
+  return list;
+}
+
+/**
+ * Whether the request's real client address is in `list`: the address the server's own rule gives (`clientIp`: `x-forwarded-for`
+ * from the right, past `TRUSTED_PROXIES` and internal hops, which is what the proxy in front appended; what the client
+ * wrote further left never counts). Only from `x-forwarded-for` itself: a request without it did not come through the
+ * proxy, and `x-real-ip` / `cf-connecting-ip` are the client's to write.
+ */
+export function listed(
+  list: BlockList,
+  headers: { get(name: string): string | null },
+  trustedProxies: readonly string[] | undefined,
+): boolean {
+  const forwarded = headers.get("x-forwarded-for");
+  if (!forwarded) return false;
+  const ip = clientIp(forwarded, undefined, trustedProxies).replace(/^::ffff:/, "");
+  const family = isIP(ip);
+  return family !== 0 && list.check(ip, family === 6 ? "ipv6" : "ipv4");
 }
 
 /** A deb or an AppImage: Linux, either architecture. */
@@ -307,11 +351,7 @@ export function createDesktopReleases(options: ReleaseSource) {
     prefix: DESKTOP_TAG_PREFIX,
     has: (assets, version, target) =>
       findAsset(assets, desktopAssets(target, version).download) !== undefined &&
-      (target === "darwin-tauri"
-        ? !assets.some((a) => a.name === ELECTRON_MAC_MARK)
-        : target === "linux-tauri" || target === "linux-arm64-tauri"
-          ? !assets.some((a) => a.name === ELECTRON_LINUX_MARK[target])
-          : true),
+      (!target.endsWith("-tauri") || !assets.some((a) => a.name === ELECTRON_MARK[target as TauriKey])),
     read: async ({ release, version, assets, text }, target) => {
       const names = desktopAssets(target, version);
       const file = findAsset(assets, names.download);
@@ -455,6 +495,8 @@ export function registerDesktopRoutes(
   electronFeed?: ElectronFeed,
 ) {
   const { rateLimiter } = deps.adapters;
+  const testList = bridgeTestList(deps.config.DESKTOP_BRIDGE_TEST_IPS);
+  const onTestList = (headers: Headers) => testList !== null && listed(testList, headers, deps.config.TRUSTED_PROXIES);
   // Download links are on `PUBLIC_URL`, whatever address a request came in on.
   const base = withoutTrailingSlashes(deps.config.PUBLIC_URL);
 
@@ -521,6 +563,8 @@ export function registerDesktopRoutes(
     const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
     const limit = await rateLimiter.consume(`desktop-update:${ip}`, LATEST_LIMIT);
     if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many requests. Try again in a minute.");
+    // The answer depends on who asks (a switch, a listed address): no cache, in the browser or between, may hand it to another.
+    c.header("cache-control", "no-store");
     const platform = desktopTarget(c.req.query("target"), c.req.query("arch"));
     // On Linux the updater bundle is the AppImage, which only an AppImage install takes in place: a deb (or an
     // app that doesn't say which it is, `bundle`) updates by downloading again, from `/desktop/latest`'s link.
@@ -528,12 +572,15 @@ export function registerDesktopRoutes(
     // A Mac app of the Tauri era can't be told apart from one on macOS 13 or later (the request carries no system
     // version), and the Electron build only opens on 13: until `DESKTOP_BRIDGE_MAC` is on, it keeps being offered the
     // newest Tauri release, which is the one it already has.
+    // Windows and Linux the same, each with its own switch. A request from an address of `DESKTOP_BRIDGE_TEST_IPS` gets the
+    // bridge on all three, whatever the switches say: the first real updates are made from there (the ADR's protocol).
+    const switched = platform?.startsWith("darwin")
+      ? deps.config.DESKTOP_BRIDGE_MAC
+      : platform?.startsWith("windows")
+        ? deps.config.DESKTOP_BRIDGE_WINDOWS
+        : deps.config.DESKTOP_BRIDGE_LINUX;
     const key =
-      platform === "darwin" && !deps.config.DESKTOP_BRIDGE_MAC
-        ? "darwin-tauri"
-        : (platform === "linux" || platform === "linux-arm64") && !deps.config.DESKTOP_BRIDGE_LINUX
-          ? (`${platform}-tauri` as const)
-          : platform;
+      platform && !switched && !onTestList(c.req.raw.headers) ? (`${platform}-tauri` as DesktopTarget) : platform;
     const release = key ? await releases.latest(key).catch(() => null) : null;
     if (!release?.updater) return c.body(null, 204);
     // Nothing to install for an app on the newest version or past it (a build of ours not released yet): 204.

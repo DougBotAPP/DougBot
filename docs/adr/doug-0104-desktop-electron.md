@@ -144,3 +144,22 @@ from a click, never from the page). So the decision is the server's:
   it again from the same path (`bridge-linux-check.sh`); every system signs in through the real page of the app on the
   server that ships with it, quits and opens again signed in (`login-check.ts`). The real Tauri updater itself cannot be
   pointed at a test server: its endpoint is built in and its TLS roots are the bundled ones.
+
+### Opening the bridge: three switches, a test list and the order (addendum 2026-12-03)
+
+- `DESKTOP_BRIDGE_WINDOWS` (default off) is the third switch, for x64 and ARM64 alike: while off, `/api/desktop/update`
+  keeps offering a Windows app the newest Tauri-era release (one with no `latest.yml`), which is the build it already is.
+- `DESKTOP_BRIDGE_TEST_IPS` (empty by default) is a comma-separated list of IPv4 and IPv6 addresses and CIDR ranges; one
+  that is neither stops the server at boot. An update check whose real client address is in it gets the bridge on all
+  three systems whatever the switches say. The address is the one every rate limit uses (`clientIp`): `x-forwarded-for`
+  read from the right, past `TRUSTED_PROXIES` and internal hops, which is what the proxy in front appended; what the
+  client wrote further left never counts. The list takes it only from that header: without `x-forwarded-for` the request
+  did not come through the proxy, and `x-real-ip`, `cf-connecting-ip`, `true-client-ip` and `forwarded` are the client's
+  to write, so they are never read. On dougbot.app the DNS points at the machine, Caddy (`reverse_proxy agentes:3000`)
+  sets `X-Forwarded-For` to the client alone, there is no Cloudflare in front and `TRUSTED_PROXIES` is empty. Behind
+  Cloudflare, `TRUSTED_PROXIES` must hold its ranges and the proxy after it must append. The route answers
+  `Cache-Control: no-store`: its answer depends on who asks.
+- The order after publishing: with every switch off and the Electron release published, a real 0.8.19 app of each system
+  (a Mac on 13 or later, Windows, a Linux AppImage) is updated from a listed address through its own "Atualizar e
+  reabrir" button; it must reopen as Electron, sign in, quit and reopen signed in, with its data and its login entry. Only
+  after each system has done that is its switch turned on (the Mac's last, with the macOS 13 notice in mind).

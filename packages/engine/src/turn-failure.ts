@@ -183,6 +183,7 @@ export function classifyTurnFailure(error: unknown): TurnFailureCause {
       case "model_unavailable":
         return "model_not_found";
       case "rate_limit":
+      case "daily_quota":
         return "rate_limit";
       case "down":
         return "provider_unavailable";

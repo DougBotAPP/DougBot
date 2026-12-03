@@ -7730,6 +7730,8 @@ export const ptBR = {
         provider_no_access: "Recusado por {{provider}}: {{detail}}",
         provider_model_unavailable: "Este modelo não está disponível no {{provider}} agora. Escolha outro modelo.",
         provider_rate_limit: "Pedidos demais para {{provider}} agora. Peça de novo daqui a pouco.",
+        provider_daily_quota:
+          "O limite diário deste modelo no {{provider}} acabou. Escolha outro modelo ou conecte um plano.",
         provider_down: "A IA de {{provider}} está fora do ar ou sobrecarregada. Peça de novo daqui a pouco.",
         provider_timeout: "Sem resposta de {{provider}} a tempo. Peça de novo daqui a pouco.",
         provider_unreachable: "A conexão do nosso servidor com {{provider}} falhou. Peça de novo daqui a pouco.",
@@ -20969,6 +20971,10 @@ export const ptBR = {
       provider_wait_said:
         "{{provider}} respondeu com um erro ({{detail}}). Tento de novo e respondo assim que funcionar.",
       provider_wait_ours: "Algo do nosso lado está travando minha IA, não a sua conta. Respondo assim que resolver.",
+      provider_wait_daily_quota:
+        "O limite diário do {{model}} no {{provider}} acabou. Ele renova {{when}} e eu respondo. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
+      provider_wait_daily_quota_unknown:
+        "O limite diário do {{model}} no {{provider}} acabou. Respondo quando renovar. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
       provider_back: "Minha IA voltou.",
       brain_busy: "Meu computador está ocupado com outras tarefas agora. Respondo assim que ele estiver livre.",
       brain_queued: "Ainda estou na fila do computador. Respondo assim que ele tiver memória livre.",

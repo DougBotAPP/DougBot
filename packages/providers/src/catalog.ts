@@ -890,6 +890,20 @@ export function modelForTier(provider: string, tier: ModelTier): string | null {
   return nearestTier(own, tier, ([, m]) => m.tier)?.[0] ?? null;
 }
 
+/**
+ * The other models of `model`'s provider, in the order to try them when it has no quota or isn't offered to the key:
+ * its own tier first, then the cheaper ones (likelier to be on a free tier), then the larger ones. Empty for a model
+ * with no tier (a workspace's endpoint, most of OpenRouter's list).
+ */
+export function siblingModels(model: string): string[] {
+  const own = modelInfo(model);
+  if (!own?.tier) return [];
+  const at = MODEL_TIERS.indexOf(own.tier);
+  const order = [...MODEL_TIERS.slice(0, at + 1).reverse(), ...MODEL_TIERS.slice(at + 1)];
+  const others = listedModels().filter(([id, m]) => id !== model && m.provider === own.provider && m.tier);
+  return order.flatMap((tier) => others.filter(([, m]) => m.tier === tier).map(([id]) => id));
+}
+
 /** The model's context window in tokens (`DEFAULT_CONTEXT_WINDOW` when the catalog doesn't say). */
 export const contextWindowOf = (model: string) => modelInfo(model)?.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
 

@@ -241,6 +241,12 @@ export interface PartialUsage {
   outputChars: number;
 }
 
+/** A model with no quota left on this key: its daily limit, or none at all on the key's tier. */
+export interface SpentQuota {
+  /** When the provider says it has room again (ms since epoch); absent: it didn't say. */
+  retryAt?: number;
+}
+
 /** A provider failure. `retryable` drives the outbox retry (rate limits, overload, network). */
 export class ProviderError extends Error {
   constructor(
@@ -259,6 +265,8 @@ export class ProviderError extends Error {
   provider?: string;
   /** It came on the server's own key: the person has nothing to fix. */
   platformKey?: boolean;
+  /** This model's quota is spent: another model of the same key may still answer (docs/adr/doug-0122). */
+  quota?: SpentQuota;
 }
 
 /** What a provider's failure comes down to, for the words and the way out people get. */
@@ -268,6 +276,7 @@ export type ProviderCause =
   | "no_access"
   | "model_unavailable"
   | "rate_limit"
+  | "daily_quota"
   | "down"
   | "timeout"
   | "unreachable";
@@ -282,8 +291,12 @@ const NO_MODEL =
  * The cause in a failure's status and words, or null when they name none. The words come first for credit: OpenAI
  * says it on a 429, Claude on a 400 and OpenRouter on a 403 (a key's own limit).
  */
-export function providerCause(error: Pick<ProviderError, "status" | "message" | "said">): ProviderCause | null {
+export function providerCause(
+  error: Pick<ProviderError, "status" | "message" | "said"> & { quota?: SpentQuota },
+): ProviderCause | null {
   const { status = 0 } = error;
+  // Said first: a spent quota's words read like no credit ("exceeded your current quota").
+  if (error.quota) return "daily_quota";
   const words = `${error.said ?? ""} ${error.message}`;
   if (status === 402 || NO_CREDIT.test(words)) return "no_credit";
   if (status === 401 || BAD_KEY.test(words)) return "invalid_key";
