@@ -8,7 +8,9 @@
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS build
 WORKDIR /app
 COPY . .
-RUN bun install --frozen-lockfile \
+# The commit's export for the source offer is read by its own stage below and never ships as it is.
+RUN rm -rf .source-offer \
+ && bun install --frozen-lockfile \
  && bun run --filter '@dougbot/web' build \
  && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs \
  && cp apps/web/dist/runner/agentes-runner.mjs apps/web/dist/runner/dougbot-runner.mjs
@@ -46,6 +48,17 @@ RUN apt-get update \
  && cargo install firecrawl-local --version 0.1.1 --locked --target "$triple" \
  && rm -rf /var/lib/apt/lists/*
 
+# The source this image was built from, for the server to offer its users (AGPL-3.0 section 13,
+# docs/adr/doug-0125-source-offer.md). The context has no .git, so the commit's files come from git before the build,
+# as `.source-offer/commit.tar` (`git archive --format=tar HEAD`, as deploy/publish-image.sh does); without it, or
+# without DOUG_COMMIT, the image carries no archive. Nothing serves it unless SOURCE_ARCHIVE=on.
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS source-offer
+WORKDIR /offer
+COPY scripts/source-offer.ts tool/
+COPY .source-offer/ in/
+ARG DOUG_COMMIT=""
+RUN bun tool/source-offer.ts --in in --out out --commit "$DOUG_COMMIT"
+
 FROM oven/bun:1.4.4
 # DougBot: the published image belongs to the official repository, so whoever can read the repository can pull it
 # (docs/adr/doug-0044-dougbot-official-repo.md).
@@ -79,6 +92,7 @@ ENV FIRECRAWL_CHROME_PATH=/usr/local/bin/firecrawl-chromium
 # A named volume mounted on an empty image directory takes its owner: FILES_DIR in docker-compose.yml.
 RUN install -d -o bun -g bun /data/files
 COPY --from=build /app /app
+COPY --from=source-offer /offer/out /app/source-offer
 # The root filesystem can be read-only: the server writes only to /tmp and FILES_DIR, and the
 # base image already turns off Bun's transpiler cache (BUN_RUNTIME_TRANSPILER_CACHE_PATH=0).
 # The commit this image was built from (`--build-arg DOUG_COMMIT=$(git rev-parse HEAD)`): the owner's update button
@@ -89,6 +103,7 @@ ARG DOUG_COMMIT=""
 ARG DOUG_BUILT_AT=""
 ENV NODE_ENV=production \
     WEB_DIR=/app/apps/web/dist \
+    SOURCE_ARCHIVE_DIR=/app/source-offer \
     PORT=3000 \
     DOUG_COMMIT=$DOUG_COMMIT \
     DOUG_BUILT_AT=$DOUG_BUILT_AT
