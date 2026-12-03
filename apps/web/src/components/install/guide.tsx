@@ -1,18 +1,19 @@
 import type { DesktopRelease } from "@dougbot/client";
-import { downloadHref } from "@dougbot/client/lib/machines";
+import { downloadHref, platformOf } from "@dougbot/client/lib/machines";
 import { Button, Icon } from "@dougbot/ui";
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { type DesktopDownload, DownloadButtons, useBuildName, useDesktopDownloads } from "@/components/devices/parts";
 import { CommandBlock } from "@/components/machine-bits";
+import { isNewerVersion } from "@/lib/desktop";
 import { SCENE_H, SCENE_W, Scene, type SceneId } from "./scenes";
 import type { InstallSystem } from "./system";
 import "./install.css";
 
 /*
- * Installing the desktop app the first time (ADR 0036 §10). The Mac build is signed and notarized, so the Mac asks
- * the one question it asks of any download. While the app is in beta the Windows installer isn't signed, so its first
- * open asks once, in a place nobody finds alone. The same steps show under every download (`DownloadWithGuide`: frames that move on by themselves) and on the public `/download`
+ * Installing the desktop app the first time (ADR 0036 §10). From `CHECKED_SINCE` the Mac's disk image is
+ * notarized too, so the Mac asks the one question it asks of any download; before it, and on Windows (not signed yet),
+ * the first open asks once, in a place nobody finds alone. The same steps show under every download (`DownloadWithGuide`: frames that move on by themselves) and on the public `/download`
  * page (`InstallSteps`: every step with its drawing).
  */
 
@@ -55,6 +56,14 @@ export function appImageCommand(url: string): string {
 /** What `xattr` clears on a Mac when the button never shows: the mark every browser download carries. */
 // DougBot: the app bundle is named after the product, DougBot.
 export const QUARANTINE_FIX = "xattr -dr com.apple.quarantine /Applications/DougBot.app";
+/** System Settings › Privacy & Security, scrolled to Security (a Mac's browser asks before it opens it). */
+const MAC_SECURITY = "x-apple.systempreferences:com.apple.preference.security?Security";
+
+/** The Mac's first version whose disk image is notarized (docs/adr/doug-0104-desktop-electron.md). */
+const CHECKED_SINCE = "0.8.20";
+/** Whether Apple checked what this release downloads on a Mac: never said of an older build, or of none. */
+export const macChecked = (release: DesktopRelease | null | undefined) =>
+  !!release && !isNewerVersion(CHECKED_SINCE, release.version);
 
 interface Step {
   scene: SceneId;
@@ -66,18 +75,42 @@ interface Step {
   /** `sub` for the frames, where there's room for less. */
   short?: string;
   cmd?: string;
+  /** Offer to open System Settings there (on a Mac only). */
+  settings?: boolean;
 }
 
 /** The line over the frames: what the system asks the first time (`<b>` marks the first sentence). */
-type WhyKey = "install.mac.why" | "install.windows.why" | "install.linux.why";
+type WhyKey = "install.mac.why" | "install.mac.whyChecked" | "install.windows.why" | "install.linux.why";
 
-function useSteps(system: InstallSystem, file: string): { why: WhyKey; steps: Step[] } {
+function useSteps(system: InstallSystem, file: string, release: DesktopRelease | null): { why: WhyKey; steps: Step[] } {
   const { t } = useTranslation();
+  if (system === "mac" && macChecked(release))
+    return {
+      why: "install.mac.whyChecked",
+      steps: [
+        { scene: "macDrag", text: t("install.mac.drag"), long: t("install.mac.dragLong") },
+        {
+          scene: "macOpen",
+          text: t("install.mac.open"),
+          long: t("install.mac.openLong"),
+          sub: t("install.mac.done"),
+        },
+      ],
+    };
   if (system === "mac")
     return {
       why: "install.mac.why",
       steps: [
         { scene: "macDrag", text: t("install.mac.drag"), long: t("install.mac.dragLong") },
+        { scene: "macBlocked", text: t("install.mac.blocked"), sub: t("install.mac.blockedSub") },
+        {
+          scene: "macSettings",
+          text: t("install.mac.settings"),
+          long: t("install.mac.settingsLong"),
+          sub: t("install.mac.settingsSub"),
+          short: t("install.mac.settingsShort"),
+          settings: true,
+        },
         {
           scene: "macConfirm",
           text: t("install.mac.confirm"),
@@ -170,7 +203,10 @@ function FitScene({ id, version, file, zoom = 1 }: { id: SceneId; version: strin
 /** How close each frame looks at its drawing. */
 const ZOOM: Record<SceneId, number> = {
   macDrag: 1,
-  macConfirm: 1.15,
+  macBlocked: 1.25,
+  macSettings: 1.3,
+  macConfirm: 1.05,
+  macOpen: 1.15,
   winKeep: 1.2,
   winMore: 1.1,
   winRun: 1.1,
@@ -187,7 +223,7 @@ export function InstallFrames({ build, release }: { build: InstallBuild; release
   const buildName = useBuildName();
   const { system, arm } = build;
   const file = fileOf(build, release);
-  const { why, steps } = useSteps(system, file);
+  const { why, steps } = useSteps(system, file, release);
   const [at, setAt] = useState(0);
   const go = (i: number) => setAt((i + steps.length) % steps.length);
   const step = steps[at] ?? steps[0];
@@ -296,7 +332,8 @@ export function InstallSteps({ build, release }: { build: InstallBuild; release:
   const { system } = build;
   const version = release?.version ?? "";
   const file = fileOf(build, release);
-  const { steps } = useSteps(system, file);
+  const { steps } = useSteps(system, file, release);
+  const onMac = typeof navigator !== "undefined" && platformOf(navigator.userAgent) === "mac";
   const appImage = release?.appImage;
   // The server's link may be a path of its own: the file and the line that runs it come from this address.
   const appImageHref =
@@ -312,6 +349,14 @@ export function InstallSteps({ build, release }: { build: InstallBuild; release:
                 <p className="ist__line">{s.long ?? s.text}</p>
                 {s.sub && <p className="ist__sub">{s.sub}</p>}
                 {s.cmd && <CommandBlock command={s.cmd} copied={t("install.copied")} />}
+                {s.settings && onMac && (
+                  <Button asChild size="sm">
+                    <a href={MAC_SECURITY}>
+                      <Icon name="settings" />
+                      {t("install.mac.openSettings")}
+                    </a>
+                  </Button>
+                )}
               </div>
             </div>
             <div className="ist__shot">

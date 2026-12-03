@@ -9,7 +9,7 @@ import { useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useBuildName } from "@/components/devices/parts";
-import { buildTarget, INSTALL_SYSTEMS, InstallSteps, type InstallSystem } from "@/components/install/guide";
+import { buildTarget, INSTALL_SYSTEMS, InstallSteps, type InstallSystem, macChecked } from "@/components/install/guide";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { DownloadSky } from "@/components/Sky";
 import { useDesktopHere } from "@/hooks/useDesktopHere";
@@ -106,7 +106,7 @@ export function DownloadPage({ initial, initialArm }: { initial?: InstallSystem;
           <Icon name="shield" size={20} />
           <div>
             <h2 id="dlp-why">{t("install.page.whyTitle")}</h2>
-            <p>{t("install.page.whyText")}</p>
+            <p>{t(system === "mac" && macChecked(release) ? "install.page.whyTextChecked" : "install.page.whyText")}</p>
             <ul className="dlp__marks">
               <li>
                 <Icon name="check" size={16} />

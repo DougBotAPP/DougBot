@@ -5300,24 +5300,6 @@
   "install.copied": {
     "value": "Copied. Paste it in the terminal."
   },
-  "install.mac.why": {
-    "value": "<b>Signed and checked by Apple.</b> The first time, your Mac asks the usual question about a download:"
-  },
-  "install.mac.drag": {
-    "value": "Drag agentes.chat to Applications."
-  },
-  "install.mac.dragLong": {
-    "value": "Open the downloaded file and drag agentes.chat to Applications."
-  },
-  "install.mac.confirm": {
-    "value": "Open DougBot and click Open."
-  },
-  "install.mac.confirmLong": {
-    "value": "Open DougBot from Applications. When your Mac says it was downloaded from the internet, click Open."
-  },
-  "install.mac.done": {
-    "value": "Done: from now on it opens straight away."
-  },
   "install.windows.why": {
     "value": "<b>The app is in beta.</b> So the first time, Windows asks you to confirm:"
   },
@@ -5402,9 +5384,6 @@
   "install.page.whyTitle": {
     "value": "Why does my computer ask to confirm?"
   },
-  "install.page.whyText": {
-    "value": "The Mac app is signed and notarized by Apple: your Mac only asks you to confirm that you want to open a download. DougBot is in beta, and the Windows installer doesn't carry a Microsoft certificate yet, so Windows asks you to confirm once. After that, it opens straight away and updates itself."
-  },
   "install.page.openSource": {
     "value": "Open source"
   },
@@ -5413,84 +5392,6 @@
   },
   "install.page.signedUpdates": {
     "value": "Signed updates"
-  },
-  "install.scene.finder": {
-    "value": "Finder"
-  },
-  "install.scene.file": {
-    "value": "File"
-  },
-  "install.scene.edit": {
-    "value": "Edit"
-  },
-  "install.scene.view": {
-    "value": "View"
-  },
-  "install.scene.window": {
-    "value": "Window"
-  },
-  "install.scene.applications": {
-    "value": "Applications"
-  },
-  "install.scene.confirmTitle": {
-    "value": "Open “{{app}}”?"
-  },
-  "install.scene.confirmText": {
-    "value": "It was downloaded from the internet. Apple checked it for malicious software and found none."
-  },
-  "install.scene.open": {
-    "value": "Open"
-  },
-  "install.scene.cancel": {
-    "value": "Cancel"
-  },
-  "install.scene.downloads": {
-    "value": "Downloads"
-  },
-  "install.scene.rare": {
-    "value": "This file isn't commonly downloaded. Make sure you trust it before you open it."
-  },
-  "install.scene.delete": {
-    "value": "Delete"
-  },
-  "install.scene.keep": {
-    "value": "Keep"
-  },
-  "install.scene.protectedTitle": {
-    "value": "Windows protected your PC"
-  },
-  "install.scene.protectedText": {
-    "value": "Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk."
-  },
-  "install.scene.protectedShort": {
-    "value": "Microsoft Defender SmartScreen prevented an unrecognized app from starting."
-  },
-  "install.scene.moreInfo": {
-    "value": "More info"
-  },
-  "install.scene.dontRun": {
-    "value": "Don't run"
-  },
-  "install.scene.appLabel": {
-    "value": "App:"
-  },
-  "install.scene.publisher": {
-    "value": "Publisher:"
-  },
-  "install.scene.unknownPublisher": {
-    "value": "Unknown publisher"
-  },
-  "install.scene.runAnyway": {
-    "value": "Run anyway"
-  },
-  "install.scene.activities": {
-    "value": "Activities"
-  },
-  "install.scene.readingLists": {
-    "value": "Reading package lists... Done"
-  },
-  "install.scene.settingUp": {
-    "value": "Setting up dougbot ({{version}}) ..."
   },
   "appIcon.title": {
     "value": "App icon"
@@ -63124,11 +63025,191 @@
   "macAppOutdated.hide": {
     "value": "Hide for now"
   },
+  "chat.work.step.publishingMarketplace": {
+    "value": "Published to the Marketplace"
+  },
+  "chat.activity.publishingMarketplace": {
+    "value": "publishing to the Marketplace"
+  },
+  "install.mac.why": {
+    "value": "<b>The app is in beta.</b> So the first time, your Mac asks you to confirm:"
+  },
+  "install.mac.drag": {
+    "value": "Drag agentes.chat to Applications."
+  },
+  "install.mac.dragLong": {
+    "value": "Open the downloaded file and drag agentes.chat to Applications."
+  },
+  "install.mac.blocked": {
+    "value": "Open the app and click Done."
+  },
+  "install.mac.blockedSub": {
+    "value": "Don't click Move to Trash."
+  },
+  "install.mac.settings": {
+    "value": "In Settings › Privacy & Security, click Open Anyway."
+  },
+  "install.mac.settingsLong": {
+    "value": "Right after, open System Settings › Privacy & Security, scroll to Security and click Open Anyway."
+  },
+  "install.mac.settingsSub": {
+    "value": "The button shows there only after you try to open the app (step 2), and goes away after about an hour. Not there? Open the app again and come back."
+  },
+  "install.mac.settingsShort": {
+    "value": "It shows only right after step 2."
+  },
+  "install.mac.openSettings": {
+    "value": "Open Privacy & Security"
+  },
+  "install.mac.confirm": {
+    "value": "Confirm with Touch ID or your password."
+  },
+  "install.mac.confirmLong": {
+    "value": "Click Open Anyway again and confirm with Touch ID or your Mac's password."
+  },
+  "install.mac.done": {
+    "value": "Done: from now on it opens straight away."
+  },
   "install.mac.stuckTitle": {
     "value": "Still no button, or your Mac says the app is damaged?"
   },
   "install.mac.stuckText": {
     "value": "Paste this in Terminal and open the app again:"
+  },
+  "install.page.whyText": {
+    "value": "agentes.chat is in beta: the Mac version isn't notarized by Apple yet, and the Windows installer doesn't carry a Microsoft certificate yet. Without them, your computer asks once before it opens an app downloaded from the internet. After that, it opens straight away and updates itself. Before the beta ends, this step goes away."
+  },
+  "install.scene.finder": {
+    "value": "Finder"
+  },
+  "install.scene.file": {
+    "value": "File"
+  },
+  "install.scene.edit": {
+    "value": "Edit"
+  },
+  "install.scene.view": {
+    "value": "View"
+  },
+  "install.scene.window": {
+    "value": "Window"
+  },
+  "install.scene.applications": {
+    "value": "Applications"
+  },
+  "install.scene.notOpened": {
+    "value": "“{{app}}” Not Opened"
+  },
+  "install.scene.notOpenedText": {
+    "value": "Apple could not verify “{{app}}” is free of malware that may harm your Mac or compromise your privacy."
+  },
+  "install.scene.done": {
+    "value": "Done"
+  },
+  "install.scene.moveToTrash": {
+    "value": "Move to Trash"
+  },
+  "install.scene.search": {
+    "value": "Search"
+  },
+  "install.scene.account": {
+    "value": "Apple Account"
+  },
+  "install.scene.general": {
+    "value": "General"
+  },
+  "install.scene.appearance": {
+    "value": "Appearance"
+  },
+  "install.scene.accessibility": {
+    "value": "Accessibility"
+  },
+  "install.scene.privacy": {
+    "value": "Privacy & Security"
+  },
+  "install.scene.desktopDock": {
+    "value": "Desktop & Dock"
+  },
+  "install.scene.displays": {
+    "value": "Displays"
+  },
+  "install.scene.security": {
+    "value": "Security"
+  },
+  "install.scene.allowFrom": {
+    "value": "Allow applications from"
+  },
+  "install.scene.allowValue": {
+    "value": "App Store & Known Developers"
+  },
+  "install.scene.blocked": {
+    "value": "“{{app}}” was blocked to protect your Mac."
+  },
+  "install.scene.openAnyway": {
+    "value": "Open Anyway"
+  },
+  "install.scene.confirmTitle": {
+    "value": "Open “{{app}}”?"
+  },
+  "install.scene.confirmText": {
+    "value": "Open it only if you trust where it came from."
+  },
+  "install.scene.touchIdTitle": {
+    "value": "System Settings"
+  },
+  "install.scene.touchIdText": {
+    "value": "Use Touch ID or enter your password to allow this."
+  },
+  "install.scene.password": {
+    "value": "Password"
+  },
+  "install.scene.downloads": {
+    "value": "Downloads"
+  },
+  "install.scene.rare": {
+    "value": "This file isn't commonly downloaded. Make sure you trust it before you open it."
+  },
+  "install.scene.delete": {
+    "value": "Delete"
+  },
+  "install.scene.keep": {
+    "value": "Keep"
+  },
+  "install.scene.protectedTitle": {
+    "value": "Windows protected your PC"
+  },
+  "install.scene.protectedText": {
+    "value": "Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk."
+  },
+  "install.scene.protectedShort": {
+    "value": "Microsoft Defender SmartScreen prevented an unrecognized app from starting."
+  },
+  "install.scene.moreInfo": {
+    "value": "More info"
+  },
+  "install.scene.dontRun": {
+    "value": "Don't run"
+  },
+  "install.scene.appLabel": {
+    "value": "App:"
+  },
+  "install.scene.publisher": {
+    "value": "Publisher:"
+  },
+  "install.scene.unknownPublisher": {
+    "value": "Unknown publisher"
+  },
+  "install.scene.runAnyway": {
+    "value": "Run anyway"
+  },
+  "install.scene.activities": {
+    "value": "Activities"
+  },
+  "install.scene.readingLists": {
+    "value": "Reading package lists... Done"
+  },
+  "install.scene.settingUp": {
+    "value": "Setting up dougbot ({{version}}) ..."
   },
   "install.mac.oldTitle": {
     "value": "macOS 11 or 12: version {{version}}"
@@ -63139,10 +63220,28 @@
   "install.mac.oldDownload": {
     "value": "Download {{version}}"
   },
-  "chat.work.step.publishingMarketplace": {
-    "value": "Published to the Marketplace"
+  "install.mac.whyChecked": {
+    "value": "<b>Signed and checked by Apple.</b> The first time, your Mac asks the usual question about a download:"
   },
-  "chat.activity.publishingMarketplace": {
-    "value": "publishing to the Marketplace"
+  "install.mac.open": {
+    "value": "Open DougBot and click Open."
+  },
+  "install.mac.openLong": {
+    "value": "Open DougBot from Applications. When your Mac says it was downloaded from the internet, click Open."
+  },
+  "install.scene.openTitle": {
+    "value": "Open “{{app}}”?"
+  },
+  "install.scene.openText": {
+    "value": "It was downloaded from the internet. Apple checked it for malicious software and found none."
+  },
+  "install.page.whyTextChecked": {
+    "value": "The Mac app is signed and notarized by Apple: your Mac only asks you to confirm that you want to open a download. DougBot is in beta, and the Windows installer doesn't carry a Microsoft certificate yet, so Windows asks you to confirm once. After that, it opens straight away and updates itself."
+  },
+  "install.scene.open": {
+    "value": "Open"
+  },
+  "install.scene.cancel": {
+    "value": "Cancel"
   }
 }

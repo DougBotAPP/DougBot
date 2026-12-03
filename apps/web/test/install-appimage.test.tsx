@@ -6,7 +6,7 @@ setupDom();
 import type { DesktopRelease } from "@dougbot/client";
 import { cleanup, render } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
-import { appImageCommand, InstallSteps } from "@/components/install/guide";
+import { appImageCommand, InstallSteps, macChecked } from "@/components/install/guide";
 import { createI18n } from "@/i18n";
 
 afterEach(() => cleanup());
@@ -73,12 +73,25 @@ describe("the download page on Linux: the AppImage for a distribution that takes
     expect(el.querySelector(".ist__stuck a")?.getAttribute("href")).toBe(`${window.location.origin}${path}`);
   });
 
-  test("the Mac: drag, open and confirm; the Terminal line only under the steps, for a Mac that refuses the disk image", () => {
-    const el = steps("mac", release());
+  test("a Mac release whose disk image Apple checked: drag and open, no button to look for", () => {
+    const el = steps("mac", { ...release(), version: "0.8.20" });
     expect(el.querySelectorAll(".ist__step")).toHaveLength(2);
-    expect(el.querySelector(".ist")?.textContent).not.toContain("xattr");
-    expect(el.querySelector(".ist__stuck")?.textContent).toContain("xattr");
     expect(el.textContent).not.toContain("Open Anyway");
+    expect(el.querySelector(".ist")?.textContent).not.toContain("xattr");
+  });
+
+  test("before it (0.8.19), and with no release, the steps that get past the Mac's refusal", () => {
+    for (const r of [{ ...release(), version: "0.8.19" }, null]) {
+      const el = steps("mac", r);
+      expect(el.querySelectorAll(".ist__step")).toHaveLength(4);
+      expect(el.textContent).toContain("Open Anyway");
+      expect(el.textContent).not.toContain("checked by Apple");
+      cleanup();
+    }
+    expect(macChecked(null)).toBe(false);
+    expect(macChecked({ ...release(), version: "0.8.19" })).toBe(false);
+    expect(macChecked({ ...release(), version: "0.8.20" })).toBe(true);
+    expect(macChecked({ ...release(), version: "0.10.0" })).toBe(true);
   });
 
   test("the line names the file the link downloads", () => {
