@@ -20307,7 +20307,8 @@
         "thinking": "Pensó",
         "typing": "Escribió",
         "recordingVoice": "Grabó un audio",
-        "writing": "Escribió"
+        "writing": "Escribió",
+        "publishingMarketplace": "Publicó en el Marketplace"
       }
     },
     "activity": {
@@ -20433,7 +20434,8 @@
       "updatingThread": "actualizando un hilo",
       "addingAgent": "agregando un agente a un grupo",
       "readingConversation": "leyendo la conversación",
-      "usingTool": "usando una herramienta"
+      "usingTool": "usando una herramienta",
+      "publishingMarketplace": "publicando en el Marketplace"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Saluda a {{name}}",

@@ -19183,7 +19183,8 @@
         "thinking": "考えました",
         "typing": "書きました",
         "recordingVoice": "音声を録音しました",
-        "writing": "書きました"
+        "writing": "書きました",
+        "publishingMarketplace": "Marketplaceに公開しました"
       }
     },
     "activity": {
@@ -19309,7 +19310,8 @@
       "updatingThread": "スレッドを更新中",
       "addingAgent": "エージェントをチャンネルに追加中",
       "readingConversation": "会話を読み中",
-      "usingTool": "ツールを使用中"
+      "usingTool": "ツールを使用中",
+      "publishingMarketplace": "Marketplaceに公開中"
     },
     "tokens": "{{value}}トークン",
     "sayHiAgent": "{{name}}にあいさつしましょう",

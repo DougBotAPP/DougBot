@@ -20394,7 +20394,8 @@
         "thinking": "A réfléchi",
         "typing": "A écrit",
         "recordingVoice": "A enregistré un audio",
-        "writing": "A écrit"
+        "writing": "A écrit",
+        "publishingMarketplace": "Publié sur le Marketplace"
       }
     },
     "activity": {
@@ -20520,7 +20521,8 @@
       "updatingThread": "mise à jour d'un fil",
       "addingAgent": "ajout d'un agent à un canal",
       "readingConversation": "lecture de la conversation",
-      "usingTool": "utilisation d'un outil"
+      "usingTool": "utilisation d'un outil",
+      "publishingMarketplace": "publication sur le Marketplace"
     },
     "tokens": "{{value}} jetons",
     "sayHiAgent": "Dites bonjour à {{name}}",
