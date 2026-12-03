@@ -113,6 +113,8 @@ mac:
       arch:
         - universal
 dmg:
+  # Signed, so Apple can notarize the .dmg itself (the Desktop workflow staples it).
+  sign: true
   title: ${productName} ${version}
   # The name and the team's bots on the brand's green, drawn by scripts/dmg-art.ts (CI, on the Mac).
   background: build/dmg/background.tiff

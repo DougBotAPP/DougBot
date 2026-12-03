@@ -13,6 +13,9 @@ if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
   echo "::warning::No TAURI_SIGNING_PRIVATE_KEY: the files for the installed Tauri apps are not signed in this build"
   exit 0
 fi
+# `signer sign` reads the key from these two names (`tauri build` from the other two).
+export TAURI_PRIVATE_KEY="$TAURI_SIGNING_PRIVATE_KEY"
+export TAURI_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
 for file in "$@"; do
   bunx --bun @tauri-apps/cli@2.5.0 signer sign "$file"
   test -s "$file.sig"
