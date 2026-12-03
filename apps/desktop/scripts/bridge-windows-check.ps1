@@ -7,6 +7,8 @@
 param(
   [Parameter(Mandatory)][string]$NewSetup,
   [string]$OldVersion = "0.8.19",
+  # The released installer's digest (`/api/desktop/latest`, the release's own `.sha256`): the server has no file for it.
+  [string]$OldSha256 = "8e94f001e5e47cef00612be320b3d64ea79f1698a2e209fe8cec0f342cf559c3",
   # Where the old app is installed (a folder with letters outside ASCII, in the second variant of the job).
   [string]$OldDir = "",
   [string]$UpdaterArgs = "/P /UPDATE /R /ARGS"
@@ -21,8 +23,7 @@ function Entries { Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersio
 $base = "https://dougbot.app/api/desktop/download/$OldVersion/DougBot_${OldVersion}_x64-setup.exe"
 $old = Join-Path $work "old-setup.exe"
 Invoke-WebRequest $base -OutFile $old
-$sum = ((Invoke-WebRequest "$base.sha256").Content -split "\s+")[0].ToLower()
-if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLower() -ne $sum) { Fail "the released installer's checksum differs" }
+if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLower() -ne $OldSha256) { Fail "the released installer's checksum differs" }
 $flags = @("/S"); if ($OldDir) { $flags += "/D=$OldDir" }
 Start-Process $old -ArgumentList $flags -Wait
 $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DougBot"
@@ -48,7 +49,9 @@ Write-Host "old app still running before the update: $(-not $oldProc.HasExited)"
 
 # The update.
 $start = Get-Date
-Start-Process $NewSetup -ArgumentList $UpdaterArgs -Wait
+# Not -Wait: it waits for the whole tree, and the app the installer opens again is in it.
+$setup = Start-Process $NewSetup -ArgumentList $UpdaterArgs -PassThru
+if (-not $setup.WaitForExit(240000)) { Fail "the installer did not end in 4 minutes" }
 Write-Host "installer took $([int]((Get-Date) - $start).TotalSeconds) s"
 
 $newDir = Join-Path $env:LOCALAPPDATA "Programs\DougBot"
