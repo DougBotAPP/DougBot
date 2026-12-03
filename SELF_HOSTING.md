@@ -1744,10 +1744,10 @@ a computer, whose connection stays as it is.
 
 **What the agents need there.** On Linux the setup then checks what the agents use on that machine:
 their browser (Google Chrome, or Chromium on ARM, where Google makes none), the packages for their
-screens (Xtigervnc and XFCE), Claude Code and Codex. It says what's there and asks about each one missing,
-yes by default (`--requirements all`, `none` or a list such as `browser,claude` answers for all; without
+screens (Xtigervnc and XFCE), Claude Code and Codex. It says what's there and asks once whether to install
+what's missing, yes by default (`--requirements all`, `none` or a list such as `browser,claude` answers for all; without
 a terminal, yes). System mode's installer brings the browser and the screens itself, so only Claude Code
-and Codex are asked about there. It installs them as root with the computers' installer
+and Codex are in that question there. It installs them as root with the computers' installer
 (`curl -fsSL http://127.0.0.1:3000/api/machines/install.sh | sh -s -- --requirements browser,desktop,claude,codex`,
 which also works by hand): Chromium from Debian's apt, or Ubuntu's snap where apt has none; Claude Code
 with Anthropic's installer, copied to `/usr/local/bin`; Codex's whole package from the latest release

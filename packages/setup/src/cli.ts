@@ -158,7 +158,7 @@ It asks only for what it needs and fills in only what's missing, so running it a
                                       Linux without BPF_FRAMEWORK (Ubuntu) offers simple mode instead:
                                       every agent as the user ${SIMPLE_USER}, without sudo
   --requirements <all|none|list>      What to install there for the agents when missing, without
-                                      asking: ${REQUIREMENTS.join(", ")} (default: asked, yes each)
+                                      asking: ${REQUIREMENTS.join(", ")} (default: asked once, yes)
   --telemetry <on|off>                Send anonymous usage statistics to DougBot (default on)
   --typesafe-key <key>                TypeSafe key for Jev, or an OpenRouter key (sk-or-…), optional (${TYPESAFE_KEYS})
   --owner-claim <sha256>              For a server you set up for someone else: the SHA-256 (64 hex) of
@@ -1016,8 +1016,8 @@ async function chooseComputer(
 }
 
 /**
- * What the agents need here (`checkRequirements`): what's there is said, and each missing one the computer's own
- * installer doesn't bring is asked about, yes by default (`--requirements` answers all; without a terminal, yes).
+ * What the agents need here (`checkRequirements`): what's there is said, and the missing ones the computer's own
+ * installer doesn't bring are asked about together, yes by default (`--requirements` answers all; without a terminal, yes).
  */
 async function chooseRequirements(
   opts: Options,
