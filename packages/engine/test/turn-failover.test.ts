@@ -627,7 +627,7 @@ describe("model brain failover and Doug key/house chain", () => {
     expect(run?.status).toBe("done");
     expect(turns).toHaveLength(1);
     expect(run?.brain).toBe("claude_code");
-    expect((run?.transcript as { planStandIn?: { accountId: string } }).planStandIn?.accountId).toBe(
+    expect((run?.transcript as { planStandIn?: { accountId: string } } | null)?.planStandIn?.accountId).toBe(
       accounts[0] as string,
     );
     expect(f!.provider.calls).toHaveLength(1);
