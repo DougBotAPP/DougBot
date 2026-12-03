@@ -37,7 +37,7 @@ import {
   groupInstructionsBlock,
   groupInstructionsForAgent,
 } from "./common-instructions";
-import { conductPolicy } from "./conduct-policy";
+import { conductPolicy, FOLLOW_THROUGH } from "./conduct-policy";
 import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
 import type { SkillLearningMode } from "./context/memory-review";
 import { teamMemoryForPrompt } from "./context/tools";
@@ -1182,6 +1182,8 @@ export async function buildRunContext(
     {
       text: [
         conductPolicy(personal),
+        // With no tools there is nothing to carry through; an agent set to always ask keeps asking.
+        options.toolsAvailable && agent.approvalsLevel !== "always" ? FOLLOW_THROUGH : "",
         securityAndDataBlock(Boolean(options.toolsAvailable), personal),
         options.toolsAvailable
           ? `# Approvals\n${approvalsLine(

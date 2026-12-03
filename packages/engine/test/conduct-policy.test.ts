@@ -4,6 +4,9 @@ import {
   AGENT_CONDUCT_POLICY_PERSONAL,
   CONDUCT_POLICY_MAX_CHARS,
   conductPolicy,
+  FOLLOW_THROUGH,
+  FOLLOW_THROUGH_MAX_CHARS,
+  leanSystem,
   MISSING_INTEGRATION_SENTENCE,
   planTurnContext,
   RIGHT_HAND_RESOLVE_MAX_CHARS,
@@ -107,6 +110,15 @@ describe("conduct policy (doug-0098)", () => {
     const second = planTurnContext(first.delivered, system, true);
     expect(second.update).toBe("");
     expect(second.system).toBe(system);
+  });
+
+  test("follow through: short, for both modes, never dropped by a CLI session, and lifts no gate (doug-0112)", () => {
+    expect(FOLLOW_THROUGH.length).toBeLessThanOrEqual(FOLLOW_THROUGH_MAX_CHARS);
+    for (const word of TEAM_WORDS) expect(FOLLOW_THROUGH.toLowerCase()).not.toMatch(new RegExp(`\\b${word}s?\\b`));
+    expect(FOLLOW_THROUGH).toContain("Approval cards and review locks still apply");
+    expect(FOLLOW_THROUGH).toContain("Never make a second copy");
+    const system = `${AGENT_CONDUCT_POLICY}\n\n${FOLLOW_THROUGH}\n\n# Other\n${"x".repeat(2_000)}`;
+    expect(leanSystem(system, AGENT_CONDUCT_POLICY.length + FOLLOW_THROUGH.length + 50).text).toContain(FOLLOW_THROUGH);
   });
 
   test("matches pinned text snapshots", () => {
