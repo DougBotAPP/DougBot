@@ -20,7 +20,7 @@ type Account = AiAccounts["accounts"][number];
 
 /**
  * Contas reserva (ADR doug-0003, addendum 2026-12-03), the web's card: the person's accounts that stand in, in order,
- * moved with ▲ ▼ and taken off with ×. A tap picks how hard one thinks while it stands in. Each change saves at once.
+ * moved with ▲ ▼ and taken off with ×. The row under each picks how hard it thinks while it stands in. Each change saves at once.
  */
 export function BackupAccountsScreen() {
   const { t } = useTranslation();
@@ -121,40 +121,47 @@ export function BackupAccountsScreen() {
         ) : null}
         {order.length > 0 ? (
           <GroupedList>
-            {order.map((a, i) => {
-              const leveled = standInLevels(a).length > 0;
-              return (
-                <GroupedRow
-                  key={a.id}
-                  media
-                  leading={<ProviderLogo id={a.provider ?? a.kind} size="sm" />}
-                  label={`${i + 1}. ${a.label}`}
-                  labelLines={2}
-                  sub={leveled ? `${line(a)}\n${standInLevelText(t, a.standInEffort)}` : line(a)}
-                  subLines={4}
-                  disabled={busy}
-                  {...(leveled ? { onPress: () => void pickLevel(a) } : {})}
-                  remove={{
-                    label: t("usageViews.standIn.remove", { label: a.label }),
-                    onPress: () => void save(order.filter((o) => o.id !== a.id)),
-                  }}
-                  buttons={[
-                    {
-                      icon: "up",
-                      label: t("usageViews.standIn.up", { label: a.label }),
-                      disabled: busy || i === 0,
-                      onPress: () => move(i, -1),
-                    },
-                    {
-                      icon: "down",
-                      label: t("usageViews.standIn.down", { label: a.label }),
-                      disabled: busy || i === order.length - 1,
-                      onPress: () => move(i, 1),
-                    },
-                  ]}
-                />
-              );
-            })}
+            {order.flatMap((a, i) => [
+              <GroupedRow
+                key={a.id}
+                media
+                leading={<ProviderLogo id={a.provider ?? a.kind} size="sm" />}
+                label={`${i + 1}. ${a.label}`}
+                labelLines={2}
+                sub={line(a)}
+                subLines={3}
+                disabled={busy}
+                remove={{
+                  label: t("usageViews.standIn.remove", { label: a.label }),
+                  onPress: () => void save(order.filter((o) => o.id !== a.id)),
+                }}
+                buttons={[
+                  {
+                    icon: "up",
+                    label: t("usageViews.standIn.up", { label: a.label }),
+                    disabled: busy || i === 0,
+                    onPress: () => move(i, -1),
+                  },
+                  {
+                    icon: "down",
+                    label: t("usageViews.standIn.down", { label: a.label }),
+                    disabled: busy || i === order.length - 1,
+                    onPress: () => move(i, 1),
+                  },
+                ]}
+              />,
+              ...(standInLevels(a).length > 0
+                ? [
+                    <GroupedRow
+                      key={`${a.id}:level`}
+                      label={standInLevelText(t, a.standInEffort)}
+                      menu
+                      disabled={busy}
+                      onPress={() => void pickLevel(a)}
+                    />,
+                  ]
+                : []),
+            ])}
           </GroupedList>
         ) : null}
         <Text variant="small" tone="muted">
@@ -172,5 +179,5 @@ export function BackupAccountsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  in: { paddingHorizontal: 16, paddingTop: 0, gap: 12 },
+  in: { paddingHorizontal: 16, paddingTop: 8, gap: 12 },
 });

@@ -43,6 +43,7 @@
 @media (max-width: 760px) {
   .stand-in__acts {
     grid-column: 2 / -1;
+    justify-content: flex-end;
   }
   .stand-in__level {
     flex: 1;
