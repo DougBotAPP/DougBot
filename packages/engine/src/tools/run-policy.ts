@@ -217,6 +217,7 @@ const ELSEWHERE = new Set([
   "portal_card",
   // A client of the installation's own portal, with its contacts and its link (docs/adr/doug-0031).
   "portal_clients",
+  "portal_archive",
   // A message to someone outside, as a WhatsApp number (docs/adr/doug-0004-whatsapp-bridge.md).
   "whatsapp_send",
   // Native macOS automation on a connected Mac (docs/adr/doug-0100-vps-to-mac-direct-bridge.md): interactive runs only.

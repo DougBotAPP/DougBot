@@ -23640,7 +23640,17 @@
       "deleted": "Gönderi silindi.",
       "deleteTitle": "Bu gönderi silinsin mi?",
       "deleteOf": "{{title}} gönderisini sil",
-      "deleteText": "“{{title}}” portaldan çıkar ve müşteri artık onu görmez. Dosyaları Drive'da kalır."
+      "deleteText": "“{{title}}” portaldan çıkar ve müşteri artık onu görmez. Dosyaları Drive'da kalır.",
+      "archive": "Portaldan kaldır",
+      "archiveOf": "Portaldan kaldır: {{title}}",
+      "archiveTitle": "Bu gönderi portaldan kaldırılsın mı?",
+      "archiveText": "“{{title}}” müşteri sayfasından ve panodan çıkar, müşteriye artık bildirilmez. Hiçbir şey silinmez ve panonun altındaki “Portaldan kaldırılanlar” bölümünden geri alabilirsiniz.",
+      "archived": "Gönderi portaldan kaldırıldı. “Portaldan kaldırılanlar” altından geri alabilirsiniz.",
+      "archivedList": "Portaldan kaldırılanlar ({{count}})",
+      "restore": "Geri al",
+      "restoreOf": "Portala geri getir: {{title}}",
+      "restored": "Gönderi portala geri döndü.",
+      "archivedWhen": "kaldırıldı"
     },
     "schedule": {
       "action": "Gönderiyi planla",

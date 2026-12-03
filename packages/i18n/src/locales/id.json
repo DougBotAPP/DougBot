@@ -23135,7 +23135,17 @@
       "deleted": "Postingan dihapus.",
       "deleteTitle": "Hapus postingan ini?",
       "deleteOf": "Hapus postingan {{title}}",
-      "deleteText": "“{{title}}” keluar dari portal dan klien tidak lagi melihatnya. File-filenya tetap di Drive."
+      "deleteText": "“{{title}}” keluar dari portal dan klien tidak lagi melihatnya. File-filenya tetap di Drive.",
+      "archive": "Keluarkan dari portal",
+      "archiveOf": "Keluarkan dari portal: {{title}}",
+      "archiveTitle": "Keluarkan postingan ini dari portal?",
+      "archiveText": "“{{title}}” keluar dari halaman klien dan papan, dan klien tidak lagi diberi tahu tentangnya. Tidak ada yang dihapus dan kamu bisa mengurungkannya di bawah “Dikeluarkan dari portal” di bawah papan.",
+      "archived": "Postingan dikeluarkan dari portal. Urungkan di “Dikeluarkan dari portal”.",
+      "archivedList": "Dikeluarkan dari portal ({{count}})",
+      "restore": "Urungkan",
+      "restoreOf": "Kembalikan ke portal: {{title}}",
+      "restored": "Postingan kembali ke portal.",
+      "archivedWhen": "dikeluarkan"
     },
     "schedule": {
       "action": "Jadwalkan postingan",

@@ -359,6 +359,7 @@ import type {
   PhoneSignIn,
   PlanServes,
   Poll,
+  PortalArchivedItem,
   PortalBoard,
   PortalBoardMode,
   PortalCard,
@@ -1965,6 +1966,10 @@ export interface ApiClient {
      * card it was sent from leaves the board with it.
      */
     deleteItem(orgId: string, client: string, itemId: string): Promise<void>;
+    /** Takes a post off the portal without deleting it; `restoreItem` brings it back. */
+    archiveItem?(orgId: string, client: string, itemId: string, reason?: string): Promise<void>;
+    restoreItem?(orgId: string, client: string, itemId: string): Promise<void>;
+    archived?(orgId: string, client: string): Promise<{ items: PortalArchivedItem[] }>;
     /** Completes or changes a post at the portal. */
     editItem(orgId: string, client: string, itemId: string, edit: PortalItemEdit): Promise<void>;
     /**
@@ -2829,6 +2834,8 @@ export interface ApiClient {
     ): Promise<VideoReviewSummary>;
     /** A design version's slide, as a picture (`page` from 1); `w` requests a cached light preview. */
     pageUrl?(orgId: string, reviewId: string, version: number, page: number, options?: { w?: number }): string;
+    /** Every slide of a design version packed into one `.zip` archive, in order. */
+    pagesZipUrl?(orgId: string, reviewId: string, version: number, options?: { name?: string }): string;
     /** A design version's editable page, as text (run only in an isolated frame). */
     source?(orgId: string, reviewId: string, version: number): Promise<string>;
     /** Saves a design piece edited by hand as its next version. */

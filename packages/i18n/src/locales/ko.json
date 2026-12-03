@@ -23025,7 +23025,17 @@
       "deleted": "게시물을 삭제했어요.",
       "deleteTitle": "이 게시물을 삭제할까요?",
       "deleteOf": "게시물 {{title}} 삭제",
-      "deleteText": "“{{title}}”이(가) 포털에서 사라지고 클라이언트에게 더 이상 보이지 않아요. 파일은 Drive에 남아요."
+      "deleteText": "“{{title}}”이(가) 포털에서 사라지고 클라이언트에게 더 이상 보이지 않아요. 파일은 Drive에 남아요.",
+      "archive": "포털에서 내리기",
+      "archiveOf": "포털에서 내리기: {{title}}",
+      "archiveTitle": "이 게시물을 포털에서 내릴까요?",
+      "archiveText": "“{{title}}”이(가) 클라이언트 페이지와 보드에서 내려가며 클라이언트에게 더 이상 알리지 않아요. 삭제되는 것은 없으며 보드 아래 “포털에서 내린 게시물”에서 되돌릴 수 있어요.",
+      "archived": "게시물을 포털에서 내렸어요. “포털에서 내린 게시물”에서 되돌릴 수 있어요.",
+      "archivedList": "포털에서 내린 게시물 ({{count}})",
+      "restore": "되돌리기",
+      "restoreOf": "포털로 되돌리기: {{title}}",
+      "restored": "게시물이 포털로 돌아왔어요.",
+      "archivedWhen": "내린 날짜"
     },
     "schedule": {
       "action": "게시물 예약",

@@ -23711,7 +23711,17 @@
       "deleted": "Beitrag gelöscht.",
       "deleteTitle": "Diesen Beitrag löschen?",
       "deleteOf": "Beitrag {{title}} löschen",
-      "deleteText": "„{{title}}“ verschwindet aus dem Portal und der Kunde sieht ihn nicht mehr. Die Dateien bleiben im Drive."
+      "deleteText": "„{{title}}“ verschwindet aus dem Portal und der Kunde sieht ihn nicht mehr. Die Dateien bleiben im Drive.",
+      "archive": "Vom Portal nehmen",
+      "archiveOf": "Vom Portal nehmen: {{title}}",
+      "archiveTitle": "Diesen Beitrag vom Portal nehmen?",
+      "archiveText": "„{{title}}“ verschwindet von der Seite des Kunden und vom Board, und der Kunde wird nicht mehr benachrichtigt. Nichts wird gelöscht und das lässt sich unter „Vom Portal genommen“ unter dem Board rückgängig machen.",
+      "archived": "Beitrag vom Portal genommen. Unter „Vom Portal genommen“ rückgängig machen.",
+      "archivedList": "Vom Portal genommen ({{count}})",
+      "restore": "Rückgängig",
+      "restoreOf": "Zurück ins Portal holen: {{title}}",
+      "restored": "Beitrag zurück im Portal.",
+      "archivedWhen": "entfernt am"
     },
     "schedule": {
       "action": "Beitrag planen",
