@@ -11,6 +11,7 @@ import installScript from "../../../install.sh" with { type: "text" };
 import { registerAppLinks } from "./app-links";
 import { authHandler, signInPageUrl } from "./auth";
 import { apiBodyLimit } from "./http/body-limit";
+import { requestLimitIp } from "./http/client-ip";
 import { errorPages } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
 import { createLogger, type Logger, loggedPath } from "./logger";
@@ -116,6 +117,7 @@ import { registerPortalPublicRoutes } from "./routes/portal-public";
 import { pushRelayRoutes } from "./routes/push-relay";
 import { registerWaitlist } from "./routes/waitlist";
 import { registerRoutineHooks, registerWebhookReceiver, webhookAdminRoutes } from "./routes/webhooks";
+import { loadSourceOffer, registerSourceOffer } from "./source-offer";
 
 export interface AppOptions {
   edition: Edition;
@@ -175,6 +177,7 @@ export interface AppOptions {
  * - `/api/ws`             WebSocket (real-time)
  * - `/api/live`           WebSocket: one live file, a spreadsheet, presentation or canvas (ADR 0196)
  * - `/api/openapi.json`   OpenAPI 3.1 document; `/api/reference` interactive docs
+ * - `/source/*`           public: this server's source archive, only with SOURCE_ARCHIVE=on (ADR doug-0125)
  * - `/install`            the self-host installer, `install.sh` (`curl -fsSL <server>/install | sh`)
  * - `/i/<code>`           a new computer's installer with a connect link baked in (`/i/<code>/ps` for Windows)
  * - `/install/docker-compose.yml` the compose file of this release, which the setup downloads
@@ -205,6 +208,9 @@ export function createApp(options: AppOptions) {
     description: "Session cookie set by `/api/auth/sign-in/*`.",
   });
 
+  // The source of this commit, offered only with SOURCE_ARCHIVE=on (docs/adr/doug-0125-source-offer.md).
+  const sourceOffer = options.services ? loadSourceOffer(options.services.config, log) : null;
+
   registerHealth(api, {
     version,
     edition: options.edition,
@@ -227,8 +233,13 @@ export function createApp(options: AppOptions) {
       }
       return res;
     });
-    const deps: AppDeps = { log, client: options.client ?? null, ...options.services };
-    registerInstance(api, deps, version);
+    const deps: AppDeps = {
+      log,
+      client: options.client ?? null,
+      ...options.services,
+      sourceDownload: sourceOffer?.url ?? null,
+    };
+    registerInstance(api, deps, version, sourceOffer?.url);
     registerServerLatest(api, deps, { fetch: deps.extras?.updateFetch });
     registerFeedbackFiles(api, deps);
     registerFeedbackInbox(api, deps);
@@ -492,7 +503,8 @@ export function createApp(options: AppOptions) {
   });
   // The client's own page of the installation's approval portal (docs/adr/doug-0031-embedded-approval-portal.md): no
   // account, outside `/api/`, its whole access the link's token.
-  if (options.services) registerPortalPublicRoutes(app, options.services);
+  if (options.services)
+    registerPortalPublicRoutes(app, { ...options.services, sourceDownload: sourceOffer?.url ?? null });
   // A link a person opens in a browser that the API refuses: our page, never the JSON on screen (ADR 0157).
   app.use("/api/*", errorPages(options.services?.config.PUBLIC_URL));
   app.route("/api", api);
@@ -503,6 +515,15 @@ export function createApp(options: AppOptions) {
   }
   app.notFound((c) =>
     c.req.path.startsWith("/api/") ? apiError(c, 404, "not_found", "Route not found") : c.text("Not found", 404),
+  );
+  const services = options.services;
+  registerSourceOffer(
+    app,
+    sourceOffer,
+    services && {
+      limiter: services.adapters.rateLimiter,
+      ipOf: (c) => requestLimitIp(c.req.raw.headers, services.config.TRUSTED_PROXIES),
+    },
   );
   for (const path of ["/install", "/install.sh"]) {
     app.get(path, (c) =>

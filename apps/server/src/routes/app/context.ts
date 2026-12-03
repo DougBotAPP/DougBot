@@ -39,6 +39,8 @@ export interface AppDeps {
   client?: ClientOverrides | null;
   /** Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md); absent or null: none. */
   firecrawlLocal?: { readonly url: string } | null;
+  /** This server's own source archive, when it offers it (docs/adr/doug-0125-source-offer.md); else null. */
+  sourceDownload?: string | null;
   /** Wakes the in-process workers after something was enqueued (lower latency than the poll interval). */
   wakeWorkers?: () => void;
   /** Backend services (see `extras.ts`). */
