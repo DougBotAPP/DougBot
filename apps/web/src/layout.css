@@ -6526,12 +6526,15 @@ html:not([data-pointer]) .tr-ok:focus-visible {
   position: relative;
   height: 0;
   z-index: var(--z-sticky);
+  pointer-events: none;
 }
 .channel__older-pill {
   position: absolute;
   top: 8px;
   left: 50%;
   transform: translateX(-50%);
+  pointer-events: auto;
+  max-width: calc(100% - 24px);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -6543,6 +6546,13 @@ html:not([data-pointer]) .tr-ok:focus-visible {
   border-radius: var(--radius-full);
   box-shadow: var(--overlay);
   white-space: nowrap;
+}
+.channel__older-pill--error {
+  color: var(--danger);
+  white-space: normal;
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: center;
 }
 /* The day at the top of the list while the person scrolls (DatePill): the loading pill's look, fading in at once
    and out a moment after the scroll stops. */
@@ -13641,6 +13651,12 @@ html:not([data-pointer]) .channel-perms__target:focus-visible {
 html:not([data-pointer]) .sidebar__more:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+.sidebar__more > .ac-count {
+  margin-left: auto;
+}
+.sidebar__more:has(> .ac-count) > .sidebar__more-chevron {
+  margin-left: 4px;
 }
 .sidebar__more-chevron {
   margin-left: auto;

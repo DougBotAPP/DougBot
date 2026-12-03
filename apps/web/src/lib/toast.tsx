@@ -29,6 +29,8 @@ export interface Toast {
   who?: ToastWho;
   /** Its time is up: it plays its exit (`.ac-toast[data-leaving]`, `--dur-fast`) before it goes. */
   leaving?: boolean;
+  /** Visible lifetime in milliseconds (used by `.ac-toast__timer`). */
+  duration?: number;
 }
 
 /**
@@ -58,6 +60,8 @@ const ToastContext = createContext<ToastApi>({ show: () => {} });
  * for its Desfazer (cancelling an invitation).
  */
 export const TOAST_MS = 6000;
+/** Errors and action toasts (Desfazer) stay a bit longer so the person has time to read or act. */
+const TOAST_LONG_MS = 10_000;
 
 let nextId = 1;
 /** A toast's exit (`--dur-fast`). */
@@ -66,35 +70,90 @@ const LEAVE_MS = 140;
 /** A tiny store so non-React code (the QueryClient) can raise toasts. */
 export function createToastStore() {
   let toasts: Toast[] = [];
+  const timers = new Map<
+    number,
+    {
+      fade?: ReturnType<typeof setTimeout>;
+      drop?: ReturnType<typeof setTimeout>;
+      start: number;
+      remaining: number;
+      paused: boolean;
+    }
+  >();
   const listeners = new Set<() => void>();
   const emit = () => {
     for (const l of listeners) l();
+  };
+  const clearTimers = (id: number) => {
+    const entry = timers.get(id);
+    if (!entry) return;
+    if (entry.fade) clearTimeout(entry.fade);
+    if (entry.drop) clearTimeout(entry.drop);
+  };
+  const schedule = (id: number, ms: number) => {
+    clearTimers(id);
+    const entry = {
+      start: Date.now(),
+      remaining: ms,
+      paused: false,
+      fade: undefined as ReturnType<typeof setTimeout> | undefined,
+      drop: undefined as ReturnType<typeof setTimeout> | undefined,
+    };
+    entry.fade = setTimeout(
+      () => {
+        toasts = toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t));
+        emit();
+        entry.drop = setTimeout(() => {
+          timers.delete(id);
+          toasts = toasts.filter((t) => t.id !== id);
+          emit();
+        }, LEAVE_MS);
+      },
+      Math.max(0, ms),
+    );
+    timers.set(id, entry);
   };
   return {
     show(words: ToastText, tone: Toast["tone"] = "success", action?: ToastAction | ToastAction[], detail?: string) {
       const actions = action ? (Array.isArray(action) ? action : [action]) : [];
       const text = typeof words === "string" ? words : words.text;
+      const duration = tone === "error" || actions.length > 0 ? TOAST_LONG_MS : TOAST_MS;
       const toast = {
         id: nextId++,
         tone,
         text,
+        duration,
         ...(typeof words === "string" ? {} : { who: words.who }),
         ...(detail ? { detail } : {}),
         ...(actions.length > 0 ? { actions } : {}),
       };
-      // The same words replace the older one ("Salvo" after "Salvo": the newest detail and Desfazer).
-      toasts = [...toasts.filter((t) => t.text !== text), toast].slice(-3);
+      // Deduplicate plain status toasts, but keep separate Undoable action toasts so rapid triage never drops Undo.
+      const dedupe = (t: Toast) => {
+        if (t.text !== text) return true;
+        if (actions.length > 0 && t.actions?.length) return true;
+        clearTimers(t.id);
+        timers.delete(t.id);
+        return false;
+      };
+      toasts = [...toasts.filter(dedupe), toast].slice(-3);
       emit();
-      setTimeout(() => {
-        toasts = toasts.map((t) => (t.id === toast.id ? { ...t, leaving: true } : t));
-        emit();
-        setTimeout(() => {
-          toasts = toasts.filter((t) => t.id !== toast.id);
-          emit();
-        }, LEAVE_MS);
-      }, TOAST_MS);
+      schedule(toast.id, duration);
+    },
+    pause(id: number) {
+      const entry = timers.get(id);
+      if (!entry || entry.paused) return;
+      clearTimers(id);
+      entry.paused = true;
+      entry.remaining = Math.max(200, entry.remaining - (Date.now() - entry.start));
+    },
+    resume(id: number) {
+      const entry = timers.get(id);
+      if (!entry?.paused) return;
+      schedule(id, entry.remaining);
     },
     dismiss(id: number) {
+      clearTimers(id);
+      timers.delete(id);
       toasts = toasts.filter((t) => t.id !== id);
       emit();
     },
@@ -134,14 +193,22 @@ export function ToastProvider({
       {children}
       {/* In <body>, beside any side panel (also there): everything else goes inert under one, and a Desfazer must not. */}
       {createPortal(
-        <div className="ac-toasts" aria-live="polite">
+        <div className="ac-toasts">
           {lead}
           {toasts.map((toast) => (
+            // biome-ignore lint/a11y/noStaticElementInteractions: hover/focus pauses auto-dismiss while reading.
             <div
               key={toast.id}
               className={`ac-toast ac-toast--${toast.tone}`}
-              role={toast.tone === "error" ? "alert" : "status"}
+              role={toast.tone === "error" || toast.tone === "warning" ? "alert" : "status"}
+              aria-live={toast.tone === "error" || toast.tone === "warning" ? "assertive" : "polite"}
               data-leaving={toast.leaving || undefined}
+              onPointerEnter={() => store.pause(toast.id)}
+              onPointerLeave={() => store.resume(toast.id)}
+              onFocus={() => store.pause(toast.id)}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) store.resume(toast.id);
+              }}
             >
               {/* The tone's own mark in a round tile of its colour (the vidro toast, 24 November 2026). */}
               <span className="ac-toast__badge" aria-hidden="true">
@@ -198,7 +265,11 @@ export function ToastProvider({
               </button>
               {/* How long it stays: a thin line along its foot that runs out as it goes. */}
               {!toast.leaving && (
-                <span className="ac-toast__timer" aria-hidden="true" style={{ animationDuration: `${TOAST_MS}ms` }} />
+                <span
+                  className="ac-toast__timer"
+                  aria-hidden="true"
+                  style={{ animationDuration: `${toast.duration ?? TOAST_MS}ms` }}
+                />
               )}
             </div>
           ))}

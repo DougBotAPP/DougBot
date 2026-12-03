@@ -21,6 +21,7 @@ export interface PendingFile {
   preview?: string;
   status: "uploading" | "done" | "failed";
   ref?: ArtifactRef;
+  file?: File;
 }
 
 /**
@@ -51,6 +52,23 @@ export function useComposerFiles(channelId: string | null, focus?: () => void) {
       urls.clear();
     };
   }, []);
+  const uploadOne = (key: string, file: File) => {
+    const update = (patch: Partial<PendingFile>) =>
+      setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
+    api.artifacts
+      .upload(org.id, file, channelId ? { channelId } : {})
+      .then((saved) => update({ status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } }))
+      .catch((error) => {
+        update({ status: "failed" });
+        failed(error);
+      });
+  };
+  const retry = (key: string) => {
+    const target = files.find((f) => f.key === key);
+    if (!target?.file || target.status !== "failed") return;
+    setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, status: "uploading" } : f)));
+    uploadOne(key, target.file);
+  };
   const add = (list: File[]) => {
     const room = MAX_ATTACHMENTS - files.length;
     if (list.length > room) toast.show(t("channel.tooManyFiles", { max: MAX_ATTACHMENTS }), "error");
@@ -60,21 +78,21 @@ export function useComposerFiles(channelId: string | null, focus?: () => void) {
         continue;
       }
       const key = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const update = (patch: Partial<PendingFile>) =>
-        setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
       const preview = previewKind(file.type) === "image" ? (objectUrls.create(file) ?? undefined) : undefined;
       if (preview) previews.current.add(preview);
       setFiles((prev) => [
         ...prev,
-        { key, name: file.name, icon: fileIcon(file.name, file.type), size: file.size, preview, status: "uploading" },
+        {
+          key,
+          file,
+          name: file.name,
+          icon: fileIcon(file.name, file.type),
+          size: file.size,
+          preview,
+          status: "uploading",
+        },
       ]);
-      api.artifacts
-        .upload(org.id, file, channelId ? { channelId } : {})
-        .then((saved) => update({ status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } }))
-        .catch((error) => {
-          update({ status: "failed" });
-          failed(error);
-        });
+      uploadOne(key, file);
     }
     focus?.();
   };
@@ -85,6 +103,8 @@ export function useComposerFiles(channelId: string | null, focus?: () => void) {
     items: files,
     remove: (key: string) => drop((x) => x.key !== key),
     uploading: files.some((f) => f.status === "uploading"),
+    failed: files.some((f) => f.status === "failed"),
+    retry,
     onFiles: add,
     clear: () => drop(() => false),
     attachments:
@@ -95,7 +115,7 @@ export function useComposerFiles(channelId: string | null, focus?: () => void) {
               name={f.name}
               icon={f.icon}
               preview={f.preview}
-              detail={formatBytes(i18n.language, f.size)}
+              detail={f.size > 0 ? formatBytes(i18n.language, f.size) : undefined}
               status={f.status}
               statusLabel={
                 f.status === "uploading"
@@ -105,6 +125,8 @@ export function useComposerFiles(channelId: string | null, focus?: () => void) {
                     : undefined
               }
               removeLabel={t("channel.removeFile", { name: f.name })}
+              retryLabel={t("common.retry")}
+              onRetry={f.file ? () => retry(f.key) : undefined}
               onRemove={() => drop((x) => x.key !== f.key)}
             />
           ))
