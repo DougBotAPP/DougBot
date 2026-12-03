@@ -87,7 +87,15 @@ export const findAsset = <A extends { name: string }>(assets: readonly A[], name
  * The builds the app comes in, as `/desktop/latest` and the updater ask for them (Tauri's `{{target}}` and
  * `{{arch}}`): one universal Mac build, and Windows and Linux for x64 (`windows`, `linux`) and ARM64.
  */
-export type DesktopTarget = "darwin" | "darwin-tauri" | "windows" | "windows-arm64" | "linux" | "linux-arm64";
+export type DesktopTarget =
+  | "darwin"
+  | "darwin-tauri"
+  | "windows"
+  | "windows-arm64"
+  | "linux"
+  | "linux-arm64"
+  | "linux-tauri"
+  | "linux-arm64-tauri";
 
 /**
  * `darwin-tauri` is the Mac build of the Tauri era: the newest release that carries no Electron manifest. Electron's
@@ -97,13 +105,26 @@ export type DesktopTarget = "darwin" | "darwin-tauri" | "windows" | "windows-arm
  */
 export const ELECTRON_MAC_MARK = "latest-mac.yml";
 
+/** The same for Linux, per architecture: a Tauri-era release has neither manifest (`DESKTOP_BRIDGE_LINUX`). */
+const ELECTRON_LINUX_MARK = {
+  "linux-tauri": "latest-linux.yml",
+  "linux-arm64-tauri": "latest-linux-arm64.yml",
+} as const;
+
+/** The build a `-tauri` key stands for. */
+const baseTarget = (target: DesktopTarget): Exclude<DesktopTarget, `${string}-tauri`> =>
+  target.endsWith("-tauri")
+    ? (target.slice(0, -"-tauri".length) as "darwin" | "linux" | "linux-arm64")
+    : (target as never);
+
 /**
  * A build's files in a release: what a person downloads, and what the app's updater installs. Windows'
  * installer is its own updater bundle; on Linux the deb is the download (a deb updates by downloading again)
  * and the AppImage updates itself, and is offered as a second download (`DesktopRelease.appImage`). The CI names
  * them (.github/workflows/desktop.yml).
  */
-export function desktopAssets(target: DesktopTarget, version: string): { download: string; updater: string } {
+export function desktopAssets(key: DesktopTarget, version: string): { download: string; updater: string } {
+  const target = baseTarget(key);
   if (target === "windows" || target === "windows-arm64") {
     const installer = `DougBot_${version}_${target === "windows" ? "x64" : "arm64"}-setup.exe`;
     return { download: installer, updater: installer };
@@ -131,7 +152,7 @@ export function desktopTarget(target: string | undefined, arch: string | undefin
 }
 
 /** A deb or an AppImage: Linux, either architecture. */
-const onLinux = (target: DesktopTarget) => target === "linux" || target === "linux-arm64";
+const onLinux = (target: DesktopTarget) => baseTarget(target).startsWith("linux");
 
 /**
  * Where a release body's first-open steps start (`.github/desktop-install.md`, added by the desktop CI): they are for
@@ -286,7 +307,11 @@ export function createDesktopReleases(options: ReleaseSource) {
     prefix: DESKTOP_TAG_PREFIX,
     has: (assets, version, target) =>
       findAsset(assets, desktopAssets(target, version).download) !== undefined &&
-      (target !== "darwin-tauri" || !assets.some((a) => a.name === ELECTRON_MAC_MARK)),
+      (target === "darwin-tauri"
+        ? !assets.some((a) => a.name === ELECTRON_MAC_MARK)
+        : target === "linux-tauri" || target === "linux-arm64-tauri"
+          ? !assets.some((a) => a.name === ELECTRON_LINUX_MARK[target])
+          : true),
     read: async ({ release, version, assets, text }, target) => {
       const names = desktopAssets(target, version);
       const file = findAsset(assets, names.download);
@@ -503,7 +528,12 @@ export function registerDesktopRoutes(
     // A Mac app of the Tauri era can't be told apart from one on macOS 13 or later (the request carries no system
     // version), and the Electron build only opens on 13: until `DESKTOP_BRIDGE_MAC` is on, it keeps being offered the
     // newest Tauri release, which is the one it already has.
-    const key = platform === "darwin" && !deps.config.DESKTOP_BRIDGE_MAC ? "darwin-tauri" : platform;
+    const key =
+      platform === "darwin" && !deps.config.DESKTOP_BRIDGE_MAC
+        ? "darwin-tauri"
+        : (platform === "linux" || platform === "linux-arm64") && !deps.config.DESKTOP_BRIDGE_LINUX
+          ? (`${platform}-tauri` as const)
+          : platform;
     const release = key ? await releases.latest(key).catch(() => null) : null;
     if (!release?.updater) return c.body(null, 204);
     // Nothing to install for an app on the newest version or past it (a build of ours not released yet): 204.

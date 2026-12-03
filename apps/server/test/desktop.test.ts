@@ -410,6 +410,57 @@ test("a Mac of the Tauri era keeps the Tauri release until the Mac bridge is on;
   expect(only.legacy).toBeUndefined();
 });
 
+test("a Linux AppImage of the Tauri era keeps the Tauri release until the Linux bridge is on", async () => {
+  const files = (v: string, arch: string) => [
+    `DougBot_${v}_${arch}.deb`,
+    `DougBot_${v}_${arch}.deb.sha256`,
+    `DougBot_${v}_${arch}.AppImage`,
+    `DougBot_${v}_${arch}.AppImage.sha256`,
+    `DougBot_${v}_${arch}.AppImage.sig`,
+  ];
+  // 0.8.20 is Electron's (each architecture's own `latest-linux*.yml`), 0.8.19 the last Tauri one.
+  const electron = release("0.8.20", {
+    assets: [
+      ...files("0.8.20", "amd64"),
+      ...files("0.8.20", "arm64"),
+      "latest-linux.yml",
+      "latest-linux-arm64.yml",
+    ].map(asset),
+  });
+  const tauri = release("0.8.19", { assets: [...files("0.8.19", "amd64"), ...files("0.8.19", "arm64")].map(asset) });
+  const make = async (bridge: boolean) => {
+    t = await createTestServer({
+      env: { DESKTOP_RELEASES_TOKEN: "ghp_test", ...(bridge ? { DESKTOP_BRIDGE_LINUX: "true" } : {}) },
+      desktopFetch: fakeGithub([electron, tauri]).fetch,
+    });
+    return async (query: string) => {
+      const res = await server().app.request(`/api/desktop/update?${query}`);
+      return res.status === 200 ? ((await res.json()) as { version: string; url: string }) : res.status;
+    };
+  };
+  const image = (arch: string, current: string, bundle = "appimage") =>
+    `target=linux&arch=${arch}&bundle=${bundle}&current=${current}`;
+
+  let update = await make(false);
+  expect(await update(image("x86_64", "0.8.19"))).toBe(204);
+  expect(await update(image("aarch64", "0.8.19"))).toBe(204);
+  expect(await update(image("x86_64", "0.8.18"))).toMatchObject({ version: "0.8.19" });
+  // The page still offers the newest build.
+  const latest = (await (await server().app.request("/api/desktop/latest?target=linux&arch=x86_64")).json()) as {
+    version: string;
+  };
+  expect(latest.version).toBe("0.8.20");
+  await (t as TestServer | null)?.close();
+
+  update = await make(true);
+  const x64 = (await update(image("x86_64", "0.8.19"))) as { version: string; url: string };
+  expect(x64.version).toBe("0.8.20");
+  expect(x64.url.endsWith("DougBot_0.8.20_amd64.AppImage")).toBe(true);
+  expect(await update(image("aarch64", "0.8.19"))).toMatchObject({ version: "0.8.20" });
+  // A deb never updates in place.
+  expect(await update(image("x86_64", "0.8.19", "deb"))).toBe(204);
+});
+
 test("download links are on PUBLIC_URL, whatever address the request came in on", async () => {
   const signed = release("0.6.0", {
     assets: [
