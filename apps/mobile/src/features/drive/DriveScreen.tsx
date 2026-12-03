@@ -1,4 +1,4 @@
-import { type Artifact, type ArtifactAuthor, type ArtifactFilters, useArtifacts } from "@dougbot/client";
+import { type Artifact, type ArtifactAuthor, type ArtifactFilters, useApi, useArtifacts } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import { useCallback, useDeferredValue, useMemo, useState } from "react";
@@ -9,6 +9,7 @@ import Svg, { Path } from "react-native-svg";
 import { useOrg } from "@/providers/org";
 import { Button, EmptyState, Icon, IconButton, PressScale, SkeletonList, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
+import { useDownload } from "../files/actions";
 import { chatHref } from "../links/logic";
 import { LIVE_KINDS_MADE } from "../live-files/routes";
 import { useCreateLive } from "../live-files/shared/useCreateLive";
@@ -57,6 +58,7 @@ export function DriveScreen({
   agentId?: string | null;
 }) {
   const { t, i18n } = useTranslation();
+  const api = useApi();
   const orgId = useOrgId();
   const { scheme } = useTheme();
   const look = useDriveLook();
@@ -177,10 +179,12 @@ export function DriveScreen({
     });
     if (key) setWhen(key as DriveWhen);
   };
+  const download = useDownload();
   const fileMenu = (a: Artifact) => {
     const place = a.channelId && openable(a) ? a.channelId : null;
     showActionSheet(a.title, [
       { label: t("mobile.drive.open"), onPress: () => openDriveItem(a) },
+      { label: t("mobile.files.download"), onPress: () => void download(() => api.artifacts.get(orgId, a.id)) },
       ...(a.inDrive !== false
         ? [{ label: t("share.button"), onPress: () => router.push({ pathname: "/file-share", params: { id: a.id } }) }]
         : []),
