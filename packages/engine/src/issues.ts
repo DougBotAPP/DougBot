@@ -62,7 +62,8 @@ import { personLocale } from "./requester";
 import { queueTaskCheck, queueTaskEnd, tellTaskEnd } from "./right-hand-follow";
 import { fireRoutineEvent } from "./routines";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
-import { agentSearchChannels, enqueueIndex, isRightHandAgent, registerDocumentBuilder } from "./search";
+import { agentSearchChannels, enqueueIndex, isRightHandAgent } from "./search";
+import { registerDocumentBuilder } from "./search-sources";
 import { AUDIENCE_MAX, type Audience, admitTaskAgents, fileConversationReaderSql, taskSeenSql } from "./task-access";
 import {
   ensureTaskConversation,

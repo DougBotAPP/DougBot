@@ -174,6 +174,7 @@ describe("a person's card", () => {
       "Fixar no topo",
       "Mencionar",
       "Copiar @joao",
+      "Bloquear",
       "Remover do workspace",
       "Copiar ID",
     ]);
