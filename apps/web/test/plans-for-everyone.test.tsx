@@ -74,8 +74,9 @@ describe("IA e uso: who uses each plan", () => {
     const rows = [...plans.querySelectorAll(".plan-row")] as HTMLElement[];
     const mine = rows.find((r) => r.textContent?.includes("Claude Team")) as HTMLElement;
     const joao = rows.find((r) => r.textContent?.includes("Claude 2")) as HTMLElement;
-    expect(mine.querySelector(".plan-acct__name")?.textContent).toContain("de Walter · Todos usam");
-    expect(joao.querySelector(".plan-acct__name")?.textContent).toContain("de João · Só João usa");
+    // The computer is named where the accounts stand on more than one (ADR doug-0003, addendum 2026-11-28).
+    expect(mine.querySelector(".plan-acct__name")?.textContent).toContain("de Walter · MacBook · Todos usam");
+    expect(joao.querySelector(".plan-acct__name")?.textContent).toContain("de João · MacBook · Só João usa");
     // Opened, the plan's owner chooses; on someone else's there is nothing to choose.
     await click(mine.querySelector(".plan-row__head") as HTMLElement);
     await click(joao.querySelector(".plan-row__head") as HTMLElement);
