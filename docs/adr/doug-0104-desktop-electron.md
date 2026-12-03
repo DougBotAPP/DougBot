@@ -136,3 +136,11 @@ from a click, never from the page). So the decision is the server's:
   page.
 - `/api/desktop/latest` for a Mac adds `legacy`, the newest Tauri-era Mac release, and the download page shows it under
   the Mac steps ("macOS 11 or 12: version 0.8.19"), from `/api/desktop/download/0.8.19/…`.
+- `DESKTOP_BRIDGE_LINUX` (default off) is the same switch for a Linux AppImage: while off, `/api/desktop/update` keeps
+  offering it the newest Tauri-era release (one with no `latest-linux.yml` or `latest-linux-arm64.yml`, per architecture),
+  which is the build it already is. A deb is never updated in place either way.
+- What proves the bridge (`desktop.yml`): Windows runs the released 0.8.19 installer and then ours with the updater's own
+  arguments (`bridge-windows-check.ps1`); Linux does to the released 0.8.19 AppImage what `install_appimage` does and starts
+  it again from the same path (`bridge-linux-check.sh`); every system signs in through the real page of the app on the
+  server that ships with it, quits and opens again signed in (`login-check.ts`). The real Tauri updater itself cannot be
+  pointed at a test server: its endpoint is built in and its TLS roots are the bundled ones.

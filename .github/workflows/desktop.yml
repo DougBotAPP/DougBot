@@ -457,6 +457,15 @@ jobs:
             exit 1
           fi
 
+      # A person's first sign-in, end to end (apps/desktop/scripts/login-check.ts): the server that ships with the app
+      # runs here (the universal runner as Bun), the app opens on it, signs in through the real page, quits and opens
+      # again still signed in.
+      - name: Sign in through the app, quit, open again
+        shell: bash
+        run: |
+          APP=$(ls -d apps/desktop/release/mac-universal/*.app | head -1)
+          bun apps/desktop/scripts/login-check.ts "$BIN_DIR/agentes-runner" apps/desktop/resources/native "$APP/Contents/MacOS/DougBot"
+
       # The bridge for the Tauri app (docs/adr/doug-0104-desktop-electron.md, "Self-update"): an installed Tauri app
       # takes `DougBot_<v>_universal.app.tar.gz`, signed with the updater key, and swaps its own .app for the one inside
       # it (one root folder, which it renames to its own; symlinks and modes kept; no AppleDouble files). It is the
@@ -659,6 +668,14 @@ jobs:
           # Each build has its own runner (built for its architecture).
           ! cmp -s apps/desktop/release/win-unpacked/resources/bin/agentes-runner.exe apps/desktop/release/win-arm64-unpacked/resources/bin/agentes-runner.exe
 
+      # A person's first sign-in, end to end (apps/desktop/scripts/login-check.ts): the server that ships with the app
+      # runs here (the x64 runner as Bun), the unpacked x64 app opens on it, signs in through the real page, quits and
+      # opens again still signed in.
+      - name: Sign in through the app, quit, open again
+        run: |
+          bun apps/desktop/scripts/login-check.ts "$BIN_DIR/x64/agentes-runner.exe" apps/desktop/resources/native \
+            apps/desktop/release/win-unpacked/DougBot.exe
+
       - name: Name the build files and the checksums
         run: |
           DIR=apps/desktop/release
@@ -854,6 +871,16 @@ jobs:
           REQUIRE_SIGNING: ${{ inputs.release != 'none' && '1' || '0' }}
         run: bash apps/desktop/scripts/bridge-sign.sh "out/DougBot_${VERSION}_${{ matrix.pkg }}.AppImage"
 
+      # The Tauri app's update of an AppImage, as `install_appimage` does it, on the released 0.8.19 (apps/desktop/scripts/
+      # bridge-linux-check.sh): the new build's signature checked, the file written over the old at its path, started
+      # again from there, up for 20 s, the person's data kept. One architecture is enough (the same code).
+      - name: Update the released Tauri AppImage to this build
+        if: ${{ matrix.arch == 'x64' }}
+        shell: bash
+        env:
+          REQUIRE_SIGNING: ${{ inputs.release != 'none' && '1' || '0' }}
+        run: bash apps/desktop/scripts/bridge-linux-check.sh "out/DougBot_${VERSION}_amd64.AppImage"
+
       # The deb as a person installs it: dpkg and the packages it needs, then the app opens from where it went.
       - name: Install the deb and open the app
         shell: bash
@@ -930,6 +957,15 @@ jobs:
           }
           look first
           look cloud
+
+      # A person's first sign-in, end to end (apps/desktop/scripts/login-check.ts): the server that ships with the app
+      # runs here, the AppImage opens on it, signs in through the real page, quits and opens again still signed in.
+      - name: Sign in through the app, quit, open again
+        if: ${{ matrix.arch == 'x64' }}
+        shell: bash
+        run: |
+          xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- bun apps/desktop/scripts/login-check.ts \
+            "$BIN_DIR/agentes-runner" apps/desktop/resources/native "$PWD/out/DougBot_${VERSION}_${{ matrix.pkg }}.AppImage"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
