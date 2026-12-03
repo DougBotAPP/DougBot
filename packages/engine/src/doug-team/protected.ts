@@ -1,6 +1,6 @@
 import { and, type Database, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import { dougAgent, dougAgents, dougSkills } from "./index";
-import { onDougTeamTexts } from "./texts";
+import { dougSkillHere, dougTeamTexts, onDougTeamTexts } from "./texts";
 
 /**
  * The Doug team's material kept out of people's reach (docs/adr/doug-0063-protected-house-material.md): an agent made
@@ -13,9 +13,21 @@ import { onDougTeamTexts } from "./texts";
 export const houseInstructions = (template: string | null | undefined) =>
   template ? (dougAgent(template)?.instructions ?? "") : "";
 
+/**
+ * A house text with a line after it when it names, as `slug`, house skills this server has no text for
+ * (docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03): the text itself is never edited, and the agent
+ * is not sent to open what isn't there.
+ */
+export function withMissingSkills(text: string) {
+  if (!text || !dougTeamTexts()) return text;
+  const missing = [...dougSkills().keys()].filter((slug) => !dougSkillHere(slug) && text.includes(`\`${slug}\``));
+  if (missing.length === 0) return text;
+  return `${text}\n\n## Skills this server doesn't have\nThe text above names ${missing.map((s) => `\`${s}\``).join(", ")}, not available here: don't try to load them unless your skills list shows one by that name. Do that part with what you have, and say so when it limits the result.`;
+}
+
 /** What an agent runs with: the template's instructions first, then the workspace's own additions. */
 export function agentInstructions(agent: { houseTemplate?: string | null; instructions: string }) {
-  const house = houseInstructions(agent.houseTemplate);
+  const house = withMissingSkills(houseInstructions(agent.houseTemplate));
   const own = agent.instructions.trim();
   if (!house) return agent.instructions;
   return own ? `${house}\n\n# Added by this workspace\n${own}` : house;
@@ -26,7 +38,7 @@ export const houseSkillBody = (slug: string | null | undefined) => (slug ? (doug
 
 /** What an agent reads when it loads a skill: the house's text first, then the workspace's own additions. */
 export function skillBodyOf(skill: { houseSkill?: string | null; body: string }) {
-  const house = houseSkillBody(skill.houseSkill);
+  const house = withMissingSkills(houseSkillBody(skill.houseSkill));
   const own = skill.body.trim();
   if (!house) return skill.body;
   return own ? `${house}\n\n## Added by this workspace\n${own}` : house;
@@ -144,7 +156,8 @@ export async function protectHouseMaterial(db: Database) {
     );
   let skillsDone = 0;
   for (const row of skillRows) {
-    if (row.body.trim() !== houseSkillBody(row.slug).trim()) continue;
+    // A skill whose text this server doesn't have says nothing about a row: it stays the workspace's.
+    if (!houseSkillBody(row.slug) || row.body.trim() !== houseSkillBody(row.slug).trim()) continue;
     await db
       .update(schema.skills)
       .set({ houseSkill: row.slug, body: "", updatedAt: sql`now()` })

@@ -20,7 +20,8 @@ RUN rm -rf .source-offer \
 RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js
 # The Doug team's texts, when the build context has them (`.doug-texts/texts.json`, never in git:
 # docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03): taken out of the code tree into /doug-texts.
-# An unreadable or incomplete file fails the build; without one the image carries none.
+# Only the bundle the cleaning made goes in. Without a file, or with a broken, incomplete or original one, the image
+# carries none and the build goes on, saying why (also in doug-team-texts.status).
 RUN bun packages/engine/scripts/doug-team-image.ts .doug-texts /doug-texts
 # The packages again, for the platform the image runs on (amd64 → x64, arm64 → arm64). No install scripts: they
 # would run this machine's binaries against the other platform's, and nothing the server runs needs one.
