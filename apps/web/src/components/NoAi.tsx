@@ -33,7 +33,7 @@ import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Button, Chip, Dialog, DialogFooter, EventPill, EventPillAction, Icon, InfoHint } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePlanHold } from "@/components/ai/ConnectAiSteps";
 import { useOpenBilling } from "@/components/BillingLinkButton";
@@ -514,7 +514,16 @@ function PlanLineCard({
  * Beside a failed run's reason: the one thing that fixes it, for who can do it, a key (the Connect dialog), another
  * model or another account ("Quem pensa" on that screen).
  */
-export function FailedRunFix({ code, agentId }: { code: string | undefined; agentId: string }) {
+export function FailedRunFix({
+  code,
+  agentId,
+  line,
+}: {
+  code: string | undefined;
+  agentId: string;
+  /** Under a message, beside its reason: a word of that line (`line` sets it off), not a button. */
+  line?: (control: ReactNode) => ReactNode;
+}) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -526,22 +535,31 @@ export function FailedRunFix({ code, agentId }: { code: string | undefined; agen
     admin: managesAgent(agent),
     owner: agent?.ownerUserId === me.user.id,
   });
-  if (fix === "useKey" && connect)
-    return (
-      <Button size="sm" onClick={() => connect.open({ agentId, intent: "api_key" })}>
-        {t("noAi.rightHand.useKey")}
-      </Button>
+  const set = line ?? ((control: ReactNode) => control);
+  if (fix === "useKey" && connect) {
+    const open = () => connect.open({ agentId, intent: "api_key" });
+    return set(
+      line ? (
+        <button type="button" className="ac-receipt__action" onClick={open}>
+          {t("noAi.rightHand.useKey")}
+        </button>
+      ) : (
+        <Button size="sm" onClick={open}>
+          {t("noAi.rightHand.useKey")}
+        </Button>
+      ),
     );
+  }
   if (fix !== "changeModel" && fix !== "changeAccount") return null;
-  return (
+  return set(
     <Link
       to="/org/$orgId/agents/$agentId"
       params={{ orgId: org.id, agentId }}
       search={{ tab: "settings", sec: "brain", brain: FIX_BRAIN_SCREEN[fix] }}
-      className="ac-btn ac-btn--sm"
+      className={line ? "ac-receipt__action" : "ac-btn ac-btn--sm"}
     >
       {t(`usageCard.${fix}`)}
-    </Link>
+    </Link>,
   );
 }
 

@@ -27,6 +27,7 @@ import { useOpenBilling } from "@/components/BillingLinkButton";
 import { FanOutStrip, QueuedWords } from "@/components/ComputerQueue";
 import { useConnectAi } from "@/components/ConnectAi";
 import { HelpLink } from "@/components/HelpLink";
+import { FailedRunFix } from "@/components/NoAi";
 import { useStopRun } from "@/components/StopRun";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
@@ -431,6 +432,14 @@ function MessageReceiptsInner({
       {status?.kind === "failed" && actions && (
         <span className="ac-receipt__words">
           <span>{failedWhy ?? t("receipts.failedShort")}</span>
+          {/* The failed row's one fix stays when this line says why (the row closed, or after a reload). */}
+          {failedAgent && failure && (
+            <FailedRunFix
+              code={failure.code}
+              agentId={failedAgent}
+              line={(control) => <ReceiptAction>{control}</ReceiptAction>}
+            />
+          )}
           {/* Only who asked: anyone else's click would be refused (`run.answer_forbidden`). */}
           {message.author.id === me.user.id && (
             <ReceiptAction>
