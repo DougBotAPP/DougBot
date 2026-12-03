@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
   type ApiClient,
-  ASK_AGAIN_MS,
   ApiError,
+  ASK_AGAIN_MS,
   CHAT_KEPT_MS,
   CHATS_KEPT,
   catchUpChannel,
@@ -38,7 +38,8 @@ const later = (id: string) => msg(id, { createdAt: "2026-11-08T21:05:00.000Z" })
 
 /** A fetch whose calls wait until answered, failing as a browser's does when stopped. */
 function heldFetch() {
-  const calls: { signal?: AbortSignal | null; answer: (body: unknown, status?: number) => void; fail: () => void }[] = [];
+  const calls: { signal?: AbortSignal | null; answer: (body: unknown, status?: number) => void; fail: () => void }[] =
+    [];
   const fetch = (_url: string, init: RequestInit) =>
     new Promise<Response>((resolve, reject) => {
       init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
@@ -114,7 +115,9 @@ test("the socket's catch-up shows the new message while the conversation's own r
       messages: () => (++reads === 1 ? new Promise<Message[]>(() => {}) : Promise.resolve([msg("old"), later("new")])),
     },
   } as unknown as ApiClient;
-  const off = new QueryObserver(qc, { ...messagesQuery(api, "o1", "c1"), refetchOnMount: "always" }).subscribe(() => {});
+  const off = new QueryObserver(qc, { ...messagesQuery(api, "o1", "c1"), refetchOnMount: "always" }).subscribe(
+    () => {},
+  );
   await until(() => reads === 1);
   await Promise.race([catchUpChannel(api, qc, "o1", "c1"), Bun.sleep(500)]);
   expect(qc.getQueryData<Message[]>(key)?.map((m) => m.id)).toEqual(["old", "new"]);
@@ -132,7 +135,9 @@ test("a reconnect keeps the messages read already on its way, shows it, and read
   const offOther = new QueryObserver(qc, { queryKey: other.queryKey, queryFn: async () => ++other.reads }).subscribe(
     () => {},
   );
-  const off = new QueryObserver(qc, { ...messagesQuery(api, "o1", "c1"), refetchOnMount: "always" }).subscribe(() => {});
+  const off = new QueryObserver(qc, { ...messagesQuery(api, "o1", "c1"), refetchOnMount: "always" }).subscribe(
+    () => {},
+  );
   await until(() => calls.length === 1 && other.reads === 1);
   qc.refreshAll();
   await until(() => other.reads === 2);
