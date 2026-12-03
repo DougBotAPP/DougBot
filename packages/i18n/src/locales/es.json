@@ -812,7 +812,8 @@
       "deleteFailedTitle": "Este enlace es desconocido o ya se usó",
       "deleteFailedLead": "No queda nada que eliminar con él, o ha caducado.",
       "failed": "No se pudo enviar la solicitud. Inténtalo de nuevo.",
-      "privacy": "Política de Privacidad"
+      "privacy": "Política de Privacidad",
+      "terms": "Términos de uso"
     },
     "landing": {
       "docTitle": "DougBot · Tu mano derecha, con un equipo de IA",

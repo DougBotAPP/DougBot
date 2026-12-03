@@ -784,7 +784,8 @@
       "deleteFailedTitle": "Tautan ini tidak dikenal atau sudah dipakai",
       "deleteFailedLead": "Tidak ada lagi yang bisa dihapus dengannya, atau sudah kedaluwarsa.",
       "failed": "Permintaan tidak terkirim. Coba lagi.",
-      "privacy": "Kebijakan Privasi"
+      "privacy": "Kebijakan Privasi",
+      "terms": "Ketentuan Penggunaan"
     },
     "landing": {
       "docTitle": "DougBot · Tangan kananmu, dengan tim AI",
