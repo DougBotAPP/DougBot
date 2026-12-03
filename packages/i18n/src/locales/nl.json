@@ -1054,8 +1054,8 @@
         "confirmedLead": "Je plek is bewaard. De uitnodiging komt in je e-mail."
       },
       "foot": {
-        "credits": "Bevat opensourcecode van:",
-        "line": "Je rechterhand, met een AI-team."
+        "line": "Je rechterhand, met een AI-team.",
+        "credits": "Bevat opensourcecode van:"
       }
     },
     "interests": {
@@ -2096,6 +2096,40 @@
     "all": "Alles bekijken",
     "closes": "sluit"
   },
+  "safety": {
+    "report": "Melden",
+    "reportTitle": "Dit bericht melden",
+    "reportIntro": "Vertel ons wat er mis mee is. De mensen die deze werkruimte beheren en hosten kijken ernaar.",
+    "reasonLabel": "Waarom meld je dit bericht?",
+    "reasons": {
+      "spam": "Spam of oplichting",
+      "harassment": "Intimidatie of haat",
+      "sexual": "Seksuele inhoud",
+      "violence": "Geweld of zelfbeschadiging",
+      "illegal": "Iets illegaals",
+      "harmfulAi": "Een schadelijk, onjuist of onveilig AI-antwoord",
+      "other": "Iets anders"
+    },
+    "noteLabel": "Nog iets toe te voegen? (optioneel)",
+    "notePlaceholder": "Een paar woorden helpen ons dit te begrijpen.",
+    "send": "Melding versturen",
+    "sent": "Melding verstuurd. Bedankt.",
+    "alreadySent": "Je hebt dit bericht al gemeld.",
+    "blockSelf": "Je kunt jezelf niet blokkeren.",
+    "ownMessage": "Je kunt je eigen bericht niet melden.",
+    "block": "Blokkeren",
+    "unblock": "Deblokkeren",
+    "blockedToast": "{{name}} is geblokkeerd.",
+    "unblockedToast": "{{name}} is gedeblokkeerd.",
+    "blockHelp": "Iemand die je blokkeert kan je geen berichten sturen en je hoort niets meer van die persoon. Berichten van die persoon in kanalen blijven voor jou ingeklapt.",
+    "blockedTitle": "Geblokkeerde mensen",
+    "blockedHelp": "Zij kunnen geen direct gesprek met je starten of voortzetten en je krijgt geen meldingen van ze.",
+    "blockedEmpty": "Je hebt niemand geblokkeerd.",
+    "blockedMessage": "Bericht van iemand die je hebt geblokkeerd",
+    "show": "Tonen",
+    "hide": "Verbergen",
+    "blockedDm": "Je kunt deze persoon geen bericht sturen."
+  },
   "contextMenu": {
     "label": "Acties",
     "react": "Reageren",
@@ -2718,7 +2752,10 @@
     "dropHere": "Sleep agents hierheen",
     "moved": "{{name}} zit nu in {{group}}",
     "movedOut": "{{name}} heeft {{group}} verlaten",
-    "undo": "Ongedaan maken"
+    "undo": "Ongedaan maken",
+    "instructionsLabel": "Vaste instructies voor deze afdeling",
+    "instructionsPlaceholder": "Optionele regels die elke agent in deze afdeling deelt.",
+    "instructionsEmpty": "Nog geen vaste instructies voor deze afdeling."
   },
   "sidebarAgents": {
     "options": "Opties voor agents",
@@ -3055,7 +3092,21 @@
       "drop": "Pagina weghalen",
       "reading": "Pagina lezen…",
       "failed": "Kon niet lezen. Sta het toe in de balk hierboven.",
-      "line": "Verstuurd met de pagina {{title}} ({{host}})"
+      "line": "Verstuurd met de pagina {{title}} ({{host}})",
+      "annotate": "Elementen annoteren",
+      "annotatingTitle": "Visuele annotatiemodus",
+      "annotating": "Pagina annoteren ({{count}}/{{max}})",
+      "finishAnnotate": "Klaar",
+      "cancelAnnotate": "Annuleren",
+      "clickToPin": "Klik op elementen op de pagina om ze te markeren (Esc om af te sluiten).",
+      "annotationsList": "Geannoteerde elementen",
+      "annotationsCount_one": "{{count}} annotatie",
+      "annotationsCount_other": "{{count}} annotaties",
+      "notePlaceholder": "Wat moet hier veranderen?",
+      "pinNoteLabel": "Notitie voor markering #{{index}}",
+      "removePin": "Markering #{{index}} verwijderen",
+      "previewAlt": "Voorbeeld van geannoteerde schermafbeelding",
+      "limitReached": "Maximaal 10 annotaties per bericht."
     },
     "jumpMissing": "Dat bericht is hier niet te bereiken. Het is misschien verwijderd of te oud.",
     "emoji": "Emoji",
@@ -4135,6 +4186,23 @@
     "purchaseLimitExample": "Bijv. 200",
     "purchaseLimitOff": "Elke aankoop vraagt"
   },
+  "commonInstructions": {
+    "title": "Algemene instructies (alle agents)",
+    "shortTitle": "Algemene instructies",
+    "help": "Vaste regels die elke agent leest vóór de eigen instructies. Gebruik dit voor bedrijfsbeleid, tone of voice en regels die je niet bij elke agent wilt herhalen.",
+    "placeholder": "Bijv. Antwoord altijd beknopt, vermeld bronnen en vraag eerst om bevestiging voordat je iets naar buiten stuurt.",
+    "empty": "Nog geen algemene instructies.",
+    "saved": "Algemene instructies opgeslagen",
+    "saveFailed": "Kon de algemene instructies niet opslaan. Probeer het opnieuw.",
+    "edit": "Bewerken",
+    "inheritedTitle": "Geërfd door alle agents",
+    "groupTitle": "Geërfd van {{name}}",
+    "skipLabel": "Algemene instructies negeren voor deze agent",
+    "skipHint": "Als dit aanstaat, slaat deze agent de werkruimteregels hierboven over en volgt alleen de eigen instructies (en die van zijn afdeling, als die er zijn).",
+    "stateOn": "Actief",
+    "stateOff": "Genegeerd",
+    "readOnly": "Alleen wie de werkruimte instelt of agents beheert, wijzigt de algemene instructies."
+  },
   "memoryReview": {
     "title": "Geheugencontrole",
     "help": "Een enkele achtergrondcontrole werkt het geheugen en herbruikbare vaardigheden van elke agent bij na enkele beurten of pauzes, zonder iets aan te passen dat een mens schreef.",
@@ -4217,7 +4285,27 @@
     "failed": "Kon de ronde niet wijzigen",
     "model": "Wie denkt er tijdens de ronde",
     "modelHelp": "De ronde kan werken met een goedkoper model dan dat van de agent, via de sleutel van de werkruimte. Zien wat er veranderd is en beslissen of iets doen de moeite waard is, gebruiken geen van beide: het hier gekozen model komt pas in actie als de ronde werkt.",
-    "modelAgent": "De eigen AI van de agent"
+    "modelAgent": "De eigen AI van de agent",
+    "level": "Mate van proactiviteit",
+    "levelHelp": "Bepaalt hoe snel de agent zelf handelt en vervolgstappen voorstelt als hij veranderingen vindt. Acties naar buiten en verzendingen vragen nog steeds om je goedkeuring.",
+    "levels": {
+      "off": "Uit",
+      "conservative": "Terughoudend (alleen dringend)",
+      "active": "Actief (denkt vooruit en stelt voor)",
+      "autonomous": "Zelfstandig (bereidt voor en helpt verder)"
+    },
+    "sources": "Wat hij in de gaten houdt",
+    "sourcesHelp": "Kies welke gebieden van het werk deze specialist in de gaten houdt. Als er niets is aangevinkt, kijkt hij naar alles wat hij kan zien.",
+    "sourcesAll": "Alles wat de agent kan zien",
+    "sectors": {
+      "kanban": "Borden",
+      "tasks": "Taken",
+      "whatsapp": "WhatsApp",
+      "calendar": "Agenda",
+      "portal": "Beheer",
+      "mail": "E-mail",
+      "channels": "Gesprekken"
+    }
   },
   "brakes": {
     "title": "Werk waar niemand om vroeg",
@@ -4565,7 +4653,8 @@
       "schedule": "het schema",
       "active": "de status",
       "access": "wat hij zelf mag doen",
-      "report": "wanneer hij post"
+      "report": "wanneer hij post",
+      "brain": "de AI"
     },
     "someFields": "enkele velden",
     "someone": "iemand",
@@ -5910,6 +5999,7 @@
       "dm": "<b>{{name}}</b> heeft je een bericht gestuurd",
       "question": "<b>{{name}}</b> heeft een vraag gesteld",
       "issueAssigned": "<b>{{name}}</b> heeft je een taak toegewezen",
+      "kanbanAssigned": "<b>{{name}}</b> heeft je aan een kaart toegewezen",
       "issueComment_one": "<b>{{names}}</b> heeft gereageerd op een taak die je volgt",
       "issueComment_other": "<b>{{names}}</b> hebben gereageerd op een taak die je volgt",
       "issueStatus": "<b>{{name}}</b> heeft een taak verplaatst die je volgt",
@@ -6977,7 +7067,8 @@
       "brain": "Wie denkt",
       "repos": "GitHub-repository's",
       "group": "Afdeling",
-      "handle": "Vermeldingen"
+      "handle": "Vermeldingen",
+      "skipCommonInstructions": "Algemene instructies"
     },
     "lines": {
       "added_one": "{{count}} nieuwe regel",
@@ -7366,7 +7457,12 @@
     "remove": "Verwijderen",
     "removed": "Uit het teamgeheugen verwijderd",
     "make": "Naar het team",
-    "made": "Alle agents onthouden het nu"
+    "made": "Alle agents onthouden het nu",
+    "addRule": "+ Teamregel toevoegen",
+    "addLabel": "Nieuwe teamregel",
+    "addPlaceholder": "Bijv. Spreek klanten altijd aan met hun voornaam.",
+    "added": "Toegevoegd aan het teamgeheugen",
+    "addAction": "Regel toevoegen"
   },
   "memory": {
     "fromRefusal": "Niet opnieuw voorstellen: {{text}}",
@@ -9415,6 +9511,11 @@
     "title": "Borden",
     "subtitle": "De planningen en actieborden van het team",
     "new": "Nieuw bord",
+    "tabs": {
+      "boards": "Borden",
+      "contacts": "Contacten",
+      "companies": "Bedrijven"
+    },
     "empty": {
       "title": "Nog geen borden",
       "text": "Maak een planning, een actiebord of een contentkalender, met lijsten vol kaarten die iedereen kan bewerken."
@@ -9424,7 +9525,9 @@
       "cards_other": "{{count}} kaarten",
       "done_one": "{{count}} klaar",
       "done_other": "{{count}} klaar",
-      "updated": "gewijzigd {{when}}"
+      "updated": "gewijzigd {{when}}",
+      "crmBadge": "CRM-pijplijn",
+      "privateBadge": "Privé"
     },
     "newBoard": {
       "title": "Nieuw bord",
@@ -9434,6 +9537,92 @@
       "create": "Bord maken"
     },
     "templates": {
+      "sales_crm": {
+        "name": "Verkooppijplijn (CRM)",
+        "about": "Volledige pijplijn van lead tot gesloten deal",
+        "lists": {
+          "lead": "Nieuwe lead",
+          "qualification": "Kwalificatie",
+          "proposal": "Offerte",
+          "negotiation": "Onderhandeling",
+          "won": "Gewonnen",
+          "lost": "Verloren"
+        },
+        "labels": {
+          "inbound": "Inkomend",
+          "outbound": "Uitgaand",
+          "urgent": "Dringend"
+        },
+        "fields": {
+          "value": "Waarde",
+          "source": "Bron",
+          "next_step": "Volgende stap",
+          "temperature": "Temperatuur"
+        },
+        "options": {
+          "whatsapp": "Via WhatsApp",
+          "referral": "Doorverwijzing",
+          "website": "Via website",
+          "outbound": "Eigen acquisitie",
+          "hot": "Heet",
+          "warm": "Matig warm",
+          "cold": "Koud"
+        }
+      },
+      "onboarding": {
+        "name": "Klantonboarding",
+        "about": "Volg startgesprek, implementatie en livegang",
+        "lists": {
+          "new_client": "Nieuwe klant",
+          "kickoff": "Startgesprek",
+          "implementation": "Implementatie",
+          "go_live": "Livegang",
+          "paused": "Gepauzeerd"
+        },
+        "labels": {
+          "vip": "VIP-klant",
+          "blocked": "Geblokkeerd"
+        },
+        "fields": {
+          "plan": "Abonnement",
+          "mrr": "Maandelijkse omzet",
+          "target_date": "Streefdatum"
+        },
+        "options": {
+          "starter": "Basis",
+          "pro": "Professioneel",
+          "enterprise": "Grootzakelijk"
+        }
+      },
+      "support": {
+        "name": "Klantenservice",
+        "about": "Intake, onderzoek, wachten op klant en oplossing",
+        "lists": {
+          "triage": "Intake",
+          "in_progress": "In behandeling",
+          "waiting_customer": "Wacht op klant",
+          "resolved": "Opgelost",
+          "closed": "Gesloten"
+        },
+        "labels": {
+          "bug": "Fout",
+          "question": "Vraag",
+          "request": "Verzoek"
+        },
+        "fields": {
+          "priority": "Prioriteit",
+          "channel": "Kanaal",
+          "sla": "Reactietermijn"
+        },
+        "options": {
+          "low": "Laag",
+          "medium": "Gemiddeld",
+          "high": "Hoog",
+          "whatsapp": "Via WhatsApp",
+          "email": "Via e-mail",
+          "app": "Via de app"
+        }
+      },
       "schedule": {
         "name": "Strategische planning",
         "about": "Eén lijst voor elke week van de maand",
@@ -9494,7 +9683,25 @@
       "deleteText": "‘{{name}}’ en al zijn kaarten verdwijnen voor iedereen.",
       "views": "Weergeven als",
       "viewBoard": "Bord",
+      "viewTable": "Tabel",
       "viewCalendar": "Kalender",
+      "fields": "Kaartvelden",
+      "privacy": "Wie dit bord ziet",
+      "exportCsv": "CSV exporteren",
+      "importCsv": "CSV importeren",
+      "showArchived": "Gearchiveerde tonen",
+      "searchPlaceholder": "Kaarten zoeken…",
+      "filterAllLists": "Alle lijsten",
+      "filterAllLabels": "Alle labels",
+      "filterAllMembers": "Alle verantwoordelijken",
+      "filterStaleOnly": "Alleen stilstaande",
+      "sortByPosition": "Volgorde op bord",
+      "sortByUpdated": "Recent bijgewerkt",
+      "sortByDue": "Dichtstbijzijnde deadline",
+      "sortByTitle": "Alfabetisch",
+      "sortByField": "Sorteren op {{name}}",
+      "clearFilters": "Filters wissen",
+      "noResults": "Geen kaarten gevonden voor je filters.",
       "notFound": "Dit bord bestaat niet meer. Misschien heeft iemand het verwijderd."
     },
     "list": {
@@ -9503,6 +9710,17 @@
       "name": "Naam van de lijst",
       "actions": "Opties voor lijst {{name}}",
       "rename": "Naam wijzigen",
+      "settings": "Fase-instellingen",
+      "stageKind": "Soort fase",
+      "stageNone": "Standaardlijst",
+      "stageOpen": "Openstaand",
+      "stageWon": "Gewonnen of afgerond",
+      "stageLost": "Verloren of geannuleerd",
+      "wipLimit": "Limiet voor actieve kaarten",
+      "wipExceeded": "Limiet overschreden ({{count}}/{{limit}})",
+      "staleAfterHours": "Als stilstaand markeren na (uren)",
+      "staleCount_one": "{{count}} stilstaand",
+      "staleCount_other": "{{count}} stilstaand",
       "moveLeft": "Naar links",
       "moveRight": "Naar rechts",
       "delete": "Lijst verwijderen",
@@ -9554,7 +9772,83 @@
       "comment": "Reageren",
       "noComments": "Nog geen reacties.",
       "deleteComment": "Reactie verwijderen",
-      "someone": "Iemand"
+      "someone": "Iemand",
+      "customFields": "Aangepaste velden",
+      "contact": "Gekoppeld contact",
+      "noContact": "Geen contact",
+      "company": "Gekoppeld bedrijf",
+      "noCompany": "Geen bedrijf",
+      "links": "Links en verwijzingen",
+      "addLink": "Link toevoegen",
+      "linkUrlPlaceholder": "https://jouw-link…",
+      "activity": "Kaartactiviteit",
+      "noActivity": "Nog geen activiteit vastgelegd.",
+      "archive": "Kaart archiveren",
+      "restore": "Kaart terugzetten",
+      "archivedBadge": "Gearchiveerd",
+      "staleBadge": "Stilstaand"
+    },
+    "fieldsEditor": {
+      "title": "Kaartvelden",
+      "subtitle": "Maak eigen velden aan om bedragen, bronnen, datums en verantwoordelijken bij te houden.",
+      "empty": "Nog geen aangepaste velden.",
+      "add": "Nieuw veld",
+      "name": "Veldnaam",
+      "type": "Soort",
+      "currency": "Valuta",
+      "showOnCard": "Tonen op kaart",
+      "optionsPlaceholder": "Opties gescheiden door komma's",
+      "save": "Velden opslaan",
+      "types": {
+        "currency": "Bedrag",
+        "number": "Getal",
+        "text": "Tekst",
+        "select": "Enkele keuze",
+        "multi_select": "Meerdere keuzes",
+        "date": "Datum",
+        "datetime": "Datum en tijd",
+        "email": "E-mail",
+        "phone": "Telefoon",
+        "url": "Weblink",
+        "checkbox": "Selectievakje",
+        "person": "Teamlid",
+        "contact": "CRM-contact"
+      }
+    },
+    "access": {
+      "title": "Wie dit bord ziet",
+      "subtitle": "Bepaal of iedereen in de werkruimte of alleen gekozen mensen en rollen toegang hebben.",
+      "everyone": "Iedereen in de werkruimte",
+      "everyoneAbout": "Elk lid van de werkruimte kan dit bord bekijken en bewerken.",
+      "people": "Gekozen mensen en rollen",
+      "peopleAbout": "Alleen de mensen en rollen die je hieronder kiest, hebben toegang tot dit bord.",
+      "owner": "Alleen ik",
+      "ownerAbout": "Niemand anders kan dit bord zien.",
+      "save": "Toegang opslaan"
+    },
+    "csv": {
+      "importTitle": "Kaarten importeren uit CSV",
+      "importContactsTitle": "Contacten importeren uit CSV",
+      "pasteOrPick": "Upload een kommagescheiden bestand of plak de inhoud hieronder.",
+      "pickFile": "Bestand kiezen",
+      "targetList": "Standaard doellijst",
+      "dedupeMode": "Bij een duplicaat",
+      "dedupeMerge": "Samenvoegen met bestaande",
+      "dedupeSkip": "Duplicaat overslaan",
+      "importAction": "Nu importeren",
+      "resultSummary": "{{created}} aangemaakt, {{errors}} met problemen.",
+      "contactsResultSummary": "{{created}} aangemaakt, {{merged}} samengevoegd, {{skipped}} overgeslagen."
+    },
+    "activityKind": {
+      "created": "maakte de kaart aan",
+      "moved": "verplaatste naar een andere fase",
+      "updated": "werkte gegevens bij",
+      "values_changed": "werkte velden bij",
+      "archived": "archiveerde de kaart",
+      "restored": "zette de kaart terug",
+      "commented": "reageerde",
+      "linked": "koppelde een record",
+      "unlinked": "verwijderde de koppeling"
     },
     "labels": {
       "title": "Labels",
@@ -9589,9 +9883,77 @@
       "canceled": "{{title}} staat weer op zijn plek."
     }
   },
+  "crm": {
+    "contactsTitle": "Contacten",
+    "companiesTitle": "Bedrijven",
+    "newContact": "Nieuw contact",
+    "newCompany": "Nieuw bedrijf",
+    "searchContacts": "Zoeken op naam, e-mail, telefoon of bron…",
+    "searchCompanies": "Bedrijf zoeken op naam, domein of branche…",
+    "emptyContacts": "Nog geen contacten.",
+    "emptyCompanies": "Nog geen bedrijven.",
+    "fields": {
+      "name": "Naam",
+      "email": "E-mail",
+      "phone": "Telefoon",
+      "whatsappJid": "WhatsApp-ID",
+      "role": "Functie",
+      "source": "Bron",
+      "tags": "Labels",
+      "company": "Bedrijf",
+      "domain": "Domein",
+      "segment": "Branche",
+      "notes": "Notities",
+      "owner": "Verantwoordelijke"
+    },
+    "cardsCount_one": "{{count}} kaart",
+    "cardsCount_other": "{{count}} kaarten",
+    "contactsCount_one": "{{count}} contactpersoon",
+    "contactsCount_other": "{{count}} contactpersonen",
+    "duplicateFound": "Er bestaat al een contact met deze gegevens.",
+    "mergeInto": "Samenvoegen met een ander contact",
+    "mergeConfirm": "Samenvoegen van {{source}} naar {{target}} bevestigen",
+    "mergeHint": "Gekoppelde bordkaarten en WhatsApp-gesprekken verhuizen mee naar het gekozen contact.",
+    "timeline": "Tijdlijn",
+    "noTimeline": "Geen zichtbare activiteit vastgelegd.",
+    "linkedCards": "Gekoppelde kaarten",
+    "linkedChats": "WhatsApp-gesprekken",
+    "deleteContact": "Contact verwijderen",
+    "deleteCompany": "Bedrijf verwijderen",
+    "edit": "Bewerken",
+    "confirm": "Bevestigen",
+    "whatsappPanel": {
+      "title": "Contact-CRM",
+      "unlinked": "Gesprek niet gekoppeld aan een contact.",
+      "suggested": "Mogelijke overeenkomsten",
+      "link": "Koppelen",
+      "unlink": "Ontkoppelen",
+      "createFromChat": "Contact maken van gesprek",
+      "createDeal": "Kaart maken op bord",
+      "pickBoard": "Bord",
+      "pickList": "Fase",
+      "dealTitlePlaceholder": "Titel van deal of kaart",
+      "openCard": "Kaart openen"
+    }
+  },
   "routines": {
     "filters": "Routines filteren",
     "agentFilter": "Agent",
+    "ai": {
+      "label": "AI van de routine",
+      "agent": "De AI van de agent gebruiken",
+      "own": "AI kiezen voor deze routine",
+      "ownChip": "Eigen AI · {{model}}",
+      "agentHint": "Draait met de AI die bij {{agent}} is ingesteld.",
+      "ownHint": "Draait alleen deze routine met {{model}}, zonder de hoofd-AI van {{agent}} te wijzigen.",
+      "saved": "Deze routine draait nu met {{model}}.",
+      "restored": "Deze routine gebruikt weer de AI van {{agent}}.",
+      "model": "AI-model",
+      "effort": "Inspanning",
+      "account": "AI-account",
+      "kind": "Wie denkt",
+      "auto": "Automatisch"
+    },
     "resume": "Hervatten",
     "pause": "Pauzeren",
     "edit": "Bewerken",
@@ -10040,6 +10402,46 @@
         "name": "Weekafsluiting",
         "text": "Vrijdag om 17:00: besluiten en open punten.",
         "prompt": "Vat de week samen: besluiten, afgeronde taken en wat nog open staat."
+      },
+      "meetingBrief": {
+        "name": "Briefing vóór de vergadering",
+        "text": "Bereidt de context voor wanneer een vergadering bijna begint.",
+        "prompt": "Bekijk de vergadering die binnenkort begint, wie erbij zijn en wat er met die mensen nog openstaat in taken, borden of gesprekken. Lever een korte briefing met 3 punten om te bespreken."
+      },
+      "meetingFollowUp": {
+        "name": "Vervolgstappen na de vergadering",
+        "text": "Ordent vervolgtaken en openstaande punten wanneer een vergadering eindigt.",
+        "prompt": "De vergadering is afgelopen. Bekijk de bijbehorende notities of gesprekken en stel vervolgtaken voor met verantwoordelijke en deadline."
+      },
+      "kanbanStale": {
+        "name": "Stilstaande bordkaart lostrekken",
+        "text": "Stelt een actie voor wanneer een kaart langer dan de limiet in een kolom blijft staan.",
+        "prompt": "Lees de stilstaande bordkaart, bekijk de laatste reactie of verplaatsing en stel de volgende stap voor om hem vlot te trekken of bij de verantwoordelijke na te vragen."
+      },
+      "kanbanDueSoon": {
+        "name": "Bordkaart met naderende deadline voorbereiden",
+        "text": "Loopt vooruit op wat nog nodig is wanneer een kaart binnen 48 uur afloopt.",
+        "prompt": "Bekijk de bordkaart waarvan de deadline nadert. Kijk wat er nog ontbreekt om hem op tijd af te krijgen en bereid een concept of actievoorstel voor."
+      },
+      "whatsappUnanswered": {
+        "name": "Conceptantwoord voor onbeantwoorde WhatsApp",
+        "text": "Bereidt een concept voor wanneer een klant wacht op antwoord op WhatsApp.",
+        "prompt": "Lees het WhatsApp-gesprek dat wacht op antwoord. Bereid een duidelijk en vriendelijk concept voor in `proposals` (`draft_message`) voor goedkeuring in 1 klik, zonder het zelf te versturen."
+      },
+      "whatsappHandoff": {
+        "name": "Samenvatting wanneer WhatsApp om een mens vraagt",
+        "text": "Vat de situatie samen wanneer een WhatsApp-gesprek om een persoon vraagt.",
+        "prompt": "Lees het WhatsApp-gesprek dat om een persoon vroeg. Vat samen wat de klant nodig heeft en wat er recent is besproken, en zet een voorstel voor een antwoord klaar ter goedkeuring."
+      },
+      "portalAdjust": {
+        "name": "Gevraagde aanpassing uit het portaal voorbereiden",
+        "text": "Bereidt de herziening voor wanneer een klant om wijzigingen vraagt bij een post in het portaal.",
+        "prompt": "Lees het wijzigingsverzoek dat de klant in het goedkeuringsportaal heeft achtergelaten. Maak de herziene tekst of het aangepaste script en stel de controletaak voor."
+      },
+      "taskOverdue": {
+        "name": "Verlopen taak lostrekken",
+        "text": "Vraagt na of stelt een nieuw plan voor wanneer een taak over tijd is.",
+        "prompt": "Bekijk de taak die over tijd is. Ga na wat de voortgang blokkeert en stel een concrete volgende stap of een nieuwe planning voor de verantwoordelijke voor."
       }
     },
     "close": "Sluiten",
@@ -10051,7 +10453,10 @@
         "pr_opened": "PR geopend op GitHub"
       },
       "issue": {
-        "created": "Taak gemaakt in DougBot"
+        "created": "Taak gemaakt in DougBot",
+        "status_changed": "Taakstatus gewijzigd",
+        "assigned": "Taak toegewezen",
+        "overdue": "Taak is over tijd"
       },
       "deploy": {
         "succeeded": "Deploy voltooid"
@@ -10062,6 +10467,26 @@
       },
       "telegram": {
         "message": "Bericht aan de Telegram-bot"
+      },
+      "kanban": {
+        "card_created": "Kaart aangemaakt op een bord",
+        "card_moved": "Kaart verplaatst naar een andere kolom op een bord",
+        "card_updated": "Kaart bijgewerkt op een bord",
+        "card_stale": "Kaart staat urenlang stil op een bord",
+        "card_due_soon": "Bordkaart verloopt binnen 48 uur"
+      },
+      "whatsapp": {
+        "message_received": "Bericht ontvangen op WhatsApp",
+        "needs_person": "WhatsApp-gesprek vroeg om een persoon",
+        "chat_unanswered": "Klant wacht op antwoord op WhatsApp"
+      },
+      "calendar": {
+        "event_starting_soon": "Vergadering begint binnenkort",
+        "event_ended": "Vergadering is afgelopen"
+      },
+      "portal": {
+        "adjust_requested": "Klant vroeg om wijzigingen in het portaal",
+        "post_approved": "Post goedgekeurd in het portaal"
       }
     },
     "when": {
@@ -14551,6 +14976,16 @@
     "more": "Meer diensten",
     "tileConnected": "{{name}}, gekoppeld",
     "tileSoon": "{{name}}, binnenkort",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Leest pagina’s in Markdown, brengt URL’s in kaart en crawlt sites native zonder credits.",
+      "chip": "Ingebouwd · Gratis",
+      "activePill": "Native actief · 0 credits",
+      "tileAria": "{{name}}, ingebouwd en gratis",
+      "detailCan": "Wat native is inbegrepen",
+      "detail": "Al native actief in DougBot met 0 credits en zonder API-sleutel. Schone Markdown-weergave (`web_fetch`), URL-mapping (`web_map`), crawlen van meerdere pagina’s (`web_crawl`), JavaScript-rendering en lokaal lezen van PDF en Office.",
+      "tip": "Plak gewoon een link in de chat of vraag Doug een site te lezen, in kaart te brengen of te crawlen. Geen installatie nodig."
+    },
     "otherTitle": "Een andere dienst",
     "otherDetail": "Elke dienst die een koppeling voor agents biedt, via zijn adres (dat begint met https://).",
     "otherSteps": {
@@ -14935,6 +15370,11 @@
         "2": "De data bevragen om te antwoorden",
         "3": "Wijzigt nooit iets"
       },
+      "firecrawl_local": {
+        "1": "Elke webpagina lezen in schone Markdown, inclusief JavaScript-pagina’s, PDF’s en Office-bestanden",
+        "2": "Alle URL’s van een site in kaart brengen om te vinden wat telt",
+        "3": "Documentatie en sites met meerdere pagina’s automatisch crawlen"
+      },
       "telegram": {
         "1": "Lezen wat mensen de bot schrijven",
         "2": "Berichten en bestanden als de bot sturen",
@@ -14960,11 +15400,6 @@
         "2": "Google Drive-bestanden zoeken, lezen, exporteren, uploaden en bewerken",
         "3": "Gmail lezen, ontwerpen, ordenen en beantwoorden mits opgenomen en per agent ingeschakeld",
         "ask": "Externe gasten uitnodigen, verwijderen, Drive-bestanden delen en mail sturen vraagt toestemming"
-      },
-      "firecrawl_local": {
-        "1": "Elke webpagina lezen in schone Markdown, inclusief JavaScript-pagina’s, PDF’s en Office-bestanden",
-        "2": "Alle URL’s van een site in kaart brengen om te vinden wat telt",
-        "3": "Documentatie en sites met meerdere pagina’s automatisch crawlen"
       }
     },
     "connectedList": "Gekoppeld",
@@ -15143,17 +15578,7 @@
       "threads": "Posts en reacties op je Threads-account.",
       "tiktok": "Je TikTok-profiel en video's, en video's naar je concepten."
     },
-    "needsApp": "Deze server heeft nog geen {{name}}-app: wie hem beheert registreert er een bij {{name}} en zet de variabelen (docs/social-apps-checklist.md).",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "Leest pagina’s in Markdown, brengt URL’s in kaart en crawlt sites native zonder credits.",
-      "chip": "Ingebouwd · Gratis",
-      "activePill": "Native actief · 0 credits",
-      "tileAria": "{{name}}, ingebouwd en gratis",
-      "detailCan": "Wat native is inbegrepen",
-      "detail": "Al native actief in DougBot met 0 credits en zonder API-sleutel. Schone Markdown-weergave (`web_fetch`), URL-mapping (`web_map`), crawlen van meerdere pagina’s (`web_crawl`), JavaScript-rendering en lokaal lezen van PDF en Office.",
-      "tip": "Plak gewoon een link in de chat of vraag Doug een site te lezen, in kaart te brengen of te crawlen. Geen installatie nodig."
-    }
+    "needsApp": "Deze server heeft nog geen {{name}}-app: wie hem beheert registreert er een bij {{name}} en zet de variabelen (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -15975,6 +16400,8 @@
       "commit_co_author": "Regel van de agents bij commits aan- of uitzetten",
       "web_search": "Op het web zoeken",
       "web_fetch": "Webpagina lezen",
+      "web_map": "Site in kaart brengen · Firecrawl Local",
+      "web_crawl": "Site crawlen · Firecrawl Local",
       "image_search": "Afbeeldingen zoeken",
       "place_search": "Plaatsen zoeken",
       "create_routine": "Routine maken",
@@ -16058,9 +16485,7 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen",
-      "web_map": "Site in kaart brengen · Firecrawl Local",
-      "web_crawl": "Site crawlen · Firecrawl Local"
+      "upload_draft": "Naar concepten sturen"
     }
   },
   "toolReview": {
@@ -16880,6 +17305,7 @@
   "errors": {
     "tooLarge": "Dit is groter dan de server aanneemt.",
     "tooLargeMax": "Dit is groter dan de server aanneemt: tot {{max}} MB.",
+    "tooLongMax": "Dat is te lang. Gebruik maximaal {{max}} tekens.",
     "passwordLink": {
       "email": "Deze server verstuurt e-mail: de persoon vraagt zelf een link aan bij Wachtwoord vergeten.",
       "serverOwner": "Wie deze server installeerde, meldt zich aan op de computer waarop hij draait, zonder link.",
@@ -16958,6 +17384,9 @@
       "audienceEmpty": "Kies wie het ziet."
     },
     "connector": {
+      "bundleDisabled": "Die set met rechten is hier niet beschikbaar.",
+      "bundleEmpty": "Kies minstens één set met rechten.",
+      "bundleUnknown": "Die set met rechten bestaat niet voor deze app.",
       "labelTaken": "Een andere connector heeft deze naam al.",
       "labelInvalid": "De naam moet 1 tot 80 tekens hebben.",
       "otherAccount": "Je bent ingelogd met een ander account. Gebruik Nog een account toevoegen om het te koppelen.",
@@ -17004,6 +17433,7 @@
       "refType": "Gebruik een afbeelding, een video of een audiobestand als referentie."
     },
     "phone": {
+      "noAgent": "Telefoongesprekken werken alleen in gesprekken met agents.",
       "tokenInvalid": "De beldienst heeft dit token geweigerd.",
       "unreachable": "De beldienst was op dat adres niet bereikbaar.",
       "noCredits": "De huisstem wordt betaald met credits, en die zijn hier niet beschikbaar.",
@@ -17015,7 +17445,57 @@
       "numberInvalid": "Schrijf het nummer met de landcode, zoals +31 6 12345678.",
       "numberNeeded": "Je nummer is één keer nodig, met de landcode."
     },
+    "calibration": {
+      "macOnly": "Voorlopig kan alleen een Mac worden gemeten.",
+      "outdated": "De app op deze computer is verouderd. Werk hem bij en meet daarna opnieuw.",
+      "level": "Deze meting heeft geen limieten voor dat niveau. Meet opnieuw.",
+      "missing": "Meet deze computer eerst.",
+      "notFound": "Die meting staat hier niet meer.",
+      "nothingApplied": "Er is hier geen niveau toegepast, dus er valt niets ongedaan te maken."
+    },
+    "session": {
+      "noAgent": "Een gesprek zonder agents heeft geen sessies."
+    },
+    "liveRoom": {
+      "noAgents": "Dit gesprek heeft geen agents om aan de oproep toe te voegen.",
+      "notAgent": "Alleen agents kunnen als AI aan een oproep worden toegevoegd.",
+      "agentNotHere": "Die agent zit niet in dit gesprek."
+    },
+    "csv": {
+      "empty": "Het bestand heeft geen eerste rij met kolomnamen.",
+      "headers": "Elke kolom op de eerste rij heeft een naam nodig.",
+      "limit": "Het bestand heeft te veel rijen. Splits het en importeer in delen.",
+      "malformed": "Het bestand is beschadigd: een aanhalingsteken is geopend maar nooit gesloten.",
+      "tooLarge": "Het bestand is te groot. Splits het en importeer in delen."
+    },
+    "crm": {
+      "company": "Dat bedrijf zit niet in deze werkruimte.",
+      "duplicate": "Er bestaat al een contact met dit e-mailadres, telefoonnummer of WhatsApp.",
+      "email": "Dat e-mailadres is niet geldig.",
+      "limit": "Deze werkruimte heeft de limiet van bedrijven of contacten bereikt.",
+      "mergeSame": "Kies een ander contact om mee samen te voegen.",
+      "name": "Er is een naam nodig.",
+      "notFound": "Dat bedrijf of contact staat hier niet meer.",
+      "owner": "De verantwoordelijke persoon moet lid zijn van deze werkruimte.",
+      "phone": "Schrijf het telefoonnummer met de landcode, zoals +31 6 12345678.",
+      "whatsappNotFound": "Dat WhatsApp-gesprek staat hier niet meer."
+    },
+    "marketplace": {
+      "protectedHouse": "De eigen agents en skills van het Doug-team kunnen niet worden gepubliceerd.",
+      "personalSkill": "Dit is een persoonlijke skill van iemand anders. Alleen die persoon kan hem publiceren.",
+      "reservedAuthor": "Deze auteursnaam is gereserveerd. Kies een andere."
+    },
+    "bugReport": {
+      "inviteInvalid": "Deze uitnodigingslink werkt niet meer. Vraag een nieuwe aan.",
+      "inviteOnly": "Bugmeldingen werken alleen op uitnodiging. Vraag om een uitnodigingslink.",
+      "inviteUsed": "Deze uitnodiging is al gebruikt. Vraag een nieuwe aan."
+    },
+    "browser": {
+      "hidden": "Iemand anders bestuurt deze browser op dit moment."
+    },
     "review": {
+      "badWidth": "Dat afbeeldingsformaat is niet geldig.",
+      "fileRemoved": "Het bestand van deze versie is verwijderd.",
       "noConversation": "Het gesprek waar dit werk vandaan kwam is gearchiveerd."
     },
     "role": {
@@ -17058,6 +17538,9 @@
       "alwaysUnavailable": "Dit verzoek kan niet voorgoed goedgekeurd worden. Keur alleen dit verzoek goed."
     },
     "mail": {
+      "addressMismatch": "Dat Google-account heeft een ander adres dan deze mailbox. Log in met het juiste account.",
+      "googleDisabled": "Gmail rechtstreeks koppelen is hier niet ingesteld.",
+      "googleScopeMissing": "Koppel Google Workspace opnieuw en geef eerst toegang tot Gmail.",
       "accountNotFound": "Deze mailbox is niet meer gekoppeld. Koppel hem opnieuw bij Connectors.",
       "fromNotMailbox": "“Versturen als” moet een van de adressen van deze mailbox zijn. Kies een ander.",
       "ownerOnly": "Alleen {{ownerName}} kan een agent toegang geven tot {{address}}: die heeft het gekoppeld.",
@@ -17153,6 +17636,7 @@
       "notYours": "Alleen de persoon voor wie het is, de eigenaar van de agent of een beheerder kan deze opvolging annuleren."
     },
     "routine": {
+      "agentArchived": "De agent van deze routine is gearchiveerd. Kies een andere agent of zet deze terug.",
       "tooFrequent": "Een routine draait hooguit elke 15 minuten. Kies een langere tussentijd.",
       "tooMany": "Deze agent heeft al 20 actieve routines. Pauzeer of verwijder er eerst een.",
       "creatorCannotPost": "Wie de routine maakt, moet in het gesprek zitten en daar kunnen posten.",
@@ -17164,7 +17648,9 @@
       "continueExtraUsedUp": "Het venster van dit abonnement is op en het betaalde extra gebruik is ook op of niet beschikbaar. Hij gaat verder na de reset.",
       "actionsNeedApprover": "Alleen de eigenaar van de agent of wie zijn acties goedkeurt, kan een routine zelfstandig laten handelen.",
       "editorOnly": "Alleen wie de routine maakte, de eigenaar van de agent, wie de agent mag bewerken of een beheerder kan hem wijzigen.",
-      "widgetFixed": "Deze routine houdt een widget bij. Wijzig hem via de widget."
+      "widgetFixed": "Deze routine houdt een widget bij. Wijzig hem via de widget.",
+      "modelUnavailable": "Voor dat API-model is nog geen sleutel ingesteld in deze werkruimte.",
+      "invalidKey": "Kies een geldige API-sleutel voor dat model in deze werkruimte."
     },
     "run": {
       "notContinuable": "Dit antwoord kan niet meer voortgezet worden.",
@@ -17194,6 +17680,17 @@
       "timeZone": "Kies een tijdzone uit de lijst (de naam van de regio, nooit de afwijking)."
     },
     "kanban": {
+      "noAccess": "Je hebt geen toegang tot dit bord.",
+      "company": "Dat bedrijf zit niet in deze werkruimte.",
+      "contact": "Dat contact zit niet in deze werkruimte.",
+      "fieldFilters": "Die veldfilters konden niet worden gelezen.",
+      "fieldType": "Dat soort veld wordt niet ondersteund.",
+      "fieldUnknown": "Dit bord heeft dat veld niet.",
+      "fieldValue": "Een van de velden heeft een verkeerd soort waarde: getallen vragen om een getal, tekst vraagt om tekst.",
+      "kind": "Dat soort bord bestaat niet.",
+      "link": "Die koppeling naar een kaart is niet geldig.",
+      "stageKind": "Dat soort fase bestaat niet.",
+      "url": "Gebruik een webadres dat begint met http:// of https://.",
       "name": "Geef het een naam.",
       "due": "De deadline moet een datum zijn.",
       "limit": "Dat is de grens: hier past niets meer bij.",
@@ -17306,6 +17803,7 @@
       "undoSkillsAdmins": "Alleen wie de agent mag bewerken, kan een wijziging in de skills ongedaan maken of opnieuw doen."
     },
     "account": {
+      "system": "Die AI kan nog niet op het systeem van deze computer draaien.",
       "notRestorable": "Dit account kan niet meer hersteld worden.",
       "notOwner": "Alleen wie dit account of abonnement heeft gekoppeld, kan dit doen."
     },
@@ -18624,6 +19122,7 @@
       "issueStatusAutoChanged": "Taak #{{number}} automatisch verplaatst naar {{status}} ({{reason}})",
       "portalApprovedForClient": "“{{title}}” in het portaal goedgekeurd namens de klant",
       "portalClient": {
+        "made": "Maakte {{client}} aan in projectbeheer",
         "renamed": "Heeft de klant {{client}} in het portaal hernoemd",
         "hidden": "Heeft de klant {{client}} uit de lijsten van het portaal gehaald",
         "shown": "Toont de klant {{client}} weer in het portaal",
@@ -19862,6 +20361,8 @@
         "sendingWhatsApp": "Een WhatsApp-bericht gestuurd",
         "readingBoards": "De borden bekeken",
         "updatingBoard": "Aan een bord gewerkt",
+        "usingCrm": "Met contacten en bedrijven gewerkt",
+        "checkingPurchase": "Een aankoop gecontroleerd",
         "pushingBranch": "Gevraagd om code te versturen",
         "deletingBranches": "Branches verwijderd",
         "postingMessage": "Een bericht geplaatst",
@@ -19884,7 +20385,8 @@
         "thinking": "Nagedacht",
         "typing": "Geschreven",
         "recordingVoice": "Audio opgenomen",
-        "writing": "Geschreven"
+        "writing": "Geschreven",
+        "publishingMarketplace": "Gepubliceerd op de Marketplace"
       }
     },
     "activity": {
@@ -19992,6 +20494,8 @@
       "sendingWhatsApp": "een WhatsApp-bericht aan het sturen",
       "readingBoards": "de borden aan het bekijken",
       "updatingBoard": "aan een bord aan het werken",
+      "usingCrm": "met contacten en bedrijven aan het werk",
+      "checkingPurchase": "een aankoop aan het controleren",
       "pushingBranch": "aan het vragen om code te versturen",
       "deletingBranches": "branches aan het verwijderen",
       "postingMessage": "een bericht aan het plaatsen",
@@ -20010,7 +20514,8 @@
       "updatingThread": "een thread aan het bijwerken",
       "addingAgent": "een agent aan een kanaal aan het toevoegen",
       "readingConversation": "het gesprek aan het lezen",
-      "usingTool": "een tool aan het gebruiken"
+      "usingTool": "een tool aan het gebruiken",
+      "publishingMarketplace": "publiceren op de Marketplace"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Zeg hoi tegen {{name}}",
@@ -20860,6 +21365,14 @@
       "hideSteps": "Stappen verbergen",
       "openSite": "{{site}} openen in je browser",
       "noSite": "Voor het openen van een pagina"
+    },
+    "annotate": {
+      "button": "Annoteren",
+      "attach": "Aan bericht toevoegen",
+      "inspecting": "Element inspecteren…",
+      "hint": "Klik in de browserweergave om elementen te markeren (Esc om af te sluiten).",
+      "notFound": "Geen element gevonden op dat punt.",
+      "failed": "Kon dit element niet inspecteren."
     },
     "inCard": {
       "scrollHint": "Scrollen beweegt nu de pagina. Esc om te verlaten",
@@ -23260,6 +23773,16 @@
       "noDate": "Geen datum"
     },
     "newCard": "Nieuwe kaart",
+    "newBoard": {
+      "button": "Nieuw",
+      "label": "Nieuwe klant of nieuw project",
+      "client": "Nieuwe klant",
+      "project": "Nieuw project",
+      "clientText": "Die krijgt hier een planning, taken en materialen, en een link om posts goed te keuren in het Portaal.",
+      "clientTextOutside": "Die krijgt hier een planning, taken en materialen. De toegang tot het goedkeuringsportaal wordt op het portaal zelf gemaakt, met het ID uit het adres van deze pagina.",
+      "projectText": "Dit krijgt een productiebord zonder datums, en materialen. De weekplanning zit bij de opties.",
+      "make": "Maken"
+    },
     "task": "Taak #{{number}}",
     "send": "Ter goedkeuring versturen",
     "openAtPortal": "Openen in het portaal",
@@ -23444,6 +23967,9 @@
       "hasDescription": "Heeft een beschrijving",
       "postOn": "Post: {{when}}",
       "produceOn": "Productie: {{when}}",
+      "agentWorking": "{{name}} is ermee bezig",
+      "agentQueued": "In de wachtrij van {{name}} · #{{place}}",
+      "agentQueuedNoPlace": "In de wachtrij van {{name}}",
       "drag": {
         "help": "Druk op de spatiebalk om de kaart op te pakken, op de pijltjes om hem te verplaatsen en nog eens op de spatiebalk om hem neer te zetten.",
         "picked": "{{title}} opgepakt.",
@@ -25198,6 +25724,7 @@
     "adjusting": "{{count}} in aanpassing",
     "making": "{{count}} in productie",
     "visited": "bezocht {{when}}",
+    "project": "Projectbord",
     "nothingOpen": "Geen open werk",
     "waits_one": "{{count}} wacht op het team",
     "waits_other": "{{count}} wachten op het team",

@@ -504,6 +504,8 @@ jobs:
             cp "$DIR/$f" out/
           done
           grep -q "DougBot_${VERSION}_universal.zip" out/latest-mac.yml
+          # Stapling changed the .dmg after electron-builder wrote its digest: the feed says the one a person downloads.
+          bun apps/desktop/scripts/refresh-feed.ts out/latest-mac.yml out "$NAME"
           (cd out && shasum -a 256 "$NAME" > "$NAME.sha256")
           bun apps/desktop/scripts/check-feed.ts out/latest-mac.yml out "$VERSION"
           ls -l out

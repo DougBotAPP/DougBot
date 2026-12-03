@@ -3,7 +3,7 @@ import { formatJson, highlightCode } from "@dougbot/client/lib/code";
 import { isJsonFile } from "@dougbot/client/lib/files";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,15 +19,17 @@ import { liveRoute } from "../live-files/routes";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { copyText, goBack, MONO } from "../shared/parts";
 import { useFileActions } from "./actions";
+import { drawsPdfPages } from "./device-files";
 import { type FileInfo, fileInfo } from "./logic";
 import { FileTile, useFileLine } from "./MessageFiles";
+import { PdfPages } from "./PdfPages";
 import { fileText, useRemoteFile } from "./source";
 import { VideoPlayer } from "./VideoPlayer";
 
 /**
  * A file opened from a message: Markdown and text drawn by the
- * app, PDF in a web view (iOS draws PDFs natively there), a video in our player, anything else as its card. Top: close,
- * Copiar texto and the "…", then the name and "Documento · 4 KB · Theo" on a row of their own. Bottom: Enviar and
+ * app, PDF in a web view (iOS draws PDFs natively there) or as its pages (Android, `PdfPages`), a video in our player, anything else as its card. Top: close,
+ * Copiar texto, Enviar and the "…", then the name and "Documento · 4 KB · Theo" on a row of their own. Bottom: Baixar and
  * Compartilhar; Ver no Drive in the "…". A live file (ADR 0196, a document: ADR 0200) goes on to its own screen: a
  * link or a place that didn't know what it was lands here first.
  */
@@ -75,8 +77,8 @@ function Viewer({ id, version, focusId }: { id: string; version?: number; focusI
       toast(ok ? { title: t("contextMenu.textCopied"), icon: "copy" } : { title: t("mobile.app.failed"), icon: "x" }),
     );
   };
-  // A PDF is drawn in the web view on iOS only (Android's WebView has no PDF viewer).
-  const pdf = info?.view === "pdf" && Platform.OS === "ios";
+  // A PDF is drawn in the web view on iOS, and page by page on Android (its WebView has no PDF viewer).
+  const pdf = info?.view === "pdf" && (Platform.OS === "ios" || drawsPdfPages);
 
   return (
     <View style={[styles.screen, { backgroundColor: c.bg }]}>
@@ -92,6 +94,13 @@ function Viewer({ id, version, focusId }: { id: string; version?: number; focusI
             disabled={text.data === undefined}
           />
         ) : null}
+        <IconButton
+          icon="share"
+          plate
+          label={t("mobile.files.send")}
+          onPress={() => void actions.share()}
+          disabled={!detail || actions.busy !== null}
+        />
         <IconButton
           icon="more"
           plate
@@ -129,7 +138,7 @@ function Viewer({ id, version, focusId }: { id: string; version?: number; focusI
         ) : info.view === "markdown" || info.view === "text" ? (
           <TextPage detail={detail} markdown={info.view === "markdown"} json={isJsonFile(info.name, info.mime)} />
         ) : pdf ? (
-          <PdfPage detail={detail} />
+          <PdfPage detail={detail} info={info} />
         ) : info.view === "video" ? (
           <VideoPage detail={detail} info={info} />
         ) : info.view === "image" ? (
@@ -144,10 +153,11 @@ function Viewer({ id, version, focusId }: { id: string; version?: number; focusI
           <Button
             variant="secondary"
             wide
-            icon="share"
-            label={t("mobile.files.send")}
+            icon="download"
+            label={t("mobile.files.download")}
+            loading={actions.busy === "download"}
             disabled={!detail || actions.busy !== null}
-            onPress={actions.share}
+            onPress={() => void actions.download()}
           />
         </View>
         {detail?.inDrive !== false ? (
@@ -225,8 +235,22 @@ function TextPage({ detail, markdown, json }: { detail: ArtifactDetail; markdown
   );
 }
 
-/** A PDF from its short-lived link (with the session when the link is ours). */
-function PdfPage({ detail }: { detail: ArtifactDetail }) {
+/** A PDF, in a frame of the screen's page; one this phone can't read shows its card. */
+function PdfPage({ detail, info }: { detail: ArtifactDetail; info: FileInfo }) {
+  const c = useColors();
+  const [failed, setFailed] = useState(false);
+  const fail = useCallback(() => setFailed(true), []);
+  if (failed) return <BigCard info={info} />;
+  if (Platform.OS === "ios") return <WebPdf detail={detail} />;
+  return (
+    <View style={[styles.page, styles.clip, { backgroundColor: c.raised }]}>
+      <PdfPages detail={detail} onFailed={fail} />
+    </View>
+  );
+}
+
+/** iOS: from its short-lived link (with the session when the link is ours). */
+function WebPdf({ detail }: { detail: ArtifactDetail }) {
   const orgId = useOrgId();
   const c = useColors();
   const link = useRemoteFile(orgId, detail.id, detail.shownVersion);

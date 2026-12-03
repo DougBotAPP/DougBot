@@ -1068,8 +1068,8 @@
         "confirmedLead": "Tu lugar está guardado. La invitación llega a tu correo."
       },
       "foot": {
-        "credits": "Incluye código abierto de:",
-        "line": "Tu mano derecha, con un equipo de IA."
+        "line": "Tu mano derecha, con un equipo de IA.",
+        "credits": "Incluye código abierto de:"
       }
     },
     "interests": {
@@ -2154,6 +2154,40 @@
     "all": "Ver todas",
     "closes": "cierra"
   },
+  "safety": {
+    "report": "Reportar",
+    "reportTitle": "Reportar este mensaje",
+    "reportIntro": "Cuéntanos qué tiene de malo. Quienes administran este espacio de trabajo y quienes lo alojan lo revisarán.",
+    "reasonLabel": "¿Por qué lo reportas?",
+    "reasons": {
+      "spam": "Spam o estafa",
+      "harassment": "Acoso o discurso de odio",
+      "sexual": "Contenido sexual",
+      "violence": "Violencia o autolesiones",
+      "illegal": "Algo ilegal",
+      "harmfulAi": "Una respuesta de IA dañina, falsa o insegura",
+      "other": "Otro motivo"
+    },
+    "noteLabel": "¿Algo que agregar? (opcional)",
+    "notePlaceholder": "Unas pocas palabras ayudan a entender.",
+    "send": "Enviar reporte",
+    "sent": "Reporte enviado. Gracias.",
+    "alreadySent": "Ya habías reportado este mensaje.",
+    "blockSelf": "No puedes bloquearte.",
+    "ownMessage": "No puedes reportar tu propio mensaje.",
+    "block": "Bloquear",
+    "unblock": "Desbloquear",
+    "blockedToast": "Bloqueaste a {{name}}.",
+    "unblockedToast": "Desbloqueaste a {{name}}.",
+    "blockHelp": "Una persona bloqueada no puede enviarte mensajes y no recibes nada de ella. Sus mensajes en los canales quedan ocultos para ti.",
+    "blockedTitle": "Personas bloqueadas",
+    "blockedHelp": "No pueden iniciar ni continuar una conversación directa contigo, y no recibes notificaciones de ellas.",
+    "blockedEmpty": "No has bloqueado a nadie.",
+    "blockedMessage": "Mensaje de alguien que bloqueaste",
+    "show": "Mostrar",
+    "hide": "Ocultar",
+    "blockedDm": "No puedes enviar mensajes a esta persona."
+  },
   "contextMenu": {
     "label": "Acciones",
     "react": "Reaccionar",
@@ -2785,7 +2819,10 @@
     "dropHere": "Arrastra agentes aquí",
     "moved": "{{name}} pasó a {{group}}",
     "movedOut": "{{name}} salió de {{group}}",
-    "undo": "Deshacer"
+    "undo": "Deshacer",
+    "instructionsLabel": "Instrucciones permanentes de este departamento",
+    "instructionsPlaceholder": "Reglas opcionales compartidas por todos los agentes de este departamento.",
+    "instructionsEmpty": "Aún no hay instrucciones permanentes para este departamento."
   },
   "sidebarAgents": {
     "options": "Opciones de Agentes",
@@ -3140,7 +3177,21 @@
       "drop": "Quitar la página",
       "reading": "Leyendo la página…",
       "failed": "No se pudo leer. Permítelo en la barra de arriba.",
-      "line": "Enviado con la página {{title}} ({{host}})"
+      "line": "Enviado con la página {{title}} ({{host}})",
+      "annotate": "Anotar elementos",
+      "annotatingTitle": "Modo de anotación visual",
+      "annotating": "Anotando página ({{count}}/{{max}})",
+      "finishAnnotate": "Listo",
+      "cancelAnnotate": "Cancelar",
+      "clickToPin": "Haz clic en elementos de la página para marcarlos (Esc para salir).",
+      "annotationsList": "Elementos anotados",
+      "annotationsCount_one": "{{count}} anotación",
+      "annotationsCount_other": "{{count}} anotaciones",
+      "notePlaceholder": "¿Qué debería cambiar aquí?",
+      "pinNoteLabel": "Nota del marcador #{{index}}",
+      "removePin": "Quitar marcador #{{index}}",
+      "previewAlt": "Vista previa de la captura anotada",
+      "limitReached": "Hasta 10 anotaciones por mensaje."
     },
     "jumpMissing": "No se pudo llegar a ese mensaje aquí. Puede que se haya borrado o esté demasiado atrás.",
     "emoji": "Emoji",
@@ -4257,6 +4308,23 @@
     "purchaseLimitExample": "Ej.: 200",
     "purchaseLimitOff": "Toda compra pide"
   },
+  "commonInstructions": {
+    "title": "Instrucciones comunes (todos los agentes)",
+    "shortTitle": "Instrucciones comunes",
+    "help": "Reglas permanentes que cada agente lee antes de sus propias instrucciones. Úsalas para políticas de la empresa, tono de voz y reglas que no quieras repetir en cada agente.",
+    "placeholder": "Ej.: Responde siempre de forma breve, cita las fuentes y pide confirmación antes de enviar algo afuera.",
+    "empty": "Aún no hay instrucciones comunes.",
+    "saved": "Instrucciones comunes guardadas",
+    "saveFailed": "No se pudieron guardar las instrucciones comunes. Inténtalo de nuevo.",
+    "edit": "Editar",
+    "inheritedTitle": "Heredado por todos los agentes",
+    "groupTitle": "Heredado de {{name}}",
+    "skipLabel": "Ignorar las instrucciones comunes en este agente",
+    "skipHint": "Cuando está activado, este agente omite las reglas del espacio de trabajo de arriba y sigue solo sus propias instrucciones (y las de su departamento, si tiene).",
+    "stateOn": "Activas",
+    "stateOff": "Ignoradas",
+    "readOnly": "Solo quienes configuran el espacio de trabajo o administran agentes cambian las instrucciones comunes."
+  },
   "memoryReview": {
     "title": "Revisión de memoria",
     "help": "Un único revisor en segundo plano actualiza la memoria y las habilidades reutilizables de cada agente cada varios turnos o tras pausas, sin tocar lo que escribió una persona.",
@@ -4339,7 +4407,27 @@
     "failed": "No se pudo cambiar la ronda",
     "model": "Quién piensa en la ronda",
     "modelHelp": "La ronda puede trabajar con un modelo más barato que el del agente, usando la clave del workspace. Ver qué cambió y decidir si vale la pena actuar no usan ninguno de los dos: el elegido aquí solo entra cuando la ronda trabaja.",
-    "modelAgent": "La IA del propio agente"
+    "modelAgent": "La IA del propio agente",
+    "level": "Nivel de proactividad",
+    "levelHelp": "Define qué tan pronto actúa el agente y propone próximos pasos por su cuenta cuando detecta cambios. Las acciones externas y los envíos siguen pidiendo tu aprobación.",
+    "levels": {
+      "off": "Desactivado",
+      "conservative": "Conservador (solo lo urgente)",
+      "active": "Activo (se anticipa y propone)",
+      "autonomous": "Autónomo (prepara y destraba)"
+    },
+    "sources": "Qué vigila",
+    "sourcesHelp": "Elige qué áreas de la operación vigila este especialista. Si no marcas ninguna, vigila todo lo que puede ver.",
+    "sourcesAll": "Todo lo que el agente puede ver",
+    "sectors": {
+      "kanban": "Tableros",
+      "tasks": "Tareas",
+      "whatsapp": "WhatsApp",
+      "calendar": "Calendario",
+      "portal": "Gestión",
+      "mail": "Correo",
+      "channels": "Conversaciones"
+    }
   },
   "brakes": {
     "title": "Trabajo que nadie pidió",
@@ -4695,7 +4783,8 @@
       "schedule": "el horario",
       "active": "el estado",
       "access": "lo que puede hacer por su cuenta",
-      "report": "cuándo publica"
+      "report": "cuándo publica",
+      "brain": "la IA"
     },
     "someFields": "algunos campos",
     "someone": "alguien",
@@ -6070,6 +6159,7 @@
       "dm": "<b>{{name}}</b> te envió un mensaje",
       "question": "<b>{{name}}</b> hizo una pregunta",
       "issueAssigned": "<b>{{name}}</b> te asignó una tarea",
+      "kanbanAssigned": "<b>{{name}}</b> te asignó a una tarjeta",
       "issueComment_one": "<b>{{names}}</b> comentó en una tarea que sigues",
       "issueComment_many": "<b>{{names}}</b> comentaron en una tarea que sigues",
       "issueComment_other": "<b>{{names}}</b> comentaron en una tarea que sigues",
@@ -7141,7 +7231,8 @@
       "brain": "Quién piensa",
       "repos": "Repositorios de GitHub",
       "group": "Departamento",
-      "handle": "Menciones"
+      "handle": "Menciones",
+      "skipCommonInstructions": "Instrucciones comunes"
     },
     "lines": {
       "added_one": "{{count}} línea nueva",
@@ -7528,7 +7619,12 @@
     "remove": "Quitar",
     "removed": "Quitada de la memoria del equipo",
     "make": "Pasar al equipo",
-    "made": "Ahora todos los agentes la guardan"
+    "made": "Ahora todos los agentes la guardan",
+    "addRule": "+ Agregar regla del equipo",
+    "addLabel": "Nueva regla del equipo",
+    "addPlaceholder": "Ej.: Llama siempre a los clientes por su primer nombre.",
+    "added": "Agregada a la memoria del equipo",
+    "addAction": "Agregar regla"
   },
   "memory": {
     "fromRefusal": "No volver a proponer: {{text}}",
@@ -9628,6 +9724,11 @@
     "title": "Tableros",
     "subtitle": "Cronogramas y tableros de acciones del equipo",
     "new": "Nuevo tablero",
+    "tabs": {
+      "boards": "Tableros",
+      "contacts": "Contactos",
+      "companies": "Empresas"
+    },
     "empty": {
       "title": "Aún no hay tableros",
       "text": "Arma un cronograma, un tablero de acciones o un calendario de contenido, con listas de tarjetas que todos pueden editar."
@@ -9639,7 +9740,9 @@
       "done_one": "{{count}} hecha",
       "done_many": "{{count}} hechas",
       "done_other": "{{count}} hechas",
-      "updated": "cambió {{when}}"
+      "updated": "cambió {{when}}",
+      "crmBadge": "Embudo CRM",
+      "privateBadge": "Privado"
     },
     "newBoard": {
       "title": "Nuevo tablero",
@@ -9649,6 +9752,92 @@
       "create": "Crear tablero"
     },
     "templates": {
+      "sales_crm": {
+        "name": "Embudo de ventas (CRM)",
+        "about": "Embudo completo del lead al cierre",
+        "lists": {
+          "lead": "Nuevo lead",
+          "qualification": "Calificación",
+          "proposal": "Propuesta",
+          "negotiation": "Negociación",
+          "won": "Ganado",
+          "lost": "Perdido"
+        },
+        "labels": {
+          "inbound": "Entrante",
+          "outbound": "Prospección",
+          "urgent": "Urgente"
+        },
+        "fields": {
+          "value": "Valor",
+          "source": "Origen",
+          "next_step": "Próximo paso",
+          "temperature": "Temperatura"
+        },
+        "options": {
+          "whatsapp": "Por WhatsApp",
+          "referral": "Recomendación",
+          "website": "Sitio web",
+          "outbound": "Prospección activa",
+          "hot": "Caliente",
+          "warm": "Tibio",
+          "cold": "Frío"
+        }
+      },
+      "onboarding": {
+        "name": "Incorporación de clientes",
+        "about": "Seguimiento desde el arranque hasta la puesta en marcha",
+        "lists": {
+          "new_client": "Nuevo cliente",
+          "kickoff": "Reunión inicial",
+          "implementation": "Implementación",
+          "go_live": "En marcha",
+          "paused": "En pausa"
+        },
+        "labels": {
+          "vip": "Prioritario",
+          "blocked": "Bloqueado"
+        },
+        "fields": {
+          "plan": "Plan contratado",
+          "mrr": "Ingreso mensual",
+          "target_date": "Fecha prevista"
+        },
+        "options": {
+          "starter": "Inicial",
+          "pro": "Profesional",
+          "enterprise": "Corporativo"
+        }
+      },
+      "support": {
+        "name": "Atención y soporte",
+        "about": "Triaje, revisión, espera del cliente y resolución",
+        "lists": {
+          "triage": "Triaje",
+          "in_progress": "En revisión",
+          "waiting_customer": "Esperando al cliente",
+          "resolved": "Resuelto",
+          "closed": "Cerrado"
+        },
+        "labels": {
+          "bug": "Falla",
+          "question": "Duda",
+          "request": "Solicitud"
+        },
+        "fields": {
+          "priority": "Prioridad",
+          "channel": "Canal",
+          "sla": "Plazo de respuesta"
+        },
+        "options": {
+          "low": "Baja",
+          "medium": "Media",
+          "high": "Alta",
+          "whatsapp": "Por WhatsApp",
+          "email": "Correo electrónico",
+          "app": "Aplicación"
+        }
+      },
       "schedule": {
         "name": "Cronograma estratégico",
         "about": "Una lista para cada semana del mes",
@@ -9709,7 +9898,25 @@
       "deleteText": "“{{name}}” y todas sus tarjetas desaparecen para todos.",
       "views": "Ver como",
       "viewBoard": "Tablero",
+      "viewTable": "Tabla",
       "viewCalendar": "Calendario",
+      "fields": "Campos de la tarjeta",
+      "privacy": "Quién ve este tablero",
+      "exportCsv": "Exportar CSV",
+      "importCsv": "Importar CSV",
+      "showArchived": "Mostrar archivadas",
+      "searchPlaceholder": "Buscar tarjetas…",
+      "filterAllLists": "Todas las listas",
+      "filterAllLabels": "Todas las etiquetas",
+      "filterAllMembers": "Todos los responsables",
+      "filterStaleOnly": "Solo estancadas",
+      "sortByPosition": "Orden del tablero",
+      "sortByUpdated": "Actualizadas recientemente",
+      "sortByDue": "Vencimiento más próximo",
+      "sortByTitle": "Orden alfabético",
+      "sortByField": "Ordenar por {{name}}",
+      "clearFilters": "Limpiar filtros",
+      "noResults": "Ninguna tarjeta coincide con los filtros.",
       "notFound": "Este tablero ya no existe. Puede que alguien lo haya eliminado."
     },
     "list": {
@@ -9718,6 +9925,17 @@
       "name": "Nombre de la lista",
       "actions": "Opciones de la lista {{name}}",
       "rename": "Cambiar nombre",
+      "settings": "Configuración de la etapa",
+      "stageKind": "Tipo de etapa",
+      "stageNone": "Lista estándar",
+      "stageOpen": "Abierta",
+      "stageWon": "Ganada o completada",
+      "stageLost": "Perdida o cancelada",
+      "wipLimit": "Límite de tarjetas activas",
+      "wipExceeded": "Límite superado ({{count}}/{{limit}})",
+      "staleAfterHours": "Marcar estancada tras (horas)",
+      "staleCount_one": "{{count}} estancada",
+      "staleCount_other": "{{count}} estancadas",
       "moveLeft": "Mover a la izquierda",
       "moveRight": "Mover a la derecha",
       "delete": "Eliminar lista",
@@ -9770,7 +9988,83 @@
       "comment": "Comentar",
       "noComments": "Aún no hay comentarios.",
       "deleteComment": "Eliminar comentario",
-      "someone": "Alguien"
+      "someone": "Alguien",
+      "customFields": "Campos personalizados",
+      "contact": "Contacto vinculado",
+      "noContact": "Sin contacto",
+      "company": "Empresa vinculada",
+      "noCompany": "Sin empresa",
+      "links": "Enlaces y referencias",
+      "addLink": "Agregar enlace",
+      "linkUrlPlaceholder": "https://tu-enlace…",
+      "activity": "Actividad de la tarjeta",
+      "noActivity": "Aún no hay actividad registrada.",
+      "archive": "Archivar tarjeta",
+      "restore": "Restaurar tarjeta",
+      "archivedBadge": "Archivada",
+      "staleBadge": "Estancada"
+    },
+    "fieldsEditor": {
+      "title": "Campos de la tarjeta",
+      "subtitle": "Define campos con tipo para registrar valores, orígenes, fechas y responsables.",
+      "empty": "Aún no hay campos personalizados.",
+      "add": "Nuevo campo",
+      "name": "Nombre del campo",
+      "type": "Tipo",
+      "currency": "Moneda",
+      "showOnCard": "Mostrar en la tarjeta",
+      "optionsPlaceholder": "Opciones separadas por comas",
+      "save": "Guardar campos",
+      "types": {
+        "currency": "Moneda",
+        "number": "Número",
+        "text": "Texto",
+        "select": "Selección única",
+        "multi_select": "Selección múltiple",
+        "date": "Fecha",
+        "datetime": "Fecha y hora",
+        "email": "Correo electrónico",
+        "phone": "Teléfono",
+        "url": "Enlace web",
+        "checkbox": "Casilla de verificación",
+        "person": "Miembro del equipo",
+        "contact": "Contacto del CRM"
+      }
+    },
+    "access": {
+      "title": "Quién ve este tablero",
+      "subtitle": "Elige si accede todo el espacio de trabajo o solo las personas y los roles que selecciones.",
+      "everyone": "Todos en el espacio de trabajo",
+      "everyoneAbout": "Cualquier miembro del espacio de trabajo puede ver y editar este tablero.",
+      "people": "Personas y roles elegidos",
+      "peopleAbout": "Solo las personas y los roles que elijas abajo pueden acceder a este tablero.",
+      "owner": "Solo yo",
+      "ownerAbout": "Nadie más puede ver este tablero.",
+      "save": "Guardar acceso"
+    },
+    "csv": {
+      "importTitle": "Importar tarjetas desde CSV",
+      "importContactsTitle": "Importar contactos desde CSV",
+      "pasteOrPick": "Sube un archivo separado por comas o pega su contenido abajo.",
+      "pickFile": "Elegir archivo",
+      "targetList": "Etapa de destino predeterminada",
+      "dedupeMode": "Cuando haya un duplicado",
+      "dedupeMerge": "Combinar con el existente",
+      "dedupeSkip": "Omitir duplicado",
+      "importAction": "Importar ahora",
+      "resultSummary": "{{created}} creados, {{errors}} con problemas.",
+      "contactsResultSummary": "{{created}} creados, {{merged}} combinados, {{skipped}} omitidos."
+    },
+    "activityKind": {
+      "created": "creó la tarjeta",
+      "moved": "cambió de etapa",
+      "updated": "actualizó los detalles",
+      "values_changed": "actualizó los campos",
+      "archived": "archivó la tarjeta",
+      "restored": "restauró la tarjeta",
+      "commented": "comentó",
+      "linked": "vinculó un registro",
+      "unlinked": "quitó el vínculo"
     },
     "labels": {
       "title": "Etiquetas",
@@ -9806,9 +10100,77 @@
       "canceled": "{{title}} volvió a su lugar."
     }
   },
+  "crm": {
+    "contactsTitle": "Contactos",
+    "companiesTitle": "Empresas",
+    "newContact": "Nuevo contacto",
+    "newCompany": "Nueva empresa",
+    "searchContacts": "Buscar por nombre, correo, teléfono u origen…",
+    "searchCompanies": "Buscar empresa por nombre, dominio o segmento…",
+    "emptyContacts": "Aún no hay contactos.",
+    "emptyCompanies": "Aún no hay empresas.",
+    "fields": {
+      "name": "Nombre",
+      "email": "Correo electrónico",
+      "phone": "Teléfono",
+      "whatsappJid": "ID de WhatsApp",
+      "role": "Cargo",
+      "source": "Origen",
+      "tags": "Etiquetas",
+      "company": "Empresa",
+      "domain": "Dominio",
+      "segment": "Segmento",
+      "notes": "Notas",
+      "owner": "Responsable"
+    },
+    "cardsCount_one": "{{count}} tarjeta",
+    "cardsCount_other": "{{count}} tarjetas",
+    "contactsCount_one": "{{count}} contacto",
+    "contactsCount_other": "{{count}} contactos",
+    "duplicateFound": "Ya existe un contacto con esos mismos datos.",
+    "mergeInto": "Combinar con otro contacto",
+    "mergeConfirm": "Confirmar combinación de {{source}} en {{target}}",
+    "mergeHint": "Las tarjetas vinculadas y los chats de WhatsApp pasarán al contacto elegido.",
+    "timeline": "Línea de tiempo",
+    "noTimeline": "No hay actividad visible registrada.",
+    "linkedCards": "Tarjetas vinculadas",
+    "linkedChats": "Conversaciones de WhatsApp",
+    "deleteContact": "Eliminar contacto",
+    "deleteCompany": "Eliminar empresa",
+    "edit": "Editar",
+    "confirm": "Confirmar",
+    "whatsappPanel": {
+      "title": "CRM del contacto",
+      "unlinked": "Chat sin contacto vinculado.",
+      "suggested": "Posibles coincidencias",
+      "link": "Vincular",
+      "unlink": "Desvincular",
+      "createFromChat": "Crear contacto desde este chat",
+      "createDeal": "Crear tarjeta en el tablero",
+      "pickBoard": "Tablero",
+      "pickList": "Etapa",
+      "dealTitlePlaceholder": "Título del negocio o tarjeta",
+      "openCard": "Abrir tarjeta"
+    }
+  },
   "routines": {
     "filters": "Filtrar rutinas",
     "agentFilter": "Agente",
+    "ai": {
+      "label": "IA de la rutina",
+      "agent": "Usar la IA del agente",
+      "own": "Elegir IA para esta rutina",
+      "ownChip": "IA propia · {{model}}",
+      "agentHint": "Se ejecuta con la IA configurada en {{agent}}.",
+      "ownHint": "Ejecuta solo esta rutina con {{model}}, sin cambiar la IA principal de {{agent}}.",
+      "saved": "Esta rutina ahora se ejecuta con {{model}}.",
+      "restored": "Esta rutina vuelve a usar la IA de {{agent}}.",
+      "model": "Modelo",
+      "effort": "Esfuerzo",
+      "account": "Cuenta",
+      "kind": "Quién piensa",
+      "auto": "Automático"
+    },
     "resume": "Reanudar",
     "pause": "Pausar",
     "edit": "Editar",
@@ -10265,6 +10627,46 @@
         "name": "Cierre de la semana",
         "text": "Viernes a las 17: decisiones y pendientes.",
         "prompt": "Resume la semana: decisiones, tareas cerradas y lo que sigue abierto."
+      },
+      "meetingBrief": {
+        "name": "Resumen previo a la reunión",
+        "text": "Cuando una reunión está por empezar, prepara el contexto.",
+        "prompt": "Revisa la reunión que empieza pronto, quién asiste y qué hay pendiente con esas personas en tareas, tableros o conversaciones. Entrega un resumen breve con 3 puntos por tratar."
+      },
+      "meetingFollowUp": {
+        "name": "Próximos pasos tras la reunión",
+        "text": "Cuando termina una reunión, organiza las tareas de seguimiento y los pendientes.",
+        "prompt": "La reunión terminó. Revisa las notas o conversaciones vinculadas y propón tareas de seguimiento con responsables y fechas límite."
+      },
+      "kanbanStale": {
+        "name": "Destrabar tarjeta estancada del tablero",
+        "text": "Cuando una tarjeta pasa demasiado tiempo en una columna, propone una acción.",
+        "prompt": "Lee la tarjeta estancada del tablero, revisa el último comentario o movimiento y propón el próximo paso para destrabarla o darle seguimiento con su responsable."
+      },
+      "kanbanDueSoon": {
+        "name": "Preparar tarjeta próxima a vencer",
+        "text": "Cuando una tarjeta vence en las próximas 48 h, anticipa lo que falta.",
+        "prompt": "Revisa la tarjeta del tablero que vence pronto. Mira qué falta para terminarla a tiempo y prepara un borrador o propuesta de acción."
+      },
+      "whatsappUnanswered": {
+        "name": "Preparar respuesta para WhatsApp sin responder",
+        "text": "Cuando un cliente espera respuesta en WhatsApp, prepara un borrador.",
+        "prompt": "Lee el chat de WhatsApp que espera respuesta. Prepara un borrador claro y cordial en `proposals` (`draft_message`) para aprobar con 1 clic, sin enviarlo por tu cuenta."
+      },
+      "whatsappHandoff": {
+        "name": "Resumen cuando WhatsApp pide una persona",
+        "text": "Cuando una conversación de WhatsApp pide atención de una persona, resume el caso.",
+        "prompt": "Lee la conversación de WhatsApp que pidió hablar con una persona. Resume qué necesita el cliente, el historial reciente y deja una respuesta sugerida lista para aprobar."
+      },
+      "portalAdjust": {
+        "name": "Preparar ajuste pedido en el portal",
+        "text": "Cuando un cliente pide cambios en una publicación del portal, prepara la revisión.",
+        "prompt": "Lee la solicitud de cambio que dejó el cliente en el portal de aprobación. Prepara el texto o guion corregido y propón la tarea de revisión."
+      },
+      "taskOverdue": {
+        "name": "Destrabar tarea vencida",
+        "text": "Cuando una tarea vence, da seguimiento o propone un nuevo plan.",
+        "prompt": "Revisa la tarea vencida. Averigua qué frenó el avance y propón el próximo paso concreto o una nueva fecha para su responsable."
       }
     },
     "close": "Cerrar",
@@ -10276,7 +10678,10 @@
         "pr_opened": "PR abierto en GitHub"
       },
       "issue": {
-        "created": "Tarea creada en DougBot"
+        "created": "Tarea creada en DougBot",
+        "status_changed": "Cambió el estado de la tarea",
+        "assigned": "Tarea asignada",
+        "overdue": "La tarea venció"
       },
       "deploy": {
         "succeeded": "Deploy terminado"
@@ -10287,6 +10692,26 @@
       },
       "telegram": {
         "message": "Mensaje al bot de Telegram"
+      },
+      "kanban": {
+        "card_created": "Tarjeta creada en un tablero",
+        "card_moved": "Tarjeta movida a otra columna en un tablero",
+        "card_updated": "Tarjeta actualizada en un tablero",
+        "card_stale": "Tarjeta estancada por horas en un tablero",
+        "card_due_soon": "Tarjeta del tablero por vencer en 48 h"
+      },
+      "whatsapp": {
+        "message_received": "Mensaje recibido en WhatsApp",
+        "needs_person": "El chat de WhatsApp pidió una persona",
+        "chat_unanswered": "Cliente esperando respuesta en WhatsApp"
+      },
+      "calendar": {
+        "event_starting_soon": "Reunión por comenzar",
+        "event_ended": "Reunión terminada"
+      },
+      "portal": {
+        "adjust_requested": "El cliente pidió cambios en el portal",
+        "post_approved": "Publicación aprobada en el portal"
       }
     },
     "when": {
@@ -14912,6 +15337,16 @@
     "more": "Más servicios",
     "tileConnected": "{{name}}, conectado",
     "tileSoon": "{{name}}, pronto",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Lee páginas en Markdown, mapea URLs y rastrea sitios de forma nativa y sin créditos.",
+      "chip": "Nativo · Gratis",
+      "activePill": "Activo de forma nativa · 0 créditos",
+      "tileAria": "{{name}}, nativo y gratis",
+      "detailCan": "Qué viene incluido de forma nativa",
+      "detail": "Ya está activo de forma nativa en DougBot con 0 créditos y sin clave de API. Lectura limpia en Markdown (`web_fetch`), mapeo de URLs (`web_map`), rastreo de documentación con varias páginas (`web_crawl`), renderizado JavaScript y lectura local de PDF y Office.",
+      "tip": "Solo pega cualquier enlace en el chat o pídele a Doug que lea, mapee o rastree un sitio. No requiere instalación."
+    },
     "otherTitle": "Otro servicio",
     "otherDetail": "Cualquier servicio que ofrezca una conexión para agentes, por su dirección (empieza con https://).",
     "otherSteps": {
@@ -15296,6 +15731,11 @@
         "2": "Consultar los datos para responder",
         "3": "Nunca cambia nada"
       },
+      "firecrawl_local": {
+        "1": "Leer cualquier página web en Markdown limpio, incluidas páginas con JavaScript, PDFs y archivos Office",
+        "2": "Mapear todas las URLs de un sitio para encontrar lo que importa",
+        "3": "Rastrear documentación y sitios con varias páginas automáticamente"
+      },
       "telegram": {
         "1": "Leer lo que la gente le escribe al bot",
         "2": "Enviar mensajes y archivos como el bot",
@@ -15321,11 +15761,6 @@
         "2": "Buscar, leer, exportar, subir y editar archivos de Google Drive",
         "3": "Leer, redactar, organizar y responder en Gmail si se incluye y se habilita por agente",
         "ask": "Invitar a personas externas, borrar eventos, compartir archivos de Drive y enviar correos pide aprobación"
-      },
-      "firecrawl_local": {
-        "1": "Leer cualquier página web en Markdown limpio, incluidas páginas con JavaScript, PDFs y archivos Office",
-        "2": "Mapear todas las URLs de un sitio para encontrar lo que importa",
-        "3": "Rastrear documentación y sitios con varias páginas automáticamente"
       }
     },
     "connectedList": "Conectados",
@@ -15509,17 +15944,7 @@
       "threads": "Publicaciones y respuestas en tu cuenta de Threads.",
       "tiktok": "Tu perfil y videos de TikTok, y videos enviados a tus borradores."
     },
-    "needsApp": "Este servidor aún no tiene una app de {{name}}: quien lo administra registra una en {{name}} y define sus variables (docs/social-apps-checklist.md).",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "Lee páginas en Markdown, mapea URLs y rastrea sitios de forma nativa y sin créditos.",
-      "chip": "Nativo · Gratis",
-      "activePill": "Activo de forma nativa · 0 créditos",
-      "tileAria": "{{name}}, nativo y gratis",
-      "detailCan": "Qué viene incluido de forma nativa",
-      "detail": "Ya está activo de forma nativa en DougBot con 0 créditos y sin clave de API. Lectura limpia en Markdown (`web_fetch`), mapeo de URLs (`web_map`), rastreo de documentación con varias páginas (`web_crawl`), renderizado JavaScript y lectura local de PDF y Office.",
-      "tip": "Solo pega cualquier enlace en el chat o pídele a Doug que lea, mapee o rastree un sitio. No requiere instalación."
-    }
+    "needsApp": "Este servidor aún no tiene una app de {{name}}: quien lo administra registra una en {{name}} y define sus variables (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -16341,6 +16766,8 @@
       "commit_co_author": "Activar o desactivar la línea de los agentes en los commits",
       "web_search": "Buscar en la web",
       "web_fetch": "Leer página web",
+      "web_map": "Mapear sitio · Firecrawl Local",
+      "web_crawl": "Rastrear sitio · Firecrawl Local",
       "image_search": "Buscar imágenes",
       "place_search": "Buscar lugares",
       "create_routine": "Crear rutina",
@@ -16424,9 +16851,7 @@
       "list_videos": "Listar videos",
       "get_creator_info": "Ver opciones de publicación",
       "get_post_status": "Ver estado de la subida",
-      "upload_draft": "Enviar a borradores",
-      "web_map": "Mapear sitio · Firecrawl Local",
-      "web_crawl": "Rastrear sitio · Firecrawl Local"
+      "upload_draft": "Enviar a borradores"
     }
   },
   "toolReview": {
@@ -17278,6 +17703,7 @@
   "errors": {
     "tooLarge": "Esto es más grande de lo que acepta el servidor.",
     "tooLargeMax": "Esto es más grande de lo que acepta el servidor: hasta {{max}} MB.",
+    "tooLongMax": "Es demasiado largo. Usa como máximo {{max}} caracteres.",
     "passwordLink": {
       "email": "Este servidor envía correos: la persona pide su propio enlace en Olvidé la contraseña.",
       "serverOwner": "Quien instaló este servidor entra desde el ordenador donde funciona, sin enlace.",
@@ -17356,6 +17782,9 @@
       "audienceEmpty": "Elige quién lo ve."
     },
     "connector": {
+      "bundleDisabled": "Ese conjunto de permisos no está disponible aquí.",
+      "bundleEmpty": "Elige al menos un conjunto de permisos.",
+      "bundleUnknown": "Ese conjunto de permisos no existe para esta app.",
       "labelTaken": "Otro conector ya tiene este nombre.",
       "labelInvalid": "El nombre necesita de 1 a 80 caracteres.",
       "otherAccount": "Iniciaste sesión en otra cuenta. Para conectarla, usa Agregar otra cuenta.",
@@ -17402,6 +17831,7 @@
       "refType": "Usa una imagen, un video o un audio como referencia."
     },
     "phone": {
+      "noAgent": "Las llamadas telefónicas solo funcionan en conversaciones con agentes.",
       "tokenInvalid": "El servicio de llamadas rechazó este token.",
       "unreachable": "No pudimos conectar con el servicio de llamadas en esa dirección.",
       "noCredits": "La voz de la casa se paga con créditos, que no están disponibles aquí.",
@@ -17413,7 +17843,57 @@
       "numberInvalid": "Escribe el número con el código de país, como +34 612 345 678.",
       "numberNeeded": "Tu número hace falta una vez, con el código de país."
     },
+    "calibration": {
+      "macOnly": "Por ahora solo se puede medir una Mac.",
+      "outdated": "La app de esta computadora está desactualizada. Actualízala y vuelve a medir.",
+      "level": "Esta medición no tiene límites para ese nivel. Vuelve a medir.",
+      "missing": "Mide esta computadora primero.",
+      "notFound": "Esa medición ya no está aquí.",
+      "nothingApplied": "No se aplicó ningún nivel aquí, así que no hay nada que deshacer."
+    },
+    "session": {
+      "noAgent": "Una conversación sin agentes no tiene sesiones."
+    },
+    "liveRoom": {
+      "noAgents": "Esta conversación no tiene agentes para sumar a la llamada.",
+      "notAgent": "Solo los agentes pueden sumarse a una llamada como IA.",
+      "agentNotHere": "Ese agente no está en esta conversación."
+    },
+    "csv": {
+      "empty": "El archivo no tiene una primera fila con los nombres de las columnas.",
+      "headers": "Cada columna de la primera fila necesita un nombre.",
+      "limit": "El archivo tiene demasiadas filas. Divídelo e impórtalo por partes.",
+      "malformed": "El archivo está dañado: se abrió una comilla y nunca se cerró.",
+      "tooLarge": "El archivo es demasiado grande. Divídelo e impórtalo por partes."
+    },
+    "crm": {
+      "company": "Esa empresa no está en este espacio de trabajo.",
+      "duplicate": "Ya hay un contacto con este correo, teléfono o WhatsApp.",
+      "email": "Ese correo electrónico no es válido.",
+      "limit": "Este espacio de trabajo alcanzó el límite de empresas o contactos.",
+      "mergeSame": "Elige otro contacto para combinar.",
+      "name": "Hace falta un nombre.",
+      "notFound": "Esa empresa o contacto ya no está aquí.",
+      "owner": "La persona responsable debe ser miembro de este espacio de trabajo.",
+      "phone": "Escribe el número de teléfono con su código de país, como +1 415 555 0100.",
+      "whatsappNotFound": "Esa conversación de WhatsApp ya no está aquí."
+    },
+    "marketplace": {
+      "protectedHouse": "Los agentes y habilidades propios del equipo Doug no se pueden publicar.",
+      "personalSkill": "Esta es una habilidad personal de otra persona. Solo ella puede publicarla.",
+      "reservedAuthor": "Este nombre de autor está reservado. Elige otro."
+    },
+    "bugReport": {
+      "inviteInvalid": "Este enlace de invitación ya no funciona. Pide uno nuevo.",
+      "inviteOnly": "Los reportes de errores son solo por invitación. Pide un enlace de invitación.",
+      "inviteUsed": "Esta invitación ya se usó. Pide una nueva."
+    },
+    "browser": {
+      "hidden": "Otra persona tiene el control de este navegador ahora."
+    },
     "review": {
+      "badWidth": "Ese tamaño de imagen no es válido.",
+      "fileRemoved": "Se quitó el archivo de esta versión.",
       "noConversation": "La conversación de donde vino este trabajo fue archivada."
     },
     "role": {
@@ -17456,6 +17936,9 @@
       "alwaysUnavailable": "Este pedido no se puede aprobar para siempre. Aprueba solo este."
     },
     "mail": {
+      "addressMismatch": "Esa cuenta de Google tiene otra dirección distinta a la de este buzón. Inicia sesión con la cuenta correcta.",
+      "googleDisabled": "Conectar Gmail directamente no está configurado aquí.",
+      "googleScopeMissing": "Vuelve a conectar Google Workspace y permite primero el acceso a Gmail.",
       "accountNotFound": "Este buzón ya no está conectado. Conéctalo de nuevo en Conectores.",
       "fromNotMailbox": "“Enviar como” debe ser una de las direcciones de este buzón. Elige otra.",
       "ownerOnly": "Solo {{ownerName}} puede darle a un agente acceso a {{address}}: es quien lo conectó.",
@@ -17551,6 +18034,7 @@
       "notYours": "Solo la persona para quien es, el dueño del agente o un admin puede cancelar este seguimiento."
     },
     "routine": {
+      "agentArchived": "El agente de esta rutina está archivado. Elige otro agente o restáuralo.",
       "tooFrequent": "Una rutina se ejecuta como máximo cada 15 minutos. Elige un intervalo más largo.",
       "tooMany": "Este agente ya tiene 20 rutinas activas. Pausa o elimina una primero.",
       "creatorCannotPost": "Quien crea la rutina debe estar en la conversación y poder publicar ahí.",
@@ -17562,7 +18046,9 @@
       "continueExtraUsedUp": "La ventana de este plan se agotó y su uso extra pagado se agotó o no está disponible. Seguirá después del reinicio.",
       "actionsNeedApprover": "Solo el dueño del agente o quien aprueba sus acciones puede dejar que una rutina actúe por su cuenta.",
       "editorOnly": "Solo quien creó la rutina, el dueño del agente, quien puede editar el agente o un admin puede cambiarla.",
-      "widgetFixed": "Esta rutina mantiene un widget actualizado. Cámbiala desde su widget."
+      "widgetFixed": "Esta rutina mantiene un widget actualizado. Cámbiala desde su widget.",
+      "modelUnavailable": "Ese modelo de API aún no tiene una clave configurada en este espacio de trabajo.",
+      "invalidKey": "Elige una clave de API válida para ese modelo en este espacio de trabajo."
     },
     "run": {
       "notContinuable": "Esta respuesta ya no se puede continuar.",
@@ -17592,6 +18078,17 @@
       "timeZone": "Elige una zona horaria de la lista (el nombre de la región, nunca el desfase)."
     },
     "kanban": {
+      "noAccess": "No tienes acceso a este tablero.",
+      "company": "Esa empresa no está en este espacio de trabajo.",
+      "contact": "Ese contacto no está en este espacio de trabajo.",
+      "fieldFilters": "No se pudieron leer esos filtros de campo.",
+      "fieldType": "Ese tipo de campo no es compatible.",
+      "fieldUnknown": "Este tablero no tiene ese campo.",
+      "fieldValue": "Uno de los campos tiene un valor del tipo incorrecto: los números requieren un número y el texto requiere texto.",
+      "kind": "Ese tipo de tablero no existe.",
+      "link": "Ese vínculo con la tarjeta no es válido.",
+      "stageKind": "Ese tipo de etapa no existe.",
+      "url": "Usa una dirección web que empiece con http:// o https://.",
       "name": "Ponle un nombre.",
       "due": "La fecha límite tiene que ser una fecha.",
       "limit": "Llegaste al límite: aquí no cabe nada más.",
@@ -17705,6 +18202,7 @@
       "undoSkillsAdmins": "Solo quien puede editar el agente puede deshacer o rehacer un cambio en sus habilidades."
     },
     "account": {
+      "system": "Esa IA aún no puede ejecutarse en el sistema de esta computadora.",
       "notRestorable": "Esta cuenta ya no se puede restaurar.",
       "notOwner": "Solo quien conectó esta cuenta o plan puede hacer esto."
     },
@@ -19041,6 +19539,7 @@
       "issueStatusAutoChanged": "Movió la tarea #{{number}} a {{status}} automáticamente ({{reason}})",
       "portalApprovedForClient": "Aprobó “{{title}}” en nombre del cliente en el portal",
       "portalClient": {
+        "made": "Creó {{client}} en Gestión de proyectos",
         "renamed": "Renombró al cliente {{client}} en el portal",
         "hidden": "Quitó al cliente {{client}} de las listas del portal",
         "shown": "Volvió a mostrar al cliente {{client}} en el portal",
@@ -20294,6 +20793,8 @@
         "sendingWhatsApp": "Envió un mensaje por WhatsApp",
         "readingBoards": "Miró los tableros",
         "updatingBoard": "Trabajó en un tablero",
+        "usingCrm": "Trabajó con contactos y empresas",
+        "checkingPurchase": "Revisó una compra",
         "pushingBranch": "Pidió enviar código",
         "deletingBranches": "Borró ramas",
         "postingMessage": "Publicó un mensaje",
@@ -20316,7 +20817,8 @@
         "thinking": "Pensó",
         "typing": "Escribió",
         "recordingVoice": "Grabó un audio",
-        "writing": "Escribió"
+        "writing": "Escribió",
+        "publishingMarketplace": "Publicó en el Marketplace"
       }
     },
     "activity": {
@@ -20424,6 +20926,8 @@
       "sendingWhatsApp": "enviando un mensaje por WhatsApp",
       "readingBoards": "mirando los tableros",
       "updatingBoard": "trabajando en un tablero",
+      "usingCrm": "trabajando con contactos y empresas",
+      "checkingPurchase": "revisando una compra",
       "pushingBranch": "pidiendo enviar código",
       "deletingBranches": "borrando ramas",
       "postingMessage": "publicando un mensaje",
@@ -20442,7 +20946,8 @@
       "updatingThread": "actualizando un hilo",
       "addingAgent": "agregando un agente a un grupo",
       "readingConversation": "leyendo la conversación",
-      "usingTool": "usando una herramienta"
+      "usingTool": "usando una herramienta",
+      "publishingMarketplace": "publicando en el Marketplace"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Saluda a {{name}}",
@@ -21274,6 +21779,14 @@
       "hideSteps": "Ocultar los pasos",
       "openSite": "Abrir {{site}} en tu navegador",
       "noSite": "Antes de abrir una página"
+    },
+    "annotate": {
+      "button": "Anotar",
+      "attach": "Adjuntar al mensaje",
+      "inspecting": "Inspeccionando elemento…",
+      "hint": "Haz clic en la vista del navegador para marcar elementos (Esc para salir).",
+      "notFound": "No se encontró ningún elemento en ese punto.",
+      "failed": "No se pudo inspeccionar este elemento."
     },
     "inCard": {
       "scrollHint": "Ahora el desplazamiento mueve la página. Esc para salir",
@@ -23681,6 +24194,16 @@
       "noDate": "Sin fecha"
     },
     "newCard": "Nueva tarjeta",
+    "newBoard": {
+      "button": "Nuevo",
+      "label": "Nuevo cliente o proyecto",
+      "client": "Nuevo cliente",
+      "project": "Nuevo proyecto",
+      "clientText": "Tiene un cronograma, tareas y materiales aquí, y un enlace para aprobar publicaciones en el Portal.",
+      "clientTextOutside": "Tiene un cronograma, tareas y materiales aquí. Su acceso al Portal de aprobación se crea en el propio portal, con el id que aparece en la dirección de esta página.",
+      "projectText": "Tiene un tablero de producción sin fechas y materiales. El cronograma semanal está en las opciones.",
+      "make": "Crear"
+    },
     "task": "Tarea #{{number}}",
     "send": "Enviar a aprobación",
     "openAtPortal": "Abrir en el portal",
@@ -23866,6 +24389,9 @@
       "hasDescription": "Tiene descripción",
       "postOn": "Publicación: {{when}}",
       "produceOn": "Producción: {{when}}",
+      "agentWorking": "{{name}} está en ello",
+      "agentQueued": "En la cola de {{name}} · #{{place}}",
+      "agentQueuedNoPlace": "En la cola de {{name}}",
       "drag": {
         "help": "Presiona Espacio para tomar la tarjeta, las flechas para moverla y Espacio otra vez para soltarla.",
         "picked": "Tomaste {{title}}.",
@@ -25651,6 +26177,7 @@
     "adjusting": "{{count}} en ajuste",
     "making": "{{count}} en producción",
     "visited": "última visita {{when}}",
+    "project": "Proyecto",
     "nothingOpen": "Sin trabajo abierto",
     "waits_one": "{{count}} esperando al equipo",
     "waits_many": "{{count}} esperando al equipo",

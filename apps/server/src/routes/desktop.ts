@@ -412,12 +412,9 @@ const Latest = z
       .object({ url: z.string(), sha256: z.string() })
       .optional()
       .openapi({ description: "Linux only: the AppImage, for a distribution that takes no deb. It updates itself." }),
-    legacy: z
-      .object({ version: z.string(), url: z.string(), sha256: z.string() })
-      .optional()
-      .openapi({
-        description: "Mac only: the last build of the Tauri era, for a Mac below macOS 13 (the newest needs 13).",
-      }),
+    legacy: z.object({ version: z.string(), url: z.string(), sha256: z.string() }).optional().openapi({
+      description: "Mac only: the last build of the Tauri era, for a Mac below macOS 13 (the newest needs 13).",
+    }),
   })
   .openapi("DesktopRelease");
 
