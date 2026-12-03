@@ -146,6 +146,8 @@ win:
 # (Install) → Installing → Done. No folder to choose: it installs in the person's own app folder, and an upgrade
 # installs over the older version without asking.
 nsis:
+  # One installer per processor (the two the feed and the download page name), never a third with both inside.
+  buildUniversalInstaller: false
   # `DougBot_<version>_<arch>-setup.exe`: the name the download page and the update feed know (apps/server routes/desktop.ts).
   artifactName: ${productName}_${version}_${arch}-setup.${ext}
   oneClick: false
