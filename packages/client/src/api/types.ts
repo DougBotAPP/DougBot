@@ -8313,6 +8313,16 @@ export interface MessagePin {
   message: Message;
 }
 
+/** Why a message is reported: the server's list (`REPORT_REASONS`, docs/adr/doug-0120-report-and-block.md). */
+export type ReportReason = "spam" | "harassment" | "sexual" | "violence" | "illegal" | "harmful_ai" | "other";
+
+/** A person the signed-in person blocked in a workspace (`GET …/blocks`). */
+export interface BlockedPerson {
+  userId: string;
+  name: string;
+  blockedAt: string;
+}
+
 /** "Trabalhando agora": an agent run in progress in a conversation you are in (`GET …/active-runs`). */
 export interface WorkingRun {
   runId: string;

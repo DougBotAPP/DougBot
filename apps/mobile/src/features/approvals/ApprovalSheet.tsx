@@ -1,4 +1,4 @@
-import { useApproval, useChannels, useDecideApproval } from "@dougbot/client";
+import { ApiError, useApproval, useChannels, useDecideApproval } from "@dougbot/client";
 import { aheadPhase } from "@dougbot/client/lib/approval-kind";
 import { approvalEffects } from "@dougbot/client/lib/approval-review";
 import {
@@ -32,6 +32,7 @@ import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useNow, useOrgId } from "../shared/hooks";
 import { genderOf } from "../shared/logic";
 import { successHaptic } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { TextArea } from "../shared/TextArea";
 import {
   approvalAction,
@@ -147,8 +148,13 @@ export function ApprovalSheet({
 
   let body: ReactNode;
   if (!a) {
+    const missing = approval.error instanceof ApiError && approval.error.status === 404;
     body = approval.isError ? (
-      <Text tone="muted">{t("mobile.approval.notFound")}</Text>
+      missing ? (
+        <Text tone="muted">{t("mobile.approval.notFound")}</Text>
+      ) : (
+        <RetryLine onRetry={() => void approval.refetch()} />
+      )
     ) : (
       <ActivityIndicator color={c.muted} />
     );

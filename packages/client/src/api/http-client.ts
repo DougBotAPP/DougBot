@@ -88,6 +88,7 @@ import type {
   AuditPage,
   AuthConfig,
   BatchInviteResult,
+  BlockedPerson,
   BlockState,
   BrainMachine,
   BrandInput,
@@ -445,6 +446,15 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<MessagePin>(`${org(orgId)}/channels/${enc(channelId)}/pins/${enc(messageId)}`, { json: {} }),
       unpin: (orgId, channelId, messageId) =>
         request<void>(`${org(orgId)}/channels/${enc(channelId)}/pins/${enc(messageId)}`, { method: "DELETE" }),
+    },
+    safety: {
+      report: (orgId, { channelId, messageId, reason, note }) =>
+        request<{ reported: boolean }>(`${org(orgId)}/channels/${enc(channelId)}/messages/${enc(messageId)}/report`, {
+          json: { reason, ...(note ? { note } : {}) },
+        }),
+      blocks: async (orgId) => (await request<{ blocks: BlockedPerson[] }>(`${org(orgId)}/blocks`)).blocks,
+      block: (orgId, userId) => request<void>(`${org(orgId)}/blocks/${enc(userId)}`, { method: "PUT", json: {} }),
+      unblock: (orgId, userId) => request<void>(`${org(orgId)}/blocks/${enc(userId)}`, { method: "DELETE" }),
     },
     threadFollows: {
       follow: (orgId, threadId) =>

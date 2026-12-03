@@ -227,7 +227,7 @@ fn write_env(folder: &Folder, entries: &[(&str, String)]) -> io::Result<()> {
 }
 
 const ENV_HEADER: &str = "# DougBot on this computer, run by the DougBot app. Help:\n\
-# https://agentes.chat/docs/run-on-your-computer. AGENTES_SECRET encrypts the keys stored in the database: it\n\
+# https://dougbot.app/docs/run-on-your-computer. AGENTES_SECRET encrypts the keys stored in the database: it\n\
 # travels with the folder in a backup, and changing it makes them unreadable.\n";
 
 /// The port the server takes and the address it answers at.

@@ -3,7 +3,7 @@
 > [!warning] Rascunho, sujeito à revisão jurídica
 > Este documento é um rascunho e precisa ser revisado por advogado antes de ser usado com clientes. Os campos entre colchetes, `[a preencher]`, são dados da empresa que ainda não foram informados.
 
-Atualizado em 18 de novembro de 2026.
+Atualizado em 2 de dezembro de 2026.
 
 ## 1. Visão geral e papéis
 
@@ -205,6 +205,8 @@ Esta instalação não tem formulário de lista de espera, e nada é coletado de
 ## 13. Cookies e armazenamento local
 
 O Serviço usa um cookie de sessão para manter a pessoa conectada. O navegador e os aplicativos guardam no próprio aparelho preferências como o idioma, o tema, o ícone do aplicativo e os rascunhos de mensagens ainda não enviadas. Não usamos cookies de publicidade nem de rastreamento entre sites.
+
+**Extensão do navegador (DougBot):** a extensão lê o endereço (URL), o título, a seleção de texto, o texto legível da página, as anotações visuais marcadas e capturas de tela da aba aberta somente quando a pessoa solicita explicitamente ("Usar esta página", "Anotar elementos" ou ao abrir um link enviado na conversa ao lado) ou autoriza um agente a usar as abas da janela. Esses dados vão exclusivamente para o servidor DougBot configurado pela própria pessoa e nunca são vendidos nem usados para publicidade ou enviados a terceiros fora dos provedores configurados no workspace. No armazenamento local do navegador (`storage`), a extensão guarda apenas o endereço do servidor escolhido e as preferências da extensão (agrupamento de abas, limpeza de abas ociosas e modo de aprovação). As permissões opcionais (`debugger` e `notifications`) só são solicitadas após consentimento explícito da pessoa: enquanto o controle de abas está ativo, cada passo é visível com botão **Parar** imediato, o acesso se encerra ao fechar o painel, o agente pede aprovação antes de ações irreversíveis (enviar, pagar, excluir ou publicar) e nunca digita nem lê senhas. Todo o código da extensão é empacotado localmente, sem execução de código remoto.
 
 ## 14. Direitos de quem tem dados tratados
 

@@ -96,6 +96,9 @@ describe("web addresses → the app's screens", () => {
     expect(to("/media")).toBe("/media");
     expect(to("/media/g1")).toBe("/media/g1");
     expect(to("/portal")).toBe("/portal");
+    expect(to("/portal?client=acme-foods")).toBe("/portal/client/acme-foods");
+    expect(to("/portal?client=acme-foods&tab=board")).toBe("/portal/client/acme-foods?tab=board");
+    expect(to("/portal?client=acme-foods&card=c-1")).toBe("/portal/card/c-1?client=acme-foods");
     expect(to("/ai")).toBe("/ai-accounts");
     expect(to("/ai?agent=a1")).toBe("/agent-ai/a1");
     expect(to("/routines?open=r1")).toBe("/routines/r1");
