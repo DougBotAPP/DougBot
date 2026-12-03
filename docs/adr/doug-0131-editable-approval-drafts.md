@@ -39,9 +39,9 @@ may decide it.
   of a connected server.
 - **`approve` takes `edits`** and nothing else does: with a refusal they are 400 `approval.edits_on_refuse`, and
   deciding several at once carries none (sent there, they refuse the whole request). Under the approval's row lock,
-  the edits are checked against the draft, written into the stored params, the card's title and detail are written again and `actionHash` is recomputed over
-  the new params. `runApproved` then runs exactly what the person approved, after the same checks of scope and
-  arguments as any approved call (ADR 0015).
+  the edits are checked against the draft, written into the stored params, the card's title and detail are written
+  again and `actionHash` is recomputed over the new params. `runApproved` then runs exactly what the person approved,
+  after the same checks of scope and arguments as any approved call (ADR 0015).
 - **The record** is the audit log: `approval.approved` lists the changed fields (`edited`), never their words. The
   Operator API reads no details of it.
 - **The agent is told.** The result it reads starts with what the person changed and the values that went out. An
