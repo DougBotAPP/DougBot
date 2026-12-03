@@ -44,10 +44,13 @@ import {
   DEFAULT_TAG,
   decideComputer,
   decideTelemetry,
+  dfAvailableMb,
   diagnoseAppLogs,
   diagnoseCompose,
   diagnoseDocker,
   diagnoseTailscaleLogs,
+  diskNeededMb,
+  diskProblem,
   dockerProblems,
   domainDnsProblem,
   domainProblem,
@@ -77,11 +80,13 @@ import {
   type Network,
   networkOf,
   normalizeDomain,
+  noSpaceProblem,
   type OnOff,
   type Options,
   OVERRIDE_MARK,
   operatorOverride,
   optionEnv,
+  outOfSpace,
   outputLine,
   overrideFileOf,
   PROBLEMS,
@@ -97,7 +102,10 @@ import {
   type RequirementCheck,
   readTailscaleLogin,
   readTailscaleStatus,
+  removeComputerCommand,
   requirementsCommand,
+  requirementsMissingText,
+  requirementsOutcome,
   resolveChoice,
   SIMPLE_HOME,
   SIMPLE_MODE_WHY,
@@ -564,12 +572,63 @@ async function composeUp(ui: Ui, services: string[] = []): Promise<void> {
   if (code === 0) return;
   showTail(ui, output);
   throw new SetupError(
-    diagnoseCompose(output, process.platform) ?? {
-      check: "compose",
-      error: `docker compose up failed: ${lastLine(output)}`,
-      fix: "Fix what the output above says, then run the setup again.",
-    },
+    diagnoseCompose(output, process.platform) ??
+      (/unhealthy|dependency failed/i.test(output) ? await whyUnhealthy() : null) ?? {
+        check: "compose",
+        error: `docker compose up failed: ${lastLine(output)}`,
+        fix: "Fix what the output above says, then run the setup again.",
+      },
   );
+}
+
+/** Compose only says a container is unhealthy: why is in its log, or in a disk too full to write one. */
+async function whyUnhealthy(): Promise<Problem | null> {
+  if (outOfSpace(await logsOf("postgres"))) return noSpaceProblem(process.platform);
+  const problem = diagnoseAppLogs(await logsOf(appService), appService, process.platform);
+  if (problem) return problem;
+  const free = await dockerFreeMb();
+  return free !== null && free < 500 ? noSpaceProblem(process.platform) : null;
+}
+
+/**
+ * The free space on Docker's own disk, as a container sees it: the same on Linux and in the virtual machine a Mac's or
+ * Windows' Docker runs in. Through the updater's small image, which the start downloads anyway; null when it can't say.
+ */
+async function dockerFreeMb(images?: string[]): Promise<number | null> {
+  const probe = (images ?? (await composeImages())).find((ref) => /(^|\/)docker:[^/]*cli/.test(ref));
+  if (!probe) return null;
+  const run = await exec(
+    "docker",
+    ["run", "--rm", "--network", "none", "--entrypoint", "df", probe, "-Pk", "/"],
+    600_000,
+  );
+  if (outOfSpace(run.stderr)) return 0;
+  return run.code === 0 ? dfAvailableMb(run.stdout) : null;
+}
+
+const composeImages = async () => {
+  const listed = await exec("docker", ["compose", "config", "--images"], 30_000);
+  return listed.code === 0
+    ? listed.stdout
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+    : [];
+};
+
+/** Before a download that wouldn't fit: only where images are missing, so a machine that has them is never stopped. */
+async function checkDiskSpace(ui: Ui) {
+  const images = await composeImages();
+  const missing: string[] = [];
+  for (const ref of images) {
+    if ((await exec("docker", ["image", "inspect", "--format", "{{.Id}}", ref], 30_000)).code !== 0) missing.push(ref);
+  }
+  const need = diskNeededMb(missing);
+  if (!need) return;
+  ui.wait("Checking the disk space Docker has");
+  const free = await dockerFreeMb(images);
+  if (free !== null && free < need) throw new SetupError(diskProblem(free, need, process.platform));
+  if (free !== null) ui.ok(`Disk space: ${(free / 1024).toFixed(1)} GB free for Docker`);
 }
 
 const logsOf = async (service: string) =>
@@ -606,7 +665,7 @@ async function waitForApp(timeoutS: number, until: (app: App) => boolean = () =>
         // Not answering JSON yet.
       }
     } else {
-      const problem = diagnoseAppLogs(await logsOf(appService), appService);
+      const problem = diagnoseAppLogs(await logsOf(appService), appService, process.platform);
       if (problem) throw new SetupError(problem);
     }
     if (Date.now() > deadline) {
@@ -631,7 +690,7 @@ type Env = { read(): string | null; save(content: string): void };
 /** The wait for `docker compose up -d`: the first time it pulls the images. */
 const STARTING = {
   label: "Starting DougBot (docker compose up -d)",
-  detail: "The first time downloads about 2 GB.",
+  detail: "The first time downloads about 1.5 GB, which takes about 6 GB of disk.",
 };
 
 async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
@@ -866,7 +925,10 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   } else if (computer.state === "off" && computer.wasOn) {
     rmSync(tokenFile, { force: true });
     ui.note("This machine stops being your agents' computer once DougBot restarts. To remove what ran them here:");
-    ui.command(`${files.command} service uninstall --host`);
+    // The offer's `simple` is false where it ends in a problem (not root, say): the machine itself says which it is.
+    const simple = !mac && !machine.bpf;
+    const { command } = computerFiles(mac, homedir(), RUNNER_HOME, simple);
+    ui.command(removeComputerCommand({ mac, simple, root: Boolean(machine.root), command }));
   }
 
   await ensureComposeFile(ui, dir, composeFile, network);
@@ -875,6 +937,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
 
   if (image || !opts.start) return printCommands(ui, image, network, domain, content, stop, choices);
   ui.gap();
+  await checkDiskSpace(ui);
   if (stop) {
     const what = `the way in .env no longer uses (docker ${stop.join(" ")})`;
     ui.wait(`Removing ${what}`);
@@ -1675,8 +1738,10 @@ async function prepareSimpleUser(): Promise<number> {
 async function setUpComputer(
   ui: Ui,
   computer: Extract<ComputerPlan, { state: "on" }>,
-  requirements: Requirement[] = [],
+  /** Left holding only the requirements really installed, which is what the run's result says. */
+  choices: { requirements: Requirement[] },
 ) {
+  const { requirements } = choices;
   const what = computer.mac ? "this Mac" : "this machine";
   const files = computerFiles(computer.mac, homedir(), RUNNER_HOME, computer.simple);
   // Its unit's journal on Linux (the user unit's in simple mode), its log file on a Mac: since a time or an offset,
@@ -1711,6 +1776,8 @@ async function setUpComputer(
   // What the agents need, first: as root on Linux, whatever mode they run in; for this user on a Mac.
   if (requirements.length) {
     ui.wait(`Installing for the agents: ${requirements.join(", ")}`, "A few minutes the first time.");
+    const has = (name: string) => succeeds("sh", ["-c", `command -v ${name}`]);
+    const apt = computer.mac || has("apt-get");
     const run = await streamed(ui, "sh", ["-s", "--", "--requirements", requirements.join(",")], await installer());
     if (run.code !== 0) {
       showTail(ui, run.output);
@@ -1720,7 +1787,18 @@ async function setUpComputer(
         fix: `Fix what the output above says, then run the setup again (or ${requirementsCommand(computer.install, requirements)}): DougBot itself is up.`,
       });
     }
-    ui.ok(`Installed for the agents: ${requirements.join(", ")}`);
+    // The installer ends well even where it could only name a package: only what's really here is announced.
+    const after = checkRequirements({
+      mac: computer.mac,
+      simple: computer.simple,
+      arch: process.arch,
+      exists: existsSync,
+      home: homedir(),
+    });
+    const outcome = requirementsOutcome(requirements, after);
+    choices.requirements = outcome.installed;
+    if (outcome.installed.length) ui.ok(`Installed for the agents: ${outcome.installed.join(", ")}`);
+    if (outcome.missing.length) ui.warn(requirementsMissingText(outcome.missing, apt));
   }
   if (computer.kept) {
     ui.wait(`Checking ${what} as your agents' computer`);
@@ -1816,7 +1894,7 @@ async function finish(
   let failed: Problem | null = null;
   if (choices?.computer.state === "on") {
     try {
-      await setUpComputer(ui, choices.computer, choices.requirements);
+      await setUpComputer(ui, choices.computer, choices);
     } catch (error) {
       if (!(error instanceof SetupError)) throw error;
       failed = error.problem;

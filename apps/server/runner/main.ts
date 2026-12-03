@@ -111,6 +111,7 @@ import {
 import { askPark, parkDone } from "./park";
 import { agentWorkspace } from "./paths";
 import { connectVnc, type VncConnection, vncInit } from "./rfb";
+import { boxEnv } from "./selinux";
 import { installService, installSystemService, removeOwnService, serviceStatus, uninstallService } from "./service";
 import { spawnSync } from "./spawn";
 import { askStandby, STANDBY_DEFAULT_MINUTES, STANDBY_MAX_MINUTES, standbyAcked } from "./standby";
@@ -494,6 +495,7 @@ async function start(): Promise<number> {
     server: config.server,
     chrome: findChrome(),
     log,
+    env: boxEnv(log),
     protocol: MACHINE_PROTOCOL_VERSION,
     locked: (holder) => {
       console.error(lockedMessage(home, holder));
@@ -704,6 +706,7 @@ async function host(p: Parsed): Promise<number> {
       chrome: findChrome(),
       ...(flags.tokenFile ? { readOnlyFiles: [flags.tokenFile] } : {}),
       log,
+      env: boxEnv(log),
       protocol: MACHINE_PROTOCOL_VERSION,
       locked: (holder) => {
         console.error(lockedMessage(flags.state, holder));

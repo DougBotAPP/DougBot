@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig } from "@dougbot/config";
@@ -519,6 +519,42 @@ describe("install.sh", () => {
     expect(noSudo.err).toContain("Docker needs root here, and this computer has no sudo.");
   });
 
+  test("--plan with no terminal and no Docker: says where a real run stops, and shows the rest", async () => {
+    for (const machine of [linuxRoot, { ...linuxRoot, docker: "down" }, mac, { ...mac, arch: "x86_64" }]) {
+      const run = await plan(machine);
+      expect(run.code).toBe(0);
+      expect(run.out).toContain("A real run stops here.");
+      expect(run.out).toContain("Nothing ran.");
+      expect(run.changes).toEqual([]);
+    }
+    // An Intel Mac's Homebrew lives in /usr/local.
+    const intel = await plan({ ...mac, arch: "x86_64" }, ["--yes"], { tty: true });
+    expect(plain(intel.out)).toContain("/usr/local/bin/brew install colima docker docker-compose");
+    expect(plain(intel.out)).not.toContain("/opt/homebrew");
+  });
+
+  test("a Mac with Docker but no Compose: said for Docker Desktop, OrbStack and Colima; Colima's gets it from Homebrew", async () => {
+    const bare = await plan({ ...mac, docker: "28.5.1" }, [], { real: true });
+    expect(bare.code).toBe(1);
+    expect(bare.err).toContain("This Mac's Docker has no Compose.");
+    expect(bare.err).toContain("OrbStack");
+    expect(bare.err).toContain("With Colima: brew install docker-compose");
+
+    const colima = await plan({ ...mac, docker: "28.5.1", has: ["colima", "brew"], bun: "1.4.4" }, ["--yes"]);
+    expect(colima.code).toBe(0);
+    expect(colima.out).toContain(`$ ${colima.bin}/brew install docker-compose`);
+    expect(colima.changes).toEqual([]);
+  });
+
+  test("curl | sh as a user: the downloaded copy's temporary folder is removed once the sudo run ends", async () => {
+    const tmp = tempDir("tmp");
+    const user: Machine = { os: "Linux", arch: "x86_64", uid: 1000 };
+    const run = await plan(user, ["--yes"], { real: true, piped: text, env: { TMPDIR: tmp } });
+    expect(run.code).toBe(0);
+    expect(run.calls.some((line) => line.startsWith(`sudo sh ${tmp}/dougbot-install.`))).toBe(true);
+    expect(readdirSync(tmp)).toEqual([]);
+  });
+
   test("the setup's options in the environment go on to the sudo run, by name only", async () => {
     const user: Machine = { os: "Linux", arch: "x86_64", uid: 1000 };
     const env = { DOUGBOT_SETUP_TAILSCALE_KEY: "tskey-auth-EXAMPLE00000000", DOUGBOT_SETUP_EMAIL: "skip" };
@@ -585,7 +621,7 @@ describe("install.sh", () => {
   });
 
   test("a Mac with Docker running: Docker, and the bun it already has", async () => {
-    const run = await plan({ ...mac, docker: "28.5.1", bun: "1.4.4" }, ["--network", "local"]);
+    const run = await plan({ ...mac, docker: "28.5.1", compose: "2.40.0", bun: "1.4.4" }, ["--network", "local"]);
     expect(run.code).toBe(0);
     expect(run.out).toContain("◇  macOS on Apple silicon");
     expect(run.out).toContain("◇  Docker 28.5.1");
@@ -593,12 +629,12 @@ describe("install.sh", () => {
     expect(run.out).toContain(`$ cd ${run.home}/dougbot`);
     expect(run.out).toContain(`$ ${run.bin}/bun ${run.home}/dougbot/.runtime/setup.js --network local </dev/null`);
     expect(run.out).not.toContain("--native");
-    expect(run.out).not.toContain("Compose");
+    expect(run.out).toContain("◇  Compose 2.40.0");
     expect(run.changes).toEqual([]);
   });
 
   test("a Mac without Docker, or with it stopped, is told what to install or start; --native isn't there yet", async () => {
-    const none = await plan(mac);
+    const none = await plan(mac, [], { real: true });
     expect(none.code).toBe(1);
     expect(none.err).toContain("This installer runs DougBot on Docker, and this Mac doesn't have it.");
     expect(none.err).toContain("Docker Desktop, OrbStack or Colima");
@@ -606,12 +642,12 @@ describe("install.sh", () => {
     expect(none.out).not.toContain("Bun");
     expect(none.changes).toEqual([]);
 
-    const stopped = await plan({ ...mac, docker: "down" });
+    const stopped = await plan({ ...mac, docker: "down" }, [], { real: true });
     expect(stopped.code).toBe(1);
     expect(stopped.err).toContain("Docker is on this Mac, but it doesn't answer.");
 
     // With no terminal to ask and no --yes, it starts and installs nothing.
-    const colima = await plan({ ...mac, docker: "down", has: ["colima"] });
+    const colima = await plan({ ...mac, docker: "down", has: ["colima"] }, [], { real: true });
     expect(colima.code).toBe(1);
     expect(colima.err).toContain("pass --yes to start it");
     expect(colima.changes).toEqual([]);
@@ -642,7 +678,7 @@ describe("install.sh", () => {
     expect(brew.changes).toEqual([]);
 
     // Homebrew's own installer asks for a password: without a terminal it stops before it.
-    const noBrew = await plan(mac, ["--yes"]);
+    const noBrew = await plan(mac, ["--yes"], { real: true });
     expect(noBrew.code).toBe(1);
     expect(noBrew.err).toContain("Homebrew's installer needs a terminal");
     expect(noBrew.changes).toEqual([]);
@@ -655,7 +691,7 @@ describe("install.sh", () => {
     expect(run.out).toContain("◇  Then waits for Docker to answer");
     expect(run.changes).toEqual([]);
 
-    const stopped = await plan({ ...linuxRoot, docker: "down" });
+    const stopped = await plan({ ...linuxRoot, docker: "down" }, [], { real: true });
     expect(stopped.code).toBe(1);
     expect(stopped.err).toContain("Docker is installed, but its engine doesn't answer.");
     expect(stopped.err).toContain("pass --yes to start it");
@@ -703,7 +739,7 @@ describe("install.sh", () => {
   });
 
   test("no terminal: Docker only with --yes, and the setup reads nothing, not the piped script", async () => {
-    const run = await plan(linuxRoot);
+    const run = await plan(linuxRoot, [], { real: true });
     expect(run.out).toContain("◇  No terminal: the setup takes its defaults and the options given");
     expect(run.code).toBe(1);
     expect(run.err).toContain("with no terminal to ask");
