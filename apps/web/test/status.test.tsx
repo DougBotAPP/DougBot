@@ -42,9 +42,24 @@ const badgeOf = (el: Element | null | undefined) => el?.querySelector(".ac-prese
  * "O que você está fazendo?", or my line once I wrote one.
  */
 const openDialog = async () => {
-  await click(account());
-  await settle(3);
-  await click(screen().getByRole("menuitem", { name: "Definir status" }));
+  if (nav().getAttribute("data-rail") === "true") {
+    // The rail's face opens a small menu, whose "Definir status" holds the choices, the last of which is the line.
+    const face = account();
+    await act(async () => {
+      fireEvent.keyDown(face, { key: "Enter" });
+      fireEvent.keyUp(face, { key: "Enter" });
+    });
+    await settle(3);
+    await act(async () =>
+      fireEvent.keyDown(screen().getByRole("menuitem", { name: "Definir status" }), { key: "ArrowRight" }),
+    );
+    await settle(3);
+    await click(screen().getByRole("menuitem", { name: "O que você está fazendo?" }));
+  } else {
+    await click(account());
+    await settle(3);
+    await click(screen().getByRole("menuitem", { name: "Definir status" }));
+  }
   // The status dialog opens a tick after the full-screen menu closes.
   await settle(4);
   return screen().getByRole("dialog", { name: "Definir status" });

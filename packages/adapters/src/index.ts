@@ -72,6 +72,7 @@ export * from "./voice-out";
 export * from "./web-push";
 export * from "./whatsapp";
 export * from "./whatsapp-media";
+export * from "./whatsapp-meta";
 export * from "./zim-media";
 export * from "./zim-media-fake";
 

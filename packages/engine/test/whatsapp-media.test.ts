@@ -2,19 +2,35 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeWhatsAppGateway, createFfmpegWhatsAppMedia } from "@dougbot/adapters";
 import {
+  createFakeWhatsAppGateway,
+  createFfmpegWhatsAppMedia,
+  createMetaCloudGateway,
+  type VoiceOut,
+} from "@dougbot/adapters";
+import { eq, schema } from "@dougbot/db";
+import {
+  createFileArtifact,
+  createMetaWhatsAppAccount,
   createWhatsAppAccount,
   createWhatsAppFileCache,
   deleteWhatsAppMessage,
+  enrichWhatsAppAudio,
   forwardWhatsAppMessage,
+  handleMetaWhatsAppWebhook,
   handleWhatsAppEvent,
+  hearWhatsAppAudio,
   listWhatsAppChats,
   listWhatsAppMessages,
+  META_AUDIO_MAX_BYTES,
+  META_IMAGE_MAX_BYTES,
+  META_VIDEO_MAX_BYTES,
   planWhatsAppSend,
   reactToWhatsAppMessage,
+  sendWhatsAppDriveFile,
   sendWhatsAppFile,
   sendWhatsAppText,
+  sendWhatsAppVoiceText,
   typingInWhatsAppChat,
   WHATSAPP_VIDEO_MAX_BYTES,
   type WhatsAppDeps,
@@ -124,6 +140,36 @@ describe("what a file goes as", () => {
       why: "format",
     });
     expect(plan("image/heic", 1000, { canPrep: false }).why).toBe("format");
+  });
+
+  test("enforces Meta Cloud API limits, converts WebP and WebM voice, and falls back to document", () => {
+    const plan = (mimeType: string, size = 1000, more: Partial<Parameters<typeof planWhatsAppSend>[0]> = {}) =>
+      planWhatsAppSend({ mimeType, size, canPrep: true, provider: "meta", ...more });
+    // WebP becomes JPEG for Meta (not supported as raw image); without ffmpeg it falls back to document.
+    expect(plan("image/webp")).toEqual({ kind: "image", prep: "picture", why: null });
+    expect(plan("image/webp", 1000, { canPrep: false })).toEqual({ kind: "document", prep: "none", why: "format" });
+    // Stricter Meta limits: 5 MB image, 16 MB video, 16 MB audio.
+    expect(plan("image/jpeg", META_IMAGE_MAX_BYTES)).toEqual({ kind: "image", prep: "none", why: null });
+    expect(plan("image/jpeg", META_IMAGE_MAX_BYTES + 1)).toEqual({
+      kind: "document",
+      prep: "none",
+      why: "too_large",
+    });
+    expect(plan("video/mp4", META_VIDEO_MAX_BYTES)).toEqual({ kind: "video", prep: "video", why: null });
+    expect(plan("video/mp4", META_VIDEO_MAX_BYTES + 1)).toEqual({
+      kind: "document",
+      prep: "none",
+      why: "too_large",
+    });
+    // WebM or recorded voice messages convert to Ogg Opus with ffmpeg; unsupported audio without ffmpeg goes as doc.
+    expect(plan("audio/webm; codecs=opus", 1000, { voice: true })).toEqual({ kind: "audio", prep: "ogg", why: null });
+    expect(plan("audio/webm", 1000, { canPrep: false })).toEqual({ kind: "document", prep: "none", why: "format" });
+    expect(plan("audio/mpeg")).toEqual({ kind: "audio", prep: "none", why: null });
+    expect(plan("audio/mpeg", META_AUDIO_MAX_BYTES + 1)).toEqual({
+      kind: "document",
+      prep: "none",
+      why: "too_large",
+    });
   });
 
   test("without ffmpeg an iPhone's video goes as a document that says why, never as a broken video", async () => {
@@ -329,5 +375,295 @@ describe("reactions, deleting, forwarding and recording", () => {
     const { gateway, deps, account, chatId } = await connected(null);
     await typingInWhatsAppChat(deps, f.owner.id, f.org.id, account.id, chatId, true, true);
     expect(gateway.last("typing")).toMatchObject({ typing: true, recording: true });
+  });
+
+  test("auto-transcribing the latest audio updates the chat preview text too", async () => {
+    f = await setup();
+    const { deps, account, post, chatId } = await connected(null);
+    await post(incoming("V_LATEST", { audioMessage: { mimetype: "audio/ogg; codecs=opus", PTT: true, seconds: 4 } }));
+    const [accountRow] = await f.db
+      .select()
+      .from(schema.whatsappAccounts)
+      .where(eq(schema.whatsappAccounts.id, account.id));
+    expect(accountRow).toBeDefined();
+    if (!accountRow) return;
+    const heard = await hearWhatsAppAudio(
+      {
+        ...deps,
+        speech: () => [
+          {
+            id: "local",
+            model: "fake",
+            nanoUsdPerHour: 0,
+            minBilledSeconds: 0,
+            file: async () => ({ text: "oi quero fechar o plano" }),
+          },
+        ],
+      },
+      accountRow,
+      { id: chatId },
+    );
+    expect(heard).toBe(1);
+    const chats = (await listWhatsAppChats(deps, f.owner.id, f.org.id, account.id)).chats;
+    expect(chats[0]?.lastText).toBe("oi quero fechar o plano");
+  });
+});
+
+describe.skipIf(!ffmpeg)("Meta Cloud API real ffmpeg media, voice notes, and Drive files", () => {
+  test("converts WebM voice notes & ElevenLabs MP3 to Ogg Opus PTT, WebP & Drive BMP to JPEG, and serves cache", async () => {
+    f = await setup();
+    const uploads: { type: unknown; mime: string; head: Uint8Array }[] = [];
+    const payloads: unknown[] = [];
+    let downloads = 0;
+    let seq = 0;
+    const inboundOgg = await made("in-meta.ogg", sound, ["-c:a", "libopus"]);
+    const inboundOggBytes = new Uint8Array(await Bun.file(inboundOgg.path).arrayBuffer());
+    const metaGateway = createMetaCloudGateway({
+      fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/media")) {
+          const body = init?.body as FormData;
+          const file = body.get("file") as Blob;
+          uploads.push({
+            type: body.get("type"),
+            mime: file.type,
+            head: new Uint8Array(await file.slice(0, 16).arrayBuffer()),
+          });
+          return Response.json({ id: `meta-media-${++seq}` });
+        }
+        if (url.endsWith("/messages")) {
+          payloads.push(JSON.parse(String(init?.body)));
+          return Response.json({ messages: [{ id: `wamid.OUT${++seq}` }] });
+        }
+        if (url === "https://lookaside.fbsbx.com/audio/in-voice-1") {
+          downloads++;
+          return new Response(inboundOggBytes, { headers: { "content-type": "audio/ogg" } });
+        }
+        if (url.endsWith("/in-voice-1")) {
+          return Response.json({ url: "https://lookaside.fbsbx.com/audio/in-voice-1", mime_type: "audio/ogg" });
+        }
+        downloads++;
+        return new Response("unexpected", { status: 500 });
+      }) as typeof fetch,
+    });
+
+    const mp3 = await made("tts.mp3", sound, ["-c:a", "libmp3lame"]);
+    const mp3Bytes = new Uint8Array(await Bun.file(mp3.path).arrayBuffer());
+    const voiceOut: VoiceOut = {
+      id: "elevenlabs",
+      stream: () => {
+        throw new Error("not streamed");
+      },
+      speak: async () => ({ bytes: mp3Bytes, mimeType: "audio/mpeg" }),
+      voices: async () => [],
+      preview: async () => null,
+    };
+
+    const deps: WhatsAppDeps & { artifacts?: typeof f.artifactDeps } = {
+      db: f.db,
+      gateway: null,
+      metaGateway,
+      keyWrappers: [f.keyWrapper],
+      pubsub: f.pubsub,
+      hookBase: "http://agentes:3000",
+      media: createFfmpegWhatsAppMedia(),
+      files: createWhatsAppFileCache({ dir: await mkdtemp(join(dir, "meta-cache-")) }),
+      voiceOut,
+      artifacts: f.artifactDeps,
+    };
+
+    const created = await createMetaWhatsAppAccount(deps, f.owner.id, f.org.id, {
+      label: "Oficial",
+      phoneNumberId: "109876543210",
+      accessToken: "EAAG-test",
+    });
+    const secret = created.webhookPath.split("/").at(-1) as string;
+    await handleMetaWhatsAppWebhook(
+      deps,
+      secret,
+      JSON.stringify({
+        object: "whatsapp_business_account",
+        entry: [
+          {
+            id: "waba-1",
+            changes: [
+              {
+                field: "messages",
+                value: {
+                  metadata: { phone_number_id: "109876543210", display_phone_number: "+55 11 91111-2222" },
+                  contacts: [{ profile: { name: "Ana" }, wa_id: "5511999990000" }],
+                  messages: [
+                    {
+                      id: "wamid.IN1",
+                      from: "5511999990000",
+                      timestamp: "1763035200",
+                      type: "text",
+                      text: { body: "oi" },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      }),
+      undefined,
+    );
+    const chatId = (await listWhatsAppChats(deps, f.owner.id, f.org.id, created.account.id)).chats[0]?.id as string;
+
+    // 1. WebM microphone recording -> converted to mono Ogg Opus (`OggS`), `voice: true`, cached on disk, M4A for iOS.
+    const webm = await made("mic.webm", sound, ["-c:a", "libopus"]);
+    const voiceSent = await sendWhatsAppFile(deps, f.owner.id, f.org.id, created.account.id, {
+      chatId,
+      ...webm,
+      mimeType: "audio/webm; codecs=opus",
+      fileName: "voice.webm",
+      voice: true,
+    });
+    expect(voiceSent.kind).toBe("audio");
+    expect(uploads[0]?.type).toBe("audio/ogg");
+    expect(ascii(uploads[0]?.head, 0, 4)).toBe("OggS");
+    expect(payloads[0]).toMatchObject({ type: "audio", audio: { voice: true } });
+
+    const [storedVoice] = await f.db
+      .select()
+      .from(schema.whatsappMessages)
+      .where(eq(schema.whatsappMessages.id, voiceSent.messageId as string));
+    expect((storedVoice?.raw as { audioMessage?: { ptt?: boolean } })?.audioMessage?.ptt).toBe(true);
+    expect(storedVoice?.media?.seconds).toBe(1);
+    const voiceView = (
+      await listWhatsAppMessages(deps, f.owner.id, f.org.id, created.account.id, chatId)
+    ).messages.find((m) => m.id === voiceSent.messageId);
+    expect(voiceView?.wave).toHaveLength(64);
+    expect(Math.max(...(voiceView?.wave ?? [0]))).toBeGreaterThan(0);
+    expect(voiceView?.media).toMatchObject({ mimeType: "audio/ogg", fileName: null, seconds: 1 });
+
+    const cachedM4a = await whatsappMessageFileOnDisk(
+      deps,
+      f.owner.id,
+      f.org.id,
+      created.account.id,
+      voiceSent.messageId as string,
+      { as: "m4a" },
+    );
+    expect(cachedM4a.mimeType).toBe("audio/mp4");
+    expect(downloads).toBe(0);
+
+    // 2. WebP image on Meta -> converted to JPEG (`0xff 0xd8`).
+    const webp = await made("pic.webp", picture, ["-frames:v", "1"]);
+    const picSent = await sendWhatsAppFile(deps, f.owner.id, f.org.id, created.account.id, {
+      chatId,
+      ...webp,
+      mimeType: "image/webp",
+      fileName: "foto.webp",
+    });
+    expect(picSent.kind).toBe("image");
+    expect(uploads[1]?.type).toBe("image/jpeg");
+    expect([uploads[1]?.head[0], uploads[1]?.head[1]]).toEqual([0xff, 0xd8]);
+
+    // 3. TTS voice-text on Meta -> ElevenLabs MP3 converted to Ogg Opus (`OggS`) + cached on disk.
+    const ttsSent = await sendWhatsAppVoiceText(deps, f.owner.id, f.org.id, created.account.id, {
+      chatId,
+      text: "Oi Ana",
+    });
+    expect(uploads[2]?.type).toBe("audio/ogg");
+    expect(ascii(uploads[2]?.head, 0, 4)).toBe("OggS");
+    expect(payloads[2]).toMatchObject({ type: "audio", audio: { voice: true } });
+    const cachedTts = await whatsappMessageFileOnDisk(
+      deps,
+      f.owner.id,
+      f.org.id,
+      created.account.id,
+      ttsSent.messageId as string,
+    );
+    expect(cachedTts.mimeType).toContain("audio/ogg");
+    expect(downloads).toBe(0);
+    const ttsView = (await listWhatsAppMessages(deps, f.owner.id, f.org.id, created.account.id, chatId)).messages.find(
+      (m) => m.id === ttsSent.messageId,
+    );
+    expect(ttsView?.wave).toHaveLength(64);
+    expect(Math.max(...(ttsView?.wave ?? [0]))).toBeGreaterThan(0);
+    expect(ttsView?.media).toMatchObject({ mimeType: "audio/ogg", fileName: null, seconds: 1 });
+
+    // 4. Drive `.bmp` artifact sent through `sendWhatsAppDriveFile` -> prepared as JPEG (`kind: "image"`).
+    const bmp = await made("drive.bmp", picture, ["-frames:v", "1"]);
+    const artifact = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "drive.bmp",
+      name: "drive.bmp",
+      contentType: "image/bmp",
+      channelId: f.general.id,
+      bytes: new Uint8Array(await Bun.file(bmp.path).arrayBuffer()),
+    });
+    const driveSent = await sendWhatsAppDriveFile(deps, f.owner.id, f.org.id, created.account.id, {
+      chatId,
+      artifactId: artifact.id,
+      caption: "do drive",
+    });
+    expect(driveSent.kind).toBe("image");
+    expect(uploads[3]?.type).toBe("image/jpeg");
+    expect([uploads[3]?.head[0], uploads[3]?.head[1]]).toEqual([0xff, 0xd8]);
+
+    // 5. Inbound Meta audio webhook -> enriched with 64-bar waveform, duration, and warmed disk cache.
+    await handleMetaWhatsAppWebhook(
+      deps,
+      secret,
+      JSON.stringify({
+        object: "whatsapp_business_account",
+        entry: [
+          {
+            id: "waba-1",
+            changes: [
+              {
+                field: "messages",
+                value: {
+                  metadata: { phone_number_id: "109876543210", display_phone_number: "+55 11 91111-2222" },
+                  contacts: [{ profile: { name: "Ana" }, wa_id: "5511999990000" }],
+                  messages: [
+                    {
+                      id: "wamid.IN_VOICE1",
+                      from: "5511999990000",
+                      timestamp: "1763035260",
+                      type: "audio",
+                      audio: { id: "in-voice-1", mime_type: "audio/ogg; codecs=opus", voice: true },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      }),
+      undefined,
+    );
+    const [accountRow] = await f.db
+      .select()
+      .from(schema.whatsappAccounts)
+      .where(eq(schema.whatsappAccounts.id, created.account.id));
+    expect(accountRow).toBeDefined();
+    const inboundMsg = (
+      await listWhatsAppMessages(deps, f.owner.id, f.org.id, created.account.id, chatId)
+    ).messages.find((m) => m.kind === "audio" && !m.fromMe);
+    expect(inboundMsg).toBeDefined();
+    if (accountRow && inboundMsg) {
+      await enrichWhatsAppAudio(deps, accountRow, chatId, inboundMsg.id);
+      const updatedInbound = (
+        await listWhatsAppMessages(deps, f.owner.id, f.org.id, created.account.id, chatId)
+      ).messages.find((m) => m.id === inboundMsg.id);
+      expect(updatedInbound?.wave).toHaveLength(64);
+      expect(Math.max(...(updatedInbound?.wave ?? [0]))).toBeGreaterThan(0);
+      expect(updatedInbound?.media).toMatchObject({ mimeType: "audio/ogg; codecs=opus", fileName: null, seconds: 1 });
+      const inboundM4a = await whatsappMessageFileOnDisk(
+        deps,
+        f.owner.id,
+        f.org.id,
+        created.account.id,
+        inboundMsg.id,
+        {
+          as: "m4a",
+        },
+      );
+      expect(inboundM4a.mimeType).toBe("audio/mp4");
+      expect(downloads).toBe(1);
+    }
   });
 });
