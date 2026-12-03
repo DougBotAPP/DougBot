@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "../src/logger";
 import { loadSourceOffer, SOURCE_DOWNLOADS } from "../src/source-offer";
-import { createTestServer, ORIGIN, type TestServer } from "./harness";
+import { browser, createTestServer, ORIGIN, seedOrg, signUp, type TestServer } from "./harness";
 
 /** The source of this server's commit, offered only with `SOURCE_ARCHIVE=on` (docs/adr/doug-0125-source-offer.md). */
 
@@ -54,6 +54,23 @@ describe("the source offer", () => {
     t = await createTestServer({ env: { DOUG_COMMIT: commit, SOURCE_ARCHIVE_DIR: dir } });
     expect(await sourceUrl()).toBe(`${ORIGIN}/source/${file}`);
     expect(await sourceDownload()).toBe(`${ORIGIN}/source/${file}`);
+  });
+
+  test("the client's page of the approval portal is told of the download too", async () => {
+    t = await createTestServer({
+      approvalPortalEmbedded: true,
+      env: { ALLOW_SIGNUP: "true", DOUG_COMMIT: commit, SOURCE_ARCHIVE_DIR: dir },
+    });
+    const owner = browser(t);
+    await signUp(owner, "owner@example.com");
+    const { orgId } = await seedOrg(owner);
+    const made = await owner(`/api/app/organizations/${orgId}/portal-clients/padaria-aurora`, {
+      method: "PUT",
+      json: { name: "Padaria Aurora" },
+    });
+    const { client } = (await made.json()) as { client: { link: string } };
+    const page = await t.app.request(`/p/api/${client.link.split("/").at(-1)}`);
+    expect(((await page.json()) as { source: string }).source).toBe(`${ORIGIN}/source/${file}`);
   });
 
   test("on by default with no archive in the build: as before, and no error logged", async () => {
