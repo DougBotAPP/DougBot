@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { parse } from "yaml";
 import { FEED_URL } from "../electron/main/updater";
 
 const desktop = join(import.meta.dir, "..");
@@ -25,7 +24,7 @@ test("Electron packaging identity, version, and update feed match the release ch
   expect(pkg.version).toMatch(SEMVER);
   expect(pkg.author?.name).toBe("DougBot");
 
-  const config = parse(await Bun.file(join(desktop, "electron-builder.yml")).text()) as {
+  const config = Bun.YAML.parse(await Bun.file(join(desktop, "electron-builder.yml")).text()) as {
     appId: string;
     productName: string;
     publish: { url: string };
