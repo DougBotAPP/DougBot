@@ -48,6 +48,7 @@ export const ApprovalEmail = z
     to: z.array(z.string()),
     cc: z.array(z.string()),
     bcc: z.array(z.string()),
+    attachments: z.array(z.string()).optional(),
     subject: z.string(),
     body: z.string().openapi({ description: "The text, cut after 1500 characters." }),
     original: z

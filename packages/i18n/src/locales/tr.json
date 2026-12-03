@@ -5665,6 +5665,7 @@
       "to": "Kime",
       "cc": "Bilgi",
       "bcc": "Gizli",
+      "attachments": "Ekler",
       "subject": "Konu",
       "noSubject": "(konu yok)",
       "toSender": "Mesajı gönderen kişiye",

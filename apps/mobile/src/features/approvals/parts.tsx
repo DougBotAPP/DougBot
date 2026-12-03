@@ -356,6 +356,9 @@ export function ApprovalEmailLetter({
     ...(email.to.length > 0 ? [{ label: t("approval.email.to"), value: email.to.join(", ") }] : []),
     ...(email.cc.length > 0 ? [{ label: t("approval.email.cc"), value: email.cc.join(", ") }] : []),
     ...(email.bcc.length > 0 ? [{ label: t("approval.email.bcc"), value: email.bcc.join(", ") }] : []),
+    ...(email.attachments?.length
+      ? [{ label: t("approval.email.attachments"), value: email.attachments.join(", ") }]
+      : []),
   ];
   const answers = email.original
     ? t(

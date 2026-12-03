@@ -5506,6 +5506,7 @@
       "to": "收件人",
       "cc": "抄送",
       "bcc": "密送",
+      "attachments": "附件",
       "subject": "主题",
       "noSubject": "（无主题）",
       "toSender": "发给消息的发件人",

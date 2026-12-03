@@ -6135,6 +6135,7 @@ export const en = {
       to: "To",
       cc: "Cc",
       bcc: "Bcc",
+      attachments: "Files",
       subject: "Subject",
       noSubject: "(no subject)",
       /** A connector's reply: who it goes to is the message's sender, not in its call. */
