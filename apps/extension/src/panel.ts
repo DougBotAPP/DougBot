@@ -116,6 +116,14 @@ function changeServer() {
   );
 }
 
+function openSettingsLink() {
+  return el(
+    "button",
+    { type: "button", className: "link", onclick: () => void chrome.runtime.openOptionsPage() },
+    t("settingsPage"),
+  );
+}
+
 function showOffline(origin: string) {
   const lead = el("p", { className: "lead" }, t("offline", host(origin)));
   lead.setAttribute("role", "alert");
@@ -133,7 +141,7 @@ function showOffline(origin: string) {
     },
     t("retry"),
   ) as HTMLButtonElement;
-  show(el("div", { className: "view" }, lead, retryBtn, changeServer()));
+  show(el("div", { className: "view" }, lead, retryBtn, changeServer(), openSettingsLink()));
 }
 
 /**
@@ -154,6 +162,7 @@ function showSignIn(origin: string) {
       ),
       el("button", { type: "button", className: "secondary", onclick: () => void start() }, t("signInDone")),
       changeServer(),
+      openSettingsLink(),
     ),
   );
 }
@@ -323,6 +332,7 @@ async function startAnnotating(tabId: number) {
     });
     hideBar();
     annotating = { tabId, url: info.url, title: info.title, annotations: [], capturing: false };
+    agents.setAnnotateState(tabId, 0);
     toSite({ type: "annotate-state", active: true, tab: info, annotations: [] });
   } catch {
     const allowed = await chrome.permissions.contains({ origins: [originPattern(info.url)] });
@@ -341,6 +351,7 @@ async function startAnnotating(tabId: number) {
 async function stopAnnotating(notifySite = true) {
   const current = annotating;
   annotating = null;
+  agents.setAnnotateState(null, 0);
   if (current) {
     await chrome.tabs.sendMessage(current.tabId, { [ANNOTATE_MSG_TAG]: 1, type: "stop" }).catch(() => undefined);
   }
@@ -502,6 +513,7 @@ chrome.runtime.onMessage.addListener((raw, sender) => {
 
   if (msg.type === "exited") {
     annotating = null;
+    agents.setAnnotateState(null, 0);
     toSite({ type: "annotate-state", active: false });
     return;
   }
@@ -515,6 +527,7 @@ chrome.runtime.onMessage.addListener((raw, sender) => {
   if (msg.type === "pin-added") {
     const incoming = cleanAnnotations(msg.annotations) ?? [];
     annotating.annotations = mergePins(annotating.annotations, incoming);
+    agents.setAnnotateState(annotating.tabId, annotating.annotations.length);
     const addedIndex = typeof msg.index === "number" ? msg.index : annotating.annotations.length;
     const pt = msg.point as { x?: unknown; y?: unknown } | undefined;
     toSite({ type: "annotate-update", annotations: annotating.annotations, viewport: annotating.viewport });
@@ -544,6 +557,7 @@ chrome.runtime.onMessage.addListener((raw, sender) => {
   if (msg.type === "pin-updated" || msg.type === "pin-removed" || msg.type === "pins-cleared") {
     const incoming = cleanAnnotations(msg.annotations) ?? [];
     annotating.annotations = mergePins(annotating.annotations, incoming);
+    agents.setAnnotateState(annotating.tabId, annotating.annotations.length);
     toSite({ type: "annotate-update", annotations: annotating.annotations, viewport: annotating.viewport });
   }
 });
@@ -624,6 +638,7 @@ chrome.tabs.onActivated.addListener((info) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   if (annotating && annotating.tabId === tabId) {
     annotating = null;
+    agents.setAnnotateState(null, 0);
     toSite({ type: "annotate-state", active: false });
   }
 });
@@ -632,6 +647,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (tab.windowId !== windowId) return;
   if (annotating && annotating.tabId === tabId && change.url && change.url !== annotating.url) {
     annotating = null;
+    agents.setAnnotateState(null, 0);
     toSite({ type: "annotate-state", active: false });
   }
   if (tab.active && (change.url || change.title || change.status === "complete")) void sendTab();
