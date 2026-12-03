@@ -1,0 +1,137 @@
+/**
+ * Making this copy of the app the one the system opens `dougbot://` (and the older `agenteschat://`) links with, where
+ * the package doesn't do it. A `.deb`, a Mac's Info.plist and the Windows installer register the schemes themselves
+ * (`electron-builder.yml` `protocols`); two copies don't:
+ *  - an AppImage, which installs nothing: its link handler is a launcher in the person's own applications folder,
+ *    pointing at the AppImage file itself (never at its temporary mount, which is gone when the app quits) and written
+ *    again when the file moves;
+ *  - a copy run from the source (`electron .`), which the system knows by `process.execPath` and the app's folder.
+ * A copy a `.deb` installed is left to the `.deb`'s own launcher: this one never takes the schemes from it.
+ */
+
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { api } from "./api";
+import { LEGACY_SCHEME, SCHEME } from "./deep-link";
+import { appRoot, homeDir, isLinux } from "./paths";
+
+/** The launcher's file name (in `~/.local/share/applications`). */
+export const ENTRY_NAME = "dougbot-appimage.desktop";
+/** The launcher the `.deb` installs: while it exists, it is the handler. */
+export const PACKAGE_ENTRY = "/usr/share/applications/dougbot.desktop";
+
+const SCHEMES = [SCHEME, LEGACY_SCHEME];
+
+/**
+ * One word of an `Exec=` line. Left bare when nothing in it needs quoting: `xdg-open`'s own fallback (a desktop it
+ * doesn't know) reads the program from the line's first word and can't run one that is quoted, which is what broke
+ * the older shell's links. Otherwise quoted as the desktop entry spec asks: `"`, `` ` ``, `$` and `\` escaped, `%` doubled.
+ */
+export function execWord(word: string): string {
+  if (/^[A-Za-z0-9_./+:@,=-]+$/.test(word)) return word;
+  const escaped = word
+    .replace(/\\/g, "\\\\\\\\")
+    .replace(/(["`$])/g, "\\$1")
+    .replace(/%/g, "%%");
+  return `"${escaped}"`;
+}
+
+/** The launcher's text: starts `command` with the link as its argument (`%U`). */
+export function entryText(command: readonly string[]): string {
+  const exec = `${command.map(execWord).join(" ")} %U`;
+  return [
+    "[Desktop Entry]",
+    "Type=Application",
+    "Name=DougBot",
+    "Comment=DougBot, where people and AI agents work together.",
+    `Exec=${exec}`,
+    "Icon=dougbot",
+    "Terminal=false",
+    "NoDisplay=true",
+    "StartupWMClass=DougBot",
+    "Categories=Network;Chat;",
+    `MimeType=${SCHEMES.map((s) => `x-scheme-handler/${s}`).join(";")};`,
+    "",
+  ].join("\n");
+}
+
+/** What starts this copy when a link opens it, or null where the package already says (or nothing here can). */
+export function launchCommand(
+  env: NodeJS.ProcessEnv,
+  defaultApp: boolean,
+  execPath: string,
+  root: string,
+): string[] | null {
+  if (env.APPIMAGE) return [env.APPIMAGE];
+  if (defaultApp) return [execPath, resolve(root)];
+  return null;
+}
+
+export interface Disk {
+  read(path: string): string | null;
+  write(path: string, text: string): void;
+  exists(path: string): boolean;
+}
+
+const realDisk: Disk = {
+  read: (path) => {
+    try {
+      return readFileSync(path, "utf8");
+    } catch {
+      return null;
+    }
+  },
+  write: (path, text) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text, { mode: 0o644 });
+  },
+  exists: existsSync,
+};
+
+/**
+ * Writes the launcher when it is missing or out of date. True when it changed (the system's tables need telling).
+ * Nothing is written while the `.deb`'s launcher is there.
+ */
+export function writeEntry(
+  command: readonly string[],
+  dataHome: string,
+  disk: Disk = realDisk,
+  packageEntry = PACKAGE_ENTRY,
+): boolean {
+  if (disk.exists(packageEntry)) return false;
+  const path = join(dataHome, "applications", ENTRY_NAME);
+  const text = entryText(command);
+  if (disk.read(path) === text) return false;
+  disk.write(path, text);
+  return true;
+}
+
+/** Tells the desktop about the launcher: the mime tables and the default for each scheme. Best effort, never in the way. */
+function announce(dataHome: string): void {
+  const run = (cmd: string, args: string[]) => {
+    try {
+      spawn(cmd, args, { stdio: "ignore", detached: true })
+        .on("error", () => {})
+        .unref();
+    } catch {
+      // The tool isn't there: the desktop reads the folder by itself at its next start.
+    }
+  };
+  run("update-desktop-database", [join(dataHome, "applications")]);
+  for (const scheme of SCHEMES) run("xdg-mime", ["default", ENTRY_NAME, `x-scheme-handler/${scheme}`]);
+}
+
+/** Once the app is ready. */
+export function registerLinkHandler(): void {
+  const { app } = api();
+  const command = launchCommand(process.env, process.defaultApp === true, process.execPath, appRoot());
+  if (!command) return;
+  if (isLinux()) {
+    const dataHome = process.env.XDG_DATA_HOME || join(homeDir(), ".local", "share");
+    if (writeEntry(command, dataHome)) announce(dataHome);
+    return;
+  }
+  // From the source on a Mac or Windows: the system is told the program and its folder.
+  for (const scheme of SCHEMES) app.setAsDefaultProtocolClient(scheme, command[0], command.slice(1));
+}

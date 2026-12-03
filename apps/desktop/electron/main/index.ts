@@ -20,6 +20,7 @@ import { beforeQuit, reopen, takeReopened } from "./lifecycle";
 import * as local from "./local-server";
 import { isLinux } from "./paths";
 import * as prepare from "./prepare";
+import { registerLinkHandler } from "./protocol-client";
 import { runners, setOwnServer } from "./runners";
 import * as servers from "./servers";
 import { installShell, prepareSession } from "./shell";
@@ -86,7 +87,7 @@ function wireApp(): void {
   // A link opened while the app runs (a Mac), or carried by a second launch (Windows, Linux).
   app.on("open-url", (event, url) => {
     event.preventDefault();
-    void deepLink.receive([url]);
+    void deepLink.receiveWhenReady([url]);
   });
   app.on("second-instance", (_event, argv) => {
     // `--compatibility-mode` over a running app: it reopens, drawing as the switch now says (graphics.ts).
@@ -94,7 +95,7 @@ function wireApp(): void {
       void reopen(app);
       return;
     }
-    if (deepLink.inArgs(argv)) void deepLink.receive(deepLink.urlsIn(argv));
+    if (deepLink.inArgs(argv)) void deepLink.receiveWhenReady(deepLink.urlsIn(argv));
     else void hooks.openMain(null);
   });
   // A tray app: closing the last window never quits it; "Quit" does.
@@ -114,11 +115,20 @@ void app
     if (site) session.defaultSession.preconnect({ url: site.origin, numSockets: 4 });
     prepareSession();
     // The main window and its cover come first; the servers' and the runners' work follows without waiting for them.
-    void Promise.resolve(hooks.ready(started)).catch((error: unknown) => {
-      process.stderr.write(`DougBot: opening the windows: ${error instanceof Error ? error.message : String(error)}\n`);
-    });
+    // A link that opened the app (its own arguments on Windows and Linux, `open-url` on a Mac) waits for the windows.
+    void Promise.resolve(hooks.ready(started))
+      .catch((error: unknown) => {
+        process.stderr.write(
+          `DougBot: opening the windows: ${error instanceof Error ? error.message : String(error)}\n`,
+        );
+      })
+      .then(() => deepLink.markReady(deepLink.urlsIn(process.argv)));
     setImmediate(() => void bootLate());
-    void deepLink.receive(deepLink.urlsIn(process.argv));
+    try {
+      registerLinkHandler();
+    } catch {
+      // The links still open the app where the package registered them.
+    }
   })
   .catch((error: unknown) => {
     process.stderr.write(

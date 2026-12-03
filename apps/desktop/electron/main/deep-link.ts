@@ -109,6 +109,33 @@ export function takeLink(): string | null {
   return link;
 }
 
+let appReady = false;
+const early: string[] = [];
+
+/**
+ * Links that arrive while the app starts (a Mac's `open-url` fires before it is ready when a link opened it, and a
+ * second launch can reach a copy still starting): held, and handled once the windows exist (`markReady`), the newest
+ * first. After that, handled at once.
+ */
+export function receiveWhenReady(urls: readonly string[]): Promise<void> {
+  if (appReady) return receive(urls);
+  early.push(...urls);
+  return Promise.resolve();
+}
+
+/** The windows exist: the links held so far (and `more`, the cold start's own arguments) are handled. */
+export async function markReady(more: readonly string[] = []): Promise<void> {
+  appReady = true;
+  const held = [...early.splice(0), ...more].reverse();
+  if (held.length > 0) await receive(held);
+}
+
+/** Back to starting (tests). */
+export function resetReady(): void {
+  appReady = false;
+  early.length = 0;
+}
+
 /** Links that arrived: the first of ours is handled. */
 export async function receive(urls: readonly string[]): Promise<void> {
   const parsed: URL[] = [];
