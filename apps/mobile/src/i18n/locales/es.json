@@ -50,6 +50,7 @@
       "unreachableTailscale": "No podemos llegar a {{host}}. Está en Tailscale: abre la app de Tailscale, conéctate e inténtalo de nuevo. ¿Ya estás conectado? La computadora del servidor puede estar dormida o con la app cerrada.",
       "certificate": "El certificado de {{host}} no es válido. Habla con quien administra el servidor.",
       "notAgentes": "{{host}} no es un servidor de agentes.chat. Revisa la dirección.",
+      "needsHttps": "{{host}} no tiene HTTPS, y la app del teléfono lo necesita. Vuelve a ejecutar el instalador en el servidor y elige Tailscale o un dominio.",
       "serverTooOld": "{{host}} necesita una actualización para funcionar con esta app.",
       "appTooOld": "Actualiza la app de DougBot para usar {{host}}.",
       "down": {
@@ -71,6 +72,7 @@
       "checking": "Verificando el servidor…",
       "notALink": "Este enlace no es de un servidor de agentes.chat.",
       "tokenFailed": "El código venció o ya se usó. Inicia sesión con tu correo o muestra un código nuevo en la computadora.",
+      "tokenFailedStill": "El código caducó o ya se usó. Tu sesión sigue abierta. Muestra un código nuevo en el ordenador.",
       "signInSlow": "Iniciar sesión está tardando más de lo normal. Inicia sesión con tu correo o muestra un código nuevo en la computadora."
     },
     "scan": {

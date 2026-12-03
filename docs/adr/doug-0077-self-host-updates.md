@@ -29,6 +29,9 @@ and `deploy/updater.test.ts` fails while the two differ.
 3. Migrates from a throwaway container while the running version still serves, as `deploy/deploy.sh` does.
 4. Announces the restart (SIGUSR2, docs/adr/doug-0005): agents stop at their next step, and it waits for `/api/health`
    to say `restart: ready`, at most the 30 minutes the server holds.
+   The signal is sent from inside the container (`docker exec … sh -c 'kill -USR2 1'`, which Docker's init passes on):
+   `docker kill --signal` would have dockerd treat the container as stopped by hand, and an update cut short would then
+   leave DougBot down after the next reboot.
 5. `docker compose up --remove-orphans --wait` of every service but itself (a service the new file renamed, as
    `agentes` became `dougbot`, leaves no old container holding its port); a new compose file then has a container of the same image
    recreate the updater a moment later, since it can't recreate itself.

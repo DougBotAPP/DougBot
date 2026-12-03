@@ -95,7 +95,9 @@ describe("message action bars", () => {
   test("an agent's bar is a person's: Reagir, Responder and '…', with 👍 👎 ✏️ in the '…'", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
-    const bar = screen().getByRole("toolbar", { name: "Ações da mensagem de Ada" });
+    // Ada's reply; her card under it has a bar of its own.
+    const reply = document.querySelector('article[data-message-id="m-2"]') as HTMLElement;
+    const bar = within(reply).getByRole("toolbar", { name: "Ações da mensagem de Ada" });
     // One way to react on the bar (the owner, 27 November 2026): the feedback that teaches the agent is in "…".
     expect(within(bar).queryByRole("button", { name: "Útil" })).toBeNull();
     expect(within(bar).queryByRole("button", { name: "Não ajudou" })).toBeNull();

@@ -1,3 +1,4 @@
+import { ComposioRelayUnreachableError } from "@dougbot/adapters";
 import {
   BudgetExceededError,
   ConflictError,
@@ -108,6 +109,8 @@ function domainError(error: unknown): [ContentfulStatusCode, string, string, Rec
       { ...(error.provider ? { provider: error.provider } : {}), ...(cause ? { cause } : {}) },
     ];
   }
+  // An app that connects through DougBot's relay, when the relay gives no answer. A 503, as above.
+  if (error instanceof ComposioRelayUnreachableError) return [503, "composio.relay_unreachable", error.message];
   if (error instanceof MissingCredentialError) {
     // `provider`: the one whose key is missing, when the message names it (the app says it in the person's words).
     const provider = runErrorDetail(error.message)?.errorParams?.provider;

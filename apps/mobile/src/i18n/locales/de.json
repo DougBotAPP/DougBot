@@ -50,6 +50,7 @@
       "unreachableTailscale": "Wir erreichen {{host}} nicht. Der Server läuft über Tailscale: Öffne die Tailscale-App, verbinde dich und versuch es noch einmal. Schon verbunden? Der Computer, auf dem er läuft, schläft vielleicht oder seine App ist geschlossen.",
       "certificate": "Das Zertifikat von {{host}} ist ungültig. Sprich mit der Person, die den Server betreibt.",
       "notAgentes": "{{host}} ist kein agentes.chat-Server. Prüf die Adresse.",
+      "needsHttps": "{{host}} hat kein HTTPS, und die Handy-App braucht es. Führe den Installer auf dem Server erneut aus und wähle Tailscale oder eine Domain.",
       "serverTooOld": "{{host}} braucht ein Update, um mit dieser App zu funktionieren.",
       "appTooOld": "Aktualisiere die agentes-App, um {{host}} zu nutzen.",
       "down": {
@@ -71,6 +72,7 @@
       "checking": "Server wird geprüft…",
       "notALink": "Dieser Link stammt nicht von einem agentes.chat-Server.",
       "tokenFailed": "Der Code ist abgelaufen oder wurde schon benutzt. Melde dich mit deiner E-Mail an oder lass dir auf dem Computer einen neuen Code anzeigen.",
+      "tokenFailedStill": "Der Code ist abgelaufen oder wurde schon benutzt. Du bleibst angemeldet. Zeig am Computer einen neuen Code an.",
       "signInSlow": "Die Anmeldung dauert länger als sonst. Melde dich mit deiner E-Mail an oder lass dir auf dem Computer einen neuen Code anzeigen."
     },
     "scan": {

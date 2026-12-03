@@ -33,9 +33,9 @@ removes the old one's container.
 1. **Docker:** checks Docker and Compose, and says how to install what's missing.
 2. **How people reach it:** Tailscale (private HTTPS on your tailnet, recommended), a public domain
    (Caddy with a Let's Encrypt certificate, on ports 80 and 443), or this machine only.
-3. **Tailscale:** shows the admin console steps, with their links (MagicDNS and HTTPS on, an auth
-   key), and checks the key you paste. An OAuth client secret works too, for installs with nobody at
-   the console.
+3. **Tailscale:** on a terminal, Enter shows a sign-in link and its QR code; an auth key or an OAuth
+   client secret works too, and is what installs with nobody at the console need. When MagicDNS or
+   HTTPS certificates are off in the tailnet, it says so with the link and waits.
 4. **`.env`:** writes it readable by you only, with every secret generated, and keeps what's
    already there.
 5. **Email** for invitations and password resets, optional: an SMTP server or a Resend-compatible
@@ -45,8 +45,8 @@ removes the old one's container.
    Linux without `BPF_FRAMEWORK`, such as Ubuntu, simple mode: every agent as one user, `agentes`, without
    sudo; a Mac, agents working as you with a browser, Claude Code and Codex, commands on unless you say no).
    Then **what the agents need there**: it checks for their browser (Google Chrome, or Chromium on ARM), the
-   packages for their screens, Claude Code and Codex, says what's there, and asks about each one missing
-   (yes by default; `--requirements all|none|<list>` answers for all).
+   packages for their screens, Claude Code and Codex, says what's there, and asks once whether to install
+   what's missing (yes by default; `--requirements all|none|<list>` answers for all).
 7. **Usage statistics:** whether to send anonymous usage statistics to DougBot (yes by
    default), written to `.env` as `TELEMETRY=on|off`.
 8. **Start:** downloads `docker-compose.yml` when the directory has none, runs `docker compose up -d`,
