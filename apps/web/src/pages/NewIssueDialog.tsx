@@ -158,7 +158,12 @@ export function NewIssueDialog({
   const limit = useTextLimit(FIELD_LIMITS.issueDescription);
   const shown = wide ? description : text;
   const tooLong = overLimit(shown, limit);
-  const ready = title.trim() !== "" && !tooLong && !files.uploading && !files.failed && !action.isPending;
+  const ready =
+    title.trim() !== "" &&
+    !tooLong &&
+    !files.uploading &&
+    !files.items.some((f) => f.status === "failed") &&
+    !action.isPending;
   const unsaved = useEdited(open, [
     title,
     text,
