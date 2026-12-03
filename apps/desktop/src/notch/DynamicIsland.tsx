@@ -777,7 +777,6 @@ export function DynamicIsland({
     clearHoverTimers();
     hoverOpenedStateRef.current = null;
     requestStateChange("compact", "escape");
-    queueMicrotask(() => toggleButtonRef.current?.focus());
   };
 
   return (

@@ -568,9 +568,19 @@ describe("the notch's island follows the screens even from a start with no notch
     FakeWindow.made = [];
     const screen = new EventEmitter();
     provideApi({ BrowserWindow: FakeWindow as never, screen: screen as never });
+    const panelCalls: string[] = [];
     notch.resetNotch();
     notch.provideNative({
-      findNotch: () => ({ screen: { x: 0, y: 0, width: 1512, height: 982 }, top: 0, width: 192, height: 32 }),
+      findNotch: () => ({ screen: { x: 0, y: 0, width: 1512, height: 982 }, top: 0, width: 185, height: 32 }),
+      preventPanelActivation: (handle) => {
+        if (Buffer.isBuffer(handle)) panelCalls.push("preventActivation");
+      },
+      hidePanelFromWindowSwitchers: (handle) => {
+        if (Buffer.isBuffer(handle)) panelCalls.push("hideFromSwitchers");
+      },
+      keepPanelThroughAppHide: (handle) => {
+        if (Buffer.isBuffer(handle)) panelCalls.push("keepThroughHide");
+      },
     });
     try {
       await notch.setEnabled(true);
@@ -578,6 +588,7 @@ describe("the notch's island follows the screens even from a start with no notch
       expect(win).toBeDefined();
       if (!win) throw new Error("expected notch panel");
 
+      expect(panelCalls).toEqual(["preventActivation", "hideFromSwitchers", "keepThroughHide"]);
       expect(win.options.type).toBe("panel");
       expect(win.options.focusable).toBe(false);
       expect(win.options.backgroundColor).toBe("#00000000");
@@ -594,21 +605,28 @@ describe("the notch's island follows the screens even from a start with no notch
       expect(win.showInactiveCalls).toBe(1);
 
       // Hover interaction expands bounds and turns click-through off without stealing keyboard focus.
-      await notch.setInteractive(true, false);
+      await notch.setInteractive(true, false, false);
       expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
       expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: false, options: { forward: true } });
       expect(win.focusable).toBe(false);
       expect(win.focusCalls).toBe(0);
       expect(FakeWindow.focused).toBe(prevWin);
 
+      // Moving the cursor off an expanded panel re-enables click-through WITHOUT clipping height after settle.
+      await notch.setInteractive(false, false, true);
+      expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: true, options: { forward: true } });
+      expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
+      await sleep(notch.COLLAPSE_SETTLE_MS + 60);
+      expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
+
       // Clicking a reply input requests keyboard focus and remembers the previous window.
-      await notch.setInteractive(true, true);
+      await notch.setInteractive(true, true, true);
       expect(win.focusable).toBe(true);
       expect(win.focusCalls).toBe(1);
       expect(FakeWindow.focused).toBe(win);
 
-      // Exiting interaction re-enables click-through, returns focus, and keeps expanded height until settle expires.
-      await notch.setInteractive(false, false);
+      // Collapsing to compact re-enables click-through, returns focus, and keeps expanded height until settle expires.
+      await notch.setInteractive(false, false, false);
       expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: true, options: { forward: true } });
       expect(win.focusable).toBe(false);
       expect(prevWin.focusCalls).toBe(1);
@@ -620,9 +638,9 @@ describe("the notch's island follows the screens even from a start with no notch
 
       // With a non-Electron app active prior to typing (`focused = null`), exiting blurs cleanly instead of trapping focus.
       FakeWindow.focused = null;
-      await notch.setInteractive(true, true);
+      await notch.setInteractive(true, true, true);
       expect(FakeWindow.getFocusedWindow()).toBe(win);
-      await notch.setInteractive(false, false);
+      await notch.setInteractive(false, false, false);
       expect(win.blurCalls).toBe(1);
       expect(FakeWindow.getFocusedWindow()).toBeNull();
       await sleep(notch.COLLAPSE_SETTLE_MS + 60);

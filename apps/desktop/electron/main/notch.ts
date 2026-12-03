@@ -44,6 +44,7 @@ let stopWatching: (() => void) | null = null;
 let wanted = false;
 let cachedNotch: Notch | null | undefined;
 let interactive = false;
+let expanded = false;
 let collapseTimer: ReturnType<typeof setTimeout> | null = null;
 let keyboardReturn: BrowserWindow | null = null;
 
@@ -68,7 +69,13 @@ function cancelCollapse(): void {
   collapseTimer = null;
 }
 
-type Native = Pick<typeof import("./mac-native"), "findNotch">;
+type Native = Pick<typeof import("./mac-native"), "findNotch"> &
+  Partial<
+    Pick<
+      typeof import("./mac-native"),
+      "preventPanelActivation" | "hidePanelFromWindowSwitchers" | "keepPanelThroughAppHide"
+    >
+  >;
 let native: Native | null = null;
 
 /** For tests: stands in for the AppKit calls (`mac-native.ts`); null puts them back. */
@@ -118,7 +125,7 @@ function watchScreens(): void {
             .then((next) => {
               if (existing.isDestroyed() || window() !== existing) return;
               if (next) {
-                existing.setBounds(boundsFor(next, interactive || collapseTimer !== null), false);
+                existing.setBounds(boundsFor(next, interactive || expanded || collapseTimer !== null), false);
                 if (!existing.isVisible()) existing.showInactive();
               } else if (existing.isVisible()) {
                 existing.hide();
@@ -150,6 +157,7 @@ export async function setEnabled(on: boolean): Promise<void> {
   if (!on) {
     cancelCollapse();
     interactive = false;
+    expanded = false;
     keyboardReturn = null;
     window()?.destroy();
     stopWatching?.();
@@ -215,11 +223,11 @@ async function makeWindow(): Promise<void> {
     made.showInactive();
   });
   made.on("blur", () => {
-    void setInteractive(false, false).catch(() => {});
+    void setInteractive(false, false, false).catch(() => {});
   });
   made.on("move", () => {
     if (win !== made || made.isDestroyed() || !cachedNotch) return;
-    const want = boundsFor(cachedNotch, interactive || collapseTimer !== null);
+    const want = boundsFor(cachedNotch, interactive || expanded || collapseTimer !== null);
     const cur = made.getBounds?.();
     if (cur && cur.x === want.x && cur.y === want.y) return;
     made.setBounds(want, false);
@@ -227,11 +235,19 @@ async function makeWindow(): Promise<void> {
   made.on("closed", () => {
     cancelCollapse();
     interactive = false;
+    expanded = false;
     keyboardReturn = null;
     unregisterPage(LABEL, contents);
     if (win === made) win = null;
   });
   // Above the menu bar and full-screen apps as a non-activating panel, out of Mission Control and Switcher.
+  const kit = await appKit();
+  const handle = made.getNativeWindowHandle?.();
+  if (handle) {
+    kit.preventPanelActivation?.(handle);
+    kit.hidePanelFromWindowSwitchers?.(handle);
+    kit.keepPanelThroughAppHide?.(handle);
+  }
   made.setAlwaysOnTop(true, "status");
   made.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   made.setHiddenInMissionControl(true);
@@ -245,15 +261,18 @@ async function makeWindow(): Promise<void> {
 
 /**
  * Switches click-through and keyboard focus on the notch panel as the pointer enters/leaves or a reply field is clicked.
- * When leaving, keeps expanded bounds for `COLLAPSE_SETTLE_MS` while the spring animation finishes so nothing is clipped.
+ * Keeps expanded bounds whenever the pointer/keyboard is inside OR the panel itself is `isExpanded`, and keeps them for
+ * `COLLAPSE_SETTLE_MS` when returning to compact while the spring animation finishes so nothing is clipped.
  */
-export async function setInteractive(on: boolean, keyboard = false): Promise<void> {
+export async function setInteractive(on: boolean, keyboard = false, isExpanded = false): Promise<void> {
   const found = window();
   if (!found || !isMac()) return;
   const notch = await readNotch();
   interactive = on;
+  expanded = isExpanded;
   cancelCollapse();
-  if (on && notch) {
+  const needsTall = interactive || expanded;
+  if (needsTall && notch) {
     found.setBounds(boundsFor(notch, true), false);
     if (!found.isVisible()) found.showInactive();
   }
@@ -268,10 +287,10 @@ export async function setInteractive(on: boolean, keyboard = false): Promise<voi
   const wasFocused = found.isFocused?.() === true;
   found.setFocusable?.(wantsKeyboard);
   if (wantsKeyboard && !wasFocused) found.focus?.();
-  if (!on && notch) {
+  if (!needsTall && notch) {
     collapseTimer = setTimeout(() => {
       collapseTimer = null;
-      if (interactive || found.isDestroyed() || !cachedNotch) return;
+      if (interactive || expanded || found.isDestroyed() || !cachedNotch) return;
       found.setBounds(boundsFor(cachedNotch, false), false);
     }, COLLAPSE_SETTLE_MS);
     collapseTimer.unref?.();
@@ -332,13 +351,16 @@ export function registerCommands(): void {
   register("notch_info", () => info());
   register("notch_place", (args) => place(Number(args.width), Number(args.height)));
   register("notch_haptic", () => haptic());
-  register("notch_interactive", (args) => setInteractive(args.interactive === true, args.keyboard === true));
+  register("notch_interactive", (args) =>
+    setInteractive(args.interactive === true, args.keyboard === true, args.expanded === true),
+  );
 }
 
 /** For tests. */
 export function resetNotch(): void {
   cancelCollapse();
   interactive = false;
+  expanded = false;
   keyboardReturn = null;
   stopWatching?.();
   stopWatching = null;

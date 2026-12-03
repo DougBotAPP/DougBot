@@ -206,8 +206,8 @@ export interface Host {
   notchPlace(width: number, height: number): Promise<NotchInfo | null>;
   /** A light tap of the trackpad under the finger (a Force Touch trackpad), as the island opens or a button acts. */
   notchHaptic(): Promise<void>;
-  /** Switches click-through and optional keyboard focus on the non-activating notch panel (`notch_interactive`). */
-  notchInteractive(interactive: boolean, keyboard?: boolean): Promise<void>;
+  /** Switches click-through, optional keyboard focus, and expanded panel height (`notch_interactive`). */
+  notchInteractive(interactive: boolean, keyboard?: boolean, expanded?: boolean): Promise<void>;
   /** Brings DougBot forward (or opens welcome on first run) when the folded idle notch is clicked (`notch_open_app`). */
   notchOpenApp(): Promise<void>;
   /** The island's news about the person's workspaces (the notch window only). */

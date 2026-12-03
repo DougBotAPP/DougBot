@@ -12,7 +12,7 @@
  */
 import "../notch/dynamic-island.css";
 import type { ControlAgent } from "@dougbot/adapters/runner-control";
-import { Button, Icon } from "@dougbot/ui";
+import { Button, DougLogoImage, Icon } from "@dougbot/ui";
 import {
   type FormEvent,
   type MouseEvent as ReactMouseEvent,
@@ -24,6 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../app";
 import { saidText } from "../control/activity";
@@ -170,6 +171,8 @@ export function Notch() {
   viewStateRef.current = viewState;
   const heldRef = useRef(held);
   heldRef.current = held;
+  const activeMessageRef = useRef<IslandMessage | null>(message);
+  activeMessageRef.current = message;
   const peekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Refresh notch geometry on mount, macOS screen parameter changes, and visibility changes instead of polling.
@@ -199,10 +202,19 @@ export function Notch() {
     void host.notchHaptic().catch(() => {});
   }, [host]);
 
-  const syncInteractive = useCallback(() => {
-    const interactive = pointerInsideRef.current || focusInsideRef.current;
-    return host.notchInteractive(interactive, interactive && keyboardInsideRef.current).catch(() => {});
-  }, [host]);
+  const syncInteractive = useCallback(
+    (expandedOverride?: boolean) => {
+      const expandedNow = expandedOverride ?? viewStateRef.current === "expanded";
+      const interactive = pointerInsideRef.current || keyboardInsideRef.current;
+      return host.notchInteractive(interactive, interactive && keyboardInsideRef.current, expandedNow).catch(() => {});
+    },
+    [host],
+  );
+
+  // Keep native BrowserWindow expanded height in sync with layout state even when pointer leaves an open panel.
+  useEffect(() => {
+    void syncInteractive(viewState === "expanded");
+  }, [syncInteractive, viewState]);
 
   const applyQueuedMessage = useCallback(() => {
     const queued = queuedMessageRef.current;
@@ -211,11 +223,14 @@ export function Notch() {
     setMessage(queued);
   }, []);
 
-  // Incoming notification message: queue if the person is actively interacting with an open panel or typing.
+  // Incoming notification message: only queue while the person is typing or inspecting an open critical request/held reply.
   useEffect(
     () =>
       host.onIslandMessage((incoming) => {
-        if (viewStateRef.current === "expanded" || heldRef.current || focusInsideRef.current) {
+        const locking =
+          viewStateRef.current === "expanded" &&
+          (heldRef.current || keyboardInsideRef.current || isCriticalMessage(activeMessageRef.current));
+        if (locking) {
           queuedMessageRef.current = incoming;
           return;
         }
@@ -236,10 +251,14 @@ export function Notch() {
       if (readId !== activeMessageId) return;
       setMessage(null);
       setHeld(false);
+      focusInsideRef.current = false;
       keyboardInsideRef.current = false;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       setViewState("compact");
+      void syncInteractive(false);
+      applyQueuedMessage();
     });
-  }, [host, activeMessageId]);
+  }, [activeMessageId, applyQueuedMessage, host, syncInteractive]);
 
   const dropMessage = useCallback(() => {
     setMessage(null);
@@ -248,21 +267,24 @@ export function Notch() {
     keyboardInsideRef.current = false;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setViewState("compact");
-    void syncInteractive();
+    void syncInteractive(false);
     applyQueuedMessage();
   }, [applyQueuedMessage, syncInteractive]);
 
-  // Auto-collapse expanded message panels after 12s when pointer is away and user isn't typing/holding.
+  // Auto-collapse any expanded panel after 12s when pointer is away and user isn't typing/holding.
   useEffect(() => {
-    if (viewState !== "expanded" || !message || held || hovered) return;
+    if (viewState !== "expanded" || held || hovered) return;
     const timer = setTimeout(() => {
+      if (keyboardInsideRef.current && isTextField(document.activeElement)) return;
+      focusInsideRef.current = false;
       keyboardInsideRef.current = false;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       setViewState("compact");
-      void syncInteractive();
+      void syncInteractive(false);
       applyQueuedMessage();
     }, MESSAGE_MS);
     return () => clearTimeout(timer);
-  }, [applyQueuedMessage, held, hovered, message, syncInteractive, viewState]);
+  }, [applyQueuedMessage, held, hovered, syncInteractive, viewState]);
 
   // Track finished runs to display the 5s "Done" peek when all work completes.
   const workKeys = state.work.map((w) => w.key).join("|");
@@ -297,9 +319,11 @@ export function Notch() {
   // Collapse stale expanded panel if idle arrives without an active message or done state.
   useEffect(() => {
     if (viewState === "expanded" && targetPresentation.mode === "idle") {
+      focusInsideRef.current = false;
       keyboardInsideRef.current = false;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       setViewState("compact");
-      void syncInteractive();
+      void syncInteractive(false);
     }
   }, [syncInteractive, targetPresentation.mode, viewState]);
 
@@ -319,7 +343,7 @@ export function Notch() {
       setHeld(false);
       setHovered(false);
       setViewState("compact");
-      void host.notchInteractive(false, false).catch(() => {});
+      void host.notchInteractive(false, false, false).catch(() => {});
       applyQueuedMessage();
     };
     window.addEventListener("blur", close);
@@ -328,8 +352,13 @@ export function Notch() {
 
   // Synchronized mode-swap animation controller (`apps/desktop/src/notch/mode-motion.ts`).
   const transitionRootRef = useRef<HTMLDivElement>(null);
+  const [compactLayoutPresentation, setCompactLayoutPresentation] = useState<Presentation>(targetPresentation);
+  const compactLayoutPresentationRef = useRef(compactLayoutPresentation);
+  compactLayoutPresentationRef.current = compactLayoutPresentation;
   const [outgoingPresentation, setOutgoingPresentation] = useState<Presentation | undefined>(undefined);
   const [modeTransitioning, setModeTransitioning] = useState(false);
+  const modeTransitioningRef = useRef(false);
+  modeTransitioningRef.current = modeTransitioning;
   const lastModeRef = useRef<PresentationMode>(targetPresentation.mode);
   const lastSnapshotRef = useRef<Presentation>(targetPresentation);
   const modeVersionRef = useRef(0);
@@ -342,15 +371,78 @@ export function Notch() {
     for (const animation of modeAnimationsRef.current) animation.cancel();
     modeAnimationsRef.current = [];
     clearPrimedModeLayerPositions(transitionRootRef.current ?? undefined);
+    modeTransitioningRef.current = false;
   }, []);
 
   useEffect(() => cancelModeTransition, [cancelModeTransition]);
+
+  const startTransition = useCallback(
+    (
+      version: number,
+      capturedLayers: Map<string, CapturedModeLayerState>,
+      sourceAnchors: Map<IslandModeSwapSlot, ModeSwapPoint>,
+      sourceSize: ModeSwapSize | undefined,
+      primedOffsets: ReadonlyMap<HTMLElement, ModeSwapPoint>,
+    ) => {
+      if (version !== modeVersionRef.current) return;
+      const transitionRoot = transitionRootRef.current ?? undefined;
+      const animations = animateModeLayers(
+        transitionRoot,
+        capturedLayers,
+        sourceAnchors,
+        sourceSize,
+        primedOffsets,
+        prefersReducedMotion(),
+      );
+      clearPrimedModeLayerPositions(transitionRoot);
+      modeAnimationsRef.current = animations;
+      void waitForAnimations(animations).then(() => {
+        if (version !== modeVersionRef.current) return;
+        const completedAnimations = modeAnimationsRef.current;
+        modeAnimationsRef.current = [];
+        if (transitionRootRef.current) {
+          for (const el of transitionRootRef.current.querySelectorAll<HTMLElement>(
+            ".dynamic-island-mode-layer, [data-island-motion-content]",
+          )) {
+            el.style.removeProperty("opacity");
+            el.style.removeProperty("filter");
+            el.style.removeProperty("transform");
+          }
+        }
+        modeTransitioningRef.current = false;
+        setOutgoingPresentation(undefined);
+        setModeTransitioning(false);
+        queueMicrotask(() => {
+          for (const animation of completedAnimations) animation.cancel();
+        });
+      });
+    },
+    [],
+  );
+
+  // Sync compact layout width when idle/untransitioning within the same mode.
+  useEffect(() => {
+    if (
+      viewState === "compact" &&
+      !modeTransitioning &&
+      !sameCompactLayout(compactLayoutPresentation, targetPresentation)
+    ) {
+      setCompactLayoutPresentation(targetPresentation);
+    }
+  }, [compactLayoutPresentation, modeTransitioning, targetPresentation, viewState]);
 
   useLayoutEffect(() => {
     const previousMode = lastModeRef.current;
     const nextMode = targetPresentation.mode;
     if (nextMode === previousMode) {
       lastSnapshotRef.current = targetPresentation;
+      if (
+        !modeTransitioningRef.current &&
+        viewStateRef.current === "compact" &&
+        !sameCompactLayout(compactLayoutPresentationRef.current, targetPresentation)
+      ) {
+        setCompactLayoutPresentation(targetPresentation);
+      }
       return;
     }
 
@@ -367,41 +459,16 @@ export function Notch() {
     const previousSnapshot = lastSnapshotRef.current;
     lastModeRef.current = nextMode;
     lastSnapshotRef.current = targetPresentation;
+    modeTransitioningRef.current = true;
     setOutgoingPresentation(previousSnapshot);
     setModeTransitioning(true);
 
-    const startTransition = (primedOffsets: ReadonlyMap<HTMLElement, ModeSwapPoint>) => {
-      if (version !== modeVersionRef.current) return;
-      const transitionRoot = transitionRootRef.current ?? undefined;
-      const animations = animateModeLayers(
-        transitionRoot,
-        capturedLayers,
-        sourceAnchors,
-        sourceSize,
-        primedOffsets,
-        prefersReducedMotion(),
-      );
-      modeAnimationsRef.current = animations;
-      void waitForAnimations(animations).then(() => {
-        if (version !== modeVersionRef.current) return;
-        modeAnimationsRef.current = [];
-        clearPrimedModeLayerPositions(transitionRootRef.current ?? undefined);
-        if (transitionRootRef.current) {
-          for (const el of transitionRootRef.current.querySelectorAll<HTMLElement>(
-            ".dynamic-island-mode-layer, [data-island-motion-content]",
-          )) {
-            el.style.removeProperty("opacity");
-            el.style.removeProperty("filter");
-            el.style.removeProperty("transform");
-          }
-        }
-        setOutgoingPresentation(undefined);
-        setModeTransitioning(false);
-      });
-    };
-
     modeFrameRef.current = requestAnimationFrame(() => {
       modeFrameRef.current = undefined;
+      if (version !== modeVersionRef.current) return;
+      flushSync(() => {
+        setCompactLayoutPresentation(targetPresentation);
+      });
       if (version !== modeVersionRef.current) return;
       if (viewStateRef.current === "compact") {
         const primedOffsets = primeCompactModeLayerPositions(
@@ -411,13 +478,13 @@ export function Notch() {
         );
         modeFrameRef.current = requestAnimationFrame(() => {
           modeFrameRef.current = undefined;
-          startTransition(primedOffsets);
+          startTransition(version, capturedLayers, sourceAnchors, sourceSize, primedOffsets);
         });
         return;
       }
-      startTransition(new Map());
+      startTransition(version, capturedLayers, sourceAnchors, sourceSize, new Map());
     });
-  }, [cancelModeTransition, targetPresentation]);
+  }, [cancelModeTransition, startTransition, targetPresentation]);
 
   // Pointer/focus/keyboard handlers for the non-activating NSPanel bounds.
   const handleMouseOver = (event: ReactMouseEvent<HTMLFieldSetElement>) => {
@@ -434,13 +501,22 @@ export function Notch() {
     void syncInteractive();
   };
 
-  const handleFocus = () => {
+  const handleFocus = (event: React.FocusEvent<HTMLFieldSetElement>) => {
+    if (!isTextField(event.target)) return;
     focusInsideRef.current = true;
+    keyboardInsideRef.current = true;
     void syncInteractive();
   };
 
-  const handleBlur = (event: ReactMouseEvent<HTMLFieldSetElement> | React.FocusEvent<HTMLFieldSetElement>) => {
-    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+  const handleBlur = (event: React.FocusEvent<HTMLFieldSetElement>) => {
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) {
+      if (!isTextField(event.relatedTarget)) {
+        focusInsideRef.current = false;
+        keyboardInsideRef.current = false;
+        void syncInteractive();
+      }
+      return;
+    }
     focusInsideRef.current = false;
     keyboardInsideRef.current = false;
     if (viewStateRef.current === "compact" && !pointerInsideRef.current) applyQueuedMessage();
@@ -449,7 +525,7 @@ export function Notch() {
 
   const handlePointerDown = async (event: ReactPointerEvent<HTMLFieldSetElement>) => {
     const field = event.target;
-    if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
+    if (!isTextField(field)) return;
     if (!keyboardInsideRef.current) {
       keyboardInsideRef.current = true;
       await syncInteractive();
@@ -472,23 +548,23 @@ export function Notch() {
       if (reason === "pointer" || reason === "keyboard" || reason === "escape") haptic();
       setViewState(next);
       if (next === "compact") {
-        const releaseFocus = reason === "escape" || keyboardInsideRef.current;
-        if (releaseFocus) {
-          focusInsideRef.current = false;
-          keyboardInsideRef.current = false;
-          if (reason === "escape") {
-            queueMicrotask(() => {
-              if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-              void syncInteractive();
-            });
-          } else {
+        focusInsideRef.current = false;
+        keyboardInsideRef.current = false;
+        const shouldBlur = reason !== "keyboard" && document.activeElement instanceof HTMLElement;
+        if (reason === "escape") {
+          queueMicrotask(() => {
             if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-            void syncInteractive();
-          }
+            void syncInteractive(false);
+          });
+        } else {
+          if (shouldBlur) (document.activeElement as HTMLElement).blur();
+          void syncInteractive(false);
         }
-        if (!pointerInsideRef.current && (!focusInsideRef.current || releaseFocus)) {
+        if (!pointerInsideRef.current) {
           applyQueuedMessage();
         }
+      } else {
+        void syncInteractive(true);
       }
     },
     [applyQueuedMessage, haptic, host, syncInteractive, targetPresentation.mode],
@@ -501,7 +577,7 @@ export function Notch() {
     keyboardInsideRef.current = false;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setViewState("compact");
-    void host.notchInteractive(false, false).catch(() => {});
+    void host.notchInteractive(false, false, false).catch(() => {});
     void host.showWindow("popover").catch(() => {});
   }, [haptic, host]);
 
@@ -511,25 +587,25 @@ export function Notch() {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setViewState("compact");
     if (!pointerInsideRef.current) {
-      void host.notchInteractive(false, false).catch(() => {});
+      void host.notchInteractive(false, false, false).catch(() => {});
       applyQueuedMessage();
     } else {
-      void syncInteractive();
+      void syncInteractive(false);
     }
   }, [applyQueuedMessage, host, syncInteractive]);
 
   const nw = info?.width ?? 0;
   const nh = info?.height ?? 0;
   const idleFoldedIntoNotch = Boolean(
-    info && targetPresentation.mode === "idle" && !hovered && viewState === "compact",
+    info && compactLayoutPresentation.mode === "idle" && !hovered && viewState === "compact",
   );
   const compactWidth =
     info === null
       ? undefined
       : idleFoldedIntoNotch
         ? nw
-        : targetPresentation.status
-          ? statusWidth(nw, targetPresentation.status)
+        : compactLayoutPresentation.status
+          ? statusWidth(nw, compactLayoutPresentation.status)
           : nw + DYNAMIC_ISLAND_COMPACT_EAR_TRACK_WIDTH * 2;
 
   const sharedMotion = computeSharedMotion(targetPresentation, compactWidth, nh);
@@ -560,7 +636,7 @@ export function Notch() {
     .join(" ");
 
   return (
-    <main className="dynamic-island-surface" aria-label={t("desktop.notch.label")}>
+    <main className="dynamic-island-surface" data-theme="dark" aria-label={t("desktop.notch.label")}>
       {info && (
         <fieldset
           className="dynamic-island-surface-anchor"
@@ -588,7 +664,6 @@ export function Notch() {
               notchSize={info}
               usingComputer={targetPresentation.usingComputer}
               extendedHoverArea
-              suppressInitialHover
               onStateChange={handleStateChange}
               compactWidth={compactWidth}
               compactHeight={nh}
@@ -708,9 +783,7 @@ function CompactLeading({ presentation, homes }: { presentation: Presentation; h
   if (presentation.mode === "idle") {
     return (
       <span className="dynamic-island-surface-leading-anchor" data-island-spatial-anchor="center">
-        <span className="dynamic-island-surface-logo">
-          <BrandFace size="xs" />
-        </span>
+        <DougLogoImage size={20} className="dynamic-island-surface-logo" />
       </span>
     );
   }
@@ -1269,6 +1342,7 @@ function MessagePanel({
   const { t } = useTranslation();
   const host = useHost();
   const [text, setText] = useState("");
+  const [inputFocused, setInputFocused] = useState(false);
   const [sending, setSending] = useState<"idle" | "sending" | "sent" | "failed">("idle");
   const [deciding, setDeciding] = useState<
     "idle" | "approving" | "refusing" | "approved" | "refused" | "skipped" | "failed"
@@ -1289,7 +1363,10 @@ function MessagePanel({
   const decidable = message.mode === "approval" && message.approval?.routine === true;
   const busy = deciding === "approving" || deciding === "refusing";
 
-  useEffect(() => onHold(text.trim().length > 0 || sending === "sending" || busy), [text, sending, busy, onHold]);
+  useEffect(
+    () => onHold(inputFocused || text.trim().length > 0 || sending === "sending" || busy),
+    [inputFocused, text, sending, busy, onHold],
+  );
 
   const decide = (approve: boolean) => {
     const id = message.approval?.id;
@@ -1344,33 +1421,6 @@ function MessagePanel({
         trailing={when ? <time dateTime={message.at}>{when}</time> : undefined}
       />
 
-      {decidable && deciding !== "approved" && deciding !== "refused" && deciding !== "skipped" && (
-        <div className="dynamic-island-surface-actions" data-island-motion-content="">
-          <Button size="sm" disabled={busy} loading={deciding === "refusing"} onClick={() => decide(false)}>
-            {t("desktop.notch.refuse")}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            icon="check"
-            disabled={busy}
-            loading={deciding === "approving"}
-            onClick={() => decide(true)}
-          >
-            {t("desktop.notch.approve")}
-          </Button>
-        </div>
-      )}
-      {(deciding === "approved" || deciding === "refused") && (
-        <p className="dynamic-island-surface-note dynamic-island-surface-note--ok">
-          {t(deciding === "approved" ? "desktop.notch.approved" : "desktop.notch.refused")}
-        </p>
-      )}
-      {deciding === "skipped" && <p className="dynamic-island-surface-note">{t("desktop.notch.seeInChat")}</p>}
-      {deciding === "failed" && (
-        <p className="dynamic-island-surface-action-error">{t("desktop.notch.decideFailed")}</p>
-      )}
-
       {canReply && (
         <form className="dynamic-island-reply" onSubmit={send} data-island-motion-content="">
           <input
@@ -1380,6 +1430,8 @@ function MessagePanel({
             placeholder={t("desktop.notch.replyTo", { agent: agent.name })}
             aria-label={t("desktop.notch.replyTo", { agent: agent.name })}
             disabled={sending === "sending" || sending === "sent"}
+            onFocus={() => setInputFocused(true)}
+            onBlur={() => setInputFocused(false)}
             onChange={(e) => {
               setText(e.target.value);
               if (sending === "failed") setSending("idle");
@@ -1403,26 +1455,95 @@ function MessagePanel({
         <p className="dynamic-island-surface-note dynamic-island-surface-note--ok">{t("desktop.notch.sent")}</p>
       )}
 
-      <footer className="dynamic-island-message-first-footer" data-island-motion-content="">
-        <span className="dynamic-island-message-first-unread">
-          {message.unread > 0 ? t("desktop.notch.unread", { count: message.unread }) : null}
-        </span>
-        <span className="dynamic-island-message-first-actions">
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              onAct();
-              onDone();
-            }}
-          >
-            {t("desktop.notch.dismiss")}
-          </Button>
-          <Button size="sm" icon="message" onClick={open}>
-            {t("desktop.notch.openChat")}
-          </Button>
-        </span>
-      </footer>
+      {message.mode === "message" ? (
+        <footer className="dynamic-island-message-first-footer" data-island-motion-content="">
+          <span className="dynamic-island-message-first-unread">
+            {message.unread > 0 ? t("desktop.notch.unread", { count: message.unread }) : null}
+          </span>
+          <span className="dynamic-island-message-first-actions">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                onAct();
+                onDone();
+              }}
+            >
+              {t("desktop.notch.dismiss")}
+            </Button>
+            <Button size="sm" icon="message" onClick={open}>
+              {t("desktop.notch.openChat")}
+            </Button>
+          </span>
+        </footer>
+      ) : (
+        <div className="dynamic-island-surface-actions" data-island-motion-content="">
+          {deciding === "failed" ? (
+            <p className="dynamic-island-surface-action-error">{t("desktop.notch.decideFailed")}</p>
+          ) : deciding === "approved" || deciding === "refused" ? (
+            <p className="dynamic-island-surface-actions-meta dynamic-island-surface-note dynamic-island-surface-note--ok">
+              {t(deciding === "approved" ? "desktop.notch.approved" : "desktop.notch.refused")}
+            </p>
+          ) : deciding === "skipped" ? (
+            <p className="dynamic-island-surface-actions-meta dynamic-island-surface-note">
+              {t("desktop.notch.seeInChat")}
+            </p>
+          ) : (
+            message.unread > 1 && (
+              <small className="dynamic-island-surface-actions-meta">
+                {t("desktop.notch.unread", { count: message.unread })}
+              </small>
+            )
+          )}
+          {decidable && deciding !== "approved" && deciding !== "refused" && deciding !== "skipped" ? (
+            <>
+              <Button size="sm" variant="ghost" onClick={open}>
+                {t("desktop.notch.openChat")}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                loading={deciding === "refusing"}
+                onClick={() => decide(false)}
+              >
+                {t("desktop.notch.refuse")}
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                icon="check"
+                disabled={busy}
+                loading={deciding === "approving"}
+                onClick={() => decide(true)}
+              >
+                {t("desktop.notch.approve")}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  onAct();
+                  onDone();
+                }}
+              >
+                {t("desktop.notch.dismiss")}
+              </Button>
+              <Button
+                size="sm"
+                variant={message.mode === "failed" ? undefined : "primary"}
+                icon="message"
+                onClick={open}
+              >
+                {t("desktop.notch.openChat")}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
     </article>
   );
 }
@@ -1573,6 +1694,22 @@ function computeSharedMotion(
       scale: STATUS_SHARED_TRAILING.scale,
     },
   };
+}
+
+function isCriticalMessage(message: IslandMessage | null): boolean {
+  return message !== null && (message.mode === "approval" || message.mode === "question" || message.mode === "failed");
+}
+
+function sameCompactLayout(a: Presentation, b: Presentation): boolean {
+  if (a.mode !== b.mode) return false;
+  if (a.status === b.status) return true;
+  if (!a.status || !b.status) return false;
+  return (
+    a.status.badge === b.status.badge &&
+    a.status.name === b.status.name &&
+    a.status.label === b.status.label &&
+    a.status.faces.length === b.status.faces.length
+  );
 }
 
 function splitAgentTitle(template: string): { before: string; after: string } {

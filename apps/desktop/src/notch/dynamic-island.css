@@ -4,12 +4,16 @@
  */
 
 html:has(body[data-window="notch"]),
+html[data-theme]:has(body[data-window="notch"]),
+[data-theme] body[data-window="notch"],
 body[data-window="notch"],
 body[data-window="notch"] #root {
   width: 100%;
   height: 100%;
   overflow: hidden;
   background: transparent;
+  background-color: transparent;
+  background-image: none;
 }
 
 .dynamic-island-surface {
@@ -614,6 +618,7 @@ body[data-window="notch"] #root {
 }
 
 .dynamic-island-surface-logo {
+  display: block;
   width: 20px;
   height: 20px;
   flex: 0 0 auto;
@@ -645,6 +650,10 @@ body[data-window="notch"] #root {
 
 .dynamic-island-idle-in-notch .dynamic-island-ear {
   visibility: hidden;
+}
+
+.dynamic-island-idle-in-notch .dynamic-island-silhouette-body {
+  box-shadow: none;
 }
 
 .dynamic-island-idle .dynamic-island-trailing-content {
@@ -809,8 +818,15 @@ body[data-window="notch"] #root {
     transform 450ms var(--dynamic-island-shared-ease);
 }
 
-.dynamic-island-surface-avatar-stack-item > *,
-.dynamic-island-surface-leading-anchor .ac-av {
+.dynamic-island-surface .ac-avatar {
+  animation: none;
+}
+
+.dynamic-island-surface-avatar-stack-item,
+.dynamic-island-surface-avatar-stack-item > .ac-avatar,
+.dynamic-island-surface-leading-anchor > .ac-avatar {
+  width: 20px;
+  height: 20px;
   border-radius: var(--dougbot-radius-pill);
   box-shadow: 0 0 0 1px var(--dougbot-bg-notch);
 }
@@ -861,6 +877,9 @@ body[data-window="notch"] #root {
 }
 
 .dynamic-island-surface-status-badge-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: var(--dougbot-icon-xs);
   height: var(--dougbot-icon-xs);
   flex: none;
@@ -949,9 +968,10 @@ body[data-window="notch"] #root {
 }
 
 .dynamic-island-surface-row {
+  box-sizing: border-box;
   min-width: 0;
   width: calc(100% + 2 * var(--dougbot-space-2));
-  height: auto;
+  height: 44px;
   min-height: 44px;
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) auto;
@@ -961,7 +981,7 @@ body[data-window="notch"] #root {
   border: 0;
   border-radius: var(--dougbot-radius-md);
   background: transparent;
-  padding: var(--dougbot-space-1-5) var(--dougbot-space-2);
+  padding: 4px var(--dougbot-space-2);
   color: inherit;
   cursor: pointer;
   font: inherit;
@@ -977,6 +997,14 @@ body[data-window="notch"] #root {
 }
 
 .dynamic-island-surface-working-avatar-slot {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dynamic-island-surface-working-avatar-slot > .ac-avatar {
   width: 32px;
   height: 32px;
 }
@@ -1021,7 +1049,7 @@ body[data-window="notch"] #root {
   overflow: hidden;
   font-size: var(--dougbot-text-sm);
   font-weight: var(--dougbot-weight-medium);
-  line-height: var(--dougbot-leading-sm);
+  line-height: 17px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1031,7 +1059,7 @@ body[data-window="notch"] #root {
   color: var(--dougbot-text-muted);
   font-size: var(--dougbot-text-sm);
   font-weight: var(--dougbot-weight-regular);
-  line-height: var(--dougbot-leading-sm);
+  line-height: 17px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1151,6 +1179,15 @@ body[data-window="notch"] #root {
   padding-top: var(--dougbot-space-2);
 }
 
+.dynamic-island-surface-actions-meta {
+  min-width: 0;
+  margin-inline-end: auto;
+  color: var(--dougbot-text-muted);
+  font-size: var(--dougbot-text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--dougbot-leading-sm);
+}
+
 .dynamic-island-surface-action-error {
   min-width: 0;
   margin-block: 0;
@@ -1214,6 +1251,8 @@ body[data-window="notch"] #root {
 .ui-dynamic-island-identity-avatar {
   width: 35px;
   height: 35px;
+  align-self: start;
+  margin-top: 2px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -2,8 +2,9 @@
  * The few macOS calls Electron has no API for, through `koffi` (loaded on first use, and never off a Mac): reading the
  * camera notch geometry (`NSScreen`, read-only), a light tap of the trackpad, the permissions the agents need
  * (CoreGraphics' Screen Recording, Accessibility), the system's version, and the short Bonjour browse that raises the
- * Local Network prompt. Window placement and Window-menu exclusion use Electron's own `BrowserWindow` APIs directly so
- * native `NSWindow` calls never re-enter V8 through FFI. Anywhere else every function answers what a system with
+ * Local Network prompt. Window placement, stacking, and Window-menu exclusion use Electron's own `BrowserWindow` APIs
+ * directly; non-activating panel guards (`_setPreventsActivation:`, `AXFloatingWindow`, `setCanHide:`) mirror the lab's
+ * panel helper with strict `respondsToSelector:` checks. Anywhere else every function answers what a system with
  * nothing to ask answers (yes, nothing, null). A call that fails is logged to stderr and answers the same, so a missing
  * symbol never takes the app down.
  *
@@ -43,6 +44,7 @@ const log = (what: string, error: unknown) => {
 
 interface Runtime {
   koffi: Koffi;
+  pointerOf(handle: Buffer): unknown;
   sel(name: string): unknown;
   cls(name: string): unknown;
   /** `(receiver, selector) → pointer` */
@@ -50,6 +52,9 @@ interface Runtime {
   ptrOfIndex(receiver: unknown, selector: unknown, index: number): unknown;
   count(receiver: unknown, selector: unknown): number;
   bool(receiver: unknown, selector: unknown): boolean;
+  setBool(receiver: unknown, selector: unknown, value: boolean): void;
+  cString(cls: unknown, selector: unknown, value: string): unknown;
+  setPtr(receiver: unknown, selector: unknown, value: unknown): void;
   respondsTo(receiver: unknown, selector: unknown): boolean;
   longLong(receiver: unknown, selector: unknown): number;
   edgeInsets(receiver: unknown, selector: unknown): { top: number; left: number; bottom: number; right: number };
@@ -95,6 +100,9 @@ function objc(): Runtime {
   const sendPIndex = send("void *", ["void *", "void *", "unsigned long"]);
   const sendCount = send("unsigned long", ["void *", "void *"]);
   const sendBool = send("bool", ["void *", "void *"]);
+  const sendSetBool = send("void", ["void *", "void *", "bool"]);
+  const sendCString = send("void *", ["void *", "void *", "const char *"]);
+  const sendSetPtr = send("void", ["void *", "void *", "void *"]);
   const sendResponds = send("bool", ["void *", "void *", "void *"]);
   const sendLong = send("long", ["void *", "void *"]);
   const sendInsets = lib.func(structSend, NSEdgeInsets as string, ["void *", "void *"]);
@@ -119,12 +127,16 @@ function objc(): Runtime {
   });
   runtime = {
     koffi,
+    pointerOf: (handle) => koffi.decode(handle, "void *"),
     sel: selector,
     cls: (name) => getClass(name),
     ptr: (receiver, sel) => sendP(receiver, sel),
     ptrOfIndex: (receiver, sel, index) => sendPIndex(receiver, sel, index),
     count: (receiver, sel) => Number(sendCount(receiver, sel)),
     bool: (receiver, sel) => Boolean(sendBool(receiver, sel)),
+    setBool: (receiver, sel, value) => sendSetBool(receiver, sel, value),
+    cString: (cls, sel, value) => sendCString(cls, sel, value),
+    setPtr: (receiver, sel, value) => sendSetPtr(receiver, sel, value),
     respondsTo: (receiver, sel) => Boolean(sendResponds(receiver, selector("respondsToSelector:"), sel)),
     longLong: (receiver, sel) => Number(sendLong(receiver, sel)),
     edgeInsets: (receiver, sel) =>
@@ -133,6 +145,26 @@ function objc(): Runtime {
     haptic: (performer, sel) => sendHaptic(performer, sel, 0, 1),
   };
   return runtime;
+}
+
+/**
+ * Physical camera cutout dimensions for a notched MacBook display, clamping AppKit's menu-bar spacing
+ * (`frame.width - auxLeft - auxRight`) and `safeAreaInsets.top` against the hardware 185×32 reference scaled
+ * by display width (1512pt baseline on 14" MBP).
+ */
+export function physicalNotchSize(
+  frameWidth: number,
+  auxWidth: number,
+  insetTop: number,
+): { width: number; height: number } {
+  const scale = frameWidth / 1512;
+  const physicalWidth = Math.max(16, Math.round(185 * scale));
+  const physicalHeight = Math.max(32, Math.round(32 * scale));
+  const width =
+    auxWidth > 60 && auxWidth < frameWidth / 2 ? Math.min(Math.round(auxWidth), physicalWidth) : physicalWidth;
+  const height =
+    Number.isFinite(insetTop) && insetTop > 0 ? Math.min(Math.round(insetTop), physicalHeight) : physicalHeight;
+  return { width, height };
 }
 
 /**
@@ -170,18 +202,62 @@ export function findNotch(): Notch | null {
       const right = o.rect(screen, o.sel("auxiliaryTopRightArea"));
       if (!Number.isFinite(frame.width) || !Number.isFinite(frame.height)) continue;
       const top = primary && Number.isFinite(primary.height) ? primary.height - (frame.y + frame.height) : 0;
-      const width = frame.width - left.width - right.width;
+      const size = physicalNotchSize(frame.width, frame.width - left.width - right.width, insets.top);
       return {
         screen: frame,
         top,
-        width: width > 60 && width < frame.width / 2 ? width : 200,
-        height: insets.top,
+        width: size.width,
+        height: size.height,
       };
     }
   } catch (error) {
     log("reading the notch", error);
   }
   return null;
+}
+
+/** Prevents clicking on an NSPanel handle from activating DougBot (`_setPreventsActivation:`). */
+export function preventPanelActivation(nativeHandle: Buffer): void {
+  if (!isMac()) return;
+  try {
+    const o = objc();
+    const nsWindow = o.ptr(o.pointerOf(nativeHandle), o.sel("window"));
+    const sel = o.sel("_setPreventsActivation:");
+    if (!nsWindow || !o.respondsTo(nsWindow, sel)) return;
+    o.setBool(nsWindow, sel, true);
+  } catch (error) {
+    log("preventing panel activation", error);
+  }
+}
+
+/** Marks the panel handle with `AXFloatingWindow` so Stage Manager and window switchers skip it. */
+export function hidePanelFromWindowSwitchers(nativeHandle: Buffer): void {
+  if (!isMac()) return;
+  try {
+    const o = objc();
+    const nsWindow = o.ptr(o.pointerOf(nativeHandle), o.sel("window"));
+    const sel = o.sel("setAccessibilitySubrole:");
+    if (!nsWindow || !o.respondsTo(nsWindow, sel)) return;
+    const subrole = o.cString(o.cls("NSString"), o.sel("stringWithUTF8String:"), "AXFloatingWindow");
+    if (!subrole) return;
+    o.setPtr(nsWindow, sel, subrole);
+  } catch (error) {
+    log("hiding panel from window switchers", error);
+  }
+}
+
+/** Keeps the panel visible on screen even when the user hides DougBot (`Cmd+H`, `setCanHide:false`). */
+export function keepPanelThroughAppHide(nativeHandle: Buffer): void {
+  if (!isMac()) return;
+  try {
+    const o = objc();
+    const nsWindow = o.ptr(o.pointerOf(nativeHandle), o.sel("window"));
+    const sel = o.sel("setCanHide:");
+    if (!nsWindow || !o.respondsTo(nsWindow, sel)) return;
+    o.setBool(nsWindow, sel, false);
+  } catch (error) {
+    log("keeping panel through app hide", error);
+  }
 }
 
 /** A light tap of the trackpad (NSHapticFeedbackPatternGeneric, now); nothing where there's no Force Touch trackpad. */

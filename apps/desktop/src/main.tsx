@@ -50,6 +50,7 @@ const fakeHost = inElectron()
       },
     );
 const host: Host = fakeHost ?? createElectronHost();
+document.body.dataset.window = host.window;
 // The browser harness stands for a Mac's screen, not the browser's: a headless one reports 600 px, which would cap the
 // popover (`--pop-room`) lower than any Mac's menu bar ever does. The app reads the real screen.
 if (fakeHost && window.screen.availHeight < 860) {
@@ -67,10 +68,14 @@ window.addEventListener("storage", (e) => {
   if (e.key === `agentes.desktop.${LOCALE_PREF}`) switchDesktopLocale(i18n, systemLocale(), host.platform);
 });
 
-// Light or dark like the system (`?theme=` while designing).
+// Light or dark like the system (`?theme=` while designing). The real notch panel always renders on a black cutout.
 const dark = window.matchMedia("(prefers-color-scheme: dark)");
 const forced = fakeHost ? params.get("theme") : null;
 const applyTheme = () => {
+  if (!fakeHost && host.window === "notch") {
+    switchTheme("dark");
+    return;
+  }
   switchTheme(forced === "dark" || forced === "light" ? forced : dark.matches ? "dark" : "light");
 };
 applyTheme();

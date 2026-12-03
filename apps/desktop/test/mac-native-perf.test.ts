@@ -5,6 +5,7 @@ import path from "node:path";
 import { WALK } from "@dougbot/ui/motion/doug-walk";
 import { FADE_LONG_MS, FADE_MS, OPENING_MS } from "../electron/main/cover";
 import { SERVED_HERE_TTL_MS } from "../electron/main/discover";
+import { physicalNotchSize } from "../electron/main/mac-native";
 import { windowOptions } from "../electron/main/main-window";
 import { configurePaths } from "../electron/main/paths";
 import { COALESCE_MS, load, resetWindowState, update, writeGeneration } from "../electron/main/window-state";
@@ -219,6 +220,11 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
 
     const popoverTsx = readSrc("src/windows/Popover.tsx");
     expect(popoverTsx).toContain('document.visibilityState === "visible"');
+
+    // Physical camera notch sizing clamps AppKit spacing margins and scaled safeAreaInsets.
+    expect(physicalNotchSize(1512, 214, 32)).toEqual({ width: 185, height: 32 });
+    expect(physicalNotchSize(1728, 232, 37)).toEqual({ width: 211, height: 37 });
+    expect(physicalNotchSize(1470, 208, 37)).toEqual({ width: 180, height: 32 });
   });
 
   test("the backend reuses what it learned: served-here answers, tray icons, and no program for the date", () => {
