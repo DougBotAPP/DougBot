@@ -50,6 +50,7 @@ export const PRE_WORK_FAILOVER_CAUSES: ReadonlySet<TurnFailureCause> = new Set([
  */
 export const PROVIDER_COOLDOWN_CAUSES: ReadonlySet<TurnFailureCause> = new Set([
   "authentication",
+  "billing",
   "rate_limit",
   "provider_unavailable",
   "network",
