@@ -121,7 +121,7 @@ async function frameio(read = true) {
         const comment = {
           id: COMMENT,
           text: "Tira a música no 0:12 e aumenta a legenda",
-          owner: { name: "Melissa Vazquez" },
+          owner: { name: "Camila Mendes" },
           timecode: "00:00:12:00",
           file_id: FILE,
         };
@@ -175,9 +175,9 @@ describe("Frame.io's webhook", () => {
     expect(run?.event).toMatchObject({
       type: "frameio.comment_created",
       summary:
-        "New Frame.io comment on Short 03 v2.mp4 at 00:00:12:00: Melissa Vazquez: Tira a música no 0:12 e aumenta a legenda",
+        "New Frame.io comment on Short 03 v2.mp4 at 00:00:12:00: Camila Mendes: Tira a música no 0:12 e aumenta a legenda",
       text: "Tira a música no 0:12 e aumenta a legenda",
-      author: "Melissa Vazquez",
+      author: "Camila Mendes",
       file: "Short 03 v2.mp4",
       link: "https://next.frame.io/view/abc",
       resourceId: COMMENT,
