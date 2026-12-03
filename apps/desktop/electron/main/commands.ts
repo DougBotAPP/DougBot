@@ -80,12 +80,39 @@ export function isHelpPage(url: string): boolean {
 }
 
 /**
+ * A server's own source archive (`/source/<file>`, docs/adr/doug-0125-source-offer.md): opened in the browser so it
+ * downloads instead of navigating the main window.
+ */
+export function isSourceArchive(url: string, knownServers: readonly string[] = servers.get().servers): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+  if (!parsed.pathname.startsWith("/source/")) return false;
+  return parsed.origin === "https://dougbot.app" || knownServers.includes(parsed.origin);
+}
+
+/** Static legal and attribution links in Preferences › Updates › About: always opened in the browser. */
+export function isAboutUrl(url: string): boolean {
+  return (
+    url === "https://www.gnu.org/licenses/agpl-3.0.html" ||
+    url === "https://agentes.chat" ||
+    url === "https://agentes.chat/" ||
+    url === "https://github.com/DougBotAPP/dougbot"
+  );
+}
+
+/**
  * A page of a server this app opens goes to the main window, on that server; a provider's sign-in page, the app's own
  * downloads and the help pages open in the person's browser. Nothing else.
  */
 export async function openExternal(url: string): Promise<void> {
   if (url.length > 4096 || hasControlOrSpace(url)) throw "not a link the app opens";
-  if (isSignInUrl(url) || isAppDownload(url) || isHelpPage(url)) return openUrl(url);
+  if (isSignInUrl(url) || isAppDownload(url) || isHelpPage(url) || isSourceArchive(url) || isAboutUrl(url))
+    return openUrl(url);
   let page: URL;
   try {
     page = new URL(url);
