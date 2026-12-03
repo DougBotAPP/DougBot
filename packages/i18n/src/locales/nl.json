@@ -1138,6 +1138,7 @@
     "invitedYou": "{{name}} heeft je uitgenodigd voor {{org}}",
     "invitedYouNoName": "Je bent uitgenodigd voor {{org}}",
     "joinAs": "Je doet mee als <b>{{role}}</b>.",
+    "getApp": "Download de telefoon-app",
     "emailHelp": "De uitnodiging geldt alleen voor dit e-mailadres.",
     "createPassword": "Maak een wachtwoord",
     "accept": "Accepteren en meedoen met {{org}}",
@@ -2244,6 +2245,16 @@
       "useX64": "Download de x64-versie",
       "unavailable": "De app kan nu niet van hier worden gedownload. Probeer het zo opnieuw.",
       "installOn": "Installeren op {{system}}",
+      "phoneTitle": "DougBot op je telefoon",
+      "phoneText": "Je workspace op zak, met meldingen.",
+      "phoneApkHow": "Open het bestand zodra de download klaar is en geef je browser toestemming om het te installeren.",
+      "phoneTestflightHow": "Installeer TestFlight, de app van Apple voor bètaversies, uit de App Store. Open daarna de uitnodiging, of vul daar de code {{code}} in.",
+      "phoneNoAndroid": "Deze server biedt nog geen Android-app aan. Gebruik DougBot hier in je browser.",
+      "phoneNoIos": "Deze server biedt nog geen iPhone-app aan. Gebruik DougBot hier in je browser.",
+      "phoneServer": "Open daarna DougBot, tik op ‘Ik heb mijn eigen server’ en typ <0>{{host}}</0>.",
+      "phoneNeedsHttps": "De telefoon-app maakt alleen verbinding via HTTPS, en deze server heeft nog geen HTTPS-adres. Vraag degene die hem beheert om het installatieprogramma opnieuw uit te voeren en Tailscale of een domein te kiezen.",
+      "phoneBrowser": "Gebruik in de browser",
+      "phoneComputer": "Op zoek naar de computer-app? Open deze pagina op je computer.",
       "system": "Systeem",
       "whyTitle": "Waarom vraagt mijn computer om een bevestiging?",
       "whyText": "DougBot is in beta: de Mac-versie is nog niet door Apple genotariseerd, en het Windows-installatieprogramma heeft nog geen Microsoft-certificaat. Zonder die twee vraagt je computer één keer om bevestiging voordat hij een app van internet opent. Daarna opent hij meteen en werkt hij zichzelf bij. Voordat de beta afloopt, verdwijnt deze stap.",
@@ -2850,7 +2861,9 @@
     "failed": "Wie deze code scant, logt in als jij.",
     "localOnly": "Deze server opent alleen op de computer waarop hij draait, dus je telefoon kan hem niet bereiken.",
     "localOnlyHow": "Op een server geïnstalleerd? Voer het installatieprogramma opnieuw uit en kies Tailscale of een domein. Draait hij in de DougBot-app? Zet in Voorkeuren › Servers toegang vanaf de telefoon en door het team aan. Kom daarna hier terug.",
-    "localOnlyHere": "Zet Bereik het vanaf je telefoon en je teamgenoten aan. Kom daarna hier terug."
+    "localOnlyHere": "Zet Bereik het vanaf je telefoon en je teamgenoten aan. Kom daarna hier terug.",
+    "needsHttps": "Je telefoon heeft een HTTPS-adres nodig, en deze server staat op {{host}} zonder HTTPS.",
+    "needsHttpsHow": "Voer op de server het installatieprogramma opnieuw uit en kies Tailscale (privé, geen domein nodig) of je eigen domein. Open DougBot daarna op het nieuwe adres en kom hier terug."
   },
   "team": {
     "title": "Team",
@@ -20386,6 +20399,7 @@
         "updatingBoard": "Aan een bord gewerkt",
         "usingCrm": "Met contacten en bedrijven gewerkt",
         "checkingPurchase": "Een aankoop gecontroleerd",
+        "publishingMarketplace": "Gepubliceerd op de Marketplace",
         "pushingBranch": "Gevraagd om code te versturen",
         "deletingBranches": "Branches verwijderd",
         "postingMessage": "Een bericht geplaatst",
@@ -20408,8 +20422,7 @@
         "thinking": "Nagedacht",
         "typing": "Geschreven",
         "recordingVoice": "Audio opgenomen",
-        "writing": "Geschreven",
-        "publishingMarketplace": "Gepubliceerd op de Marketplace"
+        "writing": "Geschreven"
       }
     },
     "activity": {
@@ -20519,6 +20532,7 @@
       "updatingBoard": "aan een bord aan het werken",
       "usingCrm": "met contacten en bedrijven aan het werk",
       "checkingPurchase": "een aankoop aan het controleren",
+      "publishingMarketplace": "publiceren op de Marketplace",
       "pushingBranch": "aan het vragen om code te versturen",
       "deletingBranches": "branches aan het verwijderen",
       "postingMessage": "een bericht aan het plaatsen",
@@ -20537,8 +20551,7 @@
       "updatingThread": "een thread aan het bijwerken",
       "addingAgent": "een agent aan een kanaal aan het toevoegen",
       "readingConversation": "het gesprek aan het lezen",
-      "usingTool": "een tool aan het gebruiken",
-      "publishingMarketplace": "publiceren op de Marketplace"
+      "usingTool": "een tool aan het gebruiken"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Zeg hoi tegen {{name}}",

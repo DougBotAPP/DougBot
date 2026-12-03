@@ -1124,6 +1124,7 @@
     "invitedYou": "{{name}} 邀请你加入 {{org}}",
     "invitedYouNoName": "你受邀加入 {{org}}",
     "joinAs": "你将以<b>{{role}}</b>身份加入。",
+    "getApp": "获取手机应用",
     "emailHelp": "此邀请仅对这个邮箱有效。",
     "createPassword": "设置密码",
     "accept": "接受并加入 {{org}}",
@@ -2187,6 +2188,16 @@
       "useX64": "下载 x64 版",
       "unavailable": "现在无法从这里下载应用。请稍后再试。",
       "installOn": "在 {{system}} 上安装",
+      "phoneTitle": "手机上的 DougBot",
+      "phoneText": "把工作区装进口袋，随时接收通知。",
+      "phoneApkHow": "下载完成后，打开文件并允许浏览器安装。",
+      "phoneTestflightHow": "从 App Store 安装 Apple 的测试版应用 TestFlight。然后打开邀请，或在其中输入代码 {{code}}。",
+      "phoneNoAndroid": "这台服务器暂未提供 Android 应用。请直接在浏览器中使用 DougBot。",
+      "phoneNoIos": "这台服务器暂未提供 iPhone 应用。请直接在浏览器中使用 DougBot。",
+      "phoneServer": "然后打开 DougBot，点按“我有自己的服务器”并输入 <0>{{host}}</0>。",
+      "phoneNeedsHttps": "手机应用仅支持通过 HTTPS 连接，而这台服务器还没有 HTTPS 地址。请联系运维人员重新运行安装程序，并选择 Tailscale 或域名。",
+      "phoneBrowser": "在浏览器中使用",
+      "phoneComputer": "正在寻找电脑版应用？请在电脑上打开此页面。",
       "system": "系统",
       "whyTitle": "为什么我的电脑要求确认？",
       "whyText": "DougBot 还在测试阶段：Mac 版本还没有经过 Apple 公证，Windows 安装程序也还没有 Microsoft 证书。没有这些，电脑在打开从网上下载的应用之前会询问一次。之后它会直接打开，并自动更新。测试阶段结束前，这一步会取消。",
@@ -2780,7 +2791,9 @@
     "failed": "无法生成二维码。",
     "localOnly": "这台服务器只能在运行它的电脑上打开，所以你的手机无法访问它。",
     "localOnlyHow": "安装在服务器上？请再次运行安装程序，选择 Tailscale 或域名。在 DougBot 应用内运行？请在“偏好设置 › 服务器”中开启手机和团队访问。然后回到这里。",
-    "localOnlyHere": "打开“从你的手机和队友那里访问”，然后回到这里。"
+    "localOnlyHere": "打开“从你的手机和队友那里访问”，然后回到这里。",
+    "needsHttps": "手机需要 HTTPS 地址，而这台服务器位于 {{host}}，尚无 HTTPS。",
+    "needsHttpsHow": "在服务器上重新运行安装程序，选择 Tailscale（私密访问，无需域名）或你自己的域名。然后通过新地址打开 DougBot 并回到这里。"
   },
   "team": {
     "title": "团队",
@@ -19765,6 +19778,7 @@
         "updatingBoard": "更新了一个看板",
         "usingCrm": "处理了联系人和公司",
         "checkingPurchase": "核查了一笔购买",
+        "publishingMarketplace": "已发布到 Marketplace",
         "pushingBranch": "请求发送代码",
         "deletingBranches": "删除了分支",
         "postingMessage": "发布了一条消息",
@@ -19787,8 +19801,7 @@
         "thinking": "思考了",
         "typing": "撰写了",
         "recordingVoice": "录制了语音",
-        "writing": "撰写了",
-        "publishingMarketplace": "已发布到 Marketplace"
+        "writing": "撰写了"
       }
     },
     "activity": {
@@ -19898,6 +19911,7 @@
       "updatingBoard": "更新看板",
       "usingCrm": "处理联系人和公司",
       "checkingPurchase": "核查购买记录",
+      "publishingMarketplace": "正在发布到 Marketplace",
       "pushingBranch": "请求发送代码",
       "deletingBranches": "删除分支",
       "postingMessage": "发布消息",
@@ -19916,8 +19930,7 @@
       "updatingThread": "更新话题",
       "addingAgent": "把智能体添加到频道",
       "readingConversation": "阅读对话",
-      "usingTool": "使用工具",
-      "publishingMarketplace": "正在发布到 Marketplace"
+      "usingTool": "使用工具"
     },
     "tokens": "{{value}} 个 token",
     "sayHiAgent": "跟 {{name}} 打个招呼",

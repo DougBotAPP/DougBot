@@ -1152,6 +1152,7 @@
     "invitedYou": "{{name}} ti ha invitato in {{org}}",
     "invitedYouNoName": "Sei stato invitato in {{org}}",
     "joinAs": "Entri come <b>{{role}}</b>.",
+    "getApp": "Scarica l’app per telefono",
     "emailHelp": "L'invito vale solo per questa email.",
     "createPassword": "Crea una password",
     "accept": "Accetta ed entra in {{org}}",
@@ -2303,6 +2304,16 @@
       "useX64": "Scarica la versione x64",
       "unavailable": "Al momento l'app non si può scaricare da qui. Riprova tra un attimo.",
       "installOn": "Installa su {{system}}",
+      "phoneTitle": "DougBot sul tuo telefono",
+      "phoneText": "Il tuo workspace in tasca, con le notifiche.",
+      "phoneApkHow": "Quando il download termina, apri il file e consenti al browser di installarlo.",
+      "phoneTestflightHow": "Installa TestFlight, l’app di Apple per le versioni beta, dall’App Store. Poi apri l’invito oppure inserisci lì il codice {{code}}.",
+      "phoneNoAndroid": "Questo server non offre ancora l’app per Android. Usa DougBot qui nel browser.",
+      "phoneNoIos": "Questo server non offre ancora l’app per iPhone. Usa DougBot qui nel browser.",
+      "phoneServer": "Poi apri DougBot, tocca “Ho un mio server” e scrivi <0>{{host}}</0>.",
+      "phoneNeedsHttps": "L’app del telefono si connette solo tramite HTTPS e questo server non ha ancora un indirizzo HTTPS. Chiedi a chi lo gestisce di eseguire di nuovo il programma di installazione e scegliere Tailscale o un dominio.",
+      "phoneBrowser": "Usa nel browser",
+      "phoneComputer": "Cerchi l’app per computer? Apri questa pagina sul tuo computer.",
       "system": "Sistema",
       "whyTitle": "Perché il mio computer chiede di confermare?",
       "whyText": "DougBot è in beta: la versione per Mac non è ancora autenticata da Apple, e il programma di installazione per Windows non ha ancora un certificato Microsoft. Senza di essi, il computer chiede una volta prima di aprire un'app scaricata da internet. Dopo, si apre subito e si aggiorna da sola. Prima della fine della beta, questo passaggio sparirà.",
@@ -2922,7 +2933,9 @@
     "failed": "Non è stato possibile creare il codice.",
     "localOnly": "Questo server si apre solo sul computer dove gira, quindi il telefono non lo raggiunge.",
     "localOnlyHow": "Installato su un server? Esegui di nuovo il programma di installazione e scegli Tailscale o un dominio. Gira dentro l’app DougBot? Attiva l’accesso dal telefono e dal team in Preferenze › Server. Poi torna qui.",
-    "localOnlyHere": "Attiva Raggiungilo dal telefono e dai colleghi. Poi torna qui."
+    "localOnlyHere": "Attiva Raggiungilo dal telefono e dai colleghi. Poi torna qui.",
+    "needsHttps": "Il telefono richiede un indirizzo HTTPS e questo server è su {{host}} senza HTTPS.",
+    "needsHttpsHow": "Sul server, esegui di nuovo il programma di installazione e scegli Tailscale (privato, senza bisogno di dominio) o un tuo dominio. Poi apri DougBot al nuovo indirizzo e torna qui."
   },
   "team": {
     "title": "Team",
@@ -20913,6 +20926,7 @@
         "updatingBoard": "Ha lavorato su una bacheca",
         "usingCrm": "Ha lavorato con contatti e aziende",
         "checkingPurchase": "Ha controllato un acquisto",
+        "publishingMarketplace": "Pubblicato sul Marketplace",
         "pushingBranch": "Ha chiesto di inviare codice",
         "deletingBranches": "Ha eliminato dei branch",
         "postingMessage": "Ha pubblicato un messaggio",
@@ -20935,8 +20949,7 @@
         "thinking": "Ha pensato",
         "typing": "Ha scritto",
         "recordingVoice": "Ha registrato un audio",
-        "writing": "Ha scritto",
-        "publishingMarketplace": "Pubblicato sul Marketplace"
+        "writing": "Ha scritto"
       }
     },
     "activity": {
@@ -21046,6 +21059,7 @@
       "updatingBoard": "lavorando su una bacheca",
       "usingCrm": "lavorando con contatti e aziende",
       "checkingPurchase": "controllando un acquisto",
+      "publishingMarketplace": "pubblicazione sul Marketplace",
       "pushingBranch": "chiedendo di inviare codice",
       "deletingBranches": "eliminando dei branch",
       "postingMessage": "pubblicando un messaggio",
@@ -21064,8 +21078,7 @@
       "updatingThread": "aggiornando un thread",
       "addingAgent": "aggiungendo un agente a un canale",
       "readingConversation": "leggendo la conversazione",
-      "usingTool": "usando uno strumento",
-      "publishingMarketplace": "pubblicazione sul Marketplace"
+      "usingTool": "usando uno strumento"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Saluta {{name}}",

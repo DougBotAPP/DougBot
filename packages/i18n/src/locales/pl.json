@@ -1166,6 +1166,7 @@
     "invitedYou": "{{name}} zaprasza cię do {{org}}",
     "invitedYouNoName": "Masz zaproszenie do {{org}}",
     "joinAs": "Dołączasz jako <b>{{role}}</b>.",
+    "getApp": "Pobierz aplikację na telefon",
     "emailHelp": "Zaproszenie jest ważne tylko dla tego adresu e-mail.",
     "createPassword": "Utwórz hasło",
     "accept": "Zaakceptuj i dołącz do {{org}}",
@@ -2361,6 +2362,16 @@
       "useX64": "Pobierz wersję x64",
       "unavailable": "Nie można teraz pobrać aplikacji z tego miejsca. Spróbuj ponownie za chwilę.",
       "installOn": "Zainstaluj na {{system}}",
+      "phoneTitle": "DougBot na telefonie",
+      "phoneText": "Twój workspace w kieszeni, z powiadomieniami.",
+      "phoneApkHow": "Po zakończeniu pobierania otwórz plik i pozwól przeglądarce go zainstalować.",
+      "phoneTestflightHow": "Zainstaluj TestFlight, aplikację Apple do wersji beta, z App Store. Następnie otwórz zaproszenie albo wpisz tam kod {{code}}.",
+      "phoneNoAndroid": "Ten serwer nie udostępnia jeszcze aplikacji na Androida. Użyj DougBota tutaj w przeglądarce.",
+      "phoneNoIos": "Ten serwer nie udostępnia jeszcze aplikacji na iPhone’a. Użyj DougBota tutaj w przeglądarce.",
+      "phoneServer": "Następnie otwórz DougBota, stuknij „Mam własny serwer” i wpisz <0>{{host}}</0>.",
+      "phoneNeedsHttps": "Aplikacja na telefon łączy się wyłącznie przez HTTPS, a ten serwer nie ma jeszcze adresu HTTPS. Poproś osobę, która go prowadzi, o ponowne uruchomienie instalatora i wybranie Tailscale lub domeny.",
+      "phoneBrowser": "Użyj w przeglądarce",
+      "phoneComputer": "Szukasz aplikacji na komputer? Otwórz tę stronę na komputerze.",
       "system": "System",
       "whyTitle": "Dlaczego komputer prosi o potwierdzenie?",
       "whyText": "DougBot jest w wersji beta: wersja na Maca nie jest jeszcze notaryzowana przez Apple, a instalator na Windows nie ma jeszcze certyfikatu Microsoft. Bez nich komputer raz pyta, zanim otworzy aplikację pobraną z internetu. Potem otwiera się od razu i sama się aktualizuje. Przed końcem bety ten krok zniknie.",
@@ -2993,7 +3004,9 @@
     "failed": "Nie udało się utworzyć kodu.",
     "localOnly": "Ten serwer otwiera się tylko na komputerze, na którym działa, więc telefon się do niego nie dostanie.",
     "localOnlyHow": "Zainstalowano na serwerze? Uruchom instalator ponownie i wybierz Tailscale lub domenę. Działa wewnątrz aplikacji DougBot? Włącz dostęp z telefonu i dla zespołu w Preferencje › Serwery. Potem wróć tutaj.",
-    "localOnlyHere": "Włącz Dostęp z telefonu i dla zespołu. Potem wróć tutaj."
+    "localOnlyHere": "Włącz Dostęp z telefonu i dla zespołu. Potem wróć tutaj.",
+    "needsHttps": "Telefon potrzebuje adresu HTTPS, a ten serwer działa pod {{host}} bez HTTPS.",
+    "needsHttpsHow": "Uruchom ponownie instalator na serwerze i wybierz Tailscale (prywatnie, bez własnej domeny) albo własną domenę. Następnie otwórz DougBota pod nowym adresem i wróć tutaj."
   },
   "team": {
     "title": "Zespół",
@@ -21502,6 +21515,7 @@
         "updatingBoard": "Zaktualizowano tablicę",
         "usingCrm": "Pracowano z kontaktami i firmami",
         "checkingPurchase": "Sprawdzono zakup",
+        "publishingMarketplace": "Opublikowano w Marketplace",
         "pushingBranch": "Poproszono o wysłanie kodu",
         "deletingBranches": "Usunięto gałęzie",
         "postingMessage": "Opublikowano wiadomość",
@@ -21524,8 +21538,7 @@
         "thinking": "Myślenie",
         "typing": "Pisanie",
         "recordingVoice": "Nagrywanie dźwięku",
-        "writing": "Pisanie",
-        "publishingMarketplace": "Opublikowano w Marketplace"
+        "writing": "Pisanie"
       }
     },
     "activity": {
@@ -21635,6 +21648,7 @@
       "updatingBoard": "praca nad tablicą",
       "usingCrm": "praca z kontaktami i firmami",
       "checkingPurchase": "sprawdzanie zakupu",
+      "publishingMarketplace": "publikowanie w Marketplace",
       "pushingBranch": "prośba o wysłanie kodu",
       "deletingBranches": "usuwanie gałęzi",
       "postingMessage": "publikowanie wiadomości",
@@ -21653,8 +21667,7 @@
       "updatingThread": "aktualizowanie wątku",
       "addingAgent": "dodawanie agenta do kanału",
       "readingConversation": "czytanie rozmowy",
-      "usingTool": "korzystanie z narzędzia",
-      "publishingMarketplace": "publikowanie w Marketplace"
+      "usingTool": "korzystanie z narzędzia"
     },
     "tokens": "{{value}} tokenów",
     "sayHiAgent": "Przywitaj się z {{name}}",

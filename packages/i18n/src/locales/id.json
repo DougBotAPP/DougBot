@@ -1124,6 +1124,7 @@
     "invitedYou": "{{name}} mengundangmu ke {{org}}",
     "invitedYouNoName": "Kamu diundang ke {{org}}",
     "joinAs": "Kamu bergabung sebagai <b>{{role}}</b>.",
+    "getApp": "Dapatkan aplikasi ponsel",
     "emailHelp": "Undangan ini hanya berlaku untuk email ini.",
     "createPassword": "Buat kata sandi",
     "accept": "Terima dan bergabung ke {{org}}",
@@ -2187,6 +2188,16 @@
       "useX64": "Unduh versi x64",
       "unavailable": "Aplikasinya tidak bisa diunduh dari sini sekarang. Coba lagi sebentar lagi.",
       "installOn": "Pasang di {{system}}",
+      "phoneTitle": "DougBot di ponselmu",
+      "phoneText": "Workspace-mu di saku, lengkap dengan notifikasi.",
+      "phoneApkHow": "Setelah unduhan selesai, buka file tersebut dan izinkan browser memasangnya.",
+      "phoneTestflightHow": "Pasang TestFlight, aplikasi Apple untuk versi beta, dari App Store. Lalu buka undangan, atau ketik kode {{code}} di sana.",
+      "phoneNoAndroid": "Server ini belum menyediakan aplikasi Android. Gunakan DougBot di browser ini.",
+      "phoneNoIos": "Server ini belum menyediakan aplikasi iPhone. Gunakan DougBot di browser ini.",
+      "phoneServer": "Lalu buka DougBot, ketuk “Saya punya server sendiri” dan ketik <0>{{host}}</0>.",
+      "phoneNeedsHttps": "Aplikasi ponsel hanya terhubung lewat HTTPS, dan server ini belum punya alamat HTTPS. Minta pengelolanya menjalankan penginstal lagi lalu memilih Tailscale atau domain.",
+      "phoneBrowser": "Gunakan di browser",
+      "phoneComputer": "Mencari aplikasi komputer? Buka halaman ini di komputermu.",
       "system": "Sistem",
       "whyTitle": "Kenapa komputerku meminta konfirmasi?",
       "whyText": "DougBot masih beta: versi Mac belum dinotarisasi oleh Apple, dan penginstal Windows belum membawa sertifikat Microsoft. Tanpa keduanya, komputermu bertanya sekali sebelum membuka aplikasi yang diunduh dari internet. Setelah itu, aplikasinya langsung terbuka dan memperbarui dirinya sendiri. Sebelum beta berakhir, langkah ini akan hilang.",
@@ -2780,7 +2791,9 @@
     "failed": "Kode tidak bisa dibuat.",
     "localOnly": "Server ini hanya terbuka di komputer tempat ia berjalan, jadi ponselmu tidak bisa menjangkaunya.",
     "localOnlyHow": "Dipasang di server? Jalankan lagi penginstal dan pilih Tailscale atau domain. Berjalan di dalam aplikasi DougBot? Aktifkan akses dari ponsel dan tim di Preferensi › Server. Lalu kembali ke sini.",
-    "localOnlyHere": "Nyalakan Akses dari ponselmu dan rekan tim. Lalu kembali ke sini."
+    "localOnlyHere": "Nyalakan Akses dari ponselmu dan rekan tim. Lalu kembali ke sini.",
+    "needsHttps": "Ponselmu butuh alamat HTTPS, dan server ini berada di {{host}} tanpa HTTPS.",
+    "needsHttpsHow": "Di server, jalankan lagi penginstal lalu pilih Tailscale (privat, tanpa perlu domain) atau domain milikmu sendiri. Setelah itu buka DougBot di alamat baru dan kembali ke sini."
   },
   "team": {
     "title": "Tim",
@@ -19744,6 +19757,7 @@
         "updatingBoard": "Mengerjakan papan",
         "usingCrm": "Mengelola kontak dan perusahaan",
         "checkingPurchase": "Memeriksa pembelian",
+        "publishingMarketplace": "Dipublikasikan ke Marketplace",
         "pushingBranch": "Meminta untuk mengirim kode",
         "deletingBranches": "Menghapus branch",
         "postingMessage": "Memposting pesan",
@@ -19766,8 +19780,7 @@
         "thinking": "Berpikir",
         "typing": "Menulis",
         "recordingVoice": "Merekam audio",
-        "writing": "Menulis",
-        "publishingMarketplace": "Dipublikasikan ke Marketplace"
+        "writing": "Menulis"
       }
     },
     "activity": {
@@ -19877,6 +19890,7 @@
       "updatingBoard": "mengerjakan papan",
       "usingCrm": "mengelola kontak dan perusahaan",
       "checkingPurchase": "memeriksa pembelian",
+      "publishingMarketplace": "memublikasikan ke Marketplace",
       "pushingBranch": "meminta untuk mengirim kode",
       "deletingBranches": "menghapus branch",
       "postingMessage": "memposting pesan",
@@ -19895,8 +19909,7 @@
       "updatingThread": "memperbarui utas",
       "addingAgent": "menambahkan agen ke kanal",
       "readingConversation": "membaca percakapan",
-      "usingTool": "memakai alat",
-      "publishingMarketplace": "memublikasikan ke Marketplace"
+      "usingTool": "memakai alat"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Sapa {{name}}",

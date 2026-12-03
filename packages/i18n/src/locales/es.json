@@ -1152,6 +1152,7 @@
     "invitedYou": "{{name}} te invitó a {{org}}",
     "invitedYouNoName": "Te invitaron a {{org}}",
     "joinAs": "Entras como <b>{{role}}</b>.",
+    "getApp": "Obtener la app del teléfono",
     "emailHelp": "La invitación solo vale para este correo.",
     "createPassword": "Crea una contraseña",
     "accept": "Aceptar y unirme a {{org}}",
@@ -2302,6 +2303,16 @@
       "useX64": "Descargar la versión x64",
       "unavailable": "Ahora mismo no se puede descargar la app desde aquí. Inténtalo de nuevo en un momento.",
       "installOn": "Instalar en {{system}}",
+      "phoneTitle": "DougBot en tu teléfono",
+      "phoneText": "Tu workspace en el bolsillo, con notificaciones.",
+      "phoneApkHow": "Cuando termine la descarga, abre el archivo y permite que tu navegador la instale.",
+      "phoneTestflightHow": "Instala TestFlight, la app de Apple para versiones beta, desde la App Store. Luego abre la invitación o escribe el código {{code}} ahí.",
+      "phoneNoAndroid": "Este servidor todavía no ofrece la app para Android. Usa DougBot aquí en tu navegador.",
+      "phoneNoIos": "Este servidor todavía no ofrece la app para iPhone. Usa DougBot aquí en tu navegador.",
+      "phoneServer": "Luego abre DougBot, toca “Tengo mi propio servidor” y escribe <0>{{host}}</0>.",
+      "phoneNeedsHttps": "La app del teléfono solo se conecta por HTTPS, y este servidor aún no tiene una dirección HTTPS. Pídele a quien lo administra que vuelva a ejecutar el instalador y elija Tailscale o un dominio.",
+      "phoneBrowser": "Usarlo en el navegador",
+      "phoneComputer": "¿Buscas la app para computadora? Abre esta página en tu computadora.",
       "system": "Sistema",
       "whyTitle": "¿Por qué mi computadora pide confirmación?",
       "whyText": "DougBot está en beta: la versión para Mac todavía no está notarizada por Apple, y el instalador de Windows todavía no lleva un certificado de Microsoft. Sin ellos, tu computadora pregunta una vez antes de abrir una app descargada de internet. Después, se abre directamente y se actualiza sola. Antes de que termine la beta, este paso desaparece.",
@@ -2921,7 +2932,9 @@
     "failed": "No se pudo generar el código.",
     "localOnly": "Este servidor solo se abre en la computadora donde se ejecuta, así que tu teléfono no llega a él.",
     "localOnlyHow": "¿Instalado en un servidor? Vuelve a ejecutar el instalador y elige Tailscale o un dominio. ¿Funciona dentro de la app de DougBot? Activa el acceso desde el móvil y el equipo en Preferencias › Servidores. Después vuelve aquí.",
-    "localOnlyHere": "Activa Accede desde tu teléfono y tu equipo. Luego vuelve aquí."
+    "localOnlyHere": "Activa Accede desde tu teléfono y tu equipo. Luego vuelve aquí.",
+    "needsHttps": "Tu teléfono necesita una dirección HTTPS, y este servidor está en {{host}} sin una.",
+    "needsHttpsHow": "En el servidor, vuelve a ejecutar el instalador y elige Tailscale (privado, sin necesidad de dominio) o tu propio dominio. Luego abre DougBot en la nueva dirección y vuelve aquí."
   },
   "team": {
     "title": "Equipo",
@@ -20818,6 +20831,7 @@
         "updatingBoard": "Trabajó en un tablero",
         "usingCrm": "Trabajó con contactos y empresas",
         "checkingPurchase": "Revisó una compra",
+        "publishingMarketplace": "Publicó en el Marketplace",
         "pushingBranch": "Pidió enviar código",
         "deletingBranches": "Borró ramas",
         "postingMessage": "Publicó un mensaje",
@@ -20840,8 +20854,7 @@
         "thinking": "Pensó",
         "typing": "Escribió",
         "recordingVoice": "Grabó un audio",
-        "writing": "Escribió",
-        "publishingMarketplace": "Publicó en el Marketplace"
+        "writing": "Escribió"
       }
     },
     "activity": {
@@ -20951,6 +20964,7 @@
       "updatingBoard": "trabajando en un tablero",
       "usingCrm": "trabajando con contactos y empresas",
       "checkingPurchase": "revisando una compra",
+      "publishingMarketplace": "publicando en el Marketplace",
       "pushingBranch": "pidiendo enviar código",
       "deletingBranches": "borrando ramas",
       "postingMessage": "publicando un mensaje",
@@ -20969,8 +20983,7 @@
       "updatingThread": "actualizando un hilo",
       "addingAgent": "agregando un agente a un grupo",
       "readingConversation": "leyendo la conversación",
-      "usingTool": "usando una herramienta",
-      "publishingMarketplace": "publicando en el Marketplace"
+      "usingTool": "usando una herramienta"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Saluda a {{name}}",

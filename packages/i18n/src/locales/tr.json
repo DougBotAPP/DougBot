@@ -1138,6 +1138,7 @@
     "invitedYou": "{{name}} sizi {{org}} çalışma alanına davet etti",
     "invitedYouNoName": "{{org}} çalışma alanına davet edildiniz",
     "joinAs": "<b>{{role}}</b> olarak katılırsınız.",
+    "getApp": "Telefon uygulamasını edinin",
     "emailHelp": "Davet yalnızca bu e-posta için geçerli.",
     "createPassword": "Bir şifre oluşturun",
     "accept": "Kabul et ve {{org}} çalışma alanına katıl",
@@ -2244,6 +2245,16 @@
       "useX64": "x64 sürümünü indir",
       "unavailable": "Uygulama şu anda buradan indirilemiyor. Birazdan tekrar deneyin.",
       "installOn": "{{system}} için kur",
+      "phoneTitle": "Telefonunuzda DougBot",
+      "phoneText": "Workspace'iniz cebinizde, bildirimlerle birlikte.",
+      "phoneApkHow": "İndirme bitince dosyayı açın ve tarayıcınızın yüklemesine izin verin.",
+      "phoneTestflightHow": "Apple'ın beta sürümler için uygulaması TestFlight'ı App Store'dan yükleyin. Ardından daveti açın ya da {{code}} kodunu oraya yazın.",
+      "phoneNoAndroid": "Bu sunucu henüz Android uygulaması sunmuyor. DougBot'u burada, tarayıcınızda kullanın.",
+      "phoneNoIos": "Bu sunucu henüz iPhone uygulaması sunmuyor. DougBot'u burada, tarayıcınızda kullanın.",
+      "phoneServer": "Sonra DougBot'u açın, “Kendi sunucum var” seçeneğine dokunun ve <0>{{host}}</0> yazın.",
+      "phoneNeedsHttps": "Telefon uygulaması yalnızca HTTPS üzerinden bağlanır ve bu sunucunun henüz bir HTTPS adresi yok. Sunucuyu yöneten kişiden kurulum aracını yeniden çalıştırıp Tailscale veya bir alan adı seçmesini isteyin.",
+      "phoneBrowser": "Tarayıcıda kullan",
+      "phoneComputer": "Bilgisayar uygulamasını mı arıyorsunuz? Bu sayfayı bilgisayarınızda açın.",
       "system": "Sistem",
       "whyTitle": "Bilgisayarım neden onay istiyor?",
       "whyText": "DougBot beta aşamasında: Mac sürümü henüz Apple tarafından onaylanmadı (notarize edilmedi) ve Windows yükleyicisi henüz bir Microsoft sertifikası taşımıyor. Bunlar olmadan bilgisayarınız, internetten indirilen bir uygulamayı açmadan önce bir kez sorar. Sonrasında doğrudan açılır ve kendini günceller. Beta bitmeden bu adım kalkacak.",
@@ -2850,7 +2861,9 @@
     "failed": "Kod oluşturulamadı.",
     "localOnly": "Bu sunucu yalnızca çalıştığı bilgisayarda açılıyor, bu yüzden telefonunuz ona ulaşamıyor.",
     "localOnlyHow": "Bir sunucuya mı kuruldu? Kurulum aracını yeniden çalıştırın ve Tailscale ya da bir alan adı seçin. DougBot uygulamasının içinde mi çalışıyor? Tercihler › Sunucular'dan telefon ve ekip erişimini açın. Sonra buraya dönün.",
-    "localOnlyHere": "Telefonunuzdan ve ekip arkadaşlarınızdan erişin seçeneğini açın. Sonra buraya dönün."
+    "localOnlyHere": "Telefonunuzdan ve ekip arkadaşlarınızdan erişin seçeneğini açın. Sonra buraya dönün.",
+    "needsHttps": "Telefonunuz bir HTTPS adresine ihtiyaç duyuyor ve bu sunucu HTTPS olmadan {{host}} adresinde çalışıyor.",
+    "needsHttpsHow": "Sunucuda kurulum aracını yeniden çalıştırın ve Tailscale'i (özel, alan adı gerekmez) veya kendi alan adınızı seçin. Ardından DougBot'u yeni adreste açın ve buraya dönün."
   },
   "team": {
     "title": "Ekip",
@@ -20241,6 +20254,7 @@
         "updatingBoard": "Bir pano üzerinde çalıştı",
         "usingCrm": "Kişiler ve şirketlerle çalıştı",
         "checkingPurchase": "Bir satın almayı kontrol etti",
+        "publishingMarketplace": "Marketplace’te yayınlandı",
         "pushingBranch": "Kod göndermek için izin istedi",
         "deletingBranches": "Dalları sildi",
         "postingMessage": "Bir mesaj paylaştı",
@@ -20263,8 +20277,7 @@
         "thinking": "Düşündü",
         "typing": "Yazdı",
         "recordingVoice": "Ses kaydetti",
-        "writing": "Yazdı",
-        "publishingMarketplace": "Marketplace’te yayınlandı"
+        "writing": "Yazdı"
       }
     },
     "activity": {
@@ -20374,6 +20387,7 @@
       "updatingBoard": "bir pano üzerinde çalışıyor",
       "usingCrm": "kişiler ve şirketlerle çalışıyor",
       "checkingPurchase": "bir satın almayı kontrol ediyor",
+      "publishingMarketplace": "Marketplace’te yayınlıyor",
       "pushingBranch": "kod göndermek için izin istiyor",
       "deletingBranches": "dalları siliyor",
       "postingMessage": "bir mesaj paylaşıyor",
@@ -20392,8 +20406,7 @@
       "updatingThread": "bir ileti dizisini güncelliyor",
       "addingAgent": "bir kanala ajan ekliyor",
       "readingConversation": "sohbeti okuyor",
-      "usingTool": "bir araç kullanıyor",
-      "publishingMarketplace": "Marketplace’te yayınlıyor"
+      "usingTool": "bir araç kullanıyor"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "{{name}} ajanına merhaba deyin",

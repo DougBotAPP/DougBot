@@ -1138,6 +1138,7 @@
     "invitedYou": "{{name}} hat dich zu {{org}} eingeladen",
     "invitedYouNoName": "Du wurdest zu {{org}} eingeladen",
     "joinAs": "Du trittst als <b>{{role}}</b> bei.",
+    "getApp": "Handy-App holen",
     "emailHelp": "Die Einladung gilt nur für diese E-Mail-Adresse.",
     "createPassword": "Passwort erstellen",
     "accept": "Annehmen und {{org}} beitreten",
@@ -2244,6 +2245,16 @@
       "useX64": "x64-Version herunterladen",
       "unavailable": "Die App kann gerade nicht von hier heruntergeladen werden. Versuch es gleich noch einmal.",
       "installOn": "Auf {{system}} installieren",
+      "phoneTitle": "DougBot auf deinem Handy",
+      "phoneText": "Dein Workspace in der Tasche, mit Benachrichtigungen.",
+      "phoneApkHow": "Wenn der Download abgeschlossen ist, öffne die Datei und erlaube deinem Browser die Installation.",
+      "phoneTestflightHow": "Installiere TestFlight, Apples App für Betaversionen, aus dem App Store. Öffne dann die Einladung oder gib dort den Code {{code}} ein.",
+      "phoneNoAndroid": "Dieser Server bietet noch keine Android-App an. Nutze DougBot hier im Browser.",
+      "phoneNoIos": "Dieser Server bietet noch keine iPhone-App an. Nutze DougBot hier im Browser.",
+      "phoneServer": "Öffne dann DougBot, tippe auf „Ich habe meinen eigenen Server“ und gib <0>{{host}}</0> ein.",
+      "phoneNeedsHttps": "Die Handy-App verbindet sich nur über HTTPS, und dieser Server hat noch keine HTTPS-Adresse. Bitte die Person, die ihn betreibt, den Installer erneut auszuführen und Tailscale oder eine Domain zu wählen.",
+      "phoneBrowser": "Im Browser nutzen",
+      "phoneComputer": "Suchst du die Computer-App? Öffne diese Seite auf deinem Computer.",
       "system": "System",
       "whyTitle": "Warum bittet mein Computer um eine Bestätigung?",
       "whyText": "DougBot ist in der Beta: Die Mac-Version ist noch nicht von Apple notarisiert, und das Windows-Installationsprogramm trägt noch kein Microsoft-Zertifikat. Ohne sie fragt dein Computer einmal nach, bevor er eine aus dem Internet geladene App öffnet. Danach öffnet sie sich sofort und aktualisiert sich selbst. Vor dem Ende der Beta fällt dieser Schritt weg.",
@@ -2850,7 +2861,9 @@
     "failed": "Der Code konnte nicht erstellt werden.",
     "localOnly": "Dieser Server öffnet sich nur auf dem Computer, auf dem er läuft, deshalb erreicht dein Handy ihn nicht.",
     "localOnlyHow": "Auf einem Server installiert? Führe den Installer erneut aus und wähle Tailscale oder eine Domain. Läuft er in der DougBot-App? Aktiviere unter Einstellungen › Server den Zugriff vom Handy und vom Team. Komm dann hierher zurück.",
-    "localOnlyHere": "Schalte Von deinem Handy und deinem Team erreichbar ein. Komm dann hierher zurück."
+    "localOnlyHere": "Schalte Von deinem Handy und deinem Team erreichbar ein. Komm dann hierher zurück.",
+    "needsHttps": "Dein Handy braucht eine HTTPS-Adresse, und dieser Server läuft unter {{host}} ohne eine.",
+    "needsHttpsHow": "Führe auf dem Server den Installer erneut aus und wähle Tailscale (privat, ohne eigene Domain) oder deine eigene Domain. Öffne DougBot dann unter der neuen Adresse und komm hierher zurück."
   },
   "team": {
     "title": "Team",
@@ -20312,6 +20325,7 @@
         "updatingBoard": "An einem Board gearbeitet",
         "usingCrm": "Mit Kontakten und Unternehmen gearbeitet",
         "checkingPurchase": "Einen Kauf geprüft",
+        "publishingMarketplace": "Im Marketplace veröffentlicht",
         "pushingBranch": "Um das Senden von Code gebeten",
         "deletingBranches": "Branches gelöscht",
         "postingMessage": "Eine Nachricht gepostet",
@@ -20334,8 +20348,7 @@
         "thinking": "Nachgedacht",
         "typing": "Geschrieben",
         "recordingVoice": "Audio aufgenommen",
-        "writing": "Geschrieben",
-        "publishingMarketplace": "Im Marketplace veröffentlicht"
+        "writing": "Geschrieben"
       }
     },
     "activity": {
@@ -20445,6 +20458,7 @@
       "updatingBoard": "Arbeiten an einem Board",
       "usingCrm": "Arbeiten mit Kontakten und Unternehmen",
       "checkingPurchase": "Prüfen eines Kaufs",
+      "publishingMarketplace": "veröffentlicht im Marketplace",
       "pushingBranch": "Bitten um das Senden von Code",
       "deletingBranches": "Löschen von Branches",
       "postingMessage": "Posten einer Nachricht",
@@ -20463,8 +20477,7 @@
       "updatingThread": "Aktualisieren eines Threads",
       "addingAgent": "Hinzufügen eines Agenten zu einem Kanal",
       "readingConversation": "Lesen der Unterhaltung",
-      "usingTool": "Nutzen eines Tools",
-      "publishingMarketplace": "veröffentlicht im Marketplace"
+      "usingTool": "Nutzen eines Tools"
     },
     "tokens": "{{value}} Token",
     "sayHiAgent": "Sag {{name}} Hallo",

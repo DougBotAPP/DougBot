@@ -136,9 +136,16 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "onboarding.computer.otherComputer",
     // A self-hosted server on a private host, which AI apps on the internet can't reach.
     "onboarding.import.aiApp.private",
-    // A desktop app's or terminal install's server at its own computer's address (`phone.local_only`).
+    // A desktop app's or terminal install's server at its own computer's address (`phone.local_only`), or on plain
+    // HTTP where the phone app can't pair (`openOnPhone.needsHttps`).
     "openOnPhone.localOnly",
+    "openOnPhone.needsHttps",
     "openOnPhone.stepTailscale",
+    // `/download` on a phone on a self-hosted server that turned off `ANDROID_APK_URL`/`IOS_TESTFLIGHT_URL` or has no
+    // HTTPS; the Cloud always serves HTTPS and its default builds.
+    "install.page.phoneNoAndroid",
+    "install.page.phoneNoIos",
+    "install.page.phoneNeedsHttps",
     // The iPhone card's last step, the server's address typed in the app: only where it isn't the Cloud the app opens on
     // (doug-0055).
     "appsDownload.stepServer",
@@ -246,6 +253,7 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "install.scene.finder",
     "install.scene.applications",
     "install.page.whyText",
+    "install.page.whyTextChecked",
     // An iPhone works only through a Mac, so its states and steps name the Mac; "This Mac" shows only on a Mac.
     "devices.iphone.",
     "devices.reason.untrusted",

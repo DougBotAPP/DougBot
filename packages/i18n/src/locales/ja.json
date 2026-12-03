@@ -1124,6 +1124,7 @@
     "invitedYou": "{{name}}さんから{{org}}に招待されました",
     "invitedYouNoName": "{{org}}に招待されました",
     "joinAs": "<b>{{role}}</b>として参加します。",
+    "getApp": "スマホアプリを入手",
     "emailHelp": "この招待は、このメールアドレスでのみ有効です。",
     "createPassword": "パスワードを作成",
     "accept": "承諾して{{org}}に参加",
@@ -2187,6 +2188,16 @@
       "useX64": "x64版をダウンロード",
       "unavailable": "現在ここからアプリをダウンロードできません。しばらくしてからもう一度お試しください。",
       "installOn": "{{system}}にインストール",
+      "phoneTitle": "スマートフォンで DougBot を",
+      "phoneText": "ワークスペースをポケットに。通知も届きます。",
+      "phoneApkHow": "ダウンロードが終わったらファイルを開き、ブラウザにインストールを許可してください。",
+      "phoneTestflightHow": "App Store から Apple のベータ版用アプリ TestFlight をインストールしてください。その後、招待を開くか、そこでコード {{code}} を入力します。",
+      "phoneNoAndroid": "このサーバーではまだ Android アプリを提供していません。このままブラウザで DougBot をお使いください。",
+      "phoneNoIos": "このサーバーではまだ iPhone アプリを提供していません。このままブラウザで DougBot をお使いください。",
+      "phoneServer": "次に DougBot を開き、「自分のサーバーがある」をタップして <0>{{host}}</0> と入力します。",
+      "phoneNeedsHttps": "スマートフォンアプリは HTTPS でのみ接続でき、このサーバーにはまだ HTTPS のアドレスがありません。管理者にインストーラーをもう一度実行して Tailscale かドメインを選ぶよう依頼してください。",
+      "phoneBrowser": "ブラウザで使う",
+      "phoneComputer": "パソコン版アプリをお探しですか？このページをパソコンで開いてください。",
       "system": "システム",
       "whyTitle": "コンピューターが確認を求めるのはなぜですか？",
       "whyText": "DougBotはベータ版です。Mac版はまだAppleの公証を受けておらず、WindowsのインストーラーにはまだMicrosoftの証明書がありません。そのため、インターネットからダウンロードしたアプリを開く前に、コンピューターが一度だけ確認を求めます。その後はすぐに開き、自動でアップデートされます。ベータ版が終わるまでに、この手順はなくなります。",
@@ -2780,7 +2791,9 @@
     "failed": "コードを作成できませんでした。",
     "localOnly": "このサーバーは動いているコンピューターでしか開けないため、スマートフォンからは届きません。",
     "localOnlyHow": "サーバーにインストールした場合は、インストーラーをもう一度実行して Tailscale かドメインを選んでください。DougBot アプリ内で動かしている場合は、環境設定 › サーバーで携帯とチームからのアクセスをオンにします。その後ここに戻ってください。",
-    "localOnlyHere": "「スマートフォンやチームメイトからアクセスする」をオンにしてから、ここに戻ってください。"
+    "localOnlyHere": "「スマートフォンやチームメイトからアクセスする」をオンにしてから、ここに戻ってください。",
+    "needsHttps": "スマートフォンには HTTPS のアドレスが必要ですが、このサーバーは {{host}} にあり HTTPS ではありません。",
+    "needsHttpsHow": "サーバーでインストーラーをもう一度実行し、Tailscale（プライベート、ドメイン不要）またはお持ちのドメインを選んでください。その後、新しいアドレスで DougBot を開いてここに戻ってください。"
   },
   "team": {
     "title": "チーム",
@@ -19690,6 +19703,7 @@
         "updatingBoard": "ボードを更新しました",
         "usingCrm": "連絡先と会社で作業しました",
         "checkingPurchase": "購入を確認しました",
+        "publishingMarketplace": "Marketplaceに公開しました",
         "pushingBranch": "コードの送信を依頼しました",
         "deletingBranches": "ブランチを削除しました",
         "postingMessage": "メッセージを投稿しました",
@@ -19712,8 +19726,7 @@
         "thinking": "考えました",
         "typing": "書きました",
         "recordingVoice": "音声を録音しました",
-        "writing": "書きました",
-        "publishingMarketplace": "Marketplaceに公開しました"
+        "writing": "書きました"
       }
     },
     "activity": {
@@ -19823,6 +19836,7 @@
       "updatingBoard": "ボードを更新中",
       "usingCrm": "連絡先と会社で作業中",
       "checkingPurchase": "購入を確認中",
+      "publishingMarketplace": "Marketplaceに公開中",
       "pushingBranch": "コードの送信を依頼中",
       "deletingBranches": "ブランチを削除中",
       "postingMessage": "メッセージを投稿中",
@@ -19841,8 +19855,7 @@
       "updatingThread": "スレッドを更新中",
       "addingAgent": "エージェントをチャンネルに追加中",
       "readingConversation": "会話を読み中",
-      "usingTool": "ツールを使用中",
-      "publishingMarketplace": "Marketplaceに公開中"
+      "usingTool": "ツールを使用中"
     },
     "tokens": "{{value}}トークン",
     "sayHiAgent": "{{name}}にあいさつしましょう",
