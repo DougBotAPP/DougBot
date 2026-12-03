@@ -1054,6 +1054,7 @@
         "confirmedLead": "Dein Platz ist reserviert. Die Einladung kommt per E-Mail."
       },
       "foot": {
+        "credits": "Enthält Open-Source-Code von:",
         "line": "Deine rechte Hand, mit einem KI-Team."
       }
     },
