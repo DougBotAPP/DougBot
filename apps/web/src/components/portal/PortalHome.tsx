@@ -156,7 +156,7 @@ export function PortalHome({
         </section>
       ) : (
         <>
-          <Clients names={names} entries={entries} query={deferred} />
+          <Clients clients={clients} names={names} entries={entries} query={deferred} />
           {replies[0] && !deferred && (
             <section className="ph-part" aria-labelledby="ph-last">
               <h2 className="vd-label ph-label" id="ph-last">
@@ -200,7 +200,17 @@ function useVisits(): ReadonlyMap<string, string> {
  * the client, in adjustment, being made) and when it last opened its link, and the ring of what it approved. The
  * order is the full overview's: who waits on the team first, then the busiest, a client with nothing open last.
  */
-function Clients({ names, entries, query }: { names: string[]; entries: PortalPipelineEntry[]; query: string }) {
+function Clients({
+  clients,
+  names,
+  entries,
+  query,
+}: {
+  clients: PortalClientSummary[];
+  names: string[];
+  entries: PortalPipelineEntry[];
+  query: string;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const colors = usePortalClientColors();
@@ -226,6 +236,7 @@ function Clients({ names, entries, query }: { names: string[]; entries: PortalPi
           const waits = own.filter((e) => pipelineFocusHas("you", e)).length;
           const visit = visits.get(client);
           const line = [
+            clients.find((c) => c.client === client)?.madeAs === "project" && t("portalHome.project"),
             approved > 0 && t("portalHome.approved", { count: approved }),
             waiting > 0 && t("portalHome.waiting", { count: waiting }),
             adjusting > 0 && t("portalHome.adjusting", { count: adjusting }),

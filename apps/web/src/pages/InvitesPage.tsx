@@ -126,7 +126,7 @@ export function InvitesPage() {
     <div className="settings__section members-page invites-page">
       <PageHeader
         level={2}
-        title={t("settings.section.invites")}
+        title={<span className="settings__tabtitle">{t("settings.section.invites")}</span>}
         meta={t("settings.sectionText.invites")}
         actions={<InviteActions />}
       />

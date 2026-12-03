@@ -1,5 +1,7 @@
+import type { PortalAgentWork } from "@dougbot/client";
 import { listsAgent } from "@dougbot/client/lib/audience";
-import { type AvatarProps, AvatarStack } from "@dougbot/ui";
+import { type AvatarProps, AvatarStack, Chip, PixelSpinner } from "@dougbot/ui";
+import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -56,5 +58,28 @@ export function MemberFaces({ ids, max, className }: { ids: readonly string[]; m
         <WhoFace key={w.id} who={w} size="xs" title={w.name} labelled />
       ))}
     </AvatarStack>
+  );
+}
+
+/**
+ * The agent on a card at work on it ("Rosa produzindo", with the working spinner) or its turn in the agent's queue
+ * ("Na fila de Rosa · 2ª", by production day): docs/adr/doug-0104-portal-agent-queue.md. Nothing without one.
+ */
+export function AgentWorkChip({ work }: { work: PortalAgentWork | undefined }) {
+  const { t } = useTranslation();
+  const name = usePortalPeople().who(work?.agentId ?? "")?.name;
+  if (!work || !name) return null;
+  if (work.state === "working")
+    return (
+      <Chip className="portal-card__work" lead={<PixelSpinner size={14} />} tone="info">
+        {t("portal.plan.agentWorking", { name })}
+      </Chip>
+    );
+  return (
+    <Chip className="portal-card__work" icon="clock">
+      {work.place
+        ? t("portal.plan.agentQueued", { name, place: work.place })
+        : t("portal.plan.agentQueuedNoPlace", { name })}
+    </Chip>
   );
 }

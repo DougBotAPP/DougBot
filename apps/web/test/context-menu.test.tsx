@@ -121,6 +121,7 @@ describe("right click on a message", () => {
       "Criar tarefa",
       "Fixar mensagem",
       "Salvar na wiki",
+      "Denunciar",
     ]);
 
     await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: "Copiar link da mensagem" })));

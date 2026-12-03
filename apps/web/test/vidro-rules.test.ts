@@ -30,6 +30,17 @@ const rulesOf = (css: string) =>
   [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: (m[1] ?? "").trim(), body: m[2] ?? "" }));
 
 describe("the glass's rules in every stylesheet", () => {
+  test("a button over the conversation is opaque: the words under it read through its label", () => {
+    const vidro = sheets.find((s) => s.path.endsWith("styles/vidro.css"))?.css ?? "";
+    for (const name of [".ac-new-messages", ".channel__latest-btn"]) {
+      const bodies = rulesOf(vidro)
+        .filter(({ selector, body }) => selector.includes(name) && /(^|[;\s])background\s*:/.test(body))
+        .map(({ body }) => body);
+      expect(bodies).toHaveLength(2);
+      for (const body of bodies) expect(body).toContain("var(--vd-base)");
+    }
+  });
+
   test("words on an ink block read --on-ink: --bg is see-through inside the glass panels and the words vanished", () => {
     const found = sheets.flatMap(({ path, css }) =>
       [...css.matchAll(/(?<![-\w])color:\s*var\(--bg\)/g)].map((m) => `${path}: ${m[0]}`),

@@ -1,12 +1,14 @@
 import {
   filterReviews,
   firstTab,
+  foldersByClient,
   mixedIn,
   type ReviewWho,
   reviewTabsByWho,
   teamPeople,
   useAddReviewNote,
   useAddVoiceReviewNote,
+  useApproveManyReviews,
   useDecideVideoReview,
   useDeleteReviewNote,
   useVideoReview,
@@ -17,13 +19,18 @@ import {
   type VideoReviewSummary,
   voiceFailure,
 } from "@dougbot/client";
+import { errorText } from "@dougbot/client/lib/errors";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import {
   Button,
+  Checkbox,
   Chip,
   type ChipTone,
+  Dialog,
+  DialogBody,
+  DialogFooter,
   EmptyState,
   Icon,
   PageHeader,
@@ -93,6 +100,7 @@ export function VideoReviewsPage({ view }: { view?: "list" }) {
 }
 
 const VIEW_KEY = "dougbot.review.view";
+const FOLDERS_KEY = "dougbot.review.folders";
 
 function ReviewList() {
   const { org, me } = useOrg();
@@ -122,6 +130,19 @@ function ReviewList() {
     setViewNow(next);
     localStorage.setItem(VIEW_KEY, next);
   };
+  // One folder per client (on by default), each open or closed; kept for next time.
+  const [byClient, setByClientNow] = useState(() => localStorage.getItem(FOLDERS_KEY) !== "off");
+  const setByClient = (next: boolean) => {
+    setByClientNow(next);
+    localStorage.setItem(FOLDERS_KEY, next ? "on" : "off");
+  };
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  // Selecting: tick several and approve them at once, without opening each (the client then approves at the portal).
+  const [picking, setPicking] = useState(false);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [confirming, setConfirming] = useState(false);
+  const approveMany = useApproveManyReviews(org.id);
+  const toast = useToast();
   const people = useMemo(() => teamPeople(all, me.user.id), [all, me.user.id]);
   const shownPerson = who === "team" && people.some((p) => p.id === person) ? person : null;
   // Vídeos or Peças, only where this tab holds both.
@@ -133,13 +154,63 @@ function ReviewList() {
   const open = filterReviews(all, { who, person: shownPerson, medium: "all", status: "open" }, me.user.id).length;
   const [sending, setSending] = useState(false);
   // A task that asked for several videos (doug-0012 §13) shows them together, under the task, in their order.
-  const groups = useMemo(() => tasksTogether(list), [list]);
-  const row = (r: VideoReviewSummary, inTask: boolean) => (
-    <Link
-      to="/org/$orgId/review/$reviewId"
-      params={{ orgId: org.id, reviewId: r.id }}
-      className={view === "icons" ? "vr-row vr-row--icon" : "vr-row"}
-    >
+  // What can be approved from here: what is still waiting, and only what is on screen.
+  const pickable = (r: VideoReviewSummary) => r.status !== "approved";
+  const shownIds = useMemo(() => new Set(list.filter((r) => r.status !== "approved").map((r) => r.id)), [list]);
+  const chosen = useMemo(() => [...ticked].filter((id) => shownIds.has(id)), [ticked, shownIds]);
+  const toggle = (ids: readonly string[], on: boolean) =>
+    setTicked((cur) => {
+      const next = new Set(cur);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  const stopPicking = () => {
+    setPicking(false);
+    setTicked(new Set());
+  };
+  const approveChosen = () =>
+    approveMany.mutate(chosen, {
+      onSuccess: ({ ok, failed }) => {
+        setConfirming(false);
+        stopPicking();
+        if (failed > 0) toast.show(w.team.pick.partly(ok, failed), "error");
+        else toast.show(w.team.pick.done(ok), "success");
+      },
+      onError: (e) => {
+        setConfirming(false);
+        toast.show(errorText(t, e, i18n.language), "error");
+      },
+    });
+  const row = (r: VideoReviewSummary, inTask: boolean) => {
+    const className = `${view === "icons" ? "vr-row vr-row--icon" : "vr-row"}${picking ? " vr-row--pick" : ""}`;
+    const body = rowBody(r, inTask);
+    if (!picking)
+      return (
+        <Link to="/org/$orgId/review/$reviewId" params={{ orgId: org.id, reviewId: r.id }} className={className}>
+          {body}
+        </Link>
+      );
+    const on = ticked.has(r.id);
+    return (
+      <button
+        type="button"
+        className={`${className}${on ? " vr-row--ticked" : ""}`}
+        aria-pressed={on}
+        disabled={!pickable(r)}
+        onClick={() => toggle([r.id], !on)}
+      >
+        <span className="vr-row__tick" aria-hidden="true">
+          {on && <Icon name="check" />}
+        </span>
+        {body}
+      </button>
+    );
+  };
+  const rowBody = (r: VideoReviewSummary, inTask: boolean) => (
+    <>
       {r.medium === "design" && r.cover ? (
         <img
           className="vr-row__cover"
@@ -179,8 +250,25 @@ function ReviewList() {
       ) : (
         <StatusChip status={r.status} w={w} />
       )}
-    </Link>
+    </>
   );
+
+  // The task groups of a set of rows, as the list shows them.
+  const rowsOf = (rows: VideoReviewSummary[]) =>
+    tasksTogether(rows).map((g) =>
+      g.rows.length === 1 && g.rows[0] ? (
+        <li key={g.rows[0].id}>{row(g.rows[0], false)}</li>
+      ) : (
+        <li key={g.key} className="vr-task">
+          <TaskHead rows={g.rows} all={reviews.data ?? []} />
+          <ul className="vr-list vr-task__videos">
+            {g.rows.map((r) => (
+              <li key={r.id}>{row(r, true)}</li>
+            ))}
+          </ul>
+        </li>
+      ),
+    );
 
   return (
     <div className="page page--full vr-page">
@@ -248,6 +336,16 @@ function ReviewList() {
           ]}
         />
         <Segmented
+          label={w.team.folders.label}
+          size="sm"
+          value={byClient ? "on" : "off"}
+          onValueChange={(v) => setByClient(v === "on")}
+          options={[
+            { value: "on", label: w.team.folders.on },
+            { value: "off", label: w.team.folders.off },
+          ]}
+        />
+        <Segmented
           label={w.title}
           size="sm"
           value={filter}
@@ -257,7 +355,50 @@ function ReviewList() {
             { value: "all", label: w.filters.all },
           ]}
         />
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={picking ? "close" : "check"}
+          onClick={() => (picking ? stopPicking() : setPicking(true))}
+          disabled={!picking && shownIds.size === 0}
+          aria-pressed={picking}
+        >
+          {picking ? w.team.pick.stop : w.team.pick.start}
+        </Button>
       </Toolbar>
+      {picking && (
+        <section className="vr-pickbar" aria-label={w.team.pick.start}>
+          <span>{w.team.pick.count(chosen.length)}</span>
+          <Button
+            size="sm"
+            variant="primary"
+            icon="check"
+            disabled={chosen.length === 0}
+            onClick={() => setConfirming(true)}
+          >
+            {w.team.pick.approve}
+          </Button>
+        </section>
+      )}
+      {confirming && (
+        <Dialog
+          open
+          onOpenChange={(o) => !o && !approveMany.isPending && setConfirming(false)}
+          title={w.team.pick.approveTitle(chosen.length)}
+          closeLabel={t("common.close")}
+          width={440}
+        >
+          <DialogBody>{w.team.pick.approveText}</DialogBody>
+          <DialogFooter>
+            <Button type="button" onClick={() => setConfirming(false)} disabled={approveMany.isPending}>
+              {w.team.cancel}
+            </Button>
+            <Button variant="primary" icon="check" loading={approveMany.isPending} onClick={approveChosen}>
+              {w.approve}
+            </Button>
+          </DialogFooter>
+        </Dialog>
+      )}
       {shownPerson && (
         <WhatsAppNotice person={people.find((p) => p.id === shownPerson) ?? { id: shownPerson, name: "" }} />
       )}
@@ -281,23 +422,55 @@ function ReviewList() {
           {who === "mine" ? w.team.emptyMineText : who === "team" ? w.team.emptyTeamText : w.team.emptyAgentsText}
         </EmptyState>
       )}
-      {list.length > 0 && (
-        <ul className={view === "icons" ? "vr-list vr-list--icons" : "vr-list"}>
-          {groups.map((g) =>
-            g.rows.length === 1 && g.rows[0] ? (
-              <li key={g.rows[0].id}>{row(g.rows[0], false)}</li>
-            ) : (
-              <li key={g.key} className="vr-task">
-                <TaskHead rows={g.rows} all={reviews.data ?? []} />
-                <ul className="vr-list vr-task__videos">
-                  {g.rows.map((r) => (
-                    <li key={r.id}>{row(r, true)}</li>
-                  ))}
-                </ul>
-              </li>
-            ),
-          )}
-        </ul>
+      {list.length > 0 && !byClient && (
+        <ul className={view === "icons" ? "vr-list vr-list--icons" : "vr-list"}>{rowsOf(list)}</ul>
+      )}
+      {list.length > 0 && byClient && (
+        <div className="vr-folders">
+          {foldersByClient(list).map((f) => {
+            const name = f.client || w.team.folders.noClient;
+            const key = f.client || "\u0000";
+            const isClosed = closed.has(key) && !picking;
+            const ids = f.rows.filter(pickable).map((r) => r.id);
+            const all = ids.length > 0 && ids.every((id) => ticked.has(id));
+            const some = ids.some((id) => ticked.has(id));
+            return (
+              <section key={key} className="vr-folder" aria-label={name}>
+                <header className="vr-folder__head">
+                  {picking && ids.length > 0 && (
+                    <Checkbox
+                      checked={all ? true : some ? "indeterminate" : false}
+                      onCheckedChange={(on) => toggle(ids, on)}
+                      aria-label={w.team.pick.all(name)}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="vr-folder__toggle"
+                    aria-expanded={!isClosed}
+                    title={isClosed ? w.team.folders.open : w.team.folders.close}
+                    onClick={() =>
+                      setClosed((cur) => {
+                        const next = new Set(cur);
+                        if (next.has(key)) next.delete(key);
+                        else next.add(key);
+                        return next;
+                      })
+                    }
+                  >
+                    <Icon name={isClosed ? "chevronRight" : "chevronDown"} />
+                    <Icon name="folder" />
+                    <span className="vr-folder__name">{name}</span>
+                    <span className="vr-folder__count">{f.rows.length}</span>
+                  </button>
+                </header>
+                {!isClosed && (
+                  <ul className={view === "icons" ? "vr-list vr-list--icons" : "vr-list"}>{rowsOf(f.rows)}</ul>
+                )}
+              </section>
+            );
+          })}
+        </div>
       )}
     </div>
   );
@@ -581,13 +754,28 @@ function Scrubber({
       ref={bar}
       className="vr-scrub"
       role="slider"
-      tabIndex={-1}
+      tabIndex={0}
       aria-label={w.scrub}
       aria-valuemin={0}
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(nowMs)}
+      aria-valuetext={`${timecode(nowMs)} / ${timecode(duration)}`}
       onPointerDown={down}
       onPointerMove={move}
+      onKeyDown={(e) => {
+        const stepMs = e.shiftKey ? 5000 : 1000;
+        let next: number | null = null;
+        if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = nowMs - stepMs;
+        else if (e.key === "ArrowRight" || e.key === "ArrowUp") next = nowMs + stepMs;
+        else if (e.key === "PageDown") next = nowMs - 10000;
+        else if (e.key === "PageUp") next = nowMs + 10000;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = duration;
+        if (next === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onSeek(next);
+      }}
     >
       <div className="vr-scrub__track">
         <div className="vr-scrub__done" style={{ width: pct(nowMs) }} />
@@ -788,6 +976,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     if (v.paused) void v.play();
   };
 
+  const prevFocus = useRef<HTMLElement | null>(null);
   const openDraft = (
     px = 0.5,
     py = 0.5,
@@ -797,6 +986,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   ) => {
     const v = video.current;
     if (!v || !open) return;
+    if (!asking) prevFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     v.pause();
     setDraft({ atMs: Math.round(v.currentTime * 1000), endMs: null, kind, px, py, x, y, marking: false });
     setAsking(true);
@@ -804,6 +994,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   /** "Pedir mudanças": the box about the whole video, the picture paused. */
   const openWhole = () => {
     if (!open) return;
+    if (!asking) prevFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     video.current?.pause();
     setDraft(null);
     setAsking(true);
@@ -813,6 +1004,9 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     setAsking(false);
     setDraftText("");
     draftFiles.clear();
+    const restore = prevFocus.current;
+    prevFocus.current = null;
+    if (restore?.isConnected) queueMicrotask(() => restore.focus());
   };
   const markEnd = () => {
     const v = video.current;
@@ -881,8 +1075,20 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target instanceof Element ? e.target : null;
+      if (el?.closest("[role=dialog], [role=menu], [role=listbox]")) return;
       if (el?.closest("input, textarea, select, [contenteditable='true']")) {
-        if (e.key === "Escape") keys.current.closeDraft();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          keys.current.closeDraft();
+        }
+        return;
+      }
+      if (
+        el?.closest(
+          "button, a[href], summary, [role=button], [role=tab], [role=radio], [role=switch], [role=checkbox], [role=combobox], [role=slider]",
+        ) &&
+        [" ", "Enter", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)
+      ) {
         return;
       }
       const k = keys.current;

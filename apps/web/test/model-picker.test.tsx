@@ -57,8 +57,8 @@ test("the DM header's button opens the tiles and models; a model of another AI s
   await click(within(panel).getByRole("option", { name: /Opus/ }));
   const call = state.calls.find((c) => c.method === "agents.setBrain");
   expect(call?.args[2]).toMatchObject({ brain: "claude_code", model: "opus" });
-  // Saved and closed, with a way back.
-  expect(document.querySelector(".mp")).toBeNull();
+  // Saved, with a way back, and still open: its effort is set next.
+  expect(document.querySelector(".mp")).toBeTruthy();
   expect(screen().getByRole("button", { name: "Desfazer" })).toBeTruthy();
 });
 
@@ -143,6 +143,8 @@ test("a reply Automático gave with another model: 'Usar o X em todos' opens the
 test("on an API key with a fixed model the picker's ramp has the three levels the API takes, none chosen yet", async () => {
   const { state, panel } = await openPicker();
   const ramp = within(panel).getByRole("slider", { name: "Esforço" });
+  // Under the model it is of, on one plate with it.
+  expect(ramp.closest(".mp__chosen")?.querySelector('[role="option"][aria-selected="true"]')).toBeTruthy();
   expect(ramp.getAttribute("aria-valuemax")).toBe("3");
   expect(ramp.getAttribute("aria-valuetext")).toBe("Padrão do modelo");
   await act(async () => fireEvent.keyDown(ramp, { key: "ArrowRight" }));
@@ -170,9 +172,7 @@ test("Ajustes' Pensa com opens the picker; a model saves at once, and Mais opç�
     brain: "claude_code",
     model: "opus",
   });
-  expect(document.querySelector(".mp-dialog")).toBeNull();
-  // Again, for everything else: the full dialog in its place.
-  await click(screen().getByRole("button", { name: "Mudar quem pensa" }));
+  // Still open, for its effort; everything else is the full dialog in its place.
   await click(within(document.querySelector(".mp-dialog") as HTMLElement).getByRole("button", { name: "Mais opções" }));
   expect(document.querySelector(".mp-dialog")).toBeNull();
   expect(screen().getByRole("dialog", { name: /^Quem pensa/ })).toBeTruthy();

@@ -638,6 +638,18 @@ const PLAIN_LINE = new Set([
   "upload.wrong_machine",
   "voice.bad_type",
   "voice.client_id_required",
+  // Only the client's own page (`/p/<token>`, no account) meets these, and it words them itself, in the client's
+  // language (`refused` in `apps/web/src/pages/client-portal/words.ts`).
+  "portal.bad_file",
+  "portal.bad_voice",
+  "portal.closed",
+  "portal.empty_mark",
+  "portal.empty_voice",
+  "portal.file_too_large",
+  "portal.mark_sent",
+  "portal.nothing_to_send",
+  "portal.too_many_files",
+  "portal.voice_too_long",
   "widget.already_updated",
   "widget.failed_why",
   "widget.not_this_run",

@@ -1,6 +1,7 @@
 {
   "app": {
     "pt-BR": [
+      "portal.history.slide",
       "places.settings.brandSite",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
@@ -764,6 +765,7 @@
       "onboarding.first.personal"
     ],
     "fr": [
+      "portal.history.version",
       "members.agentsCount",
       "channel.answers.sources",
       "liveVoice.phoneLine.gptLive",
@@ -1374,6 +1376,7 @@
       "onboarding.first.agents"
     ],
     "de": [
+      "portal.history.version",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.section.support",
@@ -1948,6 +1951,7 @@
       "lab.folders.inOther"
     ],
     "it": [
+      "portal.history.slide",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.section.support",
@@ -3871,6 +3875,7 @@
       "bugReport.pullRequest"
     ],
     "id": [
+      "portal.history.slide",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.email",

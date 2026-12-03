@@ -210,6 +210,9 @@ const ELSEWHERE = new Set([
   // A post leaves for a client's eyes (ADR 9001): only a run a person is behind sends it.
   "send_for_approval",
   "send_new_version",
+  // A sent post leaves the client's portal: only a run a person is behind (doug-0110).
+  "delete_portal_post",
+  "edit_portal_post",
   "portal_plan",
   "portal_card",
   // A client of the installation's own portal, with its contacts and its link (docs/adr/doug-0031).
@@ -221,6 +224,9 @@ const ELSEWHERE = new Set([
   "mac_run_shortcut",
   "mac_applescript",
   "mac_clipboard",
+  // Publishing a bot or skill to the Marketplace: only a direct person's request in chat (docs/adr/doug-0114).
+  "publish_bot_to_marketplace",
+  "publish_skill_to_marketplace",
 ]);
 
 /** Long work's tools (ADR 0121), on the run's own work: `self`. */
@@ -296,6 +302,8 @@ const READS = new Set([
   "get_context",
   "web_search",
   "web_fetch",
+  "web_map",
+  "web_crawl",
   "image_search",
   "place_search",
   "list_dashboards",
@@ -309,6 +317,8 @@ const READS = new Set([
   "phone_logs",
   "portal_board",
   "portal_work",
+  // A print a client attached, made a Drive file of the run's own conversation (docs/adr/doug-0105).
+  "portal_client_file",
   "whatsapp_conversations",
   "whatsapp_read",
   "whatsapp_search",
@@ -607,6 +617,9 @@ function widgetRunPolicy(what: ToolKind, asks: boolean): PolicyDecision {
   }
 }
 
+/** The public web's reads a widget's refresh run starts with. */
+const WIDGET_WEB = new Set(["web_search", "web_fetch", "web_map", "web_crawl", "place_search"]);
+
 /** Most tools a widget's refresh run starts with in hand (`widgetUpFront`): past it, a search away as before. */
 // ponytail: a count in list order; rank by the widget's ask and its last `sources` when workspaces outgrow it.
 export const WIDGET_UP_FRONT_MAX = 60;
@@ -620,7 +633,7 @@ export function widgetUpFront(tool: PolicyTool): boolean {
   const what = toolKind(tool);
   if (what.kind === "widget") return true;
   if (tool.connectionId) return what.kind === "read" || what.kind === "directory";
-  return tool.name === "web_search" || tool.name === "web_fetch" || tool.name === "place_search";
+  return WIDGET_WEB.has(tool.name);
 }
 
 /** Where an approval asked while nobody watched comes from (`approvals.origin`): the card and notification say so. */

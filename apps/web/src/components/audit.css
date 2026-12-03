@@ -97,7 +97,7 @@ html:not([data-pointer]) .audit-row:focus-visible {
   display: grid;
   place-items: center;
   flex: none;
-  border-radius: 30% 30% 30% 9%;
+  border-radius: 30%;
   background: var(--plate);
   color: var(--muted);
 }

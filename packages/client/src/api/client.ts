@@ -22,6 +22,7 @@ import type { WikiAccess } from "../lib/wiki";
 import type { WorkAreaAnswer } from "../lib/work-area";
 import type { LiveApi } from "../live/api";
 import type { LiveRefInput } from "../live/types";
+import type { MarketplaceApi } from "../marketplace/api";
 import type { MediaApi } from "../media/types";
 import type {
   SecretToVaultInput,
@@ -131,6 +132,7 @@ import type {
   AuthConfig,
   BatchInviteResult,
   BillingFrom,
+  BlockedPerson,
   BlockState,
   BrainKind,
   BrainMachine,
@@ -251,6 +253,8 @@ import type {
   IssueProjects,
   IssueStatus,
   IssuesView,
+  JevCourtesy,
+  JevCourtesyAsk,
   JevKey,
   JevKeyInput,
   JoinApproval,
@@ -359,11 +363,13 @@ import type {
   PortalLabelColor,
   PortalList,
   PortalListKind,
+  PortalMadeAs,
   PortalMine,
   PortalNoticeNumber,
   PortalOverview,
   PortalPipeline,
   PortalPlan,
+  PortalPostHistory,
   PortalSendInput,
   PortalTaskRef,
   PortalWeek,
@@ -378,6 +384,7 @@ import type {
   ReminderInput,
   RemovalPreview,
   ReportPulls,
+  ReportReason,
   RequestHeader,
   RightHandApprovals,
   RightHandApprovalsInput,
@@ -546,6 +553,13 @@ export interface ApiClient {
     saveJev(input: JevKeyInput): Promise<JevKey>;
     checkJev(): Promise<JevKey>;
     removeJev(): Promise<JevKey>;
+    /** Starts the courtesy week: DougBot's consent page to send the browser to. */
+    startJevTrial(redirect: string): Promise<{ url: string }>;
+    stopJevTrial(): Promise<JevKey>;
+    /** On DougBot's own site: this account's week; null where the site doesn't run the relay. */
+    jevCourtesy(): Promise<JevCourtesy | null>;
+    /** On DougBot's own site: the week started (or handed over) for the installation that asked. */
+    grantJevCourtesy(input: JevCourtesyAsk): Promise<{ redirect: string }>;
     /** The GIPHY key (ADR 0091): `null` unless I am the installation's owner on a self-hosted server. */
     gifKey(): Promise<GifKey | null>;
     /** Checked with GIPHY first: `gif_key_invalid` (422) when it refuses, `gif_key_env` (409) with an env key. */
@@ -1907,6 +1921,8 @@ export interface ApiClient {
   dashboards: DashboardsApi;
   /** Boards & Flexible CRM (Quadros, docs/adr/doug-0050-boards.md, doug-0088). */
   kanban: KanbanApi;
+  /** Marketplace of bots and skills (docs/adr/doug-0114-marketplace-bots-skills.md). */
+  marketplace: MarketplaceApi;
   /** Internal CRM contacts, companies and WhatsApp context (docs/adr/doug-0088-flexible-crm-boards.md). */
   crm: CrmApi;
   /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
@@ -1956,6 +1972,10 @@ export interface ApiClient {
     pipeline(orgId: string): Promise<PortalPipeline>;
     /** Where a post's picture at this server's portal is read (`PortalPipelineEntry.picture`). Optional for fakes. */
     pictureUrl?(orgId: string, fileId: string): string;
+    /** What the client said on a post and its history, oldest first. Optional for fakes. */
+    history?(orgId: string, client: string, itemId: string): Promise<PortalPostHistory>;
+    /** Where a client's voice note (`voice`) or print on a note is played or opened. Optional for fakes. */
+    noteFileUrl?(orgId: string, noteId: string, fileId: string): string;
     /** Approved posts nobody scheduled yet, across every client, the longest waiting first. */
     toSchedule(orgId: string): Promise<{ items: PortalItem[] }>;
     /** Each card's task, to name it by its number and open it. */
@@ -1994,6 +2014,8 @@ export interface ApiClient {
     setClientName?(orgId: string, client: string, name: string | null): Promise<{ name: string | null }>;
     /** A client's board: the schedule by week, or production states with no dates (ADR 9001 §21). */
     setClientMode?(orgId: string, client: string, mode: PortalBoardMode): Promise<{ mode: PortalBoardMode }>;
+    /** Makes a client or a project of the team's; answers its board's id. */
+    makeClient?(orgId: string, input: { name: string; as: PortalMadeAs }): Promise<{ client: string; name: string }>;
     /** Hides a client from every list, or shows it again; nothing changes at the portal. */
     setClientHidden?(orgId: string, client: string, hidden: boolean): Promise<void>;
     /** A client's logo, cropped square by the app; `null` takes it away. */
@@ -2549,6 +2571,20 @@ export interface ApiClient {
     /** Pinning again keeps the first pin. `pins.limit` past 100. */
     pin(orgId: string, channelId: string, messageId: string): Promise<MessagePin>;
     unpin(orgId: string, channelId: string, messageId: string): Promise<void>;
+  };
+  /**
+   * Reporting a message and blocking a person (docs/adr/doug-0120-report-and-block.md). A report carries a word of
+   * `REPORT_REASONS` and an optional note; `reported` is false when this person had already reported the message. A
+   * block closes the DMs between the two and holds back their notifications; `block.dm` is the refusal.
+   */
+  safety?: {
+    report(
+      orgId: string,
+      input: { channelId: string; messageId: string; reason: ReportReason; note?: string },
+    ): Promise<{ reported: boolean }>;
+    blocks(orgId: string): Promise<BlockedPerson[]>;
+    block(orgId: string, userId: string): Promise<void>;
+    unblock(orgId: string, userId: string): Promise<void>;
   };
   /**
    * Act with undo (ADR 0037 round 2): receipts under an agent's reply. 409 codes:

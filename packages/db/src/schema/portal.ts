@@ -36,6 +36,8 @@ export const portalClients = pgTable(
     color: text(),
     /** The name of the logo's stored file (`PORTAL_LOGO_FILE`). */
     logo: text(),
+    /** The client's Instagram handle, without the @: the page shows its posts as that profile's. */
+    handle: text(),
     /**
      * The language this client's notices are written in (`portal_ready` emails and texts), one of `LOCALE_CODES`: the
      * team picks it, the client has no account to hold a choice. Null: the workspace owner's own language.
@@ -179,8 +181,75 @@ export const portalPostNotes = pgTable(
     /** `approve` or `adjust`: what the note came with. */
     kind: text().$type<"approve" | "adjust">(),
     at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /**
+     * A point the client marked and hasn't sent yet (docs/adr/doug-0105-client-portal-loop.md §4): only the client's
+     * page shows it, until "Enviar ajustes" sends every draft of the version as one request (or the page's own clock
+     * does, `PORTAL_DRAFT_SEND_MS` after the last one). Nobody of the team reads a draft.
+     */
+    draft: boolean().notNull().default(false),
+    /** A note said aloud: the stored recording, its length and wave, and where its transcription stands. */
+    voice: jsonb().$type<PortalNoteVoice | null>(),
+    /** Prints and files the client attached, kept in the platform's storage, each one a Drive file once an agent reads it. */
+    attachments: jsonb().$type<PortalNoteAttachment[]>().notNull().default([]),
+    /** Links the client gave as references. */
+    links: jsonb().$type<string[]>().notNull().default([]),
   },
   (t) => [index("portal_post_notes_post").on(t.postId, t.at)],
+);
+
+/** A client's voice note on a post (doug-0105 §4). */
+export interface PortalNoteVoice {
+  key: string;
+  contentType: string;
+  seconds: number;
+  /** Bar heights from 0 to 1, for the page to draw. */
+  wave: number[];
+  transcription: "pending" | "done" | "failed";
+}
+
+/** A file a client attached to a note (doug-0105 §4). */
+export interface PortalNoteAttachment {
+  id: string;
+  name: string;
+  contentType: string;
+  size: number;
+  key: string;
+  /** The Drive file an agent opens, made the first time one reads the note. */
+  artifactId?: string;
+}
+
+/**
+ * What happened to a post, for its history and the client's notices (doug-0105 §4): sent, seen by the client, a
+ * change asked, a new version, approved, scheduled, published. `by` is the client's contact for what the client did,
+ * null for the team. `clientReadAt` is when the client read it as a notice.
+ */
+export const portalPostEvents = pgTable(
+  "portal_post_events",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    postId: uuid()
+      .notNull()
+      .references(() => portalPosts.id, { onDelete: "cascade" }),
+    client: text().notNull(),
+    kind: text()
+      .$type<"sent" | "seen" | "adjust_requested" | "new_version" | "approved" | "scheduled" | "published">()
+      .notNull(),
+    version: integer().notNull().default(1),
+    by: text(),
+    /** A new version's note, the team's words. */
+    text: text(),
+    at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    clientReadAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index("portal_post_events_post").on(t.postId, t.at),
+    index("portal_post_events_client").on(t.orgId, t.client, t.at),
+  ],
 );
 
 /** A card of the team's board: a post still to make (`todo`) or being made (`doing`). */
@@ -346,5 +415,69 @@ export const portalNotices = pgTable(
   (t) => [
     index("portal_notices_client").on(t.orgId, t.client, t.at),
     index("portal_notices_outcome").on(t.orgId, t.client, t.channel, t.contactId, t.at),
+  ],
+);
+
+/**
+ * Snapshot of a deleted or archived non-finance approval-portal card (both bridge cards `c-…` and embedded UUIDs),
+ * kept so agents and people can still inspect the card and read/download its attached Drive files afterwards.
+ * Finance cards are never archived here. Created by `EXTRA_COLUMNS` (`packages/db/src/client.ts`).
+ */
+export const portalCardArchives = pgTable(
+  "portal_card_archives",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    /** The portal card id (bridge `c-…` or embedded UUID). */
+    cardId: text().notNull(),
+    client: text().notNull(),
+    title: text().notNull().default(""),
+    type: text().$type<"reel" | "carousel" | "image" | "story">().notNull().default("image"),
+    item: text(),
+    task: text(),
+    files: jsonb().$type<{ id: string; name: string }[]>().notNull().default([]),
+    snapshot: jsonb().$type<Record<string, unknown>>().notNull(),
+    archivedBy: text(),
+    archivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("portal_card_archives_org_card").on(t.orgId, t.cardId),
+    index("portal_card_archives_org_item").on(t.orgId, t.item),
+  ],
+);
+
+/**
+ * Recoverable backup of every file ever removed from a portal card (or from a card being deleted or sent):
+ * a card's file is never lost, and can be listed and restored back onto the card with its snapshot.
+ */
+export const portalCardFileBackups = pgTable(
+  "portal_card_file_backups",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    client: text().notNull(),
+    cardId: text().notNull(),
+    cardTitle: text().notNull().default(""),
+    cardType: text().notNull().default("image"),
+    cardSnapshot: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    artifactId: text().notNull(),
+    fileName: text().notNull().default(""),
+    blobKey: text(),
+    reason: text().notNull(),
+    by: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    restoredAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index("portal_card_file_backups_org_card").on(t.orgId, t.cardId, t.createdAt),
+    index("portal_card_file_backups_org_client").on(t.orgId, t.client, t.createdAt),
   ],
 );

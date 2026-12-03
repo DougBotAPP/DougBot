@@ -1270,6 +1270,7 @@
       "mineClear": "你已处理完所有事项",
       "clearToday": "没有进行中、逾期或今天到期的事项。",
       "clearWeek": "没有进行中、逾期或本周到期的事项。",
+      "inReviewGroup": "审核中（{{count}}）",
       "working_other": "工作中 {{count}}",
       "lateCount_other": "逾期 {{count}}",
       "blockedCount_other": "受阻 {{count}}",
@@ -1283,8 +1284,7 @@
       "next": "接下来",
       "more_other": "队列中还有 {{count}} 项",
       "blocked": "受阻",
-      "lateOn": "自 {{date}} 起逾期",
-      "inReviewGroup": "审核中（{{count}}）"
+      "lateOn": "自 {{date}} 起逾期"
     },
     "loadFailed": "无法加载任务。",
     "createdBy": "由 {{name}} 创建",
@@ -3598,7 +3598,7 @@
   "vidro": {
     "place": {
       "chats": "聊天",
-      "portal": "Portal",
+      "portal": "管理",
       "decisions": "待决定",
       "review": "审阅",
       "tools": "工具"
@@ -3681,7 +3681,7 @@
         "changes": "修改",
         "working": "团队现状",
         "agenda": "今日日程",
-        "portal": "Portal",
+        "portal": "管理",
         "review": "审阅",
         "deliveries": "本周成果",
         "aiUsage": "AI 用量",

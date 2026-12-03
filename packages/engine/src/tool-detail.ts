@@ -126,6 +126,10 @@ export function toolDetail(name: string, input: Record<string, unknown> | undefi
       const path = typeof i.path === "string" ? i.path : "";
       return skill ? short(path ? `${skill}/${path}` : skill) : undefined;
     }
+    case "publish_bot_to_marketplace":
+      return short(i.name ?? (i.visibility === "public" ? "public" : "workspace"));
+    case "publish_skill_to_marketplace":
+      return short(i.skill_name ?? i.name);
     case "create_issue":
       return short(i.title);
     case "update_issue":
@@ -153,6 +157,10 @@ export function toolDetail(name: string, input: Record<string, unknown> | undefi
     // The agent browser (ADR 0040): the site it opens, never the query string (it can carry tokens).
     case "browser_open":
     case "browser_tabs":
+    // The public web (docs/adr/doug-0113-firecrawl-local.md): the same, the site and its path alone.
+    case "web_fetch":
+    case "web_map":
+    case "web_crawl":
       return siteOf(i.url);
     case PERMISSION_TOOL:
       return promptLabel(i);

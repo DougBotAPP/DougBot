@@ -197,7 +197,7 @@ describe("phone browser navigation (single Liquid Glass tab bar + account sheet)
     ]);
     expect(links.map((l) => l.querySelector(".ac-tabbar__label")?.textContent)).toEqual([
       "Conversas",
-      "Portal",
+      "Gestão",
       "Notificações",
       "Revisão",
       "Ferramentas",

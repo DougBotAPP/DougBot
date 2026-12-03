@@ -1,7 +1,7 @@
 /**
  * The bridge to the Tauri app (docs/adr/doug-0104-desktop-electron.md, "Self-update"): an installed Tauri app updates
  * itself only to a bundle signed with the minisign key built into it (key id `7A0F2B5B27AB4282`, public key in
- * `build/updater-pubkey.txt`). The release workflow signs the Electron build's own files with that key
+ * `build/tauri-updater.pubkey`). The release workflow signs the Electron build's own files with that key
  * (`tauri signer sign`, the pinned CLI) and this script checks each `.sig` the way the Tauri updater would, before
  * anything is uploaded: the key id, the signature of the file (prehashed minisign, `ED`) and the signature of the
  * trusted comment.
@@ -20,7 +20,7 @@ export const BRIDGE_KEY_ID = "7A0F2B5B27AB4282";
 const SPKI_ED25519 = Buffer.from("302a300506032b6570032100", "hex");
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const PUBKEY_FILE = join(here, "../build/updater-pubkey.txt");
+export const PUBKEY_FILE = join(here, "../build/tauri-updater.pubkey");
 
 export interface MinisignPublicKey {
   /** The key id as minisign prints it (the eight bytes, last first). */

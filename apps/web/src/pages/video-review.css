@@ -261,10 +261,16 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
   cursor: pointer;
   touch-action: none;
 }
+html:not([data-pointer]) .vr-scrub:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-sm);
+}
 .vr-scrub__track {
   position: absolute;
   inset-inline: 0;
-  top: 9px;
+  top: 50%;
+  transform: translateY(-50%);
   height: 10px;
   border-radius: var(--radius-full);
   background: var(--sunken);
@@ -298,7 +304,8 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
 }
 .vr-scrub__head {
   position: absolute;
-  top: 3px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 3px;
   height: 22px;
   margin-inline-start: -1px;
@@ -743,4 +750,105 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
 }
 .vr-row--icon > :last-child {
   align-self: center;
+}
+
+/* Folders by client: a header per client, its pieces under it. */
+.vr-folders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.vr-folder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.vr-folder__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.vr-folder__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.vr-folder__toggle:hover {
+  background: var(--side-hover);
+}
+.vr-folder__count {
+  color: var(--ink-2, var(--ink));
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+/* Selecting: a box on each piece, the bar with the count and the action. */
+.vr-pickbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+}
+button.vr-row {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+}
+button.vr-row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.vr-row--icon.vr-row--pick {
+  position: relative;
+  text-align: center;
+}
+.vr-row__tick {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.vr-row--icon .vr-row__tick {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 1;
+}
+.vr-row--picked {
+  border-color: var(--accent, currentColor);
+  background: var(--side-hover);
+}
+.vr-row--picked .vr-row__tick {
+  background: var(--accent, currentColor);
+  color: var(--accent-ink, #000);
+  border-color: transparent;
+}
+
+@media (pointer: coarse) {
+  .vr-scrub {
+    height: var(--touch-target, 44px);
+  }
+  .vr-kind,
+  .vr-note__time,
+  .vr-parts__one {
+    min-height: var(--touch-target, 44px);
+  }
 }

@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { boxLine } from "./box";
 import { DEFAULT_AGENT_UID_RANGE, pairedConfig, runnerHome, updateConfig } from "./config";
 import { thisRunner } from "./launch";
 import { RUNNER_COMMAND } from "./names";
@@ -515,6 +516,12 @@ export function userUnitLinger(
   return lingerOn(o.user ?? os.userInfo().username, run);
 }
 
+/**
+ * What system mode says about the box: each agent runs as an OS user of its own, with its own slice, its loopback
+ * guard and its network; the box is for a runner that runs as the person, where it is the only wall.
+ */
+export const SYSTEM_NO_BOX = "Box: not used in system mode (each agent runs as an OS user of its own).";
+
 /** Installs and starts the service. Returns the process exit code. */
 export function installService(io: ServiceIo): number {
   const run = io.run ?? runSync;
@@ -534,6 +541,9 @@ export function installService(io: ServiceIo): number {
     if (!how) return 1;
     print(startedLine(systemdUnitPath(), how));
     print(`Logs: journalctl --user -u ${SERVICE_NAME} -f`);
+    // Whether the runner will run in its box (docs/adr/doug-0108-contained-runner-everywhere.md): the start decides.
+    const box = boxLine(launch.home);
+    if (box) print(box);
     const user = os.userInfo().username;
     if (keepAfterLogout(user, run)) print(`Linger is on for ${user}: it keeps running after you log out.`);
     else print(`It stops when you log out. To keep it running, run as root: loginctl enable-linger ${user}`);
@@ -659,6 +669,7 @@ export function installSystemService(io: SystemServiceIo): number {
   } else {
     print(startedLine(file, asks ? "asked" : "started"));
     print(`Logs: journalctl -u ${SERVICE_NAME} -f`);
+    print(SYSTEM_NO_BOX);
   }
   return 0;
 }

@@ -121,7 +121,7 @@
   place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: 11px 11px 11px 4px;
+  border-radius: 11px;
   background: var(--raised);
   box-shadow: var(--card-key, var(--e1));
   color: var(--ink2);
@@ -149,7 +149,7 @@
   place-items: center;
   width: 22px;
   height: 22px;
-  border-radius: 7px 7px 7px 3px;
+  border-radius: 7px;
   background: var(--plate);
   font-size: 12px;
   font-weight: 700;

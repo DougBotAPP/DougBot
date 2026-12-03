@@ -109,6 +109,8 @@ export async function createTestServer(
     emailArt?: EmailArt;
     /** Fake TypeSafe (checks of the Jev key). */
     jevFetch?: typeof fetch;
+    /** The Jev relay as the courtesy week's ticket trade reaches it (docs/adr/doug-0105-jev-courtesy-relay.md). */
+    jevRelayFetch?: typeof fetch;
     /** The bot check (`turnstileCheck`); absent or null = none, as without its keys. */
     humanCheck?: HumanCheck | null;
     /** The server's own file store's kind (`disk`, `postgres`, `s3`); it keeps files in memory either way. */
@@ -129,6 +131,8 @@ export async function createTestServer(
     approvalPortalEmbedded?: boolean;
     /** The Zim Mídia service (ADR doug-0011); absent = no media generation. */
     zimMedia?: ZimMedia | null;
+    /** Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md); absent or null = none, as without its program. */
+    firecrawlLocal?: { url: string } | null;
     /** GIF search (ADR 0091); absent = the fake provider (`createFakeGifs`), null = none, as without its key. */
     gifs?: GifProvider | null;
     /**
@@ -272,6 +276,7 @@ export async function createTestServer(
       auth,
       config,
       adapters,
+      firecrawlLocal: options.firecrawlLocal ?? null,
       extras: {
         http: options.http,
         mcpConnect: options.mcpConnect,
@@ -288,6 +293,7 @@ export async function createTestServer(
         router: engine.router,
         streams: engine.streams,
         jevKey: engine.jevKey,
+        jevRelayFetch: options.jevRelayFetch,
         gifKey,
         githubApp: engine.githubApp,
         speech: engine.speech,

@@ -369,6 +369,7 @@ export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"
   if (tool.name && RARE_TOOLS.has(tool.name)) return RARE_GROUP;
   if (tool.name && DASHBOARD_TOOLS.has(tool.name) && !tool.connectionId) return DASHBOARD_GROUP;
   if (tool.name && KANBAN_TOOLS.has(tool.name) && !tool.connectionId) return KANBAN_GROUP;
+  if (tool.name && MARKETPLACE_TOOLS.has(tool.name) && !tool.connectionId) return MARKETPLACE_GROUP;
   if (tool.name && CRM_TOOLS.has(tool.name) && !tool.connectionId) return CRM_GROUP;
   if (tool.name && LIVE_FILE_TOOLS.has(tool.name) && !tool.connectionId) return LIVE_FILES_GROUP;
   const prefix = tool.scope.split(":")[0] ?? "";
@@ -458,6 +459,13 @@ export const KANBAN_TOOLS: ReadonlySet<string> = new Set([
 ]);
 const KANBAN_GROUP = "kanban";
 
+/** Marketplace chat publishing (`marketplace/tools.ts`): built in for every agent, loaded when someone asks to publish. */
+export const MARKETPLACE_TOOLS: ReadonlySet<string> = new Set([
+  "publish_bot_to_marketplace",
+  "publish_skill_to_marketplace",
+]);
+const MARKETPLACE_GROUP = "marketplace";
+
 /** Internal CRM contacts, companies, and WhatsApp links (`docs/adr/doug-0088-flexible-crm-boards.md`). */
 export const CRM_TOOLS: ReadonlySet<string> = new Set([
   "crm_search_contacts",
@@ -510,6 +518,8 @@ const GROUP_LABELS: Record<string, string> = {
   [LIVE_FILES_GROUP]: "Live spreadsheets, slides, canvases and documents, and pictures in them",
   issues: "Issues",
   [KANBAN_GROUP]: "Boards (quadros: strategic schedules, CRM pipelines and action boards as lists of cards)",
+  [MARKETPLACE_GROUP]:
+    "Marketplace (publish this bot or a skill as a workspace or public template when a person asks in chat)",
   [CRM_GROUP]: "CRM (contacts, companies, and linking WhatsApp chats to contacts)",
   calendar: "Calendar",
   schedule: "Schedule, reminders and routines",
@@ -862,7 +872,20 @@ export const HAND_OVER_STEP =
 /** The run's general means; `personal`: a personal workspace's words (ADR 0159), its other agents not "teammates". */
 export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], personal = false): string[] {
   const out: string[] = [];
-  if (names.has("web_search")) out.push("the web: `web_search` to search it, `web_fetch` to read any public page");
+  if (names.has("web_map") || names.has("web_crawl")) {
+    const ways = [
+      names.has("web_search") ? "`web_search` to search it" : "",
+      names.has("web_fetch")
+        ? "`web_fetch` to read any public page as clean Markdown (JavaScript pages and PDFs too)"
+        : "",
+      names.has("web_map") ? "`web_map` to list a site's addresses" : "",
+      names.has("web_crawl") ? "`web_crawl` to read several pages of a site or its docs at once" : "",
+    ].filter(Boolean);
+    out.push(
+      `the web, powered natively by Firecrawl Local (built in, 0 credits, nothing to install): ${ways.join(", ")}`,
+    );
+  } else if (names.has("web_search"))
+    out.push("the web: `web_search` to search it, `web_fetch` to read any public page");
   if (names.has("place_search"))
     out.push("places: `place_search` for shops, restaurants and the like in an area, with ratings, photos and a map");
   if (names.has("browser_open") || names.has("browser_do"))

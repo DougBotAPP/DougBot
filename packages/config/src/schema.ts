@@ -134,7 +134,7 @@ export const envVars = {
   LANDING_URL: {
     schema: z.url().optional(),
     description:
-      "Public URL of the DougBot landing page (its own site), without a trailing slash. That origin may call the waiting lists, the product's and the partner program's (CORS on `/api/waitlist` and `/api/partners/waitlist` only), and the confirmation email links there. With the bot check on, a token its page makes on this host counts for these lists and nothing else. Unset: the product's list takes the email field of this server's own landing (`/empresas`, not on DougBot's own servers) and its link opens there; no partner list.",
+      "Public URL of the DougBot landing page (its own site), without a trailing slash. That origin may call the waiting lists, the product's and the partner program's (CORS on `/api/waitlist` and `/api/partners/waitlist` only), and the confirmation email links there. With the bot check on, a token its page makes on this host counts for these lists and nothing else. Unset: the product's list takes the email field of this server's own landing (`/empresas`; on DougBot's own servers only with `LANDING_PAGE`) and its link opens there; no partner list.",
     section: "Server",
     example: "https://dougbot.app",
   },
@@ -517,6 +517,29 @@ export const envVars = {
       "Jev model for judgments over images (an agent finding a target on a screenshot of its browser or desktop). Needs a release that takes images.",
     section: "Agents",
   },
+  JEV_RELAY_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => new URL(u).origin),
+      ])
+      .default("https://dougbot.app"),
+    description:
+      "Jev's courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md): a server with no Jev key of its own may use DougBot's Jev for 7 days, once per DougBot account, while its owner connects their own. Started by the owner in Settings › AI accounts; during the week, the messages Jev reads go through DougBot's site to TypeSafe (nothing is stored there but a count). Default: `https://dougbot.app`. `off` hides the offer; a key of your own always takes its place.",
+    section: "Agents",
+  },
+  JEV_RELAY_SERVE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Runs the Jev relay at `/api/jev-relay/v1` and its consent page for other installations' courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md), with this server's own Jev key: DougBot's own site only. `on` without a Jev key serves nothing.",
+    section: "Agents",
+  },
   SERVER_BROWSER: {
     schema: z
       .stringbool()
@@ -765,17 +788,47 @@ export const envVars = {
       "Base URL of a SearXNG instance with the JSON format turned on (`search.formats: [html, json]`), optional. Agents' `web_search` uses it when `BRAVE_SEARCH_API_KEY` isn't set. It may be on your own network: only this server calls it.",
     section: "Search",
   },
+  FIRECRAWL_LOCAL: {
+    schema: z.enum(["on", "off"]).default("off"),
+    description:
+      "Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md): the `firecrawl-local` program, started by this process on loopback, reads pages as Markdown for agents' `web_fetch` (JavaScript pages and PDFs included) and gives them `web_map` and `web_crawl`, at no credits and with no account. It reaches public addresses only. Off by default so production starts no extra process; set `on` (the image ships the program) to enable.",
+    section: "Search",
+  },
+  FIRECRAWL_LOCAL_BIN: {
+    schema: z.string().optional(),
+    description:
+      "Where `firecrawl-local` is on this server. Unset: `firecrawl-local` on the PATH, `/usr/local/bin/firecrawl-local`, then `~/.cargo/bin/firecrawl-local`.",
+    section: "Search",
+  },
+  FIRECRAWL_LOCAL_PORT: {
+    schema: z.coerce.number().int().min(0).max(65535).default(0),
+    description:
+      "The port Firecrawl Local listens on, on `127.0.0.1` only. `0` picks a free one at each start, so two servers on one machine never collide.",
+    section: "Search",
+  },
+  FIRECRAWL_LOCAL_CLOUD: {
+    schema: z.enum(["off", "auto", "search"]).default("off"),
+    description:
+      "What Firecrawl Local may pass on to the hosted Firecrawl by itself (its `FIRECRAWL_CLOUD`). `off`: nothing leaves this server. `auto`: pages it can't load. `search`: its search only. It gets no key of this server's: `FIRECRAWL_API_KEY` is used by this server itself, below.",
+    section: "Search",
+  },
+  FIRECRAWL_CHROME_PATH: {
+    schema: z.string().optional(),
+    description:
+      "The Chromium Firecrawl Local renders JavaScript pages with. Unset: `/usr/local/bin/firecrawl-chromium` (the image's), `AGENT_BROWSER_EXECUTABLE_PATH`, then a Chromium or Chrome on the PATH. Without one, pages that need JavaScript are read another way (`FIRECRAWL_API_KEY`, a plain GET).",
+    section: "Search",
+  },
   FIRECRAWL_API_KEY: {
     schema: z.string().optional(),
     description:
-      "Firecrawl API key (https://firecrawl.dev), optional (docs/adr/doug-0068-firecrawl.md). Agents' `web_fetch` reads a page with this server's own GET first, and asks Firecrawl only when that read is blocked, fails or finds a page with no text (one that needs JavaScript); each of those reads is one Firecrawl credit. Never for a private or internal address. Without it (and without `FIRECRAWL_URL`), `web_fetch` is the plain GET.",
+      "Firecrawl API key (https://firecrawl.dev), optional (docs/adr/doug-0068-firecrawl.md). Agents' `web_fetch`, `web_map` and `web_crawl` ask Firecrawl Local on this server first, at no credits (`FIRECRAWL_LOCAL`), and the hosted Firecrawl only when that can't read the site. With Firecrawl Local off, `web_fetch` reads a page with this server's own GET first and asks Firecrawl only when that read is blocked, fails or finds a page with no text (one that needs JavaScript). Each page Firecrawl reads is one of its credits. Never for a private or internal address.",
     section: "Search",
     secret: true,
   },
   FIRECRAWL_URL: {
     schema: z.url().optional(),
     description:
-      "Base URL of your own Firecrawl (self-hosted), optional; `FIRECRAWL_API_KEY` goes with it if yours asks for one. Without it, the key uses the hosted service (https://api.firecrawl.dev). Your Firecrawl opens the addresses agents ask for from its own network: put it where it can't reach your internal services.",
+      "Base URL of your own Firecrawl (self-hosted), optional, asked in place of the hosted one when Firecrawl Local can't read a site; `FIRECRAWL_API_KEY` goes with it if yours asks for one. Without it, the key uses the hosted service (https://api.firecrawl.dev). Your Firecrawl opens the addresses agents ask for from its own network: put it where it can't reach your internal services.",
     section: "Search",
   },
   GOOGLE_PLACES_API_KEY: {
@@ -1812,6 +1865,12 @@ export const envVars = {
       .default("off"),
     description:
       "`on`: an agent made from now on runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md), unless its workspace turned that off in its settings. `off` (default): new agents don't, whatever the workspace says; existing agents never change.",
+    section: "Operator",
+  },
+  LAB_PATH_DEFAULT: {
+    schema: z.enum(["off", "free"]).default("off"),
+    description:
+      "Where a workspace that hasn't chosen lets its cheap API models (DeepSeek V4.1 Flash) run as OpenCode's CLI on the agent's computer, as a CLI session (docs/adr/doug-0109-cheap-models-lab-path.md). `free`: on OpenCode's free models, which need no key and may train on what they're sent, so set it only where that is acceptable for every workspace that follows it. `off` (default): they stay on the API; with a server that was on `free`, an agent this default moved goes back at its next run. A workspace's own setting wins; an agent a person moved or put back on the API is left where they put it.",
     section: "Operator",
   },
   TELEMETRY: {

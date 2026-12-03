@@ -16,6 +16,7 @@ import {
   setTool,
   widens,
 } from "../../runner/access";
+import { RUNNER_CONTAINED_ENV } from "../../runner/contained";
 import { type HandlerContext, handleRequest, type RequestScope } from "../../runner/handlers";
 import { resolveInRoots } from "../../runner/paths";
 import type { TaskManager } from "../../runner/tasks";
@@ -212,6 +213,20 @@ test("system folders, the home itself and the runner's own folder can't be allow
     } catch (err) {
       expect((err as { code?: string }).code).toBe("invalid_path");
     }
+  }
+});
+
+test("in the runner's box a folder that isn't there is one its owner hasn't shown to the box", () => {
+  const was = process.env[RUNNER_CONTAINED_ENV];
+  process.env[RUNNER_CONTAINED_ENV] = "1";
+  try {
+    const ok = tempDir("proj-");
+    dirs.push(ok);
+    expect(checkFolder(ok)).toBe(ok);
+    expect(() => checkFolder(path.join(ok, "missing"))).toThrow(/isn't in this computer's box.*box allow <folder>/);
+  } finally {
+    if (was === undefined) delete process.env[RUNNER_CONTAINED_ENV];
+    else process.env[RUNNER_CONTAINED_ENV] = was;
   }
 });
 

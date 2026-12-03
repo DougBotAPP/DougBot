@@ -51,7 +51,7 @@ test("DougBot's own site answers what it runs, with what changed since the askin
     notes: [],
     behind: null,
     howTo: {
-      guideUrl: "https://github.com/DougBotAPP/dougbot/blob/main/SELF_HOSTING.md#updating",
+      guideUrl: "https://dougbot.app/docs/install-on-a-server#upgrades",
       command: "docker compose pull && docker compose up -d",
     },
   });

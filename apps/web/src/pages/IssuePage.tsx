@@ -50,7 +50,7 @@ import {
 } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { renderIdRef } from "@/chat/IdRef";
@@ -212,12 +212,11 @@ export function IssueDialog({
         titleHidden
         eyebrow={<IssueBarTitle issue={i} />}
         title={i.title}
-        // Esc in a text being edited in place saves it and stays: the dialog closes on the next Esc.
+        // Esc in a text being edited in place cancels it without closing the dialog on the first Esc.
         onEscapeKeyDown={(e) => {
           const el = document.activeElement;
           if (el instanceof HTMLElement && el.closest("[data-inplace]")) {
             e.preventDefault();
-            el.blur();
           }
         }}
       >
@@ -312,6 +311,11 @@ export function IssueDetails({
   useIssueRealtime(org.id, i);
   const list = activity.data ?? [];
   const [tab, setTab] = useState<"details" | "files" | "history">("details");
+  const [descDraft, setDescDraft] = useState<string | null>(null);
+  useEffect(() => {
+    void i.id;
+    setDescDraft(null);
+  }, [i.id]);
   const files = useIssueFileEntries(i, list);
   const [saved, flashSaved] = useSavedFlash();
   // The files it was created with show under the description (prints, logs): the rest are in "Anexos".
@@ -344,7 +348,13 @@ export function IssueDetails({
           <WorkBox issue={i} />
           <IssueWorkBlock issue={i} />
           <DetailsSection title={t("issues.description")}>
-            <IssueDescription issue={i} hasFiles={createdFiles.length > 0} onSaved={flashSaved} />
+            <IssueDescription
+              issue={i}
+              hasFiles={createdFiles.length > 0}
+              onSaved={flashSaved}
+              draft={descDraft}
+              onDraft={setDescDraft}
+            />
             {createdFiles.length > 0 && (
               <div className="artifact-cards issue-description__files">
                 {createdFiles.map((f) => (
@@ -370,16 +380,21 @@ export function IssueDetails({
   );
 }
 
-/** The title, edited in place: Enter, Esc or leaving the field saves it (an empty one keeps the old title). */
+/** The title, edited in place: Enter or leaving the field saves it; Esc cancels and reverts. */
 function IssueTitle({ issue: i, onSaved }: { issue: Issue; onSaved: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const action = useIssueAction(org.id);
   const [draft, setDraft] = useState<string | null>(null);
+  const canceled = useRef(false);
   const sent = useSent<string>(i.title);
   const title = sent.pending ?? i.title;
   const ref = useFocusAtEnd<HTMLInputElement>(draft !== null);
   const save = () => {
+    if (canceled.current) {
+      canceled.current = false;
+      return;
+    }
     if (draft === null) return;
     const next = draft.trim();
     setDraft(null);
@@ -397,7 +412,14 @@ function IssueTitle({ issue: i, onSaved }: { issue: Issue; onSaved: () => void }
         onChange={(e) => setDraft(e.target.value)}
         onBlur={save}
         onKeyDown={(e) => {
-          if (e.key !== "Enter" && e.key !== "Escape") return;
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            canceled.current = true;
+            setDraft(null);
+            return;
+          }
+          if (e.key !== "Enter") return;
           e.preventDefault();
           e.currentTarget.blur();
         }}
@@ -406,19 +428,40 @@ function IssueTitle({ issue: i, onSaved }: { issue: Issue; onSaved: () => void }
       />
     );
   return (
-    <EditInPlace label={t("issues.edit.title")} onEdit={() => setDraft(title)}>
+    <EditInPlace
+      label={t("issues.edit.title")}
+      onEdit={() => {
+        canceled.current = false;
+        setDraft(title);
+      }}
+    >
       <h1 className="issue-details__title">{codeAndBold(title)}</h1>
     </EditInPlace>
   );
 }
 
-/** The description, edited in place in the creation's box: leaving it, Esc or ⌘↵ saves it. */
-function IssueDescription({ issue: i, hasFiles, onSaved }: { issue: Issue; hasFiles: boolean; onSaved: () => void }) {
+/** The description, edited in place in the creation's box: leaving it or ⌘↵ saves it; Esc cancels and reverts. */
+function IssueDescription({
+  issue: i,
+  hasFiles,
+  onSaved,
+  draft: controlledDraft,
+  onDraft,
+}: {
+  issue: Issue;
+  hasFiles: boolean;
+  onSaved: () => void;
+  draft?: string | null;
+  onDraft?: (v: string | null) => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const action = useIssueAction(org.id);
   const wikiLink = useWikiLinkRenderer();
-  const [draft, setDraft] = useState<string | null>(null);
+  const [localDraft, setLocalDraft] = useState<string | null>(null);
+  const draft = onDraft ? (controlledDraft ?? null) : localDraft;
+  const setDraft = onDraft ?? setLocalDraft;
+  const canceled = useRef(false);
   const sent = useSent<string>(i.description);
   const description = sent.pending ?? i.description;
   const ref = useFocusAtEnd<HTMLTextAreaElement>(draft !== null);
@@ -426,6 +469,10 @@ function IssueDescription({ issue: i, hasFiles, onSaved }: { issue: Issue; hasFi
   useAutoGrow(ref, draft ?? "", draft !== null);
   const limit = useTextLimit(FIELD_LIMITS.issueDescription);
   const save = () => {
+    if (canceled.current) {
+      canceled.current = false;
+      return;
+    }
     // Past its limit it stays open, the line under it saying so: nothing is saved cut.
     if (draft === null || overLimit(draft, limit)) return;
     const next = draft.trim();
@@ -451,7 +498,14 @@ function IssueDescription({ issue: i, hasFiles, onSaved }: { issue: Issue; hasFi
             onChange={(e) => setDraft(e.target.value)}
             onBlur={save}
             onKeyDown={(e) => {
-              if (e.key !== "Escape" && !(e.key === "Enter" && (e.metaKey || e.ctrlKey))) return;
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                canceled.current = true;
+                setDraft(null);
+                return;
+              }
+              if (!(e.key === "Enter" && (e.metaKey || e.ctrlKey))) return;
               e.preventDefault();
               e.currentTarget.blur();
             }}
@@ -464,7 +518,13 @@ function IssueDescription({ issue: i, hasFiles, onSaved }: { issue: Issue; hasFi
       </>
     );
   return (
-    <EditInPlace label={t("issues.edit.description")} onEdit={() => setDraft(description)}>
+    <EditInPlace
+      label={t("issues.edit.description")}
+      onEdit={() => {
+        canceled.current = false;
+        setDraft(description);
+      }}
+    >
       {description ? (
         <div className="issue-description">
           <Markdown source={description} variant="message" wikiLink={wikiLink} idRef={renderIdRef} />
@@ -489,6 +549,8 @@ function IssueCriteria({ issue: i, onSaved }: { issue: Issue; onSaved: () => voi
   const color = useAssigneeColor();
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [adding, setAdding] = useState("");
+  const editCanceled = useRef(false);
+  const addCanceled = useRef(false);
   const ref = useFocusAtEnd<HTMLInputElement>(editing !== null);
   // What was just sent shows until the task comes back with it; a new one has no id yet.
   const sent = useSent<{ id?: string; text: string }[]>(i.criteria.map((c) => `${c.id}:${c.text}`).join("\n"));
@@ -505,6 +567,10 @@ function IssueCriteria({ issue: i, onSaved }: { issue: Issue; onSaved: () => voi
   };
   const current = shown.map((c) => (c.id.startsWith("new-") ? { text: c.text } : { id: c.id, text: c.text }));
   const commit = () => {
+    if (editCanceled.current) {
+      editCanceled.current = false;
+      return;
+    }
     if (!editing) return;
     const { id, text } = editing;
     setEditing(null);
@@ -517,6 +583,10 @@ function IssueCriteria({ issue: i, onSaved }: { issue: Issue; onSaved: () => voi
     saveList(current.filter((c) => c.id !== id));
   };
   const add = () => {
+    if (addCanceled.current) {
+      addCanceled.current = false;
+      return;
+    }
     const text = adding.trim();
     if (!text) return;
     setAdding("");
@@ -545,7 +615,14 @@ function IssueCriteria({ issue: i, onSaved }: { issue: Issue; onSaved: () => voi
               onChange={(e) => setEditing({ id: c.id, text: e.target.value })}
               onBlur={commit}
               onKeyDown={(e) => {
-                if (e.key !== "Enter" && e.key !== "Escape") return;
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  editCanceled.current = true;
+                  setEditing(null);
+                  return;
+                }
+                if (e.key !== "Enter") return;
                 e.preventDefault();
                 e.currentTarget.blur();
               }}
@@ -587,7 +664,10 @@ function IssueCriteria({ issue: i, onSaved }: { issue: Issue; onSaved: () => voi
               title={t("issues.edit.criterionShort")}
               className="issue-criterion__pen"
               disabled={c.id.startsWith("new-")}
-              onClick={() => setEditing({ id: c.id, text: c.text })}
+              onClick={() => {
+                editCanceled.current = false;
+                setEditing({ id: c.id, text: c.text });
+              }}
             />
           </div>
         ),
@@ -600,7 +680,14 @@ function IssueCriteria({ issue: i, onSaved }: { issue: Issue; onSaved: () => voi
           onChange={(e) => setAdding(e.target.value)}
           onBlur={add}
           onKeyDown={(e) => {
-            if (e.key === "Escape") e.currentTarget.blur();
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              addCanceled.current = true;
+              setAdding("");
+              e.currentTarget.blur();
+              return;
+            }
             if (e.key !== "Enter") return;
             e.preventDefault();
             add();

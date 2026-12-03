@@ -158,7 +158,7 @@
   --radius-section: 20px;
   --radius-cut: 2px;
   --radius-full: 999px;
-  --radius-agent: 30% 30% 30% 9%;
+  --radius-agent: 30%;
   /*
    * Concentric corners: a rounded thing near the edge of a rounded box has the box's radius less the room between
    * them, `calc(outer - gap)` (or the box `calc(inner + gap)`), never the same radius as the box. Each pair names its

@@ -4,12 +4,15 @@ import {
   keys,
   useAiAccounts,
   useAuthConfig,
+  useBlockedPeople,
+  useBlockPerson,
   useSetAgentStyle,
   useSetShowActivity,
 } from "@dougbot/client";
 import { formatTimeLeft } from "@dougbot/client/lib/actions";
 import { authErrorText, emailChangeRefusal, errorCode, errorText, REAUTH_SIGN_IN } from "@dougbot/client/lib/errors";
 import { CODE_LENGTH, typedCode } from "@dougbot/client/lib/join-requests";
+import { legalLinkFor } from "@dougbot/client/lib/legal-links";
 import { browserTimezone, isTimeZone, timezoneName, zoneDisplayName } from "@dougbot/client/lib/routines";
 import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isEmail } from "@dougbot/client/lib/text";
@@ -305,6 +308,7 @@ export function AccountSection() {
         <AppIconDialog open={iconPicker} onClose={() => setIconPicker(false)} />
       </Card>
       {org.chatPrefs !== undefined && !showsAdvanced(org) && <ChatLookSettings />}
+      <BlockedPeopleCard />
       <LegalLinksCard />
       <Card aria-labelledby="account-delete" className="settings-danger">
         <CardHeader id="account-delete" icon="trash" title={t(owner ? "resetOrg.cardTitle" : "deleteAccount.menu")} />
@@ -354,16 +358,62 @@ export function AccountSection() {
 }
 
 /**
+ * The people this person blocked here (docs/adr/doug-0120-report-and-block.md), each with "Desbloquear". Shown only
+ * once there is someone to unblock: people are blocked from their profile.
+ */
+function BlockedPeopleCard() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const blocked = useBlockedPeople(org.id).data ?? [];
+  const unblock = useBlockPerson(org.id);
+  if (blocked.length === 0) return null;
+  return (
+    <Card aria-labelledby="account-blocked">
+      <CardHeader id="account-blocked" icon="shield" title={t("safety.blockedTitle")} />
+      <p className="small muted">{t("safety.blockedHelp")}</p>
+      <div className="settings-rows">
+        {blocked.map((b) => (
+          <PrefRow
+            key={b.userId}
+            id={`blocked-${b.userId}`}
+            icon="person"
+            label={b.name}
+            control={
+              <Button
+                size="sm"
+                disabled={unblock.isPending}
+                onClick={() =>
+                  unblock.mutate(
+                    { userId: b.userId, blocked: false },
+                    {
+                      onSuccess: () => toast.show(t("safety.unblockedToast", { name: b.name })),
+                      onError: (e) => toast.show(errorText(t, e), "error"),
+                    },
+                  )
+                }
+              >
+                {t("safety.unblock")}
+              </Button>
+            }
+          />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+/**
  * The legal links for a signed-in person: the Terms of Use and the Privacy Policy this server serves (`/termos` and
  * `/privacidade`, `TERMS_URL` and `PRIVACY_URL`). Both open in a new tab, so the settings page stays where it is. A
  * server that sets neither link (an old one) shows no card.
  */
 function LegalLinksCard() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const config = useAuthConfig().data;
-  const terms = config?.termsUrl;
-  const privacy = config?.privacyUrl;
-  if (!terms || !privacy) return null;
+  if (!config?.termsUrl || !config.privacyUrl) return null;
+  const terms = legalLinkFor(config.termsUrl, "terms", i18n.language, window.location.origin);
+  const privacy = legalLinkFor(config.privacyUrl, "privacy", i18n.language, window.location.origin);
   return (
     <Card aria-labelledby="account-legal">
       <CardHeader id="account-legal" icon="document" title={t("settings.account.legal")} />

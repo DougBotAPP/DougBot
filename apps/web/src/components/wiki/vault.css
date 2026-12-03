@@ -58,7 +58,7 @@ html:not([data-pointer]) .vault-drop__area:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 18px 18px 18px 6px;
+  border-radius: 18px;
   background: var(--raised);
   box-shadow: var(--e2), var(--top);
 }

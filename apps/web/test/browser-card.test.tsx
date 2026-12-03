@@ -1165,3 +1165,93 @@ describe("its browser on the agent's screen: the card shows the whole screen (AD
     expect(state.calls.some((c) => c.method === "desktop.status")).toBe(false);
   });
 });
+
+describe("the minimal browser window in the conversation", () => {
+  let offScreen = () => {};
+  afterEach(() => {
+    offScreen();
+    offScreen = () => {};
+  });
+
+  async function openCard(state = seedState(), detail = "https://next.frame.io/project/16825557") {
+    offScreen = onScreen(".brw-ac");
+    const api = createFakeApi(state);
+    const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(5);
+    const socket = r.sockets.last();
+    await act(async () => socket.open());
+    const run = { channelId: ENG_ID, threadId: null, runId: "r-min", agentId: ADA_ID };
+    await act(async () => socket.push({ type: "event", channelId: ENG_ID, event: { type: "agent.thinking", ...run } }));
+    await act(async () =>
+      socket.push({
+        type: "event",
+        channelId: ENG_ID,
+        event: { type: "agent.tool", tool: "browser_open", detail, ...run },
+      }),
+    );
+    await settle(3);
+    const card = document.querySelector(".brw-ac") as HTMLElement;
+    return { r, socket, card };
+  }
+
+  test("no_computer shows an icon tile, helper text and Escolher um computador for managers, hidden for non-managers", async () => {
+    const { r, socket, card } = await openCard();
+    await act(async () => socket.push({ type: "browser.unavailable", agentId: ADA_ID, reason: "no_computer" }));
+    await settle(2);
+    expect(card.classList.contains("is-empty-stage")).toBe(true);
+    expect(card.querySelector(".brw-dim__tile")).toBeTruthy();
+    expect(card.querySelector(".brw-mf__foot")).toBeNull();
+    expect(card.querySelector(".brw-mf__top .brw-mf__now--icon")).toBeTruthy();
+    const box = card.querySelector(".brw-dim__box") as HTMLElement;
+    expect(box.textContent).toContain("A Ada ainda não tem um computador do agente.");
+    expect(box.textContent).toContain("O navegador roda no computador do agente. Conecte um para usar.");
+
+    await act(async () => fireEvent.click(within(box).getByRole("button", { name: "Escolher um computador" })));
+    await settle(3);
+    expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
+    expect(r.router.state.location.search).toEqual({ tab: "settings", sec: "computer" });
+
+    cleanup();
+    offScreen();
+    const readOnlyState = seedState();
+    const first = readOnlyState.agents[0];
+    if (first) readOnlyState.agents[0] = { ...first, canManage: false, ownerUserId: "u-joao" };
+    const nonMgr = await openCard(readOnlyState);
+    await act(async () => nonMgr.socket.push({ type: "browser.unavailable", agentId: ADA_ID, reason: "no_computer" }));
+    await settle(2);
+    expect(within(nonMgr.card).queryByRole("button", { name: "Escolher um computador" })).toBeNull();
+  });
+
+  test("live framed card puts actions in the top bar and avoids repeating the URL in the bottom status line", async () => {
+    const { socket, card } = await openCard();
+    await act(async () =>
+      socket.push({ type: "browser.status", agentId: ADA_ID, mode: "watch", controllerUserId: null, handoff: null }),
+    );
+    await act(async () =>
+      socket.push({
+        type: "browser.frame",
+        agentId: ADA_ID,
+        seq: 1,
+        data: FRAME_DATA,
+        metadata: { deviceWidth: 1280, deviceHeight: 800, url: "https://next.frame.io/project/16825557" },
+      }),
+    );
+    await settle(2);
+    expect(card.classList.contains("is-empty-stage")).toBe(false);
+    const top = card.querySelector(".brw-mf__top") as HTMLElement;
+    expect(top.querySelector(".brw-mf__site")?.textContent).toContain("next.frame.io/project/16825557");
+    const over = top.querySelector(".brw-mf__over") as HTMLElement;
+    expect(within(over).getByRole("button", { name: "Assumir" })).toBeTruthy();
+    expect(within(over).getByRole("button", { name: "Parar" })).toBeTruthy();
+    expect(within(over).getByRole("button", { name: "Tela cheia" })).toBeTruthy();
+    const footNow = card.querySelector(".brw-mf__foot .brw-mf__now") as HTMLElement;
+    const footText = footNow.querySelector(".brw-mf__now-text") as HTMLElement;
+    const footSteps = footNow.querySelector(".brw-mf__steps-hint") as HTMLElement;
+    expect(footText.textContent).toContain("Ada · abriu uma página");
+    expect(footText.textContent).not.toContain("next.frame.io");
+    expect(footSteps.textContent).toContain("1 passo");
+    expect(footNow.querySelector(".brw-mf__hist")?.textContent).toContain(
+      "Abriu https://next.frame.io/project/16825557",
+    );
+  });
+});

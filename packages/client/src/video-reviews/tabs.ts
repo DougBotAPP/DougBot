@@ -81,3 +81,22 @@ export function filterReviews<R extends Row>(reviews: readonly R[], filter: Revi
 export const mixedIn = (reviews: readonly Row[], who: ReviewWho, meId: string) =>
   new Set(filterReviews(reviews, { who, person: null, medium: "all", status: "all" }, meId).map((r) => r.medium)).size >
   1;
+
+/**
+ * The rows in one folder per client, in the order each client first shows up (the list's order is by recency, so the
+ * client with the newest piece comes first); work with no client goes to the last folder, `client` empty.
+ */
+export function foldersByClient<R extends { client?: string | null }>(
+  rows: readonly R[],
+): { client: string; rows: R[] }[] {
+  const folders = new Map<string, R[]>();
+  for (const r of rows) {
+    const name = (r.client ?? "").trim();
+    const list = folders.get(name);
+    if (list) list.push(r);
+    else folders.set(name, [r]);
+  }
+  const named = [...folders].filter(([name]) => name !== "").map(([client, list]) => ({ client, rows: list }));
+  const none = folders.get("");
+  return none ? [...named, { client: "", rows: none }] : named;
+}

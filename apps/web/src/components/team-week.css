@@ -19,7 +19,7 @@
   flex: 1 1 88px;
   gap: var(--space-1);
   padding: var(--space-3);
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 12px;
   /* The glass's own well, in both themes (the redesign's rule: glass, never a solid block). */
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
@@ -69,7 +69,7 @@
 }
 .tw__fix {
   padding: var(--space-3);
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 12px;
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
 }
@@ -94,7 +94,7 @@
   place-items: center;
   width: var(--tw-face);
   height: var(--tw-face);
-  border-radius: 10px 10px 10px 3px;
+  border-radius: 10px;
   background: var(--plate);
   color: var(--ink2);
 }

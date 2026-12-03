@@ -159,6 +159,10 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "cli_session" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "cli_access" text NOT NULL DEFAULT 'full'`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "cli_session_default" boolean`,
+  // docs/adr/doug-0109-cheap-models-lab-path.md: a cheap API model run as OpenCode on the agent's computer.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "lab_from" jsonb`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "lab_optout" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "lab_path" text`,
   // The sidebar's tools an admin took out of a workspace (`organization_settings.hidden_tools`).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "hidden_tools" text[] NOT NULL DEFAULT '{}'::text[]`,
   // The Doug team made here (`organization_settings.doug_team`, docs/adr/doug-0030-time-doug.md).
@@ -407,6 +411,8 @@ export const EXTRA_COLUMNS = [
   // A client's board kind (ADR 9001 §21): null is the strategic schedule, by week and date; "production" a board of
   // the work's states, with no dates.
   `ALTER TABLE "portal_client_settings" ADD COLUMN IF NOT EXISTS "board_mode" text`,
+  // Made in Gestão de projetos itself (docs/adr/doug-0111-project-management-name.md): a client or a project.
+  `ALTER TABLE "portal_client_settings" ADD COLUMN IF NOT EXISTS "made_as" text`,
   // A person's video sent from a task, and the post around it (docs/adr/doug-0012-editor-delivery.md): who sent it,
   // the task it delivers, the post's cover and caption, the final kept and backed up, and each version's post copy.
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "sender_user_id" text`,
@@ -704,6 +710,27 @@ export const EXTRA_COLUMNS = [
     "at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "portal_post_notes_post" ON "portal_post_notes" ("post_id", "at")`,
+  // The client's marks as drafts, said aloud, with prints and links (docs/adr/doug-0105-client-portal-loop.md §4).
+  `ALTER TABLE "portal_post_notes" ADD COLUMN IF NOT EXISTS "draft" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "portal_post_notes" ADD COLUMN IF NOT EXISTS "voice" jsonb`,
+  `ALTER TABLE "portal_post_notes" ADD COLUMN IF NOT EXISTS "attachments" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "portal_post_notes" ADD COLUMN IF NOT EXISTS "links" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "portal_clients" ADD COLUMN IF NOT EXISTS "handle" text`,
+  // A post's history and the client's notices (doug-0105 §4).
+  `CREATE TABLE IF NOT EXISTS "portal_post_events" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "post_id" uuid NOT NULL REFERENCES "portal_posts"("id") ON DELETE CASCADE,
+    "client" text NOT NULL,
+    "kind" text NOT NULL,
+    "version" integer NOT NULL DEFAULT 1,
+    "by" text,
+    "text" text,
+    "at" timestamp with time zone NOT NULL DEFAULT now(),
+    "client_read_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "portal_post_events_post" ON "portal_post_events" ("post_id", "at")`,
+  `CREATE INDEX IF NOT EXISTS "portal_post_events_client" ON "portal_post_events" ("org_id", "client", "at")`,
   `CREATE TABLE IF NOT EXISTS "portal_cards" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
@@ -732,6 +759,41 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "portal_cards_org_client" ON "portal_cards" ("org_id", "client", "order")`,
+  `CREATE TABLE IF NOT EXISTS "portal_card_archives" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "card_id" text NOT NULL,
+    "client" text NOT NULL,
+    "title" text NOT NULL DEFAULT '',
+    "type" text NOT NULL DEFAULT 'image',
+    "item" text,
+    "task" text,
+    "files" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "snapshot" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "archived_by" text,
+    "archived_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "portal_card_archives_org_card" ON "portal_card_archives" ("org_id", "card_id")`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_archives_org_item" ON "portal_card_archives" ("org_id", "item")`,
+  // Recoverable backup of card files: a card's files are never permanently dropped when removed, replaced or deleted.
+  `CREATE TABLE IF NOT EXISTS "portal_card_file_backups" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "client" text NOT NULL,
+    "card_id" text NOT NULL,
+    "card_title" text NOT NULL DEFAULT '',
+    "card_type" text NOT NULL DEFAULT 'image',
+    "card_snapshot" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "artifact_id" text NOT NULL,
+    "file_name" text NOT NULL DEFAULT '',
+    "blob_key" text,
+    "reason" text NOT NULL,
+    "by" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "restored_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_file_backups_org_card" ON "portal_card_file_backups" ("org_id", "card_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_file_backups_org_client" ON "portal_card_file_backups" ("org_id", "client", "created_at")`,
   `CREATE TABLE IF NOT EXISTS "portal_lists" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
@@ -1290,6 +1352,31 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
     CONSTRAINT "instance_composio_relay_one_row" CHECK ("id" = 1)
   )`,
+  // Jev's courtesy week through DougBot (docs/adr/doug-0105-jev-courtesy-relay.md): one trial per DougBot account on
+  // dougbot.app; on every other server, the trial this installation got.
+  `CREATE TABLE IF NOT EXISTS "jev_relay_trials" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "user_id" text UNIQUE REFERENCES "users"("id") ON DELETE set null,
+    "email" text NOT NULL UNIQUE,
+    "secret_hash" text UNIQUE,
+    "origin" text,
+    "started_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "ends_at" timestamp with time zone NOT NULL,
+    "calls" integer NOT NULL DEFAULT 0,
+    "last_seen_at" timestamp with time zone,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "blocked_at" timestamp with time zone
+  )`,
+  `CREATE TABLE IF NOT EXISTS "instance_jev_trial" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "relay_url" text NOT NULL,
+    "token" text NOT NULL,
+    "email" text NOT NULL,
+    "ends_at" timestamp with time zone NOT NULL,
+    "updated_by" text REFERENCES "users"("id") ON DELETE set null,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_jev_trial_one_row" CHECK ("id" = 1)
+  )`,
   // An AI account at its plan's limit with agents stopped on it, one row per episode (ADR doug-0003, addendum
   // 2026-11-27): the alert on its owner's screen and its one notice.
   `CREATE TABLE IF NOT EXISTS "ai_limit_alerts" (
@@ -1539,6 +1626,67 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "isolated" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_mode" text NOT NULL DEFAULT 'members'`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL`,
+  // Reporting a message and blocking a person (docs/adr/doug-0120-report-and-block.md).
+  `CREATE TABLE IF NOT EXISTS "content_reports" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "message_id" uuid NOT NULL,
+    "author_type" text NOT NULL,
+    "author_id" text,
+    "reporter_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "reason" text NOT NULL,
+    "note" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "content_reports_reporter_message_idx" ON "content_reports" ("org_id", "reporter_user_id", "message_id")`,
+  `CREATE INDEX IF NOT EXISTS "content_reports_org_created_idx" ON "content_reports" ("org_id", "created_at")`,
+  `CREATE TABLE IF NOT EXISTS "user_blocks" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "blocker_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "blocked_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("org_id", "blocker_user_id", "blocked_user_id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "user_blocks_org_blocked_idx" ON "user_blocks" ("org_id", "blocked_user_id")`,
+  // Marketplace of bots and skills (docs/adr/doug-0114-marketplace-bots-skills.md, `schema/marketplace.ts`).
+  `CREATE TABLE IF NOT EXISTS "marketplace_listings" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "kind" text NOT NULL,
+    "slug" text NOT NULL,
+    "name" text NOT NULL,
+    "summary" text NOT NULL DEFAULT '',
+    "description" text NOT NULL DEFAULT '',
+    "category" text NOT NULL DEFAULT 'productivity',
+    "tags" text[] NOT NULL DEFAULT '{}'::text[],
+    "visibility" text NOT NULL DEFAULT 'org',
+    "payload" jsonb NOT NULL,
+    "author_name" text NOT NULL DEFAULT '',
+    "source_agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL,
+    "source_skill_id" uuid REFERENCES "skills"("id") ON DELETE SET NULL,
+    "created_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "install_count" integer NOT NULL DEFAULT 0,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "marketplace_listings_org_kind_slug" ON "marketplace_listings" ("org_id", "kind", "slug")`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_listings_org_idx" ON "marketplace_listings" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_listings_public_idx" ON "marketplace_listings" ("visibility", "kind")`,
+  `CREATE TABLE IF NOT EXISTS "marketplace_installs" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "item_key" text NOT NULL,
+    "kind" text NOT NULL,
+    "listing_id" uuid REFERENCES "marketplace_listings"("id") ON DELETE SET NULL,
+    "agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL,
+    "skill_id" uuid REFERENCES "skills"("id") ON DELETE SET NULL,
+    "target_agent_ids" text[] NOT NULL DEFAULT '{}'::text[],
+    "installed_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_org_idx" ON "marketplace_installs" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_item_idx" ON "marketplace_installs" ("org_id", "item_key")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

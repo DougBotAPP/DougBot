@@ -64,9 +64,8 @@ html:not([data-pointer]) .db-card:focus-visible {
   grid-auto-rows: 1fr;
 }
 .db-thumb__tile--empty {
-  border-style: dashed;
-  border-color: var(--line-strong);
-  background: none;
+  border-color: var(--line);
+  background: var(--plate-soft);
 }
 .db-card__text {
   display: flex;

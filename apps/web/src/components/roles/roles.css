@@ -399,7 +399,7 @@ html:not([data-pointer]) .roles-head__name:focus-visible {
 .roles-note {
   margin: 0;
   padding: 10px var(--space-3);
-  border-radius: 12px 12px 12px 3px;
+  border-radius: 12px;
   background: var(--card-well);
   box-shadow: var(--card-well-shadow);
   font-size: 13px;
@@ -442,7 +442,7 @@ html:not([data-pointer]) .roles-head__name:focus-visible {
 .roles-talkgate {
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  border-radius: 14px 14px 14px 4px;
+  border-radius: 14px;
   background: var(--card-well);
   box-shadow: var(--card-well-shadow);
   font-size: 14px;

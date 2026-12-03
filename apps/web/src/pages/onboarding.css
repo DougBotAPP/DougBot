@@ -64,7 +64,7 @@ html:not([data-pointer]) .onb__me:focus-visible {
   display: block;
   height: 27px;
   overflow: hidden;
-  border-radius: 9px 9px 9px 3px;
+  border-radius: 9px;
   background: var(--sunken);
   box-shadow:
     inset 0 0 0 1px var(--line),

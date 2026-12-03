@@ -38,6 +38,12 @@ export const WikiDoc = memo(function WikiDoc({
   );
 });
 
+const plainRuns = (runs: DocRun[]) =>
+  runs
+    .map((r) => (r.kind === "text" ? r.text : r.label))
+    .join("")
+    .trim();
+
 function Block({
   block: b,
   pages,
@@ -90,6 +96,7 @@ function Block({
             disabled={!onToggleTask}
             hitSlop={10}
             accessibilityRole="checkbox"
+            accessibilityLabel={plainRuns(b.runs) || undefined}
             accessibilityState={{ checked: b.done, disabled: !onToggleTask }}
             // Ink, as a task's criteria check: blue is the agents' color, and a fixed white broke on dark.
             style={({ pressed }) => [

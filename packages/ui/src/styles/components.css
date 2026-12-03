@@ -407,9 +407,6 @@ html:not([data-pointer]) .ac-btn:focus-visible {
 .ac-btn--primary:hover {
   background: var(--action);
 }
-.ac-btn--agent {
-  border-bottom-left-radius: var(--radius-cut);
-}
 .ac-btn--agent .ac-icon {
   color: var(--agent);
 }
@@ -886,7 +883,7 @@ canvas.ac-computer {
 .ac-brand--tile {
   width: 48px;
   height: 48px;
-  border-radius: 14px 14px 14px 4px;
+  border-radius: 14px;
 }
 .ac-brand--tile svg {
   width: 26px;
@@ -895,7 +892,7 @@ canvas.ac-computer {
 .ac-brand--sm {
   width: 30px;
   height: 30px;
-  border-radius: 10px 10px 10px 4px;
+  border-radius: 10px;
 }
 .ac-brand--sm svg {
   width: 16px;
@@ -904,7 +901,7 @@ canvas.ac-computer {
 .ac-brand--chip {
   width: 20px;
   height: 20px;
-  border-radius: 7px 7px 7px 3px;
+  border-radius: 7px;
 }
 .ac-brand--chip svg {
   width: 12px;
@@ -1124,7 +1121,6 @@ canvas.ac-computer {
   background: var(--agent);
   color: var(--on-agent);
   border-radius: var(--radius-md);
-  border-bottom-left-radius: var(--radius-cut);
 }
 .ac-avatar--sm {
   width: 24px;
@@ -1133,7 +1129,6 @@ canvas.ac-computer {
 }
 .ac-avatar--sm.ac-avatar--agent {
   border-radius: var(--radius-sm);
-  border-bottom-left-radius: var(--radius-cut);
 }
 .ac-avatar--lg {
   width: 56px;
@@ -1282,7 +1277,6 @@ html:not([data-pointer]) .ac-face-edit:focus-visible {
   inset: -4px;
   border: 2px solid var(--agent);
   border-radius: inherit;
-  border-bottom-left-radius: var(--radius-cut);
 }
 /* Overlapping avatars */
 .ac-avatar-stack {
@@ -1939,7 +1933,6 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   background: var(--surface-raised);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  border-bottom-left-radius: var(--radius-cut);
   max-width: var(--msg-card-w);
   box-sizing: border-box;
   position: relative;
@@ -2937,9 +2930,6 @@ html:not([data-pointer]) .ac-radio:focus-visible {
   flex-direction: column;
   gap: 2px;
 }
-.ac-option--agent {
-  border-bottom-left-radius: var(--radius-cut);
-}
 /* Chosen (--chosen-*), inside the card's own outline (its line2 ring and e1's line), so neither the card nor the gaps
    around it move. A pressed card also takes a check in the corner, while a radio card's own radio already marks it. */
 .ac-option[aria-pressed="true"],
@@ -3092,6 +3082,7 @@ html:not([data-pointer]) .ac-pill:has(:focus-visible) .ac-check {
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
+  min-height: var(--control-h-md);
   padding: var(--space-2) var(--space-3) calc(var(--space-2) - 1px);
   background: transparent;
   border: 0;
@@ -4243,11 +4234,6 @@ html:not([data-pointer]) .ac-navcard:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
-/* A neutral button that creates an agent: default look + the agent's cut corner */
-.ac-btn--cut {
-  border-bottom-left-radius: var(--radius-cut);
-}
-
 /* Message actions (feedback on agent replies): revealed on hover or keyboard focus */
 .ac-msg {
   position: relative;
@@ -4283,7 +4269,6 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
 }
 .ac-avatar--xs.ac-avatar--agent {
   border-radius: 5px;
-  border-bottom-left-radius: var(--radius-cut);
 }
 
 /* Optimistic message: pending is quieter; failed keeps its words */
@@ -5158,7 +5143,6 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 }
 .ac-skeleton--square {
   border-radius: var(--radius-sm);
-  border-bottom-left-radius: var(--radius-cut);
 }
 /* Hidden (but sized) during the first 150 ms: no flash, no layout shift. */
 .ac-skeleton-group .ac-skeleton {
@@ -5759,9 +5743,6 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
 }
 .ac-btn--ghost.ac-btn--danger {
   box-shadow: none;
-}
-.ac-btn--agent {
-  border-bottom-left-radius: var(--radius-cut);
 }
 /* Off: a faint plate over whatever it sits on, so its shape shows on a page, a card or a well, in both themes (a
    sunken fill is nearly the dark page's own color). */
@@ -7927,7 +7908,7 @@ html:not([data-pointer]) .ac-composer__send:focus-visible {
   flex-direction: column;
   gap: 6px;
   padding: 8px 14px 8px 10px;
-  border-radius: 16px 16px 16px 4px;
+  border-radius: 16px;
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -8079,7 +8060,7 @@ button.ac-voice__play:active {
   width: fit-content;
   max-width: min(100%, 420px);
   /* The shape of every chat attachment tile: rounded, the bottom left corner cut, a hairline. */
-  border-radius: 16px 16px 16px 4px;
+  border-radius: 16px;
   box-shadow: 0 0 0 1px var(--line);
 }
 /* One box from the first paint, the video whole inside it: its own proportions are known only once its metadata

@@ -41,6 +41,20 @@ export interface StoredEndpoint {
   }[];
 }
 
+/**
+ * What an agent was before it moved onto the lab path (docs/adr/doug-0109-cheap-models-lab-path.md), to put it back:
+ * its computer brain's model and account (null: it was on the API) and whether it was a CLI session.
+ */
+export interface LabFrom {
+  brain: string;
+  brainModel: string | null;
+  brainAccountId: string | null;
+  cliSession: boolean;
+  /** Who moved it: the agent's own switch, the workspace's default (at the agent's next run), or "apply now". */
+  via: "agent" | "workspace" | "apply";
+  at: string;
+}
+
 export const providerCredentials = pgTable(
   "provider_credentials",
   {
@@ -318,6 +332,18 @@ export const agents = pgTable(
      * approvals level). Read only while `cliSession` is on (`approvalsLevelOf`). Created by `EXTRA_COLUMNS`.
      */
     cliAccess: text().$type<"workspace" | "ask" | "full">().notNull().default("full"),
+    /**
+     * Set while the agent runs on the lab path (docs/adr/doug-0109-cheap-models-lab-path.md): its API model moved onto
+     * OpenCode's CLI on its computer, as a CLI session. What its brain was before, to put it back. Null: it thinks as
+     * its brain says. Its API model and key stay in `model` and `credential_id`: they answer when the computer can't.
+     * Created by `EXTRA_COLUMNS`.
+     */
+    labFrom: jsonb().$type<LabFrom>(),
+    /**
+     * A person put the agent back on the API (or on another brain) on purpose: the workspace's lab path leaves it
+     * there. Cleared when someone turns the lab path on for it. Created by `EXTRA_COLUMNS`.
+     */
+    labOptout: boolean().notNull().default(false),
     /** How hard its computer brain thinks (`low`…`max`, ADR 0041); null = the CLI's default. */
     brainEffort: text(),
     /**
@@ -596,6 +622,11 @@ export const organizationSettings = pgTable("organization_settings", {
    * addendum 2026-11-27): null follows the server, false keeps them off. Created by `EXTRA_COLUMNS`.
    */
   cliSessionDefault: boolean(),
+  /**
+   * Where its cheap API models run as OpenCode on the agent's computer (docs/adr/doug-0109-cheap-models-lab-path.md):
+   * `off` or `free`; null follows the server's `LAB_PATH_DEFAULT`. Created by `EXTRA_COLUMNS`.
+   */
+  labPath: text(),
   /** Names that belong to this workspace (clients, projects, people): they never reach a separate copy elsewhere. */
   keptNames: text().array().notNull().default(sql`'{}'::text[]`),
   /**

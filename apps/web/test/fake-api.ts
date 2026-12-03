@@ -61,6 +61,7 @@ import type {
   InvitationWithStatus,
   InviteLink,
   IssuesView,
+  JevCourtesy,
   JevKey,
   JoinApproval,
   JoinClaim,
@@ -144,6 +145,7 @@ import { createFakeKanban, type FakeKanban } from "./fakes/kanban";
 import { createFakeLive, type FakeLive } from "./fakes/live";
 import { createFakeMachines, type FakeMachines } from "./fakes/machines";
 import { createFakeMail, type FakeMail } from "./fakes/mail";
+import { createFakeMarketplace, type FakeMarketplace } from "./fakes/marketplace";
 import { createFakeMissions } from "./fakes/missions";
 import { createFakeNotifications } from "./fakes/notifications";
 import { createMockPlanning } from "./fakes/planning";
@@ -491,6 +493,8 @@ export interface FakeState {
   bugInviteToken?: string;
   /** `system.jev`: the installation's Jev key; unset = I'm not its owner on a self-hosted server (null). */
   jev?: JevKey;
+  /** DougBot's consent page: this account's courtesy week of Jev (null where the site doesn't run the relay). */
+  jevCourtesy?: JevCourtesy | null;
   /**
    * What TypeSafe says of a key `system.saveJev` checks: refused (422, nothing kept) or out of credit; else it works.
    * `rate_limited`: the server's limit answers the first try (429), and the next one goes through.
@@ -1379,6 +1383,7 @@ type FakedParts =
   | "routines"
   | "threads"
   | "missions"
+  | "marketplace"
   | "dashboards"
   | "kanban"
   | "crm"
@@ -1722,6 +1727,22 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (!state.jev) throw new ApiError(404, "not_found", "Not found");
         state.jev = { ...state.jev, source: null, via: null, hint: null, state: "off" };
         return state.jev;
+      },
+      startJevTrial: async (redirect) => {
+        log("system.startJevTrial", redirect);
+        if (!state.jev?.trialOffered) throw new ApiError(404, "not_found", "Not found");
+        return { url: "https://dougbot.app/jev-cortesia?state=fake" };
+      },
+      stopJevTrial: async () => {
+        log("system.stopJevTrial");
+        if (!state.jev) throw new ApiError(404, "not_found", "Not found");
+        state.jev = { ...state.jev, source: null, via: null, state: "off", trial: null, trialOffered: true };
+        return state.jev;
+      },
+      jevCourtesy: async () => state.jevCourtesy ?? null,
+      grantJevCourtesy: async (input) => {
+        log("system.grantJevCourtesy", input);
+        return { redirect: `${new URL(input.return).origin}/api/app/jev/trial/callback?ticket=t&state=${input.state}` };
       },
       gifKey: async () => state.gifKey ?? null,
       saveGifKey: async (apiKey) => {
@@ -4430,6 +4451,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       reads: async () => [],
     },
+    safety: {
+      report: async (orgId, input) => {
+        log("safety.report", orgId, input);
+        return { reported: true };
+      },
+      blocks: async () => [],
+      block: async (orgId, userId) => log("safety.block", orgId, userId),
+      unblock: async (orgId, userId) => log("safety.unblock", orgId, userId),
+    },
     reads: {
       mute: async (orgId, channelId, muted) => {
         log("reads.mute", orgId, channelId, muted);
@@ -4752,6 +4782,8 @@ export const fakeDashboardsOf = new WeakMap<ApiClient, FakeDashboards>();
 export const fakeKanbanOf = new WeakMap<ApiClient, FakeKanban>();
 /** The internal CRM fake (docs/adr/doug-0088-flexible-crm-boards.md) behind each `createFakeApi` client. */
 export const fakeCrmOf = new WeakMap<ApiClient, FakeCrm>();
+/** The Marketplace fake (docs/adr/doug-0114-marketplace-bots-skills.md) behind each `createFakeApi` client. */
+export const fakeMarketplaceOf = new WeakMap<ApiClient, FakeMarketplace>();
 /** The approval portal behind a fake client (ADR 9001): its cards, posts and sends. */
 export const fakePortalOf = new WeakMap<ApiClient, FakePortal>();
 
@@ -4842,6 +4874,20 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   );
   state.drive = artifacts;
   const live = createFakeLive(ctx, (method, ...args) => state.calls.push({ method, args }), artifacts);
+  const skills = createFakeSkills(
+    ctx,
+    (method, ...args) => state.calls.push({ method, args }),
+    () => {
+      const github = state.connections.find((c) => c.connector === "github" && !c.revokedAt);
+      return !github ? "none" : github.id === state.refusedGithub ? "refused" : "ok";
+    },
+  );
+  const marketplace = createFakeMarketplace(
+    ctx,
+    (method, ...args) => state.calls.push({ method, args }),
+    () => state.agents,
+    skills,
+  );
   const client: ApiClient = {
     ...http,
     apps: apps.client,
@@ -4860,14 +4906,8 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     wiki: createFakeWiki(ctx, (method, ...args) => state.calls.push({ method, args })),
     threads,
     missions: createFakeMissions(ctx, (method, ...args) => state.calls.push({ method, args })),
-    skills: createFakeSkills(
-      ctx,
-      (method, ...args) => state.calls.push({ method, args }),
-      () => {
-        const github = state.connections.find((c) => c.connector === "github" && !c.revokedAt);
-        return !github ? "none" : github.id === state.refusedGithub ? "refused" : "ok";
-      },
-    ),
+    marketplace: marketplace.client,
+    skills,
     access,
     // Someone else's personal server comes with the agents that hold it, as the backend lists it with `others`.
     customConnectors: {
@@ -5172,6 +5212,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   fakeDashboardsOf.set(client, dashboards);
   fakeKanbanOf.set(client, kanban);
   fakeCrmOf.set(client, crm);
+  fakeMarketplaceOf.set(client, marketplace);
   fakePortalOf.set(client, portal);
   fakeLiveOf.set(client, live);
   fakeBrowserOf.set(client, browser);

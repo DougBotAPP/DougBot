@@ -708,10 +708,15 @@ function AgentProfile({
   dirtyRef.current = dirty;
   const blocker = useBlocker({
     // In a conversation's panel the page is the URL's `?agent=` (`useAgentPanel`): Back to the conversation leaves it too.
-    shouldBlockFn: ({ current, next }) =>
-      dirtyRef.current &&
-      (current.pathname !== next.pathname ||
-        (Boolean(onClose) && agentPanelSearch(next.search as Record<string, unknown>).agent !== agent.id)),
+    // Returning from Ajustes (`?tab=...`) to Front (`tab` undefined) also unmounts unsaved edits, so block that too.
+    shouldBlockFn: ({ current, next }) => {
+      if (!dirtyRef.current) return false;
+      if (current.pathname !== next.pathname) return true;
+      const nextSearch = next.search as Record<string, unknown>;
+      if (onClose && agentPanelSearch(nextSearch).agent !== agent.id) return true;
+      const nextTab = onClose ? agentPanelSearch(nextSearch).agentTab : (nextSearch.tab as string | undefined);
+      return (!rightHand || !showsAdvanced(org)) && !nextTab;
+    },
     enableBeforeUnload: () => dirtyRef.current,
     withResolver: true,
   });

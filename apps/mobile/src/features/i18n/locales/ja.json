@@ -1270,6 +1270,7 @@
       "mineClear": "すべて対応済みです",
       "clearToday": "進行中・期限切れ・今日が期限のものはありません。",
       "clearWeek": "進行中・期限切れ・今週が期限のものはありません。",
+      "inReviewGroup": "レビュー中（{{count}}）",
       "working_other": "作業中 {{count}}",
       "lateCount_other": "期限切れ {{count}}",
       "blockedCount_other": "ブロック中 {{count}}",
@@ -1283,8 +1284,7 @@
       "next": "次",
       "more_other": "ほか{{count}}件が待機中",
       "blocked": "ブロック中",
-      "lateOn": "{{date}}から期限切れ",
-      "inReviewGroup": "レビュー中（{{count}}）"
+      "lateOn": "{{date}}から期限切れ"
     },
     "loadFailed": "タスクを読み込めませんでした。",
     "createdBy": "作成者: {{name}}",
@@ -3598,7 +3598,7 @@
   "vidro": {
     "place": {
       "chats": "チャット",
-      "portal": "Portal",
+      "portal": "管理",
       "decisions": "承認待ち",
       "review": "レビュー",
       "tools": "ツール"
@@ -3681,7 +3681,7 @@
         "changes": "変更依頼",
         "working": "チームの今",
         "agenda": "今日の予定",
-        "portal": "Portal",
+        "portal": "管理",
         "review": "レビュー",
         "deliveries": "今週の成果",
         "aiUsage": "AI使用量",

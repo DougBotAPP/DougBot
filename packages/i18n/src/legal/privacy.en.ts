@@ -3,7 +3,7 @@ import type { LegalDocument } from "./types";
 export const privacyEn: LegalDocument = {
   title: "Privacy Policy",
   summary: "What we collect, what agents send where, who can see your workspace, and the rights you have.",
-  updated: "2026-11-14",
+  updated: "2026-12-02",
   sections: [
     {
       id: "overview",
@@ -119,9 +119,10 @@ export const privacyEn: LegalDocument = {
     },
     {
       id: "apps",
-      heading: "10. Phone and Mac apps",
+      heading: "10. Phone, Mac and browser extension",
       blocks: [
         "The phone app sends notifications through Apple and Google. A notification may show the name of who wrote and the beginning of the message, and you choose which notifications you get. The Mac app and connected computers keep their sign-in on the device. Deleting your account (also available in the apps) signs every device out.",
+        'The browser extension reads the current tab\'s URL, title, text selection, readable page text, visual annotations and tab screenshots only when you explicitly request it (such as "Use this page", "Annotate elements" or opening a chat link beside the conversation) or allow an agent to act in your tabs. That data is sent exclusively to the DougBot server you chose to connect to and is never sold or used for advertising. Locally, the extension stores only your server address and your extension preferences. Optional permissions (`debugger` and `notifications`) are requested only after your explicit consent: while tab control is active, you see every step with an immediate Stop button, access ends when the panel closes, agents pause for your approval before irreversible actions (sending, paying, deleting or publishing) and never type or read passwords. All extension code is bundled locally with no remote code execution.',
       ],
     },
     {

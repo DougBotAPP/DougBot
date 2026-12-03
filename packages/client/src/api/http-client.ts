@@ -9,6 +9,7 @@ import type { OnboardingStepId } from "../lib/onboarding";
 import { type LodiPrefs, lodiPrefsOf } from "../lib/right-hand-prefs";
 import { CLOUD_SERVER, withoutTrailingSlashes } from "../lib/server";
 import { createLiveApi } from "../live/api";
+import { createMarketplaceApi } from "../marketplace/api";
 import type { MediaGenerationView, MediaOverview, MediaRef, MediaTopup } from "../media/types";
 import { consultSeeds } from "../realtime/consults";
 import { steerStore } from "../realtime/steer";
@@ -88,6 +89,7 @@ import type {
   AuditPage,
   AuthConfig,
   BatchInviteResult,
+  BlockedPerson,
   BlockState,
   BrainMachine,
   BrandInput,
@@ -185,6 +187,7 @@ import type {
   IssueProjectRef,
   IssueProjects,
   IssuesView,
+  JevCourtesy,
   JevKey,
   JoinApproval,
   JoinClaim,
@@ -267,6 +270,7 @@ import type {
   PortalOverview,
   PortalPipeline,
   PortalPlan,
+  PortalPostHistory,
   PortalTaskRef,
   Proposal,
   ReactionCount,
@@ -443,6 +447,15 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<MessagePin>(`${org(orgId)}/channels/${enc(channelId)}/pins/${enc(messageId)}`, { json: {} }),
       unpin: (orgId, channelId, messageId) =>
         request<void>(`${org(orgId)}/channels/${enc(channelId)}/pins/${enc(messageId)}`, { method: "DELETE" }),
+    },
+    safety: {
+      report: (orgId, { channelId, messageId, reason, note }) =>
+        request<{ reported: boolean }>(`${org(orgId)}/channels/${enc(channelId)}/messages/${enc(messageId)}/report`, {
+          json: { reason, ...(note ? { note } : {}) },
+        }),
+      blocks: async (orgId) => (await request<{ blocks: BlockedPerson[] }>(`${org(orgId)}/blocks`)).blocks,
+      block: (orgId, userId) => request<void>(`${org(orgId)}/blocks/${enc(userId)}`, { method: "PUT", json: {} }),
+      unblock: (orgId, userId) => request<void>(`${org(orgId)}/blocks/${enc(userId)}`, { method: "DELETE" }),
     },
     threadFollows: {
       follow: (orgId, threadId) =>
@@ -897,6 +910,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<JevKey>("/api/app/jev", { method: "PUT", json: typeof input === "string" ? { apiKey: input } : input }),
       checkJev: () => request<JevKey>("/api/app/jev/check", { method: "POST" }),
       removeJev: () => request<JevKey>("/api/app/jev", { method: "DELETE" }),
+      startJevTrial: (redirect) => request<{ url: string }>("/api/app/jev/trial/start", { json: { redirect } }),
+      stopJevTrial: () => request<JevKey>("/api/app/jev/trial", { method: "DELETE" }),
+      jevCourtesy: () => nullOn(404, () => request<JevCourtesy>("/api/app/jev-relay/trial")),
+      grantJevCourtesy: (input) => request<{ redirect: string }>("/api/app/jev-relay/grant", { json: input }),
       gifKey: () => nullOn(404, () => request<GifKey>("/api/app/gif-key")),
       saveGifKey: (apiKey) => request<GifKey>("/api/app/gif-key", { method: "PUT", json: { apiKey } }),
       removeGifKey: () => request<GifKey>("/api/app/gif-key", { method: "DELETE" }),
@@ -2197,6 +2214,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     dashboards: createDashboardsApi(request),
     kanban: createKanbanApi(request, files),
+    marketplace: createMarketplaceApi(request),
     crm: createCrmApi(request, files),
     calibration: createCalibrationApi(request),
     media: {
@@ -2262,6 +2280,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       mine: (orgId) => request<PortalMine>(`${org(orgId)}/portal/mine`),
       pipeline: (orgId) => request<PortalPipeline>(`${org(orgId)}/portal/pipeline`),
       pictureUrl: (orgId, fileId) => `${base}${org(orgId)}/portal/pictures/${enc(fileId)}`,
+      history: (orgId, client, itemId) =>
+        request<PortalPostHistory>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}/history`),
+      noteFileUrl: (orgId, noteId, fileId) => `${base}${org(orgId)}/portal/notes/${enc(noteId)}/files/${enc(fileId)}`,
       toSchedule: (orgId) => request<{ items: PortalItem[] }>(`${org(orgId)}/portal/to-schedule`),
       tasks: async (orgId) => (await request<{ tasks: PortalTaskRef[] }>(`${org(orgId)}/portal/tasks`)).tasks,
       createList: async (orgId, client, name, kind, week) =>
@@ -2332,6 +2353,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           method: "PUT",
           json: { mode },
         }),
+      makeClient: (orgId, input) =>
+        request<{ client: string; name: string }>(`${org(orgId)}/portal/clients`, { method: "POST", json: input }),
       setClientHidden: (orgId, client, hidden) =>
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/hidden`, { method: "PUT", json: { hidden } }),
       setClientLogo: async (orgId, client, image) => {

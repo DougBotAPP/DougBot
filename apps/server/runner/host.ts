@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { type AgentUser, readAgentUsers } from "./agent-users";
+import { BOX_ENV } from "./box-plan";
 import {
   DEFAULT_AGENT_UID_RANGE,
   defaultWorkBase,
@@ -532,7 +533,9 @@ export function readTokenFile(file: string): string | null {
 /** `agentes-runner start` in a home, its log lines in this process's log under the organization's name. */
 export function runnerChild(command: string[], print: (line: string) => void): StartChild {
   return (home, label) => {
-    const env: NodeJS.ProcessEnv = { ...process.env, AGENTES_RUNNER_HOME: home };
+    // The host decides whether the computer's agents run in a box, all of them or none: its organizations' runners
+    // never make a box of their own (the one the host runs in holds them).
+    const env: NodeJS.ProcessEnv = { ...process.env, AGENTES_RUNNER_HOME: home, [BOX_ENV]: "off" };
     // Under launchd a refusal exits 0; here the host must see it (exit 2) to ask for a new token.
     delete env.AGENTES_RUNNER_SERVICE;
     const [file = "", ...args] = [...command, "start"];

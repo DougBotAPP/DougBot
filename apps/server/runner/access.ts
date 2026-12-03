@@ -13,6 +13,7 @@ import {
 } from "@dougbot/adapters/machine-protocol";
 import type { ControlAccessRequest, ControlErrorCode } from "@dougbot/adapters/runner-control";
 import { expandHome } from "./config";
+import { runnerContained } from "./contained";
 import { isInside } from "./paths";
 
 /**
@@ -154,7 +155,13 @@ export function checkFolder(
   try {
     real = realpathSync.native(abs);
   } catch {
-    throw new ControlError("invalid_path", `${abs} doesn't exist`);
+    // In its box the runner sees only the folders its computer's owner showed to it.
+    throw new ControlError(
+      "invalid_path",
+      runnerContained()
+        ? `${abs} isn't in this computer's box: its owner shows a folder to it with "dougbot-runner box allow <folder>" and restarts the runner`
+        : `${abs} doesn't exist`,
+    );
   }
   if (!statSync(real).isDirectory()) throw new ControlError("invalid_path", `${abs} is not a folder`);
   const why = refusedFolder(path.resolve(abs), real, opts);

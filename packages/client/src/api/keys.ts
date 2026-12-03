@@ -192,6 +192,7 @@ export const keys = {
   artifactBlob: (orgId: string, id: string, version: number) =>
     ["org", orgId, "artifacts", "blob", id, version] as const,
   skills: (orgId: string) => ["org", orgId, "skills"] as const,
+  marketplace: (orgId: string) => ["org", orgId, "marketplace"] as const,
   skill: (orgId: string, id: string) => ["org", orgId, "skills", "one", id] as const,
   skillSettings: (orgId: string) => ["org", orgId, "skills", "settings"] as const,
   agentSkills: (orgId: string, agentId: string) => ["org", orgId, "skills", "agent", agentId] as const,
@@ -266,6 +267,7 @@ export const keys = {
   wikiGraph: (orgId: string) => ["org", orgId, "wiki", "graph"] as const,
   wikiReads: (orgId: string) => ["org", orgId, "wiki", "reads"] as const,
   wikiTrash: (orgId: string) => ["org", orgId, "wiki", "trash"] as const,
+  blocks: (orgId: string) => ["org", orgId, "blocks"] as const,
   pins: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "pins"] as const,
   followUps: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "follow-ups"] as const,
   /** Every GIF search (prefix): the workspace's rating or its GIFs switch changing refreshes them all (ADR 0091). */
@@ -345,6 +347,8 @@ export const keys = {
   portalMine: (orgId: string) => ["org", orgId, "portal", "mine"] as const,
   portalPipeline: (orgId: string) => ["org", orgId, "portal", "pipeline"] as const,
   portalToSchedule: (orgId: string) => ["org", orgId, "portal", "to-schedule"] as const,
+  portalHistory: (orgId: string, client: string, itemId: string) =>
+    ["org", orgId, "portal", "history", client, itemId] as const,
   portalTasks: (orgId: string) => ["org", orgId, "portal", "tasks"] as const,
   /** Outside `portal`: a change to the board never reads a send again. */
   portalJob: (orgId: string, jobId: string) => ["org", orgId, "portal-job", jobId] as const,

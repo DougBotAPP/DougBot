@@ -1015,7 +1015,7 @@ html:not([data-pointer]) .brw-kc:focus-visible {
   position: relative;
   height: 110px;
   overflow: hidden;
-  border-radius: 12px 12px 12px 3px;
+  border-radius: 12px;
   background: var(--surface-raised);
   box-shadow: var(--e1);
   color: var(--ink2);
@@ -1471,7 +1471,7 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
 .brw-ac.brw-mf {
   max-width: 640px;
   padding: 0 5px 5px;
-  border-radius: 18px 18px 18px 6px;
+  border-radius: 18px;
   overflow: visible;
   box-shadow: none;
   background: linear-gradient(135deg, var(--mf-a), var(--mf-b));

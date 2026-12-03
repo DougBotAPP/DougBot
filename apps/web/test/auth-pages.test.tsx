@@ -620,6 +620,28 @@ describe("Criar conta (e-mail novo)", () => {
   });
 });
 
+describe("the terms line follows the app's language", () => {
+  const official = { termsUrl: "http://localhost:3000/terms", privacyUrl: "http://localhost:3000/privacy" };
+
+  test("a Portuguese sign-up links /termos and /privacidade, another language /terms and /privacy", async () => {
+    const { services } = await renderApp("/signup", {
+      api: createFakeApi(seedState({ me: null, authConfig: official })),
+    });
+    expect(screen().getByRole("link", { name: "Termos" }).getAttribute("href")).toBe("http://localhost:3000/termos");
+    expect(screen().getByRole("link", { name: "Política de privacidade" }).getAttribute("href")).toBe(
+      "http://localhost:3000/privacidade",
+    );
+    await act(async () => {
+      await services.i18n.changeLanguage("en");
+    });
+    await settle(3);
+    expect(screen().getByRole("link", { name: "Terms" }).getAttribute("href")).toBe("http://localhost:3000/terms");
+    expect(screen().getByRole("link", { name: "Privacy policy" }).getAttribute("href")).toBe(
+      "http://localhost:3000/privacy",
+    );
+  });
+});
+
 describe("Acesso antecipado (o link do convite)", () => {
   const ACCESS = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v";
   const lookups = (state: ReturnType<typeof seedState>) =>

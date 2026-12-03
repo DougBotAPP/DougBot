@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { readZip } from "@dougbot/engine";
-import { contentTypeFor, type FetchLike, pushPath } from "../../runner/push";
+import { contentTypeFor, type FetchLike, inPieces, pushPath } from "../../runner/push";
 import { errorCode, removeDirs, tempDir } from "./helpers";
 
 const dirs: string[] = [];
@@ -193,4 +193,16 @@ test("content types by extension", () => {
   expect(contentTypeFor("photo.jpeg")).toBe("image/jpeg");
   expect(contentTypeFor("Makefile")).toBe("application/octet-stream");
   expect(contentTypeFor("data.parquet")).toBe("application/octet-stream");
+});
+
+test("a large file goes out in small pieces and arrives whole", async () => {
+  const content = new Uint8Array(1_000_003).map((_, i) => i % 251);
+  const sizes: number[] = [];
+  const parts: Uint8Array[] = [];
+  for await (const piece of inPieces(content)) {
+    sizes.push(piece.byteLength);
+    parts.push(piece);
+  }
+  expect(Math.max(...sizes)).toBeLessThanOrEqual(256 * 1024);
+  expect(Buffer.concat(parts).equals(Buffer.from(content))).toBe(true);
 });

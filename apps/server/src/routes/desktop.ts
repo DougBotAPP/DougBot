@@ -196,7 +196,7 @@ function releaseReader<T, K extends string>(
 
   /**
    * An asset's bytes: GitHub redirects to a signed URL, which must not get our token. `range`: the part a
-   * client asked for (the updater's differential downloads), asked of the signed URL, never with our token.
+   * client asked for (differential updates or resumed downloads), asked of the signed URL, never with our token.
    */
   async function assetResponse(asset: GitHubAsset, range?: string | null): Promise<Response> {
     const first = await http(asset.url, {
@@ -260,7 +260,7 @@ function releaseReader<T, K extends string>(
       const asset = (release.assets ?? []).find((a) => a.name === file);
       if (!asset) return null;
       const response = await assetResponse(asset, range);
-      // 416: the range asked past the end of the file, which the person's download manager must hear.
+      // 416: the range asked past the end of the file, which the client must hear.
       return response.ok || response.status === 416 ? { response, name: asset.name } : null;
     },
   };

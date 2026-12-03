@@ -28,6 +28,19 @@ describe("loadConfig", () => {
     expect(config.AGENT_DEFAULT_MODEL).toBe("claude-sonnet-5-5");
     expect(config.ROUTER_MODEL).toBe("claude-haiku-5-5");
     expect(config.AGENT_MAX_HOPS).toBe(100);
+    // Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md): off by default, free port, nothing leaves this server.
+    expect([config.FIRECRAWL_LOCAL, config.FIRECRAWL_LOCAL_PORT, config.FIRECRAWL_LOCAL_CLOUD]).toEqual([
+      "off",
+      0,
+      "off",
+    ]);
+    expect([config.FIRECRAWL_LOCAL_BIN, config.FIRECRAWL_CHROME_PATH]).toEqual([undefined, undefined]);
+    for (const wrong of [
+      { FIRECRAWL_LOCAL: "maybe" },
+      { FIRECRAWL_LOCAL_PORT: "70000" },
+      { FIRECRAWL_LOCAL_CLOUD: "all" },
+    ])
+      expect(() => loadConfig({ ...valid, ...wrong })).toThrow(ConfigError);
     expect(config.S3_PATH_STYLE).toBe(false);
     expect(config.MILLIONSEND_API_URL).toBe("https://api.millionsend.com");
     // Unset: the email senders use ping@ on the host of PUBLIC_URL.
@@ -174,6 +187,10 @@ describe("loadConfig", () => {
     );
     expect(loadConfig(valid).CLI_SESSION_DEFAULT).toBe("off");
     expect(loadConfig({ ...valid, CLI_SESSION_DEFAULT: "on" }).CLI_SESSION_DEFAULT).toBe("on");
+    // Where a workspace that hasn't chosen runs its cheap API models (docs/adr/doug-0109-cheap-models-lab-path.md).
+    expect(loadConfig(valid).LAB_PATH_DEFAULT).toBe("off");
+    expect(loadConfig({ ...valid, LAB_PATH_DEFAULT: "free" }).LAB_PATH_DEFAULT).toBe("free");
+    expect(() => loadConfig({ ...valid, LAB_PATH_DEFAULT: "any" })).toThrow(/LAB_PATH_DEFAULT/);
     expect(() => loadConfig({ ...external, HOST_COMPUTER_TOKEN: "h".repeat(32) })).toThrow(/HOST_COMPUTER_TOKEN/);
     expect(loadConfig({ ...valid, HOST_COMPUTER_TOKEN: "h".repeat(32) }).HOST_COMPUTER_TOKEN).toBe("h".repeat(32));
   });

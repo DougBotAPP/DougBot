@@ -15,17 +15,23 @@ import {
   can,
   cancelPortalTask,
   cardReviews,
+  fileRefOf,
   getMembership,
   getPortalClient,
   listPortalClients,
   makeClientLink,
+  makePortalBoard,
   memberPortalPicture,
   myPortalWork,
+  NotFoundError,
   PORTAL_BOARD_MODES,
   PORTAL_COLUMNS,
+  PORTAL_MADE_AS,
   PORTAL_SEND_FILES,
   PORTAL_WHEN,
   personPortalReader,
+  portalAgentWork,
+  portalAuthorOf,
   portalBelongsTo,
   portalBoard,
   portalClientLogoFile,
@@ -50,6 +56,7 @@ import {
   requireChangePermission,
   requirePermission,
   revokeClientLink,
+  safeDeleteCard,
   sendForApproval,
   setAfterApprove,
   setPortalClientHidden,
@@ -61,6 +68,8 @@ import {
   syncPortalTaskForItem,
   syncPortalTasks,
   TEAM_APPROVAL_NOTE,
+  teamNoteFile,
+  teamPostHistory,
   USER_LOCALES,
   upsertPortalClient,
   withoutFinance,
@@ -69,6 +78,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, errorResponse } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
+import { contentDisposition } from "../portal-public";
 import {
   type AppDeps,
   type AppEnv,
@@ -157,6 +167,42 @@ const Item = z
     link: z.string(),
   })
   .openapi("PortalItem");
+const PostNote = z
+  .object({
+    id: z.string(),
+    version: z.number().int(),
+    kind: z.enum(["approve", "adjust"]).nullable(),
+    by: z.string().nullable(),
+    at: z.string(),
+    atSeconds: z.number().nullable(),
+    page: z.number().int().nullable(),
+    x: z.number().nullable(),
+    y: z.number().nullable(),
+    text: z
+      .string()
+      .openapi({ description: "Outside text: the client's words, a voice note's transcription included." }),
+    voice: z
+      .object({
+        seconds: z.number(),
+        wave: z.array(z.number()),
+        transcription: z.enum(["pending", "done", "failed"]),
+      })
+      .nullable(),
+    attachments: z.array(z.object({ id: z.string(), name: z.string(), contentType: z.string(), size: z.number() })),
+    links: z.array(z.string()),
+  })
+  .openapi("PortalPostNote");
+const PostEvent = z
+  .object({
+    id: z.string(),
+    kind: z.enum(["sent", "seen", "adjust_requested", "new_version", "approved", "scheduled", "published"]),
+    version: z.number().int(),
+    by: z.string().nullable(),
+    text: z.string().nullable(),
+    auto: z.boolean().openapi({ description: "A change the client marked and never sent, sent by itself." }),
+    at: z.string(),
+  })
+  .openapi("PortalPostEvent");
 const CardFile = z.object({ id: z.uuid(), name: z.string().max(200) });
 const Card = z
   .object({
@@ -361,6 +407,24 @@ export function portalRoutes(deps: AppDeps) {
   };
 
   /**
+   * The files a card carries open for every member and agent of the workspace, wherever they were made
+   * (docs/adr/doug-0106-team-work-files.md), so a person puts on a card only a file they read themselves: one out of
+   * their reach is refused as a file that isn't there. The card's own files, already open to the team, stay as they are.
+   */
+  const requireReadableFiles = async (
+    orgId: string,
+    userId: string,
+    files: readonly { id: string }[] | undefined,
+    already: readonly { id: string }[] = [],
+  ) => {
+    const have = new Set(already.map((f) => f.id));
+    for (const file of files ?? []) {
+      if (have.has(file.id)) continue;
+      if (!(await fileRefOf(db, userId, orgId, file.id))) throw new NotFoundError("File not found");
+    }
+  };
+
+  /**
    * After a person changed a card: its task follows at once instead of at the worker's next pass, and an agent the
    * person just put first on it starts on the task (ADR 9001 §11). Never fails the change: the worker's pass repairs.
    */
@@ -401,7 +465,26 @@ export function portalRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: {
         200: json(
-          z.object({ tasks: z.array(z.object({ cardId: z.string(), id: z.string(), number: z.number().int() })) }),
+          z.object({
+            tasks: z.array(
+              z.object({
+                cardId: z.string(),
+                id: z.string(),
+                number: z.number().int(),
+                work: z
+                  .object({
+                    agentId: z.string(),
+                    state: z.enum(["working", "queued"]),
+                    place: z.number().int().nullable(),
+                  })
+                  .nullable()
+                  .openapi({
+                    description:
+                      "The agent on the card at work on it now, or the task waiting its turn in the agent's queue (`place`: 1 is next, by production day); null: neither.",
+                  }),
+              }),
+            ),
+          }),
         ),
         ...errors,
         404: off,
@@ -411,8 +494,18 @@ export function portalRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
       if (!adapters.approvalPortal) return portalOff(c);
-      const refs = await portalTaskRefs(db, orgId);
-      return c.json({ tasks: [...refs].map(([cardId, ref]) => ({ cardId, id: ref.id, number: ref.number })) }, 200);
+      const [refs, work] = await Promise.all([portalTaskRefs(db, orgId), portalAgentWork(db, orgId)]);
+      return c.json(
+        {
+          tasks: [...refs].map(([cardId, ref]) => ({
+            cardId,
+            id: ref.id,
+            number: ref.number,
+            work: work.get(ref.id) ?? null,
+          })),
+        },
+        200,
+      );
     },
   );
 
@@ -443,6 +536,9 @@ export function portalRoutes(deps: AppDeps) {
                   description:
                     "`schedule`: the strategic schedule, by week and date. `production`: a board of the work's states, no dates (ADR 9001 §21).",
                 }),
+                madeAs: z.enum(PORTAL_MADE_AS).nullable().openapi({
+                  description: "What it was made as in Gestão de projetos; null: it came from the portal.",
+                }),
               }),
             ),
             hidden: z
@@ -462,9 +558,12 @@ export function portalRoutes(deps: AppDeps) {
       const portal = await portalFor(c);
       if (!portal) return portalOff(c);
       try {
-        const [summaries, naming] = await Promise.all([
-          portalOverview(portal, reviewsOf(orgId)),
-          portalClientNaming(db, orgId),
+        const [{ summaries, naming }, state] = await Promise.all([
+          portalClientNaming(db, orgId).then(async (naming) => ({
+            naming,
+            summaries: await portalOverview(portal, reviewsOf(orgId), naming.made.keys()),
+          })),
+          portal.state(),
         ]);
         return c.json(
           {
@@ -475,9 +574,10 @@ export function portalRoutes(deps: AppDeps) {
                 logo: summary.logo ? portalLogoPath(orgId, summary.client, summary.logo) : null,
                 name: naming.names.get(summary.client) ?? null,
                 mode: naming.modes.get(summary.client) ?? ("schedule" as const),
+                madeAs: naming.made.get(summary.client) ?? null,
               })),
             hidden: [...naming.hidden].sort().map((client) => ({ client, name: naming.names.get(client) ?? null })),
-            state: await portal.state(),
+            state,
           },
           200,
         );
@@ -555,6 +655,7 @@ export function portalRoutes(deps: AppDeps) {
       if (!portal) return portalOff(c);
       try {
         return await (async () => {
+          await requireReadableFiles(orgId, user.id, input.files);
           const card = await portal.createCard(client, input, user.id);
           await inStep(orgId, user.id, card.id, null, card.members[0] ?? null);
           return c.json({ card }, 200);
@@ -584,7 +685,9 @@ export function portalRoutes(deps: AppDeps) {
       try {
         return await (async () => {
           const patch = c.req.valid("json");
-          const before = patch.members ? (await portal.cards()).find((card) => card.id === cardId) : undefined;
+          const before =
+            patch.members || patch.files ? (await portal.cards()).find((card) => card.id === cardId) : undefined;
+          await requireReadableFiles(orgId, user.id, patch.files, before?.files);
           const card = await portal.updateCard(cardId, patch, user.id);
           await inStep(orgId, user.id, card.id, before?.members[0] ?? null, card.members[0] ?? null);
           return c.json({ card }, 200);
@@ -613,7 +716,7 @@ export function portalRoutes(deps: AppDeps) {
       if (!portal) return portalOff(c);
       try {
         return await (async () => {
-          await portal.deleteCard(cardId, user.id);
+          await safeDeleteCard(db, portal, orgId, cardId, user.id);
           await cancelPortalTask(
             { db, pubsub: adapters.pubsub, log: deps.log },
             { type: "person", userId: user.id },
@@ -677,6 +780,8 @@ export function portalRoutes(deps: AppDeps) {
         return await (async () => {
           const job = await sendForApproval(portal, personPortalReader(artifacts, user.id, orgId, portalVideoCopies), {
             ...input,
+            // The agent that made the art holds the post when the person names nobody (doug-0105 §1).
+            editor: input.editor || (await portalAuthorOf(db, orgId, input.artifactIds)) || undefined,
             key: input.key ? `${orgId}:${input.key}` : undefined,
             by: user.id,
           });
@@ -720,6 +825,54 @@ export function portalRoutes(deps: AppDeps) {
       }
     },
   );
+
+  // Everything the client said on a post and its history, for the team (docs/adr/doug-0105-client-portal-loop.md §4):
+  // each version's points with words, voice notes, prints and links. The installation's own portal only; a bridge's
+  // posts are not kept here, so they read as none.
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/history",
+      tags,
+      security,
+      summary: "What the client said on a post and what happened to it, oldest first",
+      request: { params: OrgParams.extend({ client: ClientId, itemId: ItemId }) },
+      responses: {
+        200: json(z.object({ notes: z.array(PostNote), events: z.array(PostEvent) })),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, client, itemId } = c.req.valid("param");
+      await requirePermission(db, c.get("user").id, orgId, "read");
+      const history = await teamPostHistory(db, orgId, client, itemId);
+      if (!history) return apiError(c, 404, "portal.no_history", "This post has no history here");
+      return c.json(history, 200);
+    },
+  );
+
+  // A voice note (`voice`) or a print the client sent with a note, played or opened by the team. Its own type, never a
+  // page: `sandbox` and `nosniff`, as the thumbnails.
+  app.get("/organizations/:orgId/portal/notes/:noteId/files/:fileId", async (c) => {
+    const orgId = c.req.param("orgId");
+    await requirePermission(db, c.get("user").id, orgId, "read");
+    const fileId = c.req.param("fileId");
+    if (fileId !== "voice" && !z.uuid().safeParse(fileId).success) {
+      return apiError(c, 404, "portal.no_file", "No such file");
+    }
+    const file = await teamNoteFile({ db, blobs: adapters.platformBlobs }, orgId, c.req.param("noteId"), fileId);
+    if (!file) return apiError(c, 404, "portal.no_file", "No such file");
+    return new Response(file.body as Uint8Array<ArrayBuffer>, {
+      headers: {
+        "content-type": file.contentType,
+        "content-length": String(file.body.length),
+        "content-disposition": contentDisposition(file.name),
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "sandbox",
+        "cache-control": "private, max-age=3600",
+      },
+    });
+  });
 
   // A post's thumbnail for the apps' lists (Decisões' rows): its cover, first picture or video's first frame as a small
   // WebP (`portalItemThumbnail`), for the workspace's members as every portal read; its Review files read as their
@@ -816,9 +969,9 @@ export function portalRoutes(deps: AppDeps) {
       try {
         const sentFrom = (await portal.cards(client).catch(() => [])).filter((card) => card.item === itemId);
         await portal.deleteItem(client, itemId, user.id);
-        // The card that became this post would come back to the board as work to do: it leaves with it.
+        // The card that became this post would come back to the board as work to do: it leaves with it (files backed up).
         for (const card of sentFrom) {
-          await portal.deleteCard(card.id, user.id).catch(() => {});
+          await safeDeleteCard(db, portal, orgId, card.id, user.id).catch(() => {});
           await cancelPortalTask(
             { db, pubsub: adapters.pubsub, log: deps.log },
             { type: "person", userId: user.id },
@@ -1346,6 +1499,44 @@ export function portalRoutes(deps: AppDeps) {
       target: { type: "portal_client", id: client },
       details: { client, ...details },
     });
+
+  // A client or a project made in Gestão de projetos (docs/adr/doug-0111-project-management-name.md). Where the server
+  // keeps the portal itself, its side gets the client too, with its link; a bridge's portal makes its own clients.
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/portal/clients",
+      tags,
+      security,
+      summary: "Make a client or a project in Gestão de projetos (assign_work)",
+      description: "Answers the id of its board, made from the name. A project starts on the production board.",
+      request: {
+        params: OrgParams,
+        body: body(z.object({ name: z.string().trim().min(1).max(60), as: z.enum(PORTAL_MADE_AS) })),
+      },
+      responses: {
+        200: json(z.object({ client: z.string(), name: z.string() })),
+        502: unavailable,
+        ...errors,
+        404: off,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const user = c.get("user");
+      await requireChangePermission(db, user.id, orgId, "assign_work");
+      const { name, as } = c.req.valid("json");
+      const out = await guarded(c, async (portal) => {
+        const known = (await portalOverview(portal)).map((s) => s.client);
+        const made = await makePortalBoard(db, orgId, { name, as, known }, user.id);
+        if (adapters.approvalPortalEmbedded) {
+          await upsertPortalClient(clientDeps(), orgId, { client: made.client, name: made.name }, user.id);
+        }
+        return made;
+      });
+      return out.ok ? c.json(out.value, 200) : out.response;
+    },
+  );
 
   // The portal has no rename or delete for a client: the team's name and hiding are kept here (ADR 9001, addendum
   // 2026-11-18), and change nothing at the portal.

@@ -47,22 +47,27 @@ function fakeGithub(releases: Record<string, unknown>[]) {
       if (name.endsWith(".json")) return new Response(MANIFEST);
       // The Electron app's manifests name themselves, so a test sees which release one came from.
       if (name.endsWith(".yml")) return new Response(`# ${name}\nversion: ${name}\n`);
-      // A client asking for a part of a build (the updater's differential download).
-      const range = new Headers(init?.headers).get("range");
-      // A client asking for a part of a build (the updater's differential download): `bytes=a-b`.
-      if (range?.match(/^bytes=\d+-\d+$/)) {
-        const headers = { "content-type": "application/zip", "content-length": "2", "content-range": "bytes 0-1/9" };
-        return new Response("BU", { status: 206, headers });
-      }
       const headers = { "content-type": "application/x-apple-diskimage", "content-length": "9" };
-      // A resumed download (`bytes=N-`): the rest of the file, or 416 past its end.
-      const open = range?.match(/^bytes=(\d+)-$/);
-      if (open) {
-        const from = Number(open[1]);
-        if (from >= 9) return new Response(null, { status: 416, headers: { "content-range": "bytes */9" } });
-        return new Response("DMG-BYTES".slice(from), {
+      const rangeHeader = new Headers(init?.headers).get("range");
+      if (name.endsWith(".blockmap") && rangeHeader === "bytes=0-1") {
+        // A client asking for a part of a build (the updater's differential download).
+        const zipHeaders = { "content-type": "application/zip", "content-length": "2", "content-range": "bytes 0-1/9" };
+        return new Response("BU", { status: 206, headers: zipHeaders });
+      }
+      const rangeMatch = rangeHeader?.match(/^bytes=(\d+)-(\d*)$/);
+      if (rangeMatch) {
+        const from = Number(rangeMatch[1]);
+        const end = rangeMatch[2] !== "" ? Math.min(Number(rangeMatch[2]), 8) : 8;
+        if (from >= 9 || end < from)
+          return new Response(null, { status: 416, headers: { "content-range": "bytes */9" } });
+        const slice = "DMG-BYTES".slice(from, end + 1);
+        return new Response(slice, {
           status: 206,
-          headers: { ...headers, "content-length": String(9 - from), "content-range": `bytes ${from}-8/9` },
+          headers: {
+            ...headers,
+            "content-length": String(slice.length),
+            "content-range": `bytes ${from}-${end}/9`,
+          },
         });
       }
       return new Response("DMG-BYTES", { headers });

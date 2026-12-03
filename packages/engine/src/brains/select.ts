@@ -98,7 +98,7 @@ export async function recordRunBrain(db: Executor, runId: string, kind: BrainKin
  */
 const planLimits = new Map<string, { until: number | null; seen: number }>();
 /** No account: the computer's own sign-in. Each account (ADR 0041) has its own plan, so its own limit. */
-const limitKey = (machineId: string, kind: BrainKind, accountId?: string) =>
+export const limitKey = (machineId: string, kind: BrainKind, accountId?: string) =>
   `${machineId}:${kind}:${accountId ?? "own"}`;
 
 /** How long a limit with no known reset holds after it was seen: then a turn asks the plan again. */
@@ -423,12 +423,17 @@ export function computerBrainUnavailable(
   usage?: PlanUsage | null,
   /** The model the turn would run (`BrainPlan.model`): on a plan whose models have their own limits, its own counts. */
   model?: string,
+  /**
+   * An agent on the lab path (docs/adr/doug-0109-cheap-models-lab-path.md) with no account: OpenCode's free tier alone,
+   * on any computer. The runner takes every sign-in of the computer out of its turn, so none thinks for it.
+   */
+  labFree = false,
 ): BrainUnavailability | null {
   if (kind === "model") return null;
   const name = BRAIN_NAMES[kind];
   if (!machineId) return { code: "no_computer", message: `The agent has no computer for ${name}.` };
   // OpenCode's free tier on a computer nobody connected (ADR 0132): no sign-in, nobody's plan, any agent's.
-  const freeTier = kind === "opencode" && !account && status?.pairedByUserId === null;
+  const freeTier = kind === "opencode" && !account && (status?.pairedByUserId === null || labFree);
   // The computer's own sign-in thinks only for agents of whoever connected the computer (ADR 0059 §3): on one
   // nobody connected, no person signs in at its terminal, so for its agents it isn't signed in.
   if (!account && status?.pairedByUserId === null && !freeTier) {
@@ -762,7 +767,7 @@ export function enableAccountStandIns(on = true) {
 export const STAND_IN_AT = PLAN_CRITICAL;
 
 /** Whether this sign-in hands over: at its plan's limit, or a window at `STAND_IN_AT` or more. */
-function handsOver(key: string, usage: PlanUsage | null | undefined, now: number) {
+export function handsOver(key: string, usage: PlanUsage | null | undefined, now: number) {
   if (planLimitNow(key, usage, now)) return true;
   return usage ? planState(usage, now).used >= STAND_IN_AT : false;
 }
@@ -1303,6 +1308,9 @@ export async function resolveBrain(
     const effort = brainEffortFor(agent, kind);
     return { kind, ...base, ...(effort ? { effort } : {}) };
   }
+  // A lab-path run that fell back to its API model stays there when it resumes (an approval, an answer): its
+  // transcript is the API's (docs/adr/doug-0109-cheap-models-lab-path.md).
+  if (agent.labFrom && kind === "opencode" && run.brain === "model" && !mission) return { kind: "model", ...base };
   let model = brainModelFor(kind, agent, mission);
   const machineId = mission?.session?.machineId ?? agent.machineId ?? null;
   const status = machineId && deps.machines ? await deps.machines.status(machineId).catch(() => null) : null;
@@ -1351,6 +1359,8 @@ export async function resolveBrain(
           usage,
           // "Automático" runs another model where the one it maps to is held (`autoPlanModel`).
           isAutoModel(runs) ? autoPlanModel(account?.provider, runs, usage) : runs,
+          // The lab path's free tier thinks for the agent whoever connected its computer.
+          Boolean(agent.labFrom) && kind === "opencode" && !account,
         ));
   // The Doug's plan can't think now: another plan that serves the person, on a computer online now, thinks for it, else
   // the workspace's key (ADR 0137 §7, amended 2026-11-15; ADR doug-0003, addendum 2026-11-20, item 7). Not while its

@@ -95,6 +95,7 @@ mac:
       - pl
       - ru
     NSMicrophoneUsageDescription: DougBot uses the microphone for voice messages and voice calls.
+    NSSpeechRecognitionUsageDescription: DougBot uses speech recognition to turn what you say into text when you dictate a message.
     NSDesktopFolderUsageDescription: Lets the agents working on this Mac open files on your Desktop.
     NSDocumentsFolderUsageDescription: Lets the agents working on this Mac open files in your Documents folder.
     NSDownloadsFolderUsageDescription: Lets the agents working on this Mac open files in your Downloads folder.

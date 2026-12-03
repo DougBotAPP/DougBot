@@ -56,16 +56,36 @@ export interface ServerTelemetry {
 
 /** The installation's Jev key, for its pinned owner on a self-hosted server (`GET /api/app/jev`, ADR 0073). */
 export interface JevKey {
-  /** `env`: `TYPESAFE_API_KEY`, read-only here. `settings`: added in Settings. Null: none. */
-  source: "env" | "settings" | null;
-  /** Who the key is from: Jev called and paid through TypeSafe, or through OpenRouter. Null: no key. */
-  via: "typesafe" | "openrouter" | null;
+  /**
+   * `env`: `TYPESAFE_API_KEY`, read-only here. `settings`: added in Settings. `trial`: DougBot's courtesy week
+   * (docs/adr/doug-0105-jev-courtesy-relay.md), while no key is set. Null: none.
+   */
+  source: "env" | "settings" | "trial" | null;
+  /** Who the key is from: Jev called and paid through TypeSafe, OpenRouter, or DougBot's relay (the week). */
+  via: "typesafe" | "openrouter" | "relay" | null;
   /** The key's last 4 characters (the key itself is never returned). */
   hint: string | null;
   /** What its owner can fix: TypeSafe or OpenRouter refused the key, or its account is out of credit. Else `ok`. */
   state: "off" | "ok" | "invalid" | "no_credit";
   /** Jev's calls this month (UTC), every workspace together. */
   month: { decisions: number; costUsd: number };
+  /** The courtesy week, tied to a DougBot account; null when never started here. */
+  trial: { email: string; endsAt: string; ended: boolean } | null;
+  /** Whether the owner may start the courtesy week here. */
+  trialOffered: boolean;
+}
+
+/** A DougBot account's courtesy week of Jev, on DougBot's consent page (`GET /api/app/jev-relay/trial`). */
+export interface JevCourtesy {
+  trial: { startedAt: string; endsAt: string; ended: boolean; origin: string | null } | null;
+  days: number;
+}
+
+/** What DougBot's consent page sends back to the installation that asked. */
+export interface JevCourtesyAsk {
+  return: string;
+  state: string;
+  codeChallenge: string;
 }
 
 /** Jev's key to save: one pasted (TypeSafe's or OpenRouter's), or the workspace's own OpenRouter key. */
@@ -409,8 +429,9 @@ export interface Instance {
   /** No account yet, and the first one only through the owner link the setup printed (absent: false). */
   ownerClaim?: boolean;
   /**
-   * One of agentes.chat's own servers: `/terms` and `/privacy` are agentes.chat Cloud's documents there. Any other
-   * server serves DougBot's own, or sends them to its own `TERMS_URL` and `PRIVACY_URL` (absent: an older server).
+   * One of DougBot's own servers (dougbot.app): `/terms` and `/privacy` are DougBot's own documents there by default,
+   * in English, with `/termos` and `/privacidade` in Portuguese. Any other server serves them when it names its
+   * company, or sends them to its own `TERMS_URL` and `PRIVACY_URL` (absent: an older server).
    */
   cloud?: boolean;
   /**
@@ -426,6 +447,11 @@ export interface Instance {
    * does.
    */
   client?: ClientBrand;
+  /**
+   * This server runs native Firecrawl Local for zero-credit Markdown scraping (`web_fetch`), site URL mapping
+   * (`web_map`), and multi-page crawling (`web_crawl`). Absent or false when disabled or on an older server.
+   */
+  firecrawlLocal?: boolean;
 }
 
 /** A client's name and color, as `GET /api/instance` sends them (ADR doug-0032). */
@@ -8288,6 +8314,16 @@ export interface MessagePin {
   message: Message;
 }
 
+/** Why a message is reported: the server's list (`REPORT_REASONS`, docs/adr/doug-0120-report-and-block.md). */
+export type ReportReason = "spam" | "harassment" | "sexual" | "violence" | "illegal" | "harmful_ai" | "other";
+
+/** A person the signed-in person blocked in a workspace (`GET …/blocks`). */
+export interface BlockedPerson {
+  userId: string;
+  name: string;
+  blockedAt: string;
+}
+
 /** "Trabalhando agora": an agent run in progress in a conversation you are in (`GET …/active-runs`). */
 export interface WorkingRun {
   runId: string;
@@ -9481,6 +9517,42 @@ export interface PortalItem {
   link: string;
 }
 
+/** One thing the client said on a post (docs/adr/doug-0105-client-portal-loop.md §4). Its words are outside text. */
+export interface PortalPostNote {
+  id: string;
+  version: number;
+  kind: "approve" | "adjust" | null;
+  by: string | null;
+  at: string;
+  /** A second of the video, or a slide (from 1) and a spot (0 to 1); all null for the whole post. */
+  atSeconds: number | null;
+  page: number | null;
+  x: number | null;
+  y: number | null;
+  /** The client's words, a voice note's transcription included. */
+  text: string;
+  voice: { seconds: number; wave: number[]; transcription: "pending" | "done" | "failed" } | null;
+  attachments: { id: string; name: string; contentType: string; size: number }[];
+  links: string[];
+}
+
+/** A line of a post's history. `by` is the client's contact for what the client did, null for the team. */
+export interface PortalPostEvent {
+  id: string;
+  kind: "sent" | "seen" | "adjust_requested" | "new_version" | "approved" | "scheduled" | "published";
+  version: number;
+  by: string | null;
+  text: string | null;
+  /** A change the client marked and never sent, sent by itself after 20 minutes. */
+  auto: boolean;
+  at: string;
+}
+
+export interface PortalPostHistory {
+  notes: PortalPostNote[];
+  events: PortalPostEvent[];
+}
+
 /** A Drive file that goes up with a card. */
 export interface PortalCardFile {
   id: string;
@@ -9609,6 +9681,18 @@ export interface PortalTaskRef {
   cardId: string;
   id: string;
   number: number;
+  /**
+   * The agent on the card at work on it now, or the task waiting its turn in the agent's queue (`place`: 1 is next,
+   * by production day); null: neither. Older servers leave it out.
+   */
+  work?: PortalAgentWork | null;
+}
+
+/** Where an agent's work on a card's task stands (docs/adr/doug-0104-portal-agent-queue.md). */
+export interface PortalAgentWork {
+  agentId: string;
+  state: "working" | "queued";
+  place: number | null;
 }
 
 /**
@@ -9695,6 +9779,9 @@ export interface PortalCardInput {
 }
 
 /** One client on the overview: how many it has per column, how many are still open, and the next date scheduled. */
+/** What "New" makes in Gestão de projetos. */
+export type PortalMadeAs = "client" | "project";
+
 export interface PortalClientSummary {
   client: string;
   counts: Record<PortalColumn, number>;
@@ -9708,6 +9795,8 @@ export interface PortalClientSummary {
   name?: string | null;
   /** Its board (ADR 9001 §21); absent (a server from before): the schedule. */
   mode?: PortalBoardMode;
+  /** What it was made as in Gestão de projetos; null or absent: it came from the portal. */
+  madeAs?: PortalMadeAs | null;
 }
 
 /** A contact of a client, told when a post waits on them (the installation's own portal, docs/adr/doug-0031). */

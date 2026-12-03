@@ -8,7 +8,9 @@
 import type { Agent } from "@dougbot/client";
 import { useAgentAccess, useAgentBrain, useAiStatus, useMemory, useModels } from "@dougbot/client";
 import { levelsOf, resourcesOf } from "@dougbot/client/lib/access-levels";
-import { opensDm } from "@dougbot/client/lib/audience";
+import { opensDm, seesDetails } from "@dougbot/client/lib/audience";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { exactAi, exactAiLine } from "@dougbot/client/lib/simple-mode";
 import { excerpt } from "@dougbot/client/lib/text";
 import { Button, Icon, type IconName } from "@dougbot/ui";
@@ -19,6 +21,8 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentSetupCard } from "@/components/AgentSetup";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ModelPickerDialog } from "@/components/ai/ModelPicker";
+import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
+import { useMarketplaceWords } from "@/components/marketplace/words";
 import { NoAiChip } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
 import type { useDirectory } from "@/hooks/useDirectory";
@@ -83,7 +87,11 @@ export function LabProfile({
   const brain = useAgentBrain(org.id, agent.id, picksAi).data;
   const memory = useMemory(org.id, agent.id).data;
   const access = useAgentAccess(org.id, agent.id);
+  const marketplace = useMarketplaceWords();
   const [picking, setPicking] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const canPublish =
+    !isRightHand(agent) && !agent.houseInstructions && seesDetails(agent) && !org.hiddenTools?.includes("marketplace");
   const exact = exactAi(agent, { t, models, ...(status ? { status } : {}), effort: brain?.effort ?? null });
   const levels = access.data ? levelsOf(access.data) : {};
   const apps = (access.data ? resourcesOf(access.data) : []).filter(
@@ -97,7 +105,7 @@ export function LabProfile({
       <header className="lab-prof__head">
         <AgentAvatar agentId={agent.id} size="lg" name={agent.name} />
         <div className="lab-prof__who">
-          <h1 className="lab-prof__name">{agent.name}</h1>
+          <h1 className="lab-prof__name">{shownName(agent.name)}</h1>
           {agent.role && <p className="lab-prof__role">{agent.role}</p>}
           <NoAiChip agentId={agent.id} />
         </div>
@@ -152,6 +160,14 @@ export function LabProfile({
           value={owner ?? t("lab.agent.none")}
           onClick={() => onOpen("settings", "owner")}
         />
+        {canPublish && (
+          <Row
+            icon="sparkle"
+            label={marketplace.publishing.fromBotButton}
+            value={marketplace.title}
+            onClick={() => setPublishing(true)}
+          />
+        )}
       </Group>
       <div className="lab-prof__all">
         <Button variant="ghost" icon="settings" onClick={() => onOpen("settings")}>
@@ -174,6 +190,9 @@ export function LabProfile({
                   })
           }
         />
+      )}
+      {publishing && (
+        <PublishMarketplaceDialog initialKind="bot" initialAgent={agent} locked onClose={() => setPublishing(false)} />
       )}
     </div>
   );

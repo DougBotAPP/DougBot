@@ -161,6 +161,7 @@ import type {
   IssueProjectRef,
   IssueStatus,
   IssuesView,
+  JevCourtesyAsk,
   JevKey,
   JevKeyInput,
   LiveVoice,
@@ -197,6 +198,7 @@ import type {
   PortalJob,
   PortalLabelColor,
   PortalListKind,
+  PortalMadeAs,
   PortalOverview,
   PortalPlan,
   PortalSendInput,
@@ -206,6 +208,7 @@ import type {
   ProposalEdits,
   ReactionCount,
   ReminderInput,
+  ReportReason,
   RequestHeader,
   RightHandApprovals,
   RightHandApprovalsInput,
@@ -476,6 +479,25 @@ function useJevChange<T>(change: (api: ApiClient, input: T) => Promise<JevKey>, 
 export const useSaveJevKey = () => useJevChange((api, input: JevKeyInput) => api.system.saveJev(input), true);
 export const useCheckJevKey = () => useJevChange<void>((api) => api.system.checkJev());
 export const useRemoveJevKey = () => useJevChange<void>((api) => api.system.removeJev());
+/** Stops using DougBot's courtesy week here (docs/adr/doug-0105-jev-courtesy-relay.md). */
+export const useStopJevTrial = () => useJevChange<void>((api) => api.system.stopJevTrial());
+/** Starts the courtesy week: the browser then goes to DougBot's consent page. */
+export const useStartJevTrial = () => {
+  const api = useApi();
+  return useMutation({ mutationFn: (redirect: string) => api.system.startJevTrial(redirect) });
+};
+/** On DougBot's own site: this account's courtesy week. */
+export const useJevCourtesy = () => {
+  const api = useApi();
+  return useQuery({ queryKey: [...keys.jev, "courtesy"], queryFn: () => api.system.jevCourtesy() });
+};
+export const useGrantJevCourtesy = () => {
+  const api = useApi();
+  return useMutation({
+    mutationFn: (input: JevCourtesyAsk) => api.system.grantJevCourtesy(input),
+    meta: { silent: true },
+  });
+};
 
 /** The installation's GIPHY key (ADR 0091): `null` for everyone but its owner on a self-hosted server. */
 export const useGifKey = () => {
@@ -7440,6 +7462,7 @@ export function useNotificationReply(orgId: string) {
 function part<
   K extends
     | "pins"
+    | "safety"
     | "threadFollows"
     | "reads"
     | "working"
@@ -7853,6 +7876,39 @@ export function usePinMessage(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
       void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId, "thread"] });
     },
+  });
+}
+
+/** The people I blocked in this workspace (docs/adr/doug-0120-report-and-block.md); empty where the server has no blocks. */
+export function useBlockedPeople(orgId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.blocks(orgId),
+    queryFn: () => part(api, "safety").blocks(orgId),
+    enabled: Boolean(api.safety),
+    staleTime: 60_000,
+  });
+}
+
+/** Block or unblock a person; the blocked list follows. */
+export function useBlockPerson(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, blocked }: { userId: string; blocked: boolean }) => {
+      const safety = part(api, "safety");
+      return blocked ? safety.block(orgId, userId) : safety.unblock(orgId, userId);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.blocks(orgId) }),
+  });
+}
+
+/** Report a message: `reported` is false when this person had already reported it. */
+export function useReportMessage(orgId: string) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: (input: { channelId: string; messageId: string; reason: ReportReason; note?: string }) =>
+      part(api, "safety").report(orgId, input),
   });
 }
 
@@ -8840,6 +8896,25 @@ export function useSetPortalClientMode(orgId: string) {
   });
 }
 
+/** Makes a client or a project in Gestão de projetos (docs/adr/doug-0111-project-management-name.md). */
+export function useMakePortalClient(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (input: { name: string; as: PortalMadeAs }) => {
+      const make = portalOf(api).makeClient;
+      if (!make) throw new ApiError(404, "portal.off", "This server has no approval portal");
+      return make(orgId, input);
+    },
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: keys.portalOverview(orgId) }),
+        qc.invalidateQueries({ queryKey: ["portal-clients", orgId] }),
+      ]),
+  });
+}
+
 /**
  * Hides a client from every list and count, or shows it again (ADR 9001, addendum 2026-11-18). Nothing changes at
  * the portal; every portal read is asked again, since each one leaves the hidden clients out.
@@ -8936,6 +9011,24 @@ export const usePortalPipeline = (orgId: string, enabled = true) => {
     queryFn: () => portalOf(api).pipeline(orgId),
     enabled,
     refetchInterval: (q) => (isPortalOff(q.state.error) ? false : PORTAL_REFRESH_MS),
+    retry: false,
+    meta: { quiet: true },
+  });
+};
+
+/**
+ * What the client said on a post and its history (docs/adr/doug-0105-client-portal-loop.md §4), read when the team
+ * opens it. Under the portal's key, so a new request or version reads it again.
+ */
+export const usePortalHistory = (orgId: string, client: string, itemId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.portalHistory(orgId, client, itemId),
+    queryFn: () => {
+      const portal = portalOf(api);
+      return portal.history ? portal.history(orgId, client, itemId) : { notes: [], events: [] };
+    },
+    enabled,
     retry: false,
     meta: { quiet: true },
   });

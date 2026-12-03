@@ -25,7 +25,11 @@ export function SaveBar({
   const [open, setOpen] = useState(false);
   if (changes.length === 0) return null;
   const where = [...new Set(changes.map((c) => c.label))];
-  const problem = errors.name ?? errors.handle ?? errors.budget ?? errors.audience ?? errors.instructions;
+  const firstErrorField = (["name", "handle", "budget", "audience", "repos", "instructions"] as const).find(
+    (f) => errors[f],
+  );
+  const problem = firstErrorField ? errors[firstErrorField] : undefined;
+  const problemChange = firstErrorField ? changes.find((c) => c.field === firstErrorField) : undefined;
   return (
     <section className="agp-savebar" aria-label={t("edit.unsaved")}>
       <span
@@ -34,7 +38,16 @@ export function SaveBar({
         role={problem ? "alert" : undefined}
       >
         <Icon name={problem ? "info" : "edit"} size={14} />
-        {problem ?? (
+        {problem ? (
+          <>
+            <span>{problem}</span>
+            {problemChange && (
+              <Button variant="link" onClick={() => onJump(problemChange)}>
+                {problemChange.label}
+              </Button>
+            )}
+          </>
+        ) : (
           <>
             <b>{t("agentPage.changesCount", { count: changes.length })}</b>
             <span className="agp-savebar__where">

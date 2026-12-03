@@ -26,6 +26,7 @@ export function Popover({
   hover,
   moveFocus = hover?.open !== "hover",
   sideOffset = 6,
+  alignOffset,
 }: {
   /** A focusable element (a button with an accessible name). */
   trigger: ReactNode;
@@ -48,6 +49,8 @@ export function Popover({
   moveFocus?: boolean;
   /** How far from its trigger it opens (px): past a column the trigger sits in, so it covers none of it. */
   sideOffset?: number;
+  /** How far along its side it moves from its trigger (px): to line up with the row a button sits in. */
+  alignOffset?: number;
 }) {
   // How far it moves over its trigger to fit the window (`pullToFit`): only ever for a card the room on its side cuts.
   const [pull, setPull] = useState(0);
@@ -119,6 +122,7 @@ export function Popover({
           side={side}
           align={align}
           sideOffset={sideOffset - pull}
+          alignOffset={alignOffset}
           collisionPadding={EDGE_ROOM}
           aria-label={label}
           role="dialog"

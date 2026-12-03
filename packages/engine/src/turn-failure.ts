@@ -50,6 +50,7 @@ export const PRE_WORK_FAILOVER_CAUSES: ReadonlySet<TurnFailureCause> = new Set([
  */
 export const PROVIDER_COOLDOWN_CAUSES: ReadonlySet<TurnFailureCause> = new Set([
   "authentication",
+  "billing",
   "rate_limit",
   "provider_unavailable",
   "network",
@@ -102,8 +103,9 @@ const BILLING_TEXT =
   /\b402\b|credit balance|insufficient[ _](?:credits?|balance|funds)|payment required|billing (?:hard )?limit/i;
 const AUTH_TEXT =
   /\b401\b|\bunauthori[sz]ed\b|invalid (?:x-)?(?:provider )?api[ _-]?key|incorrect api key|not logged in|authentication[_ ]failed|(?:invalid|expired|revoked|missing) (?:credentials|token)|oauth token/i;
+// "OpenCode here doesn't offer <model>": the runner's words when the computer's OpenCode can't run the model chosen.
 const MODEL_NOT_FOUND_TEXT =
-  /\b404\b|model[_ ]not[_ ]found|not a valid model|no endpoints found|no allowed providers|model .{0,80}does not exist/i;
+  /\b404\b|model[_ ]not[_ ]found|not a valid model|no endpoints found|no allowed providers|model .{0,80}does not exist|opencode here doesn'?t offer/i;
 const UNAVAILABLE_OR_CRASH_TEXT =
   /\b5(?:0[0234]|2[0-9])\b|serverOverloaded|internalServerError|internal server error|service unavailable|bad gateway|overloaded|upstream request failed|model is at capacity|exited with code|ended without finishing|ended without an answer|unexpectedly exited|process crashed|\bSIG(?:KILL|TERM|SEGV|ABRT)\b/i;
 const INVALID_REQUEST_TEXT = /\b400\b|\b422\b|invalid[_ ]request/i;

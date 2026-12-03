@@ -1,7 +1,13 @@
 import type { Agent, AgentBrain } from "@dougbot/client";
 import { keys, useAgentBrain, useApi } from "@dougbot/client";
 import { managesAgent } from "@dougbot/client/lib/audience";
-import { type EffortLevel, effortLevelsOf, effortOf, effortTextOf } from "@dougbot/client/lib/brain-advanced";
+import {
+  type EffortLevel,
+  effortLevelsOf,
+  effortOf,
+  effortTextOf,
+  modelSetsEffort,
+} from "@dougbot/client/lib/brain-advanced";
 import { mayPickModel, modelPickerModels, modelPickerUndo, type PickerAccount } from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { planMeterText } from "@dougbot/client/lib/plan-usage";
@@ -22,7 +28,7 @@ import {
   UsageRing,
 } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { type KeyboardEvent, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePlanHold } from "@/components/ai/ConnectAiSteps";
 import { useConnectAi } from "@/components/ConnectAi";
@@ -35,8 +41,9 @@ import "./lab-model-picker.css";
 /**
  * The lab's header picker (docs/adr/doug-0045-simple-mode.md, the lab's shape): one pill saying "<AI>/<model> ·
  * <effort>", opening a two-column card under it, the AIs the agent can use as a strip of logos on the left and the
- * chosen one's models on the right, grouped by account, with the effort under them. A pick saves at once
- * (`usePicker`, the same save and Desfazer as every picker). Whoever can't change the agent reads the same pill,
+ * chosen one's models on the right, grouped by account. A pick saves at once (`usePicker`, the same save and Desfazer
+ * as every picker) and leaves the card open: the model first, then its effort, which opens right under the checked
+ * row, the two on one plate. Whoever can't change the agent reads the same pill,
  * with nothing to press and why in its tip.
  *
  * The team's right hand thinks with each person's own AI (ADR 0137 §11, the `mine` scope): every member opens the
@@ -121,7 +128,7 @@ function LabPickerBody({ agent, view, onClose }: { agent: Agent; view: AgentBrai
   const { t, i18n } = useTranslation();
   const connect = useConnectAi();
   const mine = useMineTarget(agent, view, onClose);
-  const picker = usePicker(agent, view, onClose, mine?.target);
+  const picker = usePicker(agent, view, mine?.target);
   const { choices, apiModel, effort, pick, setEffort } = picker;
   const busy = picker.busy || Boolean(mine?.busy);
   // The right hand's own AI is one of the person's plans: an API key is the workspace's AI, gone back to from the foot.
@@ -145,8 +152,25 @@ function LabPickerBody({ agent, view, onClose }: { agent: Agent; view: AgentBrai
   const shown = groups
     .map((g) => ({ ...g, rows: needle ? g.rows.filter((r) => r.label.toLowerCase().includes(needle)) : g.rows }))
     .filter((g) => g.rows.length);
-  const checked = groups.flatMap((g) => g.rows).find((r) => r.checked);
-  const effortOn = Boolean(tile?.current && checked && !checked.auto);
+  // The row just picked is checked at once, before the saved brain comes back, so the effort opens under it now.
+  const [picked, setPicked] = useState<{ tile: string; key: string } | null>(null);
+  const pickedHere = picked && picked.tile === tile?.key ? picked.key : null;
+  const isChecked = (g: { key: string }, r: { value: string; checked: boolean }) =>
+    pickedHere ? pickedHere === `${g.key}:${r.value}` : r.checked;
+  const savedKey = groups.flatMap((g) => g.rows.filter((r) => r.checked).map((r) => `${g.key}:${r.value}`))[0];
+  useEffect(() => {
+    if (picked && savedKey === picked.key) setPicked(null);
+  }, [picked, savedKey]);
+  const checked = groups.flatMap((g) => g.rows.filter((r) => isChecked(g, r)))[0];
+  const effortOn = Boolean(
+    tile && (tile.current || pickedHere) && checked && !checked.auto && !modelSetsEffort(tile.kind, checked.value),
+  );
+  const effortRef = useRef<HTMLDivElement>(null);
+  const effortKey = effortOn && checked ? checked.value : null;
+  // The effort opening under a row low in the list comes into view.
+  useEffect(() => {
+    if (effortKey) effortRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [effortKey]);
   // Under the AI's name: the use of the account it thinks with (or would take), as the plan reports it.
   const inUse = tile?.accounts.find((a) => (a.id ?? null) === (view.account ?? null)) ?? tile?.accounts[0];
   const meter = inUse?.usage ? planLine(inUse.usage, meterText) : null;
@@ -267,58 +291,72 @@ function LabPickerBody({ agent, view, onClose }: { agent: Agent; view: AgentBrai
                   <div className="mpl__group-name" aria-hidden="true">
                     {g.name}
                   </div>
-                  {g.rows.map((r) => (
-                    <button
-                      key={r.value}
-                      type="button"
-                      role="option"
-                      aria-selected={r.checked}
-                      className="mpl__model"
-                      data-refused={r.refused || undefined}
-                      disabled={busy}
-                      title={r.refused ? t("brain.picker.refused") : r.auto ? r.sub : undefined}
-                      onClick={() => tile && void pick(tile, g.account, r)}
-                    >
-                      <span className="mpl__check" aria-hidden="true">
-                        {r.checked && (
-                          <svg viewBox="0 0 20 20" aria-hidden="true">
-                            <circle cx="10" cy="10" r="9" />
-                            <path d="m6 10.2 2.7 2.7L14 7.6" />
-                          </svg>
-                        )}
-                      </span>
-                      <span className="mpl__model-name">{r.label}</span>
-                    </button>
-                  ))}
+                  {g.rows.map((r) => {
+                    const on = isChecked(g, r);
+                    const row = (
+                      <button
+                        key={r.value}
+                        type="button"
+                        role="option"
+                        aria-selected={on}
+                        className="mpl__model"
+                        data-refused={r.refused || undefined}
+                        disabled={busy}
+                        title={r.refused ? t("brain.picker.refused") : r.auto ? r.sub : undefined}
+                        onClick={() => {
+                          if (!tile || on) return;
+                          setPicked({ tile: tile.key, key: `${g.key}:${r.value}` });
+                          void pick(tile, g.account, r).then((ok) => {
+                            if (!ok) setPicked(null);
+                          });
+                        }}
+                      >
+                        <span className="mpl__check" aria-hidden="true">
+                          {on && (
+                            <svg viewBox="0 0 20 20" aria-hidden="true">
+                              <circle cx="10" cy="10" r="9" />
+                              <path d="m6 10.2 2.7 2.7L14 7.6" />
+                            </svg>
+                          )}
+                        </span>
+                        <span className="mpl__model-name">{r.label}</span>
+                      </button>
+                    );
+                    if (!on || !effortOn || !tile) return row;
+                    // The chosen model and its effort on one plate: what the effort is of, right above it.
+                    return (
+                      <div key={r.value} className="mpl__chosen" ref={effortRef}>
+                        {row}
+                        <div className="mpl__effort">
+                          <EffortSlider<EffortLevel>
+                            label={t("agentPage.work.brain.effort")}
+                            value={effort}
+                            onValueChange={(e) => setEffort(tile, e)}
+                            disabled={busy}
+                            steps={effortLevelsOf(tile.kind).map((e) => ({
+                              value: e,
+                              label: t(`agentPage.work.brain.efforts.${e}`),
+                            }))}
+                            faster={t("agentPage.work.brain.effortEnds.faster")}
+                            smarter={t("agentPage.work.brain.effortEnds.smarter")}
+                            recommended="medium"
+                            recommendedLabel={t("agentPage.work.brain.effortEnds.recommended")}
+                            galaxy="max"
+                            unset={t("agentPage.work.brain.efforts.none")}
+                            hint={
+                              <InfoHint name={t("agentPage.work.brain.effort")} align="end">
+                                {t(`agentPage.work.brain.effortText.${effortTextOf(tile.kind, effort)}`)}
+                              </InfoHint>
+                            }
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               ))}
             </div>
           </>
-        )}
-        {effortOn && tile && (
-          <div className="mpl__foot mpl__foot--effort">
-            <EffortSlider<EffortLevel>
-              label={t("agentPage.work.brain.effort")}
-              value={effort}
-              onValueChange={(e) => void setEffort(tile, e)}
-              disabled={busy}
-              steps={effortLevelsOf(tile.kind).map((e) => ({
-                value: e,
-                label: t(`agentPage.work.brain.efforts.${e}`),
-              }))}
-              faster={t("agentPage.work.brain.effortEnds.faster")}
-              smarter={t("agentPage.work.brain.effortEnds.smarter")}
-              recommended="medium"
-              recommendedLabel={t("agentPage.work.brain.effortEnds.recommended")}
-              galaxy="max"
-              unset={t("agentPage.work.brain.efforts.none")}
-              hint={
-                <InfoHint name={t("agentPage.work.brain.effort")} align="end">
-                  {t(`agentPage.work.brain.effortText.${effortTextOf(tile.kind, effort)}`)}
-                </InfoHint>
-              }
-            />
-          </div>
         )}
         {mine && (
           <div className="mpl__foot mpl__mine">
