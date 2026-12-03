@@ -369,6 +369,7 @@ export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"
   if (tool.name && RARE_TOOLS.has(tool.name)) return RARE_GROUP;
   if (tool.name && DASHBOARD_TOOLS.has(tool.name) && !tool.connectionId) return DASHBOARD_GROUP;
   if (tool.name && KANBAN_TOOLS.has(tool.name) && !tool.connectionId) return KANBAN_GROUP;
+  if (tool.name && MARKETPLACE_TOOLS.has(tool.name) && !tool.connectionId) return MARKETPLACE_GROUP;
   if (tool.name && CRM_TOOLS.has(tool.name) && !tool.connectionId) return CRM_GROUP;
   if (tool.name && LIVE_FILE_TOOLS.has(tool.name) && !tool.connectionId) return LIVE_FILES_GROUP;
   const prefix = tool.scope.split(":")[0] ?? "";
@@ -458,6 +459,13 @@ export const KANBAN_TOOLS: ReadonlySet<string> = new Set([
 ]);
 const KANBAN_GROUP = "kanban";
 
+/** Marketplace chat publishing (`marketplace/tools.ts`): built in for every agent, loaded when someone asks to publish. */
+export const MARKETPLACE_TOOLS: ReadonlySet<string> = new Set([
+  "publish_bot_to_marketplace",
+  "publish_skill_to_marketplace",
+]);
+const MARKETPLACE_GROUP = "marketplace";
+
 /** Internal CRM contacts, companies, and WhatsApp links (`docs/adr/doug-0088-flexible-crm-boards.md`). */
 export const CRM_TOOLS: ReadonlySet<string> = new Set([
   "crm_search_contacts",
@@ -510,6 +518,8 @@ const GROUP_LABELS: Record<string, string> = {
   [LIVE_FILES_GROUP]: "Live spreadsheets, slides, canvases and documents, and pictures in them",
   issues: "Issues",
   [KANBAN_GROUP]: "Boards (quadros: strategic schedules, CRM pipelines and action boards as lists of cards)",
+  [MARKETPLACE_GROUP]:
+    "Marketplace (publish this bot or a skill as a workspace or public template when a person asks in chat)",
   [CRM_GROUP]: "CRM (contacts, companies, and linking WhatsApp chats to contacts)",
   calendar: "Calendar",
   schedule: "Schedule, reminders and routines",

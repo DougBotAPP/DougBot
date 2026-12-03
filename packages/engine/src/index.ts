@@ -351,6 +351,7 @@ export * from "./mail/tools";
 export * from "./mail/watches";
 export * from "./management";
 export * from "./map-tiles";
+export * from "./marketplace";
 export * from "./media";
 export * from "./media-generation";
 export * from "./media-tools";

@@ -3,6 +3,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { WORKSPACE_TOOLS, type WorkspaceTool } from "@dougbot/client/lib/sidebar-items";
 import { Card, CardHeader, Icon, Switch } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
+import { useMarketplaceWords } from "./marketplace/words";
 import { useOrg } from "./org-context";
 import { SIDEBAR_TOOLS, useMediaOn, usePortalOn } from "./SidebarSetup";
 import { useReviewWords } from "./video-review/words";
@@ -40,6 +41,7 @@ export function WorkspaceToolsCard() {
   const media = useMediaOn();
   const whatsapp = useWhatsApp(org.id).data?.on === true;
   const review = useReviewWords();
+  const marketplace = useMarketplaceWords();
   const hidden =
     (update.isPending ? update.variables?.hiddenTools : undefined) ??
     settings.data?.hiddenTools ??
@@ -50,12 +52,18 @@ export function WorkspaceToolsCard() {
       id !== "threads" && (id !== "portal" || portal) && (id !== "media" || media) && (id !== "whatsapp" || whatsapp),
   ) as WorkspaceTool[];
   const label = (id: WorkspaceTool) =>
-    id === "whatsapp" ? "WhatsApp" : id === "review" ? review.title : t(`shell.${id}`);
+    id === "whatsapp"
+      ? "WhatsApp"
+      : id === "review"
+        ? review.title
+        : id === "marketplace"
+          ? marketplace.title
+          : t(`shell.${id}`);
   const mark = (id: WorkspaceTool) =>
     id === "whatsapp" ? (
       <WhatsAppMark size={16} />
     ) : (
-      <Icon name={id === "review" ? "video" : SIDEBAR_TOOLS[id].icon} size={16} />
+      <Icon name={id === "review" ? "video" : id === "marketplace" ? "sparkle" : SIDEBAR_TOOLS[id].icon} size={16} />
     );
   const set = (id: WorkspaceTool, on: boolean) => {
     const next = on ? hidden.filter((x) => x !== id) : [...hidden.filter((x) => x !== id), id];

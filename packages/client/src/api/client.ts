@@ -22,6 +22,7 @@ import type { WikiAccess } from "../lib/wiki";
 import type { WorkAreaAnswer } from "../lib/work-area";
 import type { LiveApi } from "../live/api";
 import type { LiveRefInput } from "../live/types";
+import type { MarketplaceApi } from "../marketplace/api";
 import type { MediaApi } from "../media/types";
 import type {
   SecretToVaultInput,
@@ -1918,6 +1919,8 @@ export interface ApiClient {
   dashboards: DashboardsApi;
   /** Boards & Flexible CRM (Quadros, docs/adr/doug-0050-boards.md, doug-0088). */
   kanban: KanbanApi;
+  /** Marketplace of bots and skills (docs/adr/doug-0114-marketplace-bots-skills.md). */
+  marketplace: MarketplaceApi;
   /** Internal CRM contacts, companies and WhatsApp context (docs/adr/doug-0088-flexible-crm-boards.md). */
   crm: CrmApi;
   /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */

@@ -145,6 +145,7 @@ import { createFakeKanban, type FakeKanban } from "./fakes/kanban";
 import { createFakeLive, type FakeLive } from "./fakes/live";
 import { createFakeMachines, type FakeMachines } from "./fakes/machines";
 import { createFakeMail, type FakeMail } from "./fakes/mail";
+import { createFakeMarketplace, type FakeMarketplace } from "./fakes/marketplace";
 import { createFakeMissions } from "./fakes/missions";
 import { createFakeNotifications } from "./fakes/notifications";
 import { createMockPlanning } from "./fakes/planning";
@@ -1382,6 +1383,7 @@ type FakedParts =
   | "routines"
   | "threads"
   | "missions"
+  | "marketplace"
   | "dashboards"
   | "kanban"
   | "crm"
@@ -4771,6 +4773,8 @@ export const fakeDashboardsOf = new WeakMap<ApiClient, FakeDashboards>();
 export const fakeKanbanOf = new WeakMap<ApiClient, FakeKanban>();
 /** The internal CRM fake (docs/adr/doug-0088-flexible-crm-boards.md) behind each `createFakeApi` client. */
 export const fakeCrmOf = new WeakMap<ApiClient, FakeCrm>();
+/** The Marketplace fake (docs/adr/doug-0114-marketplace-bots-skills.md) behind each `createFakeApi` client. */
+export const fakeMarketplaceOf = new WeakMap<ApiClient, FakeMarketplace>();
 /** The approval portal behind a fake client (ADR 9001): its cards, posts and sends. */
 export const fakePortalOf = new WeakMap<ApiClient, FakePortal>();
 
@@ -4861,6 +4865,20 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   );
   state.drive = artifacts;
   const live = createFakeLive(ctx, (method, ...args) => state.calls.push({ method, args }), artifacts);
+  const skills = createFakeSkills(
+    ctx,
+    (method, ...args) => state.calls.push({ method, args }),
+    () => {
+      const github = state.connections.find((c) => c.connector === "github" && !c.revokedAt);
+      return !github ? "none" : github.id === state.refusedGithub ? "refused" : "ok";
+    },
+  );
+  const marketplace = createFakeMarketplace(
+    ctx,
+    (method, ...args) => state.calls.push({ method, args }),
+    () => state.agents,
+    skills,
+  );
   const client: ApiClient = {
     ...http,
     apps: apps.client,
@@ -4879,14 +4897,8 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     wiki: createFakeWiki(ctx, (method, ...args) => state.calls.push({ method, args })),
     threads,
     missions: createFakeMissions(ctx, (method, ...args) => state.calls.push({ method, args })),
-    skills: createFakeSkills(
-      ctx,
-      (method, ...args) => state.calls.push({ method, args }),
-      () => {
-        const github = state.connections.find((c) => c.connector === "github" && !c.revokedAt);
-        return !github ? "none" : github.id === state.refusedGithub ? "refused" : "ok";
-      },
-    ),
+    marketplace: marketplace.client,
+    skills,
     access,
     // Someone else's personal server comes with the agents that hold it, as the backend lists it with `others`.
     customConnectors: {
@@ -5191,6 +5203,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   fakeDashboardsOf.set(client, dashboards);
   fakeKanbanOf.set(client, kanban);
   fakeCrmOf.set(client, crm);
+  fakeMarketplaceOf.set(client, marketplace);
   fakePortalOf.set(client, portal);
   fakeLiveOf.set(client, live);
   fakeBrowserOf.set(client, browser);

@@ -63,6 +63,7 @@ import { liveVoiceRoutes } from "./routes/app/live-voice";
 import { machineAccountRoutes } from "./routes/app/machine-accounts";
 import { mailRoutes } from "./routes/app/mail";
 import { managementRoutes } from "./routes/app/management";
+import { marketplaceRoutes } from "./routes/app/marketplace";
 import { mediaRoutes } from "./routes/app/media";
 import { memoryRoutes } from "./routes/app/memory";
 import { memoryReviewRoutes } from "./routes/app/memory-review";
@@ -288,6 +289,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", sectorCardRoutes(deps));
     api.route("/app", kanbanRoutes(deps));
     api.route("/app", crmRoutes(deps));
+    api.route("/app", marketplaceRoutes(deps));
     api.route("/app", dashboardRoutes(deps));
     api.route("/app", telemetryRoutes(deps));
     api.route("/app", serverUpdateRoutes(deps, { fetch: deps.extras?.updateFetch }));

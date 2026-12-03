@@ -297,6 +297,9 @@ export const RESET_ERASES = [
   "kanban_boards",
   "crm_contacts",
   "crm_companies",
+  // Marketplace installs and published listings (docs/adr/doug-0114-marketplace-bots-skills.md): installs first.
+  "marketplace_installs",
+  "marketplace_listings",
 ] as const;
 
 /**

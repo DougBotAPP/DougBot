@@ -1626,6 +1626,44 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "isolated" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_mode" text NOT NULL DEFAULT 'members'`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL`,
+  // Marketplace of bots and skills (docs/adr/doug-0114-marketplace-bots-skills.md, `schema/marketplace.ts`).
+  `CREATE TABLE IF NOT EXISTS "marketplace_listings" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "kind" text NOT NULL,
+    "slug" text NOT NULL,
+    "name" text NOT NULL,
+    "summary" text NOT NULL DEFAULT '',
+    "description" text NOT NULL DEFAULT '',
+    "category" text NOT NULL DEFAULT 'productivity',
+    "tags" text[] NOT NULL DEFAULT '{}'::text[],
+    "visibility" text NOT NULL DEFAULT 'org',
+    "payload" jsonb NOT NULL,
+    "author_name" text NOT NULL DEFAULT '',
+    "source_agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL,
+    "source_skill_id" uuid REFERENCES "skills"("id") ON DELETE SET NULL,
+    "created_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "install_count" integer NOT NULL DEFAULT 0,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "marketplace_listings_org_kind_slug" ON "marketplace_listings" ("org_id", "kind", "slug")`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_listings_org_idx" ON "marketplace_listings" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_listings_public_idx" ON "marketplace_listings" ("visibility", "kind")`,
+  `CREATE TABLE IF NOT EXISTS "marketplace_installs" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "item_key" text NOT NULL,
+    "kind" text NOT NULL,
+    "listing_id" uuid REFERENCES "marketplace_listings"("id") ON DELETE SET NULL,
+    "agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL,
+    "skill_id" uuid REFERENCES "skills"("id") ON DELETE SET NULL,
+    "target_agent_ids" text[] NOT NULL DEFAULT '{}'::text[],
+    "installed_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_org_idx" ON "marketplace_installs" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_item_idx" ON "marketplace_installs" ("org_id", "item_key")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
