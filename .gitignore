@@ -31,3 +31,7 @@ apps/server/.demo-seed/
 
 # What a new version brings, written before the image is built (apps/web/vite-release-notes.ts).
 release-log.txt
+
+# Android builds of the local modules
+apps/mobile/modules/*/android/build/
+apps/mobile/modules/*/android/.gradle/
