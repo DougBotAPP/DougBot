@@ -74,10 +74,40 @@
   flex-direction: column;
   gap: 14px;
   min-width: 0;
-  padding: 18px 20px;
-  border-radius: 16px;
+  padding: 20px 22px;
+  border-radius: 18px;
   background: var(--lab-raised, var(--surface-raised));
   box-shadow: inset 0 0 0 1px var(--lab-hair, var(--line));
+}
+html[data-shape="lab"] .lab-mural__tile {
+  position: relative;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  background:
+    var(--lab-card-bg) padding-box,
+    var(--lab-card-rim) border-box;
+  box-shadow: var(--lab-card-shadow);
+  transition:
+    opacity var(--dur-base) var(--out),
+    transform var(--dur-base) var(--out),
+    box-shadow var(--dur-base) var(--out);
+}
+html[data-shape="lab"] .lab-mural__tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    260px circle at var(--spec-x, 50%) var(--spec-y, 50%),
+    var(--lab-pointer-spec, rgba(255, 255, 255, 0.08)),
+    transparent 68%
+  );
+  transition: opacity var(--dur-base) var(--out);
+}
+html[data-shape="lab"] .lab-mural__tile[data-spec-hot="1"]::after {
+  opacity: 1;
 }
 
 .lab-mural__head {
@@ -384,9 +414,9 @@ html:not([data-pointer]) .lab-mural__task-link:focus-visible {
   gap: 10px;
   width: 100%;
   min-height: 44px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -508,7 +538,7 @@ html:not([data-pointer]) .lab-mural__row:focus-visible {
   align-items: center;
   gap: 5px;
   min-height: 28px;
-  padding: 4px 10px;
+  padding: 4px 12px;
   border: 0;
   border-radius: var(--control-r-sm);
   background: var(--lab-control, var(--raised));
@@ -520,11 +550,16 @@ html:not([data-pointer]) .lab-mural__row:focus-visible {
   max-width: 100%;
   transition:
     color var(--dur-fast) ease,
-    background var(--dur-fast) ease;
+    background var(--dur-fast) ease,
+    transform var(--dur-fast) var(--spring);
 }
 
 .lab-mural__pill:hover {
   color: var(--ink);
+}
+
+.lab-mural__pill:active {
+  transform: scale(0.97);
 }
 
 .lab-mural__pill[aria-pressed="true"] {
@@ -613,13 +648,43 @@ html:not([data-pointer]) .lab-mural__pill:focus-visible {
   padding: 6px 2px;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html[data-shape="lab"] :is(.lab-mural__stack, .lab-mural__bento) > .lab-mural__tile:nth-child(2) {
+    --tile-delay: 35ms;
+  }
+  html[data-shape="lab"] :is(.lab-mural__stack, .lab-mural__bento) > .lab-mural__tile:nth-child(3) {
+    --tile-delay: 70ms;
+  }
+  html[data-shape="lab"] :is(.lab-mural__stack, .lab-mural__bento) > .lab-mural__tile:nth-child(n + 4) {
+    --tile-delay: 105ms;
+  }
+  html[data-shape="lab"] .lab-mural__tile {
+    transition-delay: var(--tile-delay, 0ms), var(--tile-delay, 0ms), 0ms;
+  }
+  @starting-style {
+    html[data-shape="lab"] .lab-mural__tile {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html[data-shape="lab"] .lab-mural__tile,
+  html[data-shape="lab"] .lab-mural__tile::after,
   .lab-mural__more,
   .lab-mural__task,
   .lab-mural__grip,
   .lab-mural__row,
   .lab-mural__pill {
     transition: none;
+    transition-delay: 0ms;
+  }
+  html[data-shape="lab"] .lab-mural__tile[data-spec-hot="1"]::after {
+    opacity: 0;
+  }
+  .lab-mural__pill:active {
+    transform: none;
   }
 }
 

@@ -1,11 +1,12 @@
 import { LICENSE_URL, PUBLIC_SOURCE_URL } from "@dougbot/client/lib/about";
+import { CLOUD_SERVER, originOf } from "@dougbot/client/lib/server";
 import { DOCS_SITE } from "@dougbot/i18n/docs";
 import { Button, Chip, InfoHint, Switch } from "@dougbot/ui";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useHost } from "../../app";
 import { AUTO_UPDATE_PREF, autoUpdateOn, noteLines } from "../../control/version";
-import { type UpdateCheck, useAppInfo, useLocalServer, usePref } from "../../hooks";
+import { type UpdateCheck, useAppInfo, useLocalServer, useOnShown, usePref } from "../../hooks";
 import { CardTitle, hintFor, PrefCard, PrefHead, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
 import { clock } from "../../ui/time";
@@ -218,17 +219,55 @@ function Out({ href, children }: { href: string; children?: ReactNode }) {
 }
 
 /**
+ * Source URL offered by the active server's `/api/instance`, falling back to `PUBLIC_SOURCE_URL` when offline or
+ * omitted. Starts `null` while loading so the user does not click the private repository link prematurely.
+ */
+function useServerSourceUrl(): string | null {
+  const host = useHost();
+  const [sourceUrl, setSourceUrl] = useState<string | null>(null);
+  const live = useRef(true);
+
+  const read = useCallback(() => {
+    void (async () => {
+      try {
+        const list = await host.servers();
+        const target = list.current ?? list.servers[0] ?? CLOUD_SERVER;
+        const checked = await host.checkServer(target);
+        const raw = checked.ok ? checked.instance.sourceUrl : undefined;
+        const resolved = raw && originOf(raw) ? raw : PUBLIC_SOURCE_URL;
+        if (live.current) setSourceUrl(resolved);
+      } catch {
+        if (live.current) setSourceUrl(PUBLIC_SOURCE_URL);
+      }
+    })();
+  }, [host]);
+
+  useEffect(() => {
+    live.current = true;
+    read();
+    return () => {
+      live.current = false;
+    };
+  }, [read]);
+
+  useOnShown("prefs", read);
+
+  return sourceUrl;
+}
+
+/**
  * AGPL-3.0's Appropriate Legal Notices and the attribution the section 7(b) term in NOTICE requires, with
  * no setting that hides them: a quiet footnote at the page's end (the owner, 2026-11-27: it drew too much
  * attention as a card), every part and link still there.
  */
 function About() {
   const { t } = useTranslation();
+  const source = useServerSourceUrl();
   return (
     <section className="dk-about" aria-label={t("settings.section.about")}>
       <p>
         <Trans i18nKey="settings.about.basedOn" components={{ site: <Out href={DOCS_SITE} /> }} /> ·{" "}
-        <Out href={PUBLIC_SOURCE_URL}>{t("settings.about.source")}</Out>
+        {source ? <Out href={source}>{t("settings.about.source")}</Out> : <span>{t("settings.about.source")}</span>}
       </p>
       <p>
         <Trans i18nKey="settings.about.license" components={{ license: <Out href={LICENSE_URL} /> }} />{" "}

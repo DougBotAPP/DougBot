@@ -11238,11 +11238,19 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   inset: 0;
   background: linear-gradient(90deg, transparent, var(--run-now), transparent);
   transform: translateX(-100%);
-  animation: ac-plan-glide 1.8s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-plan-strip > [data-cell="doing"]::after {
+    animation: ac-plan-glide 1.8s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+  }
 }
 .ac-plan-strip > [data-cell="waiting"] {
   box-shadow: inset 0 0 0 1.5px var(--run-now);
-  animation: ac-plan-breathe 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-plan-strip > [data-cell="waiting"] {
+    animation: ac-plan-breathe 2.4s ease-in-out infinite;
+  }
 }
 .ac-plan-strip > [data-cell="stopped"] {
   box-shadow: inset 0 0 0 1.5px var(--run-silver);
@@ -11272,12 +11280,8 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   .ac-plan-strip > [data-cell="doing"]::after {
-    animation: none;
     transform: none;
     opacity: 0.5;
-  }
-  .ac-plan-strip > [data-cell="waiting"] {
-    animation: none;
   }
 }
 
@@ -11322,16 +11326,15 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   height: 100%;
   background: var(--run-glass), var(--run-now);
   box-shadow: 0 0 6px color-mix(in srgb, var(--run-now) 45%, transparent);
-  animation: ac-run-breathe 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-run-bar[data-status="running"] {
+    animation: ac-run-breathe 1.6s ease-in-out infinite;
+  }
 }
 @keyframes ac-run-breathe {
   50% {
     opacity: 0.55;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ac-run-bar[data-status="running"] {
-    animation: none;
   }
 }
 /* A browser step: its height says what it was, a print the smallest dot. */
@@ -11491,7 +11494,7 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
 }
 /* An agent at work (WorkSweep): a 2 px lime line along the bottom of its holder, a soft light gliding across. */
 .ac-work-sweep {
-  --sweep: var(--db-verde-acento, var(--agent));
+  --sweep: var(--db-verde-acento, var(--ok));
   position: absolute;
   left: 0;
   right: 0;
@@ -11511,7 +11514,11 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   background: linear-gradient(90deg, transparent, var(--sweep) 45%, var(--sweep) 55%, transparent);
   box-shadow: 0 0 8px color-mix(in srgb, var(--sweep) 60%, transparent);
   transform: translateX(-100%);
-  animation: ac-work-sweep 1.8s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-work-sweep::after {
+    animation: ac-work-sweep 1.8s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+  }
 }
 .ac-work-sweep[data-waiting]::after {
   display: none;
@@ -11526,7 +11533,6 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   .ac-work-sweep::after {
-    animation: none;
     inset: 0;
     width: auto;
     transform: none;
@@ -11590,15 +11596,14 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   background: var(--run-now);
   box-shadow: 0 0 8px var(--run-now);
   transform: translateX(-50%);
-  animation: ac-run-breathe 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-expiry-fuse::after {
+    animation: ac-run-breathe 1.6s ease-in-out infinite;
+  }
 }
 .ac-expiry-fuse[data-spent]::after {
   display: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .ac-expiry-fuse::after {
-    animation: none;
-  }
 }
 /* ---------- Menu item hint: the current value of what it opens ---------- */
 .ac-menu__hint {
