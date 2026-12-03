@@ -1035,6 +1035,7 @@ export const ptBR = {
       },
       foot: {
         line: "Seu braço direito, com um time de IA.",
+        credits: "Inclui código aberto de:",
       },
     },
     interests: {
