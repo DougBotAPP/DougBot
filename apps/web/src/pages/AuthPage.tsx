@@ -904,7 +904,7 @@ export function AuthPage({
         {serverLine}
         {/* Whoever uses this server over a network is offered its source (docs/adr/doug-0125-source-offer.md). */}
         {SHOWS_TERMS.has(step) && config.data?.sourceDownload && (
-          <p className="auth__fine">
+          <p className="auth__fine auth__source">
             <a href={config.data.sourceDownload} rel="noopener noreferrer">
               {t("settings.about.source")}
             </a>
