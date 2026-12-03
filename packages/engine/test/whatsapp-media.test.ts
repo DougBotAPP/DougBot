@@ -536,7 +536,7 @@ describe.skipIf(!ffmpeg)("Meta Cloud API real ffmpeg media, voice notes, and Dri
     ).messages.find((m) => m.id === voiceSent.messageId);
     expect(voiceView?.wave).toHaveLength(64);
     expect(Math.max(...(voiceView?.wave ?? [0]))).toBeGreaterThan(0);
-    expect(voiceView?.media).toMatchObject({ ptt: true, seconds: 1 });
+    expect(voiceView?.media).toMatchObject({ mimeType: "audio/ogg", fileName: null, seconds: 1 });
 
     const cachedM4a = await whatsappMessageFileOnDisk(
       deps,
@@ -583,7 +583,7 @@ describe.skipIf(!ffmpeg)("Meta Cloud API real ffmpeg media, voice notes, and Dri
     );
     expect(ttsView?.wave).toHaveLength(64);
     expect(Math.max(...(ttsView?.wave ?? [0]))).toBeGreaterThan(0);
-    expect(ttsView?.media).toMatchObject({ ptt: true, seconds: 1 });
+    expect(ttsView?.media).toMatchObject({ mimeType: "audio/ogg", fileName: null, seconds: 1 });
 
     // 4. Drive `.bmp` artifact sent through `sendWhatsAppDriveFile` -> prepared as JPEG (`kind: "image"`).
     const bmp = await made("drive.bmp", picture, ["-frames:v", "1"]);
@@ -651,7 +651,7 @@ describe.skipIf(!ffmpeg)("Meta Cloud API real ffmpeg media, voice notes, and Dri
       ).messages.find((m) => m.id === inboundMsg.id);
       expect(updatedInbound?.wave).toHaveLength(64);
       expect(Math.max(...(updatedInbound?.wave ?? [0]))).toBeGreaterThan(0);
-      expect(updatedInbound?.media).toMatchObject({ ptt: true, seconds: 1 });
+      expect(updatedInbound?.media).toMatchObject({ mimeType: "audio/ogg; codecs=opus", fileName: null, seconds: 1 });
       const inboundM4a = await whatsappMessageFileOnDisk(
         deps,
         f.owner.id,
