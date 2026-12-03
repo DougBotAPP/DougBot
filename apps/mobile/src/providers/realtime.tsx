@@ -1,5 +1,6 @@
 import { type ConnectionStatus, keys, type Me, RealtimeConnection, realtimeUrl } from "@dougbot/client";
-import { useQueryClient } from "@tanstack/react-query";
+import { LiveQueryClient } from "@dougbot/client/lib/live-query-client";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, AppState } from "react-native";
@@ -16,6 +17,8 @@ export interface RealtimeState {
 }
 
 const RealtimeContext = createContext<RealtimeState>({ connection: null, status: "idle" });
+
+const refreshAll = (qc: QueryClient) => (qc instanceof LiveQueryClient ? qc.refreshAll() : void qc.invalidateQueries());
 
 /**
  * One WebSocket per organization (`/api/ws?orgId=`), with the session cookie and the app header on the
@@ -66,11 +69,11 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           first = false;
           // Nothing reached the app while its socket was closed in the background: as after a reconnect, every
           // screen reads again, not only the conversations.
-          if (opened.current === orgId) void queryClient.invalidateQueries();
+          if (opened.current === orgId) refreshAll(queryClient);
           opened.current = orgId;
         }),
       );
-      offs.push(c.onReconnect(() => void queryClient.invalidateQueries()));
+      offs.push(c.onReconnect(() => refreshAll(queryClient)));
       // Taken out of the workspace: said plainly (not when it was their own doing, `membership_ended`), then `me` without it opens another one (or the first run).
       offs.push(
         c.onError((code) => {
