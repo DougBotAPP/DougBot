@@ -1,4 +1,4 @@
-import type { SidebarItem, SidebarPlace } from "@dougbot/client";
+import type { SidebarItem, SidebarPlace, SidebarSection } from "@dougbot/client";
 import {
   useAuthConfig,
   usePortalOverview,
@@ -249,8 +249,16 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
   const personal = isPersonal(org);
   const { data: items, refetch } = useSidebarItems(org.id);
   const save = useSetSidebarItem(org.id, personal);
-  const sections = useSectionOrder(org.id, personal, useTeamFirst(org.id, personal));
+  const teamFirst = useTeamFirst(org.id, personal);
+  const sections = useSectionOrder(org.id, personal, teamFirst);
   const tools = useToolOrder(org.id, personal);
+  const rawDefault = teamFirst ? sidebarSections(true) : sidebarSections(personal);
+  const shownSections = personal ? sections.order : sections.order.filter((id) => id !== "tools");
+  const defaultSections = personal ? rawDefault : rawDefault.filter((id) => id !== "tools");
+  const moveShownSection = (id: SidebarSection, by: -1 | 1) => {
+    const moved = moveSection(shownSections, id, by);
+    sections.put(personal ? moved : [...(sections.order.includes("tools") ? (["tools"] as const) : []), ...moved]);
+  };
   const shown = toolsHere(tools.order, usePortalOn(), useHiddenTools(), useMediaOn());
   // What another device changed since this one loaded shows as the dialog opens.
   useEffect(() => {
@@ -318,15 +326,15 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
           <button
             type="button"
             className="ac-link ac-link--muted small"
-            disabled={sameOrder(sections.order, sidebarSections(personal))}
-            onClick={() => sections.put([...sidebarSections(personal)])}
+            disabled={sameOrder(shownSections, defaultSections)}
+            onClick={() => sections.put([...rawDefault])}
           >
             {t("contextMenu.restoreOrder")}
           </button>
         </div>
         <p className="small muted sidebar-setup__hint">{t("shell.sidebarSetup.orderHint")}</p>
         <ol className="sidebar-setup sidebar-setup--order">
-          {sections.order.map((id, i) => (
+          {shownSections.map((id, i) => (
             <li key={id} className="sidebar-setup__row" data-section={id}>
               <span className="settings-row__icon ac-num" aria-hidden="true">
                 {i + 1}
@@ -340,7 +348,7 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
                   icon="chevronUp"
                   aria-label={`${t("contextMenu.moveUp")}: ${sectionName(t, id, personal)}`}
                   disabled={i === 0}
-                  onClick={() => sections.put(moveSection(sections.order, id, -1))}
+                  onClick={() => moveShownSection(id, -1)}
                 />
                 <Button
                   size="sm"
@@ -348,8 +356,8 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
                   iconOnly
                   icon="chevronDown"
                   aria-label={`${t("contextMenu.moveDown")}: ${sectionName(t, id, personal)}`}
-                  disabled={i === sections.order.length - 1}
-                  onClick={() => sections.put(moveSection(sections.order, id, 1))}
+                  disabled={i === shownSections.length - 1}
+                  onClick={() => moveShownSection(id, 1)}
                 />
               </span>
             </li>

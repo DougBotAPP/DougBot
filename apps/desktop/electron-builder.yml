@@ -113,6 +113,8 @@ mac:
       arch:
         - universal
 dmg:
+  # Signed, so Apple can notarize the .dmg itself (the Desktop workflow staples it).
+  sign: true
   title: ${productName} ${version}
   # The name and the team's bots on the brand's green, drawn by scripts/dmg-art.ts (CI, on the Mac).
   background: build/dmg/background.tiff
@@ -144,6 +146,10 @@ win:
 # (Install) → Installing → Done. No folder to choose: it installs in the person's own app folder, and an upgrade
 # installs over the older version without asking.
 nsis:
+  # One installer per processor (the two the feed and the download page name), never a third with both inside.
+  buildUniversalInstaller: false
+  # Apps › Installed apps says the name alone, as the Tauri app did.
+  uninstallDisplayName: ${productName}
   # `DougBot_<version>_<arch>-setup.exe`: the name the download page and the update feed know (apps/server routes/desktop.ts).
   artifactName: ${productName}_${version}_${arch}-setup.${ext}
   oneClick: false

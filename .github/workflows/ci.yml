@@ -776,9 +776,10 @@ jobs:
       # `install.sh` checks `native.json` with the minisign key the Tauri app's updater used, and the Electron app has no
       # Tauri dependency: the signer comes from the pinned CLI, only here, so the signature's format stays the same.
       - name: Sign native.json
+        # `signer sign` reads the key from these two names.
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           bunx --bun @tauri-apps/cli@2.5.0 signer sign "$RUNNER_TEMP/native/native.json"
           test -s "$RUNNER_TEMP/native/native.json.sig"

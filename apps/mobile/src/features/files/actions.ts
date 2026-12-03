@@ -2,24 +2,47 @@ import { type ArtifactDetail, useApi } from "@dougbot/client";
 import { relativeDay } from "@dougbot/client/lib/format";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActionSheetIOS, Alert, Linking, Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import { useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { chooseAction } from "../settings/parts";
 import { useOrgId, useWhen } from "../shared/hooks";
 import { whenKind } from "../shared/logic";
 import { successHaptic } from "../shared/parts";
-import { openInDrive, saveToPhotos, shareFile } from "./source";
+import { downloadFile, openInDrive, saveToPhotos, shareFile } from "./source";
+
+/** Baixar with its toasts, for a file on screen or one a list only names (`get` brings it first). */
+export function useDownload() {
+  const { t } = useTranslation();
+  const api = useApi();
+  const orgId = useOrgId();
+  const toast = useToast();
+  return async (get: () => Promise<ArtifactDetail>): Promise<void> => {
+    try {
+      if ((await downloadFile(api, orgId, await get())) !== "saved") return;
+      successHaptic();
+      toast({
+        title: t(Platform.OS === "android" ? "mobile.files.downloadedAndroid" : "mobile.files.downloaded"),
+        icon: "download",
+      });
+    } catch {
+      toast({ title: t("mobile.files.downloadFailed"), icon: "x" });
+    }
+  };
+}
 
 /**
- * Compartilhar (who sees it and its link, ADR 0157), Enviar (the system's share sheet with the file), Salvar
- * em Fotos and Ver no Drive for one file, with their toasts; one at a time.
+ * Compartilhar (who sees it and its link, ADR 0157), Enviar (the system's share sheet with the file), Baixar
+ * (a copy on the phone), Salvar em Fotos and Ver no Drive for one file, with their toasts; one at a time.
  */
 export function useFileActions(detail: ArtifactDetail | undefined) {
   const { t } = useTranslation();
   const api = useApi();
   const orgId = useOrgId();
   const toast = useToast();
-  const [busy, setBusy] = useState<"share" | "photos" | null>(null);
+  const [busy, setBusy] = useState<"share" | "download" | "photos" | null>(null);
+
+  const save = useDownload();
 
   const share = async () => {
     if (!detail || busy) return;
@@ -31,6 +54,13 @@ export function useFileActions(detail: ArtifactDetail | undefined) {
     } finally {
       setBusy(null);
     }
+  };
+
+  const download = async () => {
+    if (!detail || busy) return;
+    setBusy("download");
+    await save(() => Promise.resolve(detail));
+    setBusy(null);
   };
 
   const savePhotos = async () => {
@@ -66,27 +96,17 @@ export function useFileActions(detail: ArtifactDetail | undefined) {
   /** The "…" of the top bar: the same actions as a native menu. */
   const more = (withPhotos: boolean) => {
     const items = [
-      ...(detail?.inDrive !== false ? [{ label: t("share.button"), run: shareSheet }] : []),
-      { label: t("mobile.files.send"), run: share },
-      ...(withPhotos ? [{ label: t("mobile.files.savePhotos"), run: savePhotos }] : []),
-      { label: t("mobile.files.drive"), run: drive },
+      { label: t("mobile.files.download"), onPress: () => void download() },
+      ...(detail?.inDrive !== false ? [{ label: t("share.button"), onPress: shareSheet }] : []),
+      { label: t("mobile.files.send"), onPress: () => void share() },
+      ...(withPhotos ? [{ label: t("mobile.files.savePhotos"), onPress: () => void savePhotos() }] : []),
+      { label: t("mobile.files.drive"), onPress: drive },
     ];
-    if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions(
-        { options: [...items.map((i) => i.label), t("mobile.common.cancel")], cancelButtonIndex: items.length },
-        (i) => {
-          items[i]?.run();
-        },
-      );
-      return;
-    }
-    Alert.alert(detail?.title ?? "", undefined, [
-      ...items.map((i) => ({ text: i.label, onPress: () => void i.run() })),
-      { text: t("mobile.common.cancel"), style: "cancel" as const },
-    ]);
+    // Android's alert holds three buttons at most: the app's sheet lists them all.
+    chooseAction(detail?.title ?? "", items, t("mobile.common.cancel"));
   };
 
-  return { share, shareSheet, savePhotos, drive, more, busy };
+  return { share, download, shareSheet, savePhotos, drive, more, busy };
 }
 
 /** "hoje 10:03", "ontem 18:20", "12 de out. 09:15": when the file was saved. */
