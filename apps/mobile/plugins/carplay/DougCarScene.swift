@@ -44,10 +44,8 @@ class DougCarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     guard let provider = UIApplication.shared.delegate as? ExpoReactNativeFactoryProvider,
       let factory = provider.reactNativeFactory
     else { return }
-    factory.rootViewFactory.initializeReactHost(
-      launchOptions: nil,
-      bundleConfiguration: factory.bundleConfiguration,
-      devMenuConfiguration: factory.devMenuConfiguration ?? RCTDevMenuConfiguration.default())
+    // In Objective-C: a release build's dev menu configuration is nil where the header says it never is, and Swift traps.
+    (NSClassFromString("DougCarLaunch") as? NSObject.Type)?.perform(NSSelectorFromString("startReact:"), with: factory)
   }
 }
 

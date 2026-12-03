@@ -15,7 +15,26 @@ RCT_EXTERN_METHOD(showAgents:(NSDictionary *)view resolve:(RCTPromiseResolveBloc
 @interface DougCarLaunch : NSObject
 @end
 
+// The two React Native calls used here, by what they are named (RCTReactNativeFactory, RCTRootViewFactory).
+@protocol DougCarRootViewFactory
+- (void)initializeReactHostWithLaunchOptions:(nullable NSDictionary *)launchOptions
+                         bundleConfiguration:(id)bundleConfiguration
+                        devMenuConfiguration:(nullable id)devMenuConfiguration;
+@end
+@protocol DougCarFactory
+- (id<DougCarRootViewFactory>)rootViewFactory;
+- (id)bundleConfiguration;
+- (nullable id)devMenuConfiguration;
+@end
+
 @implementation DougCarLaunch
++ (void)startReact:(id<DougCarFactory>)factory
+{
+  [factory.rootViewFactory initializeReactHostWithLaunchOptions:nil
+                                            bundleConfiguration:factory.bundleConfiguration
+                                           devMenuConfiguration:factory.devMenuConfiguration];
+}
+
 + (void)load
 {
   [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification
