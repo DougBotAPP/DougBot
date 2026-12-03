@@ -812,7 +812,8 @@
       "deleteFailedTitle": "Ce lien est inconnu ou déjà utilisé",
       "deleteFailedLead": "Il ne reste rien à supprimer avec lui, ou il a expiré.",
       "failed": "Impossible d’envoyer la demande. Réessayez.",
-      "privacy": "Politique de confidentialité"
+      "privacy": "Politique de confidentialité",
+      "terms": "Conditions d'utilisation"
     },
     "landing": {
       "docTitle": "DougBot · Votre bras droit, avec une équipe d'IA",

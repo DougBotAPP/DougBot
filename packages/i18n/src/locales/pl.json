@@ -826,7 +826,8 @@
       "deleteFailedTitle": "Ten link jest nieznany lub już użyty",
       "deleteFailedLead": "Nie ma już czego nim usunąć albo wygasł.",
       "failed": "Nie udało się wysłać zgłoszenia. Spróbuj ponownie.",
-      "privacy": "Polityka prywatności"
+      "privacy": "Polityka prywatności",
+      "terms": "Warunki korzystania"
     },
     "landing": {
       "docTitle": "DougBot · Twoja prawa ręka z zespołem AI",

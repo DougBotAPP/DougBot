@@ -798,7 +798,8 @@
       "deleteFailedTitle": "Dieser Link ist unbekannt oder schon benutzt",
       "deleteFailedLead": "Damit lässt sich nichts mehr löschen, oder er ist abgelaufen.",
       "failed": "Die Anfrage konnte nicht gesendet werden. Versuch es erneut.",
-      "privacy": "Datenschutzerklärung"
+      "privacy": "Datenschutzerklärung",
+      "terms": "Nutzungsbedingungen"
     },
     "landing": {
       "docTitle": "DougBot · Deine rechte Hand, mit einem KI-Team",

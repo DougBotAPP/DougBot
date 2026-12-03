@@ -846,6 +846,7 @@ export const en = {
       deleteFailedLead: "There's nothing left to delete with it, or it has expired.",
       failed: "Couldn't send the request. Try again.",
       privacy: "Privacy Policy",
+      terms: "Terms of Use",
     },
     /** The landing around the form: how DougBot differs from cloud bot services, and the waiting list (ADR doug-0033). */
     landing: {

@@ -784,7 +784,8 @@
       "deleteFailedTitle": "此链接无法识别或已被使用",
       "deleteFailedLead": "没有可用它删除的内容了，或者链接已过期。",
       "failed": "申请未能发送。请重试。",
-      "privacy": "隐私政策"
+      "privacy": "隐私政策",
+      "terms": "使用条款"
     },
     "landing": {
       "docTitle": "DougBot · 你的得力助手，带着一支 AI 团队",

@@ -798,7 +798,8 @@
       "deleteFailedTitle": "Bu bağlantı bilinmiyor veya zaten kullanılmış",
       "deleteFailedLead": "Onunla silinecek bir şey kalmadı ya da süresi doldu.",
       "failed": "Talep gönderilemedi. Tekrar dene.",
-      "privacy": "Gizlilik Politikası"
+      "privacy": "Gizlilik Politikası",
+      "terms": "Kullanım Koşulları"
     },
     "landing": {
       "docTitle": "DougBot · Sağ kolun ve yapay zeka ekibi",

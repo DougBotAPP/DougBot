@@ -798,7 +798,8 @@
       "deleteFailedTitle": "Deze link is onbekend of al gebruikt",
       "deleteFailedLead": "Er valt niets meer mee te verwijderen, of hij is verlopen.",
       "failed": "Het verzoek kon niet worden verstuurd. Probeer het opnieuw.",
-      "privacy": "Privacybeleid"
+      "privacy": "Privacybeleid",
+      "terms": "Gebruiksvoorwaarden"
     },
     "landing": {
       "docTitle": "DougBot · Je rechterhand, met een AI-team",

@@ -1955,6 +1955,9 @@
   "companies.page.privacy": {
     "value": "Privacy Policy"
   },
+  "companies.page.terms": {
+    "value": "Terms of Use"
+  },
   "companies.landing.docTitle": {
     "value": "DougBot · Your right hand, with an AI team"
   },
@@ -36779,14 +36782,14 @@
   "toolNames.label.send_for_approval": {
     "value": "Send for approval"
   },
+  "toolNames.label.send_new_version": {
+    "value": "Send the new version"
+  },
   "toolNames.label.delete_portal_post": {
     "value": "Delete the post from the portal"
   },
   "toolNames.label.edit_portal_post": {
     "value": "Change the post at the portal"
-  },
-  "toolNames.label.send_new_version": {
-    "value": "Send the new version"
   },
   "toolNames.label.schedule_post": {
     "value": "Schedule post"

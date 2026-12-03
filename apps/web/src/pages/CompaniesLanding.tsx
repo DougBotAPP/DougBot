@@ -132,6 +132,9 @@ export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinSt
           <span className="cl-foot__lang">
             <LanguageSelect signedIn={false} align="end" />
           </span>
+          <Link className="ac-link" to="/termos">
+            {t("companies.page.terms")}
+          </Link>
           <Link className="ac-link" to="/privacidade">
             {t("companies.page.privacy")}
           </Link>
