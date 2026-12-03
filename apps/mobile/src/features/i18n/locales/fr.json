@@ -3979,6 +3979,29 @@
       "notHere": "Cette partie se modifie sur ordinateur"
     }
   },
+  "talkAndroid": {
+    "title": "Boutons de ce téléphone",
+    "longPress": "Icône de l'app",
+    "longPressSteps": "Maintenez l'icône DougBot et choisissez Parler ou Dicter. Faites-en glisser une pour la garder sur l'écran d'accueil.",
+    "tile": "Réglages rapides",
+    "tileAdd": "Touchez pour ajouter la tuile Parler au panneau qui descend du haut de l'écran.",
+    "tileSteps": "Balayez deux fois depuis le haut, touchez le crayon et faites glisser Parler à votre agent.",
+    "widget": "Widget de l'écran d'accueil",
+    "widgetAdd": "Touchez pour ajouter Parler et Dicter à l'écran d'accueil.",
+    "widgetSteps": "Maintenez un espace vide de l'écran d'accueil, touchez Widgets et choisissez DougBot.",
+    "keys": "Touches du téléphone",
+    "icon": "Icône Parler dans la liste des apps",
+    "iconSub": "Pour les touches et les gestes qui ouvrent une app. Ouvre l'écran pour parler et attend un appui, car n'importe quelle app pourrait l'ouvrir.",
+    "iconSamsung": "Pour la touche latérale : activez ceci, puis ouvrez Paramètres, Fonctions avancées, Touche latérale, Appuyer deux fois, Ouvrir une application, et choisissez DougBot Parler. Attend un appui, car n'importe quelle app pourrait l'ouvrir.",
+    "routines": "Modes et routines",
+    "routinesSteps": "Créez une routine, choisissez Ouvrir une app ou effectuer une action, puis DougBot et Parler. Celle-ci démarre seule.",
+    "gesture": "Appui au dos du téléphone",
+    "gestureSteps": "Sur un Pixel : Paramètres, Système, Gestes, Appui rapide, Ouvrir une app. Dans les options de DougBot, choisissez Parler, si c'est proposé.",
+    "assistant": "Utiliser comme assistant du téléphone",
+    "assistantSub": "Permet de choisir DougBot à la place de l'assistant du téléphone, qui ne répond plus à sa touche. Répond aussi au bouton vocal d'un casque. Attend un appui.",
+    "choose": "Choisir l'assistant",
+    "locked": "Si le téléphone est verrouillé, déverrouillez-le d'abord. Aucune conversation ne s'affiche sur l'écran de verrouillage."
+  },
   "vidro": {
     "place": {
       "chats": "Chats",

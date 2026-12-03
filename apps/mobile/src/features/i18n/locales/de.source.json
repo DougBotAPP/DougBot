@@ -9440,6 +9440,69 @@
   "live.doc.notHere": {
     "value": "This part is edited on the computer"
   },
+  "talkAndroid.title": {
+    "value": "Buttons on this phone"
+  },
+  "talkAndroid.longPress": {
+    "value": "App icon"
+  },
+  "talkAndroid.longPressSteps": {
+    "value": "Hold the DougBot icon and choose Talk or Dictate. Drag one out to keep it on the home screen."
+  },
+  "talkAndroid.tile": {
+    "value": "Quick Settings"
+  },
+  "talkAndroid.tileAdd": {
+    "value": "Tap to add the Talk tile to the panel you pull down from the top."
+  },
+  "talkAndroid.tileSteps": {
+    "value": "Pull down from the top twice, tap the pencil and drag Talk to your agent in."
+  },
+  "talkAndroid.widget": {
+    "value": "Home screen widget"
+  },
+  "talkAndroid.widgetAdd": {
+    "value": "Tap to add Talk and Dictate to the home screen."
+  },
+  "talkAndroid.widgetSteps": {
+    "value": "Hold an empty spot on the home screen, tap Widgets and choose DougBot."
+  },
+  "talkAndroid.keys": {
+    "value": "Phone keys"
+  },
+  "talkAndroid.icon": {
+    "value": "Talk icon in the app list"
+  },
+  "talkAndroid.iconSub": {
+    "value": "For keys and gestures that open an app. It opens the talk screen and waits for one tap, because any app could open it."
+  },
+  "talkAndroid.iconSamsung": {
+    "value": "For the side button: turn this on, then open Settings, Advanced features, Side button, Double press, Open app, and choose DougBot Talk. It waits for one tap, because any app could open it."
+  },
+  "talkAndroid.routines": {
+    "value": "Modes and Routines"
+  },
+  "talkAndroid.routinesSteps": {
+    "value": "Create a routine, choose Open an app or do an app action, then DougBot and Talk. This one starts by itself."
+  },
+  "talkAndroid.gesture": {
+    "value": "Tap on the back of the phone"
+  },
+  "talkAndroid.gestureSteps": {
+    "value": "On a Pixel: Settings, System, Gestures, Quick Tap, Open app. In DougBot's settings there, choose Talk, if it is offered."
+  },
+  "talkAndroid.assistant": {
+    "value": "Use as the phone's assistant"
+  },
+  "talkAndroid.assistantSub": {
+    "value": "Lets you choose DougBot in place of the phone's assistant, which then stops answering its own key. It also answers a headset's voice button. It waits for one tap."
+  },
+  "talkAndroid.choose": {
+    "value": "Choose the assistant"
+  },
+  "talkAndroid.locked": {
+    "value": "With the phone locked, you unlock it first. No conversation shows on the lock screen."
+  },
   "vidro.place.chats": {
     "value": "Chats"
   },

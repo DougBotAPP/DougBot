@@ -3839,6 +3839,29 @@
       "notHere": "Dit deel bewerk je op de computer"
     }
   },
+  "talkAndroid": {
+    "title": "Knoppen op deze telefoon",
+    "longPress": "App-pictogram",
+    "longPressSteps": "Houd het DougBot-pictogram ingedrukt en kies Praten of Dicteren. Sleep er een uit om die op het startscherm te houden.",
+    "tile": "Snelle instellingen",
+    "tileAdd": "Tik om de tegel Praten toe te voegen aan het paneel bovenaan.",
+    "tileSteps": "Veeg twee keer van boven naar beneden, tik op het potlood en sleep Praat met je agent erin.",
+    "widget": "Widget op het startscherm",
+    "widgetAdd": "Tik om Praten en Dicteren op het startscherm te zetten.",
+    "widgetSteps": "Houd een lege plek op het startscherm ingedrukt, tik op Widgets en kies DougBot.",
+    "keys": "Toetsen van de telefoon",
+    "icon": "Pictogram Praten in de app-lijst",
+    "iconSub": "Voor toetsen en gebaren die een app openen. Opent het praatscherm en wacht op een tik, omdat elke app het kan openen.",
+    "iconSamsung": "Voor de zijknop: zet dit aan en ga naar Instellingen, Geavanceerde functies, Zijknop, Twee keer indrukken, App openen, en kies DougBot Praten. Wacht op een tik, omdat elke app het kan openen.",
+    "routines": "Modi en routines",
+    "routinesSteps": "Maak een routine, kies Een app openen of een app-actie uitvoeren, dan DougBot en Praten. Deze begint vanzelf.",
+    "gesture": "Tikken op de achterkant",
+    "gestureSteps": "Op een Pixel: Instellingen, Systeem, Gebaren, Snel tikken, App openen. Kies Praten in de opties van DougBot, als dat er staat.",
+    "assistant": "Gebruiken als assistent van de telefoon",
+    "assistantSub": "Zo kun je DougBot kiezen in plaats van de assistent van de telefoon, die dan niet meer op zijn toets reageert. Reageert ook op de spraakknop van een headset. Wacht op een tik.",
+    "choose": "Assistent kiezen",
+    "locked": "Is de telefoon vergrendeld, dan ontgrendel je eerst. Op het vergrendelscherm is geen gesprek te zien."
+  },
   "vidro": {
     "place": {
       "chats": "Chats",

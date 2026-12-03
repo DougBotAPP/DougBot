@@ -4149,6 +4149,29 @@
       "notHere": "Tę część edytuje się na komputerze"
     }
   },
+  "talkAndroid": {
+    "title": "Przyciski tego telefonu",
+    "longPress": "Ikona aplikacji",
+    "longPressSteps": "Przytrzymaj ikonę DougBot i wybierz Rozmawiaj lub Dyktuj. Przeciągnij jedną, aby została na ekranie głównym.",
+    "tile": "Szybkie ustawienia",
+    "tileAdd": "Dotknij, aby dodać kafelek Rozmawiaj do panelu wysuwanego z góry.",
+    "tileSteps": "Przesuń dwa razy z góry, dotknij ołówka i przeciągnij Rozmawiaj z agentem.",
+    "widget": "Widżet na ekranie głównym",
+    "widgetAdd": "Dotknij, aby dodać Rozmawiaj i Dyktuj do ekranu głównego.",
+    "widgetSteps": "Przytrzymaj puste miejsce na ekranie głównym, dotknij Widżety i wybierz DougBot.",
+    "keys": "Klawisze telefonu",
+    "icon": "Ikona rozmowy na liście aplikacji",
+    "iconSub": "Dla klawiszy i gestów, które otwierają aplikację. Otwiera ekran rozmowy i czeka na dotknięcie, bo każda aplikacja mogłaby go otworzyć.",
+    "iconSamsung": "Dla klawisza bocznego: włącz tutaj, potem Ustawienia, Zaawansowane funkcje, Klawisz boczny, Naciśnij dwukrotnie, Otwórz aplikację i wybierz DougBot Rozmowa. Czeka na dotknięcie, bo każda aplikacja mogłaby go otworzyć.",
+    "routines": "Tryby i rutyny",
+    "routinesSteps": "Utwórz rutynę, wybierz Otwórz aplikację lub wykonaj jej działanie, potem DougBot i Rozmawiaj. Ta zaczyna się sama.",
+    "gesture": "Stuknięcie w tył telefonu",
+    "gestureSteps": "Na Pixelu: Ustawienia, System, Gesty, Szybkie stuknięcie, Otwórz aplikację. W opcjach DougBot wybierz Rozmawiaj, jeśli jest.",
+    "assistant": "Używaj jako asystenta telefonu",
+    "assistantSub": "Pozwala wybrać DougBot zamiast asystenta telefonu, który przestanie reagować na swój klawisz. Reaguje też na przycisk głosowy słuchawek. Czeka na dotknięcie.",
+    "choose": "Wybierz asystenta",
+    "locked": "Gdy telefon jest zablokowany, najpierw go odblokuj. Na ekranie blokady nie widać żadnej rozmowy."
+  },
   "vidro": {
     "place": {
       "chats": "Czaty",

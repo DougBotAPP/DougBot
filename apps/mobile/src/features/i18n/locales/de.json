@@ -3839,6 +3839,29 @@
       "notHere": "Dieser Teil wird am Computer bearbeitet"
     }
   },
+  "talkAndroid": {
+    "title": "Tasten dieses Handys",
+    "longPress": "App-Symbol",
+    "longPressSteps": "Halte das DougBot-Symbol gedrückt und wähle Sprechen oder Diktieren. Zieh eines heraus, um es auf dem Startbildschirm zu behalten.",
+    "tile": "Schnelleinstellungen",
+    "tileAdd": "Tippe, um die Kachel Sprechen in das Feld am oberen Rand aufzunehmen.",
+    "tileSteps": "Wische zweimal von oben, tippe auf den Stift und zieh Mit dem Agenten sprechen hinein.",
+    "widget": "Widget auf dem Startbildschirm",
+    "widgetAdd": "Tippe, um Sprechen und Diktieren auf den Startbildschirm zu legen.",
+    "widgetSteps": "Halte eine freie Stelle des Startbildschirms gedrückt, tippe auf Widgets und wähle DougBot.",
+    "keys": "Tasten des Handys",
+    "icon": "Symbol Sprechen in der App-Liste",
+    "iconSub": "Für Tasten und Gesten, die eine App öffnen. Öffnet den Sprechbildschirm und wartet auf ein Tippen, weil jede App ihn öffnen könnte.",
+    "iconSamsung": "Für die Seitentaste: hier einschalten, dann Einstellungen, Erweiterte Funktionen, Seitentaste, Zweimal drücken, App öffnen, und DougBot Sprechen wählen. Wartet auf ein Tippen, weil jede App ihn öffnen könnte.",
+    "routines": "Modi und Routinen",
+    "routinesSteps": "Erstelle eine Routine, wähle App öffnen oder App-Aktion ausführen, dann DougBot und Sprechen. Diese startet von selbst.",
+    "gesture": "Tippen auf die Rückseite",
+    "gestureSteps": "Auf einem Pixel: Einstellungen, System, Gesten, Schnelltipp, App öffnen. Wähle in den Optionen von DougBot Sprechen, falls angeboten.",
+    "assistant": "Als Assistent des Handys verwenden",
+    "assistantSub": "Damit kannst du DougBot anstelle des Assistenten wählen, der dann nicht mehr auf seine Taste reagiert. Reagiert auch auf die Sprachtaste am Headset. Wartet auf ein Tippen.",
+    "choose": "Assistent wählen",
+    "locked": "Ist das Handy gesperrt, entsperrst du es zuerst. Auf dem Sperrbildschirm erscheint keine Unterhaltung."
+  },
   "vidro": {
     "place": {
       "chats": "Chats",

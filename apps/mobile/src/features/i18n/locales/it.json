@@ -3979,6 +3979,29 @@
       "notHere": "Questa parte si modifica sul computer"
     }
   },
+  "talkAndroid": {
+    "title": "Pulsanti di questo telefono",
+    "longPress": "Icona dell'app",
+    "longPressSteps": "Tieni premuta l'icona di DougBot e scegli Parla o Detta. Trascinane una per lasciarla nella schermata Home.",
+    "tile": "Impostazioni rapide",
+    "tileAdd": "Tocca per aggiungere il riquadro Parla al pannello che scende dall'alto.",
+    "tileSteps": "Scorri due volte dall'alto, tocca la matita e trascina Parla con il tuo agente.",
+    "widget": "Widget nella schermata Home",
+    "widgetAdd": "Tocca per aggiungere Parla e Detta alla schermata Home.",
+    "widgetSteps": "Tieni premuto uno spazio vuoto della schermata Home, tocca Widget e scegli DougBot.",
+    "keys": "Tasti del telefono",
+    "icon": "Icona Parla nell'elenco delle app",
+    "iconSub": "Per tasti e gesti che aprono un'app. Apre la schermata per parlare e aspetta un tocco, perché qualsiasi app potrebbe aprirla.",
+    "iconSamsung": "Per il tasto laterale: attiva qui, poi vai in Impostazioni, Funzioni avanzate, Tasto laterale, Doppia pressione, Apri applicazione, e scegli DougBot Parla. Aspetta un tocco, perché qualsiasi app potrebbe aprirla.",
+    "routines": "Modalità e Routine",
+    "routinesSteps": "Crea una routine, scegli Apri un'app o esegui un'azione, poi DougBot e Parla. Questa parte da sola.",
+    "gesture": "Tocco sul retro del telefono",
+    "gestureSteps": "Su un Pixel: Impostazioni, Sistema, Gesti, Tocco rapido, Apri app. Nelle opzioni di DougBot scegli Parla, se c'è.",
+    "assistant": "Usa come assistente del telefono",
+    "assistantSub": "Permette di scegliere DougBot al posto dell'assistente del telefono, che smette di rispondere al suo tasto. Risponde anche al pulsante vocale delle cuffie. Aspetta un tocco.",
+    "choose": "Scegli l'assistente",
+    "locked": "Con il telefono bloccato, prima lo sblocchi. Nessuna conversazione appare nella schermata di blocco."
+  },
   "vidro": {
     "place": {
       "chats": "Chat",
