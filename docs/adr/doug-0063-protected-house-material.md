@@ -92,12 +92,12 @@ secret. The repository still holds the roster only.
 
 - **In the image.** A build with `.doug-texts/texts.json` in its context (git ignores the folder) copies it to
   `/usr/local/share/dougbot/doug-team-texts.json`, outside the code tree, the web app and `FILES_DIR`
-  (`packages/engine/scripts/doug-team-image.ts`). A file that is not JSON, or lacks the text of a template or house
-  skill of the roster, fails the build. Without the file the image carries none.
+  (`packages/engine/scripts/doug-team-image.ts`), only when it is the bundle the cleaning made for the public image
+  (next addendum). Without the file, or with one that is refused, the image carries none and the build goes on.
 - **At boot.** `DOUG_TEAM_TEXTS` unset: that file, when there. `off`: no team. Any other value: as before. A file
   that can't be read is logged and the server starts without the team.
-- **Publishing.** `deploy/publish-image.sh` refuses to build without the file, so no published image goes out without
-  the team.
+- **Publishing.** `deploy/publish-image.sh` publishes either way; an image going without the team is said at the start
+  and at the end of the run, and `deploy/deploy.sh` says it last.
 - **What is public.** What goes in that file is read first as a public text: no client's, person's or company's name,
   contact, real number, path or secret, and no text of someone else's that its licence doesn't let us redistribute.
   Third-party skills are not in it: the `doug_team.skills` job still installs each from its public link.
@@ -106,3 +106,23 @@ secret. The repository still holds the roster only.
   company's workspace, in the onboarding and in the app's picker (web and phone), which an empty Equipe page now opens.
   Agents made from the generic teams are not touched.
 - **What this accepts.** The house craft is published; texts once published can't be taken back.
+
+## Addendum 2026-12-03 (b): texts whose authorship is in doubt stay out, and only a cleaned bundle goes in
+
+A few house skills cover the same subject, with the same structure, as skills whose author or licence nobody could
+verify. While that is open they stay out of the public image. The roster still lists them.
+
+- **The cleaning.** A script kept with the private texts replaces the examples that looked taken from real work, leaves
+  those skills out and marks the bundle (`cleaned`: its version and the SHA-256 of the content).
+- **What the build takes.** Only a bundle with that mark, matching its content, with every other template and house
+  skill of the roster. It refuses a skill kept out (by name, and by the hash of its text under any name) and a line the
+  cleaning replaces (by hash), so the original bundle can't be published by mistake (`IMAGE_RULES` in
+  `doug-team-image.ts`). The rules hold hashes, never text. A refused, broken or incomplete file leaves the image
+  without the team, with the reason in the build's log and in `doug-team-texts.status` beside where the texts would be.
+  Putting a skill back is a commit that takes its name and hashes off the rules and off the cleaning.
+- **A server without some texts** (`DOUG_TEAM_TEXTS` or the image): an agent with no text is not offered, and without
+  the right hand's (`doug`) the team isn't; a skill with no text is neither made nor given, nor counted in the
+  gallery. A workspace that has its row from before doesn't list it to agents nor load it until the text is back. A
+  house text that names a missing skill is not edited: the agent reads one line after it saying the server doesn't
+  have it. A team made while a skill was missing doesn't get it when the text arrives in an update: nothing adds it to
+  a team already made, except the right hand's own skills (`ensureRightHandSkills`).

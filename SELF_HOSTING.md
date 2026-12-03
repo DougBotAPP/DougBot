@@ -98,8 +98,8 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
    is always allowed and becomes the owner; after it, sign-up is closed and people join by
    invitation. Onboarding then creates your organization and asks for its model key.
 
-   The published image carries the Doug team (19 agents and their skills): in a company's workspace it
-   is the first of the ready-made teams, on a new server and on one that updates (agents made before stay
+   The published image carries the Doug team (its agents and their skills; a few of the house's skills
+   may be left out of it): in a company's workspace it is the first of the ready-made teams, on a new server and on one that updates (agents made before stay
    as they were). Its texts are a file in the public image, so anyone with the image or the server's disk
    can read them; inside the app no screen or API shows them and the agents don't hand them over.
    `DOUG_TEAM_TEXTS=off` in `.env` turns the team off.
