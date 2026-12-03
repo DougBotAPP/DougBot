@@ -808,18 +808,66 @@ export function diagnoseCompose(output: string, platform: Platform): Problem | n
   }
   if (/permission denied[^\n]*docker\.sock/i.test(output)) return dockerProblems(platform).permission;
   if (/Cannot connect to the Docker daemon/i.test(output)) return dockerProblems(platform).down;
-  if (/no space left on device/i.test(output)) {
-    return {
-      check: "disk",
-      error: "This machine is out of disk space.",
-      fix: "Free some space (docker system prune removes unused images), then run the setup again.",
-    };
-  }
+  if (outOfSpace(output)) return noSpaceProblem(platform);
   return null;
 }
 
+// ── Disk ────────────────────────────────────────────────────────────────────
+
+/**
+ * What an image takes on Docker's disk once pulled, in MiB: measured on a fresh Debian 12 with Docker 29, whose
+ * containerd store keeps the download beside the unpacked layers (2026-12: the app 5088, Postgres 612, the updater's
+ * docker:cli 230).
+ */
+const IMAGE_DISK_MB: [RegExp, number][] = [
+  [/(^|\/)dougbot(:|@|$)/, 5200],
+  [/(^|\/)pgvector[/:]/, 650],
+  [/(^|\/)docker:[^/]*cli/, 250],
+];
+const OTHER_IMAGE_MB = 200;
+/** Left over once the images are in: the database, people's files and the logs. */
+export const DISK_SPARE_MB = 1000;
+
+/** The free space a start needs to download `missing`, the images this computer doesn't have; 0 with none missing. */
+export function diskNeededMb(missing: string[]): number {
+  if (missing.length === 0) return 0;
+  const sizes = missing.map((ref) => IMAGE_DISK_MB.find(([name]) => name.test(ref))?.[1] ?? OTHER_IMAGE_MB);
+  return sizes.reduce((sum, mb) => sum + mb, DISK_SPARE_MB);
+}
+
+/** The free MiB in `df -Pk <path>`'s answer; null when it isn't one. */
+export function dfAvailableMb(output: string): number | null {
+  const kb = Number(output.trim().split("\n").pop()?.trim().split(/\s+/)[3]);
+  return Number.isFinite(kb) ? Math.floor(kb / 1024) : null;
+}
+
+export const outOfSpace = (output: string) => /no space left on device|\bENOSPC\b/i.test(output);
+
+/** How to get room on Docker's disk, which on a Mac and Windows is a virtual machine's own. */
+const roomFix = (platform: Platform) =>
+  platform === "linux"
+    ? "Free some space (docker system prune removes unused images) or make this machine's disk bigger (20 GB or more is comfortable)"
+    : "Docker keeps a disk of its own here. Docker Desktop: raise Settings › Resources › Virtual disk limit. Colima: colima stop, then colima start --disk 40. OrbStack: free space on this computer. docker system prune removes unused images";
+
+const gb = (mb: number) => `${(mb / 1024).toFixed(1)} GB`;
+
+export const diskProblem = (freeMb: number, needMb: number, platform: Platform): Problem => ({
+  check: "disk",
+  error: `Not enough disk space: Docker has ${gb(freeMb)} free, and downloading DougBot needs about ${gb(needMb)}.`,
+  fix: `${roomFix(platform)}. Then run the setup again: your answers are kept in .env.`,
+});
+
+export const noSpaceProblem = (platform: Platform): Problem => ({
+  check: "disk",
+  error: "This machine is out of disk space (No space left on device).",
+  fix: `${roomFix(platform)}. Then run the setup again.`,
+});
+
 /** The lines after "Invalid configuration" in the app's log (read without Compose's prefix): what to fix in .env. */
-export function diagnoseAppLogs(logs: string, service = APP_SERVICE): Problem | null {
+export function diagnoseAppLogs(logs: string, service = APP_SERVICE, platform: Platform = "linux"): Problem | null {
+  if (outOfSpace(logs)) return noSpaceProblem(platform);
+  const refused = /password authentication failed(?: for user \\?"([\w.-]+))?|\b28P01\b/.exec(logs);
+  if (refused) return databasePasswordProblem(refused[1] ?? "dougbot", service);
   const at = logs.lastIndexOf("Invalid configuration");
   if (at < 0) return null;
   const issues = [...logs.slice(at).matchAll(/^\s+- (.+)$/gm)].map((m) => (m[1] ?? "").trim()).slice(0, 5);
@@ -829,6 +877,16 @@ export function diagnoseAppLogs(logs: string, service = APP_SERVICE): Problem | 
     fix: `Fix those values in .env, then run the setup again. docker compose logs ${service} shows the whole message.`,
   };
 }
+
+/**
+ * A database from an earlier install whose password isn't the one in .env (a new .env over an old volume). The old
+ * .env comes first: its DOUGBOT_SECRET is also what reads the keys saved in that database. Never by erasing data.
+ */
+export const databasePasswordProblem = (user: string, service = APP_SERVICE): Problem => ({
+  check: "database.password",
+  error: "The database here is from an earlier install, and it refuses the POSTGRES_PASSWORD in .env.",
+  fix: `Your data is still there. Best: put the earlier install's .env back in this folder (it also holds the DOUGBOT_SECRET that reads your saved keys), then run the setup again. If that file is lost, give the database the new password instead: docker compose exec postgres psql -U ${user} -d postgres -c '\\password ${user}' (type the POSTGRES_PASSWORD from .env), then docker compose up -d --force-recreate ${service}. AI keys saved before then have to be entered again.`,
+});
 
 // ── Usage statistics ────────────────────────────────────────────────────────
 
@@ -1375,6 +1433,25 @@ export function checkRequirements(m: {
   ];
 }
 
+/**
+ * The box's packages where dnf installs them (Fedora, AlmaLinux 9.2 or newer): the computers' installer installs with
+ * apt alone.
+ */
+export const BOX_DNF_PACKAGES = ["bubblewrap", "passt", "nftables"];
+
+/** What of the requirements asked for is really here, looked at again after installing (`checkRequirements`). */
+export function requirementsOutcome(asked: Requirement[], after: RequirementCheck[]) {
+  const missing = after.filter((c) => asked.includes(c.id) && !c.present);
+  return { installed: asked.filter((id) => !missing.some((c) => c.id === id)), missing };
+}
+
+export const requirementsMissingText = (missing: RequirementCheck[], apt: boolean) =>
+  `Not installed: ${missing.map((c) => c.label.split(" (")[0]).join(", ")}. ${
+    apt
+      ? "The package manager couldn't bring it (see above)."
+      : "The computers' installer installs these with apt, which this machine doesn't have."
+  } DougBot works, and agents here go without it until you install it and run the setup again.`;
+
 /** The requirements to ask about: missing and not brought by the computer's own installer. */
 export const askableRequirements = (checks: RequirementCheck[]) => checks.filter((c) => !c.present && !c.withComputer);
 
@@ -1506,6 +1583,17 @@ export function computerFiles(
 }
 
 export const hostLogFile = (runnerHome: string) => join(runnerHome, "runner.log");
+
+/**
+ * What takes this server's computer's service away once `--computer no` turned it off. Simple mode's is the shared
+ * user's own unit, removed as that user and without `--host`, which on Linux means system mode's root unit.
+ */
+export function removeComputerCommand(p: { mac: boolean; simple: boolean; root: boolean; command: string }) {
+  if (p.mac) return `${p.command} service uninstall --host`;
+  const sudo = p.root ? "" : "sudo ";
+  if (!p.simple) return `${sudo}${p.command} service uninstall --host`;
+  return `${sudo}runuser -u ${SIMPLE_USER} -- env HOME=${SIMPLE_HOME} XDG_RUNTIME_DIR=/run/user/$(id -u ${SIMPLE_USER}) ${p.command} service uninstall`;
+}
 
 /** Whether the service installed here lets agents run commands; null when it isn't this server's computer's. */
 export function installedCommands(service: string | null): boolean | null {

@@ -23,11 +23,15 @@ import {
   DEFAULT_HOSTNAME,
   DEFAULT_TAG,
   DEFAULT_TIMEOUT_S,
+  DISK_SPARE_MB,
   decideComputer,
   decideTelemetry,
+  dfAvailableMb,
   diagnoseAppLogs,
   diagnoseCompose,
   diagnoseTailscaleLogs,
+  diskNeededMb,
+  diskProblem,
   domainProblem,
   emailFromProblem,
   envFlag,
@@ -50,6 +54,7 @@ import {
   normalizeDomain,
   OVERRIDE_MARK,
   operatorOverride,
+  outOfSpace,
   outputLine,
   overrideFileOf,
   type PlanInput,
@@ -65,6 +70,9 @@ import {
   RUNNER_NAMES,
   readTailscaleLogin,
   readTailscaleStatus,
+  removeComputerCommand,
+  requirementsMissingText,
+  requirementsOutcome,
   resolveChoice,
   runnerNamesIn,
   SIMPLE_HOME,
@@ -1919,5 +1927,83 @@ describe("signing in to Tailscale with a link", () => {
   test("the end offers the Android APK unless the server turned it off", () => {
     expect(androidApkOf(null)).toEndWith("doug-android.apk");
     expect(androidApkOf("ANDROID_APK_URL=off\n")).toBeNull();
+  });
+});
+
+describe("disk space before the download", () => {
+  const images = [
+    "ghcr.io/dougbotapp/dougbot:latest",
+    "pgvector/pgvector:0.8.7-pg18@sha256:2358",
+    "docker:29.9.2-cli@sha256:5e6b",
+  ];
+
+  test("what's missing is what's asked for, and nothing once the images are here", () => {
+    expect(diskNeededMb([])).toBe(0);
+    expect(diskNeededMb(images)).toBe(5200 + 650 + 250 + DISK_SPARE_MB);
+    expect(diskNeededMb([images[1] as string])).toBe(650 + DISK_SPARE_MB);
+  });
+
+  test("df's answer, and a machine's way to get room: a Mac's Docker has a disk of its own", () => {
+    const df = "Filesystem 1024-blocks Used Available Capacity Mounted on\noverlay 7000000 3000000 4096000 43% /\n";
+    expect(dfAvailableMb(df)).toBe(4000);
+    expect(dfAvailableMb("df: not found")).toBeNull();
+    expect(diskProblem(4000, 7100, "linux")).toMatchObject({ check: "disk" });
+    expect(diskProblem(4000, 7100, "linux").error).toContain("3.9 GB free");
+    expect(diskProblem(4000, 7100, "darwin").fix).toContain("Virtual disk limit");
+    expect(diskProblem(4000, 7100, "darwin").fix).toContain("colima start --disk");
+  });
+
+  test("a full disk is named from the logs, not left at 'unhealthy'", () => {
+    const logs = 'initdb: error: could not create directory "/var/lib/postgresql/18": No space left on device';
+    expect(outOfSpace(logs)).toBe(true);
+    expect(diagnoseAppLogs(logs)).toMatchObject({ check: "disk" });
+  });
+});
+
+describe("a database that refuses .env's password", () => {
+  test("said at once, the earlier .env first and never erasing", () => {
+    const problem = diagnoseAppLogs('PostgresError: password authentication failed for user "agentes"\n code: "28P01"');
+    expect(problem).toMatchObject({ check: "database.password" });
+    expect(problem?.fix).toContain("put the earlier install's .env back");
+    expect(problem?.fix).toContain("psql -U agentes -d postgres -c '\\password agentes'");
+    expect(problem?.fix).not.toMatch(/down -v|volume rm|delete|erase/i);
+  });
+});
+
+describe("taking this server's computer away", () => {
+  const command = "/home/dougbot/.dougbot-runner/bin/dougbot-runner";
+
+  test("simple mode: the shared user's own unit, without --host (which means the root unit)", () => {
+    const line = removeComputerCommand({ mac: false, simple: true, root: true, command });
+    expect(line).toStartWith("runuser -u ");
+    expect(line).toContain("XDG_RUNTIME_DIR=/run/user/$(id -u ");
+    expect(line).toEndWith(`${command} service uninstall`);
+    expect(removeComputerCommand({ mac: false, simple: true, root: false, command })).toStartWith("sudo runuser ");
+  });
+
+  test("system mode and a Mac keep --host", () => {
+    const system = "/usr/local/bin/agentes-runner";
+    expect(removeComputerCommand({ mac: false, simple: false, root: false, command: system })).toBe(
+      `sudo ${system} service uninstall --host`,
+    );
+    expect(removeComputerCommand({ mac: true, simple: false, root: false, command: system })).toBe(
+      `${system} service uninstall --host`,
+    );
+  });
+});
+
+describe("what the agents got installed", () => {
+  test("only what's there after installing is announced, the rest named", () => {
+    const after = checkRequirements({
+      mac: false,
+      simple: true,
+      arch: "x64",
+      exists: (path) => path === "/usr/local/bin/claude" || path === "/usr/local/bin/codex",
+    });
+    const outcome = requirementsOutcome(["browser", "desktop", "claude", "codex", "box"], after);
+    expect(outcome.installed).toEqual(["claude", "codex"]);
+    const text = requirementsMissingText(outcome.missing, false);
+    expect(text).toContain("Google Chrome, A screen for each agent, A box");
+    expect(text).toContain("apt");
   });
 });
