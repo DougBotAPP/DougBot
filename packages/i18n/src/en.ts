@@ -1045,6 +1045,7 @@ export const en = {
       },
       foot: {
         line: "Your right hand, with an AI team.",
+        credits: "Includes open source code from:",
       },
     },
     interests: {
