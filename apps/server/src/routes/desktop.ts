@@ -20,6 +20,21 @@ export const DESKTOP_TAG_PREFIX = "dougbot-desktop-v";
 const LATEST_TTL_MS = 5 * 60_000;
 const GITHUB_API = "https://api.github.com";
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+
+/** Orders two versions by their numbers; a pre-release (`1.2.3-beta`) is before its release. */
+export function compareVersions(a: string, b: string): number {
+  const [numsA = "", preA] = a.split(/-(.*)/s);
+  const [numsB = "", preB] = b.split(/-(.*)/s);
+  const x = numsA.split(".").map(Number);
+  const y = numsB.split(".").map(Number);
+  for (let i = 0; i < 3; i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  if (preA === undefined && preB !== undefined) return 1;
+  if (preA !== undefined && preB === undefined) return -1;
+  return 0;
+}
 const FILE_NAME = /^[\w.-]{1,200}$/;
 
 export interface DesktopRelease {
@@ -180,13 +195,16 @@ function releaseReader<T, K extends string>(
   }
 
   /** An asset's bytes: GitHub redirects to a signed URL, which must not get our token. */
-  async function assetResponse(asset: GitHubAsset): Promise<Response> {
+  async function assetResponse(asset: GitHubAsset, range?: string | null): Promise<Response> {
     const first = await http(asset.url, {
       headers: { ...headers(), accept: "application/octet-stream" },
       redirect: "manual",
     });
     const location = first.headers.get("location");
-    if (first.status >= 300 && first.status < 400 && location) return http(location, { redirect: "follow" });
+    // A `Range` goes only to the storage address: a resumed download asks for the rest of the file.
+    if (first.status >= 300 && first.status < 400 && location) {
+      return http(location, { redirect: "follow", ...(range ? { headers: { range } } : {}) });
+    }
     return first;
   }
 
@@ -224,7 +242,11 @@ function releaseReader<T, K extends string>(
     },
 
     /** The bytes of one asset of the release of this kind and version; null when it isn't one. */
-    async download(version: string, file: string): Promise<{ response: Response; name: string } | null> {
+    async download(
+      version: string,
+      file: string,
+      range?: string | null,
+    ): Promise<{ response: Response; name: string } | null> {
       if (!options.token || !SEMVER.test(version) || !FILE_NAME.test(file)) return null;
       const release = await getJson<GitHubRelease>(
         `/repos/${options.repo}/releases/tags/${encodeURIComponent(`${options.prefix}${version}`)}`,
@@ -232,8 +254,9 @@ function releaseReader<T, K extends string>(
       if (!release || release.draft || !ours(release)) return null;
       const asset = (release.assets ?? []).find((a) => a.name === file);
       if (!asset) return null;
-      const response = await assetResponse(asset);
-      return response.ok ? { response, name: asset.name } : null;
+      const response = await assetResponse(asset, range);
+      // 416: the range asked past the end of the file, which the person's download manager must hear.
+      return response.ok || response.status === 416 ? { response, name: asset.name } : null;
     },
   };
 }
@@ -405,6 +428,9 @@ export function registerDesktopRoutes(api: OpenAPIHono, deps: AppDeps, releases:
     if (platform && onLinux(platform) && c.req.query("bundle") !== "appimage") return c.body(null, 204);
     const release = platform ? await releases.latest(platform).catch(() => null) : null;
     if (!release?.updater) return c.body(null, 204);
+    // Nothing to install for an app on the newest version or past it (a build of ours not released yet): 204.
+    const current = c.req.query("current");
+    if (current && SEMVER.test(current) && compareVersions(release.version, current) <= 0) return c.body(null, 204);
     return c.json(
       {
         version: release.version,
@@ -438,7 +464,8 @@ function registerDownload(
     const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
     const limit = await deps.adapters.rateLimiter.consume(`${kind}-download:${ip}`, DOWNLOAD_LIMIT);
     if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many requests. Try again in a minute.");
-    const found = await releases.download(c.req.param("version"), c.req.param("file")).catch(() => null);
+    const range = c.req.header("range");
+    const found = await releases.download(c.req.param("version"), c.req.param("file"), range).catch(() => null);
     if (!found) return apiError(c, 404, `${kind}.not_found`, "This build is not available");
     const upstream = found.response;
     const headers = new Headers({
@@ -449,7 +476,12 @@ function registerDownload(
     });
     const length = upstream.headers.get("content-length");
     if (length) headers.set("content-length", length);
-    return new Response(upstream.body, { status: 200, headers });
+    // Resumable downloads (a 170 MB .dmg over a bad connection): the pieces pass through as the storage gave them.
+    headers.set("accept-ranges", "bytes");
+    const contentRange = upstream.headers.get("content-range");
+    if (contentRange) headers.set("content-range", contentRange);
+    const status = upstream.status === 206 || upstream.status === 416 ? upstream.status : 200;
+    return new Response(status === 416 ? null : upstream.body, { status, headers });
   });
 }
 

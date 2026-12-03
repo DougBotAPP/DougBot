@@ -15,3 +15,32 @@ one short line per change, starting with `- `. A `min-version: x.y.z` line makes
 
 - Preferences, the menu bar popover and the first run look like the site: plain sheets, a quieter page.
 - About DougBot is a small note at the end of Updates.
+- Windows: no more PowerShell or console windows popping up while agents work.
+- Mac: the app no longer closes by itself when a window is out of place.
+- AI accounts show once each: no more duplicates after connecting one.
+- Updates install by themselves at night, for everyone (you can turn it off in Updates).
+- Agents can use this computer's internet: a switch in Preferences › This Mac.
+
+## 0.8.18
+
+- Opening the app is smooth: the cover hands over to the workspace's own layout, and nothing jumps into place.
+- Agents' faces are alive, like the avatar kit: thinking, working, asking and done show on their face in the chat.
+- The notch on a MacBook shows an agent's reply, and you can answer or open the chat right there.
+- AI accounts say which account they are (the email you signed in with), and an agent out of AI switches in one click.
+- Lighter pages: the first screen loads about 70% less code, with the app's frame while it loads.
+- The conversation's background is solid: no more bands or grain behind the messages.
+- A smaller unread badge on the faces in the conversation list.
+- Motion is quicker and smoother across the app, and respects Reduce Motion.
+
+## 0.8.20
+
+- Mac: the downloaded installer opens with no warning from macOS, and its window shows the team.
+- Mac: dictating a message asks for permission to use speech recognition, instead of closing the app.
+- Mac: the notch alert arrives small and opens only when you click it, never by itself, and it leaves when you read the message.
+- Mac: the notch no longer says an agent is using the browser.
+- Windows: DougBot shows up as published by "DougBot" in Installed apps, and the download page explains what to do when Smart App Control blocks the installer.
+- A conversation's work line is a glass pill, and "See" opens the agent's current task.
+- Picking an agent's AI: the model first, the effort below it.
+- An agent working on a Mac that lends its internet no longer leaves the server offline when that fails.
+- Resuming a large download picks up where it stopped.
+- The app stops offering an update to a version it already has.

@@ -99,7 +99,13 @@ export function ToastHost({ children }: { children?: ReactNode }) {
   return (
     <ToastContext.Provider value={toast}>
       {children}
-      {current ? <ToastView key={current.key} item={current} onDone={() => setCurrent(null)} /> : null}
+      {current ? (
+        <ToastView
+          key={current.key}
+          item={current}
+          onDone={() => setCurrent((prev) => (prev?.key === current.key ? null : prev))}
+        />
+      ) : null}
     </ToastContext.Provider>
   );
 }
@@ -119,6 +125,9 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
   doneRef.current = onDone;
   // Gone once: the timer, a swipe or the action may each ask for it.
   const leaving = useRef(false);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tone = item.tone ?? toastToneOf(item.icon);
+  const urgent = tone === "danger" || tone === "warning";
 
   const leave = useCallback(
     (velocity = 0) => {
@@ -127,17 +136,24 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
       opacity.set(withTiming(0, { duration: LEAVE_MS, easing: EASE_OUT }));
       if (reducedMotion) y.set(0);
       else y.set(withSpring(HIDDEN_Y, { duration: 300, dampingRatio: 1, velocity, overshootClamping: true }));
-      setTimeout(() => doneRef.current(), LEAVE_MS + 120);
+      leaveTimer.current = setTimeout(() => doneRef.current(), LEAVE_MS + 120);
     },
     [opacity, reducedMotion, y],
+  );
+
+  useEffect(
+    () => () => {
+      if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    },
+    [],
   );
 
   useEffect(() => {
     y.set(reducedMotion ? 0 : withTiming(0, { duration: ENTER_MS, easing: EASE_OUT }));
     opacity.set(withTiming(1, { duration: reducedMotion ? LEAVE_MS : ENTER_MS, easing: EASE_OUT }));
-    const hide = setTimeout(() => leave(), item.action ? ACTION_MS : SHOW_MS);
+    const hide = setTimeout(() => leave(), item.action || urgent ? ACTION_MS : SHOW_MS);
     return () => clearTimeout(hide);
-  }, [y, opacity, reducedMotion, leave, item.action]);
+  }, [y, opacity, reducedMotion, leave, item.action, urgent]);
 
   // Finger down: the toast is the finger (up freely, down with resistance). Finger up: distance or a flick dismisses,
   // else it springs home with the finger's speed.
@@ -165,7 +181,6 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
 
   const style = useAnimatedStyle(() => ({ opacity: opacity.get(), transform: [{ translateY: y.get() }] }));
   const look = item.agent ?? (item.agentId ? lookOf(item.agentId) : undefined);
-  const tone = item.tone ?? toastToneOf(item.icon);
   const glow = toastGlow(colors, tone, scheme);
   const act = () => {
     haptics.light();
@@ -177,8 +192,8 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
     <GestureDetector gesture={pan}>
       <Animated.View
         // Touchable: a swipe up puts any toast away, and the word at its end acts.
-        accessibilityLiveRegion="polite"
-        accessibilityRole="alert"
+        accessibilityLiveRegion={urgent ? "assertive" : "polite"}
+        accessibilityRole={urgent ? "alert" : "none"}
         style={[styles.box, { top: insets.top + 6, borderRadius: TOAST_R, boxShadow: shadows.e3 }, style]}
       >
         <Glass intensity={70} style={styles.glass}>
