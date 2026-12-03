@@ -41,8 +41,10 @@ test("a thread floats over the window like a dialog, 10px in, over a scrim; a ph
   expect(last(phone, ".thread-panel", "inset")).toBe("0");
   expect(last(phone, ".thread-panel", "border-radius")).toBe("0");
   expect(last(phone, ".thread-panel__scrim", "display")).toBe("none");
-  // No docked variant left.
-  expect(css).not.toContain("thread-panel--docked");
+  // On a wide window it stands beside the conversation in the page's row, not over it (docs/adr/doug-0055-redesign-vidro.md,
+  // `SidePanel` with `dock`): the floating panel above stays what a narrower window and the phone get.
+  expect(last(base, ".thread-panel.thread-panel--docked", "position")).toBe("relative");
+  expect(last(base, ".thread-panel.thread-panel--docked", "inset")).toBe("auto");
   // A narrow panel drops the channel's name and its "·", never leaving a lone "· 2 respostas".
   const slim = atRule(atRule(css, "@media (min-width: 861px)"), "@container thread-dock (max-width: 479px)");
   expect(last(slim, ".thread-head__meta>.thread-head__where", "display")).toBe("none");
