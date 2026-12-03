@@ -158,8 +158,20 @@ export function NewIssueDialog({
   const limit = useTextLimit(FIELD_LIMITS.issueDescription);
   const shown = wide ? description : text;
   const tooLong = overLimit(shown, limit);
-  const ready = title.trim() !== "" && !tooLong && !files.uploading && !action.isPending;
-  const unsaved = useEdited(open, [title, text, description, criteria, draftCriterion, due, files.items.length]);
+  const ready = title.trim() !== "" && !tooLong && !files.uploading && !files.failed && !action.isPending;
+  const unsaved = useEdited(open, [
+    title,
+    text,
+    description,
+    criteria,
+    draftCriterion,
+    due,
+    files.items.length,
+    assignees,
+    priority,
+    audience,
+    project,
+  ]);
   /** "Pedir" right after creating: when it can't start, the toast says why, with Pedir de novo. */
   const startAgent = (issue: Issue, picked: { id: string; name: string }, again = false) => {
     const g = agentGrammar(picked.name);
@@ -521,17 +533,17 @@ export function NewIssueDialog({
           )}
         </Locked>
         <DialogFooter className="issue-new__foot">
+          <span className="issue-new__again">
+            <Locked when={action.isPending}>
+              <Switch id="ni-again" checked={another} onCheckedChange={setAnother} />
+            </Locked>
+            <label htmlFor="ni-again">{t("issues.form.another")}</label>
+          </span>
           {wide ? (
             <span className="issue-new__grow small muted">{t("issues.form.createHint", { keys: `${mod}↵` })}</span>
           ) : (
-            <span className="issue-new__again">
-              <Locked when={action.isPending}>
-                <Switch id="ni-again" checked={another} onCheckedChange={setAnother} />
-              </Locked>
-              <label htmlFor="ni-again">{t("issues.form.another")}</label>
-            </span>
+            <span className="issue-new__grow" />
           )}
-          {!wide && <span className="issue-new__grow" />}
           {wide ? (
             <Button type="button" onClick={close}>
               {t("issues.form.cancel")}

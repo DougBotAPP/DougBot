@@ -93,15 +93,26 @@ export function DriveCard({
           </span>
         </span>
         <div className="drive-card__body">
-          <button
-            type="button"
-            className="drive-card__title drive-hit"
-            // A live file opens its own page, the rest the viewer (a dialog).
-            aria-haspopup={isLiveFileKind(a.kind) ? undefined : "dialog"}
-            onClick={(e) => onPick(a, e)}
-          >
-            {a.title}
-          </button>
+          <div className="drive-card__head">
+            <button
+              type="button"
+              className="drive-card__title drive-hit"
+              // A live file opens its own page, the rest the viewer (a dialog).
+              aria-haspopup={isLiveFileKind(a.kind) ? undefined : "dialog"}
+              onClick={(e) => onPick(a, e)}
+            >
+              {a.title}
+            </button>
+            <span className="drive-card__more">
+              <ArtifactMoreMenu
+                artifact={a}
+                onOpen={() => onOpen(a)}
+                onDelete={() => onDelete(a)}
+                onMove={onMove && (() => onMove(a))}
+                onKeep={onKeep && (() => onKeep(a))}
+              />
+            </span>
+          </div>
           <DraftMark a={a} />
           <span className="drive-card__meta">
             <ActorAvatar size="xs" actor={a.createdBy} name={name} />

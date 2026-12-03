@@ -22,6 +22,7 @@ import {
   Button,
   Chip,
   Dialog,
+  DialogBody,
   DialogFooter,
   DougCheer,
   EmptyState,
@@ -534,8 +535,14 @@ function Board({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [listSettings, setListSettings] = useState<KanbanList | null>(null);
   const [deletingList, setDeletingList] = useState<KanbanList | null>(null);
+  const [moveCardsTo, setMoveCardsTo] = useState<string>("");
+  const [movingCards, setMovingCards] = useState(false);
   const [deletingCard, setDeletingCard] = useState<KanbanCard | null>(null);
   const lists = byPosition(board.lists).map((l) => ({ ...l, cards: byPosition(l.cards) }));
+  const fullLists = byPosition(fullBoard.lists).map((l) => ({ ...l, cards: byPosition(l.cards) }));
+  const deletingFullList = deletingList ? (fullLists.find((l) => l.id === deletingList.id) ?? deletingList) : null;
+  const otherLists = deletingFullList ? fullLists.filter((l) => l.id !== deletingFullList.id) : [];
+  const deletingListBusy = movingCards || removeList.isPending;
   const nameOf = (id: string) => lists.find((l) => l.id === id)?.name ?? "";
   const primaryNumeric = (fullBoard.fields ?? []).find((f) => f.type === "currency" || f.type === "number");
 
@@ -710,20 +717,68 @@ function Board({
       </BoardFrame>
       <KanbanListSettingsDialog boardId={board.id} list={listSettings} onClose={() => setListSettings(null)} />
       <Dialog
-        open={deletingList !== null}
-        onOpenChange={(o) => !o && setDeletingList(null)}
+        open={deletingFullList !== null}
+        onOpenChange={(o) => {
+          if (o || deletingListBusy) return;
+          setDeletingList(null);
+          setMoveCardsTo("");
+        }}
         title={t("kanban.list.deleteTitle")}
-        description={deletingList ? t("kanban.list.deleteText", { name: deletingList.name }) : undefined}
+        description={
+          deletingFullList
+            ? deletingFullList.cards.length > 0
+              ? `${t("kanban.list.deleteText", { name: deletingFullList.name })} (${t("kanban.meta.cards", { count: deletingFullList.cards.length })})`
+              : t("kanban.list.deleteText", { name: deletingFullList.name })
+            : undefined
+        }
         closeLabel={t("common.close")}
         width={440}
       >
+        {deletingFullList && deletingFullList.cards.length > 0 && otherLists.length > 0 && (
+          <DialogBody>
+            <Select
+              aria-label={t("kanban.detail.list")}
+              value={moveCardsTo}
+              onValueChange={setMoveCardsTo}
+              options={[
+                { value: "", label: t("kanban.list.delete") },
+                ...otherLists.map((l) => ({ value: l.id, label: t("kanban.card.moveTo", { list: l.name }) })),
+              ]}
+            />
+          </DialogBody>
+        )}
         <DialogFooter>
-          <Button onClick={() => setDeletingList(null)}>{t("common.cancel")}</Button>
+          <Button
+            disabled={deletingListBusy}
+            onClick={() => {
+              setDeletingList(null);
+              setMoveCardsTo("");
+            }}
+          >
+            {t("common.cancel")}
+          </Button>
           <Button
             variant="danger"
-            onClick={() => {
-              if (deletingList) removeList.mutate(deletingList.id, { onError: failed });
-              setDeletingList(null);
+            loading={deletingListBusy}
+            onClick={async () => {
+              if (!deletingFullList) return;
+              const targetList = moveCardsTo ? fullLists.find((l) => l.id === moveCardsTo) : undefined;
+              try {
+                if (targetList && deletingFullList.cards.length > 0) {
+                  setMovingCards(true);
+                  let nextPos = targetList.cards.length;
+                  for (const card of deletingFullList.cards) {
+                    await updateCard.mutateAsync({ cardId: card.id, listId: targetList.id, position: nextPos++ });
+                  }
+                }
+                await removeList.mutateAsync(deletingFullList.id);
+                setDeletingList(null);
+                setMoveCardsTo("");
+              } catch (e) {
+                failed(e);
+              } finally {
+                setMovingCards(false);
+              }
             }}
           >
             {t("kanban.list.delete")}
