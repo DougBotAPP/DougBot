@@ -4,6 +4,16 @@ A Slack/Teams-style workspace where people and AI agents work together. This fil
 
 Product name in code and docs: **DougBot**. Package scope `@dougbot/*`. The product has its own design system (`docs/design`): buttons, inputs and icons are all original, so reuse its components instead of generic ones.
 
+## Start on the current version (every session, every model)
+
+There is one version of the app: `origin/main`, what production runs. A session that edits an older checkout rebuilds an old UI and breaks the app.
+
+1. Before the first edit or screenshot: `git fetch origin && git rev-list --count HEAD..origin/main`. It must print 0 for new work.
+2. Never work in the main checkout of the repository: it only follows `main`. Each task has its own worktree and branch: `git fetch origin && git worktree add <folder> -b <branch> origin/main`. Two sessions never share one.
+3. Work already under way is brought up to date (`git merge origin/main`) before its next change, its screenshots and its push. In a UI conflict, `main` wins.
+4. Screenshots and previews come from that worktree, never from a server another checkout started.
+5. The same holds for the subagents and delegates a session starts: give them its worktree.
+
 ## Stack
 
 Bun + Hono + Drizzle on the server, Vite + React + TanStack on the web, Bun's native WebSocket, Better Auth (ADR 0011). PostgreSQL is the only required dependency (ADR 0005).
