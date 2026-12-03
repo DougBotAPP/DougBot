@@ -425,33 +425,31 @@ describe("calling people into a call", () => {
         return { id: crypto.randomUUID() };
       },
     });
-    const leticia = await addMember(f.db, f.org.id, "member", "Letícia");
+    const clara = await addMember(f.db, f.org.id, "member", "Clara");
     await f.db
       .update(schema.organizationMembers)
-      .set({ handle: "leticia" })
-      .where(eq(schema.organizationMembers.userId, leticia.id));
+      .set({ handle: "clara" })
+      .where(eq(schema.organizationMembers.userId, clara.id));
     const sala = await createChannel(f.db, f.owner.id, f.org.id, { name: "sala", visibility: "private" });
     const rung: Record<string, unknown>[] = [];
-    f.pubsub.subscribe(userTopic(f.org.id, leticia.id), (e) => rung.push(e as Record<string, unknown>));
+    f.pubsub.subscribe(userTopic(f.org.id, clara.id), (e) => rung.push(e as Record<string, unknown>));
     const room = await joinLiveRoom(d, f.owner.id, f.org.id, sala.id, { agentIds: [] });
 
     const out = await inviteToLiveRoom(d, f.owner.id, f.org.id, room.id, {
-      userIds: [leticia.id, crypto.randomUUID()],
+      userIds: [clara.id, crypto.randomUUID()],
       language: "pt-BR",
     });
-    expect(out.invited).toEqual([leticia.id]);
+    expect(out.invited).toEqual([clara.id]);
     expect(out.refused).toHaveLength(1);
     // She sees the conversation now, and can join its call.
     const [member] = await f.db
       .select()
       .from(schema.channelMembers)
-      .where(and(eq(schema.channelMembers.channelId, sala.id), eq(schema.channelMembers.userId, leticia.id)));
+      .where(and(eq(schema.channelMembers.channelId, sala.id), eq(schema.channelMembers.userId, clara.id)));
     expect(member).toBeTruthy();
-    expect(posted).toEqual([
-      expect.objectContaining({ channelId: sala.id, body: expect.stringContaining("@leticia") }),
-    ]);
+    expect(posted).toEqual([expect.objectContaining({ channelId: sala.id, body: expect.stringContaining("@clara") })]);
     expect(rung.some((e) => e.type === "live.ring" && e.roomId === room.id && e.channelId === sala.id)).toBe(true);
-    const joined = await joinLiveRoom(d, leticia.id, f.org.id, sala.id, { agentIds: [] });
+    const joined = await joinLiveRoom(d, clara.id, f.org.id, sala.id, { agentIds: [] });
     expect(joined.id).toBe(room.id);
   });
 });
@@ -543,7 +541,7 @@ describe("what a call's agent is told", () => {
   });
 });
 
-describe("a call with one agent (as the Nordus call)", () => {
+describe("a call with one agent (single-agent voice call)", () => {
   test("what is asked by voice goes to the agent's conversation, and its answer goes back to the voice", async () => {
     f = await setup();
     const fake = openai();
