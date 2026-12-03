@@ -4,6 +4,7 @@ import type {
   AgentBrain,
   AgentBrainInput,
   AiAccounts,
+  AiComputer,
   BrainMachine,
   MachineAccountKind,
   Model,
@@ -529,6 +530,21 @@ export interface PickerAccount {
    * computer's own sign-in or one that can't say. Absent where a caller built the account by hand.
    */
   who?: string | null;
+  /** The computer's own sign-in it says nobody is signed in to (`ownSignedOut`): never offered as ready. */
+  signedOut?: boolean;
+}
+
+/**
+ * The computer's own Claude and Codex sign-ins that would be offered to the agent but nobody is signed in to there, as
+ * its computer's row of `GET …/ai-accounts` says it (`ownSignInReady`). Unknown (someone else's computer, an older
+ * server): none.
+ */
+export function ownSignedOut(
+  view: Pick<AgentBrain, "ownSignIn">,
+  row: (Pick<AiComputer, "own"> & Partial<Pick<AiComputer, "mine">>) | undefined,
+): MachineAccountKind[] {
+  if (!view.ownSignIn || !row?.mine || !row.own) return [];
+  return (["claude_code", "codex"] as const).filter((kind) => !ownSignInReady(view, row, kind));
 }
 
 /** One AI the agent could think with, as a logo tile: a plan on its computer, or an API provider's key. */
@@ -573,7 +589,9 @@ const usedOf = (u: PlanUsage | null) => Math.max(0, ...(u?.windows.map((w) => w.
  */
 export function modelPickerTiles(
   t: TFunction,
-  view: Pick<AgentBrain, "brain" | "model" | "options" | "accounts" | "account" | "ownSignIn" | "ownUsage">,
+  view: Pick<AgentBrain, "brain" | "model" | "options" | "accounts" | "account" | "ownSignIn" | "ownUsage"> & {
+    ownSignedOut?: readonly MachineAccountKind[];
+  },
   ownerUserId: string | null,
   api: [string, ModelChoice[]][],
   apiModel: string | null,
@@ -606,6 +624,7 @@ export function modelPickerTiles(
         label: t("brain.picker.ownSignIn"),
         usage: view.ownUsage[k] ?? null,
         provider: null,
+        ...(view.ownSignedOut?.includes(k) ? { signedOut: true } : {}),
       });
   }
   const plans = PLAN_CHOICES.flatMap((choice): PickerTile[] => {

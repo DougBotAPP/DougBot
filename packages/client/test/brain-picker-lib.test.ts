@@ -19,6 +19,7 @@ import {
   modelPickerUndo,
   needsOwnSignIn,
   newPlanAccountOption,
+  ownSignedOut,
   pickGroups,
   planAccountOptionOf,
 } from "../src/lib/brain-picker";
@@ -462,6 +463,19 @@ describe("the model picker: the agent's AI changed in place", () => {
     // With no account for the plan, the computer's own sign-in is still the way in.
     const alone = { ...unproven, accounts: [go] };
     expect(modelPickerTiles(t, alone, "u1", api, "auto", MODELS)[0]?.accounts.map((a) => a.id)).toEqual([null]);
+  });
+
+  test("a computer's own sign-in nobody is signed in to is marked, as its computer's row says", () => {
+    expect(ownSignedOut(view, { mine: true, own: {} })).toEqual(["claude_code", "codex"]);
+    expect(ownSignedOut(view, { mine: true, own: { claude_code: {} } })).toEqual(["codex"]);
+    // Someone else's computer or an older server says nothing: nothing is taken away.
+    expect(ownSignedOut(view, { mine: false, own: {} })).toEqual([]);
+    expect(ownSignedOut(view, undefined)).toEqual([]);
+    const tiles = modelPickerTiles(t, { ...view, ownSignedOut: ["claude_code"] }, "u1", api, "auto", MODELS);
+    expect(tiles.find((x) => x.key === "claude")?.accounts.map((a) => [a.id, a.signedOut ?? false])).toEqual([
+      ["acc-claude", false],
+      [null, true],
+    ]);
   });
 
   test("models: Automático first, the one it runs checked on its own tile, a refused one dimmed", () => {

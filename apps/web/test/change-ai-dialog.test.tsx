@@ -314,3 +314,28 @@ describe("the right hand's AI is the workspace's, changed by whoever the server 
     expect(plain(dialog.textContent)).not.toContain("Só admins");
   });
 });
+
+describe("a computer whose own Claude is signed out", () => {
+  test("it is never offered as ready: the dialog offers to sign in instead", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const machineId = "m-server";
+    api.agents.brain = async (_org, id) =>
+      fakeAgentBrain(id, {
+        brain: "model",
+        options: BRAIN_OPTIONS,
+        computer: { machineId, name: "Servidor", online: true },
+        accounts: [],
+        ownSignIn: true,
+        ownUsage: {},
+        canUsePlans: true,
+        canEdit: true,
+      });
+    api.machines.aiAccounts = async () => ({ computers: [{ machineId, mine: true, own: {} }] }) as never;
+    await renderApp(`/org/${ORG_ID}/ai?agent=${ADA_ID}`, { api });
+    await settle(8);
+    const dialog = screen().getByRole("dialog", { name: /Trocar a IA/ });
+    expect(plain(dialog.textContent)).not.toContain("incluído no plano");
+    expect(within(dialog).getByRole("button", { name: "Entrar no Claude" })).toBeTruthy();
+  });
+});

@@ -1,5 +1,5 @@
-import type { Agent, AgentBrain } from "@dougbot/client";
-import { keys, useAgentBrain, useApi, useCredentials, useModels, usePlatformKey } from "@dougbot/client";
+import type { Agent, AgentBrain, AiComputer } from "@dougbot/client";
+import { keys, useAgentBrain, useAiAccounts, useApi, useCredentials, useModels, usePlatformKey } from "@dougbot/client";
 import {
   agentModelChip,
   type Intent,
@@ -12,8 +12,15 @@ import {
   pricesInReais,
 } from "@dougbot/client/lib/ai-panel";
 import { managesAgent } from "@dougbot/client/lib/audience";
-import { mayChangeAi, modelPickerSave, modelPickerUndo, type PickerBefore } from "@dougbot/client/lib/brain-picker";
+import {
+  mayChangeAi,
+  modelPickerSave,
+  modelPickerUndo,
+  ownSignedOut,
+  type PickerBefore,
+} from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import type { PlanChoice } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { planMeterText } from "@dougbot/client/lib/plan-usage";
 import { modelChoices } from "@dougbot/client/lib/providers";
@@ -58,6 +65,8 @@ export function ChangeAiDialog({ agent, onClose }: { agent: Agent; onClose: () =
   const may = mayChangeAi(agent, me.user.id, managesAgent(agent));
   const rightHand = isRightHand(agent);
   const brain = useAgentBrain(org.id, agent.id, may, false, rightHand ? "workspace" : undefined);
+  // Whether the computer's own sign-ins are signed in: waited for, so nothing signed out is ever preselected.
+  const accounts = useAiAccounts(org.id, may);
   const g = agentGrammar(agent.name);
   return (
     <Dialog
@@ -77,7 +86,7 @@ export function ChangeAiDialog({ agent, onClose }: { agent: Agent; onClose: () =
             <Button onClick={onClose}>{t("common.close")}</Button>
           </DialogFooter>
         </>
-      ) : brain.isPending ? (
+      ) : brain.isPending || (may && accounts.isPending) ? (
         <DialogBody>
           <LoadingList count={3} avatar={false} />
         </DialogBody>
@@ -91,13 +100,23 @@ export function ChangeAiDialog({ agent, onClose }: { agent: Agent; onClose: () =
           </DialogFooter>
         </>
       ) : (
-        <Choices agent={agent} view={brain.data} onClose={onClose} />
+        <Choices agent={agent} view={brain.data} computers={accounts.data?.computers ?? []} onClose={onClose} />
       )}
     </Dialog>
   );
 }
 
-function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onClose: () => void }) {
+function Choices({
+  agent,
+  view,
+  computers,
+  onClose,
+}: {
+  agent: Agent;
+  view: AgentBrain;
+  computers: AiComputer[];
+  onClose: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
@@ -109,7 +128,9 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
   const choices = modelChoices(models, credentials.data ?? view.keys ?? [], platform.data ?? false);
   const rightHand = isRightHand(agent);
   // The right hand thinks with a plan signed in as an account, never a computer's own sign-in (the server refuses it).
-  const offered = rightHand ? { ...view, ownSignIn: false } : view;
+  const own = rightHand ? { ...view, ownSignIn: false } : view;
+  const row = computers.find((c) => c.machineId === view.computer?.machineId);
+  const offered = { ...own, ownSignedOut: ownSignedOut(own, row) };
   const options = intentOptions(t, i18n.language, offered, agent.ownerUserId, choices, agent.model, models);
   const places = intentPlaces(t, offered, agent.ownerUserId, choices, agent.model, models);
   const stuck = limitedHere(view, places);
@@ -156,6 +177,23 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
       </SettingNote>
     </div>
   );
+  // The computer's own sign-in with nobody signed in: the way in, in place of an option that wouldn't work.
+  const signedOut = places.filter((p) => p.account?.signedOut);
+  const signInLinks =
+    connect &&
+    mayConnect &&
+    signedOut.map((p) => (
+      <Button
+        key={p.tile.key}
+        variant="link"
+        onClick={() => {
+          onClose();
+          connect.open({ agentId: agent.id, plan: p.tile.key as PlanChoice });
+        }}
+      >
+        {t("connectAi.team.signIn", { plan: p.tile.name })}
+      </Button>
+    ));
   const connectLink = stuck && connect && mayConnect && (
     <Button
       variant="link"
@@ -175,6 +213,7 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
         <DialogBody>
           {limitNote}
           <p className="muted">{t(stuck ? "aiPanel.dialog.noneLimited" : "aiPanel.dialog.none")}</p>
+          {signInLinks}
           {connectLink}
         </DialogBody>
         <DialogFooter>
@@ -279,6 +318,7 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
               : t("aiPanel.dialog.inPlan"),
           }))}
         />
+        {signInLinks}
         {connectLink}
       </DialogBody>
       <DialogFooter>
