@@ -380,6 +380,8 @@ function spentQuota(
         NONE_ON_TIER.test(message) ||
         detail.some((d) => d?.violations?.some((v) => PER_DAY.test(String(v.quotaId ?? ""))))));
   if (!daily) return null;
+  // Nothing on this tier: a "retry in" it may carry brings none either.
+  if (NONE_ON_TIER.test(message)) return { none: true };
   const said = RETRY_IN.exec(message);
   const inWords = said ? Number(said[1] ?? 0) * 3600 + Number(said[2] ?? 0) * 60 + Number(said[3] ?? 0) : 0;
   const delay = detail.map((d) => d?.retryDelay).find((d) => typeof d === "string");

@@ -245,6 +245,8 @@ export interface PartialUsage {
 export interface SpentQuota {
   /** When the provider says it has room again (ms since epoch); absent: it didn't say. */
   retryAt?: number;
+  /** The key's tier gives nothing of this model ("limit: 0"): no wait brings it. */
+  none?: true;
 }
 
 /** A provider failure. `retryable` drives the outbox retry (rate limits, overload, network). */
@@ -268,6 +270,14 @@ export class ProviderError extends Error {
   /** This model's quota is spent: another model of the same key may still answer (docs/adr/doug-0122). */
   quota?: SpentQuota;
 }
+
+/**
+ * The key can't answer with this model at all: the provider doesn't offer it to it (404, as Google's "no longer
+ * available to new users") or its tier gives none of it. Unlike a spent quota, waiting changes nothing
+ * (docs/adr/doug-0122).
+ */
+export const keyLacksModel = (error: Pick<ProviderError, "status"> & { quota?: SpentQuota }): boolean =>
+  error.quota?.none === true || error.status === 404;
 
 /** What a provider's failure comes down to, for the words and the way out people get. */
 export type ProviderCause =
