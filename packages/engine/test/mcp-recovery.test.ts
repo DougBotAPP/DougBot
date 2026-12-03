@@ -15,6 +15,7 @@ import {
   refreshCustomServer,
   type ToolDefinition,
 } from "../src";
+import { mcpFailure, recalls } from "../src/connectors/mcp-recovery";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -144,6 +145,26 @@ async function run(fx: Fixture) {
 const names = (tools: ToolDefinition[]) => tools.map((t) => t.name).sort();
 const BOTH = ["tickets_close_ticket", "tickets_list_tickets"];
 const later = (ms: number) => setSystemTime(new Date(Date.now() + ms));
+
+describe("reading a failure that carries only words", () => {
+  // The address-pinned fetch throws a TypeError with Node's message and no code.
+  const said: [string, string, boolean, boolean][] = [
+    ["connect ECONNREFUSED 93.184.216.34:443", "unreached", true, true],
+    ["Client network socket disconnected before secure TLS connection was established", "unreached", true, true],
+    ["write EPIPE", "unreached", true, true],
+    ["Couldn't find tickets.example.com", "unreached", true, true],
+    ["read ECONNRESET", "dropped", true, false],
+    ["socket hang up", "dropped", true, false],
+    ["read ETIMEDOUT", "timeout", false, false],
+    ["A redirect isn't followed for this address", "other", false, false],
+  ];
+  for (const [message, kind, read, write] of said) {
+    test(message, () => {
+      const failure = mcpFailure(new TypeError(message), "call");
+      expect([failure.kind, recalls(failure, true), recalls(failure, false)]).toEqual([kind, read, write]);
+    });
+  }
+});
 
 describe("listing a server's tools mid-turn", () => {
   for (const fault of ["reset", "refused", "no-session", "503", "empty"] as const) {

@@ -52,7 +52,7 @@ const NO_SESSION =
   /session( id)? (was )?(not found|expired|terminated)|(no valid|invalid|unknown|missing|expired) (mcp[- ])?session|server not initialized/i;
 const UNRESOLVED = /\b(ENOTFOUND|EAI_AGAIN)\b|^Couldn't find /;
 const UNREACHED =
-  /\b(ECONNREFUSED|ConnectionRefused|FailedToOpenSocket|EHOSTUNREACH|ENETUNREACH|EADDRNOTAVAIL|EPIPE)\b|^connect ETIMEDOUT|Unable to connect|^Not connected$/;
+  /\b(ECONNREFUSED|ConnectionRefused|FailedToOpenSocket|EHOSTUNREACH|ENETUNREACH|EADDRNOTAVAIL|EPIPE)\b|^connect ETIMEDOUT|Unable to connect|before secure TLS connection was established|^Not connected$/;
 const DROPPED =
   /\b(ECONNRESET|ECONNABORTED|ERR_STREAM_PREMATURE_CLOSE|ConnectionClosed)\b|socket hang up|socket connection was closed|other side closed|premature close|transport (is |was )?closed|connection (was )?(closed|reset|lost)|^(terminated|aborted)$/i;
 const TIMED_OUT = /\bETIMEDOUT\b|timed out/i;
