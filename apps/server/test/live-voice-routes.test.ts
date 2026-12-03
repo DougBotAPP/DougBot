@@ -81,3 +81,37 @@ test("person-to-person room routes: create, join, ping, signal, invite agent rej
   expect(doc.paths["/app/organizations/{orgId}/live-rooms/{roomId}/agents"]).toBeTruthy();
   expect(doc.paths["/app/organizations/{orgId}/live-rooms/{roomId}/agents/{agentId}"]).toBeTruthy();
 });
+
+test("a long meeting through the app: long speech is taken whole, and the notes carry the transcript as a file", async () => {
+  t = await createTestServer();
+  const ana = browser(t);
+  await signUp(ana, "ana@acme.test");
+  const { orgId, channelId } = await seedOrg(ana);
+  const me = (await (await ana("/api/app/me")).json()) as { user: { id: string } };
+  const api = (path: string, init?: Parameters<typeof ana>[1]) => ana(`/api/app/organizations/${orgId}${path}`, init);
+  const started = await api(`/channels/${channelId}/live-room`, { json: { agentIds: [] } });
+  const room = (await started.json()) as { id: string };
+
+  // Minutes of speech without a pause come as one line, well past what one line used to hold.
+  const speech = (mark: string) => `${mark} ${"seguimos falando do projeto sem parar ".repeat(250)}`;
+  for (const mark of ["COMEÇO", "MEIO", "FIM"]) {
+    const said = await api(`/live-rooms/${room.id}/lines`, {
+      json: { lines: [{ who: { type: "person", id: me.user.id }, text: speech(mark) }] },
+    });
+    expect(said.status).toBe(204);
+  }
+  expect((await api(`/live-rooms/${room.id}/end`, { json: {} })).status).toBe(200);
+
+  const { messages } = (await (await api(`/channels/${channelId}/messages`)).json()) as {
+    messages: { body: string; meta: { liveRoom?: unknown; artifacts?: { id: string }[] } }[];
+  };
+  const notes = messages.find((m) => m.meta.liveRoom);
+  const fileId = notes?.meta.artifacts?.[0]?.id;
+  expect(notes?.body).toContain(`(artifact ${fileId})`);
+  expect(notes?.body).toContain("COMEÇO");
+  const file = await api(`/artifacts/${fileId}`);
+  expect(file.status).toBe(200);
+  const text = ((await file.json()) as { content: { text?: string } }).content.text ?? "";
+  for (const mark of ["COMEÇO", "MEIO", "FIM"]) expect(text).toContain(mark);
+  expect(text.length).toBeGreaterThan(speech("MEIO").length * 3 - 200);
+});
