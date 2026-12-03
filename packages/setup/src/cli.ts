@@ -4,6 +4,7 @@
  * directory and prints the commands that finish the job.
  */
 import { spawn, spawnSync } from "node:child_process";
+import { lookup } from "node:dns/promises";
 import type { EventEmitter } from "node:events";
 import {
   chmodSync,
@@ -17,11 +18,13 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { homedir, totalmem } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import {
   APP_SERVICE,
+  androidApkOf,
   appOnThisMachine,
   appServiceOf,
   askableRequirements,
@@ -46,6 +49,7 @@ import {
   diagnoseDocker,
   diagnoseTailscaleLogs,
   dockerProblems,
+  domainDnsProblem,
   domainProblem,
   type EmailChoice,
   ENV_HEADER,
@@ -66,6 +70,7 @@ import {
   LEGACY_APP_SERVICE,
   lastLine,
   legacyEntries,
+  linkEntries,
   MIN_COMPOSE,
   managedEntries,
   memoryEntries,
@@ -84,11 +89,13 @@ import {
   parseOptions,
   plainStep,
   planSteps,
+  portBusy,
   privateStart,
   qrCode,
   REQUIREMENTS,
   type Requirement,
   type RequirementCheck,
+  readTailscaleLogin,
   readTailscaleStatus,
   requirementsCommand,
   resolveChoice,
@@ -113,6 +120,7 @@ import {
   tailnetHostname,
   tailscaleKeyEntries,
   tailscaleKeyProblem,
+  tailscaleUpArgs,
   testflightOf,
   theEnd,
   upsertEnv,
@@ -252,6 +260,8 @@ interface AskOptions {
   placeholder?: string;
   /** Typed unseen, and never shown once answered. */
   secret?: boolean;
+  /** An empty answer is an answer, shown as this once answered. */
+  optional?: string;
   /** Without an answer: asked again on a terminal, this problem when piped. */
   missing?: Problem;
   validate?: (value: string) => string | null;
@@ -365,7 +375,12 @@ function createUi(opts: Options) {
           const answer = (line ?? "").trim() || o.initial || "";
           const problem = answer ? (o.validate?.(answer) ?? null) : o.missing ? "an answer is needed." : null;
           if (!problem) {
-            term.answered(title, answer, o.label ? `${o.label}: ` : "", o.secret);
+            term.answered(
+              title,
+              answer || (o.optional ?? ""),
+              o.label ? `${o.label}: ` : "",
+              o.secret && answer !== "",
+            );
             return answer;
           }
           if (!interactive || line === null) {
@@ -731,11 +746,13 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
             : "missing";
     let key = opts.tailscaleKey ?? null;
     if (tailscale === "ask" && ask) {
-      tailscaleSteps(ui, hostname, opts.tailscaleTag);
-      key = await ui.ask("Paste the auth key", {
+      // A person at a terminal can sign in with a link instead, once Tailscale runs (`signInByLink`).
+      const byLink = ui.interactive && !image && opts.start;
+      tailscaleSteps(ui, hostname, byLink);
+      key = await ui.ask(byLink ? "Paste an auth key, or press Enter to sign in with a link" : "Paste the auth key", {
         secret: true,
-        placeholder: "tskey-auth-…",
-        missing: PROBLEMS.keyMissing,
+        placeholder: byLink ? "Enter = sign in with a link" : "tskey-auth-…",
+        ...(byLink ? { optional: "Sign in with a link" } : { missing: PROBLEMS.keyMissing }),
         validate: tailscaleKeyProblem,
       });
     }
@@ -1014,14 +1031,18 @@ async function chooseRequirements(
   const present = checks.filter((c) => c.present);
   if (present.length && !questions)
     ui.ok(`Already here for the agents: ${present.map((c) => c.label.split(" (")[0]).join(", ")}`);
-  const chosen: Requirement[] = [];
-  for (const c of askable) {
-    const yes = await yesOrNo(ui, questions, `install ${c.label}`, true, () =>
-      ui.confirm("For the agents", `Install ${c.label}?`, true),
-    );
-    if (yes) chosen.push(c.id);
-  }
-  return chosen;
+  if (askable.length === 0) return [];
+  const all = askable.map((c) => c.id);
+  // One question for the lot: five in a row ask a person what nobody knows to answer apart.
+  const yes = await yesOrNo(ui, questions, `install ${askable.map((c) => c.label).join(", ")}`, true, () =>
+    ui.confirm(
+      "For the agents",
+      "Install what's missing?",
+      true,
+      askable.map((c) => `· ${c.label}`),
+    ),
+  );
+  return yes ? all : [];
 }
 
 /** The usage statistics, as `decideTelemetry` says: asked once, then .env keeps `TELEMETRY=on|off`. */
@@ -1045,30 +1066,35 @@ async function chooseTelemetry(
   return { value: decision.value, kept: decision.kept };
 }
 
-function tailscaleSteps(ui: Ui, hostname: string, tag: string) {
+function tailscaleSteps(ui: Ui, hostname: string, byLink: boolean) {
   ui.list(
-    "Tailscale",
+    "Tailscale (free)",
     [
-      `This server joins your tailnet as "${hostname}", at https://${hostname}.<your tailnet>.ts.net with a real certificate. Only devices in your tailnet reach it. No tailnet yet? Sign up free: ${TS.signup}`,
+      `Your server gets a private address, https://${hostname}.<your tailnet>.ts.net, with a real certificate. Only your own devices (your "tailnet") reach it: no domain, no open port.`,
     ],
     "plain",
   );
+  if (byLink) {
+    ui.list(
+      "Two ways to connect this server",
+      [
+        "Easiest: press Enter. A link and a QR code come next: open it, sign in (or sign up) and approve this server.",
+        `With a key: make one at ${TS.keys} ("Generate auth key") and paste it.`,
+      ],
+      "bullets",
+    );
+    return;
+  }
   ui.list(
     "In the Tailscale admin console",
     [
-      `DNS page, ${TS.dns}: if you see "Enable MagicDNS", click it. Under "HTTPS Certificates", click "Enable HTTPS" and confirm (device names go in a public certificate log).`,
-      `Keys page, ${TS.keys}: click "Generate auth key". Leave Reusable and Ephemeral off, turn "Pre-approved" on if you see it, and click "Generate key". Copy the key (tskey-auth-…): it's shown once and works once.`,
+      `DNS page, ${TS.dns}: if you see "Enable MagicDNS", click it. Under "HTTPS Certificates", click "Enable HTTPS" and confirm.`,
+      `Keys page, ${TS.keys}: click "Generate auth key", copy the key (tskey-auth-…) and paste it below.`,
     ],
     "numbered",
   );
-  ui.list("Unattended, or an AI agent installing? An OAuth client secret replaces step 2", [
-    `Access controls, ${TS.policy}: under "tagOwners" add "${tag}": ["autogroup:admin"], and save.`,
-    `Trust credentials, ${TS.trust}: click "Credential", choose OAuth, give "Auth Keys" Write access with the tag ${tag}, and click "Generate credential".`,
-    `Paste its secret (tskey-client-…) below, or pass it as --tailscale-key. The server joins as ${tag}, approved, with a key that never expires.`,
-  ]);
 }
 
-/** The email answer the options or the .env already give; null when it's a question. */
 function emailPreset(opts: Options, content: string | null): EmailChoice | "set" | null {
   if (opts.email) return opts.email;
   if (opts.smtpUrl) return "smtp";
@@ -1204,6 +1230,11 @@ function printCommands(
 }
 
 async function startTailscale(opts: Options, ui: Ui, env: Env, choices: Choices): Promise<Result> {
+  // One a run that was stopped (Ctrl-C) left behind: it holds the node's state.
+  await exec("docker", ["rm", "-f", LOGIN_CONTAINER], 30_000);
+  if (ui.interactive && !envValue(env.read(), "TS_AUTHKEY") && !isTailnetUrl(envValue(env.read(), "PUBLIC_URL"))) {
+    await signInByLink(opts, ui, env);
+  }
   ui.wait("Starting Tailscale (docker compose up -d tailscale)");
   await composeUp(ui, ["tailscale"]);
   const joined = await joinTailnet(opts, ui, env);
@@ -1237,7 +1268,77 @@ function savePublicUrl(ui: Ui, env: Env, url: string) {
   ui.ok(`.env: PUBLIC_URL=${url}`);
 }
 
-/** Waits for the tailnet; on a terminal, a refused or missing key is asked for again. */
+const LOGIN_CONTAINER = "dougbot-tailscale-login";
+const LOGIN_SOCKET = "--socket=/tmp/tailscaled.sock";
+
+/**
+ * Joins the tailnet with Tailscale's sign-in link instead of a key, on the node's state volume. In a container of its
+ * own: the service's entrypoint gives `tailscale up` 60 seconds, then restarts with another link, which nobody who
+ * still has to make an account can beat.
+ */
+async function signInByLink(opts: Options, ui: Ui, env: Env) {
+  const failed = (why: string): SetupError =>
+    new SetupError({
+      check: "tailscale.login",
+      error: `Tailscale didn't give a sign-in link: ${why}`,
+      fix: `Run the setup again, or make an auth key at ${TS.keys} and pass it: --tailscale-key tskey-auth-….`,
+    });
+  ui.wait("Getting your Tailscale sign-in link");
+  await exec("docker", ["compose", "stop", "tailscale"], 60_000);
+  await exec("docker", ["rm", "-f", LOGIN_CONTAINER], 30_000);
+  const run = ["compose", "run", "-d", "--rm", "--no-deps", "--name", LOGIN_CONTAINER, "--entrypoint", "tailscaled"];
+  const daemon = ["tailscale", "--tun=userspace-networking", "--statedir=/var/lib/tailscale", LOGIN_SOCKET];
+  const started = await exec("docker", [...run, ...daemon], 300_000);
+  if (started.code !== 0) throw failed(lastLine(started.stderr));
+  const inside = ["exec", LOGIN_CONTAINER, "tailscale", LOGIN_SOCKET];
+  try {
+    const minutes = Math.max(15, Math.ceil(opts.timeout / 60));
+    const deadline = Date.now() + minutes * 60_000;
+    const linkBy = Date.now() + 60_000;
+    let asked = false;
+    let shown = "";
+    for (;;) {
+      const status = await exec("docker", [...inside, "status", "--json"], 20_000);
+      const login = readTailscaleLogin(status.stdout);
+      if (login.kind === "in") break;
+      if (login.kind === "login" && !asked) {
+        asked = true;
+        const up = tailscaleUpArgs(
+          envValue(env.read(), "TS_HOSTNAME") || DEFAULT_HOSTNAME,
+          envValue(env.read(), "TS_EXTRA_ARGS"),
+        );
+        await exec("docker", ["exec", "-d", ...inside.slice(1), ...up], 20_000);
+      }
+      if (login.kind === "login" && login.url && login.url !== shown) {
+        shown = login.url;
+        ui.ok("Sign-in link ready");
+        ui.heading("Sign in to Tailscale (free) to connect this server: open this link, or scan the code");
+        ui.command(login.url);
+        ui.gap();
+        ui.qr(login.url);
+        ui.note("Sign up or sign in there, then press Connect. This goes on by itself.");
+        ui.wait(`Waiting for you to sign in (up to ${minutes} minutes)`);
+      }
+      if (!shown && Date.now() > linkBy) {
+        throw failed(lastLine((await exec("docker", ["logs", "--tail", "5", LOGIN_CONTAINER], 20_000)).stderr));
+      }
+      if (Date.now() > deadline) {
+        throw new SetupError({
+          check: "tailscale.login",
+          error: `Nobody signed in to Tailscale within ${minutes} minutes.`,
+          fix: "Run the setup again: it shows a new link.",
+        });
+      }
+      await sleep(2000);
+    }
+    ui.ok("Signed in to Tailscale");
+  } finally {
+    await exec("docker", ["stop", LOGIN_CONTAINER], 30_000);
+    await exec("docker", ["rm", "-f", LOGIN_CONTAINER], 30_000);
+  }
+}
+
+/** Waits for the tailnet; on a terminal, a refused or missing key is asked for again, or a sign-in link given. */
 async function joinTailnet(opts: Options, ui: Ui, env: Env): Promise<{ url: string; keyExpiry: string | null }> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -1247,14 +1348,19 @@ async function joinTailnet(opts: Options, ui: Ui, env: Env): Promise<{ url: stri
         throw error;
       }
       ui.fail(error.problem);
-      const key = await ui.ask("Paste a new auth key", {
+      const key = await ui.ask("Paste a new auth key, or press Enter to sign in with a link", {
         secret: true,
-        placeholder: "tskey-auth-…",
-        missing: PROBLEMS.keyMissing,
+        placeholder: "Enter = sign in with a link",
+        optional: "Sign in with a link",
         validate: tailscaleKeyProblem,
       });
       const current = env.read() ?? "";
-      env.save(upsertEnv(current, tailscaleKeyEntries(key, opts.tailscaleTag, envValue(current, "TS_EXTRA_ARGS"))));
+      const extra = envValue(current, "TS_EXTRA_ARGS");
+      if (key) env.save(upsertEnv(current, tailscaleKeyEntries(key, opts.tailscaleTag, extra)));
+      else {
+        env.save(upsertEnv(current, linkEntries(current, extra)));
+        await signInByLink(opts, ui, env);
+      }
       ui.wait("Starting Tailscale (docker compose up -d tailscale)");
       await composeUp(ui, ["tailscale"]);
     }
@@ -1266,7 +1372,8 @@ async function waitForTailnet(
   ui: Ui,
   hasKey: boolean,
 ): Promise<{ url: string; keyExpiry: string | null }> {
-  const deadline = Date.now() + opts.timeout * 1000;
+  // A person switching a setting on or approving the server gets time to find the page.
+  const deadline = Date.now() + (ui.interactive ? Math.max(opts.timeout, 900) : opts.timeout) * 1000;
   let said = "";
   for (;;) {
     const status = await inTailscale(["status", "--json"]);
@@ -1276,7 +1383,9 @@ async function waitForTailnet(
     const setting = state?.kind === "problem" ? state.problem : null;
     if (setting && !ui.interactive) throw new SetupError(setting);
     const logged = setting ? null : diagnoseTailscaleLogs(await logsOf("tailscale"), opts.tailscaleTag);
-    if (logged && logged !== "approval") throw new SetupError(logged);
+    // The log keeps what an earlier try said: HTTPS off is a setting the status reads again, and waits for.
+    const later = ui.interactive && logged !== null && logged !== "approval" && logged.check === PROBLEMS.https.check;
+    if (logged && logged !== "approval" && !later) throw new SetupError(logged);
     if (state?.kind === "waiting" && state.reason === "login" && !hasKey) throw new SetupError(PROBLEMS.keyMissing);
     const approval = (state?.kind === "waiting" && state.reason === "approval") || logged === "approval";
     // What a person has to do goes above the spinner, once; the spinner says what it waits for.
@@ -1305,7 +1414,7 @@ async function waitForTailnet(
             ? PROBLEMS.approval
             : {
                 check: "tailscale.timeout",
-                error: `Tailscale didn't join your tailnet within ${opts.timeout} seconds.`,
+                error: "Tailscale didn't join your tailnet in time.",
                 fix: "docker compose logs tailscale shows why. Run the setup again once it's fixed (--timeout waits longer).",
               }),
       );
@@ -1353,8 +1462,41 @@ async function waitForCertificate(opts: Options, ui: Ui, host: string) {
   }
 }
 
+const portTaken = (port: number) =>
+  new Promise<boolean>((resolve) => {
+    const probe = createServer();
+    (probe as unknown as NodeJS.EventEmitter).once("error", (error: NodeJS.ErrnoException) =>
+      resolve(error.code === "EADDRINUSE"),
+    );
+    probe.listen(port, () => probe.close(() => resolve(false)));
+  });
+
+/**
+ * What stops a domain from ever going live, said before the person is sent to make the account through a tunnel to
+ * it: a name that doesn't resolve, and ports 80 and 443 another program holds. Without a person, only said.
+ */
+async function checkDomain(ui: Ui, domain: string) {
+  const problems: Problem[] = [];
+  const addresses = await lookup(domain, { all: true }).catch(() => []);
+  if (addresses.length === 0) problems.push(domainDnsProblem(domain));
+  const ours = await exec("docker", ["compose", "ps", "-q", "caddy"], 20_000);
+  if (!ours.stdout.trim()) {
+    for (const port of [80, 443]) {
+      if (await portTaken(port)) problems.push(portBusy(String(port), process.platform));
+    }
+  }
+  const [first] = problems;
+  if (!first) {
+    ui.ok(`${domain} points at ${addresses.map((a) => a.address).join(", ")}: it has to be this server's public IP`);
+    return;
+  }
+  if (ui.interactive) throw new SetupError(first);
+  for (const problem of problems) ui.warn(`${problem.error} ${problem.fix}`);
+}
+
 async function startDomain(opts: Options, ui: Ui, domain: string, env: Env, choices: Choices): Promise<Result> {
   const url = `https://${domain}`;
+  await checkDomain(ui, domain);
   if (startsPrivately(env.read(), domain)) {
     const port = envValue(env.read(), "HOST_PORT") || "3000";
     const { steps } = privateStart({ domain, port, ssh: sshTarget(process.env) });
@@ -1412,11 +1554,7 @@ async function startDomain(opts: Options, ui: Ui, domain: string, env: Env, choi
     if (Date.now() > deadline) {
       throw new SetupError(
         /ENOTFOUND|EAI_AGAIN/.test(String(failure))
-          ? {
-              check: "domain.dns",
-              error: `${domain} doesn't resolve to an address yet.`,
-              fix: "Add a DNS A record for it pointing at this server's public IP (AAAA for IPv6), wait a few minutes, then run the setup again.",
-            }
+          ? domainDnsProblem(domain)
           : {
               check: "domain.https",
               error: `${url} doesn't answer yet (${String(failure)}).`,
@@ -1696,6 +1834,7 @@ async function finish(
     failed,
     ssh: sshTarget(process.env),
     testflight: testflightOf(envNow),
+    androidApk: androidApkOf(envNow),
     claimed: Boolean(envValue(envNow, "OWNER_CLAIM_SHA256")),
   });
   // Inside the image the app isn't started yet: this is the address it will have.
@@ -1708,6 +1847,9 @@ async function finish(
     ui.qr(end.link);
     ui.note("Open the App link where the DougBot app is installed, or point your phone's camera here.");
   }
-  ui.list("Next", end.steps, "numbered");
+  // The one thing to do now goes last, where the screen stops.
+  const [now, ...later] = end.steps;
+  if (later.length) ui.list("Afterwards", later, "numbered");
+  if (now) ui.list("Do this now", [now], "plain");
   return end.result;
 }

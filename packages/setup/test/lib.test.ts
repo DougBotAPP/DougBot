@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { mobileEn } from "../../../apps/mobile/src/i18n/keys.en";
 import { mobilePtBR } from "../../../apps/mobile/src/i18n/keys.pt-BR";
 import {
+  androidApkOf,
   appLink,
   appOnThisMachine,
   appServiceOf,
@@ -41,6 +42,7 @@ import {
   jevStep,
   lastLine,
   legacyEntries,
+  linkEntries,
   managedEntries,
   memoryEntries,
   networkOf,
@@ -61,6 +63,7 @@ import {
   quoteEnvValue,
   type Requirement,
   RUNNER_NAMES,
+  readTailscaleLogin,
   readTailscaleStatus,
   resolveChoice,
   runnerNamesIn,
@@ -78,6 +81,7 @@ import {
   tailnetHostname,
   tailscaleKeyEntries,
   tailscaleKeyProblem,
+  tailscaleUpArgs,
   telemetryOf,
   testflightOf,
   theEnd,
@@ -1220,6 +1224,7 @@ describe("the end", () => {
       phoneLink: tailnet.link,
       desktopDownload: "https://dougbot.app/download",
       testflight: null,
+      androidApk: null,
       computer: "on",
       telemetry: "on",
       jev: "ok",
@@ -1276,7 +1281,7 @@ describe("the end", () => {
       ssh: SSH,
     });
     expect(steps[0]).toBe(
-      "On a computer or phone signed in to your tailnet, open https://dougbot.tail1234.ts.net and create your account: the first one owns this instance.",
+      "On your computer, install Tailscale (https://tailscale.com/download) and sign in with the same account. Then open https://dougbot.tail1234.ts.net and create your account: the first one owns this instance.",
     );
     expect(steps.join("\n")).toContain('"Disable Key Expiry", or it leaves your tailnet on 2027-04-19');
     const local = nextSteps({
@@ -1452,7 +1457,7 @@ describe("the plan", () => {
     expect(planSteps(base)).toEqual([
       ".env: create it, readable by you only, with DOUGBOT_SECRET and POSTGRES_PASSWORD generated",
       "network: Tailscale, COMPOSE_PROFILES=tailscale, device name dougbot",
-      "Tailscale: show the admin console steps and ask for an auth key",
+      "Tailscale: sign in with a link (or paste an auth key)",
       "email: none for now (set SMTP_URL or MILLIONSEND_API_KEY later)",
       "agents' computer: this machine, each agent a user of its own with a screen (HOST_COMPUTER_TOKEN, also in host-computer-token)",
       "usage statistics: sent to DougBot (TELEMETRY=on)",
@@ -1882,4 +1887,37 @@ test("a domain starts privately only while no owner link guards the first accoun
   expect(startsPrivately("PUBLIC_URL=https://chat.example.com\n", "chat.example.com")).toBe(false);
   // Another name than the one live: privately again, unless an owner link guards it.
   expect(startsPrivately("PUBLIC_URL=https://old.example.com\n", "chat.example.com")).toBe(true);
+});
+
+describe("signing in to Tailscale with a link", () => {
+  const status = (BackendState: string, AuthURL = "") => JSON.stringify({ BackendState, AuthURL });
+
+  test("the link while it waits, and done once the node is in, approval pending or not", () => {
+    expect(readTailscaleLogin("")).toEqual({ kind: "starting" });
+    expect(readTailscaleLogin(status("NoState"))).toEqual({ kind: "starting" });
+    expect(readTailscaleLogin(status("NeedsLogin"))).toEqual({ kind: "login", url: null });
+    const url = "https://login.tailscale.com/a/abc123";
+    expect(readTailscaleLogin(status("NeedsLogin", url))).toEqual({ kind: "login", url });
+    expect(readTailscaleLogin(status("NeedsMachineAuth"))).toEqual({ kind: "in" });
+    expect(readTailscaleLogin(status("Running"))).toEqual({ kind: "in" });
+  });
+
+  test("tailscale up as the entrypoint runs it, and a key (with its tag) left behind", () => {
+    expect(tailscaleUpArgs("dougbot", "--login-server=http://x:8080 ")).toEqual([
+      "up",
+      "--hostname=dougbot",
+      "--accept-dns=false",
+      "--login-server=http://x:8080",
+    ]);
+    expect(linkEntries("TS_AUTHKEY=tskey-client-x\n", "--advertise-tags=tag:dougbot --ssh")).toEqual({
+      TS_AUTHKEY: "",
+      TS_EXTRA_ARGS: "--ssh",
+    });
+    expect(linkEntries("", null)).toEqual({});
+  });
+
+  test("the end offers the Android APK unless the server turned it off", () => {
+    expect(androidApkOf(null)).toEndWith("doug-android.apk");
+    expect(androidApkOf("ANDROID_APK_URL=off\n")).toBeNull();
+  });
 });
