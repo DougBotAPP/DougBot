@@ -2258,6 +2258,8 @@ export const ptBR = {
       confirmLong:
         "Abra o DougBot em Aplicativos. Quando o Mac avisar que ele foi baixado da internet, clique em Abrir.",
       done: "Pronto: das próximas vezes, ele abre direto.",
+      stuckTitle: "Mesmo assim o botão não aparece, ou o Mac diz que o app está danificado?",
+      stuckText: "Cole isto no Terminal e abra o app de novo:",
       oldTitle: "macOS 11 ou 12: versão {{version}}",
       oldText: "A versão mais nova precisa do macOS 13 ou mais recente. Esta é a última que abre no macOS 11 e no 12.",
       oldDownload: "Baixar a {{version}}",
@@ -4514,7 +4516,7 @@ export const ptBR = {
       whatsapp: "WhatsApp",
       calendar: "Agenda",
       portal: "Gestão",
-      mail: "Email",
+      mail: "E-mail",
       channels: "Conversas",
     },
   },

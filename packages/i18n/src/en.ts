@@ -2341,6 +2341,8 @@ export const en = {
       confirmLong:
         "Open DougBot from Applications. When your Mac says it was downloaded from the internet, click Open.",
       done: "Done: from now on it opens straight away.",
+      stuckTitle: "Still no button, or your Mac says the app is damaged?",
+      stuckText: "Paste this in Terminal and open the app again:",
       /** Under the steps: the Mac's last build that opens below macOS 13 (the newest needs 13). */
       oldTitle: "macOS 11 or 12: version {{version}}",
       oldText: "The newest version needs macOS 13 or later. This is the last one that opens on macOS 11 and 12.",

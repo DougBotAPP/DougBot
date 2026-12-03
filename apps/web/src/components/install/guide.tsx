@@ -52,6 +52,10 @@ export function appImageCommand(url: string): string {
   return `chmod +x ./${file} && ./${file}`;
 }
 
+/** What `xattr` clears on a Mac when the button never shows: the mark every browser download carries. */
+// DougBot: the app bundle is named after the product, DougBot.
+export const QUARANTINE_FIX = "xattr -dr com.apple.quarantine /Applications/DougBot.app";
+
 interface Step {
   scene: SceneId;
   /** The step in one line (under the frames). */
@@ -316,6 +320,16 @@ export function InstallSteps({ build, release }: { build: InstallBuild; release:
           </li>
         ))}
       </ol>
+      {system === "mac" && (
+        <div className="ist__stuck ac-iconline">
+          <Icon name="question" />
+          <div>
+            <p className="ist__line">{t("install.mac.stuckTitle")}</p>
+            <p className="ist__sub">{t("install.mac.stuckText")}</p>
+            <CommandBlock command={QUARANTINE_FIX} copied={t("install.copied")} />
+          </div>
+        </div>
+      )}
       {/* A Mac below macOS 13: the last build that opens there (the newest needs 13). */}
       {system === "mac" && release?.legacy && (
         <div className="ist__stuck ac-iconline">

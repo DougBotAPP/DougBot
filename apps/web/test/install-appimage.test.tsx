@@ -73,10 +73,11 @@ describe("the download page on Linux: the AppImage for a distribution that takes
     expect(el.querySelector(".ist__stuck a")?.getAttribute("href")).toBe(`${window.location.origin}${path}`);
   });
 
-  test("the Mac app is notarized: drag, open and confirm, with no Terminal line", () => {
+  test("the Mac: drag, open and confirm; the Terminal line only under the steps, for a Mac that refuses the disk image", () => {
     const el = steps("mac", release());
     expect(el.querySelectorAll(".ist__step")).toHaveLength(2);
-    expect(el.textContent).not.toContain("xattr");
+    expect(el.querySelector(".ist")?.textContent).not.toContain("xattr");
+    expect(el.querySelector(".ist__stuck")?.textContent).toContain("xattr");
     expect(el.textContent).not.toContain("Open Anyway");
   });
 
