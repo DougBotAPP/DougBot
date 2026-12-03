@@ -1545,6 +1545,11 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   align-items: center;
   gap: var(--space-4);
 }
+.cl-foot__credits {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-xs);
+}
 .cl-foot__lang {
   display: none;
 }

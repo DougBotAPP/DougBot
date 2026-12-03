@@ -235,6 +235,11 @@
 [data-theme] .sidebar:is(:hover, :focus-within) .sidebar__brand .sidebar__collapse {
   opacity: 1;
 }
+@media (hover: none) {
+  [data-theme] .sidebar__brand .sidebar__collapse {
+    opacity: 1;
+  }
+}
 .sidebar__search {
   display: flex;
   align-items: center;
@@ -5992,6 +5997,9 @@ html[data-theme] .ac-menu .ac-mo__item,
   opacity: 0.55;
   transform-origin: left center;
   animation: vd-toast-timer linear forwards;
+}
+[data-theme] .ac-toast:is(:hover, :focus-within) .ac-toast__timer {
+  animation-play-state: paused;
 }
 @keyframes vd-toast-timer {
   from {

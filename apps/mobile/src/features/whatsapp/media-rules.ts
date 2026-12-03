@@ -246,12 +246,14 @@ export const DELETE_WINDOW_MS = 2 * 24 * 60 * 60_000;
 /** What a long press offers on a message, in WhatsApp's order. */
 export type MessageAction = "reply" | "copy" | "forward" | "delete";
 
-export function actionsOf(m: WhatsAppMessage, now = Date.now()): MessageAction[] {
+export function actionsOf(m: WhatsAppMessage, now = Date.now(), options?: { allowDelete?: boolean }): MessageAction[] {
   if (m.kind === "deleted") return [];
   const actions: MessageAction[] = ["reply"];
   if (m.body) actions.push("copy");
   if (m.body || m.file) actions.push("forward");
-  if (m.fromMe && now - new Date(m.at).getTime() < DELETE_WINDOW_MS) actions.push("delete");
+  if (options?.allowDelete !== false && m.fromMe && now - new Date(m.at).getTime() < DELETE_WINDOW_MS) {
+    actions.push("delete");
+  }
   return actions;
 }
 

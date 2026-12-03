@@ -1045,6 +1045,7 @@ export const en = {
       },
       foot: {
         line: "Your right hand, with an AI team.",
+        credits: "Includes open source code from:",
       },
     },
     interests: {
@@ -6393,6 +6394,7 @@ export const en = {
       title: "Shortcuts",
       move: "Move between notifications",
       done: "Mark as done",
+      unread: "Mark as read or unread",
       reply: "Reply",
       open: "Open",
     },
@@ -6581,6 +6583,10 @@ export const en = {
     replyTip: "Reply · R",
     done: "Done",
     doneTip: "Done · E",
+    markRead: "Mark as read",
+    markReadTip: "Mark as read · U",
+    markUnread: "Mark as unread",
+    markUnreadTip: "Mark as unread · U",
     restore: "Move back",
     restoreTip: "Move back · E",
     snooze: "Remind me later",

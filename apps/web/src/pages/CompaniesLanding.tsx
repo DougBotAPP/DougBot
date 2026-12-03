@@ -1,3 +1,4 @@
+import { DOCS_SITE, MAUSBOT_SITE } from "@dougbot/i18n/docs";
 import { Avatar, BotFace, Button, type DougBotNome, type DougBotOpcoes, Icon, Logo } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useCallback, useRef } from "react";
@@ -65,7 +66,8 @@ const ORBIT: DougBotNome[] = ["rosa", "sony", "mark", "chess", "kiara", "junin"]
 export type JoinState = "open" | "joined" | "confirmed";
 
 export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinState }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const inPt = i18n.language?.toLowerCase().startsWith("pt");
   const page = useRef<HTMLDivElement>(null);
   useReveal(page);
 
@@ -132,16 +134,26 @@ export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinSt
           <span className="cl-foot__lang">
             <LanguageSelect signedIn={false} align="end" />
           </span>
-          <Link className="ac-link" to="/termos">
+          <Link className="ac-link" to={inPt ? "/termos" : "/terms"}>
             {t("companies.page.terms")}
           </Link>
-          <Link className="ac-link" to="/privacidade">
+          <Link className="ac-link" to={inPt ? "/privacidade" : "/privacy"}>
             {t("companies.page.privacy")}
           </Link>
           <Link className="ac-link cl-foot__signin" to="/login">
             {t("companies.landing.nav.signIn")}
           </Link>
         </span>
+        <p className="cl-foot__credits">
+          {t("companies.landing.foot.credits")}{" "}
+          <a className="ac-link" href={DOCS_SITE} target="_blank" rel="noopener noreferrer">
+            agentes.chat
+          </a>
+          {" · "}
+          <a className="ac-link" href={MAUSBOT_SITE} target="_blank" rel="noopener noreferrer">
+            MausBot
+          </a>
+        </p>
       </footer>
     </div>
   );

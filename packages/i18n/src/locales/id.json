@@ -1040,6 +1040,7 @@
         "confirmedLead": "Tempatmu sudah disimpan. Undangannya datang ke email kamu."
       },
       "foot": {
+        "credits": "Menyertakan kode sumber terbuka dari:",
         "line": "Tangan kananmu, dengan tim AI."
       }
     },
@@ -5659,6 +5660,7 @@
       "title": "Pintasan",
       "move": "Berpindah antar-notifikasi",
       "done": "Tandai selesai",
+      "unread": "Tandai sudah atau belum dibaca",
       "reply": "Balas",
       "open": "Buka"
     },
@@ -5826,6 +5828,10 @@
     "replyTip": "Balas · R",
     "done": "Selesai",
     "doneTip": "Selesai · E",
+    "markRead": "Tandai sudah dibaca",
+    "markReadTip": "Tandai sudah dibaca · U",
+    "markUnread": "Tandai belum dibaca",
+    "markUnreadTip": "Tandai belum dibaca · U",
     "restore": "Kembalikan",
     "restoreTip": "Kembalikan · E",
     "snooze": "Ingatkan nanti",

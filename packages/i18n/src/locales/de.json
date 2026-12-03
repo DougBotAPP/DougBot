@@ -1054,6 +1054,7 @@
         "confirmedLead": "Dein Platz ist reserviert. Die Einladung kommt per E-Mail."
       },
       "foot": {
+        "credits": "Enthält Open-Source-Code von:",
         "line": "Deine rechte Hand, mit einem KI-Team."
       }
     },
@@ -5836,6 +5837,7 @@
       "title": "Tastenkürzel",
       "move": "Zwischen Benachrichtigungen wechseln",
       "done": "Als erledigt markieren",
+      "unread": "Als gelesen oder ungelesen markieren",
       "reply": "Antworten",
       "open": "Öffnen"
     },
@@ -6017,6 +6019,10 @@
     "replyTip": "Antworten · R",
     "done": "Erledigt",
     "doneTip": "Erledigt · E",
+    "markRead": "Als gelesen markieren",
+    "markReadTip": "Als gelesen markieren · U",
+    "markUnread": "Als ungelesen markieren",
+    "markUnreadTip": "Als ungelesen markieren · U",
     "restore": "Zurückverschieben",
     "restoreTip": "Zurückverschieben · E",
     "snooze": "Später erinnern",

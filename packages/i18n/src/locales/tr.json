@@ -1054,6 +1054,7 @@
         "confirmedLead": "Yerin ayrıldı. Davet e-postana gelecek."
       },
       "foot": {
+        "credits": "Açık kaynak kodu içerir:",
         "line": "Sağ kolun, bir yapay zeka ekibiyle."
       }
     },
@@ -5820,6 +5821,7 @@
       "title": "Kısayollar",
       "move": "Bildirimler arasında gezin",
       "done": "Tamamlandı olarak işaretle",
+      "unread": "Okundu veya okunmadı olarak işaretle",
       "reply": "Yanıtla",
       "open": "Aç"
     },
@@ -6000,6 +6002,10 @@
     "replyTip": "Yanıtla · R",
     "done": "Tamam",
     "doneTip": "Tamam · E",
+    "markRead": "Okundu olarak işaretle",
+    "markReadTip": "Okundu olarak işaretle · U",
+    "markUnread": "Okunmadı olarak işaretle",
+    "markUnreadTip": "Okunmadı olarak işaretle · U",
     "restore": "Geri taşı",
     "restoreTip": "Geri taşı · E",
     "snooze": "Daha sonra hatırlat",

@@ -1068,6 +1068,7 @@
         "confirmedLead": "Il tuo posto è salvato. L'invito arriva nella tua email."
       },
       "foot": {
+        "credits": "Include codice open source di:",
         "line": "Il tuo braccio destro, con un team di IA."
       }
     },
@@ -6002,6 +6003,7 @@
       "title": "Scorciatoie",
       "move": "Spostati tra le notifiche",
       "done": "Segna come fatto",
+      "unread": "Segna come letta o non letta",
       "reply": "Rispondi",
       "open": "Apri"
     },
@@ -6197,6 +6199,10 @@
     "replyTip": "Rispondi · R",
     "done": "Fatto",
     "doneTip": "Fatto · E",
+    "markRead": "Segna come letta",
+    "markReadTip": "Segna come letta · U",
+    "markUnread": "Segna come non letta",
+    "markUnreadTip": "Segna come non letta · U",
     "restore": "Ripristina",
     "restoreTip": "Ripristina · E",
     "snooze": "Ricordamelo dopo",

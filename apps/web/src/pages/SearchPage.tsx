@@ -1,16 +1,23 @@
 import type { SearchHit } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { searchHitText } from "@dougbot/client/lib/message-body";
-import { formatSearch, groupByChannel, SEARCH_SORTS } from "@dougbot/client/lib/search-filters";
+import {
+  formatSearch,
+  groupHitsByPlace,
+  markTerms,
+  SEARCH_SORTS,
+  type SearchSort,
+  searchTerms,
+} from "@dougbot/client/lib/search-filters";
 import { Button, DougSearch, EmptyState, List, PageHeader, Select, TabPanel, Tabs } from "@dougbot/ui";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SearchBox } from "@/components/search/SearchBox";
-import { groupHits, hitLink, SEARCH_PAGE, useWorkspaceSearch } from "@/hooks/useWorkspaceSearch";
+import { groupHits, hitLink, type SearchFilter, useWorkspaceSearch } from "@/hooks/useWorkspaceSearch";
 
 /**
  * "Buscar no workspace" (`GET …/search`, ADR 0123): words and filter chips (`from:`, `in:`, `has:`, `mentions:`,
@@ -18,21 +25,66 @@ import { groupHits, hitLink, SEARCH_PAGE, useWorkspaceSearch } from "@/hooks/use
  * Without chips it also finds the team's actions and context items, by kind. `scope`: opened from a channel or DM,
  * which starts as an `in:` chip.
  */
-export function SearchPage({ scope }: { scope?: string }) {
+export function SearchPage({
+  scope,
+  initialQ,
+  initialFilter,
+  initialSort,
+}: {
+  scope?: string;
+  initialQ?: string;
+  initialFilter?: SearchFilter;
+  initialSort?: SearchSort;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const ws = useWorkspaceSearch();
+  const navigate = useNavigate();
+  const ws = useWorkspaceSearch(false, { q: initialQ, filter: initialFilter, sort: initialSort });
   const { chips, setChips, q, filter, setFilter, search, hits, active, filtered, placeOf, dmWith, remember } = ws;
   const { places } = ws;
-  // The channel or DM it was opened from, once its name is known; only once, so removing the chip sticks
-  // when the channel list refetches.
-  const scoped = useRef(false);
+  const terms = searchTerms(q);
+  // The channel or DM it was opened from, once its name is known; only once per scope value, so removing the chip
+  // sticks when the channel list refetches.
+  const scopedFor = useRef<string | undefined>(undefined);
   useEffect(() => {
-    const place = scope && !scoped.current ? places.find((p) => p.id === scope) : undefined;
+    if (!scope || scopedFor.current === scope) return;
+    const place = places.find((p) => p.id === scope);
     if (!place) return;
-    scoped.current = true;
+    scopedFor.current = scope;
     setChips((cs) => (cs.some((c) => c.op === "in") ? cs : [{ op: "in", place }, ...cs]));
   }, [scope, places, setChips]);
+
+  // Sync external URL query changes (e.g. picking a search from ⌘K while already on /search).
+  const lastInitialQ = useRef(initialQ);
+  useEffect(() => {
+    if (initialQ === lastInitialQ.current) return;
+    lastInitialQ.current = initialQ;
+    if (initialQ !== undefined && initialQ !== ws.input) ws.setInput(initialQ);
+  }, [initialQ, ws]);
+
+  // Keep q, kind, and explicit sort synced to URL search params.
+  useEffect(() => {
+    const nextIn = chips.find((c) => c.op === "in")?.place.id ?? scope;
+    const removedInitialIn = Boolean(
+      scope && scopedFor.current === scope && !chips.some((c) => c.op === "in" && c.place.id === scope),
+    );
+    const urlIn = removedInitialIn ? undefined : nextIn;
+    const urlQ = q.trim() || undefined;
+    const urlKind = !filtered && filter !== "all" ? filter : undefined;
+    const urlSort = ws.rawSort ?? undefined;
+    if (urlIn === scope && urlQ === initialQ && urlKind === initialFilter && urlSort === initialSort) return;
+    void navigate({
+      to: "/org/$orgId/search",
+      params: { orgId: org.id },
+      search: {
+        ...(urlIn ? { in: urlIn } : {}),
+        ...(urlQ ? { q: urlQ } : {}),
+        ...(urlKind ? { kind: urlKind } : {}),
+        ...(urlSort ? { sort: urlSort } : {}),
+      },
+      replace: true,
+    });
+  }, [chips, scope, q, filtered, filter, ws.rawSort, initialQ, initialFilter, initialSort, navigate, org.id]);
 
   const results = (
     <>
@@ -57,8 +109,8 @@ export function SearchPage({ scope }: { scope?: string }) {
       {active && hits.length > 0 && (
         <div className="search-results__bar">
           <p className="small muted" style={{ margin: 0 }} role="status">
-            {hits.length >= SEARCH_PAGE
-              ? t("searchPage.countMore", { count: SEARCH_PAGE })
+            {hits.length >= ws.limit
+              ? t("searchPage.countMore", { count: ws.limit })
               : t("searchPage.count", { count: hits.length })}
           </p>
           {filtered && (
@@ -77,27 +129,32 @@ export function SearchPage({ scope }: { scope?: string }) {
       )}
       {groupHits(hits).map(([kind, list]) =>
         kind === "message" ? (
-          groupByChannel(list).map(([channelId, inChannel]) => {
-            const place = placeOf(channelId);
+          groupHitsByPlace(list).map((group) => {
+            const place = placeOf(group.channelId);
             // A group by its shown name ("Café Aurora"), as written: never its address in capitals.
-            const heading = place
+            const placeHeading = place
               ? place.dm
                 ? t("searchPage.dm", { name: place.name })
                 : (place.label ?? `#${place.name}`)
               : "";
+            const heading =
+              group.thread && placeHeading
+                ? `${placeHeading} › ${group.thread.title || t("searchPage.panel.threadIn", { channel: place?.label ?? place?.name ?? "" })}`
+                : placeHeading;
             return (
-              <section key={`message-${channelId}`} className="section section--tight" aria-label={heading}>
+              <section key={`message-${group.key}`} className="section section--tight" aria-label={heading}>
                 <h2 className="ac-eyebrow" style={{ margin: 0, textTransform: "none", letterSpacing: "normal" }}>
                   {heading}
                 </h2>
                 <List>
-                  {inChannel.map((h) => (
+                  {group.hits.map((h) => (
                     <HitRow
                       key={h.sourceId}
                       orgId={org.id}
                       hit={h}
-                      channelId={place ? channelId : undefined}
-                      dm={dmWith(channelId)}
+                      terms={terms}
+                      channelId={place ? group.channelId : undefined}
+                      dm={dmWith(group.channelId)}
                       onOpen={remember}
                     />
                   ))}
@@ -122,6 +179,7 @@ export function SearchPage({ scope }: { scope?: string }) {
                     key={`${h.kind}-${h.sourceId}`}
                     orgId={org.id}
                     hit={h}
+                    terms={terms}
                     channelId={c?.id}
                     dm={dmWith(c?.id)}
                     channel={c?.name}
@@ -145,6 +203,7 @@ export function SearchPage({ scope }: { scope?: string }) {
         text={ws.input}
         onTextChange={ws.setInput}
         onSubmit={remember}
+        onClear={ws.clear}
         directory={ws.directory}
         words={ws.words}
         recent={ws.recent}
@@ -152,7 +211,12 @@ export function SearchPage({ scope }: { scope?: string }) {
         onClearRecent={() => ws.saveRecent([])}
       />
       {filtered ? (
-        results
+        <>
+          <p className="small muted" style={{ margin: 0 }}>
+            {t("searchPage.kinds.message")} · {t("searchPage.hint")}
+          </p>
+          {results}
+        </>
       ) : (
         <Tabs
           value={filter}
@@ -179,6 +243,7 @@ export function SearchPage({ scope }: { scope?: string }) {
 function HitRow({
   orgId,
   hit,
+  terms,
   channelId,
   dm,
   channel,
@@ -186,6 +251,7 @@ function HitRow({
 }: {
   orgId: string;
   hit: SearchHit;
+  terms: readonly string[];
   channelId?: string;
   /** Who the DM is with, when the hit's place is a DM. */
   dm?: { type: "person" | "agent"; id: string };
@@ -194,6 +260,16 @@ function HitRow({
   onOpen: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const marked = markTerms(searchHitText(t, hit), terms).map((s, i) =>
+    s.mark ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: segments of one fixed text
+      <mark key={i} className="search-hit__mark">
+        {s.text}
+      </mark>
+    ) : (
+      s.text
+    ),
+  );
   // An action's title is the tool's id: people see who did it instead.
   const meta = [
     hit.kind === "message" || hit.kind === "action" ? (hit.author?.name ?? null) : hit.title,
@@ -211,13 +287,13 @@ function HitRow({
           <ActorAvatar actor={hit.author} name={hit.author.name} size="sm" />
         </span>
         <span className="ac-mediarow__head small muted">{meta}</span>
-        <span className="ac-mediarow__body">{searchHitText(t, hit)}</span>
+        <span className="ac-mediarow__body">{marked}</span>
       </span>
     ) : (
       <span className="search-hit">
         <span className="list-col">
           <span className="small muted">{meta}</span>
-          <span>{searchHitText(t, hit)}</span>
+          <span>{marked}</span>
         </span>
       </span>
     );

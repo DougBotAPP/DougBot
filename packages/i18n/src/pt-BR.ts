@@ -1036,6 +1036,7 @@ export const ptBR = {
       },
       foot: {
         line: "Seu braço direito, com um time de IA.",
+        credits: "Inclui código aberto de:",
       },
     },
     interests: {
@@ -6233,6 +6234,7 @@ export const ptBR = {
       title: "Atalhos",
       move: "Mover entre as notificações",
       done: "Marcar como feita",
+      unread: "Marcar como lida ou não lida",
       reply: "Responder",
       open: "Abrir",
     },
@@ -6421,6 +6423,10 @@ export const ptBR = {
     replyTip: "Responder · R",
     done: "Feito",
     doneTip: "Feito · E",
+    markRead: "Marcar como lida",
+    markReadTip: "Marcar como lida · U",
+    markUnread: "Marcar como não lida",
+    markUnreadTip: "Marcar como não lida · U",
     restore: "Mover de volta",
     restoreTip: "Mover de volta · E",
     snooze: "Lembrar depois",

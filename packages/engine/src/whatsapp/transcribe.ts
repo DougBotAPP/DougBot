@@ -1,6 +1,16 @@
 import { firstWords, type SpeechEngine, whatsappFileMessage } from "@dougbot/adapters";
 import { and, desc, eq, gt, schema } from "@dougbot/db";
-import { accountToken, type WhatsAppAccountRow, type WhatsAppDeps, whatsappGateway } from "./accounts";
+import { ConflictError, NotFoundError, ValidationError } from "../errors";
+import {
+  accountToken,
+  gatewayForAccount,
+  gatewayOrNull,
+  publishWhatsAppChanged,
+  requireWhatsAppUse,
+  type WhatsAppAccountRow,
+  type WhatsAppDeps,
+} from "./accounts";
+import { notByRule } from "./auto-reply";
 
 /**
  * Voice messages heard before the number's agent reads a conversation (docs/adr/doug-0004-whatsapp-bridge.md, addendum
@@ -17,6 +27,31 @@ const HEAR_AT_MOST = 5;
 /** An engine works alone this long before the next starts beside it. */
 const ALONE_MS = 8000;
 
+/** One recording put into words by whichever engine answers first; empty: none heard anything. */
+async function wordsOf(
+  engines: SpeechEngine[],
+  orgId: string,
+  file: { bytes: Uint8Array; mimeType: string },
+  media: { mimeType: string; seconds: number | null } | null,
+  terms: string[],
+) {
+  const seconds = media?.seconds ?? null;
+  const words = await firstWords(
+    engines,
+    {
+      audio: file.bytes,
+      contentType: media?.mimeType || file.mimeType,
+      // Detected from the audio by the engines that would take this as an order.
+      language: null,
+      terms,
+      orgId,
+      ...(seconds !== null ? { durationMs: seconds * 1000 } : {}),
+    },
+    ALONE_MS,
+  );
+  return words?.text.replace(/\s+/g, " ").trim() ?? "";
+}
+
 export interface WhatsAppHearDeps extends WhatsAppDeps {
   /** The server's speech engines, in order; absent or empty: recordings stay "[audio]". */
   speech?: () => SpeechEngine[];
@@ -30,17 +65,18 @@ export async function hearWhatsAppAudio(
   terms: string[] = [],
 ): Promise<number> {
   const engines = deps.speech?.() ?? [];
-  if (engines.length === 0 || !deps.gateway || account.status !== "connected") return 0;
+  const gateway = gatewayOrNull(deps, account);
+  if (engines.length === 0 || !gateway || account.status !== "connected") return 0;
   try {
     const messages = schema.whatsappMessages;
     const [lastOut] = await deps.db
       .select({ at: messages.at })
       .from(messages)
-      .where(and(eq(messages.chatId, chat.id), eq(messages.fromMe, true)))
+      .where(and(eq(messages.chatId, chat.id), eq(messages.fromMe, true), notByRule))
       .orderBy(desc(messages.at))
       .limit(1);
     const rows = await deps.db
-      .select({ id: messages.id, raw: messages.raw, media: messages.media })
+      .select({ id: messages.id, at: messages.at, raw: messages.raw, media: messages.media })
       .from(messages)
       .where(
         and(
@@ -54,37 +90,26 @@ export async function hearWhatsAppAudio(
       .orderBy(desc(messages.at))
       .limit(HEAR_AT_MOST);
     if (rows.length === 0) return 0;
-    const gateway = whatsappGateway(deps);
     const token = await accountToken(deps, account);
     let heard = 0;
     for (const row of rows.reverse()) {
       const message = whatsappFileMessage(row.raw);
       const seconds = row.media?.seconds ?? null;
       if (!message || (seconds !== null && seconds > WHATSAPP_HEAR_MAX_SECONDS)) continue;
-      const words = await gateway
+      const text = await gateway
         .downloadMedia(token, { message })
-        .then((file) =>
-          firstWords(
-            engines,
-            {
-              audio: file.bytes,
-              contentType: row.media?.mimeType || file.mimeType,
-              // Detected from the audio by the engines that would take this as an order.
-              language: null,
-              terms,
-              orgId: account.orgId,
-              ...(seconds !== null ? { durationMs: seconds * 1000 } : {}),
-            },
-            ALONE_MS,
-          ),
-        )
-        .catch(() => null);
-      const text = words?.text.replace(/\s+/g, " ").trim();
+        .then((file) => wordsOf(engines, account.orgId, file, row.media, terms))
+        .catch(() => "");
       if (!text) continue;
+      const body = text.slice(0, 20_000);
       await deps.db
         .update(messages)
-        .set({ body: text.slice(0, 20_000) })
+        .set({ body })
         .where(and(eq(messages.id, row.id), eq(messages.body, "")));
+      await deps.db
+        .update(schema.whatsappChats)
+        .set({ lastText: body.slice(0, 200) })
+        .where(and(eq(schema.whatsappChats.id, chat.id), eq(schema.whatsappChats.lastAt, row.at)));
       heard++;
     }
     return heard;
@@ -92,4 +117,45 @@ export async function hearWhatsAppAudio(
     // Hearing is a help: a gateway or a database that fails leaves the recordings as they were.
     return 0;
   }
+}
+
+/**
+ * One voice message put into words because a person asked, either way it went: kept as its body, so it is heard once.
+ * Refused where this server hears nothing (`whatsapp.voice_off`) or nothing could be heard (`whatsapp.unheard`).
+ */
+export async function transcribeWhatsAppMessage(
+  deps: WhatsAppHearDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  messageId: string,
+): Promise<{ text: string }> {
+  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  const messages = schema.whatsappMessages;
+  const [row] = await deps.db
+    .select()
+    .from(messages)
+    .where(and(eq(messages.accountId, accountId), eq(messages.id, messageId)));
+  if (!row) throw new NotFoundError("Message not found");
+  if (row.kind !== "audio") throw new ValidationError("Only a voice message can be put into words");
+  if (row.body.trim()) return { text: row.body };
+  const message = whatsappFileMessage(row.raw);
+  if (!message) throw new ValidationError("This message has no recording to hear");
+  if ((row.media?.seconds ?? 0) > WHATSAPP_HEAR_MAX_SECONDS) {
+    throw new ValidationError("The recording is too long", "whatsapp.recording_long");
+  }
+  const engines = deps.speech?.() ?? [];
+  if (engines.length === 0) throw new ConflictError("This server doesn't hear recordings", "whatsapp.voice_off");
+  if (account.status !== "connected") throw new ValidationError("This number isn't connected");
+  const file = await gatewayForAccount(deps, account).downloadMedia(await accountToken(deps, account), { message });
+  const heard = await wordsOf(engines, orgId, file, row.media, []).catch(() => "");
+  if (!heard) throw new ValidationError("Nothing could be heard in the recording", "whatsapp.unheard");
+  const text = heard.slice(0, 20_000);
+  await deps.db.update(messages).set({ body: text }).where(eq(messages.id, row.id));
+  await deps.db
+    .update(schema.whatsappChats)
+    .set({ lastText: text.slice(0, 200) })
+    .where(and(eq(schema.whatsappChats.id, row.chatId), eq(schema.whatsappChats.lastAt, row.at)));
+  await publishWhatsAppChanged(deps, account, { chatId: row.chatId });
+  return { text };
 }

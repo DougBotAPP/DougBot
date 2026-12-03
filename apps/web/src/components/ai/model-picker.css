@@ -127,8 +127,7 @@
   align-items: baseline;
   gap: 0 var(--space-2);
 }
-.mp__plan,
-.mp__account {
+.mp__plan {
   color: var(--muted);
   font-size: var(--text-sm);
 }
@@ -139,13 +138,6 @@
 }
 .mp__account {
   max-width: 100%;
-  padding: 0 var(--space-4) 0 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: var(--text-sm);
-  color: var(--ink2);
-  cursor: pointer;
 }
 .mp__usage {
   color: var(--muted);

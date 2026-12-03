@@ -1,9 +1,12 @@
 import {
   type Agent,
-  ApiError,
   useAllAgents,
+  useApi,
+  useConnectMetaWhatsApp,
   useConnectWhatsApp,
   useCreateAgent,
+  useDraftWhatsAppInstructions,
+  useKanbanBoards,
   useModels,
   useReconnectWhatsApp,
   useRemoveWhatsApp,
@@ -18,7 +21,6 @@ import {
   whatsappVoicePreviewUrl,
 } from "@dougbot/client";
 import { agentThinks } from "@dougbot/client/lib/brain";
-import { errorText } from "@dougbot/client/lib/errors";
 import { freeHandle, handleForName } from "@dougbot/client/lib/new-agent";
 import {
   AccessDialog,
@@ -28,42 +30,43 @@ import {
   Dialog,
   DialogBody,
   DialogFooter,
+  Diff,
+  diffLines,
   Field,
   FormStack,
+  Icon,
   Input,
+  Segmented,
   Select,
   SettingRow,
   Spinner,
   Switch,
   Textarea,
 } from "@dougbot/ui";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type BrainTarget, ModelPickerButton } from "@/components/ai/ModelPicker";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
+import { AutoReplyDialog } from "./AutoReplyDialog";
+import { useExtraWords } from "./extra-words";
+import { useWhatsAppError } from "./whatsapp-errors";
 import { useWords, type WhatsAppWords } from "./words";
+import "./whatsapp-dialogs.css";
+
+export { useWhatsAppError };
 
 /** As the server takes them (`WHATSAPP_INSTRUCTIONS_MAX`), and the largest file read into them. */
 const INSTRUCTIONS_MAX = 20_000;
 const INSTRUCTIONS_FILE_MAX = 200_000;
-
-/** What to say of a failed call: our own words when the gateway is what refused, the app's for anything else. */
-export function useWhatsAppError() {
-  const { t } = useTranslation();
-  const w = useWords();
-  return (error: unknown) =>
-    !(error instanceof ApiError)
-      ? errorText(t, error)
-      : error.code === "whatsapp.unavailable"
-        ? w.errors.unavailable
-        : error.code === "whatsapp.new_chats_limit"
-          ? w.errors.newChatsLimit
-          : error.code === "whatsapp.no_doug"
-            ? w.errors.noDoug
-            : errorText(t, error);
-}
+/** A typed direction's and a recording's most, as the server takes them (`packages/engine/src/whatsapp/instructions.ts`). */
+const DIRECTION_MAX = 4000;
+const DIRECTION_SECONDS_MAX = 5 * 60;
+/** Under this a recording has no words in it. */
+const DIRECTION_MS_MIN = 700;
+/** A Pix key's, a name's and a city's most, as the server takes them. */
+const PIX_FIELD_MAX = 100;
 
 /** The number's QR code and the three steps on the phone, or what stands in for the code while there is none. */
 function QrPanel({ account, w }: { account: WhatsAppAccount; w: WhatsAppWords }) {
@@ -116,8 +119,13 @@ function QrPanel({ account, w }: { account: WhatsAppAccount; w: WhatsAppWords })
  */
 export function ConnectDialog({ accountId, onClose }: { accountId?: string; onClose: (connectedId?: string) => void }) {
   const w = useWords();
+  const extra = useExtraWords().metaConnect;
   const { org } = useOrg();
+  const api = useApi();
   const [madeId, setMadeId] = useState(accountId);
+  const [mode, setMode] = useState<"qr" | "meta">("qr");
+  /** A Meta number just connected: what Meta's console asks for, told by the server only this once. */
+  const [hook, setHook] = useState<{ accountId: string; webhookPath: string; verifyToken: string } | null>(null);
   const [label, setLabel] = useState("");
   const connect = useConnectWhatsApp(org.id);
   const say = useWhatsAppError();
@@ -129,6 +137,46 @@ export function ConnectDialog({ accountId, onClose }: { accountId?: string; onCl
     connect.mutate(label, { onSuccess: (made) => setMadeId(made.id) });
   };
   const close = () => onClose(account?.status === "connected" ? account.id : madeId);
+  // An older server connects by QR code alone.
+  const modes = api.whatsapp?.connectMeta ? (
+    <Segmented
+      block
+      label={extra.mode}
+      value={mode}
+      onValueChange={setMode}
+      options={[
+        { value: "qr", label: extra.qr },
+        { value: "meta", label: extra.meta },
+      ]}
+    />
+  ) : null;
+  if (hook) {
+    const done = () => onClose(hook.accountId);
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => !open && done()}
+        title={extra.doneTitle}
+        closeLabel={w.connectDialog.close}
+        width={440}
+        // Shown only now: a press outside must not lose it.
+        unsaved
+      >
+        <DialogBody>
+          <FormStack>
+            <p className="wa-meta__text">{extra.doneText}</p>
+            <CopyField label={extra.webhook} value={`${window.location.origin}${hook.webhookPath}`} />
+            <CopyField label={extra.verifyTokenShort} value={hook.verifyToken} />
+          </FormStack>
+        </DialogBody>
+        <DialogFooter note={extra.once}>
+          <Button variant="primary" onClick={done}>
+            {extra.done}
+          </Button>
+        </DialogFooter>
+      </Dialog>
+    );
+  }
   return (
     <Dialog
       open
@@ -146,10 +194,13 @@ export function ConnectDialog({ accountId, onClose }: { accountId?: string; onCl
             </Button>
           </DialogFooter>
         </>
+      ) : mode === "meta" ? (
+        <MetaForm modes={modes} label={label} onLabel={setLabel} onCancel={() => onClose()} onConnected={setHook} />
       ) : (
         <form onSubmit={submit}>
           <DialogBody>
             <FormStack>
+              {modes}
               <Field
                 label={w.connectDialog.name}
                 example={w.connectDialog.nameExample}
@@ -173,6 +224,134 @@ export function ConnectDialog({ accountId, onClose }: { accountId?: string; onCl
   );
 }
 
+/** A value to paste somewhere else, with its copy button. */
+function CopyField({ label, value }: { label: string; value: string }) {
+  const extra = useExtraWords().metaConnect;
+  const toast = useToast();
+  const copy = async () => {
+    try {
+      // Absent on plain HTTP: these are shown only once, so a copy that didn't happen is said.
+      if (!navigator.clipboard) throw new Error("no clipboard");
+      await navigator.clipboard.writeText(value);
+      toast.show(extra.copied);
+    } catch {
+      toast.show(extra.copyFailed, "error");
+    }
+  };
+  return (
+    <Field label={label}>
+      <div className="wa-meta__copy">
+        <Input readOnly value={value} aria-label={label} onFocus={(e) => e.currentTarget.select()} />
+        <Button icon="copy" aria-label={`${extra.copy}: ${label}`} onClick={() => void copy()}>
+          {extra.copy}
+        </Button>
+      </div>
+    </Field>
+  );
+}
+
+/** A number of Meta's Cloud API: what Meta's console gives, no QR code. */
+function MetaForm({
+  modes,
+  label,
+  onLabel,
+  onCancel,
+  onConnected,
+}: {
+  modes: ReactNode;
+  label: string;
+  onLabel: (label: string) => void;
+  onCancel: () => void;
+  onConnected: (made: { accountId: string; webhookPath: string; verifyToken: string }) => void;
+}) {
+  const w = useWords();
+  const extra = useExtraWords().metaConnect;
+  const { org } = useOrg();
+  const say = useWhatsAppError();
+  const connect = useConnectMetaWhatsApp(org.id);
+  const [phoneNumberId, setPhoneNumberId] = useState("");
+  const [accessToken, setAccessToken] = useState("");
+  const [verifyToken, setVerifyToken] = useState("");
+  const [appSecret, setAppSecret] = useState("");
+  const ready = Boolean(label.trim()) && /^\d{5,32}$/.test(phoneNumberId.trim()) && Boolean(accessToken.trim());
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!ready || connect.isPending) return;
+    connect.mutate(
+      {
+        label: label.trim(),
+        phoneNumberId: phoneNumberId.trim(),
+        accessToken: accessToken.trim(),
+        ...(verifyToken.trim() ? { verifyToken: verifyToken.trim() } : {}),
+        ...(appSecret.trim() ? { appSecret: appSecret.trim() } : {}),
+      },
+      {
+        onSuccess: (made) =>
+          onConnected({ accountId: made.account.id, webhookPath: made.webhookPath, verifyToken: made.verifyToken }),
+      },
+    );
+  };
+  return (
+    <form onSubmit={submit}>
+      <DialogBody>
+        <FormStack>
+          {modes}
+          <Field label={w.connectDialog.name} example={w.connectDialog.nameExample}>
+            <Input value={label} onChange={(e) => onLabel(e.target.value)} maxLength={40} />
+          </Field>
+          <Field label={extra.phoneNumberId} example={extra.phoneNumberIdExample}>
+            <Input
+              value={phoneNumberId}
+              onChange={(e) => setPhoneNumberId(e.target.value)}
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={32}
+            />
+          </Field>
+          <Field label={extra.accessToken}>
+            <Input
+              type="password"
+              value={accessToken}
+              onChange={(e) => setAccessToken(e.target.value)}
+              autoComplete="off"
+              maxLength={2000}
+            />
+          </Field>
+          <Field label={extra.verifyToken} hint={{ name: extra.verifyToken, text: extra.verifyTokenHint }}>
+            <Input
+              value={verifyToken}
+              onChange={(e) => setVerifyToken(e.target.value)}
+              autoComplete="off"
+              maxLength={2000}
+            />
+          </Field>
+          <Field
+            label={extra.appSecret}
+            hint={{ name: extra.appSecret, text: extra.appSecretHint }}
+            error={connect.isError ? say(connect.error) : undefined}
+          >
+            <Input
+              type="password"
+              value={appSecret}
+              onChange={(e) => setAppSecret(e.target.value)}
+              autoComplete="off"
+              maxLength={2000}
+            />
+          </Field>
+        </FormStack>
+      </DialogBody>
+      <DialogFooter>
+        <Button type="button" variant="default" onClick={onCancel}>
+          {w.connectDialog.cancel}
+        </Button>
+        <Button type="submit" variant="primary" loading={connect.isPending} disabled={!ready}>
+          {extra.connect}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
 /** The waits and quiet times offered; one set some other way (the API) shows beside them. */
 const WAITS = [3, 8, 15, 30, 60, 120];
 const QUIETS = [15, 60, 240, 1440];
@@ -182,6 +361,7 @@ const withOwn = (list: number[], own: number) => (list.includes(own) ? list : [.
 /** A number's name, its people, the agent in charge, and removing it. */
 export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; onClose: () => void }) {
   const w = useWords();
+  const extra = useExtraWords();
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
@@ -199,6 +379,20 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
   const createAgent = useCreateAgent(org.id);
   const [newName, setNewName] = useState("");
   const [instructions, setInstructions] = useState(account.instructions ?? "");
+  const [drafting, setDrafting] = useState(false);
+  const [pixKey, setPixKey] = useState(account.pixConfig?.key ?? "");
+  const [pixMerchant, setPixMerchant] = useState(account.pixConfig?.merchantName ?? "");
+  const [pixCity, setPixCity] = useState(account.pixConfig?.city ?? "");
+  const [boardId, setBoardId] = useState(account.kanbanBoardId ?? "none");
+  const boards = useKanbanBoards(org.id);
+  const boardOptions = [
+    { value: "none", label: extra.pixAndKanban.boardNone },
+    ...(boards.data ?? []).map((board) => ({ value: board.id, label: board.name })),
+  ];
+  // The saved one still shows before the boards load, or once it is gone.
+  if (!boardOptions.some((option) => option.value === boardId)) {
+    boardOptions.push({ value: boardId, label: extra.pixAndKanban.boardGone });
+  }
   const [dropping, setDropping] = useState(false);
   const filePicker = useRef<HTMLInputElement>(null);
   /** A text file's words become the instructions: a .md written elsewhere, dropped here or picked. */
@@ -211,7 +405,7 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
     }
     setInstructions((await file.text()).slice(0, INSTRUCTIONS_MAX));
   };
-  const [step, setStep] = useState<"form" | "people" | "remove" | "newAgent">("form");
+  const [step, setStep] = useState<"form" | "people" | "remove" | "newAgent" | "autoReply">("form");
   const chosen = (agents.data ?? []).find((a) => a.id === agentId);
   /** An agent made here, for this number: named by the person, with a handle nobody has. */
   const makeAgent = () => {
@@ -237,6 +431,13 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
   };
   const names = people.map((id) => dir.memberById.get(id)?.name).filter((name): name is string => Boolean(name));
 
+  // Only what changed goes: a number whose Pix or board nobody touched keeps them as they are.
+  const pixChanged =
+    pixKey.trim() !== (account.pixConfig?.key ?? "") ||
+    (Boolean(pixKey.trim()) &&
+      (pixMerchant.trim() !== (account.pixConfig?.merchantName ?? "") ||
+        pixCity.trim() !== (account.pixConfig?.city ?? "")));
+  const board = boardId === "none" ? null : boardId;
   const save = () =>
     update.mutate(
       {
@@ -247,6 +448,14 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
         agentOn: agentId !== "none" && agentOn,
         agentStyle: style,
         instructions,
+        ...(pixChanged
+          ? {
+              pixConfig: pixKey.trim()
+                ? { key: pixKey.trim(), merchantName: pixMerchant.trim(), city: pixCity.trim() }
+                : null,
+            }
+          : {}),
+        ...(board !== (account.kanbanBoardId ?? null) ? { kanbanBoardId: board } : {}),
       },
       {
         onSuccess: () => {
@@ -256,6 +465,9 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
         onError: (e) => toast.show(say(e), "error"),
       },
     );
+
+  // What is written in the form stays while its automatic replies are looked at.
+  if (step === "autoReply") return <AutoReplyDialog account={account} onClose={() => setStep("form")} />;
 
   if (step === "people") {
     const subjects: AccessSubject[] = dir.members.map((m) => ({
@@ -488,6 +700,7 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
               className="wa-instructions"
               data-dropping={dropping}
               value={instructions}
+              disabled={drafting}
               onChange={(e) => setInstructions(e.target.value)}
               onDragOver={(e) => {
                 e.preventDefault();
@@ -497,6 +710,7 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
               onDrop={(e) => {
                 e.preventDefault();
                 setDropping(false);
+                if (drafting) return;
                 void readFile(e.dataTransfer.files[0]);
               }}
               placeholder={w.settings.instructionsPlaceholder}
@@ -514,6 +728,62 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
               e.target.value = "";
             }}
           />
+          {agentId !== "none" && agentId === account.agentId && (
+            <Direction
+              accountId={account.id}
+              current={instructions}
+              onDraft={(next) => setInstructions(next.slice(0, INSTRUCTIONS_MAX))}
+              onBusy={setDrafting}
+            />
+          )}
+          {account.manage && account.autoReply !== undefined && (
+            <SettingRow
+              title={extra.autoReply.title}
+              hint={{ name: extra.autoReply.title, text: extra.autoReply.openHint }}
+            >
+              <Button
+                size="sm"
+                disabled={drafting}
+                aria-label={extra.autoReply.open}
+                onClick={() => setStep("autoReply")}
+              >
+                {extra.autoReply.openButton}
+              </Button>
+            </SettingRow>
+          )}
+          {/* A server that keeps neither says nothing of them: what couldn't be saved isn't asked. */}
+          {account.pixConfig !== undefined && (
+            <Field
+              label={extra.pixAndKanban.pixKey}
+              hint={{ name: extra.pixAndKanban.pixKey, text: extra.pixAndKanban.pixKeyHint }}
+              example={extra.pixAndKanban.pixKeyExample}
+            >
+              <Input
+                value={pixKey}
+                onChange={(e) => setPixKey(e.target.value)}
+                maxLength={PIX_FIELD_MAX}
+                autoComplete="off"
+              />
+            </Field>
+          )}
+          {pixKey.trim() && (
+            <div className="wa-auto__grid">
+              <Field label={extra.pixAndKanban.merchantName}>
+                <Input value={pixMerchant} onChange={(e) => setPixMerchant(e.target.value)} maxLength={25} />
+              </Field>
+              <Field label={extra.pixAndKanban.city}>
+                <Input value={pixCity} onChange={(e) => setPixCity(e.target.value)} maxLength={15} />
+              </Field>
+            </div>
+          )}
+          {account.kanbanBoardId !== undefined && (
+            <Field
+              label={extra.pixAndKanban.board}
+              hint={{ name: extra.pixAndKanban.board, text: extra.pixAndKanban.boardHint }}
+            >
+              <Select value={boardId} onValueChange={setBoardId} options={boardOptions} />
+            </Field>
+          )}
         </FormStack>
       </DialogBody>
       <DialogFooter
@@ -526,11 +796,233 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
         <Button variant="default" onClick={onClose}>
           {w.connectDialog.cancel}
         </Button>
-        <Button variant="primary" loading={update.isPending} disabled={!label.trim()} onClick={save}>
+        <Button variant="primary" loading={update.isPending} disabled={!label.trim() || drafting} onClick={save}>
           {w.settings.save}
         </Button>
       </DialogFooter>
     </Dialog>
+  );
+}
+
+/** A take of the microphone for one direction, at most `DIRECTION_SECONDS_MAX` long. */
+function useDirectionTake(onTake: (take: { file: Blob; fileName: string; seconds: number }) => void) {
+  const w = useExtraWords().direction;
+  const toast = useToast();
+  const [state, setState] = useState<"idle" | "starting" | "recording">("idle");
+  const [seconds, setSeconds] = useState(0);
+  const live = useRef<{ recorder: MediaRecorder; stream: MediaStream; at: number } | null>(null);
+  const gone = useRef(false);
+  const latest = useRef(onTake);
+  latest.current = onTake;
+  const release = (keep: boolean) => {
+    const now = live.current;
+    if (!now) return;
+    live.current = null;
+    const ms = Date.now() - now.at;
+    const chunks: Blob[] = [];
+    now.recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data);
+    };
+    now.recorder.onstop = () => {
+      for (const track of now.stream.getTracks()) track.stop();
+      if (!keep || gone.current) return;
+      const type = (now.recorder.mimeType || "audio/webm").split(";")[0] ?? "audio/webm";
+      const file = new Blob(chunks, { type });
+      if (ms < DIRECTION_MS_MIN || file.size === 0) {
+        toast.show(w.tooShort, "error");
+        return;
+      }
+      latest.current({
+        file,
+        fileName: type.includes("mp4") ? "direcao.m4a" : type.includes("ogg") ? "direcao.ogg" : "direcao.webm",
+        seconds: Math.min(DIRECTION_SECONDS_MAX, ms / 1000),
+      });
+    };
+    if (now.recorder.state === "inactive") for (const track of now.stream.getTracks()) track.stop();
+    else now.recorder.stop();
+    if (!gone.current) setState("idle");
+  };
+  const ending = useRef(release);
+  ending.current = release;
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      ending.current(false);
+    };
+  }, []);
+  useEffect(() => {
+    if (state !== "recording") return;
+    const timer = setInterval(() => {
+      const past = Math.floor((Date.now() - (live.current?.at ?? Date.now())) / 1000);
+      setSeconds(past);
+      if (past >= DIRECTION_SECONDS_MAX) ending.current(true);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [state]);
+  const start = async () => {
+    if (state !== "idle") return;
+    // Absent on plain HTTP and in older browsers.
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      toast.show(w.micUnsupported, "error");
+      return;
+    }
+    setState("starting");
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // The dialog closed while the browser was asking.
+      if (gone.current) throw new Error("gone");
+      const type = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find((one) =>
+        MediaRecorder.isTypeSupported(one),
+      );
+      const recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      recorder.start();
+      live.current = { recorder, stream, at: Date.now() };
+      setSeconds(0);
+      setState("recording");
+    } catch {
+      for (const track of stream?.getTracks() ?? []) track.stop();
+      if (gone.current) return;
+      setState("idle");
+      toast.show(w.micBlocked, "error");
+    }
+  };
+  return { state, seconds, start, stop: () => release(true), cancel: () => release(false) };
+}
+
+/**
+ * A new direction for the instructions, under them (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-17): typed
+ * or recorded. The number's AI rewrites the whole document with it and the draft takes the field's place, with what
+ * changed to read and a way back. Nothing is kept until the settings are saved.
+ */
+function Direction({
+  accountId,
+  current,
+  onDraft,
+  onBusy,
+}: {
+  accountId: string;
+  current: string;
+  onDraft: (instructions: string) => void;
+  /** Recording or rewriting: the instructions wait for it. */
+  onBusy: (busy: boolean) => void;
+}) {
+  const w = useExtraWords().direction;
+  const { org } = useOrg();
+  const toast = useToast();
+  const say = useWhatsAppError();
+  const draft = useDraftWhatsAppInstructions(org.id, accountId);
+  const [text, setText] = useState("");
+  const [heard, setHeard] = useState("");
+  const [change, setChange] = useState<{ before: string; after: string } | null>(null);
+  const [showDiff, setShowDiff] = useState(false);
+  const run = (audio?: { file: Blob; fileName: string; seconds: number }) => {
+    const typed = text.trim();
+    if (draft.isPending || (!typed && !audio)) return;
+    draft.mutate(
+      { current, ...(typed ? { text: typed } : {}), ...(audio ? { audio } : {}) },
+      {
+        onSuccess: (made) => {
+          setChange({ before: current, after: made.instructions });
+          setHeard(made.heard);
+          setText("");
+          onDraft(made.instructions);
+          toast.show(w.drafted);
+        },
+        onError: (e) => toast.show(say(e), "error"),
+      },
+    );
+  };
+  const take = useDirectionTake(run);
+  const busy = draft.isPending || take.state !== "idle";
+  const tell = useRef(onBusy);
+  tell.current = onBusy;
+  useEffect(() => {
+    tell.current(busy);
+    return () => tell.current(false);
+  }, [busy]);
+  const clock = `${Math.floor(take.seconds / 60)}:${String(take.seconds % 60).padStart(2, "0")}`;
+  return (
+    <div className="wa-direction">
+      <Field label={w.title} hint={{ name: w.title, text: w.hint }} group>
+        <div className="wa-direction__bar">
+          {take.state === "recording" ? (
+            <>
+              <span className="wa-direction__state" data-recording="true">
+                <Icon name="mic" />
+                {w.recording(clock)}
+              </span>
+              <Button variant="ghost" icon="trash" iconOnly aria-label={w.discard} onClick={take.cancel} />
+              <Button icon="stop" onClick={take.stop}>
+                {w.stop}
+              </Button>
+            </>
+          ) : draft.isPending ? (
+            <span className="wa-direction__state" role="status">
+              <Spinner />
+              {w.generating}
+            </span>
+          ) : (
+            <>
+              <Input
+                aria-label={w.title}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  run();
+                }}
+                placeholder={w.placeholder}
+                maxLength={DIRECTION_MAX}
+              />
+              <Button
+                icon="mic"
+                iconOnly
+                aria-label={w.record}
+                loading={take.state === "starting"}
+                onClick={() => void take.start()}
+              />
+              <Button disabled={!text.trim() || busy} onClick={() => run()}>
+                {w.apply}
+              </Button>
+            </>
+          )}
+        </div>
+      </Field>
+      {change && !draft.isPending && (
+        <>
+          {heard && <p className="wa-direction__heard">{w.heard(heard)}</p>}
+          <div className="wa-direction__after">
+            <Button variant="link" aria-expanded={showDiff} onClick={() => setShowDiff((now) => !now)}>
+              {showDiff ? w.hideDiff : w.showDiff}
+            </Button>
+            <Button
+              variant="link"
+              onClick={() => {
+                onDraft(change.before);
+                setChange(null);
+                setHeard("");
+                setShowDiff(false);
+              }}
+            >
+              {w.undo}
+            </Button>
+          </div>
+          {showDiff && (
+            <div className="wa-direction__diff">
+              <Diff
+                lines={diffLines(change.before.split("\n"), change.after.split("\n"))}
+                addedLabel={w.added}
+                removedLabel={w.removed}
+                aria-label={w.diff}
+              />
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 

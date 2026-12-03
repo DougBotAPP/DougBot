@@ -1054,6 +1054,7 @@
         "confirmedLead": "Je plek is bewaard. De uitnodiging komt in je e-mail."
       },
       "foot": {
+        "credits": "Bevat opensourcecode van:",
         "line": "Je rechterhand, met een AI-team."
       }
     },
@@ -5839,6 +5840,7 @@
       "title": "Sneltoetsen",
       "move": "Tussen meldingen bewegen",
       "done": "Markeren als afgehandeld",
+      "unread": "Markeren als gelezen of ongelezen",
       "reply": "Antwoorden",
       "open": "Openen"
     },
@@ -6020,6 +6022,10 @@
     "replyTip": "Antwoorden · R",
     "done": "Afgehandeld",
     "doneTip": "Afgehandeld · E",
+    "markRead": "Markeren als gelezen",
+    "markReadTip": "Markeren als gelezen · U",
+    "markUnread": "Markeren als ongelezen",
+    "markUnreadTip": "Markeren als ongelezen · U",
     "restore": "Terugzetten",
     "restoreTip": "Terugzetten · E",
     "snooze": "Herinner me later",
