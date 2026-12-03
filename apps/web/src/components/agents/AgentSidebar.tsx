@@ -557,7 +557,7 @@ function AgentNow({ agent, except }: { agent: Agent; except?: string }) {
             {tasks.map((x) => {
               const since = x.startedAt ?? x.createdAt;
               return (
-                <li key={x.runId} className="vd-now__task" data-state={x.status}>
+                <li key={x.runId} className="vd-now__task ac-iconline" data-state={x.status}>
                   <span className="vd-now__dot" aria-hidden="true" />
                   <span className="vd-now__text">
                     <b>{what(x)}</b>
@@ -586,7 +586,7 @@ function AgentNow({ agent, except }: { agent: Agent; except?: string }) {
         {returns.length > 0 && (
           <ul className="dm-side__rows vd-now">
             {returns.map((r) => (
-              <li key={r.messageId} className="vd-now__task" data-state="return">
+              <li key={r.messageId} className="vd-now__task ac-iconline" data-state="return">
                 <Icon name="clock" size={14} />
                 <span className="vd-now__text">
                   <b>{r.about}</b>
@@ -602,7 +602,7 @@ function AgentNow({ agent, except }: { agent: Agent; except?: string }) {
         <Section title={t("agentSide.now.today")} count={done.length}>
           <ul className="dm-side__rows vd-now">
             {done.slice(0, 4).map((x) => (
-              <li key={x.runId} className="vd-now__task" data-state={x.status}>
+              <li key={x.runId} className="vd-now__task ac-iconline" data-state={x.status}>
                 <Icon name={x.status === "done" ? "check" : "close"} size={14} />
                 <span className="vd-now__text">
                   <b>{what(x)}</b>

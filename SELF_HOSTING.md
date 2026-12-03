@@ -190,7 +190,7 @@ opens what changed and **Update now**. The server can't replace its own containe
 does it, run every minute by a systemd timer. Turn it on once, in the folder with `docker-compose.yml` and `.env`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/DougBotAPP/dougbot/main/deploy/update/doug-update.sh -o doug-update.sh
+curl -fsSL https://dougbot.app/install/doug-update.sh -o doug-update.sh
 sudo sh doug-update.sh install
 ```
 

@@ -18,7 +18,7 @@ export function AuthLink({ lead, label, onPress }: { lead?: string; label: strin
         hitSlop={12}
         style={({ pressed }) => (pressed ? { opacity: 0.6 } : null)}
       >
-        <Text variant="subhead" style={{ fontWeight: "600" }}>
+        <Text variant="subhead" style={{ fontWeight: "600", textAlign: "center" }}>
           {label}
         </Text>
       </Pressable>
