@@ -13,6 +13,7 @@ import {
   sendsEmail,
   typedCode,
 } from "@dougbot/client/lib/join-requests";
+import { legalLinkFor } from "@dougbot/client/lib/legal-links";
 import {
   emailTypoFix,
   isEmail,
@@ -299,15 +300,17 @@ function ErrorLine({ error }: { error: string | null }) {
 
 /** The Terms and the Privacy policy, where the server has both. */
 function Terms() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const config = useAuthConfig().data;
   if (!config?.termsUrl || !config.privacyUrl) return null;
+  const termsUrl = legalLinkFor(config.termsUrl, "terms", i18n.language, window.location.origin);
+  const privacyUrl = legalLinkFor(config.privacyUrl, "privacy", i18n.language, window.location.origin);
   return (
     <p className="auth__fine">
       {t("auth.termsBefore")}
-      <a href={config.termsUrl}>{t("auth.terms")}</a>
+      <a href={termsUrl}>{t("auth.terms")}</a>
       {t("auth.termsMiddle")}
-      <a href={config.privacyUrl}>{t("auth.privacy")}</a>
+      <a href={privacyUrl}>{t("auth.privacy")}</a>
       {t("auth.termsAfter")}
     </p>
   );

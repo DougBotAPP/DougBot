@@ -26,6 +26,8 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ReportabugRouteImport } from './routes/reportabug'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as SuporteRouteImport } from './routes/suporte'
+import { Route as SupportRouteImport } from './routes/support'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as DesktopConnectorRouteImport } from './routes/desktop.connector'
@@ -171,6 +173,16 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SuporteRoute = SuporteRouteImport.update({
+  id: '/suporte',
+  path: '/suporte',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SupportRoute = SupportRouteImport.update({
+  id: '/support',
+  path: '/support',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermosRoute = TermosRouteImport.update({
@@ -506,6 +518,8 @@ export interface FileRoutesByFullPath {
   '/reportabug': typeof ReportabugRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/suporte': typeof SuporteRoute
+  '/support': typeof SupportRoute
   '/termos': typeof TermosRoute
   '/terms': typeof TermsRoute
   '/desktop/connector': typeof DesktopConnectorRoute
@@ -586,6 +600,8 @@ export interface FileRoutesByTo {
   '/reportabug': typeof ReportabugRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/suporte': typeof SuporteRoute
+  '/support': typeof SupportRoute
   '/termos': typeof TermosRoute
   '/terms': typeof TermsRoute
   '/desktop/connector': typeof DesktopConnectorRoute
@@ -666,6 +682,8 @@ export interface FileRoutesById {
   '/reportabug': typeof ReportabugRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/suporte': typeof SuporteRoute
+  '/support': typeof SupportRoute
   '/termos': typeof TermosRoute
   '/terms': typeof TermsRoute
   '/desktop/connector': typeof DesktopConnectorRoute
@@ -748,6 +766,8 @@ export interface FileRouteTypes {
     | '/reportabug'
     | '/reset-password'
     | '/signup'
+    | '/suporte'
+    | '/support'
     | '/termos'
     | '/terms'
     | '/desktop/connector'
@@ -828,6 +848,8 @@ export interface FileRouteTypes {
     | '/reportabug'
     | '/reset-password'
     | '/signup'
+    | '/suporte'
+    | '/support'
     | '/termos'
     | '/terms'
     | '/desktop/connector'
@@ -907,6 +929,8 @@ export interface FileRouteTypes {
     | '/reportabug'
     | '/reset-password'
     | '/signup'
+    | '/suporte'
+    | '/support'
     | '/termos'
     | '/terms'
     | '/desktop/connector'
@@ -988,6 +1012,8 @@ export interface RootRouteChildren {
   ReportabugRoute: typeof ReportabugRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
+  SuporteRoute: typeof SuporteRoute
+  SupportRoute: typeof SupportRoute
   TermosRoute: typeof TermosRoute
   TermsRoute: typeof TermsRoute
   DesktopConnectorRoute: typeof DesktopConnectorRoute
@@ -1122,6 +1148,20 @@ declare module '@tanstack/react-router' {
       path: '/signup'
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/suporte': {
+      id: '/suporte'
+      path: '/suporte'
+      fullPath: '/suporte'
+      preLoaderRoute: typeof SuporteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/support': {
+      id: '/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof SupportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/termos': {
@@ -1682,6 +1722,8 @@ const rootRouteChildren: RootRouteChildren = {
   ReportabugRoute: ReportabugRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
+  SuporteRoute: SuporteRoute,
+  SupportRoute: SupportRoute,
   TermosRoute: TermosRoute,
   TermsRoute: TermsRoute,
   DesktopConnectorRoute: DesktopConnectorRoute,

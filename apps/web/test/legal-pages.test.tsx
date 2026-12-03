@@ -4,7 +4,6 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { LegalFacts } from "@dougbot/client";
-import { legalDocument } from "@dougbot/i18n/legal";
 import { cleanup, fireEvent } from "@testing-library/react";
 import { fillLegal, legalText, stripDraftBanner } from "@/legal/text";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
@@ -27,7 +26,14 @@ const signedOut = (legal?: Partial<LegalFacts>) =>
   );
 const ownServer = (authConfig: { termsUrl?: string; privacyUrl?: string } = {}) =>
   createFakeApi(seedState({ me: null, instance: { cloud: false, url: "http://localhost:3000" }, authConfig }));
-const cloud = () => createFakeApi(seedState({ me: null }));
+/** dougbot.app and the other official hosts: the server says `cloud`, and its sign-in links `/terms` and `/privacy`. */
+const officialServer = () =>
+  createFakeApi(
+    seedState({
+      me: null,
+      authConfig: { termsUrl: "http://localhost:3000/terms", privacyUrl: "http://localhost:3000/privacy" },
+    }),
+  );
 const SERVICES = (on: Partial<LegalFacts["services"]>): LegalFacts["services"] => ({
   platformKey: false,
   jev: false,
@@ -233,15 +239,32 @@ describe("the documents in the repository", () => {
 });
 
 describe("which page each address shows", () => {
-  test("agentes.chat Cloud's, where the server says it is the Cloud, and /termos goes to /terms there", async () => {
-    for (const kind of ["terms", "privacy"] as const) {
-      await renderApp(`/${kind}`, { api: cloud() });
-      expect(screen().getByRole("heading", { level: 1, name: legalDocument(kind, "en").title })).toBeTruthy();
+  test("on DougBot's own servers (the Cloud flag) /terms and /privacy are DougBot's documents, never another project's", async () => {
+    for (const [path, title] of [
+      ["/terms", "Terms of Use"],
+      ["/privacy", "Privacy Policy"],
+      ["/termos", "Termos de Uso"],
+      ["/privacidade", "Política de Privacidade"],
+    ] as const) {
+      const { router } = await renderApp(path, { api: officialServer() });
+      expect(router.state.location.pathname).toBe(path);
+      expect(heading()).toBe(title);
+      // The company that owns the contract is named by the installation's facts, never the upstream's.
+      // Only the attribution to the project DougBot is based on remains; its contract, address and e-mails do not.
+      expect(body()).not.toContain("Orlando");
+      expect(body()).not.toContain("@agentes.chat");
+      expect(body()).not.toContain("CODARI GLOBAL");
       cleanup();
     }
-    const { router } = await renderApp("/termos", { api: cloud() });
-    expect(router.state.location.pathname).toBe("/terms");
-    expect(screen().getByRole("heading", { level: 1, name: legalDocument("terms", "en").title })).toBeTruthy();
+  });
+
+  test("the language link on the English page leads to the Portuguese one and back", async () => {
+    await renderApp("/terms", { api: officialServer() });
+    expect(screen().getByRole("link", { name: "Privacy Policy" }).getAttribute("href")).toBe("/privacy");
+    fireEvent.click(screen().getByRole("combobox", { name: "Idioma" }));
+    fireEvent.click(await screen().findByRole("option", { name: "Português (Brasil)" }));
+    await settle(6);
+    expect(heading()).toBe("Termos de Uso");
   });
 
   test("a server with its own TERMS_URL / PRIVACY_URL sends all four addresses there, and shows none of ours", async () => {
@@ -274,6 +297,40 @@ describe("which page each address shows", () => {
     cleanup();
     await renderApp("/privacidade", { api: ownServer() });
     expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("Este servidor não tem página de privacidade");
+  });
+});
+
+describe("a server that sets only LEGAL_COMPANY_NAME", () => {
+  test("every page still reads whole: the missing fields say so, nothing is left open, the draft notice shows", async () => {
+    const only = { companyName: "ZIM INOVA SIMPLES (I.S.)", draft: true };
+    for (const path of ["/terms", "/privacy", "/termos", "/privacidade"]) {
+      await renderApp(path, { api: signedOut(only) });
+      if (path.includes("term")) expect(body()).toContain("ZIM INOVA SIMPLES (I.S.)");
+      expect(body()).toMatch(/\[a preencher\]|\[to be filled\]/);
+      expect(body()).not.toContain("{{");
+      expect(body()).not.toContain("}}");
+      expect(document.querySelector(".legal__draft")).not.toBeNull();
+      cleanup();
+    }
+  });
+
+  test("the Terms keep the acceptable-use rules at section 5, which the apps cite when a workspace is held", () => {
+    for (const [lang, heading] of [
+      ["pt-BR", "## 5. Uso aceitável"],
+      ["en", "## 5. Acceptable use"],
+    ] as const)
+      expect(legalText("terms", lang)).toContain(heading);
+  });
+
+  test("the documents keep the attribution to the project DougBot is based on, and none of its contract", () => {
+    for (const lang of ["pt-BR", "en"] as const) {
+      const text = legalText("terms", lang);
+      expect(text).toContain("agentes.chat");
+      expect(text).toContain("Codari Global, LLC");
+      expect(text).not.toContain("Orlando");
+    }
+    for (const lang of ["pt-BR", "en"] as const)
+      for (const doc of ["terms", "privacy"] as const) expect(legalText(doc, lang)).not.toContain("@agentes.chat");
   });
 });
 
@@ -426,7 +483,7 @@ describe("the paragraphs that depend on the installation", () => {
     expect(privacy({ services: SERVICES({ platformKey: true }) })).toContain("chave de modelo da plataforma");
     expect(privacy()).not.toContain("chave de modelo da plataforma");
     const relay = privacy({ services: SERVICES({ push: true, pushRelay: true }) });
-    expect(relay).toContain("relay de notificações do projeto agentes.chat");
+    expect(relay).toContain("relay de notificações do DougBot (dougbot.app)");
     expect(relay).not.toContain("diretamente ao Firebase");
   });
 
