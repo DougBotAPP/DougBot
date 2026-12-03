@@ -722,6 +722,11 @@ export function buildEngine(o: EngineOptions) {
       createConnectorToolSource({
         ...connectorDeps,
         artifacts,
+        media: connectorMediaLinks({
+          secret: config.AGENTES_SECRET,
+          publicUrl: config.PUBLIC_URL,
+          resolveHost: o.resolveHost,
+        }),
         log: o.log,
         judge: context.judge,
         githubApp: githubAppAccess,
