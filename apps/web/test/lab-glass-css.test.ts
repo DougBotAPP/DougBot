@@ -18,9 +18,13 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     const rim = last(lab, lightSel, "--lab-glass-rim") ?? "";
     const lens = last(lab, lightSel, "--lab-lens-shadow") ?? "";
     const pane = last(lab, lightSel, "--lab-pane-rim") ?? "";
+    const spec = last(lab, lightSel, "--lab-pointer-spec") ?? "";
+    const ready = last(lab, lightSel, "--lab-composer-ready-shadow") ?? "";
     expect(rim).toContain("#ffffff");
     expect(lens).toContain("#ffffff");
     expect(pane).toContain("#ffffff");
+    expect(spec).toContain("255, 255, 255");
+    expect(ready).toContain("#ffffff");
     expect(rim).not.toContain("--dg-luz");
     expect(lens).not.toContain("--dg-luz");
     expect(pane).not.toContain("--dg-luz");
@@ -83,10 +87,48 @@ describe("lab glassmorphic surface, clearance and motion", () => {
       expect(reduce).toContain("transform: none");
     }
     const labSource = await read("lab.css");
+    const homeSource = await read("pages/lab-home.css");
     const labReduce = atRule(labSource, "@media (prefers-reduced-motion: reduce)");
+    const homeReduce = atRule(homeSource, "@media (prefers-reduced-motion: reduce)");
     expect(labReduce).toContain("animation: none");
     expect(labReduce).toContain(".lab-side__doug");
+    expect(labReduce).toContain(".lab-side__doug::after");
     expect(labReduce).toContain(".lab-side__row");
     expect(labReduce).toContain(".lab-rail__button");
+    expect(labReduce).toContain(".lab-rail__lens");
+    expect(labReduce).toContain(".lab-side__tab-indicator");
+    expect(labReduce).toContain(".ac-composer::after");
+    expect(labReduce).toContain(".ac-popover");
+    expect(homeReduce).toContain(".lab-mural__tile::after");
+    expect(homeReduce).toContain("transition-delay: 0ms");
+  });
+
+  test("premium animations define sliding rail/tab indicators, pointer spotlight, ready composer rim, spring pop and Bento stagger", async () => {
+    const labSource = await read("lab.css");
+    const labTop = topLevel(labSource);
+    const homeSource = await read("pages/lab-home.css");
+
+    expect(last(labTop, ".lab-rail__lens", "pointer-events")).toBe("none");
+    expect(last(labTop, '.lab-rail__lens[data-glide="true"]', "transition")).toContain("var(--spring)");
+    expect(last(labTop, ".lab-side__tab-indicator", "pointer-events")).toBe("none");
+    expect(last(labTop, '.lab-side__tab-indicator[data-glide="true"]', "transition")).toContain("var(--spring)");
+
+    expect(last(labTop, ".lab-side__doug::after", "pointer-events")).toBe("none");
+    expect(last(labTop, 'html[data-shape="lab"] .ac-composer::after', "pointer-events")).toBe("none");
+    expect(last(labTop, 'html[data-shape="lab"] .ac-composer:has(.ac-composer__send[data-ready])', "box-shadow")).toBe(
+      "var(--lab-composer-ready-shadow)",
+    );
+    expect(last(topLevel(homeSource), 'html[data-shape="lab"] .lab-mural__tile::after', "pointer-events")).toBe("none");
+
+    const labMotion = atRule(labSource, "@media (prefers-reduced-motion: no-preference)");
+    expect(labMotion).toContain("ac-pop-down");
+    expect(labMotion).toContain("ac-pop-up");
+    expect(labMotion).toContain("var(--spring)");
+
+    const homeMotion = atRule(homeSource, "@media (prefers-reduced-motion: no-preference)");
+    expect(homeMotion).toContain("--tile-delay: 35ms");
+    expect(homeMotion).toContain("--tile-delay: 70ms");
+    expect(homeMotion).toContain("--tile-delay: 105ms");
+    expect(homeMotion).toContain("@starting-style");
   });
 });

@@ -80,6 +80,7 @@
   box-shadow: inset 0 0 0 1px var(--lab-hair, var(--line));
 }
 html[data-shape="lab"] .lab-mural__tile {
+  position: relative;
   box-sizing: border-box;
   border: 1px solid transparent;
   background:
@@ -90,6 +91,23 @@ html[data-shape="lab"] .lab-mural__tile {
     opacity var(--dur-base) var(--out),
     transform var(--dur-base) var(--out),
     box-shadow var(--dur-base) var(--out);
+}
+html[data-shape="lab"] .lab-mural__tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    260px circle at var(--spec-x, 50%) var(--spec-y, 50%),
+    var(--lab-pointer-spec, rgba(255, 255, 255, 0.08)),
+    transparent 68%
+  );
+  transition: opacity var(--dur-base) var(--out);
+}
+html[data-shape="lab"] .lab-mural__tile[data-spec-hot="1"]::after {
+  opacity: 1;
 }
 
 .lab-mural__head {
@@ -631,6 +649,18 @@ html:not([data-pointer]) .lab-mural__pill:focus-visible {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  html[data-shape="lab"] :is(.lab-mural__stack, .lab-mural__bento) > .lab-mural__tile:nth-child(2) {
+    --tile-delay: 35ms;
+  }
+  html[data-shape="lab"] :is(.lab-mural__stack, .lab-mural__bento) > .lab-mural__tile:nth-child(3) {
+    --tile-delay: 70ms;
+  }
+  html[data-shape="lab"] :is(.lab-mural__stack, .lab-mural__bento) > .lab-mural__tile:nth-child(n + 4) {
+    --tile-delay: 105ms;
+  }
+  html[data-shape="lab"] .lab-mural__tile {
+    transition-delay: var(--tile-delay, 0ms), var(--tile-delay, 0ms), 0ms;
+  }
   @starting-style {
     html[data-shape="lab"] .lab-mural__tile {
       opacity: 0;
@@ -641,12 +671,17 @@ html:not([data-pointer]) .lab-mural__pill:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   html[data-shape="lab"] .lab-mural__tile,
+  html[data-shape="lab"] .lab-mural__tile::after,
   .lab-mural__more,
   .lab-mural__task,
   .lab-mural__grip,
   .lab-mural__row,
   .lab-mural__pill {
     transition: none;
+    transition-delay: 0ms;
+  }
+  html[data-shape="lab"] .lab-mural__tile[data-spec-hot="1"]::after {
+    opacity: 0;
   }
   .lab-mural__pill:active {
     transform: none;

@@ -265,6 +265,14 @@ the middle, slim floating rail on the right) and keeping Modo Dev (`vidro.css`) 
    active `.settings__link`), and tactile lime CTAs (`.lab-side__new`, `.ac-btn--primary`, `.vd-voice`, active
    `.ac-composer__send`).
 4. **Generous edge clearance and reduced-motion-safe motion.** `.lab-side__doug` increases inner clearance (`16px 24px`,
-   `min-width: 128px`) alongside roomier rows, header pills, session tabs, and Bento tiles (`20px 22px`). Micro-animations
-   use GPU-composited `transform` and `opacity` with `--spring` / `--out`, `@starting-style` fade-in, and full
-   `prefers-reduced-motion: reduce` and `prefers-reduced-transparency: reduce` overrides.
+   `min-width: 128px`) alongside roomier rows, header pills, session tabs, and Bento tiles (`20px 22px`). Premium
+   interactions are driven by lightweight hooks in `apps/web/src/components/lab/lab-motion.ts`:
+   - Sliding active glass lens (`.lab-rail__lens`) across `.lab-rail__group` and sliding tab underline
+     (`.lab-side__tab-indicator`) in `.lab-side__tablist` using `measureIndicator` / `useSlidingIndicator`.
+   - Passive `requestAnimationFrame`-coalesced mouse specular spotlight (`useSpecularPointer`) setting `--spec-x` /
+     `--spec-y` on `.lab-side__doug`, `.lab-mural__tile`, and `.ac-composer`, plus a tactile ready border highlight on
+     `.ac-composer:has(.ac-composer__send[data-ready])`.
+   - Origin-aware spring pop (`var(--spring)`) on `.ac-popover` / `.ac-menu` via Radix transform-origin vars.
+   - Staggered Bento tile entrance (`--tile-delay`) in `apps/web/src/pages/lab-home.css` via `@starting-style`.
+   All transitions, keyframes, and pointer tracking honor `prefers-reduced-motion: reduce` and
+   `prefers-reduced-transparency: reduce`.

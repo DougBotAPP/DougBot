@@ -107,6 +107,10 @@ html[data-shape="lab"] [data-theme="dark"] {
   );
   --lab-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 24px -16px rgba(0, 0, 0, 0.65);
   --lab-sheen: linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.16) 48%, transparent 74%);
+  --lab-pointer-spec: rgba(255, 255, 255, 0.11);
+  --lab-composer-ready-shadow:
+    inset 0 1.25px 0 rgba(216, 255, 114, 0.42), inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent),
+    0 22px 48px -18px rgba(0, 0, 0, 0.88);
   --lab-silver: var(--lab-glass-bg);
   --lab-silver-rim: var(--lab-glass-shadow);
   --lab-light: var(--dg-reflection);
@@ -190,6 +194,9 @@ html[data-shape="lab"] [data-theme="light"] {
   --lab-card-rim: linear-gradient(142deg, #ffffff, rgba(182, 196, 210, 0.55) 45%, #ffffff 100%);
   --lab-card-shadow: inset 0 1.5px 0 #ffffff, 0 8px 20px -14px rgba(24, 36, 48, 0.14);
   --lab-sheen: linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.72) 48%, transparent 74%);
+  --lab-pointer-spec: rgba(255, 255, 255, 0.56);
+  --lab-composer-ready-shadow:
+    inset 0 1.5px 0 #ffffff, inset 0 0 0 1px rgba(72, 136, 0, 0.34), 0 18px 36px -16px rgba(24, 48, 0, 0.22);
 }
 @media (prefers-reduced-transparency: reduce) {
   html[data-shape="lab"],
@@ -292,6 +299,26 @@ html[data-shape="lab"] .ac-composer::before {
 html[data-shape="lab"] .ac-composer:focus-within {
   border-color: transparent;
   box-shadow: var(--lab-composer-focus-shadow);
+}
+html[data-shape="lab"] .ac-composer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    260px circle at var(--spec-x, 50%) var(--spec-y, 50%),
+    var(--lab-pointer-spec),
+    transparent 68%
+  );
+  transition: opacity var(--dur-base) var(--out);
+}
+html[data-shape="lab"] .ac-composer[data-spec-hot="1"]::after {
+  opacity: 1;
+}
+html[data-shape="lab"] .ac-composer:has(.ac-composer__send[data-ready]) {
+  box-shadow: var(--lab-composer-ready-shadow);
 }
 
 /* Motion: the kit's own tokens (docs/adr/doug-0081-motion-tokens.md), the same in every shape. The shell's own slow
@@ -605,12 +632,14 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
   padding: 0 0 0 4px;
 }
 .lab-side__tablist {
+  position: relative;
   display: flex;
   /* Small tabs (the owner, 29 November 2026: half the size), so the categories fit beside Todas and Não lidas. */
   gap: 8px;
   min-width: 0;
   /* The person's categories follow Todas and Não lidas: past the width the tabs scroll sideways, the gear stays. */
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 .lab-side__tablist::-webkit-scrollbar {
@@ -650,10 +679,33 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -1px;
+  bottom: 0;
   height: 2px;
   border-radius: 2px;
   background: var(--ink);
+}
+.lab-side__tablist[data-has-indicator="true"] > button[aria-selected="true"]::after {
+  content: none;
+}
+.lab-side__tab-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: var(--tab-w, 0px);
+  border-radius: 2px;
+  background: var(--ink);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(var(--tab-x, 0px));
+}
+.lab-side__tab-indicator[data-active="true"] {
+  opacity: 1;
+}
+.lab-side__tab-indicator[data-glide="true"] {
+  transition:
+    transform var(--dur-base) var(--spring),
+    width var(--dur-base) var(--spring);
 }
 /* How many conversations are unread, a small round count beside "Não lidas". */
 .lab-side__tab-count {
@@ -769,6 +821,23 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
 .lab-side__doug[data-status="active"] {
   background: var(--lab-lens-bg);
   box-shadow: var(--lab-lens-shadow);
+}
+.lab-side__doug::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    220px circle at var(--spec-x, 50%) var(--spec-y, 50%),
+    var(--lab-pointer-spec),
+    transparent 68%
+  );
+  transition: opacity var(--dur-base) var(--out);
+}
+.lab-side__doug[data-spec-hot="1"]::after {
+  opacity: 1;
 }
 .lab-side__doug-name {
   max-width: 100%;
@@ -1085,6 +1154,7 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   overflow: hidden;
 }
 .lab-rail__group {
+  position: relative;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -1100,8 +1170,32 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
   box-shadow: var(--lab-glass-shadow);
 }
+.lab-rail__lens {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  width: 40px;
+  height: var(--lens-h, 40px);
+  border-radius: 999px;
+  background: var(--lab-lens-bg);
+  box-shadow: var(--lab-lens-shadow);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transform: translateY(var(--lens-y, 0px));
+}
+.lab-rail__lens[data-active="true"] {
+  opacity: 1;
+}
+.lab-rail__lens[data-glide="true"] {
+  transition:
+    transform var(--dur-base) var(--spring),
+    height var(--dur-base) var(--out),
+    opacity var(--dur-fast) var(--out);
+}
 .lab-rail__button {
   position: relative;
+  z-index: 1;
   width: 40px;
   height: 40px;
   border-radius: 999px;
@@ -1117,6 +1211,11 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   background: var(--lab-lens-bg);
   box-shadow: var(--lab-lens-shadow);
   color: var(--ink);
+}
+.lab-rail__group[data-has-lens="true"]
+  .lab-rail__button:is([data-status="active"], [aria-expanded="true"]):not(:focus-visible) {
+  background: transparent;
+  box-shadow: none;
 }
 html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__new, .lab-sessions__btn):focus-visible {
   outline: none;
@@ -2105,6 +2204,22 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
     transform-origin: center;
     animation: lab-tab-in var(--dur-base) var(--out);
   }
+  html[data-shape="lab"] :is(.ac-popover, .ac-menu):is([data-state="open"], [data-state="delayed-open"]) {
+    transform-origin: var(
+      --radix-popover-content-transform-origin,
+      var(--radix-dropdown-menu-content-transform-origin, var(--radix-select-content-transform-origin, top center))
+    );
+    animation: ac-pop-down var(--dur-pop) var(--spring);
+  }
+  html[data-shape="lab"] :is(.ac-popover, .ac-menu)[data-state="open"][data-side="top"] {
+    animation-name: ac-pop-up;
+  }
+  html[data-shape="lab"] :is(.ac-popover, .ac-menu)[data-state="open"][data-side="left"] {
+    animation-name: ac-pop-left;
+  }
+  html[data-shape="lab"] :is(.ac-popover, .ac-menu)[data-state="open"][data-side="right"] {
+    animation-name: ac-pop-right;
+  }
   @starting-style {
     .lab-side__doug {
       opacity: 0;
@@ -2117,6 +2232,7 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
   :is(
     .lab-side__doug,
     .lab-side__doug::before,
+    .lab-side__doug::after,
     .lab-side__doug .lab-side__face,
     .lab-side__row,
     .lab-side__rail-face,
@@ -2126,15 +2242,22 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
     .lab-side__filter,
     .lab-side__tablist > button,
     .lab-side__tablist > button::after,
+    .lab-side__tab-indicator,
     .lab-rail__button,
     .lab-rail__button > .ac-icon,
+    .lab-rail__lens,
     .lab-sessions__tab,
     .lab-sessions__btn,
     .lab-sessions__close
   ),
-  html[data-shape="lab"] :is(.lab-head__pill, .settings__nav .settings__link, .ac-composer) {
+  html[data-shape="lab"] :is(.lab-head__pill, .settings__nav .settings__link, .ac-composer, .ac-composer::after),
+  html[data-shape="lab"] :is(.ac-popover, .ac-menu):is([data-state="open"], [data-state="delayed-open"]) {
     transition: none;
     animation: none;
+  }
+  .lab-side__doug[data-spec-hot="1"]::after,
+  html[data-shape="lab"] .ac-composer[data-spec-hot="1"]::after {
+    opacity: 0;
   }
   :is(
     .lab-rail__button,
