@@ -66,7 +66,7 @@ third_party_skills:
   - slug: writing-skills
     source: https://github.com/obra/superpowers/tree/22f0b463e7a5e579904dd6211a520321035526f7/skills/writing-skills
     license: MIT
-  - slug: design-taste-frontend
+  - slug: design-taste-frontend-v1
     source: https://github.com/Leonxlnx/taste-skill-classics/tree/5e08c9383dc4ad7fc0df70e1ac8cfa09ec356305/skills/taste-skill-v1
     license: MIT
   - slug: interaction-design
