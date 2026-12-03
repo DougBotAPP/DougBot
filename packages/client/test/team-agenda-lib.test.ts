@@ -38,16 +38,16 @@ describe("team agenda", () => {
       tasks: [
         task("1", "ana", "2026-11-18"),
         task("2", "bot", "2026-11-16", "agent"),
-        task("3", "ronny", "2026-11-17"),
-        task("4", "ronny", "2026-11-14"),
-        task("5", "ronny", "2026-11-16"),
+        task("3", "diego", "2026-11-17"),
+        task("4", "diego", "2026-11-14"),
+        task("5", "diego", "2026-11-16"),
         task("6", "ana", "2026-11-19"),
-        task("7", "ronny", null, "person", "in_progress"),
-        task("8", "ronny", "2026-11-16", "person", "in_review"),
+        task("7", "diego", null, "person", "in_progress"),
+        task("8", "diego", "2026-11-16", "person", "in_review"),
       ],
     };
     const people = agendaByAssignee(agenda, (a) => a.id);
-    expect(people.map((p) => p.assignee.id)).toEqual(["ronny", "ana", "bot"]);
+    expect(people.map((p) => p.assignee.id)).toEqual(["diego", "ana", "bot"]);
     // The server's order is the queue: a later date earlier in it stays earlier; in_review is excluded from creation work.
     expect(people[0]?.tasks.map((i) => i.task.id)).toEqual(["3", "4", "5", "7"]);
     // Only in_progress reads as "now"; in_review is separated via agendaInReview.
@@ -69,9 +69,9 @@ describe("one day, one week", () => {
       from: "2026-11-15",
       to: "2026-11-28",
       tasks: [
-        task("1", "ronny", "2026-11-14"),
-        task("2", "ronny", "2026-11-16"),
-        task("3", "ronny", "2026-11-17"),
+        task("1", "diego", "2026-11-14"),
+        task("2", "diego", "2026-11-16"),
+        task("3", "diego", "2026-11-17"),
         task("4", "ana", "2026-11-17"),
         task("5", "ana", "2026-11-24"),
         task("6", "ana", null, "person", "in_progress"),
@@ -84,14 +84,14 @@ describe("one day, one week", () => {
   test("a day keeps that day's tasks; today's keeps what is under way and late too", () => {
     const tuesday = agendaView(people, { today: "2026-11-15", from: "2026-11-15", day: "2026-11-17" });
     expect(tuesday.map((p) => [p.assignee.id, p.tasks.map((i) => i.task.id), p.count])).toEqual([
-      ["ronny", ["3"], 1],
+      ["diego", ["3"], 1],
       ["ana", ["4"], 1],
     ]);
     const monday = agendaView(people, { today: "2026-11-15", from: "2026-11-15", day: "2026-11-16" });
-    expect(monday.map((p) => p.assignee.id)).toEqual(["ronny"]);
+    expect(monday.map((p) => p.assignee.id)).toEqual(["diego"]);
     const today = agendaView(people, { today: "2026-11-15", from: "2026-11-15", day: "2026-11-15" });
     expect(today.map((p) => [p.assignee.id, p.tasks.map((i) => i.kind)])).toEqual([
-      ["ronny", ["late"]],
+      ["diego", ["late"]],
       ["ana", ["now"]],
     ]);
     // The week holds what has no date too, in its place in the queue.
@@ -122,15 +122,15 @@ describe("moving in a queue", () => {
 
   test("the screen moves the task at once among its assignee's tasks only", () => {
     const tasks = [
-      task("1", "ronny", null),
+      task("1", "diego", null),
       task("2", "ana", null),
-      task("3", "ronny", null),
-      task("4", "ronny", null),
+      task("3", "diego", null),
+      task("4", "diego", null),
     ];
-    const ronny = { type: "person" as const, id: "ronny" };
+    const diego = { type: "person" as const, id: "diego" };
     const ids = (list: TeamAgendaTask[]) => list.map((t) => t.id);
-    expect(ids(movedInAgenda(tasks, { assignee: ronny, taskId: "4", afterId: null }))).toEqual(["4", "2", "1", "3"]);
-    expect(ids(movedInAgenda(tasks, { assignee: ronny, taskId: "1", afterId: "3" }))).toEqual(["3", "2", "1", "4"]);
-    expect(ids(movedInAgenda(tasks, { assignee: ronny, taskId: "2", afterId: null }))).toEqual(["1", "2", "3", "4"]);
+    expect(ids(movedInAgenda(tasks, { assignee: diego, taskId: "4", afterId: null }))).toEqual(["4", "2", "1", "3"]);
+    expect(ids(movedInAgenda(tasks, { assignee: diego, taskId: "1", afterId: "3" }))).toEqual(["3", "2", "1", "4"]);
+    expect(ids(movedInAgenda(tasks, { assignee: diego, taskId: "2", afterId: null }))).toEqual(["1", "2", "3", "4"]);
   });
 });

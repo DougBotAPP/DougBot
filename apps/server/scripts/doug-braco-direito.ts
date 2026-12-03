@@ -1,4 +1,4 @@
-// DougBot: the "Doug BOSS" (the team's own chief, brought from Nordus) becomes the workspace's right hand, and the
+// DougBot: the "Doug BOSS" (the team's own chief) becomes the workspace's right hand, and the
 // built-in "Lodi" goes the normal way of a deleted agent (ADR 0137 addendum 2026-11-13; ADR 0082 tombstone).
 // Review before running in production; run with the server stopped or not, it uses the engine's own calls:
 //   bun --env-file=../../.env scripts/doug-braco-direito.ts "<workspace name>" <chief's handle> [--dry]

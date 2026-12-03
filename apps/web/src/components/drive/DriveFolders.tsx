@@ -88,7 +88,7 @@ function useDropTarget(onDrop: (ids: string[]) => void) {
 
 type FolderActions = ReturnType<typeof useFolderActions>;
 
-/** "Drive › Clientes › Alliance": every step opens, a file dropped on one goes there; the last has the folder's menu. */
+/** "Drive › Clientes › Aurora": every step opens, a file dropped on one goes there; the last has the folder's menu. */
 export function FolderPath({
   folders,
   folderId,

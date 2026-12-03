@@ -105,7 +105,7 @@ const PLAN: PortalPlan = {
             { id: "c2", name: "obra-2.png" },
           ],
         }),
-        card("l1", "3720 Mockingbird Ln. - built to endure", { stage: "approval", postOn: day(4) }),
+        card("l1", "Casa Ipê - tour da fachada", { stage: "approval", postOn: day(4) }),
         card("l1", "Vídeo para TV", { type: "reel", stage: "posted", done: true }),
       ],
     },
@@ -204,7 +204,7 @@ const BOARD: PortalBoard = {
   },
   items: {
     approval: [
-      post("3720 Mockingbird Ln. - built to endure", { type: "carousel", scheduledFor: day(4), files: 6 }),
+      post("Casa Ipê - tour da fachada", { type: "carousel", scheduledFor: day(4), files: 6 }),
       post("Lançamento coleção verão", { status: "seen", scheduledFor: day(5), editor: "Ana" }),
     ],
     adjusting: [
@@ -328,7 +328,7 @@ function fakeApi(): ApiClient {
         members: async () => [
           { userId: "u1", name: "Ana Ribeiro", email: "", image: null, role: "owner", handle: "ana" },
           { userId: "u2", name: "Rosa Lima", email: "", image: null, role: "member", handle: "rosa" },
-          { userId: "u3", name: "Diego Nunes", email: "", image: null, role: "member", handle: "messi" },
+          { userId: "u3", name: "Diego Nunes", email: "", image: null, role: "member", handle: "diego" },
         ],
       },
       { get: (t, k) => (k in t ? t[k as keyof typeof t] : empty()) },
