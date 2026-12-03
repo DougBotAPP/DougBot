@@ -2,9 +2,10 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, isNull, ne, schema, sql } from "@dougbot/db";
 import type { Agent } from "./agents";
 import { audienceError, canTalkTo, managesAgent, speakerOf } from "./audience";
+import { blockedBetween } from "./block-checks";
 import { caches } from "./cache";
 import { sha256 } from "./crypto";
-import { NotFoundError, ValidationError } from "./errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishUserEvent } from "./events";
 import { followsThreadSql, threadReadAtSql } from "./follows";
 import { landedAfterSql } from "./message-place";
@@ -143,6 +144,9 @@ export async function openDm(
     if (!found) throw closed;
     return found;
   }
+  // Nor is one with someone who blocked them or whom they blocked (docs/adr/doug-0120-report-and-block.md); an old one stays readable.
+  if (!found && "userId" in target && (await blockedBetween(db, orgId, actorId, target.userId)))
+    throw new ForbiddenError("You can't message this person", "block.dm");
   // A new DM with an agent this person can't talk to isn't started (unless they manage agents); an old one stays readable.
   if (!found && blockedAgent) throw await audienceError(db, blockedAgent);
   if (found) await reopenDm(db, orgId, found);

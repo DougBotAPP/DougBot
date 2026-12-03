@@ -4451,6 +4451,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       reads: async () => [],
     },
+    safety: {
+      report: async (orgId, input) => {
+        log("safety.report", orgId, input);
+        return { reported: true };
+      },
+      blocks: async () => [],
+      block: async (orgId, userId) => log("safety.block", orgId, userId),
+      unblock: async (orgId, userId) => log("safety.unblock", orgId, userId),
+    },
     reads: {
       mute: async (orgId, channelId, muted) => {
         log("reads.mute", orgId, channelId, muted);
