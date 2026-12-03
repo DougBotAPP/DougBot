@@ -96,6 +96,7 @@ import {
 import { planLentGroup, planModelDroppedGroup } from "./notification-producers";
 import { resolveNotifications } from "./notifications";
 import { can, getMembership, requirePermission } from "./organizations";
+import { wakeParkedOnAiChange } from "./outage-wake";
 import { ownSignInAccount } from "./own-sign-in";
 import { isRightHand, personalBrain, personalModel } from "./right-hand";
 import { orgModelProvider } from "./router";
@@ -805,6 +806,7 @@ async function setPersonalBrain(
         .delete(schema.rightHandBrains)
         .where(and(eq(schema.rightHandBrains.orgId, orgId), eq(schema.rightHandBrains.userId, userId)));
       await audit(null);
+      await wakeParkedOnAiChange(db, orgId, [agent.id]);
       onResult?.({ changed: true, machineRelevant: true });
     } else {
       onResult?.({ changed: false, machineRelevant: false });
@@ -915,6 +917,7 @@ async function setPersonalBrain(
   });
   forgetAgents(orgId, released);
   await wakeAgentsBrainWaits(deps, orgId, released);
+  await wakeParkedOnAiChange(db, orgId, [agent.id]);
   await audit({ brain, model, account: account.id, effort: nextEffort });
   if (moved) {
     await recordAudit(db, {
@@ -1362,8 +1365,15 @@ export async function setAgentBrain(
   }
   // Another AI, account or model: what waited on the old one (its plan, budget or computer) goes on now, in its line's
   // order. "Só esta conta" changed: a run waiting on its plan may go on with another account now, or comes back to this.
-  if (changed || model !== agent.brainModel || account !== agent.brainAccountId || pinned !== agent.brainAccountPinned)
+  if (
+    changed ||
+    model !== agent.brainModel ||
+    account !== agent.brainAccountId ||
+    pinned !== agent.brainAccountPinned
+  ) {
     await wakeAgentsBrainWaits(deps, orgId, [agentId]);
+    await wakeParkedOnAiChange(deps.db, orgId, [agentId]);
+  }
   // The account's `usedBy` changed with it.
   // The right hand's row is on no computer: shown as its settings see it again.
   const shown = rightHand ? await settingsAgent(deps.db, saved, userId) : saved;
