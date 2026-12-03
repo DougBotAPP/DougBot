@@ -21,7 +21,7 @@ const release = (over: Partial<DesktopRelease> = {}): DesktopRelease => ({
   ...over,
 });
 
-const steps = (system: "linux" | "mac", r: DesktopRelease) =>
+const steps = (system: "linux" | "mac", r: DesktopRelease | null) =>
   render(
     <I18nextProvider i18n={createI18n("en")}>
       <InstallSteps build={{ system, arm: false }} release={r} />
@@ -57,6 +57,27 @@ describe("the download page on Linux: the AppImage for a distribution that takes
       expect(el.textContent).not.toContain("agentes_");
     }
     expect(steps("mac", release()).textContent).toContain("DougBot");
+  });
+
+  test("with no release, the line matches whichever version was downloaded, never a placeholder", () => {
+    const el = steps("linux", null);
+    expect(el.textContent).toContain("sudo apt install ./DougBot_*_amd64.deb");
+    expect(el.textContent).not.toContain("<version>");
+    // The drawing names a file, without the terminal's `*`.
+    expect(el.querySelector(".isc-box")?.textContent).not.toContain("*");
+  });
+
+  test("a link the server gives as a path downloads from this address", () => {
+    const path = "/api/desktop/download/0.7.1/agentes_0.7.1_amd64.AppImage";
+    const el = steps("linux", release({ appImage: { url: path, sha256: "b".repeat(64) } }));
+    expect(el.querySelector(".ist__stuck a")?.getAttribute("href")).toBe(`${window.location.origin}${path}`);
+  });
+
+  test("the Mac app is notarized: drag, open and confirm, with no Terminal line", () => {
+    const el = steps("mac", release());
+    expect(el.querySelectorAll(".ist__step")).toHaveLength(2);
+    expect(el.textContent).not.toContain("xattr");
+    expect(el.textContent).not.toContain("Open Anyway");
   });
 
   test("the line names the file the link downloads", () => {

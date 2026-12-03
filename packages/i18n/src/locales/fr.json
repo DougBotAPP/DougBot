@@ -826,6 +826,13 @@
         "join": "Liste d'attente",
         "signIn": "Se connecter"
       },
+      "self": {
+        "title": "Vous préférez votre propre serveur ?",
+        "lead": "C'est gratuit. Sur un serveur Linux, collez ceci dans le terminal :",
+        "guide": "Guide d'installation",
+        "apps": "Télécharger les apps",
+        "jump": "L'installer sur votre serveur"
+      },
       "hero": {
         "eyebrow": "Liste d'attente ouverte",
         "title": "Votre bras droit, avec toute une équipe d'IA.",
@@ -1068,8 +1075,8 @@
         "confirmedLead": "Ta place est réservée. L'invitation arrive dans ta boîte mail."
       },
       "foot": {
-        "credits": "Inclut du code open source de :",
-        "line": "Votre bras droit, avec une équipe d'IA."
+        "line": "Votre bras droit, avec une équipe d'IA.",
+        "credits": "Inclut du code open source de :"
       }
     },
     "interests": {

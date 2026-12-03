@@ -851,6 +851,13 @@ export const ptBR = {
         join: "Lista de espera",
         signIn: "Entrar",
       },
+      self: {
+        title: "Prefere no seu servidor?",
+        lead: "É grátis. Num servidor Linux, cole isto no terminal:",
+        guide: "Guia de instalação",
+        apps: "Baixar os apps",
+        jump: "Rodar no seu próprio servidor",
+      },
       hero: {
         eyebrow: "Lista de espera aberta",
         title: "Seu braço direito, com um time de IA inteiro.",

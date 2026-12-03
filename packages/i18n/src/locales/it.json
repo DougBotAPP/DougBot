@@ -826,6 +826,13 @@
         "join": "Lista d'attesa",
         "signIn": "Accedi"
       },
+      "self": {
+        "title": "Preferisci un tuo server?",
+        "lead": "È gratis. Su un server Linux, incolla questo nel terminale:",
+        "guide": "Guida all'installazione",
+        "apps": "Scarica le app",
+        "jump": "Usalo sul tuo server"
+      },
       "hero": {
         "eyebrow": "Lista d'attesa aperta",
         "title": "Il tuo braccio destro, con un intero team di IA.",
@@ -1068,8 +1075,8 @@
         "confirmedLead": "Il tuo posto è salvato. L'invito arriva nella tua email."
       },
       "foot": {
-        "credits": "Include codice open source di:",
-        "line": "Il tuo braccio destro, con un team di IA."
+        "line": "Il tuo braccio destro, con un team di IA.",
+        "credits": "Include codice open source di:"
       }
     },
     "interests": {

@@ -812,6 +812,13 @@
         "join": "Warteliste",
         "signIn": "Anmelden"
       },
+      "self": {
+        "title": "Lieber auf deinem eigenen Server?",
+        "lead": "Kostenlos. Füge das auf einem Linux-Server ins Terminal ein:",
+        "guide": "Installationsanleitung",
+        "apps": "Apps herunterladen",
+        "jump": "Auf dem eigenen Server betreiben"
+      },
       "hero": {
         "eyebrow": "Warteliste offen",
         "title": "Deine rechte Hand, mit einem ganzen KI-Team.",
@@ -1054,8 +1061,8 @@
         "confirmedLead": "Dein Platz ist reserviert. Die Einladung kommt per E-Mail."
       },
       "foot": {
-        "credits": "Enthält Open-Source-Code von:",
-        "line": "Deine rechte Hand, mit einem KI-Team."
+        "line": "Deine rechte Hand, mit einem KI-Team.",
+        "credits": "Enthält Open-Source-Code von:"
       }
     },
     "interests": {

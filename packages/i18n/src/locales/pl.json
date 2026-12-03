@@ -840,6 +840,13 @@
         "join": "Lista oczekujących",
         "signIn": "Zaloguj się"
       },
+      "self": {
+        "title": "Wolisz własny serwer?",
+        "lead": "To nic nie kosztuje. Na serwerze z Linuksem wklej to w terminalu:",
+        "guide": "Przewodnik instalacji",
+        "apps": "Pobierz aplikacje",
+        "jump": "Uruchom na własnym serwerze"
+      },
       "hero": {
         "eyebrow": "Lista oczekujących otwarta",
         "title": "Twoja prawa ręka z całym zespołem AI.",
@@ -1082,8 +1089,8 @@
         "confirmedLead": "Twoje miejsce jest zapisane. Zaproszenie przyjdzie na e-mail."
       },
       "foot": {
-        "credits": "Zawiera kod open source z:",
-        "line": "Twoja prawa ręka z zespołem AI."
+        "line": "Twoja prawa ręka z zespołem AI.",
+        "credits": "Zawiera kod open source z:"
       }
     },
     "interests": {

@@ -826,6 +826,13 @@
         "join": "Lista de espera",
         "signIn": "Iniciar sesión"
       },
+      "self": {
+        "title": "¿Prefieres tu propio servidor?",
+        "lead": "Es gratis. En un servidor Linux, pega esto en la terminal:",
+        "guide": "Guía de instalación",
+        "apps": "Descargar las apps",
+        "jump": "Usarlo en tu propio servidor"
+      },
       "hero": {
         "eyebrow": "Lista de espera abierta",
         "title": "Tu mano derecha, con todo un equipo de IA.",
@@ -1068,8 +1075,8 @@
         "confirmedLead": "Tu lugar está guardado. La invitación llega a tu correo."
       },
       "foot": {
-        "credits": "Incluye código abierto de:",
-        "line": "Tu mano derecha, con un equipo de IA."
+        "line": "Tu mano derecha, con un equipo de IA.",
+        "credits": "Incluye código abierto de:"
       }
     },
     "interests": {

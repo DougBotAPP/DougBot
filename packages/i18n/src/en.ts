@@ -860,6 +860,13 @@ export const en = {
         join: "Waiting list",
         signIn: "Sign in",
       },
+      self: {
+        title: "Prefer your own server?",
+        lead: "It's free. On a Linux server, paste this in the terminal:",
+        guide: "Installation guide",
+        apps: "Download the apps",
+        jump: "Run it on your own server",
+      },
       hero: {
         eyebrow: "Waiting list open",
         title: "Your right hand, with a whole AI team.",

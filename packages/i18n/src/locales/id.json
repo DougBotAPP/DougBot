@@ -798,6 +798,13 @@
         "join": "Daftar tunggu",
         "signIn": "Masuk"
       },
+      "self": {
+        "title": "Lebih suka server sendiri?",
+        "lead": "Gratis. Di server Linux, tempel ini di terminal:",
+        "guide": "Panduan pemasangan",
+        "apps": "Unduh aplikasi",
+        "jump": "Jalankan di servermu sendiri"
+      },
       "hero": {
         "eyebrow": "Daftar tunggu dibuka",
         "title": "Tangan kananmu, dengan satu tim AI lengkap.",
@@ -1040,8 +1047,8 @@
         "confirmedLead": "Tempatmu sudah disimpan. Undangannya datang ke email kamu."
       },
       "foot": {
-        "credits": "Menyertakan kode sumber terbuka dari:",
-        "line": "Tangan kananmu, dengan tim AI."
+        "line": "Tangan kananmu, dengan tim AI.",
+        "credits": "Menyertakan kode sumber terbuka dari:"
       }
     },
     "interests": {

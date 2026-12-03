@@ -1982,6 +1982,21 @@
   "companies.landing.nav.signIn": {
     "value": "Sign in"
   },
+  "companies.landing.self.title": {
+    "value": "Prefer your own server?"
+  },
+  "companies.landing.self.lead": {
+    "value": "It's free. On a Linux server, paste this in the terminal:"
+  },
+  "companies.landing.self.guide": {
+    "value": "Installation guide"
+  },
+  "companies.landing.self.apps": {
+    "value": "Download the apps"
+  },
+  "companies.landing.self.jump": {
+    "value": "Run it on your own server"
+  },
   "companies.landing.hero.eyebrow": {
     "value": "Waiting list open"
   },
@@ -2429,11 +2444,11 @@
   "companies.landing.join.confirmedLead": {
     "value": "Your spot is saved. The invitation arrives in your email."
   },
-  "companies.landing.foot.credits": {
-    "value": "Includes open source code from:"
-  },
   "companies.landing.foot.line": {
     "value": "Your right hand, with an AI team."
+  },
+  "companies.landing.foot.credits": {
+    "value": "Includes open source code from:"
   },
   "companies.interests.design": {
     "value": "Design"

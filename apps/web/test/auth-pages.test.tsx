@@ -245,6 +245,7 @@ describe("Entrar (e-mail primeiro)", () => {
       await settle(4);
       const line = document.querySelector(".auth__place") as HTMLElement;
       expect(line.textContent).toContain("Entrando no DougBot");
+      expect(document.querySelector(".auth__selfhost")?.getAttribute("href")).toBe("/docs/install-on-a-server");
       await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Trocar de servidor" })));
       await settle(2);
       const sheet = screen().getByRole("dialog", { name: "Onde fica o seu workspace?" });
@@ -305,6 +306,8 @@ describe("Entrar (e-mail primeiro)", () => {
     await settle(4);
     const line = document.querySelector(".auth__place") as HTMLElement;
     expect(line.textContent).toContain("Entrando em ");
+    // Already a server of one's own: nothing to install.
+    expect(document.querySelector(".auth__selfhost")).toBeNull();
     await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Trocar de servidor" })));
     await settle(2);
     const sheet = screen().getByRole("dialog", { name: "Onde fica o seu workspace?" });

@@ -812,6 +812,13 @@
         "join": "Bekleme listesi",
         "signIn": "Giriş yap"
       },
+      "self": {
+        "title": "Kendi sunucunuzu mu tercih edersiniz?",
+        "lead": "Ücretsiz. Bir Linux sunucusunda bunu terminale yapıştırın:",
+        "guide": "Kurulum kılavuzu",
+        "apps": "Uygulamaları indir",
+        "jump": "Kendi sunucunuzda çalıştırın"
+      },
       "hero": {
         "eyebrow": "Bekleme listesi açık",
         "title": "Sağ kolun, koca bir yapay zeka ekibiyle.",
@@ -1054,8 +1061,8 @@
         "confirmedLead": "Yerin ayrıldı. Davet e-postana gelecek."
       },
       "foot": {
-        "credits": "Açık kaynak kodu içerir:",
-        "line": "Sağ kolun, bir yapay zeka ekibiyle."
+        "line": "Sağ kolun, bir yapay zeka ekibiyle.",
+        "credits": "Açık kaynak kodu içerir:"
       }
     },
     "interests": {

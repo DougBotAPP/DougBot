@@ -812,6 +812,13 @@
         "join": "Wachtlijst",
         "signIn": "Inloggen"
       },
+      "self": {
+        "title": "Liever op je eigen server?",
+        "lead": "Het is gratis. Plak dit op een Linux-server in de terminal:",
+        "guide": "Installatiegids",
+        "apps": "Apps downloaden",
+        "jump": "Draai het op je eigen server"
+      },
       "hero": {
         "eyebrow": "Wachtlijst open",
         "title": "Je rechterhand, met een heel AI-team.",
@@ -1054,8 +1061,8 @@
         "confirmedLead": "Je plek is bewaard. De uitnodiging komt in je e-mail."
       },
       "foot": {
-        "credits": "Bevat opensourcecode van:",
-        "line": "Je rechterhand, met een AI-team."
+        "line": "Je rechterhand, met een AI-team.",
+        "credits": "Bevat opensourcecode van:"
       }
     },
     "interests": {
