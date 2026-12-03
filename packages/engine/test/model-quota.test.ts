@@ -99,7 +99,7 @@ test("a fixed model never changes: it waits for the reset, says until when, and 
   expect(w.asked().at(-1)).toBe("claude-haiku-5-5");
   // What was written during the wait reaches the model with the first message, and nothing is left unread.
   const woken = JSON.stringify(w.fx.provider.calls.at(-1)?.request.messages);
-  expect(woken).toContain("[ana]: oi\"");
+  expect(woken).toContain('[ana]: oi"');
   expect(woken).toContain("[ana]: oi?");
   expect(run?.pendingMessageIds).toEqual([]);
 });
@@ -133,8 +133,7 @@ test("a fixed model the key can't answer with gives way to another of its maker,
   await w.say("oi");
   expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
   expect(w.asked()).toEqual(["gemini-4-argon", "gemini-4-neon", "gemini-4-hydrogen"]);
-  const replies = () =>
-    w.fx.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, w.fx.agent.id));
+  const replies = () => w.fx.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, w.fx.agent.id));
   const standIn = { modelStandIn: { plan: "Gemini", from: "Gemini 4 Argon", to: "Gemini 4 Hydrogen" } };
   expect((await replies())[0]?.meta).toMatchObject(standIn);
   // The person's pick stays theirs; the next run goes straight to the one that answers, and still says so.
