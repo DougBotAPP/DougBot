@@ -133,7 +133,7 @@ html[data-theme="light"] .ac-menu.ac-popover.mpl {
   width: 20px;
   height: 20px;
 }
-.mpl__tab:focus-visible {
+html:not([data-pointer]) .mpl__tab:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: -2px;
 }
@@ -221,7 +221,7 @@ html[data-theme="light"] .ac-menu.ac-popover.mpl {
   cursor: pointer;
 }
 .mpl__model:hover:not(:disabled),
-.mpl__model:focus-visible {
+html:not([data-pointer]) .mpl__model:focus-visible {
   background: var(--mpl-hover);
   outline: none;
 }

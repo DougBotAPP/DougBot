@@ -379,7 +379,7 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
   background: var(--surface);
   scroll-margin-block: var(--space-4);
 }
-.vr-ask:focus-visible {
+html:not([data-pointer]) .vr-ask:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
