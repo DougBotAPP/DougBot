@@ -100,7 +100,27 @@ test("one socket to the browser endpoint: each target attached as Chrome tells o
   );
   cdp.attach("worker-1", "worker");
   const network = { maxPostDataSize: 1, maxResourceBufferSize: 1, maxTotalBufferSize: 1 };
+  // A page also gets the virtual authenticator that refuses every passkey request, before the rest.
+  const noPasskeys = [
+    { method: "WebAuthn.enable", params: { enableUI: false }, sessionId: "page-1" },
+    {
+      method: "WebAuthn.addVirtualAuthenticator",
+      params: {
+        options: {
+          protocol: "ctap2",
+          ctap2Version: "ctap2_1",
+          transport: "internal",
+          hasResidentKey: true,
+          hasUserVerification: true,
+          isUserVerified: false,
+          isUserConsenting: false,
+        },
+      },
+      sessionId: "page-1",
+    },
+  ];
   expect(cdp.sent.slice(1).map(({ method, params, sessionId }) => ({ method, params, sessionId }))).toEqual([
+    ...noPasskeys,
     { method: "Network.enable", params: network, sessionId: "page-1" },
     { method: "Target.setAutoAttach", params: RELATED, sessionId: "page-1" },
     { method: "Network.enable", params: network, sessionId: "frame-1" },
@@ -110,7 +130,13 @@ test("one socket to the browser endpoint: each target attached as Chrome tells o
   ]);
   // It never resumes or pauses a target, and asks for nothing else.
   expect(new Set(cdp.sent.map((m) => m.method))).toEqual(
-    new Set(["Target.setDiscoverTargets", "Target.setAutoAttach", "Network.enable"]),
+    new Set([
+      "Target.setDiscoverTargets",
+      "Target.setAutoAttach",
+      "Network.enable",
+      "WebAuthn.enable",
+      "WebAuthn.addVirtualAuthenticator",
+    ]),
   );
   // Auto-attach only under a target: at the browser's level it holds the release of a press that opens a window.
   expect(cdp.sent.every((m) => m.method !== "Target.setAutoAttach" || m.sessionId)).toBe(true);
