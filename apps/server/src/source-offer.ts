@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Config } from "@dougbot/config";
-import type { Hono } from "hono";
+import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Logger } from "./logger";
 
 /**
@@ -57,7 +57,7 @@ export function loadSourceOffer(config: OfferConfig, log: Logger): SourceOffer |
  * only compared with them: nothing of it reaches the disk. Everything else under `/source/` is a 404, off included,
  * never the web app's page.
  */
-export function registerSourceOffer(app: Hono, offer: SourceOffer | null) {
+export function registerSourceOffer(app: OpenAPIHono, offer: SourceOffer | null) {
   app.get("/source/*", (c) => {
     // A cache in front keeps it an hour: turned off, it is soon gone everywhere.
     const shared = { "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" };
