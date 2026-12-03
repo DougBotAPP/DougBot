@@ -3,6 +3,7 @@
   "productName": "DougBot",
   "identifier": "app.dougbot.desktop",
   "bundle": {
+    "publisher": "DougBot",
     "targets": ["nsis"],
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },

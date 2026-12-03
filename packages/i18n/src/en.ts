@@ -2310,6 +2310,8 @@ export const en = {
       keep: "If your browser asks, choose Keep.",
       more: "Open the installer and click More info.",
       moreLong: "Open the installer. If Windows protected your PC shows up, click More info.",
+      smartAppControl:
+        "On Windows 11, Smart App Control can block the installer with no More info button. If so, turn it off in Windows Security\u00a0›\u00a0App & browser control, then open the installer again.",
       run: "Click Run anyway.",
       runLong: "Click Run anyway and follow the installer.",
       done: "Done: from now on it opens straight away.",
