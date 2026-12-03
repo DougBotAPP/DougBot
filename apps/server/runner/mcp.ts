@@ -811,6 +811,15 @@ export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
   "show_block",
   "web_search",
   "web_fetch",
+  "image_search",
+  "browser_open",
+  "browser_do",
+  "browser_read",
+  "browser_screenshot",
+  "web_task",
+  "run_code",
+  "create_artifact",
+  "upload_file",
   "find_tools",
   "use_tool",
   PERMISSION_TOOL,
@@ -1663,7 +1672,7 @@ export function claudePermissionSettings(
   if (opts.asksFirst) {
     return {
       permissions: {
-        allow: ["mcp__agentes", ...shellReads, ...missionFolderRules(missionFolder, ["Read"])],
+        allow: ["mcp__agentes", "Skill", "TodoWrite", ...shellReads, ...missionFolderRules(missionFolder, ["Read"])],
         ask: [...WORK_ASK_RULES],
         deny: [...ALWAYS_DENY_RULES, ...homeDeny],
       },
@@ -1673,6 +1682,10 @@ export function claudePermissionSettings(
     permissions: {
       allow: [
         "mcp__agentes",
+        "Skill",
+        "TodoWrite",
+        "Task",
+        "Agent",
         ...shellReads,
         ...FILE_WORK.map((c) => `Bash(${c} *)`),
         ...gitC(GIT_WORK.flatMap((c) => [`Bash(git ${c})`, `Bash(git ${c} *)`])),

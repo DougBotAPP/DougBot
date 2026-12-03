@@ -76,6 +76,8 @@ import { REQUEST_SECRET_TOOL, SITE_SECRET_TTL_TEXT, siteSecretGone } from "../se
 import { toolDetail } from "../tool-detail";
 import type { JsonSchema } from "../tools/json-schema";
 import {
+  BUILTIN_SCOPES,
+  freshGrantedKeys,
   grantedScopeKeys,
   isAllowed,
   toolAccess,
@@ -145,8 +147,10 @@ export {
   machineBrowserStatus,
 } from "./status";
 
+import { type ArtifactDeps, createFileArtifact, fileReach } from "../artifacts";
+import { MODEL_IMAGE_BYTES } from "../avatars";
 import { publishChannelEvent } from "../events";
-import { cutText } from "../format";
+import { cutText, formatBytes } from "../format";
 import { outboundRefusal } from "../outbound";
 import { releaseProfileTurns } from "../runs";
 import { neutralizeUntrusted } from "../untrusted";
@@ -318,6 +322,8 @@ export interface BrowserToolDeps {
   errors?: ErrorReporter;
   /** The Vault (ADR 0144): a `type_secret` with `login` types a saved login. Without it, logins are refused. */
   vault?: VaultDeps;
+  /** Drive storage: lets `browser_screenshot` on a shared browser profile persist a shared screenshot when `share: true`. */
+  artifacts?: ArtifactDeps;
 }
 
 /** One report per computer and kind of Chrome failure this often, at most: an agent may try again and again. */
@@ -604,6 +610,15 @@ function judgeImage(shot: MachineReplies["browser.capture"]): ScreenImage | null
   if (!shot.data || width < 280 || height < 280 || width > 1568 || height > 1568 || width * height < 78_400)
     return null;
   return { data: shot.data, width, height, viewport: shot.viewport, marks: shot.marks };
+}
+
+/** Inline JPEG attachment returned to the calling model when within `MODEL_IMAGE_BYTES`. */
+function previewImageOf(
+  shot: Pick<ScreenImage, "data"> | null | undefined,
+): [{ mediaType: "image/jpeg"; data: string }] | undefined {
+  if (!shot?.data) return undefined;
+  if (Buffer.from(shot.data, "base64").byteLength > MODEL_IMAGE_BYTES) return undefined;
+  return [{ mediaType: "image/jpeg", data: shot.data }];
 }
 
 /** The chat's trail of where it browsed (`meta.browser.steps`): each step as the tool it stands for. */
@@ -1071,8 +1086,8 @@ export function createBrowserToolSource(
         await reachedOnce();
         return reply.answers.map((a) => (a.success ? { ok: true, data: a.data } : failed(a.error, a.code)));
       },
-      async capture() {
-        if (!fast || !deps.vision?.()) return null;
+      async capture(opts?: { forAgent?: boolean }) {
+        if (!fast || (!opts?.forAgent && !deps.vision?.())) return null;
         try {
           if (await renew()) return null;
           const shot = await caller.call<"browser.capture">(
@@ -1085,6 +1100,18 @@ export function createBrowserToolSource(
             },
             { signal: ctx.signal, timeoutMs: 45_000 },
           );
+          if (opts?.forAgent) {
+            return typeof shot.data === "string" && shot.data.length > 0
+              ? {
+                  data: shot.data,
+                  width: shot.width,
+                  height: shot.height,
+                  viewport: shot.viewport,
+                  marks: shot.marks,
+                  ...(shot.url ? { url: shot.url } : {}),
+                }
+              : null;
+          }
           return judgeImage(shot);
         } catch {
           return null;
@@ -2060,7 +2087,77 @@ export function createBrowserToolSource(
         // lone name without a slash or an image extension (`notes.txt`, `code`) as a selector, not where to save it.
         const path = /\.png$/i.test(chosen) ? chosen : `${chosen.replace(/\.[^./]*$/, "")}.png`;
         const computer = str(input.computer).trim() || undefined;
-        if (!computer && (await runBrowserProfile(ctx.db, ctx))) return { content: PROFILE_FILES_TEXT, isError: true };
+        if (!computer && (await runBrowserProfile(ctx.db, ctx))) {
+          const linked = await linkFor(ctx, { computer });
+          if (!linked.ok) return { content: linked.text, isError: true };
+          const shot = await linked.link.capture({ forAgent: true });
+          if (!shot?.data) return { content: PROFILE_FILES_TEXT, isError: true };
+          const images = previewImageOf(shot);
+          const baseName = chosen.split("/").pop() ?? "screenshot.png";
+          const fileName = baseName.replace(/\.png$/i, ".jpg");
+          const url = shot.url;
+          const captured: ToolOutput = {
+            content: `Captured shared browser screen${url ? ` (${url})` : ""}.${emulatedLine(linked.emulated())}`,
+            data: { ...(url ? { url } : {}), sharedProfile: true },
+            ...(images ? { images } : {}),
+          };
+          if (input.share !== true) return { ...captured, content: `${captured.content} ${SHARE_HINT}` };
+          if (!deps.artifacts) {
+            return {
+              ...captured,
+              content: `${captured.content} It couldn't be shown in this conversation: Drive storage is not available.`,
+            };
+          }
+          const access = toolAccess(await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId), {
+            name: "create_artifact",
+            scope: "drive:write",
+          });
+          if (!isAllowed(access)) {
+            const why =
+              access === "denied"
+                ? "making Drive files is turned off for you; tell the people"
+                : `that needs "${BUILTIN_SCOPES["drive:write"]?.label}" (drive:write), which you don't have. Ask for it with request_permission, then take it again with share: true`;
+            return { ...captured, content: `${captured.content} It isn't shown in this conversation: ${why}.` };
+          }
+          const bytes = Buffer.from(shot.data, "base64");
+          const made = await createFileArtifact(
+            deps.artifacts,
+            {
+              type: "agent",
+              agentId: ctx.agentId,
+              channelId: ctx.channelId,
+              threadId: ctx.threadRootId,
+              runId: ctx.runId,
+            },
+            ctx.orgId,
+            {
+              title: fileName,
+              name: fileName,
+              contentType: "image/jpeg",
+              channelId: ctx.channelId,
+              threadId: ctx.threadRootId,
+              author: { type: "agent", id: ctx.agentId },
+              bytes,
+            },
+          );
+          return {
+            content:
+              made.channelId === ctx.channelId
+                ? `${captured.content} It is shown in this conversation: its card goes with your reply ("${made.title}" in the Drive, ${formatBytes(bytes.byteLength)}, artifact ${made.id}).`
+                : `${captured.content} Saved as "${made.title}" (${formatBytes(bytes.byteLength)}), artifact ${made.id}. ${await fileReach(ctx.db, ctx.orgId, made.id)}`,
+            data: {
+              ...captured.data,
+              artifact: {
+                id: made.id,
+                version: made.version,
+                title: made.title,
+                width: shot.width,
+                height: shot.height,
+              },
+            },
+            ...(images ? { images } : {}),
+          };
+        }
         const linked = await linkFor(ctx, { computer });
         if (!linked.ok) return { content: linked.text, isError: true };
         const r = await linked.link.act({
@@ -2070,9 +2167,12 @@ export function createBrowserToolSource(
         });
         if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
         const url = urlOf(r.data);
-        const saved = {
+        const preview = await linked.link.capture({ forAgent: true }).catch(() => null);
+        const images = previewImageOf(preview);
+        const saved: ToolOutput = {
           content: `Saved ${path} in your folder.${emulatedLine(linked.emulated())}`,
           data: { ...(url ? { url } : {}), path },
+          ...(images ? { images } : {}),
         };
         if (input.share !== true) return { ...saved, content: `${saved.content} ${SHARE_HINT}` };
         return shareSavedFile(deps, ctx, linked.status.machineId, path, saved);

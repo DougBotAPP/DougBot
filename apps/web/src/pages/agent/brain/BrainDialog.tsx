@@ -14,7 +14,7 @@ import {
   isAdvancedDefault,
   modelSetsEffort,
 } from "@dougbot/client/lib/brain-advanced";
-import { brainModelLine, brainPickText } from "@dougbot/client/lib/brain-picker";
+import { brainModelLine, brainPickText, fixedModelDefaultEffort } from "@dougbot/client/lib/brain-picker";
 import { contextSize } from "@dougbot/client/lib/context-limits";
 import { keyRefusal } from "@dougbot/client/lib/errors";
 import { namesText, rosterText } from "@dougbot/client/lib/format";
@@ -455,8 +455,8 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
     try {
       if (s.kind === "model") await update.mutateAsync({ model: modelValue });
       else {
-        // An automatic model picks the effort too; a fixed one takes the ramp's level.
-        const next = isAuto(modelValue) ? AUTO : s.effort;
+        // An automatic model picks the effort too; moving from automatic effort to a fixed model uses the brain's fixed default.
+        const next = isAuto(modelValue) ? AUTO : isAuto(view.effort) ? fixedModelDefaultEffort(s.kind) : s.effort;
         const was = isAuto(view.effort) ? AUTO : s.effort;
         await api.agents.setBrain(org.id, agent.id, {
           brain: s.kind,

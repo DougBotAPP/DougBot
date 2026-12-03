@@ -975,7 +975,19 @@ export interface ClaudeLaunch {
  * what they read as outside content (ADR 0117), so Claude Code's WebFetch and WebSearch are left out
  * (`WEB_BUILTIN_TOOLS`). Names Claude Code doesn't know are ignored by it.
  */
-export const BRAIN_BUILTIN_TOOLS = ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "ToolSearch"] as const;
+export const BRAIN_BUILTIN_TOOLS = [
+  "Bash",
+  "Read",
+  "Edit",
+  "Write",
+  "Glob",
+  "Grep",
+  "ToolSearch",
+  "TodoWrite",
+  "Skill",
+  "Task",
+  "Agent",
+] as const;
 /** A plan turn's own tools (ADR 0053 §3, 0109): reading, a shell our prompt tool keeps read-only, ToolSearch; no edits. */
 export const PLAN_BUILTIN_TOOLS = ["Bash", "Read", "Glob", "Grep", "ToolSearch"] as const;
 /** Claude Code's web tools, which ours replace on a brain turn. */
@@ -3033,9 +3045,19 @@ export class BrainManager {
     // checkout's instructions stay at the end of this text, under Claude Code's last cache breakpoint that sessions
     // share: everything after it (the first message) is written again for each new session.
     const told = withRepo && delegated ? neutralizeFileMentions(await delegated.text(cwd)) : null;
-    const started = this.sessionSystem(keptSystem, resume, () =>
-      withRepo ? system + (told ?? repoInstructions(cwd)) : system,
-    );
+    const delegatedSkills = mode === "work" && delegated ? cliSkillsOf(req.skills) : [];
+    const delegatedSkillsNote =
+      delegatedSkills.length > 0
+        ? neutralizeFileMentions(
+            `\n\n# Available skills\n${delegatedSkills.map((s) => `- ${s.slug}: ${s.description}`).join("\n")}\nWhen the task matches a skill, load it with \`load_skill\` before acting and follow its instructions.`,
+          )
+        : "";
+    const started = this.sessionSystem(keptSystem, resume, () => {
+      const baseText = withRepo ? system + (told ?? repoInstructions(cwd)) : system;
+      return delegatedSkillsNote && !baseText.includes("# Available skills")
+        ? baseText + delegatedSkillsNote
+        : baseText;
+    });
     writeFileSync(systemFile, started.text, { mode: fileMode });
     let mcpConfigFile: string | undefined;
     // A `chat` turn never holds the agent's secrets, nor loads the plan's claude.ai connectors.
@@ -3190,7 +3212,13 @@ export class BrainManager {
       ...(skillsDir
         ? {
             pluginDirs: [skillsDir],
-            ...(launch.builtinTools ? { builtinTools: [...launch.builtinTools, "Skill"] } : {}),
+            ...(launch.builtinTools
+              ? {
+                  builtinTools: launch.builtinTools.includes("Skill")
+                    ? launch.builtinTools
+                    : [...launch.builtinTools, "Skill"],
+                }
+              : {}),
           }
         : {}),
       ...(addDirs.length ? { addDirs } : {}),

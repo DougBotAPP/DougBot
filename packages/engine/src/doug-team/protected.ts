@@ -18,7 +18,7 @@ export function agentInstructions(agent: { houseTemplate?: string | null; instru
   const house = houseInstructions(agent.houseTemplate);
   const own = agent.instructions.trim();
   if (!house) return agent.instructions;
-  return own ? `${house}\n\n# Added by this workspace\n${own}` : house;
+  return own ? `${house}\n\n## Added by this workspace\n${own}` : house;
 }
 
 /** A house skill's text, or "" (no house skill, or one the material no longer has). */
