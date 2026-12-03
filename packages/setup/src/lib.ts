@@ -709,6 +709,10 @@ const desktopUrl = (platform: Platform) =>
     ? "https://docs.docker.com/desktop/setup/install/windows-install/"
     : "https://docs.docker.com/desktop/setup/install/mac-install/";
 
+/** A Mac's Docker may be any of three: each fix says its own way. */
+const MAC_COMPOSE =
+  "Docker Desktop and OrbStack include it: update the one you use. With Colima: brew install docker-compose, then mkdir -p ~/.docker/cli-plugins and ln -sfn $(brew --prefix)/opt/docker-compose/bin/docker-compose ~/.docker/cli-plugins/docker-compose. Then run the setup again.";
+
 export const dockerProblems = (platform: Platform) => ({
   missing: {
     check: "docker",
@@ -724,7 +728,9 @@ export const dockerProblems = (platform: Platform) => ({
     fix:
       platform === "linux"
         ? "Install it with Docker's script, curl -fsSL https://get.docker.com | sudo sh (it includes Compose), or see https://docs.docker.com/compose/install/linux/. Then run the setup again."
-        : "Update Docker Desktop, which includes Compose, then run the setup again.",
+        : platform === "darwin"
+          ? MAC_COMPOSE
+          : "Update Docker Desktop, which includes Compose, then run the setup again.",
   },
   composeOld: (version: string): Problem => ({
     check: "docker.compose",
@@ -732,7 +738,9 @@ export const dockerProblems = (platform: Platform) => ({
     fix:
       platform === "linux"
         ? "Update Docker (on Debian or Ubuntu with Docker's repository: sudo apt-get update && sudo apt-get install docker-compose-plugin), then run the setup again."
-        : "Update Docker Desktop, then run the setup again.",
+        : platform === "darwin"
+          ? MAC_COMPOSE
+          : "Update Docker Desktop, then run the setup again.",
   }),
   down: {
     check: "docker.daemon",
@@ -740,7 +748,9 @@ export const dockerProblems = (platform: Platform) => ({
     fix:
       platform === "linux"
         ? "Start it with sudo systemctl start docker, then run the setup again."
-        : "Open Docker Desktop and wait until it says it's running, then run the setup again.",
+        : platform === "darwin"
+          ? "Open Docker Desktop or OrbStack, or run colima start, wait until it's running, then run the setup again."
+          : "Open Docker Desktop and wait until it says it's running, then run the setup again.",
   },
   permission: {
     check: "docker.permission",
