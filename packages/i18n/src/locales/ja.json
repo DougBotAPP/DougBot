@@ -14336,6 +14336,11 @@
         "2": "Google Drive のファイルの検索・閲覧・エクスポート・アップロード・編集",
         "3": "含まれていてエージェントごとに許可されている場合、Gmail の閲覧・下書き・整理・返信",
         "ask": "外部招待、予定の削除、Drive の共有、メール送信には承認が必要です"
+      },
+      "firecrawl_local": {
+        "1": "JavaScriptページ、PDF、Officeファイルを含め、あらゆるウェブページをきれいなMarkdownで読み取る",
+        "2": "サイト内のすべてのURLを一覧化して必要なページを見つける",
+        "3": "複数ページのドキュメントやサイトを自動でクロールする"
       }
     },
     "connectedList": "接続済み",
@@ -14509,7 +14514,17 @@
       "threads": "Threadsアカウントの投稿と返信。",
       "tiktok": "TikTokのプロフィールと動画、下書きに送られた動画。"
     },
-    "needsApp": "このサーバーにはまだ{{name}}のアプリがありません。運用者が{{name}}でアプリを登録し、変数を設定します（docs/social-apps-checklist.md）。"
+    "needsApp": "このサーバーにはまだ{{name}}のアプリがありません。運用者が{{name}}でアプリを登録し、変数を設定します（docs/social-apps-checklist.md）。",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "ページのMarkdown読み取り、URLマップ、サイトクロールを無料で標準利用できます。",
+      "chip": "内蔵 · 無料",
+      "activePill": "標準で有効 · 0クレジット",
+      "tileAria": "{{name}}、内蔵・無料",
+      "detailCan": "標準で含まれる機能",
+      "detail": "DougBotでクレジット不要・APIキー不要のまま標準で有効です。きれいなMarkdown読み取り（`web_fetch`）、サイトURLマップ（`web_map`）、複数ページのドキュメントクロール（`web_crawl`）、JavaScript描画、ローカルのPDF・Office解析に対応しています。",
+      "tip": "チャットにリンクを貼るか、Dougにサイトの読み取り・マップ・クロールを頼むだけで使えます。インストールは不要です。"
+    }
   },
   "toolNames": {
     "order": "verb-last",
@@ -15414,7 +15429,9 @@
       "list_videos": "動画を一覧",
       "get_creator_info": "投稿オプションを見る",
       "get_post_status": "アップロード状況を見る",
-      "upload_draft": "下書きに送る"
+      "upload_draft": "下書きに送る",
+      "web_map": "サイトをマップ · Firecrawl Local",
+      "web_crawl": "サイトをクロール · Firecrawl Local"
     }
   },
   "toolReview": {
@@ -18183,7 +18200,8 @@
       "version": "バージョン",
       "license": "<license>GNU Affero General Public License v3</license> のもとで提供される自由ソフトウェアです。保証はありません。",
       "source": "ソースコード",
-      "copyright": "Copyright © 2026 Codari Global, LLC およびコントリビューター"
+      "copyright": "Copyright © 2026 Codari Global, LLC およびコントリビューター",
+      "firecrawlLocal": "<repo>Firecrawl Local</repo>によるネイティブWeb抽出 · AGPL-3.0"
     },
     "title": "設定",
     "account": {

@@ -80,7 +80,12 @@ export function LiveHeader({
   const rename = useRenameLiveFile(org.id, artifact?.id ?? "");
   const readOnly = live.loaded && live.mode === "view";
   const status = useStatusWords(live, previewing);
-  const toDrive = () => void navigate({ to: "/org/$orgId/drive", params: { orgId: org.id } });
+  const toDrive = () =>
+    void navigate({
+      to: "/org/$orgId/drive",
+      params: { orgId: org.id },
+      search: artifact?.folderId ? { folder: artifact.folderId } : {},
+    });
   const copy = () => {
     if (!artifact) return;
     duplicate.mutate(t("live.shell.copyTitle", { title: artifact.title }), {

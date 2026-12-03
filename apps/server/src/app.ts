@@ -63,6 +63,7 @@ import { liveVoiceRoutes } from "./routes/app/live-voice";
 import { machineAccountRoutes } from "./routes/app/machine-accounts";
 import { mailRoutes } from "./routes/app/mail";
 import { managementRoutes } from "./routes/app/management";
+import { marketplaceRoutes } from "./routes/app/marketplace";
 import { mediaRoutes } from "./routes/app/media";
 import { memoryRoutes } from "./routes/app/memory";
 import { memoryReviewRoutes } from "./routes/app/memory-review";
@@ -97,6 +98,7 @@ import { wikiRoutes } from "./routes/app/wiki";
 import { composioRelayRoutes } from "./routes/composio-relay";
 import {
   createDesktopReleases,
+  createElectronFeed,
   createNativeReleases,
   registerDesktopRoutes,
   registerNativeRoutes,
@@ -289,6 +291,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", sectorCardRoutes(deps));
     api.route("/app", kanbanRoutes(deps));
     api.route("/app", crmRoutes(deps));
+    api.route("/app", marketplaceRoutes(deps));
     api.route("/app", dashboardRoutes(deps));
     api.route("/app", telemetryRoutes(deps));
     api.route("/app", serverUpdateRoutes(deps, { fetch: deps.extras?.updateFetch }));
@@ -325,6 +328,11 @@ export function createApp(options: AppOptions) {
       api,
       deps,
       createDesktopReleases({
+        token: deps.config.DESKTOP_RELEASES_TOKEN,
+        repo: deps.config.DESKTOP_RELEASES_REPO,
+        fetch: deps.extras?.desktopFetch,
+      }),
+      createElectronFeed({
         token: deps.config.DESKTOP_RELEASES_TOKEN,
         repo: deps.config.DESKTOP_RELEASES_REPO,
         fetch: deps.extras?.desktopFetch,
@@ -571,7 +579,14 @@ export function createApp(options: AppOptions) {
       await next();
       if (isApi(c.req.path)) return;
       const html = c.res.headers.get("content-type")?.startsWith("text/html");
-      if (html) c.res.headers.set("x-robots-tag", "noindex");
+      if (html) {
+        c.res.headers.set("x-robots-tag", "noindex");
+        // The page is read as the HTML it says it is, and a link out of it sends the other site only our origin
+        // (nothing of a workspace's address). No Permissions-Policy: the camera, the microphone and the screen
+        // are the app's own features (calls, voice messages, recordings) and one would only get in their way.
+        c.res.headers.set("x-content-type-options", "nosniff");
+        c.res.headers.set("referrer-policy", "strict-origin-when-cross-origin");
+      }
       if (!c.res.ok || c.res.headers.has("cache-control")) return;
       if (html || c.req.path === "/favicon.svg" || c.req.path === "/favicon.ico" || c.req.path === "/release.json")
         c.res.headers.set("cache-control", "no-cache");

@@ -86,11 +86,14 @@ import {
   Textarea,
   useUnsavedInDialog,
 } from "@dougbot/ui";
+import { Link } from "@tanstack/react-router";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorCatalog";
 import { LoadingLine, LoadingList, useStepText } from "@/components/Loading";
+import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
+import { useMarketplaceWords } from "@/components/marketplace/words";
 import { ForWhom, type OwnerTab, OwnerTabs } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -230,12 +233,21 @@ export function SkillsSection({
   const settings = useSkillSettings(org.id, admin);
   const action = useSkillAction(org.id);
   const look = useRightHandLook();
+  const marketplace = useMarketplaceWords();
   const unavailable = skills.isError && (skills.error as { status?: number }).status === 404;
   const noSkills = skills.isSuccess && list.length === 0;
   const mayInstall = scope === "personal" || admin;
+  const marketplaceShown = !org.hiddenTools?.includes("marketplace");
   const installButton = (variant?: "primary") => (
     <Button size={variant ? undefined : "sm"} variant={variant} icon="plus" onClick={() => setInstalling(true)}>
       {t("skills.install")}
+    </Button>
+  );
+  const marketplaceButton = (size: "sm" | "md") => (
+    <Button asChild size={size} icon="sparkle">
+      <Link to="/org/$orgId/marketplace" params={{ orgId: org.id }} search={{ tab: "skills" }}>
+        {marketplace.title}
+      </Link>
     </Button>
   );
   return (
@@ -244,7 +256,16 @@ export function SkillsSection({
         id="sec-skills"
         icon="bulb"
         title={t("skills.title")}
-        action={!unavailable && mayInstall && !noSkills && installButton()}
+        action={
+          !unavailable &&
+          !noSkills &&
+          (marketplaceShown || mayInstall) && (
+            <span className="ac-acts">
+              {marketplaceShown && marketplaceButton("sm")}
+              {mayInstall && installButton()}
+            </span>
+          )
+        }
       />
       {unavailable && <p className="small muted">{t("skills.unavailable")}</p>}
       {split && skills.isSuccess && (
@@ -284,7 +305,14 @@ export function SkillsSection({
           size="panel"
           agent={look}
           title={t(scope === "personal" ? "skills.personal.emptyTitle" : "skills.emptyTitle")}
-          actions={mayInstall && installButton("primary")}
+          actions={
+            (marketplaceShown || mayInstall) && (
+              <>
+                {marketplaceShown && marketplaceButton("md")}
+                {mayInstall && installButton("primary")}
+              </>
+            )
+          }
         >
           {t(scope === "personal" ? "skills.personal.emptyText" : "skills.emptyText")}
         </EmptyState>
@@ -1499,130 +1527,151 @@ export function SkillSheet({
   const refresh = useSkillAction(org.id, { silent: true });
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const marketplace = useMarketplaceWords();
   const s = skill.data;
   const via = s ? skillSourceViaText(t, s) : null;
   // A personal skill is its person's to change; a team one, who manages agents'. Everyone else reads it.
   const manages = s ? (s.ownerUserId ? s.ownerUserId === me.user.id : can(org, "manage_agents")) : false;
+  const canPublishSkill = Boolean(
+    s && !s.house && (!s.ownerUserId || s.ownerUserId === me.user.id) && !org.hiddenTools?.includes("marketplace"),
+  );
   return (
-    <DetailsDialog
-      open
-      size="lg"
-      onOpenChange={(o) => !o && onClose()}
-      closeLabel={t("common.close")}
-      title={s?.name ?? (skill.isError ? t("skills.title") : t("common.loading"))}
-      icon={<Icon name="document" />}
-      subtitle={
-        s
-          ? [
-              t(`skills.source.${sourceKey(s)}`),
-              t("skills.version", { version: s.version }),
-              t("skills.updated", { when: relativeTime(t, i18n.language, s.updatedAt) }),
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          : undefined
-      }
-      actions={
-        s &&
-        manages && (
-          <>
-            {s.source === "url" && s.sourceUrl && (
+    <>
+      <DetailsDialog
+        open
+        size="lg"
+        onOpenChange={(o) => !o && onClose()}
+        closeLabel={t("common.close")}
+        title={s?.name ?? (skill.isError ? t("skills.title") : t("common.loading"))}
+        icon={<Icon name="document" />}
+        subtitle={
+          s
+            ? [
+                t(`skills.source.${sourceKey(s)}`),
+                t("skills.version", { version: s.version }),
+                t("skills.updated", { when: relativeTime(t, i18n.language, s.updatedAt) }),
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : undefined
+        }
+        actions={
+          s &&
+          (manages || canPublishSkill) && (
+            <>
+              {canPublishSkill && !editing && (
+                <Button variant="link" onClick={() => setPublishing(true)}>
+                  {marketplace.publishing.fromSkillButton}
+                </Button>
+              )}
+              {manages && (
+                <>
+                  {s.source === "url" && s.sourceUrl && (
+                    <Button
+                      variant="link"
+                      disabled={action.isPending || refresh.isPending}
+                      loading={refresh.isPending}
+                      onClick={() =>
+                        refresh.mutate(
+                          { type: "updateFromSource", id: s.id },
+                          {
+                            onSuccess: (r) =>
+                              toast.show(t(SKILL_UPDATE_TOAST[(r as SkillSourceUpdate).status], { name: s.name })),
+                            onError: (e) => toast.show(skillRefusalText(t, e, can(org, "manage_connectors")), "error"),
+                          },
+                        )
+                      }
+                    >
+                      {t("skills.refresh")}
+                    </Button>
+                  )}
+                  {!editing && (
+                    <Button variant="link" onClick={() => setEditing(true)}>
+                      {t("skills.edit")}
+                    </Button>
+                  )}
+                  <Button variant="link" className="ac-link--danger" onClick={() => setRemoving(true)}>
+                    {t("skills.remove")}
+                  </Button>
+                </>
+              )}
+            </>
+          )
+        }
+      >
+        {skill.isError && !s && (
+          <div className="skill-line">
+            <Alert>{t("common.loadFailed")}</Alert>
+            <Button size="sm" onClick={() => skill.refetch()}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        )}
+        {s && (
+          <div className="skill-sheet">
+            <div className="skill-sheet__main">
+              <p className="muted">{s.description}</p>
+              {via && <ViaLine>{via}</ViaLine>}
+              {manages && <SourceUpdate skill={s} />}
+              {manages && <AgentImprove skill={s} />}
+              {s.house && <p className="muted">{t("skills.house")}</p>}
+              {editing ? <EditSkill skill={s} onDone={() => setEditing(false)} /> : <Markdown source={s.body} />}
+            </div>
+            <nav className="skill-sheet__files" aria-label={t("skills.files")}>
+              <h3 className="ac-eyebrow">{t("skills.files")}</h3>
+              <ul>
+                {s.files.slice(0, SKILL_FILES_SHOWN).map((f) => (
+                  <li key={f.path}>
+                    <FileEntry file={f} />
+                  </li>
+                ))}
+                {s.files.length > SKILL_FILES_SHOWN && (
+                  <li className="small muted">
+                    {t("skills.moreFiles", { count: s.files.length - SKILL_FILES_SHOWN })}
+                  </li>
+                )}
+              </ul>
+            </nav>
+          </div>
+        )}
+        {s && (
+          <Dialog
+            open={removing}
+            onOpenChange={setRemoving}
+            title={t("skills.removeTitle", { name: s.name })}
+            description={skillRemovalText(t, users)}
+            closeLabel={t("common.close")}
+            width={440}
+          >
+            <DialogFooter>
+              <Button onClick={() => setRemoving(false)}>{t("common.cancel")}</Button>
               <Button
-                variant="link"
-                disabled={action.isPending || refresh.isPending}
-                loading={refresh.isPending}
+                variant="danger"
+                disabled={action.isPending}
+                loading={action.isPending && action.variables?.type === "remove"}
                 onClick={() =>
-                  refresh.mutate(
-                    { type: "updateFromSource", id: s.id },
+                  action.mutate(
+                    { type: "remove", id: s.id },
                     {
-                      onSuccess: (r) =>
-                        toast.show(t(SKILL_UPDATE_TOAST[(r as SkillSourceUpdate).status], { name: s.name })),
-                      onError: (e) => toast.show(skillRefusalText(t, e, can(org, "manage_connectors")), "error"),
+                      onSuccess: () => {
+                        toast.show(t("skills.removed", { name: s.name }));
+                        onClose();
+                      },
                     },
                   )
                 }
               >
-                {t("skills.refresh")}
+                {t("skills.remove")}
               </Button>
-            )}
-            {!editing && (
-              <Button variant="link" onClick={() => setEditing(true)}>
-                {t("skills.edit")}
-              </Button>
-            )}
-            <Button variant="link" className="ac-link--danger" onClick={() => setRemoving(true)}>
-              {t("skills.remove")}
-            </Button>
-          </>
-        )
-      }
-    >
-      {skill.isError && !s && (
-        <div className="skill-line">
-          <Alert>{t("common.loadFailed")}</Alert>
-          <Button size="sm" onClick={() => skill.refetch()}>
-            {t("common.retry")}
-          </Button>
-        </div>
+            </DialogFooter>
+          </Dialog>
+        )}
+      </DetailsDialog>
+      {publishing && s && (
+        <PublishMarketplaceDialog initialKind="skill" initialSkill={s} locked onClose={() => setPublishing(false)} />
       )}
-      {s && (
-        <div className="skill-sheet">
-          <div className="skill-sheet__main">
-            <p className="muted">{s.description}</p>
-            {via && <ViaLine>{via}</ViaLine>}
-            {manages && <SourceUpdate skill={s} />}
-            {manages && <AgentImprove skill={s} />}
-            {s.house && <p className="muted">{t("skills.house")}</p>}
-            {editing ? <EditSkill skill={s} onDone={() => setEditing(false)} /> : <Markdown source={s.body} />}
-          </div>
-          <nav className="skill-sheet__files" aria-label={t("skills.files")}>
-            <h3 className="ac-eyebrow">{t("skills.files")}</h3>
-            <ul>
-              {s.files.slice(0, SKILL_FILES_SHOWN).map((f) => (
-                <li key={f.path}>
-                  <FileEntry file={f} />
-                </li>
-              ))}
-              {s.files.length > SKILL_FILES_SHOWN && (
-                <li className="small muted">{t("skills.moreFiles", { count: s.files.length - SKILL_FILES_SHOWN })}</li>
-              )}
-            </ul>
-          </nav>
-        </div>
-      )}
-      {s && (
-        <Dialog
-          open={removing}
-          onOpenChange={setRemoving}
-          title={t("skills.removeTitle", { name: s.name })}
-          description={skillRemovalText(t, users)}
-          closeLabel={t("common.close")}
-          width={440}
-        >
-          <DialogFooter>
-            <Button onClick={() => setRemoving(false)}>{t("common.cancel")}</Button>
-            <Button
-              variant="danger"
-              disabled={action.isPending}
-              loading={action.isPending && action.variables?.type === "remove"}
-              onClick={() =>
-                action.mutate(
-                  { type: "remove", id: s.id },
-                  {
-                    onSuccess: () => {
-                      toast.show(t("skills.removed", { name: s.name }));
-                      onClose();
-                    },
-                  },
-                )
-              }
-            >
-              {t("skills.remove")}
-            </Button>
-          </DialogFooter>
-        </Dialog>
-      )}
-    </DetailsDialog>
+    </>
   );
 }
 

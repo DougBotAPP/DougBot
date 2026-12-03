@@ -1218,6 +1218,12 @@ function Install-AgentesRunner {
   function Gap { Write-Host $Bar -ForegroundColor DarkGray }
   function Cmd([string]$Text) { Write-Host "$Bar    $Text" -ForegroundColor Cyan }
   function Q([string]$Text) { "'" + $Text.Replace("'", "''") + "'" }
+  # A file with a path that has the user's name in it (an accented or non-Latin name) must read back the same in Windows PowerShell 5.1,
+  # in 7 and in cmd.exe: UTF-8 always, never the ANSI code page or ASCII, which turn those letters into "?". A .ps1 takes a byte
+  # order mark (5.1 reads a file without one as ANSI); a .cmd takes none (cmd.exe would read it as part of its first command).
+  function Save([string]$Path, [string[]]$Lines, [bool]$Mark) {
+    [IO.File]::WriteAllText($Path, (($Lines -join [Environment]::NewLine) + [Environment]::NewLine), [Text.UTF8Encoding]::new($Mark))
+  }
 
   if (-not $Link) { throw "This installer needs a link. Make one under $Devices." }
   $Arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
@@ -1264,7 +1270,9 @@ function Install-AgentesRunner {
   Invoke-WebRequest -UseBasicParsing -Uri "$Server/runner/agentes-runner.mjs" -OutFile "$Bundle.download"
   Move-Item -Force "$Bundle.download" $Bundle
   $Launcher = Join-Path $Bin 'agentes-runner.cmd'
-  Set-Content -Path $Launcher -Encoding ASCII -Value @('@echo off', "set ""AGENTES_RUNNER_HOME=$RunnerHome""", """$Bun"" ""$Bundle"" %*")
+  # The launcher names nothing by its path: the runner's folder is the one above its own (%~dp0), so it is plain ASCII
+  # for any user name and any code page.
+  Save $Launcher @('@echo off', 'for %%I in ("%~dp0..") do set "AGENTES_RUNNER_HOME=%%~fI"', '"%~dp0..\\runtime\\bun.exe" "%~dp0..\\agentes-runner.mjs" %*') $false
   # The command under DougBot's name, beside the one every installed computer already has.
   Copy-Item -Force $Launcher (Join-Path $Bin 'dougbot-runner.cmd')
   Step "The runner, from $Server"
@@ -1285,7 +1293,7 @@ function Install-AgentesRunner {
     try { Stop-Process -Id ((Get-Content -Raw $Lock | ConvertFrom-Json).pid) -Force -ErrorAction SilentlyContinue } catch { }
   }
   $Start = Join-Path $Bin 'agentes-runner-start.ps1'
-  Set-Content -Path $Start -Encoding ASCII -Value @("\`$env:AGENTES_RUNNER_HOME = $(Q $RunnerHome)", "& $(Q $Bun) $(Q $Bundle) start")
+  Save $Start @("\`$env:AGENTES_RUNNER_HOME = $(Q $RunnerHome)", "& $(Q $Bun) $(Q $Bundle) start") $true
   $Run = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $Start + '"'
   try {
     # The signed-in account as Windows itself names it: on a workgroup computer USERDOMAIN can hold the workgroup's
@@ -1303,7 +1311,8 @@ function Install-AgentesRunner {
   } catch {
     # Some computers don't let a user add tasks: the Startup folder starts it at sign-in instead.
     $Startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'agentes-runner.cmd'
-    Set-Content -Path $Startup -Encoding ASCII -Value @('@echo off', "start """" /min powershell.exe $Run")
+    # The path to the script may have the user's name in it: this .cmd reads its next lines as UTF-8.
+    Save $Startup @('@echo off', 'chcp 65001 >nul', "start """" /min powershell.exe $Run") $false
     Start-Process powershell.exe -WindowStyle Hidden -ArgumentList $Run
     Step 'Runs in the background from sign-in (Startup folder)'
   }

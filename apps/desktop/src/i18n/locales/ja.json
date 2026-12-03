@@ -562,7 +562,8 @@
       "message": "メッセージ",
       "question": "質問",
       "approval": "承認",
-      "failed": "失敗"
+      "failed": "失敗",
+      "takeover": "引き継ぐ"
     },
     "approve": "承認",
     "refuse": "却下",

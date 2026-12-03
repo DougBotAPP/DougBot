@@ -59,10 +59,10 @@ function SignedIn() {
       }),
     [queryClient],
   );
-  // In the app: a link to another site opens in the browser, one to this server in the window (main_window.rs).
+  // In the app: a link to another site opens in the browser, one to this server in the window (main-window.ts).
   useEffect(() => (inDesktopApp() ? routeNewWindowLinks() : undefined), []);
   // The app opens a page of the site that is already open (the tray, a notification, ⌘-click) without
-  // loading it again: the route moves (main_window.rs). Downloads and the API go as a plain load.
+  // loading it again: the route moves (main-window.ts). Downloads and the API go as a plain load.
   useEffect(() => {
     if (!inDesktopApp()) return;
     const w = window as { __agentesNavigate?: (path: string) => void };

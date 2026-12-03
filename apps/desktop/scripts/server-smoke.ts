@@ -1,5 +1,5 @@
 /**
- * Runs the server here the way the desktop app does (`src-tauri/src/local_server.rs`), before the build ships:
+ * Runs the server here the way the desktop app does (`electron/main/local-server.ts`), before the build ships:
  * the runner binary acting as Bun (`BUN_BE_BUN=1`) on the bundled `server/native.js`, with only the variables
  * the app passes, in a new data folder. It must answer `/api/health` as its own `server.json` names it, then
  * stop by itself, with exit 0, once its stdin closes (`--until-stdin-ends`, how the app stops it on Windows).

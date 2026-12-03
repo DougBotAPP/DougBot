@@ -17,6 +17,7 @@ import { Icon, type IconName, PageHeader } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { useMarketplaceWords } from "@/components/marketplace/words";
 import { useOrg } from "@/components/org-context";
 import { SIDEBAR_TOOLS, useHiddenTools, useMediaOn } from "@/components/SidebarSetup";
 import { openPalette } from "@/components/shell-events";
@@ -49,12 +50,22 @@ const TILE_TO: Record<ToolsGridId, string> = {
   whatsapp: "/org/$orgId/whatsapp",
   notifications: "/org/$orgId/notifications",
   memory: "/org/$orgId/memory",
+  marketplace: "/org/$orgId/marketplace",
   vault: "/org/$orgId/settings/vault",
   computer: "/org/$orgId/settings/devices",
 } as Record<ToolsGridId, string>;
 
 /** After the primary tools, under "Mais": the remaining tools from `@dougbot/client`. */
-const MORE = new Set<ToolTile>(["kanban", "wiki", "taskManager", "approvals", "proposals", "notifications", "memory"]);
+const MORE = new Set<ToolTile>([
+  "kanban",
+  "wiki",
+  "taskManager",
+  "approvals",
+  "proposals",
+  "notifications",
+  "memory",
+  "marketplace",
+]);
 /** The redesign's short names for the tiles that had another one in the old sidebar (Rotinas, Arquivos, Agenda, Time). */
 const MOCK_NAMES = new Set<ToolTile>(["routines", "drive", "calendar", "team"]);
 /** How often the tiles' live lines ask again while the page is open (the task manager's own pace is 3 s). */
@@ -90,6 +101,7 @@ function today() {
 export function ToolsPage() {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const marketplace = useMarketplaceWords();
   const hidden = useHiddenTools();
   const media = useMediaOn();
   const whatsapp = useWhatsApp(org.id).data;
@@ -122,6 +134,7 @@ export function ToolsPage() {
     if (id === "computer") return t("appsDownload.computer");
     if (id === "notifications") return t("shell.notifications");
     if (id === "memory") return t("places.memory.title");
+    if (id === "marketplace") return marketplace.title;
     if (MOCK_NAMES.has(id)) return t(`places.tiles.${id as "routines" | "drive" | "calendar" | "team"}`);
     return t(`shell.${id}`);
   };
@@ -140,11 +153,13 @@ export function ToolsPage() {
         : "";
     if (id === "vault") return t("places.dev.vaultSub");
     if (id === "computer") return t("places.dev.computersSub");
+    if (id === "marketplace") return marketplace.subtitle;
     return t(`places.tiles.${id}Hint`);
   };
   const icon = (id: Exclude<ToolsGridId, "whatsapp">): IconName => {
     if (id === "notifications") return "bell";
     if (id === "memory") return "star";
+    if (id === "marketplace") return "sparkle";
     if (id === "vault") return "lock";
     if (id === "computer") return "computer";
     return SIDEBAR_TOOLS[id].icon;

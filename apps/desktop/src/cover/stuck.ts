@@ -1,5 +1,5 @@
 /**
- * The server answers but the page never painted (cover.rs): it loads again after the first wait, again with the
+ * The server answers but the page never painted (cover.ts): it loads again after the first wait, again with the
  * web cache cleared after the second, and after the third the cover says it didn't open. Never a blank window.
  */
 export const STUCK_STEPS_MS = [12_000, 24_000, 36_000] as const;

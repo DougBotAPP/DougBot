@@ -1,5 +1,5 @@
 /*
- * The main window's cover (cover.rs, ADR 0036) and its opening (docs/adr/doug-0055-redesign-vidro.md): the stage,
+ * The main window's cover (electron/main/cover.ts, ADR 0036) and its opening (docs/adr/doug-0055-redesign-vidro.md): the stage,
  * near black (ice in light), with the official logo's green glass tile and the name under it. launch.ts moves it;
  * main.ts writes each frame's values here as custom properties, so only transform and opacity change.
  */
@@ -25,7 +25,7 @@
   -webkit-user-select: none;
   cursor: default;
 }
-/* Light: the person's own choice in DougBot (`data-theme`, set by cover.rs from what the site last painted with), else
+/* Light: the person's own choice in DougBot (`data-theme`, set by cover.ts from what the site last painted with), else
    the system's. */
 :root[data-theme="light"] .cover {
   --stage: #f4f6f2;
@@ -44,6 +44,7 @@
   inset: 0;
   background: var(--stage);
   opacity: var(--l-stage, 1);
+  will-change: opacity;
 }
 .cover__in {
   position: relative;
@@ -63,6 +64,7 @@
   width: var(--tile);
   height: var(--tile);
   overflow: visible;
+  will-change: transform, opacity;
 }
 .cover .db-stage__glow,
 .cover .db-stage__floor {
@@ -131,7 +133,7 @@
   line-height: 42px;
   letter-spacing: -0.035em;
   color: var(--ink);
-  opacity: var(--l-name, 1);
+  opacity: var(--l-name, 0);
 }
 .cover__word b {
   font-weight: 800;
@@ -144,7 +146,7 @@
   /* Said at any moment (a server starting, out of reach): it does not wait for the name, it goes with the stage. */
   opacity: var(--l-stage, 1);
 }
-/* A workspace switch (the site's words, cover.rs `note`): "Switching workspace…" in the ink, where to under it, and no
+/* A workspace switch (the site's words, cover.ts `note`): "Switching workspace…" in the ink, where to under it, and no
    name. */
 .cover[data-switch] .cover__word {
   display: none;
@@ -221,4 +223,21 @@
 .cover__acts button:focus-visible {
   outline: 2px solid #c5ff52;
   outline-offset: 2px;
+}
+
+/* The cover is the window while it shows: it drags it by any empty place, and its own buttons stay clickable. */
+[data-tauri-drag-region] {
+  -webkit-app-region: drag;
+}
+button,
+a,
+input,
+textarea,
+select,
+[role="button"],
+[tabindex],
+.titlebar__nav,
+.titlebar__workspace,
+.titlebar__search {
+  -webkit-app-region: no-drag;
 }

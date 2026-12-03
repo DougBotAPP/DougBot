@@ -1,60 +1,33 @@
 import { resources as shared } from "@dougbot/i18n";
-import { brandTree } from "@dougbot/i18n/brand";
 import { loadStrings } from "@dougbot/i18n/load";
-import {
-  type AppLocale,
-  appLocale,
-  DEFAULT_LOCALE,
-  isAppLocale,
-  LOCALE_CODES,
-  readyLocales,
-} from "@dougbot/i18n/locale";
-import { fillPluralGaps, type LocaleStrings } from "@dougbot/i18n/plurals";
-import { deepMerge } from "@dougbot/i18n/tree";
+import { isAppLocale, LOCALE_CODES, readyLocales } from "@dougbot/i18n/locale";
+import { fillPluralGaps } from "@dougbot/i18n/plurals";
 import i18next, { type i18n as I18n, type InitOptions } from "i18next";
 import { initReactI18next } from "react-i18next";
 import type { Platform } from "../control/platform";
-import { type DesktopTranslations, desktopEn } from "./keys.en";
-import { desktopPtBR } from "./keys.pt-BR";
-import de from "./locales/de.json";
-import es from "./locales/es.json";
-import fr from "./locales/fr.json";
-import id from "./locales/id.json";
-import it from "./locales/it.json";
-import ja from "./locales/ja.json";
-import ko from "./locales/ko.json";
-import nl from "./locales/nl.json";
-import pl from "./locales/pl.json";
-import ru from "./locales/ru.json";
-import tr from "./locales/tr.json";
-import zhHans from "./locales/zh-Hans.json";
+import {
+  type AppLocale,
+  DEFAULT_LOCALE,
+  DESKTOP_STRINGS,
+  desktopStrings,
+  detectedLocale,
+  deviceName,
+  LOCALE_PREF,
+  pickLocale,
+  systemLocale,
+} from "./desktop-strings";
 
 export type { AppLocale };
-export { DEFAULT_LOCALE };
-
-// ponytail: the desktop's own strings (about 25 KB a language) are all in the bundle, for the cover page to read
-// synchronously; the shared ones (about 500 KB a language) load one language at a time (`loadDesktopI18n`).
-// DougBot: the app's own strings leave under this instance's name too (`brandTree`), as the shared ones do.
-export const DESKTOP_STRINGS: Record<AppLocale, LocaleStrings> = brandTree({
-  en: desktopEn,
-  "pt-BR": desktopPtBR,
-  es,
-  fr,
-  de,
-  it,
-  nl,
-  ja,
-  ko,
-  "zh-Hans": zhHans,
-  id,
-  tr,
-  pl,
-  ru,
-});
-
-/** A language's desktop strings with English under every key it lacks (the cover page reads them without i18next). */
-export const desktopStrings = (lng: AppLocale): DesktopTranslations =>
-  deepMerge(DESKTOP_STRINGS.en as DesktopTranslations, DESKTOP_STRINGS[lng]);
+export {
+  DEFAULT_LOCALE,
+  DESKTOP_STRINGS,
+  desktopStrings,
+  detectedLocale,
+  deviceName,
+  LOCALE_PREF,
+  pickLocale,
+  systemLocale,
+};
 
 /**
  * The shared resources (locale → namespace → strings) with the app's own strings under `desktop`
@@ -71,36 +44,8 @@ export function withDesktopKeys(resources: Record<string, Record<string, object>
   return out;
 }
 
-/** This computer's choice in Preferences (`agentes.desktop.locale`, shared by every window): a code or "auto". */
-export const LOCALE_PREF = "locale";
-
 /** The languages people can pick, each by its own name. */
 export const locales = readyLocales().map((l) => ({ code: l.code, label: l.native }));
-
-/** The system's languages (most preferred first) mapped to ours: "pt-PT" → pt-BR, "en-GB" → en, else English. */
-export function pickLocale(tags: readonly (string | null | undefined)[]): AppLocale {
-  return appLocale(tags) ?? DEFAULT_LOCALE;
-}
-
-export function detectedLocale(): AppLocale {
-  if (typeof navigator === "undefined") return DEFAULT_LOCALE;
-  return pickLocale(navigator.languages?.length ? navigator.languages : [navigator.language]);
-}
-
-/** The language picked in Preferences, else the system's. */
-export function systemLocale(): AppLocale {
-  try {
-    const raw = localStorage.getItem(`agentes.desktop.${LOCALE_PREF}`);
-    const choice = raw ? JSON.parse(raw) : null;
-    if (isAppLocale(choice)) return choice;
-  } catch {
-    // No storage: the system's language.
-  }
-  return detectedLocale();
-}
-
-/** This computer's name in `lng` ("Mac", "PC", "computador"). */
-export const deviceName = (lng: AppLocale, platform: Platform) => desktopStrings(lng).device[platform];
 
 /** `{{device}}` is filled in for every string, so callers never pass it. */
 const options = (lng: AppLocale, platform: Platform): InitOptions => ({

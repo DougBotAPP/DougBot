@@ -151,6 +151,21 @@ describe("web app serving", () => {
     }
   });
 
+  test("the page says it is HTML and keeps the address to itself; the API and the build files carry no such pair", async () => {
+    for (const path of ["/", "/login", "/org/anything/channels"]) {
+      const res = await app.request(path);
+      expect(res.headers.get("content-type")).toStartWith("text/html");
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+      // The camera, the microphone and the screen are the app's own: nothing here may switch them off.
+      expect(res.headers.get("permissions-policy")).toBeNull();
+    }
+    for (const path of ["/assets/app.js", "/sw.js", "/favicon.svg"]) {
+      const res = await app.request(path);
+      expect(res.headers.get("referrer-policy")).toBeNull();
+    }
+  });
+
   test("only pages say noindex: the API, build files, the service worker, the manifest and pictures don't", async () => {
     for (const path of [
       "/api/health",

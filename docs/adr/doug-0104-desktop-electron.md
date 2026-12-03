@@ -1,0 +1,106 @@
+# doug-0104: The desktop app runs on Electron
+
+Status: accepted, 2026-12-01. This instance's own. Changes how ADR 0036's shell is built; everything ADR 0036 and its
+addenda say about what the app does stays.
+
+## Context
+
+The desktop app (ADR 0036) was a Tauri shell: Rust, the system's web view (WKWebView, WebView2, WebKitGTK) and Tauri's
+command and capability system. Its main window loads the *server's own* page, so every change to the web shows at once;
+the windows of the app itself (the menu bar's popover, Welcome, Preferences, the notch's island and the cover over the
+main window) are one React bundle.
+
+Three things were wrong with it, all on the Mac, where the app lives most:
+
+- **Speed.** The system web view starts late, throttles a hidden window, and its pages share nothing with the server's
+  own Chromium-tested CSS: every glass layer, blur and animation of the site was tuned on Chromium and paid for on
+  WebKit. WebKitGTK on Linux paints on the CPU by default for the same reason (`graphics.rs`'s Compatibility mode).
+- **Two languages to change one app.** A window's rule, a native menu or the cookie reader was Rust; the rest of the
+  app, the runner, the server and the tests were TypeScript. The Rust half was tested by reading its text.
+- **Crashes with no recourse.** A web view out of its window at the wrong moment aborted the whole app (the 0.8.15
+  report the cookie tests used to guard); there was no way to read the session without the window.
+
+## Decision
+
+The shell is Electron 45 (electron-vite for the three builds, electron-builder for the packages). Nothing the people see
+changes except that it opens faster; nothing the app keeps moves.
+
+### Continuity: the same app, to the system
+
+- **`app.dougbot.desktop` stays**: it is the `appId` of `electron-builder.yml` and the name of the config and data folder
+  (`appConfigDir()`, `appDataDir()` in `electron/main/paths.ts`), exactly where Tauri kept them. `servers.json`,
+  `window.json`, `theme`, `local-server.json`, `setup.json`, `background-service.json`, `compatibility-mode` and the
+  login item carry over untouched, as do `~/.agentes` (the server here) and `~/.agentes-runner` (the runners' homes).
+- **Cookies carry over too, with one caveat.** The main window's session is Electron's *default session*: no partition of
+  its own, anywhere (`test/cookies.test.ts` holds it). A person who updates from the Tauri app is signed in again once,
+  because WebKit's cookie store and Chromium's are not the same file; their servers, workspaces and settings are all there.
+- **Self-update.** Tauri's updater bundle and its minisign key are gone from the app: `electron-updater` reads the
+  server's own feed (`/api/desktop/electron-update/<file>`: each system's `latest*.yml` and the builds and blockmaps they
+  name, with the byte ranges differential downloads ask for). Nothing downloads without Preferences asking, and nothing
+  installs on quit; before it installs, the runners and the server here stop gracefully, as when quitting.
+  An installed Tauri app has no path to the first Electron build by itself (its updater checks a Tauri bundle's minisign
+  signature, and an Electron release ships none): people install the first Electron build from the download page over
+  it (the same `appId`, the same folders), and from then on the app updates itself. `/api/desktop/update` stays for the
+  Tauri apps still out there. `release-native` still signs `native.json`, the one file `install.sh` verifies, with the
+  same minisign format.
+
+### Where the trust is
+
+Electron's power is in the main process, so the rule is: **a page asks, the main process decides, and no page is trusted
+with a path to Node.**
+
+- Every renderer is sandboxed with context isolation (`app.enableSandbox()` before the app is ready, and again in each
+  window's `webPreferences`); nobody has `nodeIntegration`; no page opens a window or a `<webview>`.
+- **Three preloads, three trust levels** (`electron/preload`, one built file each, requiring nothing but `electron`):
+  - `app`: the four windows of the app's own pages. Each gets the commands its own table lists (`WINDOW_COMMANDS`).
+  - `cover`: the cover over the main window. Thirteen commands (`COVER_COMMANDS`), on its own channel.
+  - `main-window`: the **server's own page**, a remote page and so the least trusted. It gets six calls and no more
+    (`MAIN_COMMANDS`): `this_mac`, `page_ready`, `context_menu` and the window's minimize, maximize and close, under the
+    names the site already calls (`__TAURI_INTERNALS__.invoke`, so servers of earlier versions keep working), each on a
+    channel of its own (`main:*`). `scripts/verify-preload.ts` runs the built preloads in a bare VM after every build.
+- **The table is checked twice**: by the preload before a call leaves the page, and by the main process on arrival, by the
+  label of the page the *app* registered for that window, never by anything the page says (`electron/main/ipc.ts`). A
+  command that is about one window says which (`only`); `test/capabilities.test.ts` reads every window's code for the
+  commands it can reach and holds them to the tables, and `test/electron-security.test.ts` runs the door against every
+  window and every command.
+- **The main window's six channels** answer only the main window's own top frame (never the cover, never a frame inside
+  the page) on a server of the app's list (`servers.json`), and `this_mac` rebuilds each request from the keys it may have
+  (`checked`), as the Rust bridge did: sizes, ids, rates (one notification every 3 s and 60 an hour, a sign-in every 10 s,
+  16 requests waiting at most), and the system's own dialog before a page pairs this computer.
+- **Navigation** keeps its rules (`route` in `main-window.ts`): a page of the open server stays; sign-in, the GitHub manifest
+  and help go to the browser; Cloudflare's bot check stays on its host and default port; `blob:`, `data:` and `about:` stay;
+  the web, mail and the app's own links go out; every other scheme (`file:`, `smb:`, `vscode:`, `javascript:`…) is dropped.
+  A frame inside a page never opens the browser.
+- **The app's own pages** are served by a scheme of their own, `dougbot-desktop://app/…`, from `out/renderer` in the
+  archive (`electron/main/protocol.ts`): host `app` only, GET and HEAD only, the path resolved under the folder and refused
+  if it leaves it, `no-store`, `nosniff`, and the pages' strict CSP on those answers alone. The remote main window's own
+  headers are never touched. Electron's fuses switch off running as Node, Node's environment hooks and inspector flags, and
+  loading anything but the packed app, and check the archive's integrity.
+
+### Speed, where it is paid
+
+The first window comes before anything slow: `app.whenReady().then(…)` (never `await app.whenReady()` at the top level of
+an ES module, which never returns) reads the server list and the server here, tells Chromium to open the connection to the
+server the window will ask for, makes the main window and its cover, and only then starts the runners, the host sync, every
+server's workspaces and the login item, off that path. The boot facts the main page reads at once are in memory. The window
+keeps running hidden (`backgroundThrottling: false`), compiles with the V8 code cache (`v8CacheOptions`), the menu bar's
+popover is made hidden a moment after start so the first click opens it, `koffi` (the Mac's few native calls) and
+`electron-updater` load when first used, and the cover's web contents are closed once it has faded.
+
+### What stayed in the web
+
+The three Tauri-isms stay as the page's contract with the shell, so a server needs no change for the shell to change:
+`window.__agentesDesktop` (version, platform, `engine: "electron"`), `__TAURI_INTERNALS__.invoke` and the
+`data-tauri-drag-region` attribute, now dragged by `-webkit-app-region` (in `desktop.css`, and injected into a page of an
+older server when it loads).
+
+## Consequences
+
+- One language and one toolchain for the app; its window, cookie, bridge and menu rules are plain functions with tests that
+  run them (`test/electron-security.test.ts`), not text searches of Rust.
+- The app is bigger (Chromium) and takes the Chromium security update cadence: Electron is pinned to an exact version and
+  moves with `bun update`, not with the system.
+- Linux's Compatibility mode keeps its file, its default (on: drawing without the graphics card) and its `--compatibility-mode`
+  flag; its effect is Chromium's `disableHardwareAcceleration()` at the next opening.
+- The Windows installer is electron-builder's assisted NSIS with our words and pictures (`build/installer/installer.nsh`),
+  built on a Windows runner (the uninstaller is run to be embedded).

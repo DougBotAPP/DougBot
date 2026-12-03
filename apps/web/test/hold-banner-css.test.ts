@@ -21,13 +21,17 @@ test("what ships wraps a hold from its top, its lead and its button on the first
   expect(last(shipped, ".outage:is(.hold-banner,.ai-limit)", "align-items")).toBe("flex-start");
   expect(last(shipped, ".outage:is(.hold-banner,.ai-limit)", "padding-block")).toBe("11px");
   // The lead's middle on the first line's capitals' middle, as an `.ac-iconline` lead's: the 22px line without lh.
-  expect(last(shipped, ":is(.hold-banner,.ai-limit)>:first-child", "translate")).toBe("0 calc(11px - var(--cap-mid) - 50%)");
+  expect(last(shipped, ":is(.hold-banner,.ai-limit)>:first-child", "translate")).toBe(
+    "0 calc(11px - var(--cap-mid) - 50%)",
+  );
   expect(css).toContain(
     "@supports (top:1lh){:is(.hold-banner,.ai-limit)>:first-child{translate:0 calc(.5lh - var(--cap-mid) - 50%)}}",
   );
   // The button on the first line, as tall as one line to the row; on phones, on a row of its own.
   expect(last(shipped, ":is(.hold-banner,.ai-limit)>.outage__acts", "align-self")).toBe("flex-start");
-  expect(last(shipped, ":is(.hold-banner,.ai-limit)>.outage__acts", "margin-block")).toBe("calc(11px - var(--control-h-sm) / 2)");
+  expect(last(shipped, ":is(.hold-banner,.ai-limit)>.outage__acts", "margin-block")).toBe(
+    "calc(11px - var(--control-h-sm) / 2)",
+  );
   expect(last(phone, ":is(.hold-banner,.ai-limit)>.outage__acts", "margin-block")).toBe("0");
 
   // The offline computer and setup notices keep their centred one-line strip, the × at the buttons' own gap.
@@ -57,7 +61,13 @@ test("what ships wraps a hold from its top, its lead and its button on the first
   expect(phone).not.toContain(".outage__acts>.ac-btn:not(.ac-btn--icon)");
   // A lone main button takes the notice's width under the words (rule 23); words with no lead before them start on
   // the padding, with no lift.
-  expect(last(phone, ".outage:not(.server-outdated)>.outage__acts:has(>.ac-btn:only-child:not(.ac-btn--ghost))", "grid-column")).toBe("1/-1");
+  expect(
+    last(
+      phone,
+      ".outage:not(.server-outdated)>.outage__acts:has(>.ac-btn:only-child:not(.ac-btn--ghost))",
+      "grid-column",
+    ),
+  ).toBe("1/-1");
   expect(last(phone, ".outage__acts>.ac-btn:only-child:not(.ac-btn--ghost)", "flex")).toMatch(/^(1 1 auto|auto)$/);
   expect(last(phone, ".outage>.outage__text:first-child", "grid-column")).toBe("1/-1");
   expect(last(phone, ".outage>.outage__text:first-child", "translate")).toBe("none");

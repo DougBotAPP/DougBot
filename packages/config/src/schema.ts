@@ -788,17 +788,47 @@ export const envVars = {
       "Base URL of a SearXNG instance with the JSON format turned on (`search.formats: [html, json]`), optional. Agents' `web_search` uses it when `BRAVE_SEARCH_API_KEY` isn't set. It may be on your own network: only this server calls it.",
     section: "Search",
   },
+  FIRECRAWL_LOCAL: {
+    schema: z.enum(["on", "off"]).default("off"),
+    description:
+      "Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md): the `firecrawl-local` program, started by this process on loopback, reads pages as Markdown for agents' `web_fetch` (JavaScript pages and PDFs included) and gives them `web_map` and `web_crawl`, at no credits and with no account. It reaches public addresses only. Off by default so production starts no extra process; set `on` (the image ships the program) to enable.",
+    section: "Search",
+  },
+  FIRECRAWL_LOCAL_BIN: {
+    schema: z.string().optional(),
+    description:
+      "Where `firecrawl-local` is on this server. Unset: `firecrawl-local` on the PATH, `/usr/local/bin/firecrawl-local`, then `~/.cargo/bin/firecrawl-local`.",
+    section: "Search",
+  },
+  FIRECRAWL_LOCAL_PORT: {
+    schema: z.coerce.number().int().min(0).max(65535).default(0),
+    description:
+      "The port Firecrawl Local listens on, on `127.0.0.1` only. `0` picks a free one at each start, so two servers on one machine never collide.",
+    section: "Search",
+  },
+  FIRECRAWL_LOCAL_CLOUD: {
+    schema: z.enum(["off", "auto", "search"]).default("off"),
+    description:
+      "What Firecrawl Local may pass on to the hosted Firecrawl by itself (its `FIRECRAWL_CLOUD`). `off`: nothing leaves this server. `auto`: pages it can't load. `search`: its search only. It gets no key of this server's: `FIRECRAWL_API_KEY` is used by this server itself, below.",
+    section: "Search",
+  },
+  FIRECRAWL_CHROME_PATH: {
+    schema: z.string().optional(),
+    description:
+      "The Chromium Firecrawl Local renders JavaScript pages with. Unset: `/usr/local/bin/firecrawl-chromium` (the image's), `AGENT_BROWSER_EXECUTABLE_PATH`, then a Chromium or Chrome on the PATH. Without one, pages that need JavaScript are read another way (`FIRECRAWL_API_KEY`, a plain GET).",
+    section: "Search",
+  },
   FIRECRAWL_API_KEY: {
     schema: z.string().optional(),
     description:
-      "Firecrawl API key (https://firecrawl.dev), optional (docs/adr/doug-0068-firecrawl.md). Agents' `web_fetch` reads a page with this server's own GET first, and asks Firecrawl only when that read is blocked, fails or finds a page with no text (one that needs JavaScript); each of those reads is one Firecrawl credit. Never for a private or internal address. Without it (and without `FIRECRAWL_URL`), `web_fetch` is the plain GET.",
+      "Firecrawl API key (https://firecrawl.dev), optional (docs/adr/doug-0068-firecrawl.md). Agents' `web_fetch`, `web_map` and `web_crawl` ask Firecrawl Local on this server first, at no credits (`FIRECRAWL_LOCAL`), and the hosted Firecrawl only when that can't read the site. With Firecrawl Local off, `web_fetch` reads a page with this server's own GET first and asks Firecrawl only when that read is blocked, fails or finds a page with no text (one that needs JavaScript). Each page Firecrawl reads is one of its credits. Never for a private or internal address.",
     section: "Search",
     secret: true,
   },
   FIRECRAWL_URL: {
     schema: z.url().optional(),
     description:
-      "Base URL of your own Firecrawl (self-hosted), optional; `FIRECRAWL_API_KEY` goes with it if yours asks for one. Without it, the key uses the hosted service (https://api.firecrawl.dev). Your Firecrawl opens the addresses agents ask for from its own network: put it where it can't reach your internal services.",
+      "Base URL of your own Firecrawl (self-hosted), optional, asked in place of the hosted one when Firecrawl Local can't read a site; `FIRECRAWL_API_KEY` goes with it if yours asks for one. Without it, the key uses the hosted service (https://api.firecrawl.dev). Your Firecrawl opens the addresses agents ask for from its own network: put it where it can't reach your internal services.",
     section: "Search",
   },
   GOOGLE_PLACES_API_KEY: {

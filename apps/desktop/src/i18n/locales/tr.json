@@ -566,7 +566,8 @@
       "message": "Mesaj",
       "question": "Soru",
       "approval": "Onay",
-      "failed": "Başarısız"
+      "failed": "Başarısız",
+      "takeover": "Devral"
     },
     "approve": "Onayla",
     "refuse": "Reddet",

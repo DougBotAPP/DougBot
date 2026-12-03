@@ -14944,6 +14944,11 @@
         "2": "Google Drive-bestanden zoeken, lezen, exporteren, uploaden en bewerken",
         "3": "Gmail lezen, ontwerpen, ordenen en beantwoorden mits opgenomen en per agent ingeschakeld",
         "ask": "Externe gasten uitnodigen, verwijderen, Drive-bestanden delen en mail sturen vraagt toestemming"
+      },
+      "firecrawl_local": {
+        "1": "Elke webpagina lezen in schone Markdown, inclusief JavaScript-pagina’s, PDF’s en Office-bestanden",
+        "2": "Alle URL’s van een site in kaart brengen om te vinden wat telt",
+        "3": "Documentatie en sites met meerdere pagina’s automatisch crawlen"
       }
     },
     "connectedList": "Gekoppeld",
@@ -15122,7 +15127,17 @@
       "threads": "Posts en reacties op je Threads-account.",
       "tiktok": "Je TikTok-profiel en video's, en video's naar je concepten."
     },
-    "needsApp": "Deze server heeft nog geen {{name}}-app: wie hem beheert registreert er een bij {{name}} en zet de variabelen (docs/social-apps-checklist.md)."
+    "needsApp": "Deze server heeft nog geen {{name}}-app: wie hem beheert registreert er een bij {{name}} en zet de variabelen (docs/social-apps-checklist.md).",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Leest pagina’s in Markdown, brengt URL’s in kaart en crawlt sites native zonder credits.",
+      "chip": "Ingebouwd · Gratis",
+      "activePill": "Native actief · 0 credits",
+      "tileAria": "{{name}}, ingebouwd en gratis",
+      "detailCan": "Wat native is inbegrepen",
+      "detail": "Al native actief in DougBot met 0 credits en zonder API-sleutel. Schone Markdown-weergave (`web_fetch`), URL-mapping (`web_map`), crawlen van meerdere pagina’s (`web_crawl`), JavaScript-rendering en lokaal lezen van PDF en Office.",
+      "tip": "Plak gewoon een link in de chat of vraag Doug een site te lezen, in kaart te brengen of te crawlen. Geen installatie nodig."
+    }
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -16027,7 +16042,9 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen"
+      "upload_draft": "Naar concepten sturen",
+      "web_map": "Site in kaart brengen · Firecrawl Local",
+      "web_crawl": "Site crawlen · Firecrawl Local"
     }
   },
   "toolReview": {
@@ -18849,7 +18866,8 @@
       "version": "Versie",
       "license": "Vrije software onder de <license>GNU Affero General Public License v3</license>, zonder garantie.",
       "source": "Broncode",
-      "copyright": "Copyright © 2026 Codari Global, LLC en bijdragers"
+      "copyright": "Copyright © 2026 Codari Global, LLC en bijdragers",
+      "firecrawlLocal": "Native webextractie via <repo>Firecrawl Local</repo> · AGPL-3.0"
     },
     "title": "Instellingen",
     "account": {

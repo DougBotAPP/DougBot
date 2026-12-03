@@ -1,7 +1,7 @@
 /**
  * Pairing this computer from the app itself, the Cloud included. A workspace the person is signed in to: the card the
  * app shows once after sign-in and Preferences › This Mac pair it with the main window's session, which confirms the
- * runner's code. A pair link from the web (`agenteschat://pair`, checked in `deep_link.rs`): the runner asks with the
+ * runner's code. A pair link from the web (`agenteschat://pair`, checked in `deep-link.ts`): the runner asks with the
  * link, and the link's maker lets it in on the web. Either way the person confirmed in the app first.
  */
 import type { DeviceAudience } from "@dougbot/client";
@@ -35,7 +35,7 @@ export const PAIR_OFFERED_PREF = "pairOffered";
 
 export const targetKey = (t: Pick<PairTarget, "server" | "orgId">) => `${t.server} ${t.orgId}`;
 
-// DougBot: Rust hands the link over with the app's own scheme (deep_link.rs `pair_url`); the other one is still read.
+// DougBot: Rust hands the link over with the app's own scheme (deep-link.ts `pair_url`); the other one is still read.
 const PAIR_LINK = /^(?:dougbot|agenteschat):\/\/pair\/?\?(.*)$/i;
 
 /** `dougbot://pair?server=&link=` as Rust hands it over: the server and the code as stored (`ABCDEFGH`). */
