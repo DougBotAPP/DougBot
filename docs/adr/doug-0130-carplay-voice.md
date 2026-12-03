@@ -92,3 +92,7 @@ no button, no API call, and the voice is told never to take a spoken yes. Decisi
 - The answer to work that takes longer than the conversation stays in the chat.
 - A DougBot that is first of all a chat for teams may be asked by Apple how the car's app is "primarily" a voice
   assistant (guide, all apps, 1). The request (docs/stores/carplay-request.en.md) answers that.
+- CarPlay draws an X of its own at the voice screen's corner once it has bar buttons. What a press on it does was not
+  seen in the simulator; check it on a real car before a release.
+- Starting React's host goes through Objective-C (`DougCarLaunch.startReact`): in a release build
+  `RCTDevMenuConfiguration.defaultConfiguration` is nil where its header says it never is, and Swift traps on it.
