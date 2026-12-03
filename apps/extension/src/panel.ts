@@ -30,6 +30,7 @@ followTheme();
 let server: string | null = null;
 let frame: HTMLIFrameElement | null = null;
 let windowId: number | undefined;
+let startSeq = 0;
 /** Tabs opened from a link in the chat: read once they finish loading. */
 const readOnLoad = new Set<number>();
 /** This opening of the panel, for the server's link to it (docs/adr/doug-0079-person-browser.md). */
@@ -70,17 +71,23 @@ function show(...nodes: Node[]) {
 const host = (url: string) => new URL(url).host;
 
 async function start() {
+  const seq = ++startSeq;
   windowId = (await chrome.windows.getCurrent()).id;
+  if (seq !== startSeq) return;
   server = await savedServer();
+  if (seq !== startSeq) return;
   if (!server) {
     show(setupForm(null, () => void start()));
     return;
   }
   if (!(await chrome.permissions.contains({ origins: [originPattern(server)] }))) {
+    if (seq !== startSeq) return;
     show(setupForm(server, () => void start()));
     return;
   }
+  if (seq !== startSeq) return;
   const session = await signedIn(server);
+  if (seq !== startSeq) return;
   if (session === "offline") showOffline(server);
   else if (!session) showSignIn(server);
   else showApp(server);
@@ -89,7 +96,10 @@ async function start() {
 /** Whether the person is signed in to the server here (the browser's own cookie); "offline" when it can't be reached. */
 async function signedIn(origin: string): Promise<boolean | "offline"> {
   try {
-    const res = await fetch(`${origin}/api/auth/get-session`, { credentials: "include" });
+    const res = await fetch(`${origin}/api/auth/get-session`, {
+      credentials: "include",
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!res.ok) return false;
     const body = (await res.json().catch(() => null)) as { user?: unknown } | null;
     return Boolean(body?.user);
@@ -115,16 +125,23 @@ function openSettingsLink() {
 }
 
 function showOffline(origin: string) {
-  show(
-    el(
-      "div",
-      { className: "view" },
-      el("p", { className: "lead" }, t("offline", host(origin))),
-      el("button", { type: "button", className: "primary", onclick: () => void start() }, t("retry")),
-      changeServer(),
-      openSettingsLink(),
-    ),
-  );
+  const lead = el("p", { className: "lead" }, t("offline", host(origin)));
+  lead.setAttribute("role", "alert");
+  const retryBtn = el(
+    "button",
+    {
+      type: "button",
+      className: "primary",
+      onclick: () => {
+        retryBtn.disabled = true;
+        void start().finally(() => {
+          if (retryBtn.isConnected) retryBtn.disabled = false;
+        });
+      },
+    },
+    t("retry"),
+  ) as HTMLButtonElement;
+  show(el("div", { className: "view" }, lead, retryBtn, changeServer(), openSettingsLink()));
 }
 
 /**
@@ -152,7 +169,11 @@ function showSignIn(origin: string) {
 
 function showApp(origin: string) {
   const bar = el("div", { className: "bar", hidden: true } as Partial<HTMLDivElement>);
+  bar.setAttribute("role", "status");
+  bar.setAttribute("aria-live", "polite");
   const agentBar = el("div", { className: "bar bar--agent", hidden: true } as Partial<HTMLDivElement>);
+  agentBar.setAttribute("role", "status");
+  agentBar.setAttribute("aria-live", "polite");
   const app = el("iframe", {
     src: `${origin}/?surface=extension`,
     title: "DougBot",
@@ -209,10 +230,13 @@ function askToRead(tabId: number, url: string, onGranted: () => void = () => voi
         className: "primary small",
         // Asked straight from the click (a request after an await is refused).
         onclick: () =>
-          void chrome.permissions.request({ origins: [pattern] }).then((granted) => {
-            hideBar();
-            if (granted) onGranted();
-          }),
+          void chrome.permissions
+            .request({ origins: [pattern] })
+            .then((granted) => {
+              hideBar();
+              if (granted) onGranted();
+            })
+            .catch(() => hideBar()),
       },
       t("allow"),
     ),
