@@ -368,3 +368,24 @@ describe("the update's progress", () => {
     expect(progressStep(3 * 1_048_576 + 5, null)).toBe(3);
   });
 });
+
+describe("links that arrive while the app starts", () => {
+  test("held until the windows exist, then the newest is handled once; afterwards at once", async () => {
+    d.resetReady();
+    const presented: string[] = [];
+    registerHooks({
+      present: (name) => {
+        presented.push(`${name}:${d.takeLink()}`);
+      },
+    });
+    const a = "dougbot://connect?server=https%3A%2F%2Fa.example";
+    const b = "dougbot://connect?server=https%3A%2F%2Fb.example";
+    await d.receiveWhenReady([a]);
+    expect(presented).toEqual([]);
+    await d.markReady([b]);
+    expect(presented).toEqual([`welcome:${b}`]);
+    await d.receiveWhenReady([a]);
+    expect(presented).toEqual([`welcome:${b}`, `welcome:${a}`]);
+    d.resetReady();
+  });
+});

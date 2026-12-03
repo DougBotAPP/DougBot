@@ -171,10 +171,19 @@ describe("where a server may be", () => {
         b: { HostName: "agentes-old", DNSName: "agentes-old.tail1234.ts.net.", Online: false },
         c: { HostName: "ana-phone", DNSName: "ana-phone.tail1234.ts.net.", Online: true },
         d: { HostName: "Agentes", DNSName: "evil name.tail1234.ts.net.", Online: true },
+        e: { HostName: "dougbot-nuc", DNSName: "dougbot-nuc.tail1234.ts.net.", Online: true },
       },
     };
-    expect(tailnetServers(status)).toEqual(["https://agentes.tail1234.ts.net", "https://agentes-mini.tail1234.ts.net"]);
-    expect(tailnetServers({ CurrentTailnet: { MagicDNSSuffix: "x.ts.net" } })).toEqual(["https://agentes.x.ts.net"]);
+    expect(tailnetServers(status)).toEqual([
+      "https://dougbot.tail1234.ts.net",
+      "https://agentes.tail1234.ts.net",
+      "https://agentes-mini.tail1234.ts.net",
+      "https://dougbot-nuc.tail1234.ts.net",
+    ]);
+    expect(tailnetServers({ CurrentTailnet: { MagicDNSSuffix: "x.ts.net" } })).toEqual([
+      "https://dougbot.x.ts.net",
+      "https://agentes.x.ts.net",
+    ]);
     expect(tailnetServers({})).toEqual([]);
   });
 
@@ -191,6 +200,7 @@ describe("where a server may be", () => {
       ["http://127.0.0.1:4311", "here"],
       ["http://127.0.0.1:4310", "here"],
       ["http://127.0.0.1:3000", "here"],
+      ["https://dougbot.tail1234.ts.net", "tailnet"],
     ]);
     rmSync(join(root, ".agentes"), { recursive: true });
     expect(find(root, null)).toHaveLength(LOCAL.length);
