@@ -46,7 +46,9 @@ for (const entry of feed.files ?? []) {
   digests.set(entry.url, digest);
   if (digest !== entry.sha512) problems.push(`${entry.url}: sha512 differs from the file`);
   if (entry.size !== undefined && entry.size !== statSync(file).size) problems.push(`${entry.url}: size differs`);
-  if (!existsSync(`${file}.blockmap`) && !/\.(deb|dmg)$/.test(entry.url)) problems.push(`${entry.url}: no .blockmap`);
+  // An AppImage carries its block map inside the file itself (`blockMapSize`): none beside it.
+  if (!existsSync(`${file}.blockmap`) && !/\.(deb|dmg|AppImage)$/.test(entry.url))
+    problems.push(`${entry.url}: no .blockmap`);
 }
 if (feed.path && feed.sha512 && digests.get(feed.path) !== feed.sha512)
   problems.push(`path ${feed.path}: sha512 differs`);
