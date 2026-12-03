@@ -98,7 +98,7 @@ export async function recordRunBrain(db: Executor, runId: string, kind: BrainKin
  */
 const planLimits = new Map<string, { until: number | null; seen: number }>();
 /** No account: the computer's own sign-in. Each account (ADR 0041) has its own plan, so its own limit. */
-const limitKey = (machineId: string, kind: BrainKind, accountId?: string) =>
+export const limitKey = (machineId: string, kind: BrainKind, accountId?: string) =>
   `${machineId}:${kind}:${accountId ?? "own"}`;
 
 /** How long a limit with no known reset holds after it was seen: then a turn asks the plan again. */
@@ -767,7 +767,7 @@ export function enableAccountStandIns(on = true) {
 export const STAND_IN_AT = PLAN_CRITICAL;
 
 /** Whether this sign-in hands over: at its plan's limit, or a window at `STAND_IN_AT` or more. */
-function handsOver(key: string, usage: PlanUsage | null | undefined, now: number) {
+export function handsOver(key: string, usage: PlanUsage | null | undefined, now: number) {
   if (planLimitNow(key, usage, now)) return true;
   return usage ? planState(usage, now).used >= STAND_IN_AT : false;
 }
