@@ -606,6 +606,10 @@ export async function saveSkill(
     defaultForNewAgents?: boolean;
     /** A personal skill's person (only that person saves it); null or absent: the team's. */
     owner?: string | null;
+    /** Auto-enable a newly created personal skill on the owner's active agents (default true). */
+    autoEnablePersonal?: boolean;
+    /** When restoring a soft-deleted skill, disable any prior `agent_skills` rows first. */
+    resetDeletedAssignments?: boolean;
   },
 ): Promise<SkillDetail> {
   const owner = input.owner ?? null;
@@ -637,7 +641,9 @@ export async function saveSkill(
         version: sql`${skills.version} + 1`,
         ...(input.defaultForNewAgents !== undefined && !owner
           ? { defaultForNewAgents: input.defaultForNewAgents }
-          : {}),
+          : existing.deletedAt && input.resetDeletedAssignments && !owner
+            ? { defaultForNewAgents: false }
+            : {}),
         deletedAt: null,
         editedSinceSource: false,
         linkBase: null,
@@ -647,7 +653,7 @@ export async function saveSkill(
       .returning();
     if (!updated) throw new Error("skill update returned nothing");
     row = updated;
-    if (existing.deletedAt && input.source === "url")
+    if (existing.deletedAt && (input.source === "url" || input.resetDeletedAssignments))
       await deps.db.update(agentSkills).set({ enabled: false }).where(eq(agentSkills.skillId, existing.id));
   } else {
     const [created] = await deps.db
@@ -671,7 +677,7 @@ export async function saveSkill(
       .returning();
     if (!created) throw new Error("skill insert returned nothing");
     row = created;
-    if (owner) {
+    if (owner && input.autoEnablePersonal !== false) {
       const own = await deps.db
         .select({ id: schema.agents.id })
         .from(schema.agents)

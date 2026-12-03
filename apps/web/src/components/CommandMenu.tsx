@@ -16,10 +16,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
+import { useMarketplaceWords } from "@/components/marketplace/words";
 import { NewChannelDialog } from "@/components/NewChannelDialog";
 import { useNewAgent } from "@/components/new-agent/NewAgentDialog";
 import { useOrg } from "@/components/org-context";
 import { ChannelPhoto, MyFace } from "@/components/ProfilePhoto";
+import { useHiddenTools } from "@/components/SidebarSetup";
 import { useDirectory } from "@/hooks/useDirectory";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { SETTINGS_SECTIONS } from "@/pages/settings-sections";
@@ -41,6 +43,8 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id);
   const server = useAuthConfig().data;
+  const hiddenTools = useHiddenTools();
+  const marketplace = useMarketplaceWords();
   const navigate = useNavigate();
   const invite = useInviteDialog();
   const newAgent = useNewAgent();
@@ -153,6 +157,16 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
         onSelect: () => void navigate({ to: p.to as "/org/$orgId/issues", params: { orgId } }),
       });
     }
+    if (!hiddenTools.includes("marketplace"))
+      list.push({
+        key: "g:marketplace",
+        group: goTo,
+        label: marketplace.title,
+        sub: t("palette.page"),
+        keywords: "marketplace bots skills",
+        mark: <Icon name="sparkle" size={16} />,
+        onSelect: () => void navigate({ to: "/org/$orgId/marketplace", params: { orgId } }),
+      });
     for (const p of wiki.data ?? []) {
       list.push({
         key: `w:${p.slug}`,
@@ -339,6 +353,8 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
     me.user.id,
     org,
     server,
+    hiddenTools,
+    marketplace.title,
     navigate,
     t,
     goTo,

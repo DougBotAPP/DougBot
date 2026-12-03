@@ -192,6 +192,7 @@ export const keys = {
   artifactBlob: (orgId: string, id: string, version: number) =>
     ["org", orgId, "artifacts", "blob", id, version] as const,
   skills: (orgId: string) => ["org", orgId, "skills"] as const,
+  marketplace: (orgId: string) => ["org", orgId, "marketplace"] as const,
   skill: (orgId: string, id: string) => ["org", orgId, "skills", "one", id] as const,
   skillSettings: (orgId: string) => ["org", orgId, "skills", "settings"] as const,
   agentSkills: (orgId: string, agentId: string) => ["org", orgId, "skills", "agent", agentId] as const,

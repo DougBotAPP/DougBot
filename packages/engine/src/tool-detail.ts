@@ -126,6 +126,10 @@ export function toolDetail(name: string, input: Record<string, unknown> | undefi
       const path = typeof i.path === "string" ? i.path : "";
       return skill ? short(path ? `${skill}/${path}` : skill) : undefined;
     }
+    case "publish_bot_to_marketplace":
+      return short(i.name ?? (i.visibility === "public" ? "public" : "workspace"));
+    case "publish_skill_to_marketplace":
+      return short(i.skill_name ?? i.name);
     case "create_issue":
       return short(i.title);
     case "update_issue":

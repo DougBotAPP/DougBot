@@ -86,6 +86,7 @@ import {
   createMachineHub,
   createMacToolSource,
   createMailToolSource,
+  createMarketplaceToolSource,
   createMediaGenerationToolSource,
   createMediaToolSource,
   createMissionHooks,
@@ -708,6 +709,7 @@ export function buildEngine(o: EngineOptions) {
         judge: context.judge,
         computer: sandbox,
       }),
+      createMarketplaceToolSource(),
       createCalendarToolSource({ db, pubsub: adapters.pubsub, publicUrl: config.PUBLIC_URL }),
       createScheduleToolSource({
         pubsub: adapters.pubsub,
