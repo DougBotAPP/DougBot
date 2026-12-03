@@ -1125,6 +1125,8 @@ export const en = {
     invitedYou: "{{name}} invited you to {{org}}",
     invitedYouNoName: "You were invited to {{org}}",
     joinAs: "You join as <b>{{role}}</b>.",
+    /** On a phone, under the invitation's step. */
+    getApp: "Get the phone app",
     emailHelp: "The invitation is only valid for this email.",
     createPassword: "Create a password",
     accept: "Accept and join {{org}}",
@@ -2377,6 +2379,20 @@ export const en = {
       useX64: "Get the x64 version",
       unavailable: "The app can't be downloaded from here right now. Try again in a moment.",
       installOn: "Install on {{system}}",
+      /** `/download` on a phone: the app this device takes, then what to type in it. */
+      phoneTitle: "DougBot on your phone",
+      phoneText: "Your workspace in your pocket, with notifications.",
+      phoneApkHow: "When the download ends, open the file and allow your browser to install it.",
+      phoneTestflightHow:
+        "Install TestFlight, Apple's app for betas, from the App Store. Then open the invitation, or type the code {{code}} there.",
+      phoneNoAndroid: "This server offers no Android app yet. Use DougBot here in your browser.",
+      phoneNoIos: "This server offers no iPhone app yet. Use DougBot here in your browser.",
+      /** "I have my own server" is the phone app's first screen's button (`mobile.auth.where.own`). */
+      phoneServer: "Then open DougBot, tap “I have my own server” and type <0>{{host}}</0>.",
+      phoneNeedsHttps:
+        "The phone app only connects over HTTPS, and this server has no HTTPS address yet. Ask whoever runs it to run the installer again and choose Tailscale or a domain.",
+      phoneBrowser: "Use it in the browser",
+      phoneComputer: "Looking for the computer app? Open this page on your computer.",
       system: "System",
       whyTitle: "Why does my computer ask to confirm?",
       whyText:
@@ -3000,6 +3016,10 @@ export const en = {
     localOnlyHow:
       "In the DougBot app on that computer, turn on Reach it from your phone and teammates in Preferences › Servers. Then come back here.",
     localOnlyHere: "Turn on Reach it from your phone and teammates. Then come back here.",
+    /** A self-hosted server at a plain http address, or only on its own computer: the app takes https only. */
+    needsHttps: "Your phone needs an HTTPS address, and this server is at {{host}} without one.",
+    needsHttpsHow:
+      "On the server, run the installer again and choose Tailscale (private, no domain needed) or your own domain. Then open DougBot at the new address and come back here.",
   },
   team: {
     title: "Team",
