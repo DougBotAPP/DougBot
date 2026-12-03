@@ -338,6 +338,29 @@ describe("an agent whose AI provider is down", () => {
     expect(row("o1").textContent).toContain("Ada: o provedor de IA está fora do ar · tenta de novo sozinho");
     expect(row("o1").textContent).not.toContain("esperando uma resposta");
   });
+
+  test("the wait has a way out: Parar cancels the parked run", async () => {
+    const state = comfortable(seedState());
+    state.messages = [
+      said("o2", "O build passou?", 2, {
+        receipts: {
+          seenBy: [ADA_ID],
+          pickedBy: [ADA_ID],
+          handled: [{ agentId: ADA_ID, runId: "r-outage", status: "waiting_input", outage: true }],
+        },
+      }),
+    ];
+    const api = createFakeApi(state);
+    const canceled: string[] = [];
+    api.agents.cancelRun = async (_org, runId) => {
+      canceled.push(runId);
+    };
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(8);
+    await act(async () => fireEvent.click(within(row("o2")).getByRole("button", { name: "Parar" })));
+    await settle(2);
+    expect(canceled).toEqual(["r-outage"]);
+  });
 });
 
 describe("an agent waiting on its plan's limit", () => {

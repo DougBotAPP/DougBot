@@ -26,6 +26,7 @@ import { useOpenBilling } from "@/components/BillingLinkButton";
 import { FanOutStrip, QueuedWords } from "@/components/ComputerQueue";
 import { useConnectAi } from "@/components/ConnectAi";
 import { HelpLink } from "@/components/HelpLink";
+import { useStopRun } from "@/components/StopRun";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
@@ -72,6 +73,52 @@ function ReceiptPlanAction() {
     <ReceiptAction>
       <button type="button" className="ac-receipt__action" disabled={open.isPending} onClick={() => open.mutate()}>
         {t("standing.billing.cta.payment")}
+      </button>
+    </ReceiptAction>
+  );
+}
+
+/**
+ * "Parar" on a message whose agents wait for a provider that is down and retry by themselves: the way out of a wait
+ * with no end in sight. It cancels those runs, for whoever may stop them.
+ */
+function ReceiptStopWaiting({
+  message,
+  agents,
+  runOf,
+}: {
+  message: Message;
+  agents: string[];
+  runOf: Record<string, string> | undefined;
+}) {
+  const { t } = useTranslation();
+  const { canStop, stop } = useStopRun();
+  const runs = agents.flatMap((agentId) => {
+    const runId = runOf?.[agentId];
+    const owner = {
+      agentId,
+      channelId: message.channelId,
+      threadId: message.threadId,
+      triggerMessageId: message.id,
+      byUserId: message.author.type === "person" ? message.author.id : null,
+    };
+    return runId && canStop(owner) ? [runId] : [];
+  });
+  const stopping = useLive((s) => runs.some((id) => s.streams.runs[id]?.stopping));
+  if (runs.length === 0) return null;
+  return (
+    <ReceiptAction>
+      <button
+        type="button"
+        className="ac-receipt__action"
+        disabled={stopping}
+        aria-busy={stopping || undefined}
+        onClick={() => {
+          for (const runId of runs) stop({ runId });
+        }}
+      >
+        {stopping && <PixelSpinner size={14} />}
+        {t(stopping ? "run.stopping" : "run.stop")}
       </button>
     </ReceiptAction>
   );
@@ -366,6 +413,9 @@ function MessageReceiptsInner({
         status?.kind === "budget") && (
         <span className="ac-receipt__words">
           <span>{statusText}</span>
+          {status.kind === "outage" && (
+            <ReceiptStopWaiting message={message} agents={status.agents} runOf={receipt?.runOf} />
+          )}
         </span>
       )}
       {status?.kind === "queued" && (

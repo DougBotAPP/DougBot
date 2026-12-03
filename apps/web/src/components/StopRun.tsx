@@ -74,7 +74,7 @@ export function useStopRun() {
   };
   return {
     canStop,
-    stop: (r: LiveRun) => {
+    stop: (r: Pick<LiveRun, "runId">) => {
       playSound("stop");
       stop.mutate(r.runId);
     },
