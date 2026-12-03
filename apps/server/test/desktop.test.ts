@@ -1,6 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION, type ServerFrame } from "@dougbot/adapters";
-import { DESKTOP_TAG_PREFIX, parseReleaseBody, parseSha256, savedName } from "../src/routes/desktop";
+import {
+  DESKTOP_TAG_PREFIX,
+  electronBuildVersion,
+  parseReleaseBody,
+  parseSha256,
+  savedName,
+} from "../src/routes/desktop";
 import { browser, createTestServer, pairComputer, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer | null = null;
@@ -39,7 +45,31 @@ function fakeGithub(releases: Record<string, unknown>[]) {
       if (name.endsWith(".sha256")) return new Response(`${SUM}  agentes.dmg\n`);
       if (name.endsWith(".sig")) return new Response("SIGNATURE-BASE64\n");
       if (name.endsWith(".json")) return new Response(MANIFEST);
+      // The Electron app's manifests name themselves, so a test sees which release one came from.
+      if (name.endsWith(".yml")) return new Response(`# ${name}\nversion: ${name}\n`);
       const headers = { "content-type": "application/x-apple-diskimage", "content-length": "9" };
+      const rangeHeader = new Headers(init?.headers).get("range");
+      if (name.endsWith(".blockmap") && rangeHeader === "bytes=0-1") {
+        // A client asking for a part of a build (the updater's differential download).
+        const zipHeaders = { "content-type": "application/zip", "content-length": "2", "content-range": "bytes 0-1/9" };
+        return new Response("BU", { status: 206, headers: zipHeaders });
+      }
+      const rangeMatch = rangeHeader?.match(/^bytes=(\d+)-(\d*)$/);
+      if (rangeMatch) {
+        const from = Number(rangeMatch[1]);
+        const end = rangeMatch[2] !== "" ? Math.min(Number(rangeMatch[2]), 8) : 8;
+        if (from >= 9 || end < from)
+          return new Response(null, { status: 416, headers: { "content-range": "bytes */9" } });
+        const slice = "DMG-BYTES".slice(from, end + 1);
+        return new Response(slice, {
+          status: 206,
+          headers: {
+            ...headers,
+            "content-length": String(slice.length),
+            "content-range": `bytes ${from}-${end}/9`,
+          },
+        });
+      }
       return new Response("DMG-BYTES", { headers });
     }
     if (auth !== "Bearer ghp_test") return new Response("no", { status: 401 });
@@ -228,6 +258,29 @@ test("Windows and Linux: each platform's own files, from the newest release that
   expect(await update("target=darwin&arch=aarch64&current=0.2.0")).toBe(204);
 });
 
+test("update: 204 for an app on the newest version or past it, and the update for one before it", async () => {
+  const signed = release("0.3.0", {
+    assets: [
+      asset("agentes_0.3.0_universal.dmg"),
+      asset("agentes_0.3.0_universal.dmg.sha256"),
+      asset("agentes_0.3.0_universal.app.tar.gz"),
+      asset("agentes_0.3.0_universal.app.tar.gz.sig"),
+    ],
+  });
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: fakeGithub([signed]).fetch });
+  const status = async (current: string) =>
+    (await server().app.request(`/api/desktop/update?target=darwin&arch=aarch64&current=${current}`)).status;
+  expect(await status("0.3.0")).toBe(204);
+  expect(await status("0.3.1")).toBe(204);
+  expect(await status("0.10.0")).toBe(204);
+  expect(await status("1.0.0")).toBe(204);
+  expect(await status("0.2.9")).toBe(200);
+  expect(await status("0.3.0-beta.1")).toBe(200);
+  // No `current`, or one that isn't a version: the updater decides by itself.
+  expect((await server().app.request("/api/desktop/update?target=darwin&arch=aarch64")).status).toBe(200);
+  expect(await status("nonsense")).toBe(200);
+});
+
 test("download links are on PUBLIC_URL, whatever address the request came in on", async () => {
   const signed = release("0.6.0", {
     assets: [
@@ -265,6 +318,24 @@ test("download streams an asset of a desktop-v* release, as an attachment; nothi
   expect((await server().app.request("/api/desktop/download/0.2.0/other.dmg")).status).toBe(404);
   expect((await server().app.request("/api/desktop/download/1.0.0/secret.txt")).status).toBe(404);
   expect((await server().app.request("/api/desktop/download/..%2F..%2Fx/a.dmg")).status).toBe(404);
+});
+
+test("download takes Range requests: a piece, the rest, and a start past the end", async () => {
+  const github = fakeGithub([release("0.2.0")]);
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: github.fetch });
+  const url = "/api/desktop/download/0.2.0/agentes_0.2.0_universal.dmg";
+  const whole = await server().app.request(url);
+  expect(whole.status).toBe(200);
+  expect(whole.headers.get("accept-ranges")).toBe("bytes");
+  const rest = await server().app.request(url, { headers: { range: "bytes=4-" } });
+  expect(rest.status).toBe(206);
+  expect(rest.headers.get("content-range")).toBe("bytes 4-8/9");
+  expect(rest.headers.get("content-length")).toBe("5");
+  expect(rest.headers.get("accept-ranges")).toBe("bytes");
+  expect(await rest.text()).toBe("BYTES");
+  const past = await server().app.request(url, { headers: { range: "bytes=20-" } });
+  expect(past.status).toBe(416);
+  expect(past.headers.get("content-range")).toBe("bytes */9");
 });
 
 test("native packages: the newest v* release's manifest and signature, never a desktop-v* one", async () => {
@@ -363,4 +434,103 @@ test("the saved name of a desktop build carries the product's name; native packa
   expect(savedName("agentes_0.2.0_x64-setup.exe", "desktop")).toBe("DougBot_0.2.0_x64-setup.exe");
   expect(savedName("native.json", "desktop")).toBe("native.json");
   expect(savedName("agentes-native-1.4.0-linux-x64.tar.gz", "native")).toBe("agentes-native-1.4.0-linux-x64.tar.gz");
+});
+
+test("electron-update: each system's manifest from the newest release that has it, and the builds they name", async () => {
+  // 0.4.0 was a Mac-only build: Windows keeps the manifest of 0.3.0; Linux has none yet. 0.5.0 is a draft.
+  const github = fakeGithub([
+    release("0.5.0", { draft: true, assets: [asset("latest-mac.yml"), asset("DougBot_0.5.0_universal.zip")] }),
+    release("0.4.0", {
+      assets: [
+        asset("latest-mac.yml"),
+        asset("DougBot_0.4.0_universal.zip"),
+        asset("DougBot_0.4.0_universal.zip.blockmap"),
+        asset("DougBot_0.4.0_universal.dmg"),
+      ],
+    }),
+    release("0.3.0", { assets: [asset("latest.yml"), asset("DougBot_0.3.0_x64.exe")] }),
+  ]);
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: github.fetch });
+  const feed = (file: string, init?: RequestInit) => server().app.request(`/api/desktop/electron-update/${file}`, init);
+
+  const mac = await feed("latest-mac.yml");
+  expect(mac.status).toBe(200);
+  expect(mac.headers.get("content-type")).toContain("text/yaml");
+  expect(await mac.text()).toBe("# latest-mac.yml\nversion: latest-mac.yml\n");
+  expect(github.calls.some((c) => c.url.endsWith("/assets/latest-mac.yml"))).toBe(true);
+  const windows = await feed("latest.yml");
+  expect(windows.status).toBe(200);
+  expect(await windows.text()).toContain("latest.yml");
+  expect((await feed("latest-linux.yml")).status).toBe(404);
+  expect((await feed("latest-linux-arm64.yml")).status).toBe(404);
+  // Only the four manifests of electron-updater: anything else never reaches GitHub.
+  const before = github.calls.length;
+  for (const file of ["latest-freebsd.yml", "latest-mac.yaml", "..%2Flatest.yml", "latest-mac.yml.sig"]) {
+    expect((await feed(file)).status).toBe(404);
+  }
+  expect(github.calls).toHaveLength(before);
+
+  // A build, whole: the file as the release published it, under our headers; the signed URL never gets our token.
+  const zip = await feed("DougBot_0.4.0_universal.zip");
+  expect(zip.status).toBe(200);
+  expect(await zip.text()).toBe("DMG-BYTES");
+  expect(zip.headers.get("accept-ranges")).toBe("bytes");
+  expect(zip.headers.get("content-disposition")).toBe('attachment; filename="DougBot_0.4.0_universal.zip"');
+  expect(github.calls.filter((c) => c.url.startsWith("https://signed.example/")).every((c) => c.auth === null)).toBe(
+    true,
+  );
+  // A part of it, for a differential download.
+  const part = await feed("DougBot_0.4.0_universal.zip.blockmap", { headers: { range: "bytes=0-1" } });
+  expect(part.status).toBe(206);
+  expect(part.headers.get("content-range")).toBe("bytes 0-1/9");
+  expect(await part.text()).toBe("BU");
+  // What the release doesn't have, a draft's files and names that aren't an app build's: nothing.
+  for (const file of [
+    "DougBot_0.4.0_universal.exe",
+    "DougBot_0.5.0_universal.zip",
+    "DougBot_0.4.0_universal.sh",
+    "agentes_0.4.0_universal.zip",
+    "DougBot_x.y.z_universal.zip",
+    "latest",
+  ]) {
+    expect((await feed(file)).status).toBe(404);
+  }
+});
+
+test("electron-update: ranged requests of a differential download have their own, larger budget beside the 20 whole downloads a minute", async () => {
+  const github = fakeGithub([
+    release("0.4.0", {
+      assets: [asset("DougBot_0.4.0_universal.zip"), asset("DougBot_0.4.0_universal.zip.blockmap")],
+    }),
+  ]);
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: github.fetch });
+  const feed = (file: string, init?: RequestInit) => server().app.request(`/api/desktop/electron-update/${file}`, init);
+  const whole = "DougBot_0.4.0_universal.zip";
+  const ranged = (n: number) => feed(whole, { headers: { range: `bytes=${n}-${n}` } });
+
+  // Fifty parts of one build (a blockmap's worth) are fine: more than the whole downloads' 20 a minute.
+  for (let n = 0; n < 50; n++) expect((await ranged(n % 9)).status).toBe(206);
+  // The whole downloads' own bucket is untouched: its twenty are all there.
+  for (let n = 0; n < 20; n++) expect((await feed(whole)).status).toBe(200);
+  expect((await feed(whole)).status).toBe(429);
+  // And a spent bucket of whole downloads never stops the parts.
+  expect((await ranged(0)).status).toBe(206);
+  // The parts have their limit too: 120 a minute (50 + 1 so far).
+  for (let n = 0; n < 69; n++) expect((await ranged(n % 9)).status).toBe(206);
+  expect((await ranged(0)).status).toBe(429);
+});
+
+test("electron-update: without a token it answers 404, and a build's version is the one its name carries", async () => {
+  const github = fakeGithub([release("0.2.0")]);
+  t = await createTestServer({ desktopFetch: github.fetch });
+  expect((await server().app.request("/api/desktop/electron-update/latest-mac.yml")).status).toBe(404);
+  expect((await server().app.request("/api/desktop/electron-update/DougBot_0.2.0_universal.zip")).status).toBe(404);
+  expect(github.calls).toEqual([]);
+  expect(electronBuildVersion("DougBot_1.2.3_universal.zip")).toBe("1.2.3");
+  expect(electronBuildVersion("DougBot_1.2.3-beta.1_x64.exe")).toBe("1.2.3-beta.1");
+  expect(electronBuildVersion("DougBot_1.2.3_arm64.AppImage")).toBe("1.2.3");
+  expect(electronBuildVersion("DougBot_1.2.3_amd64.deb.blockmap")).toBe("1.2.3");
+  expect(electronBuildVersion("DougBot_1.2_universal.zip")).toBeNull();
+  expect(electronBuildVersion("DougBot_1.2.3_universal.tar.gz")).toBeNull();
+  expect(electronBuildVersion("../DougBot_1.2.3_universal.zip")).toBeNull();
 });

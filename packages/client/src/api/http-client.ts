@@ -9,6 +9,7 @@ import type { OnboardingStepId } from "../lib/onboarding";
 import { type LodiPrefs, lodiPrefsOf } from "../lib/right-hand-prefs";
 import { CLOUD_SERVER, withoutTrailingSlashes } from "../lib/server";
 import { createLiveApi } from "../live/api";
+import { createMarketplaceApi } from "../marketplace/api";
 import type { MediaGenerationView, MediaOverview, MediaRef, MediaTopup } from "../media/types";
 import { consultSeeds } from "../realtime/consults";
 import { steerStore } from "../realtime/steer";
@@ -30,11 +31,19 @@ import type {
 import type {
   WhatsAppAccount,
   WhatsAppBrain,
+  WhatsAppChat,
+  WhatsAppChatDetails,
+  WhatsAppChatDossier,
   WhatsAppChatPage,
   WhatsAppFileSent,
   WhatsAppInstructionsDraft,
+  WhatsAppMessage,
   WhatsAppMessagePage,
+  WhatsAppMessagePix,
+  WhatsAppMessageStatus,
   WhatsAppOverview,
+  WhatsAppQuickReply,
+  WhatsAppSimulationResult,
   WhatsAppVoices,
 } from "../whatsapp/types";
 import type { HttpApi, OpenedWorkspace } from "./client";
@@ -88,6 +97,7 @@ import type {
   AuditPage,
   AuthConfig,
   BatchInviteResult,
+  BlockedPerson,
   BlockState,
   BrainMachine,
   BrandInput,
@@ -446,6 +456,15 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       unpin: (orgId, channelId, messageId) =>
         request<void>(`${org(orgId)}/channels/${enc(channelId)}/pins/${enc(messageId)}`, { method: "DELETE" }),
     },
+    safety: {
+      report: (orgId, { channelId, messageId, reason, note }) =>
+        request<{ reported: boolean }>(`${org(orgId)}/channels/${enc(channelId)}/messages/${enc(messageId)}/report`, {
+          json: { reason, ...(note ? { note } : {}) },
+        }),
+      blocks: async (orgId) => (await request<{ blocks: BlockedPerson[] }>(`${org(orgId)}/blocks`)).blocks,
+      block: (orgId, userId) => request<void>(`${org(orgId)}/blocks/${enc(userId)}`, { method: "PUT", json: {} }),
+      unblock: (orgId, userId) => request<void>(`${org(orgId)}/blocks/${enc(userId)}`, { method: "DELETE" }),
+    },
     threadFollows: {
       follow: (orgId, threadId) =>
         request<ThreadFollow>(`${org(orgId)}/threads/${enc(threadId)}/follow`, { method: "PUT", json: {} }),
@@ -748,16 +767,23 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ removed: boolean; leftover: string | null }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}`, {
           method: "DELETE",
         }),
-      chats: (orgId, accountId, before) =>
-        request<WhatsAppChatPage>(
-          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats${before ? `?before=${enc(before)}` : ""}`,
-        ),
+      chats: (orgId, accountId, before, options) =>
+        request<WhatsAppChatPage>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats`, {
+          query: {
+            before: before || undefined,
+            q: options?.q?.trim() || undefined,
+            filter: options?.filter && options.filter !== "all" ? options.filter : undefined,
+          },
+        }),
       messages: (orgId, accountId, chatId, before) =>
         request<WhatsAppMessagePage>(
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/messages${before ? `?before=${enc(before)}` : ""}`,
         ),
       send: (orgId, accountId, input) =>
-        request<{ chatId: string }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/messages`, { json: input }),
+        request<{ chatId: string; failed?: boolean; messageId?: string; error?: string }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/messages`,
+          { json: input },
+        ),
       read: (orgId, accountId, chatId) =>
         request<{ read: number }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/read`, {
           json: {},
@@ -806,10 +832,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ asked: number }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/history`, {
           json: {},
         }),
-      chatAgent: (orgId, accountId, chatId, on) =>
-        request<{ on: boolean }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/agent`, {
-          json: { on },
-        }),
+      chatAgent: (orgId, accountId, chatId, on, pauseMinutes) =>
+        request<{ on: boolean; pausedUntil?: string | null }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/agent`,
+          { json: pauseMinutes === undefined ? { on } : { on, pauseMinutes } },
+        ),
       chatContact: (orgId, accountId, chatId, input) =>
         request<{ member: string | null; client: string | null }>(
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/contact`,
@@ -838,6 +865,83 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           form,
         );
       },
+      connectMeta: (orgId, input) =>
+        request<{ account: WhatsAppAccount; webhookPath: string; verifyToken: string }>(
+          `${org(orgId)}/whatsapp/accounts/meta`,
+          { json: input },
+        ),
+      chatDetails: (orgId, accountId, chatId) =>
+        request<WhatsAppChatDetails>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/details`),
+      updateChatMeta: (orgId, accountId, chatId, patch) =>
+        request<WhatsAppChat>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/meta`, {
+          method: "PATCH",
+          json: patch,
+        }),
+      chatMedia: (orgId, accountId, chatId, tab) =>
+        request<{ items: WhatsAppMessage[] }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/media`,
+          { query: { tab } },
+        ),
+      createKanbanCard: (orgId, accountId, chatId, input) =>
+        request<{
+          id: string;
+          boardId: string;
+          listId: string;
+          title: string;
+          due: string | null;
+          done: boolean;
+        }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/kanban-card`, { json: input }),
+      suggestReply: (orgId, accountId, chatId, input) =>
+        request<{ text: string }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/suggest`, {
+          json: input,
+        }),
+      generateDossier: (orgId, accountId, chatId) =>
+        request<{ dossier: WhatsAppChatDossier }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/dossier`,
+          { json: {} },
+        ),
+      sendPix: (orgId, accountId, chatId, input) =>
+        request<{ chatId: string; messageId: string | null; pix: WhatsAppMessagePix }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/pix`,
+          { json: input },
+        ),
+      sendDriveFile: (orgId, accountId, chatId, input) =>
+        request<{ chatId: string; kind: "image" | "video" | "audio" | "document"; messageId: string | null }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/drive-file`,
+          { json: input },
+        ),
+      sendVoiceText: (orgId, accountId, chatId, input) =>
+        request<{ chatId: string; messageId: string | null }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/voice-text`,
+          { json: input },
+        ),
+      retryMessage: (orgId, accountId, messageId) =>
+        request<{ id: string; chatId: string; status: WhatsAppMessageStatus }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/messages/${enc(messageId)}/retry`,
+          { json: {} },
+        ),
+      transcribeMessage: (orgId, accountId, messageId) =>
+        request<{ text: string }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/messages/${enc(messageId)}/transcribe`,
+          { json: {} },
+        ),
+      simulate: (orgId, accountId, input) =>
+        request<WhatsAppSimulationResult>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/simulate`, {
+          json: input,
+        }),
+      quickReplies: (orgId, accountId) =>
+        request<{ replies: WhatsAppQuickReply[] }>(`${org(orgId)}/whatsapp/quick-replies`, {
+          query: accountId ? { accountId } : {},
+        }),
+      createQuickReply: (orgId, input) =>
+        request<WhatsAppQuickReply>(`${org(orgId)}/whatsapp/quick-replies`, { json: input }),
+      updateQuickReply: (orgId, replyId, patch) =>
+        request<WhatsAppQuickReply>(`${org(orgId)}/whatsapp/quick-replies/${enc(replyId)}`, {
+          method: "PATCH",
+          json: patch,
+        }),
+      deleteQuickReply: (orgId, replyId) =>
+        request<{ deleted: boolean }>(`${org(orgId)}/whatsapp/quick-replies/${enc(replyId)}`, { method: "DELETE" }),
     },
     gifs: {
       search: (orgId, query) =>
@@ -2203,6 +2307,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     dashboards: createDashboardsApi(request),
     kanban: createKanbanApi(request, files),
+    marketplace: createMarketplaceApi(request),
     crm: createCrmApi(request, files),
     calibration: createCalibrationApi(request),
     media: {

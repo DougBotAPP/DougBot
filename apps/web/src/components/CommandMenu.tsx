@@ -1,4 +1,4 @@
-import { useAuthConfig, useChannels, useWikiTree } from "@dougbot/client";
+import { useAuthConfig, useChannels, useVideoReviews, useWikiTree } from "@dougbot/client";
 import { AGENT_SECTIONS, AGENT_TABS, PERSONAL_AGENT_TABS } from "@dougbot/client/lib/agent-edit";
 import { canTalk, listsAgent, managesAgent, opensDm } from "@dougbot/client/lib/audience";
 import { joinable } from "@dougbot/client/lib/channel-access";
@@ -16,10 +16,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
+import { useMarketplaceWords } from "@/components/marketplace/words";
 import { NewChannelDialog } from "@/components/NewChannelDialog";
 import { useNewAgent } from "@/components/new-agent/NewAgentDialog";
 import { useOrg } from "@/components/org-context";
-import { ChannelPhoto, MyFace } from "@/components/ProfilePhoto";
+import { ChannelPhoto, MyFace, OrgMark } from "@/components/ProfilePhoto";
+import { useHiddenTools, useMediaOn } from "@/components/SidebarSetup";
+import { useReviewWords } from "@/components/video-review/words";
 import { useDirectory } from "@/hooks/useDirectory";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { SETTINGS_SECTIONS } from "@/pages/settings-sections";
@@ -41,6 +44,12 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id);
   const server = useAuthConfig().data;
+  const hiddenTools = useHiddenTools();
+  const mediaOn = useMediaOn();
+  const reviewsQuery = useVideoReviews(org.id);
+  const reviewsOn = reviewsQuery.isSuccess && !hiddenTools.includes("review");
+  const reviewWords = useReviewWords();
+  const marketplace = useMarketplaceWords();
   const navigate = useNavigate();
   const invite = useInviteDialog();
   const newAgent = useNewAgent();
@@ -109,26 +118,6 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
         onSelect: () => void navigate({ to: "/org/$orgId/dm/person/$userId", params: { orgId, userId: m.userId } }),
       });
     }
-    const pages = [
-      { key: "home", to: "/org/$orgId/home", icon: "home", label: t("shell.home") },
-      { key: "dashboards", to: "/org/$orgId/dashboards", icon: "chart", label: t("dashboards.title") },
-      { key: "waiting", to: "/org/$orgId/waiting", icon: "question", label: t("shell.waiting") },
-      // Only in the workspace the server's approval portal is (ADR 9001 §18).
-      ...(portalHere(org, server?.approvalPortal)
-        ? [{ key: "portal", to: "/org/$orgId/portal", icon: "approve", label: t("shell.portal") } as const]
-        : []),
-      { key: "approvals", to: "/org/$orgId/approvals", icon: "waiting", label: t("shell.approvals") },
-      { key: "proposals", to: "/org/$orgId/proposals", icon: "bulb", label: t("shell.proposals") },
-      { key: "issues", to: "/org/$orgId/issues", icon: "issues", label: t("shell.issues") },
-      { key: "routines", to: "/org/$orgId/routines", icon: "routines", label: t("shell.routines") },
-      { key: "task-manager", to: "/org/$orgId/task-manager", icon: "stageProgress", label: t("taskManager.title") },
-      { key: "calendar", to: "/org/$orgId/calendar", icon: "calendar", label: t("shell.calendar") },
-      { key: "drive", to: "/org/$orgId/drive", icon: "drive", label: t("shell.drive") },
-      { key: "team", to: "/org/$orgId/team", icon: "agent", label: t("shell.team") },
-      { key: "ai", to: "/org/$orgId/ai", icon: "bolt", label: t("aiPanel.title") },
-      { key: "members", to: "/org/$orgId/members", icon: "members", label: t("shell.members") },
-      { key: "search", to: "/org/$orgId/search", icon: "search", label: t("shell.searchWorkspace") },
-    ] as const;
     // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the pages it has no place for stay
     // out of the palette too (their addresses still open them), and a note opens in Memória.
     const lab = labShape(org);
@@ -141,6 +130,74 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
       "ai",
       "members",
     ];
+    const toolAllowed = (k: string) => !hiddenTools.includes(k);
+    const pages = [
+      { key: "home", to: "/org/$orgId/home", icon: "home" as const, label: t("shell.home") },
+      { key: "notifications", to: "/org/$orgId/notifications", icon: "bell" as const, label: t("shell.notifications") },
+      ...(toolAllowed("dashboards")
+        ? [{ key: "dashboards", to: "/org/$orgId/dashboards", icon: "chart" as const, label: t("dashboards.title") }]
+        : []),
+      ...(toolAllowed("waiting")
+        ? [{ key: "waiting", to: "/org/$orgId/waiting", icon: "question" as const, label: t("shell.waiting") }]
+        : []),
+      // Only in the workspace the server's approval portal is (ADR 9001 §18).
+      ...(portalHere(org, server?.approvalPortal) && toolAllowed("portal")
+        ? [{ key: "portal", to: "/org/$orgId/portal", icon: "approve" as const, label: t("shell.portal") }]
+        : []),
+      ...(toolAllowed("approvals")
+        ? [{ key: "approvals", to: "/org/$orgId/approvals", icon: "waiting" as const, label: t("shell.approvals") }]
+        : []),
+      ...(toolAllowed("proposals")
+        ? [{ key: "proposals", to: "/org/$orgId/proposals", icon: "bulb" as const, label: t("shell.proposals") }]
+        : []),
+      ...(toolAllowed("issues")
+        ? [{ key: "issues", to: "/org/$orgId/issues", icon: "issues" as const, label: t("shell.issues") }]
+        : []),
+      ...(toolAllowed("kanban")
+        ? [{ key: "kanban", to: "/org/$orgId/kanban", icon: "table" as const, label: t("shell.kanban") }]
+        : []),
+      ...(reviewsOn
+        ? [{ key: "review", to: "/org/$orgId/review", icon: "video" as const, label: reviewWords.title }]
+        : []),
+      ...(mediaOn && toolAllowed("media")
+        ? [{ key: "media", to: "/org/$orgId/media", icon: "image" as const, label: t("shell.media") }]
+        : []),
+      ...(toolAllowed("routines")
+        ? [{ key: "routines", to: "/org/$orgId/routines", icon: "routines" as const, label: t("shell.routines") }]
+        : []),
+      ...(toolAllowed("taskManager")
+        ? [
+            {
+              key: "task-manager",
+              to: "/org/$orgId/task-manager",
+              icon: "stageProgress" as const,
+              label: t("taskManager.title"),
+            },
+          ]
+        : []),
+      ...(toolAllowed("calendar")
+        ? [{ key: "calendar", to: "/org/$orgId/calendar", icon: "calendar" as const, label: t("shell.calendar") }]
+        : []),
+      ...(toolAllowed("drive")
+        ? [{ key: "drive", to: "/org/$orgId/drive", icon: "drive" as const, label: t("shell.drive") }]
+        : []),
+      ...(toolAllowed("wiki")
+        ? [
+            {
+              key: "wiki",
+              to: lab ? "/org/$orgId/memory" : "/org/$orgId/wiki",
+              icon: "book" as const,
+              label: t("shell.wiki"),
+            },
+          ]
+        : []),
+      ...(toolAllowed("team")
+        ? [{ key: "team", to: "/org/$orgId/team", icon: "agent" as const, label: t("shell.team") }]
+        : []),
+      { key: "ai", to: "/org/$orgId/ai", icon: "bolt" as const, label: t("aiPanel.title") },
+      { key: "members", to: "/org/$orgId/members", icon: "members" as const, label: t("shell.members") },
+      { key: "search", to: "/org/$orgId/search", icon: "search" as const, label: t("shell.searchWorkspace") },
+    ];
     for (const p of pages) {
       if (lab && LAB_OUT.includes(p.key)) continue;
       list.push({
@@ -152,6 +209,30 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
         // Every page here takes only the org id.
         onSelect: () => void navigate({ to: p.to as "/org/$orgId/issues", params: { orgId } }),
       });
+    }
+    if (!hiddenTools.includes("marketplace"))
+      list.push({
+        key: "g:marketplace",
+        group: goTo,
+        label: marketplace.title,
+        sub: t("palette.page"),
+        keywords: "marketplace bots skills",
+        mark: <Icon name="sparkle" size={16} />,
+        onSelect: () => void navigate({ to: "/org/$orgId/marketplace", params: { orgId } }),
+      });
+    if (me.organizations.length > 1) {
+      const switchGroup = t("shell.switchOrg");
+      for (const o of me.organizations) {
+        if (o.id === orgId) continue;
+        list.push({
+          key: `org:${o.id}`,
+          group: switchGroup,
+          label: o.name,
+          keywords: switchGroup,
+          mark: <OrgMark logo={o.logo} name={o.name} size={18} />,
+          onSelect: () => void navigate({ to: "/org/$orgId/home", params: { orgId: o.id } }),
+        });
+      }
     }
     for (const p of wiki.data ?? []) {
       list.push({
@@ -337,8 +418,14 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
     dir.agents,
     dir.members,
     me.user.id,
+    me.organizations,
     org,
     server,
+    hiddenTools,
+    mediaOn,
+    reviewsOn,
+    reviewWords.title,
+    marketplace.title,
     navigate,
     t,
     goTo,
@@ -353,25 +440,36 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
     (q: string): PaletteItem[] => {
       const text = q.trim();
       if (!text) return [];
+      const searchItem: PaletteItem = {
+        key: `search:${text}`,
+        group: goTo,
+        label: `${t("searchPage.label")} “${text}”`,
+        sub: t("searchPage.kinds.message"),
+        mark: <Icon name="search" size={16} />,
+        onSelect: () => void navigate({ to: "/org/$orgId/search", params: { orgId: org.id }, search: { q: text } }),
+      };
       // "theo, resume a semana" → just Theo; otherwise the first three.
       const named = askable.filter((a) => text.toLowerCase().startsWith(a.name.toLowerCase()));
       const targets = (named.length > 0 ? named : askable).slice(0, 3);
-      return targets.map((a) => {
-        const body = named.length > 0 ? text.slice(a.name.length).replace(/^[\s,:]+/, "") : text;
-        return {
-          key: `ask:${a.id}`,
-          group: t("palette.ask"),
-          label: t("palette.askLabel", { name: a.name, text: body || text }),
-          sub: t("palette.newConversation"),
-          mark: <AgentAvatar agentId={a.id} size="sm" name={a.name} />,
-          onSelect: () => {
-            setDraftFor(`agent:${a.id}`, body || text);
-            void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: a.id } });
-          },
-        };
-      });
+      return [
+        searchItem,
+        ...targets.map((a) => {
+          const body = named.length > 0 ? text.slice(a.name.length).replace(/^[\s,:]+/, "") : text;
+          return {
+            key: `ask:${a.id}`,
+            group: t("palette.ask"),
+            label: t("palette.askLabel", { name: a.name, text: body || text }),
+            sub: t("palette.newConversation"),
+            mark: <AgentAvatar agentId={a.id} size="sm" name={a.name} />,
+            onSelect: () => {
+              setDraftFor(`agent:${a.id}`, body || text);
+              void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: a.id } });
+            },
+          };
+        }),
+      ];
     },
-    [askable, navigate, org.id, t],
+    [askable, goTo, navigate, org.id, t],
   );
 
   return (

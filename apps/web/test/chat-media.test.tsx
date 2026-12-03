@@ -9,7 +9,7 @@ import { createI18n } from "@/i18n";
 import { fromPlus } from "./composer-plus";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, NOW, ORG_ID, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
-import { renderApp, screen, settle } from "./render";
+import { openMoreMenu, renderApp, screen, settle } from "./render";
 
 afterEach(() => {
   cleanup();
@@ -219,9 +219,10 @@ describe("GIFs and stickers in the conversation", () => {
     expect(within(sticker).queryByRole("button", { name: "Útil" })).toBeNull();
     const bar = within(sticker).getByRole("toolbar", { name: "Ações da mensagem de Ada" });
     expect(within(bar).getByRole("button", { name: "Reagir" })).toBeTruthy();
-    // The reply keeps its own feedback.
+    // The reply keeps its own feedback, in the bar's "…".
     await act(async () => fireEvent.mouseEnter(row("m-thanks")));
-    expect(within(row("m-thanks")).getByRole("button", { name: "Útil" })).toBeTruthy();
+    const menu = await openMoreMenu(within(row("m-thanks")).getByRole("toolbar", { name: "Ações da mensagem de Ada" }));
+    expect(within(menu).getByRole("menuitem", { name: "Útil" })).toBeTruthy();
   });
 
   test("a quote of a GIF says GIF", async () => {

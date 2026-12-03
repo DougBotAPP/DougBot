@@ -1,0 +1,171 @@
+/**
+ * "Prepare this Mac": the macOS permissions agents need here, asked by the app right after pairing so nothing stops
+ * them later, and the setup that comes back when macOS quits the app for Screen Recording or Full Disk Access ("Quit &
+ * Reopen"). The runners are the app's children, so what the app is granted covers them: the system names the app when
+ * a runner's `screencapture` asks. On Windows and Linux there is nothing to ask and every answer is yes.
+ */
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { openUrl } from "./external";
+import { hooks } from "./hooks";
+import { accessibilityTrusted, browseLocalNetwork, screenCaptureAllowed, systemVersion } from "./mac-native";
+import { appDataDir, homeDir, isMac } from "./paths";
+import * as servers from "./servers";
+
+/** The setup kept in the app's data folder while it is on screen: what the page sent, the time and the main window's page. */
+const FILE = "setup.json";
+/** "Quit & Reopen" opens the app again within seconds; a setup older than this was left, not interrupted. */
+export const RESUME_WITHIN_SECS = 30 * 60;
+/** A page's setup is a few short fields. */
+const MAX_BYTES = 4096;
+
+type Setup = Record<string, unknown>;
+
+/** The app opened again on the setup that was on screen (`setupStateGet` says so once, until the next write). */
+let resumed = false;
+
+export interface Resume {
+  /** `welcome` (the pairing's Prepare step) or `prefs`. */
+  window: "welcome" | "prefs";
+  /** The main window's page when the setup was kept. */
+  page: string | null;
+}
+
+const file = (): string => join(appDataDir(), FILE);
+
+function read(): Setup | null {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file(), "utf8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Setup) : null;
+  } catch {
+    return null;
+  }
+}
+
+const forget = (): void => rmSync(file(), { force: true });
+
+const nowSecs = (): number => Math.floor(Date.now() / 1000);
+
+/** What to open again for a kept setup, if it is recent enough to be one macOS interrupted. */
+export function resumeOf(state: Setup, now: number): Resume | null {
+  const at = state.at;
+  if (typeof at !== "number" || !Number.isInteger(at) || at < 0 || at > now || now - at > RESUME_WITHIN_SECS)
+    return null;
+  const window = state.step === "prepare" ? "welcome" : state.step === "prefs" ? "prefs" : null;
+  if (!window) return null;
+  let page: string | null = null;
+  if (typeof state.page === "string") {
+    try {
+      page = new URL(state.page).toString();
+    } catch {
+      page = null;
+    }
+  }
+  return { window, page };
+}
+
+/** At launch: the setup to open again, unless the app started at login (it stays in the background then) or it was left long ago, which is forgotten. */
+export function resume(atLogin: boolean): Resume | null {
+  const state = read();
+  if (!state) return null;
+  const found = atLogin ? null : resumeOf(state, nowSecs());
+  if (found) resumed = true;
+  else forget();
+  return found;
+}
+
+/** Its window closed by hand: the setup ends with it (quitting never closes windows, so a kept setup survives that). */
+export function closed(label: string): void {
+  const state = read();
+  const kept = state ? resumeOf(state, nowSecs())?.window : undefined;
+  if (kept === undefined || kept === label) forget();
+}
+
+/** The main window's page, when it shows a server of the app's. */
+function mainPage(): string | null {
+  const page = hooks.mainPageUrl();
+  if (!page) return null;
+  try {
+    return servers.get().servers.includes(new URL(page).origin) ? page : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setupStateGet(): Setup | null {
+  const state = read();
+  if (!state || !resumeOf(state, nowSecs())) return null;
+  return { ...state, resumed };
+}
+
+/** Keeps the setup on screen (with the time and the main window's page), or, null, forgets it. */
+export function setupStateSet(state: unknown): void {
+  resumed = false;
+  if (state === null || state === undefined) {
+    forget();
+    return;
+  }
+  if (typeof state !== "object" || Array.isArray(state)) throw "not a setup";
+  const fields: Setup = { ...(state as Setup) };
+  delete fields.resumed;
+  fields.at = nowSecs();
+  const page = mainPage();
+  if (page) fields.page = page;
+  else delete fields.page;
+  const bytes = JSON.stringify(fields);
+  if (Buffer.byteLength(bytes) > MAX_BYTES) throw "setup too large";
+  mkdirSync(appDataDir(), { recursive: true });
+  writeFileSync(file(), bytes);
+}
+
+/** Whether the first of `files` that is there opens. */
+export function opensFirst(files: readonly string[]): boolean {
+  for (const path of files) {
+    try {
+      closeSync(openSync(path, "r"));
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Full Disk Access has no prompt and no call that reads it. The privacy database opens only with it, and a refused
+ * open is "operation not permitted", never a prompt: the user's copy, or the system's on an account without one yet.
+ */
+export function diskAccess(): boolean {
+  if (!isMac()) return true;
+  const tcc = join("Library", "Application Support", "com.apple.TCC", "TCC.db");
+  return opensFirst([join(homeDir(), tcc), join("/", tcc)]);
+}
+
+export const screenAccess = (): boolean => screenCaptureAllowed(false);
+export const screenRequest = (): boolean => screenCaptureAllowed(true);
+export const accessibilityAccess = (): boolean => accessibilityTrusted();
+export { systemVersion };
+
+/** Off the main thread's way: the browse stays open a moment. */
+export const askLocalNetwork = (): Promise<void> => browseLocalNetwork();
+
+/** System Settings › Privacy & Security on one pane. */
+export function paneUrl(pane: string): string | null {
+  const anchor: Record<string, string> = {
+    screen: "Privacy_ScreenCapture",
+    disk: "Privacy_AllFiles",
+    network: "Privacy_LocalNetwork",
+    accessibility: "Privacy_Accessibility",
+    automation: "Privacy_Automation",
+    microphone: "Privacy_Microphone",
+  };
+  const name = Object.hasOwn(anchor, pane) ? anchor[pane] : undefined;
+  return name ? `x-apple.systempreferences:com.apple.preference.security?${name}` : null;
+}
+
+export async function openPrivacy(pane: string): Promise<void> {
+  const url = paneUrl(pane);
+  if (!url) throw "unknown pane";
+  await openUrl(url);
+}

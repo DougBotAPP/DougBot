@@ -5,7 +5,14 @@ import { runPerson } from "../authority";
 import { stepOutcomeOf } from "../step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
-import { accountToken, publishWhatsAppChanged, type WhatsAppAccountRow, type WhatsAppDeps } from "./accounts";
+import {
+  accountToken,
+  gatewayOrNull,
+  inSendTurn,
+  publishWhatsAppChanged,
+  type WhatsAppAccountRow,
+  type WhatsAppDeps,
+} from "./accounts";
 import { whatsappAgentState } from "./agent";
 import { deliverWhatsAppText, WHATSAPP_TEXT_MAX, whatsappJidOf } from "./conversations";
 import { fetchWhatsAppFile, sendWhatsAppArtifact, WHATSAPP_FILE_KINDS, whatsappFileName } from "./files";
@@ -394,8 +401,6 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
     },
     async execute(input, ctx) {
       try {
-        const gateway = deps.gateway;
-        if (!gateway) return { content: "WhatsApp is off on this server.", isError: true };
         const numbers = await whatsappNumbersFor(ctx);
         let text = str(input.text);
         const fileId = str(input.file);
@@ -482,6 +487,8 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
         }
         if (!found) return { content: "No such conversation on a number you may see.", isError: true };
         const { chat, account } = found;
+        const gateway = gatewayOrNull(deps, account);
+        if (!gateway) return { content: "WhatsApp is off on this server.", isError: true };
         if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
         if (fileId) {
           if (!UUID.test(fileId)) return { content: "Name the file by its artifact id.", isError: true };
@@ -510,7 +517,8 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
             data: { whatsappChatId: chat.id, whatsappMessageId: sent.id, outcome: stepOutcomeOf("messages_sent", 1) },
           };
         }
-        const sent = await gateway.sendText(await accountToken(deps, account), { to: chat.jid, text });
+        const token = await accountToken(deps, account);
+        const sent = await inSendTurn(account, chat.jid, () => gateway.sendText(token, { to: chat.jid, text }));
         const stored = await storeWhatsAppMessage(ctx.db, account, textMessage(account, chat, sent, text), {
           agentId: ctx.agentId,
         });
@@ -580,8 +588,7 @@ function openFileTool(deps: WhatsAppToolDeps): ToolDefinition {
     },
     async execute(input, ctx) {
       try {
-        if (!deps.gateway || !deps.artifacts)
-          return { content: "Files can't be opened on this server.", isError: true };
+        if (!deps.artifacts) return { content: "Files can't be opened on this server.", isError: true };
         const id = str(input.message);
         const numbers = await whatsappNumbersFor(ctx);
         if (!UUID.test(id) || numbers.length === 0) return { content: "No such message.", isError: true };

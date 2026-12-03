@@ -1508,6 +1508,9 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   .issue-criterion__pen {
     opacity: 1;
   }
+  .issue-inplace__pen {
+    opacity: 1;
+  }
 }
 .issue-criterion--edit {
   background: var(--sunken);

@@ -303,7 +303,6 @@ body {
 .dk-pbody {
   margin: 12px 12px 12px 0;
   padding: 24px;
-  scrollbar-width: thin;
   border-radius: 14px;
   background: var(--dk-sheet);
   box-shadow: var(--dk-ring);

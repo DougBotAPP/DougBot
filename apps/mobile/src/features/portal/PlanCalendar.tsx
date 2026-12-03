@@ -111,19 +111,33 @@ export function PlanCalendar({
               {d.toLocaleUpperCase(i18n.language)}
             </RNText>
           ))}
-          {cells.map((c) => (
-            <DayCell
-              key={c.ymd}
-              ymd={c.ymd}
-              day={c.day}
-              inMonth={c.inMonth}
-              today={c.ymd === today}
-              chosen={c.ymd === day}
-              entries={days.get(c.ymd)}
-              dark={dark}
-              onPick={setDay}
-            />
-          ))}
+          {cells.map((c) => {
+            const dateWords = new Intl.DateTimeFormat(i18n.language, {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+            }).format(new Date(`${c.ymd}T12:00:00`));
+            const dayEntries = days.get(c.ymd);
+            const count = dayEntries?.length ?? 0;
+            const dateWithToday =
+              c.ymd === today ? `${dateWords}, ${t("mobile.vidro.board.calendar.today")}` : dateWords;
+            const a11yLabel =
+              count > 0 ? t("mobile.vidro.board.calendar.day", { day: dateWithToday, count }) : dateWithToday;
+            return (
+              <DayCell
+                key={c.ymd}
+                ymd={c.ymd}
+                day={c.day}
+                inMonth={c.inMonth}
+                today={c.ymd === today}
+                chosen={c.ymd === day}
+                entries={dayEntries}
+                a11yLabel={a11yLabel}
+                dark={dark}
+                onPick={setDay}
+              />
+            );
+          })}
         </View>
       </GlassCard>
       <RNText style={[styles.dayLabel, { color: ink.ink3 }]}>
@@ -175,6 +189,7 @@ const DayCell = memo(function DayCell({
   today,
   chosen,
   entries,
+  a11yLabel,
   dark,
   onPick,
 }: {
@@ -184,6 +199,7 @@ const DayCell = memo(function DayCell({
   today: boolean;
   chosen: boolean;
   entries: PortalCalendarEntry[] | undefined;
+  a11yLabel: string;
   dark: boolean;
   onPick: (ymd: string) => void;
 }) {
@@ -197,7 +213,7 @@ const DayCell = memo(function DayCell({
       }}
       accessibilityRole="button"
       accessibilityState={{ selected: chosen }}
-      accessibilityLabel={n > 0 ? `${day}, ${n}` : String(day)}
+      accessibilityLabel={a11yLabel}
       style={[
         styles.cell,
         {

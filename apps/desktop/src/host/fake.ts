@@ -1,5 +1,5 @@
 /**
- * The host for a plain browser (`bun run dev`): fake runners and servers in memory instead of the Tauri
+ * The host for a plain browser (`bun run dev`): fake runners and servers in memory instead of the Electron
  * shell, so the screens can be designed and checked without building the app. One page shows one window at
  * a time; `showWindow` switches it (the dev bar does too) and keeps the fake state.
  *
@@ -550,6 +550,10 @@ export function createFakeHost(
     notchInfo: async () => FAKE_NOTCH,
     notchPlace: async () => FAKE_NOTCH,
     notchHaptic: async () => {},
+    notchInteractive: async () => {},
+    notchOpenApp: async () => {
+      console.info("[fake] notch open app");
+    },
     // `?island=message` drops an agent's message on the fake notch a moment after it opens.
     onIslandMessage: (cb) => {
       const which = new URLSearchParams(location.search).get("island");

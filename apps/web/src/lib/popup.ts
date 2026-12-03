@@ -25,7 +25,7 @@ export function openPopup(url: string): Window | null {
 
 /**
  * A popup for a sign-in whose address isn't known yet, on our page that says what's happening (`/conectando`). Not in
- * the desktop app, whose windows are the browser's: a page of ours would take over the app's window (main_window.rs).
+ * the desktop app, whose windows are the browser's: a page of ours would take over the app's window (main-window.ts).
  */
 export const openWaitingPopup = (kind: MachineAccountKind) =>
   inDesktopApp() ? null : openPopup(`/conectando?kind=${kind}`);

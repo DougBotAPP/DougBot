@@ -12,6 +12,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { CommonInstructionsDialog } from "@/components/CommonInstructionsCard";
 import { DeleteAgentDialog } from "@/components/DeleteAgentDialog";
 import { ErrorState, LoadingCards } from "@/components/Loading";
+import { useMarketplaceWords } from "@/components/marketplace/words";
 import { useOrg } from "@/components/org-context";
 import { TeamChart } from "@/components/team/TeamChart";
 import { TeamList } from "@/components/team/TeamList";
@@ -64,6 +65,7 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
   const shown = view !== "usage" && data && agents.length > 0 && lookups.every((q) => q.data) ? data : null;
   const noAgents = view !== "usage" && !!data && agents.length === 0;
   const look = useRightHandLook();
+  const marketplace = useMarketplaceWords();
   // Its words match its button: one who may not make agents now (a workspace being deleted) reads a viewer's.
   const maker = makesAgents(org);
   // The empty state takes over the head's buttons: one way in, in the middle of the page.
@@ -74,6 +76,13 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
           {t("shell.importAgents")}
         </Link>
       </Button>
+      {!org.hiddenTools?.includes("marketplace") && (
+        <Button asChild icon="sparkle">
+          <Link to="/org/$orgId/marketplace" params={{ orgId: org.id }}>
+            {marketplace.title}
+          </Link>
+        </Button>
+      )}
       <CreateAgentButton />
     </>
   );

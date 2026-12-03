@@ -826,7 +826,8 @@
       "deleteFailedTitle": "Ten link jest nieznany lub już użyty",
       "deleteFailedLead": "Nie ma już czego nim usunąć albo wygasł.",
       "failed": "Nie udało się wysłać zgłoszenia. Spróbuj ponownie.",
-      "privacy": "Polityka prywatności"
+      "privacy": "Polityka prywatności",
+      "terms": "Warunki korzystania"
     },
     "landing": {
       "docTitle": "DougBot · Twoja prawa ręka z zespołem AI",
@@ -2285,6 +2286,7 @@
       "keep": "Jeśli przeglądarka zapyta, wybierz Zachowaj.",
       "more": "Otwórz instalator i kliknij Więcej informacji.",
       "moreLong": "Otwórz instalator. Jeśli pojawi się System Windows ochronił ten komputer, kliknij Więcej informacji.",
+      "smartAppControl": "W systemie Windows 11 Inteligentna kontrola aplikacji może zablokować instalator bez przycisku Więcej informacji. Wtedy wyłącz ją w Zabezpieczeniach Windows › Kontrola aplikacji i przeglądarki i otwórz instalator ponownie.",
       "run": "Kliknij Uruchom mimo to.",
       "runLong": "Kliknij Uruchom mimo to i przejdź przez instalator.",
       "done": "Gotowe: od teraz otwiera się od razu."
@@ -6191,6 +6193,7 @@
       "title": "Skróty",
       "move": "Przechodź między powiadomieniami",
       "done": "Oznacz jako załatwione",
+      "unread": "Oznacz jako przeczytane lub nieprzeczytane",
       "reply": "Odpowiedz",
       "open": "Otwórz"
     },
@@ -6399,6 +6402,10 @@
     "replyTip": "Odpowiedz · R",
     "done": "Załatwione",
     "doneTip": "Załatwione · E",
+    "markRead": "Oznacz jako przeczytane",
+    "markReadTip": "Oznacz jako przeczytane · U",
+    "markUnread": "Oznacz jako nieprzeczytane",
+    "markUnreadTip": "Oznacz jako nieprzeczytane · U",
     "restore": "Przywróć",
     "restoreTip": "Przywróć · E",
     "snooze": "Przypomnij mi później",
@@ -15891,6 +15898,11 @@
         "2": "Wyszukuj, czytaj, eksportuj, przesyłaj i edytuj pliki w Google Drive",
         "3": "Czytaj, szkicuj, porządkuj i odpowiadaj w Gmailu po włączeniu i przyznaniu agentowi",
         "ask": "Zapraszanie zewnętrzne, usuwanie wydarzeń, udostępnianie w Drive i wysyłanie maili wymaga zgody"
+      },
+      "firecrawl_local": {
+        "1": "Czytać dowolną stronę w czystym Markdown, w tym strony JavaScript, pliki PDF i Office",
+        "2": "Mapować wszystkie adresy URL witryny, aby znaleźć najważniejsze strony",
+        "3": "Automatycznie przeszukiwać wielostronicową dokumentację i witryny"
       }
     },
     "connectedList": "Połączone",
@@ -16079,7 +16091,17 @@
       "threads": "Posty i odpowiedzi na Twoim koncie Threads.",
       "tiktok": "Twój profil i filmy w TikToku oraz filmy wysłane do wersji roboczych."
     },
-    "needsApp": "Ten serwer nie ma jeszcze aplikacji {{name}}: osoba, która nim zarządza, rejestruje ją w {{name}} i ustawia zmienne (docs/social-apps-checklist.md)."
+    "needsApp": "Ten serwer nie ma jeszcze aplikacji {{name}}: osoba, która nim zarządza, rejestruje ją w {{name}} i ustawia zmienne (docs/social-apps-checklist.md).",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Czyta strony w Markdown, mapuje adresy URL i indeksuje witryny natywnie, bez kredytów.",
+      "chip": "Wbudowane · Gratis",
+      "activePill": "Aktywne natywnie · 0 kredytów",
+      "tileAria": "{{name}}, wbudowane i darmowe",
+      "detailCan": "Co działa natywnie",
+      "detail": "Już działa natywnie w DougBot z 0 kredytami i bez klucza API. Czysty odczyt w Markdown (`web_fetch`), mapowanie adresów URL (`web_map`), indeksowanie wielostronicowej dokumentacji (`web_crawl`), renderowanie JavaScript oraz lokalne przetwarzanie plików PDF i Office.",
+      "tip": "Wklej dowolny link na czacie lub poproś Douga o przeczytanie, zmapowanie albo przeszukanie witryny. Bez instalacji."
+    }
   },
   "toolNames": {
     "order": "head-first",
@@ -16984,7 +17006,9 @@
       "list_videos": "Lista filmów",
       "get_creator_info": "Pokaż opcje publikacji",
       "get_post_status": "Pokaż stan przesyłania",
-      "upload_draft": "Wyślij do wersji roboczych"
+      "upload_draft": "Wyślij do wersji roboczych",
+      "web_map": "Mapuj witrynę · Firecrawl Local",
+      "web_crawl": "Przeszukaj witrynę · Firecrawl Local"
     }
   },
   "toolReview": {
@@ -19913,7 +19937,8 @@
       "version": "Wersja",
       "license": "Wolne oprogramowanie na licencji <license>GNU Affero General Public License v3</license>, bez gwarancji.",
       "source": "Kod źródłowy",
-      "copyright": "Copyright © 2026 Codari Global, LLC i współtwórcy"
+      "copyright": "Copyright © 2026 Codari Global, LLC i współtwórcy",
+      "firecrawlLocal": "Natywna ekstrakcja stron dzięki <repo>Firecrawl Local</repo> · AGPL-3.0"
     },
     "title": "Ustawienia",
     "account": {

@@ -1,20 +1,20 @@
 name: Desktop
 
-# The desktop app for macOS, Windows and Linux. Started by hand on main with `release` = fix/feature/major: one
-# job bumps the version (patch/minor/major) in tauri.conf.json, package.json and Cargo.toml, commits and tags
-# `desktop-v<version>` on main; jobs build it (macOS universal, signed with our Developer ID and
-# notarized when the Apple secrets are set, ad-hoc signed without them; Windows NSIS and Linux AppImage and deb,
-# each for x64 and ARM64 on a runner of that architecture),
-# each with the updater bundle signed with the updater key;
-# one job publishes every file in the GitHub Release (the server reads those names, apps/server
-# routes/desktop.ts):
-#   macOS    DougBot_<v>_universal.dmg (+ .sha256), DougBot_<v>_universal.app.tar.gz (+ .sig)
-#   Windows  DougBot_<v>_x64-setup.exe, DougBot_<v>_arm64-setup.exe (+ .sha256, + .sig: the installer is its own
-#            updater bundle)
-#   Linux    DougBot_<v>_{amd64,arm64}.deb (+ .sha256), DougBot_<v>_{amd64,arm64}.AppImage (+ .sha256, + .sig)
+# The desktop app for macOS, Windows and Linux (Electron, docs/adr/doug-0104-desktop-electron.md). Started by hand on
+# main with `release` = fix/feature/major: one job bumps the version (patch/minor/major) in apps/desktop/package.json,
+# commits and tags `desktop-v<version>` on main; jobs build it with electron-vite and electron-builder (macOS
+# universal, signed with our Developer ID and notarized when the Apple secrets are set, ad-hoc signed without them;
+# Windows NSIS for x64 and ARM64 from one run, so one update manifest; Linux AppImage and deb, each for x64 and ARM64
+# on a runner of that architecture); one job publishes every file in the GitHub Release (the server reads those
+# names, apps/server routes/desktop.ts: the downloads, and the update feed `electron-updater` reads, which hands out
+# the manifests electron-builder wrote beside the builds):
+#   macOS    DougBot_<v>_universal.dmg (+ .sha256, .blockmap), DougBot_<v>_universal.zip (+ .blockmap), latest-mac.yml
+#   Windows  DougBot_<v>_x64-setup.exe, DougBot_<v>_arm64-setup.exe (+ .sha256, .blockmap), latest.yml
+#   Linux    DougBot_<v>_{amd64,arm64}.deb (+ .sha256), DougBot_<v>_{amd64,arm64}.AppImage (+ .sha256, .blockmap),
+#            latest-linux.yml, latest-linux-arm64.yml
 # Every app carries the runner and agent-browser (ADR 0040), and the server's own files, built once from the
-# same commit (the `server` job: JavaScript and WebAssembly, the same on every system), for "Run agentes.chat
-# on this computer" (ADR 0066; tauri.native.conf.json adds them to the resources). `none` only builds the
+# same commit (the `server` job: JavaScript and WebAssembly, the same on every system), for "Run DougBot
+# on this computer" (ADR 0066; electron-builder.yml puts them among the resources). `none` only builds the
 # current version as artifacts. `platforms` can leave systems out, also from a release: the server gives each
 # system the newest release that has its download. macOS runners cost about 10x
 # Linux minutes: this runs only by hand, never per PR; pushing a tag starts nothing.
@@ -38,6 +38,10 @@ on:
         type: choice
         options: [all, macos+linux, macos, windows, linux]
         default: all
+      inspector:
+        description: "A test build whose pages open Chromium's developer tools (F12, or ⌘⌥I / Ctrl+Shift+I); only with release = none"
+        type: boolean
+        default: false
 
 concurrency:
   group: desktop-${{ github.ref }}
@@ -62,6 +66,13 @@ jobs:
         with:
           fetch-depth: 0
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+
+      # An inspector build is for measuring on one Mac: never a version anyone updates to.
+      - name: Refuse an inspector build as a release
+        if: ${{ inputs.inspector && inputs.release != 'none' }}
+        run: |
+          echo "::error::The inspector build is a test build: run it with release = none"
+          exit 1
 
       # Before any build, so a failed bump costs no build minutes.
       - name: Bump the version, commit and tag
@@ -97,7 +108,7 @@ jobs:
               echo "::error::Releases are cut from main (this run is on $GITHUB_REF); pick release = none for a test build"
               exit 1
             fi
-            CURRENT=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
+            CURRENT=$(jq -r .version apps/desktop/package.json)
             TAG="dougbot-desktop-v$CURRENT"
             NOTES=$(release_notes "$CURRENT" "dougbot-desktop-v*")
             # A tag with no release is a run whose builds failed: this run takes the tag over.
@@ -120,7 +131,7 @@ jobs:
             echo "::error::Releases are cut from main (this run is on $GITHUB_REF); pick release = none for a test build"
             exit 1
           fi
-          CURRENT=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
+          CURRENT=$(jq -r .version apps/desktop/package.json)
           IFS=. read -r MAJOR MINOR PATCH <<< "$CURRENT"
           case "$RELEASE" in
             fix) PATCH=$((PATCH + 1)) ;;
@@ -137,10 +148,7 @@ jobs:
           # and pipefail ends the step (exit 141).
           NOTES=$(release_notes "$NEXT" "desktop-v*")
           # Only the version line changes (jq would reformat the whole file).
-          for f in apps/desktop/src-tauri/tauri.conf.json apps/desktop/package.json; do
-            perl -0pi -e "s/\"version\": \"\Q$CURRENT\E\"/\"version\": \"$NEXT\"/" "$f"
-          done
-          perl -0pi -e "s/^version = \"\Q$CURRENT\E\"/version = \"$NEXT\"/m" apps/desktop/src-tauri/Cargo.toml
+          perl -0pi -e "s/\"version\": \"\Q$CURRENT\E\"/\"version\": \"$NEXT\"/" apps/desktop/package.json
           git diff --stat
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -159,11 +167,9 @@ jobs:
         id: version
         shell: bash
         run: |
-          VERSION=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
-          PKG=$(jq -r .version apps/desktop/package.json)
-          CARGO=$(sed -n 's/^version = "\(.*\)"/\1/p' apps/desktop/src-tauri/Cargo.toml | head -1)
-          if [ "$VERSION" != "$PKG" ] || [ "$VERSION" != "$CARGO" ]; then
-            echo "::error::Versions differ: tauri.conf.json $VERSION, package.json $PKG, Cargo.toml $CARGO"
+          VERSION=$(jq -r .version apps/desktop/package.json)
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::apps/desktop/package.json has no version like 1.2.3 ($VERSION)"
             exit 1
           fi
           if [ -n "${RELEASE_TAG:-}" ] && [ "${RELEASE_TAG##*desktop-v}" != "$VERSION" ]; then
@@ -176,7 +182,7 @@ jobs:
 
   # "Run agentes.chat on this computer" (ADR 0066): the server's server/ and web/ folders, from this commit, built
   # once on Linux (the same files on every system; on Windows the build's own paths would lose the bundled
-  # packages' licenses) and shipped among each app's resources (tauri.native.conf.json), signed with the app.
+  # packages' licenses) and shipped among each app's resources (electron-builder.yml), signed with the app.
   server:
     needs: version
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
@@ -221,7 +227,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     env:
-      BIN_DIR: apps/desktop/src-tauri/binaries
+      BIN_DIR: apps/desktop/resources/binaries
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -232,19 +238,14 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      # Install both arm64 and x64 darwin optional deps so @koromix/koffi-darwin-x64 sits alongside arm64 in the universal app.
+      - run: bun install --frozen-lockfile --cpu="*"
 
-      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: apps/desktop/src-tauri -> target
-
-      - run: bun install --frozen-lockfile
-
-      # The updater key is always required. Signing and notarization (Developer ID .p12 + App Store Connect API
-      # key) are optional (ADR 0036 §10): with all six Apple secrets the app is signed and notarized; with none,
-      # it is ad-hoc signed and the first open asks for "Open Anyway"; some but not all is a mistake.
+      # Signing and notarization (Developer ID .p12 + App Store Connect API key) are optional (ADR 0036 §10): with all
+      # six Apple secrets the app is signed and notarized by electron-builder; with none, it is ad-hoc signed and the
+      # first open asks for "Open Anyway"; some but not all is a mistake. electron-builder reads the certificate from
+      # CSC_LINK / CSC_KEY_PASSWORD and the notarization key from APPLE_API_KEY (the .p8's path), APPLE_API_KEY_ID and
+      # APPLE_API_ISSUER; the secrets keep the names they have always had.
       - name: Signing secrets
         id: signing
         shell: bash
@@ -255,12 +256,7 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
-          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            echo "::error::Secret TAURI_SIGNING_PRIVATE_KEY is missing"
-            exit 1
-          fi
           APPLE=(APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_P8)
           MISSING=()
           for name in "${APPLE[@]}"; do
@@ -275,29 +271,49 @@ jobs:
             echo "::error::Apple signing secrets missing: ${MISSING[*]} (set all six, or none for an ad-hoc build)"
             exit 1
           fi
+          CERT_PATH="$RUNNER_TEMP/cert.p12"
           KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
-          printf '%s' "$APPLE_API_KEY_P8" > "$KEY_PATH"
-          echo "APPLE_API_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+          CERT_PATH="$CERT_PATH" KEY_PATH="$KEY_PATH" bun -e '
+            import { writeFileSync } from "node:fs";
+            const rawCert = (process.env.APPLE_CERTIFICATE ?? "").replace(/^data:[^,]*,/, "").replace(/\s+/g, "");
+            const cert = Buffer.from(rawCert, "base64");
+            if (cert.length === 0) throw new Error("APPLE_CERTIFICATE decoded to empty bytes");
+            writeFileSync(process.env.CERT_PATH!, cert);
+
+            const rawKey = (process.env.APPLE_API_KEY_P8 ?? "").trim();
+            const key = rawKey.includes("BEGIN PRIVATE KEY")
+              ? rawKey
+              : Buffer.from(rawKey.replace(/\s+/g, ""), "base64").toString("utf8");
+            if (!key.includes("BEGIN PRIVATE KEY")) throw new Error("APPLE_API_KEY_P8 is not a PEM private key");
+            writeFileSync(process.env.KEY_PATH!, key);
+          '
+          test -s "$CERT_PATH"
+          test -s "$KEY_PATH"
+          {
+            echo "CSC_LINK=$CERT_PATH"
+            echo "CSC_KEY_PASSWORD<<__DOUGBOT_CSC_EOF__"
+            printf '%s\n' "$APPLE_CERTIFICATE_PASSWORD"
+            echo "__DOUGBOT_CSC_EOF__"
+            echo "APPLE_API_KEY=$KEY_PATH"
+            echo "APPLE_API_KEY_ID=$APPLE_API_KEY"
+            echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+          } >> "$GITHUB_ENV"
           echo "apple=true" >> "$GITHUB_OUTPUT"
 
-      # The runner ships inside the app as a Tauri sidecar: `binaries/agentes-runner-<target triple>`.
-      # A universal build needs both arch binaries (one per cargo build) and the lipo'd universal one.
+      # The runner ships inside the app, one universal binary: `resources/binaries/agentes-runner` (electron-builder.yml
+      # puts it among the app's resources, in `bin`).
       - name: Compile the runner
         shell: bash
         run: |
           mkdir -p "$BIN_DIR"
-          bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts \
-            --outfile "$BIN_DIR/agentes-runner-aarch64-apple-darwin"
-          bun build --compile --target=bun-darwin-x64 apps/server/runner/main.ts \
-            --outfile "$BIN_DIR/agentes-runner-x86_64-apple-darwin"
-          lipo -create -output "$BIN_DIR/agentes-runner-universal-apple-darwin" \
-            "$BIN_DIR/agentes-runner-aarch64-apple-darwin" "$BIN_DIR/agentes-runner-x86_64-apple-darwin"
-          chmod +x "$BIN_DIR"/agentes-runner-*
-          lipo -info "$BIN_DIR/agentes-runner-universal-apple-darwin"
+          bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts --outfile "$RUNNER_TEMP/runner-arm64"
+          bun build --compile --target=bun-darwin-x64 apps/server/runner/main.ts --outfile "$RUNNER_TEMP/runner-x64"
+          lipo -create -output "$BIN_DIR/agentes-runner" "$RUNNER_TEMP/runner-arm64" "$RUNNER_TEMP/runner-x64"
+          chmod +x "$BIN_DIR/agentes-runner"
+          lipo -info "$BIN_DIR/agentes-runner"
 
-      # agent-browser ships next to the runner as a second sidecar (ADR 0040): the pinned release, checked
-      # against the SHA-256 in machine-protocol.ts (the one source of the version and the hashes), lipo'd
-      # for the universal build. Tauri re-signs it with the Developer ID and the hardened runtime.
+      # agent-browser ships next to the runner (ADR 0040): the pinned release, checked against the SHA-256 in
+      # machine-protocol.ts (the one source of the version and the hashes), lipo'd for the universal build.
       - name: Fetch agent-browser
         shell: bash
         run: |
@@ -308,93 +324,89 @@ jobs:
             }
           ' > "$RUNNER_TEMP/agent-browser.txt"
           while read -r AB_VERSION ASSET SHA; do
-            case "$ASSET" in
-              *darwin-arm64) TRIPLE=aarch64-apple-darwin ;;
-              *darwin-x64) TRIPLE=x86_64-apple-darwin ;;
-            esac
-            OUT="$BIN_DIR/agent-browser-$TRIPLE"
+            OUT="$RUNNER_TEMP/agent-browser-${ASSET##*-darwin-}"
             curl -fsSL --retry 3 -o "$OUT" \
               "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
             echo "$SHA  $OUT" | shasum -a 256 -c -
           done < "$RUNNER_TEMP/agent-browser.txt"
-          lipo -create -output "$BIN_DIR/agent-browser-universal-apple-darwin" \
-            "$BIN_DIR/agent-browser-aarch64-apple-darwin" "$BIN_DIR/agent-browser-x86_64-apple-darwin"
-          chmod +x "$BIN_DIR"/agent-browser-*
-          lipo -info "$BIN_DIR/agent-browser-universal-apple-darwin"
+          lipo -create -output "$BIN_DIR/agent-browser" "$RUNNER_TEMP"/agent-browser-*
+          chmod +x "$BIN_DIR/agent-browser"
+          lipo -info "$BIN_DIR/agent-browser"
 
-      # The server's files (the `server` job), among the app's resources (tauri.native.conf.json).
+      # The server's files (the `server` job), among the app's resources (electron-builder.yml).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: desktop-server
-          path: apps/desktop/src-tauri/native
+          path: apps/desktop/resources/native
 
       - name: Check the server's files
         shell: bash
         run: |
-          test -s apps/desktop/src-tauri/native/server/native.js
-          test -s apps/desktop/src-tauri/native/web/index.html
-          test -d apps/desktop/src-tauri/native/licenses/npm
+          test -s apps/desktop/resources/native/server/native.js
+          test -s apps/desktop/resources/native/web/index.html
+          test -d apps/desktop/resources/native/licenses/npm
 
       - name: Icons and the .dmg's background
         working-directory: apps/desktop
         run: |
           bun scripts/icons.ts
-          bun run tauri icon app-icon.png
           bun scripts/dmg-art.ts
+          ${{ inputs.inspector && 'touch resources/inspector' || 'true' }}
 
-      # The cached target may keep an older build's .app, .dmg and updater bundle (another name, another
-      # version): the steps below pick the first one they find, so only this build's may be there.
-      - name: Clear older bundles
-        shell: bash
-        run: rm -rf apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
-
+      # Electron's own binary (the package manager doesn't run its install step), the app's three builds, the
+      # preloads run the way the sandbox will, then the package. The disk may keep an older build's files:
+      # only this build's may be there.
       - name: Build the app (universal, signed, notarized)
         if: ${{ steps.signing.outputs.apple == 'true' }}
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: apps/desktop
-          tauriScript: bun run tauri
-          args: --target universal-apple-darwin --config src-tauri/tauri.native.conf.json
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          rm -rf release
+          bun scripts/install-electron.ts
+          bun run build
+          bun run verify:preload
+          ./node_modules/.bin/electron-builder --mac --universal --publish never
 
-      # No Apple secrets: no APPLE_* variables at all (an empty one still counts as set for the bundler), and
-      # no hardened runtime, which with an ad-hoc signature keeps WebKit's content process from starting.
+      # No Apple secrets: no CSC_* or APPLE_* variables at all (an empty one still counts as set for the packager), an
+      # ad-hoc signature, and no hardened runtime, which with an ad-hoc signature keeps Chromium's helper processes
+      # from starting.
       - name: Build the app (universal, ad-hoc signed)
         if: ${{ steps.signing.outputs.apple != 'true' }}
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        working-directory: apps/desktop
+        shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: apps/desktop
-          tauriScript: bun run tauri
-          args: >-
-            --target universal-apple-darwin --config src-tauri/tauri.native.conf.json
-            --config src-tauri/tauri.adhoc.conf.json
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          rm -rf release
+          bun scripts/install-electron.ts
+          bun run build
+          bun run verify:preload
+          ./node_modules/.bin/electron-builder --mac --universal --publish never \
+            -c.mac.identity=- -c.mac.hardenedRuntime=false
 
       - name: Check the signature and the notarization
         shell: bash
         env:
           APPLE: ${{ steps.signing.outputs.apple }}
         run: |
-          APP=$(ls -d apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
+          APP=$(ls -d apps/desktop/release/mac-universal/*.app | head -1)
+          RES="$APP/Contents/Resources"
           codesign --verify --deep --strict --verbose=2 "$APP"
-          codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/agentes-runner"
-          codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/agent-browser"
-          "$APP/Contents/MacOS/agent-browser" --version
-          test -s "$APP/Contents/Resources/licenses/agent-browser/LICENSE"
-          test -s "$APP/Contents/Resources/licenses/bun/LICENSE.md"
-          test -s "$APP/Contents/Resources/LICENSE"
-          test -s "$APP/Contents/Resources/NOTICE"
-          test -s "$APP/Contents/Resources/server/native.js"
-          test -s "$APP/Contents/Resources/web/index.html"
+          codesign --verify --strict --verbose=2 "$RES/bin/agentes-runner"
+          codesign --verify --strict --verbose=2 "$RES/bin/agent-browser"
+          "$RES/bin/agent-browser" --version
+          test -s "$RES/licenses/agent-browser/LICENSE"
+          test -s "$RES/licenses/bun/LICENSE.md"
+          test -s "$RES/LICENSE"
+          test -s "$RES/NOTICE"
+          test -s "$RES/server/native.js"
+          test -s "$RES/web/index.html"
+          test -s "$RES/icons/tray/idle.png"
+          test -s "$RES/app.asar"
+          test -s "$RES/app.asar.unpacked/node_modules/@koromix/koffi-darwin-arm64/darwin_arm64/koffi.node"
+          test -s "$RES/app.asar.unpacked/node_modules/@koromix/koffi-darwin-x64/darwin_x64/koffi.node"
+          # The Mac's own words for the system's dialogs, one folder per language.
+          test -s "$RES/pt-BR.lproj/InfoPlist.strings"
           if [ "$APPLE" != "true" ]; then
             codesign -dv "$APP" 2>&1 | grep -q '^Signature=adhoc$'
             echo "::notice::Ad-hoc signed: no notarization, the first open asks for Open Anyway"
@@ -410,26 +422,55 @@ jobs:
           xcrun stapler validate "$APP"
           spctl --assess --type execute --verbose=4 "$APP"
 
+      # The .dmg is a file of its own: Gatekeeper's check of a downloaded .dmg (`spctl --assess --type open`)
+      # rejects it without a ticket of its own. Validate if electron-builder already stapled it; otherwise submit
+      # it to notarization, staple with retries, and check with spctl.
+      - name: Notarize and staple the .dmg
+        if: ${{ steps.signing.outputs.apple == 'true' }}
+        shell: bash
+        run: |
+          DMG="apps/desktop/release/DougBot_${VERSION}_universal.dmg"
+          codesign --verify --strict --verbose=2 "$DMG"
+          if ! xcrun stapler validate "$DMG" > /dev/null 2>&1; then
+            xcrun notarytool submit "$DMG" --key "$APPLE_API_KEY" --key-id "$APPLE_API_KEY_ID" \
+              --issuer "$APPLE_API_ISSUER" --wait --timeout 30m
+            for attempt in 1 2 3 4 5 6; do
+              if xcrun stapler validate "$DMG" > /dev/null 2>&1; then break; fi
+              xcrun stapler staple "$DMG" || sleep 30
+            done
+          fi
+          xcrun stapler validate "$DMG"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG"
+
+      # The app opens for real (the Mac runner has a screen): the main window on a server of its own, its cover, its six
+      # calls, reload cycle, and native macOS IPC.
+      - name: Open the app once
+        shell: bash
+        run: |
+          APP=$(ls -d apps/desktop/release/mac-universal/*.app | head -1)
+          if ! bun apps/desktop/scripts/smoke-boot.ts "$APP/Contents/MacOS/DougBot"; then
+            echo "::group::macOS DiagnosticReports (if any)"
+            ls -lt "$HOME/Library/Logs/DiagnosticReports"/DougBot* 2>/dev/null | head -5 || true
+            LATEST=$(ls -t "$HOME/Library/Logs/DiagnosticReports"/DougBot* 2>/dev/null | head -1 || true)
+            if [ -n "$LATEST" ]; then head -n 120 "$LATEST"; fi
+            echo "::endgroup::"
+            exit 1
+          fi
+
       - name: Name the build files and the checksum
         shell: bash
         run: |
-          BUNDLE=apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
-          SRC=$(ls "$BUNDLE"/dmg/*.dmg | head -1)
-          if [ -z "$SRC" ]; then
-            echo "::error::No .dmg in $BUNDLE/dmg"
-            exit 1
-          fi
-          NAME="DougBot_${VERSION}_universal.dmg"
+          DIR=apps/desktop/release
           mkdir -p out
-          cp "$SRC" "out/$NAME"
+          NAME="DougBot_${VERSION}_universal.dmg"
+          test -s "$DIR/$NAME" || { echo "::error::No $NAME in $DIR"; ls -l "$DIR"; exit 1; }
+          # The feed (`latest-mac.yml`) names the .zip the app updates itself from, and both builds' block maps.
+          for f in "$NAME" "$NAME.blockmap" "DougBot_${VERSION}_universal.zip" "DougBot_${VERSION}_universal.zip.blockmap" latest-mac.yml; do
+            test -s "$DIR/$f" || { echo "::error::No $f in $DIR"; ls -l "$DIR"; exit 1; }
+            cp "$DIR/$f" out/
+          done
+          grep -q "DougBot_${VERSION}_universal.zip" out/latest-mac.yml
           (cd out && shasum -a 256 "$NAME" > "$NAME.sha256")
-          TGZ=$(ls "$BUNDLE"/macos/*.app.tar.gz | head -1)
-          if [ -z "$TGZ" ] || [ ! -s "$TGZ.sig" ]; then
-            echo "::error::No signed updater bundle in $BUNDLE/macos"
-            exit 1
-          fi
-          cp "$TGZ" "out/DougBot_${VERSION}_universal.app.tar.gz"
-          cp "$TGZ.sig" "out/DougBot_${VERSION}_universal.app.tar.gz.sig"
           ls -l out
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -441,34 +482,19 @@ jobs:
   windows:
     needs: [version, server]
     if: ${{ contains(fromJSON('["all", "windows"]'), inputs.platforms || 'all') }}
-    # Built on Linux for both architectures (cargo-xwin with Microsoft's SDK and CRT, NSIS's makensis): it runs
-    # on this repository's own runners (CI_RUNNER) like the other Linux jobs, never on GitHub's Windows machines,
-    # which bill twice a Linux minute. Nothing built here runs here, so the runner, agent-browser and the
-    # server aren't started; the Linux job runs the same runner and server code. agent-browser has no Windows
-    # ARM build: Windows on ARM runs the x64 one, emulated.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            triple: x86_64-pc-windows-msvc
-            # The baseline build: some x64 CPUs lack AVX2.
-            bun: bun-windows-x64-baseline
-            browser: win32-x64
-            xwin: clang-cl
-          - arch: arm64
-            triple: aarch64-pc-windows-msvc
-            bun: bun-windows-arm64
-            browser: win32-x64
-            # ring's build for ARM64 Windows calls clang itself, which takes no clang-cl flags (/imsvc).
-            xwin: clang
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    # One run builds both installers (x64 and ARM64) and the one `latest.yml` that lists them (a run per architecture
+    # would each write its own and overwrite the other's). It runs on a Windows machine: electron-builder's NSIS runs
+    # the uninstaller it embeds. Nothing built here runs here but the app's own checks. The runner and agent-browser
+    # are one pair per architecture (`resources/binaries/<arch>`: electron-builder.yml `win.extraResources`);
+    # agent-browser has no Windows ARM build: Windows on ARM runs the x64 one, emulated.
+    runs-on: ${{ vars.CI_RUNNER_WINDOWS || 'windows-latest' }}
     timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     env:
-      BIN_DIR: apps/desktop/src-tauri/binaries
+      BIN_DIR: apps/desktop/resources/binaries
       VERSION: ${{ needs.version.outputs.version }}
-      RELEASE_DIR: apps/desktop/src-tauri/target/${{ matrix.triple }}/release
-      XWIN_CROSS_COMPILER: ${{ matrix.xwin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -478,106 +504,145 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          targets: ${{ matrix.triple }}
-
-      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: apps/desktop/src-tauri -> target
-          key: windows-${{ matrix.arch }}
-
-      # makensis builds the installer; clang, lld and llvm are cargo-xwin's compiler and linker. The tauri CLI
-      # looks for an appindicator library on a Linux host even when the target is Windows (it panics without one).
-      - name: Cross-compiling tools
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq nsis clang lld llvm libayatana-appindicator3-dev
-          command -v cargo-xwin || cargo install --locked cargo-xwin
-
       - run: bun install --frozen-lockfile
 
-      # Tauri's sidecar name: `<name>-<target triple>.exe`.
-      - name: Compile the runner
+      - name: Compile the runners
         run: |
-          mkdir -p "$BIN_DIR"
-          bun build --compile --target=${{ matrix.bun }} apps/server/runner/main.ts \
-            --outfile "$BIN_DIR/agentes-runner-${{ matrix.triple }}.exe"
-          test -s "$BIN_DIR/agentes-runner-${{ matrix.triple }}.exe"
+          mkdir -p "$BIN_DIR/x64" "$BIN_DIR/arm64"
+          # The baseline build for x64: some x64 CPUs lack AVX2.
+          bun build --compile --target=bun-windows-x64-baseline apps/server/runner/main.ts --outfile "$BIN_DIR/x64/agentes-runner.exe"
+          bun build --compile --target=bun-windows-arm64 apps/server/runner/main.ts --outfile "$BIN_DIR/arm64/agentes-runner.exe"
+          test -s "$BIN_DIR/x64/agentes-runner.exe"
+          test -s "$BIN_DIR/arm64/agentes-runner.exe"
 
       - name: Fetch agent-browser
         run: |
           read -r AB_VERSION ASSET SHA < <(bun -e '
             import { AGENT_BROWSER_SHA256, AGENT_BROWSER_VERSION, agentBrowserAsset } from "./packages/adapters/src/machine-protocol.ts";
-            console.log([AGENT_BROWSER_VERSION, agentBrowserAsset("${{ matrix.browser }}"), AGENT_BROWSER_SHA256["${{ matrix.browser }}"]].join(" "));
+            console.log([AGENT_BROWSER_VERSION, agentBrowserAsset("win32-x64"), AGENT_BROWSER_SHA256["win32-x64"]].join(" "));
           ')
-          OUT="$BIN_DIR/agent-browser-${{ matrix.triple }}.exe"
+          OUT="$BIN_DIR/x64/agent-browser.exe"
           curl -fsSL --retry 3 -o "$OUT" \
             "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
           echo "$SHA  $OUT" | sha256sum -c -
+          cp "$OUT" "$BIN_DIR/arm64/agent-browser.exe"
 
-      # The server's files (the `server` job), among the app's resources (tauri.native.conf.json).
+      # The server's files (the `server` job), among the app's resources (electron-builder.yml).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: desktop-server
-          path: apps/desktop/src-tauri/native
+          path: apps/desktop/resources/native
 
       - name: Check the server's files
         run: |
-          test -s apps/desktop/src-tauri/native/server/native.js
-          test -s apps/desktop/src-tauri/native/web/index.html
-          test -d apps/desktop/src-tauri/native/licenses/npm
+          test -s apps/desktop/resources/native/server/native.js
+          test -s apps/desktop/resources/native/web/index.html
+          test -d apps/desktop/resources/native/licenses/npm
 
       - name: Icons and the installer's pictures
         working-directory: apps/desktop
         run: |
           bun scripts/icons.ts
-          bun run tauri icon app-icon-tile.png
           bun scripts/installer-art.ts
+          ${{ inputs.inspector && 'touch resources/inspector' || 'true' }}
 
-      # The runner's disk keeps an older build's installer (another version): only this build's may be there.
-      - name: Clear older bundles
-        run: rm -rf "$RELEASE_DIR/bundle"
-
-      # Unsigned for now: SmartScreen asks once ("More info › Run anyway") until a code-signing certificate. The
-      # updater's own signature (.sig) is made here with the updater key.
-      - name: Build the app (NSIS)
-        working-directory: apps/desktop
+      # Authenticode (optional, skipped cleanly without the secrets): a code-signing certificate as a base64 .pfx in
+      # WINDOWS_CERTIFICATE and its password in WINDOWS_CERTIFICATE_PASSWORD. electron-builder runs signtool natively
+      # on this Windows runner when WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD are set; without them, SmartScreen asks
+      # once ("More info › Run anyway"), and Smart App Control may block it.
+      - name: Windows code signing
+        id: authenticode
+        shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: >-
-          bun run tauri build --runner cargo-xwin --target ${{ matrix.triple }} --bundles nsis
-          --config src-tauri/tauri.native.conf.json
-
-      # What the installer puts next to the app: the two sidecars and the server's files.
-      - name: Check the app's files
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
-          test -s "$RELEASE_DIR/agentes-runner.exe"
-          test -s "$RELEASE_DIR/agent-browser.exe"
-          test -s "$RELEASE_DIR/server/native.js"
-          test -s "$RELEASE_DIR/web/index.html"
-          test -s "$RELEASE_DIR/licenses/bun/LICENSE.md"
-          test -s "$RELEASE_DIR/licenses/agent-browser/LICENSE"
-
-      - name: Name the build files and the checksum
-        run: |
-          BUNDLE="$RELEASE_DIR/bundle/nsis"
-          SRC=$(ls "$BUNDLE"/*-setup.exe | head -1)
-          if [ -z "$SRC" ] || [ ! -s "$SRC.sig" ]; then
-            echo "::error::No signed installer in $BUNDLE"
+          if [ -z "$WINDOWS_CERTIFICATE" ] && [ -z "$WINDOWS_CERTIFICATE_PASSWORD" ]; then
+            echo "::notice::No WINDOWS_CERTIFICATE secrets: the Windows installer is not Authenticode-signed"
+            echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$WINDOWS_CERTIFICATE" ] || [ -z "$WINDOWS_CERTIFICATE_PASSWORD" ]; then
+            echo "::error::Set both WINDOWS_CERTIFICATE and WINDOWS_CERTIFICATE_PASSWORD, or neither"
             exit 1
           fi
-          NAME="DougBot_${VERSION}_${{ matrix.arch }}-setup.exe"
+          PFX_PATH="$RUNNER_TEMP/code-signing.pfx"
+          PFX_PATH="$PFX_PATH" bun -e '
+            import { writeFileSync } from "node:fs";
+            const raw = (process.env.WINDOWS_CERTIFICATE ?? "").replace(/^data:[^,]*,/, "").replace(/\s+/g, "");
+            const pfx = Buffer.from(raw, "base64");
+            if (pfx.length === 0) throw new Error("WINDOWS_CERTIFICATE decoded to empty bytes");
+            writeFileSync(process.env.PFX_PATH!, pfx);
+          '
+          test -s "$PFX_PATH"
+          {
+            echo "WIN_CSC_LINK=$PFX_PATH"
+            echo "WIN_CSC_KEY_PASSWORD<<__DOUGBOT_WIN_CSC_EOF__"
+            printf '%s\n' "$WINDOWS_CERTIFICATE_PASSWORD"
+            echo "__DOUGBOT_WIN_CSC_EOF__"
+          } >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      # The disk may keep an older build's installers (another version): only this build's may be there.
+      - name: Build the app (NSIS, x64 and ARM64)
+        working-directory: apps/desktop
+        run: |
+          rm -rf release
+          bun scripts/install-electron.ts
+          bun run build
+          bun run verify:preload
+          ./node_modules/.bin/electron-builder --win --x64 --arm64 --publish never
+
+      - name: Check the installer's signature
+        if: ${{ steps.authenticode.outputs.signed == 'true' }}
+        shell: pwsh
+        run: |
+          foreach ($arch in "x64", "arm64") {
+            $sig = Get-AuthenticodeSignature "apps/desktop/release/DougBot_${env:VERSION}_${arch}-setup.exe"
+            if ($sig.Status -ne "Valid") {
+              throw "Invalid Authenticode signature for $arch installer: $($sig.Status)"
+            }
+          }
+
+      # What the installer puts next to the app: the two programs of its architecture and the server's files.
+      - name: Check the app's files
+        run: |
+          for dir in win-unpacked win-arm64-unpacked; do
+            R="apps/desktop/release/$dir/resources"
+            test -s "$R/bin/agentes-runner.exe"
+            test -s "$R/bin/agent-browser.exe"
+            test -s "$R/server/native.js"
+            test -s "$R/web/index.html"
+            test -s "$R/licenses/bun/LICENSE.md"
+            test -s "$R/licenses/agent-browser/LICENSE"
+            test -s "$R/icons/tray/color.png"
+            test -s "$R/app.asar"
+          done
+          # Each build has its own runner (built for its architecture).
+          ! cmp -s apps/desktop/release/win-unpacked/resources/bin/agentes-runner.exe apps/desktop/release/win-arm64-unpacked/resources/bin/agentes-runner.exe
+
+      - name: Name the build files and the checksums
+        run: |
+          DIR=apps/desktop/release
           mkdir -p out
-          cp "$SRC" "out/$NAME"
-          cp "$SRC.sig" "out/$NAME.sig"
-          (cd out && sha256sum "$NAME" > "$NAME.sha256")
+          for arch in x64 arm64; do
+            NAME="DougBot_${VERSION}_${arch}-setup.exe"
+            for f in "$NAME" "$NAME.blockmap"; do
+              test -s "$DIR/$f" || { echo "::error::No $f in $DIR"; ls -l "$DIR"; exit 1; }
+              cp "$DIR/$f" out/
+            done
+            (cd out && sha256sum "$NAME" > "$NAME.sha256")
+          done
+          test -s "$DIR/latest.yml" || { echo "::error::No latest.yml in $DIR"; exit 1; }
+          cp "$DIR/latest.yml" out/
+          grep -q "DougBot_${VERSION}_x64-setup.exe" out/latest.yml
+          grep -q "DougBot_${VERSION}_arm64-setup.exe" out/latest.yml
           ls -l out
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: desktop-windows-${{ matrix.arch }}
+          name: desktop-windows
           path: out/*
           retention-days: 14
 
@@ -585,7 +650,8 @@ jobs:
     needs: [version, server]
     if: ${{ contains(fromJSON('["all", "macos+linux", "linux"]'), inputs.platforms || 'all') }}
     # 22.04: an older glibc, so the app runs on more distributions. One runner per architecture: each build runs what
-    # it makes. `pkg`: the architecture in the files' names (Debian's).
+    # it makes (and writes its own manifest: `latest-linux.yml`, `latest-linux-arm64.yml`). `pkg`: the architecture in
+    # the files' names (Debian's).
     strategy:
       fail-fast: false
       matrix:
@@ -604,7 +670,7 @@ jobs:
     runs-on: ${{ matrix.arch == 'arm64' && (vars.CI_RUNNER_UBUNTU_22_ARM || 'ubuntu-22.04-arm') || (vars.CI_RUNNER_UBUNTU_22 || 'ubuntu-22.04') }}
     timeout-minutes: 60
     env:
-      BIN_DIR: apps/desktop/src-tauri/binaries
+      BIN_DIR: apps/desktop/resources/binaries
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -614,19 +680,14 @@ jobs:
       - name: System libraries
         run: |
           sudo apt-get update -qq
-          # libfuse2: the AppImage bundler's own tool is an AppImage.
-          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
-            libxdo-dev libssl-dev patchelf file libfuse2
+          # libfuse2: the AppImage tool is an AppImage. fakeroot and dpkg make the deb; the rest is what Electron
+          # (Chromium) needs on a screen of its own, for the app to open once below.
+          sudo apt-get install -y -qq libfuse2 fakeroot dpkg file xvfb imagemagick dbus \
+            libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6 libatspi2.0-0
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
-
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-
-      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: apps/desktop/src-tauri -> target
 
       - run: bun install --frozen-lockfile
 
@@ -634,9 +695,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$BIN_DIR"
-          bun build --compile --target=${{ matrix.bun }} apps/server/runner/main.ts \
-            --outfile "$BIN_DIR/agentes-runner-${{ matrix.triple }}"
-          chmod +x "$BIN_DIR/agentes-runner-${{ matrix.triple }}"
+          bun build --compile --target=${{ matrix.bun }} apps/server/runner/main.ts --outfile "$BIN_DIR/agentes-runner"
+          chmod +x "$BIN_DIR/agentes-runner"
 
       - name: Fetch agent-browser
         shell: bash
@@ -645,89 +705,91 @@ jobs:
             import { AGENT_BROWSER_SHA256, AGENT_BROWSER_VERSION, agentBrowserAsset } from "./packages/adapters/src/machine-protocol.ts";
             console.log([AGENT_BROWSER_VERSION, agentBrowserAsset("${{ matrix.browser }}"), AGENT_BROWSER_SHA256["${{ matrix.browser }}"]].join(" "));
           ')
-          OUT="$BIN_DIR/agent-browser-${{ matrix.triple }}"
+          OUT="$BIN_DIR/agent-browser"
           curl -fsSL --retry 3 -o "$OUT" \
             "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
           echo "$SHA  $OUT" | sha256sum -c -
           chmod +x "$OUT"
 
-      # The server's files (the `server` job), among the app's resources (tauri.native.conf.json).
+      # The server's files (the `server` job), among the app's resources (electron-builder.yml).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: desktop-server
-          path: apps/desktop/src-tauri/native
+          path: apps/desktop/resources/native
 
       - name: Check the server's files
         shell: bash
         run: |
-          test -s apps/desktop/src-tauri/native/server/native.js
-          test -s apps/desktop/src-tauri/native/web/index.html
-          test -d apps/desktop/src-tauri/native/licenses/npm
+          test -s apps/desktop/resources/native/server/native.js
+          test -s apps/desktop/resources/native/web/index.html
+          test -d apps/desktop/resources/native/licenses/npm
 
       # The server here as the app runs it on Linux: it answers, and it stops when its stdin closes.
       - name: Run the server here once
         shell: bash
-        run: bun apps/desktop/scripts/server-smoke.ts "$BIN_DIR/agentes-runner-${{ matrix.triple }}" apps/desktop/src-tauri/native
+        run: bun apps/desktop/scripts/server-smoke.ts "$BIN_DIR/agentes-runner" apps/desktop/resources/native
 
       - name: Icons
         working-directory: apps/desktop
         run: |
           bun scripts/icons.ts
-          bun run tauri icon app-icon-tile.png
+          ${{ inputs.inspector && 'touch resources/inspector' || 'true' }}
 
+      # The AppImage is named for Debian's architecture, as the deb is (the download page and the update feed know them
+      # so): `DougBot_<v>_amd64.AppImage`. The disk may keep an older build's files: only this build's may be there.
       - name: Build the app (AppImage, deb)
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        working-directory: apps/desktop
+        shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # linuxdeploy's patchelf, except on the two sidecars: they keep their bytes in the AppImage too.
-          PATCHELF: ${{ github.workspace }}/apps/desktop/scripts/patchelf-keep-sidecars.sh
-        with:
-          projectPath: apps/desktop
-          tauriScript: bun run tauri
-          # --verbose: without it a failed AppImage says only "failed to run linuxdeploy", never which file or step.
-          args: --config src-tauri/tauri.native.conf.json --verbose
+          PKG: ${{ matrix.pkg }}
+        run: |
+          rm -rf release
+          bun scripts/install-electron.ts
+          bun run build
+          bun run verify:preload
+          ./node_modules/.bin/electron-builder --linux AppImage deb --${{ matrix.arch }} --publish never \
+            -c.appImage.artifactName='${productName}_${version}_'"$PKG"'.${ext}' \
+            -c.deb.artifactName='${productName}_${version}_'"$PKG"'.${ext}'
 
       - name: Name the build files and the checksums
         shell: bash
         run: |
-          BUNDLE=apps/desktop/src-tauri/target/release/bundle
-          DEB=$(ls "$BUNDLE"/deb/*.deb | head -1)
-          APPIMAGE=$(ls "$BUNDLE"/appimage/*.AppImage | head -1)
-          if [ -z "$DEB" ] || [ -z "$APPIMAGE" ] || [ ! -s "$APPIMAGE.sig" ]; then
-            echo "::error::No deb, AppImage or its updater signature in $BUNDLE"
-            exit 1
-          fi
+          DIR=apps/desktop/release
           mkdir -p out
           PKG=${{ matrix.pkg }}
-          cp "$DEB" "out/DougBot_${VERSION}_$PKG.deb"
-          cp "$APPIMAGE" "out/DougBot_${VERSION}_$PKG.AppImage"
-          cp "$APPIMAGE.sig" "out/DougBot_${VERSION}_$PKG.AppImage.sig"
+          MANIFEST=latest-linux.yml
+          if [ "${{ matrix.arch }}" = arm64 ]; then MANIFEST=latest-linux-arm64.yml; fi
+          for f in "DougBot_${VERSION}_$PKG.deb" "DougBot_${VERSION}_$PKG.AppImage" "$MANIFEST"; do
+            test -s "$DIR/$f" || { echo "::error::No $f in $DIR"; ls -l "$DIR"; exit 1; }
+            cp "$DIR/$f" out/
+          done
+          # The AppImage updates itself by pieces: its block map goes with it.
+          if [ -s "$DIR/DougBot_${VERSION}_$PKG.AppImage.blockmap" ]; then cp "$DIR/DougBot_${VERSION}_$PKG.AppImage.blockmap" out/; fi
+          grep -q "DougBot_${VERSION}_$PKG.AppImage" "out/$MANIFEST"
           (cd out && for f in "DougBot_${VERSION}_$PKG.deb" "DougBot_${VERSION}_$PKG.AppImage"; do sha256sum "$f" > "$f.sha256"; done)
           ls -l out
 
-      # What the deb puts on the computer: the two sidecars and the server's files (the AppImage has the same).
+      # What the deb puts on the computer: the two programs, the server's files and the licenses, among the app's resources.
       - name: Check the app's files
         shell: bash
         run: |
           dpkg-deb -c "out/DougBot_${VERSION}_${{ matrix.pkg }}.deb" > deb.txt
-          for f in /agentes-runner /agent-browser /server/native.js /web/index.html /licenses/bun/LICENSE.md /licenses/agent-browser/LICENSE; do
+          for f in /resources/bin/agentes-runner /resources/bin/agent-browser /resources/server/native.js /resources/web/index.html /resources/licenses/bun/LICENSE.md /resources/licenses/agent-browser/LICENSE /resources/icons/tray/color.png /resources/app.asar; do
             grep -q -- "$f\$" deb.txt || { echo "::error::$f is not in the deb"; exit 1; }
           done
 
-      # The AppImage's sidecars are the ones built above, byte for byte (linuxdeploy rewrites any file it gives an
-      # rpath; patchelf-keep-sidecars.sh keeps it off these two), and the runner still starts.
-      - name: Check the AppImage's sidecars
+      # The AppImage's programs are the ones built above, byte for byte, and the runner still starts.
+      - name: Check the AppImage's programs
         shell: bash
         run: |
           APPIMAGE="$PWD/out/DougBot_${VERSION}_${{ matrix.pkg }}.AppImage"
           dir=$(mktemp -d)
           (cd "$dir" && "$APPIMAGE" --appimage-extract > /dev/null)
           for name in agentes-runner agent-browser; do
-            cmp "$BIN_DIR/$name-${{ matrix.triple }}" "$dir/squashfs-root/usr/bin/$name" \
+            cmp "$BIN_DIR/$name" "$dir/squashfs-root/resources/bin/$name" \
               || { echo "::error::The AppImage's $name isn't the one built"; exit 1; }
           done
-          "$dir/squashfs-root/usr/bin/agentes-runner" --version
+          "$dir/squashfs-root/resources/bin/agentes-runner" --version
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -735,13 +797,16 @@ jobs:
           path: out/*
           retention-days: 14
 
-      # The AppImage opens on a virtual screen, as a first run and on agentes.chat (the site under the cover): it
-      # must still run after 25 s. The screenshots and the app's output go up as `desktop-linux-look`.
+      # The AppImage opens on a virtual screen, the way a person's first run does (Welcome and the menu bar's popover) and
+      # on a server of the person's own (the main window under its cover): the checks of `scripts/smoke-boot.ts` hold
+      # (the pages the app's own scheme serves, the six calls of the main window and no more, nothing uncaught), and
+      # it must still run after 25 s on DougBot's own site. The screenshots and the app's output go up as
+      # `desktop-linux-look`.
       - name: Open the app once
         shell: bash
         run: |
-          sudo apt-get install -y -qq xvfb imagemagick dbus
           APPIMAGE="$PWD/out/DougBot_${VERSION}_${{ matrix.pkg }}.AppImage"
+          xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- bun apps/desktop/scripts/smoke-boot.ts "$APPIMAGE"
           mkdir -p look
           look() {
             local name=$1 home
@@ -754,7 +819,7 @@ jobs:
             # Its own folders, whatever the runner sets for XDG.
             HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" XDG_CACHE_HOME="$home/.cache" \
               xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- bash -c '
-              "$0" > "$1.log" 2>&1 & app=$!
+              "$0" --no-sandbox > "$1.log" 2>&1 & app=$!
               sleep 25
               import -window root "$1.png"
               alive=0; kill -0 "$app" 2>/dev/null && alive=1
@@ -792,7 +857,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: out
-          pattern: desktop-{macos,windows-x64,windows-arm64,linux-x64,linux-arm64}
+          pattern: desktop-{macos,windows,linux-x64,linux-arm64}
           merge-multiple: true
 
       - name: Publish the release

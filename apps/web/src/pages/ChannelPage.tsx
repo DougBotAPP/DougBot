@@ -126,7 +126,7 @@ import { draftKeyOf } from "@dougbot/client/lib/composer-drafts";
 import { type ConsultPairItem, consultsForLine } from "@dougbot/client/lib/consult-group";
 import { consultationsOf } from "@dougbot/client/lib/consultations";
 import { deviceWaitOf } from "@dougbot/client/lib/devices";
-import { clearDraft, draftJoins, peekDraft } from "@dougbot/client/lib/drafts";
+import { clearDraft, draftJoins, onDraftFor, peekDraft } from "@dougbot/client/lib/drafts";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import {
   errorCode,
@@ -318,6 +318,7 @@ import { ImageSet } from "@/components/artifacts/ArtifactViewer";
 import { objectUrls } from "@/components/artifacts/FileView";
 import { ImageMaking } from "@/components/artifacts/ImageMaking";
 import { ActiveWorkStrip, MessageWorkLine, SeenMessagesContext } from "@/components/BackgroundWork";
+import { BlockedFold, useBlockedFold } from "@/components/BlockedFold";
 import { HeldBrowserCard, RunBrowserCard, useHeldTakeover } from "@/components/browser/BrowserCard";
 import { BrowserHandoffCard } from "@/components/browser/BrowserHandoffCard";
 import { BrowserTrailCard } from "@/components/browser/BrowserTrailCard";
@@ -615,6 +616,7 @@ interface PendingFile {
   preview?: string;
   status: "uploading" | "done" | "failed";
   ref?: ArtifactRef;
+  file?: File;
 }
 
 /** The person's own rows, in either look (`Message`: a bubble's class, the compact row's mark). */
@@ -1048,6 +1050,21 @@ function ChannelView({
     }
     if (draftKey) clearDraft(draftKey);
   }, [draftKey]);
+  // While this DM is already open, another action (e.g. Support or ⌘K) may hand over a draft live.
+  useEffect(() => {
+    if (!draftKey) return;
+    return onDraftFor(draftKey, () => {
+      const handedNow = peekDraft(draftKey);
+      if (handedNow === undefined) return;
+      const joins = draftJoins(draftKey);
+      draftBridgeRef.current.set((now) => (joins ? joinDrafts(handedNow, now) : handedNow));
+      clearDraft(draftKey);
+      composer.current?.focus();
+      requestAnimationFrame(() => {
+        if (composer.current) focusAtEnd(composer.current);
+      });
+    });
+  }, [draftKey]);
   // A printable key typed on the conversation, outside any field, goes into its box. Space, Enter, the arrows and the
   // page keys stay the list's, and a key with ⌘, Ctrl or Alt is a shortcut.
   const root = useRef<HTMLElement>(null);
@@ -1280,7 +1297,7 @@ function ChannelView({
   // out clears them, and they never show to whoever signs in next in the same tab.
   const olderKey = keys.olderPages(org.id, channel.id);
   const [older, setOlder] = useState<MessageType[]>(() => qc.getQueryData<OlderPages>(olderKey)?.pages ?? []);
-  const [olderState, setOlderState] = useState<"idle" | "loading" | "done">(() =>
+  const [olderState, setOlderState] = useState<"idle" | "loading" | "error" | "done">(() =>
     qc.getQueryData<OlderPages>(olderKey)?.done ? "done" : "idle",
   );
   const anchor = useRef<{ height: number; top: number } | null>(null);
@@ -1304,9 +1321,10 @@ function ChannelView({
   // The conversation's opening card (an agent's greeting, its first card) belongs to its first session: a new one
   // starts clean, as a new chat (docs/adr/doug-0056-conversation-sessions.md).
   const intro = session?.id ? undefined : chrome?.intro;
-  const loadOlder = (limit = OLDER_PAGE) => {
+  const loadOlder = (limit = OLDER_PAGE, force = false) => {
     // A thread view loads its whole conversation at once.
-    if (thread || olderState !== "idle" || !messages.data) return;
+    if (thread || !messages.data) return;
+    if (olderState === "loading" || olderState === "done" || (olderState === "error" && !force)) return;
     const oldest = older[0] ?? messages.data[0];
     if (!oldest || messages.data.length < MESSAGES_PAGE || (sessionFloor && oldest.createdAt <= sessionFloor)) {
       setOlderState("done");
@@ -1327,7 +1345,7 @@ function ChannelView({
         });
         setOlderState(page.length < limit ? "done" : "idle");
       })
-      .catch(() => setOlderState("idle"));
+      .catch(() => setOlderState("error"));
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when older rows were prepended
   useLayoutEffect(() => {
@@ -1841,8 +1859,7 @@ function ChannelView({
     previousSlots.current = slotsKey;
     if (scroller.current) measureFar(scroller.current);
     if (stick.current) follow((newRow || newBlock) && settled);
-    // Holding a long answer at its start: "Fim da resposta" already leads to what comes after it.
-    else if (!holdingRef.current) {
+    else {
       const landed = gone.size > 0 ? landedKey(timeline, blockRowByRun(timeline, new Set()), gone, keysBefore) : null;
       const first = earlierKey(timeline, newRow ? firstNewKey(timeline, before) : null, landed);
       if (first) {
@@ -1851,8 +1868,8 @@ function ChannelView({
           first,
           drawn && first !== unseenFromRef.current && earlierKey(timeline, unseenFromRef.current, first) === first,
         );
-        // Nobody reading up there: go to what is new (as the pill would), once its divider is drawn.
-        if (settled && idleAway()) {
+        // Nobody reading up there (and not holding a long answer at its start): go to what is new once drawn.
+        if (settled && !holdingRef.current && idleAway()) {
           if (drawn) openUnseen();
           else catchUp.current = true;
         }
@@ -2104,10 +2121,15 @@ function ChannelView({
       return;
     }
     // A thread view holds all it can show: nothing to page in.
-    if (thread || olderState === "done" || focusPages.current >= FOCUS_MAX_PAGES) {
+    if (thread || olderState === "done" || olderState === "error" || focusPages.current >= FOCUS_MAX_PAGES) {
       // A cached page refreshing may still bring it.
       if (messages.isFetching) return;
       setFocusDone(true);
+      if (olderState === "error") {
+        jumping.current = false;
+        toast.show(t("common.loadFailed"), "error");
+        return;
+      }
       // Pressed from here: the person stays where they were.
       if (jumping.current) {
         jumping.current = false;
@@ -2186,37 +2208,71 @@ function ChannelView({
       urls.clear();
     };
   }, []);
-  const addFiles = (list: File[]) => {
+  const uploadAttachment = (key: string, file: File): Promise<boolean> => {
+    const update = (patch: Partial<PendingFile>) =>
+      setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
+    return api.artifacts
+      .upload(org.id, file, { channelId: channel.id })
+      .then((saved) => {
+        update({ status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } });
+        return true;
+      })
+      .catch((error) => {
+        update({ status: "failed" });
+        uploadFailed(error);
+        return false;
+      });
+  };
+  const retryFile = (key: string) => {
+    const target = files.find((f) => f.key === key);
+    if (!target?.file || target.status !== "failed") return;
+    setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, status: "uploading" } : f)));
+    void uploadAttachment(key, target.file);
+  };
+  const retryFailedFiles = () => {
+    const failed = files.filter((f) => f.status === "failed" && f.file);
+    if (failed.length === 0) return;
+    setFiles((prev) => prev.map((f) => (f.status === "failed" && f.file ? { ...f, status: "uploading" } : f)));
+    for (const f of failed) if (f.file) void uploadAttachment(f.key, f.file);
+  };
+  const addFiles = (list: File[]): Promise<boolean>[] => {
     const room = MAX_ATTACHMENTS - files.length;
     if (list.length > room) toast.show(t("channel.tooManyFiles", { max: MAX_ATTACHMENTS }), "error");
+    const jobs: Promise<boolean>[] = [];
     for (const file of list.slice(0, Math.max(0, room))) {
       if (!fitsUpload(file)) {
         toast.show(t("files.tooLarge", { name: file.name, max: MAX_UPLOAD_MB }), "error");
         continue;
       }
       const key = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const update = (patch: Partial<PendingFile>) =>
-        setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
       const preview = previewKind(file.type) === "image" ? (objectUrls.create(file) ?? undefined) : undefined;
       if (preview) previews.current.add(preview);
       setFiles((prev) => [
         ...prev,
-        { key, name: file.name, icon: fileIcon(file.name, file.type), size: file.size, preview, status: "uploading" },
+        {
+          key,
+          file,
+          name: file.name,
+          icon: fileIcon(file.name, file.type),
+          size: file.size,
+          preview,
+          status: "uploading",
+        },
       ]);
-      api.artifacts
-        .upload(org.id, file, { channelId: channel.id })
-        .then((saved) => update({ status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } }))
-        .catch((error) => {
-          update({ status: "failed" });
-          uploadFailed(error);
-        });
+      jobs.push(uploadAttachment(key, file));
     }
     composer.current?.focus();
+    return jobs;
   };
   // A draft past the length limit goes as a text file instead, which agents open like any other.
   const draftAsFile = () => {
-    addFiles([new File([getDraft()], t("channel.tooLong.fileName"), { type: "text/plain" })]);
+    const snapshot = getDraft();
+    const [job] = addFiles([new File([snapshot], t("channel.tooLong.fileName"), { type: "text/plain" })]);
+    if (!job) return;
     setDraft("");
+    void job.then((ok) => {
+      if (!ok) setDraft((now) => (now ? joinDrafts(snapshot, now) : snapshot));
+    });
   };
   // The whole conversation takes a drop, not only the composer's card: files attach as from the clip, any type, and a
   // link dragged from a page goes into the message as text. A drop on the composer stays its own (its files, or a
@@ -2280,12 +2336,16 @@ function ChannelView({
   }, [takesDrop]);
   const attached = files.flatMap((f) => (f.status === "done" && f.ref ? [f.ref] : []));
   const uploading = files.some((f) => f.status === "uploading");
+  const failedFiles = files.filter((f) => f.status === "failed");
+  const hasFailedFiles = failedFiles.length > 0;
+  const hasRetryableFailedFiles = failedFiles.some((f) => Boolean(f.file));
 
   // A key pasted in the message: nothing goes out until the person chooses (`KeyGuardDialog`).
   const [keyAsk, setKeyAsk] = useState<{ text: string; key: string; interrupt?: boolean } | null>(null);
   const onSend = (text: string, opts?: { interrupt?: boolean; keyChecked?: boolean }) => {
     const hasAnnotatedShot = Boolean(pendingAnnotated?.screenshot);
-    if (uploading || sendingAnnotated || (!text && attached.length === 0 && !hasAnnotatedShot)) return;
+    if (uploading || sendingAnnotated || hasFailedFiles || (!text && attached.length === 0 && !hasAnnotatedShot))
+      return;
     const key = opts?.keyChecked ? null : looksLikeApiKey(text);
     if (key) {
       setKeyAsk({ text, key, interrupt: opts?.interrupt });
@@ -2619,13 +2679,44 @@ function ChannelView({
       retry(local);
     },
     editUnsent: (local) => {
-      qc.setQueryData<MessageType[]>(keys.messages(org.id, channel.id), (list) =>
-        list?.filter((m) => m.id !== local.id),
-      );
+      const targetKey = local.threadId
+        ? keys.thread(org.id, channel.id, local.threadId)
+        : keys.messages(org.id, channel.id);
+      qc.setQueryData<MessageType[]>(targetKey, (list) => list?.filter((m) => m.id !== local.id));
+      const restoredFiles: PendingFile[] = artifactRefs(local.meta).map((ref, idx) => {
+        const name = ref.title || ref.id;
+        return {
+          key: `restored-${ref.id}-${idx}-${Date.now()}`,
+          name,
+          icon: fileIcon(name),
+          size: 0,
+          status: "done",
+          ref,
+        };
+      });
+      if (restoredFiles.length > 0) {
+        setFiles((prev) => [...restoredFiles, ...prev].slice(0, MAX_ATTACHMENTS));
+      }
+      const replyRef = replyOf(local.meta);
+      if (replyRef) {
+        const original =
+          messages.data?.find((m) => m.id === replyRef.messageId) ?? older.find((m) => m.id === replyRef.messageId);
+        if (original) setQuote(original);
+      }
       setDraft(joinDrafts(local.body, getDraft()));
       composer.current?.focus();
     },
-    resend: (body) => send(body),
+    resend: (body, source) => {
+      const targetThread = thread ? thread.id : (source?.threadId ?? null);
+      const preserved: Record<string, unknown> = {};
+      const sourceArtifacts = artifactRefs(source?.meta);
+      if (sourceArtifacts.length > 0) preserved.artifacts = sourceArtifacts;
+      const sourceReply = replyOf(source?.meta);
+      if (sourceReply) preserved.replyTo = sourceReply;
+      if (thread && chrome?.openThread) preserved[OPEN_THREAD] = true;
+      toBottom(true);
+      send(body, targetThread, Object.keys(preserved).length > 0 ? preserved : undefined);
+    },
     focusComposer: () => composer.current?.focus(),
     fillComposer: (text) => {
       setDraft(text);
@@ -2682,7 +2773,7 @@ function ChannelView({
       insertMention: (handle) => now().insertMention(handle),
       retry: (local) => now().retry(local),
       editUnsent: (local) => now().editUnsent(local),
-      resend: (body) => now().resend(body),
+      resend: (body, source) => now().resend(body, source),
       focusComposer: () => now().focusComposer(),
       fillComposer: (text) => now().fillComposer(text),
       followBottom: () => now().followBottom(),
@@ -2830,7 +2921,20 @@ function ChannelView({
                             </span>
                           </div>
                         )}
-                        {olderState !== "loading" && <DatePill scroller={scroller} ref={datePill} />}
+                        {olderState === "error" && (
+                          <div className="channel__older" role="alert">
+                            <span className="channel__older-pill channel__older-pill--error">
+                              <Icon name="alert" size={14} />
+                              <span>{t("common.loadFailed")}</span>
+                              <button type="button" className="ac-link" onClick={() => loadOlder(OLDER_PAGE, true)}>
+                                {t("common.retry")}
+                              </button>
+                            </span>
+                          </div>
+                        )}
+                        {olderState !== "loading" && olderState !== "error" && (
+                          <DatePill scroller={scroller} ref={datePill} />
+                        )}
                         <RowsProvider
                           asks={askRegistry}
                           stop={stopTarget?.runId}
@@ -2999,7 +3103,7 @@ function ChannelView({
                           </section>
                         </RowsProvider>
                         <ToLatest
-                          shown={!adjustThreadId && (far || pillOn)}
+                          shown={!adjustThreadId && !holding && (far || pillOn)}
                           count={unseenSummary.count}
                           mentionsMe={unseenSummary.mentionsMe}
                           label={
@@ -3013,7 +3117,9 @@ function ChannelView({
                           <div className="channel__pill">
                             <Button size="sm" className="ac-new-messages" onClick={() => toBottom(true)}>
                               <Icon name="chevronDown" size={16} />
-                              {t("channel.endOfReply")}
+                              {unseenSummary.count > 0 && pillText.length > 0
+                                ? `${t("channel.endOfReply")} · ${pillText[0]}`
+                                : t("channel.endOfReply")}
                             </Button>
                           </div>
                         )}
@@ -3095,6 +3201,26 @@ function ChannelView({
                                 missionReply={missionReply}
                                 onCancelMissionReply={() => setMissionReply(null)}
                                 uploading={uploading || sendingAnnotated}
+                                failedFiles={hasFailedFiles}
+                                failedNotice={
+                                  hasFailedFiles ? (
+                                    <>
+                                      <span className="ac-iconline">
+                                        <Icon name="alert" size={16} />
+                                        <span>
+                                          {failedFiles.length === 1 && failedFiles[0]
+                                            ? `${failedFiles[0].name}: ${t("channel.uploadFailed")}`
+                                            : t("channel.uploadFailed")}
+                                        </span>
+                                      </span>
+                                      {hasRetryableFailedFiles && (
+                                        <button type="button" className="ac-link" onClick={retryFailedFiles}>
+                                          {t("common.retry")}
+                                        </button>
+                                      )}
+                                    </>
+                                  ) : undefined
+                                }
                                 locked={Boolean(chrome?.locked)}
                                 filesCount={files.length}
                                 onDraftAsFile={draftAsFile}
@@ -3137,7 +3263,7 @@ function ChannelView({
                                             name={f.name}
                                             icon={f.icon}
                                             preview={f.preview}
-                                            detail={formatBytes(i18n.language, f.size)}
+                                            detail={f.size > 0 ? formatBytes(i18n.language, f.size) : undefined}
                                             status={f.status}
                                             statusLabel={
                                               f.status === "uploading"
@@ -3147,6 +3273,8 @@ function ChannelView({
                                                   : undefined
                                             }
                                             removeLabel={t("channel.removeFile", { name: f.name })}
+                                            retryLabel={t("common.retry")}
+                                            onRetry={f.file ? () => retryFile(f.key) : undefined}
                                             onRemove={() => dropFiles((x) => x.key !== f.key)}
                                           />
                                         ))
@@ -3484,6 +3612,8 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   missionReply,
   onCancelMissionReply,
   uploading,
+  failedFiles,
+  failedNotice,
   locked,
   filesCount,
   onDraftAsFile,
@@ -3505,6 +3635,8 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   missionReply: { missionId: string; label: string } | null;
   onCancelMissionReply: () => void;
   uploading: boolean;
+  failedFiles: boolean;
+  failedNotice?: ReactNode;
   locked: boolean;
   filesCount: number;
   onDraftAsFile: () => void;
@@ -3595,14 +3727,16 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
       {...composerProps}
       header={header}
       pills={pills}
-      sendBlocked={uploading || tooLong}
+      sendBlocked={uploading || failedFiles || tooLong}
       notice={
         tooLong ? (
           <LongDraftNotice
             length={draft.trim().length}
             onAsFile={locked || filesCount >= MAX_ATTACHMENTS ? undefined : onDraftAsFile}
           />
-        ) : undefined
+        ) : (
+          failedNotice
+        )
       }
       value={draft}
       onChange={(v) => {
@@ -4332,7 +4466,14 @@ function StoppedLine({
    */
   limit?: "steps" | "stuck" | "failed";
   /** Who may continue: the same people who may stop it. */
-  owner: { agentId: string; channelId: string; threadId: string; triggerMessageId?: string | null } | null;
+  owner: {
+    agentId: string;
+    channelId: string;
+    threadId?: string | null;
+    triggerMessageId?: string | null;
+    before?: string | null;
+    byUserId?: string | null;
+  } | null;
   /** The stopped reply, once it is saved (its meta says when it was continued). */
   message?: MessageType;
 }) {
@@ -4716,8 +4857,10 @@ function ActivityBar({
   // Agents at work said under the last message take the people typing into the same line (the owner, 27 November 2026:
   // side by side, "JUNIN, CHESS e NAPOLEÃO · … · Messi está digitando"), so the bar keeps them only with no agent there.
   const typingInline = Boolean(inlineSlot) && quietWork && working.length > 0;
-  const typers = typingInline ? entries.filter((e) => e.type === "person").map((e) => e.name) : [];
-  const pillEntries = quietWork ? entries.filter((e) => e.type !== "agent" && !typingInline) : entries;
+  // Only who types: who records a voice message keeps the bar, which says it (it never reads "digitando").
+  const isTyper = (e: (typeof entries)[number]) => e.type === "person" && e.activity.kind === "typing";
+  const typers = typingInline ? entries.filter(isTyper).map((e) => e.name) : [];
+  const pillEntries = quietWork ? entries.filter((e) => e.type !== "agent" && !(typingInline && isTyper(e))) : entries;
   // A request waiting for you, or what waits here, out of view: said under the last message (the card itself is what
   // waits, docs/adr/doug-0055-redesign-vidro.md), not in the bar; the bar keeps them only where there is no such line.
   const askHere = Boolean(inlineSlot) && Boolean(ask || away);
@@ -5118,7 +5261,16 @@ function InlineWorkTogether({
  * answer while it works (its steps, its words arriving, how to stop it): the same component, so the
  * final message takes over in place (`RunBlock`).
  */
-export const TimelineMessage = memo(function TimelineMessage({
+/**
+ * A message in the timeline: folded with "Mostrar" when its author is someone the person blocked
+ * (docs/adr/doug-0120-report-and-block.md), else `TimelineRow`.
+ */
+export const TimelineMessage = memo(function TimelineMessage(props: ComponentProps<typeof TimelineRow>) {
+  const fold = useBlockedFold(props.message);
+  return fold.folded ? <BlockedFold onShow={fold.show} /> : <TimelineRow {...props} />;
+});
+
+const TimelineRow = memo(function TimelineRow({
   message: m,
   channelName,
   grouped,
@@ -5429,7 +5581,8 @@ export const TimelineMessage = memo(function TimelineMessage({
   });
   // A row with a bar has the same actions in a menu that a tap opens on touch (an agent's sticker gets a person's).
   const personBar = (m.author.type === "person" || mediaAfter) && !m.local;
-  const barred = !readOnly && (feedback || personBar);
+  const agentCardBar = m.author.type === "agent" && Boolean(card) && !m.local && !live && !mediaAfter;
+  const barred = !readOnly && (feedback || personBar || agentCardBar);
   // Watched live here: the steps it took stay in the block, folded ("3 passos"), instead of the summary.
   const keptAll = seenLive?.work?.length ? seenLive.work : null;
   const keptSteps =
@@ -5884,7 +6037,18 @@ export const TimelineMessage = memo(function TimelineMessage({
                 limit={providerCut ? "failed" : atLimit}
                 owner={
                   m.author.type === "agent" && m.author.id
-                    ? { agentId: m.author.id, channelId: m.channelId, threadId: m.threadId ?? m.id }
+                    ? {
+                        agentId: m.author.id,
+                        channelId: m.channelId,
+                        threadId: m.threadId ?? null,
+                        triggerMessageId:
+                          (typeof meta.triggerMessageId === "string" ? meta.triggerMessageId : null) ??
+                          replyContext?.messageId ??
+                          replyOf(m.meta)?.messageId ??
+                          null,
+                        before: m.createdAt,
+                        byUserId: stopped.byUserId,
+                      }
                     : null
                 }
                 message={m}
@@ -6047,7 +6211,7 @@ export const TimelineMessage = memo(function TimelineMessage({
               />
             )}
             {feedback && <CorrectionAsk message={m} agentName={agent?.name ?? t("channel.unknownAgent")} />}
-            {personBar && !(mediaAfter && readOnly) && (
+            {(personBar || agentCardBar) && !(mediaAfter && readOnly) && !readOnly && (
               <PersonMessageActions message={m} authorName={name} more={menu.more} />
             )}
             {menu.dialog}

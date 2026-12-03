@@ -812,7 +812,8 @@
       "deleteFailedTitle": "Ce lien est inconnu ou déjà utilisé",
       "deleteFailedLead": "Il ne reste rien à supprimer avec lui, ou il a expiré.",
       "failed": "Impossible d’envoyer la demande. Réessayez.",
-      "privacy": "Politique de confidentialité"
+      "privacy": "Politique de confidentialité",
+      "terms": "Conditions d'utilisation"
     },
     "landing": {
       "docTitle": "DougBot · Votre bras droit, avec une équipe d'IA",
@@ -2227,6 +2228,7 @@
       "keep": "Si votre navigateur le demande, choisissez Conserver.",
       "more": "Ouvrez le programme d'installation et cliquez sur Informations complémentaires.",
       "moreLong": "Ouvrez le programme d'installation. Si Windows a protégé votre ordinateur s'affiche, cliquez sur Informations complémentaires.",
+      "smartAppControl": "Sous Windows 11, le Contrôle intelligent des applications peut bloquer le programme d'installation sans afficher Informations complémentaires. Dans ce cas, désactivez-le dans Sécurité Windows › Contrôle des applications et du navigateur, puis rouvrez le programme d'installation.",
       "run": "Cliquez sur Exécuter quand même.",
       "runLong": "Cliquez sur Exécuter quand même et suivez le programme d'installation.",
       "done": "C'est fait : désormais, elle s'ouvre directement."
@@ -6000,6 +6002,7 @@
       "title": "Raccourcis",
       "move": "Passer d'une notification à l'autre",
       "done": "Marquer comme fait",
+      "unread": "Marquer comme lue ou non lue",
       "reply": "Répondre",
       "open": "Ouvrir"
     },
@@ -6194,6 +6197,10 @@
     "replyTip": "Répondre · R",
     "done": "Fait",
     "doneTip": "Fait · E",
+    "markRead": "Marquer comme lue",
+    "markReadTip": "Marquer comme lue · U",
+    "markUnread": "Marquer comme non lue",
+    "markUnreadTip": "Marquer comme non lue · U",
     "restore": "Restaurer",
     "restoreTip": "Restaurer · E",
     "snooze": "Me le rappeler plus tard",
@@ -15379,6 +15386,11 @@
         "2": "Rechercher, lire, exporter, envoyer et modifier des fichiers Google Drive",
         "3": "Lire, rédiger, trier et répondre dans Gmail lorsque c'est inclus et activé par agent",
         "ask": "Inviter des externes, supprimer des événements, partager sur Drive et envoyer des e-mails demandent accord"
+      },
+      "firecrawl_local": {
+        "1": "Lire toute page web en Markdown propre, y compris les pages JavaScript, les PDF et les fichiers Office",
+        "2": "Cartographier toutes les URLs d’un site pour trouver l’essentiel",
+        "3": "Explorer automatiquement la documentation et les sites multi-pages"
       }
     },
     "connectedList": "Connectés",
@@ -15562,7 +15574,17 @@
       "threads": "Les posts et réponses de votre compte Threads.",
       "tiktok": "Votre profil et vos vidéos TikTok, et des vidéos envoyées à vos brouillons."
     },
-    "needsApp": "Ce serveur n'a pas encore d'app {{name}} : la personne qui l'administre en enregistre une chez {{name}} et définit ses variables (docs/social-apps-checklist.md)."
+    "needsApp": "Ce serveur n'a pas encore d'app {{name}} : la personne qui l'administre en enregistre une chez {{name}} et définit ses variables (docs/social-apps-checklist.md).",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Lit les pages en Markdown, cartographie les URLs et explore les sites nativement, sans crédits.",
+      "chip": "Intégré · Gratuit",
+      "activePill": "Actif nativement · 0 crédit",
+      "tileAria": "{{name}}, intégré et gratuit",
+      "detailCan": "Ce qui est inclus nativement",
+      "detail": "Déjà actif nativement dans DougBot avec 0 crédit et sans clé API. Lecture propre en Markdown (`web_fetch`), cartographie d’URLs (`web_map`), exploration multi-pages (`web_crawl`), rendu JavaScript et lecture locale des fichiers PDF et Office.",
+      "tip": "Collez simplement un lien dans le chat ou demandez à Doug de lire, cartographier ou explorer un site. Aucune installation requise."
+    }
   },
   "toolNames": {
     "order": "head-first",
@@ -16467,7 +16489,9 @@
       "list_videos": "Lister les vidéos",
       "get_creator_info": "Voir les options de publication",
       "get_post_status": "Voir l'état de l'envoi",
-      "upload_draft": "Envoyer aux brouillons"
+      "upload_draft": "Envoyer aux brouillons",
+      "web_map": "Cartographier le site · Firecrawl Local",
+      "web_crawl": "Explorer le site · Firecrawl Local"
     }
   },
   "toolReview": {
@@ -19340,7 +19364,8 @@
       "version": "Version",
       "license": "Logiciel libre sous la <license>GNU Affero General Public License v3</license>, sans garantie.",
       "source": "Code source",
-      "copyright": "Copyright © 2026 Codari Global, LLC et contributeurs"
+      "copyright": "Copyright © 2026 Codari Global, LLC et contributeurs",
+      "firecrawlLocal": "Extraction web native propulsée par <repo>Firecrawl Local</repo> · AGPL-3.0"
     },
     "title": "Paramètres",
     "account": {

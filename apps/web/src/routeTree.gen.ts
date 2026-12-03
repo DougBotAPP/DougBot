@@ -26,6 +26,8 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ReportabugRouteImport } from './routes/reportabug'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as SuporteRouteImport } from './routes/suporte'
+import { Route as SupportRouteImport } from './routes/support'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as DesktopConnectorRouteImport } from './routes/desktop.connector'
@@ -45,6 +47,7 @@ import { Route as OrgOrgIdApprovalsRouteImport } from './routes/org.$orgId.appro
 import { Route as OrgOrgIdCalendarRouteImport } from './routes/org.$orgId.calendar'
 import { Route as OrgOrgIdDriveRouteImport } from './routes/org.$orgId.drive'
 import { Route as OrgOrgIdHomeRouteImport } from './routes/org.$orgId.home'
+import { Route as OrgOrgIdMarketplaceRouteImport } from './routes/org.$orgId.marketplace'
 import { Route as OrgOrgIdMediaRouteImport } from './routes/org.$orgId.media'
 import { Route as OrgOrgIdMembersRouteImport } from './routes/org.$orgId.members'
 import { Route as OrgOrgIdMemoryRouteImport } from './routes/org.$orgId.memory'
@@ -172,6 +175,16 @@ const SignupRoute = SignupRouteImport.update({
   path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SuporteRoute = SuporteRouteImport.update({
+  id: '/suporte',
+  path: '/suporte',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SupportRoute = SupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TermosRoute = TermosRouteImport.update({
   id: '/termos',
   path: '/termos',
@@ -265,6 +278,11 @@ const OrgOrgIdDriveRoute = OrgOrgIdDriveRouteImport.update({
 const OrgOrgIdHomeRoute = OrgOrgIdHomeRouteImport.update({
   id: '/home',
   path: '/home',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
+const OrgOrgIdMarketplaceRoute = OrgOrgIdMarketplaceRouteImport.update({
+  id: '/marketplace',
+  path: '/marketplace',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
 const OrgOrgIdMediaRoute = OrgOrgIdMediaRouteImport.update({
@@ -500,6 +518,8 @@ export interface FileRoutesByFullPath {
   '/reportabug': typeof ReportabugRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/suporte': typeof SuporteRoute
+  '/support': typeof SupportRoute
   '/termos': typeof TermosRoute
   '/terms': typeof TermsRoute
   '/desktop/connector': typeof DesktopConnectorRoute
@@ -518,6 +538,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
+  '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
   '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
@@ -579,6 +600,8 @@ export interface FileRoutesByTo {
   '/reportabug': typeof ReportabugRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/suporte': typeof SuporteRoute
+  '/support': typeof SupportRoute
   '/termos': typeof TermosRoute
   '/terms': typeof TermsRoute
   '/desktop/connector': typeof DesktopConnectorRoute
@@ -596,6 +619,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
+  '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
   '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
@@ -658,6 +682,8 @@ export interface FileRoutesById {
   '/reportabug': typeof ReportabugRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/suporte': typeof SuporteRoute
+  '/support': typeof SupportRoute
   '/termos': typeof TermosRoute
   '/terms': typeof TermsRoute
   '/desktop/connector': typeof DesktopConnectorRoute
@@ -676,6 +702,7 @@ export interface FileRoutesById {
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
+  '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
   '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
@@ -739,6 +766,8 @@ export interface FileRouteTypes {
     | '/reportabug'
     | '/reset-password'
     | '/signup'
+    | '/suporte'
+    | '/support'
     | '/termos'
     | '/terms'
     | '/desktop/connector'
@@ -757,6 +786,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/calendar'
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
+    | '/org/$orgId/marketplace'
     | '/org/$orgId/media'
     | '/org/$orgId/members'
     | '/org/$orgId/memory'
@@ -818,6 +848,8 @@ export interface FileRouteTypes {
     | '/reportabug'
     | '/reset-password'
     | '/signup'
+    | '/suporte'
+    | '/support'
     | '/termos'
     | '/terms'
     | '/desktop/connector'
@@ -835,6 +867,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/calendar'
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
+    | '/org/$orgId/marketplace'
     | '/org/$orgId/media'
     | '/org/$orgId/members'
     | '/org/$orgId/memory'
@@ -896,6 +929,8 @@ export interface FileRouteTypes {
     | '/reportabug'
     | '/reset-password'
     | '/signup'
+    | '/suporte'
+    | '/support'
     | '/termos'
     | '/terms'
     | '/desktop/connector'
@@ -914,6 +949,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/calendar'
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
+    | '/org/$orgId/marketplace'
     | '/org/$orgId/media'
     | '/org/$orgId/members'
     | '/org/$orgId/memory'
@@ -976,6 +1012,8 @@ export interface RootRouteChildren {
   ReportabugRoute: typeof ReportabugRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
+  SuporteRoute: typeof SuporteRoute
+  SupportRoute: typeof SupportRoute
   TermosRoute: typeof TermosRoute
   TermsRoute: typeof TermsRoute
   DesktopConnectorRoute: typeof DesktopConnectorRoute
@@ -1112,6 +1150,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/suporte': {
+      id: '/suporte'
+      path: '/suporte'
+      fullPath: '/suporte'
+      preLoaderRoute: typeof SuporteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/support': {
+      id: '/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof SupportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/termos': {
       id: '/termos'
       path: '/termos'
@@ -1243,6 +1295,13 @@ declare module '@tanstack/react-router' {
       path: '/home'
       fullPath: '/org/$orgId/home'
       preLoaderRoute: typeof OrgOrgIdHomeRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
+    '/org/$orgId/marketplace': {
+      id: '/org/$orgId/marketplace'
+      path: '/marketplace'
+      fullPath: '/org/$orgId/marketplace'
+      preLoaderRoute: typeof OrgOrgIdMarketplaceRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
     '/org/$orgId/media': {
@@ -1541,6 +1600,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdCalendarRoute: typeof OrgOrgIdCalendarRoute
   OrgOrgIdDriveRoute: typeof OrgOrgIdDriveRoute
   OrgOrgIdHomeRoute: typeof OrgOrgIdHomeRoute
+  OrgOrgIdMarketplaceRoute: typeof OrgOrgIdMarketplaceRoute
   OrgOrgIdMediaRoute: typeof OrgOrgIdMediaRoute
   OrgOrgIdMembersRoute: typeof OrgOrgIdMembersRoute
   OrgOrgIdMemoryRoute: typeof OrgOrgIdMemoryRoute
@@ -1591,6 +1651,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdCalendarRoute: OrgOrgIdCalendarRoute,
   OrgOrgIdDriveRoute: OrgOrgIdDriveRoute,
   OrgOrgIdHomeRoute: OrgOrgIdHomeRoute,
+  OrgOrgIdMarketplaceRoute: OrgOrgIdMarketplaceRoute,
   OrgOrgIdMediaRoute: OrgOrgIdMediaRoute,
   OrgOrgIdMembersRoute: OrgOrgIdMembersRoute,
   OrgOrgIdMemoryRoute: OrgOrgIdMemoryRoute,
@@ -1661,6 +1722,8 @@ const rootRouteChildren: RootRouteChildren = {
   ReportabugRoute: ReportabugRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
+  SuporteRoute: SuporteRoute,
+  SupportRoute: SupportRoute,
   TermosRoute: TermosRoute,
   TermsRoute: TermsRoute,
   DesktopConnectorRoute: DesktopConnectorRoute,

@@ -1,0 +1,117 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useApi } from "../api/context";
+import { keys } from "../api/keys";
+import type {
+  ImportMarketplaceBotInput,
+  ImportMarketplaceSkillInput,
+  MarketplaceCatalogQuery,
+  PublishMarketplaceBotInput,
+  PublishMarketplaceSkillInput,
+} from "./types";
+
+/**
+ * React Query hooks for the Marketplace of Bots and Skills (docs/adr/doug-0114-marketplace-bots-skills.md). A refused
+ * write is said by the screen that asked, in the Marketplace's own words (`silent`).
+ */
+
+export function useMarketplaceCatalog(orgId: string, query?: MarketplaceCatalogQuery, enabled = true) {
+  const api = useApi();
+  const filters = {
+    kind: query?.kind ?? "all",
+    category: query?.category ?? "",
+    q: query?.q ?? "",
+    locale: query?.locale ?? "",
+  };
+  return useQuery({
+    queryKey: [...keys.marketplace(orgId), filters] as const,
+    queryFn: () => api.marketplace.catalog(orgId, query),
+    enabled: Boolean(orgId) && enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useMarketplaceBotPublishPreview(orgId: string, agentId: string | null | undefined, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: [...keys.marketplace(orgId), "publish-preview", agentId ?? ""] as const,
+    queryFn: () => api.marketplace.previewBotPublish(orgId, agentId as string),
+    enabled: Boolean(orgId) && Boolean(agentId) && enabled,
+  });
+}
+
+export function useImportMarketplaceBot(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({ itemId, input }: { itemId: string; input?: ImportMarketplaceBotInput }) =>
+      api.marketplace.importBot(orgId, itemId, input),
+    onSuccess: (result) => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agentSkills(orgId, result.agent.id) });
+    },
+  });
+}
+
+export function useImportMarketplaceSkill(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({ itemId, input }: { itemId: string; input?: ImportMarketplaceSkillInput }) =>
+      api.marketplace.importSkill(orgId, itemId, input),
+    onSuccess: (result, variables) => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+      const touched = new Set([
+        ...(variables.input?.agentIds ?? []),
+        ...result.assignedAgentIds,
+        ...result.alreadyAssignedAgentIds,
+      ]);
+      for (const agentId of touched) {
+        void qc.invalidateQueries({ queryKey: keys.agentSkills(orgId, agentId) });
+      }
+    },
+  });
+}
+
+export function usePublishMarketplaceBot(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (input: PublishMarketplaceBotInput) => api.marketplace.publishBot(orgId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+    },
+  });
+}
+
+export function usePublishMarketplaceSkill(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (input: PublishMarketplaceSkillInput) => api.marketplace.publishSkill(orgId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+    },
+  });
+}
+
+export function useDeleteMarketplaceListing(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (listingId: string) => api.marketplace.deleteListing(orgId, listingId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+    },
+  });
+}

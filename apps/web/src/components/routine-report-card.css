@@ -137,8 +137,8 @@
 .rrc__link:hover {
   color: var(--agent);
 }
-.rrc__toggle:focus-visible,
-.rrc__link:focus-visible {
+html:not([data-pointer]) .rrc__toggle:focus-visible,
+html:not([data-pointer]) .rrc__link:focus-visible {
   outline: 2px solid var(--focus, var(--agent));
   outline-offset: 2px;
   border-radius: var(--radius-xs);

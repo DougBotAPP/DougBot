@@ -277,6 +277,30 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "artifact_id" uuid`,
   // Reactions on a message, by who reacted (docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21).
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "reactions" jsonb`,
+  // Replies by rule, Pix, boards, what people keep about a conversation and quick replies (`schema/whatsapp.ts`;
+  // outside the numbered migrations like every WhatsApp table, docs/adr/doug-0001-whatsapp-numbers.md).
+  `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "provider" text NOT NULL DEFAULT 'evolution'`,
+  `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "auto_reply" jsonb`,
+  `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "pix_config" jsonb`,
+  `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "kanban_board_id" uuid`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "tags" text[] NOT NULL DEFAULT '{}'::text[]`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "notes" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "checklist" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "dossier" jsonb`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "kanban_card_id" uuid`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "paused_until" timestamp with time zone`,
+  `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "error_text" text`,
+  `CREATE TABLE IF NOT EXISTS "whatsapp_quick_replies" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "account_id" uuid REFERENCES "whatsapp_accounts"("id") ON DELETE CASCADE,
+    "shortcut" text NOT NULL,
+    "title" text NOT NULL DEFAULT '',
+    "body" text NOT NULL,
+    "created_by" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_quick_replies_org_account" ON "whatsapp_quick_replies" ("org_id", "account_id")`,
   // Live voice: calls with agents and messages told by voice (ADR doug-0006).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "voice" text`,
   `CREATE TABLE IF NOT EXISTS "live_voice_keys" (
@@ -1626,6 +1650,67 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "isolated" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_mode" text NOT NULL DEFAULT 'members'`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL`,
+  // Reporting a message and blocking a person (docs/adr/doug-0120-report-and-block.md).
+  `CREATE TABLE IF NOT EXISTS "content_reports" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "message_id" uuid NOT NULL,
+    "author_type" text NOT NULL,
+    "author_id" text,
+    "reporter_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "reason" text NOT NULL,
+    "note" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "content_reports_reporter_message_idx" ON "content_reports" ("org_id", "reporter_user_id", "message_id")`,
+  `CREATE INDEX IF NOT EXISTS "content_reports_org_created_idx" ON "content_reports" ("org_id", "created_at")`,
+  `CREATE TABLE IF NOT EXISTS "user_blocks" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "blocker_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "blocked_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("org_id", "blocker_user_id", "blocked_user_id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "user_blocks_org_blocked_idx" ON "user_blocks" ("org_id", "blocked_user_id")`,
+  // Marketplace of bots and skills (docs/adr/doug-0114-marketplace-bots-skills.md, `schema/marketplace.ts`).
+  `CREATE TABLE IF NOT EXISTS "marketplace_listings" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "kind" text NOT NULL,
+    "slug" text NOT NULL,
+    "name" text NOT NULL,
+    "summary" text NOT NULL DEFAULT '',
+    "description" text NOT NULL DEFAULT '',
+    "category" text NOT NULL DEFAULT 'productivity',
+    "tags" text[] NOT NULL DEFAULT '{}'::text[],
+    "visibility" text NOT NULL DEFAULT 'org',
+    "payload" jsonb NOT NULL,
+    "author_name" text NOT NULL DEFAULT '',
+    "source_agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL,
+    "source_skill_id" uuid REFERENCES "skills"("id") ON DELETE SET NULL,
+    "created_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "install_count" integer NOT NULL DEFAULT 0,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "marketplace_listings_org_kind_slug" ON "marketplace_listings" ("org_id", "kind", "slug")`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_listings_org_idx" ON "marketplace_listings" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_listings_public_idx" ON "marketplace_listings" ("visibility", "kind")`,
+  `CREATE TABLE IF NOT EXISTS "marketplace_installs" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "item_key" text NOT NULL,
+    "kind" text NOT NULL,
+    "listing_id" uuid REFERENCES "marketplace_listings"("id") ON DELETE SET NULL,
+    "agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL,
+    "skill_id" uuid REFERENCES "skills"("id") ON DELETE SET NULL,
+    "target_agent_ids" text[] NOT NULL DEFAULT '{}'::text[],
+    "installed_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_org_idx" ON "marketplace_installs" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_item_idx" ON "marketplace_installs" ("org_id", "item_key")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

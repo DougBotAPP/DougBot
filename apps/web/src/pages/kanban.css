@@ -267,6 +267,15 @@ html:not([data-pointer]) .kb-template:has(:focus-visible) {
   color: var(--muted);
   text-decoration: line-through;
 }
+.kb-checkadd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kb-checkadd > .ac-input {
+  flex: 1;
+  min-width: 0;
+}
 
 /* ── By due date ────────────────────────────────────────────────────────── */
 .kb-cal__chip {

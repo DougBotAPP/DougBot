@@ -12,7 +12,16 @@ import {
 } from "@dougbot/client/lib/notifications";
 import { Button, CountBadge, cx, Icon, Kbd, Locked, prefersReducedMotion } from "@dougbot/ui";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { type FormEvent, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type FormEvent,
+  type PointerEvent,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { OpenDetailsContext } from "@/components/details-link";
@@ -114,7 +123,7 @@ export function NoticeIsland() {
       setOpen(false);
       root.current?.querySelector<HTMLElement>(".ni__pill")?.focus();
     };
-    const onDown = (e: PointerEvent) => {
+    const onDown = (e: globalThis.PointerEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("keydown", onKey, true);
@@ -126,16 +135,16 @@ export function NoticeIsland() {
   }, [open]);
 
   const items = snap.items.length ? snap.items : leaving;
-  if (!items?.length) return null;
-  const { lead, small, others } = islandLead(items);
-  if (!lead) return null;
+  const { lead, small, others } = items?.length ? islandLead(items) : { lead: null, small: false, others: 0 };
 
-  const enter = () => {
+  const enter = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse") return;
     clearTimeout(hover.current);
     island.pause("hover", true);
     if (!open) hover.current = setTimeout(() => setOpen(true), OPEN_DELAY_MS);
   };
-  const exit = () => {
+  const exit = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse") return;
     clearTimeout(hover.current);
     island.pause("hover", false);
     hover.current = setTimeout(() => {
@@ -148,80 +157,92 @@ export function NoticeIsland() {
   // In <body>, beside a side pane rather than in the page it makes inert (`useModalSheet` keeps it out of that): over a
   // thread open in the panel, "Ver" is the island's, never the panel header's under it.
   return createPortal(
-    <div className={cx("ni-wrap", low && "ni-wrap--low")}>
-      {/* Resting the pointer on it opens it; the pill itself is the button (keyboard, a click). */}
-      <div
-        ref={root}
-        className={cx("ni", open && "ni--open", !open && small && "ni--small", !snap.items.length && "ni--leaving")}
-        data-theme="dark"
-        data-esc-layer={open ? "" : undefined}
-        onPointerEnter={enter}
-        onPointerLeave={exit}
-      >
-        {open ? (
-          <section aria-label={t("island.label")}>
-            <ul className="ni__list">
-              {items.slice(0, OPEN_MAX).map((item) => (
-                <NoticeRow key={item.n.id} n={item.n} dir={dir} channelName={channelName} />
-              ))}
-            </ul>
-            <div className="ni__foot">
-              <Link to="/org/$orgId/notifications" params={{ orgId: org.id }} className="ni__all">
-                {t("island.all")}
-              </Link>
-              <span className="ni__hint">
-                <Kbd>{ESC}</Kbd>
-                {t("island.closes")}
-              </span>
-            </div>
-          </section>
-        ) : (
-          <div className="ni__bar">
-            <button
-              type="button"
-              className="ni__pill"
-              aria-expanded={false}
-              aria-label={t("island.expand")}
-              onClick={() => setOpen(true)}
-              onKeyDown={(e) => {
-                // Esc on the closed island puts it away: the waiting ones shrink, the rest leave.
-                if (e.key === "Escape") island.putAway();
-              }}
-            >
-              <Who n={lead.n} dir={dir} className="ni__face" />
-              <span className="ni__head">
-                <Headline n={lead.n} dir={dir} channelName={channelName} />
-              </span>
-              {!small && <Line n={lead.n} className="ni__line" />}
-              {others > 0 && (
-                <>
-                  <span className="ni__faces" aria-hidden="true">
-                    {items
-                      .filter((i) => i !== lead)
-                      .slice(0, 2)
-                      .map((i) => (
-                        <Who key={i.n.id} n={i.n} dir={dir} className="ni__mini" />
-                      ))}
+    <>
+      {items?.length && lead ? (
+        <div className={cx("ni-wrap", low && "ni-wrap--low")}>
+          {/* Resting a mouse pointer on it opens it; the pill itself is the button (keyboard, a tap/click). */}
+          <div
+            ref={root}
+            className={cx("ni", open && "ni--open", !open && small && "ni--small", !snap.items.length && "ni--leaving")}
+            data-theme="dark"
+            data-esc-layer={open ? "" : undefined}
+            onPointerEnter={enter}
+            onPointerLeave={exit}
+          >
+            {open ? (
+              <section aria-label={t("island.label")}>
+                <ul className="ni__list">
+                  {items.slice(0, OPEN_MAX).map((item) => (
+                    <NoticeRow key={item.n.id} n={item.n} dir={dir} channelName={channelName} />
+                  ))}
+                </ul>
+                <div className="ni__foot">
+                  <Link
+                    to="/org/$orgId/notifications"
+                    params={{ orgId: org.id }}
+                    className="ni__all"
+                    onClick={() => {
+                      setOpen(false);
+                      island.putAway();
+                    }}
+                  >
+                    {t("island.all")}
+                  </Link>
+                  <span className="ni__hint">
+                    <Kbd>{ESC}</Kbd>
+                    {t("island.closes")}
                   </span>
-                  <CountBadge className="ni__count">+{others}</CountBadge>
-                </>
-              )}
-            </button>
-            {opener.canOpen(lead.n) && (
-              <Button
-                size="sm"
-                className="ni__see"
-                // Resting on "Ver" never opens the island under the pointer: it goes where the notice happened.
-                onPointerEnter={() => clearTimeout(hover.current)}
-                onClick={() => opener.open(lead.n)}
-              >
-                {t("island.see")}
-              </Button>
+                </div>
+              </section>
+            ) : (
+              <div className="ni__bar">
+                <button
+                  type="button"
+                  className="ni__pill"
+                  aria-expanded={false}
+                  aria-label={t("island.expand")}
+                  onClick={() => setOpen(true)}
+                  onKeyDown={(e) => {
+                    // Esc on the closed island puts it away: the waiting ones shrink, the rest leave.
+                    if (e.key === "Escape") island.putAway();
+                  }}
+                >
+                  <Who n={lead.n} dir={dir} className="ni__face" />
+                  <span className="ni__head">
+                    <Headline n={lead.n} dir={dir} channelName={channelName} />
+                  </span>
+                  {!small && <Line n={lead.n} className="ni__line" />}
+                  {others > 0 && (
+                    <>
+                      <span className="ni__faces" aria-hidden="true">
+                        {items
+                          .filter((i) => i !== lead)
+                          .slice(0, 2)
+                          .map((i) => (
+                            <Who key={i.n.id} n={i.n} dir={dir} className="ni__mini" />
+                          ))}
+                      </span>
+                      <CountBadge className="ni__count">+{others}</CountBadge>
+                    </>
+                  )}
+                </button>
+                {opener.canOpen(lead.n) && (
+                  <Button
+                    size="sm"
+                    className="ni__see"
+                    // Resting on "Ver" never opens the island under the pointer: it goes where the notice happened.
+                    onPointerEnter={() => clearTimeout(hover.current)}
+                    onClick={() => opener.open(lead.n)}
+                  >
+                    {t("island.see")}
+                  </Button>
+                )}
+              </div>
             )}
           </div>
-        )}
-      </div>
-      {/* Read aloud as it arrives: who did what, and the line. */}
+        </div>
+      ) : null}
+      {/* Read aloud as it arrives: persistent live region so first arrival also announces. */}
       <span className="ac-visually-hidden" role="status">
         {snap.items[0] && (
           <>
@@ -229,7 +250,7 @@ export function NoticeIsland() {
           </>
         )}
       </span>
-    </div>,
+    </>,
     document.body,
   );
 }
@@ -416,7 +437,11 @@ function NoticeRow({ n, dir, channelName }: { n: AppNotification; dir: Dir; chan
                 </div>
               </Locked>
             )}
-            {failed && <p className="ni__failed">{t("island.failed")}</p>}
+            {failed && (
+              <p className="ni__failed" role="alert">
+                {t("island.failed")}
+              </p>
+            )}
           </>
         )}
       </div>
@@ -427,7 +452,7 @@ function NoticeRow({ n, dir, channelName }: { n: AppNotification; dir: Dir; chan
         iconOnly
         aria-label={t("island.dismiss")}
         className="ni__x"
-        onClick={() => island.dismiss(n.id)}
+        onClick={() => island.dismiss(n.id, true)}
       />
     </li>
   );
