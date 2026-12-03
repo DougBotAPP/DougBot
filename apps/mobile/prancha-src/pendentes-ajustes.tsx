@@ -227,7 +227,7 @@ const post = (id: string, client: string, title: string, scheduledFor: string | 
 });
 const TO_SCHEDULE = [
   post("p-1", "cafe-aurora", "Carrossel lançamento da coleção de verão", null),
-  post("p-2", "five-rings", "Reel bastidores", null),
+  post("p-2", "vento-sul", "Reel bastidores", null),
 ];
 
 const ROUTINES = [

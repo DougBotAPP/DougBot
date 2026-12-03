@@ -17,7 +17,10 @@ deploy
 *.dump
 files-*.tar.gz
 .DS_Store
-apps/desktop/src-tauri/target
+apps/desktop/out
+apps/desktop/release
+apps/desktop/resources/binaries
+apps/desktop/resources/native
 apps/mobile/ios
 apps/mobile/android
 apps/mobile/.expo

@@ -17,10 +17,10 @@ export const MAC_GLASS_ALIVE = 4;
 export const MAC_ALIVE_MAX = 12;
 
 const budget = createBotBudget(() => {
-  const mac = typeof document !== "undefined" && document.documentElement.dataset.desktop === "mac";
+  const desktop = typeof document !== "undefined" && Boolean(document.documentElement.dataset.desktop);
   return {
-    glassLimit: mac ? MAC_GLASS_ALIVE : GLASS_ALIVE,
-    aliveLimit: mac ? MAC_ALIVE_MAX : ALIVE_MAX,
+    glassLimit: desktop ? MAC_GLASS_ALIVE : GLASS_ALIVE,
+    aliveLimit: desktop ? MAC_ALIVE_MAX : ALIVE_MAX,
   };
 });
 

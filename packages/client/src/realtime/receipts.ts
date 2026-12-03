@@ -1,7 +1,9 @@
+import type { TFunction } from "i18next";
 import type { ChannelEvent, ConnectIntent, DecidedBy, Message, MessageReceipts, RunStatus } from "../api/types";
 import { PLATFORM_CAP } from "../lib/limits";
 import { isMediaAfterReply } from "../lib/media";
 import { NO_AI } from "../lib/no-ai";
+import { usageWhen } from "../lib/plan-usage";
 import type { SteerPhase, SteerState } from "./steer";
 import type { RunSteeredEvent } from "./streams";
 
@@ -39,6 +41,28 @@ export type ReceiptPhase =
   | "failed"
   | "no_ai";
 
+/** An `outage` that is a spent quota (docs/adr/doug-0122), with when it renews if the provider said. */
+export interface QuotaWait {
+  until?: string;
+}
+
+/**
+ * That wait in words, never "the provider is down": the line under a message (with the agents it names), or without
+ * them an agent's phase in the receipt's list. A renewal already past says no time.
+ */
+export function quotaText(
+  t: TFunction,
+  locale: string,
+  quota: QuotaWait,
+  agents?: { count: number; names: string },
+  now = Date.now(),
+): string {
+  const ahead = quota.until && Date.parse(quota.until) > now ? quota.until : null;
+  const when = ahead ? usageWhen(t, locale, ahead, new Date(now)) : "";
+  if (!agents) return when ? t("receipts.status.quotaUntil", { when }) : t("receipts.status.quota");
+  return when ? t("receipts.quotaUntil", { ...agents, when }) : t("receipts.quota", { ...agents });
+}
+
 export interface MessageReceipt {
   /** The router decided (so "nobody picked it" is final). */
   routed: boolean;
@@ -71,6 +95,8 @@ export interface MessageReceipt {
   mentionNeeded?: true;
   /** The author's own plan is picking who answers, until the decision. */
   picking?: true;
+  /** Agent id → the spent quota its `outage` waits on; absent for a provider that is down. */
+  quota?: Record<string, QuotaWait>;
   /** Agent id → why its run failed, as a run's error is worded (`runErrorText`). */
   failures?: Record<string, { code: string; params?: Record<string, string> }>;
   /** The list receipts last seeded: the same read seeded again changes nothing. */
@@ -148,6 +174,20 @@ function set(
     ? current.agents.map(([id, p]) => [id, id === agentId ? phase : p] as [string, ReceiptPhase])
     : [...current.agents, [agentId, phase] as [string, ReceiptPhase]];
   return { ...state, [messageId]: { ...current, agents } };
+}
+
+/** Sets or clears the quota behind an agent's outage on these messages (a park without one: the provider is down). */
+function withQuota(state: ReceiptsState, ids: string[], agentId: string, quota: QuotaWait | undefined): ReceiptsState {
+  let next = state;
+  for (const id of ids) {
+    const receipt = next[id];
+    if (!receipt?.agents.some(([a]) => a === agentId)) continue;
+    const held = receipt.quota?.[agentId];
+    if (quota ? held && held.until === quota.until : !held) continue;
+    const { [agentId]: _before, ...rest } = receipt.quota ?? {};
+    next = { ...next, [id]: { ...receipt, quota: quota ? { ...rest, [agentId]: quota } : rest } };
+  }
+  return next;
 }
 
 /** Why an agent's run failed, kept beside its phase. */
@@ -261,6 +301,7 @@ export function seedReceipt(state: ReceiptsState, message: Message, fresh = fals
       );
       next = linkRun(next, message.id, h.runId, h.agentId);
       next = withFailure(next, message.id, h.agentId, h);
+      next = withQuota(next, [message.id], h.agentId, h.quota);
     }
     // Receipts come from the router's decision: "nobody picked it" is final. A read with none (the router is
     // still on it) keeps "Picking who answers", and a `message.routing` after it still counts.
@@ -308,6 +349,23 @@ export function guessReceipt(state: ReceiptsState, messageId: string, agentIds: 
 }
 
 export function applyReceiptEvent(
+  state: ReceiptsState,
+  event: ChannelEvent | (RunSteeredEvent & { agentId?: string }),
+): ReceiptsState {
+  const next = applyPhase(state, event);
+  if (event.type !== "agent.run" && event.type !== "run.finished" && event.type !== "message.handled") return next;
+  if (!event.outage) return next;
+  const answers = Object.entries(next)
+    .filter(([, r]) => event.runId && r.runs?.includes(event.runId))
+    .map(([id]) => id);
+  const own =
+    event.type === "message.handled"
+      ? event.messageId
+      : ((event.type === "agent.run" ? event.triggerMessageId : undefined) ?? event.threadId);
+  return withQuota(next, answers.length > 0 || !own ? answers : [own], event.agentId, event.quota);
+}
+
+function applyPhase(
   state: ReceiptsState,
   event: ChannelEvent | (RunSteeredEvent & { agentId?: string }),
 ): ReceiptsState {
@@ -451,6 +509,7 @@ export function applyReceiptEvent(
         !m.meta?.approvalId &&
         !m.meta?.brainUnavailable &&
         !m.meta?.usageWait &&
+        !m.meta?.retrying &&
         !m.meta?.sayNow &&
         !isMediaAfterReply(m.meta)
       ) {
@@ -474,7 +533,6 @@ export interface ReceiptView {
           | "claimed"
           | "waiting"
           | "asking"
-          | "outage"
           | "away"
           | "queued"
           | "plan"
@@ -485,6 +543,8 @@ export interface ReceiptView {
           | "failed";
         agents: string[];
       }
+    /** Parked on its provider: `quota` when every one of them waits on a spent quota rather than an outage. */
+    | { kind: "outage"; agents: string[]; quota?: QuotaWait }
     /** Every agent it was for ended without answering: "No one replied", and a person can call one. */
     | { kind: "passed"; agents: string[] }
     /** `mentionNeeded`: no step could read it and no rule fit, so only a mention reaches an agent. */
@@ -537,6 +597,12 @@ export function receiptView(receipt: MessageReceipt | undefined): ReceiptView {
     "picked",
   ] as const) {
     const agents = with_(kind);
+    if (agents.length && kind === "outage") {
+      const quotas = agents.flatMap((id) => receipt.quota?.[id] ?? []);
+      const until = quotas.flatMap((q) => q.until ?? []).sort()[0];
+      const quota = quotas.length === agents.length ? { quota: until ? { until } : {} } : {};
+      return { seen, status: { kind, agents, ...quota }, done: false, referenced, ...decided };
+    }
     if (agents.length) return { seen, status: { kind, agents }, done: false, referenced, ...decided };
   }
   // One answer is an answer, whoever else passed.

@@ -299,6 +299,11 @@ export interface ReportPulls {
 export interface AuthConfig {
   socialProviders: { google: boolean; github: boolean; apple?: boolean };
   /**
+   * This server's own source archive, when it offers it (docs/adr/doug-0125-source-offer.md): offered on sign-in,
+   * About and the client's page. Null or absent (an older server): none.
+   */
+  sourceDownload?: string | null;
+  /**
    * Google sign-in through DougBot's site (docs/adr/doug-0061-google-relay.md), on a server with no Google client of
    * its own: the web's button goes to `/api/auth/google-relay/start` (absent: false).
    */
@@ -429,8 +434,9 @@ export interface Instance {
   /** No account yet, and the first one only through the owner link the setup printed (absent: false). */
   ownerClaim?: boolean;
   /**
-   * One of agentes.chat's own servers: `/terms` and `/privacy` are agentes.chat Cloud's documents there. Any other
-   * server serves DougBot's own, or sends them to its own `TERMS_URL` and `PRIVACY_URL` (absent: an older server).
+   * One of DougBot's own servers (dougbot.app): `/terms` and `/privacy` are DougBot's own documents there by default,
+   * in English, with `/termos` and `/privacidade` in Portuguese. Any other server serves them when it names its
+   * company, or sends them to its own `TERMS_URL` and `PRIVACY_URL` (absent: an older server).
    */
   cloud?: boolean;
   /**
@@ -446,6 +452,11 @@ export interface Instance {
    * does.
    */
   client?: ClientBrand;
+  /**
+   * This server runs native Firecrawl Local for zero-credit Markdown scraping (`web_fetch`), site URL mapping
+   * (`web_map`), and multi-page crawling (`web_crawl`). Absent or false when disabled or on an older server.
+   */
+  firecrawlLocal?: boolean;
 }
 
 /** A client's name and color, as `GET /api/instance` sends them (ADR doug-0032). */
@@ -1967,6 +1978,8 @@ export interface MessageReceipts {
     errorParams?: Record<string, string>;
     /** `waiting_input` because its AI provider is down: it retries by itself. */
     outage?: true;
+    /** That outage is a spent quota, with when it renews if the provider said. */
+    quota?: { until?: string };
     /** `waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`). */
     computer?: "queued" | "away" | "line";
     /** `waiting_input` on its plan's limit or its budget: it answers when that renews. */
@@ -2298,6 +2311,8 @@ export type ChannelEvent =
       background?: boolean;
       /** `waiting_input` parked on a provider outage: it retries by itself, nobody is asked. */
       outage?: true;
+      /** That outage is a spent quota, with when it renews if the provider said. */
+      quota?: { until?: string };
       /** `waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`). */
       computer?: "queued" | "away" | "line";
       /** `waiting_input` on its plan's limit or its budget: it answers when that renews, nobody is asked. */
@@ -2434,6 +2449,8 @@ export type ChannelEvent =
       status: "done" | "failed" | "waiting_approval" | "waiting_input" | "canceled";
       /** `waiting_input` parked on a provider outage. */
       outage?: true;
+      /** That outage is a spent quota, with when it renews if the provider said. */
+      quota?: { until?: string };
       /** `waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`). */
       computer?: "queued" | "away" | "line";
       /** `waiting_input` on its plan's limit or its budget: it answers when that renews, nobody is asked. */
@@ -2550,6 +2567,8 @@ export type ChannelEvent =
       errorParams?: Record<string, string>;
       /** `waiting_input` parked on a provider outage. */
       outage?: true;
+      /** That outage is a spent quota, with when it renews if the provider said. */
+      quota?: { until?: string };
       /** `waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`). */
       computer?: "queued" | "away" | "line";
       /** `waiting_input` on its plan's limit or its budget: it answers when that renews, nobody is asked. */
@@ -5933,6 +5952,8 @@ export interface DesktopRelease {
   size?: number | null;
   /** Linux only: the AppImage, for a distribution that takes no deb (it runs as it is and updates itself). */
   appImage?: { url: string; sha256: string } | null;
+  /** Mac only: the last build that opens below macOS 13 (the newest needs 13). */
+  legacy?: { version: string; url: string; sha256: string } | null;
 }
 
 /** A computer brain that runs on a connected machine. */
@@ -8306,6 +8327,16 @@ export interface MessagePin {
   pinnedByUserId: string | null;
   pinnedAt: string;
   message: Message;
+}
+
+/** Why a message is reported: the server's list (`REPORT_REASONS`, docs/adr/doug-0120-report-and-block.md). */
+export type ReportReason = "spam" | "harassment" | "sexual" | "violence" | "illegal" | "harmful_ai" | "other";
+
+/** A person the signed-in person blocked in a workspace (`GET …/blocks`). */
+export interface BlockedPerson {
+  userId: string;
+  name: string;
+  blockedAt: string;
 }
 
 /** "Trabalhando agora": an agent run in progress in a conversation you are in (`GET …/active-runs`). */

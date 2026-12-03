@@ -108,10 +108,10 @@ describe("agent page: tabs and the URL", () => {
     await openTab(/^Atividade/);
     expect(router.state.location.search).toMatchObject({ tab: "activity" });
     expect(screen().getByRole("searchbox", { name: "Buscar execuções" })).toBeTruthy();
-    // The month on top: runs per day in pixels, the numbers as its legend (from the server's counts).
+    // The month on top: runs per day as glass bars, the numbers as its legend (from the server's counts).
     const month = screen().getByRole("region", { name: /^O mês de / });
     expect(within(month).getByRole("img", { name: /^142 execuções em / })).toBeTruthy();
-    expect(month.querySelector("canvas.ac-month-runs")).toBeTruthy();
+    expect(month.querySelector(".ac-month-runs")).toBeTruthy();
     expect(month.querySelector(".agp-month__legend")?.textContent).toContain("142");
     cleanup();
     await go("?tab=memory");
@@ -582,7 +582,7 @@ describe("agent page: inline editing and the save bar", () => {
       [ADA_ID]: {
         copies: [copy(1, "Cliente Café Aurora")],
         hidden: 0,
-        candidates: [copy(2, "ConsigBOT")],
+        candidates: [copy(2, "Estúdio Farol")],
         off: false,
         syncedAt: NOW.toISOString(),
         missing: [{ orgName: "Cliente Café Aurora", kind: "connection", label: "Figma" }],
@@ -783,7 +783,7 @@ describe("agent page: memory and proposals", () => {
     cleanup();
     state.agentTwins = {
       [ADA_ID]: {
-        copies: [{ agentId: "ada-2", orgId: "org-2", orgName: "Unbuilt", name: "Ada", handle: "ada" }],
+        copies: [{ agentId: "ada-2", orgId: "org-2", orgName: "Vento Sul", name: "Ada", handle: "ada" }],
         hidden: 0,
         candidates: [],
         off: false,

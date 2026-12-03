@@ -151,6 +151,11 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
         : t("chat.body.usage_wait_canceled", { defaultValue: "Canceled. It won't run when the limit is back." });
     return `${text}\n\n_${why}_`;
   }
+  // A model's daily quota (docs/adr/doug-0122): when it renews, in the reader's words and time.
+  if (code === "provider_wait_daily_quota") {
+    const when = typeof params.until === "string" ? usageWhen(t, locale, params.until) : "";
+    return t(`chat.body.${code}`, { ...params, when, defaultValue: body });
+  }
   // Long work paused near a limit (ADR 0118): its window in the reader's words.
   if (code === "usage_paused" || code === "usage_paused_budget") {
     const window = typeof params.window === "string" && params.window ? usageWindowText(t, params.window) : "";

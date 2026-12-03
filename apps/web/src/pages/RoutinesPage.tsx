@@ -135,7 +135,7 @@ import {
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type CSSProperties, type ReactNode, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FoldedBody } from "@/chat/FoldedBody";
 import { AgentAvatar, AgentSpinner } from "@/components/AgentAvatar";
@@ -330,8 +330,25 @@ export function useWhen() {
   };
 }
 
+export const ROUTINE_STATUSES = ["all", "active", "paused", "event"] as const;
+export type RoutineStatusFilter = (typeof ROUTINE_STATUSES)[number];
+export interface RoutinesSearchState {
+  status?: RoutineStatusFilter;
+  q?: string;
+  agent?: string;
+  done?: boolean;
+}
+
+const parseAgents = (agent?: string) => (agent ? agent.split(",").filter(Boolean) : []);
+
 /** Rotinas: scheduled and event-driven agent tasks. */
-export function RoutinesPage() {
+export function RoutinesPage({
+  urlSearch,
+  onSearchChange,
+}: {
+  urlSearch?: RoutinesSearchState;
+  onSearchChange?: (next: Partial<RoutinesSearchState>) => void;
+} = {}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
@@ -340,9 +357,9 @@ export function RoutinesPage() {
   const [creating, setCreating] = useState(false);
   // The routine whose details are open, in the URL (`?open=…`).
   const [openId, setOpenId] = useOpenParam();
-  const [showDone, setShowDone] = useState(false);
-  const [status, setStatus] = useState<"all" | "active" | "paused" | "event">("all");
-  const [q, setQ] = useState("");
+  const [showDone, setShowDoneState] = useState(() => Boolean(urlSearch?.done));
+  const [status, setStatusState] = useState<RoutineStatusFilter>(() => urlSearch?.status ?? "all");
+  const [q, setQState] = useState(() => urlSearch?.q ?? "");
   const list = routines.data ?? [];
   // After the directory: who may create hangs on the agents they own.
   const noRoutines = routines.isSuccess && list.length === 0 && !dir.loading;
@@ -350,7 +367,44 @@ export function RoutinesPage() {
   // The server's `createRoutine`, per agent (ADR 0085 addendum of 2026-11-17): who sets up its routines (who edits it,
   // or "Create routines" where it reaches) and talks to it, since a routine asks it on its creator's behalf (ADR 0053).
   const mayCreate = dir.agents.some((a) => createsRoutinesFor(a));
-  const [agents, setAgents] = useState<string[]>([]);
+  const [agents, setAgentsState] = useState<string[]>(() => parseAgents(urlSearch?.agent));
+  const hasUrlSearch = Boolean(urlSearch);
+  const urlStatus = urlSearch?.status ?? "all";
+  const urlQ = urlSearch?.q ?? "";
+  const urlAgent = urlSearch?.agent;
+  const urlDone = Boolean(urlSearch?.done);
+  useEffect(() => {
+    if (!hasUrlSearch) return;
+    setStatusState(urlStatus);
+    setQState(urlQ);
+    setAgentsState(parseAgents(urlAgent));
+    setShowDoneState(urlDone);
+  }, [hasUrlSearch, urlStatus, urlQ, urlAgent, urlDone]);
+  const setStatus = (next: RoutineStatusFilter) => {
+    setStatusState(next);
+    onSearchChange?.({ status: next });
+  };
+  const setQ = (next: string) => {
+    setQState(next);
+    onSearchChange?.({ q: next });
+  };
+  const setAgents = (next: string[]) => {
+    setAgentsState(next);
+    onSearchChange?.({ agent: next.length > 0 ? next.join(",") : undefined });
+  };
+  const setShowDone = (next: boolean | ((v: boolean) => boolean)) => {
+    setShowDoneState((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      onSearchChange?.({ done: value });
+      return value;
+    });
+  };
+  const clearFilters = () => {
+    setAgentsState([]);
+    setQState("");
+    setStatusState("all");
+    onSearchChange?.({ agent: undefined, q: undefined, status: undefined });
+  };
   const copy = useFilterCopy();
   const agentOptions = useActorFilterOptions().filter((o) => o.value.startsWith("agent:"));
   const when = useWhen();
@@ -480,11 +534,7 @@ export function RoutinesPage() {
               <FilterBar
                 label={t("routines.filters")}
                 clearText={copy.clearAll}
-                onClear={() => {
-                  setAgents([]);
-                  setQ("");
-                  setStatus("all");
-                }}
+                onClear={clearFilters}
                 filters={[
                   {
                     key: "agents",
@@ -510,20 +560,7 @@ export function RoutinesPage() {
               {group(status === "paused" ? t("routines.groupPaused") : t("routines.groupLive"), live)}
               {group(t("routines.groupPaused"), paused)}
               {live.length === 0 && paused.length === 0 && filtered && (
-                <EmptyState
-                  size="panel"
-                  actions={
-                    <Button
-                      onClick={() => {
-                        setAgents([]);
-                        setQ("");
-                        setStatus("all");
-                      }}
-                    >
-                      {copy.clearAll}
-                    </Button>
-                  }
-                >
+                <EmptyState size="panel" actions={<Button onClick={clearFilters}>{copy.clearAll}</Button>}>
                   {t("routines.noResults")}
                 </EmptyState>
               )}
@@ -563,7 +600,7 @@ export function RoutinesPage() {
         )}
       </div>
       {open && <RoutineDetails routine={open} now={now} onClose={() => setOpenId(null)} />}
-      <RoutineDialog open={creating} onClose={() => setCreating(false)} onWebhook={(r) => setOpenId(r.id)} />
+      {creating && <RoutineDialog open onClose={() => setCreating(false)} onWebhook={(r) => setOpenId(r.id)} />}
     </div>
   );
 }
@@ -1400,6 +1437,11 @@ function RoutineDetails({ routine: r, now, onClose }: { routine: Routine; now: D
   const outages = useMachineOutages(org.id, r.state === "waiting_computer");
   const [switching, setSwitching] = useState(false);
   const [tab, setTab] = useState<"details" | "runs">("details");
+  const [promptDraft, setPromptDraft] = useState<string | null>(null);
+  useEffect(() => {
+    void r.id;
+    setPromptDraft(null);
+  }, [r.id]);
   const [saved, flashSaved] = useSavedFlash();
   const agent = { type: "agent" as const, id: r.agentId };
   const name = actors.name(agent);
@@ -1455,12 +1497,11 @@ function RoutineDetails({ routine: r, now, onClose }: { routine: Routine; now: D
         </>
       }
       title={title}
-      // Esc in a text being edited in place saves it and stays: the dialog closes on the next Esc.
+      // Esc in a text being edited in place cancels it without closing the dialog on the first Esc.
       onEscapeKeyDown={(e) => {
         const el = document.activeElement;
         if (el instanceof HTMLElement && el.closest("[data-inplace]")) {
           e.preventDefault();
-          el.blur();
         }
       }}
       actions={
@@ -1525,7 +1566,7 @@ function RoutineDetails({ routine: r, now, onClose }: { routine: Routine; now: D
         >
           <TabPanel value="details">
             <DetailsSection title={t("routines.panel.what", agentGrammar(name))}>
-              <RoutinePrompt routine={r} onSaved={flashSaved} />
+              <RoutinePrompt routine={r} onSaved={flashSaved} draft={promptDraft} onDraft={setPromptDraft} />
             </DetailsSection>
             {r.canSeeDetails && (
               <DetailsSection title={t("routines.panel.ownActions")}>
@@ -1646,19 +1687,24 @@ function RoutineDetails({ routine: r, now, onClose }: { routine: Routine; now: D
   );
 }
 
-/** The name, edited in place: Enter, Esc or leaving the field saves it (an empty one keeps the old name). */
+/** The name, edited in place: Enter or leaving the field saves it; Esc cancels and reverts. */
 function RoutineName({ routine: r, onSaved }: { routine: Routine; onSaved: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const action = useRoutineAction(org.id);
   const [draft, setDraft] = useState<string | null>(null);
+  const canceled = useRef(false);
   const sent = useSent<string>(r.name);
   const name = sent.pending ?? r.name;
   const ref = useFocusAtEnd<HTMLInputElement>(draft !== null);
   const shown = (isWidgetRoutine(r) && r.widget?.title) || routineTitle({ name, prompt: r.prompt });
   if (!r.canManage || isWidgetRoutine(r)) return <h1 className="issue-details__title">{shown}</h1>;
   const save = () => {
+    if (canceled.current) {
+      canceled.current = false;
+      return;
+    }
     if (draft === null) return;
     const next = draft.trim();
     setDraft(null);
@@ -1685,7 +1731,14 @@ function RoutineName({ routine: r, onSaved }: { routine: Routine; onSaved: () =>
         onChange={(e) => setDraft(e.target.value)}
         onBlur={save}
         onKeyDown={(e) => {
-          if (e.key !== "Enter" && e.key !== "Escape") return;
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            canceled.current = true;
+            setDraft(null);
+            return;
+          }
+          if (e.key !== "Enter") return;
           e.preventDefault();
           e.currentTarget.blur();
         }}
@@ -1694,23 +1747,40 @@ function RoutineName({ routine: r, onSaved }: { routine: Routine; onSaved: () =>
       />
     );
   return (
-    <EditInPlace label={t("routines.panel.editName")} onEdit={() => setDraft(name)}>
+    <EditInPlace
+      label={t("routines.panel.editName")}
+      onEdit={() => {
+        canceled.current = false;
+        setDraft(name);
+      }}
+    >
       <h1 className="issue-details__title">{shown}</h1>
     </EditInPlace>
   );
 }
 
 /**
- * What it does, edited in place in the task description's box: leaving it, Esc or ⌘↵ saves it (an empty one keeps
- * the old text); the agents it names that it can't call are said under the box. Who may see only its outcomes reads
- * that the details are hidden.
+ * What it does, edited in place in the task description's box: leaving it or ⌘↵ saves it; Esc cancels and reverts.
  */
-function RoutinePrompt({ routine: r, onSaved }: { routine: Routine; onSaved: () => void }) {
+function RoutinePrompt({
+  routine: r,
+  onSaved,
+  draft: controlledDraft,
+  onDraft,
+}: {
+  routine: Routine;
+  onSaved: () => void;
+  draft?: string | null;
+  onDraft?: (v: string | null) => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const action = useRoutineAction(org.id);
-  const [draft, setDraft] = useState<string | null>(null);
+  const [localDraft, setLocalDraft] = useState<string | null>(null);
+  const draft = onDraft ? (controlledDraft ?? null) : localDraft;
+  const setDraft = onDraft ?? setLocalDraft;
+  const canceled = useRef(false);
   const sent = useSent<string>(r.prompt ?? "");
   const prompt = sent.pending ?? r.prompt ?? "";
   const ref = useFocusAtEnd<HTMLTextAreaElement>(draft !== null);
@@ -1727,6 +1797,10 @@ function RoutinePrompt({ routine: r, onSaved }: { routine: Routine; onSaved: () 
     );
   if (!r.canManage) return <p className="routine-details__prompt">{prompt}</p>;
   const save = () => {
+    if (canceled.current) {
+      canceled.current = false;
+      return;
+    }
     // Past its limit it stays open, the line under it saying so: nothing is saved cut.
     if (draft === null || overLimit(draft, limit)) return;
     const next = draft.trim();
@@ -1758,7 +1832,14 @@ function RoutinePrompt({ routine: r, onSaved }: { routine: Routine; onSaved: () 
             onChange={(e) => setDraft(e.target.value)}
             onBlur={save}
             onKeyDown={(e) => {
-              if (e.key !== "Escape" && !(e.key === "Enter" && (e.metaKey || e.ctrlKey))) return;
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                canceled.current = true;
+                setDraft(null);
+                return;
+              }
+              if (!(e.key === "Enter" && (e.metaKey || e.ctrlKey))) return;
               e.preventDefault();
               e.currentTarget.blur();
             }}
@@ -1772,7 +1853,13 @@ function RoutinePrompt({ routine: r, onSaved }: { routine: Routine; onSaved: () 
       </>
     );
   return (
-    <EditInPlace label={t("routines.panel.editWhat")} onEdit={() => setDraft(prompt)}>
+    <EditInPlace
+      label={t("routines.panel.editWhat")}
+      onEdit={() => {
+        canceled.current = false;
+        setDraft(prompt);
+      }}
+    >
       <p className="routine-details__prompt">{prompt}</p>
     </EditInPlace>
   );
@@ -2667,7 +2754,23 @@ function RoutineDialog({
   const info = described.data?.ok ? described.data : null;
   // The picker opens on demand ("Ajustar"); the sentence and next runs always show.
   const [pickerOpen, setPickerOpen] = useState(false);
-  const unsaved = useEdited(open, [prompt, name, phrase]);
+  const defaultAgentId = editing ? (routine?.agentId ?? "") : (agents[0]?.id ?? "");
+  const defaultTarget = editing ? targetChoice(routine?.target) : (channels.data?.[0]?.id ?? "");
+  const unsaved = useEdited(open, [
+    prompt,
+    name,
+    phrase,
+    kind,
+    event,
+    report,
+    email,
+    connector,
+    agentId === defaultAgentId ? "" : agentId,
+    target === defaultTarget ? "" : target,
+    zoneTouched ? rule : { ...rule, timezone: "" },
+    aiMode,
+    draftBrain,
+  ]);
   const upcoming = info?.nextRuns.length
     ? info.nextRuns.slice(0, 3).map((iso) => runLabel(i18n.language, iso, rule.timezone))
     : upcomingLabels(i18n.language, rule);
@@ -3128,6 +3231,15 @@ function RoutineDialog({
                   creatorUserId={routine?.createdByUserId}
                 />
               </>
+            )}
+            {(!agentId || !scheduleOk) && !overLimit(prompt, promptLimit) && (
+              <p className="ac-field__error" role="alert">
+                {!agentId
+                  ? agents.length > 0
+                    ? t("routines.form.required")
+                    : t("routines.form.noAgents")
+                  : (phraseError() ?? t("routines.form.required"))}
+              </p>
             )}
           </DialogBody>
         </Locked>

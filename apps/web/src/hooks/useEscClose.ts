@@ -10,7 +10,7 @@ const LAYERS = '[role="dialog"], [role="menu"], [role="listbox"], dialog[open], 
  * inside itself (a live file's conversation beside the file, ADR 0199) asks this too.
  */
 export function nearerEsc(e: KeyboardEvent): boolean {
-  if (document.querySelector(LAYERS)) return true;
+  if ([...document.querySelectorAll(LAYERS)].some((el) => !el.closest("[inert]"))) return true;
   const from = e.target instanceof Element ? e.target : null;
   return Boolean(from?.closest("[data-esc-own]") || (holdsText(from) && !from?.closest("[data-esc-free]")));
 }

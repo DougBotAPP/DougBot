@@ -1,78 +1,47 @@
-import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { beforeAll, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { Glob } from "bun";
+import { registerCommands } from "../electron/main/commands";
+import { capabilityAllows, onlyOf, registeredCommands } from "../electron/main/ipc";
+import { registerWindowCommands } from "../electron/main/shell";
+import {
+  APP_WINDOWS,
+  CHANNELS,
+  COVER_COMMANDS,
+  MAIN_COMMANDS,
+  MAIN_LABEL,
+  WINDOW_COMMANDS,
+} from "../electron/shared/commands";
 
 /**
- * Tauri refuses an app command the window's capability (src-tauri/capabilities) doesn't allow, some commands
- * refuse other windows themselves, and the call's `.catch` swallows the refusal: the button does nothing. Tests with
- * a fake host never see that, so each window's code is read here for the commands it can reach, and each one has to
- * be allowed in its capability and answer that window.
+ * The shell refuses an app command the window's table (electron/shared/commands.ts) doesn't list, some commands refuse
+ * other windows themselves, and the call's `.catch` swallows the refusal: the button does nothing. Tests with a fake
+ * host never see that, so each window's code is read here for the commands it can reach, and each one has to be
+ * listed for that window and answer it.
  */
 
 const SRC = join(import.meta.dir, "../src");
-const TAURI = join(import.meta.dir, "../src-tauri");
-const CAPABILITIES = join(TAURI, "capabilities");
 const read = (file: string) => readFileSync(file, "utf8");
 
-const capabilities = readdirSync(CAPABILITIES).map(
-  (file) =>
-    JSON.parse(read(join(CAPABILITIES, file))) as { windows?: string[]; webviews?: string[]; permissions: unknown[] },
-);
-const allowedIn = (label: string) =>
-  new Set(
-    capabilities
-      .filter((c) => [...(c.windows ?? []), ...(c.webviews ?? [])].includes(label))
-      .flatMap((c) => c.permissions),
-  );
-/** The permission build.rs generates for one of the app's own commands. */
-const permission = (command: string) => `allow-${command.replaceAll("_", "-")}`;
+beforeAll(() => {
+  registerCommands();
+  registerWindowCommands({ exit: () => {}, relaunch: () => {} });
+});
 
-const sources = [...new Glob("src/*.rs").scanSync(TAURI)].map(
-  (file) => [basename(file, ".rs"), read(join(TAURI, file))] as const,
-);
-/** Each module's window label, from its `const LABEL: &str = "…"`. */
-const LABELS = new Map(
-  sources.flatMap(([module, text]) => {
-    const label = /const LABEL: &str = ("[\w-]+")/.exec(text)?.[1];
-    return label ? [[module, label] as const] : [];
-  }),
-);
-/** A check against a label's constant (`!= LABEL`, `!= main_window::LABEL`) reads as one against the label itself. */
-const rust = sources
-  .map(([module, text]) =>
-    text.replace(
-      /\b(?:crate::)?(?:(\w+)::)?LABEL\b/g,
-      (constant, owner?: string) => LABELS.get(owner ?? module) ?? constant,
-    ),
-  )
-  .join("\n");
-const ANY = /const ANY: &\[&str\] = &\[([^\]]*)\]/.exec(rust)?.[1] ?? "";
-/** A command's check of its caller: `window.label() != "…"`, `!matches!(window.label(), …)` or `app_window(…)`. */
-const GATE =
-  /(?:window|webview)\.label\(\) != ("[\w-]+")|!matches!\((?:window|webview)\.label\(\), ([^)]*)\)|app_window\(&webview, (ANY|&\[[^\]]*\])\)/;
-/** The app's commands, each with its body. */
-const COMMANDS = new Map(
-  [...rust.matchAll(/#\[tauri::command\]\n(?:pub )?(?:async )?fn (\w+)([\s\S]*?)\n\}\n/g)].map(
-    ([, command = "", body = ""]) => [command, body] as const,
-  ),
-);
-/** The windows a command answers, for those that check the caller's label (the others answer any window). */
-const ANSWERS = new Map(
-  [...COMMANDS].flatMap(([command, body]) => {
-    const labels = GATE.exec(body)?.slice(1).join(" ").replace("ANY", ANY);
-    return labels ? [[command, [...labels.matchAll(/"([\w-]+)"/g)].map(([, label = ""]) => label)] as const] : [];
-  }),
-);
-/** Why the window `label` can't call `command`: its capability, or the command itself; nothing when it can. */
+const allowedIn = (label: string): readonly string[] =>
+  label === "main-cover" ? COVER_COMMANDS : (WINDOW_COMMANDS[label as (typeof APP_WINDOWS)[number]] ?? []);
+/** The windows a registered command answers, when it checks its caller (the others answer any window its table lists). */
+const ANSWERS = { get: (command: string): readonly string[] | undefined => onlyOf(command) ?? undefined };
+/** Why the window `label` can't call `command`: its table, or the command itself; nothing when it can. */
 const refusal = (label: string, command: string) => {
+  if (!allowedIn(label).includes(command)) return "not in its table";
   const answers = ANSWERS.get(command);
-  if (!allowedIn(label).has(permission(command))) return "not in its capability";
   if (answers && !answers.includes(label)) return `answers only ${answers.join(", ")}`;
   return "";
 };
 
-const bridge = read(join(SRC, "host/tauri.ts"));
+const bridge = read(join(SRC, "host/electron.ts"));
 /** The host's methods that invoke an app command, and that command. */
 const COMMAND = new Map(
   [...bridge.matchAll(/^ {4}(\w+): \([^)]*\) =>\s*invoke(?:<[^>]*>)?\("(\w+)"/gm)].map(
@@ -91,7 +60,7 @@ const ROUTER = "WindowView.tsx#WindowView";
 
 /** The windows' bundle, without the in-browser fake (`bun run dev`), the bridge itself, the strings and the cover. */
 const FILES = [...new Glob("**/*.{ts,tsx}").scanSync(SRC)].filter(
-  (file) => !/^(dev|i18n|cover)\//.test(file) && file !== "host/fake.ts" && file !== "host/tauri.ts",
+  (file) => !/^(dev|i18n|cover)\//.test(file) && file !== "host/fake.ts" && file !== "host/electron.ts",
 );
 const resolve = (from: string, spec: string) => {
   const base = join(dirname(from), spec);
@@ -180,27 +149,91 @@ function commandsOf(label: string) {
 describe("each window may call every app command its code calls", () => {
   test("the host's methods are read: one command each", () => {
     expect(COMMAND.size).toBeGreaterThan(0);
-    expect(COMMAND.size).toBe(bridge.match(/\binvoke(?:<[^>]*>)?\(/g)?.length ?? 0);
+    expect(COMMAND.size).toBe(bridge.match(/\binvoke(?:<[^>]*>)?\("/g)?.length ?? 0);
   });
 
   test("the commands that check their caller are read", () => {
     expect(ANSWERS.get("link_take")).toEqual(["welcome"]);
-    expect(ANSWERS.get("tray_visible")).toEqual(["popover", "prefs"]);
     expect(ANSWERS.get("local_server_status")).toEqual(["welcome", "popover", "prefs", "main-cover"]);
-    expect(ANSWERS.get("cover_retry")).toEqual(["main-cover"]);
-    expect(ANSWERS.get("page_ready")).toEqual(["main"]);
+    expect(ANSWERS.get("local_server_install")).toEqual(["welcome"]);
+    expect(ANSWERS.get("local_server_erase")).toEqual(["prefs"]);
+    expect(ANSWERS.get("site_fetch")).toEqual(["prefs", "welcome"]);
   });
 
-  test("every command that looks at its caller's label has the windows it answers read", () => {
-    expect(COMMANDS.size).toBe(rust.match(/#\[tauri::command\]/g)?.length ?? 0);
-    const unread = [...COMMANDS].filter(
-      ([command, body]) => /\.label\(\)|app_window\(/.test(body) && !ANSWERS.has(command),
+  test("every command a window's table lists is answered by a handler, and every handler is in a table", () => {
+    const listed = new Set([...APP_WINDOWS.flatMap((w) => WINDOW_COMMANDS[w]), ...COVER_COMMANDS]);
+    const here = new Set(registeredCommands());
+    expect([...listed].filter((c) => !here.has(c))).toEqual([]);
+    expect([...here].filter((c) => !listed.has(c))).toEqual([]);
+  });
+
+  test("the commands that check their caller name the windows they answer, each of them in its table", () => {
+    for (const command of registeredCommands()) {
+      const only = onlyOf(command);
+      if (!only) continue;
+      for (const label of only) {
+        expect({ command, label, listed: allowedIn(label).includes(command) }).toEqual({
+          command,
+          label,
+          listed: true,
+        });
+      }
+    }
+    // What is about one window alone answers that one.
+    for (const command of ["cover_retry", "cover_hide", "cover_server", "cover_details"]) {
+      expect(onlyOf(command)).toEqual(["main-cover"]);
+    }
+    for (const command of ["notch_reply", "notch_open", "notch_decide"]) expect(onlyOf(command)).toEqual(["notch"]);
+    for (const command of ["this_mac_reply", "this_mac_listening", "app_menu_set"]) {
+      expect(onlyOf(command)).toEqual(["popover"]);
+    }
+    expect(onlyOf("tray_visible")).toEqual(["popover", "prefs"]);
+    expect(onlyOf("notify_site_set")).toEqual(["popover", "prefs"]);
+    expect(onlyOf("pair_ask")).toEqual(["prefs"]);
+  });
+
+  test("a window's table lists only commands the host or the cover can call", () => {
+    const called = new Set([...COMMAND.values()]);
+    const covers = new Set(
+      [...new Glob("cover/*.ts").scanSync(SRC)].flatMap((file) =>
+        [...read(join(SRC, file)).matchAll(/\binvoke(?:<.*?>)?\(([^,)]*)/g)].flatMap(([, first = ""]) =>
+          [...first.matchAll(/"(\w+)"/g)].map(([, command = ""]) => command),
+        ),
+      ),
     );
-    expect(unread.map(([command]) => command)).toEqual([]);
+    const unused = APP_WINDOWS.flatMap((w) => WINDOW_COMMANDS[w]).filter((c) => !called.has(c));
+    expect(unused).toEqual([]);
+    expect(COVER_COMMANDS.filter((c) => !covers.has(c))).toEqual([]);
   });
 
-  test("every window with a capability has its screen here", () => {
-    expect(capabilities.flatMap((c) => c.windows ?? []).sort()).toEqual(Object.keys(SCREENS).sort());
+  test("the cover may call every command its page calls, and the door answers it each of them", () => {
+    const called = new Set(
+      [...new Glob("cover/*.ts").scanSync(SRC)].flatMap((file) =>
+        [...read(join(SRC, file)).matchAll(/\binvoke(?:<.*?>)?\(\s*"(\w+)"/g)].map(([, command = ""]) => command),
+      ),
+    );
+    expect(called.size).toBeGreaterThan(5);
+    for (const command of called) {
+      const only = onlyOf(command);
+      expect({
+        command,
+        listed: COVER_COMMANDS.includes(command),
+        allowed: capabilityAllows("main-cover", command),
+      }).toEqual({
+        command,
+        listed: true,
+        allowed: true,
+      });
+      expect({ command, answers: only === null || only.includes("main-cover") }).toEqual({ command, answers: true });
+    }
+    // Nothing else a page of the app has is the cover's: it can't quit, open Preferences' tabs or touch the tray.
+    for (const command of ["quit_app", "app_reopen", "set_tray_state", "app_menu_set", "pair_ask"]) {
+      expect(capabilityAllows("main-cover", command)).toBe(false);
+    }
+  });
+
+  test("every window with a table has its screen here", () => {
+    expect([...APP_WINDOWS].map(String).sort()).toEqual(Object.keys(SCREENS).sort());
     for (const screen of Object.values(SCREENS))
       expect({ screen, found: units.has(screen) }).toEqual({ screen, found: true });
   });
@@ -227,5 +260,55 @@ describe("each window may call every app command its code calls", () => {
     expect(called.length).toBeGreaterThan(0);
     const refused = called.map((command) => [command, refusal("main-cover", command)]).filter(([, why]) => why);
     expect(Object.fromEntries(refused)).toEqual({});
+  });
+});
+
+describe("the main window's page, the server's own, may make six calls and no more", () => {
+  const SIX = [
+    "context_menu",
+    "page_ready",
+    "plugin:window|close",
+    "plugin:window|minimize",
+    "plugin:window|toggle_maximize",
+    "this_mac",
+  ];
+
+  test("MAIN_COMMANDS lists those six, each on a channel of its own that starts with main:", () => {
+    expect(Object.keys(MAIN_COMMANDS).sort()).toEqual(SIX);
+    const channels = Object.values(MAIN_COMMANDS);
+    expect(new Set(channels).size).toBe(6);
+    for (const channel of channels) expect(channel).toMatch(/^main:[a-z_]+$/);
+    // None is one of the app's own windows' commands, or on their channels.
+    for (const command of Object.keys(MAIN_COMMANDS)) {
+      expect(APP_WINDOWS.flatMap((w) => WINDOW_COMMANDS[w])).not.toContain(command);
+      expect(COVER_COMMANDS).not.toContain(command);
+    }
+    for (const channel of channels) expect(Object.values(CHANNELS)).not.toContain(channel);
+  });
+
+  test("the main process answers exactly those channels, and the main window has no command of the app's table", () => {
+    const source = read(join(import.meta.dir, "../electron/main/main-window.ts"));
+    const answered = [...source.matchAll(/ipcMain\.handle\("([\w:]+)"/g)].map(([, channel = ""]) => channel).sort();
+    expect(answered).toEqual(Object.values(MAIN_COMMANDS).sort());
+    for (const command of registeredCommands()) expect(capabilityAllows(MAIN_LABEL, command)).toBe(false);
+    // And the app's own channels answer it nothing: the door checks the page's label, the main window has none.
+    expect(capabilityAllows(MAIN_LABEL, "this_mac")).toBe(false);
+  });
+
+  test("its preload names no channel but those six (and the boot facts it asks once)", () => {
+    const preload = read(join(import.meta.dir, "../electron/preload/main-window.ts"));
+    expect(preload).not.toMatch(
+      /WINDOW_COMMANDS|COVER_COMMANDS|CHANNELS\.invoke|CHANNELS\.coverInvoke|CHANNELS\.event/,
+    );
+    expect(preload.match(/ipcRenderer\.(\w+)\(/g)?.sort()).toEqual(["ipcRenderer.invoke(", "ipcRenderer.sendSync("]);
+    expect(preload).toContain("MAIN_COMMANDS");
+    expect(preload).toContain("CHANNELS.bootInfo");
+  });
+
+  test("the cover's preload takes only the cover's commands, on the cover's channel", () => {
+    const preload = read(join(import.meta.dir, "../electron/preload/cover.ts"));
+    expect(preload).toContain("COVER_COMMANDS.includes(cmd)");
+    expect(preload).toContain("CHANNELS.coverInvoke");
+    expect(preload).not.toMatch(/WINDOW_COMMANDS|MAIN_COMMANDS|CHANNELS\.invoke\b/);
   });
 });

@@ -11,7 +11,7 @@ import { unpairedWorkspaces } from "../../control/pair";
 import { type Home, orgName, pairedHomes } from "../../control/store";
 import { macStateOf } from "../../control/tray";
 import { useLocalServer, usePref, useWorkspaces } from "../../hooks";
-import { detectedLocale, LOCALE_PREF, locales, switchDesktopLocale } from "../../i18n";
+import { detectedLocale, LOCALE_PREF, locales, switchDesktopLocale } from "../../i18n/runtime";
 import { MacPortrait } from "../../ui/bits";
 import { CardTitle, hintFor, PrefCard, PrefHead, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";

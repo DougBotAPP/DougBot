@@ -23,7 +23,7 @@ import { ToastHost } from "@/ui";
 
 /*
  * Arquivos and Senhas on the board: the app's own screens over a fake server with the prototypes' samples, so they can
- * be compared with them in a browser. The suggested slide's picture is served beside the board (`amostra/fontes.png`).
+ * be compared with them in a browser. The suggested slide's picture is served beside the board (`amostra/aurora.png`).
  */
 
 const ORG = "0198a4b2-0000-7000-8000-000000000001";
@@ -49,11 +49,7 @@ const agentOf = (id: string, name: string, color: string): Agent =>
     createdAt: at(99_999),
     appearance: { color, eyes: "round" },
   }) as Agent;
-const AGENTS = [
-  agentOf(ROSA, "ROSA", "pink"),
-  agentOf(SONY, "SONY", "sky"),
-  agentOf(EDITOR, "Editor Alliance", "lime"),
-];
+const AGENTS = [agentOf(ROSA, "ROSA", "pink"), agentOf(SONY, "SONY", "sky"), agentOf(EDITOR, "Editor Aurora", "lime")];
 const MEMBERS: Member[] = [
   {
     userId: ME,
@@ -91,13 +87,13 @@ const file = (
   audience: channel ? { kind: "channel", name: channel.name, private: false } : { kind: "workspace" },
 });
 const CAFE_AURORA = { id: "c-cafeaurora", name: "Café Aurora" };
-const BRUTOS = { id: "c-brutos", name: "Five Rings · Brutos" };
+const BRUTOS = { id: "c-brutos", name: "Vento Sul · Brutos" };
 const FILES: Artifact[] = [
   file("f-capa", "file", "Capa do Ipê.pptx", 8, agent(ROSA), 2),
-  file("f-orc", "table", "Orçamento obra 3720", 20, person(ME), 3),
-  file("f-rot", "document", "Roteiro Five Rings v2", 60, agent(ROSA), 2),
-  file("f-inv", "html", "Investor Pool · novembro", 180, agent(ROSA), 4),
-  file("f-pro", "file", "Proposta v3 Five Rings.pdf", 220, agent(SONY), 1),
+  file("f-orc", "table", "Orçamento Casa Ipê", 20, person(ME), 3),
+  file("f-rot", "document", "Roteiro Vento Sul v2", 60, agent(ROSA), 2),
+  file("f-inv", "html", "Apresentação anual · novembro", 180, agent(ROSA), 4),
+  file("f-pro", "file", "Proposta v3 Vento Sul.pdf", 220, agent(SONY), 1),
   file("f-tab", "file", "Tabela de preços.pdf", 7_400, person(ME), 1, CAFE_AURORA),
   file("f-vid", "file", "Vídeo bruto 01.mp4", 90, agent(EDITOR), 1, BRUTOS),
 ];
@@ -207,7 +203,7 @@ function fakeApi(): ApiClient {
     artifacts: part({
       page: async () => ({ artifacts: FILES, nextCursor: null }),
       get: async (_o: string, id: string) => detail(id),
-      download: async () => ({ url: `${origin()}/amostra/fontes.png` }),
+      download: async () => ({ url: `${origin()}/amostra/aurora.png` }),
     }),
     vault: part({ overview: async () => OVERVIEW, item: async () => INSTAGRAM }),
   };

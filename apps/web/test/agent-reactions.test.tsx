@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { openMoreMenu, renderApp, screen, settle } from "./render";
 
 afterEach(() => {
   cleanup();
@@ -29,12 +29,13 @@ const article = (text: string) =>
 const ASK = "Quer que Ada refaça ou explique o que faltou?";
 const askCard = () => screen().queryByRole("form", { name: ASK });
 
-/** "Não ajudou" on Ada's reply (the hover bar). */
+/** "Não ajudou" on Ada's reply (in the bar's "…"). */
 const thumbsDown = async () => {
   const reply = article("Achei a causa");
   await act(async () => fireEvent.mouseEnter(reply));
   const bar = within(reply).getByRole("toolbar", { name: "Ações da mensagem de Ada" });
-  await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Não ajudou" })));
+  const menu = await openMoreMenu(bar);
+  await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: "Não ajudou" })));
   await settle(4);
 };
 

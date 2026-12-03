@@ -235,6 +235,11 @@
 [data-theme] .sidebar:is(:hover, :focus-within) .sidebar__brand .sidebar__collapse {
   opacity: 1;
 }
+@media (hover: none) {
+  [data-theme] .sidebar__brand .sidebar__collapse {
+    opacity: 1;
+  }
+}
 .sidebar__search {
   display: flex;
   align-items: center;
@@ -2125,8 +2130,10 @@ html[data-theme] .ac-composer .ac-btn {
   [data-theme] .shell.shell:is(:has(.channel__header), :has(.wa[data-open="chat"])) :is(.shell__work, .shell__pages) {
     padding-bottom: 0;
   }
-  /* Who is in a group, under its name, as the phone mock's ("Rosa, Sony, Doug e você"). */
-  [data-theme] .channel__head-text .channel__topic.channel__who {
+  /* Who is in a group, under its name, as the phone mock's ("Rosa, Sony, Doug e você"). Only where the two faces
+     lay it out under the name: a group with no agent has the name alone (channel-header.css), since beside the name
+     it squeezed the name to a broken word ("genera / l"). */
+  [data-theme] .channel__head-text:has(> .channel__faces) .channel__topic.channel__who {
     display: flex;
   }
   [data-theme] .channel__head-text:has(> .channel__faces) .channel__who > span {
@@ -5992,6 +5999,9 @@ html[data-theme] .ac-menu .ac-mo__item,
   opacity: 0.55;
   transform-origin: left center;
   animation: vd-toast-timer linear forwards;
+}
+[data-theme] .ac-toast:is(:hover, :focus-within) .ac-toast__timer {
+  animation-play-state: paused;
 }
 @keyframes vd-toast-timer {
   from {

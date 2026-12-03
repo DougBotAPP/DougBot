@@ -49,9 +49,12 @@ describe("SearchSelect", () => {
     // By the id's maker, accents and case aside.
     await act(async () => fireEvent.change(search, { target: { value: "Z-AI" } }));
     expect(shown()).toEqual(["Z.ai: GLM Latest", "Z.ai: GLM 5.3"]);
-    // The second is disabled: Enter on it does nothing.
+    // The second is disabled: the arrow never lands on it, the first stays the active one.
     await act(async () => fireEvent.keyDown(search, { key: "ArrowDown" }));
-    await act(async () => fireEvent.keyDown(search, { key: "Enter" }));
+    const rows = within(list).getAllByRole("option");
+    expect(rows.map((o) => o.hasAttribute("data-active"))).toEqual([true, false]);
+    // And a click on it does nothing.
+    await act(async () => fireEvent.click(rows[1] as HTMLElement));
     expect(box.textContent).toBe("Claude Sonnet 5.5");
     await act(async () => fireEvent.change(search, { target: { value: "openrouter hy3" } }));
     expect(shown()).toEqual(["Tencent: Hy3 preview"]);

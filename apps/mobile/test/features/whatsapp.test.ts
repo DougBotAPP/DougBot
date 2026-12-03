@@ -13,6 +13,7 @@ import {
   handedLine,
   initialsOf,
   lastLine,
+  needsPersonChats,
   onlyAccount,
   previewOf,
   showPhone,
@@ -140,7 +141,7 @@ const chat = (over: Partial<WhatsAppChat>): WhatsAppChat =>
 describe("the list", () => {
   const list = [
     chat({ id: "1", name: "Fernanda Lima", unread: 2, lastText: "Quinta às 15h" }),
-    chat({ id: "2", name: "Alliance Group", group: true, phone: null, unread: 3, lastText: "vídeo novo" }),
+    chat({ id: "2", name: "Equipe Aurora", group: true, phone: null, unread: 3, lastText: "vídeo novo" }),
     chat({ id: "3", name: "Marcos", lastText: "Combinado" }),
   ];
   test("the filters: all, unread, groups", () => {
@@ -148,6 +149,15 @@ describe("the list", () => {
     expect(filterChats(list, "unread", "", pt).map((c) => c.id)).toEqual(["1", "2"]);
     expect(filterChats(list, "groups", "", pt).map((c) => c.id)).toEqual(["2"]);
     expect(unreadChats(list)).toBe(2);
+  });
+  test("Sua vez: who waits for a person, by what the server says, else by where the agent stands", () => {
+    const waiting = [
+      chat({ id: "1", needsPerson: true, agent: null }),
+      chat({ id: "2", agent: "person" }),
+      chat({ id: "3", needsPerson: false, agent: "on" }),
+    ];
+    expect(filterChats(waiting, "needs_person", "", pt).map((c) => c.id)).toEqual(["1", "2"]);
+    expect(needsPersonChats(waiting)).toBe(2);
   });
   test("the search finds every word in the name, the number or the last line, any case or accent", () => {
     expect(filterChats(list, "all", "fernanda", pt).map((c) => c.id)).toEqual(["1"]);
@@ -177,8 +187,8 @@ describe("the list", () => {
   });
   test("a photo without a picture: initials, else the number's last digits, on a tone that is always its own", () => {
     expect(initialsOf("Fernanda Lima")).toBe("FL");
-    expect(initialsOf("Marcos · Obra 3720")).toBe("MO");
-    expect(initialsOf("Dr. Mancini")).toBe("DM");
+    expect(initialsOf("Marcos · Obra 120")).toBe("MO");
+    expect(initialsOf("Dr. Moura")).toBe("DM");
     expect(initialsOf("ana")).toBe("AN");
     expect(initialsOf("+55 11 99999-0000")).toBe("00");
     const tones = ["#1", "#2", "#3"];

@@ -168,6 +168,11 @@ html:not([data-pointer]) :is(a, button).home-row:focus-visible {
     width: 100%;
     justify-content: space-between;
   }
+  /* The header's two controls reach the page's end, as its cards do. */
+  .home .ac-pagehead :has(> .home-head__acts),
+  .home .home-head__acts {
+    width: 100%;
+  }
 }
 
 /* The right hand's first run while a row is left (ADR 0155 §6): one line back to its checklist. */
@@ -186,6 +191,13 @@ html:not([data-pointer]) :is(a, button).home-row:focus-visible {
 }
 .home-continue > .ac-mediarow__head {
   font-weight: 600;
+}
+/* On a phone the apps' card has its words in full, its two actions under them. */
+@media (max-width: 640px) {
+  .home-apps > .ac-mediarow__end {
+    grid-area: 2 / 2;
+    justify-self: start;
+  }
 }
 .home-continue > .ac-mediarow__end > .ac-icon {
   color: var(--ink-muted);

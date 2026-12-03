@@ -98,7 +98,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "처음부터 다시 시작하거나 제거하기",
         blocks: [
           "agentes.chat이 이 컴퓨터에 저장하는 모든 것은 앱 안이 아니라 홈 폴더의 폴더들에 있어요. 그래서 앱을 휴지통으로 옮겨도 아무것도 지워지지 않고, 실행 중인 agentes.chat도 멈추지 않아요.",
-          "처음부터 다시 시작하려면 **환경설정\u00a0›\u00a0서버**에서 **지우고 처음부터 시작…**을 누르세요. 이 컴퓨터의 agentes.chat이 멈추고, 담긴 모든 것은 홈 폴더의 새 폴더(이름은 `DougBot erased`와 그날 날짜)로 옮겨져 직접 지울 때까지 남아요. 에이전트가 이 컴퓨터에 저장해 둔 것(예: 브라우저와 로그인 정보)은 `.agentes-runner`에서 삭제돼요. 그 워크스페이스는 쓰던 모든 사람이 쓸 수 없게 돼요. 그다음 환영 창이 열리고, 새 소유자 계정으로 다시 설정해요. 홈 폴더의 `agentes`에 있는 에이전트 파일은 그 자리에 그대로 남아요.",
+          "처음부터 다시 시작하려면 **환경설정\u00a0›\u00a0서버**에서 **지우고 처음부터 시작…**을 누르세요. 이 컴퓨터의 agentes.chat이 멈추고, 담긴 모든 것은 홈 폴더의 새 폴더(이름은 `DougBot erased`와 그날 날짜)로 옮겨져 직접 지울 때까지 남아요. 에이전트가 이 컴퓨터에 저장해 둔 것(예: 브라우저와 로그인 정보)은 `.agentes-runner`에서 삭제돼요. 그 워크스페이스는 쓰던 모든 사람이 쓸 수 없게 돼요. 그다음 환영 창이 열리고, 새 소유자 계정으로 다시 설정해요. 홈 폴더의 `dougbot` 또는 `agentes`에 있는 에이전트 파일은 그 자리에 그대로 남아요.",
           "나중에 되돌리려면 앱을 종료하고, 더 새로운 `.agentes` 폴더가 있으면 다른 곳으로 옮긴 다음, `DougBot erased` 폴더의 이름을 `.agentes`로 바꾸고, 앱을 열어 이 컴퓨터에서 다시 설정하세요. 워크스페이스와 소유자가 그대로인 채로 시작돼요. 에이전트가 이 컴퓨터에 저장해 둔 것은 돌아오지 않으니, 에이전트는 다시 로그인해야 해요.",
           "이 컴퓨터에서 agentes.chat을 완전히 제거하려면:",
           {
@@ -106,7 +106,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
               "**환경설정\u00a0›\u00a0일반**에서 **로그인할 때 열기**를 끄세요.",
               "앱을 종료하세요. 창을 닫는 것만으로는 종료되지 않아요. Mac에서는 Dock의 아이콘을 클릭한 다음 화면 위쪽의 agentes.chat 메뉴에서 **agentes.chat 종료**를 고르거나 ⌘Q를 누르세요. Windows와 Linux에서는 시계 옆의 agentes.chat 아이콘을 클릭하고 **agentes.chat 종료**를 고르세요. **agentes.chat을 종료할까요?**라고 물으면 **종료**를 누르세요.",
               "앱을 삭제하세요. Mac에서는 휴지통으로 옮기세요. Windows와 Linux에서는 다른 앱처럼 제거하세요.",
-              "홈 폴더에서 다음 폴더를 삭제하세요. 내 데이터가 들어 있고 삭제하면 되돌릴 수 없으니, 나중에 필요할 수 있다면 먼저 다른 곳에 백업해 두세요. `.agentes`(메시지, 파일, 계정, 설정, 백업), 모든 `DougBot erased` 폴더, `.agentes-runner`(에이전트가 이 컴퓨터에 저장한 것, 예를 들어 브라우저와 로그인 정보), `agentes`(에이전트 파일). 이름이 점으로 시작하는 폴더는 숨겨져 있어요. Mac에서는 Finder에서 홈 폴더를 열고 ⇧⌘.(Shift, Command, 마침표 키)를 누르면 보여요.",
+              "홈 폴더에서 다음 폴더를 삭제하세요. 내 데이터가 들어 있고 삭제하면 되돌릴 수 없으니, 나중에 필요할 수 있다면 먼저 다른 곳에 백업해 두세요. `.agentes`(메시지, 파일, 계정, 설정, 백업), 모든 `DougBot erased` 폴더, `.agentes-runner`(에이전트가 이 컴퓨터에 저장한 것, 예를 들어 브라우저와 로그인 정보), `dougbot` 또는 `agentes`(에이전트 파일). 이름이 점으로 시작하는 폴더는 숨겨져 있어요. Mac에서는 Finder에서 홈 폴더를 열고 ⇧⌘.(Shift, Command, 마침표 키)를 누르면 보여요.",
               "앱 자체의 폴더를 삭제하세요. 앱 설정, 창의 로그인 정보, 로그만 들어 있어요. Mac: `~/Library`의 Application Support, Caches, HTTPStorages, Logs, Preferences, WebKit 폴더에서 이름이 `app.dougbot.desktop`으로 시작하는 모든 것과 `~/Library/LaunchAgents`의 `DougBot.plist`. Windows: `%APPDATA%\\app.dougbot.desktop`과 `%LOCALAPPDATA%\\app.dougbot.desktop`. Linux: `~/.config/app.dougbot.desktop`과 `~/.local/share/app.dougbot.desktop`. Mac에서 이 폴더들을 열려면 Finder에서 ⇧⌘G를 누르고 경로(예: `~/Library/Caches`)를 입력하세요.",
             ],
           },
@@ -127,12 +127,12 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
             list: ["앱을 종료한 다음, 앱에 들어 있는 서버로 데이터베이스를 덤프하세요. Mac에서는:"],
           },
           {
-            code: "BUN_BE_BUN=1 /Applications/DougBot.app/Contents/MacOS/agentes-runner \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql",
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql',
           },
           {
             list: [
-              "[서버에 agentes.chat을 설치](/help/install-on-a-server)하되 아직 시작하지 마세요. 그 서버의 `.env`에 `~/.agentes/.env`의 `AGENTES_SECRET`을 넣고, 데이터베이스만 시작하세요: `docker compose up -d postgres`.",
-              "덤프를 불러오세요: `docker compose exec -T postgres psql -U agentes -d agentes -v ON_ERROR_STOP=1 < agentes.sql`.",
+              "[서버에 agentes.chat을 설치](/help/install-on-a-server)하되 아직 시작하지 마세요: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. 그 서버의 `.env`에서 `DOUGBOT_SECRET`를 설정이 만든 값 대신 `~/.agentes/.env`의 `AGENTES_SECRET` 값으로 바꾼 뒤, 데이터베이스만 시작하세요: `docker compose up -d postgres`.",
+              "덤프를 불러오세요: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
               "`docker compose up -d`로 시작하고, 전체 가이드에 나온 대로 `~/.agentes/files`를 복사한 다음, 전처럼 로그인하세요.",
             ],
           },
@@ -219,7 +219,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "folders",
         heading: "폴더",
         blocks: [
-          "에이전트마다 항상 `~/dougbot/<workspace>`에 자기 폴더가 있어요. 다른 폴더는 웹사이트가 아니라 컴퓨터에서 직접만 허용할 수 있어요. 앱에서는 **환경설정 › 폴더**, 서버에서는 `agentes-runner folders allow`로 허용하세요. 폴더 허용은 워크스페이스마다 따로예요. 한 워크스페이스에서 허용한 폴더는 그 워크스페이스의 에이전트에게만 적용돼요. 폴더를 제거해도 아무것도 삭제되지 않고 접근 권한만 없어져요.",
+          "에이전트마다 항상 `~/dougbot/<workspace>`에 자기 폴더가 있어요. 다른 폴더는 웹사이트가 아니라 컴퓨터에서 직접만 허용할 수 있어요. 앱에서는 **환경설정 › 폴더**, 서버에서는 `dougbot-runner folders allow`로 허용하세요. 폴더 허용은 워크스페이스마다 따로예요. 한 워크스페이스에서 허용한 폴더는 그 워크스페이스의 에이전트에게만 적용돼요. 폴더를 제거해도 아무것도 삭제되지 않고 접근 권한만 없어져요.",
         ],
       },
       {
@@ -236,7 +236,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "agentes.chat은 키, 토큰, 로그인 정보를 가리키는 명령을 거부하지만, 그건 규칙일 뿐 벽은 아니에요. **명령**은 처음부터 켜져 있어요. 앱이 물어볼 때 **허용**을 누르기 전에, 또는 나중에 **환경설정\u00a0›\u00a0도구**에서 끌 수 있어요. 거기에는 워크스페이스마다 스위치가 있고(앱 0.8.1 이상), 다시 켜기 전에 앱이 먼저 물어봐요. Claude Code와 Codex는 명령이 꺼져 있어도 에이전트 폴더에서 자기 규칙에 따라 자기 명령을 실행해요.",
-          "진짜 벽이 필요하면 Linux 서버를 쓰세요. Debian 13에 `--system`으로 설치하면 에이전트마다 자기 사용자가 생겨요. Ubuntu에서는 에이전트가 `agentes`라는 사용자 하나를 함께 써요. 서로의 폴더는 보이지만 내 것이나 서버의 것은 보이지 않아요. 아니면 에이전트에게 전용 컴퓨터를 주세요.",
+          "진짜 벽이 필요하면 Linux 서버를 쓰세요. Debian 13에 `--system`으로 설치하면 에이전트마다 자기 사용자가 생겨요. Ubuntu에서는 에이전트가 `dougbot`라는 사용자 하나를 함께 써요. 서로의 폴더는 보이지만 내 것이나 서버의 것은 보이지 않아요. 아니면 에이전트에게 전용 컴퓨터를 주세요.",
         ],
       },
     ],
@@ -756,7 +756,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**(기본값): `https://agentes.<내-tailnet>.ts.net`의 비공개 HTTPS로, Tailscale 네트워크에 있는 기기만 열 수 있습니다. 설치 전에 https://console.tailscale.com/admin/dns 에서 MagicDNS와 HTTPS를 켜고, 설정에서 물어볼 인증 키(auth key)를 https://console.tailscale.com/admin/settings/keys 에서 만들어 두세요.",
+              "**Tailscale**(기본값): `https://dougbot.<내-tailnet>.ts.net`의 비공개 HTTPS로, Tailscale 네트워크에 있는 기기만 열 수 있습니다. 설치 전에 https://console.tailscale.com/admin/dns 에서 MagicDNS와 HTTPS를 켜 두세요. 그러면 설정이 Tailscale에 로그인해 서버를 추가할 링크와 QR 코드를 보여 줍니다.",
               "**공개 도메인**: 인터넷의 누구나 열 수 있습니다(예: `https://chat.example.com`). 도메인이 서버를 가리키게 하고 80, 443 포트를 여세요. 설정이 인증서를 받고 갱신하며, 도메인을 공개하기 전에 계정을 만들도록 안내합니다.",
               "**이 기기만**: `http://localhost:3000`. 내 컴퓨터에서 시험해 보는 용도입니다.",
             ],
@@ -779,7 +779,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "이메일이 없으면 agentes.chat은 이메일을 보내는 대신 로그에 기록하므로, 초대 링크는 거기서 복사할 수 있습니다. 비밀번호 재설정은 꺼져 있고, 계정의 새 이메일은 코드나 링크 없이 바로 바뀝니다.",
           {
-            code: "docker compose logs agentes | grep 'email (not sent'",
+            code: "docker compose logs dougbot | grep 'email (not sent'",
           },
           "설정에서는 내 메일 서버(SMTP)나 MillionSend, Resend 같은 Resend 호환 API의 키를 쓸 수 있습니다. 다른 보낸 사람을 고르지 않으면 이메일은 서버 도메인의 `ping@`에서 나가며, 그 도메인은 이메일 서비스에서 인증되어 있어야 합니다. 나중에 설정하려면 설치를 다시 실행하세요.",
         ],
@@ -801,7 +801,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "computers",
         heading: "에이전트의 컴퓨터",
         blocks: [
-          "설정에서 이 서버를 에이전트의 컴퓨터로도 만들 수 있습니다. 에이전트는 거기서 명령을 실행하고 브라우저를 쓰고 파일을 둡니다. 설정이 물어보며, 서버가 잘 감당할 수 있을 때 예를 제안합니다. Debian 13에서는 에이전트마다 화면이 있는 자기 사용자가 생깁니다. Ubuntu에서는 에이전트가 `agentes`라는 사용자 하나를 함께 씁니다. 아니요라고 답했다면 `--computer yes`를 붙여 설치를 다시 실행하세요.",
+          "설정에서 이 서버를 에이전트의 컴퓨터로도 만들 수 있습니다. 에이전트는 거기서 명령을 실행하고 브라우저를 쓰고 파일을 둡니다. 설정이 물어보며, 서버가 잘 감당할 수 있을 때 예를 제안합니다. Debian 13에서는 에이전트마다 화면이 있는 자기 사용자가 생깁니다. Ubuntu에서는 에이전트가 `dougbot`라는 사용자 하나를 함께 씁니다. 아니요라고 답했다면 `--computer yes`를 붙여 설치를 다시 실행하세요.",
           {
             code: "curl -fsSL https://dougbot.app/install | sh -s -- --computer yes",
           },
@@ -812,15 +812,15 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "backups",
         heading: "백업과 복원",
         blocks: [
-          "서버는 세 가지로 이루어집니다. 데이터베이스, 올린 파일, 그리고 `.env`의 `AGENTES_SECRET`입니다. `.env`의 사본은 백업과 떨어진 안전한 곳에 두세요. 이 비밀이 없으면 복원한 데이터베이스에 저장된 키를 읽을 수 없습니다.",
+          "서버는 세 가지로 이루어집니다. 데이터베이스, 올린 파일, 그리고 `.env`의 `DOUGBOT_SECRET`입니다. `.env`의 사본은 백업과 떨어진 안전한 곳에 두세요. 이 비밀이 없으면 복원한 데이터베이스에 저장된 키를 읽을 수 없습니다.",
           "매일 백업하려면 Cloudflare R2나 다른 S3 호환 저장소에 비공개 버킷을 만들고, 그 안에서 읽기, 쓰기, 삭제를 할 수 있는 키를 만드세요. 이를 `.env`에 넣고 `COMPOSE_PROFILES`에 `backup`을 더하세요(공개 도메인이라면 `https,backup`).",
           {
-            code: "S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com\nS3_ACCESS_KEY_ID=…\nS3_SECRET_ACCESS_KEY=…\nS3_BACKUP_BUCKET=agentes-backups\nCOMPOSE_PROFILES=tailscale,backup",
+            code: "S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com\nS3_ACCESS_KEY_ID=…\nS3_SECRET_ACCESS_KEY=…\nS3_BACKUP_BUCKET=dougbot-backups\nCOMPOSE_PROFILES=tailscale,backup",
           },
           "그런 다음 설치 폴더에서 `docker compose up -d`를 실행하세요. 데이터베이스는 03:00 UTC에 덤프되고 각 덤프는 14일 동안 보관됩니다. `docker compose run --rm backup now`는 바로 하나를 만들고, `docker compose run --rm backup list`는 목록을 보여 줍니다. 덤프에는 데이터베이스만 들어갑니다. `files` 볼륨에 있는 올린 파일은 따로 복사해야 하며, 그 명령은 아래의 전체 안내에 있습니다.",
-          "복원하려면 `docker compose run --rm -T backup fetch <이름> > agentes.dump`로 덤프를 받은 뒤, 앱을 멈춘 상태에서 빈 데이터베이스에 불러오세요.",
+          "복원하려면 `docker compose run --rm -T backup fetch <이름> > dougbot.dump`로 덤프를 받은 뒤, 앱을 멈춘 상태에서 빈 데이터베이스에 불러오세요.",
           {
-            code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
+            code: "docker compose stop dougbot\ndocker compose exec -T postgres dropdb -U dougbot --force dougbot\ndocker compose exec -T postgres createdb -U dougbot dougbot\ndocker compose exec -T postgres pg_restore -U dougbot -d dougbot --exit-on-error < dougbot.dump\ndocker compose start dougbot",
           },
           "덤프를 만든 버전이나 그보다 새 버전에 복원하세요.",
         ],
@@ -840,7 +840,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "data",
         heading: "보내는 정보",
         blocks: [
-          "서버는 하루에 한 번 agentes.chat에 익명 사용 통계를 보냅니다. 사람 수, 에이전트 수, 기기 크기, 사용한 AI 토큰, 에이전트의 브라우저가 주고받은 데이터 양 같은 숫자입니다. 메시지, 파일, 이름, 사이트는 보내지 않습니다. `docker compose run --rm agentes telemetry`는 보낼 내용을 그대로 보여 줍니다. 소유자는 **설정\u00a0›\u00a0일반**이나 `.env`의 `TELEMETRY=off`로 끌 수 있습니다.",
+          "서버는 하루에 한 번 agentes.chat에 익명 사용 통계를 보냅니다. 사람 수, 에이전트 수, 기기 크기, 사용한 AI 토큰, 에이전트의 브라우저가 주고받은 데이터 양 같은 숫자입니다. 메시지, 파일, 이름, 사이트는 보내지 않습니다. `docker compose run --rm dougbot telemetry`는 보낼 내용을 그대로 보여 줍니다. 소유자는 **설정\u00a0›\u00a0일반**이나 `.env`의 `TELEMETRY=off`로 끌 수 있습니다.",
           "오류 보고는 직접 고른 Sentry 호환 서버를 `SENTRY_DSN`에 설정하지 않는 한 어디에도 가지 않습니다. 보고에는 오류와 발생 위치가 들어가며, 메시지, 이메일, IP 주소, 쿠키, 토큰은 들어가지 않습니다.",
         ],
       },

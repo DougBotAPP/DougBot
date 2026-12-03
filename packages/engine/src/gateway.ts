@@ -258,6 +258,7 @@ const masked = (
     ? redactCredentials(key.endpoint.baseURL.replace(/^https?:\/\//, "").split("/")[0] ?? "")
     : provider;
   out.platformKey = key.credentialId === null;
+  out.quota = error.quota;
   return out;
 };
 

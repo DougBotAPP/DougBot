@@ -768,9 +768,9 @@ describe("the rest of the app through the right hand", () => {
       .insert(schema.whatsappAccounts)
       .values({
         orgId: f.org.id,
-        label: "LE PESSOAL ESPANHA",
+        label: "PESSOAL COMERCIAL",
         status: "connected",
-        phone: "34603892669",
+        phone: "5511999990002",
         instanceId: "i-1",
         tokenCiphertext: "c",
         wrappedDataKey: "k",
@@ -781,22 +781,22 @@ describe("the rest of the app through the right hand", () => {
     if (!number) throw new Error("no number");
     const numberNow = async () =>
       (await f.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.id, number.id)))[0];
-    const ctx = await lodiRun(f, f.owner.id, "libera o whatsapp LE PESSOAL ESPANHA para o dev");
+    const ctx = await lodiRun(f, f.owner.id, "libera o whatsapp PESSOAL COMERCIAL para o dev");
     const missing = await act(f, ctx, {
       action: "set_whatsapp_agent",
       input: { number: "Brasil", agent: `@${f.agent.handle}` },
     });
-    expect(missing.content).toContain('"LE PESSOAL ESPANHA"');
+    expect(missing.content).toContain('"PESSOAL COMERCIAL"');
     const out = await act(f, ctx, {
       action: "set_whatsapp_agent",
-      input: { number: "le pessoal espanha", agent: `@${f.agent.handle}` },
+      input: { number: "pessoal comercial", agent: `@${f.agent.handle}` },
     });
     expect(out.content).toContain("Done at once");
     expect(await numberNow()).toMatchObject({ agentId: f.agent.id, agentOn: true });
     // By its phone too, and quiet.
     await act(f, ctx, {
       action: "set_whatsapp_agent",
-      input: { number: "+34 603 892 669", agent: `@${f.agent.handle}`, answers: false },
+      input: { number: "+55 11 99999-0002", agent: `@${f.agent.handle}`, answers: false },
     });
     expect(await numberNow()).toMatchObject({ agentId: f.agent.id, agentOn: false });
     const messageId = await reply(f, ctx);
@@ -807,16 +807,16 @@ describe("the rest of the app through the right hand", () => {
     const biaRun = await lodiRun(f, bia.id, "libera o whatsapp");
     const unseen = await act(f, biaRun, {
       action: "set_whatsapp_agent",
-      input: { number: "LE PESSOAL ESPANHA", agent: `@${f.agent.handle}` },
+      input: { number: "PESSOAL COMERCIAL", agent: `@${f.agent.handle}` },
     });
-    expect(unseen.content).not.toContain("ESPANHA");
+    expect(unseen.content).not.toContain("COMERCIAL");
     await f.db
       .update(schema.whatsappAccounts)
       .set({ people: [bia.id] })
       .where(eq(schema.whatsappAccounts.id, number.id));
     const hers = await act(f, biaRun, {
       action: "set_whatsapp_agent",
-      input: { number: "LE PESSOAL ESPANHA", agent: `@${f.agent.handle}` },
+      input: { number: "PESSOAL COMERCIAL", agent: `@${f.agent.handle}` },
     });
     expect(hers.content).toContain("They can't make this change");
     expect((await numberNow())?.agentId).toBeNull();

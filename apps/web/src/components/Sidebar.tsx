@@ -342,6 +342,11 @@ export function Sidebar() {
   const toolOrder = toolsHere(sidebarItemOrder(personal), usePortalOn(), hiddenTools, useMediaOn());
   const listed = toolOrder.filter((id) => inSidebarList(sidebarPlace(sidebarItems, id, personal), counts[id] ?? 0));
   const inMore = toolOrder.filter((id) => !listed.includes(id));
+  const moreBadge =
+    (inMore.includes("waiting") ? waitingTotal : 0) +
+    (!listed.includes("waiting") && !inMore.includes("waiting") && inMore.includes("approvals") ? pending : 0) +
+    (!listed.includes("waiting") && inMore.includes("proposals") ? proposalsWaiting : 0) +
+    (inMore.includes("issues") ? taskMentions + missionsWaiting : 0);
   const countOf = (id: SidebarItem) =>
     id === "waiting" && waitingTotal > 0 ? (
       <CountBadge aria-label={t("notifications.summaryWaiting", { count: waitingTotal })}>
@@ -491,7 +496,7 @@ export function Sidebar() {
   const groups = useAgentGroups(orgId).data ?? [];
   const byGroup = agentSections(shownAgents, groups, (a) => a.id);
   const ordered = (items: Agent[]) => sortAgents(items, view.agentSort, me.user.id, busy, lastActive);
-  // Doug (after Nordus's pinned hero): up to four agents pinned on top leave the list for a row of big faces under the
+  // Pinned hero: up to four agents pinned on top leave the list for a row of big faces under the
   // search. The rail keeps them as rows.
   // DougBot: the right hand (the Doug, the team's chief) always first in the row, fixed; then the pinned ones.
   const pinnedLoose = splitPinned(byGroup.ungrouped, pins.agents, (a) => a.id).top;
@@ -1210,7 +1215,14 @@ export function Sidebar() {
       {/* A personal workspace's end (ADR 0159): one More, holding Início, Go to… and every tool not in sight. */}
       {personal && (
         <div className="sidebar__end">
-          <MoreTools items={inMore} row={toolRow} countOf={countOf} onCustomize={() => setCustomizing(true)} home />
+          <MoreTools
+            items={inMore}
+            row={toolRow}
+            countOf={countOf}
+            hiddenCount={moreBadge}
+            onCustomize={() => setCustomizing(true)}
+            home
+          />
         </div>
       )}
 
@@ -2024,12 +2036,14 @@ function MoreTools({
   items,
   row,
   countOf,
+  hiddenCount = 0,
   onCustomize,
   home = false,
 }: {
   items: SidebarItem[];
   row: (id: SidebarItem) => ReactNode;
   countOf: (id: SidebarItem) => ReactNode;
+  hiddenCount?: number;
   onCustomize: () => void;
   /** At a personal workspace's end (ADR 0159): Início and Go to… open its list, and it opens upward. */
   home?: boolean;
@@ -2052,6 +2066,7 @@ function MoreTools({
           <button ref={trigger} type="button" className="sidebar__item sidebar__more" title={t("shell.more")}>
             <Icon name="more" />
             <span className="sidebar__item-label">{t("shell.more")}</span>
+            {hiddenCount > 0 && <CountBadge aria-hidden="true">{badgeCount(hiddenCount)}</CountBadge>}
             <Icon name="chevronRight" size={16} className="sidebar__more-chevron" />
           </button>
         }
@@ -2147,7 +2162,7 @@ function PinnedMark() {
 const HERO_MAX = 4;
 
 /**
- * Doug's pinned hero (after Nordus's PinnedHero): the agents pinned on top as a row of big glass faces under the search,
+ * Doug's pinned hero: the agents pinned on top as a row of big glass faces under the search,
  * each with its name under it. Each is its DM's link, with the row's own right-click menu (pin, hide, group, settings),
  * its unread count on the face and its drag into a group, so nothing the row did is lost.
  */

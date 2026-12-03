@@ -67,7 +67,7 @@ const waiting = (): AppNotification[] => [
 
 const go = async ({
   notifications = waiting(),
-  reviews = [piece({ title: "Vista Mar" }), piece({ title: "Carrossel Glenwood", medium: "design" })],
+  reviews = [piece({ title: "Vista Mar" }), piece({ title: "Carrossel Aurora", medium: "design" })],
   approvals = true,
   path = "review",
 }: {
@@ -109,7 +109,7 @@ describe("Revisão with decisions", () => {
     await settle(4);
     expect(tab(/^Materiais/).getAttribute("aria-selected")).toBe("true");
     expect(within(main).getByText("Vista Mar")).toBeTruthy();
-    expect(within(main).getByText("Carrossel Glenwood")).toBeTruthy();
+    expect(within(main).getByText("Carrossel Aurora")).toBeTruthy();
     expect(decisionRows()).toHaveLength(0);
   });
 

@@ -1,4 +1,5 @@
 import { type AgentColor, agentGradient } from "@dougbot/ui";
+import { resetArrivalTyping } from "./arrival-typing";
 
 /**
  * The Doug's moments over the whole app (docs/adr/doug-0060-animations.md, addendum 2026-11-30): a workspace made
@@ -25,6 +26,7 @@ export function subscribeDougMoment(listener: () => void) {
 
 /** A workspace was made: `name` and its logo's address, when it has one. */
 export function showWorkspaceReady(name: string, logo: string | null) {
+  resetArrivalTyping();
   current = { kind: "ready", name, logo, at: Date.now() };
   tell();
 }

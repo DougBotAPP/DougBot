@@ -1,0 +1,219 @@
+/**
+ * What each of the app's pages may ask of the main process. One list for the three preloads (which refuse anything
+ * else before it leaves the page), the main process (which checks the caller's window again, never trusting the
+ * preload) and the tests. It is the app's own permission table: a command a window isn't listed for does nothing there.
+ */
+
+/** The app's own windows, by the label the main process gives each one. */
+export type WindowLabel = "popover" | "welcome" | "prefs" | "notch";
+
+/** The windows that load the app's own pages (`index.html`) and carry the `app` preload. */
+export const APP_WINDOWS: readonly WindowLabel[] = ["popover", "welcome", "prefs", "notch"];
+
+/** The main window (the server's own page, remote) and its cover (the app's page over it while it loads). */
+export const MAIN_LABEL = "main";
+export const COVER_LABEL = "main-cover";
+
+/** Every label a page may be in. */
+export type PageLabel = WindowLabel | typeof MAIN_LABEL | typeof COVER_LABEL;
+
+/** The commands each app window may call. */
+export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> = {
+  notch: [
+    "runners_list",
+    "runner_send",
+    "open_external",
+    "show_window",
+    "notch_info",
+    "notch_place",
+    "notch_haptic",
+    "notch_interactive",
+    "notch_open_app",
+    "notch_reply",
+    "notch_open",
+    "notch_decide",
+  ],
+  popover: [
+    "runners_list",
+    "runner_send",
+    "runner_add",
+    "open_external",
+    "reveal_folder",
+    "set_tray_state",
+    "tray_visible",
+    "servers_get",
+    "workspaces_get",
+    "autostart_set",
+    "show_window",
+    "hide_window",
+    "quit_app",
+    "app_info",
+    "notch_set",
+    "notify",
+    "notify_site_set",
+    "this_mac_reply",
+    "app_menu_set",
+    "this_mac_listening",
+    "local_server_status",
+    "local_server_start",
+    "local_server_stop",
+    "local_server_restart",
+    "local_server_diagnostics",
+    "local_server_sync",
+    "screen_access",
+    "accessibility_access",
+    "disk_access",
+    "privacy_open",
+    "update_install",
+  ],
+  prefs: [
+    "runners_list",
+    "runner_send",
+    "runner_remove",
+    "runner_add",
+    "open_external",
+    "reveal_folder",
+    "pick_folder",
+    "servers_get",
+    "workspaces_get",
+    "site_fetch",
+    "server_choose",
+    "server_remove",
+    "server_sign_out",
+    "tray_visible",
+    "notify_site_set",
+    "show_window",
+    "hide_window",
+    "app_info",
+    "app_reopen",
+    "compat_get",
+    "compat_set",
+    "notch_set",
+    "autostart_get",
+    "autostart_set",
+    "background_service_get",
+    "background_service_set",
+    "update_install",
+    "update_cancel",
+    "local_server_status",
+    "local_server_start",
+    "local_server_stop",
+    "local_server_restart",
+    "local_server_reach",
+    "local_server_reach_stop",
+    "local_server_usage",
+    "local_server_backup",
+    "local_server_backups_set",
+    "local_server_restore",
+    "local_server_erase",
+    "keep_running",
+    "open_system_settings",
+    "welcome_add",
+    "local_server_diagnostics",
+    "tailscale_status",
+    "tailscale_open",
+    "pair_ask",
+    "screen_access",
+    "screen_request",
+    "accessibility_access",
+    "disk_access",
+    "network_ask",
+    "privacy_open",
+    "setup_state_get",
+    "setup_state_set",
+  ],
+  welcome: [
+    "runners_list",
+    "runner_send",
+    "runner_add",
+    "open_external",
+    "servers_get",
+    "workspaces_get",
+    "server_choose",
+    "discover",
+    "link_take",
+    "welcome_mode_take",
+    "show_window",
+    "hide_window",
+    "app_info",
+    "local_server_status",
+    "local_server_install",
+    "local_server_cancel",
+    "local_server_reach_stop",
+    "local_server_start",
+    "local_server_diagnostics",
+    "tailscale_status",
+    "tailscale_open",
+    "autostart_set",
+    "site_fetch",
+    "pair_link_info",
+    "screen_access",
+    "screen_request",
+    "accessibility_access",
+    "disk_access",
+    "network_ask",
+    "privacy_open",
+    "setup_state_get",
+    "setup_state_set",
+  ],
+};
+
+/** The main window's cover: the commands it may call. */
+export const COVER_COMMANDS: readonly string[] = [
+  "cover_server",
+  "cover_retry",
+  "cover_hide",
+  "cover_details",
+  "servers_get",
+  "server_choose",
+  "local_server_status",
+  "local_server_start",
+  "local_server_reach",
+  "local_server_diagnostics",
+  "show_window",
+  "tailscale_status",
+  "tailscale_open",
+];
+
+/**
+ * What the main window's page (the server's own site, a remote page) may ask: six calls, by the name the site already
+ * uses (`__TAURI_INTERNALS__.invoke`), each mapped to the channel the main process answers on. Nothing else.
+ */
+export const MAIN_COMMANDS: Readonly<Record<string, string>> = {
+  this_mac: "main:this_mac",
+  page_ready: "main:page_ready",
+  context_menu: "main:context_menu",
+  "plugin:window|minimize": "main:window_minimize",
+  "plugin:window|toggle_maximize": "main:window_toggle_maximize",
+  "plugin:window|close": "main:window_close",
+};
+
+/** The events the main process sends the app's windows (`emit`/`emitTo`), by the names the pages listen for. */
+export const APP_EVENTS: readonly string[] = [
+  "runner://line",
+  "runner://state",
+  "window://shown",
+  "workspaces://changed",
+  "link://pending",
+  "update://progress",
+  "notch://screen",
+  "notch-message",
+  "notch-message-read",
+  "this-mac://request",
+  "menu://action",
+  "badge://counts",
+  "local-server://status",
+  "local-server://step",
+  "local-server://reach",
+  "host://new",
+];
+
+/** Channels the preloads and the main process agree on. */
+export const CHANNELS = {
+  bootInfo: "desktop:boot-info",
+  windowLabel: "app:window-label",
+  invoke: "app:invoke",
+  event: "app:event",
+  resize: "app:resize",
+  coverInvoke: "cover:invoke",
+} as const;

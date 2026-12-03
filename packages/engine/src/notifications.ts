@@ -20,6 +20,7 @@ import {
 import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
 import { decidableBySql } from "./approvals";
+import { blockersOf } from "./block-checks";
 import { NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import type { PreviewMeta } from "./message-preview";
@@ -622,7 +623,10 @@ export interface NotifyInput {
  */
 export async function notify(deps: NotificationDeps, input: NotifyInput): Promise<NotificationView[]> {
   const actorUser = input.actor?.type === "user" ? input.actor.id : null;
-  const wanted = [...new Set([...input.userIds].filter((u): u is string => !!u && u !== actorUser))];
+  const asked = [...new Set([...input.userIds].filter((u): u is string => !!u && u !== actorUser))];
+  // Whoever blocked the person who did it hears nothing of them (docs/adr/doug-0120-report-and-block.md).
+  const blockers = actorUser ? await blockersOf(deps.db, input.orgId, actorUser, asked) : new Set<string>();
+  const wanted = asked.filter((u) => !blockers.has(u));
   if (wanted.length === 0) return [];
   // People of this organization only (an agent's id never matches a member).
   const members = await deps.db

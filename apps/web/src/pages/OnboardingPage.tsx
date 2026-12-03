@@ -106,6 +106,7 @@ export function OnboardingPage() {
   const [companyTyped, setCompany] = useState<CompanyAnswers | null>(null);
   // Made here; else the one this person is setting up (another tab, a visit cut short), which resumes.
   const [created, setCreated] = useState<{ orgId: string; generalChannelId: string } | null>(null);
+  const createdRef = useRef<{ orgId: string; generalChannelId: string } | null>(null);
   const [deleting, setDeleting] = useOpenParam("delete");
   const [account, setAccount] = useOpenParam("account");
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -254,7 +255,8 @@ export function OnboardingPage() {
       let made: { orgId: string; generalChannelId: string } | null = null;
       let now: Me | undefined;
       const zone = browserTimezone();
-      if (!orgId) {
+      const existingId = orgId ?? createdRef.current?.orgId ?? null;
+      if (!existingId) {
         const res = await api.orgs.create({
           name: mode === "personal" ? t("onboarding.personal.name") : name.trim(),
           ...(mode === "personal" ? { mode: "personal" as const } : {}),
@@ -262,19 +264,26 @@ export function OnboardingPage() {
           memberTimezone: zone ?? undefined,
         });
         made = { orgId: res.organization.id, generalChannelId: res.generalChannelId };
+        createdRef.current = made;
         now = res.me;
-      } else if (mode === "team") {
-        await api.orgs.updateSettings(orgId, { name: name.trim() });
+      } else {
+        if (createdRef.current) made = createdRef.current;
+        if (mode === "team") await api.orgs.updateSettings(existingId, { name: name.trim() });
       }
-      const id = made?.orgId ?? orgId ?? "";
-      if (mode === "team") await api.orgs.updateSettings(id, { context: companyContext(t, company) });
-      await Promise.all([
-        qc.prefetchQuery({ queryKey: keys.settings(id), queryFn: () => api.orgs.settings(id) }),
-        qc.prefetchQuery({ queryKey: keys.agents(id), queryFn: () => api.agents.list(id) }),
-      ]);
-      if (now) qc.setQueryData(keys.me, now);
-      else await qc.invalidateQueries({ queryKey: keys.me });
-      if (made) setCreated(made);
+      const id = made?.orgId ?? existingId ?? "";
+      try {
+        if (mode === "team") await api.orgs.updateSettings(id, { context: companyContext(t, company) });
+        await Promise.all([
+          qc.prefetchQuery({ queryKey: keys.settings(id), queryFn: () => api.orgs.settings(id) }),
+          qc.prefetchQuery({ queryKey: keys.agents(id), queryFn: () => api.agents.list(id) }),
+        ]);
+        if (now) qc.setQueryData(keys.me, now);
+        else await qc.invalidateQueries({ queryKey: keys.me });
+        if (made) setCreated(made);
+      } catch (err) {
+        if (made) setCreated(made);
+        throw err;
+      }
     },
   });
 
@@ -607,6 +616,24 @@ export function OnboardingPage() {
               <p className="frun__note muted" role="status">
                 {t("common.loading")}
               </p>
+            ) : choices.length === 0 && (gallery.isError || (!personal && doug.isError)) ? (
+              <>
+                <p className="frun__note" role="alert">
+                  {t("common.loadFailed")}
+                </p>
+                <div className="frun__actions">
+                  <Button
+                    block
+                    disabled={busy}
+                    onClick={() => {
+                      void gallery.refetch();
+                      if (!personal) void doug.refetch();
+                    }}
+                  >
+                    {t("common.retry")}
+                  </Button>
+                </div>
+              </>
             ) : (
               <TemplateGrid choices={choices} pending={applying} disabled={busy} onPick={pickTemplate} />
             )}

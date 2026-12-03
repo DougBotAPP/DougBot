@@ -10,11 +10,12 @@ import { isMessageForSomeoneElse, type Judge } from "./judge";
 import { deliverLiveResult } from "./live-steer";
 import type { Message } from "./messages";
 import { missionOfThread } from "./missions";
+import { wakeParkedOnMessage } from "./outage-wake";
 import { enqueue } from "./outbox";
 import { moveToSibling, quotedRunId, siblingRuns, taskOf } from "./parallel-work";
 import { holdsMessages } from "./run-hold";
 import { handOnMessages, markTriage, queueAfterRun, releaseFromRun } from "./run-inbox";
-import { type AgentRun, computerWaitOf, replyThreadOf } from "./runs";
+import { type AgentRun, computerWaitOf, outageParkedOf, replyThreadOf } from "./runs";
 import { onMessageWhileWaiting } from "./waits";
 
 const { agentRuns, channels, messages } = schema;
@@ -139,6 +140,11 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
     const deliver = async () => {
       if (holds) {
         await handOnMessages(deps.db, deps.pubsub, active, [message.id]).catch(() => null);
+        return;
+      }
+      // Parked on its provider being out: a person's message asks it again now (docs/adr/doug-0122).
+      if (outageParkedOf(active)) {
+        await wakeParkedOnMessage(deps.db, active, message.id).catch(() => false);
         return;
       }
       if (waiting) {

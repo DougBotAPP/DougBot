@@ -100,8 +100,18 @@ export function startsDay(messages: readonly Pick<WhatsAppMessage, "at">[], inde
   return dayKey(older.at) !== dayKey(here.at);
 }
 
-/** The list's filters, as WhatsApp's own row of them. */
-export type ChatFilter = "all" | "unread" | "groups";
+/** The list's filters, as WhatsApp's own row of them, and the conversations waiting for a person ("Sua vez"). */
+export type ChatFilter = "all" | "needs_person" | "unread" | "groups";
+
+/** A conversation the agent left to a person. A server that doesn't say so apart tells it by where the agent stands. */
+const needsPerson = (chat: Pick<WhatsAppChat, "agent" | "needsPerson">) => chat.needsPerson ?? chat.agent === "person";
+
+const keeps: Record<ChatFilter, (chat: WhatsAppChat) => boolean> = {
+  all: () => true,
+  needs_person: needsPerson,
+  unread: (chat) => chat.unread > 0,
+  groups: (chat) => chat.group,
+};
 
 /** Whether a conversation's words hold every word searched for (its name, number or last line), any case or accent. */
 function matches(chat: WhatsAppChat, query: string, w: WhatsAppWords): boolean {
@@ -119,10 +129,12 @@ export function filterChats(
   query: string,
   w: WhatsAppWords,
 ): WhatsAppChat[] {
-  return chats.filter(
-    (chat) => (filter === "all" || (filter === "unread" ? chat.unread > 0 : chat.group)) && matches(chat, query, w),
-  );
+  return chats.filter((chat) => keeps[filter](chat) && matches(chat, query, w));
 }
+
+/** How many conversations wait for a person (the "Sua vez" filter's count). */
+export const needsPersonChats = (chats: readonly Pick<WhatsAppChat, "agent" | "needsPerson">[]) =>
+  chats.filter(needsPerson).length;
 
 /** How many conversations have something unread (the "Não lidas" filter's count). */
 export const unreadChats = (chats: readonly WhatsAppChat[]) => chats.filter((chat) => chat.unread > 0).length;

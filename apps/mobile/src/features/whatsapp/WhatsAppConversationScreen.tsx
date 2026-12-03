@@ -1,10 +1,12 @@
 import {
   keys,
+  useApi,
   useDeleteWhatsAppMessage,
   useForwardWhatsApp,
   useMe,
   useReactWhatsApp,
   useReadWhatsAppChat,
+  useRetryWhatsAppMessage,
   useSendWhatsApp,
   useWhatsApp,
   useWhatsAppChatAgent,
@@ -57,6 +59,7 @@ import { ChatBackdrop } from "../chat/ChatBackdrop";
 import { streamedPart } from "../review/media";
 import { Face } from "../shared/Face";
 import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
+import { pickOne } from "../shared/PickerSheet";
 import { LiveWave, RecordingDot, SlideHint } from "../voice/LiveWave";
 import { GlassRound, LockPill } from "../voice/useDictation";
 import { JumpButton, QuoteBlock, ReactionPill, ReplyBar, SwipeToReply, UploadBubble } from "./ChatParts";
@@ -140,6 +143,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const { colors, scheme } = useTheme();
   const rim = glassLook(scheme, "card");
   const orgId = useOrgId();
+  const api = useApi();
   const toast = useToast();
   const say = useWhatsAppSay();
   const dir = useDirectory();
@@ -152,6 +156,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const query = useWhatsAppMessages(orgId, accountId, chatId);
   useWhatsAppKeepFresh(keys.whatsappMessages(orgId, accountId, chatId), CHAT_FRESH_MS);
   const send = useSendWhatsApp(orgId, accountId);
+  const retry = useRetryWhatsAppMessage(orgId, accountId);
   const upload = useWhatsAppUpload(orgId, accountId);
   const read = useReadWhatsAppChat(orgId, accountId);
   const older = useWhatsAppOlderHistory(orgId, accountId);
@@ -179,6 +184,8 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const rowMessages = useMemo(() => rows.map(rowMessage), [rows]);
   const sending = useSyncExternalStore(subscribeUploads, () => uploadsIn(accountId, chatId));
   const connected = account?.status === "connected";
+  const canRetry = Boolean(api.whatsapp?.retryMessage);
+  const onMeta = account?.provider === "meta";
   const agentId = account?.agentId ?? null;
   const agentName = (agentId && dir.nameOf({ type: "agent", id: agentId })) || w.chat.theAi;
 
@@ -612,13 +619,24 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
                     onOpen={openMedia}
                     onQuote={goTo}
                   />
+                  {item.type !== "album" && newest.fromMe && newest.status === "failed" ? (
+                    <FailedLine
+                      onRetry={
+                        canRetry && newest.kind === "text" && connected
+                          ? () => retry.mutate(newest.id, { onError: failed })
+                          : undefined
+                      }
+                      busy={retry.isPending && retry.variables === newest.id}
+                      disabled={retry.isPending}
+                    />
+                  ) : null}
                 </View>
               );
             }}
             ListFooterComponent={
               query.isFetchingNextPage ? (
                 <ActivityIndicator color={wa.sub} style={styles.older} />
-              ) : complete && connected ? (
+              ) : complete && connected && !onMeta ? (
                 // Everything kept here is on screen: the phone may still have what came before.
                 <View style={styles.older}>
                   <Pressable
@@ -649,8 +667,11 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
                   ? w.chat.takeOver(agentName, quietMinutes)
                   : chat.agent === "on"
                     ? w.chat.strip(agentName)
-                    : chat.agent === "quiet" && chat.agentQuietUntil
-                      ? w.chat.stripQuiet(agentName, formatClock(i18n.language, chat.agentQuietUntil))
+                    : chat.agent === "quiet" && (chat.agentQuietUntil || chat.pausedUntil)
+                      ? w.chat.stripQuiet(
+                          agentName,
+                          formatClock(i18n.language, (chat.agentQuietUntil || chat.pausedUntil) as string),
+                        )
                       : chat.agent === "quiet"
                         ? w.chat.strip(agentName)
                         : chat.agent === "off"
@@ -659,7 +680,40 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
               }
               action={agentStoppable(chat) ? w.chat.stop : chat.agent === "off" ? w.chat.turnOn : w.agent.giveBack}
               busy={setAgent.isPending}
-              onPress={() => setAgent.mutate({ chatId, on: !agentStoppable(chat) }, { onError: failed })}
+              onPress={() => {
+                if (agentStoppable(chat) && chat.pausedUntil !== undefined) {
+                  void pickOne({
+                    title: w.pauseAi.title,
+                    options: [
+                      {
+                        key: "60",
+                        label: w.pauseAi.hour,
+                        sub: w.pauseAi.hourLabel,
+                        leading: { kind: "icon" as const, name: "clock" as const },
+                      },
+                      {
+                        key: "720",
+                        label: w.pauseAi.half,
+                        sub: w.pauseAi.halfLabel,
+                        leading: { kind: "icon" as const, name: "clock" as const },
+                      },
+                      {
+                        key: "off",
+                        label: w.pauseAi.off,
+                        leading: { kind: "icon" as const, name: "x" as const },
+                      },
+                    ],
+                  }).then((picked) => {
+                    if (!picked) return;
+                    setAgent.mutate(
+                      { chatId, on: false, ...(picked !== "off" ? { pauseMinutes: Number(picked) } : {}) },
+                      { onError: failed },
+                    );
+                  });
+                } else {
+                  setAgent.mutate({ chatId, on: !agentStoppable(chat) }, { onError: failed });
+                }
+              }}
               wa={wa}
             />
           ) : null}
@@ -721,7 +775,9 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
                       setStickers(true);
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel={stickers ? w.chat.keyboard : `${w.chat.emoji}, ${w.chat.stickers}`}
+                    accessibilityLabel={
+                      stickers ? w.chat.keyboard : onMeta ? w.chat.emoji : `${w.chat.emoji}, ${w.chat.stickers}`
+                    }
                     accessibilityState={{ expanded: stickers }}
                     hitSlop={6}
                     style={styles.side}
@@ -798,6 +854,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
               onEmoji={addEmoji}
               onErase={eraseOne}
               onSent={() => setStickers(false)}
+              stickersAllowed={!onMeta}
             />
           ) : null}
         </Animated.View>
@@ -811,7 +868,13 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
           queue(files, caption, asDocument);
         }}
       />
-      <MessageMenu message={menuFor} onClose={() => setMenuFor(null)} onReact={onReact} onAction={onAction} />
+      <MessageMenu
+        message={menuFor}
+        onClose={() => setMenuFor(null)}
+        onReact={onReact}
+        onAction={onAction}
+        allowDelete={!onMeta}
+      />
       <ForwardSheet
         accountId={accountId}
         message={forwarding}
@@ -832,6 +895,31 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
           );
         }}
       />
+    </View>
+  );
+}
+
+/** Why a message didn't leave, right below its bubble, with a tap to send it again when only words failed. */
+function FailedLine({ onRetry, busy, disabled }: { onRetry?: () => void; busy: boolean; disabled: boolean }) {
+  const w = useWhatsAppWords();
+  const wa = useWa();
+  return (
+    <View style={styles.failed} accessibilityLiveRegion="polite">
+      <RNText style={[styles.failedText, { color: wa.danger }]}>{w.tick.failed}</RNText>
+      {onRetry ? (
+        <Pressable
+          onPress={onRetry}
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityState={{ disabled, busy }}
+          hitSlop={12}
+          style={({ pressed }) => (pressed || disabled ? styles.pressed : null)}
+        >
+          <RNText style={[styles.failedText, styles.link, { color: wa.ink }]}>
+            {busy ? w.retryingSend : w.retrySend}
+          </RNText>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -892,7 +980,7 @@ const Bubble = memo(function Bubble({
   const stamp = (
     <View style={styles.stamp} accessible accessibilityLabel={[clock, mine ? w.tick[m.status] : ""].join(" ")}>
       <RNText style={[styles.clock, { color: meta }]}>{clock}</RNText>
-      {mine ? <WaTicks status={m.status} color={meta} read={wa.read} /> : null}
+      {mine ? <WaTicks status={m.status} color={meta} read={wa.read} failed={wa.danger} /> : null}
     </View>
   );
   const menu = () => onMenu(m);
@@ -923,7 +1011,7 @@ const Bubble = memo(function Bubble({
   const whiteStamp = (
     <View style={styles.stamp}>
       <RNText style={[styles.clock, { color: "#FFFFFF" }]}>{clock}</RNText>
-      {mine ? <WaTicks status={m.status} color="#FFFFFF" read="#9CFA05" /> : null}
+      {mine ? <WaTicks status={m.status} color="#FFFFFF" read="#9CFA05" failed="#FFFFFF" /> : null}
     </View>
   );
   return (
@@ -1203,10 +1291,20 @@ const styles = StyleSheet.create({
   by: { fontFamily: WA_FONT.s, fontSize: 12.5, lineHeight: 17, marginBottom: 2 },
   words: { fontFamily: WA_FONT.r, fontSize: 15.5, lineHeight: 21 },
   caption: { paddingHorizontal: 6, paddingTop: 5, paddingBottom: 3 },
-  room: { fontFamily: WA_FONT.r, fontSize: 11.5, color: "transparent" },
+  // Not `transparent`: Android draws a fully transparent text in its default color (the chat's `stampRoom`).
+  room: { fontFamily: WA_FONT.r, fontSize: 11.5, color: "rgba(0,0,0,0.004)" },
   gone: { fontStyle: "italic" },
   link: { textDecorationLine: "underline" },
   pressed: { opacity: 0.85 },
+  failed: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 4,
+    paddingHorizontal: 16,
+  },
+  failedText: { fontFamily: WA_FONT.m, fontSize: 13, lineHeight: 18 },
   stampAt: { position: "absolute", right: 12, bottom: 7 },
   stampOver: { right: 8, bottom: 8, borderRadius: 8, paddingHorizontal: 5, paddingVertical: 1 },
   stamp: { flexDirection: "row", alignItems: "center", gap: 3 },

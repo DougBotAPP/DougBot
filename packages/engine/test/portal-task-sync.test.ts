@@ -337,7 +337,7 @@ describe("portal-task-sync integration: lifecycle, activity, audit, final files,
   test("attaching a final deliverable file by assignee moves creation task to in_review automatically", async () => {
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
-    const editor = await addMember(f.db, f.org.id, "member", "Ronny");
+    const editor = await addMember(f.db, f.org.id, "member", "Diego");
     const other = await addMember(f.db, f.org.id, "member", "Bia");
 
     const task = await createIssue(deps, { type: "person", userId: f.owner.id }, f.org.id, {
@@ -489,7 +489,7 @@ describe("portal-task-sync integration: lifecycle, activity, audit, final files,
   test("daily work views (teamAgenda, openTasksBrief, myPortalWork, teamStatus) separate in_review from creation work", async () => {
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
-    const editor = await addMember(f.db, f.org.id, "member", "Ronny");
+    const editor = await addMember(f.db, f.org.id, "member", "Diego");
     const today = "2026-11-18";
 
     const createTask = await createIssue(deps, { type: "person", userId: f.owner.id }, f.org.id, {

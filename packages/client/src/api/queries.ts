@@ -3,6 +3,7 @@ import {
   type InfiniteData,
   mutationOptions,
   notifyManager,
+  type Query,
   type QueryCache,
   type QueryCacheNotifyEvent,
   type QueryClient,
@@ -88,6 +89,7 @@ import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "
 import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
+import { CHAT_KEPT_MS } from "./snapshot";
 import type {
   Actor,
   AdminAsk,
@@ -208,6 +210,7 @@ import type {
   ProposalEdits,
   ReactionCount,
   ReminderInput,
+  ReportReason,
   RequestHeader,
   RightHandApprovals,
   RightHandApprovalsInput,
@@ -1754,8 +1757,8 @@ export const THREAD_PAGE = 200;
  * The latest page of a conversation. Cached per channel and fresh for 30 s
  * (real-time events keep it current, and what they missed before the
  * channel's subscription was confirmed is added then), so switching back is
- * instant; then it revalidates in the background. Kept 30 min after leaving
- * it, so going back later still shows it at once. A read (a reconnect's
+ * instant; then it revalidates in the background. Kept for days after leaving
+ * it (`CHATS_KEPT` of them), so going back later still shows it at once. A read (a reconnect's
  * included) keeps my messages still sending or waiting for the connection.
  */
 export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) =>
@@ -1763,16 +1766,34 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
     queryKey: keys.messages(orgId, channelId),
     queryFn: async ({ client, queryKey }) => {
       const start = client.getQueryData<Message[]>(queryKey);
-      return withLocalCopies(
-        await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE }),
-        client.getQueryData<Message[]>(queryKey),
-        outbox.has,
-        start,
-      );
+      const read = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE });
+      letOldChatsGo(client);
+      return withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start);
     },
     staleTime: 30_000,
-    gcTime: 30 * 60_000,
+    gcTime: CHAT_KEPT_MS,
+    retryDelay: 300,
   });
+
+/**
+ * Conversations kept in memory. `CHAT_KEPT_MS` alone would keep every one a person passed by; half an hour, the limit
+ * before this one, emptied them all while the phone had the app asleep, so each opened with nothing to show.
+ */
+export const CHATS_KEPT = 30;
+
+/** Lets go of the lists least recently read past `CHATS_KEPT`, never one on screen or with a message still sending. */
+function letOldChatsGo(qc: QueryClient) {
+  const lists = qc
+    .getQueryCache()
+    .findAll({
+      predicate: (q) => q.queryKey[2] === "channel" && q.queryKey[4] === "messages" && q.queryKey.length === 5,
+    })
+    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt);
+  for (const q of lists.slice(CHATS_KEPT)) {
+    const idle = q.getObserversCount() === 0 && q.state.fetchStatus === "idle";
+    if (idle && !(q.state.data as Message[] | undefined)?.some((m) => m.local)) qc.getQueryCache().remove(q);
+  }
+}
 
 export const useMessages = (orgId: string, channelId: string, enabled = true) => {
   const api = useApi();
@@ -2014,8 +2035,9 @@ const isMessageList = (key: readonly unknown[]) => key[4] === "messages" || key[
 /**
  * Reads a channel's open lists again once its events reach us (`subscribed`: what happened there before was
  * never sent to us) and adds what they lack, taking nothing away: a message heard live while this read was on
- * its way stays. A read already on its way lands first, so it can't put an older list back over what this one
- * adds. Returns what it read.
+ * its way stays. A list's first read lands before; a list already shown waits for nothing (a read lost on a dead
+ * connection held the new messages back until its deadline), and a read of it that lands later keeps what this one
+ * added (`withLocalCopies`). Returns what it read.
  */
 export async function catchUpChannel(
   api: ApiClient,
@@ -2024,7 +2046,8 @@ export async function catchUpChannel(
   channelId: string,
 ): Promise<Message[]> {
   const prefix = ["org", orgId, "channel", channelId];
-  await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching" }, { cancelRefetch: false });
+  const first = (q: Query) => isMessageList(q.queryKey) && q.state.data === undefined;
+  await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching", predicate: first }, { cancelRefetch: false });
   const reads = qc
     .getQueryCache()
     .findAll({ queryKey: prefix, type: "active" })
@@ -7461,6 +7484,7 @@ export function useNotificationReply(orgId: string) {
 function part<
   K extends
     | "pins"
+    | "safety"
     | "threadFollows"
     | "reads"
     | "working"
@@ -7874,6 +7898,39 @@ export function usePinMessage(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
       void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId, "thread"] });
     },
+  });
+}
+
+/** The people I blocked in this workspace (docs/adr/doug-0120-report-and-block.md); empty where the server has no blocks. */
+export function useBlockedPeople(orgId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.blocks(orgId),
+    queryFn: () => part(api, "safety").blocks(orgId),
+    enabled: Boolean(api.safety),
+    staleTime: 60_000,
+  });
+}
+
+/** Block or unblock a person; the blocked list follows. */
+export function useBlockPerson(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, blocked }: { userId: string; blocked: boolean }) => {
+      const safety = part(api, "safety");
+      return blocked ? safety.block(orgId, userId) : safety.unblock(orgId, userId);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.blocks(orgId) }),
+  });
+}
+
+/** Report a message: `reported` is false when this person had already reported it. */
+export function useReportMessage(orgId: string) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: (input: { channelId: string; messageId: string; reason: ReportReason; note?: string }) =>
+      part(api, "safety").report(orgId, input),
   });
 }
 

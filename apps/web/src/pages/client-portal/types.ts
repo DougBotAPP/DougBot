@@ -96,6 +96,8 @@ export interface ClientPortalData {
   client: { name: string; handle: string; logo: boolean };
   posts: ClientPost[];
   notices: ClientNotice[];
+  /** The server's own source archive, when it offers it (docs/adr/doug-0125-source-offer.md). */
+  source?: string | null;
 }
 
 /** Where the page reads a file: a post's, a mark's, a post's download, the client's logo. */

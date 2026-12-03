@@ -1,0 +1,202 @@
+# The desktop app's packages (ADR 0036, docs/adr/doug-0104-desktop-electron.md). `bun run package:mac|win|linux`
+# builds the app (electron-vite) and packs it; CI fills `resources/binaries` (the runner and agent-browser, per system)
+# and `resources/native` (the server's own files and the web app, for "Run DougBot on this computer") before it does.
+# The same `appId` as the Tauri app's identifier: the app's folders, its login item and its cookies carry over.
+appId: app.dougbot.desktop
+productName: DougBot
+copyright: Copyright © 2026 ZIM INOVA SIMPLES (I.S.)
+asar: true
+# What is unpacked from the archive: a native module can't be loaded from inside it.
+asarUnpack:
+  - node_modules/koffi/**/*
+  - node_modules/@koromix/koffi-*/**/*
+artifactName: ${productName}_${version}_${arch}.${ext}
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+  - "!node_modules/**/*.map"
+# The fuses switch off, at the binary, what the app never uses: running as plain Node, Node's own environment hooks
+# and debugging flags, and loading anything but the packed app; and they check the archive's integrity.
+electronFuses:
+  resetAdHocDarwinSignature: true
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  loadBrowserProcessSpecificV8Snapshot: false
+  grantFileProtocolExtraPrivileges: false
+protocols:
+  - name: DougBot
+    schemes:
+      - dougbot
+      - agenteschat
+extraResources:
+  - from: resources/icons
+    to: icons
+  - from: resources/licenses
+    to: licenses
+  - from: ../../LICENSE
+    to: LICENSE
+  - from: ../../NOTICE
+    to: NOTICE
+  - from: resources/native/server
+    to: server
+  - from: resources/native/web
+    to: web
+  - from: resources/native/licenses/npm
+    to: licenses/npm
+  # A test build's marker (the Desktop workflow's `inspector` input adds it): its pages open Chromium's developer tools.
+  - from: resources/inspector
+    to: inspector
+# The platform's own `extraResources` below are added to these (electron-builder joins the global list and the
+# platform's, never replaces it). The runner and agent-browser (`bin`) are the platform's: one universal pair on a Mac
+# (lipo'd), one pair per architecture on Windows (a single run builds both installers and one `latest.yml`, so each
+# gets its own: `${arch}`), and on Linux each architecture's runner builds its own.
+mac:
+  category: public.app-category.productivity
+  minimumSystemVersion: "13.0"
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/Entitlements.plist
+  entitlementsInherit: build/Entitlements.plist
+  icon: build/icons/app-icon.png
+  darkModeSupport: true
+  # koffi ships one single-arch .node per CPU under @koromix/koffi-darwin-{arm64,x64}; both sit side by side in
+  # both slices of the universal build and koffi loads the one matching process.arch at runtime.
+  x64ArchFiles: "**/node_modules/@koromix/koffi-darwin-*/**/koffi.node"
+  # Each language's usage descriptions (`InfoPlist.strings`) go to the bundle's Resources, where the Mac reads them.
+  extraResources:
+    - from: resources/binaries
+      to: bin
+    - from: build/locales
+      to: .
+  # The Mac's own words for the system's dialogs and menus follow the Mac's language (`build/Info.plist` names them;
+  # each language's usage descriptions are in `build/locales/<lang>.lproj/InfoPlist.strings`).
+  extendInfo:
+    CFBundleAllowMixedLocalizations: true
+    CFBundleLocalizations:
+      - en
+      - pt-BR
+      - es
+      - fr
+      - de
+      - it
+      - nl
+      - ja
+      - ko
+      - zh-Hans
+      - id
+      - tr
+      - pl
+      - ru
+    NSMicrophoneUsageDescription: DougBot uses the microphone for voice messages and voice calls.
+    NSSpeechRecognitionUsageDescription: DougBot uses speech recognition to turn what you say into text when you dictate a message.
+    NSDesktopFolderUsageDescription: Lets the agents working on this Mac open files on your Desktop.
+    NSDocumentsFolderUsageDescription: Lets the agents working on this Mac open files in your Documents folder.
+    NSDownloadsFolderUsageDescription: Lets the agents working on this Mac open files in your Downloads folder.
+    NSLocalNetworkUsageDescription: Lets the agents working on this Mac find and connect to Android phones on your Wi-Fi.
+    NSAppleEventsUsageDescription: Lets the agents working on this Mac automate apps you allow.
+    NSBonjourServices:
+      - _adb-tls-pairing._tcp
+      - _adb-tls-connect._tcp
+      - _adb._tcp
+  target:
+    - target: dmg
+      arch:
+        - universal
+    - target: zip
+      arch:
+        - universal
+dmg:
+  # Signed, so Apple can notarize the .dmg itself (the Desktop workflow staples it).
+  sign: true
+  title: ${productName} ${version}
+  # The name and the team's bots on the brand's green, drawn by scripts/dmg-art.ts (CI, on the Mac).
+  background: build/dmg/background.tiff
+  icon: build/icons/app-icon.png
+  iconSize: 104
+  iconTextSize: 15
+  contents:
+    - x: 200
+      y: 312
+    - x: 520
+      y: 312
+      type: link
+      path: /Applications
+  window:
+    # The title bar is part of the height.
+    width: 720
+    height: 500
+win:
+  icon: build/icons/app-icon-tile.png
+  extraResources:
+    - from: resources/binaries/${arch}
+      to: bin
+  target:
+    - target: nsis
+      arch:
+        - x64
+        - arm64
+# A short flow in the app's own words and pictures (build/installer/installer.nsh, scripts/installer-art.ts): Welcome
+# (Install) → Installing → Done. No folder to choose: it installs in the person's own app folder, and an upgrade
+# installs over the older version without asking.
+nsis:
+  # One installer per processor (the two the feed and the download page name), never a third with both inside.
+  buildUniversalInstaller: false
+  # Apps › Installed apps says the name alone, as the Tauri app did.
+  uninstallDisplayName: ${productName}
+  # `DougBot_<version>_<arch>-setup.exe`: the name the download page and the update feed know (apps/server routes/desktop.ts).
+  artifactName: ${productName}_${version}_${arch}-setup.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  runAfterFinish: true
+  multiLanguageInstaller: true
+  installerLanguages:
+    - en_US
+    - pt_BR
+    - es_ES
+    - fr_FR
+    - de_DE
+    - it_IT
+    - nl_NL
+    - ja_JP
+    - ko_KR
+    - zh_CN
+    - tr_TR
+    - ru_RU
+  installerSidebar: build/installer/side.bmp
+  uninstallerSidebar: build/installer/side-done.bmp
+  installerHeader: build/installer/header.bmp
+  include: build/installer/installer.nsh
+linux:
+  executableName: dougbot
+  extraResources:
+    - from: resources/binaries
+      to: bin
+  category: Network;Chat
+  icon: build/icons/app-icon-tile.png
+  synopsis: DougBot, where people and AI agents work together.
+  mimeTypes:
+    - x-scheme-handler/dougbot
+    - x-scheme-handler/agenteschat
+  target:
+    - target: AppImage
+      arch:
+        - x64
+        - arm64
+    - target: deb
+      arch:
+        - x64
+        - arm64
+deb:
+  recommends:
+    - fonts-noto-cjk
+publish:
+  provider: generic
+  url: https://dougbot.app/api/desktop/electron-update

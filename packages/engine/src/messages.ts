@@ -24,6 +24,7 @@ import { type AgentActionView, actionsFor } from "./agent-actions";
 import { currentHandles } from "./agents";
 import { withDeletedArtifacts } from "./artifacts";
 import { audienceSql, notifyBlocked } from "./audience";
+import { assertNoBlockInDm } from "./block-checks";
 import { resolveChannelLead } from "./channel-lead";
 import { postRefusal, requireChannelAccess } from "./channels";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
@@ -51,7 +52,16 @@ import { afterReplyAnswered } from "./questions";
 import { isQuickAck } from "./quick-ack";
 import { rightHandReaches } from "./right-hand";
 import { inChannelRun, inCurrentSession, waitsOnUsage, workKeepsThread, workTakesPersonMessage } from "./run-scope";
-import { computerWaitSql, KEPT_ON_HOLD, NO_AI, outageParkedSql, passedSql, runErrorDetail, usageWaitSql } from "./runs";
+import {
+  computerWaitSql,
+  KEPT_ON_HOLD,
+  NO_AI,
+  outageParkedSql,
+  outageQuotaSql,
+  passedSql,
+  runErrorDetail,
+  usageWaitSql,
+} from "./runs";
 import { accountInUse, closedRefusal } from "./standing";
 import { afterSteered } from "./steering";
 import {
@@ -220,6 +230,8 @@ export interface Receipts {
     errorParams?: Record<string, string>;
     /** `waiting_input` parked on a provider outage: it retries by itself. */
     outage?: true;
+    /** That outage is a spent quota (docs/adr/doug-0122), with when it renews if known. */
+    quota?: { until?: string };
     /** `waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`). */
     computer?: "queued" | "away" | "line";
     /** `waiting_input` on its plan's limit or its budget: it answers when that renews. */
@@ -269,6 +281,7 @@ export async function receiptsFor(db: Database, orgId: string, list: Message[]):
     status: schema.agentRuns.status,
     error: schema.agentRuns.error,
     outage: outageParkedSql,
+    quota: outageQuotaSql,
     computer: computerWaitSql,
     usage: usageWaitSql,
     passed: passedSql,
@@ -339,6 +352,7 @@ export async function receiptsFor(db: Database, orgId: string, list: Message[]):
         ...(r.error === NO_AI ? { reason: NO_AI } : {}),
         ...(r.status === "failed" && r.error !== NO_AI ? runErrorDetail(r.error) : {}),
         ...(r.outage ? { outage: true as const } : {}),
+        ...(r.quota ? { quota: r.quota } : {}),
         ...(r.computer ? { computer: r.computer } : {}),
         ...(r.usage ? { usage: r.usage } : {}),
         ...(r.passed ? { passed: true as const } : {}),
@@ -1327,6 +1341,8 @@ export async function postPersonMessage(
   const closed = closedRefusal(membership.standing);
   if (closed) throw closed;
   if (!can(membership, "post")) throw postRefusal(workspace);
+  // A person's DM with someone who blocked them, or whom they blocked, is closed (docs/adr/doug-0120-report-and-block.md).
+  if (channel.kind === "dm") await assertNoBlockInDm(deps.db, orgId, userId, channel.dmKey);
   // A task's conversation (ADR 0145): an agent mentioned there that sees the task joins it, so the mention wakes it,
   // and so does the task's agent, which answers what names nobody there (`taskAgentSql`).
   if (channel.kind === "task") {

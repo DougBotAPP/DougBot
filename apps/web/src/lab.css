@@ -1201,10 +1201,13 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   display: grid;
   gap: 8px;
   width: min(340px, calc(100vw - 16px));
-  max-height: min(60vh, 420px);
+  max-height: var(--radix-popover-content-available-height);
   padding: 8px;
   overflow-y: auto;
   scrollbar-width: none;
+}
+.ac-popover.lab-usage__card::-webkit-scrollbar {
+  display: none;
 }
 .lab-usage__head {
   display: flex;
@@ -1360,12 +1363,11 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
-  top: 0;
+  top: calc(var(--tip-y, 0px) - 16px);
   opacity: 0;
-  /* Its height rides on `translate` (the button's middle, `--tip-y`) and its slide from the rail on `transform`: both
-     move a layer, nothing lays out. The height glides only from one button to the next (`data-glide`); a label
-     showing anew starts where its button is. */
-  translate: 0 calc(var(--tip-y, 0px) - 50%);
+  /* Its height is its `top` (the button's middle, `--tip-y`, less half the 32px) and its slide from the rail the
+     `transform`, never a `translate` beside it: the build's minifier drops or merges that. The height glides only from
+     one button to the next (`data-glide`); a label showing anew starts where its button is. */
   transform: translateX(8px);
   transition:
     opacity var(--dur-fast) var(--out),
@@ -1383,7 +1385,7 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   transition:
     opacity var(--dur-fast) var(--out),
     transform var(--dur-base) var(--out),
-    translate var(--dur-base) var(--out);
+    top var(--dur-base) var(--out);
 }
 [data-theme="light"] .lab-rail-label {
   background: var(--lab-lens-bg), var(--lab-float-bg);

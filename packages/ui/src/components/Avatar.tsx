@@ -61,7 +61,10 @@ function useDocumentFundo(): "claro" | "escuro" {
   return useSyncExternalStore(subscribeFundo, readDocumentFundo, () => "escuro");
 }
 function isMacDesktop(): boolean {
-  return typeof document !== "undefined" && document.documentElement.dataset.desktop === "mac";
+  return typeof document !== "undefined" && Boolean(document.documentElement.dataset.desktop);
+}
+function isCpuDesktopRenderer(): boolean {
+  return typeof document !== "undefined" && document.documentElement.dataset.desktopRenderer === "cpu";
 }
 function BotVivoWithFundo(props: Omit<ComponentProps<typeof BotVivo>, "fundo">) {
   const fundo = useDocumentFundo();
@@ -315,7 +318,9 @@ export function Avatar({
   // face at work keeps the glass first, then the larger ones.
   const prioridade =
     (vivo === "ok" || vivo === "dormindo" ? 0 : 4) + (size === "lg" || size === "xl" ? 2 : size === "xs" ? 0 : 1);
-  const macIdle = isMacDesktop() && parado !== false && (vivo === "ok" || vivo === "dormindo");
+  const macIdle =
+    (isCpuDesktopRenderer() && parado !== false) ||
+    (isMacDesktop() && parado !== false && (vivo === "ok" || vivo === "dormindo"));
   const [photoFailed, setPhotoFailed] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new address gets a new try
   useEffect(() => setPhotoFailed(false), [imageUrl]);

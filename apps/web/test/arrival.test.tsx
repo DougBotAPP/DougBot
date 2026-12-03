@@ -5,6 +5,8 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { resetArrivalTyping } from "@/lib/arrival-typing";
+import { dougMomentNow, endDougMoment, showWorkspaceReady } from "@/lib/doug-moments";
 import { describeElement, openFeedback } from "@/lib/feedback";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -228,5 +230,60 @@ describe("feedback about what was clicked", () => {
       fireEvent.change(picker, { target: { files: [new File(["x"], "tela.mp4", { type: "video/mp4" })] } }),
     );
     expect(state.calls.some((c) => c.method === "system.uploadFeedbackFile")).toBe(false);
+  });
+});
+
+describe("writing while arriving (ADR 0160, addendum 2026-12-03): nothing typed is dropped", () => {
+  const dm = () => `/dm/agent/${seedState().agents[0]?.id}?arrival=beta`;
+  const box = () => document.querySelector<HTMLTextAreaElement>(".shell__main--chat textarea[id^='composer-']");
+  const key = (k: string, on: Element = document.activeElement ?? document.body) =>
+    act(async () => fireEvent.keyDown(on, { key: k }));
+  const later = () => act(async () => new Promise((r) => setTimeout(r, 80)));
+
+  afterEach(() => {
+    if (dougMomentNow()) endDougMoment();
+    resetArrivalTyping();
+    localStorage.clear();
+  });
+
+  test("under the ready curtain the notice waits, and keys typed in no box reach the message box", async () => {
+    showWorkspaceReady("Acme", null);
+    await open(seedState(), dm());
+    expect(screen().queryByRole("dialog", { name: BETA })).toBeNull();
+    (document.activeElement as HTMLElement | null)?.blur();
+    for (const k of "oi ") await key(k, document.body);
+    await later();
+    expect(box()?.value).toBe("oi ");
+    // Already writing: the curtain goes and no dialog takes the keyboard from them.
+    await act(async () => endDougMoment());
+    await later();
+    expect(screen().queryByRole("dialog", { name: BETA })).toBeNull();
+    expect(document.activeElement).toBe(box());
+  });
+
+  test("with nothing written, the notice opens as the curtain goes", async () => {
+    showWorkspaceReady("Acme", null);
+    await open(seedState(), dm());
+    await act(async () => endDougMoment());
+    await settle(2);
+    expect(screen().getByRole("dialog", { name: BETA })).toBeTruthy();
+  });
+
+  test("a character typed into the notice closes it and lands in the box; Space stays the button's", async () => {
+    await open(seedState(), dm());
+    await key(" ");
+    expect(screen().getByRole("dialog", { name: BETA })).toBeTruthy();
+    await key("o");
+    await later();
+    expect(screen().queryByRole("dialog", { name: BETA })).toBeNull();
+    expect(box()?.value).toBe("o");
+    expect(document.activeElement).toBe(box());
+  });
+
+  test("Continue gives the cursor to the message box, so Enter sends what is there", async () => {
+    await open(seedState(), dm());
+    await click(within(screen().getByRole("dialog", { name: BETA })).getByRole("button", { name: /Continuar/ }));
+    await later();
+    expect(document.activeElement).toBe(box());
   });
 });

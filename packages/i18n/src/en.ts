@@ -846,6 +846,7 @@ export const en = {
       deleteFailedLead: "There's nothing left to delete with it, or it has expired.",
       failed: "Couldn't send the request. Try again.",
       privacy: "Privacy Policy",
+      terms: "Terms of Use",
     },
     /** The landing around the form: how DougBot differs from cloud bot services, and the waiting list (ADR doug-0033). */
     landing: {
@@ -858,6 +859,13 @@ export const en = {
         how: "How it works",
         join: "Waiting list",
         signIn: "Sign in",
+      },
+      self: {
+        title: "Prefer your own server?",
+        lead: "It's free. On a Linux server, paste this in the terminal:",
+        guide: "Installation guide",
+        apps: "Download the apps",
+        jump: "Run it on your own server",
       },
       hero: {
         eyebrow: "Waiting list open",
@@ -1125,6 +1133,8 @@ export const en = {
     invitedYou: "{{name}} invited you to {{org}}",
     invitedYouNoName: "You were invited to {{org}}",
     joinAs: "You join as <b>{{role}}</b>.",
+    /** On a phone, under the invitation's step. */
+    getApp: "Get the phone app",
     emailHelp: "The invitation is only valid for this email.",
     createPassword: "Create a password",
     accept: "Accept and join {{org}}",
@@ -2233,6 +2243,42 @@ export const en = {
     all: "See all",
     closes: "closes",
   },
+  /** Reporting a message and blocking a person (docs/adr/doug-0120-report-and-block.md). */
+  safety: {
+    report: "Report",
+    reportTitle: "Report this message",
+    reportIntro: "Tell us what is wrong with it. The people who run this workspace and host it will look at it.",
+    reasonLabel: "Why are you reporting it?",
+    reasons: {
+      spam: "Spam or scam",
+      harassment: "Harassment or hate",
+      sexual: "Sexual content",
+      violence: "Violence or self-harm",
+      illegal: "Something illegal",
+      harmfulAi: "An AI reply that is harmful, false or unsafe",
+      other: "Something else",
+    },
+    noteLabel: "Anything to add? (optional)",
+    notePlaceholder: "A few words help us understand.",
+    send: "Send report",
+    sent: "Report sent. Thank you.",
+    alreadySent: "You had already reported this message.",
+    blockSelf: "You can't block yourself.",
+    ownMessage: "You can't report your own message.",
+    block: "Block",
+    unblock: "Unblock",
+    blockedToast: "{{name}} is blocked.",
+    unblockedToast: "{{name}} is unblocked.",
+    blockHelp:
+      "A blocked person can't message you, and you hear nothing from them. Their messages in channels stay folded for you.",
+    blockedTitle: "Blocked people",
+    blockedHelp: "They can't start or continue a direct conversation with you, and you get no notifications from them.",
+    blockedEmpty: "You haven't blocked anyone.",
+    blockedMessage: "Message from someone you blocked",
+    show: "Show",
+    hide: "Hide",
+    blockedDm: "You can't message this person.",
+  },
   contextMenu: {
     label: "Actions",
     react: "React",
@@ -2305,12 +2351,22 @@ export const en = {
       done: "Done: from now on it opens straight away.",
       stuckTitle: "Still no button, or your Mac says the app is damaged?",
       stuckText: "Paste this in Terminal and open the app again:",
+      /** Under the steps: the Mac's last build that opens below macOS 13 (the newest needs 13). */
+      oldTitle: "macOS 11 or 12: version {{version}}",
+      oldText: "The newest version needs macOS 13 or later. This is the last one that opens on macOS 11 and 12.",
+      oldDownload: "Download {{version}}",
+      whyChecked:
+        "<b>Signed and checked by Apple.</b> The first time, your Mac asks the usual question about a download:",
+      open: "Open DougBot and click Open.",
+      openLong: "Open DougBot from Applications. When your Mac says it was downloaded from the internet, click Open.",
     },
     windows: {
       why: "<b>The app is in beta.</b> So the first time, Windows asks you to confirm:",
       keep: "If your browser asks, choose Keep.",
       more: "Open the installer and click More info.",
       moreLong: "Open the installer. If Windows protected your PC shows up, click More info.",
+      smartAppControl:
+        "On Windows 11, Smart App Control can block the installer with no More info button. If so, turn it off in Windows Security\u00a0›\u00a0App & browser control, then open the installer again.",
       run: "Click Run anyway.",
       runLong: "Click Run anyway and follow the installer.",
       done: "Done: from now on it opens straight away.",
@@ -2339,13 +2395,29 @@ export const en = {
       useX64: "Get the x64 version",
       unavailable: "The app can't be downloaded from here right now. Try again in a moment.",
       installOn: "Install on {{system}}",
+      /** `/download` on a phone: the app this device takes, then what to type in it. */
+      phoneTitle: "DougBot on your phone",
+      phoneText: "Your workspace in your pocket, with notifications.",
+      phoneApkHow: "When the download ends, open the file and allow your browser to install it.",
+      phoneTestflightHow:
+        "Install TestFlight, Apple's app for betas, from the App Store. Then open the invitation, or type the code {{code}} there.",
+      phoneNoAndroid: "This server offers no Android app yet. Use DougBot here in your browser.",
+      phoneNoIos: "This server offers no iPhone app yet. Use DougBot here in your browser.",
+      /** "I have my own server" is the phone app's first screen's button (`mobile.auth.where.own`). */
+      phoneServer: "Then open DougBot, tap “I have my own server” and type <0>{{host}}</0>.",
+      phoneNeedsHttps:
+        "The phone app only connects over HTTPS, and this server has no HTTPS address yet. Ask whoever runs it to run the installer again and choose Tailscale or a domain.",
+      phoneBrowser: "Use it in the browser",
+      phoneComputer: "Looking for the computer app? Open this page on your computer.",
       system: "System",
       whyTitle: "Why does my computer ask to confirm?",
       whyText:
         "DougBot is in beta: the Mac version isn't notarized by Apple yet, and the Windows installer doesn't carry a Microsoft certificate yet. Without them, your computer asks once before it opens an app downloaded from the internet. After that, it opens straight away and updates itself. Before the beta ends, this step goes away.",
       openSource: "Open source",
-      onlyHere: "Published only here and in the project's releases",
+      onlyHere: "Published only here",
       signedUpdates: "Signed updates",
+      whyTextChecked:
+        "The Mac app is signed and notarized by Apple: your Mac only asks you to confirm that you want to open a download. DougBot is in beta, and the Windows installer doesn't carry a Microsoft certificate yet, so Windows asks you to confirm once. After that, it opens straight away and updates itself.",
     },
     /** The system's own words in the drawings: as the system shows them in this language. */
     scene: {
@@ -2395,6 +2467,10 @@ export const en = {
       activities: "Activities",
       readingLists: "Reading package lists... Done",
       settingUp: "Setting up dougbot ({{version}}) ...",
+      openTitle: "Open “{{app}}”?",
+      openText: "It was downloaded from the internet. Apple checked it for malicious software and found none.",
+      open: "Open",
+      cancel: "Cancel",
     },
   },
   /** The icon a person picks for the app on this device (ADR 0179): Settings › Account › This device, and the phone's You. */
@@ -2584,6 +2660,14 @@ export const en = {
     kept: "Your settings stay in .env, and nothing is lost.",
     news: "What's new",
     guide: "Full guide",
+  },
+  /** Only inside the older (Tauri) desktop app on a Mac: the new app is out, and it needs macOS 13 (doug-0104). */
+  macAppOutdated: {
+    label: "New DougBot app",
+    title: "There's a new DougBot app for your Mac: {{version}}.",
+    sub: "It needs macOS 13 or later. This one keeps working on your Mac as it is.",
+    download: "See the download",
+    hide: "Hide for now",
   },
   aiLimit: {
     /** An AI account at its limit with agents stopped on it (ADR doug-0003, addendum 2026-11-27). */
@@ -2960,8 +3044,12 @@ export const en = {
     /** The desktop app's server with access from other devices off: no phone reaches it. */
     localOnly: "This server only opens on the computer it runs on, so your phone can't reach it.",
     localOnlyHow:
-      "In the DougBot app on that computer, turn on Reach it from your phone and teammates in Preferences › Servers. Then come back here.",
+      "Installed on a server? Run the installer again and choose Tailscale or a domain. Running inside the DougBot app? Turn on access from the phone and the team in Preferences › Servers. Then come back here.",
     localOnlyHere: "Turn on Reach it from your phone and teammates. Then come back here.",
+    /** A self-hosted server at a plain http address, or only on its own computer: the app takes https only. */
+    needsHttps: "Your phone needs an HTTPS address, and this server is at {{host}} without one.",
+    needsHttpsHow:
+      "On the server, run the installer again and choose Tailscale (private, no domain needed) or your own domain. Then open DougBot at the new address and come back here.",
   },
   team: {
     title: "Team",
@@ -3421,6 +3509,11 @@ export const en = {
     asking_other: "{{names}} are waiting for an answer",
     outage_one: "{{names}}: the AI provider is down · retries by itself",
     outage_other: "{{names}}: the AI provider is down · retries by itself",
+    /** Its run waits on a spent AI quota (never "the provider is down"). */
+    quota_one: "{{names}}: the AI usage limit is used up · retries by itself",
+    quota_other: "{{names}}: the AI usage limit is used up · retries by itself",
+    quotaUntil_one: "{{names}}: the AI usage limit is used up · back {{when}}",
+    quotaUntil_other: "{{names}}: the AI usage limit is used up · back {{when}}",
     queued_one: "{{names}} is in line for the computer",
     queued_other: "{{names}} are in line for the computer",
     away_one: "{{names}} is waiting for the computer",
@@ -3445,6 +3538,8 @@ export const en = {
       waiting: "Waiting for approval",
       asking: "Waiting for an answer",
       outage: "The AI provider is down · retries by itself",
+      quota: "The AI usage limit is used up · retries by itself",
+      quotaUntil: "The AI usage limit is used up · back {{when}}",
       queued: "In line for the computer",
       away: "Waiting for the computer",
       plan: "Waiting on the plan",
@@ -3638,7 +3733,7 @@ export const en = {
     addComputer: "Add a computer",
     /** The row where the workspace's computer runs every agent as one OS user. */
     computerOneUser:
-      "No computer here. The workspace's computer runs every agent as one user, so it can't keep each person's place apart. A Linux server set up with the installer's --system option can.",
+      "No computer here. The workspace's computer runs every agent as one user, so it can't keep each person's place apart.",
     /** "Workspace powers" on its page: what only the right hand does, one line each (`RIGHT_HAND_POWERS`). */
     powers: {
       title: "Workspace powers",
@@ -6335,6 +6430,7 @@ export const en = {
       title: "Shortcuts",
       move: "Move between notifications",
       done: "Mark as done",
+      unread: "Mark as read or unread",
       reply: "Reply",
       open: "Open",
     },
@@ -6523,6 +6619,10 @@ export const en = {
     replyTip: "Reply · R",
     done: "Done",
     doneTip: "Done · E",
+    markRead: "Mark as read",
+    markReadTip: "Mark as read · U",
+    markUnread: "Mark as unread",
+    markUnreadTip: "Mark as unread · U",
     restore: "Move back",
     restoreTip: "Move back · E",
     snooze: "Remind me later",
@@ -7760,6 +7860,8 @@ export const en = {
         provider_no_access: "Refused by {{provider}}: {{detail}}",
         provider_model_unavailable: "This model isn't available at {{provider}} right now. Choose another model.",
         provider_rate_limit: "Too many requests to {{provider}} right now. Ask again in a little while.",
+        provider_daily_quota:
+          "{{provider}}'s daily limit for this model is used up. Choose another model or connect a plan.",
         provider_down: "The AI at {{provider}} is down or overloaded. Ask again in a little while.",
         provider_timeout: "No answer from {{provider}} in time. Ask again in a little while.",
         provider_unreachable: "The connection from our server to {{provider}} failed. Ask again in a little while.",
@@ -15324,6 +15426,17 @@ export const en = {
     more: "More services",
     tileConnected: "{{name}}, connected",
     tileSoon: "{{name}}, soon",
+    firecrawlLocal: {
+      name: "Firecrawl Local",
+      description: "Read pages in Markdown, map URLs and crawl sites natively at zero cost.",
+      chip: "Built-in · Free",
+      activePill: "Active natively · 0 credits",
+      tileAria: "{{name}}, built-in and free",
+      detailCan: "What's included natively",
+      detail:
+        "Already active natively in DougBot with 0 credits and no API key required. Clean Markdown reading (`web_fetch`), site URL mapping (`web_map`), multi-page docs crawling (`web_crawl`), JavaScript rendering and local PDF/Office parsing run locally.",
+      tip: "Just paste any link in chat or ask Doug to read, map or crawl a site. No installation needed.",
+    },
     otherTitle: "Another service",
     otherDetail: "Any service that offers a connection for agents, by its address (it starts with https://).",
     otherSteps: {
@@ -15525,6 +15638,11 @@ export const en = {
         ask: "Sending messages always asks for your approval",
       },
       database: { "1": "See the tables", "2": "Query the data to answer", "3": "Never changes anything" },
+      firecrawl_local: {
+        "1": "Read any web page in clean Markdown, including JavaScript pages, PDFs and Office files",
+        "2": "Map all URLs of a site to find what matters",
+        "3": "Crawl multi-page documentation and sites automatically",
+      },
       telegram: {
         "1": "Read what people write to the bot",
         "2": "Send messages and files as the bot",
@@ -16593,6 +16711,8 @@ export const en = {
       commit_co_author: "Turn the agents' line on commits on or off",
       web_search: "Search the web",
       web_fetch: "Read web page",
+      web_map: "Map site · Firecrawl Local",
+      web_crawl: "Crawl site · Firecrawl Local",
       image_search: "Search for pictures",
       place_search: "Search for places",
       create_routine: "Create recurring task",
@@ -17440,6 +17560,7 @@ export const en = {
     tooLarge: "This is bigger than the server takes.",
     /** The same, from a screen that knows the most it may send. */
     tooLargeMax: "This is bigger than the server takes: up to {{max}} MB.",
+    tooLongMax: "That's too long. Use at most {{max}} characters.",
     /** A new-password link an owner can't make (ADR 0158). */
     passwordLink: {
       email: "This server sends email: they ask for their own link in Forgot password.",
@@ -17528,6 +17649,9 @@ export const en = {
       audienceEmpty: "Choose who sees it.",
     },
     connector: {
+      bundleDisabled: "That set of permissions isn't available here.",
+      bundleEmpty: "Choose at least one set of permissions.",
+      bundleUnknown: "That set of permissions doesn't exist for this app.",
       labelTaken: "Another connected app already has this name.",
       labelInvalid: "The name needs 1 to 80 characters.",
       otherAccount: "You signed in to another account. To connect it, use Add another account.",
@@ -17590,6 +17714,7 @@ export const en = {
     },
     /** The owner's phone line (docs/adr/doug-0035-phone-calls.md). */
     phone: {
+      noAgent: "Phone calls only work in conversations with agents.",
       tokenInvalid: "The calling service refused this token.",
       unreachable: "Couldn't reach the calling service at that address.",
       noCredits: "The house voice is paid in credits, which aren't available here.",
@@ -17601,7 +17726,66 @@ export const en = {
       numberInvalid: "Write the number with its country code, like +1 415 555 0100.",
       numberNeeded: "Your number is needed once, with its country code.",
     },
+    calibration: {
+      macOnly: "Only a Mac can be measured for now.",
+      outdated: "This computer's app is out of date. Update it, then measure again.",
+      level: "This measurement has no limits for that level. Measure again.",
+      missing: "Measure this computer first.",
+      notFound: "That measurement isn't here anymore.",
+      nothingApplied: "No level was applied here, so there's nothing to undo.",
+    },
+    session: {
+      noAgent: "A conversation without agents has no sessions.",
+    },
+    liveRoom: {
+      noAgents: "This conversation has no agents to add to the call.",
+      notAgent: "Only agents can be added to a call as AI.",
+      agentNotHere: "That agent isn't in this conversation.",
+    },
+    csv: {
+      empty: "The file has no first row with column names.",
+      headers: "Every column in the first row needs a name.",
+      limit: "The file has too many rows. Split it and import in parts.",
+      malformed: "The file is broken: a quotation mark was opened and never closed.",
+      tooLarge: "The file is too large. Split it and import in parts.",
+    },
+    crm: {
+      company: "That company isn't in this workspace.",
+      duplicate: "There's already a contact with this email, phone or WhatsApp.",
+      email: "That email address isn't valid.",
+      limit: "This workspace reached the limit of companies or contacts.",
+      mergeSame: "Pick a different contact to merge with.",
+      name: "A name is needed.",
+      notFound: "That company or contact isn't here anymore.",
+      owner: "The person in charge has to be a member of this workspace.",
+      phone: "Write the phone number with its country code, like +1 415 555 0100.",
+      whatsappNotFound: "That WhatsApp conversation isn't here anymore.",
+    },
+    /** The Marketplace's refusals. */
+    marketplace: {
+      protectedHouse: "The Doug team's own agents and skills can't be published.",
+      personalSkill: "This is another person's personal skill. Only they can publish it.",
+      reservedAuthor: "This author name is reserved. Pick another one.",
+    },
+    /** WhatsApp numbers' refusals (docs/adr/doug-0001-whatsapp-numbers.md). */
+    whatsapp: {
+      aiFailed: "The number's AI didn't answer. Try again.",
+      metaUnsupported: "A number on Meta's official API can't do this.",
+      noPix: "Add a Pix key in the number's settings first.",
+      shortcutTaken: "Another quick reply already uses this shortcut.",
+      voiceUnavailable: "Voice isn't available right now. Try again in a moment.",
+    },
+    bugReport: {
+      inviteInvalid: "This invitation link doesn't work anymore. Ask for a new one.",
+      inviteOnly: "Bug reports are by invitation only. Ask for an invitation link.",
+      inviteUsed: "This invitation was already used. Ask for a new one.",
+    },
+    browser: {
+      hidden: "Someone else is in control of this browser right now.",
+    },
     review: {
+      badWidth: "That picture size isn't valid.",
+      fileRemoved: "The file of this version was removed.",
       noConversation: "The conversation this work came from was archived.",
     },
     role: {
@@ -17648,6 +17832,11 @@ export const en = {
       alwaysUnavailable: "This request can't be approved for good. Approve just this one.",
     },
     mail: {
+      relayUnreachable:
+        "DougBot's connector service didn't answer, so this app can't be connected now. Try again in a few minutes.",
+      addressMismatch: "That Google account has a different address than this mailbox. Sign in with the right one.",
+      googleDisabled: "Connecting Gmail directly isn't set up here.",
+      googleScopeMissing: "Reconnect Google Workspace and allow access to Gmail first.",
       accountNotFound: "This mailbox is no longer connected. Connect it again in Connected apps.",
       fromNotMailbox: "“Send as” must be one of this mailbox's addresses. Pick another one.",
       ownerOnly: "Only {{ownerName}} can give an agent access to {{address}}: they connected it.",
@@ -17752,6 +17941,7 @@ export const en = {
       notYours: "Only the person it's for, the agent's owner or an admin can cancel this follow-up.",
     },
     routine: {
+      agentArchived: "This routine's agent is archived. Pick another agent or restore it.",
       tooFrequent: "A recurring task runs at most every 15 minutes. Pick a longer interval.",
       tooMany: "This agent already has 20 active recurring tasks. Pause or delete one first.",
       creatorCannotPost: "Whoever creates the recurring task must be in the conversation and able to post there.",
@@ -17800,6 +17990,17 @@ export const en = {
       timeZone: "Choose a time zone from the list (the region's name, never an offset).",
     },
     kanban: {
+      noAccess: "You don't have access to this board.",
+      company: "That company isn't in this workspace.",
+      contact: "That contact isn't in this workspace.",
+      fieldFilters: "Those field filters couldn't be read.",
+      fieldType: "That kind of field isn't supported.",
+      fieldUnknown: "This board has no field like that.",
+      fieldValue: "One of the fields has a value of the wrong kind: numbers need a number, text needs text.",
+      kind: "That kind of board doesn't exist.",
+      link: "That link to a card isn't valid.",
+      stageKind: "That kind of stage doesn't exist.",
+      url: "Use a web address that starts with http:// or https://.",
       name: "Give it a name.",
       due: "The due date must be a date.",
       limit: "That's the limit: nothing more fits here.",
@@ -17929,6 +18130,7 @@ export const en = {
       undoSkillsAdmins: "Only whoever can edit the agent can undo or redo a change to its skills.",
     },
     account: {
+      system: "That AI can't run on this computer's system yet.",
       notRestorable: "This account can't be restored anymore.",
       notOwner: "Only the person who connected this account or plan can do this.",
     },
@@ -19626,6 +19828,7 @@ export const en = {
       license: "Free software under the <license>GNU Affero General Public License v3</license>, with no warranty.",
       source: "Source code",
       copyright: "Copyright © 2026 Codari Global, LLC and contributors",
+      firecrawlLocal: "Native web extraction powered by <repo>Firecrawl Local</repo> · AGPL-3.0",
     },
     title: "Settings",
     account: {
@@ -20670,6 +20873,9 @@ export const en = {
         sendingWhatsApp: "Sent a WhatsApp message",
         readingBoards: "Looked at the boards",
         updatingBoard: "Worked on a board",
+        usingCrm: "Worked with contacts and companies",
+        checkingPurchase: "Checked a purchase",
+        publishingMarketplace: "Published to the Marketplace",
         pushingBranch: "Asked to send code",
         deletingBranches: "Deleted branches",
         postingMessage: "Posted a message",
@@ -20801,6 +21007,9 @@ export const en = {
       sendingWhatsApp: "sending a WhatsApp message",
       readingBoards: "looking at the boards",
       updatingBoard: "working on a board",
+      usingCrm: "working with contacts and companies",
+      checkingPurchase: "checking a purchase",
+      publishingMarketplace: "publishing to the Marketplace",
       pushingBranch: "asking to send code",
       deletingBranches: "deleting branches",
       postingMessage: "posting a message",
@@ -20919,7 +21128,12 @@ export const en = {
         "{{provider}} answered with an error ({{detail}}). I'll try again and answer as soon as it works.",
       provider_wait_ours:
         "Something on our side is blocking my AI, not your account. I'll answer as soon as it's fixed.",
+      provider_wait_daily_quota:
+        "{{provider}}'s daily limit for {{model}} is used up. It resets {{when}}, and I'll answer then. To get an answer now, change my model or AI in my settings, or connect a plan.",
+      provider_wait_daily_quota_unknown:
+        "{{provider}}'s daily limit for {{model}} is used up. I'll answer when it resets. To get an answer now, change my model or AI in my settings, or connect a plan.",
       provider_back: "My AI is back.",
+      provider_wait_stopped: "My AI couldn't answer, and the wait was stopped. Send it again when you want.",
       brain_busy: "My computer is busy with other tasks right now. I'll answer as soon as it's free.",
       brain_queued: "Still in line for the computer. I'll answer as soon as it has free memory.",
       brain_interrupted: "{{brain}} stopped before finishing. Already done, not repeated: {{tools}}.",

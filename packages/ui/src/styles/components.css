@@ -4308,6 +4308,10 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
   gap: 4px;
   white-space: nowrap;
 }
+/* Two actions in a row ("Trocar modelo · Tentar de novo"): the same room before the next one's dot as before the first. */
+.ac-receipt__then:has(+ .ac-receipt__then) {
+  margin-inline-end: 4px;
+}
 /* "5 agentes viram · Ada respondeu por todos": the 18px faces centre on the first 16px line, also when the words
    wrap under it. */
 .ac-receipt--everyone {
@@ -4827,7 +4831,8 @@ html:not([data-pointer]) .ac-date__day:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
-.ac-date__day:disabled {
+.ac-date__day:disabled,
+.ac-date__day[aria-disabled="true"] {
   opacity: 0.4;
   cursor: not-allowed;
 }
@@ -8622,7 +8627,8 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
   color: var(--ink);
   box-shadow: var(--e1);
 }
-.ac-composer__file-remove {
+.ac-composer__file-remove,
+.ac-composer__file-retry {
   flex: none;
   width: 22px;
   height: 22px;
@@ -8635,10 +8641,17 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
   justify-content: center;
   cursor: pointer;
 }
-.ac-composer__file-remove:hover {
+.ac-composer__file-remove:hover,
+.ac-composer__file-retry:hover {
   background: var(--raised);
 }
-html:not([data-pointer]) .ac-composer__file-remove:focus-visible {
+.ac-composer__file--image .ac-composer__file-state.ac-composer__file-retry {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  cursor: pointer;
+}
+html:not([data-pointer]) :is(.ac-composer__file-remove, .ac-composer__file-retry):focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -10971,6 +10984,30 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   .ac-btn--sm.ac-btn--icon::after {
     inset: calc((var(--control-h-sm) - var(--touch-target)) / 2) calc(-1 * var(--space-1));
   }
+  .ac-switch::after,
+  .ac-hint::after,
+  .ac-react::after,
+  .ac-composer__file-remove::after,
+  .ac-composer__file-retry::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, var(--touch-target));
+    height: max(100%, var(--touch-target));
+    translate: -50% -50%;
+  }
+  .ac-hint,
+  .ac-react,
+  .ac-composer__file-remove,
+  .ac-composer__file-retry {
+    position: relative;
+  }
+  .ac-date {
+    width: min(336px, calc(100vw - 24px));
+  }
+  .ac-date__day {
+    height: var(--touch-target);
+  }
   /* A dialog's scroll area ends past that target too: a small button at its end would make it scroll by a sliver. */
   :is(.ac-dialog__body, .ac-dialog__list) {
     padding-bottom: calc((var(--touch-target) - var(--control-h-sm)) / 2);
@@ -11010,7 +11047,8 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     min-width: var(--control-h-md);
     border-radius: var(--control-r-md);
   }
-  .ac-composer__file-remove {
+  .ac-composer__file-remove,
+  .ac-composer__file-retry {
     width: 32px;
     height: 32px;
   }

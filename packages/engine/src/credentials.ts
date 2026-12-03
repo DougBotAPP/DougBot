@@ -34,6 +34,7 @@ import {
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import type { KeyCheck, ModelGateway } from "./gateway";
 import { requirePermission } from "./organizations";
+import { wakeParkedOnAiChange } from "./outage-wake";
 import { orgModelProvider } from "./router";
 import { billingHold } from "./standing";
 
@@ -277,6 +278,7 @@ export async function createCredential(
     void ensureOpenRouterModels();
   }
   await passed?.record(row.id);
+  await wakeParkedOnAiChange(db, orgId);
   return {
     ...summary(row),
     isDefault:
@@ -443,6 +445,7 @@ export async function makeDefaultCredential(db: Database, actorId: string, orgId
   await setDefault(db, orgId, row.provider, credentialId);
   await auditCredential(db, orgId, actorId, "credential.default_changed", row);
   invalidateDefaults(orgId);
+  await wakeParkedOnAiChange(db, orgId);
   return { ...summary(row), isDefault: true };
 }
 
@@ -755,6 +758,7 @@ export async function rotateCredential(
   caches.credentials.delete(`${orgId}:${credentialId}`);
   invalidateDefaults(orgId);
   await passed?.record(row.id);
+  await wakeParkedOnAiChange(db, orgId);
   return { ...summary(row), ...(custom ? {} : { check: passed ? ("ok" as const) : ("unchecked" as const) }) };
 }
 

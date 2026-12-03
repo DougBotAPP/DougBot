@@ -517,12 +517,24 @@ function messagesTextChars(messages: readonly ModelMessage[]): number {
   return total;
 }
 
+/**
+ * The request in the trigger's message: its turn's last author part, and whole every block appended to it since
+ * (`appendUserText`: what came while the run waited). They all wait for this answer, so none is left out.
+ */
 function extractLastUserRequest(m: ModelMessage | undefined): string | null {
   if (m?.role !== "user") return null;
-  const text = messageTexts(m).join("\n\n").trim();
-  if (!text) return null;
-  const parts = text.split(/\n\n(?=\[)/);
-  return parts.at(-1)?.trim() || null;
+  const [turn = "", ...appended] = messageTexts(m);
+  const own =
+    turn
+      .trim()
+      .split(/\n\n(?=\[)/)
+      .at(-1) ?? "";
+  return (
+    [own, ...appended]
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .join("\n\n") || null
+  );
 }
 
 /**
@@ -533,13 +545,18 @@ function extractLastUserRequest(m: ModelMessage | undefined): string | null {
 function unmarkCurrent(m: ModelMessage | undefined): { message: ModelMessage; line: string; raw: string } | null {
   if (m?.role !== "user") return null;
   const texts = messageTexts(m);
-  const marked = texts.find((t) => t.includes(CURRENT_MARK));
+  const index = texts.findIndex((t) => t.includes(CURRENT_MARK));
+  const marked = texts[index];
   if (marked === undefined) return null;
   const at = marked.indexOf(CURRENT_MARK);
   const unmarked = marked.slice(0, at) + marked.slice(at + CURRENT_MARK.length);
   // Its own part only: up to the next author's part, if one follows.
-  const part = unmarked.slice(at).split(/\n\n(?=\[)/)[0] ?? "";
-  const shown = part.length > CURRENT_LINE_MAX ? `${cutText(part, CURRENT_LINE_MAX).trimEnd()} …` : part;
+  const own = unmarked.slice(at).split(/\n\n(?=\[)/)[0] ?? "";
+  // Messages appended since the turn was built (`appendUserText`) are asked with it, never context.
+  const appended = texts.slice(index + 1);
+  const added = appended.some((t) => t.startsWith("["));
+  const shown = (part: string) =>
+    part.length > CURRENT_LINE_MAX ? `${cutText(part, CURRENT_LINE_MAX).trimEnd()} …` : part;
   return {
     message: {
       role: m.role,
@@ -548,8 +565,10 @@ function unmarkCurrent(m: ModelMessage | undefined): { message: ModelMessage; li
           ? unmarked
           : m.content.map((b) => (b.type === "text" && b.text === marked ? { ...b, text: unmarked } : b)),
     },
-    line: `## The current message\nOf the last messages above, this is the one to answer; the others are context:\n${CURRENT_MARK}${shown}`,
-    raw: part,
+    line: added
+      ? `## The current messages\nOf the messages above, these are the ones to answer, every one of them; those before them are context:\n${CURRENT_MARK}${[own, ...appended.filter((t) => t.startsWith("["))].map(shown).join("\n\n")}`
+      : `## The current message\nOf the last messages above, this is the one to answer; the others are context:\n${CURRENT_MARK}${shown(own)}`,
+    raw: [own, ...appended].join("\n\n"),
   };
 }
 

@@ -14,6 +14,7 @@ import {
   PDF_MEDIA_TYPE,
   ProviderError,
   promptChars,
+  type SpentQuota,
   type StopReason,
   shortSaid,
   stableToolsFirst,
@@ -131,8 +132,9 @@ export function createGeminiProvider(
           throw new ProviderError("could not reach provider", true);
         }
         if (!res.ok || !res.body) {
-          const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
-          throw errorOf(res.status, body?.error?.code, body?.error?.message);
+          const { code, message, details } = failureOf(await res.json().catch(() => null));
+          const quota = spentQuota(res.status, code, message, details, res.headers.get("retry-after"));
+          throw quota ? quotaError(quota, message) : errorOf(res.status, code, message);
         }
         for await (const data of sseData(res.body)) {
           if (data === "[DONE]") break;
@@ -337,13 +339,72 @@ function usageOf(u: Usage): ModelUsage {
   };
 }
 
+/**
+ * What a failed call's body says. The streaming endpoint answers it as a list of one (`[{ error }]`, a refused key
+ * included), with the HTTP status as `code`: only a word is an error code.
+ */
+function failureOf(body: unknown): { code?: string; message?: string; details?: unknown[] } {
+  const first = Array.isArray(body) ? body[0] : body;
+  const error = (first as { error?: { code?: unknown; message?: unknown; details?: unknown } } | null | undefined)
+    ?.error;
+  return {
+    code: typeof error?.code === "string" ? error.code : undefined,
+    message: typeof error?.message === "string" ? error.message : undefined,
+    details: Array.isArray(error?.details) ? error.details : undefined,
+  };
+}
+
+// "limit: 20 requests per day on Free Tier", or a model the key's tier gives nothing of ("limit: 0 … on Free Tier").
+const PER_DAY = /\b(?:requests?|tokens?) per day\b|PerDay/i;
+const NONE_ON_TIER = /\blimit: 0\b[^)]{0,60}\bfree tier\b/i;
+const RETRY_IN = /\bretry in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?/i;
+
+/**
+ * A 429 that waiting a minute won't lift: this model's daily quota, or none on this key's tier. Read from Google's
+ * words, its `QuotaFailure` and `RetryInfo` details, and the `retry-after` header. Null: an ordinary rate limit.
+ */
+function spentQuota(
+  status: number | undefined,
+  code: string | undefined,
+  message = "",
+  details: unknown[] = [],
+  retryAfter: string | null = null,
+  now = Date.now(),
+): SpentQuota | null {
+  const detail = details as { violations?: { quotaId?: unknown }[]; retryDelay?: unknown }[];
+  const limited = status === 429 || code === "too_many_requests" || code === "rate_limit_exceeded";
+  const daily =
+    code === "quota_exceeded" ||
+    (limited &&
+      (PER_DAY.test(message) ||
+        NONE_ON_TIER.test(message) ||
+        detail.some((d) => d?.violations?.some((v) => PER_DAY.test(String(v.quotaId ?? ""))))));
+  if (!daily) return null;
+  // Nothing on this tier: a "retry in" it may carry brings none either.
+  if (NONE_ON_TIER.test(message)) return { none: true };
+  const said = RETRY_IN.exec(message);
+  const inWords = said ? Number(said[1] ?? 0) * 3600 + Number(said[2] ?? 0) * 60 + Number(said[3] ?? 0) : 0;
+  const delay = detail.map((d) => d?.retryDelay).find((d) => typeof d === "string");
+  const seconds = inWords || Number.parseFloat(String(delay ?? "")) || Number(retryAfter ?? "") || 0;
+  return seconds > 0 ? { retryAt: now + Math.ceil(seconds) * 1000 } : {};
+}
+
+/** Retryable: it passes by itself, at `quota.retryAt`; the engine answers with another model meanwhile. */
+function quotaError(quota: SpentQuota, message?: string): ProviderError {
+  const said = message ? shortSaid(message) : undefined;
+  const error = new ProviderError("daily limit of this model reached at the provider", true, 429, undefined, said);
+  error.quota = quota;
+  return error;
+}
+
 /** A failure by Google's HTTP status or error code, in the words the other adapters use. */
 function errorOf(status: number | undefined, code: string | undefined, message?: string): ProviderError {
   if (status === 401 || code === "authentication") return new ProviderError("invalid provider API key", false, 401);
   if (status === 402 || code === "payment_required")
     return new ProviderError("no prepaid credit left at the provider", false, 402);
   if (status === 403 || code === "permission_denied") return deniedError(code, message ? shortSaid(message) : "");
-  if (code === "quota_exceeded") return new ProviderError("daily quota used up at the provider", false, 429);
+  const spent = spentQuota(status, code, message);
+  if (spent) return quotaError(spent, message);
   if (status === 429 || status === 408 || code === "rate_limit_exceeded" || code === "too_many_requests")
     return new ProviderError("rate limited by provider", true, status ?? 429);
   if ((status ?? 0) >= 500 || (code && RETRYABLE.has(code))) return new ProviderError("provider error", true, status);

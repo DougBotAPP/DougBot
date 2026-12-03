@@ -203,3 +203,11 @@ Someone on a self-hosted server opened Connect for the team's right hand, the on
 - The right hand alone is the narrow dialog too, named for it: opened for it (`agentId`), from its conversation, or as the only one left without an AI. It is everyone's to connect (ADR 0137 §11) and has no computer, so it is never "all agents". This supersedes "one agent alone (the right hand's own AI among them)" in the plain dialog's list above; the rest of that list stays.
 - A card already picked (`start`) opens on its steps for one agent as for the team, so the onboarding's AI step sends `start` for the right hand alone as well.
 - A plan whose program is switched off on a computer the person connected (`tool_off`, self-host) says what that means (the computer is connected, the program is switched off on it, and it can only be turned on there), then shows the way under the computer's name (`ToolOffSteps`): three plain lines for the app's three clicks (the icon by the clock, Preferences, the switch under Tools), what to look for in bold, the switch drawn at the end of the last one, and on a PC that the icon may be behind the taskbar's arrow. Lines between hairlines, nothing sunken: three small drawings side by side did not fit the narrow dialog. On a computer that may have no app, the command; when the page runs in the app on that very computer, one button to its Tools. The dialog says it waits and changes by itself, which it does, since a computer's switches come back as its own event. The key stays offered under it. The browser's steps on the agent's Work tab are unchanged.
+
+## Addendum 2026-12-03: the notice never takes the keyboard from someone writing
+
+On a first install, a message typed right after the onboarding could vanish: the notice opened under the "workspace
+ready" curtain, held the focus nobody saw, and the keys went to its button. Now it waits for the curtain to go; what is
+typed under the curtain goes to the conversation's box (web `lib/arrival-typing.ts`); a person who already wrote does
+not get the notice; a character typed into the open notice closes it and lands in the box (Space and Enter stay the
+button's); and closing it any way gives the cursor back to the box.

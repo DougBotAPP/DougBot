@@ -1,5 +1,5 @@
 /**
- * The main window's cover (cover.rs): the DougBot ground with the Doug, over the server's page while it
+ * The main window's cover (cover.ts): the DougBot ground with the Doug, over the server's page while it
  * loads, so the window is never blank. Rust shows it and hides it (the page says when it painted); this page
  * only tells, while it shows, whether the server open now can be reached ("No internet connection…" or
  * "Can't reach {{host}}…"), and when it is back it asks to load the page again. Over the server here it says
@@ -9,7 +9,6 @@
  */
 
 import { CLOUD_SERVER, isTailnet, serverHost } from "@dougbot/client/lib/server";
-import { invoke } from "@tauri-apps/api/core";
 import "@fontsource-variable/inter/index.css";
 import "@fontsource-variable/manrope/index.css";
 import "./cover.css";
@@ -27,17 +26,41 @@ import {
 } from "../control/local-server";
 import { platformOf } from "../control/platform";
 import { SITE_URL } from "../control/version";
-import { desktopStrings, systemLocale } from "../i18n";
+import type { DesktopTranslations } from "../i18n/keys.en";
+import { systemLocale } from "../i18n/locale";
 import { elapsedClock, fillIn } from "../ui/time";
 import { stuckAction } from "./stuck";
 
 /** How long the cover waits before it asks whether the site can be reached, and how often after. */
 const CHECK_MS = 3000;
 
-const strings = desktopStrings(systemLocale());
-const words = strings.cover;
+/** What the shell gives the cover (the `cover` preload): its thirteen calls. A rejection is the plain string the command gave. */
+interface CoverBridge {
+  invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
+}
+
+/** Without the shell (a browser while designing) every call fails, as a call the shell refuses does: the cover's own `.catch`es take it. */
+function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const shell = (window as { __dougbotCover?: CoverBridge }).__dougbotCover;
+  return shell ? shell.invoke<T>(cmd, args) : Promise.reject(new Error("not inside the DougBot app"));
+}
+
 const platform = platformOf(navigator.userAgent);
-const device = strings.device[platform];
+let stringsCache: DesktopTranslations | null = null;
+let stringsPromise: Promise<DesktopTranslations> | null = null;
+
+/** Loads the 14-language desktop dictionary only if the cover actually needs to display status/error copy. */
+function loadStrings(): Promise<DesktopTranslations> {
+  if (stringsCache) return Promise.resolve(stringsCache);
+  if (!stringsPromise) {
+    stringsPromise = import("../i18n/desktop-strings").then((m) => {
+      stringsCache = m.desktopStrings(systemLocale());
+      return stringsCache;
+    });
+  }
+  return stringsPromise;
+}
+
 const root = document.querySelector<HTMLElement>(".cover");
 const line = document.querySelector<HTMLElement>(".cover__line");
 const time = document.querySelector<HTMLElement>(".cover__time");
@@ -100,15 +123,23 @@ function frameAt(ms: number): WalkFrame {
 /** Plays until it holds still (reduced motion, asleep, or the way out over), then stops asking for frames. */
 function play() {
   cancelAnimationFrame(frameAsked);
-  const step = () => {
-    const f = frameAt(performance.now() - playFrom);
+  const step = (now: number) => {
+    const f = frameAt(Math.max(0, now - playFrom));
     paint(f);
     if (!f.done) frameAsked = requestAnimationFrame(step);
     else frameAsked = 0;
   };
-  step();
+  step(performance.now());
 }
 play();
+
+/** Restarts the opening animation from frame 0 at the exact moment the window becomes visible. */
+function startOpening() {
+  if (mode !== "opening" || exitAt !== null || unreachable) return;
+  shownAt = performance.now();
+  playFrom = shownAt;
+  play();
+}
 
 let checkTimer: ReturnType<typeof setInterval> | null = null;
 let tickTimer: ReturnType<typeof setInterval> | null = null;
@@ -165,6 +196,9 @@ function tick() {
     if (time) time.textContent = word;
     return;
   }
+  const strings = stringsCache;
+  if (!strings) return;
+  const words = strings.cover;
   const ms = performance.now() - waitSince.at;
   const clock = stepClock(ms, waitSince.state === "migrating" ? UPDATE_SLOW_MS : STEP_SLOW_MS);
   if (time)
@@ -172,14 +206,14 @@ function tick() {
   buttons(clock.slow ? [[words.copy, copyDiagnostics]] : []);
 }
 
-/** A workspace switch's words, as the site sent them through the app (cover.rs `note`). */
+/** A workspace switch's words, as the site sent them through the app (cover.ts `note`). */
 interface CoverNote {
   title: string;
   line: string;
 }
 
 /**
- * Shown again (cover.rs `show`): over a page already open (a reload) the logo is there at once, waiting; with a
+ * Shown again (cover.ts `show`): over a page already open (a reload) the logo is there at once, waiting; with a
  * workspace switch's words, the switch plays and says them. Nothing else is said yet.
  */
 function shown(note?: CoverNote | null) {
@@ -200,7 +234,7 @@ function shown(note?: CoverNote | null) {
   void check();
 }
 
-/** On its way out (cover.rs `hide`): the tile lifts and goes, the stage thins into the site. */
+/** On its way out (cover.ts `hide`): the tile lifts and goes, the stage thins into the site. */
 function fade() {
   root?.setAttribute("data-fading", "");
   stopTimers();
@@ -208,7 +242,12 @@ function fade() {
   play();
 }
 
-const w = window as { __coverShown?: (note?: CoverNote | null) => void; __coverFade?: () => void };
+const w = window as {
+  __coverStart?: () => void;
+  __coverShown?: (note?: CoverNote | null) => void;
+  __coverFade?: () => void;
+};
+w.__coverStart = startOpening;
 w.__coverShown = shown;
 w.__coverFade = fade;
 
@@ -231,7 +270,9 @@ async function reachable(server: string): Promise<boolean> {
 }
 
 /** Why the page isn't there: no internet, or this server; on Tailscale, the likely reason too. */
-function unreachableText(server: string): string {
+function unreachableText(server: string, strings: DesktopTranslations): string {
+  const words = strings.cover;
+  const device = strings.device[platform];
   if (!navigator.onLine) return words.offline;
   const text = fillIn(words.unreachable, { host: serverHost(server) });
   return isTailnet(server) ? `${text} ${fillIn(words.tailnet, { device })}` : text;
@@ -243,13 +284,18 @@ const localStatus = () => invoke<LocalServerStatus>("local_server_status").catch
  * Copy details: the server here's diagnostics over it, the window's own story (its log) over any other server.
  * "Copied" or that it couldn't shows in the time's place, never over what the cover explains.
  */
-const copyDiagnostics = () =>
-  void invoke<string>(overHere ? "local_server_diagnostics" : "cover_details")
-    .then((text) => navigator.clipboard.writeText(text))
-    .then(
-      () => sayAside(words.copied),
-      () => sayAside(words.copyFailed),
-    );
+const copyDiagnostics = () => {
+  void (async () => {
+    const strings = await loadStrings();
+    try {
+      const text = await invoke<string>(overHere ? "local_server_diagnostics" : "cover_details");
+      await navigator.clipboard.writeText(text);
+      sayAside(strings.cover.copied);
+    } catch {
+      sayAside(strings.cover.copyFailed);
+    }
+  })();
+};
 
 /** Another server of the app's list than the one open (and the server here), to open instead. */
 async function otherServer(status: LocalServerStatus | null): Promise<string | null> {
@@ -263,21 +309,23 @@ const openServer = (server: string) => void invoke("server_choose", { server }).
 
 /** "Use only on this Mac": reach off, said while it takes and when it didn't work. */
 function useOnlyHere() {
-  say(fillIn(words.onlyHereWorking, { device }));
-  buttons([]);
-  void invoke<{ ok: boolean }>("local_server_reach", { on: false })
-    .then(
+  void (async () => {
+    const strings = await loadStrings();
+    const words = strings.cover;
+    const device = strings.device[platform];
+    say(fillIn(words.onlyHereWorking, { device }));
+    buttons([]);
+    const ok = await invoke<{ ok: boolean }>("local_server_reach", { on: false }).then(
       (r) => r.ok,
       () => false,
-    )
-    .then((ok) => {
-      if (ok) return;
-      say(fillIn(words.onlyHereFailed, { device }));
-      buttons([
-        [words.retry, useOnlyHere],
-        [words.copy, copyDiagnostics],
-      ]);
-    });
+    );
+    if (ok) return;
+    say(fillIn(words.onlyHereFailed, { device }));
+    buttons([
+      [words.retry, useOnlyHere],
+      [words.copy, copyDiagnostics],
+    ]);
+  })();
 }
 
 /** The server here's state on the cover, with what fixes it. */
@@ -286,7 +334,10 @@ function showHere(
   tailnet: Tailnet | null,
   status: LocalServerStatus,
   other: string | null,
+  strings: DesktopTranslations,
 ) {
+  const words = strings.cover;
+  const device = strings.device[platform];
   const start = () => void invoke("local_server_start").catch(() => {});
   const fill = (text: string) => fillIn(text, { device });
   if (state === "starting" || state === "migrating") {
@@ -343,9 +394,12 @@ async function check() {
     if (state) {
       hereWaiting = true;
       unreachable = state === "stopped" || state === "failing" || state === "tailnetOff";
-      const tailnet = state === "tailnetOff" ? await invoke<Tailnet>("tailscale_status").catch(() => null) : null;
-      const other = state === "stopped" ? await otherServer(here) : null;
-      showHere(state, tailnet, here, other);
+      const [tailnet, other, strings] = await Promise.all([
+        state === "tailnetOff" ? invoke<Tailnet>("tailscale_status").catch(() => null) : Promise.resolve(null),
+        state === "stopped" ? otherServer(here) : Promise.resolve(null),
+        loadStrings(),
+      ]);
+      showHere(state, tailnet, here, other, strings);
       return;
     }
     if (hereWaiting) {
@@ -359,7 +413,9 @@ async function check() {
   if (waited < CHECK_MS) return;
   if (!(await reachable(server))) {
     unreachable = true;
-    say(unreachableText(server));
+    const strings = await loadStrings();
+    const words = strings.cover;
+    say(unreachableText(server, strings));
     const welcome: [string, () => void] = [
       words.otherServer,
       () => void invoke("show_window", { name: "welcome" }).catch(() => {}),
@@ -378,11 +434,11 @@ async function check() {
     void invoke("cover_retry").catch(() => {});
     return;
   }
-  stuck(waited);
+  await stuck(waited);
 }
 
 /** The server answers and the page never painted: load it again, then with the web cache cleared, then say so. */
-function stuck(waited: number) {
+async function stuck(waited: number) {
   const next = stuckAction(waited, stuckSteps);
   if (!next) return;
   stuckSteps = next.step;
@@ -391,6 +447,8 @@ function stuck(waited: number) {
     void invoke("cover_retry", { fresh: next.action === "fresh", why }).catch(() => {});
     return;
   }
+  const strings = await loadStrings();
+  const words = strings.cover;
   say(words.stuck);
   buttons([
     [

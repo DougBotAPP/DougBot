@@ -61,6 +61,9 @@ export const mobileEn = {
         "We can't reach {{host}}. It's on Tailscale: open the Tailscale app, connect and try again. Connected already? The computer it runs on may be asleep, or its app closed.",
       certificate: "The certificate of {{host}} isn't valid. Talk to whoever runs the server.",
       notAgentes: "{{host}} isn't a DougBot server. Check the address.",
+      /** A plain http address, typed or in a QR code: the app takes https only. */
+      needsHttps:
+        "{{host}} has no HTTPS, and the phone app needs it. Run the installer on the server again and choose Tailscale or a domain.",
       serverTooOld: "{{host}} needs an update to work with this app.",
       appTooOld: "Update the DougBot app to use {{host}}.",
       down: {
@@ -84,6 +87,8 @@ export const mobileEn = {
       checking: "Checking the server…",
       notALink: "This link isn't from a DougBot server.",
       tokenFailed: "The code expired or was already used. Sign in with your email, or show a new code on the computer.",
+      tokenFailedStill:
+        "The code expired or was already used. You're still signed in. Show a new code on the computer.",
       signInSlow:
         "Signing in is taking longer than it should. Sign in with your email, or show a new code on the computer.",
     },

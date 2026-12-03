@@ -837,6 +837,7 @@ export const ptBR = {
       deleteFailedLead: "Não sobrou nada para apagar com ele, ou ele venceu.",
       failed: "Não foi possível enviar o pedido. Tente de novo.",
       privacy: "Política de Privacidade",
+      terms: "Termos de Uso",
     },
     /** The landing around the form: how DougBot differs from cloud bot services, and the waiting list (ADR doug-0033). */
     landing: {
@@ -849,6 +850,13 @@ export const ptBR = {
         how: "Como funciona",
         join: "Lista de espera",
         signIn: "Entrar",
+      },
+      self: {
+        title: "Prefere no seu servidor?",
+        lead: "É grátis. Num servidor Linux, cole isto no terminal:",
+        guide: "Guia de instalação",
+        apps: "Baixar os apps",
+        jump: "Rodar no seu próprio servidor",
       },
       hero: {
         eyebrow: "Lista de espera aberta",
@@ -1113,6 +1121,7 @@ export const ptBR = {
     invitedYou: "{{name}} convidou você para a {{org}}",
     invitedYouNoName: "Você foi convidado para a {{org}}",
     joinAs: "Você entra como <b>{{role}}</b>.",
+    getApp: "Baixar o app do celular",
     emailHelp: "O convite vale só para este e-mail.",
     createPassword: "Crie uma senha",
     accept: "Aceitar e entrar na {{org}}",
@@ -2151,6 +2160,43 @@ export const ptBR = {
     all: "Ver todas",
     closes: "fecha",
   },
+  /** Denunciar uma mensagem e bloquear uma pessoa (docs/adr/doug-0120-report-and-block.md). */
+  safety: {
+    report: "Denunciar",
+    reportTitle: "Denunciar esta mensagem",
+    reportIntro: "Conte o que há de errado com ela. Quem cuida do workspace e de quem o hospeda vai olhar.",
+    reasonLabel: "Por que você está denunciando?",
+    reasons: {
+      spam: "Spam ou golpe",
+      harassment: "Assédio ou discurso de ódio",
+      sexual: "Conteúdo sexual",
+      violence: "Violência ou automutilação",
+      illegal: "Algo ilegal",
+      harmfulAi: "Resposta de IA nociva, falsa ou insegura",
+      other: "Outro motivo",
+    },
+    noteLabel: "Quer acrescentar algo? (opcional)",
+    notePlaceholder: "Poucas palavras já ajudam a entender.",
+    send: "Enviar denúncia",
+    sent: "Denúncia enviada. Obrigado.",
+    alreadySent: "Você já tinha denunciado esta mensagem.",
+    blockSelf: "Você não pode bloquear a si mesmo.",
+    ownMessage: "Você não pode denunciar a sua própria mensagem.",
+    block: "Bloquear",
+    unblock: "Desbloquear",
+    blockedToast: "{{name}} foi bloqueado.",
+    unblockedToast: "{{name}} foi desbloqueado.",
+    blockHelp:
+      "Quem você bloqueia não consegue te mandar mensagem, e você não recebe nada dessa pessoa. As mensagens dela nos canais ficam recolhidas para você.",
+    blockedTitle: "Pessoas bloqueadas",
+    blockedHelp:
+      "Elas não conseguem começar nem continuar uma conversa direta com você, e você não recebe notificações delas.",
+    blockedEmpty: "Você não bloqueou ninguém.",
+    blockedMessage: "Mensagem de alguém que você bloqueou",
+    show: "Mostrar",
+    hide: "Ocultar",
+    blockedDm: "Você não pode mandar mensagem para esta pessoa.",
+  },
   contextMenu: {
     label: "Ações",
     react: "Reagir",
@@ -2222,12 +2268,21 @@ export const ptBR = {
       done: "Pronto: das próximas vezes, ele abre direto.",
       stuckTitle: "Mesmo assim o botão não aparece, ou o Mac diz que o app está danificado?",
       stuckText: "Cole isto no Terminal e abra o app de novo:",
+      oldTitle: "macOS 11 ou 12: versão {{version}}",
+      oldText: "A versão mais nova precisa do macOS 13 ou mais recente. Esta é a última que abre no macOS 11 e no 12.",
+      oldDownload: "Baixar a {{version}}",
+      whyChecked:
+        "<b>Assinado e conferido pela Apple.</b> Na primeira vez, o Mac faz a pergunta normal de um download:",
+      open: "Abra o DougBot e clique em Abrir.",
+      openLong: "Abra o DougBot em Aplicativos. Quando o Mac avisar que ele foi baixado da internet, clique em Abrir.",
     },
     windows: {
       why: "<b>O app está em beta.</b> Por isso, na primeira vez, o Windows pede uma confirmação:",
       keep: "Se o navegador perguntar, escolha Manter.",
       more: "Abra o instalador e clique em Mais informações.",
       moreLong: "Abra o instalador. Se aparecer O Windows protegeu o computador, clique em Mais informações.",
+      smartAppControl:
+        "No Windows 11, o Controle inteligente de aplicativos pode bloquear o instalador sem o botão Mais informações. Se for o caso, desligue em Segurança do Windows\u00a0›\u00a0Controle de aplicativos e navegador e abra o instalador de novo.",
       run: "Clique em Executar assim mesmo.",
       runLong: "Clique em Executar assim mesmo e siga o instalador.",
       done: "Pronto: das próximas vezes, ele abre direto.",
@@ -2255,13 +2310,27 @@ export const ptBR = {
       useX64: "Baixar a versão x64",
       unavailable: "Não dá para baixar o app daqui agora. Tente de novo em instantes.",
       installOn: "Instalar no {{system}}",
+      phoneTitle: "DougBot no seu celular",
+      phoneText: "Seu workspace no bolso, com notificações.",
+      phoneApkHow: "Quando o download terminar, abra o arquivo e permita que o navegador o instale.",
+      phoneTestflightHow:
+        "Instale o TestFlight, o app de betas da Apple, pela App Store. Depois abra o convite, ou digite lá o código {{code}}.",
+      phoneNoAndroid: "Este servidor ainda não oferece o app para Android. Use o DougBot aqui no navegador.",
+      phoneNoIos: "Este servidor ainda não oferece o app para iPhone. Use o DougBot aqui no navegador.",
+      phoneServer: "Depois abra o DougBot, toque em “Tenho meu próprio servidor” e digite <0>{{host}}</0>.",
+      phoneNeedsHttps:
+        "O app do celular só conecta por HTTPS, e este servidor ainda não tem um endereço HTTPS. Peça a quem cuida dele para rodar o instalador de novo e escolher Tailscale ou um domínio.",
+      phoneBrowser: "Usar no navegador",
+      phoneComputer: "Procurando o app de computador? Abra esta página no computador.",
       system: "Sistema",
       whyTitle: "Por que o sistema pede uma confirmação?",
       whyText:
         "O DougBot está em beta: a versão para Mac ainda não é notarizada pela Apple, e o instalador do Windows ainda não tem o certificado da Microsoft. Sem esses selos, o sistema pergunta uma vez antes de abrir um app baixado da internet. Depois disso, ele abre direto e se atualiza sozinho. Antes de sair do beta, esse passo deixa de existir.",
       openSource: "Código aberto",
-      onlyHere: "Publicado só aqui e nas releases do projeto",
+      onlyHere: "Publicado só aqui",
       signedUpdates: "Atualizações assinadas",
+      whyTextChecked:
+        "O app para Mac é assinado e notarizado pela Apple: o Mac só pede para confirmar que você quer abrir um download. O DougBot está em beta, e o instalador do Windows ainda não tem o certificado da Microsoft, então o Windows pede uma confirmação na primeira vez. Depois disso, ele abre direto e se atualiza sozinho.",
     },
     /** As palavras do próprio sistema nos desenhos: como o macOS, o Windows e o Ubuntu mostram em português. */
     scene: {
@@ -2311,6 +2380,10 @@ export const ptBR = {
       activities: "Atividades",
       readingLists: "Lendo listas de pacotes... Pronto",
       settingUp: "Configurando dougbot ({{version}}) ...",
+      openTitle: "Abrir “{{app}}”?",
+      openText: "Ele foi baixado da internet. A Apple verificou e não encontrou software malicioso.",
+      open: "Abrir",
+      cancel: "Cancelar",
     },
   },
   /** The icon a person picks for the app on this device (ADR 0179): Settings › Account › This device, and the phone's You. */
@@ -2487,6 +2560,13 @@ export const ptBR = {
     kept: "Suas configurações ficam no .env e nada se perde.",
     news: "Novidades",
     guide: "Guia completo",
+  },
+  macAppOutdated: {
+    label: "Novo app do DougBot",
+    title: "Tem um app novo do DougBot para o seu Mac: {{version}}.",
+    sub: "Ele precisa do macOS 13 ou mais recente. Este continua funcionando no seu Mac do jeito que está.",
+    download: "Ver o download",
+    hide: "Ocultar por enquanto",
   },
   aiLimit: {
     /** An AI account at its limit with agents stopped on it (ADR doug-0003, addendum 2026-11-27). */
@@ -2850,8 +2930,11 @@ export const ptBR = {
     failed: "Não deu para gerar o código.",
     localOnly: "Este servidor só abre no computador onde ele roda, então o celular não chega a ele.",
     localOnlyHow:
-      "No app do DougBot desse computador, ligue Acessar pelo celular e pela equipe em Preferências › Servidores. Depois volte aqui.",
+      "Instalado num servidor? Rode o instalador de novo e escolha Tailscale ou um domínio. Dentro do app do DougBot? Ligue Acessar pelo celular e pela equipe em Preferências › Servidores. Depois volte aqui.",
     localOnlyHere: "Ligue Acessar pelo celular e pela equipe. Depois volte aqui.",
+    needsHttps: "O celular precisa de um endereço HTTPS, e este servidor está em {{host}}, sem HTTPS.",
+    needsHttpsHow:
+      "No servidor, rode o instalador de novo e escolha Tailscale (privado, sem precisar de domínio) ou um domínio seu. Depois abra o DougBot no endereço novo e volte aqui.",
   },
   team: {
     title: "Equipe",
@@ -3310,6 +3393,11 @@ export const ptBR = {
     asking_other: "{{names}} estão esperando uma resposta",
     outage_one: "{{names}}: o provedor de IA está fora do ar · tenta de novo sozinho",
     outage_other: "{{names}}: o provedor de IA está fora do ar · tenta de novo sozinho",
+    /** Its run waits on a spent AI quota (never "the provider is down"). */
+    quota_one: "{{names}}: o limite de uso da IA acabou · tenta de novo sozinho",
+    quota_other: "{{names}}: o limite de uso da IA acabou · tenta de novo sozinho",
+    quotaUntil_one: "{{names}}: o limite de uso da IA acabou · volta {{when}}",
+    quotaUntil_other: "{{names}}: o limite de uso da IA acabou · volta {{when}}",
     queued_one: "{{names}} está na fila do computador",
     queued_other: "{{names}} estão na fila do computador",
     away_one: "{{names}} aguarda o computador",
@@ -3332,6 +3420,8 @@ export const ptBR = {
       waiting: "Esperando autorização",
       asking: "Esperando uma resposta",
       outage: "O provedor de IA está fora do ar · tenta de novo sozinho",
+      quota: "O limite de uso da IA acabou · tenta de novo sozinho",
+      quotaUntil: "O limite de uso da IA acabou · volta {{when}}",
       queued: "Na fila do computador",
       away: "Aguardando o computador",
       plan: "Esperando o plano",
@@ -3532,7 +3622,7 @@ export const ptBR = {
     addComputer: "Adicionar um computador",
     /** The row where the workspace's computer runs every agent as one OS user. */
     computerOneUser:
-      "Sem computador aqui. O computador do workspace roda todos os agentes como um só usuário, então não separa o espaço de cada pessoa. Um servidor Linux instalado com a opção --system do instalador separa.",
+      "Sem computador aqui. O computador do workspace roda todos os agentes como um só usuário, então não separa o espaço de cada pessoa.",
     powers: {
       title: "Poderes do workspace",
       help: "Só o seu braço direito faz isto.",
@@ -4470,7 +4560,7 @@ export const ptBR = {
       whatsapp: "WhatsApp",
       calendar: "Agenda",
       portal: "Gestão",
-      mail: "Email",
+      mail: "E-mail",
       channels: "Conversas",
     },
   },
@@ -6178,6 +6268,7 @@ export const ptBR = {
       title: "Atalhos",
       move: "Mover entre as notificações",
       done: "Marcar como feita",
+      unread: "Marcar como lida ou não lida",
       reply: "Responder",
       open: "Abrir",
     },
@@ -6366,6 +6457,10 @@ export const ptBR = {
     replyTip: "Responder · R",
     done: "Feito",
     doneTip: "Feito · E",
+    markRead: "Marcar como lida",
+    markReadTip: "Marcar como lida · U",
+    markUnread: "Marcar como não lida",
+    markUnreadTip: "Marcar como não lida · U",
     restore: "Mover de volta",
     restoreTip: "Mover de volta · E",
     snooze: "Lembrar depois",
@@ -7642,6 +7737,8 @@ export const ptBR = {
         provider_no_access: "Recusado por {{provider}}: {{detail}}",
         provider_model_unavailable: "Este modelo não está disponível no {{provider}} agora. Escolha outro modelo.",
         provider_rate_limit: "Pedidos demais para {{provider}} agora. Peça de novo daqui a pouco.",
+        provider_daily_quota:
+          "O limite diário deste modelo no {{provider}} acabou. Escolha outro modelo ou conecte um plano.",
         provider_down: "A IA de {{provider}} está fora do ar ou sobrecarregada. Peça de novo daqui a pouco.",
         provider_timeout: "Sem resposta de {{provider}} a tempo. Peça de novo daqui a pouco.",
         provider_unreachable: "A conexão do nosso servidor com {{provider}} falhou. Peça de novo daqui a pouco.",
@@ -15316,6 +15413,17 @@ export const ptBR = {
     more: "Mais serviços",
     tileConnected: "{{name}}, conectado",
     tileSoon: "{{name}}, em breve",
+    firecrawlLocal: {
+      name: "Firecrawl Local",
+      description: "Lê páginas em Markdown, mapeia URLs e rastreia sites nativamente, sem créditos.",
+      chip: "Nativo · Grátis",
+      activePill: "Ativo nativamente · 0 créditos",
+      tileAria: "{{name}}, nativo e grátis",
+      detailCan: "O que já vem ativo nativamente",
+      detail:
+        "Já vem ativo nativamente no DougBot com 0 créditos e sem precisar de chave de API. Leitura em Markdown limpo (`web_fetch`), mapeamento de URLs (`web_map`), rastreamento de documentações com várias páginas (`web_crawl`), renderização JavaScript e leitura local de PDF/Office.",
+      tip: "Basta enviar qualquer link no chat ou pedir para o Doug ler, mapear ou rastrear um site. Sem precisar instalar nada.",
+    },
     otherTitle: "Outro serviço",
     otherDetail: "Qualquer serviço que ofereça conexão para agentes, pelo endereço dele (começa com https://).",
     otherSteps: {
@@ -15520,6 +15628,11 @@ export const ptBR = {
         ask: "Enviar mensagens sempre pede sua autorização",
       },
       database: { "1": "Ver as tabelas", "2": "Consultar os dados para responder", "3": "Nunca altera nada" },
+      firecrawl_local: {
+        "1": "Ler qualquer página web em Markdown limpo, incluindo páginas com JavaScript, PDFs e arquivos Office",
+        "2": "Mapear todas as URLs de um site para encontrar o que importa",
+        "3": "Rastrear documentações e sites com várias páginas automaticamente",
+      },
       telegram: {
         "1": "Ler o que as pessoas escrevem para o bot",
         "2": "Enviar mensagens e arquivos como o bot",
@@ -16553,6 +16666,8 @@ export const ptBR = {
       commit_co_author: "Ligar ou desligar a linha dos agentes nos commits",
       web_search: "Buscar na web",
       web_fetch: "Ler página da web",
+      web_map: "Mapear site · Firecrawl Local",
+      web_crawl: "Rastrear site · Firecrawl Local",
       image_search: "Buscar imagens",
       place_search: "Buscar lugares",
       create_routine: "Criar tarefa que se repete",
@@ -17391,6 +17506,7 @@ export const ptBR = {
     tooLarge: "Isto é maior do que o servidor aceita.",
     /** The same, from a screen that knows the most it may send. */
     tooLargeMax: "Isto é maior do que o servidor aceita: até {{max}} MB.",
+    tooLongMax: "Está longo demais. Use no máximo {{max}} caracteres.",
     /** A new-password link an owner can't make (ADR 0158). */
     passwordLink: {
       email: "Este servidor manda e-mail: a pessoa pede o link dela mesma em Esqueci a senha.",
@@ -17480,6 +17596,9 @@ export const ptBR = {
       audienceEmpty: "Escolha quem vê.",
     },
     connector: {
+      bundleDisabled: "Esse conjunto de permissões não está disponível aqui.",
+      bundleEmpty: "Escolha pelo menos um conjunto de permissões.",
+      bundleUnknown: "Esse conjunto de permissões não existe para este app.",
       labelTaken: "Já existe um app conectado com esse nome.",
       labelInvalid: "O nome precisa ter de 1 a 80 letras.",
       otherAccount: "Você entrou em outra conta. Para conectá-la, use Adicionar outra conta.",
@@ -17537,6 +17656,7 @@ export const ptBR = {
     },
     /** A linha de telefone do dono (docs/adr/doug-0035-phone-calls.md). */
     phone: {
+      noAgent: "Ligações só funcionam em conversas com agentes.",
       tokenInvalid: "O serviço de ligações recusou este token.",
       unreachable: "Não deu para falar com o serviço de ligações nesse endereço.",
       noCredits: "A voz da casa é paga em créditos, que não estão disponíveis aqui.",
@@ -17548,7 +17668,66 @@ export const ptBR = {
       numberInvalid: "Escreva o número com o código do país, como +55 11 91234-5678.",
       numberNeeded: "Seu número é necessário uma vez, com o código do país.",
     },
+    calibration: {
+      macOnly: "Por enquanto só um Mac pode ser medido.",
+      outdated: "O app deste computador está desatualizado. Atualize e meça de novo.",
+      level: "Esta medição não tem limites para esse nível. Meça de novo.",
+      missing: "Meça este computador primeiro.",
+      notFound: "Essa medição não está mais aqui.",
+      nothingApplied: "Nenhum nível foi aplicado aqui, então não há o que desfazer.",
+    },
+    session: {
+      noAgent: "Uma conversa sem agentes não tem sessões.",
+    },
+    liveRoom: {
+      noAgents: "Esta conversa não tem agentes para entrar na chamada.",
+      notAgent: "Só agentes podem entrar na chamada como IA.",
+      agentNotHere: "Esse agente não está nesta conversa.",
+    },
+    csv: {
+      empty: "O arquivo não tem a primeira linha com os nomes das colunas.",
+      headers: "Toda coluna da primeira linha precisa de um nome.",
+      limit: "O arquivo tem linhas demais. Divida e importe em partes.",
+      malformed: "O arquivo está com defeito: uma aspa foi aberta e não foi fechada.",
+      tooLarge: "O arquivo é grande demais. Divida e importe em partes.",
+    },
+    crm: {
+      company: "Essa empresa não está neste workspace.",
+      duplicate: "Já existe um contato com este e-mail, telefone ou WhatsApp.",
+      email: "Esse e-mail não é válido.",
+      limit: "Este workspace chegou ao limite de empresas ou contatos.",
+      mergeSame: "Escolha outro contato para juntar.",
+      name: "Falta o nome.",
+      notFound: "Essa empresa ou contato não está mais aqui.",
+      owner: "A pessoa responsável precisa ser membro deste workspace.",
+      phone: "Escreva o telefone com o código do país, como +55 11 91234 5678.",
+      whatsappNotFound: "Essa conversa do WhatsApp não está mais aqui.",
+    },
+    /** The Marketplace's refusals. */
+    marketplace: {
+      protectedHouse: "Os agentes e as habilidades do time Doug não podem ser publicados.",
+      personalSkill: "Esta é uma habilidade pessoal de outra pessoa. Só ela pode publicar.",
+      reservedAuthor: "Este nome de autor é reservado. Escolha outro.",
+    },
+    /** Recusas dos números de WhatsApp (docs/adr/doug-0001-whatsapp-numbers.md). */
+    whatsapp: {
+      aiFailed: "A IA do número não respondeu. Tente de novo.",
+      metaUnsupported: "Um número na API oficial da Meta não faz isso.",
+      noPix: "Cadastre antes uma chave Pix nas configurações do número.",
+      shortcutTaken: "Outra resposta rápida já usa este atalho.",
+      voiceUnavailable: "A voz não está disponível agora. Tente de novo daqui a pouco.",
+    },
+    bugReport: {
+      inviteInvalid: "Este convite não vale mais. Peça um novo.",
+      inviteOnly: "Os relatos de erro são só por convite. Peça um link de convite.",
+      inviteUsed: "Este convite já foi usado. Peça um novo.",
+    },
+    browser: {
+      hidden: "Outra pessoa está no controle deste navegador agora.",
+    },
     review: {
+      badWidth: "Esse tamanho de imagem não é válido.",
+      fileRemoved: "O arquivo desta versão foi removido.",
       noConversation: "A conversa de onde este trabalho veio foi arquivada.",
     },
     role: {
@@ -17594,6 +17773,11 @@ export const ptBR = {
       alwaysUnavailable: "Este pedido não pode ser aprovado para sempre. Aprove só este.",
     },
     mail: {
+      relayUnreachable:
+        "O serviço de conectores do DougBot não respondeu, então este app não conecta agora. Tente de novo em alguns minutos.",
+      addressMismatch: "Essa conta do Google tem outro endereço, diferente desta caixa. Entre com a conta certa.",
+      googleDisabled: "Conectar o Gmail direto não está configurado aqui.",
+      googleScopeMissing: "Reconecte o Google Workspace e permita o acesso ao Gmail primeiro.",
       accountNotFound: "Esta caixa de email não está mais conectada. Conecte de novo em Apps conectados.",
       fromNotMailbox: "“Enviar como” precisa ser um endereço desta caixa. Escolha outro.",
       ownerOnly: "Só {{ownerName}} pode dar a um agente acesso a {{address}}: foi quem conectou a caixa.",
@@ -17696,6 +17880,7 @@ export const ptBR = {
       notYours: "Só a pessoa para quem é o retorno, o dono do agente ou um admin pode cancelar.",
     },
     routine: {
+      agentArchived: "O agente desta rotina está arquivado. Escolha outro agente ou restaure este.",
       tooFrequent: "Uma tarefa que se repete roda no máximo a cada 15 minutos. Escolha um intervalo maior.",
       tooMany: "Este agente já tem 20 tarefas que se repetem ativas. Pause ou apague uma antes.",
       creatorCannotPost: "Quem cria a tarefa que se repete precisa estar na conversa e poder escrever nela.",
@@ -17744,6 +17929,17 @@ export const ptBR = {
       timeZone: "Escolha um fuso horário da lista (o nome da região, nunca o deslocamento).",
     },
     kanban: {
+      noAccess: "Você não tem acesso a este quadro.",
+      company: "Essa empresa não está neste workspace.",
+      contact: "Esse contato não está neste workspace.",
+      fieldFilters: "Não deu para ler esses filtros de campo.",
+      fieldType: "Esse tipo de campo não é aceito.",
+      fieldUnknown: "Este quadro não tem esse campo.",
+      fieldValue: "Um dos campos tem um valor do tipo errado: número pede número, texto pede texto.",
+      kind: "Esse tipo de quadro não existe.",
+      link: "Esse vínculo com o cartão não é válido.",
+      stageKind: "Esse tipo de etapa não existe.",
+      url: "Use um endereço da web que comece com http:// ou https://.",
       name: "Dê um nome.",
       due: "O prazo precisa ser uma data.",
       limit: "Chegou ao limite: não cabe mais nada aqui.",
@@ -17865,6 +18061,7 @@ export const ptBR = {
       undoSkillsAdmins: "Só quem pode editar o agente desfaz ou refaz uma mudança nas habilidades dele.",
     },
     account: {
+      system: "Essa IA ainda não roda no sistema deste computador.",
       notRestorable: "Esta conta não pode mais ser restaurada.",
       notOwner: "Só quem conectou esta conta ou plano pode fazer isso.",
     },
@@ -19484,6 +19681,7 @@ export const ptBR = {
       license: "Software livre sob a <license>GNU Affero General Public License v3</license>, sem garantia.",
       source: "Código-fonte",
       copyright: "Copyright © 2026 Codari Global, LLC e colaboradores",
+      firecrawlLocal: "Extração web nativa via <repo>Firecrawl Local</repo> · AGPL-3.0",
     },
     title: "Configurações",
     account: {
@@ -20529,6 +20727,9 @@ export const ptBR = {
         sendingWhatsApp: "Mandou uma mensagem no WhatsApp",
         readingBoards: "Olhou os quadros",
         updatingBoard: "Mexeu em um quadro",
+        usingCrm: "Mexeu nos contatos e empresas",
+        checkingPurchase: "Conferiu uma compra",
+        publishingMarketplace: "Publicou no Marketplace",
         pushingBranch: "Pediu para enviar código",
         deletingBranches: "Apagou branches",
         postingMessage: "Postou uma mensagem",
@@ -20659,6 +20860,9 @@ export const ptBR = {
       sendingWhatsApp: "mandando uma mensagem no WhatsApp",
       readingBoards: "olhando os quadros",
       updatingBoard: "mexendo em um quadro",
+      usingCrm: "mexendo nos contatos e empresas",
+      checkingPurchase: "conferindo uma compra",
+      publishingMarketplace: "publicando no Marketplace",
       pushingBranch: "pedindo para enviar código",
       deletingBranches: "apagando branches",
       postingMessage: "postando uma mensagem",
@@ -20774,7 +20978,12 @@ export const ptBR = {
       provider_wait_said:
         "{{provider}} respondeu com um erro ({{detail}}). Tento de novo e respondo assim que funcionar.",
       provider_wait_ours: "Algo do nosso lado está travando minha IA, não a sua conta. Respondo assim que resolver.",
+      provider_wait_daily_quota:
+        "O limite diário do {{model}} no {{provider}} acabou. Ele renova {{when}} e eu respondo. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
+      provider_wait_daily_quota_unknown:
+        "O limite diário do {{model}} no {{provider}} acabou. Respondo quando renovar. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
       provider_back: "Minha IA voltou.",
+      provider_wait_stopped: "Minha IA não conseguiu responder e a espera foi parada. Mande de novo quando quiser.",
       brain_busy: "Meu computador está ocupado com outras tarefas agora. Respondo assim que ele estiver livre.",
       brain_queued: "Ainda estou na fila do computador. Respondo assim que ele tiver memória livre.",
       brain_interrupted: "O {{brain}} parou antes de terminar. Já feito, sem repetir: {{tools}}.",

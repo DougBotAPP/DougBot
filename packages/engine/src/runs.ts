@@ -20,6 +20,10 @@ export type RunStatus = AgentRun["status"];
 export const outageParkedSql = sql<boolean>`(${agentRuns.status} = 'waiting_input' and ${agentRuns.transcript} -> 'outage' is not null
   and ${agentRuns.waitingMachineId} is null and ${agentRuns.transcript} -> 'waitingForBrain' is null)`;
 
+/** For a select over `agent_runs`: the parked outage is a spent quota, with when it renews if the provider said. */
+export const outageQuotaSql = sql<{ until?: string } | null>`case when ${outageParkedSql}
+  then ${agentRuns.transcript} -> 'outage' -> 'quota' end`;
+
 /** `outageParkedSql` for a loaded run. */
 export function outageParkedOf(run: Pick<AgentRun, "status" | "waitingMachineId" | "transcript">): boolean {
   const t = run.transcript as { outage?: unknown; waitingForBrain?: unknown } | null;
@@ -274,7 +278,13 @@ export const OUR_ERROR = "Stopped after an error";
 /** Starts a `provider_error:`'s detail in older rows, when the provider refused the key's account. */
 const PROVIDER_ACCOUNT = "account: ";
 
-const OUR_KEY_CAUSES: ReadonlySet<ProviderCause> = new Set(["no_credit", "invalid_key", "no_access", "rate_limit"]);
+const OUR_KEY_CAUSES: ReadonlySet<ProviderCause> = new Set([
+  "no_credit",
+  "invalid_key",
+  "no_access",
+  "rate_limit",
+  "daily_quota",
+]);
 
 /** A key refused for what the key is, on every call until someone fixes it: no retry and no wait gets past it. */
 const KEY_REFUSALS: ReadonlySet<ProviderCause> = new Set(["no_credit", "invalid_key", "no_access"]);
@@ -301,7 +311,7 @@ export function providerFailureOf(error: ProviderError) {
 
 /** `cause@Provider: detail`, after a stored `provider_error:` or `gave_up:`. Older rows hold only the detail. */
 const PROVIDER_FAILURE =
-  /^(no_credit|invalid_key|no_access|model_unavailable|rate_limit|down|timeout|unreachable|said|ours)@(.*?): ([\s\S]*)$/;
+  /^(no_credit|invalid_key|no_access|model_unavailable|rate_limit|daily_quota|down|timeout|unreachable|said|ours)@(.*?): ([\s\S]*)$/;
 
 /** A provider failure as a run stores it (`runErrorDetail` reads it back). */
 export function providerFailureText(kind: "provider_error" | "gave_up", error: ProviderError) {

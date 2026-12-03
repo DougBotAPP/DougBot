@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { z } from "zod";
 import { parseFirebaseServiceAccount, parsePemKey } from "./pem";
 
@@ -211,6 +212,21 @@ export const envVars = {
       "Where people get this server's source code, shown as \"Source code\" on the About screen of every app (AGPL-3.0 section 13). Running a modified version: point it at your modified source. Default: DougBot's official repository (docs/adr/doug-0044-dougbot-official-repo.md).",
     section: "Server",
     example: "https://github.com/your-org/your-fork",
+  },
+  SOURCE_ARCHIVE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("on"),
+    description:
+      '`on` (the default): this server offers the source of the commit it was built from as a download at `/source/dougbot-source-<commit>.tar.gz`, and the About screen\'s "Source code" points at it instead of `SOURCE_URL` (AGPL-3.0 section 13, docs/adr/doug-0125-source-offer.md). Anyone who reaches the server can download it, without an account. `off` turns it off. Only an image built with the archive offers it (`.source-offer/commit.tar` and `DOUG_COMMIT`): with none, or one that does not match, the server says `SOURCE_URL` as before, and logs why.',
+    section: "Server",
+  },
+  SOURCE_ARCHIVE_DIR: {
+    schema: z.string().default("./source-offer"),
+    description:
+      "Where the source archive `SOURCE_ARCHIVE` serves is, with its `source-offer.json`. The Docker image sets it.",
+    section: "Server",
   },
   IOS_TESTFLIGHT_URL: {
     schema: z.union([z.literal("off"), z.url()]).default("https://testflight.apple.com/join/AEMk4kub"),
@@ -788,17 +804,47 @@ export const envVars = {
       "Base URL of a SearXNG instance with the JSON format turned on (`search.formats: [html, json]`), optional. Agents' `web_search` uses it when `BRAVE_SEARCH_API_KEY` isn't set. It may be on your own network: only this server calls it.",
     section: "Search",
   },
+  FIRECRAWL_LOCAL: {
+    schema: z.enum(["on", "off"]).default("off"),
+    description:
+      "Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md): the `firecrawl-local` program, started by this process on loopback, reads pages as Markdown for agents' `web_fetch` (JavaScript pages and PDFs included) and gives them `web_map` and `web_crawl`, at no credits and with no account. It reaches public addresses only. Off by default so production starts no extra process; set `on` (the image ships the program) to enable.",
+    section: "Search",
+  },
+  FIRECRAWL_LOCAL_BIN: {
+    schema: z.string().optional(),
+    description:
+      "Where `firecrawl-local` is on this server. Unset: `firecrawl-local` on the PATH, `/usr/local/bin/firecrawl-local`, then `~/.cargo/bin/firecrawl-local`.",
+    section: "Search",
+  },
+  FIRECRAWL_LOCAL_PORT: {
+    schema: z.coerce.number().int().min(0).max(65535).default(0),
+    description:
+      "The port Firecrawl Local listens on, on `127.0.0.1` only. `0` picks a free one at each start, so two servers on one machine never collide.",
+    section: "Search",
+  },
+  FIRECRAWL_LOCAL_CLOUD: {
+    schema: z.enum(["off", "auto", "search"]).default("off"),
+    description:
+      "What Firecrawl Local may pass on to the hosted Firecrawl by itself (its `FIRECRAWL_CLOUD`). `off`: nothing leaves this server. `auto`: pages it can't load. `search`: its search only. It gets no key of this server's: `FIRECRAWL_API_KEY` is used by this server itself, below.",
+    section: "Search",
+  },
+  FIRECRAWL_CHROME_PATH: {
+    schema: z.string().optional(),
+    description:
+      "The Chromium Firecrawl Local renders JavaScript pages with. Unset: `/usr/local/bin/firecrawl-chromium` (the image's), `AGENT_BROWSER_EXECUTABLE_PATH`, then a Chromium or Chrome on the PATH. Without one, pages that need JavaScript are read another way (`FIRECRAWL_API_KEY`, a plain GET).",
+    section: "Search",
+  },
   FIRECRAWL_API_KEY: {
     schema: z.string().optional(),
     description:
-      "Firecrawl API key (https://firecrawl.dev), optional (docs/adr/doug-0068-firecrawl.md). Agents' `web_fetch` reads a page with this server's own GET first, and asks Firecrawl only when that read is blocked, fails or finds a page with no text (one that needs JavaScript); each of those reads is one Firecrawl credit. Never for a private or internal address. Without it (and without `FIRECRAWL_URL`), `web_fetch` is the plain GET.",
+      "Firecrawl API key (https://firecrawl.dev), optional (docs/adr/doug-0068-firecrawl.md). Agents' `web_fetch`, `web_map` and `web_crawl` ask Firecrawl Local on this server first, at no credits (`FIRECRAWL_LOCAL`), and the hosted Firecrawl only when that can't read the site. With Firecrawl Local off, `web_fetch` reads a page with this server's own GET first and asks Firecrawl only when that read is blocked, fails or finds a page with no text (one that needs JavaScript). Each page Firecrawl reads is one of its credits. Never for a private or internal address.",
     section: "Search",
     secret: true,
   },
   FIRECRAWL_URL: {
     schema: z.url().optional(),
     description:
-      "Base URL of your own Firecrawl (self-hosted), optional; `FIRECRAWL_API_KEY` goes with it if yours asks for one. Without it, the key uses the hosted service (https://api.firecrawl.dev). Your Firecrawl opens the addresses agents ask for from its own network: put it where it can't reach your internal services.",
+      "Base URL of your own Firecrawl (self-hosted), optional, asked in place of the hosted one when Firecrawl Local can't read a site; `FIRECRAWL_API_KEY` goes with it if yours asks for one. Without it, the key uses the hosted service (https://api.firecrawl.dev). Your Firecrawl opens the addresses agents ask for from its own network: put it where it can't reach your internal services.",
     section: "Search",
   },
   GOOGLE_PLACES_API_KEY: {
@@ -917,7 +963,7 @@ export const envVars = {
     description:
       "The only connected WhatsApp numbers an agent may start a conversation from, writing first to a phone number that never talked to them (`whatsapp_send` with `phone`, a person approving each message): their digits only, country code first, separated by commas. `number=handle` keeps that number's new conversations to that one agent (by its @handle); a bare number lets any agent that sees it start one. Empty: agents only write into conversations a number already has. Each start counts against the number's own limit of new conversations a day, the same one the app spends.",
     section: "Chat",
-    example: "13212048550=doug,34603892669=piseiro",
+    example: "5511999990001=doug,5511999990002=rosa",
   },
   WHATSAPP_GATEWAY_URL: {
     schema: z.url().optional(),
@@ -955,7 +1001,7 @@ export const envVars = {
     description:
       "The connected WhatsApp number that sends the portal's notices: its digits only, country code first, as the number shows once connected. While it isn't connected the notices are refused (409), never kept for later.",
     section: "Chat",
-    example: "13212048550",
+    example: "5511999990001",
   },
   PORTAL_WHATSAPP_TO: {
     schema: z
@@ -1629,6 +1675,50 @@ export const envVars = {
     description:
       "GitHub repository (`owner/repo`) whose releases tagged `desktop-v<version>` hold the desktop app, and `v<version>` the packages without Docker.",
     section: "Sandbox",
+  },
+  DESKTOP_BRIDGE_MAC: {
+    schema: z.stringbool().default(false),
+    description:
+      "Lets the desktop apps of the Tauri era on a Mac update themselves to the Electron build (docs/adr/doug-0104-desktop-electron.md). The Electron build needs macOS 13 and the Tauri apps ran on 11, and the update request can't say which system it comes from, so while this is off `/api/desktop/update` keeps offering a Mac the newest Tauri release (nothing to install for the app it already is). Windows and Linux are not affected. Turn it on once the Mac's bridge is wanted.",
+    section: "Sandbox",
+  },
+  DESKTOP_BRIDGE_LINUX: {
+    schema: z.stringbool().default(false),
+    description:
+      "Lets the AppImage of the Tauri era on Linux update itself to the Electron build (docs/adr/doug-0104-desktop-electron.md), as `DESKTOP_BRIDGE_MAC` does for a Mac: while this is off `/api/desktop/update` keeps offering a Linux AppImage the newest Tauri-era release (one with no `latest-linux*.yml`), which is the build it already is. A deb is never updated in place. Windows is not affected.",
+    section: "Sandbox",
+  },
+  DESKTOP_BRIDGE_WINDOWS: {
+    schema: z.stringbool().default(false),
+    description:
+      "Lets the Windows apps of the Tauri era update themselves to the Electron build (docs/adr/doug-0104-desktop-electron.md), as `DESKTOP_BRIDGE_MAC` does for a Mac: while this is off `/api/desktop/update` keeps offering a Windows app (x64 and ARM64) the newest Tauri-era release (one with no `latest.yml`), which is the build it already is.",
+    section: "Sandbox",
+  },
+  DESKTOP_BRIDGE_TEST_IPS: {
+    schema: z
+      .string()
+      .optional()
+      .transform((value, ctx) => {
+        const entries = (value ?? "")
+          .split(",")
+          .map((entry) => entry.trim())
+          .filter(Boolean);
+        for (const entry of entries) {
+          const [address = "", bits, ...rest] = entry.split("/");
+          const family = isIP(address);
+          const max = family === 6 ? 128 : 32;
+          const okBits = bits === undefined || (/^\d{1,3}$/.test(bits) && Number(bits) <= max);
+          if (!family || rest.length > 0 || !okBits) {
+            ctx.addIssue({ code: "custom", message: `"${entry}" is not an IP address or a CIDR range` });
+            return z.NEVER;
+          }
+        }
+        return entries;
+      }),
+    description:
+      "Comma-separated IPv4 and IPv6 addresses or CIDR ranges. A desktop app update check whose real client address is in the list gets the Tauri→Electron bridge on all three systems, whatever `DESKTOP_BRIDGE_MAC`, `DESKTOP_BRIDGE_LINUX` and `DESKTOP_BRIDGE_WINDOWS` say, so the first real updates can be made from one's own address before the switches go on. The address is the one the server finds for its rate limits (`x-forwarded-for` from the right, past `TRUSTED_PROXIES`); the proxy in front must set that header to the client alone. An entry that isn't an address or a range stops the server at boot. Empty (default): nobody.",
+    section: "Sandbox",
+    example: "203.0.113.7, 2001:db8::/48",
   },
   OPERATOR_API_TOKEN: {
     schema: z

@@ -11,6 +11,7 @@ import {
   brainPickValue,
   keyModelFirst,
   keyModelGroups,
+  mayChangeAi,
   mayPickModel,
   modelPickerModels,
   modelPickerSave,
@@ -18,6 +19,7 @@ import {
   modelPickerUndo,
   needsOwnSignIn,
   newPlanAccountOption,
+  ownSignedOut,
   pickGroups,
   planAccountOptionOf,
 } from "../src/lib/brain-picker";
@@ -463,6 +465,19 @@ describe("the model picker: the agent's AI changed in place", () => {
     expect(modelPickerTiles(t, alone, "u1", api, "auto", MODELS)[0]?.accounts.map((a) => a.id)).toEqual([null]);
   });
 
+  test("a computer's own sign-in nobody is signed in to is marked, as its computer's row says", () => {
+    expect(ownSignedOut(view, { mine: true, own: {} })).toEqual(["claude_code", "codex"]);
+    expect(ownSignedOut(view, { mine: true, own: { claude_code: {} } })).toEqual(["codex"]);
+    // Someone else's computer or an older server says nothing: nothing is taken away.
+    expect(ownSignedOut(view, { mine: false, own: {} })).toEqual([]);
+    expect(ownSignedOut(view, undefined)).toEqual([]);
+    const tiles = modelPickerTiles(t, { ...view, ownSignedOut: ["claude_code"] }, "u1", api, "auto", MODELS);
+    expect(tiles.find((x) => x.key === "claude")?.accounts.map((a) => [a.id, a.signedOut ?? false])).toEqual([
+      ["acc-claude", false],
+      [null, true],
+    ]);
+  });
+
   test("models: Automático first, the one it runs checked on its own tile, a refused one dimmed", () => {
     const tiles = modelPickerTiles(t, view, "u1", api, "auto", MODELS);
     const goTile = tiles.find((x) => x.key === "opencode");
@@ -538,4 +553,13 @@ describe("the model picker: the agent's AI changed in place", () => {
       model: "gpt-6",
     });
   });
+});
+
+test("who may Trocar a IA: who manages the agent or its owner, the right hand included, as the server saves it", () => {
+  const hand = { builtin: "right_hand", ownerUserId: "u1" } as const;
+  expect(mayPickModel(hand, "u1", true)).toBe(false);
+  expect(mayChangeAi(hand, "u1", false)).toBe(true);
+  expect(mayChangeAi(hand, "u2", true)).toBe(true);
+  expect(mayChangeAi(hand, "u2", false)).toBe(false);
+  expect(mayChangeAi(undefined, "u1", true)).toBe(false);
 });

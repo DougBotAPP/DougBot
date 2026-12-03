@@ -97,7 +97,7 @@ export function BotVivo({
   };
   const atuais = useRef(opcoes);
   atuais.current = opcoes;
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (still) return;
     const el = stage.current;
     if (!el) return;

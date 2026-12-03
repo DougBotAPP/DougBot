@@ -490,7 +490,7 @@ export async function sendNewVersion(
     throw new ValidationError(
       input.replace
         ? `Only a post the client has not decided on can be replaced. This one is ${post.status}`
-        : `A new version only goes up on a post the client asked a change on. This one is ${post.status}; when a person of the team asked for the replacement, call again with \`replace\``,
+        : `A new version only goes up on a post the client asked a change on. This one is ${post.status}. When a person of the team asked for the replacement, call again with \`replace\``,
     );
   }
   if (post.type === "reel" && input.artifactIds.length !== 1) {

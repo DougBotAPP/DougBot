@@ -22,7 +22,7 @@ to a backup, with nobody having to know the flow to follow it.
 2. **The decision comes back to the person.** Approve and Ask for changes post, as the person who decided, a message
    in the task's conversation naming the editor (`@handle`), with the notes of that version. It starts no agent's run.
 3. **Review lists who sent it.** Besides agents, each person who sends shows as a filter of their own ("Revisão do
-   Ronny"), only once someone has.
+   Diego"), only once someone has.
 4. **The post's other parts are approved on the task.** After the video, the cover (a picture uploaded to the task, or
    none, and the portal uses the video) and the caption are each approved by the team (`video_reviews.post`). Changing
    one takes its approval back. Then one button, "Enviar para o cliente" (or "Aprovar e agendar" for a client set to

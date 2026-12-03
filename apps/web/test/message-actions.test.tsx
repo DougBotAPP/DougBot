@@ -88,13 +88,16 @@ describe("message action bars", () => {
       "Criar tarefa",
       "Fixar mensagem",
       "Salvar na wiki",
+      "Denunciar",
     ]);
   });
 
   test("an agent's bar is a person's: Reagir, Responder and '…', with 👍 👎 ✏️ in the '…'", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
-    const bar = screen().getByRole("toolbar", { name: "Ações da mensagem de Ada" });
+    // Ada's reply; her card under it has a bar of its own.
+    const reply = document.querySelector('article[data-message-id="m-2"]') as HTMLElement;
+    const bar = within(reply).getByRole("toolbar", { name: "Ações da mensagem de Ada" });
     // One way to react on the bar (the owner, 27 November 2026): the feedback that teaches the agent is in "…".
     expect(within(bar).queryByRole("button", { name: "Útil" })).toBeNull();
     expect(within(bar).queryByRole("button", { name: "Não ajudou" })).toBeNull();
@@ -299,6 +302,7 @@ describe("message action bars", () => {
         "Criar tarefa",
         "Fixar mensagem",
         "Salvar na wiki",
+        "Denunciar",
       ]);
       expect(document.querySelector('article[data-message-id="m-1"]')?.getAttribute("data-menu-open")).toBe("true");
       await click(within(reactions).getByRole("menuitem", { name: "Adicionar reação" }));
@@ -316,6 +320,7 @@ describe("message action bars", () => {
         "Copiar link da mensagem",
         "Criar tarefa",
         "Fixar mensagem",
+        "Denunciar",
       ]);
       await act(async () => fireEvent.keyDown(screen().getByRole("menu"), { key: "Escape" }));
       expect(screen().queryByRole("menu")).toBeNull();
@@ -331,10 +336,40 @@ describe("message action bars", () => {
         "Criar tarefa",
         "Fixar mensagem",
         "Salvar na wiki",
+        "Denunciar",
       ]);
       await click(within(agent).getByRole("menuitem", { name: "Corrigir resposta" }));
       await settle(2);
       expect(screen().getByRole("dialog", { name: "Corrigir a resposta da Ada" })).toBeTruthy();
+    } finally {
+      restore();
+    }
+  });
+
+  test("Denunciar asks for a reason and reports the message, an agent's too", async () => {
+    const restore = onTouch();
+    try {
+      const state = seedState();
+      await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+      await settle(8);
+      await click(document.querySelector('article[data-message-id="m-2"] .ac-msg__text') as HTMLElement);
+      await click(
+        within(screen().getByRole("menu", { name: "Ações da mensagem de Ada" })).getByRole("menuitem", {
+          name: "Denunciar",
+        }),
+      );
+      await settle(2);
+      const dialog = screen().getByRole("dialog", { name: "Denunciar esta mensagem" });
+      const send = within(dialog).getByRole("button", { name: "Enviar denúncia" }) as HTMLButtonElement;
+      expect(send.disabled).toBe(true);
+      await click(within(dialog).getByRole("radio", { name: /Resposta de IA nociva/ }));
+      expect(send.disabled).toBe(false);
+      await click(send);
+      await settle(3);
+      expect(state.calls.find((c) => c.method === "safety.report")?.args).toEqual([
+        ORG_ID,
+        { channelId: ENG_ID, messageId: "m-2", reason: "harmful_ai" },
+      ]);
     } finally {
       restore();
     }

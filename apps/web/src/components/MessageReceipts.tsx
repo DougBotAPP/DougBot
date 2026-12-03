@@ -1,6 +1,7 @@
 import type { DecidedBy, Message, SteerState } from "@dougbot/client";
 import {
   type MessageReceipt,
+  quotaText,
   type ReceiptPhase,
   type ReceiptView,
   receiptTicks,
@@ -26,6 +27,8 @@ import { useOpenBilling } from "@/components/BillingLinkButton";
 import { FanOutStrip, QueuedWords } from "@/components/ComputerQueue";
 import { useConnectAi } from "@/components/ConnectAi";
 import { HelpLink } from "@/components/HelpLink";
+import { FailedRunFix } from "@/components/NoAi";
+import { useStopRun } from "@/components/StopRun";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
@@ -72,6 +75,52 @@ function ReceiptPlanAction() {
     <ReceiptAction>
       <button type="button" className="ac-receipt__action" disabled={open.isPending} onClick={() => open.mutate()}>
         {t("standing.billing.cta.payment")}
+      </button>
+    </ReceiptAction>
+  );
+}
+
+/**
+ * "Parar" on a message whose agents wait for a provider that is down and retry by themselves: the way out of a wait
+ * with no end in sight. It cancels those runs, for whoever may stop them.
+ */
+function ReceiptStopWaiting({
+  message,
+  agents,
+  runOf,
+}: {
+  message: Message;
+  agents: string[];
+  runOf: Record<string, string> | undefined;
+}) {
+  const { t } = useTranslation();
+  const { canStop, stop } = useStopRun();
+  const runs = agents.flatMap((agentId) => {
+    const runId = runOf?.[agentId];
+    const owner = {
+      agentId,
+      channelId: message.channelId,
+      threadId: message.threadId,
+      triggerMessageId: message.id,
+      byUserId: message.author.type === "person" ? message.author.id : null,
+    };
+    return runId && canStop(owner) ? [runId] : [];
+  });
+  const stopping = useLive((s) => runs.some((id) => s.streams.runs[id]?.stopping));
+  if (runs.length === 0) return null;
+  return (
+    <ReceiptAction>
+      <button
+        type="button"
+        className="ac-receipt__action"
+        disabled={stopping}
+        aria-busy={stopping || undefined}
+        onClick={() => {
+          for (const runId of runs) stop({ runId });
+        }}
+      >
+        {stopping && <PixelSpinner size={14} />}
+        {t(stopping ? "run.stopping" : "run.stop")}
       </button>
     </ReceiptAction>
   );
@@ -249,7 +298,9 @@ function MessageReceiptsInner({
             : t("noAi.receipt")
           : status.kind === "platform_cap"
             ? t("receipts.platformCap")
-            : t(`receipts.${status.kind}`, { count: status.agents.length, names: names(status.agents) });
+            : status.kind === "outage" && status.quota
+              ? quotaText(t, i18n.language, status.quota, { count: status.agents.length, names: names(status.agents) })
+              : t(`receipts.${status.kind}`, { count: status.agents.length, names: names(status.agents) });
   const label = [
     view.picking && t("receipts.picking"),
     view.seen.length > 0 && t("receipts.seenBy", { names: names(view.seen) }),
@@ -264,6 +315,8 @@ function MessageReceiptsInner({
     if (phase === "no_ai") return t(held ? "noAi.kept.receipt" : "noAi.chip");
     // A reaction was its answer, whatever its run's state says.
     if (reacted.has(id)) return t("receipts.status.reacted");
+    const quota = phase === "outage" ? receipt?.quota?.[id] : undefined;
+    if (quota) return quotaText(t, i18n.language, quota);
     return view.referenced.includes(id) && phase === "seen"
       ? t("receipts.status.referenced")
       : t(`receipts.status.${phase}`);
@@ -366,6 +419,9 @@ function MessageReceiptsInner({
         status?.kind === "budget") && (
         <span className="ac-receipt__words">
           <span>{statusText}</span>
+          {status.kind === "outage" && (
+            <ReceiptStopWaiting message={message} agents={status.agents} runOf={receipt?.runOf} />
+          )}
         </span>
       )}
       {status?.kind === "queued" && (
@@ -376,6 +432,14 @@ function MessageReceiptsInner({
       {status?.kind === "failed" && actions && (
         <span className="ac-receipt__words">
           <span>{failedWhy ?? t("receipts.failedShort")}</span>
+          {/* The failed row's one fix stays when this line says why (the row closed, or after a reload). */}
+          {failedAgent && failure && (
+            <FailedRunFix
+              code={failure.code}
+              agentId={failedAgent}
+              line={(control) => <ReceiptAction>{control}</ReceiptAction>}
+            />
+          )}
           {/* Only who asked: anyone else's click would be refused (`run.answer_forbidden`). */}
           {message.author.id === me.user.id && (
             <ReceiptAction>
@@ -386,7 +450,7 @@ function MessageReceiptsInner({
                 aria-busy={retrying || undefined}
                 onClick={() => {
                   setRetrying(true);
-                  void retryAnswer(api, org.id, message, () => actions.resend(message.body))
+                  void retryAnswer(api, org.id, message, () => actions.resend(message.body, message))
                     .catch((error) => toast.show(errorText(t, error), "error"))
                     .finally(() => setRetrying(false));
                 }}

@@ -200,8 +200,8 @@ export const radius = {
   full: 999,
 } as const;
 
-/** The agent symbol's corners (`--radius-agent`), as fractions of its size: top-left, top-right, bottom-right, bottom-left. */
-export const agentRadius = [0.3, 0.3, 0.3, 0.09] as const;
+/** The agent symbol's corners (`--radius-agent`), all four alike, as a fraction of its size. */
+export const agentRadius = 0.3;
 
 /** Spacing steps (px), by `--space-N`. */
 export const space = {
@@ -243,10 +243,10 @@ export const fonts = {
 /** Cubic bezier curves `[x1, y1, x2, y2]`: `spring` and `out` from the tokens; `ios` for sheets (`--drawer`). */
 export const motion = {
   spring: [0.34, 1.4, 0.5, 1],
-  out: [0.2, 0.8, 0.2, 1],
+  out: [0.23, 1, 0.32, 1],
   ios: [0.32, 0.72, 0, 1],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 
-/** Durations in ms (`--dur-*`): fast for presses, menus and exits, base for dialogs, toasts and arrivals, panel for a
+/** Durations in ms (`--dur-*`): fast for presses and exits, pop for menus and popovers, base for dialogs, toasts and arrivals, msg for a new message, panel for a
  *  side panel's slide. */
-export const durations = { fast: 140, base: 180, panel: 240 } as const;
+export const durations = { fast: 120, pop: 150, base: 200, msg: 260, panel: 240 } as const;

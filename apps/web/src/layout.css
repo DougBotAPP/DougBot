@@ -328,13 +328,10 @@ p {
 
 /* "Trocar o computador" */
 .outage-dialog__h {
-  margin: 4px 0 6px;
+  margin: 0;
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-muted);
-}
-.outage-dialog__h--gap {
-  margin-top: 14px;
 }
 .outage-dialog__none {
   margin-top: 8px;
@@ -5138,6 +5135,9 @@ html:not([data-pointer]) .catalog-tile:focus-visible {
   align-self: flex-start;
   opacity: 0.6;
 }
+.catalog-tile__native {
+  flex: none;
+}
 .catalog-tile--other {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--line2);
@@ -5373,6 +5373,9 @@ html:not([data-pointer]) .catalog-tile:focus-visible {
 .connector-icon--brand {
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line2);
+}
+.connector-icon--firecrawl {
+  color: #ff5c00;
 }
 .connector-icon__mark {
   width: 58%;
@@ -6520,12 +6523,15 @@ html:not([data-pointer]) .tr-ok:focus-visible {
   position: relative;
   height: 0;
   z-index: var(--z-sticky);
+  pointer-events: none;
 }
 .channel__older-pill {
   position: absolute;
   top: 8px;
   left: 50%;
   transform: translateX(-50%);
+  pointer-events: auto;
+  max-width: calc(100% - 24px);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -6537,6 +6543,13 @@ html:not([data-pointer]) .tr-ok:focus-visible {
   border-radius: var(--radius-full);
   box-shadow: var(--overlay);
   white-space: nowrap;
+}
+.channel__older-pill--error {
+  color: var(--danger);
+  white-space: normal;
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: center;
 }
 /* The day at the top of the list while the person scrolls (DatePill): the loading pill's look, fading in at once
    and out a moment after the scroll stops. */
@@ -13635,6 +13648,12 @@ html:not([data-pointer]) .channel-perms__target:focus-visible {
 html:not([data-pointer]) .sidebar__more:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+.sidebar__more > .ac-count {
+  margin-left: auto;
+}
+.sidebar__more:has(> .ac-count) > .sidebar__more-chevron {
+  margin-left: 4px;
 }
 .sidebar__more-chevron {
   margin-left: auto;

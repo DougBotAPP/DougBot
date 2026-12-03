@@ -1,11 +1,17 @@
 import { afterEach, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION, type ServerFrame } from "@dougbot/adapters";
-import { DESKTOP_TAG_PREFIX, parseReleaseBody, parseSha256, savedName } from "../src/routes/desktop";
+import {
+  DESKTOP_TAG_PREFIX,
+  electronBuildVersion,
+  parseReleaseBody,
+  parseSha256,
+  savedName,
+} from "../src/routes/desktop";
 import { browser, createTestServer, pairComputer, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer | null = null;
 afterEach(async () => {
-  await t?.close();
+  await (t as TestServer | null)?.close();
   t = null;
 });
 /** The current test's server (set by the test). */
@@ -39,7 +45,31 @@ function fakeGithub(releases: Record<string, unknown>[]) {
       if (name.endsWith(".sha256")) return new Response(`${SUM}  agentes.dmg\n`);
       if (name.endsWith(".sig")) return new Response("SIGNATURE-BASE64\n");
       if (name.endsWith(".json")) return new Response(MANIFEST);
+      // The Electron app's manifests name themselves, so a test sees which release one came from.
+      if (name.endsWith(".yml")) return new Response(`# ${name}\nversion: ${name}\n`);
       const headers = { "content-type": "application/x-apple-diskimage", "content-length": "9" };
+      const rangeHeader = new Headers(init?.headers).get("range");
+      if (name.endsWith(".blockmap") && rangeHeader === "bytes=0-1") {
+        // A client asking for a part of a build (the updater's differential download).
+        const zipHeaders = { "content-type": "application/zip", "content-length": "2", "content-range": "bytes 0-1/9" };
+        return new Response("BU", { status: 206, headers: zipHeaders });
+      }
+      const rangeMatch = rangeHeader?.match(/^bytes=(\d+)-(\d*)$/);
+      if (rangeMatch) {
+        const from = Number(rangeMatch[1]);
+        const end = rangeMatch[2] !== "" ? Math.min(Number(rangeMatch[2]), 8) : 8;
+        if (from >= 9 || end < from)
+          return new Response(null, { status: 416, headers: { "content-range": "bytes */9" } });
+        const slice = "DMG-BYTES".slice(from, end + 1);
+        return new Response(slice, {
+          status: 206,
+          headers: {
+            ...headers,
+            "content-length": String(slice.length),
+            "content-range": `bytes ${from}-${end}/9`,
+          },
+        });
+      }
       return new Response("DMG-BYTES", { headers });
     }
     if (auth !== "Bearer ghp_test") return new Response("no", { status: 401 });
@@ -228,6 +258,345 @@ test("Windows and Linux: each platform's own files, from the newest release that
   expect(await update("target=darwin&arch=aarch64&current=0.2.0")).toBe(204);
 });
 
+test("update: 204 for an app on the newest version or past it, and the update for one before it", async () => {
+  const signed = release("0.3.0", {
+    assets: [
+      asset("agentes_0.3.0_universal.dmg"),
+      asset("agentes_0.3.0_universal.dmg.sha256"),
+      asset("agentes_0.3.0_universal.app.tar.gz"),
+      asset("agentes_0.3.0_universal.app.tar.gz.sig"),
+    ],
+  });
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: fakeGithub([signed]).fetch });
+  const status = async (current: string) =>
+    (await server().app.request(`/api/desktop/update?target=darwin&arch=aarch64&current=${current}`)).status;
+  expect(await status("0.3.0")).toBe(204);
+  expect(await status("0.3.1")).toBe(204);
+  expect(await status("0.10.0")).toBe(204);
+  expect(await status("1.0.0")).toBe(204);
+  expect(await status("0.2.9")).toBe(200);
+  expect(await status("0.3.0-beta.1")).toBe(200);
+  // No `current`, or one that isn't a version: the updater decides by itself.
+  expect((await server().app.request("/api/desktop/update?target=darwin&arch=aarch64")).status).toBe(200);
+  expect(await status("nonsense")).toBe(200);
+});
+
+test("update: an installed Tauri app (0.8.19) is offered the Electron release's bridge files under the names it knows", async () => {
+  // The bridge: the Electron release also carries what the Tauri updater installs (ADR doug-0104): the Mac's
+  // .app.tar.gz, Windows' setup.exe and Linux' AppImage, each with its minisign .sig, beside the download and its sum.
+  const v = "0.8.20";
+  const bridge = release(v, {
+    assets: [
+      asset(`DougBot_${v}_universal.dmg`),
+      asset(`DougBot_${v}_universal.dmg.sha256`),
+      asset(`DougBot_${v}_universal.app.tar.gz`),
+      asset(`DougBot_${v}_universal.app.tar.gz.sig`),
+      asset(`DougBot_${v}_x64-setup.exe`),
+      asset(`DougBot_${v}_x64-setup.exe.sha256`),
+      asset(`DougBot_${v}_x64-setup.exe.sig`),
+      asset(`DougBot_${v}_arm64-setup.exe`),
+      asset(`DougBot_${v}_arm64-setup.exe.sha256`),
+      asset(`DougBot_${v}_arm64-setup.exe.sig`),
+      asset(`DougBot_${v}_amd64.deb`),
+      asset(`DougBot_${v}_amd64.deb.sha256`),
+      asset(`DougBot_${v}_amd64.AppImage`),
+      asset(`DougBot_${v}_amd64.AppImage.sha256`),
+      asset(`DougBot_${v}_amd64.AppImage.sig`),
+      asset(`DougBot_${v}_arm64.deb`),
+      asset(`DougBot_${v}_arm64.deb.sha256`),
+      asset(`DougBot_${v}_arm64.AppImage`),
+      asset(`DougBot_${v}_arm64.AppImage.sha256`),
+      asset(`DougBot_${v}_arm64.AppImage.sig`),
+    ],
+  });
+  t = await createTestServer({
+    env: { DESKTOP_RELEASES_TOKEN: "ghp_test", DESKTOP_BRIDGE_MAC: "true" },
+    desktopFetch: fakeGithub([bridge]).fetch,
+  });
+  const update = async (query: string) => {
+    const res = await server().app.request(`/api/desktop/update?${query}&current=0.8.19`);
+    return res.status === 200
+      ? ((await res.json()) as { version: string; url: string; signature: string })
+      : res.status;
+  };
+  // The request the installed app makes: `target`, `arch` (Rust's names), `bundle` (Tauri's `{{bundle_type}}`).
+  const file = (u: { url: string }) => u.url.split("/").pop();
+  const mac = await update("target=darwin&arch=aarch64&bundle=app");
+  expect(mac).toMatchObject({ version: v, signature: "SIGNATURE-BASE64" });
+  expect(file(mac as { url: string })).toBe(`DougBot_${v}_universal.app.tar.gz`);
+  expect(file((await update("target=darwin&arch=x86_64&bundle=app")) as { url: string })).toBe(
+    `DougBot_${v}_universal.app.tar.gz`,
+  );
+  expect(file((await update("target=windows&arch=x86_64&bundle=nsis")) as { url: string })).toBe(
+    `DougBot_${v}_x64-setup.exe`,
+  );
+  expect(file((await update("target=windows&arch=aarch64&bundle=nsis")) as { url: string })).toBe(
+    `DougBot_${v}_arm64-setup.exe`,
+  );
+  expect(file((await update("target=linux&arch=x86_64&bundle=appimage")) as { url: string })).toBe(
+    `DougBot_${v}_amd64.AppImage`,
+  );
+  expect(file((await update("target=linux&arch=aarch64&bundle=appimage")) as { url: string })).toBe(
+    `DougBot_${v}_arm64.AppImage`,
+  );
+  // A deb updates by downloading again, never in place.
+  expect(await update("target=linux&arch=x86_64&bundle=deb")).toBe(204);
+  // The Windows installer is signed as the very file the updater downloads (no zip around it).
+  const exe = await server().app.request(`/api/desktop/download/${v}/DougBot_${v}_x64-setup.exe`);
+  expect(exe.status).toBe(200);
+});
+
+test("a Mac of the Tauri era keeps the Tauri release until the Mac bridge is on; the download page keeps its last build", async () => {
+  // 0.8.20 is the first Electron release (it carries `latest-mac.yml`), 0.8.19 the last Tauri one.
+  const electron = release("0.8.20", {
+    assets: [
+      asset("DougBot_0.8.20_universal.dmg"),
+      asset("DougBot_0.8.20_universal.dmg.sha256"),
+      asset("DougBot_0.8.20_universal.app.tar.gz"),
+      asset("DougBot_0.8.20_universal.app.tar.gz.sig"),
+      asset("latest-mac.yml"),
+      asset("DougBot_0.8.20_x64-setup.exe"),
+      asset("DougBot_0.8.20_x64-setup.exe.sha256"),
+      asset("DougBot_0.8.20_x64-setup.exe.sig"),
+    ],
+  });
+  const tauri = release("0.8.19", {
+    assets: [
+      asset("DougBot_0.8.19_universal.dmg"),
+      asset("DougBot_0.8.19_universal.dmg.sha256"),
+      asset("DougBot_0.8.19_universal.app.tar.gz"),
+      asset("DougBot_0.8.19_universal.app.tar.gz.sig"),
+    ],
+  });
+  const make = async (bridge: boolean) => {
+    t = await createTestServer({
+      env: { DESKTOP_RELEASES_TOKEN: "ghp_test", ...(bridge ? { DESKTOP_BRIDGE_MAC: "true" } : {}) },
+      desktopFetch: fakeGithub([electron, tauri]).fetch,
+    });
+    return async (query: string) => {
+      const res = await server().app.request(`/api/desktop/update?${query}`);
+      return res.status === 200 ? ((await res.json()) as { version: string; url: string }) : res.status;
+    };
+  };
+  const mac = (current: string) => `target=darwin&arch=x86_64&bundle=app&current=${current}`;
+
+  // Off (the default): the app already is the newest Tauri release, so there is nothing to install; an older one
+  // is taken to 0.8.19, never to Electron.
+  let update = await make(false);
+  expect(await update(mac("0.8.19"))).toBe(204);
+  expect(await update(mac("0.8.18"))).toMatchObject({ version: "0.8.19" });
+  // Windows is not affected.
+  expect(await update("target=windows&arch=x86_64&bundle=nsis&current=0.8.19")).toMatchObject({ version: "0.8.20" });
+  // The download page still gets the newest build, and the Mac's last build of the Tauri era beside it.
+  const latest = await server().app.request("/api/desktop/latest?target=darwin&arch=aarch64");
+  const body = (await latest.json()) as { version: string; legacy?: { version: string; url: string; sha256: string } };
+  expect(body.version).toBe("0.8.20");
+  expect(body.legacy?.version).toBe("0.8.19");
+  expect(body.legacy?.url).toContain("/api/desktop/download/0.8.19/DougBot_0.8.19_universal.dmg");
+  expect((await server().app.request(new URL(body.legacy?.url ?? "", "http://x").pathname)).status).toBe(200);
+  await (t as TestServer | null)?.close();
+  t = null;
+
+  // On: the Mac goes to Electron.
+  update = await make(true);
+  expect(await update(mac("0.8.19"))).toMatchObject({ version: "0.8.20" });
+  await (t as TestServer | null)?.close();
+
+  // With no Electron release, the newest Tauri one is the newest, and there is no second link.
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: fakeGithub([tauri]).fetch });
+  const only = (await (await server().app.request("/api/desktop/latest?target=darwin&arch=aarch64")).json()) as {
+    legacy?: unknown;
+  };
+  expect(only.legacy).toBeUndefined();
+});
+
+test("a Linux AppImage of the Tauri era keeps the Tauri release until the Linux bridge is on", async () => {
+  const files = (v: string, arch: string) => [
+    `DougBot_${v}_${arch}.deb`,
+    `DougBot_${v}_${arch}.deb.sha256`,
+    `DougBot_${v}_${arch}.AppImage`,
+    `DougBot_${v}_${arch}.AppImage.sha256`,
+    `DougBot_${v}_${arch}.AppImage.sig`,
+  ];
+  // 0.8.20 is Electron's (each architecture's own `latest-linux*.yml`), 0.8.19 the last Tauri one.
+  const electron = release("0.8.20", {
+    assets: [
+      ...files("0.8.20", "amd64"),
+      ...files("0.8.20", "arm64"),
+      "latest-linux.yml",
+      "latest-linux-arm64.yml",
+    ].map(asset),
+  });
+  const tauri = release("0.8.19", { assets: [...files("0.8.19", "amd64"), ...files("0.8.19", "arm64")].map(asset) });
+  const make = async (bridge: boolean) => {
+    t = await createTestServer({
+      env: { DESKTOP_RELEASES_TOKEN: "ghp_test", ...(bridge ? { DESKTOP_BRIDGE_LINUX: "true" } : {}) },
+      desktopFetch: fakeGithub([electron, tauri]).fetch,
+    });
+    return async (query: string) => {
+      const res = await server().app.request(`/api/desktop/update?${query}`);
+      return res.status === 200 ? ((await res.json()) as { version: string; url: string }) : res.status;
+    };
+  };
+  const image = (arch: string, current: string, bundle = "appimage") =>
+    `target=linux&arch=${arch}&bundle=${bundle}&current=${current}`;
+
+  let update = await make(false);
+  expect(await update(image("x86_64", "0.8.19"))).toBe(204);
+  expect(await update(image("aarch64", "0.8.19"))).toBe(204);
+  expect(await update(image("x86_64", "0.8.18"))).toMatchObject({ version: "0.8.19" });
+  // The page still offers the newest build.
+  const latest = (await (await server().app.request("/api/desktop/latest?target=linux&arch=x86_64")).json()) as {
+    version: string;
+  };
+  expect(latest.version).toBe("0.8.20");
+  await (t as TestServer | null)?.close();
+
+  update = await make(true);
+  const x64 = (await update(image("x86_64", "0.8.19"))) as { version: string; url: string };
+  expect(x64.version).toBe("0.8.20");
+  expect(x64.url.endsWith("DougBot_0.8.20_amd64.AppImage")).toBe(true);
+  expect(await update(image("aarch64", "0.8.19"))).toMatchObject({ version: "0.8.20" });
+  // A deb never updates in place.
+  expect(await update(image("x86_64", "0.8.19", "deb"))).toBe(204);
+});
+
+/** 0.8.20 is the first Electron release (its manifests), 0.8.19 the last Tauri one, for the three systems. */
+function bridgeReleases() {
+  const tauri = (v: string) => [
+    `DougBot_${v}_universal.dmg`,
+    `DougBot_${v}_universal.dmg.sha256`,
+    `DougBot_${v}_universal.app.tar.gz`,
+    `DougBot_${v}_universal.app.tar.gz.sig`,
+    ...["x64", "arm64"].flatMap((a) => [
+      `DougBot_${v}_${a}-setup.exe`,
+      `DougBot_${v}_${a}-setup.exe.sha256`,
+      `DougBot_${v}_${a}-setup.exe.sig`,
+    ]),
+    ...["amd64", "arm64"].flatMap((a) => [
+      `DougBot_${v}_${a}.deb`,
+      `DougBot_${v}_${a}.deb.sha256`,
+      `DougBot_${v}_${a}.AppImage`,
+      `DougBot_${v}_${a}.AppImage.sha256`,
+      `DougBot_${v}_${a}.AppImage.sig`,
+    ]),
+  ];
+  const electron = release("0.8.20", {
+    assets: [...tauri("0.8.20"), "latest-mac.yml", "latest.yml", "latest-linux.yml", "latest-linux-arm64.yml"].map(
+      asset,
+    ),
+  });
+  return fakeGithub([electron, release("0.8.19", { assets: tauri("0.8.19").map(asset) })]);
+}
+
+const SYSTEMS = {
+  mac: "target=darwin&arch=x86_64&bundle=app",
+  windows: "target=windows&arch=x86_64&bundle=nsis",
+  "windows-arm64": "target=windows&arch=aarch64&bundle=nsis",
+  linux: "target=linux&arch=x86_64&bundle=appimage",
+  "linux-arm64": "target=linux&arch=aarch64&bundle=appimage",
+} as const;
+
+/** What an app on 0.8.19 is offered: the version, or the status (204) when there is nothing to install. */
+async function offered(query: string, headers: Record<string, string> = {}) {
+  const res = await server().app.request(`/api/desktop/update?${query}&current=0.8.19`, { headers });
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  return res.status === 200 ? ((await res.json()) as { version: string }).version : res.status;
+}
+
+test("each bridge switch opens its own system, Windows' for both its architectures", async () => {
+  const github = bridgeReleases();
+  const run = async (env: Record<string, string>) => {
+    t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test", ...env }, desktopFetch: github.fetch });
+    const answers: Record<string, unknown> = {};
+    for (const [name, query] of Object.entries(SYSTEMS)) answers[name] = await offered(query);
+    await (t as TestServer | null)?.close();
+    t = null;
+    return answers;
+  };
+  const off = 204;
+  expect(await run({})).toEqual({ mac: off, windows: off, "windows-arm64": off, linux: off, "linux-arm64": off });
+  expect(await run({ DESKTOP_BRIDGE_WINDOWS: "true" })).toEqual({
+    mac: off,
+    windows: "0.8.20",
+    "windows-arm64": "0.8.20",
+    linux: off,
+    "linux-arm64": off,
+  });
+  expect(await run({ DESKTOP_BRIDGE_MAC: "true" })).toMatchObject({ mac: "0.8.20", windows: off, linux: off });
+  expect(await run({ DESKTOP_BRIDGE_LINUX: "true" })).toMatchObject({
+    mac: off,
+    windows: off,
+    linux: "0.8.20",
+    "linux-arm64": "0.8.20",
+  });
+});
+
+test("an address of DESKTOP_BRIDGE_TEST_IPS gets the bridge on every system with the switches off; no header can claim one", async () => {
+  const github = bridgeReleases();
+  t = await createTestServer({
+    env: {
+      DESKTOP_RELEASES_TOKEN: "ghp_test",
+      DESKTOP_BRIDGE_TEST_IPS: "203.0.113.7, 198.51.100.0/24, 2001:db8:abcd::/48",
+    },
+    desktopFetch: github.fetch,
+  });
+  const everywhere = async (headers: Record<string, string>) => {
+    const all: unknown[] = [];
+    for (const query of Object.values(SYSTEMS)) all.push(await offered(query, headers));
+    return all;
+  };
+  const yes = Array(5).fill("0.8.20");
+  const no = Array(5).fill(204);
+  // The proxy in front sets x-forwarded-for to the client alone: an address, a range's, an IPv6 range's, a mapped one.
+  expect(await everywhere({ "x-forwarded-for": "203.0.113.7" })).toEqual(yes);
+  expect(await everywhere({ "x-forwarded-for": "198.51.100.200" })).toEqual(yes);
+  expect(await everywhere({ "x-forwarded-for": "2001:db8:abcd:1::9" })).toEqual(yes);
+  expect(await everywhere({ "x-forwarded-for": "::ffff:203.0.113.7" })).toEqual(yes);
+  // Out of the list; nothing at all; a proxy's own internal hop after the client.
+  expect(await everywhere({ "x-forwarded-for": "192.0.2.5" })).toEqual(no);
+  expect(await everywhere({ "x-forwarded-for": "2001:db8:ffff::1" })).toEqual(no);
+  expect(await everywhere({})).toEqual(no);
+  expect(await everywhere({ "x-forwarded-for": "203.0.113.7, 100.64.0.2" })).toEqual(yes);
+  // Forged: a listed address written by the client (further left), or in the headers a proxy sets for itself or Cloudflare does.
+  expect(await everywhere({ "x-forwarded-for": "203.0.113.7, 192.0.2.5" })).toEqual(no);
+  expect(await everywhere({ "x-forwarded-for": "203.0.113.7, 198.51.100.1, 192.0.2.5" })).toEqual(no);
+  expect(await everywhere({ "x-real-ip": "203.0.113.7" })).toEqual(no);
+  expect(await everywhere({ "cf-connecting-ip": "203.0.113.7" })).toEqual(no);
+  expect(await everywhere({ "true-client-ip": "203.0.113.7", forwarded: "for=203.0.113.7" })).toEqual(no);
+  expect(
+    await everywhere({ "x-forwarded-for": "192.0.2.5", "x-real-ip": "203.0.113.7", "cf-connecting-ip": "203.0.113.7" }),
+  ).toEqual(no);
+  // What the list never touches: the page's latest build and the downloads are the same for every address.
+  for (const headers of [{}, { "x-forwarded-for": "203.0.113.7" }] as Record<string, string>[]) {
+    const latest = await server().app.request("/api/desktop/latest?target=windows&arch=x86_64", { headers });
+    expect(((await latest.json()) as { version: string }).version).toBe("0.8.20");
+    const old = await server().app.request("/api/desktop/download/0.8.19/DougBot_0.8.19_x64-setup.exe", { headers });
+    expect(old.status).toBe(200);
+  }
+});
+
+test("DESKTOP_BRIDGE_TEST_IPS: valid entries parse, and one that is not an address or a range stops the boot", async () => {
+  const { loadConfig } = await import("@dougbot/config");
+  const base = { DATABASE_URL: "postgres://u:p@localhost:5432/db", AGENTES_SECRET: "x".repeat(48) };
+  expect(loadConfig({ ...base }).DESKTOP_BRIDGE_TEST_IPS).toEqual([]);
+  expect(
+    loadConfig({ ...base, DESKTOP_BRIDGE_TEST_IPS: " 203.0.113.7 ,2001:db8::/32, 10.0.0.0/8," })
+      .DESKTOP_BRIDGE_TEST_IPS,
+  ).toEqual(["203.0.113.7", "2001:db8::/32", "10.0.0.0/8"]);
+  for (const bad of [
+    "nonsense",
+    "203.0.113.7/33",
+    "2001:db8::/129",
+    "203.0.113.7/",
+    "1.2.3.4/8/9",
+    "203.0.113.7;5",
+    "999.1.1.1",
+  ]) {
+    expect(() => loadConfig({ ...base, DESKTOP_BRIDGE_TEST_IPS: `203.0.113.8,${bad}` })).toThrow();
+  }
+});
+
 test("download links are on PUBLIC_URL, whatever address the request came in on", async () => {
   const signed = release("0.6.0", {
     assets: [
@@ -265,6 +634,24 @@ test("download streams an asset of a desktop-v* release, as an attachment; nothi
   expect((await server().app.request("/api/desktop/download/0.2.0/other.dmg")).status).toBe(404);
   expect((await server().app.request("/api/desktop/download/1.0.0/secret.txt")).status).toBe(404);
   expect((await server().app.request("/api/desktop/download/..%2F..%2Fx/a.dmg")).status).toBe(404);
+});
+
+test("download takes Range requests: a piece, the rest, and a start past the end", async () => {
+  const github = fakeGithub([release("0.2.0")]);
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: github.fetch });
+  const url = "/api/desktop/download/0.2.0/agentes_0.2.0_universal.dmg";
+  const whole = await server().app.request(url);
+  expect(whole.status).toBe(200);
+  expect(whole.headers.get("accept-ranges")).toBe("bytes");
+  const rest = await server().app.request(url, { headers: { range: "bytes=4-" } });
+  expect(rest.status).toBe(206);
+  expect(rest.headers.get("content-range")).toBe("bytes 4-8/9");
+  expect(rest.headers.get("content-length")).toBe("5");
+  expect(rest.headers.get("accept-ranges")).toBe("bytes");
+  expect(await rest.text()).toBe("BYTES");
+  const past = await server().app.request(url, { headers: { range: "bytes=20-" } });
+  expect(past.status).toBe(416);
+  expect(past.headers.get("content-range")).toBe("bytes */9");
 });
 
 test("native packages: the newest v* release's manifest and signature, never a desktop-v* one", async () => {
@@ -363,4 +750,103 @@ test("the saved name of a desktop build carries the product's name; native packa
   expect(savedName("agentes_0.2.0_x64-setup.exe", "desktop")).toBe("DougBot_0.2.0_x64-setup.exe");
   expect(savedName("native.json", "desktop")).toBe("native.json");
   expect(savedName("agentes-native-1.4.0-linux-x64.tar.gz", "native")).toBe("agentes-native-1.4.0-linux-x64.tar.gz");
+});
+
+test("electron-update: each system's manifest from the newest release that has it, and the builds they name", async () => {
+  // 0.4.0 was a Mac-only build: Windows keeps the manifest of 0.3.0; Linux has none yet. 0.5.0 is a draft.
+  const github = fakeGithub([
+    release("0.5.0", { draft: true, assets: [asset("latest-mac.yml"), asset("DougBot_0.5.0_universal.zip")] }),
+    release("0.4.0", {
+      assets: [
+        asset("latest-mac.yml"),
+        asset("DougBot_0.4.0_universal.zip"),
+        asset("DougBot_0.4.0_universal.zip.blockmap"),
+        asset("DougBot_0.4.0_universal.dmg"),
+      ],
+    }),
+    release("0.3.0", { assets: [asset("latest.yml"), asset("DougBot_0.3.0_x64.exe")] }),
+  ]);
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: github.fetch });
+  const feed = (file: string, init?: RequestInit) => server().app.request(`/api/desktop/electron-update/${file}`, init);
+
+  const mac = await feed("latest-mac.yml");
+  expect(mac.status).toBe(200);
+  expect(mac.headers.get("content-type")).toContain("text/yaml");
+  expect(await mac.text()).toBe("# latest-mac.yml\nversion: latest-mac.yml\n");
+  expect(github.calls.some((c) => c.url.endsWith("/assets/latest-mac.yml"))).toBe(true);
+  const windows = await feed("latest.yml");
+  expect(windows.status).toBe(200);
+  expect(await windows.text()).toContain("latest.yml");
+  expect((await feed("latest-linux.yml")).status).toBe(404);
+  expect((await feed("latest-linux-arm64.yml")).status).toBe(404);
+  // Only the four manifests of electron-updater: anything else never reaches GitHub.
+  const before = github.calls.length;
+  for (const file of ["latest-freebsd.yml", "latest-mac.yaml", "..%2Flatest.yml", "latest-mac.yml.sig"]) {
+    expect((await feed(file)).status).toBe(404);
+  }
+  expect(github.calls).toHaveLength(before);
+
+  // A build, whole: the file as the release published it, under our headers; the signed URL never gets our token.
+  const zip = await feed("DougBot_0.4.0_universal.zip");
+  expect(zip.status).toBe(200);
+  expect(await zip.text()).toBe("DMG-BYTES");
+  expect(zip.headers.get("accept-ranges")).toBe("bytes");
+  expect(zip.headers.get("content-disposition")).toBe('attachment; filename="DougBot_0.4.0_universal.zip"');
+  expect(github.calls.filter((c) => c.url.startsWith("https://signed.example/")).every((c) => c.auth === null)).toBe(
+    true,
+  );
+  // A part of it, for a differential download.
+  const part = await feed("DougBot_0.4.0_universal.zip.blockmap", { headers: { range: "bytes=0-1" } });
+  expect(part.status).toBe(206);
+  expect(part.headers.get("content-range")).toBe("bytes 0-1/9");
+  expect(await part.text()).toBe("BU");
+  // What the release doesn't have, a draft's files and names that aren't an app build's: nothing.
+  for (const file of [
+    "DougBot_0.4.0_universal.exe",
+    "DougBot_0.5.0_universal.zip",
+    "DougBot_0.4.0_universal.sh",
+    "agentes_0.4.0_universal.zip",
+    "DougBot_x.y.z_universal.zip",
+    "latest",
+  ]) {
+    expect((await feed(file)).status).toBe(404);
+  }
+});
+
+test("electron-update: ranged requests of a differential download have their own, larger budget beside the 20 whole downloads a minute", async () => {
+  const github = fakeGithub([
+    release("0.4.0", {
+      assets: [asset("DougBot_0.4.0_universal.zip"), asset("DougBot_0.4.0_universal.zip.blockmap")],
+    }),
+  ]);
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: github.fetch });
+  const feed = (file: string, init?: RequestInit) => server().app.request(`/api/desktop/electron-update/${file}`, init);
+  const whole = "DougBot_0.4.0_universal.zip";
+  const ranged = (n: number) => feed(whole, { headers: { range: `bytes=${n}-${n}` } });
+
+  // Fifty parts of one build (a blockmap's worth) are fine: more than the whole downloads' 20 a minute.
+  for (let n = 0; n < 50; n++) expect((await ranged(n % 9)).status).toBe(206);
+  // The whole downloads' own bucket is untouched: its twenty are all there.
+  for (let n = 0; n < 20; n++) expect((await feed(whole)).status).toBe(200);
+  expect((await feed(whole)).status).toBe(429);
+  // And a spent bucket of whole downloads never stops the parts.
+  expect((await ranged(0)).status).toBe(206);
+  // The parts have their limit too: 120 a minute (50 + 1 so far).
+  for (let n = 0; n < 69; n++) expect((await ranged(n % 9)).status).toBe(206);
+  expect((await ranged(0)).status).toBe(429);
+});
+
+test("electron-update: without a token it answers 404, and a build's version is the one its name carries", async () => {
+  const github = fakeGithub([release("0.2.0")]);
+  t = await createTestServer({ desktopFetch: github.fetch });
+  expect((await server().app.request("/api/desktop/electron-update/latest-mac.yml")).status).toBe(404);
+  expect((await server().app.request("/api/desktop/electron-update/DougBot_0.2.0_universal.zip")).status).toBe(404);
+  expect(github.calls).toEqual([]);
+  expect(electronBuildVersion("DougBot_1.2.3_universal.zip")).toBe("1.2.3");
+  expect(electronBuildVersion("DougBot_1.2.3-beta.1_x64.exe")).toBe("1.2.3-beta.1");
+  expect(electronBuildVersion("DougBot_1.2.3_arm64.AppImage")).toBe("1.2.3");
+  expect(electronBuildVersion("DougBot_1.2.3_amd64.deb.blockmap")).toBe("1.2.3");
+  expect(electronBuildVersion("DougBot_1.2_universal.zip")).toBeNull();
+  expect(electronBuildVersion("DougBot_1.2.3_universal.tar.gz")).toBeNull();
+  expect(electronBuildVersion("../DougBot_1.2.3_universal.zip")).toBeNull();
 });

@@ -681,7 +681,7 @@ function NoteRow({
 }: {
   note: VideoReviewNote;
   w: ReviewWords;
-  /** "Enviada ao Ronny" for a person's review; absent: to the agent. */
+  /** "Enviada ao Diego" for a person's review; absent: to the agent. */
   sentTo?: string;
   mine: boolean;
   active: boolean;
@@ -754,13 +754,28 @@ function Scrubber({
       ref={bar}
       className="vr-scrub"
       role="slider"
-      tabIndex={-1}
+      tabIndex={0}
       aria-label={w.scrub}
       aria-valuemin={0}
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(nowMs)}
+      aria-valuetext={`${timecode(nowMs)} / ${timecode(duration)}`}
       onPointerDown={down}
       onPointerMove={move}
+      onKeyDown={(e) => {
+        const stepMs = e.shiftKey ? 5000 : 1000;
+        let next: number | null = null;
+        if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = nowMs - stepMs;
+        else if (e.key === "ArrowRight" || e.key === "ArrowUp") next = nowMs + stepMs;
+        else if (e.key === "PageDown") next = nowMs - 10000;
+        else if (e.key === "PageUp") next = nowMs + 10000;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = duration;
+        if (next === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onSeek(next);
+      }}
     >
       <div className="vr-scrub__track">
         <div className="vr-scrub__done" style={{ width: pct(nowMs) }} />
@@ -961,6 +976,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     if (v.paused) void v.play();
   };
 
+  const prevFocus = useRef<HTMLElement | null>(null);
   const openDraft = (
     px = 0.5,
     py = 0.5,
@@ -970,6 +986,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   ) => {
     const v = video.current;
     if (!v || !open) return;
+    if (!asking) prevFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     v.pause();
     setDraft({ atMs: Math.round(v.currentTime * 1000), endMs: null, kind, px, py, x, y, marking: false });
     setAsking(true);
@@ -977,6 +994,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   /** "Pedir mudanças": the box about the whole video, the picture paused. */
   const openWhole = () => {
     if (!open) return;
+    if (!asking) prevFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     video.current?.pause();
     setDraft(null);
     setAsking(true);
@@ -986,6 +1004,9 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     setAsking(false);
     setDraftText("");
     draftFiles.clear();
+    const restore = prevFocus.current;
+    prevFocus.current = null;
+    if (restore?.isConnected) queueMicrotask(() => restore.focus());
   };
   const markEnd = () => {
     const v = video.current;
@@ -1054,8 +1075,20 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target instanceof Element ? e.target : null;
+      if (el?.closest("[role=dialog], [role=menu], [role=listbox]")) return;
       if (el?.closest("input, textarea, select, [contenteditable='true']")) {
-        if (e.key === "Escape") keys.current.closeDraft();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          keys.current.closeDraft();
+        }
+        return;
+      }
+      if (
+        el?.closest(
+          "button, a[href], summary, [role=button], [role=tab], [role=radio], [role=switch], [role=checkbox], [role=combobox], [role=slider]",
+        ) &&
+        [" ", "Enter", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)
+      ) {
         return;
       }
       const k = keys.current;

@@ -146,5 +146,232 @@
   },
   "annotateLimit": {
     "message": "Máximo de 10 anotações"
+  },
+  "onboardingPage": {
+    "message": "Guia inicial"
+  },
+  "settingsSourceCode": {
+    "message": "Código-fonte"
+  },
+  "settingsPage": {
+    "message": "Configurações"
+  },
+  "onboardingTitle": {
+    "message": "Configure o DougBot no Chrome"
+  },
+  "onboardingSubtitle": {
+    "message": "Conecte seu servidor uma vez e use seus agentes ao lado de qualquer página."
+  },
+  "onboardingStep1": {
+    "message": "Conectar ao servidor"
+  },
+  "onboardingStep2": {
+    "message": "Entrar na sua conta"
+  },
+  "onboardingStep3": {
+    "message": "Abrir o painel lateral"
+  },
+  "onboardingServerConnected": {
+    "message": "Conectado a $HOST$",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "onboardingSignInWait": {
+    "message": "Conecte o servidor no passo anterior para verificar sua sessão."
+  },
+  "onboardingSignedIn": {
+    "message": "Sessão ativa neste navegador"
+  },
+  "onboardingReadyLead": {
+    "message": "Tudo pronto. Clique no ícone do DougBot na barra do Chrome ou abra o painel agora:"
+  },
+  "onboardingOpenPanel": {
+    "message": "Abrir painel lateral"
+  },
+  "onboardingTipReadTitle": {
+    "message": "Usar esta página"
+  },
+  "onboardingTipReadBody": {
+    "message": "envia o texto da aba atual como contexto para a conversa, só quando você pedir."
+  },
+  "onboardingTipAnnotateTitle": {
+    "message": "Anotação visual"
+  },
+  "onboardingTipAnnotateBody": {
+    "message": "clique nos elementos da página para marcar pinos numerados e enviar notas exatas ao agente."
+  },
+  "onboardingTipAgentsTitle": {
+    "message": "Agentes nas suas abas"
+  },
+  "onboardingTipAgentsBody": {
+    "message": "agentes trabalham em abas organizadas e pedem sua aprovação antes de enviar ou publicar."
+  },
+  "statusConnected": {
+    "message": "Conectado"
+  },
+  "statusSignedOut": {
+    "message": "Sessão encerrada"
+  },
+  "statusOffline": {
+    "message": "Servidor indisponível"
+  },
+  "statusUnconfigured": {
+    "message": "Servidor não configurado"
+  },
+  "settingsSectionServer": {
+    "message": "Servidor"
+  },
+  "settingsSaveServer": {
+    "message": "Salvar"
+  },
+  "settingsServerSaved": {
+    "message": "Servidor atualizado."
+  },
+  "settingsSectionTabs": {
+    "message": "Abas dos agentes"
+  },
+  "settingsWindowLabel": {
+    "message": "Onde abrir abas"
+  },
+  "settingsWindowDesc": {
+    "message": "Escolha se abas abertas pelos agentes ficam na sua janela atual ou em uma janela própria em segundo plano."
+  },
+  "settingsWindowCurrent": {
+    "message": "Sua janela"
+  },
+  "settingsWindowSeparate": {
+    "message": "Janela própria"
+  },
+  "settingsGroupingLabel": {
+    "message": "Agrupar abas"
+  },
+  "settingsGroupingDesc": {
+    "message": "Mantém abas dos agentes organizadas no início da barra de abas."
+  },
+  "settingsGroupingShared": {
+    "message": "Todos juntos"
+  },
+  "settingsGroupingAgent": {
+    "message": "Por agente"
+  },
+  "settingsGroupingNone": {
+    "message": "Sem grupo"
+  },
+  "settingsCollapseLabel": {
+    "message": "Recolher grupos"
+  },
+  "settingsCollapseDesc": {
+    "message": "Recolhe grupos de agentes quando você muda para outra aba e abre de volta quando precisar aprovar algo."
+  },
+  "settingsCollapseAuto": {
+    "message": "Automaticamente"
+  },
+  "settingsCollapseOff": {
+    "message": "Nunca"
+  },
+  "settingsIdleLabel": {
+    "message": "Fechar abas ociosas"
+  },
+  "settingsIdleDesc": {
+    "message": "Fecha automaticamente apenas abas abertas por agentes após inatividade (nunca abas suas ou fixadas)."
+  },
+  "settingsIdle10": {
+    "message": "10 min"
+  },
+  "settingsIdle30": {
+    "message": "30 min"
+  },
+  "settingsIdle60": {
+    "message": "1 hora"
+  },
+  "settingsIdleNever": {
+    "message": "Nunca"
+  },
+  "settingsMuteLabel": {
+    "message": "Silenciar abas dos agentes"
+  },
+  "settingsMuteDesc": {
+    "message": "Evita som inesperado em páginas abertas por agentes em segundo plano."
+  },
+  "settingsSectionApprovals": {
+    "message": "Aprovações e avisos"
+  },
+  "settingsApprovalModeLabel": {
+    "message": "Modo dos agentes"
+  },
+  "settingsApprovalModeDesc": {
+    "message": "Em Aprovar envios, o agente pausa e mostra um cartão de confirmação antes de ações irreversíveis."
+  },
+  "settingsNotifyLabel": {
+    "message": "Notificar quando precisar de você"
+  },
+  "settingsNotifyDesc": {
+    "message": "Mostra uma notificação do sistema quando um agente aguarda aprovação em outra janela ou aba."
+  },
+  "settingsSectionAdvanced": {
+    "message": "Avançado e diagnóstico"
+  },
+  "settingsMetaVersion": {
+    "message": "Versão"
+  },
+  "settingsMetaAgentTabs": {
+    "message": "Abas de agentes"
+  },
+  "settingsMetaAttached": {
+    "message": "Abas sob controle"
+  },
+  "settingsMetaExtId": {
+    "message": "ID da extensão"
+  },
+  "settingsCloseAgentTabs": {
+    "message": "Fechar abas dos agentes"
+  },
+  "settingsClosedTabs": {
+    "message": "$COUNT$ fechadas",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settingsNoAgentTabs": {
+    "message": "Nenhuma aba aberta"
+  },
+  "settingsCopyDiagnostics": {
+    "message": "Copiar diagnóstico"
+  },
+  "settingsCopied": {
+    "message": "Copiado"
+  },
+  "badgeWaiting": {
+    "message": "$NAME$ aguarda sua aprovação para “$LABEL$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "label": {
+        "content": "$2"
+      }
+    }
+  },
+  "badgeAnnotating": {
+    "message": "Modo de anotação visual ativo"
+  },
+  "noticeDebugBarTitle": {
+    "message": "Agentes pausados pelo Chrome"
+  },
+  "noticeDebugBarBody": {
+    "message": "O botão Cancelar na faixa do Chrome desconectou as abas dos agentes. Você pode permitir de novo quando quiser pelo painel lateral."
+  },
+  "noticeApprovalTitle": {
+    "message": "$NAME$ precisa da sua aprovação",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   }
 }

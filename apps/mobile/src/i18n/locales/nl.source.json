@@ -122,6 +122,9 @@
   "auth.server.notAgentes": {
     "value": "{{host}} isn't an agentes.chat server. Check the address."
   },
+  "auth.server.needsHttps": {
+    "value": "{{host}} has no HTTPS, and the phone app needs it. Run the installer on the server again and choose Tailscale or a domain."
+  },
   "auth.server.serverTooOld": {
     "value": "{{host}} needs an update to work with this app."
   },
@@ -172,6 +175,9 @@
   },
   "auth.connect.tokenFailed": {
     "value": "The code expired or was already used. Sign in with your email, or show a new code on the computer."
+  },
+  "auth.connect.tokenFailedStill": {
+    "value": "The code expired or was already used. You're still signed in. Show a new code on the computer."
   },
   "auth.connect.signInSlow": {
     "value": "Signing in is taking longer than it should. Sign in with your email, or show a new code on the computer."

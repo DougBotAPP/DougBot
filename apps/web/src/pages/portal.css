@@ -663,6 +663,14 @@ html:not([data-pointer]) .portal-files__open:focus-visible {
   --column: color-mix(in srgb, var(--ink) 10%, var(--pane));
   --on-canvas: var(--ink);
 }
+/* In the dark theme the glass makes the cards and the columns see-through whites (a few percent of the ink), so a
+   canvas in the ink's own tone (the light one above) left light text on a pale slab: the canvas stays a step off the
+   dark ground, as the light theme's is a step off its own. */
+[data-theme="dark"] .portal-canvas {
+  --canvas: color-mix(in srgb, var(--ink) 4%, var(--pane));
+  --column: color-mix(in srgb, var(--ink) 6%, var(--pane));
+  --on-canvas: var(--ink);
+}
 /* Where the board slides out of sight its edge is feathered, not cut: a wide strip that blurs what passes under it,
    most at the edge and fading out inward, and tints it toward the canvas, drawn only on a side that hides part of the
    board (BoardFrame sets the flags). No solid band: the cards run right out to the edge. Left and right are the board's

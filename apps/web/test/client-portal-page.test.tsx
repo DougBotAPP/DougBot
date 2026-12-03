@@ -45,13 +45,14 @@ const post = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-function serve(posts: unknown[]) {
+function serve(posts: unknown[], source: string | null = null) {
   const calls: { url: string; method: string; body: unknown }[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, method: init?.method ?? "GET", body: init?.body });
     if (url === "/p/api/tok-123") {
       return Response.json({
+        source,
         team: { name: "Estúdio Farol" },
         client: { name: "Café Aurora", handle: "cafeaurora", logo: false },
         posts,
@@ -125,6 +126,20 @@ describe("the client's page", () => {
     });
     await settle(3);
     expect(calls.some((c) => c.url === "/p/api/tok-123/posts/p1/send" && c.method === "POST")).toBe(true);
+  });
+
+  test("offers the server's source in one quiet link, where the server offers it", async () => {
+    const source = "https://doug.example.com/source/dougbot-source-abc.tar.gz";
+    const name = /^(Código-fonte|Source code)$/;
+    serve([post({})], source);
+    const view = render(<ClientPortalPage token="tok-123" />);
+    await settle(4);
+    expect(view.getAllByRole("link", { name }).map((a) => a.getAttribute("href"))).toEqual([source]);
+    cleanup();
+    serve([post({})]);
+    const without = render(<ClientPortalPage token="tok-123" />);
+    await settle(4);
+    expect(without.queryByRole("link", { name })).toBeNull();
   });
 
   test("a link that names nothing says so", async () => {

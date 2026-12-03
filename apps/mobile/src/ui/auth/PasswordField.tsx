@@ -57,6 +57,9 @@ export const PasswordField = forwardRef<ComponentRef<typeof TextInput>, Password
             report(false, show);
           }}
           accessibilityLabel={label}
+          // The label is also what an empty field says (a field with only an accessibility label was a blank box on
+          // the delete-account screen, which has no heading over it that names the password).
+          placeholder={label}
           autoFocus={autoFocus}
           paddingRight={52}
         />

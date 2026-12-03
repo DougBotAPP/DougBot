@@ -48,6 +48,7 @@ import {
   ProviderLogo,
   planLevel,
   planLine,
+  Select,
   UsageRing,
 } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -492,20 +493,17 @@ function PickerBody({
           <div className="mp__who">
             <b>{tile.name}</b>
             {tile.accounts.length > 1 ? (
-              <select
+              <Select
+                size="sm"
                 className="mp__account"
                 aria-label={t("brain.picker.account")}
                 value={account?.id ?? ""}
-                onChange={(e) => setAccountId(e.target.value || null)}
-              >
-                {tile.accounts.map((a) => (
-                  <option key={a.id ?? "own"} value={a.id ?? ""}>
-                    {a.label}
-                    {a.who ? ` · ${a.who}` : ""}
-                    {fullest(a.usage)}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(v) => setAccountId(v || null)}
+                options={tile.accounts.map((a) => ({
+                  value: a.id ?? "",
+                  label: `${a.label}${a.who ? ` · ${a.who}` : ""}${fullest(a.usage)}`,
+                }))}
+              />
             ) : (
               account && <span className="mp__plan">{[account.label, account.who].filter(Boolean).join(" · ")}</span>
             )}
@@ -522,59 +520,91 @@ function PickerBody({
           className="mp__search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown") return;
+            e.preventDefault();
+            e.currentTarget.parentElement?.querySelector<HTMLButtonElement>(".mp__model:not(:disabled)")?.focus();
+          }}
           placeholder={t("brain.picker.search")}
           aria-label={t("brain.picker.search")}
         />
       )}
-      <div className="mp__models" role="listbox" aria-label={tile?.name ?? ""}>
-        {shown.map((r) => {
-          const row = (
-            <button
-              key={r.value}
-              type="button"
-              role="option"
-              aria-selected={r.checked}
-              className="ac-menu__item mp__model"
-              data-refused={r.refused || undefined}
-              disabled={busy}
-              onClick={() => void pick(r)}
-            >
-              <span className="ac-menu__label">
-                <span className="mp__model-name">{r.label}</span>
-                {(r.auto || r.refused || r.textOnly) && (
-                  <span className="ac-menu__desc">
-                    {r.refused ? t("brain.picker.refused") : r.auto ? r.sub : t("brain.picker.textOnly")}
-                  </span>
-                )}
-              </span>
-              <svg className="ac-menu__check" viewBox="0 0 20 20" aria-hidden="true">
-                <path d="m5.5 10.5 3 3 6-7" />
-              </svg>
-            </button>
-          );
-          if (!r.checked || !effortOn || !tile) return row;
-          // The chosen model and its effort on one plate: what the effort is of, right above it.
-          return (
-            <div key={r.value} className="mp__chosen">
-              {row}
-              <div className="mp__effort" ref={effortRef}>
-                <EffortPixels
-                  label={t("agentPage.work.brain.effort")}
-                  value={effort}
-                  onValueChange={(e) => setEffort(tile, e)}
-                  disabled={busy}
-                  color={fullLook(lookOf(agent)).color}
-                  steps={effortLevelsOf(tile.kind).map((e) => ({
-                    value: e,
-                    label: t(`agentPage.work.brain.efforts.${e}`),
-                  }))}
-                  hint={(e) => t(`agentPage.work.brain.effortText.${effortTextOf(tile.kind, e)}`)}
-                  unset={t("agentPage.work.brain.efforts.none")}
-                />
+      <div
+        className="mp__models"
+        role="listbox"
+        aria-label={tile?.name ?? ""}
+        onKeyDown={(e) => {
+          const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>(".mp__model:not(:disabled)")];
+          if (items.length === 0) return;
+          const idx = items.indexOf(e.target as HTMLButtonElement);
+          if (idx < 0) return;
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            items[(idx + 1) % items.length]?.focus();
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            items[(idx - 1 + items.length) % items.length]?.focus();
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            items[0]?.focus();
+          } else if (e.key === "End") {
+            e.preventDefault();
+            items[items.length - 1]?.focus();
+          }
+        }}
+      >
+        {(() => {
+          const hasChecked = shown.some((item) => item.checked);
+          return shown.map((r, i) => {
+            const row = (
+              <button
+                key={r.value}
+                type="button"
+                role="option"
+                tabIndex={r.checked || (!hasChecked && i === 0) ? 0 : -1}
+                aria-selected={r.checked}
+                className="ac-menu__item mp__model"
+                data-refused={r.refused || undefined}
+                disabled={busy}
+                onClick={() => void pick(r)}
+              >
+                <span className="ac-menu__label">
+                  <span className="mp__model-name">{r.label}</span>
+                  {(r.auto || r.refused || r.textOnly) && (
+                    <span className="ac-menu__desc">
+                      {r.refused ? t("brain.picker.refused") : r.auto ? r.sub : t("brain.picker.textOnly")}
+                    </span>
+                  )}
+                </span>
+                <svg className="ac-menu__check" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="m5.5 10.5 3 3 6-7" />
+                </svg>
+              </button>
+            );
+            if (!r.checked || !effortOn || !tile) return row;
+            // The chosen model and its effort on one plate: what the effort is of, right above it.
+            return (
+              <div key={r.value} className="mp__chosen">
+                {row}
+                <div className="mp__effort" ref={effortRef}>
+                  <EffortPixels
+                    label={t("agentPage.work.brain.effort")}
+                    value={effort}
+                    onValueChange={(e) => setEffort(tile, e)}
+                    disabled={busy}
+                    color={fullLook(lookOf(agent)).color}
+                    steps={effortLevelsOf(tile.kind).map((e) => ({
+                      value: e,
+                      label: t(`agentPage.work.brain.efforts.${e}`),
+                    }))}
+                    hint={(e) => t(`agentPage.work.brain.effortText.${effortTextOf(tile.kind, e)}`)}
+                    unset={t("agentPage.work.brain.efforts.none")}
+                  />
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          });
+        })()}
       </div>
       <div className="mp__foot">
         <small>{t("brain.picker.applies")}</small>

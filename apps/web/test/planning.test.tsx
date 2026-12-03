@@ -618,7 +618,7 @@ describe("Issue detail", () => {
     expect(criteria().textContent).toContain("0 de 5");
   });
 
-  test("in the dialog: the task's page at full height; Esc in the title being edited saves it and stays", async () => {
+  test("in the dialog: the task's page at full height; Esc in the title being edited cancels it and stays, and the next edit saves", async () => {
     const { api } = await go("issues?open=131");
     const dialog = screen().getByRole("dialog", { name: "Confirmação do agendamento por WhatsApp" });
     expect(dialog.className).toContain("ac-details--fill");
@@ -639,6 +639,14 @@ describe("Issue detail", () => {
     await act(async () => fireEvent.keyDown(title, { key: "Escape" }));
     await settle(4);
     expect(screen().getByRole("dialog")).toBeTruthy();
+    expect((await api.issues.get(ORG_ID, 131)).title).toBe("Confirmação do agendamento por WhatsApp");
+    expect(within(dialog).queryByRole("textbox", { name: "Título" })).toBeNull();
+    await click(within(dialog).getByRole("button", { name: "Editar o título" }));
+    const again = within(dialog).getByRole("textbox", { name: "Título" }) as HTMLInputElement;
+    expect(again.value).toBe("Confirmação do agendamento por WhatsApp");
+    await type(again, "Confirmação por WhatsApp");
+    await act(async () => fireEvent.blur(again));
+    await settle(4);
     expect((await api.issues.get(ORG_ID, 131)).title).toBe("Confirmação por WhatsApp");
   });
 

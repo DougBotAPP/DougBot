@@ -1,9 +1,11 @@
 import { type InvitationPreview, useAuthConfig } from "@dougbot/client";
 import { joinNames } from "@dougbot/client/lib/format";
+import { legalLinkFor } from "@dougbot/client/lib/legal-links";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeInUp } from "react-native-reanimated";
 import { agentLook } from "@/features/shared/logic";
+import { serverUrl } from "@/lib/server";
 import { useSession } from "@/providers/session";
 import { AgentAvatar, type AgentMode, Button, Icon, LineIcon, Text, useTheme } from "@/ui";
 import { CENTER } from "@/ui/auth/AuthScaffold";
@@ -175,9 +177,15 @@ export function DidYouMean({ fix, onFix }: { fix: string; onFix: (email: string)
 
 /** The Terms and the Privacy policy, where the server has both. */
 export function InviteTerms() {
+  const { i18n } = useTranslation();
   const config = useAuthConfig().data;
   if (!config?.termsUrl || !config.privacyUrl) return null;
-  return <Terms termsUrl={config.termsUrl} privacyUrl={config.privacyUrl} />;
+  return (
+    <Terms
+      termsUrl={legalLinkFor(config.termsUrl, "terms", i18n.language, serverUrl())}
+      privacyUrl={legalLinkFor(config.privacyUrl, "privacy", i18n.language, serverUrl())}
+    />
+  );
 }
 
 /** Stands in for the person's words while the sentence is split into its bold label and the rest. */

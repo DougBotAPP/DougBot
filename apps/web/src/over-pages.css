@@ -24,22 +24,22 @@
        measures the work area. */
     container-type: size;
   }
-  .shell__main > :is(:has(.page-split), .page-split) {
+  .shell__main:not(.shell__main--chat) > :is(:has(.page-split), .page-split) {
     flex: 1 1 auto;
     width: 100%;
     min-height: 0;
     padding-bottom: 0;
   }
-  .shell__main :has(.page-split) {
+  .shell__main:not(.shell__main--chat) :has(.page-split) {
     display: flex;
     flex-direction: column;
     align-items: stretch;
     min-height: 0;
   }
-  .shell__main :has(.page-split) > * {
+  .shell__main:not(.shell__main--chat) :has(.page-split) > * {
     flex-shrink: 0;
   }
-  .shell__main :has(.page-split) > :is(:has(.page-split), .page-split) {
+  .shell__main:not(.shell__main--chat) :has(.page-split) > :is(:has(.page-split), .page-split) {
     flex: 1 1 auto;
   }
   /* The columns reach the work area's foot; a list under the split (Aprovações' missions) keeps the page's room
