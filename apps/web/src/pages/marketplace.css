@@ -179,7 +179,8 @@
 /* On the name's first line, however many it takes. */
 .mp-agent > :is(.ac-check, .ac-chip) {
   flex: none;
-  margin-top: calc(0.5lh - var(--mp-half));
+  /* Half of `.mp-agent`'s 24px line. */
+  margin-top: calc(12px - var(--mp-half));
 }
 .mp-agent > .ac-check {
   --mp-half: 9px;

@@ -251,12 +251,11 @@ html:not([data-pointer]) .wa-chat:focus-visible {
 /* The face and the name with its line, which give way before the header's controls. */
 .wa-conv__face {
   display: flex;
-  align-items: center;
   gap: var(--space-3);
   min-width: 0;
 }
-.wa-conv__face.ac-faceline {
-  align-items: flex-start;
+.wa-conv__face:not(.ac-faceline) {
+  align-items: center;
 }
 .wa-conv__who {
   display: flex;
