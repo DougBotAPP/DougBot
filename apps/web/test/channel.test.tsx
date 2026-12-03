@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { fullRequest } from "./approval-open";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
 import { fromHeader } from "./header-menu";
-import { renderApp, screen, settle } from "./render";
+import { openMoreMenu, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -593,7 +593,7 @@ describe("Grupo", () => {
     expect(within(dialog).queryByRole("searchbox", { name: "Buscar pessoa ou agente" })).toBeNull();
   });
 
-  test("counts read as the person's language writes them, on the reply's bar and in its pills: 1.284", async () => {
+  test("counts read as the person's language writes them, in the reply's pills: 1.284", async () => {
     const state = seedState();
     const reply = state.messages.find((m) => m.id === "m-2") as { reactions?: unknown };
     reply.reactions = [
@@ -604,9 +604,6 @@ describe("Grupo", () => {
     const row = screen()
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("Achei a causa")) as HTMLElement;
-    const bar = within(row).getByRole("toolbar", { name: "Ações da mensagem de Ada" });
-    const counts = [...bar.querySelectorAll(".ac-msg__reaction-count")].map((c) => c.textContent);
-    expect(counts).toEqual(["1.284", "37"]);
     const pills = [...row.querySelectorAll(".ac-reacts .ac-react .tabular")].map((c) => c.textContent);
     expect(pills).toEqual(["1.284", "37"]);
   });
@@ -618,22 +615,17 @@ describe("Grupo", () => {
       .find((a) => a.textContent?.includes("Achei a causa")) as HTMLElement;
     await act(async () => fireEvent.mouseEnter(reply));
     const bar = within(reply).getByRole("toolbar", { name: "Ações da mensagem de Ada" });
-    const up = within(bar).getByRole("button", { name: "Útil" });
-    expect(up.getAttribute("aria-pressed")).toBe("false");
-    await act(async () => fireEvent.click(up));
+    expect(within(bar).queryByRole("button", { name: "Útil" })).toBeNull();
+    const menuOf = async () => within(await openMoreMenu(bar));
+    await act(async () => fireEvent.click((await menuOf()).getByRole("menuitem", { name: "Útil" })));
     await settle(4);
     expect(state.calls.find((c) => c.method === "chat.react")?.args).toEqual([ORG_ID, "m-2", "+1"]);
-    const pressed = within(bar).getByRole("button", { name: "Útil" });
-    expect(pressed.getAttribute("aria-pressed")).toBe("true");
-    // Pressed with its count: one plate around the icon and the "1", never the square of an icon alone.
-    expect(pressed.querySelector(".ac-msg__reaction-count")?.textContent).toBe("1");
-    expect(pressed.classList.contains("ac-btn--icon")).toBe(false);
     // 👎 replaces 👍.
-    await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Não ajudou" })));
+    await act(async () => fireEvent.click((await menuOf()).getByRole("menuitem", { name: "Não ajudou" })));
     await settle(4);
     expect(state.calls.find((c) => c.method === "chat.unreact")?.args).toEqual([ORG_ID, "m-2", "+1"]);
     expect(state.calls.filter((c) => c.method === "chat.react").at(-1)?.args[2]).toBe("-1");
-    await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Corrigir resposta" })));
+    await act(async () => fireEvent.click((await menuOf()).getByRole("menuitem", { name: "Corrigir resposta" })));
     const dialog = screen().getByRole("dialog", { name: "Corrigir a resposta da Ada" });
     await act(async () =>
       fireEvent.change(within(dialog).getByLabelText("Como deveria ser"), {
