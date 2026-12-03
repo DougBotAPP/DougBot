@@ -2426,6 +2426,7 @@
       "lab.folders.inOther"
     ],
     "nl": [
+      "install.scene.open",
       "members.agentsCount",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",

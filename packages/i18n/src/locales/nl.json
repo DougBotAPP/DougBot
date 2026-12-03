@@ -2148,21 +2148,12 @@
     "fullGuide": "Alle stappen in detail",
     "copied": "Gekopieerd. Plak het in de terminal.",
     "mac": {
-      "why": "<b>De app is in beta.</b> Daarom vraagt je Mac de eerste keer om een bevestiging:",
+      "why": "<b>Ondertekend en gecontroleerd door Apple.</b> De eerste keer stelt je Mac de gewone vraag bij een download:",
       "drag": "Sleep DougBot naar Apps.",
       "dragLong": "Open het gedownloade bestand en sleep DougBot naar Apps.",
-      "blocked": "Open de app en klik op Gereed.",
-      "blockedSub": "Klik niet op Verplaats naar prullenmand.",
-      "settings": "Klik in Systeeminstellingen › Privacy en beveiliging op Open toch.",
-      "settingsLong": "Open meteen daarna Systeeminstellingen › Privacy en beveiliging, scrol naar Beveiliging en klik op Open toch.",
-      "settingsSub": "De knop staat daar pas nadat je de app hebt geprobeerd te openen (stap 2), en verdwijnt na ongeveer een uur. Staat hij er niet? Open de app nog een keer en kom terug.",
-      "settingsShort": "Hij verschijnt alleen direct na stap 2.",
-      "openSettings": "Open Privacy en beveiliging",
-      "confirm": "Bevestig met Touch ID of je wachtwoord.",
-      "confirmLong": "Klik nog een keer op Open toch en bevestig met Touch ID of het wachtwoord van je Mac.",
-      "done": "Klaar: vanaf nu opent hij meteen.",
-      "stuckTitle": "Nog steeds geen knop, of zegt je Mac dat de app beschadigd is?",
-      "stuckText": "Plak dit in Terminal en open de app opnieuw:"
+      "confirm": "Open DougBot en klik op Open.",
+      "confirmLong": "Open DougBot vanuit Apps. Als je Mac meldt dat het van internet is gedownload, klik je op Open.",
+      "done": "Klaar: vanaf nu opent hij meteen."
     },
     "windows": {
       "why": "<b>De app is in beta.</b> Daarom vraagt Windows de eerste keer om een bevestiging:",
@@ -2198,9 +2189,9 @@
       "installOn": "Installeren op {{system}}",
       "system": "Systeem",
       "whyTitle": "Waarom vraagt mijn computer om een bevestiging?",
-      "whyText": "DougBot is in beta: de Mac-versie is nog niet door Apple genotariseerd, en het Windows-installatieprogramma heeft nog geen Microsoft-certificaat. Zonder die twee vraagt je computer één keer om bevestiging voordat hij een app van internet opent. Daarna opent hij meteen en werkt hij zichzelf bij. Voordat de beta afloopt, verdwijnt deze stap.",
+      "whyText": "De Mac-app is door Apple ondertekend en genotariseerd: je Mac vraagt alleen te bevestigen dat je een download wilt openen. DougBot is in bèta en het Windows-installatieprogramma heeft nog geen Microsoft-certificaat, dus Windows vraagt één keer om bevestiging. Daarna opent de app meteen en werkt hij zichzelf bij.",
       "openSource": "Opensource",
-      "onlyHere": "Alleen hier en in de releases van het project gepubliceerd",
+      "onlyHere": "Alleen hier gepubliceerd",
       "signedUpdates": "Ondertekende updates"
     },
     "scene": {
@@ -2210,28 +2201,10 @@
       "view": "Weergave",
       "window": "Venster",
       "applications": "Apps",
-      "notOpened": "‘{{app}}’ is niet geopend",
-      "notOpenedText": "Apple kan niet verifiëren of ‘{{app}}’ vrij is van malware die je Mac kan beschadigen of je privacy in gevaar kan brengen.",
-      "done": "Gereed",
-      "moveToTrash": "Verplaats naar prullenmand",
-      "search": "Zoek",
-      "account": "Apple Account",
-      "general": "Algemeen",
-      "appearance": "Weergave",
-      "accessibility": "Toegankelijkheid",
-      "privacy": "Privacy en beveiliging",
-      "desktopDock": "Bureaublad en Dock",
-      "displays": "Beeldschermen",
-      "security": "Beveiliging",
-      "allowFrom": "Sta apps toe die zijn gedownload van",
-      "allowValue": "App Store en bekende ontwikkelaars",
-      "blocked": "‘{{app}}’ is geblokkeerd om je Mac te beschermen.",
-      "openAnyway": "Open toch",
       "confirmTitle": "‘{{app}}’ openen?",
-      "confirmText": "Open het alleen als je de herkomst vertrouwt.",
-      "touchIdTitle": "Systeeminstellingen",
-      "touchIdText": "Gebruik Touch ID of voer je wachtwoord in om dit toe te staan.",
-      "password": "Wachtwoord",
+      "confirmText": "Het is van internet gedownload. Apple heeft op schadelijke software gecontroleerd en niets gevonden.",
+      "open": "Open",
+      "cancel": "Annuleer",
       "downloads": "Downloads",
       "rare": "Dit bestand wordt niet vaak gedownload. Zorg ervoor dat u het vertrouwt voordat u het opent.",
       "delete": "Verwijderen",
@@ -14540,6 +14513,16 @@
     "more": "Meer diensten",
     "tileConnected": "{{name}}, gekoppeld",
     "tileSoon": "{{name}}, binnenkort",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Leest pagina’s in Markdown, brengt URL’s in kaart en crawlt sites native zonder credits.",
+      "chip": "Ingebouwd · Gratis",
+      "activePill": "Native actief · 0 credits",
+      "tileAria": "{{name}}, ingebouwd en gratis",
+      "detailCan": "Wat native is inbegrepen",
+      "detail": "Al native actief in DougBot met 0 credits en zonder API-sleutel. Schone Markdown-weergave (`web_fetch`), URL-mapping (`web_map`), crawlen van meerdere pagina’s (`web_crawl`), JavaScript-rendering en lokaal lezen van PDF en Office.",
+      "tip": "Plak gewoon een link in de chat of vraag Doug een site te lezen, in kaart te brengen of te crawlen. Geen installatie nodig."
+    },
     "otherTitle": "Een andere dienst",
     "otherDetail": "Elke dienst die een koppeling voor agents biedt, via zijn adres (dat begint met https://).",
     "otherSteps": {
@@ -14924,6 +14907,11 @@
         "2": "De data bevragen om te antwoorden",
         "3": "Wijzigt nooit iets"
       },
+      "firecrawl_local": {
+        "1": "Elke webpagina lezen in schone Markdown, inclusief JavaScript-pagina’s, PDF’s en Office-bestanden",
+        "2": "Alle URL’s van een site in kaart brengen om te vinden wat telt",
+        "3": "Documentatie en sites met meerdere pagina’s automatisch crawlen"
+      },
       "telegram": {
         "1": "Lezen wat mensen de bot schrijven",
         "2": "Berichten en bestanden als de bot sturen",
@@ -14949,11 +14937,6 @@
         "2": "Google Drive-bestanden zoeken, lezen, exporteren, uploaden en bewerken",
         "3": "Gmail lezen, ontwerpen, ordenen en beantwoorden mits opgenomen en per agent ingeschakeld",
         "ask": "Externe gasten uitnodigen, verwijderen, Drive-bestanden delen en mail sturen vraagt toestemming"
-      },
-      "firecrawl_local": {
-        "1": "Elke webpagina lezen in schone Markdown, inclusief JavaScript-pagina’s, PDF’s en Office-bestanden",
-        "2": "Alle URL’s van een site in kaart brengen om te vinden wat telt",
-        "3": "Documentatie en sites met meerdere pagina’s automatisch crawlen"
       }
     },
     "connectedList": "Gekoppeld",
@@ -15132,17 +15115,7 @@
       "threads": "Posts en reacties op je Threads-account.",
       "tiktok": "Je TikTok-profiel en video's, en video's naar je concepten."
     },
-    "needsApp": "Deze server heeft nog geen {{name}}-app: wie hem beheert registreert er een bij {{name}} en zet de variabelen (docs/social-apps-checklist.md).",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "Leest pagina’s in Markdown, brengt URL’s in kaart en crawlt sites native zonder credits.",
-      "chip": "Ingebouwd · Gratis",
-      "activePill": "Native actief · 0 credits",
-      "tileAria": "{{name}}, ingebouwd en gratis",
-      "detailCan": "Wat native is inbegrepen",
-      "detail": "Al native actief in DougBot met 0 credits en zonder API-sleutel. Schone Markdown-weergave (`web_fetch`), URL-mapping (`web_map`), crawlen van meerdere pagina’s (`web_crawl`), JavaScript-rendering en lokaal lezen van PDF en Office.",
-      "tip": "Plak gewoon een link in de chat of vraag Doug een site te lezen, in kaart te brengen of te crawlen. Geen installatie nodig."
-    }
+    "needsApp": "Deze server heeft nog geen {{name}}-app: wie hem beheert registreert er een bij {{name}} en zet de variabelen (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -15964,6 +15937,8 @@
       "commit_co_author": "Regel van de agents bij commits aan- of uitzetten",
       "web_search": "Op het web zoeken",
       "web_fetch": "Webpagina lezen",
+      "web_map": "Site in kaart brengen · Firecrawl Local",
+      "web_crawl": "Site crawlen · Firecrawl Local",
       "image_search": "Afbeeldingen zoeken",
       "place_search": "Plaatsen zoeken",
       "create_routine": "Routine maken",
@@ -16047,9 +16022,7 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen",
-      "web_map": "Site in kaart brengen · Firecrawl Local",
-      "web_crawl": "Site crawlen · Firecrawl Local"
+      "upload_draft": "Naar concepten sturen"
     }
   },
   "toolReview": {

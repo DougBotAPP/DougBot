@@ -2207,21 +2207,12 @@
     "fullGuide": "Pas à pas complet",
     "copied": "Copié. Collez-le dans le terminal.",
     "mac": {
-      "why": "<b>L'app est en bêta.</b> La première fois, votre Mac vous demande donc de confirmer :",
+      "why": "<b>Signée et vérifiée par Apple.</b> La première fois, votre Mac pose la question habituelle d'un téléchargement :",
       "drag": "Faites glisser DougBot dans Applications.",
       "dragLong": "Ouvrez le fichier téléchargé et faites glisser DougBot dans Applications.",
-      "blocked": "Ouvrez l'app et cliquez sur Terminé.",
-      "blockedSub": "Ne cliquez pas sur Placer dans la corbeille.",
-      "settings": "Dans Réglages › Confidentialité et sécurité, cliquez sur Ouvrir quand même.",
-      "settingsLong": "Juste après, ouvrez Réglages Système › Confidentialité et sécurité, descendez jusqu'à Sécurité et cliquez sur Ouvrir quand même.",
-      "settingsSub": "Le bouton n'apparaît qu'après avoir essayé d'ouvrir l'app (étape 2), et disparaît au bout d'une heure environ. Il n'est pas là ? Rouvrez l'app et revenez.",
-      "settingsShort": "Il n'apparaît que juste après l'étape 2.",
-      "openSettings": "Ouvrir Confidentialité et sécurité",
-      "confirm": "Confirmez avec Touch ID ou votre mot de passe.",
-      "confirmLong": "Cliquez à nouveau sur Ouvrir quand même et confirmez avec Touch ID ou le mot de passe de votre Mac.",
-      "done": "C'est fait : désormais, elle s'ouvre directement.",
-      "stuckTitle": "Toujours pas de bouton, ou votre Mac dit que l'app est endommagée ?",
-      "stuckText": "Collez ceci dans Terminal et rouvrez l'app :"
+      "confirm": "Ouvrez DougBot et cliquez sur Ouvrir.",
+      "confirmLong": "Ouvrez DougBot depuis Applications. Quand votre Mac signale qu'il a été téléchargé d'internet, cliquez sur Ouvrir.",
+      "done": "C'est fait : désormais, elle s'ouvre directement."
     },
     "windows": {
       "why": "<b>L'app est en bêta.</b> La première fois, Windows vous demande donc de confirmer :",
@@ -2257,9 +2248,9 @@
       "installOn": "Installer sur {{system}}",
       "system": "Système",
       "whyTitle": "Pourquoi mon ordinateur demande-t-il de confirmer ?",
-      "whyText": "DougBot est en bêta : la version Mac n'est pas encore notariée par Apple, et le programme d'installation Windows ne porte pas encore de certificat Microsoft. Sans eux, votre ordinateur demande une fois avant d'ouvrir une app téléchargée sur internet. Ensuite, elle s'ouvre directement et se met à jour toute seule. Avant la fin de la bêta, cette étape disparaîtra.",
+      "whyText": "L'app Mac est signée et notariée par Apple : votre Mac demande seulement de confirmer l'ouverture d'un téléchargement. DougBot est en bêta et l'installateur Windows n'a pas encore de certificat Microsoft, Windows demande donc une confirmation la première fois. Ensuite, l'app s'ouvre directement et se met à jour toute seule.",
       "openSource": "Code source ouvert",
-      "onlyHere": "Publiée uniquement ici et dans les versions publiées du projet",
+      "onlyHere": "Publié uniquement ici",
       "signedUpdates": "Mises à jour signées"
     },
     "scene": {
@@ -2269,28 +2260,10 @@
       "view": "Présentation",
       "window": "Fenêtre",
       "applications": "Applications",
-      "notOpened": "« {{app}} » n'a pas été ouvert",
-      "notOpenedText": "Apple n'a pas pu vérifier que « {{app}} » ne contient pas de logiciel malveillant susceptible de nuire à votre Mac ou de compromettre votre confidentialité.",
-      "done": "Terminé",
-      "moveToTrash": "Placer dans la corbeille",
-      "search": "Rechercher",
-      "account": "Compte Apple",
-      "general": "Général",
-      "appearance": "Apparence",
-      "accessibility": "Accessibilité",
-      "privacy": "Confidentialité et sécurité",
-      "desktopDock": "Bureau et Dock",
-      "displays": "Moniteurs",
-      "security": "Sécurité",
-      "allowFrom": "Autoriser les applications téléchargées de",
-      "allowValue": "App Store et développeurs identifiés",
-      "blocked": "« {{app}} » a été bloqué afin de protéger votre Mac.",
-      "openAnyway": "Ouvrir quand même",
       "confirmTitle": "Ouvrir « {{app}} » ?",
-      "confirmText": "Ne l'ouvrez que si vous faites confiance à sa provenance.",
-      "touchIdTitle": "Réglages Système",
-      "touchIdText": "Utilisez Touch ID ou saisissez votre mot de passe pour autoriser cette opération.",
-      "password": "Mot de passe",
+      "confirmText": "Il a été téléchargé d'internet. Apple n'y a détecté aucun logiciel malveillant.",
+      "open": "Ouvrir",
+      "cancel": "Annuler",
       "downloads": "Téléchargements",
       "rare": "Ce fichier n'est pas souvent téléchargé. Assurez-vous de lui faire confiance avant de l'ouvrir.",
       "delete": "Supprimer",
@@ -14977,6 +14950,16 @@
     "more": "Plus de services",
     "tileConnected": "{{name}}, connecté",
     "tileSoon": "{{name}}, bientôt",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Lit les pages en Markdown, cartographie les URLs et explore les sites nativement, sans crédits.",
+      "chip": "Intégré · Gratuit",
+      "activePill": "Actif nativement · 0 crédit",
+      "tileAria": "{{name}}, intégré et gratuit",
+      "detailCan": "Ce qui est inclus nativement",
+      "detail": "Déjà actif nativement dans DougBot avec 0 crédit et sans clé API. Lecture propre en Markdown (`web_fetch`), cartographie d’URLs (`web_map`), exploration multi-pages (`web_crawl`), rendu JavaScript et lecture locale des fichiers PDF et Office.",
+      "tip": "Collez simplement un lien dans le chat ou demandez à Doug de lire, cartographier ou explorer un site. Aucune installation requise."
+    },
     "otherTitle": "Un autre service",
     "otherDetail": "Tout service qui propose une connexion pour les agents, via son adresse (elle commence par https://).",
     "otherSteps": {
@@ -15361,6 +15344,11 @@
         "2": "Interroger les données pour répondre",
         "3": "Ne modifie jamais rien"
       },
+      "firecrawl_local": {
+        "1": "Lire toute page web en Markdown propre, y compris les pages JavaScript, les PDF et les fichiers Office",
+        "2": "Cartographier toutes les URLs d’un site pour trouver l’essentiel",
+        "3": "Explorer automatiquement la documentation et les sites multi-pages"
+      },
       "telegram": {
         "1": "Lire ce qu'on écrit au bot",
         "2": "Envoyer des messages et des fichiers en tant que bot",
@@ -15386,11 +15374,6 @@
         "2": "Rechercher, lire, exporter, envoyer et modifier des fichiers Google Drive",
         "3": "Lire, rédiger, trier et répondre dans Gmail lorsque c'est inclus et activé par agent",
         "ask": "Inviter des externes, supprimer des événements, partager sur Drive et envoyer des e-mails demandent accord"
-      },
-      "firecrawl_local": {
-        "1": "Lire toute page web en Markdown propre, y compris les pages JavaScript, les PDF et les fichiers Office",
-        "2": "Cartographier toutes les URLs d’un site pour trouver l’essentiel",
-        "3": "Explorer automatiquement la documentation et les sites multi-pages"
       }
     },
     "connectedList": "Connectés",
@@ -15574,17 +15557,7 @@
       "threads": "Les posts et réponses de votre compte Threads.",
       "tiktok": "Votre profil et vos vidéos TikTok, et des vidéos envoyées à vos brouillons."
     },
-    "needsApp": "Ce serveur n'a pas encore d'app {{name}} : la personne qui l'administre en enregistre une chez {{name}} et définit ses variables (docs/social-apps-checklist.md).",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "Lit les pages en Markdown, cartographie les URLs et explore les sites nativement, sans crédits.",
-      "chip": "Intégré · Gratuit",
-      "activePill": "Actif nativement · 0 crédit",
-      "tileAria": "{{name}}, intégré et gratuit",
-      "detailCan": "Ce qui est inclus nativement",
-      "detail": "Déjà actif nativement dans DougBot avec 0 crédit et sans clé API. Lecture propre en Markdown (`web_fetch`), cartographie d’URLs (`web_map`), exploration multi-pages (`web_crawl`), rendu JavaScript et lecture locale des fichiers PDF et Office.",
-      "tip": "Collez simplement un lien dans le chat ou demandez à Doug de lire, cartographier ou explorer un site. Aucune installation requise."
-    }
+    "needsApp": "Ce serveur n'a pas encore d'app {{name}} : la personne qui l'administre en enregistre une chez {{name}} et définit ses variables (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -16406,6 +16379,8 @@
       "commit_co_author": "Activer ou désactiver la ligne des agents dans les commits",
       "web_search": "Rechercher sur le web",
       "web_fetch": "Lire une page web",
+      "web_map": "Cartographier le site · Firecrawl Local",
+      "web_crawl": "Explorer le site · Firecrawl Local",
       "image_search": "Rechercher des images",
       "place_search": "Rechercher des lieux",
       "create_routine": "Créer une routine",
@@ -16489,9 +16464,7 @@
       "list_videos": "Lister les vidéos",
       "get_creator_info": "Voir les options de publication",
       "get_post_status": "Voir l'état de l'envoi",
-      "upload_draft": "Envoyer aux brouillons",
-      "web_map": "Cartographier le site · Firecrawl Local",
-      "web_crawl": "Explorer le site · Firecrawl Local"
+      "upload_draft": "Envoyer aux brouillons"
     }
   },
   "toolReview": {

@@ -231,9 +231,9 @@ you connect (Agent computers, below). A computer must reach the instance, so on 
 Tailscale on it and sign in to the same tailnet first.
 
 The DougBot desktop app (macOS, Windows and Linux) opens your instance in a window of its own.
-Download it from `/download` on your instance (or the latest `desktop-v*` release). It's in beta: the Mac
-build isn't notarized by Apple yet and the Windows installer isn't signed, so the first open asks once (macOS:
-**System Settings › Privacy & Security › Open Anyway**, right after you try to open it; Windows: **More info ›
+Download it from `/download` on your instance. It's in beta: the Mac app is signed and notarized by
+Apple, so it opens after the usual question about a download (**Open**), and the Windows installer isn't
+signed, so the first open asks once (Windows: **More info ›
 Run anyway**). `/download` shows each step with pictures. Then:
 
 1. On its first screen, under **Sign in to DougBot**, click **Use your own server**, then
@@ -750,8 +750,9 @@ computer and opens DougBot, signed in.
   running, start it the way you installed it.
 - **Moving it to a server:** quit the app, dump the database with the app's own copy of the server,
   then follow Moving to Docker (below) from step 2. On a Mac:
-  `BUN_BE_BUN=1 /Applications/DougBot.app/Contents/MacOS/agentes-runner ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql`
-  (on Linux, the deb's `/usr/bin/agentes-runner` in its place).
+  `BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql`
+  (on Linux, the deb's `/opt/DougBot/resources/bin/agentes-runner` in its place, `/usr/bin/agentes-runner`
+  in app 0.8.19 and earlier).
 
 **Usage statistics.** Like any self-hosted install, it sends DougBot an anonymous usage report
 once a day (Optional services and what they receive lists every field in it). To turn it off, put
@@ -797,7 +798,8 @@ that folder (the message names its process); 4, the database needs an upgrade (b
 program uses the port (set `PORT` in `.env`). Its log, `~/.agentes/logs/server.log`, says it too.
 
 **Backing up.** Stop it (Ctrl-C, or `agentes-server service uninstall`), copy the whole folder
-(`~/.agentes`, with the `AGENTES_SECRET` of its `.env`, which the keys stored in the database need),
+(`~/.agentes`, with the master secret in its `.env`, `DOUGBOT_SECRET` or, where the desktop app wrote
+it, `AGENTES_SECRET`, which the keys stored in the database need),
 then start it again (`service install`). To restore, put the folder back. A dump (`db dump`) is the
 other way, for moving the data elsewhere; it holds the database, without `files/` or `.env`.
 
@@ -824,15 +826,18 @@ version's `service install`:
 
 1. Stop it (`agentes-server service uninstall`, or Ctrl-C), then dump:
    `agentes-server db dump --data ~/.agentes --out agentes.sql`.
-2. Install with Docker (Quick start, or This machine only, by hand), but don't start the app yet: in
-   the new install's `.env`, put the `AGENTES_SECRET` of `~/.agentes/.env`, then start only the
-   database, `docker compose up -d postgres`.
+2. Install with Docker, but don't start the app yet (`curl -fsSL https://dougbot.app/install | sh -s -- --no-start`,
+   or This machine only, by hand). In the new install's `.env`, set `DOUGBOT_SECRET` to the master
+   secret of `~/.agentes/.env` (`DOUGBOT_SECRET` there, or `AGENTES_SECRET` where the desktop app wrote
+   it), replacing the one the setup made: with both lines and two values, the server doesn't start. Then
+   start only the database, `docker compose up -d postgres`.
 3. Restore into it, still empty:
    `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.
 4. Start the app, `docker compose up -d`, copy the uploaded files into its volume, and give them to
-   the app's user (the copy arrives as root's):
-   `docker compose cp ~/.agentes/files/. agentes:/data/files/`, then
-   `docker compose exec -u root agentes chown -R bun:bun /data/files`. Sign in as before.
+   the app's user:
+   `docker compose cp ~/.agentes/files/. dougbot:/data/files/`, then
+   `docker compose run --rm --no-deps -u root --cap-add CHOWN --cap-add DAC_OVERRIDE --entrypoint chown dougbot -R bun:bun /data/files`.
+   Sign in as before.
 
 </details>
 
@@ -938,7 +943,7 @@ ones a self-hosted instance usually touches:
 | `COMPOSE_PROFILES` | | How people reach it: `tailscale` (the setup's default), `https` (Caddy for `DOMAIN`), or neither (this machine only). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages), `whatsapp` (WhatsApp numbers). |
 | `DOMAIN` | | The public domain Caddy gets a certificate for. |
 | `TS_AUTHKEY` | | The auth key or OAuth client secret the server joins your tailnet with, read only until it has joined. The setup empties it then. |
-| `TS_HOSTNAME` | `agentes` | The server's name in your tailnet: `https://<TS_HOSTNAME>.<tailnet>.ts.net`. After changing it, run the setup again to update `PUBLIC_URL`. |
+| `TS_HOSTNAME` | `dougbot` | The server's name in your tailnet: `https://<TS_HOSTNAME>.<tailnet>.ts.net`. After changing it, run the setup again to update `PUBLIC_URL`. |
 | `TS_EXTRA_ARGS` | | More `tailscale up` flags. The setup puts `--advertise-tags` here for an OAuth client secret. |
 | `TAILSCALE_FUNNEL` | `false` | `true` opens the instance to the internet at the same address (What needs a public URL). Only `true` or `false`. |
 | `ALLOW_SIGNUP` | `false` | `true` lets anyone create an account. |
@@ -1141,7 +1146,7 @@ instance. Off unless `OPERATOR_API_TOKEN` is set (at least 32 characters, `opens
 then a second listener on `OPERATOR_API_PORT` (3001) serves `/api/operator/v1`, called with
 `Authorization: Bearer <token>`, and its OpenAPI document is at `/api/operator/v1/openapi.json`. That
 port reaches every workspace, so never publish it or put it behind your proxy: the compose file
-doesn't publish it, and containers on the same Docker network reach it as `http://agentes:3001`.
+doesn't publish it, and containers on the same Docker network reach it as `http://dougbot:3001`.
 For a caller that only looks things up, set `OPERATOR_API_READ_TOKEN` too (a different value, same
 length): it is accepted for `GET` requests alone and never for `GET /review/...`, and anything else
 it asks for is refused (403). It still reads names, emails and IP addresses, so keep it as private.
@@ -1190,7 +1195,7 @@ type and who pays, with what they would cost through the API, per workspace or p
 from a provisioner you run: it lists the workspaces still waiting (`GET /machine-requests`), says how
 far each one is, and asks for a single-use code that the computer connects with
 (`POST /orgs/{orgId}/machines`): write it to a file only the runner's user can read and run
-`agentes-runner pair --server <url> --enroll-file <file>` there (or pass `--enroll-file` to the installer),
+`dougbot-runner pair --server <url> --enroll-file <file>` there (or pass `--enroll-file` to the installer),
 which removes the file as soon as it is read. Leave it `off` and people connect their own computers.
 
 **Stall-and-noise report (optional).** With `OPS_REPORT_EMAIL` set (one address, or several separated by
@@ -1477,8 +1482,9 @@ whether it is on, `box off` or `DOUGBOT_RUNNER_BOX=off` turns it off, `box allow
 `box exec <command>` runs a command in it as the agents have it. System mode (`--system`), a Mac and Windows keep the CLIs'
 own sandboxes.
 Commands run as the user that runs the runner, so give it a dedicated user or a VM.
-`agentes-runner tools disable commands` (or `claude`, `codex`, `cursor`, `opencode`, `grok` or `antigravity`) turns a capability off on that
-computer, and `agentes-runner folders allow <path>` shares a folder besides the agents' own.
+On a computer connected before the DougBot name, the `dougbot-runner` command is `agentes-runner`.
+`dougbot-runner tools disable commands` (or `claude`, `codex`, `cursor`, `opencode`, `grok` or `antigravity`) turns a capability off on that
+computer, and `dougbot-runner folders allow <path>` shares a folder besides the agents' own.
 
 On a Linux server, the installer's `--system` option (below) installs Google Chrome from Google's apt
 repository (its signing key checked against its fingerprint) when the computer has none, with a
@@ -1486,7 +1492,7 @@ systemd timer (`agentes-chrome-update.timer`) that upgrades it, and nothing else
 above, install Google Chrome yourself (on Debian and Ubuntu, the `.deb` from google.com/chrome adds
 Google's repository). Computers that ran Chrome for Testing for their agents move to Google Chrome when
 the installer runs again (or the runner updates, outside `--system`), and the agents stay signed in.
-Without root nothing installs Chrome for you: `agentes-runner update` and the installer say so, with
+Without root nothing installs Chrome for you: `dougbot-runner update` and the installer say so, with
 where to get it, and when a computer's runner connects without a Chrome, whoever connected it gets a
 notification once (with the browser switched on there).
 
@@ -1504,17 +1510,17 @@ and Ubuntu names); then turn both on at that computer:
 sudo apt install --no-install-recommends tigervnc-standalone-server xauth dbus-x11 xfce4-session \
   xfwm4 xfce4-panel xfdesktop4 xfce4-settings thunar xfce4-terminal adwaita-icon-theme \
   elementary-xfce-icon-theme fonts-noto-core fonts-noto-cjk
-agentes-runner tools enable desktop terminal
+dougbot-runner tools enable desktop terminal
 ```
 
 Keep `--no-install-recommends`: without it every desktop gets a screen locker nobody can unlock, more
-background services, and a set of empty folders in each agent's home. `agentes-runner status` says
+background services, and a set of empty folders in each agent's home. `dougbot-runner status` says
 whether each of the two can run there and, when one can't, what is missing. `fonts-noto-cjk` is for
 Chinese, Japanese and Korean, which the agent's browser and apps otherwise show as empty boxes; it takes
 about 91 MB on Debian 13 and on Ubuntu 24.04 (a download of 57 MB and 61 MB), and `--system --desktop`
 installs it where apt has it.
 
-`agentes-runner desktop-check --agent <handle>` starts that agent's desktop, logs in to it and opens a
+`dougbot-runner desktop-check --agent <handle>` starts that agent's desktop, logs in to it and opens a
 terminal, then stops what it started (stop the runner first). Agents use their desktop with the
 **Use its desktop** permission, which new agents have. A desktop takes about 0.2 GB of memory, 0.8 GB
 with the agent's browser on it. It starts the first time the agent, or someone watching, needs it, and
@@ -1595,12 +1601,12 @@ processes open (any port, port 0 included, on 127.0.0.1, ::1 or the computer's o
 nobody else's: another agent's listeners refuse it at once, so two agents can run dev servers, test
 databases or Gradle on the same computer without seeing each other. The computer's own services refuse
 agents too, except DNS: a database, an Ollama or a proxy you run there for them takes
-`sudo agentes-runner services allow tcp/11434` (also `list` and `remove`; it applies within 2 seconds).
+`sudo dougbot-runner services allow tcp/11434` (also `list` and `remove`; it applies within 2 seconds).
 The address the runner connects to, when it is this computer's loopback (`http://127.0.0.1:3000`), the
 proxies the runner itself runs behind, and ports Docker publishes on the computer's other addresses
 (Caddy's 80 and 443) stay open. DougBot reached through something running natively on this
 computer (`tailscale serve`, an nginx or a Caddy outside Docker) takes
-`sudo agentes-runner services allow tcp/443` too, or agents can't push to its git. Container and VM
+`sudo dougbot-runner services allow tcp/443` too, or agents can't push to its git. Container and VM
 networks on the computer are closed to agents, except ports published on an address other than
 loopback. Each agent also has its own `/tmp`, `/dev/shm` and `/run/lock`, in memory as the computer's
 are (a tmpfs of its own, which counts in the agents' memory), and its own `/var/tmp` on disk (in
@@ -1638,7 +1644,7 @@ after the next boot (until then it keeps the `/tmp` it has). The agents' `/tmp` 
 their own, made anew at every boot in `/var/cache/agentes-runner-tmp` with half of what the system disk
 has free, so they can't fill that disk or take its inodes. It needs loop devices and `mkfs.ext4`
 (e2fsprogs), which an unprivileged container doesn't have.
-`agentes-runner computer`, which any agent (or you) can run, prints what the computer has, what is free
+`dougbot-runner computer`, which any agent (or you) can run, prints what the computer has, what is free
 for new work and which agents use the most; agents are told to run it before something heavy, to tell
 the person when another agent's work leaves no room, and to stop what a finished build left running.
 Gradle's and Kotlin's daemons exit after 5 idle minutes anyway (`GRADLE_OPTS` in each agent's environment).
@@ -1681,7 +1687,7 @@ free space on the disk, and the workspace's admins get a notification when that 
 
 Mac and Windows computers get no agents' desktops: the agent's browser runs headless, and its card
 shows it live. A Mac connected with the command above opens terminals
-(`agentes-runner tools enable terminal`); the desktop app doesn't have them yet.
+(`dougbot-runner tools enable terminal`); the desktop app doesn't have them yet.
 
 Use HTTPS with a certificate from a public authority (Tailscale and the Caddy profile get one). Over
 plain http the computer's token travels unencrypted, and the runner's background service doesn't
@@ -1701,15 +1707,15 @@ runs anything as the agent, so it needs:
   sudo apt install --no-install-recommends python3 python3-gi python3-xlib xdotool scrot at-spi2-core
   ```
 
-- the desktop and commands turned on at that computer (`agentes-runner tools enable desktop`, then
-  `agentes-runner tools enable commands`);
+- the desktop and commands turned on at that computer (`dougbot-runner tools enable desktop`, then
+  `dougbot-runner tools enable commands`);
 - the agent's **Use its desktop** and **Run code** permissions, and the organization's code environment on.
 
 The agents' desktops start with `ACCESSIBILITY_ENABLED=1` and `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`, so
 GTK, Chromium and Electron apps show their buttons and fields; Qt apps, games and canvases are found on
 the screenshot only. The computer's page in the app (**Apps on the agents' desktops**) says whether
 agents can use their desktops there and, if not, what is missing and the command to run;
-`agentes-runner desktop-check --agent <handle>` (with the runner stopped) times a look, an action, a
+`dougbot-runner desktop-check --agent <handle>` (with the runner stopped) times a look, an action, a
 screenshot and a close-up on that agent's desktop.
 
 With Jev (**Settings → AI and usage**, or `TYPESAFE_API_KEY`), agents name targets in words, small ones
@@ -1726,9 +1732,10 @@ the organizations the installation's first account made and is an owner or an ad
 does it by default, after asking: on Linux each agent gets a user of its own with a screen (as root,
 with systemd built with `BPF_FRAMEWORK`: yes by default with apt-get and 4 GB of memory or more, no by
 default otherwise, saying why; where systemd lacks `BPF_FRAMEWORK`, as on Ubuntu, it offers **simple
-mode** instead: every agent works as one user, `agentes`, made without sudo, so they see each other's
+mode** instead: every agent works as one user, `dougbot` (`agentes` on a server set up before the
+DougBot name), made without sudo, so they see each other's
 folders but not yours or the server's; its service is a user unit kept running with
-`loginctl enable-linger`, with its own copy of the token in `/home/agentes/host-computer-token`),
+`loginctl enable-linger`, with its own copy of the token in `/home/dougbot/host-computer-token`),
 and on a Mac agents work as you, in folders of their own, with a browser, Claude Code and Codex, and
 commands on unless you say no. It writes `HOST_COMPUTER_TOKEN` to `.env` and to
 `host-computer-token` beside it (readable by you only), installs what runs the agents there from the
@@ -1773,7 +1780,7 @@ without a computer start using it; admins stop it per organization there. `HOST_
 be set with `ALLOW_SIGNUP=true`, and a new token retires the old one's connections when the server
 restarts. Its agents reach the app at the address the runner connects to and the ports Docker publishes
 on public addresses (Caddy's 80 and 443), never Postgres or the containers' network; a service you run
-natively on this machine for them takes `sudo agentes-runner services allow tcp/<port>` (`tcp/443` for
+natively on this machine for them takes `sudo dougbot-runner services allow tcp/<port>` (`tcp/443` for
 DougBot behind a `tailscale serve`, an nginx or a Caddy outside Docker). The Kotlin compile daemon
 doesn't run there: the computer keeps the default uid range, and Kotlin compiles inside Gradle.
 
@@ -1966,16 +1973,17 @@ keep waiting anyway, the log says so, with `add a worker process`, and so do the
 they are on (`SENTRY_DSN`).
 
 A worker process runs jobs only: it answers its health check and nothing else over HTTP, and leaves
-pushes to the app, the process that knows who has the app open. Add one next to `agentes` in the
-compose file, with the same image and settings. It leaves the migrations to the app and starts once the
-app is up:
+pushes to the app, the process that knows who has the app open. Add one in a
+`docker-compose.override.yml` beside the compose file (upgrades replace `docker-compose.yml`), with the
+same image and settings. It leaves the migrations to the app and starts once the app is up:
 
 ```yaml
-  agentes-worker:
+services:
+  dougbot-worker:
     image: "${DOUGBOT_IMAGE:-ghcr.io/dougbotapp/dougbot:latest}"
     env_file: .env
     environment:
-      DATABASE_URL: "postgres://agentes:${POSTGRES_PASSWORD}@postgres:5432/agentes"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-dougbot}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-dougbot}"
       FILES_DIR: /data/files
       SERVER_ROLE: worker
       RUN_MIGRATIONS_ON_BOOT: "false"
@@ -1984,9 +1992,9 @@ app is up:
     depends_on:
       postgres:
         condition: service_healthy
-      agentes:
+      dougbot:
         condition: service_healthy
-    networks: [default, speech]
+    networks: [default, speech, embeddings]
     restart: unless-stopped
     stop_grace_period: 40s
     init: true
@@ -2004,7 +2012,7 @@ process at a time (a job whose process stopped mid-way runs again once its lease
 written for), so each worker adds as many jobs at once as the app runs. Each process keeps up to
 `DATABASE_POOL_MAX` connections (20), plus one it listens on: keep their sum under Postgres's
 `max_connections` (100 in the compose file's Postgres). Before a reboot, stop the worker with the app
-(`docker compose stop dougbot agentes-worker`). A worker on another computer needs the app's files
+(`docker compose stop dougbot dougbot-worker`). A worker on another computer needs the app's files
 where it can reach them (`S3_*`, or Postgres without `FILES_DIR`), and one on the app's computer
 outside Docker a `PORT` of its own. The built-in database (on this computer, without Docker) belongs
 to one process and takes no worker.
@@ -2068,7 +2076,7 @@ write and delete in it. Then add to `.env`:
 S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
 S3_ACCESS_KEY_ID=...
 S3_SECRET_ACCESS_KEY=...
-S3_BACKUP_BUCKET=agentes-backups
+S3_BACKUP_BUCKET=dougbot-backups
 ```
 
 **Encrypted dumps (optional).** A dump leaves the server as `pg_dump` wrote it unless
@@ -2109,8 +2117,8 @@ files in the `files` volume need the commands below.
 ```sh
 (
   umask 077
-  docker compose exec -T postgres pg_dump -U dougbot -Fc agentes > agentes-$(date +%F).dump
-  docker compose run --rm --no-deps -T --entrypoint tar agentes czf - -C /data/files . > files-$(date +%F).tar.gz
+  docker compose exec -T postgres pg_dump -U dougbot -Fc dougbot > dougbot-$(date +%F).dump
+  docker compose run --rm --no-deps -T --entrypoint tar dougbot czf - -C /data/files . > files-$(date +%F).tar.gz
 )
 ```
 
@@ -2124,24 +2132,24 @@ the bucket comes down to the server first, under a name from `list`. An encrypte
 is decrypted with the private key, which the server doesn't have:
 
 ```sh
-(umask 077 && docker compose run --rm -T backup fetch agentes-20261020-030000.dump.age > agentes-2026-10-20.dump.age)
-age -d -i key.txt agentes-2026-10-20.dump.age > agentes-2026-10-20.dump
+(umask 077 && docker compose run --rm -T backup fetch agentes-20261020-030000.dump.age > dougbot-2026-10-20.dump.age)
+age -d -i key.txt dougbot-2026-10-20.dump.age > dougbot-2026-10-20.dump
 ```
 
 A dump without `.age` is ready as it comes down:
 
 ```sh
-(umask 077 && docker compose run --rm -T backup fetch agentes-20261020-030000.dump > agentes-2026-10-20.dump)
+(umask 077 && docker compose run --rm -T backup fetch agentes-20261020-030000.dump > dougbot-2026-10-20.dump)
 ```
 
 Then:
 
 ```sh
 docker compose stop dougbot
-docker compose exec -T postgres dropdb -U dougbot --force agentes
-docker compose exec -T postgres createdb -U dougbot agentes
-docker compose exec -T postgres pg_restore -U dougbot -d dougbot --exit-on-error < agentes-2026-10-20.dump
-docker compose run --rm --no-deps -T --entrypoint tar agentes xzf - -C /data/files < files-2026-10-20.tar.gz
+docker compose exec -T postgres dropdb -U dougbot --force dougbot
+docker compose exec -T postgres createdb -U dougbot dougbot
+docker compose exec -T postgres pg_restore -U dougbot -d dougbot --exit-on-error < dougbot-2026-10-20.dump
+docker compose run --rm --no-deps -T --entrypoint tar dougbot xzf - -C /data/files < files-2026-10-20.tar.gz
 ```
 
 Only when both restores finish without an error, start the app:
@@ -2183,7 +2191,7 @@ doesn't pass the upgrade. It needs the `Upgrade` and `Connection` headers for `/
 for the agents' desktops and terminals), HTTP/1.1 to the app, and a read timeout of at least 60 s
 (see the nginx section). A 403 "Cross-origin WebSocket refused" is the `PUBLIC_URL` mismatch above.
 
-**An agent's desktop or terminal "isn't available on this computer".** Run `agentes-runner status` on
+**An agent's desktop or terminal "isn't available on this computer".** Run `dougbot-runner status` on
 that computer: its `Desktops` and `Terminal` lines say what is missing (the runner on Bun 1.3.5 or
 newer, the packages, or the switch), as in Agent computers above.
 

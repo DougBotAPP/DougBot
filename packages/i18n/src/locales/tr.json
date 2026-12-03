@@ -2148,21 +2148,12 @@
     "fullGuide": "Adım adım tam anlatım",
     "copied": "Kopyalandı. Terminale yapıştırın.",
     "mac": {
-      "why": "<b>Uygulama beta aşamasında.</b> Bu yüzden ilk seferde Mac'iniz onay ister:",
+      "why": "<b>Apple tarafından imzalandı ve denetlendi.</b> İlk seferinde Mac'iniz indirilen bir dosya için her zamanki soruyu sorar:",
       "drag": "DougBot'i Uygulamalar'a sürükleyin.",
       "dragLong": "İndirilen dosyayı açın ve DougBot'i Uygulamalar'a sürükleyin.",
-      "blocked": "Uygulamayı açın ve Bitti'ye tıklayın.",
-      "blockedSub": "Çöp Sepeti'ne Taşı'ya tıklamayın.",
-      "settings": "Ayarlar › Gizlilik ve Güvenlik bölümünde Yine de Aç'a tıklayın.",
-      "settingsLong": "Hemen ardından Sistem Ayarları › Gizlilik ve Güvenlik'i açın, Güvenlik bölümüne inin ve Yine de Aç'a tıklayın.",
-      "settingsSub": "Düğme orada yalnızca uygulamayı açmayı denedikten sonra (2. adım) görünür ve yaklaşık bir saat sonra kaybolur. Yok mu? Uygulamayı tekrar açın ve geri gelin.",
-      "settingsShort": "Yalnızca 2. adımdan hemen sonra görünür.",
-      "openSettings": "Gizlilik ve Güvenlik'i aç",
-      "confirm": "Touch ID veya parolanızla onaylayın.",
-      "confirmLong": "Yine de Aç'a tekrar tıklayın ve Touch ID veya Mac parolanızla onaylayın.",
-      "done": "Tamam: artık doğrudan açılır.",
-      "stuckTitle": "Düğme hâlâ yok mu, ya da Mac'iniz uygulamanın hasarlı olduğunu mu söylüyor?",
-      "stuckText": "Bunu Terminal'e yapıştırın ve uygulamayı tekrar açın:"
+      "confirm": "DougBot'u açın ve Aç'a tıklayın.",
+      "confirmLong": "DougBot'u Uygulamalar'dan açın. Mac'iniz internetten indirildiğini bildirdiğinde Aç'a tıklayın.",
+      "done": "Tamam: artık doğrudan açılır."
     },
     "windows": {
       "why": "<b>Uygulama beta aşamasında.</b> Bu yüzden ilk seferde Windows onay ister:",
@@ -2198,9 +2189,9 @@
       "installOn": "{{system}} için kur",
       "system": "Sistem",
       "whyTitle": "Bilgisayarım neden onay istiyor?",
-      "whyText": "DougBot beta aşamasında: Mac sürümü henüz Apple tarafından onaylanmadı (notarize edilmedi) ve Windows yükleyicisi henüz bir Microsoft sertifikası taşımıyor. Bunlar olmadan bilgisayarınız, internetten indirilen bir uygulamayı açmadan önce bir kez sorar. Sonrasında doğrudan açılır ve kendini günceller. Beta bitmeden bu adım kalkacak.",
+      "whyText": "Mac uygulaması Apple tarafından imzalanmış ve onaylanmıştır: Mac'iniz yalnızca indirilen bir dosyayı açmak istediğinizi doğrulamanızı ister. DougBot beta aşamasında ve Windows yükleyicisinin henüz Microsoft sertifikası yok, bu yüzden Windows bir kez onay ister. Sonrasında doğrudan açılır ve kendini günceller.",
       "openSource": "Açık kaynak",
-      "onlyHere": "Yalnızca burada ve projenin sürümlerinde yayımlanır",
+      "onlyHere": "Yalnızca burada yayımlanır",
       "signedUpdates": "İmzalı güncellemeler"
     },
     "scene": {
@@ -2210,28 +2201,10 @@
       "view": "Görüntü",
       "window": "Pencere",
       "applications": "Uygulamalar",
-      "notOpened": "“{{app}}” Açılmadı",
-      "notOpenedText": "Apple, “{{app}}” uygulamasının Mac'inize zarar verebilecek veya gizliliğinizi tehlikeye atabilecek kötü amaçlı yazılım içermediğini doğrulayamadı.",
-      "done": "Bitti",
-      "moveToTrash": "Çöp Sepeti'ne Taşı",
-      "search": "Ara",
-      "account": "Apple Hesabı",
-      "general": "Genel",
-      "appearance": "Görünüm",
-      "accessibility": "Erişilebilirlik",
-      "privacy": "Gizlilik ve Güvenlik",
-      "desktopDock": "Masaüstü ve Dock",
-      "displays": "Ekranlar",
-      "security": "Güvenlik",
-      "allowFrom": "Uygulamalara şuradan izin ver",
-      "allowValue": "App Store ve tanınmış geliştiriciler",
-      "blocked": "“{{app}}”, Mac'inizi korumak için engellendi.",
-      "openAnyway": "Yine de Aç",
       "confirmTitle": "“{{app}}” açılsın mı?",
-      "confirmText": "Yalnızca nereden geldiğine güveniyorsanız açın.",
-      "touchIdTitle": "Sistem Ayarları",
-      "touchIdText": "Buna izin vermek için Touch ID'yi kullanın veya parolanızı girin.",
-      "password": "Parola",
+      "confirmText": "İnternetten indirildi. Apple kötü amaçlı yazılım denetimi yaptı ve bir şey bulmadı.",
+      "open": "Aç",
+      "cancel": "Vazgeç",
       "downloads": "İndirilenler",
       "rare": "Bu dosya pek sık indirilmiyor. Açmadan önce güvenilir olduğundan emin olun.",
       "delete": "Sil",
@@ -14406,6 +14379,16 @@
     "more": "Diğer hizmetler",
     "tileConnected": "{{name}}, bağlı",
     "tileSoon": "{{name}}, yakında",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Sayfaları Markdown olarak okur, URL’leri haritalar ve siteleri kredisiz yerel olarak tarar.",
+      "chip": "Yerleşik · Ücretsiz",
+      "activePill": "Yerleşik olarak aktif · 0 kredi",
+      "tileAria": "{{name}}, yerleşik ve ücretsiz",
+      "detailCan": "Yerleşik olarak neler dahil",
+      "detail": "DougBot içinde 0 kredi ve API anahtarı gerektirmeden yerleşik olarak aktiftir. Temiz Markdown okuma (`web_fetch`), site URL haritalama (`web_map`), çok sayfalı doküman tarama (`web_crawl`), JavaScript işleme ve yerel PDF ile Office ayrıştırma içerir.",
+      "tip": "Sohbete herhangi bir bağlantı yapıştırın veya Doug’dan bir siteyi okumasını, haritalamasını ya da taramasını isteyin. Kurulum gerekmez."
+    },
     "otherTitle": "Başka bir hizmet",
     "otherDetail": "Ajanlar için bağlantı sunan herhangi bir hizmet, adresiyle (https:// ile başlar).",
     "otherSteps": {
@@ -14790,6 +14773,11 @@
         "2": "Yanıt vermek için verileri sorgular",
         "3": "Hiçbir şeyi değiştirmez"
       },
+      "firecrawl_local": {
+        "1": "JavaScript sayfaları, PDF’ler ve Office dosyaları dahil her web sayfasını temiz Markdown olarak okuma",
+        "2": "Önemli sayfaları bulmak için bir sitenin tüm URL’lerini haritalama",
+        "3": "Çok sayfalı dokümanları ve siteleri otomatik olarak tarama"
+      },
       "telegram": {
         "1": "İnsanların bota yazdıklarını okuma",
         "2": "Bot olarak mesaj ve dosya gönderme",
@@ -14815,11 +14803,6 @@
         "2": "Google Drive dosyalarını ara, oku, dışa aktar, yükle ve düzenle",
         "3": "Dahil edilip ajan başına açıldığında Gmail'de oku, taslak oluştur, düzenle ve yanıtla",
         "ask": "Dış davetler, etkinlik silme, Drive paylaşımı ve e-posta gönderimi onay ister"
-      },
-      "firecrawl_local": {
-        "1": "JavaScript sayfaları, PDF’ler ve Office dosyaları dahil her web sayfasını temiz Markdown olarak okuma",
-        "2": "Önemli sayfaları bulmak için bir sitenin tüm URL’lerini haritalama",
-        "3": "Çok sayfalı dokümanları ve siteleri otomatik olarak tarama"
       }
     },
     "connectedList": "Bağlı",
@@ -14998,17 +14981,7 @@
       "threads": "Threads hesabınızdaki gönderiler ve yanıtlar.",
       "tiktok": "TikTok profiliniz ve videolarınız, taslaklarınıza gönderilen videolar."
     },
-    "needsApp": "Bu sunucunun henüz bir {{name}} uygulaması yok: sunucuyu yöneten kişi {{name}}'de bir uygulama kaydeder ve değişkenlerini ayarlar (docs/social-apps-checklist.md).",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "Sayfaları Markdown olarak okur, URL’leri haritalar ve siteleri kredisiz yerel olarak tarar.",
-      "chip": "Yerleşik · Ücretsiz",
-      "activePill": "Yerleşik olarak aktif · 0 kredi",
-      "tileAria": "{{name}}, yerleşik ve ücretsiz",
-      "detailCan": "Yerleşik olarak neler dahil",
-      "detail": "DougBot içinde 0 kredi ve API anahtarı gerektirmeden yerleşik olarak aktiftir. Temiz Markdown okuma (`web_fetch`), site URL haritalama (`web_map`), çok sayfalı doküman tarama (`web_crawl`), JavaScript işleme ve yerel PDF ile Office ayrıştırma içerir.",
-      "tip": "Sohbete herhangi bir bağlantı yapıştırın veya Doug’dan bir siteyi okumasını, haritalamasını ya da taramasını isteyin. Kurulum gerekmez."
-    }
+    "needsApp": "Bu sunucunun henüz bir {{name}} uygulaması yok: sunucuyu yöneten kişi {{name}}'de bir uygulama kaydeder ve değişkenlerini ayarlar (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -15830,6 +15803,8 @@
       "commit_co_author": "Commit'lerdeki ajan satırını aç veya kapat",
       "web_search": "Web'de ara",
       "web_fetch": "Web sayfasını oku",
+      "web_map": "Siteyi haritala · Firecrawl Local",
+      "web_crawl": "Siteyi tara · Firecrawl Local",
       "image_search": "Görsel ara",
       "place_search": "Yer ara",
       "create_routine": "Rutin oluştur",
@@ -15913,9 +15888,7 @@
       "list_videos": "Videoları listele",
       "get_creator_info": "Paylaşım seçeneklerini gör",
       "get_post_status": "Yükleme durumunu gör",
-      "upload_draft": "Taslaklara gönder",
-      "web_map": "Siteyi haritala · Firecrawl Local",
-      "web_crawl": "Siteyi tara · Firecrawl Local"
+      "upload_draft": "Taslaklara gönder"
     }
   },
   "toolReview": {

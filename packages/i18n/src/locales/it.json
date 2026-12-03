@@ -2207,21 +2207,12 @@
     "fullGuide": "Passo passo completo",
     "copied": "Copiato. Incollalo nel terminale.",
     "mac": {
-      "why": "<b>L'app è in beta.</b> Per questo, la prima volta, il Mac ti chiede di confermare:",
+      "why": "<b>Firmata e controllata da Apple.</b> La prima volta, il Mac fa la solita domanda per un download:",
       "drag": "Trascina DougBot in Applicazioni.",
       "dragLong": "Apri il file scaricato e trascina DougBot in Applicazioni.",
-      "blocked": "Apri l'app e fai clic su Fine.",
-      "blockedSub": "Non fare clic su Sposta nel Cestino.",
-      "settings": "In Impostazioni › Privacy e sicurezza, fai clic su Apri comunque.",
-      "settingsLong": "Subito dopo, apri Impostazioni di Sistema › Privacy e sicurezza, scorri fino a Sicurezza e fai clic su Apri comunque.",
-      "settingsSub": "Il pulsante compare lì solo dopo che hai provato ad aprire l'app (passo 2), e sparisce dopo circa un'ora. Non c'è? Apri di nuovo l'app e torna qui.",
-      "settingsShort": "Compare solo subito dopo il passo 2.",
-      "openSettings": "Apri Privacy e sicurezza",
-      "confirm": "Conferma con Touch ID o con la password.",
-      "confirmLong": "Fai di nuovo clic su Apri comunque e conferma con Touch ID o con la password del Mac.",
-      "done": "Fatto: da ora in poi si apre subito.",
-      "stuckTitle": "Il pulsante ancora non c'è, o il Mac dice che l'app è danneggiata?",
-      "stuckText": "Incolla questo in Terminale e apri di nuovo l'app:"
+      "confirm": "Apri DougBot e fai clic su Apri.",
+      "confirmLong": "Apri DougBot da Applicazioni. Quando il Mac avvisa che è stato scaricato da internet, fai clic su Apri.",
+      "done": "Fatto: da ora in poi si apre subito."
     },
     "windows": {
       "why": "<b>L'app è in beta.</b> Per questo, la prima volta, Windows ti chiede di confermare:",
@@ -2257,9 +2248,9 @@
       "installOn": "Installa su {{system}}",
       "system": "Sistema",
       "whyTitle": "Perché il mio computer chiede di confermare?",
-      "whyText": "DougBot è in beta: la versione per Mac non è ancora autenticata da Apple, e il programma di installazione per Windows non ha ancora un certificato Microsoft. Senza di essi, il computer chiede una volta prima di aprire un'app scaricata da internet. Dopo, si apre subito e si aggiorna da sola. Prima della fine della beta, questo passaggio sparirà.",
+      "whyText": "L'app per Mac è firmata e autenticata da Apple: il Mac chiede solo di confermare l'apertura di un download. DougBot è in beta e il programma di installazione per Windows non ha ancora un certificato Microsoft, quindi Windows chiede conferma una volta. Poi si apre subito e si aggiorna da sola.",
       "openSource": "Codice aperto",
-      "onlyHere": "Pubblicata solo qui e nelle release del progetto",
+      "onlyHere": "Pubblicato solo qui",
       "signedUpdates": "Aggiornamenti firmati"
     },
     "scene": {
@@ -2269,28 +2260,10 @@
       "view": "Vista",
       "window": "Finestra",
       "applications": "Applicazioni",
-      "notOpened": "“{{app}}” non è stata aperta",
-      "notOpenedText": "Apple non ha potuto verificare che “{{app}}” sia priva di malware che potrebbe danneggiare il Mac o compromettere la tua privacy.",
-      "done": "Fine",
-      "moveToTrash": "Sposta nel Cestino",
-      "search": "Cerca",
-      "account": "Account Apple",
-      "general": "Generali",
-      "appearance": "Aspetto",
-      "accessibility": "Accessibilità",
-      "privacy": "Privacy e sicurezza",
-      "desktopDock": "Scrivania e Dock",
-      "displays": "Monitor",
-      "security": "Sicurezza",
-      "allowFrom": "Consenti applicazioni da",
-      "allowValue": "App Store e sviluppatori noti",
-      "blocked": "“{{app}}” è stata bloccata per proteggere il Mac.",
-      "openAnyway": "Apri comunque",
       "confirmTitle": "Aprire “{{app}}”?",
-      "confirmText": "Aprila solo se ti fidi della sua provenienza.",
-      "touchIdTitle": "Impostazioni di Sistema",
-      "touchIdText": "Usa Touch ID o inserisci la password per consentire questa operazione.",
-      "password": "Password",
+      "confirmText": "È stato scaricato da internet. Apple ha cercato software dannoso e non ne ha trovato.",
+      "open": "Apri",
+      "cancel": "Annulla",
       "downloads": "Download",
       "rare": "Questo file non viene scaricato spesso. Assicurati di fidarti prima di aprirlo.",
       "delete": "Elimina",
@@ -14991,6 +14964,16 @@
     "more": "Altri servizi",
     "tileConnected": "{{name}}, collegato",
     "tileSoon": "{{name}}, in arrivo",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Legge pagine in Markdown, mappa URL e scansiona siti nativamente senza crediti.",
+      "chip": "Integrato · Gratis",
+      "activePill": "Attivo nativamente · 0 crediti",
+      "tileAria": "{{name}}, integrato e gratis",
+      "detailCan": "Cosa è incluso nativamente",
+      "detail": "Già attivo nativamente in DougBot con 0 crediti e senza chiave API. Lettura pulita in Markdown (`web_fetch`), mappatura degli URL (`web_map`), scansione di documentazione multipagina (`web_crawl`), rendering JavaScript e lettura locale di PDF e Office.",
+      "tip": "Incolla un link in chat o chiedi a Doug di leggere, mappare o scansionare un sito. Nessuna installazione richiesta."
+    },
     "otherTitle": "Un altro servizio",
     "otherDetail": "Qualsiasi servizio che offra un collegamento per agenti, tramite il suo indirizzo (inizia con https://).",
     "otherSteps": {
@@ -15375,6 +15358,11 @@
         "2": "Interrogare i dati per rispondere",
         "3": "Non modifica mai nulla"
       },
+      "firecrawl_local": {
+        "1": "Leggere qualsiasi pagina web in Markdown pulito, incluse pagine JavaScript, PDF e file Office",
+        "2": "Mappare tutti gli URL di un sito per trovare ciò che conta",
+        "3": "Scansionare automaticamente documentazione e siti multipagina"
+      },
       "telegram": {
         "1": "Leggere cosa scrivono al bot",
         "2": "Inviare messaggi e file come bot",
@@ -15400,11 +15388,6 @@
         "2": "Cerca, leggi, esporta, carica e modifica file di Google Drive",
         "3": "Leggi, prepara bozze, organizza e rispondi in Gmail quando incluso e abilitato per agente",
         "ask": "Invitare esterni, eliminare eventi, condividere file su Drive e inviare email chiede approvazione"
-      },
-      "firecrawl_local": {
-        "1": "Leggere qualsiasi pagina web in Markdown pulito, incluse pagine JavaScript, PDF e file Office",
-        "2": "Mappare tutti gli URL di un sito per trovare ciò che conta",
-        "3": "Scansionare automaticamente documentazione e siti multipagina"
       }
     },
     "connectedList": "Collegati",
@@ -15588,17 +15571,7 @@
       "threads": "Post e risposte sul tuo account Threads.",
       "tiktok": "Il tuo profilo e i tuoi video TikTok, e video inviati alle bozze."
     },
-    "needsApp": "Questo server non ha ancora un'app {{name}}: chi lo gestisce ne registra una su {{name}} e imposta le sue variabili (docs/social-apps-checklist.md).",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "Legge pagine in Markdown, mappa URL e scansiona siti nativamente senza crediti.",
-      "chip": "Integrato · Gratis",
-      "activePill": "Attivo nativamente · 0 crediti",
-      "tileAria": "{{name}}, integrato e gratis",
-      "detailCan": "Cosa è incluso nativamente",
-      "detail": "Già attivo nativamente in DougBot con 0 crediti e senza chiave API. Lettura pulita in Markdown (`web_fetch`), mappatura degli URL (`web_map`), scansione di documentazione multipagina (`web_crawl`), rendering JavaScript e lettura locale di PDF e Office.",
-      "tip": "Incolla un link in chat o chiedi a Doug di leggere, mappare o scansionare un sito. Nessuna installazione richiesta."
-    }
+    "needsApp": "Questo server non ha ancora un'app {{name}}: chi lo gestisce ne registra una su {{name}} e imposta le sue variabili (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -16420,6 +16393,8 @@
       "commit_co_author": "Attiva o disattiva la riga degli agenti nei commit",
       "web_search": "Cerca sul web",
       "web_fetch": "Leggi pagina web",
+      "web_map": "Mappa sito · Firecrawl Local",
+      "web_crawl": "Scansiona sito · Firecrawl Local",
       "image_search": "Cerca immagini",
       "place_search": "Cerca luoghi",
       "create_routine": "Crea routine",
@@ -16503,9 +16478,7 @@
       "list_videos": "Elencare i video",
       "get_creator_info": "Vedere le opzioni di pubblicazione",
       "get_post_status": "Vedere lo stato del caricamento",
-      "upload_draft": "Inviare alle bozze",
-      "web_map": "Mappa sito · Firecrawl Local",
-      "web_crawl": "Scansiona sito · Firecrawl Local"
+      "upload_draft": "Inviare alle bozze"
     }
   },
   "toolReview": {

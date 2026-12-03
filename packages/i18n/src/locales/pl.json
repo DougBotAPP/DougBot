@@ -2265,21 +2265,12 @@
     "fullGuide": "Wszystkie kroki po kolei",
     "copied": "Skopiowano. Wklej to w terminalu.",
     "mac": {
-      "why": "<b>Aplikacja jest w wersji beta.</b> Dlatego za pierwszym razem Mac prosi o potwierdzenie:",
+      "why": "<b>Podpisana i sprawdzona przez Apple.</b> Za pierwszym razem Mac zadaje zwykłe pytanie o pobrany plik:",
       "drag": "Przeciągnij DougBot do folderu Aplikacje.",
       "dragLong": "Otwórz pobrany plik i przeciągnij DougBot do folderu Aplikacje.",
-      "blocked": "Otwórz aplikację i kliknij Gotowe.",
-      "blockedSub": "Nie klikaj Przenieś do kosza.",
-      "settings": "W Ustawieniach systemowych › Prywatność i ochrona kliknij Otwórz mimo to.",
-      "settingsLong": "Zaraz potem otwórz Ustawienia systemowe › Prywatność i ochrona, przewiń do sekcji Ochrona i kliknij Otwórz mimo to.",
-      "settingsSub": "Przycisk pojawia się tam dopiero po próbie otwarcia aplikacji (krok 2) i znika po mniej więcej godzinie. Nie ma go? Otwórz aplikację jeszcze raz i wróć tutaj.",
-      "settingsShort": "Pojawia się tylko zaraz po kroku 2.",
-      "openSettings": "Otwórz Prywatność i ochrona",
-      "confirm": "Potwierdź za pomocą Touch ID lub hasła.",
-      "confirmLong": "Kliknij ponownie Otwórz mimo to i potwierdź za pomocą Touch ID lub hasła do Maca.",
-      "done": "Gotowe: od teraz otwiera się od razu.",
-      "stuckTitle": "Nadal nie ma przycisku albo Mac twierdzi, że aplikacja jest uszkodzona?",
-      "stuckText": "Wklej to w Terminalu i otwórz aplikację ponownie:"
+      "confirm": "Otwórz DougBot i kliknij Otwórz.",
+      "confirmLong": "Otwórz DougBot z folderu Aplikacje. Gdy Mac poinformuje, że aplikację pobrano z internetu, kliknij Otwórz.",
+      "done": "Gotowe: od teraz otwiera się od razu."
     },
     "windows": {
       "why": "<b>Aplikacja jest w wersji beta.</b> Dlatego za pierwszym razem Windows prosi o potwierdzenie:",
@@ -2315,9 +2306,9 @@
       "installOn": "Zainstaluj na {{system}}",
       "system": "System",
       "whyTitle": "Dlaczego komputer prosi o potwierdzenie?",
-      "whyText": "DougBot jest w wersji beta: wersja na Maca nie jest jeszcze notaryzowana przez Apple, a instalator na Windows nie ma jeszcze certyfikatu Microsoft. Bez nich komputer raz pyta, zanim otworzy aplikację pobraną z internetu. Potem otwiera się od razu i sama się aktualizuje. Przed końcem bety ten krok zniknie.",
+      "whyText": "Aplikacja na Maca jest podpisana i poświadczona przez Apple: Mac prosi tylko o potwierdzenie otwarcia pobranego pliku. DougBot jest w wersji beta, a instalator dla Windows nie ma jeszcze certyfikatu Microsoft, więc Windows raz prosi o potwierdzenie. Potem aplikacja otwiera się od razu i sama się aktualizuje.",
       "openSource": "Otwarty kod źródłowy",
-      "onlyHere": "Publikowana tylko tutaj i w wydaniach projektu",
+      "onlyHere": "Publikowane tylko tutaj",
       "signedUpdates": "Podpisane aktualizacje"
     },
     "scene": {
@@ -2327,28 +2318,10 @@
       "view": "Widok",
       "window": "Okno",
       "applications": "Aplikacje",
-      "notOpened": "Nie otwarto „{{app}}”",
-      "notOpenedText": "Apple nie może sprawdzić, czy „{{app}}” nie zawiera złośliwego oprogramowania, które może uszkodzić Maca lub naruszyć prywatność.",
-      "done": "Gotowe",
-      "moveToTrash": "Przenieś do kosza",
-      "search": "Szukaj",
-      "account": "Konto Apple",
-      "general": "Ogólne",
-      "appearance": "Wygląd",
-      "accessibility": "Dostępność",
-      "privacy": "Prywatność i ochrona",
-      "desktopDock": "Biurko i Dock",
-      "displays": "Wyświetlacze",
-      "security": "Ochrona",
-      "allowFrom": "Zezwalaj na aplikacje pobrane z",
-      "allowValue": "App Store i od zidentyfikowanych deweloperów",
-      "blocked": "Aplikacja „{{app}}” została zablokowana w celu ochrony Maca.",
-      "openAnyway": "Otwórz mimo to",
       "confirmTitle": "Otworzyć „{{app}}”?",
-      "confirmText": "Otwieraj tylko wtedy, gdy ufasz jej źródłu.",
-      "touchIdTitle": "Ustawienia systemowe",
-      "touchIdText": "Użyj Touch ID lub wprowadź hasło, aby na to zezwolić.",
-      "password": "Hasło",
+      "confirmText": "Pobrano z internetu. Apple sprawdziło plik i nie znalazło złośliwego oprogramowania.",
+      "open": "Otwórz",
+      "cancel": "Anuluj",
       "downloads": "Pobrane",
       "rare": "Ten plik nie jest często pobierany. Upewnij się, że mu ufasz, zanim go otworzysz.",
       "delete": "Usuń",
@@ -15489,6 +15462,16 @@
     "more": "Więcej usług",
     "tileConnected": "{{name}}, połączono",
     "tileSoon": "{{name}}, wkrótce",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Czyta strony w Markdown, mapuje adresy URL i indeksuje witryny natywnie, bez kredytów.",
+      "chip": "Wbudowane · Gratis",
+      "activePill": "Aktywne natywnie · 0 kredytów",
+      "tileAria": "{{name}}, wbudowane i darmowe",
+      "detailCan": "Co działa natywnie",
+      "detail": "Już działa natywnie w DougBot z 0 kredytami i bez klucza API. Czysty odczyt w Markdown (`web_fetch`), mapowanie adresów URL (`web_map`), indeksowanie wielostronicowej dokumentacji (`web_crawl`), renderowanie JavaScript oraz lokalne przetwarzanie plików PDF i Office.",
+      "tip": "Wklej dowolny link na czacie lub poproś Douga o przeczytanie, zmapowanie albo przeszukanie witryny. Bez instalacji."
+    },
     "otherTitle": "Inna usługa",
     "otherDetail": "Dowolna usługa, która oferuje połączenie dla agentów, po jej adresie (zaczyna się od https://).",
     "otherSteps": {
@@ -15873,6 +15856,11 @@
         "2": "Zapytania do danych, żeby odpowiedzieć",
         "3": "Nigdy niczego nie zmienia"
       },
+      "firecrawl_local": {
+        "1": "Czytać dowolną stronę w czystym Markdown, w tym strony JavaScript, pliki PDF i Office",
+        "2": "Mapować wszystkie adresy URL witryny, aby znaleźć najważniejsze strony",
+        "3": "Automatycznie przeszukiwać wielostronicową dokumentację i witryny"
+      },
       "telegram": {
         "1": "Czytanie tego, co ludzie piszą do bota",
         "2": "Wysyłanie wiadomości i plików jako bot",
@@ -15898,11 +15886,6 @@
         "2": "Wyszukuj, czytaj, eksportuj, przesyłaj i edytuj pliki w Google Drive",
         "3": "Czytaj, szkicuj, porządkuj i odpowiadaj w Gmailu po włączeniu i przyznaniu agentowi",
         "ask": "Zapraszanie zewnętrzne, usuwanie wydarzeń, udostępnianie w Drive i wysyłanie maili wymaga zgody"
-      },
-      "firecrawl_local": {
-        "1": "Czytać dowolną stronę w czystym Markdown, w tym strony JavaScript, pliki PDF i Office",
-        "2": "Mapować wszystkie adresy URL witryny, aby znaleźć najważniejsze strony",
-        "3": "Automatycznie przeszukiwać wielostronicową dokumentację i witryny"
       }
     },
     "connectedList": "Połączone",
@@ -16091,17 +16074,7 @@
       "threads": "Posty i odpowiedzi na Twoim koncie Threads.",
       "tiktok": "Twój profil i filmy w TikToku oraz filmy wysłane do wersji roboczych."
     },
-    "needsApp": "Ten serwer nie ma jeszcze aplikacji {{name}}: osoba, która nim zarządza, rejestruje ją w {{name}} i ustawia zmienne (docs/social-apps-checklist.md).",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "Czyta strony w Markdown, mapuje adresy URL i indeksuje witryny natywnie, bez kredytów.",
-      "chip": "Wbudowane · Gratis",
-      "activePill": "Aktywne natywnie · 0 kredytów",
-      "tileAria": "{{name}}, wbudowane i darmowe",
-      "detailCan": "Co działa natywnie",
-      "detail": "Już działa natywnie w DougBot z 0 kredytami i bez klucza API. Czysty odczyt w Markdown (`web_fetch`), mapowanie adresów URL (`web_map`), indeksowanie wielostronicowej dokumentacji (`web_crawl`), renderowanie JavaScript oraz lokalne przetwarzanie plików PDF i Office.",
-      "tip": "Wklej dowolny link na czacie lub poproś Douga o przeczytanie, zmapowanie albo przeszukanie witryny. Bez instalacji."
-    }
+    "needsApp": "Ten serwer nie ma jeszcze aplikacji {{name}}: osoba, która nim zarządza, rejestruje ją w {{name}} i ustawia zmienne (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -16923,6 +16896,8 @@
       "commit_co_author": "Włącz lub wyłącz wpis agentów w commitach",
       "web_search": "Wyszukaj w sieci",
       "web_fetch": "Przeczytaj stronę internetową",
+      "web_map": "Mapuj witrynę · Firecrawl Local",
+      "web_crawl": "Przeszukaj witrynę · Firecrawl Local",
       "image_search": "Szukaj obrazów",
       "place_search": "Szukaj miejsc",
       "create_routine": "Utwórz rutynę",
@@ -17006,9 +16981,7 @@
       "list_videos": "Lista filmów",
       "get_creator_info": "Pokaż opcje publikacji",
       "get_post_status": "Pokaż stan przesyłania",
-      "upload_draft": "Wyślij do wersji roboczych",
-      "web_map": "Mapuj witrynę · Firecrawl Local",
-      "web_crawl": "Przeszukaj witrynę · Firecrawl Local"
+      "upload_draft": "Wyślij do wersji roboczych"
     }
   },
   "toolReview": {

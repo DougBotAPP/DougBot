@@ -2091,21 +2091,12 @@
     "fullGuide": "Langkah demi langkah lengkap",
     "copied": "Disalin. Tempel di terminal.",
     "mac": {
-      "why": "<b>Aplikasinya masih beta.</b> Jadi pada kali pertama, Mac-mu meminta konfirmasi:",
+      "why": "<b>Ditandatangani dan diperiksa oleh Apple.</b> Pertama kali, Mac-mu mengajukan pertanyaan biasa untuk unduhan:",
       "drag": "Seret DougBot ke Aplikasi.",
       "dragLong": "Buka file yang diunduh lalu seret DougBot ke Aplikasi.",
-      "blocked": "Buka aplikasinya lalu klik Selesai.",
-      "blockedSub": "Jangan klik Pindahkan ke Tong Sampah.",
-      "settings": "Di Pengaturan › Privasi & Keamanan, klik Tetap Buka.",
-      "settingsLong": "Segera setelahnya, buka Pengaturan Sistem › Privasi & Keamanan, gulir ke Keamanan lalu klik Tetap Buka.",
-      "settingsSub": "Tombolnya hanya muncul di sana setelah kamu mencoba membuka aplikasinya (langkah 2), dan hilang setelah sekitar satu jam. Tidak ada? Buka aplikasinya lagi lalu kembali ke sini.",
-      "settingsShort": "Hanya muncul tepat setelah langkah 2.",
-      "openSettings": "Buka Privasi & Keamanan",
-      "confirm": "Konfirmasi dengan Touch ID atau kata sandimu.",
-      "confirmLong": "Klik Tetap Buka lagi lalu konfirmasi dengan Touch ID atau kata sandi Mac-mu.",
-      "done": "Beres: mulai sekarang aplikasinya langsung terbuka.",
-      "stuckTitle": "Tombolnya tetap tidak ada, atau Mac-mu bilang aplikasinya rusak?",
-      "stuckText": "Tempel ini di Terminal lalu buka aplikasinya lagi:"
+      "confirm": "Buka DougBot lalu klik Buka.",
+      "confirmLong": "Buka DougBot dari Aplikasi. Saat Mac-mu memberi tahu bahwa ini diunduh dari internet, klik Buka.",
+      "done": "Beres: mulai sekarang aplikasinya langsung terbuka."
     },
     "windows": {
       "why": "<b>Aplikasinya masih beta.</b> Jadi pada kali pertama, Windows meminta konfirmasi:",
@@ -2141,9 +2132,9 @@
       "installOn": "Pasang di {{system}}",
       "system": "Sistem",
       "whyTitle": "Kenapa komputerku meminta konfirmasi?",
-      "whyText": "DougBot masih beta: versi Mac belum dinotarisasi oleh Apple, dan penginstal Windows belum membawa sertifikat Microsoft. Tanpa keduanya, komputermu bertanya sekali sebelum membuka aplikasi yang diunduh dari internet. Setelah itu, aplikasinya langsung terbuka dan memperbarui dirinya sendiri. Sebelum beta berakhir, langkah ini akan hilang.",
+      "whyText": "Aplikasi Mac ditandatangani dan dinotarisasi oleh Apple: Mac-mu hanya meminta konfirmasi untuk membuka unduhan. DougBot masih beta dan penginstal Windows belum punya sertifikat Microsoft, jadi Windows meminta konfirmasi sekali. Setelah itu aplikasi langsung terbuka dan memperbarui dirinya sendiri.",
       "openSource": "Sumber terbuka",
-      "onlyHere": "Hanya diterbitkan di sini dan di rilis proyek",
+      "onlyHere": "Hanya diterbitkan di sini",
       "signedUpdates": "Pembaruan bertanda tangan"
     },
     "scene": {
@@ -2153,28 +2144,10 @@
       "view": "Lihat",
       "window": "Jendela",
       "applications": "Aplikasi",
-      "notOpened": "“{{app}}” Tidak Dibuka",
-      "notOpenedText": "Apple tidak dapat memverifikasi bahwa “{{app}}” bebas dari malware yang dapat membahayakan Mac atau privasimu.",
-      "done": "Selesai",
-      "moveToTrash": "Pindahkan ke Tong Sampah",
-      "search": "Cari",
-      "account": "Akun Apple",
-      "general": "Umum",
-      "appearance": "Tampilan",
-      "accessibility": "Aksesibilitas",
-      "privacy": "Privasi & Keamanan",
-      "desktopDock": "Desktop & Dock",
-      "displays": "Layar",
-      "security": "Keamanan",
-      "allowFrom": "Izinkan aplikasi dari",
-      "allowValue": "App Store & Pengembang Dikenal",
-      "blocked": "“{{app}}” diblokir untuk melindungi Mac-mu.",
-      "openAnyway": "Tetap Buka",
       "confirmTitle": "Buka “{{app}}”?",
-      "confirmText": "Buka hanya jika kamu memercayai asalnya.",
-      "touchIdTitle": "Pengaturan Sistem",
-      "touchIdText": "Gunakan Touch ID atau masukkan kata sandimu untuk mengizinkan ini.",
-      "password": "Kata Sandi",
+      "confirmText": "Diunduh dari internet. Apple memeriksanya dari perangkat lunak berbahaya dan tidak menemukannya.",
+      "open": "Buka",
+      "cancel": "Batalkan",
       "downloads": "Unduhan",
       "rare": "File ini jarang diunduh. Pastikan kamu memercayainya sebelum membukanya.",
       "delete": "Hapus",
@@ -13986,6 +13959,16 @@
     "more": "Layanan lainnya",
     "tileConnected": "{{name}}, terhubung",
     "tileSoon": "{{name}}, segera",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Baca halaman dalam Markdown, petakan URL, dan rayapi situs secara bawaan tanpa kredit.",
+      "chip": "Bawaan · Gratis",
+      "activePill": "Aktif bawaan · 0 kredit",
+      "tileAria": "{{name}}, bawaan dan gratis",
+      "detailCan": "Yang sudah aktif bawaan",
+      "detail": "Sudah aktif secara bawaan di DougBot dengan 0 kredit dan tanpa kunci API. Pembacaan Markdown bersih (`web_fetch`), pemetaan URL situs (`web_map`), perayapan dokumentasi banyak halaman (`web_crawl`), rendering JavaScript, dan pembacaan lokal PDF serta Office.",
+      "tip": "Cukup tempel tautan di obrolan atau minta Doug membaca, memetakan, atau merayapi situs. Tidak perlu instalasi."
+    },
     "otherTitle": "Layanan lain",
     "otherDetail": "Layanan apa pun yang menyediakan koneksi untuk agen, lewat alamatnya (diawali https://).",
     "otherSteps": {
@@ -14370,6 +14353,11 @@
         "2": "Menjalankan query ke data untuk menjawab",
         "3": "Tidak pernah mengubah apa pun"
       },
+      "firecrawl_local": {
+        "1": "Membaca halaman web mana pun dalam Markdown bersih, termasuk halaman JavaScript, PDF, dan file Office",
+        "2": "Memetakan semua URL situs untuk menemukan bagian yang penting",
+        "3": "Merayapi dokumentasi dan situs banyak halaman secara otomatis"
+      },
       "telegram": {
         "1": "Baca apa yang orang tulis ke bot",
         "2": "Kirim pesan dan file sebagai bot",
@@ -14395,11 +14383,6 @@
         "2": "Cari, baca, ekspor, unggah, dan edit file Google Drive",
         "3": "Baca, buat draf, atur, dan balas Gmail saat disertakan dan diaktifkan per agen",
         "ask": "Mengundang pihak luar, menghapus acara, berbagi Drive, dan mengirim email meminta persetujuan"
-      },
-      "firecrawl_local": {
-        "1": "Membaca halaman web mana pun dalam Markdown bersih, termasuk halaman JavaScript, PDF, dan file Office",
-        "2": "Memetakan semua URL situs untuk menemukan bagian yang penting",
-        "3": "Merayapi dokumentasi dan situs banyak halaman secara otomatis"
       }
     },
     "connectedList": "Terhubung",
@@ -14573,17 +14556,7 @@
       "threads": "Postingan dan balasan di akun Threads Anda.",
       "tiktok": "Profil dan video TikTok Anda, serta video yang dikirim ke draf Anda."
     },
-    "needsApp": "Server ini belum punya aplikasi {{name}}: pengelolanya mendaftarkan satu di {{name}} dan mengatur variabelnya (docs/social-apps-checklist.md).",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "Baca halaman dalam Markdown, petakan URL, dan rayapi situs secara bawaan tanpa kredit.",
-      "chip": "Bawaan · Gratis",
-      "activePill": "Aktif bawaan · 0 kredit",
-      "tileAria": "{{name}}, bawaan dan gratis",
-      "detailCan": "Yang sudah aktif bawaan",
-      "detail": "Sudah aktif secara bawaan di DougBot dengan 0 kredit dan tanpa kunci API. Pembacaan Markdown bersih (`web_fetch`), pemetaan URL situs (`web_map`), perayapan dokumentasi banyak halaman (`web_crawl`), rendering JavaScript, dan pembacaan lokal PDF serta Office.",
-      "tip": "Cukup tempel tautan di obrolan atau minta Doug membaca, memetakan, atau merayapi situs. Tidak perlu instalasi."
-    }
+    "needsApp": "Server ini belum punya aplikasi {{name}}: pengelolanya mendaftarkan satu di {{name}} dan mengatur variabelnya (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -15405,6 +15378,8 @@
       "commit_co_author": "Aktifkan atau nonaktifkan baris agen di commit",
       "web_search": "Cari di web",
       "web_fetch": "Baca halaman web",
+      "web_map": "Petakan situs · Firecrawl Local",
+      "web_crawl": "Rayapi situs · Firecrawl Local",
       "image_search": "Cari gambar",
       "place_search": "Cari tempat",
       "create_routine": "Buat rutinitas",
@@ -15488,9 +15463,7 @@
       "list_videos": "Daftar video",
       "get_creator_info": "Lihat opsi posting",
       "get_post_status": "Lihat status unggahan",
-      "upload_draft": "Kirim ke draf",
-      "web_map": "Petakan situs · Firecrawl Local",
-      "web_crawl": "Rayapi situs · Firecrawl Local"
+      "upload_draft": "Kirim ke draf"
     }
   },
   "toolReview": {
