@@ -429,8 +429,9 @@ export interface Instance {
   /** No account yet, and the first one only through the owner link the setup printed (absent: false). */
   ownerClaim?: boolean;
   /**
-   * One of agentes.chat's own servers: `/terms` and `/privacy` are agentes.chat Cloud's documents there. Any other
-   * server serves DougBot's own, or sends them to its own `TERMS_URL` and `PRIVACY_URL` (absent: an older server).
+   * One of DougBot's own servers (dougbot.app): `/terms` and `/privacy` are DougBot's own documents there by default,
+   * in English, with `/termos` and `/privacidade` in Portuguese. Any other server serves them when it names its
+   * company, or sends them to its own `TERMS_URL` and `PRIVACY_URL` (absent: an older server).
    */
   cloud?: boolean;
   /**

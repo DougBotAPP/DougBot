@@ -224,6 +224,9 @@ const ELSEWHERE = new Set([
   "mac_run_shortcut",
   "mac_applescript",
   "mac_clipboard",
+  // Publishing a bot or skill to the Marketplace: only a direct person's request in chat (docs/adr/doug-0114).
+  "publish_bot_to_marketplace",
+  "publish_skill_to_marketplace",
 ]);
 
 /** Long work's tools (ADR 0121), on the run's own work: `self`. */

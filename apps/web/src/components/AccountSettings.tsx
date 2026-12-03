@@ -12,6 +12,7 @@ import {
 import { formatTimeLeft } from "@dougbot/client/lib/actions";
 import { authErrorText, emailChangeRefusal, errorCode, errorText, REAUTH_SIGN_IN } from "@dougbot/client/lib/errors";
 import { CODE_LENGTH, typedCode } from "@dougbot/client/lib/join-requests";
+import { legalLinkFor } from "@dougbot/client/lib/legal-links";
 import { browserTimezone, isTimeZone, timezoneName, zoneDisplayName } from "@dougbot/client/lib/routines";
 import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isEmail } from "@dougbot/client/lib/text";
@@ -408,11 +409,11 @@ function BlockedPeopleCard() {
  * server that sets neither link (an old one) shows no card.
  */
 function LegalLinksCard() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const config = useAuthConfig().data;
-  const terms = config?.termsUrl;
-  const privacy = config?.privacyUrl;
-  if (!terms || !privacy) return null;
+  if (!config?.termsUrl || !config.privacyUrl) return null;
+  const terms = legalLinkFor(config.termsUrl, "terms", i18n.language, window.location.origin);
+  const privacy = legalLinkFor(config.privacyUrl, "privacy", i18n.language, window.location.origin);
   return (
     <Card aria-labelledby="account-legal">
       <CardHeader id="account-legal" icon="document" title={t("settings.account.legal")} />
