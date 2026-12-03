@@ -14,7 +14,7 @@ import { Framed, PairOffer, Prepare } from "./windows/Pair";
 import { Popover } from "./windows/Popover";
 import { Prefs } from "./windows/Prefs";
 
-/** One bundle, four windows: the Tauri window's label picks the screen. */
+/** One bundle, four windows: the window's label picks the screen. */
 export function WindowView({ name }: { name: WindowName }) {
   useEffect(() => {
     document.body.dataset.window = name;

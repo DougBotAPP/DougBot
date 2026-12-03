@@ -1,7 +1,19 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { bareJid, DEFAULT_VOICE_OUT, VOICE_OUT_MAX_CHARS, type WhatsAppMessage } from "@dougbot/adapters";
 import { and, desc, eq, schema } from "@dougbot/db";
-import { accountToken, type WhatsAppAccountRow, type WhatsAppDeps, whatsappGateway } from "./accounts";
+import {
+  accountToken,
+  gatewayForAccount,
+  inSendTurn,
+  type WhatsAppAccountRow,
+  type WhatsAppDeps,
+  whatsappFiles,
+  whatsappMedia,
+} from "./accounts";
 import { storeWhatsAppMessage } from "./inbound";
+import { completeAudioRaw, probeAudioFacts } from "./media";
 
 /**
  * The number's agent speaking (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-15): a voice note in its voice,
@@ -64,7 +76,7 @@ export function sayable(text: string) {
 
 /**
  * Sends `text` as a voice note in the number's voice, stored as the agent's message with the words as its body (the
- * app shows them under the recording, the agent reads them as "[audio] …"). Throws when the voice or the gateway
+ * app shows them under the recording, the agent reads them as "[audio] …"), or as a person's (`userId`). Throws when the voice or the gateway
  * fails: the caller writes instead.
  */
 export async function sendVoiceNote(
@@ -72,22 +84,53 @@ export async function sendVoiceNote(
   account: WhatsAppAccountRow,
   chat: Pick<typeof schema.whatsappChats.$inferSelect, "id" | "jid" | "personAt"> &
     Partial<Pick<typeof schema.whatsappChats.$inferSelect, "group" | "name">>,
-  agentId: string,
+  by: string | { userId: string },
   text: string,
+  voice: string | null = account.agentVoice,
 ) {
   const voiceOut = deps.voiceOut;
   if (!voiceOut) throw new Error("no voice on this server");
   const words = sayable(text);
-  const audio = await voiceOut.speak({ voice: account.agentVoice ?? DEFAULT_VOICE_OUT, text: words });
-  const gateway = whatsappGateway(deps);
+  const audio = await voiceOut.speak({ voice: voice ?? DEFAULT_VOICE_OUT, text: words });
+  let sendBytes = audio.bytes;
+  let sendMime = audio.mimeType;
+  let sendName = "audio.mp3";
+  let isOgg = false;
+  let seconds: number | null = null;
+  let waveform: number[] | null = null;
+  const tools = account.provider === "meta" ? whatsappMedia(deps) : null;
+  if (tools) {
+    const dir = await mkdtemp(join(tmpdir(), "wa-tts-"));
+    try {
+      const src = join(dir, "in.mp3");
+      const out = join(dir, "out.ogg");
+      await writeFile(src, audio.bytes);
+      if (await tools.oggVoice(src, out)) {
+        sendBytes = new Uint8Array(await Bun.file(out).arrayBuffer());
+        sendMime = "audio/ogg";
+        sendName = "audio.ogg";
+        isOgg = true;
+      }
+      ({ seconds, waveform } = await probeAudioFacts(tools, isOgg ? out : src));
+    } finally {
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+  const gateway = gatewayForAccount(deps, account);
   const token = await accountToken(deps, account);
-  const sent = await gateway.sendFile(token, {
-    to: chat.jid,
-    kind: "audio",
-    bytes: audio.bytes,
-    mimeType: audio.mimeType,
-    fileName: "audio.mp3",
-  });
+  const sent = await inSendTurn(account, chat.jid, () =>
+    gateway.sendFile(token, {
+      to: chat.jid,
+      kind: "audio",
+      bytes: sendBytes,
+      mimeType: sendMime,
+      fileName: sendName,
+      voice: true,
+    }),
+  );
+  const audioOut = await completeAudioRaw(sent.message, null, null, { seconds, waveform });
+  const agentId = typeof by === "string" ? by : null;
+  const userId = typeof by === "string" ? null : by.userId;
   const message: WhatsAppMessage = {
     id: sent.id,
     chat: bareJid(chat.jid),
@@ -100,20 +143,34 @@ export async function sendVoiceNote(
     kind: "audio",
     text: words,
     replyTo: null,
-    media: { mimeType: "audio/ogg; codecs=opus", fileName: null, seconds: null },
-    raw: sent.message,
+    media: {
+      mimeType: account.provider !== "meta" || isOgg ? "audio/ogg; codecs=opus" : sendMime,
+      fileName: null,
+      seconds: audioOut.seconds,
+    },
+    raw: audioOut.raw,
   };
-  const stored = await storeWhatsAppMessage(deps.db, account, message, { agentId });
+  const stored = await storeWhatsAppMessage(deps.db, account, message, { agentId, userId });
+  let messageId = stored.messageId;
   if (!stored.fresh) {
     // The gateway's own event came first: it reads as a person on the phone, with no words and no agent.
-    await deps.db
+    const [updated] = await deps.db
       .update(schema.whatsappMessages)
-      .set({ sentByAgentId: agentId, body: words })
-      .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)));
-    await deps.db
-      .update(schema.whatsappChats)
-      .set({ personAt: chat.personAt })
-      .where(eq(schema.whatsappChats.id, chat.id));
+      .set({ sentByAgentId: agentId, sentByUserId: userId, body: words })
+      .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)))
+      .returning({ id: schema.whatsappMessages.id });
+    messageId ??= updated?.id ?? null;
+    if (agentId) {
+      await deps.db
+        .update(schema.whatsappChats)
+        .set({ personAt: chat.personAt })
+        .where(eq(schema.whatsappChats.id, chat.id));
+    }
+  }
+  if (messageId && account.provider === "meta") {
+    await whatsappFiles(deps)
+      .put(messageId, sendBytes)
+      .catch(() => undefined);
   }
   return sent;
 }

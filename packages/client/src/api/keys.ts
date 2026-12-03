@@ -192,6 +192,7 @@ export const keys = {
   artifactBlob: (orgId: string, id: string, version: number) =>
     ["org", orgId, "artifacts", "blob", id, version] as const,
   skills: (orgId: string) => ["org", orgId, "skills"] as const,
+  marketplace: (orgId: string) => ["org", orgId, "marketplace"] as const,
   skill: (orgId: string, id: string) => ["org", orgId, "skills", "one", id] as const,
   skillSettings: (orgId: string) => ["org", orgId, "skills", "settings"] as const,
   agentSkills: (orgId: string, agentId: string) => ["org", orgId, "skills", "agent", agentId] as const,
@@ -302,13 +303,25 @@ export const keys = {
   /** Everything of the WhatsApp numbers, the prefix `whatsapp.changed` refreshes. */
   whatsapp: (orgId: string) => ["org", orgId, "whatsapp"] as const,
   whatsappOverview: (orgId: string) => ["org", orgId, "whatsapp", "overview"] as const,
-  whatsappChats: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "chats"] as const,
+  whatsappChats: (orgId: string, accountId: string, options?: { q?: string; filter?: string }) => {
+    const q = options?.q?.trim() || "";
+    const filter = options?.filter && options.filter !== "all" ? options.filter : "all";
+    return q || filter !== "all"
+      ? (["org", orgId, "whatsapp", accountId, "chats", { q, filter }] as const)
+      : (["org", orgId, "whatsapp", accountId, "chats"] as const);
+  },
   whatsappStickers: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "stickers"] as const,
   whatsappVoices: (orgId: string) => ["org", orgId, "whatsapp", "voices"] as const,
   whatsappClients: (orgId: string) => ["org", orgId, "whatsapp", "clients"] as const,
   whatsappBrain: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "brain"] as const,
   whatsappMessages: (orgId: string, accountId: string, chatId: string) =>
     ["org", orgId, "whatsapp", accountId, "chats", chatId] as const,
+  whatsappChatDetails: (orgId: string, accountId: string, chatId: string) =>
+    ["org", orgId, "whatsapp", accountId, "chats", chatId, "details"] as const,
+  whatsappChatMedia: (orgId: string, accountId: string, chatId: string, tab: string) =>
+    ["org", orgId, "whatsapp", accountId, "chats", chatId, "media", tab] as const,
+  whatsappQuickReplies: (orgId: string, accountId?: string | null) =>
+    ["org", orgId, "whatsapp", "quick-replies", accountId ?? "all"] as const,
   /** Everything of the Vault (ADR 0144), the prefix `vault.changed` refreshes. */
   vault: (orgId: string) => ["org", orgId, "vault"] as const,
   /** The Vault as this person sees it: items (never a value), connections, sources. */

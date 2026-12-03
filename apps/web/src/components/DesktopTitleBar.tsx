@@ -15,7 +15,7 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
  * pill, then the workspace switcher; "Search or ask" with ⌘K centred on the window; nothing at the end, where a lone
  * round button would read as a fourth window button on Windows. Both start at the Mac's inset, so the pills sit at the
  * same place on every system. On a Mac the
- * window's three buttons float over its left end (main_window.rs places them); on Windows the window has no frame and
+ * window's three buttons float over its left end (main-window.ts places them); on Windows the window has no frame and
  * the bar draws the minimize, maximize and close buttons at its right end (`WindowButtons`). Anywhere that isn't a
  * button drags the window (`data-tauri-drag-region`), and a double click there maximizes it. In the workspace only;
  * elsewhere `DesktopDragStrip` (DesktopWindow.tsx) keeps the top draggable, with Windows' buttons.

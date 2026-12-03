@@ -21,6 +21,20 @@ export type BrainKind = "model" | "claude_code" | "codex" | "cursor" | "opencode
 /** A brain that runs on the agent's computer with a person's plan (ADR 0114 adds Cursor). */
 export type ComputerBrainKind = Exclude<BrainKind, "model">;
 
+/**
+ * Every brain, in the order the apps list them. Kept here, a module that imports nothing, because modules on both sides
+ * of an import cycle (`routine-brain.ts` and `brain-settings.ts`) read it while they load.
+ */
+export const BRAIN_KINDS: readonly BrainKind[] = [
+  "model",
+  "claude_code",
+  "codex",
+  "cursor",
+  "opencode",
+  "grok",
+  "antigravity",
+];
+
 /** What people call each computer brain's CLI, in messages. */
 export const BRAIN_NAMES: Readonly<Record<ComputerBrainKind, string>> = {
   claude_code: "Claude Code",

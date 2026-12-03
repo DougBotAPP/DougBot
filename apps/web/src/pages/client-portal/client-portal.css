@@ -246,6 +246,9 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
+.cp-chips::-webkit-scrollbar {
+  display: none;
+}
 .cp-group {
   display: flex;
   flex-direction: column;
@@ -774,6 +777,9 @@
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
+}
+.ig-strip::-webkit-scrollbar {
+  display: none;
 }
 .ig-slide {
   position: relative;

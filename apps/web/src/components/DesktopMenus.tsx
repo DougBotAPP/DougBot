@@ -69,7 +69,7 @@ export function ContextMenuHost() {
               id: "open",
               label: t("contextMenu.openInBrowser"),
               icon: "external",
-              // A new window: the app sends it to the browser (main_window.rs).
+              // A new window: the app sends it to the browser (main-window.ts).
               run: () => window.open(url.href, "_blank", "noopener"),
             },
         {
@@ -151,7 +151,7 @@ const OWN_KEYS: Record<string, string> = { k: "search", "[": "back", "]": "forwa
 const ECHO_MS = 400;
 
 /**
- * The Mac's menu bar choices that are the site's (menus.rs `SITE_ACTIONS`): the app calls
+ * The Mac's menu bar choices that are the site's (menus.ts `SITE_ACTIONS`): the app calls
  * `window.__agentesMenu(action)`. Mounted in the workspace, where they make sense.
  */
 export function MenuBarActions({ orgId }: { orgId: string }) {

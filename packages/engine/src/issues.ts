@@ -8,6 +8,7 @@ import {
   eq,
   inArray,
   isNull,
+  lte,
   ne,
   or,
   rowsOf,
@@ -72,7 +73,7 @@ import {
   taskConversationSummaries,
   taskOfThread,
 } from "./task-conversation";
-import { queueJoin, queueOrder, requeueTask } from "./task-queue";
+import { queueJoin, requeueTask } from "./task-queue";
 import { promptAnswer, promptPoll, toolDetail } from "./tool-detail";
 import { syncWikiLinks, withWikiLinks } from "./wiki-links";
 import { type WorkRow, type WorkView, workViews } from "./works";
@@ -2285,29 +2286,41 @@ export async function openTasksBrief(
       from ${channelMembers} dm_m join ${channels} dm on dm.id = dm_m.channel_id and dm.kind = 'dm'
       where dm_m.channel_id = ${channelId}::uuid and dm_m.user_id = any(${issues.audienceUserIds}))`,
   );
-  const readByStatuses = (statuses: readonly IssueStatus[]) =>
-    db
-      .select({
-        id: issues.id,
-        number: issues.number,
-        title: issues.title,
-        status: issues.status,
-        criteria: issues.criteria,
-        project: issueProjects.name,
-        conversationChannelId: issues.conversationChannelId,
-      })
-      .from(issues)
-      // Its own row of each task: the agent's place in that task's queue (ADR doug-0022).
-      .innerJoin(
-        schema.issueAssignees,
-        and(queueJoin, eq(schema.issueAssignees.assigneeType, "agent"), eq(schema.issueAssignees.assigneeId, agentId)),
-      )
-      .leftJoin(issueProjects, eq(issueProjects.id, issues.projectId))
-      .where(and(eq(issues.orgId, orgId), inArray(issues.status, [...statuses]), visibilityWhere))
-      // Its queue's order (ADR doug-0022): the team's priority, which an administrator may have moved.
-      .orderBy(...queueOrder())
-      .limit(OPEN_TASKS_SHOWN);
-  const [rows, reviewing] = await Promise.all([readByStatuses(CREATION_ISSUE_STATUSES), readByStatuses(["in_review"])]);
+  // One statement for both lists: the first OPEN_TASKS_SHOWN of each (the to-do ones and the ones in review), each in
+  // its queue's order (ADR doug-0022: the team's priority, which an administrator may have moved).
+  const inReview = sql`${issues.status} = 'in_review'`;
+  const ranked = db
+    .select({
+      id: issues.id,
+      number: issues.number,
+      title: issues.title,
+      status: issues.status,
+      criteria: issues.criteria,
+      project: issueProjects.name,
+      conversationChannelId: issues.conversationChannelId,
+      place: schema.issueAssignees.queuePosition,
+      rank: sql<number>`row_number() over (partition by ${inReview} order by ${schema.issueAssignees.queuePosition} asc nulls last, ${issues.number} asc)`.as(
+        "rank",
+      ),
+    })
+    .from(issues)
+    // Its own row of each task: the agent's place in that task's queue (ADR doug-0022).
+    .innerJoin(
+      schema.issueAssignees,
+      and(queueJoin, eq(schema.issueAssignees.assigneeType, "agent"), eq(schema.issueAssignees.assigneeId, agentId)),
+    )
+    .leftJoin(issueProjects, eq(issueProjects.id, issues.projectId))
+    .where(
+      and(eq(issues.orgId, orgId), inArray(issues.status, [...CREATION_ISSUE_STATUSES, "in_review"]), visibilityWhere),
+    )
+    .as("open_tasks");
+  const both = await db
+    .select()
+    .from(ranked)
+    .where(lte(ranked.rank, OPEN_TASKS_SHOWN))
+    .orderBy(sql`${ranked.place} asc nulls last`, asc(ranked.number));
+  const rows = both.filter((r) => r.status !== "in_review");
+  const reviewing = both.filter((r) => r.status === "in_review");
   if (rows.length === 0 && reviewing.length === 0) return null;
   // Another session of the agent already on a task, in a conversation other than this one (an agent put on a portal
   // card works in the card's own conversation while its person writes to it in a channel).

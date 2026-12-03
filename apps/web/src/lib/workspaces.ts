@@ -7,7 +7,7 @@ import { CLOUD_SERVER, serverHost } from "@dougbot/client/lib/server";
  * count. Anywhere (ADR 0183): the workspaces of every account signed in on this browser, by account.
  */
 
-/** A workspace of another server, as the desktop app read it (`workspaces.rs`). */
+/** A workspace of another server, as the desktop app read it (`workspaces.ts`). */
 export interface DesktopWorkspace {
   id: string;
   name: string;

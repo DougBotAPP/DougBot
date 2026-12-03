@@ -1,5 +1,5 @@
 import { Popover as RPopover } from "radix-ui";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
 import { matchesWords } from "../search";
@@ -90,6 +90,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const viaKey = useRef(false);
   const all = useMemo(() => (Array.isArray(options) ? options : open ? options() : []), [options, open]);
   const groups = useMemo(
     () => groupsOf(query.trim() ? all.filter((o) => matches(o, query)) : all),
@@ -104,6 +105,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
   useEffect(() => {
     if (!open) return;
     setQuery("");
+    viaKey.current = true;
     setActive(
       Math.max(
         0,
@@ -112,23 +114,41 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
     );
   }, [open]);
   useEffect(() => {
-    if (open) document.getElementById(optionId(active))?.scrollIntoView?.({ block: "nearest" });
-  });
+    if (!open || !viaKey.current) return;
+    viaKey.current = false;
+    document.getElementById(`${listId}-${active}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [open, active, listId]);
 
   const pick = (o: O | undefined) => {
     if (!o || o.disabled) return;
     onValueChange(o.value);
     setOpen(false);
   };
+  const stepTo = (target: number, dir: 1 | -1) => {
+    const clamped = Math.max(0, Math.min(flat.length - 1, target));
+    for (let i = clamped; i >= 0 && i < flat.length; i += dir) {
+      if (!flat[i]?.disabled) return i;
+    }
+    for (let i = clamped; i >= 0 && i < flat.length; i -= dir) {
+      if (!flat[i]?.disabled) return i;
+    }
+    return active;
+  };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    const last = flat.length - 1;
-    if (e.key === "ArrowDown") setActive((a) => Math.min(last, a + 1));
-    else if (e.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
-    else if (e.key === "Home") setActive(0);
-    else if (e.key === "End") setActive(last);
-    else if (e.key === "PageDown") setActive((a) => Math.min(last, a + 10));
-    else if (e.key === "PageUp") setActive((a) => Math.max(0, a - 10));
-    else if (e.key === "Enter") pick(flat[active]);
+    if (flat.length === 0) return;
+    if (e.key === "ArrowDown") {
+      viaKey.current = true;
+      setActive((a) => stepTo(a + 1, 1));
+    } else if (e.key === "ArrowUp") {
+      viaKey.current = true;
+      setActive((a) => stepTo(a - 1, -1));
+    } else if (e.key === "PageDown") {
+      viaKey.current = true;
+      setActive((a) => stepTo(a + 10, 1));
+    } else if (e.key === "PageUp") {
+      viaKey.current = true;
+      setActive((a) => stepTo(a - 10, -1));
+    } else if (e.key === "Enter") pick(flat[active]);
     else return;
     e.preventDefault();
   };
@@ -145,6 +165,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
             role="combobox"
             aria-haspopup="listbox"
             aria-expanded={open}
+            aria-controls={open ? listId : undefined}
             aria-label={rest["aria-label"]}
             aria-describedby={wiring["aria-describedby"]}
             aria-invalid={wiring["aria-invalid"]}

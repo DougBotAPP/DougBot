@@ -31,7 +31,7 @@ import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { useEscClose } from "@/hooks/useEscClose";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
-import { groupHits, hitLink, SEARCH_PAGE, useHeaderSearch } from "@/hooks/useWorkspaceSearch";
+import { groupHits, hitLink, useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import "./search.css";
 
 /**
@@ -157,8 +157,8 @@ export function SearchResultsPanel({
   };
   const what = [...chips.map((c) => searchChipLabel(t, i18n.language, c)), ws.q.trim()].filter(Boolean).join(" · ");
   const count =
-    hits.length >= SEARCH_PAGE
-      ? t("searchPage.countMore", { count: SEARCH_PAGE })
+    hits.length >= ws.limit
+      ? t("searchPage.countMore", { count: ws.limit })
       : t("searchPage.panel.count", { count: hits.length });
   return (
     <section className="shell__main shell__main--chat thread-panel__chat" hidden={hidden}>

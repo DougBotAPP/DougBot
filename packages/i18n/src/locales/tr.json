@@ -798,7 +798,8 @@
       "deleteFailedTitle": "Bu bağlantı bilinmiyor veya zaten kullanılmış",
       "deleteFailedLead": "Onunla silinecek bir şey kalmadı ya da süresi doldu.",
       "failed": "Talep gönderilemedi. Tekrar dene.",
-      "privacy": "Gizlilik Politikası"
+      "privacy": "Gizlilik Politikası",
+      "terms": "Kullanım Koşulları"
     },
     "landing": {
       "docTitle": "DougBot · Sağ kolun ve yapay zeka ekibi",
@@ -1053,6 +1054,7 @@
         "confirmedLead": "Yerin ayrıldı. Davet e-postana gelecek."
       },
       "foot": {
+        "credits": "Açık kaynak kodu içerir:",
         "line": "Sağ kolun, bir yapay zeka ekibiyle."
       }
     },
@@ -5819,6 +5821,7 @@
       "title": "Kısayollar",
       "move": "Bildirimler arasında gezin",
       "done": "Tamamlandı olarak işaretle",
+      "unread": "Okundu veya okunmadı olarak işaretle",
       "reply": "Yanıtla",
       "open": "Aç"
     },
@@ -5999,6 +6002,10 @@
     "replyTip": "Yanıtla · R",
     "done": "Tamam",
     "doneTip": "Tamam · E",
+    "markRead": "Okundu olarak işaretle",
+    "markReadTip": "Okundu olarak işaretle · U",
+    "markUnread": "Okunmadı olarak işaretle",
+    "markUnreadTip": "Okunmadı olarak işaretle · U",
     "restore": "Geri taşı",
     "restoreTip": "Geri taşı · E",
     "snooze": "Daha sonra hatırlat",
@@ -14809,6 +14816,11 @@
         "2": "Google Drive dosyalarını ara, oku, dışa aktar, yükle ve düzenle",
         "3": "Dahil edilip ajan başına açıldığında Gmail'de oku, taslak oluştur, düzenle ve yanıtla",
         "ask": "Dış davetler, etkinlik silme, Drive paylaşımı ve e-posta gönderimi onay ister"
+      },
+      "firecrawl_local": {
+        "1": "JavaScript sayfaları, PDF’ler ve Office dosyaları dahil her web sayfasını temiz Markdown olarak okuma",
+        "2": "Önemli sayfaları bulmak için bir sitenin tüm URL’lerini haritalama",
+        "3": "Çok sayfalı dokümanları ve siteleri otomatik olarak tarama"
       }
     },
     "connectedList": "Bağlı",
@@ -14987,7 +14999,17 @@
       "threads": "Threads hesabınızdaki gönderiler ve yanıtlar.",
       "tiktok": "TikTok profiliniz ve videolarınız, taslaklarınıza gönderilen videolar."
     },
-    "needsApp": "Bu sunucunun henüz bir {{name}} uygulaması yok: sunucuyu yöneten kişi {{name}}'de bir uygulama kaydeder ve değişkenlerini ayarlar (docs/social-apps-checklist.md)."
+    "needsApp": "Bu sunucunun henüz bir {{name}} uygulaması yok: sunucuyu yöneten kişi {{name}}'de bir uygulama kaydeder ve değişkenlerini ayarlar (docs/social-apps-checklist.md).",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "Sayfaları Markdown olarak okur, URL’leri haritalar ve siteleri kredisiz yerel olarak tarar.",
+      "chip": "Yerleşik · Ücretsiz",
+      "activePill": "Yerleşik olarak aktif · 0 kredi",
+      "tileAria": "{{name}}, yerleşik ve ücretsiz",
+      "detailCan": "Yerleşik olarak neler dahil",
+      "detail": "DougBot içinde 0 kredi ve API anahtarı gerektirmeden yerleşik olarak aktiftir. Temiz Markdown okuma (`web_fetch`), site URL haritalama (`web_map`), çok sayfalı doküman tarama (`web_crawl`), JavaScript işleme ve yerel PDF ile Office ayrıştırma içerir.",
+      "tip": "Sohbete herhangi bir bağlantı yapıştırın veya Doug’dan bir siteyi okumasını, haritalamasını ya da taramasını isteyin. Kurulum gerekmez."
+    }
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -15892,7 +15914,9 @@
       "list_videos": "Videoları listele",
       "get_creator_info": "Paylaşım seçeneklerini gör",
       "get_post_status": "Yükleme durumunu gör",
-      "upload_draft": "Taslaklara gönder"
+      "upload_draft": "Taslaklara gönder",
+      "web_map": "Siteyi haritala · Firecrawl Local",
+      "web_crawl": "Siteyi tara · Firecrawl Local"
     }
   },
   "toolReview": {
@@ -18715,7 +18739,8 @@
       "version": "Sürüm",
       "license": "<license>GNU Affero General Public License v3</license> kapsamında özgür yazılım, garantisi yoktur.",
       "source": "Kaynak kodu",
-      "copyright": "Copyright © 2026 Codari Global, LLC ve katkıda bulunanlar"
+      "copyright": "Copyright © 2026 Codari Global, LLC ve katkıda bulunanlar",
+      "firecrawlLocal": "<repo>Firecrawl Local</repo> destekli yerleşik web çıkarma · AGPL-3.0"
     },
     "title": "Ayarlar",
     "account": {

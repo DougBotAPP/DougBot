@@ -279,7 +279,9 @@ export function ComposerFile({
   status,
   statusLabel,
   removeLabel,
+  retryLabel,
   onRemove,
+  onRetry,
 }: {
   name: string;
   icon?: IconName;
@@ -292,13 +294,28 @@ export function ComposerFile({
   statusLabel?: string;
   /** "Remover relatorio.pdf". */
   removeLabel: string;
+  /** "Tentar de novo". */
+  retryLabel?: string;
   onRemove: () => void;
+  onRetry?: () => void;
 }) {
   const remove = (
     <button type="button" className="ac-composer__file-remove" aria-label={removeLabel} onClick={onRemove}>
       <Icon name="close" size={14} />
     </button>
   );
+  const retry =
+    status === "failed" && onRetry ? (
+      <button
+        type="button"
+        className="ac-composer__file-retry"
+        aria-label={retryLabel ?? name}
+        title={retryLabel}
+        onClick={onRetry}
+      >
+        <Icon name="refresh" size={14} />
+      </button>
+    ) : null;
   const src = thumbnailSrc(preview);
   if (src) {
     return (
@@ -310,11 +327,22 @@ export function ComposerFile({
       >
         <img src={src} alt="" />
         <span className="ac-visually-hidden">{name}</span>
-        {status !== "done" && (
-          <span className="ac-composer__file-state" aria-hidden="true">
-            {status === "uploading" ? <Spinner size={16} /> : <Icon name="alert" size={16} />}
-          </span>
-        )}
+        {status !== "done" &&
+          (status === "failed" && onRetry ? (
+            <button
+              type="button"
+              className="ac-composer__file-state ac-composer__file-retry"
+              aria-label={retryLabel ?? name}
+              title={retryLabel}
+              onClick={onRetry}
+            >
+              <Icon name="refresh" size={16} />
+            </button>
+          ) : (
+            <span className="ac-composer__file-state" aria-hidden="true">
+              {status === "uploading" ? <Spinner size={16} /> : <Icon name="alert" size={16} />}
+            </span>
+          ))}
         {statusLabel && <span className="ac-visually-hidden">{statusLabel}</span>}
         {remove}
       </span>
@@ -335,6 +363,7 @@ export function ComposerFile({
         </span>
         {(statusLabel || detail) && <span className="ac-composer__file-detail">{statusLabel ?? detail}</span>}
       </span>
+      {retry}
       {remove}
     </span>
   );
@@ -599,6 +628,7 @@ export function Composer({
   // "#que" being typed (channels).
   const [channelToken, setChannelToken] = useState<{ start: number; query: string } | null>(null);
   const [dismissed, setDismissed] = useState<number | null>(null);
+  const pickedSlash = useRef<string | null>(null);
   const [active, setActive] = useState(0);
   const [dragging, setDragging] = useState(false);
   const caretAfter = useRef<number | null>(null);
@@ -613,6 +643,10 @@ export function Composer({
       setToken(null);
       setLinkToken(null);
       setChannelToken(null);
+      if (pickedSlash.current !== null) {
+        pickedSlash.current = null;
+        setDismissed((d) => (d === -1 ? null : d));
+      }
     }
     const el = ref.current;
     if (!el) return;
@@ -719,6 +753,10 @@ export function Composer({
     if (isSlash) {
       const command = commands?.list.find((c) => c.key === item.key);
       caretAfter.current = item.insert.length;
+      if (!command?.onPick) {
+        pickedSlash.current = item.insert;
+        setDismissed(-1);
+      }
       onChange(item.insert);
       command?.onPick?.();
       return;
@@ -874,8 +912,9 @@ export function Composer({
       }
       return true;
     }
-    // Delete's own Enter deletes: from it, the take's Enter would send what the person meant to throw away.
-    if (target?.closest(".ac-composer__voice-trash") && e.key !== "Escape") return true;
+    // Voice take controls handle their own Enter/Space; otherwise Enter would send the unfinished take.
+    if (target?.closest(".ac-composer__voice-trash, .ac-composer__mic, .ac-composer__listen") && e.key !== "Escape")
+      return true;
     if (target === ref.current) {
       // The box's own Esc asks first; its Enter sends everything; its Space types.
       if (typed) return true;
@@ -1005,7 +1044,13 @@ export function Composer({
       value={value}
       disabled={disabled}
       onChange={(e) => {
-        if (dismissed === -1 && !e.target.value.startsWith("/")) setDismissed(null);
+        if (
+          dismissed === -1 &&
+          (!e.target.value.startsWith("/") || (pickedSlash.current !== null && e.target.value !== pickedSlash.current))
+        ) {
+          pickedSlash.current = null;
+          setDismissed(null);
+        }
         // Doug: "->" typed becomes "→" (outside code), the caret right after it.
         const arrow = typedArrow(value, e.target.value, e.target.selectionStart ?? 0);
         if (arrow) {
@@ -1356,10 +1401,7 @@ export function Composer({
                         aria-selected={i === current}
                         data-active={i === current || undefined}
                         className="ac-menu__item ac-suggest__item"
-                        onPointerDown={(e) => {
-                          e.preventDefault();
-                          pick(item);
-                        }}
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => pick(item)}
                         onKeyDown={() => {}}
                       >

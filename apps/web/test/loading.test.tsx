@@ -202,3 +202,42 @@ describe("a thread opening in the panel", () => {
     expect(screen().getByRole("combobox", { name: "Responder na thread" })).toBeTruthy();
   });
 });
+
+describe("the refresh bar (refreshShows)", () => {
+  const fetching = async (options: { refetchInterval?: number | (() => number | false); quiet?: boolean }) => {
+    const { QueryClient, QueryObserver } = await import("@tanstack/react-query");
+    const { refreshShows } = await import("@/components/Loading");
+    const qc = new QueryClient();
+    const key = ["k"];
+    qc.setQueryData(key, 1);
+    const never = new Promise<number>(() => {});
+    const observer = new QueryObserver(qc, {
+      queryKey: key,
+      queryFn: () => never,
+      staleTime: Number.POSITIVE_INFINITY,
+      refetchInterval: options.refetchInterval,
+      meta: options.quiet ? { quiet: true } : undefined,
+    });
+    const stop = observer.subscribe(() => {});
+    void observer.refetch();
+    const query = qc.getQueryCache().find({ queryKey: key });
+    const shows = query ? refreshShows(query) : null;
+    stop();
+    qc.clear();
+    return shows;
+  };
+
+  test("a read the person waits on lights it", async () => {
+    expect(await fetching({})).toBe(true);
+  });
+
+  test("a polled query, read on its own or again on an event, never does", async () => {
+    expect(await fetching({ refetchInterval: 30_000 })).toBe(false);
+    expect(await fetching({ refetchInterval: () => 1500 })).toBe(false);
+    expect(await fetching({ quiet: true })).toBe(false);
+  });
+
+  test("a poll that is off now counts as no poll", async () => {
+    expect(await fetching({ refetchInterval: () => false })).toBe(true);
+  });
+});

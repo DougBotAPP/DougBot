@@ -706,7 +706,7 @@ function AddAccountFlow({
   const start = () => {
     const popup = openWaitingPopup(kind);
     setOpened(true);
-    // The desktop app has no popup: its page goes to the browser (main_window.rs).
+    // The desktop app has no popup: its page goes to the browser (main-window.ts).
     void begin(popup).then((l) => {
       if (l && inDesktopApp()) openPopup(l.url);
     });

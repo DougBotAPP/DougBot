@@ -14,7 +14,7 @@ import {
   typingOperator,
 } from "@dougbot/client/lib/search-filters";
 import { cx, Icon, type IconName, Token } from "@dougbot/ui";
-import { type KeyboardEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import "./search.css";
@@ -127,6 +127,7 @@ export function SearchBox({
   const [open, setOpen] = useState(false);
   // -1: nothing highlighted yet (an operator being typed still highlights its first option).
   const [active, setActive] = useState(-1);
+  const viaKey = useRef(false);
 
   const addChip = (chip: SearchChip, rest: string) => {
     onChipsChange(dedupe([...chips, chip]));
@@ -277,6 +278,13 @@ export function SearchBox({
   const shown = open && (options.length > 0 || typing !== null);
   const current = Math.min(typing ? Math.max(active, 0) : active, options.length - 1);
 
+  useEffect(() => {
+    if (!viaKey.current) return;
+    viaKey.current = false;
+    if (!shown || current < 0) return;
+    document.getElementById(`${listId}-${current}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [shown, current, listId]);
+
   const commit = (value: string) => {
     // Complete operators become chips once a space follows them.
     if (!/\s$/.test(value)) return onTextChange(value);
@@ -289,9 +297,11 @@ export function SearchBox({
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" && shown && options.length) {
       e.preventDefault();
+      viaKey.current = true;
       setActive((current + 1) % options.length);
     } else if (e.key === "ArrowUp" && shown && options.length) {
       e.preventDefault();
+      viaKey.current = true;
       setActive(current < 0 ? options.length - 1 : (current - 1 + options.length) % options.length);
     } else if (e.key === "Enter") {
       e.preventDefault();

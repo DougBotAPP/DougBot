@@ -282,7 +282,16 @@ function WaitlistForm({ onDone }: { onDone: () => void }) {
         <p className="companies__privacy">
           <Trans
             i18nKey="companies.landing.join.privacy"
-            components={{ link: <Link className="ac-link" to="/privacidade" target="_blank" rel="noreferrer" /> }}
+            components={{
+              link: (
+                <Link
+                  className="ac-link"
+                  to={i18n.language?.toLowerCase().startsWith("pt") ? "/privacidade" : "/privacy"}
+                  target="_blank"
+                  rel="noreferrer"
+                />
+              ),
+            }}
             {...TYPED_VALUES}
           />
         </p>

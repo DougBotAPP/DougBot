@@ -1955,6 +1955,9 @@
   "companies.page.privacy": {
     "value": "Privacy Policy"
   },
+  "companies.page.terms": {
+    "value": "Terms of Use"
+  },
   "companies.landing.docTitle": {
     "value": "DougBot · Your right hand, with an AI team"
   },
@@ -2425,6 +2428,9 @@
   },
   "companies.landing.join.confirmedLead": {
     "value": "Your spot is saved. The invitation arrives in your email."
+  },
+  "companies.landing.foot.credits": {
+    "value": "Includes open source code from:"
   },
   "companies.landing.foot.line": {
     "value": "Your right hand, with an AI team."

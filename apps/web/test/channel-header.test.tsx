@@ -41,7 +41,8 @@ describe("the channel header, as Discord's", () => {
       (b) => !b.classList.contains("channel__search-icon"),
     );
     expect(icons).toHaveLength(0);
-    expect(within(header).getByRole("button", { name: "Nova sessão" })).toBeTruthy();
+    // A group is everyone's: no pencil for a new session there, only a person's conversation with an agent has it.
+    expect(within(header).queryByRole("button", { name: "Nova sessão" })).toBeNull();
     const menu = await more(header);
     expect(
       within(menu)

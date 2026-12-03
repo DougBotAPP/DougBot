@@ -509,7 +509,7 @@ describe("the workspace's standing in words (ADR 0056 §8)", () => {
     expect(errorText(t, new ApiError(403, "agent.paused", "This agent is paused for now."))).toBe(
       "standing.agentPaused",
     );
-    // On agentes.chat Cloud, the hold's kind and how to contest it; a run's values say "true".
+    // On DougBot Cloud, the hold's kind and how to contest it; a run's values say "true".
     const email = '{"email":"legal@dougbot.app"}';
     expect(restrictionLine(t, "run.agent_paused", { kind: "network", cloud: "true" })).toBe(
       `standing.cloud.agentNetwork ${email}`,

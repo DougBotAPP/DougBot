@@ -115,7 +115,7 @@ export function Field({ label, id, example, error, labelAside, hint, group, clas
           </span>
         )}
         {showError && (
-          <span id={helpId} className="ac-field__error">
+          <span id={helpId} className="ac-field__error" role="alert">
             {error}
           </span>
         )}

@@ -1,0 +1,88 @@
+name: Windows runner
+
+# The runner and its installer on a real Windows (windows-latest), which the Linux CI cannot reach:
+#   - the runner's own tests (apps/server/test/runner), one file at a time, then the ones that read paths again with a
+#     temp folder named like a person with accents in the name (C:\Users\Public\José Müller);
+#   - the PowerShell installer's real text run as `irm | iex` runs it, in Windows PowerShell 5.1 and in PowerShell 7,
+#     in a home with that name (apps/server/scripts/windows-e2e/installer-utf8.ts): the launcher, the start script
+#     and the Startup folder's .cmd must write and read it back letter for letter.
+# On demand (Actions → Windows runner → Run workflow) and on a push to a branch named qa/windows-*. It writes nothing
+# and reads no secret. The older QA run (workflow windows-qa in zimcontent/dougbot, branch qa/windows-ci) also compiled
+# the runner for win32-x64, ran `cargo check` on the desktop app and the console-window e2e
+# (apps/server/scripts/windows-e2e/console-e2e.ts <compiled runner.exe>): add those steps here to repeat them.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["qa/windows-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Runner tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+        shell: bash
+      - name: Runner tests, one file at a time
+        shell: bash
+        working-directory: apps/server
+        run: |
+          set +e +o pipefail
+          mkdir -p ../../qa-out/tests
+          : > ../../qa-out/summary.tsv
+          bad=0
+          for f in test/runner/*.test.ts; do
+            n=$(basename "$f")
+            start=$(date +%s)
+            timeout 420 bun test "$f" > "../../qa-out/tests/$n.log" 2>&1
+            code=$?
+            pass=$(grep -oE '^ *[0-9]+ pass' "../../qa-out/tests/$n.log" | tail -1 | tr -dc 0-9)
+            fail=$(grep -oE '^ *[0-9]+ fail' "../../qa-out/tests/$n.log" | tail -1 | tr -dc 0-9)
+            [ "$code" -ne 0 ] && bad=$((bad + 1))
+            printf '%s\t%s\t%s\t%s\t%ss\n' "$n" "$code" "${pass:-0}" "${fail:-0}" "$(( $(date +%s) - start ))" | tee -a ../../qa-out/summary.tsv
+          done
+          { echo '| file | exit | pass | fail | time |'; echo '|---|---|---|---|---|'; sed 's/\t/ | /g; s/^/| /; s/$/ |/' ../../qa-out/summary.tsv; } >> "$GITHUB_STEP_SUMMARY"
+          echo "failed files: $bad"
+          test "$bad" -eq 0
+      - name: The same where the temp folder has accents in its name
+        if: success() || failure()
+        shell: bash
+        working-directory: apps/server
+        run: |
+          dir="/c/Users/Public/$(printf 'Jos\xc3\xa9 M\xc3\xbcller')/tmp"
+          mkdir -p "$dir"
+          export TEMP="$(cygpath -w "$dir")" TMP="$(cygpath -w "$dir")" TMPDIR="$(cygpath -w "$dir")"
+          timeout 600 bun test test/runner/login-path.test.ts test/runner/cli-spawn.test.ts test/runner/install-script.test.ts 2>&1 | tee ../../qa-out/accents.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-runner-tests
+          path: qa-out
+          if-no-files-found: ignore
+          retention-days: 7
+
+  installer:
+    name: Installer in a home with accents (${{ matrix.shell }})
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+        shell: bash
+      - name: Install into C:\Users\Public\José Müller
+        shell: bash
+        run: bun apps/server/scripts/windows-e2e/installer-utf8.ts ${{ matrix.shell }}
