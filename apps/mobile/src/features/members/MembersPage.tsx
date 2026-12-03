@@ -2,6 +2,8 @@ import {
   type Person,
   type RemovalPreview,
   useApi,
+  useBlockedPeople,
+  useBlockPerson,
   useCancelSuggestion,
   useMySuggestions,
   usePeople,
@@ -9,7 +11,7 @@ import {
   useRoles,
 } from "@dougbot/client";
 import { settingsFrozen } from "@dougbot/client/lib/deletion";
-import { knownErrorText } from "@dougbot/client/lib/errors";
+import { errorText, knownErrorText } from "@dougbot/client/lib/errors";
 import { namesText } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import { removalLines } from "@dougbot/client/lib/removal";
@@ -49,6 +51,10 @@ export function MembersPage() {
   const list = people.data;
   const remove = useRemoveFlow();
   const openDm = useOpenDm();
+  const toast = useToast();
+  // "Bloquear" (docs/adr/doug-0120-report-and-block.md): no DM either way, nothing from them reaches the person.
+  const blocked = useBlockedPeople(orgId).data;
+  const setBlocked = useBlockPerson(orgId);
   const viewer = { role: org?.role ?? "member", rank: org?.rank, userId: meId ?? "", permissions: org?.permissions };
   // Being deleted, inviting and removing are greyed out, as on the web; leaving stays (the server takes it then too).
   const frozen = settingsFrozen(org, "members");
@@ -103,10 +109,24 @@ export function MembersPage() {
         <Loaded>
           <GroupedList>
             {membersByName(list, i18n.language).map((m) => {
-              const acts = memberActions(m.userId === meId, Boolean(removable(m)), givesCargos(m));
+              const isBlocked = blocked ? blocked.some((b) => b.userId === m.userId) : null;
+              const acts = memberActions(m.userId === meId, Boolean(removable(m)), givesCargos(m), isBlocked);
+              const toggleBlock = (next: boolean) =>
+                setBlocked.mutate(
+                  { userId: m.userId, blocked: next },
+                  {
+                    onSuccess: () => {
+                      successHaptic();
+                      toast({ title: t(next ? "safety.blockedToast" : "safety.unblockedToast", { name: m.name }) });
+                    },
+                    onError: (e) => toast({ title: errorText(t, e), icon: "x" }),
+                  },
+                );
               const run = {
                 dm: () => void openDm({ userId: m.userId }),
                 roles: () => router.push(rolesHref.person(m.userId)),
+                block: () => toggleBlock(true),
+                unblock: () => toggleBlock(false),
                 remove: () => void remove(m),
               };
               return (
@@ -129,11 +149,15 @@ export function MembersPage() {
                                   ? "profile.dm"
                                   : a === "roles"
                                     ? "rolesPage.rolesCta"
-                                    : a === "leave"
-                                      ? "members.remove.leave"
-                                      : "members.remove.item",
+                                    : a === "block"
+                                      ? "safety.block"
+                                      : a === "unblock"
+                                        ? "safety.unblock"
+                                        : a === "leave"
+                                          ? "members.remove.leave"
+                                          : "members.remove.item",
                               ),
-                              destructive: a === "remove" || a === "leave",
+                              destructive: a === "remove" || a === "leave" || a === "block",
                               onPress: run[a === "leave" ? "remove" : a],
                             })),
                             t("common.cancel"),

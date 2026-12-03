@@ -318,6 +318,7 @@ import { ImageSet } from "@/components/artifacts/ArtifactViewer";
 import { objectUrls } from "@/components/artifacts/FileView";
 import { ImageMaking } from "@/components/artifacts/ImageMaking";
 import { ActiveWorkStrip, MessageWorkLine, SeenMessagesContext } from "@/components/BackgroundWork";
+import { BlockedFold, useBlockedFold } from "@/components/BlockedFold";
 import { HeldBrowserCard, RunBrowserCard, useHeldTakeover } from "@/components/browser/BrowserCard";
 import { BrowserHandoffCard } from "@/components/browser/BrowserHandoffCard";
 import { BrowserTrailCard } from "@/components/browser/BrowserTrailCard";
@@ -5118,7 +5119,16 @@ function InlineWorkTogether({
  * answer while it works (its steps, its words arriving, how to stop it): the same component, so the
  * final message takes over in place (`RunBlock`).
  */
-export const TimelineMessage = memo(function TimelineMessage({
+/**
+ * A message in the timeline: folded with "Mostrar" when its author is someone the person blocked
+ * (docs/adr/doug-0120-report-and-block.md), else `TimelineRow`.
+ */
+export const TimelineMessage = memo(function TimelineMessage(props: ComponentProps<typeof TimelineRow>) {
+  const fold = useBlockedFold(props.message);
+  return fold.folded ? <BlockedFold onShow={fold.show} /> : <TimelineRow {...props} />;
+});
+
+const TimelineRow = memo(function TimelineRow({
   message: m,
   channelName,
   grouped,
