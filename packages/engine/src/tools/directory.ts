@@ -872,7 +872,20 @@ export const HAND_OVER_STEP =
 /** The run's general means; `personal`: a personal workspace's words (ADR 0159), its other agents not "teammates". */
 export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], personal = false): string[] {
   const out: string[] = [];
-  if (names.has("web_search")) out.push("the web: `web_search` to search it, `web_fetch` to read any public page");
+  if (names.has("web_map") || names.has("web_crawl")) {
+    const ways = [
+      names.has("web_search") ? "`web_search` to search it" : "",
+      names.has("web_fetch")
+        ? "`web_fetch` to read any public page as clean Markdown (JavaScript pages and PDFs too)"
+        : "",
+      names.has("web_map") ? "`web_map` to list a site's addresses" : "",
+      names.has("web_crawl") ? "`web_crawl` to read several pages of a site or its docs at once" : "",
+    ].filter(Boolean);
+    out.push(
+      `the web, powered natively by Firecrawl Local (built in, 0 credits, nothing to install): ${ways.join(", ")}`,
+    );
+  } else if (names.has("web_search"))
+    out.push("the web: `web_search` to search it, `web_fetch` to read any public page");
   if (names.has("place_search"))
     out.push("places: `place_search` for shops, restaurants and the like in an area, with ratings, photos and a map");
   if (names.has("browser_open") || names.has("browser_do"))

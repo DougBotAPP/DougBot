@@ -447,6 +447,11 @@ export interface Instance {
    * does.
    */
   client?: ClientBrand;
+  /**
+   * This server runs native Firecrawl Local for zero-credit Markdown scraping (`web_fetch`), site URL mapping
+   * (`web_map`), and multi-page crawling (`web_crawl`). Absent or false when disabled or on an older server.
+   */
+  firecrawlLocal?: boolean;
 }
 
 /** A client's name and color, as `GET /api/instance` sends them (ADR doug-0032). */

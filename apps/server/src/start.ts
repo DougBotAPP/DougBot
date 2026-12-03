@@ -127,6 +127,7 @@ import { createModelProviders, enableOpenRouterModels } from "@dougbot/providers
 import { createApp } from "./app";
 import { createAuth } from "./auth";
 import { buildEngine } from "./engine";
+import { startFirecrawlLocal } from "./firecrawl-local";
 import { startFreezeWatch } from "./freeze-watch";
 import { FILE_UPLOAD_PATH, MACHINE_UPLOAD_PATH, PORTAL_SEND_PATH, SERVER_BODY_BYTES } from "./http/body-limit";
 import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
@@ -618,12 +619,15 @@ async function boot(
     log.warn("server browser didn't start", { error: String(error) });
     return null;
   });
+  // Firecrawl Local for agents' web reading (docs/adr/doug-0113-firecrawl-local.md): off without its program.
+  const firecrawlLocal = await startFirecrawlLocal(config, log);
   const engine = buildEngine({
     db: database.db,
     config,
     adapters,
     modelProviders,
     serverBrowser,
+    firecrawlLocal,
     onTiming: (name, ms, attrs) => log.info("latency", { metric: name, ms, ...attrs }),
     onRunProfile: (p) => log.debug("run profile", p),
     emailArt,
@@ -812,6 +816,7 @@ async function boot(
       config,
       adapters,
       wakeWorkers: workers.wakeAll,
+      firecrawlLocal,
       extras: {
         embed: engine.gateway.embed,
         storage: engine.storage,
@@ -996,6 +1001,7 @@ async function boot(
     for (const module of modules) await module.onStop?.();
     // The Doug's Chromes close with the server; their profiles stay for the next one.
     await serverBrowser?.close().catch(() => undefined);
+    await firecrawlLocal?.close().catch(() => undefined);
     await adapters.pubsub.close?.();
     await database.close();
     await log.flush(EXIT_FLUSH_MS);
