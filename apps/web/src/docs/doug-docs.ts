@@ -142,6 +142,7 @@ function aboutPage(locale: string): HelpDocument {
             heading: "De onde vem",
             blocks: [
               `O ${BRAND} é baseado no agentes.chat, da Codari Global, LLC (https://agentes.chat), um projeto de código aberto sob a licença AGPL-3.0.`,
+              "Também inclui código modificado do MausBot (OpenMausBot, https://mausbot.com), de Milind Soni e contribuidores, sob a licença Apache-2.0.",
               "Esta documentação parte da documentação desse projeto, adaptada ao nosso produto.",
             ],
           },
@@ -171,6 +172,7 @@ function aboutPage(locale: string): HelpDocument {
             heading: "Where it comes from",
             blocks: [
               `${BRAND} is based on agentes.chat by Codari Global, LLC (https://agentes.chat), an open source project under the AGPL-3.0 license.`,
+              "It also includes modified code from MausBot (OpenMausBot, https://mausbot.com) by Milind Soni and contributors, under the Apache-2.0 license.",
               "These docs start from that project's docs, adapted to our product.",
             ],
           },
