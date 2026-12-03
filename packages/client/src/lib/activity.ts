@@ -136,6 +136,8 @@ export type ActivityKind =
   | "sendingWhatsApp"
   | "readingBoards"
   | "updatingBoard"
+  | "usingCrm"
+  | "checkingPurchase"
   | "usingTool";
 
 /** The computer's own permission check before a command (`PERMISSION_TOOL` in `@dougbot/adapters`). */
@@ -190,6 +192,25 @@ const BUILTIN: Record<string, ActivityKind> = {
   add_board_list: "updatingBoard",
   save_board_card: "updatingBoard",
   comment_board_card: "updatingBoard",
+  update_board: "updatingBoard",
+  update_board_list: "updatingBoard",
+  archive_board_card: "updatingBoard",
+  get_board_card: "readingBoards",
+  search_board_cards: "readingBoards",
+  // The contacts and companies (CRM), the owner's purchase rule, the Doug's server browser and a person's own browser.
+  crm_search_contacts: "usingCrm",
+  crm_search_companies: "usingCrm",
+  crm_save_contact: "usingCrm",
+  crm_save_company: "usingCrm",
+  crm_link_whatsapp: "usingCrm",
+  purchase_check: "checkingPurchase",
+  web_task: "browsing",
+  person_browser: "browsing",
+  person_browser_read: "browsing",
+  person_browser_do: "browsing",
+  // Finding which apps can be connected, and a command as the computer's administrator (docs/adr/doug-0064-admin-commands.md).
+  apps_catalog: "findingTools",
+  run_as_admin: "runningCommandAny",
   // The approval portal's clients (docs/adr/doug-0031-embedded-approval-portal.md).
   portal_clients: "usingPortal",
   // A card that asks for an app to be connected, and continues once it is (docs/adr/doug-0039-connect-and-continue.md).

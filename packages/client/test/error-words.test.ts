@@ -389,6 +389,27 @@ test("a provider refused this server's own OAuth app: what's wrong and who fixes
  * hit goes in `KNOWN` instead.
  */
 const PLAIN_LINE = new Set([
+  // Only an API client, a server talking to another or an agent's tool meets these: a relay's checks (`relay.*`,
+  // `invalid_*`, `jev_trial_*`), the lab path's switch the app sends whole, a server that isn't set up (the operator reads
+  // it), a page reference the extension builds, and words that only look like codes in the scan.
+  // The sign-in page words it (`auth.refused.noEmail`) before `KNOWN`.
+  "email_not_verified",
+  "browser.closed",
+  "refused",
+  "stopped",
+  "fixed_ip.no_key",
+  "gateway.unconfigured",
+  "invalid_challenge",
+  "invalid_return",
+  "invalid_state",
+  "jev_trial_ended",
+  "jev_trial_off",
+  "lab_path.acknowledge",
+  "lab_path.invalid",
+  "message.page",
+  "relay.action",
+  "relay.not_yours",
+  "relay.toolkit",
   // The apps ask a light copy only of an uploaded picture (its tile and viewer): only an API client meets this.
   "artifact.not_picture",
   // Only an agent marks a file a draft, and only its own (docs/adr/doug-0036-drive-folders.md): its tool call reads it.
@@ -450,7 +471,6 @@ const PLAIN_LINE = new Set([
   "video_review.empty_note",
   "video_review.empty_page",
   "video_review.no_agent",
-  "video_review.preparing",
   "review.bad_whatsapp",
   "video_review.no_channel",
   "video_review.nobody_here",

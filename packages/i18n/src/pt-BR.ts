@@ -17390,6 +17390,7 @@ export const ptBR = {
     tooLarge: "Isto é maior do que o servidor aceita.",
     /** The same, from a screen that knows the most it may send. */
     tooLargeMax: "Isto é maior do que o servidor aceita: até {{max}} MB.",
+    tooLongMax: "Está longo demais. Use no máximo {{max}} caracteres.",
     /** A new-password link an owner can't make (ADR 0158). */
     passwordLink: {
       email: "Este servidor manda e-mail: a pessoa pede o link dela mesma em Esqueci a senha.",
@@ -17479,6 +17480,9 @@ export const ptBR = {
       audienceEmpty: "Escolha quem vê.",
     },
     connector: {
+      bundleDisabled: "Esse conjunto de permissões não está disponível aqui.",
+      bundleEmpty: "Escolha pelo menos um conjunto de permissões.",
+      bundleUnknown: "Esse conjunto de permissões não existe para este app.",
       labelTaken: "Já existe um app conectado com esse nome.",
       labelInvalid: "O nome precisa ter de 1 a 80 letras.",
       otherAccount: "Você entrou em outra conta. Para conectá-la, use Adicionar outra conta.",
@@ -17536,6 +17540,7 @@ export const ptBR = {
     },
     /** A linha de telefone do dono (docs/adr/doug-0035-phone-calls.md). */
     phone: {
+      noAgent: "Ligações só funcionam em conversas com agentes.",
       tokenInvalid: "O serviço de ligações recusou este token.",
       unreachable: "Não deu para falar com o serviço de ligações nesse endereço.",
       noCredits: "A voz da casa é paga em créditos, que não estão disponíveis aqui.",
@@ -17547,7 +17552,52 @@ export const ptBR = {
       numberInvalid: "Escreva o número com o código do país, como +55 11 91234-5678.",
       numberNeeded: "Seu número é necessário uma vez, com o código do país.",
     },
+    calibration: {
+      macOnly: "Por enquanto só um Mac pode ser medido.",
+      outdated: "O app deste computador está desatualizado. Atualize e meça de novo.",
+      level: "Esta medição não tem limites para esse nível. Meça de novo.",
+      missing: "Meça este computador primeiro.",
+      notFound: "Essa medição não está mais aqui.",
+      nothingApplied: "Nenhum nível foi aplicado aqui, então não há o que desfazer.",
+    },
+    session: {
+      noAgent: "Uma conversa sem agentes não tem sessões.",
+    },
+    liveRoom: {
+      noAgents: "Esta conversa não tem agentes para entrar na chamada.",
+      notAgent: "Só agentes podem entrar na chamada como IA.",
+      agentNotHere: "Esse agente não está nesta conversa.",
+    },
+    csv: {
+      empty: "O arquivo não tem a primeira linha com os nomes das colunas.",
+      headers: "Toda coluna da primeira linha precisa de um nome.",
+      limit: "O arquivo tem linhas demais. Divida e importe em partes.",
+      malformed: "O arquivo está com defeito: uma aspa foi aberta e não foi fechada.",
+      tooLarge: "O arquivo é grande demais. Divida e importe em partes.",
+    },
+    crm: {
+      company: "Essa empresa não está neste workspace.",
+      duplicate: "Já existe um contato com este e-mail, telefone ou WhatsApp.",
+      email: "Esse e-mail não é válido.",
+      limit: "Este workspace chegou ao limite de empresas ou contatos.",
+      mergeSame: "Escolha outro contato para juntar.",
+      name: "Falta o nome.",
+      notFound: "Essa empresa ou contato não está mais aqui.",
+      owner: "A pessoa responsável precisa ser membro deste workspace.",
+      phone: "Escreva o telefone com o código do país, como +55 11 91234 5678.",
+      whatsappNotFound: "Essa conversa do WhatsApp não está mais aqui.",
+    },
+    bugReport: {
+      inviteInvalid: "Este convite não vale mais. Peça um novo.",
+      inviteOnly: "Os relatos de erro são só por convite. Peça um link de convite.",
+      inviteUsed: "Este convite já foi usado. Peça um novo.",
+    },
+    browser: {
+      hidden: "Outra pessoa está no controle deste navegador agora.",
+    },
     review: {
+      badWidth: "Esse tamanho de imagem não é válido.",
+      fileRemoved: "O arquivo desta versão foi removido.",
       noConversation: "A conversa de onde este trabalho veio foi arquivada.",
     },
     role: {
@@ -17593,6 +17643,9 @@ export const ptBR = {
       alwaysUnavailable: "Este pedido não pode ser aprovado para sempre. Aprove só este.",
     },
     mail: {
+      addressMismatch: "Essa conta do Google tem outro endereço, diferente desta caixa. Entre com a conta certa.",
+      googleDisabled: "Conectar o Gmail direto não está configurado aqui.",
+      googleScopeMissing: "Reconecte o Google Workspace e permita o acesso ao Gmail primeiro.",
       accountNotFound: "Esta caixa de email não está mais conectada. Conecte de novo em Apps conectados.",
       fromNotMailbox: "“Enviar como” precisa ser um endereço desta caixa. Escolha outro.",
       ownerOnly: "Só {{ownerName}} pode dar a um agente acesso a {{address}}: foi quem conectou a caixa.",
@@ -17695,6 +17748,7 @@ export const ptBR = {
       notYours: "Só a pessoa para quem é o retorno, o dono do agente ou um admin pode cancelar.",
     },
     routine: {
+      agentArchived: "O agente desta rotina está arquivado. Escolha outro agente ou restaure este.",
       tooFrequent: "Uma tarefa que se repete roda no máximo a cada 15 minutos. Escolha um intervalo maior.",
       tooMany: "Este agente já tem 20 tarefas que se repetem ativas. Pause ou apague uma antes.",
       creatorCannotPost: "Quem cria a tarefa que se repete precisa estar na conversa e poder escrever nela.",
@@ -17743,6 +17797,17 @@ export const ptBR = {
       timeZone: "Escolha um fuso horário da lista (o nome da região, nunca o deslocamento).",
     },
     kanban: {
+      noAccess: "Você não tem acesso a este quadro.",
+      company: "Essa empresa não está neste workspace.",
+      contact: "Esse contato não está neste workspace.",
+      fieldFilters: "Não deu para ler esses filtros de campo.",
+      fieldType: "Esse tipo de campo não é aceito.",
+      fieldUnknown: "Este quadro não tem esse campo.",
+      fieldValue: "Um dos campos tem um valor do tipo errado: número pede número, texto pede texto.",
+      kind: "Esse tipo de quadro não existe.",
+      link: "Esse vínculo com o cartão não é válido.",
+      stageKind: "Esse tipo de etapa não existe.",
+      url: "Use um endereço da web que comece com http:// ou https://.",
       name: "Dê um nome.",
       due: "O prazo precisa ser uma data.",
       limit: "Chegou ao limite: não cabe mais nada aqui.",
@@ -17864,6 +17929,7 @@ export const ptBR = {
       undoSkillsAdmins: "Só quem pode editar o agente desfaz ou refaz uma mudança nas habilidades dele.",
     },
     account: {
+      system: "Essa IA ainda não roda no sistema deste computador.",
       notRestorable: "Esta conta não pode mais ser restaurada.",
       notOwner: "Só quem conectou esta conta ou plano pode fazer isso.",
     },
@@ -20528,6 +20594,8 @@ export const ptBR = {
         sendingWhatsApp: "Mandou uma mensagem no WhatsApp",
         readingBoards: "Olhou os quadros",
         updatingBoard: "Mexeu em um quadro",
+        usingCrm: "Mexeu nos contatos e empresas",
+        checkingPurchase: "Conferiu uma compra",
         pushingBranch: "Pediu para enviar código",
         deletingBranches: "Apagou branches",
         postingMessage: "Postou uma mensagem",
@@ -20658,6 +20726,8 @@ export const ptBR = {
       sendingWhatsApp: "mandando uma mensagem no WhatsApp",
       readingBoards: "olhando os quadros",
       updatingBoard: "mexendo em um quadro",
+      usingCrm: "mexendo nos contatos e empresas",
+      checkingPurchase: "conferindo uma compra",
       pushingBranch: "pedindo para enviar código",
       deletingBranches: "apagando branches",
       postingMessage: "postando uma mensagem",
