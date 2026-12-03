@@ -3,7 +3,7 @@
 > [!warning] Draft, subject to legal review
 > This document is a draft and must be reviewed by a lawyer before it is used with customers. Fields between brackets, `[to be filled]`, are company details that have not been provided yet.
 
-Last updated on November 18, 2026.
+Last updated on December 2, 2026.
 
 ## 1. Overview and roles
 
@@ -205,6 +205,8 @@ This installation has no waiting-list form, and nothing is collected that way.
 ## 13. Cookies and local storage
 
 The Service uses a session cookie to keep the person signed in. The browser and the apps keep preferences on the device itself, such as language, theme, app icon and unsent message drafts. We use no advertising or cross-site tracking cookies.
+
+**Browser extension (DougBot):** the extension reads the URL, title, text selection, readable page text, visual annotations and screenshots of the open tab only when the person explicitly asks for it ("Use this page", "Annotate elements" or opening a chat link beside the conversation) or authorizes an agent to use tabs in the window. That data goes exclusively to the DougBot server configured by the person and is never sold, used for advertising or sent to third parties outside the providers configured by the workspace. In the browser's local `storage`, the extension stores only the chosen server address and extension preferences (tab grouping, idle tab cleanup and approval mode). Optional permissions (`debugger` and `notifications`) are requested only after explicit consent: while tab control is active, every step is visible with an immediate **Stop** button, access ends when the panel closes, agents ask for approval before irreversible actions (sending, paying, deleting or publishing) and never type or read passwords. All extension code is bundled locally with no remote code execution.
 
 ## 14. Rights of the people whose data we process
 

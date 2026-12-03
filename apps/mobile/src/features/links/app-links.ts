@@ -1,5 +1,6 @@
 import type { ApiClient, MessageCard } from "@dougbot/client";
 import { messagePath } from "@dougbot/client/lib/message-links";
+import { isClientSlug, isPortalId } from "../portal/model";
 import { isSafeId } from "../shared/logic";
 import { chatHref, notificationHref } from "./logic";
 
@@ -141,8 +142,14 @@ function workspaceScreen(rest: string[], q: Record<string, string>): Record<stri
     case "media":
       if (id === undefined) return "/media";
       return isSafeId(id) ? `/media/${id}` : null;
-    case "portal":
-      return "/portal";
+    case "portal": {
+      if (!q.client) return "/portal";
+      if (!isClientSlug(q.client)) return null;
+      if (q.card) return isPortalId(q.card) ? `/portal/card/${q.card}?client=${q.client}` : null;
+      const tab =
+        q.tab === "board" || q.tab === "plan" || q.tab === "posted" || q.tab === "materials" ? `?tab=${q.tab}` : "";
+      return `/portal/client/${q.client}${tab}`;
+    }
     case "ai":
       return isSafeId(q.agent) ? `/agent-ai/${q.agent}` : "/ai-accounts";
     case "proposals":
