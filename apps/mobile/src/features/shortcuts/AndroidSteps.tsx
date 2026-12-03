@@ -19,8 +19,7 @@ export function AndroidSteps() {
       if (result === "there") toast({ title: t("mobile.talkAndroid.tileThere"), icon: "check" });
       else if (result === "failed") failed();
     }, failed);
-  const run = (what: () => Promise<unknown>) =>
-    void what().then(() => setState(native.state()), failed);
+  const run = (what: () => Promise<unknown>) => void what().then(() => setState(native.state()), failed);
   return (
     <>
       <GroupedHeader>{t("mobile.talkAndroid.title")}</GroupedHeader>
