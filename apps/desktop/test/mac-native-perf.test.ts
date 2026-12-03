@@ -86,6 +86,8 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     for (const call of ["migrateLoginItem()", "runners.startAll()", "hostSync.start()", "workspaces.start()"]) {
       expect(late).toContain(call);
     }
+    expect(ready).not.toContain("registerLinkHandler()");
+    expect(late).toContain("registerLinkHandler()");
     // The page's boot facts come from memory.
     expect(readSrc("electron/main/boot-info.ts")).not.toMatch(/readFileSync|execFile|spawn|existsSync/);
     // Never `await app.whenReady()` at the top level (it deadlocks the module load).

@@ -90,6 +90,8 @@ describe("Mac desktop web performance regressions", () => {
     expect(src).not.toContain("flushSync");
     expect(src).toContain("sharedObserver");
     expect(src).toContain("requestAnimationFrame");
+    expect(src).toContain("isNativeResizeObserver");
+    expect(src).toMatch(/if\s*\(\s*!ro\s*\|\|\s*!isNativeResizeObserver\(\)\s*\)/);
   });
 
   test("bot budget defines tighter macOS live WebGL limits while keeping standard caps intact", () => {
