@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { brainProfileLaunch, claudeBrainArgs } from "../../runner/brain";
 import {
   cliSpawn,
+  commandMissing,
   envValue,
   findOnWindowsPath,
   npmNativeLauncher,
@@ -301,4 +302,48 @@ test("npm's launcher for a Node script starts node with the script, no cmd.exe b
 test("a % on cmd.exe's line stays text (the lab's %%cd:~,%)", () => {
   const run = windowsShellLine("C:\\t\\tool.bat", ["%PATH%"]);
   expect(run.args.at(-1)).toBe('""C:\\t\\tool.bat" "%%cd:~,%PATH%%cd:~,%""');
+});
+
+test("cmd.exe's \"not recognized\" counts as missing in the person's own language, even with its accents garbled", () => {
+  // Portuguese Windows: the message wraps in two lines and CP850's "ã" and "é" arrive as U+FFFD through UTF-8.
+  const pt = {
+    status: 1,
+    stdout: "",
+    stderr:
+      "'codex' n\uFFFDo \uFFFD reconhecido como um comando interno\r\nou externo, um programa oper\uFFFDvel ou um arquivo em lotes.\r\n",
+  };
+  expect(commandMissing(pt, "win32")).toBe(true);
+  expect(
+    commandMissing({ ...pt, stderr: pt.stderr.replaceAll("\uFFFD", (_, i) => (i % 2 ? "\u00e9" : "\u00e3")) }, "win32"),
+  ).toBe(true);
+  for (const stderr of [
+    "'codex' is not recognized as an internal or external command,\r\noperable program or batch file.",
+    "'codex' no se reconoce como un comando interno o externo,\r\nprograma o archivo por lotes ejecutable.",
+    '"codex" n\u2019est pas reconnu en tant que commande interne\r\nou externe.',
+    'Der Befehl "codex" ist entweder falsch geschrieben oder wird nicht als interner oder externer Befehl erkannt.',
+  ])
+    expect(commandMissing({ status: 1, stdout: "", stderr }, "win32")).toBe(true);
+  // A CLI that ran and failed, or the same words off Windows, is not "missing".
+  expect(commandMissing({ status: 1, stdout: "", stderr: "Error: token expired" }, "win32")).toBe(false);
+  expect(commandMissing(pt, "linux")).toBe(false);
+  expect(commandMissing({ status: 0, stdout: "", stderr: pt.stderr }, "win32")).toBe(false);
+});
+
+test("a CLI that is on no folder of the Windows PATH is missing before cmd.exe is asked, in any language", () => {
+  const none = () => false;
+  const run = cliSpawn(["codex"], ["--version"], "C:\\Users\\Jos\u00e9\\bin;C:\\tools", "win32", { exists: none });
+  expect(run.absent).toBe(true);
+  // One that is there starts, and is not marked.
+  const there = cliSpawn(["codex"], ["--version"], "C:\\tools", "win32", {
+    exists: (f) => f === "C:\\tools\\codex.exe",
+  });
+  expect(there.absent).toBeUndefined();
+  expect(there.file).toBe("C:\\tools\\codex.exe");
+  // And whatever cmd.exe says (Japanese, Russian, or garbled by the code page), its exit code 9009 is "not found".
+  for (const stderr of [
+    "'codex' \u306f\u3001\u5185\u90e8\u30b3\u30de\u30f3\u30c9\u3001\u307e\u305f\u306f\u5916\u90e8",
+    "\uFFFD\uFFFD\uFFFD \uFFFD\uFFFD\uFFFD",
+  ])
+    expect(commandMissing({ status: 9009, stdout: "", stderr }, "win32")).toBe(true);
+  expect(commandMissing({ status: 1, stdout: "", stderr: "\uFFFD\uFFFD\uFFFD" }, "win32")).toBe(false);
 });

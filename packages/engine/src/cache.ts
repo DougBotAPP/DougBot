@@ -146,6 +146,11 @@ export const caches = {
   routineWeekUsage: new TtlCache<unknown>(60_000, 1000),
   /** Workspace-wide common instructions and group instructions (`${orgId}:org` / `${orgId}:groups`). */
   commonInstructions: new TtlCache<unknown>(TTL_MS),
+  /**
+   * Whether a workspace uses the board or the client portal (`portalNamesBlock`, `${orgId}:portal`), read on every run. It
+   * turns true once a first client or card exists and a minute late is harmless, so a TTL covers it, no invalidation.
+   */
+  portalInUse: new TtlCache<boolean>(60_000),
   /** Light previews of design review slides (`orgId:config:previewKey`), avoiding repeated bucket reads. */
   designPreviews: new TtlCache<{ body: Uint8Array; contentType: string }>(3600_000, 200),
 };
