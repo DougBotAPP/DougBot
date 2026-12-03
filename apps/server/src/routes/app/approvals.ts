@@ -319,6 +319,7 @@ export function approvalRoutes(deps: AppDeps) {
             edits: z
               .unknown()
               .refine((v) => v === undefined, { message: "Several at once carry no edits: approve it on its own" })
+              .optional()
               .openapi({ description: "Never here: a message is edited when approved on its own (400)." }),
             only: z.literal("routine").optional().openapi({
               description:
