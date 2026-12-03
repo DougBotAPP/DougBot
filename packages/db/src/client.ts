@@ -1626,6 +1626,29 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "isolated" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_mode" text NOT NULL DEFAULT 'members'`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL`,
+  // Reporting a message and blocking a person (docs/adr/doug-0120-report-and-block.md).
+  `CREATE TABLE IF NOT EXISTS "content_reports" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "message_id" uuid NOT NULL,
+    "author_type" text NOT NULL,
+    "author_id" text,
+    "reporter_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "reason" text NOT NULL,
+    "note" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "content_reports_reporter_message_idx" ON "content_reports" ("org_id", "reporter_user_id", "message_id")`,
+  `CREATE INDEX IF NOT EXISTS "content_reports_org_created_idx" ON "content_reports" ("org_id", "created_at")`,
+  `CREATE TABLE IF NOT EXISTS "user_blocks" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "blocker_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "blocked_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("org_id", "blocker_user_id", "blocked_user_id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "user_blocks_org_blocked_idx" ON "user_blocks" ("org_id", "blocked_user_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

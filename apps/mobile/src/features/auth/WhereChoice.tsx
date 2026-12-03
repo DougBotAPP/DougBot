@@ -71,7 +71,8 @@ export function WhereChoice({ onCloud, onOwn }: { onCloud: () => void; onOwn: ()
         <View style={styles.row}>
           <DougLogo size={FACE} />
           <View style={styles.name}>
-            <Text variant="callout" style={[styles.cloudName, { fontFamily: DB_FONTES.titulo800 }]} numberOfLines={2}>
+            {/* No line limit: at the largest text size the name wraps whole instead of being cut ("On Doug'…"). */}
+            <Text variant="callout" style={[styles.cloudName, { fontFamily: DB_FONTES.titulo800 }]}>
               {cloud}
             </Text>
             <View style={styles.badge}>
@@ -88,7 +89,9 @@ export function WhereChoice({ onCloud, onOwn }: { onCloud: () => void; onOwn: ()
         <View style={styles.perks}>
           {perks.map((perk) => (
             <View key={perk} style={styles.perk}>
-              <Icon name="check" size={12} color={LIME} />
+              <View style={styles.perkTick}>
+                <Icon name="check" size={12} color={LIME} />
+              </View>
               <Text variant="footnote" style={styles.perkText}>
                 {perk}
               </Text>
@@ -149,9 +152,11 @@ const styles = StyleSheet.create({
       "0px 14px 34px rgba(110, 190, 0, 0.22), 0px 2px 6px rgba(13, 14, 12, 0.18), inset 0px 1px 0px rgba(255, 255, 255, 0.08)",
   },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
-  name: { flex: 1, alignItems: "flex-start", gap: 4 },
+  name: { flex: 1, minWidth: 0, alignItems: "flex-start", gap: 4 },
   cloudName: { color: "#FFFFFF", fontSize: 17, fontWeight: "800", letterSpacing: -0.3 },
   badge: {
+    // Its own width at the start of its line, whatever the name's lines: never stretched or centered under them.
+    alignSelf: "flex-start",
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 999,
@@ -169,8 +174,10 @@ const styles = StyleSheet.create({
   },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(255, 255, 255, 0.12)", marginTop: 16 },
   perks: { flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 8, marginTop: 12 },
-  perk: { flexDirection: "row", alignItems: "center", gap: 4 },
-  perkText: { color: "rgba(255, 255, 255, 0.82)", fontWeight: "600" },
+  // A reason that wraps keeps its tick on its first line, and none is wider than the card.
+  perk: { flexDirection: "row", alignItems: "flex-start", gap: 4, maxWidth: "100%" },
+  perkTick: { marginTop: 3 },
+  perkText: { color: "rgba(255, 255, 255, 0.82)", fontWeight: "600", flexShrink: 1 },
   own: { borderRadius: CARD_RADIUS, borderCurve: "continuous", borderWidth: 1 },
   ownFace: {
     width: FACE,

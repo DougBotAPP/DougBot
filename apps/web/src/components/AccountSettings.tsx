@@ -4,6 +4,8 @@ import {
   keys,
   useAiAccounts,
   useAuthConfig,
+  useBlockedPeople,
+  useBlockPerson,
   useSetAgentStyle,
   useSetShowActivity,
 } from "@dougbot/client";
@@ -306,6 +308,7 @@ export function AccountSection() {
         <AppIconDialog open={iconPicker} onClose={() => setIconPicker(false)} />
       </Card>
       {org.chatPrefs !== undefined && !showsAdvanced(org) && <ChatLookSettings />}
+      <BlockedPeopleCard />
       <LegalLinksCard />
       <Card aria-labelledby="account-delete" className="settings-danger">
         <CardHeader id="account-delete" icon="trash" title={t(owner ? "resetOrg.cardTitle" : "deleteAccount.menu")} />
@@ -351,6 +354,52 @@ export function AccountSection() {
       <ProfileDialog focus={profile} onClose={() => setProfile(null)} />
       <OpenOnPhoneDialog open={phone} onClose={() => setPhone(false)} />
     </>
+  );
+}
+
+/**
+ * The people this person blocked here (docs/adr/doug-0120-report-and-block.md), each with "Desbloquear". Shown only
+ * once there is someone to unblock: people are blocked from their profile.
+ */
+function BlockedPeopleCard() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const blocked = useBlockedPeople(org.id).data ?? [];
+  const unblock = useBlockPerson(org.id);
+  if (blocked.length === 0) return null;
+  return (
+    <Card aria-labelledby="account-blocked">
+      <CardHeader id="account-blocked" icon="shield" title={t("safety.blockedTitle")} />
+      <p className="small muted">{t("safety.blockedHelp")}</p>
+      <div className="settings-rows">
+        {blocked.map((b) => (
+          <PrefRow
+            key={b.userId}
+            id={`blocked-${b.userId}`}
+            icon="person"
+            label={b.name}
+            control={
+              <Button
+                size="sm"
+                disabled={unblock.isPending}
+                onClick={() =>
+                  unblock.mutate(
+                    { userId: b.userId, blocked: false },
+                    {
+                      onSuccess: () => toast.show(t("safety.unblockedToast", { name: b.name })),
+                      onError: (e) => toast.show(errorText(t, e), "error"),
+                    },
+                  )
+                }
+              >
+                {t("safety.unblock")}
+              </Button>
+            }
+          />
+        ))}
+      </div>
+    </Card>
   );
 }
 
