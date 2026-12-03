@@ -39,18 +39,20 @@ are built from the tag of their version.
 
 Third-party software keeps its own license. The license texts are next to what they cover:
 
-- apps/desktop/src-tauri/licenses/bun: the desktop app's runner is compiled with Bun (MIT),
+- apps/desktop/resources/licenses/bun: the desktop app's runner is compiled with Bun (MIT),
   which statically links JavaScriptCore and WebCore from WebKit (LGPL-2.0 or later) and tinycc
   (LGPL-2.1). The README there gives the source of those libraries and how to rebuild the
   runner from this repository with a modified one.
-- apps/desktop/src-tauri/licenses/agent-browser: agent-browser (Apache-2.0), bundled with the
+- apps/desktop/resources/licenses/agent-browser: agent-browser (Apache-2.0), bundled with the
   desktop app, and axe-core (MPL-2.0), embedded in it.
 - apps/web/src/fonts, apps/web/public/email, apps/desktop/src/fonts, apps/mobile/assets/fonts:
   the Doto and Funnel Display fonts (SIL Open Font License 1.1); apps/web/public/email also has
   the Source Sans 3, Inter and Manrope fonts (SIL Open Font License 1.1).
-- apps/desktop/src-tauri/installer/installer.nsi: Tauri's NSIS installer template (Apache-2.0 OR
-  MIT, Copyright (c) 2017 - Present Tauri Apps Contributors), changed; apps/desktop/scripts/
-  installer-art.ts holds the outlines of a few Funnel Display glyphs (SIL Open Font License 1.1).
+- apps/desktop/build/installer/installer.nsh: the Windows installer's own words, added to
+  electron-builder's NSIS template (MIT); apps/desktop/scripts/installer-art.ts holds the outlines
+  of a few Funnel Display glyphs (SIL Open Font License 1.1).
+- The desktop app runs on Electron (MIT) and Chromium, whose licenses (LICENSE.electron.txt,
+  LICENSES.chromium.html) are shipped beside the app's own files in every build.
 - packages/engine/assets/fonts: the Onest and Martian Mono fonts (SIL Open Font License 1.1),
   embedded in exported PDFs.
 - apps/server/runner/assets/start/clock.woff2.b64: a subset of the JetBrains Mono font (SIL Open

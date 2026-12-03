@@ -869,8 +869,8 @@ describe("Configurações → Importar e exportar", () => {
     await click(radio("Só o pedido"), 2);
     await pasteReply(exportReply("grok-bot", "Minhas automações"));
     expect(text()).toContain("Veio do Grok Bot");
-    // DougBot's app is dark unless the person picks light: Grok Bot's dark file.
-    expect(document.querySelector(".imp-head .imp-mark img")?.getAttribute("src")).toBe("/brands/grok-bot-dark.svg");
+    // This test picked the light theme above: Grok Bot's light file (the dark one is for DougBot's default, dark).
+    expect(document.querySelector(".imp-head .imp-mark img")?.getAttribute("src")).toBe("/brands/grok-bot.svg");
     await click(button("Trocar arquivo"), 2);
     expect(button("Grok Bot").getAttribute("aria-pressed")).toBe("true");
 

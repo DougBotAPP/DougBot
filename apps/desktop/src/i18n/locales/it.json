@@ -570,7 +570,8 @@
       "message": "Messaggio",
       "question": "Domanda",
       "approval": "Approvazione",
-      "failed": "Non riuscito"
+      "failed": "Non riuscito",
+      "takeover": "Prendi il controllo"
     },
     "approve": "Approva",
     "refuse": "Rifiuta",

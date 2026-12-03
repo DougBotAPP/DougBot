@@ -574,7 +574,8 @@
       "message": "Wiadomość",
       "question": "Pytanie",
       "approval": "Zatwierdzenie",
-      "failed": "Błąd"
+      "failed": "Błąd",
+      "takeover": "Przejmij"
     },
     "approve": "Zatwierdź",
     "refuse": "Odrzuć",

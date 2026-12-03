@@ -8,7 +8,7 @@ export interface ServerList {
   servers: string[];
 }
 
-/** A workspace of a server, as the app read it with that server's session (`workspaces.rs`, ADR 0154). */
+/** A workspace of a server, as the app read it with that server's session (`workspaces.ts`, ADR 0154). */
 export interface ServerWorkspace {
   id: string;
   name: string;

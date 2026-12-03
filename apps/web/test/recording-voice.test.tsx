@@ -152,8 +152,8 @@ describe("“gravando áudio…” beside “está digitando…”", () => {
     await push(socket, { type: "agent.run", threadId: null, runId: "r-b", agentId: ATLAS_ID, status: "running" });
     await push(socket, frame("u-joao", "voice"));
     await settle();
-    // The agents' lines under the last message (docs/adr/doug-0055-redesign-vidro.md).
-    expect(document.querySelectorAll(".vd-inl__text")).toHaveLength(2);
+    // The agents' line under the last message, one for both (docs/adr/doug-0055-redesign-vidro.md).
+    expect(document.querySelectorAll(".vd-inl__text")).toHaveLength(1);
     expect(words()).toBe("João está gravando áudio…");
     expect(pill().querySelector(".ac-typing__agents")).toBeNull();
     expect(pill().querySelector(".ac-typing__group .ac-typing__bars")).not.toBeNull();
@@ -182,11 +182,13 @@ describe("“gravando áudio…” beside “está digitando…”", () => {
     await push(socket, { type: "agent.run", threadId: null, runId: "r-b", agentId: ATLAS_ID, status: "running" });
     await push(socket, frame("u-bartholomew"));
     await settle();
-    // The agents under the last message; the bar, the people.
-    expect(document.querySelectorAll(".vd-inl__text")).toHaveLength(2);
-    expect(words()).toBe(
-      "Bartholomew Fitzgerald-Montgomery III está digitando · Aleksandra Wiśniewska-Kowalczyk e mais 3 estão gravando áudio…",
+    // The agents under the last message, on one line; the bar, the people.
+    expect(document.querySelectorAll(".vd-inl__text")).toHaveLength(1);
+    // Who types joins the agents' line (27 November 2026); who records keeps the bar.
+    expect(document.querySelector(".vd-inl__text")?.textContent).toContain(
+      "Bartholomew Fitzgerald-Montgomery III está digitando…",
     );
+    expect(words()).toBe("Aleksandra Wiśniewska-Kowalczyk e mais 3 estão gravando áudio…");
   });
 
   test("my own take tells the conversation while it records, never while paused, through the typing throttle", async () => {

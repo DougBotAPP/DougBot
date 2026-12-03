@@ -2,7 +2,7 @@ import type { ControlJob, ControlStatus } from "@dougbot/adapters/runner-control
 import { browserBadgeOf } from "./browser";
 
 /**
- * The menu bar icon's states (one template image each, src-tauri/icons/tray). `browsing`: a ring
+ * The menu bar icon's states (one template image each, resources/icons/tray). `browsing`: a ring
  * on the symbol while an agent is in its browser; `needs`: a filled dot when one needs a person.
  */
 export type TrayState = "idle" | "working" | "paused" | "offline" | "update" | "browsing" | "needs";

@@ -185,7 +185,7 @@ export async function buildFolders(out: string, version: string) {
   writeFileSync(join(base, "bin/agentes-server"), LAUNCHER);
   chmodSync(join(base, "bin/agentes-server"), 0o755);
   for (const file of ["LICENSE", "NOTICE"]) cpSync(join(ROOT, file), join(base, file));
-  cpSync(join(ROOT, "apps/desktop/src-tauri/licenses/bun"), join(base, "licenses/bun"), { recursive: true });
+  cpSync(join(ROOT, "apps/desktop/resources/licenses/bun"), join(base, "licenses/bun"), { recursive: true });
   const inputs = [built, runner].flatMap((r) => Object.keys(r.metafile?.inputs ?? {}));
   const licensed = copyLicenses(inputs, join(base, "licenses"));
   console.log(`${relative(ROOT, base)}: server and web built, ${licensed} bundled packages' licenses`);
