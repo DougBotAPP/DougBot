@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { createGeminiProvider, keyCheckRequest, keyRefusalOf, type ModelRequest, ProviderError } from "../src";
+import {
+  createGeminiProvider,
+  keyCheckRequest,
+  keyRefusalOf,
+  type ModelRequest,
+  ProviderError,
+  providerCause,
+} from "../src";
 import { sseData } from "../src/sse";
 import { scripted } from "./scripted";
 
@@ -247,7 +254,7 @@ describe("Gemini adapter (Interactions API, scripted transport)", () => {
     });
   });
 
-  test("HTTP errors: a bad key, no credit and no access aren't retried; limits and outages are, a daily quota isn't", async () => {
+  test("HTTP errors: a bad key, no credit and no access aren't retried; limits, outages and a daily quota are", async () => {
     const errorFor = async (status: number, code: string, message?: string) => {
       const { provider } = gemini(JSON.stringify({ error: { code, message } }), status);
       return (await failure(provider.stream(request(), quiet))) as ProviderError;
@@ -271,9 +278,37 @@ describe("Gemini adapter (Interactions API, scripted transport)", () => {
       retryable: true,
     });
     expect(shape(await errorFor(429, "quota_exceeded"))).toMatchObject({
-      message: "daily quota used up at the provider",
-      retryable: false,
+      message: "daily limit of this model reached at the provider",
+      retryable: true,
     });
+    // The free tier's daily limit as Google says it, a list of one included, with when to try again.
+    const free =
+      "Rate limit exceeded for model gemini-4-hydrogen (limit: 20 requests per day on Free Tier). Please retry in 15h39m37s or upgrade your tier.";
+    const spent = await errorFor(429, "too_many_requests", free);
+    expect(providerCause(spent)).toBe("daily_quota");
+    expect(Math.round(((spent.quota?.retryAt ?? 0) - Date.now()) / 1000 / 60)).toBe(15 * 60 + 40);
+    const listed = gemini(
+      JSON.stringify([
+        {
+          error: {
+            code: 429,
+            message: "You exceeded your current quota.",
+            details: [
+              { violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] },
+              { retryDelay: "3600s" },
+            ],
+          },
+        },
+      ]),
+      429,
+    );
+    const inList = (await failure(listed.provider.stream(request(), quiet))) as ProviderError;
+    expect(providerCause(inList)).toBe("daily_quota");
+    expect(inList.quota?.retryAt).toBeGreaterThan(Date.now() + 3_500_000);
+    const none = await errorFor(429, "too_many_requests", "(limit: 0 input tokens per minute on Free Tier).");
+    expect(providerCause(none)).toBe("daily_quota");
+    const minute = await errorFor(429, "too_many_requests", "limit: 5 requests per minute on Free Tier");
+    expect(minute.quota).toBeUndefined();
     expect(shape(await errorFor(503, "service_unavailable"))).toMatchObject({
       message: "provider error",
       retryable: true,
