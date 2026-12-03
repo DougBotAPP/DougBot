@@ -14,8 +14,13 @@
 ; itself by running this installer, signed with its own key, with the arguments of Tauri's updater
 ; (`/P /UPDATE /R /ARGS <the app's own arguments>`, tauri-plugin-updater's `updater_parameters`). Those arguments mean:
 ; no questions (only the progress page), remove the Tauri install, and open the app again, with the same arguments.
+; The template's uninstaller is built from this file too, where none of this is used (an unused function is an error there).
+!ifndef BUILD_UNINSTALLER
 Var BridgeUpdate
 Var BridgeArgs
+; The new app's exe: `APP_EXECUTABLE_FILENAME` is only defined after this file is read, so `customInstall` fills it.
+Var BridgeExe
+!endif
 
 ; Never the "for all users / only me" page: this installer is only ever per user.
 !macro customInstallMode
@@ -37,6 +42,7 @@ Var BridgeArgs
   ClearErrors
 !macroend
 
+!ifndef BUILD_UNINSTALLER
 Function BridgeSkipPage
   ${If} $BridgeUpdate == "1"
     Abort
@@ -95,7 +101,7 @@ Function RemoveTauriInstall
   ; Its login entry (the autostart plugin's) names the exe just removed: it now starts this app, with the same flag.
   ReadRegStr $R4 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "DougBot"
   ${If} $R4 != ""
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "DougBot" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --autostart'
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "DougBot" '"$BridgeExe" --autostart'
   ${EndIf}
   done:
   Pop $R4
@@ -104,8 +110,10 @@ Function RemoveTauriInstall
   Pop $R1
   Pop $R0
 FunctionEnd
+!endif
 
 !macro customInstall
+  StrCpy $BridgeExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
   ${If} $BridgeUpdate == "1"
     SetAutoClose true
   ${EndIf}
@@ -113,7 +121,7 @@ FunctionEnd
   ; The Tauri updater asked for a restart (`/R`, always, in the passive mode it uses): the app opens again, as the
   ; person who is signed in, with the arguments the old one had. The finish page, which does it otherwise, is skipped.
   ${If} $BridgeUpdate == "1"
-    ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" "$BridgeArgs"
+    ${StdUtils.ExecShellAsUser} $0 "$BridgeExe" "open" "$BridgeArgs"
   ${EndIf}
 !macroend
 
