@@ -4,7 +4,7 @@
  * binary, and a static pod's is not extracted, so the Swift can't be an Expo module's. With or without the widget
  * extension (`DOUGBOT_APPLE_TARGETS`): the Action Button, Siri and Shortcuts need none.
  * - The intents and their strings come from targets/live-activity, whose extension compiles the same files.
- * - AppShortcuts.xcstrings (Siri's phrases, every language) and the provider are the app's alone.
+ * - AppShortcuts.strings (Siri's phrases, from phrases.json) and the provider are the app's alone.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -15,7 +15,9 @@ const SOURCES = [
   "targets/live-activity/DougCallIntents.swift",
   "plugins/talk-shortcuts/DougTalkShortcuts.swift",
 ];
-const STRINGS = ["targets/live-activity/DougTalk.xcstrings", "plugins/talk-shortcuts/AppShortcuts.xcstrings"];
+const STRINGS = ["targets/live-activity/DougTalk.xcstrings"];
+/** Siri's phrases by language: AppShortcuts.strings, as a string catalog of them needs iOS 17. */
+const PHRASES = "plugins/talk-shortcuts/phrases.json";
 const CATALOG = "text.json.xcstrings";
 
 function withTalkShortcuts(config) {
@@ -28,9 +30,9 @@ function withTalkShortcuts(config) {
       return c;
     },
   ]);
-  return withXcodeProject(copied, (c) => {
+  return withXcodeProject(copied, async (c) => {
     const project = c.modResults;
-    const { projectName, projectRoot } = c.modRequest;
+    const { projectName, projectRoot, platformProjectRoot } = c.modRequest;
     const { addBuildSourceFileToGroup, addResourceFileToGroup } = IOSConfig.XcodeUtils;
     const at = (file) => `${projectName}/${path.basename(file)}`;
     for (const file of SOURCES)
@@ -51,6 +53,13 @@ function withTalkShortcuts(config) {
       ref.lastKnownFileType = CATALOG;
       delete ref.explicitFileType;
     }
+    await IOSConfig.Locales.writeStringsFile({
+      localesMap: JSON.parse(fs.readFileSync(path.join(projectRoot, PHRASES), "utf8")),
+      supportingDirectory: path.join(platformProjectRoot, projectName, "Supporting"),
+      fileName: "AppShortcuts.strings",
+      projectName,
+      project,
+    });
     for (const language of languagesOf(projectRoot)) project.addKnownRegion(language);
     return c;
   });
@@ -66,3 +75,4 @@ function languagesOf(projectRoot) {
 module.exports = withTalkShortcuts;
 module.exports.SOURCES = SOURCES;
 module.exports.STRINGS = STRINGS;
+module.exports.PHRASES = PHRASES;
