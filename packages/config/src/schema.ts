@@ -1666,6 +1666,12 @@ export const envVars = {
       "Lets the desktop apps of the Tauri era on a Mac update themselves to the Electron build (docs/adr/doug-0104-desktop-electron.md). The Electron build needs macOS 13 and the Tauri apps ran on 11, and the update request can't say which system it comes from, so while this is off `/api/desktop/update` keeps offering a Mac the newest Tauri release (nothing to install for the app it already is). Windows and Linux are not affected. Turn it on once the Mac's bridge is wanted.",
     section: "Sandbox",
   },
+  DESKTOP_BRIDGE_LINUX: {
+    schema: z.stringbool().default(false),
+    description:
+      "Lets the AppImage of the Tauri era on Linux update itself to the Electron build (docs/adr/doug-0104-desktop-electron.md), as `DESKTOP_BRIDGE_MAC` does for a Mac: while this is off `/api/desktop/update` keeps offering a Linux AppImage the newest Tauri-era release (one with no `latest-linux*.yml`), which is the build it already is. A deb is never updated in place. Windows is not affected.",
+    section: "Sandbox",
+  },
   OPERATOR_API_TOKEN: {
     schema: z
       .string()
