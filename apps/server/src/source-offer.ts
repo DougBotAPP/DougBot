@@ -1,14 +1,16 @@
 import { createHash } from "node:crypto";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import type { RateLimiter } from "@dougbot/adapters";
 import type { Config } from "@dougbot/config";
 import type { OpenAPIHono } from "@hono/zod-openapi";
+import type { Context } from "hono";
 import type { Logger } from "./logger";
 
 /**
  * The source of the commit this server runs, offered as a download (AGPL-3.0 section 13,
  * docs/adr/doug-0125-source-offer.md): the archive `scripts/source-offer.ts` put in the image, served only with
- * `SOURCE_ARCHIVE=on`.
+ * `SOURCE_ARCHIVE` not turned off.
  */
 export interface SourceOffer {
   commit: string;
@@ -26,7 +28,7 @@ type OfferConfig = Pick<Config, "SOURCE_ARCHIVE" | "SOURCE_ARCHIVE_DIR" | "DOUG_
 
 /**
  * Read once, at boot. Null when off, and when on without an archive of exactly this commit, whole: the server then
- * says `SOURCE_URL` as always, and logs why.
+ * says `SOURCE_URL` as always, and logs why. An image or a checkout with no archive at all is ordinary, not a fault.
  */
 export function loadSourceOffer(config: OfferConfig, log: Logger): SourceOffer | null {
   if (config.SOURCE_ARCHIVE !== "on") return null;
@@ -34,9 +36,13 @@ export function loadSourceOffer(config: OfferConfig, log: Logger): SourceOffer |
     log.error(`SOURCE_ARCHIVE is on but no source is offered: ${why}`);
     return null;
   };
+  const dir = resolve(config.SOURCE_ARCHIVE_DIR);
+  if (!existsSync(join(dir, "source-offer.json"))) {
+    log.info("No source archive in this build: sourceUrl is SOURCE_URL (docs/adr/doug-0125-source-offer.md)");
+    return null;
+  }
   const commit = config.DOUG_COMMIT;
   if (!commit) return refuse("this server doesn't know its commit (DOUG_COMMIT)");
-  const dir = resolve(config.SOURCE_ARCHIVE_DIR);
   try {
     const said = JSON.parse(readFileSync(join(dir, "source-offer.json"), "utf8")) as Record<string, unknown>;
     if (said.commit !== commit) return refuse("the archive is of another commit than DOUG_COMMIT");
@@ -53,12 +59,37 @@ export function loadSourceOffer(config: OfferConfig, log: Logger): SourceOffer |
 }
 
 /**
+ * How many whole downloads the archive gives in an hour: to one address (an IPv6 one by its /64) and to everybody, so
+ * a script can't turn a file of tens of megabytes into the server's bandwidth. A `HEAD`, the SHA-256 and a copy
+ * already current (304) count nothing.
+ */
+export const SOURCE_DOWNLOADS = { perAddress: 10, all: 120, windowMs: 3_600_000 };
+
+/**
  * `GET /source/<archive>` and `…<archive>.sha256`, public. The two addresses are fixed at boot and a request's path is
  * only compared with them: nothing of it reaches the disk. Everything else under `/source/` is a 404, off included,
  * never the web app's page.
  */
-export function registerSourceOffer(app: OpenAPIHono, offer: SourceOffer | null) {
-  app.get("/source/*", (c) => {
+export function registerSourceOffer(
+  app: OpenAPIHono,
+  offer: SourceOffer | null,
+  limit?: { limiter: RateLimiter; ipOf: (c: Context) => string },
+) {
+  /** Seconds until another download is let through; null: this one is. */
+  const wait = async (c: Context) => {
+    if (!limit) return null;
+    const { perAddress, all, windowMs } = SOURCE_DOWNLOADS;
+    const ip = limit.ipOf(c);
+    // With no proxy saying the address, everybody would share one: only the count for all holds then.
+    const mine = await limit.limiter.consume(`source:${ip}`, {
+      limit: ip === "unknown" ? all : perAddress,
+      windowMs,
+    });
+    // A refused address takes nothing from everybody's count.
+    const taken = mine.allowed ? await limit.limiter.consume("source:all", { limit: all, windowMs }) : mine;
+    return taken.allowed ? null : Math.max(1, Math.ceil((taken.resetAt.getTime() - Date.now()) / 1000));
+  };
+  app.get("/source/*", async (c) => {
     // A cache in front keeps it an hour: turned off, it is soon gone everywhere.
     const shared = { "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" };
     if (offer && c.req.path === `/source/${offer.file}`) {
@@ -72,6 +103,14 @@ export function registerSourceOffer(app: OpenAPIHono, offer: SourceOffer | null)
         "x-checksum-sha256": offer.sha256,
       };
       if (c.req.header("if-none-match") === headers.etag) return c.body(null, 304, { etag: headers.etag });
+      // The headers alone: no body to build, nothing to count.
+      if (c.req.raw.method === "HEAD") return new Response(null, { headers });
+      const retry = await wait(c);
+      if (retry !== null)
+        return c.text("Too many downloads, try again later", 429, {
+          "retry-after": String(retry),
+          "cache-control": "no-store",
+        });
       // Streamed from the disk, never read whole into memory.
       return new Response(Bun.file(offer.path), { headers });
     }

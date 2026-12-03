@@ -11,6 +11,7 @@ import installScript from "../../../install.sh" with { type: "text" };
 import { registerAppLinks } from "./app-links";
 import { authHandler, signInPageUrl } from "./auth";
 import { apiBodyLimit } from "./http/body-limit";
+import { requestLimitIp } from "./http/client-ip";
 import { errorPages } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
 import { createLogger, type Logger, loggedPath } from "./logger";
@@ -232,7 +233,12 @@ export function createApp(options: AppOptions) {
       }
       return res;
     });
-    const deps: AppDeps = { log, client: options.client ?? null, ...options.services };
+    const deps: AppDeps = {
+      log,
+      client: options.client ?? null,
+      ...options.services,
+      sourceDownload: sourceOffer?.url ?? null,
+    };
     registerInstance(api, deps, version, sourceOffer?.url);
     registerServerLatest(api, deps, { fetch: deps.extras?.updateFetch });
     registerFeedbackFiles(api, deps);
@@ -509,7 +515,15 @@ export function createApp(options: AppOptions) {
   app.notFound((c) =>
     c.req.path.startsWith("/api/") ? apiError(c, 404, "not_found", "Route not found") : c.text("Not found", 404),
   );
-  registerSourceOffer(app, sourceOffer);
+  const services = options.services;
+  registerSourceOffer(
+    app,
+    sourceOffer,
+    services && {
+      limiter: services.adapters.rateLimiter,
+      ipOf: (c) => requestLimitIp(c.req.raw.headers, services.config.TRUSTED_PROXIES),
+    },
+  );
   for (const path of ["/install", "/install.sh"]) {
     app.get(path, (c) =>
       c.body(installScript, 200, { "content-type": "text/x-shellscript; charset=utf-8", "cache-control": "no-store" }),
