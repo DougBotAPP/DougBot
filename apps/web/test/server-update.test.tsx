@@ -5,6 +5,7 @@ setupDom();
 
 import type { ServerUpdate } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { updaterCommand } from "@/components/ServerUpdate";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -69,11 +70,43 @@ test("a newer DougBot: the dialog says from where to where and what changed, and
   expect(within(dialog).getByRole("button", { name: "Atualizar agora" }).hasAttribute("disabled")).toBe(true);
 });
 
-test("no updater on the machine: the command that turns it on, and no button to press", async () => {
+test("no updater on the machine: the command comes from the server address, never private GitHub, and no button to press", async () => {
   await go(seedState({ serverUpdate: available({ updater: false, current: null }) }));
   await click(within(foot()).getByRole("button", { name: "Atualizar o DougBot" }));
   const dialog = screen().getByRole("dialog", { name: "Atualizar o DougBot" });
   expect(dialog.textContent).toContain("Versão nova: 2222222");
-  expect(dialog.querySelector(".machine-command code")?.textContent).toContain("sudo sh doug-update.sh install");
+  const code = dialog.querySelector(".machine-command code")?.textContent ?? "";
+  expect(code).toBe(
+    "curl -fsSL https://app.agentes.chat/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
+  );
+  expect(code).not.toContain("raw.githubusercontent.com");
+  expect(code).not.toContain("github.com/DougBotAPP");
   expect(within(dialog).getByRole("button", { name: "Atualizar agora" }).hasAttribute("disabled")).toBe(true);
+
+  cleanup();
+  await go(
+    seedState({
+      serverUpdate: available({ updater: false, current: null }),
+      instance: { url: "https://meu.servidor.example" },
+    }),
+  );
+  await click(within(foot()).getByRole("button", { name: "Atualizar o DougBot" }));
+  const customCode = screen()
+    .getByRole("dialog", { name: "Atualizar o DougBot" })
+    .querySelector(".machine-command code")?.textContent;
+  expect(customCode).toBe(
+    "curl -fsSL https://meu.servidor.example/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
+  );
+});
+
+test("updaterCommand normalizes the server origin and falls back cleanly", () => {
+  expect(updaterCommand("https://srv.example.com/app/path")).toBe(
+    "curl -fsSL https://srv.example.com/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
+  );
+  expect(updaterCommand(null)).toBe(
+    "curl -fsSL https://dougbot.app/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
+  );
+  expect(updaterCommand("javascript:alert(1)")).toBe(
+    "curl -fsSL https://dougbot.app/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
+  );
 });

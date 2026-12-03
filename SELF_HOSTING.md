@@ -190,7 +190,7 @@ opens what changed and **Update now**. The server can't replace its own containe
 does it, run every minute by a systemd timer. Turn it on once, in the folder with `docker-compose.yml` and `.env`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/DougBotAPP/dougbot/main/deploy/update/doug-update.sh -o doug-update.sh
+curl -fsSL https://dougbot.app/install/doug-update.sh -o doug-update.sh
 sudo sh doug-update.sh install
 ```
 
@@ -2042,9 +2042,10 @@ mkdir -p ~/dougbot && cp docker-compose.yml ~/dougbot/
 AGENTES_INSTALL_SETUP=$PWD/packages/setup/dist/index.js sh install.sh --dir ~/dougbot
 ```
 
-An image built from a checkout carries the Doug team only when its texts, which are not in the
-repository, are at `.doug-texts/texts.json` before the build (git ignores the folder); a broken or
-incomplete file fails the build.
+An image built from a checkout carries the Doug team only when the bundle prepared for the public image
+(its texts, which are not in the repository) is at `.doug-texts/texts.json` before the build (git
+ignores the folder). Without it, or with a file that is broken, incomplete or not prepared, the build
+goes on without the team and says why.
 
 The image gets the tag the compose file runs, so Compose finds it on this machine and pulls nothing
 for it. The compose file copied from the checkout matches the image you built; the setup keeps a
