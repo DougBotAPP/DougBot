@@ -5646,6 +5646,7 @@
       "title": "ショートカット",
       "move": "通知間を移動",
       "done": "完了にする",
+      "unread": "既読または未読にする",
       "reply": "返信",
       "open": "開く"
     },
@@ -5812,6 +5813,10 @@
     "replyTip": "返信 · R",
     "done": "完了",
     "doneTip": "完了 · E",
+    "markRead": "既読にする",
+    "markReadTip": "既読にする · U",
+    "markUnread": "未読にする",
+    "markUnreadTip": "未読にする · U",
     "restore": "元に戻す",
     "restoreTip": "元に戻す · E",
     "snooze": "あとで通知",

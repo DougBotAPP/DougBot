@@ -6002,6 +6002,7 @@
       "title": "Raccourcis",
       "move": "Passer d'une notification à l'autre",
       "done": "Marquer comme fait",
+      "unread": "Marquer comme lue ou non lue",
       "reply": "Répondre",
       "open": "Ouvrir"
     },
@@ -6196,6 +6197,10 @@
     "replyTip": "Répondre · R",
     "done": "Fait",
     "doneTip": "Fait · E",
+    "markRead": "Marquer comme lue",
+    "markReadTip": "Marquer comme lue · U",
+    "markUnread": "Marquer comme non lue",
+    "markUnreadTip": "Marquer comme non lue · U",
     "restore": "Restaurer",
     "restoreTip": "Restaurer · E",
     "snooze": "Me le rappeler plus tard",
