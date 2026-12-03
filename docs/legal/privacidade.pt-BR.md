@@ -3,19 +3,19 @@
 > [!warning] Rascunho, sujeito à revisão jurídica
 > Este documento é um rascunho e precisa ser revisado por advogado antes de ser usado com clientes. Os campos entre colchetes, `[a preencher]`, são dados da empresa que ainda não foram informados.
 
-Atualizado em 18 de novembro de 2026.
+Atualizado em 3 de dezembro de 2026.
 
 ## 1. Visão geral e papéis
 
-Esta Política explica quais dados pessoais o DougBot trata, para quê, por quanto tempo, com quem são compartilhados e como cada pessoa pode exercer os seus direitos, conforme a Lei nº 13.709/2018 (LGPD).
+Esta Política explica quais dados pessoais o DougBot trata, para quê, por quanto tempo, com quem são compartilhados e como cada pessoa pode exercer os seus direitos, conforme a Lei nº 13.709/2018 (LGPD) e, para pessoas no Espaço Econômico Europeu, no Reino Unido e na Califórnia, conforme o GDPR, o GDPR do Reino Unido e a Lei de Privacidade do Consumidor da Califórnia (CCPA/CPRA).
 
 Há dois papéis, e eles precisam ficar claros:
 
-- **A empresa cliente é a controladora** dos dados que as pessoas e os agentes colocam no workspace: mensagens, arquivos, tarefas, wiki, memória dos agentes, registros de uso e tudo o mais que pertence ao workspace. Ela decide o que é tratado, para quê e por quem entra.
-- **O Prestador é o operador** desses dados: trata o conteúdo do workspace apenas para operar a instalação, seguindo as instruções da empresa cliente e o Acordo de Tratamento de Dados do Anexo I.
+- **A empresa cliente é a controladora** (uma empresa, ou uma pessoa cujo workspace é só dela) dos dados que as pessoas e os agentes colocam no workspace: mensagens, arquivos, tarefas, wiki, memória dos agentes, registros de uso e tudo o mais que pertence ao workspace. Ela decide o que é tratado, para quê e por quem entra.
+- **O Prestador é o operador** desses dados: trata o conteúdo do workspace apenas para operar a instalação, seguindo as instruções da empresa cliente e o Acordo de Tratamento de Dados do Anexo I, que vale sem assinatura à parte.
 - **O Prestador é o controlador** dos dados da conta que ele mesmo cria e mantém para dar acesso ao Serviço (nome, e-mail, credenciais, sessões), e dos dados de segurança e de operação da instalação.
 
-Cada instalação pertence a um Cliente e fica no servidor dele, em {{serverLocation}}. Os dados de um Cliente não se misturam com os de outro.
+O DougBot é um serviço hospedado, compartilhado por vários workspaces. Ele roda em servidores em {{serverLocation}}, e o Serviço liga cada registro ao workspace a que pertence, de modo que os dados de um workspace ficam separados dos de outro. Está disponível na web, nos aplicativos para Mac, Windows e Linux, nos aplicativos para iPhone e Android e em uma extensão de navegador, e esta Política vale para todos eles.
 
 ## 2. Dados que tratamos
 
@@ -26,6 +26,7 @@ Cada instalação pertence a um Cliente e fica no servidor dele, em {{serverLoca
 - sessões de login, com o endereço IP, o navegador ou o aplicativo e as datas de início e de expiração
 - tokens de notificação dos aparelhos em que a pessoa entra (celular e navegador)
 - registros de segurança, como tentativas de entrada, códigos enviados por e-mail e bloqueios
+- registros de denúncias e de retenções feitas em uma conta, em um workspace ou em um agente depois de uma análise de abuso
 
 **Dados do workspace, de que a empresa cliente é controladora e o Prestador é operador:**
 
@@ -53,13 +54,15 @@ Cada instalação pertence a um Cliente e fica no servidor dele, em {{serverLoca
 
 Tratamos dados pessoais com base nas seguintes hipóteses da LGPD:
 
-- **Execução de contrato** (art. 7º, V): criar e manter a conta, dar acesso ao workspace, operar os agentes, cobrar pela implantação quando houver cobrança.
+- **Execução de contrato** (art. 7º, V): criar e manter a conta, dar acesso ao workspace, operar os agentes, cobrar por um plano pago, quando houver.
 - **Cumprimento de obrigação legal ou regulatória** (art. 7º, II): guardar documentos fiscais, atender ordens judiciais e administrativas, manter registros de acesso exigidos por lei.
 - **Legítimo interesse** (art. 7º, IX): manter a segurança da instalação, prevenir abuso e fraude, corrigir falhas e medir o funcionamento do Serviço, o que inclui o relatório de uso anônimo do item 11. O interesse é o de manter o Serviço seguro e funcionando, o relatório leva só contagens e tamanhos, e a pessoa pode se opor desligando-o, como o item 11 explica.
 - **Consentimento** (art. 7º, I): quando a empresa cliente ou a pessoa escolhe ligar uma funcionalidade opcional que envolva dados pessoais, como a transcrição de voz por um serviço externo ou uma conta de modelo conectada, e quando uma empresa se inscreve na lista de espera (item 12). O consentimento pode ser retirado a qualquer momento pelo próprio ajuste que o ligou.
 - **Proteção da vida ou da tutela da saúde** (art. 7º, VII) e **exercício regular de direitos** (art. 7º, VI): apenas quando uma situação concreta exigir, como responder a uma emergência ou defender um direito em processo.
 
-Não vendemos dados pessoais e o Prestador não usa o conteúdo do workspace para treinar modelos de inteligência artificial. O que cada provedor de modelo faz com o que recebe, inclusive treino, segue os termos e as configurações de cada um, que a empresa cliente escolhe: confira-os antes de conectar uma conta (item 4).
+Para pessoas no Espaço Econômico Europeu e no Reino Unido, as mesmas finalidades se apoiam no GDPR e no GDPR do Reino Unido: execução de contrato (art. 6(1)(b)), obrigação legal (art. 6(1)(c)), legítimo interesse (art. 6(1)(f)) e consentimento (art. 6(1)(a)). Onde nos apoiamos no legítimo interesse, a pessoa pode se opor, como o item 14 explica.
+
+Não vendemos dados pessoais, nem os compartilhamos para publicidade comportamental entre contextos, e o Prestador não usa o conteúdo do workspace para treinar modelos de inteligência artificial. O que cada provedor de modelo faz com o que recebe, inclusive treino, segue os termos e as configurações de cada um, que a empresa cliente escolhe: confira-os antes de conectar uma conta (item 4).
 
 ## 4. O que os agentes enviam a modelos de inteligência artificial
 
@@ -114,7 +117,7 @@ Além dos provedores de modelo, a instalação pode usar serviços externos. Cad
 - **Transcrição de voz** por um serviço de fala configurado pela instalação (AssemblyAI, ElevenLabs, Soniox, Groq, OpenAI ou DeepInfra, na ordem em que a instalação os tenta). Ele recebe o áudio da mensagem de voz. Os agentes que falam no WhatsApp com a ElevenLabs enviam a ela o texto que vão dizer. Um servidor de fala da própria instalação, na mesma rede, não manda nada para fora.
 {{/if}}
 {{#if svc.push}}
-- **Notificações no celular**, com o texto do aviso e o token do aparelho, enviadas{{#if svc.pushDirect}} diretamente ao Firebase Cloud Messaging (Android) e ao Apple Push Notification service (iPhone), com as credenciais da instalação{{/if}}{{#if svc.pushRelay}}{{#if svc.pushDirect}}, e, onde a instalação não tem as credenciais de uma plataforma,{{/if}} pelo relay de notificações do projeto agentes.chat, por onde passa o texto de cada aviso{{/if}}.
+- **Notificações no celular**, com o texto do aviso e o token do aparelho, enviadas{{#if svc.pushDirect}} diretamente ao Firebase Cloud Messaging (Android) e ao Apple Push Notification service (iPhone), com as credenciais da instalação{{/if}}{{#if svc.pushRelay}}{{#if svc.pushDirect}}, e, onde a instalação não tem as credenciais de uma plataforma,{{/if}} pelo relay de notificações do DougBot (dougbot.app), por onde passa o texto de cada aviso{{/if}}.
 {{/if}}
 - **Notificações no navegador** (Web Push), cifradas e entregues pelo serviço de notificações do próprio navegador (Google, Mozilla ou Apple), com a chave que o servidor gera.
 {{#if svc.composio}}
@@ -130,7 +133,7 @@ Além dos provedores de modelo, a instalação pode usar serviços externos. Cad
 {{#if svc.billing}}
 - **Cobrança**, por um serviço à parte. Quando uma pessoa abre a página de plano e cobrança, o servidor entrega a ele, por um link assinado, o nome e o identificador do workspace, o identificador, o nome, o e-mail, o papel e o idioma da pessoa e contagens de uso (membros, agentes, mensagens, canais, arquivos, armazenamento). O DougBot não guarda números de cartão.
 {{/if}}
-- **Hospedagem**: o servidor onde a instalação roda, contratado pelo Prestador ou pela empresa cliente, em {{serverLocation}}.
+- **Hospedagem**: os servidores onde o Serviço roda, contratados pelo Prestador, em {{serverLocation}}.
 {{#if svc.telemetry}}
 - **Relatório de uso anônimo** ao projeto DougBot, descrito no item 11.
 {{/if}}
@@ -164,7 +167,7 @@ A cópia é só do banco de dados. Os arquivos que ficam em um bucket ou em uma 
 
 Um dado apagado pelo Serviço pode continuar em uma cópia de segurança até o prazo acima. Ele não é usado para nada e sai com a expiração da cópia.
 {{else}}
-Esta instalação não tem cópia de segurança do banco de dados configurada. Se o Prestador ou a empresa cliente guardar cópias por outro meio, o contrato diz como e por quanto tempo.
+Esta instalação não tem cópia de segurança do banco de dados configurada. Se o Prestador guardar cópias por outro meio, esta Política diz como e por quanto tempo.
 {{/if}}
 
 ## 9. Segurança
@@ -175,18 +178,18 @@ Se o Prestador souber de um incidente de segurança que possa acarretar risco ou
 
 ## 10. Transferência internacional
 
-A instalação fica em {{serverLocation}}. Os provedores de modelo e os serviços do item 5 podem tratar dados em outros países, sob os termos e as salvaguardas deles. Quando a transferência sair do Brasil, ela se apoia nas hipóteses do art. 33 da LGPD, em especial as cláusulas contratuais específicas, as cláusulas-padrão ou as normas corporativas globais do fornecedor.
+A instalação fica em {{serverLocation}}. Os provedores de modelo e os serviços do item 5 podem tratar dados em outros países, sob os termos e as salvaguardas deles. Quando a transferência sair do Brasil, ela se apoia nas hipóteses do art. 33 da LGPD, em especial as cláusulas contratuais específicas, as cláusulas-padrão ou as normas corporativas globais do fornecedor. Para dados pessoais de pessoas no Espaço Econômico Europeu ou no Reino Unido, a transferência para um país sem decisão de adequação se apoia nas cláusulas contratuais-padrão da Comissão Europeia (com o adendo do Reino Unido) ou na participação do fornecedor em um arcabouço aprovado, e a pessoa pode perguntar ao encarregado como uma transferência específica é protegida.
 
 ## 11. Relatório de uso anônimo
 
 {{#if svc.telemetry}}
-A instalação envia uma vez por dia um relatório de uso anônimo para o endereço de telemetria do projeto DougBot, do qual o DougBot deriva. O relatório leva contagens e tamanhos: quantas pessoas, agentes e computadores existem, quais modelos foram usados e quantos tokens, o tamanho das máquinas e o quanto os navegadores dos agentes trafegaram. Ele nunca leva mensagens, arquivos, nomes, e-mails, endereços, caminhos ou identificadores de pessoas, de workspaces ou de computadores. O único identificador é um número aleatório criado na primeira inicialização da instalação.
+A instalação envia uma vez por dia um relatório de uso anônimo para o painel de uso do próprio projeto DougBot. O relatório leva contagens e tamanhos: quantas pessoas, agentes e computadores existem, quais modelos foram usados e quantos tokens, o tamanho das máquinas e o quanto os navegadores dos agentes trafegaram. Ele nunca leva mensagens, arquivos, nomes, e-mails, endereços, caminhos ou identificadores de pessoas, de workspaces ou de computadores. O único identificador é um número aleatório criado na primeira inicialização da instalação.
 
 O envio vem **ligado por padrão** (é uma opção de saída, e não depende de consentimento), e a base legal é o legítimo interesse do art. 7º, IX, da LGPD: o do projeto em saber como o software funciona para mantê-lo e corrigi-lo, com dados que não identificam ninguém.
 {{#if telemetryForced}}
 Nos servidores do próprio DougBot o relatório não pode ser desligado.
 {{else}}
-Para desligá-lo, o proprietário da instalação define `TELEMETRY=off` na configuração do servidor ou usa o interruptor em Configurações › Geral. Desligado, nada é enviado. O comando `agentes telemetry` mostra exatamente o que seria enviado.
+Para desligá-lo, o proprietário da instalação define `TELEMETRY=off` na configuração do servidor ou usa o interruptor em Configurações › Geral. Desligado, nada é enviado. O comando `telemetry` do servidor mostra exatamente o que seria enviado.
 {{/if}}
 {{else}}
 Esta instalação não envia relatório de uso: o envio está desligado por configuração (`TELEMETRY=off`).
@@ -220,6 +223,10 @@ Como exercer cada um:
 - **Revogação do consentimento e oposição:** escreva para o encarregado, ou desligue no próprio Serviço a funcionalidade que dependia do consentimento.
 - **Reclamação:** a pessoa pode reclamar à ANPD (https://www.gov.br/anpd).
 
+**Pessoas no Espaço Econômico Europeu e no Reino Unido** têm também, pelo GDPR e pelo GDPR do Reino Unido, os direitos de acesso, retificação, apagamento, limitação do tratamento, portabilidade e oposição ao tratamento baseado em legítimo interesse, e o direito de não ficar sujeitas a uma decisão baseada só em tratamento automatizado com efeitos legais ou igualmente significativos (o Serviço não toma nenhuma). Eles se exercem pelos mesmos meios acima, e a pessoa pode reclamar à autoridade de proteção de dados do país onde mora, trabalha ou onde ocorreu o problema.
+
+**Pessoas na Califórnia** têm, pela CCPA/CPRA, os direitos de saber quais informações pessoais são coletadas, usadas e divulgadas, de apagá-las, de corrigi-las, de recusar a venda ou o compartilhamento delas (não fazemos nenhum dos dois) e de limitar o uso de informações pessoais sensíveis (só as usamos para prestar o Serviço), e de não ser tratadas pior por exercer esses direitos. Escreva para o encarregado para exercê-los.
+
 Quando o pedido for sobre conteúdo do workspace, o Prestador encaminha à empresa cliente, que é a controladora, e a auxilia a responder, como o Anexo I prevê. O Prestador responde aos pedidos de que é controlador no prazo que a LGPD fixa.
 
 ## 15. Encarregado pelo tratamento de dados
@@ -228,7 +235,7 @@ O encarregado (DPO) do Prestador é {{dpo}}, e o contato é {{dpoEmailLink}}. Ta
 
 ## 16. Crianças e adolescentes
 
-O Serviço é para maiores de 18 anos. Não coletamos intencionalmente dados de crianças ou adolescentes. Se isso acontecer, avise o encarregado, e os dados serão apagados.
+O Serviço é para maiores de 18 anos e não se dirige a crianças ou adolescentes. Não coletamos intencionalmente os dados deles. Se isso acontecer, avise o encarregado, e os dados serão apagados.
 
 ## 17. Alterações desta Política
 
@@ -240,9 +247,9 @@ Dúvidas, pedidos e reclamações vão para o encarregado: {{dpo}}, {{dpoEmailLi
 
 ## Anexo I: Acordo de Tratamento de Dados (DPA)
 
-Este Anexo integra os Termos de Uso. Ele vale para todo dado pessoal que o Prestador tratar em nome da empresa cliente (o "Controlador") ao operar a instalação do DougBot.
+Este Anexo integra os Termos de Uso. Ele vale, sem assinatura à parte, para todo dado pessoal que o Prestador tratar em nome da empresa cliente (o "Controlador") ao operar o Serviço, e quer atender ao art. 28 do GDPR e do GDPR do Reino Unido e ao art. 39 da LGPD.
 
-**1. Objeto.** O Prestador trata dados pessoais apenas para fornecer, operar, manter, atualizar, proteger e fazer cópia de segurança da instalação do DougBot, e para prestar o suporte contratado.
+**1. Objeto.** O Prestador trata dados pessoais apenas para fornecer, operar, manter, atualizar, proteger e fazer cópia de segurança do Serviço, e para prestar suporte.
 
 **2. Natureza e finalidade.** O tratamento inclui armazenar, organizar, consultar, transmitir, cifrar, copiar e apagar dados, conforme as instruções do Controlador e o uso que ele faz do Serviço. O Prestador não usa os dados para finalidade própria, não os vende e não os usa para treinar modelos.
 
@@ -252,7 +259,7 @@ Este Anexo integra os Termos de Uso. Ele vale para todo dado pessoal que o Prest
 
 **5. Confidencialidade.** Quem acessa os dados em nome do Prestador está sujeito a dever de confidencialidade e acessa apenas o necessário para a sua função.
 
-**6. Segurança.** O Prestador aplica as medidas técnicas e administrativas do item 9 desta Política, e outras que o contrato prever. As medidas são revistas quando o risco muda.
+**6. Segurança.** O Prestador aplica as medidas técnicas e administrativas do item 9 desta Política, e outras que adotar. As medidas são revistas quando o risco muda.
 
 **7. Suboperadores.** O Controlador autoriza o Prestador a usar os serviços do Anexo II, que recebem só o necessário para a finalidade indicada. O Prestador mantém a lista atualizada, informa o Controlador antes de incluir um suboperador novo que trate dados pessoais e responde pelos deveres de cada um perante o Controlador.
 
@@ -262,7 +269,7 @@ Este Anexo integra os Termos de Uso. Ele vale para todo dado pessoal que o Prest
 
 **10. Avaliação de impacto.** Quando o Controlador precisar de uma avaliação de impacto à proteção de dados, o Prestador fornece as informações de que dispõe sobre o tratamento que realiza.
 
-**11. Término.** Encerrado o contrato, o Prestador devolve ou apaga os dados pessoais conforme a escolha do Controlador, ressalvadas as cópias de segurança pelo prazo do item 8 desta Política e o que a lei obrigar a guardar. Encerrado o contrato de uma instalação, ela é desligada e os dados são eliminados como o item 7 desta Política descreve.
+**11. Término.** Quando o Controlador exclui o workspace ou deixa de usar o Serviço, o Prestador apaga os dados pessoais como o item 7 desta Política descreve, e antes disso o Controlador pode exportar ou pedir o seu conteúdo, ressalvadas as cópias de segurança pelo prazo do item 8 desta Política e o que a lei obrigar a guardar.
 
 **12. Auditoria.** O Prestador fornece ao Controlador as informações razoavelmente necessárias para demonstrar o cumprimento deste Anexo, incluindo relatórios e respostas a questionários, e permite auditorias combinadas com antecedência, sem prejuízo da segurança da instalação e dos outros clientes.
 
@@ -295,7 +302,7 @@ A tabela mostra, para cada serviço, se ele está ligado nesta instalação, con
 | Busca por significado | Encontrar textos por sentido | Os trechos indexados | {{on:svc.embeddings}} |
 | Relatórios de erro (Sentry) | Diagnosticar falhas | O erro, a pilha e a versão | {{on:svc.errors}} |
 | Relatório de uso anônimo | Medir o funcionamento do projeto | Contagens e tamanhos, nunca conteúdo | {{on:svc.telemetry}} |
-| Serviço de cobrança | Cobrar a implantação, quando houver | Dados da conta e contagens de uso | {{on:svc.billing}} |
+| Serviço de cobrança | Cobrar um plano pago, quando houver | Dados da conta e contagens de uso | {{on:svc.billing}} |
 | Cópia de segurança do banco | Restaurar a instalação | O banco de dados, sem os arquivos de bucket | {{on:backup}} |
 | Hospedagem | Manter a instalação no ar | Tudo o que a instalação guarda | Sempre |
 

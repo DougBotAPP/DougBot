@@ -85,3 +85,38 @@ The first draft promised more than the code did and changed servers already runn
    `COMPANY_REQUESTS_RETENTION_DAYS`) has its own section, shown only where the server reports that retention.
 9. The language switch moves between `/termos` and `/terms` (and the policy's pair), `lang` follows the document, and
    the page shows a skeleton until the details arrive.
+
+## Addendum 2026-12-03: dougbot.app serves DougBot's own documents, as a shared hosted service
+
+The first decision (§4 and addendum item 5) left agentes.chat Cloud's documents on `/terms` and `/privacy` wherever the
+server says it is `cloud`, and dougbot.app is one of those hosts (`isAgentesCloud`). So the public service launched
+with another company's contract, its controller and its governing law. What changes:
+
+1. **No server serves another project's contract.** `legalPage` (`apps/web/src/app/guards.ts`) no longer has a `cloud`
+   answer. On DougBot's own servers (`instance.cloud`) `/terms` and `/privacy` (English) and `/termos` and
+   `/privacidade` (Portuguese) are DougBot's documents (`LegalPage`), each with a language switch that moves between
+   the pair; a `TERMS_URL` or `PRIVACY_URL` on another host still redirects there. `CloudLegalPage` is gone (the
+   remaining "no page" view is `NoLegalPage`); `packages/i18n/src/legal` stays in the tree for its own tests but nothing
+   serves it. The attribution "Based on agentes.chat by Codari Global, LLC" is untouched: the About screens, the
+   NOTICE file and the Terms' section 3 keep it.
+2. **The official hosts' defaults stay `/terms` and `/privacy`** (`packages/config/src/index.ts`), and the apps pick the
+   language: `legalLinkFor` (`packages/client/src/lib/legal-links.ts`) turns an address of this same server, at one of
+   the four paths, into the Portuguese pair when the app's language is Portuguese and the English pair otherwise. The
+   web's sign-in and sign-up screens, the invitation page and Settings › Your account use it, and so do the phone's
+   sign-in and invitation screens. An address on another host, or another path, is left as written.
+3. **`/support` (and `/suporte`) is a public page** (`apps/web/src/pages/SupportPage.tsx`), for the stores' listings: the
+   server's support address and WhatsApp (`SUPPORT_EMAIL`, `SUPPORT_WHATSAPP`, from `auth-config`), else the legal
+   address, what to include in a request, how to delete an account or a workspace (7 days, ADR 0088) and the Terms and
+   Privacy Policy in the reader's language. Portuguese or English by the app's language.
+4. **The four documents describe the shared service**, not one installation per customer: many workspaces on the same
+   servers, kept apart by workspace (`org_id` on every tenant table); the web, Mac, Windows, Linux, iPhone, Android and
+   browser extension; beta with no price or quota promised beyond what the Service shows, and paid plans shown before
+   acceptance; reports and moderation (section 5, kept as the acceptable-use section the apps cite when a workspace or
+   account is held, with `legal@dougbot.app` on DougBot's own servers); 18 or older; AI output can be wrong; account and
+   workspace deletion after the 7-day window; and in the Privacy Policy the GDPR and UK GDPR bases, transfers and rights,
+   the California rights, and the Data Processing Addendum as part of the Terms without a separate signature. The phone
+   push relay is DougBot's own (`dougbot.app`), not another project's. The placeholders, the `LEGAL_*` settings and the
+   draft notice are unchanged, and a server that sets only `LEGAL_COMPANY_NAME` still gets whole pages, with the missing
+   fields reading `[a preencher]` / `[to be filled]` and the draft notice on.
+5. **Nothing else about self-hosting changes**: the defaults for a server that names its company are still `/termos` and
+   `/privacidade`, and a server that sets nothing still has no page.
