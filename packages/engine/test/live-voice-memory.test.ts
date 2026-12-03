@@ -1,21 +1,25 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { userTopic } from "@dougbot/adapters";
+import { createPostgresPubSub, userTopic } from "@dougbot/adapters";
 import { and, eq, schema, sql } from "@dougbot/db";
 import {
+  addChannelMember,
   addLiveLines,
   agentCallInstructions,
   askFromLiveRoom,
   callInstructions,
   endLiveRoom,
   fileForModel,
+  getArtifact,
   headAndTail,
   houseSessionUpdate,
   INLINE_TRANSCRIPT_CHARS,
+  isAnswerMessage,
   joinLiveRoom,
   LIVE_LINE_CHARS,
   LIVE_ROOM_MAX_LINES,
   type LiveVoiceDeps,
   MAX_MESSAGE_LENGTH,
+  openPersonAgentDm,
   postCallSummary,
   postPersonMessage,
   saveLiveVoiceKey,
@@ -23,7 +27,7 @@ import {
   spokenDelegationReply,
   startLiveSession,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 
 /**
  * What a live voice call leaves behind and says aloud (docs/adr/doug-0006-live-voice.md, addendum 2026-12-03): no part of
@@ -80,6 +84,17 @@ function agentSays(ms: number, body: string, meta: Record<string, unknown> = {})
       });
     }, ms),
   );
+}
+
+/** Waits for the host's `live.answer`, so no wait for it outlives the test's database. */
+function answered(userId: string) {
+  return new Promise<void>((resolve) => {
+    const off = f.pubsub.subscribe(userTopic(f.org.id, userId), (e) => {
+      if (e.type !== "live.answer") return;
+      off();
+      resolve();
+    });
+  });
 }
 
 const brain = () => ({ orgId: f.org.id, userId: f.owner.id, channelId: f.general.id, agentId: f.agent.id });
@@ -463,5 +478,135 @@ describe("what the voice is told about writing", () => {
     expect(house).toContain("write, draft or leave a text, an email, a message, code, a list or a document");
     expect(house).toContain("never dictated or recited aloud");
     expect(house).toContain("confirm briefly in the first person");
+  });
+});
+
+describe("who reads a call's transcript", () => {
+  test("a call in the person's DM with the agent: the file is the DM's, read by the agent there and by no one else", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const admin = await addMember(f.db, f.org.id, "admin", "Rui");
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const posted: Posted[] = [];
+    await postCallSummary(deps(posted), { ...brain(), channelId: dm.id }, "session-dm", longCall(400), Date.now());
+    const [artifactId] = posted[0]?.attachments ?? [];
+    if (!artifactId) throw new Error("no file");
+
+    const inDm = { type: "agent" as const, agentId: f.agent.id, channelId: dm.id };
+    const read = await fileForModel(f.artifactDeps, inDm, f.org.id, artifactId);
+    expect(read.text).toContain("MEIO-DA-CHAMADA");
+    expect((await getArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, artifactId)).id).toBe(
+      artifactId,
+    );
+    for (const other of [bia, admin])
+      await expect(
+        getArtifact(f.artifactDeps, { type: "person", userId: other.id }, f.org.id, artifactId),
+      ).rejects.toThrow();
+    // The same agent elsewhere doesn't carry the DM's file into a channel.
+    await expect(
+      fileForModel(f.artifactDeps, { ...inDm, channelId: f.general.id }, f.org.id, artifactId),
+    ).rejects.toThrow();
+  });
+
+  test("someone who may not add files still gets the whole call in the message", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const dm = await openPersonAgentDm(f.db, f.org.id, bia.id, f.agent.id);
+    await everyoneWithout(f.db, f.org.id, "upload_files");
+    const posted: Posted[] = [];
+    const hers = { ...brain(), userId: bia.id, channelId: dm.id };
+    await postCallSummary(deps(posted), hers, "session-no-upload", longCall(400), Date.now());
+    expect(posted[0]?.attachments).toEqual([]);
+    for (const mark of ["COMEÇO-DA-CHAMADA", "MEIO-DA-CHAMADA", "FIM-DA-CHAMADA"])
+      expect(posted[0]?.body).toContain(mark);
+    expect(await f.db.select().from(schema.artifacts)).toEqual([]);
+  });
+});
+
+describe("long speech in a room, over the server's pub/sub", () => {
+  /** The server's pub/sub across replicas, looped back: it refuses a payload over the NOTIFY limit. */
+  async function postgresPubSub() {
+    let deliver: ((payload: string) => void) | null = null;
+    return createPostgresPubSub({
+      listen: async (_channel, on) => {
+        deliver = on;
+        return async () => {};
+      },
+      notify: async (_channel, payload) => deliver?.(payload),
+    });
+  }
+
+  test("the others hear all of it, and the room still announces itself after", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const caio = await addMember(f.db, f.org.id, "member", "Caio");
+    for (const who of [bia, caio]) await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: who.id });
+    const pg = await postgresPubSub();
+    const d = deps([], { pubsub: pg });
+    type Heard = { type: string; lines?: { text: string }[]; room?: { people: unknown[]; lines: { text: string }[] } };
+    const heard: Heard[] = [];
+    pg.subscribe(userTopic(f.org.id, f.owner.id), (e) => heard.push(e as Heard));
+    const room = await joinLiveRoom(d, f.owner.id, f.org.id, f.general.id, { agentIds: [] });
+    await joinLiveRoom(d, bia.id, f.org.id, f.general.id, { agentIds: [] });
+    // Accented words: more bytes than characters.
+    const monologue = Array.from({ length: 2500 }, (_, i) => `ação${i}`).join(" ");
+    await addLiveLines(d, bia.id, f.org.id, room.id, [{ who: { type: "person", id: bia.id }, text: monologue }]);
+    await joinLiveRoom(d, caio.id, f.org.id, f.general.id, { agentIds: [] });
+    await pg.close?.();
+
+    const lines = heard.flatMap((e) => (e.type === "live.lines" ? (e.lines ?? []) : []));
+    expect(lines.map((l) => l.text).join(" ")).toBe(monologue);
+    const last = heard.filter((e) => e.type === "live.room").at(-1);
+    if (!last?.room) throw new Error("no room event");
+    expect(last.room.people).toHaveLength(3);
+    // As many of the latest lines as the event carries.
+    expect(last.room.lines.at(-1)?.text).toEndWith("ação2499");
+  });
+
+  test("a room's ask with a long monologue goes to the chat, from both its ends when past one message", async () => {
+    f = await setup();
+    const posted: Posted[] = [];
+    const d = deps(posted);
+    await saveLiveVoiceKey(d, f.owner.id, f.org.id, "sk-proj-live-voice-test-key-9f3c");
+    const room = await joinLiveRoom(d, f.owner.id, f.org.id, f.general.id, { agentIds: [f.agent.id] });
+    const ask = `PEDIDO-NO-COMEÇO ${"e mais um detalhe do que eu quero ".repeat(4000)}PEDIDO-NO-FIM`;
+    expect(ask.length).toBeGreaterThan(MAX_MESSAGE_LENGTH);
+    const done = answered(f.owner.id);
+    await askFromLiveRoom(d, f.owner.id, f.org.id, room.id, {
+      agentId: f.agent.id,
+      ask,
+      delegationId: "item_3",
+    });
+    const body = posted[0]?.body ?? "";
+    expect(body.length).toBeLessThanOrEqual(MAX_MESSAGE_LENGTH);
+    expect(body).toStartWith(`@${f.agent.handle} PEDIDO-NO-COMEÇO`);
+    expect(body).toEndWith("PEDIDO-NO-FIM");
+    agentSays(0, "Feito.");
+    await done;
+  }, 30_000);
+});
+
+describe("answers the voice mustn't lose", () => {
+  test("a reply that is only cards, or only a picture, still gets a confirmation", () => {
+    const cards = said("::map[p1,p2]", { cards: [{ id: "p1" }] });
+    expect(isAnswerMessage(cards)).toBe(true);
+    expect(spokenDelegationReply([cards])).toContain("cards with the results");
+    const picture = said("![gráfico](https://example.com/a.png)");
+    expect(spokenDelegationReply([picture])).toContain("Confirm it");
+  });
+
+  test("many files, cards and a long question never push the instructions out of what the voice takes", () => {
+    const long = "Relatório trimestral consolidado de todas as unidades ".repeat(4);
+    const files = Array.from({ length: 30 }, (_, i) => ({ id: `${i}`, title: `${i} ${long}` }));
+    const cue = spokenDelegationReply([
+      said("Pronto.", { artifacts: files }),
+      ...[1, 2, 3, 4, 5].map((n) => said("x", { approvalId: `a${n}`, bodyParams: { title: `${n} ${long}` } })),
+      said(`Qual das opções você prefere? ${long.repeat(4)}`, { questionId: "q1" }),
+    ]);
+    expect(cue.length).toBeLessThanOrEqual(1800);
+    expect(cue).toContain("Confirm it");
+    expect(cue).toContain("and 27 more");
+    expect(cue).toContain("isn't done until they answer");
+    expect(cue).toContain("Ask it briefly: Qual das opções você prefere?");
   });
 });

@@ -45,6 +45,13 @@ export function headAndTail(text: string, max: number) {
   return { head: text.slice(0, end), tail: text.slice(start), omitted: start - end };
 }
 
+/** What was asked on a call, as one message: whole while it fits; past that, its beginning and its end. */
+export function askThatFits(text: string, max = MAX_MESSAGE_LENGTH) {
+  if (text.length <= max) return text;
+  const { head, tail } = headAndTail(text, max - 10);
+  return `${head}\n[…]\n${tail}`;
+}
+
 export interface CallTranscript {
   orgId: string;
   /** Who the message and its file are posted as. */

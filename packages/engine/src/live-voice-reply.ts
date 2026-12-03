@@ -20,6 +20,10 @@ export const SPOKEN_REPLY_CHARS = 1800;
 export const SPOKEN_ANSWER_CHARS = 700;
 /** How much of what was written the voice gets, to say in a sentence what it is. */
 const GIST_CHARS = 300;
+/** A cue names this many files and waiting cards, titles and questions cut: its instructions must always fit. */
+const NAMED = 3;
+const TITLE_CHARS = 80;
+const QUESTIONS_CHARS = 400;
 
 /** An answer written for a screen, as something to say: no markdown, links or code read out. */
 export function speakable(text: string) {
@@ -63,9 +67,16 @@ export function isWrittenText(text: string) {
 }
 
 const record = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : null);
-const titled = (v: unknown) => (typeof v === "string" && v.trim() ? `«${clipWhole(v.trim(), 120)}»` : "");
+const titled = (v: unknown) => (typeof v === "string" && v.trim() ? `«${clipWhole(v.trim(), TITLE_CHARS)}»` : "");
 const fileTitles = (meta: Record<string, unknown>) =>
   Array.isArray(meta.artifacts) ? meta.artifacts.map((a) => titled(record(a)?.title) || "(untitled)") : [];
+
+const named = (items: string[], between: string) =>
+  items.length > NAMED
+    ? `${items.slice(0, NAMED).join(between)} and ${items.length - NAMED} more`
+    : items.join(between);
+
+const hasResults = (meta: Record<string, unknown>) => Array.isArray(meta.cards) && meta.cards.length > 0;
 
 /** A card that waits for the person: an approval, a key, a button. */
 const hasCard = (meta: Record<string, unknown>) =>
@@ -78,7 +89,7 @@ const hasCard = (meta: Record<string, unknown>) =>
 export function isAnswerMessage(m: AgentReplyMessage) {
   const meta = m.meta ?? {};
   if (isQuickAck(meta) || meta.sayNow) return false;
-  return Boolean(readableBody(m.body, meta).trim()) || fileTitles(meta).length > 0 || hasCard(meta);
+  return Boolean(readableBody(m.body, meta).trim()) || fileTitles(meta).length > 0 || hasResults(meta) || hasCard(meta);
 }
 
 /** The first words of what was written, without its code, quotes, tables and lists: what it is about. */
@@ -100,7 +111,8 @@ function gist(text: string) {
  * Otherwise a cue to confirm aloud, in the first person, what is in the chat and what still waits on the person.
  */
 export function spokenDelegationReply(messages: AgentReplyMessage[]): string {
-  const placed: string[] = [];
+  const files: string[] = [];
+  const placed = new Set<string>();
   const waiting: string[] = [];
   const questions: string[] = [];
   /** The agent's own words (a card's body is the card, not its words). */
@@ -110,33 +122,40 @@ export function spokenDelegationReply(messages: AgentReplyMessage[]): string {
     const meta = m.meta ?? {};
     const text = readableBody(m.body, meta).trim();
     const params = record(meta.bodyParams);
-    const files = fileTitles(meta);
-    if (files.length) placed.push(`${files.length > 1 ? "the files" : "the file"} ${files.join(", ")}`);
-    if (Array.isArray(meta.cards) && meta.cards.length) placed.push("cards with the results");
+    files.push(...fileTitles(meta));
+    if (hasResults(meta)) placed.add("cards with the results");
     if (meta.approvalId) waiting.push(`an approval request ${titled(params?.title)}`.trim());
     else if (meta.secretRequestId) waiting.push(`a card asking for a key ${titled(params?.name)}`.trim());
-    else if (meta.questionId) questions.push(clipWhole(speakable(text), 500));
+    else if (meta.questionId) questions.push(speakable(text));
     else {
       if (meta.actionCard) waiting.push("a card with a button");
       if (!text) continue;
       words.push(text);
-      if (CODE_BLOCK.test(text)) placed.push("the code");
+      if (CODE_BLOCK.test(text)) placed.add("the code");
       else if (isWrittenText(text)) written = true;
     }
   }
   const all = words.join("\n\n");
+  const said = speakable(all);
   // Several short messages that together are a long read.
-  if (written || speakable(all).length > SPOKEN_ANSWER_CHARS) placed.unshift("the written text");
-  if (!placed.length && !waiting.length && !questions.length) return clipWhole(speakable(all), SPOKEN_REPLY_CHARS);
+  if (said.length > SPOKEN_ANSWER_CHARS) written = true;
+  if (files.length) placed.add(`${files.length > 1 ? "the files" : "the file"} ${named(files, ", ")}`);
+  if (!written && !placed.size && !waiting.length && !questions.length) {
+    if (said) return clipWhole(said, SPOKEN_REPLY_CHARS);
+    // Nothing of it can be said (a picture alone): it is there to be seen.
+    placed.add("my reply");
+  }
 
+  const there = [...(written ? ["the written text"] : []), ...placed];
   const about = gist(all);
   const cue = [
     "Answer aloud now, in the first person and in the language of this call, in one or two short sentences. Never read, dictate or recite what is written in the chat.",
-    placed.length > 0 &&
-      `I put this in our chat: ${[...new Set(placed)].join("; ")}. Confirm it ("Pronto, deixei no chat pra você" / "Done, I put it in the chat") and say in one sentence what is there.`,
+    there.length > 0 &&
+      `I put this in our chat: ${there.join("; ")}. Confirm it ("Pronto, deixei no chat pra você" / "Done, I put it in the chat") and say in one sentence what is there.`,
     waiting.length > 0 &&
-      `I left in the chat, waiting for their answer: ${waiting.join("; ")}. Say it is there for them ("Deixei no chat esperando seu OK") and that it isn't done until they answer.`,
-    questions.length > 0 && `I need an answer from them, also in the chat. Ask it briefly: ${questions.join(" ")}`,
+      `I left in the chat, waiting for their answer: ${named(waiting, "; ")}. Say it is there for them ("Deixei no chat esperando seu OK") and that it isn't done until they answer.`,
+    questions.length > 0 &&
+      `I need an answer from them, also in the chat. Ask it briefly: ${clipWhole(questions.join(" "), QUESTIONS_CHARS)}`,
     about && `What I wrote with it begins (for your one sentence, not to be read out): ${about}`,
   ]
     .filter(Boolean)

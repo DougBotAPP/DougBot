@@ -1,4 +1,4 @@
-import type { KeyWrapper, PubSub, ZimMedia } from "@dougbot/adapters";
+import { type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
 import {
   CREDIT_NANO_USD,
@@ -41,8 +41,9 @@ import {
   type VoiceAgent,
 } from "./live-voice-prompt";
 import { type AgentReplyMessage, isAnswerMessage, spokenDelegationReply } from "./live-voice-reply";
-import { splitSaid, transcriptMessage } from "./live-voice-transcript";
+import { askThatFits, splitSaid, transcriptMessage } from "./live-voice-transcript";
 import { readableBody } from "./message-preview";
+import { MAX_MESSAGE_LENGTH } from "./messages";
 import { can, getMembership, requirePermission } from "./organizations";
 import { rightHandId } from "./right-hand";
 import { monthStartUtc } from "./usage";
@@ -148,6 +149,26 @@ export const LIVE_ROOM_MAX_LINES = 20_000;
 const ROOM_HEAD_LINES = 5_000;
 /** The longest line kept as one: longer speech is kept as several, whole. */
 export const LIVE_LINE_CHARS = 2000;
+/** Room in a realtime event for what goes around the lines it carries: the pub/sub refuses past `MAX_NOTIFY_BYTES`. */
+const EVENT_AROUND_BYTES = 600;
+
+const jsonBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+
+/** Lines in groups, in order, each small enough for one realtime event. */
+function eventGroups(lines: LiveRoomLine[], max: number) {
+  const groups: LiveRoomLine[][] = [];
+  let size = 0;
+  for (const line of lines) {
+    const bytes = jsonBytes(line) + 1;
+    if (!groups.length || size + bytes > max) {
+      groups.push([]);
+      size = 0;
+    }
+    groups.at(-1)?.push(line);
+    size += bytes;
+  }
+  return groups;
+}
 
 // ─── The key ─────────────────────────────────────────────────────────────────
 
@@ -1107,7 +1128,11 @@ async function liveRoom(deps: LiveVoiceDeps, orgId: string, roomId: string) {
 
 /** Tells everyone in the room, and who reads its conversation (its "Entrar" banner), how the room is now. */
 async function announce(deps: LiveVoiceDeps, room: Room, alsoChannel = false) {
-  const view = roomView(room, now(deps));
+  const whole = roomView(room, now(deps));
+  // As many of the latest lines as one event carries; the join and the ping answer with them all.
+  const spare = MAX_NOTIFY_BYTES - EVENT_AROUND_BYTES - jsonBytes({ ...whole, lines: [] });
+  const latest = eventGroups([...whole.lines].reverse(), spare)[0] ?? [];
+  const view = { ...whole, lines: latest.reverse() };
   const to = new Set(view.people.map((p) => p.userId));
   if (alsoChannel) {
     const members = await deps.db
@@ -1565,10 +1590,9 @@ export async function askFromLiveRoom(
   // Wired by the server (`postPersonMessage`); missing only in a misconfigured build.
   if (!deps.postMessage) throw new Error("live voice: postMessage is not wired");
   const since = new Date(Date.now() - 1000);
-  const posted = await deps.postMessage(userId, orgId, room.channelId, `@${agent.handle} ${input.ask.trim()}`, {
-    via: "call",
-    liveRoomId: room.id,
-  });
+  const mention = `@${agent.handle} `;
+  const body = `${mention}${askThatFits(input.ask.trim(), MAX_MESSAGE_LENGTH - mention.length)}`;
+  const posted = await deps.postMessage(userId, orgId, room.channelId, body, { via: "call", liveRoomId: room.id });
   const tell = (event: { type: string; [key: string]: unknown }) =>
     Promise.all(
       presentPeople(room, now(deps)).map((p) =>
@@ -1625,9 +1649,11 @@ export async function addLiveLines(
     })
     .where(eq(liveVoiceRooms.id, roomId));
   const others = presentPeople(room, now(deps)).filter((p) => p.userId !== userId);
-  await Promise.all(
-    others.map((p) => publishUserEvent(deps.pubsub, orgId, p.userId, { type: "live.lines", roomId, lines })),
-  );
+  // Long speech goes in several events, one after the other, so they arrive in the order said.
+  for (const group of eventGroups(lines, MAX_NOTIFY_BYTES - EVENT_AROUND_BYTES))
+    await Promise.all(
+      others.map((p) => publishUserEvent(deps.pubsub, orgId, p.userId, { type: "live.lines", roomId, lines: group })),
+    );
 }
 
 /** Who has the word now (an agent, or null: the people). Anyone in may give it; the host's app applies it. */
@@ -1899,7 +1925,7 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
     }
     if (!deps.postMessage) return;
     const since = new Date(Date.now() - 1000);
-    const posted = await deps.postMessage(brain.userId, brain.orgId, brain.channelId, ask, {
+    const posted = await deps.postMessage(brain.userId, brain.orgId, brain.channelId, askThatFits(ask), {
       via: "call",
       liveSessionId: sessionId,
     });

@@ -100,6 +100,12 @@ test("a long meeting through the app: long speech is taken whole, and the notes 
     });
     expect(said.status).toBe(204);
   }
+  // An ask carries the call's latest lines: past 4,000 characters it still gets through to the room (which has no
+  // agent here, so that is what refuses it).
+  const asked = await api(`/live-rooms/${room.id}/ask`, {
+    json: { agentId: Bun.randomUUIDv7(), ask: speech("PEDIDO"), delegationId: "item_1" },
+  });
+  expect(asked.status).toBe(404);
   expect((await api(`/live-rooms/${room.id}/end`, { json: {} })).status).toBe(200);
 
   const { messages } = (await (await api(`/channels/${channelId}/messages`)).json()) as {

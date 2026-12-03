@@ -219,6 +219,10 @@ also lost speech on the way: a line was cut at 2,000 characters, one past 4,000 
 - A call with one agent keeps every turn until it ends (a session lasts an hour at most). A room keeps long speech as
   several lines of at most 2,000 characters, all of it, and up to `LIVE_ROOM_MAX_LINES` (20,000) lines; past that, which
   no real call reaches, the first 5,000 and the latest stay and the notes say where lines are missing.
+- Realtime events stay small enough for the server's pub/sub (a larger one is refused and nobody hears it): long speech
+  reaches the others in several `live.lines` events, and a room's announcement carries as many of the latest lines as
+  fit. What a delegation asks (the room's route takes up to 100,000 characters, since the latest lines go with it) is
+  posted whole while it fits one message, its beginning and its end past that.
 - A transcript of up to 24,000 characters goes whole in the message, as before. A longer one is saved whole as a
   Markdown file of the conversation (`createFileArtifact`, as the person posting the notes, so their permission to add
   files and the storage limit hold) and attached to that message, which quotes the beginning and the end, names the file

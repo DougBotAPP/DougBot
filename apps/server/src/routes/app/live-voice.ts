@@ -654,7 +654,8 @@ export function liveVoiceRoutes(deps: AppDeps) {
         body: body(
           z.object({
             agentId: z.uuid(),
-            ask: z.string().trim().min(1).max(4000),
+            // The call's latest lines come with the ask: long speech makes it long.
+            ask: z.string().trim().min(1).max(100_000),
             delegationId: z.string().min(1).max(200),
           }),
         ),
