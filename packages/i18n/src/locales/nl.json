@@ -2785,7 +2785,7 @@
     "private": "Wie deze code scant, logt in als jou.",
     "failed": "Wie deze code scant, logt in als jij.",
     "localOnly": "Deze server opent alleen op de computer waarop hij draait, dus je telefoon kan hem niet bereiken.",
-    "localOnlyHow": "Zet in de DougBot-app op die computer Bereik het vanaf je telefoon en je teamgenoten aan bij Voorkeuren › Servers. Kom daarna hier terug.",
+    "localOnlyHow": "Op een server geïnstalleerd? Voer het installatieprogramma opnieuw uit en kies Tailscale of een domein. Draait hij in de DougBot-app? Zet in Voorkeuren › Servers toegang vanaf de telefoon en door het team aan. Kom daarna hier terug.",
     "localOnlyHere": "Zet Bereik het vanaf je telefoon en je teamgenoten aan. Kom daarna hier terug."
   },
   "team": {

@@ -2857,7 +2857,7 @@
     "private": "Chi scansiona questo codice accede come te.",
     "failed": "Non è stato possibile creare il codice.",
     "localOnly": "Questo server si apre solo sul computer dove gira, quindi il telefono non lo raggiunge.",
-    "localOnlyHow": "Nell'app DougBot di quel computer, attiva Raggiungilo dal telefono e dai colleghi in Preferenze › Server. Poi torna qui.",
+    "localOnlyHow": "Installato su un server? Esegui di nuovo il programma di installazione e scegli Tailscale o un dominio. Gira dentro l’app DougBot? Attiva l’accesso dal telefono e dal team in Preferenze › Server. Poi torna qui.",
     "localOnlyHere": "Attiva Raggiungilo dal telefono e dai colleghi. Poi torna qui."
   },
   "team": {
