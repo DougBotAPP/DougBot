@@ -1,3 +1,4 @@
+import { DOCS_SITE, MAUSBOT_SITE } from "@dougbot/i18n/docs";
 import { Avatar, BotFace, Button, type DougBotNome, type DougBotOpcoes, Icon, Logo } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useCallback, useRef } from "react";
@@ -139,6 +140,16 @@ export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinSt
             {t("companies.landing.nav.signIn")}
           </Link>
         </span>
+        <p className="cl-foot__credits">
+          {t("companies.landing.foot.credits")}{" "}
+          <a className="ac-link" href={DOCS_SITE} target="_blank" rel="noopener noreferrer">
+            agentes.chat
+          </a>
+          {" · "}
+          <a className="ac-link" href={MAUSBOT_SITE} target="_blank" rel="noopener noreferrer">
+            MausBot
+          </a>
+        </p>
       </footer>
     </div>
   );
