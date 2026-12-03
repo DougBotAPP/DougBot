@@ -16890,6 +16890,7 @@
       "alwaysUnavailable": "Bu istek kalıcı olarak onaylanamaz. Yalnızca bunu onaylayın."
     },
     "mail": {
+      "relayUnreachable": "DougBot'un bağlayıcı hizmeti yanıt vermedi, bu yüzden bu uygulama şu an bağlanamıyor. Birkaç dakika sonra tekrar deneyin.",
       "accountNotFound": "Bu posta kutusu artık bağlı değil. Bağlayıcılar bölümünden yeniden bağlayın.",
       "fromNotMailbox": "“Gönderen” bu posta kutusunun adreslerinden biri olmalı. Başka birini seçin.",
       "ownerOnly": "{{address}} adresine bir ajana erişim yalnızca {{ownerName}} verebilir: onu o bağladı.",

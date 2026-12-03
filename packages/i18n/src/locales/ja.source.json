@@ -36803,17 +36803,14 @@
   "toolNames.label.send_for_approval": {
     "value": "Send for approval"
   },
-  "toolNames.label.delete_portal_post": {
-    "value": "Delete the post from the portal"
-  },
-  "toolNames.label.edit_portal_post": {
-    "value": "Change the post at the portal"
-  },
   "toolNames.label.send_new_version": {
     "value": "Send the new version"
   },
   "toolNames.label.delete_portal_post": {
     "value": "Delete the post from the portal"
+  },
+  "toolNames.label.edit_portal_post": {
+    "value": "Change the post at the portal"
   },
   "toolNames.label.schedule_post": {
     "value": "Schedule post"
@@ -41339,6 +41336,9 @@
   },
   "errors.approval.alwaysUnavailable": {
     "value": "This request can't be approved for good. Approve just this one."
+  },
+  "errors.mail.relayUnreachable": {
+    "value": "DougBot's connector service didn't answer, so this app can't be connected now. Try again in a few minutes."
   },
   "errors.mail.accountNotFound": {
     "value": "This mailbox is no longer connected. Connect it again in Connectors."

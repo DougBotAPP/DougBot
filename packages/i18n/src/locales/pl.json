@@ -18051,6 +18051,7 @@
       "alwaysUnavailable": "Tej prośby nie można zatwierdzić na stałe. Zatwierdź tylko tę jedną."
     },
     "mail": {
+      "relayUnreachable": "Usługa łączników DougBot nie odpowiedziała, więc teraz nie można połączyć tej aplikacji. Spróbuj ponownie za kilka minut.",
       "accountNotFound": "Ta skrzynka pocztowa nie jest już połączona. Połącz ją ponownie w Konektorach.",
       "fromNotMailbox": "„Wyślij jako” musi być jednym z adresów tej skrzynki. Wybierz inny.",
       "ownerOnly": "Tylko {{ownerName}} może dać agentowi dostęp do {{address}}, bo to ta osoba ją połączyła.",

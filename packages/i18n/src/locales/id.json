@@ -16431,6 +16431,7 @@
       "alwaysUnavailable": "Permintaan ini tidak bisa disetujui untuk seterusnya. Setujui yang ini saja."
     },
     "mail": {
+      "relayUnreachable": "Layanan konektor DougBot tidak menjawab, jadi aplikasi ini belum bisa dihubungkan. Coba lagi beberapa menit lagi.",
       "accountNotFound": "Kotak surat ini sudah tidak terhubung. Hubungkan lagi di Konektor.",
       "fromNotMailbox": "“Kirim sebagai” harus salah satu alamat kotak surat ini. Pilih yang lain.",
       "ownerOnly": "Hanya {{ownerName}} yang bisa memberi agen akses ke {{address}}: dia yang menghubungkannya.",

@@ -16447,6 +16447,7 @@
       "alwaysUnavailable": "这个请求不能永久批准，只能批准这一次。"
     },
     "mail": {
+      "relayUnreachable": "DougBot 的连接器服务没有响应，暂时无法连接此应用。请几分钟后重试。",
       "accountNotFound": "这个邮箱已不再连接，请在“连接器”中重新连接。",
       "fromNotMailbox": "“发件身份”必须是这个邮箱的地址之一，请换一个。",
       "ownerOnly": "只有 {{ownerName}} 可以授予智能体访问 {{address}} 的权限，因为是他们连接的。",

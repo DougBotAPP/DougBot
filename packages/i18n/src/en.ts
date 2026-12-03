@@ -17684,6 +17684,8 @@ export const en = {
       alwaysUnavailable: "This request can't be approved for good. Approve just this one.",
     },
     mail: {
+      relayUnreachable:
+        "DougBot's connector service didn't answer, so this app can't be connected now. Try again in a few minutes.",
       accountNotFound: "This mailbox is no longer connected. Connect it again in Connected apps.",
       fromNotMailbox: "“Send as” must be one of this mailbox's addresses. Pick another one.",
       ownerOnly: "Only {{ownerName}} can give an agent access to {{address}}: they connected it.",

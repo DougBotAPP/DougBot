@@ -16955,6 +16955,7 @@
       "alwaysUnavailable": "Diese Anfrage kann nicht dauerhaft freigegeben werden. Gib nur diese eine frei."
     },
     "mail": {
+      "relayUnreachable": "Der Connector-Dienst von DougBot hat nicht geantwortet, daher lässt sich diese App gerade nicht verbinden. Versuche es in ein paar Minuten erneut.",
       "accountNotFound": "Dieses Postfach ist nicht mehr verbunden. Verbinde es unter Konnektoren erneut.",
       "fromNotMailbox": "„Senden als“ muss eine der Adressen dieses Postfachs sein. Wähl eine andere.",
       "ownerOnly": "Nur {{ownerName}} kann einem Agent Zugriff auf {{address}} geben: Diese Person hat es verbunden.",

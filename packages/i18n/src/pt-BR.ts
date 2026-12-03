@@ -17631,6 +17631,8 @@ export const ptBR = {
       alwaysUnavailable: "Este pedido não pode ser aprovado para sempre. Aprove só este.",
     },
     mail: {
+      relayUnreachable:
+        "O serviço de conectores do DougBot não respondeu, então este app não conecta agora. Tente de novo em alguns minutos.",
       accountNotFound: "Esta caixa de email não está mais conectada. Conecte de novo em Apps conectados.",
       fromNotMailbox: "“Enviar como” precisa ser um endereço desta caixa. Escolha outro.",
       ownerOnly: "Só {{ownerName}} pode dar a um agente acesso a {{address}}: foi quem conectou a caixa.",

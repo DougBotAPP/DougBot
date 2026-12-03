@@ -16371,6 +16371,7 @@
       "alwaysUnavailable": "이 요청은 영구 승인할 수 없어요. 이번 요청만 승인하세요."
     },
     "mail": {
+      "relayUnreachable": "DougBot의 커넥터 서비스가 응답하지 않아 지금은 이 앱을 연결할 수 없어요. 몇 분 후에 다시 시도해 주세요.",
       "accountNotFound": "이 메일함은 더 이상 연결되어 있지 않아요. 커넥터에서 다시 연결하세요.",
       "fromNotMailbox": "“보내는 주소”는 이 메일함의 주소 중 하나여야 해요. 다른 주소를 고르세요.",
       "ownerOnly": "{{address}}을(를) 연결한 {{ownerName}}님만 에이전트에게 접근 권한을 줄 수 있어요.",

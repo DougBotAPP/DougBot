@@ -17498,6 +17498,7 @@
       "alwaysUnavailable": "Cette demande ne peut pas être approuvée définitivement. Approuvez seulement celle-ci."
     },
     "mail": {
+      "relayUnreachable": "Le service de connecteurs de DougBot n’a pas répondu : cette app ne peut pas être connectée pour le moment. Réessayez dans quelques minutes.",
       "accountNotFound": "Cette boîte mail n'est plus connectée. Reconnectez-la dans Connecteurs.",
       "fromNotMailbox": "« Envoyer en tant que » doit être l'une des adresses de cette boîte mail. Choisissez-en une autre.",
       "ownerOnly": "Seule la personne qui a connecté {{address}}, {{ownerName}}, peut y donner accès à un agent.",

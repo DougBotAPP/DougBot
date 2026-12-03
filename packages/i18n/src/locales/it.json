@@ -17512,6 +17512,7 @@
       "alwaysUnavailable": "Questa richiesta non può essere approvata per sempre. Approva solo questa."
     },
     "mail": {
+      "relayUnreachable": "Il servizio di connettori di DougBot non ha risposto, quindi ora non è possibile collegare questa app. Riprova tra qualche minuto.",
       "accountNotFound": "Questa casella di posta non è più collegata. Ricollegala in Connettori.",
       "fromNotMailbox": "“Invia come” deve essere uno degli indirizzi di questa casella. Scegline un altro.",
       "ownerOnly": "Solo {{ownerName}} può dare a un agente l'accesso a {{address}}, perché l'ha collegato.",

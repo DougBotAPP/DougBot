@@ -17422,6 +17422,7 @@
       "alwaysUnavailable": "Este pedido no se puede aprobar para siempre. Aprueba solo este."
     },
     "mail": {
+      "relayUnreachable": "El servicio de conectores de DougBot no respondió, así que esta app no se puede conectar ahora. Inténtalo de nuevo en unos minutos.",
       "accountNotFound": "Este buzón ya no está conectado. Conéctalo de nuevo en Conectores.",
       "fromNotMailbox": "“Enviar como” debe ser una de las direcciones de este buzón. Elige otra.",
       "ownerOnly": "Solo {{ownerName}} puede darle a un agente acceso a {{address}}: es quien lo conectó.",

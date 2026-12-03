@@ -94,6 +94,7 @@ const KNOWN = {
   "brand.file_missing": "errors.brand.fileMissing",
   "agent_proposal.routine_made": "errors.agentProposal.routineMade",
   "agent_proposal.no_routine": "errors.agentProposal.noRoutine",
+  "composio.relay_unreachable": "errors.mail.relayUnreachable",
   "mail.account_not_found": "errors.mail.accountNotFound",
   "mail.from_not_mailbox": "errors.mail.fromNotMailbox",
   "mail.owner_only": "errors.mail.ownerOnly",
