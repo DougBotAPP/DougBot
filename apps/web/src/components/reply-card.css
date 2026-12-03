@@ -270,7 +270,6 @@ html:not([data-pointer]) .reply-line__toggle:focus-visible {
   line-height: 16px;
 }
 .reply-card--done .reply-card__head {
-  align-items: center;
   gap: 6px;
 }
 .reply-card--done .reply-card__mark {
@@ -359,7 +358,6 @@ html:not([data-pointer]) .reply-line__toggle:focus-visible {
 }
 .work-chat-line__head {
   display: inline-flex;
-  align-items: center;
   gap: 6px;
   min-width: 0;
   max-width: 100%;
