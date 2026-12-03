@@ -1,7 +1,8 @@
-import { type Message, usePinMessage, useTaskFromMessage } from "@dougbot/client";
+import { type Message, useMe, usePinMessage, useTaskFromMessage } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { messagePath } from "@dougbot/client/lib/message-links";
 import { can } from "@dougbot/client/lib/permissions";
+import { canReport } from "@dougbot/client/lib/safety";
 import { listedText } from "@dougbot/client/lib/voice";
 import { Button, EmojiPickerPopover, Menu } from "@dougbot/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@dougbot/ui/widgets/spec";
@@ -24,6 +25,7 @@ import { useToast } from "@/lib/toast";
 import { useLiveVoiceActions } from "@/live-voice/LiveVoice";
 import { CorrectionDialog } from "./MessageFeedback";
 import { DOWN, ReactButton, reactionOf, UP, useEmojiLabels, useMessageReactions } from "./Reactions";
+import { ReportMessageDialog } from "./ReportMessageDialog";
 import { SaveToWikiDialog } from "./SaveToWiki";
 
 /** A message's address (`messagePath`): its conversation, or a reply's thread, with `?m=` (it scrolls to it). */
@@ -110,6 +112,8 @@ export function useMessageMenu(
   const [saving, setSaving] = useState<string | null>(null);
   const [correcting, setCorrecting] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const meId = useMe().data?.user.id ?? null;
   const labels = useEmojiLabels();
   const pin = usePinMessage(org.id);
   // "Criar tarefa" (ADR doug-0018): the message's thread becomes the task's conversation, nothing moves.
@@ -270,6 +274,19 @@ export function useMessageMenu(
           ] satisfies MenuEntry[])
         : []),
       ...(words ? [wiki(text)] : []),
+      // Another's message, a person's or an agent's: what the stores' rules for a place like this one ask for.
+      ...(canReport(message, meId)
+        ? ([
+            { kind: "separator" },
+            {
+              kind: "item",
+              id: "report",
+              label: t("safety.report"),
+              icon: "flag",
+              run: () => setReporting(true),
+            },
+          ] satisfies MenuEntry[])
+        : []),
     ];
   };
   const onContextMenu = contextMenuHandler((e) => entries(selectedTextAt(e.target)));
@@ -296,6 +313,7 @@ export function useMessageMenu(
           onClose={() => setPinningChart(false)}
         />
       )}
+      {reporting && <ReportMessageDialog open onOpenChange={setReporting} message={message} />}
       {correcting && (
         <CorrectionDialog
           open

@@ -51,6 +51,7 @@ export * from "./auto-model";
 export * from "./autonomy-report";
 export * from "./avatars";
 export * from "./billing-link";
+export * from "./block-checks";
 export * from "./block-state";
 export * from "./blocks";
 export * from "./brain-settings";
@@ -482,6 +483,7 @@ export { STOP_REASON_MAX, setStopReason, stoppedText, tellAgentStopped } from ".
 export * from "./run-tool-tokens";
 export * from "./run-tools";
 export * from "./runs";
+export * from "./safety";
 export * from "./sandbox";
 export * from "./sandbox-tools";
 export * from "./say-now";

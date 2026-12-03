@@ -102,6 +102,8 @@ export const RESET_KEEPS = [
   "portal_client_links",
   "portal_client_settings",
   "portal_labels",
+  // Who blocked whom (docs/adr/doug-0120-report-and-block.md): about people, who stay.
+  "user_blocks",
 ] as const;
 
 /**
@@ -188,6 +190,8 @@ export const RESET_ERASES = [
   "context_items",
   "context_proposals",
   "context_usage",
+  // Reports of messages the reset erases (docs/adr/doug-0120-report-and-block.md).
+  "content_reports",
   "dashboard_widget_updates",
   "dashboard_widgets",
   "dashboards",
