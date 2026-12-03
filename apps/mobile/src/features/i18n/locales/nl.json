@@ -3,6 +3,90 @@
     "failed": "Dat lukte niet. Probeer het opnieuw.",
     "send": "Versturen"
   },
+  "shortcuts": {
+    "title": "Snelkoppelingen",
+    "on": "Praat buiten de app met een agent",
+    "agent": "Agent",
+    "agentDefault": "Rechterhand",
+    "agentDefaultSub": "Wie de open werkruimte leidt",
+    "yourAgent": "je agent",
+    "modeTitle": "Als je drukt",
+    "modeVoice": "Praten met je stem",
+    "modeVoiceSub": "Opent het gesprek terwijl de agent al luistert.",
+    "modeDictate": "Een bericht dicteren",
+    "modeDictateSub": "Opent het gesprek en neemt al op. Je verstuurt als je klaar bent.",
+    "test": "Nu testen",
+    "open": "Snelkoppelingen openen",
+    "write": "Schrijven",
+    "startTalk": "Begin met praten",
+    "startDictate": "Een bericht dicteren",
+    "turnOnVoice": "Stem aanzetten",
+    "starting": "{{name}} wordt gebeld",
+    "signInTitle": "Log in om met je agent te praten",
+    "signInBody": "Het gesprek begint zodra je bent ingelogd.",
+    "bar": {
+      "connecting": "Belt",
+      "speaking": "Praat",
+      "listening": "Luistert",
+      "muted": "Microfoon uit",
+      "failed": "Geen verbinding",
+      "stop": "Stop met praten"
+    },
+    "ios": {
+      "title": "Op deze iPhone",
+      "action": "Actieknop",
+      "actionSteps": "Open in de Instellingen van de iPhone Actieknop, kies Opdracht en tik op Praat met agent of Dicteer aan agent.",
+      "lock": "Knop op het toegangsscherm",
+      "lockSteps": "Houd het toegangsscherm vast, tik op Pas aan, verwijder een knop onderaan, tik op + en kies Opdracht. iOS 18 of nieuwer.",
+      "siri": "Met Siri",
+      "siriSteps": "Zeg: Praat met mijn agent in DougBot.",
+      "backTap": "Achterkant van de iPhone",
+      "backTapSteps": "Open in de Instellingen van de iPhone Toegankelijkheid, Aanraken, Tik op achterkant en kies de opdracht.",
+      "openApp": "Open de app Opdrachten",
+      "locked": "Is de iPhone vergrendeld, dan vraagt hij eerst om Face ID of je code. Daarna begint het gesprek vanzelf."
+    },
+    "stop": {
+      "confirm": {
+        "title": "Met {{name}} praten?",
+        "body": "Een link opende dit scherm. Je microfoon blijft uit tot je op de knop tikt."
+      },
+      "off": {
+        "title": "Snelkoppelingen staan uit",
+        "body": "Zet ze aan om buiten de app met een agent te praten."
+      },
+      "gone": {
+        "title": "Deze werkruimte staat niet op deze telefoon",
+        "body": "Kies een andere agent in Snelkoppelingen of log in op dat account."
+      },
+      "agentGone": {
+        "title": "Deze agent bestaat niet meer",
+        "body": "Kies een andere in Snelkoppelingen."
+      },
+      "agentLocked": {
+        "title": "Je kunt niet met {{name}} praten",
+        "body": "Kies een andere agent in Snelkoppelingen."
+      },
+      "voiceOff": {
+        "title": "Spraakoproepen staan uit in deze werkruimte",
+        "body": "Je kunt {{name}} dicteren of schrijven. Wie de werkruimte beheert kan spraak aanzetten."
+      },
+      "dictateOff": {
+        "title": "Spraakberichten staan uit in deze werkruimte",
+        "body": "Je kunt {{name}} nog wel schrijven."
+      },
+      "micBlocked": {
+        "title": "De microfoon is geblokkeerd",
+        "body": "Sta de microfoon toe in de Instellingen van de telefoon. Het gesprek begint als je terugkomt."
+      },
+      "offline": {
+        "title": "De server antwoordt niet",
+        "body": "Controleer je verbinding en probeer het opnieuw."
+      },
+      "failed": {
+        "title": "Het gesprek is niet begonnen"
+      }
+    }
+  },
   "categories": {
     "title": "Categorieën",
     "where": "Waar #{{channel}} staat",

@@ -14,6 +14,7 @@ import {
   levelsFromStats,
   phoneHostsOthers,
   tilesOf,
+  withLine,
 } from "../../src/features/call/logic";
 import { conversationControls } from "../../src/features/chat/logic";
 
@@ -74,6 +75,26 @@ describe("a call on the phone", () => {
     });
     expect(tilesOf(r, "me")).toEqual(["person:me", "person:bia", "agent:a1", "agent:a2"]);
     expect(tilesOf(null, "me")).toEqual(["person:me"]);
+  });
+
+  test("what was said, a line per turn, the last ones", () => {
+    let lines = withLine([], "agent", " Olá");
+    lines = withLine(lines, "agent", ", tudo bem?");
+    lines = withLine(lines, "me", "Tudo");
+    expect(lines).toEqual([
+      { n: 1, who: "agent", text: "Olá, tudo bem?" },
+      { n: 2, who: "me", text: "Tudo" },
+    ]);
+    for (let i = 0; i < 20; i++) lines = withLine(lines, i % 2 ? "me" : "agent", `${i}`);
+    expect(lines.length).toBe(6);
+    expect(new Set(lines.map((l) => l.n)).size).toBe(6);
+    expect(withLine(lines, "agent", " ")).toEqual(lines);
+  });
+
+  test("with an agent, the conversation it is had in has its own bar", () => {
+    expect(callBarShown(true, "live", "/chat/c1", "c1")).toBe(false);
+    expect(callBarShown(true, "live", "/chat/c2", "c1")).toBe(true);
+    expect(callBarShown(true, "live", "/chat/c1")).toBe(true);
   });
 
   test("how long the call has been on", () => {

@@ -107,6 +107,10 @@ export const STORED = {
    * conversation (JSON by `<workspace id>:<channel id>`; features/chat/sessions.ts).
    */
   chatSessions: "chat-sessions",
+  /** Atalhos: on or off, voice or dictation, which agent (JSON; features/shortcuts). */
+  talk: "talk",
+  /** The agents the system's pickers offer, per workspace opened on this phone (JSON list; features/shortcuts). */
+  talkAgents: "talk-agents",
 } as const;
 
 /** Per-device preferences kept even after signing out of an account. */

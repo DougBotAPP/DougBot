@@ -38,6 +38,7 @@ import { useConnection, useDirectory, useOrgId } from "../shared/hooks";
 import { CALL_BAR_H, callBarRoom, callBarShown, callLevel, elapsedText } from "./logic";
 import { PhoneAgentCall } from "./phone-agent-call";
 import { PhoneRoom } from "./phone-room";
+import { useCallActivity } from "./useCallActivity";
 import { GlassDisc } from "./VoiceOrb";
 
 /**
@@ -58,7 +59,11 @@ interface CallApi {
     agentIds: string[],
     options?: { topic?: string | null; invite?: string[] },
   ): void;
-  callAgent(agentId: string, channelId: string, title: string): void;
+  /**
+   * `stay`: the conversation is where the call is had (its bar over the composer), so the call's own screen doesn't
+   * open. `speaker`: the phone is in the hand, not at the ear (a button outside the app started it).
+   */
+  callAgent(agentId: string, channelId: string, title: string, options?: { stay?: boolean; speaker?: boolean }): void;
   /** Leaves (or hangs up) the call on now. */
   hangUp(): void;
 }
@@ -131,19 +136,23 @@ export function CallProvider({ children }: { children: ReactNode }) {
   );
 
   const callAgent = useCallback<CallApi["callAgent"]>(
-    (agentId, channelId, title) => {
-      if (current?.kind === "agent" && current.call.agentId === agentId && current.call.getState().phase !== "ended") {
-        router.push("/call");
+    (agentId, channelId, title, options) => {
+      const phase = current?.call.getState().phase;
+      if (current?.kind === "agent" && current.call.agentId === agentId && phase !== "ended" && phase !== "failed") {
+        if (!options?.stay) router.push("/call");
         return;
       }
       if (current) hangUp();
       const call = new PhoneAgentCall({ api, orgId, agentId, channelId, language });
+      if (options?.speaker) call.setRoute("speaker");
       setCurrent({ kind: "agent", call, channelId, title });
       void call.start();
-      router.push("/call");
+      if (!options?.stay) router.push("/call");
     },
     [current, hangUp, api, orgId, language],
   );
+
+  useCallActivity(current, hangUp);
 
   // Keep the active call's agent directory fresh (e.g. if an agent is invited mid-call).
   useEffect(() => {
@@ -195,7 +204,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // clears the status bar), so the bar never covers a header's buttons.
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const barOn = callBarShown(Boolean(current), phase, pathname);
+  const barOn = callBarShown(Boolean(current), phase, pathname, current?.kind === "agent" ? current.channelId : null);
   const room = callBarRoom(barOn, insets.top);
   const under = useMemo(() => (barOn ? { ...insets, top: 0 } : insets), [barOn, insets]);
   return (

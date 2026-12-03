@@ -5,6 +5,174 @@
   "app.send": {
     "value": "Send"
   },
+  "shortcuts.title": {
+    "value": "Shortcuts"
+  },
+  "shortcuts.on": {
+    "value": "Talk to an agent from outside the app"
+  },
+  "shortcuts.agent": {
+    "value": "Agent"
+  },
+  "shortcuts.agentDefault": {
+    "value": "Right hand"
+  },
+  "shortcuts.agentDefaultSub": {
+    "value": "Who leads the workspace that is open"
+  },
+  "shortcuts.yourAgent": {
+    "value": "your agent"
+  },
+  "shortcuts.modeTitle": {
+    "value": "When you press"
+  },
+  "shortcuts.modeVoice": {
+    "value": "Talk by voice"
+  },
+  "shortcuts.modeVoiceSub": {
+    "value": "Opens the conversation with the agent already listening."
+  },
+  "shortcuts.modeDictate": {
+    "value": "Dictate a message"
+  },
+  "shortcuts.modeDictateSub": {
+    "value": "Opens the conversation already recording. You send it when you finish."
+  },
+  "shortcuts.test": {
+    "value": "Test now"
+  },
+  "shortcuts.open": {
+    "value": "Open Shortcuts"
+  },
+  "shortcuts.write": {
+    "value": "Write instead"
+  },
+  "shortcuts.startTalk": {
+    "value": "Start talking"
+  },
+  "shortcuts.startDictate": {
+    "value": "Dictate a message"
+  },
+  "shortcuts.turnOnVoice": {
+    "value": "Turn on voice"
+  },
+  "shortcuts.starting": {
+    "value": "Calling {{name}}"
+  },
+  "shortcuts.signInTitle": {
+    "value": "Sign in to talk to your agent"
+  },
+  "shortcuts.signInBody": {
+    "value": "The conversation starts as soon as you sign in."
+  },
+  "shortcuts.bar.connecting": {
+    "value": "Calling"
+  },
+  "shortcuts.bar.speaking": {
+    "value": "Speaking"
+  },
+  "shortcuts.bar.listening": {
+    "value": "Listening"
+  },
+  "shortcuts.bar.muted": {
+    "value": "Microphone off"
+  },
+  "shortcuts.bar.failed": {
+    "value": "Didn't connect"
+  },
+  "shortcuts.bar.stop": {
+    "value": "Stop talking"
+  },
+  "shortcuts.ios.title": {
+    "value": "On this iPhone"
+  },
+  "shortcuts.ios.action": {
+    "value": "Action Button"
+  },
+  "shortcuts.ios.actionSteps": {
+    "value": "In the iPhone's Settings, open Action Button, choose Shortcut and pick Talk to Agent or Dictate to Agent."
+  },
+  "shortcuts.ios.lock": {
+    "value": "Lock Screen button"
+  },
+  "shortcuts.ios.lockSteps": {
+    "value": "Hold the Lock Screen, tap Customize, remove one of the bottom buttons, tap + and choose Shortcut. iOS 18 or later."
+  },
+  "shortcuts.ios.siri": {
+    "value": "With Siri"
+  },
+  "shortcuts.ios.siriSteps": {
+    "value": "Say: Talk to my agent in DougBot."
+  },
+  "shortcuts.ios.backTap": {
+    "value": "Back of the iPhone"
+  },
+  "shortcuts.ios.backTapSteps": {
+    "value": "In the iPhone's Settings, open Accessibility, Touch, Back Tap and pick the shortcut."
+  },
+  "shortcuts.ios.openApp": {
+    "value": "Open the Shortcuts app"
+  },
+  "shortcuts.ios.locked": {
+    "value": "With the iPhone locked, it asks for Face ID or your passcode first. Then the conversation starts by itself."
+  },
+  "shortcuts.stop.confirm.title": {
+    "value": "Talk to {{name}}?"
+  },
+  "shortcuts.stop.confirm.body": {
+    "value": "A link opened this screen. Your microphone is off until you tap the button."
+  },
+  "shortcuts.stop.off.title": {
+    "value": "Shortcuts are off"
+  },
+  "shortcuts.stop.off.body": {
+    "value": "Turn them on to talk to an agent from outside the app."
+  },
+  "shortcuts.stop.gone.title": {
+    "value": "This workspace isn't on this phone"
+  },
+  "shortcuts.stop.gone.body": {
+    "value": "Choose another agent in Shortcuts, or sign in to that account."
+  },
+  "shortcuts.stop.agentGone.title": {
+    "value": "This agent no longer exists"
+  },
+  "shortcuts.stop.agentGone.body": {
+    "value": "Choose another one in Shortcuts."
+  },
+  "shortcuts.stop.agentLocked.title": {
+    "value": "You can't talk to {{name}}"
+  },
+  "shortcuts.stop.agentLocked.body": {
+    "value": "Choose another agent in Shortcuts."
+  },
+  "shortcuts.stop.voiceOff.title": {
+    "value": "Voice calls are off in this workspace"
+  },
+  "shortcuts.stop.voiceOff.body": {
+    "value": "You can dictate or write to {{name}}. Whoever runs the workspace can turn voice on."
+  },
+  "shortcuts.stop.dictateOff.title": {
+    "value": "Voice messages are off in this workspace"
+  },
+  "shortcuts.stop.dictateOff.body": {
+    "value": "You can still write to {{name}}."
+  },
+  "shortcuts.stop.micBlocked.title": {
+    "value": "The microphone is blocked"
+  },
+  "shortcuts.stop.micBlocked.body": {
+    "value": "Allow the microphone in the phone's Settings. The conversation starts when you come back."
+  },
+  "shortcuts.stop.offline.title": {
+    "value": "No answer from the server"
+  },
+  "shortcuts.stop.offline.body": {
+    "value": "Check your connection and try again."
+  },
+  "shortcuts.stop.failed.title": {
+    "value": "The conversation didn't start"
+  },
   "categories.title": {
     "value": "Categories"
   },

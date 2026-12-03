@@ -12,6 +12,78 @@ export const featureKeysEn = {
     failed: "That didn't work. Try again.",
     send: "Send",
   },
+  /** "Falar com o agente" outside the app (docs/adr/doug-0126-talk-from-the-button.md). */
+  shortcuts: {
+    title: "Shortcuts",
+    on: "Talk to an agent from outside the app",
+    agent: "Agent",
+    agentDefault: "Right hand",
+    agentDefaultSub: "Who leads the workspace that is open",
+    yourAgent: "your agent",
+    modeTitle: "When you press",
+    modeVoice: "Talk by voice",
+    modeVoiceSub: "Opens the conversation with the agent already listening.",
+    modeDictate: "Dictate a message",
+    modeDictateSub: "Opens the conversation already recording. You send it when you finish.",
+    test: "Test now",
+    open: "Open Shortcuts",
+    write: "Write instead",
+    startTalk: "Start talking",
+    startDictate: "Dictate a message",
+    turnOnVoice: "Turn on voice",
+    starting: "Calling {{name}}",
+    signInTitle: "Sign in to talk to your agent",
+    signInBody: "The conversation starts as soon as you sign in.",
+    bar: {
+      connecting: "Calling",
+      speaking: "Speaking",
+      listening: "Listening",
+      muted: "Microphone off",
+      failed: "Didn't connect",
+      stop: "Stop talking",
+    },
+    ios: {
+      title: "On this iPhone",
+      action: "Action Button",
+      actionSteps:
+        "In the iPhone's Settings, open Action Button, choose Shortcut and pick Talk to Agent or Dictate to Agent.",
+      lock: "Lock Screen button",
+      lockSteps:
+        "Hold the Lock Screen, tap Customize, remove one of the bottom buttons, tap + and choose Shortcut. iOS 18 or later.",
+      siri: "With Siri",
+      siriSteps: "Say: Talk to my agent in DougBot.",
+      backTap: "Back of the iPhone",
+      backTapSteps: "In the iPhone's Settings, open Accessibility, Touch, Back Tap and pick the shortcut.",
+      openApp: "Open the Shortcuts app",
+      locked:
+        "With the iPhone locked, it asks for Face ID or your passcode first. Then the conversation starts by itself.",
+    },
+    /** What is in the way of a press, and its way out (`TalkScreen`). */
+    stop: {
+      confirm: {
+        title: "Talk to {{name}}?",
+        body: "A link opened this screen. Your microphone is off until you tap the button.",
+      },
+      off: { title: "Shortcuts are off", body: "Turn them on to talk to an agent from outside the app." },
+      gone: {
+        title: "This workspace isn't on this phone",
+        body: "Choose another agent in Shortcuts, or sign in to that account.",
+      },
+      agentGone: { title: "This agent no longer exists", body: "Choose another one in Shortcuts." },
+      agentLocked: { title: "You can't talk to {{name}}", body: "Choose another agent in Shortcuts." },
+      voiceOff: {
+        title: "Voice calls are off in this workspace",
+        body: "You can dictate or write to {{name}}. Whoever runs the workspace can turn voice on.",
+      },
+      dictateOff: { title: "Voice messages are off in this workspace", body: "You can still write to {{name}}." },
+      micBlocked: {
+        title: "The microphone is blocked",
+        body: "Allow the microphone in the phone's Settings. The conversation starts when you come back.",
+      },
+      offline: { title: "No answer from the server", body: "Check your connection and try again." },
+      failed: { title: "The conversation didn't start" },
+    },
+  },
   categories: {
     title: "Categories",
     where: "Where #{{channel}} shows",

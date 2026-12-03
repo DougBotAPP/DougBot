@@ -3,6 +3,90 @@
     "failed": "Non ha funzionato. Riprova.",
     "send": "Invia"
   },
+  "shortcuts": {
+    "title": "Comandi rapidi",
+    "on": "Parla con un agente fuori dall’app",
+    "agent": "Agente",
+    "agentDefault": "Braccio destro",
+    "agentDefaultSub": "Chi guida il workspace aperto",
+    "yourAgent": "il tuo agente",
+    "modeTitle": "Quando premi",
+    "modeVoice": "Parla a voce",
+    "modeVoiceSub": "Apre la conversazione con l’agente già in ascolto.",
+    "modeDictate": "Detta un messaggio",
+    "modeDictateSub": "Apre la conversazione già in registrazione. Invii quando hai finito.",
+    "test": "Prova ora",
+    "open": "Apri Comandi rapidi",
+    "write": "Scrivi",
+    "startTalk": "Inizia a parlare",
+    "startDictate": "Detta un messaggio",
+    "turnOnVoice": "Attiva la voce",
+    "starting": "Chiamo {{name}}",
+    "signInTitle": "Accedi per parlare con il tuo agente",
+    "signInBody": "La conversazione inizia appena accedi.",
+    "bar": {
+      "connecting": "Chiamata",
+      "speaking": "Parla",
+      "listening": "Ascolta",
+      "muted": "Microfono spento",
+      "failed": "Non connesso",
+      "stop": "Smetti di parlare"
+    },
+    "ios": {
+      "title": "Su questo iPhone",
+      "action": "Tasto Azione",
+      "actionSteps": "Nelle Impostazioni dell’iPhone apri Tasto Azione, scegli Comando rapido e tocca Parla con l’agente o Detta all’agente.",
+      "lock": "Tasto della schermata di blocco",
+      "lockSteps": "Tieni premuta la schermata di blocco, tocca Personalizza, togli uno dei tasti in basso, tocca + e scegli Comando rapido. iOS 18 o successivo.",
+      "siri": "Con Siri",
+      "siriSteps": "Di’: Parla con il mio agente in DougBot.",
+      "backTap": "Retro dell’iPhone",
+      "backTapSteps": "Nelle Impostazioni dell’iPhone apri Accessibilità, Tocco, Tocco posteriore e scegli il comando.",
+      "openApp": "Apri l’app Comandi rapidi",
+      "locked": "Con l’iPhone bloccato, prima chiede Face ID o il codice. Poi la conversazione inizia da sola."
+    },
+    "stop": {
+      "confirm": {
+        "title": "Vuoi parlare con {{name}}?",
+        "body": "Un link ha aperto questa schermata. Il microfono resta spento finché non tocchi il tasto."
+      },
+      "off": {
+        "title": "I comandi rapidi sono disattivati",
+        "body": "Attivali per parlare con un agente fuori dall’app."
+      },
+      "gone": {
+        "title": "Questo workspace non è su questo telefono",
+        "body": "Scegli un altro agente in Comandi rapidi o accedi a quell’account."
+      },
+      "agentGone": {
+        "title": "Questo agente non esiste più",
+        "body": "Scegline un altro in Comandi rapidi."
+      },
+      "agentLocked": {
+        "title": "Non puoi parlare con {{name}}",
+        "body": "Scegli un altro agente in Comandi rapidi."
+      },
+      "voiceOff": {
+        "title": "Le chiamate vocali sono disattivate in questo workspace",
+        "body": "Puoi dettare o scrivere a {{name}}. Chi gestisce il workspace può attivare la voce."
+      },
+      "dictateOff": {
+        "title": "I messaggi vocali sono disattivati in questo workspace",
+        "body": "Puoi ancora scrivere a {{name}}."
+      },
+      "micBlocked": {
+        "title": "Il microfono è bloccato",
+        "body": "Consenti il microfono nelle Impostazioni del telefono. La conversazione inizia quando torni."
+      },
+      "offline": {
+        "title": "Il server non risponde",
+        "body": "Controlla la connessione e riprova."
+      },
+      "failed": {
+        "title": "La conversazione non è iniziata"
+      }
+    }
+  },
   "categories": {
     "title": "Categorie",
     "where": "Dove appare #{{channel}}",
