@@ -662,21 +662,34 @@ export async function cheapModelForOrg(db: Database, orgId: string, perProvider:
   return perProvider.anthropic ?? "claude-haiku-5-5";
 }
 
+/** A test gives up at 60 s (`checkEndpoint`); past this, an endpoint with no result was never tested. */
+const ENDPOINT_FIRST_TEST_MS = 2 * 60_000;
+
 /**
  * The newest live key of an organization that may be picked on its own: an endpoint whose models all failed their last
  * test (`endpointFailed`) only when there is no other, so adding a broken gateway doesn't silence "Automático".
+ * The same while its first test still runs (`ENDPOINT_FIRST_TEST_MS`): nothing is known of it yet. One added before that
+ * and never tested keeps its place.
  */
-export async function newestOrgKey(db: Executor, orgId: string) {
+export async function newestOrgKey(db: Executor, orgId: string, now = Date.now()) {
   const rows = await db
     .select({
       id: schema.providerCredentials.id,
       provider: schema.providerCredentials.provider,
       options: schema.providerCredentials.options,
+      createdAt: schema.providerCredentials.createdAt,
     })
     .from(schema.providerCredentials)
     .where(and(eq(schema.providerCredentials.orgId, orgId), isNull(schema.providerCredentials.revokedAt)))
     .orderBy(desc(schema.providerCredentials.createdAt));
-  return rows.find((r) => !(r.provider === "custom" && endpointFailed(r.options?.endpoint?.models))) ?? rows[0] ?? null;
+  const ready = (r: (typeof rows)[number]) => {
+    if (r.provider !== "custom") return true;
+    const models = r.options?.endpoint?.models;
+    if (endpointFailed(models)) return false;
+    const proven = models?.some((m) => m.check === "ok" || m.check === "no_tools");
+    return proven || now - r.createdAt.getTime() > ENDPOINT_FIRST_TEST_MS;
+  };
+  return rows.find(ready) ?? rows[0] ?? null;
 }
 
 /**
