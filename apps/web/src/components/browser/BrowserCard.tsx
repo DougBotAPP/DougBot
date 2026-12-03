@@ -1139,6 +1139,7 @@ export function BrowserCard({
               : lastStep
                 ? t("browser.inCard.subWorking", { name, now: lowerFirst(stepText(t, lastStep), i18n.language) })
                 : t("browser.live.watchOnly");
+  const openPlain = t("browser.watch.step.browser_open_plain");
   const live_ = working && !blocker && !closed && !stuck;
   const spinning = live_ || (reconnecting && !stuck);
   // The dialog's sub-line: the same, but live and watching is what the dialog knows (a request, a hold). Over a cover
@@ -1168,7 +1169,7 @@ export function BrowserCard({
     lastStep?.tool === "browser_open"
       ? t("browser.inCard.subWorking", {
           name,
-          now: lowerFirst(t("browser.watch.step.browser_open_plain"), i18n.language),
+          now: lowerFirst(openPlain, i18n.language),
         })
       : sub;
 

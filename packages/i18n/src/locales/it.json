@@ -812,7 +812,8 @@
       "deleteFailedTitle": "Questo link è sconosciuto o già usato",
       "deleteFailedLead": "Non resta nulla da eliminare con esso, oppure è scaduto.",
       "failed": "Impossibile inviare la richiesta. Riprova.",
-      "privacy": "Informativa sulla privacy"
+      "privacy": "Informativa sulla privacy",
+      "terms": "Termini di utilizzo"
     },
     "landing": {
       "docTitle": "DougBot · Il tuo braccio destro, con un team di IA",

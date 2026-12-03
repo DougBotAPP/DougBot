@@ -784,7 +784,8 @@
       "deleteFailedTitle": "알 수 없는 링크이거나 이미 사용되었습니다",
       "deleteFailedLead": "함께 삭제할 것이 남아 있지 않거나 링크가 만료되었습니다.",
       "failed": "요청을 보내지 못했습니다. 다시 시도하세요.",
-      "privacy": "개인정보 처리방침"
+      "privacy": "개인정보 처리방침",
+      "terms": "이용약관"
     },
     "landing": {
       "docTitle": "DougBot · AI 팀을 거느린 여러분의 오른팔",

@@ -837,6 +837,7 @@ export const ptBR = {
       deleteFailedLead: "Não sobrou nada para apagar com ele, ou ele venceu.",
       failed: "Não foi possível enviar o pedido. Tente de novo.",
       privacy: "Política de Privacidade",
+      terms: "Termos de Uso",
     },
     /** The landing around the form: how DougBot differs from cloud bot services, and the waiting list (ADR doug-0033). */
     landing: {
