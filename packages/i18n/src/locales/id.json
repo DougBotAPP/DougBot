@@ -19246,7 +19246,8 @@
         "thinking": "Berpikir",
         "typing": "Menulis",
         "recordingVoice": "Merekam audio",
-        "writing": "Menulis"
+        "writing": "Menulis",
+        "publishingMarketplace": "Dipublikasikan ke Marketplace"
       }
     },
     "activity": {
@@ -19372,7 +19373,8 @@
       "updatingThread": "memperbarui utas",
       "addingAgent": "menambahkan agen ke kanal",
       "readingConversation": "membaca percakapan",
-      "usingTool": "memakai alat"
+      "usingTool": "memakai alat",
+      "publishingMarketplace": "memublikasikan ke Marketplace"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Sapa {{name}}",

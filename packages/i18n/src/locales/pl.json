@@ -20992,7 +20992,8 @@
         "thinking": "Myślenie",
         "typing": "Pisanie",
         "recordingVoice": "Nagrywanie dźwięku",
-        "writing": "Pisanie"
+        "writing": "Pisanie",
+        "publishingMarketplace": "Opublikowano w Marketplace"
       }
     },
     "activity": {
@@ -21118,7 +21119,8 @@
       "updatingThread": "aktualizowanie wątku",
       "addingAgent": "dodawanie agenta do kanału",
       "readingConversation": "czytanie rozmowy",
-      "usingTool": "korzystanie z narzędzia"
+      "usingTool": "korzystanie z narzędzia",
+      "publishingMarketplace": "publikowanie w Marketplace"
     },
     "tokens": "{{value}} tokenów",
     "sayHiAgent": "Przywitaj się z {{name}}",

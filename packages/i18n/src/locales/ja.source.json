@@ -61941,5 +61941,11 @@
   },
   "install.mac.oldDownload": {
     "value": "Download {{version}}"
+  },
+  "chat.work.step.publishingMarketplace": {
+    "value": "Published to the Marketplace"
+  },
+  "chat.activity.publishingMarketplace": {
+    "value": "publishing to the Marketplace"
   }
 }

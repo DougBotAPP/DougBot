@@ -138,6 +138,7 @@ export type ActivityKind =
   | "updatingBoard"
   | "usingCrm"
   | "checkingPurchase"
+  | "publishingMarketplace"
   | "usingTool";
 
 /** The computer's own permission check before a command (`PERMISSION_TOOL` in `@dougbot/adapters`). */
@@ -402,6 +403,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   workspace_action: "workingOnWorkspace",
   update_thread: "updatingThread",
   add_agent_to_channel: "addingAgent",
+  publish_bot_to_marketplace: "publishingMarketplace",
+  publish_skill_to_marketplace: "publishingMarketplace",
 };
 
 /** A computer brain's own tools (`agent.step`: Claude Code's, Codex's, OpenCode's, Grok Build's), lower-cased. */
