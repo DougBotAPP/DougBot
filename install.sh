@@ -643,6 +643,18 @@ as_root() {
     exit 0
   fi
   if [ "$script" = "$0" ]; then rm -rf "$WORK"; fi
+  # The setup's options given in the environment go along, which sudo otherwise drops. By name only: their values,
+  # a Tailscale key say, never show in a process list.
+  # Shell built-ins only: export -p prints "export NAME=…", one line per name.
+  kept=''
+  while IFS= read -r line; do
+    name=${line#export }
+    name=${name#declare -x }
+    case $name in DOUGBOT_SETUP_*=* | DOUGBOT_INSTALL_SETUP=*) kept=${kept:+$kept,}${name%%=*} ;; esac
+  done <<NAMES
+$(export -p)
+NAMES
+  if [ -n "$kept" ]; then exec sudo --preserve-env="${kept%,}" sh "$script" "$@"; fi
   exec sudo sh "$script" "$@"
 }
 

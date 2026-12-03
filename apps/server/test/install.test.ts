@@ -519,6 +519,18 @@ describe("install.sh", () => {
     expect(noSudo.err).toContain("Docker needs root here, and this computer has no sudo.");
   });
 
+  test("the setup's options in the environment go on to the sudo run, by name only", async () => {
+    const user: Machine = { os: "Linux", arch: "x86_64", uid: 1000 };
+    const env = { DOUGBOT_SETUP_TAILSCALE_KEY: "tskey-auth-EXAMPLE00000000", DOUGBOT_SETUP_EMAIL: "skip" };
+    const real = await plan(user, ["--yes"], { real: true, env });
+    expect(real.code).toBe(0);
+    const sudo = real.calls.find((line) => line.startsWith("sudo "));
+    expect(sudo).toMatch(
+      /^sudo --preserve-env=DOUGBOT_SETUP_(EMAIL|TAILSCALE_KEY),DOUGBOT_SETUP_(EMAIL|TAILSCALE_KEY) sh /,
+    );
+    expect([...real.calls, real.out, real.err].join("\n")).not.toContain("EXAMPLE00000000");
+  });
+
   test("--computer yes as a user other than root on Linux: the same install again with sudo before anything else, else stopped; as root and on a Mac it goes on", async () => {
     // A user who can use Docker: only the agents' computer needs root.
     const user: Machine = { os: "Linux", arch: "x86_64", uid: 1000, docker: "27.3.1", compose: "2.26.1" };
