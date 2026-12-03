@@ -38,6 +38,7 @@ import { useConnection, useDirectory, useOrgId } from "../shared/hooks";
 import { CALL_BAR_H, callBarRoom, callBarShown, callLevel, elapsedText } from "./logic";
 import { PhoneAgentCall } from "./phone-agent-call";
 import { PhoneRoom } from "./phone-room";
+import { useCallActivity } from "./useCallActivity";
 import { GlassDisc } from "./VoiceOrb";
 
 /**
@@ -151,6 +152,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [current, hangUp, api, orgId, language],
   );
 
+  useCallActivity(current, hangUp);
+
   // Keep the active call's agent directory fresh (e.g. if an agent is invited mid-call).
   useEffect(() => {
     if (current?.kind === "room") current.call.setAgents(agents);
@@ -201,7 +204,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // clears the status bar), so the bar never covers a header's buttons.
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const barOn = callBarShown(Boolean(current), phase, pathname);
+  const barOn = callBarShown(Boolean(current), phase, pathname, current?.kind === "agent" ? current.channelId : null);
   const room = callBarRoom(barOn, insets.top);
   const under = useMemo(() => (barOn ? { ...insets, top: 0 } : insets), [barOn, insets]);
   return (

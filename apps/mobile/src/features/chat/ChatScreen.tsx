@@ -178,6 +178,7 @@ import { usePlanHold } from "../ai/parts";
 import { BrowserCard, BrowserRunCard } from "../browser/BrowserCard";
 import { OpenHandoffProvider } from "../browser/open";
 import { useCallAction } from "../call/CallButton";
+import { CallVoiceBar } from "../call/CallVoiceBar";
 import { AllSheet } from "../chats/AllSheet";
 import { threadTitle } from "../chats/logic";
 import { ImageMaking } from "../files/ImageMaking";
@@ -3415,6 +3416,8 @@ function Chat({
                     style={StyleSheet.absoluteFill}
                   />
                   <Connection status={realtime} />
+                  {/* A call with this agent, had here (its bar at the top is on every other screen). */}
+                  <CallVoiceBar channelId={channelId} />
                   {banner && !org?.deletion ? <NoAiBanner banner={banner} /> : null}
                   <UnavailableLines notices={notices} />
                   {/* Who is working, right above the composer (as on the web), while they work; a request waiting out

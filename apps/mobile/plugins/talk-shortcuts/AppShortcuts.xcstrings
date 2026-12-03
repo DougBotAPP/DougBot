@@ -1,0 +1,268 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Talk to my agent in ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Talk to my agent in ${applicationName}",
+              "Talk to ${agent} in ${applicationName}"
+            ]
+          }
+        },
+        "pt-BR": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Falar com meu agente no ${applicationName}",
+              "Falar com ${agent} no ${applicationName}"
+            ]
+          }
+        },
+        "es": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Hablar con mi agente en ${applicationName}",
+              "Hablar con ${agent} en ${applicationName}"
+            ]
+          }
+        },
+        "fr": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Parler à mon agent dans ${applicationName}",
+              "Parler à ${agent} dans ${applicationName}"
+            ]
+          }
+        },
+        "de": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Mit meinem Agenten in ${applicationName} sprechen",
+              "Mit ${agent} in ${applicationName} sprechen"
+            ]
+          }
+        },
+        "it": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Parla con il mio agente in ${applicationName}",
+              "Parla con ${agent} in ${applicationName}"
+            ]
+          }
+        },
+        "nl": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Praat met mijn agent in ${applicationName}",
+              "Praat met ${agent} in ${applicationName}"
+            ]
+          }
+        },
+        "ja": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName}でエージェントと話す",
+              "${applicationName}で${agent}と話す"
+            ]
+          }
+        },
+        "ko": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName}에서 내 에이전트와 대화",
+              "${applicationName}에서 ${agent}와 대화"
+            ]
+          }
+        },
+        "zh-Hans": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "在${applicationName}中与我的智能体对话",
+              "在${applicationName}中与${agent}对话"
+            ]
+          }
+        },
+        "id": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Bicara dengan agen saya di ${applicationName}",
+              "Bicara dengan ${agent} di ${applicationName}"
+            ]
+          }
+        },
+        "tr": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName} ile ajanımla konuş",
+              "${applicationName} ile ${agent} ile konuş"
+            ]
+          }
+        },
+        "pl": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Porozmawiaj z moim agentem w ${applicationName}",
+              "Porozmawiaj z ${agent} w ${applicationName}"
+            ]
+          }
+        },
+        "ru": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Поговорить с моим агентом в ${applicationName}",
+              "Поговорить с ${agent} в ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Dictate to my agent in ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Dictate to my agent in ${applicationName}",
+              "Dictate to ${agent} in ${applicationName}"
+            ]
+          }
+        },
+        "pt-BR": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Ditar para meu agente no ${applicationName}",
+              "Ditar para ${agent} no ${applicationName}"
+            ]
+          }
+        },
+        "es": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Dictar a mi agente en ${applicationName}",
+              "Dictar a ${agent} en ${applicationName}"
+            ]
+          }
+        },
+        "fr": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Dicter à mon agent dans ${applicationName}",
+              "Dicter à ${agent} dans ${applicationName}"
+            ]
+          }
+        },
+        "de": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Meinem Agenten in ${applicationName} diktieren",
+              "${agent} in ${applicationName} diktieren"
+            ]
+          }
+        },
+        "it": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Detta al mio agente in ${applicationName}",
+              "Detta a ${agent} in ${applicationName}"
+            ]
+          }
+        },
+        "nl": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Dicteer aan mijn agent in ${applicationName}",
+              "Dicteer aan ${agent} in ${applicationName}"
+            ]
+          }
+        },
+        "ja": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName}でエージェントに音声入力",
+              "${applicationName}で${agent}に音声入力"
+            ]
+          }
+        },
+        "ko": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName}에서 내 에이전트에게 말로 보내기",
+              "${applicationName}에서 ${agent}에게 말로 보내기"
+            ]
+          }
+        },
+        "zh-Hans": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "在${applicationName}中向我的智能体口述",
+              "在${applicationName}中向${agent}口述"
+            ]
+          }
+        },
+        "id": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Dikte ke agen saya di ${applicationName}",
+              "Dikte ke ${agent} di ${applicationName}"
+            ]
+          }
+        },
+        "tr": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName} ile ajanıma dikte et",
+              "${applicationName} ile ${agent} için dikte et"
+            ]
+          }
+        },
+        "pl": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Podyktuj mojemu agentowi w ${applicationName}",
+              "Podyktuj ${agent} w ${applicationName}"
+            ]
+          }
+        },
+        "ru": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Продиктовать моему агенту в ${applicationName}",
+              "Продиктовать ${agent} в ${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

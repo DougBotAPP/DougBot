@@ -34,6 +34,14 @@ export const featureKeysEn = {
     starting: "Calling {{name}}",
     signInTitle: "Sign in to talk to your agent",
     signInBody: "The conversation starts as soon as you sign in.",
+    bar: {
+      connecting: "Calling",
+      speaking: "Speaking",
+      listening: "Listening",
+      muted: "Microphone off",
+      failed: "Didn't connect",
+      stop: "Stop talking",
+    },
     ios: {
       title: "On this iPhone",
       action: "Action Button",

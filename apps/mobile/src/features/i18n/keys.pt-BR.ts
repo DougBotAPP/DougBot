@@ -40,6 +40,14 @@ export const featureKeysPtBR = {
     starting: "Chamando {{name}}",
     signInTitle: "Entre para falar com seu agente",
     signInBody: "A conversa começa assim que você entrar.",
+    bar: {
+      connecting: "Chamando",
+      speaking: "Falando",
+      listening: "Ouvindo",
+      muted: "Microfone desligado",
+      failed: "Não conectou",
+      stop: "Parar de falar",
+    },
     ios: {
       title: "Neste iPhone",
       action: "Botão de Ação",

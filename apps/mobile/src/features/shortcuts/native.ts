@@ -15,7 +15,26 @@ interface TalkEntryModule {
   take?(): string | null;
   /** iOS: an App Intent left a press while the app was open. */
   addListener?(event: "onTalk", listener: () => void): EventSubscription;
+  addListener?(event: "onCallAction", listener: (e: { action: string }) => void): EventSubscription;
+  /** iOS, with the widget extension: the call as a Live Activity. */
+  callStart?(name: string, color: string, startedAt: number, state: CallActivityState): Promise<boolean>;
+  callUpdate?(state: CallActivityState): Promise<void>;
+  callEnd?(): Promise<void>;
 }
+
+export interface CallActivityState {
+  line: string;
+  phase: string;
+  muted: boolean;
+}
+
+const quietly = (run: () => Promise<unknown> | undefined) => {
+  try {
+    void run()?.catch(() => undefined);
+  } catch {
+    // No activity: the call goes on.
+  }
+};
 
 const native = Platform.OS === "web" ? null : requireOptionalNativeModule<TalkEntryModule>("TalkEntry");
 
@@ -51,5 +70,10 @@ export const talkEntry = {
       return null;
     }
   },
+  callStart: (name: string, color: string, startedAt: number, state: CallActivityState) =>
+    quietly(() => native?.callStart?.(name, color, startedAt, state)),
+  callUpdate: (state: CallActivityState) => quietly(() => native?.callUpdate?.(state)),
+  callEnd: () => quietly(() => native?.callEnd?.()),
+  onCallAction: (listener: (e: { action: string }) => void) => native?.addListener?.("onCallAction", listener) ?? null,
   onTalk: (listener: () => void) => native?.addListener?.("onTalk", listener) ?? null,
 };
