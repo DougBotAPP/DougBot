@@ -1082,6 +1082,7 @@
         "confirmedLead": "Twoje miejsce jest zapisane. Zaproszenie przyjdzie na e-mail."
       },
       "foot": {
+        "credits": "Zawiera kod open source z:",
         "line": "Twoja prawa ręka z zespołem AI."
       }
     },
