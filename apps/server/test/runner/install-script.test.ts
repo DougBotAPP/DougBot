@@ -374,12 +374,13 @@ test.skipIf(process.platform === "win32")(
     const site = path.join(dir, "site");
     mkdirSync(path.join(site, "runner"), { recursive: true });
     // Stands in for the runner: `pair` ends as Ctrl-C ends it.
-    writeFileSync(path.join(site, "runner", "agentes-runner.mjs"), "process.exit(130);\n");
+    writeFileSync(path.join(site, "runner", "dougbot-runner.mjs"), "process.exit(130);\n");
     const r = spawnSync("sh", ["-s", "--", "--no-service"], {
       input: installScript(`file://${site}`),
       env: {
         ...process.env,
         PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
+        HOME: dir,
         AGENTES_RUNNER_HOME: path.join(dir, "home"),
       },
       encoding: "utf8",
@@ -399,7 +400,7 @@ test.skipIf(process.platform === "win32")(
     // Stands in for pair at its code: Ctrl-C there interrupts every process of the terminal's group, the
     // installer's shell too, and pair says Canceled a moment later.
     writeFileSync(
-      path.join(site, "runner", "agentes-runner.mjs"),
+      path.join(site, "runner", "dougbot-runner.mjs"),
       'process.on("SIGINT", () => {});\nprocess.kill(0, "SIGINT");\nsetTimeout(() => { console.log("■  Canceled"); process.exit(130); }, 300);\n',
     );
     // dash, Debian's and Ubuntu's sh, stops at once on an interrupt it doesn't catch.
@@ -410,6 +411,7 @@ test.skipIf(process.platform === "win32")(
       env: {
         ...process.env,
         PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
+        HOME: dir,
         AGENTES_RUNNER_HOME: path.join(dir, "home"),
       },
       // A process group of its own, which the interrupt stays in.
@@ -452,7 +454,7 @@ test.skipIf(process.platform === "win32")("--enroll-file reaches pair, also in a
   mkdirSync(path.join(site, "runner"), { recursive: true });
   // Stands in for the runner: notes the arguments of each run.
   writeFileSync(
-    path.join(site, "runner", "agentes-runner.mjs"),
+    path.join(site, "runner", "dougbot-runner.mjs"),
     `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(calls)}, process.argv.slice(2).join(" ") + "\\n");\n`,
   );
   const home = path.join(dir, "home");
@@ -462,7 +464,12 @@ test.skipIf(process.platform === "win32")("--enroll-file reaches pair, also in a
     spawnSync("sh", ["-s", "--", ...args, "--no-service"], {
       input: installScript(`file://${site}`),
       // The test's own Bun first: it has Bun.Terminal, so the installer fetches none.
-      env: { ...process.env, PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`, AGENTES_RUNNER_HOME: home },
+      env: {
+        ...process.env,
+        PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
+        HOME: dir,
+        AGENTES_RUNNER_HOME: home,
+      },
       encoding: "utf8",
     });
 
@@ -1208,7 +1215,7 @@ test.skipIf(process.platform === "win32")(
     const calls = path.join(dir, "calls");
     mkdirSync(path.join(site, "runner"), { recursive: true });
     writeFileSync(
-      path.join(site, "runner", "agentes-runner.mjs"),
+      path.join(site, "runner", "dougbot-runner.mjs"),
       `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(calls)}, process.argv.slice(2).join(" ") + "\\n");\n`,
     );
     const home = path.join(dir, "home");
@@ -1222,6 +1229,7 @@ test.skipIf(process.platform === "win32")(
         env: {
           ...process.env,
           PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
+          HOME: dir,
           AGENTES_RUNNER_HOME: home,
         },
         encoding: "utf8",
