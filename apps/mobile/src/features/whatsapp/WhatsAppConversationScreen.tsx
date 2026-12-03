@@ -1291,7 +1291,8 @@ const styles = StyleSheet.create({
   by: { fontFamily: WA_FONT.s, fontSize: 12.5, lineHeight: 17, marginBottom: 2 },
   words: { fontFamily: WA_FONT.r, fontSize: 15.5, lineHeight: 21 },
   caption: { paddingHorizontal: 6, paddingTop: 5, paddingBottom: 3 },
-  room: { fontFamily: WA_FONT.r, fontSize: 11.5, color: "transparent" },
+  // Not `transparent`: Android draws a fully transparent text in its default color (the chat's `stampRoom`).
+  room: { fontFamily: WA_FONT.r, fontSize: 11.5, color: "rgba(0,0,0,0.004)" },
   gone: { fontStyle: "italic" },
   link: { textDecorationLine: "underline" },
   pressed: { opacity: 0.85 },
