@@ -812,6 +812,13 @@
         "join": "Bekleme listesi",
         "signIn": "Giriş yap"
       },
+      "self": {
+        "title": "Kendi sunucunuzu mu tercih edersiniz?",
+        "lead": "Ücretsiz. Bir Linux sunucusunda bunu terminale yapıştırın:",
+        "guide": "Kurulum kılavuzu",
+        "apps": "Uygulamaları indir",
+        "jump": "Kendi sunucunuzda çalıştırın"
+      },
       "hero": {
         "eyebrow": "Bekleme listesi açık",
         "title": "Sağ kolun, koca bir yapay zeka ekibiyle.",
@@ -2200,7 +2207,10 @@
       "stuckText": "Bunu Terminal'e yapıştırın ve uygulamayı tekrar açın:",
       "oldTitle": "macOS 11 veya 12: {{version}} sürümü",
       "oldText": "En yeni sürüm macOS 13 veya üstünü gerektirir. Bu, macOS 11 ve 12'de açılan son sürümdür.",
-      "oldDownload": "{{version}} sürümünü indir"
+      "oldDownload": "{{version}} sürümünü indir",
+      "whyChecked": "<b>Apple tarafından imzalandı ve denetlendi.</b> İlk seferinde Mac'iniz indirilen bir dosya için her zamanki soruyu sorar:",
+      "open": "DougBot'u açın ve Aç'a tıklayın.",
+      "openLong": "DougBot'u Uygulamalar'dan açın. Mac'iniz internetten indirildiğini bildirdiğinde Aç'a tıklayın."
     },
     "windows": {
       "why": "<b>Uygulama beta aşamasında.</b> Bu yüzden ilk seferde Windows onay ister:",
@@ -2238,8 +2248,9 @@
       "whyTitle": "Bilgisayarım neden onay istiyor?",
       "whyText": "DougBot beta aşamasında: Mac sürümü henüz Apple tarafından onaylanmadı (notarize edilmedi) ve Windows yükleyicisi henüz bir Microsoft sertifikası taşımıyor. Bunlar olmadan bilgisayarınız, internetten indirilen bir uygulamayı açmadan önce bir kez sorar. Sonrasında doğrudan açılır ve kendini günceller. Beta bitmeden bu adım kalkacak.",
       "openSource": "Açık kaynak",
-      "onlyHere": "Yalnızca burada ve projenin sürümlerinde yayımlanır",
-      "signedUpdates": "İmzalı güncellemeler"
+      "onlyHere": "Yalnızca burada yayımlanır",
+      "signedUpdates": "İmzalı güncellemeler",
+      "whyTextChecked": "Mac uygulaması Apple tarafından imzalanmış ve onaylanmıştır: Mac'iniz yalnızca indirilen bir dosyayı açmak istediğinizi doğrulamanızı ister. DougBot beta aşamasında ve Windows yükleyicisinin henüz Microsoft sertifikası yok, bu yüzden Windows bir kez onay ister. Sonrasında doğrudan açılır ve kendini günceller."
     },
     "scene": {
       "finder": "Finder",
@@ -2285,7 +2296,11 @@
       "runAnyway": "Yine de çalıştır",
       "activities": "Etkinlikler",
       "readingLists": "Paket listeleri okunuyor... Bitti",
-      "settingUp": "dougbot ({{version}}) ayarlanıyor ..."
+      "settingUp": "dougbot ({{version}}) ayarlanıyor ...",
+      "openTitle": "“{{app}}” açılsın mı?",
+      "openText": "İnternetten indirildi. Apple kötü amaçlı yazılım denetimi yaptı ve bir şey bulmadı.",
+      "open": "Aç",
+      "cancel": "Vazgeç"
     }
   },
   "appIcon": {
@@ -2834,7 +2849,7 @@
     "private": "Bu kodu tarayan herkes sizin adınıza giriş yapar.",
     "failed": "Kod oluşturulamadı.",
     "localOnly": "Bu sunucu yalnızca çalıştığı bilgisayarda açılıyor, bu yüzden telefonunuz ona ulaşamıyor.",
-    "localOnlyHow": "O bilgisayardaki DougBot uygulamasında Tercihler › Sunucular bölümünden Telefonunuzdan ve ekip arkadaşlarınızdan erişin seçeneğini açın. Sonra buraya dönün.",
+    "localOnlyHow": "Bir sunucuya mı kuruldu? Kurulum aracını yeniden çalıştırın ve Tailscale ya da bir alan adı seçin. DougBot uygulamasının içinde mi çalışıyor? Tercihler › Sunucular'dan telefon ve ekip erişimini açın. Sonra buraya dönün.",
     "localOnlyHere": "Telefonunuzdan ve ekip arkadaşlarınızdan erişin seçeneğini açın. Sonra buraya dönün."
   },
   "team": {
@@ -17404,6 +17419,7 @@
       "alwaysUnavailable": "Bu istek kalıcı olarak onaylanamaz. Yalnızca bunu onaylayın."
     },
     "mail": {
+      "relayUnreachable": "DougBot'un bağlayıcı hizmeti yanıt vermedi, bu yüzden bu uygulama şu an bağlanamıyor. Birkaç dakika sonra tekrar deneyin.",
       "addressMismatch": "Bu Google hesabının adresi bu posta kutusundan farklı. Doğru hesapla giriş yapın.",
       "googleDisabled": "Gmail'i doğrudan bağlamak burada ayarlı değil.",
       "googleScopeMissing": "Önce Google Workspace'i yeniden bağlayın ve Gmail erişimine izin verin.",

@@ -22,13 +22,14 @@ curl -fsSL https://dougbot.app/install | sh
 ```
 
 Ele instala o Docker se faltar e faz algumas perguntas: Enter aceita o padrão em cada uma. Não precisa de conta no
-GitHub: a imagem do DougBot é pública. Para o Tailscale, siga o
-[Quick start do SELF_HOSTING.md](../SELF_HOSTING.md) (passos 1 a 3: MagicDNS, HTTPS e uma auth key).
+GitHub: a imagem do DougBot é pública. No Tailscale, aperte Enter na pergunta da chave: aparece um link (e um QR code)
+para entrar na sua conta e aprovar o servidor. Se o HTTPS da sua rede estiver desligado, o instalador mostra o link
+para ligar e espera. Depois instale o [Tailscale](https://tailscale.com/download) no seu computador, na mesma conta.
 
-Sem terminal interativo (cloud-init, por exemplo), passe tudo junto:
+Sem terminal interativo (cloud-init, por exemplo) não há quem abra o link: passe uma auth key do Tailscale.
 
 ```sh
-curl -fsSL https://dougbot.app/install | sh -s -- --yes
+curl -fsSL https://dougbot.app/install | sh -s -- --yes --tailscale-key tskey-auth-…
 ```
 
 No fim ele mostra o endereço do seu DougBot e um QR code. Abra o endereço e crie a primeira conta: ela vira a dona do
@@ -36,16 +37,19 @@ servidor.
 
 ## 2. O app no celular
 
-1. iPhone: entre no TestFlight pelo link que você recebeu junto com o convite e instale o **DougBot**. Android: o APK
-   que vem no mesmo convite.
+1. iPhone: entre no TestFlight pelo link que o instalador mostra no fim e instale o **DougBot**. Android: o APK
+   do mesmo fim de instalação.
 2. Se o seu servidor está no Tailscale, instale o app do Tailscale no celular e entre na mesma conta.
 3. No app, na tela de entrada, toque em **Servidor: DougBot · Trocar** e escaneie o QR code (ou digite o endereço do
    seu servidor). No site, **Abrir no celular** (no menu da sua conta) mostra um QR code que já entra logado.
 
 ## 3. Agentes, templates e o computador dos agentes
 
-Já vem tudo no DougBot: os templates de time (o time do Doug incluído), os bots e as integrações. As chaves de IA (Claude, OpenAI,
-Gemini e outras) você coloca em **Configurações › IA e uso**: ficam criptografadas no seu servidor.
+Já vêm no DougBot o Doug (o seu braço direito), os bots e as integrações. **O time do Doug não vem junto:** os textos
+dele não estão na imagem nem no repositório (`DOUG_TEAM_TEXTS`). Sem eles, o time do Doug e os times prontos de
+empresa, que são montados com os agentes dele, não podem ser criados no seu servidor. Os times prontos do workspace
+pessoal funcionam, e os agentes da empresa você cria um a um. As chaves de IA (Claude, OpenAI, Gemini e outras) você coloca em
+**Configurações › IA e uso**: ficam criptografadas no seu servidor.
 
 Os agentes trabalham num computador: o próprio servidor (o instalador oferece isso), uma outra VPS sua ou o seu Mac. Para
 conectar outro, vá em **Configurações › Computadores › Conectar computador** e rode o comando que aparece.

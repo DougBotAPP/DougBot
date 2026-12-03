@@ -320,6 +320,8 @@ export interface AskOptions {
   placeholder?: string;
   /** Typed as ▪, answered as a row of ▪ of one fixed length. */
   secret?: boolean;
+  /** An empty Enter answers with nothing, shown as this once answered. */
+  optional?: string;
   /** A problem with the answer (shown under it), or null. */
   validate?: (value: string) => string | null;
 }
@@ -759,13 +761,13 @@ export function createTerm(o: TermOptions = {}) {
       const answer = await keys<string>(render, (key, done, text) => {
         if (key.name === "return" || key.name === "enter") {
           const v = value.trim() || a.initial || "";
-          problem = v ? (a.validate?.(v) ?? null) : "An answer is needed.";
+          problem = v ? (a.validate?.(v) ?? null) : a.optional ? null : "An answer is needed.";
           if (!problem) done(v);
         } else if (key.name === "backspace") value = [...value].slice(0, -1).join("");
         else if (key.ctrl && key.name === "u") value = "";
         else if (text && !key.ctrl && text >= " ") value += text;
       });
-      term.answered(title, answer, label, a.secret);
+      term.answered(title, answer || (a.optional ?? ""), label, a.secret && answer !== "");
       return answer;
     },
   };

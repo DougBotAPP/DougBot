@@ -106,12 +106,12 @@ main() {
       COMPOSE_SHA256=732e3a84c1a0f67256ce80bc2598a24546b10ca05f9faa97efceb1171ece2ef7
       ;;
     Darwin-x86_64)
-      PLATFORM="macOS on Intel"
+      PLATFORM="macOS on Intel" BREW_AT=/usr/local/bin/brew
       BUN_TARGET=darwin-x64-baseline
       BUN_SHA256=d4a155adfbfd09155eb3ba05c9e3a544f39297d7a68616d3c7759f67ab5c47dc
       ;;
     Darwin-arm64)
-      PLATFORM="macOS on Apple silicon"
+      PLATFORM="macOS on Apple silicon" BREW_AT=/opt/homebrew/bin/brew
       BUN_TARGET=darwin-aarch64
       BUN_SHA256=c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510
       ;;
@@ -419,7 +419,7 @@ linux_docker() {
   if [ "$YES" = 1 ]; then
     t_step "Docker isn't installed: installing it with Docker's own script (--yes)"
   elif [ "$TTY" = /dev/null ]; then
-    die "Docker isn't installed, and with no terminal to ask, this installer won't install it on its own." \
+    stop_or_note "Docker isn't installed, and with no terminal to ask, this installer won't install it on its own." \
       "Pass --yes to install it with Docker's script (get.docker.com), or install Docker yourself: $DOCKER_DOCS"
   elif [ "$PLAN" = 1 ]; then
     t_step "Docker isn't installed: installing it with Docker's own script, once you say yes (--yes doesn't ask)"
@@ -447,11 +447,21 @@ linux_docker() {
   compose_plugin
 }
 
+# stop_or_note ERROR FIX: where a real run stops. --plan says so and goes on, so a script or an agent reading the plan
+# sees the rest of it.
+stop_or_note() {
+  if [ "$PLAN" = 0 ]; then die "$1" "$2"; fi
+  t_warn "A real run stops here. $1 $2"
+}
+
 # agree QUESTION ERROR FIX: yes with --yes, asked on a terminal (no stops with ERROR and FIX), ERROR and FIX with no
-# terminal to ask. --plan asks nothing (the caller shows what it would do), and stops where the real run would.
+# terminal to ask. --plan asks nothing: the caller shows what it would do.
 agree() {
   if [ "$YES" = 1 ]; then return 0; fi
-  if [ "$TTY" = /dev/null ]; then die "$2" "$3"; fi
+  if [ "$TTY" = /dev/null ]; then
+    stop_or_note "$2" "$3"
+    return 0
+  fi
   if [ "$PLAN" = 1 ]; then return 0; fi
   t_gap
   t_ask "$1" || die "$2" "$3"
@@ -497,12 +507,13 @@ wait_docker() {
 # Each change after asking (--yes doesn't ask).
 mac_docker() {
   # Where those put the docker command, often not on the PATH a piped script gets.
-  for d in /opt/homebrew/bin "$HOME/.orbstack/bin" /Applications/Docker.app/Contents/Resources/bin; do
+  for d in /opt/homebrew/bin /usr/local/bin "$HOME/.orbstack/bin" /Applications/Docker.app/Contents/Resources/bin; do
     if [ -d "$d" ]; then PATH=$PATH:$d; fi
   done
   export PATH
   if DOCKER_VERSION=$(docker_version); then
     t_step "Docker $DOCKER_VERSION"
+    mac_compose
     return 0
   fi
   if [ -d /Applications/OrbStack.app ] || [ -d "$HOME/Applications/OrbStack.app" ]; then
@@ -515,7 +526,62 @@ mac_docker() {
     die "Docker is on this Mac, but it doesn't answer." "Start it (Docker Desktop, OrbStack or Colima) and run this again."
   else
     mac_colima
+    return 0
   fi
+  # Compose answers for a Docker that was started just now; --plan started nothing.
+  if [ "$PLAN" = 0 ]; then mac_compose; fi
+}
+
+# Docker Desktop and OrbStack bring Compose; Docker's command line from Homebrew (Colima's) doesn't: there Homebrew
+# installs the plugin, after asking.
+mac_compose() {
+  have=$(compose_version)
+  if [ -n "$have" ] && version_at_least "$have" "$MIN_COMPOSE"; then
+    t_step "Compose $have"
+    return 0
+  fi
+  if [ -n "$have" ]; then
+    c_what="Compose $have is older than the $MIN_COMPOSE DougBot needs."
+  else
+    c_what="This Mac's Docker has no Compose."
+  fi
+  c_how="Docker Desktop and OrbStack include it: update the one you use. With Colima: brew install docker-compose, then mkdir -p ~/.docker/cli-plugins and ln -sfn \$(brew --prefix)/opt/docker-compose/bin/docker-compose ~/.docker/cli-plugins/docker-compose. Then run this again."
+  find_brew
+  if ! command -v colima >/dev/null 2>&1 || [ -z "$BREW" ]; then
+    stop_or_note "$c_what" "$c_how"
+    return 0
+  fi
+  agree "$c_what Install it with Homebrew (brew install docker-compose)?" "$c_what" "$c_how"
+  brew_docker "Compose" docker-compose
+  if [ "$PLAN" = 1 ]; then return 0; fi
+  version_at_least "$(compose_version)" "$MIN_COMPOSE" || die "$c_what" "$c_how"
+}
+
+find_brew() {
+  BREW=$(command -v brew 2>/dev/null) || BREW=''
+  for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    if [ -z "$BREW" ] && [ -x "$b" ]; then BREW=$b; fi
+  done
+}
+
+# brew_docker WHAT FORMULA…: Homebrew installs the formulae, and Docker is pointed at its Compose plugin.
+brew_docker() {
+  b_what=$1
+  shift
+  if [ "$PLAN" = 1 ]; then
+    t_shell "$BREW install $*"
+    t_shell "ln -sfn <brew>/opt/docker-compose/bin/docker-compose ~/.docker/cli-plugins/docker-compose"
+    return 0
+  fi
+  t_run "Installing $b_what (Homebrew)" "$BREW" install "$@" || {
+    t_tail "$T_LOG"
+    die "Homebrew couldn't install $b_what (its last lines above)." "Fix what it says, then run this again."
+  }
+  # Docker finds Compose among its plugins.
+  mkdir -p "${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins"
+  ln -sfn "$("$BREW" --prefix)/opt/docker-compose/bin/docker-compose" \
+    "${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins/docker-compose"
+  t_step "$b_what, installed with Homebrew"
 }
 
 # mac_start NAME COMMAND…: a Docker this Mac has but isn't running, started after asking.
@@ -533,48 +599,32 @@ mac_colima() {
   agree "This Mac has no Docker. Install Colima (Docker's engine, open source, no window) with Homebrew and start it?" \
     "This installer runs DougBot on Docker, and this Mac doesn't have it." \
     "Install Docker Desktop, OrbStack or Colima, start it, and run this again (--yes installs Colima with Homebrew). Or, with no Docker, open the DougBot app: Use your own server, then Run DougBot on this Mac."
-  BREW=$(command -v brew 2>/dev/null) || BREW=''
-  for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
-    if [ -z "$BREW" ] && [ -x "$b" ]; then BREW=$b; fi
-  done
+  find_brew
   if [ "$PLAN" = 1 ]; then
     t_step "No Docker: installing Colima with Homebrew and starting it, once you say yes (--yes doesn't ask)"
   fi
   if [ -z "$BREW" ]; then
     if [ "$TTY" = /dev/null ]; then
-      die "Installing Colima needs Homebrew, and Homebrew's installer needs a terminal to ask for your password." \
+      stop_or_note "Installing Colima needs Homebrew, and Homebrew's installer needs a terminal to ask for your password." \
         "Run this in Terminal, or install Homebrew (https://brew.sh) or Docker Desktop, OrbStack or Colima, then run this again."
     fi
     fetch "$BREW_INSTALL" "$WORK/brew-install.sh" "Downloading Homebrew's install script"
     if [ "$PLAN" = 1 ]; then
       t_shell "/bin/bash $WORK/brew-install.sh"
-      BREW=/opt/homebrew/bin/brew
+      BREW=$BREW_AT
     else
       t_info "Homebrew first: its installer asks for your password, and may install Apple's command line tools"
       /bin/bash "$WORK/brew-install.sh" </dev/tty >&"$T_FD" 2>&1 ||
         die "Homebrew's installer stopped (its output above)." "Install Homebrew (https://brew.sh), then run this again."
-      BREW=/opt/homebrew/bin/brew
-      if [ ! -x "$BREW" ]; then BREW=/usr/local/bin/brew; fi
+      find_brew
+      [ -n "$BREW" ] || BREW=$BREW_AT
       [ -x "$BREW" ] || die "Homebrew's installer ended, but brew isn't there." "Open a new Terminal and run this again."
       t_step "Homebrew, installed"
     fi
   fi
   PATH=${BREW%/brew}:$PATH
   export PATH
-  if [ "$PLAN" = 1 ]; then
-    t_shell "$BREW install colima docker docker-compose"
-    t_shell "ln -sfn <brew>/opt/docker-compose/bin/docker-compose ~/.docker/cli-plugins/docker-compose"
-  else
-    t_run "Installing Colima, Docker's command line and Compose (Homebrew)" "$BREW" install colima docker docker-compose || {
-      t_tail "$T_LOG"
-      die "Homebrew couldn't install Colima (its last lines above)." "Fix what it says, then run this again."
-    }
-    # Docker finds Compose among its plugins.
-    mkdir -p "${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins"
-    ln -sfn "$("$BREW" --prefix)/opt/docker-compose/bin/docker-compose" \
-      "${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins/docker-compose"
-    t_step "Colima, Docker's command line and Compose, installed with Homebrew"
-  fi
+  brew_docker "Colima, Docker's command line and Compose" colima docker docker-compose
   start_engine Colima colima start
 }
 
@@ -642,8 +692,25 @@ as_root() {
     t_end "With --plan it stops here. As root, --plan shows the rest."
     exit 0
   fi
-  if [ "$script" = "$0" ]; then rm -rf "$WORK"; fi
-  exec sudo sh "$script" "$@"
+  # The setup's options given in the environment go along, which sudo otherwise drops. By name only: their values,
+  # a Tailscale key say, never show in a process list.
+  # Shell built-ins only: export -p prints "export NAME=…", one line per name.
+  kept=''
+  while IFS= read -r line; do
+    name=${line#export }
+    name=${name#declare -x }
+    case $name in DOUGBOT_SETUP_*=* | DOUGBOT_INSTALL_SETUP=*) kept=${kept:+$kept,}${name%%=*} ;; esac
+  done <<NAMES
+$(export -p)
+NAMES
+  # Waited for rather than exec'd: a downloaded copy lives in this run's temporary folder, which it then removes.
+  status=0
+  if [ -n "$kept" ]; then
+    sudo --preserve-env="${kept%,}" sh "$script" "$@" || status=$?
+  else
+    sudo sh "$script" "$@" || status=$?
+  fi
+  exit "$status"
 }
 
 # Whether $1 is this file (sh install.sh) rather than the shell reading it from a pipe.

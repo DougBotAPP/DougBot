@@ -50,6 +50,7 @@
       "unreachableTailscale": "Nie możemy połączyć się z {{host}}. Jest w Tailscale: otwórz aplikację Tailscale, połącz się i spróbuj ponownie. Już połączono? Komputer serwera może być uśpiony albo mieć zamkniętą aplikację.",
       "certificate": "Certyfikat {{host}} jest nieprawidłowy. Porozmawiaj z osobą, która zarządza serwerem.",
       "notAgentes": "{{host}} nie jest serwerem agentes.chat. Sprawdź adres.",
+      "needsHttps": "{{host}} nie ma HTTPS, a aplikacja na telefon go wymaga. Uruchom ponownie instalator na serwerze i wybierz Tailscale lub domenę.",
       "serverTooOld": "{{host}} wymaga aktualizacji, żeby działać z tą aplikacją.",
       "appTooOld": "Zaktualizuj aplikację DougBot, żeby korzystać z {{host}}.",
       "down": {
@@ -73,6 +74,7 @@
       "checking": "Sprawdzanie serwera…",
       "notALink": "Ten link nie pochodzi z serwera agentes.chat.",
       "tokenFailed": "Kod wygasł albo został już użyty. Zaloguj się adresem e-mail albo wyświetl nowy kod na komputerze.",
+      "tokenFailedStill": "Kod wygasł lub został już użyty. Nadal masz otwartą sesję. Pokaż nowy kod na komputerze.",
       "signInSlow": "Logowanie trwa dłużej, niż powinno. Zaloguj się adresem e-mail albo wyświetl nowy kod na komputerze."
     },
     "scan": {

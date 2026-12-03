@@ -103,6 +103,13 @@ describe("the landing and its waiting list", () => {
       expect(screen().getAllByText("Num servidor só seu").length).toBeGreaterThan(0);
       for (const name of ["Doug", "Rosa", "Sony", "Mark", "Chess", "Kiara", "Junin"])
         expect(screen().getAllByText(name).length).toBeGreaterThan(0);
+      // Whoever runs a server of their own finds the one-line install, its guide and the apps.
+      const own = document.querySelector("#servidor") as HTMLElement;
+      expect(own.querySelector("pre")?.textContent).toBe("curl -fsSL https://dougbot.app/install | sh");
+      expect([...own.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+        "/docs/install-on-a-server",
+        "/download",
+      ]);
       // The hero's button leads to the waiting list.
       expect(screen().getByRole("link", { name: "Entrar na lista de espera" }).getAttribute("href")).toBe("#lista");
       await typeEmail("ana@aurora.com");
