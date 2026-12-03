@@ -621,7 +621,7 @@ const ROUTINE_TITLE_SCHEMA = {
   type: "string",
   maxLength: 120,
   description:
-    'Always give it: what the routine is about, 2 to 6 words in the person\'s language (e.g. "Documentos da Espanha", "Resumo de vendas"), never its schedule or where it reports. It heads every report.',
+    'Always give it: what the routine is about, 2 to 6 words in the person\'s language (e.g. "Relatório semanal", "Resumo de vendas"), never its schedule or where it reports. It heads every report.',
 } as const;
 
 const ROUTINE_MODEL_SCHEMA = {

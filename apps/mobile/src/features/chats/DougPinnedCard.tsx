@@ -61,7 +61,7 @@ export function DougPinnedCard({
   name: string;
   /** "Nada esperando você" or "N decisões esperando você". */
   status: string;
-  /** "Boa noite, Gabriel." when it fits on the status's line, else empty. */
+  /** "Boa noite, Ana." when it fits on the status's line, else empty. */
   greeting: string;
   /** How many agents work now, for the screen reader ("Coordenando 3 agentes"). */
   working: number;

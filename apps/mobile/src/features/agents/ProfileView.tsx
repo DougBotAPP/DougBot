@@ -60,7 +60,7 @@ export interface ProfileViewProps {
   face: ProfileFace;
   name: string;
   what: string | null;
-  /** "Trabalhando · Capa da Fontes"; its dot lights green at work, amber when it waits on you. */
+  /** "Trabalhando · Capa do Ipê"; its dot lights green at work, amber when it waits on you. */
   state: { text: string; tone: "working" | "waiting" | "idle" } | null;
   actions: { key: string; icon: IconName; label: string; onPress: () => void; disabled?: boolean }[];
   /** The apps it can use, by name (the first few, then "+N"). Null: not shown to this viewer. */

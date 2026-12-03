@@ -330,7 +330,7 @@ const en = {
     instructionsFile: "Load a .md file",
     instructionsDrop: "You can also drop a .md file here",
     instructionsPlaceholder:
-      "e.g. Speak informally and briefly. Never promise a deadline or a price. If someone asks for a person, say Gabriel will answer soon.",
+      "e.g. Speak informally and briefly. Never promise a deadline or a price. If someone asks for a person, say Ana will answer soon.",
     fileRefused: "Use a text file (.md or .txt) of up to 200 KB",
     save: "Save",
     saved: "Saved",
@@ -698,7 +698,7 @@ const ptBR: typeof en = {
     instructionsFile: "Carregar arquivo .md",
     instructionsDrop: "Também dá para soltar um arquivo .md aqui",
     instructionsPlaceholder:
-      "ex.: Fale de forma informal e curta. Nunca prometa prazo nem preço. Se pedirem uma pessoa, diga que o Gabriel responde em breve.",
+      "ex.: Fale de forma informal e curta. Nunca prometa prazo nem preço. Se pedirem uma pessoa, diga que a Ana responde em breve.",
     fileRefused: "Use um arquivo de texto (.md ou .txt) de até 200 KB",
     save: "Salvar",
     saved: "Salvo",

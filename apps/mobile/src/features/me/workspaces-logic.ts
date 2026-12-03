@@ -64,13 +64,13 @@ export interface SwitcherRow {
   here: boolean;
   /** Where it lives: its server's host ("dougbot.app"). */
   place: string;
-  /** The open one's account, its name before the @ ("gabriel@"); null for every other row or when not known. */
+  /** The open one's account, its name before the @ ("ana@"); null for every other row or when not known. */
   whose: string | null;
   /** It is another account's than the open one's (the mock's "farol.dougbot.app · outra conta"). */
   otherAccount: boolean;
 }
 
-/** An address's name before the @, with it ("gabriel@"): whose account, short. */
+/** An address's name before the @, with it ("ana@"): whose account, short. */
 export const accountShort = (email: string | null | undefined): string | null => {
   const at = email?.indexOf("@") ?? -1;
   return email && at > 0 ? email.slice(0, at + 1) : null;

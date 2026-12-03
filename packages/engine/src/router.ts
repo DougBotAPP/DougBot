@@ -16,6 +16,7 @@ import {
 } from "@dougbot/db";
 import {
   cheapModelOf,
+  endpointFailed,
   ensureOpenRouterModels,
   isKnownModel,
   modelInfo,
@@ -662,8 +663,25 @@ export async function cheapModelForOrg(db: Database, orgId: string, perProvider:
 }
 
 /**
+ * The newest live key of an organization that may be picked on its own: an endpoint whose models all failed their last
+ * test (`endpointFailed`) only when there is no other, so adding a broken gateway doesn't silence "Automático".
+ */
+export async function newestOrgKey(db: Executor, orgId: string) {
+  const rows = await db
+    .select({
+      id: schema.providerCredentials.id,
+      provider: schema.providerCredentials.provider,
+      options: schema.providerCredentials.options,
+    })
+    .from(schema.providerCredentials)
+    .where(and(eq(schema.providerCredentials.orgId, orgId), isNull(schema.providerCredentials.revokedAt)))
+    .orderBy(desc(schema.providerCredentials.createdAt));
+  return rows.find((r) => !(r.provider === "custom" && endpointFailed(r.options?.endpoint?.models))) ?? rows[0] ?? null;
+}
+
+/**
  * The provider of an organization's own model calls: its default key's, else
- * its newest key's, else Anthropic (the platform key). Also the line an agent
+ * its newest key's (`newestOrgKey`), else Anthropic (the platform key). Also the line an agent
  * on "Automático" without a key of its own picks from. Cached with the org's
  * default keys (`invalidateDefaults` drops both on any key or settings change).
  */
@@ -678,13 +696,7 @@ export async function orgModelProvider(db: Executor, orgId: string): Promise<str
       )
       .where(and(eq(organizationSettings.orgId, orgId), isNull(schema.providerCredentials.revokedAt)));
     if (settings?.provider) return settings.provider;
-    const [newest] = await db
-      .select({ provider: schema.providerCredentials.provider })
-      .from(schema.providerCredentials)
-      .where(and(eq(schema.providerCredentials.orgId, orgId), isNull(schema.providerCredentials.revokedAt)))
-      .orderBy(desc(schema.providerCredentials.createdAt))
-      .limit(1);
-    return newest?.provider ?? "anthropic";
+    return (await newestOrgKey(db, orgId))?.provider ?? "anthropic";
   })) as string;
 }
 

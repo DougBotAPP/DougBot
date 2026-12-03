@@ -114,6 +114,10 @@ test("a new message tries a parked run once, and Parar cancels it", async () => 
   expect(run?.status).toBe("waiting_input");
   await cancelRun({ db: w.fx.db, pubsub: w.fx.pubsub }, w.fx.owner.id, w.fx.org.id, run?.id ?? "");
   expect((await w.runs())[0]?.status).toBe("canceled");
+  // The wait's note no longer promises an answer that won't come.
+  const [note] = await w.fx.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, w.fx.agent.id));
+  expect(note?.meta).toMatchObject({ bodyCode: "provider_wait_stopped" });
+  expect(note?.meta).not.toHaveProperty("retrying");
   await drainOutbox(w.fx.db, w.handlers);
   expect(w.asked()).toHaveLength(2);
 });

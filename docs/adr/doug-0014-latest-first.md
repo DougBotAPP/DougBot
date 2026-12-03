@@ -11,7 +11,7 @@ on top. Day one pins every agent the person made, and the first pin or unpin sav
 So an agent that wrote yesterday sat above one that wrote an hour ago, with no reason the person could see.
 
 The phone's Início also started with a header that said little: the workspace's logo with the person's photo on it, the
-DougBot signature (the logo again), a magnifier and "+", the large title "Início", a greeting ("Boa noite, Gabriel"),
+DougBot signature (the logo again), a magnifier and "+", the large title "Início", a greeting ("Boa noite, Ana"),
 then a field to message the right hand. The useful parts (the tools, what waits on the person, the conversations) came
 below the fold.
 
