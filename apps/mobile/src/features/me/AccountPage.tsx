@@ -1,4 +1,4 @@
-import { ApiError, keys, useApi, useMe, useSettings } from "@dougbot/client";
+import { ApiError, keys, useApi, useBlockedPeople, useBlockPerson, useMe, useSettings } from "@dougbot/client";
 import { formatTimeLeft } from "@dougbot/client/lib/actions";
 import { emailChangeRefusal, errorCode, errorText, REAUTH_SIGN_IN } from "@dougbot/client/lib/errors";
 import { CODE_LENGTH, typedCode } from "@dougbot/client/lib/join-requests";
@@ -30,6 +30,7 @@ import { router } from "@/ui/navigation";
 import { SheetHeader } from "../new/parts";
 import { DevModeSwitch } from "../settings/DevModeSwitch";
 import { visibleSections } from "../settings/logic";
+import { chooseAction } from "../settings/parts";
 import { useColors, useDirectory, useMeId, useNow } from "../shared/hooks";
 import { goBack, PushedHeader } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
@@ -40,6 +41,53 @@ import { Page, refreshProfile, setAccountDraft, useAccountDraft, useChangePhoto 
 /** A zone as the list says it: "Horário de Brasília" (a friendly name) or the city. */
 const zoneName = (zone: string, locale: string) =>
   zoneDisplayName(zone, locale) ?? (zone.split("/").pop() ?? zone).replace(/_/g, " ");
+
+/**
+ * Pessoas bloqueadas (docs/adr/doug-0120-report-and-block.md): the people blocked in this workspace, each with "Desbloquear".
+ * Shown once there is someone to unblock: people are blocked from Membros.
+ */
+function BlockedPeople() {
+  const { t } = useTranslation();
+  const { orgId } = useOrg();
+  const toast = useToast();
+  const blocked = useBlockedPeople(orgId).data ?? [];
+  const setBlocked = useBlockPerson(orgId);
+  if (blocked.length === 0) return null;
+  return (
+    <>
+      <GroupedHeader>{t("safety.blockedTitle")}</GroupedHeader>
+      <GroupedList>
+        {blocked.map((b) => (
+          <GroupedRow
+            key={b.userId}
+            label={b.name}
+            more
+            onPress={() =>
+              chooseAction(
+                b.name,
+                [
+                  {
+                    label: t("safety.unblock"),
+                    onPress: () =>
+                      setBlocked.mutate(
+                        { userId: b.userId, blocked: false },
+                        {
+                          onSuccess: () => toast({ title: t("safety.unblockedToast", { name: b.name }) }),
+                          onError: (e) => toast({ title: errorText(t, e), icon: "x" }),
+                        },
+                      ),
+                  },
+                ],
+                t("common.cancel"),
+              )
+            }
+          />
+        ))}
+      </GroupedList>
+      <GroupedFooter>{t("safety.blockedHelp")}</GroupedFooter>
+    </>
+  );
+}
 
 /**
  * Conta: the photo and "Alterar foto", Nome (editable), E-mail (read only),
@@ -212,6 +260,7 @@ export function AccountPage() {
           {shownProblem ?? error}
         </Text>
       ) : null}
+      <BlockedPeople />
       <View style={styles.gapBig} />
       <GroupedList>
         <GroupedRow

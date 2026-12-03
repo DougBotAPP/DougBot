@@ -76,6 +76,7 @@ import { questionRoutes } from "./routes/app/questions";
 import { realtimeTicketRoutes } from "./routes/app/realtime-ticket";
 import { roleRoutes } from "./routes/app/roles";
 import { routineRoutes } from "./routes/app/routines";
+import { safetyRoutes } from "./routes/app/safety";
 import { sandboxRoutes } from "./routes/app/sandboxes";
 import { secretRoutes } from "./routes/app/secrets";
 import { sectorCardRoutes } from "./routes/app/sector-cards";
@@ -296,6 +297,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", jevRoutes(deps));
     api.route("/app", jevRelayAppRoutes(deps));
     api.route("/app", feedbackRoutes(deps));
+    api.route("/app", safetyRoutes(deps));
     api.route("/app", bugReportRoutes(deps));
     api.route("/app", gifKeyRoutes(deps));
     api.route("/app", companyRequestRoutes(deps));

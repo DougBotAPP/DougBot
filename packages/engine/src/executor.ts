@@ -17,6 +17,7 @@ import {
   eq,
   gt,
   inArray,
+  isNotNull,
   isNull,
   lt,
   ne,
@@ -76,6 +77,13 @@ import {
 import type { BlockSpecReader } from "./block-state";
 import { ASK_CHOICES_TOOL, SHOW_BLOCK_TOOL, someoneAnswers } from "./blocks";
 import { brainOf } from "./brain-settings";
+import {
+  type ApiPlanStandIn,
+  apiPlanStandIn,
+  noteApiPlanStandIn,
+  onApiPlanStandIn,
+  pendingApiPlanStandIn,
+} from "./brains/api-plan-stand-in";
 import {
   brainSessionId,
   claudeToolsMissing,
@@ -889,6 +897,8 @@ export interface Transcript {
    * if the run resumes (docs/adr/doug-0109-cheap-models-lab-path.md). Never twice in one run.
    */
   labFallback?: true;
+  /** The plan that thinks for this API agent's run, its key refused (docs/adr/doug-0113-api-agent-plan-stand-in.md). */
+  planStandIn?: ApiPlanStandIn;
   /** The workspace API key stand-in was refused (401/402): the right hand may still fall back to house AI (ADR doug-0094). */
   keyStandInRefused?: true;
   /** The house AI stand-in was refused: no further model stand-in for this run (ADR doug-0094). */
@@ -1458,7 +1468,14 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
             transcript: sql`jsonb_set(coalesce(${agentRuns.transcript}, '{}'::jsonb), '{profiles}',
               case when jsonb_array_length(${list}) > ${RUN_PROFILES_KEPT} then (${list}) - 0 else ${list} end)`,
           })
-          .where(and(eq(agentRuns.orgId, prof.run.orgId), eq(agentRuns.id, prof.run.id)))
+          .where(
+            and(
+              eq(agentRuns.orgId, prof.run.orgId),
+              eq(agentRuns.id, prof.run.id),
+              // A run starting again has no transcript on purpose: a profile alone would pass for one.
+              or(isNotNull(agentRuns.transcript), ne(agentRuns.status, "running")),
+            ),
+          )
           .catch(() => {});
       }
     }
@@ -2191,7 +2208,10 @@ async function executeRunInner(
   // The right hand thinks with the AI of the person whose DM this is, when they chose their own (ADR 0137 §11).
   const asStored = stored && isRightHand(stored) ? (await withPersonalBrain(db, stored, thinksFor)).agent : stored;
   // A routine's own AI (or a ronda's model) thinks for its run, in place of the agent's brain (docs/adr/doug-0085-routine-brain.md).
-  const agent = asStored ? await withRoutineBrain(db, asStored, run) : asStored;
+  const asRoutine = asStored ? await withRoutineBrain(db, asStored, run) : asStored;
+  // Its key was refused before it did anything: a plan on its computer thinks for the whole run (docs/adr/doug-0113-api-agent-plan-stand-in.md).
+  const planStandIn = transcript ? transcript.planStandIn : pendingApiPlanStandIn(run.id);
+  const agent = asRoutine && planStandIn ? onApiPlanStandIn(asRoutine, planStandIn) : asRoutine;
   // Claude Code defers our tools itself (its ToolSearch): a new run lists every tool the agent has, the same in every
   // run, instead of the groups a judge picks, so its cached prefix holds across runs and sessions (ADR 0043).
   if (needsContext && deps.toolsOnDemand && agent && brainOf(agent.brain) === "claude_code") {
@@ -3098,6 +3118,7 @@ async function executeRunInner(
     const personalOwners = [...new Set(granted.flatMap((t) => (t.ownerUserId ? [`personal:${t.ownerUserId}`] : [])))];
     transcript = {
       // What doesn't change during the run first (prompt cache), the per-turn blocks last.
+      ...(planStandIn ? { planStandIn } : {}),
       system: stableFirst(system),
       messages: context.messages,
       notesAt: context.messages.length - 1,
@@ -7074,6 +7095,29 @@ async function executeRunInner(
           const modelWorked = (transcript.executedCalls ?? 0) > 0;
           if (isFailoverEligible(turnCause, modelWorked) && (await failoverModelBrain(turnCause))) {
             continue;
+          }
+          // Nothing done or said yet: the run starts again, whole, on a plan of its computer.
+          const t = transcript;
+          if (
+            !modelWorked &&
+            !t.failedOver &&
+            !options.finalAttempt &&
+            !deltas.text() &&
+            !turnPlan.missionId &&
+            run.turns <= 1
+          ) {
+            const choice = await apiPlanStandIn({ db, machines: deps.machines }, agent, turnCause).catch(() => null);
+            if (choice) {
+              await deferred;
+              noteApiPlanStandIn(run.id, choice);
+              await addRunStep(db, run, "context", { apiPlanStandIn: { cause: turnCause, kind: choice.kind } });
+              await db
+                .update(agentRuns)
+                .set({ transcript: null, brain: null, brainSessionId: null })
+                .where(and(eq(agentRuns.id, run.id), eq(agentRuns.status, "running")));
+              // Not the provider's error: that one says it is final, and this job must run again.
+              throw new Error("the key was refused: the run starts again on a plan of its computer");
+            }
           }
         }
         // A CLI's failure says who failed it and what it said; the computer only ran it. One that refused to start

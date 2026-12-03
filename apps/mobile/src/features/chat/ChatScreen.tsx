@@ -210,6 +210,7 @@ import { AttachmentStrip, MAX_PENDING, type PendingFile } from "./AttachmentStri
 import { markRowId, receiptMessageId } from "./agent-receipts";
 import { AskStore } from "./ask-store";
 import { AskBar, AskProbes, AskStoreProvider, useAskWatch, useAwayAsk, WaitingHereBar } from "./asks";
+import { BlockedGate } from "./BlockedGate";
 import { ChannelHello } from "./ChannelHello";
 import { ChannelMembersSheet } from "./ChannelMembers";
 import { ChannelPicker } from "./ChannelPicker";
@@ -2314,7 +2315,7 @@ function Chat({
     ? threadMessages.isLoading || (threadMessages.isPlaceholderData && (thread.data?.replyCount ?? 1) > 0)
     : top.isLoading;
   // The messages couldn't be read and none are kept from before: the conversation says so (`OpenFailed`).
-  const openFailed = !isThread && top.isError && !top.data;
+  const openFailed = isThread ? threadMessages.isError && !threadMessages.data : top.isError && !top.data;
 
   // ── Asking for notifications where it makes sense ──
   // Right after an agent says it will take a while (a long work it is still on, ADR 0121), once, under that
@@ -2466,53 +2467,55 @@ function Chat({
           if (issueTakenOf(item.message.meta))
             return <IssueTakenLine message={item.message} gap={item.afterLine ? rhythm.part : rhythm.turn} />;
           return (
-            // New, it rises in, an agent's reply too: it shows whole, once, with nothing drawn before it to replace. A
-            // reply whose words were drawn as they were written takes their place still.
-            <Animated.View
-              entering={
-                isFresh(item.key) && !draftedRuns.current.has(item.message.agentRunId ?? "") ? ENTER : undefined
-              }
-              style={item.message.id === flashId ? { backgroundColor: c.sunken } : undefined}
-            >
-              {/* Swipe right to answer it (a quote above the field); hold it for the system's menu (iOS) or the
+            <BlockedGate message={item.message} gap={item.afterLine ? rhythm.part : rhythm.turn}>
+              {/* New, it rises in, an agent's reply too: it shows whole, once, with nothing drawn before it to replace. A
+                reply whose words were drawn as they were written takes their place still. */}
+              <Animated.View
+                entering={
+                  isFresh(item.key) && !draftedRuns.current.has(item.message.agentRunId ?? "") ? ENTER : undefined
+                }
+                style={item.message.id === flashId ? { backgroundColor: c.sunken } : undefined}
+              >
+                {/* Swipe right to answer it (a quote above the field); hold it for the system's menu (iOS) or the
                   app's sheet. A message still on its way can't be swiped, and its menu offers only copying its words;
                   the same views stand around it either way, so it isn't drawn again when it turns sent. */}
-              <SwipeReply enabled={canReply && !item.message.local} onReply={() => onReply(item.message)}>
-                {NATIVE_MENU && !holdsDecision(item.message) ? (
-                  <MessageMenuFor
-                    context={menuOf(item.message)}
-                    href={chatHref(item.message.channelId, item.message.threadId, item.message.id)}
-                  >
-                    {/* One plain view for the menu to lift (the row can be a fragment: a pair row, a quote). */}
-                    <View collapsable={false}>{rowOf(item)}</View>
-                  </MessageMenuFor>
-                ) : (
-                  rowOf(item)
-                )}
-              </SwipeReply>
-              {item.message.author.type === "agent" && item.message.mentionedAgentIds.length > 1 ? (
-                <FanStrip message={item.message} receipt={receipts[item.message.id]} />
-              ) : null}
-              {item.message.meta?.everyoneShape ? (
-                <EveryoneLine
-                  message={item.message}
-                  receipt={receipts[item.message.id]}
-                  mine={item.message.author.id === meId}
-                />
-              ) : null}
-              {item.message.id === receiptId ? (
-                <AgentReceiptLine
-                  message={item.message}
-                  receipt={receipt}
-                  mine={item.message.author.id === meId}
-                  connectInline={connectInline}
-                  onRetry={onResend}
-                />
-              ) : null}
-              {item.message.id === offerAt ? (
-                <PushOfferLine agent={dir.nameOf(item.message.author)} onDone={() => setOfferAt(OFFER_DONE)} />
-              ) : null}
-            </Animated.View>
+                <SwipeReply enabled={canReply && !item.message.local} onReply={() => onReply(item.message)}>
+                  {NATIVE_MENU && !holdsDecision(item.message) ? (
+                    <MessageMenuFor
+                      context={menuOf(item.message)}
+                      href={chatHref(item.message.channelId, item.message.threadId, item.message.id)}
+                    >
+                      {/* One plain view for the menu to lift (the row can be a fragment: a pair row, a quote). */}
+                      <View collapsable={false}>{rowOf(item)}</View>
+                    </MessageMenuFor>
+                  ) : (
+                    rowOf(item)
+                  )}
+                </SwipeReply>
+                {item.message.author.type === "agent" && item.message.mentionedAgentIds.length > 1 ? (
+                  <FanStrip message={item.message} receipt={receipts[item.message.id]} />
+                ) : null}
+                {item.message.meta?.everyoneShape ? (
+                  <EveryoneLine
+                    message={item.message}
+                    receipt={receipts[item.message.id]}
+                    mine={item.message.author.id === meId}
+                  />
+                ) : null}
+                {item.message.id === receiptId ? (
+                  <AgentReceiptLine
+                    message={item.message}
+                    receipt={receipt}
+                    mine={item.message.author.id === meId}
+                    connectInline={connectInline}
+                    onRetry={onResend}
+                  />
+                ) : null}
+                {item.message.id === offerAt ? (
+                  <PushOfferLine agent={dir.nameOf(item.message.author)} onDone={() => setOfferAt(OFFER_DONE)} />
+                ) : null}
+              </Animated.View>
+            </BlockedGate>
           );
       }
     },
@@ -3324,10 +3327,15 @@ function Chat({
                         title={dm?.with.name ?? (channel ? groupTitle(channel) : null)}
                         topInset={headerHeight}
                         bottomInset={composerHeight}
-                        retrying={top.isFetching}
+                        retrying={isThread ? threadMessages.isFetching : top.isFetching}
                         onRetry={() => {
-                          void top.refetch();
-                          void channels.refetch();
+                          if (isThread) {
+                            void threadMessages.refetch();
+                            void thread.refetch();
+                          } else {
+                            void top.refetch();
+                            void channels.refetch();
+                          }
                         }}
                       />
                     ) : start === "fresh" ? (

@@ -87,3 +87,31 @@ server's, and each site the person lets it read. No remote code: every script is
   (its live view, ADR 0040) is the fallback still to build.
 - Phase 2, agents acting in the person's tabs, is docs/adr/doug-0079-person-browser.md: `debugger` as an optional
   permission asked on the person's yes, a tab group and Chrome's own bar as the visible mark, Parar at any time.
+
+## Addendum (2026-11-30): Service-worker architecture, Onboarding/Settings UX & top-layer page status
+
+To make the extension's everyday UX resilient and clear across service-worker restarts, multiple tabs, and approvals,
+`apps/extension` was reorganized around a modular service worker and dedicated status surfaces:
+
+- **Modular service worker (`src/background/*`)**:
+  - `debugger-hub.ts`: single source of truth for `chrome.debugger` attachments persisted in `chrome.storage.local`
+    with serialized updates (`serial.ts`) and human-friendly messages for restricted pages or DevTools conflicts.
+  - `tab-cleanup.ts`: tracks only agent-opened tabs (never user-lent tabs), auto-closes idle tabs via `chrome.alarms`
+    (configurable 10/30/60 min or never), forgets tabs the user pins or moves out of the group, safely mutes/unmutes
+    only tabs muted by the extension, and never closes the browser's last window.
+  - `grouping.ts` & `agent-window.ts`: configurable window placement (`current` vs `separate` background window),
+    tab grouping (`shared` with live count `"DougBot · N"`, per-`agent` `"DougBot · <Nome>"`, or `none`), and
+    auto-collapse that always expands when approval is needed.
+  - `notices.ts` & `diagnostics.ts`: distinct toolbar badges (`ON`, `RUN`, `WAIT`, `PIN`/count), deduplicated notice
+    when Chrome's debugging bar Cancel disconnects tabs, optional approval notifications (`optional_permissions:
+    ["notifications"]`), and a 1-click sanitized diagnostics report.
+- **Top-layer Shadow DOM in-page UX (`src/content/page-status.ts` & `src/annotate-script.ts`)**:
+  - Closed Shadow Root on a `popover="manual"` top-layer host (immune to host-page CSS and stacking contexts) with a
+    separate non-top-layer edge vignette (`pointer-events: none`) so password managers stay usable above it.
+  - In-page approval card validates `event.isTrusted` clicks and stays synchronized with the side panel bar.
+  - Foreign extension iframes are temporarily hidden only while an agent is actively executing CDP steps, never while
+    waiting for user input.
+- **Guided Onboarding & Settings (`onboarding.html`, `options.html` with `open_in_tab: true`, `pages.css`)**:
+  - First install opens a stepped onboarding rail (`1 → 2 → 3`) that checks off server connection and sign-in live.
+  - Settings presents a single hairline-sectioned card with live connection status, segmented controls, switches,
+    "Fechar abas dos agentes", and "Copiar diagnóstico".

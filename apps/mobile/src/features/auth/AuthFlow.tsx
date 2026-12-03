@@ -1,5 +1,6 @@
 import { invitationQuery, type SignInOptions, type SignInProvider, useApi, useAuthConfig } from "@dougbot/client";
 import { type HumanAction, humanCheckHeaders, withHumanCheck } from "@dougbot/client/lib/human-check";
+import { legalLinkFor } from "@dougbot/client/lib/legal-links";
 import { CLOUD_SERVER, serverHost } from "@dougbot/client/lib/server";
 import {
   emailTypoFix,
@@ -135,7 +136,7 @@ export function AuthFlow({
   access?: string;
   viaEmail?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const api = useApi();
   const config = useAuthConfig();
   // Where an invitation opened before this sign-in leads (its workspace, by its token), read once.
@@ -182,8 +183,12 @@ export function AuthFlow({
   const invitation = useQuery({ ...invitationQuery(api, waiting?.token ?? ""), enabled: waiting !== null });
   const goal = signInPurpose(invitation.data);
   const purpose = goal ? t(goal.key, { org: goal.org }) : null;
-  const termsUrl = config.data?.termsUrl;
-  const privacyUrl = config.data?.privacyUrl;
+  const termsUrl = config.data?.termsUrl
+    ? legalLinkFor(config.data.termsUrl, "terms", i18n.language, serverUrl())
+    : undefined;
+  const privacyUrl = config.data?.privacyUrl
+    ? legalLinkFor(config.data.privacyUrl, "privacy", i18n.language, serverUrl())
+    : undefined;
 
   const go = (next: Step) => {
     setError(null);

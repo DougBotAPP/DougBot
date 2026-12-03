@@ -5,9 +5,10 @@
   "bundle": {
     "macOS": {
       "dmg": {
-        "windowSize": { "width": 660, "height": 400 },
-        "appPosition": { "x": 180, "y": 170 },
-        "applicationFolderPosition": { "x": 480, "y": 170 }
+        "background": "dmg/background.tiff",
+        "windowSize": { "width": 720, "height": 500 },
+        "appPosition": { "x": 200, "y": 312 },
+        "applicationFolderPosition": { "x": 520, "y": 312 }
       },
       "files": {
         "Resources/pt-BR.lproj/InfoPlist.strings": "locales/pt-BR.lproj/InfoPlist.strings",

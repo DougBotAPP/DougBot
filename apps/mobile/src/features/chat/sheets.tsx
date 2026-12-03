@@ -26,6 +26,7 @@ import {
 import { textOrMedia } from "@dougbot/client/lib/media";
 import { messagePath } from "@dougbot/client/lib/message-links";
 import { summaryParts } from "@dougbot/client/lib/missions";
+import { canReport } from "@dougbot/client/lib/safety";
 import { listedText } from "@dougbot/client/lib/voice";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { chartBlocksOf } from "@dougbot/ui/widgets/spec";
@@ -54,6 +55,7 @@ import { TextArea } from "../shared/TextArea";
 
 import { QUICK_REACTIONS, reactionName, reactionPills } from "./logic";
 import type { MenuSymbol } from "./MessageMenu";
+import { ReportSheet } from "./ReportSheet";
 
 // ── Long press on a message ──────────────────────────────────────────────────
 
@@ -95,6 +97,9 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
   const toggle = useToggleReaction(orgId, m.id);
   const pin = usePinMessage(orgId);
   const toTask = useTaskFromMessage(orgId);
+  const sheetHost = useSheet();
+  // "Denunciar" (docs/adr/doug-0120-report-and-block.md): the reasons' sheet takes this menu's place (no close in between).
+  const reportIt = () => sheetHost.open(<ReportSheet message={m} />);
   // "Criar tarefa" (ADR doug-0018): the message's thread becomes the task's conversation, nothing moves. A thread that
   // already is a task's gives that task back, which the toast says.
   const makeTask = () => {
@@ -284,6 +289,18 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
               close();
               router.push(`/agent/${m.author.id}`);
             },
+          },
+        ]
+      : []),
+    // Another's message, a person's or an agent's: what the stores' rules for a place like this one ask for.
+    ...(canReport(m, meId)
+      ? [
+          {
+            key: "report",
+            icon: "flag" as const,
+            symbol: "flag" as const,
+            label: t("safety.report"),
+            onPress: reportIt,
           },
         ]
       : []),

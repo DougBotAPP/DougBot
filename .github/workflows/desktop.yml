@@ -410,6 +410,28 @@ jobs:
           xcrun stapler validate "$APP"
           spctl --assess --type execute --verbose=4 "$APP"
 
+      # The .app inside is notarized by the build, but the .dmg is a file of its own: Gatekeeper's check of a
+      # downloaded .dmg (`spctl --assess --type open`) rejects it without a ticket of its own. Submit it,
+      # staple it (Apple may take a moment to hand the ticket out: retry), and check it. The .app in the update
+      # bundle is untouched, so the updater's signature stays valid.
+      - name: Notarize and staple the .dmg
+        if: ${{ steps.signing.outputs.apple == 'true' }}
+        shell: bash
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          DMG=$(ls apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -1)
+          codesign --verify --strict --verbose=2 "$DMG"
+          xcrun notarytool submit "$DMG" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" \
+            --issuer "$APPLE_API_ISSUER" --wait --timeout 30m
+          for attempt in 1 2 3 4 5 6; do
+            if xcrun stapler validate "$DMG" > /dev/null 2>&1; then break; fi
+            xcrun stapler staple "$DMG" || sleep 30
+          done
+          xcrun stapler validate "$DMG"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG"
+
       - name: Name the build files and the checksum
         shell: bash
         run: |
@@ -539,16 +561,66 @@ jobs:
       - name: Clear older bundles
         run: rm -rf "$RELEASE_DIR/bundle"
 
-      # Unsigned for now: SmartScreen asks once ("More info › Run anyway") until a code-signing certificate. The
-      # updater's own signature (.sig) is made here with the updater key.
+      # Authenticode (optional, skipped cleanly without the secrets): a code-signing certificate as a base64 .pfx in
+      # WINDOWS_CERTIFICATE and its password in WINDOWS_CERTIFICATE_PASSWORD. osslsigncode signs on this Linux
+      # runner (Azure Trusted Signing and signtool need Windows). Tauri calls the command for each .exe it makes
+      # (the app, the uninstaller, the installer); our two sidecars stay as they are (Bun's compiled binary and
+      # Vercel's agent-browser carry data a new signature would be laid over). Without it the installer is unsigned:
+      # SmartScreen asks once ("More info > Run anyway"), and Smart App Control may block it.
+      - name: Windows code signing
+        id: authenticode
+        shell: bash
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$WINDOWS_CERTIFICATE" ] && [ -z "$WINDOWS_CERTIFICATE_PASSWORD" ]; then
+            echo "::notice::No WINDOWS_CERTIFICATE secrets: the Windows installer is not Authenticode-signed"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$WINDOWS_CERTIFICATE" ] || [ -z "$WINDOWS_CERTIFICATE_PASSWORD" ]; then
+            echo "::error::Set both WINDOWS_CERTIFICATE and WINDOWS_CERTIFICATE_PASSWORD, or neither"
+            exit 1
+          fi
+          sudo apt-get install -y -qq osslsigncode
+          printf '%s' "$WINDOWS_CERTIFICATE" | base64 -d > "$RUNNER_TEMP/code-signing.pfx"
+          cat > "$RUNNER_TEMP/sign.sh" <<'SIGN'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          file="$1"
+          case "$(basename "$file")" in agentes-runner*|agent-browser*) exit 0 ;; esac
+          osslsigncode sign -pkcs12 "$CODE_SIGNING_PFX" -pass "$WINDOWS_CERTIFICATE_PASSWORD" \
+            -n DougBot -i https://dougbot.app -h sha256 -t http://timestamp.digicert.com \
+            -in "$file" -out "$file.signed"
+          mv "$file.signed" "$file"
+          SIGN
+          chmod +x "$RUNNER_TEMP/sign.sh"
+          printf '{"bundle":{"windows":{"signCommand":{"cmd":"%s","args":["%%1"]}}}}' "$RUNNER_TEMP/sign.sh" \
+            > "$RUNNER_TEMP/tauri.sign.json"
+          echo "CODE_SIGNING_PFX=$RUNNER_TEMP/code-signing.pfx" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      # The updater's own signature (.sig) is made here with the updater key.
       - name: Build the app (NSIS)
         working-directory: apps/desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: >-
-          bun run tauri build --runner cargo-xwin --target ${{ matrix.triple }} --bundles nsis
-          --config src-tauri/tauri.native.conf.json
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          SIGNED: ${{ steps.authenticode.outputs.signed }}
+        run: |
+          ARGS=(--runner cargo-xwin --target ${{ matrix.triple }} --bundles nsis --config src-tauri/tauri.native.conf.json)
+          if [ "$SIGNED" = "true" ]; then ARGS+=(--config "$RUNNER_TEMP/tauri.sign.json"); fi
+          bun run tauri build "${ARGS[@]}"
+
+      # The installer carries the certificate's signature when the secrets are set.
+      - name: Check the installer's signature
+        if: ${{ steps.authenticode.outputs.signed == 'true' }}
+        run: |
+          SRC=$(ls "$RELEASE_DIR"/bundle/nsis/*-setup.exe | head -1)
+          osslsigncode verify -in "$SRC" 2>&1 | tee verify.txt | tail -5
+          grep -q "Signature verification: ok" verify.txt || grep -q "Number of verified signatures: 1" verify.txt
 
       # What the installer puts next to the app: the two sidecars and the server's files.
       - name: Check the app's files
