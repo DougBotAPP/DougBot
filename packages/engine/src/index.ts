@@ -328,6 +328,8 @@ export * from "./live-activities";
 export * from "./live-voice";
 export * from "./live-voice-house";
 export * from "./live-voice-prompt";
+export * from "./live-voice-reply";
+export * from "./live-voice-transcript";
 export * from "./mac-tools";
 export * from "./machine-access";
 export * from "./machine-accounts";
