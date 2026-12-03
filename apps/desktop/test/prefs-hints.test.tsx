@@ -721,6 +721,65 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
       },
     );
   });
+
+  test("Updates: About uses the active server's sourceUrl when offered, falling back to PUBLIC_SOURCE_URL", async () => {
+    const update: UpdateCheck = {
+      state: { latest: null, available: false, required: false },
+      checkedAt: null,
+      checking: false,
+      failed: false,
+      check: async () => null,
+      version: "0.6.0",
+    };
+    const offered = "https://srv.example.com/source/dougbot-source-abcdef1.tar.gz";
+    await pane(
+      "selfhost",
+      <Updates update={update} />,
+      (el) => buttonIn(el.querySelector(".dk-about") ?? el, "Source code"),
+      async (el, _host, opened) => {
+        const sourceBtn = buttonIn(el.querySelector(".dk-about") ?? el, "Source code");
+        expect(sourceBtn).toBeTruthy();
+        await act(async () => sourceBtn?.click());
+        expect(opened).toEqual([offered]);
+      },
+      {
+        host: (host) => {
+          host.servers = async () => ({ current: "https://srv.example.com", servers: ["https://srv.example.com"] });
+          host.checkServer = async (server) => ({
+            ok: true,
+            server,
+            instance: {
+              name: "dougbot",
+              version: "1.4.0",
+              api: 1,
+              minApi: 1,
+              url: server,
+              sourceUrl: offered,
+              signIn: { email: true, google: false, github: false, apple: false },
+              signup: "invite",
+            },
+          });
+        },
+      },
+    );
+
+    await pane(
+      "selfhost",
+      <Updates update={update} />,
+      (el) => buttonIn(el.querySelector(".dk-about") ?? el, "Source code"),
+      async (el, _host, opened) => {
+        const sourceBtn = buttonIn(el.querySelector(".dk-about") ?? el, "Source code");
+        await act(async () => sourceBtn?.click());
+        expect(opened).toEqual(["https://github.com/DougBotAPP/dougbot"]);
+      },
+      {
+        host: (host) => {
+          host.servers = async () => ({ current: "https://srv.example.com", servers: ["https://srv.example.com"] });
+          host.checkServer = async (server) => ({ ok: false, server, problem: "unreachable" });
+        },
+      },
+    );
+  });
 });
 
 describe("Preferences › General: Compatibility mode (Linux)", () => {
