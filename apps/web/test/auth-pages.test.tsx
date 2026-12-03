@@ -609,6 +609,16 @@ describe("Criar conta (e-mail novo)", () => {
     }
   });
 
+  test("sign-in offers the server's source, one link, only where the server offers it", async () => {
+    const source = "https://doug.example.com/source/dougbot-source-abc.tar.gz";
+    await renderApp("/login", { api: createFakeApi(seedState({ me: null, authConfig: { sourceDownload: source } })) });
+    const link = document.querySelector(`a[href="${source}"]`);
+    expect(link?.textContent).toMatch(/Código-fonte|Source code/);
+    cleanup();
+    await renderApp("/login", { api: createFakeApi(seedState({ me: null })) });
+    expect(document.querySelector('a[href*="/source/"]')).toBeNull();
+  });
+
   test("the terms line shows only when the server has both links, and links to them", async () => {
     const terms = "https://example.com/terms";
     await renderApp("/signup", { api: createFakeApi(seedState({ me: null, authConfig: { termsUrl: terms } })) });

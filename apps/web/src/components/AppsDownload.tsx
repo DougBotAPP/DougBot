@@ -175,7 +175,10 @@ function IphoneBetaCard({
                   {pairs ? (
                     <Trans i18nKey="appsDownload.stepServer" values={{ host }} components={[<b key="host" />]} />
                   ) : (
-                    `${t("openOnPhone.needsHttps", { host })} ${t("openOnPhone.needsHttpsHow")}`
+                    t("common.joinSentences", {
+                      a: t("openOnPhone.needsHttps", { host }),
+                      b: t("openOnPhone.needsHttpsHow"),
+                    })
                   )}
                 </span>
               </li>

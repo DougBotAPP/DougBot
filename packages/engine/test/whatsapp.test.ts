@@ -111,7 +111,7 @@ describe("connecting a number", () => {
   test("only someone who manages connectors connects one, and nothing is kept of one the gateway refused", async () => {
     f = await setup();
     const { gateway, deps } = whatsapp();
-    const member = await addMember(f.db, f.org.id, "member", "leticia");
+    const member = await addMember(f.db, f.org.id, "member", "clara");
     await expect(createWhatsAppAccount(deps, member.id, f.org.id, { label: "X" })).rejects.toThrow();
     gateway.failNext = "no room";
     await expect(createWhatsAppAccount(deps, f.owner.id, f.org.id, { label: "X" })).rejects.toThrow("no room");
@@ -515,8 +515,8 @@ describe("history", () => {
     const chatId = chats[0]?.id as string;
     expect(await requestWhatsAppHistory(deps, f.owner.id, f.org.id, account.id, chatId)).toEqual({ asked: 50 });
     expect(gateway.last("history")).toMatchObject({ chat: ANA, before: "H3", count: 50 });
-    const leticia = await addMember(f.db, f.org.id, "member", "leticia");
-    await expect(requestWhatsAppHistory(deps, leticia.id, f.org.id, account.id, chatId)).rejects.toThrow("not found");
+    const clara = await addMember(f.db, f.org.id, "member", "clara");
+    await expect(requestWhatsAppHistory(deps, clara.id, f.org.id, account.id, chatId)).rejects.toThrow("not found");
   });
 });
 
@@ -543,11 +543,11 @@ describe("who sees a number", () => {
     f = await setup();
     const { deps, account, post } = await connected();
     await post(text("A1", "oi"));
-    const leticia = await addMember(f.db, f.org.id, "member", "leticia");
+    const clara = await addMember(f.db, f.org.id, "member", "clara");
     const admin = await addMember(f.db, f.org.id, "admin", "admin");
 
-    expect((await listWhatsAppAccounts(deps, leticia.id, f.org.id)).accounts).toEqual([]);
-    await expect(listWhatsAppChats(deps, leticia.id, f.org.id, account.id)).rejects.toThrow("not found");
+    expect((await listWhatsAppAccounts(deps, clara.id, f.org.id)).accounts).toEqual([]);
+    await expect(listWhatsAppChats(deps, clara.id, f.org.id, account.id)).rejects.toThrow("not found");
     // An administrator sees that the number exists (to manage it), never its conversations.
     expect((await listWhatsAppAccounts(deps, admin.id, f.org.id)).accounts[0]).toMatchObject({
       mine: false,
@@ -555,12 +555,12 @@ describe("who sees a number", () => {
     });
     await expect(listWhatsAppChats(deps, admin.id, f.org.id, account.id)).rejects.toThrow("not found");
 
-    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { people: [f.owner.id, leticia.id] });
-    const hers = await listWhatsAppAccounts(deps, leticia.id, f.org.id);
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { people: [f.owner.id, clara.id] });
+    const hers = await listWhatsAppAccounts(deps, clara.id, f.org.id);
     expect(hers.manage).toBe(false);
     expect(hers.accounts[0]).toMatchObject({ label: "Comercial", mine: true, manage: false });
-    expect((await listWhatsAppChats(deps, leticia.id, f.org.id, account.id)).chats).toHaveLength(1);
-    await expect(updateWhatsAppAccount(deps, leticia.id, f.org.id, account.id, { label: "Meu" })).rejects.toThrow();
+    expect((await listWhatsAppChats(deps, clara.id, f.org.id, account.id)).chats).toHaveLength(1);
+    await expect(updateWhatsAppAccount(deps, clara.id, f.org.id, account.id, { label: "Meu" })).rejects.toThrow();
   });
 
   test("its list takes members only, its agent one of the workspace's", async () => {
@@ -577,13 +577,13 @@ describe("who sees a number", () => {
   test("how its agent carries itself is kept for the number, shown only to who may change it", async () => {
     f = await setup();
     const { deps, account } = await connected();
-    const leticia = await addMember(f.db, f.org.id, "member", "leticia");
+    const clara = await addMember(f.db, f.org.id, "member", "clara");
     const saved = await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, {
       instructions: "  # Tom\r\nSempre por você, nunca prometa prazo.  ",
-      people: [f.owner.id, leticia.id],
+      people: [f.owner.id, clara.id],
     });
     expect(saved.instructions).toBe("# Tom\nSempre por você, nunca prometa prazo.");
-    expect((await listWhatsAppAccounts(deps, leticia.id, f.org.id)).accounts[0]?.instructions).toBeNull();
+    expect((await listWhatsAppAccounts(deps, clara.id, f.org.id)).accounts[0]?.instructions).toBeNull();
     await expect(
       updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { instructions: "x".repeat(20_001) }),
     ).rejects.toThrow("at most");

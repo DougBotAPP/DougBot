@@ -258,9 +258,9 @@ describe("staying quiet", () => {
     if (!first) throw new Error("no job queued");
     await sendWhatsAppText(deps, f.owner.id, f.org.id, account.id, {
       chatId: first.chatId,
-      text: "Oi, Ana, sou o Gabriel",
+      text: "Oi, Ana, sou o Diego",
     });
-    const job = await hears("ah, oi Gabriel");
+    const job = await hears("ah, oi Diego");
     if (!job) throw new Error("no job queued");
     expect(await answerWhatsAppChat(deps, job)).toBe("not_on");
     const quiet = await chat();
@@ -425,7 +425,7 @@ describe("handing over", () => {
     if (!next) throw new Error("no job queued");
     expect(await answerWhatsAppChat(deps, next)).toBe("not_on");
     // A person answering takes it: the note goes, and the agent is only quiet for a while.
-    await sendWhatsAppText(deps, f.owner.id, f.org.id, account.id, { chatId: job.chatId, text: "Oi, é o Gabriel" });
+    await sendWhatsAppText(deps, f.owner.id, f.org.id, account.id, { chatId: job.chatId, text: "Oi, é o Diego" });
     expect([(await chat())?.agent, (await chat())?.agentNote]).toEqual(["quiet", ""]);
   });
 

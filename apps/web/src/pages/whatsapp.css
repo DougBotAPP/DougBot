@@ -251,12 +251,11 @@ html:not([data-pointer]) .wa-chat:focus-visible {
 /* The face and the name with its line, which give way before the header's controls. */
 .wa-conv__face {
   display: flex;
-  align-items: center;
   gap: var(--space-3);
   min-width: 0;
 }
-.wa-conv__face.ac-faceline {
-  align-items: flex-start;
+.wa-conv__face:not(.ac-faceline) {
+  align-items: center;
 }
 .wa-conv__who {
   display: flex;
@@ -440,7 +439,6 @@ html:not([data-pointer]) .wa-chat:focus-visible {
   grid-area: 1 / 3;
 }
 .wa-view__caption {
-  margin-top: var(--space-3);
   text-align: center;
 }
 
@@ -1378,6 +1376,10 @@ html:not([data-pointer]) .wa-filter:focus-visible {
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
+/* A number is never cut into lines: the panel has the room, the copy button gives way first. */
+.wa-dossier__phone > span:first-child {
+  white-space: nowrap;
+}
 .wa-dossier__who-select {
   width: 100%;
 }
@@ -1703,8 +1705,9 @@ html:not([data-pointer]) .wa-dossier__media-tile:focus-visible {
   }
   .wa-conv__actions {
     flex-wrap: wrap;
+    flex: 1 1 100%;
     width: 100%;
-    justify-content: flex-end;
+    justify-content: flex-start;
   }
   .wa-conv__face {
     flex: 1 1 0;

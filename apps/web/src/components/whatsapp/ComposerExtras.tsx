@@ -551,7 +551,6 @@ export function ComposerExtras({
             />
             <Button
               variant="primary"
-              size="sm"
               icon="send"
               loading={sendPix.isPending}
               disabled={!connected || !pixConfigured}
