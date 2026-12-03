@@ -2258,6 +2258,9 @@ export const ptBR = {
       confirmLong:
         "Abra o DougBot em Aplicativos. Quando o Mac avisar que ele foi baixado da internet, clique em Abrir.",
       done: "Pronto: das próximas vezes, ele abre direto.",
+      oldTitle: "macOS 11 ou 12: versão {{version}}",
+      oldText: "A versão mais nova precisa do macOS 13 ou mais recente. Esta é a última que abre no macOS 11 e no 12.",
+      oldDownload: "Baixar a {{version}}",
     },
     windows: {
       why: "<b>O app está em beta.</b> Por isso, na primeira vez, o Windows pede uma confirmação:",
@@ -2518,6 +2521,13 @@ export const ptBR = {
     kept: "Suas configurações ficam no .env e nada se perde.",
     news: "Novidades",
     guide: "Guia completo",
+  },
+  macAppOutdated: {
+    label: "Novo app do DougBot",
+    title: "Tem um app novo do DougBot para o seu Mac: {{version}}.",
+    sub: "Ele precisa do macOS 13 ou mais recente. Este continua funcionando no seu Mac do jeito que está.",
+    download: "Ver o download",
+    hide: "Ocultar por enquanto",
   },
   aiLimit: {
     /** An AI account at its limit with agents stopped on it (ADR doug-0003, addendum 2026-11-27). */

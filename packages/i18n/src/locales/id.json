@@ -2104,7 +2104,10 @@
       "dragLong": "Buka file yang diunduh lalu seret DougBot ke Aplikasi.",
       "confirm": "Buka DougBot lalu klik Buka.",
       "confirmLong": "Buka DougBot dari Aplikasi. Saat Mac-mu memberi tahu bahwa ini diunduh dari internet, klik Buka.",
-      "done": "Beres: mulai sekarang aplikasinya langsung terbuka."
+      "done": "Beres: mulai sekarang aplikasinya langsung terbuka.",
+      "oldTitle": "macOS 11 atau 12: versi {{version}}",
+      "oldText": "Versi terbaru membutuhkan macOS 13 atau lebih baru. Ini versi terakhir yang bisa dibuka di macOS 11 dan 12.",
+      "oldDownload": "Unduh {{version}}"
     },
     "windows": {
       "why": "<b>Aplikasinya masih beta.</b> Jadi pada kali pertama, Windows meminta konfirmasi:",
@@ -2369,6 +2372,13 @@
     "kept": "Pengaturan Anda tetap di .env, tidak ada yang hilang.",
     "news": "Yang baru",
     "guide": "Panduan lengkap"
+  },
+  "macAppOutdated": {
+    "label": "Aplikasi DougBot baru",
+    "title": "Ada aplikasi DougBot baru untuk Mac Anda: {{version}}.",
+    "sub": "Aplikasi ini membutuhkan macOS 13 atau lebih baru. Yang ini tetap berfungsi di Mac Anda seperti sekarang.",
+    "download": "Lihat unduhan",
+    "hide": "Sembunyikan dulu"
   },
   "aiLimit": {
     "region": "Akun AI yang mencapai batas",

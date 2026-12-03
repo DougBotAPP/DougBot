@@ -2161,7 +2161,10 @@
       "dragLong": "İndirilen dosyayı açın ve DougBot'i Uygulamalar'a sürükleyin.",
       "confirm": "DougBot'u açın ve Aç'a tıklayın.",
       "confirmLong": "DougBot'u Uygulamalar'dan açın. Mac'iniz internetten indirildiğini bildirdiğinde Aç'a tıklayın.",
-      "done": "Tamam: artık doğrudan açılır."
+      "done": "Tamam: artık doğrudan açılır.",
+      "oldTitle": "macOS 11 veya 12: {{version}} sürümü",
+      "oldText": "En yeni sürüm macOS 13 veya üstünü gerektirir. Bu, macOS 11 ve 12'de açılan son sürümdür.",
+      "oldDownload": "{{version}} sürümünü indir"
     },
     "windows": {
       "why": "<b>Uygulama beta aşamasında.</b> Bu yüzden ilk seferde Windows onay ister:",
@@ -2426,6 +2429,13 @@
     "kept": "Ayarlarınız .env içinde kalır, hiçbir şey kaybolmaz.",
     "news": "Yenilikler",
     "guide": "Tam rehber"
+  },
+  "macAppOutdated": {
+    "label": "Yeni DougBot uygulaması",
+    "title": "Mac'iniz için yeni bir DougBot uygulaması var: {{version}}.",
+    "sub": "macOS 13 veya üstünü gerektirir. Bu uygulama Mac'inizde olduğu gibi çalışmaya devam eder.",
+    "download": "İndirmeyi gör",
+    "hide": "Şimdilik gizle"
   },
   "aiLimit": {
     "region": "Sınırına ulaşan yapay zekâ hesapları",

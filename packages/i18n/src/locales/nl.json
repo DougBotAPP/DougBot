@@ -2161,7 +2161,10 @@
       "dragLong": "Open het gedownloade bestand en sleep DougBot naar Apps.",
       "confirm": "Open DougBot en klik op Open.",
       "confirmLong": "Open DougBot vanuit Apps. Als je Mac meldt dat het van internet is gedownload, klik je op Open.",
-      "done": "Klaar: vanaf nu opent hij meteen."
+      "done": "Klaar: vanaf nu opent hij meteen.",
+      "oldTitle": "macOS 11 of 12: versie {{version}}",
+      "oldText": "De nieuwste versie heeft macOS 13 of nieuwer nodig. Dit is de laatste die opent op macOS 11 en 12.",
+      "oldDownload": "{{version}} downloaden"
     },
     "windows": {
       "why": "<b>De app is in beta.</b> Daarom vraagt Windows de eerste keer om een bevestiging:",
@@ -2426,6 +2429,13 @@
     "kept": "Je instellingen blijven in .env, er gaat niets verloren.",
     "news": "Nieuw",
     "guide": "Volledige handleiding"
+  },
+  "macAppOutdated": {
+    "label": "Nieuwe DougBot-app",
+    "title": "Er is een nieuwe DougBot-app voor je Mac: {{version}}.",
+    "sub": "Die heeft macOS 13 of nieuwer nodig. Deze blijft op je Mac gewoon werken zoals hij is.",
+    "download": "Download bekijken",
+    "hide": "Voorlopig verbergen"
   },
   "aiLimit": {
     "region": "AI-accounts op hun limiet",

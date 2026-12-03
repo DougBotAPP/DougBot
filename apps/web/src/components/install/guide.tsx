@@ -316,6 +316,22 @@ export function InstallSteps({ build, release }: { build: InstallBuild; release:
           </li>
         ))}
       </ol>
+      {/* A Mac below macOS 13: the last build that opens there (the newest needs 13). */}
+      {system === "mac" && release?.legacy && (
+        <div className="ist__stuck ac-iconline">
+          <Icon name="question" />
+          <div>
+            <p className="ist__line">{t("install.mac.oldTitle", { version: release.legacy.version })}</p>
+            <p className="ist__sub">{t("install.mac.oldText")}</p>
+            <Button asChild size="sm">
+              <a href={release.legacy.url} download>
+                <Icon name="download" />
+                {t("install.mac.oldDownload", { version: release.legacy.version })}
+              </a>
+            </Button>
+          </div>
+        </div>
+      )}
       {/* A distribution that takes no deb (Arch, Fedora…): the same release's AppImage, when it has one. */}
       {system === "linux" && appImage && appImageHref && (
         <div className="ist__stuck ac-iconline">

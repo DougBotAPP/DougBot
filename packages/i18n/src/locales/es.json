@@ -2219,7 +2219,10 @@
       "dragLong": "Abre el archivo descargado y arrastra DougBot a Aplicaciones.",
       "confirm": "Abre DougBot y haz clic en Abrir.",
       "confirmLong": "Abre DougBot desde Aplicaciones. Cuando tu Mac avise de que se descargó de internet, haz clic en Abrir.",
-      "done": "Listo: a partir de ahora se abre directamente."
+      "done": "Listo: a partir de ahora se abre directamente.",
+      "oldTitle": "macOS 11 o 12: versión {{version}}",
+      "oldText": "La versión más reciente necesita macOS 13 o posterior. Esta es la última que abre en macOS 11 y 12.",
+      "oldDownload": "Descargar {{version}}"
     },
     "windows": {
       "why": "<b>La app está en beta.</b> Por eso, la primera vez, Windows te pide que confirmes:",
@@ -2484,6 +2487,13 @@
     "kept": "Tu configuración se queda en .env y no se pierde nada.",
     "news": "Novedades",
     "guide": "Guía completa"
+  },
+  "macAppOutdated": {
+    "label": "Nueva app de DougBot",
+    "title": "Hay una nueva app de DougBot para tu Mac: {{version}}.",
+    "sub": "Necesita macOS 13 o posterior. Esta sigue funcionando en tu Mac tal como está.",
+    "download": "Ver la descarga",
+    "hide": "Ocultar por ahora"
   },
   "aiLimit": {
     "region": "Cuentas de IA en su límite",

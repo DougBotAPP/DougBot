@@ -2104,7 +2104,10 @@
       "dragLong": "打开下载的文件，把 DougBot 拖到“应用程序”。",
       "confirm": "打开 DougBot 并点按“打开”。",
       "confirmLong": "从“应用程序”中打开 DougBot。当 Mac 提示它是从互联网下载的，点按“打开”。",
-      "done": "完成：以后它会直接打开。"
+      "done": "完成：以后它会直接打开。",
+      "oldTitle": "macOS 11 或 12：版本 {{version}}",
+      "oldText": "最新版本需要 macOS 13 或更高版本。这是最后一个能在 macOS 11 和 12 上打开的版本。",
+      "oldDownload": "下载 {{version}}"
     },
     "windows": {
       "why": "<b>应用还在测试阶段。</b>所以第一次打开时，Windows 会要求你确认：",
@@ -2369,6 +2372,13 @@
     "kept": "你的设置保留在 .env 中，不会丢失任何内容。",
     "news": "新功能",
     "guide": "完整指南"
+  },
+  "macAppOutdated": {
+    "label": "新的 DougBot 应用",
+    "title": "你的 Mac 有新的 DougBot 应用了：{{version}}。",
+    "sub": "它需要 macOS 13 或更高版本。现在这个应用会在你的 Mac 上照常使用。",
+    "download": "查看下载",
+    "hide": "暂时隐藏"
   },
   "aiLimit": {
     "region": "已达上限的 AI 账号",
