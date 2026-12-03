@@ -45,7 +45,7 @@ export function Manifesto() {
               className="cl-manifesto__face"
               style={{ "--x": d.x, "--y": d.y, "--z": d.z, "--s": `${d.size}px` } as CSSProperties}
             >
-              <BotFace bot={FACES[d.bot] as { bot: DougBotNome }} guess={d.size} semBrilho />
+              <BotFace bot={FACES[d.bot] as { bot: DougBotNome }} guess={d.size} />
             </span>
           ))}
         </span>
