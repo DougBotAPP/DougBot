@@ -35,14 +35,14 @@ const NOW = new Date("2026-11-19T11:00:00Z");
 const GOOGLE = {
   items: [
     {
-      summary: "Call Five Rings",
+      summary: "Call Café Aurora",
       start: { dateTime: "2026-11-19T13:00:00Z" },
       end: { dateTime: "2026-11-19T13:30:00Z" },
       hangoutLink: "https://meet.google.com/abc-defg-hij",
       colorId: "9",
     },
     {
-      summary: "Revisão com o Ronny",
+      summary: "Revisão com o Diego",
       start: { dateTime: "2026-11-19T17:30:00Z" },
       end: { dateTime: "2026-11-19T18:30:00Z" },
       location: "Escritório",
@@ -100,15 +100,15 @@ describe("the Agenda from Google Calendar (docs/adr/doug-0020-doug-sector-cards.
     const events = eventsOfAnswer({ data: GOOGLE });
     expect(events.map((e) => [e.title, e.place, e.tone, e.link])).toEqual([
       ["Feriado", "", null, null],
-      ["Call Five Rings", "Google Meet", "blue", "https://meet.google.com/abc-defg-hij"],
-      ["Revisão com o Ronny", "Escritório", null, null],
+      ["Call Café Aurora", "Google Meet", "blue", "https://meet.google.com/abc-defg-hij"],
+      ["Revisão com o Diego", "Escritório", null, null],
     ]);
   });
 
   test("what is left of today; in the evening with nothing left, tomorrow's", async () => {
     const read = async () => eventsOfAnswer(GOOGLE).filter((e) => e.start !== null);
     const found = await agendaDay(read, NOW, "America/Sao_Paulo");
-    expect(found?.events.map((e) => e.title)).toEqual(["Call Five Rings", "Revisão com o Ronny"]);
+    expect(found?.events.map((e) => e.title)).toEqual(["Call Café Aurora", "Revisão com o Diego"]);
     const late = new Date("2026-11-19T22:00:00Z");
     const tomorrow = dayBounds(late, "America/Sao_Paulo", 1);
     expect(tomorrow.from.toISOString()).toBe("2026-11-20T03:00:00.000Z");

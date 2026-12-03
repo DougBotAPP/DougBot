@@ -83,11 +83,12 @@ html:not([data-pointer]) .lab-prof__row:focus-visible {
 }
 .lab-prof__label {
   flex: none;
+  max-width: 60%;
   font-size: 15px;
   font-weight: 550;
 }
 .lab-prof__value {
-  flex: 1 1 auto;
+  flex: 1 1 40%;
   min-width: 0;
   color: var(--muted);
   font-size: 14px;
@@ -105,6 +106,22 @@ html:not([data-pointer]) .lab-prof__row:focus-visible {
 .lab-prof__all {
   display: flex;
   justify-content: center;
+}
+/* On the narrowest phones a long value goes under its label, both from the same edge. */
+@media (max-width: 360px) {
+  .lab-prof__row {
+    flex-wrap: wrap;
+  }
+  .lab-prof__row:has(> .lab-prof__value) > .lab-prof__label {
+    flex: 1;
+    max-width: none;
+  }
+  .lab-prof__row > .lab-prof__value {
+    order: 1;
+    flex: 1 0 100%;
+    padding-inline-start: 30px;
+    text-align: start;
+  }
 }
 @media (max-width: 760px) {
   .lab-prof {

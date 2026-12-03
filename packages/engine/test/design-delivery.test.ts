@@ -125,7 +125,7 @@ async function approvedPiece(portal: ApprovalPortal | null, card: string | null,
   }
   const sent = await sendDesignForReview(deps(portal), ctx(), {
     pages: slides.map((s) => s.id),
-    title: "Glenwood vendida",
+    title: "Casa Ipê vendida",
     portalClient: "cafe-aurora",
   });
   if (card)
@@ -179,7 +179,7 @@ describe("design delivery", () => {
       `send cafe-aurora carousel 2 card=card-7 key=review:${id}:v1`,
     ]);
     expect(await lastBody()).toBe(
-      "«Glenwood vendida» foi para a aprovação do cliente no portal. https://portal.example/p/item-9",
+      "«Casa Ipê vendida» foi para a aprovação do cliente no portal. https://portal.example/p/item-9",
     );
     const view = await getVideoReview(deps(portal), f.owner.id, f.org.id, id);
     expect(view.portal).toEqual({ client: "cafe-aurora", afterApprove: "portal" });
@@ -192,12 +192,12 @@ describe("design delivery", () => {
 
   test("the caption goes up with the slides: the card's, or the one confirmed beside Aprovar", async () => {
     f = await setup({ rightHand: true });
-    const card = { id: "card-7", date: null, caption: "Vendida! #glenwood" };
+    const card = { id: "card-7", date: null, caption: "Vendida! #casaipe" };
     const { portal, captions } = fakePortal(card);
     // Before the decision the page shows the card's caption, to confirm or change.
     const first = await approvedPiece(portal, "card-7");
     await deliverDesign({ ...deps(portal), portal }, first, 1);
-    expect(captions).toEqual(["Vendida! #glenwood"]);
+    expect(captions).toEqual(["Vendida! #casaipe"]);
 
     const second = await approvedPiece(portal, "card-7", "  Outra legenda  ");
     await deliverDesign({ ...deps(portal), portal }, second, 1);
@@ -238,7 +238,7 @@ describe("design delivery", () => {
     expect(calls).toContain("edit item-9 approved");
     expect(calls.some((c) => c.startsWith("schedule"))).toBe(false);
     expect(await lastBody()).toBe(
-      "«Glenwood vendida» aprovado e pronto no portal. Quando sai é a equipe que decide: agende o post na Gestão de projetos, com o dia e a hora. https://portal.example/p/item-9",
+      "«Casa Ipê vendida» aprovado e pronto no portal. Quando sai é a equipe que decide: agende o post na Gestão de projetos, com o dia e a hora. https://portal.example/p/item-9",
     );
   });
 

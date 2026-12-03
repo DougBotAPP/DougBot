@@ -681,7 +681,7 @@ function NoteRow({
 }: {
   note: VideoReviewNote;
   w: ReviewWords;
-  /** "Enviada ao Ronny" for a person's review; absent: to the agent. */
+  /** "Enviada ao Diego" for a person's review; absent: to the agent. */
   sentTo?: string;
   mine: boolean;
   active: boolean;

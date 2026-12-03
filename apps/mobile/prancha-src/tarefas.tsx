@@ -75,9 +75,9 @@ const MEMBERS = [
   member(LEO, "Leonardo Albuquerque Figueiredo", "member"),
 ];
 
-const FONTES = { name: "Ipê", color: "rose" };
+const IPE = { name: "Ipê", color: "rose" };
 const CAFE_AURORA = { name: "Café Aurora", color: "sky" };
-const FIVE = { name: "Five Rings", color: "amber" };
+const VENTO_SUL = { name: "Vento Sul", color: "amber" };
 let n = 100;
 const t = (
   who: [type: "person" | "agent", id: string],
@@ -100,28 +100,28 @@ const t = (
 const AGENDA_TASKS = [
   t(["agent", "a-rosa"], "Capa do carrossel da coleção de verão", {
     status: "in_progress",
-    project: FONTES,
+    project: IPE,
     due: null,
   }),
-  t(["agent", "a-rosa"], "Lâmina 21 do Investor Pool", { project: FIVE, due: day(1) }),
+  t(["agent", "a-rosa"], "Lâmina 21 da apresentação anual", { project: VENTO_SUL, due: day(1) }),
   t(["agent", "a-rosa"], "Ajustar paleta do guia de marca", { project: CAFE_AURORA, due: day(2) }),
-  t(["agent", "a-rosa"], "Thumbnails dos 3 cortes da live", { project: FONTES, due: day(3) }),
+  t(["agent", "a-rosa"], "Thumbnails dos 3 cortes da live", { project: IPE, due: day(3) }),
   t(["agent", "a-rosa"], "Mockups do site novo", { project: CAFE_AURORA, due: day(4) }),
   t(["agent", "a-rosa"], "Banner do evento de dezembro", { due: day(5) }),
-  t(["person", ANA], "Aprovar roteiro do reel de bastidores", { project: FIVE, due: day(-2) }),
-  t(["person", ANA], "Revisar proposta da Connor & Michelle", { status: "in_review", project: FIVE, due: TODAY }),
+  t(["person", ANA], "Aprovar roteiro do reel de bastidores", { project: VENTO_SUL, due: day(-2) }),
+  t(["person", ANA], "Revisar proposta da Clara & Mateus", { status: "in_review", project: VENTO_SUL, due: TODAY }),
   t(["person", ANA], "Mandar briefing para o fotógrafo", { project: CAFE_AURORA, due: day(2) }),
   t(["agent", "a-sony"], "Exportar o 1080p dos cortes de terça", {
     status: "in_progress",
-    project: FONTES,
+    project: IPE,
     due: TODAY,
     blocked: true,
   }),
-  t(["agent", "a-sony"], "Legendas em inglês", { project: FONTES, due: day(1) }),
+  t(["agent", "a-sony"], "Legendas em inglês", { project: IPE, due: day(1) }),
   t(["person", ME], "Fechar orçamento de dezembro", { status: "in_progress", due: day(1) }),
   t(["person", ME], "Ligar para o cliente do Café Aurora", { project: CAFE_AURORA, due: day(3) }),
   t(["person", LEO], "Conferir contratos do trimestre com o jurídico antes da assinatura", { due: day(6) }),
-  t(["agent", "a-mark"], "Relatório semanal de anúncios", { status: "in_progress", project: FIVE, due: null }),
+  t(["agent", "a-mark"], "Relatório semanal de anúncios", { status: "in_progress", project: VENTO_SUL, due: null }),
 ];
 const agenda = (empty: boolean) => ({ from: TODAY, to: day(6), tasks: empty ? [] : AGENDA_TASKS });
 

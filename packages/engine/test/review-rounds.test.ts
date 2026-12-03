@@ -76,13 +76,13 @@ async function world() {
     portal: fakePortal(),
     whatsapp,
   };
-  const editor = await addMember(f.db, f.org.id, "member", "Ronny Silva");
+  const editor = await addMember(f.db, f.org.id, "member", "Diego Silva");
   await f.db
     .update(schema.organizationMembers)
-    .set({ handle: "ronny" })
+    .set({ handle: "diego" })
     .where(eq(schema.organizationMembers.userId, editor.id));
   const task = await createIssue({ db: f.db, pubsub: f.pubsub }, { type: "person", userId: f.owner.id }, f.org.id, {
-    title: "Reel Glenwood",
+    title: "Reel Aurora",
   });
   const stage = async (s: string) =>
     f.db
@@ -149,7 +149,7 @@ describe("review rounds", () => {
     await notifyRound(w.d, String(job?.payload.roundId), { finalAttempt: false });
     const sent = w.gateway.last("send");
     expect(sent?.to).toBe(GROUP);
-    expect(sent?.text).toContain("Olá, Ronny! Chegou um novo ajuste para você em *Reel Glenwood* (V1)");
+    expect(sent?.text).toContain("Olá, Diego! Chegou um novo ajuste para você em *Reel Aurora* (V1)");
     expect(sent?.text).toContain("• [0:06.4] trocar a trilha aqui");
     expect(sent?.text).toContain(`https://doug.example/org/${f.org.id}/review/${review.id}`);
     expect(sent?.text).toContain("mande a V2 na tarefa");
@@ -261,10 +261,10 @@ describe("review rounds", () => {
 
   test("the WhatsApp line for the client's change says it goes straight to them", () => {
     const text = roundMessage({
-      name: "Ronny Silva",
+      name: "Diego Silva",
       title: "Reel",
       version: 2,
-      askedBy: "Cliente (fontes)",
+      askedBy: "Cliente (aurora)",
       fromClient: true,
       client: "ipe",
       notes: [{ atMs: 22053, body: "adega" }],

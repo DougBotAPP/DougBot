@@ -94,13 +94,13 @@ describe("video review", () => {
     const v1 = await video("short-01.mp4");
     const sent = await sendForReview(deps(), ctx(), {
       artifactId: v1.id,
-      title: "Short 01 Keith",
-      client: "Alliance",
+      title: "Short 01 Abertura",
+      client: "Aurora",
       note: "primeiro corte",
     });
     expect(sent.created).toBe(true);
     expect(sent.link).toBe(`https://doug.example/org/${f.org.id}/review/${sent.review.id}`);
-    expect(sent.review).toMatchObject({ status: "in_review", version: 1, artifactId: v1.id, client: "Alliance" });
+    expect(sent.review).toMatchObject({ status: "in_review", version: 1, artifactId: v1.id, client: "Aurora" });
 
     const listed = await listVideoReviews(deps(), f.owner.id, f.org.id);
     expect(listed.map((r) => r.id)).toEqual([sent.review.id]);
@@ -131,7 +131,7 @@ describe("video review", () => {
     expect(decided).toMatchObject({ status: "changes", openNotes: 0 });
     const asked = await lastMessage();
     expect(asked?.authorUserId).toBe(f.owner.id);
-    expect(asked?.body).toContain(`@${f.agent.handle} Ajustes em «Short 01 Keith» V1`);
+    expect(asked?.body).toContain(`@${f.agent.handle} Ajustes em «Short 01 Abertura» V1`);
     // A note about the whole video first, then by time: the said note before the typed one.
     expect(asked?.body.indexOf("[geral] cor mais quente")).toBeLessThan(asked?.body.indexOf("[0:04.0]") ?? 0);
     expect(asked?.body.indexOf("[0:04.0] tira esse corte")).toBeLessThan(
@@ -152,17 +152,17 @@ describe("video review", () => {
 
     const approved = await decideVideoReview(deps(), f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
     expect(approved.status).toBe("approved");
-    expect((await lastMessage())?.body).toStartWith(`@${f.agent.handle} Aprovado: «Short 01 Keith» V2`);
+    expect((await lastMessage())?.body).toStartWith(`@${f.agent.handle} Aprovado: «Short 01 Abertura» V2`);
     // People read the decision from meta, without the agent's instructions (the skill, the ids).
     const posted = await lastMessage();
     expect(posted?.meta?.videoReview).toMatchObject({
       id: sent.review.id,
       decision: "approve",
-      title: "Short 01 Keith",
+      title: "Short 01 Abertura",
       handle: f.agent.handle,
       said: "",
     });
-    expect(readableBody(posted?.body ?? "", posted?.meta)).toBe("Aprovado: «Short 01 Keith» V2");
+    expect(readableBody(posted?.body ?? "", posted?.meta)).toBe("Aprovado: «Short 01 Abertura» V2");
 
     const full = await getVideoReview(deps(), f.owner.id, f.org.id, sent.review.id);
     expect(full.versions.map((v) => v.version)).toEqual([1, 2]);
@@ -204,8 +204,8 @@ describe("video review", () => {
 
   test("the agent's message lists every note with its time and author", () => {
     const text = decisionMessage({
-      handle: "editor-alliance",
-      title: "Depoimento Dwight",
+      handle: "editor-aurora",
+      title: "Depoimento Cliente",
       version: 3,
       reviewId: "r1",
       decision: "changes",
@@ -213,12 +213,12 @@ describe("video review", () => {
       notes: [
         { atMs: null, body: "cor mais quente", author: "Ana" },
         { atMs: 65_000, body: "corte\ncomeu a palavra", author: "Lê" },
-        { atMs: 70_200, endMs: 73_900, kind: "text", body: "legenda some cedo", author: "Ronny" },
+        { atMs: 70_200, endMs: 73_900, kind: "text", body: "legenda some cedo", author: "Diego" },
       ],
     });
     expect(text).toBe(
       [
-        "@editor-alliance Ajustes em «Depoimento Dwight» V3 (review_id r1). Faça a V4 e mande com send_for_review e esse review_id.",
+        "@editor-aurora Ajustes em «Depoimento Cliente» V3 (review_id r1). Faça a V4 e mande com send_for_review e esse review_id.",
         "",
         "no geral, tá ótimo",
         "",
@@ -227,7 +227,7 @@ describe("video review", () => {
         "Notas:",
         "- [geral] cor mais quente (Ana)",
         "- [1:05.0] corte comeu a palavra (Lê)",
-        "- [1:10.2–1:13.9] Texto/legenda: legenda some cedo (Ronny)",
+        "- [1:10.2–1:13.9] Texto/legenda: legenda some cedo (Diego)",
       ].join("\n"),
     );
   });
@@ -259,7 +259,7 @@ describe("video review", () => {
   test("a note may cover a stretch and say what it is about", async () => {
     f = await setup();
     const v1 = await video("short-02.mp4");
-    const sent = await sendForReview(deps(), ctx(), { artifactId: v1.id, title: "Short 02", client: "Alliance" });
+    const sent = await sendForReview(deps(), ctx(), { artifactId: v1.id, title: "Short 02", client: "Aurora" });
     const id = sent.review.id;
     const note = await addReviewNote(deps(), f.owner.id, f.org.id, id, {
       version: 1,
@@ -285,8 +285,8 @@ describe("video review", () => {
     const sent = await sendForReview(deps(), ctx(), {
       artifactId: v1.id,
       title: "Short 03",
-      client: "Alliance",
-      brief: "Travis: 1 reel per question.",
+      client: "Aurora",
+      brief: "Clara: 1 reel per question.",
       links: [
         { label: "Asana task", url: "https://app.asana.com/0/1/2" },
         { label: "bad", url: "javascript:alert(1)" },
@@ -294,12 +294,12 @@ describe("video review", () => {
     });
     const id = sent.review.id;
     let full = await getVideoReview(deps(), f.owner.id, f.org.id, id);
-    expect(full.brief).toBe("Travis: 1 reel per question.");
+    expect(full.brief).toBe("Clara: 1 reel per question.");
     expect(full.links).toEqual([{ label: "Asana task", url: "https://app.asana.com/0/1/2" }]);
 
     await setReviewBrief(deps(), ctx(), { reviewId: id, links: [{ label: "Footage", url: "https://f.io/abc" }] });
     full = await getVideoReview(deps(), f.owner.id, f.org.id, id);
-    expect(full.brief).toBe("Travis: 1 reel per question.");
+    expect(full.brief).toBe("Clara: 1 reel per question.");
     expect(full.links).toEqual([{ label: "Footage", url: "https://f.io/abc" }]);
 
     const note = await addReviewNote(deps(), f.owner.id, f.org.id, id, {
@@ -326,7 +326,7 @@ describe("video review", () => {
   test("a note hands the editor a photo of the conversation and a B-roll link; the agent is told how to fetch them", async () => {
     f = await setup();
     const v1 = await video("short-04.mp4");
-    const sent = await sendForReview(deps(), ctx(), { artifactId: v1.id, title: "Short 04", client: "Alliance" });
+    const sent = await sendForReview(deps(), ctx(), { artifactId: v1.id, title: "Short 04", client: "Aurora" });
     const id = sent.review.id;
     const photo = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
       title: "familia.jpg",
@@ -407,38 +407,38 @@ describe("video review", () => {
     });
 
     // Another owner and a plain member, neither in the DM: both find it and open it.
-    const leticia = await addMember(f.db, f.org.id, "owner", "leticia");
-    const roni = await addMember(f.db, f.org.id, "member", "roni");
-    for (const who of [leticia, roni]) {
+    const clara = await addMember(f.db, f.org.id, "owner", "clara");
+    const diego = await addMember(f.db, f.org.id, "member", "diego");
+    for (const who of [clara, diego]) {
       expect((await listVideoReviews(deps(), who.id, f.org.id)).map((r) => r.id)).toEqual([id]);
       expect((await getVideoReview(deps(), who.id, f.org.id, id)).notes).toHaveLength(1);
     }
     // A note's file opens for them; the DM's other files stay its own.
-    const reader = { type: "person" as const, userId: roni.id };
+    const reader = { type: "person" as const, userId: diego.id };
     expect((await getArtifact(f.artifactDeps, reader, f.org.id, ownerPhoto.id)).id).toBe(ownerPhoto.id);
     await expect(getArtifact(f.artifactDeps, reader, f.org.id, privateFile.id)).rejects.toThrow();
     // Into the DM only as a review's file (the route's `reviewId`), never on their own.
-    await expect(inDm("dela.jpg", [255, 216, 255], "image/jpeg", roni.id)).rejects.toThrow();
-    const roniPhoto = await inDm("dela.jpg", [255, 216, 255], "image/jpeg", roni.id, true);
-    const note = await addReviewNote(deps(), roni.id, f.org.id, id, {
+    await expect(inDm("dela.jpg", [255, 216, 255], "image/jpeg", diego.id)).rejects.toThrow();
+    const diegoPhoto = await inDm("dela.jpg", [255, 216, 255], "image/jpeg", diego.id, true);
+    const note = await addReviewNote(deps(), diego.id, f.org.id, id, {
       version: 1,
       atMs: 2_000,
-      attachments: [{ artifactId: roniPhoto.id }],
+      attachments: [{ artifactId: diegoPhoto.id }],
       body: "troca essa foto",
     });
     expect(note.attachments).toHaveLength(1);
 
     // Their decision is said in the DM, as them, and starts the agent's work there.
-    await decideVideoReview(deps(), leticia.id, f.org.id, id, { decision: "changes" });
+    await decideVideoReview(deps(), clara.id, f.org.id, id, { decision: "changes" });
     const [said] = await f.db
       .select()
       .from(schema.messages)
       .where(and(eq(schema.messages.orgId, f.org.id), eq(schema.messages.channelId, dm.id)))
       .orderBy(desc(schema.messages.createdAt))
       .limit(1);
-    expect(said?.authorUserId).toBe(leticia.id);
+    expect(said?.authorUserId).toBe(clara.id);
     expect(said?.body).toContain(`@${f.agent.handle} Ajustes em «Carrossel» V1`);
-    expect(said?.body).toContain("troca essa foto (roni)");
+    expect(said?.body).toContain("troca essa foto (diego)");
     const runs = await f.db
       .select()
       .from(schema.agentRuns)

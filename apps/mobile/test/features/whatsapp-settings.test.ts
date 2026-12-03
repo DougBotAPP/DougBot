@@ -20,7 +20,7 @@ const saved = (over: Partial<WhatsAppAccount> = {}): WhatsAppAccount =>
     id: "n1",
     label: "DOUG",
     status: "connected",
-    phone: "13212048550",
+    phone: "5511999990001",
     agentId: "ag1",
     agentOn: true,
     agentStyle: style,

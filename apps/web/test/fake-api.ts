@@ -1875,8 +1875,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       }),
       savePhoneLine: async (_orgId, input) => ({
         state: "ok",
-        fromNumber: "+19788980563",
-        mine: { url: input.url, fromNumber: "+19788980563", hint: input.token.slice(-4) },
+        fromNumber: "+15555550199",
+        mine: { url: input.url, fromNumber: "+15555550199", hint: input.token.slice(-4) },
         editable: true,
         engine: "gpt-live",
         engines: ["gpt-live"],

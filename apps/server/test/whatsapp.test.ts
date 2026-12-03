@@ -140,7 +140,7 @@ describe("WhatsApp over HTTP", () => {
     expect(refused.status).toBe(502);
     expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("whatsapp.unavailable");
 
-    const member = await joinByInvitation(t, owner, orgId, "leticia@example.com");
+    const member = await joinByInvitation(t, owner, orgId, "clara@example.com");
     const hers = await member(`/api/app/organizations/${orgId}/whatsapp`);
     expect(await hers.json()).toEqual({ on: true, manage: false, accounts: [] });
     expect((await member(`/api/app/organizations/${orgId}/whatsapp/accounts/${account.id}/chats`)).status).toBe(404);
@@ -193,7 +193,7 @@ describe("WhatsApp over HTTP", () => {
     expect(gateway?.calls.filter((call) => call.op === "download").length).toBe(downloads);
     // One never fetched, when WhatsApp no longer has it: the gateway's refusal.
     expect((await api(`/accounts/${account.id}/messages/${of("video")?.id}/file`)).status).toBe(502);
-    const member = await joinByInvitation(t, owner, orgId, "leticia@example.com");
+    const member = await joinByInvitation(t, owner, orgId, "clara@example.com");
     expect(
       (await member(`/api/app/organizations/${orgId}/whatsapp/accounts/${account.id}/messages/${of("image")?.id}/file`))
         .status,

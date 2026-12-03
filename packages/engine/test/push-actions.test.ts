@@ -36,9 +36,9 @@ const DAY: BlockSpec = {
   parts: [
     {
       type: "list",
-      items: ["3 compromissos, o primeiro às 10h", "A proposta da Five Rings sai às 9h", "1 lead novo no WhatsApp"],
+      items: ["3 compromissos, o primeiro às 10h", "A proposta da Café Aurora sai às 9h", "1 lead novo no WhatsApp"],
     },
-    { type: "text", text: "Confirmo a call das 10h com a Connor? Dá para desfazer depois." },
+    { type: "text", text: "Confirmo a call das 10h com a Clara? Dá para desfazer depois." },
     {
       type: "actions",
       buttons: [

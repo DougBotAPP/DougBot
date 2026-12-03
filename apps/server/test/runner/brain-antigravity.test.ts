@@ -1125,14 +1125,14 @@ test.skipIf(!posix)(
       await steerAntigravityTurn(AGENT.id, {
         runId: RUN,
         session: SESSION,
-        messages: [{ uuid, text: "make it for Fontes too", urgent: true }],
+        messages: [{ uuid, text: "make it for Aurora too", urgent: true }],
       }),
     ).toEqual({ status: "accepted", accepted: [uuid] });
     const events = await going;
     expect(events).toContainEqual({ type: "steer_read", uuids: [uuid] });
-    expect(said(events)).toBe("Working on it. Got it: make it for Fontes too");
-    expect(events.at(-1)).toMatchObject({ type: "done", text: "Working on it. Got it: make it for Fontes too" });
-    expect(promptsOf(log)).toEqual([expect.stringContaining("SLOW"), "make it for Fontes too"]);
+    expect(said(events)).toBe("Working on it. Got it: make it for Aurora too");
+    expect(events.at(-1)).toMatchObject({ type: "done", text: "Working on it. Got it: make it for Aurora too" });
+    expect(promptsOf(log)).toEqual([expect.stringContaining("SLOW"), "make it for Aurora too"]);
     // Ended: no turn to take more.
     expect(steerAntigravityTurn(AGENT.id, { runId: RUN, session: SESSION, messages: [] })).toBeNull();
   },

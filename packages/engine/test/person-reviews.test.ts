@@ -66,7 +66,7 @@ describe("a person's work in review", () => {
     const sent = await sendPersonWork(d, designer.id, f.org.id, {
       medium: "design",
       files: slides.map((s) => s.id),
-      title: "Carrossel Glenwood",
+      title: "Carrossel Aurora",
       channelId: f.general.id,
     });
     expect(sent.review.medium).toBe("design");
@@ -74,7 +74,7 @@ describe("a person's work in review", () => {
     expect(sent.review.agent).toBeNull();
     expect(sent.review.status).toBe("in_review");
     const said = await lastBody(f.general.id);
-    expect(said.body).toBe("Enviei a V1 de «Carrossel Glenwood» (a peça) para revisão.");
+    expect(said.body).toBe("Enviei a V1 de «Carrossel Aurora» (a peça) para revisão.");
     expect(said.authorUserId).toBe(designer.id);
     // Every member sees it (doug-0014).
     expect((await listVideoReviews(d, lead.id, f.org.id)).map((r) => r.id)).toEqual([sent.review.id]);
@@ -90,7 +90,7 @@ describe("a person's work in review", () => {
     const decided = await decideVideoReview(d, lead.id, f.org.id, sent.review.id, { decision: "changes" });
     expect(decided.status).toBe("changes");
     const back = await lastBody(f.general.id);
-    expect(back.body).toContain("Ajustes em «Carrossel Glenwood» V1");
+    expect(back.body).toContain("Ajustes em «Carrossel Aurora» V1");
     expect(back.body).toContain("na Revisão, em Mandar nova versão");
     expect(back.body).toContain("- [lâmina 2] Título menor");
 
@@ -112,7 +112,7 @@ describe("a person's work in review", () => {
 
     const approved = await decideVideoReview(d, lead.id, f.org.id, sent.review.id, { decision: "approve" });
     expect(approved.status).toBe("approved");
-    expect((await lastBody(f.general.id)).body).toContain("Peça aprovada: «Carrossel Glenwood» V2.");
+    expect((await lastBody(f.general.id)).body).toContain("Peça aprovada: «Carrossel Aurora» V2.");
   });
 
   test("a video sent to a group, with no task: the light copy's video, and the files must be of their kind", async () => {
@@ -155,7 +155,7 @@ describe("a person's work in review", () => {
   test("a file uploaded elsewhere is refused; a task's video follows the task's delivery", async () => {
     f = await setup();
     const d = deps();
-    const editor = await addMember(f.db, f.org.id, "member", "ronny");
+    const editor = await addMember(f.db, f.org.id, "member", "diego");
     const task = await createIssue({ db: f.db, pubsub: f.pubsub }, { type: "person", userId: f.owner.id }, f.org.id, {
       title: "Reel do evento",
     });
