@@ -94,8 +94,8 @@ describe("Abrir no celular", () => {
     state.phoneServer = "http://127.0.0.1:4310";
     const dialog = await openPhoneDialog(state);
     expect(within(dialog).queryByRole("img", { name: "QR code para entrar no app DougBot" })).toBeNull();
-    expect(dialog.textContent).toContain("o celular não chega a ele");
-    expect(dialog.textContent).toContain("Acessar pelo celular e pela equipe");
+    // In a browser, the same words as any address without HTTPS; the desktop app's switch is said inside it, below.
+    expect(dialog.textContent).toContain("O celular precisa de um endereço HTTPS");
     expect(within(dialog).queryByRole("button", { name: "Abrir Servidores" })).toBeNull();
     cleanup();
     // In the app that runs it, on that computer: the switch's tab one click away, its path gone from the words.
@@ -179,6 +179,18 @@ describe("the iPhone app through TestFlight", () => {
     await click(within(card).getByRole("button", { name: "Parear celular" }));
     await settle(4);
     expect(screen().getByRole("dialog", { name: "Parear celular" })).toBeTruthy();
+  });
+
+  test("at a plain local address there is nothing to type on the iPhone: it says the server needs HTTPS", async () => {
+    const state = seedState();
+    state.instance = { testflight: TESTFLIGHT, cloud: false, url: "http://localhost:3000" };
+    await renderApp(`/org/${ORG_ID}/settings/download`, { api: createFakeApi(state) });
+    await settle(6);
+    const card = screen().getByRole("region", { name: "iPhone" });
+    const last = within(card).getAllByRole("listitem")[2]?.textContent ?? "";
+    expect(last).toContain("O celular precisa de um endereço HTTPS, e este servidor está em localhost:3000");
+    expect(card.textContent).not.toContain("escolha No seu servidor");
+    expect(within(card).queryByRole("button", { name: "Parear celular" })).toBeNull();
   });
 
   test("none on a server that turned it off, and no address to type on the Cloud", async () => {
