@@ -27,7 +27,7 @@ The Service is multi-tenant. Every workspace has its own identifier, and the Ser
 
 The Customer decides who joins the workspace, with which roles, which agents exist and what those agents may do.
 
-The software is free software: DougBot's source code is published under the GNU Affero General Public License v3 (AGPL-3.0, https://www.gnu.org/licenses/agpl-3.0.html). DougBot is based on agentes.chat by Codari Global, LLC, and the required attribution is kept in the repository's NOTICE file and in the apps' About screens.
+The software is free software under the GNU Affero General Public License v3 (AGPL-3.0, https://www.gnu.org/licenses/agpl-3.0.html), and the server offers this version's source code for download. DougBot is based on agentes.chat by Codari Global, LLC, and the required attribution is kept in the source code's NOTICE file and in the apps' About screens.
 
 ## 4. Accounts, workspaces and AI agents
 

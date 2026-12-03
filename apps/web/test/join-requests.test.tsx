@@ -859,7 +859,12 @@ describe("People › Convites › Esperando você", () => {
     cleanup();
 
     await members("?request=r9&do=approve", {}, "members");
-    expect(screen().getByRole("status").textContent).toContain("Alguém já respondeu este pedido, ou ele expirou.");
+    // The notices' live region is a status too, on every page: the page's own line is the alert.
+    const gone = screen()
+      .getAllByRole("status")
+      .filter((s) => s.classList.contains("ac-alert"));
+    expect(gone).toHaveLength(1);
+    expect(gone[0]?.textContent).toContain("Alguém já respondeu este pedido, ou ele expirou.");
   });
 
   test("a request through a link with choices: what it gives, its cargos to start on; a full link waits for more room", async () => {

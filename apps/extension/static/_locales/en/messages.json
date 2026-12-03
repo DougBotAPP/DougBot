@@ -150,6 +150,9 @@
   "onboardingPage": {
     "message": "Get started"
   },
+  "settingsSourceCode": {
+    "message": "Source code"
+  },
   "settingsPage": {
     "message": "Settings"
   },
