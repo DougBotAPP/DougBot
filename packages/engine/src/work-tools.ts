@@ -176,11 +176,17 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
       if (!run) return refused("Only a conversation's run can pass a message on.");
       const out = await steerWork({ db: ctx.db, pubsub: deps.pubsub }, run, str(input.work_id));
       if (!out.ok) return refused(out.reason);
+      const passed =
+        out.delivered === 0
+          ? ""
+          : out.waitingOn
+            ? `Passed on, but the work is stopped, waiting on ${out.waitingOn}: it reads this once that is over. Tell the person what it waits on; never say it is working.`
+            : "Passed on: the work reads it now.";
       const kept = out.kept.length
         ? `${andList(out.kept)} didn't ask for this work, so it doesn't take it: what they asked runs once it ends or is stopped, as them, with their own access, and a correction to it becomes their own step after it. Tell them so in one short line.`
         : "";
       return {
-        content: [out.delivered > 0 ? "Passed on: the work reads it now." : "", kept].filter(Boolean).join(" "),
+        content: [passed, kept].filter(Boolean).join(" "),
       };
     },
   };

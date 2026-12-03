@@ -1496,7 +1496,10 @@ export async function waitIfPersonInControl(
   if (open.runId !== ctx.runId) {
     const from = open.runId;
     if (from && (await runIsLive(db, ctx.orgId, from))) {
-      return { content: `${busy} Try again later, or say so in your reply.`, isError: true };
+      return {
+        content: `${busy} Try again later. In your reply say someone is using your screen and that handing it back lets you go on; never that you can't open it.`,
+        isError: true,
+      };
     }
     const [bound] = await db
       .update(browserHandoffs)

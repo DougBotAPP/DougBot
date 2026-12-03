@@ -2260,3 +2260,36 @@ test("personCardPlace and cardPlace route interactive cards to homeThreadId", as
     }),
   ).toEqual({ channelId: f.general.id, threadId: root.id });
 });
+
+test("steer_work wakes a work stopped on a Connect card; stopped on an approval, it says so instead of 'reads it now'", async () => {
+  f = await setup({ workTools: true });
+  const run = await working("@dev abre as PRs");
+  const { work, anchor } = await moved(run);
+  const stop = (call: Record<string, unknown>, status: "waiting_input" | "waiting_approval") =>
+    f.db
+      .update(schema.agentRuns)
+      .set({
+        status,
+        transcript: {
+          ...((run.transcript as Record<string, unknown> | null) ?? {}),
+          pending: { calls: [{ toolUseId: "t1", name: "x", ...call }] },
+        },
+      })
+      .where(eq(schema.agentRuns.id, run.id));
+  const reply = await workingAs(f.owner.id, "já entrei no GitHub", anchor.id);
+  await stop({ waitId: `connection:${Bun.randomUUIDv7()}` }, "waiting_input");
+  expect(await workBrief(f.db, reply)).toContain("STOPPED now, waiting on an app to be connected");
+  expect(await steerWork(deps(), reply, work.id)).toMatchObject({ delivered: 1, waitingOn: null });
+  const woke = await runById(run.id);
+  expect((woke?.transcript as { detachedWaits?: unknown[] }).detachedWaits).toHaveLength(1);
+  expect(woke?.pendingMessageIds).toContain(reply.triggerMessageId);
+  await finishRun(reply.id);
+
+  await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
+  const again = await workingAs(f.owner.id, "e aí?", anchor.id);
+  await stop({ approvalId: Bun.randomUUIDv7() }, "waiting_approval");
+  expect(await steerWork(deps(), again, work.id)).toMatchObject({
+    delivered: 1,
+    waitingOn: "a person's approval on its card",
+  });
+});
