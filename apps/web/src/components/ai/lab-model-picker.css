@@ -55,7 +55,7 @@ button.mpl-trigger[aria-expanded="true"] {
   --mpl-hover: color-mix(in srgb, var(--ink) 6%, transparent);
   width: min(380px, calc(100vw - 32px));
   max-width: min(380px, calc(100vw - 32px));
-  max-height: min(460px, var(--radix-popover-content-available-height));
+  max-height: var(--radix-popover-content-available-height);
   padding: 0;
   overflow: hidden;
   border: 0;
@@ -78,7 +78,8 @@ html[data-theme="light"] .ac-menu.ac-popover.mpl {
 .mpl__body {
   display: flex;
   min-height: 0;
-  max-height: inherit;
+  /* The card is 460 tall at most, and never more than the window leaves. */
+  max-height: min(460px, var(--radix-popover-content-available-height));
 }
 
 /* The strip: one 40 round plate per AI, 8 apart, the shown one lit; "+" (connect an AI) at its foot. */

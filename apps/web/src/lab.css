@@ -960,7 +960,7 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   display: grid;
   gap: 8px;
   width: min(340px, calc(100vw - 16px));
-  max-height: min(60vh, 420px);
+  max-height: var(--radix-popover-content-available-height);
   padding: 8px;
   overflow-y: auto;
   scrollbar-width: none;
