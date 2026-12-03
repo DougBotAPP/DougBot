@@ -13,8 +13,13 @@ export function createQueryClient() {
 }
 
 /** React Query's "window focus" is the app being active. Returns the unsubscribe. */
-export function bindFocusToAppState(): () => void {
-  const onChange = (s: AppStateStatus) => focusManager.setFocused(s === "active");
+export function bindFocusToAppState(client: LiveQueryClient): () => void {
+  const onChange = (s: AppStateStatus) => {
+    const active = s === "active";
+    focusManager.setFocused(active);
+    // Ahead of the burst `setFocused` brings a moment later: Android sends few requests at a time to one server.
+    if (active) client.refreshOpenChat();
+  };
   const sub = AppState.addEventListener("change", onChange);
   return () => sub.remove();
 }

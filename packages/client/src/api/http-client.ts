@@ -47,7 +47,7 @@ import type {
   WhatsAppVoices,
 } from "../whatsapp/types";
 import type { HttpApi, OpenedWorkspace } from "./client";
-import { ApiError, createFileRequester, createRequester, enc, type TransportOptions } from "./http";
+import { ApiError, ASK_AGAIN_MS, createFileRequester, createRequester, enc, type TransportOptions } from "./http";
 import type {
   AccountDeletionPlan,
   AccountLoginStart,
@@ -1034,7 +1034,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       authConfig: () => request<AuthConfig>("/api/app/auth-config"),
       signInOptions: (input, humanCheck) =>
         request<SignInOptions>("/api/app/sign-in-options", { json: input, headers: humanCheckHeaders(humanCheck) }),
-      me: () => nullOn(401, () => request<Me>("/api/app/me")),
+      me: () => nullOn(401, () => request<Me>("/api/app/me", { askAgainAfterMs: ASK_AGAIN_MS })),
       unread: () =>
         nullOn(401, () =>
           request<{ organizations: { orgId: string; unread: number; waiting: number }[] }>("/api/app/me/unread"),
@@ -1709,7 +1709,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       messages: async (orgId, channelId, options = {}) => {
         const path = `${org(orgId)}/channels/${enc(channelId)}/messages`;
         const query = { threadId: options.threadId, before: options.before, limit: options.limit };
-        const { messages } = await request<{ messages: Message[] }>(path, { query });
+        const { messages } = await request<{ messages: Message[] }>(path, {
+          query,
+          askAgainAfterMs: ASK_AGAIN_MS,
+        });
         steerStore.seed(channelId, messages);
         return messages;
       },
