@@ -39,16 +39,20 @@ export function ExpressionPanel({
   onEmoji,
   onErase,
   onSent,
+  stickersAllowed = true,
 }: {
   accountId: string;
   chatId: string;
   onEmoji: (emoji: string) => void;
   onErase: () => void;
   onSent: () => void;
+  stickersAllowed?: boolean;
 }) {
   const wa = useWa();
   const w = useWhatsAppWords();
   const [tab, setTab] = useState(lastTab);
+  const activeTab = stickersAllowed ? tab : "emoji";
+  const tabs = stickersAllowed ? (["emoji", "stickers"] as const) : (["emoji"] as const);
   const pick = (next: typeof tab) => {
     lastTab = next;
     setTab(next);
@@ -56,22 +60,22 @@ export function ExpressionPanel({
   return (
     <View style={[styles.panel, { borderTopColor: wa.line }]}>
       <View style={styles.tabs} accessibilityRole="tablist">
-        {(["emoji", "stickers"] as const).map((id) => (
+        {tabs.map((id) => (
           <Pressable
             key={id}
             onPress={() => pick(id)}
             accessibilityRole="tab"
-            accessibilityState={{ selected: tab === id }}
+            accessibilityState={{ selected: activeTab === id }}
             hitSlop={{ top: 6, bottom: 6 }}
-            style={[styles.tab, tab === id ? { backgroundColor: wa.field } : null]}
+            style={[styles.tab, activeTab === id ? { backgroundColor: wa.field } : null]}
           >
-            <RNText style={[styles.tabText, { color: tab === id ? wa.ink : wa.sub }]}>
+            <RNText style={[styles.tabText, { color: activeTab === id ? wa.ink : wa.sub }]}>
               {id === "emoji" ? w.chat.emoji : w.chat.stickers}
             </RNText>
           </Pressable>
         ))}
         <View style={styles.grow} />
-        {tab === "emoji" ? (
+        {activeTab === "emoji" ? (
           <Pressable
             onPress={onErase}
             onLongPress={onErase}
@@ -84,7 +88,7 @@ export function ExpressionPanel({
           </Pressable>
         ) : null}
       </View>
-      {tab === "emoji" ? (
+      {activeTab === "emoji" ? (
         <EmojiGrid onEmoji={onEmoji} />
       ) : (
         <Stickers accountId={accountId} chatId={chatId} onSent={onSent} />

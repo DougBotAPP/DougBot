@@ -5,28 +5,46 @@ import { join } from "node:path";
 import {
   bareJid,
   isGroupJid,
+  isVoiceOutId,
+  VOICE_OUT_MAX_CHARS,
   WhatsAppGatewayError,
   type WhatsAppMessage,
   whatsappFileMessage,
   whatsappMediaOf,
   whatsappWaveOf,
 } from "@dougbot/adapters";
-import { and, desc, eq, inArray, lt, schema, sql } from "@dougbot/db";
+import { and, asc, desc, eq, inArray, lt, or, schema, sql } from "@dougbot/db";
+import type { ArtifactDeps } from "../artifacts";
 import { sniffImage } from "../avatars";
-import { NotFoundError, ValidationError } from "../errors";
+import { ConflictError, NotFoundError, ValidationError } from "../errors";
+import { createCard } from "../kanban";
 import {
   accountToken,
+  gatewayForAccount,
+  gatewayOrNull,
+  inSendTurn,
   publishWhatsAppChanged,
   requireWhatsAppUse,
   type WhatsAppAccountRow,
   type WhatsAppDeps,
   whatsappFiles,
-  whatsappGateway,
   whatsappMedia,
 } from "./accounts";
-import { type WhatsAppAgentState, whatsappAgentState } from "./agent";
-import { setWhatsAppReaction, storeWhatsAppMessage } from "./inbound";
-import { bareType, planWhatsAppSend, prepareWhatsAppFile, renamed, WHATSAPP_SEND_FILE_MAX_BYTES } from "./media";
+import { cleanWhatsAppDossier, type WhatsAppAgentState, whatsappAgentState } from "./agent";
+import { sendWhatsAppArtifact } from "./files";
+import { enrichWhatsAppAudioFromPath, setWhatsAppReaction, storeWhatsAppMessage } from "./inbound";
+import {
+  bareType,
+  completeAudioRaw,
+  META_DOCUMENT_MAX_BYTES,
+  planWhatsAppSend,
+  prepareWhatsAppFile,
+  renamed,
+  sentMedia,
+  WHATSAPP_SEND_FILE_MAX_BYTES,
+} from "./media";
+import { buildPixPayload, formatPixWhatsAppMessage } from "./pix";
+import { sendVoiceNote } from "./voice-notes";
 
 export const WHATSAPP_PAGE = 50;
 export const WHATSAPP_PAGE_MAX = 100;
@@ -65,6 +83,26 @@ export interface WhatsAppChatView {
   client: string | null;
   /** Linked internal CRM contact id (doug-0088), if any. */
   crmContactId: string | null;
+  /** What the number's people keep about it; the contact never sees any of it. */
+  tags: string[];
+  notes: string;
+  checklist: schema.WhatsAppChatChecklistItem[];
+  dossier: schema.WhatsAppChatDossier | null;
+  kanbanCardId: string | null;
+  /** Nothing answers on its own here until then. */
+  pausedUntil: string | null;
+  /** The latest message is the contact's. */
+  awaitingReply: boolean;
+  /** Waits for a person (the `needs_person` filter and count), whatever the agent's state is now. */
+  needsPerson: boolean;
+}
+
+export interface WhatsAppPixView {
+  brCode: string;
+  amount: number;
+  description: string;
+  txid: string;
+  key: string;
 }
 
 export interface WhatsAppMessageView {
@@ -85,6 +123,12 @@ export interface WhatsAppMessageView {
   /** Its file can be asked for (`whatsappMessageFile`): it arrived with one and we kept what fetches it. */
   file: boolean;
   status: MessageRow["status"];
+  /** While `failed`: why it didn't leave, as the provider told it. */
+  errorText?: string | null;
+  /** The rule that wrote it (`auto-reply.ts`). */
+  autoRule?: "keyword" | "away" | "welcome" | null;
+  /** The Pix charge it carries. */
+  pix?: WhatsAppPixView | null;
   /** Who wrote it in our app. */
   sentByUserId: string | null;
   /** The agent that wrote it. */
@@ -154,6 +198,14 @@ const chatView = (
     member: row.memberUserId,
     client: row.portalClient,
     crmContactId: row.crmContactId ?? null,
+    tags: row.tags,
+    notes: row.notes,
+    checklist: row.checklist,
+    dossier: row.dossier ?? null,
+    kanbanCardId: row.kanbanCardId,
+    pausedUntil: row.pausedUntil?.toISOString() ?? null,
+    awaitingReply: !row.lastFromMe && row.lastAt !== null,
+    needsPerson: row.needsPerson,
   };
 };
 
@@ -201,7 +253,7 @@ export async function whatsappChatPhoto(
     // its initials (404), never an error page for each photo in a list. Not remembered, so a fixed key asks again.
     const token = await accountToken(deps, account).catch(() => null);
     if (!token) return undefined;
-    const gateway = whatsappGateway(deps);
+    const gateway = gatewayForAccount(deps, account);
     // A photo WhatsApp never answers for (its own `0@s.whatsapp.net`, which the gateway waits 75 s on) counts as
     // none for the day, so the list doesn't ask for it again each time it opens.
     const url = await gateway.profilePhoto(token, { jid: chat.jid }).catch((error: unknown) => {
@@ -240,13 +292,55 @@ export async function whatsappChatPhoto(
   return photo;
 }
 
-/** A number's conversations, the latest first. `before`: the `lastAt` of the page before's last one. */
+export const WHATSAPP_CHAT_FILTERS = ["all", "needs_person", "unread", "awaiting_reply", "groups", "clients"] as const;
+export type WhatsAppChatFilter = (typeof WHATSAPP_CHAT_FILTERS)[number];
+
+function filtered(filter: WhatsAppChatFilter | undefined) {
+  const chats = schema.whatsappChats;
+  switch (filter) {
+    case "needs_person":
+      return eq(chats.needsPerson, true);
+    case "unread":
+      return sql`${chats.unread} > 0`;
+    case "awaiting_reply":
+      return eq(chats.lastFromMe, false);
+    case "groups":
+      return eq(chats.group, true);
+    case "clients":
+      return sql`${chats.portalClient} is not null`;
+    default:
+      return undefined;
+  }
+}
+
+/** Conversations whose contact, number, tags or messages hold these words. */
+function searched(q: string | undefined) {
+  const words = q?.trim().slice(0, 200);
+  if (!words) return undefined;
+  const chats = schema.whatsappChats;
+  const messages = schema.whatsappMessages;
+  const pattern = `%${words.replace(/[\\%_]/g, "\\$&")}%`;
+  // A phone number typed with its spaces and dashes is found by its digits.
+  const digits = /^[\d\s()+.-]+$/.test(words) ? words.replace(/\D/g, "") : "";
+  return or(
+    sql`${chats.name} ilike ${pattern}`,
+    sql`${chats.jid} ilike ${pattern}`,
+    digits.length >= 4 ? sql`${chats.jid} like ${`%${digits}%`}` : undefined,
+    sql`array_to_string(${chats.tags}, ' ') ilike ${pattern}`,
+    sql`exists (select 1 from ${messages} where ${messages.chatId} = ${chats.id} and ${messages.body} ilike ${pattern})`,
+  );
+}
+
+/**
+ * A number's conversations, the latest first. `before`: the `lastAt` of the page before's last one. `q` finds words in
+ * the contact, the tags or any message.
+ */
 export async function listWhatsAppChats(
   deps: WhatsAppDeps,
   userId: string,
   orgId: string,
   accountId: string,
-  page: { before?: string; limit?: number } = {},
+  page: { before?: string; limit?: number; q?: string; filter?: WhatsAppChatFilter } = {},
 ) {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
   const limit = Math.min(page.limit ?? WHATSAPP_PAGE, WHATSAPP_PAGE_MAX);
@@ -259,6 +353,8 @@ export async function listWhatsAppChats(
         eq(chats.accountId, accountId),
         sql`${chats.lastAt} is not null`,
         page.before ? lt(chats.lastAt, new Date(page.before)) : undefined,
+        filtered(page.filter),
+        searched(page.q),
       ),
     )
     .orderBy(desc(chats.lastAt), desc(chats.id))
@@ -318,6 +414,29 @@ export async function listWhatsAppMessages(
     .orderBy(desc(messages.at), desc(messages.id))
     .limit(limit + 1);
   const shown = rows.slice(0, limit);
+  return {
+    chat: chatView(chat, account),
+    messages: await messageViews(deps, account, shown),
+    next: rows.length > limit ? (shown.at(-1)?.at.toISOString() ?? null) : null,
+  };
+}
+
+const AUTO_RULES = ["keyword", "away", "welcome"] as const;
+
+/** What this server keeps on a message of its own making: the rule that wrote it, the Pix charge it carries. */
+function ownMarks(raw: unknown): Pick<WhatsAppMessageView, "autoRule" | "pix"> {
+  const marks = (raw ?? {}) as { _autoRule?: unknown; _pix?: WhatsAppPixView };
+  const autoRule = AUTO_RULES.find((rule) => rule === marks._autoRule);
+  return { ...(autoRule ? { autoRule } : {}), ...(marks._pix ? { pix: marks._pix } : {}) };
+}
+
+/** Stored messages of one number as the API tells them. */
+async function messageViews(
+  deps: WhatsAppDeps,
+  account: WhatsAppAccountRow,
+  shown: MessageRow[],
+): Promise<WhatsAppMessageView[]> {
+  const messages = schema.whatsappMessages;
   const replies = [...new Set(shown.flatMap((row) => (row.replyToWaId ? [row.replyToWaId] : [])))];
   const answered = replies.length
     ? await deps.db
@@ -331,7 +450,7 @@ export async function listWhatsAppMessages(
           body: messages.body,
         })
         .from(messages)
-        .where(and(eq(messages.accountId, accountId), inArray(messages.waId, replies)))
+        .where(and(eq(messages.accountId, account.id), inArray(messages.waId, replies)))
     : [];
   const quoteOf = new Map(
     answered.map((row): [string, WhatsAppQuoteView] => [
@@ -346,33 +465,31 @@ export async function listWhatsAppMessages(
       },
     ]),
   );
-  return {
-    chat: chatView(chat, account),
-    messages: shown.map(
-      (row): WhatsAppMessageView => ({
-        id: row.id,
-        chatId: row.chatId,
-        fromMe: row.fromMe,
-        senderName: row.senderName,
-        senderPhone: phoneOf(row.senderJid),
-        kind: row.kind,
-        body: row.body,
-        replyToId: row.replyToWaId ? (quoteOf.get(row.replyToWaId)?.id ?? null) : null,
-        media: row.media ? fileMedia(row.media, row.raw) : null,
-        wave: row.kind === "audio" ? whatsappWaveOf(row.raw) : null,
-        file: row.media !== null && whatsappFileMessage(row.raw) !== null,
-        status: row.status,
-        sentByUserId: row.sentByUserId,
-        sentByAgentId: row.sentByAgentId,
-        at: row.at.toISOString(),
-        quote: row.replyToWaId ? (quoteOf.get(row.replyToWaId) ?? null) : null,
-        reactions: reactionsView(row.reactions),
-        size: row.kind === "image" || row.kind === "video" ? whatsappMediaSize(row.raw) : null,
-        thumb: row.kind === "video" && whatsappFileMessage(row.raw) !== null,
-      }),
-    ),
-    next: rows.length > limit ? (shown.at(-1)?.at.toISOString() ?? null) : null,
-  };
+  return shown.map(
+    (row): WhatsAppMessageView => ({
+      id: row.id,
+      chatId: row.chatId,
+      fromMe: row.fromMe,
+      senderName: row.senderName,
+      senderPhone: phoneOf(row.senderJid),
+      kind: row.kind,
+      body: row.body,
+      replyToId: row.replyToWaId ? (quoteOf.get(row.replyToWaId)?.id ?? null) : null,
+      media: row.media ? fileMedia(row.media, row.raw) : null,
+      wave: row.kind === "audio" ? whatsappWaveOf(row.raw) : null,
+      file: row.media !== null && whatsappFileMessage(row.raw) !== null,
+      status: row.status,
+      ...(row.errorText ? { errorText: row.errorText } : {}),
+      ...ownMarks(row.raw),
+      sentByUserId: row.sentByUserId,
+      sentByAgentId: row.sentByAgentId,
+      at: row.at.toISOString(),
+      quote: row.replyToWaId ? (quoteOf.get(row.replyToWaId) ?? null) : null,
+      reactions: reactionsView(row.reactions),
+      size: row.kind === "image" || row.kind === "video" ? whatsappMediaSize(row.raw) : null,
+      thumb: row.kind === "video" && whatsappFileMessage(row.raw) !== null,
+    }),
+  );
 }
 
 /** A phone number as people type it, to WhatsApp's address: digits only, country code included. */
@@ -391,12 +508,15 @@ export function whatsappJidOf(phone: string) {
 export async function deliverWhatsAppText(
   deps: WhatsAppDeps,
   account: WhatsAppAccountRow,
-  input: { to: string; text: string; replyTo?: string | null },
+  input: { to: string; text: string; replyTo?: string | null; raw?: Record<string, unknown> },
   by: { userId?: string | null; agentId?: string | null } = {},
 ) {
-  const gateway = whatsappGateway(deps);
+  const gateway = gatewayForAccount(deps, account);
   const replyTo = input.replyTo ?? null;
-  const sent = await gateway.sendText(await accountToken(deps, account), { to: input.to, text: input.text, replyTo });
+  const token = await accountToken(deps, account);
+  const sent = await inSendTurn(account, input.to, () =>
+    gateway.sendText(token, { to: input.to, text: input.text, replyTo }),
+  );
   const message: WhatsAppMessage = {
     id: sent.id,
     chat: bareJid(input.to),
@@ -410,25 +530,26 @@ export async function deliverWhatsAppText(
     text: input.text,
     replyTo,
     media: null,
-    raw: null,
+    raw: input.raw ?? null,
   };
   return { sent, stored: await storeWhatsAppMessage(deps.db, account, message, by) };
 }
 
 /**
  * Sends a text from the number: into a conversation it has (`chatId`), or to a phone number it never talked to
- * (`phone`), which starts one. The message is kept as the person's (`sentByUserId`).
+ * (`phone`), which starts one. The message is kept as the person's (`sentByUserId`). `keepFailed`: one into a
+ * conversation that doesn't leave is kept there as `failed`, to be tried again (`retryWhatsAppMessage`).
  */
 export async function sendWhatsAppText(
   deps: WhatsAppDeps,
   userId: string,
   orgId: string,
   accountId: string,
-  input: { chatId?: string; phone?: string; text: string; replyToId?: string | null },
-) {
+  input: { chatId?: string; phone?: string; text: string; replyToId?: string | null; keepFailed?: boolean },
+): Promise<{ chatId: string; failed?: boolean; messageId?: string; error?: string }> {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
   // Without a gateway, the refusal comes before anything is read.
-  whatsappGateway(deps);
+  gatewayForAccount(deps, account);
   if (account.status !== "connected") throw new ValidationError("This number isn't connected");
   const text = input.text.trim();
   if (!text) throw new ValidationError("Write a message");
@@ -449,7 +570,16 @@ export async function sendWhatsAppText(
     if (!answered) throw new ValidationError("That message isn't in this number's conversations");
     replyTo = answered.waId;
   }
-  const { sent, stored } = await deliverWhatsAppText(deps, account, { to, text, replyTo }, { userId });
+  let delivered: Awaited<ReturnType<typeof deliverWhatsAppText>>;
+  try {
+    delivered = await deliverWhatsAppText(deps, account, { to, text, replyTo }, { userId });
+  } catch (error) {
+    // Only what the provider refused or never answered: a failure of this server's after it left must not offer to
+    // send it a second time.
+    if (!input.keepFailed || !input.chatId || !(error instanceof WhatsAppGatewayError)) throw error;
+    return keepFailedText(deps, account, userId, { to, text, replyTo }, error);
+  }
+  const { sent, stored } = delivered;
   // The gateway's own event for this message may have arrived first: it is the person's all the same.
   if (!stored.fresh) {
     await deps.db
@@ -464,6 +594,107 @@ export async function sendWhatsAppText(
     .where(eq(schema.whatsappChats.id, stored.chatId));
   await publishWhatsAppChanged(deps, account, { chatId: stored.chatId });
   return { chatId: stored.chatId };
+}
+
+const whyFailed = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 500);
+
+/** A text that didn't leave, kept in its conversation with why. */
+async function keepFailedText(
+  deps: WhatsAppDeps,
+  account: WhatsAppAccountRow,
+  userId: string,
+  input: { to: string; text: string; replyTo: string | null },
+  error: unknown,
+) {
+  const waId = `failed:${Bun.randomUUIDv7()}`;
+  const stored = await storeWhatsAppMessage(
+    deps.db,
+    account,
+    {
+      id: waId,
+      chat: bareJid(input.to),
+      sender: account.jid ?? "",
+      senderName: account.pushName,
+      fromMe: true,
+      group: isGroupJid(input.to),
+      groupName: "",
+      at: new Date(),
+      kind: "text",
+      text: input.text,
+      replyTo: input.replyTo,
+      media: null,
+      raw: null,
+    },
+    { userId },
+  );
+  const errorText = whyFailed(error);
+  if (!stored.messageId) throw new Error("whatsapp message not stored");
+  await deps.db
+    .update(schema.whatsappMessages)
+    .set({ status: "failed", errorText })
+    .where(eq(schema.whatsappMessages.id, stored.messageId));
+  await publishWhatsAppChanged(deps, account, { chatId: stored.chatId });
+  return { chatId: stored.chatId, failed: true, messageId: stored.messageId, error: errorText };
+}
+
+/** Sends again a text that didn't leave. Pressed twice, it goes once: the second finds it sent. */
+export async function retryWhatsAppMessage(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  messageId: string,
+): Promise<{ id: string; chatId: string; status: MessageRow["status"] }> {
+  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  const gateway = gatewayForAccount(deps, account);
+  if (account.status !== "connected") throw new ValidationError("This number isn't connected");
+  const { message: asked, jid } = await messageOf(deps, accountId, messageId);
+  if (asked.status !== "failed") throw new ValidationError("This message was sent");
+  // A file Meta refused after accepting it keeps only its caption here: sending that alone would not be it again.
+  if (asked.kind !== "text") throw new ValidationError("Only a text can be sent again: attach the file once more");
+  const token = await accountToken(deps, account);
+  const messages = schema.whatsappMessages;
+  // Within the conversation's turn, so two presses look one after the other.
+  const at = await inSendTurn(account, jid, async () => {
+    const { message: row } = await messageOf(deps, accountId, messageId);
+    if (row.status !== "failed") return null;
+    const sent = await gateway
+      .sendText(token, { to: jid, text: row.body, replyTo: row.replyToWaId })
+      .catch(async (error: unknown) => {
+        await deps.db
+          .update(messages)
+          .set({ errorText: whyFailed(error) })
+          .where(eq(messages.id, row.id));
+        await publishWhatsAppChanged(deps, account, { chatId: row.chatId });
+        throw error;
+      });
+    await deps.db.transaction(async (tx) => {
+      // The gateway's own event for it may have come first, as a message of its own: this row is that one.
+      await tx.delete(messages).where(and(eq(messages.accountId, accountId), eq(messages.waId, sent.id)));
+      await tx
+        .update(messages)
+        .set({ waId: sent.id, status: "sent", errorText: null, at: sent.at, sentByUserId: userId })
+        .where(eq(messages.id, row.id));
+    });
+    return sent.at;
+  });
+  if (at) {
+    await deps.db
+      .update(schema.whatsappChats)
+      .set({ lastAt: at, lastText: asked.body.slice(0, 200), lastKind: asked.kind, lastFromMe: true })
+      .where(
+        and(
+          eq(schema.whatsappChats.id, asked.chatId),
+          sql`(${schema.whatsappChats.lastAt} is null or ${schema.whatsappChats.lastAt} <= ${at.toISOString()}::timestamptz)`,
+        ),
+      );
+    await deps.db
+      .update(schema.whatsappChats)
+      .set({ personAt: new Date(), needsPerson: false, agentNote: "" })
+      .where(eq(schema.whatsappChats.id, asked.chatId));
+  }
+  await publishWhatsAppChanged(deps, account, { chatId: asked.chatId });
+  return { id: asked.id, chatId: asked.chatId, status: "sent" };
 }
 
 /**
@@ -490,37 +721,57 @@ export async function sendWhatsAppFile(
   } & ({ bytes: Uint8Array } | { path: string; size: number }),
 ) {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
-  const gateway = whatsappGateway(deps);
+  const gateway = gatewayForAccount(deps, account);
   if (account.status !== "connected") throw new ValidationError("This number isn't connected");
   const size = "bytes" in input ? input.bytes.byteLength : input.size;
   if (size === 0) throw new ValidationError("The file is empty");
-  if (size > WHATSAPP_SEND_FILE_MAX_BYTES) throw new ValidationError("The file is too large to send");
+  const maxBytes = account.provider === "meta" ? META_DOCUMENT_MAX_BYTES : WHATSAPP_SEND_FILE_MAX_BYTES;
+  if (size > maxBytes) throw new ValidationError("The file is too large to send");
   const chat = await chatOf(deps, accountId, input.chatId);
   const replyTo = input.replyToId ? await waIdOf(deps, accountId, input.replyToId) : null;
   const tools = whatsappMedia(deps);
   const mimeType = bareType(input.mimeType) || "application/octet-stream";
-  const plan = planWhatsAppSend({ mimeType, size, voice: input.voice, document: input.document, canPrep: !!tools });
+  const plan = planWhatsAppSend({
+    mimeType,
+    size,
+    voice: input.voice,
+    document: input.document,
+    canPrep: !!tools,
+    provider: account.provider,
+  });
   // Bytes go to disk first: what is prepared and what is kept to play here are files.
   const scratch = "bytes" in input ? await mkdtemp(join(tmpdir(), "wa-out-")) : null;
   try {
     const source = scratch ? join(scratch, "file") : (input as { path: string }).path;
     if (scratch) await writeFile(source, (input as { bytes: Uint8Array }).bytes);
-    const ready = await prepareWhatsAppFile(tools, { path: source, mimeType, size }, plan);
+    const ready = await prepareWhatsAppFile(tools, { path: source, mimeType, size }, plan, {
+      provider: account.provider,
+    });
     try {
       const { kind, why } = ready;
       const fileName = renamed(input.fileName.replace(/[\\/\r\n]/g, "_").slice(0, 200) || "file", ready.ext);
       // A voice message carries no words, and a caption is at most a message long.
       const caption = kind === "audio" ? "" : (input.caption ?? "").trim().slice(0, WHATSAPP_TEXT_MAX);
-      const sent = await gateway.sendFile(await accountToken(deps, account), {
-        to: chat.jid,
-        kind,
-        bytes: Bun.file(ready.path),
-        mimeType: ready.mimeType,
-        fileName,
-        caption,
-        replyTo,
-        ...(ready.gif ? { gif: true } : {}),
-      });
+      const sent = await inSendTurn(account, chat.jid, async () =>
+        gateway.sendFile(await accountToken(deps, account), {
+          to: chat.jid,
+          kind,
+          bytes: Bun.file(ready.path),
+          mimeType: ready.mimeType,
+          fileName,
+          caption,
+          replyTo,
+          ...(ready.gif ? { gif: true } : {}),
+          ...(input.voice ? { voice: true } : {}),
+        }),
+      );
+      const audioOut =
+        kind === "audio"
+          ? await completeAudioRaw(sent.message, tools, ready.path, {
+              seconds: ready.seconds ?? null,
+              waveform: ready.waveform ?? null,
+            })
+          : { raw: sent.message, seconds: ready.seconds ?? null };
       const message: WhatsAppMessage = {
         id: sent.id,
         chat: bareJid(chat.jid),
@@ -533,11 +784,10 @@ export async function sendWhatsAppFile(
         kind,
         text: caption,
         replyTo,
-        // What WhatsApp says the file is now: the gateway turns a recording into Ogg Opus, and a voice message labeled
-        // with the type it was handed would play as nothing.
-        media: sentMedia(sent.message, ready.mimeType, kind === "document" ? fileName : null),
-        // What the gateway sent, kept to open the file here later.
-        raw: sent.message,
+        // What WhatsApp says the file is now: Evolution turns a recording into Ogg Opus; Meta uses our Ogg Opus as sent.
+        media: sentMedia(audioOut.raw, ready.mimeType, kind === "document" ? fileName : null, audioOut.seconds),
+        // What the gateway sent (enriched with local audio waveform/duration if the provider omitted them).
+        raw: audioOut.raw,
       };
       const stored = await storeWhatsAppMessage(deps.db, account, message, { userId });
       if (!stored.fresh) {
@@ -546,9 +796,9 @@ export async function sendWhatsAppFile(
           .set({ sentByUserId: userId })
           .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
       }
-      // What went is kept here as it went, so it plays at once (a voice message is Ogg Opus once sent: fetched later).
+      // What went is kept here as it went, so it plays at once (on Evolution, audio is re-encoded by the gateway).
       const messageId = stored.messageId ?? (await idOfWa(deps, accountId, sent.id));
-      if (messageId && kind !== "audio") {
+      if (messageId && (kind !== "audio" || account.provider === "meta")) {
         await whatsappFiles(deps)
           .put(messageId, { path: ready.path })
           .catch(() => undefined);
@@ -584,13 +834,6 @@ async function idOfWa(deps: WhatsAppDeps, accountId: string, waId: string) {
     .from(schema.whatsappMessages)
     .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, waId)));
   return row?.id ?? null;
-}
-
-/** A file we sent as WhatsApp describes it, or as it was handed to the gateway when the gateway said nothing. */
-function sentMedia(raw: unknown, mimeType: string, fileName: string | null): NonNullable<WhatsAppMessage["media"]> {
-  const told = raw ? whatsappMediaOf(raw) : null;
-  const toldType = told && told.mimeType !== "application/octet-stream" ? told.mimeType : null;
-  return { mimeType: toldType ?? mimeType, fileName, seconds: told?.seconds ?? null };
 }
 
 /** Stickers offered to send again: the number's latest ones, each once. */
@@ -646,7 +889,8 @@ export async function sendWhatsAppSticker(
   input: { chatId: string; messageId: string },
 ) {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
-  const gateway = whatsappGateway(deps);
+  requireGatewayNumber(account, "send stickers");
+  const gateway = gatewayForAccount(deps, account);
   if (account.status !== "connected") throw new ValidationError("This number isn't connected");
   const chat = await chatOf(deps, accountId, input.chatId);
   const [source] = await deps.db
@@ -713,7 +957,13 @@ export async function whatsappStickerFile(
   const expected = Buffer.from(stickerSignature(account, messageId, expires));
   const given = Buffer.from(signature);
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) throw gone;
-  return whatsappGateway(deps).downloadMedia(await accountToken(deps, account), { message });
+  return gatewayForAccount(deps, account).downloadMedia(await accountToken(deps, account), { message });
+}
+
+/** What Meta's Cloud API can't do, said as that rather than as a gateway that isn't answering. */
+function requireGatewayNumber(account: Pick<WhatsAppAccountRow, "provider">, what: string) {
+  if (account.provider !== "meta") return;
+  throw new ValidationError(`A number on Meta's Cloud API can't ${what}`, "whatsapp.meta_unsupported");
 }
 
 /** Older messages asked of the phone at a time: what WhatsApp's own apps ask for. */
@@ -731,7 +981,8 @@ export async function requestWhatsAppHistory(
   chatId: string,
 ) {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
-  const gateway = whatsappGateway(deps);
+  requireGatewayNumber(account, "ask the phone for older messages");
+  const gateway = gatewayForAccount(deps, account);
   const chat = await chatOf(deps, accountId, chatId);
   if (account.status !== "connected") throw new ValidationError("This number isn't connected");
   const messages = schema.whatsappMessages;
@@ -768,7 +1019,7 @@ export async function whatsappMessageFile(
   messageId: string,
 ) {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
-  const gateway = whatsappGateway(deps);
+  const gateway = gatewayForAccount(deps, account);
   const [row] = await deps.db
     .select()
     .from(schema.whatsappMessages)
@@ -843,7 +1094,7 @@ export async function whatsappMessageFileOnDisk(
   const files = whatsappFiles(deps);
   const original = await files.through(row.id, async () => {
     if (account.status !== "connected") throw new ValidationError("This number isn't connected");
-    const file = await whatsappGateway(deps).downloadMedia(await accountToken(deps, account), { message });
+    const file = await gatewayForAccount(deps, account).downloadMedia(await accountToken(deps, account), { message });
     if (file.bytes.byteLength > WHATSAPP_FILE_MAX_BYTES) {
       throw new ValidationError("This file is too large to open here");
     }
@@ -854,6 +1105,10 @@ export async function whatsappMessageFileOnDisk(
   const about = { fileName: row.media?.fileName ?? null, kind: row.kind };
   const type = bareType(mimeType);
   const tools = whatsappMedia(deps);
+  if (row.kind === "audio" && tools && (!whatsappWaveOf(row.raw) || row.media?.seconds == null)) {
+    const enriched = await enrichWhatsAppAudioFromPath(deps.db, row, tools, original.path).catch(() => false);
+    if (enriched) await publishWhatsAppChanged(deps, account, { chatId: row.chatId }).catch(() => undefined);
+  }
   if (
     options.as === "m4a" &&
     tools &&
@@ -955,7 +1210,7 @@ export async function reactToWhatsAppMessage(
   if ([...said].length > 8) throw new ValidationError("A reaction is one emoji");
   const { message: row, jid, group } = await messageOf(deps, accountId, messageId);
   if (row.kind === "deleted") throw new ValidationError("This message was deleted");
-  await whatsappGateway(deps).react(await accountToken(deps, account), {
+  await gatewayForAccount(deps, account).react(await accountToken(deps, account), {
     chat: jid,
     id: row.waId,
     fromMe: row.fromMe,
@@ -982,6 +1237,7 @@ export async function deleteWhatsAppMessage(
   messageId: string,
 ) {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  requireGatewayNumber(account, "delete a message for everyone");
   if (account.status !== "connected") throw new ValidationError("This number isn't connected");
   const { message: row, jid } = await messageOf(deps, accountId, messageId);
   if (!row.fromMe) throw new ValidationError("Only the number's own messages are deleted for everyone");
@@ -989,7 +1245,7 @@ export async function deleteWhatsAppMessage(
   if (Date.now() - row.at.getTime() > WHATSAPP_DELETE_WINDOW_MS) {
     throw new ValidationError("WhatsApp deletes a message for everyone only in its first two days");
   }
-  await whatsappGateway(deps).revoke(await accountToken(deps, account), { chat: jid, id: row.waId });
+  await gatewayForAccount(deps, account).revoke(await accountToken(deps, account), { chat: jid, id: row.waId });
   await deps.db
     .update(schema.whatsappMessages)
     .set({ kind: "deleted", body: "", media: null, raw: null, replyToWaId: null, reactions: null })
@@ -1077,8 +1333,9 @@ export async function readWhatsAppChat(
     .orderBy(desc(messages.at))
     .limit(Math.min(chat.unread, READ_BATCH));
   await deps.db.update(schema.whatsappChats).set({ unread: 0 }).where(eq(schema.whatsappChats.id, chatId));
-  if (deps.gateway && account.status === "connected" && unread.length > 0) {
-    await deps.gateway
+  const gateway = gatewayOrNull(deps, account);
+  if (gateway && account.status === "connected" && unread.length > 0) {
+    await gateway
       .markRead(await accountToken(deps, account), { chat: chat.jid, ids: unread.map((row) => row.waId) })
       .catch(() => {});
   }
@@ -1101,10 +1358,372 @@ export async function typingInWhatsAppChat(
 ) {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
   const chat = await chatOf(deps, accountId, chatId);
-  if (!deps.gateway || account.status !== "connected") return { told: false };
-  const told = await deps.gateway
+  const gateway = gatewayOrNull(deps, account);
+  if (!gateway || account.status !== "connected") return { told: false };
+  const told = await gateway
     .setTyping(await accountToken(deps, account), { chat: chat.jid, typing, ...(recording ? { recording } : {}) })
     .then(() => true)
     .catch(() => false);
   return { told };
+}
+
+// ── What the number's people keep about a conversation, and what they send from it ────────────────────────────────
+
+export const WHATSAPP_CHAT_META_MAX = { tags: 20, tag: 40, notes: 20_000, checklist: 100, item: 500 } as const;
+/** A client's own posts listed beside the conversation. */
+const PORTAL_WORK_ITEMS = 40;
+
+/** A client's own posts, from the workspace's tasks: what the portal has of them, whichever portal it is. */
+async function portalWorkOf(deps: Pick<WhatsAppDeps, "db">, orgId: string, client: string) {
+  const { issues } = schema;
+  const rows = await deps.db
+    .select({ id: issues.id, title: issues.title, status: issues.status, source: issues.source })
+    .from(issues)
+    .where(
+      and(
+        eq(issues.orgId, orgId),
+        sql`${issues.source}->>'type' = 'portal'`,
+        sql`${issues.source}->>'client' = ${client}`,
+        sql`${issues.status} <> 'canceled'`,
+      ),
+    )
+    .orderBy(sql`(${issues.status} = 'done')`, sql`${issues.dueDate} asc nulls last`, desc(issues.updatedAt))
+    .limit(PORTAL_WORK_ITEMS);
+  return rows.map((row) => {
+    const card = (row.source as { synced?: { card?: { stage?: string; kind?: string } } } | null)?.synced?.card;
+    return { id: row.id, title: row.title, status: card?.stage ?? (row.status as string), type: card?.kind ?? null };
+  });
+}
+
+/** The conversation's card and its board; with no card, the number's own board, to make one on. */
+async function kanbanOf(
+  deps: Pick<WhatsAppDeps, "db">,
+  account: WhatsAppAccountRow,
+  chat: Pick<ChatRow, "kanbanCardId">,
+) {
+  const { kanbanBoards, kanbanCards, kanbanLists } = schema;
+  const [card] = chat.kanbanCardId
+    ? await deps.db
+        .select()
+        .from(kanbanCards)
+        .where(and(eq(kanbanCards.orgId, account.orgId), eq(kanbanCards.id, chat.kanbanCardId)))
+    : [];
+  const boardId = card?.boardId ?? account.kanbanBoardId;
+  const [board] = boardId
+    ? await deps.db
+        .select({ id: kanbanBoards.id, name: kanbanBoards.name })
+        .from(kanbanBoards)
+        .where(and(eq(kanbanBoards.orgId, account.orgId), eq(kanbanBoards.id, boardId)))
+    : [];
+  const lists = board
+    ? await deps.db
+        .select({ id: kanbanLists.id, name: kanbanLists.name })
+        .from(kanbanLists)
+        .where(eq(kanbanLists.boardId, board.id))
+        .orderBy(asc(kanbanLists.position), asc(kanbanLists.createdAt))
+    : [];
+  return {
+    kanbanCard: card
+      ? {
+          id: card.id,
+          boardId: card.boardId,
+          listId: card.listId,
+          listName: lists.find((list) => list.id === card.listId)?.name ?? "",
+          title: card.title,
+          due: card.due,
+          done: card.done,
+        }
+      : null,
+    kanbanBoard: board ? { ...board, lists } : null,
+  };
+}
+
+const LINK = "https?://";
+
+/** A conversation's panel: what is kept about it, its client's work, its card and how many files and links it has. */
+export async function getWhatsAppChatDetails(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  chatId: string,
+) {
+  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  const chat = await chatOf(deps, accountId, chatId);
+  const messages = schema.whatsappMessages;
+  const [[counts], portalWork, kanban, statuses] = await Promise.all([
+    deps.db
+      .select({
+        media: sql<number>`(count(*) filter (where ${messages.kind} in ('image', 'video')))::int`,
+        docs: sql<number>`(count(*) filter (where ${messages.kind} = 'document'))::int`,
+        links: sql<number>`(count(*) filter (where ${messages.body} ~* ${LINK}))::int`,
+      })
+      .from(messages)
+      .where(eq(messages.chatId, chatId)),
+    chat.portalClient ? portalWorkOf(deps, orgId, chat.portalClient) : [],
+    kanbanOf(deps, account, chat),
+    lastStatuses(deps, [chatId]),
+  ]);
+  return {
+    chat: chatView(chat, account, new Date(), statuses.get(chatId) ?? null),
+    portalWork,
+    ...kanban,
+    mediaCounts: { media: counts?.media ?? 0, docs: counts?.docs ?? 0, links: counts?.links ?? 0 },
+  };
+}
+
+/** What the number's people keep about a conversation: each part given replaces the one kept. */
+export async function updateWhatsAppChatMeta(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  chatId: string,
+  patch: {
+    tags?: string[];
+    notes?: string;
+    checklist?: { id?: string; text: string; done?: boolean }[];
+    dossier?: schema.WhatsAppChatDossier | null;
+    kanbanCardId?: string | null;
+  },
+): Promise<WhatsAppChatView> {
+  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  const chat = await chatOf(deps, accountId, chatId);
+  const max = WHATSAPP_CHAT_META_MAX;
+  const set: Partial<ChatRow> = {};
+  if (patch.tags !== undefined) {
+    const byName = new Map<string, string>();
+    for (const tag of patch.tags) {
+      const clean = tag.replace(/\s+/g, " ").trim();
+      if (clean.length > max.tag) throw new ValidationError(`A tag has at most ${max.tag} characters`);
+      if (clean && !byName.has(clean.toLowerCase())) byName.set(clean.toLowerCase(), clean);
+    }
+    if (byName.size > max.tags) throw new ValidationError(`A conversation has at most ${max.tags} tags`);
+    set.tags = [...byName.values()];
+  }
+  if (patch.notes !== undefined) {
+    const notes = patch.notes.replace(/\r\n?/g, "\n").trim();
+    if (notes.length > max.notes) throw new ValidationError(`Notes have at most ${max.notes} characters`);
+    set.notes = notes;
+  }
+  if (patch.checklist !== undefined) {
+    if (patch.checklist.length > max.checklist) {
+      throw new ValidationError(`A checklist has at most ${max.checklist} lines`);
+    }
+    const seen = new Set<string>();
+    set.checklist = patch.checklist.flatMap((item) => {
+      const text = item.text.replace(/\s+/g, " ").trim().slice(0, max.item);
+      if (!text) return [];
+      const id = item.id && /^[\w-]{1,64}$/.test(item.id) && !seen.has(item.id) ? item.id : Bun.randomUUIDv7();
+      seen.add(id);
+      return [{ id, text, done: item.done === true }];
+    });
+  }
+  if (patch.dossier !== undefined) {
+    set.dossier = patch.dossier === null ? null : cleanWhatsAppDossier({ ...(chat.dossier ?? {}), ...patch.dossier });
+  }
+  if (patch.kanbanCardId !== undefined) {
+    if (patch.kanbanCardId !== null) {
+      const [card] = await deps.db
+        .select({ id: schema.kanbanCards.id })
+        .from(schema.kanbanCards)
+        .where(and(eq(schema.kanbanCards.orgId, orgId), eq(schema.kanbanCards.id, patch.kanbanCardId)));
+      if (!card) throw new ValidationError("That card isn't in this workspace");
+    }
+    set.kanbanCardId = patch.kanbanCardId;
+  }
+  if (Object.keys(set).length === 0) return chatView(chat, account);
+  const [row] = await deps.db
+    .update(schema.whatsappChats)
+    .set(set)
+    .where(eq(schema.whatsappChats.id, chatId))
+    .returning();
+  if (!row) throw new NotFoundError("Conversation not found");
+  await publishWhatsAppChanged(deps, account, { chatId });
+  return chatView(row, account, new Date(), (await lastStatuses(deps, [chatId])).get(chatId) ?? null);
+}
+
+/** A card for the conversation, on a board the person may change (docs/adr/doug-0050-boards.md). */
+export async function createKanbanCardFromWhatsAppChat(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  chatId: string,
+  input: { boardId: string; listId: string; title?: string; description?: string },
+) {
+  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  const chat = await chatOf(deps, accountId, chatId);
+  const phone = phoneOf(chat.jid);
+  const card = await createCard(
+    { db: deps.db, pubsub: deps.pubsub },
+    { type: "person", userId },
+    orgId,
+    input.boardId,
+    {
+      listId: input.listId,
+      title: input.title?.trim() || chat.name.trim() || (phone ? `+${phone}` : "WhatsApp"),
+      description: input.description?.trim() || (phone ? `WhatsApp: +${phone}` : ""),
+    },
+  );
+  await deps.db.update(schema.whatsappChats).set({ kanbanCardId: card.id }).where(eq(schema.whatsappChats.id, chatId));
+  await publishWhatsAppChanged(deps, account, { chatId });
+  return { id: card.id, boardId: card.boardId, listId: card.listId, title: card.title, due: card.due, done: card.done };
+}
+
+export const WHATSAPP_MEDIA_TABS = ["media", "docs", "links"] as const;
+export type WhatsAppMediaTab = (typeof WHATSAPP_MEDIA_TABS)[number];
+
+/** A conversation's pictures and videos, its documents or its links, the latest first. */
+export async function listWhatsAppChatMedia(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  chatId: string,
+  tab: WhatsAppMediaTab,
+): Promise<{ items: WhatsAppMessageView[] }> {
+  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  await chatOf(deps, accountId, chatId);
+  const messages = schema.whatsappMessages;
+  const of =
+    tab === "media"
+      ? inArray(messages.kind, ["image", "video"])
+      : tab === "docs"
+        ? eq(messages.kind, "document")
+        : sql`${messages.body} ~* ${LINK}`;
+  const rows = await deps.db
+    .select()
+    .from(messages)
+    .where(and(eq(messages.chatId, chatId), of))
+    .orderBy(desc(messages.at), desc(messages.id))
+    .limit(WHATSAPP_PAGE_MAX);
+  return { items: await messageViews(deps, account, rows) };
+}
+
+/** A person took the conversation: the number's agent stays quiet in it for a while. */
+async function personWrote(deps: WhatsAppDeps, account: WhatsAppAccountRow, chatId: string) {
+  await deps.db
+    .update(schema.whatsappChats)
+    .set({ personAt: new Date(), needsPerson: false, agentNote: "" })
+    .where(eq(schema.whatsappChats.id, chatId));
+  await publishWhatsAppChanged(deps, account, { chatId });
+}
+
+/** Where a person sends from: the number, connected, and the conversation. */
+async function sendingFrom(deps: WhatsAppDeps, userId: string, orgId: string, accountId: string, chatId: string) {
+  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  gatewayForAccount(deps, account);
+  if (account.status !== "connected") throw new ValidationError("This number isn't connected");
+  return { account, chat: await chatOf(deps, accountId, chatId) };
+}
+
+/** A file of the Drive the person may read, sent as WhatsApp shows its type (`files.ts`). */
+export async function sendWhatsAppDriveFile(
+  deps: WhatsAppDeps & { artifacts?: ArtifactDeps },
+  userId: string,
+  orgId: string,
+  accountId: string,
+  input: { chatId: string; artifactId: string; caption?: string },
+) {
+  const { account, chat } = await sendingFrom(deps, userId, orgId, accountId, input.chatId);
+  const sent = await sendWhatsAppArtifact(
+    deps,
+    account,
+    chat,
+    { artifactId: input.artifactId, actor: { type: "person", userId }, caption: input.caption },
+    { userId },
+  );
+  await personWrote(deps, account, chat.id);
+  return { chatId: chat.id, kind: sent.kind, messageId: await idOfWa(deps, accountId, sent.id) };
+}
+
+/** A text spoken by the server's voice and sent as a voice message, its words kept beside it. */
+export async function sendWhatsAppVoiceText(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  input: { chatId: string; text: string; voice?: string | null },
+) {
+  const { account, chat } = await sendingFrom(deps, userId, orgId, accountId, input.chatId);
+  const voiceOut = deps.voiceOut;
+  if (!voiceOut) throw new ConflictError("This server has no voice", "whatsapp.voice_off");
+  const text = input.text.trim();
+  if (!text) throw new ValidationError("Write what the voice says");
+  if (text.length > VOICE_OUT_MAX_CHARS) {
+    throw new ValidationError(`A voice message has at most ${VOICE_OUT_MAX_CHARS} characters`);
+  }
+  if (input.voice && !isVoiceOutId(input.voice)) throw new ValidationError("Not a voice");
+  // The provider's own failure is told apart from WhatsApp's.
+  const spoken: typeof voiceOut = {
+    ...voiceOut,
+    speak: (say) =>
+      voiceOut.speak(say).catch(() => {
+        throw new ConflictError("The voice provider isn't answering right now", "whatsapp.voice_unavailable");
+      }),
+  };
+  const sent = await sendVoiceNote(
+    { ...deps, voiceOut: spoken },
+    account,
+    chat,
+    { userId },
+    text,
+    input.voice ?? account.agentVoice,
+  );
+  await deps.db
+    .update(schema.whatsappMessages)
+    .set({ body: text })
+    .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
+  await personWrote(deps, account, chat.id);
+  return { chatId: chat.id, messageId: await idOfWa(deps, accountId, sent.id) };
+}
+
+/** A Pix charge as its "copia e cola" code, to the key given or the number's own. No bank is called. */
+export async function sendWhatsAppPix(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  input: {
+    chatId: string;
+    amount: number;
+    description?: string;
+    key?: string;
+    merchantName?: string;
+    city?: string;
+  },
+): Promise<{ chatId: string; messageId: string | null; pix: WhatsAppPixView }> {
+  const { account, chat } = await sendingFrom(deps, userId, orgId, accountId, input.chatId);
+  const key = input.key?.trim() || account.pixConfig?.key;
+  if (!key) throw new ValidationError("This number has no Pix key", "whatsapp.no_pix");
+  const charge = buildPixPayload({
+    key,
+    amount: input.amount,
+    description: input.description,
+    merchantName: input.merchantName?.trim() || account.pixConfig?.merchantName,
+    city: input.city?.trim() || account.pixConfig?.city,
+  });
+  const pix: WhatsAppPixView = {
+    brCode: charge.brCode,
+    amount: charge.amount,
+    description: charge.description,
+    txid: charge.txid,
+    key: charge.key,
+  };
+  const text = formatPixWhatsAppMessage(charge);
+  const { sent, stored } = await deliverWhatsAppText(
+    deps,
+    account,
+    { to: chat.jid, text, raw: { _pix: pix } },
+    { userId },
+  );
+  if (!stored.fresh) {
+    await deps.db
+      .update(schema.whatsappMessages)
+      .set({ sentByUserId: userId, raw: { _pix: pix } })
+      .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
+  }
+  await personWrote(deps, account, stored.chatId);
+  return { chatId: stored.chatId, messageId: stored.messageId ?? (await idOfWa(deps, accountId, sent.id)), pix };
 }

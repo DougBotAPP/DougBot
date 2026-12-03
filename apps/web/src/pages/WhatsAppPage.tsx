@@ -1,8 +1,11 @@
 import {
+  useApi,
   useReadWhatsAppChat,
+  useRetryWhatsAppMessage,
   useSendWhatsApp,
   useSendWhatsAppFile,
   useSendWhatsAppSticker,
+  useTranscribeWhatsAppMessage,
   useUpdateWhatsApp,
   useWhatsApp,
   useWhatsAppChatAgent,
@@ -11,13 +14,17 @@ import {
   useWhatsAppClients,
   useWhatsAppMessages,
   useWhatsAppOlderHistory,
+  useWhatsAppQuickReplies,
   useWhatsAppStickers,
   useWhatsAppTyping,
   type WhatsAppAccount,
   type WhatsAppChat,
+  type WhatsAppChatFilter,
   type WhatsAppMessage,
+  type WhatsAppMessagePix,
   whatsappFileUrl,
   whatsappPhotoUrl,
+  whatsappThumbUrl,
 } from "@dougbot/client";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { clockAt, dayLabel, formatTime } from "@dougbot/client/lib/format";
@@ -39,11 +46,13 @@ import {
   InfoHint,
   Menu,
   MenuItem,
+  MenuSeparator,
+  QrCode,
   SearchInput,
   Segmented,
   Select,
   Spinner,
-  Switch,
+  SwapLabel,
   type VoiceNotice,
 } from "@dougbot/ui";
 import { type DragEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -52,11 +61,17 @@ import { WhatsAppCrmPanel } from "@/components/kanban/WhatsAppCrmPanel";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useEmojiLabels } from "@/components/Reactions";
-import { ConnectDialog, NewChatDialog, NumberDialog, useWhatsAppError } from "@/components/whatsapp/WhatsAppDialogs";
+import { AutoReplyDialog } from "@/components/whatsapp/AutoReplyDialog";
+import { ComposerExtras } from "@/components/whatsapp/ComposerExtras";
+import { ContactDossierPanel } from "@/components/whatsapp/ContactDossierPanel";
+import { fillQuickReply, quickReplyFor } from "@/components/whatsapp/composer-rules";
+import { ConnectDialog, NewChatDialog, NumberDialog } from "@/components/whatsapp/WhatsAppDialogs";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import { WhatsAppVoice } from "@/components/whatsapp/WhatsAppVoice";
+import { useWhatsAppError } from "@/components/whatsapp/whatsapp-errors";
 import { showPhone, useWords, type WhatsAppWords } from "@/components/whatsapp/words";
 import { useDirectory } from "@/hooks/useDirectory";
+import { copyText } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import "./whatsapp.css";
 
@@ -149,6 +164,13 @@ function ContactWho({
   );
 }
 
+const kindIconOf = (kind: string) => (kind in KIND_ICONS ? KIND_ICONS[kind as keyof typeof KIND_ICONS] : null);
+const kindName = (kind: string, w: WhatsAppWords) =>
+  kind in w.kind ? w.kind[kind as keyof WhatsAppWords["kind"]] : w.kind.other;
+
+/** The agent left it to a person. A server that doesn't say so apart tells it by where the agent stands. */
+const waitsForPerson = (chat: WhatsAppChat) => chat.needsPerson ?? chat.agent === "person";
+
 /** One conversation in the list. */
 function ChatRow({
   chat,
@@ -165,30 +187,75 @@ function ChatRow({
 }) {
   const { i18n } = useTranslation();
   const title = chatTitle(chat, w);
-  const kindIcon = chat.lastKind in KIND_ICONS ? KIND_ICONS[chat.lastKind as keyof typeof KIND_ICONS] : null;
+  const kindIcon = kindIconOf(chat.lastKind);
+  const showLastTick = chat.lastFromMe && chat.lastStatus && chat.lastStatus !== "received";
+  const rowTags = chat.tags?.slice(0, 2) ?? [];
   return (
     <button type="button" className="wa-chat" data-active={active} data-unread={chat.unread > 0} onClick={onOpen}>
       <Avatar name={title} size="md" imageUrl={photo ?? undefined} />
       <span className="wa-chat__text">
         <span className="wa-chat__top">
           <span className="wa-chat__name">{title}</span>
+          {chat.agent === "on" && (
+            <span className="wa-chat__ai" data-state="on" title={w.handoff.active} aria-hidden="true">
+              <Icon name="agent" size={14} />
+            </span>
+          )}
+          {chat.agent === "quiet" && (
+            <span
+              className="wa-chat__ai"
+              data-state="quiet"
+              title={
+                chat.agentQuietUntil || chat.pausedUntil
+                  ? w.handoff.pausedUntil(
+                      formatTime(i18n.language, (chat.agentQuietUntil || chat.pausedUntil) as string),
+                    )
+                  : w.handoff.off
+              }
+              aria-hidden="true"
+            >
+              <Icon name="pause" size={14} />
+            </span>
+          )}
           {chat.lastAt && <time className="wa-chat__time">{clockAt(i18n.language, chat.lastAt)}</time>}
         </span>
         <span className="wa-chat__bottom">
           <span className="wa-chat__last">
+            {showLastTick && (
+              <span className="wa-tick wa-chat__tick" data-status={chat.lastStatus} aria-hidden="true">
+                <Icon
+                  name={chat.lastStatus === "failed" ? "alert" : chat.lastStatus === "sent" ? "check" : "checks"}
+                  size={14}
+                />
+              </span>
+            )}
             {chat.lastFromMe && <span className="wa-chat__you">{w.you}: </span>}
             {kindIcon && <Icon name={kindIcon} size={14} />}
             <span className="wa-chat__words">{preview(chat.lastKind, chat.lastText, w)}</span>
           </span>
-          {chat.agent === "person" && (
+          {waitsForPerson(chat) && (
             <Chip className="wa-chat__turn" tone="waiting">
               {w.agent.yourTurn}
+            </Chip>
+          )}
+          {chat.awaitingReply && chat.unread === 0 && !waitsForPerson(chat) && (
+            <Chip className="wa-chat__awaiting" tone="info">
+              {w.dossier.awaitingBadge}
             </Chip>
           )}
           {chat.unread > 0 && (
             <CountBadge className="wa-chat__count">{chat.unread > 99 ? "99+" : chat.unread}</CountBadge>
           )}
         </span>
+        {rowTags.length > 0 && (
+          <span className="wa-chat__tags">
+            {rowTags.map((tag) => (
+              <span key={tag} className="wa-chat__tag">
+                {tag}
+              </span>
+            ))}
+          </span>
+        )}
       </span>
     </button>
   );
@@ -245,6 +312,53 @@ interface Pending {
 const FILE_MAX = 32 * 1024 * 1024;
 const FILES_MAX = 10;
 
+/** A Pix charge inside a bubble: QR code, BRL amount, description and copy-paste button. */
+function PixCard({ pix, w }: { pix: WhatsAppMessagePix; w: WhatsAppWords }) {
+  const { i18n } = useTranslation();
+  const toast = useToast();
+  const [copied, setCopied] = useState(false);
+  const amountLabel =
+    pix.amount > 0
+      ? new Intl.NumberFormat(i18n.language, { style: "currency", currency: "BRL" }).format(pix.amount)
+      : w.message.pixOpenAmount;
+  const snippet = pix.brCode.length > 44 ? `${pix.brCode.slice(0, 44)}…` : pix.brCode;
+  return (
+    <div className="wa-pix-card">
+      <div className="wa-pix-card__head">
+        <Icon name="coin" size={16} />
+        <span>{w.message.pixTitle}</span>
+        <strong className="wa-pix-card__amount">{amountLabel}</strong>
+      </div>
+      {pix.description && <p className="wa-pix-card__desc">{pix.description}</p>}
+      <div className="wa-pix-card__qr">
+        <QrCode text={pix.brCode} label={w.message.pixTitle} />
+      </div>
+      <code className="wa-pix-card__code">{snippet}</code>
+      <Button
+        variant="default"
+        size="sm"
+        block
+        onClick={() =>
+          void copyText(pix.brCode, () => {
+            setCopied(true);
+            toast.show(w.message.pixCopied);
+            window.setTimeout(() => setCopied(false), 2000);
+          })
+        }
+      >
+        <SwapLabel label={w.message.pixCopy} alt={w.message.pixCopied} showAlt={copied} icon="copy" altIcon="check" />
+      </Button>
+    </div>
+  );
+}
+
+/** Whether a message's words only repeat what its card already shows. */
+function saidByCard(message: WhatsAppMessage): boolean {
+  if (message.pix && message.body.includes(message.pix.brCode)) return true;
+  if (message.kind === "audio" && message.file && message.media) return true;
+  return false;
+}
+
 /**
  * A message's file: a picture or a sticker drawn, sound and video with their player, anything else a link that
  * downloads it. One we kept nothing to fetch with, or that WhatsApp no longer has, says so.
@@ -252,15 +366,22 @@ const FILES_MAX = 10;
 function FileView({
   message,
   url,
+  thumbUrl,
   onOpen,
+  onTranscribe,
+  transcribing,
   w,
 }: {
   message: WhatsAppMessage;
   url: string;
+  thumbUrl?: string;
   onOpen: () => void;
+  onTranscribe?: () => void;
+  transcribing?: boolean;
   w: WhatsAppWords;
 }) {
   const [gone, setGone] = useState(false);
+  const [transcriptOpen, setTranscriptOpen] = useState(true);
   const kind = message.kind as keyof typeof KIND_ICONS;
   const name = message.media?.fileName ?? w.kind[kind as keyof WhatsAppWords["kind"]];
   if (message.file && !gone && (kind === "image" || kind === "sticker")) {
@@ -271,7 +392,40 @@ function FileView({
     );
   }
   if (message.file && !gone && kind === "audio") {
-    return <WhatsAppVoice message={message} url={url} onGone={() => setGone(true)} />;
+    return (
+      <div className="wa-audio">
+        <WhatsAppVoice message={message} url={url} onGone={() => setGone(true)} />
+        {message.body ? (
+          <div className="wa-audio__words">
+            <div className="wa-audio__words-head">
+              <small>{w.audio.transcript}</small>
+              <button
+                type="button"
+                className="wa-audio__toggle"
+                aria-expanded={transcriptOpen}
+                onClick={() => setTranscriptOpen((open) => !open)}
+              >
+                {transcriptOpen ? w.audio.hideTranscript : w.audio.showTranscript}
+              </button>
+            </div>
+            {transcriptOpen && <p>{message.body}</p>}
+          </div>
+        ) : (
+          onTranscribe && (
+            <Button
+              className="wa-audio__tr-btn"
+              variant="ghost"
+              size="sm"
+              icon="note"
+              loading={transcribing}
+              onClick={onTranscribe}
+            >
+              {transcribing ? w.audio.transcribing : w.audio.transcribe}
+            </Button>
+          )
+        )}
+      </div>
+    );
   }
   if (message.file && !gone && kind === "video") {
     // In its own shape (a phone's 9:16 stands tall), played in the bubble with its controls; only its head loads first.
@@ -280,6 +434,7 @@ function FileView({
       <video
         className="wa-bubble__video"
         src={url}
+        poster={message.thumb ? thumbUrl : undefined}
         controls
         playsInline
         preload="metadata"
@@ -305,12 +460,133 @@ function FileView({
   );
 }
 
+/** One photo or video large, in the viewer. */
+function ViewerItem({ message, url, thumbUrl, w }: { message: WhatsAppMessage; url: string; thumbUrl?: string; w: WhatsAppWords }) {
+  if (message.kind === "video") {
+    return (
+      // biome-ignore lint/a11y/useMediaCaption: a video someone sent has no captions to offer
+      <video
+        className="wa-picture"
+        src={url}
+        poster={message.thumb ? thumbUrl : undefined}
+        controls
+        autoPlay
+        playsInline
+      />
+    );
+  }
+  return <img className="wa-picture" src={url} alt={message.body || kindName(message.kind, w)} />;
+}
+
+/** The conversation's (or dossier's) photos and videos one at a time, with its neighbors a click or arrow key away. */
+function Viewer({
+  items,
+  messageId,
+  fileUrlOf,
+  thumbUrlOf,
+  onShow,
+  onClose,
+  w,
+}: {
+  items: WhatsAppMessage[];
+  messageId: string;
+  fileUrlOf: (m: WhatsAppMessage) => string;
+  thumbUrlOf: (m: WhatsAppMessage) => string;
+  onShow: (messageId: string) => void;
+  onClose: () => void;
+  w: WhatsAppWords;
+}) {
+  const found = items.findIndex((m) => m.id === messageId);
+  const item = items[found];
+  const previous = found > 0 ? items[found - 1] : undefined;
+  const next = found >= 0 ? items[found + 1] : undefined;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      // The arrows seek in a video that has the focus.
+      if (event.target instanceof Element && event.target.closest("video")) return;
+      const to = event.key === "ArrowLeft" ? previous : event.key === "ArrowRight" ? next : undefined;
+      if (!to) return;
+      event.preventDefault();
+      onShow(to.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [previous, next, onShow]);
+  if (!item) return null;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={kindName(item.kind, w)}
+      subtitle={items.length > 1 ? w.lightbox.position(found + 1, items.length) : undefined}
+      closeLabel={w.connectDialog.close}
+      width={960}
+    >
+      <DialogBody>
+        <div className="wa-view">
+          {items.length > 1 && (
+            <Button
+              className="wa-view__step"
+              data-side="previous"
+              variant="default"
+              iconOnly
+              icon="chevronLeft"
+              aria-label={w.lightbox.previous}
+              disabled={!previous}
+              onClick={() => previous && onShow(previous.id)}
+            />
+          )}
+          <div className="wa-view__stage">
+            <ViewerItem key={item.id} message={item} url={fileUrlOf(item)} thumbUrl={thumbUrlOf(item)} w={w} />
+          </div>
+          {items.length > 1 && (
+            <Button
+              className="wa-view__step"
+              data-side="next"
+              variant="default"
+              iconOnly
+              icon="chevronRight"
+              aria-label={w.lightbox.next}
+              disabled={!next}
+              onClick={() => next && onShow(next.id)}
+            />
+          )}
+        </div>
+        {item.body && (
+          <div className="wa-view__caption">
+            <BubbleText text={item.body} />
+          </div>
+        )}
+      </DialogBody>
+      <DialogFooter>
+        <Button
+          variant="default"
+          icon="download"
+          onClick={() => {
+            const link = document.createElement("a");
+            link.href = fileUrlOf(item);
+            link.download = item.media?.fileName ?? "whatsapp";
+            link.click();
+          }}
+        >
+          {w.fileDownload}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
 /** One message as a bubble: ours on the right with its ticks, theirs on the left. */
 function Bubble({
   message,
   fileUrl,
+  thumbUrl,
   onOpenFile,
   onReply,
+  onRetry,
+  retrying,
+  onTranscribe,
+  transcribing,
   group,
   answered,
   author,
@@ -318,8 +594,13 @@ function Bubble({
 }: {
   message: WhatsAppMessage;
   fileUrl: string;
+  thumbUrl?: string;
   onOpenFile: () => void;
   onReply: () => void;
+  onRetry?: () => void;
+  retrying?: boolean;
+  onTranscribe?: () => void;
+  transcribing?: boolean;
   group: boolean;
   answered: WhatsAppMessage | undefined;
   author: string | undefined;
@@ -327,9 +608,17 @@ function Bubble({
 }) {
   const { i18n } = useTranslation();
   const file = message.kind !== "text" && message.kind in KIND_ICONS;
+  const failed = message.status === "failed";
   const tick = message.fromMe ? w.tick[message.status] : "";
+  const originTag = message.autoRule
+    ? { kind: "auto", label: w.message.autoBadge }
+    : message.sentByAgentId
+      ? { kind: "ai", label: w.message.aiBadge }
+      : message.fromMe && !message.sentByUserId
+        ? { kind: "phone", label: w.message.phoneBadge }
+        : null;
   return (
-    <div className="wa-msg" data-mine={message.fromMe}>
+    <div className="wa-msg" data-mine={message.fromMe} data-failed={failed || undefined} data-msg-id={message.id}>
       <Button
         className="wa-msg__reply"
         variant="ghost"
@@ -344,8 +633,19 @@ function Bubble({
           <span className="wa-bubble__who">{message.senderName || showPhone(message.senderPhone) || w.unknown}</span>
         )}
         {answered && <span className="wa-bubble__reply">{preview(answered.kind, answered.body, w)}</span>}
-        {file && message.media && <FileView message={message} url={fileUrl} onOpen={onOpenFile} w={w} />}
-        {file && !message.media && (
+        {message.pix && <PixCard pix={message.pix} w={w} />}
+        {!message.pix && file && message.media && (
+          <FileView
+            message={message}
+            url={fileUrl}
+            thumbUrl={thumbUrl}
+            onOpen={onOpenFile}
+            onTranscribe={onTranscribe}
+            transcribing={transcribing}
+            w={w}
+          />
+        )}
+        {!message.pix && file && !message.media && (
           <span className="wa-bubble__file">
             <Icon name={KIND_ICONS[message.kind as keyof typeof KIND_ICONS]} />
             <span>
@@ -354,13 +654,31 @@ function Bubble({
           </span>
         )}
         {message.kind === "deleted" && <span className="wa-bubble__gone">{w.kind.deleted}</span>}
-        {message.body && <BubbleText text={message.body} />}
+        {message.body && !saidByCard(message) && <BubbleText text={message.body} />}
+        {failed && (
+          <div className="wa-msg__failed" role="alert">
+            <span className="wa-msg__failed-text">
+              <Icon name="alert" size={14} />
+              <span>{message.errorText || w.message.failed}</span>
+            </span>
+            {onRetry && (
+              <Button variant="default" size="sm" icon="refresh" loading={retrying} onClick={onRetry}>
+                {retrying ? w.message.retrying : w.message.retry}
+              </Button>
+            )}
+          </div>
+        )}
         <span className="wa-bubble__meta">
+          {originTag && (
+            <span className="wa-bubble__tag" data-kind={originTag.kind}>
+              {originTag.label}
+            </span>
+          )}
           {message.fromMe && author && <span className="wa-bubble__by">{w.sentBy(author)}</span>}
-          <time>{formatTime(i18n.language, message.at)}</time>
+          <time dateTime={message.at}>{formatTime(i18n.language, message.at)}</time>
           {message.fromMe && (
             <span className="wa-tick" data-status={message.status} title={tick} role="img" aria-label={tick}>
-              <Icon name={message.status === "sent" ? "check" : "checks"} size={16} />
+              <Icon name={failed ? "alert" : message.status === "sent" ? "check" : "checks"} size={16} />
             </span>
           )}
         </span>
@@ -373,25 +691,43 @@ function Bubble({
 function Conversation({
   account,
   chatId,
+  text,
+  onTextChange,
+  showPixBar,
+  onShowPixBarChange,
+  dossierOpen,
+  onToggleDossier,
+  crmOpen,
+  onToggleCrm,
   onBack,
   w,
 }: {
   account: WhatsAppAccount;
   chatId: string;
+  text: string;
+  onTextChange: (value: string) => void;
+  showPixBar: boolean;
+  onShowPixBarChange: (open: boolean) => void;
+  dossierOpen: boolean;
+  onToggleDossier: () => void;
+  crmOpen: boolean;
+  onToggleCrm: () => void;
   onBack: () => void;
   w: WhatsAppWords;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const api = useApi();
   const dir = useDirectory(org.id);
   const query = useWhatsAppMessages(org.id, account.id, chatId);
   const send = useSendWhatsApp(org.id, account.id);
   const setAgent = useWhatsAppChatAgent(org.id, account.id);
   const older = useWhatsAppOlderHistory(org.id, account.id);
   const read = useReadWhatsAppChat(org.id, account.id);
+  const retryMessage = useRetryWhatsAppMessage(org.id, account.id);
+  const transcribeMessage = useTranscribeWhatsAppMessage(org.id, account.id);
   const say = useWhatsAppError();
   const toast = useToast();
-  const [text, setText] = useState("");
   const sendFile = useSendWhatsAppFile(org.id, account.id);
   const sendSticker = useSendWhatsAppSticker(org.id, account.id);
   const emoji = useEmojiLabels();
@@ -399,9 +735,17 @@ function Conversation({
   const [sending, setSending] = useState(false);
   const [dropping, setDropping] = useState(false);
   const [quote, setQuote] = useState<WhatsAppMessage | null>(null);
-  const [picture, setPicture] = useState<WhatsAppMessage | null>(null);
-  const [crmOpen, setCrmOpen] = useState(false);
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const canRetry = Boolean(api.whatsapp?.retryMessage);
+  const canTranscribe = Boolean(api.whatsapp?.transcribeMessage);
+  /** Meta's Cloud API takes no message back, sends none of these stickers and has no phone to ask for older ones. */
+  const onMeta = account.provider === "meta";
+  const quickReplies = useWhatsAppQuickReplies(
+    org.id,
+    account.id,
+    account.status === "connected" && Boolean(api.whatsapp?.quickReplies),
+  );
   const addFiles = (picked: File[]) => {
     const fit = picked.filter((file) => file.size > 0 && file.size <= FILE_MAX);
     if (fit.length < picked.length) toast.show(w.fileTooLarge, "error");
@@ -433,6 +777,10 @@ function Conversation({
     [query.data],
   );
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+  const gallery = useMemo(
+    () => messages.filter((m) => (m.kind === "image" || m.kind === "video") && m.file),
+    [messages],
+  );
   const last = messages.at(-1)?.id;
   // The latest message stays in sight when the conversation opens and when one arrives.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the newest message's id is what moves the list
@@ -474,19 +822,40 @@ function Conversation({
   /** The files go one after the other, the words as the first one's caption; with no file, the words alone. */
   const submit = async (body: string) => {
     if (sending || !connected || (!body && files.length === 0)) return;
+    // Enter on a shortcut writes its reply, to be read and sent: the customer never gets "/price".
+    const typed = files.length === 0 ? quickReplyFor(body, quickReplies.data?.replies ?? [], account.id) : null;
+    if (typed) {
+      onTextChange(fillQuickReply(typed.body, chat));
+      return;
+    }
     setSending(true);
     try {
       if (files.length === 0) {
-        await send.mutateAsync({ chatId, text: body, replyToId: quote?.id ?? null });
+        const res = await send.mutateAsync({
+          chatId,
+          text: body,
+          replyToId: quote?.id ?? null,
+          ...(canRetry ? { keepFailed: true } : {}),
+        });
+        if (res?.failed) toast.show(res.error || w.message.failed, "error");
       } else {
         let caption = body;
+        let replyToId = quote?.id ?? null;
         for (const pending of files) {
-          await sendFile.mutateAsync({ chatId, file: pending.file, fileName: pending.file.name, caption });
+          await sendFile.mutateAsync({
+            chatId,
+            file: pending.file,
+            fileName: pending.file.name,
+            caption,
+            replyToId,
+          });
           caption = "";
+          replyToId = null;
+          setQuote(null);
           dropFile(pending.key);
         }
       }
-      setText("");
+      onTextChange("");
       setQuote(null);
       typing.stopped();
     } catch (e) {
@@ -498,12 +867,19 @@ function Conversation({
   const voice: ComposerVoice | undefined = connected
     ? {
         scope: chatId,
+        onRecording: () => typing.recording(),
         onTake: ({ blob }) => {
-          const fileName = blob.type.startsWith("audio/webm") ? "voice.webm" : "voice.m4a";
+          typing.stopped();
+          const fileName = blob.type.startsWith("audio/ogg")
+            ? "voice.ogg"
+            : blob.type.startsWith("audio/webm")
+              ? "voice.webm"
+              : "voice.m4a";
           sendFile.mutate(
-            { chatId, file: blob, fileName, voice: true },
+            { chatId, file: blob, fileName, voice: true, replyToId: quote?.id ?? null },
             { onError: (e) => toast.show(say(e), "error") },
           );
+          setQuote(null);
         },
         onNotice: (notice: VoiceNotice) =>
           toast.show(
@@ -539,7 +915,29 @@ function Conversation({
 
   if (query.isError && !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const title = chat ? chatTitle(chat, w) : "";
+  // The agent's own quiet time counts a pause in; a pause kept after it passed says nothing any more.
+  const pauseUntil = chat?.agentQuietUntil || chat?.pausedUntil || null;
+  /** A server that knows a timed pause says so on every conversation; one that doesn't would turn the agent off. */
+  const canPause = chat?.pausedUntil !== undefined;
+  const handoffLabel = !chat?.agent
+    ? ""
+    : chat.agent === "on"
+      ? w.handoff.active
+      : chat.agent === "quiet"
+        ? pauseUntil
+          ? w.handoff.pausedUntil(formatTime(i18n.language, pauseUntil))
+          : w.handoff.active
+        : chat.agent === "person"
+          ? w.agent.yourTurn
+          : w.handoff.off;
+  /** The header's name has a line under it: the face then lines up with the name, else it centers on it. */
+  const twoLines = Boolean(chat?.agent || (chat?.name && chat.phone));
   let day = "";
+  const viewerItems = viewingId
+    ? gallery.some((m) => m.id === viewingId)
+      ? gallery
+      : messages.filter((m) => m.id === viewingId)
+    : [];
   return (
     <div className="wa-conv-split">
       <section
@@ -565,48 +963,149 @@ function Conversation({
             aria-label={w.back}
             onClick={onBack}
           />
-          {chat && <Avatar name={title} size="md" imageUrl={whatsappPhotoUrl(org.id, account.id, chat) ?? undefined} />}
-          <span className="wa-conv__who">
-            <strong className="wa-conv__name">{title}</strong>
-            {chat?.agent ? (
-              <span className="wa-conv__phone" data-agent={chat.agent}>
-                {chat.agent === "quiet" && chat.agentQuietUntil
-                  ? w.agent.quiet(formatTime(i18n.language, chat.agentQuietUntil))
-                  : w.agent[chat.agent === "quiet" ? "on" : chat.agent]}
-              </span>
-            ) : (
-              chat?.name && chat.phone && <span className="wa-conv__phone">{showPhone(chat.phone)}</span>
-            )}
+          <span className={twoLines ? "wa-conv__face ac-faceline" : "wa-conv__face"}>
+            {chat && <Avatar name={title} size="md" imageUrl={whatsappPhotoUrl(org.id, account.id, chat) ?? undefined} />}
+            <span className="wa-conv__who">
+              <strong className={twoLines ? "wa-conv__name ac-captop" : "wa-conv__name"}>{title}</strong>
+              {chat?.agent ? (
+                <span className="wa-conv__phone" data-agent={chat.agent}>
+                  {chat.agent === "quiet" && pauseUntil
+                    ? w.agent.quiet(formatTime(i18n.language, pauseUntil))
+                    : w.agent[chat.agent === "quiet" ? "on" : chat.agent]}
+                </span>
+              ) : (
+                chat?.name && chat.phone && <span className="wa-conv__phone">{showPhone(chat.phone)}</span>
+              )}
+            </span>
           </span>
-          {chat && !chat.group && (
-            <ContactWho
-              account={account}
-              chatId={chatId}
-              member={chat.member ?? null}
-              client={chat.client ?? null}
-              w={w}
-            />
-          )}
-          {chat && !chat.group && (
+          <div className="wa-conv__actions">
+            {chat && !chat.group && !dossierOpen && (
+              <ContactWho
+                account={account}
+                chatId={chatId}
+                member={chat.member ?? null}
+                client={chat.client ?? null}
+                w={w}
+              />
+            )}
+            {chat && !chat.group && (
+              <Button
+                size="sm"
+                variant={crmOpen ? "default" : "ghost"}
+                icon="person"
+                aria-pressed={crmOpen}
+                onClick={onToggleCrm}
+              >
+                {t("crm.whatsappPanel.title")}
+              </Button>
+            )}
+            {chat?.agent && (
+              <Menu
+                align="end"
+                label={w.handoff.menuLabel}
+                trigger={
+                  <Button
+                    className="wa-conv__handoff"
+                    data-state={chat.agent}
+                    variant="default"
+                    size="sm"
+                    icon={
+                      chat.agent === "on"
+                        ? "agent"
+                        : chat.agent === "quiet"
+                          ? "pause"
+                          : chat.agent === "person"
+                            ? "waiting"
+                            : "power"
+                    }
+                    aria-label={w.agent.label}
+                    disabled={setAgent.isPending}
+                  >
+                    <span className="wa-conv__handoff-label">{handoffLabel}</span>
+                    <Icon name="chevronDown" size={14} />
+                  </Button>
+                }
+              >
+                {canPause && (
+                  <>
+                    <MenuItem
+                      icon="clock"
+                      onSelect={() =>
+                        setAgent.mutate(
+                          { chatId, on: false, pauseMinutes: 60 },
+                          {
+                            onSuccess: (res) => {
+                              const until = res.pausedUntil ? formatTime(i18n.language, res.pausedUntil) : "1h";
+                              toast.show(w.handoff.pausedToast(until));
+                            },
+                            onError: (e) => toast.show(say(e), "error"),
+                          },
+                        )
+                      }
+                    >
+                      {w.handoff.pause1h}
+                    </MenuItem>
+                    <MenuItem
+                      icon="clock"
+                      onSelect={() =>
+                        setAgent.mutate(
+                          { chatId, on: false, pauseMinutes: 720 },
+                          {
+                            onSuccess: (res) => {
+                              const until = res.pausedUntil ? formatTime(i18n.language, res.pausedUntil) : "12h";
+                              toast.show(w.handoff.pausedToast(until));
+                            },
+                            onError: (e) => toast.show(say(e), "error"),
+                          },
+                        )
+                      }
+                    >
+                      {w.handoff.pause12h}
+                    </MenuItem>
+                  </>
+                )}
+                <MenuItem
+                  icon="power"
+                  onSelect={() =>
+                    setAgent.mutate(
+                      { chatId, on: false },
+                      {
+                        onSuccess: () => toast.show(w.handoff.turnedOffToast),
+                        onError: (e) => toast.show(say(e), "error"),
+                      },
+                    )
+                  }
+                >
+                  {w.handoff.turnOffChat}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  icon="agent"
+                  onSelect={() =>
+                    setAgent.mutate(
+                      { chatId, on: true },
+                      {
+                        onSuccess: () => toast.show(w.handoff.resumedToast),
+                        onError: (e) => toast.show(say(e), "error"),
+                      },
+                    )
+                  }
+                >
+                  {w.handoff.giveBack}
+                </MenuItem>
+              </Menu>
+            )}
             <Button
+              className="wa-conv__dossier-btn"
+              variant={dossierOpen ? "default" : "ghost"}
               size="sm"
-              variant={crmOpen ? "default" : "ghost"}
-              icon="person"
-              aria-pressed={crmOpen}
-              onClick={() => setCrmOpen((v) => !v)}
-            >
-              {t("crm.whatsappPanel.title")}
-            </Button>
-          )}
-          {chat?.agent && (
-            <Switch
-              className="wa-conv__agent"
-              aria-label={w.agent.label}
-              checked={chat.agent === "on"}
-              disabled={setAgent.isPending}
-              onCheckedChange={(on) => setAgent.mutate({ chatId, on }, { onError: (e) => toast.show(say(e), "error") })}
+              iconOnly
+              icon="sidebar"
+              aria-label={w.dossier.toggle}
+              aria-pressed={dossierOpen}
+              onClick={onToggleDossier}
             />
-          )}
+          </div>
         </header>
         <div className="wa-conv__scroll" ref={scroller}>
           {query.isPending ? (
@@ -628,6 +1127,7 @@ function Conversation({
               ) : (
                 // Everything kept here is on screen: the phone may still have what came before.
                 connected &&
+                !onMeta &&
                 messages.length > 0 && (
                   <Button
                     className="wa-conv__older"
@@ -655,11 +1155,25 @@ function Conversation({
                     <Bubble
                       message={message}
                       fileUrl={whatsappFileUrl(org.id, account.id, message.id)}
-                      onOpenFile={() => setPicture(message)}
+                      thumbUrl={whatsappThumbUrl(org.id, account.id, message.id)}
+                      onOpenFile={() => setViewingId(message.id)}
                       onReply={() => {
                         setQuote(message);
                         box.current?.focus();
                       }}
+                      onRetry={
+                        // Only words go again: a file is attached anew.
+                        canRetry && connected && message.status === "failed" && message.kind === "text"
+                          ? () => retryMessage.mutate(message.id, { onError: (e) => toast.show(say(e), "error") })
+                          : undefined
+                      }
+                      retrying={retryMessage.isPending && retryMessage.variables === message.id}
+                      onTranscribe={
+                        canTranscribe && message.kind === "audio" && message.file && !message.body
+                          ? () => transcribeMessage.mutate(message.id, { onError: (e) => toast.show(say(e), "error") })
+                          : undefined
+                      }
+                      transcribing={transcribeMessage.isPending && transcribeMessage.variables === message.id}
                       group={chat?.group ?? false}
                       answered={message.replyToId ? byId.get(message.replyToId) : undefined}
                       author={
@@ -691,7 +1205,8 @@ function Conversation({
                       : w.agent.handed}
             </span>
             <Button
-              variant="default"
+              className="wa-conv__notice-btn"
+              variant="ghost"
               size="sm"
               loading={setAgent.isPending}
               onClick={() => setAgent.mutate({ chatId, on: true }, { onError: (e) => toast.show(say(e), "error") })}
@@ -701,12 +1216,26 @@ function Conversation({
           </div>
         )}
         <footer className="wa-conv__foot">
+          <ComposerExtras
+            account={account}
+            chat={chat}
+            chatId={chatId}
+            text={text}
+            onChangeText={(value) => {
+              onTextChange(value);
+              box.current?.focus();
+            }}
+            connected={connected}
+            showPixBar={showPixBar}
+            onShowPixBarChange={onShowPixBarChange}
+            w={w}
+          />
           <Composer
             id={`wa-composer-${chatId}`}
             textareaRef={box}
             value={text}
             onChange={(value) => {
-              setText(value);
+              onTextChange(value);
               // The other side sees "typing…" while there are words here, as in WhatsApp's own apps.
               if (value.trim()) typing.typing();
               else typing.stopped();
@@ -720,7 +1249,7 @@ function Conversation({
             emoji={{ ...emoji, button: w.stickers.button }}
             pickerLabels={{ dialog: w.stickers.button, tabs: w.stickers.tabs }}
             pickerTabs={
-              connected
+              connected && !onMeta
                 ? [
                     {
                       id: "wa-stickers",
@@ -782,36 +1311,16 @@ function Conversation({
             <span>{w.dropHere}</span>
           </div>
         )}
-        {picture && (
-          <Dialog
-            open
-            onOpenChange={(open) => !open && setPicture(null)}
-            title={picture.body || w.kind.image}
-            closeLabel={w.connectDialog.close}
-            width={960}
-          >
-            <DialogBody>
-              <img
-                className="wa-picture"
-                src={whatsappFileUrl(org.id, account.id, picture.id)}
-                alt={picture.body || w.kind.image}
-              />
-            </DialogBody>
-            <DialogFooter>
-              <Button
-                variant="default"
-                icon="download"
-                onClick={() => {
-                  const link = document.createElement("a");
-                  link.href = whatsappFileUrl(org.id, account.id, picture.id);
-                  link.download = picture.media?.fileName ?? "whatsapp";
-                  link.click();
-                }}
-              >
-                {w.fileDownload}
-              </Button>
-            </DialogFooter>
-          </Dialog>
+        {viewingId && (
+          <Viewer
+            items={viewerItems}
+            messageId={viewingId}
+            fileUrlOf={(m) => whatsappFileUrl(org.id, account.id, m.id)}
+            thumbUrlOf={(m) => whatsappThumbUrl(org.id, account.id, m.id)}
+            onShow={setViewingId}
+            onClose={() => setViewingId(null)}
+            w={w}
+          />
         )}
       </section>
       {crmOpen && chat && !chat.group && (
@@ -820,11 +1329,51 @@ function Conversation({
           fallbackName={chat.name}
           fallbackPhone={chat.phone}
           fallbackJid={chatId}
-          onClose={() => setCrmOpen(false)}
+          onClose={onToggleCrm}
         />
       )}
     </div>
   );
+}
+
+const DOSSIER_STORAGE_KEY = "dougbot.wa.dossier";
+const CHAT_FILTERS: readonly WhatsAppChatFilter[] = [
+  "all",
+  "needs_person",
+  "unread",
+  "awaiting_reply",
+  "clients",
+  "groups",
+];
+
+function readDossierPref(): boolean {
+  if (typeof window === "undefined") return false;
+  if (window.innerWidth <= 760) return false;
+  try {
+    const saved = localStorage.getItem(DOSSIER_STORAGE_KEY);
+    if (saved === "1") return true;
+    if (saved === "0") return false;
+  } catch {
+    // Ignore storage access errors in private contexts.
+  }
+  return window.innerWidth >= 1380;
+}
+
+function matchesChatFilter(chat: WhatsAppChat, chatFilter: WhatsAppChatFilter): boolean {
+  switch (chatFilter) {
+    case "needs_person":
+      return waitsForPerson(chat);
+    case "unread":
+      return chat.unread > 0;
+    case "awaiting_reply":
+      return chat.awaitingReply === true || (!chat.lastFromMe && Boolean(chat.lastAt));
+    case "clients":
+      return Boolean(chat.client);
+    case "groups":
+      return chat.group;
+    default:
+      return true;
+  }
 }
 
 /**
@@ -845,24 +1394,100 @@ export function WhatsAppPage({
   const overview = useWhatsApp(org.id);
   const accounts = overview.data?.accounts ?? [];
   const account = accounts.find((a) => a.id === accountId) ?? accounts.find((a) => a.mine) ?? accounts[0];
-  const chats = useWhatsAppChats(org.id, account?.mine ? account.id : null);
   const update = useUpdateWhatsApp(org.id);
   const toast = useToast();
   const say = useWhatsAppError();
   const [filter, setFilter] = useState("");
-  const [dialog, setDialog] = useState<"connect" | "settings" | "newChat" | "qr" | null>(null);
+  const [debouncedQ, setDebouncedQ] = useState("");
+  const [chatFilter, setChatFilter] = useState<WhatsAppChatFilter>("all");
+  const [dialog, setDialog] = useState<"connect" | "settings" | "newChat" | "qr" | "autoReply" | null>(null);
+  const [dossierOpen, setDossierOpen] = useState<boolean>(readDossierPref);
+  const [crmOpen, setCrmOpen] = useState(false);
+  const [composerText, setComposerText] = useState("");
+  const [showPixBar, setShowPixBar] = useState(false);
+  const [dossierMedia, setDossierMedia] = useState<{ id: string; items: WhatsAppMessage[] } | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQ(filter.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [filter]);
+
+  // Reset composer draft, Pix drawer, and mobile panels when switching conversations.
+  const prevChatIdRef = useRef(chatId);
+  useEffect(() => {
+    if (prevChatIdRef.current === chatId) return;
+    prevChatIdRef.current = chatId;
+    setComposerText("");
+    setShowPixBar(false);
+    setDossierMedia(null);
+    setCrmOpen(false);
+    if (typeof window !== "undefined" && window.innerWidth <= 760) {
+      setDossierOpen(false);
+    }
+  }, [chatId]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncNarrow = () => {
+      if (window.innerWidth <= 760) setDossierOpen(false);
+    };
+    syncNarrow();
+    const mq = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 760px)") : null;
+    mq?.addEventListener?.("change", syncNarrow);
+    window.addEventListener("resize", syncNarrow);
+    return () => {
+      mq?.removeEventListener?.("change", syncNarrow);
+      window.removeEventListener("resize", syncNarrow);
+    };
+  }, []);
+
+  const toggleDossier = () => {
+    if (crmOpen) {
+      setCrmOpen(false);
+      setDossierOpen(true);
+      try {
+        localStorage.setItem(DOSSIER_STORAGE_KEY, "1");
+      } catch {
+        // Ignore storage write failures.
+      }
+      return;
+    }
+    setDossierOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(DOSSIER_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage write failures.
+      }
+      return next;
+    });
+  };
+
+  const toggleCrm = () => {
+    setCrmOpen((prev) => !prev);
+  };
+
+  const chats = useWhatsAppChats(org.id, account?.mine ? account.id : null, {
+    q: debouncedQ || undefined,
+    filter: chatFilter,
+  });
+  // Shares React Query cache with Conversation so deep-linked chats populate the dossier immediately.
+  const openMessages = useWhatsAppMessages(org.id, account?.mine ? account.id : null, chatId);
 
   const all = chats.data?.pages.flatMap((page) => page.chats) ?? [];
   const needle = filter.trim().toLowerCase();
   const digits = needle.replace(/\D/g, "");
-  const shown = needle
-    ? all.filter(
-        (chat) =>
-          chat.name.toLowerCase().includes(needle) ||
-          chat.lastText.toLowerCase().includes(needle) ||
-          (digits.length > 0 && chat.phone?.includes(digits)),
-      )
-    : all;
+  const answered = needle !== "" && needle === debouncedQ.toLowerCase();
+  const shown = all.filter((chat) => {
+    if (!matchesChatFilter(chat, chatFilter)) return false;
+    // A server that searches (it tells `tags`) looked through every message: what it answered isn't searched again.
+    if (!needle || (answered && chat.tags !== undefined)) return true;
+    return (
+      chat.name.toLowerCase().includes(needle) ||
+      chat.lastText.toLowerCase().includes(needle) ||
+      (digits.length > 0 && Boolean(chat.phone?.includes(digits)))
+    );
+  });
 
   if (overview.isError && !overview.data) {
     return <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />;
@@ -903,8 +1528,11 @@ export function WhatsAppPage({
   }
 
   const waiting = account.status !== "connected";
+  const activeChat = chatId ? (openMessages.data?.pages[0]?.chat ?? all.find((c) => c.id === chatId) ?? null) : null;
+  const showDossier = dossierOpen && !crmOpen && Boolean(activeChat) && account.mine;
+  const filtered = Boolean(needle) || chatFilter !== "all";
   return (
-    <div className="wa" data-open={chatId ? "chat" : "list"}>
+    <div className="wa" data-open={chatId ? "chat" : "list"} data-dossier={showDossier ? "open" : undefined}>
       <aside className="wa-side" aria-label={w.title}>
         <header className="wa-side__head">
           <h1 className="wa-side__title">
@@ -937,6 +1565,11 @@ export function WhatsAppPage({
                 {account.agentOn ? w.agent.turnOff : w.agent.turnOn}
               </MenuItem>
             )}
+            {account.manage && account.autoReply !== undefined && (
+              <MenuItem icon="bolt" onSelect={() => setDialog("autoReply")}>
+                {w.autoReplyMenu}
+              </MenuItem>
+            )}
             {account.manage && (
               <MenuItem icon="settings" onSelect={() => setDialog("settings")}>
                 {w.manage}
@@ -963,10 +1596,36 @@ export function WhatsAppPage({
           />
           <SearchInput
             value={filter}
+            // As long as the server takes a search.
+            maxLength={200}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={w.search}
             aria-label={w.search}
           />
+          {/* biome-ignore lint/a11y/useSemanticElements: compact horizontal filter chip strip */}
+          <div className="wa-filters" role="group" aria-label={w.filters.label}>
+            {CHAT_FILTERS.map((key) => {
+              const badge =
+                key === "needs_person"
+                  ? (account.needsPersonCount ?? 0)
+                  : key === "unread"
+                    ? (account.unreadCount ?? 0)
+                    : 0;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className="wa-filter"
+                  data-active={chatFilter === key || undefined}
+                  aria-pressed={chatFilter === key}
+                  onClick={() => setChatFilter(key)}
+                >
+                  <span>{w.filters[key]}</span>
+                  {badge > 0 && <CountBadge>{badge > 99 ? "99+" : badge}</CountBadge>}
+                </button>
+              );
+            })}
+          </div>
         </div>
         {account.manage && !waiting && account.teamDoug !== undefined && (
           <div className="wa-side__doug ac-actline">
@@ -1018,8 +1677,8 @@ export function WhatsAppPage({
               <Spinner />
             </span>
           ) : shown.length === 0 ? (
-            <EmptyState size="inline" title={needle ? w.empty.noMatch : w.empty.noChatsTitle}>
-              {needle ? undefined : w.empty.noChatsText}
+            <EmptyState size="inline" title={filtered ? w.empty.noMatch : w.empty.noChatsTitle}>
+              {filtered ? undefined : w.empty.noChatsText}
             </EmptyState>
           ) : (
             <>
@@ -1033,7 +1692,7 @@ export function WhatsAppPage({
                   w={w}
                 />
               ))}
-              {chats.hasNextPage && !needle && (
+              {chats.hasNextPage && (!needle || answered) && (
                 <Button
                   className="wa-side__more"
                   variant="ghost"
@@ -1054,6 +1713,14 @@ export function WhatsAppPage({
             key={chatId}
             account={account}
             chatId={chatId}
+            text={composerText}
+            onTextChange={setComposerText}
+            showPixBar={showPixBar}
+            onShowPixBarChange={setShowPixBar}
+            dossierOpen={showDossier}
+            onToggleDossier={toggleDossier}
+            crmOpen={crmOpen}
+            onToggleCrm={toggleCrm}
             onBack={() => onPick({ account: account.id })}
             w={w}
           />
@@ -1061,6 +1728,39 @@ export function WhatsAppPage({
           <EmptyState title={w.empty.pickTitle} />
         )}
       </div>
+      {showDossier && activeChat && (
+        <>
+          <button
+            type="button"
+            className="wa-dossier-backdrop"
+            aria-label={w.dossier.backdropClose}
+            onClick={toggleDossier}
+          />
+          <ContactDossierPanel
+            key={activeChat.id}
+            account={account}
+            chat={activeChat}
+            onInsertText={(inserted) =>
+              setComposerText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${inserted}` : inserted))
+            }
+            onOpenPix={() => setShowPixBar(true)}
+            onOpenMedia={(item, items) => setDossierMedia({ id: item.id, items })}
+            onClose={toggleDossier}
+            w={w}
+          />
+        </>
+      )}
+      {dossierMedia && account && (
+        <Viewer
+          items={dossierMedia.items}
+          messageId={dossierMedia.id}
+          fileUrlOf={(m) => whatsappFileUrl(org.id, account.id, m.id)}
+          thumbUrlOf={(m) => whatsappThumbUrl(org.id, account.id, m.id)}
+          onShow={(id) => setDossierMedia((cur) => (cur ? { ...cur, id } : null))}
+          onClose={() => setDossierMedia(null)}
+          w={w}
+        />
+      )}
       {dialog === "connect" && (
         <ConnectDialog
           onClose={(id) => {
@@ -1071,6 +1771,7 @@ export function WhatsAppPage({
       )}
       {dialog === "qr" && <ConnectDialog accountId={account.id} onClose={() => setDialog(null)} />}
       {dialog === "settings" && <NumberDialog account={account} onClose={() => setDialog(null)} />}
+      {dialog === "autoReply" && <AutoReplyDialog account={account} onClose={() => setDialog(null)} />}
       {dialog === "newChat" && (
         <NewChatDialog
           accountId={account.id}

@@ -1,8 +1,9 @@
-import { type Adapters, createElevenLabsVoiceOut, type VoiceOut } from "@dougbot/adapters";
+import { type Adapters, createElevenLabsVoiceOut, createMetaCloudGateway, type VoiceOut } from "@dougbot/adapters";
 import { type Config, connectorOAuthApps } from "@dougbot/config";
 import type { Database } from "@dougbot/db";
 import {
   type AiStatusDeps,
+  type ArtifactDeps,
   type ConnectorTriggerDeps,
   closedRefusal,
   composioConnectorsOf,
@@ -15,7 +16,7 @@ import {
   type RoutineHookConfig,
   type RoutineHookDeps,
   requireAgentDetails,
-  type WhatsAppDeps,
+  type WhatsAppHearDeps,
   withComposio,
 } from "@dougbot/engine";
 import type { ClientOverrides } from "@dougbot/modules";
@@ -60,14 +61,24 @@ export const routineHookDeps = (deps: AppDeps): RoutineHookDeps => ({
   pubsub: deps.adapters.pubsub,
 });
 
-/** What the WhatsApp numbers need: the gateway (null: off), the keys that seal each number's token, where it posts. */
-export const whatsappDeps = (deps: AppDeps): WhatsAppDeps => ({
+/** Meta's Cloud API through the server's own fetch, where it has one (tests); undefined: Meta's own address. */
+export const whatsappMeta = (http: typeof fetch | undefined) =>
+  http ? createMetaCloudGateway({ fetch: http }) : undefined;
+
+/**
+ * What the WhatsApp numbers need: the gateway (null: off), the keys that seal each number's token, where it posts, the
+ * speech engines that hear voice messages and the Drive its files come from.
+ */
+export const whatsappDeps = (deps: AppDeps): WhatsAppHearDeps & { artifacts?: ArtifactDeps } => ({
   db: deps.db,
   gateway: deps.adapters.whatsapp ?? null,
   keyWrappers: [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
   pubsub: deps.adapters.pubsub,
   hookBase: (deps.config.WHATSAPP_HOOK_URL ?? deps.config.PUBLIC_URL).replace(/\/+$/, ""),
   voiceOut: whatsappVoiceOut(deps.config.ELEVENLABS_API_KEY),
+  metaGateway: whatsappMeta(deps.extras?.http),
+  ...(deps.extras?.speech ? { speech: deps.extras.speech.chain } : {}),
+  ...(deps.extras?.artifacts ? { artifacts: deps.extras.artifacts } : {}),
 });
 
 let voiceOut: { key: string; out: VoiceOut } | null = null;

@@ -6,11 +6,13 @@ import {
   ConflictError,
   createWebhookEndpoint,
   ensureWebhookEndpoint,
+  ForbiddenError,
   ForbiddenSignatureError,
   forwardRelayEvent,
   HOOK_LIMIT_PER_IP,
   handleComposioWebhook,
   handleMetaCallback,
+  handleMetaWhatsAppWebhook,
   handlePhoneCallReport,
   handleTelegramWebhook,
   handleWebhook,
@@ -29,6 +31,7 @@ import {
   setWebhookSecret,
   TooManyError,
   ValidationError,
+  verifyMetaWhatsAppWebhook,
   WEBHOOK_PROVIDERS,
   type WebhookProvider,
   webhookSetup,
@@ -65,6 +68,9 @@ import { readWebhookBytes, readWebhookText } from "./webhook-body";
  * messages with their small previews. Read only for an address a number listens at.
  */
 const WHATSAPP_EVENT_MAX = 64 * 1024 * 1024;
+
+/** The largest event Meta posts: files never ride on it. */
+const META_EVENT_MAX = 4 * 1024 * 1024;
 
 /** The largest notice the approval portal may post: a number, a short text and a key. */
 const PORTAL_NOTICE_BODY_MAX = 16 * 1024;
@@ -281,6 +287,52 @@ export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
     } catch (error) {
       if (error instanceof NotFoundError) return c.json({ error: "not found" }, 404);
       if (error instanceof SyntaxError) return c.json({ error: "invalid body" }, 400);
+      throw error;
+    }
+  });
+  // A number of Meta's Cloud API (docs/adr/doug-0001-whatsapp-numbers.md): Meta asks first whether the address is the
+  // number's (its verify token), then posts events there, signed with the app secret where the number keeps one.
+  api.get("/webhooks/whatsapp-meta/:secret", async (c) => {
+    try {
+      const challenge = await verifyMetaWhatsAppWebhook(whatsappDeps(deps), c.req.param("secret"), {
+        mode: c.req.query("hub.mode"),
+        verifyToken: c.req.query("hub.verify_token"),
+        challenge: c.req.query("hub.challenge"),
+      });
+      return c.text(challenge, 200, { "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" });
+    } catch (error) {
+      if (error instanceof NotFoundError) return c.json({ error: "not found" }, 404);
+      if (error instanceof ForbiddenError) return c.json({ error: "forbidden" }, 403);
+      throw error;
+    }
+  });
+  api.post("/webhooks/whatsapp-meta/:secret", async (c) => {
+    const secret = c.req.param("secret");
+    // Nobody who doesn't hold a number's secret makes the server read a body.
+    if (!(await whatsappHookKnown(whatsappDeps(deps), secret, "meta"))) return c.json({ error: "not found" }, 404);
+    const raw = await readWebhookBytes(c.req.raw, META_EVENT_MAX);
+    if (raw === null) return c.json({ error: "too large" }, 413);
+    try {
+      const result = await handleMetaWhatsAppWebhook(
+        whatsappDeps(deps),
+        secret,
+        raw,
+        c.req.header("x-hub-signature-256"),
+      );
+      deps.wakeWorkers?.();
+      return c.json({ ok: true, events: result.events }, 200);
+    } catch (error) {
+      if (error instanceof NotFoundError) return c.json({ error: "not found" }, 404);
+      if (error instanceof ForbiddenError) {
+        deps.log?.warn("Meta WhatsApp webhook refused", { reason: "signature" });
+        return c.json({ error: "invalid signature" }, 403);
+      }
+      if (error instanceof SyntaxError || error instanceof ValidationError) {
+        return c.json({ error: "invalid body" }, 400);
+      }
+      deps.log?.error("Meta WhatsApp webhook failed", {
+        error: error instanceof Error ? error.message : String(error),
+      });
       throw error;
     }
   });

@@ -192,7 +192,7 @@ import {
 } from "@dougbot/engine";
 import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider, modelInfo } from "@dougbot/providers";
 import { type AppleTokenRevoker, appleTokenRevoker } from "./auth";
-import { hookConfig, whatsappVoiceOut } from "./routes/app/context";
+import { hookConfig, whatsappMeta, whatsappVoiceOut } from "./routes/app/context";
 import { WHATSAPP_NEW_CHATS_PER_NUMBER } from "./routes/app/whatsapp";
 import { version } from "./version";
 
@@ -262,6 +262,7 @@ export interface EngineOptions {
 export function buildEngine(o: EngineOptions) {
   const { db, config, adapters } = o;
   const keyWrappers = [adapters.keyWrapper, ...adapters.legacyKeyWrappers];
+  const metaGateway = whatsappMeta(o.http);
   // Phone calls (docs/adr/doug-0035-phone-calls.md): each owner's line to their calling service.
   const phone: PhoneDeps = {
     db,
@@ -659,28 +660,25 @@ export function buildEngine(o: EngineOptions) {
       createPhoneToolSource(phone),
       // The brand asked for in the Doug's conversation, no longer a screen of the onboarding (docs/adr/doug-0042).
       createBrandToolSource({ pubsub: adapters.pubsub }),
-      createWhatsAppToolSource(
-        adapters.whatsapp
-          ? {
-              db,
-              gateway: adapters.whatsapp,
-              keyWrappers,
-              pubsub: adapters.pubsub,
-              hookBase: (config.WHATSAPP_HOOK_URL ?? config.PUBLIC_URL).replace(/\/+$/, ""),
-              // Files both ways: opened from a conversation, sent from the Drive (docs/adr/doug-0034-whatsapp-files.md).
-              artifacts,
-              // The same count the app's own "new conversation" spends for this number (`whatsapp.new_chats_limit`).
-              mayStartChat: async (account) =>
-                (await adapters.rateLimiter.consume(`whatsapp-new:${account.id}`, WHATSAPP_NEW_CHATS_PER_NUMBER))
-                  .allowed,
-              // Only from the numbers the server allows (doug-0004 addendum 2026-11-24): none when unset.
-              newChatsFrom: (config.WHATSAPP_AGENT_NEW_CHATS_FROM ?? "")
-                .split(",")
-                .map((n) => n.trim())
-                .filter(Boolean),
-            }
-          : null,
-      ),
+      // With no gateway too: a number of Meta's own Cloud API needs none.
+      createWhatsAppToolSource({
+        db,
+        gateway: adapters.whatsapp ?? null,
+        metaGateway,
+        keyWrappers,
+        pubsub: adapters.pubsub,
+        hookBase: (config.WHATSAPP_HOOK_URL ?? config.PUBLIC_URL).replace(/\/+$/, ""),
+        // Files both ways: opened from a conversation, sent from the Drive (docs/adr/doug-0034-whatsapp-files.md).
+        artifacts,
+        // The same count the app's own "new conversation" spends for this number (`whatsapp.new_chats_limit`).
+        mayStartChat: async (account) =>
+          (await adapters.rateLimiter.consume(`whatsapp-new:${account.id}`, WHATSAPP_NEW_CHATS_PER_NUMBER)).allowed,
+        // Only from the numbers the server allows (doug-0004 addendum 2026-11-24): none when unset.
+        newChatsFrom: (config.WHATSAPP_AGENT_NEW_CHATS_FROM ?? "")
+          .split(",")
+          .map((n) => n.trim())
+          .filter(Boolean),
+      }),
       // Spreadsheets, presentations, canvases and documents agents edit with people (ADR 0196, 0200);
       // pictures from the web are downloaded through the public-address guard (ADR 0196 §8).
       createLiveFileToolSource({ artifacts, live, web: { resolveHost: o.resolveHost } }),
@@ -1084,33 +1082,33 @@ export function buildEngine(o: EngineOptions) {
       postPersonMessage({ db, pubsub: adapters.pubsub }, userId, orgId, channelId, { body, meta }),
     log: o.log,
   };
-  const whatsappAgent: WhatsAppAgentDeps | undefined = adapters.whatsapp
-    ? {
-        db,
-        gateway: adapters.whatsapp,
-        keyWrappers,
-        pubsub: adapters.pubsub,
-        hookBase: (config.WHATSAPP_HOOK_URL ?? config.PUBLIC_URL).replace(/\/+$/, ""),
-        models: gateway,
-        machines: machineHub,
-        // What the agent knows from its work comes into its WhatsApp answers (docs/adr/doug-0004-whatsapp-bridge.md).
-        context,
-        // Voice messages heard by the same engines as the app's (ADR 0100) before the agent reads them.
-        speech: speech.chain,
-        // And spoken, now and then, in the number's voice (ElevenLabs, the same key).
-        voiceOut: whatsappVoiceOut(config.ELEVENLABS_API_KEY),
-        // A GIF now and then, from the same search as the app's (docs/adr/doug-0008-whatsapp-gif.md).
-        gifs: adapters.gifs ?? null,
-        // Pictures, stickers, videos and documents they send, understood before the agent answers; a member's go to
-        // their conversation as Drive files, and the agent's files go back (docs/adr/doug-0034-whatsapp-files.md).
-        artifacts,
-        smallModel: (orgId) => smallModelFor({ db, gateway }, orgId, smallModels),
-        glance: artifacts.glance ?? null,
-        // A member's messages go to their conversation with the agent, as theirs (addendum 2026-11-15).
-        relay: (userId, orgId, channelId, input) =>
-          postPersonMessage({ db, pubsub: adapters.pubsub }, userId, orgId, channelId, input),
-      }
-    : undefined;
+  // With no gateway too: a number of Meta's own Cloud API needs none.
+  const whatsappAgent: WhatsAppAgentDeps = {
+    db,
+    gateway: adapters.whatsapp ?? null,
+    metaGateway,
+    keyWrappers,
+    pubsub: adapters.pubsub,
+    hookBase: (config.WHATSAPP_HOOK_URL ?? config.PUBLIC_URL).replace(/\/+$/, ""),
+    models: gateway,
+    machines: machineHub,
+    // What the agent knows from its work comes into its WhatsApp answers (docs/adr/doug-0004-whatsapp-bridge.md).
+    context,
+    // Voice messages heard by the same engines as the app's (ADR 0100) before the agent reads them.
+    speech: speech.chain,
+    // And spoken, now and then, in the number's voice (ElevenLabs, the same key).
+    voiceOut: whatsappVoiceOut(config.ELEVENLABS_API_KEY),
+    // A GIF now and then, from the same search as the app's (docs/adr/doug-0008-whatsapp-gif.md).
+    gifs: adapters.gifs ?? null,
+    // Pictures, stickers, videos and documents they send, understood before the agent answers; a member's go to
+    // their conversation as Drive files, and the agent's files go back (docs/adr/doug-0034-whatsapp-files.md).
+    artifacts,
+    smallModel: (orgId) => smallModelFor({ db, gateway }, orgId, smallModels),
+    glance: artifacts.glance ?? null,
+    // A member's messages go to their conversation with the agent, as theirs (addendum 2026-11-15).
+    relay: (userId, orgId, channelId, input) =>
+      postPersonMessage({ db, pubsub: adapters.pubsub }, userId, orgId, channelId, input),
+  };
   const jobDeps: JobDeps = {
     feedbackBlobs: adapters.platformBlobs,
     feedbackFetch: o.http,
@@ -1119,7 +1117,7 @@ export function buildEngine(o: EngineOptions) {
     voice,
     videoReviews,
     // The agent answering a WhatsApp number, with its own brain: its API model, or its plan on its computer.
-    ...(whatsappAgent ? { whatsapp: whatsappAgent } : {}),
+    whatsapp: whatsappAgent,
     // The clients of the installation's own approval portal are told a post waits on them (docs/adr/
     // doug-0031-embedded-approval-portal.md): e-mail, and a text from the workspace's number when it has one.
     ...(adapters.approvalPortalEmbedded
@@ -1288,7 +1286,7 @@ export function buildEngine(o: EngineOptions) {
     fixedIp,
     phone,
     videoReviews,
-    /** The number's agent thinking (drafts of a number's instructions); undefined without a gateway. */
+    /** The number's agent thinking: drafts of a number's instructions, suggestions, dossiers. */
     whatsappAgent,
   };
 }

@@ -102,11 +102,18 @@ export function ToolsPage() {
   const tasksNew = useTasksUnread(org.id).unread;
   const firstNumber = whatsappOn ? (whatsapp?.accounts[0]?.id ?? null) : null;
   const chats = useWhatsAppChats(org.id, firstNumber).data?.pages.flatMap((p) => p.chats) ?? [];
+  const whatsappCounts = (whatsapp?.accounts ?? []).reduce(
+    (sum, a) => sum + (a.unreadCount ?? 0) + (a.needsPersonCount ?? 0),
+    0,
+  );
+  const hasWhatsAppCounts = (whatsapp?.accounts ?? []).some(
+    (a) => a.unreadCount !== undefined || a.needsPersonCount !== undefined,
+  );
   const counts: Partial<Record<ToolsGridId, number>> = {
     notifications: unread,
     proposals,
     issues: missions + tasksNew,
-    whatsapp: chats.filter((c) => c.unread > 0).length,
+    whatsapp: hasWhatsAppCounts ? whatsappCounts : chats.filter((c) => c.unread > 0).length,
   };
   const tasks = useTaskManager(org.id, { pollMs: LIVE_MS });
   const working = tasks.data?.tasks.length ?? 0;
