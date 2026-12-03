@@ -688,7 +688,7 @@ describe("a card opened", () => {
         // As another board writes a link: its own title after the address.
         `OBRA: [${drive}](${drive} "smartCard-inline")`,
         "",
-        "ROTEIRO — **BUILT TO ENDURE**",
+        "ROTEIRO — **ALTO PADRÃO**",
         "Reels · 60s",
         "__________________________",
         "Veja https://exemplo.test/roteiro e o [documento](https://exemplo.test/doc).",
@@ -704,7 +704,7 @@ describe("a card opened", () => {
     for (const a of text.querySelectorAll("a")) expect(a.getAttribute("rel")).toBe("noopener noreferrer");
     // The other board's link title is never shown, nor its marks.
     expect(text.textContent).not.toContain("smartCard");
-    expect(text.querySelector("strong")?.textContent).toBe("BUILT TO ENDURE");
+    expect(text.querySelector("strong")?.textContent).toBe("ALTO PADRÃO");
     expect(text.querySelector("hr")).toBeTruthy();
     expect(text.querySelectorAll("li")).toHaveLength(14);
     expect(within(text).getByRole("link", { name: "documento" })).toBeTruthy();
@@ -758,7 +758,7 @@ describe("a card opened", () => {
       made.files = [{ id: "11111111-1111-4111-8111-111111111111", name: "capa.png" }];
       made.comments.push({
         id: "m2",
-        by: "Ronny",
+        by: "Diego",
         text: "EDITADO: https://drive.google.com/file/d/1ZyXwVuTsRqPoNm/view?usp=drive_link",
         at: Date.now() - 60 * 24 * 3_600_000,
       });
@@ -771,7 +771,7 @@ describe("a card opened", () => {
 
     const side = within(dialog).getByRole("region", { name: "Comentários" });
     const old = [...side.querySelectorAll<HTMLElement>(".portal-comment")].at(-1) as HTMLElement;
-    expect(old.querySelector("b")?.textContent).toBe("Ronny");
+    expect(old.querySelector("b")?.textContent).toBe("Diego");
     // Older than a week: its date, not how long ago.
     expect(old.querySelector("time")?.textContent).toMatch(/^\d{1,2} \S+/);
     const pill = within(old).getByRole("link");

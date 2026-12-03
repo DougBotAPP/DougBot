@@ -36,7 +36,7 @@ async function open(messages: (routineId: string) => Message[]) {
   const state = seedState();
   const api = createFakeApi(state);
   const routine = await api.routines.create(ORG_ID, {
-    name: "Documentos da Espanha",
+    name: "Documentos do mês",
     agentId: ADA_ID,
     prompt: "Cobre os documentos.",
     target: { type: "channel", channelId: ENG_ID },
@@ -59,12 +59,12 @@ describe("a routine's report in parts", () => {
     await open((id) => [
       agentMessage(
         "m1",
-        { routine: { id, name: "Documentos da Espanha", runId: "rr1" }, routineReport: REPORT },
+        { routine: { id, name: "Documentos do mês", runId: "rr1" }, routineReport: REPORT },
         "Relatório completo de hoje.",
       ),
     ]);
     expect(card()).toBeTruthy();
-    expect(card().querySelector(".rrc__title b")?.textContent).toBe("Documentos da Espanha");
+    expect(card().querySelector(".rrc__title b")?.textContent).toBe("Documentos do mês");
     expect(card().querySelector(".rrc__mark")).toBeTruthy();
     // Why it came: who set it up (me here), and when it runs.
     expect(card().querySelector(".rrc__why")?.textContent).toMatch(/^Você criou em /);
@@ -91,7 +91,7 @@ describe("a routine's report in parts", () => {
       agentMessage(
         "m2",
         {
-          routine: { id, name: "Documentos da Espanha", runId: "rr2" },
+          routine: { id, name: "Documentos do mês", runId: "rr2" },
           routineReport: { checked: [], missing: [], next: [], nothingNew: true, headline: "Nada novo desde ontem." },
         },
         "Conferi tudo de novo.",
@@ -110,8 +110,8 @@ describe("a routine's report in parts", () => {
           notice: {
             kind: "routine_handoff",
             text: "Faltam documentos.",
-            from: "Routine «Documentos da Espanha»",
-            refs: { routineId: id, routineName: "Documentos da Espanha", routineRunId: "rr3" },
+            from: "Routine «Documentos do mês»",
+            refs: { routineId: id, routineName: "Documentos do mês", routineRunId: "rr3" },
           },
           routineReport: REPORT,
         },
@@ -124,7 +124,7 @@ describe("a routine's report in parts", () => {
 
   test("an older report without parts keeps its tag and its words", async () => {
     await open((id) => [
-      agentMessage("m4", { routine: { id, name: "Documentos da Espanha", runId: "rr4" } }, "Relatório antigo."),
+      agentMessage("m4", { routine: { id, name: "Documentos do mês", runId: "rr4" } }, "Relatório antigo."),
     ]);
     expect(card()).toBeNull();
     expect(screen().getByText("Relatório antigo.")).toBeTruthy();

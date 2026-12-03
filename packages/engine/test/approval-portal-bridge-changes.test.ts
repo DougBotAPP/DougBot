@@ -52,19 +52,19 @@ test("a bridge error response carrying a created item preserves item and link on
       JSON.stringify({
         erro: "make_play falhou",
         item: "up-cab2115c",
-        link: "https://mydoug.io/portal/i/lexeer/up-cab2115c",
+        link: "https://portal.example/portal/i/aurora/up-cab2115c",
       }),
       { status: 500 },
     )) as unknown as typeof fetch;
   const portal = createBridgeApprovalPortal({ url: "https://bridge.test", token: "t", fetch: fake });
   let caught: unknown;
   try {
-    await portal.send({ client: "lexeer", type: "reel", files: ["f1"] });
+    await portal.send({ client: "aurora", type: "reel", files: ["f1"] });
   } catch (error) {
     caught = error;
   }
   expect(caught).toBeInstanceOf(ApprovalPortalError);
   expect((caught as ApprovalPortalError).status).toBe(500);
   expect((caught as ApprovalPortalError).item).toBe("up-cab2115c");
-  expect((caught as ApprovalPortalError).link).toBe("https://mydoug.io/portal/i/lexeer/up-cab2115c");
+  expect((caught as ApprovalPortalError).link).toBe("https://portal.example/portal/i/aurora/up-cab2115c");
 });

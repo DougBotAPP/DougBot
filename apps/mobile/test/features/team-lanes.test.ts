@@ -181,7 +181,7 @@ describe("team lanes", () => {
           priority: "normal",
           dueDate: TODAY,
           assignee: null,
-          project: { name: "Fontes", color: "rose" },
+          project: { name: "Ipê", color: "rose" },
           blocked: true,
         },
       ],

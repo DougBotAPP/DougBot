@@ -84,8 +84,8 @@ const WIDGETS: Widget[] = [
     {
       kind: "list",
       rows: [
-        { text: "Pauta Five Rings", meta: "hoje", tone: "warn" },
-        { text: "Fatura Connor", meta: "hoje", tone: "warn" },
+        { text: "Pauta Vento Sul", meta: "hoje", tone: "warn" },
+        { text: "Fatura Ipê", meta: "hoje", tone: "warn" },
         { text: "Roteiro Café Aurora", meta: "sex" },
       ],
     },
@@ -176,7 +176,7 @@ const SHAPES: Widget[] = [
       kind: "text",
       items: [
         "O cliente Café Aurora aprovou os três vídeos da semana.",
-        "A fatura da Connor venceu ontem e ainda não foi paga.",
+        "A fatura da Ipê venceu ontem e ainda não foi paga.",
         "Dois roteiros esperam a sua revisão.",
         "O post de sexta saiu no horário.",
       ],
@@ -228,7 +228,7 @@ const SHAPES: Widget[] = [
       kind: "list",
       rows: [
         { text: "Carrossel Café Aurora", meta: "seg" },
-        { text: "Reels Five Rings", meta: "qua" },
+        { text: "Reels Vento Sul", meta: "qua" },
       ],
     },
     1,

@@ -10,7 +10,7 @@ afterEach(async () => {
 });
 
 const item = (over: Partial<PortalItem> = {}): PortalItem => ({
-  client: "fontes",
+  client: "aurora",
   id: "up-1",
   title: "Carrossel do dólar",
   type: "carousel",
@@ -37,9 +37,9 @@ describe("a card never leaves the schedule (docs/adr/doug-0065-cards-stay.md)", 
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal({ items: [item()] });
-    const week = await portal.createList("fontes", "SEMANA 23/11 ate 27/11");
-    await portal.createCard("fontes", { title: "Outro post", list: week.id, order: 1 });
-    const card = await portal.createCard("fontes", {
+    const week = await portal.createList("aurora", "SEMANA 23/11 ate 27/11");
+    await portal.createCard("aurora", { title: "Outro post", list: week.id, order: 1 });
+    const card = await portal.createCard("aurora", {
       title: "Carrossel do dólar",
       type: "carousel",
       list: week.id,
@@ -57,7 +57,7 @@ describe("a card never leaves the schedule (docs/adr/doug-0065-cards-stay.md)", 
     await portal.deleteCard(card.id);
     await syncPortalTasks(deps, portal, f.org.id);
 
-    const back = (await portal.cards("fontes")).find((c) => c.title === "Carrossel do dólar");
+    const back = (await portal.cards("aurora")).find((c) => c.title === "Carrossel do dólar");
     expect(back).toMatchObject({
       list: week.id,
       order: 7,
@@ -71,41 +71,41 @@ describe("a card never leaves the schedule (docs/adr/doug-0065-cards-stay.md)", 
     expect((await portalTaskOf(f.db, f.org.id, back?.id ?? ""))?.id).toBe(task?.id ?? "");
     // Once: the next pass finds it where it is.
     await syncPortalTasks(deps, portal, f.org.id);
-    expect((await portal.cards("fontes")).filter((c) => c.title === "Carrossel do dólar")).toHaveLength(1);
+    expect((await portal.cards("aurora")).filter((c) => c.title === "Carrossel do dólar")).toHaveLength(1);
   });
 
   test("a card a person deleted stays deleted", async () => {
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal();
-    await portal.createCard("fontes", { title: "Fica" });
-    const card = await portal.createCard("fontes", { title: "Apagado" });
+    await portal.createCard("aurora", { title: "Fica" });
+    const card = await portal.createCard("aurora", { title: "Apagado" });
     await syncPortalTasks(deps, portal, f.org.id);
     await portal.deleteCard(card.id);
     await cancelPortalTask(deps, { type: "person", userId: f.owner.id }, f.org.id, card.id);
     await syncPortalTasks(deps, portal, f.org.id);
-    expect((await portal.cards("fontes")).map((c) => c.title)).toEqual(["Fica"]);
+    expect((await portal.cards("aurora")).map((c) => c.title)).toEqual(["Fica"]);
   });
 
   test("gone as it was sent, the card the pass gave its post takes the old task and the week", async () => {
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal({ items: [item()] });
-    const week = await portal.createList("fontes", "Semana 23 a 27/11");
-    await portal.createCard("fontes", { title: "Outro post", list: week.id });
-    const card = await portal.createCard("fontes", { title: "Carrossel do dólar", type: "carousel", list: week.id });
+    const week = await portal.createList("aurora", "Semana 23 a 27/11");
+    await portal.createCard("aurora", { title: "Outro post", list: week.id });
+    const card = await portal.createCard("aurora", { title: "Carrossel do dólar", type: "carousel", list: week.id });
     await syncPortalTasks(deps, portal, f.org.id);
     const task = await portalTaskOf(f.db, f.org.id, card.id);
     // Sent and dropped before any pass saw its post; an older build then gave the post a card of its own, in no list.
     await portal.deleteCard(card.id);
-    const adopted = await portal.createCard("fontes", { title: "Carrossel do dólar", type: "carousel", item: "up-1" });
+    const adopted = await portal.createCard("aurora", { title: "Carrossel do dólar", type: "carousel", item: "up-1" });
     await syncPortalTasks(deps, portal, f.org.id, { cardId: adopted.id });
     const twin = await portalTaskOf(f.db, f.org.id, adopted.id);
     expect(twin?.id).not.toBe(task?.id);
 
     await syncPortalTasks(deps, portal, f.org.id);
 
-    const cards = (await portal.cards("fontes")).filter((c) => c.title === "Carrossel do dólar");
+    const cards = (await portal.cards("aurora")).filter((c) => c.title === "Carrossel do dólar");
     expect(cards).toHaveLength(1);
     expect(cards[0]).toMatchObject({ id: adopted.id, list: week.id, item: "up-1", task: task?.id });
     expect((await portalTaskOf(f.db, f.org.id, adopted.id))?.id).toBe(task?.id ?? "");
@@ -118,14 +118,14 @@ describe("a card never leaves the schedule (docs/adr/doug-0065-cards-stay.md)", 
     const deps = { db: f.db, pubsub: f.pubsub };
     const old = new Date(Date.now() - 60 * 60_000).toISOString();
     const portal = createFakeApprovalPortal({ items: [item({ createdAt: old })] });
-    const week = await portal.createList("fontes", "Semana 23 a 27/11");
-    await portal.createCard("fontes", { title: "Outro post", list: week.id });
-    const card = await portal.createCard("fontes", { title: "Carrossel do dólar", list: week.id });
+    const week = await portal.createList("aurora", "Semana 23 a 27/11");
+    await portal.createCard("aurora", { title: "Outro post", list: week.id });
+    const card = await portal.createCard("aurora", { title: "Carrossel do dólar", list: week.id });
     await syncPortalTasks(deps, portal, f.org.id);
     await portal.deleteCard(card.id);
     await syncPortalTasks(deps, portal, f.org.id);
     await syncPortalTasks(deps, portal, f.org.id);
-    const cards = (await portal.cards("fontes")).filter((c) => c.title === "Carrossel do dólar");
+    const cards = (await portal.cards("aurora")).filter((c) => c.title === "Carrossel do dólar");
     expect(cards).toHaveLength(1);
     expect(cards[0]).toMatchObject({ list: week.id, item: "up-1" });
   });
@@ -134,11 +134,11 @@ describe("a card never leaves the schedule (docs/adr/doug-0065-cards-stay.md)", 
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal();
-    const card = await portal.createCard("fontes", { title: "Único" });
+    const card = await portal.createCard("aurora", { title: "Único" });
     await syncPortalTasks(deps, portal, f.org.id);
     await portal.deleteCard(card.id);
     await syncPortalTasks(deps, portal, f.org.id);
-    expect(await portal.cards("fontes")).toEqual([]);
+    expect(await portal.cards("aurora")).toEqual([]);
   });
 });
 

@@ -58,7 +58,7 @@ interface LiveVoiceApi {
     title: string,
     options?: { topic?: string | null; invite?: string[] },
   ): void;
-  /** A call with one agent from its conversation (as the Nordus call): the agent works behind its voice. */
+  /** A call with one agent from its conversation: the agent works behind its voice. */
   callAgent(agentId: string, channelId: string): void;
   agentCall: AgentCall | null;
   listen(message: Message): void;
@@ -737,7 +737,7 @@ export function CallButton({
     );
   }
   const start = () => {
-    // An agent's DM calls that agent, as the Nordus call did; without the workspace's key, where it goes.
+    // An agent's DM calls that agent directly; without the workspace's key, where it goes.
     if (dmAgent && !live.available) setNeedsKey(true);
     else if (dmAgent) live.callAgent(dmAgent.id, channelId);
     else if (agents.length) setPicking(true);
@@ -1129,7 +1129,7 @@ function StartCallDialog({
 // ── A call with one agent ─────────────────────────────────────────────────────
 
 /**
- * The call bar of a call with one agent (as the Nordus call bar): small, at the top, so the conversation stays in sight
+ * The call bar of a call with one agent: small, at the top, so the conversation stays in sight
  * and shows the agent's work while the person talks. The agent's face lights with its voice; the latest words show
  * under its name. The person drags it anywhere in the window by any part but its buttons; the place is remembered.
  */

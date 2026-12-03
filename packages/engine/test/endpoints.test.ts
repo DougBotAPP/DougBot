@@ -21,6 +21,7 @@ import {
   updateAgent,
   updateEndpointModels,
 } from "../src";
+import { newestOrgKey } from "../src/router";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -403,6 +404,10 @@ describe("an endpoint whose test failed", () => {
     const agent = { orgId: f.org.id, credentialId: null };
     const before = await autoLine(f.db, agent);
     const gw = await addEndpoint(f);
+    // Saved before its test ends: nothing is known of it yet.
+    expect(await autoLine(f.db, agent)).toEqual(before);
+    // One added before that and never tested keeps its place.
+    expect(await newestOrgKey(f.db, f.org.id, Date.now() + 3 * 60_000)).toMatchObject({ id: gw.id });
     await checkEndpoint(f.db, gateway(false), f.owner.id, f.org.id, gw.id);
     expect(await autoLine(f.db, agent)).toEqual(before);
     // A person may still pin it on an agent: its own key is its line.

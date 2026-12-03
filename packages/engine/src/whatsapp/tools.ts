@@ -374,7 +374,7 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
         conversation: { type: "string", description: "The conversation's id." },
         phone: {
           type: "string",
-          description: "Instead of a conversation: the phone number with its country code, e.g. +34910775775.",
+          description: "Instead of a conversation: the phone number with its country code, e.g. +5511999990001.",
         },
         number: {
           type: "string",

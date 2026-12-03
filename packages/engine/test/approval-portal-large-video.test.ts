@@ -121,7 +121,7 @@ function startBridgeServer(seedItems: Record<string, unknown>[] = []) {
             versao: 1,
             midias: Array.isArray(body.arquivos) ? body.arquivos.length : 1,
             video: true,
-            link: `https://mydoug.io/portal/i/${String(body.tenant)}/up-12345678`,
+            link: `https://portal.example/portal/i/${String(body.tenant)}/up-12345678`,
           });
         }
         return Response.json(
@@ -133,7 +133,7 @@ function startBridgeServer(seedItems: Record<string, unknown>[] = []) {
               item: "up-12345678",
               titulo: body.titulo ?? "Reel",
               pendencias: [],
-              link: `https://mydoug.io/portal/i/${String(body.tenant)}/up-12345678`,
+              link: `https://portal.example/portal/i/${String(body.tenant)}/up-12345678`,
             },
           },
           { status: 202 },
@@ -153,11 +153,11 @@ function startBridgeServer(seedItems: Record<string, unknown>[] = []) {
             trabalho: {
               id: "job-v2",
               estado: "pronto",
-              tenant: "lexeer",
+              tenant: "aurora",
               item: "up-99999999",
               titulo: "Reel",
               pendencias: [],
-              link: "https://mydoug.io/portal/i/lexeer/up-99999999",
+              link: "https://portal.example/portal/i/aurora/up-99999999",
             },
           },
           { status: 202 },
@@ -220,14 +220,14 @@ describe("large video uploads to approval portal", () => {
     const bridge = startBridgeServer([
       {
         id: "up-99999999",
-        tenant: "lexeer",
+        tenant: "aurora",
         titulo: "Tour virtual",
         tipo: "reel",
         status: "ajuste_pedido",
         versao: 1,
         midias: 1,
         video: true,
-        link: "https://mydoug.io/portal/i/lexeer/up-99999999",
+        link: "https://portal.example/portal/i/aurora/up-99999999",
       },
     ]);
     try {
@@ -236,12 +236,12 @@ describe("large video uploads to approval portal", () => {
 
       // 1) Agent sendForApproval (video + cover)
       const job = await sendForApproval(portal, agentPortalReader(artifactDeps, agentActor, f.org.id), {
-        client: "lexeer",
+        client: "aurora",
         type: "reel",
         artifactIds: [video.id],
         coverArtifactId: cover.id,
-        title: "Tour virtual · 2501 Cole Road",
-        editor: "ronny",
+        title: "Tour virtual · Casa Ipê",
+        editor: "diego",
       });
       expect(job.state).toBe("done");
       expect(bridge.uploaded).toHaveLength(2);
@@ -257,7 +257,7 @@ describe("large video uploads to approval portal", () => {
 
       // 2) Person sendForApproval (UI upload path)
       const job2 = await sendForApproval(portal, personPortalReader(artifactDeps, f.owner.id, f.org.id), {
-        client: "lexeer",
+        client: "aurora",
         type: "reel",
         artifactIds: [video.id],
         title: "Tour virtual (UI)",
@@ -271,7 +271,7 @@ describe("large video uploads to approval portal", () => {
 
       // 3) Agent sendNewVersion
       const job3 = await sendNewVersion(portal, agentPortalReader(artifactDeps, agentActor, f.org.id), {
-        client: "lexeer",
+        client: "aurora",
         item: "up-99999999",
         artifactIds: [video.id],
         note: "Ajuste feito",
@@ -289,7 +289,7 @@ describe("large video uploads to approval portal", () => {
 
   test("sendForApproval and sendNewVersion reject oversized files and check access on all files before opening any stream", async () => {
     const post: PortalItem = {
-      client: "lexeer",
+      client: "aurora",
       id: "up-2",
       title: "Reel",
       type: "reel",
@@ -307,7 +307,7 @@ describe("large video uploads to approval portal", () => {
       released: false,
       lastNote: null,
       postUrl: null,
-      link: "https://mydoug.io/portal/i/lexeer/up-2",
+      link: "https://portal.example/portal/i/aurora/up-2",
     };
     const portal = createFakeApprovalPortal({ items: [post] });
     let opened = 0;
@@ -339,18 +339,18 @@ describe("large video uploads to approval portal", () => {
     };
 
     await expect(
-      sendForApproval(portal, reader, { client: "lexeer", type: "reel", artifactIds: ["huge"] }),
+      sendForApproval(portal, reader, { client: "aurora", type: "reel", artifactIds: ["huge"] }),
     ).rejects.toThrow("too large to send");
     expect(opened).toBe(0);
     expect(portal.uploads.size).toBe(0);
 
     await expect(
-      sendNewVersion(portal, reader, { client: "lexeer", item: "up-2", artifactIds: ["huge"] }),
+      sendNewVersion(portal, reader, { client: "aurora", item: "up-2", artifactIds: ["huge"] }),
     ).rejects.toThrow("too large to send");
     expect(opened).toBe(0);
 
     await expect(
-      sendForApproval(portal, reader, { client: "lexeer", type: "carousel", artifactIds: ["ok", "forbidden"] }),
+      sendForApproval(portal, reader, { client: "aurora", type: "carousel", artifactIds: ["ok", "forbidden"] }),
     ).rejects.toThrow("no access to forbidden");
     expect(opened).toBe(0);
     expect(portal.uploads.size).toBe(0);
@@ -402,7 +402,7 @@ describe("large video uploads to approval portal", () => {
     });
     const agentActor = { type: "agent" as const, agentId: f.agent.id, channelId: f.general.id };
     const job = await sendForApproval(portal, agentPortalReader(artifactDeps, agentActor, f.org.id), {
-      client: "lexeer",
+      client: "aurora",
       type: "reel",
       artifactIds: [video.id],
       title: "Embedded large reel",
@@ -428,17 +428,17 @@ describe("large video uploads to approval portal", () => {
       { fetch: slowBodyS3Fetch(f.s3.fetch, 140), timeoutMs: 60 },
     );
     const artifactDeps = { ...f.artifactDeps, blobs: singleStoreResolver(s3) };
-    const editor = await addMember(f.db, f.org.id, "member", "ronny");
+    const editor = await addMember(f.db, f.org.id, "member", "diego");
     await f.db
       .update(schema.organizationMembers)
-      .set({ handle: "ronny" })
+      .set({ handle: "diego" })
       .where(eq(schema.organizationMembers.userId, editor.id));
     const task = await createIssue({ db: f.db, pubsub: f.pubsub }, { type: "person", userId: f.owner.id }, f.org.id, {
-      title: "Tour 2501",
+      title: "Tour Casa Ipê",
     });
     await f.db
       .update(schema.issues)
-      .set({ source: { type: "portal", client: "lexeer", cardId: "card-2501", synced: { card: { stage: "doing" } } } })
+      .set({ source: { type: "portal", client: "aurora", cardId: "card-ipe", synced: { card: { stage: "doing" } } } })
       .where(eq(schema.issues.id, task.id));
 
     const at = await openTaskConversation(f.db, { type: "person", userId: editor.id }, f.org.id, task.id);
@@ -460,14 +460,14 @@ describe("large video uploads to approval portal", () => {
         ...portal,
         cards: async () => [
           {
-            id: "card-2501",
-            client: "lexeer",
-            title: "Tour 2501",
+            id: "card-ipe",
+            client: "aurora",
+            title: "Tour Casa Ipê",
             type: "reel",
             state: "doing",
             caption: "English caption",
             date: null,
-            editor: "ronny",
+            editor: "diego",
             owner: null,
             note: "",
             files: [],
@@ -574,7 +574,7 @@ describe("large video uploads to approval portal", () => {
             },
           }),
       }),
-      { client: "lexeer", type: "reel", artifactIds: ["v1"] },
+      { client: "aurora", type: "reel", artifactIds: ["v1"] },
     );
     expect(job.state).toBe("done");
     expect(base.uploads.size).toBe(1);

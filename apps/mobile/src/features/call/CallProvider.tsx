@@ -334,7 +334,7 @@ function CallBar({ call, onHangUp }: { call: ActiveCall; onHangUp: () => void })
   );
 }
 
-/** "Gabriel is calling you": rings for a while, with Join and Not now. */
+/** "Ana is calling you": rings for a while, with Join and Not now. */
 function RingCard({ ring, onJoin, onClose }: { ring: Ring; onJoin: () => void; onClose: () => void }) {
   const { t } = useTranslation();
   const { colors: c, shadows } = useTheme();

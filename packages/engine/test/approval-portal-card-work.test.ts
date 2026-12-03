@@ -35,10 +35,9 @@ Direção visual: Borda da piscina no fim da tarde, com uma criança lendo tranq
 
 Legenda
 Luxury moved from how a home looks to how it feels.
-#LuxuryHomes #ModernArchitecture #BuiltToEndure`;
+#LuxuryHomes #ModernArchitecture #AltoPadrao`;
 
-const SUMMARY =
-  'Carrossel "Luxo é sensação" (obra 121_1921 Kimbrace Pl). Copy e direção visual dos 6 slides + legenda.';
+const SUMMARY = 'Carrossel "Luxo é sensação" (Casa Ipê). Copy e direção visual dos 6 slides + legenda.';
 
 let f: Fixture | undefined;
 afterEach(async () => {
@@ -99,11 +98,11 @@ const refOf = (refusal: string, start: string) =>
   new RegExp(`ref (\\w+): \\d+ characters, "${start}`).exec(refusal)?.[1] ?? "";
 
 // Another post's work, talked about in the same channel a moment later: what makes "the latest long message" wrong.
-const OTHER = `O carrossel da Glenwood (V9) foi para o portal de aprovação junto com a legenda.
+const OTHER = `O carrossel da Aurora (V9) foi para o portal de aprovação junto com a legenda.
 Slide 1: Sold before it was finished.
 Slide 2: Every line was drawn before the first wall went up.
 Slide 3: The family moved in on the day the keys were promised.
-Legenda: Built to Endure. #Glenwood #CustomHomes #WinterPark #OrlandoHomes #BuiltToEndure #Luxury`;
+Legenda: Feito para durar. #Aurora #CustomHomes #Arquitetura #Design #AltoPadrao #Luxury`;
 
 describe("a card made from a conversation carries its work", () => {
   test("the real case: asked in the copy's thread, a summary is refused and the copy goes on word for word", async () => {
@@ -113,7 +112,7 @@ describe("a card made from a conversation carries its work", () => {
     await post("SEMANA 23/11 ate 27/11", 58, root);
     const { portal, tool } = await cardTool();
     const ctx = ctxOf(ask, root);
-    const card = { action: "create", client: "lexeer", title: "Carrossel Luxo é sensação", list: "SEMANA 23/11" };
+    const card = { action: "create", client: "aurora", title: "Carrossel Luxo é sensação", list: "SEMANA 23/11" };
 
     // What the agent did: a line about the copy. Refused, nothing made, and the copy offered by its ref.
     const refused = await tool.execute({ ...card, description: SUMMARY }, ctx);
@@ -128,7 +127,7 @@ describe("a card made from a conversation carries its work", () => {
     expect(made.content).toContain("word for word");
     const description = await descriptionOf(portal, made.content);
     expect(description?.startsWith(SUMMARY)).toBe(true);
-    for (const line of ["Luxury is a feeling.", "wine cellar", "child reads beside the water", "#BuiltToEndure"]) {
+    for (const line of ["Luxury is a feeling.", "wine cellar", "child reads beside the water", "#AltoPadrao"]) {
       expect(description).toContain(line);
     }
   });
@@ -142,7 +141,7 @@ describe("a card made from a conversation carries its work", () => {
       .replace(/Copy: /g, "Texto: ")
       .replace("Parei a montagem", "Montagem");
     const made = await tool.execute(
-      { action: "create", client: "lexeer", title: "Carrossel", description: rewritten },
+      { action: "create", client: "aurora", title: "Carrossel", description: rewritten },
       ctxOf(ask, root),
     );
     expect(made.isError).toBeFalsy();
@@ -161,21 +160,19 @@ describe("a card made from a conversation carries its work", () => {
     const { portal, tool } = await cardTool();
     const ctx = ctxOf(ask, ask);
     // The agent's retry after a wrong field: a card with no description at all.
-    const refused = await tool.execute({ action: "create", client: "lexeer", title: "Carrossel Luxo" }, ctx);
+    const refused = await tool.execute({ action: "create", client: "aurora", title: "Carrossel Luxo" }, ctx);
     expect(refused.isError).toBe(true);
     expect(refused.content).not.toContain("A copy está aprovada");
     // Both pieces are offered, latest first; the agent names the copy, and only it goes on the card.
-    expect(refused.content.indexOf("O carrossel da Glenwood")).toBeLessThan(
-      refused.content.indexOf("Parei a montagem"),
-    );
+    expect(refused.content.indexOf("O carrossel da Aurora")).toBeLessThan(refused.content.indexOf("Parei a montagem"));
     const made = await tool.execute(
-      { action: "create", client: "lexeer", title: "Carrossel Luxo", description_from: workRef(copy) },
+      { action: "create", client: "aurora", title: "Carrossel Luxo", description_from: workRef(copy) },
       ctx,
     );
     expect(made.isError).toBeFalsy();
     const description = await descriptionOf(portal, made.content);
     expect(description).toContain("Luxury is a feeling.");
-    expect(description).not.toContain("Glenwood");
+    expect(description).not.toContain("Aurora");
   });
 
   test("at the top level, a card that speaks of no copy, script or text asks for nothing; `none` passes; old or short messages aren't work", async () => {
@@ -183,10 +180,10 @@ describe("a card made from a conversation carries its work", () => {
     await post(COPY, 300);
     const ask = await post("cria um cartão pro reel novo da semana que vem", 10);
     const { tool } = await cardTool();
-    const reel = await tool.execute({ action: "create", client: "lexeer", title: "Reel novo" }, ctxOf(ask, ask));
+    const reel = await tool.execute({ action: "create", client: "aurora", title: "Reel novo" }, ctxOf(ask, ask));
     expect(reel.isError).toBeFalsy();
     const other = await tool.execute(
-      { action: "create", client: "lexeer", title: "Copy do reel", description: "A definir", description_from: "none" },
+      { action: "create", client: "aurora", title: "Copy do reel", description: "A definir", description_from: "none" },
       ctxOf(ask, ask),
     );
     expect(other.isError).toBeFalsy();
@@ -197,7 +194,7 @@ describe("a card made from a conversation carries its work", () => {
     await post("ok", 20);
     const quiet = await post("cria um cartão com a copy do reel", 10);
     const again = await cardTool();
-    const plain = await again.tool.execute({ action: "create", client: "lexeer", title: "Reel" }, ctxOf(quiet, quiet));
+    const plain = await again.tool.execute({ action: "create", client: "aurora", title: "Reel" }, ctxOf(quiet, quiet));
     expect(plain.isError).toBeFalsy();
   });
 
@@ -207,7 +204,7 @@ describe("a card made from a conversation carries its work", () => {
     const ask = await post("sobe no cartão", 30, root);
     const { portal, tool } = await cardTool();
     const wrong = await tool.execute(
-      { action: "create", client: "lexeer", title: "Carrossel", description_from: "abc" },
+      { action: "create", client: "aurora", title: "Carrossel", description_from: "abc" },
       ctxOf(ask, root),
     );
     expect(wrong.isError).toBe(true);
@@ -223,7 +220,7 @@ describe("a card made from a conversation carries its work", () => {
     const pasted = await tool.execute(
       {
         action: "create",
-        client: "lexeer",
+        client: "aurora",
         title: "Carrossel",
         description_from: `ref ${workRef(root).toUpperCase()}`,
       },
@@ -234,7 +231,7 @@ describe("a card made from a conversation carries its work", () => {
     const none = await tool.execute(
       {
         action: "create",
-        client: "lexeer",
+        client: "aurora",
         title: "Outro post",
         description: "Ideia: bastidores.",
         description_from: '"None"',
@@ -249,7 +246,7 @@ describe("a card made from a conversation carries its work", () => {
     f = await setup();
     const root = await post(COPY, 120, null, true);
     const { portal, tool } = await cardTool();
-    const card = await portal.createCard("lexeer", { title: "Carrossel" });
+    const card = await portal.createCard("aurora", { title: "Carrossel" });
     const ask = await post("coloca a copy no cartão", 30, root);
     const ctx = ctxOf(ask, root);
     expect((await tool.execute({ action: "update", card: card.id, state: "doing" }, ctx)).isError).toBeFalsy();
@@ -284,7 +281,7 @@ describe("what the portal's tools did, as counts for the line under the step (`s
     const ask = await post("cria um cartão pro reel novo da semana que vem", 10);
     const { portal, tool } = await cardTool();
     const ctx = ctxOf(ask, ask);
-    const made = await tool.execute({ action: "create", client: "lexeer", title: "Reel novo" }, ctx);
+    const made = await tool.execute({ action: "create", client: "aurora", title: "Reel novo" }, ctx);
     expect(made.data?.outcome).toEqual({ code: "cards_created", count: 1 });
     const id = (await portal.cards())[0]?.id ?? "";
     const moved = await tool.execute({ action: "update", card: id, list: "Semana 2" }, ctx);
@@ -299,7 +296,7 @@ describe("what the portal's tools did, as counts for the line under the step (`s
     const board = tools.find((t) => t.name === PORTAL_BOARD_TOOL);
     const all = await board?.execute({}, ctx);
     expect(all?.data?.outcome).toEqual({ code: "posts_read", count: 2, of: 2 });
-    const one = await board?.execute({ client: "lexeer" }, ctx);
+    const one = await board?.execute({ client: "aurora" }, ctx);
     expect(one?.data?.outcome).toEqual({ code: "posts_read", count: 1, of: 1 });
 
     const gone = await tool.execute({ action: "delete", card: id }, ctx);

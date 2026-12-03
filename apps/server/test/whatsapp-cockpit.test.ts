@@ -214,7 +214,7 @@ describe("a number of Meta's Cloud API", () => {
     meta.failed = false;
     expect(await (await f.api(base, { method: "DELETE" })).json()).toEqual({ removed: true, leftover: null });
 
-    const member = await joinByInvitation(f.server, f.owner, f.orgId, "leticia@example.com");
+    const member = await joinByInvitation(f.server, f.owner, f.orgId, "clara@example.com");
     expect(
       (
         await member(`/api/app/organizations/${f.orgId}/whatsapp/accounts/meta`, {
@@ -464,7 +464,7 @@ describe("beside a conversation", () => {
     details = await f.read<Details>(`${path}/details`);
     expect(details.portalWork).toMatchObject([{ title: "Reel novo", status: "doing", type: "reel" }]);
 
-    const member = await joinByInvitation(f.server, f.owner, f.orgId, "leticia@example.com");
+    const member = await joinByInvitation(f.server, f.owner, f.orgId, "clara@example.com");
     const theirs = `/api/app/organizations/${f.orgId}/whatsapp${path}`;
     expect((await member(`${theirs}/details`)).status).toBe(404);
     expect((await member(`${theirs}/meta`, { method: "PATCH", json: { notes: "x" } })).status).toBe(404);
@@ -489,7 +489,7 @@ describe("beside a conversation", () => {
     const changed = await f.api(`${path}/${shared.id}`, { method: "PATCH", json: { body: "Oi!" } });
     expect(((await changed.json()) as { body: string }).body).toBe("Oi!");
 
-    const member = await joinByInvitation(f.server, f.owner, f.orgId, "leticia@example.com");
+    const member = await joinByInvitation(f.server, f.owner, f.orgId, "clara@example.com");
     const theirs = `/api/app/organizations/${f.orgId}/whatsapp${path}`;
     expect((await member(`${theirs}?accountId=${n.account.id}`)).status).toBe(404);
     expect((await member(`${theirs}/${shared.id}`, { method: "DELETE" })).status).toBe(404);
@@ -669,7 +669,7 @@ describe("what the AI is asked for", () => {
     const calls = prompts.length;
     const doug = await f.api(`${n.base}/chats/${id}/suggest`, { json: { kind: "followup" } });
     expect([doug.status, prompts.length]).toEqual([200, calls + 1]);
-    const member = await joinByInvitation(f.server, f.owner, f.orgId, "leticia@example.com");
+    const member = await joinByInvitation(f.server, f.owner, f.orgId, "clara@example.com");
     const theirs = `/api/app/organizations/${f.orgId}/whatsapp${n.base}`;
     expect((await member(`${theirs}/simulate`, { json: { text: "oi" } })).status).toBe(404);
     expect((await member(`${theirs}/chats/${id}/suggest`, { json: { kind: "reply" } })).status).toBe(404);
@@ -877,7 +877,7 @@ describe("what the provider or a person gets wrong", () => {
     const n = await number(f);
     await n.hears("oi");
     const id = (await n.chats())[0]?.id ?? "";
-    const member = await joinByInvitation(f.server, f.owner, f.orgId, "leticia@example.com");
+    const member = await joinByInvitation(f.server, f.owner, f.orgId, "clara@example.com");
     expect((await member(`/api/app/organizations/${f.orgId}/whatsapp/quick-replies`)).status).toBe(404);
     expect((await f.api("/quick-replies")).status).toBe(200);
     const res = await f.api(`${n.base}/chats/${id}/suggest`, { json: { kind: "reply" } });
