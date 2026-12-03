@@ -5,8 +5,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { BUSINESS_TEMPLATES, listTeamTemplates, RIGHT_HAND, undoTeam, useTeamTemplate } from "../src";
-import { giveRightHandSkills } from "../src/right-hand-defaults";
 import { dougTeamTexts, setDougTeamTexts } from "../src/doug-team/texts";
+import { giveRightHandSkills } from "../src/right-hand-defaults";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;

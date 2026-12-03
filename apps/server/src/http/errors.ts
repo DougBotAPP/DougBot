@@ -1,3 +1,4 @@
+import { ComposioRelayUnreachableError } from "@dougbot/adapters";
 import {
   BudgetExceededError,
   ConflictError,
@@ -13,7 +14,6 @@ import {
   UnauthorizedError,
   ValidationError,
 } from "@dougbot/engine";
-import { ComposioRelayUnreachableError } from "@dougbot/adapters";
 import { ProviderError, providerCause } from "@dougbot/providers";
 import type { Hook } from "@hono/zod-openapi";
 import { z } from "@hono/zod-openapi";
