@@ -154,6 +154,48 @@ export function connectPlan(current: string, target: { server: string; token?: s
   };
 }
 
+/**
+ * The place on `server` a connect link or a chosen address is about (pure): the one the app is on when it is there
+ * (any of its accounts, ADR 0183), else the first signed in there, else the server's own.
+ */
+export const placeOn = (server: string, current: string, signedIn: readonly string[]) =>
+  serverOf(current) === server ? current : (signedIn.find((p) => serverOf(p) === server) ?? server);
+
+/** What following a connect link does to the phone, as `followConnect` asks for it. */
+export interface ConnectEffects {
+  /** Trades the one-time sign-in for a session kept at `place`: false when the server refused it. */
+  signIn: (token: string, place: string) => Promise<boolean>;
+  /** A place on `server` with nobody signed in. */
+  spare: (server: string) => string;
+  signOutOf: (place: string) => Promise<void>;
+  move: (place: string) => Promise<void>;
+}
+
+/**
+ * Follows a connect link or a chosen server. With a one-time sign-in nothing changes until the server accepts it: a
+ * code that expired or was already used leaves the person where they were, still signed in. Where someone is signed in
+ * on that server already, the code is traded in a spare place first, and only then does that account sign out here
+ * (`connectPlan`). False when the code was refused.
+ */
+export async function followConnect(
+  target: { server: string; token?: string },
+  current: string,
+  signedIn: readonly string[],
+  fx: ConnectEffects,
+): Promise<boolean> {
+  const place = placeOn(target.server, current, signedIn);
+  const plan = connectPlan(serverOf(current), target, signedIn.includes(place));
+  if (!plan.token) {
+    if (plan.move) await fx.move(place);
+    return true;
+  }
+  const into = plan.signOut ? fx.spare(target.server) : place;
+  if (!(await fx.signIn(plan.token, into))) return false;
+  if (plan.signOut) await fx.signOutOf(place);
+  if (into !== current) await fx.move(into);
+  return true;
+}
+
 /** Who is signed in at a place, as the phone last saw them (ADR 0183). */
 export interface PlaceAccount {
   id: string;

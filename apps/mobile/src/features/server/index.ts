@@ -1,8 +1,9 @@
-import { isTailnet, type ServerProblem } from "@dougbot/client/lib/server";
+import { isTailnet, needsHttps, type ServerProblem } from "@dougbot/client/lib/server";
+import type { TFunction } from "i18next";
 import { signOutOf } from "@/features/account";
 import { signInOneTime } from "@/lib/auth";
-import { newAccountPlace, orgValueName, placeKey, serverUrl, setServer, signedInServers } from "@/lib/server";
-import { connectPlan, serverOf } from "@/lib/server-choice";
+import { ALLOW_HTTP, newAccountPlace, orgValueName, placeKey, setServer, signedInServers } from "@/lib/server";
+import { followConnect } from "@/lib/server-choice";
 import { writeValue } from "@/lib/storage";
 import { router } from "@/ui/navigation";
 
@@ -22,19 +23,25 @@ export const PROBLEM_TEXT: Record<ServerProblem, string> = {
 export const problemText = (problem: ServerProblem, server: string): string =>
   problem === "unreachable" && isTailnet(server) ? "mobile.auth.server.unreachableTailscale" : PROBLEM_TEXT[problem];
 
+/** Why a typed address isn't taken at all: plain http says the phone needs https, anything else to check it. */
+export function addressProblem(t: TFunction, address: string): string {
+  const host = needsHttps(address, { allowHttp: ALLOW_HTTP });
+  return host ? t("mobile.auth.server.needsHttps", { host }) : t("mobile.auth.server.invalid");
+}
+
 /**
  * Moves the app to `target.server` (ADR 0154: every other server stays signed in, each with its own session), and
  * signs in there with the one-time token from the web app's QR code, when there is one: a token on a server someone
- * is signed in to replaces them there (`connectPlan`). False when the token was refused (expired or already used).
+ * is signed in to replaces them there, once the server accepted it (`followConnect`). False when the token was
+ * refused (expired or already used): nothing changed.
  */
-export async function connectToServer(target: { server: string; token?: string }) {
-  // On that server already, as any of its accounts (ADR 0183): the link is for the account the app is on.
-  const place = serverOf(placeKey()) === target.server ? placeKey() : target.server;
-  const plan = connectPlan(serverUrl(), target, signedInServers().includes(place));
-  if (plan.signOut) await signOutOf(place);
-  if (plan.move) await setServer(place);
-  return plan.token ? signInOneTime(plan.token, place) : true;
-}
+export const connectToServer = (target: { server: string; token?: string }) =>
+  followConnect(target, placeKey(), signedInServers(), {
+    signIn: signInOneTime,
+    spare: newAccountPlace,
+    signOutOf,
+    move: setServer,
+  });
 
 /**
  * Opens a workspace, in this place or another one signed in to (another server, ADR 0154, or another account on one,

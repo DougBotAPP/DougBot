@@ -6,7 +6,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { addAccount, openWorkspace, problemText } from "@/features/server";
+import { addAccount, addressProblem, openWorkspace, problemText } from "@/features/server";
 import { createApi } from "@/lib/api";
 import { askNewWorkspace, offersNewWorkspaceHere } from "@/lib/new-workspace";
 import { openOrgs } from "@/lib/org-choice";
@@ -293,8 +293,8 @@ export function AddWorkspacePage() {
 
 /**
  * Servidor da equipe, while signed in, on the sign-in's ruler (a low sky, the question in two lines): the address with
- * the URL keyboard open and its return key as the action, Escanear QR code below it as the one button, and one quiet
- * line: nothing signs out (ADR 0154). The server is checked first;
+ * the URL keyboard open and its return key as the action, "Usar este servidor" as the button that sends it (a keyboard
+ * put away leaves a way on), Escanear QR code below it, and one quiet line: nothing signs out (ADR 0154). The server is checked first;
  * then the app moves there: signed in there already, its workspaces; otherwise its sign-in.
  */
 export function TeamServerPage() {
@@ -307,7 +307,7 @@ export function TeamServerPage() {
   const submit = async () => {
     if (busy || !address.trim()) return;
     const server = normalizeServer(address, { allowHttp: ALLOW_HTTP });
-    if (!server) return setError(t("mobile.auth.server.invalid"));
+    if (!server) return setError(addressProblem(t, address));
     setBusy(true);
     setError(null);
     const check = await checkServer(server);
@@ -353,11 +353,15 @@ export function TeamServerPage() {
         <Text tone="danger" variant="small" style={styles.center} accessibilityLiveRegion="polite">
           {error}
         </Text>
-      ) : busy ? (
-        <Text variant="footnote" tone="muted" style={styles.center} accessibilityLiveRegion="polite">
-          {t("mobile.auth.server.checking")}
-        </Text>
       ) : null}
+      <Button
+        variant="primary"
+        wide
+        label={busy ? t("mobile.auth.server.checking") : t("mobile.auth.server.use")}
+        loading={busy}
+        disabled={!address.trim()}
+        onPress={() => void submit()}
+      />
       <Button
         variant="secondary"
         wide
