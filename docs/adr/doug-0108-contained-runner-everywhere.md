@@ -191,7 +191,8 @@ folders the agent can write. The start now:
 
 Tried on AlmaLinux 9.8 (passt 2026-07-28, bubblewrap 0.6.3), SELinux enforcing as installed: with `bubblewrap`,
 `passt` and `nftables` there, the box passes its check and the runner starts in it, says `serving 0 organizations` and
-`stopped`, and exits 0, so the computer never answers. With `setenforce 0` it stays up: pasta, confined by its policy,
-is refused the socket the launcher speaks to the runner through, and its end reads as `stop`. Until the launcher speaks
+`stopped`, and exits 0, so the computer never answers. With `setenforce 0` it stays up. Likely cause, not confirmed
+(no denial was logged): pasta, confined by its policy, is refused the channel the launcher speaks to the runner
+through, whose end the runner reads as `stop`. A shell's own pipe does pass through pasta there. Until the launcher speaks
 another way, a runner on a computer with SELinux enforcing (Fedora's and AlmaLinux's default) starts without the box
 and says so (`apps/server/runner/selinux.ts`), and the self-host setup installs nothing for it there.

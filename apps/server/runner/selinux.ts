@@ -13,8 +13,8 @@ function enforceFile(): string | null {
 
 /**
  * The environment the box is decided in (docs/adr/doug-0108-contained-runner-everywhere.md). Under SELinux enforcing
- * (Fedora's and AlmaLinux's default) pasta is refused the socket the box's launcher speaks to the runner through: the
- * runner inside reads its end as `stop` and ends at once. So no box there, and the log says why.
+ * (Fedora's and AlmaLinux's default) the runner inside the box reads the end of its launcher's channel as `stop` and
+ * ends at once. So no box there, and the log says why.
  */
 export function boxEnv(
   log: (line: string) => void,
@@ -22,6 +22,6 @@ export function boxEnv(
   enforce: string | null = enforceFile(),
 ): NodeJS.ProcessEnv {
   if (enforce?.trim() !== "1") return env;
-  log("box: SELinux is enforcing here, and the box's launcher can't reach the runner through pasta under it");
+  log("box: SELinux is enforcing here, and under it the runner in the box stops as soon as it starts");
   return { ...env, [BOX_ENV]: "off" };
 }
