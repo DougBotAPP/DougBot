@@ -798,6 +798,13 @@
         "join": "ウェイティングリスト",
         "signIn": "ログイン"
       },
+      "self": {
+        "title": "自分のサーバーで使いますか？",
+        "lead": "無料です。Linux サーバーのターミナルにこれを貼り付けます:",
+        "guide": "インストールガイド",
+        "apps": "アプリをダウンロード",
+        "jump": "自分のサーバーで動かす"
+      },
       "hero": {
         "eyebrow": "ウェイティングリスト受付中",
         "title": "AIチームを率いる、あなたの右腕。",
@@ -1040,8 +1047,8 @@
         "confirmedLead": "枠を確保しました。招待はメールで届きます。"
       },
       "foot": {
-        "credits": "使用しているオープンソースコード：",
-        "line": "あなたの右腕と、AIチーム。"
+        "line": "あなたの右腕と、AIチーム。",
+        "credits": "使用しているオープンソースコード："
       }
     },
     "interests": {
@@ -2092,21 +2099,12 @@
     "fullGuide": "すべての手順",
     "copied": "コピーしました。ターミナルに貼り付けてください。",
     "mac": {
-      "why": "<b>アプリはベータ版です。</b>そのため、初回はMacが確認を求めます:",
+      "why": "<b>Apple による署名と確認済みです。</b>初回だけ、ダウンロードしたアプリへの通常の確認が表示されます:",
       "drag": "DougBotをアプリケーションにドラッグします。",
       "dragLong": "ダウンロードしたファイルを開き、DougBotをアプリケーションにドラッグします。",
-      "blocked": "アプリを開き、「完了」をクリックします。",
-      "blockedSub": "「ゴミ箱に入れる」はクリックしないでください。",
-      "settings": "設定 › プライバシーとセキュリティで「このまま開く」をクリックします。",
-      "settingsLong": "そのすぐ後に、システム設定 › プライバシーとセキュリティを開き、「セキュリティ」までスクロールして「このまま開く」をクリックします。",
-      "settingsSub": "このボタンは、アプリを開こうとした後（ステップ2）にだけ表示され、1時間ほどで消えます。見つからない場合は、もう一度アプリを開いてから戻ってきてください。",
-      "settingsShort": "ステップ2の直後にだけ表示されます。",
-      "openSettings": "プライバシーとセキュリティを開く",
-      "confirm": "Touch IDまたはパスワードで確認します。",
-      "confirmLong": "もう一度「このまま開く」をクリックし、Touch IDまたはMacのパスワードで確認します。",
-      "done": "完了です。次回からはすぐに開きます。",
-      "stuckTitle": "ボタンが表示されない、またはアプリが壊れているとMacに表示される場合",
-      "stuckText": "これをターミナルに貼り付けて、もう一度アプリを開いてください:"
+      "confirm": "DougBot を開いて「開く」をクリックします。",
+      "confirmLong": "「アプリケーション」から DougBot を開きます。インターネットからダウンロードされたアプリだと表示されたら、「開く」をクリックします。",
+      "done": "完了です。次回からはすぐに開きます。"
     },
     "windows": {
       "why": "<b>アプリはベータ版です。</b>そのため、初回はWindowsが確認を求めます:",
@@ -2142,9 +2140,9 @@
       "installOn": "{{system}}にインストール",
       "system": "システム",
       "whyTitle": "コンピューターが確認を求めるのはなぜですか？",
-      "whyText": "DougBotはベータ版です。Mac版はまだAppleの公証を受けておらず、WindowsのインストーラーにはまだMicrosoftの証明書がありません。そのため、インターネットからダウンロードしたアプリを開く前に、コンピューターが一度だけ確認を求めます。その後はすぐに開き、自動でアップデートされます。ベータ版が終わるまでに、この手順はなくなります。",
+      "whyText": "Mac 版アプリは Apple の署名と公証を受けています。Mac はダウンロードしたものを開くかどうかを確認するだけです。DougBot はベータ版で、Windows のインストーラーにはまだ Microsoft の証明書がないため、Windows では一度だけ確認が出ます。その後はすぐに開き、自動で更新されます。",
       "openSource": "オープンソース",
-      "onlyHere": "公開はここと、プロジェクトのリリースだけです",
+      "onlyHere": "ここでのみ公開",
       "signedUpdates": "署名付きのアップデート"
     },
     "scene": {
@@ -2154,28 +2152,10 @@
       "view": "表示",
       "window": "ウインドウ",
       "applications": "アプリケーション",
-      "notOpened": "“{{app}}”は開かれませんでした",
-      "notOpenedText": "Appleは、“{{app}}”にMacに損害を与えたりプライバシーを侵害したりする可能性のあるマルウェアが含まれていないことを検証できませんでした。",
-      "done": "完了",
-      "moveToTrash": "ゴミ箱に入れる",
-      "search": "検索",
-      "account": "Appleアカウント",
-      "general": "一般",
-      "appearance": "外観",
-      "accessibility": "アクセシビリティ",
-      "privacy": "プライバシーとセキュリティ",
-      "desktopDock": "デスクトップとDock",
-      "displays": "ディスプレイ",
-      "security": "セキュリティ",
-      "allowFrom": "アプリケーションの実行許可",
-      "allowValue": "App Storeと確認済みの開発元",
-      "blocked": "Macを保護するために“{{app}}”はブロックされました。",
-      "openAnyway": "このまま開く",
       "confirmTitle": "“{{app}}”を開きますか？",
-      "confirmText": "入手元が信頼できる場合にのみ開いてください。",
-      "touchIdTitle": "システム設定",
-      "touchIdText": "これを許可するには、Touch IDを使用するか、パスワードを入力してください。",
-      "password": "パスワード",
+      "confirmText": "インターネットからダウンロードされました。Apple が悪質なソフトウェアを確認し、検出されませんでした。",
+      "open": "開く",
+      "cancel": "キャンセル",
       "downloads": "ダウンロード",
       "rare": "このファイルは一般的にダウンロードされていません。開く前に、信頼できるファイルであることを確認してください。",
       "delete": "削除",
@@ -13933,6 +13913,16 @@
     "more": "その他のサービス",
     "tileConnected": "{{name}}、接続済み",
     "tileSoon": "{{name}}、近日公開",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "ページのMarkdown読み取り、URLマップ、サイトクロールを無料で標準利用できます。",
+      "chip": "内蔵 · 無料",
+      "activePill": "標準で有効 · 0クレジット",
+      "tileAria": "{{name}}、内蔵・無料",
+      "detailCan": "標準で含まれる機能",
+      "detail": "DougBotでクレジット不要・APIキー不要のまま標準で有効です。きれいなMarkdown読み取り（`web_fetch`）、サイトURLマップ（`web_map`）、複数ページのドキュメントクロール（`web_crawl`）、JavaScript描画、ローカルのPDF・Office解析に対応しています。",
+      "tip": "チャットにリンクを貼るか、Dougにサイトの読み取り・マップ・クロールを頼むだけで使えます。インストールは不要です。"
+    },
     "otherTitle": "別のサービス",
     "otherDetail": "エージェント向けの接続を提供しているサービスなら、アドレス（https://で始まるもの）で接続できます。",
     "otherSteps": {
@@ -14317,6 +14307,11 @@
         "2": "データにクエリして答える",
         "3": "何も変更しません"
       },
+      "firecrawl_local": {
+        "1": "JavaScriptページ、PDF、Officeファイルを含め、あらゆるウェブページをきれいなMarkdownで読み取る",
+        "2": "サイト内のすべてのURLを一覧化して必要なページを見つける",
+        "3": "複数ページのドキュメントやサイトを自動でクロールする"
+      },
       "telegram": {
         "1": "ボット宛てのメッセージを読む",
         "2": "ボットとしてメッセージやファイルを送る",
@@ -14342,11 +14337,6 @@
         "2": "Google Drive のファイルの検索・閲覧・エクスポート・アップロード・編集",
         "3": "含まれていてエージェントごとに許可されている場合、Gmail の閲覧・下書き・整理・返信",
         "ask": "外部招待、予定の削除、Drive の共有、メール送信には承認が必要です"
-      },
-      "firecrawl_local": {
-        "1": "JavaScriptページ、PDF、Officeファイルを含め、あらゆるウェブページをきれいなMarkdownで読み取る",
-        "2": "サイト内のすべてのURLを一覧化して必要なページを見つける",
-        "3": "複数ページのドキュメントやサイトを自動でクロールする"
       }
     },
     "connectedList": "接続済み",
@@ -14520,17 +14510,7 @@
       "threads": "Threadsアカウントの投稿と返信。",
       "tiktok": "TikTokのプロフィールと動画、下書きに送られた動画。"
     },
-    "needsApp": "このサーバーにはまだ{{name}}のアプリがありません。運用者が{{name}}でアプリを登録し、変数を設定します（docs/social-apps-checklist.md）。",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "ページのMarkdown読み取り、URLマップ、サイトクロールを無料で標準利用できます。",
-      "chip": "内蔵 · 無料",
-      "activePill": "標準で有効 · 0クレジット",
-      "tileAria": "{{name}}、内蔵・無料",
-      "detailCan": "標準で含まれる機能",
-      "detail": "DougBotでクレジット不要・APIキー不要のまま標準で有効です。きれいなMarkdown読み取り（`web_fetch`）、サイトURLマップ（`web_map`）、複数ページのドキュメントクロール（`web_crawl`）、JavaScript描画、ローカルのPDF・Office解析に対応しています。",
-      "tip": "チャットにリンクを貼るか、Dougにサイトの読み取り・マップ・クロールを頼むだけで使えます。インストールは不要です。"
-    }
+    "needsApp": "このサーバーにはまだ{{name}}のアプリがありません。運用者が{{name}}でアプリを登録し、変数を設定します（docs/social-apps-checklist.md）。"
   },
   "toolNames": {
     "order": "verb-last",
@@ -15352,6 +15332,8 @@
       "commit_co_author": "コミットのエージェント表記をオンまたはオフ",
       "web_search": "Webを検索",
       "web_fetch": "Webページを読み取り",
+      "web_map": "サイトをマップ · Firecrawl Local",
+      "web_crawl": "サイトをクロール · Firecrawl Local",
       "image_search": "画像を検索",
       "place_search": "場所を検索",
       "create_routine": "ルーティンを作成",
@@ -15435,9 +15417,7 @@
       "list_videos": "動画を一覧",
       "get_creator_info": "投稿オプションを見る",
       "get_post_status": "アップロード状況を見る",
-      "upload_draft": "下書きに送る",
-      "web_map": "サイトをマップ · Firecrawl Local",
-      "web_crawl": "サイトをクロール · Firecrawl Local"
+      "upload_draft": "下書きに送る"
     }
   },
   "toolReview": {

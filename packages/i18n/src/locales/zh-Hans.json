@@ -798,6 +798,13 @@
         "join": "候补名单",
         "signIn": "登录"
       },
+      "self": {
+        "title": "想用自己的服务器？",
+        "lead": "完全免费。在 Linux 服务器的终端里粘贴这一行：",
+        "guide": "安装指南",
+        "apps": "下载应用",
+        "jump": "在自己的服务器上运行"
+      },
       "hero": {
         "eyebrow": "候补名单已开放",
         "title": "你的得力助手，带着一整支 AI 团队。",
@@ -1040,8 +1047,8 @@
         "confirmedLead": "你的位置已保留，邀请会发到你的邮箱。"
       },
       "foot": {
-        "credits": "包含以下项目的开源代码：",
-        "line": "你的得力助手，带着一支 AI 团队。"
+        "line": "你的得力助手，带着一支 AI 团队。",
+        "credits": "包含以下项目的开源代码："
       }
     },
     "interests": {
@@ -2092,21 +2099,12 @@
     "fullGuide": "完整步骤",
     "copied": "已复制。请粘贴到终端中。",
     "mac": {
-      "why": "<b>应用还在测试阶段。</b>所以第一次打开时，Mac 会要求你确认：",
+      "why": "<b>已由 Apple 签名并检查。</b>第一次打开时，Mac 会像对待任何下载内容一样询问一次：",
       "drag": "把 DougBot 拖到“应用程序”。",
       "dragLong": "打开下载的文件，把 DougBot 拖到“应用程序”。",
-      "blocked": "打开应用，然后点击“完成”。",
-      "blockedSub": "不要点击“移到废纸篓”。",
-      "settings": "在“设置 › 隐私与安全性”中点击“仍要打开”。",
-      "settingsLong": "紧接着打开“系统设置 › 隐私与安全性”，滚动到“安全性”，然后点击“仍要打开”。",
-      "settingsSub": "这个按钮只在你尝试打开应用（第 2 步）之后才会出现，大约一小时后消失。没看到？再打开一次应用，然后回到这里。",
-      "settingsShort": "只在第 2 步之后马上出现。",
-      "openSettings": "打开隐私与安全性",
-      "confirm": "用触控 ID 或密码确认。",
-      "confirmLong": "再次点击“仍要打开”，然后用触控 ID 或 Mac 的密码确认。",
-      "done": "完成：以后它会直接打开。",
-      "stuckTitle": "还是没有按钮，或者 Mac 提示应用已损坏？",
-      "stuckText": "把这段粘贴到“终端”中，然后再次打开应用："
+      "confirm": "打开 DougBot 并点按“打开”。",
+      "confirmLong": "从“应用程序”中打开 DougBot。当 Mac 提示它是从互联网下载的，点按“打开”。",
+      "done": "完成：以后它会直接打开。"
     },
     "windows": {
       "why": "<b>应用还在测试阶段。</b>所以第一次打开时，Windows 会要求你确认：",
@@ -2142,9 +2140,9 @@
       "installOn": "在 {{system}} 上安装",
       "system": "系统",
       "whyTitle": "为什么我的电脑要求确认？",
-      "whyText": "DougBot 还在测试阶段：Mac 版本还没有经过 Apple 公证，Windows 安装程序也还没有 Microsoft 证书。没有这些，电脑在打开从网上下载的应用之前会询问一次。之后它会直接打开，并自动更新。测试阶段结束前，这一步会取消。",
+      "whyText": "Mac 版应用已由 Apple 签名并公证：Mac 只会请你确认是否打开下载的内容。DougBot 处于测试阶段，Windows 安装程序还没有 Microsoft 证书，因此 Windows 会请你确认一次。之后即可直接打开并自动更新。",
       "openSource": "开源",
-      "onlyHere": "只在这里和项目的发布页发布",
+      "onlyHere": "仅在此发布",
       "signedUpdates": "签名更新"
     },
     "scene": {
@@ -2154,28 +2152,10 @@
       "view": "显示",
       "window": "窗口",
       "applications": "应用程序",
-      "notOpened": "未打开“{{app}}”",
-      "notOpenedText": "Apple 无法验证“{{app}}”是否包含可能危害 Mac 安全或泄漏隐私的恶意软件。",
-      "done": "完成",
-      "moveToTrash": "移到废纸篓",
-      "search": "搜索",
-      "account": "Apple 账户",
-      "general": "通用",
-      "appearance": "外观",
-      "accessibility": "辅助功能",
-      "privacy": "隐私与安全性",
-      "desktopDock": "桌面与程序坞",
-      "displays": "显示器",
-      "security": "安全性",
-      "allowFrom": "允许以下来源的应用程序",
-      "allowValue": "App Store 和已知开发者",
-      "blocked": "已阻止使用“{{app}}”，以保护 Mac。",
-      "openAnyway": "仍要打开",
       "confirmTitle": "要打开“{{app}}”吗？",
-      "confirmText": "仅在你信任其来源时打开。",
-      "touchIdTitle": "系统设置",
-      "touchIdText": "使用触控 ID 或输入密码以允许此操作。",
-      "password": "密码",
+      "confirmText": "此应用从互联网下载。Apple 已检查，未发现恶意软件。",
+      "open": "打开",
+      "cancel": "取消",
       "downloads": "下载",
       "rare": "此文件不常被下载。打开前，请确保你信任它。",
       "delete": "删除",
@@ -14003,6 +13983,16 @@
     "more": "更多服务",
     "tileConnected": "{{name}}，已连接",
     "tileSoon": "{{name}}，即将推出",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "内置零积分能力，以 Markdown 读取网页、映射网址并抓取站点。",
+      "chip": "内置 · 免费",
+      "activePill": "已原生启用 · 0 积分",
+      "tileAria": "{{name}}，内置免费",
+      "detailCan": "内置原生能力",
+      "detail": "已在 DougBot 中原生启用，0 积分且无需 API 密钥。本地支持清晰的 Markdown 读取（`web_fetch`）、站点 URL 映射（`web_map`）、多页文档抓取（`web_crawl`）、JavaScript 渲染以及本地 PDF 与 Office 解析。",
+      "tip": "直接在聊天中粘贴链接，或让 Doug 读取、映射或抓取站点即可，无需安装。"
+    },
     "otherTitle": "其他服务",
     "otherDetail": "任何为智能体提供连接的服务，通过它的地址连接（以 https:// 开头）。",
     "otherSteps": {
@@ -14387,6 +14377,11 @@
         "2": "查询数据来回答问题",
         "3": "从不更改任何内容"
       },
+      "firecrawl_local": {
+        "1": "以清晰的 Markdown 读取任意网页，包括 JavaScript 页面、PDF 和 Office 文件",
+        "2": "映射站点的全部 URL，快速定位重要内容",
+        "3": "自动抓取多页文档和站点内容"
+      },
       "telegram": {
         "1": "读取别人发给机器人的内容",
         "2": "以机器人身份发送消息和文件",
@@ -14412,11 +14407,6 @@
         "2": "在 Google Drive 中搜索、读取、导出、上传和编辑文件",
         "3": "在包含并为智能体启用时阅读、起草、整理和回复 Gmail",
         "ask": "邀请外部人员、删除日程、共享 Drive 文件及发送邮件需要审批"
-      },
-      "firecrawl_local": {
-        "1": "以清晰的 Markdown 读取任意网页，包括 JavaScript 页面、PDF 和 Office 文件",
-        "2": "映射站点的全部 URL，快速定位重要内容",
-        "3": "自动抓取多页文档和站点内容"
       }
     },
     "connectedList": "已连接",
@@ -14590,17 +14580,7 @@
       "threads": "你的 Threads 账号上的帖子和回复。",
       "tiktok": "你的 TikTok 资料和视频，以及发到草稿的视频。"
     },
-    "needsApp": "此服务器还没有 {{name}} 应用：运维者需在 {{name}} 注册一个应用并设置其变量（docs/social-apps-checklist.md）。",
-    "firecrawlLocal": {
-      "name": "Firecrawl Local",
-      "description": "内置零积分能力，以 Markdown 读取网页、映射网址并抓取站点。",
-      "chip": "内置 · 免费",
-      "activePill": "已原生启用 · 0 积分",
-      "tileAria": "{{name}}，内置免费",
-      "detailCan": "内置原生能力",
-      "detail": "已在 DougBot 中原生启用，0 积分且无需 API 密钥。本地支持清晰的 Markdown 读取（`web_fetch`）、站点 URL 映射（`web_map`）、多页文档抓取（`web_crawl`）、JavaScript 渲染以及本地 PDF 与 Office 解析。",
-      "tip": "直接在聊天中粘贴链接，或让 Doug 读取、映射或抓取站点即可，无需安装。"
-    }
+    "needsApp": "此服务器还没有 {{name}} 应用：运维者需在 {{name}} 注册一个应用并设置其变量（docs/social-apps-checklist.md）。"
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -15422,6 +15402,8 @@
       "commit_co_author": "开启或关闭提交中的智能体署名",
       "web_search": "搜索网页",
       "web_fetch": "读取网页",
+      "web_map": "映射网站 · Firecrawl Local",
+      "web_crawl": "抓取网站 · Firecrawl Local",
       "image_search": "搜索图片",
       "place_search": "搜索地点",
       "create_routine": "创建例行工作",
@@ -15505,9 +15487,7 @@
       "list_videos": "列出视频",
       "get_creator_info": "查看发布选项",
       "get_post_status": "查看上传状态",
-      "upload_draft": "发到草稿",
-      "web_map": "映射网站 · Firecrawl Local",
-      "web_crawl": "抓取网站 · Firecrawl Local"
+      "upload_draft": "发到草稿"
     }
   },
   "toolReview": {

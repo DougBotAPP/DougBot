@@ -320,9 +320,7 @@
     0 0 0 0.5px #ffffff2e,
     0 22px 50px -14px #000c;
 }
-.isc-alert--narrow {
-  width: 206px;
-}
+
 .isc-alert .isc-icon {
   width: 46px;
   height: 46px;
@@ -344,25 +342,7 @@
   gap: 5px;
   align-self: stretch;
 }
-.isc-badge {
-  position: relative;
-}
-.isc-badge::after {
-  content: "!";
-  position: absolute;
-  right: -5px;
-  bottom: -4px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #ffcc00;
-  box-shadow: 0 0 0 2px var(--w2);
-  color: #1d1d1f;
-  font:
-    800 11px / 18px system-ui,
-    sans-serif;
-  text-align: center;
-}
+
 .isc-capsule {
   display: block;
   padding: 5px 8px;
@@ -375,195 +355,13 @@
   background: var(--blue);
   color: #fff;
 }
-.isc-capsule--small {
-  flex: none;
-  padding: 3.5px 9px;
-  background: color-mix(in srgb, var(--wt) 11%, transparent);
-  font-size: 9.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.isc-pair {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.isc-touchid {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  width: 150px;
-  padding: 12px;
-  border-radius: 16px;
-  background: var(--w);
-  box-shadow:
-    0 0 0 0.5px #0000004d,
-    0 22px 50px -14px #0007;
-  font-size: 9.5px;
-  line-height: 12.5px;
-  text-align: center;
-}
-.isc-touchid svg {
-  width: 34px;
-  height: 34px;
-  fill: none;
-  stroke: #ff375f;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-}
-.isc-touchid b {
-  font-size: 10.5px;
-}
-.isc-touchid > span {
-  color: var(--wm);
-}
-.isc-touchid__field {
-  box-sizing: border-box;
-  width: 100%;
-  height: 16px;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--wt) 4%, transparent);
-  box-shadow: inset 0 0 0 0.5px var(--wl);
-  font-size: 8.5px;
-  line-height: 16px;
-  text-align: left;
-}
-/* System Settings › Privacy & Security, at Security. */
-.isc-settings {
-  display: grid;
-  grid-template-columns: 110px 1fr;
-  width: 376px;
-  height: 196px;
-}
-.isc-settings__side {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 8px 7px;
-  border-right: 0.5px solid var(--wl);
-  background: color-mix(in srgb, var(--w2) 80%, transparent);
-  font-size: 9.5px;
-}
-.isc-settings__side .isc-lights {
-  margin: 0 0 8px 2px;
-}
-.isc-settings__search {
-  height: 15px;
-  margin-bottom: 5px;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--wt) 7%, transparent);
-  color: var(--wm);
-  font-size: 8.5px;
-  line-height: 15px;
-}
-.isc-settings__me {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 3px;
-  padding: 2px 4px 6px;
-  border-bottom: 0.5px solid var(--wl);
-  font-weight: 600;
-}
-.isc-settings__me i {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #ffb36b, #f05f8a);
-}
-.isc-side {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  padding: 2.5px 4px;
-  border-radius: 5px;
-  white-space: nowrap;
-}
-.isc-side > i {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 12px;
-  height: 12px;
-  border-radius: 3.5px;
-  background: var(--c);
-}
-.isc-side > i::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 1.5px;
-  background: #fff;
-  opacity: 0.9;
-}
-.isc-side > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.isc-side--on {
-  background: var(--blue);
-  color: #fff;
-}
-.isc-settings__main {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.isc-settings__top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.isc-settings__top em {
-  color: var(--wm);
-  font-style: normal;
-  font-weight: 400;
-  letter-spacing: 4px;
-}
-.isc-settings__body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 2px 10px 10px;
-  overflow: hidden;
-  font-size: 9.5px;
-  line-height: 12.5px;
-}
-.isc-settings__label {
-  margin: 2px 0 0 2px;
-  font-size: 10px;
-  font-weight: 700;
-}
+
 .isc-group {
   border-radius: 8px;
   background: color-mix(in srgb, var(--wt) 4.5%, transparent);
   box-shadow: inset 0 0 0 0.5px var(--wl);
 }
-.isc-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
-}
-.isc-row + .isc-row {
-  border-top: 0.5px solid var(--wl);
-}
-.isc-row__value {
-  color: var(--wm);
-  white-space: nowrap;
-}
+
 .isc-toggle {
   position: relative;
   flex: none;

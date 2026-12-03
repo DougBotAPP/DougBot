@@ -30,7 +30,7 @@ import {
 } from "@dougbot/client/lib/text";
 import { Button, DougMark, Icon, Input, Locked } from "@dougbot/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -902,6 +902,11 @@ export function AuthPage({
           </div>
         )}
         {serverLine}
+        {!desktop && cloudHere && step === "email" && !adding && (
+          <Link className="ac-link auth__selfhost" to="/docs/$slug" params={{ slug: "install-on-a-server" }}>
+            {t("companies.landing.self.jump")}
+          </Link>
+        )}
         {stays && (
           <button type="button" className="auth__quiet" onClick={() => void navigate({ to: "/" })}>
             {t("auth.flow.backToAccount", { name: stays.user.name })}
