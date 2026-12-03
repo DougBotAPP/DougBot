@@ -21,6 +21,7 @@ import { haptics, Icon, PressScale, Text, useReducedMotion, useTheme, useToast }
 import { COMPOSER_FIELD } from "@/ui/Composer";
 import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
+import { onDictationRequest, takeDictation } from "./dictation-request";
 import { LiveWave, RecordingDot, SlideHint } from "./LiveWave";
 import { queueVoice } from "./outbox";
 import {
@@ -271,46 +272,49 @@ export function useDictation(input: {
   }, [tickNow, stopTimer]);
 
   /** Starts the recorder; false when it couldn't (no microphone, or the question was asked now). */
-  const begin = useCallback(async () => {
-    const { say } = latest.current;
-    if (latest.current.allowed === false) {
-      haptics.warning();
-      say("voice.limit");
-      return false;
-    }
-    const known = await getRecordingPermissionsAsync();
-    if (!known.granted) {
-      const asked = known.canAskAgain ? await requestRecordingPermissionsAsync() : known;
-      if (!asked.granted && !asked.canAskAgain) {
-        const { t: tr } = latest.current;
-        Alert.alert(tr("voice.micBlocked"), tr("voice.micBlockedHint"), [
-          { text: tr("voice.notNow"), style: "cancel" },
-          { text: tr("voice.openSettings"), onPress: () => void Linking.openSettings() },
-        ]);
+  const begin = useCallback(
+    async (asked: boolean) => {
+      const { say } = latest.current;
+      if (latest.current.allowed === false) {
+        haptics.warning();
+        say("voice.limit");
+        return false;
       }
-      // Asked now: the next touch records.
-      return false;
-    }
-    haptics.medium();
-    levels.value = [];
-    all.current = [];
-    setPhase("message");
-    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, interruptionMode: "doNotMix" });
-    await recorder.prepareToRecordAsync();
-    recorder.record();
-    timer.current = setInterval(tick, METER_MS);
-    return true;
-  }, [levels, recorder, setPhase, tick]);
+      const known = await getRecordingPermissionsAsync();
+      if (!known.granted) {
+        const answer = known.canAskAgain ? await requestRecordingPermissionsAsync() : known;
+        if (!answer.granted && !answer.canAskAgain) {
+          const { t: tr } = latest.current;
+          Alert.alert(tr("voice.micBlocked"), tr("voice.micBlockedHint"), [
+            { text: tr("voice.notNow"), style: "cancel" },
+            { text: tr("voice.openSettings"), onPress: () => void Linking.openSettings() },
+          ]);
+        }
+        // Asked now: the next touch records. A button outside the app was the touch: it goes on.
+        if (!asked || !answer.granted) return false;
+      }
+      haptics.medium();
+      levels.value = [];
+      all.current = [];
+      setPhase("message");
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, interruptionMode: "doNotMix" });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      timer.current = setInterval(tick, METER_MS);
+      return true;
+    },
+    [levels, recorder, setPhase, tick],
+  );
 
   /** A take starts: held (`hold`), or hands free from a tap (`locked`). */
   const startMessage = useCallback(
-    async (as: "hold" | "locked") => {
+    async (as: "hold" | "locked", asked = false) => {
       if (phaseRef.current !== "idle" || starting.current) return;
       early.current = [];
       starting.current = true;
       setMic(as);
       try {
-        if (!(await begin())) {
+        if (!(await begin(asked))) {
           starting.current = false;
           reset();
           return;
@@ -339,6 +343,16 @@ export function useDictation(input: {
     },
     [begin, reset, setMic, stopRecorder],
   );
+
+  // Opened by "Ditar para o agente": records at once, as a tap on the microphone would.
+  useEffect(() => {
+    if (!enabled) return;
+    const take = () => {
+      if (takeDictation(channelId)) void startMessage("locked", true);
+    };
+    take();
+    return onDictationRequest(take);
+  }, [enabled, channelId, startMessage]);
 
   // Sent to the background: what was said goes, as when the person sends it.
   useEffect(() => {

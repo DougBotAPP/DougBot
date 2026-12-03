@@ -12,6 +12,7 @@ import { useConnection, useRememberAgentLooks } from "@/features/shared/hooks";
 import { useAppIconBadge } from "@/features/shared/queries";
 import { ScreenError } from "@/features/shared/ScreenError";
 import { useUserEvents } from "@/features/shared/userEvents";
+import { TalkInbox } from "@/features/shortcuts/useTalk";
 import { useVaultEvents } from "@/features/vault/live";
 import { useVoiceOutbox } from "@/features/voice/useVoiceOutbox";
 import { useSounds } from "@/lib/sounds";
@@ -84,6 +85,8 @@ export default function AppLayout() {
       <WorkspaceSwitch />
       {/* What other apps share through the system's share sheet opens "Compartilhar com…". */}
       <ShareInbox />
+      {/* "Falar com o agente" from the Action Button, Siri, a widget or a tile. */}
+      <TalkInbox />
     </CallProvider>
   );
 }
@@ -307,6 +310,7 @@ function AppStack() {
       <Stack.Screen name="me/agent-style" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/chat-look" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/sounds" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="me/shortcuts" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/appearance" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/app-icon" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/language" options={{ ...pushed, ...scrollUnder }} />
@@ -390,6 +394,7 @@ function AppStack() {
       />
       {/* A bare link to a browser request: finds its conversation and replaces itself with it. */}
       <Stack.Screen name="handoff/[id]" options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }} />
+      <Stack.Screen name="talk" options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }} />
       <Stack.Screen name="link" options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }} />
       <Stack.Screen
         name="file/[id]"
