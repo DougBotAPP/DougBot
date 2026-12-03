@@ -32,7 +32,7 @@ import { importantApproval } from "@dougbot/ui/motion/micro";
 import type { TFunction } from "i18next";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApprovalDraftBlock } from "@/components/ApprovalDraft";
+import { ApprovalDraftBlock, draftLine } from "@/components/ApprovalDraft";
 import { AheadLine, ApproveAlways, CancelAhead } from "@/components/ApprovalItem";
 import { DraftSteps, draftSteps } from "@/components/ApprovalSteps";
 import { WhenAsksLink } from "@/components/ApprovalsLevelDialog";
@@ -116,8 +116,14 @@ export function ApprovalAsk({
   const editing = Boolean(useApprovalDraft(approval.id) && editable);
   const previewed = Boolean(email || approvalLetter(approval) || editable);
   // What the preview already shows isn't said again on the action's line. A connector's detail is its raw call
-  // (`tool · key=value`): its values in words instead, the call under "Ver detalhes".
-  const detail = previewed ? undefined : approvalDetail(approval, i18n.language) || undefined;
+  // (`tool · key=value`): its values in words instead, the call under "Ver detalhes". Beside an editable message that
+  // is no letter, the line keeps what its words don't say (where it goes, a file).
+  const said = !previewed
+    ? approvalDetail(approval, i18n.language)
+    : editable && !email && !approvalLetter(approval)
+      ? draftLine(t, i18n.language, approval)
+      : "";
+  const detail = said || undefined;
   return (
     <RequestCard
       peek={doug ? <DougApprove decided={dougDecided} celebrate={importantApproval(approval.tool)} /> : undefined}
@@ -523,15 +529,18 @@ function GroupItem({
   const [refusing, setRefusing] = useState(false);
   const [open, setOpen] = useState(false);
   const email = approval.email;
-  const detail = email
-    ? [email.to.join(", "), email.subject].filter(Boolean).join(" · ")
-    : approvalDetail(approval, i18n.language) || undefined;
+  const editable = editableOf(approval);
+  // An editable message's words are drawn under the row: its line keeps only what they don't say.
+  const detail = editable
+    ? draftLine(t, i18n.language, approval) || undefined
+    : email
+      ? [email.to.join(", "), email.subject].filter(Boolean).join(" · ")
+      : approvalDetail(approval, i18n.language) || undefined;
   const pending = approval.status === "pending";
   const own = itemOwnWords(approval, lead);
   const ahead = aheadPhase(approval);
   const runAt = approval.runAt ? nextLabel(i18n.language, approval.runAt) : "";
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
-  const editable = editableOf(approval);
   const editing = Boolean(useApprovalDraft(approval.id) && editable);
   const letter = editable ? null : approvalLetter(approval);
   // Replaced by the agent's newer request for the same action, on the card under it: one quiet line.
@@ -568,7 +577,7 @@ function GroupItem({
         </span>
         <span className="rq__wt">
           <b>{approvalTitle(t, approval)}</b>
-          {detail && !editable && <small>{inlineWords(detail, "it-d")}</small>}
+          {detail && <small>{inlineWords(detail, "it-d")}</small>}
           {letter && (
             <span className="rq-letter">
               {letter.subject && <b className="rq-letter__subject">{letter.subject}</b>}

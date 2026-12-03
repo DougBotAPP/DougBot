@@ -5639,7 +5639,8 @@
       "position": "{{n}} / {{total}}",
       "previous": "Önceki",
       "next": "Sonraki",
-      "steps": "İncelenecek mesajlar"
+      "steps": "İncelenecek mesajlar",
+      "withFile": "Ekli bir dosyayla"
     },
     "seeDetails": "Ayrıntıları gör",
     "go": {

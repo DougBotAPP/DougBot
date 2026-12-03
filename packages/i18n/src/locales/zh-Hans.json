@@ -5481,7 +5481,8 @@
       "position": "{{n}} / {{total}}",
       "previous": "上一条",
       "next": "下一条",
-      "steps": "待审阅的消息"
+      "steps": "待审阅的消息",
+      "withFile": "附带一个文件"
     },
     "seeDetails": "查看详情",
     "go": {

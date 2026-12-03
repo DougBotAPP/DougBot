@@ -335,6 +335,28 @@ export const approvalSummary = (
     .join(" · ");
 
 /**
+ * What of a connected app's editable message its words don't say: the rest of its values (the channel or chat it goes
+ * to, who sees it), which a card keeps on its face beside the message (docs/adr/doug-0131-editable-approval-drafts.md).
+ * Empty for an email (its preview says to whom) and for anything that isn't a connected app's.
+ */
+export function draftContext(
+  approval: Pick<Approval, "params" | "connector" | "email"> & Partial<Pick<Approval, "tool">>,
+  locale: string,
+) {
+  if (approval.email || !approval.connector) return "";
+  const said: readonly string[] = ["subject", ...BODY_KEYS, ...(approvalLetter(approval) ? ["to"] : [])];
+  const rest = (values: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(values).filter(([key]) => !said.includes(key)));
+  const params = approval.params ?? {};
+  const inner = params.arguments;
+  const wrapped = typeof params.name === "string" && inner && typeof inner === "object" && !Array.isArray(inner);
+  return approvalSummary(
+    { ...approval, params: wrapped ? { ...params, arguments: rest(inner as Record<string, unknown>) } : rest(params) },
+    locale,
+  );
+}
+
+/**
  * A request's line under its title: a connector's values in words (`approvalSummary`); any other's own detail, but
  * not the tool's code name it may start with (`github.merge_pull_request · …`, a call kept after its connection
  * went), which the title already says in words: its values in words instead, else the rest of the line.

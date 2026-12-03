@@ -5655,7 +5655,8 @@
       "position": "{{n}} von {{total}}",
       "previous": "Zurück",
       "next": "Weiter",
-      "steps": "Nachrichten zum Prüfen"
+      "steps": "Nachrichten zum Prüfen",
+      "withFile": "Mit angehängter Datei"
     },
     "seeDetails": "Details ansehen",
     "go": {

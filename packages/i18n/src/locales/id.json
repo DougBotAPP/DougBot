@@ -5492,7 +5492,8 @@
       "position": "{{n}} dari {{total}}",
       "previous": "Sebelumnya",
       "next": "Berikutnya",
-      "steps": "Pesan untuk ditinjau"
+      "steps": "Pesan untuk ditinjau",
+      "withFile": "Dengan file terlampir"
     },
     "seeDetails": "Lihat detail",
     "go": {

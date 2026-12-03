@@ -5979,7 +5979,8 @@
       "position": "{{n}} z {{total}}",
       "previous": "Poprzednia",
       "next": "Następna",
-      "steps": "Wiadomości do przejrzenia"
+      "steps": "Wiadomości do przejrzenia",
+      "withFile": "Z załączonym plikiem"
     },
     "seeDetails": "Zobacz szczegóły",
     "go": {

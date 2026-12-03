@@ -5481,7 +5481,8 @@
       "position": "{{n}}/{{total}}",
       "previous": "前へ",
       "next": "次へ",
-      "steps": "確認するメッセージ"
+      "steps": "確認するメッセージ",
+      "withFile": "ファイル添付あり"
     },
     "seeDetails": "詳細を見る",
     "go": {

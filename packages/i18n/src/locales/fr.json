@@ -5801,7 +5801,8 @@
       "position": "{{n}} sur {{total}}",
       "previous": "Précédent",
       "next": "Suivant",
-      "steps": "Messages à relire"
+      "steps": "Messages à relire",
+      "withFile": "Avec un fichier joint"
     },
     "seeDetails": "Voir les détails",
     "go": {

@@ -13737,6 +13737,9 @@
   "approval.draft.steps": {
     "value": "Messages to review"
   },
+  "approval.draft.withFile": {
+    "value": "With a file attached"
+  },
   "approval.seeDetails": {
     "value": "See details"
   },

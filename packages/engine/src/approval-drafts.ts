@@ -1,7 +1,8 @@
 import { and, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { CONNECTOR_CATALOG, fillTitle } from "./connectors/catalog";
 import { type ConnectorConnection, toolPrefixOfConnection } from "./connectors/connections";
-import { COMPOSIO_ANY_ACTION, isCustom } from "./connectors/custom";
+import { COMPOSIO_ANY_ACTION, COMPOSIO_EXECUTOR, isCustom } from "./connectors/custom";
+import { exposedToolName } from "./connectors/mcp";
 import { NATIVE_SERVICES } from "./connectors/native/services";
 import { ValidationError } from "./errors";
 import { cutMarked, cutText, pgSafeText } from "./format";
@@ -57,6 +58,8 @@ const MESSAGE_SUBJECT_MAX = 998;
 /** `APPROVAL_DETAIL_CHARS` and the title's cut in the gateway, kept the same for the rewritten card. */
 const TITLE_CHARS = 300;
 const NOTE_BODY_CHARS = 4000;
+/** A connected tool's exposed name is cut here (`exposedToolName`). */
+const TOOL_NAME_MAX = 64;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -104,12 +107,13 @@ const words = (name: string) =>
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
 
-/** A word anywhere in the name that makes a call something other than saying words to someone. */
+/** A word anywhere in the name (or its plural) that makes a call something other than saying words to someone. */
 const NEVER = new Set(
-  "ad ads api approve archive bash budget campaign cancel charge check code command config count crypto delete deploy edit execute fetch find follow funds get hide http invite invoice like list lookup mark member merge money pause pay payment payments payout permission pin port proxy query raw react read refund remove request rollback run script search settings share shell sql status template transfer trash unpin user view webhook workbench".split(
+  "ad ads api approve archive bash budget campaign cancel charge check code command config count crypto delete deploy donation edit execute fetch find follow funds get gift hide http input invite invoice key like list lookup mark member merge money package pause pay payment payout permission pin port proxy query raw react read refund release remove request rollback run script search settings share shell sql status stdin template terminal tip token transaction transfer trash unpin user view webhook wire workbench".split(
     " ",
   ),
 );
+const never = (word: string) => NEVER.has(word) || (word.endsWith("s") && NEVER.has(word.slice(0, -1)));
 const SAYS = new Set(["send", "reply", "forward", "publish"]);
 const MAKES = new Set(["create", "add"]);
 const SAID = new Set(["message", "tweet", "reply", "post"]);
@@ -117,7 +121,7 @@ const SAID = new Set(["message", "tweet", "reply", "post"]);
 /** A connected app's tool that sends, answers, posts or drafts a message, by its own name. */
 export function isOutboundMessageTool(name: string) {
   const w = words(name);
-  if (w.some((x) => NEVER.has(x))) return false;
+  if (w.some(never)) return false;
   if (w.some((x) => SAYS.has(x))) return true;
   if (w.includes("draft")) return w.some((x) => MAKES.has(x) || x === "update" || x === "save");
   if (w.includes("post") && (w.includes("message") || w.includes("tweet"))) return true;
@@ -148,12 +152,14 @@ function bodyKey(params: Record<string, unknown>) {
   return present[0] ?? null;
 }
 
+/** Named as a mailbox's tool that writes a message (a connected app may be named so too). */
+const isMailVerbTool = (tool: string) => tool.startsWith("mail_") && MAIL_VERBS.some((v) => tool.endsWith(`_${v}`));
+
 /** Cheap: whether a waiting row could have anything to edit at all (no query). */
 function candidate(row: Row) {
   if (row.status !== "pending" || !row.runId || row.missionId) return false;
-  if (row.tool === "whatsapp_send") return !row.connectionId;
-  if (!row.connectionId) return false;
-  if (row.tool.startsWith("mail_")) return MAIL_VERBS.some((v) => row.tool.endsWith(`_${v}`));
+  if (!row.connectionId) return row.tool === "whatsapp_send";
+  if (isMailVerbTool(row.tool)) return true;
   const inner = isObject(row.params.arguments) ? row.params.arguments : null;
   return bodyKey(row.params) !== null || (inner !== null && bodyKey(inner) !== null);
 }
@@ -249,9 +255,14 @@ function ownName(tool: string, connection: ConnectorConnection) {
   return tool.startsWith(start) ? tool.slice(start.length) : tool;
 }
 
-function connectorPlan(row: Row, connection: ConnectorConnection, pinned: JsonSchema | undefined): DraftPlan | null {
-  const own = ownName(row.tool, connection);
-  if (COMPOSIO_ANY_ACTION.has(own)) return null;
+/** `own`: the app's own name for the tool; `pinned`: its input schema, when the server's is kept. */
+function connectorPlan(
+  row: Row,
+  connection: ConnectorConnection,
+  own: string,
+  pinned: JsonSchema | undefined,
+): DraftPlan | null {
+  if (own === COMPOSIO_EXECUTOR || COMPOSIO_ANY_ACTION.has(own)) return null;
   const inner = row.params.arguments;
   const wrapped = typeof row.params.name === "string" && isObject(inner) && runsByName(own);
   const called = wrapped ? (row.params.name as string) : own;
@@ -352,19 +363,23 @@ async function draftPlans(db: Executor, rows: readonly Row[]): Promise<Map<strin
     : [];
   for (const row of open) {
     let plan: DraftPlan | null = null;
-    if (row.tool === "whatsapp_send" && !row.connectionId) plan = whatsappPlan(row);
-    else if (row.tool.startsWith("mail_")) {
-      const account = mailboxes.find((m) => m.id === row.connectionId && m.orgId === row.orgId);
-      if (account) {
-        const policy = (await agentMailPolicies(db, row.orgId, row.agentId, [account.id])).get(account.id);
-        if (policy) plan = mailPlan(row, account, policy);
-      }
+    const account = isMailVerbTool(row.tool)
+      ? mailboxes.find((m) => m.id === row.connectionId && m.orgId === row.orgId)
+      : undefined;
+    if (!row.connectionId) plan = whatsappPlan(row);
+    else if (account) {
+      const policy = (await agentMailPolicies(db, row.orgId, row.agentId, [account.id])).get(account.id);
+      if (policy) plan = mailPlan(row, account, policy);
     } else {
       const connection = connections.find((c) => c.id === row.connectionId && c.orgId === row.orgId);
       if (connection) {
-        const own = ownName(row.tool, connection);
-        const pin = pins.find((p) => p.connectionId === connection.id && p.toolName === own);
-        plan = connectorPlan(row, connection, pin?.inputSchema as JsonSchema | undefined);
+        const prefix = toolPrefixOfConnection(connection);
+        const pin = pins.find(
+          (p) => p.connectionId === connection.id && exposedToolName(prefix, p.toolName) === row.tool,
+        );
+        // A cut name may have lost the word that says what else it does: only the pinned original tells.
+        const own = pin?.toolName ?? (row.tool.length < TOOL_NAME_MAX ? ownName(row.tool, connection) : null);
+        if (own) plan = connectorPlan(row, connection, own, pin?.inputSchema as JsonSchema | undefined);
       }
     }
     if (plan) out.set(row.id, plan);

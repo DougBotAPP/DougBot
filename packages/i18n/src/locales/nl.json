@@ -5655,7 +5655,8 @@
       "position": "{{n}} van {{total}}",
       "previous": "Vorige",
       "next": "Volgende",
-      "steps": "Berichten om te controleren"
+      "steps": "Berichten om te controleren",
+      "withFile": "Met een bijgevoegd bestand"
     },
     "seeDetails": "Details bekijken",
     "go": {

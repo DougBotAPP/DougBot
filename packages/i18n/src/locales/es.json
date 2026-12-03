@@ -5796,7 +5796,8 @@
       "position": "{{n}} de {{total}}",
       "previous": "Anterior",
       "next": "Siguiente",
-      "steps": "Mensajes por revisar"
+      "steps": "Mensajes por revisar",
+      "withFile": "Con un archivo adjunto"
     },
     "seeDetails": "Ver detalles",
     "go": {

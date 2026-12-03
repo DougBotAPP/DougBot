@@ -316,6 +316,10 @@ export function approvalRoutes(deps: AppDeps) {
             decision: z.enum(["approve", "refuse"]),
             reason: z.string().max(APPROVAL_REASON_MAX).optional(),
             via: Via,
+            edits: z
+              .unknown()
+              .refine((v) => v === undefined, { message: "Several at once carry no edits: approve it on its own" })
+              .openapi({ description: "Never here: a message is edited when approved on its own (400)." }),
             only: z.literal("routine").optional().openapi({
               description:
                 "Decide only the ones the server calls `routine` among these ids. Every other stays waiting and comes back in `skipped`.",

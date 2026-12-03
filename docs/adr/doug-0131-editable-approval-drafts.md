@@ -29,15 +29,17 @@ may decide it.
   agent pinned to one address gets no choice. Our mailboxes add no signature, so there is none to remove.
 - **Which connected tools** count is decided by the tool's own name (`isOutboundMessageTool`): it must say it sends,
   replies, forwards, publishes, drafts or creates a message or post, and name nothing else it might do (delete, edit,
-  pay, merge, deploy, run, query, request, proxy and the rest). Its text must be under exactly one of `text`, `body`,
+  pay, merge, deploy, release, run, query, request, proxy, terminal input and the rest, in the singular or plural). A
+  connected server's tool is read by its own name: one whose exposed name was cut at 64 characters, with the whole name
+  not kept, is never editable. Its text must be under exactly one of `text`, `body`,
   `message` or `content`, with no HTML, blocks or markdown form beside it that would be sent instead. A tool that runs
   another by name (`{ name, arguments }`) is read by the inner name, and only its `arguments` change. Composio's
   executor of several actions, its proxy and its sandbox are never editable, nor is a mission's request.
 - **Limits** are the call's own: a mailbox tool's, WhatsApp's, a native connector's input schema or the pinned schema
   of a connected server.
 - **`approve` takes `edits`** and nothing else does: with a refusal they are 400 `approval.edits_on_refuse`, and
-  deciding several at once carries none. Under the approval's row lock, the edits are checked against the draft,
-  written into the stored params, the card's title and detail are written again and `actionHash` is recomputed over
+  deciding several at once carries none (sent there, they refuse the whole request). Under the approval's row lock,
+  the edits are checked against the draft, written into the stored params, the card's title and detail are written again and `actionHash` is recomputed over
   the new params. `runApproved` then runs exactly what the person approved, after the same checks of scope and
   arguments as any approved call (ADR 0015).
 - **The record** is the audit log: `approval.approved` lists the changed fields (`edited`), never their words. The
@@ -45,6 +47,9 @@ may decide it.
 - **The agent is told.** The result it reads starts with what the person changed and the values that went out. An
   action approved ahead (`schedule_action`) says the same, and that only `run_approved_action` sends their version.
 - No new column or table.
+
+A card that offers "Editar" keeps on its face what the message's words don't say: where a connected app's one goes
+(the channel, the chat) and that a WhatsApp send carries a file.
 
 In the web app, "Editar" under the message opens its fields on the card, and "Cancelar edição" drops what was typed.
 What is typed is kept in memory by request (`approvalDrafts`), so every button that approves it sends the words on

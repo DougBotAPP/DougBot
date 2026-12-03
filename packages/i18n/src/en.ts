@@ -6099,6 +6099,7 @@ export const en = {
       previous: "Previous",
       next: "Next",
       steps: "Messages to review",
+      withFile: "With a file attached",
     },
     seeDetails: "See details",
     /** The conversation's card (docs/adr/doug-0055-redesign-vidro.md): the yes in the mock's words, and what opens the rest. */

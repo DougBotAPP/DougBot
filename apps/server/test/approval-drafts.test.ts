@@ -86,6 +86,9 @@ test("edits go with approve alone: anything else is refused, and the agent hears
   const subject = await post("approve", { edits: { subject: "x" } });
   expect(subject.status).toBe(400);
   expect(subject.body).toContain("approval.field_not_editable");
+  // Several decided at once carry none: refused whole, never approved with the edits left out.
+  const many = await owner(`${base}/decide`, { json: { ids: [id], decision: "approve", edits: { body: "no" } } });
+  expect(many.status).toBe(400);
   const refused = await post("refuse", { edits: { body: "no" } });
   expect(refused.status).toBe(400);
   expect(refused.body).toContain("approval.edits_on_refuse");

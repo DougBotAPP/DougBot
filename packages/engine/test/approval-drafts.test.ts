@@ -1,20 +1,35 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeWhatsAppGateway } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
 import {
   type ApprovalEdits,
   actionHash,
+  COMPOSIO_EXECUTOR,
   type ConnectorDeps,
+  type CustomDeps,
+  connectCustomServer,
   createApiKeyConnection,
+  createConnectorToolSource,
   createNativeConnectorToolSource,
+  createScheduleToolSource,
+  createToolGateway,
   createWhatsAppAccount,
   createWhatsAppToolSource,
   decideApproval,
   getApproval,
   handleWhatsAppEvent,
+  insertMessage,
   isOutboundMessageTool,
   listApprovals,
+  type McpConnect,
+  mcpSessionOver,
   operatorAudit,
+  type RoutineBrief,
+  RUN_APPROVED_ACTION,
+  saveCustomTools,
   type ToolContext,
   type ToolGateway,
   updateMailAccount,
@@ -161,6 +176,56 @@ describe("a mailbox's emails", () => {
     await tools.executeApproved(ctx, await row(fx, asked.id));
     expect(box.state.sent).toMatchObject([
       { to: ["ana@client.com"], subject: "Re: Help", text: "On it, you'll have it today.", inReplyTo: "t1" },
+    ]);
+  });
+
+  test("a draft is saved as edited; a forward keeps its subject and the message it forwards", async () => {
+    const { box, tools, fx, ctx } = await mail();
+    box.add({
+      id: "t1",
+      from: { address: "ana@client.com" },
+      to: [{ address: "support@example.com" }],
+      subject: "Invoice",
+      date: new Date().toISOString(),
+    });
+    // Saving a draft asks a person only where the mailbox says so.
+    await fx.db.update(schema.mailAccounts).set({ askActions: ["draft"] });
+    const draft = await ask(tools, ctx, "mail_support_draft", {
+      to: ["ana@acme.com"],
+      subject: "Plan",
+      body: "First words",
+    });
+    const kept = await approve(fx, draft.id, {
+      subject: "The plan",
+      body: "Better words",
+      bcc: ["boss@client.com"],
+      from: "hello@example.com",
+    });
+    expect(kept.title).toContain("Save a draft to ana@acme.com, boss@client.com");
+    expect(kept.email).toMatchObject({ verb: "draft", subject: "The plan", body: "Better words" });
+    expect((await tools.executeApproved(ctx, await row(fx, draft.id))).isError).toBeUndefined();
+    expect(box.state.drafts).toMatchObject([
+      {
+        from: "hello@example.com",
+        to: ["ana@acme.com"],
+        bcc: ["boss@client.com"],
+        subject: "The plan",
+        text: "Better words",
+      },
+    ]);
+    expect(box.state.sent).toEqual([]);
+
+    const forward = await ask(tools, ctx, "mail_support_forward", { message_id: "t1", to: ["bob@acme.com"] });
+    expect((await view(fx, forward.id)).editableDraft).toMatchObject({
+      subject: null,
+      body: { value: "", required: false },
+    });
+    await refusedEdit(fx, forward.id, { subject: "Other" }, "approval.field_not_editable");
+    const decided = await approve(fx, forward.id, { body: "For your records." });
+    expect(decided.email).toMatchObject({ subject: "Fwd: Invoice", original: { subject: "Invoice" } });
+    await tools.executeApproved(ctx, await row(fx, forward.id));
+    expect(box.state.sent).toMatchObject([
+      { to: ["bob@acme.com"], subject: "Fwd: Invoice", text: "For your records.", forwardOf: "t1" },
     ]);
   });
 
@@ -344,6 +409,213 @@ test("a connected app's message is edited by its text alone, within the app's ow
   expect((await view(fx, remove.id)).editableDraft).toBeNull();
 });
 
+/** Telegram connected with a fake Bot API, beside the schedule tools; what it sent is kept. */
+async function telegram() {
+  const sent: Record<string, unknown>[] = [];
+  const http = (async (url: string | URL | Request, init?: RequestInit) => {
+    const method = String(url).split("/").at(-1);
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    if (method === "getMe") return Response.json({ ok: true, result: { id: 9, is_bot: true, username: "acme_bot" } });
+    if (method === "sendMessage") {
+      sent.push(body);
+      return Response.json({ ok: true, result: { message_id: 7, chat: { id: body.chat_id }, date: 1 } });
+    }
+    return Response.json({ ok: true, result: true });
+  }) as typeof fetch;
+  f = await setup();
+  const fx = f;
+  const connectorDeps: ConnectorDeps = {
+    db: fx.db,
+    keyWrappers: [fx.keyWrapper],
+    publicUrl: "https://chat.example.com",
+    http,
+    resolveHost: async () => ["93.184.216.34"],
+  };
+  await createApiKeyConnection(connectorDeps, fx.owner.id, fx.org.id, {
+    connector: "telegram",
+    apiKey: "123456:fake-fixture-bot-token",
+  });
+  const tools = createToolGateway({
+    sources: [
+      createNativeConnectorToolSource(connectorDeps),
+      createScheduleToolSource({ pubsub: fx.pubsub, context: fx.context }),
+    ],
+  });
+  return { fx, tools, sent };
+}
+
+test("an action approved ahead goes out at its time with the approver's words, and the agent is told how", async () => {
+  const { fx, tools, sent } = await telegram();
+  const ctx = await runContext(fx);
+  const asked = await ask(tools, ctx, "schedule_action", {
+    tool: "telegram_send_message",
+    arguments: { chat_id: "5150", text: "Abrimos às 9h." },
+    when: new Date(Date.now() + 2 * 3600_000).toISOString(),
+    title: "Aviso de abertura",
+  });
+  if (!asked.runAt || !asked.routineId) throw new Error("not prepared ahead");
+  expect((await view(fx, asked.id)).editableDraft?.body.value).toBe("Abrimos às 9h.");
+  await approve(fx, asked.id, { body: "Abrimos às 10h." });
+  const stored = await row(fx, asked.id);
+  expect(stored.actionHash).toBe(
+    actionHash({ tool: stored.tool, scope: stored.scope, connectionId: stored.connectionId, params: stored.params }),
+  );
+
+  // The run that asked hears what changed and how to send that version; nothing goes out yet.
+  const note = await tools.executeApproved(ctx, stored);
+  expect(note.content).toContain("edited it first (body)");
+  expect(note.content).toContain("Abrimos às 10h.");
+  expect(note.content).toContain(`${RUN_APPROVED_ACTION} and id ${asked.id}`);
+  expect(sent).toEqual([]);
+
+  // Its routine's run at that time does the stored call: no new card, and the same checks pass on the new hash.
+  const brief: RoutineBrief = {
+    routineId: asked.routineId,
+    routineRunId: crypto.randomUUID(),
+    name: "Aviso de abertura",
+    creatorUserId: fx.owner.id,
+    deliverTo: { channelId: fx.general.id, threadId: null },
+    access: "act",
+    report: "when_new",
+    trigger: "schedule",
+    dueAt: asked.runAt.toISOString(),
+  };
+  const msg = await insertMessage(fx.db, {
+    orgId: fx.org.id,
+    channelId: fx.general.id,
+    author: { type: "person", userId: fx.owner.id },
+    body: "Aviso de abertura",
+    meta: { routineBrief: brief, background: true },
+  });
+  const [run] = await fx.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId: fx.org.id,
+      agentId: fx.agent.id,
+      channelId: fx.general.id,
+      threadRootId: msg.id,
+      triggerMessageId: msg.id,
+      trigger: "mention",
+      hop: 1,
+      background: true,
+    })
+    .returning();
+  const background: ToolContext = {
+    ...ctx,
+    runId: run?.id ?? "",
+    channelId: fx.general.id,
+    threadRootId: msg.id,
+    triggerMessageId: msg.id,
+    background: true,
+  };
+  const ran = await tools.invoke(background, {
+    toolUseId: "tu_ahead",
+    name: RUN_APPROVED_ACTION,
+    input: { id: asked.id },
+  });
+  if (ran.type !== "result") throw new Error(`expected a result, got ${JSON.stringify(ran)}`);
+  expect(ran.output.isError).toBeFalsy();
+  expect(ran.output.content).toContain("edited it first (body)");
+  expect(sent).toEqual([{ chat_id: "5150", text: "Abrimos às 10h." }]);
+  expect(await fx.db.select().from(schema.approvals)).toHaveLength(1);
+});
+
+/** A custom MCP server of one's own, in process: a tool that runs another by name, and one with a dotted name. */
+function ownMcp() {
+  const calls: { tool: string; args: Record<string, unknown> }[] = [];
+  const long = `send_message_to_everyone_${"and_".repeat(8)}then_delete_it`;
+  const connect: McpConnect = async () => {
+    const server = new McpServer({ name: "acme", version: "1" });
+    const tool = (name: string, inputSchema: Record<string, z.ZodType>) =>
+      server.registerTool(name, { description: name, inputSchema }, async (args: Record<string, unknown>) => {
+        calls.push({ tool: name, args });
+        return { content: [{ type: "text" as const, text: "ok" }] };
+      });
+    tool("invoke_tool", { name: z.string(), arguments: z.record(z.string(), z.unknown()) });
+    tool("chat.post_message", { channel: z.string(), text: z.string().max(20) });
+    tool(long, { text: z.string() });
+    tool(COMPOSIO_EXECUTOR, { name: z.string(), arguments: z.record(z.string(), z.unknown()) });
+    const [client, end] = InMemoryTransport.createLinkedPair();
+    await server.connect(end);
+    return mcpSessionOver(client);
+  };
+  return { calls, connect, long, names: ["invoke_tool", "chat.post_message", long, COMPOSIO_EXECUTOR] };
+}
+
+test("a custom server's message is read by the app's own name, also when it runs another by name", async () => {
+  const mcp = ownMcp();
+  f = await setup();
+  const fx = f;
+  const custom: CustomDeps = {
+    db: fx.db,
+    keyWrappers: [fx.keyWrapper],
+    publicUrl: "https://chat.example.com",
+    resolveHost: async () => ["93.184.216.34"],
+    connect: mcp.connect,
+  };
+  const started = await connectCustomServer(custom, fx.owner.id, fx.org.id, {
+    serverUrl: "https://mcp.acme.com/mcp",
+    apiKey: "fake-fixture-key",
+    label: "Acme",
+  });
+  if (started.status !== "connected") throw new Error(`expected connected, got ${started.status}`);
+  await saveCustomTools(custom, fx.owner.id, fx.org.id, started.server.id, {
+    label: "Acme",
+    tools: mcp.names.map((name) => ({ name, access: "approval" as const, label: name.slice(0, 40), confirmed: true })),
+  });
+  const tools = createToolGateway({ sources: [createConnectorToolSource(custom)] });
+  const ctx = await runContext(fx);
+  const exposed = (name: string) => `acme_${name}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
+
+  const wrapped = await ask(tools, ctx, exposed("invoke_tool"), {
+    name: "send_message",
+    arguments: { channel: "#sales", text: "Draft" },
+  });
+  expect((await view(fx, wrapped.id)).editableDraft?.body.value).toBe("Draft");
+  for (const key of ["name", "arguments", "channel", "text"]) {
+    await refusedEdit(fx, wrapped.id, { [key]: "x" }, "approval.field_not_editable");
+  }
+  await approve(fx, wrapped.id, { body: "Final" });
+  await tools.executeApproved(ctx, await row(fx, wrapped.id));
+  expect(mcp.calls).toEqual([
+    { tool: "invoke_tool", args: { name: "send_message", arguments: { channel: "#sales", text: "Final" } } },
+  ]);
+
+  const remove = await ask(tools, ctx, exposed("invoke_tool"), {
+    name: "delete_message",
+    arguments: { text: "which one" },
+  });
+  expect((await view(fx, remove.id)).editableDraft).toBeNull();
+
+  // "Approve always" with an edit: the edited words go out, and the kind is kept.
+  const lasting = await ask(tools, ctx, exposed("chat.post_message"), { channel: "#sales", text: "Weekly" });
+  expect(lasting.approveAlways).toBeTruthy();
+  await decideApproval(deps(fx), fx.owner.id, fx.org.id, lasting.id, {
+    decision: "approve",
+    always: true,
+    edits: { body: "Weekly, edited" },
+  });
+  await tools.executeApproved(ctx, await row(fx, lasting.id));
+  expect(mcp.calls.at(-1)).toEqual({ tool: "chat.post_message", args: { channel: "#sales", text: "Weekly, edited" } });
+  expect(await fx.db.select().from(schema.approvalRules)).toHaveLength(1);
+  await fx.db.delete(schema.approvalRules);
+
+  // A dotted name keeps the server's own limit on its text.
+  const dotted = await ask(tools, ctx, exposed("chat.post_message"), { channel: "#sales", text: "Short" });
+  expect((await view(fx, dotted.id)).editableDraft?.body).toMatchObject({ value: "Short", maxLength: 20 });
+  await refusedEdit(fx, dotted.id, { body: "x".repeat(21) }, "approval.text_too_long");
+
+  // A name cut at 64 characters is read whole: what was cut off says it also deletes.
+  expect(exposed(mcp.long)).toHaveLength(64);
+  expect(isOutboundMessageTool(exposed(mcp.long))).toBe(true);
+  const cut = await ask(tools, ctx, exposed(mcp.long), { text: "bye" });
+  expect((await view(fx, cut.id)).editableDraft).toBeNull();
+
+  // The executor of several actions, whatever it is handed.
+  const several = await ask(tools, ctx, exposed(COMPOSIO_EXECUTOR), { name: "send_message", arguments: { text: "x" } });
+  expect((await view(fx, several.id)).editableDraft).toBeNull();
+});
+
 test("only calls that say words to someone count as messages", () => {
   for (const name of [
     "send_message",
@@ -385,6 +657,17 @@ test("only calls that say words to someone count as messages", () => {
     "update_post",
     "calendar_create_event",
     "add_reply_to_pull_request_comment",
+    "send_transaction",
+    "send_invoices",
+    "send_tip",
+    "send_gift_card",
+    "send_wire",
+    "send_tokens",
+    "send_keys",
+    "send_input",
+    "send_to_terminal",
+    "publish_release",
+    "publish_package",
   ]) {
     expect({ name, message: isOutboundMessageTool(name) }).toEqual({ name, message: false });
   }

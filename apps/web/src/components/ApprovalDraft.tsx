@@ -10,10 +10,10 @@ import {
   isDraftAddress,
   useApprovalDraft,
 } from "@dougbot/client/lib/approval-draft";
-import { approvalLetter, approvalLetterTo } from "@dougbot/client/lib/approval-words";
+import { approvalLetter, approvalLetterTo, draftContext } from "@dougbot/client/lib/approval-words";
 import { Button, Field, FormStack, Input, Locked, Select, Textarea } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useTextLimit } from "@/hooks/useTextLimit";
@@ -46,6 +46,18 @@ export function ApprovalDraftBlock({ approval, read }: { approval: Approval; rea
       )}
     </div>
   );
+}
+
+/**
+ * The line an editable message's card keeps beside its words, which the preview and the fields don't say: where a
+ * connected app's one goes, or that a WhatsApp send carries a file. An email says its own.
+ */
+export function draftLine(t: TFunction, locale: string, approval: Approval) {
+  if (approval.tool === "whatsapp_send" && !approval.connector) {
+    const file = approval.params.file;
+    return typeof file === "string" && file.trim() ? t("approval.draft.withFile") : "";
+  }
+  return draftContext(approval, locale);
 }
 
 /** Who it goes to, which editing never changes. */
@@ -96,7 +108,18 @@ function DraftForm({ approval, entry }: { approval: Approval; entry: DraftEntry 
     <div className="rq-draft__form" data-esc-own="">
       <Locked when={deciding}>
         <FormStack>
-          {to && <p className="rq-draft__to">{to}</p>}
+          {to && (
+            <p className="rq-draft__to">
+              {/* A long address breaks before its "@", and inside a part only when that alone doesn't fit. */}
+              {to.split(/(?=@)/).map((part, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one line, in place
+                <Fragment key={i}>
+                  {i > 0 && <wbr />}
+                  {part}
+                </Fragment>
+              ))}
+            </p>
+          )}
           {editable.from && (
             <Field label={t("approval.draft.from")}>
               <Select

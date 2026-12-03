@@ -5939,6 +5939,7 @@ export const ptBR = {
       previous: "Anterior",
       next: "Próximo",
       steps: "Mensagens para revisar",
+      withFile: "Com um arquivo anexado",
     },
     seeDetails: "Ver detalhes",
     /** O cartão da conversa (docs/adr/doug-0055-redesign-vidro.md): o sim nas palavras do mock, e o que abre o resto. */

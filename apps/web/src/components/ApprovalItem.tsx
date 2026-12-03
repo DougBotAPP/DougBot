@@ -1,5 +1,6 @@
 import type { Agent, Approval, Member } from "@dougbot/client";
 import { useCancelApproval, useDecideApproval, useDecideApprovals } from "@dougbot/client";
+import { useApprovalDraftsState } from "@dougbot/client/lib/approval-draft";
 import {
   type ApprovalAction,
   aheadPhase,
@@ -93,6 +94,8 @@ export function ApproveAlways({
   const others = useDecideApprovals(org.id);
   const details = useContext(OpenDetailsContext);
   const draft = useDraftButton(approval);
+  // Those it approves too go with their edits: one that can't be sent holds this yes as well.
+  const theirs = useApprovalDraftsState(also);
   if (!approveAlwaysOffered(approval)) return null;
   const g = agentGrammar(agent?.name ?? t("channel.unknownAgent"));
   const kind = approval.approveAlways;
@@ -146,7 +149,7 @@ export function ApproveAlways({
         size="sm"
         variant={primary ? "primary" : undefined}
         icon="check"
-        disabled={decide.isPending || others.isPending || draft.blocked}
+        disabled={decide.isPending || others.isPending || draft.blocked || theirs.blocked > 0}
         loading={decide.isPending}
         onClick={(e) => always(e.currentTarget)}
       >

@@ -38,12 +38,14 @@ export function DraftSteps({ drafts, children }: { drafts: Approval[]; children:
           <span className="rq__steps-at" aria-live="polite">
             {t("approval.draft.position", { n: at + 1, total: drafts.length })}
           </span>
-          <Button size="sm" disabled={at === 0} onClick={() => go(at - 1)}>
-            {t("approval.draft.previous")}
-          </Button>
-          <Button size="sm" disabled={at === drafts.length - 1} onClick={() => go(at + 1)}>
-            {t("approval.draft.next")}
-          </Button>
+          <span className="rq__steps-go">
+            <Button size="sm" disabled={at === 0} onClick={() => go(at - 1)}>
+              {t("approval.draft.previous")}
+            </Button>
+            <Button size="sm" disabled={at === drafts.length - 1} onClick={() => go(at + 1)}>
+              {t("approval.draft.next")}
+            </Button>
+          </span>
         </nav>
       )}
       <ul className="rq__steps-one">{children(shown)}</ul>
