@@ -461,7 +461,17 @@ function FileView({
 }
 
 /** One photo or video large, in the viewer. */
-function ViewerItem({ message, url, thumbUrl, w }: { message: WhatsAppMessage; url: string; thumbUrl?: string; w: WhatsAppWords }) {
+function ViewerItem({
+  message,
+  url,
+  thumbUrl,
+  w,
+}: {
+  message: WhatsAppMessage;
+  url: string;
+  thumbUrl?: string;
+  w: WhatsAppWords;
+}) {
   if (message.kind === "video") {
     return (
       // biome-ignore lint/a11y/useMediaCaption: a video someone sent has no captions to offer
@@ -964,7 +974,9 @@ function Conversation({
             onClick={onBack}
           />
           <span className={twoLines ? "wa-conv__face ac-faceline" : "wa-conv__face"}>
-            {chat && <Avatar name={title} size="md" imageUrl={whatsappPhotoUrl(org.id, account.id, chat) ?? undefined} />}
+            {chat && (
+              <Avatar name={title} size="md" imageUrl={whatsappPhotoUrl(org.id, account.id, chat) ?? undefined} />
+            )}
             <span className="wa-conv__who">
               <strong className={twoLines ? "wa-conv__name ac-captop" : "wa-conv__name"}>{title}</strong>
               {chat?.agent ? (

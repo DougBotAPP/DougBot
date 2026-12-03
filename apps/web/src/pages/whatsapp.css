@@ -746,17 +746,7 @@ a.wa-bubble__file {
     display: inline-flex;
   }
   /* The contact's name and number keep one line each and give way to the buttons beside them. */
-  /* The face and the name with its line, which give way before the header's controls. */
-.wa-conv__face {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-}
-.wa-conv__face.ac-faceline {
-  align-items: flex-start;
-}
-.wa-conv__who {
+  .wa-conv__who {
     flex: 1 1 0;
   }
   .wa-conv__name {
