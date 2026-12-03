@@ -15,7 +15,7 @@ import {
   refreshCustomServer,
   type ToolDefinition,
 } from "../src";
-import { mcpFailure, recalls } from "../src/connectors/mcp-recovery";
+import { type McpFailureKind, mcpFailure, recalls } from "../src/connectors/mcp-recovery";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -148,7 +148,7 @@ const later = (ms: number) => setSystemTime(new Date(Date.now() + ms));
 
 describe("reading a failure that carries only words", () => {
   // The address-pinned fetch throws a TypeError with Node's message and no code.
-  const said: [string, string, boolean, boolean][] = [
+  const said: [string, McpFailureKind, boolean, boolean][] = [
     ["connect ECONNREFUSED 93.184.216.34:443", "unreached", true, true],
     ["Client network socket disconnected before secure TLS connection was established", "unreached", true, true],
     ["write EPIPE", "unreached", true, true],
