@@ -91,6 +91,11 @@ test("a fixed model never changes: it waits for the reset, says until when, and 
   [run] = await w.runs();
   expect(run?.status).toBe("done");
   expect(w.asked().at(-1)).toBe("claude-haiku-5-5");
+  // What was written during the wait reaches the model with the first message, and nothing is left unread.
+  const woken = JSON.stringify(w.fx.provider.calls.at(-1)?.request.messages);
+  expect(woken).toContain("[ana]: oi\"");
+  expect(woken).toContain("[ana]: oi?");
+  expect(run?.pendingMessageIds).toEqual([]);
 });
 
 test("a new message tries a parked run once, and Parar cancels it", async () => {
