@@ -48,6 +48,7 @@ import {
   dougKey,
   dougQgOf,
   dougSkills,
+  offeredDougAgents,
 } from "./index";
 import { type Business, dougPicks } from "./picks";
 import { dougTeamTextsLoaded } from "./texts";
@@ -114,9 +115,10 @@ const channelName = (locale: AppLocale, qg: DougQg) => {
 
 /** Who is made: the templates of `handles`, all of them when absent. Unknown handles are refused. */
 function chosenTemplates(handles: readonly string[] | null | undefined) {
-  const all = dougAgents();
+  const all = offeredDougAgents();
   if (!handles) return all;
-  const known = new Set(all.map((t) => t.handle));
+  // A handle of the roster this server has no text for is no stranger: it is just not made.
+  const known = new Set(dougAgents().map((t) => t.handle));
   const strangers = handles.filter((h) => !known.has(h));
   if (strangers.length > 0) {
     throw new ValidationError(`The Doug team has no ${strangers.map((h) => `@${h}`).join(", ")}`, "doug_team.unknown", {
@@ -276,7 +278,7 @@ export async function dougTemplateView(
 ): Promise<DougTemplateView> {
   const locale = await personLocale(deps.db, userId, preferred);
   const personal = await isPersonalWorkspace(deps.db, orgId);
-  const all = dougAgents();
+  const all = offeredDougAgents();
   const { params, channelOf } = await dougParams(
     deps,
     { orgId, channelId: "", personId: userId },

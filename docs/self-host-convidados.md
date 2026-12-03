@@ -45,7 +45,8 @@ servidor.
 
 ## 3. Agentes, templates e o computador dos agentes
 
-Já vêm no DougBot o Doug (o seu braço direito), o **time Doug** (19 agentes, com o Doug, e as habilidades deles),
+Já vêm no DougBot o Doug (o seu braço direito), o **time Doug** (os agentes da casa e as habilidades deles; a lista
+de times mostra quantos vêm na sua imagem),
 os bots e as integrações. Num workspace de empresa, o time Doug inteiro é o primeiro da lista de times prontos, e os
 times por negócio são recortes dele; o workspace pessoal tem os times dele. Quem já tinha o servidor instalado passa a
 ver o time depois da atualização, e os agentes criados antes continuam como estavam.
