@@ -37,3 +37,6 @@ release-log.txt
 # Android builds of the local modules
 apps/mobile/modules/*/android/build/
 apps/mobile/modules/*/android/.gradle/
+# The commit's export for the image's source offer, made before a build (docs/adr/doug-0125-source-offer.md).
+.source-offer/*
+!.source-offer/README.md

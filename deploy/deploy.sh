@@ -90,7 +90,18 @@ main() {
     # What the new version brings, for the open tabs' update card: the image's context has no .git
     # (apps/web/vite-release-notes.ts, RELEASE_LOG_ARGS).
     git log -n300 --no-merges --format='%H %s' >release-log.txt
-    docker build --tag agentes:next .
+    # The commit's own files, for the server to offer its source (docs/adr/doug-0125-source-offer.md): only from a
+    # checkout that matches the commit, so the archive is never other code than the image runs.
+    mkdir -p .source-offer
+    rm -f .source-offer/commit.tar
+    if git diff --quiet HEAD --; then
+      git archive --format=tar --output=.source-offer/commit.tar "$target"
+    else
+      echo "deploy: tracked files differ from ${target:0:7}: this image carries no source archive" >&2
+    fi
+    docker build --tag agentes:next --build-arg "DOUG_COMMIT=$target" \
+      --build-arg "DOUG_BUILT_AT=$(git log -1 --format=%cI "$target")" .
+    rm -f .source-offer/commit.tar
   fi
   if [[ -n $version ]]; then
     # In the image, not in the container's environment: a rollback to it, or a restart by hand, keeps its version.

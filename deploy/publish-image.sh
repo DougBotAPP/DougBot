@@ -52,6 +52,17 @@ for platform in "${wanted[@]}"; do
   fi
 done
 
+# The commit's own files for the source offer (docs/adr/doug-0125-source-offer.md): the build's context has no .git.
+# Only from a checkout that matches the commit, so the archive is never other code than the image runs.
+mkdir -p .source-offer
+trap 'rm -f .source-offer/commit.tar' EXIT
+rm -f .source-offer/commit.tar
+if git diff --quiet HEAD --; then
+  git archive --format=tar --output=.source-offer/commit.tar "$commit"
+else
+  echo "Tracked files differ from $commit: this image carries no source archive." >&2
+fi
+
 docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" \
   --build-arg "DOUG_COMMIT=$commit" --build-arg "DOUG_BUILT_AT=$built_at" \
   --tag "$IMAGE:doug-$commit" --tag "$IMAGE:latest" \
