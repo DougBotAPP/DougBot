@@ -3,6 +3,33 @@
     "failed": "Eso no funcionó. Inténtalo de nuevo.",
     "send": "Enviar"
   },
+  "carplay": {
+    "state": {
+      "connecting": "Llamando",
+      "listening": "Escuchando",
+      "thinking": "Trabajando en ello",
+      "speaking": "Hablando",
+      "muted": "Micrófono apagado"
+    },
+    "notice": {
+      "signedOut": "DougBot no tiene la sesión iniciada",
+      "noMic": "DougBot no tiene acceso al micrófono",
+      "voiceOff": "La voz no está disponible en este espacio de trabajo",
+      "noCredits": "Se acabaron los créditos de voz",
+      "offline": "Sin conexión ahora",
+      "noAgent": "No hay ningún agente con quien hablar aquí",
+      "busy": "Ya hay una llamada en el teléfono",
+      "failed": "No funcionó",
+      "paused": "En pausa",
+      "ended": "Listo para hablar"
+    },
+    "current": "Elegido",
+    "mute": "Silenciar",
+    "unmute": "Activar micrófono",
+    "end": "Terminar",
+    "agents": "Agentes",
+    "talk": "Hablar"
+  },
   "shortcuts": {
     "title": "Atajos",
     "on": "Hablar con un agente fuera de la app",

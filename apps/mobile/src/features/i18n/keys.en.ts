@@ -12,6 +12,34 @@ export const featureKeysEn = {
     failed: "That didn't work. Try again.",
     send: "Send",
   },
+  /** The app in the car (docs/adr/doug-0130-carplay-voice.md): read at a glance, so short. */
+  carplay: {
+    state: {
+      connecting: "Calling",
+      listening: "Listening",
+      thinking: "Working on it",
+      speaking: "Speaking",
+      muted: "Microphone off",
+    },
+    notice: {
+      signedOut: "DougBot is signed out",
+      noMic: "DougBot has no microphone access",
+      voiceOff: "Voice is not available in this workspace",
+      noCredits: "The voice credits have run out",
+      offline: "No connection right now",
+      noAgent: "No agent to talk to here",
+      busy: "There is already a call on the phone",
+      failed: "That didn't work",
+      paused: "Paused",
+      ended: "Ready to talk",
+    },
+    current: "Chosen",
+    mute: "Mute",
+    unmute: "Unmute",
+    end: "End",
+    agents: "Agents",
+    talk: "Talk",
+  },
   /** "Falar com o agente" outside the app (docs/adr/doug-0126-talk-from-the-button.md). */
   shortcuts: {
     title: "Shortcuts",

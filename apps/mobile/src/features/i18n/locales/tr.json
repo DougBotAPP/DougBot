@@ -3,6 +3,33 @@
     "failed": "Olmadı. Tekrar deneyin.",
     "send": "Gönder"
   },
+  "carplay": {
+    "state": {
+      "connecting": "Aranıyor",
+      "listening": "Dinliyor",
+      "thinking": "Üzerinde çalışıyor",
+      "speaking": "Konuşuyor",
+      "muted": "Mikrofon kapalı"
+    },
+    "notice": {
+      "signedOut": "DougBot oturumu kapalı",
+      "noMic": "DougBot’un mikrofon erişimi yok",
+      "voiceOff": "Bu çalışma alanında ses kullanılamıyor",
+      "noCredits": "Ses kredileri bitti",
+      "offline": "Şu anda bağlantı yok",
+      "noAgent": "Burada konuşulacak bir ajan yok",
+      "busy": "Telefonda zaten bir arama var",
+      "failed": "Olmadı",
+      "paused": "Duraklatıldı",
+      "ended": "Konuşmaya hazır"
+    },
+    "current": "Seçili",
+    "mute": "Sessize al",
+    "unmute": "Sesi aç",
+    "end": "Bitir",
+    "agents": "Ajanlar",
+    "talk": "Konuş"
+  },
   "shortcuts": {
     "title": "Kestirmeler",
     "on": "Uygulama dışında bir ajanla konuş",

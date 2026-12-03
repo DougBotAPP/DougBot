@@ -5,6 +5,69 @@
   "app.send": {
     "value": "Send"
   },
+  "carplay.state.connecting": {
+    "value": "Calling"
+  },
+  "carplay.state.listening": {
+    "value": "Listening"
+  },
+  "carplay.state.thinking": {
+    "value": "Working on it"
+  },
+  "carplay.state.speaking": {
+    "value": "Speaking"
+  },
+  "carplay.state.muted": {
+    "value": "Microphone off"
+  },
+  "carplay.notice.signedOut": {
+    "value": "DougBot is signed out"
+  },
+  "carplay.notice.noMic": {
+    "value": "DougBot has no microphone access"
+  },
+  "carplay.notice.voiceOff": {
+    "value": "Voice is not available in this workspace"
+  },
+  "carplay.notice.noCredits": {
+    "value": "The voice credits have run out"
+  },
+  "carplay.notice.offline": {
+    "value": "No connection right now"
+  },
+  "carplay.notice.noAgent": {
+    "value": "No agent to talk to here"
+  },
+  "carplay.notice.busy": {
+    "value": "There is already a call on the phone"
+  },
+  "carplay.notice.failed": {
+    "value": "That didn't work"
+  },
+  "carplay.notice.paused": {
+    "value": "Paused"
+  },
+  "carplay.notice.ended": {
+    "value": "Ready to talk"
+  },
+  "carplay.current": {
+    "value": "Chosen"
+  },
+  "carplay.mute": {
+    "value": "Mute"
+  },
+  "carplay.unmute": {
+    "value": "Unmute"
+  },
+  "carplay.end": {
+    "value": "End"
+  },
+  "carplay.agents": {
+    "value": "Agents"
+  },
+  "carplay.talk": {
+    "value": "Talk"
+  },
   "shortcuts.title": {
     "value": "Shortcuts"
   },
