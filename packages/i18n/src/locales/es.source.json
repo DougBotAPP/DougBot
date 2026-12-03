@@ -13683,6 +13683,63 @@
   "approval.seeEmail": {
     "value": "See the email"
   },
+  "approval.draft.edit": {
+    "value": "Edit"
+  },
+  "approval.draft.cancel": {
+    "value": "Cancel editing"
+  },
+  "approval.draft.from": {
+    "value": "From"
+  },
+  "approval.draft.bcc": {
+    "value": "Bcc"
+  },
+  "approval.draft.bccExample": {
+    "value": "ana@example.com, ben@example.com"
+  },
+  "approval.draft.subject": {
+    "value": "Subject"
+  },
+  "approval.draft.body": {
+    "value": "Message"
+  },
+  "approval.draft.send": {
+    "value": "Approve and send"
+  },
+  "approval.draft.publish": {
+    "value": "Approve and post"
+  },
+  "approval.draft.save": {
+    "value": "Approve and save"
+  },
+  "approval.draft.holdSend": {
+    "value": "Hold to send"
+  },
+  "approval.draft.holdPublish": {
+    "value": "Hold to post"
+  },
+  "approval.draft.holdAll": {
+    "value": "Hold to approve all"
+  },
+  "approval.draft.edited": {
+    "value": "Edited by you, not approved yet"
+  },
+  "approval.draft.position": {
+    "value": "{{n}} of {{total}}"
+  },
+  "approval.draft.previous": {
+    "value": "Previous"
+  },
+  "approval.draft.next": {
+    "value": "Next"
+  },
+  "approval.draft.steps": {
+    "value": "Messages to review"
+  },
+  "approval.draft.withFile": {
+    "value": "With a file attached"
+  },
   "approval.seeDetails": {
     "value": "See details"
   },
@@ -42620,6 +42677,42 @@
   },
   "errors.approval.alwaysUnavailable": {
     "value": "This request can't be approved for good. Approve just this one."
+  },
+  "errors.approval.notEditable": {
+    "value": "This request has no text you can change."
+  },
+  "errors.approval.editsOnRefuse": {
+    "value": "A refusal can't change the message. Say what to change in the reason."
+  },
+  "errors.approval.fieldNotEditable": {
+    "value": "That part of the request can't be changed."
+  },
+  "errors.approval.editInvalid": {
+    "value": "The app doesn't take that text. Check it and try again."
+  },
+  "errors.approval.bodyRequired": {
+    "value": "Write the message."
+  },
+  "errors.approval.subjectRequired": {
+    "value": "Write the subject."
+  },
+  "errors.approval.subjectOneLine": {
+    "value": "A subject is a single line."
+  },
+  "errors.approval.textTooLong": {
+    "value": "The text can have up to {{max}} characters."
+  },
+  "errors.approval.bccTooMany": {
+    "value": "Bcc takes up to {{max}} addresses."
+  },
+  "errors.approval.bccInvalid": {
+    "value": "\"{{value}}\" isn't an email address."
+  },
+  "errors.approval.recipientNotAllowed": {
+    "value": "This agent can't email {{value}}."
+  },
+  "errors.approval.fromNotAllowed": {
+    "value": "This agent can't send from that address."
   },
   "errors.mail.relayUnreachable": {
     "value": "DougBot's connector service didn't answer, so this app can't be connected now. Try again in a few minutes."

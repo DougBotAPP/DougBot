@@ -5961,6 +5961,27 @@
     "askPlain": "Potrzebuję twojej zgody, żeby kontynuować:",
     "askPlainOther": "Potrzebuję zgody, żeby kontynuować:",
     "seeEmail": "Zobacz e-mail",
+    "draft": {
+      "edit": "Edytuj",
+      "cancel": "Anuluj edycję",
+      "from": "Od",
+      "bcc": "UDW",
+      "bccExample": "anna@przyklad.com, ben@przyklad.com",
+      "subject": "Temat",
+      "body": "Wiadomość",
+      "send": "Zatwierdź i wyślij",
+      "publish": "Zatwierdź i opublikuj",
+      "save": "Zatwierdź i zapisz",
+      "holdSend": "Przytrzymaj, aby wysłać",
+      "holdPublish": "Przytrzymaj, aby opublikować",
+      "holdAll": "Przytrzymaj, aby zatwierdzić wszystko",
+      "edited": "Edytowane przez Ciebie, jeszcze niezatwierdzone",
+      "position": "{{n}} z {{total}}",
+      "previous": "Poprzednia",
+      "next": "Następna",
+      "steps": "Wiadomości do przejrzenia",
+      "withFile": "Z załączonym plikiem"
+    },
     "seeDetails": "Zobacz szczegóły",
     "go": {
       "post": "Możesz opublikować",
@@ -18619,7 +18640,19 @@
       "notRequester": "Wysłać może tylko osoba, która o to prosiła."
     },
     "approval": {
-      "alwaysUnavailable": "Tej prośby nie można zatwierdzić na stałe. Zatwierdź tylko tę jedną."
+      "alwaysUnavailable": "Tej prośby nie można zatwierdzić na stałe. Zatwierdź tylko tę jedną.",
+      "notEditable": "Ta prośba nie ma tekstu, który możesz zmienić.",
+      "editsOnRefuse": "Odmowa nie może zmienić wiadomości. Napisz w uzasadnieniu, co zmienić.",
+      "fieldNotEditable": "Tej części prośby nie można zmienić.",
+      "editInvalid": "Aplikacja nie przyjmuje tego tekstu. Sprawdź go i spróbuj ponownie.",
+      "bodyRequired": "Napisz wiadomość.",
+      "subjectRequired": "Napisz temat.",
+      "subjectOneLine": "Temat to jedna linia.",
+      "textTooLong": "Tekst może mieć najwyżej {{max}} znaków.",
+      "bccTooMany": "UDW przyjmuje najwyżej {{max}} adresów.",
+      "bccInvalid": "\"{{value}}\" to nie jest adres e-mail.",
+      "recipientNotAllowed": "Ten agent nie może pisać na {{value}}.",
+      "fromNotAllowed": "Ten agent nie może wysyłać z tego adresu."
     },
     "mail": {
       "relayUnreachable": "Usługa łączników DougBot nie odpowiedziała, więc teraz nie można połączyć tej aplikacji. Spróbuj ponownie za kilka minut.",
