@@ -513,7 +513,7 @@ export function awayRun(entries: ActivityEntry[], runs: LiveRun[]): LiveRun | un
   const agents = entries.filter((e) => e.type === "agent");
   const solo = agents.length === 1 ? agents[0] : undefined;
   if (!solo || agentRunsAtWork(runs, solo.id).length > 1) return undefined;
-  return runs.find((r) => r.agentId === solo.id);
+  return runs.find((r) => r.agentId === solo.id && r.status !== "failed");
 }
 
 /** How many things the one agent at work here does at once (0 with several agents or none). */

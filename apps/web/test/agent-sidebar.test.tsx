@@ -222,6 +222,28 @@ describe("what the viewer sees", () => {
     expect(css).toMatch(/\.dm-side__status \.ac-presence\[data-presence="working"\] \{\s*--presence: var\(--agent\);/);
   });
 
+  test("its run fails: Agora lets it go at once, no Pensando or Parar for a run that is over", async () => {
+    widthIs(DM_SIDE_WIDE_QUERY);
+    const state = seedState();
+    const channelId = seedDm(state, { type: "agent", id: ADA_ID });
+    const api = createFakeApi(state);
+    const { sockets } = await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
+    await settle(12);
+    const socket = sockets.last();
+    const ids = { channelId, threadId: null, runId: "r-ada", agentId: ADA_ID };
+    const ev = (event: object) => act(async () => socket.push({ type: "event", channelId, event }));
+    await act(async () => socket.open());
+    await ev({ type: "agent.run", ...ids, status: "running" });
+    await settle(3);
+    expect((side() as HTMLElement).querySelector(".vd-timeline")?.textContent).toContain("Pensando");
+    // A pinned model that is gone (404): the failed row stays in memory for the conversation's card.
+    await ev({ type: "agent.idle", ...ids });
+    await ev({ type: "run.finished", ...ids, status: "failed", error: "model_not_found" });
+    await settle(3);
+    expect((side() as HTMLElement).querySelector(".vd-runpane__head")).toBeNull();
+    expect((side() as HTMLElement).textContent).not.toContain("Pensando");
+  });
+
   test("Agora's steps: what an ended one came to under its title, the app under the one still at work", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     const state = seedState();

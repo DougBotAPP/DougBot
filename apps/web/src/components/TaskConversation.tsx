@@ -1,5 +1,5 @@
 import type { Issue } from "@dougbot/client";
-import { runsInChannel, useTaskConversation, useTaskUnread } from "@dougbot/client";
+import { runsAtWork, useTaskConversation, useTaskUnread } from "@dougbot/client";
 import { conversationLine } from "@dougbot/client/lib/issues";
 import { badgeCount } from "@dougbot/client/lib/unread";
 import { Button, CountBadge, CountChip, Icon } from "@dougbot/ui";
@@ -22,7 +22,7 @@ export function useTaskLive(issue: Pick<Issue, "conversation">) {
   const rootId = issue.conversation?.rootId;
   // Its thread's runs: a channel may hold several tasks' threads (ADR doug-0018).
   const live = useStreams((s) =>
-    channelId ? runsInChannel(s, channelId).some((r) => !rootId || r.threadId === rootId) : false,
+    channelId ? runsAtWork(s, channelId).some((r) => !rootId || r.threadId === rootId) : false,
   );
   return Boolean(issue.conversation?.working) || live;
 }

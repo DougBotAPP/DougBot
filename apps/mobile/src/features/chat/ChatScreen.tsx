@@ -909,7 +909,7 @@ function Chat({
       stopsMovedOn(
         shownMessages,
         // At work for real, not a guess at who will answer.
-        runs.filter((r) => !r.provisional).map((r) => r.agentId),
+        runs.filter((r) => !r.provisional && r.status !== "failed").map((r) => r.agentId),
       ),
     [shownMessages, runs],
   );
