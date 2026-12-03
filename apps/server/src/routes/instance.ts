@@ -37,7 +37,7 @@ const InstanceResponse = z
     }),
     cloud: z.boolean().openapi({
       description:
-        "One of DougBot's own servers (`PUBLIC_URL` on DougBot): `/terms` and `/privacy` show DougBot Cloud's Terms and Privacy Policy. Any other server serves DougBot's own at `/termos`, `/privacidade`, `/terms` and `/privacy`, or sends them to its `TERMS_URL` and `PRIVACY_URL`.",
+        "One of DougBot's own servers (`PUBLIC_URL` on DougBot): `/terms` and `/privacy` (English) and `/termos` and `/privacidade` (Portuguese) are DougBot's own documents there by default. Any other server serves DougBot's own at the same addresses when it names its company, or sends them to its `TERMS_URL` and `PRIVACY_URL`. No server shows another project's contract.",
     }),
     testflight: z
       .object({

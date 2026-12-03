@@ -30,6 +30,10 @@
   <!-- Voice messages and voice calls: what the Mac says when the site first asks for the microphone. -->
   <key>NSMicrophoneUsageDescription</key>
   <string>DougBot uses the microphone for voice messages and voice calls.</string>
+  <!-- Dictation: the site falls back to the browser's own speech recognition (webkitSpeechRecognition) where the workspace
+       has no speech engine; WebKit ends the app without this text the first time it listens. -->
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>DougBot uses speech recognition to turn what you say into text when you dictate a message.</string>
   <!-- What the Mac says if something the app runs opens one of these folders while Full Disk Access is off
        (ADR 0165): the agents on this Mac, the app's children, ask in the app's name. -->
   <key>NSDesktopFolderUsageDescription</key>

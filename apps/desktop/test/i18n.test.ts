@@ -120,7 +120,7 @@ describe("desktop strings", () => {
     const prompts = Object.keys(info)
       .filter((key) => /^NS\w+UsageDescription$/.test(key))
       .sort();
-    expect(prompts.length).toBe(6);
+    expect(prompts.length).toBe(7);
     // The reference plist and the package agree on every English prompt and on the Bonjour services.
     const plist = await Bun.file(join(BUILD, "Info.plist")).text();
     for (const key of prompts) {

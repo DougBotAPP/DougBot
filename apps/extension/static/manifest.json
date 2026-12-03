@@ -25,13 +25,13 @@
   },
   "options_ui": {
     "page": "options.html",
-    "open_in_tab": false
+    "open_in_tab": true
   },
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
-  "permissions": ["sidePanel", "storage", "scripting", "tabs", "activeTab", "tabGroups"],
+  "permissions": ["sidePanel", "storage", "scripting", "tabs", "activeTab", "tabGroups", "alarms"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
-  "optional_permissions": ["debugger"]
+  "optional_permissions": ["debugger", "notifications"]
 }

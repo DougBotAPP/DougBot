@@ -20,6 +20,21 @@ export const DESKTOP_TAG_PREFIX = "dougbot-desktop-v";
 const LATEST_TTL_MS = 5 * 60_000;
 const GITHUB_API = "https://api.github.com";
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+
+/** Orders two versions by their numbers; a pre-release (`1.2.3-beta`) is before its release. */
+export function compareVersions(a: string, b: string): number {
+  const [numsA = "", preA] = a.split(/-(.*)/s);
+  const [numsB = "", preB] = b.split(/-(.*)/s);
+  const x = numsA.split(".").map(Number);
+  const y = numsB.split(".").map(Number);
+  for (let i = 0; i < 3; i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  if (preA === undefined && preB !== undefined) return 1;
+  if (preA !== undefined && preB === undefined) return -1;
+  return 0;
+}
 const FILE_NAME = /^[\w.-]{1,200}$/;
 
 export interface DesktopRelease {
@@ -181,7 +196,7 @@ function releaseReader<T, K extends string>(
 
   /**
    * An asset's bytes: GitHub redirects to a signed URL, which must not get our token. `range`: the part a
-   * client asked for (the updater's differential downloads), asked of the signed URL, never with our token.
+   * client asked for (differential updates or resumed downloads), asked of the signed URL, never with our token.
    */
   async function assetResponse(asset: GitHubAsset, range?: string | null): Promise<Response> {
     const first = await http(asset.url, {
@@ -245,7 +260,8 @@ function releaseReader<T, K extends string>(
       const asset = (release.assets ?? []).find((a) => a.name === file);
       if (!asset) return null;
       const response = await assetResponse(asset, range);
-      return response.ok ? { response, name: asset.name } : null;
+      // 416: the range asked past the end of the file, which the client must hear.
+      return response.ok || response.status === 416 ? { response, name: asset.name } : null;
     },
   };
 }
@@ -466,6 +482,9 @@ export function registerDesktopRoutes(
     if (platform && onLinux(platform) && c.req.query("bundle") !== "appimage") return c.body(null, 204);
     const release = platform ? await releases.latest(platform).catch(() => null) : null;
     if (!release?.updater) return c.body(null, 204);
+    // Nothing to install for an app on the newest version or past it (a build of ours not released yet): 204.
+    const current = c.req.query("current");
+    if (current && SEMVER.test(current) && compareVersions(release.version, current) <= 0) return c.body(null, 204);
     return c.json(
       {
         version: release.version,
@@ -525,7 +544,8 @@ function registerElectronUpdate(api: OpenAPIHono, deps: AppDeps, releases: Deskt
       const value = upstream.headers.get(name);
       if (value) headers.set(name, value);
     }
-    return new Response(upstream.body, { status: upstream.status === 206 ? 206 : 200, headers });
+    const status = upstream.status === 206 || upstream.status === 416 ? upstream.status : 200;
+    return new Response(status === 416 ? null : upstream.body, { status, headers });
   });
 }
 
@@ -547,7 +567,8 @@ function registerDownload(
     const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
     const limit = await deps.adapters.rateLimiter.consume(`${kind}-download:${ip}`, DOWNLOAD_LIMIT);
     if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many requests. Try again in a minute.");
-    const found = await releases.download(c.req.param("version"), c.req.param("file")).catch(() => null);
+    const range = c.req.header("range");
+    const found = await releases.download(c.req.param("version"), c.req.param("file"), range).catch(() => null);
     if (!found) return apiError(c, 404, `${kind}.not_found`, "This build is not available");
     const upstream = found.response;
     const headers = new Headers({
@@ -558,7 +579,12 @@ function registerDownload(
     });
     const length = upstream.headers.get("content-length");
     if (length) headers.set("content-length", length);
-    return new Response(upstream.body, { status: 200, headers });
+    // Resumable downloads (a 170 MB .dmg over a bad connection): the pieces pass through as the storage gave them.
+    headers.set("accept-ranges", "bytes");
+    const contentRange = upstream.headers.get("content-range");
+    if (contentRange) headers.set("content-range", contentRange);
+    const status = upstream.status === 206 || upstream.status === 416 ? upstream.status : 200;
+    return new Response(status === 416 ? null : upstream.body, { status, headers });
   });
 }
 

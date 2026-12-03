@@ -208,6 +208,7 @@ import type {
   ProposalEdits,
   ReactionCount,
   ReminderInput,
+  ReportReason,
   RequestHeader,
   RightHandApprovals,
   RightHandApprovalsInput,
@@ -7461,6 +7462,7 @@ export function useNotificationReply(orgId: string) {
 function part<
   K extends
     | "pins"
+    | "safety"
     | "threadFollows"
     | "reads"
     | "working"
@@ -7874,6 +7876,39 @@ export function usePinMessage(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
       void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId, "thread"] });
     },
+  });
+}
+
+/** The people I blocked in this workspace (docs/adr/doug-0120-report-and-block.md); empty where the server has no blocks. */
+export function useBlockedPeople(orgId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.blocks(orgId),
+    queryFn: () => part(api, "safety").blocks(orgId),
+    enabled: Boolean(api.safety),
+    staleTime: 60_000,
+  });
+}
+
+/** Block or unblock a person; the blocked list follows. */
+export function useBlockPerson(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, blocked }: { userId: string; blocked: boolean }) => {
+      const safety = part(api, "safety");
+      return blocked ? safety.block(orgId, userId) : safety.unblock(orgId, userId);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.blocks(orgId) }),
+  });
+}
+
+/** Report a message: `reported` is false when this person had already reported it. */
+export function useReportMessage(orgId: string) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: (input: { channelId: string; messageId: string; reason: ReportReason; note?: string }) =>
+      part(api, "safety").report(orgId, input),
   });
 }
 

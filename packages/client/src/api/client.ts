@@ -131,6 +131,7 @@ import type {
   AuthConfig,
   BatchInviteResult,
   BillingFrom,
+  BlockedPerson,
   BlockState,
   BrainKind,
   BrainMachine,
@@ -382,6 +383,7 @@ import type {
   ReminderInput,
   RemovalPreview,
   ReportPulls,
+  ReportReason,
   RequestHeader,
   RightHandApprovals,
   RightHandApprovalsInput,
@@ -2566,6 +2568,20 @@ export interface ApiClient {
     /** Pinning again keeps the first pin. `pins.limit` past 100. */
     pin(orgId: string, channelId: string, messageId: string): Promise<MessagePin>;
     unpin(orgId: string, channelId: string, messageId: string): Promise<void>;
+  };
+  /**
+   * Reporting a message and blocking a person (docs/adr/doug-0120-report-and-block.md). A report carries a word of
+   * `REPORT_REASONS` and an optional note; `reported` is false when this person had already reported the message. A
+   * block closes the DMs between the two and holds back their notifications; `block.dm` is the refusal.
+   */
+  safety?: {
+    report(
+      orgId: string,
+      input: { channelId: string; messageId: string; reason: ReportReason; note?: string },
+    ): Promise<{ reported: boolean }>;
+    blocks(orgId: string): Promise<BlockedPerson[]>;
+    block(orgId: string, userId: string): Promise<void>;
+    unblock(orgId: string, userId: string): Promise<void>;
   };
   /**
    * Act with undo (ADR 0037 round 2): receipts under an agent's reply. 409 codes:

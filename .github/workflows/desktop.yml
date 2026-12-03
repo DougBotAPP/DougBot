@@ -422,6 +422,26 @@ jobs:
           xcrun stapler validate "$APP"
           spctl --assess --type execute --verbose=4 "$APP"
 
+      # The .dmg is a file of its own: Gatekeeper's check of a downloaded .dmg (`spctl --assess --type open`)
+      # rejects it without a ticket of its own. Validate if electron-builder already stapled it; otherwise submit
+      # it to notarization, staple with retries, and check with spctl.
+      - name: Notarize and staple the .dmg
+        if: ${{ steps.signing.outputs.apple == 'true' }}
+        shell: bash
+        run: |
+          DMG="apps/desktop/release/DougBot_${VERSION}_universal.dmg"
+          codesign --verify --strict --verbose=2 "$DMG"
+          if ! xcrun stapler validate "$DMG" > /dev/null 2>&1; then
+            xcrun notarytool submit "$DMG" --key "$APPLE_API_KEY" --key-id "$APPLE_API_KEY_ID" \
+              --issuer "$APPLE_API_ISSUER" --wait --timeout 30m
+            for attempt in 1 2 3 4 5 6; do
+              if xcrun stapler validate "$DMG" > /dev/null 2>&1; then break; fi
+              xcrun stapler staple "$DMG" || sleep 30
+            done
+          fi
+          xcrun stapler validate "$DMG"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG"
+
       # The app opens for real (the Mac runner has a screen): the main window on a server of its own, its cover, its six
       # calls, reload cycle, and native macOS IPC.
       - name: Open the app once
@@ -526,8 +546,45 @@ jobs:
           bun scripts/installer-art.ts
           ${{ inputs.inspector && 'touch resources/inspector' || 'true' }}
 
-      # Unsigned for now: SmartScreen asks once ("More info › Run anyway") until a code-signing certificate. The
-      # disk may keep an older build's installers (another version): only this build's may be there.
+      # Authenticode (optional, skipped cleanly without the secrets): a code-signing certificate as a base64 .pfx in
+      # WINDOWS_CERTIFICATE and its password in WINDOWS_CERTIFICATE_PASSWORD. electron-builder runs signtool natively
+      # on this Windows runner when WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD are set; without them, SmartScreen asks
+      # once ("More info › Run anyway"), and Smart App Control may block it.
+      - name: Windows code signing
+        id: authenticode
+        shell: bash
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$WINDOWS_CERTIFICATE" ] && [ -z "$WINDOWS_CERTIFICATE_PASSWORD" ]; then
+            echo "::notice::No WINDOWS_CERTIFICATE secrets: the Windows installer is not Authenticode-signed"
+            echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$WINDOWS_CERTIFICATE" ] || [ -z "$WINDOWS_CERTIFICATE_PASSWORD" ]; then
+            echo "::error::Set both WINDOWS_CERTIFICATE and WINDOWS_CERTIFICATE_PASSWORD, or neither"
+            exit 1
+          fi
+          PFX_PATH="$RUNNER_TEMP/code-signing.pfx"
+          PFX_PATH="$PFX_PATH" bun -e '
+            import { writeFileSync } from "node:fs";
+            const raw = (process.env.WINDOWS_CERTIFICATE ?? "").replace(/^data:[^,]*,/, "").replace(/\s+/g, "");
+            const pfx = Buffer.from(raw, "base64");
+            if (pfx.length === 0) throw new Error("WINDOWS_CERTIFICATE decoded to empty bytes");
+            writeFileSync(process.env.PFX_PATH!, pfx);
+          '
+          test -s "$PFX_PATH"
+          {
+            echo "WIN_CSC_LINK=$PFX_PATH"
+            echo "WIN_CSC_KEY_PASSWORD<<__DOUGBOT_WIN_CSC_EOF__"
+            printf '%s\n' "$WINDOWS_CERTIFICATE_PASSWORD"
+            echo "__DOUGBOT_WIN_CSC_EOF__"
+          } >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      # The disk may keep an older build's installers (another version): only this build's may be there.
       - name: Build the app (NSIS, x64 and ARM64)
         working-directory: apps/desktop
         run: |
@@ -536,6 +593,17 @@ jobs:
           bun run build
           bun run verify:preload
           ./node_modules/.bin/electron-builder --win --x64 --arm64 --publish never
+
+      - name: Check the installer's signature
+        if: ${{ steps.authenticode.outputs.signed == 'true' }}
+        shell: pwsh
+        run: |
+          foreach ($arch in "x64", "arm64") {
+            $sig = Get-AuthenticodeSignature "apps/desktop/release/DougBot_${env:VERSION}_${arch}-setup.exe"
+            if ($sig.Status -ne "Valid") {
+              throw "Invalid Authenticode signature for $arch installer: $($sig.Status)"
+            }
+          }
 
       # What the installer puts next to the app: the two programs of its architecture and the server's files.
       - name: Check the app's files

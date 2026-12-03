@@ -2227,6 +2227,7 @@
       "keep": "Se il browser lo chiede, scegli Mantieni.",
       "more": "Apri il programma di installazione e fai clic su Ulteriori informazioni.",
       "moreLong": "Apri il programma di installazione. Se compare PC protetto da Windows, fai clic su Ulteriori informazioni.",
+      "smartAppControl": "Su Windows 11, il Controllo intelligente delle app può bloccare il programma di installazione senza mostrare Ulteriori informazioni. In tal caso disattivalo in Sicurezza di Windows › Controllo app e browser, poi riapri il programma di installazione.",
       "run": "Fai clic su Esegui comunque.",
       "runLong": "Fai clic su Esegui comunque e segui il programma di installazione.",
       "done": "Fatto: da ora in poi si apre subito."
