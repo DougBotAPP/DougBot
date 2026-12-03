@@ -73,7 +73,7 @@ import {
   taskConversationSummaries,
   taskOfThread,
 } from "./task-conversation";
-import { queueJoin, queueOrder, requeueTask } from "./task-queue";
+import { queueJoin, requeueTask } from "./task-queue";
 import { promptAnswer, promptPoll, toolDetail } from "./tool-detail";
 import { syncWikiLinks, withWikiLinks } from "./wiki-links";
 import { type WorkRow, type WorkView, workViews } from "./works";
