@@ -114,6 +114,12 @@ const stopSquare = (words: string, what?: string) => (
   </Button>
 );
 
+export interface TaskManagerSearchState {
+  agent?: string;
+  task?: string;
+  q?: string;
+}
+
 /**
  * `agent`: that agent's card chosen as the page opens (`?agent=`, from its tasks' panel in a DM); `task`: that task's
  * panel open (`?task=`, from a row of a computer's line).
@@ -121,12 +127,16 @@ const stopSquare = (words: string, what?: string) => (
 export function TaskManagerPage({
   agent,
   task: openRun,
+  q: initialQ,
   onTaskClosed,
+  onSearchChange,
 }: {
   agent?: string;
   task?: string;
+  q?: string;
   /** `task`'s panel closed: the address forgets it, so a row of the line opens it again. */
   onTaskClosed?: () => void;
+  onSearchChange?: (next: Partial<TaskManagerSearchState>) => void;
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
@@ -136,12 +146,25 @@ export function TaskManagerPage({
   const now = useNow(1_000);
   const programText = useProgramText();
   const { stop, stopping, said } = useTaskStop();
-  const [q, setQ] = useState("");
+  const [q, setQState] = useState(() => initialQ ?? "");
   // The agent card chosen (null: Todos), the task row chosen (a run id), the agents opened in the table.
-  const [card, setCard] = useState<string | null>(agent ?? null);
+  const [card, setCardState] = useState<string | null>(agent ?? null);
+  const urlSynced = Boolean(onSearchChange);
   useEffect(() => {
-    if (agent) setCard(agent);
-  }, [agent]);
+    if (urlSynced) setCardState(agent ?? null);
+    else if (agent) setCardState(agent);
+  }, [agent, urlSynced]);
+  useEffect(() => {
+    if (urlSynced) setQState(initialQ ?? "");
+  }, [initialQ, urlSynced]);
+  const setQ = (next: string) => {
+    setQState(next);
+    onSearchChange?.({ q: next });
+  };
+  const setCard = (next: string | null) => {
+    setCardState(next);
+    onSearchChange?.({ agent: next ?? undefined });
+  };
   const [selected, setSelected] = useState<string | null>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set());
@@ -149,10 +172,16 @@ export function TaskManagerPage({
   // Which "Parar tudo" confirmation is open: the toolbar's, or an agent row's (`row:<id>`).
   const [confirm, setConfirm] = useState<string | null>(null);
   // The task whose steps are open in the panel ("Ver passos"); it stays open after the task ends.
-  const [panel, setPanel] = useState<string | null>(openRun ?? null);
+  const [panel, setPanelState] = useState<string | null>(openRun ?? null);
   useEffect(() => {
-    if (openRun) setPanel(openRun);
-  }, [openRun]);
+    if (urlSynced) setPanelState(openRun ?? null);
+    else if (openRun) setPanelState(openRun);
+  }, [openRun, urlSynced]);
+  const setPanel = (next: string | null) => {
+    setPanelState(next);
+    if (onSearchChange) onSearchChange({ task: next ?? undefined });
+    else if (!next) onTaskClosed?.();
+  };
   // The computer whose line is open ("Ver fila"): the line's own dialog, as a conversation's header opens it.
   const [queueOf, setQueueOf] = useState<string | null>(null);
   const openTask = useOpenTask();
@@ -461,7 +490,7 @@ export function TaskManagerPage({
               lineLabel={t("taskManager.activityOf", { name: nameOf(id) })}
               pressed={card === id}
               onPress={() => {
-                setCard((c) => (c === id ? null : id));
+                setCard(card === id ? null : id);
                 setSelected(null);
                 setConfirm(null);
               }}
@@ -501,11 +530,16 @@ export function TaskManagerPage({
         </section>
       )}
 
-      {view.data && all.length === 0 && !hidden?.total && (
-        <EmptyState size="page" agent={look} mood="deal" title={t("taskManager.empty.title")}>
-          {t("taskManager.empty.body")}
-        </EmptyState>
-      )}
+      {view.data &&
+        all.length === 0 &&
+        !hidden?.total &&
+        (returnsSection || (view.data.ended?.length ?? 0) > 0 || (view.data.canceledFollowUps?.length ?? 0) > 0 ? (
+          <p className="tm-none">{t("taskManager.empty.title")}</p>
+        ) : (
+          <EmptyState size="page" agent={look} mood="deal" title={t("taskManager.empty.title")}>
+            {t("taskManager.empty.body")}
+          </EmptyState>
+        ))}
       {hidden?.total ? <p className="tm-none">{t("taskManager.hiddenLine", { count: hidden.total })}</p> : null}
 
       {/* No task on: the returns still list, in the same table (and its width's rules). */}
