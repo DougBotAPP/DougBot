@@ -260,7 +260,7 @@ export function SkillsSection({
           !unavailable &&
           !noSkills &&
           (marketplaceShown || mayInstall) && (
-            <span className="ac-acts">
+            <span className="ac-acts skills-head__acts">
               {marketplaceShown && marketplaceButton("sm")}
               {mayInstall && installButton()}
             </span>

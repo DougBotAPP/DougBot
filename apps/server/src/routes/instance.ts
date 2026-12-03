@@ -27,7 +27,8 @@ const InstanceResponse = z
       .string()
       .openapi({ description: "This server's own address (`PUBLIC_URL`).", example: "https://chat.example.com" }),
     sourceUrl: z.string().openapi({
-      description: "Where to get this server's source code (`SOURCE_URL`, AGPL-3.0 section 13).",
+      description:
+        "Where to get this server's source code (AGPL-3.0 section 13): `SOURCE_URL`, or with `SOURCE_ARCHIVE=on` the address of this server's own source archive.",
       example: "https://github.com/DougBotAPP/dougbot",
     }),
     signIn: z.object({ email: z.boolean(), google: z.boolean(), github: z.boolean(), apple: z.boolean() }),
@@ -87,7 +88,7 @@ const route = createRoute({
   responses: { 200: { description: "OK", content: { "application/json": { schema: InstanceResponse } } } },
 });
 
-export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: string) {
+export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: string, sourceArchive?: string) {
   // The desktop app's web view (origin `tauri://localhost`) reads it with fetch: public data, no credentials.
   api.use("/instance", async (c, next) => {
     await next();
@@ -105,7 +106,8 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
         api: API,
         minApi: MIN_API,
         url: new URL(config.PUBLIC_URL).origin,
-        sourceUrl: config.SOURCE_URL,
+        // The archive of this very commit when it is offered (docs/adr/doug-0125-source-offer.md).
+        sourceUrl: sourceArchive ?? config.SOURCE_URL,
         signIn: { email: true, ...authUiConfig(config).socialProviders },
         signup: open ? ("open" as const) : ("invite" as const),
         ownerClaim: users === 0 && Boolean(config.OWNER_CLAIM_SHA256),

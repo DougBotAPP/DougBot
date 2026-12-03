@@ -294,7 +294,7 @@ export function SwitchComputerDialog({
             />
           )}
           {!firstOpen && <p className="small muted outage-dialog__none">{t("outage.dialog.none")}</p>}
-          <p className="outage-dialog__h outage-dialog__h--gap">{t("outage.dialog.who")}</p>
+          <p className="outage-dialog__h">{t("outage.dialog.who")}</p>
           <div className="outage-dialog__who">
             {o.agents.map((a) => {
               const check = `${id}-${a.agentId}`;

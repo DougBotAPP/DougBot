@@ -67,19 +67,19 @@ let nextId = 1;
 /** A toast's exit (`--dur-fast`). */
 const LEAVE_MS = 140;
 
+/** How long a toast still has, and the timers that take it away. */
+interface ToastTimer {
+  fade?: ReturnType<typeof setTimeout>;
+  drop?: ReturnType<typeof setTimeout>;
+  start: number;
+  remaining: number;
+  paused: boolean;
+}
+
 /** A tiny store so non-React code (the QueryClient) can raise toasts. */
 export function createToastStore() {
   let toasts: Toast[] = [];
-  const timers = new Map<
-    number,
-    {
-      fade?: ReturnType<typeof setTimeout>;
-      drop?: ReturnType<typeof setTimeout>;
-      start: number;
-      remaining: number;
-      paused: boolean;
-    }
-  >();
+  const timers = new Map<number, ToastTimer>();
   const listeners = new Set<() => void>();
   const emit = () => {
     for (const l of listeners) l();
@@ -92,13 +92,7 @@ export function createToastStore() {
   };
   const schedule = (id: number, ms: number) => {
     clearTimers(id);
-    const entry = {
-      start: Date.now(),
-      remaining: ms,
-      paused: false,
-      fade: undefined as ReturnType<typeof setTimeout> | undefined,
-      drop: undefined as ReturnType<typeof setTimeout> | undefined,
-    };
+    const entry: ToastTimer = { start: Date.now(), remaining: ms, paused: false };
     entry.fade = setTimeout(
       () => {
         toasts = toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t));
