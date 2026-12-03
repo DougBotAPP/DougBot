@@ -4,6 +4,7 @@ import { customModelId, MODEL_CATALOG, ProviderError } from "@dougbot/providers"
 import {
   agentAiState,
   allowsPrivateEndpoints,
+  autoLine,
   BudgetExceededError,
   checkCredential,
   checkEndpoint,
@@ -384,5 +385,58 @@ describe("the test call", () => {
     expect(saved?.endpoint).toMatchObject({ baseURL: "https://gw.example/v1", models: [{ id: "tools" }] });
     expect(saved?.endpoint?.models[0]?.check).toBeUndefined();
     expect(await checkCredential(f.db, f.gateway, f.owner.id, f.org.id, cred.id)).toBe("unchecked");
+  });
+});
+
+describe("an endpoint whose test failed", () => {
+  const gateway = (answers: boolean) => ({
+    complete: async () => {
+      if (!answers) throw new ProviderError("could not read the model's reply: the stream ended early", false);
+      return { content: [{ type: "tool_use" }] } as never;
+    },
+  });
+
+  test("never becomes Automático's pick while another key is there, until a test passes", async () => {
+    f = await setup();
+    // The workspace's AI is its newest key, none made default (as one connected in a conversation).
+    await f.db.delete(schema.organizationSettings).where(eq(schema.organizationSettings.orgId, f.org.id));
+    const agent = { orgId: f.org.id, credentialId: null };
+    const before = await autoLine(f.db, agent);
+    const gw = await addEndpoint(f);
+    await checkEndpoint(f.db, gateway(false), f.owner.id, f.org.id, gw.id);
+    expect(await autoLine(f.db, agent)).toEqual(before);
+    // A person may still pin it on an agent: its own key is its line.
+    expect(await autoLine(f.db, { orgId: f.org.id, credentialId: gw.id })).toMatchObject({ provider: "custom" });
+    await checkEndpoint(f.db, gateway(true), f.owner.id, f.org.id, gw.id);
+    expect(await autoLine(f.db, agent)).toMatchObject({ provider: "custom", endpoint: { credentialId: gw.id } });
+    // A second one that fails doesn't take the working one's place.
+    const broken = await createCredential(
+      f.db,
+      f.keyWrapper,
+      f.owner.id,
+      f.org.id,
+      {
+        provider: "custom",
+        label: "Broken",
+        apiKey: "gw-key-7654321",
+        endpoint: { style: "openai", baseURL: "https://gw.example/other/v1", models: [{ id: "qa" }] },
+      },
+      { net: cloud },
+    );
+    await checkEndpoint(f.db, gateway(false), f.owner.id, f.org.id, broken.id);
+    expect(await autoLine(f.db, agent)).toMatchObject({ provider: "custom", endpoint: { credentialId: gw.id } });
+  });
+
+  test("is still used when it is all the workspace has", async () => {
+    f = await setup();
+    await f.db.delete(schema.organizationSettings).where(eq(schema.organizationSettings.orgId, f.org.id));
+    await f.db.delete(schema.agents).where(eq(schema.agents.orgId, f.org.id));
+    await f.db.delete(schema.providerCredentials).where(eq(schema.providerCredentials.orgId, f.org.id));
+    const gw = await addEndpoint(f);
+    await checkEndpoint(f.db, gateway(false), f.owner.id, f.org.id, gw.id);
+    expect(await autoLine(f.db, { orgId: f.org.id, credentialId: null })).toMatchObject({
+      provider: "custom",
+      endpoint: { credentialId: gw.id },
+    });
   });
 });
