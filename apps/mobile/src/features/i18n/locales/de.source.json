@@ -3161,6 +3161,21 @@
   "files.send": {
     "value": "Send"
   },
+  "files.download": {
+    "value": "Download"
+  },
+  "files.downloaded": {
+    "value": "File saved"
+  },
+  "files.downloadedAndroid": {
+    "value": "Saved to Downloads"
+  },
+  "files.downloadFailed": {
+    "value": "Couldn't download the file."
+  },
+  "files.pageOf": {
+    "value": "Page {{index}} of {{count}}"
+  },
   "files.savePhotos": {
     "value": "Save to Photos"
   },

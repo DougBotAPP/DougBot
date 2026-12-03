@@ -300,3 +300,16 @@ describe("a document's head", () => {
     expect(top).not.toContain("numberOfLines");
   });
 });
+
+describe("Baixar is on every place a file opens", () => {
+  const src = (path: string) => readFileSync(join(import.meta.dir, "../../src/features", path), "utf8");
+  test("the file screen's bar, the … menu, the live files' menu and the Drive's long press", () => {
+    expect(src("files/DocumentViewer.tsx")).toContain("actions.download()");
+    expect(src("files/actions.ts")).toContain('{ label: t("mobile.files.download"), onPress');
+    expect(src("live-files/shared/LiveBar.tsx")).toContain("actions.download()");
+    expect(src("drive/DriveScreen.tsx")).toContain('{ label: t("mobile.files.download"), onPress');
+  });
+  test("the … menu never goes through Android's alert, which holds three buttons", () => {
+    expect(src("files/actions.ts")).not.toContain("Alert.alert");
+  });
+});

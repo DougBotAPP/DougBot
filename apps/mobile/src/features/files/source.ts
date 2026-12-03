@@ -8,11 +8,12 @@ import { Platform } from "react-native";
 import { appHeaders, lastCookie, readCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
 import { router } from "@/ui/navigation";
+import { canSaveToDevice, saveToDevice } from "./device-files";
 import { resolveDownloadUrl, type ShareSource, safeFileName, shareSource } from "./logic";
 
 /**
  * Getting at a file's bytes: the short-lived download link (with the session when the link is ours),
- * a copy in the cache for the share sheet, Salvar em Fotos, and the Drive on the web.
+ * a copy in the cache for the share sheet, Baixar, Salvar em Fotos, and the Drive on the web.
  */
 
 /** The server's links live 5 minutes; refetch a bit before. */
@@ -112,23 +113,27 @@ export async function fileText(api: ApiClient, orgId: string, a: ArtifactDetail)
   return res.text();
 }
 
-/** A fresh folder per file under the cache, so the copy keeps its real name. */
-function cacheFile(a: ArtifactDetail, name: string): File {
-  const dir = new Directory(Paths.cache, "files", `${a.id}-${a.shownVersion}`);
+/**
+ * A folder per file under the cache, so the copy keeps its real name. `use`: what is on screen (a PDF's pages) has a
+ * folder of its own, never replaced under the reader by the copy a button sends or saves.
+ */
+function cacheFile(a: ArtifactDetail, name: string, use: "send" | "view"): File {
+  const dir = new Directory(Paths.cache, use === "view" ? "file-view" : "files", `${a.id}-${a.shownVersion}`);
   dir.create({ intermediates: true, idempotent: true });
   const file = new File(dir, name);
   if (file.exists) file.delete();
   return file;
 }
 
-/** A local copy of the file, with its name and extension (what the share sheet and Fotos get). */
+/** A local copy of the file, with its name and extension (what the share sheet, Baixar and Fotos get). */
 export async function localCopy(
   api: ApiClient,
   orgId: string,
   a: ArtifactDetail,
+  use: "send" | "view" = "send",
 ): Promise<{ uri: string; source: ShareSource }> {
   const source = shareSource(a);
-  const file = cacheFile(a, safeFileName(source.name));
+  const file = cacheFile(a, safeFileName(source.name), use);
   if (source.from === "text") {
     file.write(source.text);
     return { uri: file.uri, source };
@@ -157,6 +162,24 @@ export async function shareFile(api: ApiClient, orgId: string, a: ArtifactDetail
     uri,
     Platform.OS === "android" && source.mime ? { mimeType: source.mime, dialogTitle: source.name } : {},
   );
+}
+
+/**
+ * Baixar: a copy kept on the phone. Android: in Downloads. iOS: the system's "Salvar em Arquivos". Where the phone
+ * can't (a build from before the module, Android 9), the share sheet, which saves too and tells no outcome.
+ */
+export async function downloadFile(
+  api: ApiClient,
+  orgId: string,
+  a: ArtifactDetail,
+): Promise<"saved" | "canceled" | "shared"> {
+  if (!canSaveToDevice()) {
+    await shareFile(api, orgId, a);
+    return "shared";
+  }
+  const { uri, source } = await localCopy(api, orgId, a);
+  const saved = await saveToDevice(uri, safeFileName(source.name), source.mime || "application/octet-stream");
+  return saved ? "saved" : "canceled";
 }
 
 /** Salvar em Fotos: add-only access (never reads the library). False when the person said no. */
