@@ -65,7 +65,8 @@ const ORBIT: DougBotNome[] = ["rosa", "sony", "mark", "chess", "kiara", "junin"]
 export type JoinState = "open" | "joined" | "confirmed";
 
 export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinState }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const inPt = i18n.language?.toLowerCase().startsWith("pt");
   const page = useRef<HTMLDivElement>(null);
   useReveal(page);
 
@@ -132,10 +133,10 @@ export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinSt
           <span className="cl-foot__lang">
             <LanguageSelect signedIn={false} align="end" />
           </span>
-          <Link className="ac-link" to="/termos">
+          <Link className="ac-link" to={inPt ? "/termos" : "/terms"}>
             {t("companies.page.terms")}
           </Link>
-          <Link className="ac-link" to="/privacidade">
+          <Link className="ac-link" to={inPt ? "/privacidade" : "/privacy"}>
             {t("companies.page.privacy")}
           </Link>
           <Link className="ac-link cl-foot__signin" to="/login">
