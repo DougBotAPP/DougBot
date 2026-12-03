@@ -45,3 +45,12 @@ On agentes.chat Cloud the address must be https and every address its host resol
 
 - A workspace with only an endpoint has no model for routing, the judge or summaries: those need a provider that follows a JSON schema.
 - Telemetry counts endpoint models as `other`; their names never leave the server.
+
+## Addendum 2026-12-03: a failed test picks nobody
+
+A gateway saved with its test failing became the workspace's newest key, so every agent on "Automático" moved onto it
+and stopped answering, though another key worked. The test's result is already kept on each model (`check`), so no new
+state: an endpoint whose models **all** failed is not the newest key anyone picks on their own (`newestOrgKey`,
+`endpointFailed`) while the workspace has another, and the connect flows put it on no agent and make it no default
+(`settleSavedKey`). It stays saved: a gateway that only refuses the test can be pinned on an agent or made the default
+by a person, and it is still used when it is the only key. A later passing test makes it eligible again.

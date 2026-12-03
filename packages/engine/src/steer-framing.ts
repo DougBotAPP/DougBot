@@ -26,6 +26,18 @@ export function steerNote(sender: "user" | "teammate"): string {
 }
 
 /**
+ * Read after several messages a run takes together before its first reply (it waited for its AI, or they came in a
+ * burst). Nothing else says they all still wait: left alone, a small model answers only the last one.
+ */
+export function unansweredNote(count: number): string {
+  return [
+    STEER_NOTE_START,
+    `${count} messages above are waiting for your reply and none has been answered yet. Answer every one of them in this reply, in order: the last one does not replace the earlier ones. Only where a later one corrects or cancels an earlier one, follow the later.`,
+    STEER_NOTE_END,
+  ].join("\n");
+}
+
+/**
  * Returns the `<dougbot_steer>` block to prepend to a mid-run message, or null when it should be omitted:
  * - Claude Code / Grok on live steer (native mid-turn framing),
  * - routines and system notices (`sender === "other"`),
