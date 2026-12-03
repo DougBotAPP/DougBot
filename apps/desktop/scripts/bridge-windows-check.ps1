@@ -17,7 +17,7 @@ $ErrorActionPreference = "Stop"
 $work = Join-Path ([IO.Path]::GetTempPath()) "bridge-check"
 New-Item -ItemType Directory -Force $work | Out-Null
 function Fail($m) { Write-Host "::error::$m"; exit 1 }
-function Entries { Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall" | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq "DougBot" } }
+function Entries { Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall" | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -like "DougBot*" } }
 
 # The released app, as a person has it.
 $base = "https://dougbot.app/api/desktop/download/$OldVersion/DougBot_${OldVersion}_x64-setup.exe"
@@ -42,6 +42,8 @@ $agentes = Join-Path $HOME ".agentes"
 New-Item -ItemType Directory -Force $agentes | Out-Null
 Set-Content (Join-Path $agentes "bridge-sentinel.txt") "keep"
 $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+# A fresh account has no Run key yet.
+if (-not (Test-Path $run)) { New-Item -Path $run -Force | Out-Null }
 Set-ItemProperty $run -Name DougBot -Value "`"$oldExe`" --autostart"
 $oldProc = Start-Process $oldExe -PassThru
 Start-Sleep 8

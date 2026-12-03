@@ -148,6 +148,8 @@ win:
 nsis:
   # One installer per processor (the two the feed and the download page name), never a third with both inside.
   buildUniversalInstaller: false
+  # Apps › Installed apps says the name alone, as the Tauri app did.
+  uninstallDisplayName: ${productName}
   # `DougBot_<version>_<arch>-setup.exe`: the name the download page and the update feed know (apps/server routes/desktop.ts).
   artifactName: ${productName}_${version}_${arch}-setup.${ext}
   oneClick: false
