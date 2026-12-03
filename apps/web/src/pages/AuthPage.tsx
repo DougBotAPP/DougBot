@@ -902,6 +902,14 @@ export function AuthPage({
           </div>
         )}
         {serverLine}
+        {/* Whoever uses this server over a network is offered its source (docs/adr/doug-0125-source-offer.md). */}
+        {SHOWS_TERMS.has(step) && config.data?.sourceDownload && (
+          <p className="auth__fine">
+            <a href={config.data.sourceDownload} rel="noopener noreferrer">
+              {t("settings.about.source")}
+            </a>
+          </p>
+        )}
         {!desktop && cloudHere && step === "email" && !adding && (
           <Link className="ac-link auth__selfhost" to="/docs/$slug" params={{ slug: "install-on-a-server" }}>
             {t("companies.landing.self.jump")}
