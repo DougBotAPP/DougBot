@@ -5637,6 +5637,26 @@
     "askPlain": "Ik heb je akkoord nodig om door te gaan:",
     "askPlainOther": "Ik heb een akkoord nodig om door te gaan:",
     "seeEmail": "E-mail bekijken",
+    "draft": {
+      "edit": "Bewerken",
+      "cancel": "Bewerken annuleren",
+      "from": "Van",
+      "bcc": "Bcc",
+      "bccExample": "ana@voorbeeld.com, ben@voorbeeld.com",
+      "subject": "Onderwerp",
+      "body": "Bericht",
+      "send": "Goedkeuren en versturen",
+      "publish": "Goedkeuren en plaatsen",
+      "save": "Goedkeuren en opslaan",
+      "holdSend": "Vasthouden om te versturen",
+      "holdPublish": "Vasthouden om te plaatsen",
+      "holdAll": "Vasthouden om alles goed te keuren",
+      "edited": "Door jou bewerkt, nog niet goedgekeurd",
+      "position": "{{n}} van {{total}}",
+      "previous": "Vorige",
+      "next": "Volgende",
+      "steps": "Berichten om te controleren"
+    },
     "seeDetails": "Details bekijken",
     "go": {
       "post": "Plaatsen",
@@ -17577,7 +17597,19 @@
       "notRequester": "Alleen wie erom vroeg, kan het versturen."
     },
     "approval": {
-      "alwaysUnavailable": "Dit verzoek kan niet voorgoed goedgekeurd worden. Keur alleen dit verzoek goed."
+      "alwaysUnavailable": "Dit verzoek kan niet voorgoed goedgekeurd worden. Keur alleen dit verzoek goed.",
+      "notEditable": "Dit verzoek heeft geen tekst die je kunt wijzigen.",
+      "editsOnRefuse": "Een weigering kan het bericht niet wijzigen. Zet in de reden wat er anders moet.",
+      "fieldNotEditable": "Dat deel van het verzoek kan niet worden gewijzigd.",
+      "editInvalid": "De app accepteert die tekst niet. Controleer hem en probeer het opnieuw.",
+      "bodyRequired": "Schrijf het bericht.",
+      "subjectRequired": "Schrijf het onderwerp.",
+      "subjectOneLine": "Een onderwerp is één regel.",
+      "textTooLong": "De tekst mag tot {{max}} tekens hebben.",
+      "bccTooMany": "Bcc neemt tot {{max}} adressen.",
+      "bccInvalid": "\"{{value}}\" is geen e-mailadres.",
+      "recipientNotAllowed": "Deze agent mag niet naar {{value}} mailen.",
+      "fromNotAllowed": "Deze agent kan niet vanaf dat adres versturen."
     },
     "mail": {
       "relayUnreachable": "De connectordienst van DougBot gaf geen antwoord, dus deze app kan nu niet worden verbonden. Probeer het over een paar minuten opnieuw.",

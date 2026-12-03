@@ -1,0 +1,116 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { setupDom } from "@dougbot/ui/testing/dom";
+
+setupDom();
+
+import type { Approval } from "@dougbot/client";
+import { approvalDrafts } from "@dougbot/client/lib/approval-draft";
+import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { renderApp, settle } from "./render";
+
+/** Editing an outbound message on its approval card (docs/adr/doug-0131-editable-approval-drafts.md). */
+
+afterEach(() => {
+  cleanup();
+  approvalDrafts.clear();
+});
+
+const click = async (el: Element) => {
+  await act(async () => fireEvent.click(el));
+  await settle(4);
+};
+const type = async (el: Element, value: string) => {
+  await act(async () => fireEvent.change(el, { target: { value } }));
+  await settle(2);
+};
+
+/** The seed's first request as a Slack post whose text may be edited. */
+function post(base: Approval, id: string, text: string, minutes: number): Approval {
+  return {
+    ...base,
+    id,
+    tool: "slack_chat_post_message",
+    scope: "",
+    title: "Slack: Post message",
+    detail: `chat_post_message · text=${text}`,
+    connector: "slack",
+    params: { channel: "#sales", text },
+    editableDraft: { subject: null, body: { value: text, maxLength: 4000, required: true }, bcc: null, from: null },
+    createdAt: new Date(Date.now() - minutes * 60_000).toISOString(),
+  };
+}
+
+function seeded(...texts: string[]) {
+  const state = seedState();
+  const [merge] = state.approvals;
+  if (!merge) throw new Error("no approval");
+  state.approvals.splice(0, 1, ...texts.map((text, i) => post(merge, `ap-x${i + 1}`, text, texts.length - i)));
+  const card = state.messages.find((m) => m.id === "msg-card");
+  if (card) card.meta = { ...card.meta, approvalId: "ap-x1" };
+  for (const a of state.approvals) if (a.id.startsWith("ap-x")) a.messageId = "msg-card";
+  return state;
+}
+
+const review = () => document.querySelector(".ap-review") as HTMLElement;
+const edits = (state: ReturnType<typeof seedState>) =>
+  state.calls.filter((c) => c.method === "approvals.edits").map((c) => c.args);
+
+describe("an outbound message, edited before approving", () => {
+  test("Edit opens its text; a change is sent with the approval, and Cancel drops it", async () => {
+    const state = seeded("We ship on Friday.");
+    await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(state) });
+    await settle(4);
+    await click(document.querySelector('.ap-li[data-id="ap-x1"]') as HTMLElement);
+    await click(within(review()).getByRole("button", { name: "Editar" }));
+    const field = () => within(review()).getByRole("textbox", { name: "Mensagem" }) as HTMLTextAreaElement;
+    expect(field().value).toBe("We ship on Friday.");
+    await type(field(), "Something else");
+    await click(within(review()).getByRole("button", { name: "Cancelar edição" }));
+    expect(within(review()).queryByRole("textbox", { name: "Mensagem" })).toBeNull();
+
+    await click(within(review()).getByRole("button", { name: "Editar" }));
+    expect(field().value).toBe("We ship on Friday.");
+    // Emptied, it can't go.
+    await type(field(), "  ");
+    const yes = () => review().querySelector('[data-approve="ap-x1"]') as HTMLButtonElement;
+    expect(yes().disabled).toBe(true);
+    expect(review().textContent).toContain("Escreva a mensagem.");
+    await type(field(), "We ship on Monday.");
+    expect(yes().disabled).toBe(false);
+    expect(yes().textContent).toContain("Aprovar e enviar");
+    await click(yes());
+    expect(edits(state)).toEqual([["ap-x1", { body: "We ship on Monday." }]]);
+  });
+
+  test("several on one card are stepped through one by one, and Approve all keeps what was edited", async () => {
+    const state = seeded("First message", "Second message", "Third message");
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await settle(6);
+    const card = () => document.querySelector(".rq__steps")?.closest(".rq") as HTMLElement;
+    expect(card()).toBeTruthy();
+    const at = () => card().querySelector(".rq__steps-at")?.textContent;
+    const shown = () => [...card().querySelectorAll(".rq__steps-one .rq-mail__body")].map((p) => p.textContent);
+    expect(at()).toBe("1 de 3");
+    expect(shown()).toEqual(["First message"]);
+    await click(within(card()).getByRole("button", { name: "Próximo" }));
+    expect(at()).toBe("2 de 3");
+    expect(shown()).toEqual(["Second message"]);
+    await click(within(card()).getByRole("button", { name: "Editar" }));
+    await type(within(card()).getByRole("textbox", { name: "Mensagem" }), "Second, reworded");
+    // Stepping away keeps what was typed.
+    await click(within(card()).getByRole("button", { name: "Anterior" }));
+    await click(within(card()).getByRole("button", { name: "Próximo" }));
+    expect((within(card()).getByRole("textbox", { name: "Mensagem" }) as HTMLTextAreaElement).value).toBe(
+      "Second, reworded",
+    );
+    const foot = card().querySelector(".rq__foot") as HTMLElement;
+    await click(within(foot).getAllByRole("button")[0] as HTMLElement);
+    expect(edits(state)).toEqual([["ap-x2", { body: "Second, reworded" }]]);
+    expect(state.calls.find((c) => c.method === "approvals.decideMany")?.args.slice(0, 3)).toEqual([
+      ORG_ID,
+      ["ap-x1", "ap-x3"],
+      "approve",
+    ]);
+  });
+});

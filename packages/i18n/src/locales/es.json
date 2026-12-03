@@ -5778,6 +5778,26 @@
     "askPlain": "Necesito tu OK para seguir:",
     "askPlainOther": "Necesito un OK para seguir:",
     "seeEmail": "Ver el correo",
+    "draft": {
+      "edit": "Editar",
+      "cancel": "Cancelar edición",
+      "from": "De",
+      "bcc": "Cco",
+      "bccExample": "ana@ejemplo.com, ben@ejemplo.com",
+      "subject": "Asunto",
+      "body": "Mensaje",
+      "send": "Aprobar y enviar",
+      "publish": "Aprobar y publicar",
+      "save": "Aprobar y guardar",
+      "holdSend": "Mantén para enviar",
+      "holdPublish": "Mantén para publicar",
+      "holdAll": "Mantén para aprobar todo",
+      "edited": "Editado por ti, aún sin aprobar",
+      "position": "{{n}} de {{total}}",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "steps": "Mensajes por revisar"
+    },
     "seeDetails": "Ver detalles",
     "go": {
       "post": "Puedes publicar",
@@ -17977,7 +17997,19 @@
       "notRequester": "Solo quien lo pidió puede enviarlo."
     },
     "approval": {
-      "alwaysUnavailable": "Este pedido no se puede aprobar para siempre. Aprueba solo este."
+      "alwaysUnavailable": "Este pedido no se puede aprobar para siempre. Aprueba solo este.",
+      "notEditable": "Esta solicitud no tiene texto que puedas cambiar.",
+      "editsOnRefuse": "Un rechazo no puede cambiar el mensaje. Di en el motivo qué cambiar.",
+      "fieldNotEditable": "Esa parte de la solicitud no se puede cambiar.",
+      "editInvalid": "La app no acepta ese texto. Revísalo e inténtalo de nuevo.",
+      "bodyRequired": "Escribe el mensaje.",
+      "subjectRequired": "Escribe el asunto.",
+      "subjectOneLine": "El asunto es una sola línea.",
+      "textTooLong": "El texto puede tener hasta {{max}} caracteres.",
+      "bccTooMany": "La copia oculta admite hasta {{max}} direcciones.",
+      "bccInvalid": "\"{{value}}\" no es una dirección de correo.",
+      "recipientNotAllowed": "Este agente no puede escribir a {{value}}.",
+      "fromNotAllowed": "Este agente no puede enviar desde esa dirección."
     },
     "mail": {
       "relayUnreachable": "El servicio de conectores de DougBot no respondió, así que esta app no se puede conectar ahora. Inténtalo de nuevo en unos minutos.",

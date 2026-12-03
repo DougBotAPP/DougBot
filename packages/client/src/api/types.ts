@@ -2645,6 +2645,25 @@ export type UserEvent =
 
 export type ApprovalStatus = "pending" | "approved" | "refused" | "expired" | "canceled";
 
+/** What its approver may edit of an outbound message before approving it, with each field's whole current value. */
+export interface ApprovalDraft {
+  /** Null: this call's subject can't change (a reply or a forward keeps its thread's). */
+  subject: { value: string; maxLength: number; required: boolean } | null;
+  body: { value: string; maxLength: number; required: boolean };
+  /** A mailbox's hidden copies; null for everything else. */
+  bcc: { value: string[]; max: number } | null;
+  /** The addresses the agent may send this from, when there is a choice. */
+  from: { value: string; options: string[] } | null;
+}
+
+/** An approver's changes: only the fields the request's `editableDraft` offers. */
+export interface ApprovalDraftEdits {
+  subject?: string;
+  body?: string;
+  bcc?: string[];
+  from?: string;
+}
+
 /** A sensitive action waiting for a person (apps/server/src/routes/app/approvals.ts). */
 export interface Approval {
   id: string;
@@ -2720,6 +2739,11 @@ export interface Approval {
    * decides it only as an approver by role (`requesterDecides`). Null or absent: any other approval.
    */
   approvers?: { label: string; requestedByUserId: string | null; requesterDecides: boolean } | null;
+  /**
+   * What you may edit before approving, when it is an outbound message that waits on you. The server alone says so.
+   * Null or absent: nothing.
+   */
+  editableDraft?: ApprovalDraft | null;
 }
 
 /** A kind of call the agent runs without asking, approved for good by someone who decides its approvals. */

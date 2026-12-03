@@ -5474,6 +5474,26 @@
     "askPlain": "Aku perlu persetujuanmu untuk lanjut:",
     "askPlainOther": "Aku perlu persetujuan untuk lanjut:",
     "seeEmail": "Lihat email",
+    "draft": {
+      "edit": "Ubah",
+      "cancel": "Batalkan perubahan",
+      "from": "Dari",
+      "bcc": "Bcc",
+      "bccExample": "ana@contoh.com, ben@contoh.com",
+      "subject": "Subjek",
+      "body": "Pesan",
+      "send": "Setujui dan kirim",
+      "publish": "Setujui dan posting",
+      "save": "Setujui dan simpan",
+      "holdSend": "Tahan untuk mengirim",
+      "holdPublish": "Tahan untuk memposting",
+      "holdAll": "Tahan untuk menyetujui semua",
+      "edited": "Diedit oleh Anda, belum disetujui",
+      "position": "{{n}} dari {{total}}",
+      "previous": "Sebelumnya",
+      "next": "Berikutnya",
+      "steps": "Pesan untuk ditinjau"
+    },
     "seeDetails": "Lihat detail",
     "go": {
       "post": "Boleh posting",
@@ -16978,7 +16998,19 @@
       "notRequester": "Hanya orang yang memintanya yang bisa mengirimnya."
     },
     "approval": {
-      "alwaysUnavailable": "Permintaan ini tidak bisa disetujui untuk seterusnya. Setujui yang ini saja."
+      "alwaysUnavailable": "Permintaan ini tidak bisa disetujui untuk seterusnya. Setujui yang ini saja.",
+      "notEditable": "Permintaan ini tidak punya teks yang bisa Anda ubah.",
+      "editsOnRefuse": "Penolakan tidak bisa mengubah pesan. Tulis di alasan apa yang perlu diubah.",
+      "fieldNotEditable": "Bagian permintaan itu tidak bisa diubah.",
+      "editInvalid": "Aplikasi tidak menerima teks itu. Periksa lalu coba lagi.",
+      "bodyRequired": "Tulis pesannya.",
+      "subjectRequired": "Tulis subjeknya.",
+      "subjectOneLine": "Subjek hanya satu baris.",
+      "textTooLong": "Teks boleh sampai {{max}} karakter.",
+      "bccTooMany": "Bcc menerima sampai {{max}} alamat.",
+      "bccInvalid": "\"{{value}}\" bukan alamat email.",
+      "recipientNotAllowed": "Agen ini tidak bisa mengirim email ke {{value}}.",
+      "fromNotAllowed": "Agen ini tidak bisa mengirim dari alamat itu."
     },
     "mail": {
       "relayUnreachable": "Layanan konektor DougBot tidak menjawab, jadi aplikasi ini belum bisa dihubungkan. Coba lagi beberapa menit lagi.",

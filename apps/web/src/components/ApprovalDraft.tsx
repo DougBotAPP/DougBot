@@ -1,0 +1,176 @@
+import { type Approval, useApprovalsDeciding } from "@dougbot/client";
+import {
+  approvalDrafts,
+  type DraftEntry,
+  type DraftProblem,
+  draftAddresses,
+  draftEdits,
+  draftProblems,
+  editableOf,
+  isDraftAddress,
+  useApprovalDraft,
+} from "@dougbot/client/lib/approval-draft";
+import { approvalLetter, approvalLetterTo } from "@dougbot/client/lib/approval-words";
+import { Button, Field, FormStack, Input, Locked, Select, Textarea } from "@dougbot/ui";
+import type { TFunction } from "i18next";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { useOrg } from "@/components/org-context";
+import { useTextLimit } from "@/hooks/useTextLimit";
+import "./approval-draft.css";
+
+/**
+ * An outbound message edited where it is read, before approving it (docs/adr/doug-0131-editable-approval-drafts.md).
+ * `read` is the message as the card draws it. Where the reader may edit it, "Editar" under those words opens the
+ * fields the server offers, and "Cancelar edição" drops what was typed. What is typed is kept by request
+ * (`approvalDrafts`), so every button that approves it sends the words on screen.
+ */
+export function ApprovalDraftBlock({ approval, read }: { approval: Approval; read: ReactNode }) {
+  const { t } = useTranslation();
+  const editable = editableOf(approval);
+  const entry = useApprovalDraft(approval.id);
+  if (!editable) return <>{read}</>;
+  return (
+    <div className="rq-draft" data-editing={entry ? "" : undefined}>
+      {entry ? (
+        <DraftForm approval={approval} entry={entry} />
+      ) : (
+        <>
+          {read}
+          <div className="rq-draft__tool">
+            <Button size="sm" icon="edit" onClick={() => approvalDrafts.open(approval.id, editable)}>
+              {t("approval.draft.edit")}
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Who it goes to, which editing never changes. */
+function recipients(t: TFunction, approval: Approval) {
+  const email = approval.email;
+  if (email) {
+    const to = [...email.to, ...email.cc].join(", ");
+    return to ? t("approval.email.toList", { to }) : "";
+  }
+  const letter = approvalLetter(approval);
+  if (letter) return approvalLetterTo(t, letter);
+  const phone = approval.params.phone;
+  return typeof phone === "string" && phone.trim() ? t("approval.email.toList", { to: phone.trim() }) : "";
+}
+
+function problemText(t: TFunction, problem: DraftProblem | undefined, entry: DraftEntry) {
+  if (!problem) return undefined;
+  const { editable, values } = entry;
+  switch (problem) {
+    case "body_required":
+      return t("errors.approval.bodyRequired");
+    case "body_long":
+      return t("errors.approval.textTooLong", { max: editable.body.maxLength });
+    case "subject_required":
+      return t("errors.approval.subjectRequired");
+    case "subject_long":
+      return t("errors.approval.textTooLong", { max: editable.subject?.maxLength ?? 0 });
+    case "bcc_many":
+      return t("errors.approval.bccTooMany", { max: editable.bcc?.max ?? 0 });
+    case "bcc_invalid":
+      return t("errors.approval.bccInvalid", {
+        value: draftAddresses(values.bcc).find((a) => !isDraftAddress(a)) ?? "",
+      });
+  }
+}
+
+function DraftForm({ approval, entry }: { approval: Approval; entry: DraftEntry }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const deciding = useApprovalsDeciding(org.id, [approval.id]);
+  const { editable, values } = entry;
+  const problems = draftProblems(editable, values);
+  const limit = useTextLimit(editable.body.maxLength);
+  const to = recipients(t, approval);
+  const set = (patch: Partial<DraftEntry["values"]>) => approvalDrafts.set(approval.id, patch);
+  return (
+    // Escape here is the field's own: it never answers the card.
+    <div className="rq-draft__form" data-esc-own="">
+      <Locked when={deciding}>
+        <FormStack>
+          {to && <p className="rq-draft__to">{to}</p>}
+          {editable.from && (
+            <Field label={t("approval.draft.from")}>
+              <Select
+                value={values.from}
+                onValueChange={(from) => set({ from })}
+                options={editable.from.options.map((address) => ({ value: address, label: address }))}
+              />
+            </Field>
+          )}
+          {editable.bcc && (
+            <Field
+              label={t("approval.draft.bcc")}
+              example={t("approval.draft.bccExample")}
+              error={problemText(t, problems.bcc, entry)}
+            >
+              <Input
+                value={values.bcc}
+                inputMode="email"
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => set({ bcc: e.target.value })}
+              />
+            </Field>
+          )}
+          {editable.subject && (
+            <Field label={t("approval.draft.subject")} error={problemText(t, problems.subject, entry)}>
+              <Input value={values.subject} onChange={(e) => set({ subject: e.target.value })} />
+            </Field>
+          )}
+          <Field
+            label={t("approval.draft.body")}
+            error={problems.body === "body_required" ? problemText(t, problems.body, entry) : undefined}
+          >
+            <Textarea
+              className="rq-draft__text"
+              rows={5}
+              autoGrow
+              limit={limit}
+              value={values.body}
+              onChange={(e) => set({ body: e.target.value })}
+            />
+          </Field>
+        </FormStack>
+        <div className="rq-draft__tool">
+          <Button size="sm" onClick={() => approvalDrafts.discard(approval.id)}>
+            {t("approval.draft.cancel")}
+          </Button>
+        </div>
+      </Locked>
+    </div>
+  );
+}
+
+/** Where what is typed for a request stands, for the buttons that approve it. */
+export function useDraftButton(approval: Pick<Approval, "id">) {
+  const entry = useApprovalDraft(approval.id);
+  return {
+    edited: entry ? draftEdits(entry.editable, entry.values) !== undefined : false,
+    blocked: entry ? Object.keys(draftProblems(entry.editable, entry.values)).length > 0 : false,
+  };
+}
+
+/** What approving an edited message does: save a draft, post it, or send it. */
+function editedKind(approval: Pick<Approval, "tool" | "email">): "save" | "publish" | "send" {
+  if (approval.email?.verb === "draft" || /(^|_)draft(_|$)/i.test(approval.tool)) return "save";
+  if (/message|send|reply|forward/i.test(approval.tool)) return "send";
+  return /post|tweet|publish/i.test(approval.tool) ? "publish" : "send";
+}
+
+/** The yes of an edited message, in the button's words and, held for high risk, in the hold's. */
+export function editedWords(t: TFunction, approval: Pick<Approval, "tool" | "email">) {
+  const kind = editedKind(approval);
+  return {
+    label: t(`approval.draft.${kind}`),
+    hold: kind === "publish" ? t("approval.draft.holdPublish") : t("approval.draft.holdSend"),
+  };
+}

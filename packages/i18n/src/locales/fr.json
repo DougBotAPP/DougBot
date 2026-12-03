@@ -5783,6 +5783,26 @@
     "askPlain": "J'ai besoin de votre accord pour continuer :",
     "askPlainOther": "J'ai besoin d'un accord pour continuer :",
     "seeEmail": "Voir l'e-mail",
+    "draft": {
+      "edit": "Modifier",
+      "cancel": "Annuler la modification",
+      "from": "De",
+      "bcc": "Cci",
+      "bccExample": "ana@exemple.com, ben@exemple.com",
+      "subject": "Objet",
+      "body": "Message",
+      "send": "Approuver et envoyer",
+      "publish": "Approuver et publier",
+      "save": "Approuver et enregistrer",
+      "holdSend": "Maintenir pour envoyer",
+      "holdPublish": "Maintenir pour publier",
+      "holdAll": "Maintenir pour tout approuver",
+      "edited": "Modifié par vous, pas encore approuvé",
+      "position": "{{n}} sur {{total}}",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "steps": "Messages à relire"
+    },
     "seeDetails": "Voir les détails",
     "go": {
       "post": "Publier",
@@ -18053,7 +18073,19 @@
       "notRequester": "Seule la personne qui l'a demandé peut l'envoyer."
     },
     "approval": {
-      "alwaysUnavailable": "Cette demande ne peut pas être approuvée définitivement. Approuvez seulement celle-ci."
+      "alwaysUnavailable": "Cette demande ne peut pas être approuvée définitivement. Approuvez seulement celle-ci.",
+      "notEditable": "Cette demande n’a pas de texte que vous puissiez modifier.",
+      "editsOnRefuse": "Un refus ne peut pas modifier le message. Indiquez dans le motif ce qu’il faut changer.",
+      "fieldNotEditable": "Cette partie de la demande ne peut pas être modifiée.",
+      "editInvalid": "L’application n’accepte pas ce texte. Vérifiez-le et réessayez.",
+      "bodyRequired": "Écrivez le message.",
+      "subjectRequired": "Écrivez l’objet.",
+      "subjectOneLine": "L’objet tient sur une seule ligne.",
+      "textTooLong": "Le texte peut contenir jusqu’à {{max}} caractères.",
+      "bccTooMany": "La copie cachée accepte jusqu’à {{max}} adresses.",
+      "bccInvalid": "\"{{value}}\" n’est pas une adresse e-mail.",
+      "recipientNotAllowed": "Cet agent ne peut pas écrire à {{value}}.",
+      "fromNotAllowed": "Cet agent ne peut pas envoyer depuis cette adresse."
     },
     "mail": {
       "relayUnreachable": "Le service de connecteurs de DougBot n’a pas répondu : cette app ne peut pas être connectée pour le moment. Réessayez dans quelques minutes.",

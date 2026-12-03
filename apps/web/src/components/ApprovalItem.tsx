@@ -21,6 +21,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { useContext } from "react";
 import { useTranslation } from "react-i18next";
+import { useDraftButton } from "@/components/ApprovalDraft";
 import { OpenDetailsContext } from "@/components/details-link";
 import { prepareBurst } from "@/components/Sky";
 import { useToast } from "@/lib/toast";
@@ -91,6 +92,7 @@ export function ApproveAlways({
   const decide = useDecideApproval(org.id);
   const others = useDecideApprovals(org.id);
   const details = useContext(OpenDetailsContext);
+  const draft = useDraftButton(approval);
   if (!approveAlwaysOffered(approval)) return null;
   const g = agentGrammar(agent?.name ?? t("channel.unknownAgent"));
   const kind = approval.approveAlways;
@@ -144,7 +146,7 @@ export function ApproveAlways({
         size="sm"
         variant={primary ? "primary" : undefined}
         icon="check"
-        disabled={decide.isPending || others.isPending}
+        disabled={decide.isPending || others.isPending || draft.blocked}
         loading={decide.isPending}
         onClick={(e) => always(e.currentTarget)}
       >

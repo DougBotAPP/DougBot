@@ -17,6 +17,7 @@ import { whatsappAgentState } from "./agent";
 import { deliverWhatsAppText, WHATSAPP_TEXT_MAX, whatsappJidOf } from "./conversations";
 import { fetchWhatsAppFile, sendWhatsAppArtifact, WHATSAPP_FILE_KINDS, whatsappFileName } from "./files";
 import { storeWhatsAppMessage } from "./inbound";
+import { whatsappSendCard } from "./send-card";
 
 /**
  * The tools' deps: the Drive too, for files both ways (docs/adr/doug-0034-whatsapp-files.md), and the count of
@@ -389,16 +390,7 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
       },
       additionalProperties: false,
     },
-    describe(input) {
-      const text = str(input.text);
-      const file = str(input.file);
-      return {
-        title: file ? "Send a file on WhatsApp" : "Send a WhatsApp message",
-        detail: [file ? `File ${file}` : "", text.length > 400 ? `${text.slice(0, 400)}…` : text]
-          .filter(Boolean)
-          .join("\n"),
-      };
-    },
+    describe: whatsappSendCard,
     async execute(input, ctx) {
       try {
         const numbers = await whatsappNumbersFor(ctx);

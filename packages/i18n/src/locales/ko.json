@@ -5461,6 +5461,26 @@
     "askPlain": "계속하려면 확인이 필요해요:",
     "askPlainOther": "계속하려면 확인이 필요해요:",
     "seeEmail": "이메일 보기",
+    "draft": {
+      "edit": "편집",
+      "cancel": "편집 취소",
+      "from": "보낸 사람",
+      "bcc": "숨은 참조",
+      "bccExample": "minji@example.kr, jun@example.kr",
+      "subject": "제목",
+      "body": "메시지",
+      "send": "승인하고 보내기",
+      "publish": "승인하고 게시",
+      "save": "승인하고 저장",
+      "holdSend": "길게 눌러 보내기",
+      "holdPublish": "길게 눌러 게시",
+      "holdAll": "길게 눌러 모두 승인",
+      "edited": "내가 편집함, 아직 승인 전",
+      "position": "{{n}}/{{total}}",
+      "previous": "이전",
+      "next": "다음",
+      "steps": "검토할 메시지"
+    },
     "seeDetails": "자세히 보기",
     "go": {
       "post": "올려도 돼요",
@@ -16918,7 +16938,19 @@
       "notRequester": "요청한 사람만 보낼 수 있어요."
     },
     "approval": {
-      "alwaysUnavailable": "이 요청은 영구 승인할 수 없어요. 이번 요청만 승인하세요."
+      "alwaysUnavailable": "이 요청은 영구 승인할 수 없어요. 이번 요청만 승인하세요.",
+      "notEditable": "이 요청에는 바꿀 수 있는 텍스트가 없습니다.",
+      "editsOnRefuse": "거절로는 메시지를 바꿀 수 없습니다. 바꿀 내용은 이유에 적어 주세요.",
+      "fieldNotEditable": "요청의 그 부분은 바꿀 수 없습니다.",
+      "editInvalid": "앱이 이 텍스트를 받지 않습니다. 확인하고 다시 시도하세요.",
+      "bodyRequired": "메시지를 입력하세요.",
+      "subjectRequired": "제목을 입력하세요.",
+      "subjectOneLine": "제목은 한 줄입니다.",
+      "textTooLong": "텍스트는 최대 {{max}}자까지 가능합니다.",
+      "bccTooMany": "숨은 참조는 최대 {{max}}개 주소까지 가능합니다.",
+      "bccInvalid": "\"{{value}}\"은(는) 이메일 주소가 아닙니다.",
+      "recipientNotAllowed": "이 에이전트는 {{value}}에게 메일을 보낼 수 없습니다.",
+      "fromNotAllowed": "이 에이전트는 그 주소에서 보낼 수 없습니다."
     },
     "mail": {
       "relayUnreachable": "DougBot의 커넥터 서비스가 응답하지 않아 지금은 이 앱을 연결할 수 없어요. 몇 분 후에 다시 시도해 주세요.",
