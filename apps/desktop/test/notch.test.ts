@@ -173,3 +173,29 @@ describe("the closed status, as the lab island's", () => {
     expect(statusWidth(192, status("x".repeat(20), "M"), byChars)).toBe(192 + 2 * (12 + 20 + 6 + 72));
   });
 });
+
+describe("lab Dynamic Island spring motion", () => {
+  const { springKeyframes, springProgress } =
+    require("../src/notch/spring-motion") as typeof import("../src/notch/spring-motion");
+
+  test("critically damped open spring starts at 0 and settles at 1", () => {
+    const open = { response: 0.42, dampingFraction: 1 };
+    expect(springProgress(0, open)).toBe(0);
+    expect(springProgress(0.2, open)).toBeGreaterThan(0.5);
+    expect(springProgress(1, open)).toBeCloseTo(1, 4);
+    const frames = springKeyframes(open, (p) => ({ scale: p }), 12);
+    expect(frames[0]?.scale).toBe(0);
+    expect(frames[12]?.scale).toBe(1);
+  });
+
+  test("underdamped hover spring overshoots slightly before settling at 1", () => {
+    const hover = { response: 0.5 / 1.2, dampingFraction: 0.7 };
+    const mid = springProgress(0.5, hover);
+    expect(mid).toBeGreaterThan(1);
+    const frames = springKeyframes(hover, (p) => ({ opacity: p }), 12);
+    expect(frames).toHaveLength(13);
+    expect(frames[0]?.offset).toBe(0);
+    expect(frames[12]?.offset).toBe(1);
+    expect(frames[12]?.opacity).toBe(1);
+  });
+});

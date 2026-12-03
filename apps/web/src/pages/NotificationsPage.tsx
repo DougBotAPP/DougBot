@@ -534,6 +534,7 @@ interface RowHandlers {
   /** In a new tab (Cmd/Ctrl-click, a middle click, Cmd/Ctrl+Enter). */
   onOpenNew: (n: AppNotification) => void;
   onToggle: (n: AppNotification) => void;
+  onToggleRead: (n: AppNotification) => void;
   onSend: (n: AppNotification, text: string, choice?: boolean) => void;
   onCancel: () => void;
   onDraft: (n: AppNotification, text: string) => void;
@@ -606,6 +607,15 @@ function RowActions({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: 
         : act("done", "check", t("notifications.done"), t("notifications.doneTip"), t("notifications.done"), () =>
             h.onDone(n),
           )}
+      {!n.doneAt &&
+        act(
+          "read",
+          n.readAt === null ? "eye" : "eyeOff",
+          t(n.readAt === null ? "notifications.markRead" : "notifications.markUnread"),
+          t(n.readAt === null ? "notifications.markReadTip" : "notifications.markUnreadTip"),
+          t(n.readAt === null ? "notifications.markRead" : "notifications.markUnread"),
+          () => h.onToggleRead(n),
+        )}
       {!n.doneAt && (
         <SnoozeMenu
           onPick={(c) => h.onSnooze(n, c)}
@@ -1828,32 +1838,34 @@ export function NotificationsPage({
     );
   };
 
+  const filterUnread =
+    filter === "all" || filter === "unread" ? (counts?.unread ?? 0) : items.filter((n) => n.readAt === null).length;
+
   const readAll = () => {
-    const count = counts?.unread ?? 0;
+    const count = filterUnread;
     if (!count) return;
     action.mutate(
       { type: "readAll", filter },
       {
         onSuccess: (res) => {
-          const marked = res.ids.length || count;
-          toast.show(
-            t("notifications.toast.readAll", { count: marked }),
-            "info",
-            res.ids.length
-              ? {
-                  label: t("notifications.toast.undo"),
-                  run: () =>
-                    action.mutate(
-                      { type: "unreadMany", ids: res.ids },
-                      { onError: (e) => toast.show(errorText(t, e), "error") },
-                    ),
-                }
-              : undefined,
-          );
+          if (res.ids.length > 0)
+            toast.show(t("notifications.toast.readAll", { count: res.ids.length }), "info", {
+              label: t("notifications.toast.undo"),
+              run: () =>
+                action.mutate(
+                  { type: "unreadMany", ids: res.ids },
+                  { onError: (e) => toast.show(errorText(t, e), "error") },
+                ),
+            });
         },
         onError: (e) => toast.show(errorText(t, e), "error"),
       },
     );
+  };
+
+  const toggleRead = (n: AppNotification) => {
+    if (bulk) return;
+    action.mutate({ type: "read", item: n, read: n.readAt === null });
   };
 
   const doneAll = () =>
@@ -1909,6 +1921,7 @@ export function NotificationsPage({
       window.open(notificationHref(n, org.id), "_blank", "noopener");
     },
     onToggle: toggle,
+    onToggleRead: toggleRead,
     onSend: send,
     onCancel: cancelReply,
     onDraft: (n, text) => setDrafts((d) => ({ ...d, [n.id]: text })),
@@ -1936,6 +1949,7 @@ export function NotificationsPage({
     const n = all.find((x) => x.id === at?.dataset.n);
     if (!n) return false;
     if (key === "e") h.onDone(n);
+    else if (key === "u") h.onToggleRead(n);
     else if (key === "r") h.onReply(n);
     else if (key === "enter") {
       if (newTab) h.onOpenNew(n);
@@ -2012,6 +2026,9 @@ export function NotificationsPage({
       </MenuItem>
       <MenuItem hint="E" disabled={!onCur} onSelect={() => menuPress("e")}>
         {t("notifications.keys.done")}
+      </MenuItem>
+      <MenuItem hint="U" disabled={!onCur} onSelect={() => menuPress("u")}>
+        {t("notifications.keys.unread")}
       </MenuItem>
       <MenuItem hint="R" disabled={!onCur} onSelect={() => menuPress("r")}>
         {t("notifications.keys.reply")}
@@ -2131,7 +2148,7 @@ export function NotificationsPage({
                 {t("notifications.keys.title")}
               </Button>,
             )}
-            <Button disabled={doneView || !counts?.unread || action.isPending || bulk} onClick={readAll}>
+            <Button disabled={doneView || !filterUnread || action.isPending || bulk} onClick={readAll}>
               {t("notifications.readAll")}
             </Button>
             <Button disabled={!canClearAll(filter, counts, items) || action.isPending || bulk} onClick={doneAll}>

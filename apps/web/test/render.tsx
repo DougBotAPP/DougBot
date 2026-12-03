@@ -228,3 +228,15 @@ export async function renderApp(
   await settle(6);
   return { ...result, services, router, sockets };
 }
+
+/** The "…" of a message's bar, opened: where an agent reply's Útil, Não ajudou and Corrigir resposta are. */
+export async function openMoreMenu(bar: HTMLElement) {
+  const trigger = within(bar).getByRole("button", { name: "Mais ações da mensagem" });
+  trigger.focus();
+  await act(async () => {
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.keyUp(trigger, { key: "Enter" });
+  });
+  await act(() => new Promise((r) => setTimeout(r, 0)));
+  return within(document.body).getByRole("menu");
+}

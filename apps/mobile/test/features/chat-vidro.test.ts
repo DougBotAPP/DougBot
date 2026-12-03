@@ -167,7 +167,10 @@ describe("Nova sessão (the redesign's pencil)", () => {
 describe("a conversation that can't open", () => {
   test("its error and Tentar de novo show even while a run is live there, the retry centered under the words", () => {
     const screen = readFileSync(join(import.meta.dir, "../../src/features/chat/ChatScreen.tsx"), "utf8");
-    expect(screen).toContain("const openFailed = !isThread && top.isError && !top.data;");
+    // A thread's own messages failing to load count too, not only the conversation's.
+    expect(screen).toContain(
+      "const openFailed = isThread ? threadMessages.isError && !threadMessages.data : top.isError && !top.data;",
+    );
     // A live working run used to keep the (empty) list "shown", so the error never appeared.
     expect(screen).toContain("const showList = !loading && !openFailed && !(rows.length === 0 && runs.length === 0);");
     expect(screen).toContain("title={dm?.with.name ?? (channel ? groupTitle(channel) : null)}");

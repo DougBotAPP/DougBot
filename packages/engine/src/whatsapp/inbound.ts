@@ -1,19 +1,108 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import {
   bareJid,
   jidPhone,
   parseEvolutionEvent,
+  parseMetaCloudToken,
+  parseMetaWebhookEvents,
+  verifyMetaWebhookSignature,
   type WhatsAppEvent,
   type WhatsAppHistoryChat,
+  type WhatsAppMediaTools,
   type WhatsAppMessage,
+  whatsappFileMessage,
+  whatsappWaveOf,
 } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, or, schema, sql } from "@dougbot/db";
-import { NotFoundError } from "../errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { can, getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { fireRoutineEvent } from "../routines";
-import { hookHash, publishWhatsAppChanged, teamDougHere, type WhatsAppAccountRow, type WhatsAppDeps } from "./accounts";
+import {
+  accountToken,
+  gatewayOrNull,
+  hookHash,
+  inSendTurn,
+  publishWhatsAppChanged,
+  teamDougHere,
+  type WhatsAppAccountRow,
+  type WhatsAppDeps,
+  whatsappFiles,
+  whatsappMedia,
+} from "./accounts";
+import { pickAutoReplyRule } from "./auto-reply";
+import { probeAudioFacts, withAudioMetadata } from "./media";
+import { hearWhatsAppAudio, type WhatsAppHearDeps } from "./transcribe";
 
-type InboundDeps = Pick<WhatsAppDeps, "db" | "pubsub">;
+/** What answers by rule and hears voice messages is optional: without it an event is only stored. */
+type InboundDeps = Pick<WhatsAppDeps, "db" | "pubsub"> &
+  Partial<Pick<WhatsAppHearDeps, "gateway" | "metaGateway" | "keyWrappers" | "speech" | "media" | "files">>;
+
+const AUDIO_ENRICH_MAX_BYTES = 100 * 1024 * 1024;
+
+/**
+ * Extracts duration (`seconds`) and 64 loudness bars (`waveform`) from an audio file already on disk and persists
+ * them onto the message row when missing. Never overwrites existing waveform or positive duration.
+ */
+export async function enrichWhatsAppAudioFromPath(
+  db: Database,
+  row: Pick<typeof schema.whatsappMessages.$inferSelect, "id" | "raw" | "media">,
+  tools: WhatsAppMediaTools,
+  path: string,
+): Promise<boolean> {
+  const facts = await probeAudioFacts(tools, path);
+  const nextRaw = withAudioMetadata(row.raw as Record<string, unknown> | null, facts);
+  const nextSeconds = row.media?.seconds ?? facts.seconds;
+  if (nextRaw === row.raw && nextSeconds === (row.media?.seconds ?? null)) return false;
+  await db
+    .update(schema.whatsappMessages)
+    .set({
+      ...(nextRaw !== row.raw ? { raw: nextRaw } : {}),
+      ...(row.media && nextSeconds !== row.media.seconds ? { media: { ...row.media, seconds: nextSeconds } } : {}),
+    })
+    .where(eq(schema.whatsappMessages.id, row.id));
+  return true;
+}
+
+/**
+ * Downloads (and caches) an inbound audio message when the provider didn't supply a waveform (e.g. Meta Cloud API),
+ * computes its 64-bar waveform and duration via `ffmpeg`, and notifies listeners if updated.
+ */
+export async function enrichWhatsAppAudio(
+  deps: InboundDeps,
+  account: WhatsAppAccountRow,
+  chatId: string,
+  messageId: string,
+): Promise<boolean> {
+  const tools = whatsappMedia(deps);
+  const gateway = gatewayOrNull(deps, account);
+  const keyWrappers = deps.keyWrappers;
+  if (!tools || !gateway || account.status !== "connected" || !keyWrappers) return false;
+  const [row] = await deps.db
+    .select({
+      id: schema.whatsappMessages.id,
+      kind: schema.whatsappMessages.kind,
+      raw: schema.whatsappMessages.raw,
+      media: schema.whatsappMessages.media,
+    })
+    .from(schema.whatsappMessages)
+    .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.id, messageId)));
+  if (!row) return false;
+  if (row.kind !== "audio") return false;
+  if (whatsappWaveOf(row.raw) && row.media?.seconds != null) return false;
+  const message = whatsappFileMessage(row.raw);
+  if (!message) return false;
+  const cached = await whatsappFiles(deps).through(row.id, async () => {
+    const file = await gateway.downloadMedia(await accountToken({ keyWrappers }, account), {
+      message,
+    });
+    return file.bytes.byteLength > AUDIO_ENRICH_MAX_BYTES ? null : file.bytes;
+  });
+  if (!cached) return false;
+  const updated = await enrichWhatsAppAudioFromPath(deps.db, row, tools, cached.path);
+  if (updated) await publishWhatsAppChanged(deps, account, { chatId });
+  return updated;
+}
 
 /** The number's agent answers a conversation (`answerWhatsAppChat`). */
 export const WHATSAPP_AGENT_JOB = "whatsapp.agent_reply";
@@ -94,6 +183,20 @@ export function whatsappPreview(message: Pick<WhatsAppMessage, "kind" | "text">)
   return message.text.slice(0, 200);
 }
 
+/** What the number's people keep about a conversation, from rows that turned out to be one: nothing of it is lost. */
+function keptByPeople(rows: (typeof schema.whatsappChats.$inferSelect)[]) {
+  const first = <T>(of: (row: (typeof rows)[number]) => T | null) => rows.map(of).find((value) => value !== null);
+  const pauses = rows.flatMap((row) => (row.pausedUntil ? [row.pausedUntil.getTime()] : []));
+  return {
+    tags: [...new Set(rows.flatMap((row) => row.tags))],
+    notes: [...new Set(rows.map((row) => row.notes.trim()).filter(Boolean))].join("\n\n"),
+    checklist: rows.flatMap((row) => row.checklist),
+    dossier: first((row) => row.dossier) ?? null,
+    kanbanCardId: first((row) => row.kanbanCardId) ?? null,
+    pausedUntil: pauses.length > 0 ? new Date(Math.max(...pauses)) : null,
+  };
+}
+
 /**
  * The conversation an address belongs to, made when it is new. WhatsApp names one person by two addresses, their
  * number and a hidden id (`lid`), and uses either: a conversation is found by both, kept under the number once it is
@@ -147,6 +250,7 @@ export async function whatsappChatFor(
       ? {
           unread: kept.unread + extra.reduce((n, row) => n + row.unread, 0),
           agentOff: kept.agentOff || extra.some((row) => row.agentOff),
+          ...keptByPeople([kept, ...extra]),
         }
       : {}),
   };
@@ -350,6 +454,110 @@ export async function setWhatsAppReaction(
   return row.chatId;
 }
 
+/**
+ * The most a conversation is answered by rule in a day: a keyword has no cooldown, so another machine's automatic
+ * answer holding one would otherwise be answered forever, and a number that does that gets blocked.
+ */
+export const WHATSAPP_RULES_PER_CHAT = 30;
+
+/** When each conversation's away message is on its way: a second message meanwhile gets no second one. */
+const awaySending = new Map<string, number>();
+
+/**
+ * What the number answers by rule (`auto-reply.ts`) to one message a contact just sent: the rule that answered, `held`
+ * when none did and the number's agent is not to answer either (`aiFallback` off), or null. Never in a group, never
+ * to a member of the workspace (they talk with the agent itself), never where a person took the conversation.
+ */
+async function answerByRule(
+  deps: InboundDeps,
+  account: WhatsAppAccountRow,
+  chatId: string,
+  message: WhatsAppMessage,
+): Promise<"keyword" | "away" | "welcome" | "held" | null> {
+  const { db } = deps;
+  const config = account.autoReply;
+  if (!config?.enabled) return null;
+  const [chat] = await db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, chatId));
+  if (!chat || chat.group || chat.memberUserId) return null;
+  const otherwise = config.aiFallback === false ? "held" : null;
+  const now = Date.now();
+  const paused =
+    chat.agentOff ||
+    chat.needsPerson ||
+    (chat.pausedUntil !== null && chat.pausedUntil.getTime() > now) ||
+    (chat.personAt !== null && now - chat.personAt.getTime() < account.agentQuietMinutes * 60_000);
+  const gateway = gatewayOrNull(deps, account);
+  if (paused || !gateway || !deps.keyWrappers) return otherwise;
+  const messages = schema.whatsappMessages;
+  const [[received], [away], [ruled]] = await Promise.all([
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(messages)
+      .where(and(eq(messages.chatId, chatId), eq(messages.fromMe, false))),
+    db
+      .select({ at: messages.at })
+      .from(messages)
+      .where(and(eq(messages.chatId, chatId), sql`${messages.raw}->>'_autoRule' = 'away'`))
+      .orderBy(desc(messages.at))
+      .limit(1),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.chatId, chatId),
+          sql`${messages.raw} ? '_autoRule'`,
+          sql`${messages.at} > ${new Date(now - 24 * 3600_000).toISOString()}::timestamptz`,
+        ),
+      ),
+  ]);
+  if ((ruled?.n ?? 0) >= WHATSAPP_RULES_PER_CHAT) return otherwise;
+  const lastAwayAt = Math.max(away?.at.getTime() ?? 0, awaySending.get(chatId) ?? 0);
+  const rule = pickAutoReplyRule({
+    config,
+    text: message.text,
+    contactName: chat.name,
+    isNew: (received?.n ?? 0) <= 1,
+    lastAwayAt: lastAwayAt || null,
+  });
+  if (!rule) return otherwise;
+  if (rule.kind === "away") awaySending.set(chatId, now);
+  try {
+    const token = await accountToken({ keyWrappers: deps.keyWrappers }, account);
+    const sent = await inSendTurn(account, chat.jid, () => gateway.sendText(token, { to: chat.jid, text: rule.text }));
+    const raw = { _autoRule: rule.kind };
+    const stored = await storeWhatsAppMessage(db, account, {
+      id: sent.id,
+      chat: bareJid(chat.jid),
+      sender: account.jid ?? "",
+      senderName: account.pushName,
+      fromMe: true,
+      group: false,
+      groupName: "",
+      at: sent.at,
+      kind: "text",
+      text: rule.text,
+      replyTo: null,
+      media: null,
+      raw,
+    });
+    if (!stored.fresh) {
+      // The gateway's own event for it came first and read as a person writing from the phone.
+      await db
+        .update(messages)
+        .set({ raw })
+        .where(and(eq(messages.accountId, account.id), eq(messages.waId, sent.id)));
+      await db.update(schema.whatsappChats).set({ personAt: chat.personAt }).where(eq(schema.whatsappChats.id, chatId));
+    }
+    return rule.kind;
+  } catch {
+    // It didn't leave: whoever else answers here does, and the event is stored all the same.
+    return otherwise;
+  } finally {
+    if (rule.kind === "away") awaySending.delete(chatId);
+  }
+}
+
 async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: WhatsAppEvent) {
   const { db } = deps;
   const accounts = schema.whatsappAccounts;
@@ -459,7 +667,37 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
           .update(schema.whatsappChats)
           .set({ personAt: event.message.at, needsPerson: false, agentNote: "" })
           .where(eq(schema.whatsappChats.id, stored.chatId));
-      } else if (stored.messageId && answers && fresh && (await someoneAnswers(db, account, stored.chatId))) {
+        return { chatId: stored.chatId };
+      }
+      if (
+        account.provider === "meta" &&
+        event.message.kind === "audio" &&
+        stored.messageId &&
+        !whatsappWaveOf(event.message.raw) &&
+        deps.keyWrappers &&
+        whatsappMedia(deps)
+      ) {
+        // Compute Meta's missing 64-bar waveform & duration in the background and warm the disk cache for playback.
+        void enrichWhatsAppAudio(deps, account, stored.chatId, stored.messageId).catch(() => false);
+      }
+      if (
+        account.autoReply?.alwaysTranscribe &&
+        event.message.kind === "audio" &&
+        !event.message.text &&
+        deps.speech &&
+        deps.keyWrappers
+      ) {
+        // Beside the event, which is not kept waiting for it.
+        const hear = { ...deps, gateway: deps.gateway ?? null, keyWrappers: deps.keyWrappers, hookBase: "" };
+        void hearWhatsAppAudio(hear, account, { id: stored.chatId })
+          .then((heard) => (heard > 0 ? publishWhatsAppChanged(deps, account, { chatId: stored.chatId }) : undefined))
+          .catch(() => 0);
+      }
+      const rule =
+        fresh && !event.message.group ? await answerByRule(deps, account, stored.chatId, event.message) : null;
+      // A welcome is no answer to what they wrote: the agent still gives one, where it may.
+      const agentMay = rule === null || (rule === "welcome" && account.autoReply?.aiFallback !== false);
+      if (stored.messageId && answers && fresh && agentMay && (await someoneAnswers(db, account, stored.chatId))) {
         await enqueue(db, {
           orgId: account.orgId,
           kind: WHATSAPP_AGENT_JOB,
@@ -516,11 +754,11 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
       return { chatId: changed.chatId };
     }
     case "receipt": {
-      // Delivered never takes back a read.
+      // Delivered never takes back a read, and a message that reached them never turns out not to have left.
       const from = event.state === "read" ? ["sent", "delivered"] : ["sent"];
       const changed = await db
         .update(schema.whatsappMessages)
-        .set({ status: event.state })
+        .set({ status: event.state, ...(event.state === "failed" ? { errorText: event.error || null } : {}) })
         .where(
           and(
             eq(schema.whatsappMessages.accountId, account.id),
@@ -535,18 +773,23 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
   }
 }
 
-/** Whether a number listens at this address: asked before an event's body is read. */
-export async function whatsappHookKnown(deps: Pick<InboundDeps, "db">, secret: string) {
+/** Whether a number of this kind listens at this address: asked before an event's body is read. */
+export async function whatsappHookKnown(
+  deps: Pick<InboundDeps, "db">,
+  secret: string,
+  provider: WhatsAppAccountRow["provider"] = "evolution",
+) {
   const [account] = await deps.db
     .select({ id: schema.whatsappAccounts.id })
     .from(schema.whatsappAccounts)
-    .where(eq(schema.whatsappAccounts.hookHash, hookHash(secret)));
+    .where(and(eq(schema.whatsappAccounts.hookHash, hookHash(secret)), eq(schema.whatsappAccounts.provider, provider)));
   return account !== undefined;
 }
 
 /**
  * One event the gateway posted to `/api/webhooks/whatsapp/{secret}`. The secret in the address says which number
- * (the gateway signs nothing), and the event must name that number's own instance. `NotFoundError`: no number
+ * (the gateway signs nothing), and the event must name that number's own instance. A Meta number has no events here:
+ * its own address checks Meta's signature, which this one would let anyone go around. `NotFoundError`: no number
  * listens at this address.
  */
 export async function handleWhatsAppEvent(deps: InboundDeps, secret: string, payload: unknown) {
@@ -554,11 +797,113 @@ export async function handleWhatsAppEvent(deps: InboundDeps, secret: string, pay
     .select()
     .from(schema.whatsappAccounts)
     .where(eq(schema.whatsappAccounts.hookHash, hookHash(secret)));
-  if (!account) throw new NotFoundError("No WhatsApp number listens at this address");
+  if (!account || account.provider === "meta") throw new NotFoundError("No WhatsApp number listens at this address");
   const event = parseEvolutionEvent(payload);
   if (!event) return { kind: "ignored" as const };
   if (event.instanceId !== account.instanceId) throw new NotFoundError("No WhatsApp number listens at this address");
   const changed = await apply(deps, account, event);
   if (changed) await publishWhatsAppChanged(deps, account, changed);
   return { kind: event.kind };
+}
+
+/** The Meta number listening at this address, and what Meta's console gave for it. */
+async function metaNumber(deps: InboundDeps, secret: string) {
+  const [account] = await deps.db
+    .select()
+    .from(schema.whatsappAccounts)
+    .where(eq(schema.whatsappAccounts.hookHash, hookHash(secret)));
+  if (account?.provider !== "meta" || !deps.keyWrappers) {
+    throw new NotFoundError("No WhatsApp number listens at this address");
+  }
+  const token = await accountToken({ keyWrappers: deps.keyWrappers }, account);
+  return { account, credentials: parseMetaCloudToken(token) };
+}
+
+const digest = (text: string) => createHash("sha256").update(text).digest();
+
+/** Meta asking whether this address is the number's: the challenge it wants back, or a refusal. */
+export async function verifyMetaWhatsAppWebhook(
+  deps: InboundDeps,
+  secret: string,
+  query: { mode?: string; verifyToken?: string; challenge?: string },
+): Promise<string> {
+  const { credentials } = await metaNumber(deps, secret);
+  const wanted = credentials.verifyToken;
+  if (
+    query.mode !== "subscribe" ||
+    !wanted ||
+    !query.verifyToken ||
+    !query.challenge ||
+    !timingSafeEqual(digest(query.verifyToken), digest(wanted))
+  ) {
+    throw new ForbiddenError("The verify token doesn't match");
+  }
+  return query.challenge;
+}
+
+/** Only what Meta tells of this number: one app's webhook may carry every number of a business. */
+function ofThisNumber(payload: unknown, phoneNumberId: string): unknown {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new ValidationError("Not a WhatsApp event");
+  }
+  type Change = { value?: { metadata?: { phone_number_id?: unknown } } } | null;
+  const entries = (payload as { entry?: unknown }).entry;
+  return {
+    ...payload,
+    entry: (Array.isArray(entries) ? entries : []).map((entry: { changes?: unknown } | null) => ({
+      ...entry,
+      changes: (Array.isArray(entry?.changes) ? (entry.changes as Change[]) : []).filter((change) => {
+        const told = change?.value?.metadata?.phone_number_id;
+        return told === undefined || told === phoneNumberId;
+      }),
+    })),
+  };
+}
+
+/**
+ * The number's own digits as Meta tells them with every event (`metadata.display_phone_number`): Meta's console gives
+ * only an id, and the digits are what a person reads and what the portal's notices find the sending number by
+ * (`PORTAL_WHATSAPP_FROM`). Null when this event doesn't say.
+ */
+function metaPhoneOf(payload: unknown, phoneNumberId: string): string | null {
+  type Told = { changes?: { value?: { metadata?: { phone_number_id?: unknown; display_phone_number?: unknown } } }[] };
+  const entries = (payload as { entry?: (Told | null)[] }).entry ?? [];
+  for (const entry of entries) {
+    for (const change of entry?.changes ?? []) {
+      const metadata = change?.value?.metadata;
+      if (metadata?.phone_number_id !== phoneNumberId || typeof metadata.display_phone_number !== "string") continue;
+      const digits = metadata.display_phone_number.replace(/\D/g, "");
+      if (digits.length >= 8 && digits.length <= 15) return digits;
+    }
+  }
+  return null;
+}
+
+/**
+ * What Meta posted to `/api/webhooks/whatsapp-meta/{secret}`. The secret in the address says which number; with its app
+ * secret kept, the body must also carry Meta's signature (`ForbiddenError`). Told twice, it changes nothing.
+ */
+export async function handleMetaWhatsAppWebhook(
+  deps: InboundDeps,
+  secret: string,
+  rawBody: string | Uint8Array,
+  signatureHeader: string | undefined,
+): Promise<{ events: number }> {
+  const { account, credentials } = await metaNumber(deps, secret);
+  if (credentials.appSecret && !verifyMetaWebhookSignature(rawBody, signatureHeader, credentials.appSecret)) {
+    throw new ForbiddenError("The signature doesn't match");
+  }
+  const payload: unknown = JSON.parse(typeof rawBody === "string" ? rawBody : new TextDecoder().decode(rawBody));
+  const ours = ofThisNumber(payload, account.instanceId);
+  const phone = metaPhoneOf(ours, account.instanceId);
+  if (phone && phone !== account.phone) {
+    await deps.db.update(schema.whatsappAccounts).set({ phone }).where(eq(schema.whatsappAccounts.id, account.id));
+    await publishWhatsAppChanged(deps, account);
+  }
+  const events = parseMetaWebhookEvents(ours, account.instanceId);
+  for (const event of events) {
+    const changed = await apply(deps, account, event);
+    if (changed) await publishWhatsAppChanged(deps, account, changed);
+  }
+  return { events: events.length };
 }

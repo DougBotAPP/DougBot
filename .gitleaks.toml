@@ -75,3 +75,21 @@ regexes = ['''^abcdef0123456789$''']
 description = "Keyboard shortcut lists"
 targetRules = ["generic-api-key"]
 regexes = ['''^Alt\+Shift\+Arrow(Up|Down)( Alt\+Shift\+Arrow(Up|Down))*$''']
+
+# A made-up bearer token in the history-recall test's list of commands that must be remembered without their secrets:
+# the test checks it never reaches a prompt. Only that exact value, in that file.
+[[allowlists]]
+description = "Made-up bearer token of the history-recall test"
+targetRules = ["curl-auth-header"]
+condition = "AND"
+paths = ['''^packages/engine/test/history-recall\.test\.ts$''']
+regexes = ['''^ghp_1234567890abcdefghijklmnopqrstuvwx$''']
+
+# The browser extension's manifest carries its public key (it fixes the extension's ID, and the Chrome Web Store
+# shows it to anyone): a public key, not a credential. Only this exact value, in this file.
+[[allowlists]]
+description = "Browser extension's public manifest key"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/extension/static/manifest\.json$''']
+regexes = ['''^MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAy8tsgI1//w8oHu8r1VAbIv6LvjtsGvCsibtd7XiaGg7HajziRp\+DfOriLORTv3APogonDfNQ3jtbcfXnIpCbnVVB7EXV7WdFUMHeC7d7zKZskq32Rhd/uqibds90bAflwvwcoOi/XjM7ugYvGYwAmg62BYpiQMHlgoq7llMUS/whvjqAaZ/Y12pwJJ4iRKC9KRX\+cXoxTa6XhU8NnJWqeJqsu68AZANC4aKglTqV\+emHdOmeUARqqSb2S9s938yjFO2ft3OEZIVi\+XMVrxig\+\+RvWA8a8cBeSKERam5GPjtmUnzGlhKUpeYIdElMR0Xk/nzyCWLGT1fw8xAdMAHDuQIDAQAB$''']

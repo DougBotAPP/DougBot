@@ -479,7 +479,7 @@ export const desktopPtBR = {
     keepOn: "Feito",
     keepOff: "Ainda não",
   },
-  /** The system's own dialog before a page pairs this computer (main_window.rs draws it). */
+  /** The system's own dialog before a page pairs this computer (main-window.ts draws it). */
   pair: {
     title: "Deixar os agentes de {{org}} trabalharem neste {{device}}?",
     body: "{{host}} pediu. Os agentes terão comandos, navegador e ferramentas de código daqui. Pastas vêm depois, nas Preferências.",
@@ -617,6 +617,7 @@ export const desktopPtBR = {
       question: "Pergunta",
       approval: "Aprovação",
       failed: "Falhou",
+      takeover: "Assumir",
     },
     approve: "Aprovar",
     refuse: "Recusar",
@@ -956,7 +957,7 @@ export const desktopPtBR = {
     onlyHereWorking: "Desligando o acesso pelos aparelhos…",
     onlyHereFailed: "Não deu para desligar o acesso pelos aparelhos.",
   },
-  /** The menu bar (menus.rs) and the tray's own menu on Windows and Linux (tray.rs): one label per item id. */
+  /** The menu bar (menus.ts) and the tray's own menu on Windows and Linux (tray.ts): one label per item id. */
   menu: {
     about: "Sobre o DougBot",
     updates: "Procurar atualizações…",

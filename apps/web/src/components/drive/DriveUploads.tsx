@@ -57,8 +57,19 @@ export function DropOverlay() {
 }
 
 /** Glass card at the bottom: the batch being sent, file by file. */
-export function UploadProgress({ queue, onHide }: { queue: UploadItem[]; onHide: () => void }) {
+export function UploadProgress({
+  queue,
+  busy = true,
+  onRetry,
+  onHide,
+}: {
+  queue: UploadItem[];
+  busy?: boolean;
+  onRetry?: () => void;
+  onHide: () => void;
+}) {
   const { t } = useTranslation();
+  const hasFailed = !busy && queue.some((item) => item.status === "failed");
   const status = {
     waiting: t("drive.uploadWaiting"),
     sending: t("drive.uploadSending"),
@@ -68,8 +79,13 @@ export function UploadProgress({ queue, onHide }: { queue: UploadItem[]; onHide:
   return (
     <div className="drive-uploads" role="status">
       <div className="drive-uploads__head">
-        <Spinner />
+        {busy ? <Spinner /> : <Icon name="alert" size={16} />}
         <b>{t("drive.uploading", { count: queue.length })}</b>
+        {hasFailed && onRetry && (
+          <Button size="sm" variant="ghost" onClick={onRetry}>
+            {t("common.retry")}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"

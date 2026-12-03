@@ -166,6 +166,9 @@ describe("a long press and a swipe", () => {
       "delete",
     ]);
     expect(actionsOf(message({ fromMe: true, body: "oi", at: "2026-11-15T11:00:00Z" }), now)).not.toContain("delete");
+    expect(
+      actionsOf(message({ fromMe: true, body: "oi", at: "2026-11-21T11:00:00Z" }), now, { allowDelete: false }),
+    ).toEqual(["reply", "copy", "forward"]);
     expect(actionsOf(photo("2026-11-21T11:00:00Z"), now)).toEqual(["reply", "forward"]);
     expect(actionsOf(message({ kind: "deleted" }), now)).toEqual([]);
   });

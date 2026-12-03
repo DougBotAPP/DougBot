@@ -65,7 +65,15 @@ export type WhatsAppEvent =
   /** `logged_out`: the phone removed this device, so only a new QR code brings it back. */
   | { kind: "disconnected"; instanceId: string; reason: "logged_out" | "dropped" | "qr_timeout" }
   | { kind: "message"; instanceId: string; message: WhatsAppMessage }
-  | { kind: "receipt"; instanceId: string; chat: WhatsAppJid; ids: string[]; state: "delivered" | "read" }
+  /** `failed`: accepted when sent and refused afterwards (Meta's Cloud API tells it so), `error` saying why. */
+  | {
+      kind: "receipt";
+      instanceId: string;
+      chat: WhatsAppJid;
+      ids: string[];
+      state: "delivered" | "read" | "failed";
+      error?: string;
+    }
   /** The conversation was read on the phone, or another device of this number: nothing in it is unread anymore. */
   | { kind: "read_self"; instanceId: string; chat: WhatsAppJid }
   /** A message was deleted for everyone. */
@@ -125,6 +133,8 @@ export interface WhatsAppGateway {
        * that doesn't know the field sends an ordinary short video.
        */
       gif?: boolean;
+      /** A recorded voice note (PTT); Meta Cloud API requires mono Ogg Opus + voice: true. */
+      voice?: boolean;
     },
   ): Promise<WhatsAppSent & { message: Record<string, unknown> | null }>;
   /**
@@ -727,6 +737,7 @@ export type FakeWhatsAppCall =
       caption: string;
       size: number;
       gif?: boolean;
+      voice?: boolean;
       /** The type the file went with. */
       mimeType?: string;
       /** The file's first bytes, to tell what was really sent (a test reads an MP4's `ftyp`). */
@@ -812,6 +823,7 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
         caption?: string;
         replyTo?: string | null;
         gif?: boolean;
+        voice?: boolean;
       },
     ) {
       guard();
@@ -831,6 +843,7 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
         head,
         replyTo: input.replyTo ?? null,
         ...(input.gif ? { gif: true } : {}),
+        ...(input.voice ? { voice: true } : {}),
       });
       return {
         id: `SENT${++sent}`,

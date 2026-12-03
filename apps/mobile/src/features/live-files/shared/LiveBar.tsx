@@ -15,7 +15,7 @@ import type { LiveDoc } from "./useLiveDoc";
  * A live file's bar on the phone (ADR 0196), the same for a spreadsheet, a presentation and a canvas: the system's
  * back, the file's name with how it stands under it ("Salvo", "Salvando…", "Sem conexão · guardado no celular", "Só
  * leitura") beside the faces of who else is in it, then Compartilhar (who sees it, ADR 0157) and the "…": the screen's
- * own choices first, then Desfazer and Refazer (only this person's changes, never an agent's), Enviar cópia (as the
+ * own choices first, then Desfazer and Refazer (only this person's changes, never an agent's), Baixar and Enviar cópia (as the
  * Office file other apps open) and Ver no Drive. On Android the "…" lists the same choices in the app's sheet.
  */
 export function LiveBar({
@@ -57,6 +57,12 @@ export function LiveBar({
       : []),
     ...(detail
       ? [
+          {
+            icon: "download" as const,
+            sf: "square.and.arrow.down" as const,
+            label: t("mobile.files.download"),
+            onPress: () => void actions.download(),
+          },
           {
             icon: "share" as const,
             sf: "square.and.arrow.up" as const,

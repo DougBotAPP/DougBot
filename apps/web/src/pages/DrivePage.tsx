@@ -81,6 +81,15 @@ const STACK_MAX = 5;
 /** A menu, listbox or dialog is open: Esc and shortcuts are theirs. */
 const layerOpen = () => Boolean(document.querySelector('[role="menu"], [role="listbox"], [role="dialog"]'));
 
+export interface DriveSearchState {
+  q?: string;
+  who?: DriveWho;
+  kinds?: ArtifactKind[];
+  sort?: DriveSort;
+  group?: DriveGroup;
+  trash?: boolean;
+}
+
 /**
  * Drive: everything the viewer can see, as a
  * grid of real previews (or a list), with quick filters, grouping, a details
@@ -90,11 +99,15 @@ export function DrivePage({
   open,
   folderId = null,
   onFolder,
+  urlSearch,
+  onSearchChange,
 }: {
   open?: { id: string; version?: number };
   /** The folder open (docs/adr/doug-0036-drive-folders.md); null: the top of the Drive. */
   folderId?: string | null;
   onFolder?: (id: string | null) => void;
+  urlSearch?: DriveSearchState;
+  onSearchChange?: (patch: Partial<DriveSearchState>) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -124,8 +137,8 @@ export function DrivePage({
   const api = useApi();
   const navigate = useNavigate();
 
-  const [q, setQ] = useState("");
-  const [trashOpen, setTrashOpen] = useState(false);
+  const [q, setQState] = useState(urlSearch?.q ?? "");
+  const [trashOpen, setTrashOpenState] = useState(Boolean(urlSearch?.trash));
   // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the lab's Drive, the files as a list
   // under the search, no arranging, layout or filters to choose.
   const lab = labShape(org);
@@ -137,12 +150,36 @@ export function DrivePage({
     setViewState(v);
     storage.set(STORAGE_KEYS.driveView, v);
   };
-  const [who, setWho] = useState<DriveWho>("all");
-  const [kinds, setKinds] = useState<ArtifactKind[]>([]);
+  const [who, setWhoState] = useState<DriveWho>(urlSearch?.who ?? "all");
+  const [kinds, setKindsState] = useState<ArtifactKind[]>(urlSearch?.kinds ?? []);
   const [channelIds, setChannelIds] = useState<string[]>([]);
   const [authors, setAuthors] = useState<string[]>([]);
-  const [group, setGroup] = useState<DriveGroup>("date");
-  const [sort, setSort] = useState<DriveSort>("recent");
+  const [group, setGroupState] = useState<DriveGroup>(urlSearch?.group ?? "date");
+  const [sort, setSortState] = useState<DriveSort>(urlSearch?.sort ?? "recent");
+  const setQ = (next: string) => {
+    setQState(next);
+    onSearchChange?.({ q: next });
+  };
+  const setTrashOpen = (next: boolean) => {
+    setTrashOpenState(next);
+    onSearchChange?.({ trash: next });
+  };
+  const setWho = (next: DriveWho) => {
+    setWhoState(next);
+    onSearchChange?.({ who: next });
+  };
+  const setKinds = (next: ArtifactKind[]) => {
+    setKindsState(next);
+    onSearchChange?.({ kinds: next });
+  };
+  const setGroup = (next: DriveGroup) => {
+    setGroupState(next);
+    onSearchChange?.({ group: next });
+  };
+  const setSort = (next: DriveSort) => {
+    setSortState(next);
+    onSearchChange?.({ sort: next });
+  };
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const anchor = useRef<string | null>(null);
   const [uploadsHidden, setUploadsHidden] = useState(false);
@@ -187,7 +224,7 @@ export function DrivePage({
     setUploadsHidden(false);
     void uploader.upload(files);
   };
-  const drop = useFileDrop(upload, !trashOpen);
+  const drop = useFileDrop(upload, uploads && !trashOpen);
 
   // A shared link (`/drive?artifact=…&v=…`) opens the viewer, or a live file's own page in its place (ADR 0196 §9):
   // its kind first, from what this app already loaded or from the server, so the viewer never flashes on the way.
@@ -255,10 +292,11 @@ export function DrivePage({
       onError: (e) => toast.show(errorText(t, e), "error"),
     });
   const clearFilters = () => {
-    setKinds([]);
+    setKindsState([]);
     setChannelIds([]);
     setAuthors([]);
-    setWho("all");
+    setWhoState("all");
+    onSearchChange?.({ kinds: [], who: "all" });
   };
   const picked = shown.filter((a) => selected.has(a.id));
   // Who is in the live files shown, asked once for the page (their cards show the faces).
@@ -679,7 +717,13 @@ export function DrivePage({
                 canChange={canFile}
               />
             )}
-            <FolderTiles folders={subfolders} onOpen={openFolder} actions={folderActions} canChange={canFile} />
+            <FolderTiles
+              folders={subfolders}
+              folderId={here}
+              onOpen={openFolder}
+              actions={folderActions}
+              canChange={canFile}
+            />
 
             {filtered && list.isSuccess && rows.length > 0 && (
               <div className="drive-summary">
@@ -864,7 +908,18 @@ export function DrivePage({
       </div>
 
       {uploader.queue.length > 0 && !uploadsHidden && (
-        <UploadProgress queue={uploader.queue} onHide={() => setUploadsHidden(true)} />
+        <UploadProgress
+          queue={uploader.queue}
+          busy={uploader.busy}
+          onRetry={() => {
+            setUploadsHidden(false);
+            void uploader.retryFailed();
+          }}
+          onHide={() => {
+            uploader.clear();
+            setUploadsHidden(true);
+          }}
+        />
       )}
     </div>
   );

@@ -27,6 +27,10 @@ export interface WhatsAppMediaTools {
   picture(input: string, output: string): Promise<boolean>;
   /** A recording as AAC in an M4A, which every phone plays. */
   voice(input: string, output: string): Promise<boolean>;
+  /** A recording as mono Ogg Opus, which Meta Cloud API requires for native WhatsApp voice notes. */
+  oggVoice(input: string, output: string): Promise<boolean>;
+  /** 64 loudness bars (0..100), matching WhatsApp's native voice waveform; null when unread. */
+  waveform(input: string): Promise<number[] | null>;
   /** A video's first frame as a small JPEG: the picture a video shows before it plays. */
   poster(input: string, output: string): Promise<boolean>;
 }
@@ -129,6 +133,25 @@ export const voiceArgs = (input: string, output: string) => [
   output,
 ];
 
+/** ffmpeg's arguments for a recording as mono Ogg Opus at 32k, as Meta Cloud API requires for voice notes. */
+export const oggVoiceArgs = (input: string, output: string) => [
+  ...base(input),
+  "-vn",
+  "-c:a",
+  "libopus",
+  "-b:a",
+  "32k",
+  "-ac",
+  "1",
+  "-ar",
+  "48000",
+  "-application",
+  "voip",
+  "-f",
+  "ogg",
+  output,
+];
+
 /** ffmpeg's arguments for a video's first frame as a JPEG with its long side at 480. */
 export const posterArgs = (input: string, output: string) => [
   ...base(input),
@@ -143,6 +166,51 @@ export const posterArgs = (input: string, output: string) => [
   output,
 ];
 
+/** Number of loudness bars WhatsApp stores in a voice note's `waveform` payload. */
+export const WHATSAPP_WAVEFORM_BARS = 64;
+const WAVEFORM_PCM_MAX_BYTES = 16 * 1024 * 1024;
+
+/** ffmpeg's arguments for mono 8 kHz signed 16-bit PCM on stdout, to compute a voice waveform. */
+export const waveformArgs = (input: string) => [
+  ...base(input),
+  "-vn",
+  "-ac",
+  "1",
+  "-ar",
+  "8000",
+  "-f",
+  "s16le",
+  "pipe:1",
+];
+
+/** Computes `bars` loudness values (0..100, as WhatsApp draws them) from 16-bit signed LE PCM bytes. */
+export function waveformFromPcm(pcm: Uint8Array, bars = WHATSAPP_WAVEFORM_BARS): number[] | null {
+  const samples = Math.floor(pcm.byteLength / 2);
+  if (samples === 0 || bars <= 0) return null;
+  const view = new DataView(pcm.buffer, pcm.byteOffset, samples * 2);
+  const rms = new Array<number>(bars).fill(0);
+  let peak = 0;
+  for (let bar = 0; bar < bars; bar++) {
+    const start = Math.min(samples - 1, Math.floor((bar * samples) / bars));
+    const end = Math.max(start + 1, Math.min(samples, Math.floor(((bar + 1) * samples) / bars)));
+    let sum = 0;
+    for (let i = start; i < end; i++) {
+      const sample = view.getInt16(i * 2, true) / 32768;
+      sum += sample * sample;
+    }
+    const level = Math.sqrt(sum / (end - start));
+    rms[bar] = level;
+    if (level > peak) peak = level;
+  }
+  if (peak < 1e-4) return rms.map(() => 0);
+  return rms.map((level) => Math.min(100, Math.max(0, Math.round((level / peak) ** 0.75 * 100))));
+}
+
+/** Encodes loudness bars (`0..100`) into WhatsApp's base64 `waveform` byte array. */
+export function encodeWhatsAppWaveform(bars: readonly number[]): string {
+  return Buffer.from(Uint8Array.from(bars, (bar) => Math.min(100, Math.max(0, Math.round(bar))))).toString("base64");
+}
+
 /** One ffmpeg call's longest wait: a long video made H.264 again on two threads. */
 const LONG_MS = 30 * 60_000;
 const SHORT_MS = 60_000;
@@ -154,6 +222,56 @@ async function run(binary: string, args: string[], timeoutMs: number) {
     clearTimeout(timer),
   );
   return { code, err };
+}
+
+async function runStdout(
+  binary: string,
+  args: string[],
+  timeoutMs: number,
+  maxBytes: number,
+): Promise<Uint8Array | null> {
+  const proc = Bun.spawn([binary, ...args], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+  let timedOut = false;
+  let capped = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    proc.kill();
+  }, timeoutMs);
+  try {
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    const reader = proc.stdout.getReader();
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      const room = maxBytes - total;
+      if (room <= 0) {
+        capped = true;
+        proc.kill();
+        break;
+      }
+      const slice = value.byteLength > room ? value.subarray(0, room) : value;
+      chunks.push(slice);
+      total += slice.byteLength;
+      if (value.byteLength > room) {
+        capped = true;
+        proc.kill();
+        break;
+      }
+    }
+    const code = await proc.exited;
+    if (timedOut || (!capped && code !== 0) || total === 0) return null;
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return out;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const wrote = async (path: string) => {
@@ -173,6 +291,11 @@ export function createFfmpegWhatsAppMedia(binary = Bun.which("ffmpeg")): WhatsAp
       make(videoArgs(input, output, options), output, options.transcode ? LONG_MS : SHORT_MS * 5),
     picture: (input, output) => make(pictureArgs(input, output), output, SHORT_MS),
     voice: (input, output) => make(voiceArgs(input, output), output, SHORT_MS * 2),
+    oggVoice: (input, output) => make(oggVoiceArgs(input, output), output, SHORT_MS * 2),
+    waveform: async (input) => {
+      const pcm = await runStdout(binary, waveformArgs(input), SHORT_MS, WAVEFORM_PCM_MAX_BYTES);
+      return pcm ? waveformFromPcm(pcm) : null;
+    },
     poster: (input, output) => make(posterArgs(input, output), output, SHORT_MS),
   };
 }

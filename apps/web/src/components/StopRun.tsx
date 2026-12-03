@@ -19,7 +19,12 @@ export const isStoppable = (r: LiveRun) =>
   !r.provisional && (r.status === "thinking" || r.status === "queued" || r.status === "running");
 
 /** What decides who may stop (or continue) a run: its agent and the message that started it. */
-type RunOwner = Pick<LiveRun, "agentId" | "channelId" | "threadId"> & { triggerMessageId?: string | null };
+type RunOwner = Pick<LiveRun, "agentId" | "channelId"> & {
+  threadId?: string | null;
+  triggerMessageId?: string | null;
+  before?: string | null;
+  byUserId?: string | null;
+};
 
 /**
  * "Parar" for a run: who may press it (the person whose message started it,
@@ -27,13 +32,16 @@ type RunOwner = Pick<LiveRun, "agentId" | "channelId" | "threadId"> & { triggerM
  * confirmation): what the agent did stays, and "Continuar" picks it up again.
  */
 export function useStopRun() {
+  const { t } = useTranslation();
   const { org, me } = useOrg();
   const api = useApi();
   const qc = useQueryClient();
   const live = useLiveStore();
+  const toast = useToast();
   const dir = useDirectory(org.id);
   const stop = useMutation({
     mutationFn: (runId: string) => api.agents.cancelRun(org.id, runId),
+    meta: { silent: true },
     onMutate: (runId) => live.stopping(runId, me.user.id),
     onError: (err, runId) => {
       // 409 `run_finished`: it ended on its own meanwhile; its message is on the way (or already here).
@@ -44,11 +52,20 @@ export function useStopRun() {
         return;
       }
       live.unstopping(runId);
+      toast.show(errorText(t, err), "error");
     },
   });
   const startedByMe = (r: RunOwner) => {
-    const list = qc.getQueryData<Message[]>(keys.messages(org.id, r.channelId)) ?? [];
-    const root = list.find((m) => m.id === (r.triggerMessageId ?? r.threadId));
+    if (r.byUserId && r.byUserId === me.user.id) return true;
+    const targetId = r.triggerMessageId ?? r.threadId;
+    if (!targetId) return false;
+    const main = qc.getQueryData<Message[]>(keys.messages(org.id, r.channelId)) ?? [];
+    const older = qc.getQueryData<{ pages: Message[] }>(keys.olderPages(org.id, r.channelId))?.pages ?? [];
+    const thread = r.threadId ? (qc.getQueryData<Message[]>(keys.thread(org.id, r.channelId, r.threadId)) ?? []) : [];
+    const root =
+      main.find((m) => m.id === targetId) ??
+      older.find((m) => m.id === targetId) ??
+      thread.find((m) => m.id === targetId);
     return root?.author.type === "person" && root.author.id === me.user.id;
   };
   const canStop = (r: RunOwner) => {

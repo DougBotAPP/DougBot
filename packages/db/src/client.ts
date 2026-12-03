@@ -277,6 +277,30 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "artifact_id" uuid`,
   // Reactions on a message, by who reacted (docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21).
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "reactions" jsonb`,
+  // Replies by rule, Pix, boards, what people keep about a conversation and quick replies (`schema/whatsapp.ts`;
+  // outside the numbered migrations like every WhatsApp table, docs/adr/doug-0001-whatsapp-numbers.md).
+  `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "provider" text NOT NULL DEFAULT 'evolution'`,
+  `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "auto_reply" jsonb`,
+  `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "pix_config" jsonb`,
+  `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "kanban_board_id" uuid`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "tags" text[] NOT NULL DEFAULT '{}'::text[]`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "notes" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "checklist" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "dossier" jsonb`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "kanban_card_id" uuid`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "paused_until" timestamp with time zone`,
+  `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "error_text" text`,
+  `CREATE TABLE IF NOT EXISTS "whatsapp_quick_replies" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "account_id" uuid REFERENCES "whatsapp_accounts"("id") ON DELETE CASCADE,
+    "shortcut" text NOT NULL,
+    "title" text NOT NULL DEFAULT '',
+    "body" text NOT NULL,
+    "created_by" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_quick_replies_org_account" ON "whatsapp_quick_replies" ("org_id", "account_id")`,
   // Live voice: calls with agents and messages told by voice (ADR doug-0006).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "voice" text`,
   `CREATE TABLE IF NOT EXISTS "live_voice_keys" (

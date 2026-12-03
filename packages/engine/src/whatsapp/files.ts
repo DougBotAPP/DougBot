@@ -1,10 +1,12 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   bareJid,
   firstWords,
   type GlanceVideo,
   type WhatsAppFileKind,
   type WhatsAppMessage,
-  whatsappFileKind,
   whatsappFileMessage,
 } from "@dougbot/adapters";
 import { and, desc, eq, gt, inArray, isNull, schema } from "@dougbot/db";
@@ -13,11 +15,30 @@ import type { Agent } from "../agents";
 import { type ArtifactActor, type ArtifactDeps, artifactFileAs, createFileArtifact } from "../artifacts";
 import { autoModelFor, autoProvider, orgAutoModels } from "../auto-model";
 import { MODEL_IMAGE_BYTES, sniffModelImage } from "../avatars";
+import { ValidationError } from "../errors";
 import { readForModel } from "../file-reader";
 import type { ModelGateway } from "../gateway";
 import { untrustedBlock } from "../untrusted";
-import { accountToken, type WhatsAppAccountRow, whatsappGateway } from "./accounts";
+import {
+  accountToken,
+  gatewayForAccount,
+  gatewayOrNull,
+  inSendTurn,
+  type WhatsAppAccountRow,
+  whatsappFiles,
+  whatsappMedia,
+} from "./accounts";
+import { notByRule } from "./auto-reply";
 import { storeWhatsAppMessage } from "./inbound";
+import {
+  bareType,
+  completeAudioRaw,
+  META_DOCUMENT_MAX_BYTES,
+  planWhatsAppSend,
+  prepareWhatsAppFile,
+  renamed,
+  sentMedia,
+} from "./media";
 import type { WhatsAppHearDeps } from "./transcribe";
 
 /**
@@ -99,7 +120,7 @@ export async function fetchWhatsAppFile(
 ) {
   const message = whatsappFileMessage(row.raw);
   if (!message) return null;
-  const file = await whatsappGateway(deps).downloadMedia(await accountToken(deps, account), { message });
+  const file = await gatewayForAccount(deps, account).downloadMedia(await accountToken(deps, account), { message });
   // What the message itself said it is: the gateway's answer names the same type, less reliably.
   return { bytes: file.bytes, mimeType: row.media?.mimeType || file.mimeType };
 }
@@ -275,13 +296,13 @@ export async function seeWhatsAppFiles(
   agent: Agent,
   input: { conversation?: string; terms?: string[] } = {},
 ): Promise<number> {
-  if (!deps.gateway || account.status !== "connected") return 0;
+  if (!gatewayOrNull(deps, account) || account.status !== "connected") return 0;
   try {
     const messages = schema.whatsappMessages;
     const [lastOut] = await deps.db
       .select({ at: messages.at })
       .from(messages)
-      .where(and(eq(messages.chatId, chat.id), eq(messages.fromMe, true)))
+      .where(and(eq(messages.chatId, chat.id), eq(messages.fromMe, true), notByRule))
       .orderBy(desc(messages.at))
       .limit(1);
     const rows = await deps.db
@@ -332,7 +353,7 @@ export async function keepWhatsAppFile(
   place: { userId: string; channelId: string },
 ): Promise<string | null> {
   if (row.artifactId) return row.artifactId;
-  if (!deps.artifacts || !deps.gateway) return null;
+  if (!deps.artifacts || !gatewayOrNull(deps, account)) return null;
   try {
     const file = await fetchWhatsAppFile(deps, account, row);
     if (!file || file.bytes.byteLength === 0) return null;
@@ -372,48 +393,101 @@ export async function deliverWhatsAppFile(
   file: { bytes: Uint8Array; mimeType: string; fileName: string; caption?: string; voice?: boolean },
   by: { agentId?: string; userId?: string },
 ): Promise<{ id: string; kind: WhatsAppFileKind; at: Date }> {
-  const mimeType = file.mimeType.split(";")[0]?.trim() || "application/octet-stream";
-  const kind = whatsappFileKind(mimeType, file.voice);
-  const fileName = file.fileName.replace(/[\\/\r\n]/g, "_").slice(0, 200) || "file";
-  const caption = kind === "audio" ? "" : (file.caption ?? "").trim().slice(0, WHATSAPP_CAPTION_MAX);
-  const sent = await whatsappGateway(deps).sendFile(await accountToken(deps, account), {
-    to: chat.jid,
-    kind,
-    bytes: file.bytes,
-    mimeType,
-    fileName,
-    ...(caption ? { caption } : {}),
-  });
-  const message: WhatsAppMessage = {
-    id: sent.id,
-    chat: bareJid(chat.jid),
-    sender: account.jid ?? "",
-    senderName: account.pushName,
-    fromMe: true,
-    group: chat.group ?? false,
-    groupName: chat.group ? (chat.name ?? "") : "",
-    at: sent.at,
-    kind,
-    text: caption,
-    replyTo: null,
-    media: { mimeType, fileName: kind === "document" ? fileName : null, seconds: null },
-    raw: sent.message,
-  };
-  const stored = await storeWhatsAppMessage(deps.db, account, message, by);
-  if (!stored.fresh) {
-    await deps.db
-      .update(schema.whatsappMessages)
-      .set(by.agentId ? { sentByAgentId: by.agentId } : { sentByUserId: by.userId ?? null })
-      .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)));
-    if (by.agentId && chat.personAt !== undefined) {
-      // Read as a person writing from the phone, it would quiet the agent: it was the agent.
-      await deps.db
-        .update(schema.whatsappChats)
-        .set({ personAt: chat.personAt })
-        .where(eq(schema.whatsappChats.id, chat.id));
-    }
+  if (file.bytes.byteLength === 0) throw new ValidationError("the file is empty");
+  if (account.provider === "meta" && file.bytes.byteLength > META_DOCUMENT_MAX_BYTES) {
+    throw new ValidationError(
+      `the file is larger than WhatsApp takes from here (${META_DOCUMENT_MAX_BYTES / 1024 / 1024} MB)`,
+    );
   }
-  return { id: sent.id, kind, at: sent.at };
+  const mimeType = bareType(file.mimeType) || "application/octet-stream";
+  const tools = whatsappMedia(deps);
+  const plan = planWhatsAppSend({
+    mimeType,
+    size: file.bytes.byteLength,
+    voice: file.voice,
+    canPrep: !!tools,
+    provider: account.provider,
+  });
+  const safeName = file.fileName.replace(/[\\/\r\n]/g, "_").slice(0, 200) || "file";
+  const scratch =
+    tools && (plan.prep !== "none" || (plan.kind === "audio" && account.provider === "meta"))
+      ? await mkdtemp(join(tmpdir(), "wa-deliver-"))
+      : null;
+  try {
+    const source = scratch ? join(scratch, "file") : "";
+    if (scratch) await writeFile(source, file.bytes);
+    const ready = await prepareWhatsAppFile(tools, { path: source, mimeType, size: file.bytes.byteLength }, plan, {
+      provider: account.provider,
+    });
+    try {
+      const kind = ready.kind;
+      const fileName = renamed(safeName, ready.ext);
+      const caption = kind === "audio" ? "" : (file.caption ?? "").trim().slice(0, WHATSAPP_CAPTION_MAX);
+      const token = await accountToken(deps, account);
+      const gateway = gatewayForAccount(deps, account);
+      const sent = await inSendTurn(account, chat.jid, () =>
+        gateway.sendFile(token, {
+          to: chat.jid,
+          kind,
+          bytes: ready.path ? Bun.file(ready.path) : file.bytes,
+          mimeType: ready.mimeType,
+          fileName,
+          ...(caption ? { caption } : {}),
+          ...(ready.gif ? { gif: true } : {}),
+          ...(file.voice ? { voice: true } : {}),
+        }),
+      );
+      const audioOut =
+        kind === "audio"
+          ? await completeAudioRaw(sent.message, tools, ready.path, {
+              seconds: ready.seconds ?? null,
+              waveform: ready.waveform ?? null,
+            })
+          : { raw: sent.message, seconds: ready.seconds ?? null };
+      const message: WhatsAppMessage = {
+        id: sent.id,
+        chat: bareJid(chat.jid),
+        sender: account.jid ?? "",
+        senderName: account.pushName,
+        fromMe: true,
+        group: chat.group ?? false,
+        groupName: chat.group ? (chat.name ?? "") : "",
+        at: sent.at,
+        kind,
+        text: caption,
+        replyTo: null,
+        media: sentMedia(audioOut.raw, ready.mimeType, kind === "document" ? fileName : null, audioOut.seconds),
+        raw: audioOut.raw,
+      };
+      const stored = await storeWhatsAppMessage(deps.db, account, message, by);
+      let messageId = stored.messageId;
+      if (!stored.fresh) {
+        const [updated] = await deps.db
+          .update(schema.whatsappMessages)
+          .set(by.agentId ? { sentByAgentId: by.agentId } : { sentByUserId: by.userId ?? null })
+          .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)))
+          .returning({ id: schema.whatsappMessages.id });
+        messageId ??= updated?.id ?? null;
+        if (by.agentId && chat.personAt !== undefined) {
+          // Read as a person writing from the phone, it would quiet the agent: it was the agent.
+          await deps.db
+            .update(schema.whatsappChats)
+            .set({ personAt: chat.personAt })
+            .where(eq(schema.whatsappChats.id, chat.id));
+        }
+      }
+      if (messageId && (kind !== "audio" || account.provider === "meta")) {
+        await whatsappFiles(deps)
+          .put(messageId, ready.path ? { path: ready.path } : file.bytes)
+          .catch(() => undefined);
+      }
+      return { id: sent.id, kind, at: sent.at };
+    } finally {
+      await ready.done();
+    }
+  } finally {
+    if (scratch) await rm(scratch, { recursive: true, force: true }).catch(() => undefined);
+  }
 }
 
 /**
@@ -427,7 +501,7 @@ export async function sendWhatsAppArtifact(
   input: { artifactId: string; actor: ArtifactActor; caption?: string; voice?: boolean },
   by: { agentId?: string; userId?: string },
 ) {
-  if (!deps.artifacts) throw new Error("files can't be sent from this server");
+  if (!deps.artifacts) throw new ValidationError("files can't be sent from this server");
   const read = (format?: "pdf") =>
     artifactFileAs(
       deps.artifacts as ArtifactDeps,
@@ -440,9 +514,9 @@ export async function sendWhatsAppArtifact(
   const file = await read().then(async (f) =>
     /^(text\/markdown|application\/json)/.test(f.contentType) ? read("pdf").catch(() => f) : f,
   );
-  if (file.body.byteLength === 0) throw new Error("the file is empty");
+  if (file.body.byteLength === 0) throw new ValidationError("the file is empty");
   if (file.body.byteLength > WHATSAPP_ARTIFACT_MAX_BYTES) {
-    throw new Error(
+    throw new ValidationError(
       `the file is larger than WhatsApp takes from here (${WHATSAPP_ARTIFACT_MAX_BYTES / 1024 / 1024} MB)`,
     );
   }

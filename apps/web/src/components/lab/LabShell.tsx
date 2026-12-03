@@ -1025,6 +1025,9 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   ].filter(Boolean);
   const whatsapp = useWhatsApp(orgId).data;
   const whatsappShown = !!whatsapp?.on && shown("whatsapp") && (whatsapp.manage || whatsapp.accounts.length > 0);
+  const whatsappCount = whatsappShown
+    ? (whatsapp.accounts ?? []).reduce((n, a) => n + (a.unreadCount ?? 0) + (a.needsPersonCount ?? 0), 0)
+    : 0;
   const unread = useNotificationCount(orgId).data?.unread ?? 0;
   const railRef = useRef<HTMLElement>(null);
   if (!inline && compact) return null;
@@ -1050,6 +1053,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             icon: "phone" as const,
             mark: <WhatsAppMark size={20} />,
             label: "WhatsApp",
+            ...(whatsappCount > 0 ? { count: whatsappCount } : {}),
           },
         ]
       : []),

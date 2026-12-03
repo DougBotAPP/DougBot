@@ -779,7 +779,7 @@ html:not([data-pointer]) .lf-version:focus-visible {
   align-self: flex-start;
   padding-top: 1px;
 }
-@media (max-width: 760px) {
+@media (max-width: 980px) {
   .lf-versions {
     position: absolute;
     top: 0;
@@ -792,6 +792,18 @@ html:not([data-pointer]) .lf-version:focus-visible {
   .lf-body {
     position: relative;
   }
+}
+.lf-page[data-talk] .lf-versions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-lifted);
+  width: min(320px, 100%);
+  box-shadow: var(--e3);
+}
+.lf-page[data-talk] .lf-body {
+  position: relative;
 }
 
 /* ── Compact: a phone, or the desktop app zoomed in (≤ 760) ─────────────────────────────────────────────────────── */

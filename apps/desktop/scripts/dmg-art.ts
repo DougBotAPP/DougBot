@@ -1,7 +1,7 @@
 /**
- * Draws the background of the macOS .dmg's window (tauri.macos.conf.json `bundle.macOS.dmg`): the name, the team's bots in an arc
+ * Draws the background of the macOS .dmg's window (electron-builder.yml `dmg`): the name, the team's bots in an arc
  * over the brand's bright green, dots that grow towards the edges, a hill, and a glass card under the app and under
- * Applications with an arrow between them. Run by CI before packaging on macOS (`bun scripts/dmg-art.ts`, from apps/desktop).
+ * Applications with an arrow between them. Run by CI before packaging on macOS (`bun apps/desktop/scripts/dmg-art.ts`).
  *
  * The window is 720×500 points with its title bar, which takes about 32 of them: nothing that matters is below 468.
  * The picture is 500 tall all the same, so a thinner title bar shows no bare strip. The app is at (200, 312) and
@@ -11,8 +11,8 @@
  * The bots are art/dmg/<bot>.png: the avatar kit's glass, 260 px, turned to their left. The kit draws them with WebGL,
  * which CI's Mac has no browser for, so the pictures are committed.
  *
- * Outputs (ignored by git): src-tauri/dmg/background.png (720×500) and background@2x.png (1440×1000), joined on
- * macOS into src-tauri/dmg/background.tiff (both sizes in one file, for Retina and non-Retina screens).
+ * Outputs (ignored by git): build/dmg/background.png (720×500) and background@2x.png (1440×1000), joined on
+ * macOS into build/dmg/background.tiff (both sizes in one file, for Retina and non-Retina screens).
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -22,7 +22,7 @@ import { name, picture } from "./brand-art";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The window and the icons' centers, in points (tauri.macos.conf.json `bundle.macOS.dmg`). */
+/** The window and the icons' centers, in points (electron-builder.yml `dmg`). */
 const W = 720;
 const H = 500;
 const APP = [200, 312] as const;
@@ -107,7 +107,7 @@ function background(k: number) {
   return picture(W, H, "#C2FB4C", body, k);
 }
 
-const dir = join(root, "src-tauri", "dmg");
+const dir = join(root, "build", "dmg");
 mkdirSync(dir, { recursive: true });
 const one = join(dir, "background.png");
 const two = join(dir, "background@2x.png");

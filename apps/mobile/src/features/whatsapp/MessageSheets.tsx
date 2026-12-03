@@ -25,11 +25,13 @@ export function MessageMenu({
   onClose,
   onReact,
   onAction,
+  allowDelete = true,
 }: {
   message: WhatsAppMessage | null;
   onClose: () => void;
   onReact: (message: WhatsAppMessage, emoji: string) => void;
   onAction: (message: WhatsAppMessage, action: MessageAction) => void;
+  allowDelete?: boolean;
 }) {
   const wa = useWa();
   const w = useWhatsAppWords();
@@ -42,7 +44,7 @@ export function MessageMenu({
   }
   const m = message ?? kept;
   const mine = m?.reactions?.find((r) => r.mine)?.emoji ?? null;
-  const actions = m ? actionsOf(m) : [];
+  const actions = m ? actionsOf(m, undefined, { allowDelete }) : [];
   const labels: Record<MessageAction, string> = {
     reply: w.menu.reply,
     copy: w.menu.copy,

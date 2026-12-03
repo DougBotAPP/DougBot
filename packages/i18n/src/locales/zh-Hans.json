@@ -784,7 +784,8 @@
       "deleteFailedTitle": "此链接无法识别或已被使用",
       "deleteFailedLead": "没有可用它删除的内容了，或者链接已过期。",
       "failed": "申请未能发送。请重试。",
-      "privacy": "隐私政策"
+      "privacy": "隐私政策",
+      "terms": "使用条款"
     },
     "landing": {
       "docTitle": "DougBot · 你的得力助手，带着一支 AI 团队",
@@ -5649,6 +5650,7 @@
       "title": "快捷键",
       "move": "在通知之间移动",
       "done": "标为已处理",
+      "unread": "标记为已读或未读",
       "reply": "回复",
       "open": "打开"
     },
@@ -5815,6 +5817,10 @@
     "replyTip": "回复 · R",
     "done": "已处理",
     "doneTip": "已处理 · E",
+    "markRead": "标记为已读",
+    "markReadTip": "标记为已读 · U",
+    "markUnread": "标记为未读",
+    "markUnreadTip": "标记为未读 · U",
     "restore": "移回",
     "restoreTip": "移回 · E",
     "snooze": "稍后提醒我",
@@ -14406,6 +14412,11 @@
         "2": "在 Google Drive 中搜索、读取、导出、上传和编辑文件",
         "3": "在包含并为智能体启用时阅读、起草、整理和回复 Gmail",
         "ask": "邀请外部人员、删除日程、共享 Drive 文件及发送邮件需要审批"
+      },
+      "firecrawl_local": {
+        "1": "以清晰的 Markdown 读取任意网页，包括 JavaScript 页面、PDF 和 Office 文件",
+        "2": "映射站点的全部 URL，快速定位重要内容",
+        "3": "自动抓取多页文档和站点内容"
       }
     },
     "connectedList": "已连接",
@@ -14579,7 +14590,17 @@
       "threads": "你的 Threads 账号上的帖子和回复。",
       "tiktok": "你的 TikTok 资料和视频，以及发到草稿的视频。"
     },
-    "needsApp": "此服务器还没有 {{name}} 应用：运维者需在 {{name}} 注册一个应用并设置其变量（docs/social-apps-checklist.md）。"
+    "needsApp": "此服务器还没有 {{name}} 应用：运维者需在 {{name}} 注册一个应用并设置其变量（docs/social-apps-checklist.md）。",
+    "firecrawlLocal": {
+      "name": "Firecrawl Local",
+      "description": "内置零积分能力，以 Markdown 读取网页、映射网址并抓取站点。",
+      "chip": "内置 · 免费",
+      "activePill": "已原生启用 · 0 积分",
+      "tileAria": "{{name}}，内置免费",
+      "detailCan": "内置原生能力",
+      "detail": "已在 DougBot 中原生启用，0 积分且无需 API 密钥。本地支持清晰的 Markdown 读取（`web_fetch`）、站点 URL 映射（`web_map`）、多页文档抓取（`web_crawl`）、JavaScript 渲染以及本地 PDF 与 Office 解析。",
+      "tip": "直接在聊天中粘贴链接，或让 Doug 读取、映射或抓取站点即可，无需安装。"
+    }
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -15484,7 +15505,9 @@
       "list_videos": "列出视频",
       "get_creator_info": "查看发布选项",
       "get_post_status": "查看上传状态",
-      "upload_draft": "发到草稿"
+      "upload_draft": "发到草稿",
+      "web_map": "映射网站 · Firecrawl Local",
+      "web_crawl": "抓取网站 · Firecrawl Local"
     }
   },
   "toolReview": {
@@ -18253,7 +18276,8 @@
       "version": "版本",
       "license": "依据 <license>GNU Affero General Public License v3</license> 发布的自由软件，不提供任何担保。",
       "source": "源代码",
-      "copyright": "Copyright © 2026 Codari Global, LLC 及贡献者"
+      "copyright": "Copyright © 2026 Codari Global, LLC 及贡献者",
+      "firecrawlLocal": "原生网页提取由 <repo>Firecrawl Local</repo> 驱动 · AGPL-3.0"
     },
     "title": "设置",
     "account": {
