@@ -45,8 +45,11 @@ servidor.
 
 ## 3. Agentes, templates e o computador dos agentes
 
-Já vem tudo no DougBot: os templates de time (o time do Doug incluído), os bots e as integrações. As chaves de IA (Claude, OpenAI,
-Gemini e outras) você coloca em **Configurações › IA e uso**: ficam criptografadas no seu servidor.
+Já vêm no DougBot o Doug (o seu braço direito), os bots e as integrações. **O time do Doug não vem junto:** os textos
+dele não estão na imagem nem no repositório (`DOUG_TEAM_TEXTS`). Sem eles, o time do Doug e os times prontos de
+empresa, que são montados com os agentes dele, não podem ser criados no seu servidor. Os times prontos do workspace
+pessoal funcionam, e os agentes da empresa você cria um a um. As chaves de IA (Claude, OpenAI, Gemini e outras) você coloca em
+**Configurações › IA e uso**: ficam criptografadas no seu servidor.
 
 Os agentes trabalham num computador: o próprio servidor (o instalador oferece isso), uma outra VPS sua ou o seu Mac. Para
 conectar outro, vá em **Configurações › Computadores › Conectar computador** e rode o comando que aparece.
