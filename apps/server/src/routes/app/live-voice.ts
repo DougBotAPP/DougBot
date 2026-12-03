@@ -552,7 +552,8 @@ export function liveVoiceRoutes(deps: AppDeps) {
               .array(
                 z.object({
                   who: z.object({ type: z.enum(["person", "agent"]), id: z.string().max(100) }),
-                  text: z.string().max(4000),
+                  // Long speech without a pause comes as one line: taken whole, kept in pieces (`addLiveLines`).
+                  text: z.string().max(100_000),
                 }),
               )
               .max(20),
@@ -647,13 +648,14 @@ export function liveVoiceRoutes(deps: AppDeps) {
       summary:
         "An agent on the call took on work: it goes to the conversation and the agent works on it during the call",
       description:
-        "From the host's app when an agent delegates (GPT-Live's `session.delegation.created`). Posts what was asked as the host's message mentioning the agent (`meta.via: call`); everyone on the call gets `live.working`, and the host gets `live.answer` with the agent's answer, made speakable, once it comes (null after 4 minutes).",
+        "From the host's app when an agent delegates (GPT-Live's `session.delegation.created`). Posts what was asked as the host's message mentioning the agent (`meta.via: call`); everyone on the call gets `live.working`, and the host gets `live.answer` with the agent's answer, made speakable (or, when it wrote something in the chat, a cue to confirm it aloud), once it comes (null after 4 minutes).",
       request: {
         params: RoomParams,
         body: body(
           z.object({
             agentId: z.uuid(),
-            ask: z.string().trim().min(1).max(4000),
+            // The call's latest lines come with the ask: long speech makes it long.
+            ask: z.string().trim().min(1).max(100_000),
             delegationId: z.string().min(1).max(200),
           }),
         ),
