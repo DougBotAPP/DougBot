@@ -61917,5 +61917,11 @@
   },
   "calibration.findings": {
     "value": "What changes your day"
+  },
+  "chat.work.step.publishingMarketplace": {
+    "value": "Published to the Marketplace"
+  },
+  "chat.activity.publishingMarketplace": {
+    "value": "publishing to the Marketplace"
   }
 }

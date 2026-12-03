@@ -20913,7 +20913,8 @@
         "thinking": "Подумал",
         "typing": "Написал",
         "recordingVoice": "Записал аудио",
-        "writing": "Написал"
+        "writing": "Написал",
+        "publishingMarketplace": "Опубликовано в Marketplace"
       }
     },
     "activity": {
@@ -21039,7 +21040,8 @@
       "updatingThread": "обновляет ветку обсуждения",
       "addingAgent": "добавляет агента в канал",
       "readingConversation": "читает беседу",
-      "usingTool": "использует инструмент"
+      "usingTool": "использует инструмент",
+      "publishingMarketplace": "публикует в Marketplace"
     },
     "tokens": "Токенов: {{value}}",
     "sayHiAgent": "Поздоровайтесь с {{name}}",

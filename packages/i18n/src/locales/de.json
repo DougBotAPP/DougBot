@@ -19800,7 +19800,8 @@
         "thinking": "Nachgedacht",
         "typing": "Geschrieben",
         "recordingVoice": "Audio aufgenommen",
-        "writing": "Geschrieben"
+        "writing": "Geschrieben",
+        "publishingMarketplace": "Im Marketplace veröffentlicht"
       }
     },
     "activity": {
@@ -19926,7 +19927,8 @@
       "updatingThread": "Aktualisieren eines Threads",
       "addingAgent": "Hinzufügen eines Agenten zu einem Kanal",
       "readingConversation": "Lesen der Unterhaltung",
-      "usingTool": "Nutzen eines Tools"
+      "usingTool": "Nutzen eines Tools",
+      "publishingMarketplace": "veröffentlicht im Marketplace"
     },
     "tokens": "{{value}} Token",
     "sayHiAgent": "Sag {{name}} Hallo",
