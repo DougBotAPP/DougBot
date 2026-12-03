@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BRIDGE_KEY_ID, parsePublicKey, PUBKEY_FILE, verifyFile } from "../scripts/bridge-sig";
+import { BRIDGE_KEY_ID, PUBKEY_FILE, parsePublicKey, verifyFile } from "../scripts/bridge-sig";
 
 /** A minisign key pair and signer in the format `tauri signer sign` writes (prehashed, the .sig in base64). */
 function keys() {

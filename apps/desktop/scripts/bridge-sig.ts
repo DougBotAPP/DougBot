@@ -28,7 +28,12 @@ export interface MinisignPublicKey {
   key: Buffer;
 }
 
-const keyIdOf = (bytes: Buffer) => [...bytes].reverse().map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+const keyIdOf = (bytes: Buffer) =>
+  [...bytes]
+    .reverse()
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .toUpperCase();
 
 /** The base64 text of a Tauri public key (`plugins.updater.pubkey`: base64 of minisign's two-line file), decoded. */
 export function parsePublicKey(pubkey: string): MinisignPublicKey {
@@ -67,7 +72,8 @@ export function parseSignature(text: string): ParsedSignature {
   };
 }
 
-const ed25519 = (key: Buffer) => createPublicKey({ key: Buffer.concat([SPKI_ED25519, key]), format: "der", type: "spki" });
+const ed25519 = (key: Buffer) =>
+  createPublicKey({ key: Buffer.concat([SPKI_ED25519, key]), format: "der", type: "spki" });
 
 async function messageOf(path: string, prehashed: boolean): Promise<Buffer> {
   if (!prehashed) return readFileSync(path);

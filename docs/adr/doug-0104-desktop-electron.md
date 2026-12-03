@@ -104,3 +104,16 @@ older server when it loads).
   flag; its effect is Chromium's `disableHardwareAcceleration()` at the next opening.
 - The Windows installer is electron-builder's assisted NSIS with our words and pictures (`build/installer/installer.nsh`),
   built on a Windows runner (the uninstaller is run to be embedded).
+
+## Addendum 2026-12-03: the bridge from installed Tauri apps
+
+The sentence above ("an installed Tauri app has no path to the first Electron build") no longer holds: the release also
+carries what the Tauri updater (tauri-plugin-updater 2.x, key id `7A0F2B5B27AB4282`) installs, under the names
+`/api/desktop/update` already serves: `DougBot_<v>_universal.app.tar.gz` (the notarized, stapled app, one root folder,
+no AppleDouble files), `DougBot_<v>_{x64,arm64}-setup.exe` and `DougBot_<v>_{amd64,arm64}.AppImage`, each with a `.sig`
+made by `apps/desktop/scripts/bridge-sign.sh` (the pinned Tauri CLI) and checked against the public key by
+`bridge-sig.ts` before upload. On Windows the updater runs the installer with `/P /UPDATE /R /ARGS …`: `installer.nsh`
+shows only the progress, removes the Tauri install (folder, processes, uninstall entry, publisher key), points the login
+entry at the new exe, opens the app again with the old arguments and leaves the person's data alone. A deb has no
+in-place update (the server answers 204). Electron 45 needs macOS 13, Tauri's apps ran on 11: the updater's request
+carries no OS version, so a Mac on 11 or 12 that updates cannot open the new app (accepted risk, stated here).

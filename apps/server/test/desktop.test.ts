@@ -312,7 +312,9 @@ test("update: an installed Tauri app (0.8.19) is offered the Electron release's 
   t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: fakeGithub([bridge]).fetch });
   const update = async (query: string) => {
     const res = await server().app.request(`/api/desktop/update?${query}&current=0.8.19`);
-    return res.status === 200 ? ((await res.json()) as { version: string; url: string; signature: string }) : res.status;
+    return res.status === 200
+      ? ((await res.json()) as { version: string; url: string; signature: string })
+      : res.status;
   };
   // The request the installed app makes: `target`, `arch` (Rust's names), `bundle` (Tauri's `{{bundle_type}}`).
   const file = (u: { url: string }) => u.url.split("/").pop();
