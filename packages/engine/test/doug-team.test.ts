@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { and, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, countQueries, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { DOUG_TEAM_DIR, GENERATED, renderDougTeamFiles } from "../scripts/doug-team-build";
 import {
   archiveAgent,
@@ -140,6 +140,15 @@ describe("the gallery", () => {
     const personal = await listTeamTemplates({ db: f.db }, f.owner.id, f.org.id, "pt-BR");
     expect(personal.map((t) => t.id)).not.toContain(DOUG_TEMPLATE);
     expect(personal).toHaveLength(6);
+  });
+});
+
+describe("the gallery's cost", () => {
+  test("nine business teams read the routines and the time zone once, not once per routine of each", async () => {
+    f = await setup({ rightHand: true });
+    const { queries } = await countQueries(() => listTeamTemplates({ db: f.db }, f.owner.id, f.org.id, "pt-BR"));
+    // About a dozen per business type; per routine it was over 500.
+    expect(queries).toBeLessThan(160);
   });
 });
 
