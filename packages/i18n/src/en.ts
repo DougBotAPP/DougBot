@@ -7853,6 +7853,8 @@ export const en = {
         provider_no_access: "Refused by {{provider}}: {{detail}}",
         provider_model_unavailable: "This model isn't available at {{provider}} right now. Choose another model.",
         provider_rate_limit: "Too many requests to {{provider}} right now. Ask again in a little while.",
+        provider_daily_quota:
+          "{{provider}}'s daily limit for this model is used up. Choose another model or connect a plan.",
         provider_down: "The AI at {{provider}} is down or overloaded. Ask again in a little while.",
         provider_timeout: "No answer from {{provider}} in time. Ask again in a little while.",
         provider_unreachable: "The connection from our server to {{provider}} failed. Ask again in a little while.",
@@ -21119,6 +21121,10 @@ export const en = {
         "{{provider}} answered with an error ({{detail}}). I'll try again and answer as soon as it works.",
       provider_wait_ours:
         "Something on our side is blocking my AI, not your account. I'll answer as soon as it's fixed.",
+      provider_wait_daily_quota:
+        "{{provider}}'s daily limit for {{model}} is used up. It resets {{when}}, and I'll answer then. To get an answer now, change my model or AI in my settings, or connect a plan.",
+      provider_wait_daily_quota_unknown:
+        "{{provider}}'s daily limit for {{model}} is used up. I'll answer when it resets. To get an answer now, change my model or AI in my settings, or connect a plan.",
       provider_back: "My AI is back.",
       brain_busy: "My computer is busy with other tasks right now. I'll answer as soon as it's free.",
       brain_queued: "Still in line for the computer. I'll answer as soon as it has free memory.",
