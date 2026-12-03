@@ -812,7 +812,8 @@
       "deleteFailedTitle": "Este enlace es desconocido o ya se usó",
       "deleteFailedLead": "No queda nada que eliminar con él, o ha caducado.",
       "failed": "No se pudo enviar la solicitud. Inténtalo de nuevo.",
-      "privacy": "Política de Privacidad"
+      "privacy": "Política de Privacidad",
+      "terms": "Términos de uso"
     },
     "landing": {
       "docTitle": "DougBot · Tu mano derecha, con un equipo de IA",
@@ -5996,6 +5997,7 @@
       "title": "Atajos",
       "move": "Moverse entre notificaciones",
       "done": "Marcar como hecha",
+      "unread": "Marcar como leída o no leída",
       "reply": "Responder",
       "open": "Abrir"
     },
@@ -6190,6 +6192,10 @@
     "replyTip": "Responder · R",
     "done": "Hecho",
     "doneTip": "Hecho · E",
+    "markRead": "Marcar como leída",
+    "markReadTip": "Marcar como leída · U",
+    "markUnread": "Marcar como no leída",
+    "markUnreadTip": "Marcar como no leída · U",
     "restore": "Devolver",
     "restoreTip": "Devolver · E",
     "snooze": "Recordármelo más tarde",

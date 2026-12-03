@@ -690,7 +690,7 @@ html:not([data-pointer]) .nt-nb:focus-visible {
   margin-bottom: 12px;
 }
 
-/* ── Phones ─────────────────────────────────────────────────────────────── */
+/* ── Phones & touch ─────────────────────────────────────────────────────── */
 @media (max-width: 720px) {
   .nt .ac-pagehead__actions {
     width: 100%;
@@ -706,6 +706,8 @@ html:not([data-pointer]) .nt-nb:focus-visible {
   .nt-item {
     padding: 12px 14px;
   }
+}
+@media (max-width: 720px), (hover: none) {
   /* The actions: a row under the tapped item. */
   .nt-acts {
     position: static;
@@ -747,6 +749,17 @@ html:not([data-pointer]) .nt-nb:focus-visible {
   }
   .nt-nb[data-act="open"] .nt-nb__label {
     display: none;
+  }
+}
+@media (pointer: coarse) {
+  .nt-nb {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .nt-nb::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

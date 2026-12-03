@@ -826,7 +826,8 @@
       "deleteFailedTitle": "Ten link jest nieznany lub już użyty",
       "deleteFailedLead": "Nie ma już czego nim usunąć albo wygasł.",
       "failed": "Nie udało się wysłać zgłoszenia. Spróbuj ponownie.",
-      "privacy": "Polityka prywatności"
+      "privacy": "Polityka prywatności",
+      "terms": "Warunki korzystania"
     },
     "landing": {
       "docTitle": "DougBot · Twoja prawa ręka z zespołem AI",
@@ -6193,6 +6194,7 @@
       "title": "Skróty",
       "move": "Przechodź między powiadomieniami",
       "done": "Oznacz jako załatwione",
+      "unread": "Oznacz jako przeczytane lub nieprzeczytane",
       "reply": "Odpowiedz",
       "open": "Otwórz"
     },
@@ -6401,6 +6403,10 @@
     "replyTip": "Odpowiedz · R",
     "done": "Załatwione",
     "doneTip": "Załatwione · E",
+    "markRead": "Oznacz jako przeczytane",
+    "markReadTip": "Oznacz jako przeczytane · U",
+    "markUnread": "Oznacz jako nieprzeczytane",
+    "markUnreadTip": "Oznacz jako nieprzeczytane · U",
     "restore": "Przywróć",
     "restoreTip": "Przywróć · E",
     "snooze": "Przypomnij mi później",

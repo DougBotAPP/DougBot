@@ -8,6 +8,7 @@ import {
   Pressable,
   RefreshControl,
   Text as RNText,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -30,6 +31,7 @@ import {
   chatTitle,
   filterChats,
   lastLine,
+  needsPersonChats,
   openWhatsAppChat,
   ownFile,
   previewOf,
@@ -46,7 +48,7 @@ const LIST_FRESH_MS = 20_000;
 /** WhatsApp's row: 76 tall, the photo 52, 14 between it and the words. */
 const ROW_H = 76;
 const PHOTO = 52;
-const FILTERS: ChatFilter[] = ["all", "unread", "groups"];
+const FILTERS: ChatFilter[] = ["all", "needs_person", "unread", "groups"];
 
 /**
  * A number's conversations (docs/adr/doug-0001-whatsapp-numbers.md) drawn as the phone's WhatsApp: the number at
@@ -73,7 +75,10 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
   const [query, setQuery] = useState("");
   const all = useMemo(() => chats.data?.pages.flatMap((page) => page.chats) ?? [], [chats.data]);
   const list = useMemo(() => filterChats(all, filter, query, w), [all, filter, query, w]);
-  const unread = unreadChats(all);
+  const counts: Partial<Record<ChatFilter, number>> = {
+    needs_person: needsPersonChats(all),
+    unread: unreadChats(all),
+  };
   const agentId = account?.agentOn ? account.agentId : null;
   const agentName = agentId ? dir.nameOf({ type: "agent", id: agentId }) || w.chat.theAi : "";
   const numbers = accountsInOrder(overview.data?.accounts ?? []).filter((a) => a.mine);
@@ -128,9 +133,16 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
               accessibilityLabel={w.list.search}
             />
           </View>
-          <View style={styles.chips} accessibilityRole="tablist">
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.chips}
+            accessibilityRole="tablist"
+          >
             {FILTERS.map((f) => {
               const on = f === filter;
+              const count = counts[f] ?? 0;
               return (
                 <Pressable
                   key={f}
@@ -148,13 +160,13 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
                   ]}
                 >
                   <RNText style={[styles.chipText, { color: on ? wa.chosenInk : wa.soft }]}>{w.list.filters[f]}</RNText>
-                  {f === "unread" && unread > 0 ? (
-                    <RNText style={[styles.chipCount, { color: on ? wa.chosenInk : wa.soft }]}>{unread}</RNText>
+                  {count > 0 ? (
+                    <RNText style={[styles.chipCount, { color: on ? wa.chosenInk : wa.soft }]}>{count}</RNText>
                   ) : null}
                 </Pressable>
               );
             })}
-          </View>
+          </ScrollView>
         </>
       ) : null}
       {account && account.status !== "connected" ? (
@@ -304,7 +316,14 @@ const ChatRow = memo(function ChatRow({
     <Pressable
       onPress={() => openWhatsAppChat(accountId, chat.id)}
       accessibilityRole="button"
-      accessibilityLabel={[title, words, unread ? String(chat.unread) : ""].filter(Boolean).join(", ")}
+      accessibilityLabel={[
+        title,
+        chat.lastFromMe && chat.lastStatus === "failed" ? w.tick.failed : "",
+        words,
+        unread ? String(chat.unread) : "",
+      ]
+        .filter(Boolean)
+        .join(", ")}
       style={({ pressed }) => [styles.row, pressed ? { backgroundColor: colors.plate } : null]}
     >
       <View>
@@ -330,7 +349,7 @@ const ChatRow = memo(function ChatRow({
         </View>
         <View style={styles.line2}>
           {!answering && chat.lastFromMe && chat.lastStatus ? (
-            <WaTicks status={chat.lastStatus} color={wa.sub} read={wa.read} />
+            <WaTicks status={chat.lastStatus} color={wa.sub} read={wa.read} failed={wa.danger} />
           ) : null}
           {!answering && glyph ? <WaGlyph name={glyph} size={15} color={wa.sub} /> : null}
           <RNText numberOfLines={1} style={[styles.last, { color: answering ? wa.read : wa.sub }]}>

@@ -784,7 +784,8 @@
       "deleteFailedTitle": "알 수 없는 링크이거나 이미 사용되었습니다",
       "deleteFailedLead": "함께 삭제할 것이 남아 있지 않거나 링크가 만료되었습니다.",
       "failed": "요청을 보내지 못했습니다. 다시 시도하세요.",
-      "privacy": "개인정보 처리방침"
+      "privacy": "개인정보 처리방침",
+      "terms": "이용약관"
     },
     "landing": {
       "docTitle": "DougBot · AI 팀을 거느린 여러분의 오른팔",
@@ -5644,6 +5645,7 @@
       "title": "단축키",
       "move": "알림 간 이동",
       "done": "완료로 표시",
+      "unread": "읽음 또는 읽지 않음으로 표시",
       "reply": "답장",
       "open": "열기"
     },
@@ -5810,6 +5812,10 @@
     "replyTip": "답장 · R",
     "done": "완료",
     "doneTip": "완료 · E",
+    "markRead": "읽음으로 표시",
+    "markReadTip": "읽음으로 표시 · U",
+    "markUnread": "읽지 않음으로 표시",
+    "markUnreadTip": "읽지 않음으로 표시 · U",
     "restore": "되돌리기",
     "restoreTip": "되돌리기 · E",
     "snooze": "나중에 다시 알림",

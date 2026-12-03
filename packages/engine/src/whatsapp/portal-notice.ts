@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, gt, schema, sql } from "@dougbot/db";
 import { ConflictError, TooManyError, ValidationError } from "../errors";
-import { publishWhatsAppChanged, type WhatsAppAccountRow, type WhatsAppDeps, whatsappGateway } from "./accounts";
+import {
+  gatewayForAccount,
+  publishWhatsAppChanged,
+  type WhatsAppAccountRow,
+  type WhatsAppDeps,
+  whatsappGateway,
+} from "./accounts";
 import { deliverWhatsAppText, whatsappJidOf } from "./conversations";
 
 /**
@@ -82,13 +88,12 @@ async function sentWithKey(deps: Pick<WhatsAppDeps, "db">, accountId: string, ha
 }
 
 /**
- * Sends one notice. Refusals: `ValidationError` for a number or a text that can't be sent, `NotFoundError` without a
- * gateway, `ConflictError` (`whatsapp.portal_disconnected`) while the sending number isn't connected, `TooManyError`
+ * Sends one notice, from a number of the gateway's or of Meta's Cloud API (which needs no gateway here). Refusals:
+ * `ValidationError` for a number or a text that can't be sent, `NotFoundError` without what carries the number, `ConflictError` (`whatsapp.portal_disconnected`) while the sending number isn't connected, `TooManyError`
  * (`whatsapp.new_chats_limit`) when it would start one conversation too many today, and the gateway's own error when
  * it refuses or doesn't answer.
  */
 export async function sendPortalWhatsApp(deps: WhatsAppDeps, input: PortalNoticeInput): Promise<{ messageId: string }> {
-  whatsappGateway(deps);
   const text = input.text.trim();
   if (!text) throw new ValidationError("Write a message");
   if (text.length > PORTAL_NOTICE_TEXT_MAX) {
@@ -101,8 +106,12 @@ export async function sendPortalWhatsApp(deps: WhatsAppDeps, input: PortalNotice
   }
   const account = await connectedNumber(deps, input.from);
   if (!account) {
+    // With no gateway and no such number, WhatsApp is simply off here.
+    whatsappGateway(deps);
     throw new ConflictError("The number that sends notices isn't connected", "whatsapp.portal_disconnected");
   }
+  // Without what carries it, the refusal comes before anything is counted or written.
+  gatewayForAccount(deps, account);
 
   const send = async () => {
     const hash = key ? keyHash(key) : null;

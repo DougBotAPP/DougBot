@@ -5,6 +5,51 @@ import { users } from "./auth";
 import { crmContacts } from "./crm";
 import { organizations } from "./tenancy";
 
+/** What a number answers by rule, with no AI behind it (`engine/src/whatsapp/auto-reply.ts`). */
+export interface WhatsAppAutoReplyConfig {
+  enabled: boolean;
+  /** A message no rule answers goes on to the number's agent. */
+  aiFallback: boolean;
+  /** An IANA zone: the one the hours below are read in. */
+  timezone: string;
+  /** How long one conversation waits between two away messages. */
+  cooldownMin: number;
+  /** What the agent writes goes out without stock AI phrases. */
+  humanize: boolean;
+  /** Every voice message received is put into words, whoever answers. */
+  alwaysTranscribe: boolean;
+  welcome: { enabled: boolean; text: string };
+  /** The hours the number is open (`HH:MM`, an end before the start runs past midnight), days 0 (Sunday) to 6. */
+  away: { enabled: boolean; start: string; end: string; days: number[]; text: string };
+  /** `words`: what starts the reply, separated by commas. */
+  keywords: { id: string; words: string; reply: string; enabled: boolean }[];
+}
+
+/** Where a number's Pix charges are paid to. */
+export interface WhatsAppPixConfig {
+  key: string;
+  merchantName: string;
+  city: string;
+}
+
+/** One line of a conversation's checklist. */
+export interface WhatsAppChatChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+/** What is known of a conversation's contact as a deal. Its words come from outside or from a model. */
+export interface WhatsAppChatDossier {
+  summary?: string;
+  pain?: string;
+  urgency?: "low" | "normal" | "high";
+  nextStep?: string;
+  dealValue?: number | null;
+  origin?: string | null;
+  updatedAt?: string;
+}
+
 /**
  * A WhatsApp number the workspace connected through the gateway (`WHATSAPP_GATEWAY_URL`). The gateway keeps the
  * session; this row keeps who may use the number and where its events arrive. These tables are this instance's
@@ -83,6 +128,14 @@ export const whatsappAccounts = pgTable(
      * messages go to their conversation with the right hand, whatever answers everyone else here.
      */
     teamDoug: boolean().notNull().default(false),
+    /** What carries the number: the gateway (Evolution) or Meta's own Cloud API. */
+    provider: text().$type<"evolution" | "meta">().notNull().default("evolution"),
+    /** What the number answers by rule. Null: nothing. */
+    autoReply: jsonb().$type<WhatsAppAutoReplyConfig | null>(),
+    /** Where the number's Pix charges are paid to. Null: it makes none. */
+    pixConfig: jsonb().$type<WhatsAppPixConfig | null>(),
+    /** The board its conversations become cards on (`kanban_boards`); no foreign key, so a board may go before it. */
+    kanbanBoardId: uuid(),
     lastError: text(),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -145,6 +198,15 @@ export const whatsappChats = pgTable(
     photoAt: timestamp({ withTimezone: true }),
     /** Linked CRM contact (docs/adr/doug-0088-flexible-crm-boards.md). */
     crmContactId: uuid().references(() => crmContacts.id, { onDelete: "set null" }),
+    /** What the people of the number keep about the conversation; the contact never sees it. */
+    tags: text().array().notNull().default(sql`'{}'::text[]`),
+    notes: text().notNull().default(""),
+    checklist: jsonb().$type<WhatsAppChatChecklistItem[]>().notNull().default([]),
+    dossier: jsonb().$type<WhatsAppChatDossier | null>(),
+    /** Its card on the number's board (`kanban_cards`); no foreign key, so a card may go before it. */
+    kanbanCardId: uuid(),
+    /** Nothing answers on its own here until then. Null: not paused. */
+    pausedUntil: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -183,8 +245,10 @@ export const whatsappMessages = pgTable(
     media: jsonb().$type<{ mimeType: string; fileName: string | null; seconds: number | null }>(),
     /** A file's message as WhatsApp carries it: what the gateway needs back to fetch the file. */
     raw: jsonb(),
-    /** Ours: `sent`, `delivered`, `read`. Theirs: `received`. */
-    status: text().$type<"received" | "sent" | "delivered" | "read">().notNull(),
+    /** Ours: `sent`, `delivered`, `read`, or `failed` when it never left. Theirs: `received`. */
+    status: text().$type<"received" | "sent" | "delivered" | "read" | "failed">().notNull(),
+    /** Why a `failed` one did not leave, as the provider told it. */
+    errorText: text(),
     /** Who wrote it in our app; null when it came from the phone or from outside. */
     sentByUserId: text().references(() => users.id, { onDelete: "set null" }),
     /** The agent that wrote it, when the number's agent answered. */
@@ -209,4 +273,26 @@ export const whatsappMessages = pgTable(
     uniqueIndex("whatsapp_messages_wa").on(t.accountId, t.waId),
     index("whatsapp_messages_chat").on(t.chatId, t.at),
   ],
+);
+
+/** A text people of the workspace send often, found by its shortcut. */
+export const whatsappQuickReplies = pgTable(
+  "whatsapp_quick_replies",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    /** The number it is for; null: every number of the workspace. */
+    accountId: uuid().references(() => whatsappAccounts.id, { onDelete: "cascade" }),
+    shortcut: text().notNull(),
+    title: text().notNull().default(""),
+    /** The text, with `{nome}` and `{cliente}` filled in as it is sent. */
+    body: text().notNull(),
+    createdBy: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("whatsapp_quick_replies_org_account").on(t.orgId, t.accountId)],
 );

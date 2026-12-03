@@ -798,7 +798,8 @@
       "deleteFailedTitle": "Bu bağlantı bilinmiyor veya zaten kullanılmış",
       "deleteFailedLead": "Onunla silinecek bir şey kalmadı ya da süresi doldu.",
       "failed": "Talep gönderilemedi. Tekrar dene.",
-      "privacy": "Gizlilik Politikası"
+      "privacy": "Gizlilik Politikası",
+      "terms": "Kullanım Koşulları"
     },
     "landing": {
       "docTitle": "DougBot · Sağ kolun ve yapay zeka ekibi",
@@ -5820,6 +5821,7 @@
       "title": "Kısayollar",
       "move": "Bildirimler arasında gezin",
       "done": "Tamamlandı olarak işaretle",
+      "unread": "Okundu veya okunmadı olarak işaretle",
       "reply": "Yanıtla",
       "open": "Aç"
     },
@@ -6000,6 +6002,10 @@
     "replyTip": "Yanıtla · R",
     "done": "Tamam",
     "doneTip": "Tamam · E",
+    "markRead": "Okundu olarak işaretle",
+    "markReadTip": "Okundu olarak işaretle · U",
+    "markUnread": "Okunmadı olarak işaretle",
+    "markUnreadTip": "Okunmadı olarak işaretle · U",
     "restore": "Geri taşı",
     "restoreTip": "Geri taşı · E",
     "snooze": "Daha sonra hatırlat",

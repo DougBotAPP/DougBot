@@ -247,6 +247,6 @@ export const motion = {
   ios: [0.32, 0.72, 0, 1],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 
-/** Durations in ms (`--dur-*`): fast for presses, menus and exits, base for dialogs, toasts and arrivals, panel for a
+/** Durations in ms (`--dur-*`): fast for presses and exits, pop for menus and popovers, base for dialogs, toasts and arrivals, msg for a new message, panel for a
  *  side panel's slide. */
-export const durations = { fast: 120, base: 200, panel: 240 } as const;
+export const durations = { fast: 120, pop: 150, base: 200, msg: 260, panel: 240 } as const;

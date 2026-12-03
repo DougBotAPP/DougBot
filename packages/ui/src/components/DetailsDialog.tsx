@@ -1,5 +1,5 @@
 import { Dialog as RDialog } from "radix-ui";
-import { type MouseEvent, type ReactNode, useRef } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { cx } from "../cx";
 import { Icon } from "../icons/Icon";
 import { Button } from "./Button";
@@ -123,6 +123,15 @@ export function DetailsDialog({
   };
   const forms = useUnsavedForms();
   const keep = () => unsaved || forms.held();
+  const onToast = useRef(false);
+  useEffect(() => {
+    if (!open) return;
+    const pressed = (e: PointerEvent) => {
+      onToast.current = e.target instanceof Element && e.target.closest(".ac-toasts") !== null;
+    };
+    document.addEventListener("pointerdown", pressed, true);
+    return () => document.removeEventListener("pointerdown", pressed, true);
+  }, [open]);
   const inline = !eyebrow && !titleHidden;
   const titles = (
     <div className="ac-details__titles">
@@ -226,8 +235,9 @@ export function DetailsDialog({
             if (keep()) e.preventDefault();
           }}
           onPointerDownOutside={(e) => {
-            if (keep() || doubleClicking()) e.preventDefault();
+            if (onToast.current || keep() || doubleClicking()) e.preventDefault();
           }}
+          onSubmit={(e) => e.stopPropagation()}
           onMouseDownCapture={second}
           onClickCapture={second}
           onDoubleClick={openItem}

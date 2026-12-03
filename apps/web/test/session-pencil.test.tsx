@@ -6,11 +6,12 @@ setupDom();
 import type { ConversationSession, Message } from "@dougbot/client";
 import { sessionFresh } from "@dougbot/client/lib/session-fresh";
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ATLAS_ID, createFakeApi, ORG_ID, seedDm, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /**
- * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the pencil waits while the session just started is
+ * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): in a person's conversation with an agent (a channel is
+ * everyone's and has no sessions, 30 November 2026), the pencil waits while the session just started is
  * empty, and comes back the moment something is said in it, the person's message or an agent's, with no reload. The
  * sessions list here never updates its count after a start, as a list read once and kept for 30 s: the conversation's
  * own messages say it.
@@ -33,6 +34,7 @@ const session = (over: Partial<ConversationSession> = {}): ConversationSession =
 
 async function open() {
   const state = seedState();
+  const dmId = seedDm(state, { type: "agent", id: ATLAS_ID });
   const api = createFakeApi(state);
   let sessions: ConversationSession[] = [];
   let starts = 0;
@@ -49,11 +51,11 @@ async function open() {
     messages: async () => ({ messages: [] }),
     reopen: async () => ({ session: null }),
   };
-  const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+  const r = await renderApp(`/org/${ORG_ID}/dm/agent/${ATLAS_ID}`, { api });
   const socket = r.sockets.last();
   await act(async () => socket.open());
   await settle(8);
-  return { state, socket, starts: () => starts };
+  return { state, socket, dmId, starts: () => starts };
 }
 
 const pencil = () => screen().getByRole("button", { name: "Nova sessão" }) as HTMLButtonElement;
@@ -62,7 +64,7 @@ const press = async () => {
   await settle(6);
 };
 const send = async (text: string) => {
-  const box = screen().getByRole("combobox", { name: "Mensagem para #eng" });
+  const box = screen().getByRole("combobox", { name: "Mensagem para Atlas" });
   await act(async () => fireEvent.change(box, { target: { value: text } }));
   await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
   await settle(6);
@@ -70,7 +72,7 @@ const send = async (text: string) => {
 
 describe("the new-session pencil", () => {
   test("press, send, the agent answers, press again: it works every time, with no reload (QA's pen3)", async () => {
-    const { state, socket, starts } = await open();
+    const { state, socket, dmId, starts } = await open();
     for (let round = 1; round <= 3; round++) {
       expect(pencil().disabled).toBe(false);
       await press();
@@ -83,7 +85,7 @@ describe("the new-session pencil", () => {
       // The agent's answer arrives live too.
       const reply: Message = {
         id: `reply-${round}`,
-        channelId: ENG_ID,
+        channelId: dmId,
         threadId: null,
         author: { type: "agent", id: ATLAS_ID },
         body: "Feito.",
@@ -95,8 +97,8 @@ describe("the new-session pencil", () => {
       await act(async () =>
         socket.push({
           type: "event",
-          channelId: ENG_ID,
-          event: { type: "message.created", channelId: ENG_ID, messageId: reply.id, message: reply },
+          channelId: dmId,
+          event: { type: "message.created", channelId: dmId, messageId: reply.id, message: reply },
         }),
       );
       await settle(4);

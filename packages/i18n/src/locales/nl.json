@@ -798,7 +798,8 @@
       "deleteFailedTitle": "Deze link is onbekend of al gebruikt",
       "deleteFailedLead": "Er valt niets meer mee te verwijderen, of hij is verlopen.",
       "failed": "Het verzoek kon niet worden verstuurd. Probeer het opnieuw.",
-      "privacy": "Privacybeleid"
+      "privacy": "Privacybeleid",
+      "terms": "Gebruiksvoorwaarden"
     },
     "landing": {
       "docTitle": "DougBot · Je rechterhand, met een AI-team",
@@ -5839,6 +5840,7 @@
       "title": "Sneltoetsen",
       "move": "Tussen meldingen bewegen",
       "done": "Markeren als afgehandeld",
+      "unread": "Markeren als gelezen of ongelezen",
       "reply": "Antwoorden",
       "open": "Openen"
     },
@@ -6020,6 +6022,10 @@
     "replyTip": "Antwoorden · R",
     "done": "Afgehandeld",
     "doneTip": "Afgehandeld · E",
+    "markRead": "Markeren als gelezen",
+    "markReadTip": "Markeren als gelezen · U",
+    "markUnread": "Markeren als ongelezen",
+    "markUnreadTip": "Markeren als ongelezen · U",
     "restore": "Terugzetten",
     "restoreTip": "Terugzetten · E",
     "snooze": "Herinner me later",

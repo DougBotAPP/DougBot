@@ -9,12 +9,13 @@ import { can, getMembership } from "../organizations";
 import { rightHandId } from "../right-hand";
 import {
   accountToken,
+  gatewayForAccount,
+  inSendTurn,
   publishWhatsAppChanged,
   requireWhatsAppUse,
   teamDougHere,
   type WhatsAppAccountRow,
   type WhatsAppDeps,
-  whatsappGateway,
 } from "./accounts";
 import { keepWhatsAppFile, sendWhatsAppArtifact, WHATSAPP_CAPTION_MAX, WHATSAPP_FILE_KINDS } from "./files";
 import { storeWhatsAppMessage } from "./inbound";
@@ -405,10 +406,10 @@ export async function mirrorAgentReply(
       }
     } else caption = "";
   }
-  const gateway = whatsappGateway(deps);
+  const gateway = gatewayForAccount(deps, account);
   const token = await accountToken(deps, account);
   for (const text of said ? whatsappPieces(said) : []) {
-    const out = await gateway.sendText(token, { to: chat.jid, text });
+    const out = await inSendTurn(account, chat.jid, () => gateway.sendText(token, { to: chat.jid, text }));
     const stored: WhatsAppMessage = {
       id: out.id,
       chat: bareJid(chat.jid),

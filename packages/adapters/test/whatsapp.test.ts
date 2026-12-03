@@ -2,10 +2,13 @@ import { describe, expect, test } from "bun:test";
 import {
   bareJid,
   createEvolutionGoGateway,
+  encodeWhatsAppWaveform,
   jidPhone,
   parseEvolutionEvent,
   WhatsAppGatewayError,
+  waveformFromPcm,
   whatsappFileMessage,
+  whatsappWaveOf,
 } from "../src";
 
 /** The WhatsApp gateway: what we ask Evolution Go, and what we read of the events it posts. */
@@ -474,5 +477,25 @@ describe("what the phone did elsewhere", () => {
     expect(
       parseEvolutionEvent(posted("Message", { Info: info(), Message: { protocolMessage: { type: 5 } } })),
     ).toBeNull();
+  });
+
+  test("PCM waveform extraction returns 64 scaled bars and round-trips through WhatsApp's base64 encoding", () => {
+    expect(waveformFromPcm(new Uint8Array())).toBeNull();
+    const silent = new Uint8Array(64 * 8 * 2);
+    expect(waveformFromPcm(silent)).toEqual(Array.from({ length: 64 }, () => 0));
+
+    // First half quiet (±1500), second half loud (±24000): louder bars strictly exceed quieter ones.
+    const samples = 64 * 16;
+    const pcm = new Uint8Array(samples * 2);
+    const view = new DataView(pcm.buffer);
+    for (let i = 0; i < samples; i++) {
+      const amp = i < samples / 2 ? 1500 : 24000;
+      view.setInt16(i * 2, i % 2 === 0 ? amp : -amp, true);
+    }
+    const bars = waveformFromPcm(pcm);
+    expect(bars).toHaveLength(64);
+    expect(bars?.[63]).toBe(100);
+    expect((bars?.[63] ?? 0) > (bars?.[0] ?? 100)).toBe(true);
+    expect(whatsappWaveOf({ audioMessage: { waveform: encodeWhatsAppWaveform(bars ?? []) } })).toEqual(bars);
   });
 });
