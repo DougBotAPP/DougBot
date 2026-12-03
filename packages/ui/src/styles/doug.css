@@ -2297,7 +2297,7 @@ img.ac-logo__mark {
 .agent-photo__text {
   display: grid;
   gap: 2px;
-  flex: 1 1 220px;
+  flex: 1 1 280px;
   min-width: 0;
 }
 .agent-photo__title {
