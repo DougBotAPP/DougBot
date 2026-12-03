@@ -77,7 +77,8 @@ import { markdownToPdf } from "./pdf";
 import { maySql } from "./permissions";
 import { isTeamWorkAttachment, teamWorkAttachmentSql, teamWorkScope } from "./portal-attachments";
 import { routineCreatorOf } from "./requester";
-import { agentSearchChannels, enqueueIndex, isRightHandAgent, registerDocumentBuilder } from "./search";
+import { agentSearchChannels, enqueueIndex, isRightHandAgent } from "./search";
+import { registerDocumentBuilder } from "./search-sources";
 import { accountInUse, closedRefusal, readRefusal } from "./standing";
 import {
   AUDIENCE_MAX,
