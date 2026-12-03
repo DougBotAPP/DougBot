@@ -1,6 +1,6 @@
 import { ApiError, instanceQuery, keys } from "@dougbot/client";
 import { formatTimeLeft } from "@dougbot/client/lib/actions";
-import { connectLink, isLoopback, isTailnet } from "@dougbot/client/lib/server";
+import { appPairsWith, connectLink, isLoopback, isTailnet, serverHost } from "@dougbot/client/lib/server";
 import { Alert, Button, Chip, Dialog, DialogBody, PixelSpinner, ProviderLogo, QrCode } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -66,7 +66,7 @@ function PhoneCode() {
   // address says the same.
   const localOnly =
     (code.error instanceof ApiError && code.error.code === "phone.local_only") ||
-    (code.data !== undefined && isLoopback(code.data.server));
+    (code.data !== undefined && isLoopback(code.data.server) && inDesktopApp());
   if (localOnly)
     return (
       <div className="stack-4" style={{ gap: 12 }}>
@@ -79,6 +79,16 @@ function PhoneCode() {
         ) : (
           <span className="small muted">{t("openOnPhone.localOnlyHow")}</span>
         )}
+      </div>
+    );
+
+  // The phone app opens https servers only: at a plain http address, or this computer's own (a self-hosted server
+  // set up with no way in from outside), a code would only be refused, so what the server needs instead.
+  if (code.data && !appPairsWith(code.data.server))
+    return (
+      <div className="stack-4" style={{ gap: 12 }}>
+        <Alert>{t("openOnPhone.needsHttps", { host: serverHost(code.data.server) })}</Alert>
+        <span className="small muted">{t("openOnPhone.needsHttpsHow")}</span>
       </div>
     );
 

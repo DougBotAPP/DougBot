@@ -334,6 +334,16 @@ export function platformOf(userAgent: string): Platform {
 /** A phone or a tablet, from its browser's user agent: the app is for computers. */
 export const isHandheld = (userAgent: string) => /Android|iPhone|iPad|iPod/i.test(userAgent);
 
+/**
+ * Which phone app a browser's device takes: "ios" for an iPhone or an iPad (one saying it is a Mac has a touch screen,
+ * which no Mac has), "android" for Android, null on a computer.
+ */
+export function phoneOf(userAgent: string, touchPoints = 0): "ios" | "android" | null {
+  if (/Android/i.test(userAgent)) return "android";
+  if (/iPhone|iPad|iPod/i.test(userAgent)) return "ios";
+  return /Macintosh/i.test(userAgent) && touchPoints > 1 ? "ios" : null;
+}
+
 /** A desktop build, as `/api/desktop/latest` asks for it. */
 export interface DesktopBuild {
   target: "darwin" | "windows" | "linux";

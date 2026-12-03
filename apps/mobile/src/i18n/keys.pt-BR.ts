@@ -66,6 +66,8 @@ export const mobilePtBR = {
         "Não conseguimos falar com {{host}}. Ele está no Tailscale: abra o app do Tailscale, conecte e tente de novo. Já está conectado? O computador do servidor pode estar dormindo ou com o app fechado.",
       certificate: "O certificado de {{host}} não é válido. Fale com quem cuida do servidor.",
       notAgentes: "{{host}} não é um servidor DougBot. Confira o endereço.",
+      needsHttps:
+        "{{host}} não tem HTTPS, e o app do celular precisa dele. Rode o instalador no servidor de novo e escolha Tailscale ou um domínio.",
       serverTooOld: "{{host}} precisa de uma atualização para funcionar com este app.",
       appTooOld: "Atualize o app DougBot para usar {{host}}.",
       down: {
@@ -89,6 +91,8 @@ export const mobilePtBR = {
       checking: "Conferindo o servidor…",
       notALink: "Este link não é de um servidor DougBot.",
       tokenFailed: "O código expirou ou já foi usado. Entre com seu e-mail, ou mostre um código novo no computador.",
+      tokenFailedStill:
+        "O código expirou ou já foi usado. Você continua conectado. Mostre um código novo no computador.",
       signInSlow:
         "Entrar está demorando mais que o normal. Entre com seu e-mail, ou mostre um código novo no computador.",
     },

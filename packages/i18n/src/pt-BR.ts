@@ -1114,6 +1114,7 @@ export const ptBR = {
     invitedYou: "{{name}} convidou você para a {{org}}",
     invitedYouNoName: "Você foi convidado para a {{org}}",
     joinAs: "Você entra como <b>{{role}}</b>.",
+    getApp: "Baixar o app do celular",
     emailHelp: "O convite vale só para este e-mail.",
     createPassword: "Crie uma senha",
     accept: "Aceitar e entrar na {{org}}",
@@ -2295,6 +2296,18 @@ export const ptBR = {
       useX64: "Baixar a versão x64",
       unavailable: "Não dá para baixar o app daqui agora. Tente de novo em instantes.",
       installOn: "Instalar no {{system}}",
+      phoneTitle: "DougBot no seu celular",
+      phoneText: "Seu workspace no bolso, com notificações.",
+      phoneApkHow: "Quando o download terminar, abra o arquivo e permita que o navegador o instale.",
+      phoneTestflightHow:
+        "Instale o TestFlight, o app de betas da Apple, pela App Store. Depois abra o convite, ou digite lá o código {{code}}.",
+      phoneNoAndroid: "Este servidor ainda não oferece o app para Android. Use o DougBot aqui no navegador.",
+      phoneNoIos: "Este servidor ainda não oferece o app para iPhone. Use o DougBot aqui no navegador.",
+      phoneServer: "Depois abra o DougBot, toque em “Tenho meu próprio servidor” e digite <0>{{host}}</0>.",
+      phoneNeedsHttps:
+        "O app do celular só conecta por HTTPS, e este servidor ainda não tem um endereço HTTPS. Peça a quem cuida dele para rodar o instalador de novo e escolher Tailscale ou um domínio.",
+      phoneBrowser: "Usar no navegador",
+      phoneComputer: "Procurando o app de computador? Abra esta página no computador.",
       system: "Sistema",
       whyTitle: "Por que o sistema pede uma confirmação?",
       whyText:
@@ -2892,6 +2905,9 @@ export const ptBR = {
     localOnlyHow:
       "No app do DougBot desse computador, ligue Acessar pelo celular e pela equipe em Preferências › Servidores. Depois volte aqui.",
     localOnlyHere: "Ligue Acessar pelo celular e pela equipe. Depois volte aqui.",
+    needsHttps: "O celular precisa de um endereço HTTPS, e este servidor está em {{host}}, sem HTTPS.",
+    needsHttpsHow:
+      "No servidor, rode o instalador de novo e escolha Tailscale (privado, sem precisar de domínio) ou um domínio seu. Depois abra o DougBot no endereço novo e volte aqui.",
   },
   team: {
     title: "Equipe",
