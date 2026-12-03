@@ -445,10 +445,9 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
         .catch(() => {});
     };
     check();
-    const off = connection?.onReconnect(() => {
-      check();
-      void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId] });
-    });
+    // The conversation's lists are read again by the provider's `refreshAll`, with every other: asking here too would
+    // throw that read away and start it over.
+    const off = connection?.onReconnect(check);
     const offSubscribed = connection?.onSubscribed((id) => {
       if (id !== channelId) return;
       check();

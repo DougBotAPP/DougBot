@@ -461,7 +461,7 @@ function Detail({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
                   addCheckItem();
                 }}
               />
-              <Button type="submit" size="sm" disabled={!check.trim()}>
+              <Button type="submit" disabled={!check.trim()}>
                 {t("kanban.labels.add")}
               </Button>
             </form>

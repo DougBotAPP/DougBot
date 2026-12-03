@@ -17,10 +17,10 @@ test("the phone hears the team and the channels change, whatever screen is open"
 });
 
 test("a reconnect reads everything again, and coming back to the app reads what went stale", () => {
-  expect(src("providers/realtime.tsx")).toContain("c.onReconnect(() => void queryClient.invalidateQueries())");
+  expect(src("providers/realtime.tsx")).toContain("c.onReconnect(() => refreshAll(queryClient))");
   const query = src("providers/query.ts");
   expect(query).toContain("refetchOnWindowFocus: true");
-  expect(query).toContain('focusManager.setFocused(s === "active")');
+  expect(query).toContain("focusManager.setFocused(active)");
 });
 
 test("the channel's members screen and the mention picker read the shared roster", () => {

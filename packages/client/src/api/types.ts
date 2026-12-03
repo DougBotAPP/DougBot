@@ -299,6 +299,11 @@ export interface ReportPulls {
 export interface AuthConfig {
   socialProviders: { google: boolean; github: boolean; apple?: boolean };
   /**
+   * This server's own source archive, when it offers it (docs/adr/doug-0125-source-offer.md): offered on sign-in,
+   * About and the client's page. Null or absent (an older server): none.
+   */
+  sourceDownload?: string | null;
+  /**
    * Google sign-in through DougBot's site (docs/adr/doug-0061-google-relay.md), on a server with no Google client of
    * its own: the web's button goes to `/api/auth/google-relay/start` (absent: false).
    */

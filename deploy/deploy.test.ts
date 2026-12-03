@@ -85,7 +85,7 @@ case "$*" in
 "build "*" deploy/speech") [[ ! -f $state/speech-fails ]] && echo "\${4#*=}" >"$state/speech-label" ;;
 "compose up --detach speech") [[ ! -f $state/speech-down ]] ;;
 "compose up --detach --wait "*) [[ ! -f $state/unhealthy ]] ;;
-"build "*) tag agentes:next sha256:new ;;
+"build "*) { [[ ! -f .source-offer/commit.tar ]] || git get-tar-commit-id <.source-offer/commit.tar >"$state/exported"; } && tag agentes:next sha256:new ;;
 "tag "*) tag "$3" "$(id_of "$2" || echo "$2")" ;;
 "compose exec -T postgres psql "*)
   left=$(cat "$state/dumping")
@@ -140,8 +140,13 @@ esac
     const { code, out, calls } = at.deploy([commits.second]);
     expect({ code, out }).toMatchObject({ code: 0 });
     expect(at.head()).toBe(commits.second);
+    // The image is told its commit and gets that commit's own export for the source offer (ADR doug-0125).
+    expect(calls.find((call) => call.startsWith("docker build --tag agentes:next "))).toContain(
+      `DOUG_COMMIT=${commits.second} `,
+    );
+    expect(readFileSync(join(at.state, "exported"), "utf8").trim()).toBe(commits.second);
     const steps = [
-      "docker build --tag agentes:next .",
+      "docker build --tag agentes:next --build-arg DOUG_COMMIT=",
       "DOUGBOT_IMAGE=agentes:next docker compose run --rm dougbot migrate",
       "docker tag agentes:next agentes:current",
       "docker compose up --detach --wait --wait-timeout ",
@@ -181,7 +186,7 @@ esac
     expect({ code, out }).toMatchObject({ code: 0 });
     expect(out).toContain("(2026.10.31.4) is live");
     const steps = [
-      "docker build --tag agentes:next .",
+      "docker build --tag agentes:next --build-arg DOUG_COMMIT=",
       "docker build --quiet --tag agentes:next -",
       "DOUGBOT_IMAGE=agentes:next docker compose run --rm dougbot migrate",
     ].map((step) => calls.findIndex((call) => call.startsWith(step)));

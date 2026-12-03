@@ -29,6 +29,8 @@ export const SNAPSHOT_CHATS = 10;
 export const SNAPSHOT_MESSAGES = 50;
 /** Older snapshots are ignored (the app loads from the server). */
 export const SNAPSHOT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/** How long a conversation nobody shows stays in memory (`messagesQuery`, and what a snapshot brought back). */
+export const CHAT_KEPT_MS = SNAPSHOT_MAX_AGE_MS;
 /** A change's longest wait to be saved, unless the app asks for another (`SnapshotOptions.saveAfterMs`). */
 const SAVE_DELAY_MS = 2_000;
 /** A save that is due waits for a quiet moment of the thread, never longer than this. */
@@ -214,10 +216,16 @@ export function createSnapshot(qc: QueryClient, storage: SnapshotStorage, option
       owner = snapshot.owner;
       // Show what was saved right away, then revalidate every restored query against the server on mount regardless of
       // its `staleTime` (a change saved right before a reload, or elsewhere, must never sit behind a fresh snapshot).
-      hydrate(qc, {
-        ...snapshot.state,
-        queries: snapshot.state.queries.map((q) => ({ ...q, state: { ...q.state, isInvalidated: true } })),
-      });
+      // Kept as long as a read of it would be: by default they went five minutes after the app opened, so a chat opened
+      // later had nothing to show, and the next save wrote the snapshot without it.
+      hydrate(
+        qc,
+        {
+          ...snapshot.state,
+          queries: snapshot.state.queries.map((q) => ({ ...q, state: { ...q.state, isInvalidated: true } })),
+        },
+        { defaultOptions: { queries: { gcTime: CHAT_KEPT_MS } } },
+      );
       return true;
     },
 
