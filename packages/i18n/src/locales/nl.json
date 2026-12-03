@@ -20646,6 +20646,7 @@
       "provider_wait_daily_quota": "De daglimiet van {{model}} bij {{provider}} is op. Die wordt {{when}} vernieuwd en dan antwoord ik. Wil je nu een antwoord, wijzig dan mijn model of AI in de instellingen of koppel een abonnement.",
       "provider_wait_daily_quota_unknown": "De daglimiet van {{model}} bij {{provider}} is op. Ik antwoord zodra die is vernieuwd. Wil je nu een antwoord, wijzig dan mijn model of AI in de instellingen of koppel een abonnement.",
       "provider_back": "Mijn AI is terug.",
+      "provider_wait_stopped": "Mijn AI kon niet antwoorden en het wachten is gestopt. Stuur het opnieuw wanneer je wilt.",
       "brain_busy": "Mijn computer is nu bezig met andere taken. Ik antwoord zodra hij vrij is.",
       "brain_queued": "Ik sta nog in de wachtrij van de computer. Ik antwoord zodra hij vrij geheugen heeft.",
       "brain_interrupted": "{{brain}} stopte voordat het klaar was. Al gedaan, niet herhaald: {{tools}}.",

@@ -12,7 +12,7 @@
     },
     "apps/desktop": {
       "name": "@dougbot/desktop",
-      "version": "0.8.19",
+      "version": "0.8.20",
       "dependencies": {
         "electron-updater": "6.8.11",
         "koffi": "3.3.5",

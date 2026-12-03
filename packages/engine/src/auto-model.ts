@@ -1,4 +1,4 @@
-import { and, type Database, desc, type Executor, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { type Database, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
 import {
   endpointModelId,
   isAutoModel,
@@ -17,7 +17,7 @@ import { defaultCredentials, usableCredentialRow } from "./credentials";
 import { cutText } from "./format";
 import type { Judge } from "./judge";
 import { missionOfThread } from "./missions";
-import { orgModelProvider } from "./router";
+import { newestOrgKey, orgModelProvider } from "./router";
 
 /**
  * "Automático": an agent whose model (or effort) is `auto` gets them
@@ -388,12 +388,7 @@ async function orgEndpointKey(db: Executor, orgId: string) {
   const def = legacy ? await usableCredentialRow(db, orgId, legacy) : null;
   // A live default is where `orgModelProvider` read the provider from; a revoked one leaves the newest key.
   if (def) return def.provider === "custom" ? def : null;
-  const [newest] = await db
-    .select({ id: schema.providerCredentials.id })
-    .from(schema.providerCredentials)
-    .where(and(eq(schema.providerCredentials.orgId, orgId), isNull(schema.providerCredentials.revokedAt)))
-    .orderBy(desc(schema.providerCredentials.createdAt))
-    .limit(1);
+  const newest = await newestOrgKey(db, orgId);
   const row = newest ? await usableCredentialRow(db, orgId, newest.id) : null;
   return row?.provider === "custom" ? row : null;
 }
