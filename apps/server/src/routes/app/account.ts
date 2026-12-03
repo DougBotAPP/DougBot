@@ -515,6 +515,10 @@ export function accountRoutes(deps: AppDeps) {
               description:
                 "One of DougBot's own servers (`cloud` in `GET /api/instance`): the apps show no About screen there, which every other server shows.",
             }),
+            sourceDownload: z.string().nullable().openapi({
+              description:
+                "This server's own source archive (AGPL-3.0 section 13, docs/adr/doug-0125-source-offer.md): the apps offer it on sign-in, About and the client's page, DougBot's own servers included. Null: it offers none.",
+            }),
             landingPage: z.boolean().openapi({
               description:
                 "`/` shows DougBot's landing page to whoever isn't signed in (`LANDING_PAGE`); otherwise it opens sign-in.",
@@ -571,6 +575,7 @@ export function accountRoutes(deps: AppDeps) {
           approvalPortalEmbedded: Boolean(deps.adapters.approvalPortalEmbedded),
           zimMedia: Boolean(deps.adapters.zimMedia),
           cloud: isAgentesCloud(config.PUBLIC_URL),
+          sourceDownload: deps.sourceDownload ?? null,
           landingPage: landingPageOn(config),
           companyRequests: await signedInOwner(c),
           turnstileSiteKey: deps.adapters.humanCheck?.siteKey ?? null,

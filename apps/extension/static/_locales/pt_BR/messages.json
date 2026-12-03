@@ -150,6 +150,9 @@
   "onboardingPage": {
     "message": "Guia inicial"
   },
+  "settingsSourceCode": {
+    "message": "Código-fonte"
+  },
   "settingsPage": {
     "message": "Configurações"
   },
