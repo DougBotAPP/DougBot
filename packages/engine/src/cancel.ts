@@ -20,6 +20,7 @@ import { seatScopes } from "./right-hand-seats";
 import { closeRoutineRun } from "./routine-ledger";
 import { ACTIVE_RUN_STATUSES, releaseInbox } from "./run-inbox";
 import { tellAgentStopped } from "./run-stopped";
+import { bodyCode } from "./run-tools";
 import {
   addRunStep,
   isTerminal,
@@ -344,6 +345,21 @@ export async function cancelRun(
   return stopped;
 }
 
+/** A run stopped while it waited for its AI: its note promised an answer ("I'll answer then"), which won't come. */
+async function endOutageNote(deps: { db: Database; pubsub?: PubSub }, run: typeof agentRuns.$inferSelect) {
+  const noteId = (run.transcript as { outage?: { noteId?: string } } | null)?.outage?.noteId;
+  if (!noteId) return;
+  const [row] = await deps.db
+    .update(messages)
+    .set({
+      body: "My AI couldn't answer, and the wait was stopped. Send it again when you want.",
+      meta: sql`(${messages.meta} - 'bodyParams' - 'retrying' - 'brainUnavailable') || ${JSON.stringify(bodyCode("provider_wait_stopped"))}::jsonb`,
+    })
+    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, noteId)))
+    .returning();
+  if (row && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(row)).catch(() => {});
+}
+
 /**
  * Ends a run that hasn't finished: its pending approvals, questions and
  * secret requests close, its queued jobs are dropped, the worker running it
@@ -505,6 +521,8 @@ export async function stopRun(
     if (!fresh) throw new NotFoundError("Run not found");
     run = fresh;
   }
+
+  await endOutageNote(deps, run);
 
   // The worker running it (here or on another instance) aborts and posts what was written (`stopCanceled`).
   abortLocalRun(run.id);
