@@ -477,6 +477,7 @@ import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { TYPED_VALUES } from "@/i18n";
 import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { dropPendingAnnotatedPage, usePendingAnnotatedPage } from "@/lib/annotations";
+import { takeTypeAhead } from "@/lib/arrival-typing";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
 import { copyText, selectingIn } from "@/lib/context-menu";
 import { desktopPlatform, thisMac, useDocumentTitle } from "@/lib/desktop";
@@ -1076,6 +1077,17 @@ function ChannelView({
     }
     if (draftKey) clearDraft(draftKey);
   }, [draftKey]);
+  // The page's own conversation takes what was typed while the workspace was arriving (lib/arrival-typing).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per conversation
+  useEffect(() => {
+    if (thread || chrome?.panel) return;
+    return takeTypeAhead((chars) => {
+      if (chars) draftBridgeRef.current.set((now) => now + chars);
+      requestAnimationFrame(() => {
+        if (composer.current && mayTakeFocus()) focusAtEnd(composer.current);
+      });
+    });
+  }, []);
   // While this DM is already open, another action (e.g. Support or ⌘K) may hand over a draft live.
   useEffect(() => {
     if (!draftKey) return;

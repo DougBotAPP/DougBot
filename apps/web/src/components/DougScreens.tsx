@@ -4,6 +4,7 @@ import { SWITCH } from "@dougbot/ui/motion/doug-walk";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { keepTypingUnderCurtain } from "@/lib/arrival-typing";
 import { type DougMoment, dougMomentNow, endDougMoment, initialOf, subscribeDougMoment } from "@/lib/doug-moments";
 import {
   arrivedAt,
@@ -269,6 +270,9 @@ function MomentCurtain({ moment }: { moment: DougMoment }) {
     return () => clearTimeout(timer);
   }, [leaving]);
   const played = () => setLeaving(true);
+  // Typing while the new workspace is still covered is kept for its message box (lib/arrival-typing).
+  const covers = moment.kind === "ready";
+  useEffect(() => (covers ? keepTypingUnderCurtain() : undefined), [covers]);
   return (
     <div className="sky-boot db-switch db-moment" data-leaving={leaving || undefined} role="status" aria-live="polite">
       <div className="db-boot__in">

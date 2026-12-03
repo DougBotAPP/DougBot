@@ -1,10 +1,11 @@
 import { useAuthConfig } from "@dougbot/client";
 import { rightHandOf, sceneTeam } from "@dougbot/client/lib/right-hand";
 import { Button, Dialog, DialogBody, DialogFooter, Icon, type IconName } from "@dougbot/ui";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { typeAhead, writes } from "@/lib/arrival-typing";
 import { TeamScene } from "./TeamScene";
 import "./arrival.css";
 
@@ -18,13 +19,28 @@ const POINTS: readonly { icon: IconName; key: "weekly" | "fails" | "feedback" }[
  * The beta notice (ADR 0160), once, right after the onboarding: the product is in beta, what that means, and where
  * feedback goes when this server takes it. Every way out goes on (`onContinue`): there is nothing to refuse.
  */
-export function BetaDialog({ onContinue }: { onContinue: () => void }) {
+export function BetaDialog({ onContinue, onWrite }: { onContinue: () => void; onWrite: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const feedback = useAuthConfig().data?.feedback === true;
   const lead = rightHandOf(dir.agents);
   const go = useRef<HTMLButtonElement>(null);
+  // Someone who starts writing is writing to the conversation: the character lands in its box and the notice goes.
+  // Space and Enter stay the button's.
+  const write = useRef(onWrite);
+  write.current = onWrite;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!writes(e) || e.key === " ") return;
+      e.preventDefault();
+      e.stopPropagation();
+      typeAhead(e.key);
+      write.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
   const where = feedback ? (
     <span className="ac-iconline">
       <Icon name="message" />
