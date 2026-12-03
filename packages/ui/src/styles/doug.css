@@ -1716,10 +1716,7 @@ img.ac-logo__mark {
 /* A group's settings: the side list 24 from the dialog's edges, its corner the dialog's own. */
 [data-theme] .channel-settings__nav {
   padding: var(--dg-s4) var(--dg-s4) var(--dg-gap-panel) var(--dg-gap-panel);
-  border-bottom-left-radius: var(--r-outer, 40px);
-}
-[data-theme] .ac-dialog .channel-settings__nav {
-  --r-outer: 40px;
+  border-bottom-left-radius: var(--r-outer);
 }
 /* A field with a prefix: a pill like the others. */
 [data-theme] .ac-input-affix {
@@ -1735,8 +1732,7 @@ img.ac-logo__mark {
   height: 20px;
 }
 /* Dialogs: a 44 corner, so a 40 field 24 from it is concentric (20 = 44 less 24). */
-[data-theme] .ac-dialog,
-[data-theme] .ac-dialog .channel-settings__nav {
+[data-theme] .ac-dialog {
   --r-outer: 44px;
 }
 [data-theme] .ac-input-affix > input {

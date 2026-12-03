@@ -85,7 +85,7 @@
   order: 2;
   margin: 0;
   padding: 8px 12px;
-  border-radius: 12px 12px 12px 3px;
+  border-radius: 12px;
   background: var(--card-well);
   box-shadow: var(--card-well-shadow);
   font-size: 13.5px;

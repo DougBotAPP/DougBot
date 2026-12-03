@@ -179,7 +179,7 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     const bar = () => document.querySelector(".vd-tabbar.ac-tabbar") as HTMLElement;
     const labels = () => [...bar().querySelectorAll(".ac-tabbar__label")].map((el) => el.textContent?.trim() ?? "");
 
-    expect(labels()).toEqual(["Conversas", "Portal", "Notificações", "Revisão", "Ferramentas"]);
+    expect(labels()).toEqual(["Conversas", "Gestão", "Notificações", "Revisão", "Ferramentas"]);
     expect(
       within(bar())
         .getByRole("link", { name: /^Conversas/ })
@@ -204,12 +204,12 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     expect(document.querySelector(".vd-roster")).not.toBeNull();
 
     // Tap each remaining tab and verify route + active indicator index.
-    await click(within(bar()).getByRole("link", { name: /^Portal/ }));
+    await click(within(bar()).getByRole("link", { name: /^Gestão/ }));
     await settle(8);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/portal`);
     expect(
       within(bar())
-        .getByRole("link", { name: /^Portal/ })
+        .getByRole("link", { name: /^Gestão/ })
         .getAttribute("aria-current"),
     ).toBe("page");
 

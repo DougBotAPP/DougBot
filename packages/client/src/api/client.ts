@@ -361,6 +361,7 @@ import type {
   PortalLabelColor,
   PortalList,
   PortalListKind,
+  PortalMadeAs,
   PortalMine,
   PortalNoticeNumber,
   PortalOverview,
@@ -2008,6 +2009,8 @@ export interface ApiClient {
     setClientName?(orgId: string, client: string, name: string | null): Promise<{ name: string | null }>;
     /** A client's board: the schedule by week, or production states with no dates (ADR 9001 §21). */
     setClientMode?(orgId: string, client: string, mode: PortalBoardMode): Promise<{ mode: PortalBoardMode }>;
+    /** Makes a client or a project of the team's; answers its board's id. */
+    makeClient?(orgId: string, input: { name: string; as: PortalMadeAs }): Promise<{ client: string; name: string }>;
     /** Hides a client from every list, or shows it again; nothing changes at the portal. */
     setClientHidden?(orgId: string, client: string, hidden: boolean): Promise<void>;
     /** A client's logo, cropped square by the app; `null` takes it away. */

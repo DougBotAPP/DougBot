@@ -30,7 +30,7 @@
   min-height: var(--tp-chip-h);
   padding: 0 14px;
   border: 0;
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 12px;
   background: var(--card-well);
   box-shadow: var(--card-well-shadow);
   color: var(--ink);
@@ -108,7 +108,7 @@ html:not([data-pointer]) .tp-chip:focus-visible {
 /* A MediaRow (the kit's `.ac-mediarow`) on a well. */
 .tp-agent {
   padding: 12px;
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 12px;
   background: var(--card-well);
   box-shadow: var(--card-well-shadow);
 }
@@ -151,7 +151,7 @@ html:not([data-pointer]) .tp-chip:focus-visible {
 .tp-note {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 12px;
   background: var(--info-well, var(--card-well));
   color: var(--ink);
 }
@@ -172,7 +172,7 @@ html:not([data-pointer]) .tp-chip:focus-visible {
   align-items: flex-start;
   gap: 8px;
   padding: 12px;
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 12px;
   border: 1px dashed var(--line2);
 }
 .tp-map__agent {
@@ -207,7 +207,7 @@ html:not([data-pointer]) .tp-chip:focus-visible {
   width: 100%;
   padding: 10px 12px;
   border: 0;
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 12px;
   background: var(--raised);
   box-shadow: 0 0 0 1px var(--line2);
   color: var(--ink);
@@ -242,7 +242,7 @@ html:not([data-pointer]) .tp-gallery__item:focus-visible {
 .tp-gallery__preview {
   min-width: 0;
   padding: 16px;
-  border-radius: 16px 16px 16px 4px;
+  border-radius: 16px;
   background: var(--card-well);
 }
 .tp-gallery__preview .tp-agent {

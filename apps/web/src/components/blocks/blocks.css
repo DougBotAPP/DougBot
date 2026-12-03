@@ -9,7 +9,7 @@
   margin: 4px 0 8px;
   background: var(--raised);
   box-shadow: 0 0 0 1px var(--line2);
-  border-radius: 16px 16px 16px 4px;
+  border-radius: 16px;
   overflow: hidden;
 }
 .live-block > :not(.ac-approval__sky) {
@@ -161,7 +161,7 @@
   padding: 6px 10px 6px 12px;
   overflow: hidden;
   border: 0;
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 12px;
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line2);
   color: inherit;
@@ -213,7 +213,7 @@
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 6px 6px 6px 2px;
+  border-radius: 6px;
   box-shadow: inset 0 0 0 1.6px var(--faint);
   color: var(--raised);
 }
@@ -279,7 +279,7 @@
   min-height: 48px;
   padding: 12px 12px 12px 10px;
   border: 0;
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 12px;
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line2);
   color: inherit;
@@ -297,7 +297,7 @@
 .choices__letter {
   display: grid;
   place-items: center;
-  border-radius: 8px 8px 8px 3px;
+  border-radius: 8px;
   box-shadow: inset 0 0 0 1px var(--line2);
   font-size: 12px;
   font-weight: 650;

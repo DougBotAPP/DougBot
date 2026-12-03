@@ -38,6 +38,7 @@ const FIRST = [
   /^The house's material$/i,
   /^Your memory \(essential\)/i,
   /^Conduct$/i,
+  /^Follow through$/i,
   /^Security & data$/i,
   /^Approvals$/i,
   /^How you work/i,

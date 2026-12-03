@@ -2341,6 +2341,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           method: "PUT",
           json: { mode },
         }),
+      makeClient: (orgId, input) =>
+        request<{ client: string; name: string }>(`${org(orgId)}/portal/clients`, { method: "POST", json: input }),
       setClientHidden: (orgId, client, hidden) =>
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/hidden`, { method: "PUT", json: { hidden } }),
       setClientLogo: async (orgId, client, image) => {

@@ -23,6 +23,7 @@ import type {
   PortalJob,
   PortalLabel,
   PortalList,
+  PortalMadeAs,
   PortalNoticeNumber,
   PortalPostHistory,
   PortalState,
@@ -36,6 +37,8 @@ export interface FakePortal {
   client: NonNullable<ApiClient["portal"]>;
   /** Clients the portal has, even with nothing on their board. */
   clients: string[];
+  /** What was made in Gestão de projetos itself, as what. */
+  made: Record<string, PortalMadeAs>;
   cards: PortalCard[];
   items: PortalItem[];
   /** What the client said on each post and its history, by post id (docs/adr/doug-0105 §4). */
@@ -229,6 +232,7 @@ export function createFakePortal(
   const today = new Date();
   const fake: FakePortal = {
     clients: [],
+    made: {},
     accounts: {},
     noticeNumber: null,
     noticeNumbers: [],
@@ -276,6 +280,9 @@ export function createFakePortal(
               color: fake.colors[client] ?? null,
               logo: fake.logos[client] ?? null,
               name: fake.names[client] ?? null,
+              ...(fake.made[client]
+                ? { madeAs: fake.made[client], mode: fake.made[client] === "project" ? "production" : "schedule" }
+                : {}),
             };
           });
         const hidden = [...fake.hidden].sort().map((client) => ({ client, name: fake.names[client] ?? null }));
@@ -572,6 +579,15 @@ export function createFakePortal(
         guard();
         if (color) fake.colors[client] = color;
         else delete fake.colors[client];
+      },
+      makeClient: async (orgId, { name, as }) => {
+        log("portal.makeClient", orgId, name, as);
+        guard();
+        const client = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        fake.clients.push(client);
+        fake.names[client] = name;
+        fake.made[client] = as;
+        return { client, name };
       },
       setClientName: async (orgId, client, name) => {
         log("portal.setClientName", orgId, client, name);

@@ -9763,6 +9763,9 @@ export interface PortalCardInput {
 }
 
 /** One client on the overview: how many it has per column, how many are still open, and the next date scheduled. */
+/** What "New" makes in Gestão de projetos. */
+export type PortalMadeAs = "client" | "project";
+
 export interface PortalClientSummary {
   client: string;
   counts: Record<PortalColumn, number>;
@@ -9776,6 +9779,8 @@ export interface PortalClientSummary {
   name?: string | null;
   /** Its board (ADR 9001 §21); absent (a server from before): the schedule. */
   mode?: PortalBoardMode;
+  /** What it was made as in Gestão de projetos; null or absent: it came from the portal. */
+  madeAs?: PortalMadeAs | null;
 }
 
 /** A contact of a client, told when a post waits on them (the installation's own portal, docs/adr/doug-0031). */

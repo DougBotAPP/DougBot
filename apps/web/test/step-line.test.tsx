@@ -46,7 +46,7 @@ test("its line says the agent's own words for its step once the turn is past a f
   expect(barStep()).toBe("Ada · Escrevendo");
 });
 
-test("its line's 'ver' opens the agent's pane, where its steps and its stop are; no clock on the line", async () => {
+test("its line's 'Ver' opens the run's task, never the profile; no clock on the line", async () => {
   const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
   await settle(5);
   const socket = r.sockets.last();
@@ -62,5 +62,6 @@ test("its line's 'ver' opens the agent's pane, where its steps and its stop are;
   expect(line.textContent).not.toMatch(/\d+ s/);
   await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Ver" })));
   await settle(3);
-  expect(screen().getByRole("complementary", { name: "Perfil da Ada" })).toBeTruthy();
+  expect(document.querySelector(".run-peek__task")).toBeTruthy();
+  expect(screen().queryByRole("complementary", { name: "Perfil da Ada" })).toBeNull();
 });

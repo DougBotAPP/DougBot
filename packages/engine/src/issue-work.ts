@@ -116,7 +116,7 @@ function portalPost(
     .join(" ");
   return [
     "## The post this task is",
-    `This task is a post for the client "${s.client}" on the approval portal's board (card ${s.cardId}${stage ? `, stage: ${stage}` : ""}${card?.kind ? `, type: ${card.kind}` : ""}). ${day}`.trim(),
+    `This task is a post for the client "${s.client}" in Gestão de projetos, the team's board (card ${s.cardId}${stage ? `, stage: ${stage}` : ""}${card?.kind ? `, type: ${card.kind}` : ""}). ${day}`.trim(),
     starting
       ? "- Make it now. The card is the order: its description above says what each piece holds, the texts and which picture goes where, and the links in it are where the material is. Open every link yourself with your tools and download what you need. Don't ask the person for what the card already gives you and don't wait for an OK to begin; if something is truly missing, ask once, in one message, and keep working on the rest meanwhile."
       : "",
@@ -129,8 +129,8 @@ function portalPost(
     "- Write what you make on the card with `portal_card` (caption, files, description).",
     stage === "adjusting"
       ? `- The client asked for a change on this post${post ? ` (item ${post} at the portal)` : ""}. Read everything they asked with \`portal_board\` (each point they marked: a slide and a spot, or a second of the video; a voice note's words; the prints and links they attached, each one a Drive file you can open), make every change, and put the new version up yourself with \`send_new_version\`: every file of the post again, in order, and a one-line \`note\` of what changed. It goes straight to the client. Nobody of the team approves it first: don't ask and don't wait for an OK. You always deliver a new version: with the file you made it from, change that; with none, change the post's own picture or video (edit it, or make it again with the tools you have, keeping what the client didn't ask to change). Ask a person only for what no tool can give you (a photo only the client has). Once it is up, your person is told in private by the portal itself: say here, in one line, that it is up, with the link the tool answered.`
-      : `- When the post is ready, send it for the team's review with ${review} and say so here. Nothing goes to the client before the team approves it in Review; once approved, Review sends it to the portal by itself (or \`send_for_approval\` naming this card, with the approved files, when a person of the team tells you to).`,
-    "- The stage and the task's status follow the portal on their own: never set them yourself.",
+      : `- When the post is ready, send it for the team's review with ${review} and say so here. Nothing goes to the client before the team approves it in Review; once approved, Review sends it to the client's portal by itself (or \`send_for_approval\` naming this card, with the approved files, when a person of the team tells you to).`,
+    "- The stage and the task's status follow the card and the client's portal on their own: never set them yourself.",
   ]
     .filter(Boolean)
     .join("\n");

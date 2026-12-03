@@ -9,6 +9,7 @@ import type { Agent } from "@dougbot/client";
 import { useAgentAccess, useAgentBrain, useAiStatus, useMemory, useModels } from "@dougbot/client";
 import { levelsOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { opensDm } from "@dougbot/client/lib/audience";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { exactAi, exactAiLine } from "@dougbot/client/lib/simple-mode";
 import { excerpt } from "@dougbot/client/lib/text";
 import { Button, Icon, type IconName } from "@dougbot/ui";
@@ -97,7 +98,7 @@ export function LabProfile({
       <header className="lab-prof__head">
         <AgentAvatar agentId={agent.id} size="lg" name={agent.name} />
         <div className="lab-prof__who">
-          <h1 className="lab-prof__name">{agent.name}</h1>
+          <h1 className="lab-prof__name">{shownName(agent.name)}</h1>
           {agent.role && <p className="lab-prof__role">{agent.role}</p>}
           <NoAiChip agentId={agent.id} />
         </div>

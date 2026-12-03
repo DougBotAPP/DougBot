@@ -18,6 +18,13 @@ export const EFFORT_LEVELS: readonly EffortLevel[] = ["low", "medium", "high", "
 export const KEY_EFFORT_LEVELS: readonly EffortLevel[] = ["low", "medium", "high"];
 export const effortLevelsOf = (kind: BrainKind | undefined) => (kind === "model" ? KEY_EFFORT_LEVELS : EFFORT_LEVELS);
 
+/**
+ * A model whose name says its effort (Gemini's "(High)", `…-high`): the computer sends no effort beside it (the runner's
+ * `agyEffort`), so a bar there would do nothing.
+ */
+export const modelSetsEffort = (kind: BrainKind | undefined, model: string | null | undefined) =>
+  kind === "antigravity" && /-(low|medium|high|xhigh)$/.test(model ?? "");
+
 /** Velocidade's choices (ADR 0149). */
 export const SPEEDS: readonly BrainSpeed[] = ["standard", "fast"];
 

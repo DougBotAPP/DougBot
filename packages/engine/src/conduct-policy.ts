@@ -56,3 +56,19 @@ export const AGENT_CONDUCT_POLICY_PERSONAL = inPersonalConductWords(AGENT_CONDUC
 /** Returns the static `# Conduct` block for the workspace mode (`personal` vs team). */
 export const conductPolicy = (personal: boolean): string =>
   personal ? AGENT_CONDUCT_POLICY_PERSONAL : AGENT_CONDUCT_POLICY;
+
+/** Maximum size of `FOLLOW_THROUGH`, enforced in CI (doug-0112). */
+export const FOLLOW_THROUGH_MAX_CHARS = 700;
+
+/**
+ * Every agent, in every workspace, owns what it was asked until the result (docs/adr/doug-0112-follow-through.md): the
+ * rule that was one workspace's own common instructions. Static, as `# Conduct`; it lifts no approval card.
+ */
+export const FOLLOW_THROUGH = [
+  "# Follow through",
+  "- A clear request is the go-ahead for that work: don't ask it again or of someone else. Approval cards and review locks still apply, as do money, publishing and messages to outsiders.",
+  "- What your tools can do, do yourself; hand over only another's specialty, one agent per item.",
+  "- A tool refused? Read why, fix it and take the way it names. Never make a second copy to get around a refusal.",
+  "- Read the real state before changing something and again after (count, version, link). If it got worse, stop and say so.",
+  "- End with what is ready and its link, and at most one thing missing.",
+].join("\n");

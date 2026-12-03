@@ -1352,6 +1352,7 @@
       "mineClear": "Je bent helemaal bij",
       "clearToday": "Niets bezig, te laat of voor vandaag.",
       "clearWeek": "Niets bezig, te laat of voor deze week.",
+      "inReviewGroup": "In beoordeling ({{count}})",
       "working_one": "{{count}} aan het werk",
       "working_other": "{{count}} aan het werk",
       "lateCount_one": "{{count}} te laat",
@@ -1371,8 +1372,7 @@
       "more_one": "+{{count}} in de wachtrij",
       "more_other": "+{{count}} in de wachtrij",
       "blocked": "Geblokkeerd",
-      "lateOn": "Te laat sinds {{date}}",
-      "inReviewGroup": "In beoordeling ({{count}})"
+      "lateOn": "Te laat sinds {{date}}"
     },
     "loadFailed": "De taken konden niet worden geladen.",
     "createdBy": "aangemaakt door {{name}}",
@@ -3753,7 +3753,7 @@
   "vidro": {
     "place": {
       "chats": "Chats",
-      "portal": "Portal",
+      "portal": "Beheer",
       "decisions": "Besluiten",
       "review": "Review",
       "tools": "Tools"
@@ -3838,7 +3838,7 @@
         "changes": "Wijzigingen",
         "working": "Team nu",
         "agenda": "Agenda van vandaag",
-        "portal": "Portal",
+        "portal": "Beheer",
         "review": "Review",
         "deliveries": "Werk van de week",
         "aiUsage": "AI-gebruik",

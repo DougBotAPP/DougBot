@@ -42,7 +42,7 @@ export const boardEn = {
       noScheduled: "Nothing scheduled yet",
       edit: "Edit {{name}}",
       /** Portal where the workspace has no approval portal: what it will be, then the pill. */
-      soonLine: "Here you'll approve posts and videos with your clients, through a link of their own.",
+      soonLine: "Here you'll organize the work of each client and project: schedule, tasks and materials.",
       soon: "Coming soon",
     },
     review: {
@@ -102,7 +102,7 @@ export const boardPtBR = {
       noAnswers: "Nenhuma resposta esperando",
       noScheduled: "Nada agendado ainda",
       edit: "Editar {{name}}",
-      soonLine: "Aqui você vai aprovar posts e vídeos com seus clientes, por um link só deles.",
+      soonLine: "Aqui você vai organizar o trabalho de cada cliente e projeto: cronograma, tarefas e materiais.",
       soon: "Em breve",
     },
     review: {

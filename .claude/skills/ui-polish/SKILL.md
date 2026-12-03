@@ -26,6 +26,11 @@ Layout
 5. Chat messages: the name's capitals start at the face's top (`.ac-faceline` with `.ac-captop`), and message text uses the full column width.
 6. A dialog's inner card reads square-ish, never a wide flat strip.
 
+6a. Words the selected tab shows are not repeated as a visible title under it or on the first card: the heading stays for a screen reader (`ac-visually-hidden`).
+6b. A notice that stays on every page until someone acts (a newer server) is one line on a phone: short words, its button, the ×.
+6c. An empty slot is a quiet plate, never a dashed cut-out. Dashed means "a file can land here".
+6d. A conversation beside a docked pane is a rounded panel as the pane is, its header inside its top corners.
+
 Alignment and spacing
 7. Controls side by side share one height. Shrink the taller one.
 8. Gaps between buttons are even and never zero: plated buttons 8 apart, icon buttons' plates 8 apart, header glyph boxes 32 and 8 apart. Header icon buttons get no plate on hover or press, only the icon colour changes.
@@ -37,6 +42,7 @@ Alignment and spacing
 14. Text and placeholders sit vertically centred in their inputs.
 15. Borders and shadows survive rounded corners. Hover backgrounds stay inside their row. A scrolling parent never cuts a control's ring.
 16. One class keeps one height, padding and gap on every screen.
+16a. Every corner of a tile, card or button alike (no cut bottom-left corner, agentes.chat's shape). Only a pointer keeps one: a comment pin, a cursor's name tag, a chat bubble's tail. A "+" that adds someone is a glass circle, never a dashed tile. A panel with a glass `::before` is positioned itself: Safari and the Mac app stretch it over its parent otherwise. What an agent is doing over the composer is a glass pill on the composer's edge: "Ver" opens the run's task in a card over it (a sheet on a phone), only the name and the face open the profile. An agent's name in capitals reads through `shownName` everywhere.
 
 Text
 17. Wrap meaning, never cut it with an ellipsis. Give a fact value the room to stay on one line. No row wraps word by word. One exception, a product decision: Task manager rows (every section, on the web and the phone, and Agora's, the same list in one click) are one line, the title then its context in quiet type, cut with "…" at the end, the words whole in the kit's `Tip` on hover and keyboard focus (never a native `title`) and on the task's own screen on the phone. Words and their actions (a title and its buttons, a notice and its fix, a toast and Desfazer) are an action line (`.ac-actline`, phone `ACT_LINE`): the actions sit beside the words only while the words fit on one line there, else on a row of their own under the words, from their edge. A close × stays beside the title, outside the line. Ver detalhes and every toggle like it go under their words. Only one small control that keeps its place (a switch, a select, a chevron) ends a row with `.ac-actrow`.
@@ -54,6 +60,7 @@ Components
 27. Calendar events follow Google Calendar's look, with no curved accent border.
 28. A long-running screen always has a way out (stop or back). A failure says what happened and offers a retry.
 29. Motion is smooth. Nothing pops in, not a new card, not an opened thread.
+29a. A control that saves as it is let go of holds what was chosen until its last save is read back. It never goes back to the old value first. Saves go one at a time and the last one wins (`useHeldStep` in packages/ui, `useBrainChoice` on the phone). An option that belongs to a choice (a model's effort) opens right under that choice, never at the foot of the list, and picking the choice doesn't close the card. Held by `packages/ui/test/effort-slider.test.tsx` and `apps/web/test/*model-picker.test.tsx`.
 30. Scrolling columns hide their thumb until hover.
 31. Emails carry the DougBot look in light and dark clients.
 
