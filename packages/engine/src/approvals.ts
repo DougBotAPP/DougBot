@@ -1451,13 +1451,27 @@ export async function routinesAhead(
   return out;
 }
 
-/** A routine's time changed or it was deleted: what was approved ahead for it no longer covers anything. */
+/**
+ * A routine's time changed or it was deleted: what was approved ahead for it no longer covers anything. `keepRunAt`:
+ * the slot of a run still working (it finished its own routine), whose actions stay.
+ */
 export const cancelRoutineAhead = (
   deps: { db: Database; pubsub: PubSub },
   orgId: string,
   routineId: string,
   actorId: string | null,
-) => withdrawAhead(deps, and(eq(approvals.orgId, orgId), eq(approvals.routineId, routineId)), actorId, false);
+  keepRunAt?: Date,
+) =>
+  withdrawAhead(
+    deps,
+    and(
+      eq(approvals.orgId, orgId),
+      eq(approvals.routineId, routineId),
+      keepRunAt ? sql`${approvals.runAt} is distinct from ${keepRunAt.toISOString()}::timestamptz` : undefined,
+    ),
+    actorId,
+    false,
+  );
 
 /**
  * The approvals someone sees who doesn't see them all (`approve_actions`): their agents', their conversations', and

@@ -10214,6 +10214,7 @@
       "waitingPlanUnknown": "{{plan}} 요금제 초기화 대기 중"
     },
     "pausedReason": {
+      "completed": "완료: 목표를 달성했습니다",
       "creator_left": "일시 중지됨: 만든 사람이 워크스페이스를 떠났어요",
       "creator_no_access": "일시 중지됨: 만든 사람이 더 이상 그 대화에 글을 올릴 수 없어요",
       "agent_archived": "일시 중지됨: 에이전트가 보관됐어요",
@@ -10267,6 +10268,7 @@
       "skipped": "실행 안 됨"
     },
     "code": {
+      "completed": "중지됨: 반복 작업이 이미 완료되었습니다",
       "previous_running": "건너뜀: 이전 실행이 아직 진행 중이었어요",
       "ronda_nothing": "건너뜀: 지난 순찰 이후 바뀐 것 없음",
       "ronda_quiet": "건너뜀: 조치할 만한 것 없음",

@@ -5134,8 +5134,10 @@ export type RoutineState =
   | "failing"
   | "needs_webhook";
 
-/** Why the server paused a routine (the app says it, with its one-tap fix); null: a person paused it. */
+/** Why the server turned a routine off (the app says it, with its one-tap fix); null: a person paused it. */
 export type RoutinePausedReason =
+  /** Its own run said its goal was met. */
+  | "completed"
   | "creator_left"
   | "creator_no_access"
   | "agent_archived"
@@ -5159,6 +5161,8 @@ export interface Routine {
   report: RoutineReport;
   /** Connected-app actions its runs do without asking: the job its creator set it up for. Absent from older servers. */
   ownActions?: string[];
+  /** An event routine's least minutes between runs (null: none). Absent from older servers. */
+  cooldownMinutes?: number | null;
   /** A coded reason (`RoutinePausedReason`); anything else is shown as a plain pause. */
   pausedReason: string | null;
   failuresInRow: number;

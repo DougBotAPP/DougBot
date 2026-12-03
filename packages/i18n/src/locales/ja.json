@@ -10217,6 +10217,7 @@
       "waitingPlanUnknown": "{{plan}}プランのリセットを待っています"
     },
     "pausedReason": {
+      "completed": "完了：目標を達成しました",
       "creator_left": "一時停止: 作成した人がワークスペースを離れました",
       "creator_no_access": "一時停止: 作成した人がその会話に投稿できなくなりました",
       "agent_archived": "一時停止: エージェントがアーカイブされました",
@@ -10270,6 +10271,7 @@
       "skipped": "実行されませんでした"
     },
     "code": {
+      "completed": "停止：繰り返しタスクはすでに完了していました",
       "previous_running": "スキップ: 前回の実行がまだ続いていました",
       "ronda_nothing": "スキップ：前回の巡回から変化なし",
       "ronda_quiet": "スキップ：対応すべきことなし",

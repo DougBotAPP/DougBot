@@ -25291,6 +25291,9 @@
   "routines.state.waitingPlanUnknown": {
     "value": "Waiting for the {{plan}} plan to reset"
   },
+  "routines.pausedReason.completed": {
+    "value": "Finished: its goal was met"
+  },
   "routines.pausedReason.creator_left": {
     "value": "Paused: whoever created it left the workspace"
   },
@@ -25420,6 +25423,9 @@
   },
   "routines.outcome.skipped": {
     "value": "Didn't run"
+  },
+  "routines.code.completed": {
+    "value": "Stopped: the recurring task had finished"
   },
   "routines.code.previous_running": {
     "value": "Skipped: the previous one was still running"

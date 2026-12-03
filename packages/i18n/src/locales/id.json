@@ -10254,6 +10254,7 @@
       "waitingPlanUnknown": "Menunggu paket {{plan}} diatur ulang"
     },
     "pausedReason": {
+      "completed": "Selesai: tujuannya sudah tercapai",
       "creator_left": "Dijeda: pembuatnya keluar dari ruang kerja",
       "creator_no_access": "Dijeda: pembuatnya sudah tidak bisa memposting di percakapan itu",
       "agent_archived": "Dijeda: agennya diarsipkan",
@@ -10307,6 +10308,7 @@
       "skipped": "Tidak jalan"
     },
     "code": {
+      "completed": "Dihentikan: tugas berulang sudah selesai",
       "previous_running": "Dilewati: yang sebelumnya masih berjalan",
       "ronda_nothing": "Dilewati: tidak ada perubahan sejak patroli terakhir",
       "ronda_quiet": "Dilewati: tidak ada yang perlu ditindak",

@@ -10594,6 +10594,7 @@
       "waitingPlanUnknown": "Wacht tot het {{plan}}-abonnement opnieuw begint"
     },
     "pausedReason": {
+      "completed": "Afgerond: het doel is bereikt",
       "creator_left": "Gepauzeerd: wie hem maakte, heeft de werkruimte verlaten",
       "creator_no_access": "Gepauzeerd: wie hem maakte, kan niet meer in dat gesprek posten",
       "agent_archived": "Gepauzeerd: de agent is gearchiveerd",
@@ -10652,6 +10653,7 @@
       "skipped": "Niet gedraaid"
     },
     "code": {
+      "completed": "Gestopt: de terugkerende taak was al afgerond",
       "previous_running": "Overgeslagen: de vorige draaide nog",
       "ronda_nothing": "Overgeslagen: niets veranderd sinds de vorige ronde",
       "ronda_quiet": "Overgeslagen: niets dat actie waard was",

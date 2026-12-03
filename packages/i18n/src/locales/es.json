@@ -10822,6 +10822,7 @@
       "waitingPlanUnknown": "Esperando que se renueve el plan de {{plan}}"
     },
     "pausedReason": {
+      "completed": "Terminada: se cumplió su objetivo",
       "creator_left": "En pausa: quien la creó dejó el espacio de trabajo",
       "creator_no_access": "En pausa: quien la creó ya no puede publicar en esa conversación",
       "agent_archived": "En pausa: el agente se archivó",
@@ -10885,6 +10886,7 @@
       "skipped": "No se ejecutó"
     },
     "code": {
+      "completed": "Detenida: la tarea recurrente ya había terminado",
       "previous_running": "Omitida: la anterior seguía ejecutándose",
       "ronda_nothing": "Omitida: nada cambió desde la última ronda",
       "ronda_quiet": "Omitida: nada que valiera la pena",

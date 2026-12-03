@@ -11007,6 +11007,7 @@ export const en = {
       waitingPlanUnknown: "Waiting for the {{plan}} plan to reset",
     },
     pausedReason: {
+      completed: "Finished: its goal was met",
       creator_left: "Paused: whoever created it left the workspace",
       creator_no_access: "Paused: whoever created it can no longer post in that conversation",
       agent_archived: "Paused: the agent was archived",
@@ -11067,6 +11068,7 @@ export const en = {
       skipped: "Didn't run",
     },
     code: {
+      completed: "Stopped: the recurring task had finished",
       previous_running: "Skipped: the previous one was still running",
       ronda_nothing: "Skipped: nothing changed since the last check",
       ronda_quiet: "Skipped: nothing worth acting on",

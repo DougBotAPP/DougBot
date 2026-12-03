@@ -10879,6 +10879,7 @@
       "waitingPlanUnknown": "In attesa del rinnovo del piano {{plan}}"
     },
     "pausedReason": {
+      "completed": "Conclusa: l'obiettivo è stato raggiunto",
       "creator_left": "In pausa: chi l'ha creata ha lasciato lo spazio di lavoro",
       "creator_no_access": "In pausa: chi l'ha creata non può più scrivere in quella conversazione",
       "agent_archived": "In pausa: l'agente è stato archiviato",
@@ -10942,6 +10943,7 @@
       "skipped": "Non eseguita"
     },
     "code": {
+      "completed": "Interrotta: l'attività ricorrente era già conclusa",
       "previous_running": "Saltata: la precedente era ancora in esecuzione",
       "ronda_nothing": "Saltata: nulla è cambiato dall'ultima ronda",
       "ronda_quiet": "Saltata: niente per cui valesse agire",

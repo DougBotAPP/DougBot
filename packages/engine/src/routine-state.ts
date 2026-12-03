@@ -13,8 +13,9 @@ const { routines, routineRuns, outbox, channels, channelMembers, organizationMem
  * codes; these words are only for the model, logs and old clients).
  */
 
-/** Why a routine paused itself (`routines.paused_reason`). */
+/** Why a routine turned itself off (`routines.paused_reason`); `completed`: its own run said its goal was met. */
 export type RoutinePausedReason =
+  | "completed"
   | "creator_left"
   | "creator_no_access"
   | "agent_archived"
@@ -33,6 +34,7 @@ export const OPEN_ROUTINE_RUN = ["queued", "starting", "started", "reported"] as
 
 /** English fallback of the coded reasons a routine or its runs carry. */
 export const ROUTINE_CODE_TEXT: Record<string, string> = {
+  completed: "Finished: its goal was met",
   creator_left: "The routine's creator left the organization",
   creator_no_access: "The routine's creator can no longer post where it reports",
   agent_archived: "The agent was archived",
@@ -169,4 +171,24 @@ export async function endOpenRoutineRun(
     )
     .returning();
   return row ?? null;
+}
+
+/**
+ * A one-off whose slot has passed is done however it ended (ran, skipped, failed, lost): it stays listed, inactive,
+ * and never fires again. Nothing happens while its slot is still ahead or one of its runs still waits to start.
+ */
+export async function retireSpentOnce(db: Executor, routineId: string) {
+  await db
+    .update(routines)
+    .set({ active: false, updatedAt: new Date() })
+    .where(
+      and(
+        eq(routines.id, routineId),
+        eq(routines.triggerType, "once"),
+        eq(routines.active, true),
+        isNull(routines.nextRunAt),
+        sql`not exists (select 1 from ${routineRuns} r where r.routine_id = ${routineId}
+          and r.finished_at is null and r.status in ('queued', 'starting'))`,
+      ),
+    );
 }

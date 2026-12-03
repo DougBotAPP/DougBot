@@ -6,11 +6,22 @@ import { publishDelivery } from "./delivery";
 import { publishRoutineRuns } from "./events";
 import { deliverRoutineReport, routineDeliveryBlock } from "./hand-off";
 import { releaseRoutineEmails } from "./mail/inbound";
-import { notifyRoutineFailed, notifyRoutineFinished, resolveRoutineTrouble } from "./notification-producers";
+import {
+  notifyRoutineFailed,
+  notifyRoutineFinished,
+  notifyRoutinePaused,
+  resolveRoutineTrouble,
+} from "./notification-producers";
 import { enqueue } from "./outbox";
 import { lodiFor, lodiSwitches, saidKey, saidOnce } from "./right-hand-proactive";
-import { startGatheredRun } from "./routine-events";
-import { pauseRoutine, ROUTINE_FATIGUE_LIMIT, routineJobAlive } from "./routine-state";
+import { startGatheredRun, startGatheredRuns } from "./routine-events";
+import {
+  pauseRoutine,
+  ROUTINE_FATIGUE_LIMIT,
+  retireSpentOnce,
+  routineCodeText,
+  routineJobAlive,
+} from "./routine-state";
 import { type AgentRun, canceledBy, runErrorDetail } from "./runs";
 
 const { routineRuns, routines, agentRuns, outbox } = schema;
@@ -382,6 +393,9 @@ export async function afterRoutineRunEnded(
       }
       if (r?.active && r.failures >= ROUTINE_FATIGUE_LIMIT) await pauseRoutine(deps, r, "failing");
     }
+    // The run that finished its own routine and told nobody: its people still hear that it stopped.
+    if (status === "silent" && ended.code === "completed") await tellFinishedQuietly(deps, ended).catch(() => {});
+    await retireSpentOnce(db, ended.routineId);
     if (
       ["failed", "canceled", "superseded", "missed"].includes(ended.status) &&
       ended.event?.type === "email.received"
@@ -392,6 +406,25 @@ export async function afterRoutineRunEnded(
     await startGatheredRun(deps, ended.routineId).catch(() => false);
     await publishRoutineRuns(deps.pubsub, ended.orgId, ended.routineId);
   }
+}
+
+/** A routine its own run turned off without handing anything off: its creator and the agent's owner hear it once. */
+async function tellFinishedQuietly(deps: LedgerDeps, ended: RoutineRunRef) {
+  const [r] = await deps.db
+    .select({ name: routines.name, agentId: routines.agentId, creator: routines.createdByUserId })
+    .from(routines)
+    .where(and(eq(routines.id, ended.routineId), eq(routines.orgId, ended.orgId)));
+  if (!r) return;
+  await notifyRoutinePaused(deps, {
+    orgId: ended.orgId,
+    routineId: ended.routineId,
+    name: r.name,
+    agentId: r.agentId,
+    creatorUserId: r.creator,
+    reason: "completed",
+    text: routineCodeText("completed"),
+    key: ended.routineRunId,
+  });
 }
 
 /**
@@ -495,11 +528,6 @@ export async function reapRoutineRuns(deps: LedgerDeps, now = new Date()): Promi
   // loaded here, since the firing rules import this file.
   const { releaseStalledRoutineRuns } = await import("./routine-firing");
   closed += await releaseStalledRoutineRuns(deps, now).catch(() => 0);
-  const gathered = await db
-    .selectDistinct({ routineId: routineRuns.routineId })
-    .from(routineRuns)
-    .where(and(eq(routineRuns.status, "queued"), sql`${routineRuns.event}->>'gathered' = 'true'`))
-    .limit(100);
-  for (const g of gathered) await startGatheredRun(deps, g.routineId).catch(() => false);
+  await startGatheredRuns(deps, { now });
   return closed;
 }

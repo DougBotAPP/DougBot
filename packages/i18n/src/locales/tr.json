@@ -10505,6 +10505,7 @@
       "waitingPlanUnknown": "{{plan}} planının sıfırlanması bekleniyor"
     },
     "pausedReason": {
+      "completed": "Tamamlandı: hedefine ulaşıldı",
       "creator_left": "Duraklatıldı: oluşturan kişi çalışma alanından ayrıldı",
       "creator_no_access": "Duraklatıldı: oluşturan kişi artık o konuşmaya yazamıyor",
       "agent_archived": "Duraklatıldı: ajan arşivlendi",
@@ -10563,6 +10564,7 @@
       "skipped": "Çalışmadı"
     },
     "code": {
+      "completed": "Durduruldu: yinelenen görev zaten tamamlanmıştı",
       "previous_running": "Atlandı: önceki hâlâ çalışıyordu",
       "ronda_nothing": "Atlandı: son devriyeden bu yana değişiklik yok",
       "ronda_quiet": "Atlandı: harekete geçmeye değer bir şey yok",

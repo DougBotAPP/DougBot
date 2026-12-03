@@ -10261,6 +10261,7 @@
       "waitingPlanUnknown": "等待 {{plan}} 套餐重置"
     },
     "pausedReason": {
+      "completed": "已结束：目标已达成",
       "creator_left": "已暂停：创建者已离开工作区",
       "creator_no_access": "已暂停：创建者已无法在该对话中发消息",
       "agent_archived": "已暂停：智能体已归档",
@@ -10314,6 +10315,7 @@
       "skipped": "未运行"
     },
     "code": {
+      "completed": "已停止：该重复任务已经结束",
       "previous_running": "已跳过：上一次仍在运行",
       "ronda_nothing": "已跳过：自上次巡查以来没有变化",
       "ronda_quiet": "已跳过：没有值得处理的事",

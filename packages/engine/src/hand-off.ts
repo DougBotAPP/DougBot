@@ -305,12 +305,16 @@ export async function routineDeliveryBlock(tx: Executor, brief: RoutineBrief): P
       active: routines.active,
       deletedAt: routines.deletedAt,
       triggerType: routines.triggerType,
+      pausedReason: routines.pausedReason,
       creator: routines.createdByUserId,
     })
     .from(routines)
     .where(eq(routines.id, brief.routineId));
-  if (!routine || routine.deletedAt) return "deleted";
-  if (!routine.active && brief.trigger !== "manual" && routine.triggerType !== "once") return "paused";
+  // `completed`: the run that finished (or deleted) its own routine still delivers its report; every other run of it
+  // was ended then, and a person's delete clears the reason.
+  const finished = routine?.pausedReason === "completed";
+  if (!routine || (routine.deletedAt && !finished)) return "deleted";
+  if (!routine.active && !finished && brief.trigger !== "manual" && routine.triggerType !== "once") return "paused";
   // Its creator now (an admin or the agent's owner may have taken it over since it fired).
   if (!routine.creator) return "creator_no_access";
   if (!(await personCanPost(tx, routine.orgId, routine.creator, brief.deliverTo.channelId))) return "creator_no_access";

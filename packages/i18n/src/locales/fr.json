@@ -10873,6 +10873,7 @@
       "waitingPlanUnknown": "En attente du renouvellement de l'abonnement {{plan}}"
     },
     "pausedReason": {
+      "completed": "Terminée : son objectif est atteint",
       "creator_left": "En pause : la personne qui l'a créée a quitté l'espace de travail",
       "creator_no_access": "En pause : la personne qui l'a créée ne peut plus publier dans cette conversation",
       "agent_archived": "En pause : l'agent a été archivé",
@@ -10936,6 +10937,7 @@
       "skipped": "Ne s'est pas exécutée"
     },
     "code": {
+      "completed": "Arrêtée : la tâche récurrente était déjà terminée",
       "previous_running": "Sautée : la précédente était encore en cours",
       "ronda_nothing": "Ignorée : rien n'a changé depuis la dernière ronde",
       "ronda_quiet": "Ignorée : rien qui vaille d'agir",

@@ -472,6 +472,7 @@ export * from "./router-jev";
 export * from "./router-plan";
 export * from "./routine-brain";
 export * from "./routine-brief";
+export { MAX_ROUTINE_COOLDOWN_MINUTES, startCooledRoutineRuns } from "./routine-events";
 export * from "./routine-hooks";
 export * from "./routine-ledger";
 export * from "./routines";

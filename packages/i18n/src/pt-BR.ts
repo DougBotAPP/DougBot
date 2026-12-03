@@ -10952,6 +10952,7 @@ export const ptBR = {
       waitingPlanUnknown: "Esperando o plano do {{plan}} renovar",
     },
     pausedReason: {
+      completed: "Encerrada: o objetivo foi cumprido",
       creator_left: "Pausada: quem criou saiu do workspace",
       creator_no_access: "Pausada: quem criou não pode mais falar nessa conversa",
       agent_archived: "Pausada: o agente foi arquivado",
@@ -11012,6 +11013,7 @@ export const ptBR = {
       skipped: "Não rodou",
     },
     code: {
+      completed: "Parada: a tarefa que se repete já tinha encerrado",
       previous_running: "Pulada: a anterior ainda estava rodando",
       ronda_nothing: "Pulada: nada mudou desde o último acompanhamento",
       ronda_quiet: "Pulada: nada que valesse agir",

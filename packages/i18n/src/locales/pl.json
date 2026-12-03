@@ -11175,6 +11175,7 @@
       "waitingPlanUnknown": "Czeka na odnowienie planu {{plan}}"
     },
     "pausedReason": {
+      "completed": "Zakończone: cel został osiągnięty",
       "creator_left": "Wstrzymana: twórca opuścił przestrzeń roboczą",
       "creator_no_access": "Wstrzymana: twórca nie może już pisać w tej rozmowie",
       "agent_archived": "Wstrzymana: agent został zarchiwizowany",
@@ -11243,6 +11244,7 @@
       "skipped": "Nie uruchomiono"
     },
     "code": {
+      "completed": "Zatrzymane: zadanie cykliczne było już zakończone",
       "previous_running": "Pominięto: poprzednie uruchomienie wciąż trwało",
       "ronda_nothing": "Pominięty: nic się nie zmieniło od ostatniego obchodu",
       "ronda_quiet": "Pominięty: nic wartego działania",

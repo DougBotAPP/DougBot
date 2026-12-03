@@ -10549,6 +10549,7 @@
       "waitingPlanUnknown": "Wartet, bis sich das {{plan}}-Abo zurücksetzt"
     },
     "pausedReason": {
+      "completed": "Beendet: Das Ziel ist erreicht",
       "creator_left": "Pausiert: Wer sie erstellt hat, hat den Workspace verlassen",
       "creator_no_access": "Pausiert: Wer sie erstellt hat, kann in dieser Unterhaltung nicht mehr posten",
       "agent_archived": "Pausiert: Der Agent wurde archiviert",
@@ -10607,6 +10608,7 @@
       "skipped": "Nicht gelaufen"
     },
     "code": {
+      "completed": "Gestoppt: Die wiederkehrende Aufgabe war schon beendet",
       "previous_running": "Übersprungen: Die vorherige lief noch",
       "ronda_nothing": "Übersprungen: seit dem letzten Rundgang hat sich nichts geändert",
       "ronda_quiet": "Übersprungen: nichts, was sich zu tun lohnte",
