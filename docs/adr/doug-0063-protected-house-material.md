@@ -80,3 +80,26 @@ What the repository published before this decision stays in its history and in t
   the template's (the voice delegates the work anyway).
 - **Text written elsewhere.** The withholding is on the agent's replies. A file, memory or task an agent writes
   against its instruction is not checked.
+
+## Addendum 2026-12-03: the published image carries the texts
+
+The owner decided that every self-hosted server gets the Doug team, knowing that whoever runs a server can read the
+texts on its disk. This replaces, in §5, "unset: the team is not offered" for the published image. The rest stands:
+the repository holds the roster only, and inside the app the material is used and never handed over (§1 to §3:
+references in the database, `shownContent`, `HOUSE_SECRECY`, the withholding).
+
+- **In the image.** A build with `.doug-texts/texts.json` in its context (git ignores the folder) copies it to
+  `/usr/local/share/dougbot/doug-team-texts.json`, outside the code tree, the web app and `FILES_DIR`
+  (`packages/engine/scripts/doug-team-image.ts`). A file that is not JSON, or lacks the text of a template or house
+  skill of the roster, fails the build. Without the file the image carries none.
+- **At boot.** `DOUG_TEAM_TEXTS` unset: that file, when there. `off`: no team. Any other value: as before. A file
+  that can't be read is logged and the server starts without the team.
+- **Publishing.** `deploy/publish-image.sh` refuses to build without the file, so no published image goes out without
+  the team.
+- **What stays out.** git, and the source a server offers (git's export of the commit, which never has the folder).
+- **Servers already installed.** The update brings the file; the whole team then leads the ready-made teams of a
+  company's workspace, in the onboarding and in the app's picker (web and phone). Agents made from the generic teams
+  are not touched.
+- **What this accepts.** Anyone with the image or with root on a server reads the texts, and a computer brain already
+  saw them (§6). Texts once published can't be taken back.
+

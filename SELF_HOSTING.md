@@ -97,6 +97,11 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
 4. **Your account.** On a computer in your tailnet, open that address and sign up. The first account
    is always allowed and becomes the owner; after it, sign-up is closed and people join by
    invitation. Onboarding then creates your organization and asks for its model key.
+
+   The published image carries the Doug team (19 agents and their skills): in a company's workspace it
+   is the first of the ready-made teams, on a new server and on one that updates (agents made before stay
+   as they were). Its texts are a file in the image, so whoever runs the server can read them; inside the
+   app no screen or API shows them. `DOUG_TEAM_TEXTS=off` in `.env` turns the team off.
 5. **Key expiry.** The server leaves your tailnet when its Tailscale node key expires (after 180 days,
    unless your tailnet sets otherwise), and the setup prints that date. On
    https://console.tailscale.com/admin/machines, open the server's **⋯** menu and choose
@@ -2035,6 +2040,10 @@ docker build -t ghcr.io/dougbotapp/dougbot:latest .
 mkdir -p ~/dougbot && cp docker-compose.yml ~/dougbot/
 AGENTES_INSTALL_SETUP=$PWD/packages/setup/dist/index.js sh install.sh --dir ~/dougbot
 ```
+
+An image built from a checkout carries the Doug team only when its texts, which are not in the
+repository, are at `.doug-texts/texts.json` before the build (git ignores the folder); a broken or
+incomplete file fails the build.
 
 The image gets the tag the compose file runs, so Compose finds it on this machine and pulls nothing
 for it. The compose file copied from the checkout matches the image you built; the setup keeps a
