@@ -2252,6 +2252,7 @@ export const en = {
     send: "Send report",
     sent: "Report sent. Thank you.",
     alreadySent: "You had already reported this message.",
+    blockSelf: "You can't block yourself.",
     ownMessage: "You can't report your own message.",
     block: "Block",
     unblock: "Unblock",
@@ -17694,6 +17695,12 @@ export const en = {
       owner: "The person in charge has to be a member of this workspace.",
       phone: "Write the phone number with its country code, like +1 415 555 0100.",
       whatsappNotFound: "That WhatsApp conversation isn't here anymore.",
+    },
+    /** The Marketplace's refusals. */
+    marketplace: {
+      protectedHouse: "The Doug team's own agents and skills can't be published.",
+      personalSkill: "This is another person's personal skill. Only they can publish it.",
+      reservedAuthor: "This author name is reserved. Pick another one.",
     },
     bugReport: {
       inviteInvalid: "This invitation link doesn't work anymore. Ask for a new one.",

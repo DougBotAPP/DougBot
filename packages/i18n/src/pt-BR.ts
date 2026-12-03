@@ -2170,6 +2170,7 @@ export const ptBR = {
     send: "Enviar denúncia",
     sent: "Denúncia enviada. Obrigado.",
     alreadySent: "Você já tinha denunciado esta mensagem.",
+    blockSelf: "Você não pode bloquear a si mesmo.",
     ownMessage: "Você não pode denunciar a sua própria mensagem.",
     block: "Bloquear",
     unblock: "Desbloquear",
@@ -17642,6 +17643,12 @@ export const ptBR = {
       owner: "A pessoa responsável precisa ser membro deste workspace.",
       phone: "Escreva o telefone com o código do país, como +55 11 91234 5678.",
       whatsappNotFound: "Essa conversa do WhatsApp não está mais aqui.",
+    },
+    /** The Marketplace's refusals. */
+    marketplace: {
+      protectedHouse: "Os agentes e as habilidades do time Doug não podem ser publicados.",
+      personalSkill: "Esta é uma habilidade pessoal de outra pessoa. Só ela pode publicar.",
+      reservedAuthor: "Este nome de autor é reservado. Escolha outro.",
     },
     bugReport: {
       inviteInvalid: "Este convite não vale mais. Peça um novo.",

@@ -394,6 +394,8 @@ const PLAIN_LINE = new Set([
   // it), a page reference the extension builds, and words that only look like codes in the scan.
   // The sign-in page words it (`auth.refused.noEmail`) before `KNOWN`.
   "email_not_verified",
+  // The report dialog only sends a reason of its list.
+  "report.reason",
   "browser.closed",
   "refused",
   "stopped",
