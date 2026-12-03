@@ -36,7 +36,7 @@ const note = (n: Partial<VideoReview["notes"][number]>): VideoReview["notes"][nu
 const review = (over: Partial<VideoReview> = {}): VideoReview => ({
   id: REVIEW_ID,
   medium: "design",
-  title: "Carrossel Glenwood",
+  title: "Carrossel Aurora",
   client: "Café Aurora",
   status: "in_review",
   version: 1,

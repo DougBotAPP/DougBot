@@ -124,7 +124,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /** How long each kind of session may run before the server closes it. */
 export const LIVE_VOICE_MAX_SECONDS = { call: 60 * 60, agent: 60 * 60, listen: 6 * 60, sample: 30 } as const;
-/** A call with one agent hangs up by itself after this long without anyone speaking (as the Nordus call did). */
+/** A call with one agent hangs up by itself after this long without anyone speaking. */
 export const AGENT_CALL_IDLE_MS = 5 * 60_000;
 /** How long the voice waits for the agent's answer before it says it will be in the chat. */
 const AGENT_ANSWER_WAIT_MS = 4 * 60_000;
@@ -1811,7 +1811,7 @@ type LiveServerEvent = {
 };
 
 /**
- * The agent behind its voice (ADR doug-0006, as the Nordus Live call): when GPT-Live delegates, what the person said
+ * The agent behind its voice (ADR doug-0006, live voice call): when GPT-Live delegates, what the person said
  * since the last ask becomes their message in the agent's conversation, marked as said on a call (`meta.via`), so the
  * agent works on it like any other, with its tools, and the chat shows it. Its answer goes back to the voice to be
  * told. All of it on the server's sideband: the app only carries the audio.

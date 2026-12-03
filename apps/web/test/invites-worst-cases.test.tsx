@@ -129,7 +129,7 @@ describe("People › Convites, worst case", () => {
       confirmed: true,
       link: {
         id: "link-3",
-        createdBy: "Ana Beatriz Nascimento",
+        createdBy: "Ana Beatriz Ribeiro",
         roleIds: ["role-long", "role-fin"],
         channelIds: ["ch-0", "ch-1", "ch-2"],
         agentIds: ["agent-long", ADA_ID],
@@ -144,7 +144,7 @@ describe("People › Convites, worst case", () => {
       url: "http://localhost:3000/invite/link-3",
       expiresAt: new Date(Date.now() + 20 * 3_600_000).toISOString(),
       createdAt: new Date().toISOString(),
-      createdBy: "Ana Beatriz Nascimento",
+      createdBy: "Ana Beatriz Ribeiro",
       createdByUserId: "u-ana",
       waiting: 1,
       plain: false,
@@ -165,7 +165,7 @@ describe("People › Convites, worst case", () => {
       status: "pending",
       expiresAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
       createdAt: new Date().toISOString(),
-      invitedBy: "Ana Beatriz Nascimento",
+      invitedBy: "Ana Beatriz Ribeiro",
       url: "http://localhost:3000/invite/tok-inv-long",
     };
     state.invitations.push(invitation);

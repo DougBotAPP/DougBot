@@ -314,7 +314,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // for the Q&A in a browser). Never in a build.
     ["expo-router", { redirects: LEGACY_REDIRECTS, ...(prancha ? { root: "./prancha" } : {}) }],
     ["expo-screen-orientation", { initialOrientation: "PORTRAIT_UP" }],
-    "expo-secure-store",
+    // Keychain only: no Face ID prompt anywhere in the app, so no Face ID text (the plugin's default declares one).
+    ["expo-secure-store", { faceIDPermission: false }],
     // Every ready language, so Android 13+ and iOS offer it as the app's own language.
     [
       "expo-localization",
@@ -350,6 +351,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     // Android release builds signed with the upload key from the environment (the Android build workflow).
     "./plugins/with-android-release-signing",
+    // No Expo Dev Launcher leftovers (Bonjour, its local network text) outside the development variant.
+    ["./plugins/with-local-network", { variant }],
     // The app icons a person may pick (ADR 0179): iOS's alternate icons and Android's launcher aliases.
     "./plugins/with-app-icons",
     [
@@ -357,6 +360,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         photosPermission: "To send pictures in your conversations and choose your agents' photos.",
         cameraPermission: CAMERA_USE,
+        // The picker's own default ("Allow $(PRODUCT_NAME) to access your microphone") would win over the audio plugin's.
+        microphonePermission: MICROPHONE_USE,
       },
     ],
     [

@@ -4,7 +4,7 @@
  */
 export const placesEn = {
   places: {
-    /** A post ready to schedule, after its client's name ("Fontes · approved"). */
+    /** A post ready to schedule, after its client's name ("Café Aurora · approved"). */
     approvedShort: "approved",
     chipAll: "All · {{count}}",
     chip: {
@@ -52,7 +52,7 @@ export const placesEn = {
 
 export const placesPtBR = {
   places: {
-    /** A post ready to schedule, after its client's name ("Fontes · aprovado"). */
+    /** A post ready to schedule, after its client's name ("Café Aurora · aprovado"). */
     approvedShort: "aprovado",
     chipAll: "Tudo · {{count}}",
     chip: {

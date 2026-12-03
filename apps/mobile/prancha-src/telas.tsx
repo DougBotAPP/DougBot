@@ -370,7 +370,7 @@ function GroupRow({
 
 // The app's glance (`HomeGlance`): the editor and the clients' changes. Threads have no card there (ADR doug-0018).
 const WIDGETS = [
-  { key: "e", icon: "play", title: "Ronny", big: "Ajustando", line: "Built_to_Endure_Ep12_Corte1", hot: false },
+  { key: "e", icon: "play", title: "Diego", big: "Ajustando", line: "Ipe_Serie_Ep12_Corte1", hot: false },
   { key: "c", icon: "flag", title: "Alterações", big: "4", line: "Vento Sul Imóveis, Café Aurora", hot: true },
 ] as const;
 
@@ -483,7 +483,7 @@ function Ligacao({ ringing = false }: { ringing?: boolean }) {
           ? null
           : {
               who: "agent",
-              text: "Agora a proposta da Connor & Michelle: conferi preço e prazo, está tudo certo. Posso mandar?",
+              text: "Agora a proposta da Vento Sul: conferi preço e prazo, está tudo certo. Posso mandar?",
             }
       }
       micOn

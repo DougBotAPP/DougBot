@@ -127,8 +127,8 @@ describe("Alterações: the clients' change requests from the portal's overview"
 describe("decision rows show the thing's own picture", () => {
   test("a portal post's small copy, named by its version; a file's thumbnail; none without a file", async () => {
     const { noticeThumbPath, portalThumbPath } = await import("../../src/features/activity/decisions");
-    expect(portalThumbPath("o 1", { client: "fontes", id: "ab/c", version: 3 })).toBe(
-      "/api/app/organizations/o%201/portal/clients/fontes/items/ab%2Fc/thumbnail?v=3",
+    expect(portalThumbPath("o 1", { client: "aurora", id: "ab/c", version: 3 })).toBe(
+      "/api/app/organizations/o%201/portal/clients/aurora/items/ab%2Fc/thumbnail?v=3",
     );
     expect(portalThumbPath("o", { client: "c", id: "i" })).toBe(
       "/api/app/organizations/o/portal/clients/c/items/i/thumbnail",

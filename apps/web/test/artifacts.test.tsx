@@ -825,19 +825,19 @@ describe("Drive", () => {
 
   test("folders: make one, move a file into it, open it by its tile and go back by the path; search looks in all", async () => {
     const { state } = await goDrive();
-    const files = () => names().filter((n) => !n?.startsWith("Alliance"));
+    const files = () => names().filter((n) => !n?.startsWith("Aurora"));
     await click(screen().getByRole("button", { name: "Nova pasta" }));
     const made = screen().getByRole("dialog", { name: "Nova pasta" });
-    await type(within(made).getByRole("textbox", { name: "Nome" }), "Alliance");
+    await type(within(made).getByRole("textbox", { name: "Nome" }), "Aurora");
     await click(within(made).getByRole("button", { name: "Criar" }));
     await settle(5);
-    const tile = () => screen().getByRole("button", { name: /^Alliance/ });
+    const tile = () => screen().getByRole("button", { name: /^Aurora/ });
     expect(tile().textContent).toContain("0 arquivos");
 
     await click(screen().getByRole("checkbox", { name: "Selecionar Organograma do time" }));
     await click(within(screen().getByRole("toolbar", { name: "Seleção" })).getByRole("button", { name: "Mover" }));
     const move = screen().getByRole("dialog", { name: "Mover 1 arquivo" });
-    await click(within(move).getByRole("radio", { name: /Alliance/ }));
+    await click(within(move).getByRole("radio", { name: /Aurora/ }));
     await click(within(move).getByRole("button", { name: "Mover para cá" }));
     await settle(6);
     expect(state.calls.filter((c) => c.method === "artifacts.file")).toHaveLength(1);
@@ -848,7 +848,7 @@ describe("Drive", () => {
     await settle(6);
     expect(files()).toEqual(["Organograma do time"]);
     const path = screen().getByRole("navigation", { name: "Caminho da pasta" });
-    expect(within(path).getByRole("button", { name: "Alliance" }).getAttribute("aria-current")).toBe("page");
+    expect(within(path).getByRole("button", { name: "Aurora" }).getAttribute("aria-current")).toBe("page");
     await click(within(path).getByRole("button", { name: "Drive" }));
     await settle(6);
     expect(files()).toHaveLength(4);
@@ -857,8 +857,8 @@ describe("Drive", () => {
     await type(screen().getByRole("searchbox", { name: "Buscar arquivos" }), "organograma");
     await settle(6);
     expect(files()).toEqual(["Organograma do time"]);
-    expect(document.querySelector(".drive-card__where")?.textContent).toBe("Alliance");
-    expect(screen().queryByRole("button", { name: /^Alliance/ })).toBeNull();
+    expect(document.querySelector(".drive-card__where")?.textContent).toBe("Aurora");
+    expect(screen().queryByRole("button", { name: /^Aurora/ })).toBeNull();
   });
 });
 
