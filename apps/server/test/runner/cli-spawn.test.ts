@@ -328,3 +328,22 @@ test("cmd.exe's \"not recognized\" counts as missing in the person's own languag
   expect(commandMissing(pt, "linux")).toBe(false);
   expect(commandMissing({ status: 0, stdout: "", stderr: pt.stderr }, "win32")).toBe(false);
 });
+
+test("a CLI that is on no folder of the Windows PATH is missing before cmd.exe is asked, in any language", () => {
+  const none = () => false;
+  const run = cliSpawn(["codex"], ["--version"], "C:\\Users\\Jos\u00e9\\bin;C:\\tools", "win32", { exists: none });
+  expect(run.absent).toBe(true);
+  // One that is there starts, and is not marked.
+  const there = cliSpawn(["codex"], ["--version"], "C:\\tools", "win32", {
+    exists: (f) => f === "C:\\tools\\codex.exe",
+  });
+  expect(there.absent).toBeUndefined();
+  expect(there.file).toBe("C:\\tools\\codex.exe");
+  // And whatever cmd.exe says (Japanese, Russian, or garbled by the code page), its exit code 9009 is "not found".
+  for (const stderr of [
+    "'codex' \u306f\u3001\u5185\u90e8\u30b3\u30de\u30f3\u30c9\u3001\u307e\u305f\u306f\u5916\u90e8",
+    "\uFFFD\uFFFD\uFFFD \uFFFD\uFFFD\uFFFD",
+  ])
+    expect(commandMissing({ status: 9009, stdout: "", stderr }, "win32")).toBe(true);
+  expect(commandMissing({ status: 1, stdout: "", stderr: "\uFFFD\uFFFD\uFFFD" }, "win32")).toBe(false);
+});

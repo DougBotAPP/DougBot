@@ -92,7 +92,7 @@ export const isExecutable = (file: string) => {
 export function resolveCommand(
   command: string,
   pathList = process.env.PATH ?? "",
-  sharedBin = process.env[SHARED_BIN_ENV] ?? process.env.AGENTES_SHARED_BIN,
+  sharedBin = process.env[SHARED_BIN_ENV],
 ): string {
   if (process.platform === "win32" || command.includes("/")) return command;
   const picked = command === "codex" ? pickedCodex() : undefined;
@@ -278,6 +278,11 @@ export interface CliRun {
   args: string[];
   windowsVerbatimArguments?: true;
   env?: Record<string, string>;
+  /**
+   * Windows: the bare name is on no folder of the PATH, so there is nothing to start. Said by looking at the PATH, never
+   * by what cmd.exe prints, which is in the person's own language.
+   */
+  absent?: true;
 }
 
 /**
@@ -319,7 +324,8 @@ export function cliSpawn(
       found &&
       npmNodeLauncher(found, pathList ?? envValue(process.env, "PATH", platform) ?? "", lookup.read, lookup.exists);
     if (viaNode) return { file: viaNode.node, args: [viaNode.script, ...args], env: { ...NO_CWD_LOOKUP } };
-    return windowsShellLine(found ?? file, args);
+    if (!found) return { ...windowsShellLine(file, args), absent: true };
+    return windowsShellLine(found, args);
   }
   return { file: resolveCommand(file, pathList), args: [...pre, ...args] };
 }
@@ -340,6 +346,15 @@ export function probeEnv(command: string, launcher: NodeJS.ProcessEnv | undefine
 const defaultRun: Run = (command, args) =>
   new Promise((resolve) => {
     const run = cliSpawn([command], args);
+    if (run.absent) {
+      // Not on the PATH: missing, whatever language cmd.exe would have said so in.
+      resolve({
+        status: null,
+        stdout: "",
+        error: Object.assign(new Error(`${command} is not on the PATH`), { code: "ENOENT" }),
+      });
+      return;
+    }
     execFile(
       run.file,
       run.args,
@@ -649,7 +664,7 @@ export function newerVersion(a: string, b: string): boolean {
 export function codexCandidates(
   pathList = process.env.PATH ?? "",
   platform: NodeJS.Platform = process.platform,
-  sharedBin = process.env[SHARED_BIN_ENV] ?? process.env.AGENTES_SHARED_BIN,
+  sharedBin = process.env[SHARED_BIN_ENV],
 ): string[] {
   if (platform === "win32") return [];
   const dirs = [...pathList.split(delimiter), ...usualDirs()].filter((d) => isAbsolute(d) && d !== sharedBin);
