@@ -6006,6 +6006,7 @@
       "title": "Atajos",
       "move": "Moverse entre notificaciones",
       "done": "Marcar como hecha",
+      "unread": "Marcar como leída o no leída",
       "reply": "Responder",
       "open": "Abrir"
     },
@@ -6200,6 +6201,10 @@
     "replyTip": "Responder · R",
     "done": "Hecho",
     "doneTip": "Hecho · E",
+    "markRead": "Marcar como leída",
+    "markReadTip": "Marcar como leída · U",
+    "markUnread": "Marcar como no leída",
+    "markUnreadTip": "Marcar como no leída · U",
     "restore": "Devolver",
     "restoreTip": "Devolver · E",
     "snooze": "Recordármelo más tarde",

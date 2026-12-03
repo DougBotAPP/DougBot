@@ -1,20 +1,26 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
+  bareJid,
   createFfmpegWhatsAppMedia,
+  createMetaCloudGateway,
   isVoiceOutId,
   type KeyWrapper,
   type PubSub,
+  serializeMetaCloudToken,
   type VoiceOut,
   type WhatsAppGateway,
   type WhatsAppMediaTools,
 } from "@dougbot/adapters";
-import { and, asc, type Database, eq, inArray, schema } from "@dougbot/db";
+import { and, asc, type Database, eq, inArray, schema, sql } from "@dougbot/db";
 import { openSecret, sealSecret } from "../crypto";
 import { NotFoundError, ValidationError } from "../errors";
 import { publishUserEvent } from "../events";
 import { can, requireActiveMembership, requirePermission } from "../organizations";
 import { rightHandId } from "../right-hand";
+import { normalizeAutoReplyConfig } from "./auto-reply";
 import { createWhatsAppFileCache, type WhatsAppFileCache } from "./file-cache";
+import { buildPixPayload } from "./pix";
+import { enqueueWhatsAppSend } from "./send-queue";
 
 /**
  * WhatsApp numbers of a workspace. Who may do what:
@@ -27,6 +33,8 @@ import { createWhatsAppFileCache, type WhatsAppFileCache } from "./file-cache";
 export interface WhatsAppDeps {
   db: Database;
   gateway: WhatsAppGateway | null;
+  /** Meta's Cloud API, for numbers of `provider` `meta`. Absent: Meta's own address; tests pass a fake. */
+  metaGateway?: WhatsAppGateway | null;
   /** The current wrapper first, then the ones that only unwrap. */
   keyWrappers: KeyWrapper[];
   pubsub?: PubSub;
@@ -113,6 +121,17 @@ export interface WhatsAppAccountView {
   ownAi: boolean;
   /** The team talks with the Doug on this number (`teamDougHere`, docs/adr/doug-0043-doug-on-whatsapp.md). */
   teamDoug: boolean;
+  /** What carries the number: the gateway, or Meta's own Cloud API. */
+  provider: WhatsAppAccountRow["provider"];
+  /** What the number answers by rule; null: nothing. */
+  autoReply: schema.WhatsAppAutoReplyConfig | null;
+  /** Where its Pix charges are paid to; null: it makes none. */
+  pixConfig: schema.WhatsAppPixConfig | null;
+  /** The board its conversations become cards on. */
+  kanbanBoardId: string | null;
+  /** Messages nobody opened and conversations waiting for a person; 0 for someone not on its list. */
+  unreadCount: number;
+  needsPersonCount: number;
   /** Whether the asker may read and answer its conversations. */
   mine: boolean;
   /** Whether the asker may change or remove it. */
@@ -137,6 +156,56 @@ export function whatsappGateway(deps: Pick<WhatsAppDeps, "gateway">): WhatsAppGa
   return deps.gateway;
 }
 
+let ownMeta: WhatsAppGateway | undefined;
+
+/** Meta's gateway: these deps' own, else this server's. */
+function metaGateway(deps: Pick<WhatsAppDeps, "metaGateway">): WhatsAppGateway {
+  if (deps.metaGateway) return deps.metaGateway;
+  ownMeta ??= createMetaCloudGateway();
+  return ownMeta;
+}
+
+type GatewayDeps = Pick<WhatsAppDeps, "gateway" | "metaGateway">;
+
+/**
+ * What carries this number, or null without one (a number of the gateway's on a server that has none). A Meta number
+ * needs no gateway here. What Meta sent is kept in the shape a received file has, so it opens again the same way.
+ */
+export function gatewayOrNull(
+  deps: Partial<GatewayDeps>,
+  account: Pick<WhatsAppAccountRow, "provider">,
+): WhatsAppGateway | null {
+  if (account.provider !== "meta") return deps.gateway ?? null;
+  const meta = metaGateway(deps);
+  return {
+    ...meta,
+    async sendFile(token, input) {
+      const sent = await meta.sendFile(token, input);
+      const id = (sent.message as { metaMediaId?: unknown } | null)?.metaMediaId;
+      if (typeof id !== "string") return sent;
+      const bareMime = input.mimeType.split(";")[0]?.trim() || "application/octet-stream";
+      const part: Record<string, unknown> = {
+        id,
+        mimetype: bareMime,
+        fileName: input.fileName,
+        ...(input.kind === "audio" && input.voice && bareMime === "audio/ogg" ? { ptt: true, PTT: true } : {}),
+        ...(input.kind === "video" && input.gif ? { gifPlayback: true } : {}),
+      };
+      return { ...sent, message: { [`${input.kind}Message`]: part } };
+    },
+  };
+}
+
+/** What carries this number, or the refusal every call makes without one. */
+export function gatewayForAccount(deps: GatewayDeps, account: Pick<WhatsAppAccountRow, "provider">): WhatsAppGateway {
+  return gatewayOrNull(deps, account) ?? whatsappGateway(deps);
+}
+
+/** One send in its conversation's turn (`send-queue.ts`), whoever sends: a person, a rule or the agent. */
+export function inSendTurn<T>(account: Pick<WhatsAppAccountRow, "id">, to: string, task: () => Promise<T>): Promise<T> {
+  return enqueueWhatsAppSend(`${account.id}:${bareJid(to)}`, task);
+}
+
 const tokenAad = (orgId: string, id: string) => `whatsapp:${orgId}:${id}`;
 export const hookHash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
@@ -149,7 +218,33 @@ export function accountToken(deps: Pick<WhatsAppDeps, "keyWrappers">, row: Whats
   );
 }
 
-function view(row: WhatsAppAccountRow, userId: string, manage: boolean, now = Date.now()): WhatsAppAccountView {
+type Waiting = { unread: number; needsPerson: number };
+
+/** What waits in each number's conversations. */
+async function waitingOf(db: Database, accountIds: string[]) {
+  const chats = schema.whatsappChats;
+  const rows = accountIds.length
+    ? await db
+        .select({
+          accountId: chats.accountId,
+          unread: sql<number>`coalesce(sum(${chats.unread}), 0)::int`,
+          needsPerson: sql<number>`(count(*) filter (where ${chats.needsPerson}))::int`,
+        })
+        .from(chats)
+        .where(inArray(chats.accountId, accountIds))
+        .groupBy(chats.accountId)
+    : [];
+  return new Map(rows.map((row): [string, Waiting] => [row.accountId, row]));
+}
+
+function view(
+  row: WhatsAppAccountRow,
+  userId: string,
+  manage: boolean,
+  waiting?: Waiting,
+  now = Date.now(),
+): WhatsAppAccountView {
+  const mine = row.people.includes(userId);
   const fresh = row.status === "qr" && row.qrAt && now - row.qrAt.getTime() < WHATSAPP_QR_FRESH_MS;
   return {
     id: row.id,
@@ -173,7 +268,13 @@ function view(row: WhatsAppAccountRow, userId: string, manage: boolean, now = Da
     },
     ownAi: row.agentId !== null && row.brain !== null,
     teamDoug: row.teamDoug,
-    mine: row.people.includes(userId),
+    provider: row.provider,
+    autoReply: row.autoReply ?? null,
+    pixConfig: row.pixConfig ?? null,
+    kanbanBoardId: row.kanbanBoardId ?? null,
+    unreadCount: mine ? (waiting?.unread ?? 0) : 0,
+    needsPersonCount: mine ? (waiting?.needsPerson ?? 0) : 0,
+    mine,
     manage,
     createdAt: row.createdAt.toISOString(),
   };
@@ -200,10 +301,15 @@ export async function listWhatsAppAccounts(deps: WhatsAppDeps, userId: string, o
     .from(schema.whatsappAccounts)
     .where(eq(schema.whatsappAccounts.orgId, orgId))
     .orderBy(asc(schema.whatsappAccounts.createdAt));
+  const shown = rows.filter((row) => manage || row.people.includes(userId));
+  const waiting = await waitingOf(
+    deps.db,
+    shown.map((row) => row.id),
+  );
   return {
-    on: deps.gateway !== null,
+    on: deps.gateway !== null || rows.some((row) => row.provider === "meta"),
     manage,
-    accounts: rows.filter((row) => manage || row.people.includes(userId)).map((row) => view(row, userId, manage)),
+    accounts: shown.map((row) => view(row, userId, manage, waiting.get(row.id))),
   };
 }
 
@@ -234,6 +340,8 @@ function cleanLabel(label: string) {
 
 /** Asks the gateway to start (or restart) the number's session; its QR code arrives as an event. */
 async function startSession(deps: WhatsAppDeps, row: WhatsAppAccountRow, hookSecret: string) {
+  // Meta's numbers have no session to start: they answer to their token alone.
+  if (row.provider === "meta") return;
   const gateway = whatsappGateway(deps);
   await gateway.connect(await accountToken(deps, row), {
     webhookUrl: `${deps.hookBase}/api/webhooks/whatsapp/${hookSecret}`,
@@ -284,6 +392,55 @@ export async function createWhatsAppAccount(
   return view(row, userId, true);
 }
 
+const META_FIELD_MAX = 2000;
+
+/**
+ * A number of Meta's own Cloud API: no QR code, only what Meta's console gives. `webhookPath` and `verifyToken` are
+ * what to paste there, and are told only here: the secret in the path is kept as its hash, the token sealed.
+ */
+export async function createMetaWhatsAppAccount(
+  deps: Pick<WhatsAppDeps, "db" | "keyWrappers" | "pubsub">,
+  userId: string,
+  orgId: string,
+  input: { label: string; phoneNumberId: string; accessToken: string; verifyToken?: string; appSecret?: string },
+) {
+  await requirePermission(deps.db, userId, orgId, "manage_connectors");
+  const label = cleanLabel(input.label);
+  const phoneNumberId = input.phoneNumberId.trim();
+  const accessToken = input.accessToken.trim();
+  const appSecret = input.appSecret?.trim() || undefined;
+  const verifyToken = input.verifyToken?.trim() || randomBytes(24).toString("hex");
+  if (!/^\d{5,32}$/.test(phoneNumberId)) throw new ValidationError("Type the Phone Number ID from Meta's console");
+  if (!accessToken) throw new ValidationError("Paste the access token from Meta's console");
+  if ([accessToken, appSecret ?? "", verifyToken].some((value) => value.length > META_FIELD_MAX)) {
+    throw new ValidationError("That is too long");
+  }
+  const id = Bun.randomUUIDv7();
+  const hookSecret = randomBytes(32).toString("hex");
+  const token = serializeMetaCloudToken({ phoneNumberId, accessToken, appSecret, verifyToken });
+  const sealed = await sealSecret(deps.keyWrappers[0] as KeyWrapper, token, tokenAad(orgId, id));
+  const [row] = await deps.db
+    .insert(schema.whatsappAccounts)
+    .values({
+      id,
+      orgId,
+      label,
+      provider: "meta",
+      status: "connected",
+      instanceId: phoneNumberId,
+      tokenCiphertext: sealed.ciphertext,
+      wrappedDataKey: sealed.wrappedDataKey,
+      kekId: sealed.kekId,
+      hookHash: hookHash(hookSecret),
+      people: [userId],
+      createdBy: userId,
+    })
+    .returning();
+  if (!row) throw new Error("whatsapp account not inserted");
+  await publishWhatsAppChanged(deps, row);
+  return { account: view(row, userId, true), webhookPath: `/api/webhooks/whatsapp-meta/${hookSecret}`, verifyToken };
+}
+
 /**
  * A new QR code for a number that is out (`logged_out`, `disconnected`, or one whose code was never read). Its
  * events' address changes with it: the old secret stops being one.
@@ -291,6 +448,19 @@ export async function createWhatsAppAccount(
 export async function reconnectWhatsAppAccount(deps: WhatsAppDeps, userId: string, orgId: string, accountId: string) {
   await requirePermission(deps.db, userId, orgId, "manage_connectors");
   const current = await accountRow(deps.db, orgId, accountId);
+  if (current.provider === "meta") {
+    // Nothing to read again, and its webhook's address stays the one pasted at Meta: only whether its token still works.
+    const live = await gatewayForAccount(deps, current).status(await accountToken(deps, current));
+    if (!live.loggedIn) throw new ValidationError("Meta doesn't accept this number's access token any more");
+    const [row] = await deps.db
+      .update(schema.whatsappAccounts)
+      .set({ status: "connected", lastError: null })
+      .where(eq(schema.whatsappAccounts.id, accountId))
+      .returning();
+    if (!row) throw new NotFoundError("WhatsApp number not found");
+    await publishWhatsAppChanged(deps, row, { also: [userId] });
+    return view(row, userId, true, (await waitingOf(deps.db, [row.id])).get(row.id));
+  }
   if (current.status === "connected") throw new ValidationError("This number is connected");
   const hookSecret = randomBytes(32).toString("hex");
   const [row] = await deps.db
@@ -318,6 +488,9 @@ export async function updateWhatsAppAccount(
     agentOn?: boolean;
     agentStyle?: Partial<WhatsAppAgentStyle>;
     teamDoug?: boolean;
+    autoReply?: Partial<schema.WhatsAppAutoReplyConfig> | null;
+    pixConfig?: schema.WhatsAppPixConfig | null;
+    kanbanBoardId?: string | null;
   },
 ) {
   await requirePermission(deps.db, userId, orgId, "manage_connectors");
@@ -362,6 +535,27 @@ export async function updateWhatsAppAccount(
     }
     set.teamDoug = input.teamDoug;
   }
+  if (input.autoReply !== undefined) {
+    set.autoReply = input.autoReply === null ? null : normalizeAutoReplyConfig(input.autoReply);
+  }
+  if (input.pixConfig !== undefined) {
+    if (input.pixConfig === null) set.pixConfig = null;
+    else {
+      // Kept as a charge writes it, and refused now rather than on the first charge.
+      const { key, merchantName, city } = buildPixPayload(input.pixConfig);
+      set.pixConfig = { key, merchantName, city };
+    }
+  }
+  if (input.kanbanBoardId !== undefined) {
+    if (input.kanbanBoardId !== null) {
+      const [board] = await deps.db
+        .select({ id: schema.kanbanBoards.id })
+        .from(schema.kanbanBoards)
+        .where(and(eq(schema.kanbanBoards.orgId, orgId), eq(schema.kanbanBoards.id, input.kanbanBoardId)));
+      if (!board) throw new ValidationError("That board isn't in this workspace");
+    }
+    set.kanbanBoardId = input.kanbanBoardId;
+  }
   if (input.instructions !== undefined) {
     const instructions = input.instructions.replace(/\r\n?/g, "\n").trim();
     if (instructions.length > WHATSAPP_INSTRUCTIONS_MAX) {
@@ -397,7 +591,8 @@ export async function updateWhatsAppAccount(
       set.agentPace = style.pace;
     }
   }
-  if (Object.keys(set).length === 0) return view(current, userId, true);
+  const waiting = (await waitingOf(deps.db, [accountId])).get(accountId);
+  if (Object.keys(set).length === 0) return view(current, userId, true, waiting);
   const [row] = await deps.db
     .update(schema.whatsappAccounts)
     .set(set)
@@ -406,7 +601,7 @@ export async function updateWhatsAppAccount(
   if (!row) throw new NotFoundError("WhatsApp number not found");
   // Whoever left the list hears it too: their app drops the number.
   await publishWhatsAppChanged(deps, row, { also: [...current.people, userId] });
-  return view(row, userId, true);
+  return view(row, userId, true, waiting);
 }
 
 /**
@@ -417,7 +612,9 @@ export async function removeWhatsAppAccount(deps: WhatsAppDeps, userId: string, 
   await requirePermission(deps.db, userId, orgId, "manage_connectors");
   const row = await accountRow(deps.db, orgId, accountId);
   let leftover: string | null = null;
-  if (deps.gateway) {
+  if (row.provider === "meta") {
+    // Meta keeps no session for it: what it has there is changed in Meta's own console.
+  } else if (deps.gateway) {
     const gateway = deps.gateway;
     try {
       if (row.status === "connected") await gateway.logout(await accountToken(deps, row)).catch(() => {});

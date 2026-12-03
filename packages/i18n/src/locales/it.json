@@ -6012,6 +6012,7 @@
       "title": "Scorciatoie",
       "move": "Spostati tra le notifiche",
       "done": "Segna come fatto",
+      "unread": "Segna come letta o non letta",
       "reply": "Rispondi",
       "open": "Apri"
     },
@@ -6207,6 +6208,10 @@
     "replyTip": "Rispondi · R",
     "done": "Fatto",
     "doneTip": "Fatto · E",
+    "markRead": "Segna come letta",
+    "markReadTip": "Segna come letta · U",
+    "markUnread": "Segna come non letta",
+    "markUnreadTip": "Segna come non letta · U",
     "restore": "Ripristina",
     "restoreTip": "Ripristina · E",
     "snooze": "Ricordamelo dopo",

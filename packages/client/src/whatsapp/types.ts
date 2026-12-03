@@ -3,6 +3,84 @@ import type { AgentBrain, AgentBrainLine, BrainKind } from "../api/types";
 
 export type WhatsAppStatus = "pending" | "qr" | "connected" | "disconnected" | "logged_out";
 
+/** What carries a WhatsApp number: the server's gateway (`evolution`) or Meta's Cloud API (`meta`). */
+export type WhatsAppProvider = "evolution" | "meta";
+
+/** Server-side filters for a number's conversation list (`GET …/accounts/{id}/chats`). */
+export type WhatsAppChatFilter = "all" | "needs_person" | "unread" | "awaiting_reply" | "groups" | "clients";
+
+/** Media gallery tabs for a conversation (`GET …/chats/{chatId}/media`). */
+export type WhatsAppMediaTab = "media" | "docs" | "links";
+
+/** What a number answers by rule, with no AI behind it. */
+export interface WhatsAppAutoReplyConfig {
+  enabled: boolean;
+  /** A message no rule answers goes on to the number's agent. */
+  aiFallback: boolean;
+  /** An IANA zone: the one the hours below are read in. */
+  timezone: string;
+  /** Minutes one conversation waits between two away messages. */
+  cooldownMin: number;
+  /** What the agent writes goes out without stock AI phrases. */
+  humanize: boolean;
+  /** Every voice message received is put into words, whoever answers. */
+  alwaysTranscribe: boolean;
+  welcome: { enabled: boolean; text: string };
+  /** The hours the number is open (`HH:MM`, an end before the start runs past midnight), days 0 (Sunday) to 6. */
+  away: { enabled: boolean; start: string; end: string; days: number[]; text: string };
+  /** `words`: what starts the reply, separated by commas. */
+  keywords: { id: string; words: string; reply: string; enabled: boolean }[];
+}
+
+/** Where a number's Pix charges are paid to. */
+export interface WhatsAppPixConfig {
+  key: string;
+  merchantName: string;
+  city: string;
+}
+
+/** One line of a conversation's checklist. */
+export interface WhatsAppChatChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+/** What is known of a conversation's contact as a deal (outside text, shown as text). */
+export interface WhatsAppChatDossier {
+  summary?: string;
+  pain?: string;
+  urgency?: "low" | "normal" | "high";
+  nextStep?: string;
+  dealValue?: number | null;
+  origin?: string | null;
+  updatedAt?: string;
+}
+
+/** The Pix charge carried by a message. */
+export interface WhatsAppMessagePix {
+  brCode: string;
+  /** In reais; 0: whoever pays types it. */
+  amount: number;
+  description: string;
+  txid: string;
+  key: string;
+}
+
+/** A text people of the workspace send often, found by its shortcut. */
+export interface WhatsAppQuickReply {
+  id: string;
+  /** Null: every number of the workspace. */
+  accountId: string | null;
+  /** With no slash. */
+  shortcut: string;
+  title: string;
+  /** `{nome}` and `{cliente}` are filled in as it is sent. */
+  body: string;
+  createdBy: string | null;
+  createdAt: string;
+}
+
 export interface WhatsAppAccount {
   id: string;
   label: string;
@@ -30,6 +108,18 @@ export interface WhatsAppAccount {
    * servers: the choice isn't offered there.
    */
   teamDoug?: boolean;
+  /** What carries the number: the gateway (`evolution`) or Meta's Cloud API (`meta`). Absent on older servers. */
+  provider?: WhatsAppProvider;
+  /** Rule-based replies for this number; null when off. Absent on older servers. */
+  autoReply?: WhatsAppAutoReplyConfig | null;
+  /** Where this number's Pix charges are paid to; null when unset. Absent on older servers. */
+  pixConfig?: WhatsAppPixConfig | null;
+  /** The board its conversations become cards on; null when unset. Absent on older servers. */
+  kanbanBoardId?: string | null;
+  /** Unread messages across this number's conversations; 0 when the viewer isn't on its list. */
+  unreadCount?: number;
+  /** Conversations waiting for a person on this number. */
+  needsPersonCount?: number;
   /** The person is on its list. */
   mine: boolean;
   /** The person may change or remove it. */
@@ -91,11 +181,30 @@ export interface WhatsAppChat {
   client?: string | null;
   /** Linked internal CRM contact id (doug-0088), if any. Absent on older servers. */
   crmContactId?: string | null;
+  /** Internal labels kept by the number's people; the contact never sees them. Absent on older servers. */
+  tags?: string[];
+  /** Internal notes kept by the number's people. Absent on older servers. */
+  notes?: string;
+  /** Internal checklist kept on the conversation. Absent on older servers. */
+  checklist?: WhatsAppChatChecklistItem[];
+  /** Structured dossier of the contact as a deal. Absent on older servers. */
+  dossier?: WhatsAppChatDossier | null;
+  /** Linked card on the number's Kanban board; null when none. Absent on older servers. */
+  kanbanCardId?: string | null;
+  /** Nothing answers on its own here until then; null when not paused. Absent on older servers. */
+  pausedUntil?: string | null;
+  /** The latest message is the contact's. Absent on older servers. */
+  awaitingReply?: boolean;
+  /**
+   * The agent left it to a person and nobody wrote or gave it back since, whether or not the agent is still on (`agent`
+   * says where it stands now). Absent on older servers.
+   */
+  needsPerson?: boolean;
 }
 
 export type WhatsAppChatAgent = "on" | "quiet" | "off" | "person";
 
-export type WhatsAppMessageStatus = "received" | "sent" | "delivered" | "read";
+export type WhatsAppMessageStatus = "received" | "sent" | "delivered" | "read" | "failed";
 
 export interface WhatsAppMessage {
   id: string;
@@ -113,6 +222,12 @@ export interface WhatsAppMessage {
   /** Its file can be loaded (`whatsappFileUrl`). */
   file: boolean;
   status: WhatsAppMessageStatus;
+  /** While `failed`: why the provider refused or did not deliver it. */
+  errorText?: string | null;
+  /** The auto-reply rule that produced this message, when sent by rule. */
+  autoRule?: "keyword" | "away" | "welcome" | null;
+  /** The Pix charge carried by this message, if any. */
+  pix?: WhatsAppMessagePix | null;
   /** Who wrote it in the app; null: from the phone. */
   sentByUserId: string | null;
   /** The agent that wrote it. */
@@ -225,6 +340,9 @@ export interface WhatsAppAccountPatch {
   instructions?: string;
   agentOn?: boolean;
   agentStyle?: Partial<WhatsAppAgentStyle>;
+  autoReply?: Partial<WhatsAppAutoReplyConfig> | null;
+  pixConfig?: WhatsAppPixConfig | null;
+  kanbanBoardId?: string | null;
   teamDoug?: boolean;
 }
 
@@ -234,6 +352,44 @@ export interface WhatsAppSendInput {
   phone?: string;
   text: string;
   replyToId?: string | null;
+  /** With `chatId`: keep a text that doesn't leave in the conversation as `failed` instead of returning 502. */
+  keepFailed?: boolean;
+}
+
+/** A conversation's side panel: internal details, its portal client's work, its Kanban card and media counts. */
+export interface WhatsAppChatDetails {
+  chat: WhatsAppChat;
+  portalWork: { id: string; title: string; status: string; type: string | null }[];
+  kanbanCard: {
+    id: string;
+    boardId: string;
+    listId: string;
+    listName: string;
+    title: string;
+    due: string | null;
+    done: boolean;
+  } | null;
+  kanbanBoard: {
+    id: string;
+    name: string;
+    lists: { id: string; name: string }[];
+  } | null;
+  mediaCounts: {
+    media: number;
+    docs: number;
+    links: number;
+  };
+}
+
+/** What the number would answer to a simulated message (`POST …/accounts/{accountId}/simulate`). */
+export interface WhatsAppSimulationResult {
+  source: "rule" | "ai" | "none";
+  ruleKind?: "keyword" | "away" | "welcome";
+  action?: "reply" | "handoff" | "wait";
+  messages: string[];
+  note?: string;
+  voice?: boolean;
+  gif?: string;
 }
 
 /**

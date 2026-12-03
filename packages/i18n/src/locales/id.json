@@ -5669,6 +5669,7 @@
       "title": "Pintasan",
       "move": "Berpindah antar-notifikasi",
       "done": "Tandai selesai",
+      "unread": "Tandai sudah atau belum dibaca",
       "reply": "Balas",
       "open": "Buka"
     },
@@ -5836,6 +5837,10 @@
     "replyTip": "Balas · R",
     "done": "Selesai",
     "doneTip": "Selesai · E",
+    "markRead": "Tandai sudah dibaca",
+    "markReadTip": "Tandai sudah dibaca · U",
+    "markUnread": "Tandai belum dibaca",
+    "markUnreadTip": "Tandai belum dibaca · U",
     "restore": "Kembalikan",
     "restoreTip": "Kembalikan · E",
     "snooze": "Ingatkan nanti",

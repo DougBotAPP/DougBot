@@ -64,7 +64,7 @@ export function hitLink(
  * The workspace search (`GET …/search`, ADR 0123): words and filter chips, recent searches, the kind and sort, the
  * search as you type and its hits. The search page and the channel header's field each hold one.
  */
-export function useWorkspaceSearch(lazy = false) {
+export function useWorkspaceSearch(lazy = false, initial?: { q?: string; filter?: SearchFilter; sort?: SearchSort }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const channels = useChannels(org.id);
@@ -99,11 +99,13 @@ export function useWorkspaceSearch(lazy = false) {
     else storage.remove(recentKey);
   };
 
-  const [chips, setChips] = useState<SearchChip[]>([]);
-  const [input, setInput] = useState("");
-  const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<SearchFilter>("all");
-  const [sort, setSort] = useState<SearchSort | null>(null);
+  const [chips, setChips] = useState<SearchChip[]>(() =>
+    initial?.q ? parseSearch(initial.q, directory, words).chips : [],
+  );
+  const [input, setInput] = useState(() => (initial?.q ? parseSearch(initial.q, directory, words).text : ""));
+  const [q, setQ] = useState(() => (initial?.q ? parseSearch(initial.q, directory, words).text : ""));
+  const [filter, setFilter] = useState<SearchFilter>(() => initial?.filter ?? "all");
+  const [sort, setSort] = useState<SearchSort | null>(() => initial?.sort ?? null);
   // Search as you type, a beat after the last key; an operator still being typed isn't searched as words.
   useEffect(() => {
     const timer = setTimeout(() => setQ(parseSearch(input, directory, words).text), 250);
@@ -115,12 +117,9 @@ export function useWorkspaceSearch(lazy = false) {
   // so arriving in a channel runs no search.
   const [shown, setShown] = useState(false);
   const held = lazy && !shown && !q.trim();
-  const search = useSearch(
-    org.id,
-    q,
-    filtered ? ["message"] : KINDS[filter],
-    !held && (filtered || sort) ? searchFilterInput(chips, effectiveSort) : undefined,
-  );
+  const requestFilters = !held && (filtered || sort) ? searchFilterInput(chips, effectiveSort) : undefined;
+  const limit = requestFilters ? SEARCH_PAGE : 50;
+  const search = useSearch(org.id, q, filtered ? ["message"] : KINDS[filter], requestFilters);
   return {
     words,
     places,
@@ -135,7 +134,9 @@ export function useWorkspaceSearch(lazy = false) {
     filter,
     setFilter,
     sort: effectiveSort,
+    rawSort: sort,
     setSort,
+    limit,
     search,
     hits: search.data ?? [],
     active: hasSearch(chips, q),

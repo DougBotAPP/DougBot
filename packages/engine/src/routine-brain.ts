@@ -9,7 +9,6 @@ import {
   type AgentBrainView,
   AUTO_BRAINS,
   agentBrainSummaries,
-  BRAIN_KINDS,
   type BrainEffortSetting,
   brainOf,
   brainOptions,
@@ -19,7 +18,7 @@ import {
   isBrainKind,
   normalizeBrainModel,
 } from "./brain-settings";
-import { BRAIN_NAMES, type BrainKind, isComputerBrain } from "./brains/types";
+import { BRAIN_KINDS, BRAIN_NAMES, type BrainKind, isComputerBrain } from "./brains/types";
 import { modelInfoFor, usableCredentialRow } from "./credentials";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged } from "./events";

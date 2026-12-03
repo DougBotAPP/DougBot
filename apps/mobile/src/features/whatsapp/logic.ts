@@ -43,6 +43,7 @@ export function useWhatsAppSay() {
     "whatsapp.recording_long": w.errors.recordingLong,
     "whatsapp.ai_busy": w.errors.aiBusy,
     "whatsapp.no_agent": w.errors.noAgent,
+    "whatsapp.meta_unsupported": w.errors.metaUnsupported,
   };
   return (error: unknown) =>
     (error instanceof ApiError && error.code ? ours[error.code] : undefined) ?? errorText(t, error);

@@ -6,6 +6,7 @@ import {
   adoptWindowsPath,
   loginShellPath,
   mergePath,
+  registryExportValue,
   registryPathValue,
   usualDirs,
   usualWindowsDirs,
@@ -58,4 +59,37 @@ test("Windows: what the app started with stays first, then the registry's Path a
     "C:\\Users\\ana\\AppData\\Roaming\\npm",
     "C:\\Users\\ana\\.bun\\bin",
   ]);
+});
+
+/** A `.reg` file as `reg export` writes it: UTF-16 with a byte order mark, CRLF lines. */
+const regFile = (...lines: string[]) =>
+  Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(lines.join("\r\n") + "\r\n", "utf16le")]);
+/** A `REG_EXPAND_SZ` as regedit writes it: hex bytes of the UTF-16 text and its NUL, wrapped with a trailing backslash. */
+const hexExpand = (value: string) => {
+  const bytes = [...Buffer.from(`${value}\0`, "utf16le")].map((b) => b.toString(16).padStart(2, "0"));
+  const wrapped = bytes.join(",").replace(/(.{70,76}?,)/g, "$1\\\r\n  ");
+  return `"Path"=hex(2):${wrapped}`;
+};
+
+test("Windows: the registry's Path from reg export, whatever the console's code page: José, 日本語, Привет", () => {
+  const value =
+    "%USERPROFILE%\\.local\\bin;C:\\Users\\Jos\u00e9\\bin;D:\\\u65e5\u672c\u8a9e;E:\\\u041f\u0440\u0438\u0432\u0435\u0442;%NOPE%";
+  const file = regFile(
+    "Windows Registry Editor Version 5.00",
+    "",
+    "[HKEY_CURRENT_USER\\Environment]",
+    '"TEMP"=hex(2):25,00,00,00',
+    hexExpand(value),
+    "",
+  );
+  expect(registryExportValue(file, { USERPROFILE: "C:\\Users\\Jos\u00e9" })).toBe(
+    "C:\\Users\\Jos\u00e9\\.local\\bin;C:\\Users\\Jos\u00e9\\bin;D:\\\u65e5\u672c\u8a9e;E:\\\u041f\u0440\u0438\u0432\u0435\u0442;%NOPE%",
+  );
+  // A REG_SZ is a quoted string with its backslashes doubled.
+  expect(registryExportValue(regFile('"Path"="C:\\\\Programas\\\\Jos\u00e9;C:\\\\Tools"'))).toBe(
+    "C:\\Programas\\Jos\u00e9;C:\\Tools",
+  );
+  // No Path in the key, or an empty one.
+  expect(registryExportValue(regFile('"TEMP"="x"'))).toBeNull();
+  expect(registryExportValue(regFile('"Path"=hex(2):00,00'))).toBeNull();
 });

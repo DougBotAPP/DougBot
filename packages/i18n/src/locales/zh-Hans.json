@@ -5659,6 +5659,7 @@
       "title": "快捷键",
       "move": "在通知之间移动",
       "done": "标为已处理",
+      "unread": "标记为已读或未读",
       "reply": "回复",
       "open": "打开"
     },
@@ -5825,6 +5826,10 @@
     "replyTip": "回复 · R",
     "done": "已处理",
     "doneTip": "已处理 · E",
+    "markRead": "标记为已读",
+    "markReadTip": "标记为已读 · U",
+    "markUnread": "标记为未读",
+    "markUnreadTip": "标记为未读 · U",
     "restore": "移回",
     "restoreTip": "移回 · E",
     "snooze": "稍后提醒我",
