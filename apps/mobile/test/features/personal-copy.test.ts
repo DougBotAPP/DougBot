@@ -48,14 +48,17 @@ describe("a personal workspace's words on the phone (ADR 0159)", () => {
   });
 
   test("a request that leaves the workspace says the person's, on the card, the sheet and the chips", () => {
-    expect(src("chat/cards.tsx")).toContain('kindNote={high ? t(modeKey(org, "mobile.approval.leaves")) : undefined}');
     const parts = src("approvals/parts.tsx");
+    expect(parts).toContain('const key = found.warning === "leaves" && personal ? "leavesPersonal" : found.warning;');
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: checking source template literal
+    expect(parts).toContain("t(`approval.warning.${key}`)");
     // Only "external" has a sibling: the other traits keep their one key.
     expect(parts).toContain(
       'trait === "external" && personal ? "mobile.approval.trait.externalPersonal" : `mobile.approval.trait.',
     );
     expect(parts).toContain("label={t(traitKey(tr, personal))}");
-    expect(src("approvals/ApprovalSheet.tsx")).toContain("t(traitKey(tr, isPersonal(org)))");
+    expect(src("chat/cards.tsx")).toContain("<ApprovalWarningLine");
+    expect(src("approvals/ApprovalSheet.tsx")).toContain("<ApprovalWarningLine");
   });
 
   test("a channel is a group conversation: New, its sheet and the conversation switcher", () => {

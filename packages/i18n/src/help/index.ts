@@ -36,6 +36,7 @@ export const HELP_PAGES = {
   jev: "selfhost",
   "apps-de-ia": "both",
   computers: "both",
+  "ai-plans": "both",
 } as const;
 
 export type HelpSlug = keyof typeof HELP_PAGES;

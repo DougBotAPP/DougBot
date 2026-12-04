@@ -28,9 +28,15 @@ export function SkillCard({
         <span className="mp-chips">
           <Chip>{categoryName(w, skill.category)}</Chip>
           <SourceChip item={skill} />
+          {(skill.source === "listing" || skill.version > 1) && <Chip>{w.origin.versionChip(skill.version)}</Chip>}
           {(skill.installed || inBots > 0) && (
             <Chip icon="check" tone="done">
               {inBots > 0 ? w.inBots(inBots) : w.inLibrary}
+            </Chip>
+          )}
+          {skill.updateAvailable && (
+            <Chip icon="refresh" tone="waiting">
+              {w.origin.updateBadge}
             </Chip>
           )}
         </span>

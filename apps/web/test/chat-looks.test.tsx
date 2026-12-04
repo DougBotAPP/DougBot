@@ -253,7 +253,7 @@ describe("The room a bubble's last line keeps for its time", () => {
 });
 
 describe("a row with no bubble in a DM", () => {
-  test("keeps its name ahead of its time, as in a channel: a time alone beside a face reads as a broken line", async () => {
+  test("a request alone is its bubble: no line over it, its time at its title's end (a DM names nobody)", async () => {
     const state = seedState();
     const channelId = seedDm(state, { type: "agent", id: ADA_ID }, { body: "x" });
     state.messages = [
@@ -268,9 +268,14 @@ describe("a row with no bubble in a DM", () => {
     const card = row("c1");
     expect(card.dataset.look).toBe("bubbles");
     expect(card.dataset.names).toBeUndefined();
-    const head = card.querySelector(".ac-msg__head") as HTMLElement;
-    expect(head.querySelector(".ac-msg__author")?.textContent).toContain("Ada");
-    expect(head.querySelector(".ac-msg__time")?.textContent).toContain(":");
+    // The card is the bubble and says when (ADR 0273, addendum of 2026-12-03): no line over it, where a time alone
+    // beside a face would read as a broken line, and no top line of its own to hold only a time: it ends the title's
+    // line. The row's name stays for screen readers.
+    expect(card.querySelector(".ac-msg__head")).toBeNull();
+    const request = card.querySelector(".rq.rq--alone") as HTMLElement;
+    expect(request.querySelector(".rq__head")).toBeNull();
+    expect(request.querySelector(".rq__title-row .rq__asked")?.textContent).toMatch(/\d{2}:\d{2}/);
+    expect(card.querySelector(".ac-visually-hidden .ac-msg__author")?.textContent).toContain("Ada");
   });
 });
 
