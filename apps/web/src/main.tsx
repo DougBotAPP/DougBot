@@ -1,3 +1,4 @@
+import { notifyManager } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -7,7 +8,16 @@ import "./boot-styles";
 import "./styles.css";
 // The side panel's chat-first look, unlayered after the rest (docs/adr/doug-0078-browser-extension.md).
 import "./extension.css";
-import { authConfigQuery, createApiClient, createSnapshot, keys, type Me, meQuery, outbox } from "@dougbot/client";
+import {
+  authConfigQuery,
+  createApiClient,
+  createSnapshot,
+  keys,
+  type Me,
+  meQuery,
+  notifyOncePerFrame,
+  outbox,
+} from "@dougbot/client";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { errorText } from "@dougbot/client/lib/errors";
 import {
@@ -17,7 +27,9 @@ import {
   installTitleTips,
   SKELETON_DELAY_MS,
   setClientProductName,
+  sight,
   trackInput,
+  watchSight,
 } from "@dougbot/ui";
 import { AppProviders, type AppServices } from "./app/providers";
 import { createQueryClient } from "./app/query-client";
@@ -56,10 +68,12 @@ import { pageScrollReset } from "./lib/page-scroll";
 import { fetchUpdate, loadedCommit, updateCard } from "./lib/release-notes";
 import { showReturnNotices } from "./lib/return-notices";
 import { installScrollingMark } from "./lib/scrolling-mark";
+import { bindPollingToSight } from "./lib/sight-polling";
 import { snapshotStore } from "./lib/snapshot-store";
 import { installSounds } from "./lib/sounds";
 import { STORAGE_KEYS, sessionStore } from "./lib/storage";
 import { createToastStore } from "./lib/toast";
+import { noteSnapshotRestore, startVitals } from "./lib/vitals";
 import { withWebPushSignOut } from "./lib/web-push";
 import { resumeWorkspaceSwitch } from "./lib/workspace-switch";
 import { routeTree } from "./routeTree.gen";
@@ -102,6 +116,9 @@ if (platform) {
   if (renderer === "cpu") holdSkies();
 }
 // Focus rings only while the keys move the focus (`data-pointer` on <html>, read by the stylesheet).
+// Focus rings follow keyboard navigation; `watchSight` pauses idle loops when nobody is looking (ADR 0228).
+watchSight();
+bindPollingToSight();
 trackInput();
 // Every `title` and icon-only control says its words in the product's tooltip, not the browser's.
 installTitleTips();
@@ -123,6 +140,10 @@ const queryClient = createQueryClient({
   onMutationError: (message) => toasts.show(message, "error"),
   describeError: (error) => errorText(i18n.t, error, i18n.language),
 });
+if (!(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT) {
+  notifyManager.setScheduler(notifyOncePerFrame());
+}
+startVitals(api, queryClient);
 
 // The answers above are the cache's: the sign-in guards don't ask again, and the first render's `useClientLook` reads
 // the client's name without a second request.
@@ -228,7 +249,9 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("online", () => void checkAppVersion());
 document.addEventListener("copy", copyPillAddresses);
-setInterval(() => void checkAppVersion(), VERSION_CHECK_MS);
+setInterval(() => {
+  if (sight() === "present") void checkAppVersion();
+}, VERSION_CHECK_MS);
 
 // Back from a provider's sign-in that didn't connect (a connector, the GitHub App, a mailbox): why, once.
 showReturnNotices(i18n.t, toasts.show);
@@ -274,10 +297,12 @@ if (asAccount) {
 }
 const arrived =
   asAccount && inDesktopApp() ? api.account.switchDeviceAccount(asAccount).catch(() => {}) : Promise.resolve();
+const restoreStartedAt = performance.now();
 const restored = arrived
   .then(() => (accountMoved || asAccount ? snapshotStore.remove().then(() => false) : snapshot.restore()))
   .catch(() => false)
   .then((found) => {
+    noteSnapshotRestore({ hit: Boolean(found), parseMs: Math.round(performance.now() - restoreStartedAt) });
     // The saved `me` let the app open without asking: ask now (no session: sign-in, and the snapshot goes).
     if (!found) return;
     outbox.show(queryClient);

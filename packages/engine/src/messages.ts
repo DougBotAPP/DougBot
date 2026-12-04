@@ -6,6 +6,7 @@ import {
   desc,
   type Executor,
   eq,
+  gt,
   inArray,
   isNull,
   lt,
@@ -1916,7 +1917,7 @@ export async function listMessages(
   userId: string,
   orgId: string,
   channelId: string,
-  options: { threadId?: string; before?: Date; limit?: number; includeReplies?: boolean } = {},
+  options: { threadId?: string; before?: Date; after?: Date; limit?: number; includeReplies?: boolean } = {},
 ): Promise<MessageView[]> {
   await requireChannelAccess(db, userId, orgId, channelId);
   const limit = Math.min(options.limit ?? 50, 200);
@@ -1939,13 +1940,26 @@ export async function listMessages(
       .limit(limit);
     return withReceipts(db, orgId, [root, ...replies.reverse()]);
   }
-  const rows = await db
-    .select()
-    .from(messages)
-    .where(and(scope, isNull(messages.threadId), options.before ? lt(messages.createdAt, options.before) : undefined))
-    .orderBy(desc(messages.createdAt), desc(messages.id))
-    .limit(limit);
-  const views = await withReceipts(db, orgId, rows.reverse());
+  const top = and(scope, isNull(messages.threadId));
+  let rows: Message[];
+  if (options.after) {
+    rows = await db
+      .select()
+      .from(messages)
+      .where(and(top, gt(messages.createdAt, options.after)))
+      .orderBy(asc(messages.createdAt), asc(messages.id))
+      .limit(limit);
+  } else {
+    rows = (
+      await db
+        .select()
+        .from(messages)
+        .where(and(top, options.before ? lt(messages.createdAt, options.before) : undefined))
+        .orderBy(desc(messages.createdAt), desc(messages.id))
+        .limit(limit)
+    ).reverse();
+  }
+  const views = await withReceipts(db, orgId, rows);
   return options.includeReplies ? withReplies(db, orgId, views) : views;
 }
 

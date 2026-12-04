@@ -156,6 +156,16 @@ export function snapshotPage(maxLines: number): Snapshot {
     if (input.disabled || el.getAttribute("aria-disabled") === "true") attrs.push("disabled");
     if (el.getAttribute("aria-expanded") === "true") attrs.push("expanded");
     if (el.getAttribute("aria-selected") === "true") attrs.push("selected");
+    if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
+      if (input.readOnly) attrs.push("readonly");
+      // A password, one-time code or card input, whatever its label: a saved contact is never written there.
+      const auto = el.getAttribute("autocomplete") ?? "";
+      const secret = /\b(current-password|new-password|one-time-code|cc-[a-z-]+)\b/i.test(auto);
+      const signInName = /\busername\b/i.test(auto) && !["email", "tel"].includes(input.type);
+      if (input.type === "password" || secret || signInName) {
+        attrs.push("protected");
+      }
+    }
     if (document.activeElement === el) attrs.push("focused");
     attrs.push(`ref=${refFor(el)}`);
     let value = "";

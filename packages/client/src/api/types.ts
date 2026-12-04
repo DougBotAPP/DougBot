@@ -55,6 +55,48 @@ export interface ServerTelemetry {
   report: Record<string, unknown>;
 }
 
+export type ClientPlatform = "ios" | "android" | "web" | "macos" | "windows" | "linux";
+
+/** Step-by-step timings and snapshot usage for one app startup (`POST /api/app/client-vitals`, ADR 0268). */
+export interface ClientStartup {
+  build?: string;
+  bundleStartMs?: number;
+  firstFrameMs?: number;
+  readyMs?: number;
+  launchedMs?: number;
+  firstRowsMs?: number;
+  snapshotHit?: boolean;
+  snapshotBytes?: number;
+  snapshotParseMs?: number;
+  requestsFirst5s?: number;
+  warm?: boolean;
+}
+
+/** One vitals batch reported by an app to `POST /api/app/client-vitals` (ADR 0268). */
+export interface ClientVitalsReport {
+  platform: ClientPlatform;
+  coldStartMs?: number;
+  firstRowsMs?: number;
+  jsLagP95Ms?: number;
+  jsLagMaxMs?: number;
+  heapBytes?: number;
+  webviewBytes?: number;
+  getsPerReturn?: number;
+  reconnects?: number;
+  startup?: ClientStartup;
+}
+
+/** One endpoint answer inside `WorkspaceBoot.parts`. */
+export interface WorkspaceBootPart {
+  status: number;
+  body: unknown;
+}
+
+/** First-screen workspace bundle returned by `GET /api/app/organizations/{orgId}/boot` (ADR 0268). */
+export interface WorkspaceBoot {
+  parts: Record<string, WorkspaceBootPart>;
+}
+
 /** The installation's Jev key, for its pinned owner on a self-hosted server (`GET /api/app/jev`, ADR 0073). */
 export interface JevKey {
   /**
@@ -4728,6 +4770,15 @@ export interface ArtifactRef {
   /** A picture's size (pixels), when the server knew it: its card has its box before the file's details load. */
   width?: number;
   height?: number;
+}
+
+/** Card, file-detail, and approval payloads returned alongside messages with `?include=cards` (ADR 0268). */
+export interface MessageCards {
+  artifacts: ArtifactDetail[];
+  polls: Poll[];
+  choices: Choices[];
+  blocks: BlockState[];
+  approvals?: Approval[];
 }
 
 export interface ArtifactFilters {
