@@ -58,7 +58,7 @@ export { TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
  * under it (UI thread, `y`). No blur of ours (docs/adr/doug-0070-native-chrome.md): a blur here was redrawn on every
  * frame the list moved.
  */
-export function TabTop({ y }: { y?: SharedValue<number> }) {
+export function TabTop({ y, badge }: { y?: SharedValue<number>; badge?: ReactNode }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const safe = useSafeAreaInsets();
@@ -110,6 +110,8 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
             </View>
           </View>
         </PressScale>
+        {/* Beside the workspace's name, what the page sums up there (Conversas' "Hoje"). */}
+        {badge ?? null}
         <View style={styles.right}>
           {/* "New" left the top bar for the tab bar's "+" (its Create panel, docs/adr/doug-0060-animations.md). */}
           <PressScale
@@ -209,11 +211,14 @@ export function TitleRow({
   actions,
   search = true,
   find,
+  titleless = false,
 }: {
   title: string;
   actions?: HeaderAction[];
   search?: boolean;
   find?: TabSearch;
+  /** No title in sight (the tab bar already says it): the search alone, the row's whole width. */
+  titleless?: boolean;
 }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
@@ -223,8 +228,14 @@ export function TitleRow({
   const well = sunk
     ? styles.sunk
     : { ...clear.rim, borderWidth: clear.rimWidth, backgroundColor: "rgba(255, 255, 255, 0.62)" };
-  const fit = useTitleFit(title, search ? (actions?.length ?? 0) : null);
-  const words = (
+  const measured = useTitleFit(title, search ? (actions?.length ?? 0) : null);
+  // Titleless, the field has the row to itself, as when the title doesn't fit beside it.
+  const fit = titleless ? { ...measured, stacked: true, measure: null } : measured;
+  const words = titleless ? (
+    <RNText accessibilityRole="header" style={styles.unseen}>
+      {title}
+    </RNText>
+  ) : (
     <>
       {/* Whole, never cut with "…": stacked over the field, it wraps when it must (rule 17). */}
       <RNText
@@ -252,7 +263,14 @@ export function TitleRow({
   );
   if (find && search)
     return (
-      <SearchInPlace find={find} well={well} stacked={fit.stacked} onRowWidth={fit.onRowWidth} measure={fit.measure}>
+      <SearchInPlace
+        find={find}
+        well={well}
+        stacked={fit.stacked}
+        titleless={titleless}
+        onRowWidth={fit.onRowWidth}
+        measure={fit.measure}
+      >
         {words}
       </SearchInPlace>
     );
@@ -296,6 +314,7 @@ function SearchInPlace({
   stacked,
   onRowWidth,
   measure,
+  titleless = false,
   children,
 }: {
   find: TabSearch;
@@ -305,6 +324,8 @@ function SearchInPlace({
   onRowWidth: (width: number) => void;
   /** The title's measure (`useTitleFit`), laid out unseen in the row. */
   measure: ReactNode;
+  /** No title in sight: the field alone on the row, nearer the top bar. */
+  titleless?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -343,19 +364,23 @@ function SearchInPlace({
   return (
     <View>
       <View
-        style={[styles.titleRow, stacked ? styles.titleStacked : null]}
+        style={[styles.titleRow, stacked ? styles.titleStacked : null, titleless ? styles.titlelessRow : null]}
         onLayout={(e) => {
           setRowWidth(e.nativeEvent.layout.width);
           onRowWidth(e.nativeEvent.layout.width);
         }}
       >
         {measure}
-        <Animated.View
-          pointerEvents={open && !stacked ? "none" : "auto"}
-          style={[styles.titleWords, stacked ? null : { marginRight: SEARCH_W + CANCEL_GAP }, titleStyle]}
-        >
-          {children}
-        </Animated.View>
+        {titleless ? (
+          children
+        ) : (
+          <Animated.View
+            pointerEvents={open && !stacked ? "none" : "auto"}
+            style={[styles.titleWords, stacked ? null : { marginRight: SEARCH_W + CANCEL_GAP }, titleStyle]}
+          >
+            {children}
+          </Animated.View>
+        )}
         <Animated.View style={[styles.search, stacked ? styles.searchUnder : styles.searchOver, well, fieldStyle]}>
           <Icon name="search" size={14} color={ink.ink3} />
           <TextInput
@@ -380,7 +405,12 @@ function SearchInPlace({
         </Animated.View>
         <Animated.View
           pointerEvents={open ? "auto" : "none"}
-          style={[styles.cancel, stacked ? styles.cancelUnder : null, cancelStyle]}
+          style={[
+            styles.cancel,
+            stacked ? styles.cancelUnder : null,
+            titleless ? styles.cancelTitleless : null,
+            cancelStyle,
+          ]}
         >
           <Pressable onPress={cancel} accessibilityRole="button" hitSlop={8}>
             <RNText
@@ -461,6 +491,10 @@ export function useTabScroll() {
 
 export interface TabScreenProps {
   title: string;
+  /** The title stays for screen readers alone (the tab bar already says it); the search keeps its row. */
+  titleless?: boolean;
+  /** Beside the workspace's name in the top bar (Conversas' "Hoje"). */
+  topBadge?: ReactNode;
   actions?: HeaderAction[];
   /** No search field beside the title. */
   noSearch?: boolean;
@@ -497,6 +531,8 @@ export function TabScreen({
   refreshControl,
   onScrollBeginDrag,
   scrollEnabled = true,
+  titleless = false,
+  topBadge,
 }: TabScreenProps) {
   const safe = useSafeAreaInsets();
   const focused = useIsFocused();
@@ -546,6 +582,7 @@ export function TabScreen({
           {above}
           <TitleRow
             title={title}
+            titleless={titleless}
             {...(actions ? { actions } : {})}
             {...(search ? { find: search.find } : {})}
             search={!noSearch}
@@ -576,7 +613,7 @@ export function TabScreen({
           <PullDoug y={y} top={headerH} refreshing={pull.refreshing} done={pull.done} />
         </SectionErrorBoundary>
       ) : null}
-      <TabTop y={y} />
+      <TabTop y={y} badge={topBadge} />
       {foot?.node}
     </View>
   );
@@ -629,6 +666,10 @@ const styles = StyleSheet.create({
   title: { flexShrink: 1, fontFamily: DB_FONTES.titulo800, fontSize: 22, lineHeight: 28, letterSpacing: -0.66 },
   // The title over the search field, when they don't fit side by side (`useTitleFit`): 8 between them.
   titleStacked: { flexDirection: "column", alignItems: "stretch", gap: 8 },
+  // A titleless page's row: the field 8 under the top bar and 8 over what follows.
+  titlelessRow: { paddingTop: 8, paddingBottom: 8 },
+  // Said to screen readers, never seen (a titleless page's title).
+  unseen: { position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" },
   // Where the title is measured on one line: far wider than any screen, never seen.
   measure: { position: "absolute", left: 0, top: 0, width: 4000, flexDirection: "row", opacity: 0 },
   action: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
@@ -654,6 +695,7 @@ const styles = StyleSheet.create({
   cancel: { position: "absolute", right: PAGE_X, top: 14, height: 32, justifyContent: "center" },
   // Stacked: beside the field on its own row, the row's 10 from the bottom.
   cancelUnder: { top: undefined, bottom: 10 },
+  cancelTitleless: { bottom: 8 },
   cancelText: { fontFamily: DB_FONTES.texto500, fontSize: 14, lineHeight: 20 },
   chips: { paddingBottom: 8 },
   // `minWidth: 0`: a field's own width never squeezes the magnifier beside it out of the pill.

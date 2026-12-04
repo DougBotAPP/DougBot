@@ -132,14 +132,29 @@ describe("Option 3A daily bar on Conversas", () => {
     expect(`${pt.tapOpen}${pt.seeAgenda}${en.tapOpen}`).not.toMatch(/[;—]/);
   });
 
-  test("HomeDailyBar uses flat GlassCard surface with no boxShadow or BlurView and wires into TabScreen above", () => {
+  test("HomeDailyBar uses flat GlassCard surface with no boxShadow or BlurView", () => {
     const bar = src("features/chats/HomeDailyBar.tsx");
     expect(bar).toContain("<GlassCard");
     expect(bar).not.toContain("boxShadow");
     expect(bar).not.toContain("BlurView");
-
-    const chats = src("features/chats/ChatsScreen.tsx");
-    expect(chats).toContain("<HomeDailyBar waitingItems={waiting.items} />");
     expect(src("features/shell/TabScreen.tsx")).toContain("{above}");
+  });
+
+  test("the list starts Conversas: Hoje is a count beside the workspace's name, its notices and day in its sheet", () => {
+    const chats = src("features/chats/ChatsScreen.tsx");
+    // No bar over the list and no title in sight; the badge in the top bar instead.
+    expect(chats).not.toContain("<HomeDailyBar");
+    expect(chats).toContain("titleless={lab}");
+    expect(chats).toContain("topBadge: <HojeBadge />");
+    // The notices that stopped work wait in the sheet in the lab's list, not on top of it.
+    expect(chats).toContain("{lab ? null : <AiLimitNotices />}");
+    expect(chats).toContain("{lab ? null : <OutageNotices />}");
+    const badge = src("features/chats/HojeBadge.tsx");
+    expect(badge).toContain("<AiLimitNotices flush />");
+    expect(badge).toContain("<OutageNotices flush />");
+    expect(badge).toContain("panel");
+    // The badge and the sheet's title count the same: the day's alerts and the notices still open.
+    expect(badge).toContain("const count = summary.alertCount + stopped;");
+    expect(badge).toContain("extraAlerts={stopped}");
   });
 });

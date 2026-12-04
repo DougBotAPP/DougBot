@@ -13,7 +13,7 @@ import { DB_FONTES } from "@/brand/tokens";
 import { GroupPhoto } from "@/features/shared/GroupPhoto";
 import { TAB_BADGE } from "@/lib/nav";
 import { useOrg } from "@/providers/org";
-import { COMPACT_AVATAR, CONVO_MAX_SCALE, CONVO_PREVIEW, LineIcon, ListRow, PixelOrbit, Text } from "@/ui";
+import { COMPACT_AVATAR, CONVO_MAX_SCALE, LineIcon, ListRow, PixelOrbit, Text, useConvoPreview } from "@/ui";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { useTheme } from "@/ui/theme";
@@ -90,6 +90,8 @@ export const ConversationRowView = memo(function ConversationRowView({
   const presenceOf = usePresenceOf();
   const { org } = useOrg();
   const avatar = COMPACT_AVATAR;
+  // The second line's size, grown by the person's text size (`useConvoPreview`).
+  const PREVIEW = useConvoPreview();
   const lastText = (last: LastLine | null) => {
     if (!last) return { who: "", text: "" };
     const who = last.name || (last.author ? dir.nameOf(last.author) : "");
@@ -215,20 +217,20 @@ export const ConversationRowView = memo(function ConversationRowView({
         ) : tone === "you" ? (
           <WaitMark size={8} still />
         ) : (
-          <LineIcon name="clock" size={15} color={c.faint} variant="small" text={CONVO_PREVIEW} />
+          <LineIcon name="clock" size={15} color={c.faint} variant="small" text={PREVIEW} />
         )}
         <Text
           variant="small"
           tone="muted"
           numberOfLines={1}
           maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[CONVO_PREVIEW, styles.shrink]}
+          style={[PREVIEW, styles.shrink]}
         >
           <Text
             variant="small"
             tone={tone === "working" ? "ink2" : "muted"}
             style={[
-              CONVO_PREVIEW,
+              PREVIEW,
               styles.em,
               tone === "you" ? { color: c.amber } : tone === "working" ? { color: liveInk } : null,
             ]}
@@ -253,13 +255,13 @@ export const ConversationRowView = memo(function ConversationRowView({
           tone="muted"
           numberOfLines={1}
           maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[CONVO_PREVIEW, styles.shrink]}
+          style={[PREVIEW, styles.shrink]}
         >
           <Text
             variant="small"
             tone={lead ? "ink2" : "muted"}
             maxFontSizeMultiplier={CONVO_MAX_SCALE}
-            style={[CONVO_PREVIEW, lead ? styles.em : null, lines.state === "waiting" ? { color: c.amber } : null]}
+            style={[PREVIEW, lead ? styles.em : null, lines.state === "waiting" ? { color: c.amber } : null]}
           >
             {state}
           </Text>
@@ -275,20 +277,20 @@ export const ConversationRowView = memo(function ConversationRowView({
         {work.tone === "working" ? (
           <PixelOrbit color={orbitColor} size={ORBIT} />
         ) : work.tone === "neutral" ? (
-          <LineIcon name="clock" size={15} color={c.faint} variant="small" text={CONVO_PREVIEW} />
+          <LineIcon name="clock" size={15} color={c.faint} variant="small" text={PREVIEW} />
         ) : null}
         <Text
           variant="small"
           tone="muted"
           numberOfLines={1}
           maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[CONVO_PREVIEW, styles.shrink]}
+          style={[PREVIEW, styles.shrink]}
         >
           <Text
             variant="small"
             tone={work.tone === "working" ? "ink2" : "muted"}
             style={[
-              CONVO_PREVIEW,
+              PREVIEW,
               styles.em,
               work.tone === "you" ? { color: c.amber } : work.tone === "working" ? { color: liveInk } : null,
             ]}
@@ -309,12 +311,12 @@ export const ConversationRowView = memo(function ConversationRowView({
           tone="muted"
           numberOfLines={1}
           maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[CONVO_PREVIEW, styles.shrink]}
+          style={[PREVIEW, styles.shrink]}
         >
           <Text
             variant="small"
             maxFontSizeMultiplier={CONVO_MAX_SCALE}
-            style={[CONVO_PREVIEW, styles.em, { color: c.amber }]}
+            style={[PREVIEW, styles.em, { color: c.amber }]}
           >
             {verb}
           </Text>
@@ -326,13 +328,13 @@ export const ConversationRowView = memo(function ConversationRowView({
     label = t("mobile.outage.rowWaiting", { computer: agentState.computer });
     line = (
       <View style={styles.work}>
-        <LineIcon name="clock" size={15} color={c.muted} variant="small" text={CONVO_PREVIEW} />
+        <LineIcon name="clock" size={15} color={c.muted} variant="small" text={PREVIEW} />
         <Text
           variant="small"
           tone="muted"
           numberOfLines={1}
           maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[CONVO_PREVIEW, styles.shrink]}
+          style={[PREVIEW, styles.shrink]}
         >
           {label}
         </Text>
@@ -350,7 +352,7 @@ export const ConversationRowView = memo(function ConversationRowView({
           tone="ink2"
           numberOfLines={1}
           maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[CONVO_PREVIEW, styles.em, styles.shrink]}
+          style={[PREVIEW, styles.em, styles.shrink]}
         >
           {agentLine.text}
         </Text>
@@ -367,7 +369,7 @@ export const ConversationRowView = memo(function ConversationRowView({
           tone="ink2"
           numberOfLines={1}
           maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[CONVO_PREVIEW, styles.em, styles.shrink, { color: liveInk }]}
+          style={[PREVIEW, styles.em, styles.shrink, { color: liveInk }]}
         >
           {doing || t("mobile.chats.working")}
         </Text>
@@ -385,15 +387,9 @@ export const ConversationRowView = memo(function ConversationRowView({
     // who wrote it a shade nearer the ink, never heavier than the words. A last message with no words to show (a voice
     // message an older server sends bare) leaves no empty line under the name: the name sits in the row's middle.
     line = !text ? null : (
-      <Text
-        variant="small"
-        tone="muted"
-        numberOfLines={1}
-        maxFontSizeMultiplier={CONVO_MAX_SCALE}
-        style={CONVO_PREVIEW}
-      >
+      <Text variant="small" tone="muted" numberOfLines={1} maxFontSizeMultiplier={CONVO_MAX_SCALE} style={PREVIEW}>
         {lead ? (
-          <Text variant="small" tone="ink2" maxFontSizeMultiplier={CONVO_MAX_SCALE} style={CONVO_PREVIEW}>
+          <Text variant="small" tone="ink2" maxFontSizeMultiplier={CONVO_MAX_SCALE} style={PREVIEW}>
             {`${lead}: `}
           </Text>
         ) : null}

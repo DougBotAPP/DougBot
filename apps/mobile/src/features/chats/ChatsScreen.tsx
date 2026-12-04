@@ -44,7 +44,7 @@ import { TabScreen } from "../shell/TabScreen";
 import { ConversationRowView } from "./ConversationRowView";
 import { DeletingNotice } from "./DeletingNotice";
 import { FirstAgentEmpty } from "./Greeting";
-import { HomeDailyBar } from "./HomeDailyBar";
+import { HojeBadge } from "./HojeBadge";
 import { CollapsibleSection, SeeAllRow, useHomeCollapsed } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
 import { type LabRow, labHome } from "./lab-list";
@@ -267,13 +267,15 @@ function Home() {
       </SwipeRow>
     );
   };
-  // The lab's list (the owner's pass of 4 December 2026): one list, the pinned rows first, the rest by its last message.
-  // Over it, always, the web's tabs as chips: Todas, Não lidas, the person's own categories (held: Editar, Excluir)
-  // and the round "+" that makes one, choosing its conversations as it is made.
+  // The lab's list (the owner's passes of 4 December 2026): one list, the pinned rows first, the rest by its last
+  // message. Over it, once the person made categories, the web's tabs as chips in a thin strip: Todas, Não lidas, their
+  // categories (held: Editar, Excluir) and the round "+" that makes one, choosing its conversations as it is made. The
+  // first category is made from a conversation's long press ("Mover para categoria").
   const labRowsOf = (rows: readonly LabRow[], pinned: boolean) =>
     rows.map((r) => rowOf(r.row, true, pinned && !(r.row.kind === "dm" && r.row.with.id === pinnedId)));
+  // Only once the person has categories of their own: without them, no strip over the list.
   const labChips =
-    lab && !failed && !empty && !list.loading ? (
+    lab && labMenus.folders.length > 0 && !failed && !empty && !list.loading ? (
       <View style={styles.chips}>
         <Filters
           items={[
@@ -328,11 +330,11 @@ function Home() {
         onQuery: setQuery,
         chips: <Filters items={kinds} value={kind} onChange={(k) => setKind(k as SearchFilter)} />,
       }}
-      above={
-        lab && !query.trim() && !org?.deletion && !failed && !empty && !list.loading ? (
-          <HomeDailyBar waitingItems={waiting.items} />
-        ) : undefined
-      }
+      // The lab's list starts the screen (the owner's second pass of 4 December 2026): no title in sight (the tab bar
+      // says it), the search alone on its row, and "Hoje" a small count beside the workspace's name, its notices and
+      // the day in its sheet.
+      titleless={lab}
+      {...(lab && !org?.deletion && !failed && !empty && !list.loading ? { topBadge: <HojeBadge /> } : {})}
       below={query.trim() ? undefined : labChips}
     >
       {query.trim() ? (
@@ -345,8 +347,9 @@ function Home() {
           ) : (
             <>
               <SetupNotice />
-              <OutageNotices />
-              <AiLimitNotices />
+              {/* In the lab's list these wait in the sheet of "Hoje", its count amber: nothing pushes the list down. */}
+              {lab ? null : <OutageNotices />}
+              {lab ? null : <AiLimitNotices />}
             </>
           )}
           {list.stale && !failed ? <HomeServerNotice retry={list.refetch} /> : null}

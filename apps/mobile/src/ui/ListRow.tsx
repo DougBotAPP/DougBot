@@ -61,27 +61,34 @@ export interface ListRowProps extends Omit<PressableProps, "style" | "children">
   /** Pinned on top: a small pin before the time, so what the person pinned reads as pinned. */
   pinned?: boolean;
   /**
-   * A conversation's row (Conversas, its lists, the search's conversations): a 48 face, 14 to the words, 20 from the
-   * screen's sides, the name strong at 17 semibold, the time quiet at 13, the preview one quiet line under it, no
-   * hairlines (the owner's pass of 4 December 2026: the names read first, the rest steps back).
+   * A conversation's row (Conversas, its lists, the search's conversations), as a chat app's (the owner's second pass
+   * of 4 December 2026, "iMessage/Telegram despojado"): a 54 face, the name strong at 17 semibold, one line of preview
+   * at 15 in the quiet tone, the time small at the right, the unread ball, air between rows and no hairlines.
    */
   compact?: boolean;
   /** The time at the compact row's size on a full row too. */
   smallTime?: boolean;
 }
 
-/** A conversation row's face box, its sides and its gap to the words. */
-export const COMPACT_AVATAR = 48;
-const COMPACT_SIDE = 20;
-const COMPACT_GAP = 14;
+/** A conversation row's face box, its sides (the page's 16) and its gap to the words. */
+export const COMPACT_AVATAR = 54;
+const COMPACT_SIDE = 16;
+const COMPACT_GAP = 12;
 /** A conversation row's name and time, grown by the person's text size like the variants (`scaleMetrics`). */
 const CONVO_NAME = { fontSize: 17, lineHeight: 22 } as const;
 const CONVO_TIME = { fontSize: 13, lineHeight: 18 } as const;
 /**
- * A conversation row's second line: the `small` variant (13.5) on an 18 line, one line in the quiet tone. Whatever sits
- * in that line (a preview, what an agent is doing, what waits on you) takes it, so the line keeps one height.
+ * A conversation row's second line: 15 on a 20 line, one line in the quiet tone. Whatever sits in that line (a preview,
+ * what an agent is doing, what waits on you) takes it, so the line keeps one height. `useConvoPreview` grows it with
+ * the person's text size.
  */
-export const CONVO_PREVIEW: TextStyle = { lineHeight: 18 };
+export const CONVO_PREVIEW: TextStyle = { fontSize: 15, lineHeight: 20 };
+
+/** `CONVO_PREVIEW` at the person's text size (Você › Tamanho do texto), as a variant grows. */
+export function useConvoPreview(): TextStyle {
+  const k = useTextScale();
+  return k === 1 ? CONVO_PREVIEW : scaleMetrics(15, 20, k);
+}
 /**
  * The most a conversation row's words grow with the system's text size: twice. At the largest size they took over three
  * times, and every name ended in "…" ("Café…"); at twice, a name reads whole on its two lines.
@@ -116,6 +123,7 @@ export function ListRow({
   const { colors: c, scheme } = useTheme();
   const fontScale = useFontScale();
   const appScale = useTextScale();
+  const convoPreview = useConvoPreview();
   // A conversation's name and time are set sizes, grown by the person's text size as a variant would be.
   const convoName = compact ? scaleMetrics(CONVO_NAME.fontSize, CONVO_NAME.lineHeight, appScale) : null;
   const convoTime = compact || smallTime ? scaleMetrics(CONVO_TIME.fontSize, CONVO_TIME.lineHeight, appScale) : null;
@@ -186,7 +194,7 @@ export function ListRow({
                   tone={unread && !compact ? "ink2" : "muted"}
                   numberOfLines={compact ? 1 : subLines}
                   {...(compact ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
-                  style={compact ? CONVO_PREVIEW : LIST_PREVIEW}
+                  style={compact ? convoPreview : LIST_PREVIEW}
                 >
                   {sub}
                 </Text>
@@ -214,10 +222,10 @@ const styles = StyleSheet.create({
     minHeight: 76,
   },
   divider: { position: "absolute", top: 0, left: LIST_INSET, right: 0, height: StyleSheet.hairlineWidth },
-  // 12 above and below a 48 face: 72 a row, the air that sets one conversation apart from the next.
-  compactRow: { paddingVertical: 12, paddingHorizontal: COMPACT_SIDE, gap: COMPACT_GAP, minHeight: 72 },
+  // 10 above and below a 54 face: 74 a row, the air that sets one conversation apart from the next.
+  compactRow: { paddingVertical: 10, paddingHorizontal: COMPACT_SIDE, gap: COMPACT_GAP, minHeight: 74 },
   compactAvatar: { width: COMPACT_AVATAR, height: COMPACT_AVATAR },
-  compactTx: { gap: 3 },
+  compactTx: { gap: 2 },
   dot: { width: 10, height: 10, borderRadius: 5, marginLeft: DOT_GAP - GAP },
   avatar: { width: LIST_AVATAR, height: LIST_AVATAR, alignItems: "center", justifyContent: "center" },
   tx: { flex: 1, minWidth: 0, gap: 2 },

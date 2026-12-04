@@ -20,7 +20,7 @@ import { openAgentAi } from "./AgentAiScreen";
  * "Usar … como backup" in one tap when they already have an account that could be, else Conectar uma IA. Closed, it
  * stays closed for that episode; it goes by itself when the account has room again.
  */
-export function AiLimitNotices() {
+export function AiLimitNotices({ flush = false }: { flush?: boolean } = {}) {
   const orgId = useOrgId();
   const limits = useAiLimits(orgId);
   const alerts = limits.data?.alerts;
@@ -46,7 +46,7 @@ export function AiLimitNotices() {
   const shown = shownAiLimits(alerts, dismissed);
   if (shown.length === 0) return null;
   return (
-    <View style={styles.list}>
+    <View style={[styles.list, flush ? styles.flush : null]}>
       {shown.map((a) => (
         <AiLimitNotice key={a.id} alert={a} orgId={orgId} onDismiss={() => dismiss(a)} />
       ))}
@@ -134,6 +134,8 @@ const LOGO = 14;
 
 const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8, gap: 10 },
+  // Inside a sheet ("Hoje"), which has its own sides: none of the list's.
+  flush: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
   card: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
   top: { flexDirection: "row", alignItems: "flex-start", gap: 4 },
   line: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: 10 },

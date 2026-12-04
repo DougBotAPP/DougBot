@@ -85,6 +85,7 @@ export {
   LIST_TIME,
   ListRow,
   type ListRowProps,
+  useConvoPreview,
 } from "./ListRow";
 export { Locked } from "./Locked";
 export { LogoMark } from "./LogoMark";

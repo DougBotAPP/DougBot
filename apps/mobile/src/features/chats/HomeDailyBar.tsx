@@ -1,7 +1,7 @@
 import { useIssues, usePortalToSchedule, useTeamAgenda, useVideoReviews } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import { localDay } from "@dougbot/client/lib/team-agenda";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -16,6 +16,7 @@ import { agendaTasks, myLaneTasks, WEEK_DAYS } from "../issues/team-board";
 import { usePortalOn } from "../portal/hooks";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
+import { useSheetIfAny } from "../shared/SheetHost";
 import {
   buildDailyBar,
   DAILY_ALL,
@@ -30,19 +31,16 @@ const CARD_RADIUS = 18;
 const ROW_RADIUS = 12;
 
 /**
- * Option 3A ("Faixa única expansível"): compact one-line 44 px daily summary bar at the top of Conversas that expands inline
- * on tap to show what needs you (asks, approved posts, review count) and today/tomorrow tasks by teammate.
+ * What the day holds for the person, the numbers of Conversas' "Hoje" (its badge in the top bar and its panel): what
+ * waits on them, the posts to schedule, the videos in review, and today's or tomorrow's tasks by teammate (`day`, `who`).
  */
-export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingItem[] }) {
-  const { t, i18n } = useTranslation();
+export function useDailySummary(waitingItems: readonly WaitingItem[]) {
+  const { i18n } = useTranslation();
   const w = dailyWords(i18n.language);
   const { org } = useOrg();
   const orgId = useOrgId();
   const meId = useMeId();
   const dir = useDirectory();
-  const c = useColors();
-  const { scheme } = useTheme();
-  const ink = glassInk(scheme);
   const admin = can(org, "administrator");
   const portalOn = usePortalOn();
   const canAssign = can(org, "assign_work");
@@ -53,7 +51,6 @@ export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingI
   const reviews = useVideoReviews(orgId).data ?? [];
   const toSchedule = usePortalToSchedule(orgId, portalOn && canAssign).data?.items ?? [];
 
-  const [open, setOpen] = useState(false);
   const [day, setDay] = useState<DailyDay>("today");
   const [who, setWho] = useState<string>(DAILY_ALL);
 
@@ -78,12 +75,54 @@ export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingI
       }),
     [laneTasks, today, day, who, meId, w.you, dir, waitingItems.length, toSchedule.length, reviewCount],
   );
+  return { summary, day, setDay, who, setWho, w };
+}
 
-  if (!summary.hasContent) return null;
+/**
+ * Option 3A ("Faixa única expansível"): compact one-line 44 px daily summary bar at the top of Conversas that expands
+ * inline on tap to show what needs you (asks, approved posts, review count) and today/tomorrow tasks by teammate.
+ * `panel`: the same, always open and without its own bar, inside the sheet of "Hoje" in the top bar (the owner's
+ * second pass of 4 December 2026: the list starts the screen); a row that opens a place closes the sheet first.
+ */
+export function HomeDailyBar({
+  waitingItems,
+  panel = false,
+  before,
+  extraAlerts = 0,
+}: {
+  waitingItems: readonly WaitingItem[];
+  panel?: boolean;
+  /** In the panel: what comes under its title and before the day (the notices that stopped work). */
+  before?: ReactNode;
+  /** In the panel: those notices, counted in its title as the badge counts them. */
+  extraAlerts?: number;
+}) {
+  const { t } = useTranslation();
+  const dir = useDirectory();
+  const c = useColors();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const { summary, day, setDay, who, setWho, w } = useDailySummary(waitingItems);
+  const [opened, setOpen] = useState(false);
+  const open = panel || opened;
+  // Inside the sheet, a row closes it and then opens its place.
+  const sheet = useSheetIfAny();
+  const nav = useMemo(
+    () =>
+      panel && sheet
+        ? {
+            push: (href: Parameters<typeof router.push>[0]) => sheet.close(() => router.push(href)),
+            navigate: (href: Parameters<typeof router.navigate>[0]) => sheet.close(() => router.navigate(href)),
+          }
+        : router,
+    [panel, sheet],
+  );
+
+  if (!summary.hasContent && !panel) return null;
 
   const effectiveWho = who !== DAILY_ALL && summary.people.some((p) => p.key === who) ? who : DAILY_ALL;
   const headline = w.headline({
-    alerts: summary.alertCount,
+    alerts: summary.alertCount + extraAlerts,
     deliveries: summary.todayCount,
     reviews: summary.reviewCount,
   });
@@ -101,6 +140,277 @@ export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingI
     haptics.selection();
     setOpen((prev) => !prev);
   };
+
+  const drawer = (
+    <View style={panel ? styles.panel : [styles.drawer, { borderTopColor: c.line }]}>
+      {hasWaitingSection ? (
+        <View style={styles.section}>
+          <Text variant="label" style={[styles.secLabel, { color: ink.label }]}>
+            {t("home.waiting.title")}
+          </Text>
+
+          {shownWaiting.map((item) => {
+            const agentName = item.agentId ? dir.agentById.get(item.agentId)?.name : undefined;
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() => (item.href ? nav.push(item.href as never) : nav.navigate("/activity"))}
+                accessibilityRole="button"
+                accessibilityLabel={[agentName, item.title].filter(Boolean).join(" ")}
+                style={({ pressed }) => [
+                  styles.rowCard,
+                  surfaceStyle(pillSurface(scheme), ROW_RADIUS),
+                  pressed && styles.pressed,
+                ]}
+              >
+                {item.agentId ? (
+                  <Face who={{ type: "agent", id: item.agentId }} size={24} live={false} />
+                ) : (
+                  <View style={[styles.iconTile, { backgroundColor: c.plate }]}>
+                    <Icon name="bell" size={14} color={c.amberInk} />
+                  </View>
+                )}
+                <View style={styles.rowText}>
+                  <Text variant="subhead" style={styles.rowTitle} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                  {agentName ? (
+                    <Text variant="footnote" tone="muted" numberOfLines={1}>
+                      {agentName}
+                    </Text>
+                  ) : null}
+                </View>
+                <Icon name="right" size={14} color={c.faint} />
+              </Pressable>
+            );
+          })}
+
+          {extraWaiting > 0 ? (
+            <Pressable
+              onPress={() => nav.navigate("/activity")}
+              accessibilityRole="button"
+              accessibilityLabel={w.moreWaiting(extraWaiting)}
+              style={({ pressed }) => [styles.stripRow, { backgroundColor: c.plateSoft }, pressed && styles.pressed]}
+            >
+              <Text variant="footnote" style={[styles.stripStrong, { color: c.amberInk }]}>
+                {w.moreWaiting(extraWaiting)}
+              </Text>
+              <View style={styles.stripTrail}>
+                <Text variant="footnote" tone="faint">
+                  {w.open}
+                </Text>
+                <Icon name="right" size={13} color={c.faint} />
+              </View>
+            </Pressable>
+          ) : null}
+
+          {summary.toScheduleCount > 0 ? (
+            <Pressable
+              onPress={() => nav.navigate("/portal")}
+              accessibilityRole="button"
+              accessibilityLabel={w.toScheduleLine(summary.toScheduleCount)}
+              style={({ pressed }) => [styles.stripRow, { backgroundColor: c.plateSoft }, pressed && styles.pressed]}
+            >
+              <Text variant="footnote" style={[styles.stripStrong, { color: c.ink }]} numberOfLines={1}>
+                {w.toScheduleLine(summary.toScheduleCount)}
+              </Text>
+              <View style={styles.stripTrail}>
+                <Text variant="footnote" tone="faint">
+                  {w.open}
+                </Text>
+                <Icon name="right" size={13} color={c.faint} />
+              </View>
+            </Pressable>
+          ) : null}
+
+          {summary.reviewCount > 0 ? (
+            <Pressable
+              onPress={() => nav.navigate("/reviews")}
+              accessibilityRole="button"
+              accessibilityLabel={`${t("lab.home.review")} ${w.reviewLine(summary.reviewCount)}`}
+              style={({ pressed }) => [styles.stripRow, { backgroundColor: c.plateSoft }, pressed && styles.pressed]}
+            >
+              <View style={styles.stripText}>
+                <Text variant="footnote" style={[styles.stripStrong, { color: c.ink }]} numberOfLines={1}>
+                  {t("lab.home.review")}
+                </Text>
+                <Text variant="footnote" tone="muted" numberOfLines={1}>
+                  {w.reviewLine(summary.reviewCount)}
+                </Text>
+              </View>
+              <View style={styles.stripTrail}>
+                <Text variant="footnote" tone="faint">
+                  {w.open}
+                </Text>
+                <Icon name="right" size={13} color={c.faint} />
+              </View>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      {hasAgendaSection ? (
+        <View style={styles.section}>
+          <View style={styles.agendaHead}>
+            <Text variant="label" style={[styles.secLabel, { color: ink.label }]}>
+              {t("home.agenda.title")}
+            </Text>
+            <Segmented
+              items={[
+                { key: "today", label: t("home.agenda.todayChip") },
+                { key: "tomorrow", label: t("home.agenda.tomorrowChip") },
+              ]}
+              value={day}
+              onChange={(k) => {
+                setDay(k as DailyDay);
+                setWho(DAILY_ALL);
+              }}
+            />
+          </View>
+
+          {summary.people.length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+              <Pressable
+                onPress={() => {
+                  haptics.selection();
+                  setWho(DAILY_ALL);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: effectiveWho === DAILY_ALL }}
+                style={({ pressed }) => [
+                  styles.chip,
+                  { backgroundColor: effectiveWho === DAILY_ALL ? c.ink : c.plate },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text
+                  variant="footnote"
+                  style={[styles.chipText, { color: effectiveWho === DAILY_ALL ? c.bg : c.muted }]}
+                >
+                  {`${t("home.agenda.everyone")} ${dayTotal}`}
+                </Text>
+              </Pressable>
+              {summary.people.map((p) => {
+                const active = effectiveWho === p.key;
+                return (
+                  <Pressable
+                    key={p.key}
+                    onPress={() => {
+                      haptics.selection();
+                      setWho(p.key);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={({ pressed }) => [
+                      styles.chip,
+                      { backgroundColor: active ? c.ink : c.plate },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text variant="footnote" style={[styles.chipText, { color: active ? c.bg : c.muted }]}>
+                      {`${p.name} ${p.count}`}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+
+          {visibleTasks.items.length > 0 ? (
+            <View style={styles.tasks}>
+              {visibleTasks.items.map((task, idx) => {
+                const statusWord = task.late
+                  ? w.late
+                  : task.status === "in_progress" || task.status === "in_review"
+                    ? t(`home.agenda.status.${task.status}`)
+                    : task.blocked
+                      ? t("home.agenda.blocked")
+                      : null;
+                const metaParts = [task.project ?? "", `#${task.number}`].filter(Boolean).join(" · ");
+                return (
+                  <Pressable
+                    key={task.id}
+                    onPress={() => nav.push(`/issues/${task.number}`)}
+                    accessibilityRole="button"
+                    accessibilityLabel={task.title}
+                    style={({ pressed }) => [
+                      styles.taskRow,
+                      { backgroundColor: c.plateSoft },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <View style={[styles.numBadge, { backgroundColor: c.plate }]}>
+                      <Text variant="caption" style={[styles.numText, { color: c.muted }]}>
+                        {String(idx + 1)}
+                      </Text>
+                    </View>
+                    <View style={styles.taskBody}>
+                      <Text variant="subhead" style={styles.taskTitle} numberOfLines={2}>
+                        {task.title}
+                      </Text>
+                      <View style={styles.taskMeta}>
+                        {statusWord ? (
+                          <Text
+                            variant="footnote"
+                            style={[styles.metaTag, { color: task.late || task.blocked ? c.amberInk : c.info }]}
+                          >
+                            {statusWord}
+                          </Text>
+                        ) : null}
+                        <Text variant="footnote" tone="muted" numberOfLines={1} style={styles.shrink}>
+                          {metaParts}
+                        </Text>
+                      </View>
+                    </View>
+                    {effectiveWho === DAILY_ALL ? (
+                      <View style={[styles.whoTag, { backgroundColor: c.plate }]}>
+                        <Text variant="caption" style={[styles.whoText, { color: c.muted }]} numberOfLines={1}>
+                          {task.assigneeName}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : (
+            <Text variant="footnote" tone="muted" style={styles.emptyDay}>
+              {t("home.agenda.noneDay")}
+            </Text>
+          )}
+
+          <Pressable
+            onPress={() => nav.push("/issues")}
+            accessibilityRole="button"
+            accessibilityLabel={w.seeAgenda}
+            style={({ pressed }) => [styles.footer, { borderTopColor: c.line }, pressed && styles.pressed]}
+          >
+            <Text variant="footnote" style={[styles.footerLink, { color: c.greenText }]}>
+              {w.seeAgenda}
+            </Text>
+            <View style={styles.stripTrail}>
+              {visibleTasks.more > 0 ? (
+                <Text variant="footnote" tone="faint">
+                  {w.moreTasks(visibleTasks.more)}
+                </Text>
+              ) : null}
+              <Icon name="right" size={13} color={c.greenText} />
+            </View>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
+
+  // In the sheet of "Hoje": the drawer alone, its own title over it.
+  if (panel)
+    return (
+      <View style={styles.panel}>
+        <Text variant="display2">{summary.hasContent || extraAlerts > 0 ? headline : t("home.agenda.todayChip")}</Text>
+        {before}
+        {summary.hasContent ? drawer : null}
+      </View>
+    );
 
   return (
     <View style={styles.wrap}>
@@ -148,278 +458,7 @@ export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingI
           </View>
         </Pressable>
 
-        {open ? (
-          <View style={[styles.drawer, { borderTopColor: c.line }]}>
-            {hasWaitingSection ? (
-              <View style={styles.section}>
-                <Text variant="label" style={[styles.secLabel, { color: ink.label }]}>
-                  {t("home.waiting.title")}
-                </Text>
-
-                {shownWaiting.map((item) => {
-                  const agentName = item.agentId ? dir.agentById.get(item.agentId)?.name : undefined;
-                  return (
-                    <Pressable
-                      key={item.key}
-                      onPress={() => (item.href ? router.push(item.href as never) : router.navigate("/activity"))}
-                      accessibilityRole="button"
-                      accessibilityLabel={[agentName, item.title].filter(Boolean).join(" ")}
-                      style={({ pressed }) => [
-                        styles.rowCard,
-                        surfaceStyle(pillSurface(scheme), ROW_RADIUS),
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      {item.agentId ? (
-                        <Face who={{ type: "agent", id: item.agentId }} size={24} live={false} />
-                      ) : (
-                        <View style={[styles.iconTile, { backgroundColor: c.plate }]}>
-                          <Icon name="bell" size={14} color={c.amberInk} />
-                        </View>
-                      )}
-                      <View style={styles.rowText}>
-                        <Text variant="subhead" style={styles.rowTitle} numberOfLines={1}>
-                          {item.title}
-                        </Text>
-                        {agentName ? (
-                          <Text variant="footnote" tone="muted" numberOfLines={1}>
-                            {agentName}
-                          </Text>
-                        ) : null}
-                      </View>
-                      <Icon name="right" size={14} color={c.faint} />
-                    </Pressable>
-                  );
-                })}
-
-                {extraWaiting > 0 ? (
-                  <Pressable
-                    onPress={() => router.navigate("/activity")}
-                    accessibilityRole="button"
-                    accessibilityLabel={w.moreWaiting(extraWaiting)}
-                    style={({ pressed }) => [
-                      styles.stripRow,
-                      { backgroundColor: c.plateSoft },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text variant="footnote" style={[styles.stripStrong, { color: c.amberInk }]}>
-                      {w.moreWaiting(extraWaiting)}
-                    </Text>
-                    <View style={styles.stripTrail}>
-                      <Text variant="footnote" tone="faint">
-                        {w.open}
-                      </Text>
-                      <Icon name="right" size={13} color={c.faint} />
-                    </View>
-                  </Pressable>
-                ) : null}
-
-                {summary.toScheduleCount > 0 ? (
-                  <Pressable
-                    onPress={() => router.navigate("/portal")}
-                    accessibilityRole="button"
-                    accessibilityLabel={w.toScheduleLine(summary.toScheduleCount)}
-                    style={({ pressed }) => [
-                      styles.stripRow,
-                      { backgroundColor: c.plateSoft },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text variant="footnote" style={[styles.stripStrong, { color: c.ink }]} numberOfLines={1}>
-                      {w.toScheduleLine(summary.toScheduleCount)}
-                    </Text>
-                    <View style={styles.stripTrail}>
-                      <Text variant="footnote" tone="faint">
-                        {w.open}
-                      </Text>
-                      <Icon name="right" size={13} color={c.faint} />
-                    </View>
-                  </Pressable>
-                ) : null}
-
-                {summary.reviewCount > 0 ? (
-                  <Pressable
-                    onPress={() => router.navigate("/reviews")}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${t("lab.home.review")} ${w.reviewLine(summary.reviewCount)}`}
-                    style={({ pressed }) => [
-                      styles.stripRow,
-                      { backgroundColor: c.plateSoft },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <View style={styles.stripText}>
-                      <Text variant="footnote" style={[styles.stripStrong, { color: c.ink }]} numberOfLines={1}>
-                        {t("lab.home.review")}
-                      </Text>
-                      <Text variant="footnote" tone="muted" numberOfLines={1}>
-                        {w.reviewLine(summary.reviewCount)}
-                      </Text>
-                    </View>
-                    <View style={styles.stripTrail}>
-                      <Text variant="footnote" tone="faint">
-                        {w.open}
-                      </Text>
-                      <Icon name="right" size={13} color={c.faint} />
-                    </View>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
-
-            {hasAgendaSection ? (
-              <View style={styles.section}>
-                <View style={styles.agendaHead}>
-                  <Text variant="label" style={[styles.secLabel, { color: ink.label }]}>
-                    {t("home.agenda.title")}
-                  </Text>
-                  <Segmented
-                    items={[
-                      { key: "today", label: t("home.agenda.todayChip") },
-                      { key: "tomorrow", label: t("home.agenda.tomorrowChip") },
-                    ]}
-                    value={day}
-                    onChange={(k) => {
-                      setDay(k as DailyDay);
-                      setWho(DAILY_ALL);
-                    }}
-                  />
-                </View>
-
-                {summary.people.length > 1 ? (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-                    <Pressable
-                      onPress={() => {
-                        haptics.selection();
-                        setWho(DAILY_ALL);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: effectiveWho === DAILY_ALL }}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        { backgroundColor: effectiveWho === DAILY_ALL ? c.ink : c.plate },
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <Text
-                        variant="footnote"
-                        style={[styles.chipText, { color: effectiveWho === DAILY_ALL ? c.bg : c.muted }]}
-                      >
-                        {`${t("home.agenda.everyone")} ${dayTotal}`}
-                      </Text>
-                    </Pressable>
-                    {summary.people.map((p) => {
-                      const active = effectiveWho === p.key;
-                      return (
-                        <Pressable
-                          key={p.key}
-                          onPress={() => {
-                            haptics.selection();
-                            setWho(p.key);
-                          }}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: active }}
-                          style={({ pressed }) => [
-                            styles.chip,
-                            { backgroundColor: active ? c.ink : c.plate },
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <Text variant="footnote" style={[styles.chipText, { color: active ? c.bg : c.muted }]}>
-                            {`${p.name} ${p.count}`}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
-                ) : null}
-
-                {visibleTasks.items.length > 0 ? (
-                  <View style={styles.tasks}>
-                    {visibleTasks.items.map((task, idx) => {
-                      const statusWord = task.late
-                        ? w.late
-                        : task.status === "in_progress" || task.status === "in_review"
-                          ? t(`home.agenda.status.${task.status}`)
-                          : task.blocked
-                            ? t("home.agenda.blocked")
-                            : null;
-                      const metaParts = [task.project ?? "", `#${task.number}`].filter(Boolean).join(" · ");
-                      return (
-                        <Pressable
-                          key={task.id}
-                          onPress={() => router.push(`/issues/${task.number}`)}
-                          accessibilityRole="button"
-                          accessibilityLabel={task.title}
-                          style={({ pressed }) => [
-                            styles.taskRow,
-                            { backgroundColor: c.plateSoft },
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <View style={[styles.numBadge, { backgroundColor: c.plate }]}>
-                            <Text variant="caption" style={[styles.numText, { color: c.muted }]}>
-                              {String(idx + 1)}
-                            </Text>
-                          </View>
-                          <View style={styles.taskBody}>
-                            <Text variant="subhead" style={styles.taskTitle} numberOfLines={2}>
-                              {task.title}
-                            </Text>
-                            <View style={styles.taskMeta}>
-                              {statusWord ? (
-                                <Text
-                                  variant="footnote"
-                                  style={[styles.metaTag, { color: task.late || task.blocked ? c.amberInk : c.info }]}
-                                >
-                                  {statusWord}
-                                </Text>
-                              ) : null}
-                              <Text variant="footnote" tone="muted" numberOfLines={1} style={styles.shrink}>
-                                {metaParts}
-                              </Text>
-                            </View>
-                          </View>
-                          {effectiveWho === DAILY_ALL ? (
-                            <View style={[styles.whoTag, { backgroundColor: c.plate }]}>
-                              <Text variant="caption" style={[styles.whoText, { color: c.muted }]} numberOfLines={1}>
-                                {task.assigneeName}
-                              </Text>
-                            </View>
-                          ) : null}
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                ) : (
-                  <Text variant="footnote" tone="muted" style={styles.emptyDay}>
-                    {t("home.agenda.noneDay")}
-                  </Text>
-                )}
-
-                <Pressable
-                  onPress={() => router.push("/issues")}
-                  accessibilityRole="button"
-                  accessibilityLabel={w.seeAgenda}
-                  style={({ pressed }) => [styles.footer, { borderTopColor: c.line }, pressed && styles.pressed]}
-                >
-                  <Text variant="footnote" style={[styles.footerLink, { color: c.greenText }]}>
-                    {w.seeAgenda}
-                  </Text>
-                  <View style={styles.stripTrail}>
-                    {visibleTasks.more > 0 ? (
-                      <Text variant="footnote" tone="faint">
-                        {w.moreTasks(visibleTasks.more)}
-                      </Text>
-                    ) : null}
-                    <Icon name="right" size={13} color={c.greenText} />
-                  </View>
-                </Pressable>
-              </View>
-            ) : null}
-          </View>
-        ) : null}
+        {open ? drawer : null}
       </GlassCard>
       {/* Thin travelling green gradient line ONLY on the daily card's bottom edge, with a faint halo underneath. */}
       <BottomEdgeGlow insetFraction={0.1} style={styles.edgeGlow} />
@@ -451,6 +490,8 @@ const styles = StyleSheet.create({
   ring: { borderRadius: 12, borderWidth: 2, overflow: "hidden" },
   chevUp: { transform: [{ rotate: "180deg" }] },
   drawer: { borderTopWidth: StyleSheet.hairlineWidth, padding: 12, gap: 14 },
+  // The sheet's panel: its sections 14 apart, on the sheet's own sides.
+  panel: { gap: 14 },
   section: { gap: 8 },
   secLabel: { fontWeight: weights.bold, textTransform: "uppercase", letterSpacing: 0.5 },
   rowCard: {

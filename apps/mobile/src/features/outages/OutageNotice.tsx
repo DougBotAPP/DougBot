@@ -22,13 +22,13 @@ export const openSwitchComputer = (machineId: string) => router.push(`/switch-co
  * screen yet, so the web's "Ver computador" is left out. Shows only for who can manage the agents
  * (the endpoint refuses the others); nothing while none is offline.
  */
-export function OutageNotices() {
+export function OutageNotices({ flush = false }: { flush?: boolean } = {}) {
   const { outages, data } = useMachineOutages();
   const { dismissed, dismiss } = useDismissedOutages(outages, Boolean(data));
   const shown = outages.filter((o) => !dismissed.includes(outageKey(o)));
   if (shown.length === 0) return null;
   return (
-    <View style={styles.list}>
+    <View style={[styles.list, flush ? styles.flush : null]}>
       {shown.map((o) => (
         <OutageNotice key={o.machineId} outage={o} onDismiss={() => dismiss(o)} />
       ))}
@@ -112,6 +112,8 @@ const CLOSE = 40;
 
 const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8, gap: 10 },
+  // Inside a sheet ("Hoje"), which has its own sides: none of the list's.
+  flush: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
   card: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
   top: { flexDirection: "row", alignItems: "flex-start", gap: 4 },
   line: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: 10 },
