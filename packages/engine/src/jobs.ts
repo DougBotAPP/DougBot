@@ -94,6 +94,7 @@ import { GITHUB_EVENT_JOB, type GitHubAppEvent, handleGitHubAppEvent } from "./g
 import { FILE_JOIN_REQUEST_JOB, fileJoinRequest } from "./invite-requests";
 import { announceTaskConversation } from "./issues";
 import type { JevKey, JevKeySource } from "./jev-key";
+import { tunedBar } from "./jev-tuning";
 import { DEEP_MENTION_THRESHOLD, DEEP_WAKE_HOP, MENTION_WAKE_THRESHOLD, mentionNeedsNothing } from "./judge";
 import { announceLearned } from "./learned-line";
 import { isLearnedLine, isMemoryReviewLine, LEARNED_LINE_JOB } from "./learned-words";
@@ -355,7 +356,9 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
   const routing = messageRouter(deps);
 
   // An agent's @mention is credit or a reference: it wakes the other agent only when it plainly asks it something.
-  const mentionThreshold = deps.router?.mentionThreshold ?? MENTION_WAKE_THRESHOLD;
+  // Tuned from what turned out true (docs/adr/doug-0135-jev-outcomes.md): the judge's bar is on "needs nothing".
+  const mentionThreshold =
+    1 - tunedBar("mention_needs_nothing", 1 - (deps.router?.mentionThreshold ?? MENTION_WAKE_THRESHOLD));
   /**
    * Which agents an agent's @mentions wake (ADR 0089, addendum 2026-11-10): the judge asks, per mentioned agent,
    * whether the message leaves it nothing to do, in any language, reading the message being answered too; it wakes
@@ -404,6 +407,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         const out = await mentionNeedsNothing(judge, {
           orgId: message.orgId,
           agentId: message.authorAgentId,
+          messageId: message.id,
           body: message.body,
           author: author ? `@${author.handle}` : "agent",
           answering,
