@@ -1067,8 +1067,8 @@
         "confirmedLead": "Ta place est réservée. L'invitation arrive dans ta boîte mail."
       },
       "foot": {
-        "credits": "Inclut du code open source de :",
-        "line": "Votre bras droit, avec une équipe d'IA."
+        "line": "Votre bras droit, avec une équipe d'IA.",
+        "credits": "Inclut du code open source de :"
       }
     },
     "interests": {
@@ -9838,6 +9838,61 @@
       "moved": "{{title}} : {{group}}, {{position}} sur {{total}}.",
       "dropped": "Carte {{title}} déposée dans {{group}}.",
       "canceled": "Carte {{title}} remise à sa place."
+    }
+  },
+  "crm": {
+    "contactsTitle": "Contacts",
+    "companiesTitle": "Entreprises",
+    "newContact": "Nouveau contact",
+    "newCompany": "Nouvelle entreprise",
+    "searchContacts": "Rechercher par nom, e-mail, téléphone ou origine…",
+    "searchCompanies": "Rechercher une entreprise par nom, domaine ou secteur…",
+    "emptyContacts": "Aucun contact pour l’instant.",
+    "emptyCompanies": "Aucune entreprise pour l’instant.",
+    "fields": {
+      "name": "Nom",
+      "email": "E-mail",
+      "phone": "Téléphone",
+      "whatsappJid": "Identifiant WhatsApp",
+      "role": "Poste",
+      "source": "Origine",
+      "tags": "Étiquettes",
+      "company": "Entreprise",
+      "domain": "Domaine",
+      "segment": "Secteur",
+      "notes": "Notes",
+      "owner": "Responsable"
+    },
+    "cardsCount_one": "{{count}} carte",
+    "cardsCount_many": "{{count}} cartes",
+    "cardsCount_other": "{{count}} cartes",
+    "contactsCount_one": "{{count}} contact",
+    "contactsCount_many": "{{count}} contacts",
+    "contactsCount_other": "{{count}} contacts",
+    "duplicateFound": "Un contact avec les mêmes informations existe déjà.",
+    "mergeInto": "Fusionner avec un autre contact",
+    "mergeConfirm": "Confirmer la fusion de {{source}} dans {{target}}",
+    "mergeHint": "Les cartes de tableau et les conversations WhatsApp liées passeront au contact choisi.",
+    "timeline": "Historique",
+    "noTimeline": "Aucune activité visible enregistrée.",
+    "linkedCards": "Cartes liées",
+    "linkedChats": "Conversations WhatsApp",
+    "deleteContact": "Supprimer le contact",
+    "deleteCompany": "Supprimer l’entreprise",
+    "edit": "Modifier",
+    "confirm": "Confirmer",
+    "whatsappPanel": {
+      "title": "CRM du contact",
+      "unlinked": "Conversation non liée à un contact.",
+      "suggested": "Correspondances suggérées",
+      "link": "Lier",
+      "unlink": "Délier",
+      "createFromChat": "Créer un contact à partir de la conversation",
+      "createDeal": "Créer une carte sur le tableau",
+      "pickBoard": "Tableau",
+      "pickList": "Étape",
+      "dealTitlePlaceholder": "Titre de l’affaire ou de la carte",
+      "openCard": "Ouvrir la carte"
     }
   },
   "routines": {

@@ -1081,8 +1081,8 @@
         "confirmedLead": "Место за вами. Приглашение придёт на почту."
       },
       "foot": {
-        "credits": "Использует открытый код:",
-        "line": "Ваша правая рука с командой ИИ."
+        "line": "Ваша правая рука с командой ИИ.",
+        "credits": "Использует открытый код:"
       }
     },
     "interests": {
@@ -10093,6 +10093,63 @@
       "moved": "{{title}}: {{group}}, {{position}} из {{total}}.",
       "dropped": "Карточка {{title}} перемещена: {{group}}.",
       "canceled": "Карточка {{title}} вернулась на место."
+    }
+  },
+  "crm": {
+    "contactsTitle": "Контакты",
+    "companiesTitle": "Компании",
+    "newContact": "Новый контакт",
+    "newCompany": "Новая компания",
+    "searchContacts": "Поиск по имени, email, телефону или источнику…",
+    "searchCompanies": "Поиск компании по названию, домену или сегменту…",
+    "emptyContacts": "Контактов пока нет.",
+    "emptyCompanies": "Компаний пока нет.",
+    "fields": {
+      "name": "Имя",
+      "email": "Email",
+      "phone": "Телефон",
+      "whatsappJid": "ID WhatsApp",
+      "role": "Должность",
+      "source": "Источник",
+      "tags": "Теги",
+      "company": "Компания",
+      "domain": "Домен",
+      "segment": "Сегмент",
+      "notes": "Заметки",
+      "owner": "Ответственный"
+    },
+    "cardsCount_one": "{{count}} карточка",
+    "cardsCount_few": "{{count}} карточки",
+    "cardsCount_many": "{{count}} карточек",
+    "cardsCount_other": "{{count}} карточки",
+    "contactsCount_one": "{{count}} контакт",
+    "contactsCount_few": "{{count}} контакта",
+    "contactsCount_many": "{{count}} контактов",
+    "contactsCount_other": "{{count}} контакта",
+    "duplicateFound": "Контакт с такими же данными уже есть.",
+    "mergeInto": "Объединить с другим контактом",
+    "mergeConfirm": "Подтвердите объединение {{source}} с {{target}}",
+    "mergeHint": "Связанные карточки досок и чаты WhatsApp перейдут к выбранному контакту.",
+    "timeline": "История",
+    "noTimeline": "Видимых действий не записано.",
+    "linkedCards": "Связанные карточки",
+    "linkedChats": "Разговоры в WhatsApp",
+    "deleteContact": "Удалить контакт",
+    "deleteCompany": "Удалить компанию",
+    "edit": "Изменить",
+    "confirm": "Подтвердить",
+    "whatsappPanel": {
+      "title": "CRM контакта",
+      "unlinked": "Чат не связан с контактом.",
+      "suggested": "Похожие контакты",
+      "link": "Связать",
+      "unlink": "Отвязать",
+      "createFromChat": "Создать контакт из чата",
+      "createDeal": "Создать карточку на доске",
+      "pickBoard": "Доска",
+      "pickList": "Этап",
+      "dealTitlePlaceholder": "Название сделки или карточки",
+      "openCard": "Открыть карточку"
     }
   },
   "routines": {

@@ -1053,8 +1053,8 @@
         "confirmedLead": "Je plek is bewaard. De uitnodiging komt in je e-mail."
       },
       "foot": {
-        "credits": "Bevat opensourcecode van:",
-        "line": "Je rechterhand, met een AI-team."
+        "line": "Je rechterhand, met een AI-team.",
+        "credits": "Bevat opensourcecode van:"
       }
     },
     "interests": {
@@ -9570,6 +9570,59 @@
       "moved": "{{title}}: {{group}}, {{position}} van {{total}}.",
       "dropped": "{{title}} neergezet in {{group}}.",
       "canceled": "{{title}} staat weer op zijn plek."
+    }
+  },
+  "crm": {
+    "contactsTitle": "Contacten",
+    "companiesTitle": "Bedrijven",
+    "newContact": "Nieuw contact",
+    "newCompany": "Nieuw bedrijf",
+    "searchContacts": "Zoek op naam, e-mail, telefoon of bron…",
+    "searchCompanies": "Zoek een bedrijf op naam, domein of segment…",
+    "emptyContacts": "Nog geen contacten.",
+    "emptyCompanies": "Nog geen bedrijven.",
+    "fields": {
+      "name": "Naam",
+      "email": "E-mail",
+      "phone": "Telefoon",
+      "whatsappJid": "WhatsApp-ID",
+      "role": "Functie",
+      "source": "Bron",
+      "tags": "Labels",
+      "company": "Bedrijf",
+      "domain": "Domein",
+      "segment": "Segment",
+      "notes": "Notities",
+      "owner": "Eigenaar"
+    },
+    "cardsCount_one": "{{count}} kaart",
+    "cardsCount_other": "{{count}} kaarten",
+    "contactsCount_one": "{{count}} contact",
+    "contactsCount_other": "{{count}} contacten",
+    "duplicateFound": "Er bestaat al een contact met overeenkomende gegevens.",
+    "mergeInto": "Samenvoegen met een ander contact",
+    "mergeConfirm": "Samenvoegen van {{source}} met {{target}} bevestigen",
+    "mergeHint": "Gekoppelde bordkaarten en WhatsApp-chats gaan naar het gekozen contact.",
+    "timeline": "Tijdlijn",
+    "noTimeline": "Geen zichtbare activiteit vastgelegd.",
+    "linkedCards": "Gekoppelde kaarten",
+    "linkedChats": "WhatsApp-gesprekken",
+    "deleteContact": "Contact verwijderen",
+    "deleteCompany": "Bedrijf verwijderen",
+    "edit": "Bewerken",
+    "confirm": "Bevestigen",
+    "whatsappPanel": {
+      "title": "Contact-CRM",
+      "unlinked": "Chat niet gekoppeld aan een contact.",
+      "suggested": "Voorgestelde overeenkomsten",
+      "link": "Koppelen",
+      "unlink": "Ontkoppelen",
+      "createFromChat": "Contact maken vanuit de chat",
+      "createDeal": "Kaart op het bord maken",
+      "pickBoard": "Bord",
+      "pickList": "Fase",
+      "dealTitlePlaceholder": "Titel van de deal of kaart",
+      "openCard": "Kaart openen"
     }
   },
   "routines": {

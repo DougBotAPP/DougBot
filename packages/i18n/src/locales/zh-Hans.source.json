@@ -2426,11 +2426,11 @@
   "companies.landing.join.confirmedLead": {
     "value": "Your spot is saved. The invitation arrives in your email."
   },
-  "companies.landing.foot.credits": {
-    "value": "Includes open source code from:"
-  },
   "companies.landing.foot.line": {
     "value": "Your right hand, with an AI team."
+  },
+  "companies.landing.foot.credits": {
+    "value": "Includes open source code from:"
   },
   "companies.interests.design": {
     "value": "Design"
@@ -22900,6 +22900,147 @@
   "kanban.drag.canceled": {
     "value": "{{title}} went back."
   },
+  "crm.contactsTitle": {
+    "value": "Contacts"
+  },
+  "crm.companiesTitle": {
+    "value": "Companies"
+  },
+  "crm.newContact": {
+    "value": "New contact"
+  },
+  "crm.newCompany": {
+    "value": "New company"
+  },
+  "crm.searchContacts": {
+    "value": "Search by name, email, phone or source…"
+  },
+  "crm.searchCompanies": {
+    "value": "Search company by name, domain or segment…"
+  },
+  "crm.emptyContacts": {
+    "value": "No contacts yet."
+  },
+  "crm.emptyCompanies": {
+    "value": "No companies yet."
+  },
+  "crm.fields.name": {
+    "value": "Name"
+  },
+  "crm.fields.email": {
+    "value": "Email"
+  },
+  "crm.fields.phone": {
+    "value": "Phone"
+  },
+  "crm.fields.whatsappJid": {
+    "value": "WhatsApp ID"
+  },
+  "crm.fields.role": {
+    "value": "Job title"
+  },
+  "crm.fields.source": {
+    "value": "Source"
+  },
+  "crm.fields.tags": {
+    "value": "Tags"
+  },
+  "crm.fields.company": {
+    "value": "Company"
+  },
+  "crm.fields.domain": {
+    "value": "Domain"
+  },
+  "crm.fields.segment": {
+    "value": "Segment"
+  },
+  "crm.fields.notes": {
+    "value": "Notes"
+  },
+  "crm.fields.owner": {
+    "value": "Owner"
+  },
+  "crm.cardsCount": {
+    "value": {
+      "one": "{{count}} card",
+      "other": "{{count}} cards"
+    }
+  },
+  "crm.contactsCount": {
+    "value": {
+      "one": "{{count}} contact",
+      "other": "{{count}} contacts"
+    }
+  },
+  "crm.duplicateFound": {
+    "value": "A contact with matching details already exists."
+  },
+  "crm.mergeInto": {
+    "value": "Merge into another contact"
+  },
+  "crm.mergeConfirm": {
+    "value": "Confirm merge of {{source}} into {{target}}"
+  },
+  "crm.mergeHint": {
+    "value": "Linked board cards and WhatsApp chats will move to the chosen contact."
+  },
+  "crm.timeline": {
+    "value": "Timeline"
+  },
+  "crm.noTimeline": {
+    "value": "No visible activity recorded."
+  },
+  "crm.linkedCards": {
+    "value": "Linked cards"
+  },
+  "crm.linkedChats": {
+    "value": "WhatsApp conversations"
+  },
+  "crm.deleteContact": {
+    "value": "Delete contact"
+  },
+  "crm.deleteCompany": {
+    "value": "Delete company"
+  },
+  "crm.edit": {
+    "value": "Edit"
+  },
+  "crm.confirm": {
+    "value": "Confirm"
+  },
+  "crm.whatsappPanel.title": {
+    "value": "Contact CRM"
+  },
+  "crm.whatsappPanel.unlinked": {
+    "value": "Chat not linked to a contact."
+  },
+  "crm.whatsappPanel.suggested": {
+    "value": "Suggested matches"
+  },
+  "crm.whatsappPanel.link": {
+    "value": "Link"
+  },
+  "crm.whatsappPanel.unlink": {
+    "value": "Unlink"
+  },
+  "crm.whatsappPanel.createFromChat": {
+    "value": "Create contact from chat"
+  },
+  "crm.whatsappPanel.createDeal": {
+    "value": "Create card on board"
+  },
+  "crm.whatsappPanel.pickBoard": {
+    "value": "Board"
+  },
+  "crm.whatsappPanel.pickList": {
+    "value": "Stage"
+  },
+  "crm.whatsappPanel.dealTitlePlaceholder": {
+    "value": "Deal or card title"
+  },
+  "crm.whatsappPanel.openCard": {
+    "value": "Open card"
+  },
   "routines.filters": {
     "value": "Filter routines"
   },
@@ -36806,17 +36947,14 @@
   "toolNames.label.send_for_approval": {
     "value": "Send for approval"
   },
-  "toolNames.label.delete_portal_post": {
-    "value": "Delete the post from the portal"
-  },
-  "toolNames.label.edit_portal_post": {
-    "value": "Change the post at the portal"
-  },
   "toolNames.label.send_new_version": {
     "value": "Send the new version"
   },
   "toolNames.label.delete_portal_post": {
     "value": "Delete the post from the portal"
+  },
+  "toolNames.label.edit_portal_post": {
+    "value": "Change the post at the portal"
   },
   "toolNames.label.schedule_post": {
     "value": "Schedule post"

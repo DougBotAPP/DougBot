@@ -1053,8 +1053,8 @@
         "confirmedLead": "Dein Platz ist reserviert. Die Einladung kommt per E-Mail."
       },
       "foot": {
-        "credits": "Enthält Open-Source-Code von:",
-        "line": "Deine rechte Hand, mit einem KI-Team."
+        "line": "Deine rechte Hand, mit einem KI-Team.",
+        "credits": "Enthält Open-Source-Code von:"
       }
     },
     "interests": {
@@ -9522,6 +9522,59 @@
       "moved": "{{title}}: {{group}}, {{position}} von {{total}}.",
       "dropped": "{{title}} in {{group}} abgelegt.",
       "canceled": "{{title}} ist zurück an seinem Platz."
+    }
+  },
+  "crm": {
+    "contactsTitle": "Kontakte",
+    "companiesTitle": "Unternehmen",
+    "newContact": "Neuer Kontakt",
+    "newCompany": "Neues Unternehmen",
+    "searchContacts": "Nach Name, E-Mail, Telefon oder Quelle suchen…",
+    "searchCompanies": "Unternehmen nach Name, Domain oder Branche suchen…",
+    "emptyContacts": "Noch keine Kontakte.",
+    "emptyCompanies": "Noch keine Unternehmen.",
+    "fields": {
+      "name": "Name",
+      "email": "E-Mail",
+      "phone": "Telefon",
+      "whatsappJid": "WhatsApp-ID",
+      "role": "Position",
+      "source": "Quelle",
+      "tags": "Tags",
+      "company": "Unternehmen",
+      "domain": "Domain",
+      "segment": "Branche",
+      "notes": "Notizen",
+      "owner": "Verantwortlich"
+    },
+    "cardsCount_one": "{{count}} Karte",
+    "cardsCount_other": "{{count}} Karten",
+    "contactsCount_one": "{{count}} Kontakt",
+    "contactsCount_other": "{{count}} Kontakte",
+    "duplicateFound": "Ein Kontakt mit übereinstimmenden Angaben existiert bereits.",
+    "mergeInto": "Mit einem anderen Kontakt zusammenführen",
+    "mergeConfirm": "Zusammenführen von {{source}} mit {{target}} bestätigen",
+    "mergeHint": "Verknüpfte Board-Karten und WhatsApp-Chats gehen auf den gewählten Kontakt über.",
+    "timeline": "Verlauf",
+    "noTimeline": "Keine sichtbare Aktivität erfasst.",
+    "linkedCards": "Verknüpfte Karten",
+    "linkedChats": "WhatsApp-Unterhaltungen",
+    "deleteContact": "Kontakt löschen",
+    "deleteCompany": "Unternehmen löschen",
+    "edit": "Bearbeiten",
+    "confirm": "Bestätigen",
+    "whatsappPanel": {
+      "title": "Kontakt-CRM",
+      "unlinked": "Chat ist mit keinem Kontakt verknüpft.",
+      "suggested": "Vorgeschlagene Treffer",
+      "link": "Verknüpfen",
+      "unlink": "Verknüpfung lösen",
+      "createFromChat": "Kontakt aus dem Chat anlegen",
+      "createDeal": "Karte im Board anlegen",
+      "pickBoard": "Board",
+      "pickList": "Phase",
+      "dealTitlePlaceholder": "Titel des Deals oder der Karte",
+      "openCard": "Karte öffnen"
     }
   },
   "routines": {

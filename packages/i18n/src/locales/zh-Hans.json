@@ -1039,8 +1039,8 @@
         "confirmedLead": "你的位置已保留，邀请会发到你的邮箱。"
       },
       "foot": {
-        "credits": "包含以下项目的开源代码：",
-        "line": "你的得力助手，带着一支 AI 团队。"
+        "line": "你的得力助手，带着一支 AI 团队。",
+        "credits": "包含以下项目的开源代码："
       }
     },
     "interests": {
@@ -9249,6 +9249,57 @@
       "moved": "{{title}}：{{group}}，第 {{position}} 张，共 {{total}} 张。",
       "dropped": "{{title}} 已放到 {{group}}。",
       "canceled": "{{title}} 已回到原位。"
+    }
+  },
+  "crm": {
+    "contactsTitle": "联系人",
+    "companiesTitle": "公司",
+    "newContact": "新建联系人",
+    "newCompany": "新建公司",
+    "searchContacts": "按姓名、邮箱、电话或来源搜索…",
+    "searchCompanies": "按名称、域名或行业搜索公司…",
+    "emptyContacts": "还没有联系人。",
+    "emptyCompanies": "还没有公司。",
+    "fields": {
+      "name": "姓名",
+      "email": "邮箱",
+      "phone": "电话",
+      "whatsappJid": "WhatsApp ID",
+      "role": "职位",
+      "source": "来源",
+      "tags": "标签",
+      "company": "公司",
+      "domain": "域名",
+      "segment": "行业",
+      "notes": "备注",
+      "owner": "负责人"
+    },
+    "cardsCount_other": "{{count}} 张卡片",
+    "contactsCount_other": "{{count}} 个联系人",
+    "duplicateFound": "已存在信息相同的联系人。",
+    "mergeInto": "合并到其他联系人",
+    "mergeConfirm": "确认将 {{source}} 合并到 {{target}}",
+    "mergeHint": "关联的看板卡片和 WhatsApp 聊天会转到所选联系人。",
+    "timeline": "时间线",
+    "noTimeline": "没有记录到可见的活动。",
+    "linkedCards": "关联的卡片",
+    "linkedChats": "WhatsApp 对话",
+    "deleteContact": "删除联系人",
+    "deleteCompany": "删除公司",
+    "edit": "编辑",
+    "confirm": "确认",
+    "whatsappPanel": {
+      "title": "联系人 CRM",
+      "unlinked": "此聊天未关联联系人。",
+      "suggested": "推荐匹配",
+      "link": "关联",
+      "unlink": "取消关联",
+      "createFromChat": "从聊天创建联系人",
+      "createDeal": "在看板上创建卡片",
+      "pickBoard": "看板",
+      "pickList": "阶段",
+      "dealTitlePlaceholder": "商机或卡片标题",
+      "openCard": "打开卡片"
     }
   },
   "routines": {

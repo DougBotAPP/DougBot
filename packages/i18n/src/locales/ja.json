@@ -1039,8 +1039,8 @@
         "confirmedLead": "枠を確保しました。招待はメールで届きます。"
       },
       "foot": {
-        "credits": "使用しているオープンソースコード：",
-        "line": "あなたの右腕と、AIチーム。"
+        "line": "あなたの右腕と、AIチーム。",
+        "credits": "使用しているオープンソースコード："
       }
     },
     "interests": {
@@ -9202,6 +9202,57 @@
       "moved": "{{title}}：{{group}}、{{total}}件中{{position}}番目。",
       "dropped": "{{title}}を{{group}}に置きました。",
       "canceled": "{{title}}を元の位置に戻しました。"
+    }
+  },
+  "crm": {
+    "contactsTitle": "連絡先",
+    "companiesTitle": "会社",
+    "newContact": "新しい連絡先",
+    "newCompany": "新しい会社",
+    "searchContacts": "名前、メール、電話番号、流入元で検索…",
+    "searchCompanies": "会社を名前、ドメイン、業種で検索…",
+    "emptyContacts": "連絡先はまだありません。",
+    "emptyCompanies": "会社はまだありません。",
+    "fields": {
+      "name": "名前",
+      "email": "メール",
+      "phone": "電話番号",
+      "whatsappJid": "WhatsApp ID",
+      "role": "役職",
+      "source": "流入元",
+      "tags": "タグ",
+      "company": "会社",
+      "domain": "ドメイン",
+      "segment": "業種",
+      "notes": "メモ",
+      "owner": "担当者"
+    },
+    "cardsCount_other": "{{count}} 枚のカード",
+    "contactsCount_other": "{{count}} 件の連絡先",
+    "duplicateFound": "同じ情報の連絡先がすでにあります。",
+    "mergeInto": "別の連絡先に統合",
+    "mergeConfirm": "{{source}} を {{target}} に統合することを確認",
+    "mergeHint": "リンクされたボードのカードと WhatsApp のチャットは、選んだ連絡先に移ります。",
+    "timeline": "タイムライン",
+    "noTimeline": "記録された表示可能なアクティビティはありません。",
+    "linkedCards": "リンクされたカード",
+    "linkedChats": "WhatsApp の会話",
+    "deleteContact": "連絡先を削除",
+    "deleteCompany": "会社を削除",
+    "edit": "編集",
+    "confirm": "確認",
+    "whatsappPanel": {
+      "title": "連絡先の CRM",
+      "unlinked": "このチャットは連絡先にリンクされていません。",
+      "suggested": "候補",
+      "link": "リンク",
+      "unlink": "リンクを解除",
+      "createFromChat": "チャットから連絡先を作成",
+      "createDeal": "ボードにカードを作成",
+      "pickBoard": "ボード",
+      "pickList": "ステージ",
+      "dealTitlePlaceholder": "商談またはカードのタイトル",
+      "openCard": "カードを開く"
     }
   },
   "routines": {

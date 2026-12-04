@@ -1053,8 +1053,8 @@
         "confirmedLead": "Yerin ayrıldı. Davet e-postana gelecek."
       },
       "foot": {
-        "credits": "Açık kaynak kodu içerir:",
-        "line": "Sağ kolun, bir yapay zeka ekibiyle."
+        "line": "Sağ kolun, bir yapay zeka ekibiyle.",
+        "credits": "Açık kaynak kodu içerir:"
       }
     },
     "interests": {
@@ -9481,6 +9481,59 @@
       "moved": "{{title}}: {{group}}, {{position}}/{{total}}.",
       "dropped": "{{title}} bırakıldı: {{group}}.",
       "canceled": "{{title}} yerine döndü."
+    }
+  },
+  "crm": {
+    "contactsTitle": "Kişiler",
+    "companiesTitle": "Şirketler",
+    "newContact": "Yeni kişi",
+    "newCompany": "Yeni şirket",
+    "searchContacts": "Ad, e-posta, telefon veya kaynakla ara…",
+    "searchCompanies": "Şirketi ad, alan adı veya sektörle ara…",
+    "emptyContacts": "Henüz kişi yok.",
+    "emptyCompanies": "Henüz şirket yok.",
+    "fields": {
+      "name": "Ad",
+      "email": "E-posta",
+      "phone": "Telefon",
+      "whatsappJid": "WhatsApp kimliği",
+      "role": "Unvan",
+      "source": "Kaynak",
+      "tags": "Etiketler",
+      "company": "Şirket",
+      "domain": "Alan adı",
+      "segment": "Sektör",
+      "notes": "Notlar",
+      "owner": "Sorumlu"
+    },
+    "cardsCount_one": "{{count}} kart",
+    "cardsCount_other": "{{count}} kart",
+    "contactsCount_one": "{{count}} kişi",
+    "contactsCount_other": "{{count}} kişi",
+    "duplicateFound": "Bilgileri eşleşen bir kişi zaten var.",
+    "mergeInto": "Başka bir kişiyle birleştir",
+    "mergeConfirm": "{{source}} kişisinin {{target}} ile birleştirilmesini onayla",
+    "mergeHint": "Bağlı pano kartları ve WhatsApp sohbetleri seçilen kişiye taşınır.",
+    "timeline": "Zaman çizelgesi",
+    "noTimeline": "Kayıtlı görünür etkinlik yok.",
+    "linkedCards": "Bağlı kartlar",
+    "linkedChats": "WhatsApp sohbetleri",
+    "deleteContact": "Kişiyi sil",
+    "deleteCompany": "Şirketi sil",
+    "edit": "Düzenle",
+    "confirm": "Onayla",
+    "whatsappPanel": {
+      "title": "Kişi CRM’i",
+      "unlinked": "Sohbet bir kişiye bağlı değil.",
+      "suggested": "Önerilen eşleşmeler",
+      "link": "Bağla",
+      "unlink": "Bağlantıyı kaldır",
+      "createFromChat": "Sohbetten kişi oluştur",
+      "createDeal": "Panoda kart oluştur",
+      "pickBoard": "Pano",
+      "pickList": "Aşama",
+      "dealTitlePlaceholder": "Fırsat veya kart başlığı",
+      "openCard": "Kartı aç"
     }
   },
   "routines": {

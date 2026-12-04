@@ -1039,8 +1039,8 @@
         "confirmedLead": "자리가 저장됐어요. 초대는 이메일로 가요."
       },
       "foot": {
-        "credits": "사용된 오픈소스 코드:",
-        "line": "AI 팀을 거느린 여러분의 오른팔."
+        "line": "AI 팀을 거느린 여러분의 오른팔.",
+        "credits": "사용된 오픈소스 코드:"
       }
     },
     "interests": {
@@ -9199,6 +9199,57 @@
       "moved": "{{title}}: {{group}}, {{total}}개 중 {{position}}번째.",
       "dropped": "{{title}}을(를) {{group}}에 놓았어요.",
       "canceled": "{{title}}이(가) 제자리로 돌아갔어요."
+    }
+  },
+  "crm": {
+    "contactsTitle": "연락처",
+    "companiesTitle": "회사",
+    "newContact": "새 연락처",
+    "newCompany": "새 회사",
+    "searchContacts": "이름, 이메일, 전화번호 또는 유입 경로로 검색…",
+    "searchCompanies": "이름, 도메인 또는 업종으로 회사 검색…",
+    "emptyContacts": "아직 연락처가 없습니다.",
+    "emptyCompanies": "아직 회사가 없습니다.",
+    "fields": {
+      "name": "이름",
+      "email": "이메일",
+      "phone": "전화번호",
+      "whatsappJid": "WhatsApp ID",
+      "role": "직책",
+      "source": "유입 경로",
+      "tags": "태그",
+      "company": "회사",
+      "domain": "도메인",
+      "segment": "업종",
+      "notes": "메모",
+      "owner": "담당자"
+    },
+    "cardsCount_other": "카드 {{count}}개",
+    "contactsCount_other": "연락처 {{count}}개",
+    "duplicateFound": "일치하는 정보의 연락처가 이미 있습니다.",
+    "mergeInto": "다른 연락처로 병합",
+    "mergeConfirm": "{{source}}을(를) {{target}}(으)로 병합 확인",
+    "mergeHint": "연결된 보드 카드와 WhatsApp 채팅이 선택한 연락처로 옮겨집니다.",
+    "timeline": "타임라인",
+    "noTimeline": "기록된 활동이 없습니다.",
+    "linkedCards": "연결된 카드",
+    "linkedChats": "WhatsApp 대화",
+    "deleteContact": "연락처 삭제",
+    "deleteCompany": "회사 삭제",
+    "edit": "편집",
+    "confirm": "확인",
+    "whatsappPanel": {
+      "title": "연락처 CRM",
+      "unlinked": "연락처에 연결되지 않은 채팅입니다.",
+      "suggested": "추천 항목",
+      "link": "연결",
+      "unlink": "연결 해제",
+      "createFromChat": "채팅에서 연락처 만들기",
+      "createDeal": "보드에 카드 만들기",
+      "pickBoard": "보드",
+      "pickList": "단계",
+      "dealTitlePlaceholder": "거래 또는 카드 제목",
+      "openCard": "카드 열기"
     }
   },
   "routines": {

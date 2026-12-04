@@ -1067,8 +1067,8 @@
         "confirmedLead": "Il tuo posto è salvato. L'invito arriva nella tua email."
       },
       "foot": {
-        "credits": "Include codice open source di:",
-        "line": "Il tuo braccio destro, con un team di IA."
+        "line": "Il tuo braccio destro, con un team di IA.",
+        "credits": "Include codice open source di:"
       }
     },
     "interests": {
@@ -9847,6 +9847,61 @@
       "moved": "{{title}}: {{group}}, {{position}} di {{total}}.",
       "dropped": "{{title}} lasciata in {{group}}.",
       "canceled": "{{title}} è tornata al suo posto."
+    }
+  },
+  "crm": {
+    "contactsTitle": "Contatti",
+    "companiesTitle": "Aziende",
+    "newContact": "Nuovo contatto",
+    "newCompany": "Nuova azienda",
+    "searchContacts": "Cerca per nome, email, telefono o origine…",
+    "searchCompanies": "Cerca azienda per nome, dominio o settore…",
+    "emptyContacts": "Ancora nessun contatto.",
+    "emptyCompanies": "Ancora nessuna azienda.",
+    "fields": {
+      "name": "Nome",
+      "email": "Email",
+      "phone": "Telefono",
+      "whatsappJid": "ID WhatsApp",
+      "role": "Ruolo",
+      "source": "Origine",
+      "tags": "Etichette",
+      "company": "Azienda",
+      "domain": "Dominio",
+      "segment": "Settore",
+      "notes": "Note",
+      "owner": "Responsabile"
+    },
+    "cardsCount_one": "{{count}} scheda",
+    "cardsCount_many": "{{count}} schede",
+    "cardsCount_other": "{{count}} schede",
+    "contactsCount_one": "{{count}} contatto",
+    "contactsCount_many": "{{count}} contatti",
+    "contactsCount_other": "{{count}} contatti",
+    "duplicateFound": "Esiste già un contatto con dati corrispondenti.",
+    "mergeInto": "Unisci a un altro contatto",
+    "mergeConfirm": "Conferma l’unione di {{source}} in {{target}}",
+    "mergeHint": "Le schede delle bacheche e le chat WhatsApp collegate passeranno al contatto scelto.",
+    "timeline": "Cronologia",
+    "noTimeline": "Nessuna attività visibile registrata.",
+    "linkedCards": "Schede collegate",
+    "linkedChats": "Conversazioni WhatsApp",
+    "deleteContact": "Elimina contatto",
+    "deleteCompany": "Elimina azienda",
+    "edit": "Modifica",
+    "confirm": "Conferma",
+    "whatsappPanel": {
+      "title": "CRM del contatto",
+      "unlinked": "Chat non collegata a un contatto.",
+      "suggested": "Corrispondenze suggerite",
+      "link": "Collega",
+      "unlink": "Scollega",
+      "createFromChat": "Crea contatto dalla chat",
+      "createDeal": "Crea scheda nella bacheca",
+      "pickBoard": "Bacheca",
+      "pickList": "Fase",
+      "dealTitlePlaceholder": "Titolo della trattativa o della scheda",
+      "openCard": "Apri scheda"
     }
   },
   "routines": {

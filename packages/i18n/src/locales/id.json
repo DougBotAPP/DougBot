@@ -1039,8 +1039,8 @@
         "confirmedLead": "Tempatmu sudah disimpan. Undangannya datang ke email kamu."
       },
       "foot": {
-        "credits": "Menyertakan kode sumber terbuka dari:",
-        "line": "Tangan kananmu, dengan tim AI."
+        "line": "Tangan kananmu, dengan tim AI.",
+        "credits": "Menyertakan kode sumber terbuka dari:"
       }
     },
     "interests": {
@@ -9239,6 +9239,57 @@
       "moved": "{{title}}: {{group}}, {{position}} dari {{total}}.",
       "dropped": "{{title}} dilepas di {{group}}.",
       "canceled": "{{title}} kembali ke tempatnya."
+    }
+  },
+  "crm": {
+    "contactsTitle": "Kontak",
+    "companiesTitle": "Perusahaan",
+    "newContact": "Kontak baru",
+    "newCompany": "Perusahaan baru",
+    "searchContacts": "Cari berdasarkan nama, email, telepon, atau sumber…",
+    "searchCompanies": "Cari perusahaan berdasarkan nama, domain, atau segmen…",
+    "emptyContacts": "Belum ada kontak.",
+    "emptyCompanies": "Belum ada perusahaan.",
+    "fields": {
+      "name": "Nama",
+      "email": "Email",
+      "phone": "Telepon",
+      "whatsappJid": "ID WhatsApp",
+      "role": "Jabatan",
+      "source": "Sumber",
+      "tags": "Tag",
+      "company": "Perusahaan",
+      "domain": "Domain",
+      "segment": "Segmen",
+      "notes": "Catatan",
+      "owner": "Penanggung jawab"
+    },
+    "cardsCount_other": "{{count}} kartu",
+    "contactsCount_other": "{{count}} kontak",
+    "duplicateFound": "Kontak dengan data yang sama sudah ada.",
+    "mergeInto": "Gabungkan ke kontak lain",
+    "mergeConfirm": "Konfirmasi penggabungan {{source}} ke {{target}}",
+    "mergeHint": "Kartu papan dan obrolan WhatsApp yang tertaut akan pindah ke kontak yang dipilih.",
+    "timeline": "Linimasa",
+    "noTimeline": "Belum ada aktivitas yang tercatat.",
+    "linkedCards": "Kartu tertaut",
+    "linkedChats": "Percakapan WhatsApp",
+    "deleteContact": "Hapus kontak",
+    "deleteCompany": "Hapus perusahaan",
+    "edit": "Edit",
+    "confirm": "Konfirmasi",
+    "whatsappPanel": {
+      "title": "CRM kontak",
+      "unlinked": "Obrolan belum ditautkan ke kontak.",
+      "suggested": "Kecocokan yang disarankan",
+      "link": "Tautkan",
+      "unlink": "Lepas tautan",
+      "createFromChat": "Buat kontak dari obrolan",
+      "createDeal": "Buat kartu di papan",
+      "pickBoard": "Papan",
+      "pickList": "Tahap",
+      "dealTitlePlaceholder": "Judul kesepakatan atau kartu",
+      "openCard": "Buka kartu"
     }
   },
   "routines": {

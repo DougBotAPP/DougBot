@@ -762,7 +762,8 @@
       "bugReport.pullRequest",
       "bugReport.plan",
       "lab.apps",
-      "onboarding.first.personal"
+      "onboarding.first.personal",
+      "crm.fields.email"
     ],
     "fr": [
       "portal.history.version",
@@ -1373,7 +1374,10 @@
       "lab.memoryNotes",
       "lab.sessionFirst",
       "lab.portal.clients",
-      "onboarding.first.agents"
+      "onboarding.first.agents",
+      "crm.contactsTitle",
+      "crm.fields.notes",
+      "crm.contactsCount"
     ],
     "de": [
       "portal.history.version",
@@ -1948,7 +1952,11 @@
       "lab.apps",
       "lab.folders.name",
       "lab.review.video",
-      "lab.folders.inOther"
+      "lab.folders.inOther",
+      "crm.fields.name",
+      "crm.fields.tags",
+      "crm.fields.domain",
+      "crm.whatsappPanel.pickBoard"
     ],
     "it": [
       "portal.history.slide",
@@ -2423,7 +2431,8 @@
       "bugReport.pullRequest",
       "bugReport.output",
       "lab.review.video",
-      "lab.folders.inOther"
+      "lab.folders.inOther",
+      "crm.fields.email"
     ],
     "nl": [
       "members.agentsCount",
@@ -3178,7 +3187,9 @@
       "lab.home.inReview",
       "lab.review.video",
       "onboarding.first.agents",
-      "lab.folders.inOther"
+      "lab.folders.inOther",
+      "crm.fields.segment",
+      "crm.contactsCount"
     ],
     "ja": [
       "liveVoice.phoneLine.gptLive",
@@ -3417,7 +3428,8 @@
       "places.dev.webhooksSub",
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "crm.fields.whatsappJid"
     ],
     "ko": [
       "liveVoice.phoneLine.gptLive",
@@ -3650,7 +3662,8 @@
       "places.dev.webhooksSub",
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "crm.fields.whatsappJid"
     ],
     "zh-Hans": [
       "liveVoice.phoneLine.gptLive",
@@ -3872,7 +3885,8 @@
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
       "portal.typesLower.reel",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "crm.fields.whatsappJid"
     ],
     "id": [
       "portal.history.slide",
@@ -4276,7 +4290,10 @@
       "portal.typesLower.carousel",
       "portal.typesLower.story",
       "bugReport.pullRequest",
-      "lab.review.video"
+      "lab.review.video",
+      "crm.fields.email",
+      "crm.fields.domain",
+      "crm.edit"
     ],
     "tr": [
       "liveVoice.phoneLine.gptLive",
@@ -5182,7 +5199,8 @@
       "places.dev.webhooksSub",
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "crm.fields.email"
     ]
   },
   "mobile-base": {

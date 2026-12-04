@@ -1081,8 +1081,8 @@
         "confirmedLead": "Twoje miejsce jest zapisane. Zaproszenie przyjdzie na e-mail."
       },
       "foot": {
-        "credits": "Zawiera kod open source z:",
-        "line": "Twoja prawa ręka z zespołem AI."
+        "line": "Twoja prawa ręka z zespołem AI.",
+        "credits": "Zawiera kod open source z:"
       }
     },
     "interests": {
@@ -10127,6 +10127,63 @@
       "moved": "{{title}}: {{group}}, {{position}} z {{total}}.",
       "dropped": "Upuszczono {{title}}: {{group}}.",
       "canceled": "{{title}} wraca na swoje miejsce."
+    }
+  },
+  "crm": {
+    "contactsTitle": "Kontakty",
+    "companiesTitle": "Firmy",
+    "newContact": "Nowy kontakt",
+    "newCompany": "Nowa firma",
+    "searchContacts": "Szukaj po imieniu, e-mailu, telefonie lub źródle…",
+    "searchCompanies": "Szukaj firmy po nazwie, domenie lub branży…",
+    "emptyContacts": "Nie ma jeszcze kontaktów.",
+    "emptyCompanies": "Nie ma jeszcze firm.",
+    "fields": {
+      "name": "Imię i nazwisko",
+      "email": "E-mail",
+      "phone": "Telefon",
+      "whatsappJid": "ID WhatsApp",
+      "role": "Stanowisko",
+      "source": "Źródło",
+      "tags": "Tagi",
+      "company": "Firma",
+      "domain": "Domena",
+      "segment": "Branża",
+      "notes": "Notatki",
+      "owner": "Opiekun"
+    },
+    "cardsCount_one": "{{count}} karta",
+    "cardsCount_few": "{{count}} karty",
+    "cardsCount_many": "{{count}} kart",
+    "cardsCount_other": "{{count}} karty",
+    "contactsCount_one": "{{count}} kontakt",
+    "contactsCount_few": "{{count}} kontakty",
+    "contactsCount_many": "{{count}} kontaktów",
+    "contactsCount_other": "{{count}} kontaktu",
+    "duplicateFound": "Kontakt z pasującymi danymi już istnieje.",
+    "mergeInto": "Scal z innym kontaktem",
+    "mergeConfirm": "Potwierdź scalenie {{source}} z {{target}}",
+    "mergeHint": "Powiązane karty tablic i czaty WhatsApp przejdą do wybranego kontaktu.",
+    "timeline": "Oś czasu",
+    "noTimeline": "Brak zarejestrowanej widocznej aktywności.",
+    "linkedCards": "Powiązane karty",
+    "linkedChats": "Rozmowy WhatsApp",
+    "deleteContact": "Usuń kontakt",
+    "deleteCompany": "Usuń firmę",
+    "edit": "Edytuj",
+    "confirm": "Potwierdź",
+    "whatsappPanel": {
+      "title": "CRM kontaktu",
+      "unlinked": "Czat nie jest powiązany z kontaktem.",
+      "suggested": "Sugerowane dopasowania",
+      "link": "Powiąż",
+      "unlink": "Odłącz",
+      "createFromChat": "Utwórz kontakt z czatu",
+      "createDeal": "Utwórz kartę na tablicy",
+      "pickBoard": "Tablica",
+      "pickList": "Etap",
+      "dealTitlePlaceholder": "Tytuł szansy lub karty",
+      "openCard": "Otwórz kartę"
     }
   },
   "routines": {
