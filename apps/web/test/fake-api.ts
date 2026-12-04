@@ -2046,7 +2046,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       // Live Activities are the iPhone's: the web never starts one.
       liveActivityStart: async () => ({ available: false, start: null }),
+      liveActivityState: async () => ({ state: null, ended: true, dismissInMs: 0, pushes: false }),
       registerLiveActivity: async () => {},
+      liveActivityPresence: async () => {},
       endLiveActivity: async () => {},
     },
     roles: {

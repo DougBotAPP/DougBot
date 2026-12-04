@@ -8,6 +8,8 @@
 #   APPLE_TEAM_ID          the team that signs the app and its extensions
 #   IOS_BUILD_NUMBER_BASE  added to Xcode Cloud's own build number, so builds come after the ones sent from EAS
 #   DOUGBOT_PRANCHA=1      only for a workflow that runs the board (sample screens, no account) on simulators
+#   DOUGBOT_APPLE_TARGETS=1 the lock screen's Live Activity, the Dynamic Island and the notification buttons
+#                          (docs/adr/doug-0021-lock-screen.md): needs app.dougbot.live and app.dougbot.notice at Apple
 set -eu
 
 cd "$CI_PRIMARY_REPOSITORY_PATH"

@@ -84,6 +84,7 @@ import { lastPostedId } from "@dougbot/client/lib/timeline";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
 import { makingImage, stopsMovedOn } from "@dougbot/client/lib/work";
+import { brandName } from "@dougbot/i18n/brand";
 import { MESSAGE_IN_MS, MESSAGE_RISE } from "@dougbot/ui/motion/micro";
 import { isIdHandle } from "@dougbot/ui/names";
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
@@ -1237,22 +1238,10 @@ function Chat({
         void startLiveActivity({
           api,
           orgId,
+          orgName: org?.name ?? "",
+          brand: brandName(),
           messageId: message.id,
           locale: i18n.language,
-          agentOf: (id) => {
-            const agent = dir.agentById.get(id);
-            if (!agent) return null;
-            const look = agentLook(agent);
-            return {
-              name: agent.name,
-              handle: agent.handle,
-              role: agent.role,
-              id: agent.id,
-              look: look.shape
-                ? { shape: look.shape, color: look.color, eyes: look.eyes, accessory: look.accessory }
-                : null,
-            };
-          },
         });
       }
     },

@@ -1,6 +1,7 @@
+import { brandName } from "@dougbot/i18n/brand";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { liveFace } from "../live-activity/face";
+import { leaveFaces, liveAgentColor, liveAgentOf } from "../live-activity/face";
 import { useDirectory } from "../shared/hooks";
 import { talkEntry } from "../shortcuts/native";
 import type { ActiveCall } from "./CallProvider";
@@ -31,10 +32,14 @@ export function useCallActivity(current: ActiveCall | null, hangUp: () => void) 
       return { line: latest.current.t(`mobile.shortcuts.bar.${phase}`), phase, muted: !s.micOn };
     };
     let said = "";
-    const { color } = liveFace(
-      latest.current.dir.agentById.get(call.agentId) ?? { name: title, handle: "", id: call.agentId },
-    );
-    talkEntry.callStart(title, color, call.getState().startedAt, read());
+    let alive = true;
+    const known = latest.current.dir.agentById.get(call.agentId);
+    const agent = known ? liveAgentOf(known) : { name: title, handle: "", id: call.agentId };
+    // Its face for the call's card: the app's own drawing of it, left in the app group first.
+    void leaveFaces(call.agentId, agent).then(() => {
+      if (alive)
+        talkEntry.callStart(title, liveAgentColor(agent), call.getState().startedAt, read(), call.agentId, brandName());
+    });
     const off = call.subscribe(() => {
       const s = call.getState().phase;
       if (s === "ended" || s === "failed") return talkEntry.callEnd();
@@ -49,6 +54,7 @@ export function useCallActivity(current: ActiveCall | null, hangUp: () => void) 
       else if (action === "end") latest.current.hangUp();
     });
     return () => {
+      alive = false;
       off();
       actions?.remove();
       talkEntry.callEnd();
