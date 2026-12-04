@@ -90,6 +90,15 @@
     "more": "{{count}}줄 모두 보기",
     "gone": "이 코드는 더 이상 열려 있지 않아요."
   },
+  "table": {
+    "label_other": "표 · {{count}}행",
+    "title": "표",
+    "rows_other": "{{count}}행",
+    "copy": "표 복사",
+    "copied": "표를 복사했어요",
+    "more": "{{count}}행 모두 보기",
+    "gone": "이 표는 더 이상 열려 있지 않아요."
+  },
   "time": {
     "today": "오늘",
     "yesterday": "어제",

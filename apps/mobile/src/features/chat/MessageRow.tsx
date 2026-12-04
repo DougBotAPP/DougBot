@@ -44,6 +44,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { issueWorkOf } from "@dougbot/client/lib/issues";
 import { workAnchorBody, workContinuable, workIsOver } from "@dougbot/client/lib/long-work";
 import { brainUnavailableOf, messageToolOff } from "@dougbot/client/lib/machine-outages";
+import { hasWideBlock } from "@dougbot/client/lib/markdown";
 import { isMediaAfterReply, messageMediaOf } from "@dougbot/client/lib/media";
 import { memberRoleColor } from "@dougbot/client/lib/member-groups";
 import { serverBody } from "@dougbot/client/lib/message-body";
@@ -143,6 +144,8 @@ import { cacheContinued } from "./live";
 import {
   approvalIdOf,
   artifactsOf,
+  BUBBLES_EDGE,
+  BUBBLES_END,
   BUBBLES_FACE,
   CHAT_TEXT_MAX_SCALE,
   chatNameOf,
@@ -550,6 +553,9 @@ function RowBody({
   const onRight = mine && mineOnRight(look.style);
   const bubbled = look.style === "bubbles";
   const compact = look.style === "compact";
+  // A table or code in someone else's bubble takes the conversation's width, out to the screen's margin: at a bubble's
+  // own width a table showed two of its columns on a phone (the web's bubble widens the same way).
+  const wide = useMemo(() => bubbled && Boolean(body) && hasWideBlock(body ?? ""), [bubbled, body]);
   const { scheme } = useTheme();
   const roles = useRoles(orgId).data?.roles;
   const member = m.author.type === "person" && m.author.id ? dir.memberById.get(m.author.id) : undefined;
@@ -1015,6 +1021,7 @@ function RowBody({
                           ? lookRows.bare
                           : [
                               lookRows.bubble,
+                              wide && styles.wideBubble,
                               OTHER_RUN[run],
                               theirsGlass
                                 ? {
@@ -1030,7 +1037,7 @@ function RowBody({
                       {!grouped && (look.names || tagged) ? who(!(bare && look.names)) : null}
                       {quote ? <QuotePlate reply={quote} onJump={onQuote} /> : null}
                       {opener}
-                      <View style={stampBeside ? styles.bubbleLine : styles.bubbleLineRow}>
+                      <View style={[stampBeside ? styles.bubbleLine : styles.bubbleLineRow, wide && styles.wideLine]}>
                         {stampBeside ? words : <View style={styles.bubbleWords}>{words}</View>}
                         {theirStamp ? (
                           <View style={stampBeside ? styles.stampCorner : styles.stamp}>
@@ -1654,6 +1661,9 @@ const styles = StyleSheet.create({
     columnGap: 8,
   },
   bubbleWords: { flexShrink: 1, minWidth: 0, maxWidth: "100%" },
+  // To the screen's margin past the room a bubble leaves at its end (`BUBBLES_END`), as far in as mine stands.
+  wideBubble: { alignSelf: "stretch", marginRight: -(BUBBLES_END - BUBBLES_EDGE) },
+  wideLine: { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", rowGap: 4 },
   bubbleEnd: { alignSelf: "flex-end" },
   mineMax: { maxWidth: 280 },
   retry: { fontWeight: "600", textDecorationLine: "underline" },
