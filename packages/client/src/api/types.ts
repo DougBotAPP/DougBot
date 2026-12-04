@@ -10409,22 +10409,61 @@ export interface HouseLiveSession {
 export type LiveSessionStart = LiveSession | HouseLiveSession | { transport: "offer" };
 /** What a Live Activity shows (docs/adr/doug-0021-lock-screen.md), as the server sends it and the widget draws it. */
 export interface LiveActivityState {
-  title: string;
-  line: string;
-  progress: number;
   phase: "queued" | "work" | "wait" | "done" | "stopped" | "failed";
+  /** The agent in front: its face is the app's drawing of it (`<agentId>-<look>-<theme>.png` in the app group). */
+  agentId: string;
+  agentName: string;
+  role: string;
+  color: string;
+  line: string;
+  detail: string;
+  stepsDone: number;
+  steps: number;
+  stepLine: string;
+  /** When the work in front started (seconds since 1970). */
+  since: number;
+  /** How many of my runs are open. */
+  open: number;
+  /** The open runs' agents, the one in front first (at most three). */
+  faces: string[];
+  /** A question's answers the lock screen offers, the first the main one. */
+  answers: string[];
+  questionId: string;
+  channelId: string;
+  threadId: string;
+  /** What it says once it is out of date. */
+  stale: string;
 }
 
-/** The run a message I sent started, for a Live Activity; `available` false: this server sends none. */
+/**
+ * The run a message I sent started, for a Live Activity, and where it follows my work from (`since`, seconds since
+ * 1970); `available`: this server also pushes its updates while the app is closed.
+ */
 export interface LiveActivityStart {
   available: boolean;
-  start: { runId: string; agentId: string; agentName: string; agentHandle: string; state: LiveActivityState } | null;
+  start: {
+    runId: string;
+    agentId: string;
+    agentName: string;
+    agentHandle: string;
+    since: number;
+    state: LiveActivityState;
+  } | null;
 }
 
-/** A Live Activity's push token for a run (an iPhone's app and Apple's environment, as its pushes). */
+/** What my Live Activity shows now; `ended`: it ends with `state` and stays `dismissInMs`; `state` null: nothing. */
+export interface LiveActivityNow {
+  state: LiveActivityState | null;
+  ended: boolean;
+  dismissInMs: number;
+  /** This server also pushes the activity's updates while the app is closed. */
+  pushes: boolean;
+}
+
+/** A Live Activity's push token for my work in a workspace (an iPhone's app and Apple's environment, as its pushes). */
 export interface LiveActivityInput {
-  runId: string;
   token: string;
+  since: number;
   appId?: string;
   sandbox?: boolean;
   locale: string;

@@ -77,4 +77,4 @@ Não coletados: contatos, localização, saúde, dados financeiros, histórico d
 - **Permissões:** câmera (fotos, QR codes), microfone (mensagens e chamadas de voz), fotos (escolher uma imagem) e notificações. Todas são pedidas só quando o recurso é usado.
 - **Entrar com a Apple** aparece ao lado de Google e e-mail.
 - **Criptografia:** só o HTTPS do sistema (`ITSAppUsesNonExemptEncryption` é falso).
-- As Live Activities não fazem parte desta versão.
+- **Live Activities:** quando você manda trabalho para um agente, o andamento aparece na tela bloqueada e na Dynamic Island (o que ele está fazendo, os passos do plano, uma pergunta dele com as respostas em botões, o que ele entregou). Elas podem ser desligadas nos Ajustes do iPhone, DougBot, Live Activities.

@@ -8,7 +8,7 @@ import { AppState } from "react-native";
 import { registerDeviceActions, runDeviceAction } from "@/features/devices/push";
 import { hrefForPush, notificationWebPath, pushAsNotification } from "@/features/links/logic";
 import { openWebPath } from "@/features/links/open-web";
-import { watchLiveActivities } from "@/features/live-activity";
+import { useLiveActivities } from "@/features/live-activity";
 import { isBlockPress } from "@/features/push/actions";
 import { sweepStalePushes } from "@/features/push/stale";
 import { openWorkspace } from "@/features/server";
@@ -69,6 +69,8 @@ export function PushProvider({ children }: { children: ReactNode }) {
   const localeRef = useRef(locale);
   localeRef.current = locale;
   const api = useApi();
+  const apiRef = useRef(api);
+  apiRef.current = api;
   const qc = useQueryClient();
   const [permission, setPermission] = useState<PushPermission | null>(null);
   const [turnedOff, setTurnedOff] = useState(false);
@@ -122,16 +124,9 @@ export function PushProvider({ children }: { children: ReactNode }) {
     if (ready) void registerDeviceActions(t);
   }, [ready, t]);
 
-  // Live Activities' push tokens reach the server, and one ended on the phone is told (docs/adr/doug-0021-lock-screen.md).
-  const apiRef = useRef(api);
-  apiRef.current = api;
-  useEffect(() => {
-    if (!ready) return;
-    return watchLiveActivities(
-      () => apiRef.current,
-      () => localeRef.current,
-    );
-  }, [ready]);
+  // The person's Live Activities: kept up to date by the app while it runs, their tokens handed to a server that pushes
+  // (docs/adr/doug-0021-lock-screen.md, addendum 2026-12-04).
+  useLiveActivities();
 
   // The system may hand the app a new token while it runs; it's registered again (ADR 0152, ADR 0178).
   useEffect(() => {
