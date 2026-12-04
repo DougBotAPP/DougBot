@@ -3,6 +3,90 @@
     "failed": "Itu tidak berhasil. Coba lagi.",
     "send": "Kirim"
   },
+  "shortcuts": {
+    "title": "Pintasan",
+    "on": "Bicara dengan agen di luar aplikasi",
+    "agent": "Agen",
+    "agentDefault": "Tangan kanan",
+    "agentDefaultSub": "Yang memimpin ruang kerja yang terbuka",
+    "yourAgent": "agen Anda",
+    "modeTitle": "Saat ditekan",
+    "modeVoice": "Bicara dengan suara",
+    "modeVoiceSub": "Membuka percakapan dan agen langsung mendengarkan.",
+    "modeDictate": "Dikte pesan",
+    "modeDictateSub": "Membuka percakapan dan langsung merekam. Anda mengirimnya setelah selesai.",
+    "test": "Coba sekarang",
+    "open": "Buka Pintasan",
+    "write": "Tulis saja",
+    "startTalk": "Mulai bicara",
+    "startDictate": "Dikte pesan",
+    "turnOnVoice": "Nyalakan suara",
+    "starting": "Memanggil {{name}}",
+    "signInTitle": "Masuk untuk bicara dengan agen Anda",
+    "signInBody": "Percakapan dimulai begitu Anda masuk.",
+    "bar": {
+      "connecting": "Memanggil",
+      "speaking": "Berbicara",
+      "listening": "Mendengarkan",
+      "muted": "Mikrofon mati",
+      "failed": "Tidak tersambung",
+      "stop": "Berhenti bicara"
+    },
+    "ios": {
+      "title": "Di iPhone ini",
+      "action": "Tombol Tindakan",
+      "actionSteps": "Di Pengaturan iPhone, buka Tombol Tindakan, pilih Pintasan lalu Bicara dengan agen atau Dikte ke agen.",
+      "lock": "Tombol layar terkunci",
+      "lockSteps": "Tahan layar terkunci, ketuk Sesuaikan, hapus salah satu tombol bawah, ketuk + dan pilih Pintasan. iOS 18 atau lebih baru.",
+      "siri": "Dengan Siri",
+      "siriSteps": "Ucapkan: Bicara dengan agen saya di DougBot.",
+      "backTap": "Bagian belakang iPhone",
+      "backTapSteps": "Di Pengaturan iPhone, buka Aksesibilitas, Sentuh, Ketuk Belakang lalu pilih pintasannya.",
+      "openApp": "Buka aplikasi Pintasan",
+      "locked": "Saat iPhone terkunci, Face ID atau kode diminta lebih dulu. Lalu percakapan dimulai sendiri."
+    },
+    "stop": {
+      "confirm": {
+        "title": "Bicara dengan {{name}}?",
+        "body": "Sebuah tautan membuka layar ini. Mikrofon tetap mati sampai Anda mengetuk tombol."
+      },
+      "off": {
+        "title": "Pintasan sedang mati",
+        "body": "Nyalakan untuk bicara dengan agen di luar aplikasi."
+      },
+      "gone": {
+        "title": "Ruang kerja ini tidak ada di ponsel ini",
+        "body": "Pilih agen lain di Pintasan atau masuk ke akun itu."
+      },
+      "agentGone": {
+        "title": "Agen ini sudah tidak ada",
+        "body": "Pilih yang lain di Pintasan."
+      },
+      "agentLocked": {
+        "title": "Anda tidak bisa bicara dengan {{name}}",
+        "body": "Pilih agen lain di Pintasan."
+      },
+      "voiceOff": {
+        "title": "Panggilan suara mati di ruang kerja ini",
+        "body": "Anda bisa mendikte atau menulis ke {{name}}. Pengelola ruang kerja bisa menyalakan suara."
+      },
+      "dictateOff": {
+        "title": "Pesan suara mati di ruang kerja ini",
+        "body": "Anda masih bisa menulis ke {{name}}."
+      },
+      "micBlocked": {
+        "title": "Mikrofon diblokir",
+        "body": "Izinkan mikrofon di Pengaturan ponsel. Percakapan dimulai saat Anda kembali."
+      },
+      "offline": {
+        "title": "Server tidak menjawab",
+        "body": "Periksa koneksi Anda lalu coba lagi."
+      },
+      "failed": {
+        "title": "Percakapan tidak dimulai"
+      }
+    }
+  },
   "categories": {
     "title": "Kategori",
     "where": "Tempat #{{channel}} muncul",
