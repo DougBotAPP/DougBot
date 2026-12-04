@@ -605,9 +605,44 @@ Guia: ${guide}`,
     accountCreated: "Conta criada",
     live: (url) => `.env: PUBLIC_URL=${url}, https em COMPOSE_PROFILES`,
     waiting: (url) => `Esperando ${url} (o Caddy está conseguindo o certificado)`,
-    notAnswering: (url, why) => `${url} ainda não responde (${why}).`,
-    notAnsweringFix:
-      "As portas 80 e 443 precisam estar abertas para a internet, e o DNS precisa apontar para cá. Para ver por que o certificado falhou, rode docker compose logs caddy. Depois rode a instalação de novo.",
     answers: (url) => `${url} responde com um certificado válido`,
+    notFromHere: (url) =>
+      `O Caddy já tem o certificado, mas este servidor não consegue abrir ${url} sozinho (alguns roteadores não deixam). Abra de outro aparelho.`,
+    goingBack: "O domínio não entrou no ar: voltando ao modo de acesso de antes",
+  },
+
+  certificate: {
+    error: (domain, reason) => `O HTTPS de ${domain} não ligou: ${reason}`,
+    fix: (fix, localChoice) =>
+      `${fix} Depois rode a instalação de novo. Ou rode de novo e escolha "${localChoice}": o domínio pode esperar, e o DougBot continua funcionando enquanto isso.`,
+    dns: {
+      reason: "o registro DNS dele ainda não aponta para este servidor.",
+      fix: "Crie um registro DNS do tipo A (AAAA para IPv6) com o IP público deste servidor e espere alguns minutos.",
+    },
+    ports: {
+      reason: "o Let's Encrypt, que emite o certificado, não conseguiu chegar neste servidor pela porta 80 ou 443.",
+      fix: "Abra as portas TCP 80 e 443 no firewall da sua hospedagem (e no deste servidor, como o ufw) e confira se o registro DNS aponta para cá.",
+    },
+    elsewhere: {
+      reason: "outro servidor respondeu ao Let's Encrypt no lugar deste.",
+      fix: 'Aponte o registro DNS para o IP público deste servidor. Atrás de um proxy como o da Cloudflare, deixe o registro em "Somente DNS".',
+    },
+    ratelimit: {
+      reason:
+        "o Let's Encrypt está recusando certificados novos para ele por um tempo, depois de tentativas demais (limite de uso, rate limit).",
+      fix: "Espere antes de tentar de novo (uma hora depois de tentativas que falharam, até uma semana depois de certificados demais), ou use outro nome, como um subdomínio novo.",
+    },
+    refused: {
+      reason: "o Let's Encrypt não emite certificado para este nome.",
+      fix: "Use um domínio registrado por você, como chat.suaempresa.com.br.",
+    },
+    caa: {
+      reason: "um registro CAA do domínio não permite o Let's Encrypt.",
+      fix: 'Crie o registro DNS CAA 0 issue "letsencrypt.org", ou apague os registros CAA do domínio.',
+    },
+    unknown: {
+      reason: "o certificado não chegou a tempo.",
+      fix: "Confira se o registro DNS aponta para o IP público deste servidor e se as portas TCP 80 e 443 estão abertas para a internet (docker compose logs caddy mostra o que o Let's Encrypt respondeu).",
+    },
   },
 };

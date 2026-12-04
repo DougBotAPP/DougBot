@@ -620,10 +620,45 @@ Guide: ${guide}`,
     accountCreated: "Account created",
     live: (url: string) => `.env: PUBLIC_URL=${url}, https in COMPOSE_PROFILES`,
     waiting: (url: string) => `Waiting for ${url} (Caddy gets its certificate)`,
-    notAnswering: (url: string, why: string) => `${url} doesn't answer yet (${why}).`,
-    notAnsweringFix:
-      "Ports 80 and 443 must be open to the internet, and the DNS record must point here. To see why the certificate failed, run docker compose logs caddy. Then run the setup again.",
     answers: (url: string) => `${url} answers with a valid certificate`,
+    notFromHere: (url: string) =>
+      `Caddy has the certificate, but this server can't open ${url} itself (some routers don't let it). Open it from another device.`,
+    goingBack: "The domain didn't go live: going back to the way in from before",
+  },
+
+  /** Why a domain's certificate didn't come, and what to do (`certificateProblem`). */
+  certificate: {
+    error: (domain: string, reason: string) => `HTTPS for ${domain} didn't come on: ${reason}`,
+    fix: (fix: string, localChoice: string) =>
+      `${fix} Then run the setup again. Or run it again and choose "${localChoice}": the domain can wait, and DougBot keeps working meanwhile.`,
+    dns: {
+      reason: "its DNS record doesn't point at this server yet.",
+      fix: "Create a DNS A record for it (AAAA for IPv6) with this server's public IP, and wait a few minutes.",
+    },
+    ports: {
+      reason: "Let's Encrypt, which gives the certificate, couldn't reach this server on port 80 or 443.",
+      fix: "Open TCP ports 80 and 443 in your hosting provider's firewall (and in this server's, such as ufw), and check that the DNS record points here.",
+    },
+    elsewhere: {
+      reason: "another server answered Let's Encrypt in its place.",
+      fix: "Point the DNS record at this server's public IP. Behind a proxy such as Cloudflare's, set the record to \"DNS only\".",
+    },
+    ratelimit: {
+      reason: "Let's Encrypt is refusing new certificates for it for a while, after too many tries (rate limit).",
+      fix: "Wait before trying again (an hour after failed tries, up to a week after too many certificates), or use another name, such as a new subdomain.",
+    },
+    refused: {
+      reason: "Let's Encrypt doesn't give certificates for this name.",
+      fix: "Use a domain you registered, such as chat.yourcompany.com.",
+    },
+    caa: {
+      reason: "a CAA record of the domain doesn't allow Let's Encrypt.",
+      fix: 'Add a DNS record CAA 0 issue "letsencrypt.org", or remove the domain\'s CAA records.',
+    },
+    unknown: {
+      reason: "the certificate didn't arrive in time.",
+      fix: "Check that its DNS record points at this server's public IP and that TCP ports 80 and 443 are open to the internet (docker compose logs caddy says what Let's Encrypt answered).",
+    },
   },
 };
 

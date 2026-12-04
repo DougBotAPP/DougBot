@@ -766,6 +766,60 @@ export const domainDnsProblem = (domain: string): Problem => ({
   fix: t().domain.dnsFix,
 });
 
+// ── A domain's certificate ──────────────────────────────────────────────────
+
+/** Why Let's Encrypt's certificate didn't come, from Caddy's log; "unknown" when it doesn't say. */
+export type CertificateFailure = "dns" | "ports" | "elsewhere" | "ratelimit" | "refused" | "caa" | "unknown";
+
+const ACME_ERRORS: Record<string, CertificateFailure> = {
+  dns: "dns",
+  connection: "ports",
+  tls: "ports",
+  unauthorized: "elsewhere",
+  incorrectResponse: "elsewhere",
+  rejectedIdentifier: "refused",
+  caa: "caa",
+};
+
+/**
+ * What stopped the certificate, read in Caddy's log (its last ACME answer; a rate limit anywhere, since nothing after
+ * it is tried), or "obtained" when Caddy has it and only this server couldn't open its own address.
+ */
+export function certificateOutcome(logs: string, domain: string): CertificateFailure | "obtained" {
+  if (logs.split("\n").some((line) => line.includes("certificate obtained successfully") && line.includes(domain))) {
+    return "obtained";
+  }
+  if (/acme:error:rateLimited|too many (certificates|failed authorizations|requests)|HTTP 429/i.test(logs)) {
+    return "ratelimit";
+  }
+  const types = [...logs.matchAll(/acme:error:(\w+)/g)].map((m) => m[1] ?? "");
+  return ACME_ERRORS[types.pop() ?? ""] ?? "unknown";
+}
+
+/** The certificate's failure as a person reads it: the real reason, what to do, and the way out without the domain. */
+export function certificateProblem(domain: string, why: CertificateFailure): Problem {
+  const words = t().certificate;
+  const said = words[why];
+  return {
+    check: why === "unknown" ? "domain.https" : `domain.${why}`,
+    error: words.error(domain, said.reason),
+    fix: words.fix(said.fix, t().ui.reachLocal),
+  };
+}
+
+/** The .env lines of a way in. */
+const WAY_KEYS = ["PUBLIC_URL", "DOMAIN", "COMPOSE_PROFILES"] as const;
+
+/**
+ * The way people reached this server before a run, to put back when a new one doesn't come up: the .env lines about
+ * it. Null where there was none from outside (a new folder, or this machine only): nothing to lose.
+ */
+export function wayBefore(content: string | null): Record<string, string> | null {
+  const url = envValue(content, "PUBLIC_URL");
+  if (!url || isLocalUrl(url)) return null;
+  return Object.fromEntries(WAY_KEYS.map((key) => [key, envValue(content, key) ?? ""]));
+}
+
 /** A port another program already listens on, and what to do about it. */
 export function portBusy(port: string, platform: Platform): Problem {
   const who = platform === "darwin" ? `lsof -nP -iTCP:${port} -sTCP:LISTEN` : `sudo ss -ltnp 'sport = :${port}'`;

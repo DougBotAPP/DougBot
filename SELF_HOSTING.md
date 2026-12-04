@@ -497,6 +497,7 @@ A failure names the check, what happened and the fix:
 | `tailscale.magicdns`, `tailscale.https` | MagicDNS or HTTPS certificates are off in the tailnet | Quick start, step 3. |
 | `tailscale.tag` | Tailscale refused the OAuth client secret's tag | The tag under `tagOwners`, the one the OAuth client has, passed with `--tailscale-tag`. |
 | `tailscale.serve`, `tailscale.cert` | The HTTPS proxy or its certificate didn't come up | `docker compose logs tailscale`. After many tries, Let's Encrypt makes one name wait. |
+| `domain.dns`, `domain.ports`, `domain.elsewhere`, `domain.ratelimit`, `domain.refused`, `domain.caa`, `domain.https` | A public domain's certificate didn't come: its DNS record, ports 80 and 443, another server answering for it, Let's Encrypt's rate limit, a name it won't certify, a CAA record, or no answer in time. DougBot goes back to the way in from before (this machine alone, over the SSH tunnel, where there was none) | What `fix` says, then the same command again; or `--network local` until the domain is ready. |
 | `port` | Another program uses the app's port, or 80 and 443 for a public domain | `HOST_PORT=3001` in `.env`, or stop that program. |
 | `app.config` | The app refused a value in `.env` | The values `error` names. |
 | `app.health`, `tailscale.timeout` | Something didn't answer in time (`--timeout`, 300 s by default) | `docker compose logs dougbot`, or `tailscale`. |

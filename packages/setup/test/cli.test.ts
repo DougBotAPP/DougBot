@@ -60,7 +60,7 @@ esac
  * `docker` that reads the way in as Compose does: a variable of its environment wins over the line of .env. Nothing
  * answers outside: `fetch` stands in for the domain's certificate, and Caddy counts as already holding 80 and 443.
  */
-async function runAgain(env: string, args: string[], o: { fetch?: string; docker?: string } = {}) {
+async function runAgain(env: string, args: string[], o: { fetch?: string; docker?: string; lang?: string } = {}) {
   const box = sandbox();
   try {
     copyFileSync(COMPOSE, join(box.dir, "docker-compose.yml"));
@@ -88,7 +88,7 @@ const { main } = await import(${JSON.stringify(CLI)});
 process.exitCode = await main(${JSON.stringify([...args, "--computer", "no", "--email", "skip", "--telemetry", "off"])});`;
     const child = Bun.spawn([process.execPath, "-e", script], {
       cwd: box.dir,
-      env: { PATH: `${box.bin}:/usr/bin:/bin`, HOME: box.dir, NO_COLOR: "1", LANG: "en_US.UTF-8" },
+      env: { PATH: `${box.bin}:/usr/bin:/bin`, HOME: box.dir, NO_COLOR: "1", LANG: o.lang ?? "en_US.UTF-8" },
       stdin: new Blob([""]),
       stdout: "pipe",
       stderr: "pipe",
@@ -288,9 +288,7 @@ test("running the installer again from this machine only to a domain starts Cadd
   ]);
   expect(run.out).toContain("https://chat.example.invalid");
   expect(run.code).toBe(0);
-  expect(run.docker.at(-1)).toEndWith(
-    "| profiles=https domain=chat.example.invalid url=https://chat.example.invalid",
-  );
+  expect(run.docker.at(-1)).toEndWith("| profiles=https domain=chat.example.invalid url=https://chat.example.invalid");
 }, 60_000);
 
 test("running the installer again from a domain to this machine only removes Caddy and keeps it off", async () => {
@@ -303,4 +301,57 @@ test("running the installer again from a domain to this machine only removes Cad
   const ups = run.docker.filter((call) => call.startsWith("compose up"));
   expect(ups.length).toBeGreaterThan(0);
   for (const up of ups) expect(up).toEndWith("| profiles= domain= url=http://localhost:3000");
+}, 60_000);
+
+/** What `fetch` of a domain with no certificate throws, and what Caddy's log says about why. */
+const NO_CERTIFICATE = {
+  fetch: `async () => { throw new TypeError("fetch failed", { cause: new Error("write EPROTO") }) }`,
+  docker: (acme: string) =>
+    `  "compose logs"*caddy) echo '{"level":"error","msg":"could not get certificate from issuer","error":"HTTP 400 urn:ietf:params:acme:error:${acme} - no"}' ;;`,
+};
+const TO_DOMAIN = ["--network", "domain", "--domain", "chat.example.invalid", "--timeout", "1"];
+
+test("a domain whose certificate never comes leaves the tunnel working and says the real reason", async () => {
+  const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
+    fetch: NO_CERTIFICATE.fetch,
+    docker: NO_CERTIFICATE.docker("rateLimited"),
+  });
+  expect(run.code).toBe(1);
+  expect(run.env).toContain("PUBLIC_URL=http://localhost:3000");
+  expect(run.env).not.toContain("https://chat.example.invalid");
+  // The app never ran on the domain's address, which would have closed the tunnel.
+  expect(run.docker.filter((call) => call.includes("url=https://chat.example.invalid"))).toEqual([]);
+  expect(run.docker.some((call) => call.startsWith("compose --profile https rm -sf caddy"))).toBe(true);
+  expect(run.docker.at(-1)).toEndWith("| profiles= domain=chat.example.invalid url=http://localhost:3000");
+  const said = run.out.replace(/\s+/g, " ");
+  expect(said).toContain("rate limit");
+  expect(said).toContain("This machine only");
+  expect(said).toContain("-L 3000:localhost:3000");
+  expect(said).not.toMatch(/TypeError|EPROTO|ECONNREFUSED/);
+}, 60_000);
+
+test("a domain that doesn't go live puts back the way in of before, in the person's language", async () => {
+  const run = await runAgain("PUBLIC_URL=https://dougbot.tail-scale.ts.net\nCOMPOSE_PROFILES=tailscale\n", TO_DOMAIN, {
+    fetch: NO_CERTIFICATE.fetch,
+    docker: NO_CERTIFICATE.docker("connection"),
+    lang: "pt_BR.UTF-8",
+  });
+  expect(run.code).toBe(1);
+  expect(run.env).toContain("PUBLIC_URL=https://dougbot.tail-scale.ts.net");
+  expect(run.env).toContain("COMPOSE_PROFILES=tailscale");
+  expect(run.docker.at(-1)).toContain("profiles=tailscale domain= url=https://dougbot.tail-scale.ts.net");
+  const said = run.out.replace(/[│\s]+/g, " ");
+  expect(said).toContain("portas TCP 80 e 443");
+  expect(said).toContain("Só nesta máquina");
+  expect(said).not.toMatch(/TypeError|EPROTO/);
+}, 60_000);
+
+test("a certificate Caddy got goes live even where this server can't open its own address", async () => {
+  const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
+    fetch: NO_CERTIFICATE.fetch,
+    docker: `  "compose logs"*caddy) echo '{"msg":"certificate obtained successfully","identifier":"chat.example.invalid"}' ;;`,
+  });
+  expect(run.code).toBe(0);
+  expect(run.env).toContain("PUBLIC_URL=https://chat.example.invalid");
+  expect(run.env).toContain("COMPOSE_PROFILES=https");
 }, 60_000);

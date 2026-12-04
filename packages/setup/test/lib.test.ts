@@ -12,6 +12,7 @@ import {
   appServiceOf,
   askableRequirements,
   COMPOSE_FILES,
+  certificateOutcome,
   checkJevKey,
   checkRequirements,
   computerCommand,
@@ -2012,4 +2013,18 @@ describe("what the agents got installed", () => {
     expect(text).toContain("Google Chrome, A screen for each agent, A box");
     expect(text).toContain("apt");
   });
+});
+
+test("a certificate's failure is read from Caddy's log: its last answer, and a rate limit over the rest", () => {
+  const log = (type: string) => `{"error":"HTTP 400 urn:ietf:params:acme:error:${type} - x"}`;
+  expect(certificateOutcome(log("dns"), "a.com")).toBe("dns");
+  expect(certificateOutcome(`${log("dns")}\n${log("connection")}`, "a.com")).toBe("ports");
+  expect(certificateOutcome(log("unauthorized"), "a.com")).toBe("elsewhere");
+  expect(certificateOutcome(log("rejectedIdentifier"), "a.test")).toBe("refused");
+  expect(certificateOutcome(log("caa"), "a.com")).toBe("caa");
+  expect(certificateOutcome(`${log("rateLimited")}\n${log("connection")}`, "a.com")).toBe("ratelimit");
+  expect(certificateOutcome('{"msg":"certificate obtained successfully","identifier":"a.com"}', "a.com")).toBe(
+    "obtained",
+  );
+  expect(certificateOutcome("nothing to read", "a.com")).toBe("unknown");
 });
