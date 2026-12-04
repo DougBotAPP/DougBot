@@ -39,6 +39,14 @@ export interface ScreenObservation {
   at: number;
 }
 
+/** What a web page's own input says of a field, which a snapshot may leave out (ADR 0144 §12). */
+export interface InputTraits {
+  /** Its `type` ("" when it has none). */
+  type: string;
+  autocomplete: string;
+  readOnly: boolean;
+}
+
 /** A rectangle in the surface's pixels: CSS pixels of a page, screen pixels of a desktop. */
 export interface ScreenRegion {
   x: number;

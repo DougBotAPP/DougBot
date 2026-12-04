@@ -25,6 +25,7 @@ import {
 import { grantedScopeKeys, isAllowed, toolAccess } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
+import { contactForPlan, FORM_FIELD_WORDS, maySeeVault, runHasVaultContact, type VaultDeps } from "./vault";
 
 export type { BrowserLink, BrowserReply } from "./browser/surface";
 
@@ -57,6 +58,8 @@ export interface WebTaskDeps {
   models: readonly string[];
   targets?: TargetCache;
   now?: () => number;
+  /** The Vault (ADR 0144 §12): a saved contact the task's forms are filled from. Without it, `contact` is refused. */
+  vault?: VaultDeps;
 }
 
 export const WEB_TASK_TOOL = "web_task";
@@ -113,13 +116,17 @@ Rules:
 - To find something, use the site's own search, or a search engine (https://duckduckgo.com/html/?q=...).
 - Gather everything the task asks for thoroughly and accurately, then finish without aimless wandering.`;
 
+/** What the navigator reads besides, when the task comes with a saved contact: it never gets the contact's values. */
+export const NAVIGATOR_CONTACT_RULE = `A contact of the person is saved for this task. One more step: {"do":"fill_contact"} fills every field of the page that asks for a name, company, tax id, email, phone or address from it (you never see those values and never type them yourself). It never sends the form: do that only if the task says to. What its report calls missing you never make up: if the form needs it, answer stuck and list what is missing.`;
+
 /** Models that failed lately (by the server's clock): skipped until their rest is over. */
 const resting = new Map<string, number>();
 
 /** The navigator's answer: steps to run, the task done, or stuck; null when it isn't one. */
 export type NavigatorTurn = { steps: ScreenStep[] } | { done: string } | { stuck: string };
 
-export function navigatorTurnOf(text: string): NavigatorTurn | null {
+export function navigatorTurnOf(text: string, options: { contact?: boolean } = {}): NavigatorTurn | null {
+  const verbs: readonly ScreenVerb[] = options.contact ? [...VERBS, "fill_contact"] : VERBS;
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
@@ -137,8 +144,13 @@ export function navigatorTurnOf(text: string): NavigatorTurn | null {
     const steps = o.steps
       .slice(0, ROUND_STEPS)
       .map((s) => {
-        const step = screenStepOf(s, VERBS);
+        const step = screenStepOf(s, verbs);
         if (step?.do === "scroll") delete step.target;
+        // Which contact, and where its details go, is never the navigator's to say: only the task's, by their labels.
+        if (step) {
+          delete step.contact;
+          delete step.fields;
+        }
         return step;
       })
       .filter((s): s is ScreenStep => s !== null);
@@ -193,7 +205,7 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
   }
 
   /** One navigator turn, on the first model that answers. */
-  async function navigate(ctx: ToolContext, prompt: string, personId: string | null) {
+  async function navigate(ctx: ToolContext, system: string, prompt: string, personId: string | null) {
     const models = deps.models.filter((m) => (resting.get(m) ?? 0) <= now());
     const order = models.length > 0 ? models : deps.models;
     let last: unknown = null;
@@ -204,7 +216,7 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
           agentId: ctx.agentId,
           runId: ctx.runId,
           personId,
-          system: NAVIGATOR_SYSTEM,
+          system,
           messages: [{ role: "user", content: prompt }],
           maxTokens: 2000,
           navigator: { model },
@@ -224,7 +236,12 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
     throw last instanceof Error ? last : new Error("the navigator didn't answer");
   }
 
-  async function run(ctx: ToolContext, task: string, startUrl: string | null): Promise<ToolOutput> {
+  async function run(
+    ctx: ToolContext,
+    task: string,
+    startUrl: string | null,
+    contact: string | null,
+  ): Promise<ToolOutput> {
     const browser = await browserFor(ctx);
     if (!browser.ok) return { content: browser.text, isError: true };
     const started = now();
@@ -237,6 +254,20 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
       },
     });
     const done: string[] = [];
+    const system = contact ? `${NAVIGATOR_SYSTEM}\n\n${NAVIGATOR_CONTACT_RULE}` : NAVIGATOR_SYSTEM;
+    /** What `fill_contact` wrote and what the contact lacks, over every round, for the answer. */
+    const written = new Set<string>();
+    const lacking = new Set<string>();
+    let filledForms = false;
+    const contactSummary = () => {
+      if (!filledForms) return "";
+      const missing = [...lacking].filter((f) => !written.has(f));
+      return `\n\nFrom the Vault contact: ${written.size > 0 ? `filled ${[...written].join(", ")}` : "nothing was written"}. ${
+        missing.length > 0
+          ? `Missing in it, and asked by the form: ${missing.join(", ")}. Ask the person only for these.`
+          : "Nothing a form asked of it is missing: don't ask the person for contact details."
+      }`;
+    };
     let pending: ScreenStep[] | null = startUrl ? [{ do: "open", url: startUrl }] : null;
     if (!pending) page = await surface.observe().catch(() => null);
     const vision = deps.vision?.() === true;
@@ -245,7 +276,7 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
       const secs = Math.round((now() - started) / 1000);
       const at = page?.url ? ` Last page: ${page.url}.` : "";
       return {
-        content: `${text}\n\n(${steps} steps in ${secs} s, in ${browser.where}.${at})`,
+        content: `${text}${contactSummary()}\n\n(${steps} steps in ${secs} s, in ${browser.where}.${at})`,
         ...(isError ? { isError: true } : {}),
         data: { rounds: done.length, steps, ms: now() - started, ...(page?.url ? { url: page.url } : {}) },
       };
@@ -261,10 +292,11 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
         ].join("\n\n");
         let turn: NavigatorTurn | null;
         try {
-          turn = navigatorTurnOf(await navigate(ctx, prompt, personId));
+          const read = async (asked: string) =>
+            navigatorTurnOf(await navigate(ctx, system, asked, personId), { contact: contact !== null });
+          turn = await read(prompt);
           // One more try for an answer that wasn't one of the three.
-          if (!turn)
-            turn = navigatorTurnOf(await navigate(ctx, `${prompt}\n\nAnswer with the JSON object only.`, personId));
+          if (!turn) turn = await read(`${prompt}\n\nAnswer with the JSON object only.`);
         } catch (error) {
           if (error instanceof BudgetExceededError || error instanceof MissingCredentialError)
             return end(error.message, true);
@@ -272,10 +304,15 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
         }
         if (!turn) return end("The navigator didn't say what to do.", true);
         if ("done" in turn) return end(`Done. ${untrustedBlock("web_task", turn.done)}`);
-        if ("stuck" in turn) return end(`Couldn't finish it. ${untrustedBlock("web_task", turn.stuck)}`, true);
+        if ("stuck" in turn) {
+          const hint = contact ? "" : await contactHint(ctx);
+          return end(`Couldn't finish it. ${untrustedBlock("web_task", turn.stuck)}${hint}`, true);
+        }
         pending = turn.steps;
       }
-      const plan = pending.filter((s) => s.do !== "open" || webUrl(s.url));
+      const plan = pending
+        .filter((s) => s.do !== "open" || webUrl(s.url))
+        .map((s) => (s.do === "fill_contact" && contact ? { ...s, contact } : s));
       pending = null;
       if (plan.length === 0) {
         done.push(`Round ${round + 1}: nothing to run (only http and https addresses open).`);
@@ -297,6 +334,7 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
             before: page,
             vision,
             now,
+            ...(contact ? { contact: () => contactForPlan(deps.vault, ctx, contact) } : {}),
           },
           plan,
         );
@@ -304,6 +342,13 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
         return end(`The browser failed: ${error instanceof Error ? error.message : String(error)}`, true);
       }
       steps += report.steps.filter((s) => s.status === "done").length;
+      for (const s of report.steps) {
+        if (!s.contact) continue;
+        filledForms = true;
+        for (const f of s.contact.filled) written.add(FORM_FIELD_WORDS[f.field]);
+        for (const f of s.contact.missing) lacking.add(FORM_FIELD_WORDS[f.field]);
+        for (const f of s.contact.byPage) lacking.delete(FORM_FIELD_WORDS[f.field]);
+      }
       page = report.after ?? page;
       const formatted = formatPlanReport(report);
       done.push(`Round ${round + 1}: ${formatted.summary}`);
@@ -318,10 +363,21 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
     );
   }
 
+  /** For a task that stopped with no contact named, when the run has one: what it can try. */
+  async function contactHint(ctx: ToolContext) {
+    if (!deps.vault) return "";
+    const run = { orgId: ctx.orgId, agentId: ctx.agentId, runId: ctx.runId };
+    const has = await (async () =>
+      (await maySeeVault(ctx)) && runHasVaultContact(deps.vault as VaultDeps, run))().catch(() => false);
+    return has
+      ? ' If it stopped for contact details a form needs: the Vault has contacts for this request. Look with vault_list (kind: "contact") and run web_task again with `contact`.'
+      : "";
+  }
+
   const tool: ToolDefinition = {
     name: WEB_TASK_TOOL,
     description:
-      "Do something on a website in a real browser, fast: write the whole task in words (what to find or do, on which site, what to bring back). A fast navigator plans the clicks and typing, every element is found and checked as it goes, and you get the answer. Use it for what needs a browser: a site's search and filters, forms, pages web_fetch can't read, or a flow of several pages. It never pays, deletes, publishes or sends anything unless your task says exactly that, and it types no passwords. For a plain question, web_search and web_fetch are faster.",
+      "Do something on a website in a real browser, fast: write the whole task in words (what to find or do, on which site, what to bring back). A fast navigator plans the clicks and typing, every element is found and checked as it goes, and you get the answer. Use it for what needs a browser: a site's search and filters, forms, pages web_fetch can't read, or a flow of several pages. It never pays, deletes, publishes or sends anything unless your task says exactly that, and it types no passwords. For a plain question, web_search and web_fetch are faster. When a form asks for the person's name, company, tax id, email, phone or address, look in vault_list (kind \"contact\") first and give that contact's id in `contact`: its fields are filled in for you and the answer says what is missing, so you ask the person only for that.",
     inputSchema: {
       type: "object",
       properties: {
@@ -332,6 +388,11 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
           maxLength: TASK_MAX,
         },
         url: { type: "string", description: "Where to start (https://…), when you know it.", maxLength: 2048 },
+        contact: {
+          type: "string",
+          description: "A Vault contact's id (from vault_list) whose details the task's forms are filled with.",
+          maxLength: 64,
+        },
       },
       required: ["task"],
       additionalProperties: false,
@@ -345,7 +406,13 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
       if (task.length > TASK_MAX) return { content: `The task has at most ${TASK_MAX} characters.`, isError: true };
       const url = typeof input.url === "string" && input.url.trim() ? input.url.trim() : null;
       if (url && !webUrl(url)) return { content: "`url` is an http or https address.", isError: true };
-      return run(ctx, task, url);
+      const contact = typeof input.contact === "string" && input.contact.trim() ? input.contact.trim() : null;
+      if (contact) {
+        // A contact the run can't use is said before anything opens; its fields are read again at each fill.
+        const usable = await contactForPlan(deps.vault, ctx, contact);
+        if (typeof usable === "string") return { content: usable, isError: true };
+      }
+      return run(ctx, task, url, contact);
     },
   };
 
