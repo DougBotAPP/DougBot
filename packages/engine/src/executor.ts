@@ -343,6 +343,7 @@ import {
   modelsStillInQuota,
   noteOverloadedModel,
   noteSpentModel,
+  quotaToWaitFor,
   SUBSTITUTE_FIRST_OUTPUT_MS,
   unspentModel,
 } from "./model-quota";
@@ -3324,7 +3325,7 @@ async function executeRunInner(
    * resumes the same turn, nothing repeated. Past `OUTAGE_PARK.maxMs` it fails for good, and the failure is
    * reported (`reportRunFailure`). False when it can't park anymore.
    */
-  const parkOutage = async (error: unknown, line?: string): Promise<boolean> => {
+  const parkOutage = async (error: unknown, line?: string, anothers?: boolean): Promise<boolean> => {
     const t = transcript as Transcript;
     const message = error instanceof Error ? error.message : String(error);
     const since = t.outage?.since ?? Date.now();
@@ -3364,9 +3365,11 @@ async function executeRunInner(
     const brain = isComputerBrain(plan.kind) ? plan.kind : "claude_code";
     // A note names a model only where a person chose it (their agent's own, or a backup of theirs): never one
     // "Automático" or a stand-in tried on its own.
+    // `anothers`: the quota waited for is another model's than the thinker's.
     const chosen =
-      (!isAutoModel(agent.model) && thinker.model === agent.model) ||
-      Boolean(agent.backupModels?.some((b) => b.model?.trim() === thinker.model));
+      !anothers &&
+      ((!isAutoModel(agent.model) && thinker.model === agent.model) ||
+        Boolean(agent.backupModels?.some((b) => b.model?.trim() === thinker.model)));
     const words = outageNote(error, plan.account, BRAIN_NAMES[brain], chosen ? thinker.model : null);
     if (words.bodyCode.startsWith("provider_wait_daily_quota")) {
       const until = words.bodyParams?.until;
@@ -7399,10 +7402,12 @@ async function executeRunInner(
             return fail(`brain_unavailable: ${message}`, { code, detail: message });
           }
         }
+        // The key doesn't offer this model at all: a 404, a tier limit of 0, or the provider's words that it has none.
+        const lacks =
+          error instanceof ProviderError && (keyLacksModel(error) || (turnCause === "model_not_found" && !error.quota));
         // Model-brain failover to `agents.backup_models` (or house AI for the right hand), through the Model Gateway
         // so budget and usage are enforced on every attempt (ADR doug-0094).
         if (turnPlan.kind === "model") {
-          const lacks = error instanceof ProviderError && keyLacksModel(error);
           if (error instanceof ProviderError && (error.quota || turnCause === "model_not_found")) {
             noteSpentModel(apiFailureKey(run.orgId, thinker.credentialId, thinker.model), error);
             if (isAutoModel(agent.model)) transcript.modelSwap = true;
@@ -7455,14 +7460,13 @@ async function executeRunInner(
         // (docs/adr/doug-0122, addendum 2026-12-04): after a stand-in that said nothing in time, instead of more silent
         // tries; or with no quota on this model, or not offered it, while another of the key is only passing out,
         // never until this one's quota renews.
+        const swaps = transcript.modelSwap === true && !transcript.house && !agent.brainAccountPinned;
+        const keyOf = (model: string) => apiFailureKey(run.orgId, thinker.credentialId, model);
         const onlyPassing = () =>
           error instanceof ProviderError &&
-          Boolean(error.quota || keyLacksModel(error)) &&
-          transcript?.modelSwap === true &&
-          !transcript.house &&
-          !agent.brainAccountPinned &&
-          modelsStillInQuota(siblingModels(thinker.model), (m) => apiFailureKey(run.orgId, thinker.credentialId, m))
-            .length > 0;
+          Boolean(error.quota || lacks) &&
+          swaps &&
+          modelsStillInQuota(siblingModels(thinker.model), keyOf).length > 0;
         if (
           turnPlan.kind === "model" &&
           error instanceof ProviderError &&
@@ -7475,10 +7479,18 @@ async function executeRunInner(
           return fail(gaveUp(busy));
         }
         // A spent daily quota with nothing to stand in: no try in the next minutes can answer, so the run waits for the
-        // reset at once and says until when (docs/adr/doug-0122).
-        if (turnPlan.kind === "model" && error instanceof ProviderError && error.quota) {
-          if (await parkOutage(error)) return;
-          return fail(gaveUp(error));
+        // reset at once and says until when (docs/adr/doug-0122). A model the key doesn't offer, refusing last, never
+        // ends a run whose other models only wait for their quota.
+        if (turnPlan.kind === "model" && error instanceof ProviderError && (error.quota || lacks)) {
+          const asked = [
+            ...(transcript.failoverTried ?? []),
+            ...(swaps ? siblingModels(thinker.model).map(keyOf) : []),
+          ];
+          const waits = quotaToWaitFor(error, lacks, [keyOf(thinker.model), ...asked]);
+          if (waits) {
+            if (await parkOutage(waits, undefined, waits !== error)) return;
+            return fail(gaveUp(waits));
+          }
         }
         // A CLI's failure says who failed it and what it said; the computer only ran it. One that refused to start
         // would fail every retry the same way: it ends here too.

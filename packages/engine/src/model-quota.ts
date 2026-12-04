@@ -1,4 +1,4 @@
-import { keyLacksModel, type ProviderError, siblingModels } from "@dougbot/providers";
+import { keyLacksModel, ProviderError, siblingModels } from "@dougbot/providers";
 
 /**
  * Models a key can't answer with for now (docs/adr/doug-0122): its daily quota is spent, or the provider doesn't offer
@@ -6,13 +6,17 @@ import { keyLacksModel, type ProviderError, siblingModels } from "@dougbot/provi
  * straight to another model of the same key. In memory, as the other provider holds (ADR doug-0094): after a restart
  * one refused call teaches it again.
  */
-const spent = new Map<string, { until: number; lacked: boolean; overloaded?: true }>();
+/** `renews`: when the provider said a spent quota comes back. */
+const spent = new Map<string, { until: number; lacked: boolean; overloaded?: true; renews?: number }>();
 
 /** How long a model stays aside when the provider didn't say when it has room again. */
 export const SPENT_MODEL_MS = 60 * 60_000;
 
+/** A refusal of the model itself: its quota is spent, or (no quota named) the provider says it has no such model. */
 export function noteSpentModel(key: string, error: Pick<ProviderError, "quota" | "status">, now = Date.now()) {
-  spent.set(key, { until: error.quota?.retryAt ?? now + SPENT_MODEL_MS, lacked: keyLacksModel(error) });
+  const renews = error.quota?.retryAt;
+  const lacked = !error.quota || keyLacksModel(error);
+  spent.set(key, { until: renews ?? now + SPENT_MODEL_MS, lacked, ...(renews && !lacked ? { renews } : {}) });
 }
 
 /**
@@ -67,6 +71,32 @@ export function modelsStillInQuota(
     .map((m) => m.model);
 }
 
+/** Of `keys`, those waiting on a quota that comes back, the one that renews first ahead; unsaid renewals last. */
+function awaitingQuota(keys: string[], now = Date.now()) {
+  return keys
+    .filter((key) => modelOutOfQuota(key, now) && !spent.get(key)?.lacked)
+    .map((key) => ({ key, renews: spent.get(key)?.renews }))
+    .sort((a, b) => (a.renews ?? Number.MAX_SAFE_INTEGER) - (b.renews ?? Number.MAX_SAFE_INTEGER));
+}
+
+/**
+ * The spent quota a run with nothing left to ask waits for: its last refusal's, unless another of its models (`keys`)
+ * renews sooner, or the last was a model the key doesn't offer (`lacked`), which renews nothing and never decides this
+ * (docs/adr/doug-0122, addendum 2026-12-04). Returns `error` itself when it is the one to wait for, else one standing
+ * for the other quota; null when there is no quota to wait for.
+ */
+export function quotaToWaitFor(error: ProviderError, lacked: boolean, keys: string[]): ProviderError | null {
+  const own = lacked ? undefined : error.quota;
+  const [other] = awaitingQuota(keys);
+  const sooner = other?.renews !== undefined && (own?.retryAt === undefined || other.renews < own.retryAt);
+  if (!other || (own && !sooner)) return error.quota ? error : null;
+  const waits = new ProviderError("daily limit of a model reached at the provider", true, 429);
+  waits.quota = other.renews === undefined ? {} : { retryAt: other.renews };
+  waits.provider = error.provider;
+  waits.platformKey = error.platformKey;
+  return waits;
+}
+
 /** Aside because the key can't answer with it at all (`keyLacksModel`): even a fixed model gives way. */
 export const modelLacked = (key: string, now = Date.now()): boolean =>
   modelSpent(key, now) && spent.get(key)?.lacked === true;
@@ -83,11 +113,17 @@ export function forgetSpentModels(orgId?: string) {
 /**
  * The model a run thinks with when its own is set aside ("Automático"'s pick, or a fixed model the key lacks): the first
  * of its provider's others that isn't; with all aside, the overloaded one that failed longest ago rather than one with
- * no quota; the model itself otherwise. `keyOf` is the hold's key for a model on the same credential.
+ * no quota; for a model the key doesn't offer, the one whose quota renews first, since asking for it again can only be
+ * refused; the model itself otherwise. `keyOf` is the hold's key for a model on the same credential.
  */
 export function unspentModel(model: string, keyOf: (model: string) => string, held: (key: string) => boolean): string {
   if (!modelSpent(keyOf(model))) return model;
   const free = siblingModels(model).filter((m) => !modelSpent(keyOf(m)));
   const again = () => modelsStillInQuota([model, ...siblingModels(model)], keyOf)[0];
-  return free.find((m) => !held(keyOf(m))) ?? free[0] ?? again() ?? model;
+  const renewing = () => {
+    if (!modelLacked(keyOf(model))) return undefined;
+    const [first] = awaitingQuota(siblingModels(model).map(keyOf));
+    return siblingModels(model).find((m) => keyOf(m) === first?.key);
+  };
+  return free.find((m) => !held(keyOf(m))) ?? free[0] ?? again() ?? renewing() ?? model;
 }

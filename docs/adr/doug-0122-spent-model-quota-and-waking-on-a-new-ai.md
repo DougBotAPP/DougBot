@@ -96,3 +96,17 @@ the last one to refuse.
 - The note that a provider is down already names the provider alone. The line under a reply that a stand-in gave
   (`meta.modelStandIn`) on a key names the fixed model the person chose and the one that answered, and "Automático" on
   a key never writes it.
+
+## Addendum 2026-12-04: a model the key doesn't offer never decides how a run ends
+
+With every other model of the key out of quota, a run whose last refusal was a model the key doesn't offer (Gemini 4
+Argon's 404) failed instead of waiting, and one ending on a tier limit of 0 (Neon) waited minutes with no renewal. A new
+message to a parked run of a fixed model the key doesn't offer asked for that model alone and ended the run.
+
+- A model the key doesn't offer is a 404, a tier limit of 0, or the provider's words that it has no such model
+  (`model_not_found` with no quota). It renews nothing.
+- With nothing left to ask, a run waits for the quota that renews first among the models it asked or may switch to
+  (`quotaToWaitFor`), whatever refused last, and its note is the key's (`provider_wait_daily_quota_key`). It fails only
+  when none of them is waiting on a quota.
+- A model the key doesn't offer, with every other aside, gives way to the one whose quota renews first
+  (`unspentModel`): a new message asks a model that may answer.
