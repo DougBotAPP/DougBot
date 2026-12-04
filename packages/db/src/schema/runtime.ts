@@ -518,6 +518,12 @@ export const routingDecisions = pgTable(
     /** The router's steps that failed before one decided (`jev: TypeSafe answered 529`), or `no_ai`. */
     error: text(),
     usageRecordId: uuid(),
+    /**
+     * Whether the pick held, read from what happened next (docs/adr/doug-0135-jev-outcomes.md, `labelRoutingOutcomes`):
+     * `kept`, `redirected`, `declined`, `quiet` or `missed`. Null until labeled. Added by `EXTRA_COLUMNS`.
+     */
+    outcome: text(),
+    outcomeAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique().on(t.messageId), index().on(t.orgId, t.createdAt)],
