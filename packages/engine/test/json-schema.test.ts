@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { inlineRefs, nestsTooDeep, SCHEMA_LIMITS, validateJson } from "../src";
+import { toolInputSchema } from "../src/connectors/tool-schema";
+import { toBrainSchema } from "../src/tools/schema-compat";
 
 const isRef = (schema: unknown) => JSON.stringify(schema).includes("$ref");
 
@@ -71,6 +73,29 @@ describe("a schema that names itself", () => {
     expect(out.lossy).toBe(true);
     expect(JSON.stringify(out.schema).length).toBeLessThan(SCHEMA_LIMITS.expanded * 100);
     expect(out.schema.properties).toHaveProperty("root");
+  });
+
+  test("many refs to one long definition stay short", () => {
+    const refs = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`p${i}`, { $ref: "#/$defs/big" }]));
+    const long = { type: "string", description: "A".repeat(100_000) };
+    const wide = { type: "string", enum: Array.from({ length: 20_000 }, (_, i) => `value-${i}`) };
+    const itself = { type: "object", description: "A".repeat(100_000), properties: { self: { $ref: "#/$defs/big" } } };
+    for (const big of [long, wide, itself]) {
+      const schema = { type: "object", $defs: { big }, properties: refs };
+      const most = JSON.stringify(schema).length + SCHEMA_LIMITS.expandedChars;
+      for (const offered of [toBrainSchema(schema), toBrainSchema(toolInputSchema(schema))]) {
+        expect(JSON.stringify(offered).length).toBeLessThan(most);
+        expect(Object.keys(offered.properties as object)).toHaveLength(3000);
+      }
+    }
+    // Within the limit, every ref is still written out.
+    const few = { type: "object", $defs: { big: long }, properties: { a: { $ref: "#/$defs/big" } } };
+    expect(toBrainSchema(few).properties).toEqual({ a: long });
+  });
+
+  test("a connected tool's schema too long for any request is refused", () => {
+    const huge = { type: "object", description: "A".repeat(SCHEMA_LIMITS.chars) };
+    expect(() => toolInputSchema(huge)).toThrow("too large");
   });
 
   test("nesting is measured without recursion", () => {

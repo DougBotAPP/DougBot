@@ -1,4 +1,4 @@
-import { inlineRefs, type JsonSchema, nestsTooDeep } from "../tools/json-schema";
+import { inlineRefs, type JsonSchema, nestsTooDeep, SCHEMA_LIMITS } from "../tools/json-schema";
 import { toBrainSchema } from "../tools/schema-compat";
 
 /**
@@ -73,6 +73,8 @@ function read(schema: unknown): JsonSchema {
   if (schema === undefined || schema === null) return { type: "object" };
   if (!isObject(schema)) throw new UnusableSchema("its input schema isn't an object");
   if (nestsTooDeep(schema)) throw new UnusableSchema("its input schema is nested too deeply");
+  // No provider takes a request with one this long: it would cost the whole turn.
+  if (JSON.stringify(schema).length > SCHEMA_LIMITS.chars) throw new UnusableSchema("its input schema is too large");
   const { type, properties } = schema;
   if (type !== undefined && !(Array.isArray(type) ? type : [type]).includes("object")) {
     throw new UnusableSchema("its input schema doesn't describe an object");

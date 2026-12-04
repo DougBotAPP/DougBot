@@ -157,6 +157,9 @@ describe("reading a failure that carries only words", () => {
     ["socket hang up", "dropped", true, false],
     ["read ETIMEDOUT", "timeout", false, false],
     ["A redirect isn't followed for this address", "other", false, false],
+    // Reported while the answer was awaited: the request had left.
+    ["read EHOSTUNREACH", "dropped", true, false],
+    ["read ENETUNREACH", "dropped", true, false],
   ];
   for (const [message, kind, read, write] of said) {
     test(message, () => {
@@ -164,6 +167,11 @@ describe("reading a failure that carries only words", () => {
       expect([failure.kind, recalls(failure, true), recalls(failure, false)]).toEqual([kind, read, write]);
     });
   }
+});
+
+test("an answer that arrived and couldn't be read says nothing of the connection, whatever it quotes", () => {
+  const failure = mcpFailure(new SyntaxError('JSON Parse error: Unexpected identifier "ECONNREFUSED"'), "call");
+  expect([failure.kind, recalls(failure, false)]).toEqual(["other", false]);
 });
 
 describe("listing a server's tools mid-turn", () => {
@@ -206,11 +214,13 @@ describe("listing a server's tools mid-turn", () => {
       expect(server.state.asked["tools/list"]).toBe(2);
       later(EMPTY_RETRY_MS + 500);
       expect(await source.tools(ctx)).toEqual([]);
-      expect(server.state.asked["tools/list"]).toBe(4);
+      // A failure is tried twice each time; an empty answer already believed is asked for once.
+      const again = fault === "empty" ? 3 : 4;
+      expect(server.state.asked["tools/list"]).toBe(again);
       // The second miss in a row is believed three times as long.
       later(EMPTY_RETRY_MS + 500);
       expect(await source.tools(ctx)).toEqual([]);
-      expect(server.state.asked["tools/list"]).toBe(4);
+      expect(server.state.asked["tools/list"]).toBe(again);
       server.state.broken["tools/list"] = undefined;
       later(EMPTY_RETRY_MS * 3);
       expect(names(await source.tools(ctx))).toEqual(BOTH);
@@ -255,6 +265,22 @@ describe("listing a server's tools mid-turn", () => {
     expect(said).toContain("Unknown tool tickets_list_tickets");
     expect(said).toContain("couldn't be reached");
     expect(said).not.toContain("key_FAKE_secret_123456");
+  });
+
+  test("a call right after a listing ran out of time doesn't wait for another one", async () => {
+    const server = httpMcp();
+    const { source, gateway, ctx } = await connected(server, { listTimeoutMs: 50 });
+    server.state.broken["tools/list"] = "hang";
+    expect(await source.tools(ctx)).toEqual([]);
+    const call = () => gateway.invoke(ctx, { toolUseId: "t1", name: "tickets_list_tickets", input: {} });
+    const out = await call();
+    expect(out.type === "result" ? out.output.content : "").toContain("didn't answer in time");
+    expect(server.state.asked["tools/list"]).toBe(1);
+    // Once that answer is no longer believed, the call lists it again and runs.
+    server.state.broken["tools/list"] = undefined;
+    later(EMPTY_RETRY_MS + 500);
+    const next = await call();
+    expect(next.type === "result" && next.output.isError).toBeFalsy();
   });
 
   test("calls that need the same listing share one", async () => {

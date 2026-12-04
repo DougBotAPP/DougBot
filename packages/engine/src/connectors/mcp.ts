@@ -3,6 +3,7 @@ import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import type { jsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/types.js";
 import { z } from "zod";
 import { ARTIFACT_LIMITS, type ArtifactDeps, createFileArtifact, fileReach } from "../artifacts";
@@ -294,11 +295,74 @@ function sseJsonRpcEvents(): TransformStream<string, string> {
   });
 }
 
+/** The id of the JSON-RPC request a POST carries; null for anything else. */
+function requestId(init: RequestInit | undefined): string | number | null {
+  if (init?.method !== "POST" || typeof init.body !== "string") return null;
+  try {
+    const sent: unknown = JSON.parse(init.body);
+    if (!isRecord(sent) || typeof sent.method !== "string") return null;
+    return typeof sent.id === "string" || typeof sent.id === "number" ? sent.id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether an event's data is the answer to request `id`. */
+function answers(data: string, id: string | number) {
+  try {
+    const said: unknown = JSON.parse(data);
+    return isRecord(said) && said.id === id && ("result" in said || "error" in said);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A request's event stream, one line a chunk (`sseJsonRpcEvents`), answering "Connection closed" for it when the stream
+ * ends or breaks without its answer and nothing in it can be resumed (no event `id`). The SDK only reports such a
+ * stream and leaves the request waiting its whole minute, to end as a timeout
+ * (docs/adr/doug-0132-mcp-mid-turn-recovery.md).
+ */
+function closedWhenUnanswered(events: ReadableStream<string>, id: string | number, signal?: AbortSignal | null) {
+  const reader = events.getReader();
+  let answered = false;
+  let resumable = false;
+  const lost = (out: ReadableStreamDefaultController<string>) => {
+    const error = { code: ErrorCode.ConnectionClosed, message: "Connection closed" };
+    // The blank lines first end whatever event the stream was cut in the middle of.
+    out.enqueue(`\n\ndata: ${JSON.stringify({ jsonrpc: "2.0", id, error })}\n\n`);
+    out.close();
+  };
+  return new ReadableStream<string>({
+    async pull(out) {
+      let next: Awaited<ReturnType<typeof reader.read>>;
+      try {
+        next = await reader.read();
+      } catch (error) {
+        // Our own side closing the session isn't the server's connection dropping.
+        if (answered || resumable || signal?.aborted) out.error(error);
+        else lost(out);
+        return;
+      }
+      if (next.done) {
+        if (answered || resumable) out.close();
+        else lost(out);
+        return;
+      }
+      if (/^id: ?[^\r\n]/.test(next.value)) resumable = true;
+      else if (next.value.startsWith("data:") && answers(next.value.slice(5), id)) answered = true;
+      out.enqueue(next.value);
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}
+
 /**
  * A fetch for the MCP transport that drops members JSON-RPC doesn't define from the server's messages before the SDK
  * reads them: the SDK refuses a whole response for one extra top-level member (some servers add their own, like a
  * `fonte` beside `result`), where other MCP clients ignore it. `result` and `error` pass untouched, so their shapes are
- * still checked; redirects and failed responses pass as they came.
+ * still checked; redirects and failed responses pass as they came. The event stream answering a request also says so
+ * when it is lost before the answer (`closedWhenUnanswered`).
  */
 export function tolerantMcpFetch(base: FetchLike = fetch): FetchLike {
   return async (url, init) => {
@@ -310,10 +374,10 @@ export function tolerantMcpFetch(base: FetchLike = fetch): FetchLike {
       const text = await res.text();
       body = jsonRpcText(text) ?? text;
     } else if (type.includes("text/event-stream")) {
-      body = res.body
-        .pipeThrough(new TextDecoderStream())
-        .pipeThrough(sseJsonRpcEvents())
-        .pipeThrough(new TextEncoderStream());
+      const events = res.body.pipeThrough(new TextDecoderStream()).pipeThrough(sseJsonRpcEvents());
+      const asked = requestId(init);
+      const heard = asked === null ? events : closedWhenUnanswered(events, asked, init?.signal);
+      body = heard.pipeThrough(new TextEncoderStream());
     } else {
       return res;
     }
@@ -466,7 +530,10 @@ export function createConnectorToolSource(
         return prev && "tools" in prev && prev.tools.length > 0 && at - prev.listed < STALE_MAX_MS ? prev : null;
       };
       const misses = () => (cache.get(key)?.misses ?? 0) + 1;
-      pending = listNow(connection)
+      const before = cache.get(key);
+      // An empty list already believed is asked for once: only a first one may be a server not ready this instant.
+      const knownEmpty = before !== undefined && "tools" in before && before.tools.length === 0;
+      pending = listNow(connection, !knownEmpty)
         .then(
           (tools) => {
             const now = Date.now();
@@ -516,7 +583,7 @@ export function createConnectorToolSource(
     return pending;
   }
 
-  async function listNow(connection: ConnectorConnection): Promise<McpTool[]> {
+  async function listNow(connection: ConnectorConnection, askAgainIfEmpty: boolean): Promise<McpTool[]> {
     const auth =
       connection.authType === GITHUB_APP_AUTH
         ? await githubListingHeaders(deps, deps.githubApp, { db: deps.db, orgId: connection.orgId }, connection)
@@ -532,7 +599,7 @@ export function createConnectorToolSource(
           auth,
           again: relists,
           // An empty list may be a server not ready yet (a bridge whose far end is coming up).
-          unsatisfied: (tools) => tools.length === 0,
+          unsatisfied: (tools) => askAgainIfEmpty && tools.length === 0,
           abandoned: () => late,
         }),
         new Promise<never>((_, reject) => {
@@ -812,7 +879,9 @@ export function createConnectorToolSource(
               : `its tools can't be loaded right now${cause ? `: ${cause}` : ""}`,
           );
         };
-        if (hit.forced && Date.now() - hit.at < hit.wait) {
+        // One that took the whole deadline isn't waited for twice in a row.
+        const timedOut = "failed" in hit && mcpFailure(hit.failed, "open").kind === "timeout";
+        if ((hit.forced || timedOut) && Date.now() - hit.at < hit.wait) {
           missing("failed" in hit ? hit.failed : undefined);
           return;
         }

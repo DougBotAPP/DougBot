@@ -56,6 +56,8 @@ const UNREACHED =
 const DROPPED =
   /\b(ECONNRESET|ECONNABORTED|ERR_STREAM_PREMATURE_CLOSE|ConnectionClosed)\b|socket hang up|socket connection was closed|other side closed|premature close|transport (is |was )?closed|connection (was )?(closed|reset|lost)|^(terminated|aborted)$/i;
 const TIMED_OUT = /\bETIMEDOUT\b|timed out/i;
+/** Node's words for a connection that was up and failed while its answer was awaited: the request had left. */
+const FAILED_READING = /^read (EHOSTUNREACH|ENETUNREACH|ENETDOWN|EADDRNOTAVAIL)\b/;
 
 const codeOf = (error: unknown) => {
   const code = (error as { code?: unknown } | null | undefined)?.code;
@@ -84,6 +86,9 @@ export function mcpFailure(error: unknown, phase: McpPhase): McpFailure {
   if (error instanceof McpListTimeout) return of("timeout");
   if (!(error instanceof Error)) return of("other");
   if (error.name === "TimeoutError" || error.name === "AbortError") return of("timeout");
+  // An answer arrived and couldn't be read. The error quotes it, so its words say nothing of the connection.
+  if (error instanceof SyntaxError || error.name.endsWith("ZodError")) return of("other");
+  if (FAILED_READING.test(error.message)) return of("dropped");
   const said = [codeOf(error), codeOf(error.cause), error.message];
   const any = (pattern: RegExp) => said.some((s) => pattern.test(s));
   if (any(UNRESOLVED)) return of("unreached", { unresolved: true });
@@ -135,6 +140,14 @@ export function likelyCause({ kind, status, unresolved }: McpFailure): string | 
   }
 }
 
+const leads = new WeakMap<Error, string>();
+
+/**
+ * Our own words at the head of a diagnosed error's message, apart from what the server said: the Tool Gateway puts them
+ * outside the block that marks outside text, so the model reads them as ours. Empty for any other error.
+ */
+export const diagnosisOf = (error: unknown) => (error instanceof Error ? (leads.get(error) ?? "") : "");
+
 /** A failed call's error, opening with the likely cause. The error stays the one thrown (its class and code are read). */
 export function diagnosed(
   error: unknown,
@@ -149,6 +162,7 @@ export function diagnosed(
   }`;
   try {
     error.message = `${lead} ${error.message}`;
+    leads.set(error, lead);
   } catch {
     // An abort's message (a DOMException's) can't be written.
   }

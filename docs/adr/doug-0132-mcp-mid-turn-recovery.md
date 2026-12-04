@@ -31,18 +31,28 @@ again: its error says to check before repeating it. "Only reads" is our own leve
 sensitive; a server by address at the `read` level without a destructive hint). Composio's executions are never sent
 again; its listings are, when it says they may work later.
 
+A call's answer may come as an event stream (the MCP SDK's own default). When one ends or breaks before the answer,
+and none of its events can be resumed from, the call fails at once as a dropped connection: the SDK alone only reports
+it and leaves the request waiting its whole minute, to end as a timeout.
+
+Only an error that says the request never left counts as such: an answer that arrived and couldn't be read never does,
+whatever it quotes, nor does a socket that failed while the answer was awaited ("read EHOSTUNREACH").
+
 A failed call's error opens with the likely cause in our own words (rejected credentials, expired session,
 unreachable server, dropped connection, HTTP status, timeout), after the sign-in's own note of it, and carries
-nothing the server said beyond what was already masked.
+nothing the server said beyond what was already masked. The Tool Gateway puts those words outside the block that
+marks the server's own as outside text, so the advice to check a write reads as ours.
 
 ### Listings
 
-- An empty listing is asked for once more at once, within the same deadline.
+- An empty listing is asked for once more at once, within the same deadline, unless an empty one is already believed
+  (the next listing of it asks once).
 - A refresh that fails or comes back empty keeps the last list that had tools, for at most ten minutes after it was
   read (unchanged bound: a server's tool changes reach the pins check by then).
 - With nothing to serve, a failed or empty listing is believed for 5 s, then 15 s, 45 s and 60 s for each miss in a
   row. One that will say the same again (refused credentials, a wrong address) is believed the full minute.
-- A call that names a tool of such a connection has it listed once more, whatever is left of that time, and goes on in
+- A call that names a tool of such a connection has it listed once more, whatever is left of that time (but for one
+  that just ran out of time: that wait isn't had twice in a row), and goes on in
   the same turn (`ToolSource.reload`, read by the Tool Gateway; an approved action looks the same way before it is
   called unavailable). Still missing, the agent is told why, for a connection it holds something of.
 - Concurrent readers of one connection share one listing.
@@ -52,10 +62,12 @@ nothing the server said beyond what was already masked.
 
 - The `tools/list` page is read loosely and each tool by itself.
 - A schema that can't describe a tool's arguments (not an object, another root type, `properties` that aren't an
-  object, nested past 128 levels) skips that tool alone, with a warning that names it.
+  object, nested past 128 levels, longer than a million characters) skips that tool alone, with a warning that names
+  it.
 - A mistake inside a schema that a provider would refuse the request for becomes "anything" there.
 - A ref or a union at the root, and any ref in a circle or to nowhere, is rewritten without refs (`inlineRefs`:
-  cycles become `{}`; the work is bounded however refs multiply). Every other schema goes as the server sent it.
+  cycles become `{}`; the work, and the text refs copy, are bounded however refs multiply: many refs to one long
+  definition would otherwise write hundreds of megabytes). Every other schema goes as the server sent it.
 - Pins (ADR 0117) still fingerprint what the server sent.
 
 ### The computer's bridge
@@ -66,7 +78,8 @@ it, only a read is sent again. The daemon's own resend rules to the server are u
 
 ## Consequences
 
-- A server that truly has no tools is listed twice each time it is asked, at most once a minute after the first few.
+- A server that truly has no tools is listed twice the first time, then once each time it is asked, at most once a
+  minute after the first few.
 - A server that hangs holds up to two run starts more than before in its first minute; then once a minute, as before.
 - A write cut off mid-call is left to the agent and the person to check, by design.
 - A server that removes all its tools is seen after at most ten minutes.

@@ -10,10 +10,18 @@ export type JsonSchema = Record<string, unknown>;
 
 /**
  * Bounds for walking a schema someone else wrote (docs/adr/doug-0132-mcp-mid-turn-recovery.md): how deep a value is
- * checked or a `$ref` expanded, how deep a tool's schema may nest at all, and how many objects expanding its refs may
- * make (a few refs that name each other grow without end).
+ * checked or a `$ref` expanded, how deep a tool's schema may nest at all, how many objects expanding its refs may make
+ * (a few refs that name each other grow without end) and how long what they copy may be as text (many refs to one
+ * long definition do too), and how long a connected tool's schema may be at all.
  */
-export const SCHEMA_LIMITS = { walkDepth: 64, nesting: 128, expanded: 20_000, scanned: 500_000 } as const;
+export const SCHEMA_LIMITS = {
+  walkDepth: 64,
+  nesting: 128,
+  expanded: 20_000,
+  expandedChars: 1_000_000,
+  chars: 1_000_000,
+  scanned: 500_000,
+} as const;
 
 export function validateJson(schema: JsonSchema, value: unknown, path = "input", depth = 0): string[] {
   const errors: string[] = [];
@@ -140,7 +148,8 @@ export interface InlinedSchema {
  * `schema` with every internal `$ref` expanded where it stands and `$defs`/`definitions` dropped. A ref back to a
  * schema already being expanded (`#` included), one that names nothing here, or one past the limits becomes its
  * siblings alone (`{}`: anything). Never recurses without end, and never makes more than `SCHEMA_LIMITS.expanded`
- * objects from refs: past that, refs are followed fewer hops, at last none.
+ * objects, nor copies more than `SCHEMA_LIMITS.expandedChars` of text, from refs: past either, refs are followed fewer
+ * hops, at last none.
  */
 export function inlineRefs(schema: JsonSchema): InlinedSchema {
   for (const hops of [SCHEMA_LIMITS.walkDepth, 1]) {
@@ -154,6 +163,16 @@ function expand(root: JsonSchema, maxHops: number): InlinedSchema & { overflowed
   let lossy = false;
   let overflowed = false;
   let made = 0;
+  let copied = 0;
+  /** Each ref's target as long as it is written, measured once. */
+  const lengths = new Map<object, number>();
+  const copies = (target: object) => {
+    const known = lengths.get(target) ?? JSON.stringify(target).length;
+    lengths.set(target, known);
+    copied += known;
+    if (copied > SCHEMA_LIMITS.expandedChars) overflowed = true;
+    return !overflowed;
+  };
   /** The schemas being expanded right now: a ref to one of them is a cycle. */
   const open = new Set<object>();
   const walk = (value: unknown, depth: number, hops: number): unknown => {
@@ -189,7 +208,7 @@ function expand(root: JsonSchema, maxHops: number): InlinedSchema & { overflowed
     let out = siblings;
     if (ref !== undefined) {
       const target = typeof ref === "string" ? refTarget(root, ref) : undefined;
-      if (!target || open.has(target) || hops >= maxHops) lossy = true;
+      if (!target || open.has(target) || hops >= maxHops || !copies(target)) lossy = true;
       else out = { ...(walk(target, depth + 1, hops + 1) as JsonSchema), ...siblings };
     }
     open.delete(value);

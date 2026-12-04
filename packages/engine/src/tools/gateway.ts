@@ -37,6 +37,7 @@ import { type CostKind, costlyGate, costlyKind, LONG_STEPS, unrequested } from "
 import { countToolCall } from "../connector-usage";
 import { actionLevel, nameWords, openEnded } from "../connectors/classify";
 import { missingConnectors, type ServerCatalog } from "../connectors/listing";
+import { diagnosisOf } from "../connectors/mcp-recovery";
 import { answersAgentsOnly, consultationOrigin } from "../consultations";
 import { recordOutcome } from "../context/outcomes";
 import { sha256 } from "../crypto";
@@ -773,6 +774,9 @@ export function createToolGateway(deps: {
       return tool.external ? { ...capped, content: wrapExternal(tool.name, capped.content) } : capped;
     } catch (error) {
       const message = pgSafeText(error instanceof Error ? error.message : String(error));
+      // Our own reading of a failed connector call opens the message; only the rest is the server's.
+      const lead = pgSafeText(diagnosisOf(error));
+      const said = lead && message.startsWith(lead) ? message.slice(lead.length).trimStart() : message;
       // Our own tool breaking in a way nobody foresaw is the app's fault, not the agent's nor an outside service's.
       const hint =
         deps.faultHint && !tool.external && !tool.connectionId && isUnexpectedError(error) ? deps.faultHint : "";
@@ -785,7 +789,9 @@ export function createToolGateway(deps: {
         errorNumber(error, "status", 100, 599);
       // An MCP server's error text is its own words too.
       return {
-        content: `Tool failed: ${tool.external ? wrapExternal(tool.name, message) : message}${hint && `\n${hint}`}`,
+        content: `Tool failed: ${lead && said !== message ? `${lead}\n` : ""}${
+          tool.external ? wrapExternal(tool.name, said) : said
+        }${hint && `\n${hint}`}`,
         isError: true,
         data: {
           code: "tool.failed",
