@@ -105,16 +105,19 @@ export function createDougWallet(deps: {
     charges,
     async served(service) {
       if (deps.mode === "direct") return deps.served[service]?.() ?? false;
-      const listed = await relay?.services();
+      // A relay that isn't there (or never answered) serves nothing, without waiting on it (§7).
+      if (!relay?.available()) return false;
+      const listed = await relay.services();
       return Boolean(listed?.services.some((s) => s.id === service));
     },
     async on(orgId, service) {
       return !(await offOf(orgId)).has(service);
     },
     async ready(orgId, service) {
+      // Asked first, from memory: nothing waits on a relay that is away (§7).
+      if (deps.mode === "relay" && !relay?.available()) return "unavailable";
       if (!(await wallet.served(service))) return "unserved";
       if (!(await wallet.on(orgId, service))) return "off";
-      if (relay && !relay.available()) return "unavailable";
       const left = await balance(orgId);
       if (left === null) return "unavailable";
       // A direct server takes what its unsent calls will cost off the balance (§6).

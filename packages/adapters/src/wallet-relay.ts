@@ -4,9 +4,17 @@ import { ZimMediaError, type ZimMediaTransport, zimMediaRefusal } from "./zim-me
  * Doug Wallet through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md §2, §5, §7), the installation's side.
  * A server without the wallet service's address and secret reaches the credit wallet and the house services through
  * the relay on dougbot.app. It registers there on first use (no account, nothing to configure), as with the connector
- * relay (docs/adr/doug-0072-connectors-via-dougbot.md), keeps what the relay gave it, and registers again once when the
- * relay no longer knows it (a 401). Every call names the workspace that pays (`x-dougbot-org`); the relay builds the
- * wallet's key from it and this installation's id, so nothing here can name another's wallet.
+ * relay (docs/adr/doug-0072-connectors-via-dougbot.md), and keeps what the relay gave it. Every call names the workspace
+ * that pays (`x-dougbot-org`); the relay builds the wallet's key from it and this installation's id, so nothing here can
+ * name another's wallet.
+ *
+ * That id is what the workspaces' paid credits hang on, so it is never replaced by accident (§5, "Identity"): it
+ * registers only while nothing is stored, a 401 is reported and read as the relay being unavailable (never a reason to
+ * register again), a stored identity it can't use (another relay, a key it can't open) is an error, never "none".
+ *
+ * A relay that never answered isn't there (§7): `available()` reads false until it has answered once, asked behind the
+ * scenes, and a relay that stopped answering is remembered for a minute (`AWAY_MS`), so nothing waits on it more than
+ * once a minute.
  */
 
 export interface WalletRelayIdentity {
@@ -16,9 +24,29 @@ export interface WalletRelayIdentity {
 
 /** What an installation keeps from the wallet relay (the engine stores it sealed in `instance_wallet_relay`). */
 export interface WalletRelayCredentials {
+  /**
+   * The stored identity; null only when none is stored. Throws `WalletRelayIdentityError` when one is stored that
+   * this server can't use (for another relay, or sealed with a key it no longer has): never read as none.
+   */
   get(): Promise<WalletRelayIdentity | null>;
-  save(credentials: WalletRelayIdentity): Promise<void>;
-  clear(): Promise<void>;
+  /**
+   * Stores a first identity unless one is stored already (another replica registered first), and returns the one
+   * stored: every replica ends with the same identity.
+   */
+  save(credentials: WalletRelayIdentity): Promise<WalletRelayIdentity>;
+}
+
+/**
+ * The relay's address in a normal form, for comparing a stored identity's relay with this server's: the scheme and
+ * host in lower case, the default port dropped, the trailing slashes, query and fragment dropped.
+ */
+export function walletRelayUrlForm(raw: string): string {
+  try {
+    const url = new URL(raw.trim());
+    return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return raw.trim().replace(/\/+$/, "");
+  }
 }
 
 /** What the relay serves now and the hints a screen needs (`GET services`, §5). */
@@ -56,11 +84,24 @@ export class WalletRelayError extends Error {
   }
 }
 
-/** DougBot's wallet relay gave no answer (down, or this server can't get out to it). */
+/** DougBot's wallet relay gave no answer (down, or this server can't get out to it), or was away a moment ago. */
 export class WalletRelayUnreachableError extends Error {
   constructor(cause: unknown) {
     super(`could not reach DougBot's wallet relay: ${String(cause)}`);
     this.name = "WalletRelayUnreachableError";
+  }
+}
+
+/**
+ * This installation's identity at the relay can't be used as it is (stored for another relay, sealed with a key this
+ * server doesn't have, or refused by the relay): the wallet reads as unavailable, as when the relay is away, until
+ * someone acts. Nothing registers over it: the workspaces' credits are tied to it.
+ */
+export class WalletRelayIdentityError extends WalletRelayUnreachableError {
+  constructor(readonly reason: string) {
+    super(reason);
+    this.message = reason;
+    this.name = "WalletRelayIdentityError";
   }
 }
 
@@ -77,7 +118,11 @@ export interface WalletRelayRequest {
 export interface WalletRelayClient {
   /** The relay's base, e.g. `https://dougbot.app/api/wallet-relay/v1`. */
   readonly url: string;
-  /** Registers lazily, again once on a 401. Returns the relay's answer whatever its status; throws only when the relay can't be reached. */
+  /**
+   * Registers lazily, only while no identity is stored. Returns the relay's answer whatever its status; throws
+   * `WalletRelayUnreachableError` when the relay can't be reached or was away less than a minute ago, and
+   * `WalletRelayIdentityError` (one of those) when the stored identity can't be used.
+   */
   request(path: string, init?: WalletRelayRequest): Promise<Response>;
   /** Where a WebSocket to the relay opens and the headers it needs (Bun's `new WebSocket(url, { headers })`). */
   socket(
@@ -88,12 +133,23 @@ export interface WalletRelayClient {
   services(): Promise<WalletRelayServices | null>;
   /** The wallet service's own routes through the relay's passthrough, for `createZimMediaOver`. */
   transport(): ZimMediaTransport;
-  /** Whether the relay answered the last time it was asked. */
+  /**
+   * Whether the relay has answered and answers now, from memory, never waiting: false until it has answered once and
+   * for a minute after it stopped. While false it asks the relay behind the scenes (at most once a minute).
+   */
   available(): boolean;
 }
 
 /** How long `services()` keeps the relay's answer. */
 const SERVICES_TTL_MS = 5 * 60_000;
+/** How long a relay that didn't answer (or a registration that failed, or an identity refused) is remembered. */
+export const WALLET_RELAY_AWAY_MS = 60_000;
+
+/** Where the client says what happened to its identity: the server's log. */
+export interface WalletRelayLog {
+  warn(message: string, detail?: Record<string, unknown>): void;
+  error(message: string, detail?: Record<string, unknown>): void;
+}
 
 export function createWalletRelayClient(o: {
   url: string;
@@ -102,19 +158,52 @@ export function createWalletRelayClient(o: {
   version: string;
   fetch?: typeof fetch;
   now?: () => number;
+  log?: WalletRelayLog;
 }): WalletRelayClient {
   const http = o.fetch ?? fetch;
   const base = o.url.replace(/\/+$/, "");
   const now = o.now ?? Date.now;
   const userAgent = `dougbot/${o.version}`;
   let registering: Promise<WalletRelayIdentity> | null = null;
-  let known: WalletRelayIdentity | null = null;
-  let answered = true;
+  /** Whether the relay answered the last time it was asked; false until it has once. */
+  let answered = false;
+  /** Until when nothing dials: the relay didn't answer, a registration failed or the identity was refused. */
+  let awayUntil = 0;
+  let probing = false;
   let services: { at: number; value: WalletRelayServices } | null = null;
 
-  /** A relay that answered (any status below 500) is there; one that didn't, or failed on its side, is not. */
-  const saw = (res: Response | null) => {
-    answered = res !== null && res.status < 500;
+  const away = (why: string) => {
+    answered = false;
+    awayUntil = now() + WALLET_RELAY_AWAY_MS;
+    return new WalletRelayUnreachableError(why);
+  };
+  /**
+   * A relay that answered is there, whatever the status: a refusal in its own shape (JSON) included, a service's 503
+   * too. No answer, or a 5xx that isn't the relay's (a proxy in front of it), is a relay away.
+   */
+  const saw = (res: Response) => {
+    const theirs = (res.headers.get("content-type") ?? "").includes("json");
+    if (res.status >= 500 && !theirs) {
+      away(`answered ${res.status}`);
+      return;
+    }
+    answered = true;
+    awayUntil = 0;
+  };
+  /** Refuses at once while the relay was away less than a minute ago: nothing waits on it more than once a minute. */
+  const guard = () => {
+    if (now() < awayUntil) throw new WalletRelayUnreachableError("away less than a minute ago");
+  };
+  /** A stored identity this server can't use: said in the log, the wallet unavailable for a minute, then read again. */
+  const identityTrouble = (error: WalletRelayIdentityError) => {
+    away(error.reason);
+    o.log?.error("Doug Wallet: this installation's identity at DougBot's wallet relay can't be used", {
+      reason: error.reason,
+      relay: base,
+      // What the owner must know: nothing was registered over it, and why it matters.
+      note: "The credits this server's workspaces bought are tied to that identity. Nothing was registered in its place; the wallet stays unavailable until it is fixed (docs/adr/doug-0135-doug-wallet.md §5).",
+    });
+    return error;
   };
 
   function register(): Promise<WalletRelayIdentity> {
@@ -129,23 +218,31 @@ export function createWalletRelayClient(o: {
           signal: AbortSignal.timeout(30_000),
         });
       } catch (error) {
-        saw(null);
-        throw new WalletRelayUnreachableError(error);
+        throw away(String(error));
       }
       saw(res);
-      if (!res.ok) throw await WalletRelayError.from(res);
+      if (!res.ok) {
+        const refused = await WalletRelayError.from(res);
+        // A failed registration is kept a minute, as an answer that never came.
+        away(`registration refused (${res.status} ${refused.code})`);
+        throw refused;
+      }
       const body = (await res.json().catch(() => ({}))) as Partial<{ id: string; secret: string }>;
       if (typeof body.id !== "string" || typeof body.secret !== "string") {
+        away("registration answered without credentials");
         throw new WalletRelayError(
           "DougBot's wallet relay answered the registration without credentials",
           502,
           "bad_answer",
         );
       }
-      const credentials = { instanceId: body.id, secret: body.secret };
-      await o.credentials.save(credentials);
-      known = credentials;
-      return credentials;
+      // Another replica may have registered first: the identity stored is the one every replica uses.
+      const stored = await o.credentials.save({ instanceId: body.id, secret: body.secret });
+      o.log?.warn("Doug Wallet: this installation registered at DougBot's wallet relay", {
+        instanceId: stored.instanceId,
+        note: "Back up the instance_wallet_relay row and the key that seals it: the workspaces' credits are tied to this identity.",
+      });
+      return stored;
     })().finally(() => {
       registering = null;
     });
@@ -154,53 +251,91 @@ export function createWalletRelayClient(o: {
   }
 
   async function current(): Promise<WalletRelayIdentity> {
-    known = (await o.credentials.get()) ?? known;
-    return known ?? (await register());
+    guard();
+    let stored: WalletRelayIdentity | null;
+    try {
+      stored = await o.credentials.get();
+    } catch (error) {
+      if (error instanceof WalletRelayIdentityError) throw identityTrouble(error);
+      throw error;
+    }
+    return stored ?? (await register());
   }
 
   const authHeaders = (who: WalletRelayIdentity, org?: string): Record<string, string> => ({
     authorization: `Bearer ${who.instanceId}.${who.secret}`,
+    // Kept by the relay as this installation's address (authenticated calls only): a top-up returns there.
     "x-dougbot-public-url": o.publicUrl,
     "user-agent": userAgent,
     ...(org ? { "x-dougbot-org": org } : {}),
   });
 
   async function request(path: string, init: WalletRelayRequest = {}): Promise<Response> {
-    let who = await current();
-    for (let attempt = 0; ; attempt++) {
-      let res: Response;
-      try {
-        res = await http(`${base}/${path.replace(/^\/+/, "")}`, {
-          method: init.method ?? "GET",
-          headers: {
-            accept: "application/json",
-            ...authHeaders(who, init.org),
-            ...(init.body !== undefined ? { "content-type": init.contentType ?? "application/json" } : {}),
-            ...init.headers,
-          },
-          ...(init.body !== undefined ? { body: init.body } : {}),
-          signal: AbortSignal.timeout(init.timeoutMs ?? 60_000),
-        });
-      } catch (error) {
-        saw(null);
-        throw new WalletRelayUnreachableError(error);
-      }
-      saw(res);
-      if (res.status === 401 && attempt === 0) {
+    const who = await current();
+    let res: Response;
+    try {
+      res = await http(`${base}/${path.replace(/^\/+/, "")}`, {
+        method: init.method ?? "GET",
+        headers: {
+          accept: "application/json",
+          ...authHeaders(who, init.org),
+          ...(init.body !== undefined ? { "content-type": init.contentType ?? "application/json" } : {}),
+          ...init.headers,
+        },
+        ...(init.body !== undefined ? { body: init.body } : {}),
+        signal: AbortSignal.timeout(init.timeoutMs ?? 60_000),
+      });
+    } catch (error) {
+      throw away(String(error));
+    }
+    saw(res);
+    if (res.status === 401) {
+      // Never registered over: a new id would strand every credit the workspaces bought. Reported, and the wallet
+      // reads as unavailable; the identity is tried again a minute later (the operator may have attached it again).
+      identityTrouble(
+        new WalletRelayIdentityError(`the relay doesn't know installation ${who.instanceId} or its secret (401)`),
+      );
+    }
+    return res;
+  }
+
+  async function readServices(): Promise<WalletRelayServices | null> {
+    if (services && now() - services.at < SERVICES_TTL_MS) return services.value;
+    try {
+      const res = await request("services");
+      if (!res.ok) {
         await res.body?.cancel().catch(() => undefined);
-        await o.credentials.clear();
-        known = null;
-        who = await register();
-        continue;
+        return services?.value ?? null;
       }
-      return res;
+      const body = (await res.json()) as Partial<WalletRelayServices>;
+      const value: WalletRelayServices = {
+        pricing: body.pricing ?? null,
+        services: Array.isArray(body.services) ? body.services.filter((s) => typeof s?.id === "string") : [],
+      };
+      services = { at: now(), value };
+      return value;
+    } catch {
+      return null;
     }
   }
+
+  /** Asks the relay behind the scenes, once at a time and at most once a minute while it is away. */
+  const probe = () => {
+    if (probing || now() < awayUntil) return;
+    probing = true;
+    void readServices().finally(() => {
+      probing = false;
+    });
+  };
 
   return {
     url: base,
     request,
-    available: () => answered,
+    available: () => {
+      if (answered) return true;
+      probe();
+      return false;
+    },
 
     async socket(path, { org, query }) {
       const who = await current();
@@ -210,25 +345,7 @@ export function createWalletRelayClient(o: {
       return { url: url.toString(), headers: authHeaders(who, org) };
     },
 
-    async services() {
-      if (services && now() - services.at < SERVICES_TTL_MS) return services.value;
-      try {
-        const res = await request("services");
-        if (!res.ok) {
-          await res.body?.cancel().catch(() => undefined);
-          return services?.value ?? null;
-        }
-        const body = (await res.json()) as Partial<WalletRelayServices>;
-        const value: WalletRelayServices = {
-          pricing: body.pricing ?? null,
-          services: Array.isArray(body.services) ? body.services.filter((s) => typeof s?.id === "string") : [],
-        };
-        services = { at: now(), value };
-        return value;
-      } catch {
-        return null;
-      }
-    },
+    services: readServices,
 
     transport(): ZimMediaTransport {
       return async (method, path, body, contentType, timeoutMs = 30_000) => {

@@ -70,7 +70,9 @@ export async function registerWalletRelay(
 
 /**
  * Who is calling, from `Authorization: Bearer <id>.<secret>`. Unknown id or wrong secret: `unauthorized` (the client
- * registers again). Cut off by the operator: `blocked`. `publicUrl`: the address it says it has now, kept.
+ * reports it and registers nothing over its identity). Cut off by the operator: `blocked`. `publicUrl`: the address
+ * it says it has now, kept, so only an authenticated installation ever moves its own address (a top-up's return
+ * address is checked against it, §5).
  */
 export async function authenticateWalletRelay(
   db: Database,
@@ -111,6 +113,25 @@ export async function setWalletRelayBlocked(db: Database, id: string, blocked: b
     .where(eq(installations.id, id))
     .returning({ id: installations.id });
   return rows.length > 0;
+}
+
+/**
+ * Attaches an installation to its identity again (docs/adr/doug-0135-doug-wallet.md §5, "Identity"): a new secret for
+ * an existing installation, printed once (only its hash is kept), which the installation's owner stores with
+ * `main.ts wallet-relay-attach <id>.<secret>`. For an installation that lost its stored identity (a restore without
+ * the `instance_wallet_relay` row or the key that seals it) and so can no longer reach the wallets its workspaces paid
+ * for. Only DougBot's operator runs it (`main.ts wallet-relay-reattach <id>`), after making sure the installation is
+ * the one asking. Null: no such installation. The old secret stops working.
+ */
+export async function reattachWalletRelay(db: Database, id: string): Promise<{ id: string; secret: string } | null> {
+  if (!isUuid(id)) return null;
+  const secret = randomToken(32);
+  const rows = await db
+    .update(installations)
+    .set({ secretHash: sha256(secret) })
+    .where(eq(installations.id, id))
+    .returning({ id: installations.id });
+  return rows[0] ? { id: rows[0].id, secret } : null;
 }
 
 /** What the passthrough forwards to the wallet service, or why not. */

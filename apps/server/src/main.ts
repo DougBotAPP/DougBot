@@ -14,8 +14,11 @@ import {
   bugInviteUrl,
   bugReportDesk,
   createBugInvites,
+  createLocalKeyWrapper,
   passwordLinkByEmail,
+  reattachWalletRelay,
   revokeBugInvites,
+  walletRelayCredentials,
 } from "@dougbot/engine";
 import { createLogger } from "./logger";
 import { prepareDatabase, startServer } from "./start";
@@ -112,6 +115,45 @@ if (process.argv[2] === "admin-key") {
     process.stdout.write(`${row.id} ${adminMachineKey(config.ADMIN_COMMAND_KEY, row.id)}\n`);
   }
   await new Promise((resolve) => process.stdout.write("", resolve));
+  process.exit(0);
+}
+
+// Doug Wallet's identity at DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md §5, "Identity"). On DougBot's
+// site, `main.ts wallet-relay-reattach <installation id>` gives that installation a new secret and prints
+// `<id>.<secret>` once; on the installation, `main.ts wallet-relay-attach <id>.<secret>` stores it sealed in place of
+// whatever was stored, so its workspaces reach the wallets they paid for again.
+if (process.argv[2] === "wallet-relay-reattach") {
+  const config = loadConfig();
+  const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
+  const made = await reattachWalletRelay(database.db, process.argv[3] ?? "");
+  await database.close();
+  if (!made) {
+    process.stderr.write("No installation of this relay has that id.\n");
+    process.exit(1);
+  }
+  process.stdout.write(`${made.id}.${made.secret}\n`);
+  process.stderr.write("Shown once. Its old secret no longer works.\n");
+  await new Promise((resolve) => process.stdout.write("", resolve));
+  process.exit(0);
+}
+
+if (process.argv[2] === "wallet-relay-attach") {
+  const given = process.argv[3] ?? "";
+  const dot = given.indexOf(".");
+  const config = loadConfig();
+  if (dot <= 0 || config.WALLET_RELAY_URL === "off") {
+    process.stderr.write("Give <id>.<secret> as DougBot's operator printed it, on a server with the wallet relay on.\n");
+    process.exit(1);
+  }
+  const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
+  await prepareDatabase(database, createLogger(config.LOG_LEVEL, undefined, config.LOG_FORMAT));
+  const key = createLocalKeyWrapper(config.AGENTES_SECRET);
+  await walletRelayCredentials(database.db, () => [key], config.WALLET_RELAY_URL).attach({
+    instanceId: given.slice(0, dot),
+    secret: given.slice(dot + 1),
+  });
+  await database.close();
+  process.stderr.write("Stored. The wallet reaches the relay again within a minute.\n");
   process.exit(0);
 }
 

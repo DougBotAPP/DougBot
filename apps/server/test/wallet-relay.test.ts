@@ -35,8 +35,10 @@ describe("the relay's identity", () => {
   test("registers lazily, then every call needs its credentials; a blocked one is refused", async () => {
     pair = await createWalletRelayPair();
     const { relay, installation } = pair;
-    expect(await relay.db.select().from(schema.walletRelayInstallations)).toHaveLength(0);
+    // Registered when it first asked the relay (behind the scenes, at boot), and only then.
+    expect(await relay.db.select().from(schema.walletRelayInstallations)).toHaveLength(1);
     await installation.media.catalog();
+    expect(await relay.db.select().from(schema.walletRelayInstallations)).toHaveLength(1);
     const [row] = await relay.db.select().from(schema.walletRelayInstallations);
     expect(row?.publicUrl).toBe(INSTALLATION_URL);
     expect(row?.version).toBe("test");
@@ -55,13 +57,17 @@ describe("the relay's identity", () => {
     expect((await WalletRelayError.from(res)).code).toBe("blocked");
   });
 
-  test("a relay that forgot the installation: it registers again once", async () => {
+  test("a relay that no longer knows the installation: nothing registers over its identity, the wallet is unavailable", async () => {
     pair = await createWalletRelayPair();
     const { relay, installation } = pair;
     await installation.media.catalog();
+    const [before] = await installation.db.select().from(schema.instanceWalletRelay);
     await relay.db.delete(schema.walletRelayInstallations);
-    await installation.media.catalog();
-    expect(await relay.db.select().from(schema.walletRelayInstallations)).toHaveLength(1);
+    await expect(installation.media.catalog()).rejects.toMatchObject({ status: 401 });
+    expect(installation.client.available()).toBe(false);
+    // No new installation at the relay, and the stored identity is untouched.
+    expect(await relay.db.select().from(schema.walletRelayInstallations)).toHaveLength(0);
+    expect(await installation.db.select().from(schema.instanceWalletRelay)).toEqual(before ? [before] : []);
   });
 
   test("past its per-minute limit, 429", async () => {
@@ -202,7 +208,8 @@ describe("the passthrough", () => {
     relay.media.failNext(502);
     const down = (await installation.media.balance(ORG).catch((e: unknown) => e)) as ZimMediaError;
     expect(down.status).toBe(502);
-    expect(installation.client.available()).toBe(false);
+    // The relay answered (the wallet service behind it didn't): the relay is there, the balance unread.
+    expect(installation.client.available()).toBe(true);
     await installation.media.balance(ORG);
     expect(installation.client.available()).toBe(true);
   });

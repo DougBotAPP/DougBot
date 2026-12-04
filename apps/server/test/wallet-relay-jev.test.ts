@@ -231,7 +231,7 @@ describe("one installation never turns Jev off for the others", () => {
         orgId: "0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c",
         kind: "stop_request",
         state: { message: "para" },
-        questions: REQUEST.questions,
+        questions: { stop: { type: "noul", instructions: "Stop?", criteria: { true: "yes", false: "no" } } },
       });
       expect(answers.stop?.noul).toBe(0.8);
       // Another installation's call goes through.

@@ -425,8 +425,12 @@ async function boot(
           credentials: walletRelayCredentials(database.db, keyWrappers, config.WALLET_RELAY_URL),
           publicUrl: config.PUBLIC_URL,
           version: release,
+          log,
         })
       : null;
+  // Asked once now, behind the scenes: until the relay has answered, the wallet's services read as unavailable
+  // (docs/adr/doug-0135-doug-wallet.md §7), and no request waits on it.
+  walletRelay?.available();
   const defaults: Adapters = {
     search: createPostgresSearchResolver(database.db),
     // PGlite (native mode) is one process: nothing to tell other replicas. A break in delivery stops every app's live

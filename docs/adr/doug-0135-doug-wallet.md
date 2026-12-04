@@ -87,6 +87,25 @@ logic is `packages/engine/src/wallet/relay.ts`.
   `x-dougbot-public-url` (kept when it changes) and, where a workspace pays, `x-dougbot-org: <its uuid>`. 401
   `unauthorized`, 403 `blocked` (the operator set `blocked_at`). A separate registration from the other relays', so
   one can be cut off without the others.
+- **An identity is never replaced by accident.** Every credit a workspace bought hangs on its installation's id (the
+  wallet's key is built from it, below), so a new id would strand them all. The installation registers only while no
+  identity is stored: two replicas registering at first boot store one row (`insert … on conflict do nothing`, then
+  each reads the row back and uses it; the loser's registration at the relay is an empty orphan). A 401 is never a
+  reason to register again: the client logs that the relay refused its identity and that the workspaces' credits are
+  tied to it, reads as unavailable, and tries the same identity again a minute later. A stored identity it can't use is
+  an error, logged the same way, never "none": a row for another relay (the address compared in a normal form,
+  `walletRelayUrlForm`: scheme and host in lower case, no default port, no trailing slash, so `…/v1/` and `…/v1` are
+  one relay; a truly different relay address is an owner's decision, below) or a secret sealed with a key this server
+  doesn't have.
+- **Attaching an installation to its identity again.** When an installation lost its stored identity, or the relay
+  refuses it, DougBot's operator gives the existing installation row a new secret (`reattachWalletRelay`, run on
+  DougBot's site as `main.ts wallet-relay-reattach <installation id>`, which prints `<id>.<secret>` once and keeps
+  only its hash; the old secret stops working), after making sure who is asking, and the owner stores it on the
+  installation with `main.ts wallet-relay-attach <id>.<secret>` (sealed in place of whatever was stored). The same
+  command is how an owner moves a server to another relay address on purpose. No operator API route does this.
+- **What an owner backs up.** For the credits to survive a restore: the `instance_wallet_relay` row and the key that
+  seals it (`AGENTES_SECRET`, or the key wrapper a module gives). Without them, only the operator's re-attach above
+  reaches the old wallets again.
 - **Namespacing.** An installation's workspace has its own wallet at the wallet service, under a key only the relay
   builds: `r_<installation id>_<org id>`, both as 22 characters of base64url (`relayWalletKey`). An installation can
   never name another's wallet, nor one of DougBot's own workspaces (their key is the workspace's uuid).
@@ -102,7 +121,10 @@ logic is `packages/engine/src/wallet/relay.ts`.
   The allowlist is one pure function, `relayPassthrough(method, path, installationId)`: a workspace that isn't a uuid is
   400 `invalid_org` (so a relayed key, another installation's or one of the relay's own, can never be named), any
   other route 404 `not_found`, a reference upload with an empty wallet 402 `no_credit` (with `balance`), and a top-up
-  whose `returnUrl` isn't on the installation's own `PUBLIC_URL` 400 `return_url`.
+  whose `returnUrl` isn't on the installation's own address 400 `return_url`. That address is the one it registered
+  with, moved only by its own authenticated calls (`x-dougbot-public-url`): the check keeps a buyer's checkout from
+  coming back to a mistyped address, and protects nothing from the installation itself, which may name any address it
+  likes for its own buyers.
 - **Metered services** (§8). Each one: the wallet must be able to pay (402 `no_credit`, with `balance`), the relay calls
   the provider with the house key, works out what the call cost and charges the workspace's wallet, then answers what
   the provider answered. 404 `service_off` for a service this relay has no key for, 429 past a limit, 503
@@ -132,15 +154,22 @@ wallet holds.
 - `ZimMedia` (`packages/adapters/src/zim-media.ts`) is the wallet on both kinds of server: `createZimMedia` signs its
   calls (`direct`), `createZimMediaOver(transport)` sends the same calls through the relay's passthrough (`relay`), so
   the Mídia page, `generate_image` and `generate_video`, top-ups and the fixed IP run unchanged on a self-hosted
-  server. It says its `mode`, and on a `relay` server whether the relay answered lately (`available()`), which is what
-  the apps' `zimMedia` flag follows: a relay that isn't there shows nothing new. New methods: `chargeUsage` (direct
+  server. It says its `mode`, and on a `relay` server whether the relay answers (`available()`), which is what the
+  apps' `zimMedia` flag follows: a relay that isn't there shows nothing new. New methods: `chargeUsage` (direct
   only), `usage`.
-- `WalletRelayClient` (`packages/adapters/src/wallet-relay.ts`): the installation's side. It registers lazily, keeps
-  its credentials sealed in `instance_wallet_relay` (`walletRelayCredentials`), registers again once on a 401, and
-  gives `request(path, { org, … })`, `socket(path, { org, query })` for a WebSocket and `services()`.
+- `WalletRelayClient` (`packages/adapters/src/wallet-relay.ts`): the installation's side. It registers lazily, only
+  while no identity is stored, keeps its credentials sealed in `instance_wallet_relay` (`walletRelayCredentials`), and
+  gives `request(path, { org, … })`, `socket(path, { org, query })` for a WebSocket and `services()`. A 401 or an
+  identity it can't use is reported, never registered over (§5).
+- **A relay that never answered isn't there.** `available()` is false until the relay has answered once, asked behind
+  the scenes at boot and whenever it is false (once at a time, never in a request's way). An answer in the relay's own
+  shape is the relay being there whatever its status (a service's 503 included); no answer, a proxy's non-JSON 5xx, a
+  failed registration or a refused identity is the relay away, remembered a minute (`WALLET_RELAY_AWAY_MS`): requests
+  and `services()` refuse at once until it passes, so nothing waits on an absent relay more than once a minute.
 - `DougWallet` (`packages/engine/src/wallet/`): `mode`, `media`, `relay` (relay servers), `charges` (direct servers),
   `balance(orgId)` (cached 15 seconds), `forget(orgId)` (after a switch changed),
-  and one question every feature asks before using a house service: `ready(orgId, service)` → `ready`, `off` (the
+  and one question every feature asks before using a house service: `ready(orgId, service)` (on a `relay` server it
+  asks `available()` first, from memory) → `ready`, `off` (the
   workspace switched it off), `empty` (no credits), `unserved` (this server or its relay doesn't offer it) or
   `unavailable` (the wallet didn't answer). A feature then goes one of two ways: on a `direct` server it calls the
   provider with the house key and charges (`charges.charge`); on a `relay` server it calls the relay.

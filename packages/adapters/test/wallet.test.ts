@@ -4,8 +4,11 @@ import {
   createWalletRelayClient,
   createZimMedia,
   createZimMediaOver,
+  WALLET_RELAY_AWAY_MS,
   WalletRelayError,
   type WalletRelayIdentity,
+  WalletRelayIdentityError,
+  walletRelayUrlForm,
   ZimMediaError,
 } from "../src";
 
@@ -134,6 +137,9 @@ describe("the wallet over a transport (§7)", () => {
 describe("the wallet relay's client (§7)", () => {
   function relayed(answer: (path: string, init: RequestInit) => Response | Promise<Response>) {
     let saved: WalletRelayIdentity | null = null;
+    let at = 1_000_000;
+    let unusable: string | null = null;
+    const logged: string[] = [];
     const asked: { path: string; auth: string | null; org: string | null }[] = [];
     let registrations = 0;
     let down = false;
@@ -156,21 +162,35 @@ describe("the wallet relay's client (§7)", () => {
       publicUrl: "https://self.example",
       version: "1.0",
       fetch,
+      now: () => at,
+      log: { warn: (m) => logged.push(m), error: (m) => logged.push(m) },
       credentials: {
-        get: async () => saved,
-        save: async (c) => {
-          saved = c;
+        get: async () => {
+          if (unusable) throw new WalletRelayIdentityError(unusable);
+          return saved;
         },
-        clear: async () => {
-          saved = null;
+        // The first identity stored wins, as the row's insert does.
+        save: async (c) => {
+          saved ??= c;
+          return saved;
         },
       },
     });
     return {
       client,
       asked,
+      logged,
       registrations: () => registrations,
       saved: () => saved,
+      store: (c: WalletRelayIdentity | null) => {
+        saved = c;
+      },
+      unusable: (why: string | null) => {
+        unusable = why;
+      },
+      later: (ms: number) => {
+        at += ms;
+      },
       down: (on: boolean) => {
         down = on;
       },
@@ -190,32 +210,79 @@ describe("the wallet relay's client (§7)", () => {
     expect(r.asked.find((a) => a.path === "jev/systemone")?.org).toBe(ORG);
   });
 
-  test("registers again once on a 401, then answers whatever the relay said", async () => {
-    let refuse = 2;
-    const r = relayed(() => (refuse-- > 0 ? new Response("{}", { status: 401 }) : Response.json({ ok: true })));
+  test("a 401 never registers over the stored identity: it is reported and the wallet reads unavailable", async () => {
+    let refuse = true;
+    const r = relayed(() => (refuse ? Response.json({ error: { code: "unauthorized" } }, { status: 401 }) : Response.json({})));
+    const mine = { instanceId: "0b0b0b0b-0b0b-4b0b-8b0b-0000000000aa", secret: "mine" };
+    r.store(mine);
     const res = await r.client.request("services");
-    // The first 401 registers again; the second comes back as it is.
     expect(res.status).toBe(401);
-    expect(r.registrations()).toBe(2);
+    expect(r.registrations()).toBe(0);
+    expect(r.saved()).toEqual(mine);
+    expect(r.client.available()).toBe(false);
+    expect(r.logged.some((l) => l.includes("identity"))).toBe(true);
+    // Nothing dials for a minute; then the same identity is tried again (the operator may have attached it again).
+    await expect(r.client.request("services")).rejects.toThrow("away");
+    refuse = false;
+    r.later(WALLET_RELAY_AWAY_MS);
     expect((await r.client.request("services")).status).toBe(200);
-    expect(r.registrations()).toBe(2);
+    expect(r.client.available()).toBe(true);
+    expect(r.registrations()).toBe(0);
+    expect(r.asked.every((a) => a.auth === `Bearer ${mine.instanceId}.mine`)).toBe(true);
   });
 
-  test("available: true until a call fails, false after, true again after one succeeds", async () => {
+  test("a stored identity that can't be used is an error, never a new registration", async () => {
+    const r = relayed(() => Response.json({}));
+    r.store({ instanceId: "0b0b0b0b-0b0b-4b0b-8b0b-0000000000aa", secret: "mine" });
+    r.unusable("is sealed with a key this server doesn't have");
+    await expect(r.client.request("services")).rejects.toBeInstanceOf(WalletRelayIdentityError);
+    expect(r.registrations()).toBe(0);
+    expect(r.asked).toEqual([]);
+    expect(r.client.available()).toBe(false);
+    expect(r.logged.some((l) => l.includes("identity"))).toBe(true);
+  });
+
+  test("the relay's address compares in a normal form", () => {
+    expect(walletRelayUrlForm("https://DougBot.app/api/wallet-relay/v1/")).toBe(
+      walletRelayUrlForm("https://dougbot.app:443/api/wallet-relay/v1"),
+    );
+    expect(walletRelayUrlForm("https://dougbot.app/api/wallet-relay/v1")).not.toBe(
+      walletRelayUrlForm("https://other.example/api/wallet-relay/v1"),
+    );
+  });
+
+  test("available: false until the relay has answered, asked behind the scenes; false for a minute after it fails", async () => {
     let status = 200;
-    const r = relayed(() => new Response("{}", { status }));
+    const r = relayed(() => new Response("{}", { status, headers: { "content-type": "application/json" } }));
+    // Never answered: not there. Asking starts a probe and waits for nothing.
+    expect(r.client.available()).toBe(false);
+    await Bun.sleep(0);
+    await Bun.sleep(0);
+    expect(r.asked.map((a) => a.path)).toEqual(["services"]);
     expect(r.client.available()).toBe(true);
-    await r.client.request("services");
     r.down(true);
     await expect(r.client.request("services")).rejects.toThrow("could not reach");
     expect(r.client.available()).toBe(false);
     r.down(false);
+    // Remembered a minute: nothing dials, nothing waits.
+    const dialled = r.asked.length;
+    await expect(r.client.request("jev/systemone", { method: "POST" })).rejects.toThrow("away");
+    expect(r.client.available()).toBe(false);
+    expect(r.asked.length).toBe(dialled);
+    r.later(WALLET_RELAY_AWAY_MS);
+    // A service's own refusal in the relay's shape, even a 503, is a relay that answered.
     status = 503;
     await r.client.request("services");
-    expect(r.client.available()).toBe(false);
+    expect(r.client.available()).toBe(true);
     status = 402;
     await r.client.request("services");
     expect(r.client.available()).toBe(true);
+  });
+
+  test("a proxy's 5xx in front of the relay is a relay away", async () => {
+    const r = relayed(() => new Response("bad gateway", { status: 502 }));
+    await r.client.request("services");
+    expect(r.client.available()).toBe(false);
   });
 
   test("services are kept five minutes; null while the relay can't be reached", async () => {
@@ -229,6 +296,12 @@ describe("the wallet relay's client (§7)", () => {
     const gone = relayed(() => Response.json({}));
     gone.down(true);
     expect(await gone.client.services()).toBeNull();
+    // A failed read is kept a minute: the next ones don't dial.
+    gone.down(false);
+    expect(await gone.client.services()).toBeNull();
+    expect(gone.asked).toEqual([]);
+    gone.later(WALLET_RELAY_AWAY_MS);
+    expect(await gone.client.services()).not.toBeNull();
   });
 
   test("a socket's address and headers; a refusal read back", async () => {
