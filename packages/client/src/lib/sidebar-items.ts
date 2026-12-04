@@ -104,8 +104,9 @@ export const WORKSPACE_TOOLS = [
   "whatsapp",
   "review",
   "marketplace",
+  "localApps",
 ] as const;
-export type WorkspaceTool = SidebarItem | "whatsapp" | "review" | "marketplace";
+export type WorkspaceTool = SidebarItem | "whatsapp" | "review" | "marketplace" | "localApps";
 
 type ToolsOf = { hiddenTools?: string[]; portal?: boolean };
 /** Whether an admin took `tool` out of this workspace's sidebar for everyone. */

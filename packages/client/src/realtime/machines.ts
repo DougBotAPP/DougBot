@@ -18,6 +18,7 @@ import { applyCrmEvent } from "../crm/queries";
 import { applyKanbanEvent } from "../kanban/queries";
 import { pacer } from "../lib/pace";
 import { isWorkspaceMode } from "../lib/workspace-mode";
+import { applyLocalAppsEvent } from "../local-apps/queries";
 
 const MACHINE_EVENTS = new Set([
   "machine.status",
@@ -579,6 +580,7 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   // Someone changed a board (docs/adr/doug-0050-boards.md) or CRM entity (doug-0088).
   if (applyKanbanEvent(qc, orgId, event)) return true;
   if (applyCrmEvent(qc, orgId, event)) return true;
+  if (applyLocalAppsEvent(qc, orgId, event)) return true;
   // The Drive's lists and its trash; a file's own content follows its conversation (`applyConversationEvent`).
   if (event.type === "artifacts.changed") {
     readList(qc, `${orgId}:drive`, {

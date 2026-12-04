@@ -22,6 +22,7 @@ import type { WikiAccess } from "../lib/wiki";
 import type { WorkAreaAnswer } from "../lib/work-area";
 import type { LiveApi } from "../live/api";
 import type { LiveRefInput } from "../live/types";
+import type { LocalAppsApi } from "../local-apps/api";
 import type { MarketplaceApi } from "../marketplace/api";
 import type { MediaApi } from "../media/types";
 import type {
@@ -1959,6 +1960,8 @@ export interface ApiClient {
   kanban: KanbanApi;
   /** Marketplace of bots and skills (docs/adr/doug-0114-marketplace-bots-skills.md). */
   marketplace: MarketplaceApi;
+  /** Installable Mini-Apps (docs/adr/doug-0133-mini-apps.md). */
+  localApps: LocalAppsApi;
   /** Internal CRM contacts, companies and WhatsApp context (docs/adr/doug-0088-flexible-crm-boards.md). */
   crm: CrmApi;
   /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
