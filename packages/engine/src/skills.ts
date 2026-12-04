@@ -15,6 +15,8 @@ import { formatBytes } from "./format";
 import { connectionToken } from "./git/branches";
 import { appTokenForRepo, boundInstallations, type GitHubAppConfig, type GitHubHttp } from "./git/github-app";
 import { assertStorageRoom } from "./limits";
+import { marketplaceOriginForSkill, marketplaceOriginForSkills } from "./marketplace/origin";
+import type { MarketplaceOriginView } from "./marketplace/types";
 import { assertPublicHttpsUrl, type ResolveHost } from "./net-guard";
 import { can, type Membership, requirePermission } from "./organizations";
 import { vaultPersonOfRun } from "./vault/access";
@@ -300,6 +302,8 @@ export interface SkillView {
   lastUpdate: { fromVersion: number; at: string; agentId: string | null; waited: boolean } | null;
   /** "Agentes melhoram as skills sozinhos" set for this skill; null: the workspace's setting. */
   agentsImprove: boolean | null;
+  /** Marketplace provenance and safe 3-way sync status; null for workspace-authored/imported skills. */
+  marketplace?: MarketplaceOriginView | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -425,6 +429,7 @@ const pendingOf = (s: SkillRow): SkillDetail["pending"] => {
 
 export const skillDetail = async (db: Database, s: SkillRow): Promise<SkillDetail> => ({
   ...view(s),
+  marketplace: await marketplaceOriginForSkill(db, s.orgId, s),
   body: s.body,
   files: await skillFilesOf(db, s),
   pending: pendingOf(s),
@@ -1747,15 +1752,28 @@ async function skillsWithCounts(db: Database, actorId: string, orgId: string, ot
     .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.enabled, true), isNull(schema.agents.archivedAt)))
     .groupBy(agentSkills.skillId);
   const byId = new Map(counts.map((c) => [c.skillId, Number(c.n)]));
+  const visible = rows.filter((r) => !r.ownerUserId || r.ownerUserId === actorId);
+  const origins = await marketplaceOriginForSkills(db, orgId, visible);
   /** How many active agents have each skill on. */
-  return rows.map((r) => ({ ...othersView(r, actorId), agentsCount: byId.get(r.id) ?? 0 }));
+  return rows.map((r) => ({
+    ...othersView(r, actorId, origins.get(r.id) ?? null),
+    agentsCount: byId.get(r.id) ?? 0,
+  }));
 }
 
 /** A skill as `actorId` may see it: someone else's personal skill shows its name and person only, never its text. */
-function othersView(s: SkillRow, actorId: string): SkillView {
+function othersView(s: SkillRow, actorId: string, marketplace: MarketplaceOriginView | null = null): SkillView {
   const v = view(s);
-  if (!s.ownerUserId || s.ownerUserId === actorId) return v;
-  return { ...v, description: "", sourceUrl: null, sourceVia: null, metadata: {}, pendingUpdate: null };
+  if (!s.ownerUserId || s.ownerUserId === actorId) return { ...v, marketplace };
+  return {
+    ...v,
+    description: "",
+    sourceUrl: null,
+    sourceVia: null,
+    metadata: {},
+    pendingUpdate: null,
+    marketplace: null,
+  };
 }
 
 export async function getSkill(db: Database, actorId: string, orgId: string, id: string): Promise<SkillDetail> {

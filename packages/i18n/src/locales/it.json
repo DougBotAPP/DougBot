@@ -4298,15 +4298,18 @@
     "lead": "Quando {{name}} chiede a una persona prima di agire.",
     "always": {
       "title": "Chiedere sempre",
-      "text": "Chiede prima di cambiare qualsiasi cosa, qui, sul suo computer o in un’app."
+      "text": "Chiede prima di cambiare qualsiasi cosa, qui, sul suo computer o in un’app.",
+      "when": "Sempre"
     },
     "risky": {
       "title": "Solo ciò che è rischioso",
-      "text": "Chiede prima di eliminare, inviare o pagare."
+      "text": "Chiede prima di eliminare, inviare o pagare.",
+      "when": "Solo se è rischioso"
     },
     "never": {
       "title": "Non chiedere mai",
-      "text": "Non chiede mai, nemmeno per merge, deploy, pagamenti e routine."
+      "text": "Non chiede mai, nemmeno per merge, deploy, pagamenti e routine.",
+      "when": "Mai"
     },
     "change": "Cambia quando chiede",
     "now": "{{name}} ora: {{level}}.",
@@ -4319,7 +4322,10 @@
     "workspaceHelp": "Ogni agente segue questa scelta finché qualcuno non cambia la sua nella pagina dell’agente.",
     "ownAgents_one": "{{count}} agente ha una scelta propria e non cambia.",
     "ownAgents_many": "{{count}} agenti hanno una scelta propria e non cambiano.",
-    "ownAgents_other": "{{count}} agenti hanno una scelta propria e non cambiano."
+    "ownAgents_other": "{{count}} agenti hanno una scelta propria e non cambiano.",
+    "whenAsks": "Chiedere prima di agire",
+    "likeWorkspace": "come il workspace",
+    "whenAsksLine": "Chiedere prima di agire: {{level}}"
   },
   "agentTwins": {
     "title": "Negli altri tuoi workspace",
@@ -5284,7 +5290,8 @@
     "failed": "Non è stato possibile consegnarlo. Il computer dell'agente è acceso?",
     "changed": "Questa richiesta è cambiata mentre rispondevi. Non è stato inviato nulla. Inviala di nuovo.",
     "empty": "Scrivi il valore.",
-    "tooLarge": "Troppo grande (massimo 16 KB)."
+    "tooLarge": "Troppo grande (massimo 16 KB).",
+    "accountShort": "utente {{username}}"
   },
   "agentSecrets": {
     "title": "Segreti",
@@ -5702,7 +5709,8 @@
       "codeBox": "Cifra {{n}} di {{total}}",
       "codeShort_one": "Digita la cifra.",
       "codeShort_other": "Digita tutte le {{count}} cifre.",
-      "codeWhere": "Solo il browser di {{agent}} lo digita, su {{host}}."
+      "codeWhere": "Solo il browser di {{agent}} lo digita, su {{host}}.",
+      "saveFor": "Salva nel Vault per {{agent}}"
     }
   },
   "question": {
@@ -5819,7 +5827,7 @@
     "askManyOther_other": "Mi serve un OK per andare avanti con queste {{count}}:",
     "all": {
       "approve": "Approva tutto",
-      "refuse": "Non ora per tutte",
+      "refuse": "Rifiuta tutto",
       "partial": "Puoi decidere {{mine}} su {{count}}: Approva tutto vale solo per quelle. Le altre aspettano {{who}}.",
       "partialAdmin": "un admin",
       "waitingCount_one": "{{count}} in attesa",
@@ -5920,7 +5928,6 @@
     "refusedByYou": "Rifiutata da te · {{when}}",
     "expiresIn": "Scade tra {{time}}",
     "expired": "Scaduta",
-    "expiresDetail": "scade tra {{time}}",
     "ahead": {
       "line": "Approva un'azione futura: verrà eseguita da sola {{when}}, senza chiedere di nuovo",
       "scheduled": "Programmata per {{when}}",
@@ -5958,12 +5965,53 @@
         "other": "Approva {{target}}"
       },
       "github": {
-        "merge_pull_request": "Fai il merge della PR #{{number}} in {{repo}}",
+        "merge_pull_request": "Fai il merge della PR #{{number}}",
         "pull_request_review_write": "Rivedi la PR #{{number}} in {{repo}}",
         "actions_run_trigger": "Esegui {{method}} in {{repo}}",
-        "delete_repository": "Elimina il repository {{repo}}"
+        "delete_repository": "Elimina il repository {{repo}}",
+        "pull": {
+          "body": "Aggiorna la descrizione della PR #{{number}}",
+          "title": "Rinomina la PR #{{number}}",
+          "close": "Chiudi la PR #{{number}}",
+          "reopen": "Riapri la PR #{{number}}",
+          "other": "Modifica la PR #{{number}}"
+        },
+        "issue": {
+          "body": "Aggiorna la descrizione della issue #{{number}}",
+          "title": "Rinomina la issue #{{number}}",
+          "close": "Chiudi la issue #{{number}}",
+          "reopen": "Riapri la issue #{{number}}",
+          "other": "Modifica la issue #{{number}}"
+        },
+        "comment": "Commenta la issue #{{number}}",
+        "createIssue": "Crea la issue “{{title}}”",
+        "createPull": "Apri la PR “{{title}}”"
       }
-    }
+    },
+    "change": {
+      "description": "Nuova descrizione",
+      "comment": "Commento",
+      "message": "Messaggio",
+      "text": "Testo"
+    },
+    "warning": {
+      "production": "Va in produzione",
+      "leaves": "Esce dall'azienda · non si può annullare",
+      "leavesPersonal": "Va a un'altra persona · non si può annullare",
+      "noUndo": "Non si può annullare",
+      "revert": "Si può annullare con un revert",
+      "unsent": "Resta nelle bozze: non viene inviato nulla"
+    },
+    "seeAll": "Vedi tutto",
+    "seeRequest": "Vedi tutta la richiesta",
+    "seeWholeText": "Vedi tutto il testo",
+    "requestDetails": "Dettagli della richiesta",
+    "validUntil": "Valida fino a {{when}}",
+    "asksYou": "<b>{{name}}</b> chiede la tua approvazione",
+    "asksAny": "<b>{{name}}</b> chiede un'approvazione",
+    "openIn": "Apri in {{service}}",
+    "from": "da {{mailbox}}",
+    "nextTime": "La prossima volta"
   },
   "home": {
     "apps": {
@@ -6291,7 +6339,8 @@
       "usageLimitReached": "<b>{{name}}</b> ha raggiunto il limite di {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> ha raggiunto il limite di {{amount}} e chiede di più",
       "usageLimitRaised": "<b>{{name}}</b> ha alzato il tuo limite di questo mese",
-      "usageLimitRefused": "<b>{{name}}</b> ha rifiutato la tua richiesta di più utilizzo"
+      "usageLimitRefused": "<b>{{name}}</b> ha rifiutato la tua richiesta di più utilizzo",
+      "approvalDoing": "<b>{{name}}</b> chiede l'approvazione: {{doing}}"
     },
     "usageLimit": {
       "runs_one": "{{count}} richiesta questo mese",
@@ -6435,7 +6484,6 @@
     "summary_one": "{{count}} richiesta ti aspetta",
     "summary_many": "{{count}} richieste ti aspettano",
     "summary_other": "{{count}} richieste ti aspettano",
-    "urgent": "la più urgente scade tra {{time}}",
     "nothing": "Niente ti aspetta in questo momento.",
     "search": "Cerca richieste",
     "filters": "Filtra",
@@ -6459,8 +6507,6 @@
       "draft": "vuole salvare una bozza di email",
       "other": "chiede l'approvazione"
     },
-    "left": "{{time}} per decidere",
-    "leftUrgent": "scade tra {{time}}",
     "trait": {
       "production": "Produzione",
       "irreversible": "Irreversibile",
@@ -6587,7 +6633,7 @@
         "readsOnly": "Legge soltanto"
       },
       "undo": "Annullare",
-      "deadline": "Tempo rimasto",
+      "deadline": "Valida fino a",
       "decides": "Chi decide",
       "state": "Stato",
       "why": "Perché {{name}} lo chiede",
@@ -21875,7 +21921,6 @@
     "card": {
       "group": "Richiesta di aiuto di {{name}} nel browser",
       "group_female": "Richiesta di aiuto di {{name}} nel browser",
-      "left": "{{time}} rimasti",
       "where": "Nel browser di {{name}}",
       "where_female": "Nel browser di {{name}}",
       "open": "Apri",
@@ -22716,10 +22761,10 @@
       "offline": "Offline da {{time}}"
     },
     "ask": {
-      "banner": "{{name}} ha bisogno di te: “{{ask}}” · {{time}}",
-      "banner_female": "{{name}} ha bisogno di te: “{{ask}}” · {{time}}",
-      "bannerOther": "{{name}} ha chiesto a {{person}}: “{{ask}}” · {{time}}",
-      "bannerOther_female": "{{name}} ha chiesto a {{person}}: “{{ask}}” · {{time}}"
+      "banner": "{{name}} ha bisogno di te: “{{ask}}”",
+      "banner_female": "{{name}} ha bisogno di te: “{{ask}}”",
+      "bannerOther": "{{name}} ha chiesto a {{person}}: “{{ask}}”",
+      "bannerOther_female": "{{name}} ha chiesto a {{person}}: “{{ask}}”"
     },
     "state": {
       "opening": "Apertura del computer di {{name}}…",
