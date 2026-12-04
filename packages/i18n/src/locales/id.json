@@ -11478,7 +11478,13 @@
       "at": "pukul {{times}}",
       "from": "mulai {{time}}",
       "until": "sampai {{date}}",
-      "count_other": "{{count}} kali"
+      "count_other": "{{count}} kali",
+      "hourRange": "Setiap jam dari {{from}} sampai {{to}}",
+      "hourRangeBusiness": "Senin sampai Jumat, setiap jam dari {{from}} sampai {{to}}",
+      "hourRangeOn": "{{days}}: setiap jam dari {{from}} sampai {{to}}",
+      "oddDays": "Pada tanggal ganjil setiap bulan, pukul {{time}}",
+      "monthStep": "Setiap {{n}} hari mulai tanggal 1 setiap bulan, pukul {{time}}",
+      "custom": "Jadwal khusus ({{cron}})"
     }
   },
   "calendar": {

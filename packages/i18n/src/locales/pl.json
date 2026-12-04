@@ -12660,7 +12660,13 @@
       "count_one": "{{count}} raz",
       "count_few": "{{count}} razy",
       "count_many": "{{count}} razy",
-      "count_other": "{{count}} razy"
+      "count_other": "{{count}} razy",
+      "hourRange": "Co godzinę od {{from}} do {{to}}",
+      "hourRangeBusiness": "Od poniedziałku do piątku, co godzinę od {{from}} do {{to}}",
+      "hourRangeOn": "{{days}}: co godzinę od {{from}} do {{to}}",
+      "oddDays": "W nieparzyste dni miesiąca o {{time}}",
+      "monthStep": "Co {{n}} dni od 1. dnia każdego miesiąca o {{time}}",
+      "custom": "Własny harmonogram ({{cron}})"
     }
   },
   "calendar": {

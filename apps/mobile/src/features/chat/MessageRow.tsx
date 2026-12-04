@@ -72,7 +72,7 @@ import { appAuthor, appVia } from "@dougbot/client/lib/via";
 import { listedText, voiceOf } from "@dougbot/client/lib/voice";
 import { type ReplyStop, showsActivity, splitCanceled } from "@dougbot/client/lib/work";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
-import { answerRefs } from "@dougbot/ui/answer/cards";
+import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { useQueryClient } from "@tanstack/react-query";
 import { memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -337,7 +337,9 @@ function RowBody({
         ? workAnchorBody(t, said, meta, m.longWork)
         : said;
   // A link to a piece in review is drawn as its card under the words (`ReviewChatCards`): never the raw address too.
-  const body = withoutReviewLinks(fullBody);
+  // An agent's line in an answer line's shape that draws nothing never shows, a server from before it read them out
+  // included (docs/adr/doug-0054-rich-answers.md).
+  const body = withoutReviewLinks(isAgent ? withoutStrayDirectives(fullBody) : fullBody);
   const workOver = Boolean(m.longWork && workIsOver(m.longWork));
   // What a search found, drawn where the reply's lines name it (docs/adr/doug-0054-rich-answers.md); such a reply is
   // never folded under "Ver mais": its cards are what it says.

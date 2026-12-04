@@ -12247,6 +12247,13 @@ export const ptBR = {
       until: "até {{date}}",
       count_one: "{{count}} vez",
       count_other: "{{count}} vezes",
+      /** A routine kept as a cron no rule says (an hour range, a step of the month's days, anything else). */
+      hourRange: "De hora em hora, das {{from}} às {{to}}",
+      hourRangeBusiness: "De segunda a sexta, de hora em hora das {{from}} às {{to}}",
+      hourRangeOn: "{{days}}: de hora em hora, das {{from}} às {{to}}",
+      oddDays: "Nos dias ímpares do mês, às {{time}}",
+      monthStep: "A cada {{n}} dias a partir do dia 1 de cada mês, às {{time}}",
+      custom: "Horário personalizado ({{cron}})",
     },
   },
   calendar: {

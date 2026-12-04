@@ -510,7 +510,8 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
           ? await updateArtifact(deps, actor, ctx.orgId, blockId, { content, note: "updated", title })
           : await createConversationArtifact(deps, actor, ctx.orgId, { title, content });
         return {
-          content: `Showing "${a.title}" in your reply as block ${a.id}. Write a line or two around it, and don't repeat what it shows.`,
+          // Worded so no model takes the id for something to write: one wrote `::block[<id>]` into its reply.
+          content: `Showing "${a.title}" under your reply (block_id ${a.id}, only to change it with show_block). It appears there by itself: your reply needs no marker, tag or id for it. Write a line or two around it, and don't repeat what it shows.`,
           data: { artifact: { id: a.id, version: a.version, title: a.title } },
         };
       } catch (error) {

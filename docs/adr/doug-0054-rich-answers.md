@@ -71,3 +71,13 @@ word, and the right hand's words go scrubbed of sign-ins as its step lines do. T
 "What it writes never goes out while it works" no longer holds for a reply's answer text: once a stretch reads as the
 answer it goes out live as `agent.draft` (above). Short text before a call (a step line's sentence) still never shows
 as words, and the message still lands whole, at the end of the conversation, in the place the live words held.
+
+## Addendum 2026-12-04: a line in the shape that draws nothing
+
+A small model, told by `show_block` that its block was "in your reply as block <id>", wrote `::block[<id>]` into its
+reply, and the apps showed it raw. A line made only of `::name[…]` marks that draws nothing (not `card`, `map` or
+`images` with a result's id) is never shown, outside fenced code (`withoutStrayDirectives` in
+`packages/ui/src/answer/cards.ts`): the server keeps an agent's reply without it and reads older ones without it
+(`messageView`, previews, the reply as it is written), and the web and phone drop it from an agent's words for a server
+from before. `show_block` answers with the block's id as a `block_id` only to change it, and says the reply needs no
+marker.

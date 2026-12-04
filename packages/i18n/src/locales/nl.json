@@ -11909,7 +11909,13 @@
       "from": "vanaf {{time}}",
       "until": "tot {{date}}",
       "count_one": "{{count}} keer",
-      "count_other": "{{count}} keer"
+      "count_other": "{{count}} keer",
+      "hourRange": "Elk uur van {{from}} tot {{to}}",
+      "hourRangeBusiness": "Maandag tot en met vrijdag, elk uur van {{from}} tot {{to}}",
+      "hourRangeOn": "{{days}}: elk uur van {{from}} tot {{to}}",
+      "oddDays": "Op oneven dagen van de maand om {{time}}",
+      "monthStep": "Elke {{n}} dagen vanaf de 1e van elke maand om {{time}}",
+      "custom": "Aangepast schema ({{cron}})"
     }
   },
   "calendar": {

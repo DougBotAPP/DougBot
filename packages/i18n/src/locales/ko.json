@@ -11423,7 +11423,13 @@
       "at": "{{times}}에",
       "from": "{{time}}부터",
       "until": "{{date}}까지",
-      "count_other": "{{count}}회"
+      "count_other": "{{count}}회",
+      "hourRange": "{{from}}부터 {{to}}까지 매시간",
+      "hourRangeBusiness": "평일 {{from}}부터 {{to}}까지 매시간",
+      "hourRangeOn": "{{days}}: {{from}}부터 {{to}}까지 매시간",
+      "oddDays": "매월 홀수 날 {{time}}",
+      "monthStep": "매월 1일부터 {{n}}일마다 {{time}}",
+      "custom": "맞춤 일정({{cron}})"
     }
   },
   "calendar": {

@@ -1,5 +1,5 @@
 import { EVERYONE_WORDS } from "@dougbot/i18n/everyone";
-import { type AnswerDirective, parseAnswerDirective } from "./answer/cards";
+import { type AnswerDirective, parseAnswerDirective, withoutStrayDirectives } from "./answer/cards";
 
 /**
  * The parsing half of a small, safe Markdown renderer for chat messages and
@@ -128,14 +128,16 @@ export type MdRangedBlock = MdBlock & { range: [number, number] };
 
 /**
  * `details`: `<details>` blocks become `details` (`detailsAt`) instead of text; off for editors that keep the source.
- * `answers`: a directive line becomes an `answer` block (an agent's reply, docs/adr/doug-0054-rich-answers.md).
+ * `answers`: a directive line becomes an `answer` block (an agent's reply, docs/adr/doug-0054-rich-answers.md), and
+ * one in its shape that draws nothing is left out.
  */
 type ParseOptions = { breaks?: boolean; details?: boolean; answers?: boolean };
 export function parseMarkdown(source: string, options: ParseOptions & { ranges: true }): MdRangedBlock[];
 export function parseMarkdown(source: string, options?: ParseOptions & { ranges?: false }): MdBlock[];
 export function parseMarkdown(source: string, options: ParseOptions & { ranges?: boolean } = {}): MdBlock[] {
   const join = options.breaks ? "\n" : " ";
-  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+  const text = source.replace(/\r\n?/g, "\n");
+  const lines = (options.answers ? withoutStrayDirectives(text) : text).split("\n");
   const out: MdBlock[] = [];
   let i = 0;
   let start = 0;

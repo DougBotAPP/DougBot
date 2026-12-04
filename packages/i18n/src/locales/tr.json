@@ -11808,7 +11808,13 @@
       "from": "saat {{time}} itibarıyla",
       "until": "{{date}} tarihine kadar",
       "count_one": "{{count}} kez",
-      "count_other": "{{count}} kez"
+      "count_other": "{{count}} kez",
+      "hourRange": "{{from}} ile {{to}} arasında her saat",
+      "hourRangeBusiness": "Hafta içi {{from}} ile {{to}} arasında her saat",
+      "hourRangeOn": "{{days}}: {{from}} ile {{to}} arasında her saat",
+      "oddDays": "Ayın tek günlerinde saat {{time}}",
+      "monthStep": "Her ayın 1'inden başlayarak {{n}} günde bir, saat {{time}}",
+      "custom": "Özel zamanlama ({{cron}})"
     }
   },
   "calendar": {
