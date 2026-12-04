@@ -49,7 +49,6 @@ import { errorResponse } from "../../http/errors";
 import {
   type AppDeps,
   aiCheckOf,
-  aiStatusDeps,
   body,
   createAppRouter,
   errors,
@@ -521,7 +520,7 @@ export function routineRoutes(deps: AppDeps) {
   const brainDeps = {
     db,
     pubsub: adapters.pubsub,
-    gateway: aiStatusDeps(deps).gateway,
+    gateway: aiCheckOf(deps)?.gateway,
   };
   const hookDeps = routineHookDeps(deps);
 
