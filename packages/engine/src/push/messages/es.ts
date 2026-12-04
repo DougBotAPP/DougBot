@@ -70,6 +70,7 @@ export const strings: Partial<PushStrings> = {
   sentGif: "Envió un GIF",
   sentSticker: "Envió un sticker",
   sentVoice: "Envió un mensaje de voz",
+  sentPhoto: "📷 Foto",
   usageWarningTitle: (p) => `Usaste el ${p}% de tu límite de este mes`,
   usageReachedMineTitle: "Llegaste a tu límite de uso de este mes",
   usageMineBody: "Toca para ver tu uso.",

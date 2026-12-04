@@ -1,3 +1,4 @@
+import { messageFileOf } from "@dougbot/ui/message-file";
 import type { TFunction } from "i18next";
 import type {
   AgentMediaLevel,
@@ -182,18 +183,33 @@ export function postedMedia(media: MessageMedia): PostMedia {
     : { kind: "sticker", agentId: media.agentId, mood: media.mood };
 }
 
+const MEDIA_KINDS: readonly MediaKind[] = ["gif", "sticker", "voice", "photo", "file"];
+
 /**
- * A media kind stored beside a text (a quote's, a last-message preview's, a notification's): `"gif"` or
- * `"sticker"`, or an object with that `kind`. Anything else is none.
+ * A media kind stored beside a text (a quote's, a last-message preview's, a notification's): one of `MediaKind`, or
+ * an object with that `kind`. Anything else is none.
  */
 export function mediaKindOf(v: unknown): MediaKind | null {
   const kind = isObject(v) ? v.kind : v;
-  return kind === "gif" || kind === "sticker" || kind === "voice" ? kind : null;
+  return MEDIA_KINDS.find((k) => k === kind) ?? null;
 }
 
-/** The word for a GIF or a sticker where a message's text would show ("GIF", "Figurinha"). */
-export const mediaWord = (t: TFunction, kind: MediaKind) =>
-  kind === "voice" ? voiceWord(t) : t(kind === "gif" ? "media.word.gif" : "media.word.sticker");
+/**
+ * The word for what a message with no words was ("GIF", "Figurinha", "📷 Foto"); a file that is no picture is said by
+ * its name, when there is one.
+ */
+export function mediaWord(t: TFunction, kind: MediaKind, name?: string | null): string {
+  if (kind === "voice") return voiceWord(t);
+  if (kind === "photo") return t("media.word.photo");
+  if (kind === "file") return name?.trim() || t("media.word.file");
+  return t(kind === "gif" ? "media.word.gif" : "media.word.sticker");
+}
+
+/** The name of a message's first file: as a preview's meta carries it (`meta.file`), or as the message stores them. */
+export function messageFileName(meta: Meta): string | null {
+  const carried = isObject(meta?.file) ? meta.file.name : null;
+  return typeof carried === "string" && carried ? carried : (messageFileOf(meta)?.name ?? null);
+}
 
 /**
  * A message's text where a line of it shows (a list, a quote, an inbox card), or the word for its media when it has
@@ -206,15 +222,21 @@ export function textOrMedia(t: TFunction, body: string, meta: Meta): string {
   if (isVoiceMeta(meta)) return voiceWord(t, voiceLength(meta));
   if (body.trim()) return body;
   const kind = messageMediaOf(meta)?.kind ?? mediaKindOf(meta?.media);
-  return kind ? mediaWord(t, kind) : body;
+  if (kind) return mediaWord(t, kind);
+  const file = messageFileOf(meta);
+  return file ? mediaWord(t, file.kind, file.name) : body;
 }
 
 /**
  * A search hit's line: its words, else the word for what it was. A voice message's hit has none (people hear it, ADR
  * 0100), and a search by filters alone also lists GIFs and stickers sent with no words.
  */
-export const hitText = (t: TFunction, hit: { snippet: string; mediaKind?: MediaKind }) =>
-  plainLine(hit.snippet) || (hit.mediaKind ? mediaWord(t, hit.mediaKind) : "");
+export const hitText = (t: TFunction, hit: { snippet: string; mediaKind?: MediaKind }) => {
+  // A message of only files carries the first one's name as its text: a picture says "Photo", a file its name whole.
+  if (hit.mediaKind === "photo") return mediaWord(t, hit.mediaKind);
+  if (hit.mediaKind === "file" && hit.snippet.trim()) return hit.snippet.trim();
+  return plainLine(hit.snippet) || (hit.mediaKind ? mediaWord(t, hit.mediaKind) : "");
+};
 
 /**
  * A quote's line: its excerpt in plain words (one saved before excerpts lost their marks may still have them), else

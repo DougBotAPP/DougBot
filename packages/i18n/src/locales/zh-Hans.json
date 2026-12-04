@@ -12609,7 +12609,9 @@
   "media": {
     "word": {
       "gif": "动图",
-      "sticker": "贴纸"
+      "sticker": "贴纸",
+      "photo": "📷 照片",
+      "file": "文件"
     },
     "gifMark": "GIF",
     "giphy": "GIPHY",

@@ -59,6 +59,8 @@ export interface PushStrings {
   sentGif: string;
   sentSticker: string;
   sentVoice: string;
+  /** A picture with no words. */
+  sentPhoto: string;
   usageWarningTitle: (percent: number) => string;
   usageReachedMineTitle: string;
   usageMineBody: string;
@@ -194,6 +196,7 @@ export const en: PushStrings = {
   sentGif: "Sent a GIF",
   sentSticker: "Sent a sticker",
   sentVoice: "Sent a voice message",
+  sentPhoto: "📷 Photo",
   usageWarningTitle: (p) => `You've used ${p}% of your limit this month`,
   usageReachedMineTitle: "You've reached your usage limit this month",
   usageMineBody: "Tap to see your usage.",

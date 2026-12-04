@@ -12588,7 +12588,9 @@
   "media": {
     "word": {
       "gif": "GIF",
-      "sticker": "Stiker"
+      "sticker": "Stiker",
+      "photo": "📷 Foto",
+      "file": "File"
     },
     "gifMark": "GIF",
     "giphy": "GIPHY",

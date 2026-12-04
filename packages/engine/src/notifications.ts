@@ -23,7 +23,7 @@ import { decidableBySql } from "./approvals";
 import { blockersOf } from "./block-checks";
 import { NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
-import type { PreviewMeta } from "./message-preview";
+import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
 import { noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
 import { enqueuePush } from "./push";
@@ -398,7 +398,7 @@ export interface NotificationLatest {
   /** Snippet of the latest message, comment, question or summary (plain text, ≤ 280 chars); an approval's why. */
   text?: string;
   /** A message with only a GIF or a sticker (ADR 0091), or a voice message (ADR 0100): which one, so the apps say it in the person's language. */
-  media?: "gif" | "sticker" | "voice";
+  media?: PreviewMediaKind;
   /** A body the server wrote (`previewMeta`): `text` is its English, the apps say it in the reader's language. */
   meta?: PreviewMeta;
   title?: string;

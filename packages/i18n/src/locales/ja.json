@@ -12537,7 +12537,9 @@
   "media": {
     "word": {
       "gif": "GIF",
-      "sticker": "スタンプ"
+      "sticker": "スタンプ",
+      "photo": "📷 写真",
+      "file": "ファイル"
     },
     "gifMark": "GIF",
     "giphy": "GIPHY",

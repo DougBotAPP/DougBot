@@ -143,15 +143,17 @@ export const CanceledReturn = z
   .openapi("CanceledReturn");
 
 /** A last message that was only a GIF or a sticker (ADR 0091): the apps say which, translated, in its preview. */
-export const MediaKind = z.enum(["gif", "sticker", "voice"]).nullable().openapi({
+export const MEDIA_KINDS = ["gif", "sticker", "voice", "photo", "file"] as const;
+
+export const MediaKind = z.enum(MEDIA_KINDS).nullable().openapi({
   description:
-    "A voice message (ADR 0100), whose preview has no text, or a message of only a GIF or a sticker (ADR 0091): show `GIF` or `Sticker` in the reader's language where its text would be. Null for a message with text.",
+    "A voice message (ADR 0100), whose preview has no text, a message of only a GIF or a sticker (ADR 0091): show `GIF` or `Sticker` in the reader's language where its text would be. A message of only files: `photo` (say a photo in the reader's language) or `file` (say its name, `meta.file.name`), whose preview text is the first file's name. Null for a message with text.",
 });
 
 /** A last-message preview's `meta`: what the app needs to show a server-written body in the reader's language. */
 export const PreviewMeta = z.record(z.string(), z.unknown()).nullable().openapi({
   description:
-    "For a body the server wrote (`bodyCode` + `bodyParams`, a cut-off run's notes, memory lines): show it in the reader's language, like the message itself. `media`: the message's GIF or sticker (ADR 0091), as `meta.media`, for a preview with no text. Null for a plain message.",
+    "For a body the server wrote (`bodyCode` + `bodyParams`, a cut-off run's notes, memory lines): show it in the reader's language, like the message itself. `media`: the message's GIF or sticker (ADR 0091), as `meta.media`, for a preview with no text. `file`: the first of its files (`{ kind, name }`). Null for a plain message.",
 });
 
 export const Role = z.enum(["owner", "member"]).openapi("Role", {

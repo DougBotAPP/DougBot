@@ -1383,7 +1383,8 @@
       "lab.portal.clients",
       "onboarding.first.agents",
       "integrations.badge",
-      "approval.change.message"
+      "approval.change.message",
+      "media.word.photo"
     ],
     "de": [
       "approval.draft.bcc",
@@ -2440,7 +2441,8 @@
       "bugReport.output",
       "lab.review.video",
       "lab.folders.inOther",
-      "integrations.badge"
+      "integrations.badge",
+      "media.word.file"
     ],
     "nl": [
       "approval.draft.bcc",
@@ -4307,7 +4309,8 @@
       "lab.review.video",
       "integrations.badge",
       "integrations.edit",
-      "toolNames.noun.media"
+      "toolNames.noun.media",
+      "media.word.file"
     ],
     "tr": [
       "liveVoice.phoneLine.gptLive",
