@@ -55,6 +55,10 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
    curl -fsSL https://dougbot.app/install | sh
    ```
 
+   It speaks Brazilian Portuguese or English, by this computer's locale (`LC_ALL`, `LC_MESSAGES`,
+   `LANG`), and Portuguese when the locale names no language (`C`, `C.UTF-8`). To choose:
+   `curl -fsSL https://dougbot.app/install | sh -s -- --lang en` (or `pt`), or `DOUGBOT_LANG`.
+
    It installs what's missing, then runs the setup in `/opt/dougbot` (`~/dougbot` for a user who
    can already use Docker). Press Enter for **Tailscale**, then Enter again at the auth key
    question: it shows a link and a QR code to sign in to Tailscale and add this server. Enter also
@@ -417,6 +421,8 @@ curl -fsSL https://dougbot.app/install | DOUGBOT_SETUP_TAILSCALE_KEY='tskey-clie
   on (`--telemetry off` says otherwise).
 - stdout is one JSON object, and progress goes to stderr. Exit code 0: done; 1: a check failed;
   2: a wrong option.
+- The sentences in `error`, `fix` and `nextSteps` come in the setup's language (above): `check`
+  and the keys don't change. Pass `--lang en` to read them in English.
 - `--dry-run --json` returns the plan and changes nothing.
 - After a failure, do what `fix` says and run the same command again: it keeps what's done.
 - An OAuth client with another tag: `--tailscale-tag tag:<name>` (default `tag:dougbot`).
