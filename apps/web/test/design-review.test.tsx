@@ -80,6 +80,7 @@ const go = async (r: VideoReview) => {
     get: async () => r,
     videoUrl: () => "",
     pageUrl: (_o, _r, v, n) => `/pages/${v}/${n}`,
+    pagesZipUrl: (_o, _r, v, opts) => `/pages/${v}/pages.zip?name=${encodeURIComponent(opts?.name ?? "")}`,
     source: async () => "<html><body><section class='slide'><h1>Oi</h1></section></body></html>",
     saveDesign: async () => r,
     addNote: async (_o, _r, input) => {
@@ -157,4 +158,87 @@ test("Editar stays locked on pictures only and once decided", async () => {
   cleanup();
   await go(review({ status: "approved" }));
   expect(screen().getByText("Só a versão mais nova, em revisão, pode ser editada.")).toBeTruthy();
+});
+
+test("carousel with multiple slides offers a .zip download link, single slide does not", async () => {
+  await go(review());
+  const zipLink = screen().getByRole("link", { name: "Baixar todas (.zip)" }) as HTMLAnchorElement;
+  expect(zipLink.getAttribute("href")).toContain("/pages.zip");
+  cleanup();
+  await go(
+    review({
+      versions: [
+        {
+          version: 1,
+          artifactId: "a1",
+          note: "",
+          light: false,
+          pages: ["a1"],
+          source: true,
+          editedBy: null,
+          createdAt: "",
+        },
+      ],
+    }),
+  );
+  expect(screen().queryByRole("link", { name: "Baixar todas (.zip)" })).toBeNull();
+});
+
+test("leaving a typed draft by switching slides saves the comment automatically", async () => {
+  const calls = await go(review({ notes: [] }));
+  const main = screen().getByRole("main");
+  const hit = main.querySelector(".dr-hit") as HTMLElement;
+  await act(async () => {
+    fireEvent.pointerDown(hit, { clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(hit, { clientX: 10, clientY: 10 });
+  });
+  await settle(3);
+  fireEvent.change(within(main).getByPlaceholderText("O que muda aqui?"), { target: { value: "ajuste na capa" } });
+  await act(async () => fireEvent.click(within(main).getByRole("button", { name: "Próxima lâmina" })));
+  await settle(4);
+  expect(calls).toContain("note:1:ajuste na capa");
+});
+
+test("cancelling a typed draft asks in a dialog before discarding", async () => {
+  const calls = await go(review({ notes: [] }));
+  const main = screen().getByRole("main");
+  const hit = main.querySelector(".dr-hit") as HTMLElement;
+  await act(async () => {
+    fireEvent.pointerDown(hit, { clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(hit, { clientX: 10, clientY: 10 });
+  });
+  await settle(3);
+  fireEvent.change(within(main).getByPlaceholderText("O que muda aqui?"), {
+    target: { value: "rascunho importante" },
+  });
+  await act(async () => fireEvent.click(within(main).getByRole("button", { name: "Cancelar" })));
+  const dialog = screen().getByRole("dialog", { name: "Descartar este comentário?" });
+  expect(dialog.textContent).toContain("Ele ainda não foi salvo.");
+  // Backing out keeps the draft open.
+  await act(async () => fireEvent.click(within(dialog).getByText("Cancelar")));
+  expect((within(main).getByPlaceholderText("O que muda aqui?") as HTMLTextAreaElement).value).toBe(
+    "rascunho importante",
+  );
+  // Confirming discards it without saving.
+  await act(async () => fireEvent.click(within(main).getByRole("button", { name: "Cancelar" })));
+  await act(async () =>
+    fireEvent.click(
+      within(screen().getByRole("dialog", { name: "Descartar este comentário?" })).getByRole("button", {
+        name: "Descartar",
+      }),
+    ),
+  );
+  await settle(2);
+  expect(within(main).queryByPlaceholderText("O que muda aqui?")).toBeNull();
+  expect(calls).toEqual([]);
+});
+
+test("approving with unsent comments asks for confirmation first", async () => {
+  const calls = await go(review({ notes: [note({ page: 1, x: 0.5, y: 0.5, body: "trocar logo", sent: false })] }));
+  await act(async () => fireEvent.click(screen().getByRole("button", { name: "Aprovar" })));
+  expect(calls).toEqual([]);
+  const dialog = screen().getByRole("dialog", { name: "Aprovar com comentários pendentes?" });
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Aprovar mesmo assim" })));
+  await settle(4);
+  expect(calls).toEqual(["decide:approve"]);
 });
