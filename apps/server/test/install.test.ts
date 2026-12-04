@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig } from "@dougbot/config";
 import { en } from "../../../packages/i18n/src/en";
+import { ptBR } from "../../../packages/i18n/src/pt-BR";
+import { detectLang, TEXTS } from "../../../packages/setup/src/lang";
 import {
   computerFiles,
   HOST_LAUNCHD_LABEL,
@@ -130,7 +132,8 @@ async function plan(machine: Machine, args: string[] = [], o: RunOptions = {}) {
   const argv = [...(o.real ? [] : ["--plan"]), ...args];
   const direct = o.piped === undefined ? ["/bin/sh", SCRIPT, ...argv] : ["/bin/sh", "-s", "--", ...argv];
   const cmd = o.before ? ["/bin/sh", "-c", `${o.before} && exec "$@"`, "sh", ...direct] : direct;
-  const env = { PATH: bin, HOME: home, STUB_LOG: log, ...o.env };
+  // In English unless a test asks otherwise: a machine whose locale names no language is spoken to in Portuguese.
+  const env = { PATH: bin, HOME: home, STUB_LOG: log, LANG: "en_US.UTF-8", ...o.env };
   let out = "";
   let err = "";
   let code: number;
@@ -305,9 +308,11 @@ describe("the setup reads the agents' computer the way the runner writes it", ()
     expect(hostTokenConflict("ALLOW_SIGNUP=false\nMACHINE_PROVISIONING=off\n")).toBeNull();
   });
 
-  test("the usage statistics question says what the web app's switch says", () => {
-    const { label, help } = en.settings.telemetry;
-    expect(TELEMETRY_TEXT.join(" ")).toBe(`${label}: ${help.charAt(0).toLowerCase()}${help.slice(1)}`);
+  test("the usage statistics question says what the web app's switch says, in each language", () => {
+    const asked = (words: { label: string; help: string }) =>
+      `${words.label}: ${words.help.charAt(0).toLowerCase()}${words.help.slice(1)}`;
+    expect(TELEMETRY_TEXT.join(" ")).toBe(asked(en.settings.telemetry));
+    expect(TEXTS.pt.telemetry.text.join(" ")).toBe(asked(ptBR.settings.telemetry));
   });
 
   test("each state of `agentes-runner host`, from the lines it logs", async () => {
@@ -391,16 +396,16 @@ describe("install.sh", () => {
     const real = await plan(user, ["--yes"], { tty: true, real: true });
     expect(real.code).toBe(0);
     expect(plain(real.out)).toBe(
-      `●  Docker needs root here: running this installer again as root\n   $ sudo sh ${SCRIPT} --yes\n`,
+      `●  Docker needs root here: running this installer again as root\n   $ sudo sh ${SCRIPT} --yes --lang en\n`,
     );
-    expect(real.calls).toContain(`sudo sh ${SCRIPT} --yes`);
+    expect(real.calls).toContain(`sudo sh ${SCRIPT} --yes --lang en`);
 
     // Its plan draws the logo and the frame, then stops where the root run would start.
     const planned = plain((await plan(user, ["--yes"], { tty: true })).out);
     expect(planned).toContain("▀");
     expect(planned).toContain("┌   DougBot  install plan (--plan: nothing runs)\n│\n◇  Linux on x64\n");
     expect(planned).toEndWith(
-      `●  Docker needs root here: running this installer again as root\n│  $ sudo sh ${SCRIPT} --yes\n│\n└  With --plan it stops here. As root, --plan shows the rest.\n`,
+      `●  Docker needs root here: running this installer again as root\n│  $ sudo sh ${SCRIPT} --yes --lang en\n│\n└  With --plan it stops here. As root, --plan shows the rest.\n`,
     );
   });
 
@@ -505,7 +510,7 @@ describe("install.sh", () => {
         "◇  Linux on x64",
         "◇  No terminal: the setup takes its defaults and the options given",
         "●  Docker needs root here: running this installer again as root",
-        `   $ sudo sh ${SCRIPT} --yes --dir /srv/agentes --network local`,
+        `   $ sudo sh ${SCRIPT} --yes --dir /srv/agentes --lang en --network local`,
         "",
         "With --plan it stops here. As root, --plan shows the rest.",
         "",
@@ -585,7 +590,7 @@ describe("install.sh", () => {
         "◇  Linux on x64",
         "◇  No terminal: the setup takes its defaults and the options given",
         `●  ${why}: running this installer again as root`,
-        `   $ sudo sh ${SCRIPT} --computer yes --network local`,
+        `   $ sudo sh ${SCRIPT} --lang en --computer yes --network local`,
         "",
         "With --plan it stops here. As root, --plan shows the rest.",
         "",
@@ -594,12 +599,12 @@ describe("install.sh", () => {
     // Run for real: sudo comes first, with nothing downloaded or written before it.
     const real = await plan(user, ["--computer=yes"], { real: true });
     expect(real.code).toBe(0);
-    expect(real.changes).toEqual([`sudo sh ${SCRIPT} --computer=yes`]);
+    expect(real.changes).toEqual([`sudo sh ${SCRIPT} --lang en --computer=yes`]);
     // An install of this user's keeps its folder: as root, the default is /opt/dougbot.
     const installed = await plan(user, ["--computer", "yes"], {
       before: '/bin/mkdir -p "$HOME/agentes" && : > "$HOME/agentes/.env"',
     });
-    expect(installed.out).toContain(`$ sudo sh ${SCRIPT} --dir ${installed.home}/agentes --computer yes\n`);
+    expect(installed.out).toContain(`$ sudo sh ${SCRIPT} --dir ${installed.home}/agentes --lang en --computer yes\n`);
     const noSudo = await plan({ ...user, sudo: false }, ["--computer", "yes"], { real: true });
     expect(noSudo.code).toBe(1);
     expect(noSudo.err).toContain(`${why}, and this computer has no sudo.`);
@@ -705,6 +710,248 @@ describe("install.sh", () => {
     expect(stopped.err).toContain("pass --yes to start it");
   });
 
+  test("the language: --lang, else DOUGBOT_LANG, else the locale, Portuguese when it names none; as the setup chooses", async () => {
+    const machine = { ...linuxRoot, docker: "26.1.5", compose: "2.26.1", bun: "1.4.4" };
+    const cases: [Record<string, string>, string[]][] = [
+      [{ LANG: "pt_BR.UTF-8" }, []],
+      [{ LANG: "pt_PT.UTF-8" }, []],
+      [{ LANG: "en_US.UTF-8" }, []],
+      [{ LANG: "es_ES.UTF-8" }, []],
+      [{ LANG: "" }, []],
+      [{ LANG: "C" }, []],
+      [{ LANG: "C.UTF-8" }, []],
+      [{ LANG: "POSIX" }, []],
+      [{ LANG: "en_US.UTF-8", LC_ALL: "pt_BR.UTF-8" }, []],
+      [{ LANG: "pt_BR.UTF-8", LC_ALL: "en_US.UTF-8" }, []],
+      [{ LANG: "pt_BR.UTF-8", LC_MESSAGES: "en_GB.UTF-8" }, []],
+      [{ LANG: "en_US.UTF-8", LC_ALL: "C" }, []],
+      [{ LANG: "en_US.UTF-8", DOUGBOT_LANG: "pt" }, []],
+      [{ LANG: "pt_BR.UTF-8", DOUGBOT_LANG: "en" }, []],
+      [{ LANG: "en_US.UTF-8", DOUGBOT_SETUP_LANG: "pt-BR", DOUGBOT_LANG: "en" }, []],
+      [{ LANG: "en_US.UTF-8" }, ["--lang", "pt"]],
+      [{ LANG: "pt_BR.UTF-8", DOUGBOT_LANG: "pt" }, ["--lang=en"]],
+      [{ LANG: "pt_BR.UTF-8" }, ["--lang", "pt", "--lang", "EN_us"]],
+    ];
+    for (const [env, args] of cases) {
+      const run = await plan(machine, args, { env });
+      const said = run.out.includes("DougBot plano de instalação") ? "pt" : "en";
+      expect({ env, args, said }).toEqual({ env, args, said: detectLang(args, env) });
+      expect(run.out).toContain(said === "pt" ? "Nada foi executado." : "Nothing ran.");
+      // --lang goes on to the setup, which knows it.
+      if (args.length) expect(run.out).toContain(`/.runtime/setup.js ${args.join(" ")} </dev/null`);
+      expect(parseOptions(args, env)).not.toHaveProperty("error");
+    }
+  });
+
+  test("a language it doesn't speak is refused before anything, as the setup refuses it", async () => {
+    for (const [args, env] of [
+      [["--lang", "fr"], { LANG: "pt_BR.UTF-8" }],
+      [[], { LANG: "pt_BR.UTF-8", DOUGBOT_LANG: "portugues" }],
+    ] as const) {
+      const run = await plan(linuxRoot, [...args], { env });
+      expect(run.code).toBe(1);
+      expect(run.err).toContain("é pt ou en");
+      expect(run.calls).toEqual([]);
+      expect(parseOptions([...args], env)).toHaveProperty("error");
+    }
+    const missing = await plan(linuxRoot, ["--lang"]);
+    expect(missing.code).toBe(1);
+    expect(missing.err).toContain("--lang needs pt or en.");
+    expect(missing.calls).toEqual([]);
+  });
+
+  /** Words only the English side says: none of them may reach someone being spoken to in Portuguese. */
+  const ENGLISH =
+    /\b(the|this|and|with|run|nothing|installer|install(ed|ing)? |needs?|isn't|doesn't|started?|Downloading|again|computer|setup in|The setup)\b/i;
+  /** What a Portuguese run prints that isn't prose: commands, their addresses, and names of programs and flags. */
+  const prose = (out: string) =>
+    out
+      .split("\n")
+      .filter((line) => !/^[│ ]*\$ /.test(line) && !line.includes("/.runtime/setup.js"))
+      .join("\n")
+      .replace(/https?:\/\/\S+|\S*\/\S+|--[a-z-]+( yes)?|docker compose|systemctl[^)]*|brew install[^),.]*/g, "");
+
+  test("in Portuguese, every step of every path: Linux, a Mac, and each refusal", async () => {
+    const pt = { LANG: "pt_BR.UTF-8" };
+    const user: Machine = { os: "Linux", arch: "x86_64", uid: 1000 };
+    const runs: [Awaited<ReturnType<typeof plan>>, string[]][] = [
+      [
+        await plan(linuxRoot, ["--yes"], { env: pt }),
+        [
+          "Linux em x64, como root",
+          "O Docker não está instalado",
+          "O Compose vem junto",
+          "Bun 1.4.4, para rodar o assistente",
+          "Nada foi executado.",
+        ],
+      ],
+      [await plan(linuxRoot, [], { env: pt }), ["Sem terminal", "Uma instalação de verdade para aqui."]],
+      [await plan({ ...linuxRoot, docker: "26.1.5" }, [], { env: pt }), ["O Docker está sem o Compose"]],
+      [
+        await plan({ ...linuxRoot, docker: "26.1.5", compose: "2.20.2" }, [], { env: pt }),
+        ["O Compose 2.20.2 é mais antigo"],
+      ],
+      [
+        await plan({ ...linuxRoot, docker: "down", compose: "2.26.1" }, ["--yes"], { env: pt }),
+        ["Depois espera o Docker responder"],
+      ],
+      [
+        await plan({ ...linuxRoot, docker: "down" }, [], { env: pt, real: true }),
+        ["O Docker está instalado, mas não responde.", "passe --yes"],
+      ],
+      [await plan(linuxRoot, [], { env: pt, real: true }), ["O Docker não está instalado e, sem um terminal"]],
+      [
+        await plan(user, ["--yes"], { env: pt }),
+        [
+          "O Docker precisa de permissão de administrador",
+          "rodando o instalador de novo como root",
+          "Com --plan ele para aqui.",
+        ],
+      ],
+      [await plan({ ...user, sudo: false }, [], { env: pt }), ["e este computador não tem o sudo."]],
+      [
+        await plan({ ...user, docker: "27.3.1", compose: "2.26.1" }, ["--computer", "yes"], { env: pt }),
+        ["Para esta máquina virar o computador dos seus agentes"],
+      ],
+      [
+        await plan(user, ["--yes"], { env: pt, real: true, piped: text }),
+        ["baixando o instalador para rodar de novo como root"],
+      ],
+      [
+        await plan(mac, ["--yes"], { env: pt }),
+        ["macOS em Apple silicon", "Sem Docker: instala o Colima", "precisa do Homebrew"],
+      ],
+      [await plan(mac, [], { env: pt, real: true }), ["este Mac não tem o Docker."]],
+      [await plan({ ...mac, docker: "down", has: ["colima"] }, ["--yes"], { env: pt }), ["O Colima está desligado"]],
+      [
+        await plan({ ...mac, docker: "down" }, [], { env: pt, real: true }),
+        ["O Docker está neste Mac, mas não responde."],
+      ],
+      [
+        await plan({ ...mac, docker: "28.5.1" }, [], { env: pt, real: true }),
+        ["O Docker deste Mac não tem o Compose."],
+      ],
+      [
+        await plan({ ...mac, docker: "28.5.1", has: ["colima", "brew"], bun: "1.4.4" }, ["--yes"], { env: pt }),
+        ["macOS em Apple silicon", "Docker 28.5.1"],
+      ],
+      [await plan({ os: "FreeBSD", arch: "amd64", uid: 0 }, [], { env: pt }), ["é instalado em macOS ou Linux"]],
+      [await plan({ ...linuxRoot, musl: true }, [], { env: pt }), ["usa musl"]],
+      [await plan(linuxRoot, ["--native"], { env: pt }), ["ainda não roda o DougBot sem Docker"]],
+      [await plan(linuxRoot, ["--dir"], { env: pt }), ["--dir precisa de uma pasta"]],
+      [await plan(linuxRoot, ["--github"], { env: pt }), ["--github precisa do seu usuário"]],
+      [
+        await plan(linuxRoot, ["--help"], { env: pt }),
+        ["Uso: curl -fsSL https://dougbot.app/install", "--lang <pt|en>"],
+      ],
+      [
+        await plan(
+          { ...linuxRoot, docker: "26.1.5", compose: "2.26.1", bun: "1.4.4" },
+          ["--github", "ana:ghp_secret"],
+          { env: pt, signedOut: true },
+        ),
+        ["O assistente de instalação, em /opt/dougbot:"],
+      ],
+      [
+        await plan({ ...linuxRoot, docker: "26.1.5", compose: "2.26.1", bun: "1.4.4" }, [], {
+          env: { ...pt, DOUGBOT_INSTALL_SETUP: "/nowhere" },
+        }),
+        ["que não é um arquivo"],
+      ],
+    ];
+    for (const [run, said] of runs) {
+      const out = `${run.out}${run.err}`;
+      for (const words of said) expect(out).toContain(words);
+      if (!out.startsWith("Instalador do DougBot"))
+        expect(
+          prose(out)
+            .split("\n")
+            .filter((l) => ENGLISH.test(l)),
+        ).toEqual([]);
+    }
+  });
+
+  test("on a terminal in Portuguese: the frame, the yes-or-no question and its answer", async () => {
+    const pt = { LANG: "pt_BR.UTF-8" };
+    const machine = { ...linuxRoot, docker: "26.1.5", compose: "2.26.1", bun: "1.4.4" };
+    const run = await plan(machine, [], { tty: true, env: pt });
+    expect(plain(run.out)).toContain("┌   DougBot  plano de instalação (--plan: nada é executado)\n");
+    expect(plain(run.out)).toContain("◇  Há um terminal: as perguntas aparecem aqui\n");
+  });
+
+  test("its yes-or-no question takes the language's own letters, and Enter is yes", async () => {
+    // The installer's choice of words and its t_ask, as a script of their own, answered on a terminal.
+    const words = text.slice(text.indexOf("choose_language() {"), text.indexOf("# Signs Docker in"));
+    const script = `${words}\n${TERM_SH}\nLANG_FLAG=''; choose_language; t_init 1; t_ask 'Pergunta?' && echo ACEITOU || echo RECUSOU`;
+    const ask = async (LANG: string, typed: string) => {
+      let out = "";
+      const decoder = new TextDecoder();
+      const proc = Bun.spawn(["/bin/sh", "-c", script], {
+        env: { PATH: process.env.PATH ?? "", TERM: "xterm", NO_COLOR: "1", LANG },
+        terminal: {
+          cols: 80,
+          rows: 20,
+          data: (_t, bytes) => {
+            out += decoder.decode(bytes);
+          },
+        },
+      });
+      const deadline = Date.now() + 10_000;
+      while (!/\([SY]\/n\)/.test(out) && Date.now() < deadline) await Bun.sleep(20);
+      proc.terminal?.write(typed);
+      await proc.exited;
+      await Bun.sleep(50);
+      return plain(out);
+    };
+    for (const [typed, said] of [
+      ["\n", "Sim\nACEITOU"],
+      ["s\n", "Sim\nACEITOU"],
+      ["y\n", "Sim\nACEITOU"],
+      ["n\n", "Não\nRECUSOU"],
+    ] as const) {
+      const out = await ask("pt_BR.UTF-8", typed);
+      expect(out).toContain("(S/n)");
+      expect(out).toContain(`Pergunta? ${said}`);
+    }
+    expect(await ask("en_US.UTF-8", "s\n")).toContain("Pergunta? No\nRECUSOU");
+    expect(await ask("en_US.UTF-8", "y\n")).toContain("Pergunta? Yes\nACEITOU");
+  });
+
+  test("every line written to be read is written in both languages, with the same values in each", () => {
+    const own = text.slice(0, text.indexOf("# --- term.sh:"));
+    /** The double-quoted word starting at `from`, and where it ends. */
+    const quoted = (from: number): [string, number] => {
+      expect(own[from]).toBe('"');
+      let i = from + 1;
+      while (own[i] !== '"') i += own[i] === "\\" ? 2 : 1;
+      return [own.slice(from + 1, i), i + 1];
+    };
+    const values = (words: string) =>
+      [...words.matchAll(/(?<!\\)\$\{?[A-Za-z0-9_]+[^}\s"]*\}?|--[a-z][a-z-]+/g)]
+        .map((m) => m[0].replace(/[.,:;)]+$/, ""))
+        .sort();
+    let pairs = 0;
+    for (const call of own.matchAll(/\bpick (?=")/g)) {
+      const [en, after] = quoted((call.index as number) + call[0].length);
+      const gap = /^(\s|\\\n)+/.exec(own.slice(after))?.[0] ?? "";
+      const [pt] = quoted(after + gap.length);
+      pairs += 1;
+      expect(en.trim()).not.toBe("");
+      expect(pt.trim()).not.toBe("");
+      expect({ en, values: values(pt) }).toEqual({ en, values: values(en) });
+    }
+    expect(pairs).toBeGreaterThan(60);
+    // Nothing is said outside `pick`: no call that prints takes words of its own.
+    const bare = own
+      .split("\n")
+      .filter((line) =>
+        /^\s*(die|t_step|t_info|t_warn|t_note|t_line|t_end|t_ask|t_intro|agree|stop_or_note)\s+"[A-Z][a-z]+ [a-z]/.test(
+          line,
+        ),
+      );
+    expect(bare).toEqual([]);
+  });
+
   test("every option it hands the setup is one the setup knows", async () => {
     const runs = [
       await plan(linuxRoot, ["--yes", "--network", "local", "--email", "skip"]),
@@ -712,6 +959,8 @@ describe("install.sh", () => {
       await plan({ ...linuxRoot, docker: "26.1.5", compose: "2.26.1" }, ["--json"]),
       await plan({ ...mac, docker: "28.5.1", bun: "1.4.4" }, ["--network", "local"]),
       await plan({ ...linuxRoot, docker: "26.1.5", compose: "2.26.1" }, ["--email", "skip"], { piped: text }),
+      await plan(linuxRoot, ["--yes", "--lang", "pt"]),
+      await plan(linuxRoot, ["--yes", "--lang=en"]),
     ];
     for (const run of runs) {
       const line = `${run.out}${run.err}`

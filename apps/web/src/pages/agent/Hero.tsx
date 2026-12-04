@@ -87,79 +87,81 @@ export function AgentHero({
                 {name}
               </Button>
             )}
-            {/* Its DM, where the server opens it: someone its "Who can edit" names reaches its page from Team without
-                talking to it (ADR 0085 addendum of 2026-11-17). */}
-            {!panel && opensDm(agent) && (
-              // The same glass as "…" beside it: a solid button on the light cover read as a washed-out slab.
-              <Button asChild size="sm" className="agp-chat agp-glass">
-                <Link to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: agent.id }}>
-                  <Icon name="message" size={14} />
-                  {t("agent.chat")}
-                </Link>
-              </Button>
-            )}
-            <Menu
-              align="end"
-              label={t("agent.moreActions")}
-              trigger={
-                <Button size="sm" iconOnly icon="more" className="agp-glass" aria-label={t("agent.moreActions")} />
-              }
-            >
-              {home && (
-                <MenuItem
-                  icon="channel"
-                  onSelect={() =>
-                    void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId: home.id } })
-                  }
-                >
-                  {t("agent.openIn", { channel: home.name })}
-                </MenuItem>
+            <div className="agp-cover__right">
+              {/* Its DM, where the server opens it: someone its "Who can edit" names reaches its page from Team without
+                  talking to it (ADR 0085 addendum of 2026-11-17). */}
+              {!panel && opensDm(agent) && (
+                // The same glass as "…" beside it: a solid button on the light cover read as a washed-out slab.
+                <Button asChild size="sm" className="agp-chat agp-glass">
+                  <Link to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: agent.id }}>
+                    <Icon name="message" size={14} />
+                    {t("agent.chat")}
+                  </Link>
+                </Button>
               )}
-              {viewer === "admin" && (
+              <Menu
+                align="end"
+                label={t("agent.moreActions")}
+                trigger={
+                  <Button size="sm" iconOnly icon="more" className="agp-glass" aria-label={t("agent.moreActions")} />
+                }
+              >
+                {home && (
+                  <MenuItem
+                    icon="channel"
+                    onSelect={() =>
+                      void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId: home.id } })
+                    }
+                  >
+                    {t("agent.openIn", { channel: home.name })}
+                  </MenuItem>
+                )}
+                {viewer === "admin" && (
+                  <MenuItem
+                    icon="edit"
+                    onSelect={() => {
+                      goTo("settings", "identity");
+                      editNameSoon();
+                    }}
+                  >
+                    {t("agent.editIdentity")}
+                  </MenuItem>
+                )}
+                <MenuItem icon="book" onSelect={() => goTo("memory")}>
+                  {t("agent.viewMemory")}
+                </MenuItem>
+                {ownsOrManages(viewer) && (
+                  <MenuItem icon="routines" onSelect={() => goTo("activity")}>
+                    {t("agent.viewRuns")}
+                  </MenuItem>
+                )}
                 <MenuItem
-                  icon="edit"
+                  icon="copy"
                   onSelect={() => {
-                    goTo("settings", "identity");
-                    editNameSoon();
+                    void navigator.clipboard?.writeText(`@${agent.handle}`).catch(() => {});
+                    toast.show(t("agentPage.copied", { handle: agent.handle }));
                   }}
                 >
-                  {t("agent.editIdentity")}
+                  {t("agentPage.copyHandle", { handle: agent.handle })}
                 </MenuItem>
+                {viewer === "admin" && (
+                  <MenuItem icon="archive" danger onSelect={onArchive}>
+                    {t("agentPage.archive.action", g)}
+                  </MenuItem>
+                )}
+              </Menu>
+              {onExpand && (
+                <Button
+                  size="sm"
+                  iconOnly
+                  icon="external"
+                  className="agp-glass"
+                  aria-label={t("agentPage.panel.expand")}
+                  title={t("agentPage.panel.expand")}
+                  onClick={onExpand}
+                />
               )}
-              <MenuItem icon="book" onSelect={() => goTo("memory")}>
-                {t("agent.viewMemory")}
-              </MenuItem>
-              {ownsOrManages(viewer) && (
-                <MenuItem icon="routines" onSelect={() => goTo("activity")}>
-                  {t("agent.viewRuns")}
-                </MenuItem>
-              )}
-              <MenuItem
-                icon="copy"
-                onSelect={() => {
-                  void navigator.clipboard?.writeText(`@${agent.handle}`).catch(() => {});
-                  toast.show(t("agentPage.copied", { handle: agent.handle }));
-                }}
-              >
-                {t("agentPage.copyHandle", { handle: agent.handle })}
-              </MenuItem>
-              {viewer === "admin" && (
-                <MenuItem icon="archive" danger onSelect={onArchive}>
-                  {t("agentPage.archive.action", g)}
-                </MenuItem>
-              )}
-            </Menu>
-            {onExpand && (
-              <Button
-                size="sm"
-                iconOnly
-                icon="external"
-                className="agp-glass"
-                aria-label={t("agentPage.panel.expand")}
-                title={t("agentPage.panel.expand")}
-                onClick={onExpand}
-              />
-            )}
+            </div>
           </div>
         </div>
         {/* The face over the cover's bottom edge, cut out by a ring of the page; who it is beside it. */}

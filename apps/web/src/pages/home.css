@@ -254,7 +254,12 @@ html:not([data-pointer]) .home-continue:focus-visible {
 /* The kit's small ghost button: a finger on it moves the task, never the page. */
 .team-queue__grip {
   flex: none;
-  margin-top: calc(var(--row-py) + (22px - 32px) / 2);
+  width: 22px;
+  height: 22px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin-top: var(--row-py);
   cursor: grab;
   touch-action: none;
 }

@@ -22,6 +22,7 @@ import { createServer } from "node:net";
 import { homedir, totalmem } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
+import { currentLang, detectLang, setLang, t } from "./lang";
 import {
   APP_SERVICE,
   androidApkOf,
@@ -55,10 +56,11 @@ import {
   domainDnsProblem,
   domainProblem,
   type EmailChoice,
-  ENV_HEADER,
   emailFromProblem,
+  envHeader,
   envValue,
   GUIDE_URL,
+  gigabytes,
   HOST_LAUNCHD_LABEL,
   HOST_TOKEN_FILE,
   hostState,
@@ -108,7 +110,6 @@ import {
   requirementsOutcome,
   resolveChoice,
   SIMPLE_HOME,
-  SIMPLE_MODE_WHY,
   SIMPLE_RUNNER_HOME,
   SIMPLE_TOKEN_FILE,
   SIMPLE_USER,
@@ -117,11 +118,12 @@ import {
   senderAt,
   senderFor,
   sentence,
+  shortName,
+  simpleModeWhy,
   smtpUrlProblem,
   sshTarget,
   startsPrivately,
   stopCommand,
-  TELEMETRY_TEXT,
   type ThisMachine,
   TS,
   TYPESAFE_KEYS,
@@ -138,58 +140,17 @@ import {
 } from "./lib";
 import { createTerm, type ListStyle, type Spinner } from "./term";
 
-const HELP = `DougBot setup: a self-hosted DougBot with Docker, in the current directory.
-
-Usage: curl -fsSL https://dougbot.app/install | sh -s -- [options]
-
-It asks only for what it needs and fills in only what's missing, so running it again is safe.
-
-  --network <tailscale|domain|local>  How people reach it. tailscale (the default): private HTTPS on
-                                      your tailnet, no domain or open port. domain: a public domain with
-                                      Caddy on ports 80 and 443. local: http://localhost on this machine.
-                                      Without it, a PUBLIC_URL of your own in .env (nginx, a tunnel)
-                                      stays as it is.
-  --tailscale-key <key>               Auth key (tskey-auth-…) or OAuth client secret (tskey-client-…)
-  --tailscale-tag <tag:name>          The tag for an OAuth client secret (default ${DEFAULT_TAG})
-  --hostname <name>                   The server's name on the tailnet (default ${DEFAULT_HOSTNAME})
-  --domain <host>                     The public domain, with --network domain
-  --email <skip|smtp|api>             Email for invitations and password resets (default skip)
-  --smtp-url <url>                    smtps://user:password@smtp.example.com:465
-  --email-api-key <key>               Key of a Resend-compatible API (MillionSend, Resend)
-  --email-api-url <url>               That API's address (default ${DEFAULT_EMAIL_API_URL})
-  --email-from <sender>               "${senderAt("example.com")}"
-  --computer <yes|no>                 This machine as your agents' computer. Default yes on a Mac, and
-                                      on Linux as root with systemd (built with BPF_FRAMEWORK), apt-get
-                                      and 4 GB of memory or more.
-  --computer-commands <yes|no>        Whether agents may run commands there (default yes. On a Mac
-                                      they work as you, on Linux each agent is its own user).
-                                      Linux without BPF_FRAMEWORK (Ubuntu) offers simple mode instead:
-                                      every agent as the user ${SIMPLE_USER}, without sudo
-  --requirements <all|none|list>      What to install there for the agents when missing, without
-                                      asking: ${REQUIREMENTS.join(", ")} (default: asked once, yes)
-  --telemetry <on|off>                Send anonymous usage statistics to DougBot (default on)
-  --typesafe-key <key>                TypeSafe key for Jev, or an OpenRouter key (sk-or-…), optional (${TYPESAFE_KEYS})
-  --owner-claim <sha256>              For a server you set up for someone else: the SHA-256 (64 hex) of
-                                      the owner link's token, as OWNER_CLAIM_SHA256. Only
-                                      <address>/owner#claim=<token> creates the first account.
-  --invite <code>                     The code of the DougBot invitation this install came from, as
-                                      TELEMETRY_INVITE: the daily usage report carries it, so who
-                                      invited you sees this server's counts. Never names or content.
-  --operator-port <port>              Turns on the operator API for your own automation: an
-                                      OPERATOR_API_TOKEN in .env (made once, never printed) and
-                                      docker-compose.override.yml publishing it on 127.0.0.1:<port>.
-  --no-start                          Write .env and docker-compose.yml, start nothing
-  --timeout <seconds>                 How long each wait may take (default 300)
-  --tailscale-status <file|->         Finish from \`tailscale status --json\` (setup inside the image)
-  --dry-run                           Print the plan and change nothing
-  --json                              No questions. The result as JSON on stdout, progress on stderr
-  -h, --help
-
-Every option can come from the environment too: DOUGBOT_SETUP_<OPTION>, like
-DOUGBOT_SETUP_TAILSCALE_KEY=tskey-auth-… Without a terminal, answers are read one per line from
-stdin, and an empty line or the end of the input takes the default.
-
-Guide: ${GUIDE_URL}`;
+const help = () =>
+  t().help(
+    GUIDE_URL,
+    DEFAULT_TAG,
+    DEFAULT_HOSTNAME,
+    DEFAULT_EMAIL_API_URL,
+    senderAt("example.com"),
+    TYPESAFE_KEYS,
+    SIMPLE_USER,
+    REQUIREMENTS.join(", "),
+  );
 
 /** The runner's home for the person running the setup, as the computers' installer picks it. */
 const RUNNER_HOME = process.env.AGENTES_RUNNER_HOME || join(homedir(), ".agentes-runner");
@@ -205,15 +166,17 @@ type Result = { ok: boolean } & Record<string, unknown>;
 type App = { health: { status?: string; version?: string } & Record<string, unknown>; firstRun: boolean };
 
 export async function main(argv: string[], context: { image?: boolean } = {}): Promise<number> {
+  // Before anything is read or said, a refused option included.
+  setLang(detectLang(argv, process.env));
   const parsed = parseOptions(argv, process.env);
   if ("error" in parsed) {
     if (argv.includes("--json") || /^(1|true|yes)$/i.test(optionEnv(process.env, "json")?.trim() ?? "")) {
-      const result = { ok: false, check: "options", error: parsed.error, fix: "Run with --help for the options." };
+      const result = { ok: false, check: "options", error: parsed.error, fix: t().options.seeHelp };
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     } else {
       // In the installer's frame too, which the setup closes.
-      const term = createTerm();
-      term.intro("setup", false);
+      const term = createTerm({ words: t().term });
+      term.intro(t().ui.setupTitle, false);
       term.refuse(parsed.error);
       term.stop();
     }
@@ -221,7 +184,7 @@ export async function main(argv: string[], context: { image?: boolean } = {}): P
   }
   const opts = parsed.options;
   if (opts.help) {
-    console.log(HELP);
+    console.log(help());
     return 0;
   }
   const ui = createUi(opts);
@@ -236,7 +199,7 @@ export async function main(argv: string[], context: { image?: boolean } = {}): P
         : {
             check: "unexpected",
             error: (error as Error)?.message ?? String(error),
-            fix: `Run it again. If it fails the same way, open an issue with this output: ${ISSUES_URL}`,
+            fix: t().ui.unexpectedFix(ISSUES_URL),
           };
     ui.fail(problem);
     result = { ok: false, ...problem };
@@ -278,7 +241,7 @@ interface AskOptions {
 function createUi(opts: Options) {
   // With --json, stdout is for the result alone.
   const stream = opts.json ? process.stderr : process.stdout;
-  const term = createTerm({ out: stream });
+  const term = createTerm({ out: stream, words: t().term });
   /** A person at a terminal, who can be asked again and waited for. */
   const interactive = !opts.json && stream.isTTY === true && process.stdin.isTTY === true;
   /** Arrow-key questions where the terminal can draw them; typed lines otherwise. */
@@ -317,8 +280,8 @@ function createUi(opts: Options) {
     /** The installer's frame is around this run: it showed the folder and Docker just before. */
     inherited: term.inherited,
     /** How a run that went well ends: "Done", or nothing when what's left is for the person to run. */
-    ending: "Done",
-    intro: () => term.intro("setup"),
+    ending: t().ui.done,
+    intro: () => term.intro(t().ui.setupTitle),
     gap: () => term.gap(),
     end: (text: string) => term.end(text),
     stop: () => term.stop(),
@@ -381,7 +344,7 @@ function createUi(opts: Options) {
         for (;;) {
           const line = await readLine(`${o.label ?? title}${o.initial ? ` [${o.initial}]` : ""}: `);
           const answer = (line ?? "").trim() || o.initial || "";
-          const problem = answer ? (o.validate?.(answer) ?? null) : o.missing ? "an answer is needed." : null;
+          const problem = answer ? (o.validate?.(answer) ?? null) : o.missing ? t().ui.answerNeeded : null;
           if (!problem) {
             term.answered(
               title,
@@ -395,7 +358,7 @@ function createUi(opts: Options) {
             throw new SetupError(
               !answer && o.missing
                 ? o.missing
-                : { check: "answer", error: `${title}: ${problem}`, fix: "Run with --help for the options." },
+                : { check: "answer", error: `${title}: ${problem}`, fix: t().options.seeHelp },
             );
           }
           term.warn(sentence(problem));
@@ -415,18 +378,18 @@ function createUi(opts: Options) {
         );
         const first = String(values.indexOf(initial) + 1);
         for (;;) {
-          const line = await readLine(`Choose [${first}]: `);
+          const line = await readLine(`${t().ui.choose} [${first}]: `);
           const chosen = resolveChoice((line ?? "").trim() || first, values);
           if (chosen) {
             value = chosen;
             break;
           }
-          const problem = `type a number from 1 to ${items.length}.`;
+          const problem = t().ui.chooseNumber(String(items.length));
           if (!interactive || line === null) {
             throw new SetupError({
               check: "answer",
-              error: `Choose: ${problem}`,
-              fix: "Run with --help for the options.",
+              error: `${t().ui.choose}: ${problem}`,
+              fix: t().options.seeHelp,
             });
           }
           term.warn(sentence(problem));
@@ -444,22 +407,18 @@ function createUi(opts: Options) {
       else {
         question(title, description);
         for (;;) {
-          const line = await readLine(`${prompt} ${yes ? "[Y/n]" : "[y/N]"} `);
-          const answer = (line ?? "").trim();
-          if (!answer || /^(y|yes|n|no)$/i.test(answer)) {
-            value = answer ? /^y/i.test(answer) : yes;
+          const line = await readLine(`${prompt} ${yes ? t().ui.yesNoHint : t().ui.noYesHint} `);
+          const answer = typedYesOrNo((line ?? "").trim(), yes);
+          if (answer !== null) {
+            value = answer;
             break;
           }
           if (!interactive || line === null) {
-            throw new SetupError({
-              check: "answer",
-              error: `${prompt}: answer y or n.`,
-              fix: "Run with --help for the options.",
-            });
+            throw new SetupError({ check: "answer", error: t().ui.answerYesNo(prompt), fix: t().options.seeHelp });
           }
-          term.warn("Answer y or n.");
+          term.warn(t().ui.answerYesNoAgain);
         }
-        term.answered(title, value ? "Yes" : "No", `${prompt} `);
+        term.answered(title, value ? t().term.yes : t().term.no, `${prompt} `);
       }
       term.gap();
       return value;
@@ -470,6 +429,17 @@ function createUi(opts: Options) {
     },
   };
   return ui;
+}
+
+/**
+ * A typed yes or no; empty takes `yes`, null for anything else. "y" and "n" in every language, so answers piped by a
+ * script hold on a computer in either; Portuguese takes "s", "sim" and "não" too.
+ */
+function typedYesOrNo(answer: string, yes: boolean): boolean | null {
+  if (!answer) return yes;
+  if (/^(y|yes)$/i.test(answer) || (currentLang() === "pt" && /^(s|sim)$/i.test(answer))) return true;
+  if (/^(n|no)$/i.test(answer) || (currentLang() === "pt" && /^(não|nao)$/i.test(answer))) return false;
+  return null;
 }
 
 // ── Docker ──────────────────────────────────────────────────────────────────
@@ -522,7 +492,7 @@ function checkDocker(): { label: string } | { problem: Problem } {
   if (compose.code !== 0) return { problem: problems.compose };
   const version = compose.stdout.trim().replace(/^v/, "");
   if (!versionAtLeast(version, MIN_COMPOSE)) return { problem: problems.composeOld(version) };
-  return { label: `Docker ${server.stdout.trim()} with Compose ${version}` };
+  return { label: t().docker.found(server.stdout.trim(), version) };
 }
 
 /** A command whose output is kept for a diagnosis, its latest line shown under the wait; `input` goes to its stdin. */
@@ -548,7 +518,7 @@ function streamed(
     child.stdin?.end(input);
     const events = child as unknown as EventEmitter;
     events.on("error", (error: Error) =>
-      reject(new SetupError({ check: command, error: error.message, fix: "Run the setup again." })),
+      reject(new SetupError({ check: command, error: error.message, fix: t().docker.runAgain })),
     );
     events.on("close", (code: number | null) => resolve({ code, output }));
   });
@@ -575,8 +545,8 @@ async function composeUp(ui: Ui, services: string[] = []): Promise<void> {
     diagnoseCompose(output, process.platform) ??
       (/unhealthy|dependency failed/i.test(output) ? await whyUnhealthy() : null) ?? {
         check: "compose",
-        error: `docker compose up failed: ${lastLine(output)}`,
-        fix: "Fix what the output above says, then run the setup again.",
+        error: t().docker.upFailed(lastLine(output)),
+        fix: t().docker.upFix,
       },
   );
 }
@@ -625,10 +595,10 @@ async function checkDiskSpace(ui: Ui) {
   }
   const need = diskNeededMb(missing);
   if (!need) return;
-  ui.wait("Checking the disk space Docker has");
+  ui.wait(t().disk.checking);
   const free = await dockerFreeMb(images);
   if (free !== null && free < need) throw new SetupError(diskProblem(free, need, process.platform));
-  if (free !== null) ui.ok(`Disk space: ${(free / 1024).toFixed(1)} GB free for Docker`);
+  if (free !== null) ui.ok(t().disk.free(gigabytes(free)));
 }
 
 const logsOf = async (service: string) =>
@@ -674,8 +644,8 @@ async function waitForApp(timeoutS: number, until: (app: App) => boolean = () =>
           ? notYet
           : {
               check: "app.health",
-              error: `The app didn't answer /api/health within ${timeoutS} seconds.`,
-              fix: `docker compose logs ${appService} shows why. Run the setup again once it's fixed (--timeout waits longer).`,
+              error: t().app.healthError(String(timeoutS)),
+              fix: t().app.healthFix(appService),
             },
       );
     }
@@ -686,12 +656,6 @@ async function waitForApp(timeoutS: number, until: (app: App) => boolean = () =>
 // ── The setup ───────────────────────────────────────────────────────────────
 
 type Env = { read(): string | null; save(content: string): void };
-
-/** The wait for `docker compose up -d`: the first time it pulls the images. */
-const STARTING = {
-  label: "Starting DougBot (docker compose up -d)",
-  detail: "The first time downloads about 1.5 GB, which takes about 6 GB of disk.",
-};
 
 async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const dir = process.cwd();
@@ -706,8 +670,8 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
       } catch (error) {
         throw new SetupError({
           check: "env",
-          error: `Can't write .env in ${dir}: ${(error as Error).message}`,
-          fix: "Run the setup as the user who owns this directory and its .env (ls -l shows who).",
+          error: t().ui.envWriteError(t().ui.envIn(dir), (error as Error).message),
+          fix: t().ui.envWriteFix,
         });
       }
       content = next;
@@ -718,10 +682,10 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   if (opts.tailscaleStatus) return finishFromStatus(opts, ui, env);
 
   const composeFile: string | null = COMPOSE_FILES.find((name) => existsSync(join(dir, name))) ?? null;
-  const found = [content !== null ? ".env" : null, composeFile].filter(Boolean).join(" and ");
+  const found = [content !== null ? ".env" : null, composeFile].filter(Boolean).join(t().ui.and);
   // Inside the installer's frame, the folder and Docker were its last lines.
-  if (found) ui.note(`Found ${found} in ${dir}: only what's missing is filled in.`);
-  else if (!ui.inherited) ui.note(`Setting up in ${dir}.`);
+  if (found) ui.note(t().ui.found(found, dir));
+  else if (!ui.inherited) ui.note(t().ui.settingUp(dir));
 
   const mac = process.platform === "darwin";
   const machine: ThisMachine = {
@@ -751,28 +715,20 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const questions: string[] = [];
   const current = networkOf(content);
   if (listQuestions && !opts.network) {
-    questions.push(`how people reach it (${current ?? "tailscale"} unless you choose otherwise)`);
+    questions.push(t().plan.reach(current ?? "tailscale"));
   }
   const network: Network =
     opts.network ??
     (ask
       ? await ui.choose<Network>(
-          "How will people reach this instance?",
+          t().ui.reach,
           [
-            {
-              value: "tailscale",
-              label: "Tailscale: private HTTPS on your tailnet, no domain or open port (recommended)",
-            },
-            { value: "domain", label: "A public domain, with HTTPS on ports 80 and 443" },
-            { value: "local", label: "This machine only (http://localhost)" },
+            { value: "tailscale", label: t().ui.reachTailscale },
+            { value: "domain", label: t().ui.reachDomain },
+            { value: "local", label: t().ui.reachLocal },
             // Last, so that piped answers 1 to 3 mean the same whatever the .env holds.
             ...(current === "proxy"
-              ? [
-                  {
-                    value: "proxy" as const,
-                    label: `Keep ${envValue(content, "PUBLIC_URL")}: your own proxy or tunnel`,
-                  },
-                ]
+              ? [{ value: "proxy" as const, label: t().ui.reachProxy(String(envValue(content, "PUBLIC_URL"))) }]
               : []),
           ],
           current ?? "tailscale",
@@ -808,32 +764,29 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
       // A person at a terminal can sign in with a link instead, once Tailscale runs (`signInByLink`).
       const byLink = ui.interactive && !image && opts.start;
       tailscaleSteps(ui, hostname, byLink);
-      key = await ui.ask(byLink ? "Paste an auth key, or press Enter to sign in with a link" : "Paste the auth key", {
+      key = await ui.ask(byLink ? t().tailscale.askKeyOrLink : t().tailscale.askKey, {
         secret: true,
-        placeholder: byLink ? "Enter = sign in with a link" : "tskey-auth-…",
-        ...(byLink ? { optional: "Sign in with a link" } : { missing: PROBLEMS.keyMissing }),
+        placeholder: byLink ? t().tailscale.enterIsLink : "tskey-auth-…",
+        ...(byLink ? { optional: t().tailscale.withLink } : { missing: PROBLEMS.keyMissing }),
         validate: tailscaleKeyProblem,
       });
     }
     if (key) Object.assign(entries, tailscaleKeyEntries(key, opts.tailscaleTag, envValue(content, "TS_EXTRA_ARGS")));
     if (tailscale === "missing" && !opts.dryRun) throw new SetupError(PROBLEMS.keyMissing);
   } else if (network === "domain") {
-    const missing = { check: "domain", error: "A public domain is needed.", fix: "Pass --domain chat.example.com." };
+    const missing = { check: "domain", error: t().ui.domainMissing, fix: t().ui.domainMissingFix };
     domain = opts.domain ?? (envValue(content, "DOMAIN") || null);
     if (!domain && ask) {
-      const answer = await ui.ask("A public domain", {
-        label: "Domain",
+      const answer = await ui.ask(t().ui.domainAsk, {
+        label: t().ui.domainLabel,
         placeholder: "chat.example.com",
-        description: [
-          "Point a DNS A record for it (and AAAA if this server has IPv6) at this server's public IP.",
-          "Open ports 80 and 443 in the server's firewall: Caddy gets a Let's Encrypt certificate on them.",
-        ],
+        description: [t().ui.domainRecord, t().ui.domainPorts],
         missing,
         validate: (v) => domainProblem(normalizeDomain(v)),
       });
       domain = normalizeDomain(answer);
     }
-    if (!domain && listQuestions) questions.push("the domain");
+    if (!domain && listQuestions) questions.push(t().plan.domain);
     if (!domain && !opts.dryRun) throw new SetupError(missing);
   }
   const way = wayIn(content, network, domain);
@@ -841,7 +794,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const stop = stopCommand(content, way.profile);
 
   const preset = emailPreset(opts, content);
-  if (listQuestions && preset === null) questions.push("email for invitations and password resets (skip by default)");
+  if (listQuestions && preset === null) questions.push(t().plan.email);
   const email = await emailEntries(opts, ui, preset, content, network, domain, entries);
 
   const files = computerFiles(mac, homedir(), RUNNER_HOME, !("problem" in offer) && offer.simple);
@@ -899,32 +852,31 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   });
   if (opts.ownerClaim) {
     // With the owner link's hash in .env the server has no first run to guard: it goes live on its domain at once.
-    const tunnel = plan.findIndex((step) => step.startsWith("owner: wait for the first account"));
+    const tunnel = plan.indexOf(t().plan.owner);
     if (tunnel >= 0) plan.splice(tunnel, 1);
-    plan.push("OWNER_CLAIM_SHA256: only the owner link creates the first account");
+    plan.push(t().plan.ownerClaim);
   }
-  if (opts.invite) plan.push("TELEMETRY_INVITE: the invitation's code, carried by the daily usage report");
+  if (opts.invite) plan.push(t().plan.invite);
   if (opts.operatorPort) {
-    plan.push(
-      `operator API: OPERATOR_API_TOKEN in .env${envValue(content, "OPERATOR_API_TOKEN") ? " (kept)" : " (made)"}, published on 127.0.0.1:${opts.operatorPort} by ${overrideFileOf(composeFile ?? "docker-compose.yml")}`,
-    );
+    const published = envValue(content, "OPERATOR_API_TOKEN") ? t().plan.operatorKept : t().plan.operatorMade;
+    plan.push(published(opts.operatorPort, overrideFileOf(composeFile ?? "docker-compose.yml")));
   }
   if (opts.dryRun) {
-    ui.list("The plan (--dry-run: nothing is written or started)", plan);
+    ui.list(t().plan.title, plan);
     ui.ending = "";
     return { ok: true, dryRun: true, network, ...results(choices), plan };
   }
 
-  env.save(upsertEnv(withNetworkProfile(content ?? ENV_HEADER, way.profile), entries));
+  env.save(upsertEnv(withNetworkProfile(content ?? envHeader(), way.profile), entries));
   const written = Object.keys(entries).filter((key) => key !== "TS_EXTRA_ARGS");
-  ui.ok(`.env${written.length ? `: ${written.join(", ")}` : " kept as it was"} (readable by you only)`);
+  ui.ok(written.length ? t().ui.envWritten(written.join(", ")) : t().ui.envKept);
   const tokenFile = join(dir, HOST_TOKEN_FILE);
   if (computer.state === "on") {
     // Written again each run, from .env: the server reads the token there, the agents' computer here.
     saveSecret(tokenFile, envValue(env.read(), "HOST_COMPUTER_TOKEN") ?? "");
   } else if (computer.state === "off" && computer.wasOn) {
     rmSync(tokenFile, { force: true });
-    ui.note("This machine stops being your agents' computer once DougBot restarts. To remove what ran them here:");
+    ui.note(t().computer.removing);
     // The offer's `simple` is false where it ends in a problem (not root, say): the machine itself says which it is.
     const simple = !mac && !machine.bpf;
     const { command } = computerFiles(mac, homedir(), RUNNER_HOME, simple);
@@ -935,28 +887,28 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   appService = appServiceOf(readOrNull(join(dir, composeFile ?? "docker-compose.yml")));
   if (opts.operatorPort) publishOperator(ui, dir, composeFile ?? "docker-compose.yml", opts.operatorPort, env.read());
 
-  if (image || !opts.start) return printCommands(ui, image, network, domain, content, stop, choices);
+  if (image || !opts.start) return printCommands(opts, ui, image, network, domain, content, stop, choices);
   ui.gap();
   await checkDiskSpace(ui);
   if (stop) {
-    const what = `the way in .env no longer uses (docker ${stop.join(" ")})`;
-    ui.wait(`Removing ${what}`);
+    const command = stop.join(" ");
+    ui.wait(t().ui.removing(command));
     const removed = await exec("docker", stop, 120_000);
     if (removed.code !== 0) {
       throw new SetupError({
         check: "compose",
-        error: `docker ${stop.join(" ")} failed: ${removed.stderr.trim().split("\n").pop() ?? ""}`,
-        fix: `Fix that, run docker ${stop.join(" ")} yourself, then run the setup again.`,
+        error: t().ui.removeError(command, removed.stderr.trim().split("\n").pop() ?? ""),
+        fix: t().ui.removeFix(command),
       });
     }
-    ui.ok(`Removed ${what}`);
+    ui.ok(t().ui.removed(command));
   }
   if (network === "tailscale") return startTailscale(opts, ui, env, choices);
   if (network === "domain") return startDomain(opts, ui, domain as string, env, choices);
-  ui.wait(STARTING.label, STARTING.detail);
+  ui.wait(t().app.starting, t().app.startingDetail);
   await composeUp(ui);
   const app = await waitForApp(opts.timeout);
-  ui.ok(`DougBot ${app.health.version ?? ""} is up`);
+  ui.ok(t().app.up(app.health.version ?? ""));
   return finish(ui, network, envValue(env.read(), "PUBLIC_URL") ?? `http://localhost:${port}`, app, null, choices);
 }
 
@@ -990,12 +942,12 @@ function publishOperator(ui: Ui, dir: string, composeFile: string, port: string,
   if (now !== null && !now.startsWith(OVERRIDE_MARK)) {
     throw new SetupError({
       check: "compose.override",
-      error: `${name} is your own, so the setup leaves it as it is.`,
-      fix: `Add "127.0.0.1:${port}:${inside}" under services.${appService}.ports in it, then run the setup again without --operator-port.`,
+      error: t().ui.overrideError(name),
+      fix: t().ui.overrideFix(`127.0.0.1:${port}:${inside}`, appService),
     });
   }
   writeFileSync(file, body);
-  ui.ok(`${name}: the operator API on 127.0.0.1:${port}`);
+  ui.ok(t().ui.override(name, port));
 }
 
 /** A file readable by its owner only, like .env. */
@@ -1006,8 +958,8 @@ function saveSecret(file: string, content: string) {
   } catch (error) {
     throw new SetupError({
       check: "env",
-      error: `Can't write ${file}: ${(error as Error).message}`,
-      fix: "Run the setup as the user who owns this directory and its .env (ls -l shows who).",
+      error: t().ui.envWriteError(file, (error as Error).message),
+      fix: t().ui.envWriteFix,
     });
   }
 }
@@ -1015,7 +967,7 @@ function saveSecret(file: string, content: string) {
 /** A yes/no question's answer: asked on a terminal, listed in a dry run's plan, else its default. */
 async function yesOrNo(ui: Ui, questions: string[] | null, listed: string, yes: boolean, ask: () => Promise<boolean>) {
   if (questions) {
-    questions.push(`${listed} (${yes ? "yes" : "no"} unless you choose otherwise)`);
+    questions.push((yes ? t().plan.unlessYes : t().plan.unlessNo)(listed));
     return yes;
   }
   return ui.canAsk ? ask() : yes;
@@ -1037,42 +989,31 @@ async function chooseComputer(
     if ("problem" in next) throw new SetupError(next.problem);
     if ("plan" in next) {
       Object.assign(c.entries, next.entries);
-      if (next.plan.state === "skipped") ui.note(`Agents' computer: skipped. ${next.plan.why}`);
+      if (next.plan.state === "skipped") ui.note(t().computer.skipped(next.plan.why));
       return next.plan;
     }
     const mac = !("problem" in c.offer) && c.offer.mac;
     const simple = !("problem" in c.offer) && c.offer.simple;
+    const words = t().computer;
     if (next.ask === "computer") {
       const why = !mac && !("problem" in c.offer) && c.offer.why ? [c.offer.why] : [];
+      const what = mac ? words.thisMac : words.thisMachine;
       answers.on = await yesOrNo(
         ui,
         c.questions,
-        `${mac ? "this Mac" : "this machine"} as your agents' computer${simple ? ` (simple mode: every agent as the user ${SIMPLE_USER})` : ""}`,
+        simple ? words.listedSimple(what, SIMPLE_USER) : words.listed(what),
         next.yes,
         () =>
           ui.confirm(
-            "Agents' computer",
-            mac
-              ? "Use this Mac as your agents' computer? They work as you, in folders of their own."
-              : simple
-                ? "Use this machine as your agents' computer, in simple mode?"
-                : "Use this machine as your agents' computer?",
+            words.title,
+            mac ? words.askMac : simple ? words.askSimple : words.ask,
             next.yes,
-            mac
-              ? ["Agents need a computer to work on: a browser and a folder each. This Mac can be it."]
-              : simple
-                ? [...SIMPLE_MODE_WHY, ...why]
-                : [
-                    "Agents need a computer to work on: their own screen, a browser and a folder each. This machine can be it. Each agent gets a user of its own here, with about 0.2 GB of memory for its screen (0.6 GB more while its browser is open).",
-                    ...why,
-                  ],
+            mac ? [words.whyMac] : simple ? [...simpleModeWhy(), ...why] : [words.why, ...why],
           ),
       );
     } else {
-      answers.commands = await yesOrNo(ui, c.questions, "whether agents may run commands on this Mac", next.yes, () =>
-        ui.confirm("Commands on this Mac", "Can they run commands here too?", next.yes, [
-          "Commands run as you and can reach your files.",
-        ]),
+      answers.commands = await yesOrNo(ui, c.questions, words.commandsListed, next.yes, () =>
+        ui.confirm(words.commandsTitle, words.commandsAsk, next.yes, [words.commandsWhy]),
       );
     }
   }
@@ -1092,15 +1033,15 @@ async function chooseRequirements(
   const askable = askableRequirements(checks);
   if (opts.requirements) return askable.filter((c) => opts.requirements?.includes(c.id)).map((c) => c.id);
   const present = checks.filter((c) => c.present);
-  if (present.length && !questions)
-    ui.ok(`Already here for the agents: ${present.map((c) => c.label.split(" (")[0]).join(", ")}`);
+  if (present.length && !questions) ui.ok(t().requirements.present(present.map(shortName).join(", ")));
   if (askable.length === 0) return [];
   const all = askable.map((c) => c.id);
   // One question for the lot: five in a row ask a person what nobody knows to answer apart.
-  const yes = await yesOrNo(ui, questions, `install ${askable.map((c) => c.label).join(", ")}`, true, () =>
+  const listed = t().requirements.listed(askable.map((c) => c.label).join(", "));
+  const yes = await yesOrNo(ui, questions, listed, true, () =>
     ui.confirm(
-      "For the agents",
-      "Install what's missing?",
+      t().requirements.title,
+      t().requirements.ask,
       true,
       askable.map((c) => `· ${c.label}`),
     ),
@@ -1120,8 +1061,8 @@ async function chooseTelemetry(
   const decision = first.ask
     ? decideTelemetry({
         content,
-        answer: await yesOrNo(ui, questions, "usage statistics", true, () =>
-          ui.confirm("Usage statistics", "Send them?", true, [TELEMETRY_TEXT.join(" ")]),
+        answer: await yesOrNo(ui, questions, t().telemetry.listed, true, () =>
+          ui.confirm(t().telemetry.title, t().telemetry.ask, true, [t().telemetry.text.join(" ")]),
         ),
       })
     : first;
@@ -1130,32 +1071,13 @@ async function chooseTelemetry(
 }
 
 function tailscaleSteps(ui: Ui, hostname: string, byLink: boolean) {
-  ui.list(
-    "Tailscale (free)",
-    [
-      `Your server gets a private address, https://${hostname}.<your tailnet>.ts.net, with a real certificate. Only your own devices (your "tailnet") reach it: no domain, no open port.`,
-    ],
-    "plain",
-  );
+  const words = t().tailscale;
+  ui.list(words.introTitle, [words.intro(hostname)], "plain");
   if (byLink) {
-    ui.list(
-      "Two ways to connect this server",
-      [
-        "Easiest: press Enter. A link and a QR code come next: open it, sign in (or sign up) and approve this server.",
-        `With a key: make one at ${TS.keys} ("Generate auth key") and paste it.`,
-      ],
-      "bullets",
-    );
+    ui.list(words.twoWays, [words.byLink, words.byKey(TS.keys)], "bullets");
     return;
   }
-  ui.list(
-    "In the Tailscale admin console",
-    [
-      `DNS page, ${TS.dns}: if you see "Enable MagicDNS", click it. Under "HTTPS Certificates", click "Enable HTTPS" and confirm.`,
-      `Keys page, ${TS.keys}: click "Generate auth key", copy the key (tskey-auth-…) and paste it below.`,
-    ],
-    "numbered",
-  );
+  ui.list(words.console, [words.consoleDns(TS.dns), words.consoleKeys(TS.keys)], "numbered");
 }
 
 function emailPreset(opts: Options, content: string | null): EmailChoice | "set" | null {
@@ -1178,43 +1100,50 @@ async function emailEntries(
     preset ??
     (ui.canAsk
       ? await ui.choose(
-          "Email for invitations and password resets (optional)",
+          t().ui.email,
           [
-            { value: "skip", label: "Skip for now: invitation links can be copied in the app" },
-            { value: "smtp", label: "An SMTP server" },
-            { value: "api", label: "A Resend-compatible API (MillionSend, Resend)" },
+            { value: "skip", label: t().ui.emailSkip },
+            { value: "smtp", label: t().ui.emailSmtp },
+            { value: "api", label: t().ui.emailApi },
           ],
           "skip",
         )
       : "skip");
   if (choice === "skip" || choice === "set" || opts.dryRun) return choice;
   const value = (given: string | undefined, flag: string, question: string, o: AskOptions) => {
-    const missing = { check: "email", error: `${question} is needed for ${choice} email.`, fix: `Pass ${flag}.` };
+    const missing = { check: "email", error: t().ui.emailMissing(question, choice), fix: t().ui.pass(flag) };
     if (given) return Promise.resolve(given);
     if (!ui.canAsk) throw new SetupError(missing);
     return ui.ask(question, { ...o, missing });
   };
   if (choice === "smtp") {
-    entries.SMTP_URL = await value(opts.smtpUrl, "--smtp-url", "SMTP URL (smtps://user:password@host:465)", {
+    entries.SMTP_URL = await value(opts.smtpUrl, "--smtp-url", t().ui.smtpUrl, {
       secret: true,
       validate: smtpUrlProblem,
     });
   } else {
-    entries.MILLIONSEND_API_KEY = await value(opts.emailApiKey, "--email-api-key", "API key", { secret: true });
+    entries.MILLIONSEND_API_KEY = await value(opts.emailApiKey, "--email-api-key", t().ui.apiKey, { secret: true });
     const url =
       opts.emailApiUrl ??
-      (ui.canAsk ? await ui.ask("API address", { initial: DEFAULT_EMAIL_API_URL, validate: httpUrlProblem }) : null);
+      (ui.canAsk
+        ? await ui.ask(t().ui.apiAddress, { initial: DEFAULT_EMAIL_API_URL, validate: httpUrlProblem })
+        : null);
     if (url && url !== DEFAULT_EMAIL_API_URL) entries.MILLIONSEND_API_URL = url;
   }
   // A sender .env already has stays as written. Without one, mail goes out as ping@ the server's own host, which no
   // provider verifies for a ts.net name or localhost.
   if (!envValue(content, "EMAIL_FROM")) {
     const fallback = senderFor(network, domain);
-    entries.EMAIL_FROM = await value(opts.emailFrom ?? (ui.canAsk ? undefined : fallback), "--email-from", "Sender", {
-      placeholder: senderAt("example.com"),
-      validate: emailFromProblem,
-      ...(fallback ? { initial: fallback } : {}),
-    });
+    entries.EMAIL_FROM = await value(
+      opts.emailFrom ?? (ui.canAsk ? undefined : fallback),
+      "--email-from",
+      t().ui.sender,
+      {
+        placeholder: senderAt("example.com"),
+        validate: emailFromProblem,
+        ...(fallback ? { initial: fallback } : {}),
+      },
+    );
   }
   return choice;
 }
@@ -1226,33 +1155,34 @@ async function ensureComposeFile(ui: Ui, dir: string, file: string | null, netwo
   if (file) {
     const outdated = {
       check: "compose",
-      error: `${file} has no ${service} service: it's from an older release.`,
-      fix: `Download the current one (your settings live in .env): curl -fsSLO ${COMPOSE_URL}, then run the setup again.`,
+      error: t().ui.outdatedError(file, String(service)),
+      fix: t().ui.outdatedFix(COMPOSE_URL),
     };
     if (!ui.interactive) throw new SetupError(outdated);
-    const yes = await ui.confirm(outdated.error, "Download the current one over it? Settings stay in .env.", true);
+    const yes = await ui.confirm(outdated.error, t().ui.outdatedAsk, true);
     if (!yes) throw new SetupError(outdated);
   }
-  ui.wait(`Downloading ${file ?? "docker-compose.yml"}`);
+  ui.wait(t().ui.downloading(file ?? "docker-compose.yml"));
   try {
     const response = await fetch(COMPOSE_URL, { signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const body = await response.text();
-    if (!isComposeFile(body)) throw new Error("what came back isn't a compose file");
+    if (!isComposeFile(body)) throw new Error(t().ui.notCompose);
     // Over the outdated file itself: Compose keeps reading a compose.yaml next to a newer docker-compose.yml.
     writeFileSync(join(dir, file ?? "docker-compose.yml"), body);
   } catch (error) {
     throw new SetupError({
       check: "compose.download",
-      error: `Couldn't download docker-compose.yml: ${(error as Error).message}`,
-      fix: `Download it into this directory yourself, curl -fsSLO ${COMPOSE_URL}, then run the setup again.`,
+      error: t().ui.composeError((error as Error).message),
+      fix: t().ui.composeFix(COMPOSE_URL),
     });
   }
-  ui.ok(`${file ?? "docker-compose.yml"} downloaded`);
+  ui.ok(t().ui.downloaded(file ?? "docker-compose.yml"));
 }
 
 /** Inside the image, or with --no-start: the commands that finish the job. */
 function printCommands(
+  opts: Options,
   ui: Ui,
   image: boolean,
   network: Network,
@@ -1262,32 +1192,31 @@ function printCommands(
   choices: Choices,
 ): Result {
   const port = envValue(content, "HOST_PORT") || "3000";
-  const setup = `docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ${envValue(content, "DOUGBOT_IMAGE") || envValue(content, "AGENTES_IMAGE") || IMAGE} setup`;
+  // Inside the image there is no locale to read: a language asked for by name goes on to the next command.
+  const language = opts.lang ? ` --lang ${opts.lang}` : "";
+  const setup = `docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ${envValue(content, "DOUGBOT_IMAGE") || envValue(content, "AGENTES_IMAGE") || IMAGE} setup${language}`;
+  const words = t().ui;
   const start =
     image && network === "tailscale"
       ? [
-          "docker compose up -d tailscale",
-          `Once Tailscale is on your tailnet (about a minute), write its address into .env:\n$ docker compose exec -T tailscale tailscale status --json | ${setup} --tailscale-status -`,
-          "docker compose up -d (starts the app with that address)",
+          words.startTailscale,
+          words.writeAddress(
+            `docker compose exec -T tailscale tailscale status --json | ${setup} --tailscale-status -`,
+          ),
+          words.startWithAddress,
         ]
       : image && network === "domain"
         ? [
             "docker compose up -d",
             ...privateStart({ domain: domain as string, port, ssh: sshTarget(process.env) }).steps,
-            `Then in .env set PUBLIC_URL=https://${domain} and add https to COMPOSE_PROFILES, and run docker compose up -d.`,
+            words.thenDomain(String(domain)),
           ]
         : [
             "docker compose up -d",
-            ...(image
-              ? []
-              : [
-                  choices.computer.state === "on"
-                    ? "Run the setup again: it waits for the instance, makes this machine the agents' computer and prints its address."
-                    : "Run the setup again: it waits for the instance and prints its address.",
-                ]),
+            ...(image ? [] : [choices.computer.state === "on" ? words.againComputer : words.again]),
           ];
-  const commands = [...(stop ? [`docker ${stop.join(" ")} (the way in .env no longer uses)`] : []), ...start];
-  ui.list("Next, in this directory", commands, "numbered");
+  const commands = [...(stop ? [words.stopCommand(stop.join(" "))] : []), ...start];
+  ui.list(words.commandsTitle, commands, "numbered");
   ui.ending = "";
   return { ok: true, network, started: false, ...results(choices), nextSteps: commands };
 }
@@ -1298,29 +1227,29 @@ async function startTailscale(opts: Options, ui: Ui, env: Env, choices: Choices)
   if (ui.interactive && !envValue(env.read(), "TS_AUTHKEY") && !isTailnetUrl(envValue(env.read(), "PUBLIC_URL"))) {
     await signInByLink(opts, ui, env);
   }
-  ui.wait("Starting Tailscale (docker compose up -d tailscale)");
+  ui.wait(t().tailscale.starting);
   await composeUp(ui, ["tailscale"]);
   const joined = await joinTailnet(opts, ui, env);
-  ui.ok(`On your tailnet as ${new URL(joined.url).host}`);
+  ui.ok(t().tailscale.joined(new URL(joined.url).host));
   savePublicUrl(ui, env, joined.url);
 
-  ui.wait(STARTING.label, STARTING.detail);
+  ui.wait(t().app.starting, t().app.startingDetail);
   await composeUp(ui);
   const tailnet = await joinTailnet(opts, ui, env);
   // A new TS_HOSTNAME is set only once the node is back on the tailnet under its old name.
   if (tailnet.url !== joined.url) {
-    ui.ok(`Renamed on your tailnet: ${new URL(tailnet.url).host}`);
+    ui.ok(t().tailscale.renamed(new URL(tailnet.url).host));
     savePublicUrl(ui, env, tailnet.url);
-    ui.wait(STARTING.label);
+    ui.wait(t().app.starting);
     await composeUp(ui);
   }
   const host = new URL(tailnet.url).host;
   await ensureServe(opts, ui, env, host);
   await waitForCertificate(opts, ui, host);
-  ui.ok("HTTPS certificate ready");
-  ui.wait("Waiting for DougBot to answer");
+  ui.ok(t().tailscale.certificateReady);
+  ui.wait(t().app.waiting);
   const app = await waitForApp(opts.timeout);
-  ui.ok(`DougBot ${app.health.version ?? ""} is up`);
+  ui.ok(t().app.up(app.health.version ?? ""));
   return finish(ui, "tailscale", tailnet.url, app, tailnet.keyExpiry, choices);
 }
 
@@ -1343,10 +1272,10 @@ async function signInByLink(opts: Options, ui: Ui, env: Env) {
   const failed = (why: string): SetupError =>
     new SetupError({
       check: "tailscale.login",
-      error: `Tailscale didn't give a sign-in link: ${why}`,
-      fix: `Run the setup again, or make an auth key at ${TS.keys} and pass it: --tailscale-key tskey-auth-….`,
+      error: t().tailscale.linkError(why),
+      fix: t().tailscale.linkFix(TS.keys),
     });
-  ui.wait("Getting your Tailscale sign-in link");
+  ui.wait(t().tailscale.gettingLink);
   await exec("docker", ["compose", "stop", "tailscale"], 60_000);
   await exec("docker", ["rm", "-f", LOGIN_CONTAINER], 30_000);
   const run = ["compose", "run", "-d", "--rm", "--no-deps", "--name", LOGIN_CONTAINER, "--entrypoint", "tailscaled"];
@@ -1374,13 +1303,13 @@ async function signInByLink(opts: Options, ui: Ui, env: Env) {
       }
       if (login.kind === "login" && login.url && login.url !== shown) {
         shown = login.url;
-        ui.ok("Sign-in link ready");
-        ui.heading("Sign in to Tailscale (free) to connect this server: open this link, or scan the code");
+        ui.ok(t().tailscale.linkReady);
+        ui.heading(t().tailscale.linkHeading);
         ui.command(login.url);
         ui.gap();
         ui.qr(login.url);
-        ui.note("Sign up or sign in there, then press Connect. This goes on by itself.");
-        ui.wait(`Waiting for you to sign in (up to ${minutes} minutes)`);
+        ui.note(t().tailscale.linkNote);
+        ui.wait(t().tailscale.waitingSignIn(String(minutes)));
       }
       if (!shown && Date.now() > linkBy) {
         throw failed(lastLine((await exec("docker", ["logs", "--tail", "5", LOGIN_CONTAINER], 20_000)).stderr));
@@ -1388,13 +1317,13 @@ async function signInByLink(opts: Options, ui: Ui, env: Env) {
       if (Date.now() > deadline) {
         throw new SetupError({
           check: "tailscale.login",
-          error: `Nobody signed in to Tailscale within ${minutes} minutes.`,
-          fix: "Run the setup again: it shows a new link.",
+          error: t().tailscale.nobodySignedIn(String(minutes)),
+          fix: t().tailscale.newLinkFix,
         });
       }
       await sleep(2000);
     }
-    ui.ok("Signed in to Tailscale");
+    ui.ok(t().tailscale.signedIn);
   } finally {
     await exec("docker", ["stop", LOGIN_CONTAINER], 30_000);
     await exec("docker", ["rm", "-f", LOGIN_CONTAINER], 30_000);
@@ -1411,10 +1340,10 @@ async function joinTailnet(opts: Options, ui: Ui, env: Env): Promise<{ url: stri
         throw error;
       }
       ui.fail(error.problem);
-      const key = await ui.ask("Paste a new auth key, or press Enter to sign in with a link", {
+      const key = await ui.ask(t().tailscale.askNewKeyOrLink, {
         secret: true,
-        placeholder: "Enter = sign in with a link",
-        optional: "Sign in with a link",
+        placeholder: t().tailscale.enterIsLink,
+        optional: t().tailscale.withLink,
         validate: tailscaleKeyProblem,
       });
       const current = env.read() ?? "";
@@ -1424,7 +1353,7 @@ async function joinTailnet(opts: Options, ui: Ui, env: Env): Promise<{ url: stri
         env.save(upsertEnv(current, linkEntries(current, extra)));
         await signInByLink(opts, ui, env);
       }
-      ui.wait("Starting Tailscale (docker compose up -d tailscale)");
+      ui.wait(t().tailscale.starting);
       await composeUp(ui, ["tailscale"]);
     }
   }
@@ -1452,20 +1381,13 @@ async function waitForTailnet(
     if (state?.kind === "waiting" && state.reason === "login" && !hasKey) throw new SetupError(PROBLEMS.keyMissing);
     const approval = (state?.kind === "waiting" && state.reason === "approval") || logged === "approval";
     // What a person has to do goes above the spinner, once; the spinner says what it waits for.
+    const words = t().tailscale;
     const note = setting
-      ? {
-          title: setting.error,
-          lines: [setting.fix, "The setup goes on once it's on."],
-          label: "Waiting for that setting",
-        }
+      ? { title: setting.error, lines: [setting.fix, words.settingGoesOn], label: words.waitingSetting }
       : approval
-        ? {
-            title: "Waiting for approval",
-            lines: [`Open ${TS.machines}, find the server marked "Needs approval", and choose Approve in its … menu.`],
-            label: "Waiting for approval",
-          }
+        ? { title: words.waitingApproval, lines: [words.approvalStep(TS.machines)], label: words.waitingApproval }
         : null;
-    ui.wait(note?.label ?? "Waiting for Tailscale to join your tailnet");
+    ui.wait(note?.label ?? words.waitingJoin);
     if (note && note.title !== said) {
       ui.list(note.title, note.lines, "plain");
       said = note.title;
@@ -1477,8 +1399,8 @@ async function waitForTailnet(
             ? PROBLEMS.approval
             : {
                 check: "tailscale.timeout",
-                error: "Tailscale didn't join your tailnet in time.",
-                fix: "docker compose logs tailscale shows why. Run the setup again once it's fixed (--timeout waits longer).",
+                error: words.joinTimeout,
+                fix: words.joinTimeoutFix,
               }),
       );
     }
@@ -1493,22 +1415,22 @@ async function waitForTailnet(
 async function ensureServe(opts: Options, ui: Ui, env: Env, host: string) {
   const served = async () => (await inTailscale(["serve", "status", "--json"])).stdout.includes(`"${host}:443"`);
   if (await served()) return;
-  ui.wait("Applying the HTTPS proxy (docker compose restart tailscale)");
+  ui.wait(t().tailscale.applyingProxy);
   await exec("docker", ["compose", "restart", "tailscale"], 60_000);
   await joinTailnet(opts, ui, env);
   for (let i = 0; i < 10 && !(await served()); i++) await sleep(2000);
   if (!(await served())) {
     throw new SetupError({
       check: "tailscale.serve",
-      error: "Tailscale didn't turn on the HTTPS proxy for this server.",
-      fix: 'docker compose logs tailscale shows why (the lines with "serve proxy"). Run the setup again once it\'s fixed.',
+      error: t().tailscale.serveError,
+      fix: t().tailscale.serveFix,
     });
   }
 }
 
 /** Asks Tailscale for the certificate the HTTPS proxy serves, so the first visit doesn't wait for it. */
 async function waitForCertificate(opts: Options, ui: Ui, host: string) {
-  ui.wait(`Getting the HTTPS certificate for ${host}`);
+  ui.wait(t().tailscale.gettingCertificate(host));
   const deadline = Date.now() + opts.timeout * 1000;
   for (;;) {
     // The certificate alone, to stdout: the private key is never written anywhere.
@@ -1517,8 +1439,8 @@ async function waitForCertificate(opts: Options, ui: Ui, host: string) {
     if (Date.now() > deadline) {
       throw new SetupError({
         check: "tailscale.cert",
-        error: `Tailscale couldn't get an HTTPS certificate for ${host}: ${cert.stderr.trim().split("\n").pop() ?? ""}`,
-        fix: `Check that HTTPS is on (${TS.dns}, "HTTPS Certificates"), then run the setup again. Let's Encrypt limits how often one name gets a certificate, so after many tries wait a few hours.`,
+        error: t().tailscale.certificateError(host, cert.stderr.trim().split("\n").pop() ?? ""),
+        fix: t().tailscale.certificateFix(TS.dns),
       });
     }
     await sleep(3000);
@@ -1550,7 +1472,7 @@ async function checkDomain(ui: Ui, domain: string) {
   }
   const [first] = problems;
   if (!first) {
-    ui.ok(`${domain} points at ${addresses.map((a) => a.address).join(", ")}: it has to be this server's public IP`);
+    ui.ok(t().domain.points(domain, addresses.map((a) => a.address).join(", ")));
     return;
   }
   if (ui.interactive) throw new SetupError(first);
@@ -1563,18 +1485,15 @@ async function startDomain(opts: Options, ui: Ui, domain: string, env: Env, choi
   if (startsPrivately(env.read(), domain)) {
     const port = envValue(env.read(), "HOST_PORT") || "3000";
     const { steps } = privateStart({ domain, port, ssh: sshTarget(process.env) });
-    ui.wait("Starting DougBot privately first (docker compose up -d)", STARTING.detail);
+    ui.wait(t().app.startingPrivately, t().app.startingDetail);
     await composeUp(ui);
     const app = await waitForApp(opts.timeout);
-    ui.ok(`DougBot ${app.health.version ?? ""} is up, on this server only`);
+    ui.ok(t().app.upHere(app.health.version ?? ""));
     if (app.firstRun) {
       if (!ui.interactive) {
-        const again =
-          choices.computer.state === "on"
-            ? `Run the setup again: it turns on HTTPS for ${domain} and makes this machine the agents' computer.`
-            : `Run the setup again: it turns on HTTPS for ${domain}.`;
-        const next = [...steps, again];
-        ui.list("Next", next, "numbered");
+        const again = choices.computer.state === "on" ? t().domain.againComputer : t().domain.again;
+        const next = [...steps, again(domain)];
+        ui.list(t().domain.nextTitle, next, "numbered");
         ui.ending = "";
         return {
           ok: true,
@@ -1585,23 +1504,23 @@ async function startDomain(opts: Options, ui: Ui, domain: string, env: Env, choi
           nextSteps: next,
         };
       }
-      ui.list(`Create your account before ${domain} goes live`, steps, "numbered");
+      ui.list(t().domain.createFirst(domain), steps, "numbered");
       // A person has to open the tunnel and sign up: longer than any service gets to start.
       const minutes = Math.max(30, Math.ceil(opts.timeout / 60));
-      ui.wait(`Waiting for the account (up to ${minutes} minutes)`);
+      ui.wait(t().domain.waitingAccount(String(minutes)));
       await waitForApp(minutes * 60, (a) => !a.firstRun, {
         check: "domain.owner",
-        error: `No account was created within ${minutes} minutes.`,
-        fix: `Create it through the tunnel (the steps above), then run the setup again: it turns on HTTPS for ${domain}.`,
+        error: t().domain.noAccount(String(minutes)),
+        fix: t().domain.noAccountFix(domain),
       });
-      ui.ok("Account created");
+      ui.ok(t().domain.accountCreated);
     }
   }
   if (envValue(env.read(), "PUBLIC_URL") !== url) {
     env.save(upsertEnv(withNetworkProfile(env.read() ?? "", "https"), { PUBLIC_URL: url }));
-    ui.ok(`.env: PUBLIC_URL=${url}, https in COMPOSE_PROFILES`);
+    ui.ok(t().domain.live(url));
   }
-  ui.wait(`Waiting for ${url} (Caddy gets its certificate)`);
+  ui.wait(t().domain.waiting(url));
   await composeUp(ui);
   const app = await waitForApp(opts.timeout);
   const deadline = Date.now() + opts.timeout * 1000;
@@ -1620,14 +1539,14 @@ async function startDomain(opts: Options, ui: Ui, domain: string, env: Env, choi
           ? domainDnsProblem(domain)
           : {
               check: "domain.https",
-              error: `${url} doesn't answer yet (${String(failure)}).`,
-              fix: "Ports 80 and 443 must be open to the internet, and the DNS record must point here. To see why the certificate failed, run docker compose logs caddy. Then run the setup again.",
+              error: t().domain.notAnswering(url, String(failure)),
+              fix: t().domain.notAnsweringFix,
             },
       );
     }
     await sleep(3000);
   }
-  ui.ok(`${url} answers with a valid certificate`);
+  ui.ok(t().domain.answers(url));
   return finish(ui, "domain", url, app, null, choices);
 }
 
@@ -1642,28 +1561,27 @@ async function finishFromStatus(opts: Options, ui: Ui, env: Env): Promise<Result
         ? PROBLEMS.approval
         : {
             check: "tailscale.join",
-            error: "Tailscale isn't on your tailnet yet.",
-            fix: "Wait a minute and run the same command again. To see what it's doing, run docker compose logs tailscale.",
+            error: t().tailscale.notYet,
+            fix: t().tailscale.notYetFix,
           },
     );
   }
   if (env.read() === null) {
     throw new SetupError({
       check: "env",
-      error: "There's no .env here.",
-      fix: 'Run it in the directory with your .env and docker-compose.yml (that\'s what -v "$PWD":/work does).',
+      error: t().tailscale.noEnvError,
+      fix: t().tailscale.noEnvFix,
     });
   }
   if (opts.dryRun) {
-    const plan = [`.env: PUBLIC_URL=${state.url}${envValue(env.read(), "TS_AUTHKEY") ? ", TS_AUTHKEY emptied" : ""}`];
-    ui.list("The plan (--dry-run: nothing is written or started)", plan);
+    const written = envValue(env.read(), "TS_AUTHKEY") ? t().tailscale.statusPlanKey : t().tailscale.statusPlan;
+    const plan = [written(state.url)];
+    ui.list(t().plan.title, plan);
     ui.ending = "";
     return { ok: true, dryRun: true, network: "tailscale", plan };
   }
   savePublicUrl(ui, env, state.url);
-  return finish(ui, "tailscale", state.url, null, state.keyExpiry, null, [
-    "Run docker compose up -d: it starts the app with this address.",
-  ]);
+  return finish(ui, "tailscale", state.url, null, state.keyExpiry, null, [t().tailscale.statusStart]);
 }
 
 /** A file's text, or null when it can't be read. */
@@ -1712,8 +1630,8 @@ async function prepareSimpleUser(): Promise<number> {
     if (made.code !== 0) {
       throw new SetupError({
         check: "computer.user",
-        error: `Making the user ${SIMPLE_USER} failed: ${lastLine(made.stderr)}`,
-        fix: `Make it yourself (useradd -m -s /bin/bash ${SIMPLE_USER}), then run the setup again: DougBot itself is up.`,
+        error: t().computer.userError(SIMPLE_USER, lastLine(made.stderr)),
+        fix: t().computer.userFix(SIMPLE_USER),
       });
     }
   }
@@ -1725,8 +1643,8 @@ async function prepareSimpleUser(): Promise<number> {
   if (linger.code !== 0 || !existsSync(bus)) {
     throw new SetupError({
       check: "computer.user",
-      error: `The user ${SIMPLE_USER}'s services didn't start (loginctl enable-linger ${SIMPLE_USER}): ${lastLine(linger.stderr) || `no ${bus}`}`,
-      fix: "Check that systemd-logind runs here, then run the setup again: DougBot itself is up.",
+      error: t().computer.servicesError(SIMPLE_USER, lastLine(linger.stderr) || t().computer.noBus(bus)),
+      fix: t().computer.servicesFix,
     });
   }
   writeFileSync(SIMPLE_TOKEN_FILE, readFileSync(join(process.cwd(), HOST_TOKEN_FILE)), { mode: 0o600 });
@@ -1742,7 +1660,8 @@ async function setUpComputer(
   choices: { requirements: Requirement[] },
 ) {
   const { requirements } = choices;
-  const what = computer.mac ? "this Mac" : "this machine";
+  const words = t().computer;
+  const what = computer.mac ? words.thisMac : words.thisMachine;
   const files = computerFiles(computer.mac, homedir(), RUNNER_HOME, computer.simple);
   // Its unit's journal on Linux (the user unit's in simple mode), its log file on a Mac: since a time or an offset,
   // or the latest lines.
@@ -1768,14 +1687,14 @@ async function setUpComputer(
     } catch (error) {
       throw new SetupError({
         check: "computer.install",
-        error: `Couldn't download the agents' computer's installer from ${computer.install.script}: ${(error as Error).message}`,
-        fix: "Run the setup again: DougBot itself is up.",
+        error: words.downloadError(computer.install.script, (error as Error).message),
+        fix: words.downloadFix,
       });
     }
   };
   // What the agents need, first: as root on Linux, whatever mode they run in; for this user on a Mac.
   if (requirements.length) {
-    ui.wait(`Installing for the agents: ${requirements.join(", ")}`, "A few minutes the first time.");
+    ui.wait(words.installing(requirements.join(", ")), words.installingDetail);
     const has = (name: string) => succeeds("sh", ["-c", `command -v ${name}`]);
     const apt = computer.mac || has("apt-get");
     const run = await streamed(ui, "sh", ["-s", "--", "--requirements", requirements.join(",")], await installer());
@@ -1783,8 +1702,8 @@ async function setUpComputer(
       showTail(ui, run.output);
       throw new SetupError({
         check: "computer.requirements",
-        error: `Installing what the agents need failed: ${lastLine(run.output)}`,
-        fix: `Fix what the output above says, then run the setup again (or ${requirementsCommand(computer.install, requirements)}): DougBot itself is up.`,
+        error: words.installError(lastLine(run.output)),
+        fix: words.installFix(requirementsCommand(computer.install, requirements)),
       });
     }
     // The installer ends well even where it could only name a package: only what's really here is announced.
@@ -1797,11 +1716,11 @@ async function setUpComputer(
     });
     const outcome = requirementsOutcome(requirements, after);
     choices.requirements = outcome.installed;
-    if (outcome.installed.length) ui.ok(`Installed for the agents: ${outcome.installed.join(", ")}`);
+    if (outcome.installed.length) ui.ok(words.installed(outcome.installed.join(", ")));
     if (outcome.missing.length) ui.warn(requirementsMissingText(outcome.missing, apt));
   }
   if (computer.kept) {
-    ui.wait(`Checking ${what} as your agents' computer`);
+    ui.wait(words.checking(what));
     // The same file under either name: the one this computer's runner has.
     const served = await fetch(`${computer.install.server}/runner/${basename(files.bundle)}`, {
       signal: AbortSignal.timeout(30_000),
@@ -1815,17 +1734,13 @@ async function setUpComputer(
         : succeeds("systemctl", ["is-active", "--quiet", files.unit]);
     const state = hostState(await log(null));
     if (computerUpToDate({ kept: true, running, state, installed: readOrNull(files.bundle), served })) {
-      ui.ok(`Agents' computer: ${what}`);
+      ui.ok(words.ready(what));
       return;
     }
   }
   ui.wait(
-    `Setting up ${what} for your agents`,
-    computer.mac
-      ? null
-      : computer.simple
-        ? `In simple mode, as the user ${SIMPLE_USER}.`
-        : "A user and a screen for each, and the packages they need: a few minutes the first time.",
+    words.settingUp(what),
+    computer.mac ? null : computer.simple ? words.settingUpSimple(SIMPLE_USER) : words.settingUpDetail,
   );
   const since = {
     at: Math.floor(Date.now() / 1000),
@@ -1860,22 +1775,22 @@ async function setUpComputer(
     showTail(ui, run.output);
     throw new SetupError({
       check: "computer.install",
-      error: `Setting up the agents' computer failed: ${lastLine(run.output)}`,
-      fix: "Fix what the output above says, then run the setup again: DougBot itself is up.",
+      error: words.setupError(lastLine(run.output)),
+      fix: words.setupFix,
     });
   }
-  ui.wait(`Waiting for ${what} to answer DougBot`);
+  ui.wait(words.waiting(what));
   const deadline = Date.now() + COMPUTER_WAIT_S * 1000;
   for (;;) {
     const state = hostState(await log(since));
     if (state === "on") {
-      ui.ok(`Agents' computer: ${what}${computer.simple ? ` (simple mode, as ${SIMPLE_USER})` : ""}`);
+      ui.ok(computer.simple ? words.readySimple(what, SIMPLE_USER) : words.ready(what));
       return;
     }
     if (state === "off" || state === "refused" || state === "no_token") throw new SetupError(COMPUTER_PROBLEMS[state]);
     if (Date.now() > deadline) {
       const where = files.log ?? `journalctl ${unit.join(" ")}`;
-      ui.warn(`Agents' computer: set up, but it hasn't answered DougBot yet. It keeps trying. Its log: ${where}`);
+      ui.warn(words.silent(where));
       return;
     }
     await sleep(2000);
@@ -1916,18 +1831,18 @@ async function finish(
     claimed: Boolean(envValue(envNow, "OWNER_CLAIM_SHA256")),
   });
   // Inside the image the app isn't started yet: this is the address it will have.
-  ui.heading(app ? "DougBot is up" : "DougBot's address");
+  ui.heading(app ? t().ui.isUp : t().ui.address);
   ui.command(url);
   if (end.link) {
     ui.gap();
-    ui.command(end.link, "App:");
+    ui.command(end.link, t().ui.appLabel);
     ui.gap();
     ui.qr(end.link);
-    ui.note("Open the App link where the DougBot app is installed, or point your phone's camera here.");
+    ui.note(t().ui.appNote);
   }
   // The one thing to do now goes last, where the screen stops.
   const [now, ...later] = end.steps;
-  if (later.length) ui.list("Afterwards", later, "numbered");
-  if (now) ui.list("Do this now", [now], "plain");
+  if (later.length) ui.list(t().ui.afterwards, later, "numbered");
+  if (now) ui.list(t().ui.now, [now], "plain");
   return end.result;
 }

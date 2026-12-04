@@ -590,7 +590,7 @@ html[data-theme] .channel__acts > .dm-side-toggle {
 .vd-convpill__btn {
   display: grid;
   place-items: center;
-  width: 36px;
+  width: 32px;
   height: 32px;
   border: 0;
   border-radius: 16px;
@@ -2230,7 +2230,7 @@ html[data-theme] .ac-composer .ac-btn {
   }
   [data-theme] .channel__header:not(.mh):not(.thread-head) .nav-back {
     flex: none;
-    width: 32px;
+    width: 44px;
     height: 44px;
     margin-left: -4px;
   }
@@ -5132,7 +5132,7 @@ html[data-theme]
   [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot {
     flex-direction: row;
     align-items: center;
-    gap: 2px;
+    gap: 8px;
     padding-top: 6px;
     border-top: 1px solid var(--vd-hair);
   }
@@ -5784,7 +5784,8 @@ html[data-theme] .ac-menu .ac-mo__item,
   border-radius: 16px;
 }
 [data-theme] .noai-banner {
-  border-radius: 20px;
+  padding: 12px;
+  border-radius: 28px;
 }
 
 /* The agent's pane (doug-0055): his face, name, role and status centred over the pane (the owner, 24 November 2026). */
@@ -5922,9 +5923,9 @@ html[data-theme] .ac-menu .ac-mo__item,
   align-items: center;
   gap: 12px;
   min-width: min(320px, calc(100vw - 32px));
-  padding: 10px 8px 10px 10px;
+  padding: 10px;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 26px;
   background-image: none;
   font-size: 14px;
   line-height: 20px;
@@ -5967,7 +5968,7 @@ html[data-theme] .ac-menu .ac-mo__item,
 }
 [data-theme] .ac-toast > .ac-toast__close {
   margin: 0;
-  border-radius: 10px;
+  border-radius: 999px;
   color: var(--vd-ink-3);
 }
 [data-theme] .ac-toast > .ac-toast__close:hover {

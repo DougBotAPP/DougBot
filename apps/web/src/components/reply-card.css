@@ -416,7 +416,7 @@ html:not([data-pointer]) .reply-line__toggle:focus-visible {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
   min-height: 20px;
   padding: 0;
   border: 0;
