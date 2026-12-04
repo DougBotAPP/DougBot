@@ -5,8 +5,9 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeInDown, FadeOut } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Button, Icon, InfoHint, LineIcon, Text, useReducedMotion } from "@/ui";
+import { Button, Icon, InfoHint, LineIcon, Text, useReducedMotion, useTheme } from "@/ui";
 import { BUTTON_SIZES } from "@/ui/Button";
+import { specularGlassBox } from "@/ui/glass-look";
 import { openConnectAi } from "../ai/NoAiCard";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
 import type { NoAiBannerView } from "./no-ai-banner";
@@ -20,6 +21,7 @@ export function NoAiBanner({ banner }: { banner: NoAiBannerView }) {
   const { t } = useTranslation();
   const dir = useDirectory();
   const c = useColors();
+  const { scheme } = useTheme();
   const reduced = useReducedMotion();
   const { orgId, org } = useOrg();
   const status = useAiStatus(orgId);
@@ -34,7 +36,7 @@ export function NoAiBanner({ banner }: { banner: NoAiBannerView }) {
       entering={reduced ? undefined : FadeInDown.duration(220)}
       exiting={reduced ? undefined : FadeOut.duration(160)}
       accessibilityLiveRegion="polite"
-      style={[styles.banner, { backgroundColor: c.sunken }]}
+      style={[styles.banner, specularGlassBox(scheme, "card", 16)]}
     >
       {/* The sentence wraps: the icon stays on its first line, which shares the button's middle (centred on the
           whole banner they floated between lines). */}
@@ -68,20 +70,14 @@ export function NoAiBanner({ banner }: { banner: NoAiBannerView }) {
 }
 
 const styles = StyleSheet.create({
-  // The connection line's shape ("tato com canto"), in the quiet fill.
   banner: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: 8,
-    marginHorizontal: 4,
-    marginBottom: 6,
-    paddingVertical: 6,
-    paddingLeft: 10,
-    paddingRight: 6,
-    borderTopLeftRadius: 10,
-    borderTopRightRadius: 10,
-    borderBottomRightRadius: 10,
-    borderBottomLeftRadius: 3,
+    gap: 10,
+    marginHorizontal: 12,
+    marginBottom: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
   },
   text: { flex: 1, minWidth: 0 },
   // The small button's height: the first line (20) and the icon sit on its middle.

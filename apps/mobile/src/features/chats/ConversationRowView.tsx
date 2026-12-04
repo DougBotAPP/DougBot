@@ -142,6 +142,18 @@ export const ConversationRowView = memo(function ConversationRowView({
   const subtitleWorking = dmDisplay ? dmDisplay.subtitleWorking : working;
   const showAgentLine = dmDisplay ? dmDisplay.showAgentLine : working;
   const waitingOnMe = agentState?.kind === "waiting" || work?.tone === "you";
+  const lines = r.kind === "thread" || r.kind === "mission" ? threadRowLines(r, dir.nameOf) : null;
+  // The faint line of a thread or mission: what it is and where ("Missão · #canal").
+  const placeLine = lines
+    ? [t(lines.kind === "mission" ? "mobile.chats.mission" : "mobile.chats.thread"), lines.where]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
+  const own = rowBadge(r);
+  const badge = lines ? lines.badge : own.count;
+  const mention = !lines && own.mention;
+  const agentRole = agentDm ? dir.agentById.get(r.with.id)?.role?.trim() || null : null;
+  const badgeOnAvatar = badge > 0;
   const leading =
     r.kind === "dm" ? (
       agentDm ? (
@@ -153,11 +165,11 @@ export const ConversationRowView = memo(function ConversationRowView({
           {...(waitingOnMe ? { estado: "pedindo" as const } : {})}
           live={live}
           // Its presence still moves the face (dozing when away), with no dot: the row's words say what it does.
-          presence
+          presence={!badgeOnAvatar}
           dot={false}
         />
       ) : (
-        <Face who={{ type: r.with.type, id: r.with.id }} size={avatar} live={false} presence />
+        <Face who={{ type: r.with.type, id: r.with.id }} size={avatar} live={false} presence={!badgeOnAvatar} />
       )
     ) : r.kind === "mission" && r.mission ? (
       <AgentFace
@@ -188,16 +200,6 @@ export const ConversationRowView = memo(function ConversationRowView({
   // Whose orbit: the DM's agent, or the mission's.
   const orbitAgent = r.kind === "dm" ? r.with.id : r.kind === "mission" ? r.mission?.agentId : null;
   const orbitColor = agentLook(orbitAgent ? dir.agentById.get(orbitAgent) : undefined).color;
-  const lines = r.kind === "thread" || r.kind === "mission" ? threadRowLines(r, dir.nameOf) : null;
-  // The faint line of a thread or mission: what it is and where ("Missão · #canal").
-  const placeLine = lines
-    ? [t(lines.kind === "mission" ? "mobile.chats.mission" : "mobile.chats.thread"), lines.where]
-        .filter(Boolean)
-        .join(" · ")
-    : null;
-  const own = rowBadge(r);
-  const badge = lines ? lines.badge : own.count;
-  const mention = !lines && own.mention;
 
   // A thread's work, as the chip under its root says it: one state, and how long (ADR 0084 addendum).
   const now = useNow(60_000);
@@ -457,7 +459,9 @@ export const ConversationRowView = memo(function ConversationRowView({
       compact
       unread={r.unread > 0}
       leading={leading}
+      avatarBadge={badgeOnAvatar ? <UnreadPill value={badge} mention={mention} /> : null}
       title={name}
+      titleRole={agentRole}
       time={meta ?? (r.at ? when.short(r.at) : null)}
       pinned={pinned}
       dot={fresh && badge === 0}
@@ -470,7 +474,6 @@ export const ConversationRowView = memo(function ConversationRowView({
         ) : null
       }
       sub={line}
-      trailing={badge > 0 ? <UnreadPill value={badge} mention={mention} /> : null}
     />
   );
   if (!peeks || !peekHref) return row(open);

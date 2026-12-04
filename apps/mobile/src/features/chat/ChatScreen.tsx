@@ -297,6 +297,7 @@ import {
   ThreadOptions,
 } from "./sheets";
 import { movedOnKey, StoppedRunsContext, StopsMovedOnContext, stoppedRunsKey, stoppedRunsOf } from "./stopped-runs";
+import { unreadTopicsLine } from "./title-room";
 import { rememberTurn, turnItems, turnRuns, turnSignature, withOpacity } from "./turn";
 import { uploadFailureDetail } from "./upload-failure";
 import { useLiveVoiceButton, useVoiceMessagesOffHint } from "./useLiveVoiceButton";
@@ -1978,6 +1979,14 @@ function Chat({
   // started with "+", nothing while there is only one or in a human-only conversation. What an agent does now goes first.
   const sessionNow = controls.sessions ? headerSession(session.view?.sessions ?? []) : null;
   const sessionWords = sessionNow ? (sessionNow.title ?? (sessionNow.fresh ? t("lab.sessionNew") : null)) : null;
+  const unreadTopicsCount = useMemo(
+    () =>
+      (channelThreads.data?.threads ?? []).filter(
+        (th) => !th.context && th.state !== "archived" && (th.unread ?? 0) > 0,
+      ).length,
+    [channelThreads.data],
+  );
+  const unreadTopics = !isThread ? unreadTopicsLine(i18n.language, unreadTopicsCount) : null;
   // The ⋯ of a DM with a person says how they appear, their line in a card under it.
   const personDm = dm && !dmAgentId && !isThread ? dm.with.id : null;
   const optionsLine = usePresenceWord(personDm ? { type: "person", id: personDm } : null) ?? subtitle;
@@ -2249,7 +2258,16 @@ function Chat({
           )
         }
         title={dm.with.name}
-        subtitle={dmAgentId ? (dmDoing ? agentLine : (sessionWords ?? agentLine)) : (dmLine ?? dmDoing ?? subtitle)}
+        subtitle={
+          dmAgentId
+            ? dmDoing
+              ? agentLine
+              : (sessionWords ?? unreadTopics ?? agentLine)
+            : dmDoing
+              ? dmDoing
+              : (sessionWords ?? unreadTopics ?? dmLine ?? subtitle)
+        }
+        subtitleDot={Boolean(!dmDoing && !sessionWords && unreadTopics)}
         working={Boolean(dmDoing)}
         chevron={Boolean(dmAgentId)}
         buttons={barButtons}
@@ -2266,7 +2284,8 @@ function Chat({
         // The redesign's group header (`.ctop`): two of its faces, the name and who is in it, nothing else.
         lead={<GroupPhoto icon={channel.icon} size={34} faces={groupFaces} />}
         title={groupTitle(channel)}
-        subtitle={sessionWords ?? groupLine}
+        subtitle={sessionWords ?? unreadTopics ?? groupLine}
+        subtitleDot={Boolean(!sessionWords && unreadTopics)}
         onPress={openMembers}
         buttons={barButtons}
         {...hold}

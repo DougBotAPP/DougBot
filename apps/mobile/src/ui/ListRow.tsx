@@ -34,8 +34,12 @@ const TIME_VARIANT = IOS ? "footnote" : "small";
 export interface ListRowProps extends Omit<PressableProps, "style" | "children"> {
   /** The 52pt avatar box's content. */
   leading: ReactNode;
+  /** Optional pill anchored to the bottom-right corner of the avatar box (with background cutout ring). */
+  avatarBadge?: ReactNode;
   /** Line 1 (a string is drawn as the semibold name; bold when unread). */
   title: ReactNode;
+  /** Optional short muted role displayed inline beside `title` on line 1. */
+  titleRole?: string | null;
   /** Lines of the title (default 1). */
   titleLines?: number;
   /** On the right of line 1 (the time, faint; darker when unread). */
@@ -103,7 +107,9 @@ export const CONVO_MAX_SCALE = 2;
  */
 export function ListRow({
   leading,
+  avatarBadge,
   title,
+  titleRole,
   titleLines = 1,
   time,
   over,
@@ -149,10 +155,37 @@ export function ListRow({
     >
       {/* A conversation's rows stand apart by their air alone: no hairline between them. */}
       {divider && !compact ? <View style={[styles.divider, { backgroundColor: c.line2 }]} /> : null}
-      <View style={[styles.avatar, compact ? styles.compactAvatar : null]}>{leading}</View>
+      <View style={[styles.avatar, compact ? styles.compactAvatar : null]}>
+        {leading}
+        {avatarBadge ? (
+          <View pointerEvents="none" style={[styles.avatarBadge, { borderColor: c.bg }]}>
+            {avatarBadge}
+          </View>
+        ) : null}
+      </View>
       <View style={[styles.tx, compact ? styles.compactTx : null]}>
         <View style={styles.l1}>
-          {typeof title === "string" ? (
+          {typeof title === "string" && titleRole ? (
+            <View style={styles.titleWithRole}>
+              <Text
+                variant="title"
+                numberOfLines={compact ? 1 : titleLines}
+                {...(compact ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
+                style={[styles.titleMaxRole, convoName, unread && styles.unreadName]}
+              >
+                {title}
+              </Text>
+              <Text
+                variant="caption"
+                tone="faint"
+                numberOfLines={1}
+                {...(compact ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
+                style={styles.roleText}
+              >
+                {titleRole}
+              </Text>
+            </View>
+          ) : typeof title === "string" ? (
             <Text
               variant="title"
               // A conversation's name wraps to a second line rather than ending in "…" (rule 17).
@@ -228,9 +261,13 @@ const styles = StyleSheet.create({
   compactTx: { gap: 2 },
   dot: { width: 10, height: 10, borderRadius: 5, marginLeft: DOT_GAP - GAP },
   avatar: { width: LIST_AVATAR, height: LIST_AVATAR, alignItems: "center", justifyContent: "center" },
+  avatarBadge: { position: "absolute", right: -4, bottom: -3, borderWidth: 2, borderRadius: 12, overflow: "hidden" },
   tx: { flex: 1, minWidth: 0, gap: 2 },
   // The time and the badge stay on their line's first row when the name or the preview wraps.
   l1: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  titleWithRole: { flexDirection: "row", alignItems: "baseline", gap: 6, flexShrink: 1, minWidth: 0 },
+  titleMaxRole: { flexShrink: 1 },
+  roleText: { flexShrink: 2, minWidth: 0 },
   l2: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   trailing: { justifyContent: "center" },
   grow: { flex: 1, minWidth: 0 },

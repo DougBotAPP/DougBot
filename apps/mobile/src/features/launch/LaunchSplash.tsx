@@ -1,6 +1,6 @@
 import { useClientLook } from "@dougbot/client";
 import { productName } from "@dougbot/client/lib/client-custom";
-import { type Landing, OPENING, openingFrame } from "@dougbot/ui/motion/doug-walk";
+import { LinearGradient } from "expo-linear-gradient";
 import { useNetworkState } from "expo-network";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,51 +17,54 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { DB_FONTES } from "@/brand/tokens";
-import { TOP_GAP, TOP_ROW } from "@/features/shell/TabScreen";
+import { TOP_GAP, TOP_ROW, tabHeaderHeight } from "@/features/shell/TabScreen";
 import { Text } from "@/ui";
-import { DougWalkStage, type StageBox } from "@/ui/motion/DougWalkStage";
+import { DougFace } from "@/ui/motion/DougFace";
 import { PAGE_X } from "@/ui/rhythm";
-import { stageCovers } from "@/ui/stage/DougStage";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
-import { LAUNCH, LOGO, waitLine } from "./logic";
+import { CURTAIN, curtainFrame } from "./curtain";
+import { type LaunchPhase, launchWords } from "./launch-words";
+import { LAUNCH, waitLine } from "./logic";
 
-/** The header's small logo the tile lands on (`TabTop`: 28 at the page's side, centered in its `TOP_ROW`). */
+/** The header's small logo the curtain glides toward (`TabTop`: 28 at the page's side, centered in `TOP_ROW`). */
 const HEADER_LOGO = 28;
-/** The opening always plays this far: he is the logo and the name is in (`OPENING`). */
-const SHOWN_MS = OPENING.wordsFrom + OPENING.wordsMs + 50;
+const SPLASH_HEAD = 88;
+
+const CURTAIN_FILL = {
+  darkLime: ["#D9FF7A", "#B8FA32", "#8CE606"] as const,
+  lightLime: ["#E6FFAA", "#C8FA56", "#A4E816"] as const,
+  darkWait: ["#141615", "#0B0D0B", "#070807"] as const,
+  lightWait: ["#F4F6F2", "#EEF0EC", "#E5E8E2"] as const,
+};
 
 export interface LaunchSplashProps {
-  /** The session and the organization are known: it may leave, once the walk has made the logo. */
+  /** The session and the organization are known: it may leave once minimum curtain timing finishes. */
   ready: boolean;
   /** The brand fonts are in (the name waits for them). */
   fontsReady: boolean;
-  /** Its first frame is up: the native launch image can go (they look the same). */
+  /** Its first frame is up: the native launch image can go. */
   onShown: () => void;
   /** It is gone. */
   onDone: () => void;
-  /**
-   * What it waits on when the person can act on it (a server that doesn't answer: the reason and its buttons).
-   * The logo goes up and this comes in at the bottom; the splash still leaves once ready.
-   */
+  /** Shown at the bottom when waiting on the person (e.g. unreachable server actions). */
   waiting?: ReactNode;
-  /** The Doug's eyes closed (nothing is happening; open while it checks again). */
+  /** Doug's eyes closed while retrying/idle on server-down state. */
   eyesClosed?: boolean;
-  /** Kept for the callers: DougBot's stage has no sky. */
+  /** Kept for callers. */
   dusk?: boolean;
-  /** The app opens on a screen with the header's logo (signed in): the tile flies into it. Else it lifts and fades. */
+  /** Signed in on a tab screen: Doug glides toward the header mark when there is no Update Hero. */
   toHeader?: boolean;
+  /** Current loading stage label while connecting. */
+  phase?: LaunchPhase;
+  /** Whether Conversas opens with an Update Hero card at top (curtain morphs onto its height). */
+  hasUpdateHero?: boolean;
 }
 
 /**
- * Opening the app (docs/adr/doug-0060-animations.md, addendum 2026-11-29). It starts exactly on the native launch image:
- * the green glass tile, empty and small. The tile pops, the Doug walks in from the left, jumps into it, lands and comes
- * closer until his head fills it (the official logo), with the name under it: the web's frames (`openingFrame`) drawn by
- * `DougWalkStage`. It always plays that far (`SHOWN_MS`, about 2.8 s); ready by then, the tile flies into the header's
- * logo (signed in) or hands over to the stage's logo in the same place (signed out). Not ready, he waits in his tile.
- * Slow: one line says it's connecting; no network: one line says so. Waiting on the person (`waiting`: a server that
- * doesn't answer) the logo goes up and closes its eyes, the panel comes in at the bottom. Reduced motion: still; the
- * Doug fades into the tile, a short fade out, as soon as it is ready.
+ * Vidro Lima Curtain Morph entrance: starts full-screen with alive blinking Doug and progressive status
+ * ("Carregando seus servidores" -> "Conectando ao servidor"), then retracts upward with rounded bottom corners
+ * into the Update Hero or glides cleanly into the top header. Reduced motion uses a quiet cross-fade.
  */
 export function LaunchSplash({
   ready,
@@ -71,98 +74,91 @@ export function LaunchSplash({
   waiting,
   eyesClosed,
   toHeader = false,
+  phase = "servers",
+  hasUpdateHero = false,
 }: LaunchSplashProps) {
-  const { t } = useTranslation();
-  const { colors: c } = useTheme();
+  const { t, i18n } = useTranslation();
+  const { colors: c, scheme } = useTheme();
   const reduced = useReducedMotion();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // This build's name, or the client's this server belongs to (ADR doug-0032).
   const product = productName(useClientLook(), "DougBot");
   const network = useNetworkState();
   const offline = network.isConnected === false || network.isInternetReachable === false;
+  const words = launchWords(i18n.language);
 
   const [late, setLate] = useState(false);
   useEffect(() => {
-    const why = setTimeout(() => setLate(true), LAUNCH.lineAfter * 1000);
-    return () => clearTimeout(why);
+    const timer = setTimeout(() => setLate(true), LAUNCH.lineAfter * 1000);
+    return () => clearTimeout(timer);
   }, []);
-  // Once it starts leaving it goes, whatever happens next.
-  const [leaving, setLeaving] = useState(false);
-  // Signed out, the screen under it has the Doug's logo in the middle of the screen, on the stage: the tile stays where
-  // it is and hands over to it (they are the same logo in the same place), which then rises into its screen
-  // (docs/adr/doug-0060-animations.md, addendum 2026-11-28).
-  const [handing, setHanding] = useState(false);
-  useEffect(() => {
-    if (!ready) return;
-    setLeaving(true);
-    if (!toHeader && stageCovers()) setHanding(true);
-  }, [ready, toHeader]);
-  const asking = Boolean(waiting) && !leaving;
-  const line = leaving || asking ? null : waitLine(late, offline);
 
-  const from: StageBox = { x: width / 2 - LOGO / 2, y: height / 2 - LOGO / 2, size: LOGO };
-  const to: StageBox | null = toHeader
-    ? { x: PAGE_X, y: insets.top + TOP_GAP + (TOP_ROW - HEADER_LOGO) / 2, size: HEADER_LOGO }
-    : handing
-      ? from
-      : null;
-  // Where the way out lands, in the tile's units (`Landing`): the header's logo, or nowhere (it lifts and fades).
-  const land: Landing | null = to
-    ? {
-        x: (to.x + to.size / 2 - (from.x + from.size / 2)) / from.size,
-        y: (to.y + to.size / 2 - (from.y + from.size / 2)) / from.size,
-        scale: to.size / from.size,
-      }
-    : null;
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (ready) setLeaving(true);
+  }, [ready]);
+
+  const asking = Boolean(waiting) && !leaving;
+  const lateLine = leaving || asking ? null : waitLine(late, offline);
+  const statusText = lateLine
+    ? t(`mobile.splash.${lateLine}`)
+    : !leaving && !asking
+      ? phase === "connecting"
+        ? words.connecting
+        : words.servers
+      : "";
+
+  const headerLogoY = insets.top + TOP_GAP + (TOP_ROW - HEADER_LOGO) / 2;
+  const heroTargetH = Math.min(height, tabHeaderHeight(insets.top) + 216);
+  const logoCenterX = width / 2;
+  const logoCenterY = height / 2 - 22;
+  const targetCenterX = PAGE_X + HEADER_LOGO / 2;
+  const targetCenterY = headerLogoY + HEADER_LOGO / 2;
+  const glideToHeader = toHeader && !hasUpdateHero;
+  const logoDx = glideToHeader ? targetCenterX - logoCenterX : 0;
+  const logoDy = glideToHeader ? targetCenterY - logoCenterY : 0;
+  const logoScaleEnd = glideToHeader ? HEADER_LOGO / SPLASH_HEAD : 1;
   const raise = height * (0.5 - LAUNCH.waitingAgent);
 
-  // The clock: the walk, the waiting loop and the way out (the splash is up only while the app opens).
   const clock = useSharedValue(0);
   const leave = useSharedValue(false);
   const exitAt = useSharedValue(-1);
   const sent = useSharedValue(false);
-  const sleepy = useSharedValue(false);
   const up = useSharedValue(0);
-  const lineIn = useSharedValue(0);
+  const lineIn = useSharedValue(1);
+
   useEffect(() => {
     leave.value = leaving;
   }, [leaving, leave]);
+
   useEffect(() => {
-    sleepy.value = Boolean(offline || eyesClosed) && !leaving;
-  }, [offline, eyesClosed, leaving, sleepy]);
-  useEffect(() => {
-    lineIn.value = withTiming(line ? 1 : 0, { duration: 300 });
-  }, [line, lineIn]);
+    lineIn.value = withTiming(statusText ? 1 : 0, { duration: reduced ? 0 : 220 });
+  }, [statusText, lineIn, reduced]);
+
   useEffect(() => {
     if (leaving) return;
-    up.value = withTiming(asking ? 1 : 0, { duration: reduced ? 0 : 450, easing: Easing.inOut(Easing.cubic) });
+    up.value = withTiming(asking ? 1 : 0, {
+      duration: reduced ? 0 : 420,
+      easing: Easing.inOut(Easing.cubic),
+    });
   }, [asking, leaving, reduced, up]);
 
-  const done = useRef(onDone);
-  done.current = onDone;
-  const finish = useCallback(() => done.current(), []);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+  const finish = useCallback(() => doneRef.current(), []);
+
   useFrameCallback((f) => {
-    clock.value += f.timeSincePreviousFrame ?? 16;
-    // The walk is the opening: it leaves once ready, but never before he has jumped in and become the logo with its
-    // name (an app ready at once still shows it; reduced motion goes as soon as it is ready).
-    if (leave.value && exitAt.value < 0 && (reduced || clock.value >= SHOWN_MS)) exitAt.value = clock.value;
+    const dt = f.timeSincePreviousFrame;
+    clock.value += typeof dt === "number" && Number.isFinite(dt) && dt > 0 ? dt : 16;
+    if (leave.value && exitAt.value < 0 && (reduced || clock.value >= CURTAIN.minMs)) {
+      exitAt.value = clock.value;
+    }
   });
 
-  const lx = land?.x ?? 0;
-  const ly = land?.y ?? 0;
-  const ls = land?.scale ?? 1;
-  const hasLand = land !== null;
   const frame = useDerivedValue(() =>
-    openingFrame(
-      clock.value,
-      exitAt.value < 0 ? null : exitAt.value,
-      reduced,
-      false,
-      hasLand ? { x: lx, y: ly, scale: ls } : null,
-    ),
+    curtainFrame(clock.value, exitAt.value, height, heroTargetH, logoDx, logoDy, logoScaleEnd, hasUpdateHero, reduced),
   );
-  const lifted = useDerivedValue(() => raise * up.value);
+
   useAnimatedReaction(
     () => frame.value.done,
     (over) => {
@@ -171,16 +167,35 @@ export function LaunchSplash({
       scheduleOnRN(finish);
     },
   );
-  const stage = useAnimatedStyle(() => ({ opacity: frame.value.stage }));
-  const words = useAnimatedStyle(() => ({ transform: [{ translateY: -raise * up.value }] }));
-  // The name as he becomes the logo; a line said while it waits goes with the stage (it never waits for the name).
-  const nameStyle = useAnimatedStyle(() => ({ opacity: frame.value.words }));
-  const lineStyle = useAnimatedStyle(() => ({ opacity: lineIn.value * frame.value.stage }));
-  // Handing over to the stage's logo in the same place: he dissolves into it with the stage, never two logos at once.
-  const dougStyle = useAnimatedStyle(() => ({ opacity: handing ? frame.value.stage : 1 }));
-  const panelStyle = useAnimatedStyle(() => ({ opacity: up.value * frame.value.stage }));
 
-  // The native image goes once this first frame is laid out (they look the same).
+  const curtainStyle = useAnimatedStyle(() => ({
+    height: frame.value.curtainHeight,
+    borderBottomLeftRadius: frame.value.bottomRadius,
+    borderBottomRightRadius: frame.value.bottomRadius,
+    opacity: frame.value.curtainOpacity,
+  }));
+
+  const brandStackStyle = useAnimatedStyle(() => ({
+    opacity: frame.value.contentOpacity,
+    transform: [{ translateY: -raise * up.value }],
+  }));
+
+  const logoGlideStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: frame.value.logoTranslateX },
+      { translateY: frame.value.logoTranslateY },
+      { scale: frame.value.logoScale },
+    ],
+  }));
+
+  const statusStyle = useAnimatedStyle(() => ({
+    opacity: lineIn.value * frame.value.contentOpacity,
+  }));
+
+  const panelStyle = useAnimatedStyle(() => ({
+    opacity: up.value * frame.value.curtainOpacity,
+  }));
+
   const shownOnce = useRef(false);
   const onLayout = () => {
     if (shownOnce.current) return;
@@ -188,43 +203,63 @@ export function LaunchSplash({
     requestAnimationFrame(onShown);
   };
 
-  const lineText = line ? t(`mobile.splash.${line}`) : "";
+  const gradientColors = asking
+    ? scheme === "dark"
+      ? CURTAIN_FILL.darkWait
+      : CURTAIN_FILL.lightWait
+    : scheme === "dark"
+      ? CURTAIN_FILL.darkLime
+      : CURTAIN_FILL.lightLime;
+
+  const sleepyFace = Boolean(offline || eyesClosed) && !leaving;
+  const wordColor = asking ? c.ink : "#0A0A0A";
+  const statusColor = asking ? c.muted : "#214200";
+
   return (
     <View
       style={StyleSheet.absoluteFill}
       pointerEvents={leaving ? "none" : "auto"}
       onLayout={onLayout}
-      // One element for screen readers, except while it waits on the person: then its buttons are reachable.
       accessible={!asking}
-      accessibilityLabel={lineText ? `${product}. ${lineText}` : product}
+      accessibilityLabel={statusText ? `${product}. ${statusText}` : product}
       accessibilityLiveRegion="polite"
     >
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }, stage]} />
-      <Animated.View style={[styles.words, { top: from.y + LOGO + 18 }, words]} pointerEvents="none">
-        {fontsReady ? (
-          <Animated.View style={nameStyle}>
-            {/* The signature's name, live text: Doug in Manrope 800, Bot in 500, one color (IDENTIDADE.md §3). */}
-            <RNText allowFontScaling={false} style={[styles.word, { color: c.ink }]}>
+      <Animated.View style={[styles.curtain, curtainStyle]} pointerEvents="none">
+        <LinearGradient
+          colors={gradientColors}
+          locations={[0, 0.52, 1]}
+          start={{ x: 0.15, y: 0 }}
+          end={{ x: 0.85, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <View
+          style={[
+            styles.specularRim,
+            { backgroundColor: asking ? "rgba(255, 255, 255, 0.1)" : "rgba(255, 255, 255, 0.55)" },
+          ]}
+        />
+        <Animated.View style={[styles.centerWrap, brandStackStyle]}>
+          <Animated.View style={[styles.headWrap, logoGlideStyle]}>
+            <SectionErrorBoundary component="DougFace" silent>
+              <DougFace art="head" size={SPLASH_HEAD} alive={!reduced} face={sleepyFace ? "sleeping" : "idle"} />
+            </SectionErrorBoundary>
+          </Animated.View>
+          {fontsReady ? (
+            <RNText allowFontScaling={false} style={[styles.word, { color: wordColor }]}>
               <RNText allowFontScaling={false} style={styles.doug}>
                 Doug
               </RNText>
               Bot
             </RNText>
+          ) : null}
+          <Animated.View style={[styles.lineWrap, statusStyle]}>
+            <Text variant="callout" style={[styles.statusLine, { color: statusColor }]}>
+              {statusText}
+            </Text>
           </Animated.View>
-        ) : null}
-        <Animated.View style={[styles.line, lineStyle]}>
-          <Text variant="callout" tone="muted" style={styles.center}>
-            {lineText}
-          </Text>
         </Animated.View>
       </Animated.View>
-      {/* The Doug walking into his tile and becoming the logo (`DougWalkStage`, the web's frames). */}
-      {/* An animation that breaks leaves the splash without him, never without its words or its way in. */}
-      <Animated.View style={[StyleSheet.absoluteFill, dougStyle]} pointerEvents="none">
-        <SectionErrorBoundary component="DougWalkStage" silent>
-          <DougWalkStage frame={frame} tile={from} raise={lifted} sleepy={sleepy} />
-        </SectionErrorBoundary>
-      </Animated.View>
+
       {waiting ? (
         <Animated.View
           style={[styles.panel, { paddingBottom: insets.bottom + 24 }, panelStyle]}
@@ -238,10 +273,56 @@ export function LaunchSplash({
 }
 
 const styles = StyleSheet.create({
-  words: { position: "absolute", left: 0, right: 0, alignItems: "center" },
-  word: { fontFamily: DB_FONTES.titulo500, fontWeight: "500", fontSize: 30, lineHeight: 38, letterSpacing: -1.05 },
-  doug: { fontFamily: DB_FONTES.titulo800, fontWeight: "800" },
-  line: { marginTop: 8, width: 320, alignItems: "center" },
-  center: { textAlign: "center" },
-  panel: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 24 },
+  curtain: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    overflow: "hidden",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  specularRim: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 1.5,
+  },
+  centerWrap: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+  },
+  headWrap: {
+    marginBottom: 14,
+  },
+  word: {
+    fontFamily: DB_FONTES.titulo500,
+    fontWeight: "500",
+    fontSize: 32,
+    lineHeight: 38,
+    letterSpacing: -1.1,
+  },
+  doug: {
+    fontFamily: DB_FONTES.titulo800,
+    fontWeight: "800",
+  },
+  lineWrap: {
+    marginTop: 10,
+    minHeight: 22,
+    alignItems: "center",
+  },
+  statusLine: {
+    textAlign: "center",
+    fontFamily: DB_FONTES.texto500,
+    fontWeight: "500",
+  },
+  panel: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 24,
+  },
 });
