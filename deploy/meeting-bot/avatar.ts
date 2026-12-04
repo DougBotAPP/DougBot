@@ -1,0 +1,122 @@
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+/**
+ * Generates a static 1 FPS Y4M (640x360) virtual camera asset displaying the official
+ * DougBot mark on a dark stage (`#0a0a0a` ground, `#9cfa05` squircle, `#0a0a0a` Doug silhouette
+ * with white eyes) for `--use-file-for-fake-video-capture` (docs/adr/doug-0126-meeting-bot.md).
+ *
+ * Uses pure PPM rasterization + `ffmpeg` so it works on minimal Debian containers without
+ * external font or SVG rasterizer dependencies (~10-20 MB/h at 1 FPS static keyframe).
+ */
+
+const WIDTH = 640;
+const HEIGHT = 360;
+
+function inRoundedRect(x: number, y: number, cx: number, cy: number, halfW: number, halfH: number, r: number) {
+  const dx = Math.max(Math.abs(x - cx) - (halfW - r), 0);
+  const dy = Math.max(Math.abs(y - cy) - (halfH - r), 0);
+  return dx * dx + dy * dy <= r * r;
+}
+
+/** Draws a crisp 640x360 PPM buffer with the DougBot badge centered on the dark canvas. */
+export function renderDougBotCameraPpm(): Uint8Array {
+  const header = Buffer.from(`P6\n${WIDTH} ${HEIGHT}\n255\n`, "ascii");
+  const pixels = new Uint8Array(WIDTH * HEIGHT * 3);
+
+  const cx = WIDTH / 2;
+  const cy = HEIGHT / 2;
+
+  for (let y = 0; y < HEIGHT; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      // Subtle radial glow behind the Doug badge (`#0a0a0a` stage)
+      const dist = Math.hypot((x - cx) / 220, (y - cy) / 140);
+      const glow = Math.max(0, 1 - dist) * 0.12;
+      let r = Math.round(10 + 156 * glow);
+      let g = Math.round(10 + 250 * glow);
+      let b = Math.round(10 + 5 * glow);
+
+      // Outer DougBot green squircle (`#9cfa05`, 144x144 centered)
+      if (inRoundedRect(x, y, cx, cy, 72, 72, 34)) {
+        r = 156;
+        g = 250;
+        b = 5;
+
+        // Inner dark Doug head silhouette (`#0a0a0a`)
+        if (inRoundedRect(x, y, cx, cy + 6, 48, 44, 24)) {
+          r = 10;
+          g = 10;
+          b = 10;
+        }
+        // Iconic crest notch on top of the Doug silhouette
+        if (inRoundedRect(x, y, cx + 10, cy - 30, 24, 16, 10)) {
+          r = 10;
+          g = 10;
+          b = 10;
+        }
+        // Two white pill eyes (`#ffffff`)
+        if (inRoundedRect(x, y, cx - 18, cy + 12, 8, 15, 7) || inRoundedRect(x, y, cx + 18, cy + 12, 8, 15, 7)) {
+          r = 255;
+          g = 255;
+          b = 255;
+        }
+      }
+
+      // Subtle recording status dot (`#9cfa05`) at bottom center
+      if (Math.hypot(x - (cx - 48), y - (cy + 104)) <= 5) {
+        r = 156;
+        g = 250;
+        b = 5;
+      }
+      // Subtle horizontal pill bar indicating "DougBot Notes"
+      if (inRoundedRect(x, y, cx + 12, cy + 104, 46, 3, 2)) {
+        r = 210;
+        g = 218;
+        b = 210;
+      }
+
+      const idx = (y * WIDTH + x) * 3;
+      pixels[idx] = r;
+      pixels[idx + 1] = g;
+      pixels[idx + 2] = b;
+    }
+  }
+
+  const out = new Uint8Array(header.length + pixels.length);
+  out.set(header, 0);
+  out.set(pixels, header.length);
+  return out;
+}
+
+/** Ensures a 1 FPS static `.y4m` virtual camera file exists at `targetPath`. Returns null if `ffmpeg` is absent. */
+export async function ensureDougBotLogoY4m(targetPath: string): Promise<string | null> {
+  if (existsSync(targetPath)) return targetPath;
+  mkdirSync(dirname(targetPath), { recursive: true });
+  const ppmPath = join(dirname(targetPath), "dougbot-logo.ppm");
+  writeFileSync(ppmPath, renderDougBotCameraPpm());
+
+  try {
+    const proc = Bun.spawn(
+      [
+        "ffmpeg",
+        "-y",
+        "-loglevel",
+        "error",
+        "-i",
+        ppmPath,
+        "-vf",
+        "format=yuv420p",
+        "-r",
+        "1",
+        "-f",
+        "yuv4mpegpipe",
+        targetPath,
+      ],
+      { stdout: "ignore", stderr: "pipe" },
+    );
+    const code = await proc.exited;
+    return code === 0 && existsSync(targetPath) ? targetPath : null;
+  } catch {
+    return null;
+  }
+}

@@ -8,6 +8,7 @@ import { humanCheckHeaders } from "../lib/human-check";
 import type { OnboardingStepId } from "../lib/onboarding";
 import { type LodiPrefs, lodiPrefsOf } from "../lib/right-hand-prefs";
 import { CLOUD_SERVER, withoutTrailingSlashes } from "../lib/server";
+import { type UnreadThreads, unreadThreadsOf } from "../lib/unread";
 import { createLiveApi } from "../live/api";
 import { createLocalAppsApi } from "../local-apps/api";
 import { createMarketplaceApi } from "../marketplace/api";
@@ -298,6 +299,7 @@ import type {
   RuleInfo,
   Run,
   RunConsultation,
+  RunSkillDraft,
   RunStep,
   SandboxSettings,
   ScheduleParse,
@@ -481,7 +483,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           muted ? { method: "PUT", json: {} } : { method: "DELETE" },
         ),
       markThreadRead: (orgId, threadId) => request<void>(`${org(orgId)}/threads/${enc(threadId)}/read`, { json: {} }),
-      unreadThreads: async (orgId) => (await request<{ count: number }>(`${org(orgId)}/unread-threads`)).count,
+      unreadThreads: async (orgId) => unreadThreadsOf(await request<UnreadThreads>(`${org(orgId)}/unread-threads`)),
       unreadTasks: async (orgId) => (await request<{ tasks: UnreadTask[] }>(`${org(orgId)}/unread-tasks`)).tasks,
       unreadFiles: async (orgId) => (await request<{ files: UnreadFile[] }>(`${org(orgId)}/unread-files`)).files,
     },
@@ -695,6 +697,21 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       myNumber: () => request<{ number: string | null }>("/api/app/account/phone"),
       saveMyNumber: (number) =>
         request<{ number: string | null }>("/api/app/account/phone", { method: "PUT", json: { number } }),
+    },
+    meetings: {
+      status: (orgId) => request(`${org(orgId)}/meetings/status`),
+      updateSettings: (orgId, patch) => request(`${org(orgId)}/meetings/settings`, { method: "PUT", json: patch }),
+      list: (orgId, options) => {
+        const qs = new URLSearchParams();
+        if (options?.channelId) qs.set("channelId", options.channelId);
+        if (options?.limit) qs.set("limit", String(options.limit));
+        const suffix = qs.toString() ? `?${qs}` : "";
+        return request(`${org(orgId)}/meetings${suffix}`);
+      },
+      join: (orgId, input) => request(`${org(orgId)}/meetings/join`, { json: input }),
+      get: (orgId, sessionId, limit) =>
+        request(`${org(orgId)}/meetings/${enc(sessionId)}${limit ? `?limit=${limit}` : ""}`),
+      leave: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/leave`, { json: {} }),
     },
     videoReviews: {
       list: (orgId) => request<{ reviews: VideoReviewSummary[] }>(`${org(orgId)}/video-reviews`),
@@ -2110,6 +2127,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       settings: (orgId) => request<SkillSettings>(`${org(orgId)}/skill-settings`),
       saveSettings: (orgId, input) =>
         request<SkillSettings>(`${org(orgId)}/skill-settings`, { method: "PUT", json: input }),
+      draftFromRun: (orgId, runId) => request<RunSkillDraft>(`${org(orgId)}/runs/${enc(runId)}/skill-draft`),
+      saveFromRun: (orgId, runId, input) =>
+        request<SkillDetail>(`${org(orgId)}/runs/${enc(runId)}/skill`, { json: input ?? {} }),
     },
     access: {
       get: (orgId, agentId, options) =>

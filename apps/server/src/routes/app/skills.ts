@@ -5,6 +5,7 @@ import {
   approveSkillUpdate,
   deleteSkill,
   dismissSkillUpdate,
+  draftRunSkill,
   getSkill,
   getSkillFile,
   getSkillSettings,
@@ -19,6 +20,7 @@ import {
   revertSkillChange,
   SKILL_LIMITS,
   type SkillDeps,
+  saveRunSkill,
   saveSkill,
   setAgentSkills,
   setSkillAgentsImprove,
@@ -770,6 +772,110 @@ export function skillRoutes(deps: AppDeps) {
       const { orgId, agentId } = c.req.valid("param");
       const list = await setAgentSkills(db, c.get("user").id, orgId, agentId, c.req.valid("json").skills);
       return c.json({ skills: list }, 200);
+    },
+  );
+
+  const RunParams = OrgParams.extend({ runId: z.uuid() });
+  const RunSkillStep = z.object({
+    id: z.string(),
+    kind: z.enum(["app", "shell", "file", "browser", "computer", "delegate", "ai"]),
+    summary: z.string(),
+    tool: z.string().optional(),
+    app: z.string().optional(),
+    appLabel: z.string().optional(),
+    read: z.boolean(),
+    deterministic: z.boolean(),
+    consult: z.boolean().optional(),
+    tries: z.number().optional(),
+    input: z.record(z.string(), z.unknown()).optional(),
+    command: z.string().optional(),
+    prompt: z.string().optional(),
+    dependsOn: z.array(z.string()),
+  });
+  const RunSkillInputVar = z.object({
+    name: z.string(),
+    label: z.string(),
+    example: z.string(),
+    kind: z.enum(["text", "url", "email", "path", "date"]),
+  });
+  const RunSkillDraft = z
+    .object({
+      runId: z.uuid(),
+      agentId: z.uuid(),
+      suggestedName: z.string(),
+      suggestedDescription: z.string(),
+      worthy: z.boolean(),
+      steps: z.array(RunSkillStep),
+      inputs: z.array(RunSkillInputVar),
+      existingSkill: z
+        .object({
+          id: z.uuid(),
+          name: z.string(),
+          version: z.number(),
+          ownerUserId: z.string().nullable(),
+        })
+        .nullable(),
+    })
+    .openapi("RunSkillDraft");
+  const SaveRunSkillBody = z.object({
+    name: z.string().max(100).optional(),
+    description: z.string().max(1024).optional(),
+    skip: z.array(z.string().max(40)).max(40).optional(),
+    inputs: z
+      .record(
+        z.string().max(40),
+        z.object({
+          name: z.string().max(40).optional(),
+          label: z.string().max(80).optional(),
+          example: z.string().max(200).optional(),
+          remove: z.boolean().optional(),
+        }),
+      )
+      .optional(),
+    extraInputs: z
+      .array(
+        z.object({
+          name: z.string().max(40),
+          label: z.string().max(80).optional(),
+          example: z.string().max(200).optional(),
+        }),
+      )
+      .max(20)
+      .optional(),
+    personal: Personal,
+    defaultForNewAgents: z.boolean().optional(),
+  });
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/runs/{runId}/skill-draft",
+      tags,
+      security,
+      summary: "Preview a reusable skill drafted from a completed run's real tool steps",
+      request: { params: RunParams },
+      responses: { 200: json(RunSkillDraft), ...errors },
+    }),
+    async (c) => {
+      const { orgId, runId } = c.req.valid("param");
+      return c.json(await draftRunSkill(db, c.get("user").id, orgId, runId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/runs/{runId}/skill",
+      tags,
+      security,
+      summary: "Save a completed run as a reusable skill",
+      request: { params: RunParams, body: body(SaveRunSkillBody) },
+      responses: { 201: json(SkillDetail, "Created"), ...errors },
+    }),
+    async (c) => {
+      const { orgId, runId } = c.req.valid("param");
+      const saved = await saveRunSkill(skills(), c.get("user").id, orgId, runId, c.req.valid("json"));
+      return c.json(saved, 201);
     },
   );
 
