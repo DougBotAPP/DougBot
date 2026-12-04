@@ -217,7 +217,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
         label: marketplace.title,
         sub: t("palette.page"),
         keywords: "marketplace bots skills",
-        mark: <Icon name="sparkle" size={16} />,
+        mark: <Icon name="store" size={16} />,
         onSelect: () => void navigate({ to: "/org/$orgId/marketplace", params: { orgId } }),
       });
     if (me.organizations.length > 1) {

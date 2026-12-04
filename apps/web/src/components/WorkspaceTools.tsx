@@ -77,7 +77,7 @@ export function WorkspaceToolsCard() {
           id === "review"
             ? "video"
             : id === "marketplace"
-              ? "sparkle"
+              ? "store"
               : id === "localApps"
                 ? "layers"
                 : SIDEBAR_TOOLS[id].icon

@@ -119,19 +119,23 @@ html[data-shape="lab"] [data-theme="dark"] {
   --lab-lime-ink: #0c1c00;
   --lab-lime-shadow:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.72), inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 4px 12px -4px rgba(0, 0, 0, 0.45);
-  --lab-composer-bg: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.05) 0%,
-    rgba(20, 22, 24, 0.56) 46%,
-    rgba(13, 15, 17, 0.68) 100%
-  );
-  --lab-composer-border-top: rgba(255, 255, 255, 0.16);
-  --lab-composer-border-side: rgba(255, 255, 255, 0.085);
-  --lab-composer-border-bottom: rgba(255, 255, 255, 0.055);
-  --lab-composer-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11), 0 14px 32px -18px rgba(0, 0, 0, 0.72);
+  /* The composer's liquid glass: a clear tint and a top-down sheen on the blur's own layer, its edge drawn in light. */
+  --lab-composer-bg:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(255, 255, 255, 0.02) 48%,
+      rgba(255, 255, 255, 0.045) 100%
+    ),
+    rgba(20, 23, 26, 0.42);
+  --lab-composer-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26), inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1), inset 0 0 22px rgba(255, 255, 255, 0.035),
+    0 20px 44px -18px rgba(0, 0, 0, 0.82);
   --lab-composer-focus-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 16px 36px -18px rgba(0, 0, 0, 0.78);
+    inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2), inset 0 0 22px rgba(255, 255, 255, 0.045),
+    0 22px 48px -18px rgba(0, 0, 0, 0.88);
   --lab-card-bg: linear-gradient(165deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018)), #151719;
   --lab-card-rim: linear-gradient(
     142deg,
@@ -234,18 +238,15 @@ html[data-shape="lab"] [data-theme="light"] {
   --lab-lime-shadow:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.88), inset 0 -1px 0 rgba(48, 96, 0, 0.22),
     inset 0 0 0 1px rgba(56, 110, 0, 0.22), 0 4px 12px -6px rgba(24, 48, 0, 0.22);
-  --lab-composer-bg: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.94) 0%,
-    rgba(245, 249, 253, 0.78) 60%,
-    rgba(255, 255, 255, 0.88) 100%
-  );
-  --lab-composer-border-top: #ffffff;
-  --lab-composer-border-side: rgba(168, 182, 198, 0.42);
-  --lab-composer-border-bottom: rgba(154, 170, 188, 0.5);
-  --lab-composer-shadow: inset 0 1.5px 0 #ffffff, 0 14px 32px -16px rgba(24, 36, 48, 0.22);
+  --lab-composer-bg:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.66) 0%, rgba(255, 255, 255, 0.3) 52%, rgba(255, 255, 255, 0.44) 100%),
+    rgba(236, 242, 248, 0.34);
+  --lab-composer-shadow:
+    inset 0 1.5px 0 #ffffff, inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 0 0 1px rgba(24, 36, 48, 0.08),
+    0 14px 32px -16px rgba(24, 36, 48, 0.22);
   --lab-composer-focus-shadow:
-    inset 0 1.5px 0 #ffffff, inset 0 0 0 1px rgba(24, 36, 48, 0.16), 0 18px 36px -16px rgba(24, 36, 48, 0.26);
+    inset 0 1.5px 0 #ffffff, inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 0 0 1px rgba(24, 36, 48, 0.18),
+    0 18px 36px -16px rgba(24, 36, 48, 0.26);
   --lab-card-bg: linear-gradient(180deg, #ffffff, #fafcfe);
   --lab-card-rim: linear-gradient(142deg, #ffffff, rgba(182, 196, 210, 0.55) 45%, #ffffff 100%);
   --lab-card-shadow: inset 0 1.5px 0 #ffffff, 0 8px 20px -14px rgba(24, 36, 48, 0.14);
@@ -406,21 +407,32 @@ html[data-shape="lab"][data-theme="light"] .channel__messages .ac-msg--own[data-
     0 4px 12px -8px rgba(24, 36, 48, 0.14);
 }
 
-/* The floating composer: clean directional specular bevel without heavy grain. */
+/* The floating composer, liquid glass: the box itself is clear and blurs nothing (a backdrop filter here would make it
+   the backdrop root, and its glass layer would frost an empty box). The glass is its `::before`: the tint and sheen
+   over what scrolls behind, blurred and saturated. The rim is light drawn inside the edge (a hairline, a top specular,
+   a faint lower lip and a soft inner glow): a gradient painted under a clear fill showed through it as a pale smear. */
 html[data-shape="lab"] .ac-composer {
-  border: 1px solid var(--lab-composer-border-side);
-  border-top-color: var(--lab-composer-border-top);
-  border-bottom-color: var(--lab-composer-border-bottom);
-  background: var(--lab-composer-bg);
+  border: 1px solid transparent;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: var(--lab-composer-shadow);
 }
+/* Reading over the box: the conversation fades out from the bottom up as it scrolls toward the composer, over its own
+   bottom padding, so the last message at rest sits clear of the fade. A mask, not a painted veil: it fades into
+   whatever art is behind, in both themes. */
+html[data-shape="lab"] .shell__main--chat .channel__col > .channel__messages {
+  padding-bottom: 44px;
+  -webkit-mask-image: linear-gradient(to top, transparent 0, #000 44px);
+  mask-image: linear-gradient(to top, transparent 0, #000 44px);
+}
 html[data-shape="lab"] .ac-composer::before {
-  background: none;
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  backdrop-filter: blur(22px) saturate(160%);
+  background: var(--lab-composer-bg);
+  -webkit-backdrop-filter: blur(34px) saturate(170%);
+  backdrop-filter: blur(34px) saturate(170%);
 }
 html[data-shape="lab"] .ac-composer:focus-within {
-  border-color: var(--lab-composer-border-top);
+  border-color: transparent;
   box-shadow: var(--lab-composer-focus-shadow);
 }
 html[data-shape="lab"] .ac-composer::after {

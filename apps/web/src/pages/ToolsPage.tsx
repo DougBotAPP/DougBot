@@ -182,7 +182,7 @@ export function ToolsPage() {
   const icon = (id: Exclude<ToolsGridId, "whatsapp">): IconName => {
     if (id === "notifications") return "bell";
     if (id === "memory") return "star";
-    if (id === "marketplace") return "sparkle";
+    if (id === "marketplace") return "store";
     if (id === "localApps") return "layers";
     if (id === "vault") return "lock";
     if (id === "computer") return "computer";
