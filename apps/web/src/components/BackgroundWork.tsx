@@ -10,7 +10,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { createContext, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { ApprovalCompact, ApprovalGroupAsk } from "@/components/ApprovalAsk";
+import { ApprovalAsk, ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { useChannelActions } from "@/components/channel-actions";
 import { useInPlace } from "@/components/InPlace";
 import { useNow } from "@/components/missions/MissionBits";
@@ -117,7 +117,7 @@ function WorkApproval({ work, excludeMessageIds }: { work: WorkView; excludeMess
   const agent = dir.anyAgent(approval.agentId);
   if (items.length > 1)
     return <ApprovalGroupAsk items={items.map((a) => asOfNow(a))} agent={agent} members={members} />;
-  return <ApprovalCompact approval={approval} agent={agent} members={members} />;
+  return <ApprovalAsk approval={approval} agent={agent} members={members} />;
 }
 
 /** Status icon matching the work tone without extra noise. */
