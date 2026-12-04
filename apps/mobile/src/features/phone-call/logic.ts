@@ -69,6 +69,10 @@ export function callProblemOf(error: unknown): string {
     case "phone.no_wallet":
     case "phone.no_credits":
       return "noCredits";
+    case "phone.takeover_unsupported":
+      return "takeoverUnsupported";
+    case "phone.call_ended":
+      return "callEnded";
     case "rate_limited":
       return "tooMany";
     default:

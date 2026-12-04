@@ -7013,6 +7013,15 @@
   "openOnPhone.stepAppTestflight": {
     "value": "On an iPhone, install DougBot through TestFlight (code {{code}})."
   },
+  "openOnPhone.stepAndroidApk": {
+    "value": "On Android, open <0>{{page}}</0> in the phone's browser and install the APK file."
+  },
+  "openOnPhone.stepIphoneSoon": {
+    "value": "On an iPhone, the app isn't available yet."
+  },
+  "openOnPhone.stepAndroidSoon": {
+    "value": "On Android, the app isn't available yet."
+  },
   "openOnPhone.stepTailscale": {
     "value": "Install Tailscale on your phone and sign in with the same Tailscale account as this server."
   },
@@ -31239,6 +31248,42 @@
   "liveVoice.phoneLine.addCredits": {
     "value": "Add credits"
   },
+  "liveVoice.phoneLine.houseReady": {
+    "value": "Ready to call with DougBot's built-in line."
+  },
+  "liveVoice.phoneLine.useOwn": {
+    "value": "Use my own line"
+  },
+  "liveVoice.phoneLine.ownLineHint": {
+    "value": "Want to bill calls on your own carrier? Connect your calling service."
+  },
+  "liveVoice.phoneLine.callerIdTitle": {
+    "value": "Call from your number"
+  },
+  "liveVoice.phoneLine.callerIdLead": {
+    "value": "Verify your phone once so people see your number when Doug calls them."
+  },
+  "liveVoice.phoneLine.callerIdVerify": {
+    "value": "Call me with code"
+  },
+  "liveVoice.phoneLine.callerIdPending": {
+    "value": "Answer the call on {{number}} and type this code on the keypad:"
+  },
+  "liveVoice.phoneLine.callerIdRetry": {
+    "value": "Send a new code"
+  },
+  "liveVoice.phoneLine.callerIdVerified": {
+    "value": "Verified"
+  },
+  "liveVoice.phoneLine.callerIdUse": {
+    "value": "Show my number on outbound calls"
+  },
+  "liveVoice.phoneLine.callerIdBrazilNote": {
+    "value": "Calls to Brazilian numbers (+55) go out from Doug's line because carriers block external caller IDs."
+  },
+  "liveVoice.phoneLine.callerIdChange": {
+    "value": "Verify another number"
+  },
   "liveVoice.voices.feminine": {
     "value": "Feminine"
   },
@@ -31325,6 +31370,12 @@
   },
   "media.word.sticker": {
     "value": "Sticker"
+  },
+  "media.word.photo": {
+    "value": "📷 Photo"
+  },
+  "media.word.file": {
+    "value": "File"
   },
   "media.gifMark": {
     "value": "GIF"
@@ -42792,6 +42843,39 @@
   "errors.media.refType": {
     "value": "Use a picture, a video or an audio file as a reference."
   },
+  "errors.wallet.unavailable": {
+    "value": "The wallet isn't answering. Try again shortly."
+  },
+  "errors.wallet.unknownService": {
+    "value": "That isn't a service the wallet pays for."
+  },
+  "errors.meetingHub.attendeeInvalid": {
+    "value": "One of the guest emails isn't valid."
+  },
+  "errors.meetingHub.tooManyAttendees": {
+    "value": "That's too many guests for one meeting."
+  },
+  "errors.meetingHub.calendarFailed": {
+    "value": "The calendar didn't take that change. Try again in a moment."
+  },
+  "errors.meetingHub.calendarReadOnly": {
+    "value": "This calendar's meetings are changed in its own app."
+  },
+  "errors.meetingHub.calendarNotConnected": {
+    "value": "This calendar isn't connected for meetings yet."
+  },
+  "errors.meetingHub.noLink": {
+    "value": "This meeting has no Google Meet or Teams link."
+  },
+  "errors.meetingHub.rulesInvalid": {
+    "value": "That joining rule isn't one of the choices."
+  },
+  "errors.meetingHub.timeInvalid": {
+    "value": "Check the day, time and duration: a meeting ends after it starts and lasts at most 24 hours."
+  },
+  "errors.meetingHub.titleRequired": {
+    "value": "Give the meeting a title."
+  },
   "errors.phone.noAgent": {
     "value": "Phone calls only work in conversations with agents."
   },
@@ -42824,6 +42908,21 @@
   },
   "errors.phone.numberNeeded": {
     "value": "Your number is needed once, with its country code."
+  },
+  "errors.phone.verifyUnsupported": {
+    "value": "This phone line doesn't support verifying your own number yet."
+  },
+  "errors.phone.verifyFailed": {
+    "value": "Couldn't start verifying that number right now. Try again."
+  },
+  "errors.phone.takeoverUnsupported": {
+    "value": "This phone line doesn't support taking over live calls yet."
+  },
+  "errors.phone.callEnded": {
+    "value": "This call has already ended."
+  },
+  "errors.phone.failed": {
+    "value": "The calling service couldn't do that just now. Try again."
   },
   "errors.calibration.macOnly": {
     "value": "Only a Mac can be measured for now."
@@ -47509,6 +47608,9 @@
   },
   "audit.change.area.vault": {
     "value": "the Vault"
+  },
+  "audit.change.area.wallet": {
+    "value": "a Doug Wallet service"
   },
   "audit.change.area.other": {
     "value": "the workspace"
@@ -63481,6 +63583,51 @@
   "places.call.calling": {
     "value": "Calling {{number}}…"
   },
+  "places.call.liveAt": {
+    "value": "Live · {{time}}"
+  },
+  "places.call.takenOverAt": {
+    "value": "You took over · {{time}}"
+  },
+  "places.call.wrappingUp": {
+    "value": "Wrapping up…"
+  },
+  "places.call.fromLine": {
+    "value": "From {{number}}"
+  },
+  "places.call.youLabel": {
+    "value": "You"
+  },
+  "places.call.takeOver": {
+    "value": "Take over"
+  },
+  "places.call.endCall": {
+    "value": "End call"
+  },
+  "places.call.mute": {
+    "value": "Mute"
+  },
+  "places.call.unmute": {
+    "value": "Unmute"
+  },
+  "places.call.micUnavailable": {
+    "value": "Couldn't open your microphone to take over the call."
+  },
+  "places.call.playRecording": {
+    "value": "Play recording"
+  },
+  "places.call.pauseRecording": {
+    "value": "Pause recording"
+  },
+  "places.call.recordingProgress": {
+    "value": "Recording progress"
+  },
+  "places.call.callerIdMine": {
+    "value": "This call will show your number ({{number}})."
+  },
+  "places.call.callerIdBrazil": {
+    "value": "Calls to Brazil (+55) go out from {{line}} because carriers block external caller IDs."
+  },
   "places.call.ended": {
     "value": {
       "one": "Ended · {{count}} min",
@@ -64395,5 +64542,479 @@
   },
   "meetings.settings.transcript": {
     "value": "Transcript →"
+  },
+  "meetings.hub.title": {
+    "value": "Meetings"
+  },
+  "meetings.hub.meta": {
+    "value": "Schedule, transcripts and minutes of your calls with the Doug"
+  },
+  "meetings.hub.tabs.upcoming": {
+    "value": "Upcoming"
+  },
+  "meetings.hub.tabs.library": {
+    "value": "Transcripts & minutes"
+  },
+  "meetings.hub.tabs.insights": {
+    "value": "Insights"
+  },
+  "meetings.hub.loadFailed": {
+    "value": "Couldn't load"
+  },
+  "meetings.hub.update": {
+    "value": "Update"
+  },
+  "meetings.hub.toProjects": {
+    "value": "Send to Projects →"
+  },
+  "meetings.hub.taskCreated": {
+    "value": "Task #{{number}} created in Tasks"
+  },
+  "meetings.hub.due": {
+    "value": "Due: {{when}}"
+  },
+  "meetings.hub.today": {
+    "value": "Today"
+  },
+  "meetings.hub.tomorrow": {
+    "value": "Tomorrow"
+  },
+  "meetings.hub.internalCalendar": {
+    "value": "DougBot Calendar"
+  },
+  "meetings.hub.autoJoinMode.manual": {
+    "value": "Only when I ask"
+  },
+  "meetings.hub.autoJoinMode.ask_before": {
+    "value": "Ask first"
+  },
+  "meetings.hub.autoJoinMode.auto_external": {
+    "value": "Meetings with outside guests"
+  },
+  "meetings.hub.autoJoinMode.auto_all": {
+    "value": "Every meeting with a link"
+  },
+  "meetings.hub.reason.no_link": {
+    "value": "No Meet or Teams link"
+  },
+  "meetings.hub.reason.override_always": {
+    "value": "You chose: always"
+  },
+  "meetings.hub.reason.override_never": {
+    "value": "You chose: never"
+  },
+  "meetings.hub.reason.private": {
+    "value": "Private event"
+  },
+  "meetings.hub.reason.oneOnOne": {
+    "value": "One-on-one"
+  },
+  "meetings.hub.reason.manual": {
+    "value": "Joins only when you ask"
+  },
+  "meetings.hub.reason.ask_before": {
+    "value": "Asks before joining"
+  },
+  "meetings.hub.reason.auto_all": {
+    "value": "Joins every one"
+  },
+  "meetings.hub.reason.external": {
+    "value": "Has outside guests"
+  },
+  "meetings.hub.reason.internal_only": {
+    "value": "Only people from the team"
+  },
+  "meetings.hub.template.executive": {
+    "value": "Executive"
+  },
+  "meetings.hub.template.sales": {
+    "value": "Sales"
+  },
+  "meetings.hub.template.daily": {
+    "value": "Daily stand-up"
+  },
+  "meetings.hub.template.oneOnOne": {
+    "value": "One-on-one"
+  },
+  "meetings.hub.sessionStatus.requested": {
+    "value": "Requested"
+  },
+  "meetings.hub.sessionStatus.joining": {
+    "value": "Joining"
+  },
+  "meetings.hub.sessionStatus.in_lobby": {
+    "value": "In the lobby"
+  },
+  "meetings.hub.sessionStatus.gating": {
+    "value": "Posting the notice"
+  },
+  "meetings.hub.sessionStatus.live": {
+    "value": "Transcribing"
+  },
+  "meetings.hub.sessionStatus.paused": {
+    "value": "Paused"
+  },
+  "meetings.hub.sessionStatus.leaving": {
+    "value": "Leaving"
+  },
+  "meetings.hub.sessionStatus.ended": {
+    "value": "Ended"
+  },
+  "meetings.hub.sessionStatus.interrupted": {
+    "value": "Interrupted"
+  },
+  "meetings.hub.sessionStatus.failed": {
+    "value": "Failed"
+  },
+  "meetings.hub.upcoming.loadFailed": {
+    "value": "Couldn't read your calendar"
+  },
+  "meetings.hub.upcoming.calendars": {
+    "value": "Calendars"
+  },
+  "meetings.hub.upcoming.connected": {
+    "value": "{{name}} · connected"
+  },
+  "meetings.hub.upcoming.connect": {
+    "value": "Connect {{name}}"
+  },
+  "meetings.hub.upcoming.sync": {
+    "value": "Sync"
+  },
+  "meetings.hub.upcoming.syncFailed": {
+    "value": "Couldn't sync {{name}}."
+  },
+  "meetings.hub.upcoming.newMeeting": {
+    "value": "New meeting"
+  },
+  "meetings.hub.upcoming.rules": {
+    "value": "When the Doug joins"
+  },
+  "meetings.hub.upcoming.joinsIn": {
+    "value": "The Doug joins"
+  },
+  "meetings.hub.upcoming.skipPrivate": {
+    "value": "Skip private ones"
+  },
+  "meetings.hub.upcoming.skipOneOnOne": {
+    "value": "Skip one-on-ones"
+  },
+  "meetings.hub.upcoming.noBridge": {
+    "value": "The meeting bot isn't turned on here yet."
+  },
+  "meetings.hub.upcoming.emptyTitle": {
+    "value": "No meetings in the next 14 days"
+  },
+  "meetings.hub.upcoming.emptyBody": {
+    "value": "Schedule one here or connect your Google Calendar so the Doug follows your calls."
+  },
+  "meetings.hub.upcoming.private": {
+    "value": "Private"
+  },
+  "meetings.hub.upcoming.people": {
+    "value": {
+      "one": "{{count}} person",
+      "other": "{{count}} people"
+    }
+  },
+  "meetings.hub.upcoming.dougJoins": {
+    "value": "Doug joins"
+  },
+  "meetings.hub.upcoming.joinNow": {
+    "value": "Join now"
+  },
+  "meetings.hub.upcoming.briefing": {
+    "value": "Pre-call briefing"
+  },
+  "meetings.hub.upcoming.actions": {
+    "value": "Actions for {{title}}"
+  },
+  "meetings.hub.upcoming.moreActions": {
+    "value": "More actions: {{title}}"
+  },
+  "meetings.hub.upcoming.followRule": {
+    "value": "Follow the rule"
+  },
+  "meetings.hub.upcoming.reschedule": {
+    "value": "Reschedule"
+  },
+  "meetings.hub.upcoming.cancel": {
+    "value": "Cancel meeting"
+  },
+  "meetings.hub.upcoming.cancelConfirm": {
+    "value": "Cancel “{{title}}”? The guests will be told."
+  },
+  "meetings.hub.library.filter": {
+    "value": "Filter meetings"
+  },
+  "meetings.hub.library.clearSearch": {
+    "value": "Clear search"
+  },
+  "meetings.hub.library.searchPlaceholder": {
+    "value": "Search by title, person or what was said"
+  },
+  "meetings.hub.library.searchLabel": {
+    "value": "Search meetings"
+  },
+  "meetings.hub.library.platform": {
+    "value": "Platform"
+  },
+  "meetings.hub.library.all": {
+    "value": "All"
+  },
+  "meetings.hub.library.nothingFound": {
+    "value": "Nothing found"
+  },
+  "meetings.hub.library.clearFilters": {
+    "value": "Clear filters"
+  },
+  "meetings.hub.library.emptyTitle": {
+    "value": "No transcribed meetings yet"
+  },
+  "meetings.hub.library.emptyBody": {
+    "value": "When the Doug joins a meeting, its transcript and minutes stay here."
+  },
+  "meetings.hub.library.lines": {
+    "value": {
+      "one": "{{count}} line",
+      "other": "{{count}} lines"
+    }
+  },
+  "meetings.hub.library.meeting": {
+    "value": "Meeting"
+  },
+  "meetings.hub.library.closeTranscript": {
+    "value": "Close transcript"
+  },
+  "meetings.hub.library.drive": {
+    "value": "Minutes and transcript in the Drive"
+  },
+  "meetings.hub.library.participants": {
+    "value": "Participants seen:"
+  },
+  "meetings.hub.library.excerpt": {
+    "value": "Excerpt #{{seq}}"
+  },
+  "meetings.hub.library.find": {
+    "value": "Search the transcript"
+  },
+  "meetings.hub.library.noMatch": {
+    "value": "Nothing with that term."
+  },
+  "meetings.hub.library.noLines": {
+    "value": "No transcribed lines."
+  },
+  "meetings.hub.library.system": {
+    "value": "System"
+  },
+  "meetings.hub.summary.label": {
+    "value": "Meeting summary"
+  },
+  "meetings.hub.summary.template": {
+    "value": "Summary template"
+  },
+  "meetings.hub.summary.generate": {
+    "value": "Generate summary"
+  },
+  "meetings.hub.summary.followUp": {
+    "value": "Generate follow-up"
+  },
+  "meetings.hub.summary.intro": {
+    "value": "Pick a template and generate the summary with decisions, next steps and talk time."
+  },
+  "meetings.hub.summary.decisions": {
+    "value": "Decisions"
+  },
+  "meetings.hub.summary.noDecisions": {
+    "value": "No decisions recorded."
+  },
+  "meetings.hub.summary.nextSteps": {
+    "value": "Next steps"
+  },
+  "meetings.hub.summary.noSteps": {
+    "value": "No next steps recorded."
+  },
+  "meetings.hub.summary.talkTime": {
+    "value": "Talk time"
+  },
+  "meetings.hub.followUp.description": {
+    "value": "A draft from the summary, to review and copy."
+  },
+  "meetings.hub.followUp.channel": {
+    "value": "Channel"
+  },
+  "meetings.hub.followUp.email": {
+    "value": "Email"
+  },
+  "meetings.hub.followUp.to": {
+    "value": "To (optional)"
+  },
+  "meetings.hub.followUp.toPlaceholder": {
+    "value": "E.g. Ana"
+  },
+  "meetings.hub.followUp.subject": {
+    "value": "Subject"
+  },
+  "meetings.hub.followUp.message": {
+    "value": "Message"
+  },
+  "meetings.hub.followUp.again": {
+    "value": "Generate again"
+  },
+  "meetings.hub.followUp.generate": {
+    "value": "Generate draft"
+  },
+  "meetings.hub.followUp.emailCopied": {
+    "value": "Email copied"
+  },
+  "meetings.hub.followUp.messageCopied": {
+    "value": "Message copied"
+  },
+  "meetings.hub.followUp.copyFailed": {
+    "value": "Couldn't copy"
+  },
+  "meetings.hub.schedule.rescheduleTitle": {
+    "value": "Reschedule meeting"
+  },
+  "meetings.hub.schedule.editDescription": {
+    "value": "The changes go to the meeting's calendar, which tells the guests."
+  },
+  "meetings.hub.schedule.newDescription": {
+    "value": "Guests get the invitation through the chosen calendar."
+  },
+  "meetings.hub.schedule.name": {
+    "value": "Title"
+  },
+  "meetings.hub.schedule.namePlaceholder": {
+    "value": "E.g. Proposal with a client"
+  },
+  "meetings.hub.schedule.when": {
+    "value": "Day and time"
+  },
+  "meetings.hub.schedule.duration": {
+    "value": "Duration"
+  },
+  "meetings.hub.schedule.minutes": {
+    "value": "{{n}} min"
+  },
+  "meetings.hub.schedule.attendees": {
+    "value": "Guests"
+  },
+  "meetings.hub.schedule.attendeesHint": {
+    "value": "Emails separated by commas."
+  },
+  "meetings.hub.schedule.attendeesPlaceholder": {
+    "value": "ana@company.com, client@example.com"
+  },
+  "meetings.hub.schedule.calendar": {
+    "value": "Calendar"
+  },
+  "meetings.hub.schedule.link": {
+    "value": "Meeting link (optional)"
+  },
+  "meetings.hub.schedule.linkGoogle": {
+    "value": "With no link, Google makes a Google Meet."
+  },
+  "meetings.hub.schedule.linkPaste": {
+    "value": "Paste a Google Meet or Microsoft Teams link."
+  },
+  "meetings.hub.schedule.agenda": {
+    "value": "Agenda (optional)"
+  },
+  "meetings.hub.schedule.submit": {
+    "value": "Schedule"
+  },
+  "meetings.hub.briefing.none": {
+    "value": "No earlier meeting with these people or about this"
+  },
+  "meetings.hub.briefing.earlier": {
+    "value": {
+      "one": "{{count}} earlier meeting",
+      "other": "{{count}} earlier meetings"
+    }
+  },
+  "meetings.hub.briefing.updated": {
+    "value": "Updated {{when}}"
+  },
+  "meetings.hub.briefing.openSteps": {
+    "value": "Open next steps"
+  },
+  "meetings.hub.briefing.dueLower": {
+    "value": "due {{when}}"
+  },
+  "meetings.hub.briefing.pastDecisions": {
+    "value": "Earlier decisions"
+  },
+  "meetings.hub.insights.days": {
+    "value": "{{n}} days"
+  },
+  "meetings.hub.insights.askTitle": {
+    "value": "Ask your meetings"
+  },
+  "meetings.hub.insights.askPlaceholder": {
+    "value": "E.g. what did we agree with the client Acme?"
+  },
+  "meetings.hub.insights.askLabel": {
+    "value": "Question about the meetings"
+  },
+  "meetings.hub.insights.askRange": {
+    "value": "Question's period"
+  },
+  "meetings.hub.insights.ask": {
+    "value": "Ask"
+  },
+  "meetings.hub.insights.openExcerpt": {
+    "value": "Open excerpt {{n}}: {{title}}"
+  },
+  "meetings.hub.insights.extractive": {
+    "value": "Excerpts found, without an AI summary."
+  },
+  "meetings.hub.insights.sources": {
+    "value": "Sources"
+  },
+  "meetings.hub.insights.digest": {
+    "value": "Period summary"
+  },
+  "meetings.hub.insights.period": {
+    "value": "Period"
+  },
+  "meetings.hub.insights.emptyTitle": {
+    "value": "No meetings in this period"
+  },
+  "meetings.hub.insights.emptyBody": {
+    "value": "When the Doug joins a meeting, its topics, decisions and agreements show here."
+  },
+  "meetings.hub.insights.recorded": {
+    "value": "Meetings recorded"
+  },
+  "meetings.hub.insights.hours": {
+    "value": "Hours in calls"
+  },
+  "meetings.hub.insights.decisions": {
+    "value": "Decisions recorded"
+  },
+  "meetings.hub.insights.openItems": {
+    "value": "Open agreements"
+  },
+  "meetings.hub.insights.topics": {
+    "value": "Most recurring topics"
+  },
+  "meetings.hub.insights.recentDecisions": {
+    "value": "Recent decisions"
+  },
+  "meetings.hub.insights.noDecisions": {
+    "value": "No decisions in this period's minutes."
+  },
+  "meetings.hub.insights.allDone": {
+    "value": "Every next step has become a task."
+  },
+  "meetings.hub.insights.speakers": {
+    "value": "Participation by speaker"
+  },
+  "meetings.hub.insights.meetings": {
+    "value": {
+      "one": "{{count}} meeting",
+      "other": "{{count}} meetings"
+    }
   }
 }

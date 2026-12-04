@@ -3,7 +3,7 @@ import { toolActivity } from "./activity";
 import { previewOf } from "./consultations";
 import { firstName, joinNames, lowerFirst } from "./format";
 import { autoUpdateText, talkerStatusText, workEndBody } from "./long-work";
-import { hitText, mediaKindOf, mediaWord } from "./media";
+import { hitText, mediaKindOf, mediaWord, messageFileName } from "./media";
 import { RIGHT_HAND_PLAN_LINES } from "./no-ai";
 import { githubLineKey } from "./notices";
 import { brainName } from "./outages";
@@ -257,6 +257,10 @@ export function previewBody(t: TFunction, text: string, meta: Meta | null, media
   const typed = voiceOf(meta)?.text;
   if (typed) return previewOf(typed);
   if (isVoiceMeta(meta) || mediaKindOf(mediaKind) === "voice") return voiceWord(t, voiceLength(meta));
+  // Only files: the text, when the server sent one, is the first one's name. A picture says "Photo" instead, and a
+  // name is shown whole, never read as Markdown.
+  const only = mediaKindOf(mediaKind);
+  if (only === "photo" || only === "file") return mediaWord(t, only, messageFileName(meta) ?? text);
   // What happened on GitHub, as the chat's line says it: someone's words alone, under the agent's name, would read as
   // the agent's.
   if (meta?.bodyCode === "github_event") {
@@ -271,9 +275,15 @@ export function previewBody(t: TFunction, text: string, meta: Meta | null, media
   return previewOf(meta ? serverBody(t, text, meta) : text);
 }
 
-/** A message notification's snippet: a body the server wrote in the reader's language, else its text as it came. */
-export const latestText = (t: TFunction, l: { text?: string; meta?: Meta | null }) =>
-  l.text && l.meta ? previewBody(t, l.text, l.meta) : l.text;
+/**
+ * A message notification's snippet: a body the server wrote in the reader's language, a message of only files as its
+ * list says it ("📷 Foto", or the file's name), else its text as it came.
+ */
+export const latestText = (t: TFunction, l: { text?: string; meta?: Meta | null; media?: unknown }) => {
+  const kind = mediaKindOf(l.media);
+  if (kind === "photo" || kind === "file") return previewBody(t, l.text ?? "", l.meta ?? null, kind);
+  return l.text && l.meta ? previewBody(t, l.text, l.meta) : l.text;
+};
 
 /**
  * A search hit's line (`hitText`), and for a body the server wrote ("Approval request: …", `meta.bodyCode`) its words in

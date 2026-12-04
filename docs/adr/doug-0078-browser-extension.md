@@ -115,3 +115,23 @@ To make the extension's everyday UX resilient and clear across service-worker re
   - First install opens a stepped onboarding rail (`1 → 2 → 3`) that checks off server connection and sign-in live.
   - Settings presents a single hairline-sectioned card with live connection status, segmented controls, switches,
     "Fechar abas dos agentes", and "Copiar diagnóstico".
+
+## Addendum (2026-12-04): the notch and the green glow
+
+While an agent works in a tab, the page shows a dark notch hanging from the top edge, centered: DougBot's mark, a
+breathing green dot, "<agent> está usando suas abas." and **Parar**. An approval opens from the same notch (the ask,
+**Não** and **Aprovar** in the product's lime). Around the page, a green glow in DougBot's own color (`--db-verde`)
+breathes while the agent works and brightens while it waits on the person; it slows to still with reduced motion.
+
+- Parar on the notch (`{ __dougbotPageStatusReply: 1, stop: true }`, a trusted click only) is the panel's Parar:
+  `stopAgentsByUser` in `background.ts`, accepted only from a tab that shows the notch now.
+- The glow is drawn inside the vignette's own closed shadow root. Before, the host's `all: initial !important`
+  overrode the inline `box-shadow` and the edge light never showed.
+- The notch's words come from the panel's language (`agentWorking`, `agentStop`), sent with the `working` status.
+
+## Addendum (2026-12-04): the store's id
+
+The Chrome Web Store gave the extension the id `faacnnilogpdgohkdemnppmmbfjnfkgf`. It joins the default of
+`BROWSER_EXTENSION_IDS` (`DOUGBOT_STORE_EXTENSION_ID` in `packages/config/src/schema.ts`) beside the unpacked id, so
+every server, dougbot.app's and self-hosted ones, opens in the side panel of the extension installed from the store
+with no setting.

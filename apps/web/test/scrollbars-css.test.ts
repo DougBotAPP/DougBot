@@ -78,11 +78,6 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".sheet-tabs__strip": "strip",
   ".sheet-tools": "strip",
   ".sl-tools": "strip",
-  ".lab-side__tablist": "strip",
-  ".cp-chips": "strip",
-  ".ig-strip": "strip",
-  // A table wider than the board read with a pointer keeps our scrollbar.
-  ".kb-table-wrap": "content",
   // A document's code block with long lines keeps our scrollbar (ADR 0200).
   ".lf-doc__body pre.lf-doc__code": "content",
   ".sl-rail__list": "strip",
@@ -106,7 +101,7 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".ac-answer-images": "strip",
   ".cl-crew__view": "strip",
   ".cl-strip": "strip",
-  ".plan-legend": "strip",
+  "section.plan-legend": "strip",
   ".portal .plan-legend": "strip",
   ".portal-tabs": "strip",
   ".portal-tabs>.ac-seg": "strip",
@@ -116,6 +111,12 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   // The redesign's (docs/adr/doug-0055-redesign-vidro.md): the home's widgets swipe sideways, Portal's chips too.
   ".vd-widgets__track": "strip",
   ".ph-chips": "strip",
+  // The lab's sidebar tabs (Todas, Não lidas and the person's categories), a board's table, the client portal's
+  // filter chips and a post's picture strip.
+  ".lab-side__tablist": "strip",
+  ".kb-table-wrap": "content",
+  ".cp-chips": "strip",
+  ".ig-strip": "strip",
 };
 
 describe("our scrollbars, never the browser's", () => {

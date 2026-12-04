@@ -1,19 +1,26 @@
 import {
   CALL_ABOUT_MAX,
   CALL_TARGETS,
+  endPhoneCall,
   listSessions,
   myPhoneNumber,
+  myPhoneProfile,
   NotFoundError,
   type PhoneDeps,
   phoneCallReadiness,
+  phoneCallRecording,
   phoneCallView,
   reopenSession,
   requestPhoneCall,
   saveMyPhoneNumber,
   sessionMessages,
+  setUseMyCallerId,
+  startPhoneCallerIdVerification,
   startSession,
+  takeOverPhoneCall,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { rangedResponse } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
 import { Message } from "./schemas";
@@ -64,7 +71,14 @@ const Readiness = z
   .object({
     state: z.enum(["ready", "no_line", "not_allowed"]),
     canSetUp: z.boolean(),
+    source: z.enum(["none", "house", "owner"]),
+    fromNumber: z.string(),
     myNumber: z.string().nullable(),
+    myNumberVerified: z.boolean(),
+    useMyNumber: z.boolean(),
+    canVerifyNumber: z.boolean(),
+    canTakeOver: z.boolean(),
+    canEndCall: z.boolean(),
   })
   .openapi("PhoneCallReadiness");
 
@@ -72,17 +86,65 @@ export const PhoneCall = z
   .object({
     id: z.uuid(),
     to: z.string(),
-    status: z.enum(["calling", "ended", "failed"]),
+    fromNumber: z.string().nullable(),
+    name: z.string().nullable(),
+    status: z.enum(["calling", "live", "taken_over", "wrapping_up", "ended", "failed"]),
     seconds: z.number().int().nullable(),
-    lines: z.array(z.object({ who: z.enum(["agent", "person"]), text: z.string() })),
+    lines: z.array(
+      z.object({
+        who: z.enum(["agent", "person", "owner"]),
+        text: z.string(),
+        at: z.string().optional(),
+      }),
+    ),
     createdAt: z.string(),
+    answeredAt: z.string().nullable(),
+    takenOverBy: z.string().nullable(),
+    takenOverAt: z.string().nullable(),
+    hasRecording: z.boolean(),
+    canEnd: z.boolean(),
+    canTakeOver: z.boolean(),
     endedAt: z.string().nullable(),
   })
   .openapi("PhoneCall");
 
+const CallerIdProfile = z
+  .object({
+    number: z.string().nullable(),
+    verified: z.boolean(),
+    useAsCallerId: z.boolean(),
+    pending: z
+      .object({
+        number: z.string(),
+        code: z.string(),
+        expiresAt: z.string(),
+      })
+      .nullable(),
+  })
+  .openapi("PhoneCallerIdProfile");
+
+const TakeOverResult = z
+  .discriminatedUnion("transport", [
+    z.object({
+      transport: z.literal("relay"),
+      ticket: z.string(),
+      path: z.string(),
+      sampleRate: z.number().int(),
+      call: PhoneCall,
+    }),
+    z.object({
+      transport: z.literal("phone"),
+      to: z.string(),
+      call: PhoneCall,
+    }),
+  ])
+  .openapi("PhoneTakeOverResult");
+
 const tags = ["Conversations"];
 const SESSION_WRITES = { limit: 30, windowMs: 60_000 };
 const CALLS = { limit: 6, windowMs: 60_000 };
+const CALL_CONTROLS = { limit: 20, windowMs: 60_000 };
+const VERIFY_CALLER_ID = { limit: 5, windowMs: 60_000 };
 
 /**
  * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md) and a person asking their Doug for a phone call
@@ -279,6 +341,122 @@ export function sessionsAndCallsRoutes(deps: AppDeps) {
 
   app.openapi(
     createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/phone-calls/{callId}/end",
+      tags: ["Phone calls"],
+      security,
+      summary: "Hang up an active phone call",
+      request: { params: OrgParams.extend({ callId: z.uuid() }) },
+      responses: { 200: json(PhoneCall), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const user = c.get("user");
+      if (!(await allowed(`phone-call-ctrl:${user.id}`, CALL_CONTROLS)))
+        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+      const { orgId, callId } = c.req.valid("param");
+      return c.json(await endPhoneCall(phone(), user.id, orgId, callId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/phone-calls/{callId}/takeover",
+      tags: ["Phone calls"],
+      security,
+      summary: "Take over an active phone call in-app or on your own phone",
+      request: {
+        params: OrgParams.extend({ callId: z.uuid() }),
+        body: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: z.object({
+                mode: z.enum(["relay", "phone"]).optional(),
+                sampleRate: z.number().int().min(8000).max(48000).optional(),
+              }),
+            },
+          },
+        },
+      },
+      responses: { 200: json(TakeOverResult), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const user = c.get("user");
+      if (!(await allowed(`phone-call-ctrl:${user.id}`, CALL_CONTROLS)))
+        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+      const { orgId, callId } = c.req.valid("param");
+      const options = c.req.valid("json") ?? {};
+      return c.json(await takeOverPhoneCall(phone(), user.id, orgId, callId, options), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/phone-calls/{callId}/recording",
+      tags: ["Phone calls"],
+      security,
+      summary: "Stream the stored audio recording of an ended phone call",
+      request: { params: OrgParams.extend({ callId: z.uuid() }) },
+      responses: {
+        200: { description: "Audio recording stream" },
+        206: { description: "Partial audio recording stream" },
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, callId } = c.req.valid("param");
+      const { bytes, contentType } = await phoneCallRecording(phone(), c.get("user").id, orgId, callId);
+      return rangedResponse(bytes, c.req.header("range"), {
+        "content-type": contentType,
+        "cache-control": "private, max-age=300",
+        "x-content-type-options": "nosniff",
+      });
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/phone-caller-id",
+      tags: ["Phone calls"],
+      security,
+      summary: "Your own number and its Verified Caller ID state for this workspace's line",
+      request: { params: OrgParams },
+      responses: { 200: json(CallerIdProfile), ...errors },
+    }),
+    async (c) => c.json(await myPhoneProfile(phone(), c.get("user").id, c.req.valid("param").orgId), 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/phone-caller-id/verify",
+      tags: ["Phone calls"],
+      security,
+      summary: "Start 1-step verification to make eligible calls display your own phone number",
+      request: {
+        params: OrgParams,
+        body: body(z.object({ number: z.string().trim().min(6).max(40) })),
+      },
+      responses: {
+        200: json(z.object({ number: z.string(), code: z.string(), expiresAt: z.string() })),
+        ...errors,
+        ...tooMany,
+      },
+    }),
+    async (c) => {
+      const user = c.get("user");
+      if (!(await allowed(`phone-verify:${user.id}`, VERIFY_CALLER_ID)))
+        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+      const { orgId } = c.req.valid("param");
+      return c.json(await startPhoneCallerIdVerification(phone(), user.id, orgId, c.req.valid("json").number), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
       method: "get",
       path: "/account/phone",
       tags: ["Phone calls"],
@@ -301,6 +479,19 @@ export function sessionsAndCallsRoutes(deps: AppDeps) {
       responses: { 200: json(z.object({ number: z.string().nullable() })), ...errors },
     }),
     async (c) => c.json({ number: await saveMyPhoneNumber({ db }, c.get("user").id, c.req.valid("json").number) }, 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/account/phone/caller-id",
+      tags: ["Phone calls"],
+      security,
+      summary: "Enable or disable calling with your verified number on eligible destinations",
+      request: { body: body(z.object({ enabled: z.boolean() })) },
+      responses: { 200: json(z.object({ useAsCallerId: z.boolean() })), ...errors },
+    }),
+    async (c) => c.json(await setUseMyCallerId({ db }, c.get("user").id, c.req.valid("json").enabled), 200),
   );
 
   return app;

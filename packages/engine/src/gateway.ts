@@ -1024,6 +1024,11 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       inputTokens: number;
       outputTokens: number;
       costNanoUsd: number;
+      /**
+       * `wallet`: a house service the workspace paid from Doug Wallet (docs/adr/doug-0135-doug-wallet.md §7), never
+       * counted against the platform cap. Default `platform`.
+       */
+      billedTo?: "platform" | "wallet";
     }) {
       const [row] = await db
         .insert(usageRecords)
@@ -1039,7 +1044,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           inputTokens: input.inputTokens,
           outputTokens: input.outputTokens,
           costNanoUsd: input.costNanoUsd,
-          billedTo: "platform",
+          billedTo: input.billedTo ?? "platform",
           createdAt: now(),
         })
         .returning({ id: usageRecords.id });

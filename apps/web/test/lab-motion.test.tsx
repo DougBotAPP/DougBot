@@ -151,8 +151,8 @@ describe("lab-motion helpers", () => {
         useSpecularPointer(enabled);
         return (
           <div>
-            <a className="lab-side__doug" href="#doug">
-              Doug
+            <a className="lab-mural__tile" href="#tile">
+              Tile
             </a>
             <div className="ac-composer">Composer</div>
           </div>
@@ -160,25 +160,25 @@ describe("lab-motion helpers", () => {
       }
 
       const view = render(<SpecularHarness enabled />);
-      const doug = view.container.querySelector<HTMLElement>(".lab-side__doug");
+      const tile = view.container.querySelector<HTMLElement>(".lab-mural__tile");
       const composer = view.container.querySelector<HTMLElement>(".ac-composer");
-      if (!doug || !composer) throw new Error("Missing specular test targets");
-      mockBox(doug, { left: 20, top: 40, width: 128, height: 100 });
+      if (!tile || !composer) throw new Error("Missing specular test targets");
+      mockBox(tile, { left: 20, top: 40, width: 128, height: 100 });
       mockBox(composer, { left: 300, top: 500, width: 520, height: 64 });
 
-      pointerMove(doug, { clientX: 84, clientY: 90, pointerType: "touch" });
+      pointerMove(tile, { clientX: 84, clientY: 90, pointerType: "touch" });
       flushRaf();
-      expect(doug.getAttribute("data-spec-hot")).toBeNull();
+      expect(tile.getAttribute("data-spec-hot")).toBeNull();
 
-      pointerMove(doug, { clientX: 84, clientY: 90, pointerType: "mouse" });
+      pointerMove(tile, { clientX: 84, clientY: 90, pointerType: "mouse" });
       flushRaf();
-      expect(doug.getAttribute("data-spec-hot")).toBe("1");
-      expect(doug.style.getPropertyValue("--spec-x")).toBe("64px");
-      expect(doug.style.getPropertyValue("--spec-y")).toBe("50px");
+      expect(tile.getAttribute("data-spec-hot")).toBe("1");
+      expect(tile.style.getPropertyValue("--spec-x")).toBe("64px");
+      expect(tile.style.getPropertyValue("--spec-y")).toBe("50px");
 
       pointerMove(composer, { clientX: 360, clientY: 530, pointerType: "mouse" });
       flushRaf();
-      expect(doug.getAttribute("data-spec-hot")).toBeNull();
+      expect(tile.getAttribute("data-spec-hot")).toBeNull();
       expect(composer.getAttribute("data-spec-hot")).toBe("1");
       expect(composer.style.getPropertyValue("--spec-x")).toBe("60px");
       expect(composer.style.getPropertyValue("--spec-y")).toBe("30px");
@@ -188,9 +188,9 @@ describe("lab-motion helpers", () => {
 
       reduced = true;
       view.rerender(<SpecularHarness enabled />);
-      pointerMove(doug, { clientX: 50, clientY: 60, pointerType: "mouse" });
+      pointerMove(tile, { clientX: 50, clientY: 60, pointerType: "mouse" });
       flushRaf();
-      expect(doug.getAttribute("data-spec-hot")).toBeNull();
+      expect(tile.getAttribute("data-spec-hot")).toBeNull();
     } finally {
       window.requestAnimationFrame = origRaf;
       window.cancelAnimationFrame = origCancel;

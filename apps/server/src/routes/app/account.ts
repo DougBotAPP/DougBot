@@ -505,7 +505,11 @@ export function accountRoutes(deps: AppDeps) {
             }),
             zimMedia: z.boolean().openapi({
               description:
-                "This server generates images and videos from a credit wallet (ZIM_MEDIA_URL, ADR doug-0011): the apps show the Mídia page.",
+                "This server generates images and videos from a credit wallet (ZIM_MEDIA_URL, ADR doug-0011, or through DougBot's wallet relay while it answers, docs/adr/doug-0135-doug-wallet.md): the apps show the Mídia page.",
+            }),
+            wallet: z.enum(["direct", "relay"]).nullable().openapi({
+              description:
+                "How this server reaches Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): `direct`, `relay` (through DougBot's wallet relay) or null (no wallet).",
             }),
             localApps: z.boolean().openapi({
               description:
@@ -577,7 +581,9 @@ export function accountRoutes(deps: AppDeps) {
           billingUrl: config.BILLING_URL ?? null,
           approvalPortal: Boolean(deps.adapters.approvalPortal),
           approvalPortalEmbedded: Boolean(deps.adapters.approvalPortalEmbedded),
-          zimMedia: Boolean(deps.adapters.zimMedia),
+          // A relay that isn't there shows nothing new (doug-0135 §7).
+          zimMedia: Boolean(deps.adapters.zimMedia) && (deps.adapters.zimMedia?.available?.() ?? true),
+          wallet: deps.adapters.zimMedia?.mode ?? null,
           localApps: config.LOCAL_APPS,
           cloud: isAgentesCloud(config.PUBLIC_URL),
           sourceDownload: deps.sourceDownload ?? null,

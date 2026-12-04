@@ -450,6 +450,7 @@ describe("workspace reset, this instance's own", () => {
         dougTeam: { cardId: "c", agents: {}, rightHand: true } as never,
         separateOperation: true,
         keptNames: ["Aurora"],
+        walletOff: ["jev"],
       })
       .where(eq(schema.organizationSettings.orgId, f.org.id));
     await requestReset(f.db, f.owner.id, f.org.id);
@@ -459,6 +460,8 @@ describe("workspace reset, this instance's own", () => {
       .from(schema.organizationSettings)
       .where(eq(schema.organizationSettings.orgId, f.org.id));
     expect([settings?.dougTeam, settings?.separateOperation, settings?.keptNames]).toEqual([null, true, ["Aurora"]]);
+    // A setting: the Doug Wallet services switched off stay off (docs/adr/doug-0135-doug-wallet.md §9).
+    expect(settings?.walletOff).toEqual(["jev"]);
   });
 
   test("an agent's copy in another workspace stays as it was", async () => {

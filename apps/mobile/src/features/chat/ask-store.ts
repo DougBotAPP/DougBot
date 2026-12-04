@@ -23,10 +23,27 @@ export interface PendingAsk {
   id: string;
   kind: AskKind;
   agentId: string;
+  /** The run that asked (when known): lets a consultation row match its own run's card rather than another run's. */
+  runId?: string | null | undefined;
   /** The thing it is about, short (the action, the secret's name, the question). */
   what: string;
   messageId: string;
   order: number;
+}
+
+const WAITING_ASK_KINDS: ReadonlySet<AskKind> = new Set(["approval", "question", "secret", "browser", "desktop"]);
+
+/**
+ * What waits on the viewer from `agentId` in this conversation: an approval, or a question/secret/browser/desktop
+ * ask to answer; null when nothing. Mirrors `askOf` on the web (`RequestCard.tsx`).
+ */
+export function askForConsult(
+  asks: readonly PendingAsk[],
+  agentId: string,
+  runId?: string | null,
+): { ask: PendingAsk; on: "approval" | "answer" } | null {
+  const ask = asks.find((a) => WAITING_ASK_KINDS.has(a.kind) && a.agentId === agentId && (!runId || a.runId === runId));
+  return ask ? { ask, on: ask.kind === "approval" ? "approval" : "answer" } : null;
 }
 
 /** The first request out of view and how many more are. */
@@ -53,7 +70,9 @@ export class AskStore {
   /** The screen looked at least once: before that every request would look out of view. */
   private measured = false;
   private away: AwayAsk | null = null;
+  private waitingSnapshot: readonly PendingAsk[] = [];
   private listeners = new Set<() => void>();
+  private askListeners = new Set<() => void>();
   private watchers = new Set<() => void>();
 
   /** Hears when the first request out of view, or how many more, changes. */
@@ -64,7 +83,17 @@ export class AskStore {
     };
   };
 
+  /** Hears when the map of pending asks in this conversation changes. */
+  subscribeWaiting = (listener: () => void) => {
+    this.askListeners.add(listener);
+    return () => {
+      this.askListeners.delete(listener);
+    };
+  };
+
   getAway = () => this.away;
+
+  getWaiting = () => this.waitingSnapshot;
 
   /** Hears when what waits or which cards are drawn changes: the screen looks again. */
   watch(watcher: () => void) {
@@ -95,10 +124,12 @@ export class AskStore {
       old.what === ask.what &&
       old.messageId === ask.messageId &&
       old.order === ask.order &&
-      old.agentId === ask.agentId
+      old.agentId === ask.agentId &&
+      old.runId === ask.runId
     )
       return;
     this.asks.set(ask.id, ask);
+    this.refreshWaiting();
     this.update();
     this.changed();
   }
@@ -106,6 +137,7 @@ export class AskStore {
   drop(id: string) {
     if (!this.asks.delete(id)) return;
     this.hidden.delete(id);
+    this.refreshWaiting();
     this.update();
   }
 
@@ -134,6 +166,11 @@ export class AskStore {
     if (same) return;
     this.hidden = next;
     this.update();
+  }
+
+  private refreshWaiting() {
+    this.waitingSnapshot = [...this.asks.values()];
+    for (const listener of this.askListeners) listener();
   }
 
   private changed() {

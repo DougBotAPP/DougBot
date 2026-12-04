@@ -176,7 +176,7 @@ export function WorkingLine({
           accessibilityLabel={t("channel.writing")}
         >
           <HoppingBot agentId={botId} />
-          <TypingDots color={c.muted} calm />
+          <TypingDots color={c.greenText} calm />
         </Animated.View>
       </View>
     );
@@ -825,9 +825,9 @@ function HoppingBot({ agentId }: { agentId: string | null }) {
       importantForAccessibility="no-hide-descendants"
     >
       {isDoug ? (
-        <DougFace size={15} art="head" face="thinking" alive />
+        <DougFace size={12} art="head" face="thinking" alive />
       ) : (
-        <AgentFace agentId={agentId} size={15} mode="think" />
+        <AgentFace agentId={agentId} size={12} mode="think" />
       )}
     </Animated.View>
   );
@@ -864,14 +864,16 @@ function TypingDot({
   phase: SharedValue<number>;
   index: number;
   still: boolean;
-  /** Calm chat's floating dots: 4-point dots. */
+  /** Calm chat's floating dots: 6-point dots. */
   calm?: boolean;
 }) {
   const rise = useAnimatedStyle(() => {
     // A 1.2 s round, each dot 0.15 s after the one before: up and bright at 30% of its round.
     const at = (((phase.value * 1.2 - index * 0.15) % 1.2) + 1.2) % 1.2;
     const up = still ? 0 : Math.max(0, 1 - Math.abs(at / 1.2 - 0.3) / 0.3);
-    return { opacity: 0.4 + 0.6 * up, transform: [{ translateY: -2 * up }] };
+    return calm
+      ? { opacity: 0.35 + 0.65 * up, transform: [{ translateY: -3.5 * up }, { scale: 0.85 + 0.3 * up }] }
+      : { opacity: 0.4 + 0.6 * up, transform: [{ translateY: -2 * up }] };
   });
   return <Animated.View style={[styles.dot, calm && styles.dotCalm, { backgroundColor: color }, rise]} />;
 }
@@ -882,12 +884,12 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-    height: 22,
+    gap: 6,
+    height: 20,
   },
-  calmBot: { width: 15, height: 15, alignItems: "center", justifyContent: "center" },
-  dotsCalm: { height: 15, alignItems: "center", gap: 4 },
-  dotCalm: { width: 4, height: 4, borderRadius: 2 },
+  calmBot: { width: 12, height: 12, alignItems: "center", justifyContent: "center" },
+  dotsCalm: { height: 14, alignItems: "center", gap: 5 },
+  dotCalm: { width: 6, height: 6, borderRadius: 3 },
   // A stop at a row's end never raises the line it ends (24 points drawn in a 16-point line).
   rowStop: {
     width: 24,

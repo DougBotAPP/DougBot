@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
 import { organizations } from "./tenancy";
@@ -22,12 +22,15 @@ export const phoneLines = pgTable("phone_lines", {
   tokenHint: text().notNull(),
   /** The voices the service can call with, as it says (`gpt-live`, `qwen`). */
   engines: jsonb().$type<string[]>().notNull().default(["gpt-live"]),
+  /** Capabilities reported by the calling service (`live`, `end`, `takeover_relay`, `takeover_phone`, `recording`, `caller_id`). */
+  capabilities: jsonb().$type<string[]>().notNull().default([]),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
 export interface PhoneCallLine {
-  who: "agent" | "person";
+  who: "agent" | "person" | "owner";
   text: string;
+  at?: string;
 }
 
 /**
@@ -49,11 +52,15 @@ export const phoneCalls = pgTable(
     threadId: uuid(),
     triggerMessageId: uuid(),
     requestedBy: text().references(() => users.id, { onDelete: "set null" }),
-    /** Whose line it went out on. */
+    /** Whose line it went out on; null when the server's built-in line placed the call. */
     lineUserId: text(),
+    /** Outbound caller ID displayed for this call (E.164), when known. */
+    fromNumber: text(),
+    /** Name of the person or business being called, if given. */
+    name: text(),
     to: text().notNull(),
     brief: text().notNull(),
-    /** `calling` until the service reports; then `ended` (someone answered) or `failed` (nobody, or it broke). */
+    /** `calling`, `live`, `taken_over`, `wrapping_up`, `ended`, or `failed`. */
     status: text().notNull().default("calling"),
     hookHash: text().notNull(),
     providerCallId: text(),
@@ -64,6 +71,12 @@ export const phoneCalls = pgTable(
     credits: integer(),
     lines: jsonb().$type<PhoneCallLine[]>().notNull().default([]),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    answeredAt: timestamp({ withTimezone: true }),
+    takenOverBy: text().references(() => users.id, { onDelete: "set null" }),
+    takenOverAt: timestamp({ withTimezone: true }),
+    recordingBlobKey: text(),
+    recordingStorageConfigId: uuid(),
+    recordingMime: text(),
     endedAt: timestamp({ withTimezone: true }),
   },
   (t) => [index().on(t.orgId, t.createdAt)],
@@ -80,5 +93,12 @@ export const personPhones = pgTable("person_phones", {
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   number: text().notNull(),
+  verifiedAt: timestamp({ withTimezone: true }),
+  verifyLineUrl: text(),
+  useAsCallerId: boolean().notNull().default(true),
+  verifyNumber: text(),
+  verifyCode: text(),
+  verifyHookHash: text(),
+  verifyExpiresAt: timestamp({ withTimezone: true }),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });

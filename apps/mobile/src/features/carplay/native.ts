@@ -15,7 +15,7 @@ export interface CarStatus {
 }
 
 export interface CarVoiceView {
-  states: { id: CarState; titles: string[] }[];
+  states: { id: CarState; titles: string[]; seconds: number }[];
   state: CarState;
   labels: { mute: string; unmute: string; end: string; agents: string };
 }
