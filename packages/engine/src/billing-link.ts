@@ -80,11 +80,11 @@ const RETURN_TO: Partial<Record<BillingFrom, string>> = {
 
 /**
  * The page the person opened the link from (`returnTo`), when it is one of this workspace's: they land back there,
- * not on the entry point's default. Never another workspace or host. The billing service refuses the whole link
+ * not on the entry point's default (a credit top-up's checkout too, docs/adr/doug-0135-doug-wallet.md §9). Never another workspace or host. The billing service refuses the whole link
  * unless `return` is `/org/<uuid>` plus lowercase path segments (no search, no hash; it adds `?paid=1` itself), so
  * the page's search and hash are dropped and any other shape falls back to the default.
  */
-const placeIn = (orgId: string, returnTo: string | undefined) => {
+export const workspaceReturnPath = (orgId: string, returnTo: string | undefined) => {
   const path = returnTo?.split(/[?#]/)[0];
   return path?.startsWith(`/org/${orgId}/`) && /^\/org\/[0-9a-f-]{36}(\/[a-z0-9/-]*)?$/.test(path) ? path : null;
 };
@@ -128,7 +128,7 @@ export async function mintBillingLink(
     userId: string;
     orgId: string;
     from: BillingFrom;
-    /** The page it was opened from, to come back to (`placeIn`). */
+    /** The page it was opened from, to come back to (`workspaceReturnPath`). */
     returnTo?: string;
     /** The plan picked in the app (`PLAN_CLAIM`); anything else is left out. */
     plan?: string;
@@ -162,7 +162,7 @@ export async function mintBillingLink(
     locale: appLocale([user.locale], true) ?? "en",
     from,
     ...(input.plan && PLAN_CLAIM.test(input.plan) ? { plan: input.plan } : {}),
-    return: placeIn(orgId, input.returnTo) ?? `/org/${orgId}${RETURN_TO[from] ?? ""}`,
+    return: workspaceReturnPath(orgId, input.returnTo) ?? `/org/${orgId}${RETURN_TO[from] ?? ""}`,
     usage: {
       members: org.counts.members,
       agents: org.counts.agents,

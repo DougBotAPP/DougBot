@@ -35,7 +35,9 @@ import {
   createS3BlobStore,
   createSmtpEmailSender,
   createWebPushSender,
+  createWalletRelayClient,
   createZimMedia,
+  createZimMediaOver,
   type EmailSender,
   type ErrorReporter,
   envPlatformCredentials,
@@ -64,6 +66,7 @@ import {
   backfillMemoryTrust,
   cappedPlatformCredentials,
   composioRelayCredentials,
+  walletRelayCredentials,
   composioUsageHook,
   // The approval portal kept in this server's own database (docs/adr/doug-0031-embedded-approval-portal.md).
   createEmbeddedApprovalPortal,
@@ -412,6 +415,16 @@ async function boot(
   // files there (docs/adr/doug-0031-embedded-approval-portal.md).
   setPlatformCapDefault(config.PLATFORM_AI_USD_PER_MONTH);
   const platformBlobs = platformBlobStore(config, database.db);
+  const walletMode = walletModeOf(config);
+  const walletRelay =
+    walletMode === "relay"
+      ? createWalletRelayClient({
+          url: config.WALLET_RELAY_URL,
+          credentials: walletRelayCredentials(database.db, keyWrappers, config.WALLET_RELAY_URL),
+          publicUrl: config.PUBLIC_URL,
+          version: release,
+        })
+      : null;
   const defaults: Adapters = {
     search: createPostgresSearchResolver(database.db),
     // PGlite (native mode) is one process: nothing to tell other replicas. A break in delivery stops every app's live
@@ -472,11 +485,15 @@ async function boot(
       config.MEETING_BRIDGE_URL?.length && config.MEETING_BRIDGE_KEY
         ? createHttpMeetingBridge({ workerUrls: config.MEETING_BRIDGE_URL, apiKey: config.MEETING_BRIDGE_KEY })
         : null,
-    // Media generation paid in credits (ADR doug-0011), only with the Zim Mídia service's address and secret.
+    // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): the credit wallet signed straight with the Zim Mídia service's
+    // address and secret (`direct`), else the same calls through DougBot's wallet relay (`relay`), else none.
     zimMedia:
-      config.ZIM_MEDIA_URL && config.ZIM_MEDIA_SECRET
-        ? createZimMedia({ url: config.ZIM_MEDIA_URL, secret: config.ZIM_MEDIA_SECRET })
-        : null,
+      walletMode === "direct"
+        ? createZimMedia({ url: config.ZIM_MEDIA_URL as string, secret: config.ZIM_MEDIA_SECRET as string })
+        : walletRelay
+          ? createZimMediaOver(walletRelay.transport(), { mode: "relay", available: () => walletRelay.available() })
+          : null,
+    walletRelay,
     // The approval portal (ADR 9001): through the installation's bridge when it has one, else the portal kept in this
     // server's own database (docs/adr/doug-0031-embedded-approval-portal.md), so every installation has its own, served
     // at its own address. An address without its token is a setup mistake, not "no bridge": the server says so and
@@ -503,6 +520,14 @@ async function boot(
     log.info(
       "Apps through Composio (Instagram, Gmail, Drive, Slack…) go through DougBot's connector relay: their sign-ins are held in DougBot's Composio project and each call's arguments and answer pass through it, which keeps only counts. COMPOSIO_RELAY_URL=off turns it off; COMPOSIO_API_KEY uses a Composio project of your own.",
       { relay: new URL(config.COMPOSIO_RELAY_URL).host },
+    );
+  }
+  log.info("Doug Wallet", { mode: walletMode });
+  if (walletMode === "relay") {
+    // Said at every boot, so whoever runs the server knows what leaves it and how to stop it (doug-0135 §7, §10).
+    log.info(
+      "Doug Wallet goes through DougBot's wallet relay: each workspace's credits, top-ups and the paid services that aren't an agent's brain (images and videos, the fixed IP and the house services) pass through DougBot's site, which keeps only what each call cost. Registering sends this server's PUBLIC_URL and version. WALLET_RELAY_URL=off turns it off.",
+      { relay: new URL(config.WALLET_RELAY_URL).host },
     );
   }
   log.info("browser push", defaults.webPush ? { webPush: "on", contact: vapidSubject(config) } : { webPush: "off" });
@@ -758,6 +783,7 @@ async function boot(
     db: database.db,
     ...(sandboxes ? { sandboxes } : {}),
     house: engine.house,
+    walletCharges: engine.walletCharges,
     handlers: engine.handlers,
     pubsub: adapters.pubsub,
     context: engine.context,
@@ -852,6 +878,7 @@ async function boot(
         voice: engine.voice,
         liveVoice: engine.liveVoice,
         house: engine.house,
+        wallet: engine.wallet,
         fixedIp: engine.fixedIp,
         phone: engine.phone,
         meetings: engine.meetings,
@@ -1189,6 +1216,23 @@ export function composioRelayOn(
     return new URL(config.COMPOSIO_RELAY_URL).host !== new URL(config.PUBLIC_URL).host;
   } catch {
     return false;
+  }
+}
+
+/**
+ * How this server reaches Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): `direct` with the wallet service's
+ * address and secret; else `relay` through DougBot's wallet relay, unless it is turned off or is this server itself;
+ * else `off`.
+ */
+export function walletModeOf(
+  config: Pick<Config, "ZIM_MEDIA_URL" | "ZIM_MEDIA_SECRET" | "WALLET_RELAY_URL" | "PUBLIC_URL">,
+): "direct" | "relay" | "off" {
+  if (config.ZIM_MEDIA_URL && config.ZIM_MEDIA_SECRET) return "direct";
+  if (config.WALLET_RELAY_URL === "off") return "off";
+  try {
+    return new URL(config.WALLET_RELAY_URL).host !== new URL(config.PUBLIC_URL).host ? "relay" : "off";
+  } catch {
+    return "off";
   }
 }
 

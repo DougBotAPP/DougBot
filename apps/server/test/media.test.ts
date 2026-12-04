@@ -35,6 +35,7 @@ function fakeZim(balance = 100) {
     quotes: [] as MediaRequest[],
   };
   const zim: ZimMedia = {
+    mode: "direct",
     catalog: async () => ({
       models: [
         {
@@ -142,6 +143,10 @@ function fakeZim(balance = 100) {
     chargeAi: async () => {
       throw new Error("not in these tests");
     },
+    chargeUsage: async () => {
+      throw new Error("not in these tests");
+    },
+    usage: async () => ({ since: new Date().toISOString(), credits: 0, services: [] }),
   };
   return { zim, state };
 }

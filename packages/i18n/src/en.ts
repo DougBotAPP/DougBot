@@ -19968,6 +19968,7 @@ export const en = {
         credential: "an AI key",
         vault: "Passwords and access",
         video_review: "a review",
+        wallet: "a Doug Wallet service",
         other: "the workspace",
       },
     },

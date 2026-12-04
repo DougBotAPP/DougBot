@@ -30,6 +30,7 @@ import type {
   VideoReviewNote,
   VideoReviewSummary,
 } from "../video-reviews/types";
+import type { WalletHistory, WalletView } from "../wallet/types";
 import type {
   WhatsAppAccount,
   WhatsAppBrain,
@@ -2422,10 +2423,18 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ generation: MediaGenerationView; balance: number }>(`${org(orgId)}/media/generations`, {
           json: input,
         }),
-      topup: (orgId, pack) =>
-        request<{ topup: MediaTopup; checkoutUrl: string }>(`${org(orgId)}/media/topups`, { json: { pack } }),
+      topup: (orgId, pack, returnTo) =>
+        request<{ topup: MediaTopup; checkoutUrl: string }>(`${org(orgId)}/media/topups`, {
+          json: { pack, ...(returnTo ? { returnTo } : {}) },
+        }),
       topupStatus: (orgId, id) =>
         request<{ topup: MediaTopup; balance: number }>(`${org(orgId)}/media/topups/${enc(id)}`),
+    },
+    wallet: {
+      view: (orgId) => request<WalletView>(`${org(orgId)}/wallet`),
+      setService: (orgId, serviceId, on) =>
+        request<WalletView>(`${org(orgId)}/wallet/services/${enc(serviceId)}`, { method: "PUT", json: { on } }),
+      history: (orgId) => request<WalletHistory>(`${org(orgId)}/wallet/history`),
     },
     portal: {
       overview: (orgId) => request<PortalOverview>(`${org(orgId)}/portal`),

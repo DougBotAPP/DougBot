@@ -473,7 +473,8 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
         await tx.execute(sql`delete from ${sql.identifier(table)} where org_id = ${orgId}::uuid`);
       }
     }
-    // `RESET_PARTIAL`: the Doug team goes with its agents, and each number stays connected with no agent on it.
+    // `RESET_PARTIAL`: the Doug team goes with its agents, and each number stays connected with no agent on it. The
+    // rest of the settings stay, the Doug Wallet services switched off (`wallet_off`, doug-0135 §9) among them.
     await tx
       .update(schema.organizationSettings)
       .set({

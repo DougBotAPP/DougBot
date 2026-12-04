@@ -68,7 +68,9 @@ import {
   createFeedbackToolSource,
   createFilePickToolSource,
   createFindAgentToolSource,
+  createDougWallet,
   createFixedIp,
+  createWalletCharges,
   createFollowUpToolSource,
   createGitHubAppSettings,
   createGitToolSource,
@@ -142,6 +144,8 @@ import {
   GrokBrain,
   getAgentCached,
   type HouseAi,
+  type WalletCharges,
+  type WalletViewDeps,
   hubBrainLink,
   INTEGRATION_DELIVERY_JOB,
   isAgentesCloud,
@@ -277,6 +281,9 @@ export function buildEngine(o: EngineOptions) {
   const { db, config, adapters } = o;
   const keyWrappers = [adapters.keyWrapper, ...adapters.legacyKeyWrappers];
   const metaGateway = whatsappMeta(o.http);
+  // The wallet a house key's service may charge (docs/adr/doug-0135-doug-wallet.md §2): only the one this server reaches
+  // itself. Through DougBot's wallet relay a server never charges; the relay meters what it serves.
+  const directWallet = adapters.zimMedia?.mode === "direct" ? adapters.zimMedia : null;
   // Phone calls (docs/adr/doug-0035-phone-calls.md): each owner's line to their calling service.
   const phone: PhoneDeps = {
     db,
@@ -284,8 +291,9 @@ export function buildEngine(o: EngineOptions) {
     keyWrapper: adapters.keyWrapper,
     keyWrappers,
     publicUrl: config.PUBLIC_URL,
-    // The house voice is paid from the same credits as Mídia (ADR doug-0011).
-    media: adapters.zimMedia ?? null,
+    // The house voice is paid from the same credits as Mídia (ADR doug-0011). Only where this server reaches the wallet
+    // itself: phone calls take nothing through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, "Not done").
+    media: directWallet,
     log: o.log,
   };
   const tuning = { kinds: config.EMBEDDINGS_KINDS, queryTimeoutMs: config.EMBEDDINGS_QUERY_TIMEOUT_MS };
@@ -306,8 +314,8 @@ export function buildEngine(o: EngineOptions) {
         : undefined);
   // The house AI (docs/adr/doug-0047-house-ai.md): with the server's DeepSeek key and the credit wallet.
   const house: HouseAi | null =
-    config.HOUSE_AI_DEEPSEEK_KEY && adapters.zimMedia
-      ? { apiKey: config.HOUSE_AI_DEEPSEEK_KEY, media: adapters.zimMedia, ...(o.log ? { log: o.log } : {}) }
+    config.HOUSE_AI_DEEPSEEK_KEY && directWallet
+      ? { apiKey: config.HOUSE_AI_DEEPSEEK_KEY, media: directWallet, ...(o.log ? { log: o.log } : {}) }
       : null;
   const gateway = createModelGateway({
     db,
@@ -450,6 +458,47 @@ export function buildEngine(o: EngineOptions) {
     hub: () => machineHub,
     log: o.log,
   });
+  // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §6, §7): the metered calls' charges where this server reaches the
+  // wallet itself, and the one wallet every house service asks before it answers.
+  const walletCharges: WalletCharges | null = directWallet
+    ? createWalletCharges({ db, media: directWallet, ...(o.log ? { log: o.log } : {}) })
+    : null;
+  const dougWallet = adapters.zimMedia
+    ? createDougWallet({
+        mode: adapters.zimMedia.mode,
+        db,
+        media: adapters.zimMedia,
+        relay: adapters.walletRelay ?? null,
+        charges: walletCharges,
+        // Direct servers: whether each service's house key is here, one line per service in the ADR's order (§8).
+        served: {
+          media: () => true,
+          "fixed-ip": () => Boolean(adapters.zimMedia?.proxy),
+          "house-voice": () => Boolean(config.EMPIRIO_API_KEY),
+          // Not through the wallet yet: GPT-Live on the house key (§8.3).
+          "gpt-live": () => false,
+          // Not through the wallet yet: Jev (§8.4).
+          jev: () => false,
+          "house-ai": () => Boolean(config.HOUSE_AI_DEEPSEEK_KEY),
+          // Not through the wallet yet: the navigator (§8.5).
+          navigator: () => false,
+          // Not through the wallet yet: speech to text (§8.6).
+          speech: () => false,
+          // Not through the wallet yet: the WhatsApp agent's voice notes (§8.6).
+          tts: () => false,
+          // Not through the wallet yet: web search (§8.7).
+          "web-search": () => false,
+          // Not through the wallet yet: page reading (§8.7).
+          "web-scrape": () => false,
+          // Not through the wallet yet: places (§8.7).
+          places: () => false,
+        },
+      })
+    : null;
+  // Who pays each service and its price, for the wallet's page (§9): each service's feature fills its own line.
+  const wallet: WalletViewDeps | null = dougWallet
+    ? { db, wallet: dougWallet, own: {}, platform: {}, price: {} }
+    : null;
   // External meeting bot (docs/adr/doug-0126-meeting-bot.md): optional behind `MEETING_BRIDGE_URL`.
   // `speech` is attached below once `createSpeechSettings` is built, matching `artifacts.speech`.
   const meetings: MeetingDeps = {
@@ -1108,8 +1157,8 @@ export function buildEngine(o: EngineOptions) {
     openSideband: bunSideband,
     // The house voice (docs/adr/doug-0036-house-voice.md): with the server's Empirio key and the credit wallet.
     house:
-      config.EMPIRIO_API_KEY && adapters.zimMedia
-        ? { apiKey: config.EMPIRIO_API_KEY, media: adapters.zimMedia, open: bunHouseSocket }
+      config.EMPIRIO_API_KEY && directWallet
+        ? { apiKey: config.EMPIRIO_API_KEY, media: directWallet, open: bunHouseSocket }
         : null,
     // One OpenAI key for voice messages and GPT-Live calls: the one saved in Settings › Voice messages.
     sharedOpenAiKey: speech.openaiKey,
@@ -1353,6 +1402,10 @@ export function buildEngine(o: EngineOptions) {
     house,
     /** The fixed Brazilian IP, for its settings' routes (docs/adr/doug-0075-ip-fixo.md). */
     fixedIp,
+    /** Doug Wallet, for its routes and the wallet relay's (docs/adr/doug-0135-doug-wallet.md); null: no wallet. */
+    wallet,
+    /** The metered calls to charge, for the workers' tick; null where this server doesn't reach the wallet itself. */
+    walletCharges,
     phone,
     meetings,
     videoReviews,

@@ -579,6 +579,7 @@ export * from "./video-reviews";
 export * from "./voice";
 export * from "./waiting";
 export * from "./waitlist";
+export * from "./wallet";
 export * from "./web-push";
 export * from "./web-task";
 export * from "./web-tools";
