@@ -114,6 +114,7 @@ import {
   createSpeechSettings,
   createStreamBroker,
   createSupportToolSource,
+  createTeamIncidentsToolSource,
   createTeamStatusToolSource,
   createToolGateway,
   createUsageToolSource,
@@ -621,6 +622,8 @@ export function buildEngine(o: EngineOptions) {
       createFollowUpToolSource({ pubsub: adapters.pubsub }),
       // The right hand sees what the team is doing, with no model call (ADR 0137 §13).
       createTeamStatusToolSource(),
+      // The right hand's incident recovery tool (`retry_thread`).
+      createTeamIncidentsToolSource({ pubsub: adapters.pubsub }),
       // Its sector cards when asked (docs/adr/doug-0020-doug-sector-cards.md): read in code, live buttons.
       createSectorCardToolSource({
         ...artifacts,

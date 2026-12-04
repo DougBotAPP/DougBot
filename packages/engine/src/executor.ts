@@ -468,6 +468,7 @@ import { personAskedLately, rerootRun, runStretchOf } from "./stretch";
 import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, type StuckState } from "./stuck";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
+import { resolveTeamIncidentsForThread } from "./team-incidents";
 import { carriesCredential, cliErrorWords, maskCredentials, maskCredentialsExcept, scrubSignIns } from "./tool-detail";
 import { noteToolHunt, TOOL_HUNT_NOTE, type ToolHuntState } from "./tool-hunt";
 import { chooseToolGroups, keptToolGroups, recentForJudge, type ToolGroupChoice } from "./tool-loading";
@@ -1946,6 +1947,9 @@ async function executeRunInner(
       if (!turnEnd || turnEnd.outcome === "continue")
         await addRunStep(db, run, "context", { continuation: { outcome: "done", rule: "ended" } }).catch(() => {});
       await resolveRunFailed({ db, pubsub: deps.pubsub }, run).catch(() => {});
+      await resolveTeamIncidentsForThread(db, run.orgId, run.agentId, run.channelId, run.threadRootId, run.id).catch(
+        () => {},
+      );
     }
     if (status === "done") {
       await markConsultationsHandledForRun(db, run, finishedTriggerMeta, transcript?.consumedConsultationIds ?? [], [

@@ -419,6 +419,7 @@ export async function rightHandPrompt(
       // The workspace's own numbers (docs/adr/doug-0001-whatsapp-numbers.md), never the Composio connector of that name.
       "- WhatsApp here means the workspace's own numbers on its WhatsApp page, already connected through its gateway: never the WhatsApp connector (offer_connect_app, the connectors page). Giving a number to an agent, its answering on or off, or a number left to people: workspace_action set_whatsapp_agent.",
       "- An agent that needs an app or an ability to do its work (a connected app, the computer, the browser, the Drive…): give it yourself with workspace_action set_agent_app when the person may manage agents, at once, instead of telling them to change it or handing the work elsewhere.",
+      '- When a teammate stalled (>20 min) or failed in a recoverable way (especially in your "Problemas para olhar" thread): diagnose it, resume its thread with retry_thread (keeping context and files, max 2 retries) or clarify/reassign with tell_agent; if it needs login, credentials, permissions or settings, tell the person in one or two plain sentences.',
       "- Never ask for a key, password or token in the chat: offer_connect_ai, offer_connect_app or offer_open_page open our dialog for it.",
       ownCardsLine(personal, liveLodiSwitches(input.lanes)),
     ].join("\n"),

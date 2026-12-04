@@ -1713,6 +1713,33 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_org_idx" ON "marketplace_installs" ("org_id")`,
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_item_idx" ON "marketplace_installs" ("org_id", "item_key")`,
+  // Automatic team incident response and recovery limits (`schema/incidents.ts`).
+  `CREATE TABLE IF NOT EXISTS "team_incidents" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "target_agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE CASCADE,
+    "channel_id" uuid NOT NULL REFERENCES "channels"("id") ON DELETE CASCADE,
+    "thread_root_id" uuid,
+    "run_id" uuid,
+    "routine_id" uuid,
+    "routine_run_id" uuid,
+    "kind" text NOT NULL,
+    "error_code" text,
+    "detail" text NOT NULL,
+    "non_retryable" boolean NOT NULL DEFAULT false,
+    "status" text NOT NULL DEFAULT 'reported',
+    "woke_right_hand" boolean NOT NULL DEFAULT false,
+    "retry_count" integer NOT NULL DEFAULT 0,
+    "retried_run_id" uuid,
+    "incident_channel_id" uuid,
+    "incident_thread_id" uuid,
+    "accountable_user_id" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "team_incidents_org_thread_idx" ON "team_incidents" ("org_id", "channel_id", "thread_root_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "team_incidents_org_created_idx" ON "team_incidents" ("org_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "team_incidents_org_run_idx" ON "team_incidents" ("org_id", "run_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

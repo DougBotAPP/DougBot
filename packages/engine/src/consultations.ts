@@ -44,6 +44,7 @@ import { tellAgentStopped } from "./run-stopped";
 import { type AgentRun, isTerminal, outageParkedSql, type RunStatus, replyThreadOf } from "./runs";
 import { MAX_HANDOFF_LINKS, refusedAtLimit } from "./stretch";
 import { noAgentText } from "./team";
+import { incidentReader } from "./team-incidents";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 import { USAGE_WAIT_CODES } from "./usage-pause";
@@ -136,7 +137,8 @@ async function reachableAgent(ctx: ToolContext, input: unknown, ai?: AiCheck, pu
     return { refused: refuse(notCallableText([`@${handle}`])) };
   const behind = await personBehindCall(ctx);
   const routine = behind ? null : await actingRoutineOfCall(ctx);
-  const person = behind ?? routine?.creatorUserId ?? null;
+  const incidentPerson = behind || routine ? null : await incidentReader(ctx);
+  const person = behind ?? routine?.creatorUserId ?? incidentPerson ?? null;
   if (!canTalkTo(target, person, viaAgent(await speakerFor(db, ctx.orgId, person)))) {
     if (!routine?.creatorUserId) {
       return {

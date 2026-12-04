@@ -47,6 +47,7 @@ import {
 } from "../search";
 import { closedRefusal } from "../standing";
 import { noAgentText } from "../team";
+import { incidentReader } from "../team-incidents";
 import type { ToolContext, ToolDefinition, ToolSource } from "../tools/types";
 import { neutralizeUntrusted, untrustedBlock } from "../untrusted";
 import { wikiHitsForAgent } from "../wiki";
@@ -178,7 +179,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
    * own DM with this agent (`askerDm`). `own`: without that DM.
    */
   const recallScope = async (ctx: ToolContext) => {
-    const reader = await rightHandReader(ctx);
+    const reader = (await rightHandReader(ctx)) ?? (await incidentReader(ctx));
     if (reader) return { channels: await personReach(ctx.db, ctx.orgId, reader), own: null, asker: null };
     const [own, asker] = await Promise.all([
       agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId),

@@ -6,7 +6,8 @@ import { notifyRoutineStalled, notifyRoutineWaitingPlan } from "./notification-p
 import { deferEventRun } from "./routine-events";
 import { endRoutineRun } from "./routine-ledger";
 import { endOpenRoutineRun, pauseRoutine, ROUTINE_CATCH_UP_MS, routineJobAlive } from "./routine-state";
-import type { AgentRun } from "./runs";
+import { type AgentRun, STALLED_ERROR } from "./runs";
+import { reportTeamIncident, routineIncidentTarget } from "./team-incidents";
 
 const { routines, routineRuns, agentRuns, agentRunSteps, machines } = schema;
 
@@ -98,6 +99,30 @@ async function endWithRun(
       : ({ type: "system", reason: `routine_${end.code}` } as const);
     await stopRun(deps, ar.orgId, ar, "dm", actor).catch(() => null);
   }
+}
+
+async function reportStalledRoutineIncident(
+  deps: FiringDeps,
+  routine: Pick<RoutineRow, "id" | "orgId" | "agentId" | "createdByUserId" | "name" | "target">,
+  rr: Pick<RunRow, "id">,
+  ar: Pick<AgentRunRow, "id"> | null,
+) {
+  const target = await routineIncidentTarget(deps.db, routine).catch(() => null);
+  if (!target) return;
+  await reportTeamIncident(deps, {
+    orgId: routine.orgId,
+    targetAgentId: routine.agentId,
+    channelId: target.channelId,
+    threadRootId: target.threadRootId,
+    runId: ar?.id ?? null,
+    routineId: routine.id,
+    routineRunId: rr.id,
+    routineName: routine.name,
+    kind: "stalled",
+    error: STALLED_ERROR,
+    cause: { code: STALLED_ERROR },
+    preferredUserId: routine.createdByUserId,
+  });
 }
 
 /** The agent run a routine run started, read now. */
@@ -224,6 +249,7 @@ export async function makeWayForRun(
     // Working, but nothing has moved in it for `ROUTINE_STALL_MS`: it is let go and this slot runs.
     if (ar.status === "running" && goneQuiet(work, now)) {
       await endWithRun(deps, rr, ar, { status: "canceled", code: "stalled" });
+      await reportStalledRoutineIncident(deps, routine, rr, ar);
       continue;
     }
     if (ar.status === "queued" || ar.status === "running") return blocked("previous_running");
@@ -275,9 +301,10 @@ export async function makeWayForRun(
 export async function releaseStalledRoutineRuns(deps: FiringDeps, now = new Date()): Promise<number> {
   const before = new Date(now.getTime() - ROUTINE_STALL_MS);
   const rows = await deps.db
-    .select({ rr: routineRuns, ar: agentRuns })
+    .select({ rr: routineRuns, ar: agentRuns, routine: routines })
     .from(routineRuns)
     .innerJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
+    .innerJoin(routines, eq(routines.id, routineRuns.routineId))
     .where(
       and(
         inArray(routineRuns.status, ["started", "reported"]),
@@ -287,8 +314,9 @@ export async function releaseStalledRoutineRuns(deps: FiringDeps, now = new Date
       ),
     )
     .limit(100);
-  for (const { rr, ar } of rows) {
+  for (const { rr, ar, routine } of rows) {
     await endWithRun(deps, rr, ar, { status: "canceled", code: "stalled" }).catch(() => {});
+    await reportStalledRoutineIncident(deps, routine, rr, ar);
   }
   return rows.length;
 }

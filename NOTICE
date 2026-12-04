@@ -77,8 +77,11 @@ Third-party software keeps its own license. The license texts are next to what t
   README in apps/web/public/brands gives each logo's source, and the license texts are in
   apps/web/test/fixtures/agent-import.
 - Parts changed from OpenMausBot (Apache-2.0, "Copyright 2026 Milind Soni and OpenMausBot
-  contributors", https://github.com/milind-soni/OpenMausBot), modified by DougBot. The license text is
-  in apps/web/test/fixtures/agent-import.
+  contributors", https://github.com/milind-soni/OpenMausBot), modified by DougBot: automatic team
+  incident triage, loop bounds, and Right-Hand incident notices (`packages/engine/src/team-incidents.ts`,
+  `docs/adr/doug-0133-team-incidents.md`, adapted from `docs/team-incidents.md`, `server/incidents.ts`,
+  `server/chief-of-staff.ts`, and `server/host/chief-notices.ts`). The license text is in
+  apps/web/test/fixtures/agent-import.
 - Packages installed from npm and crates.io: the license in each package. The container
   image is built on the oven/bun image (Debian and Bun), whose parts keep their licenses.
 - deploy/speech: the speech image (the compose file's speech profile) holds NVIDIA's Parakeet TDT

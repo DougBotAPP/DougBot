@@ -534,6 +534,7 @@ export * from "./task-queue";
 export * from "./team";
 export * from "./team-actions";
 export * from "./team-agenda";
+export * from "./team-incidents";
 export * from "./team-map";
 export * from "./team-proposals";
 export * from "./team-status";
