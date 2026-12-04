@@ -827,7 +827,7 @@ function EmailInvitations({
                     {t(`members.invitations.${emails ? "resentState" : "renewedState"}`, { date: date(again) })}
                   </State>
                 ) : stuck ? (
-                  <State icon="alert" tone="soon">
+                  <State icon="alert" tone="bad">
                     {t("members.invitations.mailFailed")}
                   </State>
                 ) : off ? (

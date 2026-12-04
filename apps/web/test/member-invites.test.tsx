@@ -756,6 +756,8 @@ describe("People › Convites", () => {
         name: "Convite para rafael@acme.com",
       });
     expect(rafael().querySelector(".members-row__state")?.textContent).toBe("O e-mail não saiu");
+    // A failure reads as one, never in the attention colour, which this look draws as the lime of "done".
+    expect(rafael().querySelector(".members-row__state")?.getAttribute("data-tone")).toBe("bad");
     await click(within(rafael()).getByRole("button", { name: "Reenviar" }));
     await settle(4);
     expect(text()).toContain("O e-mail para rafael@acme.com não saiu. Copie o link.");
