@@ -343,6 +343,7 @@ import {
   modelsStillInQuota,
   noteOverloadedModel,
   noteSpentModel,
+  SUBSTITUTE_FIRST_OUTPUT_MS,
   unspentModel,
 } from "./model-quota";
 import { type NoAiCardReason, postNoAiCard, postStandInLine } from "./no-ai";
@@ -722,6 +723,8 @@ export interface EngineDeps {
   computerWakeWaitMs?: number;
   /** How long a computer turn is still read after its plan's `limit` event (default `PLAN_LIMIT_GRACE_MS`). */
   planLimitGraceMs?: number;
+  /** Tests: `SUBSTITUTE_FIRST_OUTPUT_MS`. */
+  substituteFirstOutputMs?: number;
   /** Tests: `TOOLS_MISSING_RETRY_MS`. */
   toolsMissingRetryMs?: number;
   /**
@@ -4633,6 +4636,18 @@ async function executeRunInner(
     }
     return false;
   };
+  /**
+   * "Automático" thinks with another model of its provider than the one it picked: a stand-in, which must start within
+   * `SUBSTITUTE_FIRST_OUTPUT_MS` (docs/adr/doug-0122). Never a model a person fixed, a backup of another line or the
+   * house AI.
+   */
+  const standingIn = () => {
+    const t = transcript as Transcript;
+    const pick = t.autoModel?.apiModel;
+    return isAutoModel(agent.model) && !t.house && pick !== undefined && siblingModels(pick).includes(thinker.model);
+  };
+  /** A stand-in said nothing in time since the last turn that answered: with nothing else left, people are told. */
+  let wentSilent = false;
   /** The run is no longer moved: its next claim starts on its agent's own account, in a fresh session. */
   const leaveMovedAccount = async () => {
     const t = transcript as Transcript;
@@ -6402,6 +6417,9 @@ async function executeRunInner(
       }
       const io: BrainIO = {
         signal: turnAbort ? AbortSignal.any([signal, turnAbort.signal]) : signal,
+        ...(plan.kind === "model" && standingIn()
+          ? { firstOutputMs: deps.substituteFirstOutputMs ?? SUBSTITUTE_FIRST_OUTPUT_MS }
+          : {}),
         // Brains that run a tool inline (not by yielding `tool_call`). The model brain doesn't; computer
         // brains go through the runner bridge. Both take the bridge's path: a gated call suspends the run,
         // side effects wait for the end of the turn (`takeBridgeResult`).
@@ -7372,11 +7390,13 @@ async function executeRunInner(
             }
           } else if (
             error instanceof ProviderError &&
-            turnCause === "provider_unavailable" &&
+            (turnCause === "provider_unavailable" || error.silent) &&
             isAutoModel(agent.model)
           ) {
-            // Overloaded or down for this model ("Automático" only): another model of the same key answers now instead
-            // of the run waiting it out, and the next runs skip it for a while (docs/adr/doug-0122, addendum 2026-12-04).
+            // Overloaded, down or silent past its deadline ("Automático" only): another model of the same key answers
+            // now instead of the run waiting it out, and the next runs skip it for a while (docs/adr/doug-0122,
+            // addendum 2026-12-04).
+            if (error.silent) wentSilent = true;
             noteOverloadedModel(apiFailureKey(run.orgId, thinker.credentialId, thinker.model));
             transcript.modelSwap = true;
           }
@@ -7409,18 +7429,22 @@ async function executeRunInner(
             }
           }
         }
-        // No quota on this model, or not offered, while another of the key is only passing out: the run waits as for an
-        // overloaded provider and asks again soon, never until this one's quota renews (docs/adr/doug-0122, addendum
-        // 2026-12-04).
-        if (
-          turnPlan.kind === "model" &&
+        // Nothing left to switch to, and the run waits as for an overloaded provider, saying so now with the way out
+        // (docs/adr/doug-0122, addendum 2026-12-04): after a stand-in that said nothing in time, instead of more silent
+        // tries; or with no quota on this model, or not offered it, while another of the key is only passing out,
+        // never until this one's quota renews.
+        const onlyPassing = () =>
           error instanceof ProviderError &&
-          (error.quota || keyLacksModel(error)) &&
-          transcript.modelSwap &&
+          Boolean(error.quota || keyLacksModel(error)) &&
+          transcript?.modelSwap === true &&
           !transcript.house &&
           !agent.brainAccountPinned &&
           modelsStillInQuota(siblingModels(thinker.model), (m) => apiFailureKey(run.orgId, thinker.credentialId, m))
-            .length > 0
+            .length > 0;
+        if (
+          turnPlan.kind === "model" &&
+          error instanceof ProviderError &&
+          ((wentSilent && error.retryable) || onlyPassing())
         ) {
           const busy = new ProviderError("provider overloaded", true, 503);
           busy.provider = error.provider;
@@ -7501,6 +7525,7 @@ async function executeRunInner(
       // The key answered a turn: from here the transcript is its own, and the run stays with it.
       if (turnPlan.kind === "model") {
         standIn = null;
+        wentSilent = false;
         clearProviderFailure(apiFailureKey(run.orgId, thinker.credentialId, thinker.model));
         forgetSpentModel(apiFailureKey(run.orgId, thinker.credentialId, thinker.model));
         // Another model answered for the fixed one the key lacks: the reply says which.

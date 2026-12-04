@@ -589,7 +589,7 @@ export function createOpenRouterProvider(
   const compatible = options.compatible;
   return {
     id: compatible?.id ?? "openrouter",
-    async stream(input, { apiKey, onDelta }): Promise<ModelResult> {
+    async stream(input, { apiKey, onDelta, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
       const partial: PartialUsage = {
         inputTokens: null,
@@ -645,6 +645,15 @@ export function createOpenRouterProvider(
           if (!choice) continue;
           if (choice.finish_reason) finish = choice.finish_reason;
           const delta = choice.delta;
+          const thought = delta as { reasoning?: unknown; reasoning_content?: unknown } | undefined;
+          if (
+            delta?.content ||
+            delta?.tool_calls?.length ||
+            delta?.reasoning_details?.length ||
+            thought?.reasoning ||
+            thought?.reasoning_content
+          )
+            onOutput?.();
           if (typeof delta?.content === "string" && delta.content) {
             text += delta.content;
             partial.outputChars += delta.content.length;

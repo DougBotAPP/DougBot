@@ -23,6 +23,13 @@ export function noteSpentModel(key: string, error: Pick<ProviderError, "quota" |
 export const OVERLOADED_MODEL_MS = 10 * 60_000;
 
 /**
+ * How long a model standing in for "Automático"'s pick has to produce its first output before the run gives it up: one
+ * took over 11 minutes with nothing said and nobody told. A model that is going to answer starts well within this, even
+ * thinking first; a person's own pick is never cut (docs/adr/doug-0122, addendum 2026-12-04).
+ */
+export const SUBSTITUTE_FIRST_OUTPUT_MS = 90_000;
+
+/**
  * An "Automático" model the provider says is overloaded: aside for a while, never as one with no quota or one the key
  * lacks. A quota known to be spent outlasts it.
  */
