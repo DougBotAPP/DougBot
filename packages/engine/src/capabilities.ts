@@ -215,7 +215,7 @@ export function describeCapabilities(
     }
     if (names.has("update_skill") || names.has("create_skill")) {
       lines.push(
-        "- Lasting rule from a person for how to do a task (format, order, sections): update its skill (`old_text`/`new_text`) or `create_skill` (`person_rules: true`) in their exact words in this turn.",
+        "- Person's lasting task rule (format, order, sections): update its skill (`old_text`/`new_text`) or `create_skill` (`person_rules: true`) in their words now.",
       );
     }
     // One line for both: every DM's prompt carries it (the size ceiling in turns-eval.test.ts).

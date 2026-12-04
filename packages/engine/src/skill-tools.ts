@@ -341,7 +341,7 @@ export function createSkillToolSource(
     {
       name: "update_skill",
       description:
-        "Update a skill you loaded this turn: prefer `old_text`+`new_text` to patch in a person's exact words (keeping existing rules), `person_rules: true` for task rules, or full `body`/`files` (read first). Scripts propose. No credentials.",
+        "Update a loaded skill: use `old_text`+`new_text` to patch in the person's exact words (keeping existing rules), `person_rules: true` for task rules, or full `body`/`files`. Scripts propose. No credentials.",
       scope: "skills:read",
       inputSchema: {
         type: "object",
@@ -469,7 +469,7 @@ export function createSkillToolSource(
     {
       name: CREATE_SKILL_TOOL,
       description:
-        "Create a skill for a task when a person asks or gives you a lasting rule for how to do that task (format, section order, required fields) and no matching skill exists yet: `name` kebab-case, `description` starting with 'Use when…' / 'Use quando…', `body` in the person's exact words, `person_rules: true` for task rules. Use this instead of repos/CLI folders. No credentials.",
+        "Create a skill when a person asks or states a lasting task rule (format, order, sections) and none matches: `name` kebab-case, `description` ('Use when…'/'Use quando…'), `body` in their exact words, `person_rules: true` for task rules. Never repos/CLI folders. No credentials.",
       scope: "skills:read",
       inputSchema: {
         type: "object",
