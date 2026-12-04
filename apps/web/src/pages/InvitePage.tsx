@@ -13,6 +13,8 @@ import {
   sendsEmail,
   typedCode,
 } from "@dougbot/client/lib/join-requests";
+import { legalLinkFor } from "@dougbot/client/lib/legal-links";
+import { phoneOf } from "@dougbot/client/lib/machines";
 import {
   emailTypoFix,
   isEmail,
@@ -35,7 +37,7 @@ import {
   Textarea,
 } from "@dougbot/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, type KeyboardEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -147,6 +149,7 @@ function InviteScreen({
   header?: Ref<HTMLElement>;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation();
   const inner = (
     <>
       <header className="auth__ask" ref={header} data-burst>
@@ -163,6 +166,7 @@ function InviteScreen({
       )}
     </>
   );
+  const phone = typeof navigator !== "undefined" && phoneOf(navigator.userAgent, navigator.maxTouchPoints) !== null;
   return (
     <AuthShell>
       <div className="invite">
@@ -174,6 +178,12 @@ function InviteScreen({
           </form>
         ) : (
           <div className="auth__form">{inner}</div>
+        )}
+        {/* On a phone, the way to the app: `/download` offers the one this device takes and what to type in it. */}
+        {phone && (
+          <Link className="ac-link invite__app" to="/download" target="_blank" rel="noopener">
+            {t("invite.getApp")}
+          </Link>
         )}
       </div>
     </AuthShell>
@@ -299,15 +309,17 @@ function ErrorLine({ error }: { error: string | null }) {
 
 /** The Terms and the Privacy policy, where the server has both. */
 function Terms() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const config = useAuthConfig().data;
   if (!config?.termsUrl || !config.privacyUrl) return null;
+  const termsUrl = legalLinkFor(config.termsUrl, "terms", i18n.language, window.location.origin);
+  const privacyUrl = legalLinkFor(config.privacyUrl, "privacy", i18n.language, window.location.origin);
   return (
     <p className="auth__fine">
       {t("auth.termsBefore")}
-      <a href={config.termsUrl}>{t("auth.terms")}</a>
+      <a href={termsUrl}>{t("auth.terms")}</a>
       {t("auth.termsMiddle")}
-      <a href={config.privacyUrl}>{t("auth.privacy")}</a>
+      <a href={privacyUrl}>{t("auth.privacy")}</a>
       {t("auth.termsAfter")}
     </p>
   );

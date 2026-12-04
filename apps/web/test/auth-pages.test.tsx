@@ -245,6 +245,7 @@ describe("Entrar (e-mail primeiro)", () => {
       await settle(4);
       const line = document.querySelector(".auth__place") as HTMLElement;
       expect(line.textContent).toContain("Entrando no DougBot");
+      expect(document.querySelector(".auth__selfhost")?.getAttribute("href")).toBe("/docs/install-on-a-server");
       await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Trocar de servidor" })));
       await settle(2);
       const sheet = screen().getByRole("dialog", { name: "Onde fica o seu workspace?" });
@@ -305,6 +306,8 @@ describe("Entrar (e-mail primeiro)", () => {
     await settle(4);
     const line = document.querySelector(".auth__place") as HTMLElement;
     expect(line.textContent).toContain("Entrando em ");
+    // Already a server of one's own: nothing to install.
+    expect(document.querySelector(".auth__selfhost")).toBeNull();
     await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Trocar de servidor" })));
     await settle(2);
     const sheet = screen().getByRole("dialog", { name: "Onde fica o seu workspace?" });
@@ -606,6 +609,16 @@ describe("Criar conta (e-mail novo)", () => {
     }
   });
 
+  test("sign-in offers the server's source, one link, only where the server offers it", async () => {
+    const source = "https://doug.example.com/source/dougbot-source-abc.tar.gz";
+    await renderApp("/login", { api: createFakeApi(seedState({ me: null, authConfig: { sourceDownload: source } })) });
+    const link = document.querySelector(`a[href="${source}"]`);
+    expect(link?.textContent).toMatch(/Código-fonte|Source code/);
+    cleanup();
+    await renderApp("/login", { api: createFakeApi(seedState({ me: null })) });
+    expect(document.querySelector('a[href*="/source/"]')).toBeNull();
+  });
+
   test("the terms line shows only when the server has both links, and links to them", async () => {
     const terms = "https://example.com/terms";
     await renderApp("/signup", { api: createFakeApi(seedState({ me: null, authConfig: { termsUrl: terms } })) });
@@ -616,6 +629,28 @@ describe("Criar conta (e-mail novo)", () => {
     expect(screen().getByRole("link", { name: "Termos" }).getAttribute("href")).toBe(terms);
     expect(screen().getByRole("link", { name: "Política de privacidade" }).getAttribute("href")).toBe(
       "https://example.com/privacy",
+    );
+  });
+});
+
+describe("the terms line follows the app's language", () => {
+  const official = { termsUrl: "http://localhost:3000/terms", privacyUrl: "http://localhost:3000/privacy" };
+
+  test("a Portuguese sign-up links /termos and /privacidade, another language /terms and /privacy", async () => {
+    const { services } = await renderApp("/signup", {
+      api: createFakeApi(seedState({ me: null, authConfig: official })),
+    });
+    expect(screen().getByRole("link", { name: "Termos" }).getAttribute("href")).toBe("http://localhost:3000/termos");
+    expect(screen().getByRole("link", { name: "Política de privacidade" }).getAttribute("href")).toBe(
+      "http://localhost:3000/privacidade",
+    );
+    await act(async () => {
+      await services.i18n.changeLanguage("en");
+    });
+    await settle(3);
+    expect(screen().getByRole("link", { name: "Terms" }).getAttribute("href")).toBe("http://localhost:3000/terms");
+    expect(screen().getByRole("link", { name: "Privacy policy" }).getAttribute("href")).toBe(
+      "http://localhost:3000/privacy",
     );
   });
 });

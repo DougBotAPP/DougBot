@@ -3,7 +3,7 @@ import { decidedBody, reviewDecisionOf } from "../src/lib/review-decision";
 import { reviewWords } from "../src/video-reviews/words";
 
 const OLD = [
-  "@rosa Aprovado: «Fontes · Capa do reel» V1 (review_id 0bea4648-368d-4a61-843a-b6c8483b5f23).",
+  "@rosa Aprovado: «Aurora · Capa do reel» V1 (review_id 0bea4648-368d-4a61-843a-b6c8483b5f23).",
   "",
   "HTML desta versão: artifact_id a1.",
   "",
@@ -12,7 +12,7 @@ const OLD = [
   "Antes de entregar: rode a skill self-improve-skill (se você tiver) e grave na sua skill e na sua memória o que funcionou nesta peça.",
   "",
   "Notas:",
-  "- [lâmina 2] Texto/legenda: maior [na lâmina: 62% da largura, 30% da altura] (Leticia)",
+  "- [lâmina 2] Texto/legenda: maior [na lâmina: 62% da largura, 30% da altura] (Marina)",
   "  - Anexo (imagem): ref.png — traga com import_file artifact_id a2 e use neste ponto como a nota pede",
 ].join("\n");
 
@@ -26,9 +26,9 @@ describe("reviewDecisionOf", () => {
 
   test("an older body keeps the decision and the person's words, never the agent's instructions", () => {
     const d = reviewDecisionOf(OLD, { videoReview: { id: "r1", decision: "approve", version: 1 } });
-    expect(d?.title).toBe("Fontes · Capa do reel");
+    expect(d?.title).toBe("Aurora · Capa do reel");
     expect(d?.handle).toBe("rosa");
-    expect(d?.said).toBe("Ficou ótimo.\n\n- [lâmina 2] Texto/legenda: maior (Leticia)\n  - Anexo (imagem): ref.png");
+    expect(d?.said).toBe("Ficou ótimo.\n\n- [lâmina 2] Texto/legenda: maior (Marina)\n  - Anexo (imagem): ref.png");
   });
 
   test("an older request for changes drops the line to the agent", () => {

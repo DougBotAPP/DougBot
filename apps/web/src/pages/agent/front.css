@@ -136,6 +136,14 @@ html:not([data-pointer]) .agf-tile:focus-visible {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+/* Beside its button the words need a column worth reading: less than that, the button goes under them. */
+.agf-wait.ac-actline > .agf-wait__words {
+  flex: 1 1 240px;
+}
+.agf-wait__words > .muted {
+  flex: 1 1 160px;
+  min-width: 0;
+}
 
 .agf-facts.ac-card {
   padding-block: var(--space-1);

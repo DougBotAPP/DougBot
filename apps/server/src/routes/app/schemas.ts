@@ -936,6 +936,9 @@ const MessageBase = z.object({
             .literal(true)
             .optional()
             .openapi({ description: "`waiting_input` because its AI provider is down: it retries by itself." }),
+          quota: z.object({ until: z.string().optional() }).optional().openapi({
+            description: "That `outage` is a spent quota, with when it renews if the provider said.",
+          }),
           computer: z.enum(["queued", "away", "line"]).optional().openapi({
             description:
               "`waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`); long work in the agent's line of work (`line`).",

@@ -260,20 +260,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The backend suite (PGlite, servers) on five runners at once. One file after another, a third of it took
+  # The backend suite (PGlite, servers) on eight runners at once (five until 2026-12-03, when the shards began to
+  # hit their 25 minutes as the suite grew: eight put each one's share back near the 9 to 17 minutes of before). One file after another, a third of it took
   # 13 to 20 minutes on a runner whose other cores sat idle (2026-11-10), so each runner now spreads its files
   # over its cores and Bun does the split. In three, a shard took 9 to 17 minutes on GitHub's 4 vCPU runners
-  # (2026-11-11), so the split is in five. The paths select the same test files as before.
+  # (2026-11-11), so the split went to five, then to eight. The paths select the same test files as before.
   test-backend:
-    name: Test (backend ${{ matrix.shard }}/5)
+    name: Test (backend ${{ matrix.shard }}/8)
     needs: changes
     if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.backend == 'true'
     runs-on: ${{ vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
-    timeout-minutes: 30
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       # The engine's own folder only: the suites in its subfolders are not part of this job.
       PATHS: >-
@@ -285,11 +286,11 @@ jobs:
       - *cache-bun
       - *install
       # Test files run on every core, each in a process and with modules of its own (--parallel), and Bun splits
-      # them in five by count. Splitting by each file's measured time was tried (2026-11-10): the shards then
+      # them in eight by count. Splitting by each file's measured time was tried (2026-11-10): the shards then
       # opened with their heaviest files all at once and ran 40 to 60% longer.
       - name: Test
-        timeout-minutes: 25
-        run: bun test --parallel --shard=${{ matrix.shard }}/5 $PATHS 2>&1 | tee test.log
+        timeout-minutes: 45
+        run: bun test --parallel --shard=${{ matrix.shard }}/8 $PATHS 2>&1 | tee test.log
       - &keep-test-errors
         name: Keep errors
         if: always()
@@ -330,7 +331,7 @@ jobs:
       - name: Test (web and design system)
         if: env.SHARED == 'true' || env.WEB == 'true'
         # The whole suite takes about 10 minutes on one runner now (3320 tests, 612 s on 2026-11-06).
-        timeout-minutes: 15
+        timeout-minutes: 30
         # The preload saves every screen the tests reach, for the geometry check below. It costs a few percent.
         env:
           GEOMETRY_OUT: ${{ runner.temp }}/geometry
@@ -378,42 +379,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The desktop app's Rust tests (src-tauri): the server here's folder and secrets, its copies, what runs after an
-  # exit, the setup's limits and Cancel, where links and frames open, Tailscale's output. Unix tests, so Linux is
-  # enough (the Desktop workflow's server smoke covers the Windows stop). The build wants the web view's files, the
-  # icons and the two sidecars: stand-ins here.
-  test-desktop-rust:
-    name: Test (desktop, Rust)
+  # The desktop app (Electron, docs/adr/doug-0104-desktop-electron.md): the three builds, the preloads run in a bare VM
+  # the way the sandbox will run them, and the app's tests: the window layer's rules (where a link goes, what the site may
+  # ask, which window may call which command), the cookies, the server here's folder and secrets, its copies, what runs
+  # after an exit, the setup's limits and Cancel, Tailscale's output. They need no display and no Electron binary (the
+  # Desktop workflow's own jobs boot the packed app on a virtual screen).
+  test-desktop-electron:
+    name: Test (desktop, Electron)
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: System libraries
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
       - *setup-bun
       - *cache-bun
       - *install
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: apps/desktop/src-tauri -> target
-      - name: Stand-ins for what the app bundles
-        working-directory: apps/desktop
-        run: |
-          mkdir -p dist src-tauri/binaries
-          printf '<!doctype html>\n' > dist/index.html
-          for bin in agentes-runner agent-browser; do
-            install -m 755 /dev/null "src-tauri/binaries/$bin-x86_64-unknown-linux-gnu"
-          done
-          bun scripts/icons.ts
-          bun run tauri icon app-icon-tile.png
-      - name: Rust tests
-        working-directory: apps/desktop/src-tauri
-        run: cargo test
+      - name: Build the app (main, preloads, pages)
+        run: bun run --filter '@dougbot/desktop' build
+      - name: Run the built preloads the way the sandbox will
+        run: bun run --filter '@dougbot/desktop' verify:preload
+      - name: Tests
+        run: bun test --timeout 20000 apps/desktop/test
 
   # Whole-history secret scan with the pinned gitleaks image (the GitHub action needs a license key
   # for organization repos; the CLI does not), and the boundaries check: no cloud/ or ee/ imports, no
@@ -506,10 +493,21 @@ jobs:
       URL: http://localhost:3000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The commit's own files for the image's source offer (docs/adr/doug-0125-source-offer.md): the image's context
+      # has no .git. A key, a house text or a denied name in them fails the build.
+      - name: Source export
+        id: source
+        run: |
+          git archive --format=tar --output=.source-offer/commit.tar HEAD
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "built_at=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          build-args: |
+            DOUG_COMMIT=${{ steps.source.outputs.commit }}
+            DOUG_BUILT_AT=${{ steps.source.outputs.built_at }}
           load: true
           tags: ${{ env.DOUGBOT_IMAGE }}
           cache-from: type=gha,scope=app-amd64
@@ -621,6 +619,14 @@ jobs:
       # The image's context has no .git: the web build reads the notes from this file (RELEASE_LOG_ARGS).
       - name: Release notes
         run: git log -n300 --no-merges --format='%H %s' > release-log.txt
+      # The commit's own files for the image's source offer (docs/adr/doug-0125-source-offer.md): the image's context
+      # has no .git. A key, a house text or a denied name in them fails the build.
+      - name: Source export
+        id: source
+        run: |
+          git archive --format=tar --output=.source-offer/commit.tar HEAD
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "built_at=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -637,6 +643,9 @@ jobs:
         id: app
         with:
           context: .
+          build-args: |
+            DOUG_COMMIT=${{ steps.source.outputs.commit }}
+            DOUG_BUILT_AT=${{ steps.source.outputs.built_at }}
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           provenance: mode=max
@@ -786,13 +795,15 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: bun scripts/native-package.ts packages --version "${TAG#v}" --out "$RUNNER_TEMP/native"
+      # `install.sh` checks `native.json` with the minisign key the Tauri app's updater used, and the Electron app has no
+      # Tauri dependency: the signer comes from the pinned CLI, only here, so the signature's format stays the same.
       - name: Sign native.json
-        working-directory: apps/desktop
+        # `signer sign` reads the key from these two names.
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          bun run tauri signer sign "$RUNNER_TEMP/native/native.json"
+          bunx --bun @tauri-apps/cli@2.5.0 signer sign "$RUNNER_TEMP/native/native.json"
           test -s "$RUNNER_TEMP/native/native.json.sig"
       - name: Attach them to the release
         env:
@@ -808,7 +819,7 @@ jobs:
     name: CI result
     if: always()
     needs:
-      [changes, check, test-backend, test-web, test-desktop-rust, secrets, isolation-root, compose, build, publish, release-install, release-native]
+      [changes, check, test-backend, test-web, test-desktop-electron, secrets, isolation-root, compose, build, publish, release-install, release-native]
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:

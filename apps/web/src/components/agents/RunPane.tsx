@@ -1,5 +1,5 @@
 import type { Agent, StepOutcome } from "@dougbot/client";
-import { runsInChannel, useArtifact, useArtifacts } from "@dougbot/client";
+import { runsAtWork, useArtifact, useArtifacts } from "@dougbot/client";
 import { layWords } from "@dougbot/client/lib/lay-words";
 import { planNext } from "@dougbot/client/lib/run-plan";
 import { shownName } from "@dougbot/client/lib/shown-name";
@@ -46,7 +46,7 @@ export function RunPane({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const [tab, setTab] = useState<Tab>("now");
-  const run = useStreams((s) => runsInChannel(s, channelId).find((r) => r.agentId === agent.id && !r.provisional));
+  const run = useStreams((s) => runsAtWork(s, channelId).find((r) => r.agentId === agent.id && !r.provisional));
   const { canStop, stop } = useStopRun();
   const simple = simpleScreens(org);
   const items = run ? toolItemsLive(run.work ?? []) : [];

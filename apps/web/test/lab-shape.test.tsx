@@ -51,6 +51,7 @@ describe("the shell", () => {
     expect(railNames()).toEqual([
       "Início",
       "Tarefas",
+      "Marketplace",
       "Apps",
       "Mais",
       // From the top of its foot: the usage (one button for every AI connected: here the workspace's Anthropic key),

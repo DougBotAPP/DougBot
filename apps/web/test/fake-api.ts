@@ -145,6 +145,7 @@ import { createFakeKanban, type FakeKanban } from "./fakes/kanban";
 import { createFakeLive, type FakeLive } from "./fakes/live";
 import { createFakeMachines, type FakeMachines } from "./fakes/machines";
 import { createFakeMail, type FakeMail } from "./fakes/mail";
+import { createFakeMarketplace, type FakeMarketplace } from "./fakes/marketplace";
 import { createFakeMissions } from "./fakes/missions";
 import { createFakeNotifications } from "./fakes/notifications";
 import { createMockPlanning } from "./fakes/planning";
@@ -1382,6 +1383,7 @@ type FakedParts =
   | "routines"
   | "threads"
   | "missions"
+  | "marketplace"
   | "dashboards"
   | "kanban"
   | "crm"
@@ -1873,8 +1875,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       }),
       savePhoneLine: async (_orgId, input) => ({
         state: "ok",
-        fromNumber: "+19788980563",
-        mine: { url: input.url, fromNumber: "+19788980563", hint: input.token.slice(-4) },
+        fromNumber: "+15555550199",
+        mine: { url: input.url, fromNumber: "+15555550199", hint: input.token.slice(-4) },
         editable: true,
         engine: "gpt-live",
         engines: ["gpt-live"],
@@ -4059,8 +4061,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (!a) throw new ApiError(404, "not_found", "Approval not found");
         return structuredClone(a);
       },
-      approve: async (orgId, approvalId, reason, always, via) => {
+      approve: async (orgId, approvalId, reason, always, via, edits) => {
         if (via) log("via", via);
+        if (edits) log("approvals.edits", approvalId, edits);
         if (!always) return decide(orgId, approvalId, "approved", reason);
         const a = state.approvals.find((x) => x.id === approvalId);
         const kind = a?.approveAlways;
@@ -4449,6 +4452,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       reads: async () => [],
     },
+    safety: {
+      report: async (orgId, input) => {
+        log("safety.report", orgId, input);
+        return { reported: true };
+      },
+      blocks: async () => [],
+      block: async (orgId, userId) => log("safety.block", orgId, userId),
+      unblock: async (orgId, userId) => log("safety.unblock", orgId, userId),
+    },
     reads: {
       mute: async (orgId, channelId, muted) => {
         log("reads.mute", orgId, channelId, muted);
@@ -4771,6 +4783,8 @@ export const fakeDashboardsOf = new WeakMap<ApiClient, FakeDashboards>();
 export const fakeKanbanOf = new WeakMap<ApiClient, FakeKanban>();
 /** The internal CRM fake (docs/adr/doug-0088-flexible-crm-boards.md) behind each `createFakeApi` client. */
 export const fakeCrmOf = new WeakMap<ApiClient, FakeCrm>();
+/** The Marketplace fake (docs/adr/doug-0114-marketplace-bots-skills.md) behind each `createFakeApi` client. */
+export const fakeMarketplaceOf = new WeakMap<ApiClient, FakeMarketplace>();
 /** The approval portal behind a fake client (ADR 9001): its cards, posts and sends. */
 export const fakePortalOf = new WeakMap<ApiClient, FakePortal>();
 
@@ -4861,6 +4875,20 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   );
   state.drive = artifacts;
   const live = createFakeLive(ctx, (method, ...args) => state.calls.push({ method, args }), artifacts);
+  const skills = createFakeSkills(
+    ctx,
+    (method, ...args) => state.calls.push({ method, args }),
+    () => {
+      const github = state.connections.find((c) => c.connector === "github" && !c.revokedAt);
+      return !github ? "none" : github.id === state.refusedGithub ? "refused" : "ok";
+    },
+  );
+  const marketplace = createFakeMarketplace(
+    ctx,
+    (method, ...args) => state.calls.push({ method, args }),
+    () => state.agents,
+    skills,
+  );
   const client: ApiClient = {
     ...http,
     apps: apps.client,
@@ -4879,14 +4907,8 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     wiki: createFakeWiki(ctx, (method, ...args) => state.calls.push({ method, args })),
     threads,
     missions: createFakeMissions(ctx, (method, ...args) => state.calls.push({ method, args })),
-    skills: createFakeSkills(
-      ctx,
-      (method, ...args) => state.calls.push({ method, args }),
-      () => {
-        const github = state.connections.find((c) => c.connector === "github" && !c.revokedAt);
-        return !github ? "none" : github.id === state.refusedGithub ? "refused" : "ok";
-      },
-    ),
+    marketplace: marketplace.client,
+    skills,
     access,
     // Someone else's personal server comes with the agents that hold it, as the backend lists it with `others`.
     customConnectors: {
@@ -5191,6 +5213,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   fakeDashboardsOf.set(client, dashboards);
   fakeKanbanOf.set(client, kanban);
   fakeCrmOf.set(client, crm);
+  fakeMarketplaceOf.set(client, marketplace);
   fakePortalOf.set(client, portal);
   fakeLiveOf.set(client, live);
   fakeBrowserOf.set(client, browser);

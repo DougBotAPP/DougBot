@@ -80,10 +80,13 @@ describe("someone else's bubble", () => {
 
   test("the words start under the name and never pass the bubble's edge", async () => {
     const row = await read("chat/MessageRow.tsx");
-    expect(row).toContain('justifyContent: "flex-start",');
+    // The words are a block at the bubble's left edge, as wide as the bubble lets them (never a row that slides them
+    // right); the time sits over the corner of their last line (`stampRoom`, bubble-stamp.test.ts).
+    expect(row).toContain('bubbleLine: { position: "relative" },');
     expect(row).not.toContain('justifyContent: "flex-end",\n    alignItems: "flex-end",\n    columnGap: 8');
+    // A text that ends in a card or a table keeps the wrapping row it always had, its words never wider than the bubble.
     expect(row).toContain('bubbleWords: { flexShrink: 1, minWidth: 0, maxWidth: "100%" },');
-    expect(row).toContain("<View style={styles.bubbleWords}>{words}</View>");
+    expect(row).toContain("{stampBeside ? words : <View style={styles.bubbleWords}>{words}</View>}");
   });
 });
 
@@ -183,7 +186,7 @@ describe("the rows follow the same choice as the web", () => {
     expect(page).toContain("const faced = !right && facesShown(style, dm);");
     expect(page).toContain("<RowLookContext.Provider value={look}>");
     expect(page).toContain("text: CHAT_TEXT[size]");
-    expect(page).toContain("<MessageText body={line.text}");
+    expect(page).toContain("body={line.text}");
     expect(page).toContain("lookRows.bubblesRow");
   });
 

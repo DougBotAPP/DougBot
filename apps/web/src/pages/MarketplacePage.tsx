@@ -1,0 +1,224 @@
+import type { MarketplaceBotView, MarketplaceSkillView } from "@dougbot/client";
+import { useImportMarketplaceBot, useMarketplaceCatalog } from "@dougbot/client";
+import {
+  Button,
+  EmptyState,
+  FilterToggle,
+  GroupHeading,
+  PageHeader,
+  SearchField,
+  Segmented,
+  Toolbar,
+} from "@dougbot/ui";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ErrorState, LoadingCards } from "@/components/Loading";
+import { BotCard } from "@/components/marketplace/BotCard";
+import { BotDetailDialog } from "@/components/marketplace/BotDetailDialog";
+import { useBotImported } from "@/components/marketplace/hooks";
+import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
+import { SendSkillDialog } from "@/components/marketplace/SendSkillDialog";
+import { SkillCard } from "@/components/marketplace/SkillCard";
+import { SkillDetailDialog } from "@/components/marketplace/SkillDetailDialog";
+import { searchItems } from "@/components/marketplace/search";
+import { categoryName, useMarketplaceError, useMarketplaceWords } from "@/components/marketplace/words";
+import { useOrg } from "@/components/org-context";
+import { useToast } from "@/lib/toast";
+import "./marketplace.css";
+
+export const MARKETPLACE_TABS = ["all", "bots", "skills"] as const;
+export type MarketplaceTab = (typeof MARKETPLACE_TABS)[number];
+export const isMarketplaceTab = (v: unknown): v is MarketplaceTab => MARKETPLACE_TABS.includes(v as MarketplaceTab);
+
+/**
+ * The Marketplace (docs/adr/doug-0114-marketplace-bots-skills.md): the ready-made bots and skills, and what this
+ * workspace and the server's others published. A bot comes with one click, a skill goes to the bots picked. The whole
+ * catalog comes once and is narrowed here, so typing and switching never wait on the server.
+ */
+export function MarketplacePage({
+  tab,
+  category,
+  onFilter,
+}: {
+  tab: MarketplaceTab;
+  category?: string;
+  onFilter: (next: { tab: MarketplaceTab; category?: string }) => void;
+}) {
+  const { i18n } = useTranslation();
+  const { org } = useOrg();
+  const w = useMarketplaceWords();
+  const toast = useToast();
+  const say = useMarketplaceError();
+  const catalog = useMarketplaceCatalog(org.id, { locale: i18n.language });
+  const importBot = useImportMarketplaceBot(org.id);
+  const imported = useBotImported();
+  const [importing, setImporting] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [published, setPublished] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [bot, setBot] = useState<MarketplaceBotView | null>(null);
+  const [skill, setSkill] = useState<MarketplaceSkillView | null>(null);
+  const [sending, setSending] = useState<MarketplaceSkillView | null>(null);
+  const data = catalog.data;
+  const everything = [...(data?.bots ?? []), ...(data?.skills ?? [])];
+  const anyPublished = everything.some((item) => item.source === "listing");
+  // Only the categories that hold something, and the one in the address, so it can always be turned off.
+  const categories = (data?.categories ?? []).filter(
+    (c) => c === category || everything.some((item) => item.category === c),
+  );
+  // The filter goes with the last listing: its toggle would be gone, and nothing could turn it off.
+  const onlyPublished = published && anyPublished;
+  const narrowed = <T extends MarketplaceBotView | MarketplaceSkillView>(items: T[]) =>
+    searchItems(items, query).filter(
+      (item) => (!category || item.category === category) && (!onlyPublished || item.source === "listing"),
+    );
+  const bots = data && tab !== "skills" ? narrowed(data.bots) : [];
+  const skills = data && tab !== "bots" ? narrowed(data.skills) : [];
+  const reset = () => {
+    setQuery("");
+    setPublished(false);
+    onFilter({ tab });
+  };
+  const importNow = (item: MarketplaceBotView) => {
+    setImporting(item.id);
+    importBot.mutate(
+      { itemId: item.id, input: { locale: i18n.language } },
+      {
+        onSuccess: imported,
+        onError: (e) => toast.show(say(e), "error"),
+        onSettled: () => setImporting(null),
+      },
+    );
+  };
+  return (
+    <div className="page page--list marketplace">
+      <PageHeader
+        title={w.title}
+        meta={w.subtitle}
+        actions={
+          data?.permissions.canPublish && (
+            <Button icon="upload" onClick={() => setPublishing(true)}>
+              {w.publish}
+            </Button>
+          )
+        }
+      />
+      <Toolbar
+        label={w.filters}
+        search={
+          <SearchField
+            aria-label={w.search}
+            placeholder={w.search}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onClear={() => setQuery("")}
+            clearLabel={w.clearSearch}
+          />
+        }
+      >
+        <Segmented
+          value={tab}
+          onValueChange={(next) => onFilter({ tab: next, category })}
+          label={w.view}
+          options={MARKETPLACE_TABS.map((value) => ({ value, label: w.tabs[value] }))}
+        />
+        {anyPublished && (
+          <FilterToggle pressed={onlyPublished} onPressedChange={setPublished}>
+            {w.published}
+          </FilterToggle>
+        )}
+        {categories.map((c) => (
+          <FilterToggle
+            key={c}
+            pressed={category === c}
+            onPressedChange={(on) => onFilter({ tab, category: on ? c : undefined })}
+          >
+            {categoryName(w, c)}
+          </FilterToggle>
+        ))}
+      </Toolbar>
+      {catalog.isLoading && <LoadingCards count={6} />}
+      {catalog.isError && !data && <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />}
+      {data && bots.length + skills.length === 0 && (
+        <EmptyState
+          size="page"
+          icon="search"
+          title={w.empty.title}
+          actions={<Button onClick={reset}>{w.empty.reset}</Button>}
+        >
+          {w.empty.text}
+        </EmptyState>
+      )}
+      {data && bots.length + skills.length > 0 && (
+        <div className="ac-groups">
+          {bots.length > 0 && (
+            <section aria-labelledby="mp-bots">
+              <GroupHeading id="mp-bots" title={w.tabs.bots} count={bots.length} />
+              <ul className="mp-grid" aria-labelledby="mp-bots">
+                {bots.map((b) => (
+                  <li key={b.id}>
+                    <BotCard
+                      bot={b}
+                      canImport={data.permissions.canImportBots}
+                      importing={importing === b.id}
+                      busy={importBot.isPending}
+                      onImport={() => importNow(b)}
+                      onDetails={() => setBot(b)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {skills.length > 0 && (
+            <section aria-labelledby="mp-skills">
+              <GroupHeading id="mp-skills" title={w.tabs.skills} count={skills.length} />
+              <ul className="mp-grid" aria-labelledby="mp-skills">
+                {skills.map((s) => (
+                  <li key={s.id}>
+                    <SkillCard skill={s} onSend={() => setSending(s)} onDetails={() => setSkill(s)} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      )}
+      {data && bot && (
+        <BotDetailDialog
+          key={bot.id}
+          bot={bot}
+          canImport={data.permissions.canImportBots}
+          onClose={() => setBot(null)}
+        />
+      )}
+      {skill && (
+        <SkillDetailDialog
+          key={skill.id}
+          skill={skill}
+          onClose={() => setSkill(null)}
+          onSend={() => {
+            setSkill(null);
+            setSending(skill);
+          }}
+          onBot={(id) => {
+            const found = data?.bots.find((b) => b.id === id);
+            if (!found) return;
+            setSkill(null);
+            setBot(found);
+          }}
+        />
+      )}
+      {data && sending && (
+        <SendSkillDialog
+          key={sending.id}
+          skill={sending}
+          agents={data.editableAgents}
+          permissions={data.permissions}
+          onClose={() => setSending(null)}
+        />
+      )}
+      {publishing && <PublishMarketplaceDialog onClose={() => setPublishing(false)} />}
+    </div>
+  );
+}

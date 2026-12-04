@@ -195,6 +195,18 @@ describe("finding the settings", () => {
     expect(await inPalette()).toBe(false);
   });
 
+  test("DougBot's own server that offers its source shows Sobre, with that source", async () => {
+    const source = "https://dougbot.example.com/source/dougbot-source-abc.tar.gz";
+    const state = seedState({ authConfig: { cloud: true, sourceDownload: source } });
+    state.instance = { version: "2026.12.03.1", sourceUrl: source };
+    await go("settings/about", state);
+    expect(
+      screen()
+        .getByRole("link", { name: /dougbot-source-abc/ })
+        .getAttribute("href"),
+    ).toBe(source);
+  });
+
   test("a section the person's role doesn't open says so where it lands, never silently on Sua conta", async () => {
     const state = seedState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";

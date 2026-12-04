@@ -149,6 +149,7 @@ import {
   chatTimeOf,
   consultationsOf,
   DOUBLE_TAP_MS,
+  endsInText,
   hangsUnder,
   hidesBody,
   MSG_AVATAR,
@@ -165,6 +166,7 @@ import {
   reactionPills,
   rowFrame,
   savedFilesOf,
+  stampRoom,
   workStepsOf,
 } from "./logic";
 import { lookRows, RowPartContext, useRhythm, useRowLook } from "./look";
@@ -633,8 +635,9 @@ function RowBody({
     const meLine = bubbled && look.names && (run === "start" || run === "solo") && !m.local;
     // The time and marks inside my bubble: the green's own ink on Tom forte, else the glass's (`bubbleGlass` stamp).
     const stampInk = solidInk ?? (strongMine ? undefined : (myGlass.stamp ?? undefined));
+    const stampBeside = Boolean(body) && endsInText(body);
     const stamp = (
-      <View style={styles.stamp}>
+      <View style={stampBeside ? styles.stampCorner : styles.stamp}>
         <Text variant="caption" tone="muted" style={stampInk ? { color: stampInk } : undefined}>
           {when.time(m.createdAt)}
         </Text>
@@ -643,6 +646,9 @@ function RowBody({
     );
     // A voice message and a choice's answer lead with their own player or line, so their time stays under them.
     const myBubble = bubbled && Boolean(body) && !voiceOf(meta) && !choiceReply;
+    // A one-to-one conversation shows no times in its bubbles (the redesign's DM); a group says "Você · 09:12" over the
+    // first of a run and the time at the end of the others.
+    const myStamp = myBubble && !m.local && !meLine && look.names;
     const player = voiceOf(meta) ? (
       <View style={styles.meFiles}>
         <VoiceMessage message={m} mine />
@@ -673,12 +679,13 @@ function RowBody({
         ]}
       >
         {quote ? <QuotePlate reply={quote} onJump={onQuote} {...(solidInk ? { ink: solidInk } : {})} /> : null}
-        <View style={bubbled ? styles.bubbleLine : undefined}>
-          <View style={bubbled ? styles.bubbleWords : undefined}>
+        <View style={bubbled ? (stampBeside ? styles.bubbleLine : styles.bubbleLineRow) : undefined}>
+          <View style={bubbled && !stampBeside ? styles.bubbleWords : undefined}>
             <ClippedMessage id={m.id} behind={[strongMine ? (look.fill ?? c.bubble) : myGlass.base]} ink={solidInk}>
               <MessageText
                 mine
                 body={body}
+                room={myStamp && stampBeside ? stampRoom(when.time(m.createdAt), true) : undefined}
                 muted={m.local === "pending"}
                 selectable={false}
                 accent={accent}
@@ -688,8 +695,7 @@ function RowBody({
               />
             </ClippedMessage>
           </View>
-          {/* A one-to-one conversation shows no times in its bubbles (the redesign's DM); a group says "Você · 09:12". */}
-          {myBubble && !m.local && !meLine && look.names ? stamp : null}
+          {myStamp ? stamp : null}
         </View>
       </View>
     ) : player ? (
@@ -889,6 +895,17 @@ function RowBody({
       answers={answers}
     />
   ) : null;
+  // The time ends a bubble of someone else's words (a person's, or a mention of me's), over the corner of its last
+  // line: the room it takes there is part of the words' own layout (`stampRoom`), so it fits beside them or breaks
+  // the line in the one pass that also measures the bubble's height. An agent's words keep no bubble (`bare`): they
+  // wear a time only in a group, after the first of a run.
+  const bareAgent = isAgent && !mentionsMe;
+  const theirStamp =
+    bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply && (!bareAgent || (look.names && grouped));
+  // A text that ends in a card or a table has no last line to share: its time goes under it, in the flow.
+  const stampBeside = Boolean(body) && endsInText(body);
+  const theirRoom =
+    theirStamp && stampBeside ? stampRoom(when.time(m.createdAt), Boolean(receipt || seenBy)) : undefined;
   const saying = (text: string) => (
     <MessageText
       body={text}
@@ -898,6 +915,7 @@ function RowBody({
       channelRefs={channelRefsOf(m.meta)}
       everyone={m.meta?.mentionsEveryone === true}
       answers={answers}
+      room={theirRoom}
     />
   );
   const words = deviceWait ? (
@@ -1012,10 +1030,10 @@ function RowBody({
                       {!grouped && (look.names || tagged) ? who(!(bare && look.names)) : null}
                       {quote ? <QuotePlate reply={quote} onJump={onQuote} /> : null}
                       {opener}
-                      <View style={styles.bubbleLine}>
-                        <View style={styles.bubbleWords}>{words}</View>
-                        {(bare && look.names && !grouped) || (bare && !look.names) ? null : (
-                          <View style={styles.stamp}>
+                      <View style={stampBeside ? styles.bubbleLine : styles.bubbleLineRow}>
+                        {stampBeside ? words : <View style={styles.bubbleWords}>{words}</View>}
+                        {theirStamp ? (
+                          <View style={stampBeside ? styles.stampCorner : styles.stamp}>
                             <Text variant="caption" tone="muted">
                               {when.time(m.createdAt)}
                             </Text>
@@ -1023,7 +1041,7 @@ function RowBody({
                               <ReceiptMark message={m} mine={mine} receipt={receipt} seenBy={seenBy} />
                             ) : null}
                           </View>
-                        )}
+                        ) : null}
                       </View>
                     </View>
                   </>
@@ -1622,19 +1640,34 @@ const styles = StyleSheet.create({
   // The words, then the time at the line's end (its `marginLeft: "auto"`), or on a line of its own under them. The
   // words start on the bubble's left edge, under the name: with `flex-end` a line the time didn't fit beside slid to the
   // right, out of line with the name.
-  bubbleLine: {
+  // The words, with the time over the corner of their last line: the words end in an invisible copy of it (`stampRoom`),
+  // so the room is part of their own text layout. A flex-wrap row decided the wrap in a second pass, after the bubble's
+  // height was measured with the time beside the words, and cut the time off when it landed under them.
+  bubbleLine: { position: "relative" },
+  // A text that ends in a card or a table has no last line to share: the words and the time in a wrapping row, the
+  // time after them or under them (the layout the stamp had before its room).
+  bubbleLineRow: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "flex-start",
     alignItems: "flex-end",
     columnGap: 8,
   },
-  // Never wider than the bubble's inside: the words wrap there (Yoga measures them so; the board's browser needs it).
   bubbleWords: { flexShrink: 1, minWidth: 0, maxWidth: "100%" },
   bubbleEnd: { alignSelf: "flex-end" },
   mineMax: { maxWidth: 280 },
   retry: { fontWeight: "600", textDecorationLine: "underline" },
-  stamp: { flexDirection: "row", alignItems: "center", gap: 4, height: 16, marginLeft: "auto" },
+  stamp: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 16, marginLeft: "auto" },
+  // The time and marks over the bubble's bottom-right corner, on the room the words leave (`stampRoom`).
+  stampCorner: {
+    position: "absolute",
+    right: 0,
+    bottom: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minHeight: 16,
+  },
   compactLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },
   name: { fontWeight: "600", fontSize: 14, lineHeight: 19, flexShrink: 1 },
   // The redesign's prominent name (rule 12): Manrope 800 in ink.
@@ -1644,7 +1677,7 @@ const styles = StyleSheet.create({
   youName: { fontFamily: DB_FONTES.titulo800, fontWeight: "800", fontSize: 14.5, letterSpacing: -0.15 },
   me: { paddingLeft: 64, paddingRight: 16, alignItems: "flex-end" },
   meParts: { alignSelf: "stretch" },
-  meTime: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, height: 16 },
+  meTime: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, minHeight: 16 },
   mePressed: { opacity: 0.7 },
   meEnd: { alignSelf: "flex-end" },
   bubble: {

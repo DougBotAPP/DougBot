@@ -302,7 +302,7 @@ export function intentOptions(
   view: Pick<
     AgentBrain,
     "brain" | "model" | "effectiveModel" | "options" | "accounts" | "account" | "ownSignIn" | "ownUsage"
-  >,
+  > & { ownSignedOut?: Parameters<typeof modelPickerTiles>[1]["ownSignedOut"] },
   ownerUserId: string | null,
   api: [string, ModelChoice[]][],
   apiModel: string | null,
@@ -313,6 +313,8 @@ export function intentOptions(
   for (const tile of tiles) {
     const accounts: (PickerAccount | undefined)[] = tile.kind === "model" ? [undefined] : tile.accounts;
     for (const account of accounts) {
+      // Nobody signed in there: never an option as if it were ready.
+      if (account?.signedOut) continue;
       const place = { tile, account };
       const rows = modelPickerModels(t, locale, view, tile, account, api, apiModel).filter(
         (m) => !m.auto && !m.refused,

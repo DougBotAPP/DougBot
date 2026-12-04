@@ -1,16 +1,37 @@
 /*
  * agentes for Mac (ADR 0036): the site in the app's window. `html[data-desktop]` is set
  * by main.tsx when the app loaded it. The window has no title bar of its own: its three buttons float over
- * the top-left corner (main_window.rs puts them in the middle of these 48px).
+ * the top-left corner (the window's own `trafficLightPosition` puts them in the middle of these 48px).
  */
 :root {
   /*
-   * The app sets --app-zoom with ⌘+/⌘− (main_window.rs `fit_page`): the bar stays 48pt and the room for the
+   * The app sets --app-zoom with ⌘+/⌘− (electron/main/main-window.ts `fitPage`): the bar stays 48pt and the room for the
    * window's buttons stays theirs, which don't zoom. 48: the ⌘K field (32) with 8 over it and 8 under it.
    */
   --titlebar-h: calc(48px / var(--app-zoom, 1));
   /* The window's close, minimize and zoom buttons. */
   --titlebar-lights: calc(78px / var(--app-zoom, 1));
+}
+/* Dragging the window by its bar (ADR doug-0104): `data-tauri-drag-region` is the attribute the bar has always carried, so
+   the engine's own `app-region` goes on it and every control inside it stays clickable. The app also adds these two rules
+   to the page it loads (main-window.ts `DRAG_CSS`), so a server older than this stylesheet drags the same way. */
+html[data-desktop] [data-tauri-drag-region] {
+  -webkit-app-region: drag;
+}
+html[data-desktop]
+  :is(
+    button,
+    a,
+    input,
+    textarea,
+    select,
+    [role="button"],
+    [tabindex],
+    .titlebar__nav,
+    .titlebar__workspace,
+    .titlebar__search
+  ) {
+  -webkit-app-region: no-drag;
 }
 /* Painted in software (main.tsx `data-desktop-renderer`): every blur and endless loop is a repaint on the CPU, many
    times a second. Glass turns solid, and a loop runs once. */
@@ -460,10 +481,14 @@ html[data-desktop="mac"] .shell__main .ac-composer {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html[data-desktop="mac"] .channel__messages .ac-msg {
+html[data-desktop] .channel__messages .ac-msg {
   contain: style;
 }
-html[data-desktop="mac"] .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="ok"] > .ac-bot:not(.ac-bot--vivo),
-html[data-desktop="mac"] .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="repouso"] > .ac-bot:not(.ac-bot--vivo) {
+html[data-desktop] .channel__composer,
+html[data-desktop] .channel__messages {
+  contain: style;
+}
+html[data-desktop] .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="ok"] > .ac-bot:not(.ac-bot--vivo),
+html[data-desktop] .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="repouso"] > .ac-bot:not(.ac-bot--vivo) {
   animation: none;
 }

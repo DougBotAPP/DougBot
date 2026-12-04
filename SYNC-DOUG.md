@@ -17,7 +17,7 @@ O resto deste arquivo descreve o oficial acompanhando o agentes.chat; um fork ac
 
 ## Branches
 - `main`: o que roda em produção (https://time.zimcontent.com) = `main` do oficial + as nossas mudanças. A Action diária avança o `main` sozinha quando a mistura passa no portão; produção só muda quando alguém sobe a imagem.
-- `doug-ui`: piloto da UI Doug (paleta do portal mydoug.io + estrutura/vidro do Nordus). Só entra no `main` depois de aprovado.
+- `doug-ui`: piloto da UI Doug (paleta do portal do Doug + estrutura em vidro). Só entra no `main` depois de aprovado.
 - `atualizacao/oficial-AAAA-MM-DD`: branch de trabalho da Action (só fica no GitHub quando uma pessoa o publica para resolver algo).
 - Tags `doug-AAAAMMDD-<sha7>`: cada atualização do `main` que passou no portão (para saber o que subir ou para onde voltar).
 

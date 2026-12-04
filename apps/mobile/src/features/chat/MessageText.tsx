@@ -13,6 +13,15 @@ import { blocksOf, CHAT_TEXT_MAX_SCALE, type Inline } from "./logic";
 import { useRowLook } from "./look";
 import { Spans, Table } from "./MessageSpans";
 
+/** The invisible copy of the stamp's room, ending a text line (`stampRoom`). */
+function Room({ text }: { text: string }) {
+  return (
+    <Text variant="caption" style={styles.room} accessible={false} importantForAccessibility="no">
+      {text}
+    </Text>
+  );
+}
+
 /**
  * A message's text: paragraphs, lists, quotes, headings, bold, italic,
  * @mentions and code (mono only for code).
@@ -28,6 +37,7 @@ export const MessageText = memo(function MessageText({
   small = false,
   mine = false,
   answers,
+  room,
 }: {
   body: string;
   muted?: boolean;
@@ -56,6 +66,11 @@ export const MessageText = memo(function MessageText({
    * Without them such a line reads as written.
    */
   answers?: ReplyAnswers | undefined;
+  /**
+   * The room a bubble's stamp takes at the end of the last line (`stampRoom`): invisible text after the words. Only for
+   * a text that ends in a line of text (`endsInText`); one that ends in a card or a table has its stamp under it.
+   */
+  room?: string | undefined;
 }) {
   const c = useColors();
   const look = useRowLook();
@@ -70,6 +85,8 @@ export const MessageText = memo(function MessageText({
   const fit = sized ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {};
   const spans = (inline: Inline[]) => <Spans inline={inline} channelRefs={channelRefs} everyone={everyone} ink={ink} />;
   const tone = muted ? "muted" : "ink";
+  const last = blocks.length - 1;
+  const tail = (i: number) => (room && i === last ? <Room text={room} /> : null);
   return (
     <View style={styles.wrap}>
       {blocks.map((b, i) => {
@@ -101,6 +118,7 @@ export const MessageText = memo(function MessageText({
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
               <Text key={i} variant={variant} tone="ink" style={[line, styles.heading, inked]} {...fit}>
                 {spans(b.inline)}
+                {tail(i)}
               </Text>
             );
           case "bullet":
@@ -111,8 +129,9 @@ export const MessageText = memo(function MessageText({
                 <Text variant={variant} tone="muted" style={[line, styles.mark, inked]} {...fit}>
                   {b.ordinal ? `${b.ordinal}.` : "•"}
                 </Text>
-                <Text variant={variant} tone={tone} style={[line, styles.flex, inked]} {...fit}>
+                <Text variant={variant} tone={tone} style={[line, styles.bulletText, inked]} {...fit}>
                   {spans(b.inline)}
+                  {tail(i)}
                 </Text>
               </View>
             );
@@ -136,6 +155,7 @@ export const MessageText = memo(function MessageText({
               <View key={i} style={[styles.quote, { borderLeftColor: ink ?? c.line2 ?? c.line }]}>
                 <Text variant={variant} tone="muted" style={[line, inked]} {...fit}>
                   {spans(b.inline)}
+                  {tail(i)}
                 </Text>
               </View>
             );
@@ -144,6 +164,7 @@ export const MessageText = memo(function MessageText({
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
               <Text key={i} variant={variant} tone={tone} style={[line, inked]} selectable={selectable} {...fit}>
                 {spans(b.inline)}
+                {tail(i)}
               </Text>
             );
         }
@@ -220,9 +241,17 @@ function Details({
 
 const styles = StyleSheet.create({
   wrap: { gap: 8, marginTop: 1 },
+  /**
+   * The stamp's room (`stampRoom`): the same caption as the time, invisible. Not `transparent`: a text whose color is
+   * fully transparent is drawn in its default color on Android, so the room showed as a second time; one step of alpha
+   * (1/255) is not seen.
+   */
+  room: { color: "rgba(0,0,0,0.004)" },
   /** Outside a conversation (a task's text, a document): the body's size on a line of ~1.42. */
   line: { lineHeight: 24 },
   flex: { flex: 1 },
+  /** A list item's words beside its mark: as wide as they are, never zero in a bubble that sizes itself to them. */
+  bulletText: { flexShrink: 1 },
   heading: { fontWeight: "700" },
   bullet: { flexDirection: "row", gap: 8, paddingLeft: 2 },
   mark: { minWidth: 14 },

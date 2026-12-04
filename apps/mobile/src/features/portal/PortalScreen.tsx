@@ -126,7 +126,11 @@ function Clients() {
         ) : view === "answers" ? (
           <>
             <PortalNotice state={overview.data.state} />
-            {answers.length === 0 ? (
+            {!entries && pipeline.isLoading ? (
+              <SkeletonList rows={4} />
+            ) : !entries && pipeline.isError ? (
+              <RetryLine onRetry={() => void pipeline.refetch()} />
+            ) : answers.length === 0 ? (
               <EmptyLine text={t("mobile.vidro.board.portal.noAnswers")} />
             ) : (
               answers.map((e) => <AnswerCard key={`${e.kind}:${e.id}`} entry={e} />)
@@ -135,7 +139,11 @@ function Clients() {
         ) : view === "scheduled" ? (
           <>
             <PortalNotice state={overview.data.state} />
-            {scheduled.length === 0 ? (
+            {!entries && pipeline.isLoading ? (
+              <SkeletonList rows={4} />
+            ) : !entries && pipeline.isError ? (
+              <RetryLine onRetry={() => void pipeline.refetch()} />
+            ) : scheduled.length === 0 ? (
               <EmptyLine text={t("mobile.vidro.board.portal.noScheduled")} />
             ) : (
               scheduled.map((e) => (

@@ -106,6 +106,20 @@ export function HomeWidgets() {
     },
     [shown, base, setWidgets, cellW],
   );
+  const moveBy = useCallback(
+    (id: HomeWidget, delta: -1 | 1) => {
+      const from = shown.indexOf(id);
+      const to = Math.max(0, Math.min(shown.length - 1, from + delta));
+      if (from < 0 || to === from) return;
+      haptics.selection();
+      recordAction("HomeWidgets", "reorder");
+      const target = shown[to];
+      setWidgets(
+        moveWidget(base, id, target ? base.filter((w) => w !== id).indexOf(target) + (to > from ? 1 : 0) : base.length),
+      );
+    },
+    [shown, base, setWidgets],
+  );
   const open = useCallback(
     (id: HomeWidget) => {
       recordAction("HomeWidgets", "open_widget");
@@ -167,12 +181,17 @@ export function HomeWidgets() {
                   width={cellW}
                   lit={p === 0 && i === 0}
                   index={p * 2 + i}
+                  total={shown.length}
                   editing={editing}
                   still={reducedMotion}
                   onOpen={open}
                   onHold={startEditing}
                   onRemove={remove}
                   onMove={move}
+                  onMoveBy={moveBy}
+                  holdLabel={t("mobile.vidro.home.hold")}
+                  moveUpLabel={t("mobile.dashboards.organize.up")}
+                  moveDownLabel={t("mobile.dashboards.organize.down")}
                   removeLabel={t("mobile.vidro.home.remove", { name: t(`mobile.vidro.home.w.${id}`) })}
                 />
               ))}
@@ -213,12 +232,17 @@ interface CellProps {
   width: number;
   lit: boolean;
   index: number;
+  total: number;
   editing: boolean;
   still: boolean;
   onOpen: (id: HomeWidget) => void;
   onHold: () => void;
   onRemove: (id: HomeWidget) => void;
   onMove: (id: HomeWidget, dx: number) => void;
+  onMoveBy: (id: HomeWidget, delta: -1 | 1) => void;
+  holdLabel: string;
+  moveUpLabel: string;
+  moveDownLabel: string;
   removeLabel: string;
 }
 
@@ -231,12 +255,17 @@ const Cell = memo(function Cell({
   width,
   lit,
   index,
+  total,
   editing,
   still,
   onOpen,
   onHold,
   onRemove,
   onMove,
+  onMoveBy,
+  holdLabel,
+  moveUpLabel,
+  moveDownLabel,
   removeLabel,
 }: CellProps) {
   const { scheme } = useTheme();
@@ -293,7 +322,29 @@ const Cell = memo(function Cell({
           onLongPress={editing ? undefined : onHold}
           delayLongPress={420}
           accessibilityRole="button"
-          accessibilityHint={editing ? undefined : removeLabel}
+          accessibilityHint={editing ? undefined : holdLabel}
+          accessibilityActions={[
+            ...(!editing ? [{ name: "edit", label: holdLabel }] : []),
+            { name: "remove", label: removeLabel },
+            ...(index > 0 ? [{ name: "moveEarlier", label: moveUpLabel }] : []),
+            ...(index < total - 1 ? [{ name: "moveLater", label: moveDownLabel }] : []),
+          ]}
+          onAccessibilityAction={(e) => {
+            switch (e.nativeEvent.actionName) {
+              case "edit":
+                onHold();
+                break;
+              case "remove":
+                onRemove(id);
+                break;
+              case "moveEarlier":
+                onMoveBy(id, -1);
+                break;
+              case "moveLater":
+                onMoveBy(id, 1);
+                break;
+            }
+          }}
         >
           <WidgetBody id={id} lit={lit} />
         </Pressable>

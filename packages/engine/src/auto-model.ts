@@ -1,4 +1,4 @@
-import { and, type Database, desc, type Executor, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { type Database, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
 import {
   endpointModelId,
   isAutoModel,
@@ -17,7 +17,7 @@ import { defaultCredentials, usableCredentialRow } from "./credentials";
 import { cutText } from "./format";
 import type { Judge } from "./judge";
 import { missionOfThread } from "./missions";
-import { orgModelProvider } from "./router";
+import { newestOrgKey, orgModelProvider } from "./router";
 
 /**
  * "Automático": an agent whose model (or effort) is `auto` gets them
@@ -79,21 +79,22 @@ export const CLI_SESSION_CHOICE: AutoChoice = {
 
 /**
  * Fixed default model for a computer/plan brain when `brainModel === "auto"` (docs/adr/doug-0093-stable-cli-session.md,
- * amending doug-0052): preserves the session's prompt cache instead of switching tiers per turn.
+ * amending doug-0052): preserves the session's prompt cache instead of switching tiers per turn while matching
+ * direct flagship quality (`opus`).
  */
 export function pinnedPlanModel(kind: BrainKind): string | undefined {
-  if (kind === "claude_code") return "sonnet";
+  if (kind === "claude_code") return "opus";
   return undefined;
 }
 
 /** Fixed default effort for a computer/plan brain when `brainEffort === "auto"` (docs/adr/doug-0093-stable-cli-session.md). */
-export const PINNED_PLAN_EFFORT: AutoEffort = "medium";
+export const PINNED_PLAN_EFFORT: AutoEffort = "high";
 
 /** Fixed choice applied to computer/plan brains on `auto` without calling the per-turn judge (doug-0093). */
 export const PINNED_PLAN_CHOICE: AutoChoice = {
-  tier: "medium",
+  tier: "large",
   effort: PINNED_PLAN_EFFORT,
-  reason: "Plan brain keeps a fixed model per agent to preserve prompt cache.",
+  reason: "Plan brain keeps a fixed flagship model and high effort per agent to preserve prompt cache.",
   source: "kept",
 };
 
@@ -350,7 +351,8 @@ export function autoApplied(
   }
   if (isAutoModel(plan.model)) {
     const pinned =
-      choice === PINNED_PLAN_CHOICE || ("source" in choice && choice.source === "kept" && choice.tier === "medium");
+      choice === PINNED_PLAN_CHOICE ||
+      ("source" in choice && choice.source === "kept" && choice.tier === PINNED_PLAN_CHOICE.tier);
     const model = pinned ? pinnedPlanModel(plan.kind) : brainModelForTier(plan.kind, choice.tier);
     if (model) out.brainModel = model;
   }
@@ -388,12 +390,7 @@ async function orgEndpointKey(db: Executor, orgId: string) {
   const def = legacy ? await usableCredentialRow(db, orgId, legacy) : null;
   // A live default is where `orgModelProvider` read the provider from; a revoked one leaves the newest key.
   if (def) return def.provider === "custom" ? def : null;
-  const [newest] = await db
-    .select({ id: schema.providerCredentials.id })
-    .from(schema.providerCredentials)
-    .where(and(eq(schema.providerCredentials.orgId, orgId), isNull(schema.providerCredentials.revokedAt)))
-    .orderBy(desc(schema.providerCredentials.createdAt))
-    .limit(1);
+  const newest = await newestOrgKey(db, orgId);
   const row = newest ? await usableCredentialRow(db, orgId, newest.id) : null;
   return row?.provider === "custom" ? row : null;
 }

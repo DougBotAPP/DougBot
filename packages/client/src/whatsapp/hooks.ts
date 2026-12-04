@@ -4,17 +4,36 @@ import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import type { UploadOptions } from "../api/http";
 import { keys } from "../api/keys";
-import type { WhatsAppAccountPatch, WhatsAppBrainInput, WhatsAppFileInput, WhatsAppSendInput } from "./types";
+import type {
+  WhatsAppAccountPatch,
+  WhatsAppBrainInput,
+  WhatsAppChatChecklistItem,
+  WhatsAppChatDetails,
+  WhatsAppChatDossier,
+  WhatsAppChatFilter,
+  WhatsAppFileInput,
+  WhatsAppMediaTab,
+  WhatsAppSendInput,
+} from "./types";
 
 /*
  * WhatsApp numbers in the apps. Everything a number's people see refetches on the user event `whatsapp.changed`
  * (the apps invalidate `keys.whatsapp`), so nothing here polls but the QR code, which WhatsApp renews by itself.
  */
 
+type WhatsAppApi = NonNullable<ApiClient["whatsapp"]>;
+
 /** The client's WhatsApp, or an error on a client without one (an older fake). */
-function whatsappOf(api: ApiClient): NonNullable<ApiClient["whatsapp"]> {
+function whatsappOf(api: ApiClient): WhatsAppApi {
   if (!api.whatsapp) throw new Error("This server has no WhatsApp");
   return api.whatsapp;
+}
+
+/** One optional method on the client's WhatsApp API, or an error on an older server or fake. */
+function whatsappMethod<K extends keyof WhatsAppApi>(api: ApiClient, name: K): NonNullable<WhatsAppApi[K]> {
+  const fn = whatsappOf(api)[name];
+  if (!fn) throw new Error("Not supported on this server");
+  return fn as NonNullable<WhatsAppApi[K]>;
 }
 
 function useWhatsAppRefresh(orgId: string) {
@@ -36,11 +55,18 @@ export function useWhatsApp(orgId: string, enabled = true) {
 }
 
 /** A number's conversations, the latest first, a page at a time. */
-export function useWhatsAppChats(orgId: string, accountId: string | null | undefined) {
+export function useWhatsAppChats(
+  orgId: string,
+  accountId: string | null | undefined,
+  options?: { q?: string; filter?: WhatsAppChatFilter },
+) {
   const api = useApi();
+  const q = options?.q?.trim() || undefined;
+  const filter = options?.filter && options.filter !== "all" ? options.filter : undefined;
+  const queryOptions = q || filter ? { ...(q ? { q } : {}), ...(filter ? { filter } : {}) } : undefined;
   return useInfiniteQuery({
-    queryKey: keys.whatsappChats(orgId, accountId ?? ""),
-    queryFn: ({ pageParam }) => whatsappOf(api).chats(orgId, accountId ?? "", pageParam),
+    queryKey: keys.whatsappChats(orgId, accountId ?? "", queryOptions),
+    queryFn: ({ pageParam }) => whatsappOf(api).chats(orgId, accountId ?? "", pageParam, queryOptions),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
     enabled: Boolean(orgId) && Boolean(accountId) && Boolean(api.whatsapp),
@@ -220,13 +246,13 @@ export function useWhatsAppOlderHistory(orgId: string, accountId: string) {
   });
 }
 
-/** The number's agent on or off in one conversation. */
+/** The number's agent on or off in one conversation (with an optional timed pause). */
 export function useWhatsAppChatAgent(orgId: string, accountId: string) {
   const api = useApi();
   const refresh = useWhatsAppRefresh(orgId);
   return useMutation({
-    mutationFn: (input: { chatId: string; on: boolean }) =>
-      whatsappOf(api).chatAgent(orgId, accountId, input.chatId, input.on),
+    mutationFn: (input: { chatId: string; on: boolean; pauseMinutes?: number | null }) =>
+      whatsappOf(api).chatAgent(orgId, accountId, input.chatId, input.on, input.pauseMinutes),
     meta: { silent: true },
     onSuccess: () => void refresh(),
   });
@@ -331,5 +357,267 @@ export function useDraftWhatsAppInstructions(orgId: string, accountId: string) {
       current?: string;
     }) => whatsappOf(api).draftInstructions(orgId, accountId, input),
     meta: { silent: true },
+  });
+}
+
+/** Connects a number of Meta's WhatsApp Cloud API. */
+export function useConnectMetaWhatsApp(orgId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: (input: {
+      label: string;
+      phoneNumberId: string;
+      accessToken: string;
+      verifyToken?: string;
+      appSecret?: string;
+    }) => whatsappMethod(api, "connectMeta")(orgId, input),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** A conversation's side panel: internal details, its portal client's work, its Kanban card and media counts. */
+export function useWhatsAppChatDetails(
+  orgId: string,
+  accountId: string | null | undefined,
+  chatId: string | null | undefined,
+  enabled = true,
+) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.whatsappChatDetails(orgId, accountId ?? "", chatId ?? ""),
+    queryFn: () => whatsappMethod(api, "chatDetails")(orgId, accountId ?? "", chatId ?? ""),
+    enabled: enabled && Boolean(orgId) && Boolean(accountId) && Boolean(chatId) && Boolean(api.whatsapp?.chatDetails),
+  });
+}
+
+/**
+ * Updates internal details kept on a conversation (tags, notes, checklist, dossier, Kanban card link). Tags, notes and
+ * the checklist show at once: each is sent whole, so a second edit made before the first comes back builds on it.
+ */
+export function useUpdateWhatsAppChatMeta(orgId: string, accountId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: ({
+      chatId,
+      ...patch
+    }: {
+      chatId: string;
+      tags?: string[];
+      notes?: string;
+      checklist?: WhatsAppChatChecklistItem[];
+      dossier?: WhatsAppChatDossier | null;
+      kanbanCardId?: string | null;
+    }) => whatsappMethod(api, "updateChatMeta")(orgId, accountId, chatId, patch),
+    meta: { silent: true },
+    onMutate: async ({ chatId, tags, notes, checklist }) => {
+      const key = keys.whatsappChatDetails(orgId, accountId, chatId);
+      await qc.cancelQueries({ queryKey: key, exact: true });
+      const before = qc.getQueryData<WhatsAppChatDetails>(key);
+      if (before) {
+        const typed = {
+          ...(tags ? { tags } : {}),
+          ...(notes !== undefined ? { notes } : {}),
+          ...(checklist ? { checklist } : {}),
+        };
+        qc.setQueryData<WhatsAppChatDetails>(key, { ...before, chat: { ...before.chat, ...typed } });
+      }
+      return { key, before };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.before) qc.setQueryData(context.key, context.before);
+    },
+    onSettled: () => void refresh(),
+  });
+}
+
+/** A conversation's media, documents or links (latest 100, newest first). */
+export function useWhatsAppChatMedia(
+  orgId: string,
+  accountId: string | null | undefined,
+  chatId: string | null | undefined,
+  tab: WhatsAppMediaTab,
+  enabled = true,
+) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.whatsappChatMedia(orgId, accountId ?? "", chatId ?? "", tab),
+    queryFn: () => whatsappMethod(api, "chatMedia")(orgId, accountId ?? "", chatId ?? "", tab),
+    enabled: enabled && Boolean(orgId) && Boolean(accountId) && Boolean(chatId) && Boolean(api.whatsapp?.chatMedia),
+  });
+}
+
+/** Creates a Kanban card linked to a conversation and refreshes both WhatsApp and Kanban caches. */
+export function useCreateKanbanCardFromWhatsApp(orgId: string, accountId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: ({
+      chatId,
+      ...input
+    }: {
+      chatId: string;
+      boardId: string;
+      listId: string;
+      title?: string;
+      description?: string;
+    }) => whatsappMethod(api, "createKanbanCard")(orgId, accountId, chatId, input),
+    meta: { silent: true },
+    onSuccess: () => {
+      void refresh();
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "kanban"] });
+    },
+  });
+}
+
+/** Suggests a reply or follow-up message for a person to send (nothing is sent). */
+export function useSuggestWhatsAppReply(orgId: string, accountId: string) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: ({ chatId, ...input }: { chatId: string; kind: "reply" | "followup"; direction?: string }) =>
+      whatsappMethod(api, "suggestReply")(orgId, accountId, chatId, input),
+    meta: { silent: true },
+  });
+}
+
+/** Generates and saves a contact's dossier from the conversation. */
+export function useGenerateWhatsAppDossier(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: (chatId: string) => whatsappMethod(api, "generateDossier")(orgId, accountId, chatId),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Sends a Pix charge ("copia e cola") into a conversation. */
+export function useSendWhatsAppPix(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: ({
+      chatId,
+      ...input
+    }: {
+      chatId: string;
+      amount: number;
+      description?: string;
+      key?: string;
+      merchantName?: string;
+      city?: string;
+    }) => whatsappMethod(api, "sendPix")(orgId, accountId, chatId, input),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Sends an existing Drive file into a conversation. */
+export function useSendWhatsAppDriveFile(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: ({ chatId, ...input }: { chatId: string; artifactId: string; caption?: string }) =>
+      whatsappMethod(api, "sendDriveFile")(orgId, accountId, chatId, input),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Synthesizes text as a voice message and sends it into a conversation. */
+export function useSendWhatsAppVoiceText(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: ({ chatId, ...input }: { chatId: string; text: string; voice?: string | null }) =>
+      whatsappMethod(api, "sendVoiceText")(orgId, accountId, chatId, input),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Retries sending a previously failed text message. */
+export function useRetryWhatsAppMessage(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: (messageId: string) => whatsappMethod(api, "retryMessage")(orgId, accountId, messageId),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Transcribes a voice message and stores its text on the message. */
+export function useTranscribeWhatsAppMessage(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: (messageId: string) => whatsappMethod(api, "transcribeMessage")(orgId, accountId, messageId),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Simulates what the number (rules or agent) would answer to a sample message without sending or saving. */
+export function useSimulateWhatsApp(orgId: string, accountId: string) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: (input: {
+      text: string;
+      contactName?: string;
+      isNew?: boolean;
+      portalClient?: string | null;
+      simulateOutsideHours?: boolean;
+    }) => whatsappMethod(api, "simulate")(orgId, accountId, input),
+    meta: { silent: true },
+  });
+}
+
+/** Lists the workspace's quick replies and optionally a specific number's quick replies. */
+export function useWhatsAppQuickReplies(orgId: string, accountId?: string | null, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.whatsappQuickReplies(orgId, accountId),
+    queryFn: () => whatsappMethod(api, "quickReplies")(orgId, accountId ?? undefined),
+    enabled: enabled && Boolean(orgId) && Boolean(api.whatsapp?.quickReplies),
+  });
+}
+
+/** Creates a quick reply for one number or the whole workspace. */
+export function useCreateWhatsAppQuickReply(orgId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: (input: { accountId?: string | null; shortcut: string; title?: string; body: string }) =>
+      whatsappMethod(api, "createQuickReply")(orgId, input),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Updates a quick reply. */
+export function useUpdateWhatsAppQuickReply(orgId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: ({ replyId, ...patch }: { replyId: string; shortcut?: string; title?: string; body?: string }) =>
+      whatsappMethod(api, "updateQuickReply")(orgId, replyId, patch),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Deletes a quick reply. */
+export function useDeleteWhatsAppQuickReply(orgId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: (replyId: string) => whatsappMethod(api, "deleteQuickReply")(orgId, replyId),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
   });
 }

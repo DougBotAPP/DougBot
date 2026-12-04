@@ -374,12 +374,13 @@ test.skipIf(process.platform === "win32")(
     const site = path.join(dir, "site");
     mkdirSync(path.join(site, "runner"), { recursive: true });
     // Stands in for the runner: `pair` ends as Ctrl-C ends it.
-    writeFileSync(path.join(site, "runner", "agentes-runner.mjs"), "process.exit(130);\n");
+    writeFileSync(path.join(site, "runner", "dougbot-runner.mjs"), "process.exit(130);\n");
     const r = spawnSync("sh", ["-s", "--", "--no-service"], {
       input: installScript(`file://${site}`),
       env: {
         ...process.env,
         PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
+        HOME: dir,
         AGENTES_RUNNER_HOME: path.join(dir, "home"),
       },
       encoding: "utf8",
@@ -399,7 +400,7 @@ test.skipIf(process.platform === "win32")(
     // Stands in for pair at its code: Ctrl-C there interrupts every process of the terminal's group, the
     // installer's shell too, and pair says Canceled a moment later.
     writeFileSync(
-      path.join(site, "runner", "agentes-runner.mjs"),
+      path.join(site, "runner", "dougbot-runner.mjs"),
       'process.on("SIGINT", () => {});\nprocess.kill(0, "SIGINT");\nsetTimeout(() => { console.log("■  Canceled"); process.exit(130); }, 300);\n',
     );
     // dash, Debian's and Ubuntu's sh, stops at once on an interrupt it doesn't catch.
@@ -410,6 +411,7 @@ test.skipIf(process.platform === "win32")(
       env: {
         ...process.env,
         PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
+        HOME: dir,
         AGENTES_RUNNER_HOME: path.join(dir, "home"),
       },
       // A process group of its own, which the interrupt stays in.
@@ -452,7 +454,7 @@ test.skipIf(process.platform === "win32")("--enroll-file reaches pair, also in a
   mkdirSync(path.join(site, "runner"), { recursive: true });
   // Stands in for the runner: notes the arguments of each run.
   writeFileSync(
-    path.join(site, "runner", "agentes-runner.mjs"),
+    path.join(site, "runner", "dougbot-runner.mjs"),
     `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(calls)}, process.argv.slice(2).join(" ") + "\\n");\n`,
   );
   const home = path.join(dir, "home");
@@ -462,7 +464,12 @@ test.skipIf(process.platform === "win32")("--enroll-file reaches pair, also in a
     spawnSync("sh", ["-s", "--", ...args, "--no-service"], {
       input: installScript(`file://${site}`),
       // The test's own Bun first: it has Bun.Terminal, so the installer fetches none.
-      env: { ...process.env, PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`, AGENTES_RUNNER_HOME: home },
+      env: {
+        ...process.env,
+        PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
+        HOME: dir,
+        AGENTES_RUNNER_HOME: home,
+      },
       encoding: "utf8",
     });
 
@@ -1208,7 +1215,7 @@ test.skipIf(process.platform === "win32")(
     const calls = path.join(dir, "calls");
     mkdirSync(path.join(site, "runner"), { recursive: true });
     writeFileSync(
-      path.join(site, "runner", "agentes-runner.mjs"),
+      path.join(site, "runner", "dougbot-runner.mjs"),
       `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(calls)}, process.argv.slice(2).join(" ") + "\\n");\n`,
     );
     const home = path.join(dir, "home");
@@ -1222,6 +1229,7 @@ test.skipIf(process.platform === "win32")(
         env: {
           ...process.env,
           PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
+          HOME: dir,
           AGENTES_RUNNER_HOME: home,
         },
         encoding: "utf8",
@@ -1378,6 +1386,8 @@ const WINDOWS_CMDLETS: Record<string, string[] | "builtin"> = {
     "Settings",
     "Force",
     "Description",
+    // A common parameter: it makes a refusal stop the function so its catch runs.
+    "ErrorAction",
   ],
   "Start-ScheduledTask": ["TaskName", "TaskPath"],
 };
@@ -1385,8 +1395,17 @@ const WINDOWS_CMDLETS: Record<string, string[] | "builtin"> = {
 const WINDOWS_ENV = ["PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432", "USERPROFILE", "USERDOMAIN", "USERNAME"];
 const OWN_ENV = ["AGENTES_RUNNER_HOME", "AGENTES_FRAME"];
 /** .NET Framework 4.x types (what Windows PowerShell 5.1 runs on) the installer uses. */
-const FRAMEWORK_TYPES = ["Net.ServicePointManager", "Net.SecurityProtocolType", "IO.Path", "guid", "Environment"];
-const PS_PRIMITIVES = ["char", "string", "int", "math", "TimeSpan"];
+const FRAMEWORK_TYPES = [
+  "Security.Principal.WindowsIdentity",
+  "IO.File",
+  "Text.UTF8Encoding",
+  "Net.ServicePointManager",
+  "Net.SecurityProtocolType",
+  "IO.Path",
+  "guid",
+  "Environment",
+];
+const PS_PRIMITIVES = ["char", "string", "string[]", "bool", "int", "math", "TimeSpan"];
 
 test.skipIf(!PWSH)(
   "the PowerShell installer parses as PowerShell 5.1 and calls only what Windows has, as it has it",
@@ -1458,3 +1477,45 @@ test.skipIf(!PWSH)(
   },
   60_000,
 );
+
+test("the PowerShell installer writes its files as UTF-8, so a user name with accents survives", () => {
+  const ps = installScriptPowerShell("https://agentes.test", { link: "7KQ2-M9XD" });
+  // Set-Content -Encoding ASCII turned every non-ASCII letter of a path (José, Müller) into "?".
+  expect(ps).not.toMatch(/-Encoding ASCII/);
+  expect(ps).not.toContain("Set-Content");
+  // The runner's own start script is read by PowerShell, which takes a file with no byte order mark as ANSI: one is written.
+  expect(ps).toMatch(/Save \$Start @\(.*\) \$true/);
+  // The launcher names nothing by its path: it is found from the file's own folder, ASCII for any user.
+  const launcher = /Save \$Launcher @\((.*)\) \$false/.exec(ps)?.[1] ?? "";
+  expect(launcher).toContain("%~dp0..");
+  expect(launcher).not.toContain("$RunnerHome");
+  expect(launcher).not.toContain("$Bun");
+  // The Startup folder's .cmd reads the path to that script as UTF-8, with no mark in front of "@echo off".
+  expect(ps).toMatch(/Save \$Startup @\('@echo off', 'chcp 65001 >nul', .*\) \$false/);
+});
+
+test.skipIf(!PWSH)("Save, as the installer defines it, writes a .ps1 with a BOM and a .cmd without, in UTF-8", () => {
+  const dir = tempDir("save-");
+  dirs.push(dir);
+  const ps = installScriptPowerShell("https://agentes.test", { link: "7KQ2-M9XD" });
+  const save = /^ {2}function Save\(.*\n[\s\S]*?^ {2}\}$/m.exec(ps)?.[0];
+  expect(save).toBeDefined();
+  const home = path.join(dir, "José Müller");
+  const script = [
+    save,
+    `$Home2 = '${home.replaceAll("'", "''")}'`,
+    "New-Item -ItemType Directory -Force -Path $Home2 | Out-Null",
+    "Save (Join-Path $Home2 'start.ps1') @(\"$env:X = 'José'\", 'second') $true",
+    "Save (Join-Path $Home2 'launch.cmd') @('@echo off', 'chcp 65001 >nul') $false",
+  ].join("\n");
+  const file = path.join(dir, "save.ps1");
+  writeFileSync(file, `﻿${script}`, "utf8");
+  const run = spawnSync(PWSH as string, ["-NoProfile", "-NonInteractive", "-File", file], { encoding: "utf8" });
+  expect(run.stderr).toBe("");
+  const ps1 = readFileSync(path.join(home, "start.ps1"));
+  expect([...ps1.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  expect(ps1.subarray(3).toString("utf8")).toContain("José");
+  const cmd = readFileSync(path.join(home, "launch.cmd"));
+  expect(cmd.subarray(0, 6).toString("latin1")).toBe("@echo ");
+  expect(cmd.toString("utf8")).toContain("chcp 65001");
+});

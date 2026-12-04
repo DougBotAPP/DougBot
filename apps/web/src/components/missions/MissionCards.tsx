@@ -164,7 +164,7 @@ export function MissionPlanCard({ plan: meta }: { plan: MissionPlanMeta }) {
   const offline = Boolean(m?.machine && !m.machine.online);
   // The main session is still drafting the plan (its run is live in the mission's thread).
   const drafting = useStreams((st) =>
-    Object.values(st.runs).some((r) => r.agentId === m?.agentId && r.threadId === m?.threadId),
+    Object.values(st.runs).some((r) => r.agentId === m?.agentId && r.threadId === m?.threadId && r.status !== "failed"),
   );
   const waitPlan = drafting && items.length === 0;
   const seePlan = () => panel?.openFiles(meta.missionId, "mission.md");

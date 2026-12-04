@@ -62,7 +62,7 @@ export const viaSettings = (p: MacPermission, grant: Grant) =>
 
 /**
  * A setup macOS may quit the app in the middle of (the "Quit & Reopen" after Screen Recording or Full Disk Access),
- * kept in the app's data folder (`prepare.rs`) so the app reopens it: the pairing window's Prepare step for `org`, or
+ * kept in the app's data folder (`prepare.ts`) so the app reopens it: the pairing window's Prepare step for `org`, or
  * Preferences. `resumed`: the app reopened it at launch.
  */
 export type SetupState = ({ step: "prepare"; org: string; server: string } | { step: "prefs" }) & {

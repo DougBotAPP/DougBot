@@ -812,6 +812,13 @@ export const isCustomModel = (id: string) => CUSTOM_ID.test(id);
 const CHECK_RANK = { ok: 0, unchecked: 1, no_tools: 2, failed: 3 } as const;
 
 /**
+ * Every model of an endpoint failed its last test: nothing picks it on its own (Automático, a connect flow) while the
+ * workspace has another way. A person may still pin one of its models: a gateway may only refuse the test.
+ */
+export const endpointFailed = (models: readonly { check?: "ok" | "no_tools" | "failed" | null }[] | undefined) =>
+  Boolean(models?.length) && (models ?? []).every((m) => m.check === "failed");
+
+/**
  * The one endpoint model an agent runs when nothing names one (Automático on an endpoint key, or a key just connected),
  * as its `custom:` id: the best last test (`CHECK_RANK`), the admin's order among equals. Null when it offers none.
  */
@@ -888,6 +895,20 @@ export function nearestTier<T>(
 export function modelForTier(provider: string, tier: ModelTier): string | null {
   const own = listedModels().filter(([, m]) => m.provider === provider);
   return nearestTier(own, tier, ([, m]) => m.tier)?.[0] ?? null;
+}
+
+/**
+ * The other models of `model`'s provider, in the order to try them when it has no quota or isn't offered to the key:
+ * its own tier first, then the cheaper ones (likelier to be on a free tier), then the larger ones. Empty for a model
+ * with no tier (a workspace's endpoint, most of OpenRouter's list).
+ */
+export function siblingModels(model: string): string[] {
+  const own = modelInfo(model);
+  if (!own?.tier) return [];
+  const at = MODEL_TIERS.indexOf(own.tier);
+  const order = [...MODEL_TIERS.slice(0, at + 1).reverse(), ...MODEL_TIERS.slice(at + 1)];
+  const others = listedModels().filter(([id, m]) => id !== model && m.provider === own.provider && m.tier);
+  return order.flatMap((tier) => others.filter(([, m]) => m.tier === tier).map(([id]) => id));
 }
 
 /** The model's context window in tokens (`DEFAULT_CONTEXT_WINDOW` when the catalog doesn't say). */

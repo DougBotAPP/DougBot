@@ -1,6 +1,6 @@
 import { instanceQuery } from "@dougbot/client";
 import { formatBytes } from "@dougbot/client/lib/files";
-import { serverHost } from "@dougbot/client/lib/server";
+import { appPairsWith, serverHost } from "@dougbot/client/lib/server";
 import { Button, Card, ComputerPortrait, Icon, type PortraitKind, ProviderLogo } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -29,6 +29,8 @@ export function useIphoneBeta() {
     testflight: instance?.testflight ?? null,
     androidApk: instance?.androidApk ?? null,
     host: serverHost(instance?.url ?? window.location.origin),
+    // The phone apps open https servers only, never this computer's own address.
+    pairs: appPairsWith(instance?.url ?? window.location.origin),
     cloud: instance?.cloud === true,
   };
 }
@@ -83,7 +85,11 @@ export function AppsDownloadSection() {
         </div>
       </Card>
       {beta.testflight && !PHONE_STORES.appStore && (
-        <IphoneBetaCard testflight={beta.testflight} host={beta.cloud ? null : beta.host} />
+        <IphoneBetaCard
+          testflight={beta.testflight}
+          host={beta.cloud ? null : beta.host}
+          pairs={beta.cloud || beta.pairs}
+        />
       )}
       {beta.androidApk && !PHONE_STORES.googlePlay && <AndroidApkCard href={beta.androidApk} />}
       {stores.length > 0 && (
@@ -118,9 +124,18 @@ export function AppsDownloadSection() {
 
 /**
  * The iPhone app before the App Store lists it: TestFlight, the invitation or its code, then this server's address in
- * the app's own words ("Trocar", "No seu servidor"), or "Parear celular" for its QR code, which signs the app in.
+ * the app's own words ("Trocar", "No seu servidor"), or "Parear celular" for its QR code, which signs the app in. At an
+ * address the app can't open (plain http, this computer's own), what "Parear celular" says instead: nothing to type.
  */
-function IphoneBetaCard({ testflight, host }: { testflight: { url: string; code: string }; host: string | null }) {
+function IphoneBetaCard({
+  testflight,
+  host,
+  pairs,
+}: {
+  testflight: { url: string; code: string };
+  host: string | null;
+  pairs: boolean;
+}) {
   const { t } = useTranslation();
   const [pairing, setPairing] = useState(false);
   return (
@@ -157,7 +172,14 @@ function IphoneBetaCard({ testflight, host }: { testflight: { url: string; code:
             {host && (
               <li>
                 <span>
-                  <Trans i18nKey="appsDownload.stepServer" values={{ host }} components={[<b key="host" />]} />
+                  {pairs ? (
+                    <Trans i18nKey="appsDownload.stepServer" values={{ host }} components={[<b key="host" />]} />
+                  ) : (
+                    t("common.joinSentences", {
+                      a: t("openOnPhone.needsHttps", { host }),
+                      b: t("openOnPhone.needsHttpsHow"),
+                    })
+                  )}
                 </span>
               </li>
             )}
@@ -169,9 +191,12 @@ function IphoneBetaCard({ testflight, host }: { testflight: { url: string; code:
                 {t("appsDownload.openInvite")}
               </a>
             </Button>
-            <Button size="sm" onClick={() => setPairing(true)}>
-              {t("shell.openOnPhone")}
-            </Button>
+            {/* In the desktop app it also turns access from the phone on, so it stays there whatever the address. */}
+            {(pairs || inDesktopApp()) && (
+              <Button size="sm" onClick={() => setPairing(true)}>
+                {t("shell.openOnPhone")}
+              </Button>
+            )}
           </div>
         </div>
       </div>

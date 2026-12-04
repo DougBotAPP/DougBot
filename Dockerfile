@@ -8,7 +8,9 @@
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS build
 WORKDIR /app
 COPY . .
-RUN bun install --frozen-lockfile \
+# The commit's export for the source offer is read by its own stage below and never ships as it is.
+RUN rm -rf .source-offer \
+ && bun install --frozen-lockfile \
  && bun run --filter '@dougbot/web' build \
  && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs \
  && cp apps/web/dist/runner/agentes-runner.mjs apps/web/dist/runner/dougbot-runner.mjs
@@ -16,11 +18,51 @@ RUN bun install --frozen-lockfile \
 # DougBot: the setup the installer runs, served at /install/setup.js so it matches this image
 # (docs/adr/doug-0044-dougbot-official-repo.md).
 RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js
+# The Doug team's texts, when the build context has them (`.doug-texts/texts.json`, never in git:
+# docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03): taken out of the code tree into /doug-texts.
+# Only the bundle the cleaning made goes in. Without a file, or with a broken, incomplete or original one, the image
+# carries none and the build goes on, saying why (also in doug-team-texts.status).
+RUN bun packages/engine/scripts/doug-team-image.ts .doug-texts /doug-texts
 # The packages again, for the platform the image runs on (amd64 → x64, arm64 → arm64). No install scripts: they
 # would run this machine's binaries against the other platform's, and nothing the server runs needs one.
 ARG TARGETARCH
 RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
  && bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "${TARGETARCH:-x64}")"
+
+# Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md): the pinned release, compiled from its source. Like Bun above,
+# the compiler runs on the machine that builds: for the other platform it cross-compiles, so an amd64 server doesn't
+# spend an hour on it under QEMU. cmake is for aws-lc-sys, its TLS.
+FROM --platform=$BUILDPLATFORM rust:1-slim-bookworm AS firecrawl-local
+ARG BUILDARCH
+ARG TARGETARCH
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends build-essential cmake pkg-config \
+ && case "${TARGETARCH:-$BUILDARCH}" in \
+      "$BUILDARCH") triple="$(rustc -vV | sed -n 's/^host: //p')" ;; \
+      amd64) triple=x86_64-unknown-linux-gnu; gnu=x86-64-linux-gnu; cc=x86_64-linux-gnu ;; \
+      arm64) triple=aarch64-unknown-linux-gnu; gnu=aarch64-linux-gnu; cc=aarch64-linux-gnu ;; \
+      *) echo "no firecrawl-local for this architecture" >&2; exit 1 ;; \
+    esac \
+ && if [ -n "${cc:-}" ]; then \
+      apt-get install -y --no-install-recommends "g++-${gnu}" \
+      && rustup target add "$triple" \
+      && under="$(echo "$triple" | tr - _)" \
+      && export "CC_${under}=${cc}-gcc" "CXX_${under}=${cc}-g++" "AR_${under}=${cc}-ar" \
+           "CARGO_TARGET_$(echo "$under" | tr '[:lower:]' '[:upper:]')_LINKER=${cc}-gcc"; \
+    fi \
+ && cargo install firecrawl-local --version 0.1.1 --locked --target "$triple" \
+ && rm -rf /var/lib/apt/lists/*
+
+# The source this image was built from, for the server to offer its users (AGPL-3.0 section 13,
+# docs/adr/doug-0125-source-offer.md). The context has no .git, so the commit's files come from git before the build,
+# as `.source-offer/commit.tar` (`git archive --format=tar HEAD`, as deploy/publish-image.sh does); without it, or
+# without DOUG_COMMIT, the image carries no archive. Nothing serves it unless SOURCE_ARCHIVE=on.
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS source-offer
+WORKDIR /offer
+COPY scripts/source-offer.ts scripts/leak-names.ts tool/
+COPY .source-offer/ in/
+ARG DOUG_COMMIT=""
+RUN bun tool/source-offer.ts --in in --out out --commit "$DOUG_COMMIT"
 
 FROM oven/bun:1.4.4
 # DougBot: the published image belongs to the official repository, so whoever can read the repository can pull it
@@ -46,9 +88,18 @@ RUN apt-get update \
  && echo "${sha}  /usr/local/bin/agent-browser" | sha256sum -c - \
  && chmod 755 /usr/local/bin/agent-browser
 ENV AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
+# Firecrawl Local and the Chromium it renders JavaScript pages with: no sandbox of Chrome's own, which needs the
+# capabilities the container drops. FIRECRAWL_LOCAL=off leaves it unused.
+COPY --from=firecrawl-local /usr/local/cargo/bin/firecrawl-local /usr/local/bin/firecrawl-local
+RUN printf '#!/bin/sh\nexec /usr/bin/chromium --no-sandbox "$@"\n' > /usr/local/bin/firecrawl-chromium \
+ && chmod 755 /usr/local/bin/firecrawl-chromium
+ENV FIRECRAWL_CHROME_PATH=/usr/local/bin/firecrawl-chromium
+# The Doug team's texts, outside /app and the web app: the server reads them at boot, no route serves them.
+COPY --from=build /doug-texts/ /usr/local/share/dougbot/
 # A named volume mounted on an empty image directory takes its owner: FILES_DIR in docker-compose.yml.
 RUN install -d -o bun -g bun /data/files
 COPY --from=build /app /app
+COPY --from=source-offer /offer/out /app/source-offer
 # The root filesystem can be read-only: the server writes only to /tmp and FILES_DIR, and the
 # base image already turns off Bun's transpiler cache (BUN_RUNTIME_TRANSPILER_CACHE_PATH=0).
 # The commit this image was built from (`--build-arg DOUG_COMMIT=$(git rev-parse HEAD)`): the owner's update button
@@ -59,6 +110,7 @@ ARG DOUG_COMMIT=""
 ARG DOUG_BUILT_AT=""
 ENV NODE_ENV=production \
     WEB_DIR=/app/apps/web/dist \
+    SOURCE_ARCHIVE_DIR=/app/source-offer \
     PORT=3000 \
     DOUG_COMMIT=$DOUG_COMMIT \
     DOUG_BUILT_AT=$DOUG_BUILT_AT

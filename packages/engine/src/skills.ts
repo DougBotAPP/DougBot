@@ -7,6 +7,8 @@ import { editsAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { mapInBatches } from "./batches";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
+import { SKILL_FILES } from "./doug-team/files.gen";
+import { dougSkillHere } from "./doug-team/texts";
 import { type ErrorParams, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
 import { formatBytes } from "./format";
@@ -606,6 +608,10 @@ export async function saveSkill(
     defaultForNewAgents?: boolean;
     /** A personal skill's person (only that person saves it); null or absent: the team's. */
     owner?: string | null;
+    /** Auto-enable a newly created personal skill on the owner's active agents (default true). */
+    autoEnablePersonal?: boolean;
+    /** When restoring a soft-deleted skill, disable any prior `agent_skills` rows first. */
+    resetDeletedAssignments?: boolean;
   },
 ): Promise<SkillDetail> {
   const owner = input.owner ?? null;
@@ -637,7 +643,9 @@ export async function saveSkill(
         version: sql`${skills.version} + 1`,
         ...(input.defaultForNewAgents !== undefined && !owner
           ? { defaultForNewAgents: input.defaultForNewAgents }
-          : {}),
+          : existing.deletedAt && input.resetDeletedAssignments && !owner
+            ? { defaultForNewAgents: false }
+            : {}),
         deletedAt: null,
         editedSinceSource: false,
         linkBase: null,
@@ -647,7 +655,7 @@ export async function saveSkill(
       .returning();
     if (!updated) throw new Error("skill update returned nothing");
     row = updated;
-    if (existing.deletedAt && input.source === "url")
+    if (existing.deletedAt && (input.source === "url" || input.resetDeletedAssignments))
       await deps.db.update(agentSkills).set({ enabled: false }).where(eq(agentSkills.skillId, existing.id));
   } else {
     const [created] = await deps.db
@@ -671,7 +679,7 @@ export async function saveSkill(
       .returning();
     if (!created) throw new Error("skill insert returned nothing");
     row = created;
-    if (owner) {
+    if (owner && input.autoEnablePersonal !== false) {
       const own = await deps.db
         .select({ id: schema.agents.id })
         .from(schema.agents)
@@ -2215,6 +2223,14 @@ export async function readSkillRevision(
   return row ?? null;
 }
 
+/**
+ * Whether a skill has something to read. A house skill of the roster this server has no text for (the image left it
+ * out, docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03) and the workspace added nothing to is
+ * neither listed to the agent nor loaded; its row stays, and it is back when the text is.
+ */
+const hasText = (skill: { houseSkill: string | null }, own: boolean) =>
+  own || skill.houseSkill === null || !Object.hasOwn(SKILL_FILES, skill.houseSkill) || dougSkillHere(skill.houseSkill);
+
 /** The agent's enabled skills a run may use (name and description only: the body loads on demand). */
 export async function enabledSkills(db: Database, orgId: string, agentId: string, runId?: string | null) {
   const rows = await db
@@ -2225,6 +2241,7 @@ export async function enabledSkills(db: Database, orgId: string, agentId: string
       version: sql<number>`coalesce(${agentSkills.installedRevision}, ${skills.version})::int`,
       ownerUserId: skills.ownerUserId,
       houseSkill: skills.houseSkill,
+      hasOwnText: sql<boolean>`btrim(${skills.body}) <> ''`,
     })
     .from(agentSkills)
     .innerJoin(skills, eq(skills.id, agentSkills.skillId))
@@ -2242,7 +2259,12 @@ export async function enabledSkills(db: Database, orgId: string, agentId: string
       ),
     )
     .orderBy(asc(skills.name));
-  return (await usableInRun(db, { orgId, agentId, runId }, rows)).map(({ ownerUserId: _o, ...s }) => s);
+  const usable = await usableInRun(
+    db,
+    { orgId, agentId, runId },
+    rows.filter((r) => hasText(r, r.hasOwnText)),
+  );
+  return usable.map(({ ownerUserId: _o, hasOwnText: _t, ...s }) => s);
 }
 
 /** A skill this agent has on and the run may use (`usableInRun`), by name (for `load_skill` / `read_skill_file`). */
@@ -2289,7 +2311,8 @@ export async function agentSkillByName(
     }
     return r.skill;
   });
-  const [usable] = await usableInRun(db, { orgId, agentId, runId }, resolved);
+  const readable = resolved.filter((s) => hasText(s, s.body.trim() !== ""));
+  const [usable] = await usableInRun(db, { orgId, agentId, runId }, readable);
   return usable ?? null;
 }
 

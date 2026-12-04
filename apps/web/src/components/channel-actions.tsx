@@ -11,7 +11,7 @@ export interface ChannelActions {
   retry: (local: MessageType) => void;
   /** A message the server refused for its text: it leaves the list and its text returns to the composer. */
   editUnsent: (local: MessageType) => void;
-  resend: (body: string) => void;
+  resend: (body: string, source?: Pick<MessageType, "threadId" | "meta">) => void;
   /** "Responder" on an agent's question: type the answer in the composer. */
   focusComposer: () => void;
   /** A suggestion picked above the conversation (a first task): the composer gets its text, unsent. */

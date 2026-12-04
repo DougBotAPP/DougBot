@@ -14,6 +14,7 @@ import {
   createToolGateway,
   decideApproval,
   drainOutbox,
+  EMPTY_RETRY_MS,
   ForbiddenError,
   fillTitle,
   listApprovals,
@@ -876,7 +877,7 @@ describe("listing a server's tools", () => {
     expect(await source.tools(ctxOf(f))).toEqual([]);
   });
 
-  test("a failed listing is kept for a minute, then asked again", async () => {
+  test("a failed listing is tried twice, believed for a short while, then asked again", async () => {
     f = await setup();
     const mcp = fakeGithubMcp();
     let down = true;
@@ -889,13 +890,14 @@ describe("listing a server's tools", () => {
     await github(f);
     const source = createConnectorToolSource({ ...depsOf(f), connect });
     expect(await source.tools(ctxOf(f))).toEqual([]);
+    expect(tries).toBe(2);
     down = false;
     expect(await source.tools(ctxOf(f))).toEqual([]);
-    expect(tries).toBe(1);
-
-    setSystemTime(new Date(Date.now() + 61_000));
-    expect((await source.tools(ctxOf(f))).length).toBeGreaterThan(0);
     expect(tries).toBe(2);
+
+    setSystemTime(new Date(Date.now() + EMPTY_RETRY_MS + 1000));
+    expect((await source.tools(ctxOf(f))).length).toBeGreaterThan(0);
+    expect(tries).toBe(3);
   });
 
   test("a change to the connection lists again at once", async () => {

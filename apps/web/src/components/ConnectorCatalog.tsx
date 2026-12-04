@@ -1,4 +1,4 @@
-import type { ConnectorCategory, ConnectorDef } from "@dougbot/client";
+import { type ConnectorCategory, type ConnectorDef, instanceQuery } from "@dougbot/client";
 import { composioOffText, hiddenWithoutComposio } from "@dougbot/client/lib/composio";
 import { CONNECTOR_MARK, OWN_MARK, SERVER_ICON } from "@dougbot/client/lib/connected";
 import type { MailChoice } from "@dougbot/client/lib/mail";
@@ -19,9 +19,11 @@ import {
   SearchField,
   Segmented,
 } from "@dougbot/ui";
+import { useQuery } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/context";
 import { matchRank } from "@/components/connector-rank";
 import { DatabaseIcon } from "@/components/DatabaseConnect";
 import { LoadingCards } from "@/components/Loading";
@@ -102,10 +104,22 @@ export function ConnectorIcon({
   );
 }
 
+/** Native Firecrawl Local icon in Firecrawl's brand color. */
+function FirecrawlLocalIcon({ size = "md" }: { size?: "md" | "lg" }) {
+  return (
+    <span
+      className={`connector-icon${size === "lg" ? " connector-icon--lg" : ""} connector-icon--brand connector-icon--firecrawl`}
+      aria-hidden="true"
+    >
+      <Icon name="globe" size={size === "lg" ? 20 : 18} />
+    </span>
+  );
+}
+
 /** How a service connects, for the detail pane. */
 type HowKind = ReturnType<typeof authKind> | "appPassword" | "addressPassword";
 
-/** One service in the catalog: a catalog connector, a mailbox kind or the Postgres database. */
+/** One service in the catalog: a built-in capability, a catalog connector, a mailbox kind or the Postgres database. */
 interface Entry {
   key: string;
   name: string;
@@ -115,13 +129,21 @@ interface Entry {
   available: boolean;
   /** Not connected, and the vendor hasn't approved DougBot yet: greyed out with a lock, its tile opens nothing. */
   soon: boolean;
+  /** Built into the server with zero setup: no Connect/OAuth flow, only status and usage guidance. */
+  native?: boolean;
+  /** Optional status chip shown on the catalog tile (e.g. "Built-in · Free" for native capabilities). */
+  badge?: string;
+  /** Extra search terms matched alongside name, description and category. */
+  keywords?: string;
   icon: (size: "md" | "lg") => ReactNode;
   brandColor: string | null;
-  how: HowKind;
+  how: HowKind | null;
   /** What agents could do there; `asks` = it always asks a person first. */
   can: { text: string; asks: boolean }[];
   /** What connecting does to who can use it, or why this server can't connect it yet. */
   after: string;
+  /** Optional usage tip shown under `after` in the detail pane. */
+  tip?: string;
   /** Connected already, the button adds another account (mailboxes, databases, MCP servers) or signs in again. */
   again: "add" | "reconnect";
   /** Starts this service's connect flow (the same flows as before). */
@@ -189,6 +211,8 @@ export function ConnectorCatalogDialog({
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const instance = useQuery(instanceQuery(useApi()));
+  const firecrawlLocal = Boolean(instance.data?.firecrawlLocal);
   const [q, setQ] = useState("");
   const [category, setCategory] = useState<ConnectorCategory | "email" | "all" | "connected">("all");
   // Without Composio here, the services that connect only through it are left out (admins read why at the end).
@@ -197,6 +221,30 @@ export function ConnectorCatalogDialog({
   const exists = (key: string) => i18n.exists(key);
 
   const entries: Entry[] = [
+    ...(firecrawlLocal
+      ? [
+          {
+            key: "firecrawl-local",
+            name: t("connectors.firecrawlLocal.name"),
+            description: t("connectors.firecrawlLocal.description"),
+            category: "data",
+            connected: true,
+            available: true,
+            soon: false,
+            native: true,
+            badge: t("connectors.firecrawlLocal.chip"),
+            keywords: "firecrawl scrape scraping crawl crawling map mapping markdown web pdf",
+            icon: (size: "md" | "lg") => <FirecrawlLocalIcon size={size} />,
+            brandColor: "#FF5C00",
+            how: null,
+            can: capabilities(t, exists, "firecrawl-local"),
+            after: t("connectors.firecrawlLocal.detail"),
+            tip: t("connectors.firecrawlLocal.tip"),
+            again: "reconnect",
+            pick: () => {},
+          } satisfies Entry,
+        ]
+      : []),
     ...(mail?.choices ?? []).map(
       (c): Entry => ({
         key: `mail-${c}`,
@@ -285,7 +333,7 @@ export function ConnectorCatalogDialog({
   const rankOf = (e: Entry) =>
     matchRank(
       e.name,
-      `${e.key} ${e.name} ${e.description} ${t(`connectors.category.${e.category}`)} ${e.key === "database" ? "postgres postgresql sql" : ""} ${e.category === "email" ? "email" : ""}`,
+      `${e.key} ${e.name} ${e.description} ${t(`connectors.category.${e.category}`)} ${e.keywords ?? ""} ${e.key === "database" ? "postgres postgresql sql" : ""} ${e.category === "email" ? "email" : ""}`,
       needle,
     );
   const matches = (e: Entry) => rankOf(e) !== null;
@@ -427,11 +475,13 @@ export function ConnectorCatalogDialog({
                         className="catalog-tile"
                         aria-haspopup={e.soon ? undefined : "dialog"}
                         aria-label={
-                          e.connected
-                            ? t("connectors.tileConnected", { name: e.name })
-                            : e.soon
-                              ? t("connectors.tileSoon", { name: e.name })
-                              : e.name
+                          e.native
+                            ? t("connectors.firecrawlLocal.tileAria", { name: e.name })
+                            : e.connected
+                              ? t("connectors.tileConnected", { name: e.name })
+                              : e.soon
+                                ? t("connectors.tileSoon", { name: e.name })
+                                : e.name
                         }
                         data-soon={!e.available || undefined}
                         disabled={e.soon}
@@ -440,6 +490,11 @@ export function ConnectorCatalogDialog({
                         <span className="catalog-tile__head">
                           <TileIcon entry={e} size="md" />
                           <span className="catalog-tile__name">{e.name}</span>
+                          {e.badge && (
+                            <Chip icon="check" tone="done" className="catalog-tile__native">
+                              {e.badge}
+                            </Chip>
+                          )}
                         </span>
                         {e.soon ? (
                           <Chip icon="lock" className="catalog-tile__soon">
@@ -550,20 +605,22 @@ function ServiceDialog({
       closeLabel={t("connectors.detail.close")}
     >
       <ConnectorSky brand={entry?.brandColor ?? null} />
-      {entry ? <Detail entry={entry} onConnect={onConnect} /> : <OtherDetail onConnect={onConnect} />}
+      {entry ? <Detail entry={entry} onClose={onClose} onConnect={onConnect} /> : <OtherDetail onConnect={onConnect} />}
     </Dialog>
   );
 }
 
 /** What agents could do there, then how it connects and the button. */
-function Detail({ entry, onConnect }: { entry: Entry; onConnect: () => void }) {
+function Detail({ entry, onClose, onConnect }: { entry: Entry; onClose: () => void; onConnect: () => void }) {
   const { t } = useTranslation();
   return (
     <>
       <div className="catalog-svc__body">
         {entry.can.length > 0 && (
           <div className="catalog-svc__part">
-            <h4 className="catalog-svc__h">{t("connectors.detail.can")}</h4>
+            <h4 className="catalog-svc__h">
+              {entry.native ? t("connectors.firecrawlLocal.detailCan") : t("connectors.detail.can")}
+            </h4>
             <ul className="catalog-svc__caps">
               {entry.can.map((c) => (
                 <li key={c.text} className="ac-iconline" data-asks={c.asks || undefined}>
@@ -574,36 +631,50 @@ function Detail({ entry, onConnect }: { entry: Entry; onConnect: () => void }) {
             </ul>
           </div>
         )}
-        <p className="catalog-svc__text">{entry.after}</p>
+        <p className="catalog-svc__text">{entry.native ? codeAndBold(entry.after) : entry.after}</p>
+        {entry.tip && <p className="catalog-svc__text">{entry.tip}</p>}
       </div>
       <div className="catalog-svc__act">
-        <span className="catalog-svc__how ac-iconline" data-ok={entry.connected || undefined}>
-          <Icon name={entry.connected ? "check" : HOW_ICON[entry.how]} size={14} />
-          <span>{entry.connected ? t("connectors.detail.connected") : t(`connectors.how.${entry.how}`)}</span>
-        </span>
-        {entry.available ? (
-          <Button
-            variant="primary"
-            aria-label={t(
-              !entry.connected
-                ? "connectors.connectName"
-                : entry.again === "add"
-                  ? "connectors.addAccountName"
-                  : "connectors.reconnectName",
-              { name: entry.name },
-            )}
-            onClick={onConnect}
-          >
-            {!entry.connected
-              ? t("connectors.connectName", { name: entry.name })
-              : entry.again === "add"
-                ? t("connectors.detail.addAccount")
-                : t("connectors.detail.reconnect")}
-          </Button>
+        {entry.native || !entry.how ? (
+          <>
+            <span className="catalog-svc__how">
+              <Chip icon="check" tone="done">
+                {t("connectors.firecrawlLocal.activePill")}
+              </Chip>
+            </span>
+            <Button onClick={onClose}>{t("common.close")}</Button>
+          </>
         ) : (
-          <Button variant="primary" disabled>
-            {t("connectors.soon")}
-          </Button>
+          <>
+            <span className="catalog-svc__how ac-iconline" data-ok={entry.connected || undefined}>
+              <Icon name={entry.connected ? "check" : HOW_ICON[entry.how]} size={14} />
+              <span>{entry.connected ? t("connectors.detail.connected") : t(`connectors.how.${entry.how}`)}</span>
+            </span>
+            {entry.available ? (
+              <Button
+                variant="primary"
+                aria-label={t(
+                  !entry.connected
+                    ? "connectors.connectName"
+                    : entry.again === "add"
+                      ? "connectors.addAccountName"
+                      : "connectors.reconnectName",
+                  { name: entry.name },
+                )}
+                onClick={onConnect}
+              >
+                {!entry.connected
+                  ? t("connectors.connectName", { name: entry.name })
+                  : entry.again === "add"
+                    ? t("connectors.detail.addAccount")
+                    : t("connectors.detail.reconnect")}
+              </Button>
+            ) : (
+              <Button variant="primary" disabled>
+                {t("connectors.soon")}
+              </Button>
+            )}
+          </>
         )}
       </div>
     </>

@@ -98,7 +98,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "やり直す・アンインストールする",
         blocks: [
           "agentes.chat がこのコンピューターに保存するものは、すべてアプリの中ではなくホームフォルダ内のフォルダにあります。そのため、アプリをゴミ箱に入れても何も削除されず、動いている agentes.chat も止まりません。",
-          "やり直すには、**環境設定\u00a0›\u00a0サーバー** で **消去してやり直す…** を押します。このコンピューターの agentes.chat が止まり、保存されているものはすべてホームフォルダ内の新しいフォルダ (名前は `DougBot erased` とその日の日付) に移動して、削除するまでそこに残ります。エージェントがこのコンピューターに保存していたもの (ブラウザやサインイン情報など) は `.agentes-runner` から削除されます。そのワークスペースは、使っている全員が使えなくなります。そのあとウェルカムウィンドウが開き、新しいオーナーアカウントでセットアップし直します。ホームフォルダの `agentes` にあるエージェントのファイルは、そのままの場所に残ります。",
+          "やり直すには、**環境設定\u00a0›\u00a0サーバー** で **消去してやり直す…** を押します。このコンピューターの agentes.chat が止まり、保存されているものはすべてホームフォルダ内の新しいフォルダ (名前は `DougBot erased` とその日の日付) に移動して、削除するまでそこに残ります。エージェントがこのコンピューターに保存していたもの (ブラウザやサインイン情報など) は `.agentes-runner` から削除されます。そのワークスペースは、使っている全員が使えなくなります。そのあとウェルカムウィンドウが開き、新しいオーナーアカウントでセットアップし直します。ホームフォルダの `dougbot` または `agentes` にあるエージェントのファイルは、そのままの場所に残ります。",
           "あとで元に戻すには、アプリを終了し、新しい `.agentes` フォルダがあれば別の場所に移してから、`DougBot erased` フォルダの名前を `.agentes` に変更し、アプリを開いてこのコンピューターでもう一度セットアップします。ワークスペースとオーナーは元のままで始まります。エージェントがこのコンピューターに保存していたものは戻らないため、エージェントはもう一度サインインする必要があります。",
           "agentes.chat をこのコンピューターから完全に取り除くには:",
           {
@@ -106,7 +106,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
               "**環境設定\u00a0›\u00a0一般** で **ログイン時に開く** をオフにします。",
               "アプリを終了します。ウィンドウを閉じるだけでは終了しません。Mac では、Dock のアイコンをクリックしてから、画面上部の agentes.chat メニューで **agentes.chatを終了** を選ぶか、⌘Q を押します。Windows と Linux では、時計の横にある agentes.chat のアイコンをクリックし、**agentes.chatを終了** を選びます。**agentes.chatを終了しますか？** と聞かれたら、**終了** を押します。",
               "アプリを削除します。Mac ではゴミ箱に入れます。Windows と Linux では、ほかのアプリと同じようにアンインストールします。",
-              "ホームフォルダにある次のフォルダを削除します。あなたのデータが入っていて、削除すると元に戻せないので、あとで必要になりそうなら先にほかの場所へバックアップを取っておいてください。`.agentes` (メッセージ、ファイル、アカウント、設定、バックアップ)、すべての `DougBot erased` フォルダ、`.agentes-runner` (エージェントがこのコンピューターに保存しているもの。ブラウザやサインイン情報など)、`agentes` (エージェントのファイル)。名前がドットで始まるフォルダは隠れています。Mac では、Finder でホームフォルダを開き、⇧⌘. (Shift、Command、ピリオドキー) を押すと表示されます。",
+              "ホームフォルダにある次のフォルダを削除します。あなたのデータが入っていて、削除すると元に戻せないので、あとで必要になりそうなら先にほかの場所へバックアップを取っておいてください。`.agentes` (メッセージ、ファイル、アカウント、設定、バックアップ)、すべての `DougBot erased` フォルダ、`.agentes-runner` (エージェントがこのコンピューターに保存しているもの。ブラウザやサインイン情報など)、`dougbot` または `agentes` (エージェントのファイル)。名前がドットで始まるフォルダは隠れています。Mac では、Finder でホームフォルダを開き、⇧⌘. (Shift、Command、ピリオドキー) を押すと表示されます。",
               "アプリ自体のフォルダを削除します。入っているのはアプリの設定、ウィンドウのサインイン情報、ログだけです。Mac: `~/Library` の Application Support、Caches、HTTPStorages、Logs、Preferences、WebKit フォルダ内で名前が `app.dougbot.desktop` で始まるものすべてと、`~/Library/LaunchAgents` の `DougBot.plist`。Windows: `%APPDATA%\\app.dougbot.desktop` と `%LOCALAPPDATA%\\app.dougbot.desktop`。Linux: `~/.config/app.dougbot.desktop` と `~/.local/share/app.dougbot.desktop`。Mac でこれらのフォルダを開くには、Finder で ⇧⌘G を押してパス (`~/Library/Caches` など) を入力します。",
             ],
           },
@@ -127,12 +127,12 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
             list: ["アプリを終了してから、アプリに入っているサーバーでデータベースをダンプします。Mac の場合:"],
           },
           {
-            code: "BUN_BE_BUN=1 /Applications/DougBot.app/Contents/MacOS/agentes-runner \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql",
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql',
           },
           {
             list: [
-              "[サーバーに agentes.chat をインストール](/help/install-on-a-server)しますが、まだ起動しないでください。その `.env` に `~/.agentes/.env` の `AGENTES_SECRET` を入れ、データベースだけを起動します: `docker compose up -d postgres`。",
-              "ダンプを読み込みます: `docker compose exec -T postgres psql -U agentes -d agentes -v ON_ERROR_STOP=1 < agentes.sql`。",
+              "[サーバーに agentes.chat をインストール](/help/install-on-a-server)しますが、まだ起動しません: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`。その `.env` の `DOUGBOT_SECRET` を、セットアップが作った値の代わりに `~/.agentes/.env` の `AGENTES_SECRET` の値にしてから、データベースだけを起動します: `docker compose up -d postgres`。",
+              "ダンプを読み込みます: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`。",
               "`docker compose up -d` で起動し、完全なガイドのとおりに `~/.agentes/files` をコピーして、これまでどおりサインインします。",
             ],
           },
@@ -219,7 +219,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "folders",
         heading: "フォルダ",
         blocks: [
-          "各エージェントには必ず専用のフォルダが `~/dougbot/<workspace>` にあります。ほかのフォルダの許可はコンピューター側でしかできず、Web サイトからはできません。アプリでは **環境設定 › フォルダ**、サーバーでは `agentes-runner folders allow` を使います。フォルダの許可はワークスペースごとで、あるワークスペースで許可したフォルダはそのワークスペースのエージェントにしか適用されません。フォルダを外しても何も削除されません。アクセスがなくなるだけです。",
+          "各エージェントには必ず専用のフォルダが `~/dougbot/<workspace>` にあります。ほかのフォルダの許可はコンピューター側でしかできず、Web サイトからはできません。アプリでは **環境設定 › フォルダ**、サーバーでは `dougbot-runner folders allow` を使います。フォルダの許可はワークスペースごとで、あるワークスペースで許可したフォルダはそのワークスペースのエージェントにしか適用されません。フォルダを外しても何も削除されません。アクセスがなくなるだけです。",
         ],
       },
       {
@@ -236,7 +236,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "agentes.chat はキー、トークン、サインイン情報を指定するコマンドを拒否しますが、それはルールであって壁ではありません。**コマンド** は最初からオンです。アプリの確認画面で **許可** を押す前に、またはあとから **環境設定\u00a0›\u00a0ツール** でオフにできます。そこにはワークスペースごとのスイッチがあり (アプリ 0.8.1 以降)、もう一度オンにする前にアプリが確認します。Claude Code と Codex は、コマンドがオフでも、エージェントのフォルダで、それぞれのルールに従って自分のコマンドを実行します。",
-          "本当の壁が必要なら、Linux サーバーを使ってください。Debian 13 に `--system` でインストールすると、エージェントごとに専用のユーザーになります。Ubuntu では、エージェントは `agentes` という1つのユーザーを共有します。お互いのフォルダは見えますが、あなたやサーバーのものは見えません。または、エージェント専用のコンピューターを用意してください。",
+          "本当の壁が必要なら、Linux サーバーを使ってください。Debian 13 に `--system` でインストールすると、エージェントごとに専用のユーザーになります。Ubuntu では、エージェントは `dougbot` という1つのユーザーを共有します。お互いのフォルダは見えますが、あなたやサーバーのものは見えません。または、エージェント専用のコンピューターを用意してください。",
         ],
       },
     ],
@@ -759,7 +759,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale** (標準): `https://agentes.<あなたのtailnet>.ts.net` で非公開の HTTPS。Tailscale のネットワークにある端末だけが開けます。インストール前に https://console.tailscale.com/admin/dns で MagicDNS と HTTPS をオンにし、セットアップで聞かれる認証キー (auth key) を https://console.tailscale.com/admin/settings/keys で作っておきます。",
+              "**Tailscale** (標準): `https://dougbot.<あなたのtailnet>.ts.net` で非公開の HTTPS。Tailscale のネットワークにある端末だけが開けます。インストール前に https://console.tailscale.com/admin/dns で MagicDNS と HTTPS をオンにしておきます。セットアップがリンクと QR コードを表示するので、それで Tailscale にサインインしてサーバーを追加します。",
               "**公開ドメイン**: インターネット上の誰でも開けます (例: `https://chat.example.com`)。ドメインをサーバーに向け、ポート 80 と 443 を開けます。セットアップが証明書を取得して更新し、ドメインを公開する前にアカウントを作るよう案内します。",
               "**このマシンだけ**: `http://localhost:3000`。自分のコンピューターで試すためのものです。",
             ],
@@ -782,7 +782,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "メールを設定しないと、agentes.chat はメールを送らずにログに書き出すので、招待リンクはそこからコピーできます。パスワードの再設定は使えません。アカウントのメールアドレスの変更は、コードもリンクもなくすぐに反映されます。",
           {
-            code: "docker compose logs agentes | grep 'email (not sent'",
+            code: "docker compose logs dougbot | grep 'email (not sent'",
           },
           "セットアップでは、自分のメールサーバー (SMTP) か、MillionSend や Resend など Resend 互換 API のキーを使えます。差出人を選ばなければ、メールはサーバーのドメインの `ping@` から送られます。そのドメインはメールの提供元で認証しておく必要があります。あとで設定するには、インストールをもう一度実行します。",
         ],
@@ -804,7 +804,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "computers",
         heading: "エージェントのコンピューター",
         blocks: [
-          "セットアップでは、このサーバーをエージェントのコンピューターにもできます。エージェントはそこでコマンドを実行し、ブラウザーを使い、ファイルを置きます。確認があり、サーバーが十分に対応できるときは「はい」が提案されます。Debian 13 では、エージェントごとに専用のユーザーと画面があります。Ubuntu では、エージェントは `agentes` という1つのユーザーを共有します。「いいえ」と答えた場合は、`--computer yes` を付けてもう一度インストールします。",
+          "セットアップでは、このサーバーをエージェントのコンピューターにもできます。エージェントはそこでコマンドを実行し、ブラウザーを使い、ファイルを置きます。確認があり、サーバーが十分に対応できるときは「はい」が提案されます。Debian 13 では、エージェントごとに専用のユーザーと画面があります。Ubuntu では、エージェントは `dougbot` という1つのユーザーを共有します。「いいえ」と答えた場合は、`--computer yes` を付けてもう一度インストールします。",
           {
             code: "curl -fsSL https://dougbot.app/install | sh -s -- --computer yes",
           },
@@ -815,15 +815,15 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "backups",
         heading: "バックアップと復元",
         blocks: [
-          "サーバーは 3 つでできています。データベース、アップロードされたファイル、`.env` の `AGENTES_SECRET` です。`.env` のコピーはバックアップとは別の安全な場所に保管してください。この秘密がないと、復元したデータベースに保存されたキーは読めません。",
+          "サーバーは 3 つでできています。データベース、アップロードされたファイル、`.env` の `DOUGBOT_SECRET` です。`.env` のコピーはバックアップとは別の安全な場所に保管してください。この秘密がないと、復元したデータベースに保存されたキーは読めません。",
           "毎日バックアップするには、Cloudflare R2 などの S3 互換ストレージに非公開のバケットと、その中で読み書きと削除ができるキーを作ります。それらを `.env` に追加し、`COMPOSE_PROFILES` に `backup` を加えます (公開ドメインなら `https,backup`)。",
           {
-            code: "S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com\nS3_ACCESS_KEY_ID=…\nS3_SECRET_ACCESS_KEY=…\nS3_BACKUP_BUCKET=agentes-backups\nCOMPOSE_PROFILES=tailscale,backup",
+            code: "S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com\nS3_ACCESS_KEY_ID=…\nS3_SECRET_ACCESS_KEY=…\nS3_BACKUP_BUCKET=dougbot-backups\nCOMPOSE_PROFILES=tailscale,backup",
           },
           "それからインストールフォルダーで `docker compose up -d` を実行します。データベースは 03:00 UTC にダンプされ、各ダンプは 14 日間保存されます。`docker compose run --rm backup now` ですぐに 1 つ作り、`docker compose run --rm backup list` で一覧を出せます。ダンプに入るのはデータベースだけです。`files` ボリュームにあるアップロードされたファイルは別にコピーが必要で、そのコマンドは下の完全なガイドにあります。",
-          "復元するには、`docker compose run --rm -T backup fetch <名前> > agentes.dump` でダンプを取り出し、アプリを止めて空のデータベースに読み込みます。",
+          "復元するには、`docker compose run --rm -T backup fetch <名前> > dougbot.dump` でダンプを取り出し、アプリを止めて空のデータベースに読み込みます。",
           {
-            code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
+            code: "docker compose stop dougbot\ndocker compose exec -T postgres dropdb -U dougbot --force dougbot\ndocker compose exec -T postgres createdb -U dougbot dougbot\ndocker compose exec -T postgres pg_restore -U dougbot -d dougbot --exit-on-error < dougbot.dump\ndocker compose start dougbot",
           },
           "復元先は、ダンプを作ったバージョンかそれより新しいバージョンにします。",
         ],
@@ -843,7 +843,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "data",
         heading: "送信される情報",
         blocks: [
-          "サーバーは 1 日に 1 回、匿名の利用統計を agentes.chat に送ります。人数、エージェント数、マシンのサイズ、使った AI トークン、エージェントのブラウザーが送受信したデータ量などの数です。メッセージ、ファイル、名前、サイトは送りません。`docker compose run --rm agentes telemetry` で送られる内容をそのまま表示できます。オーナーは **設定\u00a0›\u00a0一般** か、`.env` の `TELEMETRY=off` でオフにできます。",
+          "サーバーは 1 日に 1 回、匿名の利用統計を agentes.chat に送ります。人数、エージェント数、マシンのサイズ、使った AI トークン、エージェントのブラウザーが送受信したデータ量などの数です。メッセージ、ファイル、名前、サイトは送りません。`docker compose run --rm dougbot telemetry` で送られる内容をそのまま表示できます。オーナーは **設定\u00a0›\u00a0一般** か、`.env` の `TELEMETRY=off` でオフにできます。",
           "エラーレポートは、自分で選んだ Sentry 互換サーバーを `SENTRY_DSN` に設定しない限りどこにも送られません。レポートにはエラーと発生場所が入り、メッセージ、メールアドレス、IP アドレス、Cookie、トークンは入りません。",
         ],
       },

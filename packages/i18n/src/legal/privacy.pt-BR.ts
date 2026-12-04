@@ -3,7 +3,7 @@ import type { LegalDocument } from "./types";
 export const privacyPtBR: LegalDocument = {
   title: "Política de privacidade",
   summary: "O que coletamos, o que os agentes enviam e para onde, quem pode ver o seu workspace e os seus direitos.",
-  updated: "2026-11-14",
+  updated: "2026-12-02",
   sections: [
     {
       id: "overview",
@@ -119,9 +119,10 @@ export const privacyPtBR: LegalDocument = {
     },
     {
       id: "apps",
-      heading: "10. Apps de celular e de Mac",
+      heading: "10. Apps de celular, Mac e extensão do navegador",
       blocks: [
         "O app de celular envia notificações pela Apple e pelo Google. Uma notificação pode mostrar o nome de quem escreveu e o começo da mensagem, e você escolhe quais notificações recebe. O app de Mac e os computadores conectados guardam o login no próprio aparelho. Excluir a sua conta (o que também dá para fazer nos apps) desconecta todos os aparelhos.",
+        'A extensão do navegador lê o endereço (URL), o título, a seleção de texto, o texto legível da página, as anotações visuais e capturas da aba aberta somente quando você solicita explicitamente (como em "Usar esta página", "Anotar elementos" ou ao abrir um link da conversa ao lado) ou autoriza um agente a agir nas suas abas. Esses dados são enviados exclusivamente ao servidor DougBot que você conectou e nunca são vendidos nem usados para publicidade. No navegador, a extensão guarda localmente apenas o endereço do servidor e as suas preferências. Permissões opcionais (`debugger` e `notifications`) só são pedidas após o seu consentimento explícito: enquanto o controle de abas está ativo, você acompanha cada passo com botão Parar imediato, o acesso termina ao fechar o painel, os agentes pedem aprovação antes de ações irreversíveis (enviar, pagar, excluir ou publicar) e nunca digitam nem leem senhas. Todo o código da extensão é empacotado localmente, sem execução de código remoto.',
       ],
     },
     {

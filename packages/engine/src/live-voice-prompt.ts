@@ -100,6 +100,17 @@ const CALL_STYLE = [
   "- If you were cut off, don't finish the old sentence later: react to what was said since.",
 ].join("\n");
 
+/**
+ * What is to be written goes in the chat (docs/adr/doug-0006-live-voice.md, addendum 2026-12-03): the voice hands it
+ * to the agent at once and only confirms aloud, in the first person.
+ */
+const CHAT_FIRST = [
+  "# Anything written goes in the chat",
+  "- When you are asked to write, draft or leave something in writing (a text, an email, a message, code, a list, a document, a plan), delegate it right away, even when you could say it yourself: it gets written in the chat.",
+  "- Never dictate, recite or read out a draft, an email, code, a list or a document, and never compose one aloud.",
+  '- When it is done, confirm in one short sentence, in the first person and in the language of the call ("Pronto, deixei o rascunho no chat pra você" / "Done, I put it in the chat"), and say in a sentence what is there. Don\'t say it is there before the result comes back.',
+].join("\n");
+
 export function callInstructions(input: {
   agent: VoiceAgent;
   others: { name: string; role: string }[];
@@ -187,6 +198,7 @@ export function callInstructions(input: {
     ]
       .filter(Boolean)
       .join("\n"),
+    CHAT_FIRST,
     start,
     input.recent.length
       ? `# The conversation before the call (the latest messages, oldest first)\n${chatBlock(input.recent, input.channel ? `#${input.channel}` : "chat")}`
@@ -241,7 +253,7 @@ export function listenInstructions(input: {
 }
 
 /**
- * A call with one agent, as the Nordus Live call did it: the voice is the agent, and its real work (its tools, files,
+ * A call with one agent (live voice): the voice is the agent, and its real work (its tools, files,
  * memory, the team's systems) runs as an ordinary turn in its conversation, which the voice hands off and then tells.
  * OpenAI trained GPT-Live on these headings, so they stay as they are.
  */
@@ -268,6 +280,7 @@ export function agentCallInstructions(input: {
       'Don\'t ask permission to look something up: say one short natural line ("deixa eu ver isso") and delegate. While it works, stay quiet or keep the conversation light. When the result arrives, tell it naturally and briefly, the way a colleague would, never read lists, links or code.',
       "Answer small talk and simple follow-ups about what was already said yourself.",
     ].join("\n"),
+    CHAT_FIRST,
     "When the call connects, greet the person by name in one short sentence.",
     input.recent.length ? `# Your conversation with them so far\n${chatBlock(input.recent, "chat")}` : "",
   ]

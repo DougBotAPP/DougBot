@@ -22,6 +22,7 @@ import type { WikiAccess } from "../lib/wiki";
 import type { WorkAreaAnswer } from "../lib/work-area";
 import type { LiveApi } from "../live/api";
 import type { LiveRefInput } from "../live/types";
+import type { MarketplaceApi } from "../marketplace/api";
 import type { MediaApi } from "../media/types";
 import type {
   SecretToVaultInput,
@@ -56,13 +57,24 @@ import type {
   WhatsAppAccountPatch,
   WhatsAppBrain,
   WhatsAppBrainInput,
+  WhatsAppChat,
+  WhatsAppChatChecklistItem,
+  WhatsAppChatDetails,
+  WhatsAppChatDossier,
+  WhatsAppChatFilter,
   WhatsAppChatPage,
   WhatsAppFileInput,
   WhatsAppFileSent,
   WhatsAppInstructionsDraft,
+  WhatsAppMediaTab,
+  WhatsAppMessage,
   WhatsAppMessagePage,
+  WhatsAppMessagePix,
+  WhatsAppMessageStatus,
   WhatsAppOverview,
+  WhatsAppQuickReply,
   WhatsAppSendInput,
+  WhatsAppSimulationResult,
   WhatsAppVoices,
 } from "../whatsapp/types";
 import type { UploadOptions } from "./http";
@@ -114,6 +126,7 @@ import type {
   Approval,
   ApprovalCoverInput,
   ApprovalCovers,
+  ApprovalDraftEdits,
   ApprovalRule,
   ApprovalsLevel,
   AppsList,
@@ -131,6 +144,7 @@ import type {
   AuthConfig,
   BatchInviteResult,
   BillingFrom,
+  BlockedPerson,
   BlockState,
   BrainKind,
   BrainMachine,
@@ -382,6 +396,7 @@ import type {
   ReminderInput,
   RemovalPreview,
   ReportPulls,
+  ReportReason,
   RequestHeader,
   RightHandApprovals,
   RightHandApprovalsInput,
@@ -1394,7 +1409,15 @@ export interface ApiClient {
     get(orgId: string, approvalId: string): Promise<Approval>;
     /** `always`: also approve this kind for good (409 `approval.always_unavailable` where it isn't offered). */
     /** `via`: the right hand's approvals card it was decided from (the audit's "via", ADR 0137 §4). */
-    approve(orgId: string, approvalId: string, reason?: string, always?: boolean, via?: string): Promise<Approval>;
+    /** `edits`: the outbound message as the approver changed it (`Approval.editableDraft`). */
+    approve(
+      orgId: string,
+      approvalId: string,
+      reason?: string,
+      always?: boolean,
+      via?: string,
+      edits?: ApprovalDraftEdits,
+    ): Promise<Approval>;
     refuse(orgId: string, approvalId: string, reason?: string, via?: string): Promise<Approval>;
     /** Withdraws an action approved ahead before its time: its routine's run won't do it. */
     cancel(orgId: string, approvalId: string): Promise<Approval>;
@@ -1918,6 +1941,8 @@ export interface ApiClient {
   dashboards: DashboardsApi;
   /** Boards & Flexible CRM (Quadros, docs/adr/doug-0050-boards.md, doug-0088). */
   kanban: KanbanApi;
+  /** Marketplace of bots and skills (docs/adr/doug-0114-marketplace-bots-skills.md). */
+  marketplace: MarketplaceApi;
   /** Internal CRM contacts, companies and WhatsApp context (docs/adr/doug-0088-flexible-crm-boards.md). */
   crm: CrmApi;
   /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
@@ -2568,6 +2593,20 @@ export interface ApiClient {
     unpin(orgId: string, channelId: string, messageId: string): Promise<void>;
   };
   /**
+   * Reporting a message and blocking a person (docs/adr/doug-0120-report-and-block.md). A report carries a word of
+   * `REPORT_REASONS` and an optional note; `reported` is false when this person had already reported the message. A
+   * block closes the DMs between the two and holds back their notifications; `block.dm` is the refusal.
+   */
+  safety?: {
+    report(
+      orgId: string,
+      input: { channelId: string; messageId: string; reason: ReportReason; note?: string },
+    ): Promise<{ reported: boolean }>;
+    blocks(orgId: string): Promise<BlockedPerson[]>;
+    block(orgId: string, userId: string): Promise<void>;
+    unblock(orgId: string, userId: string): Promise<void>;
+  };
+  /**
    * Act with undo (ADR 0037 round 2): receipts under an agent's reply. 409 codes:
    * `action.changed_since`, `action.expired`, `action.already_undone`, `action.not_undone`;
    * 403 `action.not_allowed`. The channel also hears `message.actions`.
@@ -2837,10 +2876,19 @@ export interface ApiClient {
     reconnect(orgId: string, accountId: string): Promise<WhatsAppAccount>;
     update(orgId: string, accountId: string, patch: WhatsAppAccountPatch): Promise<WhatsAppAccount>;
     remove(orgId: string, accountId: string): Promise<{ removed: boolean; leftover: string | null }>;
-    /** `before`: the `next` of the page before. */
-    chats(orgId: string, accountId: string, before?: string): Promise<WhatsAppChatPage>;
+    /** `before`: the `next` of the page before; `options`: server-side search (`q`) and filter. */
+    chats(
+      orgId: string,
+      accountId: string,
+      before?: string,
+      options?: { q?: string; filter?: WhatsAppChatFilter },
+    ): Promise<WhatsAppChatPage>;
     messages(orgId: string, accountId: string, chatId: string, before?: string): Promise<WhatsAppMessagePage>;
-    send(orgId: string, accountId: string, input: WhatsAppSendInput): Promise<{ chatId: string }>;
+    send(
+      orgId: string,
+      accountId: string,
+      input: WhatsAppSendInput,
+    ): Promise<{ chatId: string; failed?: boolean; messageId?: string; error?: string }>;
     read(orgId: string, accountId: string, chatId: string): Promise<{ read: number }>;
     /**
      * The person is writing there (or stopped): the other side sees "typing…" (`recording`: "recording audio…").
@@ -2879,8 +2927,17 @@ export interface ApiClient {
     ): Promise<{ chatId: string }>;
     /** Asks the phone for the conversation's older messages: they arrive a moment later, if the phone has them. */
     olderHistory(orgId: string, accountId: string, chatId: string): Promise<{ asked: number }>;
-    /** The number's agent on or off in one conversation; on gives the conversation back to it. */
-    chatAgent(orgId: string, accountId: string, chatId: string, on: boolean): Promise<{ on: boolean }>;
+    /**
+     * The number's agent on or off in one conversation; on gives the conversation back to it. With `pauseMinutes`
+     * while turning off, stays quiet for that long and turns back on automatically.
+     */
+    chatAgent(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      on: boolean,
+      pauseMinutes?: number | null,
+    ): Promise<{ on: boolean; pausedUntil?: string | null }>;
     /** Who the contact is: a member (their messages go to their conversation with the agent), a portal client, or neither. */
     chatContact(
       orgId: string,
@@ -2907,6 +2964,118 @@ export interface ApiClient {
       accountId: string,
       input: { text?: string; audio?: { file: Blob; fileName: string; seconds?: number }; current?: string },
     ): Promise<WhatsAppInstructionsDraft>;
+    /** Connects a number of Meta's WhatsApp Cloud API (no QR code). */
+    connectMeta?(
+      orgId: string,
+      input: {
+        label: string;
+        phoneNumberId: string;
+        accessToken: string;
+        verifyToken?: string;
+        appSecret?: string;
+      },
+    ): Promise<{ account: WhatsAppAccount; webhookPath: string; verifyToken: string }>;
+    /** A conversation's side panel: internal details, its portal client's work, its Kanban card and media counts. */
+    chatDetails?(orgId: string, accountId: string, chatId: string): Promise<WhatsAppChatDetails>;
+    /** Updates what the number's people keep about a conversation (tags, notes, checklist, dossier, Kanban link). */
+    updateChatMeta?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      patch: {
+        tags?: string[];
+        notes?: string;
+        checklist?: WhatsAppChatChecklistItem[];
+        dossier?: WhatsAppChatDossier | null;
+        kanbanCardId?: string | null;
+      },
+    ): Promise<WhatsAppChat>;
+    /** A conversation's media, documents or links (latest 100, newest first). */
+    chatMedia?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      tab: WhatsAppMediaTab,
+    ): Promise<{ items: WhatsAppMessage[] }>;
+    /** Creates a Kanban card linked to a conversation. */
+    createKanbanCard?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      input: { boardId: string; listId: string; title?: string; description?: string },
+    ): Promise<{
+      id: string;
+      boardId: string;
+      listId: string;
+      title: string;
+      due: string | null;
+      done: boolean;
+    }>;
+    /** Suggests a reply or follow-up message for a person to send (nothing is sent). */
+    suggestReply?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      input: { kind: "reply" | "followup"; direction?: string },
+    ): Promise<{ text: string }>;
+    /** Generates and saves the contact's dossier from the conversation. */
+    generateDossier?(orgId: string, accountId: string, chatId: string): Promise<{ dossier: WhatsAppChatDossier }>;
+    /** Sends a Pix charge ("copia e cola") into the conversation. */
+    sendPix?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      input: { amount: number; description?: string; key?: string; merchantName?: string; city?: string },
+    ): Promise<{ chatId: string; messageId: string | null; pix: WhatsAppMessagePix }>;
+    /** Sends an existing Drive file into the conversation. */
+    sendDriveFile?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      input: { artifactId: string; caption?: string },
+    ): Promise<{ chatId: string; kind: "image" | "video" | "audio" | "document"; messageId: string | null }>;
+    /** Synthesizes text as a voice message and sends it into the conversation. */
+    sendVoiceText?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      input: { text: string; voice?: string | null },
+    ): Promise<{ chatId: string; messageId: string | null }>;
+    /** Retries sending a previously failed text message. */
+    retryMessage?(
+      orgId: string,
+      accountId: string,
+      messageId: string,
+    ): Promise<{ id: string; chatId: string; status: WhatsAppMessageStatus }>;
+    /** Transcribes a voice message and keeps its text on the message. */
+    transcribeMessage?(orgId: string, accountId: string, messageId: string): Promise<{ text: string }>;
+    /** Simulates what the number (rules or agent) would answer to a sample message without sending or saving. */
+    simulate?(
+      orgId: string,
+      accountId: string,
+      input: {
+        text: string;
+        contactName?: string;
+        isNew?: boolean;
+        portalClient?: string | null;
+        simulateOutsideHours?: boolean;
+      },
+    ): Promise<WhatsAppSimulationResult>;
+    /** Lists the workspace's quick replies and optionally a specific number's quick replies. */
+    quickReplies?(orgId: string, accountId?: string): Promise<{ replies: WhatsAppQuickReply[] }>;
+    /** Creates a quick reply for one number or the whole workspace. */
+    createQuickReply?(
+      orgId: string,
+      input: { accountId?: string | null; shortcut: string; title?: string; body: string },
+    ): Promise<WhatsAppQuickReply>;
+    /** Updates a quick reply. */
+    updateQuickReply?(
+      orgId: string,
+      replyId: string,
+      patch: { shortcut?: string; title?: string; body?: string },
+    ): Promise<WhatsAppQuickReply>;
+    /** Deletes a quick reply. */
+    deleteQuickReply?(orgId: string, replyId: string): Promise<{ deleted: boolean }>;
   };
   /**
    * The Vault (ADR 0144): logins, keys and contacts agents use without seeing a password or a key. No answer carries

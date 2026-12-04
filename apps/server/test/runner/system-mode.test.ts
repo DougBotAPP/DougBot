@@ -535,6 +535,12 @@ test("a system-mode runner (root) without workers does no agent work; machine-le
     "egress.dial",
     "egress.proxy",
     "egress.upstream",
+    // Native macOS automation runs in the user's macOS session (protocol 73), which only root's own process reaches.
+    "mac.open_app",
+    "mac.run_shortcut",
+    "mac.applescript",
+    "mac.clipboard_read",
+    "mac.clipboard_write",
   ]);
   const install = { op: "cli.install", action: "start", tool: "claude" } as unknown as MachineRequest;
   const installer = { ...ctx, cliInstall: () => ({ install: { tool: "claude" as const, state: "running" as const } }) };
@@ -649,7 +655,8 @@ test.if(posix)("install.sh --runner-sha256: a bundle with another SHA-256 is nev
   mkdirSync(path.join(served, "runner"), { recursive: true });
   // Stands in for the runner: `pair` fails, so the installer stops right after installing it.
   const bundle = "process.exit(1);\n";
-  writeFileSync(path.join(served, "runner", "agentes-runner.mjs"), bundle);
+  // DougBot's own name on Linux (runner/names.ts): a home with no runner of the earlier name gets this bundle.
+  writeFileSync(path.join(served, "runner", "dougbot-runner.mjs"), bundle);
   const sha = createHash("sha256").update(bundle).digest("hex");
   const runnerHome = path.join(h, "runner-home");
   const install = (pin: string) =>
@@ -664,7 +671,7 @@ test.if(posix)("install.sh --runner-sha256: a bundle with another SHA-256 is nev
         AGENTES_RUNNER_HOME: runnerHome,
       },
     });
-  const installed = path.join(runnerHome, "agentes-runner.mjs");
+  const installed = path.join(runnerHome, "dougbot-runner.mjs");
 
   const wrong = install("0".repeat(64));
   expect(wrong.status).toBe(1);

@@ -88,17 +88,16 @@ export function DatePicker({
   const [open, setOpen] = useState(false);
   const [focus, setFocus] = useState<Date>(() => selected ?? new Date());
   const grid = useRef<HTMLTableElement>(null);
+  const moveFocus = useRef(false);
   const minD = parseYmd(min);
   const maxD = parseYmd(max);
   const outOfRange = (d: Date) => Boolean((minD && d < minD) || (maxD && d > maxD));
 
-  // Focus follows the roving day while the grid is open.
-  // Focus follows the roving day while the grid is open. Keyed on the day's
-  // string, not the Date object, and only moves focus when it isn't there
-  // already: no focus/re-render ping-pong.
+  // Focus follows the roving day when opening or navigating the grid by keyboard (never yanked from month buttons).
   const focusKey = ymd(focus);
   useEffect(() => {
-    if (!open) return;
+    if (!open || !moveFocus.current) return;
+    moveFocus.current = false;
     const el = grid.current?.querySelector<HTMLButtonElement>(`[data-day="${focusKey}"]`);
     if (el && document.activeElement !== el) el.focus();
   }, [open, focusKey]);
@@ -132,20 +131,22 @@ export function DatePicker({
     onChange(ymd(d));
     setOpen(false);
   };
+  const weekOffset = (focus.getDay() + 7 - weekStart) % 7;
   const onKey = (e: KeyboardEvent) => {
     const moves: Record<string, () => Date> = {
       ArrowLeft: () => addDays(focus, -1),
       ArrowRight: () => addDays(focus, 1),
       ArrowUp: () => addDays(focus, -7),
       ArrowDown: () => addDays(focus, 7),
-      Home: () => addDays(focus, -((focus.getDay() + 6) % 7)),
-      End: () => addDays(focus, 6 - ((focus.getDay() + 6) % 7)),
+      Home: () => addDays(focus, -weekOffset),
+      End: () => addDays(focus, 6 - weekOffset),
       PageUp: () => addMonths(focus, -1),
       PageDown: () => addMonths(focus, 1),
     };
     const move = moves[e.key];
     if (move) {
       e.preventDefault();
+      moveFocus.current = true;
       setFocus(move());
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -157,7 +158,10 @@ export function DatePicker({
     <RPopover.Root
       open={open}
       onOpenChange={(o) => {
-        if (o) setFocus(selected ?? new Date());
+        if (o) {
+          moveFocus.current = true;
+          setFocus(selected ?? new Date());
+        }
         setOpen(o);
       }}
     >
@@ -207,7 +211,8 @@ export function DatePicker({
               onClick={() => setFocus((f) => addMonths(f, 1))}
             />
           </div>
-          <table ref={grid} aria-label={monthTitle} className="ac-date__grid">
+          {/* biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: ARIA datepicker grid pattern (arrow keys move between days) */}
+          <table ref={grid} role="grid" aria-label={monthTitle} className="ac-date__grid">
             <thead>
               <tr>
                 {weekdays.map((w) => (
@@ -231,7 +236,7 @@ export function DatePicker({
                           data-outside={d.getMonth() !== focus.getMonth() || undefined}
                           data-today={sameDay(d, new Date()) || undefined}
                           tabIndex={sameDay(d, focus) ? 0 : -1}
-                          disabled={outOfRange(d)}
+                          aria-disabled={outOfRange(d) || undefined}
                           aria-label={fullDate.format(d)}
                           aria-pressed={isSelected}
                           onKeyDown={onKey}

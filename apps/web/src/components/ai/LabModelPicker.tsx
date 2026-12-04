@@ -8,7 +8,13 @@ import {
   effortTextOf,
   modelSetsEffort,
 } from "@dougbot/client/lib/brain-advanced";
-import { mayPickModel, modelPickerModels, modelPickerUndo, type PickerAccount } from "@dougbot/client/lib/brain-picker";
+import {
+  mayChangeAi,
+  mayPickModel,
+  modelPickerModels,
+  modelPickerUndo,
+  type PickerAccount,
+} from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { planMeterText } from "@dougbot/client/lib/plan-usage";
 import { isAuto, providerLabel } from "@dougbot/client/lib/providers";
@@ -30,6 +36,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChangeAiDialog } from "@/components/ai/ChangeAiDialog";
 import { usePlanHold } from "@/components/ai/ConnectAiSteps";
 import { useConnectAi } from "@/components/ConnectAi";
 import { useOrg } from "@/components/org-context";
@@ -57,6 +64,9 @@ export function LabModelPickerButton({ agent, className }: { agent: Agent; class
   const mayPick = isRightHand(agent) || mayPickModel(agent, me.user.id, managesAgent(agent));
   const brain = useAgentBrain(org.id, agent.id, mayPick);
   const [open, setOpen] = useState(false);
+  const [changing, setChanging] = useState(false);
+  // The right hand's workspace AI is changed from here too, by whoever the server lets (`mayChangeAi`).
+  const changesWorkspace = isRightHand(agent) && mayChangeAi(agent, me.user.id, managesAgent(agent));
   if (!thinks?.text) return null;
   // `brainLine`'s short line is "<AI> · <model>" (its `beside`): the lab writes it "<AI>/<model>".
   const [ai, ...rest] = thinks.short.split(" · ");
@@ -80,34 +90,49 @@ export function LabModelPickerButton({ agent, className }: { agent: Agent; class
       </span>
     );
   return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      side="bottom"
-      align="end"
-      sideOffset={8}
-      label={t("brain.picker.open", { agent: agent.name })}
-      className="mpl"
-      trigger={
-        <button
-          type="button"
-          className={cx("mpl-trigger", className)}
-          aria-label={`${t("brain.picker.open", { agent: agent.name })}: ${named}`}
-          aria-expanded={open}
-          title={named}
-        >
-          {face}
-          <Icon name={open ? "chevronUp" : "chevronDown"} size={14} className="mpl-trigger__chevron" />
-        </button>
-      }
-    >
-      {open &&
-        (view ? (
-          <LabPickerBody agent={agent} view={view} onClose={() => setOpen(false)} />
-        ) : (
-          <div className="mpl__loading" aria-busy="true" />
-        ))}
-    </Popover>
+    <>
+      {changing && <ChangeAiDialog agent={agent} onClose={() => setChanging(false)} />}
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        side="bottom"
+        align="end"
+        sideOffset={8}
+        label={t("brain.picker.open", { agent: agent.name })}
+        className="mpl"
+        trigger={
+          <button
+            type="button"
+            className={cx("mpl-trigger", className)}
+            aria-label={`${t("brain.picker.open", { agent: agent.name })}: ${named}`}
+            aria-expanded={open}
+            title={named}
+          >
+            {face}
+            <Icon name={open ? "chevronUp" : "chevronDown"} size={14} className="mpl-trigger__chevron" />
+          </button>
+        }
+      >
+        {open &&
+          (view ? (
+            <LabPickerBody
+              agent={agent}
+              view={view}
+              onClose={() => setOpen(false)}
+              onChangeWorkspace={
+                changesWorkspace
+                  ? () => {
+                      setOpen(false);
+                      setChanging(true);
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <div className="mpl__loading" aria-busy="true" />
+          ))}
+      </Popover>
+    </>
   );
 }
 
@@ -124,7 +149,17 @@ function moveAlong(e: KeyboardEvent<HTMLElement>, selector: string, keys: readon
   return next;
 }
 
-function LabPickerBody({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onClose: () => void }) {
+function LabPickerBody({
+  agent,
+  view,
+  onClose,
+  onChangeWorkspace,
+}: {
+  agent: Agent;
+  view: AgentBrain;
+  onClose: () => void;
+  onChangeWorkspace?: (() => void) | undefined;
+}) {
   const { t, i18n } = useTranslation();
   const connect = useConnectAi();
   const mine = useMineTarget(agent, view, onClose);
@@ -364,6 +399,11 @@ function LabPickerBody({ agent, view, onClose }: { agent: Agent; view: AgentBrai
             {view.brain !== "model" && (
               <Button size="sm" variant="ghost" icon="undo" disabled={busy} onClick={() => void mine.toWorkspace()}>
                 {t("rightHand.settings.useWorkspace")}
+              </Button>
+            )}
+            {onChangeWorkspace && (
+              <Button size="sm" variant="ghost" icon="swap" onClick={onChangeWorkspace}>
+                {t("aiPanel.dialog.title", agentGrammar(agent.name))}
               </Button>
             )}
           </div>

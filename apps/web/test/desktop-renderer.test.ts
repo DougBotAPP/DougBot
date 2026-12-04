@@ -66,3 +66,9 @@ test("painted on the CPU, glass is solid and nothing blurs or loops", () => {
   expect(all).toContain("-webkit-backdrop-filter: none !important");
   expect(all).toContain("animation-iteration-count: 1 !important");
 });
+
+test("a read of the app that never answers fails after its time, instead of keeping its query fetching", async () => {
+  const { readWithin } = await import("@/lib/desktop");
+  await expect(readWithin(new Promise(() => {}), 20)).rejects.toThrow("this_mac_timeout");
+  expect(await readWithin(Promise.resolve(7), 20)).toBe(7);
+});

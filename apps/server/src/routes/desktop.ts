@@ -1,6 +1,7 @@
+import { BlockList, isIP } from "node:net";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { withoutTrailingSlashes } from "../../runner/install-script";
-import { requestLimitIp } from "../http/client-ip";
+import { clientIp, requestLimitIp } from "../http/client-ip";
 import { apiError, errorResponse } from "../http/errors";
 import { type AppDeps, json } from "./app/context";
 
@@ -20,6 +21,21 @@ export const DESKTOP_TAG_PREFIX = "dougbot-desktop-v";
 const LATEST_TTL_MS = 5 * 60_000;
 const GITHUB_API = "https://api.github.com";
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+
+/** Orders two versions by their numbers; a pre-release (`1.2.3-beta`) is before its release. */
+export function compareVersions(a: string, b: string): number {
+  const [numsA = "", preA] = a.split(/-(.*)/s);
+  const [numsB = "", preB] = b.split(/-(.*)/s);
+  const x = numsA.split(".").map(Number);
+  const y = numsB.split(".").map(Number);
+  for (let i = 0; i < 3; i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  if (preA === undefined && preB !== undefined) return 1;
+  if (preA !== undefined && preB === undefined) return -1;
+  return 0;
+}
 const FILE_NAME = /^[\w.-]{1,200}$/;
 
 export interface DesktopRelease {
@@ -37,6 +53,8 @@ export interface DesktopRelease {
    * Fedora…). It runs as it is and updates itself. Absent when the release has no AppImage or no checksum of it.
    */
   appImage?: { url: string; sha256: string };
+  /** A Mac's last build of the Tauri era, for a Mac the newest build doesn't run on (below macOS 13). */
+  legacy?: { version: string; url: string; sha256: string };
 }
 
 interface GitHubAsset {
@@ -70,7 +88,44 @@ export const findAsset = <A extends { name: string }>(assets: readonly A[], name
  * The builds the app comes in, as `/desktop/latest` and the updater ask for them (Tauri's `{{target}}` and
  * `{{arch}}`): one universal Mac build, and Windows and Linux for x64 (`windows`, `linux`) and ARM64.
  */
-export type DesktopTarget = "darwin" | "windows" | "windows-arm64" | "linux" | "linux-arm64";
+export type DesktopTarget =
+  | "darwin"
+  | "darwin-tauri"
+  | "windows"
+  | "windows-arm64"
+  | "linux"
+  | "linux-arm64"
+  | "linux-tauri"
+  | "linux-arm64-tauri"
+  | "windows-tauri"
+  | "windows-arm64-tauri";
+
+/**
+ * `darwin-tauri` is the Mac build of the Tauri era: the newest release that carries no Electron manifest. Electron's
+ * builds always have `latest-mac.yml` (electron-builder writes it, desktop.yml publishes it); a Tauri release never
+ * has, whatever its version. What an installed Tauri Mac app is offered while `DESKTOP_BRIDGE_MAC` is off, and what
+ * the download page offers a Mac below macOS 13 (docs/adr/doug-0104-desktop-electron.md, addendum 2026-12-03).
+ */
+export const ELECTRON_MAC_MARK = "latest-mac.yml";
+
+/**
+ * The manifest that marks a release as Electron's, for each `-tauri` key (`DESKTOP_BRIDGE_LINUX`, `DESKTOP_BRIDGE_WINDOWS`):
+ * a Tauri-era release has none of them. Windows' two architectures share `latest.yml`; Linux has one per architecture.
+ */
+const ELECTRON_MARK = {
+  "darwin-tauri": ELECTRON_MAC_MARK,
+  "linux-tauri": "latest-linux.yml",
+  "linux-arm64-tauri": "latest-linux-arm64.yml",
+  "windows-tauri": "latest.yml",
+  "windows-arm64-tauri": "latest.yml",
+} as const;
+type TauriKey = keyof typeof ELECTRON_MARK;
+
+/** The build a `-tauri` key stands for. */
+const baseTarget = (target: DesktopTarget): Exclude<DesktopTarget, TauriKey> =>
+  target.endsWith("-tauri")
+    ? (target.slice(0, -"-tauri".length) as "darwin" | "linux" | "linux-arm64" | "windows" | "windows-arm64")
+    : (target as never);
 
 /**
  * A build's files in a release: what a person downloads, and what the app's updater installs. Windows'
@@ -78,7 +133,8 @@ export type DesktopTarget = "darwin" | "windows" | "windows-arm64" | "linux" | "
  * and the AppImage updates itself, and is offered as a second download (`DesktopRelease.appImage`). The CI names
  * them (.github/workflows/desktop.yml).
  */
-export function desktopAssets(target: DesktopTarget, version: string): { download: string; updater: string } {
+export function desktopAssets(key: DesktopTarget, version: string): { download: string; updater: string } {
+  const target = baseTarget(key);
   if (target === "windows" || target === "windows-arm64") {
     const installer = `DougBot_${version}_${target === "windows" ? "x64" : "arm64"}-setup.exe`;
     return { download: installer, updater: installer };
@@ -105,8 +161,42 @@ export function desktopTarget(target: string | undefined, arch: string | undefin
   return null;
 }
 
+/**
+ * `DESKTOP_BRIDGE_TEST_IPS` as a list of addresses and ranges (IPv4 and IPv6), or null when it is empty. The config has
+ * checked every entry, so the boot has already failed on one that isn't.
+ */
+export function bridgeTestList(entries: readonly string[] | undefined): BlockList | null {
+  if (!entries?.length) return null;
+  const list = new BlockList();
+  for (const entry of entries) {
+    const [address = "", bits] = entry.split("/");
+    const type = isIP(address) === 6 ? "ipv6" : "ipv4";
+    if (bits === undefined) list.addAddress(address, type);
+    else list.addSubnet(address, Number(bits), type);
+  }
+  return list;
+}
+
+/**
+ * Whether the request's real client address is in `list`: the address the server's own rule gives (`clientIp`: `x-forwarded-for`
+ * from the right, past `TRUSTED_PROXIES` and internal hops, which is what the proxy in front appended; what the client
+ * wrote further left never counts). Only from `x-forwarded-for` itself: a request without it did not come through the
+ * proxy, and `x-real-ip` / `cf-connecting-ip` are the client's to write.
+ */
+export function listed(
+  list: BlockList,
+  headers: { get(name: string): string | null },
+  trustedProxies: readonly string[] | undefined,
+): boolean {
+  const forwarded = headers.get("x-forwarded-for");
+  if (!forwarded) return false;
+  const ip = clientIp(forwarded, undefined, trustedProxies).replace(/^::ffff:/, "");
+  const family = isIP(ip);
+  return family !== 0 && list.check(ip, family === 6 ? "ipv6" : "ipv4");
+}
+
 /** A deb or an AppImage: Linux, either architecture. */
-const onLinux = (target: DesktopTarget) => target === "linux" || target === "linux-arm64";
+const onLinux = (target: DesktopTarget) => baseTarget(target).startsWith("linux");
 
 /**
  * Where a release body's first-open steps start (`.github/desktop-install.md`, added by the desktop CI): they are for
@@ -179,14 +269,19 @@ function releaseReader<T, K extends string>(
     return (await res.json()) as R;
   }
 
-  /** An asset's bytes: GitHub redirects to a signed URL, which must not get our token. */
-  async function assetResponse(asset: GitHubAsset): Promise<Response> {
+  /**
+   * An asset's bytes: GitHub redirects to a signed URL, which must not get our token. `range`: the part a
+   * client asked for (differential updates or resumed downloads), asked of the signed URL, never with our token.
+   */
+  async function assetResponse(asset: GitHubAsset, range?: string | null): Promise<Response> {
     const first = await http(asset.url, {
       headers: { ...headers(), accept: "application/octet-stream" },
       redirect: "manual",
     });
     const location = first.headers.get("location");
-    if (first.status >= 300 && first.status < 400 && location) return http(location, { redirect: "follow" });
+    if (first.status >= 300 && first.status < 400 && location) {
+      return http(location, { redirect: "follow", ...(range ? { headers: { range } } : {}) });
+    }
     return first;
   }
 
@@ -223,8 +318,15 @@ function releaseReader<T, K extends string>(
       return value;
     },
 
-    /** The bytes of one asset of the release of this kind and version; null when it isn't one. */
-    async download(version: string, file: string): Promise<{ response: Response; name: string } | null> {
+    /**
+     * The bytes of one asset of the release of this kind and version (the part `range` names, when it does); null
+     * when it isn't one.
+     */
+    async download(
+      version: string,
+      file: string,
+      range?: string | null,
+    ): Promise<{ response: Response; name: string } | null> {
       if (!options.token || !SEMVER.test(version) || !FILE_NAME.test(file)) return null;
       const release = await getJson<GitHubRelease>(
         `/repos/${options.repo}/releases/tags/${encodeURIComponent(`${options.prefix}${version}`)}`,
@@ -232,8 +334,9 @@ function releaseReader<T, K extends string>(
       if (!release || release.draft || !ours(release)) return null;
       const asset = (release.assets ?? []).find((a) => a.name === file);
       if (!asset) return null;
-      const response = await assetResponse(asset);
-      return response.ok ? { response, name: asset.name } : null;
+      const response = await assetResponse(asset, range);
+      // 416: the range asked past the end of the file, which the client must hear.
+      return response.ok || response.status === 416 ? { response, name: asset.name } : null;
     },
   };
 }
@@ -246,7 +349,9 @@ export function createDesktopReleases(options: ReleaseSource) {
   return releaseReader<DesktopRelease, DesktopTarget>({
     ...options,
     prefix: DESKTOP_TAG_PREFIX,
-    has: (assets, version, target) => findAsset(assets, desktopAssets(target, version).download) !== undefined,
+    has: (assets, version, target) =>
+      findAsset(assets, desktopAssets(target, version).download) !== undefined &&
+      (!target.endsWith("-tauri") || !assets.some((a) => a.name === ELECTRON_MARK[target as TauriKey])),
     read: async ({ release, version, assets, text }, target) => {
       const names = desktopAssets(target, version);
       const file = findAsset(assets, names.download);
@@ -278,6 +383,48 @@ export function createDesktopReleases(options: ReleaseSource) {
     },
   });
 }
+
+/**
+ * The Electron app's update feed (`electron-updater`'s generic provider, read at
+ * `/api/desktop/electron-update/<file>`): the manifest of each system, which electron-builder writes beside its
+ * builds, and the builds and blockmaps those manifests name. Each manifest is read from the newest published
+ * `dougbot-desktop-v*` release that has it, so a release without a system keeps the newest one that has it.
+ */
+export const ELECTRON_MANIFESTS: readonly string[] = [
+  "latest-mac.yml",
+  "latest.yml",
+  "latest-linux.yml",
+  "latest-linux-arm64.yml",
+];
+
+/** What a build of the app is called (`artifactName` in electron-builder.yml): `DougBot_<version>_<arch>.<ext>`, and its `.blockmap`. */
+const ELECTRON_BUILD =
+  /^DougBot_(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)_[\w.-]+\.(?:dmg|zip|exe|AppImage|deb)(?:\.blockmap)?$/;
+
+/** The version a build's name carries, or null when the name is not one of an app build. */
+export function electronBuildVersion(file: string): string | null {
+  const version = ELECTRON_BUILD.exec(file)?.[1];
+  return version && SEMVER.test(version) ? version : null;
+}
+
+export interface ElectronManifest {
+  version: string;
+  yaml: string;
+}
+
+export function createElectronFeed(options: ReleaseSource) {
+  return releaseReader<ElectronManifest, string>({
+    ...options,
+    prefix: DESKTOP_TAG_PREFIX,
+    has: (assets, _version, name) => assets.some((a) => a.name === name),
+    read: async ({ version, assets, text }, name) => {
+      const manifest = assets.find((a) => a.name === name);
+      return manifest ? { version, yaml: await text(manifest) } : null;
+    },
+  });
+}
+
+export type ElectronFeed = ReturnType<typeof createElectronFeed>;
 
 /**
  * The server's own releases (`v<version>`) carry the native packages (ADR 0060 §2): `native.json`,
@@ -315,6 +462,8 @@ export type NativeReleases = ReturnType<typeof createNativeReleases>;
 /** Light limits: the app checks every 6 hours; downloads are people clicking. */
 const LATEST_LIMIT = { limit: 60, windowMs: 60_000 };
 const DOWNLOAD_LIMIT = { limit: 20, windowMs: 60_000 };
+/** `electron-updater`'s differential download asks for the parts of a build one `Range` request at a time (the `.blockmap` says which: dozens): a bucket of its own, so they never meet the full downloads' limit. */
+const RANGE_LIMIT = { limit: 120, windowMs: 60_000 };
 
 const Latest = z
   .object({
@@ -328,6 +477,9 @@ const Latest = z
       .object({ url: z.string(), sha256: z.string() })
       .optional()
       .openapi({ description: "Linux only: the AppImage, for a distribution that takes no deb. It updates itself." }),
+    legacy: z.object({ version: z.string(), url: z.string(), sha256: z.string() }).optional().openapi({
+      description: "Mac only: the last build of the Tauri era, for a Mac below macOS 13 (the newest needs 13).",
+    }),
   })
   .openapi("DesktopRelease");
 
@@ -336,8 +488,15 @@ const Latest = z
  * `GET /api/desktop/download/{version}/{file}` (ADR 0036 §9): public, no session;
  * 404 (204 for the updater) without `DESKTOP_RELEASES_TOKEN`.
  */
-export function registerDesktopRoutes(api: OpenAPIHono, deps: AppDeps, releases: DesktopReleases) {
+export function registerDesktopRoutes(
+  api: OpenAPIHono,
+  deps: AppDeps,
+  releases: DesktopReleases,
+  electronFeed?: ElectronFeed,
+) {
   const { rateLimiter } = deps.adapters;
+  const testList = bridgeTestList(deps.config.DESKTOP_BRIDGE_TEST_IPS);
+  const onTestList = (headers: Headers) => testList !== null && listed(testList, headers, deps.config.TRUSTED_PROXIES);
   // Download links are on `PUBLIC_URL`, whatever address a request came in on.
   const base = withoutTrailingSlashes(deps.config.PUBLIC_URL);
 
@@ -382,11 +541,16 @@ export function registerDesktopRoutes(api: OpenAPIHono, deps: AppDeps, releases:
       const release = platform ? await releases.latest(platform).catch(() => null) : null;
       if (!release) return apiError(c, 404, "desktop.no_release", "No desktop build for this computer yet");
       const { updater: _, appImage, ...latest } = release;
+      // A Mac below macOS 13 can't run the newest build: the last one that it can, when it is another release.
+      const old = platform === "darwin" ? await releases.latest("darwin-tauri").catch(() => null) : null;
       return c.json(
         {
           ...latest,
           url: `${base}${latest.url}`,
           ...(appImage ? { appImage: { ...appImage, url: `${base}${appImage.url}` } } : {}),
+          ...(old && old.version !== latest.version
+            ? { legacy: { version: old.version, url: `${base}${old.url}`, sha256: old.sha256 } }
+            : {}),
         },
         200,
       );
@@ -399,12 +563,29 @@ export function registerDesktopRoutes(api: OpenAPIHono, deps: AppDeps, releases:
     const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
     const limit = await rateLimiter.consume(`desktop-update:${ip}`, LATEST_LIMIT);
     if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many requests. Try again in a minute.");
+    // The answer depends on who asks (a switch, a listed address): no cache, in the browser or between, may hand it to another.
+    c.header("cache-control", "no-store");
     const platform = desktopTarget(c.req.query("target"), c.req.query("arch"));
     // On Linux the updater bundle is the AppImage, which only an AppImage install takes in place: a deb (or an
     // app that doesn't say which it is, `bundle`) updates by downloading again, from `/desktop/latest`'s link.
     if (platform && onLinux(platform) && c.req.query("bundle") !== "appimage") return c.body(null, 204);
-    const release = platform ? await releases.latest(platform).catch(() => null) : null;
+    // A Mac app of the Tauri era can't be told apart from one on macOS 13 or later (the request carries no system
+    // version), and the Electron build only opens on 13: until `DESKTOP_BRIDGE_MAC` is on, it keeps being offered the
+    // newest Tauri release, which is the one it already has.
+    // Windows and Linux the same, each with its own switch. A request from an address of `DESKTOP_BRIDGE_TEST_IPS` gets the
+    // bridge on all three, whatever the switches say: the first real updates are made from there (the ADR's protocol).
+    const switched = platform?.startsWith("darwin")
+      ? deps.config.DESKTOP_BRIDGE_MAC
+      : platform?.startsWith("windows")
+        ? deps.config.DESKTOP_BRIDGE_WINDOWS
+        : deps.config.DESKTOP_BRIDGE_LINUX;
+    const key =
+      platform && !switched && !onTestList(c.req.raw.headers) ? (`${platform}-tauri` as DesktopTarget) : platform;
+    const release = key ? await releases.latest(key).catch(() => null) : null;
     if (!release?.updater) return c.body(null, 204);
+    // Nothing to install for an app on the newest version or past it (a build of ours not released yet): 204.
+    const current = c.req.query("current");
+    if (current && SEMVER.test(current) && compareVersions(release.version, current) <= 0) return c.body(null, 204);
     return c.json(
       {
         version: release.version,
@@ -418,6 +599,55 @@ export function registerDesktopRoutes(api: OpenAPIHono, deps: AppDeps, releases:
   });
 
   registerDownload(api, deps, "desktop", releases);
+  if (electronFeed) registerElectronUpdate(api, deps, releases, electronFeed);
+}
+
+/**
+ * `GET /api/desktop/electron-update/{file}` (the Electron app's `electron-updater`, generic provider): a system's
+ * manifest (`latest-mac.yml`, `latest.yml`, `latest-linux.yml`, `latest-linux-arm64.yml`) as the release published
+ * it, and the builds and blockmaps a manifest names, by their own names (which carry the version), streamed under our
+ * headers with the byte ranges differential downloads ask for. Public, no session; 404 without `DESKTOP_RELEASES_TOKEN`.
+ */
+function registerElectronUpdate(api: OpenAPIHono, deps: AppDeps, releases: DesktopReleases, feed: ElectronFeed) {
+  api.get("/desktop/electron-update/:file", async (c) => {
+    const file = c.req.param("file");
+    const manifest = ELECTRON_MANIFESTS.includes(file);
+    const version = manifest ? null : electronBuildVersion(file);
+    if (!manifest && !version) return apiError(c, 404, "desktop.not_found", "This build is not available");
+    const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
+    // A ranged request is a part of a build a differential update asks for; a whole one is a download.
+    const ranged = !manifest && c.req.header("range") !== undefined;
+    const limit = await deps.adapters.rateLimiter.consume(
+      `${manifest ? "desktop-electron-feed" : ranged ? "desktop-electron-range" : "desktop-electron-download"}:${ip}`,
+      manifest ? LATEST_LIMIT : ranged ? RANGE_LIMIT : DOWNLOAD_LIMIT,
+    );
+    if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many requests. Try again in a minute.");
+    if (manifest) {
+      const found = await feed.latest(file).catch(() => null);
+      if (!found) return apiError(c, 404, "desktop.no_release", "No desktop build for this computer yet");
+      return c.body(found.yaml, 200, {
+        "content-type": "text/yaml; charset=utf-8",
+        "cache-control": "public, max-age=60",
+        "x-content-type-options": "nosniff",
+      });
+    }
+    const found = await releases.download(version ?? "", file, c.req.header("range")).catch(() => null);
+    if (!found) return apiError(c, 404, "desktop.not_found", "This build is not available");
+    const upstream = found.response;
+    const headers = new Headers({
+      "content-type": upstream.headers.get("content-type") || "application/octet-stream",
+      "content-disposition": `attachment; filename="${savedName(found.name, "desktop")}"`,
+      "cache-control": "private, max-age=300",
+      "accept-ranges": "bytes",
+      "x-content-type-options": "nosniff",
+    });
+    for (const name of ["content-length", "content-range"]) {
+      const value = upstream.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    const status = upstream.status === 206 || upstream.status === 416 ? upstream.status : 200;
+    return new Response(status === 416 ? null : upstream.body, { status, headers });
+  });
 }
 
 /**
@@ -438,7 +668,8 @@ function registerDownload(
     const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
     const limit = await deps.adapters.rateLimiter.consume(`${kind}-download:${ip}`, DOWNLOAD_LIMIT);
     if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many requests. Try again in a minute.");
-    const found = await releases.download(c.req.param("version"), c.req.param("file")).catch(() => null);
+    const range = c.req.header("range");
+    const found = await releases.download(c.req.param("version"), c.req.param("file"), range).catch(() => null);
     if (!found) return apiError(c, 404, `${kind}.not_found`, "This build is not available");
     const upstream = found.response;
     const headers = new Headers({
@@ -449,7 +680,12 @@ function registerDownload(
     });
     const length = upstream.headers.get("content-length");
     if (length) headers.set("content-length", length);
-    return new Response(upstream.body, { status: 200, headers });
+    // Resumable downloads (a 170 MB .dmg over a bad connection): the pieces pass through as the storage gave them.
+    headers.set("accept-ranges", "bytes");
+    const contentRange = upstream.headers.get("content-range");
+    if (contentRange) headers.set("content-range", contentRange);
+    const status = upstream.status === 206 || upstream.status === 416 ? upstream.status : 200;
+    return new Response(status === 416 ? null : upstream.body, { status, headers });
   });
 }
 

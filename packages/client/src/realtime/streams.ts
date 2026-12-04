@@ -950,6 +950,13 @@ export const inMainTimeline = (
 export const runsInChannel = (state: StreamsState, channelId: string) =>
   Object.values(state.runs).filter((r) => r.channelId === channelId);
 
+/**
+ * A channel's runs that aren't over: a failed one stays in memory for its card in the conversation, and anything that
+ * says "working" (the DM's pane, a task, "Parar") reads this instead of `runsInChannel`.
+ */
+export const runsAtWork = (state: StreamsState, channelId: string) =>
+  runsInChannel(state, channelId).filter((r) => r.status !== "failed");
+
 /** Agents currently executing anywhere we listen to (sidebar ring). */
 export const runningAgents = (state: StreamsState) =>
   new Set(

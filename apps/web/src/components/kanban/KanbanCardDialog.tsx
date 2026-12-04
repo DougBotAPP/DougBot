@@ -23,12 +23,14 @@ import {
   DatePicker,
   Dialog,
   DialogBody,
+  DialogFooter,
   Field,
   Input,
   Meter,
   Popover,
   Select,
   Textarea,
+  useUnsavedInDialog,
 } from "@dougbot/ui";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -134,6 +136,7 @@ function TitleHead({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
   const { t } = useTranslation();
   const patch = usePatch(board, card);
   const [title, setTitle] = useState(card.title);
+  useUnsavedInDialog(title.trim() !== card.title);
   return (
     <span className="portal-detail__head">
       <Button
@@ -182,6 +185,13 @@ function Detail({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
   const [description, setDescription] = useState(card.description);
   const [check, setCheck] = useState("");
   const [newUrl, setNewUrl] = useState("");
+  useUnsavedInDialog(description !== card.description || check.trim() !== "" || newUrl.trim() !== "");
+  const checklist = card.checklist.map((c) => ({ id: c.id, text: c.text, done: c.done }));
+  const addCheckItem = () => {
+    if (!check.trim()) return;
+    patch({ checklist: [...checklist, { id: newItemId(), text: check.trim(), done: false }] });
+    setCheck("");
+  };
   const lists = [...board.lists].sort((a, b) => a.position - b.position);
   const list = lists.find((l) => l.id === card.listId);
   const siblings = list ? [...list.cards].sort((a, b) => a.position - b.position) : [];
@@ -198,7 +208,6 @@ function Detail({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
     choose: t("common.chooseDate"),
     clear: t("kanban.detail.noDue"),
   };
-  const checklist = card.checklist.map((c) => ({ id: c.id, text: c.text, done: c.done }));
   const contacts = contactsQuery.data?.contacts ?? [];
   const companies = companiesQuery.data?.companies ?? [];
   const customFields = board.fields ?? [];
@@ -433,19 +442,29 @@ function Detail({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
                 );
               })}
             </ul>
-            <Input
-              aria-label={t("kanban.detail.addCheck")}
-              placeholder={t("kanban.detail.addCheck")}
-              value={check}
-              maxLength={300}
-              onChange={(e) => setCheck(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter" || !check.trim()) return;
+            <form
+              className="kb-checkadd"
+              onSubmit={(e) => {
                 e.preventDefault();
-                patch({ checklist: [...checklist, { id: newItemId(), text: check.trim(), done: false }] });
-                setCheck("");
+                addCheckItem();
               }}
-            />
+            >
+              <Input
+                aria-label={t("kanban.detail.addCheck")}
+                placeholder={t("kanban.detail.addCheck")}
+                value={check}
+                maxLength={300}
+                onChange={(e) => setCheck(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || !check.trim()) return;
+                  e.preventDefault();
+                  addCheckItem();
+                }}
+              />
+              <Button type="submit" disabled={!check.trim()}>
+                {t("kanban.labels.add")}
+              </Button>
+            </form>
           </Group>
 
           <Group label={t("kanban.detail.links")}>
@@ -703,6 +722,8 @@ function Comments({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
   const activity = useKanbanCardActivity(org.id, card.id);
   const now = useNow(60_000);
   const [text, setText] = useState("");
+  const [deletingComment, setDeletingComment] = useState<string | null>(null);
+  useUnsavedInDialog(text.trim() !== "");
   const send = () => {
     if (!text.trim()) return;
     add.mutate({ cardId: card.id, text: text.trim() }, { onSuccess: () => setText(""), onError: failed });
@@ -756,7 +777,7 @@ function Comments({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
                         icon="trash"
                         aria-label={t("kanban.detail.deleteComment")}
                         title={t("kanban.detail.deleteComment")}
-                        onClick={() => remove.mutate({ cardId: card.id, commentId: c.id }, { onError: failed })}
+                        onClick={() => setDeletingComment(c.id)}
                       />
                     )}
                   </span>
@@ -766,6 +787,32 @@ function Comments({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
             );
           })}
       </ul>
+      <Dialog
+        open={deletingComment !== null}
+        onOpenChange={(o) => !o && !remove.isPending && setDeletingComment(null)}
+        title={t("kanban.detail.deleteComment")}
+        closeLabel={t("common.close")}
+        width={420}
+      >
+        <DialogFooter>
+          <Button disabled={remove.isPending} onClick={() => setDeletingComment(null)}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            variant="danger"
+            loading={remove.isPending}
+            onClick={() => {
+              if (!deletingComment) return;
+              remove.mutate(
+                { cardId: card.id, commentId: deletingComment },
+                { onSuccess: () => setDeletingComment(null), onError: failed },
+              );
+            }}
+          >
+            {t("kanban.detail.deleteComment")}
+          </Button>
+        </DialogFooter>
+      </Dialog>
       <div className="kb-activity">
         <h3 className="ac-field__label">{t("kanban.detail.activity")}</h3>
         {(activity.data?.items.length ?? 0) === 0 ? (

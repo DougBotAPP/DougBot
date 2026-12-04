@@ -6,11 +6,13 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
 import { serveStatic } from "hono/bun";
 import { requestId } from "hono/request-id";
+import updaterScript from "../../../deploy/update/doug-update.sh" with { type: "text" };
 import composeFile from "../../../docker-compose.yml" with { type: "text" };
 import installScript from "../../../install.sh" with { type: "text" };
 import { registerAppLinks } from "./app-links";
 import { authHandler, signInPageUrl } from "./auth";
 import { apiBodyLimit } from "./http/body-limit";
+import { requestLimitIp } from "./http/client-ip";
 import { errorPages } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
 import { createLogger, type Logger, loggedPath } from "./logger";
@@ -63,6 +65,7 @@ import { liveVoiceRoutes } from "./routes/app/live-voice";
 import { machineAccountRoutes } from "./routes/app/machine-accounts";
 import { mailRoutes } from "./routes/app/mail";
 import { managementRoutes } from "./routes/app/management";
+import { marketplaceRoutes } from "./routes/app/marketplace";
 import { mediaRoutes } from "./routes/app/media";
 import { memoryRoutes } from "./routes/app/memory";
 import { memoryReviewRoutes } from "./routes/app/memory-review";
@@ -76,6 +79,7 @@ import { questionRoutes } from "./routes/app/questions";
 import { realtimeTicketRoutes } from "./routes/app/realtime-ticket";
 import { roleRoutes } from "./routes/app/roles";
 import { routineRoutes } from "./routes/app/routines";
+import { safetyRoutes } from "./routes/app/safety";
 import { sandboxRoutes } from "./routes/app/sandboxes";
 import { secretRoutes } from "./routes/app/secrets";
 import { sectorCardRoutes } from "./routes/app/sector-cards";
@@ -96,6 +100,7 @@ import { wikiRoutes } from "./routes/app/wiki";
 import { composioRelayRoutes } from "./routes/composio-relay";
 import {
   createDesktopReleases,
+  createElectronFeed,
   createNativeReleases,
   registerDesktopRoutes,
   registerNativeRoutes,
@@ -113,6 +118,7 @@ import { registerPortalPublicRoutes } from "./routes/portal-public";
 import { pushRelayRoutes } from "./routes/push-relay";
 import { registerWaitlist } from "./routes/waitlist";
 import { registerRoutineHooks, registerWebhookReceiver, webhookAdminRoutes } from "./routes/webhooks";
+import { loadSourceOffer, registerSourceOffer } from "./source-offer";
 
 export interface AppOptions {
   edition: Edition;
@@ -172,9 +178,11 @@ export interface AppOptions {
  * - `/api/ws`             WebSocket (real-time)
  * - `/api/live`           WebSocket: one live file, a spreadsheet, presentation or canvas (ADR 0196)
  * - `/api/openapi.json`   OpenAPI 3.1 document; `/api/reference` interactive docs
+ * - `/source/*`           public: this server's source archive, only with SOURCE_ARCHIVE=on (ADR doug-0125)
  * - `/install`            the self-host installer, `install.sh` (`curl -fsSL <server>/install | sh`)
  * - `/i/<code>`           a new computer's installer with a connect link baked in (`/i/<code>/ps` for Windows)
  * - `/install/docker-compose.yml` the compose file of this release, which the setup downloads
+ * - `/install/doug-update.sh` the machine updater script for docker-compose installs (ADR doug-0063)
  * - `/sw.js`              the web app's service worker (browser push, ADR 0071)
  * - everything else       web app (single-page app), when built
  */
@@ -202,6 +210,9 @@ export function createApp(options: AppOptions) {
     description: "Session cookie set by `/api/auth/sign-in/*`.",
   });
 
+  // The source of this commit, offered only with SOURCE_ARCHIVE=on (docs/adr/doug-0125-source-offer.md).
+  const sourceOffer = options.services ? loadSourceOffer(options.services.config, log) : null;
+
   registerHealth(api, {
     version,
     edition: options.edition,
@@ -224,8 +235,13 @@ export function createApp(options: AppOptions) {
       }
       return res;
     });
-    const deps: AppDeps = { log, client: options.client ?? null, ...options.services };
-    registerInstance(api, deps, version);
+    const deps: AppDeps = {
+      log,
+      client: options.client ?? null,
+      ...options.services,
+      sourceDownload: sourceOffer?.url ?? null,
+    };
+    registerInstance(api, deps, version, sourceOffer?.url);
     registerServerLatest(api, deps, { fetch: deps.extras?.updateFetch });
     registerFeedbackFiles(api, deps);
     registerFeedbackInbox(api, deps);
@@ -288,6 +304,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", sectorCardRoutes(deps));
     api.route("/app", kanbanRoutes(deps));
     api.route("/app", crmRoutes(deps));
+    api.route("/app", marketplaceRoutes(deps));
     api.route("/app", dashboardRoutes(deps));
     api.route("/app", telemetryRoutes(deps));
     api.route("/app", serverUpdateRoutes(deps, { fetch: deps.extras?.updateFetch }));
@@ -296,6 +313,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", jevRoutes(deps));
     api.route("/app", jevRelayAppRoutes(deps));
     api.route("/app", feedbackRoutes(deps));
+    api.route("/app", safetyRoutes(deps));
     api.route("/app", bugReportRoutes(deps));
     api.route("/app", gifKeyRoutes(deps));
     api.route("/app", companyRequestRoutes(deps));
@@ -323,6 +341,11 @@ export function createApp(options: AppOptions) {
       api,
       deps,
       createDesktopReleases({
+        token: deps.config.DESKTOP_RELEASES_TOKEN,
+        repo: deps.config.DESKTOP_RELEASES_REPO,
+        fetch: deps.extras?.desktopFetch,
+      }),
+      createElectronFeed({
         token: deps.config.DESKTOP_RELEASES_TOKEN,
         repo: deps.config.DESKTOP_RELEASES_REPO,
         fetch: deps.extras?.desktopFetch,
@@ -482,7 +505,8 @@ export function createApp(options: AppOptions) {
   });
   // The client's own page of the installation's approval portal (docs/adr/doug-0031-embedded-approval-portal.md): no
   // account, outside `/api/`, its whole access the link's token.
-  if (options.services) registerPortalPublicRoutes(app, options.services);
+  if (options.services)
+    registerPortalPublicRoutes(app, { ...options.services, sourceDownload: sourceOffer?.url ?? null });
   // A link a person opens in a browser that the API refuses: our page, never the JSON on screen (ADR 0157).
   app.use("/api/*", errorPages(options.services?.config.PUBLIC_URL));
   app.route("/api", api);
@@ -493,6 +517,15 @@ export function createApp(options: AppOptions) {
   }
   app.notFound((c) =>
     c.req.path.startsWith("/api/") ? apiError(c, 404, "not_found", "Route not found") : c.text("Not found", 404),
+  );
+  const services = options.services;
+  registerSourceOffer(
+    app,
+    sourceOffer,
+    services && {
+      limiter: services.adapters.rateLimiter,
+      ipOf: (c) => requestLimitIp(c.req.raw.headers, services.config.TRUSTED_PROXIES),
+    },
   );
   for (const path of ["/install", "/install.sh"]) {
     app.get(path, (c) =>
@@ -514,6 +547,11 @@ export function createApp(options: AppOptions) {
   app.get("/install/docker-compose.yml", (c) =>
     c.body(composeFile, 200, { "content-type": "application/yaml; charset=utf-8", "cache-control": "no-store" }),
   );
+  // The machine updater (`deploy/update/doug-update.sh`, docs/adr/doug-0063-update-from-the-app.md): served by the
+  // server itself so no GitHub repository access or invitation is needed.
+  app.get("/install/doug-update.sh", (c) =>
+    c.body(updaterScript, 200, { "content-type": "text/x-shellscript; charset=utf-8", "cache-control": "no-store" }),
+  );
 
   if (options.webDir) {
     // The build leaves a `.br` and a `.gz` beside each text file (apps/web/vite-precompress.ts): sent as they are to
@@ -522,6 +560,7 @@ export function createApp(options: AppOptions) {
     // Client-side routing: unknown non-API paths render the web app.
     const spa = serveStatic({ root: options.webDir, path: "index.html", precompressed: true });
     const isApi = (path: string) => path.startsWith("/api/");
+    const isSourceMap = (path: string) => /\.map(?:\.(?:br|gz))?$/i.test(path);
     // DougBot: the setup the installer downloads (`install.sh`, ADR doug-0044), built into the image beside the web
     // app, so a server hands out the setup of its own build. Never the SPA when missing.
     const setupFile = join(options.webDir, "install", "setup.js");
@@ -535,6 +574,7 @@ export function createApp(options: AppOptions) {
     });
     // The runner bundle (ADR 0025): always revalidated, JavaScript, and never the SPA when missing.
     app.get("/runner/*", async (c) => {
+      if (isSourceMap(c.req.path)) return c.text("Not found", 404, { "cache-control": "no-store" });
       const res = await assets(c, async () => {});
       if (!res) return c.text("Not found", 404);
       res.headers.set("cache-control", "no-cache");
@@ -553,6 +593,7 @@ export function createApp(options: AppOptions) {
     // Emails' pictures and font: fetched by mail clients and Gmail's image proxy, so readable without a
     // session and from any origin; never the SPA when missing. A changed picture gets a new name.
     app.get("/email/*", async (c) => {
+      if (isSourceMap(c.req.path)) return c.text("Not found", 404, { "cache-control": "no-store" });
       const res = await assets(c, async () => {});
       if (!res) return c.text("Not found", 404);
       res.headers.set("cache-control", "public, max-age=31536000, immutable");
@@ -569,17 +610,30 @@ export function createApp(options: AppOptions) {
       await next();
       if (isApi(c.req.path)) return;
       const html = c.res.headers.get("content-type")?.startsWith("text/html");
-      if (html) c.res.headers.set("x-robots-tag", "noindex");
+      if (html) {
+        c.res.headers.set("x-robots-tag", "noindex");
+        // The page is read as the HTML it says it is, and a link out of it sends the other site only our origin
+        // (nothing of a workspace's address). No Permissions-Policy: the camera, the microphone and the screen
+        // are the app's own features (calls, voice messages, recordings) and one would only get in their way.
+        c.res.headers.set("x-content-type-options", "nosniff");
+        c.res.headers.set("referrer-policy", "strict-origin-when-cross-origin");
+      }
       if (!c.res.ok || c.res.headers.has("cache-control")) return;
       if (html || c.req.path === "/favicon.svg" || c.req.path === "/favicon.ico" || c.req.path === "/release.json")
         c.res.headers.set("cache-control", "no-cache");
       else if (c.req.path.startsWith("/assets/"))
         c.res.headers.set("cache-control", "public, max-age=31536000, immutable");
     });
-    app.use("/*", (c, next) => (isApi(c.req.path) ? next() : assets(c, next)));
+    app.use("/*", (c, next) => (isApi(c.req.path) || isSourceMap(c.req.path) ? next() : assets(c, next)));
     // A build file that isn't here (asked by a page from before a deploy) is a 404, never index.html: the boot fallback
     // and `vite:preloadError` then load the new version. No CDN keeps the 404.
     app.get("/assets/*", (c) => c.text("Not found", 404, { "cache-control": "no-store" }));
+    // Source maps are never served from static roots even if present in WEB_DIR; workspace routes keep working.
+    app.get("/*", (c, next) =>
+      /^\/[^/]+\.map(?:\.(?:br|gz))?$/i.test(c.req.path)
+        ? c.text("Not found", 404, { "cache-control": "no-store" })
+        : next(),
+    );
     // Files crawlers and agents ask every site for: one this build doesn't ship is a 404, never index.html with a 200.
     // Exact addresses at the root, never a pattern: an address inside a workspace may end like a file (a wiki page's
     // slug), and the router tests a pattern against the rest of the path, not one segment.

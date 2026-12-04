@@ -285,7 +285,7 @@ describe("sendForApproval", () => {
 
   test("a failed send that already created an item deletes it; if deletion fails, it keeps the created item id", async () => {
     const base = createFakeApprovalPortal();
-    const card = await base.createCard("acme", { title: "Tour 2501", type: "reel", caption: "Caption" });
+    const card = await base.createCard("acme", { title: "Tour Casa Ipê", type: "reel", caption: "Caption" });
     const failingPortal: ApprovalPortal = {
       ...base,
       send: async (input) => {
@@ -620,35 +620,35 @@ describe("a member's work and a plan written by an agent", () => {
   test("work is what the member is on and isn't out yet: late, today, next, undated, by production day", async () => {
     const portal = createFakeApprovalPortal({ items: [item({ id: "up-9", status: "sent" })] });
     const on = (title: string, produceOn: string | null, extra = {}) =>
-      portal.createCard("acme", { title, members: ["ronny"], produceOn, ...extra });
+      portal.createCard("acme", { title, members: ["diego"], produceOn, ...extra });
     await on("Late video", "2026-11-12");
     await on("Today video", "2026-11-14");
     await on("Next video", "2026-11-20");
     await on("No day", null);
     await on("With the client", "2026-11-14", { item: "up-9" });
-    await portal.createCard("acme", { title: "Someone else's", members: ["leticia"], produceOn: "2026-11-14" });
-    const work = await myPortalWork(portal, "ronny", day);
+    await portal.createCard("acme", { title: "Someone else's", members: ["clara"], produceOn: "2026-11-14" });
+    const work = await myPortalWork(portal, "diego", day);
     expect(work.today).toBe("2026-11-14");
     expect(work.late.map((c) => c.title)).toEqual(["Late video"]);
     expect(work.today_.map((c) => c.title)).toEqual(["Today video"]);
     expect(work.next.map((c) => c.title)).toEqual(["Next video"]);
     expect(work.undated.map((c) => c.title)).toEqual(["No day"]);
     // The portal's day, not the server's: 01:00 UTC on the 15th is still the 14th there.
-    expect((await myPortalWork(portal, "ronny", new Date("2026-11-15T01:00:00Z"))).today).toBe("2026-11-14");
+    expect((await myPortalWork(portal, "diego", new Date("2026-11-15T01:00:00Z"))).today).toBe("2026-11-14");
   });
 
   test("inside each day the member's cards go in their queue's order (ADR doug-0022), the rest after", async () => {
     const portal = createFakeApprovalPortal({ items: [] });
-    const on = (title: string) => portal.createCard("acme", { title, members: ["ronny"], produceOn: "2026-11-14" });
-    const leticia = await on("Leticia");
-    const fontes = await on("Fontes");
+    const on = (title: string) => portal.createCard("acme", { title, members: ["diego"], produceOn: "2026-11-14" });
+    const clara = await on("Clara");
+    const aurora = await on("Aurora");
     const loose = await on("No task");
     const queue = new Map([
-      [fontes.id, 1],
-      [leticia.id, 2],
+      [aurora.id, 1],
+      [clara.id, 2],
     ]);
-    const work = await myPortalWork(portal, "ronny", day, undefined, undefined, queue);
-    expect(work.today_.map((c) => c.title)).toEqual(["Fontes", "Leticia", "No task"]);
+    const work = await myPortalWork(portal, "diego", day, undefined, undefined, queue);
+    expect(work.today_.map((c) => c.title)).toEqual(["Aurora", "Clara", "No task"]);
     expect(loose.id).toBeTruthy();
   });
 
@@ -791,10 +791,10 @@ describe("a member's work and a plan written by an agent", () => {
   test("members are people or agents, by name or handle; an unknown or shared name stops with who there is", async () => {
     const f = await setup();
     try {
-      const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
+      const diego = await addMember(f.db, f.org.id, "member", "Diego");
       // Agent "Dev" (@dev) is the fixture's.
-      expect(await memberIdsByName(f.db, f.org.id, ["ronny", "Dev"])).toEqual([ronny.id, f.agent.id]);
-      expect(await memberIdsByName(f.db, f.org.id, ["@dev", "Ron"])).toEqual([f.agent.id, ronny.id]);
+      expect(await memberIdsByName(f.db, f.org.id, ["diego", "Dev"])).toEqual([diego.id, f.agent.id]);
+      expect(await memberIdsByName(f.db, f.org.id, ["@dev", "Die"])).toEqual([f.agent.id, diego.id]);
       await expect(memberIdsByName(f.db, f.org.id, ["Sony"])).rejects.toThrow(
         'no member is called "Sony". The people are: ',
       );

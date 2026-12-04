@@ -284,6 +284,9 @@ const Routine = z
     access: Access,
     report: Report,
     ownActions: OwnActions,
+    cooldownMinutes: z.number().int().nullable().openapi({
+      description: "An event routine's least minutes between runs; what arrives meanwhile waits and goes together.",
+    }),
     pausedReason: z.string().nullable().openapi({
       description:
         "Why it paused itself (`creator_left`, `creator_no_access`, `agent_archived`, `agent_not_in_channel`, `audience`, `failing`); null when a person paused it.",
@@ -518,11 +521,12 @@ export function routineRoutes(deps: AppDeps) {
     connectors: routineConnectorDeps(deps),
     ai: aiCheckOf(deps),
   };
-  const brainDeps = {
+  // Read when a request needs it, not as the routes are made: a server with no model gateway still serves the rest.
+  const brainDeps = () => ({
     db,
     pubsub: adapters.pubsub,
     gateway: aiStatusDeps(deps).gateway,
-  };
+  });
   const hookDeps = routineHookDeps(deps);
 
   app.openapi(
@@ -1131,7 +1135,7 @@ export function routineRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
-      return c.json(await getRoutineBrain(brainDeps, c.get("user").id, orgId, routineId), 200);
+      return c.json(await getRoutineBrain(brainDeps(), c.get("user").id, orgId, routineId), 200);
     },
   );
 
@@ -1152,7 +1156,7 @@ export function routineRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
-      return c.json(await setRoutineBrain(brainDeps, c.get("user").id, orgId, routineId, c.req.valid("json")), 200);
+      return c.json(await setRoutineBrain(brainDeps(), c.get("user").id, orgId, routineId, c.req.valid("json")), 200);
     },
   );
 
@@ -1168,7 +1172,7 @@ export function routineRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
-      return c.json(await clearRoutineBrain(brainDeps, c.get("user").id, orgId, routineId), 200);
+      return c.json(await clearRoutineBrain(brainDeps(), c.get("user").id, orgId, routineId), 200);
     },
   );
 

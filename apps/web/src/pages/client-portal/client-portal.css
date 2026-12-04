@@ -35,6 +35,22 @@
   color: var(--ink);
   font-weight: 600;
 }
+/* The server's source (docs/adr/doug-0125-source-offer.md): a line of its own under the foot, and at the end of a
+   phone's lists. Quiet, with a finger's height. */
+.cp-source {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.cp[data-compact] .cp-source {
+  justify-content: center;
+  min-height: 44px;
+  margin-top: var(--space-4);
+}
 .cp-brand {
   display: flex;
   align-items: center;
@@ -245,6 +261,9 @@
   border: 0;
   overflow-x: auto;
   scrollbar-width: none;
+}
+.cp-chips::-webkit-scrollbar {
+  display: none;
 }
 .cp-group {
   display: flex;
@@ -774,6 +793,9 @@
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
+}
+.ig-strip::-webkit-scrollbar {
+  display: none;
 }
 .ig-slide {
   position: relative;

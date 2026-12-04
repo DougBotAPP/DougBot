@@ -36,26 +36,19 @@ import { isQuietNotice } from "./notices";
 import { can, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { isRoutineRoomKey } from "./routine-brief";
+import { builders, extraSources, registerDocumentBuilder } from "./search-sources";
 import { openOrg } from "./standing";
 import { adminChannelSql, fileSeenSql, fileSharedSql, taskSeenSql } from "./task-access";
 import { visibleWikiPageIds } from "./wiki-links";
 
 const { messages, channelMembers, channels, contextItems, organizationMembers, routines } = schema;
 
+export { type DocumentBuilder, registerDocumentBuilder, registerReindexSource } from "./search-sources";
+
 export interface SearchDeps {
   db: Database;
   search: SearchIndexResolver;
   gateway: Pick<ModelGateway, "embed">;
-}
-
-/** Builds the search document of one source, or null when it should not be in the index. */
-export type DocumentBuilder = (db: Database, orgId: string, sourceId: string) => Promise<SearchDocument | null>;
-
-const builders = new Map<SearchKind, DocumentBuilder>();
-
-/** Registers how a kind of source becomes a search document (messages, context items, issues, files). */
-export function registerDocumentBuilder(kind: SearchKind, builder: DocumentBuilder) {
-  builders.set(kind, builder);
 }
 
 registerDocumentBuilder("message", async (db, orgId, id) => {
@@ -210,11 +203,6 @@ export async function reindexOrg(
 }
 
 /** Lists the source ids of other kinds for reindexing (registered by their modules). */
-const extraSources = new Map<SearchKind, (db: Database, orgId: string) => Promise<string[]>>();
-export function registerReindexSource(kind: SearchKind, list: (db: Database, orgId: string) => Promise<string[]>) {
-  extraSources.set(kind, list);
-}
-
 /**
  * At boot (ADR 0167): each open workspace holding documents of `kinds` that `model` didn't embed gets one reindex of
  * those kinds, once per model and kinds (its dedupe key), and again at a later start when that one failed (the

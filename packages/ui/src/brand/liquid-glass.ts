@@ -1,6 +1,6 @@
 /**
- * Doug's glass lens, after Nordus's Liquid Glass (src/lib/liquid-glass.ts there, itself after Apple's macOS and iOS 26
- * glass): the rim of a floating piece bends what is behind it like a lens. The look lives in doug.css (`--dg-*`); this
+ * Doug's glass lens, after Apple's macOS and iOS 26
+ * glass: the rim of a floating piece bends what is behind it like a lens. The look lives in doug.css (`--dg-*`); this
  * adds what CSS cannot, an SVG displacement filter that backdrop-filter points at through `--dg-lens`.
  *
  * Only engines that apply an SVG filter to the backdrop get it (Chromium). Detected by support, never by user agent:

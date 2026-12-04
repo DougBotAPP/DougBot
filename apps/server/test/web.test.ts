@@ -169,6 +169,25 @@ describe("web app serving", () => {
     }
   });
 
+  test("the app starts with no model gateway (a self-host before its first AI)", async () => {
+    const t = await createTestServer();
+    try {
+      const { db, auth, config, adapters } = t;
+      const make = () =>
+        createApp({
+          edition: "selfhost",
+          version: "test",
+          modules: [],
+          pingDatabase: async () => {},
+          services: { db, auth, config, adapters },
+          webDir: dir,
+        });
+      expect(make).not.toThrow();
+    } finally {
+      await t.close();
+    }
+  });
+
   test("a /.well-known answer of the server's own doesn't say noindex", async () => {
     const t = await createTestServer();
     try {

@@ -53,6 +53,7 @@ import { publishAgentsChanged } from "./events";
 import type { CommandApproval } from "./missions";
 import { recordOperatorEvent } from "./operator-events";
 import { can, getMembership, type Membership, requireActiveMembership, requirePermission } from "./organizations";
+import { wakeParkedOnAiChange } from "./outage-wake";
 import { isRightHand, RIGHT_HAND_EDITABLE, refuseRightHand, rightHandPermanent } from "./right-hand";
 import { newSetup, type SetupExtras, setupOf } from "./setup-checklist";
 import { APPROVALS_LEVELS, type ApprovalsLevel } from "./tools/run-policy";
@@ -775,6 +776,8 @@ export async function updateAgent(
   }
   // Its API model or key is "Quem pensa" only while it thinks through the API.
   const thinking = input.model !== undefined || input.credentialId !== undefined;
+  // A run waiting on the old AI's outage or spent quota tries the new one now (docs/adr/doug-0122).
+  if (thinking) await wakeParkedOnAiChange(db, orgId, [agentId]);
   if (thinking && options.remember !== false && !isComputerBrain(agent.brain)) {
     await rememberAgentSetup(db, membership, setupOfAgent(agent));
   }

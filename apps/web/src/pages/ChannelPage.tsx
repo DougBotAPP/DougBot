@@ -114,7 +114,7 @@ import {
   entersWithMotion,
   isScrollUpKey,
   messageUsage,
-  nearBottom,
+  NEAR_BOTTOM_PX,
   type RunPosition,
   runPosition,
   screenAboveEnd,
@@ -126,7 +126,7 @@ import { draftKeyOf } from "@dougbot/client/lib/composer-drafts";
 import { type ConsultPairItem, consultsForLine } from "@dougbot/client/lib/consult-group";
 import { consultationsOf } from "@dougbot/client/lib/consultations";
 import { deviceWaitOf } from "@dougbot/client/lib/devices";
-import { clearDraft, draftJoins, peekDraft } from "@dougbot/client/lib/drafts";
+import { clearDraft, draftJoins, onDraftFor, peekDraft } from "@dougbot/client/lib/drafts";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import {
   errorCode,
@@ -270,6 +270,7 @@ import {
   type SetStateAction,
   useCallback,
   useContext,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -318,6 +319,7 @@ import { ImageSet } from "@/components/artifacts/ArtifactViewer";
 import { objectUrls } from "@/components/artifacts/FileView";
 import { ImageMaking } from "@/components/artifacts/ImageMaking";
 import { ActiveWorkStrip, MessageWorkLine, SeenMessagesContext } from "@/components/BackgroundWork";
+import { BlockedFold, useBlockedFold } from "@/components/BlockedFold";
 import { HeldBrowserCard, RunBrowserCard, useHeldTakeover } from "@/components/browser/BrowserCard";
 import { BrowserHandoffCard } from "@/components/browser/BrowserHandoffCard";
 import { BrowserTrailCard } from "@/components/browser/BrowserTrailCard";
@@ -475,6 +477,7 @@ import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { TYPED_VALUES } from "@/i18n";
 import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { dropPendingAnnotatedPage, usePendingAnnotatedPage } from "@/lib/annotations";
+import { takeTypeAhead } from "@/lib/arrival-typing";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
 import { copyText, selectingIn } from "@/lib/context-menu";
 import { desktopPlatform, thisMac, useDocumentTitle } from "@/lib/desktop";
@@ -580,7 +583,32 @@ export interface ChannelChrome {
   task?: boolean;
 }
 
-const sameRuns = (a: LiveRun[], b: LiveRun[]) => a.length === b.length && a.every((r, i) => r === b[i]);
+const sameActivityRun = (a: LiveRun, b: LiveRun) =>
+  a === b ||
+  (a.runId === b.runId &&
+    a.status === b.status &&
+    a.agentId === b.agentId &&
+    a.threadId === b.threadId &&
+    a.startedAt === b.startedAt &&
+    a.workingSince === b.workingSince &&
+    a.provisional === b.provisional &&
+    a.tool === b.tool &&
+    a.connector === b.connector &&
+    a.service === b.service &&
+    a.serviceIcon === b.serviceIcon &&
+    a.toolDetail === b.toolDetail &&
+    a.step === b.step &&
+    a.stopping === b.stopping &&
+    a.browserWait === b.browserWait &&
+    a.canceledBy === b.canceledBy &&
+    a.code === b.code &&
+    a.work === b.work &&
+    a.output === b.output &&
+    a.plan === b.plan &&
+    a.steerNow === b.steerNow &&
+    Boolean(a.draft?.text.trim()) === Boolean(b.draft?.text.trim()));
+const sameActivityRuns = (a: LiveRun[], b: LiveRun[]) =>
+  a.length === b.length && a.every((r, i) => b[i] !== undefined && sameActivityRun(r, b[i]));
 const sameList = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((r, i) => r === b[i]);
 
 /** Going to a message: how many older pages to look through (the server's largest), and how long it stays lit. */
@@ -615,6 +643,7 @@ interface PendingFile {
   preview?: string;
   status: "uploading" | "done" | "failed";
   ref?: ArtifactRef;
+  file?: File;
 }
 
 /** The person's own rows, in either look (`Message`: a bubble's class, the compact row's mark). */
@@ -1048,6 +1077,32 @@ function ChannelView({
     }
     if (draftKey) clearDraft(draftKey);
   }, [draftKey]);
+  // The page's own conversation takes what was typed while the workspace was arriving (lib/arrival-typing).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per conversation
+  useEffect(() => {
+    if (thread || chrome?.panel) return;
+    return takeTypeAhead((chars) => {
+      if (chars) draftBridgeRef.current.set((now) => now + chars);
+      requestAnimationFrame(() => {
+        if (composer.current && mayTakeFocus()) focusAtEnd(composer.current);
+      });
+    });
+  }, []);
+  // While this DM is already open, another action (e.g. Support or ⌘K) may hand over a draft live.
+  useEffect(() => {
+    if (!draftKey) return;
+    return onDraftFor(draftKey, () => {
+      const handedNow = peekDraft(draftKey);
+      if (handedNow === undefined) return;
+      const joins = draftJoins(draftKey);
+      draftBridgeRef.current.set((now) => (joins ? joinDrafts(handedNow, now) : handedNow));
+      clearDraft(draftKey);
+      composer.current?.focus();
+      requestAnimationFrame(() => {
+        if (composer.current) focusAtEnd(composer.current);
+      });
+    });
+  }, [draftKey]);
   // A printable key typed on the conversation, outside any field, goes into its box. Space, Enter, the arrows and the
   // page keys stay the list's, and a key with ⌘, Ctrl or Alt is a shortcut.
   const root = useRef<HTMLElement>(null);
@@ -1280,7 +1335,7 @@ function ChannelView({
   // out clears them, and they never show to whoever signs in next in the same tab.
   const olderKey = keys.olderPages(org.id, channel.id);
   const [older, setOlder] = useState<MessageType[]>(() => qc.getQueryData<OlderPages>(olderKey)?.pages ?? []);
-  const [olderState, setOlderState] = useState<"idle" | "loading" | "done">(() =>
+  const [olderState, setOlderState] = useState<"idle" | "loading" | "error" | "done">(() =>
     qc.getQueryData<OlderPages>(olderKey)?.done ? "done" : "idle",
   );
   const anchor = useRef<{ height: number; top: number } | null>(null);
@@ -1304,9 +1359,10 @@ function ChannelView({
   // The conversation's opening card (an agent's greeting, its first card) belongs to its first session: a new one
   // starts clean, as a new chat (docs/adr/doug-0056-conversation-sessions.md).
   const intro = session?.id ? undefined : chrome?.intro;
-  const loadOlder = (limit = OLDER_PAGE) => {
+  const loadOlder = (limit = OLDER_PAGE, force = false) => {
     // A thread view loads its whole conversation at once.
-    if (thread || olderState !== "idle" || !messages.data) return;
+    if (thread || !messages.data) return;
+    if (olderState === "loading" || olderState === "done" || (olderState === "error" && !force)) return;
     const oldest = older[0] ?? messages.data[0];
     if (!oldest || messages.data.length < MESSAGES_PAGE || (sessionFloor && oldest.createdAt <= sessionFloor)) {
       setOlderState("done");
@@ -1327,7 +1383,7 @@ function ChannelView({
         });
         setOlderState(page.length < limit ? "done" : "idle");
       })
-      .catch(() => setOlderState("idle"));
+      .catch(() => setOlderState("error"));
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when older rows were prepended
   useLayoutEffect(() => {
@@ -1479,8 +1535,9 @@ function ChannelView({
   // More than a screen above the end: the round button shows even with nothing new below. Never while pinned to
   // the end, so it stays gone while its own click glides down.
   const [far, setFar] = useState(false);
+  const measureFarMetrics = (gap: number, height: number) => setFar(!stick.current && screenAboveEnd(gap, height));
   const measureFar = (el: HTMLElement) =>
-    setFar(!stick.current && screenAboveEnd(el.scrollHeight - el.scrollTop - el.clientHeight, el.clientHeight));
+    measureFarMetrics(el.scrollHeight - el.scrollTop - el.clientHeight, el.clientHeight);
   const datePill = useRef<DatePillHandle>(null);
   // "Última mensagem lida" with something unread: it opens at the "Novas" line, kept as it was on opening because
   // reading moves it. Threads open at their end.
@@ -1841,8 +1898,7 @@ function ChannelView({
     previousSlots.current = slotsKey;
     if (scroller.current) measureFar(scroller.current);
     if (stick.current) follow((newRow || newBlock) && settled);
-    // Holding a long answer at its start: "Fim da resposta" already leads to what comes after it.
-    else if (!holdingRef.current) {
+    else {
       const landed = gone.size > 0 ? landedKey(timeline, blockRowByRun(timeline, new Set()), gone, keysBefore) : null;
       const first = earlierKey(timeline, newRow ? firstNewKey(timeline, before) : null, landed);
       if (first) {
@@ -1851,8 +1907,8 @@ function ChannelView({
           first,
           drawn && first !== unseenFromRef.current && earlierKey(timeline, unseenFromRef.current, first) === first,
         );
-        // Nobody reading up there: go to what is new (as the pill would), once its divider is drawn.
-        if (settled && idleAway()) {
+        // Nobody reading up there (and not holding a long answer at its start): go to what is new once drawn.
+        if (settled && !holdingRef.current && idleAway()) {
           if (drawn) openUnseen();
           else catchUp.current = true;
         }
@@ -2104,10 +2160,15 @@ function ChannelView({
       return;
     }
     // A thread view holds all it can show: nothing to page in.
-    if (thread || olderState === "done" || focusPages.current >= FOCUS_MAX_PAGES) {
+    if (thread || olderState === "done" || olderState === "error" || focusPages.current >= FOCUS_MAX_PAGES) {
       // A cached page refreshing may still bring it.
       if (messages.isFetching) return;
       setFocusDone(true);
+      if (olderState === "error") {
+        jumping.current = false;
+        toast.show(t("common.loadFailed"), "error");
+        return;
+      }
       // Pressed from here: the person stays where they were.
       if (jumping.current) {
         jumping.current = false;
@@ -2186,37 +2247,71 @@ function ChannelView({
       urls.clear();
     };
   }, []);
-  const addFiles = (list: File[]) => {
+  const uploadAttachment = (key: string, file: File): Promise<boolean> => {
+    const update = (patch: Partial<PendingFile>) =>
+      setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
+    return api.artifacts
+      .upload(org.id, file, { channelId: channel.id })
+      .then((saved) => {
+        update({ status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } });
+        return true;
+      })
+      .catch((error) => {
+        update({ status: "failed" });
+        uploadFailed(error);
+        return false;
+      });
+  };
+  const retryFile = (key: string) => {
+    const target = files.find((f) => f.key === key);
+    if (!target?.file || target.status !== "failed") return;
+    setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, status: "uploading" } : f)));
+    void uploadAttachment(key, target.file);
+  };
+  const retryFailedFiles = () => {
+    const failed = files.filter((f) => f.status === "failed" && f.file);
+    if (failed.length === 0) return;
+    setFiles((prev) => prev.map((f) => (f.status === "failed" && f.file ? { ...f, status: "uploading" } : f)));
+    for (const f of failed) if (f.file) void uploadAttachment(f.key, f.file);
+  };
+  const addFiles = (list: File[]): Promise<boolean>[] => {
     const room = MAX_ATTACHMENTS - files.length;
     if (list.length > room) toast.show(t("channel.tooManyFiles", { max: MAX_ATTACHMENTS }), "error");
+    const jobs: Promise<boolean>[] = [];
     for (const file of list.slice(0, Math.max(0, room))) {
       if (!fitsUpload(file)) {
         toast.show(t("files.tooLarge", { name: file.name, max: MAX_UPLOAD_MB }), "error");
         continue;
       }
       const key = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const update = (patch: Partial<PendingFile>) =>
-        setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
       const preview = previewKind(file.type) === "image" ? (objectUrls.create(file) ?? undefined) : undefined;
       if (preview) previews.current.add(preview);
       setFiles((prev) => [
         ...prev,
-        { key, name: file.name, icon: fileIcon(file.name, file.type), size: file.size, preview, status: "uploading" },
+        {
+          key,
+          file,
+          name: file.name,
+          icon: fileIcon(file.name, file.type),
+          size: file.size,
+          preview,
+          status: "uploading",
+        },
       ]);
-      api.artifacts
-        .upload(org.id, file, { channelId: channel.id })
-        .then((saved) => update({ status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } }))
-        .catch((error) => {
-          update({ status: "failed" });
-          uploadFailed(error);
-        });
+      jobs.push(uploadAttachment(key, file));
     }
     composer.current?.focus();
+    return jobs;
   };
   // A draft past the length limit goes as a text file instead, which agents open like any other.
   const draftAsFile = () => {
-    addFiles([new File([getDraft()], t("channel.tooLong.fileName"), { type: "text/plain" })]);
+    const snapshot = getDraft();
+    const [job] = addFiles([new File([snapshot], t("channel.tooLong.fileName"), { type: "text/plain" })]);
+    if (!job) return;
     setDraft("");
+    void job.then((ok) => {
+      if (!ok) setDraft((now) => (now ? joinDrafts(snapshot, now) : snapshot));
+    });
   };
   // The whole conversation takes a drop, not only the composer's card: files attach as from the clip, any type, and a
   // link dragged from a page goes into the message as text. A drop on the composer stays its own (its files, or a
@@ -2280,12 +2375,16 @@ function ChannelView({
   }, [takesDrop]);
   const attached = files.flatMap((f) => (f.status === "done" && f.ref ? [f.ref] : []));
   const uploading = files.some((f) => f.status === "uploading");
+  const failedFiles = files.filter((f) => f.status === "failed");
+  const hasFailedFiles = failedFiles.length > 0;
+  const hasRetryableFailedFiles = failedFiles.some((f) => Boolean(f.file));
 
   // A key pasted in the message: nothing goes out until the person chooses (`KeyGuardDialog`).
   const [keyAsk, setKeyAsk] = useState<{ text: string; key: string; interrupt?: boolean } | null>(null);
   const onSend = (text: string, opts?: { interrupt?: boolean; keyChecked?: boolean }) => {
     const hasAnnotatedShot = Boolean(pendingAnnotated?.screenshot);
-    if (uploading || sendingAnnotated || (!text && attached.length === 0 && !hasAnnotatedShot)) return;
+    if (uploading || sendingAnnotated || hasFailedFiles || (!text && attached.length === 0 && !hasAnnotatedShot))
+      return;
     const key = opts?.keyChecked ? null : looksLikeApiKey(text);
     if (key) {
       setKeyAsk({ text, key, interrupt: opts?.interrupt });
@@ -2619,13 +2718,44 @@ function ChannelView({
       retry(local);
     },
     editUnsent: (local) => {
-      qc.setQueryData<MessageType[]>(keys.messages(org.id, channel.id), (list) =>
-        list?.filter((m) => m.id !== local.id),
-      );
+      const targetKey = local.threadId
+        ? keys.thread(org.id, channel.id, local.threadId)
+        : keys.messages(org.id, channel.id);
+      qc.setQueryData<MessageType[]>(targetKey, (list) => list?.filter((m) => m.id !== local.id));
+      const restoredFiles: PendingFile[] = artifactRefs(local.meta).map((ref, idx) => {
+        const name = ref.title || ref.id;
+        return {
+          key: `restored-${ref.id}-${idx}-${Date.now()}`,
+          name,
+          icon: fileIcon(name),
+          size: 0,
+          status: "done",
+          ref,
+        };
+      });
+      if (restoredFiles.length > 0) {
+        setFiles((prev) => [...restoredFiles, ...prev].slice(0, MAX_ATTACHMENTS));
+      }
+      const replyRef = replyOf(local.meta);
+      if (replyRef) {
+        const original =
+          messages.data?.find((m) => m.id === replyRef.messageId) ?? older.find((m) => m.id === replyRef.messageId);
+        if (original) setQuote(original);
+      }
       setDraft(joinDrafts(local.body, getDraft()));
       composer.current?.focus();
     },
-    resend: (body) => send(body),
+    resend: (body, source) => {
+      const targetThread = thread ? thread.id : (source?.threadId ?? null);
+      const preserved: Record<string, unknown> = {};
+      const sourceArtifacts = artifactRefs(source?.meta);
+      if (sourceArtifacts.length > 0) preserved.artifacts = sourceArtifacts;
+      const sourceReply = replyOf(source?.meta);
+      if (sourceReply) preserved.replyTo = sourceReply;
+      if (thread && chrome?.openThread) preserved[OPEN_THREAD] = true;
+      toBottom(true);
+      send(body, targetThread, Object.keys(preserved).length > 0 ? preserved : undefined);
+    },
     focusComposer: () => composer.current?.focus(),
     fillComposer: (text) => {
       setDraft(text);
@@ -2682,7 +2812,7 @@ function ChannelView({
       insertMention: (handle) => now().insertMention(handle),
       retry: (local) => now().retry(local),
       editUnsent: (local) => now().editUnsent(local),
-      resend: (body) => now().resend(body),
+      resend: (body, source) => now().resend(body, source),
       focusComposer: () => now().focusComposer(),
       fillComposer: (text) => now().fillComposer(text),
       followBottom: () => now().followBottom(),
@@ -2830,7 +2960,20 @@ function ChannelView({
                             </span>
                           </div>
                         )}
-                        {olderState !== "loading" && <DatePill scroller={scroller} ref={datePill} />}
+                        {olderState === "error" && (
+                          <div className="channel__older" role="alert">
+                            <span className="channel__older-pill channel__older-pill--error">
+                              <Icon name="alert" size={14} />
+                              <span>{t("common.loadFailed")}</span>
+                              <button type="button" className="ac-link" onClick={() => loadOlder(OLDER_PAGE, true)}>
+                                {t("common.retry")}
+                              </button>
+                            </span>
+                          </div>
+                        )}
+                        {olderState !== "loading" && olderState !== "error" && (
+                          <DatePill scroller={scroller} ref={datePill} />
+                        )}
                         <RowsProvider
                           asks={askRegistry}
                           stop={stopTarget?.runId}
@@ -2867,25 +3010,29 @@ function ChannelView({
                             onPointerDown={(e) => (e.target === e.currentTarget ? markUpGesture() : markGesture())}
                             onKeyDown={(e) => (isScrollUpKey(e) ? markUpGesture() : markGesture())}
                             onScroll={(e) => {
+                              const el = e.currentTarget;
+                              const top = el.scrollTop;
+                              const height = el.clientHeight;
+                              const total = el.scrollHeight;
+                              const gap = total - top - height;
                               const previousTop = lastScrollTop.current;
-                              lastScrollTop.current = e.currentTarget.scrollTop;
-                              measureFar(e.currentTarget);
+                              lastScrollTop.current = top;
+                              measureFarMetrics(gap, height);
                               // Only the person scrolling unpins (or loads older pages); layout changes never do.
                               const byPerson = Date.now() - lastGesture.current < GESTURE_MS;
                               // A drag selecting text past the top edge scrolls up too: the person is reading.
                               const upByPerson =
-                                Date.now() - lastUpGesture.current < GESTURE_MS ||
-                                (byPerson && selectingIn(e.currentTarget));
+                                Date.now() - lastUpGesture.current < GESTURE_MS || (byPerson && selectingIn(el));
                               if (byPerson) datePill.current?.poke();
-                              if (byPerson && e.currentTarget.scrollTop < 240) loadOlder();
-                              if (upByPerson && previousTop !== null && e.currentTarget.scrollTop < previousTop) {
+                              if (byPerson && top < 240) loadOlder();
+                              if (upByPerson && previousTop !== null && top < previousTop) {
                                 letGo();
                                 return;
                               }
-                              const near = nearBottom(e.currentTarget);
+                              const near = gap < NEAR_BOTTOM_PX;
                               if (!near && (!byPerson || Date.now() < autoScrollUntil.current)) return;
                               // Pinned again only when the person comes back down, not by layout.
-                              const movedDown = previousTop !== null && e.currentTarget.scrollTop > previousTop;
+                              const movedDown = previousTop !== null && top > previousTop;
                               if (near && !stick.current && !(byPerson && movedDown)) return;
                               stick.current = near;
                               if (near) clearUnseen();
@@ -2999,7 +3146,7 @@ function ChannelView({
                           </section>
                         </RowsProvider>
                         <ToLatest
-                          shown={!adjustThreadId && (far || pillOn)}
+                          shown={!adjustThreadId && !holding && (far || pillOn)}
                           count={unseenSummary.count}
                           mentionsMe={unseenSummary.mentionsMe}
                           label={
@@ -3013,7 +3160,9 @@ function ChannelView({
                           <div className="channel__pill">
                             <Button size="sm" className="ac-new-messages" onClick={() => toBottom(true)}>
                               <Icon name="chevronDown" size={16} />
-                              {t("channel.endOfReply")}
+                              {unseenSummary.count > 0 && pillText.length > 0
+                                ? `${t("channel.endOfReply")} · ${pillText[0]}`
+                                : t("channel.endOfReply")}
                             </Button>
                           </div>
                         )}
@@ -3095,6 +3244,26 @@ function ChannelView({
                                 missionReply={missionReply}
                                 onCancelMissionReply={() => setMissionReply(null)}
                                 uploading={uploading || sendingAnnotated}
+                                failedFiles={hasFailedFiles}
+                                failedNotice={
+                                  hasFailedFiles ? (
+                                    <>
+                                      <span className="ac-iconline">
+                                        <Icon name="alert" size={16} />
+                                        <span>
+                                          {failedFiles.length === 1 && failedFiles[0]
+                                            ? `${failedFiles[0].name}: ${t("channel.uploadFailed")}`
+                                            : t("channel.uploadFailed")}
+                                        </span>
+                                      </span>
+                                      {hasRetryableFailedFiles && (
+                                        <button type="button" className="ac-link" onClick={retryFailedFiles}>
+                                          {t("common.retry")}
+                                        </button>
+                                      )}
+                                    </>
+                                  ) : undefined
+                                }
                                 locked={Boolean(chrome?.locked)}
                                 filesCount={files.length}
                                 onDraftAsFile={draftAsFile}
@@ -3137,7 +3306,7 @@ function ChannelView({
                                             name={f.name}
                                             icon={f.icon}
                                             preview={f.preview}
-                                            detail={formatBytes(i18n.language, f.size)}
+                                            detail={f.size > 0 ? formatBytes(i18n.language, f.size) : undefined}
                                             status={f.status}
                                             statusLabel={
                                               f.status === "uploading"
@@ -3147,6 +3316,8 @@ function ChannelView({
                                                   : undefined
                                             }
                                             removeLabel={t("channel.removeFile", { name: f.name })}
+                                            retryLabel={t("common.retry")}
+                                            onRetry={f.file ? () => retryFile(f.key) : undefined}
                                             onRemove={() => dropFiles((x) => x.key !== f.key)}
                                           />
                                         ))
@@ -3484,6 +3655,8 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   missionReply,
   onCancelMissionReply,
   uploading,
+  failedFiles,
+  failedNotice,
   locked,
   filesCount,
   onDraftAsFile,
@@ -3505,6 +3678,8 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   missionReply: { missionId: string; label: string } | null;
   onCancelMissionReply: () => void;
   uploading: boolean;
+  failedFiles: boolean;
+  failedNotice?: ReactNode;
   locked: boolean;
   filesCount: number;
   onDraftAsFile: () => void;
@@ -3595,14 +3770,16 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
       {...composerProps}
       header={header}
       pills={pills}
-      sendBlocked={uploading || tooLong}
+      sendBlocked={uploading || failedFiles || tooLong}
       notice={
         tooLong ? (
           <LongDraftNotice
             length={draft.trim().length}
             onAsFile={locked || filesCount >= MAX_ATTACHMENTS ? undefined : onDraftAsFile}
           />
-        ) : undefined
+        ) : (
+          failedNotice
+        )
       }
       value={draft}
       onChange={(v) => {
@@ -4332,7 +4509,14 @@ function StoppedLine({
    */
   limit?: "steps" | "stuck" | "failed";
   /** Who may continue: the same people who may stop it. */
-  owner: { agentId: string; channelId: string; threadId: string; triggerMessageId?: string | null } | null;
+  owner: {
+    agentId: string;
+    channelId: string;
+    threadId?: string | null;
+    triggerMessageId?: string | null;
+    before?: string | null;
+    byUserId?: string | null;
+  } | null;
   /** The stopped reply, once it is saved (its meta says when it was continued). */
   message?: MessageType;
 }) {
@@ -4477,18 +4661,24 @@ const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].
 function useBlocksInView(scroller: { current: HTMLElement | null }, key: string) {
   const [inView, setInView] = useState<Set<string>>(() => new Set());
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` changes when blocks come or go
-  useLayoutEffect(() => {
+  useEffect(() => {
     const root = scroller.current;
     if (!root) return;
     const rows = Array.from(root.querySelectorAll<HTMLElement>("[data-run-id]"));
-    const box = root.getBoundingClientRect();
-    const now = new Set<string>();
-    for (const row of rows) {
-      const r = row.getBoundingClientRect();
-      if (r.height > 0 && r.bottom > box.top && r.top < box.bottom) now.add(row.dataset.runId ?? "");
+    if (rows.length === 0) {
+      setInView((prev) => (prev.size === 0 ? prev : new Set()));
+      return;
     }
-    setInView((prev) => (sameSet(prev, now) ? prev : now));
-    if (typeof IntersectionObserver === "undefined" || rows.length === 0) return;
+    if (typeof IntersectionObserver === "undefined") {
+      const box = root.getBoundingClientRect();
+      const now = new Set<string>();
+      for (const row of rows) {
+        const r = row.getBoundingClientRect();
+        if (r.height > 0 && r.bottom > box.top && r.top < box.bottom) now.add(row.dataset.runId ?? "");
+      }
+      setInView((prev) => (sameSet(prev, now) ? prev : now));
+      return;
+    }
     const io = new IntersectionObserver(
       (entries) =>
         setInView((prev) => {
@@ -4633,7 +4823,10 @@ function ActivityBar({
   const dir = useDirectory(org.id);
   // The returns agents set here (a thread's own, else the main timeline's): the bar holds them while nobody works.
   const returns = returnsHere(useFollowUps(org.id, channelId).data, threadId);
-  const all = useStreams((s) => runsInChannel(s, channelId).filter((r) => visible?.current(r) ?? true), sameRuns);
+  const all = useStreams(
+    (s) => runsInChannel(s, channelId).filter((r) => visible?.current(r) ?? true),
+    sameActivityRuns,
+  );
   const runs = all.filter((r) => r.status !== "failed");
   const typing = useLive((s) => s.typing[channelId]);
   // Ticks while someone is on it (a question out counts: seen on the last render).
@@ -4714,10 +4907,12 @@ function ActivityBar({
   // A question one agent asked another keeps the bar for everyone at work (its clock and "Ver" are the bar's).
   const quietWork = Boolean(inlineSlot) && !agents.some((a) => a.consult) && !browsing;
   // Agents at work said under the last message take the people typing into the same line (the owner, 27 November 2026:
-  // side by side, "JUNIN, CHESS e NAPOLEÃO · … · Messi está digitando"), so the bar keeps them only with no agent there.
+  // side by side, "BIA, CAIO e DUDA · … · Rafa está digitando"), so the bar keeps them only with no agent there.
   const typingInline = Boolean(inlineSlot) && quietWork && working.length > 0;
-  const typers = typingInline ? entries.filter((e) => e.type === "person").map((e) => e.name) : [];
-  const pillEntries = quietWork ? entries.filter((e) => e.type !== "agent" && !typingInline) : entries;
+  // Only who types: who records a voice message keeps the bar, which says it (it never reads "digitando").
+  const isTyper = (e: (typeof entries)[number]) => e.type === "person" && e.activity.kind === "typing";
+  const typers = typingInline ? entries.filter(isTyper).map((e) => e.name) : [];
+  const pillEntries = quietWork ? entries.filter((e) => e.type !== "agent" && !(typingInline && isTyper(e))) : entries;
   // A request waiting for you, or what waits here, out of view: said under the last message (the card itself is what
   // waits, docs/adr/doug-0055-redesign-vidro.md), not in the bar; the bar keeps them only where there is no such line.
   const askHere = Boolean(inlineSlot) && Boolean(ask || away);
@@ -5055,7 +5250,7 @@ function LineFaces({
 
 /**
  * Several agents at work, and the people typing, on one line under the last message (the owner, 27 November 2026:
- * "lado a lado ao invés de um em cima do outro"): their names in a list ("JUNIN, CHESS e NAPOLEÃO"), each opening its
+ * "lado a lado ao invés de um em cima do outro"): their names in a list ("BIA, CAIO e DUDA"), each opening its
  * profile, then what they do (their step when it is the same for all, else "trabalhando"), who is typing, and "Ver" with each one's task.
  */
 function InlineWorkTogether({
@@ -5118,7 +5313,16 @@ function InlineWorkTogether({
  * answer while it works (its steps, its words arriving, how to stop it): the same component, so the
  * final message takes over in place (`RunBlock`).
  */
-export const TimelineMessage = memo(function TimelineMessage({
+/**
+ * A message in the timeline: folded with "Mostrar" when its author is someone the person blocked
+ * (docs/adr/doug-0120-report-and-block.md), else `TimelineRow`.
+ */
+export const TimelineMessage = memo(function TimelineMessage(props: ComponentProps<typeof TimelineRow>) {
+  const fold = useBlockedFold(props.message);
+  return fold.folded ? <BlockedFold onShow={fold.show} /> : <TimelineRow {...props} />;
+});
+
+const TimelineRow = memo(function TimelineRow({
   message: m,
   channelName,
   grouped,
@@ -5174,6 +5378,12 @@ export const TimelineMessage = memo(function TimelineMessage({
   // At work: its words show whole once posted. Meanwhile its face and what it has to show (its browser card, a quiet
   // run's notice), no name or time; the bar above the composer says what it does, for how long, and stops it.
   const waiting = Boolean(live && waitsForWords(live));
+  const liveDraft = live && waiting ? live.draft : undefined;
+  const deferredDraft = useDeferredValue(liveDraft);
+  const shownDraftText =
+    deferredDraft && deferredDraft.key === liveDraft?.key && deferredDraft.text.trim()
+      ? deferredDraft.text
+      : (liveDraft?.text ?? "");
   // A sent message that waits for the connection: not "Não enviada", it goes out on its own.
   const queued = useWaiting(m.local === "failed" ? m.clientId : undefined);
   const local = m.local === "failed" && queued ? "pending" : m.local;
@@ -5429,7 +5639,8 @@ export const TimelineMessage = memo(function TimelineMessage({
   });
   // A row with a bar has the same actions in a menu that a tap opens on touch (an agent's sticker gets a person's).
   const personBar = (m.author.type === "person" || mediaAfter) && !m.local;
-  const barred = !readOnly && (feedback || personBar);
+  const agentCardBar = m.author.type === "agent" && Boolean(card) && !m.local && !live && !mediaAfter;
+  const barred = !readOnly && (feedback || personBar || agentCardBar);
   // Watched live here: the steps it took stay in the block, folded ("3 passos"), instead of the summary.
   const keptAll = seenLive?.work?.length ? seenLive.work : null;
   const keptSteps =
@@ -5610,6 +5821,7 @@ export const TimelineMessage = memo(function TimelineMessage({
                   agentId={m.author.id}
                   name={name}
                   state={live ? agentStateOfRun(live) : "idle"}
+                  parado={!live || undefined}
                   reactionKey={live ? undefined : m.id}
                   presence
                 />
@@ -5719,11 +5931,11 @@ export const TimelineMessage = memo(function TimelineMessage({
           // Its reply as it is written (docs/adr/doug-0054-rich-answers.md): its message takes this place once posted.
           <Parts resetKey={m}>
             <MessageText key="body">
-              <ClippedBody whole={answerRefs(live.draft.text).length > 0}>
+              <ClippedBody whole={answerRefs(shownDraftText).length > 0}>
                 {(clip) => (
                   <MessageBody
                     className={clip}
-                    body={live.draft?.text ?? ""}
+                    body={shownDraftText}
                     resolveMention={dir.mentionName}
                     mentionTone={dir.mentionTone}
                     renderMention={renderMention}
@@ -5884,7 +6096,18 @@ export const TimelineMessage = memo(function TimelineMessage({
                 limit={providerCut ? "failed" : atLimit}
                 owner={
                   m.author.type === "agent" && m.author.id
-                    ? { agentId: m.author.id, channelId: m.channelId, threadId: m.threadId ?? m.id }
+                    ? {
+                        agentId: m.author.id,
+                        channelId: m.channelId,
+                        threadId: m.threadId ?? null,
+                        triggerMessageId:
+                          (typeof meta.triggerMessageId === "string" ? meta.triggerMessageId : null) ??
+                          replyContext?.messageId ??
+                          replyOf(m.meta)?.messageId ??
+                          null,
+                        before: m.createdAt,
+                        byUserId: stopped.byUserId,
+                      }
                     : null
                 }
                 message={m}
@@ -6047,7 +6270,7 @@ export const TimelineMessage = memo(function TimelineMessage({
               />
             )}
             {feedback && <CorrectionAsk message={m} agentName={agent?.name ?? t("channel.unknownAgent")} />}
-            {personBar && !(mediaAfter && readOnly) && (
+            {(personBar || agentCardBar) && !(mediaAfter && readOnly) && !readOnly && (
               <PersonMessageActions message={m} authorName={name} more={menu.more} />
             )}
             {menu.dialog}

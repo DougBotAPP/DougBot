@@ -19,10 +19,10 @@ afterEach(async () => {
 
 const TOKEN = "portal-whatsapp-token-for-tests-0001";
 /** The number that sends (DOUG's) and the two a notice may go to. */
-const FROM = "13212048550";
-const LETICIA = "5511987654321";
+const FROM = "5511999990001";
+const CLARA = "5511999990002";
 const OTHER = "5511912345678";
-const PORTAL = { PORTAL_WHATSAPP_TOKEN: TOKEN, PORTAL_WHATSAPP_FROM: FROM, PORTAL_WHATSAPP_TO: `${LETICIA}, ${OTHER}` };
+const PORTAL = { PORTAL_WHATSAPP_TOKEN: TOKEN, PORTAL_WHATSAPP_FROM: FROM, PORTAL_WHATSAPP_TO: `${CLARA}, ${OTHER}` };
 
 type Account = { id: string };
 type Chat = { id: string; name: string; unread: number; lastText: string; lastFromMe?: boolean };
@@ -76,13 +76,13 @@ async function start(
 describe("the approval portal's notices on WhatsApp", () => {
   test("sends the text from the connected number and keeps it in the conversation as the number's own", async () => {
     const { api, notice, sends, account } = await start();
-    const res = await notice({ to: LETICIA, text: "Nova versão do post Black Friday: https://dougbot.app/p/42" });
+    const res = await notice({ to: CLARA, text: "Nova versão do post Black Friday: https://dougbot.app/p/42" });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { ok: boolean; messageId: string };
     expect(body.ok).toBe(true);
     expect(body.messageId).toMatch(/^[0-9a-f-]{36}$/);
     expect(sends()).toMatchObject([
-      { to: `${LETICIA}@s.whatsapp.net`, text: "Nova versão do post Black Friday: https://dougbot.app/p/42" },
+      { to: `${CLARA}@s.whatsapp.net`, text: "Nova versão do post Black Friday: https://dougbot.app/p/42" },
     ]);
 
     // The conversation was made, and the message is the number's: nobody of the workspace wrote it, and no agent.
@@ -111,7 +111,7 @@ describe("the approval portal's notices on WhatsApp", () => {
       .update(schema.whatsappAccounts)
       .set({ agentId, agentOn: true })
       .where(eq(schema.whatsappAccounts.id, account.id));
-    expect((await notice({ to: LETICIA, text: "Post aprovado" })).status).toBe(200);
+    expect((await notice({ to: CLARA, text: "Post aprovado" })).status).toBe(200);
     expect(await t.db.select().from(schema.outbox).where(eq(schema.outbox.kind, WHATSAPP_AGENT_JOB))).toEqual([]);
     const { chats } = (await (await api(`/accounts/${account.id}/chats`)).json()) as { chats: Chat[] };
     const [chat] = await t.db
@@ -123,28 +123,28 @@ describe("the approval portal's notices on WhatsApp", () => {
 
   test("the same key within a day sends once and answers the same", async () => {
     const { notice, sends } = await start();
-    const first = await notice({ to: LETICIA, text: "Post aprovado", key: "post-42:approved" });
-    const again = await notice({ to: LETICIA, text: "Post aprovado", key: "post-42:approved" });
+    const first = await notice({ to: CLARA, text: "Post aprovado", key: "post-42:approved" });
+    const again = await notice({ to: CLARA, text: "Post aprovado", key: "post-42:approved" });
     expect([first.status, again.status]).toEqual([200, 200]);
     const a = (await first.json()) as { ok: boolean; messageId: string };
     expect(await again.json()).toEqual(a);
     expect(sends()).toHaveLength(1);
 
     // Another key, or none, is another notice.
-    const other = (await (await notice({ to: LETICIA, text: "Post aprovado", key: "post-43:approved" })).json()) as {
+    const other = (await (await notice({ to: CLARA, text: "Post aprovado", key: "post-43:approved" })).json()) as {
       messageId: string;
     };
     expect(other.messageId).not.toBe(a.messageId);
-    expect((await notice({ to: LETICIA, text: "Post aprovado" })).status).toBe(200);
-    expect((await notice({ to: LETICIA, text: "Post aprovado" })).status).toBe(200);
+    expect((await notice({ to: CLARA, text: "Post aprovado" })).status).toBe(200);
+    expect((await notice({ to: CLARA, text: "Post aprovado" })).status).toBe(200);
     expect(sends()).toHaveLength(4);
   });
 
   test("two calls with the same key at once send once", async () => {
     const { notice, sends } = await start();
     const both = await Promise.all([
-      notice({ to: LETICIA, text: "Post aprovado", key: "post-44:approved" }),
-      notice({ to: LETICIA, text: "Post aprovado", key: "post-44:approved" }),
+      notice({ to: CLARA, text: "Post aprovado", key: "post-44:approved" }),
+      notice({ to: CLARA, text: "Post aprovado", key: "post-44:approved" }),
     ]);
     const [a, b] = await Promise.all(both.map((res) => res.json()));
     expect(both.map((res) => res.status)).toEqual([200, 200]);
@@ -154,14 +154,14 @@ describe("the approval portal's notices on WhatsApp", () => {
 
   test("a key older than a day sends again", async () => {
     const { notice, sends } = await start();
-    const first = (await (await notice({ to: LETICIA, text: "Lembrete", key: "reminder" })).json()) as {
+    const first = (await (await notice({ to: CLARA, text: "Lembrete", key: "reminder" })).json()) as {
       messageId: string;
     };
     await t.db
       .update(schema.whatsappMessages)
       .set({ createdAt: new Date(Date.now() - 25 * 60 * 60_000) })
       .where(eq(schema.whatsappMessages.id, first.messageId));
-    const later = (await (await notice({ to: LETICIA, text: "Lembrete", key: "reminder" })).json()) as {
+    const later = (await (await notice({ to: CLARA, text: "Lembrete", key: "reminder" })).json()) as {
       messageId: string;
     };
     expect(later.messageId).not.toBe(first.messageId);
@@ -170,23 +170,23 @@ describe("the approval portal's notices on WhatsApp", () => {
 
   test("404 while it is off: without its settings, with only some of them, or with no gateway", async () => {
     const off = await start({ env: {} });
-    expect((await off.notice({ to: LETICIA, text: "oi" })).status).toBe(404);
+    expect((await off.notice({ to: CLARA, text: "oi" })).status).toBe(404);
     await t.close();
 
     const half = await start({ env: { PORTAL_WHATSAPP_TOKEN: TOKEN, PORTAL_WHATSAPP_FROM: FROM } });
-    expect((await half.notice({ to: LETICIA, text: "oi" })).status).toBe(404);
+    expect((await half.notice({ to: CLARA, text: "oi" })).status).toBe(404);
     expect(half.sends()).toEqual([]);
     await t.close();
 
     const noGateway = await start({ gateway: null });
-    expect((await noGateway.notice({ to: LETICIA, text: "oi" })).status).toBe(404);
+    expect((await noGateway.notice({ to: CLARA, text: "oi" })).status).toBe(404);
   });
 
   test("401 without the token or with another one, before anything is read", async () => {
     const { notice, sends } = await start();
-    expect((await notice({ to: LETICIA, text: "oi" }, null)).status).toBe(401);
-    expect((await notice({ to: LETICIA, text: "oi" }, "another-token-of-the-same-length-000")).status).toBe(401);
-    expect((await notice({ to: LETICIA, text: "oi" }, `${TOKEN}x`)).status).toBe(401);
+    expect((await notice({ to: CLARA, text: "oi" }, null)).status).toBe(401);
+    expect((await notice({ to: CLARA, text: "oi" }, "another-token-of-the-same-length-000")).status).toBe(401);
+    expect((await notice({ to: CLARA, text: "oi" }, `${TOKEN}x`)).status).toBe(401);
     expect((await notice("not json", "wrong")).status).toBe(401);
     expect(sends()).toEqual([]);
   });
@@ -196,20 +196,20 @@ describe("the approval portal's notices on WhatsApp", () => {
     for (const body of [
       "not json",
       {},
-      { to: LETICIA },
-      { to: LETICIA, text: "" },
-      { to: LETICIA, text: "   " },
-      { to: LETICIA, text: "x".repeat(2001) },
-      { to: `+${LETICIA}`, text: "oi" },
+      { to: CLARA },
+      { to: CLARA, text: "" },
+      { to: CLARA, text: "   " },
+      { to: CLARA, text: "x".repeat(2001) },
+      { to: `+${CLARA}`, text: "oi" },
       { to: "55 11 98765-4321", text: "oi" },
       { to: "1234567", text: "oi" },
-      { to: LETICIA, text: "oi", key: "" },
-      { to: LETICIA, text: "oi", key: "k".repeat(201) },
+      { to: CLARA, text: "oi", key: "" },
+      { to: CLARA, text: "oi", key: "k".repeat(201) },
       { to: 5511987654321, text: "oi" },
     ]) {
       expect({ body, status: (await notice(body)).status }).toEqual({ body, status: 400 });
     }
-    expect((await notice({ to: LETICIA, text: "x".repeat(2000) })).status).toBe(200);
+    expect((await notice({ to: CLARA, text: "x".repeat(2000) })).status).toBe(200);
     expect(sends()).toHaveLength(1);
   });
 
@@ -222,7 +222,7 @@ describe("the approval portal's notices on WhatsApp", () => {
 
   test("409 while the sending number isn't connected, and nothing is kept for later", async () => {
     const never = await start({ connected: false });
-    expect((await never.notice({ to: LETICIA, text: "oi" })).status).toBe(409);
+    expect((await never.notice({ to: CLARA, text: "oi" })).status).toBe(409);
     expect(never.sends()).toEqual([]);
     await t.close();
 
@@ -232,7 +232,7 @@ describe("the approval portal's notices on WhatsApp", () => {
       .update(schema.whatsappAccounts)
       .set({ status: "logged_out" })
       .where(eq(schema.whatsappAccounts.id, dropped.account.id));
-    const res = await dropped.notice({ to: LETICIA, text: "oi", key: "k1" });
+    const res = await dropped.notice({ to: CLARA, text: "oi", key: "k1" });
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: "whatsapp.portal_disconnected" });
     expect(dropped.sends()).toEqual([]);
@@ -242,17 +242,17 @@ describe("the approval portal's notices on WhatsApp", () => {
   test("502 when the gateway refuses, and the same key may try again", async () => {
     const { notice, sends, gateway } = await start();
     if (gateway) gateway.failNext = "no active session found";
-    const refused = await notice({ to: LETICIA, text: "Post aprovado", key: "post-45:approved" });
+    const refused = await notice({ to: CLARA, text: "Post aprovado", key: "post-45:approved" });
     expect(refused.status).toBe(502);
     expect(await refused.json()).toMatchObject({ code: "whatsapp.unavailable" });
     expect(await t.db.select().from(schema.whatsappMessages)).toEqual([]);
-    expect((await notice({ to: LETICIA, text: "Post aprovado", key: "post-45:approved" })).status).toBe(200);
+    expect((await notice({ to: CLARA, text: "Post aprovado", key: "post-45:approved" })).status).toBe(200);
     expect(sends()).toHaveLength(1);
   });
 
   test("a new conversation spends the number's 20 a day; one it already has never does", async () => {
     const many = Array.from({ length: 21 }, (_, i) => `55119000000${10 + i}`);
-    const { notice, sends } = await start({ env: { ...PORTAL, PORTAL_WHATSAPP_TO: [LETICIA, ...many].join(",") } });
+    const { notice, sends } = await start({ env: { ...PORTAL, PORTAL_WHATSAPP_TO: [CLARA, ...many].join(",") } });
     for (const to of many.slice(0, 20)) expect((await notice({ to, text: "olá" })).status).toBe(200);
     const refused = await notice({ to: many[20], text: "olá" });
     expect(refused.status).toBe(429);

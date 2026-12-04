@@ -128,11 +128,14 @@ export function createIsland({ life = ISLAND_LIFE_MS, max = ISLAND_MAX }: { life
       items = without(id);
       emit();
     },
-    /** ×: what is waiting on me shrinks first (it still waits); anything else, or a second ×, leaves. */
-    dismiss(id: string) {
+    /** ×: closed island shrinks waiting items first; explicit open-state dismiss leaves immediately. */
+    dismiss(id: string, immediate = false) {
       const item = items.find((i) => i.n.id === id);
       if (!item) return;
-      items = item.n.waiting && !item.small ? items.map((i) => (i === item ? { ...i, small: true } : i)) : without(id);
+      items =
+        !immediate && item.n.waiting && !item.small
+          ? items.map((i) => (i === item ? { ...i, small: true } : i))
+          : without(id);
       emit();
     },
     /** Swiped up (or Esc on the closed island): what isn't waiting leaves, what is shrinks. */

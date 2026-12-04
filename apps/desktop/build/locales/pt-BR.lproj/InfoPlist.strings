@@ -1,0 +1,7 @@
+"NSMicrophoneUsageDescription" = "O DougBot usa o microfone para gravar mensagens de voz e falar nas chamadas de voz.";
+"NSSpeechRecognitionUsageDescription" = "O DougBot usa o reconhecimento de fala para transformar o que você diz em texto quando você dita uma mensagem.";
+"NSDesktopFolderUsageDescription" = "Deixa os agentes que trabalham neste Mac abrirem arquivos na sua Mesa.";
+"NSDocumentsFolderUsageDescription" = "Deixa os agentes que trabalham neste Mac abrirem arquivos na sua pasta Documentos.";
+"NSDownloadsFolderUsageDescription" = "Deixa os agentes que trabalham neste Mac abrirem arquivos na sua pasta Downloads.";
+"NSLocalNetworkUsageDescription" = "Deixa os agentes que trabalham neste Mac acharem celulares Android no seu Wi-Fi e se conectarem a eles.";
+"NSAppleEventsUsageDescription" = "Deixa os agentes que trabalham neste Mac automatizarem os aplicativos que você permitir.";

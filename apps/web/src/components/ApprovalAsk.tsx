@@ -10,6 +10,7 @@ import {
   type LinePlace,
   runKeys,
 } from "@dougbot/client/lib/approval-card";
+import { editableOf, pendingDraftEdits, useApprovalDraft } from "@dougbot/client/lib/approval-draft";
 import { aheadPhase, approvalAction } from "@dougbot/client/lib/approval-kind";
 import { approvalOriginShort, approvalWords } from "@dougbot/client/lib/approval-origin";
 import {
@@ -31,7 +32,9 @@ import { importantApproval } from "@dougbot/ui/motion/micro";
 import type { TFunction } from "i18next";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ApprovalDraftBlock, draftLine } from "@/components/ApprovalDraft";
 import { AheadLine, ApproveAlways, CancelAhead } from "@/components/ApprovalItem";
+import { DraftSteps, draftSteps } from "@/components/ApprovalSteps";
 import { WhenAsksLink } from "@/components/ApprovalsLevelDialog";
 import { useOrg } from "@/components/org-context";
 import { inlineWords } from "@/lib/markdown";
@@ -108,10 +111,19 @@ export function ApprovalAsk({
   const requester = requesterDecidesLine(t, approval);
   const title = approvalTitle(t, approval);
   const email = approval.email;
-  const previewed = Boolean(email || approvalLetter(approval));
+  // An outbound message its reader may edit shows its words, with "Editar" under them.
+  const editable = editableOf(approval);
+  const editing = Boolean(useApprovalDraft(approval.id) && editable);
+  const previewed = Boolean(email || approvalLetter(approval) || editable);
   // What the preview already shows isn't said again on the action's line. A connector's detail is its raw call
-  // (`tool · key=value`): its values in words instead, the call under "Ver detalhes".
-  const detail = previewed ? undefined : approvalDetail(approval, i18n.language) || undefined;
+  // (`tool · key=value`): its values in words instead, the call under "Ver detalhes". Beside an editable message that
+  // is no letter, the line keeps what its words don't say (where it goes, a file).
+  const said = !previewed
+    ? approvalDetail(approval, i18n.language)
+    : editable && !email && !approvalLetter(approval)
+      ? draftLine(t, i18n.language, approval)
+      : "";
+  const detail = said || undefined;
   return (
     <RequestCard
       peek={doug ? <DougApprove decided={dougDecided} celebrate={importantApproval(approval.tool)} /> : undefined}
@@ -126,22 +138,29 @@ export function ApprovalAsk({
       answer={pending ? undefined : approvalAnswer(t, i18n.language, approval, me.user.id, members)}
       lead={why ?? (summary ? undefined : approvalAskLine(t, pending && approval.canDecide))}
       headless={summary || headless}
-      preview={previewed ? <ApprovalPreview approval={approval} /> : undefined}
+      preview={
+        previewed ? (
+          <ApprovalDraftBlock approval={approval} read={<ApprovalPreview approval={approval} />} />
+        ) : undefined
+      }
       object={{
         logo: <ConnectorMark approval={approval} />,
         title,
         detail,
         more: email ? t("approval.seeEmail") : t("approval.seeDetails"),
       }}
+      // While it is edited the fields are the message: "Ver …" would show the words they replace.
       details={
-        <>
-          <ExactAction approval={approval} />
-          {origin && <p className="rq__origin">{tt(origin.key, origin.values)}</p>}
-          {requester && <p className="rq__origin">{requester}</p>}
-          {!pending && approval.reason && (
-            <p className="rq__origin">{t("approval.reasonLine", { reason: approval.reason })}</p>
-          )}
-        </>
+        editing ? undefined : (
+          <>
+            <ExactAction approval={approval} />
+            {origin && <p className="rq__origin">{tt(origin.key, origin.values)}</p>}
+            {requester && <p className="rq__origin">{requester}</p>}
+            {!pending && approval.reason && (
+              <p className="rq__origin">{t("approval.reasonLine", { reason: approval.reason })}</p>
+            )}
+          </>
+        )
       }
       body={<AheadLine approval={approval} className="ap-ask__ahead" />}
       actions={
@@ -211,8 +230,8 @@ function approvalAnswer(
 
 /**
  * What an approval will do, drawn as an attachment's cover: an email as it will go out (its subject, to whom, its
- * words). Only an email: an action's values stay on its line (their names are the tool's own, often English), the
- * whole call under "Ver detalhes".
+ * words), or the words of a message its reader may edit. Anything else: an action's values stay on its line (their
+ * names are the tool's own, often English), the whole call under "Ver detalhes".
  */
 function ApprovalPreview({ approval }: { approval: Approval }) {
   const { t } = useTranslation();
@@ -227,7 +246,18 @@ function ApprovalPreview({ approval }: { approval: Approval }) {
       </div>
     );
   }
-  if (!email) return null;
+  if (!email) {
+    const editable = editableOf(approval);
+    if (!editable) return null;
+    const phone = typeof approval.params.phone === "string" ? approval.params.phone.trim() : "";
+    return (
+      <div className="rq-mail">
+        {editable.subject?.value && <b className="rq-mail__subject">{editable.subject.value}</b>}
+        {phone && <span className="rq-mail__to">{t("approval.email.toList", { to: phone })}</span>}
+        <p className="rq-mail__body">{editable.body.value}</p>
+      </div>
+    );
+  }
   return (
     <div className="rq-mail">
       <b className="rq-mail__subject">{email.subject || t("approval.email.noSubject")}</b>
@@ -277,6 +307,9 @@ export function ApprovalGroupAsk({
   );
   // Which runs are unfolded, by `runKeys`: one stays open while its requests are decided, the card reshaping or not.
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  // Several messages to read before they go are read one at a time (`DraftSteps`); once a card steps, it keeps
+  // stepping while one of them waits.
+  const [stepped, setStepped] = useState(false);
   const first = items[0];
   if (!first) return null;
   const waiting = items.filter((a) => a.status === "pending");
@@ -291,10 +324,15 @@ export function ApprovalGroupAsk({
   const left = deadline ? Math.max(0, new Date(deadline).getTime() - Date.now()) / DAY_MS : 0;
   const partial = approveAllPartial(t, items, waits);
   const runs = approvalRuns(items);
-  const keys = runKeys(runs);
   const line = approvalLine(items);
   const [only] = runs;
   const one = runs.length === 1 && only && only.length > 1 ? only : null;
+  const steps = draftSteps(items, stepped);
+  if (steps && !stepped) setStepped(true);
+  const folded = steps ? null : one;
+  // The message shown has a held button of its own: the card's says it takes them all.
+  const holdAll = steps ? t("approval.draft.holdAll") : undefined;
+  const keys = runKeys(runs);
   const isOpen = (key = "") => opened.has(key);
   const setOpen = (key = "", open: boolean) =>
     setOpened((o) => {
@@ -315,6 +353,28 @@ export function ApprovalGroupAsk({
       members={members}
     />
   );
+  /** The card's rows, its folded runs included: of every request, or of those around the stepped ones. */
+  const rows = (part: Approval[]) => {
+    const partRuns = approvalRuns(part);
+    const partKeys = runKeys(partRuns);
+    return partRuns.map((run, i) =>
+      run.length > 1 && run[0] ? (
+        <RunItem
+          key={partKeys[i]}
+          run={run}
+          items={items}
+          always={always}
+          agent={agent}
+          open={isOpen(partKeys[i])}
+          onOpenChange={(open) => setOpen(partKeys[i], open)}
+        >
+          {run.map((a) => item(a, true))}
+        </RunItem>
+      ) : (
+        run[0] && item(run[0], false)
+      ),
+    );
+  };
   return (
     <RequestCard
       id={first.id}
@@ -328,45 +388,33 @@ export function ApprovalGroupAsk({
       waitingFor={waits ? t("ask.waitingFor", { name: waits }) : t("approval.waitingAdmin")}
       lead={why ?? approvalAskLine(t, mine, waiting.length || items.length)}
       object={
-        one
-          ? { logo: <ConnectorMark approval={first} />, title: runHead(t, one, agent), more: t("approval.run.show") }
+        folded
+          ? { logo: <ConnectorMark approval={first} />, title: runHead(t, folded, agent), more: t("approval.run.show") }
           : undefined
       }
-      open={one ? isOpen(keys[0]) : undefined}
-      onOpenChange={one ? (open) => setOpen(keys[0], open) : undefined}
+      open={folded ? isOpen(keys[0]) : undefined}
+      onOpenChange={folded ? (open) => setOpen(keys[0], open) : undefined}
       body={
         <>
-          {one ? (
-            isOpen(keys[0]) && <ul className="rq__items">{one.map((a) => item(a, true))}</ul>
-          ) : (
+          {folded ? (
+            isOpen(keys[0]) && <ul className="rq__items">{folded.map((a) => item(a, true))}</ul>
+          ) : steps ? (
             <ul className="rq__items">
-              {runs.map((run, i) =>
-                run.length > 1 && run[0] ? (
-                  <RunItem
-                    key={keys[i]}
-                    run={run}
-                    items={items}
-                    always={always}
-                    agent={agent}
-                    open={isOpen(keys[i])}
-                    onOpenChange={(open) => setOpen(keys[i], open)}
-                  >
-                    {run.map((a) => item(a, true))}
-                  </RunItem>
-                ) : (
-                  run[0] && item(run[0], false)
-                ),
-              )}
+              {rows(steps.before)}
+              <DraftSteps drafts={steps.drafts}>{(a) => item(a, one !== null)}</DraftSteps>
+              {rows(steps.after)}
             </ul>
+          ) : (
+            <ul className="rq__items">{rows(items)}</ul>
           )}
           {partial && <p className="rq__note">{partial}</p>}
         </>
       }
       actions={
         one ? (
-          <RunActions run={one} items={items} always={always} agent={agent} />
+          <RunActions run={one} items={items} always={always} agent={agent} holdLabel={holdAll} />
         ) : approveAllScope(items).ids.length > 1 ? (
-          <ApproveAll items={items} />
+          <ApproveAll items={items} holdLabel={holdAll} />
         ) : undefined
       }
       end={
@@ -394,16 +442,18 @@ function RunActions({
   items,
   always,
   agent,
+  holdLabel,
 }: {
   run: Approval[];
   items: Approval[];
   always: Set<string>;
   agent: Agent | undefined;
+  holdLabel?: string;
 }) {
   const { t } = useTranslation();
   const lead = run.find((a) => always.has(a.id) && a.canDecide);
   return (
-    <ApproveAll items={run} label={t("approval.run.approve")}>
+    <ApproveAll items={run} label={t("approval.run.approve")} holdLabel={holdLabel}>
       {lead && <ApproveAlways approval={lead} agent={agent} also={approveAlwaysAlso(items, lead)} />}
     </ApproveAll>
   );
@@ -479,15 +529,20 @@ function GroupItem({
   const [refusing, setRefusing] = useState(false);
   const [open, setOpen] = useState(false);
   const email = approval.email;
-  const detail = email
-    ? [email.to.join(", "), email.subject].filter(Boolean).join(" · ")
-    : approvalDetail(approval, i18n.language) || undefined;
+  const editable = editableOf(approval);
+  // An editable message's words are drawn under the row: its line keeps only what they don't say.
+  const detail = editable
+    ? draftLine(t, i18n.language, approval) || undefined
+    : email
+      ? [email.to.join(", "), email.subject].filter(Boolean).join(" · ")
+      : approvalDetail(approval, i18n.language) || undefined;
   const pending = approval.status === "pending";
   const own = itemOwnWords(approval, lead);
   const ahead = aheadPhase(approval);
   const runAt = approval.runAt ? nextLabel(i18n.language, approval.runAt) : "";
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
-  const letter = approvalLetter(approval);
+  const editing = Boolean(useApprovalDraft(approval.id) && editable);
+  const letter = editable ? null : approvalLetter(approval);
   // Replaced by the agent's newer request for the same action, on the card under it: one quiet line.
   if (approval.status === "canceled" && approval.supersededById) {
     return (
@@ -538,11 +593,18 @@ function GroupItem({
             </small>
           )}
           {/* Under its words: the row's right end holds its decision. */}
-          <button type="button" className="rq__more" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {email ? t("approval.seeEmail") : t("approval.seeDetails")}
-          </button>
+          {!editing && (
+            <button type="button" className="rq__more" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {email ? t("approval.seeEmail") : t("approval.seeDetails")}
+            </button>
+          )}
         </span>
       </div>
+      {editable && (
+        <div className="rq__draft">
+          <ApprovalDraftBlock approval={approval} read={<ApprovalPreview approval={approval} />} />
+        </div>
+      )}
       {pending ? (
         approval.canDecide &&
         !refusing && (
@@ -568,7 +630,7 @@ function GroupItem({
           {ahead === "scheduled" && approval.canCancel && <CancelAhead id={approval.id} />}
         </p>
       )}
-      {open && (
+      {open && !editing && (
         <div className="rq__details">
           <ExactAction approval={approval} />
         </div>
@@ -634,6 +696,9 @@ export function ApprovalCompact({
   const email = approval.email;
   // Waiting for the viewer: the bar above the composer says it once the card leaves the screen, as any request's.
   const root = useRef<HTMLDivElement>(null);
+  // Edited in "Ver antes" and not approved yet: the line says so, and the yes sends the edited words.
+  useApprovalDraft(approval.id);
+  const edited = pending && pendingDraftEdits(approval.id) !== undefined;
   useAskRegistration(root, pending && approval.canDecide, {
     id: approval.id,
     kind: "approval",
@@ -641,16 +706,18 @@ export function ApprovalCompact({
     runId: approval.runId,
     what: title,
   });
-  const line = pending
-    ? email
-      ? [email.to.join(", "), email.subject].filter(Boolean).join(" · ")
-      : approvalDetail(approval, i18n.language)
-    : [
-        decisionOutcome(t, approval, me.user.id, (id) => members.get(id)?.name),
-        approval.decidedAt && formatTime(i18n.language, approval.decidedAt),
-      ]
-        .filter(Boolean)
-        .join(" · ");
+  const line = edited
+    ? t("approval.draft.edited")
+    : pending
+      ? email
+        ? [email.to.join(", "), email.subject].filter(Boolean).join(" · ")
+        : approvalDetail(approval, i18n.language)
+      : [
+          decisionOutcome(t, approval, me.user.id, (id) => members.get(id)?.name),
+          approval.decidedAt && formatTime(i18n.language, approval.decidedAt),
+        ]
+          .filter(Boolean)
+          .join(" · ");
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group, as the full card's (`RequestCard`)
     <div

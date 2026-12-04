@@ -31,3 +31,10 @@ The owner wants a company to install DougBot and find a team that already works 
 
 - New business types are three new chips on the company step (web and phone), with their words in every language.
 - Changing what a business starts with is one line in `picks.ts`; a test holds every pick to the material's handles.
+
+## Addendum (2026-12-03): a server without the team's texts
+
+A self-hosted server is not given the Doug team's texts (doug-0063 §5), so the business cards, the recommended one
+included, answered "the Doug team isn't available here" to the first tap. Without the texts each business now makes a
+small team of agents kept in code (`BUSINESS_TEAMS` in `team-templates.ts`: roles, channels, one routine each and up to
+two skills, words in every language), and the card's line names those roles. With the texts nothing changes.

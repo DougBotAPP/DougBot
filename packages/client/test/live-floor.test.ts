@@ -29,8 +29,8 @@ describe("names", () => {
     expect(namedAgent("Ana, concordo", agents, "ana")).toBeNull();
   });
   test("a first name speech to text got one letter wrong still calls the agent, when nobody is named exactly", () => {
-    const napoleao = { id: "nap", name: "Napoleão", handle: "napoleao" };
-    expect(namedAgent("e aí, napoleon, o que acha?", [...agents, napoleao])).toBe("nap");
+    const sebastiao = { id: "seb", name: "Sebastião", handle: "sebastiao" };
+    expect(namedAgent("e aí, sebastien, o que acha?", [...agents, sebastiao])).toBe("seb");
     expect(namedAgent("brunno, quanto tempo leva?", agents)).toBe("bruno");
     // Short names only exactly: "anna" is no one.
     expect(namedAgent("anna, fala", agents)).toBeNull();

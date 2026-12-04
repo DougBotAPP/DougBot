@@ -39,8 +39,8 @@ async function review(
       orgId: f.org.id,
       channelId: crypto.randomUUID(),
       title: "Vídeo",
-      client: "fontes",
-      portalClient: "fontes",
+      client: "aurora",
+      portalClient: "aurora",
       senderUserId: f.owner.id,
       ...over,
     })
@@ -52,28 +52,28 @@ async function review(
 /** A client's schedule with two lists, and an editor's two videos in the first, as the team made them. */
 async function editorsWeek() {
   const deps = { db: f.db, pubsub: f.pubsub };
-  const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
+  const diego = await addMember(f.db, f.org.id, "member", "Diego");
   const portal = createFakeApprovalPortal();
-  const week = await portal.createList("fontes", "SEMANA");
-  const card50 = await portal.createCard("fontes", {
+  const week = await portal.createList("aurora", "SEMANA");
+  const card50 = await portal.createCard("aurora", {
     title: "Vídeo 50 mil dólares",
     list: week.id,
     order: 9,
     produceOn: "2026-11-19",
-    members: [ronny.id],
+    members: [diego.id],
   });
-  const pool = await portal.createCard("fontes", {
+  const pool = await portal.createCard("aurora", {
     title: "Vídeo pool",
     list: week.id,
     order: 10,
     produceOn: "2026-11-19",
-    members: [ronny.id],
+    members: [diego.id],
   });
   await syncPortalTasks(deps, portal, f.org.id);
   const task50 = await portalTaskOf(f.db, f.org.id, card50.id);
   const taskPool = await portalTaskOf(f.db, f.org.id, pool.id);
   if (!task50 || !taskPool) throw new Error("no tasks");
-  return { deps, ronny, portal, week, card50, pool, task50, taskPool };
+  return { deps, diego, portal, week, card50, pool, task50, taskPool };
 }
 
 describe("a card the team approved in Review", () => {
@@ -85,12 +85,12 @@ describe("a card the team approved in Review", () => {
     await review({ taskId: taskPool.id, portalCard: pool.id, status: "in_review", title: "Vídeo pool" });
     const reviewsOf = (cards: Parameters<typeof cardReviews>[2]) => cardReviews(f.db, f.org.id, cards);
 
-    const plan = await portalPlan(portal, "fontes", reviewsOf);
+    const plan = await portalPlan(portal, "aurora", reviewsOf);
     const [first, second] = plan.lists[0]?.cards ?? [];
     expect(first).toMatchObject({ id: card50.id, stage: "approved", review: { status: "approved" } });
     expect(second).toMatchObject({ id: pool.id, stage: "doing", review: { status: "in_review" } });
 
-    const board = await portalBoard(portal, "fontes", reviewsOf);
+    const board = await portalBoard(portal, "aurora", reviewsOf);
     // Still in its own column for an app from before; the review says where the apps draw it.
     expect(board.cards.todo.map((c) => [c.id, c.review?.status])).toEqual([
       [card50.id, "approved"],
@@ -107,7 +107,7 @@ describe("a card the team approved in Review", () => {
     });
 
     // Without the reviews read (an agent's tool with no database, a test of the bare plan), the card is as it was.
-    expect((await portalPlan(portal, "fontes")).lists[0]?.cards[0]).toMatchObject({ stage: "todo", review: null });
+    expect((await portalPlan(portal, "aurora")).lists[0]?.cards[0]).toMatchObject({ stage: "todo", review: null });
   });
 
   test("a review is found by its card, by its task, or by the task's conversation, and only until it goes up", async () => {
@@ -185,9 +185,9 @@ describe("a card the team approved in Review", () => {
     await portal.updateCard(card50.id, { item: "up-img-only" });
     const items = new Map([
       [
-        "fontes/up-img-only",
+        "aurora/up-img-only",
         {
-          client: "fontes",
+          client: "aurora",
           id: "up-img-only",
           title: "Capa solta",
           type: "image" as const,
@@ -247,9 +247,9 @@ describe("a card the team approved in Review", () => {
 
   test("an editor's Home leaves out what the team approved: it waits on whoever sends it", async () => {
     f = await setup();
-    const { portal, ronny, card50, pool, task50 } = await editorsWeek();
+    const { portal, diego, card50, pool, task50 } = await editorsWeek();
     await review({ taskId: task50.id, portalCard: card50.id, status: "approved" });
-    const work = await myPortalWork(portal, ronny.id, NOW, "America/Sao_Paulo", (cards) =>
+    const work = await myPortalWork(portal, diego.id, NOW, "America/Sao_Paulo", (cards) =>
       cardReviews(f.db, f.org.id, cards),
     );
     expect(work.next.map((c) => c.id)).toEqual([pool.id]);
@@ -259,26 +259,26 @@ describe("a card the team approved in Review", () => {
 describe("an editor's work in the schedule's order", () => {
   test("Home lists it by day, then by the schedule's lists and order, never by when the card was made", async () => {
     f = await setup();
-    const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
+    const diego = await addMember(f.db, f.org.id, "member", "Diego");
     const portal = createFakeApprovalPortal();
-    const week = await portal.createList("fontes", "SEMANA");
-    const next = await portal.createList("fontes", "SEMANA 23/11");
-    const other = await portal.createList("lexeer", "SEMANA");
+    const week = await portal.createList("aurora", "SEMANA");
+    const next = await portal.createList("aurora", "SEMANA 23/11");
+    const other = await portal.createList("vento-sul", "SEMANA");
     const day = "2026-11-18";
     const make = (client: string, title: string, list: string, order: number) =>
-      portal.createCard(client, { title, list, order, produceOn: day, members: [ronny.id] });
+      portal.createCard(client, { title, list, order, produceOn: day, members: [diego.id] });
     // Made in this order; the team then put them where they belong.
-    await make("fontes", "Tráfego Do Brasil", week.id, 5);
-    await make("fontes", "Semana que vem", next.id, 1);
-    await make("lexeer", "Yale 1438", other.id, 2.75);
-    await make("fontes", "Vídeo alavancagem", week.id, 4.5);
-    await make("lexeer", "Carrossel Luxo", other.id, 1.25);
-    const work = await myPortalWork(portal, ronny.id, NOW);
+    await make("aurora", "Tráfego Do Brasil", week.id, 5);
+    await make("aurora", "Semana que vem", next.id, 1);
+    await make("vento-sul", "Casa Ipê", other.id, 2.75);
+    await make("aurora", "Vídeo alavancagem", week.id, 4.5);
+    await make("vento-sul", "Carrossel Luxo", other.id, 1.25);
+    const work = await myPortalWork(portal, diego.id, NOW);
     expect(work.today_.map((c) => c.title)).toEqual([
       "Vídeo alavancagem",
       "Carrossel Luxo",
       "Tráfego Do Brasil",
-      "Yale 1438",
+      "Casa Ipê",
       "Semana que vem",
     ]);
   });
@@ -287,9 +287,9 @@ describe("an editor's work in the schedule's order", () => {
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal();
-    const week = await portal.createList("fontes", "SEMANA");
-    const a = await portal.createCard("fontes", { title: "A", list: week.id, order: 1, produceOn: "2026-11-19" });
-    const b = await portal.createCard("fontes", { title: "B", list: week.id, order: 2, produceOn: "2026-11-19" });
+    const week = await portal.createList("aurora", "SEMANA");
+    const a = await portal.createCard("aurora", { title: "A", list: week.id, order: 1, produceOn: "2026-11-19" });
+    const b = await portal.createCard("aurora", { title: "B", list: week.id, order: 2, produceOn: "2026-11-19" });
     await syncPortalTasks(deps, portal, f.org.id);
     const rank = async (id: string) => (await portalTaskOf(f.db, f.org.id, id))?.boardRank ?? Number.NaN;
     expect(await rank(a.id)).toBeLessThan(await rank(b.id));

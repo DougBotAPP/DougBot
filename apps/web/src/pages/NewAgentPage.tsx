@@ -46,6 +46,7 @@ import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { joinNames } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { choiceOf, defaultPolicy, MAIL_ACTIONS, toMailLevel } from "@dougbot/client/lib/mail";
+import { overLimitText } from "@dougbot/client/lib/message-length";
 import { type PlanChoice as AiPlan, planOfKind } from "@dougbot/client/lib/no-ai";
 import { addsAgentsTo, can } from "@dougbot/client/lib/permissions";
 import { keeperKey } from "@dougbot/client/lib/personal-view";
@@ -60,6 +61,8 @@ import {
   Card,
   CheckboxPill,
   colorKey,
+  Dialog,
+  DialogFooter,
   EmptyState,
   type Expression,
   Field,
@@ -82,7 +85,7 @@ import {
   Switch,
   Textarea,
 } from "@dougbot/ui";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -390,6 +393,28 @@ function NewAgentFlow({
     was?.look ?? (draft?.appearance as AgentFullLook | null) ?? BLANK_LOOK,
   );
   const [instructions, setInstructions] = useState(was?.instructions ?? draft?.instructions ?? "");
+  const draftDirty =
+    !created &&
+    (from
+      ? name !== (draft?.name ?? "") ||
+        handle !== (draft?.handle ?? "") ||
+        instructions !== (draft?.instructions ?? "") ||
+        roleText !== (draft?.role ?? "")
+      : Boolean(name.trim() || handle.trim() || instructions.trim() || roleText.trim()));
+  const draftDirtyRef = useRef(draftDirty);
+  draftDirtyRef.current = draftDirty;
+  const leaveBlocker = useBlocker({
+    shouldBlockFn: ({ current, next }) => draftDirtyRef.current && current.pathname !== next.pathname,
+    enableBeforeUnload: () => draftDirtyRef.current && !connecting && !installing,
+    withResolver: true,
+  });
+  const [leavingFlow, setLeavingFlow] = useState(false);
+  const requestLeave = onClose
+    ? () => {
+        if (draftDirtyRef.current) setLeavingFlow(true);
+        else onClose();
+      }
+    : undefined;
   const instructionsLimit = useTextLimit(FIELD_LIMITS.instructions);
   const [levels, setLevels] = useState<Record<string, Level>>(
     was?.levels ?? (draft && managesAgents ? draftLevels(draft) : {}),
@@ -607,6 +632,7 @@ function NewAgentFlow({
     budget,
     modelOk:
       plan !== null || connectPlan !== null || connectAfter || (isAuto(model) ? usable.size > 0 : usable.has(model)),
+    instructionsTooLong: overLimit(instructions, instructionsLimit),
   };
   const errors = tried.has(step) ? stepErrors(step, check) : [];
   const errorOf = (field: DraftError["field"]) => errors.find((e) => e.field === field);
@@ -621,6 +647,8 @@ function NewAgentFlow({
         return t("newAgent.errors.handleTaken", { handle, suggestion: freeHandle(handle, taken) });
       return e.code === "empty" ? t("newAgent.errors.handleEmpty") : t("newAgent.errors.handleFormat");
     }
+    if (e.field === "instructions")
+      return overLimitText(t, locale, instructions.trim().length, FIELD_LIMITS.instructions);
     if (e.field === "audience")
       return e.code === "noOwner" ? t("audience.modeText.noOwner") : t("audience.pickSomeone");
     if (e.field === "budget") return t("newAgent.budgetInvalid");
@@ -768,12 +796,15 @@ function NewAgentFlow({
             }),
         });
       }
-    } else if (start?.brain === "model" && onStart && start.contextTokens !== null) {
-      await api.agents.setBrain(org.id, agent.id, { brain: "model", contextTokens: start.contextTokens });
     }
     // The rest is saved one part at a time. What fails is said, and the flow still ends on the new agent: its @ is
     // taken now, so "Criar" again would only be refused.
     const failures: unknown[] = [];
+    if (!plan && start?.brain === "model" && onStart && start.contextTokens !== null) {
+      await savePart(failures, () =>
+        api.agents.setBrain(org.id, agent.id, { brain: "model", contextTokens: start.contextTokens }),
+      );
+    }
     const inChannels =
       joined.length > 0 &&
       (await savePart(failures, () =>
@@ -814,6 +845,7 @@ function NewAgentFlow({
       );
     }
     if (failures.length > 0) toast.show(t("newAgent.partly", { ...g, reason: failureText(t, failures[0]) }), "error");
+    draftDirtyRef.current = false;
     setCreated({
       agent,
       look,
@@ -837,7 +869,8 @@ function NewAgentFlow({
   };
   const next = () => {
     if (created || create.isPending || importing) return;
-    if (overLimit(instructions, instructionsLimit)) {
+    if (overLimit(instructions, instructionsLimit) && step !== "instructions") {
+      fail("instructions");
       goTo(NEW_AGENT_STEPS.indexOf("instructions"));
       return;
     }
@@ -847,7 +880,7 @@ function NewAgentFlow({
       return;
     }
     if (index === total - 1) {
-      void submit().catch(() => {});
+      void submit().catch((err) => toast.show(failureText(t, err), "error"));
       return;
     }
     mood.react("happy", 900);
@@ -1304,6 +1337,7 @@ function NewAgentFlow({
           <Field
             label={t("newAgent.instructions")}
             id="ag-instructions"
+            error={errorOf("instructions") ? errorText({ field: "instructions", code: "tooLong" }) : undefined}
             hint={{
               name: t("common.about", { label: t("newAgent.instructions") }),
               text: t(modeKey(org, "agent.instructionsHelp"), { ...g, org: org.name }),
@@ -1895,7 +1929,7 @@ function NewAgentFlow({
         total={total}
         onGo={goTo}
         done={false}
-        onLeave={onClose}
+        onLeave={requestLeave}
         skipped={skipped}
       />
       <div className="newag__work">
@@ -1926,8 +1960,8 @@ function NewAgentFlow({
               >
                 {t("common.back")}
               </Button>
-            ) : onClose ? (
-              <Button variant="ghost" size="lg" onClick={onClose}>
+            ) : requestLeave ? (
+              <Button variant="ghost" size="lg" onClick={requestLeave}>
                 {t("common.cancel")}
               </Button>
             ) : (
@@ -1942,13 +1976,15 @@ function NewAgentFlow({
                 loading={deny.isPending}
                 onClick={() =>
                   deny.mutate(from.messageId, {
-                    onSuccess: () =>
-                      onClose
-                        ? onClose()
-                        : void navigate({
-                            to: "/org/$orgId/c/$channelId",
-                            params: { orgId: org.id, channelId: from.channelId },
-                          }),
+                    onSuccess: () => {
+                      draftDirtyRef.current = false;
+                      if (onClose) onClose();
+                      else
+                        void navigate({
+                          to: "/org/$orgId/c/$channelId",
+                          params: { orgId: org.id, channelId: from.channelId },
+                        });
+                    },
                   })
                 }
               >
@@ -2113,6 +2149,42 @@ function NewAgentFlow({
           returnTo={from ? undefined : (url) => wizardReturn.path({ install: url })}
         />
       )}
+      <Dialog
+        open={leaveBlocker.status === "blocked" || leavingFlow}
+        onOpenChange={(o) => {
+          if (o) return;
+          setLeavingFlow(false);
+          leaveBlocker.reset?.();
+        }}
+        title={t("agentPage.leave.title")}
+        closeLabel={t("common.close")}
+        width={440}
+      >
+        <DialogFooter>
+          <Button
+            onClick={() => {
+              setLeavingFlow(false);
+              leaveBlocker.reset?.();
+            }}
+          >
+            {t("edit.keepEditing")}
+          </Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              draftDirtyRef.current = false;
+              if (leavingFlow) {
+                setLeavingFlow(false);
+                onClose?.();
+              } else {
+                leaveBlocker.proceed?.();
+              }
+            }}
+          >
+            {t("edit.discard")}
+          </Button>
+        </DialogFooter>
+      </Dialog>
     </div>
   );
 }

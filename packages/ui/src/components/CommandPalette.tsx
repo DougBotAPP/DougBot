@@ -67,11 +67,13 @@ export function CommandPalette({
   const [arrows, setArrows] = useState(false);
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
+  const viaKey = useRef(false);
   useEffect(() => {
     if (open) {
       setQ("");
       setActive(0);
       setArrows(false);
+      viaKey.current = false;
     }
   }, [open]);
   const shown = useMemo(() => [...filterPalette(items, q), ...(extra ? extra(q) : [])], [items, extra, q]);
@@ -82,6 +84,11 @@ export function CommandPalette({
     item.onSelect();
   };
   const optionId = (i: number) => `${listId}-${i}`;
+  useEffect(() => {
+    if (!open || !viaKey.current) return;
+    viaKey.current = false;
+    document.getElementById(`${listId}-${current}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [open, current, listId]);
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
@@ -120,7 +127,14 @@ export function CommandPalette({
                   e.preventDefault();
                   if (shown.length === 0) return;
                   const step = e.key === "ArrowDown" ? 1 : -1;
+                  viaKey.current = true;
                   setActive((current + step + shown.length) % shown.length);
+                  setArrows(true);
+                } else if (e.key === "Home" || e.key === "End") {
+                  if (shown.length === 0) return;
+                  e.preventDefault();
+                  viaKey.current = true;
+                  setActive(e.key === "Home" ? 0 : shown.length - 1);
                   setArrows(true);
                 } else if (e.key === "Enter") {
                   e.preventDefault();

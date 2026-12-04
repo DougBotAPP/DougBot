@@ -26,49 +26,49 @@ describe("each assignee's queue", () => {
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const owner = person(f.owner.id);
-    const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
-    const leticia = await createIssue(deps, owner, f.org.id, {
-      title: "Vídeo da Leticia",
-      assignees: [to(ronny.id)],
+    const diego = await addMember(f.db, f.org.id, "member", "Diego");
+    const clara = await createIssue(deps, owner, f.org.id, {
+      title: "Vídeo da Clara",
+      assignees: [to(diego.id)],
       dueDate: "2026-11-20",
     });
-    const fontes = await createIssue(deps, owner, f.org.id, {
-      title: "Vídeo da Fontes",
-      assignees: [to(ronny.id)],
+    const aurora = await createIssue(deps, owner, f.org.id, {
+      title: "Vídeo da Aurora",
+      assignees: [to(diego.id)],
       dueDate: "2026-11-18",
       priority: "high",
     });
     const loose = await createIssue(deps, owner, f.org.id, { title: "Sem dono" });
     const agenda = await teamAgenda(f.db, f.owner.id, f.org.id, { from: "2026-11-16" });
-    expect(agenda.tasks.map((t) => t.id)).toEqual([leticia.id, fontes.id]);
+    expect(agenda.tasks.map((t) => t.id)).toEqual([clara.id, aurora.id]);
 
     // Given to him later: the end of his queue. Taken away: out of it.
-    await updateIssue(deps, owner, f.org.id, loose.id, { assignees: [to(ronny.id)] });
+    await updateIssue(deps, owner, f.org.id, loose.id, { assignees: [to(diego.id)] });
     expect((await teamAgenda(f.db, f.owner.id, f.org.id, { from: "2026-11-16" })).tasks.map((t) => t.id)).toEqual([
-      leticia.id,
-      fontes.id,
+      clara.id,
+      aurora.id,
       loose.id,
     ]);
-    await updateIssue(deps, owner, f.org.id, leticia.id, { assignees: [] });
+    await updateIssue(deps, owner, f.org.id, clara.id, { assignees: [] });
     const gone = await f.db
       .select({ position: schema.issueAssignees.queuePosition })
       .from(schema.issueAssignees)
-      .where(eq(schema.issueAssignees.issueId, leticia.id));
+      .where(eq(schema.issueAssignees.issueId, clara.id));
     expect(gone).toEqual([]);
     // Back to him: behind what he already has, not where it was.
-    await updateIssue(deps, owner, f.org.id, leticia.id, { assignees: [to(ronny.id)] });
+    await updateIssue(deps, owner, f.org.id, clara.id, { assignees: [to(diego.id)] });
     expect((await teamAgenda(f.db, f.owner.id, f.org.id, { from: "2026-11-16" })).tasks.map((t) => t.id)).toEqual([
-      fontes.id,
+      aurora.id,
       loose.id,
-      leticia.id,
+      clara.id,
     ]);
     // Done and opened again: it arrives again.
-    await updateIssue(deps, owner, f.org.id, fontes.id, { status: "done" });
-    await updateIssue(deps, owner, f.org.id, fontes.id, { status: "todo" });
+    await updateIssue(deps, owner, f.org.id, aurora.id, { status: "done" });
+    await updateIssue(deps, owner, f.org.id, aurora.id, { status: "todo" });
     expect((await teamAgenda(f.db, f.owner.id, f.org.id, { from: "2026-11-16" })).tasks.map((t) => t.id)).toEqual([
       loose.id,
-      leticia.id,
-      fontes.id,
+      clara.id,
+      aurora.id,
     ]);
   });
 
@@ -76,34 +76,34 @@ describe("each assignee's queue", () => {
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const owner = person(f.owner.id);
-    const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
+    const diego = await addMember(f.db, f.org.id, "member", "Diego");
     const bia = await addMember(f.db, f.org.id, "member", "Bia");
     const hers = await createIssue(deps, owner, f.org.id, { title: "Dela", assignees: [to(bia.id)] });
-    const his = await createIssue(deps, owner, f.org.id, { title: "Dele", assignees: [to(ronny.id)] });
+    const his = await createIssue(deps, owner, f.org.id, { title: "Dele", assignees: [to(diego.id)] });
     const shared = await createIssue(deps, owner, f.org.id, {
       title: "Dos dois",
-      assignees: [to(ronny.id), to(bia.id)],
+      assignees: [to(diego.id), to(bia.id)],
     });
     const lane = async (id: string) =>
       (await teamAgenda(f.db, f.owner.id, f.org.id, { from: "2026-11-16" })).tasks
         .filter((t) => t.assignee.id === id)
         .map((t) => t.title);
-    expect(await lane(ronny.id)).toEqual(["Dele", "Dos dois"]);
+    expect(await lane(diego.id)).toEqual(["Dele", "Dos dois"]);
     expect(await lane(bia.id)).toEqual(["Dela", "Dos dois"]);
-    // Moved to the top of Bia's queue, it stays where it was in Ronny's.
+    // Moved to the top of Bia's queue, it stays where it was in Diego's.
     await moveInQueue(deps, f.owner.id, f.org.id, to(bia.id), { taskId: shared.id, afterId: null });
     expect(await lane(bia.id)).toEqual(["Dos dois", "Dela"]);
-    expect(await lane(ronny.id)).toEqual(["Dele", "Dos dois"]);
+    expect(await lane(diego.id)).toEqual(["Dele", "Dos dois"]);
     // Someone added later gets it at the end of their queue; whoever stays keeps their place.
     const ana = await addMember(f.db, f.org.id, "member", "Ana");
     await createIssue(deps, owner, f.org.id, { title: "Da Ana", assignees: [to(ana.id)] });
-    await updateIssue(deps, owner, f.org.id, shared.id, { assignees: [to(ana.id), to(bia.id), to(ronny.id)] });
+    await updateIssue(deps, owner, f.org.id, shared.id, { assignees: [to(ana.id), to(bia.id), to(diego.id)] });
     expect(await lane(ana.id)).toEqual(["Da Ana", "Dos dois"]);
     expect(await lane(bia.id)).toEqual(["Dos dois", "Dela"]);
     // Taken off it, it leaves only that one's queue.
-    await updateIssue(deps, owner, f.org.id, shared.id, { assignees: [to(bia.id), to(ronny.id)] });
+    await updateIssue(deps, owner, f.org.id, shared.id, { assignees: [to(bia.id), to(diego.id)] });
     expect(await lane(ana.id)).toEqual(["Da Ana"]);
-    expect(await lane(ronny.id)).toEqual(["Dele", "Dos dois"]);
+    expect(await lane(diego.id)).toEqual(["Dele", "Dos dois"]);
     expect(hers.id).not.toBe(his.id);
   });
 
@@ -111,9 +111,9 @@ describe("each assignee's queue", () => {
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const owner = person(f.owner.id);
-    const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
+    const diego = await addMember(f.db, f.org.id, "member", "Diego");
     const admin = await addMember(f.db, f.org.id, "admin", "Bia");
-    const make = (title: string) => createIssue(deps, owner, f.org.id, { title, assignees: [to(ronny.id)] });
+    const make = (title: string) => createIssue(deps, owner, f.org.id, { title, assignees: [to(diego.id)] });
     const a = await make("A");
     const b = await make("B");
     const c = await make("C");
@@ -125,24 +125,24 @@ describe("each assignee's queue", () => {
     f.pubsub.subscribe(userTopic(f.org.id, admin.id), (e) => heard.push(e as { type: string }));
     const order = async () =>
       (await teamAgenda(f.db, admin.id, f.org.id, { from: "2026-11-16" })).tasks
-        .filter((t) => t.assignee.id === ronny.id)
+        .filter((t) => t.assignee.id === diego.id)
         .map((t) => t.title);
 
-    expect(await moveInQueue(deps, admin.id, f.org.id, to(ronny.id), { taskId: c.id, afterId: null })).toEqual([
+    expect(await moveInQueue(deps, admin.id, f.org.id, to(diego.id), { taskId: c.id, afterId: null })).toEqual([
       c.id,
       a.id,
       b.id,
     ]);
     expect(await order()).toEqual(["C", "A", "B"]);
-    await moveInQueue(deps, f.owner.id, f.org.id, to(ronny.id), { taskId: c.id, afterId: a.id });
+    await moveInQueue(deps, f.owner.id, f.org.id, to(diego.id), { taskId: c.id, afterId: a.id });
     expect(await order()).toEqual(["A", "C", "B"]);
     // Many moves between the same two: the middle keeps working, renumbered when it runs out.
     for (let i = 0; i < 60; i++) {
       const moving = i % 2 === 0 ? b : c;
-      await moveInQueue(deps, admin.id, f.org.id, to(ronny.id), { taskId: moving.id, afterId: a.id });
+      await moveInQueue(deps, admin.id, f.org.id, to(diego.id), { taskId: moving.id, afterId: a.id });
     }
     expect(await order()).toEqual(["A", "C", "B"]);
-    await moveInQueue(deps, admin.id, f.org.id, to(ronny.id), { taskId: a.id, afterId: b.id });
+    await moveInQueue(deps, admin.id, f.org.id, to(diego.id), { taskId: a.id, afterId: b.id });
     expect(await order()).toEqual(["C", "B", "A"]);
     expect(heard.some((e) => e.type === "issue.queue")).toBe(true);
 
@@ -155,13 +155,13 @@ describe("each assignee's queue", () => {
 
     // A member who isn't an admin can't, and a task of another queue isn't moved through this one.
     await expect(
-      moveInQueue(deps, ronny.id, f.org.id, to(ronny.id), { taskId: a.id, afterId: null }),
+      moveInQueue(deps, diego.id, f.org.id, to(diego.id), { taskId: a.id, afterId: null }),
     ).rejects.toBeInstanceOf(ForbiddenError);
     await expect(
-      moveInQueue(deps, admin.id, f.org.id, to(ronny.id), { taskId: other.id, afterId: null }),
+      moveInQueue(deps, admin.id, f.org.id, to(diego.id), { taskId: other.id, afterId: null }),
     ).rejects.toBeInstanceOf(NotFoundError);
     await expect(
-      moveInQueue(deps, admin.id, f.org.id, to(ronny.id), { taskId: a.id, afterId: other.id }),
+      moveInQueue(deps, admin.id, f.org.id, to(diego.id), { taskId: a.id, afterId: other.id }),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
@@ -169,18 +169,18 @@ describe("each assignee's queue", () => {
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const owner = person(f.owner.id);
-    const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
+    const diego = await addMember(f.db, f.org.id, "member", "Diego");
     const card = (cardId: string) =>
       createIssue(deps, owner, f.org.id, {
         title: cardId,
-        assignees: [to(ronny.id)],
+        assignees: [to(diego.id)],
         source: { type: "portal", client: "acme", cardId },
       });
     const first = await card("c-1");
     const second = await card("c-2");
-    await createIssue(deps, owner, f.org.id, { title: "Not a card", assignees: [to(ronny.id)] });
-    await moveInQueue(deps, f.owner.id, f.org.id, to(ronny.id), { taskId: second.id, afterId: null });
-    const places = await portalQueueOf(f.db, f.org.id, ronny.id);
+    await createIssue(deps, owner, f.org.id, { title: "Not a card", assignees: [to(diego.id)] });
+    await moveInQueue(deps, f.owner.id, f.org.id, to(diego.id), { taskId: second.id, afterId: null });
+    const places = await portalQueueOf(f.db, f.org.id, diego.id);
     expect([...places.keys()].sort()).toEqual(["c-1", "c-2"]);
     expect((places.get("c-2") ?? 0) < (places.get("c-1") ?? 0)).toBe(true);
     expect(first.id).not.toBe(second.id);

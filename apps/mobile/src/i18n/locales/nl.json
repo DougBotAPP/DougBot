@@ -50,6 +50,7 @@
       "unreachableTailscale": "We kunnen {{host}} niet bereiken. Hij staat op Tailscale: open de Tailscale-app, maak verbinding en probeer het opnieuw. Al verbonden? De computer van de server slaapt misschien, of de app is gesloten.",
       "certificate": "Het certificaat van {{host}} is niet geldig. Neem contact op met wie de server beheert.",
       "notAgentes": "{{host}} is geen agentes.chat-server. Controleer het adres.",
+      "needsHttps": "{{host}} heeft geen HTTPS, en de telefoonapp heeft dat nodig. Voer het installatieprogramma op de server opnieuw uit en kies Tailscale of een domein.",
       "serverTooOld": "{{host}} heeft een update nodig om met deze app te werken.",
       "appTooOld": "Werk de agentes-app bij om {{host}} te gebruiken.",
       "down": {
@@ -71,6 +72,7 @@
       "checking": "Server controleren…",
       "notALink": "Deze link komt niet van een agentes.chat-server.",
       "tokenFailed": "De code is verlopen of al gebruikt. Log in met je e-mail of toon een nieuwe code op de computer.",
+      "tokenFailedStill": "De code is verlopen of al gebruikt. Je blijft ingelogd. Toon een nieuwe code op de computer.",
       "signInSlow": "Inloggen duurt langer dan zou moeten. Log in met je e-mail of toon een nieuwe code op de computer."
     },
     "scan": {

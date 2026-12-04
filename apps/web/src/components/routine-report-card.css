@@ -99,8 +99,6 @@
   margin-top: var(--space-1);
 }
 .rrc__blocked {
-  display: flex;
-  align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
@@ -110,8 +108,6 @@
   line-height: 18px;
 }
 .rrc__blocked .ac-icon {
-  flex: none;
-  margin-top: 1px;
   color: var(--warn);
 }
 /* Its actions on one row, 16 between what the eye sees (`.ac-acts`), wrapping whole on a narrow screen. */
@@ -137,8 +133,8 @@
 .rrc__link:hover {
   color: var(--agent);
 }
-.rrc__toggle:focus-visible,
-.rrc__link:focus-visible {
+html:not([data-pointer]) .rrc__toggle:focus-visible,
+html:not([data-pointer]) .rrc__link:focus-visible {
   outline: 2px solid var(--focus, var(--agent));
   outline-offset: 2px;
   border-radius: var(--radius-xs);

@@ -11,10 +11,10 @@ import type { LocalPhase, ServeProblem, SetupStep, Tailnet } from "./control/loc
 import { DesktopStore, orgName } from "./control/store";
 import { DevFrame } from "./dev/DevFrame";
 import { readPref } from "./hooks";
+import { createElectronHost, inElectron } from "./host/electron";
 import { createFakeHost, SCENARIOS, type Scenario } from "./host/fake";
-import { createTauriHost, inTauri } from "./host/tauri";
 import { type Host, WINDOW_NAMES, type WindowName } from "./host/types";
-import { LOCALE_PREF, loadDesktopI18n, pickLocale, switchDesktopLocale, systemLocale } from "./i18n";
+import { LOCALE_PREF, loadDesktopI18n, pickLocale, switchDesktopLocale, systemLocale } from "./i18n/runtime";
 import { ToastProvider } from "./ui/Toast";
 import { baseName } from "./ui/time";
 import { WindowError, WindowView } from "./WindowView";
@@ -22,7 +22,7 @@ import { WindowError, WindowView } from "./WindowView";
 const params = new URLSearchParams(window.location.search);
 const asked = params.get("window");
 const scenario = params.get("scenario");
-const fakeHost = inTauri()
+const fakeHost = inElectron()
   ? null
   : createFakeHost(
       (WINDOW_NAMES as readonly string[]).includes(asked ?? "") ? (asked as WindowName) : "popover",
@@ -49,7 +49,8 @@ const fakeHost = inTauri()
         },
       },
     );
-const host: Host = fakeHost ?? createTauriHost();
+const host: Host = fakeHost ?? createElectronHost();
+document.body.dataset.window = host.window;
 // The browser harness stands for a Mac's screen, not the browser's: a headless one reports 600 px, which would cap the
 // popover (`--pop-room`) lower than any Mac's menu bar ever does. The app reads the real screen.
 if (fakeHost && window.screen.availHeight < 860) {
@@ -67,10 +68,14 @@ window.addEventListener("storage", (e) => {
   if (e.key === `agentes.desktop.${LOCALE_PREF}`) switchDesktopLocale(i18n, systemLocale(), host.platform);
 });
 
-// Light or dark like the system (`?theme=` while designing).
+// Light or dark like the system (`?theme=` while designing). The real notch panel always renders on a black cutout.
 const dark = window.matchMedia("(prefers-color-scheme: dark)");
 const forced = fakeHost ? params.get("theme") : null;
 const applyTheme = () => {
+  if (!fakeHost && host.window === "notch") {
+    switchTheme("dark");
+    return;
+  }
   switchTheme(forced === "dark" || forced === "light" ? forced : dark.matches ? "dark" : "light");
 };
 applyTheme();

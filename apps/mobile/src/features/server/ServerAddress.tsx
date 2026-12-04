@@ -2,7 +2,7 @@ import { checkServer, normalizeServer, serverHost } from "@dougbot/client/lib/se
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { API_URL } from "@/config";
-import { connectToServer, problemText } from "@/features/server";
+import { addressProblem, connectToServer, problemText } from "@/features/server";
 import { ALLOW_HTTP, serverUrl } from "@/lib/server";
 import { AuthField } from "@/ui/auth/AuthField";
 import { AuthLink } from "@/ui/auth/AuthLink";
@@ -38,7 +38,7 @@ export function ServerAddress({ onDone, scan = true }: { onDone: () => void; sca
   const submit = async () => {
     if (busy || !address.trim()) return;
     const server = normalizeServer(address, { allowHttp: ALLOW_HTTP });
-    if (!server) return setError(t("mobile.auth.server.invalid"));
+    if (!server) return setError(addressProblem(t, address));
     setBusy(true);
     setError(null);
     const check = await checkServer(server);

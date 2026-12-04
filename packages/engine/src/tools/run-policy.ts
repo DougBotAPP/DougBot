@@ -30,7 +30,9 @@ import type { ToolDefinition } from "./types";
  *   asks a person, except the actions its creator allowed for its job (`routines.own_actions`: the gateway lets those
  *   through, `ownJobCovers`). It reaches other agents (`ask_agent`,
  *   `tell_agent`) and posts where its creator can post (`post_message`, `send_dm` to its creator): the
- *   tools hold it to its creator's rooms and agents (ADR 0053 §2, amended 2026-10-31).
+ *   tools hold it to its creator's rooms and agents (ADR 0053 §2, amended 2026-10-31). It may end its own routine
+ *   once its goal is met (`finish_routine`, and `delete_routine` of that routine alone, which the tool holds to:
+ *   docs/adr/doug-0128-finite-routines-and-cooldown.md), never create or change one; a run its report woke may not.
  * - `routine` redoing a widget (its brief's `widget`, ADR 0135 §5): it only reads (built-in reads, connected apps'
  *   reads, the web, the browser) and answers through `update_widget`; everything else is refused with why,
  *   `hand_off` included: a widget's refresh never posts. `update_widget` is no other run's. What it starts with in
@@ -59,6 +61,8 @@ export type ToolKind =
   | { kind: "hand_off" }
   /** `pass`: ends the run without a message. */
   | { kind: "pass" }
+  /** `finish_routine`: a routine's own run turning its routine off, its goal met. No other run's. */
+  | { kind: "finish" }
   /**
    * `set_status` (the agent's own line next to its name, ADR 0084), `withdraw_request` (its own open requests) and
    * `set_reply_style` (how the person behind the run asked to be talked to, ADR 0147): nothing else.
@@ -224,6 +228,9 @@ const ELSEWHERE = new Set([
   "mac_run_shortcut",
   "mac_applescript",
   "mac_clipboard",
+  // Publishing a bot or skill to the Marketplace: only a direct person's request in chat (docs/adr/doug-0114).
+  "publish_bot_to_marketplace",
+  "publish_skill_to_marketplace",
 ]);
 
 /** Long work's tools (ADR 0121), on the run's own work: `self`. */
@@ -299,6 +306,8 @@ const READS = new Set([
   "get_context",
   "web_search",
   "web_fetch",
+  "web_map",
+  "web_crawl",
   "image_search",
   "place_search",
   "list_dashboards",
@@ -459,6 +468,7 @@ export function toolKind(tool: PolicyTool): ToolKind {
   if (tool.connectionId) return isReadScope(tool.scope) && !tool.sensitive ? { kind: "read" } : { kind: "external" };
   if (tool.name === "hand_off") return { kind: "hand_off" };
   if (tool.name === "update_widget" && tool.scope === "") return { kind: "widget" };
+  if (tool.name === "finish_routine" && tool.scope === "") return { kind: "finish" };
   if (tool.name === "pass") return { kind: "pass" };
   if (
     tool.name === "set_status" ||
@@ -509,6 +519,8 @@ export const REFUSALS = {
   fedMission:
     "A routine's report or work started this, not the mission: say in your reply what you'd do; the people decide.",
   handOffOnly: "Only background work (a routine's run) hands off: just reply.",
+  finishOnly:
+    "Only a routine's own run finishes its routine. To turn one off when a person asks, use update_routine with active false.",
   missionOnly:
     "A routine's background work doesn't start a mission's tasks or upload its files: put what you'd do in hand_off; the people decide.",
   unknownTool: "A routine's background work can't use this tool: put what you'd do in hand_off; the people decide.",
@@ -531,6 +543,7 @@ const ROUTINE_HERE_REFUSAL: Readonly<Record<string, string>> = {
 function asksAtAlways(what: ToolKind, tool: PolicyTool): boolean {
   switch (what.kind) {
     case "external":
+    case "finish":
       return true;
     case "elsewhere":
       return !ASKS_ITSELF.has(tool.name);
@@ -563,6 +576,7 @@ export function toolPolicy(
   // A person's run and a run nobody is behind work alike: as the agent, with every tool its scopes give.
   // The mission's own tools check that the run works for the mission (`runActsForMission`).
   const fed = authority.kind === "unattended" && fedByRoutine(authority);
+  if (what.kind === "finish" && authority.kind !== "routine") return refuse(REFUSALS.finishOnly);
   if (authority.kind !== "routine" && !fed) {
     if (what.kind === "hand_off") return refuse(REFUSALS.handOffOnly);
     return asks ? APPROVE : ALLOW;
@@ -574,8 +588,12 @@ export function toolPolicy(
       return ALLOW;
     case "hand_off":
       return fed ? refuse(REFUSALS.handOffOnly) : ALLOW;
+    case "finish":
+      return asks ? APPROVE : ALLOW;
     case "elsewhere":
       if (ROUTINE_REACH.has(tool.name)) return asks ? APPROVE : ALLOW;
+      // Its own routine only: the tool refuses any other id.
+      if (!fed && tool.name === "delete_routine") return asks ? APPROVE : ALLOW;
       if (!fed && rightHand && level === "never" && RIGHT_HAND_REACH.has(tool.name)) return ALLOW;
       return refuse(fed ? REFUSALS.fedElsewhere : REFUSALS.routineElsewhere);
     case "here":
@@ -612,6 +630,9 @@ function widgetRunPolicy(what: ToolKind, asks: boolean): PolicyDecision {
   }
 }
 
+/** The public web's reads a widget's refresh run starts with. */
+const WIDGET_WEB = new Set(["web_search", "web_fetch", "web_map", "web_crawl", "place_search"]);
+
 /** Most tools a widget's refresh run starts with in hand (`widgetUpFront`): past it, a search away as before. */
 // ponytail: a count in list order; rank by the widget's ask and its last `sources` when workspaces outgrow it.
 export const WIDGET_UP_FRONT_MAX = 60;
@@ -625,7 +646,7 @@ export function widgetUpFront(tool: PolicyTool): boolean {
   const what = toolKind(tool);
   if (what.kind === "widget") return true;
   if (tool.connectionId) return what.kind === "read" || what.kind === "directory";
-  return tool.name === "web_search" || tool.name === "web_fetch" || tool.name === "place_search";
+  return WIDGET_WEB.has(tool.name);
 }
 
 /** Where an approval asked while nobody watched comes from (`approvals.origin`): the card and notification say so. */

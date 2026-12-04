@@ -18,6 +18,7 @@ import {
 } from "@dougbot/client/lib/errors";
 import { membershipIn, signInFor } from "@dougbot/client/lib/guards";
 import { type HumanAction, isHumanCheckRefusal, withHumanCheck } from "@dougbot/client/lib/human-check";
+import { legalLinkFor } from "@dougbot/client/lib/legal-links";
 import { serverHost } from "@dougbot/client/lib/server";
 import {
   emailTypoFix,
@@ -29,7 +30,7 @@ import {
 } from "@dougbot/client/lib/text";
 import { Button, DougMark, Icon, Input, Locked } from "@dougbot/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -178,7 +179,7 @@ export function AuthPage({
   /** Opened by "Add account" (ADR 0183): someone is signed in and stays so; the page offers the way back to them. */
   adding?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const api = useApi();
   const auth = useAuth();
   const navigate = useNavigate();
@@ -202,8 +203,13 @@ export function AuthPage({
   const human = useHumanCheck(config.data?.ownerClaim ? null : (STEP_ACTIONS[step] ?? null));
   const linkedProviders = useSocialProviders(options?.providers);
   const allProviders = useSocialProviders();
-  const termsUrl = config.data?.termsUrl;
-  const privacyUrl = config.data?.privacyUrl;
+  const ownOrigin = window.location.origin;
+  const termsUrl = config.data?.termsUrl
+    ? legalLinkFor(config.data.termsUrl, "terms", i18n.language, ownOrigin)
+    : undefined;
+  const privacyUrl = config.data?.privacyUrl
+    ? legalLinkFor(config.data.privacyUrl, "privacy", i18n.language, ownOrigin)
+    : undefined;
   const desktop = inDesktopApp();
   const instance = useQuery(instanceQuery(api));
   const [hosting, setHosting] = useState(false);
@@ -896,6 +902,19 @@ export function AuthPage({
           </div>
         )}
         {serverLine}
+        {/* Whoever uses this server over a network is offered its source (docs/adr/doug-0125-source-offer.md). */}
+        {SHOWS_TERMS.has(step) && config.data?.sourceDownload && (
+          <p className="auth__fine auth__source">
+            <a href={config.data.sourceDownload} rel="noopener noreferrer">
+              {t("settings.about.source")}
+            </a>
+          </p>
+        )}
+        {!desktop && cloudHere && step === "email" && !adding && (
+          <Link className="ac-link auth__selfhost" to="/docs/$slug" params={{ slug: "install-on-a-server" }}>
+            {t("companies.landing.self.jump")}
+          </Link>
+        )}
         {stays && (
           <button type="button" className="auth__quiet" onClick={() => void navigate({ to: "/" })}>
             {t("auth.flow.backToAccount", { name: stays.user.name })}

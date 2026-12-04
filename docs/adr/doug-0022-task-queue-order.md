@@ -88,7 +88,7 @@ and a task shared by several is in each one's queue, at a place of its own there
   statement); whoever stays on it keeps their place when the list changes; someone taken off it leaves their queue
   and nobody else's. A closed task opened again arrives again at the end of every assignee's queue (`requeueTask`).
 - `moveInQueue` writes the row of that one assignee: moving a shared task in Bia's queue leaves it where it was in
-  Ronny's. The route, the audit and the `issue.queue` event are unchanged.
+  Diego's. The route, the audit and the `issue.queue` event are unchanged.
 - The team agenda (`teamAgenda`) reads one entry per task and assignee, so a shared task shows in each one's lane at
   their own place; an agent's "# Your open tasks" (`openTasksBrief`) reads that agent's places; "Suas tarefas" on
   Início (`portalQueueOf`) reads the person's.

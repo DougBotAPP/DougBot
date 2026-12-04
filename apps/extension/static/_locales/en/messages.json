@@ -146,5 +146,232 @@
   },
   "annotateLimit": {
     "message": "Up to 10 annotations"
+  },
+  "onboardingPage": {
+    "message": "Get started"
+  },
+  "settingsSourceCode": {
+    "message": "Source code"
+  },
+  "settingsPage": {
+    "message": "Settings"
+  },
+  "onboardingTitle": {
+    "message": "Set up DougBot in Chrome"
+  },
+  "onboardingSubtitle": {
+    "message": "Connect your server once and work with your agents right beside any page."
+  },
+  "onboardingStep1": {
+    "message": "Connect your server"
+  },
+  "onboardingStep2": {
+    "message": "Sign in to your account"
+  },
+  "onboardingStep3": {
+    "message": "Open the side panel"
+  },
+  "onboardingServerConnected": {
+    "message": "Connected to $HOST$",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "onboardingSignInWait": {
+    "message": "Connect your server in the previous step to check your session."
+  },
+  "onboardingSignedIn": {
+    "message": "Signed in on this browser"
+  },
+  "onboardingReadyLead": {
+    "message": "You're all set. Click the DougBot icon in Chrome's toolbar or open the side panel now:"
+  },
+  "onboardingOpenPanel": {
+    "message": "Open side panel"
+  },
+  "onboardingTipReadTitle": {
+    "message": "Use this page"
+  },
+  "onboardingTipReadBody": {
+    "message": "sends the current tab's text as conversation context, only when you ask."
+  },
+  "onboardingTipAnnotateTitle": {
+    "message": "Visual annotations"
+  },
+  "onboardingTipAnnotateBody": {
+    "message": "click elements on the page to drop numbered pins and attach exact notes for your agent."
+  },
+  "onboardingTipAgentsTitle": {
+    "message": "Agents in your tabs"
+  },
+  "onboardingTipAgentsBody": {
+    "message": "agents work in organized tab groups and ask your approval before sending or publishing."
+  },
+  "statusConnected": {
+    "message": "Connected"
+  },
+  "statusSignedOut": {
+    "message": "Signed out"
+  },
+  "statusOffline": {
+    "message": "Server unreachable"
+  },
+  "statusUnconfigured": {
+    "message": "Not configured"
+  },
+  "settingsSectionServer": {
+    "message": "Server"
+  },
+  "settingsSaveServer": {
+    "message": "Save"
+  },
+  "settingsServerSaved": {
+    "message": "Server updated."
+  },
+  "settingsSectionTabs": {
+    "message": "Agent tabs"
+  },
+  "settingsWindowLabel": {
+    "message": "Where to open tabs"
+  },
+  "settingsWindowDesc": {
+    "message": "Choose whether tabs opened by agents live in your current window or a separate background window."
+  },
+  "settingsWindowCurrent": {
+    "message": "Your window"
+  },
+  "settingsWindowSeparate": {
+    "message": "Separate window"
+  },
+  "settingsGroupingLabel": {
+    "message": "Tab grouping"
+  },
+  "settingsGroupingDesc": {
+    "message": "Keeps agent tabs neatly grouped at the start of the tab strip."
+  },
+  "settingsGroupingShared": {
+    "message": "Shared group"
+  },
+  "settingsGroupingAgent": {
+    "message": "Per agent"
+  },
+  "settingsGroupingNone": {
+    "message": "No group"
+  },
+  "settingsCollapseLabel": {
+    "message": "Collapse groups"
+  },
+  "settingsCollapseDesc": {
+    "message": "Folds agent groups away when you switch to another tab and re-opens them when approval is needed."
+  },
+  "settingsCollapseAuto": {
+    "message": "Automatically"
+  },
+  "settingsCollapseOff": {
+    "message": "Never"
+  },
+  "settingsIdleLabel": {
+    "message": "Close idle tabs"
+  },
+  "settingsIdleDesc": {
+    "message": "Automatically closes only tabs opened by agents after inactivity (never your own or pinned tabs)."
+  },
+  "settingsIdle10": {
+    "message": "10 min"
+  },
+  "settingsIdle30": {
+    "message": "30 min"
+  },
+  "settingsIdle60": {
+    "message": "1 hour"
+  },
+  "settingsIdleNever": {
+    "message": "Never"
+  },
+  "settingsMuteLabel": {
+    "message": "Mute agent tabs"
+  },
+  "settingsMuteDesc": {
+    "message": "Prevents unexpected audio from pages opened by agents in the background."
+  },
+  "settingsSectionApprovals": {
+    "message": "Approvals & notices"
+  },
+  "settingsApprovalModeLabel": {
+    "message": "Agent mode"
+  },
+  "settingsApprovalModeDesc": {
+    "message": "In Approve sends, the agent pauses and shows a confirmation card before irreversible actions."
+  },
+  "settingsNotifyLabel": {
+    "message": "Notify when you're needed"
+  },
+  "settingsNotifyDesc": {
+    "message": "Shows a system notification when an agent waits for your approval in another tab or window."
+  },
+  "settingsSectionAdvanced": {
+    "message": "Advanced & diagnostics"
+  },
+  "settingsMetaVersion": {
+    "message": "Version"
+  },
+  "settingsMetaAgentTabs": {
+    "message": "Agent tabs"
+  },
+  "settingsMetaAttached": {
+    "message": "Controlled tabs"
+  },
+  "settingsMetaExtId": {
+    "message": "Extension ID"
+  },
+  "settingsCloseAgentTabs": {
+    "message": "Close agent tabs"
+  },
+  "settingsClosedTabs": {
+    "message": "Closed $COUNT$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settingsNoAgentTabs": {
+    "message": "No agent tabs open"
+  },
+  "settingsCopyDiagnostics": {
+    "message": "Copy diagnostics"
+  },
+  "settingsCopied": {
+    "message": "Copied"
+  },
+  "badgeWaiting": {
+    "message": "$NAME$ is waiting for approval to “$LABEL$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "label": {
+        "content": "$2"
+      }
+    }
+  },
+  "badgeAnnotating": {
+    "message": "Visual annotation mode active"
+  },
+  "noticeDebugBarTitle": {
+    "message": "Agents paused by Chrome"
+  },
+  "noticeDebugBarBody": {
+    "message": "Clicking Cancel on Chrome's banner disconnected agent tabs. You can allow them again any time from the side panel."
+  },
+  "noticeApprovalTitle": {
+    "message": "$NAME$ needs your approval",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   }
 }

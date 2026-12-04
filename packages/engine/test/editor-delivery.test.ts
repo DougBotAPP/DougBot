@@ -40,7 +40,7 @@ function fakePortal(card: { id: string; date: string | null; type?: string } | n
   const job: PortalJob = {
     id: "job-1",
     state: "done",
-    client: "lexeer",
+    client: "aurora",
     item: "item-9",
     title: "Post",
     missing: [],
@@ -77,8 +77,8 @@ function fakePortal(card: { id: string; date: string | null; type?: string } | n
       calls.push(`schedule ${item} ${when}`);
     },
     cards: async () => [
-      ...(card ? [{ type: "reel", ...card, client: "lexeer" }] : []),
-      ...made.map((c) => ({ ...c, client: "lexeer" })),
+      ...(card ? [{ type: "reel", ...card, client: "aurora" }] : []),
+      ...made.map((c) => ({ ...c, client: "aurora" })),
     ],
     createCard: async (_c: string, input: { title: string; type: string; date?: string; task?: string }) => {
       const made_ = { id: `card-new-${made.length + 1}`, item: null, ...input };
@@ -107,20 +107,20 @@ function deps(portal: ApprovalPortal | null, backup = createFakeFileBackup()) {
 
 /** A portal task (ADR 9001 §11) whose card is in `stage`, and the editor who has it. */
 async function portalTask(stage = "doing") {
-  const editor = await addMember(f.db, f.org.id, "member", "ronny");
+  const editor = await addMember(f.db, f.org.id, "member", "diego");
   await f.db
     .update(schema.organizationMembers)
-    .set({ handle: "ronny" })
+    .set({ handle: "diego" })
     .where(eq(schema.organizationMembers.userId, editor.id));
   const task = await createIssue({ db: f.db, pubsub: f.pubsub }, { type: "person", userId: f.owner.id }, f.org.id, {
-    title: "Reel Glenwood",
+    title: "Reel Aurora",
   });
   await f.db
     .update(schema.issues)
     .set({
       source: {
         type: "portal",
-        client: "lexeer",
+        client: "aurora",
         cardId: "card-7",
         synced: { card: { stage } },
       },
@@ -132,7 +132,7 @@ async function portalTask(stage = "doing") {
 async function setStage(taskId: string, stage: string) {
   await f.db
     .update(schema.issues)
-    .set({ source: { type: "portal", client: "lexeer", cardId: "card-7", synced: { card: { stage } } } })
+    .set({ source: { type: "portal", client: "aurora", cardId: "card-7", synced: { card: { stage } } } })
     .where(eq(schema.issues.id, taskId));
 }
 
@@ -170,7 +170,7 @@ describe("editor delivery", () => {
     f = await setup({ rightHand: true });
     const { d } = deps(null);
     const { editor, taskId } = await portalTask();
-    const file = await upload(editor.id, taskId, "glenwood-v1.mov");
+    const file = await upload(editor.id, taskId, "aurora-v1.mov");
     const sent = await submitEditorVideo(d, editor.id, f.org.id, taskId, { artifactId: file.id, note: "primeira" });
     expect(sent.toClient).toBe(false);
     expect(sent.review.sender?.id).toBe(editor.id);
@@ -181,8 +181,8 @@ describe("editor delivery", () => {
     expect((await listVideoReviews(d, f.owner.id, f.org.id)).map((r) => r.id)).toContain(sent.review.id);
     const view = await getVideoReview(d, f.owner.id, f.org.id, sent.review.id);
     expect(view.task?.stage).toBe("doing");
-    expect(view.portal?.client).toBe("lexeer");
-    expect((await lastBody(view.channelId)).body).toContain("Enviei a V1 de «Reel Glenwood» para revisão.");
+    expect(view.portal?.client).toBe("aurora");
+    expect((await lastBody(view.channelId)).body).toContain("Enviei a V1 de «Reel Aurora» para revisão.");
 
     // Changes: the notes go to the editor, named, and no agent starts.
     await f.db.insert(schema.videoReviewNotes).values({
@@ -195,13 +195,13 @@ describe("editor delivery", () => {
     });
     await decideVideoReview(d, f.owner.id, f.org.id, sent.review.id, { decision: "changes" });
     const asked = await lastBody(view.channelId);
-    expect(asked.body).toContain("Ajustes em «Reel Glenwood» V1. Quando terminar, mande a V2 na tarefa");
+    expect(asked.body).toContain("Ajustes em «Reel Aurora» V1. Quando terminar, mande a V2 na tarefa");
     expect(asked.body).toContain("[0:04.2] corte seco aqui");
     expect(asked.mentioned).toContain(editor.id);
     expect(await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.orgId, f.org.id))).toHaveLength(0);
 
     // V2, approved: the cover and the caption are what's left.
-    const v2 = await upload(editor.id, taskId, "glenwood-v2.mp4");
+    const v2 = await upload(editor.id, taskId, "aurora-v2.mp4");
     const again = await submitEditorVideo(d, editor.id, f.org.id, taskId, {
       artifactId: v2.id,
       reviewId: sent.review.id,
@@ -237,14 +237,14 @@ describe("editor delivery", () => {
     const { portal, calls } = fakePortal({ id: "card-7", date: null });
     const { d, backup } = deps(portal);
     const { editor, taskId } = await portalTask();
-    const file = await upload(editor.id, taskId, "glenwood.mp4");
+    const file = await upload(editor.id, taskId, "aurora.mp4");
     const { review } = await submitEditorVideo(d, editor.id, f.org.id, taskId, { artifactId: file.id });
     await decideVideoReview(d, f.owner.id, f.org.id, review.id, { decision: "approve" });
 
     // Not before the caption and the cover are approved.
     await expect(sendPostToClient(d, f.owner.id, f.org.id, review.id)).rejects.toThrow(/caption/);
     await expect(setReviewPost(d, f.owner.id, f.org.id, review.id, { captionOk: true })).rejects.toThrow(/caption/);
-    await setReviewPost(d, f.owner.id, f.org.id, review.id, { caption: "Glenwood vendida 🏡" });
+    await setReviewPost(d, f.owner.id, f.org.id, review.id, { caption: "Casa Ipê vendida 🏡" });
     await setReviewPost(d, f.owner.id, f.org.id, review.id, { captionOk: true });
     const cover = await upload(editor.id, taskId, "capa.jpg", JPG);
     await setReviewPost(d, f.owner.id, f.org.id, review.id, { cover: cover.id });
@@ -252,7 +252,7 @@ describe("editor delivery", () => {
     expect(post).toMatchObject({ captionOk: true, coverOk: true, cover: cover.id });
     // Editing the caption takes its approval back.
     expect((await setReviewPost(d, f.owner.id, f.org.id, review.id, { caption: "outra" })).captionOk).toBe(false);
-    await setReviewPost(d, f.owner.id, f.org.id, review.id, { caption: "Glenwood vendida 🏡", captionOk: true });
+    await setReviewPost(d, f.owner.id, f.org.id, review.id, { caption: "Casa Ipê vendida 🏡", captionOk: true });
 
     const sending = await sendPostToClient(d, f.owner.id, f.org.id, review.id);
     expect(sending.afterApprove).toBe("portal");
@@ -260,9 +260,9 @@ describe("editor delivery", () => {
     await runEditorSend(d, job?.payload as never);
     // Without ffmpeg here, the original goes (it fits the portal).
     expect(calls).toEqual([
-      "upload Reel-Glenwood-capa.jpg 6",
-      "upload Reel-Glenwood.mp4 12",
-      "send lexeer reel files=file-Reel-Glenwood.mp4 cover=file-Reel-Glenwood-capa.jpg caption=Glenwood vendida 🏡 key=editor:" +
+      "upload Reel-Aurora-capa.jpg 6",
+      "upload Reel-Aurora.mp4 12",
+      "send aurora reel files=file-Reel-Aurora.mp4 cover=file-Reel-Aurora-capa.jpg caption=Casa Ipê vendida 🏡 key=editor:" +
         `${review.id}:v1`,
     ]);
     const view = await getVideoReview(d, f.owner.id, f.org.id, review.id);
@@ -282,7 +282,7 @@ describe("editor delivery", () => {
     const kept = await getVideoReview(d, f.owner.id, f.org.id, review.id);
     expect(kept.final).toMatchObject({ state: "backed_up", version: 1, artifactId: file.id });
     const [key] = [...backup.files.keys()];
-    expect(key).toMatch(/^Acme\/lexeer\/\d{4}-\d{2}-\d{2} - Reel Glenwood\.mp4$/);
+    expect(key).toMatch(/^Acme\/aurora\/\d{4}-\d{2}-\d{2} - Reel Aurora\.mp4$/);
     expect(backup.files.get(key as string)?.byteLength).toBe(MP4.byteLength);
     expect((await lastBody(view.channelId)).body).toContain("com cópia no Google Drive");
   });
@@ -291,9 +291,9 @@ describe("editor delivery", () => {
     f = await setup({ rightHand: true });
     const { portal, calls } = fakePortal({ id: "card-7", date: "2099-01-02T10:00" });
     const { d } = deps(portal);
-    await setAfterApprove(f.db, f.org.id, "lexeer", "direct", f.owner.id);
+    await setAfterApprove(f.db, f.org.id, "aurora", "direct", f.owner.id);
     const { editor, taskId } = await portalTask();
-    const file = await upload(editor.id, taskId, "glenwood.mp4");
+    const file = await upload(editor.id, taskId, "aurora.mp4");
     const { review } = await submitEditorVideo(d, editor.id, f.org.id, taskId, { artifactId: file.id });
     await decideVideoReview(d, f.owner.id, f.org.id, review.id, { decision: "approve" });
     await setReviewPost(d, f.owner.id, f.org.id, review.id, {
@@ -316,7 +316,7 @@ describe("editor delivery", () => {
     const { portal, calls } = fakePortal({ id: "card-7", date: null });
     const { d } = deps(portal);
     const { editor, taskId } = await portalTask();
-    const file = await upload(editor.id, taskId, "glenwood.mp4");
+    const file = await upload(editor.id, taskId, "aurora.mp4");
     const { review } = await submitEditorVideo(d, editor.id, f.org.id, taskId, { artifactId: file.id });
     await decideVideoReview(d, f.owner.id, f.org.id, review.id, { decision: "approve" });
     await setReviewPost(d, f.owner.id, f.org.id, review.id, {
@@ -330,7 +330,7 @@ describe("editor delivery", () => {
     await setStage(taskId, "approval");
 
     // With the client and nothing asked: a new version waits.
-    const early = await upload(editor.id, taskId, "glenwood-v2.mp4");
+    const early = await upload(editor.id, taskId, "aurora-v2.mp4");
     await expect(
       submitEditorVideo(d, editor.id, f.org.id, taskId, { artifactId: early.id, reviewId: review.id }),
     ).rejects.toThrow(/with the client/);
@@ -344,7 +344,7 @@ describe("editor delivery", () => {
     const jobs = await jobsOf(EDITOR_SEND_JOB);
     const version = jobs.find((j) => (j.payload as { kind?: string }).kind === "version");
     await runEditorSend(d, version?.payload as never);
-    expect(calls.at(-1)).toBe("version item-9 file-Reel-Glenwood.mp4");
+    expect(calls.at(-1)).toBe("version item-9 file-Reel-Aurora.mp4");
   });
 
   test("a task that asks for several videos: each is its own review and post, numbered in the task", async () => {
@@ -356,7 +356,7 @@ describe("editor delivery", () => {
       artifactId: (await upload(editor.id, taskId, "a.mp4")).id,
     });
     // One video: the task's own title.
-    expect(first.review).toMatchObject({ title: "Reel Glenwood", taskPart: 1, taskNumber: expect.any(Number) });
+    expect(first.review).toMatchObject({ title: "Reel Aurora", taskPart: 1, taskNumber: expect.any(Number) });
     const second = await submitEditorVideo(d, editor.id, f.org.id, taskId, {
       artifactId: (await upload(editor.id, taskId, "b.mp4")).id,
     });
@@ -365,11 +365,11 @@ describe("editor delivery", () => {
     });
     // Each file sent to the task is a video of its own, at V1, and the first is renamed as one of them.
     expect([second.review.version, third.review.version]).toEqual([1, 1]);
-    expect(third.review).toMatchObject({ title: "Reel Glenwood · Vídeo 3", taskPart: 3, taskTitle: "Reel Glenwood" });
+    expect(third.review).toMatchObject({ title: "Reel Aurora · Vídeo 3", taskPart: 3, taskTitle: "Reel Aurora" });
     const task = await taskDelivery(d, f.owner.id, f.org.id, taskId);
     expect(task.reviewIds).toEqual([first.review.id, second.review.id, third.review.id]);
     const list = await listVideoReviews(d, f.owner.id, f.org.id);
-    expect(list.find((r) => r.id === first.review.id)?.title).toBe("Reel Glenwood · Vídeo 1");
+    expect(list.find((r) => r.id === first.review.id)?.title).toBe("Reel Aurora · Vídeo 1");
 
     // A new version goes to the video it names, and only to a video of this task.
     const changes = await submitEditorVideo(d, editor.id, f.org.id, taskId, {
@@ -406,7 +406,7 @@ describe("editor delivery", () => {
     await ready(third.review.id);
     for (const job of await jobsOf(EDITOR_SEND_JOB)) await runEditorSend(d, job.payload as never);
     expect(made).toHaveLength(1);
-    expect(calls).toContain("card Reel Glenwood · Vídeo 3 reel date=2099-01-02T10:00 task=yes");
+    expect(calls).toContain("card Reel Aurora · Vídeo 3 reel date=2099-01-02T10:00 task=yes");
     const thirdView = await getVideoReview(d, f.owner.id, f.org.id, third.review.id);
     expect(thirdView.delivery).toMatchObject({ state: "sent", item: "item-9" });
     const [row] = await f.db.select().from(schema.videoReviews).where(eq(schema.videoReviews.id, third.review.id));
@@ -418,7 +418,7 @@ describe("editor delivery", () => {
       .set({ delivery: { state: "sent", item: "item-3", at: new Date().toISOString() } })
       .where(eq(schema.videoReviews.id, third.review.id));
     const item = (id: string, status: string) =>
-      ({ id, client: "lexeer", status }) as unknown as Parameters<typeof syncEditorStages>[2][number];
+      ({ id, client: "aurora", status }) as unknown as Parameters<typeof syncEditorStages>[2][number];
     await syncEditorStages(f.db, f.org.id, [item("item-9", "sent"), item("item-3", "approved")]);
     expect((await getVideoReview(d, f.owner.id, f.org.id, third.review.id)).task?.stage).toBe("approved");
     expect((await getVideoReview(d, f.owner.id, f.org.id, first.review.id)).task?.stage).toBe("approval");

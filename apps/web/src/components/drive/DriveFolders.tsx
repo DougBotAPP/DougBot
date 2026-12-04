@@ -16,7 +16,7 @@ import {
   Menu,
   OptionList,
 } from "@dougbot/ui";
-import { type DragEvent, useState } from "react";
+import { type DragEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { useOrg } from "@/components/org-context";
@@ -50,9 +50,16 @@ const carriesFiles = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_TYPE);
 /** A place files can be dropped on: highlighted while files hover it. */
 function useDropTarget(onDrop: (ids: string[]) => void) {
   const [over, setOver] = useState(false);
+  const depth = useRef(0);
   return {
     over,
     props: {
+      onDragEnter: (e: DragEvent) => {
+        if (!carriesFiles(e)) return;
+        e.preventDefault();
+        depth.current += 1;
+        setOver(true);
+      },
       onDragOver: (e: DragEvent) => {
         if (!carriesFiles(e)) return;
         e.preventDefault();
@@ -61,11 +68,16 @@ function useDropTarget(onDrop: (ids: string[]) => void) {
         e.dataTransfer.dropEffect = "move";
         setOver(true);
       },
-      onDragLeave: () => setOver(false),
+      onDragLeave: (e: DragEvent) => {
+        if (!carriesFiles(e)) return;
+        depth.current = Math.max(0, depth.current - 1);
+        if (depth.current === 0) setOver(false);
+      },
       onDrop: (e: DragEvent) => {
         if (!carriesFiles(e)) return;
         e.preventDefault();
         e.stopPropagation();
+        depth.current = 0;
         setOver(false);
         const ids = droppedIds(e);
         if (ids.length > 0) onDrop(ids);
@@ -76,7 +88,7 @@ function useDropTarget(onDrop: (ids: string[]) => void) {
 
 type FolderActions = ReturnType<typeof useFolderActions>;
 
-/** "Drive › Clientes › Alliance": every step opens, a file dropped on one goes there; the last has the folder's menu. */
+/** "Drive › Clientes › Aurora": every step opens, a file dropped on one goes there; the last has the folder's menu. */
 export function FolderPath({
   folders,
   folderId,
@@ -101,7 +113,7 @@ export function FolderPath({
           icon="drive"
           current={!current}
           onOpen={() => onOpen(null)}
-          onDrop={(ids) => actions.fileInto(ids, null)}
+          onDrop={(ids) => actions.fileInto(ids, null, folderId)}
         />
         {chain.map((f) => (
           <PathStep
@@ -109,7 +121,7 @@ export function FolderPath({
             label={f.name}
             current={f.id === current?.id}
             onOpen={() => onOpen(f.id)}
-            onDrop={(ids) => actions.fileInto(ids, f.id)}
+            onDrop={(ids) => actions.fileInto(ids, f.id, folderId)}
           />
         ))}
       </ol>
@@ -168,11 +180,13 @@ function PathStep({
 /** The folders in the one open, Google Drive's way: a tile each, its files' count, a drop target. */
 export function FolderTiles({
   folders,
+  folderId = null,
   onOpen,
   actions,
   canChange,
 }: {
   folders: DriveFolder[];
+  folderId?: string | null;
   onOpen: (id: string) => void;
   actions: FolderActions;
   canChange: boolean;
@@ -184,7 +198,14 @@ export function FolderTiles({
       <GroupHeading className="drive-group__head" title={t("drive.folders.title")} count={folders.length} />
       <ul className="drive-folders" aria-label={t("drive.folders.title")}>
         {folders.map((f) => (
-          <FolderTile key={f.id} folder={f} onOpen={() => onOpen(f.id)} actions={actions} canChange={canChange} />
+          <FolderTile
+            key={f.id}
+            folder={f}
+            from={folderId}
+            onOpen={() => onOpen(f.id)}
+            actions={actions}
+            canChange={canChange}
+          />
         ))}
       </ul>
     </section>
@@ -193,17 +214,19 @@ export function FolderTiles({
 
 function FolderTile({
   folder,
+  from,
   onOpen,
   actions,
   canChange,
 }: {
   folder: DriveFolder;
+  from: string | null;
   onOpen: () => void;
   actions: FolderActions;
   canChange: boolean;
 }) {
   const { t } = useTranslation();
-  const drop = useDropTarget((ids) => actions.fileInto(ids, folder.id));
+  const drop = useDropTarget((ids) => actions.fileInto(ids, folder.id, from));
   const menu = entityMenu(() => [{ kind: "header", label: folder.name }, ...actions.entries(folder)]);
   const label = t("drive.folders.menu", { name: folder.name });
   return (
@@ -410,7 +433,7 @@ export function useFolderActions(folders: DriveFolder[], onRemoved?: (folder: Dr
   return {
     entries,
     dialog,
-    fileInto: (ids: string[], folderId: string | null) => fileInto(ids, folderId),
+    fileInto: (ids: string[], folderId: string | null, undoTo?: string | null) => fileInto(ids, folderId, undoTo),
     newFolder: (parentId: string | null) => setAsking({ kind: "new", parentId }),
     moveFiles: (ids: string[], from: string | null) => setAsking({ kind: "move-files", ids, from }),
   };

@@ -1,5 +1,5 @@
 import { instanceQuery } from "@dougbot/client";
-import { LICENSE_URL, PUBLIC_SOURCE_URL } from "@dougbot/client/lib/about";
+import { FIRECRAWL_SOURCE_URL, LICENSE_URL, PUBLIC_SOURCE_URL } from "@dougbot/client/lib/about";
 import { shownAddress } from "@dougbot/client/lib/sites";
 import { DOCS_SITE } from "@dougbot/i18n/docs";
 import { useQuery } from "@tanstack/react-query";
@@ -25,19 +25,26 @@ function Out({ href, children }: { href: string; children?: ReactNode }) {
 export function AboutSection() {
   const { t } = useTranslation();
   const instance = useQuery(instanceQuery(useApi()));
-  const source = instance.data?.sourceUrl ?? PUBLIC_SOURCE_URL;
+  // Before the server answers there is no address to show: the public repository's is by invitation.
+  const source = instance.data ? (instance.data.sourceUrl ?? PUBLIC_SOURCE_URL) : null;
   return (
     <section className="about-foot" aria-label={t("settings.section.about")}>
       <p>
         <Trans i18nKey="settings.about.basedOn" components={{ site: <Out href={DOCS_SITE} /> }} /> ·{" "}
         {t("settings.about.version")}{" "}
         {instance.data ? <span className="ac-num">{instance.data.version}</span> : <LoadingLine width={48} />} ·{" "}
-        {t("settings.about.source")}: <Out href={source}>{shownAddress(source)}</Out>
+        {t("settings.about.source")}:{" "}
+        {source ? <Out href={source}>{shownAddress(source)}</Out> : <LoadingLine width={120} />}
       </p>
       <p>
         <Trans i18nKey="settings.about.license" components={{ license: <Out href={LICENSE_URL} /> }} />{" "}
         {t("settings.about.copyright")}
       </p>
+      {instance.data?.firecrawlLocal && (
+        <p>
+          <Trans i18nKey="settings.about.firecrawlLocal" components={{ repo: <Out href={FIRECRAWL_SOURCE_URL} /> }} />
+        </p>
+      )}
     </section>
   );
 }

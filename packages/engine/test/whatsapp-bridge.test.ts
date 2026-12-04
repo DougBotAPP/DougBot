@@ -304,14 +304,14 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
     let left = 1;
     const ctx = ctxFor({ runId: Bun.randomUUIDv7() });
     // Only from a number the server allows: another one starts nothing and spends nothing.
-    const notListed = { ...deps, mayStartChat: async () => left-- > 0, newChatsFrom: ["13212048550"] };
+    const notListed = { ...deps, mayStartChat: async () => left-- > 0, newChatsFrom: ["5511999990001"] };
     const refused = (await toolsFor(notListed, ctx)).find((t) => t.name === "whatsapp_send");
-    expect((await refused?.execute({ phone: "+34910775775", text: "Olá!" }, ctx))?.isError).toBe(true);
+    expect((await refused?.execute({ phone: "+34915550101", text: "Olá!" }, ctx))?.isError).toBe(true);
     expect(left).toBe(1);
     // A number kept to another agent starts nothing for this one either.
-    const elsewhere = { ...deps, mayStartChat: async () => left-- > 0, newChatsFrom: ["5511911112222=piseiro"] };
+    const elsewhere = { ...deps, mayStartChat: async () => left-- > 0, newChatsFrom: ["5511911112222=rosa"] };
     const kept = (await toolsFor(elsewhere, ctx)).find((t) => t.name === "whatsapp_send");
-    const keptOut = await kept?.execute({ phone: "+34910775775", text: "Olá!" }, ctx);
+    const keptOut = await kept?.execute({ phone: "+34915550101", text: "Olá!" }, ctx);
     expect(keptOut?.isError).toBe(true);
     expect(keptOut?.content).toContain("may not start conversations");
     expect(left).toBe(1);
@@ -319,32 +319,32 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
     const withCount = {
       ...deps,
       mayStartChat: async () => left-- > 0,
-      newChatsFrom: ["13212048550=doug", `5511911112222=@${f.agent.handle.toUpperCase()}`],
+      newChatsFrom: ["5511999990001=doug", `5511911112222=@${f.agent.handle.toUpperCase()}`],
     };
     const send = (await toolsFor(withCount, ctx)).find((t) => t.name === "whatsapp_send");
     // A number it already talks to goes into that conversation and spends nothing.
     const known = await send?.execute({ phone: "+55 11 99999-0000", text: "de novo" }, ctx);
     expect(known?.data?.whatsappChatId).toBe(chatId);
     expect(left).toBe(1);
-    const started = await send?.execute({ phone: "+34910775775", text: "Olá!" }, ctx);
+    const started = await send?.execute({ phone: "+34915550101", text: "Olá!" }, ctx);
     expect(started?.isError).toBeFalsy();
-    expect(gateway.calls.filter((c) => c.op === "send").map((c) => c.to)).toContain("34910775775@s.whatsapp.net");
+    expect(gateway.calls.filter((c) => c.op === "send").map((c) => c.to)).toContain("34915550101@s.whatsapp.net");
     const [chat] = await f.db
       .select()
       .from(schema.whatsappChats)
-      .where(eq(schema.whatsappChats.jid, "34910775775@s.whatsapp.net"));
+      .where(eq(schema.whatsappChats.jid, "34915550101@s.whatsapp.net"));
     const [msg] = await f.db
       .select()
       .from(schema.whatsappMessages)
       .where(eq(schema.whatsappMessages.chatId, chat?.id ?? ""));
     expect(msg?.sentByAgentId).toBe(f.agent.id);
-    const past = await send?.execute({ phone: "+34910775776", text: "Olá!" }, ctx);
+    const past = await send?.execute({ phone: "+34915550102", text: "Olá!" }, ctx);
     expect(past?.isError).toBe(true);
-    const noText = await send?.execute({ phone: "+34910775777", file: Bun.randomUUIDv7() }, ctx);
+    const noText = await send?.execute({ phone: "+34915550103", file: Bun.randomUUIDv7() }, ctx);
     expect(noText?.isError).toBe(true);
     // Without the count, an agent starts none.
     const bare = (await toolsFor(deps, ctx)).find((t) => t.name === "whatsapp_send");
-    expect((await bare?.execute({ phone: "+34910775778", text: "Olá!" }, ctx))?.isError).toBe(true);
+    expect((await bare?.execute({ phone: "+34915550104", text: "Olá!" }, ctx))?.isError).toBe(true);
   });
 });
 
@@ -449,17 +449,17 @@ describe("who the contact is", () => {
     f = await setup({ reply });
     const { deps, account, hears } = await number();
     const { chatId } = await hears("oi");
-    const leticia = await addMember(f.db, f.org.id, "member", "leticia");
-    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { people: [f.owner.id, leticia.id] });
+    const clara = await addMember(f.db, f.org.id, "member", "clara");
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { people: [f.owner.id, clara.id] });
     await expect(
-      setWhatsAppContact(deps, leticia.id, f.org.id, account.id, chatId, { member: f.owner.id }),
+      setWhatsAppContact(deps, clara.id, f.org.id, account.id, chatId, { member: f.owner.id }),
     ).rejects.toThrow("manages members");
-    expect(await setWhatsAppContact(deps, leticia.id, f.org.id, account.id, chatId, { member: leticia.id })).toEqual({
-      member: leticia.id,
+    expect(await setWhatsAppContact(deps, clara.id, f.org.id, account.id, chatId, { member: clara.id })).toEqual({
+      member: clara.id,
       client: null,
     });
     await expect(
-      setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, chatId, { client: "lexeer" }),
+      setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, chatId, { client: "aurora" }),
     ).rejects.toThrow("portal's clients");
   });
 
@@ -478,17 +478,17 @@ describe("who the contact is", () => {
     await f.db
       .insert(schema.issues)
       .values([
-        card(1, "lexeer", "Reel casa nova", "doing", "reel"),
-        card(2, "fontes", "Carrossel do parque", "approval", "carousel"),
+        card(1, "aurora", "Reel casa nova", "doing", "reel"),
+        card(2, "vento-sul", "Carrossel do parque", "approval", "carousel"),
       ]);
     const { chatId } = await hears("oi");
-    await setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, chatId, { client: "lexeer" });
-    expect(await clientWorkFor(deps, f.org.id, "lexeer")).toBe(
+    await setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, chatId, { client: "aurora" });
+    expect(await clientWorkFor(deps, f.org.id, "aurora")).toBe(
       "- Reel casa nova (reel): em produção, produção prevista para 2026-11-20",
     );
     await answerWhatsAppChat(deps, await hears("como está minha demanda? vai demorar?"));
     const prompt = String(lastRequest()?.messages[0]?.content);
-    expect(prompt).toContain('This contact is the client "lexeer"');
+    expect(prompt).toContain('This contact is the client "aurora"');
     expect(prompt).toContain("Reel casa nova");
     expect(prompt).not.toContain("Carrossel do parque");
   });

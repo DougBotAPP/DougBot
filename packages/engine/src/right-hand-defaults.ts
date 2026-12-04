@@ -1,5 +1,6 @@
 import { and, type Database, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
 import { dougSkills } from "./doug-team";
+import { dougSkillHere } from "./doug-team/texts";
 import { RIGHT_HAND } from "./right-hand";
 
 /**
@@ -34,6 +35,8 @@ const { agents, agentSkills, organizations, skills } = schema;
 export async function giveRightHandSkills(db: Executor, orgId: string, agentId: string): Promise<number> {
   let made = 0;
   for (const slug of RIGHT_HAND_HOUSE_SKILLS) {
+    // Without its text (a self-hosted server, doug-0063 §5) the skill would open empty: it is not given.
+    if (!dougSkillHere(slug)) continue;
     const house = dougSkills().get(slug);
     if (!house) continue;
     const [had] = await db

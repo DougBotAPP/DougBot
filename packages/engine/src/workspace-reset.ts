@@ -102,6 +102,8 @@ export const RESET_KEEPS = [
   "portal_client_links",
   "portal_client_settings",
   "portal_labels",
+  // Who blocked whom (docs/adr/doug-0120-report-and-block.md): about people, who stay.
+  "user_blocks",
 ] as const;
 
 /**
@@ -188,6 +190,8 @@ export const RESET_ERASES = [
   "context_items",
   "context_proposals",
   "context_usage",
+  // Reports of messages the reset erases (docs/adr/doug-0120-report-and-block.md).
+  "content_reports",
   "dashboard_widget_updates",
   "dashboard_widgets",
   "dashboards",
@@ -289,6 +293,7 @@ export const RESET_ERASES = [
   "video_reviews",
   "whatsapp_messages",
   "whatsapp_chats",
+  "whatsapp_quick_replies",
   // The workspace's boards, Quadros (docs/adr/doug-0050-boards.md) and internal CRM (docs/adr/doug-0088-flexible-crm-boards.md):
   // children first, then boards, then contacts and companies.
   "kanban_card_activity",
@@ -297,6 +302,9 @@ export const RESET_ERASES = [
   "kanban_boards",
   "crm_contacts",
   "crm_companies",
+  // Marketplace installs and published listings (docs/adr/doug-0114-marketplace-bots-skills.md): installs first.
+  "marketplace_installs",
+  "marketplace_listings",
 ] as const;
 
 /**
@@ -457,7 +465,7 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
       .where(eq(schema.organizationSettings.orgId, orgId));
     await tx
       .update(schema.whatsappAccounts)
-      .set({ agentId: null, agentOn: false })
+      .set({ agentId: null, agentOn: false, kanbanBoardId: null })
       .where(eq(schema.whatsappAccounts.orgId, orgId));
     await ensureRightHand(tx, orgId);
     // Its maker stays: the server's own computer finds the workspaces it serves by who made their #general.

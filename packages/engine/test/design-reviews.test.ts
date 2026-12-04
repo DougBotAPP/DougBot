@@ -103,7 +103,7 @@ describe("design review", () => {
     const sent = await sendDesignForReview(deps(), ctx(), {
       pages: [s1.id, s2.id],
       sourceArtifactId: html.id,
-      title: "Carrossel Glenwood",
+      title: "Carrossel Aurora",
       client: "Café Aurora",
     });
     expect(sent.review).toMatchObject({ medium: "design", version: 1, cover: s1.id, status: "in_review" });
