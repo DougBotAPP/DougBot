@@ -95,6 +95,7 @@ import { inPlaceClick } from "@/lib/navigate";
 import { proposedRoutineWhen } from "@/lib/recurrence";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
+import { MeetingLiveCard } from "@/meetings/MeetingLiveCard";
 import { expiryText } from "@/pages/ApprovalsPage";
 import { PhoneCallCardView } from "./PhoneCallCard";
 
@@ -156,6 +157,7 @@ export function ActionCard({ message }: { message: Message }) {
   if (card.kind === "team_week") return <TeamWeekCardView message={message} card={card} />;
   if (card.kind === "calendar_proposal") return <CalendarProposalCardView message={message} card={card} />;
   if (card.kind === "phone_call") return <PhoneCallCardView card={card} />;
+  if (card.kind === "meeting") return <MeetingLiveCard card={card} />;
   const done = connectAiDone(card, status.data, dir.agentById);
   const agents = joinNames(
     card.agentIds.map((id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent")),

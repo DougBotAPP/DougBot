@@ -16,13 +16,13 @@ import {
   type SpeechEngine,
   SpeechError,
 } from "@dougbot/adapters";
-import { and, desc, type Database, eq, gt, gte, isNull, lte, notInArray, or, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, eq, gt, gte, isNull, lte, notInArray, or, schema, sql } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { type ArtifactDeps, createArtifact } from "./artifacts";
 import { recordAudit } from "./audit";
 import { runPerson } from "./authority";
 import { channelHasAgent, requireChannelAccess } from "./channels";
-import { openSecret, sealSecret } from "./crypto";
+import { type openSecret, sealSecret } from "./crypto";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { openPersonAgentDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -394,8 +394,7 @@ async function readOrgMeetingSettings(deps: MeetingDeps, orgId: string) {
   const speechMode: MeetingSpeechMode =
     row?.meetingSpeech === "local_only" || row?.meetingSpeech === "chain" ? row.meetingSpeech : speechInfo.mode;
   const fixedIpReady = Boolean(deps.fixedIpAvailable && row?.fixedIp && row.fixedIpStatus === "on");
-  const egressMode: MeetingEgressMode =
-    row?.meetingEgressMode === "fixed_ip" && fixedIpReady ? "fixed_ip" : "direct";
+  const egressMode: MeetingEgressMode = row?.meetingEgressMode === "fixed_ip" && fixedIpReady ? "fixed_ip" : "direct";
   return {
     speechMode,
     defaultSpeechMode: speechInfo.mode,
@@ -516,10 +515,7 @@ async function assertMeetingQuotas(deps: MeetingDeps, orgId: string, urlHash: st
     .select({ id: schema.meetingSessions.id })
     .from(schema.meetingSessions)
     .where(
-      and(
-        eq(schema.meetingSessions.orgId, orgId),
-        notInArray(schema.meetingSessions.status, ACTIVE_EXCLUDED_STATES),
-      ),
+      and(eq(schema.meetingSessions.orgId, orgId), notInArray(schema.meetingSessions.status, ACTIVE_EXCLUDED_STATES)),
     );
   if (activeRows.length >= MEETING_MAX_ACTIVE_PER_ORG) {
     throw new ConflictError("This workspace already has an active meeting session.", "meeting.active_limit");
@@ -567,7 +563,7 @@ export async function startMeetingSession(
   if (!membership) throw new ForbiddenError();
 
   const standing = await orgStanding(deps.db, input.orgId);
-  if (standing.state === "suspended" || standing.deleting) {
+  if (standing.state === "suspended" || standing.deletionDueAt !== null) {
     throw new ForbiddenError("Workspace is suspended or being deleted.", "meeting.workspace_closed");
   }
 
@@ -622,7 +618,10 @@ export async function startMeetingSession(
   const proxyPass = randomBytes(24).toString("hex");
   const maxDurationSec = (deps.maxDurationMin ?? 240) * 60;
   const lobbyTimeoutSec = deps.lobbyTimeoutSec ?? 600;
-  const title = cleanOutside(input.title ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  const title = cleanOutside(input.title ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
   const sealedUrl = await sealSecret(deps.keyWrapper, parsed.canonicalUrl, MEETING_URL_AAD(input.orgId, sessionId));
 
   // Insert session & usage ledger first, then start worker; roll back to failed if worker rejects.
@@ -850,10 +849,7 @@ export async function stopOrgActiveMeetings(
     .select()
     .from(schema.meetingSessions)
     .where(
-      and(
-        eq(schema.meetingSessions.orgId, orgId),
-        notInArray(schema.meetingSessions.status, ACTIVE_EXCLUDED_STATES),
-      ),
+      and(eq(schema.meetingSessions.orgId, orgId), notInArray(schema.meetingSessions.status, ACTIVE_EXCLUDED_STATES)),
     );
   for (const row of active) {
     if (deps.bridge && row.workerUrl) {
@@ -1030,7 +1026,9 @@ export function buildMapReduceMinutesPrompt(
     "3. **Action items sugeridos** (o quê, dono sugerido como nome na reunião — nunca atribuir tarefa automaticamente — e prazo se citado, com `[#seq]`)",
     "4. **Perguntas em aberto e riscos** (com `[#seq]`)",
     "5. **Participantes observados** (indicando que são nomes exibidos na reunião)",
-    transcriptArtifactId ? `6. **Transcrição completa:** referencie o documento salvo no Drive (${transcriptArtifactId}).` : "",
+    transcriptArtifactId
+      ? `6. **Transcrição completa:** referencie o documento salvo no Drive (${transcriptArtifactId}).`
+      : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -1051,7 +1049,8 @@ async function finalizeMeetingSession(
     .orderBy(schema.meetingSegments.seq);
 
   const hasSpeech = segments.some((s) => s.kind === "speech");
-  const shouldWriteMinutes = (finalState === "ended" || finalState === "interrupted" || failureReason === "limit") && hasSpeech;
+  const shouldWriteMinutes =
+    (finalState === "ended" || finalState === "interrupted" || failureReason === "limit") && hasSpeech;
 
   let transcriptArtifactId: string | null = session.transcriptArtifactId;
   if (shouldWriteMinutes && deps.artifacts && !transcriptArtifactId) {
@@ -1177,7 +1176,7 @@ export async function pollOneMeetingSession(
 
   // Enforce workspace standing (suspension / deletion) on every pull tick.
   const standing = await orgStanding(deps.db, leased.orgId);
-  if (standing.state === "suspended" || standing.deleting) {
+  if (standing.state === "suspended" || standing.deletionDueAt !== null) {
     await deps.bridge.leave(leased.workerUrl, leased.id).catch(() => {});
     await finalizeMeetingSession(deps, leased, "interrupted", "limit", leased.durationSeconds);
     return true;
@@ -1502,11 +1501,7 @@ export async function pollDueMeetingSessions(
  * Single lightweight line added to the agent's context when a meeting is live in this conversation.
  * Keeps external transcript out of prompts unless the agent explicitly calls `meeting_read_live`.
  */
-export async function activeMeetingContextLine(
-  db: Database,
-  orgId: string,
-  channelId: string,
-): Promise<string | null> {
+export async function activeMeetingContextLine(db: Database, orgId: string, channelId: string): Promise<string | null> {
   const [active] = await db
     .select({
       id: schema.meetingSessions.id,
@@ -1615,7 +1610,10 @@ function meetingReadLiveTool(deps: MeetingDeps): ToolDefinition {
     inputSchema: {
       type: "object",
       properties: {
-        sessionId: { type: "string", description: "Optional meeting session ID. Defaults to this conversation's active session." },
+        sessionId: {
+          type: "string",
+          description: "Optional meeting session ID. Defaults to this conversation's active session.",
+        },
         afterSeq: { type: "number", description: "Optional sequence cursor to read only newer segments." },
         limit: { type: "number", description: "Max segments to return (default 30, max 100)." },
       },
@@ -1631,13 +1629,19 @@ function meetingReadLiveTool(deps: MeetingDeps): ToolDefinition {
         : await ctx.db
             .select()
             .from(schema.meetingSessions)
-            .where(and(eq(schema.meetingSessions.orgId, ctx.orgId), eq(schema.meetingSessions.channelId, ctx.channelId)))
+            .where(
+              and(eq(schema.meetingSessions.orgId, ctx.orgId), eq(schema.meetingSessions.channelId, ctx.channelId)),
+            )
             .orderBy(desc(schema.meetingSessions.createdAt))
             .limit(1);
       if (!session) return { content: "No meeting session found for this conversation.", isError: true };
 
-      const afterSeq = typeof input.afterSeq === "number" && Number.isFinite(input.afterSeq) ? Math.floor(input.afterSeq) : 0;
-      const limit = typeof input.limit === "number" && Number.isFinite(input.limit) ? Math.min(100, Math.max(1, Math.floor(input.limit))) : 30;
+      const afterSeq =
+        typeof input.afterSeq === "number" && Number.isFinite(input.afterSeq) ? Math.floor(input.afterSeq) : 0;
+      const limit =
+        typeof input.limit === "number" && Number.isFinite(input.limit)
+          ? Math.min(100, Math.max(1, Math.floor(input.limit)))
+          : 30;
       const segs = await ctx.db
         .select()
         .from(schema.meetingSegments)
@@ -1657,14 +1661,20 @@ function meetingReadLiveTool(deps: MeetingDeps): ToolDefinition {
           : ordered
               .map((s) => `[#${s.seq} · ${formatMsTimestamp(s.startMs)}] ${s.speakerName || "Sistema"}: ${s.text}`)
               .join("\n");
-      const participants = (Array.isArray(session.participants) ? session.participants : []).map((p) => p.name).join(", ");
+      const participants = (Array.isArray(session.participants) ? session.participants : [])
+        .map((p) => p.name)
+        .join(", ");
       return {
         content: [
           `Meeting ${session.id} (${session.urlLabel}) · status: ${session.status} · duration: ${session.durationSeconds}s`,
           `Observed meeting names (unverified): ${untrustedBlock("meeting participants", participants || "(none)", 1000)}`,
           untrustedBlock("meeting transcript", transcriptText, 12_000),
         ].join("\n"),
-        data: { meetingSessionId: session.id, status: session.status, lastSeq: ordered[ordered.length - 1]?.seq ?? afterSeq },
+        data: {
+          meetingSessionId: session.id,
+          status: session.status,
+          lastSeq: ordered[ordered.length - 1]?.seq ?? afterSeq,
+        },
       };
     },
   };
@@ -1673,13 +1683,17 @@ function meetingReadLiveTool(deps: MeetingDeps): ToolDefinition {
 function meetingLeaveTool(deps: MeetingDeps): ToolDefinition {
   return {
     name: MEETING_LEAVE_TOOL,
-    description: "Tell the meeting bot to leave the active call in this conversation (or a specific sessionId) right away.",
+    description:
+      "Tell the meeting bot to leave the active call in this conversation (or a specific sessionId) right away.",
     scope: "",
     sensitive: false,
     inputSchema: {
       type: "object",
       properties: {
-        sessionId: { type: "string", description: "Optional meeting session ID. Defaults to this conversation's active session." },
+        sessionId: {
+          type: "string",
+          description: "Optional meeting session ID. Defaults to this conversation's active session.",
+        },
       },
       additionalProperties: false,
     },

@@ -26,7 +26,10 @@ export const ALLOWED_PLATFORM_HOSTS: Record<"google_meet" | "microsoft_teams" | 
   fixture: [/^127\.0\.0\.1$/i, /^localhost$/i],
 };
 
-export function isAllowedNavigationUrl(platform: "google_meet" | "microsoft_teams" | "fixture", rawUrl: string): boolean {
+export function isAllowedNavigationUrl(
+  platform: "google_meet" | "microsoft_teams" | "fixture",
+  rawUrl: string,
+): boolean {
   if (rawUrl === "about:blank") return true;
   let u: URL;
   try {
@@ -135,10 +138,11 @@ export class CdpClient {
   }
 
   async eval<T = unknown>(expression: string): Promise<T> {
-    const res = await this.send<{ result?: { value?: T }; exceptionDetails?: { text?: string } }>(
-      "Runtime.evaluate",
-      { expression, returnByValue: true, awaitPromise: true },
-    );
+    const res = await this.send<{ result?: { value?: T }; exceptionDetails?: { text?: string } }>("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    });
     if (res.exceptionDetails) {
       throw new Error(`Page eval error: ${res.exceptionDetails.text ?? "exception"}`);
     }

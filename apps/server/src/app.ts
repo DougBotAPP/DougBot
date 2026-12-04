@@ -66,6 +66,7 @@ import { mailRoutes } from "./routes/app/mail";
 import { managementRoutes } from "./routes/app/management";
 import { marketplaceRoutes } from "./routes/app/marketplace";
 import { mediaRoutes } from "./routes/app/media";
+import { meetingRoutes } from "./routes/app/meetings";
 import { memoryRoutes } from "./routes/app/memory";
 import { memoryReviewRoutes } from "./routes/app/memory-review";
 import { missionRoutes } from "./routes/app/missions";
@@ -319,6 +320,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", voiceRoutes(deps));
     api.route("/app", whatsappRoutes(deps));
     api.route("/app", liveVoiceRoutes(deps));
+    api.route("/app", meetingRoutes(deps));
     api.route("/app", sessionsAndCallsRoutes(deps));
     api.route("/app", houseAiRoutes(deps));
     api.route("/app", fixedIpRoutes(deps));

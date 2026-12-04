@@ -520,6 +520,80 @@ export interface OpenedWorkspace {
   me?: Me;
 }
 
+export interface MeetingParticipantItem {
+  id: string | null;
+  name: string;
+}
+
+export interface MeetingSegmentItem {
+  id: string;
+  seq: number;
+  kind: "speech" | "gap" | "system";
+  speakerName: string;
+  speakerConfidence: "high" | "medium" | "low";
+  text: string;
+  startMs: number;
+  endMs: number;
+  sttProvider: string | null;
+  createdAt: string;
+}
+
+export interface MeetingSessionItem {
+  id: string;
+  orgId: string;
+  channelId: string;
+  threadId: string | null;
+  cardMessageId: string | null;
+  transcriptArtifactId: string | null;
+  platform: "google_meet" | "microsoft_teams";
+  urlLabel: string;
+  title: string;
+  displayName: string;
+  egressMode: "direct" | "fixed_ip";
+  speechMode: "local_only" | "chain";
+  status: string;
+  failureReason: string | null;
+  transparencyPostedAt: string | null;
+  lastTransparencyAt: string | null;
+  participants: MeetingParticipantItem[];
+  durationSeconds: number;
+  startedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+  recentSegments?: MeetingSegmentItem[];
+}
+
+export interface MeetingSettingsInfo {
+  available: boolean;
+  workersOnline: number;
+  workersBusy: number;
+  speechMode: "local_only" | "chain";
+  defaultSpeechMode: "local_only" | "chain";
+  speechAvailable: boolean;
+  localSpeechFirst: boolean;
+  egressMode: "direct" | "fixed_ip";
+  fixedIpAvailable: boolean;
+  platforms: { google_meet: boolean; microsoft_teams: boolean };
+  displayName: string;
+  useLogoCamera: boolean;
+  canConfigure: boolean;
+}
+
+export interface MeetingSettingsPatch {
+  speechMode?: "local_only" | "chain";
+  egressMode?: "direct" | "fixed_ip";
+  platforms?: { google_meet?: boolean; microsoft_teams?: boolean };
+  displayName?: string;
+  useLogoCamera?: boolean;
+}
+
+export interface MeetingJoinInput {
+  meetingUrl: string;
+  title?: string;
+  channelId?: string;
+  threadId?: string;
+}
+
 export interface ApiClient {
   system: {
     health(): Promise<Health>;
@@ -2813,6 +2887,15 @@ export interface ApiClient {
     get(orgId: string, callId: string): Promise<PhoneCall>;
     myNumber(): Promise<{ number: string | null }>;
     saveMyNumber(number: string | null): Promise<{ number: string | null }>;
+  };
+  /** External meeting bot controls (docs/adr/doug-0126-meeting-bot.md). Optional so older fakes type-check. */
+  meetings?: {
+    status(orgId: string): Promise<MeetingSettingsInfo>;
+    updateSettings(orgId: string, patch: MeetingSettingsPatch): Promise<MeetingSettingsInfo>;
+    list(orgId: string, options?: { channelId?: string; limit?: number }): Promise<{ sessions: MeetingSessionItem[] }>;
+    join(orgId: string, input: MeetingJoinInput): Promise<{ session: MeetingSessionItem; deduplicated: boolean }>;
+    get(orgId: string, sessionId: string, limit?: number): Promise<MeetingSessionItem>;
+    leave(orgId: string, sessionId: string): Promise<MeetingSessionItem>;
   };
   videoReviews?: {
     list(orgId: string): Promise<{ reviews: VideoReviewSummary[] }>;

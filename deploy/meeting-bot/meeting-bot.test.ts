@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { startMeetingEgress } from "../meeting-egress/proxy";
 import { ensureDougBotLogoY4m, renderDougBotCameraPpm } from "./avatar";
 import { SessionBuffer } from "./buffer";
-import { buildMeetingChromeFlags, FORBIDDEN_CHROME_FLAGS, isAllowedNavigationUrl, launchMeetingBrowser } from "./chrome";
+import {
+  buildMeetingChromeFlags,
+  FORBIDDEN_CHROME_FLAGS,
+  isAllowedNavigationUrl,
+  launchMeetingBrowser,
+} from "./chrome";
 import { isStopCommand, nextLateJoinRepostAt, ParticipantTracker } from "./gate";
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -58,7 +63,15 @@ describe("meeting-bot invariants (doug-0126)", () => {
     // Same single João -> not new
     expect(t.observe([{ id: null, name: "João" }], 1)).toBe(false);
     // Second João joins -> counts as new person!
-    expect(t.observe([{ id: null, name: "João" }, { id: null, name: "João" }], 2)).toBe(true);
+    expect(
+      t.observe(
+        [
+          { id: null, name: "João" },
+          { id: null, name: "João" },
+        ],
+        2,
+      ),
+    ).toBe(true);
     // Unreadable roster -> increase in totalCount counts as new
     expect(t.observe(null, 3)).toBe(true);
   });
@@ -88,7 +101,8 @@ describe("meeting-bot invariants (doug-0126)", () => {
 
   test("E2E CI fixture: Chrome + Xvfb + real RTCPeerConnection + DougBot logo camera + meeting-egress", async () => {
     // Runs automatically when google-chrome & Xvfb exist on the host (skips gracefully in minimal containers)
-    const hasChrome = (await Bun.spawn(["which", "google-chrome"], { stdout: "ignore", stderr: "ignore" }).exited) === 0;
+    const hasChrome =
+      (await Bun.spawn(["which", "google-chrome"], { stdout: "ignore", stderr: "ignore" }).exited) === 0;
     const hasXvfb = (await Bun.spawn(["which", "Xvfb"], { stdout: "ignore", stderr: "ignore" }).exited) === 0;
     if (!hasChrome || !hasXvfb) return;
 

@@ -950,7 +950,7 @@ export async function publishMeetingUpdated(
   input: { channelId: string; threadId: string | null; session: MeetingSessionView },
 ): Promise<void> {
   if (!pubsub) return;
-  await publishChannelEvent(pubsub, input.channelId, {
+  await publishChannelEvent(pubsub, {
     type: "meeting.updated",
     channelId: input.channelId,
     threadId: input.threadId,
@@ -963,7 +963,7 @@ export async function publishMeetingSegment(
   input: { channelId: string; threadId: string | null; sessionId: string; segment: MeetingSegmentView },
 ): Promise<void> {
   if (!pubsub) return;
-  await publishChannelEvent(pubsub, input.channelId, {
+  await publishChannelEvent(pubsub, {
     type: "meeting.segment",
     channelId: input.channelId,
     threadId: input.threadId,

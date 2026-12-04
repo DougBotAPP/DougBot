@@ -7,12 +7,7 @@ import { type BrowserHandle, launchMeetingBrowser } from "./chrome";
 import { googleMeetDriver } from "./drivers/google-meet";
 import { microsoftTeamsDriver } from "./drivers/microsoft-teams";
 import type { MeetingPlatformDriver } from "./drivers/types";
-import {
-  CHAT_LOST_TIMEOUT_MS,
-  nextLateJoinRepostAt,
-  ParticipantTracker,
-  UNREADABLE_LIST_REPOST_MS,
-} from "./gate";
+import { CHAT_LOST_TIMEOUT_MS, nextLateJoinRepostAt, ParticipantTracker, UNREADABLE_LIST_REPOST_MS } from "./gate";
 
 /**
  * Single-session meeting-bot worker (docs/adr/doug-0126-meeting-bot.md).
@@ -230,7 +225,11 @@ async function runSession(
       // Track participants + late-joiner single window (`max(arrival + 10 s, lastNotice + 60 s)`)
       if (snap.participants) {
         if (tracker.observe(snap.participants, snap.totalCount)) {
-          run.buffer.push({ kind: "participants_changed", participants: snap.participants, totalCount: snap.totalCount });
+          run.buffer.push({
+            kind: "participants_changed",
+            participants: snap.participants,
+            totalCount: snap.totalCount,
+          });
           if (pendingLateJoinAtMs === null) pendingLateJoinAtMs = now;
         }
       }
@@ -299,7 +298,12 @@ async function runSession(
           });
           return;
         }
-        run.buffer.push({ kind: "gap_marked", reason: "tab_reloaded", startMs: reloadStart, endMs: Date.now() - joinedAtMs });
+        run.buffer.push({
+          kind: "gap_marked",
+          reason: "tab_reloaded",
+          startMs: reloadStart,
+          endMs: Date.now() - joinedAtMs,
+        });
         run.capturer?.setPaused(false);
       }
 

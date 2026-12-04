@@ -25,7 +25,8 @@ export const googleMeetDriver: MeetingPlatformDriver = {
 
     if (!isAllowedNavigationUrl("google_meet", pre.href)) return { ok: false, reason: "platform_changed" };
     if (/accounts\.google\.com/i.test(pre.href)) return { ok: false, reason: "signin_required" };
-    if (/captcha|recaptcha|verify you are human|não sou um robô/i.test(pre.text)) return { ok: false, reason: "captcha" };
+    if (/captcha|recaptcha|verify you are human|não sou um robô/i.test(pre.text))
+      return { ok: false, reason: "captcha" };
 
     // Dismiss cookie / informational modals
     await browser.eval(`(() => {

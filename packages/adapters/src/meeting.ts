@@ -386,23 +386,24 @@ export function createHttpMeetingBridge(options: {
 }
 
 /** In-memory fake `MeetingBridge` for PGlite unit and integration tests (no Docker, no network). */
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+export type FakeMeetingEventInput = DistributiveOmit<MeetingFeedEvent, "seq" | "at"> & { audio?: Uint8Array };
+
 export interface FakeMeetingBridge extends MeetingBridge {
   readonly tunnels: Map<string, MeetingTunnelRequest>;
   readonly started: Map<string, MeetingStartRequest>;
   readonly ackedSeq: Map<string, number>;
   readonly leaveCalls: string[];
   readonly cleanupCalls: string[];
-  pushEvent(sessionId: string, event: Omit<MeetingFeedEvent, "seq" | "at"> & { audio?: Uint8Array }): number;
+  pushEvent(sessionId: string, event: FakeMeetingEventInput): number;
   setBootId(bootId: string): void;
   setBusy(busy: boolean): void;
 }
 
-export function createFakeMeetingBridge(options: {
-  workerId?: string;
-  workerUrl?: string;
-  bootId?: string;
-  platforms?: MeetingPlatform[];
-} = {}): FakeMeetingBridge {
+export function createFakeMeetingBridge(
+  options: { workerId?: string; workerUrl?: string; bootId?: string; platforms?: MeetingPlatform[] } = {},
+): FakeMeetingBridge {
   const workerId = options.workerId ?? "fake-worker-1";
   const workerUrl = options.workerUrl ?? "http://fake-meeting-egress:8090";
   const platforms = options.platforms ?? ["google_meet", "microsoft_teams"];

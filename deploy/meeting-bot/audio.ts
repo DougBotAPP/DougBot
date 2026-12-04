@@ -278,7 +278,8 @@ export async function ensurePulseNullSink(sinkName = "dougbot_meeting"): Promise
     );
     await Bun.sleep(600);
     // Explicitly unload module-suspend-on-idle so the sample clock never stalls in silence
-    await Bun.spawn(["pactl", "unload-module", "module-suspend-on-idle"], { stdout: "ignore", stderr: "ignore" }).exited;
+    await Bun.spawn(["pactl", "unload-module", "module-suspend-on-idle"], { stdout: "ignore", stderr: "ignore" })
+      .exited;
     await Bun.spawn(["pactl", "set-default-sink", sinkName], { stdout: "ignore", stderr: "ignore" }).exited;
     return `${sinkName}.monitor`;
   } catch {

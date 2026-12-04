@@ -45,7 +45,8 @@ export const microsoftTeamsDriver: MeetingPlatformDriver = {
         };
       })()`);
       if (!isAllowedNavigationUrl("microsoft_teams", st.href)) return { ok: false, reason: "platform_changed" };
-      if (/login\.microsoftonline\.com|login\.live\.com/i.test(st.href)) return { ok: false, reason: "signin_required" };
+      if (/login\.microsoftonline\.com|login\.live\.com/i.test(st.href))
+        return { ok: false, reason: "signin_required" };
       if (/captcha|verify you are human|não sou um robô/i.test(st.text)) return { ok: false, reason: "captcha" };
       if (st.hasInput) {
         ready = true;
@@ -92,7 +93,13 @@ export const microsoftTeamsDriver: MeetingPlatformDriver = {
     const deadline = Date.now() + input.lobbyTimeoutSec * 1000;
     while (Date.now() < deadline) {
       if (isCancelled()) return { ok: false, reason: "denied" };
-      const st = await browser.eval<{ href: string; inCall: boolean; blocked: boolean; denied: boolean; captcha: boolean }>(`(() => {
+      const st = await browser.eval<{
+        href: string;
+        inCall: boolean;
+        blocked: boolean;
+        denied: boolean;
+        captcha: boolean;
+      }>(`(() => {
         const text = (document.body?.innerText || "").replace(/\\s+/g, " ").trim();
         const inCall = Boolean(document.querySelector(
           "button[data-tid='call-hangup'], button[id='hangup-button'], button[aria-label*='Sair' i], button[aria-label*='Leave' i], button[aria-label*='Hang up' i], button[aria-label*='Desligar' i]"
@@ -103,7 +110,8 @@ export const microsoftTeamsDriver: MeetingPlatformDriver = {
         return { href: location.href, inCall, blocked, denied, captcha };
       })()`);
       if (!isAllowedNavigationUrl("microsoft_teams", st.href)) return { ok: false, reason: "platform_changed" };
-      if (/login\.microsoftonline\.com|login\.live\.com/i.test(st.href)) return { ok: false, reason: "signin_required" };
+      if (/login\.microsoftonline\.com|login\.live\.com/i.test(st.href))
+        return { ok: false, reason: "signin_required" };
       if (st.captcha) return { ok: false, reason: "captcha" };
       if (st.blocked) return { ok: false, reason: "bot_blocked" };
       if (st.denied) return { ok: false, reason: "denied" };

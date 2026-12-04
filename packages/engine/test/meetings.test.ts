@@ -16,9 +16,9 @@ import {
   meetingSettingsView,
   parseMeetingUrl,
   pollDueMeetingSessions,
+  type SpeechSettings,
   sanitizeMeetingDisplayName,
   sanitizeMeetingParticipantName,
-  type SpeechSettings,
   startMeetingSession,
   stopOrgActiveMeetings,
   unaskedAtNever,
@@ -38,7 +38,12 @@ function fakeSpeechSettings(engines: SpeechEngine[]): SpeechSettings {
     ready: async () => {},
     chain: () => engines,
     available: () => engines.length > 0,
-    view: async () => ({ provider: engines[0]?.id ?? null, hint: null, state: "ok", envProviders: engines.map((e) => e.id) }),
+    view: async () => ({
+      provider: engines[0]?.id ?? null,
+      hint: null,
+      state: "ok",
+      envProviders: engines.map((e) => e.id),
+    }),
     save: async () => ({ provider: null, hint: null, state: "off", envProviders: [] }),
     remove: async () => ({ provider: null, hint: null, state: "off", envProviders: [] }),
     openaiKey: async () => null,
@@ -91,7 +96,7 @@ describe("Meeting Bot pure helpers (doug-0126)", () => {
       execute: async () => ({ content: "" }),
     };
     expect(asksByChoice(tool)).toBe(true);
-    expect(unaskedAtNever("never", tool, { kind: "person", userId: "u1" })).toBe(false);
+    expect(unaskedAtNever("never", tool, { kind: "person", personId: "u1" })).toBe(false);
   });
 });
 
@@ -171,7 +176,10 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
     bridge.pushEvent(session.id, { kind: "transparency_posted", code: dbSession!.sessionCode });
     bridge.pushEvent(session.id, {
       kind: "participants_changed",
-      participants: [{ id: "p1", name: "Ana Silva" }, { id: "p2", name: "Carlos Lima" }],
+      participants: [
+        { id: "p1", name: "Ana Silva" },
+        { id: "p2", name: "Carlos Lima" },
+      ],
       totalCount: 2,
     });
     bridge.pushEvent(session.id, {
@@ -215,7 +223,11 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
     expect(doneView.transcriptArtifactId).toBeTruthy();
 
     // Verify Drive document created and minutes notice does NOT contain "do what you promised"
-    const prompt = buildMapReduceMinutesPrompt(dbSession!, (await db.select().from(schema.meetingSegments)), doneView.transcriptArtifactId);
+    const prompt = buildMapReduceMinutesPrompt(
+      dbSession!,
+      await db.select().from(schema.meetingSegments),
+      doneView.transcriptArtifactId,
+    );
     expect(prompt).toContain("<external_data");
     expect(prompt).not.toMatch(/do what you promised/i);
     expect(bridge.cleanupCalls).toContain(session.id);

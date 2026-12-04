@@ -693,6 +693,21 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       saveMyNumber: (number) =>
         request<{ number: string | null }>("/api/app/account/phone", { method: "PUT", json: { number } }),
     },
+    meetings: {
+      status: (orgId) => request(`${org(orgId)}/meetings/status`),
+      updateSettings: (orgId, patch) => request(`${org(orgId)}/meetings/settings`, { method: "PUT", json: patch }),
+      list: (orgId, options) => {
+        const qs = new URLSearchParams();
+        if (options?.channelId) qs.set("channelId", options.channelId);
+        if (options?.limit) qs.set("limit", String(options.limit));
+        const suffix = qs.toString() ? `?${qs}` : "";
+        return request(`${org(orgId)}/meetings${suffix}`);
+      },
+      join: (orgId, input) => request(`${org(orgId)}/meetings/join`, { json: input }),
+      get: (orgId, sessionId, limit) =>
+        request(`${org(orgId)}/meetings/${enc(sessionId)}${limit ? `?limit=${limit}` : ""}`),
+      leave: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/leave`, { json: {} }),
+    },
     videoReviews: {
       list: (orgId) => request<{ reviews: VideoReviewSummary[] }>(`${org(orgId)}/video-reviews`),
       get: (orgId, reviewId) => request<VideoReview>(`${org(orgId)}/video-reviews/${enc(reviewId)}`),
