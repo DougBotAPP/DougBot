@@ -5292,7 +5292,8 @@
       "vidro.home.w.whatsapp",
       "vidro.home.widget",
       "vidro.phone.minutes",
-      "vidro.phone.agent"
+      "vidro.phone.agent",
+      "chats.ok"
     ],
     "es": [
       "ai.rowPlans",
@@ -5349,7 +5350,8 @@
       "vidro.phone.minutes",
       "vidro.place.chats",
       "vidro.place.portal",
-      "vidro.sheet.general"
+      "vidro.sheet.general",
+      "chats.ok"
     ],
     "fr": [
       "activityNow.kind.question",
@@ -5470,7 +5472,8 @@
       "vidro.phone.agent",
       "vidro.phone.minutes",
       "vidro.place.chats",
-      "shortcuts.agent"
+      "shortcuts.agent",
+      "chats.ok"
     ],
     "de": [
       "activityNow.kind.browser",
@@ -5582,7 +5585,8 @@
       "vidro.place.portal",
       "vidro.place.tools",
       "vidro.toolName.team",
-      "shortcuts.agent"
+      "shortcuts.agent",
+      "chats.ok"
     ],
     "it": [
       "activityNow.kind.browser",
@@ -5659,7 +5663,8 @@
       "vidro.home.widget",
       "vidro.phone.agent",
       "vidro.phone.minutes",
-      "vidro.toolName.team"
+      "vidro.toolName.team",
+      "chats.ok"
     ],
     "nl": [
       "activityNow.kind.browser",
@@ -5795,7 +5800,8 @@
       "vidro.sheet.devMode",
       "vidro.toolName.team",
       "wiki.links",
-      "shortcuts.agent"
+      "shortcuts.agent",
+      "chats.ok"
     ],
     "ja": [
       "agentLite.ai",
@@ -5919,7 +5925,8 @@
       "vidro.home.w.whatsapp",
       "vidro.home.widget",
       "vidro.phone.agent",
-      "vidro.place.portal"
+      "vidro.place.portal",
+      "chats.ok"
     ],
     "tr": [
       "activityNow.kind.limit",
@@ -6003,7 +6010,8 @@
       "vidro.phone.agent",
       "vidro.phone.minutes",
       "vidro.place.portal",
-      "shortcuts.agent"
+      "shortcuts.agent",
+      "chats.ok"
     ],
     "ru": [
       "browser.live.key.Enter",

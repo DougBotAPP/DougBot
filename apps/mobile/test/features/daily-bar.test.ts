@@ -140,21 +140,20 @@ describe("Option 3A daily bar on Conversas", () => {
     expect(src("features/shell/TabScreen.tsx")).toContain("{above}");
   });
 
-  test("the list starts Conversas: Hoje is a count beside the workspace's name, its notices and day in its sheet", () => {
+  test("Conversas: the person's own widgets over the title, what stopped work one line with its notices in a sheet", () => {
     const chats = src("features/chats/ChatsScreen.tsx");
-    // No bar over the list and no title in sight; the badge in the top bar instead.
+    // No bar of the day over the list: the home's widgets (Decisões, Time agora, Agenda; held to edit) instead.
     expect(chats).not.toContain("<HomeDailyBar");
-    expect(chats).toContain("titleless={lab}");
-    expect(chats).toContain("topBadge: <HojeBadge />");
-    // The notices that stopped work wait in the sheet in the lab's list, not on top of it.
+    expect(chats).toMatch(/above: \(\s*<SectionErrorBoundary component="HomeWidgets" screen="\/">/);
+    // The notices that stopped work are one line in the lab's list, not cards on top of it.
+    expect(chats).toContain("{lab ? <StoppedLine /> : null}");
     expect(chats).toContain("{lab ? null : <AiLimitNotices />}");
     expect(chats).toContain("{lab ? null : <OutageNotices />}");
-    const badge = src("features/chats/HojeBadge.tsx");
-    expect(badge).toContain("<AiLimitNotices flush />");
-    expect(badge).toContain("<OutageNotices flush />");
-    expect(badge).toContain("panel");
-    // The badge and the sheet's title count the same: the day's alerts and the notices still open.
-    expect(badge).toContain("const count = summary.alertCount + stopped;");
-    expect(badge).toContain("extraAlerts={stopped}");
+    const line = src("features/chats/StoppedLine.tsx");
+    expect(line).toContain("<AiLimitNotices flush />");
+    expect(line).toContain("<OutageNotices flush />");
+    // Closed ones stay closed, as in the notices themselves.
+    expect(line).toContain("shownAiLimits(ai, closedAi)");
+    expect(line).toContain("!closedOutages.includes(outageKey(o))");
   });
 });

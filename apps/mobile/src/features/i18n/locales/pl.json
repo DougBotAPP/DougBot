@@ -295,6 +295,13 @@
       "service": "Usługa",
       "nextTime": "Następnym razem"
     },
+    "fromMailbox": "z {{from}}",
+    "details": {
+      "does": "Co zrobi {{name}}",
+      "exact": "Tylko ten raz i z tymi wartościami. Dokładne wywołanie: `{{call}}`",
+      "from": "Skąd pochodzi",
+      "asked": "Zgłoszono"
+    },
     "whyPlaceholderF": "Dlaczego? Opcjonalnie, ale {{name}} się z tego uczy",
     "whyPlaceholderM": "Dlaczego? Opcjonalnie, ale {{name}} się z tego uczy",
     "approved": "Zatwierdzono",
@@ -331,13 +338,6 @@
       "expired": "Wygasło bez odpowiedzi.",
       "canceled": "Agent anulował prośbę.",
       "scheduled": "Zatwierdzono. Akcja wykona się sama {{when}}."
-    },
-    "fromMailbox": "z {{from}}",
-    "details": {
-      "does": "Co zrobi {{name}}",
-      "exact": "Tylko ten raz i z tymi wartościami. Dokładne wywołanie: `{{call}}`",
-      "from": "Skąd pochodzi",
-      "asked": "Zgłoszono"
     }
   },
   "chats": {
@@ -352,6 +352,13 @@
       "agents": "Agenci",
       "channels": "Grupy",
       "people": "Osoby"
+    },
+    "ok": "OK",
+    "paused": {
+      "limit": "Wstrzymano · limit AI",
+      "provider": "Wstrzymano · AI niedostępna",
+      "budget": "Wstrzymano · budżet miesiąca",
+      "computer": "Wstrzymano · {{computer}} wyłączony"
     },
     "seeAll": {
       "agents": "Zobacz wszystkich agentów",

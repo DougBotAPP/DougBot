@@ -274,6 +274,13 @@
       "service": "サービス",
       "nextTime": "次回以降"
     },
+    "fromMailbox": "{{from}}から",
+    "details": {
+      "does": "{{name}}が行うこと",
+      "exact": "今回だけ、この値で実行します。実際の呼び出し: `{{call}}`",
+      "from": "依頼元",
+      "asked": "依頼日時"
+    },
     "whyPlaceholderF": "理由は？ 任意ですが、{{name}}が学びます",
     "whyPlaceholderM": "理由は？ 任意ですが、{{name}}が学びます",
     "approved": "承認しました",
@@ -310,13 +317,6 @@
       "expired": "回答がないまま期限切れになりました。",
       "canceled": "エージェントがリクエストを取り消しました。",
       "scheduled": "承認済み。{{when}}に自動で実行されます。"
-    },
-    "fromMailbox": "{{from}}から",
-    "details": {
-      "does": "{{name}}が行うこと",
-      "exact": "今回だけ、この値で実行します。実際の呼び出し: `{{call}}`",
-      "from": "依頼元",
-      "asked": "依頼日時"
     }
   },
   "chats": {
@@ -331,6 +331,13 @@
       "agents": "エージェント",
       "channels": "グループ",
       "people": "人"
+    },
+    "ok": "正常",
+    "paused": {
+      "limit": "一時停止 · AIの上限",
+      "provider": "一時停止 · AIが停止中",
+      "budget": "一時停止 · 今月の予算",
+      "computer": "一時停止 · {{computer}}がオフ"
     },
     "seeAll": {
       "agents": "すべてのエージェントを表示",

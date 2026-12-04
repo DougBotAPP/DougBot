@@ -281,6 +281,13 @@
       "service": "Dienst",
       "nextTime": "Volgende keer"
     },
+    "fromMailbox": "vanaf {{from}}",
+    "details": {
+      "does": "Wat {{name}} gaat doen",
+      "exact": "Alleen deze keer en met deze waarden. De exacte aanroep: `{{call}}`",
+      "from": "Waar het vandaan komt",
+      "asked": "Gevraagd"
+    },
     "whyPlaceholderF": "Waarom? Optioneel, maar {{name}} leert ervan",
     "whyPlaceholderM": "Waarom? Optioneel, maar {{name}} leert ervan",
     "approved": "Goedgekeurd",
@@ -317,13 +324,6 @@
       "expired": "Verlopen zonder antwoord.",
       "canceled": "De agent heeft het verzoek ingetrokken.",
       "scheduled": "Goedgekeurd. De actie draait vanzelf {{when}}."
-    },
-    "fromMailbox": "vanaf {{from}}",
-    "details": {
-      "does": "Wat {{name}} gaat doen",
-      "exact": "Alleen deze keer en met deze waarden. De exacte aanroep: `{{call}}`",
-      "from": "Waar het vandaan komt",
-      "asked": "Gevraagd"
     }
   },
   "chats": {
@@ -338,6 +338,13 @@
       "agents": "Agents",
       "channels": "Groepen",
       "people": "Mensen"
+    },
+    "ok": "OK",
+    "paused": {
+      "limit": "Gepauzeerd · AI-limiet",
+      "provider": "Gepauzeerd · AI onbereikbaar",
+      "budget": "Gepauzeerd · maandbudget",
+      "computer": "Gepauzeerd · {{computer}} uit"
     },
     "seeAll": {
       "agents": "Alle agents bekijken",

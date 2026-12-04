@@ -281,6 +281,13 @@
       "service": "Dienst",
       "nextTime": "Nächstes Mal"
     },
+    "fromMailbox": "von {{from}}",
+    "details": {
+      "does": "Was {{name}} tun wird",
+      "exact": "Nur dieses Mal und mit diesen Werten. Der genaue Aufruf: `{{call}}`",
+      "from": "Woher es kommt",
+      "asked": "Angefragt"
+    },
     "whyPlaceholderF": "Warum? Optional, aber {{name}} lernt daraus",
     "whyPlaceholderM": "Warum? Optional, aber {{name}} lernt daraus",
     "approved": "Freigegeben",
@@ -317,13 +324,6 @@
       "expired": "Ohne Antwort abgelaufen.",
       "canceled": "Der Agent hat die Anfrage zurückgezogen.",
       "scheduled": "Freigegeben. Die Aktion läuft {{when}} von selbst."
-    },
-    "fromMailbox": "von {{from}}",
-    "details": {
-      "does": "Was {{name}} tun wird",
-      "exact": "Nur dieses Mal und mit diesen Werten. Der genaue Aufruf: `{{call}}`",
-      "from": "Woher es kommt",
-      "asked": "Angefragt"
     }
   },
   "chats": {
@@ -338,6 +338,13 @@
       "agents": "Agenten",
       "channels": "Gruppen",
       "people": "Personen"
+    },
+    "ok": "OK",
+    "paused": {
+      "limit": "Pausiert · KI-Limit",
+      "provider": "Pausiert · KI nicht erreichbar",
+      "budget": "Pausiert · Monatsbudget",
+      "computer": "Pausiert · {{computer}} aus"
     },
     "seeAll": {
       "agents": "Alle Agenten ansehen",

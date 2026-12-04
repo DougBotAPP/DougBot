@@ -352,6 +352,16 @@ export const featureKeysEn = {
       channels: "Groups",
       people: "People",
     },
+    /** At an agent's row's right on Chats when all is well: it watches over something of its own. */
+    ok: "OK",
+    /** Why an agent stopped: its tag on Chats, in place of its last line. */
+    paused: {
+      limit: "Paused · AI limit",
+      provider: "Paused · AI down",
+      budget: "Paused · monthly budget",
+      /** {{computer}}: the computer's name ("MacBook Air"). */
+      computer: "Paused · {{computer}} off",
+    },
     seeAll: {
       agents: "See all agents",
       channels: "See all groups",

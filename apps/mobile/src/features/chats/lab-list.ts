@@ -67,3 +67,39 @@ export function labHome(
   const top = list.filter((r) => pinned.has(r.key));
   return { pinned: doug ? [doug, ...top] : top, rest: list.filter((r) => !pinned.has(r.key)) };
 }
+
+/**
+ * Separates unread conversations into a dedicated top group while preserving order and preventing duplicates
+ * between `unread`, `pinned`, and `rest`.
+ */
+export function splitUnreadLab(
+  pinned: readonly LabRow[],
+  rest: readonly LabRow[],
+): { unread: LabRow[]; pinned: LabRow[]; rest: LabRow[] } {
+  const unreadKeys = new Set<string>();
+  const unread: LabRow[] = [];
+  for (const item of [...pinned, ...rest]) {
+    if (item.row.unread <= 0 || unreadKeys.has(item.key)) continue;
+    unreadKeys.add(item.key);
+    unread.push(item);
+  }
+  return {
+    unread,
+    pinned: pinned.filter((item) => !unreadKeys.has(item.key)),
+    rest: rest.filter((item) => !unreadKeys.has(item.key)),
+  };
+}
+
+export interface UnreadSectionWords {
+  unread: string;
+  all: string;
+}
+
+const UNREAD_WORDS: Record<"pt" | "en", UnreadSectionWords> = {
+  pt: { unread: "Não lidas", all: "Todas" },
+  en: { unread: "Unread", all: "All" },
+};
+
+export function unreadSectionWords(lang: string | undefined): UnreadSectionWords {
+  return lang?.toLowerCase().startsWith("pt") ? UNREAD_WORDS.pt : UNREAD_WORDS.en;
+}

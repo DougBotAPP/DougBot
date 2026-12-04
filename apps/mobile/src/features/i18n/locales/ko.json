@@ -274,6 +274,13 @@
       "service": "서비스",
       "nextTime": "다음부터"
     },
+    "fromMailbox": "{{from}}에서 보냄",
+    "details": {
+      "does": "{{name}}이(가) 할 일",
+      "exact": "이번 한 번만, 이 값으로 실행해요. 정확한 호출: `{{call}}`",
+      "from": "요청 출처",
+      "asked": "요청 시각"
+    },
     "whyPlaceholderF": "이유가 뭔가요? 선택 사항이지만 {{name}}이(가) 배워요",
     "whyPlaceholderM": "이유가 뭔가요? 선택 사항이지만 {{name}}이(가) 배워요",
     "approved": "승인됨",
@@ -310,13 +317,6 @@
       "expired": "응답 없이 만료됐어요.",
       "canceled": "에이전트가 요청을 취소했어요.",
       "scheduled": "승인됐어요. {{when}}에 알아서 실행돼요."
-    },
-    "fromMailbox": "{{from}}에서 보냄",
-    "details": {
-      "does": "{{name}}이(가) 할 일",
-      "exact": "이번 한 번만, 이 값으로 실행해요. 정확한 호출: `{{call}}`",
-      "from": "요청 출처",
-      "asked": "요청 시각"
     }
   },
   "chats": {
@@ -331,6 +331,13 @@
       "agents": "에이전트",
       "channels": "그룹",
       "people": "사람"
+    },
+    "ok": "정상",
+    "paused": {
+      "limit": "일시 중지 · AI 한도",
+      "provider": "일시 중지 · AI 중단",
+      "budget": "일시 중지 · 이번 달 예산",
+      "computer": "일시 중지 · {{computer}} 꺼짐"
     },
     "seeAll": {
       "agents": "모든 에이전트 보기",

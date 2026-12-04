@@ -175,7 +175,6 @@ import {
 import { ComposerFloat, createComposerFloat, PILLS_ROOM } from "@/ui/Composer";
 import { router } from "@/ui/navigation";
 import { openAgentInfo } from "../agents/AgentInfoSheet";
-import { botColor } from "../agents/ProfileView";
 import { AgentSetupIntro, useSetupSteps } from "../agents/setup/SetupCard";
 import { usePlanHold } from "../ai/parts";
 import { BrowserCard, BrowserRunCard } from "../browser/BrowserCard";
@@ -197,6 +196,7 @@ import { ConversationSearch } from "../search/ConversationSearch";
 import { hitTarget } from "../search/logic";
 import { startedByOf } from "../sessions/session-summary";
 import { takeShareHandoff, useShareHandoff } from "../share/handoff";
+import { botColor } from "../shared/bot-color";
 import { AgentFace, Face, OpensAgent } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useMyHandle, useOrgId, useWhen } from "../shared/hooks";
@@ -297,6 +297,7 @@ import {
   ThreadOptions,
 } from "./sheets";
 import { movedOnKey, StoppedRunsContext, StopsMovedOnContext, stoppedRunsKey, stoppedRunsOf } from "./stopped-runs";
+import { unreadTopicsLine } from "./title-room";
 import { rememberTurn, turnItems, turnRuns, turnSignature, withOpacity } from "./turn";
 import { uploadFailureDetail } from "./upload-failure";
 import { useLiveVoiceButton, useVoiceMessagesOffHint } from "./useLiveVoiceButton";
@@ -1904,7 +1905,15 @@ function Chat({
         .sort((a, b) => (a.type === b.type ? 0 : a.type === "agent" ? -1 : 1)),
     [roster.data, meId],
   );
-  const groupLine = useMemo(() => {
+  const unreadTopicsCount = useMemo(
+    () =>
+      (channelThreads.data?.threads ?? []).filter(
+        (th) => !th.context && th.state !== "archived" && (th.unread ?? 0) > 0,
+      ).length,
+    [channelThreads.data],
+  );
+  const unreadTopics = !isThread ? unreadTopicsLine(i18n.language, unreadTopicsCount) : null;
+  const rosterGroupLine = useMemo(() => {
     if (!roster.data) return undefined;
     if (roster.data.length > 4) return t("mobile.chat.here", { count: roster.data.length });
     const names = groupFaces.map((r) => dir.nameOf(r)).filter(Boolean);
@@ -1916,6 +1925,7 @@ function Chat({
       return all.join(", ");
     }
   }, [roster.data, groupFaces, dir, meId, t, i18n.language]);
+  const groupLine = unreadTopics ?? rosterGroupLine;
   const subtitle = isThread
     ? rootTask
       ? `#${rootTask.number} · ${rootTask.title}`
@@ -1964,16 +1974,18 @@ function Chat({
     return said || capitalize(activityVerb(t, entry.activity), i18n.language);
   }, [dmAgentId, isThread, runsHere, lineConsults, dir.agentById, t, i18n.language, plans]);
   // A DM's pill says how the other side is (ADR 0084): an agent's presence and what it does, a person's line.
-  const dmLine = useDmStatusLine(
+  const rawDmLine = useDmStatusLine(
     dm && !isThread ? { type: dm.with.type, id: dm.with.id } : null,
     dmDoing,
     dmAgentId ? subtitle : undefined,
   );
+  const dmLine = dmDoing ? rawDmLine : (unreadTopics ?? rawDmLine);
   // An agent's header line: what it does while it works, else its role, short (no presence word). At work, its own line
   // names the work ("Montando o relatório", its status, ADR 0084) when it has one: the row under its reply says the
   // step it is on, so the two never repeat each other.
   const ownLine = dmAgentId && dmDoing ? presence.agent(dmAgentId)?.line?.text : null;
-  const agentLine = agentHeaderLine(ownLine || dmDoing, subtitle, t("mobile.vidro.chat.working"), i18n.language);
+  const rawAgentLine = agentHeaderLine(ownLine || dmDoing, subtitle, t("mobile.vidro.chat.working"), i18n.language);
+  const agentLine = dmDoing ? rawAgentLine : (unreadTopics ?? rawAgentLine);
   // The session on show, in the header's second line (the lab's session tab): its title, "Nova sessão" for one just
   // started with "+", nothing while there is only one or in a human-only conversation. What an agent does now goes first.
   const sessionNow = controls.sessions ? headerSession(session.view?.sessions ?? []) : null;
@@ -2250,6 +2262,7 @@ function Chat({
         }
         title={dm.with.name}
         subtitle={dmAgentId ? (dmDoing ? agentLine : (sessionWords ?? agentLine)) : (dmLine ?? dmDoing ?? subtitle)}
+        subtitleDot={Boolean(!dmDoing && !sessionWords && unreadTopics)}
         working={Boolean(dmDoing)}
         chevron={Boolean(dmAgentId)}
         buttons={barButtons}
@@ -2267,6 +2280,7 @@ function Chat({
         lead={<GroupPhoto icon={channel.icon} size={34} faces={groupFaces} />}
         title={groupTitle(channel)}
         subtitle={sessionWords ?? groupLine}
+        subtitleDot={Boolean(!sessionWords && unreadTopics)}
         onPress={openMembers}
         buttons={barButtons}
         {...hold}

@@ -14,7 +14,6 @@ import { SvgXml } from "react-native-svg";
 import type { AgentLookInput } from "@/agent/looks";
 import { botDoAgente, corDoBot } from "@/brand/bots";
 import { DB_FONTES } from "@/brand/tokens";
-import { botColor } from "@/features/agents/ProfileView";
 import { AgentCallView } from "@/features/call/AgentCallView";
 import { ChatBackdrop } from "@/features/chat/ChatBackdrop";
 import { ChatTitle } from "@/features/chat/ChatTitle";
@@ -23,6 +22,7 @@ import { DougIcon, DougPinnedCard, useDougWords } from "@/features/chats/DougPin
 import { GlanceCard } from "@/features/chats/HomeGlance";
 import { CollapsibleSection } from "@/features/chats/HomeSection";
 import { ToolTile, WhatsAppMark } from "@/features/chats/HomeTools";
+import { botColor } from "@/features/shared/bot-color";
 import { GroupPhoto } from "@/features/shared/GroupPhoto";
 import {
   AgentAvatar,

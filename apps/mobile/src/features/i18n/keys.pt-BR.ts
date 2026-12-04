@@ -353,6 +353,16 @@ export const featureKeysPtBR = {
       channels: "Grupos",
       people: "Pessoas",
     },
+    /** At an agent's row's right on Conversas when all is well: it watches over something of its own. */
+    ok: "OK",
+    /** Why an agent stopped: its tag on Conversas, in place of its last line. */
+    paused: {
+      limit: "Em pausa · limite da IA",
+      provider: "Em pausa · IA fora do ar",
+      budget: "Em pausa · orçamento do mês",
+      /** {{computer}}: the computer's name ("MacBook Air"). */
+      computer: "Em pausa · {{computer}} desligado",
+    },
     seeAll: {
       agents: "Ver todos os agentes",
       channels: "Ver todos os grupos",

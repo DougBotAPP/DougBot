@@ -644,6 +644,21 @@
   "approval.sheet.nextTime": {
     "value": "Next time"
   },
+  "approval.fromMailbox": {
+    "value": "from {{from}}"
+  },
+  "approval.details.does": {
+    "value": "What {{name}} will do"
+  },
+  "approval.details.exact": {
+    "value": "Only this once and with these values. The exact call: `{{call}}`"
+  },
+  "approval.details.from": {
+    "value": "Where it came from"
+  },
+  "approval.details.asked": {
+    "value": "Asked"
+  },
   "approval.whyPlaceholderF": {
     "value": "Why? Optional, but {{name}} learns from it"
   },
@@ -766,6 +781,21 @@
   },
   "chats.section.people": {
     "value": "People"
+  },
+  "chats.ok": {
+    "value": "OK"
+  },
+  "chats.paused.limit": {
+    "value": "Paused · AI limit"
+  },
+  "chats.paused.provider": {
+    "value": "Paused · AI down"
+  },
+  "chats.paused.budget": {
+    "value": "Paused · monthly budget"
+  },
+  "chats.paused.computer": {
+    "value": "Paused · {{computer}} off"
   },
   "chats.seeAll.agents": {
     "value": "See all agents"
@@ -10498,20 +10528,5 @@
   },
   "vidro.phone.person": {
     "value": "Them"
-  },
-  "approval.fromMailbox": {
-    "value": "from {{from}}"
-  },
-  "approval.details.does": {
-    "value": "What {{name}} will do"
-  },
-  "approval.details.exact": {
-    "value": "Only this once and with these values. The exact call: `{{call}}`"
-  },
-  "approval.details.from": {
-    "value": "Where it came from"
-  },
-  "approval.details.asked": {
-    "value": "Asked"
   }
 }

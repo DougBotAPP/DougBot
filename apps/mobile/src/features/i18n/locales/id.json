@@ -274,6 +274,13 @@
       "service": "Layanan",
       "nextTime": "Lain kali"
     },
+    "fromMailbox": "dari {{from}}",
+    "details": {
+      "does": "Yang akan dilakukan {{name}}",
+      "exact": "Hanya kali ini dan dengan nilai ini. Panggilan persisnya: `{{call}}`",
+      "from": "Asal permintaan",
+      "asked": "Diminta"
+    },
     "whyPlaceholderF": "Kenapa? Opsional, tapi {{name}} belajar dari situ",
     "whyPlaceholderM": "Kenapa? Opsional, tapi {{name}} belajar dari situ",
     "approved": "Disetujui",
@@ -310,13 +317,6 @@
       "expired": "Kedaluwarsa tanpa jawaban.",
       "canceled": "Agen membatalkan permintaan.",
       "scheduled": "Disetujui. Tindakan berjalan sendiri {{when}}."
-    },
-    "fromMailbox": "dari {{from}}",
-    "details": {
-      "does": "Yang akan dilakukan {{name}}",
-      "exact": "Hanya kali ini dan dengan nilai ini. Panggilan persisnya: `{{call}}`",
-      "from": "Asal permintaan",
-      "asked": "Diminta"
     }
   },
   "chats": {
@@ -331,6 +331,13 @@
       "agents": "Agen",
       "channels": "Grup",
       "people": "Orang"
+    },
+    "ok": "OK",
+    "paused": {
+      "limit": "Dijeda · batas AI",
+      "provider": "Dijeda · AI tidak aktif",
+      "budget": "Dijeda · anggaran bulanan",
+      "computer": "Dijeda · {{computer}} mati"
     },
     "seeAll": {
       "agents": "Lihat semua agen",
