@@ -4322,7 +4322,8 @@
       "adminOnly": "관리자가 연결해요",
       "continuing": "연결됨, 계속 진행 중",
       "asked": "{{names}}님이 연결하기를 기다리는 중",
-      "expired": "더 이상 {{name}}을(를) 기다리지 않음"
+      "expired": "더 이상 {{name}}을(를) 기다리지 않음",
+      "connector": "커넥터"
     },
     "invite": {
       "title_other": "{{count}}명 초대",
@@ -5414,7 +5415,8 @@
     "skip": "건너뛰기",
     "skipFailed": "질문을 건너뛸 수 없습니다. 다시 시도해 주세요.",
     "dismissed": "{{name}}님이 이 질문을 건너뛰었습니다.",
-    "dismissedByYou": "이 질문을 건너뛰었습니다."
+    "dismissedByYou": "이 질문을 건너뛰었습니다.",
+    "orAnswerInChat": "또는 아래 채팅에서 답하기"
   },
   "ask": {
     "kindOther": {

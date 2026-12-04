@@ -4334,7 +4334,8 @@
       "adminOnly": "Admin yang menghubungkannya",
       "continuing": "Terhubung, melanjutkan",
       "asked": "Menunggu {{names}} menghubungkannya",
-      "expired": "Tidak lagi menunggu {{name}}"
+      "expired": "Tidak lagi menunggu {{name}}",
+      "connector": "Konektor"
     },
     "invite": {
       "title_other": "Undang {{count}} orang",
@@ -5427,7 +5428,8 @@
     "skip": "Lewati",
     "skipFailed": "Tidak dapat melewati pertanyaan. Coba lagi.",
     "dismissed": "{{name}} melewati pertanyaan ini.",
-    "dismissedByYou": "Kamu melewati pertanyaan ini."
+    "dismissedByYou": "Kamu melewati pertanyaan ini.",
+    "orAnswerInChat": "Atau jawab di obrolan di bawah"
   },
   "ask": {
     "kindOther": {

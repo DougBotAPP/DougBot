@@ -35,7 +35,7 @@ test("'Falar com o Theo' hands '@theo ' to that conversation's composer, once", 
   expect(currentComposerRequest()).toBeNull();
 });
 
-test("the two agents' line is always one line: the subject gives way first, the word and time never", () => {
+test("the two agents' line is always one line: the subject gives way first, the time never, nothing past the rim", () => {
   const group = readFileSync(join(import.meta.dir, "../../src/features/chat/ConsultGroup.tsx"), "utf8");
   const pair = group.slice(group.indexOf("<AgentFace agentId={askerId}"), group.indexOf("</Pressable>"));
   expect(pair).not.toContain('ellipsizeMode="clip"');
@@ -45,11 +45,15 @@ test("the two agents' line is always one line: the subject gives way first, the 
   const row = group.slice(group.indexOf("  pill: {"), group.indexOf("},", group.indexOf("  pill: {")));
   expect(row).toContain("borderRadius: 999,");
   expect(row).not.toContain("flexWrap");
-  // The names shrink only once the subject has none left: its share of any shrink dwarfs theirs.
+  // A narrow phone once drew "4 s" past the pill's rim: what gives way is cut inside it.
+  expect(row).toContain('overflow: "hidden",');
+  expect(row).toContain("minWidth: 0,");
+  // The names shrink only once the subject has none left: its share of any shrink dwarfs theirs. How it went gives way
+  // with them ("esperando uma resp…"), its time never.
   expect(group).toContain("subject: { flexShrink: 100000 },");
-  expect(group).toContain('from: { fontWeight: "600", flexShrink: 1 },');
-  expect(group).toContain('name: { fontWeight: "600", flexShrink: 0.0001 },');
-  expect(group).toContain('word: { fontWeight: "600", flexShrink: 0 },');
+  expect(group).toContain('from: { fontWeight: "600", flexShrink: 1, minWidth: 0 },');
+  expect(group).toContain('name: { fontWeight: "600", flexShrink: 0.0001, minWidth: 0 },');
+  expect(group).toContain('word: { fontWeight: "600", flexShrink: 0.5, minWidth: 0 },');
   expect(group).toContain('time: { fontVariant: ["tabular-nums"], flexShrink: 0 },');
 });
 

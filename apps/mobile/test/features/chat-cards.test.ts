@@ -19,7 +19,7 @@ describe("a reply's tools sit last", () => {
     expect(
       ascending(
         at(row, [
-          "{openerPart}\n                    {words}\n                  </>\n                )}",
+          "{openerPart}\n                    {relayQuote}\n                    {words}\n                  </>\n                )}",
           "<Receipts message={m} onTap={onTap} onLongPress={press} />",
           "{cards}\n            {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}\n            {/* Its tools after",
           "<TurnTools",
@@ -99,10 +99,11 @@ describe("agents it talked to: one round pill under the reply it belongs to", ()
     expect(pill).toContain("borderWidth: StyleSheet.hairlineWidth,");
     expect(pill).not.toContain("boxShadow");
     expect(pill).toContain("accessibilityLabel={label}");
-    // How it went and its time never shrink; the names give way.
+    // Its time never shrinks; the names and how it went give way, inside the rim.
     expect(pill).toContain('time: { fontVariant: ["tabular-nums"], flexShrink: 0 },');
-    expect(pill).toContain('from: { fontWeight: "600", flexShrink: 1 },');
-    expect(pill).toContain('name: { fontWeight: "600", flexShrink: 0.0001 },');
+    expect(pill).toContain('from: { fontWeight: "600", flexShrink: 1, minWidth: 0 },');
+    expect(pill).toContain('name: { fontWeight: "600", flexShrink: 0.0001, minWidth: 0 },');
+    expect(pill).toContain('overflow: "hidden",');
   });
 
   test("live: the working line carries the pair, the one asking and the one asked, while the turn works", () => {
@@ -120,7 +121,11 @@ describe("agents it talked to: one round pill under the reply it belongs to", ()
   });
 
   test("the row says no answer: only faces, names, a short word and the time", () => {
-    const pair = source("ConsultGroup.tsx");
+    const group = source("ConsultGroup.tsx");
+    const pair = group.slice(
+      group.indexOf("export function ConsultPairRow("),
+      group.indexOf("export function RelayQuote("),
+    );
     expect(pair).not.toContain("previewOf");
     expect(pair).not.toContain(".answer");
     expect(pair).toContain('<Icon name="swap"');

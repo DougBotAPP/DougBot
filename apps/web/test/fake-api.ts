@@ -861,7 +861,10 @@ export function withChatPrefs(state: FakeState, chatPrefs: ChatPrefs = {}) {
   return state;
 }
 
-/** The original layout everywhere: what pins the parts of my own bubble, under the time on the right. */
+/**
+ * The original layout as an older app stored it. Since every conversation is in bubbles (ADR doug-0046 addendum
+ * 2026-12-04) nothing reads it: it holds a stored choice that must change nothing.
+ */
 export const comfortable = (state: FakeState) =>
   withChatPrefs(state, { channelStyle: "comfortable", dmStyle: "comfortable" });
 

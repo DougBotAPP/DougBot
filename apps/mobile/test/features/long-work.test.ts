@@ -6,6 +6,7 @@ import {
   workAnchorBody,
   workChatLine,
   workContinuable,
+  workKeepsBusy,
   workLine,
   workLineText,
   workStatusText,
@@ -361,6 +362,43 @@ describe("quiet in-chat work line (ADR doug-0101)", () => {
     expect(done.stepsLabel).toBe("Passos · 3");
     expect(done.result?.label).toBe("Ver resultado");
     expect(done.jumpMessageId).toBe("r9");
+  });
+
+  test("calm chat (ADR doug-0046 addendum 2026-12-04): no line in the conversation but a failure", async () => {
+    const t = await translator("pt-BR");
+    const calm = { ...ctx, calm: true };
+    // At work, waiting, in line or paused: the dots say it, the agent's name opens what it does and its stop.
+    expect(workChatLine(t, work({ plan: plan(), estimateAt: soon(4) }), calm)).toBeNull();
+    expect(workChatLine(t, work({ lastUpdate: null }), calm)).toBeNull();
+    expect(workChatLine(t, work({ status: "queued", state: "queued", queuePosition: 2 }), calm)).toBeNull();
+    expect(workChatLine(t, work({ state: "waiting_input" }), calm)).toBeNull();
+    expect(workChatLine(t, work({ state: "paused" }), calm)).toBeNull();
+    // Done or stopped: the reply speaks for itself.
+    expect(
+      workChatLine(t, work({ status: "done", state: null, plan: plan(), resultMessageId: "r9" }), calm),
+    ).toBeNull();
+    expect(workChatLine(t, work({ status: "canceled", state: null }), calm)).toBeNull();
+    // Failed: only that, no time, no task and no stop.
+    const failed = workChatLine(t, work({ status: "failed", state: null, resultMessageId: "r9" }), calm);
+    expect(failed?.text).toBe("Não terminou");
+    expect(failed?.tone).toBe("failed");
+    expect([failed?.meta, failed?.task, failed?.stop, failed?.result, failed?.stepsLabel]).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(failed?.text).not.toMatch(/#\d|\d+ min|Passos/);
+  });
+
+  test("calm chat's dots: a long work at work or in line keeps the agent busy, nothing else does", () => {
+    expect(workKeepsBusy(work({}))).toBe(true);
+    expect(workKeepsBusy(work({ status: "queued", state: "queued" }))).toBe(true);
+    expect(workKeepsBusy(work({ state: "waiting_input" }))).toBe(false);
+    expect(workKeepsBusy(work({ state: "paused" }))).toBe(false);
+    expect(workKeepsBusy(work({ status: "done", state: null }))).toBe(false);
+    expect(workKeepsBusy(work({ status: "failed", state: null }))).toBe(false);
   });
 
   test("en: matches concise chat-first phrasing without background jargon", async () => {

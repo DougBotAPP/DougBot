@@ -6,7 +6,7 @@ import {
   useModelLabel,
   useSaveSecretToVault,
 } from "@dougbot/client";
-import { questionWaitsOn } from "@dougbot/client/lib/agent-questions";
+import { choiceKey, choiceLetter, questionParts, questionWaitsOn } from "@dougbot/client/lib/agent-questions";
 import { formatTime, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
@@ -37,17 +37,30 @@ import {
   secretValueProblem,
 } from "@dougbot/client/lib/secret-requests";
 import { secretEndedAt, secretOutcome } from "@dougbot/client/lib/secret-words";
-import { labShape } from "@dougbot/client/lib/simple-mode";
-import { Button, Chip, CodeInput, diffLines, Field, Icon, Input, overLimit, Switch, Textarea } from "@dougbot/ui";
+import { calmChat, labShape } from "@dougbot/client/lib/simple-mode";
+import {
+  Button,
+  Chip,
+  CodeInput,
+  diffLines,
+  Field,
+  Icon,
+  Input,
+  overLimit,
+  Spinner,
+  Switch,
+  Textarea,
+} from "@dougbot/ui";
 import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
+import { inlineWords } from "@/lib/markdown";
 import { inPlaceClick } from "@/lib/navigate";
 import { useToast } from "@/lib/toast";
 import { useLive, useLiveStore } from "@/realtime/context";
@@ -57,12 +70,15 @@ import { SiteIcon } from "./browser/SiteIcon";
 import { useOrg } from "./org-context";
 import { ProseDiff } from "./ProseDiff";
 import {
+  CHOICE_KEYS,
   type RequestAnswer,
   RequestCard,
   RequestChoices,
   RequestKeys,
   RequestTile,
   showRequest,
+  typing,
+  useAskRegistration,
   useExpired,
 } from "./RequestCard";
 import { savesToVault, VaultSaveLine, vaultSaveInput } from "./vault/VaultSave";
@@ -584,6 +600,25 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
       {error}
     </p>
   ) : null;
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): its words, lettered
+  // choices and a ×; the composer answers it in words (`afterReplyAnswered`).
+  if (mine && calmChat(org))
+    return (
+      <CalmQuestion
+        id={question.id}
+        agentId={question.agentId}
+        runId={question.runId ?? null}
+        label={t("question.group", { agent: name })}
+        text={current.text}
+        choices={choices}
+        busy={busy}
+        picking={picking}
+        onPick={pick}
+        skipping={skip.isPending}
+        onSkip={() => skip.mutate()}
+        error={errorLine}
+      />
+    );
   const field = writing && (
     <div className="rq__field">
       <Textarea
@@ -684,6 +719,112 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
       onSubmit={writing ? send : undefined}
       locked={busy}
     />
+  );
+}
+
+/**
+ * An open question in calm chat: the question in bold, what it found under it, a × that skips it, the choices as
+ * lettered rows (1 to 9, or their letter, pick while the focus is in the card) and, outside the card, that the composer
+ * answers it too. Registered as a request like `RequestCard`, so the bar brings it back when it leaves the screen.
+ */
+function CalmQuestion({
+  id,
+  agentId,
+  runId,
+  label,
+  text,
+  choices,
+  busy,
+  picking,
+  onPick,
+  skipping,
+  onSkip,
+  error,
+}: {
+  id: string;
+  agentId: string;
+  runId: string | null;
+  label: string;
+  text: string;
+  choices: readonly string[];
+  busy: boolean;
+  picking: (choice: string) => boolean;
+  onPick: (choice: string | undefined) => void;
+  skipping: boolean;
+  onSkip: () => void;
+  error: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const root = useRef<HTMLDivElement>(null);
+  const { title, body } = questionParts(text);
+  useAskRegistration(root as RefObject<HTMLElement | null>, true, { id, kind: "question", agentId, runId, what: text });
+  useEffect(() => {
+    const card = root.current;
+    if (!card) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || busy) return;
+      const n = choiceKey(e.key);
+      if (n < 0 || n >= Math.min(choices.length, CHOICE_KEYS)) return;
+      e.preventDefault();
+      onPick(choices[n]);
+    };
+    card.addEventListener("keydown", onKey);
+    return () => card.removeEventListener("keydown", onKey);
+  }, [busy, choices, onPick]);
+  return (
+    <div className="q-card-wrap">
+      {/* biome-ignore lint/a11y/useSemanticElements: a labelled group inside a message, not a fieldset */}
+      <div
+        ref={root}
+        className="q-card"
+        role="group"
+        aria-label={label}
+        data-ask-id={id}
+        data-ask-kind="question"
+        data-ask-mine=""
+      >
+        <div className="q-card__head">
+          <p className="q-card__title">{inlineWords(title, "qt")}</p>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon="close"
+            className="q-card__skip"
+            aria-label={t("question.skip")}
+            title={t("question.skip")}
+            disabled={busy}
+            loading={skipping}
+            onClick={onSkip}
+          />
+        </div>
+        {body && <p className="q-card__body">{inlineWords(body, "qb")}</p>}
+        {choices.length > 0 && (
+          <ul className="q-card__choices">
+            {choices.map((choice, i) => (
+              <li key={choice}>
+                <button
+                  type="button"
+                  className="q-card__choice"
+                  data-choice=""
+                  disabled={busy}
+                  aria-busy={picking(choice) || undefined}
+                  onClick={() => onPick(choice)}
+                >
+                  <span className="q-card__letter" aria-hidden="true">
+                    {choiceLetter(i)}
+                  </span>
+                  <span className="q-card__choice-text">{choice}</span>
+                  {picking(choice) && <Spinner size={14} />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {error}
+      </div>
+      <p className="q-card__hint">{t("question.orAnswerInChat")}</p>
+    </div>
   );
 }
 

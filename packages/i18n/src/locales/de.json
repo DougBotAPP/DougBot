@@ -4470,7 +4470,8 @@
       "adminOnly": "Ein Admin verbindet es",
       "continuing": "Verbunden, es geht weiter",
       "asked": "Wartet darauf, dass {{names}} es verbindet",
-      "expired": "Wartet nicht mehr auf {{name}}"
+      "expired": "Wartet nicht mehr auf {{name}}",
+      "connector": "Konnektor"
     },
     "invite": {
       "title_one": "{{count}} Person einladen",
@@ -5592,7 +5593,8 @@
     "skip": "Überspringen",
     "skipFailed": "Die Frage konnte nicht übersprungen werden. Versuch es noch einmal.",
     "dismissed": "{{name}} hat diese Frage übersprungen.",
-    "dismissedByYou": "Du hast diese Frage übersprungen."
+    "dismissedByYou": "Du hast diese Frage übersprungen.",
+    "orAnswerInChat": "Oder antworte unten im Chat"
   },
   "ask": {
     "kindOther": {

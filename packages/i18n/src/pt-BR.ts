@@ -4715,6 +4715,8 @@ export const ptBR = {
       continuing: "Conectado, continuando",
       asked: "Esperando {{names}} conectar",
       expired: "Deixou de esperar por {{name}}",
+      /** Under the app's name on its connect card in calm chat (docs/adr/doug-0046, addendum 2026-12-04). */
+      connector: "Conector",
     },
     invite: {
       title_one: "Convidar {{count}} pessoa",
@@ -5883,6 +5885,8 @@ export const ptBR = {
     skipFailed: "Não foi possível pular a pergunta. Tente de novo.",
     dismissed: "{{name}} pulou esta pergunta.",
     dismissedByYou: "Você pulou esta pergunta.",
+    /** Under a question's card in calm chat: the composer answers it too. */
+    orAnswerInChat: "Ou responda no chat abaixo",
   },
   /** A request in the conversation (approval, secret, question, help in the agent's screen, proposal): one card for all. */
   ask: {

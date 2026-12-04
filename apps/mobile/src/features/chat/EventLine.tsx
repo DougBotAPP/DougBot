@@ -4,9 +4,11 @@ import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import { errorText } from "@dougbot/client/lib/errors";
 import { consultationOfNotice, noticeOf, stoppedNoticeOf } from "@dougbot/client/lib/notices";
 import { routineReportOf } from "@dougbot/client/lib/routines";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import { useOrgMaybe } from "@/providers/org";
 import { EventPill, EventPillAction, EventPillText, ProviderLogo, useToast } from "@/ui";
 import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
 import { ConsultPairRow } from "./ConsultGroup";
@@ -43,13 +45,16 @@ export const EventLine = memo(function EventLine({
   const keep = `event:${message.id}`;
   const [open, setOpen] = useState(() => keptOpen(keep));
   const inset = useQuietInset();
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): agents asking each other
+  // stay out of the conversation.
+  const calm = calmChat(useOrgMaybe()?.org);
   // A person stopped one of the agent's tasks (ADR 0128): its own line, with the reason, or a way to give one.
   const stopped = stoppedNoticeOf(message.meta);
   if (stopped) return <StoppedLine message={message} notice={stopped} gap={gap} />;
   if (fold?.fold === "hide") return null;
   // Farther up than the reply that asked: the same pair row where the answer arrived, opening their conversation.
   if (fold?.fold === "line")
-    return (
+    return calm ? null : (
       <ConsultPairRow
         askerId={fold.consultation.agentId}
         channelId={message.channelId}
@@ -66,7 +71,7 @@ export const EventLine = memo(function EventLine({
     agentByHandle: (handle) => agentsByAnyHandle([...dir.agentById.values()]).get(handle.toLowerCase())?.name ?? null,
   });
   if (consulted)
-    return (
+    return calm ? null : (
       <ConsultPairRow
         askerId={consulted.askerId}
         channelId={message.channelId}

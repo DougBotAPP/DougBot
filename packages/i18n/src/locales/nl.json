@@ -4473,7 +4473,8 @@
       "adminOnly": "Een admin koppelt het",
       "continuing": "Verbonden, gaat verder",
       "asked": "Wacht tot {{names}} het verbindt",
-      "expired": "Wacht niet meer op {{name}}"
+      "expired": "Wacht niet meer op {{name}}",
+      "connector": "Koppeling"
     },
     "invite": {
       "title_one": "{{count}} persoon uitnodigen",
@@ -5592,7 +5593,8 @@
     "skip": "Overslaan",
     "skipFailed": "De vraag kon niet worden overgeslagen. Probeer het opnieuw.",
     "dismissed": "{{name}} heeft deze vraag overgeslagen.",
-    "dismissedByYou": "Je hebt deze vraag overgeslagen."
+    "dismissedByYou": "Je hebt deze vraag overgeslagen.",
+    "orAnswerInChat": "Of antwoord hieronder in de chat"
   },
   "ask": {
     "kindOther": {

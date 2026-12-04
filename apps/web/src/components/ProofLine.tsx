@@ -1,5 +1,6 @@
 import type { Message } from "@dougbot/client";
-import { type ProofItem, type ProofKind, proofLine, proofOf } from "@dougbot/client/lib/proof";
+import { calmProofOf, type ProofItem, type ProofKind, proofLine, proofOf } from "@dougbot/client/lib/proof";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { Icon, type IconName, Tip } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -21,12 +22,15 @@ const ICONS: Record<ProofKind, IconName> = {
 /**
  * Proof on delivery (docs/adr/doug-0040-proof-on-delivery.md): under an agent's reply, one quiet line of what its run
  * really delivered (a file, a screenshot, a task, a page, an outside action), each opening what it names. The first
- * few, then "+N", which shows the rest on the same line's wrap. Nothing when the run delivered nothing new.
+ * few, then "+N", which shows the rest on the same line's wrap. Nothing when the run delivered nothing new. In calm chat
+ * (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04) only what the person keeps: files,
+ * pictures and pages, never a task number or an outside action's target.
  */
 export function ProofLine({ message }: { message: Message }) {
   const { t } = useTranslation();
+  const { org } = useOrg();
   const [open, setOpen] = useState(false);
-  const items = proofOf(message.meta);
+  const items = (calmChat(org) ? calmProofOf : proofOf)(message.meta);
   if (message.author.type !== "agent" || items.length === 0) return null;
   const { shown, more } = proofLine(items, open);
   return (

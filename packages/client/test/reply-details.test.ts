@@ -13,6 +13,7 @@ import {
   replySteps,
   replyWork,
 } from "../src/lib/reply-details";
+import { calmChat } from "../src/lib/simple-mode";
 import { barStep, toolItemsLive, toolPhrase, waitStep } from "../src/lib/work";
 import type { LiveWork } from "../src/realtime/streams";
 
@@ -105,29 +106,53 @@ describe("card or line, decided from what the app holds (ADR doug-0046 addendum 
   const quick = { work: { steps: 2, calls: [{ name: "run_code" }, { name: "create_issue" }], durationMs: 8000 } };
   const long = { work: { ...quick.work, durationMs: LONG_REPLY_MS + 1 } };
 
-  test("background work is always a card, even for a person who turned the steps on", () => {
-    expect(replyLook(off, { meta: quick, longWork: { status: "live" } })).toBe("card");
+  test("background work is a card for a person who turned the steps on, done or at work", () => {
+    expect(replyLook(on, { meta: quick, longWork: { status: "live" } })).toBe("card");
     expect(replyLook(on, { meta: {}, longWork: { status: "done" } })).toBe("card");
   });
 
-  test("a quick reply gets the quiet line; past a minute, or delivering something, the card", () => {
-    expect(replyLook(off, { meta: quick, durationMs: 8000 })).toBe("line");
-    expect(replyLook(off, { meta: long, durationMs: LONG_REPLY_MS })).toBe("card");
-    expect(replyLook(off, { meta: quick, durationMs: 8000, delivered: 1 })).toBe("card");
-  });
-
-  test("simple mode's rule holds: steps turned on still show under the reply", () => {
+  test("steps turned on still show under the reply, long, delivered or stopped", () => {
     expect(replyLook(on, { meta: long, durationMs: LONG_REPLY_MS * 3, delivered: 2 })).toBe("shown");
-  });
-
-  test("a stopped run's reply keeps its quiet line: its stopped line says how it ended", () => {
-    expect(replyLook(off, { meta: long, durationMs: LONG_REPLY_MS * 2, delivered: 1, stopped: true })).toBe("line");
+    expect(replyLook(on, { meta: quick, durationMs: 8000 })).toBe("shown");
+    expect(replyLook(on, { meta: long, durationMs: LONG_REPLY_MS * 2, delivered: 1, stopped: true })).toBe("shown");
   });
 
   test("a long run with nothing behind it shows nothing: no card for a bare clock", () => {
+    expect(replyLook(on, { meta: {}, durationMs: LONG_REPLY_MS * 2 })).toBe("shown");
     expect(replyLook(off, { meta: {}, durationMs: LONG_REPLY_MS * 2 })).toBe("none");
     expect(replyLook(off, { meta: {} })).toBe("none");
   });
+});
+
+describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12-04)", () => {
+  const quick = { work: { steps: 2, calls: [{ name: "run_code" }, { name: "create_issue" }], durationMs: 8000 } };
+  const long = { work: { ...quick.work, durationMs: LONG_REPLY_MS + 1 } };
+
+  test("the switch off, or never set, is calm chat", () => {
+    expect(calmChat(off)).toBe(true);
+    expect(calmChat({})).toBe(true);
+    expect(calmChat(null)).toBe(true);
+    expect(calmChat(on)).toBe(false);
+  });
+
+  test("no quiet line and no done card: not for a quick reply, a long one, one that delivered or one stopped", () => {
+    expect(replyLook(off, { meta: quick, durationMs: 8000 })).toBe("none");
+    expect(replyLook(off, { meta: long, durationMs: LONG_REPLY_MS })).toBe("none");
+    expect(replyLook(off, { meta: quick, durationMs: 8000, delivered: 1 })).toBe("none");
+    expect(replyLook(off, { meta: long, durationMs: LONG_REPLY_MS * 2, delivered: 1, stopped: true })).toBe("none");
+    expect(replyLook(undefined, { meta: quick, durationMs: 8000 })).toBe("none");
+  });
+
+  test("background work keeps its line only while it works or waits its turn", () => {
+    expect(replyLook(off, { meta: quick, longWork: { status: "live" } })).toBe("card");
+    expect(replyLook(off, { meta: {}, longWork: { status: "queued" } })).toBe("card");
+    for (const status of ["done", "failed", "canceled"] as const)
+      expect(replyLook(off, { meta: quick, longWork: { status } })).toBe("none");
+  });
+});
+
+describe("a run at work (ADR doug-0046 addendum 2026-11-27)", () => {
+  const quick = { work: { steps: 2, calls: [{ name: "run_code" }, { name: "create_issue" }], durationMs: 8000 } };
 
   test("at work: a card past a minute, a line once it made a call, else nothing", () => {
     expect(liveLook(LONG_REPLY_MS, 0)).toBe("card");

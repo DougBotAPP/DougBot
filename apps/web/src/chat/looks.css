@@ -97,8 +97,9 @@
 .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
   width: fit-content;
   max-width: var(--bubble-w);
-  padding: 7px 14px 8px;
-  border-radius: 18px;
+  padding: 10px 16px;
+  border-radius: 20px;
+  border-top-left-radius: 6px;
   background: var(--msg-bubble);
   transition: filter 0.12s;
 }
@@ -141,6 +142,9 @@
 /* Mine: on the right in the tint or the solid color, its width the same as anyone's. */
 .ac-msg--own[data-look="bubbles"] {
   padding-inline: var(--msg-inline);
+}
+.ac-msg--own[data-look="bubbles"] .ac-msg__text {
+  padding: 10px 16px;
 }
 .ac-msg--own[data-look="bubbles"] > .ac-msg__body,
 .ac-msg--own.ac-msg--wide[data-look="bubbles"] > .ac-msg__body {
@@ -217,8 +221,8 @@
  */
 .ac-msg__stamp {
   position: absolute;
-  right: 10px;
-  bottom: 4px;
+  right: 12px;
+  bottom: 6px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -597,14 +601,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-}
-.chat-look__cards--styles {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-@media (max-width: 760px) {
-  .chat-look__cards--styles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 .ac-option.chat-look__card {
   position: relative;

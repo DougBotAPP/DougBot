@@ -4611,7 +4611,8 @@
       "adminOnly": "Lo collega un admin",
       "continuing": "Connesso, si continua",
       "asked": "In attesa che {{names}} lo colleghi",
-      "expired": "Non aspetta più {{name}}"
+      "expired": "Non aspetta più {{name}}",
+      "connector": "Connettore"
     },
     "invite": {
       "title_one": "Invita {{count}} persona",
@@ -5740,7 +5741,8 @@
     "skip": "Salta",
     "skipFailed": "Impossibile saltare la domanda. Riprova.",
     "dismissed": "{{name}} ha saltato questa domanda.",
-    "dismissedByYou": "Hai saltato questa domanda."
+    "dismissedByYou": "Hai saltato questa domanda.",
+    "orAnswerInChat": "Oppure rispondi nella chat qui sotto"
   },
   "ask": {
     "kindOther": {
