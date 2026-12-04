@@ -207,6 +207,7 @@ import type {
   JoinRequest,
   LearnedSkill,
   LegalFacts,
+  LiveActivityNow,
   LiveActivityStart,
   LiveSession,
   LiveSessionStart,
@@ -1097,8 +1098,12 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       stale: async (ids) => (await request<{ stale: string[] }>("/api/app/push/stale", { json: { ids } })).stale,
       liveActivityStart: (orgId, messageId, locale) =>
         request<LiveActivityStart>(`${org(orgId)}/live-activities/start`, { query: { messageId, locale } }),
+      liveActivityState: (orgId, since, locale) =>
+        request<LiveActivityNow>(`${org(orgId)}/live-activities/state`, { query: { since: String(since), locale } }),
       registerLiveActivity: (orgId, input) =>
         request<void>(`${org(orgId)}/live-activities`, { method: "PUT", json: input }),
+      liveActivityPresence: (token, present) =>
+        request<void>("/api/app/push/live-activities/presence", { json: { token, present } }),
       endLiveActivity: (token) => request<void>("/api/app/push/live-activities/end", { json: { token } }),
     },
     orgs: {

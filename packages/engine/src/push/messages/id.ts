@@ -113,4 +113,13 @@ export const strings: Partial<PushStrings> = {
   joinSuggestionTitlePersonal: (by, name) => `${by} menyarankan untuk mengundang ${name}`,
   teamWeekReadyPersonal: "Ringkasan minggumu sudah siap",
   teamWatchStill: (n) => `${n} hal masih menunggumu`,
+  liveWorking: "Sedang bekerja",
+  liveQueued: "Dalam antrean",
+  liveWaitsOnYou: "Menunggumu",
+  liveDone: "Selesai",
+  liveStopped: "Berhenti",
+  liveFailed: "Tidak selesai",
+  liveStep: (n, total) => `${n} dari ${total}`,
+  liveQuote: (text) => `“${text}”`,
+  liveStale: "Buka aplikasi untuk melihat perkembangannya",
 };

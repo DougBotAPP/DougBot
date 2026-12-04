@@ -8972,7 +8972,10 @@ html:not([data-pointer]) .ac-gifs__cell:focus-visible {
   display: grid;
   place-items: center;
   aspect-ratio: 1;
+  box-sizing: border-box;
   min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
   padding: 4px;
   border: 0;
   border-radius: var(--radius-item);
@@ -8989,7 +8992,7 @@ html:not([data-pointer]) .ac-stickers__cell:focus-visible {
 }
 .ac-stickers__cell > .ac-sticker {
   max-width: 100%;
-  max-height: 100%;
+  max-height: calc(100cqi - 8px);
 }
 @media (prefers-reduced-motion: reduce) {
   .ac-stickers__cell {
@@ -9694,7 +9697,7 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
 }
 .ac-tz__option {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   min-height: var(--menu-item-h);
   padding: calc((var(--menu-item-h) - 20px) / 2) var(--menu-item-px);
@@ -10889,7 +10892,8 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
  * line of its own under the foot's note).
  */
 @media (max-width: 640px) {
-  .ac-card > .ac-acts > .ac-btn:only-child:not(.ac-btn--ghost) {
+  .ac-card > .ac-acts > .ac-btn:only-child:not(.ac-btn--ghost),
+  .ac-card > .stack-4 > .ac-acts > .ac-btn:only-child:not(.ac-btn--ghost) {
     flex: 1 1 auto;
   }
   :is(.ac-dialog__foot, .ac-empty__actions):not(:has(> .ac-btn ~ .ac-btn)) > .ac-btn {
@@ -13164,6 +13168,10 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   .ac-props > .ac-btn--sm:not(.ac-btn--icon),
   .ac-props > * > .ac-btn--sm:not(.ac-btn--icon) {
     padding-block: calc((var(--control-h-sm) - 1lh) / 2);
+  }
+  .ac-props > .ac-btn--sm:not(.ac-btn--icon):has(.ac-avatar),
+  .ac-props > * > .ac-btn--sm:not(.ac-btn--icon):has(.ac-avatar) {
+    padding-block: calc((var(--control-h-sm) - 18px) / 2);
   }
   .ac-props .ac-btn > .ac-colordot:first-child {
     align-self: flex-start;

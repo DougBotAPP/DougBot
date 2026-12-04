@@ -55,6 +55,10 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
    curl -fsSL https://dougbot.app/install | sh
    ```
 
+   It speaks Brazilian Portuguese or English, by this computer's locale (`LC_ALL`, `LC_MESSAGES`,
+   `LANG`), and Portuguese when the locale names no language (`C`, `C.UTF-8`). To choose:
+   `curl -fsSL https://dougbot.app/install | sh -s -- --lang en` (or `pt`), or `DOUGBOT_LANG`.
+
    It installs what's missing, then runs the setup in `/opt/dougbot` (`~/dougbot` for a user who
    can already use Docker). Press Enter for **Tailscale**, then Enter again at the auth key
    question: it shows a link and a QR code to sign in to Tailscale and add this server. Enter also
@@ -417,6 +421,8 @@ curl -fsSL https://dougbot.app/install | DOUGBOT_SETUP_TAILSCALE_KEY='tskey-clie
   on (`--telemetry off` says otherwise).
 - stdout is one JSON object, and progress goes to stderr. Exit code 0: done; 1: a check failed;
   2: a wrong option.
+- The sentences in `error`, `fix` and `nextSteps` come in the setup's language (above): `check`
+  and the keys don't change. Pass `--lang en` to read them in English.
 - `--dry-run --json` returns the plan and changes nothing.
 - After a failure, do what `fix` says and run the same command again: it keeps what's done.
 - An OAuth client with another tag: `--tailscale-tag tag:<name>` (default `tag:dougbot`).
@@ -1318,7 +1324,7 @@ party only when you turn that service on:
 | MillionSend or Resend | `MILLIONSEND_API_KEY` | Each email the app sends: recipients, subject and body, links included. `SMTP_URL` uses your own mail server instead. |
 | DougBot push relay | A phone signed in to the instance: an Android phone unless `FIREBASE_SERVICE_ACCOUNT` is set, an iPhone unless `APNS_KEY` is, neither when `PUSH_SENDER` is `direct` or `off` | Once, to register the instance: its version. Then, for each push to that phone: its push token (FCM's or Apple's; for an iPhone also the app's bundle id), a title (up to 80 characters), a line of text (up to 180) and what the notification opens (ids of the workspace, conversation or request), which the relay passes to Firebase Cloud Messaging or to Apple without keeping them. |
 | Firebase Cloud Messaging (Google) | An Android phone signed in to the instance (through the relay above, or directly with `FIREBASE_SERVICE_ACCOUNT`) | For each push to that phone: its FCM token, the title, the line of text and what the notification opens. Directly, also a request signed with the service account's key, for an access token. |
-| Apple Push Notification service | An iPhone signed in to the instance (through the relay above, or directly with `APNS_KEY`) | For each push to that iPhone: its device token, the app's bundle id, the title, the line of text and what the notification opens. Directly, each request also carries a token signed with the APNs key. |
+| Apple Push Notification service | An iPhone signed in to the instance (through the relay above, or directly with `APNS_KEY`) | For each push to that iPhone: its device token, the app's bundle id, the title, the line of text and what the notification opens. Directly, each request also carries a token signed with the APNs key, and a Live Activity's updates carry what it shows: the agent's name, role and line, the steps of its plan, its question and answers, and what it delivered (never through the relay). |
 | Your browser's push service (Google, Mozilla, Apple, Microsoft) | Someone turns on **Notifications in this browser** (`WEB_PUSH=off` hides it) | For each push to that browser: the notification encrypted to that browser (RFC 8291), which the push service can't read, the instance's public key, and a contact for the instance: `PUBLIC_URL` when it is a public https address, else the `EMAIL_FROM` address, else DougBot's site. |
 | A Sentry-compatible server you choose | `SENTRY_DSN`, `SENTRY_WEB_DSN`, `SENTRY_MOBILE_DSN` | Error reports, below. |
 | Tailscale | `COMPOSE_PROFILES=tailscale`, or the desktop app's **Reach it from your phone and teammates** | Its coordination server keeps the server's name, tailnet addresses and public keys, as for any device in your tailnet. Connections are encrypted end to end (WireGuard), through Tailscale's relays when no direct path exists; with Funnel, visitors' connections pass through Tailscale's servers, still encrypted to this server. The HTTPS certificate comes from Let's Encrypt, which publishes the server's name in the public Certificate Transparency log. |

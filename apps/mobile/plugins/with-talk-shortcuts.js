@@ -13,6 +13,8 @@ const { IOSConfig, withDangerousMod, withXcodeProject } = require("expo/config-p
 const SOURCES = [
   "targets/live-activity/DougTalkIntents.swift",
   "targets/live-activity/DougCallIntents.swift",
+  // The Live Activity's answer button (docs/adr/doug-0021-lock-screen.md, addendum 2026-12-04): run in the app.
+  "targets/live-activity/DougLiveIntents.swift",
   "plugins/talk-shortcuts/DougTalkShortcuts.swift",
 ];
 const STRINGS = ["targets/live-activity/DougTalk.xcstrings"];

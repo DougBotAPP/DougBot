@@ -11,6 +11,10 @@
 #
 # To read it before it runs: curl -fsSLo install.sh https://dougbot.app/install, then sh install.sh.
 #
+# It and the setup speak Brazilian Portuguese or English (docs/adr/doug-0044-dougbot-official-repo.md, addendum
+# 2026-12-04): --lang pt|en, else DOUGBOT_LANG, else this computer's locale, Portuguese when the locale names none.
+# Every line a person reads is written in both, side by side: pick "English" "Português".
+#
 # It gets this computer ready, then hands over to the setup (packages/setup, the build the server at INSTALL_URL
 # serves as $INSTALL_URL/setup.js, so it always matches that server's image), which asks its few
 # questions, writes .env and starts everything. On Linux it makes sure of Docker and its Compose
@@ -38,8 +42,24 @@ main() {
   DOCKER_DOCS=https://docs.docker.com/engine/install/
   BREW_INSTALL=https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
 
+  # The language, before anything is said: the --lang among the options, wherever it is.
+  LANG_FLAG='' prev=''
+  for arg in "$@"; do
+    case $prev in --lang) LANG_FLAG=$arg ;; esac
+    case $arg in --lang=*) LANG_FLAG=${arg#--lang=} ;; esac
+    prev=$arg
+  done
+  choose_language
+
   # Refusals below go to stderr, drawn for stdout until the options say where the rest goes.
   t_init 1
+  case $LANG_ASKED in
+    '' | [Pp][Tt] | [Pp][Tt][-_][A-Za-z][A-Za-z] | [Ee][Nn] | [Ee][Nn][-_][A-Za-z][A-Za-z]) ;;
+    *)
+      die "$(pick "--lang (or DOUGBOT_LANG) is pt or en, and it is $LANG_ASKED." \
+        "--lang (ou DOUGBOT_LANG) é pt ou en, e veio $LANG_ASKED.")"
+      ;;
+  esac
   PLAN=0 YES=0 DIR='' DIR_FLAG='' OUT=1 COMPUTER='' prev=''
   GITHUB_LOGIN=${DOUGBOT_GITHUB:-}
   n=$#
@@ -55,18 +75,22 @@ main() {
       --plan | --dry-run) PLAN=1 ;;
       --yes | -y) YES=1 ;;
       --native)
-        die "This installer can't run DougBot without Docker yet (--native)." \
-          "On a Mac, the DougBot app runs it without Docker (Use your own server, then Run DougBot on this Mac). Or use Docker: Docker Desktop, OrbStack or Colima on a Mac. On Linux, this installer sets it up."
+        die "$(pick "This installer can't run DougBot without Docker yet (--native)." \
+          "Este instalador ainda não roda o DougBot sem Docker (--native).")" \
+          "$(pick "On a Mac, the DougBot app runs it without Docker (Use your own server, then Run DougBot on this Mac). Or use Docker: Docker Desktop, OrbStack or Colima on a Mac. On Linux, this installer sets it up." \
+            "No Mac, o app do DougBot roda sem Docker (abra o app e escolha rodar o DougBot neste Mac). Ou use o Docker: Docker Desktop, OrbStack ou Colima no Mac. No Linux, este instalador prepara tudo.")"
         ;;
       --dir)
-        [ "$n" -gt 0 ] || die "--dir needs a folder, like --dir /srv/dougbot."
+        [ "$n" -gt 0 ] || die "$(pick "--dir needs a folder, like --dir /srv/dougbot." \
+          "--dir precisa de uma pasta, como --dir /srv/dougbot.")"
         DIR=$1 DIR_FLAG=$1
         shift
         n=$((n - 1))
         ;;
       --dir=*) DIR=${arg#--dir=} DIR_FLAG=${arg#--dir=} ;;
       --github)
-        [ "$n" -gt 0 ] || die "--github needs your GitHub user and token, like --github you:ghp_…"
+        [ "$n" -gt 0 ] || die "$(pick "--github needs your GitHub user and token, like --github you:ghp_…" \
+          "--github precisa do seu usuário e token do GitHub, como --github voce:ghp_…")"
         GITHUB_LOGIN=$1
         shift
         n=$((n - 1))
@@ -75,6 +99,11 @@ main() {
       -h | --help)
         usage
         return 0
+        ;;
+      --lang)
+        # Read above, and passed on: the setup speaks it too.
+        [ "$n" -gt 0 ] || die "$(pick "--lang needs pt or en." "--lang precisa de pt ou en.")"
+        set -- "$@" "$arg"
         ;;
       *)
         # The setup's own options, passed on in order. With --json its stdout is for the result
@@ -91,7 +120,7 @@ main() {
   COMPOSE_ASSET='' COMPOSE_SHA256=''
   case "$OS-$ARCH" in
     Linux-x86_64 | Linux-amd64)
-      PLATFORM="Linux on x64"
+      PLATFORM=$(pick "Linux on x64" "Linux em x64")
       # Baseline: server CPUs may lack AVX2.
       BUN_TARGET=linux-x64-baseline
       BUN_SHA256=e0446eb55995772eb9894bebae9a6be368d985a8b9271ee124486f9946eedd76
@@ -99,32 +128,35 @@ main() {
       COMPOSE_SHA256=db1889184726840f75c4f9c001048430d4f25b3be3cb084d3ddd762bc0aed576
       ;;
     Linux-aarch64 | Linux-arm64)
-      PLATFORM="Linux on arm64"
+      PLATFORM=$(pick "Linux on arm64" "Linux em arm64")
       BUN_TARGET=linux-aarch64
       BUN_SHA256=baa6bb36f51d6e58561e02bbea825038a9df454f673d6d776e8bbf86f8c7850e
       COMPOSE_ASSET=docker-compose-linux-aarch64
       COMPOSE_SHA256=732e3a84c1a0f67256ce80bc2598a24546b10ca05f9faa97efceb1171ece2ef7
       ;;
     Darwin-x86_64)
-      PLATFORM="macOS on Intel" BREW_AT=/usr/local/bin/brew
+      PLATFORM=$(pick "macOS on Intel" "macOS em Intel") BREW_AT=/usr/local/bin/brew
       BUN_TARGET=darwin-x64-baseline
       BUN_SHA256=d4a155adfbfd09155eb3ba05c9e3a544f39297d7a68616d3c7759f67ab5c47dc
       ;;
     Darwin-arm64)
-      PLATFORM="macOS on Apple silicon" BREW_AT=/opt/homebrew/bin/brew
+      PLATFORM=$(pick "macOS on Apple silicon" "macOS em Apple silicon") BREW_AT=/opt/homebrew/bin/brew
       BUN_TARGET=darwin-aarch64
       BUN_SHA256=c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510
       ;;
     *)
-      die "DougBot installs on macOS or Linux, on x64 or arm64, and this is $OS on $ARCH." \
-        "On Windows, run it in WSL 2. Elsewhere, the manual steps: $GUIDE"
+      die "$(pick "DougBot installs on macOS or Linux, on x64 or arm64, and this is $OS on $ARCH." \
+        "O DougBot é instalado em macOS ou Linux, em x64 ou arm64, e este computador é $OS em $ARCH.")" \
+        "$(pick "On Windows, run it in WSL 2. Elsewhere, the manual steps: $GUIDE" \
+          "No Windows, rode dentro do WSL 2. Em outros sistemas, siga o passo a passo manual: $GUIDE")"
       ;;
   esac
   if [ "$OS" = Linux ]; then
     case "$(ldd --version 2>&1 || :)" in
       *musl*)
-        die "This Linux uses musl (Alpine, say), which the installer doesn't support." \
-          "The manual steps work there: $GUIDE"
+        die "$(pick "This Linux uses musl (Alpine, say), which the installer doesn't support." \
+          "Este Linux usa musl (o Alpine, por exemplo), que o instalador não atende.")" \
+          "$(pick "The manual steps work there: $GUIDE" "O passo a passo manual funciona nele: $GUIDE")"
         ;;
     esac
   fi
@@ -174,21 +206,29 @@ main() {
   if [ "$OS" = Linux ]; then
     if command -v docker >/dev/null 2>&1; then DOCKER_VERSION=$(docker_version) || DOCKER_VERSION=''; fi
     if [ "$IS_ROOT" = 0 ] && [ -z "$DOCKER_VERSION" ]; then
-      ROOT_WHY="Docker needs root here"
-      ROOT_FIX="Run this as root, or install Docker yourself ($DOCKER_DOCS) and add your user to the docker group."
+      ROOT_WHY=$(pick "Docker needs root here" "O Docker precisa de permissão de administrador (root) aqui")
+      ROOT_FIX=$(pick "Run this as root, or install Docker yourself ($DOCKER_DOCS) and add your user to the docker group." \
+        "Rode como root, ou instale o Docker você mesmo ($DOCKER_DOCS) e coloque o seu usuário no grupo docker.")
     elif [ "$IS_ROOT" = 0 ] && [ "$COMPUTER" = yes ]; then
-      ROOT_WHY="Making this machine your agents' computer (--computer yes) needs root"
-      ROOT_FIX="Run this as root, or leave out --computer yes and connect a computer later in Settings › Devices."
+      ROOT_WHY=$(pick "Making this machine your agents' computer (--computer yes) needs root" \
+        "Para esta máquina virar o computador dos seus agentes (--computer yes) é preciso ser administrador (root)")
+      ROOT_FIX=$(pick "Run this as root, or leave out --computer yes and connect a computer later in Settings › Devices." \
+        "Rode como root, ou tire o --computer yes e ligue um computador depois em Configurações › Dispositivos.")
     fi
   fi
   if [ -n "$ROOT_WHY" ] && [ "$PLAN" = 0 ]; then as_root "$@"; fi
 
-  if [ "$PLAN" = 1 ]; then t_intro "install plan (--plan: nothing runs)"; else t_intro install; fi
-  if [ "$IS_ROOT" = 1 ]; then t_step "$PLATFORM, as root"; else t_step "$PLATFORM"; fi
-  if [ "$TTY" = /dev/tty ]; then
-    t_step "A terminal: the setup asks its questions there"
+  if [ "$PLAN" = 1 ]; then
+    t_intro "$(pick "install plan (--plan: nothing runs)" "plano de instalação (--plan: nada é executado)")"
   else
-    t_step "No terminal: the setup takes its defaults and the options given"
+    t_intro "$(pick "install" "instalação")"
+  fi
+  if [ "$IS_ROOT" = 1 ]; then t_step "$(pick "$PLATFORM, as root" "$PLATFORM, como root")"; else t_step "$PLATFORM"; fi
+  if [ "$TTY" = /dev/tty ]; then
+    t_step "$(pick "A terminal: the setup asks its questions there" "Há um terminal: as perguntas aparecem aqui")"
+  else
+    t_step "$(pick "No terminal: the setup takes its defaults and the options given" \
+      "Sem terminal: a instalação usa os padrões e as opções informadas")"
   fi
   if [ -n "$ROOT_WHY" ]; then as_root "$@"; fi
 
@@ -214,8 +254,10 @@ main() {
   if [ -n "$LOCAL_SETUP" ]; then
     case $LOCAL_SETUP in /*) ;; *) LOCAL_SETUP=$PWD/$LOCAL_SETUP ;; esac
     [ -f "$LOCAL_SETUP" ] ||
-      die "DOUGBOT_INSTALL_SETUP is $LOCAL_SETUP, which isn't a file." \
-        "Point it at a build of the setup (packages/setup/dist/index.js), or unset it."
+      die "$(pick "DOUGBOT_INSTALL_SETUP is $LOCAL_SETUP, which isn't a file." \
+        "DOUGBOT_INSTALL_SETUP é $LOCAL_SETUP, que não é um arquivo.")" \
+        "$(pick "Point it at a build of the setup (packages/setup/dist/index.js), or unset it." \
+          "Aponte para um setup já construído (packages/setup/dist/index.js), ou apague a variável.")"
     SETUP=$LOCAL_SETUP
   fi
 
@@ -224,21 +266,22 @@ main() {
   if [ -z "$SETUP" ]; then
     SETUP=$DIR/.runtime/setup.js
     run mkdir -p "$DIR/.runtime"
-    fetch "$INSTALL_URL/setup.js" "$SETUP" "Downloading the setup"
+    fetch "$INSTALL_URL/setup.js" "$SETUP" "$(pick "Downloading the setup" "Baixando o assistente de instalação")"
   fi
   set -- "$BUN" "$SETUP" "$@"
   if [ "$PLAN" = 1 ]; then
-    t_step "The setup, in $DIR:"
+    t_step "$(pick "The setup, in $DIR:" "O assistente de instalação, em $DIR:")"
     t_shell "mkdir -p $DIR"
     t_shell "cd $DIR"
     t_shell "$* <$TTY"
     t_gap
-    t_end "Nothing ran. For the setup's own plan, run its command above with --dry-run."
+    t_end "$(pick "Nothing ran. For the setup's own plan, run its command above with --dry-run." \
+      "Nada foi executado. Para ver o plano do assistente, rode o comando acima com --dry-run.")"
     return 0
   fi
   run mkdir -p "$DIR"
   t_gap
-  t_step "The setup, in $DIR:"
+  t_step "$(pick "The setup, in $DIR:" "O assistente de instalação, em $DIR:")"
   t_cmd "$*"
   t_gap
   rm -rf "$WORK"
@@ -250,6 +293,34 @@ main() {
   exec "$@" <"$SETUP_IN"
 }
 
+# SAY, pt or en: LANG_FLAG (--lang), else DOUGBOT_SETUP_LANG or DOUGBOT_LANG (LANG_ASKED), else the locale as POSIX
+# reads it (LC_ALL, LC_MESSAGES, LANG): English for a locale of another language, Portuguese for a Portuguese one and
+# for one that names none (unset, C, POSIX). The setup chooses the same way (packages/setup/src/lang.ts).
+choose_language() {
+  LANG_ASKED=${LANG_FLAG:-${DOUGBOT_SETUP_LANG:-${DOUGBOT_LANG:-}}}
+  case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in
+    '' | C | C.* | POSIX | POSIX.* | [Pp][Tt]*) SAY=pt ;;
+    *) SAY=en ;;
+  esac
+  case $LANG_ASKED in
+    [Pp][Tt] | [Pp][Tt][-_]??) SAY=pt ;;
+    [Ee][Nn] | [Ee][Nn][-_]??) SAY=en ;;
+  esac
+  # term.sh's own words.
+  if [ "$SAY" = pt ]; then
+    T_WORD_YES=Sim T_WORD_NO=Não T_WORD_HINT='(S/n)' T_WORD_YES_KEYS='[SsYy]'
+    T_WORD_STOPPED=Interrompido T_WORD_CANCELED=Cancelado
+  else
+    T_WORD_YES=Yes T_WORD_NO=No T_WORD_HINT='(Y/n)' T_WORD_YES_KEYS='[Yy]'
+    T_WORD_STOPPED=Stopped T_WORD_CANCELED=Canceled
+  fi
+}
+
+# pick ENGLISH PORTUGUÊS: the one in this run's language.
+pick() {
+  if [ "$SAY" = pt ]; then printf '%s' "$2"; else printf '%s' "$1"; fi
+}
+
 # Signs Docker in to DougBot's registry with a GitHub token (--github, DOUGBOT_GITHUB, or asked for while the image is
 # private), once: Docker keeps it in this user's ~/.docker/config.json for every pull after, updates included.
 registry_login() {
@@ -259,17 +330,18 @@ registry_login() {
     while IFS= read -r line || [ -n "$line" ]; do
       case $line in
         *\"$REGISTRY\"*)
-          t_step "Docker is signed in to $REGISTRY"
+          t_step "$(pick "Docker is signed in to $REGISTRY" "O Docker já está conectado ao $REGISTRY")"
           return 0
           ;;
       esac
     done <"$HOME/.docker/config.json"
   fi
   if [ -z "$GITHUB_LOGIN" ] && [ "$TTY" = /dev/tty ] && [ "$PLAN" = 0 ]; then
-    t_info "DougBot's image is for invited people: your GitHub user and a token with read:packages (github.com/settings/tokens)"
-    printf '%s  GitHub user: ' "$T_B" >/dev/tty
+    t_info "$(pick "DougBot's image is for invited people: your GitHub user and a token with read:packages (github.com/settings/tokens)" \
+      "A imagem do DougBot é para convidados: informe o seu usuário do GitHub e um token com read:packages (github.com/settings/tokens)")"
+    printf '%s  %s ' "$T_B" "$(pick "GitHub user:" "Usuário do GitHub:")" >/dev/tty
     read -r gh_user </dev/tty || gh_user=''
-    printf '%s  Token (not shown): ' "$T_B" >/dev/tty
+    printf '%s  %s ' "$T_B" "$(pick "Token (not shown):" "Token (não aparece):")" >/dev/tty
     stty -echo </dev/tty 2>/dev/null || :
     read -r gh_token </dev/tty || gh_token=''
     stty echo </dev/tty 2>/dev/null || :
@@ -279,8 +351,10 @@ registry_login() {
   case $GITHUB_LOGIN in
     ?*:?*) ;;
     *)
-      die "DougBot's image needs a GitHub sign-in, and none was given." \
-        "Run this again with --github you:ghp_… (a token with read:packages), or sign in yourself: docker login $REGISTRY"
+      die "$(pick "DougBot's image needs a GitHub sign-in, and none was given." \
+        "A imagem do DougBot precisa de uma entrada do GitHub, e nenhuma foi informada.")" \
+        "$(pick "Run this again with --github you:ghp_… (a token with read:packages), or sign in yourself: docker login $REGISTRY" \
+          "Rode de novo com --github voce:ghp_… (um token com read:packages), ou entre você mesmo: docker login $REGISTRY")"
       ;;
   esac
   if [ "$PLAN" = 1 ]; then
@@ -289,20 +363,24 @@ registry_login() {
   fi
   printf '%s' "${GITHUB_LOGIN#*:}" | docker login "$REGISTRY" -u "${GITHUB_LOGIN%%:*}" --password-stdin >"$WORK/login.log" 2>&1 || {
     t_tail "$WORK/login.log"
-    die "GitHub didn't accept that user and token for $REGISTRY." \
-      "Check that the token has read:packages and that your account was invited to DougBot, then run this again."
+    die "$(pick "GitHub didn't accept that user and token for $REGISTRY." \
+      "O GitHub não aceitou esse usuário e token no $REGISTRY.")" \
+      "$(pick "Check that the token has read:packages and that your account was invited to DougBot, then run this again." \
+        "Confira se o token tem read:packages e se a sua conta foi convidada para o DougBot, e rode de novo.")"
   }
   GITHUB_LOGIN=''
-  t_step "Docker signed in to $REGISTRY"
+  t_step "$(pick "Docker signed in to $REGISTRY" "Docker conectado ao $REGISTRY")"
 }
 
 usage() {
-  printf '%s\n' "DougBot installer: a self-hosted DougBot on this computer, in one command.
+  printf '%s\n' "$(pick "DougBot installer: a self-hosted DougBot on this computer, in one command.
 
 Usage: curl -fsSL https://dougbot.app/install | sh -s -- [options] [setup options]
        sh install.sh [options] [setup options]
 
   --dir <folder>      Where DougBot lives: /opt/dougbot as root, ~/dougbot otherwise.
+  --lang <pt|en>      The language of this installer and the setup. Without it: DOUGBOT_LANG, else this
+                      computer's locale, Portuguese when the locale names none.
   --github <user:token>
                       Signs Docker in to DougBot's registry with your GitHub user and a token
                       that reads packages (read:packages); DOUGBOT_GITHUB does the same. Not
@@ -320,7 +398,33 @@ Every other option goes to the setup, like --network local or --email skip (the 
 --help lists them). On Linux, --computer yes (this machine as your agents' computer) needs root:
 without it, this runs itself again with sudo. The guide: $GUIDE
 
-DOUGBOT_INSTALL_SETUP=<file> runs that build of the setup instead of the published one."
+DOUGBOT_INSTALL_SETUP=<file> runs that build of the setup instead of the published one." \
+    "Instalador do DougBot: o seu próprio DougBot neste computador, com um comando só.
+
+Uso: curl -fsSL https://dougbot.app/install | sh -s -- [opções] [opções do assistente]
+     sh install.sh [opções] [opções do assistente]
+
+  --dir <pasta>       Onde o DougBot fica: /opt/dougbot como root, ~/dougbot nos outros casos.
+  --lang <pt|en>      O idioma deste instalador e do assistente. Sem a opção: DOUGBOT_LANG, senão o
+                      idioma deste computador, e português quando ele não diz nenhum.
+  --github <usuario:token>
+                      Conecta o Docker ao repositório do DougBot com o seu usuário do GitHub e um
+                      token que lê pacotes (read:packages); DOUGBOT_GITHUB faz o mesmo. Não é
+                      necessário: a imagem é pública.
+  --yes               Liga ou instala o Docker sem perguntar antes: no Linux, com o script do
+                      próprio Docker; no Mac, o Docker Desktop, OrbStack ou Colima que achar, ou o
+                      Colima pelo Homebrew.
+  --plan              Mostra o que faria, sem fazer nada (--dry-run também). Não é o plano do
+                      assistente: pare o assistente na primeira pergunta (Ctrl-C) e rode de novo o
+                      comando que foi mostrado, com --dry-run (com sudo, se este instalador se
+                      rodou de novo com sudo).
+  -h, --help
+
+Todas as outras opções vão para o assistente, como --network local ou --email skip (o --help
+dele mostra todas). No Linux, --computer yes (esta máquina como o computador dos seus agentes)
+precisa de root: sem ele, este instalador se roda de novo com sudo. O guia: $GUIDE
+
+DOUGBOT_INSTALL_SETUP=<arquivo> roda esse assistente no lugar do publicado.")"
 }
 
 die() {
@@ -338,7 +442,8 @@ run() {
   "$@" >"$WORK/run.log" 2>&1 </dev/null || {
     t_shell "$*"
     t_tail "$WORK/run.log"
-    die "That command failed." "Fix what its last lines say, then run this again."
+    die "$(pick "That command failed." "Esse comando falhou.")" \
+      "$(pick "Fix what its last lines say, then run this again." "Resolva o que as últimas linhas dizem e rode de novo.")"
   }
 }
 
@@ -351,7 +456,9 @@ fetch() {
   t_run "$3" curl -fsSL --proto =https --retry 3 -o "$2" "$1" || {
     t_shell "curl -fsSL --proto =https --retry 3 -o $2 $1"
     t_tail "$T_LOG"
-    die "Couldn't download $1." "Check this computer's internet connection, then run this again."
+    die "$(pick "Couldn't download $1." "Não consegui baixar $1.")" \
+      "$(pick "Check this computer's internet connection, then run this again." \
+        "Confira a internet deste computador e rode de novo.")"
   }
 }
 
@@ -364,8 +471,10 @@ verify() {
   fi
   if [ "${sum%% *}" != "$2" ]; then
     rm -f "$1"
-    die "The download of ${1##*/} isn't the file this installer expects (its SHA-256 differs), so it was deleted, not run." \
-      "Run this again. If it happens again, open an issue: https://github.com/DougBotAPP/dougbot/issues"
+    die "$(pick "The download of ${1##*/} isn't the file this installer expects (its SHA-256 differs), so it was deleted, not run." \
+      "O arquivo baixado ${1##*/} não é o que este instalador esperava (o SHA-256 é diferente), então foi apagado sem rodar.")" \
+      "$(pick "Run this again. If it happens again, open an issue: https://github.com/DougBotAPP/dougbot/issues" \
+        "Rode de novo. Se acontecer outra vez, abra um chamado: https://github.com/DougBotAPP/dougbot/issues")"
   fi
 }
 
@@ -400,6 +509,10 @@ docker_version() {
   return "$status"
 }
 
+docker_engine() {
+  pick "the Docker engine" "o motor do Docker"
+}
+
 # As root here: a non-root run without Docker ran itself again as root before this.
 linux_docker() {
   if [ -n "$DOCKER_VERSION" ]; then
@@ -408,41 +521,54 @@ linux_docker() {
     return 0
   fi
   if command -v docker >/dev/null 2>&1; then
-    agree "Docker is installed, but its engine isn't running. Start it now (systemctl enable --now docker)?" \
-      "Docker is installed, but its engine doesn't answer." \
-      "Start it (systemctl start docker) and run this again, or pass --yes to start it."
-    start_engine "the Docker engine" systemctl enable --now docker
+    agree "$(pick "Docker is installed, but its engine isn't running. Start it now (systemctl enable --now docker)?" \
+      "O Docker está instalado, mas desligado. Ligar agora (systemctl enable --now docker)?")" \
+      "$(pick "Docker is installed, but its engine doesn't answer." "O Docker está instalado, mas não responde.")" \
+      "$(pick "Start it (systemctl start docker) and run this again, or pass --yes to start it." \
+        "Ligue com systemctl start docker e rode de novo, ou passe --yes para o instalador ligar.")"
+    start_engine "$(docker_engine)" systemctl enable --now docker
     compose_plugin
     return 0
   fi
 
   if [ "$YES" = 1 ]; then
-    t_step "Docker isn't installed: installing it with Docker's own script (--yes)"
+    t_step "$(pick "Docker isn't installed: installing it with Docker's own script (--yes)" \
+      "O Docker não está instalado: instalando com o script do próprio Docker (--yes)")"
   elif [ "$TTY" = /dev/null ]; then
-    stop_or_note "Docker isn't installed, and with no terminal to ask, this installer won't install it on its own." \
-      "Pass --yes to install it with Docker's script (get.docker.com), or install Docker yourself: $DOCKER_DOCS"
+    stop_or_note "$(pick "Docker isn't installed, and with no terminal to ask, this installer won't install it on its own." \
+      "O Docker não está instalado e, sem um terminal para perguntar, o instalador não instala por conta própria.")" \
+      "$(pick "Pass --yes to install it with Docker's script (get.docker.com), or install Docker yourself: $DOCKER_DOCS" \
+        "Passe --yes para instalar com o script do Docker (get.docker.com), ou instale você mesmo: $DOCKER_DOCS")"
   elif [ "$PLAN" = 1 ]; then
-    t_step "Docker isn't installed: installing it with Docker's own script, once you say yes (--yes doesn't ask)"
+    t_step "$(pick "Docker isn't installed: installing it with Docker's own script, once you say yes (--yes doesn't ask)" \
+      "O Docker não está instalado: instala com o script do próprio Docker, depois que você disser sim (com --yes não pergunta)")"
   else
     t_gap
-    t_ask "Docker isn't installed. Install it now with Docker's own script (get.docker.com)?" ||
-      die "DougBot runs on Docker here." "Install Docker yourself ($DOCKER_DOCS) and run this again."
+    t_ask "$(pick "Docker isn't installed. Install it now with Docker's own script (get.docker.com)?" \
+      "O DougBot precisa do Docker, um programa gratuito que ainda não está aqui. Instalar agora com o script do próprio Docker (get.docker.com)?")" ||
+      die "$(pick "DougBot runs on Docker here." "Aqui o DougBot roda em cima do Docker.")" \
+        "$(pick "Install Docker yourself ($DOCKER_DOCS) and run this again." \
+          "Instale o Docker você mesmo ($DOCKER_DOCS) e rode de novo.")"
   fi
-  fetch https://get.docker.com "$WORK/get-docker.sh" "Downloading Docker's install script"
+  fetch https://get.docker.com "$WORK/get-docker.sh" \
+    "$(pick "Downloading Docker's install script" "Baixando o script de instalação do Docker")"
   if [ "$PLAN" = 1 ]; then
     t_shell "sh $WORK/get-docker.sh"
-    t_step "Compose comes with it"
+    t_step "$(pick "Compose comes with it" "O Compose vem junto")"
     return 0
   fi
-  t_run "Installing Docker with Docker's own script" sh "$WORK/get-docker.sh" || {
+  t_run "$(pick "Installing Docker with Docker's own script" "Instalando o Docker (leva alguns minutos)")" sh "$WORK/get-docker.sh" || {
     t_tail "$T_LOG"
-    die "Docker's install script failed (its last lines above)." \
-      "Install Docker by hand ($DOCKER_DOCS), then run this again."
+    die "$(pick "Docker's install script failed (its last lines above)." \
+      "O script de instalação do Docker falhou (veja as últimas linhas acima).")" \
+      "$(pick "Install Docker by hand ($DOCKER_DOCS), then run this again." \
+        "Instale o Docker à mão ($DOCKER_DOCS) e rode de novo.")"
   }
   if DOCKER_VERSION=$(docker_version); then
-    t_step "Docker $DOCKER_VERSION, installed with Docker's own script"
+    t_step "$(pick "Docker $DOCKER_VERSION, installed with Docker's own script" \
+      "Docker $DOCKER_VERSION, instalado com o script do próprio Docker")"
   else
-    start_engine "the Docker engine" systemctl enable --now docker
+    start_engine "$(docker_engine)" systemctl enable --now docker
   fi
   compose_plugin
 }
@@ -451,7 +577,7 @@ linux_docker() {
 # sees the rest of it.
 stop_or_note() {
   if [ "$PLAN" = 0 ]; then die "$1" "$2"; fi
-  t_warn "A real run stops here. $1 $2"
+  t_warn "$(pick "A real run stops here." "Uma instalação de verdade para aqui.") $1 $2"
 }
 
 # agree QUESTION ERROR FIX: yes with --yes, asked on a terminal (no stops with ERROR and FIX), ERROR and FIX with no
@@ -474,21 +600,24 @@ start_engine() {
   shift
   if [ "$PLAN" = 1 ]; then
     t_shell "$*"
-    t_step "Then waits for Docker to answer"
+    t_step "$(pick "Then waits for Docker to answer" "Depois espera o Docker responder")"
     return 0
   fi
-  t_run "Starting $e_name" "$@" || {
+  t_run "$(pick "Starting $e_name" "Ligando $e_name")" "$@" || {
     t_tail "$T_LOG"
-    die "Starting $e_name failed (its last lines above)." "Start it yourself, then run this again."
+    die "$(pick "Starting $e_name failed (its last lines above)." "Não consegui ligar $e_name (veja as últimas linhas acima).")" \
+      "$(pick "Start it yourself, then run this again." "Ligue você mesmo e rode de novo.")"
   }
-  t_run "Waiting for Docker to answer" wait_docker ||
-    die "$e_name started, but Docker still doesn't answer after 3 minutes." \
-      "Open $e_name and see what it says, then run this again."
+  t_run "$(pick "Waiting for Docker to answer" "Esperando o Docker responder")" wait_docker ||
+    die "$(pick "$e_name started, but Docker still doesn't answer after 3 minutes." \
+      "Liguei $e_name, mas o Docker continua sem responder depois de 3 minutos.")" \
+      "$(pick "Open $e_name and see what it says, then run this again." "Abra $e_name, veja o que aparece e rode de novo.")"
   DOCKER_VERSION=$(docker_version) || DOCKER_VERSION='?'
-  case $e_name in
-    "the Docker engine") t_step "Docker $DOCKER_VERSION, started" ;;
-    *) t_step "Docker $DOCKER_VERSION, started ($e_name)" ;;
-  esac
+  if [ "$e_name" = "$(docker_engine)" ]; then
+    t_step "$(pick "Docker $DOCKER_VERSION, started" "Docker $DOCKER_VERSION, ligado")"
+  else
+    t_step "$(pick "Docker $DOCKER_VERSION, started ($e_name)" "Docker $DOCKER_VERSION, ligado ($e_name)")"
+  fi
 }
 
 # Up to 3 minutes for the engine to answer.
@@ -523,7 +652,9 @@ mac_docker() {
   elif command -v colima >/dev/null 2>&1; then
     mac_start Colima colima start
   elif command -v docker >/dev/null 2>&1; then
-    die "Docker is on this Mac, but it doesn't answer." "Start it (Docker Desktop, OrbStack or Colima) and run this again."
+    die "$(pick "Docker is on this Mac, but it doesn't answer." "O Docker está neste Mac, mas não responde.")" \
+      "$(pick "Start it (Docker Desktop, OrbStack or Colima) and run this again." \
+        "Abra o programa (Docker Desktop, OrbStack ou Colima) e rode de novo.")"
   else
     mac_colima
     return 0
@@ -541,17 +672,20 @@ mac_compose() {
     return 0
   fi
   if [ -n "$have" ]; then
-    c_what="Compose $have is older than the $MIN_COMPOSE DougBot needs."
+    c_what=$(pick "Compose $have is older than the $MIN_COMPOSE DougBot needs." \
+      "O Compose $have é mais antigo que o $MIN_COMPOSE que o DougBot precisa.")
   else
-    c_what="This Mac's Docker has no Compose."
+    c_what=$(pick "This Mac's Docker has no Compose." "O Docker deste Mac não tem o Compose.")
   fi
-  c_how="Docker Desktop and OrbStack include it: update the one you use. With Colima: brew install docker-compose, then mkdir -p ~/.docker/cli-plugins and ln -sfn \$(brew --prefix)/opt/docker-compose/bin/docker-compose ~/.docker/cli-plugins/docker-compose. Then run this again."
+  c_how=$(pick "Docker Desktop and OrbStack include it: update the one you use. With Colima: brew install docker-compose, then mkdir -p ~/.docker/cli-plugins and ln -sfn \$(brew --prefix)/opt/docker-compose/bin/docker-compose ~/.docker/cli-plugins/docker-compose. Then run this again." \
+    "O Docker Desktop e o OrbStack já trazem o Compose: atualize o que você usa. Com o Colima: brew install docker-compose, depois mkdir -p ~/.docker/cli-plugins e ln -sfn \$(brew --prefix)/opt/docker-compose/bin/docker-compose ~/.docker/cli-plugins/docker-compose. Depois rode de novo.")
   find_brew
   if ! command -v colima >/dev/null 2>&1 || [ -z "$BREW" ]; then
     stop_or_note "$c_what" "$c_how"
     return 0
   fi
-  agree "$c_what Install it with Homebrew (brew install docker-compose)?" "$c_what" "$c_how"
+  agree "$c_what $(pick "Install it with Homebrew (brew install docker-compose)?" \
+    "Instalar pelo Homebrew (brew install docker-compose)?")" "$c_what" "$c_how"
   brew_docker "Compose" docker-compose
   if [ "$PLAN" = 1 ]; then return 0; fi
   version_at_least "$(compose_version)" "$MIN_COMPOSE" || die "$c_what" "$c_how"
@@ -573,58 +707,76 @@ brew_docker() {
     t_shell "ln -sfn <brew>/opt/docker-compose/bin/docker-compose ~/.docker/cli-plugins/docker-compose"
     return 0
   fi
-  t_run "Installing $b_what (Homebrew)" "$BREW" install "$@" || {
+  t_run "$(pick "Installing $b_what (Homebrew)" "Instalando $b_what (Homebrew)")" "$BREW" install "$@" || {
     t_tail "$T_LOG"
-    die "Homebrew couldn't install $b_what (its last lines above)." "Fix what it says, then run this again."
+    die "$(pick "Homebrew couldn't install $b_what (its last lines above)." \
+      "O Homebrew não conseguiu instalar $b_what (veja as últimas linhas acima).")" \
+      "$(pick "Fix what it says, then run this again." "Resolva o que ele diz e rode de novo.")"
   }
   # Docker finds Compose among its plugins.
   mkdir -p "${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins"
   ln -sfn "$("$BREW" --prefix)/opt/docker-compose/bin/docker-compose" \
     "${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins/docker-compose"
-  t_step "$b_what, installed with Homebrew"
+  t_step "$(pick "$b_what, installed with Homebrew" "$b_what, instalado pelo Homebrew")"
 }
 
 # mac_start NAME COMMAND…: a Docker this Mac has but isn't running, started after asking.
 mac_start() {
   m_name=$1
-  agree "$m_name is on this Mac, but it isn't running. Start it now?" \
-    "Docker is on this Mac, but it doesn't answer." \
-    "Start it ($m_name) and run this again, or pass --yes to start it."
-  if [ "$PLAN" = 1 ]; then t_step "$m_name isn't running: starting it, once you say yes (--yes doesn't ask)"; fi
+  agree "$(pick "$m_name is on this Mac, but it isn't running. Start it now?" "O $m_name está neste Mac, mas desligado. Ligar agora?")" \
+    "$(pick "Docker is on this Mac, but it doesn't answer." "O Docker está neste Mac, mas não responde.")" \
+    "$(pick "Start it ($m_name) and run this again, or pass --yes to start it." \
+      "Abra o $m_name e rode de novo, ou passe --yes para o instalador ligar.")"
+  if [ "$PLAN" = 1 ]; then
+    t_step "$(pick "$m_name isn't running: starting it, once you say yes (--yes doesn't ask)" \
+      "O $m_name está desligado: liga depois que você disser sim (com --yes não pergunta)")"
+  fi
   start_engine "$@"
 }
 
 # No Docker at all: Colima, its docker command and Compose with Homebrew (Homebrew first), then Colima started.
 mac_colima() {
-  agree "This Mac has no Docker. Install Colima (Docker's engine, open source, no window) with Homebrew and start it?" \
-    "This installer runs DougBot on Docker, and this Mac doesn't have it." \
-    "Install Docker Desktop, OrbStack or Colima, start it, and run this again (--yes installs Colima with Homebrew). Or, with no Docker, open the DougBot app: Use your own server, then Run DougBot on this Mac."
+  agree "$(pick "This Mac has no Docker. Install Colima (Docker's engine, open source, no window) with Homebrew and start it?" \
+    "Este Mac não tem o Docker. Instalar o Colima (o motor do Docker, de código aberto, sem janela) pelo Homebrew e ligar?")" \
+    "$(pick "This installer runs DougBot on Docker, and this Mac doesn't have it." \
+      "Este instalador roda o DougBot em cima do Docker, e este Mac não tem o Docker.")" \
+    "$(pick "Install Docker Desktop, OrbStack or Colima, start it, and run this again (--yes installs Colima with Homebrew). Or, with no Docker, open the DougBot app: Use your own server, then Run DougBot on this Mac." \
+      "Instale o Docker Desktop, o OrbStack ou o Colima, abra e rode de novo (com --yes o Colima é instalado pelo Homebrew). Ou, sem Docker, abra o app do DougBot e escolha rodar o DougBot neste Mac.")"
   find_brew
   if [ "$PLAN" = 1 ]; then
-    t_step "No Docker: installing Colima with Homebrew and starting it, once you say yes (--yes doesn't ask)"
+    t_step "$(pick "No Docker: installing Colima with Homebrew and starting it, once you say yes (--yes doesn't ask)" \
+      "Sem Docker: instala o Colima pelo Homebrew e liga, depois que você disser sim (com --yes não pergunta)")"
   fi
   if [ -z "$BREW" ]; then
     if [ "$TTY" = /dev/null ]; then
-      stop_or_note "Installing Colima needs Homebrew, and Homebrew's installer needs a terminal to ask for your password." \
-        "Run this in Terminal, or install Homebrew (https://brew.sh) or Docker Desktop, OrbStack or Colima, then run this again."
+      stop_or_note "$(pick "Installing Colima needs Homebrew, and Homebrew's installer needs a terminal to ask for your password." \
+        "Instalar o Colima precisa do Homebrew, e o instalador do Homebrew precisa de um terminal para pedir a sua senha.")" \
+        "$(pick "Run this in Terminal, or install Homebrew (https://brew.sh) or Docker Desktop, OrbStack or Colima, then run this again." \
+          "Rode isto no Terminal, ou instale o Homebrew (https://brew.sh), o Docker Desktop, o OrbStack ou o Colima e rode de novo.")"
     fi
-    fetch "$BREW_INSTALL" "$WORK/brew-install.sh" "Downloading Homebrew's install script"
+    fetch "$BREW_INSTALL" "$WORK/brew-install.sh" \
+      "$(pick "Downloading Homebrew's install script" "Baixando o script de instalação do Homebrew")"
     if [ "$PLAN" = 1 ]; then
       t_shell "/bin/bash $WORK/brew-install.sh"
       BREW=$BREW_AT
     else
-      t_info "Homebrew first: its installer asks for your password, and may install Apple's command line tools"
+      t_info "$(pick "Homebrew first: its installer asks for your password, and may install Apple's command line tools" \
+        "Primeiro o Homebrew: o instalador dele pede a sua senha e pode instalar as ferramentas de linha de comando da Apple")"
       /bin/bash "$WORK/brew-install.sh" </dev/tty >&"$T_FD" 2>&1 ||
-        die "Homebrew's installer stopped (its output above)." "Install Homebrew (https://brew.sh), then run this again."
+        die "$(pick "Homebrew's installer stopped (its output above)." "O instalador do Homebrew parou (veja acima).")" \
+          "$(pick "Install Homebrew (https://brew.sh), then run this again." "Instale o Homebrew (https://brew.sh) e rode de novo.")"
       find_brew
       [ -n "$BREW" ] || BREW=$BREW_AT
-      [ -x "$BREW" ] || die "Homebrew's installer ended, but brew isn't there." "Open a new Terminal and run this again."
-      t_step "Homebrew, installed"
+      [ -x "$BREW" ] || die "$(pick "Homebrew's installer ended, but brew isn't there." \
+        "O instalador do Homebrew terminou, mas o comando brew não apareceu.")" \
+        "$(pick "Open a new Terminal and run this again." "Abra um Terminal novo e rode de novo.")"
+      t_step "$(pick "Homebrew, installed" "Homebrew, instalado")"
     fi
   fi
   PATH=${BREW%/brew}:$PATH
   export PATH
-  brew_docker "Colima, Docker's command line and Compose" colima docker docker-compose
+  brew_docker "$(pick "Colima, Docker's command line and Compose" "Colima, a linha de comando do Docker e o Compose")" \
+    colima docker docker-compose
   start_engine Colima colima start
 }
 
@@ -642,22 +794,29 @@ compose_plugin() {
     plugins=${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins
   fi
   if [ "$PLAN" = 0 ]; then
-    if [ -n "$have" ]; then t_warn "Compose $have is older than the $MIN_COMPOSE DougBot needs"; fi
+    if [ -n "$have" ]; then
+      t_warn "$(pick "Compose $have is older than the $MIN_COMPOSE DougBot needs" \
+        "O Compose $have é mais antigo que o $MIN_COMPOSE que o DougBot precisa")"
+    fi
   elif [ -n "$have" ]; then
-    t_step "Compose $have is older than $MIN_COMPOSE: installing Compose $COMPOSE_VERSION (SHA-256 checked) in $plugins"
+    t_step "$(pick "Compose $have is older than $MIN_COMPOSE: installing Compose $COMPOSE_VERSION (SHA-256 checked) in $plugins" \
+      "O Compose $have é mais antigo que o $MIN_COMPOSE: instalando o Compose $COMPOSE_VERSION (SHA-256 conferido) em $plugins")"
   else
-    t_step "Docker has no Compose plugin: installing Compose $COMPOSE_VERSION (SHA-256 checked) in $plugins"
+    t_step "$(pick "Docker has no Compose plugin: installing Compose $COMPOSE_VERSION (SHA-256 checked) in $plugins" \
+      "O Docker está sem o Compose: instalando o Compose $COMPOSE_VERSION (SHA-256 conferido) em $plugins")"
   fi
   fetch "https://github.com/docker/compose/releases/download/v$COMPOSE_VERSION/$COMPOSE_ASSET" "$WORK/docker-compose" \
-    "Downloading Compose $COMPOSE_VERSION"
+    "$(pick "Downloading Compose $COMPOSE_VERSION" "Baixando o Compose $COMPOSE_VERSION")"
   verify "$WORK/docker-compose" "$COMPOSE_SHA256"
   run chmod 755 "$WORK/docker-compose"
   run mkdir -p "$plugins"
   run mv "$WORK/docker-compose" "$plugins/docker-compose"
   if [ "$PLAN" = 1 ]; then return 0; fi
   version_at_least "$(compose_version)" "$MIN_COMPOSE" ||
-    die "Compose doesn't answer after installing it in $plugins." "See what docker compose version says, then run this again."
-  t_step "Compose $COMPOSE_VERSION, installed in $plugins (SHA-256 checked)"
+    die "$(pick "Compose doesn't answer after installing it in $plugins." "O Compose não responde depois de instalado em $plugins.")" \
+      "$(pick "See what docker compose version says, then run this again." "Veja o que diz o comando docker compose version e rode de novo.")"
+  t_step "$(pick "Compose $COMPOSE_VERSION, installed in $plugins (SHA-256 checked)" \
+    "Compose $COMPOSE_VERSION, instalado em $plugins (SHA-256 conferido)")"
 }
 
 compose_version() {
@@ -670,15 +829,19 @@ compose_version() {
 # Docker, or the agents' computer, needs root (ROOT_WHY, and ROOT_FIX without sudo): the same install again, as
 # root. Under curl | sh, $0 is the shell and there is no file to run again, so it downloads the published installer.
 as_root() {
-  command -v sudo >/dev/null 2>&1 || die "$ROOT_WHY, and this computer has no sudo." "$ROOT_FIX"
+  command -v sudo >/dev/null 2>&1 ||
+    die "$ROOT_WHY$(pick ", and this computer has no sudo." ", e este computador não tem o sudo.")" "$ROOT_FIX"
   script=$0
   if is_installer "$script"; then
-    t_info "$ROOT_WHY: running this installer again as root"
+    t_info "$ROOT_WHY: $(pick "running this installer again as root" "rodando o instalador de novo como root")"
   else
     script=$WORK/install.sh
-    t_info "$ROOT_WHY: downloading this installer to run it again as root"
-    fetch "$INSTALL_URL" "$script" "Downloading this installer"
+    t_info "$ROOT_WHY: $(pick "downloading this installer to run it again as root" \
+      "baixando o instalador para rodar de novo como root")"
+    fetch "$INSTALL_URL" "$script" "$(pick "Downloading this installer" "Baixando o instalador")"
   fi
+  # The root run speaks the same language: sudo may drop the locale, and DOUGBOT_LANG with it.
+  if [ -z "$LANG_FLAG" ]; then set -- --lang "$SAY" "$@"; fi
   # An install this user has keeps its folder: as root, the default folder is another one.
   if [ -z "$DIR_FLAG" ] && [ -f "${HOME:-}/dougbot/.env" ]; then DIR_FLAG=$HOME/dougbot; fi
   if [ -z "$DIR_FLAG" ] && [ -f "${HOME:-}/agentes/.env" ]; then DIR_FLAG=$HOME/agentes; fi
@@ -689,7 +852,8 @@ as_root() {
   if [ -n "$GITHUB_LOGIN" ]; then set -- "$@" --github "$GITHUB_LOGIN"; fi
   if [ "$PLAN" = 1 ]; then
     t_gap
-    t_end "With --plan it stops here. As root, --plan shows the rest."
+    t_end "$(pick "With --plan it stops here. As root, --plan shows the rest." \
+      "Com --plan ele para aqui. Como root, o --plan mostra o resto.")"
     exit 0
   fi
   # The setup's options given in the environment go along, which sudo otherwise drops. By name only: their values,
@@ -735,26 +899,31 @@ get_bun() {
     return 0
   fi
   if [ "$PLAN" = 1 ]; then
-    t_step "Bun $BUN_VERSION, to run the setup: downloading it (SHA-256 checked) into $DIR/.runtime"
+    t_step "$(pick "Bun $BUN_VERSION, to run the setup: downloading it (SHA-256 checked) into $DIR/.runtime" \
+      "Bun $BUN_VERSION, para rodar o assistente: baixa (SHA-256 conferido) em $DIR/.runtime")"
   fi
   fetch "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-$BUN_TARGET.zip" "$WORK/bun.zip" \
-    "Downloading Bun $BUN_VERSION"
+    "$(pick "Downloading Bun $BUN_VERSION" "Baixando o Bun $BUN_VERSION")"
   verify "$WORK/bun.zip" "$BUN_SHA256"
   if [ "$PLAN" = 1 ] || command -v unzip >/dev/null 2>&1; then
     run unzip -q -o "$WORK/bun.zip" -d "$WORK"
   elif command -v python3 >/dev/null 2>&1; then
     run python3 -m zipfile -e "$WORK/bun.zip" "$WORK"
   else
-    die "Unpacking Bun needs unzip or python3, and this computer has neither." \
-      "Install unzip (apt-get install unzip, say) and run this again."
+    die "$(pick "Unpacking Bun needs unzip or python3, and this computer has neither." \
+      "Para abrir o Bun é preciso o unzip ou o python3, e este computador não tem nenhum dos dois.")" \
+      "$(pick "Install unzip (apt-get install unzip, say) and run this again." \
+        "Instale o unzip (apt-get install unzip, por exemplo) e rode de novo.")"
   fi
   run chmod 755 "$WORK/bun-$BUN_TARGET/bun"
   run mkdir -p "$DIR/.runtime"
   run mv "$WORK/bun-$BUN_TARGET/bun" "$BUN"
   if [ "$PLAN" = 1 ]; then return 0; fi
   [ "$("$BUN" --version </dev/null 2>/dev/null || :)" = "$BUN_VERSION" ] ||
-    die "Bun $BUN_VERSION doesn't start on this computer." "The manual steps don't need it: $GUIDE"
-  t_step "Bun $BUN_VERSION for the setup, in $DIR/.runtime (SHA-256 checked)"
+    die "$(pick "Bun $BUN_VERSION doesn't start on this computer." "O Bun $BUN_VERSION não funciona neste computador.")" \
+      "$(pick "The manual steps don't need it: $GUIDE" "O passo a passo manual não precisa dele: $GUIDE")"
+  t_step "$(pick "Bun $BUN_VERSION for the setup, in $DIR/.runtime (SHA-256 checked)" \
+    "Bun $BUN_VERSION para o assistente, em $DIR/.runtime (SHA-256 conferido)")"
 }
 
 # --- term.sh: packages/setup/src/term-sh.ts, kept equal by a test ---
@@ -762,6 +931,9 @@ get_bun() {
 # terminal can't take it (no color with NO_COLOR or TERM=dumb, ASCII marks and no logo on the Linux console), and
 # no line, logo or animation when the output isn't a terminal (cloud-init, CI, the setup reading it). Only
 # function definitions, so a download cut short runs nothing.
+#
+# Its own few words are English; a script that speaks another language sets T_WORD_YES, T_WORD_NO, T_WORD_HINT (what
+# t_ask shows), T_WORD_YES_KEYS (the first letters that mean yes, as a pattern), T_WORD_STOPPED and T_WORD_CANCELED.
 
 # t_init FD: everything goes to FD (1, or 2 when stdout is for --json), drawn for what that terminal shows.
 t_init() {
@@ -860,7 +1032,7 @@ t_fail() {
 
 # └ Stopped where the frame is drawn. A log ends on the failure itself, so whatever reads its last line for
 # the reason (the setup, a provisioner) finds it there.
-t_stop() { if [ "$T_OPEN" = 1 ]; then t_end Stopped; fi; }
+t_stop() { if [ "$T_OPEN" = 1 ]; then t_end "${T_WORD_STOPPED:-Stopped}"; fi; }
 
 # t_end [TEXT]: └ and TEXT once the frame is open, which closes it; a log gets TEXT alone.
 t_end() {
@@ -979,17 +1151,17 @@ t_ask() {
   t_fd=$T_FD T_FD=3
   {
     t_say "$C_ACC$M_ASK$C_OFF" "$C_BOLD" "$1"
-    printf '%s  %s(Y/n)%s ' "$C_ACC$M_BAR$C_OFF" "$C_DIM" "$C_OFF" >&3
+    printf '%s  %s%s%s ' "$C_ACC$M_BAR$C_OFF" "$C_DIM" "${T_WORD_HINT:-(Y/n)}" "$C_OFF" >&3
   } 3>/dev/tty
   T_FD=$t_fd
   read -r t_a </dev/tty || t_a=n
-  case $t_a in '' | [Yy]*) t_a=Yes ;; *) t_a=No ;; esac
+  case $t_a in '' | ${T_WORD_YES_KEYS:-[Yy]}*) t_a=${T_WORD_YES:-Yes} ;; *) t_a=${T_WORD_NO:-No} ;; esac
   if [ "$T_FRAME" = 1 ]; then
     t_n=$(printf '%s\n' "$1" | t_fold | wc -l) || t_n=1
     printf '%s[%dA\r%s[J' "$E" $((t_n + 1)) "$E" >/dev/tty
   fi
   t_say "$C_OK$M_DONE$C_OFF" '' "$1 $t_a"
-  [ "$t_a" = Yes ]
+  [ "$t_a" = "${T_WORD_YES:-Yes}" ]
 }
 
 # t_run LABEL COMMAND…: COMMAND under a spinner with the seconds beside LABEL, its output kept in $T_LOG (in
@@ -1007,7 +1179,7 @@ t_run() {
   T_LOG=$(mktemp "${T_LOGS:-${TMPDIR:-/tmp}}/dougbot-log.XXXXXX" 2>/dev/null) || T_LOG=/dev/null
   t_spin "$$" "$t_label" &
   t_sp=$!
-  trap 't_unspin; t_say "$C_FAIL$M_FAIL$C_OFF" "" Canceled; t_end; exit 130' INT TERM HUP
+  trap 't_unspin; t_say "$C_FAIL$M_FAIL$C_OFF" "" "${T_WORD_CANCELED:-Canceled}"; t_end; exit 130' INT TERM HUP
   t_rc=0
   "$@" >"$T_LOG" 2>&1 </dev/null || t_rc=$?
   trap - INT TERM HUP

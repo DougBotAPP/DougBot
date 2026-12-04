@@ -112,4 +112,13 @@ export const strings: Partial<PushStrings> = {
   joinSuggestionTitlePersonal: (by, name) => `${by} 님이 ${name} 님을 초대하자고 제안했어요`,
   teamWeekReadyPersonal: "한 주 정리가 준비됐어요",
   teamWatchStill: (n) => `${n}건이 아직 기다리고 있어요`,
+  liveWorking: "작업 중",
+  liveQueued: "대기 중",
+  liveWaitsOnYou: "회원님을 기다리는 중",
+  liveDone: "완료",
+  liveStopped: "중지됨",
+  liveFailed: "끝내지 못함",
+  liveStep: (n, total) => `${n}/${total}`,
+  liveQuote: (text) => `“${text}”`,
+  liveStale: "앱을 열어 진행 상황 보기",
 };

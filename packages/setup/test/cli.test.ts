@@ -1,19 +1,20 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const CLI = join(import.meta.dir, "../src/cli.ts");
+const COMPOSE = join(import.meta.dir, "../../../docker-compose.yml");
 
 /** The setup as inside the app image (no Docker to drive), in an empty folder, its answers piped in. */
-async function setup(args: string[], answers: string[]) {
+async function setup(args: string[], answers: string[], env: Record<string, string> = { LANG: "en_US.UTF-8" }) {
   const dir = mkdtempSync(join(tmpdir(), "agentes-setup-"));
   try {
     const script = `const { main } = await import(${JSON.stringify(CLI)});
 process.exitCode = await main(${JSON.stringify(args)}, { image: true });`;
     const child = Bun.spawn([process.execPath, "-e", script], {
       cwd: dir,
-      env: { PATH: process.env.PATH ?? "", HOME: dir, NO_COLOR: "1" },
+      env: { PATH: process.env.PATH ?? "", HOME: dir, NO_COLOR: "1", ...env },
       stdin: new Blob([answers.map((a) => `${a}\n`).join("")]),
       stdout: "pipe",
       stderr: "pipe",
@@ -29,6 +30,86 @@ process.exitCode = await main(${JSON.stringify(args)}, { image: true });`;
   }
 }
 
+/** A folder, and a PATH with a `docker` that answers as a healthy one and changes nothing. */
+function sandbox() {
+  const dir = mkdtempSync(join(tmpdir(), "agentes-setup-"));
+  const bin = mkdtempSync(join(tmpdir(), "agentes-setup-bin-"));
+  writeFileSync(
+    join(bin, "docker"),
+    `#!/bin/sh
+case "$*" in
+  "version --format"*) echo 27.0.0 ;;
+  "compose version --short") echo 2.30.0 ;;
+  "compose exec -T dougbot bun -e"*) echo '{"health":{"status":"ok","version":"1.0.0"},"firstRun":true}' ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  return {
+    dir,
+    bin,
+    remove() {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(bin, { recursive: true, force: true });
+    },
+  };
+}
+
+/**
+ * Every question, answered on a pseudo-terminal as a person would, on a Mac whatever machine runs this (it is asked
+ * about the agents' computer and about commands there): a public domain with SMTP email, and nothing started.
+ */
+async function everyQuestion(LANG: string, script: [string, string][]) {
+  const box = sandbox();
+  try {
+    copyFileSync(COMPOSE, join(box.dir, "docker-compose.yml"));
+    const code = `Object.defineProperty(process, "platform", { value: "darwin" });
+const { main } = await import(${JSON.stringify(CLI)});
+process.exitCode = await main(["--no-start"]);`;
+    let raw = "";
+    const decoder = new TextDecoder();
+    const child = Bun.spawn([process.execPath, "-e", code], {
+      cwd: box.dir,
+      env: { PATH: `${box.bin}:/usr/bin:/bin`, HOME: box.dir, TERM: "xterm", NO_COLOR: "1", LANG },
+      terminal: {
+        cols: 100,
+        rows: 200,
+        data: (_terminal, bytes) => {
+          raw += decoder.decode(bytes);
+        },
+      },
+    });
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: the terminal's escapes are what it leaves out
+    const screen = () => raw.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replaceAll("\r", "");
+    // Claude Code and Codex may be installed on the machine running this: then they aren't asked about.
+    const asked = script.filter(
+      ([question]) =>
+        !/For the agents|Para os agentes/.test(question) ||
+        ["claude", "codex"].some(
+          (name) => !existsSync(`/usr/local/bin/${name}`) && !existsSync(`/opt/homebrew/bin/${name}`),
+        ),
+    );
+    let from = 0;
+    for (const [question, answer] of asked) {
+      const deadline = Date.now() + 20_000;
+      while (!screen().slice(from).includes(question)) {
+        if (Date.now() > deadline) throw new Error(`never asked "${question}":\n${screen()}`);
+        await Bun.sleep(20);
+      }
+      from = screen().length;
+      child.terminal?.write(answer);
+    }
+    const exit = await child.exited;
+    await Bun.sleep(50);
+    return { out: screen(), code: exit, written: readdirSync(box.dir) };
+  } finally {
+    box.remove();
+  }
+}
+
+const ENTER = "\r";
+const SMTP = "smtps://u:p@smtp.exemplo.com:465\r";
+
 test("a secret answer piped to the setup leaves only marks in its output", async () => {
   // The second answer is no choice at all: the setup stops there, before it writes anything.
   const { out, code, written } = await setup(["--network", "tailscale"], ["tskey-auth-EXAMPLE00000000", "9"]);
@@ -39,3 +120,107 @@ test("a secret answer piped to the setup leaves only marks in its output", async
   expect(code).toBe(1);
   expect(written).not.toContain(".env");
 }, 60_000);
+
+test("with LANG=pt_BR.UTF-8 every question, its options and the end are in Portuguese", async () => {
+  const { out, code, written } = await everyQuestion(
+    "pt_BR.UTF-8",
+    [
+      ["Como as pessoas vão acessar o seu DougBot?", `2${ENTER}`],
+      ["Qual é o domínio público?", `chat.exemplo.com${ENTER}`],
+      ["E-mail para convites e troca de senha (opcional)", `2${ENTER}`],
+      ["Endereço SMTP", SMTP],
+      ["Remetente", ENTER],
+      ["Usar este Mac como o computador dos seus agentes?", ENTER],
+      ["Eles também podem rodar comandos aqui?", ENTER],
+      ["Instalar o que falta?", ENTER],
+      ["Enviar?", `n${ENTER}`],
+    ].map(([q, a]) => [q === "Instalar o que falta?" ? "Para os agentes" : q, a] as [string, string]),
+  );
+  expect(code).toBe(0);
+  expect(written).toContain(".env");
+  for (const words of [
+    "Tailscale: acesso privado e seguro",
+    "Só nesta máquina (http://localhost)",
+    "Domínio: ",
+    "Pular por enquanto: os links de convite podem ser copiados no app",
+    "Computador dos agentes",
+    "● Sim / ○ Não",
+    "Comandos neste Mac",
+    "Estatísticas de uso",
+    "Enviar? Não",
+    ".env gravado: ",
+    "Próximos passos, nesta pasta",
+    "Rode a instalação de novo",
+  ]) {
+    expect(out).toContain(words);
+  }
+  for (const english of ["How will", "Send them", "Yes", "readable by you", "Run the setup", "agents'"]) {
+    expect(out).not.toContain(english);
+  }
+}, 90_000);
+
+test("with LANG=en_US.UTF-8 the same questions are in English", async () => {
+  const { out, code } = await everyQuestion("en_US.UTF-8", [
+    ["How will people reach this instance?", `2${ENTER}`],
+    ["A public domain", `chat.example.com${ENTER}`],
+    ["Email for invitations and password resets (optional)", `2${ENTER}`],
+    ["SMTP URL", SMTP],
+    ["Sender", ENTER],
+    ["Use this Mac as your agents' computer?", ENTER],
+    ["Can they run commands here too?", ENTER],
+    ["For the agents", ENTER],
+    ["Send them?", `n${ENTER}`],
+  ]);
+  expect(code).toBe(0);
+  for (const words of ["● Yes / ○ No", "Send them? No", "Next, in this directory"]) expect(out).toContain(words);
+  for (const portuguese of ["Como as pessoas", "Sim", "Não", "Próximos"]) expect(out).not.toContain(portuguese);
+}, 90_000);
+
+test("the Tailscale questions, and piped answers, in the locale's language", async () => {
+  const pt = await setup([], ["1", "tskey-auth-EXAMPLE00000000", "9"], { LANG: "pt_BR.UTF-8" });
+  expect(pt.out).toContain("Como as pessoas vão acessar o seu DougBot?");
+  expect(pt.out).toContain("Cole a chave do Tailscale");
+  // A bad piped answer stops with a check and a fix, in Portuguese too.
+  expect(pt.out).toContain("Escolha: digite um número de 1 a 3.");
+  expect(pt.out).toContain("Rode com --help para ver as opções.");
+}, 60_000);
+
+test("a started DougBot ends with its address and what to do now, in each language", async () => {
+  const flags = ["--network", "local", "--email", "skip", "--computer", "no", "--telemetry", "off"];
+  for (const [LANG, said] of [
+    [
+      "pt_BR.UTF-8",
+      ["DougBot 1.0.0 está no ar", "O DougBot está no ar", "Faça isto agora", "crie a sua conta", "Pronto"],
+    ],
+    ["en_US.UTF-8", ["DougBot 1.0.0 is up", "DougBot is up", "Do this now", "create your account", "Done"]],
+  ] as const) {
+    const box = sandbox();
+    try {
+      copyFileSync(COMPOSE, join(box.dir, "docker-compose.yml"));
+      const run = Bun.spawnSync([process.execPath, CLI.replace("cli.ts", "index.ts"), ...flags], {
+        cwd: box.dir,
+        env: { PATH: `${box.bin}:/usr/bin:/bin`, HOME: box.dir, NO_COLOR: "1", LANG },
+      });
+      const out = `${run.stdout}${run.stderr}`;
+      expect([out, run.exitCode]).toEqual([out, 0]);
+      for (const words of said) expect(out).toContain(words);
+    } finally {
+      box.remove();
+    }
+  }
+}, 90_000);
+
+test("--help, --lang and --json: the language asked for wins, and a script's check codes are the same", async () => {
+  const help = await setup(["--help", "--lang", "pt"], []);
+  expect(help.out).toStartWith("Instalação do DougBot");
+  expect((await setup(["--help"], [])).out).toStartWith("DougBot setup:");
+  const refused = await setup(["--network", "vpn", "--json"], [], { LANG: "pt_BR.UTF-8" });
+  expect(JSON.parse(refused.out.slice(refused.out.indexOf("{")))).toMatchObject({
+    ok: false,
+    check: "options",
+    error: "--network é tailscale, domain ou local.",
+  });
+  // Inside the image there's no locale: the language asked for goes on to the command it prints.
+  const image = await setup(["--lang", "en", "--network", "local", "--dry-run"], [], {});
+  expect(image.out).toContain("The plan (--dry-run: nothing is written or started)");
+}, 90_000);

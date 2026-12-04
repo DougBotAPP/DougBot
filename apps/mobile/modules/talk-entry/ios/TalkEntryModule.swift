@@ -71,11 +71,13 @@ public class TalkEntryModule: Module {
       return String(data: data, encoding: .utf8)
     }
 
-    AsyncFunction("callStart") { (name: String, color: String, startedAt: Double, input: CallStateInput) -> Bool in
+    AsyncFunction("callStart") {
+      (name: String, color: String, startedAt: Double, input: CallStateInput, agentId: String, brand: String) -> Bool in
       await Self.endCalls()
       guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
       let attributes = DougCallAttributes(
-        agentName: name, agentColor: color, startedAt: Date(timeIntervalSince1970: startedAt / 1000))
+        agentName: name, agentColor: color, startedAt: Date(timeIntervalSince1970: startedAt / 1000),
+        agentId: agentId, brand: brand)
       do {
         _ = try Activity.request(
           attributes: attributes, content: ActivityContent(state: input.state, staleDate: nil), pushType: nil)

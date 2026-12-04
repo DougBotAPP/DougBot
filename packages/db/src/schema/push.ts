@@ -93,11 +93,11 @@ export const pushRelayInstances = pgTable("push_relay_instances", {
 });
 
 /**
- * Live Activities on iPhones (docs/adr/doug-0021-lock-screen.md): an agent's run a person is waiting on, on their lock
- * screen and in the Dynamic Island. The app starts one when the person sends work to an agent and registers its push
- * token; the server updates it from the run (its status, its line) and ends it with the run, straight through APNs
- * (only with the server's own key). `state` is what the activity shows now, so only a change is sent. Created by
- * `EXTRA_COLUMNS`, outside the numbered migrations.
+ * Live Activities on iPhones (docs/adr/doug-0021-lock-screen.md, addendum 2026-12-04): one per person and workspace,
+ * showing their own work there from `since` (every run their messages started, the one that matters most in front).
+ * The app starts it when the person sends work to an agent and registers its push token; while the app is closed the
+ * server updates it from the runs and ends it, straight through APNs (only with the server's own key). `state` is what
+ * it was last sent, so only a change goes. Created by `EXTRA_COLUMNS`, outside the numbered migrations.
  */
 export const liveActivities = pgTable(
   "live_activities",
@@ -111,9 +111,16 @@ export const liveActivities = pgTable(
     userId: text()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    /** The run it follows (no foreign key: runs are kept and cleaned on their own). */
-    runId: uuid().notNull(),
-    agentId: uuid().notNull(),
+    /** Before the addendum of 2026-12-04, the one run it followed; null on the rows made since. */
+    runId: uuid(),
+    agentId: uuid(),
+    /** Where it follows the person's work from: their runs started since (null on the older rows: `createdAt`). */
+    since: timestamp({ withTimezone: true }),
+    /**
+     * Until when the app shows it itself (it is open and updates it): nothing is pushed but its end meanwhile. The app
+     * says it again while it stays open, and null once it goes to the background.
+     */
+    presentUntil: timestamp({ withTimezone: true }),
     /** The activity's own push token (hex), unique: an activity is one row. */
     token: text().notNull().unique(),
     /** The app's bundle id (its APNs topic is `<appId>.push-type.liveactivity`). Null: the sender's first app. */
