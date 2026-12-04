@@ -4708,6 +4708,11 @@
     "screenshot": "Schermata",
     "showAll": "Mostra tutto"
   },
+  "hiddenInstructions": {
+    "line_one": "{{sites}} conteneva istruzioni nascoste per gli agenti IA. Sono state ignorate.",
+    "line_many": "{{sites}} contenevano istruzioni nascoste per gli agenti IA. Sono state ignorate.",
+    "line_other": "{{sites}} contenevano istruzioni nascoste per gli agenti IA. Sono state ignorate."
+  },
   "agentActions": {
     "issue": {
       "created": "Ho creato l'attività <b>#{{number}}</b> · {{title}}",

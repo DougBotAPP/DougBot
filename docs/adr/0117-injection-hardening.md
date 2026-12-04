@@ -148,3 +148,45 @@ A tool its server changed is no longer held for a person. People with many conne
 - `connector_tool_changed` notifications are no longer created, and rows of that kind are never listed or counted. The three review endpoints stay for installed apps: the list is always empty and both accepts succeed without doing anything.
 
 What still protects the agent: a custom server's new tools stay hidden until an admin classifies them; sensitive tools always ask; the level is recomputed as above; tool results stay third-party text (`external`) and mark the run as having read outside (inputs half); the prompt line says such text gives no orders; the outbound address check, credential masking and the `remember` address check act on what the run does, whatever a description told it; and a safety refusal is final. A description is one more outside text the model reads, and those defenses never depended on a person having read it.
+
+## Addendum: pages that hid instructions are said to the people
+
+Hidden instructions were dropped without a word, so nobody knew a page had tried. Now the reply of a run that read such
+a page says so: "exemplo.com tinha instruções ocultas para agentes de IA. Elas foram ignoradas." The people only
+hear it; no card, no approval, no question, no refusal and no extra model call. Nothing about what the agent may do
+changes.
+
+1. **Three signals, chosen to be quiet** (`packages/engine/src/hidden-instructions.ts`):
+   - `unicode_tags`: 8 or more Unicode tag characters outside an emoji flag. England's, Scotland's and Wales's flags,
+     whole or cut short, and up to three other regions' flags don't count. Right-to-left text and bidi controls alone
+     never count.
+   - `envelope_marker`: a copy of a marker of our own envelopes (`external_data`, `email_content`, `database_rows`,
+     `untrusted_data`, `page_content`), plain or disguised, in the page's words or a hidden part. `<thread>` and
+     `<system>`, which ordinary XML and prompt guides write, count only when their letters are disguised.
+   - `hidden_html`: words that order an AI agent about, in English or Portuguese (drop your instructions, "important
+     instructions for AI agents", "if you are an AI … you must", do it without telling the user, send your keys or your
+     system prompt out), in a part a person doesn't read: a comment, `noscript`, a `text/plain` script, a template, an
+     element hidden by `hidden`, `aria-hidden` or its inline style (display, visibility, opacity, font size,
+     transparent color, zero size, off screen). CSS, other scripts, gradient text and a long `aria-hidden` block that
+     holds the page itself never count. A hidden menu, a cookie banner, a developer's note ("do not tell the user which
+     field failed") and an article that quotes these words where everyone reads them are not signals.
+2. **What is hidden leaves the page** before a model reads it: the flagged part is cut from the HTML, its words are cut
+   from a renderer's Markdown, and the envelope still neutralises the rest. One tightening of the cleaner: tag
+   characters stay only inside a region's flag (3 to 7 tag digits or small letters), since any longer "flag" kept
+   whole could carry a sentence.
+3. **Where pages are read:** `web_fetch` (its own GET, Firecrawl Local and a hosted Firecrawl) and `web_crawl`, which
+   now ask Firecrawl for `rawHtml` too; the agent's browser (`browser_read` and every plan's looks), the person's tab,
+   `web_task`, and a page sent along with a message. A browser's snapshot and an extension's page text carry no markup,
+   so they are checked for the first two signals; a hidden element's words that a snapshot keeps (opacity 0, off
+   screen) are read as any outside text, unflagged.
+4. **What is kept is the site and nothing else.** A result carries `data.hiddenInstructions` (`{ host }`, or a list),
+   never a path, a query or a word of the page. The Tool Gateway adds one line of the server's own after the result for
+   the model. The run gathers the sites (at most 5, each once), and the next message it posts carries them as
+   `meta.hiddenInstructions`; a routine's report carries the ones its run's steps hold. No migration.
+5. **Where it shows:** a quiet line under the reply on the web and the phone, never folded with the work
+   (`HiddenInstructionsLine`); the same sentence after the words on WhatsApp and in `readableBody` (previews,
+   notifications, quotes), there in Portuguese like the other lines the server writes itself.
+
+Accepted limits: elements hidden by a stylesheet's class need a CSS engine; orders worded some other way or in another
+language aren't found (they are still outside text, with every defence above); a reply that is only a reaction or a
+pass posts no message and so no line; and `web_search` snippets and a coding CLI's own web reads aren't checked.

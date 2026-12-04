@@ -4555,6 +4555,10 @@
     "screenshot": "Ekran görüntüsü",
     "showAll": "Tümünü göster"
   },
+  "hiddenInstructions": {
+    "line_one": "{{sites}} sitesinde yapay zekâ ajanları için gizli talimatlar vardı. Bunlar yok sayıldı.",
+    "line_other": "{{sites}} sitelerinde yapay zekâ ajanları için gizli talimatlar vardı. Bunlar yok sayıldı."
+  },
   "agentActions": {
     "issue": {
       "created": "<b>#{{number}}</b> görevini oluşturdum · {{title}}",

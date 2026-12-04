@@ -4570,6 +4570,10 @@
     "screenshot": "Schermafbeelding",
     "showAll": "Alles tonen"
   },
+  "hiddenInstructions": {
+    "line_one": "{{sites}} bevatte verborgen instructies voor AI-agenten. Ze zijn genegeerd.",
+    "line_other": "{{sites}} bevatten verborgen instructies voor AI-agenten. Ze zijn genegeerd."
+  },
   "agentActions": {
     "issue": {
       "created": "Taak <b>#{{number}}</b> aangemaakt · {{title}}",

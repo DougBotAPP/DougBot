@@ -993,7 +993,7 @@ const MessageBase = z.object({
     .openapi({ description: "People's messages: agents that saw it, picked it up, and how their runs ended." }),
   meta: z.record(z.string(), z.unknown()).openapi({
     description:
-      'Attachments, e.g. `{ approvalId }` on an approval card (see /approvals). `media` (ADR 0091): a GIF `{ kind: "gif", provider, id, title, width, height }` (load it with `GET …/gifs/{id}/media`) or a sticker `{ kind: "sticker", agentId, mood }`, and the body may be empty then. `mediaAfter`: on the sticker or GIF an agent added after its own reply, that reply\'s id.',
+      'Attachments, e.g. `{ approvalId }` on an approval card (see /approvals). `media` (ADR 0091): a GIF `{ kind: "gif", provider, id, title, width, height }` (load it with `GET …/gifs/{id}/media`) or a sticker `{ kind: "sticker", agentId, mood }`, and the body may be empty then. `mediaAfter`: on the sticker or GIF an agent added after its own reply, that reply\'s id. `hiddenInstructions` (ADR 0117, addendum): on an agent\'s message, the sites (hosts only, at most 5) whose pages its run read that hid instructions for AI agents, which were ignored.',
   }),
   usage: MessageUsage.optional(),
   reactions: z

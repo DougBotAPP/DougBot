@@ -11068,6 +11068,12 @@
   "deliveryProof.showAll": {
     "value": "Show all"
   },
+  "hiddenInstructions.line": {
+    "value": {
+      "one": "{{sites}} had hidden instructions for AI agents. They were ignored.",
+      "other": "{{sites}} had hidden instructions for AI agents. They were ignored."
+    }
+  },
   "agentActions.issue.created": {
     "value": "Created task <b>#{{number}}</b> · {{title}}"
   },

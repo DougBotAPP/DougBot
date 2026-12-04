@@ -365,6 +365,7 @@ import { DeviceWaitCard } from "@/components/devices/DeviceWaitCard";
 import { WaitToolOffAction } from "@/components/devices/ToolOneClick";
 import { useArchiveChannelWithUndo } from "@/components/entity-menus";
 import { FeedbackOfferRow } from "@/components/FeedbackOffer";
+import { HiddenInstructionsLine } from "@/components/HiddenInstructionsLine";
 import { InPlaceProvider } from "@/components/InPlace";
 import { HandedTaskChips, IssueTakenLine, IssueWorkCard } from "@/components/IssueWork";
 import { ArrivalCard, useArrival } from "@/components/invite/Arrival";
@@ -6166,6 +6167,8 @@ const TimelineRow = memo(function TimelineRow({
             {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. With the
                 work folded it ends the fold's line instead, after the tools (ADR doug-0046): one quiet line, never two. */}
             {m.author.type === "agent" && !m.local && look !== "card" && <ProofLine message={m} />}
+            {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
+            {m.author.type === "agent" && !m.local && <HiddenInstructionsLine message={m} />}
             {/* Its tools after its words and what it changed: the same place live, kept and saved. The messages it read
                 stay in sight when the rest folds. */}
             {keptShown && keptSteps && seenLive ? (

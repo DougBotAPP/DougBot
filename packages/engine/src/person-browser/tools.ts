@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { getAgentCached } from "../agents";
 import { MAX_PLAN_STEPS, wrapPage } from "../browser/tools";
 import { BROWSER_SCOPE } from "../browser/types";
+import { createLookScreen, hiddenData, hiddenResult, screenPageText } from "../hidden-instructions";
 import type { Judge } from "../judge";
 import { personBehindCall } from "../requester";
 import {
@@ -186,13 +187,21 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
   async function plan(ctx: ToolContext, steps: ScreenStep[]): Promise<ToolOutput> {
     const linked = await linkFor(ctx);
     if (!linked.ok) return { content: linked.text, isError: true };
+    // Pages the plan looked at that hid instructions for agents (ADR 0117, addendum).
+    const screened = createLookScreen();
     const report = await runPlan(
       {
         judge,
         orgId: ctx.orgId,
         agentId: ctx.agentId,
         runId: ctx.runId,
-        surface: personTabSurface({ link: linked.link, onLook: (o) => seen.remember(linked.key, o) }),
+        surface: personTabSurface({
+          link: linked.link,
+          onLook: (o) => {
+            seen.remember(linked.key, o);
+            screened.look(o);
+          },
+        }),
         cache: targets,
         scope: `person:${linked.key}`,
         signal: ctx.signal,
@@ -206,13 +215,15 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       steps,
     );
     const f = formatPlanReport(report);
-    const content = `${f.summary}${f.screen ? `\n${wrapPage(f.screen)}` : ""}`;
+    const shown = f.screen ? screenPageText(report.after?.url, f.screen).text : null;
+    const content = `${f.summary}${shown ? `\n${wrapPage(shown)}` : ""}`;
     const nothingDone = report.steps.every((s) => s.status !== "done" && !s.ran);
     return {
       content,
       ...(f.failed && nothingDone ? { isError: true } : {}),
       data: {
         personBrowser: true,
+        ...hiddenData(screened.found),
         trail: report.steps
           .filter((s) => s.status !== "skipped")
           .map((s) => ({
@@ -248,6 +259,8 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         if (!look.look) return { content: "The person's browser didn't return the page.", isError: true };
         const page = observationOfTab(look.look);
         seen.remember(linked.key, page);
+        const read = screenPageText(look.look.url, `${look.look.title ?? ""}\n${look.look.snapshot}`);
+        const hidden = hiddenResult([read.report]);
         const question = typeof input.find === "string" ? input.find.trim() : "";
         if (question && deps.judge) {
           const found = await findInPage({
@@ -258,11 +271,16 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
             question,
             observation: page,
           }).catch(() => null);
-          if (found && found.answered !== "no") return { content: wrapPage(found.text) };
-          if (found) return { content: `Nothing on the page answers "${question}". Read it whole (no \`find\`).` };
+          if (found && found.answered !== "no") {
+            return { content: wrapPage(screenPageText(look.look.url, found.text).text), ...hidden };
+          }
+          if (found) {
+            return { content: `Nothing on the page answers "${question}". Read it whole (no \`find\`).`, ...hidden };
+          }
         }
         const head = `Now in ${look.look.url ?? "a page"}${look.look.title ? ` — ${look.look.title}` : ""}`;
-        return { content: wrapPage(`${head}\n${look.look.snapshot.trim() || "(the page is empty)"}`) };
+        const snapshot = screenPageText(look.look.url, look.look.snapshot.trim()).text;
+        return { content: wrapPage(`${head}\n${snapshot || "(the page is empty)"}`), ...hidden };
       },
     },
     {

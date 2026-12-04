@@ -4422,6 +4422,9 @@
     "screenshot": "スクリーンショット",
     "showAll": "すべて表示"
   },
+  "hiddenInstructions": {
+    "line_other": "{{sites}} にはAIエージェント向けの隠し指示がありました。指示は無視しました。"
+  },
   "agentActions": {
     "issue": {
       "created": "タスク<b>#{{number}}</b>を作成しました · {{title}}",

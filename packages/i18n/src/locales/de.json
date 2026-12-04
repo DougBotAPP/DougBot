@@ -4569,6 +4569,10 @@
     "screenshot": "Bildschirmfoto",
     "showAll": "Alle zeigen"
   },
+  "hiddenInstructions": {
+    "line_one": "{{sites}} enthielt versteckte Anweisungen für KI-Agenten. Sie wurden ignoriert.",
+    "line_other": "{{sites}} enthielten versteckte Anweisungen für KI-Agenten. Sie wurden ignoriert."
+  },
   "agentActions": {
     "issue": {
       "created": "Aufgabe <b>#{{number}}</b> erstellt · {{title}}",

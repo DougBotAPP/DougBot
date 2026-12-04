@@ -6,6 +6,7 @@ import { BROWSER_SCOPE } from "./browser/types";
 import { channelBrowserVerdict } from "./channel-policies";
 import { BudgetExceededError, MissingCredentialError } from "./errors";
 import type { ModelGateway } from "./gateway";
+import { createLookScreen, hiddenData, screenPageText } from "./hidden-instructions";
 import type { Judge } from "./judge";
 import { personBehindCall } from "./requester";
 import { isRightHand } from "./right-hand";
@@ -230,12 +231,18 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
     const started = now();
     const personId = await personBehindCall(ctx).catch(() => null);
     let page: ScreenObservation | null = null;
+    // Pages the task looked at that hid instructions for agents (ADR 0117, addendum).
+    const screened = createLookScreen();
     const surface = browserSurface({
       link: browser.link,
       onLook: (o) => {
         page = o;
+        screened.look(o);
       },
     });
+    /** A page's words for a model: disguised markers out too, inside the envelope that takes the rest. */
+    const pageBlock = (label: string, text: string, max: number) =>
+      untrustedBlock(label, screenPageText(page?.url, text).text, max);
     const done: string[] = [];
     let pending: ScreenStep[] | null = startUrl ? [{ do: "open", url: startUrl }] : null;
     if (!pending) page = await surface.observe().catch(() => null);
@@ -247,7 +254,13 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
       return {
         content: `${text}\n\n(${steps} steps in ${secs} s, in ${browser.where}.${at})`,
         ...(isError ? { isError: true } : {}),
-        data: { rounds: done.length, steps, ms: now() - started, ...(page?.url ? { url: page.url } : {}) },
+        data: {
+          rounds: done.length,
+          steps,
+          ms: now() - started,
+          ...(page?.url ? { url: page.url } : {}),
+          ...hiddenData(screened.found),
+        },
       };
     };
     for (let round = 0; round < WEB_TASK_ROUNDS; round++) {
@@ -257,7 +270,7 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
         const prompt = [
           `Task: ${task}`,
           done.length > 0 ? `Done so far:\n${done.join("\n")}` : "Nothing was done yet.",
-          `The page now:\n${untrustedBlock("web page", pageText(page), PAGE_CHARS + 500)}`,
+          `The page now:\n${pageBlock("web page", pageText(page), PAGE_CHARS + 500)}`,
         ].join("\n\n");
         let turn: NavigatorTurn | null;
         try {
@@ -309,11 +322,11 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
       done.push(`Round ${round + 1}: ${formatted.summary}`);
       // What `read` steps found is page text: it reaches the navigator only inside the page's block.
       const found = report.steps.flatMap((s) => (s.found?.text ? [`"${s.found.question}": ${s.found.text}`] : []));
-      if (found.length > 0) done.push(untrustedBlock("found on the page", found.join("\n"), 4000));
+      if (found.length > 0) done.push(pageBlock("found on the page", found.join("\n"), 4000));
     }
     const seen = describeScreen(page, null, { overview: true, maxOverview: 3000 });
     return end(
-      `Ran out of time before the navigator finished.${seen ? ` ${untrustedBlock("web page", seen)}` : ""}`,
+      `Ran out of time before the navigator finished.${seen ? ` ${pageBlock("web page", seen, 8000)}` : ""}`,
       true,
     );
   }

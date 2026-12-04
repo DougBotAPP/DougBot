@@ -4803,6 +4803,10 @@ export const ptBR = {
     screenshot: "Print",
     showAll: "Mostrar tudo",
   },
+  hiddenInstructions: {
+    line_one: "{{sites}} tinha instruções ocultas para agentes de IA. Elas foram ignoradas.",
+    line_other: "{{sites}} tinham instruções ocultas para agentes de IA. Elas foram ignoradas.",
+  },
   agentActions: {
     issue: {
       created: "Criei a tarefa <b>#{{number}}</b> · {{title}}",

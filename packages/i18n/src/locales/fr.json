@@ -4707,6 +4707,11 @@
     "screenshot": "Capture",
     "showAll": "Tout afficher"
   },
+  "hiddenInstructions": {
+    "line_one": "{{sites}} contenait des instructions cachées destinées aux agents IA. Elles ont été ignorées.",
+    "line_many": "{{sites}} contenaient des instructions cachées destinées aux agents IA. Elles ont été ignorées.",
+    "line_other": "{{sites}} contenaient des instructions cachées destinées aux agents IA. Elles ont été ignorées."
+  },
   "agentActions": {
     "issue": {
       "created": "A créé la tâche <b>#{{number}}</b> · {{title}}",

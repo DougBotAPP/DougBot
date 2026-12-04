@@ -32,7 +32,19 @@ export * from "./error-scrub";
 export * from "./file-backup";
 export * from "./gifs";
 export { createGoogleMailAdapter } from "./google-mail";
-export { cleanOutside, decodeEntities, hasInvisible, htmlToText, replaceDisguised } from "./html-text";
+export {
+  type ConcealedPart,
+  cleanOutside,
+  concealedParts,
+  decodeEntities,
+  disguisedSpans,
+  foldDisguised,
+  hasInvisible,
+  htmlToText,
+  replaceDisguised,
+  replaceSpans,
+  withoutCode,
+} from "./html-text";
 export * from "./human-check";
 export * from "./image-preview";
 export * from "./imap";

@@ -4423,6 +4423,9 @@
     "screenshot": "截图",
     "showAll": "全部显示"
   },
+  "hiddenInstructions": {
+    "line_other": "{{sites}} 含有针对 AI 智能体的隐藏指令，这些指令已被忽略。"
+  },
   "agentActions": {
     "issue": {
       "created": "创建了任务 <b>#{{number}}</b> · {{title}}",

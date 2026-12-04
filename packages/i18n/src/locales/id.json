@@ -4433,6 +4433,9 @@
     "screenshot": "Tangkapan layar",
     "showAll": "Tampilkan semua"
   },
+  "hiddenInstructions": {
+    "line_other": "{{sites}} berisi instruksi tersembunyi untuk agen AI. Instruksi itu diabaikan."
+  },
   "agentActions": {
     "issue": {
       "created": "Membuat tugas <b>#{{number}}</b> · {{title}}",

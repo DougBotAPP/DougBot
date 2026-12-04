@@ -350,7 +350,7 @@ describe("Firecrawl Local (doug-0113)", () => {
       expect(w.at()).toEqual([`POST ${LOCAL}/v2/scrape`]);
       expect(w.asked[0]?.body).toEqual({
         url: "https://site.example.com/a",
-        formats: ["markdown"],
+        formats: ["markdown", "rawHtml"],
         onlyMainContent: true,
         timeout: 40_000,
       });
@@ -530,7 +530,7 @@ describe("Firecrawl Local (doug-0113)", () => {
         maxDiscoveryDepth: 3,
         includePaths: ["^/docs/.*"],
         excludePaths: ["^/blog"],
-        scrapeOptions: { formats: ["markdown"], onlyMainContent: true },
+        scrapeOptions: { formats: ["markdown", "rawHtml"], onlyMainContent: true },
       });
       expect(out.content).toBe(
         "Pages read from https://docs.example.com/ (2):\n\n## Página um\nPage: https://docs.example.com/um\n\n# Um\n\n## https://docs.example.com/dois\nPage: https://docs.example.com/dois\n\n# Dois",
