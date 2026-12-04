@@ -920,6 +920,29 @@ export const envVars = {
     section: "Connectors",
     secret: true,
   },
+  WALLET_RELAY_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => u.replace(/\/+$/, "")),
+      ])
+      .default("https://dougbot.app/api/wallet-relay/v1"),
+    description:
+      "Doug Wallet through DougBot (docs/adr/doug-0135-doug-wallet.md): a server without `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET` reaches the credit wallet and the paid services that aren't an agent's brain (images and videos, the fixed IP, and the house services as DougBot adds them) through DougBot's wallet relay, paid by each workspace in credits. The server registers there on first use, no account needed, sending its `PUBLIC_URL` and version; what a wallet-paid service needs then passes through DougBot's site to its provider, which keeps only what each call cost. Default: `https://dougbot.app/api/wallet-relay/v1`. `off` turns it off (no wallet, as before).",
+    section: "Connectors",
+  },
+  WALLET_RELAY_SERVE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Runs DougBot's wallet relay at `/api/wallet-relay/v1` for other installations (docs/adr/doug-0135-doug-wallet.md), with this server's `ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET` and house keys: DougBot's own servers. `on` without the wallet service serves nothing.",
+    section: "Connectors",
+  },
   DOUG_TEAM_TEXTS: {
     schema: z.string().min(1).optional(),
     description:

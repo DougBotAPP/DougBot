@@ -1,0 +1,209 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { createZimMediaOver, WalletRelayError, type ZimMedia, type ZimMediaError } from "@dougbot/adapters";
+import { testConfig } from "@dougbot/config";
+import { schema } from "@dougbot/db";
+import { relayWalletKey, setWalletRelayBlocked, WALLET_RELAY_LIMITS } from "@dougbot/engine";
+import { walletModeOf } from "../src/start";
+import { createWalletRelayPair, INSTALLATION_URL, type WalletRelayPair } from "./wallet-relay-harness";
+
+// DougBot's wallet relay end to end (docs/adr/doug-0135-doug-wallet.md §5): an installation registers on its own,
+// reaches only its own workspaces' wallets, and its wallet through the relay answers what the direct one does.
+
+let pair: WalletRelayPair | null = null;
+afterEach(async () => {
+  await pair?.close();
+  pair = null;
+});
+
+const ORG = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
+const OTHER_ORG = "0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c";
+
+describe("walletModeOf", () => {
+  const config = (env: Record<string, string>) => testConfig({ PUBLIC_URL: "https://self.example", ...env });
+  test("direct with the wallet service, relay by default, off when turned off or when the relay is itself", () => {
+    expect(walletModeOf(config({ ZIM_MEDIA_URL: "https://w.example", ZIM_MEDIA_SECRET: "s".repeat(32) }))).toBe(
+      "direct",
+    );
+    expect(walletModeOf(config({}))).toBe("relay");
+    expect(walletModeOf(config({ WALLET_RELAY_URL: "off" }))).toBe("off");
+    expect(walletModeOf(config({ PUBLIC_URL: "https://dougbot.app" }))).toBe("off");
+    expect(walletModeOf(config({ WALLET_RELAY_URL: "https://relay.example/api/wallet-relay/v1" }))).toBe("relay");
+  });
+});
+
+describe("the relay's identity", () => {
+  test("registers lazily, then every call needs its credentials; a blocked one is refused", async () => {
+    pair = await createWalletRelayPair();
+    const { relay, installation } = pair;
+    expect(await relay.db.select().from(schema.walletRelayInstallations)).toHaveLength(0);
+    await installation.media.catalog();
+    const [row] = await relay.db.select().from(schema.walletRelayInstallations);
+    expect(row?.publicUrl).toBe(INSTALLATION_URL);
+    expect(row?.version).toBe("test");
+    // Its secret is kept sealed at the installation.
+    const [mine] = await installation.db.select().from(schema.instanceWalletRelay);
+    expect(mine?.instanceId).toBe(row?.id ?? "");
+
+    expect((await relay.app.request("/services")).status).toBe(401);
+    expect(
+      (await relay.app.request("/services", { headers: { authorization: `Bearer ${row?.id}.nope` } })).status,
+    ).toBe(401);
+
+    await setWalletRelayBlocked(relay.db, row?.id ?? "", true);
+    const res = await installation.client.request("services");
+    expect(res.status).toBe(403);
+    expect((await WalletRelayError.from(res)).code).toBe("blocked");
+  });
+
+  test("a relay that forgot the installation: it registers again once", async () => {
+    pair = await createWalletRelayPair();
+    const { relay, installation } = pair;
+    await installation.media.catalog();
+    await relay.db.delete(schema.walletRelayInstallations);
+    await installation.media.catalog();
+    expect(await relay.db.select().from(schema.walletRelayInstallations)).toHaveLength(1);
+  });
+
+  test("past its per-minute limit, 429", async () => {
+    pair = await createWalletRelayPair();
+    const { relay, installation } = pair;
+    await installation.client.request("services");
+    const [row] = await relay.db.select().from(schema.walletRelayInstallations);
+    for (let i = 1; i < WALLET_RELAY_LIMITS.perMinute.limit; i++) {
+      await relay.rateLimiter.consume(`wallet-relay:m:${row?.id}`, WALLET_RELAY_LIMITS.perMinute);
+    }
+    expect((await installation.client.request("services")).status).toBe(429);
+  });
+
+  test("registrations are limited per address", async () => {
+    pair = await createWalletRelayPair();
+    const register = () =>
+      pair?.relay.app.request("/instances", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.9" },
+        body: JSON.stringify({ publicUrl: "https://a.example", version: "1" }),
+      });
+    for (let i = 0; i < WALLET_RELAY_LIMITS.registerPerIp.limit; i++) expect((await register())?.status).toBe(201);
+    expect((await register())?.status).toBe(429);
+  });
+});
+
+describe("the passthrough", () => {
+  /** What the relay's wallet service did for one of the installation's workspaces. */
+  const keyOf = async (p: WalletRelayPair, orgId: string) => {
+    const [row] = await p.relay.db.select().from(schema.walletRelayInstallations);
+    return relayWalletKey(row?.id ?? "", orgId);
+  };
+
+  test("answers what the direct client answers: catalog, balance, top-up, generation, file, proxy", async () => {
+    pair = await createWalletRelayPair();
+    const { relay, installation } = pair;
+    const direct: ZimMedia = createZimMediaOver(relay.media.transport(), { mode: "direct" });
+    const relayed = installation.media;
+
+    expect(await relayed.catalog()).toEqual(await direct.catalog());
+    const key = await keyOf(pair, ORG);
+    relay.media.credit(key, 100);
+    expect(await relayed.balance(ORG)).toEqual(await direct.balance(key));
+    // The relay's own workspace of the same id is another wallet.
+    expect((await direct.balance(ORG)).balance).toBe(0);
+
+    const { topup, checkoutUrl } = await relayed.topup(ORG, {
+      pack: "pack_10",
+      returnUrl: `${INSTALLATION_URL}/org/${ORG}/wallet`,
+      requestedBy: { type: "user", id: "u1" },
+    });
+    expect(checkoutUrl).toContain(encodeURIComponent(INSTALLATION_URL));
+    relay.media.approveTopup(key, topup.id);
+    expect(await relayed.topupStatus(ORG, topup.id)).toEqual(await direct.topupStatus(key, topup.id));
+    expect((await relayed.topups(ORG)).map((t) => t.status)).toEqual(["approved"]);
+
+    const { generation, balance } = await relayed.generate(ORG, {
+      idempotencyKey: "g1",
+      actor: { type: "user", id: "u1" },
+      request: { model: "fake-image", prompt: "a lighthouse" },
+    });
+    expect(balance).toBe(1090);
+    expect(await relayed.generation(ORG, generation.id)).toEqual(await direct.generation(key, generation.id));
+    const file = await relayed.file(ORG, generation.id);
+    expect(file).toEqual(await direct.file(key, generation.id));
+    expect(file.contentType).toBe("image/png");
+    expect((await relayed.generations(ORG)).map((g) => g.id)).toEqual([generation.id]);
+
+    const ref = await relayed.uploadRef(ORG, new Uint8Array([1, 2, 3]), "image/png");
+    expect(ref.ref).toMatch(/^ref_/);
+    expect(relayed.proxy).toBeDefined();
+    const on = await relayed.proxy?.on(ORG);
+    expect(on?.status).toBe("on");
+    expect(await relayed.proxy?.get(ORG)).toEqual(await direct.proxy?.get(key));
+    expect((await relayed.proxy?.replace(ORG, "blocked"))?.status).toBe("on");
+    expect((await relayed.proxy?.off(ORG))?.status).toBe("off");
+    expect((await relayed.usage(ORG)).services).toEqual([]);
+    // Every call the wallet service got named the relayed key, never the workspace's own id.
+    expect(relay.media.calls.filter((c) => c.endsWith(` ${ORG}`))).toEqual([`balance ${ORG}`]);
+  });
+
+  test("an installation never reaches another's wallet, nor charges", async () => {
+    pair = await createWalletRelayPair({ credits: 50 });
+    const { relay, installation } = pair;
+    await installation.media.balance(ORG);
+    const theirs = relayWalletKey("0190a0a0-0000-7000-8000-00000000abcd", OTHER_ORG);
+    const viaKey = await installation.client.request(`wallet/v1/wallets/${theirs}/balance`);
+    expect([viaKey.status, (await WalletRelayError.from(viaKey)).code]).toEqual([400, "invalid_org"]);
+    for (const [path, body] of [
+      ["calls", { idempotencyKey: "a", engine: "qwen", seconds: 60 }],
+      ["ai", { idempotencyKey: "a" }],
+      ["usage", { idempotencyKey: "a", service: "jev", costNanoUsd: 1 }],
+    ] as const) {
+      const res = await installation.client.request(`wallet/v1/wallets/${ORG}/${path}`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      expect([res.status, (await WalletRelayError.from(res)).code]).toEqual([403, "relay_charges"]);
+    }
+    const refused = (await installation.media
+      .chargeUsage(ORG, { idempotencyKey: "a", service: "jev", costNanoUsd: 1 })
+      .catch((e: unknown) => e)) as ZimMediaError;
+    expect(refused.code).toBe("relay_charges");
+    expect(relay.media.calls.some((c) => c.startsWith("usage ") || c.startsWith("call ") || c === "ai")).toBe(false);
+  });
+
+  test("a reference only with a credit; a top-up only back home; the wallet's refusal as it gave it", async () => {
+    pair = await createWalletRelayPair();
+    const { relay, installation } = pair;
+    const empty = (await installation.media
+      .uploadRef(ORG, new Uint8Array([1]), "image/png")
+      .catch((e: unknown) => e)) as ZimMediaError;
+    expect([empty.status, empty.code, empty.balance]).toEqual([402, "no_credit", 0]);
+
+    const away = (await installation.media
+      .topup(ORG, { pack: "pack_10", returnUrl: "https://evil.example/x", requestedBy: { type: "user", id: "u" } })
+      .catch((e: unknown) => e)) as ZimMediaError;
+    expect([away.status, away.code]).toEqual([400, "return_url"]);
+
+    const poor = (await installation.media
+      .generate(ORG, {
+        idempotencyKey: "g",
+        actor: { type: "user", id: "u" },
+        request: { model: "fake-image", prompt: "x" },
+      })
+      .catch((e: unknown) => e)) as ZimMediaError;
+    expect([poor.status, poor.code, poor.needed, poor.balance]).toEqual([402, "insufficient_credits", 10, 0]);
+    expect(relay.media.calls.filter((c) => c.startsWith("refs"))).toEqual([]);
+  });
+
+  test("the relay's services and pricing; a down wallet service reads as unavailable", async () => {
+    pair = await createWalletRelayPair();
+    const { relay, installation } = pair;
+    expect(await installation.client.services()).toEqual({
+      pricing: { creditsPerUsd: 1000, marginBps: 1500 },
+      services: [{ id: "media" }, { id: "fixed-ip" }],
+    });
+    relay.media.failNext(502);
+    const down = (await installation.media.balance(ORG).catch((e: unknown) => e)) as ZimMediaError;
+    expect(down.status).toBe(502);
+    expect(installation.client.available()).toBe(false);
+    await installation.media.balance(ORG);
+    expect(installation.client.available()).toBe(true);
+  });
+});

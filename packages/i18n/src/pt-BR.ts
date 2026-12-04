@@ -19826,6 +19826,7 @@ export const ptBR = {
         credential: "uma chave de IA",
         vault: "Senhas e acessos",
         video_review: "uma revisão",
+        wallet: "um serviço da Doug Wallet",
         other: "o workspace",
       },
     },

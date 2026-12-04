@@ -1,4 +1,4 @@
-import type { PushSender } from "@dougbot/adapters";
+import type { PushSender, ZimMediaTransport } from "@dougbot/adapters";
 import type {
   ArtifactDeps,
   BrowserLive,
@@ -25,6 +25,7 @@ import type {
   StreamBroker,
   VideoReviewDeps,
   VoiceDeps,
+  WalletViewDeps,
   WhatsAppAgentDeps,
 } from "@dougbot/engine";
 import type { GoogleSignIn } from "../google-relay";
@@ -91,6 +92,13 @@ export interface AppExtras {
   liveVoice?: LiveVoiceDeps;
   /** The house AI (docs/adr/doug-0047-house-ai.md); null or absent: this server has none. */
   house?: HouseAi | null;
+  /**
+   * Doug Wallet (docs/adr/doug-0135-doug-wallet.md): the wallet, its charges and the hooks of who pays each service;
+   * null or absent: this server has no wallet (`off`), and its routes answer 404 `wallet.off`.
+   */
+  wallet?: WalletViewDeps | null;
+  /** The wallet relay's way to the wallet service (`WALLET_RELAY_SERVE`); absent: signed with `ZIM_MEDIA_*` (tests fake it). */
+  walletRelayTransport?: ZimMediaTransport;
   /** The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md); absent: built without it (its view says unavailable). */
   fixedIp?: FixedIp;
   /** Phone calls through owners' lines (docs/adr/doug-0035-phone-calls.md). */

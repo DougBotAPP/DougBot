@@ -54,6 +54,7 @@ import type {
   VideoReviewSummary,
   VideoReviewVoiceInput,
 } from "../video-reviews/types";
+import type { WalletApi } from "../wallet/types";
 import type {
   WhatsAppAccount,
   WhatsAppAccountPatch,
@@ -2296,6 +2297,11 @@ export interface ApiClient {
    * it (`AuthConfig.zimMedia`), 402 `media.no_credits`, 400 `media.refused` with the service's words.
    */
   media?: MediaApi;
+  /**
+   * Doug Wallet (docs/adr/doug-0135-doug-wallet.md §9): the balance, its services switched per workspace and its
+   * history. 404 `wallet.off` on a server without a wallet (`AuthConfig.wallet` null).
+   */
+  wallet?: WalletApi;
   portal?: {
     /** Every client with its counts per column, and how fresh the portal's side is. */
     overview(orgId: string): Promise<PortalOverview>;

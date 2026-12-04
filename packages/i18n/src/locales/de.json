@@ -19470,6 +19470,7 @@
         "credential": "KI-Schlüssel",
         "vault": "den Vault",
         "video_review": "eine Prüfung",
+        "wallet": "einen Doug-Wallet-Dienst",
         "other": "Workspace"
       }
     },

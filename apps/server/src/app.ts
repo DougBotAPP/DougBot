@@ -101,6 +101,7 @@ import { vaultRoutes } from "./routes/app/vault";
 import { videoReviewRoutes } from "./routes/app/video-reviews";
 import { speechKeyRoutes, voiceRoutes } from "./routes/app/voice";
 import { waitingRoutes } from "./routes/app/waiting";
+import { walletRoutes } from "./routes/app/wallet";
 import { whatsappRoutes } from "./routes/app/whatsapp";
 import { wikiRoutes } from "./routes/app/wiki";
 import { composioRelayRoutes } from "./routes/composio-relay";
@@ -124,6 +125,7 @@ import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./
 import { registerPortalPublicRoutes } from "./routes/portal-public";
 import { pushRelayRoutes } from "./routes/push-relay";
 import { registerWaitlist } from "./routes/waitlist";
+import { walletRelayRoutes } from "./routes/wallet-relay";
 import { registerRoutineHooks, registerWebhookReceiver, webhookAdminRoutes } from "./routes/webhooks";
 import { loadSourceOffer, registerSourceOffer } from "./source-offer";
 
@@ -178,6 +180,8 @@ export interface AppOptions {
  * - `/api/v1/*`           public: integration apps' API, `agi_` bearer tokens only (ADR 0251)
  * - `/api/composio-relay/v1/*` other installations' apps through Composio, server to server (only with
  *   COMPOSIO_RELAY_SERVE, docs/adr/doug-0072-connectors-via-dougbot.md)
+ * - `/api/wallet-relay/v1/*` other installations' Doug Wallet and its house services, server to server (only with
+ *   WALLET_RELAY_SERVE on a server that reaches the wallet service itself, docs/adr/doug-0135-doug-wallet.md)
  * - `/api/push-relay/v1/*` other installations' phone pushes, server to server (only with PUSH_RELAY_SERVE, ADR 0152)
  * - `/api/google-relay/*` other servers' Google sign-in (only with GOOGLE_RELAY_SERVE, docs/adr/doug-0061-google-relay.md)
  * - `/api/jev-relay/v1/*` other installations' courtesy week of Jev (only with JEV_RELAY_SERVE,
@@ -339,6 +343,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", meetingRoutes(deps));
     api.route("/app", sessionsAndCallsRoutes(deps));
     api.route("/app", houseAiRoutes(deps));
+    api.route("/app", walletRoutes(deps));
     api.route("/app", fixedIpRoutes(deps));
     api.route("/app", instinctRoutes(deps));
     api.route("/app", commonInstructionsRoutes(deps));
@@ -431,6 +436,25 @@ export function createApp(options: AppOptions) {
           monthlyCap: deps.config.COMPOSIO_RELAY_CALLS_PER_MONTH,
           trustedProxies: deps.config.TRUSTED_PROXIES,
           log,
+        }),
+      );
+    }
+    // DougBot's wallet relay for other installations (docs/adr/doug-0135-doug-wallet.md §5): only where this server
+    // reaches the wallet service itself.
+    const ownWallet = deps.extras?.wallet;
+    if (deps.config.WALLET_RELAY_SERVE === "on" && ownWallet?.wallet.charges && ownWallet.wallet.mode === "direct") {
+      api.route(
+        "/wallet-relay/v1",
+        walletRelayRoutes({
+          db: deps.db,
+          config: deps.config,
+          charges: ownWallet.wallet.charges,
+          media: ownWallet.wallet.media,
+          wallet: ownWallet.wallet,
+          rateLimiter: deps.adapters.rateLimiter,
+          log,
+          trustedProxies: deps.config.TRUSTED_PROXIES,
+          ...(deps.extras?.walletRelayTransport ? { transport: deps.extras.walletRelayTransport } : {}),
         }),
       );
     }

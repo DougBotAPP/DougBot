@@ -2029,6 +2029,39 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "team_incidents_org_run_idx" ON "team_incidents" ("org_id", "run_id")`,
   // Daily/monthly usage caps in USD or tokens per workspace and per agent (docs/adr/doug-0134-usage-caps.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "usage_caps" jsonb NOT NULL DEFAULT '{}'::jsonb`,
+  // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §5, §6, §9): the wallet relay's installations on dougbot.app, this
+  // installation's identity there, the metered calls not yet charged, and the services a workspace switched off.
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_installations" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "secret_hash" text NOT NULL UNIQUE,
+    "public_url" text,
+    "version" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "last_seen_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "blocked_at" timestamp with time zone
+  )`,
+  `CREATE TABLE IF NOT EXISTS "instance_wallet_relay" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "relay_url" text NOT NULL,
+    "instance_id" text NOT NULL,
+    "secret" text NOT NULL,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_wallet_relay_one_row" CHECK ("id" = 1)
+  )`,
+  `CREATE TABLE IF NOT EXISTS "wallet_charges" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "wallet" text NOT NULL,
+    "service" text NOT NULL,
+    "cost_nano_usd" bigint NOT NULL,
+    "calls" integer NOT NULL DEFAULT 1,
+    "key" text NOT NULL UNIQUE,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "batch_id" uuid,
+    "sent_at" timestamp with time zone,
+    "credits" integer
+  )`,
+  `CREATE INDEX IF NOT EXISTS "wallet_charges_unsent_index" ON "wallet_charges" ("wallet", "service") WHERE "sent_at" IS NULL`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "wallet_off" text[] NOT NULL DEFAULT '{}'`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

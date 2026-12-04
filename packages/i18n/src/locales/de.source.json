@@ -47507,6 +47507,9 @@
   "audit.change.area.vault": {
     "value": "the Vault"
   },
+  "audit.change.area.wallet": {
+    "value": "a Doug Wallet service"
+  },
   "audit.change.area.other": {
     "value": "the workspace"
   },
