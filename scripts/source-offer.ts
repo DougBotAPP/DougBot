@@ -148,6 +148,8 @@ export const KNOWN_FIXTURES = new Set([
   "6d6f4cba8ce207fe",
   "81d226820cde74d7",
   "84f779eff6ae79ca",
+  "8841c2397d5af201", // the made-up ghp_ token of the local-apps masking test
+  "97f768523f3c86bb", // the made-up sk-ant- key of the marketplace sync test
   "b8fc5f6fe63537cd",
   "dc983026fd00bc2e",
 ]);

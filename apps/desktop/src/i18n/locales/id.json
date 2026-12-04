@@ -643,7 +643,9 @@
     "activity": "Aktivitas",
     "activeTime": "Waktu aktif",
     "inProgress": "Sedang berjalan",
-    "online": "Terhubung"
+    "online": "Terhubung",
+    "tasksWord": "tugas",
+    "agentsWord": "agen"
   },
   "prefs": {
     "nav": {

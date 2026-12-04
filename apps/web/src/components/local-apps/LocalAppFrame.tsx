@@ -1,5 +1,6 @@
 import type { LocalAppDocument } from "@dougbot/client";
 import { useApi } from "@dougbot/client";
+import { errorText } from "@dougbot/client/lib/errors";
 import { LOCAL_APP_FRAME_SANDBOX, localAppPage, parseLocalAppMessage } from "@dougbot/client/lib/local-app-page";
 import { Spinner } from "@dougbot/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -32,7 +33,7 @@ export function LocalAppFrame({
   doc: LocalAppDocument;
   className?: string;
 }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const api = useApi();
   const dark = useDarkTheme();
   const w = useLocalAppsWords();
@@ -119,7 +120,8 @@ export function LocalAppFrame({
             },
             (err) => {
               if (!alive) return;
-              const message = err instanceof Error && err.message ? err.message : w.rpcError;
+              // The app's page may show it: the request's failure in the person's words.
+              const message = errorText(t, err);
               try {
                 frameRef.current?.contentWindow?.postMessage(
                   {
@@ -145,7 +147,7 @@ export function LocalAppFrame({
       alive = false;
       window.removeEventListener("message", onMessage);
     };
-  }, [api, orgId, appId, token, w.rpcError]);
+  }, [api, orgId, appId, token, t]);
 
   if (failed) {
     return (

@@ -1686,6 +1686,11 @@
       "subtitle": "여기에 채팅으로 나타나요.",
       "create": "첫 에이전트 만들기",
       "examples": "또는 이 중 하나로 시작하기"
+    },
+    "rowWaitLine": {
+      "approval": "내 확인 대기",
+      "question": "답변을 기다려요",
+      "mission": "검토를 기다려요"
     }
   },
   "activityNow": {

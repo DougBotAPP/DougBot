@@ -643,7 +643,9 @@
     "activity": "活动",
     "activeTime": "活跃时长",
     "inProgress": "进行中",
-    "online": "在线"
+    "online": "在线",
+    "tasksWord": "任务",
+    "agentsWord": "智能体"
   },
   "prefs": {
     "nav": {

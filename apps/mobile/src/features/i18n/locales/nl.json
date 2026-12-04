@@ -1790,6 +1790,11 @@
       "subtitle": "Hij verschijnt hier, als gesprek.",
       "create": "Mijn eerste agent aanmaken",
       "examples": "Of begin met een van deze"
+    },
+    "rowWaitLine": {
+      "approval": "Wacht op jou",
+      "question": "Wacht op je antwoord",
+      "mission": "Wacht tot je het nakijkt"
     }
   },
   "activityNow": {

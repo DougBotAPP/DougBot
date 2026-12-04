@@ -20036,7 +20036,11 @@
         "thinking": "Berpikir",
         "typing": "Menulis",
         "recordingVoice": "Merekam audio",
-        "writing": "Menulis"
+        "writing": "Menulis",
+        "joiningMeeting": "Bergabung ke rapat",
+        "followingMeeting": "Mengikuti rapat",
+        "leavingMeeting": "Keluar dari rapat",
+        "retryingThread": "Mencoba ulang percakapan"
       }
     },
     "activity": {
@@ -20165,7 +20169,11 @@
       "updatingThread": "memperbarui utas",
       "addingAgent": "menambahkan agen ke kanal",
       "readingConversation": "membaca percakapan",
-      "usingTool": "memakai alat"
+      "usingTool": "memakai alat",
+      "joiningMeeting": "bergabung ke rapat",
+      "followingMeeting": "mengikuti rapat",
+      "leavingMeeting": "keluar dari rapat",
+      "retryingThread": "mencoba ulang percakapan"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Sapa {{name}}",
@@ -25693,6 +25701,86 @@
       "workspace": "Batas penggunaan ruang kerja tercapai",
       "agent": "{{name}} mencapai batas penggunaan",
       "resets": "Direset {{when}}"
+    }
+  },
+  "meetings": {
+    "join": {
+      "title": "Gabung rapat eksternal",
+      "description": "DougBot Notes masuk secara terlihat dan hanya mendengarkan. Ia mengumumkannya di chat panggilan, dengan <code>notes stop</code>, sebelum mentranskripsi, lalu menaruh notula dan transkrip lengkap di Drive.",
+      "url": "Tautan rapat (Google Meet atau Microsoft Teams)",
+      "name": "Judul rapat (opsional)",
+      "namePlaceholder": "Mis. sinkronisasi produk",
+      "submit": "Gabung rapat"
+    },
+    "card": {
+      "leave": "Keluar dari rapat",
+      "noticeConfirmed": "Pemberitahuan terkonfirmasi di chat",
+      "noticeWaiting": "Menunggu pemberitahuan di chat",
+      "participants": "Peserta: {{n}}",
+      "fixedIp": "IP tetap ketat",
+      "localSpeech": "Transkripsi lokal",
+      "lateJoiners": "Yang bergabung belakangan menerima pemberitahuan dalam 60 dtk. Peserta mana pun bisa mengirim <code>notes stop</code> di chat rapat untuk langsung mengakhirinya.",
+      "transcript": "Buka transkrip lengkap di Drive →",
+      "hideTranscript": "Sembunyikan transkrip langsung",
+      "showTranscript": "Lihat transkrip (cuplikan: {{n}})",
+      "gap": "Celah",
+      "participant": "Peserta",
+      "reason": "Alasan: {{reason}}"
+    },
+    "status": {
+      "requested": "Bersiap bergabung…",
+      "joining": "Bergabung ke rapat…",
+      "in_lobby": "Menunggu diizinkan masuk dari ruang tunggu…",
+      "gating": "Mengonfirmasi pemberitahuan di chat…",
+      "live": "Mendengarkan dan mentranskripsi",
+      "paused": "Dijeda: chat tidak tersedia, jadi audio dibuang",
+      "leaving": "Keluar dari rapat…",
+      "ended": "Rapat berakhir",
+      "interrupted": "Berakhir di tengah jalan",
+      "failed": "Tidak bisa dilanjutkan"
+    },
+    "failure": {
+      "captcha": "Platform menampilkan CAPTCHA, dan bot tidak pernah mengakalinya.",
+      "bot_blocked": "Kebijakan rapat memblokir bot eksternal.",
+      "signin_required": "Rapat meminta masuk dengan akun untuk bergabung.",
+      "lobby_timeout": "Waktu di ruang tunggu habis (10 mnt).",
+      "denied": "Tuan rumah menolak masuk.",
+      "chat_closed": "Chat rapat ditutup, jadi demi privasi bot keluar tanpa merekam.",
+      "notice_unconfirmed": "Pemberitahuan di chat tidak bisa dikonfirmasi, jadi bot keluar tanpa merekam.",
+      "chat_lost": "Chat tidak tersedia lebih dari 30 dtk, jadi perekaman berakhir.",
+      "platform_changed": "Layar platform berubah atau membawa bot ke tempat lain.",
+      "media_unreachable": "Audio panggilan tidak bisa dijangkau.",
+      "egress_lost": "Koneksi keluar yang dipilih terputus.",
+      "network": "Koneksi jaringan terputus.",
+      "bridge_lost": "Koneksi dengan layanan rapat hilang.",
+      "worker_lost": "Worker rapat dimulai ulang, jadi notulanya sebagian.",
+      "limit": "Batas durasi atau kebijakan workspace tercapai."
+    },
+    "settings": {
+      "title": "Rapat eksternal (Google Meet dan Teams)",
+      "free": "{{free}}/{{total}} kosong",
+      "workerOffline": "Worker tidak tersambung",
+      "join": "Gabung ke rapat",
+      "displayName": "Nama yang tampil di rapat",
+      "displayNameHint": "Tanpa tanda kurung, agar berfungsi di Teams.",
+      "logo": "Logo resmi DougBot di kamera (1 FPS)",
+      "logoHint": "Menampilkan ikon resmi DougBot di kotak panggilan, bahkan saat masuk sebagai tamu.",
+      "on": "Aktif",
+      "off": "Nonaktif",
+      "speech": "Transkripsi (STT)",
+      "speechHint": "Dengan “Hanya lokal”, audio tidak pernah dikirim ke penyedia eksternal berbayar, meski server lokal gagal.",
+      "speechMode": "Mode transkripsi",
+      "localOnly": "Hanya lokal",
+      "chain": "Rantai STT",
+      "route": "Rute jaringan rapat",
+      "routeHint": "Tetap sama dari awal sampai akhir panggilan, tanpa pengalihan diam-diam.",
+      "direct": "Langsung",
+      "platforms": "Platform yang diaktifkan (beta)",
+      "platformsHint": "Nyalakan atau matikan tiap platform.",
+      "platformState": "{{name}}: {{state}}",
+      "active": "Rapat berjalan ({{n}})",
+      "leave": "Keluar",
+      "transcript": "Transkrip →"
     }
   }
 }

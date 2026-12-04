@@ -184,7 +184,7 @@ test("withNewer merges incremental pages and keptLive gates incremental vs whole
   expect(keptLive(qc, "o1", "c1")).toBe(false);
 });
 
-test("catchUpWorkspace refreshes boot, me, open conversations, and active inbox/thread tabs only", async () => {
+test("catchUpWorkspace reads boot, me, open conversations and what else is on screen, never a closed page", async () => {
   const qc = new QueryClient();
   let bootCalls = 0;
   let meCalls = 0;
@@ -218,8 +218,23 @@ test("catchUpWorkspace refreshes boot, me, open conversations, and active inbox/
   const otherObs = new QueryObserver(qc, messagesQuery(api, "o1", "other"));
   const unsub = [meObs.subscribe(() => {}), openObs.subscribe(() => {}), otherObs.subscribe(() => {})];
 
+  // Something else on screen (a plan's limits) and something nobody is showing.
+  let shownCalls = 0;
+  let hiddenCalls = 0;
+  qc.setQueryData(keys.limits("o1"), 0);
+  const shownObs = new QueryObserver(qc, {
+    queryKey: keys.limits("o1"),
+    queryFn: async () => ++shownCalls,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  await qc.prefetchQuery({ queryKey: keys.people("o1"), queryFn: async () => ++hiddenCalls });
+  unsub.push(shownObs.subscribe(() => {}));
+
   await catchUpWorkspace(qc, true);
 
+  expect(shownCalls).toBe(1);
+  expect(hiddenCalls).toBe(1);
+  expect(qc.getQueryState(keys.people("o1"))?.isInvalidated).toBe(true);
   expect(bootCalls).toBe(1);
   expect(meCalls).toBeGreaterThanOrEqual(1);
   expect(openChatCalls).toBeGreaterThanOrEqual(1);

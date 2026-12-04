@@ -20,7 +20,7 @@ Opening or returning to a workspace triggered a fan-out of parallel requests: 13
 
 3. **Incremental `after` reads for live conversations & selective reconnect catch-up (`catchUpWorkspace`)**:
    - `listMessages` supports `after?: Date` on top-level timelines (ascending order) and `messagesQuery` tracks continuous live sessions (`openConversation`, `keptLive`). When a live conversation stays open and clean since its last full-page read, refetches request only messages `after` the newest cached message minus `NEWER_READ_MARGIN_MS` (60 s), falling back to a full page if `limit` messages return.
-   - On reconnect, `catchUpWorkspace` marks inactive cached queries stale (`refetchType: "none"`), re-runs `GET …/boot` once (falling back to active boot queries if unavailable), and eagerly refetches only `me`, currently open conversations, and visible notification/thread lists.
+   - On reconnect, `catchUpWorkspace` marks cached queries stale (`refetchType: "none"`), asks `me` and the open conversations first, re-runs `GET …/boot` once (falling back to active boot queries if unavailable), and refetches every other query on screen. Only what isn't shown waits, as does the message page of a conversation no screen has open: nothing sent while the socket was down reached the app, so a thread's header, who is online or a plan's limits left unread would stay old until the screen was opened again.
 
 4. **Inline card/file/approval hydration (`?include=cards`) & startup telemetry (`POST /api/app/client-vitals`)**:
    - `messageCards` collects card artifacts, poll/choice/block states, the newest 40 attached `file` artifact details, and the newest 40 approvals referenced by `meta.approvalId`, seeded directly into query caches by `seedCards`. Deleting an artifact updates loaded channel lists in place via `markFileDeleted`.
@@ -29,4 +29,4 @@ Opening or returning to a workspace triggered a fan-out of parallel requests: 13
 ## Consequences
 
 - First-screen workspace load collapses 13 HTTP requests into 1 compressed payload, eliminating snapshot mount storms.
-- Socket reconnects and channel updates transfer only delta messages and active views instead of re-downloading full workspaces and file metadata waterfalls.
+- Socket reconnects and channel updates transfer only delta messages and the views on screen, with the first-screen lists in one read, instead of re-downloading each list and the file metadata waterfalls.

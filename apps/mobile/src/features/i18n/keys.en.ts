@@ -1875,6 +1875,11 @@ export const featureKeysEn = {
       question: "waits for your answer",
       mission: "waits for your review",
     },
+    rowWaitLine: {
+      approval: "Waiting for you",
+      question: "Waits for your answer",
+      mission: "Waits for your review",
+    },
     doingLabel: "working: {{what}}",
     first: {
       subtitle: "It shows up here, as a chat.",

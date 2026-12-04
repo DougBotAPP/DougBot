@@ -69,7 +69,10 @@ export function StandInOrderCard() {
         title={t("usageViews.standIn.title")}
         hint={{
           name: t("common.about", { label: t("usageViews.standIn.title") }),
-          text: `${t("usageViews.standIn.about")} ${t("usageViews.standIn.levelAbout")}`,
+          text: t("common.joinSentences", {
+            a: t("usageViews.standIn.about"),
+            b: t("usageViews.standIn.levelAbout"),
+          }),
         }}
         action={
           rest.length > 0 && (

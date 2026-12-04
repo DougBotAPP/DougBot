@@ -1130,9 +1130,11 @@ export async function buildRunContext(
     ...others.map((m) => ({ id: m.agentId as string, handle: m.agentHandle as string })),
     ...(named.length > TEAM_IN_PROMPT ? [] : named.map((a) => ({ id: a.id, handle: a.handle }))),
   ];
-  const [otherScopes, teammatesNow] = await Promise.all([
+  // A meeting bot live in this conversation is read beside them: one statement, no round trip of its own.
+  const [otherScopes, teammatesNow, activeMeetingLine] = await Promise.all([
     rosterScopeNames(db, options.machines, run.orgId, [...here]),
     options.ai ? teammatesNowPrompt({ db, ...options.ai }, run.orgId, listed) : "",
+    activeMeetingContextLine(db, run.orgId, channel.id).catch(() => null),
   ]);
   const otherAgents = others
     .map((m) => {
@@ -1216,7 +1218,6 @@ export async function buildRunContext(
       };
 
   const capabilities = await options.capabilities;
-  const activeMeetingLine = await activeMeetingContextLine(db, run.orgId, channel.id).catch(() => null);
   // The right hand's own block (ADR 0137), in place of instructions: read live for the person behind the run.
   const rightHand =
     isRightHand(agent) && requester

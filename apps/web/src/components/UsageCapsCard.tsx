@@ -8,10 +8,12 @@ import {
   useSetAgentUsageCaps,
   useSetUsageCaps,
   useUsageCaps,
+  useWorkspaceUsesApi,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { upcomingAt } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
+import { usageShown } from "@dougbot/client/lib/plan-usage";
 import {
   CAP_FIELDS,
   capFormFromLimits,
@@ -19,6 +21,7 @@ import {
   capPeriodLabel,
   capProgressLine,
   capResetLine,
+  capsShowMoney,
   capTotalsSummary,
   parseCapForm,
   sameCapForm,
@@ -218,6 +221,7 @@ export function WorkspaceUsageCapsCard() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const caps = useUsageCaps(org.id);
+  const usesApi = useWorkspaceUsesApi(org.id);
   const save = useSetUsageCaps(org.id);
   const agents = useAgents(org.id);
   const editable = can(org, "configure") && can(org, "view_usage");
@@ -246,11 +250,13 @@ export function WorkspaceUsageCapsCard() {
     name: byId.get(id) ?? id,
   }));
 
+  const money = capsShowMoney(caps.data.money, usesApi, caps.data.workspace, wsStates);
+
   return (
     <UsageCapsCardBody
       title={t("usageCaps.title")}
-      subtitle={caps.data.money ? t("usageCaps.subtitle") : undefined}
-      money={caps.data.money}
+      subtitle={money ? t("usageCaps.subtitle") : undefined}
+      money={money}
       canEdit={caps.data.canEdit}
       stops={caps.data.stops}
       savedLimits={caps.data.workspace}
@@ -270,6 +276,7 @@ export function AgentUsageCapsCard({ agentId }: { agentId: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const caps = useAgentUsageCaps(org.id, agentId);
+  const brain = useAgents(org.id).data?.find((a) => a.id === agentId)?.brain;
   const save = useSetAgentUsageCaps(org.id, agentId);
   const editable = can(org, "configure") && can(org, "view_usage");
 
@@ -289,11 +296,14 @@ export function AgentUsageCapsCard({ agentId }: { agentId: string }) {
   }
   if (!caps.data.canEdit && caps.data.states.length === 0 && !caps.data.workspaceBlocking) return null;
 
+  // An agent on a plan costs no dollars (ADR 0063 §5).
+  const money = capsShowMoney(caps.data.money, usageShown(brain, 0).budget, caps.data.limits, caps.data.states);
+
   return (
     <UsageCapsCardBody
       title={t("usageCaps.agentTitle")}
       subtitle={t("usageCaps.agentSubtitle")}
-      money={caps.data.money}
+      money={money}
       canEdit={caps.data.canEdit}
       stops={caps.data.stops}
       savedLimits={caps.data.limits}

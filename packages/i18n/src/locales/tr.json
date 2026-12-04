@@ -20541,7 +20541,11 @@
         "thinking": "Düşündü",
         "typing": "Yazdı",
         "recordingVoice": "Ses kaydetti",
-        "writing": "Yazdı"
+        "writing": "Yazdı",
+        "joiningMeeting": "Bir toplantıya katıldı",
+        "followingMeeting": "Toplantıyı takip etti",
+        "leavingMeeting": "Toplantıdan ayrıldı",
+        "retryingThread": "Konuşmayı yeniden denedi"
       }
     },
     "activity": {
@@ -20670,7 +20674,11 @@
       "updatingThread": "bir ileti dizisini güncelliyor",
       "addingAgent": "bir kanala ajan ekliyor",
       "readingConversation": "sohbeti okuyor",
-      "usingTool": "bir araç kullanıyor"
+      "usingTool": "bir araç kullanıyor",
+      "joiningMeeting": "bir toplantıya katılıyor",
+      "followingMeeting": "toplantıyı takip ediyor",
+      "leavingMeeting": "toplantıdan ayrılıyor",
+      "retryingThread": "konuşmayı yeniden deniyor"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "{{name}} ajanına merhaba deyin",
@@ -26262,6 +26270,86 @@
       "workspace": "Çalışma alanı kullanım sınırına ulaşıldı",
       "agent": "{{name}} kullanım sınırına ulaştı",
       "resets": "{{when}} sıfırlanır"
+    }
+  },
+  "meetings": {
+    "join": {
+      "title": "Harici bir toplantıya katılın",
+      "description": "DougBot Notes görünür şekilde katılır ve yalnızca dinler. Yazıya dökmeden önce bunu <code>notes stop</code> ile aramanın sohbetinde duyurur ve sonunda tutanağı ve tam dökümü Drive’a koyar.",
+      "url": "Toplantı bağlantısı (Google Meet veya Microsoft Teams)",
+      "name": "Toplantı başlığı (isteğe bağlı)",
+      "namePlaceholder": "Örn. ürün eşgüdümü",
+      "submit": "Toplantıya katılın"
+    },
+    "card": {
+      "leave": "Toplantıdan ayrılın",
+      "noticeConfirmed": "Duyuru sohbette onaylandı",
+      "noticeWaiting": "Sohbetteki duyuru bekleniyor",
+      "participants": "Katılımcılar: {{n}}",
+      "fixedIp": "Katı sabit IP",
+      "localSpeech": "Yerel yazıya dökme",
+      "lateJoiners": "Sonradan katılanlar duyuruyu 60 sn içinde alır. Herhangi bir katılımcı, toplantıyı hemen bitirmek için toplantı sohbetine <code>notes stop</code> yazabilir.",
+      "transcript": "Tam dökümü Drive’da açın →",
+      "hideTranscript": "Canlı dökümü gizleyin",
+      "showTranscript": "Dökümü görün (bölüm: {{n}})",
+      "gap": "Boşluk",
+      "participant": "Katılımcı",
+      "reason": "Neden: {{reason}}"
+    },
+    "status": {
+      "requested": "Katılım hazırlanıyor…",
+      "joining": "Toplantıya katılınıyor…",
+      "in_lobby": "Bekleme odasından kabul bekleniyor…",
+      "gating": "Sohbetteki duyuru onaylanıyor…",
+      "live": "Dinliyor ve yazıya döküyor",
+      "paused": "Duraklatıldı: sohbet kullanılamadığı için ses atılıyor",
+      "leaving": "Toplantıdan ayrılınıyor…",
+      "ended": "Toplantı bitti",
+      "interrupted": "Yarıda bitti",
+      "failed": "Devam edilemedi"
+    },
+    "failure": {
+      "captcha": "Platform bir CAPTCHA gösterdi ve bot bunu asla aşmaz.",
+      "bot_blocked": "Toplantının kuralı harici botları engelledi.",
+      "signin_required": "Toplantıya katılmak için oturum açmak gerekiyor.",
+      "lobby_timeout": "Bekleme odasındaki süre doldu (10 dk).",
+      "denied": "Toplantı sahibi girişi reddetti.",
+      "chat_closed": "Toplantının sohbeti kapalı olduğu için bot gizlilik gereği kayıt yapmadan ayrıldı.",
+      "notice_unconfirmed": "Sohbetteki duyuru onaylanamadığı için bot kayıt yapmadan ayrıldı.",
+      "chat_lost": "Sohbet 30 sn’den uzun süre kullanılamadığı için kayıt sona erdi.",
+      "platform_changed": "Platformun ekranı değişti veya botu başka yere yönlendirdi.",
+      "media_unreachable": "Aramanın sesine ulaşılamadı.",
+      "egress_lost": "Seçilen çıkış bağlantısı koptu.",
+      "network": "Ağ bağlantısı koptu.",
+      "bridge_lost": "Toplantı hizmetiyle bağlantı kesildi.",
+      "worker_lost": "Toplantı işçisi yeniden başladığı için tutanak eksik.",
+      "limit": "Süre sınırına veya çalışma alanı kuralına ulaşıldı."
+    },
+    "settings": {
+      "title": "Harici toplantılar (Google Meet ve Teams)",
+      "free": "{{free}}/{{total}} boşta",
+      "workerOffline": "İşçi çevrimdışı",
+      "join": "Bir toplantıya katılın",
+      "displayName": "Toplantıda görünen ad",
+      "displayNameHint": "Teams ile çalışması için parantezsiz.",
+      "logo": "Kamerada resmi DougBot logosu (1 FPS)",
+      "logoHint": "Misafir olarak katılsa bile aramanın kutusunda resmi DougBot simgesini gösterir.",
+      "on": "Açık",
+      "off": "Kapalı",
+      "speech": "Yazıya dökme (STT)",
+      "speechHint": "“Yalnızca yerel” seçiliyken yerel sunucu arıza yapsa bile ses ücretli harici sağlayıcılara hiç gitmez.",
+      "speechMode": "Yazıya dökme modu",
+      "localOnly": "Yalnızca yerel",
+      "chain": "STT zinciri",
+      "route": "Toplantının ağ yolu",
+      "routeHint": "Aramanın başından sonuna kadar aynı kalır, sessizce değişmez.",
+      "direct": "Doğrudan",
+      "platforms": "Etkin platformlar (beta)",
+      "platformsHint": "Her platformu açın veya kapatın.",
+      "platformState": "{{name}}: {{state}}",
+      "active": "Süren toplantılar ({{n}})",
+      "leave": "Ayrılın",
+      "transcript": "Döküm →"
     }
   }
 }

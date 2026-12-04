@@ -20612,7 +20612,11 @@
         "thinking": "Nachgedacht",
         "typing": "Geschrieben",
         "recordingVoice": "Audio aufgenommen",
-        "writing": "Geschrieben"
+        "writing": "Geschrieben",
+        "joiningMeeting": "Einem Meeting beigetreten",
+        "followingMeeting": "Meeting verfolgt",
+        "leavingMeeting": "Meeting verlassen",
+        "retryingThread": "Unterhaltung erneut versucht"
       }
     },
     "activity": {
@@ -20741,7 +20745,11 @@
       "updatingThread": "Aktualisieren eines Threads",
       "addingAgent": "Hinzufügen eines Agenten zu einem Kanal",
       "readingConversation": "Lesen der Unterhaltung",
-      "usingTool": "Nutzen eines Tools"
+      "usingTool": "Nutzen eines Tools",
+      "joiningMeeting": "Beitreten eines Meetings",
+      "followingMeeting": "Verfolgen des Meetings",
+      "leavingMeeting": "Verlassen des Meetings",
+      "retryingThread": "Erneuter Versuch der Unterhaltung"
     },
     "tokens": "{{value}} Token",
     "sayHiAgent": "Sag {{name}} Hallo",
@@ -26334,6 +26342,86 @@
       "workspace": "Workspace-Nutzungslimit erreicht",
       "agent": "{{name}} hat sein Nutzungslimit erreicht",
       "resets": "Setzt zurück {{when}}"
+    }
+  },
+  "meetings": {
+    "join": {
+      "title": "Externem Meeting beitreten",
+      "description": "DougBot Notes tritt sichtbar bei und hört nur zu. Er kündigt das mit <code>notes stop</code> im Chat des Anrufs an, bevor er transkribiert, und legt am Ende Protokoll und vollständiges Transkript im Drive ab.",
+      "url": "Meeting-Link (Google Meet oder Microsoft Teams)",
+      "name": "Titel des Meetings (optional)",
+      "namePlaceholder": "Z. B. Produkt-Sync",
+      "submit": "Meeting beitreten"
+    },
+    "card": {
+      "leave": "Meeting verlassen",
+      "noticeConfirmed": "Hinweis im Chat bestätigt",
+      "noticeWaiting": "Warten auf den Hinweis im Chat",
+      "participants": "Teilnehmende: {{n}}",
+      "fixedIp": "Strikt feste IP",
+      "localSpeech": "Lokale Transkription",
+      "lateJoiners": "Wer später dazukommt, erhält den Hinweis innerhalb von 60 s. Alle Teilnehmenden können <code>notes stop</code> in den Chat des Meetings schreiben, um es sofort zu beenden.",
+      "transcript": "Vollständiges Transkript im Drive öffnen →",
+      "hideTranscript": "Live-Transkript ausblenden",
+      "showTranscript": "Transkript ansehen (Ausschnitte: {{n}})",
+      "gap": "Lücke",
+      "participant": "Teilnehmende Person",
+      "reason": "Grund: {{reason}}"
+    },
+    "status": {
+      "requested": "Beitritt wird vorbereitet…",
+      "joining": "Dem Meeting wird beigetreten…",
+      "in_lobby": "Warten auf Einlass aus dem Warteraum…",
+      "gating": "Hinweis im Chat wird bestätigt…",
+      "live": "Hört zu und transkribiert",
+      "paused": "Pausiert: Der Chat ist nicht verfügbar, daher wird der Ton verworfen",
+      "leaving": "Meeting wird verlassen…",
+      "ended": "Meeting beendet",
+      "interrupted": "Vorzeitig beendet",
+      "failed": "Fortsetzen nicht möglich"
+    },
+    "failure": {
+      "captcha": "Die Plattform hat ein CAPTCHA gezeigt, und der Bot umgeht nie eines.",
+      "bot_blocked": "Die Richtlinie des Meetings hat externe Bots blockiert.",
+      "signin_required": "Das Meeting verlangt eine Anmeldung zum Beitreten.",
+      "lobby_timeout": "Die Zeit im Warteraum ist abgelaufen (10 Min.).",
+      "denied": "Der Gastgeber hat den Beitritt abgelehnt.",
+      "chat_closed": "Der Chat des Meetings ist geschlossen, daher ist der Bot aus Datenschutzgründen ohne Aufnahme gegangen.",
+      "notice_unconfirmed": "Der Hinweis im Chat ließ sich nicht bestätigen, daher ist der Bot ohne Aufnahme gegangen.",
+      "chat_lost": "Der Chat war länger als 30 s nicht verfügbar, daher endete die Aufnahme.",
+      "platform_changed": "Die Oberfläche der Plattform hat sich geändert oder den Bot anderswohin geleitet.",
+      "media_unreachable": "Der Ton des Anrufs war nicht erreichbar.",
+      "egress_lost": "Die gewählte ausgehende Verbindung ist abgebrochen.",
+      "network": "Die Netzwerkverbindung ist abgebrochen.",
+      "bridge_lost": "Die Verbindung zum Meeting-Dienst ist verloren gegangen.",
+      "worker_lost": "Der Meeting-Worker wurde neu gestartet, daher ist das Protokoll unvollständig.",
+      "limit": "Das Längenlimit oder die Richtlinie des Workspace wurde erreicht."
+    },
+    "settings": {
+      "title": "Externe Meetings (Google Meet und Teams)",
+      "free": "{{free}}/{{total}} frei",
+      "workerOffline": "Worker nicht verbunden",
+      "join": "Einem Meeting beitreten",
+      "displayName": "Im Meeting angezeigter Name",
+      "displayNameHint": "Ohne Klammern, damit er mit Teams funktioniert.",
+      "logo": "Offizielles DougBot-Logo in der Kamera (1 FPS)",
+      "logoHint": "Zeigt das offizielle DougBot-Symbol auf der Kachel des Anrufs, auch beim Beitritt als Gast.",
+      "on": "An",
+      "off": "Aus",
+      "speech": "Transkription (STT)",
+      "speechHint": "Bei „Nur lokal“ geht der Ton nie an kostenpflichtige externe Anbieter, auch wenn der lokale Server ausfällt.",
+      "speechMode": "Transkriptionsmodus",
+      "localOnly": "Nur lokal",
+      "chain": "STT-Kette",
+      "route": "Netzwerkroute des Meetings",
+      "routeHint": "Bleibt vom Anfang bis zum Ende des Anrufs gleich, ohne stillen Wechsel.",
+      "direct": "Direkt",
+      "platforms": "Aktivierte Plattformen (Beta)",
+      "platformsHint": "Schalte jede Plattform ein oder aus.",
+      "platformState": "{{name}}: {{state}}",
+      "active": "Laufende Meetings ({{n}})",
+      "leave": "Verlassen",
+      "transcript": "Transkript →"
     }
   }
 }

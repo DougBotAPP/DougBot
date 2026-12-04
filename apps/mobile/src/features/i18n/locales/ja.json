@@ -1686,6 +1686,11 @@
       "subtitle": "ここにチャットとして表示されます。",
       "create": "最初のエージェントを作成",
       "examples": "または、これらから始めましょう"
+    },
+    "rowWaitLine": {
+      "approval": "あなたの対応待ち",
+      "question": "あなたの回答待ち",
+      "mission": "あなたのレビュー待ち"
     }
   },
   "activityNow": {

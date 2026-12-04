@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import type { Socket } from "node:net";
@@ -13,6 +12,7 @@ import {
 } from "@dougbot/adapters/machine-protocol";
 import { parseSecretBox, redactSecrets } from "@dougbot/adapters/secret-box";
 import { readSmallJson } from "./json-file";
+import { type ChildProcess, spawn } from "./spawn";
 import { type RunnerVault, VaultOpening } from "./vault";
 
 /**

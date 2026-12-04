@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { PIXEL_ART } from "@dougbot/ui";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
@@ -6,19 +6,13 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
-import { toggleSidebar } from "@/components/Sidebar";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settle, withCollapsedSidebar } from "./render";
 
 // DougBot: the full sidebar has the person on top, opening the workspace's full-screen menu; the account's own menu
 // (this file's) is the collapsed sidebar's, at its foot.
-beforeAll(() => {
-  if (globalThis.localStorage?.getItem("agentes.sidebar.collapsed") !== "1") toggleSidebar();
-});
-afterAll(() => {
-  if (globalThis.localStorage?.getItem("agentes.sidebar.collapsed") === "1") toggleSidebar();
-});
+withCollapsedSidebar();
 
 /* The account button at the foot of the sidebar: a menu right above it, me on top, my status in a menu beside it. */
 

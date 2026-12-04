@@ -6,7 +6,7 @@ export const Route = createFileRoute("/org/$orgId/apps/$appId")({
   component: function LocalAppRoute() {
     const { appId } = Route.useParams();
     return (
-      <main className="shell__main shell__main--chat">
+      <main className="shell__main">
         <LocalAppPage appId={appId} />
       </main>
     );

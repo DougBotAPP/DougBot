@@ -10,6 +10,20 @@ import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
+const rowOf = (id: string) => document.querySelector(`article[data-message-id="${id}"]`) as HTMLElement;
+
+/** The message's own menu (its right click). */
+async function menuOf(id: string) {
+  await act(async () => fireEvent.contextMenu(rowOf(id), { clientX: 40, clientY: 60 }));
+  await settle(2);
+  return screen().getByRole("menu", { name: "Ações" });
+}
+
+async function closeMenu() {
+  await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
+  await settle(2);
+}
+
 const agMsg = (id: string, over: Partial<Message>): Message =>
   ({
     id,
@@ -23,10 +37,11 @@ const agMsg = (id: string, over: Partial<Message>): Message =>
     ...over,
   }) as Message;
 
-function channelState() {
+/** `showActivity` off is calm chat, everyone's default; on, the steps show under each reply. */
+function channelState(showActivity = true) {
   const state = seedState();
   const org = state.me?.organizations[0];
-  if (org) org.showActivity = false;
+  if (org) org.showActivity = showActivity;
   state.messages = [
     {
       id: "m-human",
@@ -63,21 +78,36 @@ function channelState() {
 }
 
 describe("Save as Skill from a finished agent run", () => {
-  test("shows Salvar como Skill on multi-step replies (line and card), never on human or 0-step replies", async () => {
+  test("with the steps shown: Salvar como Skill under multi-step replies, never on human or 0-step replies", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(channelState()) });
     await settle(8);
 
-    const humanRow = document.querySelector('article[data-message-id="m-human"]') as HTMLElement;
-    const trivialRow = document.querySelector('article[data-message-id="m-trivial"]') as HTMLElement;
-    const lineRow = document.querySelector('article[data-message-id="m-line"]') as HTMLElement;
-    const cardRow = document.querySelector('article[data-message-id="m-card"]') as HTMLElement;
+    expect(within(rowOf("m-human")).queryByRole("button", { name: "Salvar como Skill" })).toBeNull();
+    expect(within(rowOf("m-trivial")).queryByRole("button", { name: "Salvar como Skill" })).toBeNull();
+    expect(within(rowOf("m-line")).getByRole("button", { name: "Salvar como Skill" })).toBeTruthy();
+    expect(within(rowOf("m-card")).getByRole("button", { name: "Salvar como Skill" })).toBeTruthy();
+  });
 
-    expect(within(humanRow).queryByRole("button", { name: "Salvar como Skill" })).toBeNull();
-    expect(within(trivialRow).queryByRole("button", { name: "Salvar como Skill" })).toBeNull();
-    expect(within(lineRow).getByRole("button", { name: "Salvar como Skill" })).toBeTruthy();
-    expect(within(cardRow).getByRole("button", { name: "Salvar como Skill" })).toBeTruthy();
-    // Keeps `.reply-line` text isolated from the sibling action button.
-    expect(lineRow.querySelector(".reply-line")?.textContent).toBe("Feito · 2 passos");
+  test("calm chat: nothing under the reply, Salvar como Skill in the message's menu of replies with real work", async () => {
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(channelState(false)) });
+    await settle(8);
+
+    expect(screen().queryByRole("button", { name: "Salvar como Skill" })).toBeNull();
+    for (const [id, offered] of [
+      ["m-human", false],
+      ["m-trivial", false],
+      ["m-line", true],
+      ["m-card", true],
+    ] as const) {
+      const menu = await menuOf(id);
+      expect([id, within(menu).queryByRole("menuitem", { name: "Salvar como Skill" }) !== null]).toEqual([id, offered]);
+      await closeMenu();
+    }
+
+    const menu = await menuOf("m-card");
+    await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: "Salvar como Skill" })));
+    await settle(8);
+    expect(screen().getByRole("dialog", { name: "Salvar como Skill" })).toBeTruthy();
   });
 
   test("opens compact preview, saves with custom name/variable/step toggle, shows Open & Undo toast", async () => {

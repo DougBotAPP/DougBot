@@ -21125,7 +21125,11 @@
         "thinking": "Pensó",
         "typing": "Escribió",
         "recordingVoice": "Grabó un audio",
-        "writing": "Escribió"
+        "writing": "Escribió",
+        "joiningMeeting": "Se unió a una reunión",
+        "followingMeeting": "Siguió la reunión",
+        "leavingMeeting": "Salió de la reunión",
+        "retryingThread": "Reintentó la conversación"
       }
     },
     "activity": {
@@ -21254,7 +21258,11 @@
       "updatingThread": "actualizando un hilo",
       "addingAgent": "agregando un agente a un grupo",
       "readingConversation": "leyendo la conversación",
-      "usingTool": "usando una herramienta"
+      "usingTool": "usando una herramienta",
+      "joiningMeeting": "uniéndose a una reunión",
+      "followingMeeting": "siguiendo la reunión",
+      "leavingMeeting": "saliendo de la reunión",
+      "retryingThread": "reintentando la conversación"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Saluda a {{name}}",
@@ -26999,6 +27007,86 @@
       "workspace": "Límite de uso del espacio de trabajo alcanzado",
       "agent": "{{name}} alcanzó su límite de uso",
       "resets": "Se reinicia {{when}}"
+    }
+  },
+  "meetings": {
+    "join": {
+      "title": "Entrar en una reunión externa",
+      "description": "DougBot Notes entra a la vista de todos y solo escucha. Lo avisa en el chat de la llamada, con <code>notes stop</code>, antes de transcribir, y al final deja el acta y la transcripción completa en el Drive.",
+      "url": "Enlace de la reunión (Google Meet o Microsoft Teams)",
+      "name": "Título de la reunión (opcional)",
+      "namePlaceholder": "Ej.: Sync de producto",
+      "submit": "Entrar en la reunión"
+    },
+    "card": {
+      "leave": "Salir de la reunión",
+      "noticeConfirmed": "Aviso confirmado en el chat",
+      "noticeWaiting": "Esperando el aviso en el chat",
+      "participants": "Participantes: {{n}}",
+      "fixedIp": "IP fija estricta",
+      "localSpeech": "Transcripción local",
+      "lateJoiners": "Quien entre después recibe el aviso en un máximo de 60 s. Cualquier participante puede enviar <code>notes stop</code> en el chat de la reunión para terminarla de inmediato.",
+      "transcript": "Abrir la transcripción completa en el Drive →",
+      "hideTranscript": "Ocultar la transcripción en vivo",
+      "showTranscript": "Ver la transcripción (fragmentos: {{n}})",
+      "gap": "Laguna",
+      "participant": "Participante",
+      "reason": "Motivo: {{reason}}"
+    },
+    "status": {
+      "requested": "Preparando la entrada…",
+      "joining": "Entrando en la reunión…",
+      "in_lobby": "Esperando que te admitan en la sala de espera…",
+      "gating": "Confirmando el aviso en el chat…",
+      "live": "Escuchando y transcribiendo",
+      "paused": "En pausa: el chat no está disponible, así que el audio se descarta",
+      "leaving": "Saliendo de la reunión…",
+      "ended": "Reunión terminada",
+      "interrupted": "Terminada a medias",
+      "failed": "No se pudo continuar"
+    },
+    "failure": {
+      "captcha": "La plataforma mostró un CAPTCHA, y el bot nunca los esquiva.",
+      "bot_blocked": "La política de la reunión bloqueó bots externos.",
+      "signin_required": "La reunión pide iniciar sesión para entrar.",
+      "lobby_timeout": "Se agotó el tiempo en la sala de espera (10 min).",
+      "denied": "El anfitrión rechazó la entrada.",
+      "chat_closed": "El chat de la reunión está cerrado, así que por privacidad el bot salió sin grabar.",
+      "notice_unconfirmed": "No se pudo confirmar el aviso en el chat, así que el bot salió sin grabar.",
+      "chat_lost": "El chat estuvo no disponible más de 30 s, así que la captura terminó.",
+      "platform_changed": "La pantalla de la plataforma cambió o llevó al bot a otro sitio.",
+      "media_unreachable": "No se pudo acceder al audio de la llamada.",
+      "egress_lost": "Se cayó la conexión de salida elegida.",
+      "network": "Se cayó la conexión de red.",
+      "bridge_lost": "Se perdió la conexión con el servicio de reuniones.",
+      "worker_lost": "El worker de la reunión se reinició, así que el acta es parcial.",
+      "limit": "Se alcanzó el límite de duración o la política del workspace."
+    },
+    "settings": {
+      "title": "Reuniones externas (Google Meet y Teams)",
+      "free": "{{free}}/{{total}} libres",
+      "workerOffline": "Worker sin conexión",
+      "join": "Entrar en una reunión",
+      "displayName": "Nombre que se muestra en la reunión",
+      "displayNameHint": "Sin paréntesis, para que funcione con Teams.",
+      "logo": "Logo oficial de DougBot en la cámara (1 FPS)",
+      "logoHint": "Muestra el ícono oficial de DougBot en el recuadro de la llamada, incluso si entra como invitado.",
+      "on": "Activado",
+      "off": "Desactivado",
+      "speech": "Transcripción (STT)",
+      "speechHint": "Con “Solo local”, el audio nunca va a proveedores externos de pago, aunque falle el servidor local.",
+      "speechMode": "Modo de transcripción",
+      "localOnly": "Solo local",
+      "chain": "Cadena STT",
+      "route": "Ruta de red de la reunión",
+      "routeHint": "Se mantiene de principio a fin de la llamada, sin cambios silenciosos.",
+      "direct": "Directa",
+      "platforms": "Plataformas habilitadas (beta)",
+      "platformsHint": "Activa o desactiva cada plataforma.",
+      "platformState": "{{name}}: {{state}}",
+      "active": "Reuniones activas ({{n}})",
+      "leave": "Salir",
+      "transcript": "Transcripción →"
     }
   }
 }

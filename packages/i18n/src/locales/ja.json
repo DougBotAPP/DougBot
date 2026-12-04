@@ -19982,7 +19982,11 @@
         "thinking": "考えました",
         "typing": "書きました",
         "recordingVoice": "音声を録音しました",
-        "writing": "書きました"
+        "writing": "書きました",
+        "joiningMeeting": "会議に参加しました",
+        "followingMeeting": "会議を確認しました",
+        "leavingMeeting": "会議から退出しました",
+        "retryingThread": "会話を再試行しました"
       }
     },
     "activity": {
@@ -20111,7 +20115,11 @@
       "updatingThread": "スレッドを更新中",
       "addingAgent": "エージェントをチャンネルに追加中",
       "readingConversation": "会話を読み中",
-      "usingTool": "ツールを使用中"
+      "usingTool": "ツールを使用中",
+      "joiningMeeting": "会議に参加中",
+      "followingMeeting": "会議を確認中",
+      "leavingMeeting": "会議から退出中",
+      "retryingThread": "会話を再試行中"
     },
     "tokens": "{{value}}トークン",
     "sayHiAgent": "{{name}}にあいさつしましょう",
@@ -25590,6 +25598,86 @@
       "workspace": "ワークスペースの使用上限に達しました",
       "agent": "{{name}} が使用上限に達しました",
       "resets": "{{when}}にリセット"
+    }
+  },
+  "meetings": {
+    "join": {
+      "title": "外部の会議に参加する",
+      "description": "DougBot Notes は姿を見せて参加し、聞くだけです。文字起こしの前に <code>notes stop</code> を添えて通話のチャットで知らせ、終了後に議事録と全文の文字起こしを Drive に保存します。",
+      "url": "会議のリンク(Google Meet または Microsoft Teams)",
+      "name": "会議のタイトル(任意)",
+      "namePlaceholder": "例: プロダクト定例",
+      "submit": "会議に参加する"
+    },
+    "card": {
+      "leave": "会議から退出する",
+      "noticeConfirmed": "チャットでの告知を確認しました",
+      "noticeWaiting": "チャットの告知を待っています",
+      "participants": "参加者: {{n}}",
+      "fixedIp": "厳格な固定 IP",
+      "localSpeech": "ローカルでの文字起こし",
+      "lateJoiners": "後から参加した人には 60 秒以内に告知が届きます。参加者は誰でも会議のチャットに <code>notes stop</code> を送ってすぐに終了できます。",
+      "transcript": "Drive で全文の文字起こしを開く →",
+      "hideTranscript": "ライブ文字起こしを隠す",
+      "showTranscript": "文字起こしを見る(抜粋: {{n}})",
+      "gap": "欠落",
+      "participant": "参加者",
+      "reason": "理由: {{reason}}"
+    },
+    "status": {
+      "requested": "参加の準備をしています…",
+      "joining": "会議に参加しています…",
+      "in_lobby": "待機室からの入室許可を待っています…",
+      "gating": "チャットの告知を確認しています…",
+      "live": "聞き取りと文字起こしをしています",
+      "paused": "一時停止中: チャットが使えないため、音声は破棄されます",
+      "leaving": "会議から退出しています…",
+      "ended": "会議は終了しました",
+      "interrupted": "途中で終了しました",
+      "failed": "続行できませんでした"
+    },
+    "failure": {
+      "captcha": "プラットフォームが CAPTCHA を表示しました。ボットがそれを回避することはありません。",
+      "bot_blocked": "会議のポリシーが外部のボットをブロックしました。",
+      "signin_required": "会議に参加するにはサインインが必要です。",
+      "lobby_timeout": "待機室での時間切れです(10 分)。",
+      "denied": "主催者が入室を拒否しました。",
+      "chat_closed": "会議のチャットが閉じているため、プライバシーを守るためにボットは録音せずに退出しました。",
+      "notice_unconfirmed": "チャットの告知を確認できなかったため、ボットは録音せずに退出しました。",
+      "chat_lost": "チャットが 30 秒を超えて使えなかったため、取り込みを終了しました。",
+      "platform_changed": "プラットフォームの画面が変わったか、ボットが別の場所へ移されました。",
+      "media_unreachable": "通話の音声に接続できませんでした。",
+      "egress_lost": "選んだ送信側の接続が切れました。",
+      "network": "ネットワーク接続が切れました。",
+      "bridge_lost": "会議サービスとの接続が失われました。",
+      "worker_lost": "会議のワーカーが再起動したため、議事録は一部のみです。",
+      "limit": "時間の上限かワークスペースのポリシーに達しました。"
+    },
+    "settings": {
+      "title": "外部の会議(Google Meet と Teams)",
+      "free": "空き {{free}}/{{total}}",
+      "workerOffline": "ワーカーはオフラインです",
+      "join": "会議に参加する",
+      "displayName": "会議で表示される名前",
+      "displayNameHint": "Teams で使えるように、かっこは入れません。",
+      "logo": "カメラに DougBot の公式ロゴを表示(1 FPS)",
+      "logoHint": "ゲストとして参加する場合も、通話のタイルに DougBot の公式アイコンを表示します。",
+      "on": "オン",
+      "off": "オフ",
+      "speech": "文字起こし(STT)",
+      "speechHint": "「ローカルのみ」では、ローカルサーバーが失敗しても音声が有料の外部事業者に送られることはありません。",
+      "speechMode": "文字起こしのモード",
+      "localOnly": "ローカルのみ",
+      "chain": "STT チェーン",
+      "route": "会議のネットワーク経路",
+      "routeHint": "通話の最初から最後まで同じ経路を使い、黙って切り替えることはありません。",
+      "direct": "直接",
+      "platforms": "有効なプラットフォーム(ベータ)",
+      "platformsHint": "プラットフォームごとにオンとオフを切り替えます。",
+      "platformState": "{{name}}: {{state}}",
+      "active": "進行中の会議({{n}})",
+      "leave": "退出する",
+      "transcript": "文字起こし →"
     }
   }
 }

@@ -84,7 +84,6 @@ const en = {
     sample: "Workspace sample",
     count: (n: number) => plural(n, "mini-app", "mini-apps"),
   },
-  rpcError: "Could not complete app request.",
 };
 
 const pt: typeof en = {
@@ -164,7 +163,6 @@ const pt: typeof en = {
     sample: "Exemplo do workspace",
     count: (n: number) => plural(n, "mini-app", "mini-apps"),
   },
-  rpcError: "Não foi possível concluir a chamada do app.",
 };
 
 export type LocalAppsWords = typeof en;

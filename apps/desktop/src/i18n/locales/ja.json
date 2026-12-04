@@ -643,7 +643,9 @@
     "activity": "アクティビティ",
     "activeTime": "稼働時間",
     "inProgress": "進行中",
-    "online": "接続済み"
+    "online": "接続済み",
+    "tasksWord": "タスク",
+    "agentsWord": "エージェント"
   },
   "prefs": {
     "nav": {

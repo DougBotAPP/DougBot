@@ -21818,7 +21818,11 @@
         "thinking": "Myślenie",
         "typing": "Pisanie",
         "recordingVoice": "Nagrywanie dźwięku",
-        "writing": "Pisanie"
+        "writing": "Pisanie",
+        "joiningMeeting": "Dołączono do spotkania",
+        "followingMeeting": "Prześledzono spotkanie",
+        "leavingMeeting": "Opuszczono spotkanie",
+        "retryingThread": "Ponowiono rozmowę"
       }
     },
     "activity": {
@@ -21947,7 +21951,11 @@
       "updatingThread": "aktualizowanie wątku",
       "addingAgent": "dodawanie agenta do kanału",
       "readingConversation": "czytanie rozmowy",
-      "usingTool": "korzystanie z narzędzia"
+      "usingTool": "korzystanie z narzędzia",
+      "joiningMeeting": "dołączanie do spotkania",
+      "followingMeeting": "śledzenie spotkania",
+      "leavingMeeting": "opuszczanie spotkania",
+      "retryingThread": "ponawianie rozmowy"
     },
     "tokens": "{{value}} tokenów",
     "sayHiAgent": "Przywitaj się z {{name}}",
@@ -27834,6 +27842,86 @@
       "workspace": "Osiągnięto limit użycia przestrzeni roboczej",
       "agent": "{{name}} osiągnął limit użycia",
       "resets": "Reset {{when}}"
+    }
+  },
+  "meetings": {
+    "join": {
+      "title": "Dołącz do spotkania zewnętrznego",
+      "description": "DougBot Notes dołącza jawnie i tylko słucha. Informuje o tym na czacie rozmowy, z <code>notes stop</code>, zanim zacznie transkrypcję, a na koniec umieszcza notatkę i pełny zapis w Drive.",
+      "url": "Link do spotkania (Google Meet lub Microsoft Teams)",
+      "name": "Tytuł spotkania (opcjonalnie)",
+      "namePlaceholder": "Np. synchronizacja produktu",
+      "submit": "Dołącz do spotkania"
+    },
+    "card": {
+      "leave": "Opuść spotkanie",
+      "noticeConfirmed": "Informacja potwierdzona na czacie",
+      "noticeWaiting": "Czekamy na informację na czacie",
+      "participants": "Uczestnicy: {{n}}",
+      "fixedIp": "Ścisłe stałe IP",
+      "localSpeech": "Lokalna transkrypcja",
+      "lateJoiners": "Kto dołączy później, dostanie informację w ciągu 60 s. Każdy uczestnik może wysłać <code>notes stop</code> na czacie spotkania, aby od razu je zakończyć.",
+      "transcript": "Otwórz pełny zapis w Drive →",
+      "hideTranscript": "Ukryj zapis na żywo",
+      "showTranscript": "Zobacz zapis (fragmenty: {{n}})",
+      "gap": "Luka",
+      "participant": "Uczestnik",
+      "reason": "Powód: {{reason}}"
+    },
+    "status": {
+      "requested": "Przygotowanie do dołączenia…",
+      "joining": "Dołączanie do spotkania…",
+      "in_lobby": "Czekanie na wpuszczenie z poczekalni…",
+      "gating": "Potwierdzanie informacji na czacie…",
+      "live": "Słucha i transkrybuje",
+      "paused": "Wstrzymane: czat jest niedostępny, więc dźwięk jest odrzucany",
+      "leaving": "Opuszczanie spotkania…",
+      "ended": "Spotkanie zakończone",
+      "interrupted": "Zakończone przed czasem",
+      "failed": "Nie udało się kontynuować"
+    },
+    "failure": {
+      "captcha": "Platforma pokazała CAPTCHA, a bot nigdy ich nie obchodzi.",
+      "bot_blocked": "Zasady spotkania zablokowały boty z zewnątrz.",
+      "signin_required": "Spotkanie wymaga zalogowania, aby dołączyć.",
+      "lobby_timeout": "Minął czas w poczekalni (10 min).",
+      "denied": "Gospodarz odmówił wpuszczenia.",
+      "chat_closed": "Czat spotkania jest zamknięty, więc dla prywatności bot wyszedł bez nagrywania.",
+      "notice_unconfirmed": "Nie udało się potwierdzić informacji na czacie, więc bot wyszedł bez nagrywania.",
+      "chat_lost": "Czat był niedostępny ponad 30 s, więc przechwytywanie się zakończyło.",
+      "platform_changed": "Ekran platformy się zmienił lub przeniósł bota gdzie indziej.",
+      "media_unreachable": "Nie udało się dotrzeć do dźwięku rozmowy.",
+      "egress_lost": "Wybrane połączenie wychodzące zostało zerwane.",
+      "network": "Połączenie sieciowe zostało zerwane.",
+      "bridge_lost": "Utracono połączenie z usługą spotkań.",
+      "worker_lost": "Proces spotkania uruchomił się ponownie, więc notatka jest niepełna.",
+      "limit": "Osiągnięto limit czasu lub zasadę obszaru roboczego."
+    },
+    "settings": {
+      "title": "Spotkania zewnętrzne (Google Meet i Teams)",
+      "free": "Wolne: {{free}}/{{total}}",
+      "workerOffline": "Proces roboczy niepołączony",
+      "join": "Dołącz do spotkania",
+      "displayName": "Nazwa widoczna na spotkaniu",
+      "displayNameHint": "Bez nawiasów, aby działała w Teams.",
+      "logo": "Oficjalne logo DougBot w kamerze (1 FPS)",
+      "logoHint": "Pokazuje oficjalną ikonę DougBot na kafelku rozmowy, nawet gdy dołącza jako gość.",
+      "on": "Włączone",
+      "off": "Wyłączone",
+      "speech": "Transkrypcja (STT)",
+      "speechHint": "Przy „Tylko lokalnie” dźwięk nigdy nie trafia do płatnych dostawców zewnętrznych, nawet gdy serwer lokalny zawiedzie.",
+      "speechMode": "Tryb transkrypcji",
+      "localOnly": "Tylko lokalnie",
+      "chain": "Łańcuch STT",
+      "route": "Trasa sieciowa spotkania",
+      "routeHint": "Ta sama od początku do końca rozmowy, bez cichej zmiany.",
+      "direct": "Bezpośrednia",
+      "platforms": "Włączone platformy (beta)",
+      "platformsHint": "Włącz lub wyłącz każdą platformę.",
+      "platformState": "{{name}}: {{state}}",
+      "active": "Trwające spotkania ({{n}})",
+      "leave": "Wyjdź",
+      "transcript": "Zapis →"
     }
   }
 }

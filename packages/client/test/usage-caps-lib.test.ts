@@ -6,6 +6,7 @@ import {
   capLevelOf,
   capPeriodLabel,
   capProgressLine,
+  capsShowMoney,
   capTotalsSummary,
   parseCapForm,
   sameCapForm,
@@ -16,6 +17,14 @@ const t = ((key: string, opts?: Record<string, unknown>) =>
   opts ? `${key}:${JSON.stringify(opts)}` : key) as unknown as TFunction;
 
 describe("usage-caps client helpers", () => {
+  test("dollars show only to who sees money, where work uses the API or a dollar cap is already set", () => {
+    expect(capsShowMoney(true, true, {}, [])).toBe(true);
+    expect(capsShowMoney(true, false, { dailyTokens: 10 }, [{ unit: "tokens" }])).toBe(false);
+    expect(capsShowMoney(true, false, { monthlyUsd: 5 }, [])).toBe(true);
+    expect(capsShowMoney(true, false, undefined, [{ unit: "usd" }])).toBe(true);
+    expect(capsShowMoney(false, true, { monthlyUsd: 5 }, [{ unit: "usd" }])).toBe(false);
+  });
+
   test("parses cap form values, enforces integer tokens, and hides/preserves money without view_usage", () => {
     const form = capFormFromLimits({ dailyUsd: 10.5, dailyTokens: 25000 });
     expect(form).toEqual({ dailyUsd: "10.5", monthlyUsd: "", dailyTokens: "25000", monthlyTokens: "" });

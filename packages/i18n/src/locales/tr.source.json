@@ -64086,5 +64086,233 @@
   },
   "usageCaps.notice.resets": {
     "value": "Resets {{when}}"
+  },
+  "meetings.join.title": {
+    "value": "Join an outside meeting"
+  },
+  "meetings.join.description": {
+    "value": "DougBot Notes joins in plain sight and only listens. It says so in the call's chat, with <code>notes stop</code>, before transcribing, and puts the minutes and the full transcript in the Drive at the end."
+  },
+  "meetings.join.url": {
+    "value": "Meeting link (Google Meet or Microsoft Teams)"
+  },
+  "meetings.join.name": {
+    "value": "Meeting title (optional)"
+  },
+  "meetings.join.namePlaceholder": {
+    "value": "E.g. Product sync"
+  },
+  "meetings.join.submit": {
+    "value": "Join meeting"
+  },
+  "meetings.card.leave": {
+    "value": "Leave meeting"
+  },
+  "meetings.card.noticeConfirmed": {
+    "value": "Notice confirmed in the chat"
+  },
+  "meetings.card.noticeWaiting": {
+    "value": "Waiting for the notice in the chat"
+  },
+  "meetings.card.participants": {
+    "value": "Participants: {{n}}"
+  },
+  "meetings.card.fixedIp": {
+    "value": "Strict fixed IP"
+  },
+  "meetings.card.localSpeech": {
+    "value": "Local transcription"
+  },
+  "meetings.card.lateJoiners": {
+    "value": "Whoever joins later gets the notice within 60 s. Any participant can send <code>notes stop</code> in the meeting's chat to end it at once."
+  },
+  "meetings.card.transcript": {
+    "value": "Open the full transcript in the Drive →"
+  },
+  "meetings.card.hideTranscript": {
+    "value": "Hide the live transcript"
+  },
+  "meetings.card.showTranscript": {
+    "value": "See the transcript (excerpts: {{n}})"
+  },
+  "meetings.card.gap": {
+    "value": "Gap"
+  },
+  "meetings.card.participant": {
+    "value": "Participant"
+  },
+  "meetings.card.reason": {
+    "value": "Reason: {{reason}}"
+  },
+  "meetings.status.requested": {
+    "value": "Getting ready to join…"
+  },
+  "meetings.status.joining": {
+    "value": "Joining the meeting…"
+  },
+  "meetings.status.in_lobby": {
+    "value": "Waiting to be let in from the lobby…"
+  },
+  "meetings.status.gating": {
+    "value": "Confirming the notice in the chat…"
+  },
+  "meetings.status.live": {
+    "value": "Listening and transcribing"
+  },
+  "meetings.status.paused": {
+    "value": "Paused: the chat is unavailable, so the audio is discarded"
+  },
+  "meetings.status.leaving": {
+    "value": "Leaving the meeting…"
+  },
+  "meetings.status.ended": {
+    "value": "Meeting ended"
+  },
+  "meetings.status.interrupted": {
+    "value": "Ended partway"
+  },
+  "meetings.status.failed": {
+    "value": "Couldn't go on"
+  },
+  "meetings.failure.captcha": {
+    "value": "The platform showed a CAPTCHA, and the bot never gets around one."
+  },
+  "meetings.failure.bot_blocked": {
+    "value": "The meeting's policy blocked outside bots."
+  },
+  "meetings.failure.signin_required": {
+    "value": "The meeting asks for a sign-in to join."
+  },
+  "meetings.failure.lobby_timeout": {
+    "value": "Time ran out in the waiting room (10 min)."
+  },
+  "meetings.failure.denied": {
+    "value": "The host turned the entry down."
+  },
+  "meetings.failure.chat_closed": {
+    "value": "The meeting's chat is closed, so for privacy the bot left without recording."
+  },
+  "meetings.failure.notice_unconfirmed": {
+    "value": "The notice in the chat couldn't be confirmed, so the bot left without recording."
+  },
+  "meetings.failure.chat_lost": {
+    "value": "The chat was unavailable for more than 30 s, so the capture ended."
+  },
+  "meetings.failure.platform_changed": {
+    "value": "The platform's screen changed or sent the bot elsewhere."
+  },
+  "meetings.failure.media_unreachable": {
+    "value": "The call's audio couldn't be reached."
+  },
+  "meetings.failure.egress_lost": {
+    "value": "The chosen outgoing connection dropped."
+  },
+  "meetings.failure.network": {
+    "value": "The network connection dropped."
+  },
+  "meetings.failure.bridge_lost": {
+    "value": "The connection with the meeting service was lost."
+  },
+  "meetings.failure.worker_lost": {
+    "value": "The meeting worker restarted, so the minutes are partial."
+  },
+  "meetings.failure.limit": {
+    "value": "The workspace's length limit or policy was reached."
+  },
+  "meetings.settings.title": {
+    "value": "Outside meetings (Google Meet & Teams)"
+  },
+  "meetings.settings.free": {
+    "value": "{{free}}/{{total}} free"
+  },
+  "meetings.settings.workerOffline": {
+    "value": "Worker offline"
+  },
+  "meetings.settings.join": {
+    "value": "Join a meeting"
+  },
+  "meetings.settings.displayName": {
+    "value": "Name shown in the meeting"
+  },
+  "meetings.settings.displayNameHint": {
+    "value": "No parentheses, so it works with Teams."
+  },
+  "meetings.settings.logo": {
+    "value": "DougBot's official logo on camera (1 FPS)"
+  },
+  "meetings.settings.logoHint": {
+    "value": "Shows DougBot's official icon on the call's tile, even when it joins as a guest."
+  },
+  "meetings.settings.on": {
+    "value": "On"
+  },
+  "meetings.settings.off": {
+    "value": "Off"
+  },
+  "meetings.settings.speech": {
+    "value": "Transcription (STT)"
+  },
+  "meetings.settings.speechHint": {
+    "value": "With “Local only”, audio never goes to paid outside providers, even if the local server fails."
+  },
+  "meetings.settings.speechMode": {
+    "value": "Transcription mode"
+  },
+  "meetings.settings.localOnly": {
+    "value": "Local only"
+  },
+  "meetings.settings.chain": {
+    "value": "STT chain"
+  },
+  "meetings.settings.route": {
+    "value": "The meeting's network route"
+  },
+  "meetings.settings.routeHint": {
+    "value": "Kept from the start of the call to its end, with no silent fallback."
+  },
+  "meetings.settings.direct": {
+    "value": "Direct"
+  },
+  "meetings.settings.platforms": {
+    "value": "Enabled platforms (beta)"
+  },
+  "meetings.settings.platformsHint": {
+    "value": "Turn each platform on or off."
+  },
+  "meetings.settings.platformState": {
+    "value": "{{name}}: {{state}}"
+  },
+  "meetings.settings.active": {
+    "value": "Active meetings ({{n}})"
+  },
+  "meetings.settings.leave": {
+    "value": "Leave"
+  },
+  "meetings.settings.transcript": {
+    "value": "Transcript →"
+  },
+  "chat.activity.joiningMeeting": {
+    "value": "joining a meeting"
+  },
+  "chat.work.step.joiningMeeting": {
+    "value": "Joined a meeting"
+  },
+  "chat.activity.followingMeeting": {
+    "value": "following the meeting"
+  },
+  "chat.work.step.followingMeeting": {
+    "value": "Followed the meeting"
+  },
+  "chat.activity.leavingMeeting": {
+    "value": "leaving the meeting"
+  },
+  "chat.work.step.leavingMeeting": {
+    "value": "Left the meeting"
+  },
+  "chat.activity.retryingThread": {
+    "value": "trying the conversation again"
+  },
+  "chat.work.step.retryingThread": {
+    "value": "Tried the conversation again"
   }
 }

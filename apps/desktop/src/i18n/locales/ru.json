@@ -658,7 +658,9 @@
     "activity": "Активность",
     "activeTime": "Активное время",
     "inProgress": "В работе",
-    "online": "В сети"
+    "online": "В сети",
+    "tasksWord": "задачи",
+    "agentsWord": "агенты"
   },
   "prefs": {
     "nav": {

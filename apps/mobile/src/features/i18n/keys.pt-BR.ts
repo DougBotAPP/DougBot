@@ -1824,6 +1824,11 @@ export const featureKeysPtBR = {
       question: "espera sua resposta",
       mission: "espera sua revisão",
     },
+    rowWaitLine: {
+      approval: "Esperando você",
+      question: "Espera sua resposta",
+      mission: "Espera sua revisão",
+    },
     doingLabel: "trabalhando: {{what}}",
     first: {
       subtitle: "Ele aparece aqui, como uma conversa.",
