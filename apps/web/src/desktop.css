@@ -138,7 +138,7 @@ html[data-desktop="windows"] .titlebar {
   flex: 0 1 auto;
   gap: 8px;
   height: 32px;
-  padding: 0 10px 0 5px;
+  padding: 0 8px;
   border-radius: 999px;
 }
 .vd-wspill--bar .sidebar__brand-logo {
@@ -223,7 +223,7 @@ html:not([data-pointer]) .titlebar__search:focus-visible {
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  width: 46px;
+  width: var(--titlebar-h);
   height: 100%;
   color: var(--vd-ink-2);
   cursor: default;

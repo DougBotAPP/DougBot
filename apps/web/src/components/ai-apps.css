@@ -232,6 +232,11 @@ html:not([data-pointer]) .apps-client:focus-visible {
   justify-content: flex-end;
   gap: 8px;
 }
+@media (max-width: 640px) {
+  .consent__actions:not(:has(> .ac-btn ~ .ac-btn)) > .ac-btn--primary {
+    flex: 1 1 auto;
+  }
+}
 /* An end state is the card's content: no dashed box inside the card. */
 .consent__state {
   border: 0;

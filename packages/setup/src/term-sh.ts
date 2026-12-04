@@ -7,6 +7,9 @@ export const TERM_SH = `# The DougBot look for the POSIX installers, as packages
 # terminal can't take it (no color with NO_COLOR or TERM=dumb, ASCII marks and no logo on the Linux console), and
 # no line, logo or animation when the output isn't a terminal (cloud-init, CI, the setup reading it). Only
 # function definitions, so a download cut short runs nothing.
+#
+# Its own few words are English; a script that speaks another language sets T_WORD_YES, T_WORD_NO, T_WORD_HINT (what
+# t_ask shows), T_WORD_YES_KEYS (the first letters that mean yes, as a pattern), T_WORD_STOPPED and T_WORD_CANCELED.
 
 # t_init FD: everything goes to FD (1, or 2 when stdout is for --json), drawn for what that terminal shows.
 t_init() {
@@ -105,7 +108,7 @@ t_fail() {
 
 # └ Stopped where the frame is drawn. A log ends on the failure itself, so whatever reads its last line for
 # the reason (the setup, a provisioner) finds it there.
-t_stop() { if [ "$T_OPEN" = 1 ]; then t_end Stopped; fi; }
+t_stop() { if [ "$T_OPEN" = 1 ]; then t_end "\${T_WORD_STOPPED:-Stopped}"; fi; }
 
 # t_end [TEXT]: └ and TEXT once the frame is open, which closes it; a log gets TEXT alone.
 t_end() {
@@ -224,17 +227,17 @@ t_ask() {
   t_fd=$T_FD T_FD=3
   {
     t_say "$C_ACC$M_ASK$C_OFF" "$C_BOLD" "$1"
-    printf '%s  %s(Y/n)%s ' "$C_ACC$M_BAR$C_OFF" "$C_DIM" "$C_OFF" >&3
+    printf '%s  %s%s%s ' "$C_ACC$M_BAR$C_OFF" "$C_DIM" "\${T_WORD_HINT:-(Y/n)}" "$C_OFF" >&3
   } 3>/dev/tty
   T_FD=$t_fd
   read -r t_a </dev/tty || t_a=n
-  case $t_a in '' | [Yy]*) t_a=Yes ;; *) t_a=No ;; esac
+  case $t_a in '' | \${T_WORD_YES_KEYS:-[Yy]}*) t_a=\${T_WORD_YES:-Yes} ;; *) t_a=\${T_WORD_NO:-No} ;; esac
   if [ "$T_FRAME" = 1 ]; then
     t_n=$(printf '%s\\n' "$1" | t_fold | wc -l) || t_n=1
     printf '%s[%dA\\r%s[J' "$E" $((t_n + 1)) "$E" >/dev/tty
   fi
   t_say "$C_OK$M_DONE$C_OFF" '' "$1 $t_a"
-  [ "$t_a" = Yes ]
+  [ "$t_a" = "\${T_WORD_YES:-Yes}" ]
 }
 
 # t_run LABEL COMMAND…: COMMAND under a spinner with the seconds beside LABEL, its output kept in $T_LOG (in
@@ -252,7 +255,7 @@ t_run() {
   T_LOG=$(mktemp "\${T_LOGS:-\${TMPDIR:-/tmp}}/dougbot-log.XXXXXX" 2>/dev/null) || T_LOG=/dev/null
   t_spin "$$" "$t_label" &
   t_sp=$!
-  trap 't_unspin; t_say "$C_FAIL$M_FAIL$C_OFF" "" Canceled; t_end; exit 130' INT TERM HUP
+  trap 't_unspin; t_say "$C_FAIL$M_FAIL$C_OFF" "" "\${T_WORD_CANCELED:-Canceled}"; t_end; exit 130' INT TERM HUP
   t_rc=0
   "$@" >"$T_LOG" 2>&1 </dev/null || t_rc=$?
   trap - INT TERM HUP
