@@ -24,6 +24,7 @@ import { RefreshControl, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
 import { Filters, GroupedRow, PULL_TINT, PullOrbit, SCREEN_X, SkeletonList, SwipeRow, Text, useTheme } from "@/ui";
+import { liquidHere } from "@/ui/Glass";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
@@ -44,7 +45,9 @@ import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/quer
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { useTabHeader } from "../shared/tabHeader";
+import { searchTabShown } from "../shell/places";
 import { TabScreen } from "../shell/TabScreen";
+import { useTabPlaces } from "../shell/useTabPlaces";
 import { ConversationRowView } from "./ConversationRowView";
 import { DeletingNotice } from "./DeletingNotice";
 import { FirstAgentEmpty } from "./Greeting";
@@ -65,7 +68,7 @@ import {
   withRightHand,
 } from "./logic";
 import { usePins } from "./pins";
-import { StoppedLine } from "./StoppedLine";
+import { TodayStrip } from "./TodayStrip";
 import { UpdateHero } from "./UpdateHero";
 import { dismissUpdateHero, resolveUpdateHero } from "./update-hero";
 import { useAgentRowStates } from "./useHomeNow";
@@ -116,6 +119,7 @@ function Home() {
   useOpenStart(focused);
   // The bar holds DougBot's signature alone: Buscar is one of the tools, "+" is in their "Mais".
   const header = useTabHeader();
+  const places = useTabPlaces();
   // Procurar in place: the roster and the messages that match, as the words come; a chip keeps one kind.
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<SearchFilter>("all");
@@ -384,15 +388,17 @@ function Home() {
         onQuery: setQuery,
         chips: <Filters items={kinds} value={kind} onChange={(k) => setKind(k as SearchFilter)} />,
       }}
-      // The owner on 4 December 2026: over the large title, the home's widgets (each person's own, the web's: Decisões,
-      // Time agora, Agenda, held to edit), the search a round glass button in the top bar.
+      // The owner on 4 December 2026: over the large title, "Hoje" closed to one line, its chevron opening the
+      // person's own widgets small (each one's choice, the web's), the search a round glass button in the top bar.
       large={lab}
+      // Where Buscar is the system's search tab beside the tab bar: no second search at the top.
+      noSearch={lab && searchTabShown(liquidHere, places.length)}
       {...(labReady
         ? {
             above: (
-              <SectionErrorBoundary component="HomeWidgets" screen="/">
+              <SectionErrorBoundary component="TodayStrip" screen="/">
                 <View style={styles.widgets}>
-                  <HomeWidgets />
+                  <TodayStrip />
                 </View>
               </SectionErrorBoundary>
             ),
@@ -424,9 +430,8 @@ function Home() {
           ) : (
             <>
               <SetupNotice />
-              {/* In the lab's list what stopped work is one line, its notices whole in its sheet: nothing pushes the
-                  conversations down. */}
-              {lab ? <StoppedLine /> : null}
+              {/* In the lab's list what stopped work is a row inside "Hoje" (`TodayStrip`), its notices whole in a
+                  sheet: nothing pushes the conversations down. */}
               {lab ? null : <OutageNotices />}
               {lab ? null : <AiLimitNotices />}
             </>

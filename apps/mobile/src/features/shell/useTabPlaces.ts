@@ -5,28 +5,28 @@ import { usePortalOn, useToSchedule } from "@/features/portal/hooks";
 import { pendingBadge } from "@/features/portal/schedule";
 import { useUnreadConversations, useUnreadThreads, useWaitingCount } from "@/features/shared/queries";
 import { useOrg } from "@/providers/org";
-import { type ResolvedPlace, resolvedPlaces } from "./places";
+import { noticesButton, type ResolvedPlace, resolvedPlaces } from "./places";
 
 /**
- * The five places of the tab bar resolved with live unread/waiting counts, portal visibility and lab shape.
+ * The places of the tab bar resolved with live unread/waiting counts and portal visibility.
  * Shared by both `app/(app)/(tabs)/_layout.tsx` (native iOS/Android) and `app/(app)/(tabs)/_layout.web.tsx` (web)
  * so order, labels, icons and badges can never drift across platforms.
  */
 export function useTabPlaces(): ResolvedPlace[] {
   const { t } = useTranslation();
   const unread = useUnreadConversations() + useUnreadThreads();
-  const waiting = useWaitingCount();
   const toSchedule = useToSchedule().items.length;
   const toReview = (useVideoReviews(useOrg().orgId).data ?? []).filter((r) => r.status === "in_review").length;
   const portalOn = usePortalOn();
-  const counts = {
-    chats: unread,
-    portal: toSchedule,
-    decisions: pendingBadge(waiting, toSchedule),
-    review: toReview,
-    tools: 0,
-  };
-  // The lab's shape: Decisões' place is Notificações (`placeLook`).
-  const lab = labShape(useOrg().org);
-  return resolvedPlaces(t, counts, portalOn, lab);
+  return resolvedPlaces(t, { chats: unread, portal: toSchedule, review: toReview, tools: 0 }, portalOn);
+}
+
+/**
+ * The top bar's button for what waits on the person (`noticesButton`): what waits on their decision and what is ready to
+ * schedule, the count the bar's fifth place carried; the bell in the lab's shape, Decisões' check with Modo Dev.
+ */
+export function useNoticesButton() {
+  const { t } = useTranslation();
+  const count = pendingBadge(useWaitingCount(), useToSchedule().items.length);
+  return noticesButton(t, count, labShape(useOrg().org));
 }

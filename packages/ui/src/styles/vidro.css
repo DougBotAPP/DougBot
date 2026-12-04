@@ -150,8 +150,7 @@
 }
 
 /* ── Glass: a translucent gradient over the ground's base, the rim as a gradient border, an inner highlight ── */
-.vd-glass,
-.vd-card,
+:where(.vd-glass, .vd-card),
 [data-theme] .sidebar,
 [data-theme] .shell__pages {
   border: 1.5px solid transparent;
@@ -182,10 +181,10 @@
     border-radius: 24px;
   }
 }
-.vd-card {
+:where(.vd-card) {
   border-radius: 22px;
 }
-.vd-pill {
+:where(.vd-pill) {
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
   border-radius: 999px;
@@ -450,17 +449,17 @@
 }
 
 /* ── Buttons, pills, segmented: the green is the brand's lime, everything else clear glass ── */
-[data-theme] .ac-btn--primary {
+:where([data-theme] .ac-btn--primary) {
   background: var(--vd-green);
   color: var(--vd-on-green);
   box-shadow: var(--vd-green-shadow);
   border-color: transparent;
 }
-[data-theme] .ac-btn--primary:hover:not(:disabled) {
+:where([data-theme] .ac-btn--primary:hover:not(:disabled)) {
   background: var(--vd-green);
   filter: brightness(1.04);
 }
-[data-theme] .ac-btn--secondary {
+:where([data-theme] .ac-btn--secondary) {
   background: var(--vd-pill);
   border-color: transparent;
   box-shadow: var(--vd-pill-shadow);
@@ -571,8 +570,8 @@
   backdrop-filter: none;
   gap: 8px;
 }
-[data-theme] .channel__acts > .channel__icon,
-[data-theme] .channel__acts > .dm-side-toggle {
+html[data-theme] .channel__acts > .channel__icon,
+html[data-theme] .channel__acts > .dm-side-toggle {
   width: 36px;
   height: 36px;
   border-radius: 999px;
@@ -1662,9 +1661,10 @@ button.vd-fold {
   width: 100%;
   max-width: 100%;
 }
-/* The pane is the third glass panel (fake glass), beside the conversation. */
+/* The pane is the third glass panel (fake glass), beside the conversation: DM sides dock from 761px, SidePanels from
+   1280px (`DOCK_PANELS_QUERY`). */
 @media (min-width: 761px) {
-  [data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked) {
+  [data-theme] .dm-side:not(.dm-side--float) {
     margin: 0 0 0 12px;
     padding: 14px;
     border: 1.5px solid transparent;
@@ -1681,19 +1681,17 @@ button.vd-fold {
    own glass steps back, the conversation's glass is drawn once behind its header and messages (a grid item of its own,
    so it costs no extra DOM), and the pane takes the full height beside it. */
 @media (min-width: 761px) {
-  [data-theme]
-    .shell__pages:has(.shell__main--chat > .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked)) {
+  [data-theme] .shell__pages:has(.shell__main--chat > .channel__body > .dm-side:not(.dm-side--float)) {
     border-color: transparent;
     background: none;
     box-shadow: none;
   }
-  [data-theme] .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked)) {
+  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr);
   }
-  [data-theme]
-    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))::before {
+  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float))::before {
     content: "";
     grid-column: 1;
     grid-row: 1 / -1;
@@ -1705,18 +1703,14 @@ button.vd-fold {
       var(--vd-rim) border-box;
     box-shadow: var(--vd-shadow);
   }
-  [data-theme]
-    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))
-    > * {
+  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) > * {
     grid-column: 1;
     position: relative;
   }
-  [data-theme]
-    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))
-    > .channel__header {
+  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) > .channel__header {
     grid-row: 1;
   }
-  [data-theme] .shell__main--chat > .channel__body:has(> :is(.dm-side:not(.dm-side--float), .thread-panel--docked)) {
+  [data-theme] .shell__main--chat > .channel__body:has(> .dm-side:not(.dm-side--float)) {
     display: contents;
   }
   [data-theme] .shell__main--chat > .channel__body > .channel__col {
@@ -1724,15 +1718,70 @@ button.vd-fold {
     grid-row: 2;
     min-height: 0;
   }
-  [data-theme] .shell__main--chat > .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked) {
+  [data-theme] .shell__main--chat > .channel__body > .dm-side:not(.dm-side--float) {
     grid-column: 2;
     grid-row: 1 / -1;
     width: 340px;
     min-height: 0;
   }
+}
+
+@media (min-width: 1280px) {
+  [data-theme] .thread-panel--docked {
+    margin: 0 0 0 12px;
+    padding: 0;
+    border: 1.5px solid transparent;
+    border-radius: 24px;
+    background:
+      var(--vd-glass) padding-box,
+      linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+      var(--vd-rim) border-box;
+    box-shadow: var(--vd-shadow);
+    overflow: hidden;
+  }
+  [data-theme] .shell__pages:has(.shell__main--chat > .channel__body > .thread-panel--docked) {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+  }
+  [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked)::before {
+    content: "";
+    grid-column: 1;
+    grid-row: 1 / -1;
+    border: 1.5px solid transparent;
+    border-radius: 24px;
+    background:
+      var(--vd-glass) padding-box,
+      linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+      var(--vd-rim) border-box;
+    box-shadow: var(--vd-shadow);
+  }
+  [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked) > * {
+    grid-column: 1;
+    position: relative;
+  }
+  [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked) > .channel__header {
+    grid-row: 1;
+  }
+  [data-theme] .shell__main--chat > .channel__body:has(> .thread-panel--docked) {
+    display: contents;
+  }
+  [data-theme] .shell__main--chat > .channel__body > .channel__col {
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 0;
+  }
   /* A thread, search or a task docked there (SidePanel's `dock`): wider than the DM's side, its own padding. */
   [data-theme] .shell__main--chat > .channel__body > .thread-panel--docked {
+    grid-column: 2;
+    grid-row: 1 / -1;
     width: 480px;
+    min-height: 0;
     padding: 0;
     overflow: hidden;
   }
@@ -1826,7 +1875,7 @@ html:not([data-pointer])[data-theme] .tabs-bar [role="tab"]:focus-visible {
   border-radius: 999px;
   box-shadow: var(--focus-ring);
 }
-.vd-label {
+:where(.vd-label) {
   margin: 22px 6px 10px;
   font-size: 10.5px;
   letter-spacing: 0.14em;
@@ -1900,7 +1949,7 @@ html:not([data-pointer])[data-theme] .tabs-bar [role="tab"]:focus-visible {
 }
 
 /* Cards in the conversation and on pages: fake glass in both themes (no gray fill in light). */
-[data-theme] .ac-card {
+:where([data-theme] .ac-card) {
   background: var(--vd-glass), linear-gradient(var(--vd-base), var(--vd-base));
   box-shadow:
     var(--vd-shadow),
@@ -2153,33 +2202,33 @@ html[data-theme] .ac-composer .ac-btn {
   [data-theme] .channel__head-text:has(> .channel__faces) .channel__who > span {
     color: var(--vd-accent);
   }
-  [data-theme] .channel__header {
+  [data-theme] .channel__header:not(.mh):not(.thread-head) {
     flex-wrap: nowrap;
     align-items: center;
     gap: 6px;
     padding-inline: 10px 12px;
   }
-  [data-theme] .channel__header > .channel__line {
+  [data-theme] .channel__header:not(.mh):not(.thread-head) > .channel__line {
     flex: 1 1 auto;
     min-width: 0;
     flex-wrap: nowrap;
     align-items: center;
   }
-  [data-theme] .channel__header :is(.channel__head-text, .dm-who) {
+  [data-theme] .channel__header:not(.mh):not(.thread-head) :is(.channel__head-text, .dm-who) {
     flex: 1 1 auto;
     min-width: 0;
   }
-  [data-theme] .channel__header .channel__acts {
+  [data-theme] .channel__header:not(.mh):not(.thread-head) .channel__acts {
     flex: none;
     flex-wrap: nowrap;
     margin: 0;
   }
   /* Only the pill on the row, as the mock: the agent's pane opens from the working line's "ver", the queue from the
      page. */
-  [data-theme] .channel__header .channel__acts > :not(.vd-convpill, .vd-pop-anchor) {
+  [data-theme] .channel__header:not(.mh):not(.thread-head) .channel__acts > :not(.vd-convpill, .vd-pop-anchor) {
     display: none;
   }
-  [data-theme] .channel__header .nav-back {
+  [data-theme] .channel__header:not(.mh):not(.thread-head) .nav-back {
     flex: none;
     width: 32px;
     height: 44px;
@@ -3350,7 +3399,7 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 /* Menus, the right-click menu (MenuAt), selects, popovers and toasts: the redesign's glass, nearly opaque so what is
    under them never reads through their words, with the silver rim and the floating shadow; the blur stays (a floating
    layer, the one place it is kept). */
-[data-theme] :is(.ac-menu, .ac-toast, .ac-glass) {
+:where([data-theme] :is(.ac-menu, .ac-toast, .ac-glass)) {
   border: 1px solid transparent;
   background:
     var(--vd-glass) padding-box,
@@ -3904,28 +3953,34 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   background: var(--vd-accent);
 }
 /* A button with no variant is clear glass in both themes, as the pills: never the opaque gray of the old raised
-   surface ("Ver antes", "Comentar no vídeo"). Low weight, so a component's own look still wins. */
-:where([data-theme] .ac-btn):not(
-  .ac-btn--primary,
-  .ac-btn--agent,
-  .ac-btn--danger,
-  .ac-btn--ghost,
-  .ac-btn--link,
-  .ac-btn--icon,
-  .ac-btn--glyph
+   surface ("Ver antes", "Comentar no vídeo"). Zero weight, so a component's own look still wins. */
+:where(
+  [data-theme]
+    .ac-btn:not(
+      .ac-btn--primary,
+      .ac-btn--agent,
+      .ac-btn--danger,
+      .ac-btn--ghost,
+      .ac-btn--link,
+      .ac-btn--icon,
+      .ac-btn--glyph
+    )
 ) {
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
 }
-:where([data-theme] .ac-btn):not(
-  .ac-btn--primary,
-  .ac-btn--agent,
-  .ac-btn--danger,
-  .ac-btn--ghost,
-  .ac-btn--link,
-  .ac-btn--icon,
-  .ac-btn--glyph
-):hover:not(:disabled) {
+:where(
+  [data-theme]
+    .ac-btn:not(
+      .ac-btn--primary,
+      .ac-btn--agent,
+      .ac-btn--danger,
+      .ac-btn--ghost,
+      .ac-btn--link,
+      .ac-btn--icon,
+      .ac-btn--glyph
+    ):hover:not(:disabled)
+) {
   background: var(--vd-chosen);
 }
 /* A button floating over the conversation ("Fim da resposta", the jump to the latest) is opaque: clear glass let the
@@ -3947,10 +4002,10 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   --surface-raised: #fbfcfa;
   --raised-2: #f4f6f2;
 }
-[data-theme="light"]
+html[data-theme="light"]
   :is(
-    .issues-col,
-    .plan-cal__day,
+    .issues-col:not(.is-over):not(.plan-col),
+    .plan-cal__day:not([data-out]),
     .cal-nav,
     .vr-scrub__track,
     .drive-pv,
@@ -4026,7 +4081,7 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
    * The chips and the small search pill keep the mock's 30 px drawing inside a 44 px box: the pill is a layer behind
    * the words, the box the finger presses.
    */
-  [data-theme] :is(.dc-chip, .ph .ph-chip, .vd-home-search):is(*, [aria-pressed]) {
+  html[data-theme] :is(.dc-chip, .ph .ph-chip, .vd-home-search):is(*, [aria-pressed]) {
     position: relative;
     isolation: isolate;
     height: 44px;
@@ -4034,7 +4089,7 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
     background: none;
     box-shadow: none;
   }
-  [data-theme] :is(.dc-chip, .ph .ph-chip, .vd-home-search)::before {
+  html[data-theme] :is(.dc-chip, .ph .ph-chip, .vd-home-search)::before {
     content: "";
     position: absolute;
     z-index: -1;
@@ -4043,11 +4098,11 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
     background: var(--vd-pill);
     box-shadow: var(--vd-pill-shadow);
   }
-  [data-theme] :is(.dc-chip, .ph .ph-chip)[aria-pressed="true"]::before {
+  html[data-theme] :is(.dc-chip, .ph .ph-chip)[aria-pressed="true"]::before {
     background: var(--vd-green);
     box-shadow: var(--vd-green-shadow);
   }
-  [data-theme="light"] .ph .ph-chip[aria-pressed="true"]::before {
+  html[data-theme="light"] .ph .ph-chip[aria-pressed="true"]::before {
     background: var(--vd-chosen);
     box-shadow: var(--vd-pill-shadow);
   }
@@ -4603,7 +4658,7 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   }
 }
 [data-theme] :is(.sidebar, .shell__pages, .ac-composer),
-.vd-glass {
+:where(.vd-glass) {
   isolation: isolate;
   border: 1px solid;
   border-color: var(--vd-edge);
@@ -4611,9 +4666,8 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   box-shadow: var(--vd-pane-shadow);
 }
 @media (min-width: 761px) {
-  [data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked),
-  [data-theme]
-    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))::before {
+  [data-theme] .dm-side:not(.dm-side--float),
+  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float))::before {
     border: 1px solid;
     border-color: var(--vd-edge);
     background: var(--vd-grain), var(--vd-pane-sheen), var(--vd-pane);
@@ -4621,7 +4675,21 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
     backdrop-filter: blur(40px) saturate(180%);
     box-shadow: var(--vd-pane-shadow);
   }
-  [data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked) {
+  [data-theme] .dm-side:not(.dm-side--float) {
+    isolation: isolate;
+  }
+}
+@media (min-width: 1280px) {
+  [data-theme] .thread-panel--docked,
+  [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked)::before {
+    border: 1px solid;
+    border-color: var(--vd-edge);
+    background: var(--vd-grain), var(--vd-pane-sheen), var(--vd-pane);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    backdrop-filter: blur(40px) saturate(180%);
+    box-shadow: var(--vd-pane-shadow);
+  }
+  [data-theme] .thread-panel--docked {
     isolation: isolate;
   }
 }
@@ -4683,16 +4751,22 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 }
 /* With the pane docked the page steps back (its glass is the conversation's panel). */
 @media (min-width: 761px) {
-  [data-theme]
-    .shell__pages:has(.shell__main--chat > .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked)) {
+  [data-theme] .shell__pages:has(.shell__main--chat > .channel__body > .dm-side:not(.dm-side--float)) {
     border-color: transparent;
     background: none;
     box-shadow: none;
   }
-  [data-theme]
-    .shell__pages:has(
-      .shell__main--chat > .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked)
-    )::before {
+  [data-theme] .shell__pages:has(.shell__main--chat > .channel__body > .dm-side:not(.dm-side--float))::before {
+    content: none;
+  }
+}
+@media (min-width: 1280px) {
+  [data-theme] .shell__pages:has(.shell__main--chat > .channel__body > .thread-panel--docked) {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+  }
+  [data-theme] .shell__pages:has(.shell__main--chat > .channel__body > .thread-panel--docked)::before {
     content: none;
   }
 }
@@ -4704,8 +4778,9 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 }
 
 /* Cards inside a panel: a lighter glass, the same lit edge, no blur of their own. */
-[data-theme] :is(.ac-card, .live-block, .rh-cards > .rq),
-.vd-card {
+:where([data-theme] .ac-card),
+:where(.vd-card),
+[data-theme] :is(.live-block, .rh-cards > .rq) {
   border: 1px solid;
   border-color: var(--vd-edge);
   background: var(--vd-chip);
@@ -4777,6 +4852,15 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   --raised: rgba(255, 255, 255, 0.55);
   --surface-raised: rgba(255, 255, 255, 0.55);
   --raised-2: rgba(255, 255, 255, 0.7);
+}
+/* Below the dock threshold, a docked SidePanel floats over the conversation instead of sharing its glass sheet, so it restores the opaque ground. */
+@media (max-width: 1279px) {
+  [data-theme] .thread-panel.thread-panel--docked {
+    --pane: var(--vd-base);
+    --bg: var(--vd-base);
+    --surface: var(--vd-base);
+    background: var(--vd-base);
+  }
 }
 /* Switch thumb stays solid opaque inside glass panels too (never reads the translucent --surface-raised above). */
 [data-theme="dark"] .ac-switch__thumb {
@@ -5342,8 +5426,10 @@ html[data-theme]
    2 between them, the rows pills of 32 under a corner of 20 = 16 + 4, concentric. The 12 around them was the glass's
    first take for rows of corner 8, and left pill rows floating loose in a wide frame. Popovers that hold words and
    controls of their own keep their room. */
-[data-theme] .ac-menu:not(.ac-popover),
-[data-theme] .ac-popover:has(> .ac-menu__item, > [role="group"] > .ac-menu__item) {
+:where(
+  [data-theme] .ac-menu:not(.ac-popover),
+  [data-theme] .ac-popover:has(> .ac-menu__item, > [role="group"] > .ac-menu__item)
+) {
   --pad: 4px;
   --menu-pad: 4px;
 }
@@ -5685,9 +5771,11 @@ html[data-theme] .ac-menu .ac-mo__item,
 [data-theme] .vd-wsmenu__add {
   border-radius: 12px;
 }
-[data-theme] .ac-menu:not(.ac-popover),
-[data-theme] .ac-popover:has(> .ac-menu__item, > [role="group"] > .ac-menu__item),
-[data-theme] .vd-wsmenu {
+:where(
+  [data-theme] .ac-menu:not(.ac-popover),
+  [data-theme] .ac-popover:has(> .ac-menu__item, > [role="group"] > .ac-menu__item),
+  [data-theme] .vd-wsmenu
+) {
   border-radius: 16px;
 }
 [data-theme] .ac-eventpill__frame,

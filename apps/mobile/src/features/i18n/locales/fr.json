@@ -346,6 +346,17 @@
       "channels": "Groupes",
       "people": "Personnes"
     },
+    "today": {
+      "decisions_one": "{{count}} décision",
+      "decisions_many": "{{count}} décisions",
+      "decisions_other": "{{count}} décisions",
+      "changes_one": "{{count}} modification",
+      "changes_many": "{{count}} modifications",
+      "changes_other": "{{count}} modifications",
+      "working_one": "{{count}} au travail",
+      "working_many": "{{count}} au travail",
+      "working_other": "{{count}} au travail"
+    },
     "ok": "OK",
     "paused": {
       "limit": "En pause · limite de l'IA",
@@ -1872,16 +1883,16 @@
       "question": "attend votre réponse",
       "mission": "attend votre avis"
     },
+    "rowWaitLine": {
+      "approval": "Vous attend",
+      "question": "Attend votre réponse",
+      "mission": "Attend votre avis"
+    },
     "doingLabel": "en cours : {{what}}",
     "first": {
       "subtitle": "Il apparaît ici, comme une discussion.",
       "create": "Créer mon premier agent",
       "examples": "Ou commencez avec l'un de ceux-ci"
-    },
-    "rowWaitLine": {
-      "approval": "Vous attend",
-      "question": "Attend votre réponse",
-      "mission": "Attend votre avis"
     }
   },
   "activityNow": {
@@ -4057,6 +4068,13 @@
     "assistantSub": "Permet de choisir DougBot à la place de l'assistant du téléphone, qui ne répond plus à sa touche. Répond aussi au bouton vocal d'un casque. Attend un appui.",
     "choose": "Choisir l'assistant",
     "locked": "Si le téléphone est verrouillé, déverrouillez-le d'abord. Aucune conversation ne s'affiche sur l'écran de verrouillage."
+  },
+  "usageSheet": {
+    "covering": "{{name}} prend le relais.",
+    "usingNow": "Qui l'utilise maintenant",
+    "others": "Autres comptes",
+    "seeAll": "Tout voir",
+    "monthWorth": "Ce mois-ci coûterait {{amount}} via l'API"
   },
   "vidro": {
     "place": {

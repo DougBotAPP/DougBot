@@ -339,6 +339,14 @@
       "channels": "Gruppen",
       "people": "Personen"
     },
+    "today": {
+      "decisions_one": "{{count}} Entscheidung",
+      "decisions_other": "{{count}} Entscheidungen",
+      "changes_one": "{{count}} Änderung",
+      "changes_other": "{{count}} Änderungen",
+      "working_one": "{{count}} arbeitet",
+      "working_other": "{{count}} arbeiten"
+    },
     "ok": "OK",
     "paused": {
       "limit": "Pausiert · KI-Limit",
@@ -1777,16 +1785,16 @@
       "question": "wartet auf deine Antwort",
       "mission": "wartet auf deine Prüfung"
     },
+    "rowWaitLine": {
+      "approval": "Wartet auf dich",
+      "question": "Wartet auf deine Antwort",
+      "mission": "Wartet auf deine Prüfung"
+    },
     "doingLabel": "arbeitet an: {{what}}",
     "first": {
       "subtitle": "Er erscheint hier als Chat.",
       "create": "Meinen ersten Agenten erstellen",
       "examples": "Oder starte mit einem davon"
-    },
-    "rowWaitLine": {
-      "approval": "Wartet auf dich",
-      "question": "Wartet auf deine Antwort",
-      "mission": "Wartet auf deine Prüfung"
     }
   },
   "activityNow": {
@@ -3916,6 +3924,13 @@
     "assistantSub": "Damit kannst du DougBot anstelle des Assistenten wählen, der dann nicht mehr auf seine Taste reagiert. Reagiert auch auf die Sprachtaste am Headset. Wartet auf ein Tippen.",
     "choose": "Assistent wählen",
     "locked": "Ist das Handy gesperrt, entsperrst du es zuerst. Auf dem Sperrbildschirm erscheint keine Unterhaltung."
+  },
+  "usageSheet": {
+    "covering": "{{name}} springt ein.",
+    "usingNow": "Wer es gerade nutzt",
+    "others": "Weitere Konten",
+    "seeAll": "Alles ansehen",
+    "monthWorth": "Diesen Monat würde es über die API {{amount}} kosten"
   },
   "vidro": {
     "place": {

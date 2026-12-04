@@ -56,6 +56,8 @@ export interface NoAiCard {
   planLine?: RightHandPlanLine;
   /** With `model_limit`, `model_region` and `model_off`: the model's name. */
   model?: string;
+  /** With those: "Automático" picked the model, and the line names "Automático". */
+  modelAuto?: true;
   /** With `planLine` `cli_failed`: what the plan's CLI said, the cause its line names. */
   why?: string;
   /** Not "no AI": its computer has no such CLI installed, or it has no computer at all. */
@@ -166,6 +168,7 @@ export function noAiCardOf(meta: Record<string, unknown> | null | undefined): No
       ? { planLine: o.reason as RightHandPlanLine }
       : {}),
     ...(typeof o.model === "string" && o.model ? { model: o.model } : {}),
+    ...(o.modelAuto === true ? { modelAuto: true as const } : {}),
     ...(o.reason === "cli_failed" && typeof o.why === "string" && o.why ? { why: o.why } : {}),
     ...(o.reason === "cli_missing" || o.reason === "no_computer" ? { missing: o.reason } : {}),
     ...(o.reason === "plan_hold" ? { held: true } : {}),
@@ -207,9 +210,16 @@ export function keptCardState(s: { hold: BillingHold | null; paid: boolean; read
   return s.ready ? ("answer" as const) : ("connect" as const);
 }
 
-/** The key of a plan line's sentence (`name`, `model` and `why` fill it): the CLI's failure with what it said. */
-export const planLineKey = (line: RightHandPlanLine, why?: string) =>
-  line === "cli_failed" && why ? ("noAi.rightHand.cli_failedWhy" as const) : (`noAi.rightHand.${line}` as const);
+/**
+ * The key of a plan line's sentence (`name`, `model` and `why` fill it): the CLI's failure with what it said, and a
+ * model's own refusal in "Automático"'s words, naming no model, where it picked the model.
+ */
+export const planLineKey = (line: RightHandPlanLine, why?: string, modelAuto?: boolean) =>
+  line === "cli_failed" && why
+    ? ("noAi.rightHand.cli_failedWhy" as const)
+    : modelAuto && (line === "model_limit" || line === "model_region" || line === "model_off")
+      ? (`noAi.rightHand.${line}Auto` as const)
+      : (`noAi.rightHand.${line}` as const);
 
 /** A plan line that passes by itself: once the agent can think again, its card offers "Responder agora". */
 export const planLinePasses = (line: RightHandPlanLine | undefined) =>

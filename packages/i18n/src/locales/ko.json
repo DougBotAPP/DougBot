@@ -3740,6 +3740,9 @@
       "model_limit": "{{name}}은(는) 지금 답할 수 없어요: {{model}}이(가) 요금제에서 자체 한도에 도달했어요. 요금제의 다른 모델은 계속 작동해요.",
       "model_region": "{{name}}은(는) 답할 수 없어요: {{model}}은(는) OpenCode에서 Global 리전을 켜야 해요(Settings › Privacy).",
       "model_off": "{{name}}이(가) 답할 수 없어요. OpenCode가 이 키로 {{model}}을(를) 거부했어요. OpenCode에서 모델이나 계정을 켜거나 다른 모델을 고르세요.",
+      "model_limitAuto": "{{name}}이(가) 지금은 답할 수 없어요. 자동이 쓰는 모델이 요금제에서 자체 한도에 도달했어요. 요금제의 다른 모델은 계속 쓸 수 있어요.",
+      "model_regionAuto": "{{name}}이(가) 답할 수 없어요. 자동이 쓰는 모델에는 OpenCode의 Settings › Privacy에서 Global 리전을 켜야 해요.",
+      "model_offAuto": "{{name}}이(가) 답할 수 없어요. OpenCode가 이 키로 자동이 쓰는 모델을 거부했어요. OpenCode에서 모델이나 계정을 켜거나 다른 모델을 고르세요.",
       "plan_inactive": "{{name}}이(가) 답할 수 없어요. 이 키의 OpenCode 계정에서 OpenCode Go가 활성 상태가 아니에요. OpenCode에서 Go 구독을 확인하거나 Go가 있는 계정의 키를 연결하세요.",
       "commands_off": "{{name}}은(는) 지금 답할 수 없어요: 요금제 컴퓨터에서 명령이 꺼져 있어서 관리하는 사람이 켜야 해요.",
       "useKey": "API 키 쓰기"
@@ -11423,7 +11426,13 @@
       "at": "{{times}}에",
       "from": "{{time}}부터",
       "until": "{{date}}까지",
-      "count_other": "{{count}}회"
+      "count_other": "{{count}}회",
+      "hourRange": "{{from}}부터 {{to}}까지 매시간",
+      "hourRangeBusiness": "평일 {{from}}부터 {{to}}까지 매시간",
+      "hourRangeOn": "{{days}}: {{from}}부터 {{to}}까지 매시간",
+      "oddDays": "매월 홀수 날 {{time}}",
+      "monthStep": "매월 1일부터 {{n}}일마다 {{time}}",
+      "custom": "맞춤 일정({{cron}})"
     }
   },
   "calendar": {
@@ -15123,6 +15132,7 @@
   },
   "toolNames": {
     "order": "verb-last",
+    "on": "{{app}}에 {{action}}",
     "verb": {
       "get": "조회",
       "list": "목록 조회",
@@ -15272,6 +15282,7 @@
       "keyword": "키워드",
       "identity": "ID",
       "post": "게시물",
+      "media": "미디어",
       "reply": "답글",
       "error": "오류",
       "alert": "경고",
@@ -19664,7 +19675,8 @@
     },
     "modelStandIn": {
       "text": "{{plan}}이(가) 이 키로 {{from}}을(를) 거부했어요. 이 키로 작동하는 {{to}}(으)로 답했어요.",
-      "useAll": "모두에게 {{model}} 사용",
+      "auto": "{{plan}}이(가) 이 키로 자동이 고른 모델을 거부했어요. 이 키로 작동하는 다른 모델로 답했어요.",
+      "useAnswered": "답한 모델을 모두에게 사용",
       "pick": "모델 선택"
     },
     "usageWhen": {
@@ -19947,6 +19959,10 @@
         "creatingVideo": "동영상을 만들었어요",
         "readingWhatsApp": "WhatsApp을 확인했어요",
         "sendingWhatsApp": "WhatsApp 메시지를 보냈어요",
+        "joiningMeeting": "회의에 참여했어요",
+        "followingMeeting": "회의를 따라갔어요",
+        "leavingMeeting": "회의에서 나갔어요",
+        "retryingThread": "대화를 다시 시도했어요",
         "readingBoards": "보드를 확인했어요",
         "updatingBoard": "보드를 수정했어요",
         "usingCrm": "연락처와 회사 정보로 작업했어요",
@@ -19974,11 +19990,7 @@
         "thinking": "생각했어요",
         "typing": "작성했어요",
         "recordingVoice": "오디오를 녹음했어요",
-        "writing": "작성했어요",
-        "joiningMeeting": "회의에 참여했어요",
-        "followingMeeting": "회의를 따라갔어요",
-        "leavingMeeting": "회의에서 나갔어요",
-        "retryingThread": "대화를 다시 시도했어요"
+        "writing": "작성했어요"
       }
     },
     "activity": {
@@ -20084,6 +20096,10 @@
       "creatingVideo": "동영상을 만드는 중",
       "readingWhatsApp": "WhatsApp을 확인하는 중",
       "sendingWhatsApp": "WhatsApp 메시지를 보내는 중",
+      "joiningMeeting": "회의에 참여하는 중",
+      "followingMeeting": "회의를 따라가는 중",
+      "leavingMeeting": "회의에서 나가는 중",
+      "retryingThread": "대화를 다시 시도하는 중",
       "readingBoards": "보드를 확인하는 중",
       "updatingBoard": "보드를 수정하는 중",
       "usingCrm": "연락처와 회사 정보로 작업하는 중",
@@ -20107,11 +20123,7 @@
       "updatingThread": "스레드를 업데이트하는 중",
       "addingAgent": "에이전트를 채널에 추가하는 중",
       "readingConversation": "대화를 읽는 중",
-      "usingTool": "도구를 사용하는 중",
-      "joiningMeeting": "회의에 참여하는 중",
-      "followingMeeting": "회의를 따라가는 중",
-      "leavingMeeting": "회의에서 나가는 중",
-      "retryingThread": "대화를 다시 시도하는 중"
+      "usingTool": "도구를 사용하는 중"
     },
     "tokens": "토큰 {{value}}개",
     "sayHiAgent": "{{name}}에게 인사하기",
@@ -20196,6 +20208,8 @@
       "provider_wait_ours": "계정 문제가 아니라 저희 쪽 문제로 AI가 막혀 있어요. 해결되는 대로 답할게요.",
       "provider_wait_daily_quota": "{{provider}}의 {{model}} 일일 한도를 모두 사용했습니다. {{when}} 초기화되면 답하겠습니다. 지금 답을 받으려면 설정에서 제 모델이나 AI를 바꾸거나 요금제를 연결하세요.",
       "provider_wait_daily_quota_unknown": "{{provider}}의 {{model}} 일일 한도를 모두 사용했습니다. 초기화되면 답하겠습니다. 지금 답을 받으려면 설정에서 제 모델이나 AI를 바꾸거나 요금제를 연결하세요.",
+      "provider_wait_daily_quota_key": "{{provider}}에서 이 키의 일일 한도를 모두 사용했습니다. {{when}} 초기화되면 답하겠습니다. 지금 답을 받으려면 설정에서 제 모델이나 AI를 바꾸거나 요금제를 연결하세요.",
+      "provider_wait_daily_quota_key_unknown": "{{provider}}에서 이 키의 일일 한도를 모두 사용했습니다. 초기화되면 답하겠습니다. 지금 답을 받으려면 설정에서 제 모델이나 AI를 바꾸거나 요금제를 연결하세요.",
       "provider_back": "AI가 돌아왔어요.",
       "provider_wait_stopped": "AI가 답하지 못했고 대기가 중지되었어요. 원할 때 다시 보내 주세요.",
       "brain_busy": "지금 컴퓨터가 다른 작업으로 바빠요. 여유가 생기는 대로 답할게요.",
@@ -20214,6 +20228,10 @@
       "plan_model_limit_wait_unknown": "{{model}} 모델이 {{plan}}에서 자체 한도에 도달했어요. 요금제의 다른 모델은 계속 쓸 수 있어요. {{agent}}의 모델을 바꾸거나 초기화될 때까지 기다리세요.",
       "plan_model_region_wait": "이 모델({{model}})을 쓰려면 OpenCode의 설정 › 개인정보에서 Global 리전을 켜야 해요.",
       "plan_model_off_wait": "OpenCode가 이 키로 {{model}}을(를) 거부했어요. 모델이나 계정이 OpenCode에서 꺼져 있어요. OpenCode에서 켜거나 {{agent}}의 모델을 바꾸세요.",
+      "plan_model_auto_limit_wait": "자동이 쓰는 모델이 {{plan}}에서 자체 한도에 도달했어요. 요금제의 다른 모델은 계속 쓸 수 있어요. {{agent}}의 모델을 바꾸거나 {{when}}에 초기화될 때까지 기다리세요.",
+      "plan_model_auto_limit_wait_unknown": "자동이 쓰는 모델이 {{plan}}에서 자체 한도에 도달했어요. 요금제의 다른 모델은 계속 쓸 수 있어요. {{agent}}의 모델을 바꾸거나 초기화될 때까지 기다리세요.",
+      "plan_model_auto_region_wait": "{{plan}}에서 자동이 쓰는 모델에는 OpenCode의 Settings › Privacy에서 Global 리전을 켜야 해요.",
+      "plan_model_auto_off_wait": "{{plan}}이(가) 이 키로 자동이 쓰는 모델을 거부했어요. 모델이나 계정이 꺼져 있어요. OpenCode에서 켜거나 {{agent}}의 모델을 바꾸세요.",
       "plan_inactive_wait": "이 키의 OpenCode 계정에서 OpenCode Go가 활성 상태가 아니라서 어떤 모델도 답하지 않아요. OpenCode에서 Go 구독을 확인하거나 Go가 있는 계정의 키를 연결하세요.",
       "budget_wait": "이번 달 예산을 다 썼어요. {{when}}에 이어 가거나, 관리자가 한도를 올리면 더 일찍 이어 갈게요.",
       "usage_wait_canceled": "취소했어요. 한도가 초기화돼도 실행되지 않아요.",
@@ -20254,6 +20272,9 @@
       "no_ai_model_limit": "지금은 답할 수 없어요: {{model}}이(가) 내 요금제에서 자체 한도에 도달했어요.",
       "no_ai_model_region": "답할 수 없어요: {{model}}은(는) OpenCode에서 Global 리전을 켜야 해요(Settings › Privacy).",
       "no_ai_model_off": "답할 수 없어요. OpenCode가 제 키로 {{model}}을(를) 거부했어요. OpenCode에서 모델이나 계정을 켜거나 제 모델을 바꾸세요.",
+      "no_ai_model_limitAuto": "지금은 답할 수 없어요. 자동이 쓰는 모델이 제 요금제에서 자체 한도에 도달했어요.",
+      "no_ai_model_regionAuto": "답할 수 없어요. 자동이 쓰는 모델에는 OpenCode의 Settings › Privacy에서 Global 리전을 켜야 해요.",
+      "no_ai_model_offAuto": "답할 수 없어요. OpenCode가 제 키로 자동이 쓰는 모델을 거부했어요. OpenCode에서 모델이나 계정을 켜거나 제 모델을 바꾸세요.",
       "no_ai_plan_inactive": "답할 수 없어요. 제 키의 OpenCode 계정에서 OpenCode Go가 활성 상태가 아니에요. OpenCode에서 Go 구독을 확인하거나 Go가 있는 계정의 키를 연결하세요.",
       "no_ai_commands_off": "지금은 답할 수 없어요: 내 요금제 컴퓨터에서 명령이 꺼져 있어요.",
       "no_ai_cli_missing": "아직 답할 수 없어요: 내 AI 프로그램이 내 컴퓨터에 설치되어 있지 않아요.",
@@ -21695,6 +21716,9 @@
       "planLimit": "{{plan}} 요금제 한도 도달",
       "modelLimit": "{{model}} 한도 도달",
       "modelRegion": "{{model}}에 Global 리전이 필요해요",
+      "autoModelLimit": "자동의 모델이 한도에 도달",
+      "autoModelRegion": "자동의 모델에 Global 리전이 필요해요",
+      "autoModelOff": "OpenCode가 자동의 모델을 거부함",
       "modelRegionNext": "OpenCode에서 켜세요(Settings › Privacy)",
       "modelOff": "OpenCode가 {{model}}을(를) 거부함",
       "modelOffNext": "OpenCode에서 켜거나 다른 모델을 고르세요",
@@ -21719,6 +21743,7 @@
       "pausedBudget": "{{what}} 일시 중지: 이번 달 예산이 {{percent}}%이고 {{when}} 다시 시작해요. 남은 양은 대화에 써요.",
       "planLimit": "{{what}} 대기 중: {{plan}} 요금제가 한도에 도달했고 {{when}} 다시 시작해요.",
       "modelLimit": "{{what}} 대기 중: {{model}}이(가) 한도에 도달했고 {{when}} 다시 시작해요. 요금제의 다른 모델은 계속 쓸 수 있어요.",
+      "autoModelLimit": "{{what}} 대기 중: 자동이 쓰는 모델이 한도에 도달했고 {{when}} 다시 시작해요. 요금제의 다른 모델은 계속 쓸 수 있어요.",
       "budgetOut": "{{what}} 대기 중: 이번 달 예산을 다 썼고 {{when}} 다시 시작해요."
     },
     "where": {
@@ -22755,8 +22780,7 @@
       "feedback": {
         "title": "여러분의 피드백이 다음을 정해요",
         "text": "부족했던 점이나 불편했던 점을 알려 주세요. 전부 읽어요."
-      },
-      "where": "저희에게 글을 보내려면 사이드바 맨 아래의 피드백 보내기를 사용하세요."
+      }
     },
     "stage": {
       "ready": "팀이 준비됐어요",
@@ -23207,8 +23231,9 @@
       }
     },
     "empty": {
-      "clients": "포털에 아직 클라이언트가 없어요",
-      "clientsText": "포털에 클라이언트가 생기면 여기에 표시돼요.",
+      "clients": "아직 클라이언트나 프로젝트가 없어요",
+      "clientsText": "‘새로 만들기’에서 첫 항목을 만드세요.",
+      "clientsViewer": "첫 항목은 에이전트에게 일을 맡길 수 있는 사람이 만들어요.",
       "column": "여기에는 아무것도 없어요",
       "posted": "아직 게시된 것이 없어요",
       "noDate": "날짜 없음"

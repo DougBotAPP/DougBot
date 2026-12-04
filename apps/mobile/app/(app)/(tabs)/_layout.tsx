@@ -1,26 +1,31 @@
 import { NativeTabs } from "expo-router/native-tabs";
-import { HIDDEN_TAB_ROUTES, TAB_INDICATOR, TAB_LIME } from "@/features/shell/places";
+import { useTranslation } from "react-i18next";
+import { HIDDEN_TAB_ROUTES, SEARCH_TAB_ROUTE, searchTabShown, TAB_INDICATOR, TAB_LIME } from "@/features/shell/places";
 import { useTabPlaces } from "@/features/shell/useTabPlaces";
 import { recordAction } from "@/lib/breadcrumbs";
 import { TAB_BADGE } from "@/lib/nav";
 import { haptics, useTheme } from "@/ui";
+import { liquidHere } from "@/ui/Glass";
 import { stageLook } from "@/ui/glass-look";
 import type { SFSymbolName } from "@/ui/headerActions";
 import { tabGlyphKey } from "@/ui/tabGlyphs";
 import { tabGlyphFamily } from "@/ui/tabIcons";
 
 /**
- * The five places of the redesign (docs/adr/doug-0057-redesign-vidro-celular.md, rule 3), exactly: Conversas, Portal,
- * Decisões, Revisão and Ferramentas, in the system's own tab bar (docs/adr/doug-0070-native-chrome.md):
- * UITabBarController on iOS, with Liquid Glass and minimize on scroll from iOS 26, Material bottom navigation on
- * Android. iOS draws SF Symbols; Android our own glyphs (`tabGlyphFamily`, drawn once with Skia), so nothing new is
- * linked. A badge counts what waits: unread conversations, what the portal's clients sent back or what is ready to
- * schedule, what waits on your decision, videos to review. Settings left the bar for the person's face at the top (a
- * sheet); its old tab (`you`) stays reachable by address for links, hidden from the bar. Portal is in every workspace:
- * where the approval portal isn't this one's it opens "Em breve" (`PortalSoon`), with no badge.
+ * The places of the redesign (docs/adr/doug-0057-redesign-vidro-celular.md, rule 3): Conversas, Gestão, Revisão and
+ * Ferramentas, in the system's own tab bar (docs/adr/doug-0070-native-chrome.md): UITabBarController on iOS, with
+ * Liquid Glass and minimize on scroll from iOS 26, Material bottom navigation on Android. What waits on the person
+ * (Notificações, Decisões with Modo Dev) left the bar for the top bar's bell on 4 December 2026 (the owner;
+ * docs/adr/doug-0045-simple-mode.md), so on iOS 26 the system's round search fits beside four. iOS draws SF Symbols;
+ * Android our own glyphs (`tabGlyphFamily`, drawn once with Skia), so nothing new is linked. A badge counts what waits:
+ * unread conversations, what the portal's clients sent back or what is ready to schedule, videos to review. Settings
+ * left the bar for the person's face at the top (a sheet); its old tab (`you`) stays reachable by address for links,
+ * hidden from the bar. Gestão is in every workspace: where the approval portal isn't this one's it opens "Em breve"
+ * (`PortalSoon`), with no badge.
  * Web uses `_layout.web.tsx` (sharing `useTabPlaces`) so the native iOS/Android bar stays completely unchanged.
  */
 export default function TabsLayout() {
+  const { t } = useTranslation();
   const { scheme, colors } = useTheme();
   const tabs = useTabPlaces();
   const lime = TAB_LIME[scheme];
@@ -68,6 +73,27 @@ export default function TabsLayout() {
           {tab.badge ? <NativeTabs.Trigger.Badge>{tab.badge}</NativeTabs.Trigger.Badge> : null}
         </NativeTabs.Trigger>
       ))}
+      {/* Buscar: on iOS 26 the system's search tab, the round button apart (`SEARCH_TAB_ROUTE`), when the bar has
+          room for it (`searchTabShown`); its screen keeps the bar's room as a safe area, so its list scrolls under the
+          search field. */}
+      {searchTabShown(liquidHere, tabs.length) ? (
+        // Its word for a screen reader and the large text viewer, never the route's name ("find").
+        <NativeTabs.Trigger
+          name={SEARCH_TAB_ROUTE}
+          role="search"
+          accessibilityLabel={t("mobile.find.title")}
+          contentStyle={{ backgroundColor: stage }}
+        >
+          <NativeTabs.Trigger.Label>{t("mobile.find.title")}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+      ) : (
+        <NativeTabs.Trigger
+          name={SEARCH_TAB_ROUTE}
+          hidden
+          disableAutomaticContentInsets
+          contentStyle={{ backgroundColor: stage }}
+        />
+      )}
       {HIDDEN_TAB_ROUTES.map((route) => (
         <NativeTabs.Trigger
           key={route}

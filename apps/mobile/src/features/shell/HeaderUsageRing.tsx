@@ -18,7 +18,8 @@ const INNER_R = 10.6;
 
 /**
  * Compact 34x34 concentric AI-usage ring in the top-right header bar showing the tightest active plan's primary +
- * secondary windows around its provider mark. Tapping opens `/usage`. Renders nothing when no plan accounts exist.
+ * secondary windows around its provider mark. Tapping opens its glance as a sheet (`UsageSheet`; the owner, 4 December
+ * 2026), whose "Ver tudo" leads to `/usage`. Renders nothing when no plan accounts exist.
  */
 export function HeaderUsageRing() {
   const { orgId } = useOrg();
@@ -52,7 +53,7 @@ function HeaderUsageRingInner({ orgId }: { orgId: string }) {
     <PressScale
       onPress={() => {
         haptics.light();
-        router.push("/usage");
+        router.push("/usage-sheet");
       }}
       accessibilityRole="button"
       accessibilityLabel={w.a11y(summary.brand, Math.round(summary.outerPercent))}

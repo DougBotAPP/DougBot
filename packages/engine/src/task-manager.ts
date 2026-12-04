@@ -12,6 +12,7 @@ import {
 } from "./agent-work";
 import { ACCESS_COLUMNS, managesAgentSql } from "./audience";
 import { runAuthorityById } from "./authority";
+import { AUTOMATIC_PICK } from "./automatic-pick";
 import type { ModelScope } from "./brains/select";
 import { TtlCache } from "./cache";
 import { computerQueue as lineOfComputer, seesRunSql } from "./computer-queue";
@@ -80,6 +81,8 @@ export interface TaskWait {
   /** A plan wait on one model's refusal (its own limit, the region it needs, switched off): the model's name, and which. */
   model: string | null;
   scope: ModelScope | null;
+  /** That model is one "Automático" picked: the apps name "Automático", never it (`model` says the same). */
+  auto?: true;
   /** Long work paused near a limit (`usage_pause`): how far along, and the plan's window. */
   percent: number | null;
   window: string | null;
@@ -311,6 +314,8 @@ interface StoredWait {
   plan?: string;
   model?: string | null;
   scope?: ModelScope;
+  /** With `scope`: the model is one "Automático" picked. */
+  auto?: boolean;
   resetsAt?: string;
   waitKey?: string;
   /** Ms. */
@@ -622,9 +627,10 @@ function workOf(r: Row): ManagedTask["work"] {
   return { state, since: iso(since) as string, card: r.card_id };
 }
 
-/** The model of a wait on a model's own limit, by the name its plan gives it. */
-export function waitModel(wait: Pick<StoredWait, "scope" | "plan" | "model">) {
+/** The model of a wait on a model's own limit, by the name its plan gives it; `AUTOMATIC_PICK` where it picked it. */
+export function waitModel(wait: Pick<StoredWait, "scope" | "plan" | "model" | "auto">) {
   if (!wait.scope) return null;
+  if (wait.auto) return AUTOMATIC_PICK;
   const plan = PLAN_IDS.map(codingPlan).find((p) => p?.name === wait.plan);
   return plan ? planModel(plan, wait.model).label : (wait.model ?? null);
 }
@@ -640,6 +646,7 @@ function waitOf(r: Row): TaskWait | null {
     plan: str(wait.plan),
     model: waitModel(wait),
     scope: wait.scope ?? null,
+    ...(wait.scope && wait.auto ? { auto: true as const } : {}),
     percent: pause?.used ?? null,
     window: str(pause?.window),
     resetsAt: str(wait.resetsAt),

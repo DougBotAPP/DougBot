@@ -332,6 +332,11 @@
       "channels": "群组",
       "people": "成员"
     },
+    "today": {
+      "decisions_other": "{{count}} 个决定",
+      "changes_other": "{{count}} 处修改",
+      "working_other": "{{count}} 人在工作"
+    },
     "ok": "正常",
     "paused": {
       "limit": "已暂停 · AI 额度",
@@ -1676,16 +1681,16 @@
       "question": "等你回答",
       "mission": "等你审阅"
     },
+    "rowWaitLine": {
+      "approval": "等你处理",
+      "question": "等你回答",
+      "mission": "等你审阅"
+    },
     "doingLabel": "工作中：{{what}}",
     "first": {
       "subtitle": "它会以聊天的形式出现在这里。",
       "create": "创建我的第一个智能体",
       "examples": "或从下面这些开始"
-    },
-    "rowWaitLine": {
-      "approval": "等你处理",
-      "question": "等你回答",
-      "mission": "等你审阅"
     }
   },
   "activityNow": {
@@ -3760,6 +3765,13 @@
     "assistantSub": "可以选 DougBot 代替手机助理，原来的助理将不再响应它的按键。也会响应耳机的语音键。会等你轻点一下。",
     "choose": "选择助理",
     "locked": "手机锁定时，需要先解锁。锁屏上不会显示任何对话。"
+  },
+  "usageSheet": {
+    "covering": "{{name}}正在顶替。",
+    "usingNow": "现在谁在用",
+    "others": "其他账户",
+    "seeAll": "查看全部",
+    "monthWorth": "本月若通过 API 将花费 {{amount}}"
   },
   "vidro": {
     "place": {

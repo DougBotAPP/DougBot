@@ -4173,6 +4173,13 @@ export const en = {
       /** `model`: a model the plan refused for its key (the model or the whole account switched off there). */
       model_off:
         "{{name}} can't answer: OpenCode refused {{model}} with this key. Turn the model or the account on in OpenCode, or choose another model.",
+      /** The three above where "Automático" picked the model: it is never named. */
+      model_limitAuto:
+        "{{name}} can't answer now: a model Automatic uses reached its own limit on the plan. The plan's other models still work.",
+      model_regionAuto:
+        "{{name}} can't answer: a model Automatic uses needs the Global region on in OpenCode (Settings\u00a0›\u00a0Privacy).",
+      model_offAuto:
+        "{{name}} can't answer: OpenCode refused a model Automatic uses with this key. Turn the model or the account on in OpenCode, or choose another model.",
       /** The key's OpenCode account has no active Go subscription: every model of the plan is refused. */
       plan_inactive:
         "{{name}} can't answer: OpenCode Go isn't active on this key's OpenCode account. Check the Go subscription in OpenCode, or connect a key from the account that has it.",
@@ -12299,6 +12306,15 @@ export const en = {
       until: "until {{date}}",
       count_one: "{{count}} time",
       count_other: "{{count}} times",
+      /** A routine kept as a cron no rule says (an hour range, a step of the month's days, anything else). */
+      hourRange: "Every hour from {{from}} to {{to}}",
+      hourRangeBusiness: "Weekdays, every hour from {{from}} to {{to}}",
+      hourRangeOn: "{{days}}: every hour from {{from}} to {{to}}",
+      oddDays: "On odd days of the month, at {{time}}",
+      /** `n` is 3 or more: "Every 3 days from the 1st of each month, at 07:30". */
+      monthStep: "Every {{n}} days from the 1st of each month, at {{time}}",
+      /** `cron` is the schedule's expression, as written ("0 9 1-7 * 1"). */
+      custom: "Custom schedule ({{cron}})",
     },
   },
   calendar: {
@@ -16030,6 +16046,8 @@ export const en = {
      * orçamento da campanha) or "verb-last" (ja, ko: the words, then the verb).
      */
     order: "modifiers-first",
+    /** A tool's action and the app it happens in, its name as the app writes it ("Publicar no Instagram"). */
+    on: "{{action}} on {{app}}",
     verb: {
       get: "Get",
       list: "List",
@@ -16179,6 +16197,7 @@ export const en = {
       keyword: "keyword|keywords",
       identity: "identity|identities",
       post: "post|posts",
+      media: "media|media|media",
       reply: "reply|replies",
       error: "error|errors",
       alert: "alert|alerts",
@@ -20826,7 +20845,9 @@ export const en = {
     /** Under a reply "Automático" gave with another model because the plan refused the one it maps to (`meta.modelStandIn`). */
     modelStandIn: {
       text: "{{plan}} refused {{from}} with this key. I answered with {{to}}, which works with it.",
-      useAll: "Use {{model}} for all",
+      /** A coding plan's "Automático" gave way: neither model is named. */
+      auto: "{{plan}} refused a model Automatic picked with this key. I answered with another one that works with it.",
+      useAnswered: "Use the one that answered for all",
       pick: "Choose model",
     },
     /** When a waiting agent goes on (`usageWhen`). */
@@ -21435,6 +21456,10 @@ export const en = {
         "{{provider}}'s daily limit for {{model}} is used up. It resets {{when}}, and I'll answer then. To get an answer now, change my model or AI in my settings, or connect a plan.",
       provider_wait_daily_quota_unknown:
         "{{provider}}'s daily limit for {{model}} is used up. I'll answer when it resets. To get an answer now, change my model or AI in my settings, or connect a plan.",
+      provider_wait_daily_quota_key:
+        "This key's daily quota at {{provider}} is used up. It resets {{when}}, and I'll answer then. To get an answer now, change my model or AI in my settings, or connect a plan.",
+      provider_wait_daily_quota_key_unknown:
+        "This key's daily quota at {{provider}} is used up. I'll answer when it resets. To get an answer now, change my model or AI in my settings, or connect a plan.",
       provider_back: "My AI is back.",
       provider_wait_stopped: "My AI couldn't answer, and the wait was stopped. Send it again when you want.",
       brain_busy: "My computer is busy with other tasks right now. I'll answer as soon as it's free.",
@@ -21469,6 +21494,15 @@ export const en = {
       /** OpenCode refused the model for the key (the model or the whole account switched off there): no reset to wait for. */
       plan_model_off_wait:
         "OpenCode refused {{model}} with this key: the model or the account is turned off there. Turn it on in OpenCode or change {{agent}}'s model.",
+      /** The four above where "Automático" picked the model: it is never named. */
+      plan_model_auto_limit_wait:
+        "A model Automatic uses hit its own limit on {{plan}}. The plan's other models keep working: change {{agent}}'s model or wait for it to reset {{when}}.",
+      plan_model_auto_limit_wait_unknown:
+        "A model Automatic uses hit its own limit on {{plan}}. The plan's other models keep working: change {{agent}}'s model or wait for it to reset.",
+      plan_model_auto_region_wait:
+        "A model Automatic uses on {{plan}} needs the Global region turned on in OpenCode (Settings\u00a0›\u00a0Privacy).",
+      plan_model_auto_off_wait:
+        "{{plan}} refused a model Automatic uses with this key: the model or the account is turned off there. Turn it on in OpenCode or change {{agent}}'s model.",
       /** The key's OpenCode account has no active Go subscription: no reset to wait for. */
       plan_inactive_wait:
         "OpenCode Go isn't active on this key's OpenCode account, so none of its models answer. Check the Go subscription in OpenCode, or connect a key from the account that has it.",
@@ -21518,6 +21552,11 @@ export const en = {
         "I can't answer: {{model}} needs the Global region on in OpenCode (Settings\u00a0›\u00a0Privacy).",
       no_ai_model_off:
         "I can't answer: OpenCode refused {{model}} with my key. Turn the model or the account on in OpenCode, or change my model.",
+      no_ai_model_limitAuto: "I can't answer now: a model Automatic uses reached its own limit on my plan.",
+      no_ai_model_regionAuto:
+        "I can't answer: a model Automatic uses needs the Global region on in OpenCode (Settings\u00a0›\u00a0Privacy).",
+      no_ai_model_offAuto:
+        "I can't answer: OpenCode refused a model Automatic uses with my key. Turn the model or the account on in OpenCode, or change my model.",
       no_ai_plan_inactive:
         "I can't answer: OpenCode Go isn't active on my key's OpenCode account. Check the Go subscription in OpenCode, or connect a key from the account that has it.",
       no_ai_commands_off: "I can't answer now: commands are turned off on my plan's computer.",
@@ -23098,6 +23137,10 @@ export const en = {
       planLimit: "{{plan}} plan at its limit",
       modelLimit: "{{model}} at its limit",
       modelRegion: "{{model}} needs the Global region",
+      /** The same where "Automático" picked the model: it is never named. */
+      autoModelLimit: "A model Automatic uses is at its limit",
+      autoModelRegion: "A model Automatic uses needs the Global region",
+      autoModelOff: "OpenCode refused a model Automatic uses",
       modelRegionNext: "Turn it on in OpenCode (Settings\u00a0›\u00a0Privacy)",
       modelOff: "OpenCode refused {{model}}",
       modelOffNext: "Turn it on in OpenCode or choose another model",
@@ -23127,6 +23170,8 @@ export const en = {
       planLimit: "{{what}} waiting: the {{plan}} plan hit its limit and comes back {{when}}.",
       modelLimit:
         "{{what}} waiting: {{model}} hit its limit and comes back {{when}}. The plan's other models keep working.",
+      autoModelLimit:
+        "{{what}} waiting: a model Automatic uses hit its limit and comes back {{when}}. The plan's other models keep working.",
       budgetOut: "{{what}} waiting: this month's budget ran out and comes back {{when}}.",
     },
     /** A task asked in the conversation the list is read from ("here"), on its line. */
@@ -24217,8 +24262,6 @@ export const en = {
         title: "Your feedback decides what comes next",
         text: "Tell us what was missing or got in your way. We read everything.",
       },
-      /** "Send feedback" is the row at the bottom of the sidebar (`feedback.open`): the same words. */
-      where: "To write to us, use Send feedback, at the bottom of the sidebar.",
     },
     /** Over the sky where the workspace's agents stand: asleep at night, then awake by day. */
     stage: {
@@ -24697,6 +24740,8 @@ export const en = {
     empty: {
       clients: "No client or project yet",
       clientsText: "Make the first one in New.",
+      /** The same empty page for who may not make one. */
+      clientsViewer: "Someone who may give agents work makes the first one.",
       column: "Nothing here",
       posted: "Nothing posted yet",
       noDate: "No date",

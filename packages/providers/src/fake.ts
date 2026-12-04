@@ -35,6 +35,8 @@ export interface FakeReply {
    * usage event (null = the stream died before it).
    */
   failMidStream?: { error?: string; retryable?: boolean; inputTokens: number | null };
+  /** Waits for this before producing anything; an abort meanwhile ends the stream. Never settling: a silent model. */
+  before?: Promise<unknown>;
   /**
    * Waits for this after the first chunk (the test cancels meanwhile). If the
    * request's signal is aborted then, the stream ends like a real abort:
@@ -65,7 +67,7 @@ export function createFakeProvider(reply?: (request: ModelRequest, call: number)
     id: "anthropic",
     calls,
     countCalls,
-    async stream(request, { apiKey, workspaceId, endpoint, session, onDelta }): Promise<ModelResult> {
+    async stream(request, { apiKey, workspaceId, endpoint, session, onDelta, onOutput }): Promise<ModelResult> {
       calls.push({
         request: structuredClone({ ...request, signal: undefined }),
         apiKey,
@@ -79,9 +81,17 @@ export function createFakeProvider(reply?: (request: ModelRequest, call: number)
       const last = lastMessage ? textOf(lastMessage.content) : "";
       const r = scripted ?? { chunks: ["Echo: ", last.slice(0, 40), "."] };
       let streamed = 0;
+      if (r.before) {
+        const aborted = new Promise<void>((resolve) => {
+          if (request.signal?.aborted) resolve();
+          request.signal?.addEventListener("abort", () => resolve(), { once: true });
+        });
+        await Promise.race([r.before, aborted]);
+      }
       for (const [i, chunk] of r.chunks.entries()) {
         await Promise.resolve();
         if (request.signal?.aborted) break;
+        onOutput?.();
         onDelta(chunk);
         streamed += chunk.length;
         if (i === 0 && r.hold) await r.hold;

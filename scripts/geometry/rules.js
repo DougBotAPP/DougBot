@@ -431,11 +431,11 @@
             return { x, y, blur, spread, color };
           })
           .filter((l) => painted(l.color));
-  /** A length a token holds, as laid out: a custom property keeps its `calc()` unevaluated. */
-  const lengthOf = (token) => {
+  /** A length a token holds on `host` (inheriting scoped overrides like `.shell__pages`), as laid out. */
+  const lengthOf = (token, host = document.body) => {
     const p = document.createElement("geo-probe");
     p.style.cssText = `all:unset;display:block;position:absolute;width:0;height:var(${token},0px)`;
-    document.body.append(p);
+    (host ?? document.body).append(p);
     const h = p.getBoundingClientRect().height;
     p.remove();
     return h;
@@ -884,6 +884,8 @@
       // conversation is a column of the work area beside the file's page, with no scrim, never over it (ADR 0199).
       for (const pane of document.querySelectorAll(".thread-panel:not([style], .lf-talk)")) {
         if (!seen(pane)) continue;
+        // A panel docked beside the conversation (`SidePanel` with `dock`) sits in flow rather than floating over it.
+        if (pane.matches(".thread-panel--docked") && style(pane).position !== "fixed") continue;
         const a = pane.getBoundingClientRect();
         const gaps = { Top: a.top - GAP, Right: innerWidth - a.right - GAP, Bottom: innerHeight - a.bottom - GAP };
         if (a.left < GAP) gaps.Left = a.left - GAP;
@@ -1616,7 +1618,6 @@
      * Settings' section starts where its nav does. The agent page's sky is that page's own top.
      */
     pagetop(out) {
-      const want = { Top: lengthOf("--page-top"), Left: lengthOf("--page-x") };
       const roots = [
         ...document.querySelectorAll(".shell__main > .page:not(.agp),.settings,.wiki__center,.cal-page__header"),
       ].map((root) => [root, ["Top", "Left"]]);
@@ -1630,6 +1631,7 @@
         const line = firstLine(root);
         // An empty page's state sits in its middle, by design.
         if (!line || line.closest(".ac-empty")) continue;
+        const want = { Top: lengthOf("--page-top", root), Left: lengthOf("--page-x", root) };
         const a = line.getBoundingClientRect();
         const b = root.getBoundingClientRect();
         const s = style(root);
@@ -2474,12 +2476,12 @@
      * stops at that box's edge, which shows.
      */
     bleed(out) {
-      const room = lengthOf("--page-x");
       for (const strip of document.querySelectorAll(".shell__main *")) {
         const s = style(strip);
         if (!/^(auto|scroll)$/.test(s.overflowX) || strip.scrollWidth <= strip.clientWidth + 1) continue;
         if (strip.matches("textarea,input,select") || !seen(strip) || hasSurface(s)) continue;
         const main = strip.parentElement.closest(".shell__main");
+        const room = lengthOf("--page-x", main);
         let frame = strip.parentElement;
         while (frame !== main && !hasSurface(style(frame)) && style(frame).overflowX === "visible")
           frame = frame.parentElement;
@@ -2600,6 +2602,22 @@
         if (parseFloat(w.style.getPropertyValue("--radix-popper-available-height")) <= 0)
           w.style.setProperty("--radix-popper-available-height", "calc(100vh - 24px)");
       }
+      // Settle non-HTTP images eagerly so cascadeorder comparison sees identical image load state across both tabs.
+      const localImgs = [...document.body.querySelectorAll("img")].filter((img) => !/^https?:/i.test(img.src));
+      for (const img of localImgs) if (img.loading === "lazy") img.loading = "eager";
+      await Promise.all(
+        localImgs
+          .filter((img) => !img.complete)
+          .map(
+            (img) =>
+              new Promise((resolve) => {
+                const done = () => resolve();
+                img.addEventListener("load", done, { once: true });
+                img.addEventListener("error", done, { once: true });
+                setTimeout(done, 200);
+              }),
+          ),
+      );
       await document.fonts.ready;
     },
     detect() {

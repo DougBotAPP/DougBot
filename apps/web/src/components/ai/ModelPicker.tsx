@@ -161,8 +161,8 @@ function ModelPickerPopover({
 
 /**
  * Under a reply "Automático" gave with another model because the plan refused the one it maps to
- * (`meta.modelStandIn`). Whoever may change the agent gets "Usar o <modelo> em todos" (the key's dialog, on that
- * model) when the key is theirs to share, and "Escolher modelo" (the picker).
+ * (`meta.modelStandIn`), naming neither. Whoever may change the agent gets "Usar o que respondeu em todos" (the key's
+ * dialog, on that model) when the key is theirs to share, and "Escolher modelo" (the picker).
  */
 export function ModelStandInLine({
   text,
@@ -192,9 +192,7 @@ export function ModelStandInLine({
           agent && (
             <>
               {key && account && planOf(account.provider) && (
-                <EventPillAction onClick={() => setAll(true)}>
-                  {t("chat.modelStandIn.useAll", { model: key.to })}
-                </EventPillAction>
+                <EventPillAction onClick={() => setAll(true)}>{t("chat.modelStandIn.useAnswered")}</EventPillAction>
               )}
               <ModelPickerPopover
                 agent={agent}

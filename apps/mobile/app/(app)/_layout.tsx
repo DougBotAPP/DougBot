@@ -126,6 +126,8 @@ function AppStack() {
   // Settings from the person's face (the redesign's rule 4, the mockup's `conta`): tall enough to show Aparência and
   // Sair without scrolling, with full height for Desenvolvedor and small screens.
   const settingsSheet = useFormSheetOptions([0.76, 1]);
+  // The usage ring's glance (the owner's pass of 4 December 2026): half the screen, all of it pulled up.
+  const usageSheet = useFormSheetOptions([0.6, 1]);
   // Asking Doug for a phone call (the owner's addition to the redesign): its fields, the keyboard over them.
   const phoneCallSheet = useFormSheetOptions([0.8, 1]);
   const wikiSheet = useFormSheetOptions([0.55, 1]);
@@ -209,6 +211,8 @@ function AppStack() {
       <Stack.Screen name="threads" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="missions" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="search" options={{ ...pushed, ...scrollUnder }} />
+      {/* What waits on the person, from the top bar's bell (out of the tab bar since 4 December 2026). */}
+      <Stack.Screen name="activity" options={{ ...pushed, ...scrollUnder }} />
       {/* WhatsApp (docs/adr/doug-0001-whatsapp-numbers.md): the numbers from Início, a number's conversations, one. */}
       <Stack.Screen name="whatsapp/index" options={{ ...pushed, ...scrollUnder }} />
       {/* A number's list and a conversation draw WhatsApp's own bars, the app's round back in them. */}
@@ -296,6 +300,7 @@ function AppStack() {
       {/* The same list as a sheet, from a long press on the workspace's mark in the bar (ADR 0154). */}
       <Stack.Screen name="workspaces-sheet" options={workspacesSheet} />
       <Stack.Screen name="settings-sheet" options={settingsSheet} />
+      <Stack.Screen name="usage-sheet" options={usageSheet} />
       <Stack.Screen name="phone-call" options={phoneCallSheet} />
       {/* Another workspace (ADR 0154): on a server of one's own a new one there first, then DougBot or the team's
           own server; a short sheet fitted to its rows. */}

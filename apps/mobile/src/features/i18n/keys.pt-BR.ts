@@ -353,6 +353,15 @@ export const featureKeysPtBR = {
       channels: "Grupos",
       people: "Pessoas",
     },
+    /** Conversas' closed "Hoje": a widget's count in a few words ("4 decisões · 1 alteração"). */
+    today: {
+      decisions_one: "{{count}} decisão",
+      decisions_other: "{{count}} decisões",
+      changes_one: "{{count}} alteração",
+      changes_other: "{{count}} alterações",
+      working_one: "{{count}} trabalhando",
+      working_other: "{{count}} trabalhando",
+    },
     /** At an agent's row's right on Conversas when all is well: it watches over something of its own. */
     ok: "OK",
     /** Why an agent stopped: its tag on Conversas, in place of its last line. */
@@ -4010,6 +4019,14 @@ export const featureKeysPtBR = {
       "Deixa escolher o DougBot no lugar do assistente do celular, que para de atender na tecla dele. Também atende o botão de voz do fone. Espera um toque.",
     choose: "Escolher o assistente",
     locked: "Com o celular bloqueado, você desbloqueia primeiro. Nenhuma conversa aparece na tela bloqueada.",
+  },
+  /** The usage ring's sheet and the page's words (the owner's pass of 4 December 2026). */
+  usageSheet: {
+    covering: "{{name}} está cobrindo.",
+    usingNow: "Quem está usando agora",
+    others: "Outras contas",
+    seeAll: "Ver tudo",
+    monthWorth: "Este mês valeria {{amount}} pela API",
   },
   /** The redesign (docs/adr/doug-0057-redesign-vidro-celular.md): its own files under `vidro/`. */
   vidro: {

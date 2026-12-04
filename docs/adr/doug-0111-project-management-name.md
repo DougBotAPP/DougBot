@@ -17,3 +17,11 @@ mixed them up.
    (`POST …/portal/clients`, `makePortalBoard`, `portal_client_settings.made_as`), listed while empty. A project starts
    on the production board (ADR 9001 §21). On a server that keeps its own portal the client's link is made too; a
    bridge's portal makes its own clients, and the dialog says so.
+
+## Addendum 2026-12-04: "Novo" in simple mode and on the phone
+
+Simple mode's page of Gestão (docs/adr/doug-0045-simple-mode.md), everyone's by default, had no way to make the first
+client or project, and the phone sent people to the web for it. "Novo" (`NewBoardButton`) is now on the web's head and
+empty page in both shapes, and on the phone beside the title and on its empty page (`NewBoardSheet`), for whoever may
+give agents work (`assign_work`); anyone else reads who makes the first one. Simple mode's page also shows "Em breve"
+where the approval portal isn't the workspace's, and the clients the team hid with the way to show them again.

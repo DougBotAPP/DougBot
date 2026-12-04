@@ -332,6 +332,11 @@
       "channels": "그룹",
       "people": "사람"
     },
+    "today": {
+      "decisions_other": "결정 {{count}}건",
+      "changes_other": "수정 {{count}}건",
+      "working_other": "{{count}}명 작업 중"
+    },
     "ok": "정상",
     "paused": {
       "limit": "일시 중지 · AI 한도",
@@ -1676,16 +1681,16 @@
       "question": "답변을 기다려요",
       "mission": "검토를 기다려요"
     },
+    "rowWaitLine": {
+      "approval": "내 확인 대기",
+      "question": "답변을 기다려요",
+      "mission": "검토를 기다려요"
+    },
     "doingLabel": "작업 중: {{what}}",
     "first": {
       "subtitle": "여기에 채팅으로 나타나요.",
       "create": "첫 에이전트 만들기",
       "examples": "또는 이 중 하나로 시작하기"
-    },
-    "rowWaitLine": {
-      "approval": "내 확인 대기",
-      "question": "답변을 기다려요",
-      "mission": "검토를 기다려요"
     }
   },
   "activityNow": {
@@ -3760,6 +3765,13 @@
     "assistantSub": "휴대전화 어시스턴트 대신 DougBot을 선택할 수 있습니다. 기존 어시스턴트는 버튼에 응답하지 않게 됩니다. 헤드셋의 음성 버튼에도 응답합니다. 탭을 기다립니다.",
     "choose": "어시스턴트 선택",
     "locked": "잠겨 있으면 먼저 잠금을 해제합니다. 잠금 화면에는 대화가 표시되지 않습니다."
+  },
+  "usageSheet": {
+    "covering": "{{name}}이(가) 대신 맡고 있어요.",
+    "usingNow": "지금 사용 중",
+    "others": "다른 계정",
+    "seeAll": "모두 보기",
+    "monthWorth": "이번 달 API로는 {{amount}}였을 거예요"
   },
   "vidro": {
     "place": {

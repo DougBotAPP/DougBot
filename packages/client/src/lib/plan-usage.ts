@@ -191,30 +191,30 @@ export function modelLimitWords(
 }
 
 /**
- * The line under a reply "Automático" gave with another model, the plan having refused the one it maps to
- * (`meta.modelStandIn`); null on any other reply.
+ * The line under a reply given with another model than the one refused (`meta.modelStandIn`); null on any other reply.
+ * A computer's stand-in is "Automático"'s (`auto`; an older reply says it by the computer it ran on): neither model is
+ * named. A fixed model the key lacks names the person's pick and the one that answered (docs/adr/doug-0122).
  */
 export function modelStandInText(t: TFunction, meta: Record<string, unknown> | null | undefined): string | null {
-  const s = meta?.modelStandIn as { plan?: unknown; from?: unknown; to?: unknown } | undefined;
-  if (!s || typeof s.plan !== "string" || typeof s.from !== "string" || typeof s.to !== "string") return null;
+  const s = meta?.modelStandIn as Record<string, unknown> | undefined;
+  if (!s || typeof s.plan !== "string") return null;
+  if (s.auto === true || typeof s.machineId === "string") return t("chat.modelStandIn.auto", { plan: s.plan });
+  if (typeof s.from !== "string" || typeof s.to !== "string") return null;
   return t("chat.modelStandIn.text", { plan: s.plan, from: s.from, to: s.to });
 }
 
 /**
- * The key a stand-in reply ran on and the model that answered (`meta.modelStandIn`), for its "Usar o <modelo> em
- * todos"; null on any other reply, or one too old to say.
+ * The key a stand-in reply ran on and the model that answered (`meta.modelStandIn`), for its "use it for all", which
+ * opens the key's models on that one; null on any other reply, or one too old to say.
  */
 export function modelStandInKey(
   meta: Record<string, unknown> | null | undefined,
-): { machineId: string; account: string; model: string; to: string } | null {
+): { machineId: string; account: string; model: string } | null {
   const s = meta?.modelStandIn as Record<string, unknown> | undefined;
   if (!s) return null;
-  const { machineId, account, model, to } = s;
-  return typeof machineId === "string" &&
-    typeof account === "string" &&
-    typeof model === "string" &&
-    typeof to === "string"
-    ? { machineId, account, model, to }
+  const { machineId, account, model } = s;
+  return typeof machineId === "string" && typeof account === "string" && typeof model === "string"
+    ? { machineId, account, model }
     : null;
 }
 

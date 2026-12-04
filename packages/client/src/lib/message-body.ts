@@ -25,6 +25,11 @@ const USAGE_NOTES = new Set([
   "plan_model_limit_wait_unknown",
   "plan_model_region_wait",
   "plan_model_off_wait",
+  // The same where "Automático" picked the model: the words name none.
+  "plan_model_auto_limit_wait",
+  "plan_model_auto_limit_wait_unknown",
+  "plan_model_auto_region_wait",
+  "plan_model_auto_off_wait",
   "plan_inactive_wait",
   "budget_wait",
   // A skipped ask's note where its run had none of its own to say it on: always `usageWait.closed`.
@@ -99,7 +104,15 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
   const noAi =
     code === "no_ai"
       ? (m.noAi as
-          | { reason?: unknown; own?: unknown; model?: unknown; why?: unknown; owner?: unknown; plan?: unknown }
+          | {
+              reason?: unknown;
+              own?: unknown;
+              model?: unknown;
+              modelAuto?: unknown;
+              why?: unknown;
+              owner?: unknown;
+              plan?: unknown;
+            }
           | undefined)
       : undefined;
   const signedOut = noAi?.reason === "not_signed_in";
@@ -111,7 +124,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
       noAi.reason === "cli_missing" ||
       noAi.reason === "no_computer" ||
       noAi.reason === "plan_hold")
-      ? `no_ai_${noAi.reason}`
+      ? `no_ai_${noAi.reason}${noAi.modelAuto === true && noAi.reason.startsWith("model_") ? "Auto" : ""}`
       : null;
   // The plan's CLI failed: the line says what it said.
   const cliSaid = noAi?.reason === "cli_failed" && typeof noAi.why === "string" && noAi.why ? noAi.why : null;
@@ -152,7 +165,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
     return `${text}\n\n_${why}_`;
   }
   // A model's daily quota (docs/adr/doug-0122): when it renews, in the reader's words and time.
-  if (code === "provider_wait_daily_quota") {
+  if (code === "provider_wait_daily_quota" || code === "provider_wait_daily_quota_key") {
     const when = typeof params.until === "string" ? usageWhen(t, locale, params.until) : "";
     return t(`chat.body.${code}`, { ...params, when, defaultValue: body });
   }

@@ -3748,6 +3748,9 @@
       "model_limit": "{{name}} tidak bisa menjawab sekarang: {{model}} sudah mencapai batasnya sendiri di paket. Model lain di paket itu tetap berjalan.",
       "model_region": "{{name}} tidak bisa menjawab: {{model}} butuh wilayah Global dinyalakan di OpenCode (Settings › Privacy).",
       "model_off": "{{name}} tidak bisa menjawab: OpenCode menolak {{model}} dengan kunci ini. Aktifkan model atau akunnya di OpenCode, atau pilih model lain.",
+      "model_limitAuto": "{{name}} belum bisa menjawab: sebuah model yang dipakai Otomatis mencapai batasnya sendiri di paket. Model lain di paket tetap berfungsi.",
+      "model_regionAuto": "{{name}} tidak bisa menjawab: sebuah model yang dipakai Otomatis butuh region Global yang dinyalakan di OpenCode (Settings › Privacy).",
+      "model_offAuto": "{{name}} tidak bisa menjawab: OpenCode menolak sebuah model yang dipakai Otomatis dengan kunci ini. Aktifkan model atau akunnya di OpenCode, atau pilih model lain.",
       "plan_inactive": "{{name}} tidak bisa menjawab: OpenCode Go tidak aktif di akun OpenCode kunci ini. Periksa langganan Go di OpenCode, atau hubungkan kunci dari akun yang punya Go.",
       "commands_off": "{{name}} tidak bisa menjawab sekarang: perintah dimatikan di komputer paketnya, dan orang yang mengurusnya perlu menyalakannya.",
       "useKey": "Pakai kunci API"
@@ -11478,7 +11481,13 @@
       "at": "pukul {{times}}",
       "from": "mulai {{time}}",
       "until": "sampai {{date}}",
-      "count_other": "{{count}} kali"
+      "count_other": "{{count}} kali",
+      "hourRange": "Setiap jam dari {{from}} sampai {{to}}",
+      "hourRangeBusiness": "Senin sampai Jumat, setiap jam dari {{from}} sampai {{to}}",
+      "hourRangeOn": "{{days}}: setiap jam dari {{from}} sampai {{to}}",
+      "oddDays": "Pada tanggal ganjil setiap bulan, pukul {{time}}",
+      "monthStep": "Setiap {{n}} hari mulai tanggal 1 setiap bulan, pukul {{time}}",
+      "custom": "Jadwal khusus ({{cron}})"
     }
   },
   "calendar": {
@@ -15183,6 +15192,7 @@
   },
   "toolNames": {
     "order": "head-first",
+    "on": "{{action}} di {{app}}",
     "verb": {
       "get": "Lihat",
       "list": "Daftar",
@@ -15332,6 +15342,7 @@
       "keyword": "kata kunci|kata kunci|kata kunci",
       "identity": "identitas|identitas|identitas",
       "post": "postingan|postingan|postingan",
+      "media": "media|media|media",
       "reply": "balasan|balasan|balasan",
       "error": "error|error|error",
       "alert": "peringatan|peringatan|peringatan",
@@ -19726,7 +19737,8 @@
     },
     "modelStandIn": {
       "text": "{{plan}} menolak {{from}} dengan kunci ini. Aku menjawab dengan {{to}}, yang berfungsi dengannya.",
-      "useAll": "Gunakan {{model}} untuk semua",
+      "auto": "{{plan}} menolak model pilihan Otomatis dengan kunci ini. Aku menjawab dengan model lain yang berfungsi dengannya.",
+      "useAnswered": "Gunakan yang menjawab untuk semua",
       "pick": "Pilih model"
     },
     "usageWhen": {
@@ -20009,6 +20021,10 @@
         "creatingVideo": "Membuat video",
         "readingWhatsApp": "Melihat WhatsApp",
         "sendingWhatsApp": "Mengirim pesan WhatsApp",
+        "joiningMeeting": "Bergabung ke rapat",
+        "followingMeeting": "Mengikuti rapat",
+        "leavingMeeting": "Keluar dari rapat",
+        "retryingThread": "Mencoba ulang percakapan",
         "readingBoards": "Melihat papan",
         "updatingBoard": "Mengerjakan papan",
         "usingCrm": "Mengelola kontak dan perusahaan",
@@ -20036,11 +20052,7 @@
         "thinking": "Berpikir",
         "typing": "Menulis",
         "recordingVoice": "Merekam audio",
-        "writing": "Menulis",
-        "joiningMeeting": "Bergabung ke rapat",
-        "followingMeeting": "Mengikuti rapat",
-        "leavingMeeting": "Keluar dari rapat",
-        "retryingThread": "Mencoba ulang percakapan"
+        "writing": "Menulis"
       }
     },
     "activity": {
@@ -20146,6 +20158,10 @@
       "creatingVideo": "membuat video",
       "readingWhatsApp": "melihat WhatsApp",
       "sendingWhatsApp": "mengirim pesan WhatsApp",
+      "joiningMeeting": "bergabung ke rapat",
+      "followingMeeting": "mengikuti rapat",
+      "leavingMeeting": "keluar dari rapat",
+      "retryingThread": "mencoba ulang percakapan",
       "readingBoards": "melihat papan",
       "updatingBoard": "mengerjakan papan",
       "usingCrm": "mengelola kontak dan perusahaan",
@@ -20169,11 +20185,7 @@
       "updatingThread": "memperbarui utas",
       "addingAgent": "menambahkan agen ke kanal",
       "readingConversation": "membaca percakapan",
-      "usingTool": "memakai alat",
-      "joiningMeeting": "bergabung ke rapat",
-      "followingMeeting": "mengikuti rapat",
-      "leavingMeeting": "keluar dari rapat",
-      "retryingThread": "mencoba ulang percakapan"
+      "usingTool": "memakai alat"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Sapa {{name}}",
@@ -20258,6 +20270,8 @@
       "provider_wait_ours": "Ada masalah di pihak kami yang menghambat AI-ku, bukan akunmu. Aku akan menjawab begitu selesai.",
       "provider_wait_daily_quota": "Batas harian {{model}} di {{provider}} sudah habis. Batas diatur ulang {{when}} dan saya akan menjawab saat itu. Untuk jawaban sekarang, ganti model atau AI saya di pengaturan, atau hubungkan paket.",
       "provider_wait_daily_quota_unknown": "Batas harian {{model}} di {{provider}} sudah habis. Saya akan menjawab setelah diatur ulang. Untuk jawaban sekarang, ganti model atau AI saya di pengaturan, atau hubungkan paket.",
+      "provider_wait_daily_quota_key": "Batas harian kunci ini di {{provider}} sudah habis. Batas diatur ulang {{when}} dan saya akan menjawab saat itu. Untuk jawaban sekarang, ganti model atau AI saya di pengaturan, atau hubungkan paket.",
+      "provider_wait_daily_quota_key_unknown": "Batas harian kunci ini di {{provider}} sudah habis. Saya akan menjawab setelah diatur ulang. Untuk jawaban sekarang, ganti model atau AI saya di pengaturan, atau hubungkan paket.",
       "provider_back": "AI-ku sudah kembali.",
       "provider_wait_stopped": "AI-ku tidak bisa menjawab dan penantiannya dihentikan. Kirim lagi kapan saja.",
       "brain_busy": "Komputerku sedang sibuk dengan tugas lain. Aku akan menjawab begitu ia luang.",
@@ -20276,6 +20290,10 @@
       "plan_model_limit_wait_unknown": "{{model}} mencapai batasnya sendiri di {{plan}}. Model lain di paket tetap berfungsi: ganti model {{agent}} atau tunggu sampai direset.",
       "plan_model_region_wait": "Model ini ({{model}}) butuh region Global yang dinyalakan di OpenCode (Settings › Privacy).",
       "plan_model_off_wait": "OpenCode menolak {{model}} dengan kunci ini: model atau akunnya dimatikan di sana. Aktifkan di OpenCode atau ganti model {{agent}}.",
+      "plan_model_auto_limit_wait": "Sebuah model yang dipakai Otomatis mencapai batasnya sendiri di {{plan}}. Model lain di paket tetap berfungsi: ganti model {{agent}} atau tunggu sampai direset {{when}}.",
+      "plan_model_auto_limit_wait_unknown": "Sebuah model yang dipakai Otomatis mencapai batasnya sendiri di {{plan}}. Model lain di paket tetap berfungsi: ganti model {{agent}} atau tunggu sampai direset.",
+      "plan_model_auto_region_wait": "Sebuah model yang dipakai Otomatis di {{plan}} butuh region Global yang dinyalakan di OpenCode (Settings › Privacy).",
+      "plan_model_auto_off_wait": "{{plan}} menolak sebuah model yang dipakai Otomatis dengan kunci ini: model atau akunnya dimatikan di sana. Aktifkan di OpenCode atau ganti model {{agent}}.",
       "plan_inactive_wait": "OpenCode Go tidak aktif di akun OpenCode kunci ini, jadi tidak ada modelnya yang menjawab. Periksa langganan Go di OpenCode, atau hubungkan kunci dari akun yang punya Go.",
       "budget_wait": "Anggaranku untuk bulan ini sudah habis. Aku akan lanjut {{when}}, atau lebih cepat jika admin menaikkannya.",
       "usage_wait_canceled": "Dibatalkan. Tidak akan berjalan saat batasnya diatur ulang.",
@@ -20316,6 +20334,9 @@
       "no_ai_model_limit": "Aku tidak bisa menjawab sekarang: {{model}} sudah mencapai batasnya sendiri di paketku.",
       "no_ai_model_region": "Aku tidak bisa menjawab: {{model}} butuh wilayah Global dinyalakan di OpenCode (Settings › Privacy).",
       "no_ai_model_off": "Saya tidak bisa menjawab: OpenCode menolak {{model}} dengan kunci saya. Aktifkan model atau akunnya di OpenCode, atau ganti model saya.",
+      "no_ai_model_limitAuto": "Saya belum bisa menjawab: sebuah model yang dipakai Otomatis mencapai batasnya sendiri di paket saya.",
+      "no_ai_model_regionAuto": "Saya tidak bisa menjawab: sebuah model yang dipakai Otomatis butuh region Global yang dinyalakan di OpenCode (Settings › Privacy).",
+      "no_ai_model_offAuto": "Saya tidak bisa menjawab: OpenCode menolak sebuah model yang dipakai Otomatis dengan kunci saya. Aktifkan model atau akunnya di OpenCode, atau ganti model saya.",
       "no_ai_plan_inactive": "Saya tidak bisa menjawab: OpenCode Go tidak aktif di akun OpenCode kunci saya. Periksa langganan Go di OpenCode, atau hubungkan kunci dari akun yang punya Go.",
       "no_ai_commands_off": "Aku tidak bisa menjawab sekarang: perintah dimatikan di komputer paketku.",
       "no_ai_cli_missing": "Aku belum bisa menjawab: program AI-ku tidak terpasang di komputerku.",
@@ -21805,6 +21826,9 @@
       "planLimit": "Paket {{plan}} mencapai batas",
       "modelLimit": "{{model}} mencapai batas",
       "modelRegion": "{{model}} butuh region Global",
+      "autoModelLimit": "Model Otomatis mencapai batas",
+      "autoModelRegion": "Model Otomatis butuh region Global",
+      "autoModelOff": "OpenCode menolak model Otomatis",
       "modelRegionNext": "Nyalakan di OpenCode (Settings › Privacy)",
       "modelOff": "OpenCode menolak {{model}}",
       "modelOffNext": "Aktifkan di OpenCode atau pilih model lain",
@@ -21829,6 +21853,7 @@
       "pausedBudget": "{{what}} dijeda: anggaran bulan ini di {{percent}}% dan lanjut {{when}}. Sisanya untuk percakapan.",
       "planLimit": "{{what}} menunggu: paket {{plan}} mencapai batas dan lanjut {{when}}.",
       "modelLimit": "{{what}} menunggu: {{model}} mencapai batas dan lanjut {{when}}. Model lain di paket tetap berfungsi.",
+      "autoModelLimit": "{{what}} menunggu: sebuah model yang dipakai Otomatis mencapai batas dan lanjut {{when}}. Model lain di paket tetap berfungsi.",
       "budgetOut": "{{what}} menunggu: anggaran bulan ini habis dan lanjut {{when}}."
     },
     "where": {
@@ -22865,8 +22890,7 @@
       "feedback": {
         "title": "Masukanmu menentukan yang berikutnya",
         "text": "Ceritakan apa yang kurang atau mengganggu. Kami baca semuanya."
-      },
-      "where": "Untuk menulis ke kami, pakai Kirim masukan, di bagian bawah bilah sisi."
+      }
     },
     "stage": {
       "ready": "Timmu sudah siap",
@@ -23317,8 +23341,9 @@
       }
     },
     "empty": {
-      "clients": "Belum ada klien di portal",
-      "clientsText": "Klien akan muncul di sini begitu portal punya satu.",
+      "clients": "Belum ada klien atau proyek",
+      "clientsText": "Buat yang pertama di Baru.",
+      "clientsViewer": "Yang pertama dibuat oleh orang yang boleh memberi pekerjaan kepada agen.",
       "column": "Tidak ada apa-apa di sini",
       "posted": "Belum ada yang diposting",
       "noDate": "Tanpa tanggal"

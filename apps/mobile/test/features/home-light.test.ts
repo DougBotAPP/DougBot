@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PLACES, searchTabShown } from "../../src/features/shell/places";
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
+const app = join(import.meta.dir, "../../app");
 
 /**
  * Conversas from the owner's passes of 4 December 2026 (a reference, then the kit's glass): the names read first, each
@@ -45,20 +47,38 @@ describe("a light Conversas", () => {
     expect(tab).toContain("maxFontSizeMultiplier={TITLE_MAX_SCALE}");
     // Beside the search while it fits, else the search takes a row of its own under the title.
     expect(tab).toContain("const stacked = actions !== null && rowWidth > 0 && titleWidth > 0 && titleWidth > room;");
-    // The search opened from the top bar's button takes the title's row alone.
-    expect(tab).toContain("titleless ? { ...measured, stacked: true, measure: null } : measured");
+    // Where the tab bar has no round search, Conversas' field has a row of its own under the large title.
+    expect(tab).toContain("{underSearch ? <SearchUnderTitle find={underSearch.find} /> : null}");
   });
 
-  test("the top: one line, the workspace's own logo and name, the system's glass for the search and the face", () => {
+  test("the top: one line, the workspace's own logo and name, the system's glass for the bell and the face", () => {
     const tab = src("features/shell/TabScreen.tsx");
     expect(tab).toContain("{org?.logo ? <OrgAvatar logo={org.logo} size={LOGO} /> : <DougLogo size={LOGO} />}");
-    expect(tab).toContain('<IconButton plate icon="search"');
+    expect(tab).toContain("<IconButton plate icon={notices.icon}");
     expect(tab).toContain("<Glass liquid intensity={40} style={styles.roundFace}>");
+    // The same top on every phone: no search button up there to squeeze the workspace's name.
+    expect(tab).not.toContain('icon="search" label={t("mobile.vidro.search")} onPress={onSearch}');
     // The launch's walk lands on the same logo.
     expect(src("features/launch/LaunchSplash.tsx")).toContain("const HEADER_LOGO = TAB_LOGO;");
-    // A page opts into the round search; the rest keep their field beside the title.
-    expect(tab).toContain("const topSearch = large && search && !noSearch ? search : null;");
+    // A large page searches from the tab bar's round search, else from its own field under the title.
+    expect(tab).toContain("const underSearch = large && search && !noSearch ? search : null;");
     expect(src("features/chats/ChatsScreen.tsx")).toContain("large={lab}");
+  });
+
+  test("what waits is the top bar's bell with its count, pushed with its way back; the bar keeps four places", () => {
+    const tab = src("features/shell/TabScreen.tsx");
+    expect(tab).toContain("<NoticesButton />");
+    expect(tab).toContain("router.push(NOTICES_ROUTE)");
+    // The count in the red the tab bar's badge had.
+    expect(tab).toContain("fill={TAB_BADGE.background}");
+    // A page of the app's stack, never a tab hidden from the bar: a hidden tab opens alone, with no way back.
+    expect(existsSync(join(app, "(app)/activity.tsx"))).toBe(true);
+    expect(existsSync(join(app, "(app)/(tabs)/activity"))).toBe(false);
+    expect(readFileSync(join(app, "(app)/_layout.tsx"), "utf8")).toContain(
+      '<Stack.Screen name="activity" options={{ ...pushed, ...scrollUnder }} />',
+    );
+    // Four places leave room for iOS 26's round search beside the bar.
+    expect(searchTabShown(true, PLACES.length)).toBe(true);
   });
 
   test('categories: the kit\'s chips from the first day, so the "+" that makes one is in sight', () => {

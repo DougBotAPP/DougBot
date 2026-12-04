@@ -346,6 +346,17 @@
       "channels": "Grupos",
       "people": "Personas"
     },
+    "today": {
+      "decisions_one": "{{count}} decisión",
+      "decisions_many": "{{count}} decisiones",
+      "decisions_other": "{{count}} decisiones",
+      "changes_one": "{{count}} cambio",
+      "changes_many": "{{count}} cambios",
+      "changes_other": "{{count}} cambios",
+      "working_one": "{{count}} trabajando",
+      "working_many": "{{count}} trabajando",
+      "working_other": "{{count}} trabajando"
+    },
     "ok": "OK",
     "paused": {
       "limit": "En pausa · límite de la IA",
@@ -1872,16 +1883,16 @@
       "question": "espera tu respuesta",
       "mission": "espera tu revisión"
     },
+    "rowWaitLine": {
+      "approval": "Esperándote",
+      "question": "Espera tu respuesta",
+      "mission": "Espera tu revisión"
+    },
     "doingLabel": "trabajando: {{what}}",
     "first": {
       "subtitle": "Aparece aquí, como un chat.",
       "create": "Crear mi primer agente",
       "examples": "O empieza con uno de estos"
-    },
-    "rowWaitLine": {
-      "approval": "Esperándote",
-      "question": "Espera tu respuesta",
-      "mission": "Espera tu revisión"
     }
   },
   "activityNow": {
@@ -4057,6 +4068,13 @@
     "assistantSub": "Permite elegir DougBot en lugar del asistente del teléfono, que deja de responder a su tecla. También responde al botón de voz de los auriculares. Espera un toque.",
     "choose": "Elegir el asistente",
     "locked": "Con el teléfono bloqueado, primero lo desbloqueas. Ninguna conversación aparece en la pantalla de bloqueo."
+  },
+  "usageSheet": {
+    "covering": "{{name}} está cubriendo.",
+    "usingNow": "Quién lo está usando ahora",
+    "others": "Otras cuentas",
+    "seeAll": "Ver todo",
+    "monthWorth": "Este mes costaría {{amount}} por la API"
   },
   "vidro": {
     "place": {

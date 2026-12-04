@@ -337,7 +337,8 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
 }
 
 /* The pieces borrowed from the app keep their own column: their action bar sits under them, never stuck over them. */
-.frun__wide .onb__actions {
+.frun__wide .onb__actions,
+.frun__wide .onb__actions:has(> .onb__skip) {
   position: static;
   margin: var(--space-6) 0 0;
   padding: 0;

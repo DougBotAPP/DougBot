@@ -1013,6 +1013,20 @@ html:not([data-pointer]) .thread-line:focus-visible {
   flex: 1;
   overflow-y: auto;
 }
+/* Below `DOCK_PANELS_QUERY` (1280px), a docked panel falls back to floating (and full-screen at <= 860px) so a narrow
+   viewport resize never squeezes it beside the conversation. */
+@media (max-width: 1279px) {
+  .thread-panel.thread-panel--docked {
+    position: fixed;
+    z-index: var(--z-dialog);
+    inset: auto;
+    top: 10px;
+    right: 10px;
+    bottom: 10px;
+    flex: none;
+    align-self: auto;
+  }
+}
 @media (max-width: 1100px) {
   .thread-panel {
     width: min(560px, calc(100vw - 20px));
@@ -1020,6 +1034,12 @@ html:not([data-pointer]) .thread-line:focus-visible {
 }
 @media (max-width: 860px) {
   .thread-panel {
+    inset: 0;
+    width: auto;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .thread-panel.thread-panel--docked {
     inset: 0;
     width: auto;
     border-radius: 0;

@@ -352,6 +352,15 @@ export const featureKeysEn = {
       channels: "Groups",
       people: "People",
     },
+    /** Chats' closed "Today": a widget's count in a few words ("4 decisions · 1 change"). */
+    today: {
+      decisions_one: "{{count}} decision",
+      decisions_other: "{{count}} decisions",
+      changes_one: "{{count}} change",
+      changes_other: "{{count}} changes",
+      working_one: "{{count}} working",
+      working_other: "{{count}} working",
+    },
     /** At an agent's row's right on Chats when all is well: it watches over something of its own. */
     ok: "OK",
     /** Why an agent stopped: its tag on Chats, in place of its last line. */
@@ -4130,6 +4139,19 @@ export const featureKeysEn = {
       "Lets you choose DougBot in place of the phone's assistant, which then stops answering its own key. It also answers a headset's voice button. It waits for one tap.",
     choose: "Choose the assistant",
     locked: "With the phone locked, you unlock it first. No conversation shows on the lock screen.",
+  },
+  /** The usage ring's sheet and the page's words (the owner's pass of 4 December 2026). */
+  usageSheet: {
+    /** Another AI account of the person answers while this one is at its limit: its name ("Claude 2"). */
+    covering: "{{name}} is standing in.",
+    /** The agents thinking with the account now, with their share of its window. */
+    usingNow: "Who's using it now",
+    /** The person's other AI accounts, one short line each. */
+    others: "Other accounts",
+    /** Opens the whole usage page. */
+    seeAll: "See all",
+    /** What the month's use of a plan would have cost through the API (an amount of money). */
+    monthWorth: "This month would cost {{amount}} through the API",
   },
   /** The redesign (docs/adr/doug-0057-redesign-vidro-celular.md): its own files under `vidro/`. */
   vidro: {

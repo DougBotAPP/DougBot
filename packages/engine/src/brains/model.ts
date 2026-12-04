@@ -112,6 +112,7 @@ export class ModelBrain implements Brain {
         maxTokens: maxOutputTokens,
         onDelta: (text) => deltas.push({ type: "text_delta", text }),
         signal: io.signal,
+        ...(io.firstOutputMs ? { firstOutputMs: io.firstOutputMs } : {}),
       })
       .then(
         (result) => {

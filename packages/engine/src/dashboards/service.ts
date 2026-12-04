@@ -400,6 +400,7 @@ export async function widgetViews(
             resetsAt: run.resetsAt,
             scope: run.scope,
             model: run.model,
+            ...(run.auto ? { auto: true as const } : {}),
             since: run.since,
             canContinue:
               run.code === "usage_pause" &&
