@@ -21,7 +21,7 @@ export async function requireUserIn(context: RouterContext, href: string, orgId:
   const me = await requireUser(context, href);
   const org = me.organizations.find((o) => o.id === orgId);
   if (org && !settingUp(org)) return me;
-  const asked = context.queryClient.fetchQuery({ ...meQuery(context.api), staleTime: 0 });
+  const asked = context.queryClient.fetchQuery({ ...meQuery(context.api), staleTime: 0, networkMode: "always" });
   // A workspace the cache knows still opens its onboarding when the server can't answer.
   const fresh = await (org ? asked.catch(() => me) : asked);
   if (!fresh) throw redirect({ to: "/login", search: { redirect: href } });
@@ -35,7 +35,9 @@ export async function requireUserIn(context: RouterContext, href: string, orgId:
 export async function landingIn(context: RouterContext, me: Me, lastOrgId: string | null) {
   const landing = landingFor(me, lastOrgId);
   if (!("to" in landing)) return landing;
-  const fresh = await context.queryClient.fetchQuery({ ...meQuery(context.api), staleTime: 0 }).catch(() => me);
+  const fresh = await context.queryClient
+    .fetchQuery({ ...meQuery(context.api), staleTime: 0, networkMode: "always" })
+    .catch(() => me);
   return fresh && landingFor(fresh, lastOrgId);
 }
 
