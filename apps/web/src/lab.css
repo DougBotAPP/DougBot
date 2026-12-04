@@ -1126,10 +1126,13 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
      move a layer, nothing lays out. The height glides only from one button to the next (`data-glide`); a label
      showing anew starts where its button is. */
   translate: 0 calc(var(--tip-y, 0px) - 50%);
-  transform: translateX(8px);
   transition:
     opacity var(--dur-fast) var(--out),
     transform var(--dur-base) var(--out);
+}
+/* The slide in a rule of its own: beside `translate` in one rule the build's minifier drops the `transform`. */
+.lab-rail-label:not([data-shown]) {
+  transform: translateX(8px);
 }
 .lab-rail-label[data-shown] {
   opacity: 1;
@@ -1155,6 +1158,7 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
 @media (prefers-reduced-motion: reduce) {
   .lab-rail-label,
   .lab-rail-label[data-glide],
+  .lab-rail-label:not([data-shown]),
   .lab-rail-label[data-side="right"]:not([data-shown]) {
     transform: none;
     transition: opacity var(--dur-fast) linear;
