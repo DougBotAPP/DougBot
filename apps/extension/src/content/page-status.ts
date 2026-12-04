@@ -1,5 +1,5 @@
 /**
- * In-page top-layer status & approval card for tabs controlled by DougBot agents.
+ * In-page top-layer notch (status, Parar and approvals) and green edge glow for tabs controlled by DougBot agents.
  *
  * Design principles:
  * - Closed Shadow Root on a `popover="manual"` host (top layer, no `id` attribute) so page CSS and
@@ -8,13 +8,13 @@
  *   password manager autofill menus remain accessible above it.
  * - System font stack only so a page's `@font-face` rules cannot hijack typography.
  * - Self-healing via `MutationObserver`, `toggle`, and `fullscreenchange` (rate-limited to 10/sec).
- * - Only `event.isTrusted` clicks on Aprovar / Não are forwarded to the service worker.
+ * - Only `event.isTrusted` clicks on Aprovar / Não / Parar are forwarded to the service worker.
  * - Foreign extension iframes (e.g. password-manager popups) are gently hidden ONLY while an agent
  *   is actively executing steps, and immediately restored whenever waiting for user approval or idle.
  */
 
 type PageStatusPayload =
-  | { __dougbotPageStatus: 1; mode: "working"; agentName: string }
+  | { __dougbotPageStatus: 1; mode: "working"; agentName: string; statusText?: string; stopText?: string }
   | {
       __dougbotPageStatus: 1;
       mode: "approval";
@@ -36,6 +36,7 @@ type PageStatusPayload =
   let currentMode: "idle" | "working" | "approval" = "idle";
   let host: HTMLDivElement | null = null;
   let vignette: HTMLDivElement | null = null;
+  let glow: HTMLDivElement | null = null;
   let shadow: ShadowRoot | null = null;
   let observer: MutationObserver | null = null;
   let evictObserver: MutationObserver | null = null;
@@ -44,11 +45,14 @@ type PageStatusPayload =
 
   const SYSTEM_FONT = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
+  // DougBot's green (`--db-verde`, packages/ui/src/styles/dougbot-tokens.css): the notch and the glow say "an agent is
+  // here" in the product's own color. The notch is always dark, like the hardware it borrows its shape from.
+  const GREEN = "156, 250, 5";
+
   const CSS_TEXT = `
     :host {
       all: initial;
       font-family: ${SYSTEM_FONT};
-      color-scheme: light dark;
     }
     *, *::before, *::after {
       box-sizing: border-box;
@@ -56,121 +60,127 @@ type PageStatusPayload =
     }
     .wrap {
       position: fixed;
-      top: 14px;
-      right: 14px;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
       z-index: 2147483647;
       pointer-events: auto;
-      animation: db-enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      max-width: calc(100vw - 24px);
+      animation: db-drop 260ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
     }
-    @keyframes db-enter {
-      from { opacity: 0; transform: translateY(-6px) scale(0.98); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
+    @keyframes db-drop {
+      from { opacity: 0; transform: translate(-50%, -100%); }
+      to { opacity: 1; transform: translate(-50%, 0); }
     }
-    @media (prefers-reduced-motion: reduce) {
-      .wrap { animation: none; }
-    }
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 12px;
-      border-radius: 999px;
-      background: #161616;
+    .notch {
+      display: flex;
+      flex-direction: column;
+      min-width: 300px;
+      max-width: 440px;
+      padding: 8px 8px 8px 16px;
+      border-radius: 0 0 22px 22px;
+      background: #0a0a0a;
       color: #f4f4f5;
-      border: 0.5px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.2);
-      font-size: 12.5px;
-      line-height: 1.3;
-      font-weight: 500;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-top: 0;
+      box-shadow:
+        0 10px 30px rgba(0, 0, 0, 0.35),
+        0 8px 40px rgba(${GREEN}, 0.35),
+        inset 0 -1px 0 rgba(${GREEN}, 0.22);
       user-select: none;
     }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 32px;
+    }
+    .mark {
+      flex: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      background: rgb(${GREEN});
+      box-shadow: 0 0 12px rgba(${GREEN}, 0.55);
+      display: grid;
+      place-items: center;
+    }
+    .mark svg { display: block; }
+    .brand {
+      flex: none;
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .status {
+      flex: 1 1 auto;
+      min-width: 0;
+      font-size: 13px;
+      line-height: 1.3;
+      color: #a1a1aa;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .dot {
+      flex: none;
       width: 7px;
       height: 7px;
       border-radius: 999px;
-      background: #3b82f6;
-      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.24);
-      flex: none;
+      background: rgb(${GREEN});
+      box-shadow: 0 0 0 3px rgba(${GREEN}, 0.2), 0 0 10px rgba(${GREEN}, 0.8);
+      animation: db-breathe 1.6s ease-in-out infinite alternate;
     }
-    .dot--wait {
-      background: #2563eb;
-      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28);
+    @keyframes db-breathe {
+      from { opacity: 0.45; }
+      to { opacity: 1; }
     }
-    .card {
-      width: 320px;
-      max-width: calc(100vw - 28px);
-      padding: 14px 16px;
-      border-radius: 12px;
-      background: #161616;
-      color: #f4f4f5;
-      border: 0.5px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34), 0 2px 6px rgba(0, 0, 0, 0.22);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .head {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 12px;
-      font-weight: 600;
-      color: #a1a1aa;
-      letter-spacing: 0.01em;
-    }
-    .body {
-      margin: 0;
-      font-size: 13.5px;
+    .ask {
+      margin: 10px 8px 4px 0;
+      font-size: 14px;
       line-height: 1.45;
       color: #f4f4f5;
       word-break: break-word;
     }
     .actions {
       display: flex;
-      align-items: center;
       justify-content: flex-end;
       gap: 8px;
-      margin-top: 2px;
+      margin: 8px 0 0;
     }
     button {
       appearance: none;
       border: 0;
       height: 32px;
-      padding: 0 13px;
-      border-radius: 8px;
-      font-size: 12.5px;
+      padding: 0 14px;
+      border-radius: 999px;
+      font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      transition: background-color 120ms ease, opacity 120ms ease;
+      transition: background-color 120ms ease, box-shadow 120ms ease;
     }
     .btn-primary {
-      background: #2563eb;
-      color: #ffffff;
+      background: linear-gradient(180deg, #c5ff52, #9cfa05 55%, #84e407);
+      color: #0a0a0a;
+      box-shadow: 0 0 16px rgba(${GREEN}, 0.4);
     }
-    .btn-primary:hover { background: #1d4ed8; }
+    .btn-primary:hover { box-shadow: 0 0 22px rgba(${GREEN}, 0.6); }
     .btn-secondary {
       background: rgba(255, 255, 255, 0.1);
       color: #f4f4f5;
     }
-    .btn-secondary:hover { background: rgba(255, 255, 255, 0.16); }
+    .btn-secondary:hover { background: rgba(255, 255, 255, 0.17); }
+    .btn-stop {
+      flex: none;
+      height: 28px;
+      padding: 0 12px;
+    }
     button:focus-visible {
-      outline: 2px solid #3b82f6;
+      outline: 2px solid rgb(${GREEN});
       outline-offset: 2px;
     }
-    @media (prefers-color-scheme: light) {
-      .pill, .card {
-        background: #ffffff;
-        color: #18181b;
-        border-color: rgba(0, 0, 0, 0.12);
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
-      }
-      .head { color: #52525b; }
-      .body { color: #18181b; }
-      .btn-secondary {
-        background: rgba(0, 0, 0, 0.06);
-        color: #18181b;
-      }
-      .btn-secondary:hover { background: rgba(0, 0, 0, 0.11); }
+    @media (prefers-reduced-motion: reduce) {
+      .wrap, .dot { animation: none; }
     }
   `;
 
@@ -190,7 +200,7 @@ type PageStatusPayload =
     if (!vignette) {
       vignette = document.createElement("div");
       vignette.style.cssText =
-        "all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483640 !important; pointer-events: none !important; transition: box-shadow 180ms ease !important;";
+        "all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483640 !important; pointer-events: none !important;";
     }
     if (!vignette.isConnected) parent.appendChild(vignette);
 
@@ -235,15 +245,48 @@ type PageStatusPayload =
     });
   }
 
+  // The glow is drawn inside the vignette's own closed shadow root: the host's `all: initial !important` keeps a
+  // page's CSS off it, and would also beat any inline `box-shadow` or animation set on the host itself.
+  const GLOW_CSS = `
+    .glow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      transition: box-shadow 180ms ease;
+      animation: db-glow 1.8s ease-in-out infinite alternate;
+    }
+    .glow--working {
+      box-shadow:
+        inset 0 0 0 1.5px rgba(${GREEN}, 0.8),
+        inset 0 0 34px rgba(${GREEN}, 0.45),
+        inset 0 0 120px rgba(${GREEN}, 0.18);
+    }
+    .glow--approval {
+      animation-duration: 0.9s;
+      box-shadow:
+        inset 0 0 0 2px rgba(${GREEN}, 0.95),
+        inset 0 0 44px rgba(${GREEN}, 0.55),
+        inset 0 0 150px rgba(${GREEN}, 0.24);
+    }
+    @keyframes db-glow {
+      from { opacity: 0.6; }
+      to { opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .glow { animation: none; }
+    }
+  `;
+
   function setVignetteTone(tone: "working" | "approval" | "none") {
     if (!vignette) return;
-    if (tone === "working") {
-      vignette.style.boxShadow = "inset 0 0 0 2px rgba(59, 130, 246, 0.55), inset 0 0 22px rgba(59, 130, 246, 0.16)";
-    } else if (tone === "approval") {
-      vignette.style.boxShadow = "inset 0 0 0 2.5px rgba(37, 99, 235, 0.8), inset 0 0 28px rgba(37, 99, 235, 0.22)";
-    } else {
-      vignette.style.boxShadow = "none";
+    if (!glow) {
+      const root = vignette.attachShadow({ mode: "closed" });
+      const style = document.createElement("style");
+      style.textContent = GLOW_CSS;
+      glow = document.createElement("div");
+      root.append(style, glow);
     }
+    glow.className = tone === "none" ? "" : `glow glow--${tone}`;
   }
 
   function evictForeignFrames() {
@@ -280,24 +323,76 @@ type PageStatusPayload =
     if (prev) prev.remove();
   }
 
-  function renderWorking(agentName: string) {
-    currentMode = "working";
-    ensureMounted();
-    setVignetteTone("working");
-    evictForeignFrames();
+  const send = (reply: { approved: boolean } | { stop: true }) => {
+    void chrome.runtime.sendMessage({ __dougbotPageStatusReply: 1, ...reply }).catch(() => undefined);
+  };
+
+  /** A button that answers only to the person's own click. */
+  function button(className: string, text: string, onClick: () => void) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = className;
+    btn.textContent = text;
+    btn.addEventListener("click", (ev) => {
+      if (!ev.isTrusted) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      onClick();
+    });
+    return btn;
+  }
+
+  /** The DougBot mark: the app icon's face, drawn here so a page's CSS and network can't touch it. */
+  function mark() {
+    const box = document.createElement("span");
+    box.className = "mark";
+    box.innerHTML =
+      '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="3" y="4" width="2.6" height="5.2" rx="1.3" fill="#0a0a0a"/><rect x="8.4" y="4" width="2.6" height="5.2" rx="1.3" fill="#0a0a0a"/></svg>';
+    return box;
+  }
+
+  /** The notch's top line: the mark, DougBot, a breathing dot and what is happening, then one control. */
+  function topRow(status: string, control?: HTMLElement) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const brand = document.createElement("span");
+    brand.className = "brand";
+    brand.textContent = "DougBot";
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    const text = document.createElement("span");
+    text.className = "status";
+    text.textContent = status;
+    row.append(mark(), brand, dot, text);
+    if (control) row.appendChild(control);
+    return row;
+  }
+
+  function mountNotch(notch: HTMLElement) {
     if (!shadow) return;
     clearContent();
     const wrap = document.createElement("div");
     wrap.className = "wrap";
-    const pill = document.createElement("div");
-    pill.className = "pill";
-    const dot = document.createElement("span");
-    dot.className = "dot";
-    const text = document.createElement("span");
-    text.textContent = `DougBot · ${agentName}`;
-    pill.append(dot, text);
-    wrap.appendChild(pill);
+    wrap.appendChild(notch);
     shadow.appendChild(wrap);
+  }
+
+  function renderWorking(agentName: string, statusText: string, stopText: string) {
+    currentMode = "working";
+    ensureMounted();
+    setVignetteTone("working");
+    evictForeignFrames();
+    const notch = document.createElement("div");
+    notch.className = "notch";
+    notch.setAttribute("role", "status");
+    notch.setAttribute("aria-label", `DougBot · ${agentName}`);
+    notch.appendChild(
+      topRow(
+        statusText,
+        button("btn-secondary btn-stop", stopText, () => send({ stop: true })),
+      ),
+    );
+    mountNotch(notch);
   }
 
   function renderApproval(agentName: string, label: string, approveText: string, declineText: string) {
@@ -305,60 +400,23 @@ type PageStatusPayload =
     restoreForeignFrames();
     ensureMounted();
     setVignetteTone("approval");
-    if (!shadow) return;
-    clearContent();
-    const wrap = document.createElement("div");
-    wrap.className = "wrap";
-    const card = document.createElement("div");
-    card.className = "card";
-    card.setAttribute("role", "dialog");
-    card.setAttribute("aria-label", `DougBot · ${agentName}`);
-
-    const head = document.createElement("div");
-    head.className = "head";
-    const dot = document.createElement("span");
-    dot.className = "dot dot--wait";
-    const title = document.createElement("span");
-    title.textContent = `DougBot · ${agentName}`;
-    head.append(dot, title);
-
-    const body = document.createElement("p");
-    body.className = "body";
-    body.textContent = label;
-
+    const notch = document.createElement("div");
+    notch.className = "notch";
+    notch.setAttribute("role", "dialog");
+    notch.setAttribute("aria-label", `DougBot · ${agentName}`);
+    const ask = document.createElement("p");
+    ask.className = "ask";
+    ask.textContent = label;
     const actions = document.createElement("div");
     actions.className = "actions";
-
-    const sendDecision = (approved: boolean) => {
-      void chrome.runtime.sendMessage({ __dougbotPageStatusReply: 1, approved }).catch(() => undefined);
-    };
-
-    const declineBtn = document.createElement("button");
-    declineBtn.type = "button";
-    declineBtn.className = "btn-secondary";
-    declineBtn.textContent = declineText;
-    declineBtn.addEventListener("click", (ev) => {
-      if (!ev.isTrusted) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      sendDecision(false);
-    });
-
-    const approveBtn = document.createElement("button");
-    approveBtn.type = "button";
-    approveBtn.className = "btn-primary";
-    approveBtn.textContent = approveText;
-    approveBtn.addEventListener("click", (ev) => {
-      if (!ev.isTrusted) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      sendDecision(true);
-    });
-
-    actions.append(declineBtn, approveBtn);
-    card.append(head, body, actions);
-    wrap.appendChild(card);
-    shadow.appendChild(wrap);
+    actions.append(
+      button("btn-secondary", declineText, () => send({ approved: false })),
+      button("btn-primary", approveText, () => send({ approved: true })),
+    );
+    notch.append(topRow(agentName), ask, actions);
+    notch.style.paddingRight = "16px";
+    notch.style.paddingBottom = "14px";
+    mountNotch(notch);
   }
 
   function unmount() {
@@ -371,6 +429,7 @@ type PageStatusPayload =
     host?.remove();
     host = null;
     shadow = null;
+    glow = null;
     vignette?.remove();
     vignette = null;
   }
@@ -380,7 +439,11 @@ type PageStatusPayload =
     const msg = raw as Partial<PageStatusPayload>;
     if (msg.__dougbotPageStatus !== 1) return;
     if (msg.mode === "working" && typeof msg.agentName === "string") {
-      renderWorking(msg.agentName);
+      renderWorking(
+        msg.agentName,
+        typeof msg.statusText === "string" ? msg.statusText : msg.agentName,
+        typeof msg.stopText === "string" ? msg.stopText : "Stop",
+      );
     } else if (msg.mode === "approval" && typeof msg.agentName === "string" && typeof msg.label === "string") {
       renderApproval(
         msg.agentName,

@@ -180,11 +180,19 @@ export function createAgents(deps: Deps) {
     resting();
   };
 
+  /** What the notch on the page says while the agent works there, in the panel's language. */
+  const workingStatus = (name: string) => ({
+    mode: "working" as const,
+    agentName: name,
+    statusText: t("agentWorking", name),
+    stopText: t("agentStop"),
+  });
+
   const working = (name: string, tabId?: number) => {
     currentWorking = name;
     postToWorker({ type: "agent-state", allowed, workingAgent: name });
     if (tabId !== undefined) {
-      void workerRpc("page-status", { tabId, payload: { mode: "working", agentName: name } }).catch(() => undefined);
+      void workerRpc("page-status", { tabId, payload: workingStatus(name) }).catch(() => undefined);
     }
     rest("working", () => t("agentWorking", name));
     if (idle) clearTimeout(idle);
@@ -213,7 +221,7 @@ export function createAgents(deps: Deps) {
         if (pendingApproval?.finish === finish) pendingApproval = null;
         clearTimeout(timer);
         postToWorker({ type: "approval-state", waiting: null });
-        void workerRpc("page-status", { tabId, payload: { mode: "working", agentName: name } }).catch(() => undefined);
+        void workerRpc("page-status", { tabId, payload: workingStatus(name) }).catch(() => undefined);
         resting?.();
         resolve(yes);
       };
