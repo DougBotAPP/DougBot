@@ -367,13 +367,12 @@ const withHiddenCue = (output: ToolOutput): ToolOutput =>
     : output;
 
 /** What run steps and approvals keep: the text people see, without the model's envelope or the server's note to it. */
-const shown = (text: string) =>
-  cutText(
-    text
-      .replace(`\n${HIDDEN_INSTRUCTIONS_CUE}`, "")
-      .replace(/^<external_data source="[^"]*">\n([\s\S]*)\n<\/external_data>$/, "$1"),
-    4000,
-  );
+const shown = (text: string) => {
+  // Only the one at the end is the server's: a page may write the same words.
+  const cue = `\n${HIDDEN_INSTRUCTIONS_CUE}`;
+  const own = text.endsWith(cue) ? text.slice(0, -cue.length) : text;
+  return cutText(own.replace(/^<external_data source="[^"]*">\n([\s\S]*)\n<\/external_data>$/, "$1"), 4000);
+};
 
 /**
  * An approved action already claimed (it runs at most once): what it returned, or, with nothing recorded

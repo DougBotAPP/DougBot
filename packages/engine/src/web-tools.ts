@@ -128,6 +128,8 @@ export interface WebToolDeps {
 
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_BYTES = 2 * 1024 * 1024;
+/** The most of a rendered page's Markdown that is screened and kept, far past what a result shows. */
+const MAX_MARKDOWN_CHARS = 200_000;
 const MAX_PAGE_CHARS = 20_000;
 const MAX_REDIRECTS = 5;
 const USER_AGENT = "Mozilla/5.0 (compatible; DougBot; +https://dougbot.app)";
@@ -1080,7 +1082,12 @@ function scrapedPage(
   if (!markdown || blockedPage(markdown)) {
     return { ok: false, text: "read in a browser, the page showed nothing or a bot check" };
   }
-  const screened = screenedScrape(url, markdown, text(data.rawHtml).slice(0, MAX_BYTES), text(meta.contentType));
+  const screened = screenedScrape(
+    url,
+    markdown.slice(0, MAX_MARKDOWN_CHARS),
+    text(data.rawHtml).slice(0, MAX_BYTES),
+    text(meta.contentType),
+  );
   return { ok: true, status, url, title: oneLine(meta.title), text: screened.text, hidden: screened.report };
 }
 

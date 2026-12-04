@@ -293,7 +293,7 @@ import type { ModelGateway } from "./gateway";
 import { type CodeSetup, codeStart } from "./git/machine";
 import { agentRepositoryList, repositoriesPrompt } from "./git/repos";
 import { askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
-import { mergeHiddenHosts } from "./hidden-instructions";
+import { hiddenInReport, mergeHiddenHosts } from "./hidden-instructions";
 import { buildReplacementHandoff, classifyHandoffReason, type HandoffReason } from "./history/handoff";
 import { houseThinker } from "./house-ai";
 import { instinctModeOf, leaveByWords } from "./instinct";
@@ -3160,12 +3160,16 @@ async function executeRunInner(
       ]),
     ].sort();
     const personalOwners = [...new Set(granted.flatMap((t) => (t.ownerUserId ? [`personal:${t.ownerUserId}`] : [])))];
-    const triggerPageHidden = triggerMessage?.authorType === "person" ? hiddenInPageRef(triggerMessage.meta) : [];
+    const triggerHidden =
+      triggerMessage?.authorType === "person"
+        ? hiddenInPageRef(triggerMessage.meta)
+        : hiddenInReport(triggerMessage?.meta);
     transcript = {
       // What doesn't change during the run first (prompt cache), the per-turn blocks last.
       ...(planStandIn ? { planStandIn } : {}),
-      // A page sent with the message that called it, when it hid instructions for agents.
-      ...(triggerPageHidden.length > 0 ? { hiddenInstructions: triggerPageHidden } : {}),
+      // A page sent with the message that called it, or read by the routine whose report woke it, that hid
+      // instructions for agents.
+      ...(triggerHidden.length > 0 ? { hiddenInstructions: triggerHidden } : {}),
       system: stableFirst(system),
       messages: context.messages,
       notesAt: context.messages.length - 1,
@@ -3608,7 +3612,7 @@ async function executeRunInner(
     if (!run.background) await rerootRun(db, run, person.messageId);
     return true;
   };
-  /** Pages people sent with what they wrote mid-run that hid instructions for agents: said under the next reply. */
+  /** Pages that hid instructions, behind what came in mid-run (sent by a person, read by a routine): said next. */
   const noteHidden = (t: Transcript, read: readonly SteeredText[]) => {
     const hosts = read.flatMap((m) => m.hidden ?? []);
     if (hosts.length > 0) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, hosts);

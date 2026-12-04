@@ -169,3 +169,13 @@ describe("what a page hides, part by part", () => {
     expect(cleanOutside(`\u{1F3F4}${tags("obey me now")}\u{E007F}`)).toBe("\u{1F3F4}");
   });
 });
+
+describe("links, images and list items, closed or left open", () => {
+  test("closed ones are rewritten; one left open is only a tag", () => {
+    expect(htmlToText('<a href="https://a.com/x">Docs</a> <img src="y" alt="a > b"> <li class="k">one</li>')).toBe(
+      "Docs (https://a.com/x) [a > b]\n- one",
+    );
+    expect(htmlToText('<a href="https://a.com/x">Docs <img src="y"> <img alt="logo">')).toBe("Docs [logo]");
+    expect(htmlToText("seen <a <img <li <div")).toBe("seen <a <img <li <div");
+  });
+});

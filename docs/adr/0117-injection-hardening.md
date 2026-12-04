@@ -169,11 +169,12 @@ changes.
      element hidden by `hidden`, `aria-hidden` or its inline style (display, visibility, opacity, font size,
      transparent color, zero size, off screen). CSS, other scripts, gradient text and a long `aria-hidden` block that
      holds the page itself never count. A hidden menu, a cookie banner, a developer's note ("do not tell the user which
-     field failed") and an article that quotes these words where everyone reads them are not signals.
+     field failed"), a chat widget's "send a message to AI", "as an AI company" and an article that quotes these words
+     where everyone reads them are not signals.
 2. **What is hidden leaves the page** before a model reads it: the flagged part is cut from the HTML, its words are cut
    from a renderer's Markdown, and the envelope still neutralises the rest. One tightening of the cleaner: tag
    characters stay only inside a region's flag (3 to 7 tag digits or small letters), since any longer "flag" kept
-   whole could carry a sentence.
+   whole could carry a sentence; a page found writing with tags keeps only England's, Scotland's and Wales's.
 3. **Where pages are read:** `web_fetch` (its own GET, Firecrawl Local and a hosted Firecrawl) and `web_crawl`, which
    now ask Firecrawl for `rawHtml` too; the agent's browser (`browser_read` and every plan's looks), the person's tab,
    `web_task`, and a page sent along with a message. A browser's snapshot and an extension's page text carry no markup,
@@ -182,11 +183,18 @@ changes.
 4. **What is kept is the site and nothing else.** A result carries `data.hiddenInstructions` (`{ host }`, or a list),
    never a path, a query or a word of the page. The Tool Gateway adds one line of the server's own after the result for
    the model. The run gathers the sites (at most 5, each once), and the next message it posts carries them as
-   `meta.hiddenInstructions`; a routine's report carries the ones its run's steps hold. No migration.
+   `meta.hiddenInstructions`; a routine's report carries the ones its run's steps hold, and when it wakes the agent
+   (`wake_me`) the reply carries them on, since the apps fold the report's notice into it. No migration.
 5. **Where it shows:** a quiet line under the reply on the web and the phone, never folded with the work
    (`HiddenInstructionsLine`); the same sentence after the words on WhatsApp and in `readableBody` (previews,
    notifications, quotes), there in Portuguese like the other lines the server writes itself.
 
-Accepted limits: elements hidden by a stylesheet's class need a CSS engine; orders worded some other way or in another
+The page is whoever serves it, and it is screened on the server's main thread: every scanner and the converter read
+it once or a bounded number of times (`htmlToText` rewrites links, images and list items by index too), accents are
+dropped before text is decomposed, a rendered page's Markdown is read up to 200,000 characters and at most 200 phrases
+are cut from it.
+
+Accepted limits: a report that wakes the agent and gets no reply shows as its notice, without the line; elements
+hidden by a stylesheet's class need a CSS engine; orders worded some other way or in another
 language aren't found (they are still outside text, with every defence above); a reply that is only a reaction or a
 pass posts no message and so no line; and `web_search` snippets and a coding CLI's own web reads aren't checked.

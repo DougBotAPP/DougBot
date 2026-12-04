@@ -520,6 +520,71 @@ function withoutTags(html: string): string {
   return out + html.slice(from);
 }
 
+// Links, images and the tags that become line breaks are rewritten by index too, exactly as these patterns do it:
+//   /<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi
+//   /<img\b[^>]*?\balt\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>/gi
+//   /<li\b[^>]*>/gi (and the same for `BLOCK_TAGS`, opening or closing)
+
+/** `html` with each link, from `<a` through the first `</a>` after its tag, as `put` writes it; one left open stays. */
+function replaceLinks(html: string, put: (attrs: string, inner: string) => string): string {
+  const open = /<a\b/gi;
+  const close = /<\/a\s*>/gi;
+  let out = "";
+  let from = 0;
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    const gt = html.indexOf(">", m.index + 2);
+    if (gt < 0) break;
+    close.lastIndex = gt + 1;
+    const end = close.exec(html);
+    // No `</a>` after this tag: none after a later one either.
+    if (!end) break;
+    out += html.slice(from, m.index) + put(html.slice(m.index + 2, gt), html.slice(gt + 1, end.index));
+    from = close.lastIndex;
+    open.lastIndex = from;
+  }
+  return out + html.slice(from);
+}
+
+const IMG_WITH_ALT = /<img\b[^>]*?\balt\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>/iy;
+
+/** `html` with each image that has a quoted `alt` as that text in brackets. */
+function replaceImages(html: string): string {
+  const open = /<img\b/gi;
+  let out = "";
+  let from = 0;
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    IMG_WITH_ALT.lastIndex = m.index;
+    const hit = IMG_WITH_ALT.exec(html);
+    if (hit) {
+      const alt = (hit[1] ?? hit[2] ?? "").trim();
+      out += html.slice(from, m.index) + (alt ? `[${alt}]` : "");
+      from = IMG_WITH_ALT.lastIndex;
+      open.lastIndex = from;
+      continue;
+    }
+    // No `alt` before this tag's first `>`: a later `<img` before that `>` has none either.
+    const gt = html.indexOf(">", m.index + 4);
+    if (gt < 0) break;
+    open.lastIndex = gt + 1;
+  }
+  return out + html.slice(from);
+}
+
+/** `html` with each tag that `opening` (global) starts, through the first `>` after it, as `put`. */
+function replaceTags(html: string, opening: RegExp, put: string): string {
+  opening.lastIndex = 0;
+  let out = "";
+  let from = 0;
+  for (let m = opening.exec(html); m; m = opening.exec(html)) {
+    const gt = html.indexOf(">", m.index + m[0].length);
+    if (gt < 0) break;
+    out += html.slice(from, m.index) + put;
+    from = gt + 1;
+    opening.lastIndex = from;
+  }
+  return out + html.slice(from);
+}
+
 /** Whether `text` has `doctype` at `at`, in any case of its ASCII letters (as `/doctype/i` reads it). */
 function doctypeAt(text: string, at: number): boolean {
   const word = "doctype";
@@ -725,7 +790,7 @@ export function withoutCode(html: string): string {
 export function htmlToText(html: string): string {
   let text = withoutDoctypes(withoutUnreadElements(withoutComments(html)));
   text = dropHidden(text);
-  text = text.replace(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi, (_match, attrs: string, inner: string) => {
+  text = replaceLinks(text, (attrs, inner) => {
     const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs);
     const url = decodeEntities((href?.[1] ?? href?.[2] ?? href?.[3] ?? "").trim());
     const label = withoutTags(inner).replace(/\s+/g, " ").trim();
@@ -735,18 +800,10 @@ export function htmlToText(html: string): string {
     if (!labelText || labelText === url || labelText === shownUrl) return shownUrl;
     return `${label} (${shownUrl})`;
   });
-  text = text.replace(/<img\b[^>]*?\balt\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>/gi, (_m, a?: string, b?: string) => {
-    const alt = (a ?? b ?? "").trim();
-    return alt ? `[${alt}]` : "";
-  });
-  text = withoutTags(
-    text
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<li\b[^>]*>/gi, "\n- ")
-      .replace(/<\/(td|th)\s*>/gi, "\t")
-      .replace(new RegExp(`</?(${BLOCK_TAGS})\\b[^>]*>`, "gi"), "\n")
-      .replace(/<\/li\s*>/gi, ""),
-  );
+  text = replaceImages(text).replace(/<br\s*\/?>/gi, "\n");
+  text = replaceTags(text, /<li\b/gi, "\n- ").replace(/<\/(td|th)\s*>/gi, "\t");
+  text = replaceTags(text, new RegExp(`</?(?:${BLOCK_TAGS})\\b`, "gi"), "\n");
+  text = withoutTags(text.replace(/<\/li\s*>/gi, ""));
   text = decodeEntities(text).replace(/ /g, " ");
   return cleanOutside(text)
     .split("\n")
