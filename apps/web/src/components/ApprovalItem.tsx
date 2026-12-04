@@ -1,5 +1,6 @@
 import type { Agent, Approval, Member } from "@dougbot/client";
 import { useCancelApproval, useDecideApproval, useDecideApprovals } from "@dougbot/client";
+import { useApprovalDraftsState } from "@dougbot/client/lib/approval-draft";
 import {
   type ApprovalAction,
   aheadPhase,
@@ -21,6 +22,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { useContext } from "react";
 import { useTranslation } from "react-i18next";
+import { useDraftButton } from "@/components/ApprovalDraft";
 import { OpenDetailsContext } from "@/components/details-link";
 import { prepareBurst } from "@/components/Sky";
 import { useToast } from "@/lib/toast";
@@ -91,6 +93,9 @@ export function ApproveAlways({
   const decide = useDecideApproval(org.id);
   const others = useDecideApprovals(org.id);
   const details = useContext(OpenDetailsContext);
+  const draft = useDraftButton(approval);
+  // Those it approves too go with their edits: one that can't be sent holds this yes as well.
+  const theirs = useApprovalDraftsState(also);
   if (!approveAlwaysOffered(approval)) return null;
   const g = agentGrammar(agent?.name ?? t("channel.unknownAgent"));
   const kind = approval.approveAlways;
@@ -144,7 +149,7 @@ export function ApproveAlways({
         size="sm"
         variant={primary ? "primary" : undefined}
         icon="check"
-        disabled={decide.isPending || others.isPending}
+        disabled={decide.isPending || others.isPending || draft.blocked || theirs.blocked > 0}
         loading={decide.isPending}
         onClick={(e) => always(e.currentTarget)}
       >

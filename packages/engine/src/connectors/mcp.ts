@@ -3,7 +3,9 @@ import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import type { jsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/types.js";
+import { z } from "zod";
 import { ARTIFACT_LIMITS, type ArtifactDeps, createFileArtifact, fileReach } from "../artifacts";
 import { recordAudit } from "../audit";
 import { runAuthorityById } from "../authority";
@@ -18,7 +20,7 @@ import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "../net-gu
 import { replyThreadOf } from "../runs";
 import { maskValues } from "../tool-detail";
 import { MAX_RESULT_CHARS } from "../tools/gateway";
-import type { ToolContext, ToolDefinition, ToolSource } from "../tools/types";
+import type { ToolContext, ToolDefinition, ToolReload, ToolSource } from "../tools/types";
 import { CONNECTOR_CATALOG, type ConnectorTool, connectorScope, fillTitle } from "./catalog";
 import { sqlArgOf } from "./classify";
 import { composioFailure, composioServiceOf } from "./composio";
@@ -41,10 +43,21 @@ import {
   syncCustomTools,
   type ToolAccess,
 } from "./custom";
+import {
+  diagnosed,
+  likelyCause,
+  type McpFailure,
+  McpListTimeout,
+  mcpFailure,
+  onFreshSession,
+  recalls,
+  relists,
+} from "./mcp-recovery";
 import { auditLabel, personalTool, usableConnections } from "./personal";
 import { applyToolPins } from "./pins";
 import { presetForServer } from "./presets";
 import type { McpServerInfo } from "./server-icon";
+import { toolInputSchema, usableTools } from "./tool-schema";
 
 /** A tool as an MCP server lists it. */
 export interface McpTool {
@@ -93,6 +106,26 @@ const NO_OUTPUT_VALIDATION: jsonSchemaValidator = {
   getValidator: () => (input) => ({ valid: true, data: input as never, errorMessage: undefined }),
 };
 
+/**
+ * A page of `tools/list`, each tool read by itself (`listedTool`). The SDK's own result schema refuses the whole page
+ * for one tool whose schema it can't take, and with it every other tool of the server.
+ */
+const TOOLS_PAGE = z.looseObject({ tools: z.array(z.unknown()), nextCursor: z.string().optional() });
+
+/** One listed tool. Its schema is as the server sent it, whatever it holds: `usableTools` says whether it serves. */
+function listedTool(raw: unknown): McpTool {
+  const tool = isRecord(raw) ? raw : {};
+  const hints = isRecord(tool.annotations) ? tool.annotations : {};
+  const hint = (v: unknown) => (typeof v === "boolean" ? v : null);
+  return {
+    name: typeof tool.name === "string" ? tool.name : "",
+    description: typeof tool.description === "string" ? tool.description : undefined,
+    inputSchema: tool.inputSchema as Record<string, unknown>,
+    readOnlyHint: hint(hints.readOnlyHint),
+    destructiveHint: hint(hints.destructiveHint),
+  };
+}
+
 /** Wraps an official MCP SDK client over any transport. */
 export async function mcpSessionOver(transport: Transport): Promise<McpSession> {
   const client = new Client({ name: BRAND_NAME, version: "1" }, { jsonSchemaValidator: NO_OUTPUT_VALIDATION });
@@ -102,16 +135,8 @@ export async function mcpSessionOver(transport: Transport): Promise<McpSession> 
       const tools: McpTool[] = [];
       let cursor: string | undefined;
       for (let page = 0; page < 20; page++) {
-        const res = await client.listTools(cursor ? { cursor } : undefined);
-        for (const t of res.tools) {
-          tools.push({
-            name: t.name,
-            description: t.description,
-            inputSchema: t.inputSchema as Record<string, unknown>,
-            readOnlyHint: (t.annotations as { readOnlyHint?: boolean } | undefined)?.readOnlyHint ?? null,
-            destructiveHint: (t.annotations as { destructiveHint?: boolean } | undefined)?.destructiveHint ?? null,
-          });
-        }
+        const res = await client.request({ method: "tools/list", params: cursor ? { cursor } : undefined }, TOOLS_PAGE);
+        for (const t of res.tools) tools.push(listedTool(t));
         cursor = res.nextCursor;
         if (!cursor) break;
       }
@@ -270,11 +295,74 @@ function sseJsonRpcEvents(): TransformStream<string, string> {
   });
 }
 
+/** The id of the JSON-RPC request a POST carries; null for anything else. */
+function requestId(init: RequestInit | undefined): string | number | null {
+  if (init?.method !== "POST" || typeof init.body !== "string") return null;
+  try {
+    const sent: unknown = JSON.parse(init.body);
+    if (!isRecord(sent) || typeof sent.method !== "string") return null;
+    return typeof sent.id === "string" || typeof sent.id === "number" ? sent.id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether an event's data is the answer to request `id`. */
+function answers(data: string, id: string | number) {
+  try {
+    const said: unknown = JSON.parse(data);
+    return isRecord(said) && said.id === id && ("result" in said || "error" in said);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A request's event stream, one line a chunk (`sseJsonRpcEvents`), answering "Connection closed" for it when the stream
+ * ends or breaks without its answer and nothing in it can be resumed (no event `id`). The SDK only reports such a
+ * stream and leaves the request waiting its whole minute, to end as a timeout
+ * (docs/adr/doug-0132-mcp-mid-turn-recovery.md).
+ */
+function closedWhenUnanswered(events: ReadableStream<string>, id: string | number, signal?: AbortSignal | null) {
+  const reader = events.getReader();
+  let answered = false;
+  let resumable = false;
+  const lost = (out: ReadableStreamDefaultController<string>) => {
+    const error = { code: ErrorCode.ConnectionClosed, message: "Connection closed" };
+    // The blank lines first end whatever event the stream was cut in the middle of.
+    out.enqueue(`\n\ndata: ${JSON.stringify({ jsonrpc: "2.0", id, error })}\n\n`);
+    out.close();
+  };
+  return new ReadableStream<string>({
+    async pull(out) {
+      let next: Awaited<ReturnType<typeof reader.read>>;
+      try {
+        next = await reader.read();
+      } catch (error) {
+        // Our own side closing the session isn't the server's connection dropping.
+        if (answered || resumable || signal?.aborted) out.error(error);
+        else lost(out);
+        return;
+      }
+      if (next.done) {
+        if (answered || resumable) out.close();
+        else lost(out);
+        return;
+      }
+      if (/^id: ?[^\r\n]/.test(next.value)) resumable = true;
+      else if (next.value.startsWith("data:") && answers(next.value.slice(5), id)) answered = true;
+      out.enqueue(next.value);
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}
+
 /**
  * A fetch for the MCP transport that drops members JSON-RPC doesn't define from the server's messages before the SDK
  * reads them: the SDK refuses a whole response for one extra top-level member (some servers add their own, like a
  * `fonte` beside `result`), where other MCP clients ignore it. `result` and `error` pass untouched, so their shapes are
- * still checked; redirects and failed responses pass as they came.
+ * still checked; redirects and failed responses pass as they came. The event stream answering a request also says so
+ * when it is lost before the answer (`closedWhenUnanswered`).
  */
 export function tolerantMcpFetch(base: FetchLike = fetch): FetchLike {
   return async (url, init) => {
@@ -286,10 +374,10 @@ export function tolerantMcpFetch(base: FetchLike = fetch): FetchLike {
       const text = await res.text();
       body = jsonRpcText(text) ?? text;
     } else if (type.includes("text/event-stream")) {
-      body = res.body
-        .pipeThrough(new TextDecoderStream())
-        .pipeThrough(sseJsonRpcEvents())
-        .pipeThrough(new TextEncoderStream());
+      const events = res.body.pipeThrough(new TextDecoderStream()).pipeThrough(sseJsonRpcEvents());
+      const asked = requestId(init);
+      const heard = asked === null ? events : closedWhenUnanswered(events, asked, init?.signal);
+      body = heard.pipeThrough(new TextEncoderStream());
     } else {
       return res;
     }
@@ -306,9 +394,16 @@ export const exposedToolName = (connector: string, tool: string) =>
 
 const LIST_TTL_MS = 60_000;
 /**
+ * How long a listing that failed or came back empty is believed, the first time: three times longer for each one in a
+ * row, up to `LIST_TTL_MS`. One that will say the same again (refused credentials, a wrong address) is believed that
+ * long at once.
+ */
+export const EMPTY_RETRY_MS = 5_000;
+const believedFor = (misses: number) => Math.min(EMPTY_RETRY_MS * 3 ** (misses - 1), LIST_TTL_MS);
+/**
  * DougBot: a server that doesn't list its tools in this time is skipped for the run (its tools are missing, nothing
- * else waits), and its failure is kept for `LIST_TTL_MS`: an unreachable server (a bridge whose far end is off) held
- * every run's start for the MCP client's own 60 s.
+ * else waits), and its failure is kept a while (`EMPTY_RETRY_MS`, longer each time): an unreachable server (a bridge
+ * whose far end is off) held every run's start for the MCP client's own 60 s.
  */
 export const LIST_TIMEOUT_MS = 8000;
 /** How old a listed set may get and still be served while a refresh runs: a server's tool changes reach the pins check by then. */
@@ -347,71 +442,138 @@ export function createConnectorToolSource(
 ): ToolSource {
   const listTimeoutMs = deps.listTimeoutMs ?? LIST_TIMEOUT_MS;
   const connect = deps.connect ?? connectOverHttp;
-  /** `at` is the last try, `listed` the last listing that worked. */
-  const cache = new Map<string, { at: number; listed: number; tools: McpTool[] } | { at: number; failed: unknown }>();
+  /**
+   * `at` is the last try, `listed` the last listing that worked, `misses` the listings since that failed or came back
+   * empty. With no tools to serve, the entry is believed for `wait`; `forced`: a call already had it listed again.
+   */
+  type Miss = { at: number; misses: number; wait: number; forced?: boolean };
+  type Listing = Miss & ({ listed: number; tools: McpTool[] } | { failed: unknown });
+  const cache = new Map<string, Listing>();
   const listing = new Map<string, Promise<McpTool[]>>();
   /** How many times a listing found changed tools and worked out a custom server's levels again. */
   let reclassified = 0;
   const github = { fetch: deps.http ?? fetch, apiUrl: "https://api.github.com", ...deps.githubApp?.http };
 
-  /** A session with the connection's own sign-in, or `auth` when the call goes as someone else (the GitHub App). */
+  /**
+   * A session with the connection's own sign-in, or `auth` when the call goes as someone else (the GitHub App). A
+   * failure `how.again` allows is tried once more on a fresh session (docs/adr/doug-0132-mcp-mid-turn-recovery.md);
+   * `how.call` says whose call it is, for the error's likely cause.
+   */
   async function withSession<T>(
     connection: ConnectorConnection,
     fn: (s: McpSession) => Promise<T>,
-    auth?: Record<string, string>,
+    how: {
+      auth?: Record<string, string>;
+      again: (failure: McpFailure) => boolean;
+      unsatisfied?: (result: T) => boolean;
+      abandoned?: () => boolean;
+      call?: { label: string; readOnly: boolean };
+    },
   ): Promise<T> {
     const extra = isCustom(connection) ? undefined : CONNECTOR_CATALOG[connection.connector]?.headers;
+    let last: { failure: McpFailure; retried: boolean } | undefined;
     try {
-      const session = await connect(connection, { ...extra, ...(auth ?? (await connectionHeaders(deps, connection))) });
-      try {
-        return await fn(session);
-      } finally {
-        await session.close().catch(() => {});
-      }
+      // Read once for both tries: only the MCP session is tried again, never a token's renewal.
+      const headers = { ...extra, ...(how.auth ?? (await connectionHeaders(deps, connection))) };
+      return await onFreshSession(() => connect(connection, headers), fn, {
+        again: how.again,
+        unsatisfied: how.unsatisfied,
+        abandoned: how.abandoned,
+        retrying: (failure) =>
+          deps.log?.warn("connector asked again on a fresh session", {
+            connectionId: connection.id,
+            orgId: connection.orgId,
+            why: failure?.kind ?? "empty",
+          }),
+        failed: (failure, retried) => {
+          last = { failure, retried };
+        },
+      });
     } catch (error) {
       // A 401 for headers given in `auth` may be the GitHub App's token, which says nothing of the connection's sign-in.
-      if (!auth) await noteRefusedSignIn(deps.db, connection, error);
-      throw error;
+      if (!how.auth) await noteRefusedSignIn(deps.db, connection, error);
+      throw how.call && last ? diagnosed(error, { ...how.call, ...last }) : error;
     }
   }
+
+  /** A change to the connection lists again at once; a token refresh isn't one (it leaves `updatedAt` as it was). */
+  const listingKey = (connection: ConnectorConnection) => `${connection.id}:${connection.updatedAt.getTime()}`;
 
   /**
    * The server's tools, stale-while-revalidate: a list past its TTL is returned at once while one refresh per
    * connection runs behind it. A connection with no list yet, or one older than `STALE_MAX_MS`, waits on the network
-   * (at most `listTimeoutMs`). A failed refresh keeps the last list; a failure with no usable list is kept for the TTL,
-   * so a server that is down isn't asked again on every claim.
+   * (at most `listTimeoutMs`). A refresh that fails or comes back empty keeps the last list that long; with no tools
+   * to serve, that answer is believed for a short while only (`believedFor`).
    */
   async function serverTools(connection: ConnectorConnection): Promise<McpTool[]> {
-    // A change to the connection lists again at once; a token refresh isn't one (it leaves `updatedAt` as it was).
-    const key = `${connection.id}:${connection.updatedAt.getTime()}`;
+    const key = listingKey(connection);
     const hit = cache.get(key);
     const now = Date.now();
-    const fresh = hit !== undefined && now - hit.at < LIST_TTL_MS;
-    if (hit && "tools" in hit && now - hit.listed < STALE_MAX_MS) {
-      if (!fresh) refreshTools(connection, key).catch(() => {});
+    if (hit && "tools" in hit && hit.tools.length > 0 && now - hit.listed < STALE_MAX_MS) {
+      if (now - hit.at >= LIST_TTL_MS) refreshTools(connection, key).catch(() => {});
       return hit.tools;
     }
-    if (hit && "failed" in hit && fresh) throw hit.failed;
+    if (hit && now - hit.at < hit.wait) {
+      if ("failed" in hit) throw hit.failed;
+      return hit.tools;
+    }
     return refreshTools(connection, key);
   }
 
-  function refreshTools(connection: ConnectorConnection, key: string): Promise<McpTool[]> {
+  /** One listing per connection at a time, however many ask. `forced`: a call asked for it (`reload`). */
+  function refreshTools(connection: ConnectorConnection, key: string, forced = false): Promise<McpTool[]> {
     let pending = listing.get(key);
     if (!pending) {
-      pending = listNow(connection)
+      /** The last list with tools in it, while it is young enough to serve. */
+      const lastGood = (at: number) => {
+        const prev = cache.get(key);
+        return prev && "tools" in prev && prev.tools.length > 0 && at - prev.listed < STALE_MAX_MS ? prev : null;
+      };
+      const misses = () => (cache.get(key)?.misses ?? 0) + 1;
+      const before = cache.get(key);
+      // An empty list already believed is asked for once: only a first one may be a server not ready this instant.
+      const knownEmpty = before !== undefined && "tools" in before && before.tools.length === 0;
+      pending = listNow(connection, !knownEmpty)
         .then(
           (tools) => {
             const now = Date.now();
-            cache.set(key, { at: now, listed: now, tools });
+            if (tools.length > 0) {
+              cache.set(key, { at: now, listed: now, tools, misses: 0, wait: 0 });
+              return tools;
+            }
+            const good = lastGood(now);
+            const n = misses();
+            if (good) {
+              cache.set(key, { ...good, at: now, misses: n });
+              return good.tools;
+            }
+            cache.set(key, { at: now, listed: now, tools, misses: n, wait: believedFor(n), forced });
             return tools;
           },
           (failed: unknown) => {
             const now = Date.now();
-            const prev = cache.get(key);
+            const good = lastGood(now);
+            const n = misses();
+            const wait = mcpFailure(failed, "open").kind;
             cache.set(
               key,
-              prev && "tools" in prev && now - prev.listed < STALE_MAX_MS ? { ...prev, at: now } : { at: now, failed },
+              good
+                ? { ...good, at: now, misses: n }
+                : {
+                    at: now,
+                    failed,
+                    misses: n,
+                    wait: wait === "auth" || wait === "lasting" ? LIST_TTL_MS : believedFor(n),
+                    forced,
+                  },
             );
+            deps.log?.warn("connector listing failed; skipped for a while", {
+              connectionId: connection.id,
+              orgId: connection.orgId,
+              inARow: n,
+              cause: likelyCause(mcpFailure(failed, "open")) ?? "unknown",
+              error: failed instanceof Error ? failed.message : String(failed),
+            });
             throw failed;
           },
         )
@@ -421,37 +583,47 @@ export function createConnectorToolSource(
     return pending;
   }
 
-  async function listNow(connection: ConnectorConnection): Promise<McpTool[]> {
+  async function listNow(connection: ConnectorConnection, askAgainIfEmpty: boolean): Promise<McpTool[]> {
     const auth =
       connection.authType === GITHUB_APP_AUTH
         ? await githubListingHeaders(deps, deps.githubApp, { db: deps.db, orgId: connection.orgId }, connection)
         : undefined;
     if (auth === null) throw new Error("no installation of the GitHub App to list GitHub's tools with");
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let late = false;
     let listed: McpTool[];
     try {
+      // Both tries share the one deadline.
       listed = await Promise.race([
-        withSession(connection, (s) => s.listTools(), auth),
+        withSession(connection, (s) => s.listTools(), {
+          auth,
+          again: relists,
+          // An empty list may be a server not ready yet (a bridge whose far end is coming up).
+          unsatisfied: (tools) => askAgainIfEmpty && tools.length === 0,
+          abandoned: () => late,
+        }),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error(`connector didn't list its tools in ${listTimeoutMs / 1000} s`)),
-            listTimeoutMs,
-          );
+          timer = setTimeout(() => {
+            late = true;
+            reject(new McpListTimeout(listTimeoutMs / 1000));
+          }, listTimeoutMs);
         }),
       ]);
-    } catch (error) {
-      deps.log?.warn("connector listing failed; skipped for a while", {
-        connectionId: connection.id,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
     } finally {
       if (timer) clearTimeout(timer);
     }
+    const usable = usableTools(listed, (tool, reason) =>
+      deps.log?.warn("connector tool skipped: unusable schema", {
+        connectionId: connection.id,
+        orgId: connection.orgId,
+        tool,
+        reason,
+      }),
+    );
     const reclassify = isCustom(connection)
       ? () => syncCustomTools({ ...deps, connect }, connection).finally(() => reclassified++)
       : undefined;
-    return applyToolPins({ ...deps, reclassify }, connection, listed, pinnedTool(connection));
+    return applyToolPins({ ...deps, reclassify }, connection, usable, pinnedTool(connection));
   }
 
   /**
@@ -543,7 +715,7 @@ export function createConnectorToolSource(
     const composio = composioServiceOf(connection.serverUrl);
     const prefix = toolPrefixOfConnection(connection);
     const named = auditLabel(connection);
-    return classified.flatMap((row): ToolDefinition[] => {
+    const build = (row: (typeof classified)[number]): ToolDefinition[] => {
       const tool = byName.get(row.name);
       const access = row.access as ToolAccess;
       if (!tool) return [];
@@ -558,7 +730,7 @@ export function createConnectorToolSource(
       const built: ToolDefinition = {
         name: exposedToolName(prefix, tool.name),
         description: cutText(`[${named}] ${row.label}: ${said}`, 1024),
-        inputSchema: tool.inputSchema?.type === "object" ? tool.inputSchema : { type: "object" },
+        inputSchema: toolInputSchema(tool.inputSchema),
         scope: customScope(connection.id, access),
         connectionId: connection.id,
         // Through Composio, counted under the toolkit's alias as ADR 0103 §7 says.
@@ -589,11 +761,19 @@ export function createConnectorToolSource(
           };
         },
         execute: async (input, ctx) => {
-          // Never through Composio: no server at its address ever reads a request of ours.
-          const meta = composio ? undefined : await callerStatement(connection, ctx);
+          const readOnly = access === "read" && !row.sensitive && tool.destructiveHint !== true && !executor;
           let result: McpCallResult;
           try {
-            result = await withSession(connection, (s) => s.callTool(tool.name, input, meta));
+            result = await withSession(
+              connection,
+              // Never through Composio: no server at its address ever reads a request of ours. A statement is signed
+              // for each try: a server may take each one once.
+              async (s) => s.callTool(tool.name, input, composio ? undefined : await callerStatement(connection, ctx)),
+              // Composio's executions aren't ours to send again: its session isn't a connection that drops.
+              composio
+                ? { again: () => false }
+                : { again: (f) => recalls(f, readOnly), call: { label: named, readOnly } },
+            );
           } catch (error) {
             if (!composio) throw error;
             return composioFailure(deps, connection, error);
@@ -630,7 +810,23 @@ export function createConnectorToolSource(
       };
       const held = personalTool(built, connection, run, access === "read");
       return held ? [held] : [];
-    });
+    };
+    return classified.flatMap((row) => oneTool(connection, row.name, () => build(row)));
+  }
+
+  /** One tool of a connection, built by itself: one that can't be is left out, and no other with it. */
+  function oneTool(connection: ConnectorConnection, tool: string, build: () => ToolDefinition[]): ToolDefinition[] {
+    try {
+      return build();
+    } catch (error) {
+      deps.log?.warn("connector tool skipped", {
+        connectionId: connection.id,
+        orgId: connection.orgId,
+        tool,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+      return [];
+    }
   }
 
   return {
@@ -642,7 +838,63 @@ export function createConnectorToolSource(
       const lists = await Promise.all(run.connections.map((connection) => toolsOf(connection, run)));
       return lists.flat();
     },
+    reload,
   };
+
+  /**
+   * A call named a tool of a connection whose listing came back empty or failed: listed again, once while that answer
+   * is believed, so the call goes on in this turn.
+   */
+  async function reload(ctx: ToolContext, names: readonly string[]): Promise<ToolReload> {
+    const run = await usableConnections(ctx, await activeConnections(ctx.db, ctx.orgId));
+    const out: ToolReload = { reloaded: false, problems: [] };
+    await Promise.all(
+      run.connections.map(async (connection) => {
+        if (!isCustom(connection)) {
+          const def = CONNECTOR_CATALOG[connection.connector];
+          if (!def || def.native) return;
+        }
+        const prefix = toolPrefixOfConnection(connection);
+        const asked = names.filter((n) => n.startsWith(`${prefix}_`));
+        if (asked.length === 0) return;
+        const problem = (why: string) =>
+          out.problems.push({ connectionId: connection.id, message: `${auditLabel(connection)}: ${why}.` });
+        if (connection.status === "needs_reconnect") {
+          problem("its sign-in stopped working, so it has no tools until it is reconnected");
+          return;
+        }
+        const key = listingKey(connection);
+        const hit = cache.get(key);
+        if (!hit) return;
+        if ("tools" in hit && hit.tools.length > 0) {
+          // Listed meanwhile.
+          if (hit.tools.some((t) => asked.includes(exposedToolName(prefix, t.name)))) out.reloaded = true;
+          return;
+        }
+        const missing = (failed?: unknown) => {
+          const cause = failed === undefined ? null : likelyCause(mcpFailure(failed, "open"));
+          problem(
+            failed === undefined
+              ? "its server answers with no tools right now"
+              : `its tools can't be loaded right now${cause ? `: ${cause}` : ""}`,
+          );
+        };
+        // One that took the whole deadline isn't waited for twice in a row.
+        const timedOut = "failed" in hit && mcpFailure(hit.failed, "open").kind === "timeout";
+        if ((hit.forced || timedOut) && Date.now() - hit.at < hit.wait) {
+          missing("failed" in hit ? hit.failed : undefined);
+          return;
+        }
+        try {
+          if ((await refreshTools(connection, key, true)).length > 0) out.reloaded = true;
+          else missing();
+        } catch (error) {
+          missing(error);
+        }
+      }),
+    );
+    return out;
+  }
 
   async function toolsOf(
     connection: ConnectorConnection,
@@ -664,10 +916,11 @@ export function createConnectorToolSource(
     for (const tool of listed) {
       const mapped = def.tools[tool.name];
       if (!mapped || mapped.ours) continue; // not in our catalog, or one we serve: never exposed
-      const built: ToolDefinition = {
+      const readOnly = mapped.scope.endsWith(".read") && !mapped.sensitive && !mapped.onSuccess;
+      const build = (): ToolDefinition => ({
         name: exposedToolName(prefix, tool.name),
         description: cutText(`[${named}] ${tool.description ?? tool.name}`, 1024),
-        inputSchema: tool.inputSchema?.type === "object" ? tool.inputSchema : { type: "object" },
+        inputSchema: toolInputSchema(tool.inputSchema),
         scope: connectorScope(def.id, mapped.scope),
         connectionId: connection.id,
         connector: { key: def.id, via: "mcp", tool: tool.name },
@@ -699,7 +952,11 @@ export function createConnectorToolSource(
             auth = how.headers;
             args = await signed(input, mapped.sign, { ...ctx, token: how.token });
           }
-          const result = await withSession(connection, (s) => s.callTool(tool.name, args), auth);
+          const result = await withSession(connection, (s) => s.callTool(tool.name, args), {
+            auth,
+            again: (f) => recalls(f, readOnly),
+            call: { label: named, readOnly },
+          });
           // Where the agent's words went on GitHub: what people answer there comes back to it here.
           const item =
             def.id === "github" && mapped.sign?.field === "body" && !result.isError
@@ -721,9 +978,13 @@ export function createConnectorToolSource(
               : {}),
           };
         },
-      };
-      const held = personalTool(built, connection, run, mapped.scope.endsWith(".read"));
-      if (held) out.push(held);
+      });
+      out.push(
+        ...oneTool(connection, tool.name, () => {
+          const held = personalTool(build(), connection, run, mapped.scope.endsWith(".read"));
+          return held ? [held] : [];
+        }),
+      );
     }
     return out;
   }

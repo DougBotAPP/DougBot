@@ -1,7 +1,7 @@
 import { ValidationError } from "../errors";
 import { parseSkillMarkdown } from "../skills";
 import { AGENT_FILES, SKILL_FILES } from "./files.gen";
-import { dougTeamTexts, onDougTeamTexts } from "./texts";
+import { dougAgentHere, dougSkillHere, dougTeamTexts, onDougTeamTexts } from "./texts";
 
 /**
  * The Doug team's material (docs/adr/doug-0030-time-doug.md): the house's agents as templates, each one's trade with no
@@ -144,6 +144,22 @@ function rank(t: DougAgentTemplate) {
 }
 
 export const dougAgent = (handle: string) => dougAgents().find((t) => t.handle === handle) ?? null;
+
+/**
+ * The templates this server can make (docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03): those
+ * whose instructions are among its texts, each with the house skills whose text is too. A server given no texts offers
+ * no team at all (`dougTeamTextsLoaded`), so the whole roster is returned there for what only reads names.
+ */
+export function offeredDougAgents(): readonly DougAgentTemplate[] {
+  if (!dougTeamTexts()) return dougAgents();
+  return dougAgents()
+    .filter((t) => dougAgentHere(t.handle))
+    .map((t) => ({
+      ...t,
+      reportsTo: t.reportsTo && dougAgentHere(t.reportsTo) ? t.reportsTo : null,
+      skills: t.skills.filter(dougSkillHere),
+    }));
+}
 
 /** Every house skill by its slug. */
 export function dougSkills(): ReadonlyMap<string, DougHouseSkill> {

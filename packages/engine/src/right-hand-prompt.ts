@@ -6,6 +6,7 @@ import { listChannels } from "./channels";
 import type { WorkspaceComputer } from "./context";
 import { DOUG_RIGHT_HAND, dougAgent } from "./doug-team";
 import { brandMissing } from "./doug-team/brand";
+import { withMissingSkills } from "./doug-team/protected";
 import { can, getMembership } from "./organizations";
 import type { RolePermission } from "./permissions";
 import { RIGHT_HAND_RESOLVE } from "./right-hand-defaults";
@@ -193,7 +194,7 @@ export async function rightHandPrompt(
   // another agent made the right hand afterwards talks as itself, never with the DOUG's instructions.
   const dougRole =
     settings?.dougTeam?.rightHand && settings.dougTeam.agents[DOUG_RIGHT_HAND] === agent.id
-      ? (dougAgent(DOUG_RIGHT_HAND)?.instructions ?? "")
+      ? withMissingSkills(dougAgent(DOUG_RIGHT_HAND)?.instructions ?? "")
       : "";
   // The team's brand, whether the onboarding is over or not (a screen that isn't drawn finishes without the brand): the
   // DOUG asks for it here, so a workspace that got its team never works on a piece without it. Only to who may write

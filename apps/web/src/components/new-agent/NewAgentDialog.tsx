@@ -19,7 +19,7 @@ import { useHeldWhile } from "@dougbot/client/lib/hold";
 import { addsAgentsTo, can } from "@dougbot/client/lib/permissions";
 import { connectorName, scopeText } from "@dougbot/client/lib/scopes";
 import { skillsToGive } from "@dougbot/client/lib/skills";
-import { isPersonal } from "@dougbot/client/lib/workspace-mode";
+import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import {
   type AgentColor,
   type AgentFullLook,
@@ -102,6 +102,8 @@ import { NEW_AGENT_EVENT } from "@/components/shell-events";
 
 /** "Trazer agentes de outro app", loaded when it opens: every app's reader stays out of the app's first load. */
 const ImportAgentsDialog = lazy(() => import("./ImportAgentsDialog").then((m) => ({ default: m.ImportAgentsDialog })));
+/** "Ver modelos de time", loaded when it opens: the team's screens open this dialog too. */
+const TeamTemplatesDialog = lazy(() => import("../TeamPlan").then((m) => ({ default: m.TeamTemplatesDialog })));
 
 /*
  * A new agent (ADR 0164): one dialog for every way in. On the left, from scratch first, then the ready-made starting
@@ -818,6 +820,8 @@ function NewAgentDialog({
 
   const howLabel = name ? t("newAgentCard.how", g) : t("newAgentCard.howBlank");
   const [importing, setImporting] = useState(false);
+  // The ready-made teams, over this dialog as the import is: the way to them in a workspace that has agents already.
+  const [teams, setTeams] = useState(false);
 
   return (
     <Dialog
@@ -1254,6 +1258,10 @@ function NewAgentDialog({
                   <Icon name="download" size={16} />
                   {t("newAgentCard.import")}
                 </button>
+                <button type="button" className="ac-link nac__import" onClick={() => setTeams(true)}>
+                  <Icon name="members" size={16} />
+                  {t(modeKey(org, "teamPlan.start.templates"))}
+                </button>
                 {slow && (
                   <span className="nac__slow" role="status">
                     {t("newAgentCard.stillCreating")}
@@ -1325,6 +1333,11 @@ function NewAgentDialog({
       {importing && (
         <Suspense fallback={null}>
           <ImportAgentsDialog orgId={org.id} standalone onClose={() => setImporting(false)} />
+        </Suspense>
+      )}
+      {teams && (
+        <Suspense fallback={null}>
+          <TeamTemplatesDialog open onClose={() => setTeams(false)} over={{ leave: onClose }} />
         </Suspense>
       )}
       {/* Signing in on the provider's page comes back here, to this card (`takeResume`). */}

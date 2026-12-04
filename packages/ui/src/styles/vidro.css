@@ -5624,10 +5624,7 @@ html[data-theme]
     transform: translateX(12px);
   }
 
-  /* Cards you can open lift a hair under the pointer. */
-  .ac-card--interactive:hover {
-    transform: translateY(-1px);
-  }
+  /* A card you can open never moves under the pointer (on its edge it would lose and regain it), only when pressed. */
   .ac-card--interactive:active {
     transform: scale(0.99);
     transition-duration: 0.2s, 90ms;
@@ -5812,9 +5809,8 @@ html[data-theme] .ac-menu .ac-mo__item,
   flex-direction: column;
   gap: 4px;
 }
+/* `.ac-iconline`: its dot or icon on the first line's middle. */
 .vd-now__task {
-  display: flex;
-  align-items: flex-start;
   gap: 10px;
   padding: 8px 10px;
   border-radius: 12px;
@@ -5822,8 +5818,6 @@ html[data-theme] .ac-menu .ac-mo__item,
   box-shadow: var(--vd-pill-shadow);
 }
 .vd-now__task > .ac-icon {
-  flex: none;
-  margin-top: 2px;
   color: var(--vd-ink-3);
 }
 .vd-now__task[data-state="done"] > .ac-icon {
@@ -5833,7 +5827,6 @@ html[data-theme] .ac-menu .ac-mo__item,
   flex: none;
   width: 8px;
   height: 8px;
-  margin-top: 6px;
   border-radius: 50%;
   background: var(--vd-ink-3);
 }

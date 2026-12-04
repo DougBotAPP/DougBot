@@ -400,6 +400,11 @@ jobs:
           test -s "$RES/LICENSE"
           test -s "$RES/NOTICE"
           test -s "$RES/server/native.js"
+          test -s "$RES/server/node_modules/@electric-sql/pglite/package.json"
+          test -s "$RES/server/node_modules/@electric-sql/pglite-pgvector/package.json"
+          test -s "$RES/server/node_modules/@electric-sql/pglite-tools/package.json"
+          test -s "$RES/server/node_modules/libpg-query/package.json"
+          test -s "$RES/server/node_modules/@resvg/resvg-wasm/package.json"
           test -s "$RES/web/index.html"
           test -s "$RES/icons/tray/idle.png"
           test -s "$RES/app.asar"
@@ -457,14 +462,15 @@ jobs:
             exit 1
           fi
 
-      # A person's first sign-in, end to end (apps/desktop/scripts/login-check.ts): the server that ships with the app
-      # runs here (the universal runner as Bun), the app opens on it, signs in through the real page, quits and opens
-      # again still signed in.
+      # A person's first sign-in, end to end (apps/desktop/scripts/login-check.ts): the server that ships INSIDE the
+      # packaged app runs here (the universal runner as Bun, without Bun global cache), the app opens on it, signs in
+      # through the real page, quits and opens again still signed in.
       - name: Sign in through the app, quit, open again
         shell: bash
         run: |
           APP=$(ls -d apps/desktop/release/mac-universal/*.app | head -1)
-          bun apps/desktop/scripts/login-check.ts "$BIN_DIR/agentes-runner" apps/desktop/resources/native "$APP/Contents/MacOS/DougBot"
+          RES="$APP/Contents/Resources"
+          bun apps/desktop/scripts/login-check.ts "$RES/bin/agentes-runner" "$RES" "$APP/Contents/MacOS/DougBot"
 
       # The bridge for the Tauri app (docs/adr/doug-0104-desktop-electron.md, "Self-update"): an installed Tauri app
       # takes `DougBot_<v>_universal.app.tar.gz`, signed with the updater key, and swaps its own .app for the one inside
@@ -659,6 +665,11 @@ jobs:
             test -s "$R/bin/agentes-runner.exe"
             test -s "$R/bin/agent-browser.exe"
             test -s "$R/server/native.js"
+            test -s "$R/server/node_modules/@electric-sql/pglite/package.json"
+            test -s "$R/server/node_modules/@electric-sql/pglite-pgvector/package.json"
+            test -s "$R/server/node_modules/@electric-sql/pglite-tools/package.json"
+            test -s "$R/server/node_modules/libpg-query/package.json"
+            test -s "$R/server/node_modules/@resvg/resvg-wasm/package.json"
             test -s "$R/web/index.html"
             test -s "$R/licenses/bun/LICENSE.md"
             test -s "$R/licenses/agent-browser/LICENSE"
@@ -668,12 +679,13 @@ jobs:
           # Each build has its own runner (built for its architecture).
           ! cmp -s apps/desktop/release/win-unpacked/resources/bin/agentes-runner.exe apps/desktop/release/win-arm64-unpacked/resources/bin/agentes-runner.exe
 
-      # A person's first sign-in, end to end (apps/desktop/scripts/login-check.ts): the server that ships with the app
-      # runs here (the x64 runner as Bun), the unpacked x64 app opens on it, signs in through the real page, quits and
-      # opens again still signed in.
+      # A person's first sign-in, end to end (apps/desktop/scripts/login-check.ts): the server that ships INSIDE the
+      # packaged app runs here (the x64 runner as Bun, without Bun global cache), the unpacked x64 app opens on it,
+      # signs in through the real page, quits and opens again still signed in.
       - name: Sign in through the app, quit, open again
         run: |
-          bun apps/desktop/scripts/login-check.ts "$BIN_DIR/x64/agentes-runner.exe" apps/desktop/resources/native \
+          RES="apps/desktop/release/win-unpacked/resources"
+          bun apps/desktop/scripts/login-check.ts "$RES/bin/agentes-runner.exe" "$RES" \
             apps/desktop/release/win-unpacked/DougBot.exe
 
       - name: Name the build files and the checksums
@@ -901,22 +913,25 @@ jobs:
         shell: bash
         run: |
           dpkg-deb -c "out/DougBot_${VERSION}_${{ matrix.pkg }}.deb" > deb.txt
-          for f in /resources/bin/agentes-runner /resources/bin/agent-browser /resources/server/native.js /resources/web/index.html /resources/licenses/bun/LICENSE.md /resources/licenses/agent-browser/LICENSE /resources/icons/tray/color.png /resources/app.asar; do
+          for f in /resources/bin/agentes-runner /resources/bin/agent-browser /resources/server/native.js /resources/server/node_modules/@electric-sql/pglite/package.json /resources/web/index.html /resources/licenses/bun/LICENSE.md /resources/licenses/agent-browser/LICENSE /resources/icons/tray/color.png /resources/app.asar; do
             grep -q -- "$f\$" deb.txt || { echo "::error::$f is not in the deb"; exit 1; }
           done
 
-      # The AppImage's programs are the ones built above, byte for byte, and the runner still starts.
+      # The AppImage's programs are the ones built above, byte for byte, the runner still starts, and its packaged server answers.
       - name: Check the AppImage's programs
         shell: bash
         run: |
           APPIMAGE="$PWD/out/DougBot_${VERSION}_${{ matrix.pkg }}.AppImage"
           dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
           (cd "$dir" && "$APPIMAGE" --appimage-extract > /dev/null)
           for name in agentes-runner agent-browser; do
             cmp "$BIN_DIR/$name" "$dir/squashfs-root/resources/bin/$name" \
               || { echo "::error::The AppImage's $name isn't the one built"; exit 1; }
           done
+          test -s "$dir/squashfs-root/resources/server/node_modules/@electric-sql/pglite/package.json"
           "$dir/squashfs-root/resources/bin/agentes-runner" --version
+          bun apps/desktop/scripts/server-smoke.ts "$dir/squashfs-root/resources/bin/agentes-runner" "$dir/squashfs-root/resources"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -958,14 +973,19 @@ jobs:
           look first
           look cloud
 
-      # A person's first sign-in, end to end (apps/desktop/scripts/login-check.ts): the server that ships with the app
-      # runs here, the AppImage opens on it, signs in through the real page, quits and opens again still signed in.
+      # A person's first sign-in, end to end (apps/desktop/scripts/login-check.ts): the server that ships INSIDE the
+      # packaged app runs here (without Bun global cache), the AppImage opens on it, signs in through the real page,
+      # quits and opens again still signed in.
       - name: Sign in through the app, quit, open again
         if: ${{ matrix.arch == 'x64' }}
         shell: bash
         run: |
+          APPIMAGE="$PWD/out/DougBot_${VERSION}_${{ matrix.pkg }}.AppImage"
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          (cd "$dir" && "$APPIMAGE" --appimage-extract > /dev/null)
           xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- bun apps/desktop/scripts/login-check.ts \
-            "$BIN_DIR/agentes-runner" apps/desktop/resources/native "$PWD/out/DougBot_${VERSION}_${{ matrix.pkg }}.AppImage"
+            "$dir/squashfs-root/resources/bin/agentes-runner" "$dir/squashfs-root/resources" "$APPIMAGE"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

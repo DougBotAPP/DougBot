@@ -81,6 +81,7 @@ case "$*" in
 "compose config --services") cat services 2>/dev/null || cat "$state/services" 2>/dev/null || printf 'postgres\\nagentes\\n' ;;
 "image inspect --format {{index"*) cat "$state/speech-label" 2>/dev/null ;;
 "image inspect --format "*) id_of "$5" ;;
+"run --rm --network none --entrypoint cat agentes:current "*) cat "$state/team" 2>/dev/null ;;
 "build "*" -") cat >"$state/dockerfile" && tag agentes:next sha256:versioned ;;
 "build "*" deploy/speech") [[ ! -f $state/speech-fails ]] && echo "\${4#*=}" >"$state/speech-label" ;;
 "compose up --detach speech") [[ ! -f $state/speech-down ]] ;;
@@ -158,6 +159,16 @@ esac
     const startPeriod = Number(/--start-period=(\d+)s/.exec(readFileSync(join(root, "Dockerfile"), "utf8"))?.[1]);
     expect(startPeriod).toBeGreaterThan(0);
     expect(wait).toBeGreaterThan(startPeriod);
+  });
+
+  test("an image that went without the Doug team deploys, and the last lines say why", () => {
+    const at = server(commits.first, `${cloud.join("\n")}\n`);
+    writeFileSync(join(at.state, "team"), "WARNING: doug team: this image goes WITHOUT the Doug team: no texts\n");
+    const { code, out } = at.deploy([commits.second]);
+    expect(code).toBe(0);
+    expect(out.trim().split("\n").at(-1)).toBe(
+      "deploy: WARNING: doug team: this image goes WITHOUT the Doug team: no texts",
+    );
   });
 
   test("a Cloud server without its files' bucket stops before anything is built: files would live on its disk alone", () => {

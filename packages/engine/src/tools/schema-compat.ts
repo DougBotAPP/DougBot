@@ -1,4 +1,4 @@
-import type { JsonSchema } from "./json-schema";
+import { inlineRefs, type JsonSchema } from "./json-schema";
 
 /**
  * Tool input schemas as coding CLIs accept them (Claude Code, Codex: ADR 0032
@@ -6,9 +6,9 @@ import type { JsonSchema } from "./json-schema";
  * `oneOf`/`anyOf`/`allOf`, and every tool's schema must be an object. This
  * keeps the meaning as close as it can:
  *
- * - `$ref` to `#/$defs/…` or `#/definitions/…` is inlined (cycles and
- *   unknown refs become `{}`: anything), then `$defs`/`definitions`,
- *   `$schema` and `$id` are dropped;
+ * - an internal `$ref` (`#`, `#/$defs/…`, any pointer into the schema) is
+ *   inlined (cycles and unknown refs become `{}`: anything, `inlineRefs`),
+ *   then `$defs`/`definitions`, `$schema` and `$id` are dropped;
  * - a top-level `allOf` is merged (properties and `required` united);
  * - a top-level `oneOf`/`anyOf` becomes one object: the union of the
  *   variants' properties, required only what every variant requires, the
@@ -18,39 +18,10 @@ import type { JsonSchema } from "./json-schema";
  * The Tool Gateway still validates the call against the tool's real schema.
  */
 export function toBrainSchema(schema: JsonSchema): JsonSchema {
-  const defs = {
-    ...(isObject(schema.definitions) ? schema.definitions : {}),
-    ...(isObject(schema.$defs) ? schema.$defs : {}),
-  } as Record<string, JsonSchema>;
-  const inlined = inline(schema, defs, new Set(), 0) as JsonSchema;
-  const root = flattenTop(inlined);
+  const root = flattenTop(inlineRefs(isObject(schema) ? schema : {}).schema);
   const { $defs: _d, definitions: _defs, $schema: _s, $id: _i, ...rest } = root;
   const out: JsonSchema = { ...rest, type: "object" };
   if (!isObject(out.properties)) out.properties = {};
-  return out;
-}
-
-const MAX_DEPTH = 32;
-
-function inline(value: unknown, defs: Record<string, JsonSchema>, seen: Set<string>, depth: number): unknown {
-  if (depth > MAX_DEPTH) return {};
-  if (Array.isArray(value)) return value.map((v) => inline(v, defs, seen, depth + 1));
-  if (!isObject(value)) return value;
-  if (typeof value.$ref === "string") {
-    const m = /^#\/(?:\$defs|definitions)\/(.+)$/.exec(value.$ref);
-    const name = m?.[1] ? decodeURIComponent(m[1].replace(/~1/g, "/").replace(/~0/g, "~")) : null;
-    const target = name ? defs[name] : undefined;
-    const { $ref: _ref, ...siblings } = value;
-    if (!name || !target || seen.has(name)) return inline(siblings, defs, seen, depth + 1);
-    const next = new Set(seen).add(name);
-    const resolved = inline(target, defs, next, depth + 1) as JsonSchema;
-    return { ...resolved, ...(inline(siblings, defs, seen, depth + 1) as JsonSchema) };
-  }
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value)) {
-    if (k === "$defs" || k === "definitions") continue;
-    out[k] = inline(v, defs, seen, depth + 1);
-  }
   return out;
 }
 

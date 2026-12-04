@@ -295,7 +295,10 @@ export async function releaseStalledRoutineRuns(deps: FiringDeps, now = new Date
 
 /**
  * The computer of a waiting routine run is back (§6.4): a run whose slot is more than 12 hours old
- * no longer runs; it is `missed` (`stale`) and its agent run ends quietly. Returns whether it was.
+ * no longer runs; it is `missed` (`stale`) and its agent run ends quietly. An event run's `at` is when
+ * its first event came, but it may have waited to start since (behind another run, or through a
+ * cooldown of up to a day: docs/adr/doug-0128-finite-routines-and-cooldown.md), so its 12 hours count
+ * from when it did start. Returns whether it was.
  */
 export async function missStaleRoutineRun(
   deps: FiringDeps,
@@ -315,7 +318,9 @@ export async function missStaleRoutineRun(
         isNull(routineRuns.finishedAt),
       ),
     );
-  if (!row?.ar.background || row.rr.at.getTime() > now.getTime() - ROUTINE_CATCH_UP_MS) return false;
+  if (!row?.ar.background) return false;
+  const due = row.rr.trigger === "event" ? row.ar.createdAt : row.rr.at;
+  if (due.getTime() > now.getTime() - ROUTINE_CATCH_UP_MS) return false;
   await endWithRun(deps, row.rr, row.ar, { status: "missed", code });
   return true;
 }

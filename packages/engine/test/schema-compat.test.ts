@@ -83,4 +83,26 @@ describe("toBrainSchema", () => {
     });
     expect(toBrainSchema({})).toEqual({ type: "object", properties: {} });
   });
+
+  test("`#`, pointers into properties, broken escapes and non-schemas never recurse nor throw", () => {
+    expect(toBrainSchema({ $ref: "#" })).toEqual({ type: "object", properties: {} });
+    const out = toBrainSchema({
+      type: "object",
+      properties: {
+        self: { $ref: "#" },
+        list: { type: "array", items: { $ref: "#/properties/list" } },
+        broken: { $ref: "#/$defs/%E0%A4%A" },
+        proto: { $ref: "#/__proto__" },
+        definitions: { type: "string" },
+      },
+    });
+    expect(out.properties).toEqual({
+      self: {},
+      list: { type: "array", items: {} },
+      broken: {},
+      proto: {},
+      definitions: { type: "string" },
+    });
+    expect(toBrainSchema("nonsense" as never)).toEqual({ type: "object", properties: {} });
+  });
 });
