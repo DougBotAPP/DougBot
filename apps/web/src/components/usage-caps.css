@@ -95,6 +95,11 @@
   align-items: center;
   gap: var(--space-3);
 }
+@media (max-width: 640px) {
+  .usage-caps__actions:not(:has(> .ac-btn ~ .ac-btn)) > .ac-btn--primary {
+    flex: 1 1 auto;
+  }
+}
 
 .usage-caps__agents {
   display: flex;

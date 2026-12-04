@@ -77,4 +77,4 @@ Not collected: contacts, location, health, financial data, browsing history, sea
 - **Permissions:** the camera (pictures, QR codes), the microphone (voice messages and calls), the photo library (choose a picture) and notifications. All are asked only when the feature is used.
 - **Sign in with Apple** is offered next to Google and email.
 - **Encryption:** only the system's HTTPS (`ITSAppUsesNonExemptEncryption` is false).
-- Live Activities are not part of this release.
+- **Live Activities:** when you send work to an agent, its progress shows on the lock screen and in the Dynamic Island (what it is doing, the steps of its plan, a question it asks with its answers as buttons, what it delivered). They can be turned off in the iPhone's Settings, DougBot, Live Activities.

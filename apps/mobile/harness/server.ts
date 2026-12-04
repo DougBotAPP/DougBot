@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { AI_FIXTURES } from "./areas/ai";
 import { BOARD_FIXTURES } from "./areas/board";
 import { CONVERSATION_FIXTURES } from "./areas/conversation";
+import { LIVE_FIXTURES } from "./areas/live";
 import { PEOPLE_FIXTURES } from "./areas/people";
 import { SETTINGS_FIXTURES } from "./areas/settings";
 import { TABS_FIXTURES } from "./areas/tabs";
@@ -19,6 +20,7 @@ import { AURORA, FIXTURES as CORE, IMAGES, IPE, imageOfArtifact, ME, SESSION, VE
 
 /** Each area's answers (`areas/`) before the core's, so an area may answer a route the core answers too. */
 const FIXTURES = [
+  ...LIVE_FIXTURES,
   ...AI_FIXTURES,
   ...VOICE_FIXTURES,
   ...TABS_FIXTURES,

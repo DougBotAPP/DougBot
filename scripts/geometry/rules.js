@@ -251,7 +251,7 @@
    * column, Google's, its words from its start and the room after them the column's.
    */
   const PILLS =
-    ".ac-btn:not(.ac-btn--icon,.ac-btn--glyph,.ac-btn--loading),.ac-token,.ac-chip,.ac-countchip,[class*='pill'],[class*='chip']:not(.cal-chip),[class*='__tag'],[class*='-tag']";
+    ".ac-btn:not(.ac-btn--icon,.ac-btn--glyph,.ac-btn--loading),.ac-token,.ac-chip,.ac-countchip,[class*='pill']:not(.vd-convpill),[class*='chip']:not(.cal-chip,.plan-cal__chip),[class*='__tag'],[class*='-tag']";
   /**
    * A card: a row with a surface of its own that starts with an icon and ends with what can be done about it (a button,
    * a link) or another icon. Pills are the `pad` rule's.
@@ -936,7 +936,7 @@
         return ["pointer", "text"].includes(s.cursor) && (!parent || style(parent).cursor !== s.cursor);
       };
       for (const row of document.body.querySelectorAll("*")) {
-        if (!seen(row) || row.closest("svg,.ac-input-affix,.ac-seg")) continue;
+        if (!seen(row) || row.closest("svg,.ac-input-affix,.ac-seg,.cflow__plug,.cl-why__lens")) continue;
         const s = style(row);
         if (!s.display.includes("flex") || s.flexDirection.startsWith("column")) continue;
         const kids = flow(row);
@@ -1726,7 +1726,7 @@
       const touch = matchMedia("(pointer: coarse)").matches;
       const MENU = ".ac-menu,[role=menu],[role=listbox]";
       const ITEM = "[role^=menuitem],[role=option],.ac-menu__item";
-      const OWN = `.ac-menu__reactions,.ac-menu__heading,.ac-menu__separator,[role=separator],${FACE_ITEM}`;
+      const OWN = `.ac-menu__reactions,.ac-menu__heading,.ac-menu__separator,[role=separator],.mp__effort,.mpl__effort,${FACE_ITEM}`;
       const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
       for (const menu of document.querySelectorAll(MENU)) {
         if (!seen(menu) || menu.parentElement?.closest(MENU)) continue;
@@ -1810,6 +1810,7 @@
           if (![...row.querySelectorAll(HOLDS)].some(seen)) continue;
         }
         const b = row.getBoundingClientRect();
+        if (s.contentVisibility === "auto" && (b.bottom <= 0 || b.top >= innerHeight)) continue;
         const card =
           hasSurface(s) && parseFloat(s.borderTopLeftRadius) > 0 && parseFloat(s.borderBottomRightRadius) > 0;
         if (b.height > 160 || card) continue;
@@ -2198,8 +2199,17 @@
       };
       // The canvas's tool strips and the spreadsheet's, the document's and the slides' toolbars (ADR 0196) are drawn
       // as one too, like the format bars.
+      const rotated = (el) => {
+        for (let p = el; p && p !== document.body; p = p.parentElement) {
+          const t = style(p).transform;
+          if (!t || t === "none") continue;
+          const m = new DOMMatrixReadOnly(t);
+          if (Math.abs(m.b) > 1e-3 || Math.abs(m.c) > 1e-3) return true;
+        }
+        return false;
+      };
       const ONE =
-        ".ac-split,.ac-seg,.ac-token,.ac-eventpill,.ac-msg__actions,.ac-formatbar,.wiki-bar,.cnv-bar,.cnv-dock,.cnv-zoom,.sheet-tools,.sl-tools,[role=menu],[role=menubar],svg";
+        ".ac-split,.ac-seg,.ac-token,.ac-eventpill,.ac-msg__actions,.ac-formatbar,.wiki-bar,.cnv-bar,.cnv-dock,.cnv-zoom,.sheet-tools,.sl-tools,.titlebar__nav,[role=menu],[role=menubar],svg";
       for (const row of document.body.querySelectorAll("*")) {
         if (!seen(row) || row.closest(ONE) || !isRow(style(row))) continue;
         const kids = flow(row);
@@ -2210,7 +2220,7 @@
           const [ra, rb] = [plateOf(a), plateOf(b)];
           if (!sameLine(ra, rb)) continue;
           const gap = rb.left - ra.right;
-          if (Math.abs(gap - 8) > 0.5)
+          if (Math.abs(gap - 8) > 0.5 && !rotated(row))
             out.push({
               rule: "btngap",
               node: b,
