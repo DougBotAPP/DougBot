@@ -5,7 +5,6 @@ import { Pressable, Text as RNText, ScrollView, type StyleProp, StyleSheet, View
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import type { AgentLookInput } from "@/agent/looks";
-import { botDoAgente, corDoBot } from "@/brand/bots";
 import { DB_FONTES } from "@/brand/tokens";
 import { AgentAvatar, type AgentMode, Button, Icon, type IconName, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
@@ -15,6 +14,7 @@ import { PressScale } from "@/ui/PressScale";
 import { SCREEN_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { botColor } from "../shared/bot-color";
 import { useColors } from "../shared/hooks";
 
 /*
@@ -482,19 +482,6 @@ function Tag({ label, leading }: { label: string; leading?: ReactNode }) {
         {label}
       </RNText>
     </View>
-  );
-}
-
-/** The bot's own color (the identity's §4), for its glow. */
-export function botColor(look: AgentLookInput): string {
-  return corDoBot(
-    botDoAgente({
-      name: look.name ?? "",
-      handle: look.handle,
-      role: look.role,
-      id: look.id ?? look.color,
-      look: look.shape ? { shape: look.shape, color: look.color, eyes: look.eyes, accessory: look.accessory } : null,
-    }),
   );
 }
 

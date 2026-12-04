@@ -89,6 +89,22 @@ export const PEOPLE_FIXTURES: Fixture[] = [
         working: true,
         work: null,
       },
+      // Kiara at rest, saying in her own words what she watches over: "OK" at her row's right on Conversas.
+      {
+        agentId: "a-kiara",
+        presence: "online",
+        status: {
+          by: "self",
+          text: "Acompanhando as cobranças do mês",
+          kind: null,
+          subject: null,
+          emoji: null,
+          until: null,
+        },
+        activeAt: new Date().toISOString(),
+        working: false,
+        work: null,
+      },
     ],
   }),
   get(`/agents/a-junin/desktop`, {

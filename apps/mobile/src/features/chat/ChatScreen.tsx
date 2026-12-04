@@ -175,7 +175,6 @@ import {
 import { ComposerFloat, createComposerFloat, PILLS_ROOM } from "@/ui/Composer";
 import { router } from "@/ui/navigation";
 import { openAgentInfo } from "../agents/AgentInfoSheet";
-import { botColor } from "../agents/ProfileView";
 import { AgentSetupIntro, useSetupSteps } from "../agents/setup/SetupCard";
 import { usePlanHold } from "../ai/parts";
 import { BrowserCard, BrowserRunCard } from "../browser/BrowserCard";
@@ -197,6 +196,7 @@ import { ConversationSearch } from "../search/ConversationSearch";
 import { hitTarget } from "../search/logic";
 import { startedByOf } from "../sessions/session-summary";
 import { takeShareHandoff, useShareHandoff } from "../share/handoff";
+import { botColor } from "../shared/bot-color";
 import { AgentFace, Face, OpensAgent } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useMyHandle, useOrgId, useWhen } from "../shared/hooks";

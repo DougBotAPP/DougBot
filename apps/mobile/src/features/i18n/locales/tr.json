@@ -281,6 +281,13 @@
       "service": "Hizmet",
       "nextTime": "Bir dahaki sefere"
     },
+    "fromMailbox": "gönderen: {{from}}",
+    "details": {
+      "does": "{{name}} ne yapacak",
+      "exact": "Yalnızca bu sefer ve bu değerlerle. Tam çağrı: `{{call}}`",
+      "from": "Nereden geldi",
+      "asked": "İstendi"
+    },
     "whyPlaceholderF": "Neden? İsteğe bağlı ama {{name}} bundan öğrenir",
     "whyPlaceholderM": "Neden? İsteğe bağlı ama {{name}} bundan öğrenir",
     "approved": "Onaylandı",
@@ -317,13 +324,6 @@
       "expired": "Yanıt verilmeden süresi doldu.",
       "canceled": "Ajan isteği iptal etti.",
       "scheduled": "Onaylandı. İşlem {{when}} kendiliğinden çalışır."
-    },
-    "fromMailbox": "gönderen: {{from}}",
-    "details": {
-      "does": "{{name}} ne yapacak",
-      "exact": "Yalnızca bu sefer ve bu değerlerle. Tam çağrı: `{{call}}`",
-      "from": "Nereden geldi",
-      "asked": "İstendi"
     }
   },
   "chats": {
@@ -338,6 +338,13 @@
       "agents": "Ajanlar",
       "channels": "Gruplar",
       "people": "Kişiler"
+    },
+    "ok": "Yolunda",
+    "paused": {
+      "limit": "Duraklatıldı · yapay zekâ sınırı",
+      "provider": "Duraklatıldı · yapay zekâ kapalı",
+      "budget": "Duraklatıldı · aylık bütçe",
+      "computer": "Duraklatıldı · {{computer}} kapalı"
     },
     "seeAll": {
       "agents": "Tüm ajanları gör",

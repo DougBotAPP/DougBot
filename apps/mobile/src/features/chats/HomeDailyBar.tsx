@@ -32,8 +32,8 @@ const CARD_RADIUS = 18;
 const ROW_RADIUS = 12;
 
 /**
- * What the day holds for the person, the numbers of Conversas' "Hoje" (its badge in the top bar and its panel): what
- * waits on them, the posts to schedule, the videos in review, and today's or tomorrow's tasks by teammate (`day`, `who`).
+ * What the day holds for the person, the numbers of "Hoje" (its panel): what waits on them, the posts to schedule, the
+ * videos in review, and today's or tomorrow's tasks by teammate (`day`, `who`).
  */
 export function useDailySummary(waitingItems: readonly WaitingItem[]) {
   const { i18n } = useTranslation();

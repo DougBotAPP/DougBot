@@ -252,10 +252,8 @@ export const AI_FIXTURES: Fixture[] = [
         until: ahead(95),
         since: ago(5),
         mine: true,
-        agents: [
-          { id: "a-sony", name: "Sony" },
-          { id: "a-rosa", name: "Rosa" },
-        ],
+        // Rosa stopped on it (her row "Em pausa · limite da IA"); Sony thinks on another account, still at work.
+        agents: [{ id: "a-rosa", name: "Rosa" }],
         backup: null,
       },
     ],

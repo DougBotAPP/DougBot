@@ -274,6 +274,13 @@
       "service": "服务",
       "nextTime": "下次"
     },
+    "fromMailbox": "来自 {{from}}",
+    "details": {
+      "does": "{{name}} 将要做什么",
+      "exact": "仅此一次，使用这些值。确切调用：`{{call}}`",
+      "from": "来源",
+      "asked": "请求时间"
+    },
     "whyPlaceholderF": "为什么？可选，但 {{name}} 会从中学习",
     "whyPlaceholderM": "为什么？可选，但 {{name}} 会从中学习",
     "approved": "已批准",
@@ -310,13 +317,6 @@
       "expired": "已过期，未获回复。",
       "canceled": "智能体已取消请求。",
       "scheduled": "已批准。操作将在{{when}}自动执行。"
-    },
-    "fromMailbox": "来自 {{from}}",
-    "details": {
-      "does": "{{name}} 将要做什么",
-      "exact": "仅此一次，使用这些值。确切调用：`{{call}}`",
-      "from": "来源",
-      "asked": "请求时间"
     }
   },
   "chats": {
@@ -331,6 +331,13 @@
       "agents": "智能体",
       "channels": "群组",
       "people": "成员"
+    },
+    "ok": "正常",
+    "paused": {
+      "limit": "已暂停 · AI 额度",
+      "provider": "已暂停 · AI 不可用",
+      "budget": "已暂停 · 本月预算",
+      "computer": "已暂停 · {{computer}} 已关机"
     },
     "seeAll": {
       "agents": "查看所有智能体",

@@ -17,7 +17,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { DB_FONTES } from "@/brand/tokens";
-import { TOP_GAP, TOP_ROW } from "@/features/shell/TabScreen";
+import { TAB_LOGO, TOP_GAP, TOP_ROW } from "@/features/shell/TabScreen";
 import { Text } from "@/ui";
 import { DougWalkStage, type StageBox } from "@/ui/motion/DougWalkStage";
 import { PAGE_X } from "@/ui/rhythm";
@@ -26,8 +26,8 @@ import { useReducedMotion, useTheme } from "@/ui/theme";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { LAUNCH, LOGO, waitLine } from "./logic";
 
-/** The header's small logo the tile lands on (`TabTop`: 28 at the page's side, centered in its `TOP_ROW`). */
-const HEADER_LOGO = 28;
+/** The header's logo the tile lands on (`TabTop`'s `TAB_LOGO` at the page's side, centered in its `TOP_ROW`). */
+const HEADER_LOGO = TAB_LOGO;
 /** The opening always plays this far: he is the logo and the name is in (`OPENING`). */
 const SHOWN_MS = OPENING.wordsFrom + OPENING.wordsMs + 50;
 

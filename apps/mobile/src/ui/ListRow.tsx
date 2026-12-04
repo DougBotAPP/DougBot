@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Platform, Pressable, type PressableProps, StyleSheet, type TextStyle, View } from "react-native";
-import { glassInk } from "./glass-look";
+import { DB_FONTES } from "../brand/tokens";
 import { Icon } from "./Icon";
 import { Text, textLineOf } from "./Text";
 import { useFontScale, useTextScale } from "./text-scale";
@@ -61,22 +61,24 @@ export interface ListRowProps extends Omit<PressableProps, "style" | "children">
   /** Pinned on top: a small pin before the time, so what the person pinned reads as pinned. */
   pinned?: boolean;
   /**
-   * A conversation's row (Conversas, its lists, the search's conversations), as a chat app's (the owner's second pass
-   * of 4 December 2026, "iMessage/Telegram despojado"): a 54 face, the name strong at 17 semibold, one line of preview
-   * at 15 in the quiet tone, the time small at the right, the unread ball, air between rows and no hairlines.
+   * A conversation's row (Conversas, its lists, the search's conversations), as the owner's reference of 4 December
+   * 2026: a 56 squircle face, the name bold at 18 with a dot after it when something is new, one line of preview at 15
+   * in the quiet tone, the time in mono at the right, what it waits on or how it goes under it, a hairline between rows.
    */
   compact?: boolean;
   /** The time at the compact row's size on a full row too. */
   smallTime?: boolean;
+  /** Something new in it, a conversation's row: a small dot of the ink right after the name. */
+  mark?: boolean;
 }
 
 /** A conversation row's face box, its sides (the page's 16) and its gap to the words. */
-export const COMPACT_AVATAR = 54;
+export const COMPACT_AVATAR = 56;
 const COMPACT_SIDE = 16;
 const COMPACT_GAP = 12;
 /** A conversation row's name and time, grown by the person's text size like the variants (`scaleMetrics`). */
-const CONVO_NAME = { fontSize: 17, lineHeight: 22 } as const;
-const CONVO_TIME = { fontSize: 13, lineHeight: 18 } as const;
+const CONVO_NAME = { fontSize: 18, lineHeight: 23 } as const;
+const CONVO_TIME = { fontSize: 12.5, lineHeight: 18 } as const;
 /**
  * A conversation row's second line: 15 on a 20 line, one line in the quiet tone. Whatever sits in that line (a preview,
  * what an agent is doing, what waits on you) takes it, so the line keeps one height. `useConvoPreview` grows it with
@@ -118,9 +120,10 @@ export function ListRow({
   pinned = false,
   compact = false,
   smallTime = false,
+  mark = false,
   ...press
 }: ListRowProps) {
-  const { colors: c, scheme } = useTheme();
+  const { colors: c } = useTheme();
   const fontScale = useFontScale();
   const appScale = useTextScale();
   const convoPreview = useConvoPreview();
@@ -147,21 +150,26 @@ export function ListRow({
         pressed && { backgroundColor: c.sunken },
       ]}
     >
-      {/* A conversation's rows stand apart by their air alone: no hairline between them. */}
-      {divider && !compact ? <View style={[styles.divider, { backgroundColor: c.line2 }]} /> : null}
+      {/* A hairline between rows, inset to the words' column; a conversation's at its own column (16 + 56 + 12). */}
+      {divider ? (
+        <View style={[styles.divider, compact ? styles.compactDivider : null, { backgroundColor: c.line2 }]} />
+      ) : null}
       <View style={[styles.avatar, compact ? styles.compactAvatar : null]}>{leading}</View>
       <View style={[styles.tx, compact ? styles.compactTx : null]}>
         <View style={styles.l1}>
           {typeof title === "string" ? (
-            <Text
-              variant="title"
-              // A conversation's name wraps to a second line rather than ending in "…" (rule 17).
-              numberOfLines={compact ? 2 : titleLines}
-              {...(compact ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
-              style={[styles.shrink, convoName, unread && styles.unreadName]}
-            >
-              {title}
-            </Text>
+            <View style={styles.nameLine}>
+              <Text
+                variant="title"
+                // A conversation's name wraps to a second line rather than ending in "…" (rule 17).
+                numberOfLines={compact ? 2 : titleLines}
+                {...(compact ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
+                style={[styles.shrink, convoName, compact || unread ? styles.unreadName : null]}
+              >
+                {title}
+              </Text>
+              {mark ? <View style={[styles.mark, { backgroundColor: c.ink, marginTop: titleLine / 2 - 3.5 }]} /> : null}
+            </View>
           ) : (
             <View style={styles.shrink}>{title}</View>
           )}
@@ -171,13 +179,7 @@ export function ListRow({
               <Text
                 variant={convoTime ? "caption" : TIME_VARIANT}
                 tone="faint"
-                style={[
-                  LIST_TIME,
-                  convoTime,
-                  unread && styles.unreadTime,
-                  // Something new in it: the time in the brand's green, as a chat app marks it.
-                  unread && compact ? { color: glassInk(scheme).green } : null,
-                ]}
+                style={[LIST_TIME, convoTime, compact ? styles.monoTime : unread && styles.unreadTime]}
               >
                 {time}
               </Text>
@@ -225,6 +227,10 @@ const styles = StyleSheet.create({
   // 10 above and below a 54 face: 74 a row, the air that sets one conversation apart from the next.
   compactRow: { paddingVertical: 10, paddingHorizontal: COMPACT_SIDE, gap: COMPACT_GAP, minHeight: 74 },
   compactAvatar: { width: COMPACT_AVATAR, height: COMPACT_AVATAR },
+  compactDivider: { left: COMPACT_SIDE + COMPACT_AVATAR + COMPACT_GAP },
+  nameLine: { flexDirection: "row", alignItems: "flex-start", gap: 6, flexShrink: 1, minWidth: 0 },
+  mark: { width: 7, height: 7, borderRadius: 4 },
+  monoTime: { fontFamily: DB_FONTES.codigo400 },
   compactTx: { gap: 2 },
   dot: { width: 10, height: 10, borderRadius: 5, marginLeft: DOT_GAP - GAP },
   avatar: { width: LIST_AVATAR, height: LIST_AVATAR, alignItems: "center", justifyContent: "center" },

@@ -330,3 +330,30 @@ pass that only resized the rows and added chips read as the same screen. This on
    read the absence as empty).
 5. **A page's title stays whole.** Beside the small search while it fits, else the search takes a row of its own under
    it; titles grow at most twice with the system's text size ("Conversas" was cut to "Co…" at the largest size).
+
+## Addendum 2026-12-04: Conversas from the owner's reference, in the kit's glass
+
+The owner sent a picture of the home as a reference (not to copy), then, in front of the iPhone, asked for the kit's
+glass and no black fills on the light stage, the faces without squares behind them, no AI account beside the title, and
+a widget over the list that is useful and each person's own. This replaces points 1 to 3 above:
+
+1. **The top bar** (every tab root, `TabTop`): one line, the workspace's own logo (DougBot's where it has none) and its
+   name in bold with its chevron, then the person's face on the system's Liquid Glass (`Glass liquid`). Conversas puts
+   a round glass search before it (`IconButton plate`, `onSearch`) that opens the search in the title's place, with
+   "Cancelar". The system's glass only on this fixed bar: in the list it would be drawn again as it scrolls
+   (docs/adr/doug-0070-native-chrome.md), so the list keeps the kit's flat glass. The launch's walk lands on the same
+   logo (`TAB_LOGO`).
+2. **The person's widgets over the title.** The home's widgets (the redesign's rule 11, the web's: Decisões, Alterações,
+   Time agora and Agenda by default, held to edit, "+ Widget"), each person's own and kept on the server
+   (`chatPrefs.homeWidgets`), take the place of "Hoje". What stopped work (an AI account at its limit, a computer
+   offline) is one line over the list, its sheet holding the notices whole (`StoppedLine`). Then the large title
+   "Conversas" and the chips, on the plain stage (`TabScreen` `large`: no carbon behind the top).
+3. **Chips from the first day**: Todas, Não lidas, the person's categories and "+", the kit's own, so the way to make a
+   category is in sight before the first one.
+4. **A conversation's row**: the face alone at 56 with its presence badge, the name at 18 in bold with a dot when
+   something is new, the preview at 15, the time in the code face, a thin line between rows from the words' edge. At
+   its right only what the app knows (`rowStatus`, `features/chats/row-status.ts`): what waits on the person as a small
+   glass button with the action's own word ("Publicar ↗", which opens it), the percent and bar of a planned work in the
+   agent's own color (`botColor`), only where the run's plan counts its steps, "Em pausa · limite da IA" (or the AI
+   down, the month's budget, its computer off) in place of the last line, and "OK" for an agent at rest that says in
+   its own words what it watches over.

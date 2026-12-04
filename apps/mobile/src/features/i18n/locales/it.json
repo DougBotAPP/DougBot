@@ -288,6 +288,13 @@
       "service": "Servizio",
       "nextTime": "La prossima volta"
     },
+    "fromMailbox": "da {{from}}",
+    "details": {
+      "does": "Cosa farà {{name}}",
+      "exact": "Solo questa volta e con questi valori. La chiamata esatta: `{{call}}`",
+      "from": "Da dove arriva",
+      "asked": "Richiesta"
+    },
     "whyPlaceholderF": "Perché? Facoltativo, ma {{name}} impara da questo",
     "whyPlaceholderM": "Perché? Facoltativo, ma {{name}} impara da questo",
     "approved": "Approvato",
@@ -324,13 +331,6 @@
       "expired": "Scaduta senza risposta.",
       "canceled": "L'agente ha annullato la richiesta.",
       "scheduled": "Approvata. L'azione si avvia da sola {{when}}."
-    },
-    "fromMailbox": "da {{from}}",
-    "details": {
-      "does": "Cosa farà {{name}}",
-      "exact": "Solo questa volta e con questi valori. La chiamata esatta: `{{call}}`",
-      "from": "Da dove arriva",
-      "asked": "Richiesta"
     }
   },
   "chats": {
@@ -345,6 +345,13 @@
       "agents": "Agenti",
       "channels": "Gruppi",
       "people": "Persone"
+    },
+    "ok": "OK",
+    "paused": {
+      "limit": "In pausa · limite dell'IA",
+      "provider": "In pausa · IA non disponibile",
+      "budget": "In pausa · budget del mese",
+      "computer": "In pausa · {{computer}} spento"
     },
     "seeAll": {
       "agents": "Vedi tutti gli agenti",
