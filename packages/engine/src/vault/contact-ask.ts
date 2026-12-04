@@ -49,10 +49,13 @@ export function asksForContactDetails(text: string): boolean {
   const said = plain(text);
   if (!said || OTHER_STEP.test(said.replace(PLACE_CODE, " "))) return false;
   const asks = ASKS.test(said);
+  const words = said.split(" ").length;
   if (asks && (THEIRS.test(said) || WHICH_IS.test(said))) return true;
+  // "Seu telefone?", "Your address?": someone's own detail, and nothing else.
+  if (words <= 3 && THEIRS.test(said)) return true;
   if (!DETAILS.test(said)) return false;
-  // "CNPJ?", "Seu CEP?": a few words that name a detail ask for it.
-  return asks || said.split(" ").length <= 5;
+  // "CNPJ?", "Qual CEP?": a few words that name a detail ask for it.
+  return asks || words <= 5;
 }
 
 /**

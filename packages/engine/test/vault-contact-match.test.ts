@@ -296,6 +296,7 @@ describe("a question for contact details", () => {
       "Preciso do CPF para o cadastro, pode me informar?",
       "Qual o CEP?",
       "CNPJ?",
+      "Seu telefone?",
       "What's your email address?",
       "Could you share your phone number and billing address?",
       "What is the postal code?",
