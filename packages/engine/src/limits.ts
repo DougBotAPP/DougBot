@@ -322,11 +322,24 @@ export function cappedPlatformCredentials(db: Database, inner: PlatformCredentia
  * the workspace's own cheap model answers in its place, and what only Jev answers (calibrated requests, images,
  * boxes) fails like a Jev outage, which its callers already handle.
  */
-export function platformCapJudge(db: Database, jev: Judge): Judge {
+export function platformCapJudge(
+  db: Database,
+  jev: Judge,
+  /**
+   * Whether the workspace's Jev is still paid past its cap: by its Doug Wallet (docs/adr/doug-0135-doug-wallet.md
+   * §8.4, `JevKey.paysPastCap`). Absent: Jev stops at the cap.
+   */
+  paysPastCap?: (orgId: string) => Promise<boolean>,
+): Judge {
   return {
-    name: jev.name,
+    get name() {
+      return jev.name;
+    },
+    nameFor: (orgId) => jev.nameFor?.(orgId) ?? jev.name,
     async ask(request) {
-      if (await platformCapReached(db, request.orgId)) throw new Error("platform_cap");
+      if ((await platformCapReached(db, request.orgId)) && !(await paysPastCap?.(request.orgId))) {
+        throw new Error("platform_cap");
+      }
       return jev.ask(request);
     },
   };

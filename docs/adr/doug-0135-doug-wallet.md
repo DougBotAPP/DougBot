@@ -196,6 +196,34 @@ Jev's key is the installation's, and the wallet is each workspace's. So the wall
 for that workspace, with its own memory of an empty wallet (skipped for a minute, never for every workspace). On a
 `direct` server the wallet pays a workspace's Jev once its platform cap is reached, instead of Jev turning off for it.
 
+- **One call's way.** `forOrg(orgId)` answers `usable()` (from memory, never waiting: a workspace not asked yet reads
+  false while its wallet is asked behind it) and `way()`: a `JevWay` with `billedTo` (`platform` or `wallet`), `call`
+  and `paid(costNanoUsd)`. The installation's key or week is exactly what it was (its memory, its outages), billed to
+  the platform; on a `direct` server past the workspace's cap with its wallet `ready`, the same key is billed to the
+  wallet and `paid` writes the charge (`charges.charge`, service `jev`, a new uuid). With nothing of the
+  installation's, a `relay` server's way posts TypeSafe's request to the relay (`jev/systemone`, `x-dougbot-org`,
+  the call's wait plus 1.5 s for the hop) and charges nothing. `ready(orgId, "jev")` is asked at most every 15 s per
+  workspace; a 402 skips that workspace a minute; the relay's outages and 429s are the installation's (three outages
+  in a row skip it a minute for every workspace, as a key's), a 400 says nothing.
+- **Asked per workspace.** The judge, the router step and the `vision` predicate of the browser, desktop, person's
+  browser and `web_task` tools take the workspace (`jevWayFor`, `jevUsableFor`); `withJudgeFallback`'s predicate and
+  `RouterStrategy.on` take it, `Judge.nameFor(orgId)` names who answers there (the catch-up and parked-ask gates,
+  the judgment log), and `RoutingSetup.jev(orgId)` says whether Jev routes for it.
+- **Past the cap.** `platformCapJudge` and the router's `platformCapReached` let Jev through when
+  `JevKey.paysPastCap(orgId)`: with a key of the installation's own, only a `direct` server whose wallet is ready;
+  with none, always (the wallet's way decides, and its usage is never the platform's).
+- **Usage.** A wallet-paid call's row is `billed_to` `wallet` with Jev's cost; `jevMonth` (the owner's card) leaves
+  those out. `JevKeyView.wallet` says when nothing of the installation's is set and the wallet answers.
+- **At the relay.** `POST jev/systemone` (`routes/wallet-relay/jev.ts`) checks the shape with `jevRelayRequest`
+  (8 MiB, only `TypeSafe-Danger-Zone-Images` passed on), 402 `no_credit` before Jev is called, calls with the relay
+  server's own key (`callJev`), charges `jevCostOf(usage)` beside the answer, 400 `jev_rejected` and 503
+  `jev_unavailable` charge nothing. 240 calls a minute and 20,000 a day per installation (the courtesy relay's).
+  Served only while the key is the server's own (`JevKey.own`: the environment's or a saved one), which is also its
+  `served` line. `GET services` says `{ costNanoUsd: 42, unit: "input_token", model: "jev-latest" }`.
+- **The wallet's page.** `own`: a key or week of the installation's, on a server that isn't `direct` (there the key is
+  the house key); `platform`: a `direct` server's workspace under its cap; no price (a judgment is a fraction of a
+  credit).
+
 #### 8.5 The reserve AI and the navigator
 
 Both are model calls on a house key. On a `relay` server the Model Gateway sends them to the relay in place of the

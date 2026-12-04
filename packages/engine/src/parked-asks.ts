@@ -121,9 +121,11 @@ export interface ParkedDeps {
  */
 export async function checkParkedRun(deps: ParkedDeps, runId: string, jobId?: string) {
   const { db, judge } = deps;
-  if (!judge || judge.name === "llm") return;
+  if (!judge) return;
   const [run] = await db.select().from(agentRuns).where(eq(agentRuns.id, runId));
   if (run?.status !== "waiting_input" || run.background || run.workId) return;
+  // Jev answers per workspace (docs/adr/doug-0135-doug-wallet.md §8.4): the small model's guesses wake nothing.
+  if ((judge.nameFor?.(run.orgId) ?? judge.name) === "llm") return;
   if (await checkedElsewhere(db, run.id, jobId, !computerWaitOf(run))) return;
   const [trigger, agent] = await Promise.all([
     getMessage(db, run.orgId, run.triggerMessageId),
@@ -183,7 +185,7 @@ async function checkAsks(deps: ParkedDeps, judge: Judge, run: AgentRun, trigger:
   const base = {
     at: Date.now(),
     bar,
-    judge: judge.name,
+    judge: judge.nameFor?.(run.orgId) ?? judge.name,
     calls: (prior?.calls ?? 0) + 1,
     seenThrough: snapshot.latest,
     ...(prior?.busyRetries ? { busyRetries: prior.busyRetries } : {}),

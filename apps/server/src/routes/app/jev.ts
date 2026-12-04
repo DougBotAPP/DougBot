@@ -50,6 +50,10 @@ const Jev = z
       description:
         "Whether the owner may start the courtesy week: the relay is on, no key is in the environment, none started.",
     }),
+    wallet: z.boolean().openapi({
+      description:
+        "Nothing of the installation's is set and Doug Wallet answers Jev here, each workspace paying its own calls (docs/adr/doug-0135-doug-wallet.md §8.4).",
+    }),
   })
   .openapi("JevKey");
 

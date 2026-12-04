@@ -95,7 +95,7 @@ export function withJudgmentLog(judge: Judge, db: Executor, as?: string): Judge 
         db.insert(jevJudgments).values({
           orgId: request.orgId,
           kind: request.kind,
-          judge: as ?? judge.name,
+          judge: as ?? judge.nameFor?.(request.orgId) ?? judge.name,
           error,
           ms: Math.max(0, Math.round(performance.now() - started)),
           answers: rows,
@@ -110,6 +110,7 @@ export function withJudgmentLog(judge: Judge, db: Executor, as?: string): Judge 
     get name() {
       return judge.name;
     },
+    nameFor: (orgId) => judge.nameFor?.(orgId) ?? judge.name,
     async ask(request) {
       const started = performance.now();
       try {

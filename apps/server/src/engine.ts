@@ -168,6 +168,7 @@ import {
   outboundFetch,
   type PhoneDeps,
   platformCapJudge,
+  platformCapReached,
   postPersonMessage,
   prepareAgentCode,
   publicHttpsFetch,
@@ -310,7 +311,7 @@ export function buildEngine(o: EngineOptions) {
           // GPT-Live on the house key (§8.3).
           "gpt-live": () => false,
           // Jev on this server's own key (§8.4).
-          jev: () => false,
+          jev: () => jevKey.own(),
           // The reserve AI (§8.5).
           "house-ai": () => Boolean(config.HOUSE_AI_DEEPSEEK_KEY),
           // The navigator of `web_task` (§8.5).
@@ -418,7 +419,18 @@ export function buildEngine(o: EngineOptions) {
     fetch: o.jevFetch,
     // DougBot's courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md): never through this server itself.
     relayUrl: jevRelayOn(config) ? config.JEV_RELAY_URL : null,
+    // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.4): each workspace's wallet answers where the installation has no
+    // key of its own, and on a `direct` server pays a workspace's Jev past its platform cap.
+    wallet: dougWallet,
+    ...(directWallet ? { platformCap: (orgId: string) => platformCapReached(db, orgId) } : {}),
   });
+  // The wallet's page (§9): a key or week of the installation's own pays every workspace's Jev; on a `direct` server
+  // the platform pays a workspace's under its cap; a judgment costs a fraction of a credit, so no price is shown.
+  walletOwn.jev = async () => !directWallet && (await jevKey.view()).source !== null;
+  walletPlatform.jev = async (orgId) => Boolean(directWallet) && jevKey.own() && !(await platformCapReached(db, orgId));
+  walletPrice.jev = async () => null;
+  // The relay's `jev/systemone` (§8.4), served with this server's own key.
+  walletRelayServices.jev = { jevKey, ...(o.jevFetch ? { fetch: o.jevFetch } : {}) };
   // The small model that routes and judges on an organization's keys (ADR 0074): the deployment's own on a
   // Claude or an OpenAI key, the catalog's routing pick on the others.
   const smallModels = { anthropic: config.ROUTER_MODEL, openai: config.OPENAI_CHEAP_MODEL };
@@ -442,15 +454,17 @@ export function buildEngine(o: EngineOptions) {
             visionModel: config.JEV_VISION_MODEL,
             fetch: o.jevFetch,
           }),
+          (orgId) => jevKey.paysPastCap(orgId),
         ),
         db,
       ),
       withJudgmentLog(llmJudge, db),
-      () => jevKey.usable(),
+      (orgId) => (orgId === undefined ? jevKey.usable() : jevKey.forOrg(orgId).usable()),
     );
   }
   // Screenshots go only to Jev's vision model: with a fake judge (tests) nothing looks at them.
-  const vision = o.judge ? undefined : () => jevKey.usable();
+  // Per workspace: its Doug Wallet may pay Jev where the installation has no key (docs/adr/doug-0135-doug-wallet.md §8.4).
+  const vision = o.judge ? undefined : (orgId: string) => jevKey.forOrg(orgId).usable();
   // Nothing is judged for a workspace on hold or suspended: Jev bills the server, not the workspace.
   context.judge = standingJudge(db, context.judge);
   // Services through Composio (ADR 0107) share the mailboxes' client and its per-workspace count of calls.

@@ -18,6 +18,7 @@ const OFF: JevKey = {
   month: { decisions: 0, costUsd: 0 },
   trial: null,
   trialOffered: false,
+  wallet: false,
 };
 const ON: JevKey = {
   source: "settings",
@@ -27,6 +28,7 @@ const ON: JevKey = {
   month: { decisions: 1240, costUsd: 0.13 },
   trial: null,
   trialOffered: false,
+  wallet: false,
 };
 const routed = (by: NonNullable<AiStatus["routing"]>["by"]): AiStatus => ({
   any: true,

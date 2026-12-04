@@ -1648,7 +1648,7 @@ async function executeRunInner(
       !row.workId &&
       !row.cut &&
       deps.context?.judge &&
-      deps.context.judge.name !== "llm" &&
+      (deps.context.judge.nameFor?.(row.orgId) ?? deps.context.judge.name) !== "llm" &&
       Date.now() - Number(row.since ?? Date.now()) >= CATCH_UP_AFTER_MS &&
       busyTries < BUSY_RETRIES &&
       (await otherAgentAnswering(db, row).catch(() => false))
@@ -2116,7 +2116,7 @@ async function executeRunInner(
     if (deps.context && agent)
       reportLearnFailure(deps.context, "judge_learn_question", error, {
         ...learnTags(agent),
-        judge: judge.name,
+        judge: judge.nameFor?.(run.orgId) ?? judge.name,
         ...judgeCallOf(error),
         run_id: run.id,
       });
@@ -2622,7 +2622,7 @@ async function executeRunInner(
           prior,
           mission: await inMission(db, run).catch(() => false),
           overruled: await overruledHere(db, run).catch(() => true),
-          noJev: judge.name === "llm",
+          noJev: (judge.nameFor?.(run.orgId) ?? judge.name) === "llm",
         })
       : ({ skip: "skipped_rule" } as const);
     const at = Date.now();
@@ -2634,7 +2634,13 @@ async function executeRunInner(
       catchUpBrief = snapshot ? triageBrief(snapshot, null) || undefined : undefined;
     } else if (!gate && snapshot) {
       const bar = await catchUpBar(db, run.orgId).catch(() => CATCH_UP_CLOSE_AT);
-      const facts = { at, bar, judge: judge.name, calls: base.calls + 1, seenThrough: snapshot.latest };
+      const facts = {
+        at,
+        bar,
+        judge: judge.nameFor?.(run.orgId) ?? judge.name,
+        calls: base.calls + 1,
+        seenThrough: snapshot.latest,
+      };
       try {
         const answers = await askCatchUp(judge, snapshot, { orgId: run.orgId, agentId: agent.id, runId: run.id });
         verdict = catchUpDecision(answers, snapshot, bar);
