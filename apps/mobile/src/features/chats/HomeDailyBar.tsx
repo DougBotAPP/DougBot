@@ -1,9 +1,10 @@
 import { useIssues, usePortalToSchedule, useTeamAgenda, useVideoReviews } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import { localDay } from "@dougbot/client/lib/team-agenda";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
 import { haptics, Icon, SCREEN_X, Segmented, Text, useTheme, weights } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
@@ -100,11 +101,20 @@ export function HomeDailyBar({
   const { t } = useTranslation();
   const dir = useDirectory();
   const c = useColors();
-  const { scheme } = useTheme();
+  const { reducedMotion, scheme } = useTheme();
   const ink = glassInk(scheme);
   const { summary, day, setDay, who, setWho, w } = useDailySummary(waitingItems);
   const [opened, setOpen] = useState(false);
   const open = panel || opened;
+  const chevRot = useSharedValue(0);
+  useEffect(() => {
+    chevRot.value = reducedMotion
+      ? open
+        ? 180
+        : 0
+      : withSpring(open ? 180 : 0, { mass: 1, damping: 20, stiffness: 280 });
+  }, [open, reducedMotion, chevRot]);
+  const chevStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${chevRot.value}deg` }] }));
   // Inside the sheet, a row closes it and then opens its place.
   const sheet = useSheetIfAny();
   const nav = useMemo(
@@ -142,7 +152,10 @@ export function HomeDailyBar({
   };
 
   const drawer = (
-    <View style={panel ? styles.panel : [styles.drawer, { borderTopColor: c.line }]}>
+    <Animated.View
+      entering={reducedMotion || panel ? undefined : FadeIn.duration(160)}
+      style={panel ? styles.panel : [styles.drawer, { borderTopColor: c.line }]}
+    >
       {hasWaitingSection ? (
         <View style={styles.section}>
           <Text variant="label" style={[styles.secLabel, { color: ink.label }]}>
@@ -399,7 +412,7 @@ export function HomeDailyBar({
           </Pressable>
         </View>
       ) : null}
-    </View>
+    </Animated.View>
   );
 
   // In the sheet of "Hoje": the drawer alone, its own title over it.
@@ -452,9 +465,9 @@ export function HomeDailyBar({
                 ))}
               </View>
             ) : null}
-            <View style={open ? styles.chevUp : undefined}>
+            <Animated.View style={chevStyle}>
               <Icon name="chev" size={14} color={c.muted} />
-            </View>
+            </Animated.View>
           </View>
         </Pressable>
 
@@ -478,8 +491,8 @@ const styles = StyleSheet.create({
     // One line (the owner's pass of 4 December 2026): what the day holds and the chevron; "Toque para ver…" is said
     // to screen readers only.
     minHeight: 44,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   headLeft: { flex: 1, minWidth: 0 },
   headTitleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
@@ -488,8 +501,7 @@ const styles = StyleSheet.create({
   headRight: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
   stack: { flexDirection: "row", alignItems: "center" },
   ring: { borderRadius: 12, borderWidth: 2, overflow: "hidden" },
-  chevUp: { transform: [{ rotate: "180deg" }] },
-  drawer: { borderTopWidth: StyleSheet.hairlineWidth, padding: 12, gap: 14 },
+  drawer: { borderTopWidth: StyleSheet.hairlineWidth, padding: 14, gap: 14 },
   // The sheet's panel: its sections 14 apart, on the sheet's own sides.
   panel: { gap: 14 },
   section: { gap: 8 },
@@ -499,8 +511,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     minHeight: 44,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   iconTile: { width: 24, height: 24, borderRadius: 7, alignItems: "center", justifyContent: "center" },
   rowText: { flex: 1, minWidth: 0, gap: 1 },
@@ -528,8 +540,8 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: 9,
     minHeight: 44,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderRadius: ROW_RADIUS,
   },
   numBadge: { width: 18, height: 18, borderRadius: 6, alignItems: "center", justifyContent: "center", marginTop: 1 },

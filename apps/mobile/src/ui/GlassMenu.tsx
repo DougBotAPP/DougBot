@@ -2,7 +2,7 @@ import { Children, isValidElement, memo, type ReactNode } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "../brand/tokens";
 import { GlassCard } from "./GlassCard";
-import { glassInk } from "./glass-look";
+import { glassInk, glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { ToggleSwitch } from "./Toggle";
@@ -19,7 +19,7 @@ export function GlassMenu({ children }: { children: ReactNode }) {
   const hair = glassInk(scheme).hair;
   const rows = Children.toArray(children).filter(isValidElement);
   return (
-    <GlassCard radius={18}>
+    <GlassCard radius={22}>
       {rows.map((row, i) => (
         <View key={row.key ?? i}>
           {i > 0 ? <View style={[styles.hair, { backgroundColor: hair }]} /> : null}
@@ -68,6 +68,7 @@ export const GlassMenuRow = memo(function GlassMenuRow({
 }: GlassMenuRowProps) {
   const { colors, scheme } = useTheme();
   const ink = glassInk(scheme);
+  const plate = glassLook(scheme, "plate");
   const dangerColor = scheme === "dark" ? "#FF8A8A" : colors.danger;
   const isSwitch = toggle !== undefined;
   return (
@@ -89,7 +90,7 @@ export const GlassMenuRow = memo(function GlassMenuRow({
       {leading ? (
         leading
       ) : icon ? (
-        <View style={styles.iconSlot}>
+        <View style={[styles.iconSlot, { backgroundColor: plate.solid, ...plate.rim }]}>
           <Icon name={icon} size={18} color={danger ? dangerColor : ink.ink} />
         </View>
       ) : null}
@@ -123,11 +124,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    minHeight: 48,
+    paddingVertical: 13,
+    minHeight: 50,
   },
   off: { opacity: 0.5 },
-  iconSlot: { width: 24, alignItems: "center", justifyContent: "center" },
+  iconSlot: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   words: { flex: 1, minWidth: 0 },
   label: { fontFamily: DB_FONTES.texto400, fontSize: 14.5, lineHeight: 21 },
   strong: { fontFamily: DB_FONTES.texto600 },

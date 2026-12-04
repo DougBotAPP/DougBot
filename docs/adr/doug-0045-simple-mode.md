@@ -285,6 +285,26 @@ the middle, slim floating rail on the right) and keeping Modo Dev (`vidro.css`) 
    pill with Web's composer: a 56pt glass pill with generous 6pt clearance around the quiet microphone and tactile lime
    live-voice waveform button side-by-side (hiding smoothly when typing, attaching files, or recording).
 
+## Addendum 2026-12-04: Mobile UI Kit Specular Depth, Edge-Clearance & Spring Motion Parity
+
+Extended the Web `LabShell` three-layer depth, specular clarity, edge-clearance, and motion grammar across the shared
+mobile UI kit (`apps/mobile/src/ui/` and shell chrome), keeping zero per-frame offscreen GPU layers (zero `boxShadow`
+or `BlurView` inside scroll lists):
+
+1. **Three tactile depth layers (`glass-look.ts`, `surfaces.ts`).** Added `GlassKind` `"well"` (recessed `#0E100F` /
+   `#E6E9E4` fill with inverted bottom specular catchlight) and `focusRim(scheme)` for focused inputs, differentiated
+   Light `plate` (`#F3F5F2`) from elevated `clear` (`#F8F9F7`), and gave `panelSurface`, `pillSurface`, `chosenSurface`,
+   and `chosenBorder` directional per-side rims without `boxShadow`.
+2. **Legacy `boxShadow` removal and specular controls.** Upgraded `Card`, `OptionTile` (`PressScale` + sunken `well` +
+   lime check badge), `HoldButton`, `Toggle`, `Chip`, `Token`, `Filters`, `SearchField`, `TabScreen` (`TitleRow` /
+   `SmallSearchField`), `GlassMenu`, `Grouped`, `Toast`, `Sheet`, and `Composer` suggestion pills/toolbar to use zero-cost
+   per-side specular rims and generous inner clearances (`Button.md` 44pt/18pt padding, `SearchField` 15pt, `Filters`
+   14pt, `FloatingMenu` 16pt, `ToolsScreen` `CARD_PAD`, `Toast` `SCREEN_X`).
+3. **Reduced-motion-safe springs (`mass: 1`).** Upgraded `Segmented` sliding lens, `TabScreen` inline search expansion,
+   `FloatingMenu` popover entrance (migrated from deprecated `runOnJS` to `scheduleOnRN`), `Toast` entrance, and
+   `HomeDailyBar` chevron rotation/drawer fade to Reanimated `withSpring(..., { mass: 1, ... })` guarded by
+   `reducedMotion`.
+
 ## Addendum 2026-12-04: Conversas on the phone starts with the list
 
 The owner, on the phone's home: the names were too small, the previews too big, and the screen full and heavy. A first

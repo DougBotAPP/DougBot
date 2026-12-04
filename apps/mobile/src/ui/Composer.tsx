@@ -184,10 +184,6 @@ const INSET = (FIELD - SEND) / 2;
 /** Between the field's parts. */
 const GAP = 8;
 /**
- * Android before 9 (API 28) draws no `boxShadow`: there the field's 1 px edge is a border of the same color, inside the
- * pill, its width taken from the padding so the buttons keep their place.
- */
-/**
  * The redesign's rim (docs/adr/doug-0057-redesign-vidro-celular.md): a per-side border on every platform, bright on top, never a
  * box shadow; its width comes out of the padding so the buttons keep their place.
  */
@@ -332,8 +328,9 @@ export function Composer({
   voiceOff = null,
 }: ComposerProps) {
   const theme = useTheme();
-  const { colors, shadows, reducedMotion, scheme } = theme;
+  const { colors, reducedMotion, scheme } = theme;
   const rim = glassLook(scheme, "clear");
+  const card = glassLook(scheme, "card");
   // The words grow with the system's text size only while one line still fits the buttons' height, and the padding
   // around that line is what is left of it: words and placeholder stay on the buttons' middle at any size.
   const lineScale = Math.min(useWindowDimensions().fontScale, INPUT_MAX_SCALE);
@@ -478,11 +475,7 @@ export function Composer({
             accessibilityRole="button"
             // 32 tall: the slop reaches 44 without pushing the field down.
             hitSlop={{ top: 6, bottom: 6 }}
-            style={[
-              styles.pill,
-              { boxShadow: `${shadows.e1}, 0px 0px 0px 1px ${colors.glassEdge}` },
-              EDGE_BORDER ? { borderWidth: EDGE_BORDER, borderColor: colors.glassEdge } : null,
-            ]}
+            style={[styles.pill, { ...rim.rim, borderWidth: rim.rimWidth, overflow: "hidden" }]}
           >
             <Glass liquid style={styles.pillGlass} />
             <View style={styles.pillIn}>
@@ -562,7 +555,7 @@ export function Composer({
             <View
               accessibilityRole="toolbar"
               accessibilityLabel={t("composer.format.toolbar")}
-              style={[styles.format, { backgroundColor: colors.raised, boxShadow: `${shadows.e1}, ${shadows.top}` }]}
+              style={[styles.format, { backgroundColor: card.solid, ...card.rim, borderWidth: card.rimWidth }]}
             >
               {FORMAT_KINDS.map((kind) => (
                 <PressScale
@@ -961,8 +954,8 @@ const styles = StyleSheet.create({
   // The row runs to the screen edges (past the composer's own inset) so a long last chip scrolls instead of
   // being cut at the padding.
   pillsBleed: { marginHorizontal: -12 },
-  pills: { gap: 8, paddingHorizontal: 12, paddingBottom: PILLS_GAP },
-  pill: { height: PILL, borderRadius: PILL / 2 },
+  pills: { gap: 8, paddingHorizontal: 16, paddingBottom: PILLS_GAP },
+  pill: { height: PILL, borderRadius: PILL / 2, overflow: "hidden" },
   pillGlass: { ...StyleSheet.absoluteFill, borderRadius: PILL / 2 },
   pillCount: {
     minWidth: 20,
@@ -974,10 +967,10 @@ const styles = StyleSheet.create({
   },
   // As the pills: to the screen edges, so on a narrow phone the last buttons scroll in instead of being cut.
   formatBleed: { marginHorizontal: -12 },
-  formatRow: { paddingHorizontal: 10, paddingBottom: 8 },
-  format: { flexDirection: "row", height: 44, padding: 6, gap: 2, borderRadius: 12 },
+  formatRow: { paddingHorizontal: 16, paddingBottom: 8 },
+  format: { flexDirection: "row", height: 44, padding: 6, paddingHorizontal: 8, gap: 4, borderRadius: 16 },
   formatButton: { width: SEND, height: SEND, borderRadius: 6 },
-  pillIn: { flexGrow: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 12, paddingRight: 14 },
+  pillIn: { flexGrow: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 14, paddingRight: 16 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: GAP },
   plus: { width: SEND, height: SEND, borderRadius: BUTTON_RADIUS },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },

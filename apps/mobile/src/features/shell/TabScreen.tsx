@@ -12,12 +12,12 @@ import {
   View,
 } from "react-native";
 import Animated, {
-  Easing,
   interpolate,
   type SharedValue,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -29,7 +29,7 @@ import { useOrg } from "@/providers/org";
 import { type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTheme } from "@/ui";
 import { DougLogo } from "@/ui/DougLogo";
 import { GlassCard } from "@/ui/GlassCard";
-import { barTint, glassInk, glassLook } from "@/ui/glass-look";
+import { barTint, focusRim, glassInk, glassLook } from "@/ui/glass-look";
 import { HeaderCarbonBackdrop } from "@/ui/HeaderCarbonBackdrop";
 import { BottomEdgeGlow } from "@/ui/motion/BottomEdgeGlow";
 import {
@@ -223,11 +223,8 @@ export function TitleRow({
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const sunk = scheme === "dark";
-  const clear = glassLook(scheme, "clear");
-  const well = sunk
-    ? styles.sunk
-    : { ...clear.rim, borderWidth: clear.rimWidth, backgroundColor: "rgba(255, 255, 255, 0.62)" };
+  const wellLook = glassLook(scheme, "well");
+  const well = { ...wellLook.rim, borderWidth: wellLook.rimWidth, backgroundColor: wellLook.solid };
   const measured = useTitleFit(title, search ? (actions?.length ?? 0) : null);
   // Titleless, the field has the row to itself, as when the title doesn't fit beside it.
   const fit = titleless ? { ...measured, stacked: true, measure: null } : measured;
@@ -338,7 +335,9 @@ function SearchInPlace({
   const [cancelWidth, setCancelWidth] = useState(64);
   const progress = useSharedValue(0);
   useEffect(() => {
-    progress.value = withTiming(open ? 1 : 0, { duration: reduced ? 0 : 260, easing: Easing.out(Easing.cubic) });
+    progress.value = reduced
+      ? withTiming(open ? 1 : 0, { duration: 0 })
+      : withSpring(open ? 1 : 0, { mass: 1, damping: 24, stiffness: 300 });
   }, [open, reduced, progress]);
   const full = Math.max(SEARCH_W, rowWidth - 2 * PAGE_X - cancelWidth - CANCEL_GAP);
   // Stacked, the field starts at the row's whole width and only makes room for "Cancelar".
@@ -381,7 +380,15 @@ function SearchInPlace({
             {children}
           </Animated.View>
         )}
-        <Animated.View style={[styles.search, stacked ? styles.searchUnder : styles.searchOver, well, fieldStyle]}>
+        <Animated.View
+          style={[
+            styles.search,
+            stacked ? styles.searchUnder : styles.searchOver,
+            well,
+            open ? focusRim(scheme) : null,
+            fieldStyle,
+          ]}
+        >
           <Icon name="search" size={14} color={ink.ink3} />
           <TextInput
             ref={input}
@@ -443,16 +450,9 @@ export function SmallSearchField({
 }) {
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const clear = glassLook(scheme, "clear");
+  const wellLook = glassLook(scheme, "well");
   return (
-    <View
-      style={[
-        styles.search,
-        scheme === "dark"
-          ? styles.sunk
-          : { ...clear.rim, borderWidth: clear.rimWidth, backgroundColor: "rgba(255, 255, 255, 0.62)" },
-      ]}
-    >
+    <View style={[styles.search, { ...wellLook.rim, borderWidth: wellLook.rimWidth, backgroundColor: wellLook.solid }]}>
       <Icon name="search" size={14} color={ink.ink3} />
       <TextInput
         value={value}
@@ -680,10 +680,9 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 11,
+    gap: 8,
+    paddingHorizontal: 13,
   },
-  sunk: { backgroundColor: "rgba(0, 0, 0, 0.28)", borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.05)" },
   // Over the row's right end, grown by `SearchInPlace` (its `right` and `width` animated).
   // The row's 14 on top, the 32 well centered on the 32 of the title's line.
   searchOver: { position: "absolute", top: 14, marginLeft: 0 },

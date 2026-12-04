@@ -48,9 +48,9 @@ const GLOW = {
 /** In a card or a row: 32 tall and round (the mockups' `.sbn`), its target grown to 44 past it (`slopOf`). */
 const SMALL = { height: TOOL_H, radius: TOOL_H / 2, padding: 14, text: "subhead", icon: 16 } as const;
 
-/** The redesign's button (the mockups' `.b`): 40 tall and round, 16 at its sides, Inter 600 13.5. */
+/** The redesign's button (the mockups' `.b`): 44 tall and round (full touch target), 18 at its sides, Inter 600. */
 export const BUTTON_SIZES = {
-  md: { height: 40, radius: 20, padding: 16, text: "subhead", icon: 18 },
+  md: { height: 44, radius: 22, padding: 18, text: "subhead", icon: 18 },
   // A request's footer in the conversation: the in-card small button, so the card stays a message.
   card: SMALL,
   sm: SMALL,
@@ -107,6 +107,7 @@ export function Button({
   const textColor = glass ? glass.ink : colors.muted;
   return (
     <PressScale
+      to={0.96}
       onPress={onPress}
       disabled={disabled || loading}
       sink

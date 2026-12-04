@@ -187,7 +187,14 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
           <Glass
             solid={solid}
             intensity={70}
-            style={[styles.surface, { borderTopColor: scheme === "dark" ? EDGE_DARK : EDGE_LIGHT }]}
+            style={[
+              styles.surface,
+              {
+                borderTopColor: scheme === "dark" ? EDGE_DARK : EDGE_LIGHT,
+                borderLeftColor: scheme === "dark" ? EDGE_SIDE_DARK : EDGE_SIDE_LIGHT,
+                borderRightColor: scheme === "dark" ? EDGE_SIDE_DARK : EDGE_SIDE_LIGHT,
+              },
+            ]}
           >
             <View
               {...pan.panHandlers}
@@ -215,9 +222,11 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
 /** The veil over the screen (`.veil`): the dark stage's 55% black, the light one's soft green-gray. */
 const VEIL_DARK = "rgba(0, 0, 0, 0.55)";
 const VEIL_LIGHT = "rgba(20, 24, 16, 0.25)";
-/** The sheet's lit top edge (`.sheet`'s inset highlight). */
+/** The sheet's lit top edge and subtle side shoulders wrapping the 32pt corners. */
 const EDGE_DARK = "rgba(255, 255, 255, 0.22)";
 const EDGE_LIGHT = "rgba(255, 255, 255, 0.95)";
+const EDGE_SIDE_DARK = "rgba(255, 255, 255, 0.1)";
+const EDGE_SIDE_LIGHT = "rgba(255, 255, 255, 0.72)";
 
 const styles = StyleSheet.create({
   dock: { flex: 1, justifyContent: "flex-end" },
@@ -227,6 +236,8 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: RADIUS,
     borderTopRightRadius: RADIUS,
     borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
     overflow: "hidden",
     flexShrink: 1,
   },

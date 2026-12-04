@@ -16,9 +16,10 @@ import type { Scheme } from "./palette";
  * - `green`: the screen's main action: solid tactile lime in dark and light, with white top specular bevel.
  * - `own`: my message bubble: the glass itself in dark (the mockups' `.mine.g`), pale green glass in light.
  * - `plate`: a secondary button, a chip, a small control (`.b`, `.sbn`, `.chip`): a faint white step with its bevel in
- *   dark, clear glass in light.
+ *   dark, cool clear glass in light.
+ * - `well`: a recessed input, search pill or segmented track: darker/sunken fill with an inverted bottom specular rim.
  */
-export type GlassKind = "card" | "clear" | "green" | "own" | "plate";
+export type GlassKind = "card" | "clear" | "green" | "own" | "plate" | "well";
 
 export interface GlassRim {
   borderTopColor: string;
@@ -102,6 +103,14 @@ const DARK: Record<GlassKind, GlassLook> = {
     "rgba(255, 255, 255, 0.04)",
     "#F2F3EF",
   ),
+  well: specular(
+    "#0E100F",
+    "rgba(0, 0, 0, 0.52)",
+    "rgba(0, 0, 0, 0.34)",
+    "rgba(255, 255, 255, 0.08)",
+    "rgba(255, 255, 255, 0.16)",
+    "#F2F3EF",
+  ),
 };
 
 const LIGHT_CLEAR = specular(
@@ -114,7 +123,14 @@ const LIGHT_CLEAR = specular(
 );
 
 const LIGHT: Record<GlassKind, GlassLook> = {
-  plate: LIGHT_CLEAR,
+  plate: specular(
+    "#F3F5F2",
+    "#FFFFFF",
+    "rgba(255, 255, 255, 0.88)",
+    "rgba(156, 162, 168, 0.32)",
+    "rgba(142, 148, 154, 0.4)",
+    "#0D0E0C",
+  ),
   card: specular(
     "#FFFFFF",
     "#FFFFFF",
@@ -140,9 +156,28 @@ const LIGHT: Record<GlassKind, GlassLook> = {
     "rgba(68, 130, 0, 0.28)",
     "#0D0E0C",
   ),
+  well: specular(
+    "#E6E9E4",
+    "rgba(13, 14, 12, 0.11)",
+    "rgba(13, 14, 12, 0.06)",
+    "rgba(255, 255, 255, 0.85)",
+    "#FFFFFF",
+    "#0D0E0C",
+  ),
 };
 
 export const glassLook = (scheme: Scheme, kind: GlassKind): GlassLook => (scheme === "dark" ? DARK : LIGHT)[kind];
+
+/** Directional lime focus rim for recessed input wells (`SearchField`, `TabScreen` inline search). */
+export const focusRim = (scheme: Scheme): GlassRim =>
+  scheme === "dark"
+    ? rim(
+        "rgba(184, 255, 51, 0.62)",
+        "rgba(184, 255, 51, 0.42)",
+        "rgba(184, 255, 51, 0.32)",
+        "rgba(184, 255, 51, 0.48)",
+      )
+    : rim("rgba(62, 107, 0, 0.42)", "rgba(62, 107, 0, 0.32)", "rgba(62, 107, 0, 0.28)", "rgba(62, 107, 0, 0.36)");
 
 /** A glass piece's own box: its rim as a per-side border, its corner, its fill clipped to it. */
 export const glassBox = (look: GlassLook, radius: number): ViewStyle => ({

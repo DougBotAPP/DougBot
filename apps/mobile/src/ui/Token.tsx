@@ -1,6 +1,7 @@
 import { Children, type ReactElement, type ReactNode, useState } from "react";
 import { type AccessibilityActionEvent, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
+import { glassLook } from "./glass-look";
 import { Icon } from "./Icon";
 import { withAlpha } from "./palette";
 import { TOUCH } from "./rhythm";
@@ -38,14 +39,23 @@ export interface TokenProps {
  * address is cut in its middle, its note and × stay) and, when it can go, an × whose target is 44.
  */
 export function Token({ label, leading, note, tone = "neutral", onPress, onRemove, removeLabel, fresh }: TokenProps) {
-  const { colors: c, reducedMotion } = useTheme();
+  const { colors: c, reducedMotion, scheme } = useTheme();
   const ink = tone === "bad" ? c.danger : tone === "soft" ? c.faint : c.ink;
+  const rim =
+    tone === "bad"
+      ? {
+          borderTopColor: withAlpha(c.danger, 0.32),
+          borderLeftColor: withAlpha(c.danger, 0.22),
+          borderRightColor: withAlpha(c.danger, 0.18),
+          borderBottomColor: withAlpha(c.danger, 0.28),
+        }
+      : glassLook(scheme, "plate").rim;
   const said = note ? `${label}, ${note}` : label;
   const pill = (
     <View
       style={[
         styles.pill,
-        { backgroundColor: tone === "bad" ? withAlpha(c.danger, 0.12) : c.chip },
+        { backgroundColor: tone === "bad" ? withAlpha(c.danger, 0.12) : c.chip, ...rim, borderWidth: 1 },
         leading ? styles.led : null,
         onRemove ? styles.closable : null,
       ]}
@@ -164,7 +174,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: TOKEN_GAP,
     minHeight: TOKEN_H,
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
     borderRadius: TOKEN_H / 2,
     alignSelf: "flex-start",
     maxWidth: "100%",

@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeInRight, FadeOutRight, LinearTransition } from "react-native-reanimated";
-import { glassLook } from "./glass-look";
+import { focusRim, glassLook } from "./glass-look";
 import { Icon } from "./Icon";
 import { searchCancelVisible } from "./searchMode";
 import { systemText } from "./Text";
@@ -48,12 +48,12 @@ export function SearchField({
   ...rest
 }: SearchFieldProps) {
   const { colors, reducedMotion, scheme } = useTheme();
-  // Light: clear glass (white, a bright rim), never a gray well (the redesign's rule 10); dark keeps its faint plate.
-  const clear = scheme === "light" ? glassLook(scheme, "clear") : null;
+  const look = glassLook(scheme, raised ? "card" : "well");
+  const [focused, setFocused] = useState(false);
+  const rim = focused ? focusRim(scheme) : look.rim;
   const { t } = useTranslation();
   const input = useRef<TextInputInstance | null>(null);
   useImperativeHandle(ref, () => input.current as TextInputInstance, []);
-  const [focused, setFocused] = useState(false);
   const cancelShown = Boolean(onCancel) && searchCancelVisible({ focused, value, showCancel });
   const cancel = () => {
     onChangeText("");
@@ -70,20 +70,16 @@ export function SearchField({
           flex: 1,
           flexDirection: "row",
           alignItems: "center",
-          gap: 8,
+          gap: 10,
           minHeight: 44,
-          paddingHorizontal: 12,
-          borderRadius: 12,
-          // Dark: the faint plate, or the raised fill with a hairline on a grouped list. Light: clear glass.
-          ...(clear
-            ? { ...clear.rim, borderWidth: clear.rimWidth, backgroundColor: "rgba(255, 255, 255, 0.62)" }
-            : {
-                backgroundColor: raised ? colors.raised : colors.plate,
-                ...(raised ? { boxShadow: `0px 0px 0px 0.5px ${colors.line2}` } : {}),
-              }),
+          paddingHorizontal: 15,
+          borderRadius: 22,
+          backgroundColor: look.solid,
+          ...rim,
+          borderWidth: look.rimWidth,
         }}
       >
-        <Icon name="search" size={18} color={colors.faint} />
+        <Icon name="search" size={18} color={focused ? colors.ink : colors.faint} />
         <TextInput
           {...rest}
           ref={input}
