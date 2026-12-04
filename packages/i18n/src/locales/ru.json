@@ -16677,6 +16677,7 @@
   },
   "toolNames": {
     "order": "head-first",
+    "on": "{{action}} в {{app}}",
     "verb": {
       "get": "Получить",
       "list": "Показать",
@@ -16826,6 +16827,7 @@
       "keyword": "ключевое слово|ключевые слова|ключевого слова",
       "identity": "профиль|профили|профиля",
       "post": "пост|посты|поста",
+      "media": "медиафайл|медиафайлы|медиафайла",
       "reply": "ответ|ответы|ответа",
       "error": "ошибку|ошибки|ошибки",
       "alert": "оповещение|оповещения|оповещения",
@@ -21722,6 +21724,10 @@
         "creatingVideo": "Создал видео",
         "readingWhatsApp": "Посмотрел WhatsApp",
         "sendingWhatsApp": "Отправил сообщение в WhatsApp",
+        "joiningMeeting": "Подключился к встрече",
+        "followingMeeting": "Проследил за встречей",
+        "leavingMeeting": "Вышел из встречи",
+        "retryingThread": "Повторил разговор",
         "readingBoards": "Посмотрел доски",
         "updatingBoard": "Поработал с доской",
         "usingCrm": "Поработал с контактами и компаниями",
@@ -21749,11 +21755,7 @@
         "thinking": "Подумал",
         "typing": "Написал",
         "recordingVoice": "Записал аудио",
-        "writing": "Написал",
-        "joiningMeeting": "Подключился к встрече",
-        "followingMeeting": "Проследил за встречей",
-        "leavingMeeting": "Вышел из встречи",
-        "retryingThread": "Повторил разговор"
+        "writing": "Написал"
       }
     },
     "activity": {
@@ -21859,6 +21861,10 @@
       "creatingVideo": "создаёт видео",
       "readingWhatsApp": "смотрит WhatsApp",
       "sendingWhatsApp": "отправляет сообщение в WhatsApp",
+      "joiningMeeting": "подключается к встрече",
+      "followingMeeting": "следит за встречей",
+      "leavingMeeting": "выходит из встречи",
+      "retryingThread": "повторяет разговор",
       "readingBoards": "смотрит доски",
       "updatingBoard": "работает с доской",
       "usingCrm": "работает с контактами и компаниями",
@@ -21882,11 +21888,7 @@
       "updatingThread": "обновляет ветку обсуждения",
       "addingAgent": "добавляет агента в канал",
       "readingConversation": "читает беседу",
-      "usingTool": "использует инструмент",
-      "joiningMeeting": "подключается к встрече",
-      "followingMeeting": "следит за встречей",
-      "leavingMeeting": "выходит из встречи",
-      "retryingThread": "повторяет разговор"
+      "usingTool": "использует инструмент"
     },
     "tokens": "Токенов: {{value}}",
     "sayHiAgent": "Поздоровайтесь с {{name}}",

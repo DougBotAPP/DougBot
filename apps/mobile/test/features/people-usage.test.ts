@@ -88,7 +88,8 @@ describe("an account's use by kind on the phone (the web's KindShares)", () => {
       /<AgentShares shares=\{shares\} window=\{window\} \/>\s*<KindShares account=\{account\} window=\{window\} \/>/,
     );
     expect(screen).toContain("accountKinds(account)");
-    expect(screen).toContain("kindFacts(t, i18n.language, window, k)");
+    // Whole facts, a share of the window and never tokens (the owner's pass of 4 December 2026).
+    expect(screen).toContain("shareWords(t, i18n.language, window, { share: k.percent ?? 0 })");
     expect(screen).toContain('t("usage.kinds.label")');
   });
 

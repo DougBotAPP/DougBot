@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import type { CustomServer, CustomTool, ToolAccess, ToolDecision } from "../api/types";
 import { humanize } from "./custom-tools";
-import { catalogLabel, toolKey } from "./tool-labels";
+import { appAmong, catalogLabel, toolKey } from "./tool-labels";
 
 /**
  * The connector tool review: every tool
@@ -38,7 +38,7 @@ export interface ReviewTool {
   levels?: ToolDecision[];
 }
 
-type TT = (key: string, options: { defaultValue: string }) => string;
+type TT = (key: string, options: { defaultValue: string } & Record<string, unknown>) => string;
 const tt = (t: TFunction) => t as unknown as TT;
 
 const VERBS = new Set([
@@ -170,17 +170,27 @@ function noun(t: TFunction, word: string): [string, string, string] | null {
 /**
  * A readable name: the catalog's words for the tools agents use most (the strings' `toolNames.label`), else the verb
  * in the person's language, then the words. When every word is known, they're ordered as the language wants
- * ("Ver orçamento da campanha" / "Get campaign budget"); otherwise the words stay as the server wrote them. A name
- * with no verb reads as words, without the app it starts with: the app shows beside it.
+ * ("Ver orçamento da campanha" / "Get campaign budget"); otherwise the words stay as the server wrote them. An app
+ * named among the words is where it happens, said as the language says it ("Publicar no Instagram", `toolNames.on`),
+ * never one of its nouns ("Publicar instagram"). A name with no verb reads as words, without the app it starts with:
+ * the app shows beside it.
  */
 export function toolName(t: TFunction, parts: { verb: string | null; words: string[] }, name: string) {
   const worded = catalogLabel(t, name);
   if (worded) return worded;
-  const ws = parts.words;
   if (!parts.verb) return humanize(toolKey(name).key || name);
-  const verb = tt(t)(`toolNames.verb.${parts.verb}`, { defaultValue: humanize(parts.verb) });
+  const { app, words } = appAmong(parts.words);
+  const action = actionWords(t, parts.verb, words);
+  return app
+    ? tt(t)("toolNames.on", { action, app, defaultValue: `${action} ${app}`, interpolation: { escapeValue: false } })
+    : action;
+}
+
+/** The verb in the person's language and its words, ordered as the language wants once every word is known. */
+function actionWords(t: TFunction, verbKey: string, ws: string[]) {
+  const verb = tt(t)(`toolNames.verb.${verbKey}`, { defaultValue: humanize(verbKey) });
   if (ws.length === 0) return verb;
-  const many = MANY.has(parts.verb);
+  const many = MANY.has(verbKey);
   const known = ws.map((w) => noun(t, w));
   const head = known[known.length - 1];
   if (known.every(Boolean) && head) {

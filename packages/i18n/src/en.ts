@@ -16030,6 +16030,8 @@ export const en = {
      * orçamento da campanha) or "verb-last" (ja, ko: the words, then the verb).
      */
     order: "modifiers-first",
+    /** A tool's action and the app it happens in, its name as the app writes it ("Publicar no Instagram"). */
+    on: "{{action}} on {{app}}",
     verb: {
       get: "Get",
       list: "List",
@@ -16179,6 +16181,7 @@ export const en = {
       keyword: "keyword|keywords",
       identity: "identity|identities",
       post: "post|posts",
+      media: "media|media|media",
       reply: "reply|replies",
       error: "error|errors",
       alert: "alert|alerts",

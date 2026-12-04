@@ -369,3 +369,16 @@ a widget over the list that is useful and each person's own. This replaces point
    agent's own color (`botColor`), only where the run's plan counts its steps, "Em pausa · limite da IA" (or the AI
    down, the month's budget, its computer off) in place of the last line, and "OK" for an agent at rest that says in
    its own words what it watches over.
+5. **Uso at a glance** (the owner, the same day): the usage ring at the top opens a sheet of its own (`UsageSheet`,
+   `app/(app)/usage-sheet.tsx`, half the screen and all of it pulled up), not the page of settings: the account
+   closest to its limit (`tightestAccount`, the ring's too), whose it is, where it stands in a sentence and who
+   answers for it ("No limite até 21:54." then "Claude 2 está cobrindo. Rosa parou.": the person's first stand-in on
+   that computer with room, `coverOf`, and the agents its AI limit alert says stopped), its windows as bars with when
+   each renews, who is using it now with their part of the window, the other accounts one line each, and "Ver tudo"
+   to IA e uso. On that page the open account shows its windows once (the closed row's bar repeated the 5 hours), an
+   address by its start (`emailStart`), whose the accounts are once over the list when the same for all
+   (`sharedOwner`), and parts of a window or money, never tokens (`shareFact`). A plan's bar is the lime while it has
+   room, as the ring, then the meters' levels (`usePlanTone`); the agents' parts in the bar's own tone, never an
+   agent's color.
+6. **A tool's app is a place**: an app named among a tool's words is where the action happens, said as each language
+   says it ("Publicar no Instagram", `toolNames.on` in `toolName`), never one of its nouns ("Publicar instagram").
