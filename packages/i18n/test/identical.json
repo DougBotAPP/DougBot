@@ -405,7 +405,9 @@
       "portal.typesLower.reel",
       "portal.typesLower.story",
       "bugReport.pullRequest",
-      "lab.apps"
+      "lab.apps",
+      "ronda.sectors.whatsapp",
+      "ronda.sectors.mail"
     ],
     "es": [
       "liveVoice.phoneLine.gptLive",
@@ -4293,7 +4295,8 @@
       "lab.review.video",
       "crm.fields.email",
       "crm.fields.domain",
-      "crm.edit"
+      "crm.edit",
+      "calibration.levelLabel"
     ],
     "tr": [
       "liveVoice.phoneLine.gptLive",
