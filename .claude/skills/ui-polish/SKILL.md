@@ -99,6 +99,8 @@ The phone's browser (a self-hosted test of 4 December 2026)
     docked pane on a wide window. A long name wraps in its pill, never cut.
 56. The phone's floating tab bar keeps its end places 8 inside the pill's round caps, so its last word is never pressed
     against the rim at 320 or 390. `apps/web/test/phone-browser-css.test.ts` holds 55 and 56.
+57. "Esperando você" lists a thing once: a conversation an ask already stands for is that one row, with the unread count
+    on it, and the head's count says the same (`askStandsFor`). `apps/web/test/lab-home.test.tsx` holds it.
 
 Empty places
 52. An empty place keeps the button that fills it, in simple mode and with every option alike, on the web and the phone:
