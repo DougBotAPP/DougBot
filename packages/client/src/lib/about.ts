@@ -19,7 +19,7 @@ export const FIRECRAWL_SOURCE_URL = "https://github.com/firecrawl/firecrawl";
 export const selfHosted = (server: AuthConfig | undefined) => server !== undefined && server.cloud !== true;
 
 /**
- * Whether the About screen shows: on every self-hosted server, for everyone; never on agentes.chat Cloud, which is
- * DougBot itself.
+ * Whether the About screen shows: on every self-hosted server, for everyone; on DougBot's own servers only when they
+ * offer their source (docs/adr/doug-0125-source-offer.md), which About then carries.
  */
-export const showsAbout = selfHosted;
+export const showsAbout = (server: AuthConfig | undefined) => selfHosted(server) || Boolean(server?.sourceDownload);

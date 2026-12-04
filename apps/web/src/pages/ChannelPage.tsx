@@ -4907,7 +4907,7 @@ function ActivityBar({
   // A question one agent asked another keeps the bar for everyone at work (its clock and "Ver" are the bar's).
   const quietWork = Boolean(inlineSlot) && !agents.some((a) => a.consult) && !browsing;
   // Agents at work said under the last message take the people typing into the same line (the owner, 27 November 2026:
-  // side by side, "JUNIN, CHESS e NAPOLEÃO · … · Messi está digitando"), so the bar keeps them only with no agent there.
+  // side by side, "BIA, CAIO e DUDA · … · Rafa está digitando"), so the bar keeps them only with no agent there.
   const typingInline = Boolean(inlineSlot) && quietWork && working.length > 0;
   // Only who types: who records a voice message keeps the bar, which says it (it never reads "digitando").
   const isTyper = (e: (typeof entries)[number]) => e.type === "person" && e.activity.kind === "typing";
@@ -5250,7 +5250,7 @@ function LineFaces({
 
 /**
  * Several agents at work, and the people typing, on one line under the last message (the owner, 27 November 2026:
- * "lado a lado ao invés de um em cima do outro"): their names in a list ("JUNIN, CHESS e NAPOLEÃO"), each opening its
+ * "lado a lado ao invés de um em cima do outro"): their names in a list ("BIA, CAIO e DUDA"), each opening its
  * profile, then what they do (their step when it is the same for all, else "trabalhando"), who is typing, and "Ver" with each one's task.
  */
 function InlineWorkTogether({

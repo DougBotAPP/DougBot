@@ -87,7 +87,13 @@ import {
   routineAccessOf,
   routineReportOf,
 } from "./routine-brief";
-import { enqueueRoutineJob, queueEventRun, startGatheredRun } from "./routine-events";
+import {
+  enqueueRoutineJob,
+  lockRoutine,
+  MAX_ROUTINE_COOLDOWN_MINUTES,
+  queueEventRun,
+  startGatheredRun,
+} from "./routine-events";
 import { claimRoutineRun, haltRoutineRuns, makeWayForRun, skipRoutineRun, unclaimRoutineRun } from "./routine-firing";
 import {
   DEFAULT_HOOK_METHODS,
@@ -100,7 +106,7 @@ import {
 } from "./routine-hooks";
 import { afterRoutineRunEnded, endRoutineRun } from "./routine-ledger";
 import { startRoutineRun } from "./routine-room";
-import { pauseRoutine, personCanPost, type RoutinePausedReason } from "./routine-state";
+import { pauseRoutine, personCanPost, type RoutinePausedReason, retireSpentOnce } from "./routine-state";
 import {
   cronToRule,
   describeRule,
@@ -351,7 +357,9 @@ export interface RoutineView {
   report: RoutineReport;
   /** Connected-app actions its runs do without asking (`routines.own_actions`): the job its creator set it up for. */
   ownActions: string[];
-  /** Why it paused itself (a coded reason the app translates); null when a person paused it, or it runs. */
+  /** An event routine's least minutes between runs (what arrives meanwhile waits and goes together); null: none. */
+  cooldownMinutes: number | null;
+  /** Why it turned itself off (a coded reason the app translates); null when a person paused it, or it runs. */
   pausedReason: string | null;
   failuresInRow: number;
   state: RoutineState;
@@ -426,6 +434,8 @@ export interface RoutineInput {
   brain?: RoutineBrainInput | null;
   /** Created paused: no next run, so the active-routine cap doesn't apply. */
   paused?: boolean;
+  /** An event routine's cooldown in minutes (1 to `MAX_ROUTINE_COOLDOWN_MINUTES`); 0 or null: none. */
+  cooldownMinutes?: number | null;
 }
 
 export type RoutineTriggerInput =
@@ -1064,6 +1074,8 @@ async function views(
     // still works or waits. A run that already handed off is not at work: its report is out and the turn
     // left of it (its own record) says nothing new for the routine, so only a wait of it shows.
     const open = lastRuns.filter((run) => {
+      // A run gathering events (behind the one working, or until the cooldown is over) is no run at work.
+      if (run.status === "queued" && run.event?.gathered === true) return false;
       if (run.status === "queued" || run.status === "starting") return true;
       if (run.status !== "started" && run.status !== "reported") return false;
       const agentRun = run.agentRunId ? details.agentRuns.get(run.agentRunId) : undefined;
@@ -1173,6 +1185,7 @@ async function views(
       access: routineAccessOf(r.access),
       report: routineReportOf(r.report),
       ownActions: r.ownActions,
+      cooldownMinutes: r.cooldownMinutes,
       pausedReason: r.active ? null : r.pausedReason,
       failuresInRow: r.failuresInRow,
       state,
@@ -1406,6 +1419,18 @@ export const MAX_ACTIVE_ROUTINES = 20;
 /** How far ahead a schedule's real occurrences are checked against the minimum interval. */
 const FREQUENCY_WINDOW_MS = 400 * 86_400_000;
 
+/** A cooldown as stored (null: none), refused on a routine no event starts: its schedule already says when. */
+function cooldownOf(minutes: number | null | undefined, triggerType: string): number | null {
+  if (!minutes) return null;
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > MAX_ROUTINE_COOLDOWN_MINUTES) {
+    throw new ValidationError(`A cooldown is a whole number of minutes, up to ${MAX_ROUTINE_COOLDOWN_MINUTES}`);
+  }
+  if (triggerType !== "event") {
+    throw new ValidationError("A cooldown is for routines that events start: a schedule runs at its own times");
+  }
+  return minutes;
+}
+
 /** Whether a routine starts agent runs: reminders only post, one-offs fire once (both exempt from the limits). */
 const startsRuns = (triggerType: string, target: RoutineTarget) =>
   triggerType !== "once" && !(target.type === "conversation" && target.reminder);
@@ -1537,6 +1562,7 @@ export async function createRoutine(
   const hooks = input.trigger.type === "webhook" || input.trigger.type === "connector" ? hooksOf(deps) : null;
   const ownActions = ownActionsOf(input.ownActions ?? []);
   if (ownActions.length > 0) await requireActionApprover(db, actorId, orgId, agent.ownerUserId);
+  const cooldownMinutes = cooldownOf(input.cooldownMinutes, trigger.triggerType);
   const brain = input.brain
     ? await resolveRoutineBrainInput(
         { db, ...(deps.ai?.gateway ? { gateway: deps.ai.gateway } : {}) },
@@ -1563,6 +1589,7 @@ export async function createRoutine(
       access: routineAccessOf(input.access),
       report: routineReportOf(input.report),
       ownActions,
+      cooldownMinutes,
       createdByUserId: actorId,
     })
     .returning();
@@ -1790,6 +1817,8 @@ export interface RoutinePatch {
   ownActions?: string[];
   /** Optional AI override (`docs/adr/doug-0085-routine-brain.md`); `null` restores the agent's own AI. */
   brain?: RoutineBrainInput | null;
+  /** `RoutineInput.cooldownMinutes`; 0 or null removes it. */
+  cooldownMinutes?: number | null;
 }
 
 /**
@@ -1820,7 +1849,8 @@ export async function updateRoutine(
       patch.trigger !== undefined ||
       patch.target !== undefined ||
       patch.report !== undefined ||
-      patch.ownActions !== undefined)
+      patch.ownActions !== undefined ||
+      patch.cooldownMinutes !== undefined)
   ) {
     throw new ForbiddenError(WIDGET_ROUTINE_FIXED, "routine.widget_fixed");
   }
@@ -1907,6 +1937,12 @@ export async function updateRoutine(
   }
   if (patch.trigger !== undefined) {
     Object.assign(set, await resolveTrigger(deps, actorId, orgId, patch.trigger, current.timezone));
+  }
+  if (patch.cooldownMinutes !== undefined) {
+    const cooldown = cooldownOf(patch.cooldownMinutes, set.triggerType ?? current.triggerType);
+    if (cooldown !== current.cooldownMinutes) set.cooldownMinutes = cooldown;
+  } else if (set.triggerType && set.triggerType !== "event" && current.cooldownMinutes !== null) {
+    set.cooldownMinutes = null;
   }
   // A mail routine's agent must be able to read the mailbox it watches.
   const watched = await watchesOf(db, [current.id]);
@@ -1995,6 +2031,8 @@ export async function updateRoutine(
       patch.trigger?.type === "webhook" ? patch.trigger.methods : DEFAULT_HOOK_METHODS,
     );
   if (connectorTrigger || hadConnector) await syncConnector(deps, row, connectorTrigger);
+  // A shorter cooldown or none: what waited for it may start now.
+  if (set.cooldownMinutes !== undefined) await startGatheredRun(deps, row.id);
   // Pausing also stops its work in progress (§6.7); resuming clears why it paused itself.
   if (patch.active === false && current.active) {
     await haltRoutineRuns(deps, orgId, row.id, { code: "paused", byUserId: actorId });
@@ -2053,7 +2091,14 @@ async function dropRoutine(deps: RoutineDeps, actorId: string, current: RoutineR
   const orgId = current.orgId;
   await deps.db
     .update(routines)
-    .set({ active: false, nextRunAt: null, deletedAt: new Date(), updatedAt: new Date() })
+    // A finished routine's reason goes: `completed` on a deleted one is only its own run's delete (`hand-off.ts`).
+    .set({
+      active: false,
+      nextRunAt: null,
+      deletedAt: new Date(),
+      ...(current.pausedReason === "completed" ? { pausedReason: null } : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(routines.id, current.id));
   await haltRoutineRuns(deps, orgId, current.id, { code: "deleted", byUserId: actorId });
   // Its widget stays, updating only when asked (ADR 0135 §4).
@@ -2070,6 +2115,112 @@ async function dropRoutine(deps: RoutineDeps, actorId: string, current: RoutineR
     details: { name: current.name, agentId: current.agentId },
   });
   await publishListChanged(deps.pubsub, orgId, "routines");
+}
+
+/**
+ * A routine's own run ends its routine, its goal met (docs/adr/doug-0128-finite-routines-and-cooldown.md): off for
+ * good with `completed` (`remove`: deleted too, its history kept), its other waiting runs canceled and what was
+ * approved ahead for later runs withdrawn. The run that asked goes on: it still hands off and ends. It reaches only
+ * the routine of `brief`, and only while `run` is that routine's current firing; widgets and rondas are never ended
+ * from a run, their screens turn them off.
+ */
+export async function finishRoutineFromRun(
+  deps: RoutineDeps,
+  run: { orgId: string; agentId: string; runId: string },
+  brief: RoutineBrief,
+  options: { remove?: boolean } = {},
+): Promise<{ name: string }> {
+  const { db } = deps;
+  const { orgId } = run;
+  const ended = await db.transaction(async (tx) => {
+    // Events arriving now see the routine off, or are gathered before the runs below are canceled.
+    await lockRoutine(tx, brief.routineId);
+    const [own] = await tx
+      .select({ routine: routines, runStatus: routineRuns.status })
+      .from(routineRuns)
+      .innerJoin(routines, eq(routines.id, routineRuns.routineId))
+      .where(
+        and(
+          eq(routineRuns.id, brief.routineRunId),
+          eq(routineRuns.orgId, orgId),
+          eq(routineRuns.routineId, brief.routineId),
+          eq(routineRuns.agentRunId, run.runId),
+          isNull(routineRuns.finishedAt),
+          eq(routines.orgId, orgId),
+          eq(routines.agentId, run.agentId),
+        ),
+      );
+    const routine = own?.routine;
+    // Deleted already by this same run: only deleting again is nothing to do.
+    if (!routine || (routine.deletedAt && routine.pausedReason !== "completed")) {
+      throw new ForbiddenError("Only a routine's current run ends it, and this run no longer is");
+    }
+    if (targetOf(routine).type === "widget" || isRondaTarget(routine.target)) {
+      throw new ForbiddenError("A widget's or a ronda's routine is turned off where it is set up, never by its run");
+    }
+    if (routine.deletedAt) return { routine, changed: false };
+    const now = new Date();
+    await tx
+      .update(routines)
+      .set({
+        active: false,
+        nextRunAt: null,
+        pausedReason: "completed" satisfies RoutinePausedReason,
+        ...(options.remove ? { deletedAt: now } : {}),
+        updatedAt: now,
+      })
+      .where(eq(routines.id, routine.id));
+    // Kept when the run ends without a report, so the ledger tells its people (`afterRoutineRunEnded`).
+    await tx
+      .update(routineRuns)
+      .set({ code: "completed" })
+      .where(and(eq(routineRuns.id, brief.routineRunId), inArray(routineRuns.status, ["starting", "started"])));
+    return { routine, changed: true };
+  });
+  const { routine, changed } = ended;
+  if (!changed) return { name: routine.name };
+  const waiting = await db
+    .select({ id: routineRuns.id })
+    .from(routineRuns)
+    .where(
+      and(
+        eq(routineRuns.orgId, orgId),
+        eq(routineRuns.routineId, routine.id),
+        eq(routineRuns.status, "queued"),
+        ne(routineRuns.id, brief.routineRunId),
+        NOT_HELD,
+      ),
+    );
+  for (const w of waiting) {
+    await endRoutineRun(
+      deps,
+      { orgId, routineId: routine.id, routineRunId: w.id },
+      { status: "canceled", code: options.remove ? "deleted" : "completed" },
+    );
+  }
+  const dueAt = new Date(brief.dueAt);
+  await cancelRoutineAhead(deps, orgId, routine.id, null, Number.isNaN(dueAt.getTime()) ? undefined : dueAt);
+  // Its mail watch and the connector's webhook stop as for any routine turned off or deleted. The routine is
+  // already off, so a provider that fails here only leaves calls the server drops.
+  const row = { ...routine, active: false, nextRunAt: null };
+  const watch = options.remove ? undefined : (await watchesOf(db, [routine.id])).get(routine.id);
+  await syncMailWatch(
+    deps,
+    row,
+    watch ? { accountId: watch.accountId, folder: watch.folder, filter: watch.filter } : null,
+  ).catch(() => {});
+  const connector = options.remove ? null : await connectorOf(db, routine.id);
+  await syncConnector(deps, row, connector).catch(() => {});
+  await recordAudit(db, {
+    orgId,
+    actor: { type: "agent", id: run.agentId },
+    action: options.remove ? "routine.deleted" : "routine.paused",
+    target: { type: "routine", id: routine.id },
+    details: { name: routine.name, agentId: run.agentId, reason: "completed", runId: run.runId },
+  });
+  await publishListChanged(deps.pubsub, orgId, "routines");
+  await publishRoutineRuns(deps.pubsub, orgId, routine.id);
+  return { name: routine.name };
 }
 
 /**
@@ -2462,6 +2613,8 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
   const { db } = deps;
   const skip = async (code: string) => {
     const skipped = await skipRoutineRun(db, run.id, code);
+    // A one-off's slot passed all the same: it has no next one.
+    await retireSpentOnce(db, run.routineId);
     // The emails it carried wait for the next run (§6.8).
     if (skipped && run.event?.type === "email.received") await releaseRoutineEmails(deps, run.id);
     return skipped;

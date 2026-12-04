@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { createServer } from "node:net";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import {
@@ -1023,3 +1024,41 @@ test.if(process.platform !== "win32")(
     expect(existsSync(relays)).toBe(false);
   },
 );
+
+test.skipIf(!posix)("a daemon that is stopped and comes back gets a refused call once more", async () => {
+  const home = tempDir("mcp-");
+  dirs.push(home);
+  const socketPath = path.join(home, "mcp.sock");
+  const { b, frames } = bridge({ token: "tok-123456789", missionId: "m1", running: true }, socketPath);
+  b.attach((f) => {
+    frames.push(f);
+    if (f.type === "mcp.call")
+      queueMicrotask(() => b.result({ type: "mcp.result", callId: f.callId, ok: true, text: `ran ${f.tool}` }));
+  });
+  const asked = { taskId: TASK, token: "tok-123456789", tool: "report", args: {} };
+  // Nothing listens: the first try is refused, and the daemon is back before the second.
+  const pending = ipcCall(socketPath, asked, 5000, 200);
+  await Bun.sleep(50);
+  await b.listen();
+  expect(await pending).toEqual({ ok: true, text: "ran report" });
+  expect(frames).toHaveLength(1);
+});
+
+test.skipIf(!posix)("a daemon that closes after taking a request gets a read again, never a write", async () => {
+  const home = tempDir("mcp-");
+  dirs.push(home);
+  const socketPath = path.join(home, "mcp.sock");
+  const taken: string[] = [];
+  const server = createServer((socket) => {
+    socket.on("data", (chunk) => {
+      taken.push((JSON.parse(String(chunk)) as { tool: string }).tool);
+      socket.destroy();
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+  closers.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const call = (tool: string) => ipcCall(socketPath, { taskId: TASK, token: "t", tool, args: {} }, 5000, 10);
+  expect(await call("report")).toMatchObject({ ok: false, transient: true });
+  expect(await call("get_context")).toMatchObject({ ok: false, transient: true });
+  expect(taken).toEqual(["report", "get_context", "get_context"]);
+});

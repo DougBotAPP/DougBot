@@ -117,3 +117,10 @@ accounts continue to act only for plan usage limits and provider errors.
 - Existing `agent_cli_sessions` bindings (doug-0068) and `conversation_sessions` ("Nova sessão", doug-0056) continue to
   work unchanged; rotating a session in `"handoff"` mode also updates any active `agent_cli_sessions` binding.
 - Rollback is safe: `brain_sessions` is additive via `EXTRA_COLUMNS`, and older servers ignore the new runner events.
+
+## Addendum 2026-12-03: flagship quality defaults for computer brains
+
+Running Claude Code through DougBot with `brainModel === "auto"` + `brainEffort === "auto"` previously pinned `sonnet` + `medium`, while explicit fixed flagship choices (e.g., selecting Fable 5.2 after `auto`) defaulted effort to `medium`. Together those caused visible reasoning and craftsmanship shortfalls relative to a direct Claude Code session.
+
+- **Automático parity default**: `PINNED_PLAN_CHOICE` now uses tier `large` and effort `high`, and `pinnedPlanModel("claude_code")` returns `"opus"` (matching direct flagship quality while preserving per-agent prompt cache stability).
+- **Fixed Claude Code effort default**: `fixedModelDefaultEffort("claude_code")` returns `"high"` when transitioning from `"auto"` effort to a fixed model in `modelInput()` and `BrainDialog` (`saveModel`), instead of falling back to `"medium"`. Other providers keep `"medium"`.

@@ -81,11 +81,12 @@ case "$*" in
 "compose config --services") cat services 2>/dev/null || cat "$state/services" 2>/dev/null || printf 'postgres\\nagentes\\n' ;;
 "image inspect --format {{index"*) cat "$state/speech-label" 2>/dev/null ;;
 "image inspect --format "*) id_of "$5" ;;
+"run --rm --network none --entrypoint cat agentes:current "*) cat "$state/team" 2>/dev/null ;;
 "build "*" -") cat >"$state/dockerfile" && tag agentes:next sha256:versioned ;;
 "build "*" deploy/speech") [[ ! -f $state/speech-fails ]] && echo "\${4#*=}" >"$state/speech-label" ;;
 "compose up --detach speech") [[ ! -f $state/speech-down ]] ;;
 "compose up --detach --wait "*) [[ ! -f $state/unhealthy ]] ;;
-"build "*) tag agentes:next sha256:new ;;
+"build "*) { [[ ! -f .source-offer/commit.tar ]] || git get-tar-commit-id <.source-offer/commit.tar >"$state/exported"; } && tag agentes:next sha256:new ;;
 "tag "*) tag "$3" "$(id_of "$2" || echo "$2")" ;;
 "compose exec -T postgres psql "*)
   left=$(cat "$state/dumping")
@@ -140,8 +141,13 @@ esac
     const { code, out, calls } = at.deploy([commits.second]);
     expect({ code, out }).toMatchObject({ code: 0 });
     expect(at.head()).toBe(commits.second);
+    // The image is told its commit and gets that commit's own export for the source offer (ADR doug-0125).
+    expect(calls.find((call) => call.startsWith("docker build --tag agentes:next "))).toContain(
+      `DOUG_COMMIT=${commits.second} `,
+    );
+    expect(readFileSync(join(at.state, "exported"), "utf8").trim()).toBe(commits.second);
     const steps = [
-      "docker build --tag agentes:next .",
+      "docker build --tag agentes:next --build-arg DOUG_COMMIT=",
       "DOUGBOT_IMAGE=agentes:next docker compose run --rm dougbot migrate",
       "docker tag agentes:next agentes:current",
       "docker compose up --detach --wait --wait-timeout ",
@@ -153,6 +159,16 @@ esac
     const startPeriod = Number(/--start-period=(\d+)s/.exec(readFileSync(join(root, "Dockerfile"), "utf8"))?.[1]);
     expect(startPeriod).toBeGreaterThan(0);
     expect(wait).toBeGreaterThan(startPeriod);
+  });
+
+  test("an image that went without the Doug team deploys, and the last lines say why", () => {
+    const at = server(commits.first, `${cloud.join("\n")}\n`);
+    writeFileSync(join(at.state, "team"), "WARNING: doug team: this image goes WITHOUT the Doug team: no texts\n");
+    const { code, out } = at.deploy([commits.second]);
+    expect(code).toBe(0);
+    expect(out.trim().split("\n").at(-1)).toBe(
+      "deploy: WARNING: doug team: this image goes WITHOUT the Doug team: no texts",
+    );
   });
 
   test("a Cloud server without its files' bucket stops before anything is built: files would live on its disk alone", () => {
@@ -181,7 +197,7 @@ esac
     expect({ code, out }).toMatchObject({ code: 0 });
     expect(out).toContain("(2026.10.31.4) is live");
     const steps = [
-      "docker build --tag agentes:next .",
+      "docker build --tag agentes:next --build-arg DOUG_COMMIT=",
       "docker build --quiet --tag agentes:next -",
       "DOUGBOT_IMAGE=agentes:next docker compose run --rm dougbot migrate",
     ].map((step) => calls.findIndex((call) => call.startsWith(step)));

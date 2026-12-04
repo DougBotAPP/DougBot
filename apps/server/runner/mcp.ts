@@ -734,22 +734,48 @@ export class McpBridge {
   }
 }
 
-/** The MCP process's half: one request over the local endpoint. */
-export function ipcCall(socketPath: string, req: IpcRequest, timeoutMs = MCP_CALL_TIMEOUT_MS + 30_000) {
-  return new Promise<IpcReply>((resolve) => {
+/** How long the MCP process waits before trying the daemon again (it may be restarting). */
+export const IPC_RETRY_MS = 1500;
+
+/**
+ * The MCP process's half: one request over the local endpoint. A daemon that refused the connection (stopped, or
+ * restarting) got nothing, so any request is tried once more; one that closed it after the request left may have
+ * relayed it, so only a read is (docs/adr/doug-0132-mcp-mid-turn-recovery.md). The permission prompt also waits by
+ * its own loop (`permissionPrompt`).
+ */
+export async function ipcCall(
+  socketPath: string,
+  req: IpcRequest,
+  timeoutMs = MCP_CALL_TIMEOUT_MS + 30_000,
+  retryMs = IPC_RETRY_MS,
+) {
+  const first = await ipcOnce(socketPath, req, timeoutMs);
+  const read = req.kind === "list" || READ_ONLY_TOOLS.has(req.tool);
+  if (first.lost === undefined || (first.lost === "closed" && !read)) return first.reply;
+  await new Promise((resolve) => setTimeout(resolve, retryMs));
+  return (await ipcOnce(socketPath, req, timeoutMs)).reply;
+}
+
+/** `lost`: the daemon never got the request (`refused`), or closed before answering it (`closed`). */
+function ipcOnce(socketPath: string, req: IpcRequest, timeoutMs: number) {
+  return new Promise<{ reply: IpcReply; lost?: "refused" | "closed" }>((resolve) => {
     let buf = "";
     let done = false;
-    const finish = (r: IpcReply) => {
+    let sent = false;
+    const finish = (reply: IpcReply, lost?: "refused" | "closed") => {
       if (done) return;
       done = true;
       clearTimeout(timer);
       socket.destroy();
-      resolve(r);
+      resolve({ reply, ...(lost ? { lost } : {}) });
     };
     const socket = createConnection(socketPath);
     const timer = setTimeout(() => finish({ ok: false, error: "The runner did not answer in time." }), timeoutMs);
     socket.setEncoding("utf8");
-    socket.on("connect", () => socket.write(`${JSON.stringify(req)}\n`));
+    socket.on("connect", () => {
+      sent = true;
+      socket.write(`${JSON.stringify(req)}\n`);
+    });
     socket.on("data", (chunk: string) => {
       buf += chunk;
       const nl = buf.indexOf("\n");
@@ -761,13 +787,18 @@ export function ipcCall(socketPath: string, req: IpcRequest, timeoutMs = MCP_CAL
       }
     });
     socket.on("error", () =>
-      finish({
-        ok: false,
-        error: `The DougBot runner is not running on this computer (start it: ${RUNNER_COMMAND} start).`,
-        transient: true,
-      }),
+      finish(
+        {
+          ok: false,
+          error: `The DougBot runner is not running on this computer (start it: ${RUNNER_COMMAND} start).`,
+          transient: true,
+        },
+        sent ? "closed" : "refused",
+      ),
     );
-    socket.on("close", () => finish({ ok: false, error: "The runner closed the connection.", transient: true }));
+    socket.on("close", () =>
+      finish({ ok: false, error: "The runner closed the connection.", transient: true }, sent ? "closed" : "refused"),
+    );
   });
 }
 
@@ -811,6 +842,15 @@ export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
   "show_block",
   "web_search",
   "web_fetch",
+  "image_search",
+  "browser_open",
+  "browser_do",
+  "browser_read",
+  "browser_screenshot",
+  "web_task",
+  "run_code",
+  "create_artifact",
+  "upload_file",
   "find_tools",
   "use_tool",
   PERMISSION_TOOL,
@@ -1663,7 +1703,7 @@ export function claudePermissionSettings(
   if (opts.asksFirst) {
     return {
       permissions: {
-        allow: ["mcp__agentes", ...shellReads, ...missionFolderRules(missionFolder, ["Read"])],
+        allow: ["mcp__agentes", "Skill", "TodoWrite", ...shellReads, ...missionFolderRules(missionFolder, ["Read"])],
         ask: [...WORK_ASK_RULES],
         deny: [...ALWAYS_DENY_RULES, ...homeDeny],
       },
@@ -1673,6 +1713,10 @@ export function claudePermissionSettings(
     permissions: {
       allow: [
         "mcp__agentes",
+        "Skill",
+        "TodoWrite",
+        "Task",
+        "Agent",
         ...shellReads,
         ...FILE_WORK.map((c) => `Bash(${c} *)`),
         ...gitC(GIT_WORK.flatMap((c) => [`Bash(git ${c})`, `Bash(git ${c} *)`])),

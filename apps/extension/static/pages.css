@@ -407,6 +407,15 @@ body {
   display: none;
 }
 
+/* The server's source (docs/adr/doug-0125-source-offer.md): one quiet link under the card. */
+.note--source {
+  text-align: center;
+}
+
+.note--source a {
+  color: inherit;
+}
+
 /* ── Advanced collapsible section ──────────────────────────────────────────────────────────── */
 
 .advanced summary {

@@ -1,5 +1,7 @@
 node_modules
 dist/
+# The Doug team's texts for an image's build, from their private repository (docs/adr/doug-0063, addendum 2026-12-03).
+.doug-texts/
 .data/
 .env
 .env.*
@@ -31,3 +33,10 @@ apps/server/.demo-seed/
 
 # What a new version brings, written before the image is built (apps/web/vite-release-notes.ts).
 release-log.txt
+
+# Android builds of the local modules
+apps/mobile/modules/*/android/build/
+apps/mobile/modules/*/android/.gradle/
+# The commit's export for the image's source offer, made before a build (docs/adr/doug-0125-source-offer.md).
+.source-offer/*
+!.source-offer/README.md

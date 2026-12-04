@@ -365,6 +365,8 @@ export async function checkRoutine(
   deps: { db: Database; context?: ContextDeps },
   at: DraftPlace,
   raw: unknown,
+  /** The person's time zone, already read by a caller that checks many routines at once. */
+  zone?: string,
 ): Promise<ProposedRoutine> {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   if (!at.personId) {
@@ -375,7 +377,7 @@ export async function checkRoutine(
   const prompt = str(r.prompt);
   if (!prompt) throw new ValidationError("Say in the routine's `prompt` what each run does.");
   const schedule = str(r.schedule);
-  const timezone = await routineTimezone(deps.db, at.personId, at.orgId);
+  const timezone = zone ?? (await routineTimezone(deps.db, at.personId, at.orgId));
   const read = await parseSchedule(deps.context ? schedulesOf(deps.context) : null, {
     orgId: at.orgId,
     phrase: schedule,
