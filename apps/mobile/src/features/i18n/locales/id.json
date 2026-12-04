@@ -332,6 +332,11 @@
       "channels": "Grup",
       "people": "Orang"
     },
+    "today": {
+      "decisions_other": "{{count}} keputusan",
+      "changes_other": "{{count}} perubahan",
+      "working_other": "{{count}} bekerja"
+    },
     "ok": "OK",
     "paused": {
       "limit": "Dijeda · batas AI",

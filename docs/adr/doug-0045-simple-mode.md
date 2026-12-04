@@ -338,16 +338,23 @@ glass and no black fills on the light stage, the faces without squares behind th
 a widget over the list that is useful and each person's own. This replaces points 1 to 3 above:
 
 1. **The top bar** (every tab root, `TabTop`): one line, the workspace's own logo (DougBot's where it has none) and its
-   name in bold with its chevron, then the person's face on the system's Liquid Glass (`Glass liquid`). Conversas puts
-   a round glass search before it (`IconButton plate`, `onSearch`) that opens the search in the title's place, with
-   "Cancelar". The system's glass only on this fixed bar: in the list it would be drawn again as it scrolls
+   name in bold with its chevron (a little smaller before it is cut on a narrow phone), then the person's face on the
+   system's Liquid Glass (`Glass liquid`). Conversas puts a round glass search before it (`IconButton plate`,
+   `onSearch`) that opens the search in the title's place, with "Cancelar". Where the bar has room, Buscar is instead
+   the system's search tab on iOS 26 (`role="search"`, `SEARCH_TAB_ROUTE`): a round button apart beside the tab bar that
+   grows into the search field across the bar's place (`SearchTab`, the system's search bar). A phone's bar takes five
+   items with it, so it shows only with four places or fewer (`searchTabShown`); with five, iOS put the fifth into
+   "More". The system's glass only on this fixed bar: in the list it would be drawn again as it scrolls
    (docs/adr/doug-0070-native-chrome.md), so the list keeps the kit's flat glass. The launch's walk lands on the same
    logo (`TAB_LOGO`).
-2. **The person's widgets over the title.** The home's widgets (the redesign's rule 11, the web's: Decisões, Alterações,
-   Time agora and Agenda by default, held to edit, "+ Widget"), each person's own and kept on the server
-   (`chatPrefs.homeWidgets`), take the place of "Hoje". What stopped work (an AI account at its limit, a computer
-   offline) is one line over the list, its sheet holding the notices whole (`StoppedLine`). Then the large title
-   "Conversas" and the chips, on the plain stage (`TabScreen` `large`: no carbon behind the top).
+2. **"Hoje", closed until opened, over the title** (`TodayStrip`; the owner found the old widget row, always open,
+   too close to what the app had before). One line of the kit's glass says what it holds in a few words: what stopped
+   work first (an AI account at its limit, a computer offline: "Rosa parou"), then the counts of the person's own
+   widgets that count something ("4 decisões · 1 alteração · 2 trabalhando", `todaySummary`), its dot amber while
+   something stopped or waits. Opened: what stopped as a row whose sheet holds the notices whole (`StoppedRow`), then
+   the person's widgets small in a row (the web's home widgets, the same choice kept on the server, drawn small by
+   `MiniWidgets`), and the round "+" that chooses them. Open or closed is remembered on the phone (`STORED.todayOpen`).
+   Then the large title "Conversas" and the chips, on the plain stage (`TabScreen` `large`: no carbon behind the top).
 3. **Chips from the first day**: Todas, Não lidas, the person's categories and "+", the kit's own, so the way to make a
    category is in sight before the first one.
 4. **A conversation's row**: the face alone at 56 with its presence badge, the name at 18 in bold with a dot when

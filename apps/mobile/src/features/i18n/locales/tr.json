@@ -339,6 +339,14 @@
       "channels": "Gruplar",
       "people": "Kişiler"
     },
+    "today": {
+      "decisions_one": "{{count}} karar",
+      "decisions_other": "{{count}} karar",
+      "changes_one": "{{count}} değişiklik",
+      "changes_other": "{{count}} değişiklik",
+      "working_one": "{{count}} çalışıyor",
+      "working_other": "{{count}} çalışıyor"
+    },
     "ok": "Yolunda",
     "paused": {
       "limit": "Duraklatıldı · yapay zekâ sınırı",

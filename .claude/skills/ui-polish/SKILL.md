@@ -87,7 +87,7 @@ The glass (docs/adr/doug-0055-redesign-vidro.md; the owner's QA of 24 November 2
 
 The phone's Conversas (the owner's pass of 4 December 2026, docs/adr/doug-0045-simple-mode.md addendum 2026-12-04)
 48. A list of conversations is a chat app's: the face alone at 56 (no square or plate behind it, its presence badge on its corner), the name at 18 in bold, one line of preview at 15 in the quiet tone, the time in the code face at the right, a thin line between rows from the words' edge. At a row's right only what the app knows: the action that waits ("Publicar ↗"), a percent only where a plan counts its steps, "Em pausa" and why, "OK". One row look on every list of conversations (`ListRow` `compact`). `apps/mobile/test/features/home-light.test.ts` holds it.
-49. No card pushes the conversations down: over the title only the person's own widgets (held to edit), and what stopped work is one line whose sheet holds the notices (`StoppedLine`). No black fill on the light stage: the kit's glass, the system's Liquid Glass only on fixed bars (a list redraws it as it scrolls).
+49. No card pushes the conversations down: over the title only "Hoje", one closed line of what stopped and what counts (`TodayStrip`), whose chevron opens what stopped as a row and the person's own widgets small; it remembers being open. No black fill on the light stage: the kit's glass, the system's Liquid Glass only on fixed bars (a list redraws it as it scrolls).
 50. A page's title never ends in "…" nor breaks inside a word at any text size: it grows at most twice, and a search beside it takes a row of its own when the title doesn't fit. A conversation's name wraps to a second line rather than ending in "…"; its preview is the one line that may.
 
 ## Routine for every UI change

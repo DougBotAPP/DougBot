@@ -100,9 +100,13 @@ export function TabTop({
         >
           <View style={styles.switcher}>
             {org?.logo ? <OrgAvatar logo={org.logo} size={LOGO} /> : <DougLogo size={LOGO} />}
+            {/* On a narrow phone (an SE with the larger display zoom, 320 wide) beside three round buttons, the name gives
+                up a little size before it gives up words. */}
             <RNText
               accessibilityRole="header"
               numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.78}
               maxFontSizeMultiplier={CHROME_MAX_SCALE}
               style={[styles.brand, { color: ink.ink }]}
             >

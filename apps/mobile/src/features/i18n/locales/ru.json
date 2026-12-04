@@ -353,6 +353,20 @@
       "channels": "Группы",
       "people": "Люди"
     },
+    "today": {
+      "decisions_one": "{{count}} решение",
+      "decisions_few": "{{count}} решения",
+      "decisions_many": "{{count}} решений",
+      "decisions_other": "{{count}} решения",
+      "changes_one": "{{count}} правка",
+      "changes_few": "{{count}} правки",
+      "changes_many": "{{count}} правок",
+      "changes_other": "{{count}} правки",
+      "working_one": "{{count}} работает",
+      "working_few": "{{count}} работают",
+      "working_many": "{{count}} работают",
+      "working_other": "{{count}} работают"
+    },
     "ok": "В норме",
     "paused": {
       "limit": "На паузе · лимит ИИ",

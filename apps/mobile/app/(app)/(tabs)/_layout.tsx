@@ -1,9 +1,10 @@
 import { NativeTabs } from "expo-router/native-tabs";
-import { HIDDEN_TAB_ROUTES, TAB_INDICATOR, TAB_LIME } from "@/features/shell/places";
+import { HIDDEN_TAB_ROUTES, SEARCH_TAB_ROUTE, searchTabShown, TAB_INDICATOR, TAB_LIME } from "@/features/shell/places";
 import { useTabPlaces } from "@/features/shell/useTabPlaces";
 import { recordAction } from "@/lib/breadcrumbs";
 import { TAB_BADGE } from "@/lib/nav";
 import { haptics, useTheme } from "@/ui";
+import { liquidHere } from "@/ui/Glass";
 import { stageLook } from "@/ui/glass-look";
 import type { SFSymbolName } from "@/ui/headerActions";
 import { tabGlyphKey } from "@/ui/tabGlyphs";
@@ -68,6 +69,19 @@ export default function TabsLayout() {
           {tab.badge ? <NativeTabs.Trigger.Badge>{tab.badge}</NativeTabs.Trigger.Badge> : null}
         </NativeTabs.Trigger>
       ))}
+      {/* Buscar: on iOS 26 the system's search tab, the round button apart (`SEARCH_TAB_ROUTE`), when the bar has
+          room for it (`searchTabShown`); its screen keeps the bar's room as a safe area, so its list scrolls under the
+          search field. */}
+      {searchTabShown(liquidHere, tabs.length) ? (
+        <NativeTabs.Trigger name={SEARCH_TAB_ROUTE} role="search" contentStyle={{ backgroundColor: stage }} />
+      ) : (
+        <NativeTabs.Trigger
+          name={SEARCH_TAB_ROUTE}
+          hidden
+          disableAutomaticContentInsets
+          contentStyle={{ backgroundColor: stage }}
+        />
+      )}
       {HIDDEN_TAB_ROUTES.map((route) => (
         <NativeTabs.Trigger
           key={route}

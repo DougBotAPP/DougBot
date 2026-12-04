@@ -332,6 +332,11 @@
       "channels": "群组",
       "people": "成员"
     },
+    "today": {
+      "decisions_other": "{{count}} 个决定",
+      "changes_other": "{{count}} 处修改",
+      "working_other": "{{count}} 人在工作"
+    },
     "ok": "正常",
     "paused": {
       "limit": "已暂停 · AI 额度",

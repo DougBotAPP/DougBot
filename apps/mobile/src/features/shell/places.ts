@@ -38,6 +38,23 @@ export interface PlaceItem {
 /** Legacy tab routes kept reachable by deep link or address, hidden from both the native and web tab bars. */
 export const HIDDEN_TAB_ROUTES = ["you"] as const;
 
+/**
+ * Buscar's tab (the owner, 4 December 2026): on iOS 26 the system's search tab, a round button apart beside the tab
+ * bar that grows into the search field across the bar's place; hidden where there is none (Android's bar takes five
+ * places at most, the web has its own search), where the tools' Buscar and the top bar's button stay.
+ */
+export const SEARCH_TAB_ROUTE = "find";
+
+/**
+ * The most places the bar holds beside the search tab: a phone's bar takes five items with it, and a sixth goes into
+ * the system's "More" (seen on iOS 27 with five places and the search). Apple's own apps with the round search keep
+ * four places (Music, App Store, Phone).
+ */
+export const PLACES_WITH_SEARCH = 4;
+
+/** Whether Buscar is the round search tab beside the bar: the system's Liquid Glass, and room for it. */
+export const searchTabShown = (liquid: boolean, places: number) => liquid && places <= PLACES_WITH_SEARCH;
+
 /** The selected tab in the brand's lime, readable on each theme's bar. */
 export const TAB_LIME = { dark: "#C5FF52", light: "#3F8500" } as const;
 

@@ -332,6 +332,11 @@
       "channels": "グループ",
       "people": "人"
     },
+    "today": {
+      "decisions_other": "{{count}}件の判断",
+      "changes_other": "{{count}}件の修正",
+      "working_other": "{{count}}人が作業中"
+    },
     "ok": "正常",
     "paused": {
       "limit": "一時停止 · AIの上限",

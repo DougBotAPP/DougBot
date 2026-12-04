@@ -339,6 +339,14 @@
       "channels": "Groepen",
       "people": "Mensen"
     },
+    "today": {
+      "decisions_one": "{{count}} beslissing",
+      "decisions_other": "{{count}} beslissingen",
+      "changes_one": "{{count}} wijziging",
+      "changes_other": "{{count}} wijzigingen",
+      "working_one": "{{count}} aan het werk",
+      "working_other": "{{count}} aan het werk"
+    },
     "ok": "OK",
     "paused": {
       "limit": "Gepauzeerd · AI-limiet",

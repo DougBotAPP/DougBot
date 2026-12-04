@@ -353,6 +353,20 @@
       "channels": "Grupy",
       "people": "Osoby"
     },
+    "today": {
+      "decisions_one": "{{count}} decyzja",
+      "decisions_few": "{{count}} decyzje",
+      "decisions_many": "{{count}} decyzji",
+      "decisions_other": "{{count}} decyzji",
+      "changes_one": "{{count}} zmiana",
+      "changes_few": "{{count}} zmiany",
+      "changes_many": "{{count}} zmian",
+      "changes_other": "{{count}} zmiany",
+      "working_one": "{{count}} pracuje",
+      "working_few": "{{count}} pracują",
+      "working_many": "{{count}} pracuje",
+      "working_other": "{{count}} pracuje"
+    },
     "ok": "OK",
     "paused": {
       "limit": "Wstrzymano · limit AI",

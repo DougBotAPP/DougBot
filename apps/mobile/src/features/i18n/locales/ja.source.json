@@ -782,6 +782,24 @@
   "chats.section.people": {
     "value": "People"
   },
+  "chats.today.decisions": {
+    "value": {
+      "one": "{{count}} decision",
+      "other": "{{count}} decisions"
+    }
+  },
+  "chats.today.changes": {
+    "value": {
+      "one": "{{count}} change",
+      "other": "{{count}} changes"
+    }
+  },
+  "chats.today.working": {
+    "value": {
+      "one": "{{count}} working",
+      "other": "{{count}} working"
+    }
+  },
   "chats.ok": {
     "value": "OK"
   },

@@ -339,6 +339,14 @@
       "channels": "Gruppen",
       "people": "Personen"
     },
+    "today": {
+      "decisions_one": "{{count}} Entscheidung",
+      "decisions_other": "{{count}} Entscheidungen",
+      "changes_one": "{{count}} Änderung",
+      "changes_other": "{{count}} Änderungen",
+      "working_one": "{{count}} arbeitet",
+      "working_other": "{{count}} arbeiten"
+    },
     "ok": "OK",
     "paused": {
       "limit": "Pausiert · KI-Limit",

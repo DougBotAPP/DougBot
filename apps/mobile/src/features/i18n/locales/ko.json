@@ -332,6 +332,11 @@
       "channels": "그룹",
       "people": "사람"
     },
+    "today": {
+      "decisions_other": "결정 {{count}}건",
+      "changes_other": "수정 {{count}}건",
+      "working_other": "{{count}}명 작업 중"
+    },
     "ok": "정상",
     "paused": {
       "limit": "일시 중지 · AI 한도",

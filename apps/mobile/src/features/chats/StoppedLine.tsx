@@ -8,10 +8,8 @@ import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_DARK, DB_FONTES } from "@/brand/tokens";
 import { readValueSync, STORED } from "@/lib/storage";
 import { Icon, useTheme } from "@/ui";
-import { GlassCard } from "@/ui/GlassCard";
-import { glassInk } from "@/ui/glass-look";
+import { glassBox, glassInk, glassLook } from "@/ui/glass-look";
 import { PressScale } from "@/ui/PressScale";
-import { PAGE_X } from "@/ui/rhythm";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
 import { dismissedOutages, noticeText } from "../outages/logic";
@@ -24,21 +22,15 @@ import { useSheet } from "../shared/SheetHost";
 const END = /[.。．]\s*$/u;
 
 /**
- * What stopped someone's work, in one line over Conversas (the owner, 4 December 2026: no card pushes the list down):
- * "Rosa parou · O MacBook Air desconectou", an amber dot, the line's own words from the notices it stands for (an AI
- * account at its limit with agents stopped on it, a computer offline with agents waiting). A tap opens them whole in a
- * sheet, with their ways out (a backup account, another AI, another computer) and their ×. Closed ones stay closed, as
- * there. Nothing stopped, no line.
+ * What stopped someone's work, in a few words each: "Rosa parou" for an AI account at its limit with agents stopped
+ * on it, "O MacBook Air desconectou" for a computer offline with agents waiting, from the notices' own words. Closed
+ * ones stay closed, as in the notices. `again` reads them again once the sheet that may close one is gone.
  */
-export function StoppedLine() {
+export function useStoppedParts() {
   const { t } = useTranslation();
-  const sheet = useSheet();
-  const { scheme } = useTheme();
-  const ink = glassInk(scheme);
   const orgId = useOrgId();
   const ai = useAiLimits(orgId).data?.alerts;
   const { outages } = useMachineOutages();
-  // A notice closed in the sheet: read again once it closes.
   const [, seen] = useState(0);
   const closedAi = dismissedOutages(readValueSync(STORED.aiLimitsDismissed));
   const closedOutages = dismissedOutages(readValueSync(STORED.outagesDismissed));
@@ -55,31 +47,42 @@ export function StoppedLine() {
     ),
     ...outages.filter((o) => !closedOutages.includes(outageKey(o))).map((o) => noticeText(t, o).title),
   ].map((p) => p.replace(END, ""));
-  if (parts.length === 0) return null;
+  return { parts, again: () => seen((n) => n + 1) };
+}
+
+/**
+ * What stopped work as one row inside "Hoje" (the owner, 4 December 2026: not a strip over the list): an amber dot,
+ * its words, a chevron. A tap opens the notices whole in a sheet, with their ways out (a backup account, another AI,
+ * another computer) and their ×.
+ */
+export function StoppedRow({ parts, onClosed }: { parts: readonly string[]; onClosed: () => void }) {
+  const sheet = useSheet();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const plate = glassLook(scheme, "plate");
   const line = parts.join(" · ");
   return (
-    <View style={styles.wrap}>
-      <PressScale
-        onPress={() => sheet.open(<StoppedSheet />, { onClose: () => seen((n) => n + 1) })}
-        accessibilityRole="button"
-        accessibilityLabel={line}
-        to={0.98}
-      >
-        <GlassCard kind="card" radius={RADIUS} style={styles.pill}>
-          <View style={[styles.dot, { backgroundColor: DB_DARK.atencao }]} />
-          <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.line, { color: ink.ink }]}>
-            {line}
-          </RNText>
-          <View>
-            <Icon name="right" size={14} color={ink.ink2} />
-          </View>
-        </GlassCard>
-      </PressScale>
-    </View>
+    <PressScale
+      onPress={() => sheet.open(<StoppedSheet />, { onClose: onClosed })}
+      accessibilityRole="button"
+      accessibilityLabel={line}
+      to={0.98}
+      fill={false}
+    >
+      <View style={[styles.row, glassBox(plate, ROW_RADIUS), { backgroundColor: plate.solid }]}>
+        <View style={[styles.dot, { backgroundColor: DB_DARK.atencao }]} />
+        <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.line, { color: ink.ink }]}>
+          {line}
+        </RNText>
+        <View>
+          <Icon name="right" size={14} color={ink.ink2} />
+        </View>
+      </View>
+    </PressScale>
   );
 }
 
-/** The notices whole, in the sheet the line opens. */
+/** The notices whole, in the sheet the row opens. */
 function StoppedSheet() {
   return (
     <View style={styles.sheet}>
@@ -89,16 +92,14 @@ function StoppedSheet() {
   );
 }
 
-/** A row's 44 for a finger, its corner the kit's (30% of it, rule 16a's rounded-inside-rounded aside). */
-const LINE_H = 44;
-const RADIUS = 14;
+/** The row's corner inside "Hoje": the card's 22 less the 8 around it (rounded inside rounded). */
+const ROW_RADIUS = 14;
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: PAGE_X, paddingBottom: 8 },
-  pill: {
-    minHeight: LINE_H,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+  row: {
+    minHeight: 40,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,

@@ -346,6 +346,17 @@
       "channels": "Grupos",
       "people": "Personas"
     },
+    "today": {
+      "decisions_one": "{{count}} decisión",
+      "decisions_many": "{{count}} decisiones",
+      "decisions_other": "{{count}} decisiones",
+      "changes_one": "{{count}} cambio",
+      "changes_many": "{{count}} cambios",
+      "changes_other": "{{count}} cambios",
+      "working_one": "{{count}} trabajando",
+      "working_many": "{{count}} trabajando",
+      "working_other": "{{count}} trabajando"
+    },
     "ok": "OK",
     "paused": {
       "limit": "En pausa · límite de la IA",

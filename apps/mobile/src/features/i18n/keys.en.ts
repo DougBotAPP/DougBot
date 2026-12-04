@@ -352,6 +352,15 @@ export const featureKeysEn = {
       channels: "Groups",
       people: "People",
     },
+    /** Chats' closed "Today": a widget's count in a few words ("4 decisions · 1 change"). */
+    today: {
+      decisions_one: "{{count}} decision",
+      decisions_other: "{{count}} decisions",
+      changes_one: "{{count}} change",
+      changes_other: "{{count}} changes",
+      working_one: "{{count}} working",
+      working_other: "{{count}} working",
+    },
     /** At an agent's row's right on Chats when all is well: it watches over something of its own. */
     ok: "OK",
     /** Why an agent stopped: its tag on Chats, in place of its last line. */
