@@ -145,9 +145,6 @@
   "approval": {
     "asksIn": "demande votre approbation · #{{channel}}",
     "asksYou": "demande votre approbation",
-    "expiresIn_one": "expire dans {{count}} min",
-    "expiresIn_many": "expire dans {{count}} min",
-    "expiresIn_other": "expire dans {{count}} min",
     "refuse": "Refuser",
     "approve": "Approuver",
     "hold": "Maintenir pour approuver",
@@ -203,6 +200,13 @@
       "expired": "Expiré sans réponse.",
       "canceled": "L'agent a annulé la demande.",
       "scheduled": "Approuvé. L'action se lancera toute seule {{when}}."
+    },
+    "fromMailbox": "depuis {{from}}",
+    "details": {
+      "does": "Ce que {{name}} va faire",
+      "exact": "Seulement cette fois et avec ces valeurs. L'appel exact : `{{call}}`",
+      "from": "D'où ça vient",
+      "asked": "Demandée"
     }
   },
   "chats": {
@@ -1937,7 +1941,6 @@
       "forgotten": "Oublié"
     },
     "thinks": "Réfléchit avec",
-    "asksApproval": "Demande votre approbation",
     "uses": {
       "title": "Ce qu'il peut utiliser",
       "title_female": "Ce qu'elle peut utiliser",

@@ -5,8 +5,6 @@ import {
   browserFrameDataUrl,
   browserSteps,
   type DesktopViewState,
-  handoffFuse,
-  handoffTimeLeft,
   isOpenHandoff,
   type LiveRun,
   profileLiveKey,
@@ -37,10 +35,10 @@ import {
 } from "react-native";
 import { useAppActive } from "@/lib/useAppActive";
 import { Sky } from "@/sky/Sky";
-import { Button, Fuse, Icon, PixelOrbit, Text, useToast } from "@/ui";
+import { Button, Icon, PixelOrbit, Text, useToast } from "@/ui";
 import { ScreenWatch, type ScreenWatchHandle } from "../computer/ScreenWatch";
 import { MachineToolButton } from "../devices/ToolOneClick";
-import { useColors, useDirectory, useEdition, useMeId, useNow, useOrgId } from "../shared/hooks";
+import { useColors, useDirectory, useEdition, useMeId, useOrgId } from "../shared/hooks";
 import { agentLook, genderOf } from "../shared/logic";
 import { successHaptic, tapHaptic, useSurface } from "../shared/parts";
 import { framesWanted, pageGapKey, pageNoteOf, siteOf, skyBehind, stepText, waitsForPage } from "./logic";
@@ -110,7 +108,6 @@ export function BrowserCard({
   const raised = useSurface("e2");
   // The Cloud's computer is always on: when it doesn't answer, it says so.
   const cloud = useEdition() === "cloud";
-  const now = useNow(15_000);
   const actions = useBrowserHandoffActions(orgId);
   const profileActions = useBrowserProfileMutations(orgId);
   const [ownOpen, setOwnOpen] = useState(false);
@@ -304,15 +301,12 @@ export function BrowserCard({
   const title =
     asked || host || (surface ? "" : idle ? t("browser.inCard.group", agentGrammar(name)) : t("browser.watch.title"));
   const hasAction = Boolean(mine && handoff) || waiting || (!controller && canTake);
-  const left = waiting ? handoffTimeLeft(t, handoff, now) : null;
   const subtitle = mine
     ? host
       ? t("mobile.browser.card.inControlAt", { host })
       : t("mobile.browser.live.inControl")
     : waiting
-      ? left !== null
-        ? t("mobile.browser.card.needsFor", { name, time: left })
-        : t("mobile.browser.card.needs", { name })
+      ? t("mobile.browser.card.needs", { name })
       : helper
         ? t("mobile.browser.live.helping", { name: helper })
         : closed
@@ -603,9 +597,6 @@ export function BrowserCard({
           ) : null}
         </>
       ) : null}
-      {waiting && handoff?.expiresAt ? (
-        <Fuse color={color} remaining={handoffFuse(handoff, now)} style={styles.fuse} />
-      ) : null}
     </View>
   );
 }
@@ -683,7 +674,6 @@ const styles = StyleSheet.create({
   note: { paddingHorizontal: 12, paddingVertical: 10 },
   log: { paddingHorizontal: 12, paddingVertical: 6 },
   step: { flexDirection: "row", alignItems: "center", paddingVertical: 6 },
-  fuse: { marginTop: 0 },
   pressed: { opacity: 0.7 },
   pressedWord: { opacity: 0.6 },
 });

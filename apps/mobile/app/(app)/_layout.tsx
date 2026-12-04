@@ -267,6 +267,8 @@ function AppStack() {
         options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }}
       />
       <Stack.Screen name="approval/[id]" options={approvalSheet} />
+      <Stack.Screen name="approval-details/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="approval-text/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="join-requests" options={requestsSheet} />
       <Stack.Screen name="switch-computer/[machineId]" options={switchSheet} />
       <Stack.Screen name="agent-switch/[id]" options={switchSheet} />

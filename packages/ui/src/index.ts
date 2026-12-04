@@ -386,7 +386,6 @@ export {
   type BrowserPixelKind,
   BrowserStrip,
   CriteriaPixels,
-  ExpiryFuse,
   type MonthDay,
   MonthRuns,
   PageSilhouette,

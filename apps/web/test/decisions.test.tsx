@@ -146,7 +146,7 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     await click(main);
     expect(main.getAttribute("aria-expanded")).toBe("true");
     const card = row.querySelector(".dc-item__card") as HTMLElement;
-    expect(within(card).getByRole("button", { name: "Agora não" })).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Recusar" })).toBeTruthy();
     // Remind me later and Done stay on the card.
     expect(within(card).getByRole("button", { name: "Lembrar depois" })).toBeTruthy();
     expect(within(card).getByRole("button", { name: "Feito" })).toBeTruthy();

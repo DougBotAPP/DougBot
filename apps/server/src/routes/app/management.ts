@@ -42,6 +42,7 @@ import {
   listMembers,
   listRuns,
   makeDefaultCredential,
+  marketplaceOriginForAgent,
   memberPresence,
   memberStatus,
   myIssuesView,
@@ -121,6 +122,7 @@ import {
   CanceledReturn,
   ChatPrefs,
   Credential,
+  MarketplaceOrigin,
   Model,
   ModelTier,
   PendingReturn,
@@ -403,6 +405,9 @@ const AgentDetail = z
     mediaReplies: z.boolean().openapi({
       description:
         "It may send a sticker or a GIF (ADR 0091): when someone asks for one, and after a light reply as often as the workspace's `agentMedia` allows.",
+    }),
+    marketplace: MarketplaceOrigin.nullable().optional().openapi({
+      description: "Marketplace origin and safe 3-way sync status (null when authored locally or hidden).",
     }),
   })
   .openapi("AgentDetail");
@@ -1649,6 +1654,7 @@ export function managementRoutes(deps: AppDeps) {
       const v = agentView(d.agent);
       const [seesCost, viewer] = await Promise.all([canViewCost(db, userId, orgId), getMembership(db, userId, orgId)]);
       const seesDetails = seesAgentDetails(d.agent, userId, viewer);
+      const marketplace = seesDetails ? await marketplaceOriginForAgent(db, orgId, d.agent) : null;
       const month = seesDetails
         ? d.month
         : { ...d.month, budgetUsedPercent: 0, tokens: 0, runs: 0, failures: 0, byDay: [] };
@@ -1683,6 +1689,7 @@ export function managementRoutes(deps: AppDeps) {
           appearance: v.appearance,
           photo: v.photo,
           mediaReplies: v.mediaReplies,
+          marketplace,
           channels: d.channels,
           createdAt: v.createdAt.toISOString(),
         },

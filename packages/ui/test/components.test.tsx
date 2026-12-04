@@ -33,6 +33,7 @@ import {
   MenuRadioGroup,
   MenuReactions,
   Message,
+  MessageLookContext,
   MessageText,
   Meter,
   RunMark,
@@ -743,6 +744,29 @@ describe("Message", () => {
     expect(rule(".ac-msg__avatar .ac-avatar:not(.ac-avatar--xs)")).toContain("width: var(--name-face)");
     expect(rule(".ac-mediarow")).toContain("--mediarow-face: var(--name-face);");
     expect(rule(".ac-msg__avatar")).toContain("align-self: flex-start");
+  });
+
+  test("cardHead hides the visual header in bubbles mode while keeping it in comfortable mode and for screen readers", () => {
+    const bubbles = render(
+      <MessageLookContext.Provider value={{ style: "bubbles", tone: "light", mine: "#0f7a5a", names: true }}>
+        <Message author="Ada" time="10:02" bare cardHead>
+          <div className="ac-card">cartão</div>
+        </Message>
+      </MessageLookContext.Provider>,
+    );
+    const hiddenHead = bubbles.container.querySelector(".ac-visually-hidden");
+    expect(hiddenHead?.textContent).toContain("Ada");
+    expect(bubbles.container.querySelector(".ac-msg__head")).toBeNull();
+    expect(bubbles.container.querySelector(".ac-msg__bubble-head")).toBeNull();
+
+    const comfortable = render(
+      <MessageLookContext.Provider value={{ style: "comfortable", tone: "light", mine: "#0f7a5a", names: true }}>
+        <Message author="Ada" time="10:02" bare cardHead>
+          <div className="ac-card">cartão</div>
+        </Message>
+      </MessageLookContext.Provider>,
+    );
+    expect(comfortable.container.querySelector(".ac-msg__head")?.textContent).toContain("Ada");
   });
 });
 
