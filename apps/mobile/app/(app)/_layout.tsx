@@ -1,4 +1,4 @@
-import { usePrefetchRecent, useSendWaiting } from "@dougbot/client";
+import { useBoot, usePrefetchRecent, useSendWaiting } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { type ErrorBoundaryProps, Stack } from "expo-router";
 import type { ReactElement } from "react";
@@ -99,6 +99,8 @@ function AppStack() {
   useSounds();
   useRememberAgentLooks();
   const { orgId } = useOrg();
+  // Seed all shared first-screen caches in one boot call before child tabs trigger individual requests (ADR 0268).
+  useBoot(orgId);
   // The unread and latest conversations load while the app is idle: opening them is instant.
   usePrefetchRecent(orgId);
   // What I sent while the connection was down goes out once it's back, whatever screen is open.

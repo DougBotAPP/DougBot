@@ -3961,9 +3961,21 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             ...inChannel.filter((m) => m.threadId === options.threadId),
           ]);
         }
-        // Like the server: the latest `limit` before `before`, oldest first.
-        const top = inChannel.filter((m) => m.threadId === null && (!options.before || m.createdAt < options.before));
-        return structuredClone(options.limit ? top.slice(-options.limit) : top);
+        // Like the server: `after` pages forwards ascending; otherwise latest `limit` before `before`, oldest first.
+        const top = inChannel.filter(
+          (m) =>
+            m.threadId === null &&
+            (!options.before || m.createdAt < options.before) &&
+            (!options.after || m.createdAt > options.after),
+        );
+        const page = options.after
+          ? options.limit
+            ? top.slice(0, options.limit)
+            : top
+          : options.limit
+            ? top.slice(-options.limit)
+            : top;
+        return structuredClone(page);
       },
       post: async (orgId, channelId, input) => {
         log("chat.post", orgId, channelId, input);

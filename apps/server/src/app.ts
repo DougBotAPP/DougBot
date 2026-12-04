@@ -13,6 +13,7 @@ import { registerAppLinks } from "./app-links";
 import { authHandler, signInPageUrl } from "./auth";
 import { apiBodyLimit } from "./http/body-limit";
 import { requestLimitIp } from "./http/client-ip";
+import { compressJson } from "./http/compress";
 import { errorPages } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
 import { createLogger, type Logger, loggedPath } from "./logger";
@@ -28,6 +29,7 @@ import { appRoutes } from "./routes/app/apps";
 import { artifactRoutes } from "./routes/app/artifacts";
 import { auditRoutes } from "./routes/app/audit";
 import { billingRoutes } from "./routes/app/billing";
+import { bootRoutes } from "./routes/app/boot";
 import { browserRoutes } from "./routes/app/browser";
 import { browserProfileRoutes } from "./routes/app/browser-profiles";
 import { bugReportRoutes } from "./routes/app/bug-reports";
@@ -248,6 +250,11 @@ export function createApp(options: AppOptions) {
     api.use("/app/organizations/:orgId/agents/:agentId/:part", agentDetailsGate(deps));
     api.use("/app/organizations/:orgId/*", readOnlyWhileDeleting(deps));
     api.route("/app", accountRoutes(deps));
+    // A workspace's first screen in one read, each part through its own route on this app (ADR 0268).
+    api.route(
+      "/app",
+      bootRoutes(deps, async (request) => app.request(request)),
+    );
     api.route("/app", legalRoutes(deps));
     api.route("/app", accessRoutes(deps));
     api.route("/app", agentRoutes(deps));
@@ -475,6 +482,9 @@ export function createApp(options: AppOptions) {
   // Ties a request's failure in the log to its report, and to what the client saw (`X-Request-Id`).
   app.use("/api/*", requestId());
   app.use("/api/*", apiBodyLimit);
+  // The apps' JSON gzipped (`http/compress.ts`, ADR 0268): registered before the middlewares that finish an answer,
+  // so it sees the answer as it leaves. Only the app's API: the operator's has its own listener.
+  app.use("/api/app/*", compressJson);
   // Security headers on every response: the app may not be framed (clickjacking of approval, merge and deploy
   // cards), <base> is pinned to our own origin, and HSTS is sent where the instance is served over TLS. `frame-src`
   // keeps a frame on our pages from navigating itself to another site with what it holds: an agent's page has no

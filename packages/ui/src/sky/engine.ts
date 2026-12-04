@@ -15,6 +15,7 @@
  * element's CSS background shows.
  */
 import { onScreenNow } from "../device";
+import { onSight } from "../sight";
 import {
   blobsAt,
   type CalmZone,
@@ -120,23 +121,29 @@ const REDUCE = "(prefers-reduced-motion: reduce)";
 export const prefersReducedMotion = () =>
   typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(REDUCE).matches;
 
-/** Every sky held still (`holdSkies`), and what each live sky does when that changes. */
+/** Every sky held still (`holdSkies`, or nobody looking via `sight`), and what each live sky does then. */
 let held = false;
+let away = false;
 const onHold = new Set<() => void>();
 
+const setHeld = (next: { held?: boolean; away?: boolean }) => {
+  const before = held || away;
+  held = next.held ?? held;
+  away = next.away ?? away;
+  if (before !== (held || away)) for (const changed of onHold) changed();
+};
+
+onSight((now) => setHeld({ away: now !== "present" }));
+
 /**
- * Holds every sky still, as with reduced motion: drawn once, and again on a resize or a theme change. For the Linux
- * app, whose WebKitGTK paints without the GPU there (its DMA-BUF renderer is off, apps/desktop/src-tauri/src/main.rs):
- * each frame of a moving sky repainted it and everything over it in software, 30 times a second, which kept a core
- * busy and made clicks slow.
+ * Holds every sky still, as with reduced motion: drawn once, and again on a resize or a theme change. For desktop
+ * software renderers: each frame of a moving sky repainted it and everything over it on the CPU.
  */
 export function holdSkies(hold = true) {
-  if (held === hold) return;
-  held = hold;
-  for (const changed of onHold) changed();
+  setHeld({ held: hold });
 }
 
-export const skiesHeld = () => held;
+export const skiesHeld = () => held || away;
 
 interface Sky {
   dirty: boolean;
@@ -189,7 +196,7 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   if (!ctx || !parent) return () => {};
   const host: HTMLElement = parent;
   const motion = typeof window.matchMedia === "function" ? window.matchMedia(REDUCE) : null;
-  let reduced = held || motion?.matches === true;
+  let reduced = skiesHeld() || motion?.matches === true;
   let w = 0;
   let h = 0;
   let px = 0;
@@ -416,7 +423,7 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   watchTheme();
   // The setting can change while the page is open: a still sky starts moving, a moving one stops.
   const onMotion = () => {
-    reduced = held || motion?.matches === true;
+    reduced = skiesHeld() || motion?.matches === true;
     sky.dirty = true;
     wake();
   };

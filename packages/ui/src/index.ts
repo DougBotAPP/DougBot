@@ -32,14 +32,17 @@ export {
   spriteGrid,
 } from "./agent/engine.js";
 export {
+  type AgentMotion,
   type AgentReaction,
   addLiveAgent,
+  agentMotion,
   agentReactionOf,
   getGaze,
   playAgentReaction,
   REACTION_SECONDS,
   reactionPose,
   setGaze,
+  wakeLiveAgents,
 } from "./agent/live";
 export { addLiveSticker, liveStickerCount } from "./agent/sticker-live";
 export {
@@ -125,7 +128,7 @@ export {
   botEstado,
 } from "./components/Avatar";
 export { BotFace } from "./components/BotFace";
-export { BotVivo, type BotVivoProps, FIGURA_DA_FORMA, opcoesDoBot } from "./components/BotVivo";
+export { BotVivo, type BotVivoProps, botVivoPaused, FIGURA_DA_FORMA, opcoesDoBot } from "./components/BotVivo";
 export {
   BRAIN_ICONS,
   BrainIcon,
@@ -575,6 +578,7 @@ export {
   zonedInstant,
 } from "./recurrence";
 export { fold, matchesWords } from "./search";
+export { IDLE_MS, lastInputAt, onSight, type Sight, sight, watchSight } from "./sight";
 export { pixelBurst, pixelConfetti, sparkTones } from "./sky/burst";
 export { ditherCells, ditherSvg, ditherTones, ditherUrl } from "./sky/dither";
 export {

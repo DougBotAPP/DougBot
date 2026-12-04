@@ -1,7 +1,8 @@
-import { useMe } from "@dougbot/client";
+import { keys, useBoot, useMe } from "@dougbot/client";
 import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
 import { labShape } from "@dougbot/client/lib/simple-mode";
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
@@ -47,6 +48,7 @@ import { inDesktopApp } from "@/lib/desktop";
 import { notePlace } from "@/lib/return-to";
 import { rememberPlace, showWorkspace } from "@/lib/start";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
+import { markFirstRows } from "@/lib/vitals";
 import { LiveVoiceProvider } from "@/live-voice/LiveVoice";
 import { RealtimeProvider } from "@/realtime/context";
 
@@ -115,6 +117,26 @@ function OrgLayout() {
   // The cached person, so a new logo or workspace name shows at once, not at the next navigation.
   const me = useMe().data ?? loaded.me;
   const membership = membershipIn(me, orgId);
+  useBoot(membership ? orgId : "");
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!membership) return;
+    const hasRows = () =>
+      Boolean(
+        (queryClient.getQueryData<unknown[]>(keys.channels(orgId))?.length ?? 0) > 0 ||
+          (queryClient.getQueryData<unknown[]>(keys.dms(orgId))?.length ?? 0) > 0,
+      );
+    if (hasRows()) {
+      markFirstRows();
+      return;
+    }
+    const off = queryClient.getQueryCache().subscribe(() => {
+      if (!hasRows()) return;
+      markFirstRows();
+      off();
+    });
+    return off;
+  }, [membership, orgId, queryClient]);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const href = useRouterState({ select: (s) => s.location.href });
   // "Criar agente" is a focused flow with its own rail: no sidebar while it's open (admins only; others see why not).
