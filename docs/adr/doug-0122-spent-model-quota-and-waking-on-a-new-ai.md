@@ -126,3 +126,16 @@ plan, never the model it mapped to. This replaces the earlier words there, which
   all", and opens the key's models on that one, where the person sees and chooses it. A reply stored before reads the
   same.
 - A model a person chose is still named. The AI settings pages, where models are chosen, are unchanged.
+
+## Addendum 2026-12-04: a provider's words name no model either
+
+A wait's note that repeats the provider's words ("answered with an error (…)") could name a model nobody chose. What
+people read of those words now has every model taken out and the rest kept (`withoutModelNames`): the catalog's ids and
+names, and any id of the Claude, GPT, Gemini and DeepSeek families that carries a number or a model's word, each read as
+"…". An address ("gemini-api") and a program ("claude-code") stay.
+
+- Applied to a provider's words as notes and a failed run's reason show them (`providerFailureOf`), and to a coding
+  program's words in the same note. The run's steps keep the error as it came.
+- This takes the name out of a person's own model too: where it matters, the agent's settings say which model it is.
+- A coding program's own failure on a run or on the right hand's card ("stopped with an error (…)") still says its
+  words as they came.

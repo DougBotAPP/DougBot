@@ -452,3 +452,20 @@ test("a new message to a run of a fixed model the key doesn't offer asks one who
   expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
   expect(w.asked().at(-1)).toBe("gemini-3.8-flash");
 });
+
+test("a wait that repeats the provider's words names no model in them", async () => {
+  const words =
+    "The model models/gemini-3.8-flash (Gemini 3.8 Flash) is in a conflicting state, retry on gemini-9-ultra-flash.";
+  const w = await world("gemini-3.8-flash", () => new ProviderError("conflict", true, 409, undefined, words));
+  await w.say("oi");
+  // Its job's retries first, then the wait.
+  const parked = async () => ((await w.runs())[0]?.transcript as { outage?: unknown } | null)?.outage;
+  for (let i = 0; i < 8 && !(await parked()); i++) {
+    await w.fx.db.update(schema.outbox).set({ nextAttemptAt: new Date() }).where(eq(schema.outbox.status, "pending"));
+    await drainOutbox(w.fx.db, w.handlers);
+  }
+  const [note] = await agentNotes(w.fx);
+  const said = "The model … (…) is in a conflicting state, retry on ….";
+  expect(note?.meta).toMatchObject({ bodyCode: "provider_wait_said", bodyParams: { detail: said } });
+  expect(JSON.stringify([note?.body, note?.meta.bodyParams])).not.toMatch(/gemini-|Flash/);
+});
