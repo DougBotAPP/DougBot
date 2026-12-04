@@ -5,9 +5,11 @@ import {
   endLiveActivity,
   FCM_PUSH_TOKEN,
   liveActivityStartFor,
+  liveActivityStateFor,
   PUSH_STALE_MAX,
   registerLiveActivity,
   registerPushDevice,
+  setLiveActivityPresence,
   stalePushNotifications,
   unregisterPushDevice,
   vapidKeys,
@@ -218,15 +220,32 @@ export function pushRoutes(deps: AppDeps) {
     },
   );
 
-  // Live Activities (docs/adr/doug-0021-lock-screen.md): only when this server pushes straight to Apple.
+  // Live Activities (docs/adr/doug-0021-lock-screen.md, addendum 2026-12-04): the app starts and updates them itself;
+  // this server also pushes their updates while the app is closed, only when it pushes straight to Apple.
   app.use("/organizations/*", requireSession(deps.auth));
 
   const LiveState = z.object({
-    title: z.string(),
-    line: z.string(),
-    progress: z.number(),
     phase: z.enum(["queued", "work", "wait", "done", "stopped", "failed"]),
+    agentId: z.string(),
+    agentName: z.string(),
+    role: z.string(),
+    color: z.string(),
+    line: z.string(),
+    detail: z.string(),
+    stepsDone: z.number().int(),
+    steps: z.number().int(),
+    stepLine: z.string(),
+    since: z.number(),
+    open: z.number().int(),
+    faces: z.array(z.string()),
+    answers: z.array(z.string()),
+    questionId: z.string(),
+    channelId: z.string(),
+    threadId: z.string(),
+    stale: z.string(),
   });
+  /** Seconds since 1970, as `…/start` gave it. */
+  const Since = z.coerce.number().int().positive().max(4_102_444_800);
 
   app.openapi(
     createRoute({
@@ -234,9 +253,9 @@ export function pushRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/live-activities/start",
       tags,
       security,
-      summary: "What a Live Activity for a message you sent would follow",
+      summary: "What a Live Activity for a message you sent would show",
       description:
-        "The run your message started, its agent and what the activity shows first. `available` false: this server sends no Live Activity updates (no APNs key of its own, e.g. through the push relay), so the app starts none.",
+        "The run your message started, its agent, where the activity starts following your work (`since`) and what it shows first. `available` says whether this server also pushes its updates while the app is closed (its own APNs key); without it the app updates the activity itself while it runs.",
       request: { params: OrgParams, query: z.object({ messageId: z.uuid(), locale: Locale }) },
       responses: {
         200: json(
@@ -248,6 +267,7 @@ export function pushRoutes(deps: AppDeps) {
                 agentId: z.string(),
                 agentName: z.string(),
                 agentHandle: z.string(),
+                since: z.number(),
                 state: LiveState,
               })
               .nullable(),
@@ -257,11 +277,47 @@ export function pushRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
-      if (!deps.adapters.liveActivities) return c.json({ available: false, start: null }, 200);
       const { orgId } = c.req.valid("param");
       const { messageId, locale } = c.req.valid("query");
       const start = await liveActivityStartFor(db, c.get("user").id, orgId, messageId, locale);
-      return c.json({ available: true, start }, 200);
+      return c.json({ available: Boolean(deps.adapters.liveActivities), start }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/live-activities/state",
+      tags,
+      security,
+      summary: "What your Live Activity shows now",
+      description:
+        "Your work in this workspace since `since`, as the activity shows it: the app updates the activity with it while it runs. `ended`: nothing is open any more, the activity ends with `state` and stays `dismissInMs`. `state` null: nothing to show.",
+      request: { params: OrgParams, query: z.object({ since: Since, locale: Locale }) },
+      responses: {
+        200: json(
+          z.object({
+            state: LiveState.nullable(),
+            ended: z.boolean(),
+            dismissInMs: z.number().int(),
+            pushes: z.boolean(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const summary = await liveActivityStateFor(db, c.get("user").id, orgId, c.req.valid("query"));
+      return c.json(
+        {
+          state: summary?.state ?? null,
+          ended: summary?.ended ?? true,
+          dismissInMs: summary?.dismissInMs ?? 0,
+          pushes: Boolean(deps.adapters.liveActivities),
+        },
+        200,
+      );
     },
   );
 
@@ -271,15 +327,15 @@ export function pushRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/live-activities",
       tags,
       security,
-      summary: "Register a Live Activity's push token for a run you started",
+      summary: "Register a Live Activity's push token for your work in this workspace",
       description:
-        "The server then updates the activity from the run and ends it with the run. 409 `live_activities_off` when this server sends none.",
+        "The server then updates the activity while the app is closed and ends it once nothing is open. 409 `live_activities_off` when this server sends none (no APNs key of its own): the app keeps updating it itself.",
       request: {
         params: OrgParams,
         body: body(
           z.object({
-            runId: z.uuid(),
             token: IosToken,
+            since: Since,
             appId: z.string().max(APNS_APP_ID_MAX).refine(apnsAppIdValid, "must be a bundle id").optional(),
             sandbox: z.boolean().optional(),
             locale: Locale,
@@ -299,6 +355,31 @@ export function pushRoutes(deps: AppDeps) {
       const limit = await deps.adapters.rateLimiter.consume(`live:${user.id}`, { limit: 60, windowMs: 3600_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many. Try again later.");
       await registerLiveActivity(db, user.id, c.req.valid("param").orgId, c.req.valid("json"));
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/push/live-activities/presence",
+      tags,
+      security,
+      summary: "The app shows a Live Activity itself, or no longer does",
+      description:
+        "`present` true while the app is open and updates the activity (say it again within two minutes): the server pushes nothing but its end meanwhile. False once the app goes to the background: the server's next push repeats the whole state.",
+      request: { body: body(z.object({ token: IosToken, present: z.boolean() })) },
+      responses: { 204: noContent[204], ...errors, 429: errorResponse("Too many") },
+    }),
+    async (c) => {
+      const user = c.get("user");
+      const limit = await deps.adapters.rateLimiter.consume(`live-presence:${user.id}`, {
+        limit: 600,
+        windowMs: 3600_000,
+      });
+      if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many. Try again later.");
+      const { token, present } = c.req.valid("json");
+      await setLiveActivityPresence(db, user.id, token, present);
       return c.body(null, 204);
     },
   );

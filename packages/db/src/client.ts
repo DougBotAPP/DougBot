@@ -1050,6 +1050,12 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "live_activities_run_id_index" ON "live_activities" USING btree ("run_id")`,
   `CREATE INDEX IF NOT EXISTS "live_activities_open_idx" ON "live_activities" USING btree ("created_at") WHERE "live_activities"."ended_at" is null`,
+  // One activity per person and workspace (docs/adr/doug-0021-lock-screen.md, addendum 2026-12-04): their work since
+  // `since`, no single run; `present_until` while the app shows it itself.
+  `ALTER TABLE "live_activities" ALTER COLUMN "run_id" DROP NOT NULL`,
+  `ALTER TABLE "live_activities" ALTER COLUMN "agent_id" DROP NOT NULL`,
+  `ALTER TABLE "live_activities" ADD COLUMN IF NOT EXISTS "since" timestamp with time zone`,
+  `ALTER TABLE "live_activities" ADD COLUMN IF NOT EXISTS "present_until" timestamp with time zone`,
   // Each assignee's tasks in a queue, in the order they reached them (docs/adr/doug-0022-task-queue-order.md): lowest
   // first, null with no assignee. Open tasks already assigned line up once, when the column comes, by when they were
   // assigned (their last "assigned" event), or made when none.

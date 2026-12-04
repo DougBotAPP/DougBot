@@ -25,35 +25,43 @@ async function ownerWithMessage(server: TestServer) {
 }
 
 describe("Live Activities", () => {
-  test("through the push relay (no sender): none to start, and a token is refused", async () => {
+  test("through the push relay (no sender): the app still starts one and updates it itself; a token is refused", async () => {
     t = await createTestServer();
     const { owner, orgId, messageId } = await ownerWithMessage(t);
-    const start = await owner(
-      `/api/app/organizations/${orgId}/live-activities/start?messageId=${messageId}&locale=pt-BR`,
-    );
-    expect(await start.json()).toEqual({ available: false, start: null });
+    const start = (await (
+      await owner(`/api/app/organizations/${orgId}/live-activities/start?messageId=${messageId}&locale=pt-BR`)
+    ).json()) as { available: boolean; start: { since: number; state: { phase: string; agentName: string } } | null };
+    expect(start.available).toBe(false);
+    expect(start.start?.state).toMatchObject({ phase: "queued", agentName: "Dev" });
+    const since = start.start?.since ?? 0;
+    const now = (await (
+      await owner(`/api/app/organizations/${orgId}/live-activities/state?since=${since}&locale=pt-BR`)
+    ).json()) as { state: { line: string } | null; ended: boolean; pushes: boolean };
+    expect(now).toMatchObject({ ended: false, pushes: false, state: { line: "Na fila · revisa a Lâmina 21" } });
     const put = await owner(`/api/app/organizations/${orgId}/live-activities`, {
       method: "PUT",
-      json: { runId: messageId, token: TOKEN, locale: "pt-BR" },
+      json: { token: TOKEN, since, locale: "pt-BR" },
     });
     expect(put.status).toBe(409);
   });
 
-  test("straight to Apple: the run a message started, its token registered, the end pushed", async () => {
+  test("straight to Apple: its token registered, the app says when it shows it, the end", async () => {
     const sender = createFakeLiveActivitySender();
     t = await createTestServer({ liveActivities: sender });
     const { owner, orgId, messageId } = await ownerWithMessage(t);
     const start = (await (
       await owner(`/api/app/organizations/${orgId}/live-activities/start?messageId=${messageId}&locale=pt-BR`)
-    ).json()) as { available: boolean; start: { runId: string; agentName: string; state: { line: string } } | null };
+    ).json()) as { available: boolean; start: { since: number; agentName: string } | null };
     expect(start.available).toBe(true);
     if (!start.start) throw new Error("no run");
     expect(start.start.agentName).toBe("Dev");
     const put = await owner(`/api/app/organizations/${orgId}/live-activities`, {
       method: "PUT",
-      json: { runId: start.start.runId, token: TOKEN, appId: "app.dougbot", locale: "pt-BR" },
+      json: { token: TOKEN, since: start.start.since, appId: "app.dougbot", locale: "pt-BR" },
     });
     expect(put.status).toBe(204);
+    const away = await owner("/api/app/push/live-activities/presence", { json: { token: TOKEN, present: false } });
+    expect(away.status).toBe(204);
     const ended = await owner("/api/app/push/live-activities/end", { json: { token: TOKEN } });
     expect(ended.status).toBe(204);
   });
