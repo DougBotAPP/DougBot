@@ -1,0 +1,46 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/doug_talk_bg_panel"
+    android:orientation="horizontal"
+    android:padding="8dp">
+  <LinearLayout
+      android:id="@+id/doug_talk_voice"
+      android:layout_width="0dp"
+      android:layout_height="match_parent"
+      android:layout_marginStart="0dp"
+      android:layout_weight="1"
+      android:background="@drawable/doug_talk_bg_main"
+      android:contentDescription="@string/doug_talk_talk_long"
+      android:gravity="center"
+      android:minHeight="48dp"
+      android:orientation="horizontal"
+      android:padding="8dp">
+    <ImageView
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/doug_talk_mic"
+        android:tint="@color/doug_talk_on_lime" />
+  </LinearLayout>
+  <LinearLayout
+      android:id="@+id/doug_talk_dictate"
+      android:layout_width="0dp"
+      android:layout_height="match_parent"
+      android:layout_marginStart="8dp"
+      android:layout_weight="1"
+      android:background="@drawable/doug_talk_bg_plate"
+      android:contentDescription="@string/doug_talk_dictate_long"
+      android:gravity="center"
+      android:minHeight="48dp"
+      android:orientation="horizontal"
+      android:padding="8dp">
+    <ImageView
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/doug_talk_pen"
+        android:tint="@color/doug_talk_text" />
+  </LinearLayout>
+</LinearLayout>

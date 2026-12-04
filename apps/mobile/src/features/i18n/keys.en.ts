@@ -4058,6 +4058,36 @@ export const featureKeysEn = {
       notHere: "This part is edited on the computer",
     },
   },
+  /** Android's own talk buttons, in Shortcuts (docs/adr/doug-0126-talk-from-the-button.md). */
+  talkAndroid: {
+    title: "Buttons on this phone",
+    longPress: "App icon",
+    longPressSteps: "Hold the DougBot icon and choose Talk or Dictate. Drag one out to keep it on the home screen.",
+    tile: "Quick Settings",
+    tileAdd: "Tap to add the Talk tile to the panel you pull down from the top.",
+    tileThere: "The Talk tile is already in the panel.",
+    tileSteps: "Pull down from the top twice, tap the pencil and drag Talk to your agent in.",
+    widget: "Home screen widget",
+    widgetAdd: "Tap to add Talk and Dictate to the home screen.",
+    widgetSteps: "Hold an empty spot on the home screen, tap Widgets and choose DougBot.",
+    keys: "Phone keys",
+    icon: "Talk icon in the app list",
+    iconSub:
+      "For keys and gestures that open an app. It opens the talk screen and waits for one tap, because any app could open it.",
+    iconSamsung:
+      "For the side button: turn this on, then open Settings, Advanced features, Side button, Double press, Open app, and choose DougBot Talk. It waits for one tap, because any app could open it.",
+    routines: "Modes and Routines",
+    routinesSteps:
+      "Create a routine, choose Open an app or do an app action, then DougBot and Talk. This one starts by itself.",
+    gesture: "Tap on the back of the phone",
+    gestureSteps:
+      "On a Pixel: Settings, System, Gestures, Quick Tap, Open app. In DougBot's settings there, choose Talk, if it is offered.",
+    assistant: "Use as the phone's assistant",
+    assistantSub:
+      "Lets you choose DougBot in place of the phone's assistant, which then stops answering its own key. It also answers a headset's voice button. It waits for one tap.",
+    choose: "Choose the assistant",
+    locked: "With the phone locked, you unlock it first. No conversation shows on the lock screen.",
+  },
   /** The redesign (docs/adr/doug-0057-redesign-vidro-celular.md): its own files under `vidro/`. */
   vidro: {
     ...shellEn,

@@ -1,6 +1,9 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
   "apple": {
     "modules": ["TalkEntryModule"]
+  },
+  "android": {
+    "modules": ["app.dougbot.talkentry.TalkEntryModule"]
   }
 }

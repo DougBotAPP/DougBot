@@ -3854,6 +3854,30 @@
       "notHere": "Bu kısım bilgisayarda düzenlenir"
     }
   },
+  "talkAndroid": {
+    "title": "Bu telefonun düğmeleri",
+    "longPress": "Uygulama simgesi",
+    "longPressSteps": "DougBot simgesini basılı tutup Konuş veya Dikte et'i seç. Ana ekranda kalması için birini sürükle.",
+    "tile": "Hızlı Ayarlar",
+    "tileAdd": "Konuş kutucuğunu yukarıdan çekilen panele eklemek için dokun.",
+    "tileThere": "Konuş kutucuğu zaten panelde.",
+    "tileSteps": "Yukarıdan iki kez çek, kaleme dokun ve Ajanınla konuş'u sürükle.",
+    "widget": "Ana ekran widget'ı",
+    "widgetAdd": "Konuş ve Dikte et'i ana ekrana eklemek için dokun.",
+    "widgetSteps": "Ana ekranda boş bir yeri basılı tut, Widget'lar'a dokun ve DougBot'u seç.",
+    "keys": "Telefon tuşları",
+    "icon": "Uygulama listesinde Konuş simgesi",
+    "iconSub": "Uygulama açan tuşlar ve hareketler için. Herhangi bir uygulama açabileceğinden konuşma ekranını açar ve bir dokunuş bekler.",
+    "iconSamsung": "Yan tuş için: bunu aç, sonra Ayarlar, Gelişmiş özellikler, Yan tuş, İki kez bas, Uygulama aç yolunu izleyip DougBot Konuş'u seç. Herhangi bir uygulama açabileceğinden bir dokunuş bekler.",
+    "routines": "Modlar ve Rutinler",
+    "routinesSteps": "Bir rutin oluştur, Uygulama aç veya uygulama eylemi yap'ı, sonra DougBot ve Konuş'u seç. Bu kendiliğinden başlar.",
+    "gesture": "Telefonun arkasına dokunma",
+    "gestureSteps": "Pixel'de: Ayarlar, Sistem, Hareketler, Hızlı Dokunma, Uygulama aç. DougBot seçeneklerinde varsa Konuş'u seç.",
+    "assistant": "Telefonun asistanı olarak kullan",
+    "assistantSub": "Telefonun asistanı yerine DougBot'u seçmeni sağlar, eski asistan kendi tuşuna yanıt vermez. Kulaklığın ses düğmesine de yanıt verir. Bir dokunuş bekler.",
+    "choose": "Asistanı seç",
+    "locked": "Telefon kilitliyse önce kilidini açarsın. Kilit ekranında hiçbir sohbet görünmez."
+  },
   "vidro": {
     "place": {
       "chats": "Sohbetler",

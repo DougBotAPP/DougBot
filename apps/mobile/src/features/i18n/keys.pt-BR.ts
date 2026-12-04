@@ -3939,6 +3939,35 @@ export const featureKeysPtBR = {
       notHere: "Esta parte se edita no computador",
     },
   },
+  talkAndroid: {
+    title: "Botões deste celular",
+    longPress: "Ícone do app",
+    longPressSteps: "Segure o ícone do DougBot e escolha Falar ou Ditar. Arraste um deles para deixar na tela inicial.",
+    tile: "Configurações rápidas",
+    tileAdd: "Toque para pôr o bloco Falar no painel que você puxa do topo da tela.",
+    tileThere: "O bloco Falar já está no painel.",
+    tileSteps: "Puxe o topo da tela duas vezes, toque no lápis e arraste Falar com o agente.",
+    widget: "Widget da tela inicial",
+    widgetAdd: "Toque para pôr Falar e Ditar na tela inicial.",
+    widgetSteps: "Segure um espaço vazio da tela inicial, toque em Widgets e escolha DougBot.",
+    keys: "Teclas do celular",
+    icon: "Ícone Falar na lista de apps",
+    iconSub:
+      "Para teclas e gestos que abrem um app. Abre a tela de falar e espera um toque, porque qualquer app poderia abri-la.",
+    iconSamsung:
+      "Para a tecla lateral: ligue aqui e vá em Configurações, Recursos avançados, Tecla lateral, Pressionar duas vezes, Abrir aplicativo, e escolha DougBot Falar. Espera um toque, porque qualquer app poderia abri-la.",
+    routines: "Modos e Rotinas",
+    routinesSteps:
+      "Crie uma rotina, escolha Abrir um app ou realizar uma ação de app, depois DougBot e Falar. Esta começa sozinha.",
+    gesture: "Toque na traseira do celular",
+    gestureSteps:
+      "No Pixel: Configurações, Sistema, Gestos, Toque rápido, Abrir app. Nas opções do DougBot ali, escolha Falar, se aparecer.",
+    assistant: "Usar como assistente do celular",
+    assistantSub:
+      "Deixa escolher o DougBot no lugar do assistente do celular, que para de atender na tecla dele. Também atende o botão de voz do fone. Espera um toque.",
+    choose: "Escolher o assistente",
+    locked: "Com o celular bloqueado, você desbloqueia primeiro. Nenhuma conversa aparece na tela bloqueada.",
+  },
   /** The redesign (docs/adr/doug-0057-redesign-vidro-celular.md): its own files under `vidro/`. */
   vidro: {
     ...shellPtBR,
