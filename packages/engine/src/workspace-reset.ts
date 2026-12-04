@@ -216,6 +216,8 @@ export const RESET_ERASES = [
   "issue_counters",
   "issue_projects",
   "issues",
+  // Every judgment as numbers (docs/adr/doug-0135-jev-outcomes.md): about agents and runs it erases.
+  "jev_judgments",
   "live_assets",
   "live_doc_updates",
   "live_docs",
