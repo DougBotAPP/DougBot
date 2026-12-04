@@ -493,9 +493,10 @@ export function AuthFlow({
       <Terms termsUrl={termsUrl} privacyUrl={privacyUrl} />
     ) : null;
 
-  // The e-mail step has none: the keyboard's blue key ("continuar") is its action, and Apple, Google and GitHub take
-  // the place where the thumb is.
+  // Every step that takes an answer has its button, besides the keyboard's blue key: with the keyboard down (or one
+  // whose key says nothing) the e-mail step had no way on that a person could see.
   const submitLabel: Partial<Record<Step, string>> = {
+    email: t("auth.flow.continue"),
     password: t("auth.signIn"),
     name: t("auth.createAccount"),
     newPassword: t("auth.createAccount"),

@@ -3,6 +3,7 @@ import type { SFSymbolIcon } from "expo-router/native-tabs";
 import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { ScrollToTopGuard } from "react-native-screens/experimental";
+import { BarLeft } from "./BarLeft";
 import { IconButton, usePlateEdge } from "./IconButton";
 import type { IconName } from "./icons.data";
 import { HeaderSlot, useHeaderSlot } from "./navigation";
@@ -153,7 +154,13 @@ export function useHeaderActionOptions({
             </HeaderCapsule>
           )
         : undefined;
-      options.headerLeft = hasLeft ? () => <HeaderSlot slot={leftSlot} /> : undefined;
+      options.headerLeft = hasLeft
+        ? () => (
+            <BarLeft>
+              <HeaderSlot slot={leftSlot} />
+            </BarLeft>
+          )
+        : undefined;
     }
     return options;
   }, [signature, hasLeft, leftSlot]);
