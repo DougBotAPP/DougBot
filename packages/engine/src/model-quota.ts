@@ -6,7 +6,7 @@ import { keyLacksModel, type ProviderError, siblingModels } from "@dougbot/provi
  * straight to another model of the same key. In memory, as the other provider holds (ADR doug-0094): after a restart
  * one refused call teaches it again.
  */
-const spent = new Map<string, { until: number; lacked: boolean }>();
+const spent = new Map<string, { until: number; lacked: boolean; overloaded?: true }>();
 
 /** How long a model stays aside when the provider didn't say when it has room again. */
 export const SPENT_MODEL_MS = 60 * 60_000;
@@ -22,9 +22,13 @@ export function noteSpentModel(key: string, error: Pick<ProviderError, "quota" |
  */
 export const OVERLOADED_MODEL_MS = 10 * 60_000;
 
-/** An "Automático" model the provider says is overloaded: aside for a while, never as one the key lacks. */
+/**
+ * An "Automático" model the provider says is overloaded: aside for a while, never as one with no quota or one the key
+ * lacks. A quota known to be spent outlasts it.
+ */
 export function noteOverloadedModel(key: string, now = Date.now()) {
-  spent.set(key, { until: now + OVERLOADED_MODEL_MS, lacked: false });
+  if (modelOutOfQuota(key, now)) return;
+  spent.set(key, { until: now + OVERLOADED_MODEL_MS, lacked: false, overloaded: true });
 }
 
 export function modelSpent(key: string, now = Date.now()): boolean {
@@ -33,6 +37,27 @@ export function modelSpent(key: string, now = Date.now()): boolean {
   if (held.until > now) return true;
   spent.delete(key);
   return false;
+}
+
+/** Aside for more than a passing reason: its quota is spent, or the key lacks it. */
+export const modelOutOfQuota = (key: string, now = Date.now()): boolean =>
+  modelSpent(key, now) && !spent.get(key)?.overloaded;
+
+/**
+ * Of `models`, those the key may still have quota of, the one that failed longest ago first: what is left to ask when
+ * none is free (docs/adr/doug-0122, addendum 2026-12-04). `failedUntil`: where another passing hold on a key ends.
+ */
+export function modelsStillInQuota(
+  models: string[],
+  keyOf: (model: string) => string,
+  failedUntil: (key: string) => number = () => 0,
+): string[] {
+  const overloadedUntil = (key: string) => (modelSpent(key) && spent.get(key)?.overloaded ? spent.get(key)?.until : 0);
+  return models
+    .filter((model) => !modelOutOfQuota(keyOf(model)))
+    .map((model) => ({ model, until: Math.max(overloadedUntil(keyOf(model)) ?? 0, failedUntil(keyOf(model))) }))
+    .sort((a, b) => a.until - b.until)
+    .map((m) => m.model);
 }
 
 /** Aside because the key can't answer with it at all (`keyLacksModel`): even a fixed model gives way. */
@@ -50,10 +75,12 @@ export function forgetSpentModels(orgId?: string) {
 
 /**
  * The model a run thinks with when its own is set aside ("Automático"'s pick, or a fixed model the key lacks): the first
- * of its provider's others that isn't, and the model itself otherwise. `keyOf` is the hold's key for a model on the same credential.
+ * of its provider's others that isn't; with all aside, the overloaded one that failed longest ago rather than one with
+ * no quota; the model itself otherwise. `keyOf` is the hold's key for a model on the same credential.
  */
 export function unspentModel(model: string, keyOf: (model: string) => string, held: (key: string) => boolean): string {
   if (!modelSpent(keyOf(model))) return model;
   const free = siblingModels(model).filter((m) => !modelSpent(keyOf(m)));
-  return free.find((m) => !held(keyOf(m))) ?? free[0] ?? model;
+  const again = () => modelsStillInQuota([model, ...siblingModels(model)], keyOf)[0];
+  return free.find((m) => !held(keyOf(m))) ?? free[0] ?? again() ?? model;
 }

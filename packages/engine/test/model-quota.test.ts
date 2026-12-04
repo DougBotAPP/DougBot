@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { ProviderError } from "@dougbot/providers";
 import {
+  apiFailureKey,
   cancelRun,
   clearProviderFailures,
   createCredential,
@@ -13,6 +14,8 @@ import {
   receiptsFor,
   updateAgent,
 } from "../src";
+import { noteProviderFailure } from "../src/brains/select";
+import { noteOverloadedModel, noteSpentModel } from "../src/model-quota";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture | undefined;
@@ -31,10 +34,10 @@ const spent = (retryAt?: number) => {
   return error;
 };
 
-async function world(model: string, reply: (model: string) => Error | null) {
+async function world(model: string, reply: (model: string) => Error | null, gemini = model.startsWith("gemini")) {
   f = await setup({ reply: (request) => reply(request.model) ?? { chunks: ["pronto"] } });
   const fx = f;
-  const credential = model.startsWith("gemini")
+  const credential = gemini
     ? await createCredential(fx.db, fx.keyWrapper, fx.owner.id, fx.org.id, {
         provider: "gemini",
         label: "free",
@@ -112,9 +115,10 @@ test("a fixed model never changes: it waits for the reset, says until when, and 
   if (!asked) throw new Error("no message");
   const receipt = (await receiptsFor(w.fx.db, w.fx.org.id, [asked])).get(asked.id);
   expect(receipt?.handled[0]).toMatchObject({ outage: true, quota: { until: new Date(until).toISOString() } });
-  // A known daily quota isn't asked again for a message.
+  // A new message asks once more, even with the renewal known: refused, it waits again.
   await w.say("oi?");
-  expect(w.asked()).toEqual(["claude-sonnet-5-5"]);
+  expect(w.asked()).toEqual(["claude-sonnet-5-5", "claude-sonnet-5-5"]);
+  expect((await w.runs()).map((r) => r.status)).toEqual(["waiting_input"]);
   await updateAgent(w.fx.db, w.fx.owner.id, w.fx.org.id, w.fx.agent.id, { model: "claude-haiku-5-5" });
   await drainOutbox(w.fx.db, w.handlers);
   [run] = await w.runs();
@@ -172,4 +176,95 @@ test("a fixed model the key can't answer with gives way to another of its maker,
   ]);
   const [agent] = await w.fx.db.select().from(schema.agents).where(eq(schema.agents.id, w.fx.agent.id));
   expect(agent?.model).toBe("gemini-4-argon");
+});
+
+const overloaded = () => new ProviderError("The model is overloaded. Please try again later.", true, 503);
+
+/** Work, not small talk: "Automático" answers it with the medium tier (Gemini 4 Hydrogen). */
+const TASK = "monte um calendário de cinco posts para uma imobiliária nesta semana, com tema e legenda";
+/** "Automático" on a free Gemini key. */
+const freeGemini = (reply: (model: string) => Error | null) => world("auto", reply, true);
+
+/** What earlier 503s leave behind on the agent's key: the model aside and cooling down, `ago` ms since it failed. */
+async function failedBefore(fx: Fixture, model: string, ago: number) {
+  const [agent] = await fx.db.select().from(schema.agents).where(eq(schema.agents.id, fx.agent.id));
+  const key = apiFailureKey(fx.org.id, agent?.credentialId, model);
+  noteOverloadedModel(key, Date.now() - ago);
+  noteProviderFailure(key, "provider_unavailable", Date.now() - ago);
+}
+
+/** The free tier of the self-hosted test: the large tier's two models aren't given to the key. */
+async function largeTierLacked(fx: Fixture) {
+  const [agent] = await fx.db.select().from(schema.agents).where(eq(schema.agents.id, fx.agent.id));
+  for (const model of ["gemini-4-argon", "gemini-4-neon"])
+    noteSpentModel(apiFailureKey(fx.org.id, agent?.credentialId, model), notOffered());
+}
+
+const agentNotes = (fx: Fixture) =>
+  fx.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, fx.agent.id));
+
+test('"Automático" out of quota asks again a model that was only overloaded instead of waiting for the renewal', async () => {
+  const until = Date.now() + 16 * 3600_000;
+  const w = await freeGemini((model) =>
+    model === "gemini-4-hydrogen" ? spent(until) : model === "gemini-3.5-flash-lite" ? null : overloaded(),
+  );
+  await largeTierLacked(w.fx);
+  await failedBefore(w.fx, "gemini-3.8-flash", 5 * 60_000);
+  await failedBefore(w.fx, "gemini-3.5-flash-lite", 60_000);
+  await w.say(TASK);
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  // The one that failed longest ago first, past its cooldown, until one answers.
+  expect(w.asked()).toEqual(["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+  expect((await agentNotes(w.fx)).map((m) => m.body)).toEqual(["pronto"]);
+});
+
+test('"Automático" with none free starts on the overloaded model that failed longest ago, not on a spent one', async () => {
+  const w = await freeGemini((model) => (model === "gemini-3.5-flash-lite" ? null : spent()));
+  await largeTierLacked(w.fx);
+  const [agent] = await w.fx.db.select().from(schema.agents).where(eq(schema.agents.id, w.fx.agent.id));
+  for (const model of ["gemini-4-hydrogen", "gemini-3.8-flash"])
+    noteSpentModel(apiFailureKey(w.fx.org.id, agent?.credentialId, model), spent(Date.now() + 3600_000));
+  await failedBefore(w.fx, "gemini-3.5-flash-lite", 60_000);
+  await w.say(TASK);
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  expect(w.asked()).toEqual(["gemini-3.5-flash-lite"]);
+});
+
+test("with other models only overloaded, a run never waits on one's quota, and a new message tries again", async () => {
+  const until = Date.now() + 16 * 3600_000;
+  let busy = true;
+  const w = await freeGemini((model) => {
+    if (model === "gemini-4-hydrogen") return spent(until);
+    if (model === "gemini-4-argon") return notOffered();
+    if (model === "gemini-4-neon") return noneOnTier();
+    return model === "gemini-3.5-flash-lite" && !busy ? null : overloaded();
+  });
+  await w.say(TASK);
+  let [run] = await w.runs();
+  expect(run?.status).toBe("waiting_input");
+  expect((await agentNotes(w.fx))[0]?.meta).toMatchObject({ bodyCode: "provider_wait_down" });
+  const outage = (run?.transcript as { outage?: { at: number; quota?: unknown } } | undefined)?.outage;
+  expect(outage?.quota).toBeUndefined();
+  expect(outage?.at).toBeLessThan(Date.now() + 5 * 60_000);
+  busy = false;
+  await w.say("oi?");
+  [run] = await w.runs();
+  expect(run?.status).toBe("done");
+  expect(w.asked().at(-1)).toBe("gemini-3.5-flash-lite");
+});
+
+test("with every model of the key out of quota it waits for the renewal, and a new message still tries", async () => {
+  const until = Date.now() + 16 * 3600_000;
+  let empty = true;
+  const w = await freeGemini(() => (empty ? spent(until) : null));
+  await w.say(TASK);
+  let [run] = await w.runs();
+  expect(run?.status).toBe("waiting_input");
+  expect((await agentNotes(w.fx))[0]?.meta).toMatchObject({ bodyCode: "provider_wait_daily_quota" });
+  const calls = w.asked().length;
+  empty = false;
+  await w.say("oi?");
+  [run] = await w.runs();
+  expect(run?.status).toBe("done");
+  expect(w.asked()).toHaveLength(calls + 1);
 });

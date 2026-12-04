@@ -50,3 +50,19 @@ that reads as unavailable (`provider_unavailable`) sets that model aside for `OV
 `noteOverloadedModel`) and the same run answers with a sibling on the same key, as for a spent quota. A fixed model still
 waits: the person chose it. The waiting note for a provider that is down (`provider_wait_down`) now also says the agent's
 AI can be switched to get an answer at once.
+
+## Addendum 2026-12-04: no wait for a quota while another model is only passing out
+
+A free Gemini key during long 503s: every other model of the key was set aside for 10 minutes, so "Automático" ran on
+the one whose daily quota was spent and parked the run until its renewal, up to the next day, while another model of the
+same key answered in under a second. A new message didn't wake it. This replaces, in the decision above, that a message
+doesn't try a run waiting for a known renewal.
+
+- A model set aside as overloaded is told apart from one out of quota or not given to the key (`modelOutOfQuota`). With
+  none free, the one that failed longest ago is asked again before one with no quota: when the run picks its model
+  (`unspentModel`), and in its failover, past the overload's or a rate limit's cooldown, never past one on the key itself
+  (`modelsStillInQuota`). Each is asked once per attempt.
+- A run waits for a renewal only when every model of the key is out of quota or not given to it. Otherwise it waits as
+  for an overloaded provider: the same note and ladder, minutes and never the renewal.
+- A person's new message tries a parked run once, a spent quota's too, known renewal or not, on the choice of model at
+  that moment. It costs one refused call per message while the quota is really spent.
