@@ -7656,6 +7656,7 @@
         "model_unlisted": "OpenRouter ne propose plus {{model}}. Choisissez un autre modèle dans les paramètres de l'agent.",
         "no_ai": "L'agent n'avait aucune IA disponible.",
         "person_limit": "La personne qui a demandé a atteint sa limite d'utilisation ce mois-ci.",
+        "usage_cap": "Un plafond d'utilisation a été atteint. En attente de réinitialisation.",
         "org_paused": "Les agents de l'espace de travail sont en pause.",
         "org_suspended": "L'espace de travail n'est pas disponible.",
         "org_deleting": "L'espace de travail est en cours de suppression.",
@@ -10392,7 +10393,8 @@
         "duplicate": "Doublon, ignoré",
         "bad_signature": "Refusé : signature incorrecte",
         "too_large": "Refusé : plus de 256 Ko",
-        "rate_limited": "Refusé : trop d'appels par minute"
+        "rate_limited": "Refusé : trop d'appels par minute",
+        "usage_cap": "Refusée : plafond d’utilisation atteint"
       }
     },
     "setup": {
@@ -11051,6 +11053,7 @@
       "interrupted": "Interrompue par un redémarrage du serveur",
       "no_ai": "L'agent n'avait aucune IA disponible",
       "person_limit": "Non lancée : la personne qui l'a créée a atteint sa limite d'utilisation ce mois-ci",
+      "usage_cap": "Ignorée : plafond d'utilisation atteint",
       "org_paused": "Pas exécutée : les agents de l'espace de travail étaient en pause",
       "org_suspended": "Pas exécutée : l'espace de travail était indisponible",
       "org_deleting": "Pas exécutée : l'espace de travail était en cours de suppression",
@@ -14913,7 +14916,23 @@
     "pollAnswered_other": "{{count}} sur {{total}} ont répondu",
     "voteFailed": "Votre vote n'est pas passé.",
     "done": "Fait",
-    "actFailed": "Ça n'a pas marché. Réessayez."
+    "actFailed": "Ça n'a pas marché. Réessayez.",
+    "app": {
+      "label": "{{title}} de {{server}}",
+      "hide": "Masquer la vue",
+      "show": "Afficher la vue",
+      "messageAsk": "{{server}} propose un message",
+      "linkAsk": "{{server}} veut ouvrir un lien",
+      "addToMessage": "Ajouter au message",
+      "openLink": "Ouvrir le lien",
+      "dismiss": "Ignorer",
+      "copyFailed": "Impossible de copier. Sélectionnez le texte pour le copier.",
+      "failedTitle": "Cette vue ne s’est pas ouverte",
+      "failedBody": "Le résultat figure ci-dessous en texte.",
+      "onPhone": "Ouvrez-la sur le web pour utiliser cette vue.",
+      "pausedTitle": "Vue en pause",
+      "pausedBody": "Elle reprenait sans cesse le clavier pendant que vous écriviez."
+    }
   },
   "choices": {
     "step": "{{step}} sur {{total}}",
@@ -21407,6 +21426,7 @@
       "work_computer_resumed": "Je suis de retour. je reprends là où je me suis arrêté.",
       "no_ai": "Je ne peux pas encore répondre : je n'ai aucune IA connectée.",
       "person_limit": "La personne qui a demandé a atteint sa limite d'utilisation ce mois-ci.",
+      "usage_cap": "Plafond d'utilisation atteint.",
       "no_ai_signed_out": "Je ne peux pas encore répondre : mon IA est déconnectée.",
       "no_ai_not_signed_in": "Je ne peux pas encore répondre : {{brain}} n'est pas connecté sur mon ordinateur.",
       "no_ai_computer_away": "Je ne peux pas répondre maintenant : l'ordinateur de mon abonnement n'est pas disponible.",
@@ -27047,5 +27067,42 @@
     "components": "Composants mesurés",
     "relative": "{{n}}× le Mac de référence",
     "findings": "Ce qui change votre journée"
+  },
+  "usageCaps": {
+    "title": "Plafonds d'utilisation",
+    "subtitle": "Plafonds quotidiens et mensuels en USD ou en tokens, réinitialisés par jour ou mois UTC",
+    "agentTitle": "Plafonds d'utilisation de l'agent",
+    "agentSubtitle": "Limites quotidiennes et mensuelles facultatives pour cet agent",
+    "stopsLabel": "Lorsqu'un plafond est atteint",
+    "stopsUnattended": "Tâches autonomes",
+    "stopsEverything": "Tout bloquer",
+    "stopsUnattendedHelp": "Arrête tâches planifiées, webhooks, intégrations et relais autonomes, jamais les messages humains",
+    "stopsEverythingHelp": "Bloque aussi les nouveaux tours de chat et lancements manuels après tout plafond atteint",
+    "dailyUsd": "Plafond de dépense quotidien (USD)",
+    "monthlyUsd": "Plafond de dépense mensuel (USD)",
+    "dailyTokens": "Plafond quotidien de tokens",
+    "monthlyTokens": "Plafond mensuel de tokens",
+    "placeholderNone": "Aucun plafond",
+    "utcHint": "Compte les tokens d'entrée récents et de sortie sur tous les modèles. Laissez vide ou à zéro pour retirer",
+    "todaySummary": "Aujourd'hui (UTC) : {{tokens}}",
+    "monthSummary": "Ce mois-ci (UTC) : {{tokens}}",
+    "scopeWorkspace": "Plafond de l'espace",
+    "scopeAgent": "Plafond de l'agent",
+    "periodDailyUsd": "USD quotidien",
+    "periodMonthlyUsd": "USD mensuel",
+    "periodDailyTokens": "Tokens quotidiens",
+    "periodMonthlyTokens": "Tokens mensuels",
+    "resetsAt": "Réinitialisation {{when}}",
+    "nearLimit": "80% atteint",
+    "atLimit": "Plafond atteint",
+    "workspaceBlockedNote": "Un plafond de l'espace de travail est atteint, bloquant le travail autonome jusqu'à {{when}}",
+    "agentsConfigured": "Agents avec plafond",
+    "saved": "Plafonds d'utilisation enregistrés.",
+    "invalid": "Saisissez zéro ou une limite positive valide.",
+    "notice": {
+      "workspace": "Plafond d'utilisation de l'espace de travail atteint",
+      "agent": "{{name}} a atteint son plafond d'utilisation",
+      "resets": "Réinitialisation {{when}}"
+    }
   }
 }

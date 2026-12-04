@@ -124,6 +124,7 @@ import { SupportSection } from "@/components/SupportSettings";
 import { DeveloperSection, StartSection } from "@/components/settings/SettingsLists";
 import { TeamMemoryCard } from "@/components/TeamMemory";
 import { OpenPrefsButton, useLocalServerHere } from "@/components/ThisMac";
+import { WorkspaceUsageCapsCard } from "@/components/UsageCapsCard";
 import { VoiceSettingsSection } from "@/components/VoiceSettings";
 import { VaultSection } from "@/components/vault/VaultSection";
 import { WorkspaceModeDialog } from "@/components/WorkspaceModeDialog";
@@ -1323,6 +1324,7 @@ function UsageSection() {
     <>
       <PlanUsageCards />
       <StandInOrderCard />
+      <WorkspaceUsageCapsCard />
       {composio.data && showsComposioUsage(composio.data) && (
         <Card>
           <span className="small">{composioUsageText(t, i18n.language, composio.data)}</span>

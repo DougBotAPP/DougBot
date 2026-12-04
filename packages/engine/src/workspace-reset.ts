@@ -126,6 +126,7 @@ export const RESET_KEEPS_JOBS = [
   "email.send",
   "plan.waiting",
   "usage.person_limit",
+  "usage.cap_reached",
   "join_request.file",
   "connector.forget_accounts",
   "vault.sync",
@@ -475,7 +476,11 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
     // `RESET_PARTIAL`: the Doug team goes with its agents, and each number stays connected with no agent on it.
     await tx
       .update(schema.organizationSettings)
-      .set({ dougTeam: null, commonInstructions: "" })
+      .set({
+        dougTeam: null,
+        commonInstructions: "",
+        usageCaps: sql`${schema.organizationSettings.usageCaps} - 'agents'`,
+      })
       .where(eq(schema.organizationSettings.orgId, orgId));
     await tx
       .update(schema.whatsappAccounts)

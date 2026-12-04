@@ -555,9 +555,12 @@ async function answererOf(deps: Pick<WhatsAppDeps, "db">, account: WhatsAppAccou
   return teamDougHere(account, chat) ? await rightHandId(deps.db, account.orgId) : account.agentId;
 }
 
-/** The ids of the files on a message (`meta.artifacts`), in order. */
+/** The ids of the files on a message (`meta.artifacts`), in order. A connected app's view lives in the app only. */
 function filesOf(meta: unknown): string[] {
   const list = (meta as { artifacts?: unknown } | null | undefined)?.artifacts;
   if (!Array.isArray(list)) return [];
-  return list.flatMap((f) => (f && typeof (f as { id?: unknown }).id === "string" ? [(f as { id: string }).id] : []));
+  return list.flatMap((f) => {
+    const file = f as { id?: unknown; app?: unknown } | null;
+    return file && typeof file.id === "string" && file.app !== true ? [file.id] : [];
+  });
 }

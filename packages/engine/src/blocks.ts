@@ -12,7 +12,7 @@ import {
   updateArtifact,
 } from "./artifacts";
 import { runAuthorityById } from "./authority";
-import { type BlockStateView, getBlockState } from "./block-state";
+import { type BlockStateView, getBlockState, refuseAppView } from "./block-state";
 import { requireChannelAccess } from "./channels";
 import { publishDelivery } from "./delivery";
 import { isAgentOnlyDm } from "./dms";
@@ -281,6 +281,7 @@ export async function replyToBlock(
 ): Promise<MessageView> {
   const a = await getArtifact(deps, { type: "person", userId }, orgId, artifactId);
   if (a.kind !== "block" || !a.channelId) throw new NotFoundError("Block not found");
+  refuseAppView(a.content);
   const text = input.text.trim();
   if (!text) throw new ValidationError("Nothing to send");
   if (text.length > BLOCK_REPLY_CHARS) throw new ValidationError("That is too long to send");

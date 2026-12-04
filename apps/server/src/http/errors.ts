@@ -12,6 +12,7 @@ import {
   runErrorDetail,
   TooManyError,
   UnauthorizedError,
+  UsageCapExceededError,
   ValidationError,
 } from "@dougbot/engine";
 import { ProviderError, providerCause } from "@dougbot/providers";
@@ -98,6 +99,20 @@ function domainError(error: unknown): [ContentfulStatusCode, string, string, Rec
   if (error instanceof BudgetExceededError) return [402, "budget_exceeded", error.message, { agentId: error.agentId }];
   // A person's own monthly AI limit (ADR 0141), reached by a call made for them (pictures on a canvas, ADR 0197).
   if (error instanceof PersonLimitError) return [402, "person_limit", error.message];
+  if (error instanceof UsageCapExceededError) {
+    return [
+      409,
+      "usage_cap",
+      error.message,
+      {
+        capId: error.capId,
+        scope: error.scope,
+        period: error.period,
+        unit: error.unit,
+        resetsAt: error.resetsAt,
+      },
+    ];
+  }
   // A model provider's failure on a call a route made: who answered and why, never its raw body. A 503, as a 502 never
   // reaches the app behind Cloudflare.
   if (error instanceof ProviderError) {

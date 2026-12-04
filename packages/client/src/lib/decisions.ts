@@ -33,6 +33,7 @@ const CONNECT = new Set<string>([
 ]);
 const SPEND = new Set<string>([
   "usage_limit",
+  "usage_cap",
   "composio_limit",
   "plan_reset_unknown",
   "ai_limit",

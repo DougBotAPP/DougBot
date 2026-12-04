@@ -61,6 +61,7 @@ import { usageLimitLine } from "@dougbot/client/lib/person-usage";
 import { routineNotificationWords } from "@dougbot/client/lib/routine-view";
 import { secretNoticeLine } from "@dougbot/client/lib/secret-requests";
 import { shownName } from "@dougbot/client/lib/shown-name";
+import { usageCapNoticeLine } from "@dougbot/client/lib/usage-caps";
 import {
   Button,
   Chip,
@@ -773,18 +774,20 @@ function Row({
     ? restrictionLine(t, restriction.code, restriction.facts)
     : n.kind === "usage_limit"
       ? usageLimitLine(t, n)
-      : n.kind === "device.internet_shared"
-        ? deviceNoticeLine(t, n)
-        : widgetLine
-          ? widgetLine
-          : // What the right hand found is the headline itself: nothing under it says it again.
-            n.kind === "team_watch"
-            ? null
-            : why
-              ? sayWords(t, why, l.text ?? "")
-              : media === "voice"
-                ? mediaWord(t, media)
-                : latestText(t, l) || (media ? mediaWord(t, media) : l.text);
+      : n.kind === "usage_cap"
+        ? usageCapNoticeLine(t, i18n.language, n)
+        : n.kind === "device.internet_shared"
+          ? deviceNoticeLine(t, n)
+          : widgetLine
+            ? widgetLine
+            : // What the right hand found is the headline itself: nothing under it says it again.
+              n.kind === "team_watch"
+              ? null
+              : why
+                ? sayWords(t, why, l.text ?? "")
+                : media === "voice"
+                  ? mediaWord(t, media)
+                  : latestText(t, l) || (media ? mediaWord(t, media) : l.text);
   const stopStep = steps ? (steps.failedAt ?? steps.done + 1) : 0;
   const stepWords = steps
     ? failed
@@ -1248,10 +1251,11 @@ function WaitApproval({
  * hand found say it all in their headline; an agent's hand and an approval add what they are about, a secret its name
  * and what it is for.
  */
-function waitSubLine(t: TFunction, n: AppNotification, dir: Dir) {
+function waitSubLine(t: TFunction, locale: string, n: AppNotification, dir: Dir) {
   if (n.kind === "join_request" || teamWatchOf(n)) return null;
   if (n.kind === "secret_request") return secretNoticeLine(n);
   if (n.kind === "usage_limit") return usageLimitLine(t, n);
+  if (n.kind === "usage_cap") return usageCapNoticeLine(t, locale, n);
   if (deviceNoticeOf(n)) return deviceNoticeLine(t, n);
   return widgetNoticeLine(t, n, dir) ?? n.latest.title ?? n.latest.text;
 }
@@ -1291,7 +1295,7 @@ function WaitRow({
   const { t, i18n } = useTranslation();
   const unread = n.readAt === null;
   const found = teamWatchOf(n);
-  const sub = waitSubLine(t, n, dir);
+  const sub = waitSubLine(t, i18n.language, n, dir);
   const source = sourceOf(t, n, channelName);
   const when = whenText(t, i18n.language, n.createdAt);
   return (
@@ -1432,7 +1436,9 @@ function DecisionRow({
   // An approval says what it is about where its detail has a last part of its own ("Instagram do Café Aurora ·
   // amanhã 10h" → "amanhã 10h"), as the mock; else when it came.
   const about = a?.detail.includes(" · ") ? a.detail.split(" · ").pop()?.trim() : undefined;
-  const meta = (connectAsk ? [name, l.text, when] : [asked ? name : waitSubLine(t, n, dir), where, about || when])
+  const meta = (
+    connectAsk ? [name, l.text, when] : [asked ? name : waitSubLine(t, i18n.language, n, dir), where, about || when]
+  )
     .filter(Boolean)
     .join(" · ");
   const icon: IconName =

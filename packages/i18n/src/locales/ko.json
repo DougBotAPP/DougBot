@@ -7160,6 +7160,7 @@
         "model_unlisted": "OpenRouter에서 더 이상 {{model}}을(를) 제공하지 않아요. 에이전트 설정에서 다른 모델을 고르세요.",
         "no_ai": "에이전트에 쓸 수 있는 AI가 없었어요.",
         "person_limit": "요청한 사람이 이번 달 사용 한도에 도달했어요.",
+        "usage_cap": "사용 한도에 도달했습니다. 초기화를 기다리는 중입니다.",
         "org_paused": "워크스페이스의 에이전트가 일시 중지됐어요.",
         "org_suspended": "워크스페이스를 사용할 수 없어요.",
         "org_deleting": "워크스페이스를 삭제하는 중이에요.",
@@ -9743,7 +9744,8 @@
         "duplicate": "중복, 무시됨",
         "bad_signature": "거부됨: 잘못된 서명",
         "too_large": "거부됨: 256KB 초과",
-        "rate_limited": "거부됨: 분당 호출이 너무 많음"
+        "rate_limited": "거부됨: 분당 호출이 너무 많음",
+        "usage_cap": "거부됨: 사용 한도 도달"
       }
     },
     "setup": {
@@ -10380,6 +10382,7 @@
       "interrupted": "서버 재시작으로 중단됐어요",
       "no_ai": "에이전트에 쓸 수 있는 AI가 없었어요",
       "person_limit": "실행 안 됨: 만든 사람이 이번 달 사용 한도에 도달했어요",
+      "usage_cap": "건너뜀: 사용 한도 도달",
       "org_paused": "실행 안 됨: 워크스페이스의 에이전트가 일시 중지됐어요",
       "org_suspended": "실행 안 됨: 워크스페이스를 사용할 수 없었어요",
       "org_deleting": "실행 안 됨: 워크스페이스를 삭제하는 중이었어요",
@@ -13883,7 +13886,23 @@
     "pollAnswered_other": "{{total}}명 중 {{count}}명 응답",
     "voteFailed": "투표가 반영되지 않았어요.",
     "done": "완료",
-    "actFailed": "처리하지 못했어요. 다시 시도해 주세요."
+    "actFailed": "처리하지 못했어요. 다시 시도해 주세요.",
+    "app": {
+      "label": "{{server}}의 {{title}}",
+      "hide": "보기 숨기기",
+      "show": "보기 표시",
+      "messageAsk": "{{server}}에서 메시지를 제안해요",
+      "linkAsk": "{{server}}에서 링크를 열려고 해요",
+      "addToMessage": "메시지에 추가",
+      "openLink": "링크 열기",
+      "dismiss": "닫기",
+      "copyFailed": "복사하지 못했어요. 텍스트를 선택해서 복사해 주세요.",
+      "failedTitle": "이 보기를 열지 못했어요",
+      "failedBody": "결과는 아래에 텍스트로 있어요.",
+      "onPhone": "이 보기를 쓰려면 웹에서 열어 주세요.",
+      "pausedTitle": "보기를 일시 중지했어요",
+      "pausedBody": "입력하는 동안 키보드를 계속 가져갔어요."
+    }
   },
   "choices": {
     "step": "{{step}}/{{total}}",
@@ -20170,6 +20189,7 @@
       "work_computer_resumed": "돌아왔습니다. 중단되었던 작업을 이어서 진행하겠습니다.",
       "no_ai": "아직 답할 수 없어요: 연결된 AI가 없어요.",
       "person_limit": "요청한 사람이 이번 달 사용 한도에 도달했어요.",
+      "usage_cap": "사용 한도에 도달했습니다.",
       "no_ai_signed_out": "아직 답할 수 없어요: AI가 로그아웃됐어요.",
       "no_ai_not_signed_in": "아직 답할 수 없어요: 제 컴퓨터에서 {{brain}}에 로그인되어 있지 않아요.",
       "no_ai_computer_away": "지금은 답할 수 없어요: 내 요금제의 컴퓨터를 쓸 수 없어요.",
@@ -25485,5 +25505,42 @@
     "components": "측정한 부품",
     "relative": "기준 Mac의 {{n}}배",
     "findings": "하루가 달라지는 점"
+  },
+  "usageCaps": {
+    "title": "사용 한도",
+    "subtitle": "USD 또는 토큰 기준 일일·월간 한도 (UTC 일·월 기준 초기화)",
+    "agentTitle": "에이전트 사용 한도",
+    "agentSubtitle": "이 에이전트의 선택적 일일·월간 한도",
+    "stopsLabel": "한도 도달 시 동작",
+    "stopsUnattended": "자율 작업만",
+    "stopsEverything": "모두 중지",
+    "stopsUnattendedHelp": "예약 작업, 웹훅, 연동 및 자율 전달을 중단하며 사람의 채팅 메시지는 막지 않습니다",
+    "stopsEverythingHelp": "한도에 도달하면 새 채팅 턴과 수동 실행도 차단합니다",
+    "dailyUsd": "일일 지출 한도 (USD)",
+    "monthlyUsd": "월간 지출 한도 (USD)",
+    "dailyTokens": "일일 토큰 한도",
+    "monthlyTokens": "월간 토큰 한도",
+    "placeholderNone": "한도 없음",
+    "utcHint": "모든 모델의 새 입력 및 출력 토큰을 합산합니다. 해제하려면 비워 두거나 0을 입력하세요",
+    "todaySummary": "오늘 (UTC): {{tokens}}",
+    "monthSummary": "이번 달 (UTC): {{tokens}}",
+    "scopeWorkspace": "워크스페이스 한도",
+    "scopeAgent": "에이전트 한도",
+    "periodDailyUsd": "일일 USD",
+    "periodMonthlyUsd": "월간 USD",
+    "periodDailyTokens": "일일 토큰",
+    "periodMonthlyTokens": "월간 토큰",
+    "resetsAt": "{{when}} 초기화",
+    "nearLimit": "80% 도달",
+    "atLimit": "한도 도달",
+    "workspaceBlockedNote": "워크스페이스 한도에 도달해 {{when}}까지 자율 작업이 차단됩니다",
+    "agentsConfigured": "한도가 설정된 에이전트",
+    "saved": "사용 한도를 저장했습니다.",
+    "invalid": "0 또는 올바른 양의 한도를 입력하세요.",
+    "notice": {
+      "workspace": "워크스페이스 사용 한도에 도달했습니다",
+      "agent": "{{name}} 사용 한도에 도달했습니다",
+      "resets": "{{when}} 초기화"
+    }
   }
 }

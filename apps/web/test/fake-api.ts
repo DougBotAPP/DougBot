@@ -2688,6 +2688,36 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           },
         ],
       }),
+      usageCaps: async () => ({
+        stops: "unattended",
+        money: seesCost(),
+        canEdit: seesCost(),
+        workspace: {},
+        agents: {},
+        totals: {
+          today: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+          month: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+        },
+        agentTotals: {},
+        states: [],
+        blockedUnattended: null,
+        blockedEverything: null,
+      }),
+      setUsageCaps: async (_orgId, input) => ({
+        stops: input.stops ?? "unattended",
+        money: seesCost(),
+        canEdit: seesCost(),
+        workspace: input.workspace ?? {},
+        agents: input.agents ?? {},
+        totals: {
+          today: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+          month: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+        },
+        agentTotals: {},
+        states: [],
+        blockedUnattended: null,
+        blockedEverything: null,
+      }),
       audit: async (_orgId, query = {}) => {
         const rows = (state.audit ?? []).filter(
           (r) =>
@@ -2830,6 +2860,36 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           current: agentId === ADA_ID ? account : null,
         };
       },
+      usageCaps: async (_orgId, agentId) => ({
+        agentId,
+        stops: "unattended",
+        money: seesCost(),
+        canEdit: seesCost(),
+        limits: {},
+        totals: {
+          today: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+          month: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+        },
+        states: [],
+        workspaceBlocking: null,
+        blockedUnattended: null,
+        blockedEverything: null,
+      }),
+      setUsageCaps: async (_orgId, agentId, limits) => ({
+        agentId,
+        stops: "unattended",
+        money: seesCost(),
+        canEdit: seesCost(),
+        limits: limits ?? {},
+        totals: {
+          today: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+          month: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+        },
+        states: [],
+        workspaceBlocking: null,
+        blockedUnattended: null,
+        blockedEverything: null,
+      }),
       proposeChannelMove: async (orgId, input) => {
         state.calls.push({ method: "agents.proposeChannelMove", args: [orgId, input] });
         return { channelId: crypto.randomUUID(), messageId: crypto.randomUUID(), rightHandId: crypto.randomUUID() };

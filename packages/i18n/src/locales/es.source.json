@@ -10150,11 +10150,17 @@
   "approvalsLevel.always.text": {
     "value": "Asks before changing anything, here, on its computer or in an app."
   },
+  "approvalsLevel.always.when": {
+    "value": "Always"
+  },
   "approvalsLevel.risky.title": {
     "value": "Only what is risky"
   },
   "approvalsLevel.risky.text": {
     "value": "Asks before deleting, sending or paying."
+  },
+  "approvalsLevel.risky.when": {
+    "value": "Only when risky"
   },
   "approvalsLevel.never.title": {
     "value": "Never ask"
@@ -10162,8 +10168,20 @@
   "approvalsLevel.never.text": {
     "value": "Never asks, merge, deploy, payments and routines included."
   },
+  "approvalsLevel.never.when": {
+    "value": "Never"
+  },
   "approvalsLevel.change": {
     "value": "Change when it asks"
+  },
+  "approvalsLevel.whenAsks": {
+    "value": "Ask before acting"
+  },
+  "approvalsLevel.likeWorkspace": {
+    "value": "like the workspace"
+  },
+  "approvalsLevel.whenAsksLine": {
+    "value": "Ask before acting: {{level}}"
   },
   "approvalsLevel.now": {
     "value": "{{name}} now: {{level}}."
@@ -12423,6 +12441,9 @@
   "secret.account": {
     "value": "Account: {{username}}."
   },
+  "secret.accountShort": {
+    "value": "account {{username}}"
+  },
   "secret.private": {
     "value": "Sent encrypted straight to the computer. It stays out of the chat and away from the agent."
   },
@@ -13464,6 +13485,9 @@
   "vault.card.save": {
     "value": "Save to the Vault"
   },
+  "vault.card.saveFor": {
+    "value": "Save to the Vault for {{agent}}"
+  },
   "vault.card.saveText": {
     "value": "Next time your agents use it without asking you."
   },
@@ -13777,7 +13801,7 @@
     "value": "Approve all"
   },
   "approval.all.refuse": {
-    "value": "Refuse all"
+    "value": "Not now for all"
   },
   "approval.all.partial": {
     "value": "You can decide {{mine}} of {{count}}: Approve all covers only those. The rest wait for {{who}}."
@@ -14037,8 +14061,65 @@
   "approval.expired": {
     "value": "Expired"
   },
-  "approval.expiresDetail": {
-    "value": "expires in {{time}}"
+  "approval.change.description": {
+    "value": "New description"
+  },
+  "approval.change.comment": {
+    "value": "Comment"
+  },
+  "approval.change.message": {
+    "value": "Message"
+  },
+  "approval.change.text": {
+    "value": "Text"
+  },
+  "approval.warning.production": {
+    "value": "Goes to production"
+  },
+  "approval.warning.leaves": {
+    "value": "Leaves the company · can't be undone"
+  },
+  "approval.warning.leavesPersonal": {
+    "value": "Goes to someone else · can't be undone"
+  },
+  "approval.warning.noUndo": {
+    "value": "Can't be undone"
+  },
+  "approval.warning.revert": {
+    "value": "Can be undone with a revert"
+  },
+  "approval.warning.unsent": {
+    "value": "Stays in drafts: nothing is sent"
+  },
+  "approval.seeAll": {
+    "value": "See all"
+  },
+  "approval.seeRequest": {
+    "value": "See the whole request"
+  },
+  "approval.seeWholeText": {
+    "value": "See the whole text"
+  },
+  "approval.requestDetails": {
+    "value": "Request details"
+  },
+  "approval.validUntil": {
+    "value": "Valid until {{when}}"
+  },
+  "approval.asksYou": {
+    "value": "<b>{{name}}</b> asks for your approval"
+  },
+  "approval.asksAny": {
+    "value": "<b>{{name}}</b> asks for an approval"
+  },
+  "approval.openIn": {
+    "value": "Open in {{service}}"
+  },
+  "approval.from": {
+    "value": "from {{mailbox}}"
+  },
+  "approval.nextTime": {
+    "value": "Next time"
   },
   "approval.ahead.line": {
     "value": "Approves a future action: it runs by itself {{when}}, without asking again"
@@ -14125,7 +14206,46 @@
     "value": "Approve {{target}}"
   },
   "approval.titles.github.merge_pull_request": {
-    "value": "Merge PR #{{number}}"
+    "value": "Merge PR #{{number}} in {{repo}}"
+  },
+  "approval.titles.github.pull.body": {
+    "value": "Update the description of PR #{{number}}"
+  },
+  "approval.titles.github.pull.title": {
+    "value": "Rename PR #{{number}}"
+  },
+  "approval.titles.github.pull.close": {
+    "value": "Close PR #{{number}}"
+  },
+  "approval.titles.github.pull.reopen": {
+    "value": "Reopen PR #{{number}}"
+  },
+  "approval.titles.github.pull.other": {
+    "value": "Change PR #{{number}}"
+  },
+  "approval.titles.github.issue.body": {
+    "value": "Update the description of issue #{{number}}"
+  },
+  "approval.titles.github.issue.title": {
+    "value": "Rename issue #{{number}}"
+  },
+  "approval.titles.github.issue.close": {
+    "value": "Close issue #{{number}}"
+  },
+  "approval.titles.github.issue.reopen": {
+    "value": "Reopen issue #{{number}}"
+  },
+  "approval.titles.github.issue.other": {
+    "value": "Change issue #{{number}}"
+  },
+  "approval.titles.github.comment": {
+    "value": "Comment on issue #{{number}}"
+  },
+  "approval.titles.github.createIssue": {
+    "value": "Create the issue “{{title}}”"
+  },
+  "approval.titles.github.createPull": {
+    "value": "Open the PR “{{title}}”"
   },
   "approval.titles.github.pull_request_review_write": {
     "value": "Review PR #{{number}} in {{repo}}"
@@ -14688,6 +14808,9 @@
   "notifications.what.approval": {
     "value": "<b>{{name}}</b> asked for an approval"
   },
+  "notifications.what.approvalDoing": {
+    "value": "<b>{{name}}</b> wants to {{doing}}"
+  },
   "notifications.what.missionFinished": {
     "value": "<b>{{name}}</b> finished a mission"
   },
@@ -15204,9 +15327,6 @@
       "other": "{{count}} requests waiting for you"
     }
   },
-  "approvals.urgent": {
-    "value": "the most urgent expires in {{time}}"
-  },
   "approvals.nothing": {
     "value": "Nothing waiting for you right now."
   },
@@ -15260,12 +15380,6 @@
   },
   "approvals.verb.other": {
     "value": "asks for approval"
-  },
-  "approvals.left": {
-    "value": "{{time}} to decide"
-  },
-  "approvals.leftUrgent": {
-    "value": "expires in {{time}}"
   },
   "approvals.trait.production": {
     "value": "Production"
@@ -15583,7 +15697,7 @@
     "value": "Undo"
   },
   "approvals.review.deadline": {
-    "value": "Valid until"
+    "value": "Time left"
   },
   "approvals.review.decides": {
     "value": "Who decides"
@@ -18046,6 +18160,9 @@
   },
   "agentPage.activity.errors.person_limit": {
     "value": "The person who asked reached their usage limit for this month."
+  },
+  "agentPage.activity.errors.usage_cap": {
+    "value": "A usage cap was reached. Waiting for reset."
   },
   "agentPage.activity.errors.org_paused": {
     "value": "The workspace's agents are paused."
@@ -24169,6 +24286,9 @@
   "routines.webhook.outcome.rate_limited": {
     "value": "Refused: too many calls a minute"
   },
+  "routines.webhook.outcome.usage_cap": {
+    "value": "Refused: usage cap reached"
+  },
   "routines.setup.title": {
     "value": "{{provider}} webhook"
   },
@@ -25609,6 +25729,9 @@
   },
   "routines.code.person_limit": {
     "value": "Didn't run: its creator reached their usage limit for this month"
+  },
+  "routines.code.usage_cap": {
+    "value": "Skipped: usage cap reached"
   },
   "routines.code.org_paused": {
     "value": "Didn't run: the workspace's agents were paused"
@@ -27720,6 +27843,12 @@
     "value": {
       "one": "{{count}} reply",
       "other": "{{count}} replies"
+    }
+  },
+  "threads.line.replying": {
+    "value": {
+      "one": "{{names}} is replying in the thread",
+      "other": "{{names}} are replying in the thread"
     }
   },
   "threads.line.taskReplies": {
@@ -34741,6 +34870,48 @@
   "blocks.actFailed": {
     "value": "That didn't go through. Try again."
   },
+  "blocks.app.label": {
+    "value": "{{title}} from {{server}}"
+  },
+  "blocks.app.hide": {
+    "value": "Hide view"
+  },
+  "blocks.app.show": {
+    "value": "Show view"
+  },
+  "blocks.app.messageAsk": {
+    "value": "{{server}} suggests a message"
+  },
+  "blocks.app.linkAsk": {
+    "value": "{{server}} wants to open a link"
+  },
+  "blocks.app.addToMessage": {
+    "value": "Add to message"
+  },
+  "blocks.app.openLink": {
+    "value": "Open link"
+  },
+  "blocks.app.dismiss": {
+    "value": "Dismiss"
+  },
+  "blocks.app.copyFailed": {
+    "value": "Couldn't copy. Select the text to copy it."
+  },
+  "blocks.app.failedTitle": {
+    "value": "This view didn't open"
+  },
+  "blocks.app.failedBody": {
+    "value": "The result is below as text."
+  },
+  "blocks.app.onPhone": {
+    "value": "Open it on the web to use this view."
+  },
+  "blocks.app.pausedTitle": {
+    "value": "View paused"
+  },
+  "blocks.app.pausedBody": {
+    "value": "It kept taking the keyboard while you typed."
+  },
   "choices.step": {
     "value": "{{step}} of {{total}}"
   },
@@ -39800,6 +39971,15 @@
   "toolNames.label.desktop_ask_person": {
     "value": "Ask someone to take over the computer"
   },
+  "toolNames.label.apps_list": {
+    "value": "See the open apps"
+  },
+  "toolNames.label.apps_read": {
+    "value": "Read an app"
+  },
+  "toolNames.label.apps_act": {
+    "value": "Use an app"
+  },
   "toolNames.label.computer_use": {
     "value": "Use the computer"
   },
@@ -44110,6 +44290,42 @@
   },
   "machines.access.agentPlaceholder": {
     "value": "<agent>"
+  },
+  "devices.permission.title": {
+    "value": "Waiting for {{permission}} on {{computer}}"
+  },
+  "devices.permission.next": {
+    "value": "Allow it in the DougBot app there."
+  },
+  "devices.permission.askedBy": {
+    "value": "Asked by {{agent}} to run {{trigger}}"
+  },
+  "devices.permission.asked": {
+    "value": "Needed to run {{trigger}}"
+  },
+  "devices.permission.names.app_management": {
+    "value": "App Management"
+  },
+  "devices.permission.names.screen": {
+    "value": "Screen Recording"
+  },
+  "devices.permission.names.accessibility": {
+    "value": "Accessibility"
+  },
+  "devices.permission.names.disk": {
+    "value": "Full Disk Access"
+  },
+  "devices.permission.names.network": {
+    "value": "Local Network"
+  },
+  "devices.permission.names.camera": {
+    "value": "Camera"
+  },
+  "devices.permission.names.microphone": {
+    "value": "Microphone"
+  },
+  "devices.permission.names.automation": {
+    "value": "Automation"
   },
   "devices.leadCloud": {
     "value": "Where your agents work: the workspace computer and the devices people connect."
@@ -49385,6 +49601,9 @@
   "chat.consultPanel.see": {
     "value": "See conversation"
   },
+  "chat.consultPanel.relay": {
+    "value": "{{name}}'s answer: {{excerpt}}. See the conversation"
+  },
   "chat.unshown": {
     "value": "This message couldn't be shown"
   },
@@ -50752,6 +50971,9 @@
   "chat.body.person_limit": {
     "value": "The person who asked reached their usage limit for this month."
   },
+  "chat.body.usage_cap": {
+    "value": "Usage cap reached."
+  },
   "chat.body.no_ai_signed_out": {
     "value": "I can't answer yet: my AI is signed out."
   },
@@ -50985,6 +51207,12 @@
   },
   "builtinTools.expand.description": {
     "value": "Opens a memory or message in full."
+  },
+  "builtinTools.product_help.label": {
+    "value": "Read the help pages"
+  },
+  "builtinTools.product_help.description": {
+    "value": "Looks up how DougBot works in its help pages, to answer questions about the app."
   },
   "builtinTools.remember.label": {
     "value": "Remember"
@@ -51886,9 +52114,6 @@
   },
   "browser.card.group": {
     "value": "{{name}}'s request for help in the browser"
-  },
-  "browser.card.left": {
-    "value": "{{time}} left"
   },
   "browser.card.where": {
     "value": "In {{name}}'s browser"
@@ -53659,10 +53884,10 @@
     "value": "Offline since {{time}}"
   },
   "agentComputer.ask.banner": {
-    "value": "{{name}} needs you: “{{ask}}”"
+    "value": "{{name}} needs you: “{{ask}}” · {{time}}"
   },
   "agentComputer.ask.bannerOther": {
-    "value": "{{name}} asked {{person}}: “{{ask}}”"
+    "value": "{{name}} asked {{person}}: “{{ask}}” · {{time}}"
   },
   "agentComputer.state.opening": {
     "value": "Opening {{name}}'s computer…"
@@ -63628,190 +63853,103 @@
   "calibration.findings": {
     "value": "What changes your day"
   },
-  "toolNames.label.apps_list": {
-    "value": "See the open apps"
+  "usageCaps.title": {
+    "value": "Usage caps"
   },
-  "toolNames.label.apps_read": {
-    "value": "Read an app"
+  "usageCaps.subtitle": {
+    "value": "Daily and monthly caps in USD or tokens, reset on UTC day or month"
   },
-  "toolNames.label.apps_act": {
-    "value": "Use an app"
+  "usageCaps.agentTitle": {
+    "value": "Agent usage caps"
   },
-  "devices.permission.title": {
-    "value": "Waiting for {{permission}} on {{computer}}"
+  "usageCaps.agentSubtitle": {
+    "value": "Optional daily and monthly limits for this agent"
   },
-  "devices.permission.next": {
-    "value": "Allow it in the DougBot app there."
+  "usageCaps.stopsLabel": {
+    "value": "When a cap is reached"
   },
-  "devices.permission.askedBy": {
-    "value": "Asked by {{agent}} to run {{trigger}}"
+  "usageCaps.stopsUnattended": {
+    "value": "Unattended work"
   },
-  "devices.permission.asked": {
-    "value": "Needed to run {{trigger}}"
+  "usageCaps.stopsEverything": {
+    "value": "Everything"
   },
-  "devices.permission.names.app_management": {
-    "value": "App Management"
+  "usageCaps.stopsUnattendedHelp": {
+    "value": "Stops recurring tasks, webhooks, integrations, and agent handoffs, never human messages in chat"
   },
-  "devices.permission.names.screen": {
-    "value": "Screen Recording"
+  "usageCaps.stopsEverythingHelp": {
+    "value": "Also blocks new chat turns and manual runs after any cap is reached"
   },
-  "devices.permission.names.accessibility": {
-    "value": "Accessibility"
+  "usageCaps.dailyUsd": {
+    "value": "Daily spend cap (USD)"
   },
-  "devices.permission.names.disk": {
-    "value": "Full Disk Access"
+  "usageCaps.monthlyUsd": {
+    "value": "Monthly spend cap (USD)"
   },
-  "devices.permission.names.network": {
-    "value": "Local Network"
+  "usageCaps.dailyTokens": {
+    "value": "Daily token cap"
   },
-  "devices.permission.names.camera": {
-    "value": "Camera"
+  "usageCaps.monthlyTokens": {
+    "value": "Monthly token cap"
   },
-  "devices.permission.names.microphone": {
-    "value": "Microphone"
+  "usageCaps.placeholderNone": {
+    "value": "No cap"
   },
-  "devices.permission.names.automation": {
-    "value": "Automation"
+  "usageCaps.utcHint": {
+    "value": "Counts fresh input and output tokens across all models. Leave blank or zero to remove a cap"
   },
-  "builtinTools.product_help.label": {
-    "value": "Read the help pages"
+  "usageCaps.todaySummary": {
+    "value": "Today (UTC): {{tokens}}"
   },
-  "builtinTools.product_help.description": {
-    "value": "Looks up how DougBot works in its help pages, to answer questions about the app."
+  "usageCaps.monthSummary": {
+    "value": "This month (UTC): {{tokens}}"
   },
-  "secret.accountShort": {
-    "value": "account {{username}}"
+  "usageCaps.scopeWorkspace": {
+    "value": "Workspace cap"
   },
-  "vault.card.saveFor": {
-    "value": "Save to the Vault for {{agent}}"
+  "usageCaps.scopeAgent": {
+    "value": "Agent cap"
   },
-  "approval.change.description": {
-    "value": "New description"
+  "usageCaps.periodDailyUsd": {
+    "value": "Daily USD"
   },
-  "approval.change.comment": {
-    "value": "Comment"
+  "usageCaps.periodMonthlyUsd": {
+    "value": "Monthly USD"
   },
-  "approval.change.message": {
-    "value": "Message"
+  "usageCaps.periodDailyTokens": {
+    "value": "Daily tokens"
   },
-  "approval.change.text": {
-    "value": "Text"
+  "usageCaps.periodMonthlyTokens": {
+    "value": "Monthly tokens"
   },
-  "approval.warning.production": {
-    "value": "Goes to production"
+  "usageCaps.resetsAt": {
+    "value": "Resets {{when}}"
   },
-  "approval.warning.leaves": {
-    "value": "Leaves the company · can't be undone"
+  "usageCaps.nearLimit": {
+    "value": "80% reached"
   },
-  "approval.warning.leavesPersonal": {
-    "value": "Goes to someone else · can't be undone"
+  "usageCaps.atLimit": {
+    "value": "Cap reached"
   },
-  "approval.warning.noUndo": {
-    "value": "Can't be undone"
+  "usageCaps.workspaceBlockedNote": {
+    "value": "A workspace cap is currently reached, blocking unattended work until {{when}}"
   },
-  "approval.warning.revert": {
-    "value": "Can be undone with a revert"
+  "usageCaps.agentsConfigured": {
+    "value": "Agents with caps"
   },
-  "approval.warning.unsent": {
-    "value": "Stays in drafts: nothing is sent"
+  "usageCaps.saved": {
+    "value": "Usage caps saved."
   },
-  "approval.seeAll": {
-    "value": "See all"
+  "usageCaps.invalid": {
+    "value": "Enter zero or a valid positive limit."
   },
-  "approval.seeRequest": {
-    "value": "See the whole request"
+  "usageCaps.notice.workspace": {
+    "value": "Workspace usage cap reached"
   },
-  "approval.seeWholeText": {
-    "value": "See the whole text"
+  "usageCaps.notice.agent": {
+    "value": "{{name}} reached its usage cap"
   },
-  "approval.requestDetails": {
-    "value": "Request details"
-  },
-  "approval.validUntil": {
-    "value": "Valid until {{when}}"
-  },
-  "approval.asksYou": {
-    "value": "<b>{{name}}</b> asks for your approval"
-  },
-  "approval.asksAny": {
-    "value": "<b>{{name}}</b> asks for an approval"
-  },
-  "approval.openIn": {
-    "value": "Open in {{service}}"
-  },
-  "approval.from": {
-    "value": "from {{mailbox}}"
-  },
-  "approval.nextTime": {
-    "value": "Next time"
-  },
-  "approval.titles.github.pull.body": {
-    "value": "Update the description of PR #{{number}}"
-  },
-  "approval.titles.github.pull.title": {
-    "value": "Rename PR #{{number}}"
-  },
-  "approval.titles.github.pull.close": {
-    "value": "Close PR #{{number}}"
-  },
-  "approval.titles.github.pull.reopen": {
-    "value": "Reopen PR #{{number}}"
-  },
-  "approval.titles.github.pull.other": {
-    "value": "Change PR #{{number}}"
-  },
-  "approval.titles.github.issue.body": {
-    "value": "Update the description of issue #{{number}}"
-  },
-  "approval.titles.github.issue.title": {
-    "value": "Rename issue #{{number}}"
-  },
-  "approval.titles.github.issue.close": {
-    "value": "Close issue #{{number}}"
-  },
-  "approval.titles.github.issue.reopen": {
-    "value": "Reopen issue #{{number}}"
-  },
-  "approval.titles.github.issue.other": {
-    "value": "Change issue #{{number}}"
-  },
-  "approval.titles.github.comment": {
-    "value": "Comment on issue #{{number}}"
-  },
-  "approval.titles.github.createIssue": {
-    "value": "Create the issue “{{title}}”"
-  },
-  "approval.titles.github.createPull": {
-    "value": "Open the PR “{{title}}”"
-  },
-  "notifications.what.approvalDoing": {
-    "value": "<b>{{name}}</b> wants to {{doing}}"
-  },
-  "approvalsLevel.whenAsks": {
-    "value": "Ask before acting"
-  },
-  "approvalsLevel.always.when": {
-    "value": "Always"
-  },
-  "approvalsLevel.risky.when": {
-    "value": "Only when risky"
-  },
-  "approvalsLevel.never.when": {
-    "value": "Never"
-  },
-  "approvalsLevel.likeWorkspace": {
-    "value": "like the workspace"
-  },
-  "approvalsLevel.whenAsksLine": {
-    "value": "Ask before acting: {{level}}"
-  },
-  "threads.line.replying": {
-    "value": {
-      "one": "{{names}} is replying in the thread",
-      "other": "{{names}} are replying in the thread"
-    }
-  },
-  "chat.consultPanel.relay": {
-    "value": "{{name}}'s answer: {{excerpt}}. See the conversation"
+  "usageCaps.notice.resets": {
+    "value": "Resets {{when}}"
   }
 }

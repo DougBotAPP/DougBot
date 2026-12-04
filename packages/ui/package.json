@@ -66,6 +66,7 @@
     "./diff": "./src/diff.ts",
     "./format": "./src/format.ts",
     "./markdown": "./src/markdown.ts",
+    "./mcp-apps": "./src/mcp-apps/index.ts",
     "./media-grid": "./src/media-grid.ts",
     "./names": "./src/names.ts",
     "./plan-state": "./src/plan-state.ts",

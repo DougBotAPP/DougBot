@@ -96,6 +96,7 @@ import { tabLinkRoutes } from "./routes/app/tab-link";
 import { teamWeekRoutes } from "./routes/app/team-week";
 import { telemetryRoutes } from "./routes/app/telemetry";
 import { threadRoutes } from "./routes/app/threads";
+import { usageCapsRoutes } from "./routes/app/usage-caps";
 import { vaultRoutes } from "./routes/app/vault";
 import { videoReviewRoutes } from "./routes/app/video-reviews";
 import { speechKeyRoutes, voiceRoutes } from "./routes/app/voice";
@@ -312,6 +313,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", machineAccountRoutes(deps));
     api.route("/app", planUsageRoutes(deps));
     api.route("/app", personUsageRoutes(deps));
+    api.route("/app", usageCapsRoutes(deps));
     api.route("/app", teamWeekRoutes(deps));
     api.route("/app", sectorCardRoutes(deps));
     api.route("/app", kanbanRoutes(deps));

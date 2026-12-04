@@ -27,6 +27,7 @@ import { usageLimitLine } from "@dougbot/client/lib/person-usage";
 import { portalClientName } from "@dougbot/client/lib/portal";
 import { isOpen, proposalWhy } from "@dougbot/client/lib/proposals";
 import { labShape } from "@dougbot/client/lib/simple-mode";
+import { usageCapNoticeLine } from "@dougbot/client/lib/usage-caps";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
@@ -807,15 +808,17 @@ const ActivityRow = memo(function ActivityRow({
     ? restrictionLine(t, restriction.code, restriction.facts)
     : n.kind === "usage_limit"
       ? usageLimitLine(t, n)
-      : // What the right hand found (ADR 0177 §1) is the title itself: nothing under it says it again.
-        n.kind === "team_watch"
-        ? ""
-        : failed
-          ? failed.sub
-          : // A widget's or routine's name is often its line too: said once ("Assinaturas hoje", not twice).
-            [emojisOf(n).join(" "), [...new Set([line, placeOf(n)].filter(Boolean))].join(" · ")]
-              .filter(Boolean)
-              .join(" ");
+      : n.kind === "usage_cap"
+        ? usageCapNoticeLine(t, i18n.language, n)
+        : // What the right hand found (ADR 0177 §1) is the title itself: nothing under it says it again.
+          n.kind === "team_watch"
+          ? ""
+          : failed
+            ? failed.sub
+            : // A widget's or routine's name is often its line too: said once ("Assinaturas hoje", not twice).
+              [emojisOf(n).join(" "), [...new Set([line, placeOf(n)].filter(Boolean))].join(" · ")]
+                .filter(Boolean)
+                .join(" ");
   const time = when.short(n.updatedAt);
   // As Conversas' rows: line 1 who (the names alone, one line, the time on their baseline), line 2 what they did and
   // where. A sentence that doesn't open with the names (or has none) is line 1 itself, on one line too.

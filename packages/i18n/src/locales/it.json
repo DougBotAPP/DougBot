@@ -7660,6 +7660,7 @@
         "model_unlisted": "OpenRouter non offre più {{model}}. Scegli un altro modello nelle impostazioni dell'agente.",
         "no_ai": "L'agente non aveva un'IA disponibile.",
         "person_limit": "Chi ha chiesto ha raggiunto il suo limite di utilizzo di questo mese.",
+        "usage_cap": "È stato raggiunto un limite di utilizzo. In attesa del ripristino.",
         "org_paused": "Gli agenti dello spazio di lavoro sono in pausa.",
         "org_suspended": "Lo spazio di lavoro non è disponibile.",
         "org_deleting": "Lo spazio di lavoro è in fase di eliminazione.",
@@ -10401,7 +10402,8 @@
         "duplicate": "Ripetuta, ignorata",
         "bad_signature": "Rifiutata: firma errata",
         "too_large": "Rifiutata: oltre 256 KB",
-        "rate_limited": "Rifiutata: troppe chiamate al minuto"
+        "rate_limited": "Rifiutata: troppe chiamate al minuto",
+        "usage_cap": "Rifiutata: limite di utilizzo raggiunto"
       }
     },
     "setup": {
@@ -11057,6 +11059,7 @@
       "interrupted": "Interrotta da un riavvio del server",
       "no_ai": "L'agente non aveva un'IA disponibile",
       "person_limit": "Non eseguita: chi l'ha creata ha raggiunto il suo limite di utilizzo di questo mese",
+      "usage_cap": "Saltata: limite di utilizzo raggiunto",
       "org_paused": "Non eseguita: gli agenti dello spazio di lavoro erano in pausa",
       "org_suspended": "Non eseguita: lo spazio di lavoro non era disponibile",
       "org_deleting": "Non eseguita: lo spazio di lavoro era in fase di eliminazione",
@@ -14931,7 +14934,23 @@
     "pollAnswered_other": "{{count}} su {{total}} hanno risposto",
     "voteFailed": "Il tuo voto non è stato registrato.",
     "done": "Fatto",
-    "actFailed": "Non è andata. Riprova."
+    "actFailed": "Non è andata. Riprova.",
+    "app": {
+      "label": "{{title}} di {{server}}",
+      "hide": "Nascondi vista",
+      "show": "Mostra vista",
+      "messageAsk": "{{server}} suggerisce un messaggio",
+      "linkAsk": "{{server}} vuole aprire un link",
+      "addToMessage": "Aggiungi al messaggio",
+      "openLink": "Apri link",
+      "dismiss": "Ignora",
+      "copyFailed": "Impossibile copiare. Seleziona il testo per copiarlo.",
+      "failedTitle": "Questa vista non si è aperta",
+      "failedBody": "Il risultato è qui sotto come testo.",
+      "onPhone": "Aprila sul web per usare questa vista.",
+      "pausedTitle": "Vista in pausa",
+      "pausedBody": "Continuava a prendersi la tastiera mentre scrivevi."
+    }
   },
   "choices": {
     "step": "{{step}} di {{total}}",
@@ -21415,6 +21434,7 @@
       "work_computer_resumed": "Sono tornato. riprendo da dove ero rimasto.",
       "no_ai": "Non posso ancora rispondere: non ho un'IA collegata.",
       "person_limit": "Chi ha chiesto ha raggiunto il suo limite di utilizzo di questo mese.",
+      "usage_cap": "Limite di utilizzo raggiunto.",
       "no_ai_signed_out": "Non posso ancora rispondere: la mia IA è disconnessa.",
       "no_ai_not_signed_in": "Non posso ancora rispondere: {{brain}} non ha effettuato l'accesso sul mio computer.",
       "no_ai_computer_away": "Ora non posso rispondere: il computer del mio piano non è disponibile.",
@@ -27056,5 +27076,42 @@
     "components": "Componenti misurati",
     "relative": "{{n}}× il Mac di riferimento",
     "findings": "Cosa cambia la tua giornata"
+  },
+  "usageCaps": {
+    "title": "Limiti di utilizzo",
+    "subtitle": "Limiti giornalieri e mensili in USD o token, azzerati per giorno o mese UTC",
+    "agentTitle": "Limiti di utilizzo dell'agente",
+    "agentSubtitle": "Limiti giornalieri e mensili opzionali per questo agente",
+    "stopsLabel": "Quando si raggiunge un limite",
+    "stopsUnattended": "Lavoro autonomo",
+    "stopsEverything": "Tutto",
+    "stopsUnattendedHelp": "Ferma attività pianificate, webhook, integrazioni e passaggi autonomi, mai i messaggi umani in chat",
+    "stopsEverythingHelp": "Blocca anche nuovi turni in chat ed esecuzioni manuali dopo il raggiungimento di qualsiasi limite",
+    "dailyUsd": "Limite di spesa giornaliero (USD)",
+    "monthlyUsd": "Limite di spesa mensile (USD)",
+    "dailyTokens": "Limite giornaliero di token",
+    "monthlyTokens": "Limite mensile di token",
+    "placeholderNone": "Nessun limite",
+    "utcHint": "Conta i nuovi token di input e output su tutti i modelli. Lascia vuoto o zero per rimuovere",
+    "todaySummary": "Oggi (UTC): {{tokens}}",
+    "monthSummary": "Questo mese (UTC): {{tokens}}",
+    "scopeWorkspace": "Limite dello spazio di lavoro",
+    "scopeAgent": "Limite dell'agente",
+    "periodDailyUsd": "USD giornaliero",
+    "periodMonthlyUsd": "USD mensile",
+    "periodDailyTokens": "Token giornalieri",
+    "periodMonthlyTokens": "Token mensili",
+    "resetsAt": "Si azzera {{when}}",
+    "nearLimit": "80% raggiunto",
+    "atLimit": "Limite raggiunto",
+    "workspaceBlockedNote": "Un limite dello spazio di lavoro è raggiunto, bloccando il lavoro autonomo fino a {{when}}",
+    "agentsConfigured": "Agenti con limiti",
+    "saved": "Limiti di utilizzo salvati.",
+    "invalid": "Inserisci zero o un limite positivo valido.",
+    "notice": {
+      "workspace": "Limite di utilizzo dello spazio di lavoro raggiunto",
+      "agent": "{{name}} ha raggiunto il limite di utilizzo",
+      "resets": "Si azzera {{when}}"
+    }
   }
 }

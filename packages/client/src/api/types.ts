@@ -2,6 +2,7 @@
 
 import type { CanvasPreview, DocumentPreview, SheetPreview, SlidesPreview } from "@dougbot/live";
 import type { AnswerCard } from "@dougbot/ui/answer/cards";
+import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { RoleId } from "../lib/new-agent";
 import type { OnboardingStepId } from "../lib/onboarding";
@@ -4566,9 +4567,10 @@ export type ArtifactContent =
   | { kind: "html"; html: string }
   /**
    * Parts the apps draw (`spec`, checked and drawn by `@dougbot/ui/blocks/spec`), or the agent's own page (`html`),
-   * which runs only when a person asks (ADR 0113). Exactly one of the two.
+   * which runs only when a person asks (ADR 0113). Exactly one of the two. With `app`, the `html` is a connected
+   * server's view of one call (docs/adr/doug-0133-mcp-apps-inline-cards.md), run through `lib/mcp-apps`.
    */
-  | { kind: "block"; spec?: Record<string, unknown>; html?: string; subtitle?: string }
+  | { kind: "block"; spec?: Record<string, unknown>; html?: string; subtitle?: string; app?: McpAppInfo }
   | { kind: "poll"; question: string; options: string[]; multiple: boolean }
   | { kind: "choices"; questions: ChoiceQuestion[] }
   | ArtifactFileContent
@@ -5129,7 +5131,13 @@ export const ROUTINE_HOOK_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as
 export type RoutineHookMethod = (typeof ROUTINE_HOOK_METHODS)[number];
 
 /** How a call to a routine's address ended: `duplicate` repeated an idempotency key within 24 hours. */
-export type RoutineHookOutcome = "accepted" | "duplicate" | "bad_signature" | "too_large" | "rate_limited";
+export type RoutineHookOutcome =
+  | "accepted"
+  | "duplicate"
+  | "bad_signature"
+  | "too_large"
+  | "rate_limited"
+  | "usage_cap";
 
 export interface RoutineHookCall {
   id: string;
@@ -8003,6 +8011,8 @@ export type NotificationKind =
    * decides, waiting, with `raiseToUsd`), `raised` or `refused` (the person). The person's own carry a percent only.
    */
   | "usage_limit"
+  /** Workspace or agent daily/monthly usage cap (USD or tokens) reached once per period/limit. */
+  | "usage_cap"
   /**
    * ADR 0139: someone chose this person to approve for them (`latest.statusTo` `always` or `while_out`,
    * `latest.expiresAt` its end), or the covered person hears the cover said no (`declined`) or an admin ended it
@@ -8208,6 +8218,8 @@ export interface NotificationLatest {
   percent?: number;
   /** `usage_limit` to who decides: the limit, the raise offered, where the limit comes from, this month's requests. */
   limitUsd?: number;
+  /** `usage_cap`: the token limit reached (`limitUsd` holds USD caps). */
+  limitTokens?: number;
   raiseToUsd?: number;
   limitFrom?: string;
   runs?: number;
@@ -9198,6 +9210,67 @@ export interface AgentPlanUsage {
   /** Every day of the month so far: tokens per source key. */
   days: { date: string; tokens: Record<string, number> }[];
   current: PlanAccountUsage | null;
+}
+
+export type UsageCapStops = "unattended" | "everything";
+
+export interface UsageCapLimits {
+  dailyUsd?: number | null;
+  monthlyUsd?: number | null;
+  dailyTokens?: number | null;
+  monthlyTokens?: number | null;
+}
+
+export interface UsageCapState {
+  id: string;
+  scope: "workspace" | "agent";
+  agentId: string | null;
+  period: "day" | "month";
+  periodKey: string;
+  unit: "usd" | "tokens";
+  used: number;
+  limit: number;
+  percent: number;
+  warn: boolean;
+  reached: boolean;
+  resetsAt: string;
+}
+
+export interface UsageCapBucketTotals {
+  today: { usd?: number; tokens: number };
+  month: { usd?: number; tokens: number };
+}
+
+export interface UsageCapsView {
+  stops: UsageCapStops;
+  money: boolean;
+  canEdit: boolean;
+  workspace: UsageCapLimits;
+  agents: Record<string, UsageCapLimits>;
+  totals: UsageCapBucketTotals;
+  agentTotals: Record<string, UsageCapBucketTotals>;
+  states: UsageCapState[];
+  blockedUnattended: UsageCapState | null;
+  blockedEverything: UsageCapState | null;
+}
+
+export interface AgentUsageCapsView {
+  agentId: string;
+  stops: UsageCapStops;
+  money: boolean;
+  canEdit: boolean;
+  limits: UsageCapLimits;
+  totals: UsageCapBucketTotals;
+  states: UsageCapState[];
+  workspaceBlocking: UsageCapState | null;
+  blockedUnattended: UsageCapState | null;
+  blockedEverything: UsageCapState | null;
+}
+
+export interface SetUsageCapsInput {
+  stops?: UsageCapStops;
+  workspace?: UsageCapLimits;
+  agents?: Record<string, UsageCapLimits>;
 }
 
 // ── AI apps (ADR 0119): this server as a remote MCP server ──
