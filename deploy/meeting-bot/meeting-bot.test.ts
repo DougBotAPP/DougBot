@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startMeetingEgress } from "../meeting-egress/proxy";
-import { ensureDougBotLogoY4m, renderDougBotCameraPpm } from "./avatar";
+import { ensureDougBotLogoY4m, findDougBotLogoPng, logoCompositeArgs, renderDougBotCameraPpm } from "./avatar";
 import { SessionBuffer } from "./buffer";
 import {
   buildMeetingChromeFlags,
@@ -11,6 +11,7 @@ import {
   isAllowedNavigationUrl,
   launchMeetingBrowser,
 } from "./chrome";
+import { teamsPreJoinClicks, teamsPreJoinTogglesScript } from "./drivers/microsoft-teams";
 import { isStopCommand, nextLateJoinRepostAt, ParticipantTracker } from "./gate";
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -97,6 +98,64 @@ describe("meeting-bot invariants (doug-0126)", () => {
     expect(y4m).not.toBeNull();
     expect(existsSync(y4m!)).toBe(true);
     expect(statSync(y4m!).size).toBeGreaterThan(100_000);
+  });
+
+  test("the camera uses the official logo PNG, and falls back to the procedural badge without it (doug-0127)", async () => {
+    const png = findDougBotLogoPng();
+    expect(png).not.toBeNull();
+    expect(png!.endsWith(".png")).toBe(true);
+    expect(logoCompositeArgs(png!, "/tmp/out.y4m")).toEqual(
+      expect.arrayContaining(["-i", png!, "yuv4mpegpipe", "/tmp/out.y4m", "color=c=0x0a0a0a:s=640x360:r=1"]),
+    );
+    expect(findDougBotLogoPng(["/nope/missing.png"])).toBeNull();
+
+    const dir = mkdtempSync(join(tmpdir(), "doug-logo-png-"));
+    cleanups.push(async () => rmSync(dir, { recursive: true, force: true }));
+    const fromPng = await ensureDougBotLogoY4m(join(dir, "png.y4m"), { logoPng: png });
+    const fallback = await ensureDougBotLogoY4m(join(dir, "fallback.y4m"), { logoPng: join(dir, "missing.png") });
+    expect(fromPng).not.toBeNull();
+    expect(fallback).not.toBeNull();
+    // One 640x360 4:2:0 frame either way, but different pictures: the PNG was used.
+    expect(statSync(fromPng!).size).toBeGreaterThan(300_000);
+    expect(statSync(fallback!).size).toBeGreaterThan(300_000);
+    expect(Buffer.compare(readFileSync(fromPng!), readFileSync(fallback!))).not.toBe(0);
+  });
+
+  test("Teams pre-join: mic always off, logo camera turned on when it starts off (doug-0127)", () => {
+    const off = (tid: string) => ({ tid, label: "", checked: false });
+    const on = (tid: string) => ({ tid, label: "", checked: true });
+    expect(teamsPreJoinClicks([on("toggle-mute"), off("toggle-video")], true)).toEqual([0, 1]);
+    expect(teamsPreJoinClicks([on("toggle-mute"), on("toggle-video")], true)).toEqual([0]);
+    expect(teamsPreJoinClicks([off("toggle-mute"), on("toggle-video")], false)).toEqual([1]);
+    expect(teamsPreJoinClicks([off("toggle-mute"), off("toggle-video")], false)).toEqual([]);
+    // The same toggle drawn twice (switch and button): one click per kind.
+    expect(
+      teamsPreJoinClicks(
+        [
+          { tid: "", label: "Câmera", checked: false },
+          { tid: "toggle-video", label: "", checked: false },
+          { tid: "", label: "Microfone", checked: true },
+        ],
+        true,
+      ),
+    ).toEqual([0, 2]);
+
+    // The page script runs as is against the page's controls.
+    const clicked: string[] = [];
+    const el = (tid: string, checked: boolean) => ({
+      type: "",
+      checked: false,
+      getAttribute: (name: string) =>
+        name === "data-tid" ? tid : name === "aria-checked" ? String(checked) : name === "aria-label" ? "" : null,
+      hasAttribute: (name: string) => name === "aria-checked",
+      click: () => clicked.push(tid),
+    });
+    const fakeDocument = {
+      querySelectorAll: () => [el("toggle-mute", true), el("toggle-video", false), el("prejoin-join-button", false)],
+    };
+    const run = new Function("document", `return ${teamsPreJoinTogglesScript(true)}`);
+    expect(run(fakeDocument)).toBe(2);
+    expect(clicked).toEqual(["toggle-mute", "toggle-video"]);
   });
 
   test("E2E CI fixture: Chrome + Xvfb + real RTCPeerConnection + DougBot logo camera + meeting-egress", async () => {

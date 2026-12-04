@@ -283,6 +283,9 @@ export const RESET_ERASES = [
   "live_activities",
   "live_voice_rooms",
   "media_generations",
+  // The Meetings hub's rules and synced agenda (docs/adr/doug-0127-meetings-hub.md): read again from the calendars.
+  "meeting_calendar_rules",
+  "meeting_scheduled_events",
   "meeting_segments",
   "meeting_sessions",
   "phone_calls",

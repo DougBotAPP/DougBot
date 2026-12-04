@@ -176,7 +176,11 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
           ]
         : []),
       ...(toolAllowed("calendar")
-        ? [{ key: "calendar", to: "/org/$orgId/calendar", icon: "calendar" as const, label: t("shell.calendar") }]
+        ? [
+            { key: "calendar", to: "/org/$orgId/calendar", icon: "calendar" as const, label: t("shell.calendar") },
+            // Reuniões (docs/adr/doug-0127-meetings-hub.md): shown wherever the calendar is.
+            { key: "meetings", to: "/org/$orgId/meetings", icon: "video" as const, label: "Reuniões" },
+          ]
         : []),
       ...(toolAllowed("drive")
         ? [{ key: "drive", to: "/org/$orgId/drive", icon: "drive" as const, label: t("shell.drive") }]

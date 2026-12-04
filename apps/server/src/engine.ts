@@ -90,6 +90,7 @@ import {
   createMarketplaceToolSource,
   createMediaGenerationToolSource,
   createMediaToolSource,
+  createMeetingHubToolSource,
   createMeetingToolSource,
   createMissionHooks,
   createMissionRunToolSource,
@@ -156,6 +157,7 @@ import {
   MEDIA_POLL_JOB,
   type MediaDeps,
   type MeetingDeps,
+  type MeetingHubDeps,
   machineCalibrationHandler,
   mediaPollHandler,
   messageRouter,
@@ -245,6 +247,8 @@ export interface EngineOptions {
   storageHost?: StorageHost;
   /** Tests: fake speech providers. */
   speechFetch?: SpeechFetch;
+  /** The Meetings hub's connected calendars, in place of the connections' (tests; docs/adr/doug-0127-meetings-hub.md). */
+  meetingCalendarClients?: MeetingHubDeps["calendarClients"];
   resolveHost?: ResolveHost;
   /** Per-run stage breakdown (debug log). */
   onRunProfile?: RunExecutorDeps["onRunProfile"];
@@ -470,6 +474,36 @@ export function buildEngine(o: EngineOptions) {
     fixedIpAvailable: Boolean(adapters.zimMedia?.proxy),
     maxDurationMin: config.MEETING_MAX_DURATION_MIN,
     lobbyTimeoutSec: config.MEETING_LOBBY_TIMEOUT_SEC,
+    // The minutes and follow-ups of the Meetings hub (docs/adr/doug-0127-meetings-hub.md, phase 2): the workspace's
+    // small model through the Model Gateway, billed and recorded as a summary; none, and code writes them.
+    completeSummary: async (orgId, system, prompt) => {
+      const model = await smallModelFor({ db, gateway }, orgId, smallModels);
+      if (!model) return null;
+      const result = await gateway.complete({
+        orgId,
+        kind: "summary",
+        model,
+        system,
+        messages: [{ role: "user", content: prompt }],
+        maxTokens: 4096,
+        effort: "none",
+        signal: AbortSignal.timeout(60_000),
+      });
+      return result.text;
+    },
+    log: o.log,
+  };
+  // The Meetings hub (docs/adr/doug-0127-meetings-hub.md): each person's agenda from DougBot's calendar and their
+  // connected calendars, scheduling, and the meeting bot's auto-join. Works without the bridge (no joining then).
+  const meetingsHub: MeetingHubDeps = {
+    db,
+    keyWrapper: adapters.keyWrapper,
+    keyWrappers,
+    pubsub: adapters.pubsub,
+    publicUrl: config.PUBLIC_URL,
+    connectors: connectorDeps,
+    ...(o.meetingCalendarClients ? { calendarClients: o.meetingCalendarClients } : {}),
+    meetings,
     log: o.log,
   };
   // Agents' computers (ADR 0025): connected machines, through the hub that holds their sockets.
@@ -701,6 +735,9 @@ export function buildEngine(o: EngineOptions) {
       createPhoneToolSource(phone),
       // External meeting bot controls (docs/adr/doug-0126-meeting-bot.md): listed only when `MEETING_BRIDGE_URL` is set.
       createMeetingToolSource(meetings),
+      // The Meetings hub for agents (docs/adr/doug-0127-meetings-hub.md): list, schedule, move and cancel meetings,
+      // and search past ones (phase 3).
+      createMeetingHubToolSource(meetingsHub),
       // The brand asked for in the Doug's conversation, no longer a screen of the onboarding (docs/adr/doug-0042).
       createBrandToolSource({ pubsub: adapters.pubsub }),
       // With no gateway too: a number of Meta's own Cloud API needs none.
@@ -1361,6 +1398,7 @@ export function buildEngine(o: EngineOptions) {
     fixedIp,
     phone,
     meetings,
+    meetingsHub,
     videoReviews,
     /** The number's agent thinking: drafts of a number's instructions, suggestions, dossiers. */
     whatsappAgent,
