@@ -227,8 +227,10 @@ import type {
   RoutineInput,
   RoutinePatch,
   RowHolders,
+  RunSkillDraft,
   S3Input,
   SandboxSettingsInput,
+  SaveRunSkillInput,
   SearchFilterInput,
   SearchKind,
   SectorName,
@@ -5995,6 +5997,42 @@ export const useLearnedSkills = (orgId: string, agentId: string) => {
     retry: false,
   });
 };
+
+/** Preview a reusable skill drafted from a completed run's steps. */
+export const useRunSkillDraft = (orgId: string, runId: string | null, enabled = true) => {
+  const api = useApi();
+  return useQuery<RunSkillDraft>({
+    queryKey: keys.runSkillDraft(orgId, runId ?? ""),
+    queryFn: () => {
+      if (!api.skills.draftFromRun || !runId) {
+        return Promise.reject(new ApiError(404, "not_found", "Run skill draft unavailable"));
+      }
+      return api.skills.draftFromRun(orgId, runId);
+    },
+    enabled: enabled && Boolean(runId),
+    retry: false,
+  });
+};
+
+/** Save a completed run as a reusable skill (`silent`: caller handles dialog inline error). */
+export function useSaveRunSkill(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({ runId, input }: { runId: string; input?: SaveRunSkillInput }) => {
+      if (!api.skills.saveFromRun) {
+        return Promise.reject(new ApiError(404, "not_found", "Saving run as skill unavailable"));
+      }
+      return api.skills.saveFromRun(orgId, runId, input);
+    },
+    onSuccess: (_saved, vars) => {
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.runSkillDraft(orgId, vars.runId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+    },
+  });
+}
 
 /** Which agents use each skill (the API lists skills per agent): skillId → agents. */
 export function useSkillUsage(orgId: string, enabled: boolean) {

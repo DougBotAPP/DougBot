@@ -151,7 +151,7 @@ import { createFakeNotifications } from "./fakes/notifications";
 import { createMockPlanning } from "./fakes/planning";
 import { createFakePortal, type FakePortal } from "./fakes/portal";
 import { createFakeSandbox } from "./fakes/sandbox";
-import { createFakeSkills } from "./fakes/skills";
+import { createFakeSkills, type FakeRunSkillDraftEntry } from "./fakes/skills";
 import { createMockStorage } from "./fakes/storage";
 import { createFakeThreads } from "./fakes/threads";
 import { createFakeWiki } from "./fakes/wiki";
@@ -316,6 +316,8 @@ export interface FakeState {
   channelCategories?: ChannelCategory[];
   channelMembers: Record<string, ChannelMember[]>;
   messages: Message[];
+  /** Seeded run-to-skill drafts or errors by `runId` (`skills.draftFromRun`). */
+  runSkillDrafts?: Record<string, FakeRunSkillDraftEntry>;
   invitations: InvitationWithStatus[];
   credentials: Credential[];
   /** Models after the fake's catalog ones (OpenRouter's list), as `GET /models` sends them. */
@@ -4882,6 +4884,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       const github = state.connections.find((c) => c.connector === "github" && !c.revokedAt);
       return !github ? "none" : github.id === state.refusedGithub ? "refused" : "ok";
     },
+    (runId) => state.runSkillDrafts?.[runId],
   );
   const marketplace = createFakeMarketplace(
     ctx,

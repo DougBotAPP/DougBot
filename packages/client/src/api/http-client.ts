@@ -296,6 +296,7 @@ import type {
   RuleInfo,
   Run,
   RunConsultation,
+  RunSkillDraft,
   RunStep,
   SandboxSettings,
   ScheduleParse,
@@ -2089,6 +2090,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       settings: (orgId) => request<SkillSettings>(`${org(orgId)}/skill-settings`),
       saveSettings: (orgId, input) =>
         request<SkillSettings>(`${org(orgId)}/skill-settings`, { method: "PUT", json: input }),
+      draftFromRun: (orgId, runId) => request<RunSkillDraft>(`${org(orgId)}/runs/${enc(runId)}/skill-draft`),
+      saveFromRun: (orgId, runId, input) =>
+        request<SkillDetail>(`${org(orgId)}/runs/${enc(runId)}/skill`, { json: input ?? {} }),
     },
     access: {
       get: (orgId, agentId, options) =>

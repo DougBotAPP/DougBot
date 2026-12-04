@@ -12072,7 +12072,31 @@
     "agentTitle": "Beceriler",
     "agentSubtitle": "{{name}} ajanının gerektiğinde açabilecekleri.",
     "agentEmpty": "{{name}} ajanının henüz becerisi yok.",
-    "manage": "Becerileri yönet"
+    "manage": "Becerileri yönet",
+    "fromRun": {
+      "action": "Beceri olarak kaydet",
+      "title": "Beceri olarak kaydet",
+      "subtitle": "Bu adımları ajanlarınız için yeniden kullanılabilir bir beceriye dönüştürün.",
+      "name": "Beceri adı",
+      "description": "Ne zaman kullanılır",
+      "steps_other": "{{count}} adım",
+      "variables": "Değişkenler (isteğe bağlı)",
+      "addVariable": "Değişken ekle",
+      "varNamePlaceholder": "Ad (örn. musteri)",
+      "varExamplePlaceholder": "Örnek veya varsayılan",
+      "removeVariable": "Değişkeni kaldır",
+      "personalOnly": "Yalnızca benim için kaydet",
+      "personalNote": "Kişisel becerilerinize kaydedildi.",
+      "updating": "Zaten {{name}} olarak kaydedilmiş. Kaydetmek günceller.",
+      "save": "Beceriyi kaydet",
+      "saving": "Kaydediliyor…",
+      "saved": "{{name}} becerisi kaydedildi.",
+      "open": "Aç",
+      "undo": "Geri al",
+      "undone": "Beceri kaldırıldı.",
+      "empty": "Bu yanıtta kaydedilecek yeniden kullanılabilir adım yok.",
+      "steps_one": "1 adım"
+    }
   },
   "edit": {
     "unsaved": "Kaydedilmemiş değişiklikler",
@@ -17728,7 +17752,11 @@
       "noLink": "Yalnızca bağlantıdan yüklenen bir beceri oradan güncellenir.",
       "noPendingUpdate": "Bu beceri için bekleyen güncelleme yok.",
       "fileTooLarge": "{{name}}, bir becerinin .zip dosyası için çok büyük.",
-      "notASkillFile": "{{name}} bir beceri değil. Becerinin klasörünü .zip olarak ya da SKILL.md dosyasını gönder."
+      "notASkillFile": "{{name}} bir beceri değil. Becerinin klasörünü .zip olarak ya da SKILL.md dosyasını gönder.",
+      "nameTaken": "{{name}} adlı bir beceri zaten var. Başka bir ad seçin.",
+      "runNoSteps": "Bu yanıtta beceri olarak kaydedilecek yeniden kullanılabilir adım yok.",
+      "duplicateInput": "İki değişken aynı ada sahip ({{name}}).",
+      "stepRequired": "Seçili başka bir adım bu adıma bağlı."
     },
     "agentGroup": {
       "notFound": "Bu departman artık yok.",

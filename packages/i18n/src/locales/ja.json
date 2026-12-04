@@ -11689,7 +11689,30 @@
     "agentTitle": "スキル",
     "agentSubtitle": "{{name}}が必要なときに開けるもの。",
     "agentEmpty": "{{name}}にはまだスキルがありません。",
-    "manage": "スキルを管理"
+    "manage": "スキルを管理",
+    "fromRun": {
+      "action": "スキルとして保存",
+      "title": "スキルとして保存",
+      "subtitle": "これらの手順をエージェント向けの再利用可能なスキルにします。",
+      "name": "スキル名",
+      "description": "使いどころ",
+      "steps_other": "{{count}}ステップ",
+      "variables": "変数（任意）",
+      "addVariable": "変数を追加",
+      "varNamePlaceholder": "名前（例: client）",
+      "varExamplePlaceholder": "例または既定値",
+      "removeVariable": "変数を削除",
+      "personalOnly": "自分用にのみ保存",
+      "personalNote": "個人用スキルに保存されます。",
+      "updating": "すでに {{name}} として保存済みです。保存すると更新されます。",
+      "save": "スキルを保存",
+      "saving": "保存中…",
+      "saved": "スキル {{name}} を保存しました。",
+      "open": "開く",
+      "undo": "元に戻す",
+      "undone": "スキルを削除しました。",
+      "empty": "この返信には保存できる再利用可能な手順がありません。"
+    }
   },
   "edit": {
     "unsaved": "未保存の変更があります",
@@ -17208,7 +17231,11 @@
       "noLink": "リンクからインストールしたスキルだけが、そのリンクから更新されます。",
       "noPendingUpdate": "このスキルの更新待ちはありません。",
       "fileTooLarge": "{{name}} はスキルの .zip には大きすぎます。",
-      "notASkillFile": "{{name}} はスキルではありません。スキルのフォルダを .zip で送るか、その SKILL.md を送ってください。"
+      "notASkillFile": "{{name}} はスキルではありません。スキルのフォルダを .zip で送るか、その SKILL.md を送ってください。",
+      "nameTaken": "{{name}} という名前のスキルはすでにあります。別の名前を選んでください。",
+      "runNoSteps": "この返信にはスキルとして保存できる再利用可能な手順がありません。",
+      "duplicateInput": "同じ名前の変数が2つあります（{{name}}）。",
+      "stepRequired": "選択されている別の手順がこの手順に依存しています。"
     },
     "agentGroup": {
       "notFound": "この部署はもうありません。",

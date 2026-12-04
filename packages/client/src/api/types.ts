@@ -5707,6 +5707,60 @@ export interface SkillPatch {
   agentsImprove?: boolean | null;
 }
 
+export type RunSkillStepKind = "app" | "shell" | "file" | "browser" | "computer" | "delegate" | "ai";
+
+export type RunSkillInputKind = "text" | "url" | "email" | "path" | "date";
+
+export interface RunSkillInputVar {
+  name: string;
+  label: string;
+  example: string;
+  kind: RunSkillInputKind;
+}
+
+export interface RunSkillStep {
+  id: string;
+  kind: RunSkillStepKind;
+  summary: string;
+  tool?: string;
+  app?: string;
+  appLabel?: string;
+  read: boolean;
+  deterministic: boolean;
+  consult?: boolean;
+  tries?: number;
+  input?: Record<string, unknown>;
+  command?: string;
+  prompt?: string;
+  dependsOn: string[];
+}
+
+export interface RunSkillDraft {
+  runId: string;
+  agentId: string;
+  suggestedName: string;
+  suggestedDescription: string;
+  worthy: boolean;
+  steps: RunSkillStep[];
+  inputs: RunSkillInputVar[];
+  existingSkill: {
+    id: string;
+    name: string;
+    version: number;
+    ownerUserId: string | null;
+  } | null;
+}
+
+export interface SaveRunSkillInput {
+  name?: string;
+  description?: string;
+  skip?: string[];
+  inputs?: Record<string, { name?: string; label?: string; example?: string; remove?: boolean }>;
+  extraInputs?: Array<{ name: string; label?: string; example?: string }>;
+  personal?: boolean;
+  defaultForNewAgents?: boolean;
+}
+
 /** The workspace's skill settings: "Agentes melhoram as skills sozinhos" (on by default). */
 export interface SkillSettings {
   agentsImprove: boolean;

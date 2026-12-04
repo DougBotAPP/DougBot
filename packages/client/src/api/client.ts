@@ -418,10 +418,12 @@ import type {
   RuleInfo,
   Run,
   RunConsultation,
+  RunSkillDraft,
   RunStep,
   S3Input,
   SandboxSettings,
   SandboxSettingsInput,
+  SaveRunSkillInput,
   ScheduleParse,
   ScopeGrant,
   ScreenKind,
@@ -1740,6 +1742,10 @@ export interface ApiClient {
     /** The workspace's skill settings (older servers: absent). */
     settings?(orgId: string): Promise<SkillSettings>;
     saveSettings?(orgId: string, input: SkillSettings): Promise<SkillSettings>;
+    /** Draft a reusable workflow skill from a completed run's steps (older servers: absent). */
+    draftFromRun?(orgId: string, runId: string): Promise<RunSkillDraft>;
+    /** Save a completed run as a reusable skill (older servers: absent). */
+    saveFromRun?(orgId: string, runId: string, input?: SaveRunSkillInput): Promise<SkillDetail>;
   };
   access: {
     /**
