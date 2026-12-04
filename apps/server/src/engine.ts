@@ -278,17 +278,6 @@ export function buildEngine(o: EngineOptions) {
   const { db, config, adapters } = o;
   const keyWrappers = [adapters.keyWrapper, ...adapters.legacyKeyWrappers];
   const metaGateway = whatsappMeta(o.http);
-  // Phone calls (docs/adr/doug-0035-phone-calls.md): each owner's line to their calling service.
-  const phone: PhoneDeps = {
-    db,
-    pubsub: adapters.pubsub,
-    keyWrapper: adapters.keyWrapper,
-    keyWrappers,
-    publicUrl: config.PUBLIC_URL,
-    // The house voice is paid from the same credits as Mídia (ADR doug-0011).
-    media: adapters.zimMedia ?? null,
-    log: o.log,
-  };
   const tuning = { kinds: config.EMBEDDINGS_KINDS, queryTimeoutMs: config.EMBEDDINGS_QUERY_TIMEOUT_MS };
   const embeddings: GatewayEmbeddings | undefined =
     o.embeddings ??
@@ -417,6 +406,22 @@ export function buildEngine(o: EngineOptions) {
     blobs: createBlobStoreResolver(storage),
     pubsub: adapters.pubsub,
     portal: agentsPortal,
+  };
+  // Phone calls (docs/adr/doug-0035-phone-calls.md): owner's custom line or the built-in house calling service.
+  const phone: PhoneDeps = {
+    db,
+    pubsub: adapters.pubsub,
+    keyWrapper: adapters.keyWrapper,
+    keyWrappers,
+    publicUrl: config.PUBLIC_URL,
+    // The house voice is paid from the same credits as Mídia (ADR doug-0011).
+    media: adapters.zimMedia ?? null,
+    houseLine:
+      config.PHONE_SERVICE_URL && config.PHONE_SERVICE_SECRET
+        ? { url: config.PHONE_SERVICE_URL.replace(/\/+$/, ""), token: config.PHONE_SERVICE_SECRET }
+        : null,
+    blobs: artifacts.blobs,
+    log: o.log,
   };
   const media: MediaDeps = { db, zimMedia: adapters.zimMedia ?? null, artifacts };
   // Videos agents send for the team's review (docs/adr/doug-0007-video-review.md); voice notes use the speech chain.

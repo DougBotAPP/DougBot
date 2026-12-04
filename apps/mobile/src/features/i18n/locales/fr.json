@@ -4435,6 +4435,9 @@
         "calling": "Appel en cours",
         "ringing": "Ça sonne",
         "in_call": "En communication",
+        "live": "En direct",
+        "taken_over": "Vous avez repris",
+        "wrapping_up": "Clôture",
         "ended": "Appel terminé",
         "failed": "N'a pas abouti"
       },
@@ -4443,7 +4446,15 @@
       "showTranscript": "Voir ce qui a été dit",
       "hideTranscript": "Masquer",
       "agent": "Doug",
-      "person": "Cette personne"
+      "person": "Cette personne",
+      "youLabel": "Vous",
+      "fromLine": "Depuis {{number}}",
+      "takeOver": "Reprendre",
+      "endCall": "Raccrocher",
+      "takeoverUnsupported": "Cette ligne ne permet pas encore de reprendre un appel en direct.",
+      "callEnded": "Cet appel est déjà terminé.",
+      "callerIdMine": "Cet appel affichera votre numéro ({{number}}).",
+      "callerIdBrazil": "Les appels vers le Brésil (+55) partent de {{line}} car les opérateurs bloquent les numéros externes."
     }
   }
 }

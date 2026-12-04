@@ -31245,6 +31245,42 @@
   "liveVoice.phoneLine.addCredits": {
     "value": "Add credits"
   },
+  "liveVoice.phoneLine.houseReady": {
+    "value": "Ready to call with DougBot's built-in line."
+  },
+  "liveVoice.phoneLine.useOwn": {
+    "value": "Use my own line"
+  },
+  "liveVoice.phoneLine.ownLineHint": {
+    "value": "Want to bill calls on your own carrier? Connect your calling service."
+  },
+  "liveVoice.phoneLine.callerIdTitle": {
+    "value": "Call from your number"
+  },
+  "liveVoice.phoneLine.callerIdLead": {
+    "value": "Verify your phone once so people see your number when Doug calls them."
+  },
+  "liveVoice.phoneLine.callerIdVerify": {
+    "value": "Call me with code"
+  },
+  "liveVoice.phoneLine.callerIdPending": {
+    "value": "Answer the call on {{number}} and type this code on the keypad:"
+  },
+  "liveVoice.phoneLine.callerIdRetry": {
+    "value": "Send a new code"
+  },
+  "liveVoice.phoneLine.callerIdVerified": {
+    "value": "Verified"
+  },
+  "liveVoice.phoneLine.callerIdUse": {
+    "value": "Show my number on outbound calls"
+  },
+  "liveVoice.phoneLine.callerIdBrazilNote": {
+    "value": "Calls to Brazilian numbers (+55) go out from Doug's line because carriers block external caller IDs."
+  },
+  "liveVoice.phoneLine.callerIdChange": {
+    "value": "Verify another number"
+  },
   "liveVoice.voices.feminine": {
     "value": "Feminine"
   },
@@ -42836,6 +42872,18 @@
   },
   "errors.phone.numberNeeded": {
     "value": "Your number is needed once, with its country code."
+  },
+  "errors.phone.verifyUnsupported": {
+    "value": "This phone line doesn't support verifying your own number yet."
+  },
+  "errors.phone.verifyFailed": {
+    "value": "Couldn't start verifying that number right now. Try again."
+  },
+  "errors.phone.takeoverUnsupported": {
+    "value": "This phone line doesn't support taking over live calls yet."
+  },
+  "errors.phone.callEnded": {
+    "value": "This call has already ended."
   },
   "errors.calibration.macOnly": {
     "value": "Only a Mac can be measured for now."
@@ -63489,6 +63537,51 @@
   },
   "places.call.calling": {
     "value": "Calling {{number}}…"
+  },
+  "places.call.liveAt": {
+    "value": "Live · {{time}}"
+  },
+  "places.call.takenOverAt": {
+    "value": "You took over · {{time}}"
+  },
+  "places.call.wrappingUp": {
+    "value": "Wrapping up…"
+  },
+  "places.call.fromLine": {
+    "value": "From {{number}}"
+  },
+  "places.call.youLabel": {
+    "value": "You"
+  },
+  "places.call.takeOver": {
+    "value": "Take over"
+  },
+  "places.call.endCall": {
+    "value": "End call"
+  },
+  "places.call.mute": {
+    "value": "Mute"
+  },
+  "places.call.unmute": {
+    "value": "Unmute"
+  },
+  "places.call.micUnavailable": {
+    "value": "Couldn't open your microphone to take over the call."
+  },
+  "places.call.playRecording": {
+    "value": "Play recording"
+  },
+  "places.call.pauseRecording": {
+    "value": "Pause recording"
+  },
+  "places.call.recordingProgress": {
+    "value": "Recording progress"
+  },
+  "places.call.callerIdMine": {
+    "value": "This call will show your number ({{number}})."
+  },
+  "places.call.callerIdBrazil": {
+    "value": "Calls to Brazil (+55) go out from {{line}} because carriers block external caller IDs."
   },
   "places.call.ended": {
     "value": {

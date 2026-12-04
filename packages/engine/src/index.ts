@@ -431,6 +431,7 @@ export * from "./person-browser";
 export * from "./person-reviews";
 export * from "./person-usage";
 export * from "./person-usage-report";
+export * from "./phone-call-relay";
 export * from "./phone-calls";
 export { forgetPictures, type PictureSize } from "./picture";
 export * from "./pins";

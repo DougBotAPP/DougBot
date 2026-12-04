@@ -192,6 +192,13 @@ export function PhoneCallSheet() {
               onChange={setAbout}
               multiline
             />
+            {mode === "someone" && ready.data?.myNumber && ready.data.myNumberVerified && ready.data.useMyNumber ? (
+              <RNText style={[styles.hint, { color: ink.ink3 }]}>
+                {number.replace(/[^\d+]/g, "").startsWith("+55")
+                  ? t("mobile.vidro.phone.callerIdBrazil", { line: ready.data.fromNumber || "Doug" })
+                  : t("mobile.vidro.phone.callerIdMine", { number: ready.data.myNumber })}
+              </RNText>
+            ) : null}
             {problem ? (
               <RNText style={[styles.problem, { color: scheme === "dark" ? "#FF8A8A" : "#C42B30" }]}>{problem}</RNText>
             ) : null}

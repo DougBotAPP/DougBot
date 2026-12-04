@@ -53,6 +53,7 @@ import {
   cacheReceipts,
   cacheTask,
   cacheTeamCard,
+  callKeys,
   catchUpChannel,
   catchUpWorkspace,
   consultSeeds,
@@ -603,6 +604,11 @@ export function RealtimeProvider({
         void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, budgetEvent.agentId) });
         void qc.invalidateQueries({ queryKey: keys.overview(orgId) });
       }
+      if (event.type === "phone.caller_id") {
+        void qc.invalidateQueries({ queryKey: callKeys.callerId(orgId) });
+        void qc.invalidateQueries({ queryKey: callKeys.ready(orgId) });
+        void qc.invalidateQueries({ queryKey: callKeys.myNumber });
+      }
     });
     // Taken out of the workspace: `me` without it shows "Você não faz mais parte" (routes/org.$orgId.tsx) at once.
     const offError = conn.onError((code) => {
@@ -909,6 +915,9 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       // screen empties to the new one and the header's session tabs follow.
       if (event.type === "conversation.session") {
         void qc.invalidateQueries({ queryKey: sessionKeys.list(orgId, channelId) });
+      }
+      if (event.type === "phone.call") {
+        qc.setQueryData(callKeys.one(orgId, event.call.id), event.call);
       }
       // Act with undo: an agent message's receipts changed (made, undone, redone): replace the list.
       // A long work moved, updated or ended (ADR 0121): its anchor's line redraws; its card on the board too.

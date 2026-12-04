@@ -3,6 +3,7 @@
 import type { CanvasPreview, DocumentPreview, SheetPreview, SlidesPreview } from "@dougbot/live";
 import type { AnswerCard } from "@dougbot/ui/answer/cards";
 import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
+import type { PhoneCall, PhoneLineSource } from "../conversation/types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { RoleId } from "../lib/new-agent";
 import type { OnboardingStepId } from "../lib/onboarding";
@@ -2325,6 +2326,8 @@ export type ChannelEvent =
       change: "started" | "summarized";
       startedByUserId?: string;
     }
+  /** A Doug phone call progressed, transcribed a line, was taken over, or ended. */
+  | { type: "phone.call"; channelId: string; call: PhoneCall }
   /** A person read this DM up to `lastReadAt` (DMs between people only: "Visto"). */
   | { type: "channel.read"; channelId: string; userId: string; lastReadAt: string }
   /**
@@ -2703,6 +2706,7 @@ export type UserEvent =
   | NotificationEvent
   | ThreadFollowEvent
   | VoiceDroppedEvent
+  | { type: "phone.caller_id"; number: string; verified: boolean }
   | { type: string };
 
 // ── Approvals, connectors, scopes ─────────────────────────────────────────────
@@ -10249,8 +10253,14 @@ export interface PortalPipeline {
 /** Live voice with GPT-Live in this workspace (ADR doug-0006). */
 /** A person's phone line for their Doug (docs/adr/doug-0035-phone-calls.md): one per owner, for every workspace they own. */
 export interface PhoneLine {
-  /** `ok`: the Doug here may call, through one of the workspace's owners' lines. */
+  /** `ok`: the Doug here may call, through an owner's line or the built-in house line. */
   state: "off" | "ok";
+  /** Which line is active here (`owner` overrides `house`). */
+  source?: PhoneLineSource;
+  /** Whether the server has a built-in house calling service configured. */
+  hasHouseLine?: boolean;
+  /** Capabilities supported by the active calling service. */
+  capabilities?: string[];
   /** The number calls go out from here. */
   fromNumber: string;
   /** The person's own line, only to them: its token's last 4 characters, never the token. */
