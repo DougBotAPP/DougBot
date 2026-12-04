@@ -325,6 +325,19 @@ export async function relayListTools(deps: ComposioRelayDeps, input: Record<stri
   return deps.client.listTools(toolkit, version);
 }
 
+/** A place for a file an action of a toolkit takes (an email's attachment); the bytes never pass through the relay. */
+export async function relayCreateUpload(deps: ComposioRelayDeps, input: Record<string, unknown>) {
+  const toolkit = toolkitOf(input.toolkit);
+  const slug = str(input.slug, 120)?.toUpperCase();
+  const filename = str(input.filename, 300);
+  const contentType = str(input.contentType, 200);
+  const md5 = str(input.md5, 32);
+  if (!slug || !filename || !contentType || !md5 || !/^[0-9a-f]{32}$/.test(md5)) {
+    throw new ValidationError("slug, filename, contentType and md5: Required");
+  }
+  return deps.client.createUpload({ toolkit, slug, filename, contentType, md5 });
+}
+
 /** Runs one of a toolkit's actions on one of the installation's accounts of that toolkit. */
 export async function relayExecute(
   deps: ComposioRelayDeps,

@@ -258,6 +258,7 @@ export const RESET_ERASES = [
   "skills",
   "team_action_checks",
   "team_actions",
+  "team_incidents",
   "telegram_updates",
   "thread_follows",
   "thread_reads",

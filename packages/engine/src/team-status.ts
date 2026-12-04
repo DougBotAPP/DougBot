@@ -12,6 +12,7 @@ import { getMembership } from "./organizations";
 import { personBehindCall } from "./requester";
 import { isRightHand, readsAlone, rightHandReader } from "./right-hand";
 import { loadTeam } from "./team";
+import { incidentReader } from "./team-incidents";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 import { cleanOutside } from "./untrusted";
 import { liveWorksByAgent } from "./works";
@@ -277,7 +278,7 @@ export function createTeamStatusToolSource(): ToolSource {
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     describe: () => ({ title: "Check on the team" }),
     async execute(_input, ctx) {
-      const person = await rightHandReader(ctx);
+      const person = (await rightHandReader(ctx)) ?? (await incidentReader(ctx));
       if (!person) return { content: "Only in your private conversation with a person.", isError: true };
       return { content: await teamStatus(ctx.db, ctx.orgId, person) };
     },

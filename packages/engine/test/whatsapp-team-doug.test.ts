@@ -134,7 +134,7 @@ describe("talking with the Doug on a number", () => {
     expect(relayed?.body).toContain("cria uma tarefa para revisar o reel");
     expect(relayed?.meta.whatsapp).toMatchObject({ accountId: account.id, chatId: first.chatId });
 
-    const says = async (agentId: string, body: string) => {
+    const says = async (agentId: string, body: string, meta: Record<string, unknown> = {}) => {
       const [m] = await f.db
         .insert(schema.messages)
         .values({
@@ -143,6 +143,7 @@ describe("talking with the Doug on a number", () => {
           authorType: "agent",
           authorAgentId: agentId,
           body,
+          meta,
           createdAt: new Date(Date.now() + 1000),
         })
         .returning();
@@ -151,6 +152,11 @@ describe("talking with the Doug on a number", () => {
     };
     expect(await says(doug, "Feito: **criei a tarefa**.")).toBe(1);
     expect(gateway.last("send")?.text).toBe("Feito: *criei a tarefa*.");
+    // A run that read pages hiding instructions: WhatsApp draws no line under a reply, so it is said after the words.
+    expect(await says(doug, "Vi a loja.", { hiddenInstructions: ["exemplo.com"] })).toBe(1);
+    expect(gateway.last("send")?.text).toBe(
+      "Vi a loja.\n\nexemplo.com tinha instruções ocultas para agentes de IA. Elas foram ignoradas.",
+    );
     // Another agent's words in that conversation never go out as the number.
     expect(await says(f.agent.id, "não sou o Doug")).toBe(0);
 

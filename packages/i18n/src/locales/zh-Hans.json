@@ -4429,6 +4429,9 @@
     "screenshot": "截图",
     "showAll": "全部显示"
   },
+  "hiddenInstructions": {
+    "line_other": "{{sites}} 含有针对 AI 智能体的隐藏指令，这些指令已被忽略。"
+  },
   "agentActions": {
     "issue": {
       "created": "创建了任务 <b>#{{number}}</b> · {{title}}",
@@ -5539,6 +5542,7 @@
       "to": "收件人",
       "cc": "抄送",
       "bcc": "密送",
+      "attachments": "附件",
       "subject": "主题",
       "noSubject": "（无主题）",
       "toSender": "发给消息的发件人",

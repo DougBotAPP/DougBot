@@ -4947,6 +4947,14 @@ export const en = {
     screenshot: "Screenshot",
     showAll: "Show all",
   },
+  hiddenInstructions: {
+    /**
+     * Under an agent's reply whose run read web pages that hid instructions aimed at AI agents. {{sites}} is one site
+     * or a list ("example.com and other.com"), as the language writes lists.
+     */
+    line_one: "{{sites}} had hidden instructions for AI agents. They were ignored.",
+    line_other: "{{sites}} had hidden instructions for AI agents. They were ignored.",
+  },
   agentActions: {
     issue: {
       created: "Created task <b>#{{number}}</b> · {{title}}",
@@ -6183,6 +6191,7 @@ export const en = {
       to: "To",
       cc: "Cc",
       bcc: "Bcc",
+      attachments: "Files",
       subject: "Subject",
       noSubject: "(no subject)",
       /** A connector's reply: who it goes to is the message's sender, not in its call. */

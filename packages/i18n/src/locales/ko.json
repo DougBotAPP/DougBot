@@ -4426,6 +4426,9 @@
     "screenshot": "스크린샷",
     "showAll": "모두 보기"
   },
+  "hiddenInstructions": {
+    "line_other": "{{sites}}에 AI 에이전트를 겨냥한 숨겨진 지시가 있었어요. 그 지시는 무시했어요."
+  },
   "agentActions": {
     "issue": {
       "created": "작업 <b>#{{number}}</b>을(를) 만들었어요 · {{title}}",
@@ -5536,6 +5539,7 @@
       "to": "받는 사람",
       "cc": "참조",
       "bcc": "숨은 참조",
+      "attachments": "첨부 파일",
       "subject": "제목",
       "noSubject": "(제목 없음)",
       "toSender": "메시지를 보낸 사람에게",

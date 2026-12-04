@@ -6,6 +6,7 @@ import { answersOthers, audienceOf } from "./audience";
 import { accountablePerson, runAuthority } from "./authority";
 import { isComputerBrain } from "./brains/types";
 import { endsAsking } from "./brakes";
+import { canceledBy } from "./cancel";
 import { getChannelCached } from "./context";
 import { publishDelivery } from "./delivery";
 import { isAgentOnlyDm } from "./dms";
@@ -20,7 +21,9 @@ import { goalForJudge, goalReminder, type RunGoal } from "./run-goal";
 import { deliverNoticeToRun } from "./run-resume";
 import type { AgentRun } from "./runs";
 import { isSayNow } from "./say-now";
+import { standingErrorDetail } from "./standing";
 import { runStretchOf } from "./stretch";
+import { reportTeamIncident } from "./team-incidents";
 import { HAND_OVER_STEP } from "./tools/directory";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 import { parseUsageCapRunError } from "./usage-caps";
@@ -942,7 +945,16 @@ export async function reportRunFailure(
   reason: string,
   cause?: { code?: string; plan?: string },
 ) {
-  if (run.background || UNREPORTED.has(reason) || parseUsageCapRunError(reason)) return;
+  const capReached = parseUsageCapRunError(reason) !== null;
+  const skipNotify = UNREPORTED.has(reason) || capReached;
+  const skipIncident =
+    reason === "agent_archived" ||
+    reason === "person_limit" ||
+    reason === "canceled" ||
+    canceledBy(reason) !== null ||
+    standingErrorDetail(reason) !== null ||
+    capReached;
+  if (run.background || (skipNotify && skipIncident)) return;
   try {
     const channel = await getChannelCached(deps.db, run.orgId, run.channelId);
     if (!channel) return;
@@ -950,8 +962,20 @@ export async function reportRunFailure(
     // and the hand-off's line where the work came from (`onConsultedRunFinished`).
     if (isAgentOnlyDm(channel) && (await handedOffRun(deps.db, run))) return;
     const person = accountablePerson(await runAuthority(deps.db, run));
-    await notifyRunFailed(deps, run, person, reason, cause);
-    if (isAgentOnlyDm(channel)) return;
+    if (!skipNotify) await notifyRunFailed(deps, run, person, reason, cause);
+    if (!skipIncident && !isAgentOnlyDm(channel)) {
+      await reportTeamIncident(deps, {
+        orgId: run.orgId,
+        targetAgentId: run.agentId,
+        channelId: run.channelId,
+        threadRootId: run.threadRootId,
+        runId: run.id,
+        error: reason,
+        cause,
+        preferredUserId: person,
+      });
+    }
+    if (skipNotify || isAgentOnlyDm(channel)) return;
     const [trigger] = await deps.db
       .select({ agentId: schema.messages.authorAgentId, runId: schema.messages.agentRunId })
       .from(schema.messages)

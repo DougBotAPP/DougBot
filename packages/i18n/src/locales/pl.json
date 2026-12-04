@@ -4848,6 +4848,12 @@
     "screenshot": "Zrzut ekranu",
     "showAll": "Pokaż wszystko"
   },
+  "hiddenInstructions": {
+    "line_one": "Na {{sites}} były ukryte instrukcje dla agentów AI. Zostały zignorowane.",
+    "line_few": "Na {{sites}} były ukryte instrukcje dla agentów AI. Zostały zignorowane.",
+    "line_many": "Na {{sites}} były ukryte instrukcje dla agentów AI. Zostały zignorowane.",
+    "line_other": "Na {{sites}} były ukryte instrukcje dla agentów AI. Zostały zignorowane."
+  },
   "agentActions": {
     "issue": {
       "created": "Utworzono zadanie <b>#{{number}}</b> · {{title}}",
@@ -6049,6 +6055,7 @@
       "to": "Do",
       "cc": "DW",
       "bcc": "UDW",
+      "attachments": "Załączniki",
       "subject": "Temat",
       "noSubject": "(bez tematu)",
       "toSender": "Do nadawcy wiadomości",

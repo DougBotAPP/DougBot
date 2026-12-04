@@ -96,6 +96,10 @@ Third-party software keeps its own license. The license texts are next to what t
     `packages/engine/src/marketplace/parts.ts`, `origin.ts`, `sync.ts`).
   - 1-click workflow skill drafting (`packages/engine/src/run-skill-draft.ts`, adapted from
     Skill Burger's `shared/skill-burger/*` modules).
+  - Automatic team incident triage, loop bounds, and Right-Hand incident notices
+    (`docs/team-incidents.md`, `server/incidents.ts`, `server/chief-of-staff.ts`, and
+    `server/host/chief-notices.ts` -> `packages/engine/src/team-incidents.ts`,
+    `docs/adr/doug-0133-team-incidents.md`).
   - Daily and monthly usage cap evaluation, UTC reset windows, and `unattended` vs. `everything`
     gate semantics (`docs/usage-caps.md`, `server/usage-caps.ts`, `server/usage-caps-config.ts`,
     and `server/host/usage-cap-gate.ts` -> `packages/engine/src/usage-caps.ts`).

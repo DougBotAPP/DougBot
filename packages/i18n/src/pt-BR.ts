@@ -4819,6 +4819,10 @@ export const ptBR = {
     screenshot: "Print",
     showAll: "Mostrar tudo",
   },
+  hiddenInstructions: {
+    line_one: "{{sites}} tinha instruções ocultas para agentes de IA. Elas foram ignoradas.",
+    line_other: "{{sites}} tinham instruções ocultas para agentes de IA. Elas foram ignoradas.",
+  },
   agentActions: {
     issue: {
       created: "Criei a tarefa <b>#{{number}}</b> · {{title}}",
@@ -6029,6 +6033,7 @@ export const ptBR = {
       to: "Para",
       cc: "Cc",
       bcc: "Cco",
+      attachments: "Anexos",
       subject: "Assunto",
       noSubject: "(sem assunto)",
       /** A connector's reply: who it goes to is the message's sender, not in its call. */

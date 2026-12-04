@@ -4708,6 +4708,11 @@
     "screenshot": "Captura",
     "showAll": "Mostrar todo"
   },
+  "hiddenInstructions": {
+    "line_one": "{{sites}} tenía instrucciones ocultas para agentes de IA. Se ignoraron.",
+    "line_many": "{{sites}} tenían instrucciones ocultas para agentes de IA. Se ignoraron.",
+    "line_other": "{{sites}} tenían instrucciones ocultas para agentes de IA. Se ignoraron."
+  },
   "agentActions": {
     "issue": {
       "created": "Creé la tarea <b>#{{number}}</b> · {{title}}",
@@ -5861,6 +5866,7 @@
       "to": "Para",
       "cc": "Cc",
       "bcc": "Cco",
+      "attachments": "Adjuntos",
       "subject": "Asunto",
       "noSubject": "(sin asunto)",
       "toSender": "Para quien envió el mensaje",
