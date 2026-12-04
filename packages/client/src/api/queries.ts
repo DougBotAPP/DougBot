@@ -1283,7 +1283,12 @@ export function useTeamCard(orgId: string, where: { channelId: string; messageId
   const qc = useQueryClient();
   const settle = ({ card }: { card: TeamProposalCard }) => {
     cacheTeamCard(qc, orgId, where, card);
-    for (const key of [keys.agents(orgId), keys.channels(orgId), keys.routines(orgId)])
+    for (const key of [
+      keys.agents(orgId),
+      keys.channels(orgId),
+      keys.routines(orgId),
+      ["org", orgId, "team-templates"],
+    ])
       void qc.invalidateQueries({ queryKey: key });
   };
   const { messageId } = where;
@@ -1366,6 +1371,8 @@ export function useApplyTeamTemplate(orgId: string) {
           qc.prefetchQuery({ ...routinesQuery(api, orgId), staleTime: 0 }),
           qc.prefetchQuery({ ...channelsQuery(api, orgId), staleTime: 0 }),
         ]);
+      // The gallery reads this workspace: the @names now taken, and whether it has the Doug team.
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "team-templates"] });
       await qc.invalidateQueries({ queryKey: keys.agents(orgId) });
     },
   });

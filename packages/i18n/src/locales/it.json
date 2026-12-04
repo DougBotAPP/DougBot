@@ -23566,6 +23566,7 @@
       "none": "Nessuno di questi",
       "noneSub": "Racconta cosa fai e {{name}} lo prepara",
       "tailor": "Dopo, chiedimi solo di adattarlo alla tua attività.",
+      "renamed": "I tuoi agenti non vengono eliminati né rinominati. Dove un @ è già usato, il nuovo entra come {{handles}}.",
       "titlePersonal": "I tuoi agenti",
       "leadPersonal": "Agenti pronti per quello che ti serve. Poi {{name}} li adatta a te.",
       "heldLeadPersonal": "Scegli ciò che si avvicina di più a quello che ti serve. Puoi cambiare tutto dopo.",

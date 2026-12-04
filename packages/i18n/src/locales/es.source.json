@@ -55485,6 +55485,9 @@
   "teamPlan.templates.tailor": {
     "value": "Later, just ask me to fit it to your business."
   },
+  "teamPlan.templates.renamed": {
+    "value": "Your agents aren't deleted or renamed. Where an @ is taken, the new one comes in as {{handles}}."
+  },
   "teamPlan.templates.titlePersonal": {
     "value": "Your agents"
   },

@@ -3,6 +3,22 @@ import { join } from "node:path";
 import { bodyOf, type DougTeamTexts, textsOfBundle } from "./texts";
 
 /**
+ * The texts the image carries when it was built with them (docs/adr/doug-0063-protected-house-material.md, addendum
+ * 2026-12-03; `scripts/doug-team-image.ts`): outside the code tree, the web app and `FILES_DIR`, so no route serves it.
+ */
+export const BUNDLED_DOUG_TEAM_TEXTS = "/usr/local/share/dougbot/doug-team-texts.json";
+
+/**
+ * Where this server reads the texts from: what `DOUG_TEAM_TEXTS` says, nowhere when it says `off`, and without it the
+ * file the image carries, when there is one.
+ */
+export function dougTeamTextsSource(configured: string | undefined, bundled = BUNDLED_DOUG_TEAM_TEXTS) {
+  const own = configured?.trim();
+  if (own) return own.toLowerCase() === "off" ? null : own;
+  return existsSync(bundled) ? bundled : null;
+}
+
+/**
  * Where the server gets the Doug team's texts at boot (`DOUG_TEAM_TEXTS`, docs/adr/doug-0063-protected-house-material.md
  * §5): an `https://` address answering the bundle as JSON (`{ "agents": {handle: text}, "skills": {slug: text} }`, read
  * with `DOUG_TEAM_TEXTS_TOKEN` as a bearer token, the way a private repository's raw file is), a `.json` file of that

@@ -22745,6 +22745,7 @@
       "none": "Hiçbiri",
       "noneSub": "Ne yaptığını anlat, {{name}} kursun",
       "tailor": "Sonra sadece işine göre ayarlamamı iste.",
+      "renamed": "Mevcut ajanların silinmez veya yeniden adlandırılmaz. @ zaten kullanılıyorsa yenisi {{handles}} olarak gelir.",
       "titlePersonal": "Ajanların",
       "leadPersonal": "Yardım istediğin konular için hazır ajanlar. Sonra {{name}} onları sana göre uyarlar.",
       "heldLeadPersonal": "İhtiyacına en yakın olanı seç. Sonra her şeyi değiştirebilirsin.",

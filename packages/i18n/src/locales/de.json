@@ -22816,6 +22816,7 @@
       "none": "Keine davon",
       "noneSub": "Erzähl, was du machst, und {{name}} baut es",
       "tailor": "Später bitte mich einfach, es an dein Geschäft anzupassen.",
+      "renamed": "Deine Agenten werden weder gelöscht noch umbenannt. Ist ein @ vergeben, kommt der neue als {{handles}}.",
       "titlePersonal": "Deine Agenten",
       "leadPersonal": "Fertige Agenten für das, wobei du Hilfe möchtest. Danach passt {{name}} sie an dich an.",
       "heldLeadPersonal": "Wähl, was am ehesten zu dem passt, was du brauchst. Du kannst später alles ändern.",

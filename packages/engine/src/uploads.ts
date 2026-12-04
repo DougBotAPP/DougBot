@@ -418,6 +418,7 @@ export async function shareSavedFile(
         ...saved.data,
         artifact: { id: done.id, version: done.version, title: done.title, ...pictureSize(done) },
       },
+      ...(saved.images ? { images: saved.images } : {}),
     };
   } catch (error) {
     return {

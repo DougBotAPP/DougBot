@@ -13,6 +13,7 @@ import {
   LIFE_AREAS,
   lifeAreaTemplate,
   readAboutYou,
+  renamedHandles,
   replyChipsOf,
   teamColumns,
   teamCounts,
@@ -207,4 +208,12 @@ test("the team step starts from the business's agents, and checks every one wher
   expect([...dougOffFor(doug, "creator")]).toEqual([]);
   expect([...dougOffFor({ members: doug.members }, "clinic")]).toEqual([]);
   expect([...dougOffFor(null, "clinic")]).toEqual([]);
+});
+
+test("the @names a template would come in with because theirs are taken", () => {
+  const of = (...handles: string[]) => renamedHandles(handles.map((handle) => ({ handle })));
+  expect(of("rosa-2", "social-media", "ada-13")).toBe("@rosa-2, @ada-13");
+  expect(of("iara")).toBe("");
+  // A team made again after Desfazer: every @ is taken, and the line stays short.
+  expect(of("a-2", "b-2", "c-2", "d-2", "e-2")).toBe("@a-2, @b-2, @c-2 +2");
 });

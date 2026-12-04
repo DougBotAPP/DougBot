@@ -644,7 +644,7 @@ test("command line: stream-json both ways, opus falls back to sonnet, strict MCP
   const lean = claudeBrainArgs({ ...base, settingSources: "project", builtinTools: BRAIN_BUILTIN_TOOLS });
   expect(lean.join(" ")).toContain("--setting-sources project");
   // Our web tools instead of Claude Code's (they mark what they read as outside content, ADR 0117).
-  expect(lean.join(" ")).toContain("--tools Bash,Read,Edit,Write,Glob,Grep,ToolSearch");
+  expect(lean.join(" ")).toContain("--tools Bash,Read,Edit,Write,Glob,Grep,ToolSearch,TodoWrite,Skill,Task,Agent");
   expect(lean.join(" ")).not.toContain("WebFetch");
   expect(lean.slice(-2)).toEqual(["--session-id", SESSION(1)]);
   expect(fallbackModelFor("fable")).toBe("opus");
@@ -3614,5 +3614,35 @@ test.if(posix)(
     expect(m.process(JUNIN.id, SESSION(63))?.exited).toBe(false);
     expect(await m.releaseAllIdle({ includeCoding: true })).toBe(1);
     expect(m.size).toBe(0);
+  },
+);
+
+test.if(posix)(
+  "work turns deduplicate Skill in --tools with pluginDirs and delegated turns keep Available skills in system.txt",
+  async () => {
+    const s = setup();
+    const skills = [
+      { slug: "direcao-de-arte", description: "Direção de arte para campanhas.", body: "# Guia\nDetalhes." },
+    ];
+    const r = await s.turn(1, "ok", { skills });
+    expect(r.final).toMatchObject({ type: "done" });
+    const spawn = s.spawns()[0] as { args: string[]; pluginDirs?: string[] } | undefined;
+    const tools = spawn?.args[spawn.args.indexOf("--tools") + 1]?.split(",") ?? [];
+    expect(tools).toEqual([...BRAIN_BUILTIN_TOOLS]);
+    expect(tools.filter((t) => t === "Skill")).toHaveLength(1);
+    expect(spawn?.args).toContain("--plugin-dir");
+    expect(spawn?.args).not.toContain("--disable-slash-commands");
+
+    const d = delegatedSetup();
+    const dr = await d.turn(2, "ok", { skills });
+    expect(dr.final).toMatchObject({ type: "done" });
+    const dSpawn = d.spawns()[0] as { args: string[] } | undefined;
+    expect(dSpawn).toBeDefined();
+    expect(typed(dSpawn as { args: string[] }, "--tools")).toBe("ToolSearch");
+    const sysFile = typed(dSpawn as { args: string[] }, "--append-system-prompt-file");
+    expect(sysFile).toBeTruthy();
+    const sysText = readFileSync(sysFile as string, "utf8");
+    expect(sysText).toContain("# Available skills");
+    expect(sysText).toContain("- direcao-de-arte: Direção de arte para campanhas.");
   },
 );

@@ -23534,6 +23534,7 @@ export const en = {
       none: "None of these",
       noneSub: "Tell what you do and {{name}} builds it",
       tailor: "Later, just ask me to fit it to your business.",
+      renamed: "Your agents aren't deleted or renamed. Where an @ is taken, the new one comes in as {{handles}}.",
       /** `<key>Personal`: the gallery in a personal workspace (ADR 0159), its templates by area of life. */
       titlePersonal: "Your agents",
       leadPersonal: "Ready agents for what you want help with. Then {{name}} fits them to you.",

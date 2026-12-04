@@ -60,7 +60,10 @@ test("with tools: a chart without being asked, earlier messages linked, question
   const text = systemText(
     (await buildRunContext(f.db, run, f.agent, { maxMessages: 10, toolsAvailable: true, askUser: true })).system,
   );
-  expect(text).toContain("Numbers you compare (categories, periods, a trend, a ranking, parts of a whole) get a chart");
+  // Reworded shorter in 47ebd89079 (chat replies only; files get full craft): still a chart whenever numbers are compared.
+  expect(text).toContain(
+    "In chat replies, compared numbers (categories, periods, trends, shares) get a ```chart JSON block",
+  );
   expect(text).toContain("to a message, paste its link (search_context gives it)");
   expect(text).toContain("Mention another agent with @handle only to ask it to act; to credit or cite it, write its");
   const [askUser] = await createAskUserToolSource().tools({} as never);

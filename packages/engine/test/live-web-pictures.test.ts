@@ -3,6 +3,7 @@ import { OutboundAddressError } from "@dougbot/adapters";
 import { fakeImagePng } from "@dougbot/providers/testing";
 import {
   createWebToolSource,
+  extractPageMedia,
   fetchWebPicture,
   parseBraveImages,
   parseCommonsImages,
@@ -339,6 +340,8 @@ describe("image_search", () => {
     );
     expect(out.content).toContain("[i2] Clouds over a field (1920×1280)");
     expect(out.content).not.toContain("webm");
+    expect(out.content).toContain("Wikimedia Commons only");
+    expect(out.content).toContain("BRAVE_SEARCH_API_KEY");
     expect(out.data).toMatchObject({ provider: "commons", results: 2 });
     expect(t.usage).toEqual([
       expect.objectContaining({ provider: "web", model: "commons-images", costNanoUsd: 0, agentId: "a", runId: "r" }),
@@ -419,5 +422,30 @@ describe("image_search", () => {
     expect(out.content).toContain('No pictures found for "zzzz"');
     expect(out.content).toContain("commons: no pictures");
     expect(out.content).toContain("draw it as an SVG");
+  });
+});
+
+describe("extractPageMedia", () => {
+  test("extracts og/twitter meta, highest-width srcset, data-src, and video/source while skipping trackers", () => {
+    const html = `
+      <html><head>
+        <meta property="og:image" content="/hero.jpg">
+        <meta name="twitter:image" content="https://cdn.example.com/social.jpg">
+        <link rel="icon" href="/favicon.ico">
+      </head><body>
+        <img src="https://cdn.example.com/1x1.gif">
+        <img src="/hero.jpg" srcset="https://cdn.example.com/small.jpg 400w, https://cdn.example.com/large.jpg 1600w">
+        <img data-src="/editorial/look-1.webp" src="data:image/gif;base64,R0lGODlh">
+        <video poster="/video/cover.jpg"><source src="https://cdn.example.com/reel.mp4"></video>
+      </body></html>
+    `;
+    expect(extractPageMedia(html, "https://brand.example.com/campaign")).toEqual([
+      "https://brand.example.com/hero.jpg",
+      "https://cdn.example.com/social.jpg",
+      "https://cdn.example.com/large.jpg",
+      "https://brand.example.com/editorial/look-1.webp",
+      "https://brand.example.com/video/cover.jpg",
+      "https://cdn.example.com/reel.mp4",
+    ]);
   });
 });

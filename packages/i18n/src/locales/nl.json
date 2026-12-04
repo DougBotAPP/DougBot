@@ -23000,6 +23000,7 @@
       "none": "Geen van deze",
       "noneSub": "Vertel wat je doet en {{name}} stelt het samen",
       "tailor": "Vraag me later gewoon om het aan je bedrijf aan te passen.",
+      "renamed": "Je agenten worden niet verwijderd of hernoemd. Is een @ al in gebruik, dan komt de nieuwe binnen als {{handles}}.",
       "titlePersonal": "Je agents",
       "leadPersonal": "Kant-en-klare agents voor waar je hulp bij wilt. Daarna past {{name}} ze aan jou aan.",
       "heldLeadPersonal": "Kies wat het dichtst bij je wensen ligt. Je kunt later alles wijzigen.",

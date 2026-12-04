@@ -22254,6 +22254,7 @@
       "none": "Tidak ada yang cocok",
       "noneSub": "Ceritakan apa yang kamu kerjakan dan {{name}} menyusunnya",
       "tailor": "Nanti, cukup minta saya menyesuaikannya dengan bisnismu.",
+      "renamed": "Agen Anda tidak dihapus atau diganti namanya. Jika @ sudah dipakai, agen baru masuk sebagai {{handles}}.",
       "titlePersonal": "Agenmu",
       "leadPersonal": "Agen siap pakai untuk bantuan yang kamu butuhkan. Lalu {{name}} menyesuaikannya untukmu.",
       "heldLeadPersonal": "Pilih yang paling mendekati kebutuhanmu. Semuanya bisa diubah nanti.",

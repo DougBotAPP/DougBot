@@ -31,6 +31,8 @@ import {
   NEW_AGENT_DEFAULTS,
   needsAutoChoice,
   normalizeBrainModel,
+  PINNED_PLAN_CHOICE,
+  pinnedPlanModel,
   postPersonMessage,
   updateAgent,
   updateOrgSettings,
@@ -179,6 +181,10 @@ describe("one decision, mapped per brain", () => {
     expect(run.plan).toMatchObject({ kind: "claude_code", model: "opus", effort: "high", session: { id: "s" } });
     // The agent's own API model stays (its fallback answers with it).
     expect(run.agent.model).toBe("claude-sonnet-5-5");
+    // Fixed pinned default for Claude Code on Automático matches opus/high parity.
+    expect(PINNED_PLAN_CHOICE).toMatchObject({ tier: "large", effort: "high", source: "kept" });
+    expect(pinnedPlanModel("claude_code")).toBe("opus");
+    expect(autoApplied(cc, plan, PINNED_PLAN_CHOICE, "anthropic")).toEqual({ brainModel: "opus", effort: "high" });
 
     // Only the model on auto: the effort set by the person stays.
     const onlyModel = { ...cc, brainEffort: "max" };

@@ -24158,6 +24158,7 @@
       "none": "Żaden z nich",
       "noneSub": "Opowiedz, co robisz, a {{name}} go złoży",
       "tailor": "Potem po prostu poproś mnie, żebym dopasował go do twojej firmy.",
+      "renamed": "Twoi agenci nie są usuwani ani nie zmieniają nazw. Gdy @ jest zajęty, nowy agent dostaje {{handles}}.",
       "titlePersonal": "Twoi agenci",
       "leadPersonal": "Gotowi agenci do tego, w czym chcesz pomocy. Potem {{name}} dopasuje ich do ciebie.",
       "heldLeadPersonal": "Wybierz to, co najbliższe twoim potrzebom. Później możesz zmienić wszystko.",
