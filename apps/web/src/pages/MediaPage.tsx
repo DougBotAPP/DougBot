@@ -28,8 +28,6 @@ import {
   useMediaGenerations,
   useMediaOverview,
   useMediaQuote,
-  useMediaTopup,
-  useMediaTopupStatus,
   useUploadMediaRef,
 } from "@dougbot/client";
 import { errorText, isGone } from "@dougbot/client/lib/errors";
@@ -48,13 +46,14 @@ import {
   Switch,
   Textarea,
 } from "@dougbot/ui";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { PackPicker, PackTrust, useTopupReturnHere } from "@/components/wallet/PackPicker";
 import { useToast } from "@/lib/toast";
 import { dragHasFiles, MediaInput, type PendingFile } from "./media/MediaInput";
 import { MediaLibrary } from "./media/MediaLibrary";
@@ -72,25 +71,9 @@ export function MediaPage() {
   const overview = useMediaOverview(org.id);
   const [buying, setBuying] = useState(false);
   const search = useSearch({ strict: false }) as { topup?: string };
-  const navigate = useNavigate();
-  const toast = useToast();
-  const topup = useMediaTopupStatus(org.id, search.topup ?? null);
   const fmt = (n: number) => n.toLocaleString(i18n.language);
-
-  // Back from Mercado Pago: say how it went once, then drop `?topup` from the address.
-  const status = topup.data?.topup.status;
-  const credits = topup.data?.topup.credits;
-  const announced = useRef<string | null>(null);
-  useEffect(() => {
-    if (!search.topup || !status || status === "pending" || announced.current === search.topup) return;
-    announced.current = search.topup;
-    toast.show(
-      status === "approved"
-        ? t("mediaGen.topup.approved", { credits: (credits ?? 0).toLocaleString(i18n.language) })
-        : t("mediaGen.topup.rejected"),
-    );
-    void navigate({ to: "/org/$orgId/media", params: { orgId: org.id }, search: {}, replace: true });
-  }, [search.topup, status, credits, toast, t, i18n.language, navigate, org.id]);
+  // Back from Mercado Pago: said once, then `?topup` leaves the address (the same as Doug Wallet's page).
+  const { pending } = useTopupReturnHere(search.topup, "/org/$orgId/media");
 
   const data = overview.data;
   return (
@@ -114,7 +97,7 @@ export function MediaPage() {
           )
         }
       />
-      {status === "pending" && <p className="media-note">{t("mediaGen.topup.pending")}</p>}
+      {pending && <p className="media-note">{t("wallet.topup.pending")}</p>}
       {overview.isLoading && <LoadingCards count={2} />}
       {/* A server with no media generation set up says so, not that something was deleted. */}
       {overview.isError && !data && isGone(overview.error) ? (
@@ -633,6 +616,7 @@ function GenerationItem({ g, label }: { g: MediaGenerationView; label: string })
   );
 }
 
+/** The Mídia page's top-up: the shared pack picker in a dialog, back to this page from the checkout. */
 function TopupDialog({
   open,
   onOpenChange,
@@ -642,28 +626,7 @@ function TopupDialog({
   onOpenChange: (open: boolean) => void;
   packs: { id: string; brl: number; credits: number; highlight?: boolean }[];
 }) {
-  const { t, i18n } = useTranslation();
-  const { org } = useOrg();
-  const toast = useToast();
-  const buy = useMediaTopup(org.id);
-  const [pack, setPack] = useState<string | undefined>(packs.find((p) => p.highlight)?.id ?? packs[0]?.id);
-  const brl = (n: number) => n.toLocaleString(i18n.language, { style: "currency", currency: "BRL" });
-  const go = () => {
-    if (!pack) return;
-    // Opened at the click, so the browser doesn't block it; the checkout's address fills it once the server answers.
-    const tab = window.open("about:blank", "_blank");
-    buy.mutate(pack, {
-      onSuccess: ({ checkoutUrl }) => {
-        if (tab) tab.location.href = checkoutUrl;
-        else window.location.href = checkoutUrl;
-        onOpenChange(false);
-      },
-      onError: (error) => {
-        tab?.close();
-        toast.show(errorText(t, error, i18n.language));
-      },
-    });
-  };
+  const { t } = useTranslation();
   return (
     <Dialog
       open={open}
@@ -673,29 +636,13 @@ function TopupDialog({
       description={t("mediaGen.topup.text")}
     >
       <DialogBody>
-        <div className="media-packs">
-          {packs.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              aria-pressed={pack === p.id}
-              className="media-pack"
-              onClick={() => setPack(p.id)}
-            >
-              <span className="media-pack__credits">
-                {t("mediaGen.credits", { count: p.credits, formatted: p.credits.toLocaleString(i18n.language) })}
-              </span>
-              <span className="media-pack__price">{brl(p.brl)}</span>
-            </button>
-          ))}
-        </div>
+        <PackPicker packs={packs} autoFocus onStarted={() => onOpenChange(false)} />
+        <PackTrust />
       </DialogBody>
       <DialogFooter>
+        <span className="wallet-pay small muted">{t("wallet.packs.pay")}</span>
         <Button variant="default" onClick={() => onOpenChange(false)}>
           {t("common.cancel")}
-        </Button>
-        <Button variant="primary" disabled={!pack || buy.isPending} onClick={go}>
-          {t("mediaGen.topup.pay")}
         </Button>
       </DialogFooter>
     </Dialog>

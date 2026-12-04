@@ -38,7 +38,16 @@ export interface WalletServiceView {
   paidBy: WalletPaidBy;
   /** Credits the wallet paid for it this month (UTC). */
   monthCredits: number;
+  /** How many calls (or generations, minutes, months: the service's own unit) those credits summed. */
+  monthCalls: number;
   price: WalletPrice | null;
+}
+
+/** What the wallet paid this month under an id `WALLET_SERVICES` doesn't list (phone calls on the house voice: `phone`). */
+export interface WalletOtherSpend {
+  service: string;
+  credits: number;
+  calls: number;
 }
 
 export interface WalletView {
@@ -53,7 +62,8 @@ export interface WalletView {
   /** The person may switch services on and off (`configure`). */
   editable: boolean;
   pricing: WalletPricing;
-  month: { since: string; credits: number };
+  /** The month's total, and what of it went under ids outside the registry, so the screen's rows sum to the total. */
+  month: { since: string; credits: number; other: WalletOtherSpend[] };
   services: WalletServiceView[];
 }
 
@@ -110,6 +120,7 @@ export async function walletView(deps: WalletViewDeps, userId: string, orgId: st
         on,
         paidBy: own ? "own" : platform ? "platform" : served && on ? "wallet" : "none",
         monthCredits: usage.services.find((s) => s.service === id)?.credits ?? 0,
+        monthCalls: usage.services.find((s) => s.service === id)?.calls ?? 0,
         price,
       };
     }),
@@ -123,7 +134,13 @@ export async function walletView(deps: WalletViewDeps, userId: string, orgId: st
     canTopUp: available && can(membership, "manage_billing") && packs.length > 0,
     editable: can(membership, "configure"),
     pricing,
-    month: { since: usage.since, credits: usage.credits },
+    month: {
+      since: usage.since,
+      credits: usage.credits,
+      other: usage.services
+        .filter((s) => !isWalletService(s.service) && s.credits > 0)
+        .map((s) => ({ service: s.service, credits: s.credits, calls: s.calls })),
+    },
     services,
   };
 }

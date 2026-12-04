@@ -3,11 +3,11 @@
  * Configurações (the owner, 27 November 2026: a ring per AI crowded the rail). A chart icon with a dot of the tightest
  * AI's colour when one runs low (amber under 30% left, red under 10% left or at the limit, `ringLevel`); resting the
  * pointer on it opens the lab's card with every AI the person and their workspace connected (each window's bar of what
- * is left, its pace and when it renews; an AI that tells no windows says so) and the Mídia credits where the workspace
- * has them; a click opens Configurações › Uso. Nothing shows while nothing is connected.
+ * is left, its pace and when it renews; an AI that tells no windows says so) and Doug Wallet's credits where the
+ * server has the wallet (the Mídia credits on a server from before it); a click opens Configurações › Uso. Nothing shows while nothing is connected.
  */
 import type { Credential, PlanUsage } from "@dougbot/client";
-import { useAiAccounts, useCredentials, useMediaOverview } from "@dougbot/client";
+import { useAiAccounts, useCredentials, useMediaOverview, useWallet } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import { providerLabel } from "@dougbot/client/lib/providers";
 import { Icon, type PlanLevel, Popover, ProviderLogo, planState, planWindows, useHoverCard } from "@dougbot/ui";
@@ -21,6 +21,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { connectedPlanLines, planMeterText } from "@/lib/plan-usage";
 import { useOrg } from "../org-context";
 import { useMediaOn } from "../SidebarSetup";
+import { useWalletOn } from "../wallet/wallet-links";
 
 /** As long as the lab's hover cards wait before opening. */
 const OPEN_MS = 250;
@@ -292,13 +293,24 @@ export function RailUsage() {
   const label = useRingLabel();
   const ai = useAiAccounts(org.id);
   const keys = useCredentials(org.id, can(org, "manage_credentials")).data;
-  const mediaOn = useMediaOn();
+  // The credits are Doug Wallet's where the server has it (the same view as the rail's balance, so the two never
+  // disagree); the Mídia page's on a server from before the wallet.
+  const walletOn = useWalletOn();
+  const wallet = useWallet(org.id, walletOn).data;
+  const mediaOn = useMediaOn() && !walletOn;
   const media = useMediaOverview(org.id, mediaOn).data;
   const rows: AiRow[] = [
     ...connectedPlanLines(t, ai.data, dir.agents, me.user.id).map((p) => ({ ...p, apiKey: false })),
     ...keyRows(keys ?? []),
   ];
-  const credits = mediaOn && media ? media.balance : null;
+  const credits = walletOn
+    ? wallet?.available && wallet.balance !== null
+      ? wallet.balance
+      : null
+    : mediaOn && media
+      ? media.balance
+      : null;
+  const creditsName = walletOn ? t("wallet.title") : t("shell.media");
   if (rows.length === 0 && credits === null) return null;
   const level = rows.length > 0 ? worstLevel(rows) : "ok";
   const number = new Intl.NumberFormat(i18n.language);
@@ -312,11 +324,11 @@ export function RailUsage() {
         <>
           {rows.length > 0 && <UsageCard rows={rows} />}
           {credits !== null && (
-            <ul className="lab-usage__plans lab-usage__credits" aria-label={t("shell.media")}>
+            <ul className="lab-usage__plans lab-usage__credits" aria-label={creditsName}>
               <li className="lab-usage__plan">
-                <Icon name="image" size={16} />
+                <Icon name={walletOn ? "wallet" : "image"} size={16} />
                 <span className="lab-usage__copy">
-                  <strong className="lab-usage__name">{t("shell.media")}</strong>
+                  <strong className="lab-usage__name">{creditsName}</strong>
                   <span className="lab-usage__meta">{t("lab.aiUsageCredits")}</span>
                 </span>
                 <strong className="lab-usage__value">{number.format(credits)}</strong>

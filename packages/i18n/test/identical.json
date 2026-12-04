@@ -1,6 +1,9 @@
 {
   "app": {
     "pt-BR": [
+      "wallet.title",
+      "wallet.services.gpt-live.name",
+      "wallet.services.jev.name",
       "portal.history.slide",
       "places.settings.brandSite",
       "liveVoice.phoneLine.gptLive",

@@ -63,6 +63,7 @@ import { Route as OrgOrgIdTaskManagerRouteImport } from './routes/org.$orgId.tas
 import { Route as OrgOrgIdTeamRouteImport } from './routes/org.$orgId.team'
 import { Route as OrgOrgIdToolsRouteImport } from './routes/org.$orgId.tools'
 import { Route as OrgOrgIdWaitingRouteImport } from './routes/org.$orgId.waiting'
+import { Route as OrgOrgIdWalletRouteImport } from './routes/org.$orgId.wallet'
 import { Route as OrgOrgIdWhatsappRouteImport } from './routes/org.$orgId.whatsapp'
 import { Route as OrgOrgIdWikiRouteImport } from './routes/org.$orgId.wiki'
 import { Route as OrgOrgIdAgentsNewRouteImport } from './routes/org.$orgId.agents.new'
@@ -363,6 +364,11 @@ const OrgOrgIdWaitingRoute = OrgOrgIdWaitingRouteImport.update({
   path: '/waiting',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
+const OrgOrgIdWalletRoute = OrgOrgIdWalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
 const OrgOrgIdWhatsappRoute = OrgOrgIdWhatsappRouteImport.update({
   id: '/whatsapp',
   path: '/whatsapp',
@@ -572,6 +578,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
   '/org/$orgId/tools': typeof OrgOrgIdToolsRoute
   '/org/$orgId/waiting': typeof OrgOrgIdWaitingRoute
+  '/org/$orgId/wallet': typeof OrgOrgIdWalletRoute
   '/org/$orgId/whatsapp': typeof OrgOrgIdWhatsappRoute
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
   '/org/$orgId/': typeof OrgOrgIdIndexRoute
@@ -656,6 +663,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
   '/org/$orgId/tools': typeof OrgOrgIdToolsRoute
   '/org/$orgId/waiting': typeof OrgOrgIdWaitingRoute
+  '/org/$orgId/wallet': typeof OrgOrgIdWalletRoute
   '/org/$orgId/whatsapp': typeof OrgOrgIdWhatsappRoute
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
   '/org/$orgId': typeof OrgOrgIdIndexRoute
@@ -742,6 +750,7 @@ export interface FileRoutesById {
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
   '/org/$orgId/tools': typeof OrgOrgIdToolsRoute
   '/org/$orgId/waiting': typeof OrgOrgIdWaitingRoute
+  '/org/$orgId/wallet': typeof OrgOrgIdWalletRoute
   '/org/$orgId/whatsapp': typeof OrgOrgIdWhatsappRoute
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
   '/org/$orgId/': typeof OrgOrgIdIndexRoute
@@ -829,6 +838,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/team'
     | '/org/$orgId/tools'
     | '/org/$orgId/waiting'
+    | '/org/$orgId/wallet'
     | '/org/$orgId/whatsapp'
     | '/org/$orgId/wiki'
     | '/org/$orgId/'
@@ -913,6 +923,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/team'
     | '/org/$orgId/tools'
     | '/org/$orgId/waiting'
+    | '/org/$orgId/wallet'
     | '/org/$orgId/whatsapp'
     | '/org/$orgId/wiki'
     | '/org/$orgId'
@@ -998,6 +1009,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/team'
     | '/org/$orgId/tools'
     | '/org/$orgId/waiting'
+    | '/org/$orgId/wallet'
     | '/org/$orgId/whatsapp'
     | '/org/$orgId/wiki'
     | '/org/$orgId/'
@@ -1446,6 +1458,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdWaitingRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
+    '/org/$orgId/wallet': {
+      id: '/org/$orgId/wallet'
+      path: '/wallet'
+      fullPath: '/org/$orgId/wallet'
+      preLoaderRoute: typeof OrgOrgIdWalletRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
     '/org/$orgId/whatsapp': {
       id: '/org/$orgId/whatsapp'
       path: '/whatsapp'
@@ -1673,6 +1692,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdTeamRoute: typeof OrgOrgIdTeamRoute
   OrgOrgIdToolsRoute: typeof OrgOrgIdToolsRoute
   OrgOrgIdWaitingRoute: typeof OrgOrgIdWaitingRoute
+  OrgOrgIdWalletRoute: typeof OrgOrgIdWalletRoute
   OrgOrgIdWhatsappRoute: typeof OrgOrgIdWhatsappRoute
   OrgOrgIdWikiRoute: typeof OrgOrgIdWikiRoute
   OrgOrgIdIndexRoute: typeof OrgOrgIdIndexRoute
@@ -1726,6 +1746,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdTeamRoute: OrgOrgIdTeamRoute,
   OrgOrgIdToolsRoute: OrgOrgIdToolsRoute,
   OrgOrgIdWaitingRoute: OrgOrgIdWaitingRoute,
+  OrgOrgIdWalletRoute: OrgOrgIdWalletRoute,
   OrgOrgIdWhatsappRoute: OrgOrgIdWhatsappRoute,
   OrgOrgIdWikiRoute: OrgOrgIdWikiRoute,
   OrgOrgIdIndexRoute: OrgOrgIdIndexRoute,

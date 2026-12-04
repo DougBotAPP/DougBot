@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
+import { walletKeys } from "../wallet/queries";
 import type { MediaGenerateInput, MediaGenerationView, MediaQuoteInput } from "./types";
 
 /** Media generation (ADR doug-0011): the wallet, the models and the generations, through the server only. */
@@ -90,7 +91,12 @@ export const useGenerateMedia = (orgId: string) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: MediaGenerateInput) => mediaOf(api).generate(orgId, input),
-    onSettled: () => qc.invalidateQueries({ queryKey: mediaKeys.all(orgId) }),
+    // A generation spends the wallet's credits: Doug Wallet's balance (the rail's too) follows.
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: mediaKeys.all(orgId) }),
+        qc.invalidateQueries({ queryKey: walletKeys.all(orgId) }),
+      ]),
   });
 };
 
@@ -113,7 +119,10 @@ export const useMediaTopupStatus = (orgId: string, id: string | null) => {
     queryKey: mediaKeys.topup(orgId, id ?? ""),
     queryFn: async () => {
       const r = await mediaOf(api).topupStatus(orgId, id ?? "");
-      if (r.topup.status !== "pending") void qc.invalidateQueries({ queryKey: mediaKeys.overview(orgId) });
+      if (r.topup.status !== "pending") {
+        void qc.invalidateQueries({ queryKey: mediaKeys.overview(orgId) });
+        void qc.invalidateQueries({ queryKey: walletKeys.all(orgId) });
+      }
       return r;
     },
     enabled: id !== null,

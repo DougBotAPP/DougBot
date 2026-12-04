@@ -46,6 +46,7 @@ import { usePaidReturn } from "@/lib/paid-return";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useChannelEvents } from "@/realtime/context";
 import "./no-ai.css";
+import { CreditsLink } from "@/components/wallet/wallet-links";
 
 /*
  * No AI connected (ADR 0061), wherever it shows: above the composer, the agent's card in the
@@ -255,10 +256,7 @@ function useHouseWay(agent: Parameters<typeof houseWayOut>[0], line?: RightHandP
     pill: null,
     line: (
       <span>
-        {t(way === "empty" ? "noAi.house.empty" : "noAi.house.limit")}{" "}
-        <Link to="/org/$orgId/media" params={{ orgId: org.id }}>
-          {t("noAi.house.buy")}
-        </Link>
+        {t(way === "empty" ? "noAi.house.empty" : "noAi.house.limit")} <CreditsLink>{t("noAi.house.buy")}</CreditsLink>
       </span>
     ),
   };

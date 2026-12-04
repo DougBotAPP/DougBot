@@ -419,6 +419,12 @@ const KNOWN = {
   "phone.not_allowed": "errors.phone.notAllowed",
   "phone.number_invalid": "errors.phone.numberInvalid",
   "phone.number_needed": "errors.phone.numberNeeded",
+  // Doug Wallet (docs/adr/doug-0135-doug-wallet.md) and the credit service it pays from, each with what to do next.
+  "wallet.off": "errors.wallet.off",
+  "wallet.unavailable": "errors.wallet.unavailable",
+  "media.no_credits": "errors.wallet.noCredits",
+  "media.refused": "errors.wallet.refused",
+  "media.unavailable": "errors.wallet.serviceUnavailable",
   // A reference for media generation (ADR doug-0011): too large, or not a picture, a video or an audio file.
   "media.ref_too_large": "errors.media.refTooLarge",
   "media.ref_type": "errors.media.refType",

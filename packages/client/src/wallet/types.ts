@@ -26,6 +26,8 @@ export interface WalletServiceView {
   paidBy: "wallet" | "own" | "platform" | "none";
   /** Credits the wallet paid for it this month (UTC). */
   monthCredits: number;
+  /** How many calls those credits summed, in the service's own unit (generations, minutes, months). */
+  monthCalls: number;
   /** What one `credits` buys, by `unit` (`minute`, `month`, `million_tokens`…), where it has a list price. */
   price: { unit: string; credits: number } | null;
 }
@@ -45,8 +47,8 @@ export interface WalletView {
   editable: boolean;
   /** 1,000 credits a dollar and 15% on top unless the wallet says otherwise (§3). */
   pricing: { creditsPerUsd: number; marginBps: number };
-  /** What the wallet paid this month (UTC). */
-  month: { since: string; credits: number };
+  /** What the wallet paid this month (UTC), and what of it went under ids the services don't list (`phone`). */
+  month: { since: string; credits: number; other: { service: string; credits: number; calls: number }[] };
   services: WalletServiceView[];
 }
 

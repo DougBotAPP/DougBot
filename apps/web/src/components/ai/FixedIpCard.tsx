@@ -2,12 +2,12 @@ import type { FixedIp } from "@dougbot/client";
 import { useFixedIp, useSetFixedIp } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Card, CardFooter, CardHeader, List, Switch } from "@dougbot/ui";
-import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
+import { CreditsLink } from "@/components/wallet/wallet-links";
 import { useToast } from "@/lib/toast";
 
 /**
@@ -45,10 +45,7 @@ export function FixedIpCard() {
         />
       </List>
       <CardFooter>
-        {t("fixedIp.price")}{" "}
-        <Link to="/org/$orgId/media" params={{ orgId: org.id }}>
-          {t("fixedIp.buy")}
-        </Link>
+        {t("fixedIp.price")} <CreditsLink>{t("fixedIp.buy")}</CreditsLink>
         {stuck && view.editable && (
           <>
             {" · "}
