@@ -338,15 +338,20 @@ glass and no black fills on the light stage, the faces without squares behind th
 a widget over the list that is useful and each person's own. This replaces points 1 to 3 above:
 
 1. **The top bar** (every tab root, `TabTop`): one line, the workspace's own logo (DougBot's where it has none) and its
-   name in bold with its chevron (a little smaller before it is cut on a narrow phone), then the person's face on the
-   system's Liquid Glass (`Glass liquid`). Conversas puts a round glass search before it (`IconButton plate`,
-   `onSearch`) that opens the search in the title's place, with "Cancelar". Where the bar has room, Buscar is instead
-   the system's search tab on iOS 26 (`role="search"`, `SEARCH_TAB_ROUTE`): a round button apart beside the tab bar that
-   grows into the search field across the bar's place (`SearchTab`, the system's search bar). A phone's bar takes five
-   items with it, so it shows only with four places or fewer (`searchTabShown`); with five, iOS put the fifth into
-   "More". The system's glass only on this fixed bar: in the list it would be drawn again as it scrolls
-   (docs/adr/doug-0070-native-chrome.md), so the list keeps the kit's flat glass. The launch's walk lands on the same
-   logo (`TAB_LOGO`).
+   name in bold with its chevron (a little smaller before it is cut on a narrow phone), then what waits on the person
+   and their face, both on the system's Liquid Glass (`Glass liquid`). What waits left the tab bar for this bar at the
+   owner's word (the notifications out of the bottom bar, up top): Notificações' bell (Decisões' check with Modo
+   Dev, `noticesButton`), the count of what waits on its corner in the red the tab's badge had, opening the page pushed
+   with its way back (`app/(app)/activity.tsx`, `NOTICES_ROUTE`). Never a tab hidden from the bar: expo-router draws a
+   hidden tab alone, with no bar and no way back. The tab bar keeps four places (Conversas, Gestão, Revisão,
+   Ferramentas), and Buscar is the system's search tab on iOS 26 (`role="search"`, `SEARCH_TAB_ROUTE`): a round button
+   apart beside the tab bar that grows into the search field across the bar's place (`SearchTab`, the system's search
+   bar). A phone's bar takes five items with it, so it shows only with four places or fewer (`searchTabShown`); with
+   five, iOS put the fifth into "More". Where there is no search tab (Android, an iPhone before iOS 26, the web),
+   Conversas has a field of its own under its title (`SearchUnderTitle`), so the top bar is the same on every phone: a
+   round search up there beside the bell cut the workspace's name to "Estúdio …" on a 375 wide phone. The system's glass
+   only on this fixed bar: in the list it would be drawn again as it scrolls (docs/adr/doug-0070-native-chrome.md), so
+   the list keeps the kit's flat glass. The launch's walk lands on the same logo (`TAB_LOGO`).
 2. **"Hoje", closed until opened, over the title** (`TodayStrip`; the owner found the old widget row, always open,
    too close to what the app had before). One line of the kit's glass says what it holds in a few words: what stopped
    work first (an AI account at its limit, a computer offline: "Rosa parou"), then the counts of the person's own
