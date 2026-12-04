@@ -93,9 +93,11 @@ export function PageBar({ onDrop }: { onDrop?: () => void }) {
     return (
       <section className="composer-annotations" aria-label={t("channel.page.annotatingTitle")}>
         <div className="composer-quote composer-page composer-page--annotating">
-          <Icon name="pin" size={16} />
-          <span className="composer-quote__who composer-page__title">
-            {t("channel.page.annotating", { count: annotate.annotations.length, max: 10 })}
+          <span className="composer-page__lead ac-iconline">
+            <Icon name="pin" size={16} />
+            <span className="composer-quote__who composer-page__title">
+              {t("channel.page.annotating", { count: annotate.annotations.length, max: 10 })}
+            </span>
           </span>
           <div className="composer-page__actions">
             <Button
@@ -131,9 +133,11 @@ export function PageBar({ onDrop }: { onDrop?: () => void }) {
     return (
       <div className="composer-annotations" role="note">
         <div className="composer-quote composer-page">
-          <Icon name="pin" size={16} />
-          <span className="composer-quote__who composer-page__title">
-            {t("channel.page.attached", { title: pending.page.title })}
+          <span className="composer-page__lead ac-iconline">
+            <Icon name="pin" size={16} />
+            <span className="composer-quote__who composer-page__title">
+              {t("channel.page.attached", { title: pending.page.title })}
+            </span>
           </span>
           {count > 0 && <span className="composer-page__count">{t("channel.page.annotationsCount", { count })}</span>}
           <button
@@ -169,9 +173,11 @@ export function PageBar({ onDrop }: { onDrop?: () => void }) {
   if (beside.status === "ready" && beside.page) {
     return (
       <div className="composer-quote composer-page" role="note">
-        <Icon name="globe" size={16} />
-        <span className="composer-quote__who composer-page__title">
-          {t("channel.page.attached", { title: beside.page.title })}
+        <span className="composer-page__lead ac-iconline">
+          <Icon name="globe" size={16} />
+          <span className="composer-quote__who composer-page__title">
+            {t("channel.page.attached", { title: beside.page.title })}
+          </span>
         </span>
         <button
           type="button"
@@ -190,8 +196,10 @@ export function PageBar({ onDrop }: { onDrop?: () => void }) {
   if (beside.status === "reading") {
     return (
       <div className="composer-quote composer-page" role="status">
-        <Icon name="spinner" size={16} />
-        <span className="composer-quote__who">{t("channel.page.reading")}</span>
+        <span className="composer-page__lead ac-iconline">
+          <Icon name="spinner" size={16} />
+          <span className="composer-quote__who">{t("channel.page.reading")}</span>
+        </span>
       </div>
     );
   }
@@ -199,8 +207,10 @@ export function PageBar({ onDrop }: { onDrop?: () => void }) {
   return (
     <div className="composer-page-row">
       <button type="button" className="composer-quote composer-page composer-page--use" onClick={readBesidePage}>
-        <Icon name="globe" size={16} />
-        <span className="composer-quote__who">{t("channel.page.use")}</span>
+        <span className="composer-page__lead ac-iconline">
+          <Icon name="globe" size={16} />
+          <span className="composer-quote__who">{t("channel.page.use")}</span>
+        </span>
         <span className="composer-page__host">
           {beside.failed || annotate.failed ? t("channel.page.failed") : pageHost(beside.tab.url)}
         </span>
@@ -210,8 +220,10 @@ export function PageBar({ onDrop }: { onDrop?: () => void }) {
         className="composer-quote composer-page composer-page--annotate"
         onClick={startBesideAnnotate}
       >
-        <Icon name="pin" size={14} />
-        <span>{t("channel.page.annotate")}</span>
+        <span className="composer-page__lead ac-iconline">
+          <Icon name="pin" size={14} />
+          <span>{t("channel.page.annotate")}</span>
+        </span>
       </button>
     </div>
   );
@@ -237,9 +249,11 @@ export function PageRefLine({ page }: { page: PageRef }) {
           aria-label={t("channel.page.line", { title: page.title, host })}
           onClick={(e) => besideClick(e, page.url)}
         >
-          <Icon name="globe" size={14} />
-          <span className="msg-quote__who" aria-hidden="true">
-            {host}
+          <span className="msg-page__lead ac-iconline">
+            <Icon name="globe" size={14} />
+            <span className="msg-quote__who" aria-hidden="true">
+              {host}
+            </span>
           </span>
           <span className="msg-quote__excerpt" aria-hidden="true">
             {page.title}

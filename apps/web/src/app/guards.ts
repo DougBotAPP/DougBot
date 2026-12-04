@@ -1,4 +1,5 @@
 import { authConfigQuery, instanceQuery, type Me, meQuery } from "@dougbot/client";
+import { landingFor, settingUp } from "@dougbot/client/lib/guards";
 import { redirect } from "@tanstack/react-router";
 import type { RouterContext } from "./router-context";
 
@@ -12,14 +13,32 @@ export async function requireUser(context: RouterContext, href: string): Promise
 /**
  * The signed-in person, sure to include `orgId` when they belong to it: the
  * cached list can predate a workspace just created or joined, so a miss asks
- * the server again before saying "you're not part of this organization".
+ * the server again before saying "you're not part of this organization". So can what it says of the
+ * onboarding: the copy kept on this device is saved seconds later, and a reload
+ * right after finishing would open the onboarding again.
  */
 export async function requireUserIn(context: RouterContext, href: string, orgId: string): Promise<Me> {
   const me = await requireUser(context, href);
-  if (me.organizations.some((o) => o.id === orgId)) return me;
-  const fresh = await context.queryClient.fetchQuery({ ...meQuery(context.api), staleTime: 0 });
+  const org = me.organizations.find((o) => o.id === orgId);
+  if (org && !settingUp(org)) return me;
+  const asked = context.queryClient.fetchQuery({ ...meQuery(context.api), staleTime: 0, networkMode: "always" });
+  // A workspace the cache knows still opens its onboarding when the server can't answer.
+  const fresh = await (org ? asked.catch(() => me) : asked);
   if (!fresh) throw redirect({ to: "/login", search: { redirect: href } });
   return fresh;
+}
+
+/**
+ * Where `/` sends the signed-in person (`landingFor`), asking the server again before the onboarding: the copy kept on
+ * this device can predate the onboarding's end. Null when they are no longer signed in.
+ */
+export async function landingIn(context: RouterContext, me: Me, lastOrgId: string | null) {
+  const landing = landingFor(me, lastOrgId);
+  if (!("to" in landing)) return landing;
+  const fresh = await context.queryClient
+    .fetchQuery({ ...meQuery(context.api), staleTime: 0, networkMode: "always" })
+    .catch(() => me);
+  return fresh && landingFor(fresh, lastOrgId);
 }
 
 /**

@@ -759,13 +759,13 @@ describe("the agent's AI", () => {
     expect(keyed).toHaveLength(3 + 31);
   });
 
-  test("picking a model saves as the web does: Automático picks the effort too, a fixed one after it starts at Médio", () => {
+  test("picking a model saves as the web does: Automático picks the effort too, a fixed Claude model after it starts at high", () => {
     const options: AgentBrain["options"] = [
       { kind: "claude_code", available: true, models: [], defaultModel: "sonnet" },
     ];
     const view = (effort: AgentBrain["effort"]) => ({ brain: "claude_code" as const, options, effort });
     expect(modelInput("auto", view(null))).toEqual({ model: "auto", effort: "auto" });
-    expect(modelInput("k3-256k", view("auto"))).toEqual({ model: "k3-256k", effort: "medium" });
+    expect(modelInput("k3-256k", view("auto"))).toEqual({ model: "k3-256k", effort: "high" });
     expect(modelInput("k3-256k", view("high"))).toEqual({ model: "k3-256k" });
     // The brain's default is stored as none.
     expect(modelInput("sonnet", view("low"))).toEqual({ model: null });

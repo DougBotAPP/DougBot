@@ -767,6 +767,7 @@
       "onboarding.first.personal"
     ],
     "fr": [
+      "approval.draft.body",
       "portal.history.version",
       "members.agentsCount",
       "channel.answers.sources",
@@ -1379,6 +1380,7 @@
       "onboarding.first.agents"
     ],
     "de": [
+      "approval.draft.bcc",
       "portal.history.version",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
@@ -2431,6 +2433,7 @@
       "lab.folders.inOther"
     ],
     "nl": [
+      "approval.draft.bcc",
       "install.scene.open",
       "members.agentsCount",
       "liveVoice.phoneLine.gptLive",
@@ -3188,6 +3191,7 @@
       "lab.folders.inOther"
     ],
     "ja": [
+      "approval.draft.bcc",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.whatsapp",
@@ -3885,6 +3889,7 @@
       "bugReport.pullRequest"
     ],
     "id": [
+      "approval.draft.bcc",
       "portal.history.slide",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",

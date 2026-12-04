@@ -189,9 +189,7 @@ html:not([data-pointer]) .frun__me:focus-visible {
   font: inherit;
   text-align: start;
   cursor: pointer;
-  transition:
-    border-color var(--dur-fast) var(--out),
-    translate var(--dur-fast) var(--out);
+  transition: border-color var(--dur-fast) var(--out);
 }
 
 .frun__card {
@@ -201,7 +199,6 @@ html:not([data-pointer]) .frun__me:focus-visible {
 .frun__card:hover:not(:disabled),
 .frun__tpl:hover:not(:disabled) {
   border-color: var(--line-strong);
-  translate: 0 -2px;
 }
 
 html:not([data-pointer]) .frun__card:focus-visible,

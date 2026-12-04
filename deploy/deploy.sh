@@ -168,6 +168,13 @@ main() {
   docker image prune --force >/dev/null
   docker builder prune --force --filter until=24h >/dev/null
   echo "deploy: ${target:0:7}${version:+ ($version)} is live"
+  # Said last, where it is read: an image built without the Doug team's texts, or with a file the build refused.
+  local team
+  team=$(docker run --rm --network none --entrypoint cat agentes:current \
+    /usr/local/share/dougbot/doug-team-texts.status 2>/dev/null) || team=""
+  if [[ $team == WARNING* ]]; then
+    echo "deploy: $team" >&2
+  fi
 }
 
 # The checkout changes under this file while it runs: bash has read all of it once this line starts.

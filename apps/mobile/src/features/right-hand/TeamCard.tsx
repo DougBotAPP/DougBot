@@ -4,8 +4,10 @@ import {
   type TeamAgentDraft,
   type TeamPlan,
   type TeamProposalCard,
+  type TeamTemplate,
   useAiStatus,
   useApplyTeamTemplate,
+  useDougTemplate,
   useMessages,
   usePostMessage,
   useTeamCard,
@@ -20,6 +22,9 @@ import {
   answerPicks,
   answerText,
   firstTasks,
+  pickerFaces,
+  pickerTeams,
+  renamedHandles,
   replyChipsOf,
   teamColumns,
   teamCounts,
@@ -755,9 +760,12 @@ export function TeamTemplatesSheet({
   onClose,
   onNone,
   initial,
+  onMade,
 }: {
   open: boolean;
   onClose: () => void;
+  /** The team was made, its card in this channel (the DM with the right hand): a screen with no card there opens it. */
+  onMade?: ((channelId: string) => void) | undefined;
   /** "Nenhum desses": back to writing what they do. */
   onNone: () => void;
   /** The business the first run's row 1 saved (ADR 0155 §6): its template opens picked. */
@@ -773,6 +781,8 @@ export function TeamTemplatesSheet({
   const personal = isPersonal(org);
   const name = dir.agents.find(isRightHand)?.name ?? RIGHT_HAND_DEFAULT.name;
   const list = useTeamTemplates(orgId, i18n.language, open);
+  // The whole Doug team goes first (a company's): nothing is listed until the server says whether it offers it.
+  const doug = useDougTemplate(orgId, i18n.language, open && !personal);
   const use = useApplyTeamTemplate(orgId);
   const [picked, setPicked] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -780,7 +790,11 @@ export function TeamTemplatesSheet({
     if (open) setPicked(initial ?? null);
     setRefused(null);
   }, [open, initial]);
-  const chosen = list.data?.find((x) => x.id === picked) ?? null;
+  const templates = doug.isLoading ? [] : pickerTeams<TeamTemplate>(doug.data, list.data ?? []);
+  const chosen = templates.find((x) => x.id === picked) ?? null;
+  // A workspace with the Doug team already makes no second one, nor a business type of it: said before the tap.
+  const made = !personal && doug.data?.made === true;
+  const renamed = chosen && !made ? renamedHandles(chosen.team.agents) : "";
   return (
     <Sheet open={open} onClose={onClose} solid>
       <ScrollView contentContainerStyle={styles.form}>
@@ -792,8 +806,14 @@ export function TeamTemplatesSheet({
               ? t(modeKey(org, "teamPlan.templates.heldLead"))
               : t(modeKey(org, "teamPlan.templates.lead"), { name })}
         </Text>
+        {made ? (
+          <Text variant="small" tone="muted">
+            {t("errors.dougTeam.made")}
+          </Text>
+        ) : null}
         {chosen ? (
           <>
+            {renamed ? <Text variant="small">{t("teamPlan.templates.renamed", { handles: renamed })}</Text> : null}
             <TeamRows plan={chosen.team} reviewer={name} personal={personal} />
             {held ? null : (
               <Text variant="footnote" tone="muted">
@@ -807,20 +827,23 @@ export function TeamTemplatesSheet({
               variant="primary"
               wide
               label={t(modeKey(org, "teamPlan.templates.create"))}
+              disabled={made}
               loading={use.isPending}
               onPress={() =>
                 use.mutate(
                   { templateId: chosen.id, locale: i18n.language },
                   {
                     // A step that failed: its reason, and the card stays open in the right hand's DM.
-                    onSuccess: (out) =>
-                      out.state === "created"
-                        ? onClose()
-                        : setRefused(
-                            out.error
-                              ? teamFailureText(t, out.error, i18n.language)
-                              : t(modeKey(org, "teamPlan.templates.failed")),
-                          ),
+                    onSuccess: (out) => {
+                      if (out.state !== "created")
+                        return setRefused(
+                          out.error
+                            ? teamFailureText(t, out.error, i18n.language)
+                            : t(modeKey(org, "teamPlan.templates.failed")),
+                        );
+                      onClose();
+                      onMade?.(out.channelId);
+                    },
                     onError: failed,
                   },
                 )
@@ -841,7 +864,7 @@ export function TeamTemplatesSheet({
           </>
         ) : (
           <>
-            {(list.data ?? []).map((x) => (
+            {templates.map((x) => (
               <Pressable
                 key={x.id}
                 accessibilityRole="button"
@@ -852,9 +875,14 @@ export function TeamTemplatesSheet({
                 ]}
               >
                 <View style={styles.faces}>
-                  {x.team.agents.map((a) => (
+                  {pickerFaces(x.team.agents).shown.map((a) => (
                     <AgentAvatar key={a.handle} agent={fullLook(a.appearance)} size={22} name={a.name} live={false} />
                   ))}
+                  {pickerFaces(x.team.agents).more > 0 ? (
+                    <Text variant="caption" tone="muted">
+                      +{pickerFaces(x.team.agents).more}
+                    </Text>
+                  ) : null}
                 </View>
                 <View style={styles.fill}>
                   <Text variant="body" style={styles.bold}>
