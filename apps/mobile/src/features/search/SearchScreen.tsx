@@ -167,7 +167,7 @@ export function SearchScreen() {
                   .filter((r) => kindOf(r) !== "threads")
                   .slice(0, RECENT)
                   .map((r, i) => (
-                    <ConversationRowView key={r.key} row={r} divider={i > 0} live={false} />
+                    <ConversationRowView key={r.key} row={r} live={false} />
                   ))}
               </View>
             ) : null}

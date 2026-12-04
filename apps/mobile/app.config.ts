@@ -150,6 +150,7 @@ export const APP_LINK_PATTERNS = [
   "/org/*/settings/account",
   "/org/*/settings/notifications",
   "/org/*/settings/apps",
+  "/org/*/settings/integrations",
   "/org/*/settings/general",
   "/org/*/settings/members",
   "/org/*/settings/invites",

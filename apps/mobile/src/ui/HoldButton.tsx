@@ -2,7 +2,7 @@ import { mixHex } from "@dougbot/ui/agent/engine";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Pressable, Text as RNText, StyleSheet } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -12,6 +12,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { BUTTON_SIZES, type ButtonSize, primaryLook, slopOf } from "./Button";
+import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
@@ -38,6 +39,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
   const theme = useTheme();
   const { t } = useTranslation();
   const look = primaryLook(theme);
+  const greenLook = glassLook(theme.scheme, "green");
   const s = BUTTON_SIZES[size];
   const fill = useSharedValue(0);
   const press = useSharedValue(0);
@@ -83,7 +85,6 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
         {
           minHeight: s.height,
           borderRadius: s.radius,
-          boxShadow: look.shadow,
           alignSelf: "stretch",
           opacity: disabled ? 0.5 : 1,
         },
@@ -99,7 +100,10 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
         accessibilityHint={t("mobile.a11y.hold")}
         accessibilityState={{ disabled }}
         hitSlop={slopOf(s.height)}
-        style={[styles.face, { borderRadius: s.radius }]}
+        style={[
+          styles.face,
+          { borderRadius: s.radius, paddingHorizontal: s.padding, ...greenLook.rim, borderWidth: greenLook.rimWidth },
+        ]}
       >
         <LinearGradient
           colors={[mixHex(look.gradient[0], bg, 0.3), mixHex(look.gradient[1], bg, 0.3)] as const}
@@ -108,7 +112,6 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
         <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: "left" }, fillStyle]} pointerEvents="none">
           <LinearGradient colors={look.gradient} style={StyleSheet.absoluteFill} />
         </Animated.View>
-        <View style={[styles.edge, { backgroundColor: look.highlight }]} />
         {/* Beside Recusar on a 320 phone, "Segure para aprovar" shrinks a little rather than losing its end to "…". */}
         <RNText
           numberOfLines={1}
@@ -133,5 +136,4 @@ const styles = StyleSheet.create({
     gap: 8,
     overflow: "hidden",
   },
-  edge: { position: "absolute", left: 0, right: 0, top: 0, height: 1 },
 });

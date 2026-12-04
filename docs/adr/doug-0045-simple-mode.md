@@ -284,3 +284,49 @@ the middle, slim floating rail on the right) and keeping Modo Dev (`vidro.css`) 
    `apps/mobile/src/ui/Composer.tsx` + `apps/mobile/src/features/chat/ChatScreen.tsx` align the `"Fale com o Doug"`
    pill with Web's composer: a 56pt glass pill with generous 6pt clearance around the quiet microphone and tactile lime
    live-voice waveform button side-by-side (hiding smoothly when typing, attaching files, or recording).
+
+## Addendum 2026-12-04: Mobile UI Kit Specular Depth, Edge-Clearance & Spring Motion Parity
+
+Extended the Web `LabShell` three-layer depth, specular clarity, edge-clearance, and motion grammar across the shared
+mobile UI kit (`apps/mobile/src/ui/` and shell chrome), keeping zero per-frame offscreen GPU layers (zero `boxShadow`
+or `BlurView` inside scroll lists):
+
+1. **Three tactile depth layers (`glass-look.ts`, `surfaces.ts`).** Added `GlassKind` `"well"` (recessed `#0E100F` /
+   `#E6E9E4` fill with inverted bottom specular catchlight) and `focusRim(scheme)` for focused inputs, differentiated
+   Light `plate` (`#F3F5F2`) from elevated `clear` (`#F8F9F7`), and gave `panelSurface`, `pillSurface`, `chosenSurface`,
+   and `chosenBorder` directional per-side rims without `boxShadow`.
+2. **Legacy `boxShadow` removal and specular controls.** Upgraded `Card`, `OptionTile` (`PressScale` + sunken `well` +
+   lime check badge), `HoldButton`, `Toggle`, `Chip`, `Token`, `Filters`, `SearchField`, `TabScreen` (`TitleRow` /
+   `SmallSearchField`), `GlassMenu`, `Grouped`, `Toast`, `Sheet`, and `Composer` suggestion pills/toolbar to use zero-cost
+   per-side specular rims and generous inner clearances (`Button.md` 44pt/18pt padding, `SearchField` 15pt, `Filters`
+   14pt, `FloatingMenu` 16pt, `ToolsScreen` `CARD_PAD`, `Toast` `SCREEN_X`).
+3. **Reduced-motion-safe springs (`mass: 1`).** Upgraded `Segmented` sliding lens, `TabScreen` inline search expansion,
+   `FloatingMenu` popover entrance (migrated from deprecated `runOnJS` to `scheduleOnRN`), `Toast` entrance, and
+   `HomeDailyBar` chevron rotation/drawer fade to Reanimated `withSpring(..., { mass: 1, ... })` guarded by
+   `reducedMotion`.
+
+## Addendum 2026-12-04: Conversas on the phone starts with the list
+
+The owner, on the phone's home: the names were too small, the previews too big, and the screen full and heavy. A first
+pass that only resized the rows and added chips read as the same screen. This one, approved for the launch build:
+
+1. **The list starts the screen.** No title in sight (the tab bar says "Conversas"; screen readers still hear it), the
+   search alone on its row (`TabScreen` `titleless`). "Hoje" is no longer a bar over the list: it is a small count beside
+   the workspace's name (`HojeBadge`), and its sheet holds the day (`HomeDailyBar` `panel`) under its title, after the
+   notices that stopped someone's work. The AI account at its limit and the computer offline with agents waiting move
+   there from the top of the list, counted in the badge. Nothing pushes the conversations down: at least seven show on
+   an iPhone 15. Modo Dev keeps its sections, its title and its notices where they were.
+2. **A conversation's row as a chat app's** (`ListRow` `compact`, every list of conversations): a 54 face, the name at
+   17 semibold, one line of preview at 15 in the quiet tone, the time small at the right and green when something is
+   new, the unread ball with its count, no hairlines, and no presence dot on an agent (its words say what it does).
+   With the largest system text the row's words grow at most twice, the name wrapping rather than ending in "…".
+3. **Categories show once the person makes them.** Without one, no strip over the list; with one, a thin strip of chips
+   over it, Todas, Não lidas, the person's categories (held: Editar, Excluir) and "+". The first comes from a
+   conversation's long press ("Mover para categoria", then "Nova categoria"). A category is made or edited on one screen,
+   its name and its conversations ticked under Agentes, Grupos and Pessoas (`CategoryEditScreen`, the same conversations
+   as the list, `useLabSource`). They are the web's tabs, `SidebarView.folders`, saved on the server.
+4. **An older app no longer empties them.** `setMySidebarView` keeps the saved `folders` and `hiddenAgents` when a
+   request leaves them out (an app from before them pinning a conversation sent the view without them, and the server
+   read the absence as empty).
+5. **A page's title stays whole.** Beside the small search while it fits, else the search takes a row of its own under
+   it; titles grow at most twice with the system's text size ("Conversas" was cut to "Co…" at the largest size).

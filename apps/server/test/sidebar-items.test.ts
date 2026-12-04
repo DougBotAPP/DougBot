@@ -351,6 +351,15 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
   expect((await put({ view: { ...mine, agentSort: "workspace" } })).status).toBe(200);
   expect(await view()).toEqual({ ...mine, agentSort: "recent" });
   await put({ view: mine });
+  // An older app knows neither the hidden agents nor the categories: a pin it saves keeps both as they were.
+  const { hiddenAgents: _hidden, folders: _folders, ...older } = mine;
+  const pinned = { ...mine.pins, people: ["user-1"] };
+  expect((await put({ view: { ...older, pins: pinned } })).status).toBe(200);
+  expect(await view()).toEqual({ ...mine, pins: pinned });
+  // An app that knows them still empties them on purpose.
+  expect((await put({ view: { ...mine, hiddenAgents: [], folders: [] } })).status).toBe(200);
+  expect(await view()).toEqual({ ...mine, hiddenAgents: [], folders: [] });
+  await put({ view: mine });
 
   // Someone else keeps their own.
   const member = await joinByInvitation(t, owner, orgId, "member@example.com");

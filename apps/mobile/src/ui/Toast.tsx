@@ -17,9 +17,11 @@ import { AgentAvatar } from "@/agent/AgentAvatar";
 import { type AgentLookInput, lookOf } from "@/agent/looks";
 import { CodeWords } from "./CodeWords";
 import { Glass } from "./Glass";
+import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { type ToastTone, toastGlow, toastToneOf, toneColor } from "./palette";
+import { SCREEN_X } from "./rhythm";
 import { Text } from "./Text";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE, weights } from "./type-scale";
@@ -54,9 +56,9 @@ const ACTION_MS = 5000;
 const ENTER_MS = 280;
 const LEAVE_MS = 220;
 /** The toast's corner and the room around its icon tile: the tile's corner is the toast's less that room (concentric). */
-const TOAST_R = 22;
+const TOAST_R = 24;
 const TOAST_PAD = 12;
-/* Radius 22 (a panel), the tile inside 22 − 12 = 10. */
+/* Radius 24 (a panel), the tile inside 24 − 12 = 12. */
 /** Where the toast rests off screen, above the top edge. */
 const HIDDEN_Y = -160;
 /** A swipe up this far, or a flick, puts it away. */
@@ -149,7 +151,7 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
   );
 
   useEffect(() => {
-    y.set(reducedMotion ? 0 : withTiming(0, { duration: ENTER_MS, easing: EASE_OUT }));
+    y.set(reducedMotion ? 0 : withSpring(0, { mass: 1, damping: 24, stiffness: 300 }));
     opacity.set(withTiming(1, { duration: reducedMotion ? LEAVE_MS : ENTER_MS, easing: EASE_OUT }));
     const hide = setTimeout(() => leave(), item.action || urgent ? ACTION_MS : SHOW_MS);
     return () => clearTimeout(hide);
@@ -182,6 +184,7 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
   const style = useAnimatedStyle(() => ({ opacity: opacity.get(), transform: [{ translateY: y.get() }] }));
   const look = item.agent ?? (item.agentId ? lookOf(item.agentId) : undefined);
   const glow = toastGlow(colors, tone, scheme);
+  const clear = glassLook(scheme, "clear");
   const act = () => {
     haptics.light();
     item.action?.onPress();
@@ -196,7 +199,7 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
         accessibilityRole={urgent ? "alert" : "none"}
         style={[styles.box, { top: insets.top + 6, borderRadius: TOAST_R, boxShadow: shadows.e3 }, style]}
       >
-        <Glass intensity={70} style={styles.glass}>
+        <Glass intensity={70} style={[styles.glass, clear.rim, { borderWidth: clear.rimWidth }]}>
           <LinearGradient
             colors={glow.colors}
             locations={glow.locations}
@@ -210,7 +213,7 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
             {look ? (
               <AgentAvatar agent={look} size={34} />
             ) : (
-              <View style={[styles.tile, { backgroundColor: colors.raised, boxShadow: shadows.e1 }]}>
+              <View style={[styles.tile, { backgroundColor: clear.solid, ...clear.rim, borderWidth: clear.rimWidth }]}>
                 <Icon name={item.icon ?? "check"} size={18} color={toneColor(colors, tone)} />
               </View>
             )}
@@ -255,14 +258,14 @@ function rubberband(overshoot: number, dimension = 80, constant = 0.55) {
 }
 
 const styles = StyleSheet.create({
-  box: { position: "absolute", left: 12, right: 12 },
+  box: { position: "absolute", left: SCREEN_X, right: SCREEN_X },
   glass: {
     borderRadius: TOAST_R,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    padding: TOAST_PAD,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
   },
   tile: { width: 34, height: 34, borderRadius: TOAST_R - TOAST_PAD, alignItems: "center", justifyContent: "center" },
   words: { flex: 1, minWidth: 0 },

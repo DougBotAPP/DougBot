@@ -13,7 +13,7 @@ import { DB_FONTES } from "@/brand/tokens";
 import { GroupPhoto } from "@/features/shared/GroupPhoto";
 import { TAB_BADGE } from "@/lib/nav";
 import { useOrg } from "@/providers/org";
-import { COMPACT_AVATAR, LIST_AVATAR, LIST_PREVIEW, LineIcon, ListRow, PixelOrbit, Text } from "@/ui";
+import { COMPACT_AVATAR, CONVO_MAX_SCALE, LineIcon, ListRow, PixelOrbit, Text, useConvoPreview } from "@/ui";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { useTheme } from "@/ui/theme";
@@ -30,8 +30,6 @@ import { useAgentWorkLine, usePresenceOf } from "../status/hooks";
 import { agentDmWorkDisplay, type ConversationRow, type LastLine, rowBadge, threadRowLines } from "./logic";
 import type { AgentRowState } from "./now";
 
-/** The avatar column. */
-const AVATAR = LIST_AVATAR;
 /** The orbit before what an agent does: the preview line's own height, so it reads as a word of it. */
 const ORBIT = 16;
 
@@ -44,12 +42,12 @@ const ORBIT = 16;
  * (dozing, "Esperando o MacBook Air"), or what it is doing with the pixel orbit. Unread: bold name, darker time and preview, the count. Threads and missions
  * add a faint line with what and where ("Missão · #canal"): a mission shows its agent, its state
  * and items ("Esperando você · 4 de 9 itens") and what waits on you in it; a thread shows the face and the
- * line of its last reply. `live`: the agent moves (the first rows only). A DM's face carries the presence badge
- * (ADR 0084; no status emoji in the list); an agent with a line says it in place of its last message.
+ * line of its last reply. `live`: the agent moves (the first rows only). A person's face carries the presence badge
+ * (ADR 0084; no status emoji in the list); an agent's doesn't, its row says in words what it does. An agent with a
+ * line says it in place of its last message. No hairlines: the rows stand apart by their air (`ListRow` `compact`).
  */
 export const ConversationRowView = memo(function ConversationRowView({
   row: r,
-  divider = false,
   live = false,
   agent,
   onHold,
@@ -60,11 +58,8 @@ export const ConversationRowView = memo(function ConversationRowView({
   onOpen,
   pinned = false,
   holdActions,
-  compact = false,
 }: {
   row: ConversationRow;
-  /** A hairline above (every row but the first). */
-  divider?: boolean;
   live?: boolean;
   /** An agent DM: it waits on you, or what it is doing (from `agentRowState`). */
   agent?: AgentRowState;
@@ -84,8 +79,6 @@ export const ConversationRowView = memo(function ConversationRowView({
   onOpen?: () => void;
   /** The long press's actions for iOS's own menu under the preview (`onHold`'s sheet elsewhere). */
   holdActions?: (row: ConversationRow) => RowAction[];
-  /** Inside Início's panel: the compact row (a 44 face). */
-  compact?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
@@ -96,7 +89,9 @@ export const ConversationRowView = memo(function ConversationRowView({
   const when = useWhen();
   const presenceOf = usePresenceOf();
   const { org } = useOrg();
-  const avatar = compact ? COMPACT_AVATAR : AVATAR;
+  const avatar = COMPACT_AVATAR;
+  // The second line's size, grown by the person's text size (`useConvoPreview`).
+  const PREVIEW = useConvoPreview();
   const lastText = (last: LastLine | null) => {
     if (!last) return { who: "", text: "" };
     const who = last.name || (last.author ? dir.nameOf(last.author) : "");
@@ -157,7 +152,9 @@ export const ConversationRowView = memo(function ConversationRowView({
           mode={away ? "sleep" : working ? "run" : "idle"}
           {...(waitingOnMe ? { estado: "pedindo" as const } : {})}
           live={live}
+          // Its presence still moves the face (dozing when away), with no dot: the row's words say what it does.
           presence
+          dot={false}
         />
       ) : (
         <Face who={{ type: r.with.type, id: r.with.id }} size={avatar} live={false} presence />
@@ -205,7 +202,7 @@ export const ConversationRowView = memo(function ConversationRowView({
   // A thread's work, as the chip under its root says it: one state, and how long (ADR 0084 addendum).
   const now = useNow(60_000);
   const threadState = r.kind === "thread" && !r.closed ? threadWorkState(r) : null;
-  let line: ReactNode;
+  let line: ReactNode = null;
   let label: string;
   if (r.kind === "thread" && threadState) {
     const word = threadWorkWord(t, threadState, { at: r.laterAt, locale: i18n.language, now });
@@ -220,14 +217,20 @@ export const ConversationRowView = memo(function ConversationRowView({
         ) : tone === "you" ? (
           <WaitMark size={8} still />
         ) : (
-          <LineIcon name="clock" size={15} color={c.faint} variant="small" text={LIST_PREVIEW} />
+          <LineIcon name="clock" size={15} color={c.faint} variant="small" text={PREVIEW} />
         )}
-        <Text variant="small" tone="muted" numberOfLines={1} style={[LIST_PREVIEW, styles.shrink]}>
+        <Text
+          variant="small"
+          tone="muted"
+          numberOfLines={1}
+          maxFontSizeMultiplier={CONVO_MAX_SCALE}
+          style={[PREVIEW, styles.shrink]}
+        >
           <Text
             variant="small"
             tone={tone === "working" ? "ink2" : "muted"}
             style={[
-              LIST_PREVIEW,
+              PREVIEW,
               styles.em,
               tone === "you" ? { color: c.amber } : tone === "working" ? { color: liveInk } : null,
             ]}
@@ -247,11 +250,18 @@ export const ConversationRowView = memo(function ConversationRowView({
       <View style={styles.work}>
         {/* The state is words in the state's color: the orbit for work, amber for what waits on you; no icon. */}
         {lines.state === "working" ? <PixelOrbit color={orbitColor} size={ORBIT} /> : null}
-        <Text variant="small" tone="muted" numberOfLines={1} style={[LIST_PREVIEW, styles.shrink]}>
+        <Text
+          variant="small"
+          tone="muted"
+          numberOfLines={1}
+          maxFontSizeMultiplier={CONVO_MAX_SCALE}
+          style={[PREVIEW, styles.shrink]}
+        >
           <Text
             variant="small"
             tone={lead ? "ink2" : "muted"}
-            style={[LIST_PREVIEW, lead ? styles.em : null, lines.state === "waiting" ? { color: c.amber } : null]}
+            maxFontSizeMultiplier={CONVO_MAX_SCALE}
+            style={[PREVIEW, lead ? styles.em : null, lines.state === "waiting" ? { color: c.amber } : null]}
           >
             {state}
           </Text>
@@ -267,14 +277,20 @@ export const ConversationRowView = memo(function ConversationRowView({
         {work.tone === "working" ? (
           <PixelOrbit color={orbitColor} size={ORBIT} />
         ) : work.tone === "neutral" ? (
-          <LineIcon name="clock" size={15} color={c.faint} variant="small" text={LIST_PREVIEW} />
+          <LineIcon name="clock" size={15} color={c.faint} variant="small" text={PREVIEW} />
         ) : null}
-        <Text variant="small" tone="muted" numberOfLines={1} style={[LIST_PREVIEW, styles.shrink]}>
+        <Text
+          variant="small"
+          tone="muted"
+          numberOfLines={1}
+          maxFontSizeMultiplier={CONVO_MAX_SCALE}
+          style={[PREVIEW, styles.shrink]}
+        >
           <Text
             variant="small"
             tone={work.tone === "working" ? "ink2" : "muted"}
             style={[
-              LIST_PREVIEW,
+              PREVIEW,
               styles.em,
               work.tone === "you" ? { color: c.amber } : work.tone === "working" ? { color: liveInk } : null,
             ]}
@@ -290,8 +306,18 @@ export const ConversationRowView = memo(function ConversationRowView({
     label = [verb, agentState.title].filter(Boolean).join(" · ");
     line = (
       <View style={styles.work}>
-        <Text variant="small" tone="muted" numberOfLines={1} style={[LIST_PREVIEW, styles.shrink]}>
-          <Text variant="small" style={[LIST_PREVIEW, styles.em, { color: c.amber }]}>
+        <Text
+          variant="small"
+          tone="muted"
+          numberOfLines={1}
+          maxFontSizeMultiplier={CONVO_MAX_SCALE}
+          style={[PREVIEW, styles.shrink]}
+        >
+          <Text
+            variant="small"
+            maxFontSizeMultiplier={CONVO_MAX_SCALE}
+            style={[PREVIEW, styles.em, { color: c.amber }]}
+          >
             {verb}
           </Text>
           {agentState.title ? ` · ${agentState.title}` : ""}
@@ -302,8 +328,14 @@ export const ConversationRowView = memo(function ConversationRowView({
     label = t("mobile.outage.rowWaiting", { computer: agentState.computer });
     line = (
       <View style={styles.work}>
-        <LineIcon name="clock" size={15} color={c.muted} variant="small" text={LIST_PREVIEW} />
-        <Text variant="small" tone="muted" numberOfLines={1} style={[LIST_PREVIEW, styles.shrink]}>
+        <LineIcon name="clock" size={15} color={c.muted} variant="small" text={PREVIEW} />
+        <Text
+          variant="small"
+          tone="muted"
+          numberOfLines={1}
+          maxFontSizeMultiplier={CONVO_MAX_SCALE}
+          style={[PREVIEW, styles.shrink]}
+        >
           {label}
         </Text>
       </View>
@@ -315,7 +347,13 @@ export const ConversationRowView = memo(function ConversationRowView({
     line = (
       <View style={styles.work}>
         {subtitleWorking ? <PixelOrbit color={orbitColor} size={ORBIT} /> : null}
-        <Text variant="small" tone="ink2" numberOfLines={1} style={[LIST_PREVIEW, styles.em, styles.shrink]}>
+        <Text
+          variant="small"
+          tone="ink2"
+          numberOfLines={1}
+          maxFontSizeMultiplier={CONVO_MAX_SCALE}
+          style={[PREVIEW, styles.em, styles.shrink]}
+        >
           {agentLine.text}
         </Text>
       </View>
@@ -330,7 +368,8 @@ export const ConversationRowView = memo(function ConversationRowView({
           variant="small"
           tone="ink2"
           numberOfLines={1}
-          style={[LIST_PREVIEW, styles.em, styles.shrink, { color: liveInk }]}
+          maxFontSizeMultiplier={CONVO_MAX_SCALE}
+          style={[PREVIEW, styles.em, styles.shrink, { color: liveInk }]}
         >
           {doing || t("mobile.chats.working")}
         </Text>
@@ -344,10 +383,13 @@ export const ConversationRowView = memo(function ConversationRowView({
     const theirs = r.kind === "dm" && r.last?.author?.type === r.with.type && r.last.author.id === r.with.id;
     const lead = theirs ? "" : last.who;
     label = lead ? `${lead}: ${text}` : text;
-    line = (
-      <Text variant="small" tone={r.unread > 0 ? "ink2" : "muted"} numberOfLines={1} style={LIST_PREVIEW}>
+    // One quiet line, the same tone read or unread (the bold name, the green time and the count say what is new);
+    // who wrote it a shade nearer the ink, never heavier than the words. A last message with no words to show (a voice
+    // message an older server sends bare) leaves no empty line under the name: the name sits in the row's middle.
+    line = !text ? null : (
+      <Text variant="small" tone="muted" numberOfLines={1} maxFontSizeMultiplier={CONVO_MAX_SCALE} style={PREVIEW}>
         {lead ? (
-          <Text variant="small" tone="ink2" style={[LIST_PREVIEW, styles.em]}>
+          <Text variant="small" tone="ink2" maxFontSizeMultiplier={CONVO_MAX_SCALE} style={PREVIEW}>
             {`${lead}: `}
           </Text>
         ) : null}
@@ -412,9 +454,7 @@ export const ConversationRowView = memo(function ConversationRowView({
         : {})}
       accessibilityRole="button"
       accessibilityLabel={a11y}
-      divider={divider}
-      compact={compact}
-      smallTime
+      compact
       unread={r.unread > 0}
       leading={leading}
       title={name}

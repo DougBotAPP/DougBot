@@ -85,6 +85,11 @@ The glass (docs/adr/doug-0055-redesign-vidro.md; the owner's QA of 24 November 2
 46. A button floating over words ("Fim da resposta", the jump to the latest) is opaque, its hover too: built on `--vd-base`, never `--vd-pill`. `apps/web/test/vidro-rules.test.ts` holds it.
 47. One agent, one face: a still bot (`BotFace`, small sizes, the Mac at rest) is the figure the living one (`BotVivo`) has, never the old SVG form. `packages/ui/test/bot-still.test.ts` holds it.
 
+The phone's Conversas (the owner's pass of 4 December 2026, docs/adr/doug-0045-simple-mode.md addendum 2026-12-04)
+48. A list of conversations is a chat app's: a 54 face, the name at 17 semibold, one line of preview at 15 in the quiet tone, the time small at the right (green when something is new), the unread ball, no hairlines and no presence dot on an agent. One row look on every list of conversations (`ListRow` `compact`). `apps/mobile/test/features/home-light.test.ts` holds it.
+49. The list starts the screen: no notice, bar or title pushes it down. What waits or stopped work is a count beside the workspace's name, its sheet holding the rest (`HojeBadge`).
+50. A page's title never ends in "…" nor breaks inside a word at any text size: it grows at most twice, and a search beside it takes a row of its own when the title doesn't fit. A conversation's name wraps to a second line rather than ending in "…"; its preview is the one line that may.
+
 ## Routine for every UI change
 
 1. A big batch (many screens or reports): show proposals first, with the before, the after and the reporter's exact words per item. Build after the go-ahead.
