@@ -659,6 +659,7 @@ html:not([data-pointer]) .vr-ask:focus-visible {
 .vr-attach__link {
   flex: 1;
   min-width: 0;
+  height: var(--control-h-sm);
 }
 .vr-note__words .vr-attach__list {
   margin-top: var(--space-1);

@@ -47,3 +47,15 @@
 .bring-over__acts > .ac-btn {
   margin: 0;
 }
+@media (max-width: 640px) {
+  .ac-card__head > .ac-card__action:has(> .bring-over__acts > .ac-btn--primary:only-child) {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  .bring-over__acts:has(> .ac-btn--primary:only-child) {
+    flex: 1 1 100%;
+  }
+  .bring-over__acts > .ac-btn--primary:only-child {
+    flex: 1 1 auto;
+  }
+}

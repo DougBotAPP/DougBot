@@ -39,7 +39,28 @@ interface In {
   pause(): unknown;
 }
 
+/** The few words the look says itself; English unless a caller brings its own (the setup, in Portuguese). */
+export interface TermWords {
+  yes: string;
+  no: string;
+  /** The key that chooses yes besides "y" ("s" for "Sim"). */
+  yesKey: string;
+  canceled: string;
+  stopped: string;
+  answerNeeded: string;
+}
+
+const ENGLISH: TermWords = {
+  yes: "Yes",
+  no: "No",
+  yesKey: "y",
+  canceled: "Canceled",
+  stopped: "Stopped",
+  answerNeeded: "An answer is needed.",
+};
+
 export interface TermOptions {
+  words?: TermWords;
   out?: Out;
   /** Where a refusal goes when `out` isn't a terminal (default stderr). */
   err?: Out;
@@ -330,6 +351,7 @@ export type Term = ReturnType<typeof createTerm>;
 export type ListStyle = "numbered" | "bullets" | "plain";
 
 export function createTerm(o: TermOptions = {}) {
+  const words = o.words ?? ENGLISH;
   const out = o.out ?? process.stdout;
   const err = o.err ?? process.stderr;
   const input = o.input ?? (process.stdin as unknown as In);
@@ -453,7 +475,7 @@ export function createTerm(o: TermOptions = {}) {
     stopActive();
     showCursor();
     setRaw(false);
-    say([lineOf(red(S.fail), "Canceled"), ...(tty ? [dim(S.end)] : [])]);
+    say([lineOf(red(S.fail), words.canceled), ...(tty ? [dim(S.end)] : [])]);
     if (o.canceled) return o.canceled();
     if (process.platform !== "win32") process.kill(0, "SIGINT");
     process.exit(130);
@@ -575,7 +597,7 @@ export function createTerm(o: TermOptions = {}) {
      * reason (the setup reading the runner's installer, a provisioner) finds it there.
      */
     stop() {
-      if (tty) term.end("Stopped");
+      if (tty) term.end(words.stopped);
     },
     /** A QR code's lines (light modules drawn): forced light on dark, so phones read it on any theme. */
     qr: (lines: string[]) => say(lines.map((l) => `${bar()}  ${depth > 1 ? `\x1b[97;40m${l}\x1b[0m` : l}`)),
@@ -715,15 +737,18 @@ export function createTerm(o: TermOptions = {}) {
     /** ◆ Yes or no: ←/→ (or h/l, Tab, y, n) and Enter; `question` sits on the line of the choice. */
     async confirm(title: string, question: string, yes: boolean, description: string[] = []): Promise<boolean> {
       let value = yes;
+      const { yes: Y, no: N } = words;
+      // The room the two choices take beside the question: "  ● Yes / ○ No".
+      const choices = visible(Y) + visible(N) + 11;
       const render = () => [
         ...asking(title),
         ...described(description),
-        ...wrap(question, width - 3 - 16).map((l, i, all) =>
+        ...wrap(question, width - 3 - choices).map((l, i, all) =>
           lineOf(
             bar(accent),
             i < all.length - 1
               ? l
-              : `${l}  ${value ? `${accent(S.on)} Yes` : dim(`${S.off} Yes`)} ${dim("/")} ${value ? dim(`${S.off} No`) : `${accent(S.on)} No`}`,
+              : `${l}  ${value ? `${accent(S.on)} ${Y}` : dim(`${S.off} ${Y}`)} ${dim("/")} ${value ? dim(`${S.off} ${N}`) : `${accent(S.on)} ${N}`}`,
           ),
         ),
         accent(S.end),
@@ -731,11 +756,11 @@ export function createTerm(o: TermOptions = {}) {
       // y and n choose, Enter answers: a "y" typed with its Enter, as at a [Y/n] prompt, answers this question only.
       const answer = await keys<boolean>(render, (key, done) => {
         if (["left", "right", "h", "l", "tab"].includes(key.name ?? "")) value = !value;
-        else if (key.name === "y") value = true;
+        else if (key.name === "y" || key.name === words.yesKey) value = true;
         else if (key.name === "n") value = false;
         else if (key.name === "return" || key.name === "enter") done(value);
       });
-      term.answered(title, answer ? "Yes" : "No", `${question} `);
+      term.answered(title, answer ? words.yes : words.no, `${question} `);
       return answer;
     },
 
@@ -761,7 +786,7 @@ export function createTerm(o: TermOptions = {}) {
       const answer = await keys<string>(render, (key, done, text) => {
         if (key.name === "return" || key.name === "enter") {
           const v = value.trim() || a.initial || "";
-          problem = v ? (a.validate?.(v) ?? null) : a.optional ? null : "An answer is needed.";
+          problem = v ? (a.validate?.(v) ?? null) : a.optional ? null : words.answerNeeded;
           if (!problem) done(v);
         } else if (key.name === "backspace") value = [...value].slice(0, -1).join("");
         else if (key.ctrl && key.name === "u") value = "";

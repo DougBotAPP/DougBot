@@ -207,10 +207,10 @@ html:not([data-pointer]) .mpl__tab:focus-visible {
 /* A model row: the check circle on the one it runs (a blank of its size on the rest), the name wrapping. */
 .mpl__model {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
-  min-height: 36px;
-  padding: var(--space-2);
+  min-height: var(--menu-item-h);
+  padding: calc((var(--menu-item-h) - 20px) / 2) var(--menu-item-px);
   border: 0;
   border-radius: 10px;
   background: transparent;
