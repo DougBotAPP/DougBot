@@ -78,6 +78,7 @@ describe("while it works its quiet line alone says it: no row in the conversatio
     await thinking(ev);
     await typing(ev);
     await settle(2);
+    // Who types joins the agent's line (27 November 2026), no bar of its own.
     expect(said()).toStartWith("Ada · Mexendo nos arquivos do PC");
     expect(said()).toContain("João está digitando…");
     // One line for both (the owner, 27 November 2026): no clock and no stop there.

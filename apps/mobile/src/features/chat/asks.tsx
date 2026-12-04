@@ -97,6 +97,21 @@ export function useAwayAsk(store: AskStore): AwayAsk | null {
   return useSyncExternalStore(store.subscribe, store.getAway, store.getAway);
 }
 
+const NO_WAITING: readonly PendingAsk[] = [];
+const NO_SUBSCRIBE = () => () => {};
+const getNoWaiting = () => NO_WAITING;
+
+/** All requests currently waiting on the viewer in this conversation. */
+export function useWaitingAsks(store?: AskStore | null): readonly PendingAsk[] {
+  const ctx = useAskStore();
+  const target = store ?? ctx;
+  return useSyncExternalStore(
+    target ? target.subscribeWaiting : NO_SUBSCRIBE,
+    target ? target.getWaiting : getNoWaiting,
+    target ? target.getWaiting : getNoWaiting,
+  );
+}
+
 /** Whether `at` has passed, turning true right at that moment: one timer to it, no polling. */
 export function useExpired(at: string | null | undefined): boolean {
   const ms = at ? Date.parse(at) : Number.NaN;
@@ -142,22 +157,31 @@ const AskProbe = memo(function AskProbe({ message: m, order }: { message: Messag
   const handoff = browserHandoffOf(m.meta);
   const proposal = agentProposalOf(m.meta);
   const changes = messageProposalCards(m.meta);
+  const runId = m.agentRunId ?? null;
   const asked: PendingAsk | null =
     question?.status === "open" && questionWaitsOn(question, meId)
-      ? { id: question.id, kind: "question", agentId: question.agentId, what: question.text, messageId: m.id, order }
+      ? {
+          id: question.id,
+          kind: "question",
+          agentId: question.agentId,
+          runId: question.runId ?? runId,
+          what: question.text,
+          messageId: m.id,
+          order,
+        }
       : null;
   return (
     <>
       {/* An approval expires in a day: an older message's can't wait any more, so it isn't asked for. */}
       {approvalId && approvalMayWait(m.createdAt, Date.now()) ? (
-        <ApprovalProbe id={approvalId} messageId={m.id} order={order} />
+        <ApprovalProbe id={approvalId} runId={runId} messageId={m.id} order={order} />
       ) : null}
       {question ? <Report id={question.id} ask={asked} /> : null}
-      {secret ? <SecretProbe request={secret} messageId={m.id} order={order} /> : null}
+      {secret ? <SecretProbe request={secret} runId={runId} messageId={m.id} order={order} /> : null}
       {/* The card's own copy says when a request ended (the server keeps it, and live events patch it): only an
           open one is asked about. */}
       {handoff?.status === "pending" ? (
-        <HandoffProbe id={handoff.id} fallback={handoff} messageId={m.id} order={order} />
+        <HandoffProbe id={handoff.id} fallback={handoff} runId={runId} messageId={m.id} order={order} />
       ) : null}
       {proposal && m.author.id ? (
         <ProposalProbe card={proposal} agentId={m.author.id} messageId={m.id} order={order} />
@@ -172,7 +196,7 @@ const AskProbe = memo(function AskProbe({ message: m, order }: { message: Messag
 /** Puts the request in the store while it waits on the person; takes it out when it doesn't (or unmounts). */
 function Report({ id, ask }: { id: string; ask: PendingAsk | null }) {
   const store = useAskStore();
-  const key = ask ? `${ask.kind}|${ask.agentId}|${ask.what}|${ask.messageId}|${ask.order}` : "";
+  const key = ask ? `${ask.kind}|${ask.agentId}|${ask.runId ?? ""}|${ask.what}|${ask.messageId}|${ask.order}` : "";
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the request's fields
   useEffect(() => {
     if (!store) return;
@@ -183,19 +207,47 @@ function Report({ id, ask }: { id: string; ask: PendingAsk | null }) {
   return null;
 }
 
-function ApprovalProbe({ id, messageId, order }: { id: string; messageId: string; order: number }) {
+function ApprovalProbe({
+  id,
+  runId,
+  messageId,
+  order,
+}: {
+  id: string;
+  runId: string | null;
+  messageId: string;
+  order: number;
+}) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const a = useApproval(orgId, id).data;
   const expired = useExpired(a?.expiresAt);
   const ask =
     a && a.status === "pending" && a.canDecide && !expired
-      ? { id, kind: "approval" as const, agentId: a.agentId, what: approvalTitleText(t, a), messageId, order }
+      ? {
+          id,
+          kind: "approval" as const,
+          agentId: a.agentId,
+          runId: a.runId ?? runId,
+          what: approvalTitleText(t, a),
+          messageId,
+          order,
+        }
       : null;
   return <Report id={id} ask={ask} />;
 }
 
-function SecretProbe({ request: s, messageId, order }: { request: SecretRequest; messageId: string; order: number }) {
+function SecretProbe({
+  request: s,
+  runId,
+  messageId,
+  order,
+}: {
+  request: SecretRequest;
+  runId: string | null;
+  messageId: string;
+  order: number;
+}) {
   const { t } = useTranslation();
   const meId = useMeId();
   const dir = useDirectory();
@@ -203,18 +255,20 @@ function SecretProbe({ request: s, messageId, order }: { request: SecretRequest;
   const waits = s.status === "pending" && !expired && s.requestedForUserId === meId;
   const agent = dir.anyAgent(s.agentId)?.name ?? t("channel.unknownAgent");
   const what = secretLabel(t, s, agent);
-  const ask = waits ? { id: s.id, kind: "secret" as const, agentId: s.agentId, what, messageId, order } : null;
+  const ask = waits ? { id: s.id, kind: "secret" as const, agentId: s.agentId, runId, what, messageId, order } : null;
   return <Report id={s.id} ask={ask} />;
 }
 
 function HandoffProbe({
   id,
   fallback,
+  runId,
   messageId,
   order,
 }: {
   id: string;
   fallback: BrowserHandoff;
+  runId: string | null;
   messageId: string;
   order: number;
 }) {
@@ -231,6 +285,7 @@ function HandoffProbe({
           id,
           kind: handoffScreen(h) === "desktop" ? ("desktop" as const) : ("browser" as const),
           agentId: h.agentId,
+          runId: h.runId ?? runId,
           what: h.instructions,
           messageId,
           order,

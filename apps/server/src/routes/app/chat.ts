@@ -617,8 +617,9 @@ export function chatRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, channelId, consultationId } = c.req.valid("param");
-      await requireChannelAccess(db, c.get("user").id, orgId, channelId);
-      const found = await consultationConversation(db, orgId, channelId, consultationId);
+      const userId = c.get("user").id;
+      await requireChannelAccess(db, userId, orgId, channelId);
+      const found = await consultationConversation(db, orgId, channelId, consultationId, userId);
       if (!found) return apiError(c, 404, "not_found", "Question not found");
       const q = found.consultation;
       return c.json(

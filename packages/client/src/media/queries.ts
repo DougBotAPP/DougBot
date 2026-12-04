@@ -94,9 +94,15 @@ export const useGenerateMedia = (orgId: string) => {
   });
 };
 
+/** A top-up: the pack, or the pack and the page of this workspace the checkout comes back to (Doug Wallet's). */
 export const useMediaTopup = (orgId: string) => {
   const api = useApi();
-  return useMutation({ mutationFn: (pack: string) => mediaOf(api).topup(orgId, pack) });
+  return useMutation({
+    mutationFn: (input: string | { pack: string; returnTo?: string }) =>
+      typeof input === "string"
+        ? mediaOf(api).topup(orgId, input)
+        : mediaOf(api).topup(orgId, input.pack, input.returnTo),
+  });
 };
 
 /** A top-up back from Mercado Pago: checked until Mercado Pago says yes or no (the server asks it). */

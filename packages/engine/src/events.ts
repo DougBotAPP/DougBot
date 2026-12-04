@@ -17,6 +17,7 @@ import { oneLine } from "./mail/text";
 import type { MeetingSegmentView, MeetingSessionView } from "./meetings";
 import type { MessageMemory } from "./message-memories";
 import type { MessageView, ReactionCount } from "./messages";
+import type { PhoneCallView } from "./phone-calls";
 import { stripSentinel } from "./reply-policy";
 import type { RunPlanItem } from "./run-plan";
 import type { TeamProposalCard } from "./team-proposals";
@@ -621,6 +622,8 @@ export type ChannelEvent =
       sessionId: string;
       segment: MeetingSegmentView;
     }
+  /** A Doug phone call progressed, transcribed a line, was taken over, or ended (docs/adr/doug-0035-phone-calls.md). */
+  | { type: "phone.call"; channelId: string; call: PhoneCallView }
   /**
    * A thread's state, title or context changed (ADR 0029). `thread` is the
    * fresh view when the server has it at hand (a reply that reopened a closed
@@ -978,4 +981,23 @@ export async function publishMeetingSegment(
     sessionId: input.sessionId,
     segment: input.segment,
   });
+}
+
+export async function publishPhoneCall(
+  pubsub: PubSub | undefined,
+  channelId: string,
+  call: PhoneCallView,
+): Promise<void> {
+  if (!pubsub) return;
+  await publishChannelEvent(pubsub, { type: "phone.call", channelId, call });
+}
+
+export async function publishPhoneCallerId(
+  pubsub: PubSub | undefined,
+  orgId: string,
+  userId: string,
+  payload: { number: string; verified: boolean },
+): Promise<void> {
+  if (!pubsub) return;
+  await publishUserEvent(pubsub, orgId, userId, { type: "phone.caller_id", ...payload });
 }

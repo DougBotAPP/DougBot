@@ -284,10 +284,12 @@ export function PlanSteps({ plan }: { plan: WorkView["plan"] }) {
  */
 export function ReplyLine({
   label,
+  done = true,
   keep,
   children,
 }: {
   label: string;
+  done?: boolean;
   keep?: string | undefined;
   children: ReactNode;
 }) {
@@ -309,7 +311,7 @@ export function ReplyLine({
         hitSlop={{ top: 10, bottom: 10, left: 6, right: 8 }}
         style={({ pressed }) => [styles.lineHead, pressed && styles.pressed]}
       >
-        <LineIcon variant="small" name="check" size={12} color={c.ok} />
+        <LineIcon variant="small" name={done ? "check" : "clock"} size={12} color={done ? c.ok : c.faint} />
         <Text variant="small" tone="muted">
           {label}
         </Text>
@@ -333,17 +335,19 @@ export function ReplyLine({
 export function WorkFold({
   card,
   line,
+  done = true,
   keep,
   children,
 }: {
   card: { title: string; chips: ReactNode; stepsLabel: string | null } | null;
   line: string;
+  done?: boolean;
   keep?: string | undefined;
   children: ReactNode;
 }) {
   if (card) return <ReplyCard tone="done" {...card} steps={children} keep={keep} />;
   return (
-    <ReplyLine label={line} keep={keep}>
+    <ReplyLine label={line} done={done} keep={keep}>
       {children}
     </ReplyLine>
   );

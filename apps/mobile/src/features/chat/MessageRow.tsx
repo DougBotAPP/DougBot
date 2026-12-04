@@ -247,6 +247,8 @@ interface RowProps {
   readOnly?: boolean;
   /** On its thread's own screen: a long message between agents is read whole there. */
   inThread?: boolean;
+  /** True while the run that posted this message is still open/waiting (never show "✓ Feito" on a paused turn). */
+  runOpen?: boolean;
   /**
    * A reply still being written (its live run's draft): the cards its lines draw, in place of the message's own
    * (`meta.cards`), docs/adr/doug-0054-rich-answers.md.
@@ -268,6 +270,7 @@ function RowBody({
   seenBy,
   readOnly = false,
   inThread = false,
+  runOpen = false,
   answers: liveAnswers,
   run: runAt = "solo",
   above,
@@ -1214,7 +1217,12 @@ function RowBody({
                       }
                     : null
                 }
-                line={replyLineText(t, { done: true, steps: stepCount })}
+                line={
+                  runOpen && stepCount > 0
+                    ? t("work.card.stepsAll", { count: stepCount })
+                    : replyLineText(t, { done: true, steps: stepCount })
+                }
+                done={!runOpen}
                 keep={`details:${m.id}`}
               >
                 {trailCards}
@@ -1671,9 +1679,9 @@ const BUBBLE_POINT = 4;
 /** Anyone else's bubble in `bubbles`: the same, on the left, its run's first corner pointing at the face. */
 const OTHER_RUN: Record<RunPosition, { borderTopLeftRadius?: number; borderBottomLeftRadius?: number }> = {
   solo: { borderTopLeftRadius: BUBBLE_POINT },
-  start: { borderTopLeftRadius: BUBBLE_POINT, borderBottomLeftRadius: BUBBLE_JOIN },
-  mid: { borderTopLeftRadius: BUBBLE_JOIN, borderBottomLeftRadius: BUBBLE_JOIN },
-  end: { borderTopLeftRadius: BUBBLE_JOIN },
+  start: { borderTopLeftRadius: BUBBLE_POINT },
+  mid: { borderTopLeftRadius: BUBBLE_POINT },
+  end: { borderTopLeftRadius: BUBBLE_POINT },
 };
 
 const styles = StyleSheet.create({

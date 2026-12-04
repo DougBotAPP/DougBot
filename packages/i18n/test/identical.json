@@ -407,7 +407,11 @@
       "portal.typesLower.story",
       "bugReport.pullRequest",
       "lab.apps",
-      "integrations.badge"
+      "integrations.badge",
+      "ronda.sectors.whatsapp",
+      "ronda.sectors.mail",
+      "meetings.hub.tabs.insights",
+      "meetings.hub.schedule.minutes"
     ],
     "es": [
       "liveVoice.phoneLine.gptLive",
@@ -768,7 +772,9 @@
       "onboarding.first.personal",
       "integrations.badge",
       "integrations.color",
-      "integrations.colorOf"
+      "integrations.colorOf",
+      "crm.fields.email",
+      "meetings.hub.schedule.minutes"
     ],
     "fr": [
       "approval.draft.body",
@@ -1384,6 +1390,10 @@
       "onboarding.first.agents",
       "integrations.badge",
       "approval.change.message",
+      "crm.contactsTitle",
+      "crm.fields.notes",
+      "crm.contactsCount",
+      "meetings.hub.schedule.minutes",
       "media.word.photo"
     ],
     "de": [
@@ -1964,7 +1974,11 @@
       "lab.folders.inOther",
       "integrations.badge",
       "integrations.name",
-      "devices.permission.names.automation"
+      "devices.permission.names.automation",
+      "crm.fields.name",
+      "crm.fields.tags",
+      "crm.fields.domain",
+      "crm.whatsappPanel.pickBoard"
     ],
     "it": [
       "portal.history.slide",
@@ -2442,6 +2456,8 @@
       "lab.review.video",
       "lab.folders.inOther",
       "integrations.badge",
+      "crm.fields.email",
+      "meetings.hub.schedule.minutes",
       "media.word.file"
     ],
     "nl": [
@@ -3202,7 +3218,9 @@
       "onboarding.first.agents",
       "lab.folders.inOther",
       "integrations.badge",
-      "devices.permission.names.camera"
+      "devices.permission.names.camera",
+      "crm.fields.segment",
+      "crm.contactsCount"
     ],
     "ja": [
       "approval.draft.bcc",
@@ -3443,7 +3461,8 @@
       "places.dev.webhooksSub",
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "crm.fields.whatsappJid"
     ],
     "ko": [
       "liveVoice.phoneLine.gptLive",
@@ -3677,7 +3696,8 @@
       "places.dev.webhooksSub",
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "crm.fields.whatsappJid"
     ],
     "zh-Hans": [
       "liveVoice.phoneLine.gptLive",
@@ -3900,7 +3920,8 @@
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
       "portal.typesLower.reel",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "crm.fields.whatsappJid"
     ],
     "id": [
       "approval.draft.bcc",
@@ -4310,6 +4331,10 @@
       "integrations.badge",
       "integrations.edit",
       "toolNames.noun.media",
+      "crm.fields.email",
+      "crm.fields.domain",
+      "crm.edit",
+      "calibration.levelLabel",
       "media.word.file"
     ],
     "tr": [
@@ -5219,7 +5244,8 @@
       "places.dev.webhooksSub",
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "crm.fields.email"
     ]
   },
   "mobile-base": {

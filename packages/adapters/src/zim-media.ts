@@ -137,7 +137,9 @@ export interface MediaGeneration {
 
 export interface MediaLedgerRow {
   id: number;
-  kind: "topup" | "reserve" | "release" | "adjust" | "call" | "ai";
+  kind: "topup" | "reserve" | "release" | "adjust" | "call" | "ai" | "usage";
+  /** A `usage` row's service (docs/adr/doug-0135-doug-wallet.md §4). */
+  service?: string | null;
   credits: number;
   balance_after: number;
   generation_id: string | null;
@@ -186,7 +188,29 @@ export interface ZimMediaProxy {
   replace(orgId: string, reason?: "blocked" | "unreachable"): Promise<MediaProxy>;
 }
 
+/** What the wallet paid since a date, by service (docs/adr/doug-0135-doug-wallet.md §4). */
+export interface MediaUsage {
+  since: string;
+  credits: number;
+  services: { service: string; credits: number; calls: number }[];
+}
+
+/** What a metered call's charge took (docs/adr/doug-0135-doug-wallet.md §4). */
+export interface MediaCharge {
+  credits: number;
+  unpaid: number;
+  balance: number;
+  repeated: boolean;
+}
+
 export interface ZimMedia {
+  /**
+   * How this server reaches the wallet (docs/adr/doug-0135-doug-wallet.md §2): `direct` signs its own calls, `relay`
+   * sends them through DougBot's wallet relay, which never lets it charge (`chargeCall`, `chargeAi`, `chargeUsage`).
+   */
+  readonly mode: "direct" | "relay";
+  /** Relay servers: whether the relay answered lately (true until a call fails, true again after one succeeds). */
+  available?(): boolean;
   /** The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md); absent on a service that has none. */
   proxy?: ZimMediaProxy;
   /**
@@ -199,6 +223,8 @@ export interface ZimMedia {
     calls?: Record<string, { creditsPerMinute: number }>;
     /** The house AI's price in credits per million tokens (docs/adr/doug-0047-house-ai.md). */
     ai?: Record<string, { creditsPerMillionTokens: { input: number; cachedInput: number; output: number } }>;
+    /** What a metered service's cost turns into (docs/adr/doug-0135-doug-wallet.md §3); absent on an older service. */
+    usage?: { creditsPerUsd: number; marginBps: number };
   }>;
   quote(request: MediaRequest): Promise<MediaQuote>;
   balance(orgId: string, withLedger?: boolean): Promise<{ balance: number; ledger?: MediaLedgerRow[] }>;
@@ -241,7 +267,30 @@ export interface ZimMedia {
       outputTokens: number;
     },
   ): Promise<{ credits: number; unpaid: number; balance: number; repeated: boolean }>;
+  /**
+   * A metered service's calls (docs/adr/doug-0135-doug-wallet.md §4), charged by their provider cost plus the wallet's
+   * margin. The same key charges once; the balance never goes below zero (`unpaid`); fractions of a credit stay in the
+   * wallet for the next charge. `direct` only.
+   */
+  chargeUsage(
+    orgId: string,
+    input: { idempotencyKey: string; service: string; costNanoUsd: number; calls?: number; note?: string },
+  ): Promise<MediaCharge>;
+  /** What the wallet paid since `since` (default: the UTC month's start), by service; empty on a service without it. */
+  usage(orgId: string, since?: Date): Promise<MediaUsage>;
 }
+
+/**
+ * How this server's calls reach the wallet service: `path` is the service's own (`/v1/catalog`). Resolves the answer
+ * when it is a 2xx; throws `ZimMediaError` with the service's words for a refusal, 502 when it didn't answer.
+ */
+export type ZimMediaTransport = (
+  method: string,
+  path: string,
+  body?: Uint8Array | string,
+  contentType?: string,
+  timeoutMs?: number,
+) => Promise<Response>;
 
 /** What the service said no with: `status` is its HTTP status (402 is "not enough credits", with `needed`/`balance`). */
 export class ZimMediaError extends Error {
@@ -273,17 +322,41 @@ export function zimMediaAuthorization(
   return `ZimMidia client=${CLIENT},ts=${ts},sig=${sig}`;
 }
 
-export function createZimMedia(options: { url: string; secret: string; fetch?: typeof fetch }): ZimMedia {
+/** The refusal in a wallet service's answer (`{ error, code, needed, balance }`) or a relay's (`{ error: { code, … } }`). */
+export async function zimMediaRefusal(res: Response): Promise<ZimMediaError> {
+  const json = (await res.json().catch(() => ({}))) as {
+    error?: string | { code?: string; message?: string; params?: { balance?: number; needed?: number } };
+    code?: string;
+    needed?: number;
+    balance?: number;
+  };
+  if (json.error && typeof json.error === "object") {
+    return new ZimMediaError(
+      json.error.message ?? `O serviço de mídia recusou (HTTP ${res.status}).`,
+      res.status,
+      json.error.code,
+      json.error.params?.needed,
+      json.error.params?.balance,
+    );
+  }
+  return new ZimMediaError(
+    json.error ?? `O serviço de mídia recusou (HTTP ${res.status}).`,
+    res.status,
+    json.code,
+    json.needed,
+    json.balance,
+  );
+}
+
+/** The wallet service reached straight, every call signed with this server's secret (`ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET`). */
+export function zimMediaHmacTransport(options: {
+  url: string;
+  secret: string;
+  fetch?: typeof fetch;
+}): ZimMediaTransport {
   const base = new URL(options.url.replace(/\/$/, ""));
   const doFetch = options.fetch ?? fetch;
-
-  async function raw(
-    method: string,
-    path: string,
-    body?: Uint8Array | string,
-    contentType?: string,
-    timeoutMs = 30_000,
-  ) {
+  return async (method, path, body, contentType, timeoutMs = 30_000) => {
     const full = `${base.pathname.replace(/\/$/, "")}${path}`;
     const payload = body ?? "";
     let res: Response;
@@ -300,30 +373,41 @@ export function createZimMedia(options: { url: string; secret: string; fetch?: t
     } catch {
       throw new ZimMediaError("O serviço de mídia não respondeu.", 502);
     }
-    if (!res.ok) {
-      const json = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        code?: string;
-        needed?: number;
-        balance?: number;
-      };
-      throw new ZimMediaError(
-        json.error ?? `O serviço de mídia recusou (HTTP ${res.status}).`,
-        res.status,
-        json.code,
-        json.needed,
-        json.balance,
-      );
-    }
+    if (!res.ok) throw await zimMediaRefusal(res);
     return res;
-  }
+  };
+}
+
+/** A wallet service reached straight (`direct`, docs/adr/doug-0135-doug-wallet.md §2). */
+export function createZimMedia(options: { url: string; secret: string; fetch?: typeof fetch }): ZimMedia {
+  return createZimMediaOver(zimMediaHmacTransport(options), { mode: "direct" });
+}
+
+const monthStart = (now = new Date()) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+
+/**
+ * The wallet over any transport: signed straight to the service (`direct`) or through DougBot's wallet relay
+ * (`relay`), where the same calls reach the same routes and charging is refused here without a request.
+ */
+export function createZimMediaOver(
+  raw: ZimMediaTransport,
+  options: { mode: "direct" | "relay"; available?: () => boolean },
+): ZimMedia {
   const json = async <T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> =>
     (await (
       await raw(method, path, body === undefined ? undefined : JSON.stringify(body), undefined, timeoutMs)
     ).json()) as T;
   const org = (orgId: string) => `/v1/wallets/${encodeURIComponent(orgId)}`;
+  const relayed = options.mode === "relay";
+  /** Charging is the relay's own: a relay server never reports a cost (docs/adr/doug-0135-doug-wallet.md §3). */
+  const noCharges = () =>
+    Promise.reject(
+      new ZimMediaError("Charges go through DougBot's wallet relay, never from here.", 403, "relay_charges"),
+    );
 
   return {
+    mode: options.mode,
+    ...(options.available ? { available: options.available } : {}),
     catalog: () => json("GET", "/v1/catalog"),
     quote: (request) => json("POST", "/v1/quote", request),
     balance: (orgId, withLedger) => json("GET", `${org(orgId)}/balance${withLedger ? "?ledger=1" : ""}`),
@@ -377,8 +461,21 @@ export function createZimMedia(options: { url: string; secret: string; fetch?: t
     topup: (orgId, input) => json("POST", `${org(orgId)}/topups`, input),
     topupStatus: (orgId, id) => json("GET", `${org(orgId)}/topups/${encodeURIComponent(id)}`),
     topups: async (orgId) => (await json<{ topups: MediaTopup[] }>("GET", `${org(orgId)}/topups`)).topups,
-    chargeCall: (orgId, input) => json("POST", `${org(orgId)}/calls`, input),
-    chargeAi: (orgId, input) => json("POST", `${org(orgId)}/ai`, input),
+    chargeCall: (orgId, input) => (relayed ? noCharges() : json("POST", `${org(orgId)}/calls`, input)),
+    chargeAi: (orgId, input) => (relayed ? noCharges() : json("POST", `${org(orgId)}/ai`, input)),
+    chargeUsage: (orgId, input) => (relayed ? noCharges() : json("POST", `${org(orgId)}/usage`, input)),
+    async usage(orgId, since) {
+      const from = since ?? monthStart();
+      try {
+        return await json<MediaUsage>("GET", `${org(orgId)}/usage?since=${encodeURIComponent(from.toISOString())}`);
+      } catch (error) {
+        // A wallet service without the meter yet: nothing paid by service.
+        if (error instanceof ZimMediaError && error.status === 404) {
+          return { since: from.toISOString(), credits: 0, services: [] };
+        }
+        throw error;
+      }
+    },
     proxy: {
       get: (orgId) => json("GET", `${org(orgId)}/proxy`),
       on: (orgId) => json("PUT", `${org(orgId)}/proxy`, {}),

@@ -4116,6 +4116,9 @@
         "calling": "거는 중",
         "ringing": "신호 가는 중",
         "in_call": "통화 중",
+        "live": "실시간",
+        "taken_over": "내가 이어받음",
+        "wrapping_up": "마무리 중",
         "ended": "통화 종료",
         "failed": "연결되지 않았어요"
       },
@@ -4124,7 +4127,15 @@
       "showTranscript": "나눈 얘기 보기",
       "hideTranscript": "숨기기",
       "agent": "Doug",
-      "person": "상대방"
+      "person": "상대방",
+      "youLabel": "나",
+      "fromLine": "발신 {{number}}",
+      "takeOver": "이어받기",
+      "endCall": "통화 종료",
+      "takeoverUnsupported": "이 회선은 아직 실시간 통화 이어받기를 지원하지 않아요.",
+      "callEnded": "이미 종료된 통화예요.",
+      "callerIdMine": "이 통화에서는 내 번호({{number}})가 표시돼요.",
+      "callerIdBrazil": "브라질(+55)로의 통화는 통신사가 외부 발신 번호를 차단해 {{line}} 번호로 발신돼요."
     }
   }
 }

@@ -873,8 +873,8 @@ test("folders, tools and settings from the app: system folders refused, everythi
     taskMaxSeconds: 14400,
     brainIdleMinutes: DEFAULT_LIMITS.brainIdleMinutes,
     brainMaxProcesses: DEFAULT_LIMITS.brainMaxProcesses,
-    workspace: expect.any(String),
     keepAwakeOnAc: false,
+    workspace: expect.any(String),
     managedBy: "desktop",
   });
   expect(await c.data({ type: "config.set", patch: { name: "Notebook", maxConcurrentTasks: 5 } })).toMatchObject({

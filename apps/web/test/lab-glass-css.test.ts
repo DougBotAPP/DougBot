@@ -92,7 +92,6 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     const homeReduce = atRule(homeSource, "@media (prefers-reduced-motion: reduce)");
     expect(labReduce).toContain("animation: none");
     expect(labReduce).toContain(".lab-side__doug");
-    expect(labReduce).toContain(".lab-side__doug::after");
     expect(labReduce).toContain(".lab-side__row");
     expect(labReduce).toContain(".lab-rail__button");
     expect(labReduce).toContain(".lab-rail__lens");
@@ -113,7 +112,6 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     expect(last(labTop, ".lab-side__tab-indicator", "pointer-events")).toBe("none");
     expect(last(labTop, '.lab-side__tab-indicator[data-glide="true"]', "transition")).toContain("var(--spring)");
 
-    expect(last(labTop, ".lab-side__doug::after", "pointer-events")).toBe("none");
     expect(last(labTop, 'html[data-shape="lab"] .ac-composer::after', "pointer-events")).toBe("none");
     expect(last(labTop, 'html[data-shape="lab"] .ac-composer:has(.ac-composer__send[data-ready])', "box-shadow")).toBe(
       "var(--lab-composer-ready-shadow)",

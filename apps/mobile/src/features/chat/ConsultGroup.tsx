@@ -24,7 +24,7 @@ import { joinNames, namesText } from "@dougbot/client/lib/format";
 import type { agentGrammar } from "@dougbot/client/lib/grammar";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Icon, Text } from "@/ui";
@@ -33,9 +33,13 @@ import { consultationHref } from "../links/logic";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { usePresenceOf } from "../status/hooks";
+import { askForConsult } from "./ask-store";
+import { useWaitingAsks } from "./asks";
 import { rowBodyInset } from "./logic";
 import { useCardTop, useRowLook } from "./look";
+import { withOpacity } from "./turn";
 import { WaitMark } from "./WaitMark";
+import { JumpToMessageContext } from "./WorkLine";
 
 /** A question's state in words, on the conversation's screen ("A Iris espera uma aprovação"). */
 export const consultLineLabel = (
@@ -149,11 +153,15 @@ export function ConsultPairRow({
   const roomy = useWindowDimensions().width >= SUBJECT_ROOM;
   const live = items.some((x) => x.status === "open");
   const now = useTick(live);
-  // The hand-off's run waits on me (its agent's work for me, ADR 0084 addendum): the pill says so in amber, as the
-  // web's row does.
+  // The hand-off's run waits on me (from local ask cards or agent presence, ADR 0084 / 0095 addendum): the pill
+  // says so in amber and tapping jumps straight to the card here when present, as the web's row does.
+  const waitingAsks = useWaitingAsks();
+  const jumpToMessage = useContext(JumpToMessageContext);
   const presence = usePresenceOf();
   const only = items.length === 1 && items[0]?.status === "open" ? items[0] : undefined;
-  const mine = only ? handoffAsk(presence.agent(only.consultedAgentId)?.work, only.consultedRunId) : null;
+  const localAsk = only ? askForConsult(waitingAsks, only.consultedAgentId, only.consultedRunId) : null;
+  const mine =
+    localAsk?.on ?? (only ? handoffAsk(presence.agent(only.consultedAgentId)?.work, only.consultedRunId) : null);
   const pair = consultPair(items, now, askerId, mine);
   if (!pair) return null;
   // Blue at work, amber when it waits on me, the warning for what went unanswered, quiet otherwise. Never `faint` on
@@ -200,9 +208,10 @@ export function ConsultPairRow({
     >
       <Pressable
         onPress={() => {
+          if (localAsk && jumpToMessage?.(localAsk.ask.messageId)) return;
           if (opens) router.push(consultationHref(opens, channelId, ids));
         }}
-        disabled={!opens}
+        disabled={!localAsk && !opens}
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint={question || undefined}
@@ -210,7 +219,10 @@ export function ConsultPairRow({
         hitSlop={{ top: 7, bottom: 7 }}
         style={({ pressed }) => [
           styles.pill,
-          { backgroundColor: c.bubbleTheirs, borderColor: c.bubbleTheirsEdge },
+          {
+            backgroundColor: c.bubbleTheirs,
+            borderColor: pair.tone === "you" ? withOpacity(c.amber, 0.45) : c.bubbleTheirsEdge,
+          },
           pressed && styles.pressed,
         ]}
       >

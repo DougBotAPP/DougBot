@@ -10553,6 +10553,15 @@
   "vidro.phone.status.in_call": {
     "value": "On the call"
   },
+  "vidro.phone.status.live": {
+    "value": "Live"
+  },
+  "vidro.phone.status.taken_over": {
+    "value": "You took over"
+  },
+  "vidro.phone.status.wrapping_up": {
+    "value": "Wrapping up"
+  },
   "vidro.phone.status.ended": {
     "value": "Call ended"
   },
@@ -10576,5 +10585,29 @@
   },
   "vidro.phone.person": {
     "value": "Them"
+  },
+  "vidro.phone.youLabel": {
+    "value": "You"
+  },
+  "vidro.phone.fromLine": {
+    "value": "From {{number}}"
+  },
+  "vidro.phone.takeOver": {
+    "value": "Take over"
+  },
+  "vidro.phone.endCall": {
+    "value": "End call"
+  },
+  "vidro.phone.takeoverUnsupported": {
+    "value": "This phone line doesn't support taking over live calls yet."
+  },
+  "vidro.phone.callEnded": {
+    "value": "This call has already ended."
+  },
+  "vidro.phone.callerIdMine": {
+    "value": "This call will show your number ({{number}})."
+  },
+  "vidro.phone.callerIdBrazil": {
+    "value": "Calls to Brazil (+55) go out from {{line}} because carriers block external caller IDs."
   }
 }

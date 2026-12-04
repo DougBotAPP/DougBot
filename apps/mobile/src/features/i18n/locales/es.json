@@ -4437,6 +4437,9 @@
         "calling": "Llamando",
         "ringing": "Sonando",
         "in_call": "En la llamada",
+        "live": "En directo",
+        "taken_over": "Tomaste el control",
+        "wrapping_up": "Cerrando",
         "ended": "Llamada terminada",
         "failed": "No se completó"
       },
@@ -4445,7 +4448,15 @@
       "showTranscript": "Ver lo que se dijo",
       "hideTranscript": "Ocultar",
       "agent": "Doug",
-      "person": "Esa persona"
+      "person": "Esa persona",
+      "youLabel": "Tú",
+      "fromLine": "Desde {{number}}",
+      "takeOver": "Tomar el control",
+      "endCall": "Terminar",
+      "takeoverUnsupported": "Esta línea aún no admite tomar el control de llamadas en directo.",
+      "callEnded": "Esta llamada ya terminó.",
+      "callerIdMine": "Esta llamada mostrará tu número ({{number}}).",
+      "callerIdBrazil": "Las llamadas a Brasil (+55) salen desde {{line}} porque los operadores bloquean identificadores externos."
     }
   }
 }

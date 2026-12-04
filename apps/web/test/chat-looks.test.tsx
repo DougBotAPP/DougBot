@@ -313,16 +313,16 @@ describe("Sua conta › Conversa", () => {
     await settle(4);
   };
 
-  test("full messages can be switched on and off without changing other chat choices", async () => {
+  test("full messages defaults on and can be switched off and back on without changing other chat choices", async () => {
     const state = withChatPrefs(seedState(), { textSize: "xl" });
     await openSettings(state);
     const control = () => screen().getByRole("switch", { name: "Mostrar mensagens completas" });
-    expect(control().getAttribute("aria-checked")).toBe("false");
-    await click(control());
-    expect(state.me?.organizations[0]?.chatPrefs).toEqual({ textSize: "xl", fullMessages: true });
     expect(control().getAttribute("aria-checked")).toBe("true");
     await click(control());
     expect(state.me?.organizations[0]?.chatPrefs).toEqual({ textSize: "xl", fullMessages: false });
+    expect(control().getAttribute("aria-checked")).toBe("false");
+    await click(control());
+    expect(state.me?.organizations[0]?.chatPrefs).toEqual({ textSize: "xl", fullMessages: true });
   });
 
   test("one chat look only: neither layout nor bubble tone switchers are shown (ADR doug-0046, 2026-12-04)", async () => {

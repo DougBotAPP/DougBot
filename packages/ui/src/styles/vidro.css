@@ -618,16 +618,13 @@ html[data-theme] .channel__acts > .dm-side-toggle {
 [data-theme] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line2);
-  border-radius: 6px 20px 20px 20px;
+  border-radius: 4px 20px 20px 20px;
 }
 [data-theme="dark"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
-  background: #2e3238;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.035) 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.16);
-}
-[data-theme] .ac-msg[data-look="bubbles"]:not(.ac-msg--own):is([data-run="start"], [data-run="mid"]) .ac-msg__text {
-  border-bottom-left-radius: 6px;
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.085);
 }
 [data-theme] .ac-msg--mentions-me[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
   background: color-mix(in srgb, var(--attention) 13%, var(--raised));
@@ -718,12 +715,13 @@ html[data-theme] .channel__acts > .dm-side-toggle {
 /* The call card (docs/adr/doug-0055-redesign-vidro.md). */
 .vd-callcard {
   max-width: 460px;
-  padding: 14px;
+  padding: var(--space-3);
   margin-top: 6px;
+  flex-shrink: 0;
 }
 .vd-callcard__head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
 }
 .vd-callcard__icon {
@@ -731,11 +729,13 @@ html[data-theme] .channel__acts > .dm-side-toggle {
   place-items: center;
   width: 40px;
   height: 40px;
+  flex-shrink: 0;
   border-radius: 14px;
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
 }
-.vd-callcard[data-status="calling"] .vd-callcard__icon {
+.vd-callcard:is([data-status="calling"], [data-status="live"], [data-status="taken_over"], [data-status="wrapping_up"])
+  .vd-callcard__icon {
   background: var(--vd-green);
   color: var(--vd-on-green);
   box-shadow: var(--vd-green-shadow);
@@ -749,10 +749,18 @@ html[data-theme] .channel__acts > .dm-side-toggle {
 .vd-callcard__text small {
   color: var(--vd-ink-2);
   font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.vd-callcard__from {
+  margin: 6px 0 0;
+  color: var(--vd-ink-2);
+  font-size: 12px;
 }
 .vd-callcard__live {
   width: 8px;
   height: 8px;
+  margin-top: 6px;
+  flex-shrink: 0;
   border-radius: 50%;
   background: #9cfa05;
   box-shadow: 0 0 10px #9cfa05;
@@ -763,6 +771,87 @@ html[data-theme] .channel__acts > .dm-side-toggle {
     opacity: 0.35;
     transform: scale(0.8);
   }
+}
+.vd-callcard__wave {
+  position: relative;
+  height: 24px;
+  margin-top: var(--space-2);
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--vd-pill);
+}
+.vd-callcard__wave .lv-wave {
+  inset: 0;
+  height: 100%;
+}
+.vd-callcard__chat {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.vd-callcard__msg {
+  display: flex;
+  flex-direction: column;
+  max-width: 86%;
+  padding: 8px 12px;
+  border-radius: 14px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  flex-shrink: 0;
+  align-self: flex-start;
+  background: var(--vd-pill);
+  color: var(--vd-ink);
+  word-break: break-word;
+}
+.vd-callcard__msg:is([data-who="agent"], [data-who="owner"]) {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--vd-accent) 14%, var(--vd-pill));
+}
+.vd-callcard__who {
+  font-family: var(--db-f-titulo);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--vd-ink-2);
+  margin-bottom: 2px;
+}
+.vd-callcard__player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: var(--space-3);
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: var(--vd-pill);
+}
+.vd-callcard__scrub {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--vd-accent);
+  cursor: pointer;
+}
+.vd-callcard__ptime {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vd-ink-2);
+  flex-shrink: 0;
+}
+.vd-callcard__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: var(--space-3);
+}
+.vd-callcard__error {
+  margin: var(--space-2) 0 0;
+  font-size: 12.5px;
+  color: var(--danger);
 }
 .vd-callcard__toggle {
   margin-top: 10px;

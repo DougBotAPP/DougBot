@@ -4116,6 +4116,9 @@
         "calling": "Menelepon",
         "ringing": "Berdering",
         "in_call": "Sedang telepon",
+        "live": "Langsung",
+        "taken_over": "Anda mengambil alih",
+        "wrapping_up": "Menyelesaikan",
         "ended": "Telepon selesai",
         "failed": "Tidak tersambung"
       },
@@ -4124,7 +4127,15 @@
       "showTranscript": "Lihat yang dibicarakan",
       "hideTranscript": "Sembunyikan",
       "agent": "Doug",
-      "person": "Mereka"
+      "person": "Mereka",
+      "youLabel": "Anda",
+      "fromLine": "Dari {{number}}",
+      "takeOver": "Ambil alih",
+      "endCall": "Tutup",
+      "takeoverUnsupported": "Saluran ini belum mendukung pengambilalihan panggilan langsung.",
+      "callEnded": "Panggilan ini sudah berakhir.",
+      "callerIdMine": "Panggilan ini akan menampilkan nomor Anda ({{number}}).",
+      "callerIdBrazil": "Panggilan ke Brasil (+55) keluar dari {{line}} karena operator memblokir nomor eksternal."
     }
   }
 }

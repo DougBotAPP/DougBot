@@ -97,6 +97,7 @@ import {
   tuneThresholds,
   unloadIdleSessions,
   type VoiceDeps,
+  type WalletCharges,
   wakeSnoozedNotifications,
 } from "@dougbot/engine";
 import { isExpectedError } from "./http/errors";
@@ -165,6 +166,8 @@ export interface WorkerDeps {
   voice?: VoiceDeps;
   /** The house AI (docs/adr/doug-0047-house-ai.md): its calls the wallet didn't take are charged again. */
   house?: HouseAi | null;
+  /** Doug Wallet's metered calls not yet charged (docs/adr/doug-0135-doug-wallet.md §6); null: not a direct server. */
+  walletCharges?: WalletCharges | null;
   /** Approval reminder emails. */
   approvalDigest?: { publicUrl: string; afterHours: number };
   /** People's mailboxes (ADR 0038): IMAP polling for routines, and Composio account checks. */
@@ -244,6 +247,8 @@ export const WORKER_INTERVALS_MS = {
   listWeeks: 6 * 3600_000,
   /** House AI calls the wallet didn't take when made (docs/adr/doug-0047-house-ai.md). */
   houseAiCharges: 10 * 60_000,
+  /** Doug Wallet's metered calls, summed per wallet and service into one charge (docs/adr/doug-0135-doug-wallet.md §6). */
+  walletCharges: 20_000,
   /** CLI sessions idle past their time read `unloaded` (docs/adr/doug-0068-agent-as-cli-session.md §2). */
   cliSessions: 60_000,
   /** Workspaces waiting for the computer this server starts for them (`MACHINE_PROVISIONING=server`). */
@@ -575,6 +580,14 @@ export function startWorkers(deps: WorkerDeps) {
     every("houseAiCharges", WORKER_INTERVALS_MS.houseAiCharges, async () => {
       const charged = await settleHouseAiCharges(db, house);
       if (charged > 0) log.info("house AI calls charged late", { calls: charged });
+    });
+  }
+
+  const walletCharges = deps.walletCharges;
+  if (walletCharges) {
+    every("walletCharges", WORKER_INTERVALS_MS.walletCharges, async () => {
+      const sent = await walletCharges.settle();
+      if (sent.batches > 0) log.info("Doug Wallet charges sent", sent);
     });
   }
 

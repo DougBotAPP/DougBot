@@ -1012,6 +1012,23 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "phone_lines" ADD COLUMN IF NOT EXISTS "engines" jsonb NOT NULL DEFAULT '["gpt-live"]'::jsonb`,
   `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "engine" text NOT NULL DEFAULT 'gpt-live'`,
   `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "credits" integer`,
+  // Native live call controls, recording and verified caller ID (docs/adr/doug-0035-phone-calls.md, addendum 2026-12-04).
+  `ALTER TABLE "phone_lines" ADD COLUMN IF NOT EXISTS "capabilities" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "from_number" text`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "name" text`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "answered_at" timestamp with time zone`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "taken_over_by" text REFERENCES "users"("id") ON DELETE SET NULL`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "taken_over_at" timestamp with time zone`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "recording_blob_key" text`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "recording_storage_config_id" uuid`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "recording_mime" text`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verified_at" timestamp with time zone`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_line_url" text`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "use_as_caller_id" boolean NOT NULL DEFAULT true`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_number" text`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_code" text`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_hook_hash" text`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_expires_at" timestamp with time zone`,
   // The Drive's folders, a file's folder and a draft's end (docs/adr/doug-0036-drive-folders.md).
   `CREATE TABLE IF NOT EXISTS "drive_folders" (
     "id" uuid PRIMARY KEY,
@@ -1909,6 +1926,50 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "meeting_usage_org_started_idx" ON "meeting_usage" ("org_id", "started_at")`,
+  // Meetings hub (docs/adr/doug-0127-meetings-hub.md, `schema/meetings.ts`).
+  `ALTER TABLE "meeting_sessions" ADD COLUMN IF NOT EXISTS "template_id" text NOT NULL DEFAULT 'executive'`,
+  `ALTER TABLE "meeting_sessions" ADD COLUMN IF NOT EXISTS "summary_json" jsonb`,
+  `CREATE TABLE IF NOT EXISTS "meeting_calendar_rules" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "auto_join_mode" text NOT NULL DEFAULT 'manual',
+    "skip_private" boolean NOT NULL DEFAULT true,
+    "skip_one_on_one" boolean NOT NULL DEFAULT false,
+    "lead_minutes" integer NOT NULL DEFAULT 2,
+    "default_channel_id" uuid,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "meeting_calendar_rules_org_user_uidx" ON "meeting_calendar_rules" ("org_id", "user_id")`,
+  `CREATE TABLE IF NOT EXISTS "meeting_scheduled_events" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "owner_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "provider" text NOT NULL,
+    "external_event_id" text NOT NULL,
+    "title" text NOT NULL DEFAULT '',
+    "description" text NOT NULL DEFAULT '',
+    "start_at" timestamp with time zone NOT NULL,
+    "end_at" timestamp with time zone NOT NULL,
+    "platform" text,
+    "meeting_url_label" text,
+    "url_ciphertext" text,
+    "url_wrapped_data_key" text,
+    "url_kek_id" text,
+    "url_hash" text,
+    "attendees" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "is_private" boolean NOT NULL DEFAULT false,
+    "auto_join_override" text NOT NULL DEFAULT 'inherit',
+    "linked_session_id" uuid,
+    "briefing_json" jsonb,
+    "synced_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "meeting_scheduled_events_key_uidx" ON "meeting_scheduled_events" ("org_id", "owner_user_id", "provider", "external_event_id")`,
+  `CREATE INDEX IF NOT EXISTS "meeting_scheduled_events_owner_start_idx" ON "meeting_scheduled_events" ("org_id", "owner_user_id", "start_at")`,
+  `CREATE INDEX IF NOT EXISTS "meeting_scheduled_events_start_idx" ON "meeting_scheduled_events" ("start_at")`,
   // Installable Mini-Apps (docs/adr/doug-0133-mini-apps.md, adapted from OpenMausBot)
   `CREATE TABLE IF NOT EXISTS "local_apps" (
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
@@ -1985,6 +2046,41 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "team_incidents_org_run_idx" ON "team_incidents" ("org_id", "run_id")`,
   // Daily/monthly usage caps in USD or tokens per workspace and per agent (docs/adr/doug-0134-usage-caps.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "usage_caps" jsonb NOT NULL DEFAULT '{}'::jsonb`,
+  // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §5, §6, §9): the wallet relay's installations on dougbot.app, this
+  // installation's identity there, the metered calls not yet charged, and the services a workspace switched off.
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_installations" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "secret_hash" text NOT NULL UNIQUE,
+    "public_url" text,
+    "version" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "last_seen_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "blocked_at" timestamp with time zone
+  )`,
+  `CREATE TABLE IF NOT EXISTS "instance_wallet_relay" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "relay_url" text NOT NULL,
+    "instance_id" text NOT NULL,
+    "secret" text NOT NULL,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_wallet_relay_one_row" CHECK ("id" = 1)
+  )`,
+  `CREATE TABLE IF NOT EXISTS "wallet_charges" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "wallet" text NOT NULL,
+    "service" text NOT NULL,
+    "cost_nano_usd" bigint NOT NULL,
+    "calls" integer NOT NULL DEFAULT 1,
+    "key" text NOT NULL UNIQUE,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "batch_id" uuid,
+    "sent_at" timestamp with time zone,
+    "credits" integer
+  )`,
+  `CREATE INDEX IF NOT EXISTS "wallet_charges_unsent_index" ON "wallet_charges" ("wallet", "service") WHERE "sent_at" IS NULL`,
+  // A batch the wallet service refused for good is parked, out of the next ticks and of what the wallet owes (§6).
+  `ALTER TABLE "wallet_charges" ADD COLUMN IF NOT EXISTS "failed_at" timestamp with time zone`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "wallet_off" text[] NOT NULL DEFAULT '{}'`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

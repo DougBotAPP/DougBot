@@ -4437,6 +4437,9 @@
         "calling": "Chiamata in corso",
         "ringing": "Squilla",
         "in_call": "In chiamata",
+        "live": "Dal vivo",
+        "taken_over": "Hai preso il controllo",
+        "wrapping_up": "Chiusura",
         "ended": "Chiamata terminata",
         "failed": "Non è andata a buon fine"
       },
@@ -4445,7 +4448,15 @@
       "showTranscript": "Vedi cosa è stato detto",
       "hideTranscript": "Nascondi",
       "agent": "Doug",
-      "person": "Quella persona"
+      "person": "Quella persona",
+      "youLabel": "Tu",
+      "fromLine": "Da {{number}}",
+      "takeOver": "Subentra",
+      "endCall": "Termina",
+      "takeoverUnsupported": "Questa linea non supporta ancora il subentro nelle chiamate in diretta.",
+      "callEnded": "Questa chiamata è già terminata.",
+      "callerIdMine": "Questa chiamata mostrerà il tuo numero ({{number}}).",
+      "callerIdBrazil": "Le chiamate verso il Brasile (+55) partono da {{line}} perché gli operatori bloccano i numeri esterni."
     }
   }
 }
