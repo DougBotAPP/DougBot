@@ -31,7 +31,7 @@ import { insertMessage, messageView } from "./messages";
 import { can, getMembership } from "./organizations";
 import { rightHandId } from "./right-hand";
 import type { SpeechSettings } from "./speech-settings";
-import { orgStanding } from "./standing";
+import { closedRefusal, orgStanding } from "./standing";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 
@@ -563,7 +563,7 @@ export async function startMeetingSession(
   if (!membership) throw new ForbiddenError();
 
   const standing = await orgStanding(deps.db, input.orgId);
-  if (standing.state === "suspended" || standing.deletionDueAt !== null) {
+  if (closedRefusal(standing)) {
     throw new ForbiddenError("Workspace is suspended or being deleted.", "meeting.workspace_closed");
   }
 
@@ -1176,7 +1176,7 @@ export async function pollOneMeetingSession(
 
   // Enforce workspace standing (suspension / deletion) on every pull tick.
   const standing = await orgStanding(deps.db, leased.orgId);
-  if (standing.state === "suspended" || standing.deletionDueAt !== null) {
+  if (closedRefusal(standing)) {
     await deps.bridge.leave(leased.workerUrl, leased.id).catch(() => {});
     await finalizeMeetingSession(deps, leased, "interrupted", "limit", leased.durationSeconds);
     return true;

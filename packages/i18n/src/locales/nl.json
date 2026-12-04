@@ -20686,7 +20686,11 @@
         "thinking": "Nagedacht",
         "typing": "Geschreven",
         "recordingVoice": "Audio opgenomen",
-        "writing": "Geschreven"
+        "writing": "Geschreven",
+        "joiningMeeting": "Een vergadering binnengegaan",
+        "followingMeeting": "De vergadering gevolgd",
+        "leavingMeeting": "De vergadering verlaten",
+        "retryingThread": "Het gesprek opnieuw geprobeerd"
       }
     },
     "activity": {
@@ -20815,7 +20819,11 @@
       "updatingThread": "een thread aan het bijwerken",
       "addingAgent": "een agent aan een kanaal aan het toevoegen",
       "readingConversation": "het gesprek aan het lezen",
-      "usingTool": "een tool aan het gebruiken"
+      "usingTool": "een tool aan het gebruiken",
+      "joiningMeeting": "een vergadering aan het binnengaan",
+      "followingMeeting": "de vergadering aan het volgen",
+      "leavingMeeting": "de vergadering aan het verlaten",
+      "retryingThread": "het gesprek opnieuw aan het proberen"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Zeg hoi tegen {{name}}",

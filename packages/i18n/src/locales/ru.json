@@ -21749,7 +21749,11 @@
         "thinking": "Подумал",
         "typing": "Написал",
         "recordingVoice": "Записал аудио",
-        "writing": "Написал"
+        "writing": "Написал",
+        "joiningMeeting": "Подключился к встрече",
+        "followingMeeting": "Проследил за встречей",
+        "leavingMeeting": "Вышел из встречи",
+        "retryingThread": "Повторил разговор"
       }
     },
     "activity": {
@@ -21878,7 +21882,11 @@
       "updatingThread": "обновляет ветку обсуждения",
       "addingAgent": "добавляет агента в канал",
       "readingConversation": "читает беседу",
-      "usingTool": "использует инструмент"
+      "usingTool": "использует инструмент",
+      "joiningMeeting": "подключается к встрече",
+      "followingMeeting": "следит за встречей",
+      "leavingMeeting": "выходит из встречи",
+      "retryingThread": "повторяет разговор"
     },
     "tokens": "Токенов: {{value}}",
     "sayHiAgent": "Поздоровайтесь с {{name}}",

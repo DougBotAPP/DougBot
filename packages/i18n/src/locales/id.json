@@ -20036,7 +20036,11 @@
         "thinking": "Berpikir",
         "typing": "Menulis",
         "recordingVoice": "Merekam audio",
-        "writing": "Menulis"
+        "writing": "Menulis",
+        "joiningMeeting": "Bergabung ke rapat",
+        "followingMeeting": "Mengikuti rapat",
+        "leavingMeeting": "Keluar dari rapat",
+        "retryingThread": "Mencoba ulang percakapan"
       }
     },
     "activity": {
@@ -20165,7 +20169,11 @@
       "updatingThread": "memperbarui utas",
       "addingAgent": "menambahkan agen ke kanal",
       "readingConversation": "membaca percakapan",
-      "usingTool": "memakai alat"
+      "usingTool": "memakai alat",
+      "joiningMeeting": "bergabung ke rapat",
+      "followingMeeting": "mengikuti rapat",
+      "leavingMeeting": "keluar dari rapat",
+      "retryingThread": "mencoba ulang percakapan"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Sapa {{name}}",

@@ -19974,7 +19974,11 @@
         "thinking": "생각했어요",
         "typing": "작성했어요",
         "recordingVoice": "오디오를 녹음했어요",
-        "writing": "작성했어요"
+        "writing": "작성했어요",
+        "joiningMeeting": "회의에 참여했어요",
+        "followingMeeting": "회의를 따라갔어요",
+        "leavingMeeting": "회의에서 나갔어요",
+        "retryingThread": "대화를 다시 시도했어요"
       }
     },
     "activity": {
@@ -20103,7 +20107,11 @@
       "updatingThread": "스레드를 업데이트하는 중",
       "addingAgent": "에이전트를 채널에 추가하는 중",
       "readingConversation": "대화를 읽는 중",
-      "usingTool": "도구를 사용하는 중"
+      "usingTool": "도구를 사용하는 중",
+      "joiningMeeting": "회의에 참여하는 중",
+      "followingMeeting": "회의를 따라가는 중",
+      "leavingMeeting": "회의에서 나가는 중",
+      "retryingThread": "대화를 다시 시도하는 중"
     },
     "tokens": "토큰 {{value}}개",
     "sayHiAgent": "{{name}}에게 인사하기",

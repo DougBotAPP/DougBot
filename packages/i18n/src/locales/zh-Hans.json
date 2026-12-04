@@ -20057,7 +20057,11 @@
         "thinking": "思考了",
         "typing": "撰写了",
         "recordingVoice": "录制了语音",
-        "writing": "撰写了"
+        "writing": "撰写了",
+        "joiningMeeting": "加入了会议",
+        "followingMeeting": "跟进了会议",
+        "leavingMeeting": "退出了会议",
+        "retryingThread": "重试了对话"
       }
     },
     "activity": {
@@ -20186,7 +20190,11 @@
       "updatingThread": "更新话题",
       "addingAgent": "把智能体添加到频道",
       "readingConversation": "阅读对话",
-      "usingTool": "使用工具"
+      "usingTool": "使用工具",
+      "joiningMeeting": "加入会议",
+      "followingMeeting": "跟进会议",
+      "leavingMeeting": "退出会议",
+      "retryingThread": "重试对话"
     },
     "tokens": "{{value}} 个 token",
     "sayHiAgent": "跟 {{name}} 打个招呼",

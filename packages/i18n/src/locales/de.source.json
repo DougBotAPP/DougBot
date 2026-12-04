@@ -64290,5 +64290,29 @@
   },
   "meetings.settings.transcript": {
     "value": "Transcript →"
+  },
+  "chat.activity.joiningMeeting": {
+    "value": "joining a meeting"
+  },
+  "chat.work.step.joiningMeeting": {
+    "value": "Joined a meeting"
+  },
+  "chat.activity.followingMeeting": {
+    "value": "following the meeting"
+  },
+  "chat.work.step.followingMeeting": {
+    "value": "Followed the meeting"
+  },
+  "chat.activity.leavingMeeting": {
+    "value": "leaving the meeting"
+  },
+  "chat.work.step.leavingMeeting": {
+    "value": "Left the meeting"
+  },
+  "chat.activity.retryingThread": {
+    "value": "trying the conversation again"
+  },
+  "chat.work.step.retryingThread": {
+    "value": "Tried the conversation again"
   }
 }
