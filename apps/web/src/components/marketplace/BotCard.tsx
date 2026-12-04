@@ -37,9 +37,15 @@ export function BotCard({
         <span className="mp-chips">
           <Chip>{categoryName(w, bot.category)}</Chip>
           <SourceChip item={bot} />
+          {(bot.source === "listing" || bot.version > 1) && <Chip>{w.origin.versionChip(bot.version)}</Chip>}
           {bot.installed && (
             <Chip icon="check" tone="done">
               {w.imported}
+            </Chip>
+          )}
+          {bot.updateAvailable && (
+            <Chip icon="refresh" tone="waiting">
+              {w.origin.updateBadge}
             </Chip>
           )}
         </span>

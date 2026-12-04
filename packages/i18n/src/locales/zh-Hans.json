@@ -20267,6 +20267,10 @@
       "label": "打开条目",
       "description": "完整打开一条记忆或消息。"
     },
+    "product_help": {
+      "label": "阅读帮助页面",
+      "description": "在帮助页面中查找 DougBot 的用法，用来回答关于应用的问题。"
+    },
     "remember": {
       "label": "记住",
       "description": "保存学到的内容：一次纠正、一个偏好、一个事实。"

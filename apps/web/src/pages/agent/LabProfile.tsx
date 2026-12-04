@@ -21,6 +21,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentSetupCard } from "@/components/AgentSetup";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ModelPickerDialog } from "@/components/ai/ModelPicker";
+import { MarketplaceOriginChip } from "@/components/marketplace/OriginBanner";
 import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { NoAiChip } from "@/components/NoAi";
@@ -108,6 +109,7 @@ export function LabProfile({
           <h1 className="lab-prof__name">{shownName(agent.name)}</h1>
           {agent.role && <p className="lab-prof__role">{agent.role}</p>}
           <NoAiChip agentId={agent.id} />
+          {agent.marketplace && seesDetails(agent) && <MarketplaceOriginChip origin={agent.marketplace} />}
         </div>
         <div className="lab-prof__acts">
           {!panel && opensDm(agent) && (

@@ -20749,6 +20749,10 @@
       "label": "Öğeyi aç",
       "description": "Bir bellek kaydını veya mesajı tamamen açar."
     },
+    "product_help": {
+      "label": "Yardım sayfalarını oku",
+      "description": "Uygulamayla ilgili soruları yanıtlamak için DougBot'un nasıl çalıştığına yardım sayfalarından bakar."
+    },
     "remember": {
       "label": "Hatırla",
       "description": "Öğrendiğini kaydeder: bir düzeltme, bir tercih, bir bilgi."

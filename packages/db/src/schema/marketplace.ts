@@ -2,8 +2,11 @@ import { sql } from "drizzle-orm";
 import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import type { MarketplacePartHashes } from "./marketplace-stamp";
 import { skills } from "./skills";
 import { organizations } from "./tenancy";
+
+export * from "./marketplace-stamp";
 
 /**
  * Marketplace of Bots and Skills (docs/adr/doug-0114-marketplace-bots-skills.md): workspace and instance listings and
@@ -64,6 +67,8 @@ export const marketplaceListings = pgTable(
     sourceSkillId: uuid().references(() => skills.id, { onDelete: "set null" }),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
     installCount: integer().notNull().default(0),
+    version: integer().notNull().default(1),
+    releaseHash: text().notNull().default(""),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
@@ -90,6 +95,10 @@ export const marketplaceInstalls = pgTable(
     skillId: uuid().references(() => skills.id, { onDelete: "set null" }),
     targetAgentIds: text().array().notNull().default(sql`'{}'::text[]`),
     installedByUserId: text().references(() => users.id, { onDelete: "set null" }),
+    version: integer().notNull().default(1),
+    releaseHash: text().notNull().default(""),
+    partHashes: jsonb().$type<MarketplacePartHashes | null>(),
+    syncedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

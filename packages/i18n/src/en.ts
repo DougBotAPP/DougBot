@@ -21433,6 +21433,10 @@ export const en = {
       label: "Open item",
       description: "Opens a memory or message in full.",
     },
+    product_help: {
+      label: "Read the help pages",
+      description: "Looks up how DougBot works in its help pages, to answer questions about the app.",
+    },
     remember: {
       label: "Remember",
       description: "Saves what it learned: a correction, a preference, a fact.",

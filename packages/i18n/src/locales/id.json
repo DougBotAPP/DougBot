@@ -20245,6 +20245,10 @@
       "label": "Buka item",
       "description": "Membuka memori atau pesan secara lengkap."
     },
+    "product_help": {
+      "label": "Baca halaman bantuan",
+      "description": "Mencari cara kerja DougBot di halaman bantuannya, untuk menjawab pertanyaan tentang aplikasi."
+    },
     "remember": {
       "label": "Ingat",
       "description": "Menyimpan yang dipelajarinya: koreksi, preferensi, atau fakta."

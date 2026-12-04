@@ -20191,6 +20191,10 @@
       "label": "項目を開く",
       "description": "メモリやメッセージを全文表示します。"
     },
+    "product_help": {
+      "label": "ヘルプページを読む",
+      "description": "アプリについての質問に答えるため、DougBotの仕組みをヘルプページで調べます。"
+    },
     "remember": {
       "label": "覚える",
       "description": "学んだことを保存します。修正、好み、事実など。"

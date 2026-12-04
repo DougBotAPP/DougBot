@@ -58,3 +58,23 @@ Both tables carry `org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE C
 - **Multi-tenant isolation**:
   - Catalog reads expose only curated built-ins, the current workspace's own listings, and listings explicitly marked `public`.
   - Listings from another workspace with `visibility = "org"` cannot be viewed, imported, or deleted outside their owning workspace.
+
+## 5. Versioning, Provenance Stamping & Safe 3-Way Hash Updates (Adapted from OpenMausBot)
+
+- **Schema & Stamping via `EXTRA_COLUMNS` (`packages/db/src/client.ts`, `packages/db/src/schema/marketplace-stamp.ts`)**:
+  - `marketplace_listings`: `version` (`integer`, default `1`) and `release_hash` (`text`, SHA-256 of canonical released parts).
+  - `marketplace_installs`: `version`, `release_hash`, `part_hashes` (`jsonb`), and `synced_at`.
+  - `agents.marketplace_source` & `skills.marketplace_source` (`jsonb`, added via idempotent `EXTRA_COLUMNS`, zero numbered Drizzle migrations): stores provenance (`itemKey`, `listingId`, `source`, `sourceName`, `authorName`, `visibility`, `version`, `releaseHash`, `autoUpdate`, `installedAt`, `syncedAt`, `lastSync`) alongside per-part `{ r, w }` SHA-256 pairs:
+    - Bots (`name`, `description`, `instructions`, `skills`, `knowledge`) plus `releasedSkillSlugs`, `bundledSkills` per-slug `{ skillId, description, instructions }` pairs, and tracked `knowledgeItemIds`.
+    - Standalone and bundled skills (`name`, `description`, `instructions`).
+  - Internal `r`/`w` digests and `releaseHash` stay server-side only (`marketplaceOriginForAgents`, `marketplaceOriginForSkills`) and are never serialized to clients. HTTP responses expose only `MarketplaceOrigin` (`status`: `"up_to_date" | "update_available" | "source_removed"`, `installedVersion`, `latestVersion`, `customizedParts`, `pendingUpdateParts`, `conflictingParts`, `autoUpdate`, `lastSync`).
+- **3-Way Safe Merge Rule**:
+  - Adapted from `milind-soni/OpenMausBot` (`docs/org-library.md`, `server/package-parts.ts`, `server/org-library-releases.ts`, `server/package-import.ts`, Apache-2.0; credited in `NOTICE`):
+    - `r` = canonical hash of the part as last released to this installation; `w` = canonical hash as last written locally.
+    - A part updates if and only if **both** `sha256(newReleasePart) !== r` (publisher changed it) **and** `sha256(currentLocalValue) === w` (workspace has not customized it locally).
+    - Customized parts retain their local value and keep their old `{ r, w }` pair intact across `v2 -> v3+` releases, so future upstream changes continue to respect the conflict until explicitly reverted to `w`.
+    - Bundled skills turned off locally (`agent_skills.enabled = false`) or detached/deleted are never re-enabled or recreated during sync; pre-existing unrelated workspace skills and local memories are never overwritten.
+- **Version Publishing, Auto-Sync & Explicit Sync (`packages/engine/src/marketplace/sync.ts`, `apps/server/src/routes/app/marketplace.ts`)**:
+  - Publishers and agent managers increment an existing listing via `POST /organizations/{orgId}/marketplace/listings/{listingId}/versions` (`version + 1`), which enqueues the outbox job `marketplace.sync_listing` (`packages/engine/src/jobs.ts`).
+  - The outbox worker safely propagates the release across open workspaces (`openOrg`) for installs with `autoUpdate: true` matching visibility (`public` or same `orgId`).
+  - Editors and skill managers can inspect provenance/customization status and trigger explicit syncs (`POST .../agents/{agentId}/sync`, `POST .../skills/{skillId}/sync`, `POST .../sync`) or toggle `autoUpdate` (`PUT .../auto-update`) across Web (`MarketplaceCard`, `LabProfile`, `AgentHero`, `Skills`, Marketplace detail dialogs) and Mobile (`AgentSettingsScreen`, `SkillsScreen`).

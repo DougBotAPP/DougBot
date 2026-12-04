@@ -12,6 +12,8 @@ import type { ResourcefulDeps } from "./hand-off";
 import { notifyQuestion, resolveQuestionNotifications } from "./notification-producers";
 import { enqueue } from "./outbox";
 import type { ToolDefinition, ToolSource } from "./tools/types";
+import { holdForVaultContact } from "./vault/contact-ask";
+import type { VaultDeps } from "./vault/service";
 
 const { agentQuestions, channelMembers, messages, notifications, organizationMembers, users } = schema;
 
@@ -93,7 +95,7 @@ export const questionCardMeta = (q: AgentQuestionRow, why: string) => ({
  * judge, a question for something the run could find, a secret asked in the chat, or one that asks for nothing the
  * run needs, is held first (`holdAsk`, ADR 0109 addendum).
  */
-export function createAskUserToolSource(deps: ResourcefulDeps = {}): ToolSource {
+export function createAskUserToolSource(deps: ResourcefulDeps & { vault?: VaultDeps } = {}): ToolSource {
   const tool: ToolDefinition = {
     name: ASK_USER_TOOL,
     description:
@@ -150,6 +152,9 @@ export function createAskUserToolSource(deps: ResourcefulDeps = {}): ToolSource 
         ? [...new Set((input.choices as unknown[]).map((c) => String(c).trim()).filter(Boolean))]
         : [];
       if (!hasQuestionMark(text) && choices.length < 2) return { content: NOT_A_QUESTION, isError: true };
+      // An open question for contact details the Vault may hold: look there first, once (ADR 0144 §12).
+      const hint = choices.length < 2 ? await holdForVaultContact(deps.vault, ctx, ASK_USER_TOOL, text) : null;
+      if (hint) return { content: hint, data: { held: true } };
       // Loaded here: the check pulls in the controller, which imports most of the engine.
       const held = await (await import("./hand-off")).holdAsk(deps, ctx, text);
       if (held) return { content: held, data: { held: true } };

@@ -21282,6 +21282,10 @@ export const ptBR = {
       label: "Abrir item",
       description: "Abre uma memória ou mensagem por inteiro.",
     },
+    product_help: {
+      label: "Ler as páginas de ajuda",
+      description: "Consulta como o DougBot funciona nas páginas de ajuda, para responder perguntas sobre o app.",
+    },
     remember: {
       label: "Lembrar",
       description: "Guarda o que aprendeu: uma correção, uma preferência, um fato.",
