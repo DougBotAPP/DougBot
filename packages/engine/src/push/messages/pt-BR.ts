@@ -69,6 +69,7 @@ export const ptBR: PushStrings = {
   sentGif: "Mandou um GIF",
   sentSticker: "Mandou uma figurinha",
   sentVoice: "Mandou uma mensagem de voz",
+  sentPhoto: "📷 Foto",
   usageWarningTitle: (p) => `Você usou ${p}% do seu limite deste mês`,
   usageReachedMineTitle: "Você chegou ao seu limite de uso deste mês",
   usageMineBody: "Toque para ver seu uso.",

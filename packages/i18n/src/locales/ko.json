@@ -12531,7 +12531,9 @@
   "media": {
     "word": {
       "gif": "GIF",
-      "sticker": "스티커"
+      "sticker": "스티커",
+      "photo": "📷 사진",
+      "file": "파일"
     },
     "gifMark": "GIF",
     "giphy": "GIPHY",

@@ -70,6 +70,7 @@ export const strings: Partial<PushStrings> = {
   sentGif: "Bir GIF gönderdi",
   sentSticker: "Bir çıkartma gönderdi",
   sentVoice: "Bir sesli mesaj gönderdi",
+  sentPhoto: "📷 Fotoğraf",
   usageWarningTitle: (p) => `Bu ayki limitinizin %${p} kadarını kullandınız`,
   usageReachedMineTitle: "Bu ayki kullanım limitinize ulaştınız",
   usageMineBody: "Kullanımınızı görmek için dokunun.",

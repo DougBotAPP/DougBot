@@ -30,7 +30,7 @@ import {
   requireSession,
   security,
 } from "./context";
-import { PreviewMeta } from "./schemas";
+import { MediaKind, PreviewMeta } from "./schemas";
 
 const tags = ["Threads"];
 const Actor = z.object({ type: z.enum(["person", "agent", "app"]), id: z.string().nullable() });
@@ -65,7 +65,9 @@ const Thread = z
       .openapi({ description: "The range of a conversation this thread was made from." }),
     replyCount: z.number(),
     lastActivityAt: z.string(),
-    lastMessage: z.object({ author: Actor, excerpt: z.string(), meta: PreviewMeta, createdAt: z.string() }).nullable(),
+    lastMessage: z
+      .object({ author: Actor, excerpt: z.string(), meta: PreviewMeta, mediaKind: MediaKind, createdAt: z.string() })
+      .nullable(),
     participants: z.array(Actor),
     working: z.boolean().openapi({
       description:

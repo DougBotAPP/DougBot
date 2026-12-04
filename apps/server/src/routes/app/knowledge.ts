@@ -32,7 +32,7 @@ import {
   requireSession,
   security,
 } from "./context";
-import { PreviewMeta } from "./schemas";
+import { MEDIA_KINDS, PreviewMeta } from "./schemas";
 
 const tags = ["Knowledge"];
 const KINDS = [
@@ -220,8 +220,9 @@ export function knowledgeRoutes(deps: AppDeps) {
                   description: "Message hits in a thread: its title, else its root message's first line.",
                 }),
                 author: z.object({ type: z.enum(["person", "agent"]), id: z.string(), name: z.string() }).nullable(),
-                mediaKind: z.enum(["voice", "gif", "sticker"]).optional().openapi({
-                  description: "Message hits: a voice message (its snippet is empty), a GIF or a sticker.",
+                mediaKind: z.enum(MEDIA_KINDS).optional().openapi({
+                  description:
+                    "Message hits: a voice message (its snippet is empty), a GIF or a sticker, or files with no words (`photo`, `file`; the snippet is the first one's name).",
                 }),
                 meta: PreviewMeta.optional(),
               }),

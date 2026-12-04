@@ -13872,7 +13872,9 @@
   "media": {
     "word": {
       "gif": "GIF",
-      "sticker": "Naklejka"
+      "sticker": "Naklejka",
+      "photo": "📷 Zdjęcie",
+      "file": "Plik"
     },
     "gifMark": "GIF",
     "giphy": "GIPHY",

@@ -13459,7 +13459,7 @@ export const ptBR = {
   /** GIFs and the agents' stickers in chat (ADR 0091). */
   media: {
     /** What stands for a message's GIF or sticker where its text would show (lists, quotes, the inbox). */
-    word: { gif: "GIF", sticker: "Figurinha" },
+    word: { gif: "GIF", sticker: "Figurinha", photo: "📷 Foto", file: "Arquivo" },
     /** The small mark on a GIF in a message. */
     gifMark: "GIF",
     /** Where GIFs come from (the provider's name, as it writes it). */

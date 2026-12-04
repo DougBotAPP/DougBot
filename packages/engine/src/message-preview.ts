@@ -2,6 +2,7 @@ import { serverText } from "@dougbot/i18n";
 import { formatList } from "@dougbot/i18n/format";
 import { withoutAnswerDirectives } from "@dougbot/ui/answer/cards";
 import { clipWhole } from "@dougbot/ui/clip";
+import { type MessageFile, messageFileOf } from "@dougbot/ui/message-file";
 import { hiddenHostsOf } from "./hidden-instructions";
 import { appAuthorOf } from "./integrations/author";
 import { type MessageMedia, mediaOf } from "./media";
@@ -60,14 +61,33 @@ const withHiddenLine = (words: string, meta: Record<string, unknown> | null | un
 };
 
 /**
- * A message's text for what lists it (previews, notifications, quotes, snippets): of a voice message only what was
- * typed beside it, never its words (ADR 0100).
+ * The file of a message that is only files: no words of its own, no voice recording, no GIF or sticker. Without it a
+ * list had nothing to say of the message, and read as an empty conversation.
+ */
+export function fileOnlyOf(
+  body: string | null | undefined,
+  meta: Record<string, unknown> | null | undefined,
+): MessageFile | null {
+  if ((body ?? "").trim() !== "" || voiceOf(meta) || mediaOf(meta)) return null;
+  return messageFileOf(meta);
+}
+
+/**
+ * A message's text for what lists it (previews, notifications, quotes, snippets): its words (`readableWords`), and of
+ * a message of only files the first one's name, which an app that knows no better shows as it is.
+ */
+export const readableBody = (body: string, meta: Record<string, unknown> | null | undefined) =>
+  readableWords(body, meta) || (fileOnlyOf(body, meta)?.name ?? "");
+
+/**
+ * What a person wrote or reads in a message, for what must never take a file's name for words (what a voice says
+ * aloud): of a voice message only what was typed beside it, never its words (ADR 0100).
  * A notice's body is written for the agent, in English: only what people may read of it (a routine's report, a fast
  * reply, another agent's own answer), else nothing, as the chat's `noticeView` does. What happened on GitHub lists as
  * its line with who wrote it (the apps word it by `previewMeta`): the words alone, under the agent's name, would read
  * as the agent's.
  */
-export const readableBody = (body: string, meta: Record<string, unknown> | null | undefined) =>
+export const readableWords = (body: string, meta: Record<string, unknown> | null | undefined) =>
   withHiddenLine(listedBody(body, meta), meta);
 
 const listedBody = (body: string, meta: Record<string, unknown> | null | undefined) => {
@@ -119,19 +139,25 @@ export interface PreviewMeta {
   voice?: { durationMs: number };
   /** An integration app's message (ADR 0251): the line names the app, which no directory lists. */
   app?: { name: string };
+  /** The first file of a message with files: of one with no words, the line is this (`mediaKind` photo or file). */
+  file?: MessageFile;
 }
 
+/** What a message with no words of its own is: a GIF, a sticker, a voice message, a picture or another file. */
+export type PreviewMediaKind = MessageMedia["kind"] | "voice" | MessageFile["kind"];
+
 /**
- * A message of only a GIF or a sticker (ADR 0091): which, so a preview with no text says it in the reader's
- * language ("GIF", "Figurinha"); null for a message with text or without media.
+ * A message of only a GIF or a sticker (ADR 0091), a recording (ADR 0100) or files: which, so a preview with no text
+ * says it in the reader's language ("GIF", "Figurinha", "📷 Foto"); null for a message with text or with none of these.
  */
 export function previewMediaKind(
   body: string | null | undefined,
   meta: Record<string, unknown> | null | undefined,
-): MessageMedia["kind"] | "voice" | null {
+): PreviewMediaKind | null {
   const voice = voiceOf(meta);
   if (voice) return voice.text ? null : "voice";
-  return (body ?? "").trim() === "" ? (mediaOf(meta)?.kind ?? null) : null;
+  if ((body ?? "").trim() !== "") return null;
+  return mediaOf(meta)?.kind ?? fileOnlyOf(body, meta)?.kind ?? null;
 }
 
 export function previewMeta(meta: Record<string, unknown> | null | undefined): PreviewMeta | null {
@@ -145,6 +171,8 @@ export function previewMeta(meta: Record<string, unknown> | null | undefined): P
   if (voice && !voice.text) out.voice = { durationMs: voice.durationMs };
   const app = appAuthorOf(meta);
   if (app) out.app = { name: app.name };
+  const file = messageFileOf(meta);
+  if (file) out.file = { kind: file.kind, name: oneLine(file.name) };
   if (meta.bodyParams && typeof meta.bodyParams === "object") {
     out.bodyParams = meta.bodyParams as Record<string, unknown>;
   }

@@ -13474,7 +13474,7 @@ export const en = {
     },
   },
   media: {
-    word: { gif: "GIF", sticker: "Sticker" },
+    word: { gif: "GIF", sticker: "Sticker", photo: "📷 Photo", file: "File" },
     gifMark: "GIF",
     giphy: "GIPHY",
     gifTitled: "GIF: {{title}}",

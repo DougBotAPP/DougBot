@@ -13071,7 +13071,9 @@
   "media": {
     "word": {
       "gif": "GIF",
-      "sticker": "Sticker"
+      "sticker": "Sticker",
+      "photo": "📷 Foto",
+      "file": "Bestand"
     },
     "gifMark": "GIF",
     "giphy": "GIPHY",

@@ -12942,7 +12942,9 @@
   "media": {
     "word": {
       "gif": "GIF",
-      "sticker": "Çıkartma"
+      "sticker": "Çıkartma",
+      "photo": "📷 Fotoğraf",
+      "file": "Dosya"
     },
     "gifMark": "GIF",
     "giphy": "GIPHY",
