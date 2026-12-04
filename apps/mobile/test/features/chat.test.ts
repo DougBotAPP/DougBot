@@ -1644,5 +1644,4 @@ describe("mobile inline working line deduplication and ConsultPairRow layout", (
     expect(mobileLineConsults([askingNote], new Set())).toEqual([askingNote]);
     expect(mobileLineConsults([answeredNote], nearEnd)).toEqual([answeredNote]);
   });
-
 });
