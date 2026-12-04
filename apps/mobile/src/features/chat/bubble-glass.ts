@@ -17,22 +17,22 @@ export interface BubbleGlass {
 
 // Mine is a step lighter on the dark stage, so it stands apart from the page and from someone else's (the owner's
 // call); its time a touch lighter with it, keeping 4.5:1 on it.
-const OWN_BASE: Record<Scheme, string> = { dark: "#334824", light: "#E6F5CB" };
-const OWN_STAMP: Record<Scheme, string | null> = { dark: "#C8D0C2", light: null };
-const THEIRS_BASE: Record<Scheme, string> = { dark: "#2A2F36", light: "#FFFFFF" };
+const OWN_BASE: Record<Scheme, string> = { dark: "#202E17", light: "#E6F5CB" };
+const OWN_STAMP: Record<Scheme, string | null> = { dark: "#BCC6B6", light: null };
+const THEIRS_BASE: Record<Scheme, string> = { dark: "#1A1D21", light: "#FFFFFF" };
 
 const DARK_THEIRS_RIM = {
-  borderTopColor: "rgba(255, 255, 255, 0.24)",
-  borderLeftColor: "rgba(255, 255, 255, 0.16)",
-  borderRightColor: "rgba(255, 255, 255, 0.08)",
-  borderBottomColor: "rgba(255, 255, 255, 0.05)",
+  borderTopColor: "rgba(255, 255, 255, 0.14)",
+  borderLeftColor: "rgba(255, 255, 255, 0.09)",
+  borderRightColor: "rgba(255, 255, 255, 0.05)",
+  borderBottomColor: "rgba(255, 255, 255, 0.04)",
 };
 
 const DARK_OWN_RIM = {
-  borderTopColor: "rgba(216, 255, 132, 0.38)",
-  borderLeftColor: "rgba(197, 255, 82, 0.24)",
-  borderRightColor: "rgba(197, 255, 82, 0.14)",
-  borderBottomColor: "rgba(197, 255, 82, 0.08)",
+  borderTopColor: "rgba(208, 248, 124, 0.22)",
+  borderLeftColor: "rgba(197, 255, 82, 0.14)",
+  borderRightColor: "rgba(197, 255, 82, 0.08)",
+  borderBottomColor: "rgba(197, 255, 82, 0.05)",
 };
 
 const LIGHT_THEIRS_RIM = {
@@ -80,12 +80,12 @@ export interface CalmCardSurface {
 
 const CALM_CARD: Record<Scheme, CalmCardSurface> = {
   dark: {
-    cardBg: "#1B1E24",
+    cardBg: "#16181C",
     cardRim: {
-      borderTopColor: "rgba(255, 255, 255, 0.2)",
-      borderLeftColor: "rgba(255, 255, 255, 0.13)",
-      borderRightColor: "rgba(255, 255, 255, 0.07)",
-      borderBottomColor: "rgba(255, 255, 255, 0.05)",
+      borderTopColor: "rgba(255, 255, 255, 0.14)",
+      borderLeftColor: "rgba(255, 255, 255, 0.09)",
+      borderRightColor: "rgba(255, 255, 255, 0.05)",
+      borderBottomColor: "rgba(255, 255, 255, 0.04)",
     },
     choiceBg: "rgba(255, 255, 255, 0.055)",
     choiceBorder: "rgba(255, 255, 255, 0.09)",

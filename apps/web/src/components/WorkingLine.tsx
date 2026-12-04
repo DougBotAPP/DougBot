@@ -134,7 +134,7 @@ export function CalmTyping({ agentId, label }: { agentId?: string | null; label:
     <div className="calm-typing" role="status">
       <span className="calm-typing__bot" aria-hidden="true">
         {isDoug ? (
-          <DougFace size={15} art="head" face="thinking" alive dark={dark} />
+          <DougFace size={12} art="head" face="thinking" alive dark={dark} />
         ) : (
           <AgentAvatar agentId={agentId} name={label} size="xs" state="thinking" />
         )}
