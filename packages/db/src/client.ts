@@ -1434,6 +1434,25 @@ export const EXTRA_COLUMNS = [
     "ended_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "ai_limit_alerts_org_id_account_id_index" ON "ai_limit_alerts" ("org_id", "account_id")`,
+  // Whether Jev was right (docs/adr/doug-0135-jev-outcomes.md): every judgment as numbers, and each routing
+  // decision's outcome read from what happened next.
+  `CREATE TABLE IF NOT EXISTS "jev_judgments" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "kind" text NOT NULL,
+    "judge" text NOT NULL,
+    "error" text,
+    "ms" integer NOT NULL,
+    "answers" jsonb DEFAULT '{}'::jsonb NOT NULL,
+    "agent_id" uuid,
+    "run_id" uuid,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "jev_judgments_created_at_index" ON "jev_judgments" ("created_at")`,
+  `CREATE INDEX IF NOT EXISTS "jev_judgments_org_id_kind_created_at_index" ON "jev_judgments" ("org_id", "kind", "created_at")`,
+  `ALTER TABLE "routing_decisions" ADD COLUMN IF NOT EXISTS "outcome" text`,
+  `ALTER TABLE "routing_decisions" ADD COLUMN IF NOT EXISTS "outcome_at" timestamp with time zone`,
+  `CREATE INDEX IF NOT EXISTS "routing_decisions_unlabeled_index" ON "routing_decisions" ("created_at") WHERE "outcome" IS NULL`,
   // Agents use a person's internet (ADR 0237, docs/adr/doug-0073-internet-emprestada.md): the original project's
   // migrations 0350_egress_share and 0351_egress_share_notice, the notice run once with the columns that add it, and
   // 0365_egress_lent_at. `egress_notice_due` stands for the original's once-only start task: the computers paired

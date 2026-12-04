@@ -32,6 +32,7 @@
     "doug-team:build": "bun packages/engine/scripts/doug-team-build.ts",
     "doug-team:texts": "bun packages/engine/scripts/doug-team-texts.ts",
     "report:autonomy": "bun --env-file=.env apps/server/scripts/autonomy-report.ts",
+    "report:jev": "bun --env-file=.env apps/server/scripts/jev-report.ts",
     "smoke": "bun --env-file=.env scripts/smoke.ts",
     "composio:check": "bun --env-file=.env apps/server/scripts/composio-check.ts",
     "eval:memory": "bun --env-file=.env packages/engine/eval/memory.ts",
