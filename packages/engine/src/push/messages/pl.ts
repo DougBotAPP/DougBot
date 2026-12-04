@@ -114,4 +114,13 @@ export const strings: Partial<PushStrings> = {
   joinSuggestionTitlePersonal: (by, name) => `${by} proponuje zaprosić osobę ${name}`,
   teamWeekReadyPersonal: "Twój tydzień jest gotowy",
   teamWatchStill: (n) => `Czeka na Ciebie jeszcze: ${n}`,
+  liveWorking: "Pracuje",
+  liveQueued: "W kolejce",
+  liveWaitsOnYou: "Czeka na ciebie",
+  liveDone: "Gotowe",
+  liveStopped: "Zatrzymano",
+  liveFailed: "Nie skończył",
+  liveStep: (n, total) => `${n} z ${total}`,
+  liveQuote: (text) => `„${text}”`,
+  liveStale: "Otwórz aplikację, żeby zobaczyć postęp",
 };

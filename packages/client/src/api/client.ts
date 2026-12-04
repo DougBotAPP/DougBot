@@ -283,6 +283,7 @@ import type {
   LearnedSkill,
   LegalFacts,
   LiveActivityInput,
+  LiveActivityNow,
   LiveActivityStart,
   LiveSession,
   LiveSessionInput,
@@ -870,12 +871,17 @@ export interface ApiClient {
      */
     unregister(token: string): Promise<void>;
     /**
-     * What a Live Activity for a message I sent would follow (docs/adr/doug-0021-lock-screen.md): the run it started
-     * and what it shows first; `available` false when this server sends none (through the push relay).
+     * What a Live Activity for a message I sent would show (docs/adr/doug-0021-lock-screen.md, addendum 2026-12-04):
+     * the run it started, where it follows my work from and what it shows first; `available` when this server also
+     * pushes its updates while the app is closed.
      */
     liveActivityStart(orgId: string, messageId: string, locale: string): Promise<LiveActivityStart>;
-    /** Registers a Live Activity's push token for that run; the server then updates and ends it. */
+    /** What my Live Activity of a workspace shows now, for the app to update it itself. */
+    liveActivityState(orgId: string, since: number, locale: string): Promise<LiveActivityNow>;
+    /** Registers a Live Activity's push token for my work in a workspace; the server then updates it while I'm away. */
     registerLiveActivity(orgId: string, input: LiveActivityInput): Promise<void>;
+    /** The app shows that activity itself (`present`, it is open) or no longer does (it went to the background). */
+    liveActivityPresence(token: string, present: boolean): Promise<void>;
     /** A Live Activity ended on the phone: nothing more is sent to it. */
     endLiveActivity(token: string): Promise<void>;
     /**

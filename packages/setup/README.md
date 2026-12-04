@@ -10,6 +10,10 @@ curl -fsSL https://dougbot.app/install | sh              # asks for what it need
 curl -fsSL https://dougbot.app/install | sh -s -- --plan # prints the plan, changes nothing
 ```
 
+It and the installer speak Brazilian Portuguese or English: `--lang pt|en`, else `DOUGBOT_LANG`,
+else the computer's locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), and Portuguese when the locale names no
+language. Its words are in `src/text/` (the same keys in both; a test holds them together).
+
 It needs Node.js 18 or newer, and Docker with Compose 2.23.1 or newer. Neither on the server?
 `curl -fsSL https://dougbot.app/install | sh` installs what's missing and runs this setup with
 Bun, no Node.js needed (a Bun of its own in the setup's folder, when the computer has none). The
@@ -61,6 +65,8 @@ Every answer is a flag or an `DOUGBOT_SETUP_<OPTION>` variable (`--tailscale-key
 `DOUGBOT_SETUP_TAILSCALE_KEY`). With `--json` nothing is asked, stdout gets one JSON object (the
 address, the app link, health and next steps, or the failed check and its fix), and progress goes to
 stderr.
+The sentences come in the run's language (`--lang en` for English); the keys and each failure's
+`check` are the same in both.
 Without a terminal, answers are read from stdin one per line, and an empty line or the end of the
 input takes the default.
 `--typesafe-key` (or `DOUGBOT_SETUP_TYPESAFE_KEY`) adds your TypeSafe key for Jev after checking
