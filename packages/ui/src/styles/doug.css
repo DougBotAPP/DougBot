@@ -164,17 +164,17 @@ pre,
 }
 
 /* ── The glass: what floats over the content (pills, bars, menus) ── */
-[data-theme] :is(.dg-glass, .ac-menu, .ac-popover, .ac-dialog, .ac-toast) {
+:where([data-theme] :is(.dg-glass, .ac-menu, .ac-popover, .ac-dialog, .ac-toast)) {
   background: radial-gradient(120% 50% at 50% -12%, var(--dg-reflection), transparent 60%), var(--db-vidro);
   -webkit-backdrop-filter: blur(24px) saturate(var(--dg-saturate));
   backdrop-filter: blur(24px) saturate(var(--dg-saturate));
   border-color: transparent;
   box-shadow: var(--dg-edge), var(--dg-shadow-lg);
 }
-[data-theme] :is(.ac-menu, .ac-popover) {
+:where([data-theme] :is(.ac-menu, .ac-popover)) {
   border-radius: 16px;
 }
-[data-theme] .ac-dialog {
+:where([data-theme] .ac-dialog) {
   border-radius: 20px;
 }
 [data-theme] .ac-dialog__scrim {
@@ -639,7 +639,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   font-size: 16px;
   line-height: 24px;
 }
-[data-theme] .channel__title-hash {
+html[data-theme]:not([data-surface="extension"]) .channel__title-hash {
   display: grid;
   place-items: center;
   width: 24px;
@@ -805,7 +805,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   font-weight: 650;
 }
 /* Cards on the panel: the portal's glass card. */
-[data-theme] .ac-card {
+:where([data-theme] .ac-card) {
   --card-face-top: color-mix(in srgb, var(--dg-luz) 4.3%, transparent);
   border-radius: 16px;
   background: var(--dg-glass-card);
@@ -815,7 +815,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
 }
 
 /* ── Buttons: the portal's. The primary is the lime gradient with its glow; the rest graphite with a top light. ── */
-[data-theme] .ac-btn--primary {
+:where([data-theme] .ac-btn--primary) {
   border-color: transparent;
   background: var(--db-verde-botao);
   /* The ink on the green is its own token: dark in both themes (the stage turns light in the light theme). */
@@ -828,17 +828,17 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
     0 10px 30px -8px color-mix(in srgb, var(--db-verde-acento) 54.9%, transparent),
     0 0 22px -6px color-mix(in srgb, var(--db-verde-acento) 45.1%, transparent);
 }
-[data-theme] .ac-btn--primary:hover:not(:disabled) {
+:where([data-theme] .ac-btn--primary:hover:not(:disabled)) {
   background: var(--db-verde-botao);
   opacity: 1;
 }
 /* Disabled, the green goes quiet: lit and glowing it read as ready to press. A loading button keeps its look. */
-[data-theme] .ac-btn--primary:disabled:not(.ac-btn--loading),
-[data-theme] .ac-btn--primary[aria-disabled="true"]:not(.ac-btn--loading) {
+:where([data-theme] .ac-btn--primary:disabled:not(.ac-btn--loading)),
+:where([data-theme] .ac-btn--primary[aria-disabled="true"]:not(.ac-btn--loading)) {
   opacity: 0.45;
   box-shadow: inset 0 1px color-mix(in srgb, #fff 60%, transparent);
 }
-[data-theme] .ac-btn--secondary {
+:where([data-theme] .ac-btn--secondary) {
   background: var(--db-palco-3);
   border-color: var(--db-linha-2);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--dg-luz) 3.9%, transparent);
@@ -866,7 +866,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   border-radius: 999px;
 }
 /* Fields: the portal's inputs. */
-[data-theme] :is(.ac-input, .ac-select__trigger, .ac-textarea) {
+:where([data-theme] :is(.ac-input, .ac-select__trigger, .ac-textarea)) {
   background: var(--db-palco-2);
 }
 /* Switch thumb: solid opaque fills across both themes so it never disappears on #9cfa05 or dark tracks. */
@@ -964,7 +964,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   }
 }
 /* People's faces: rounded squares of the portal's 1rem family, so a person never reads as an agent. */
-[data-theme] .ac-avatar:not(.ac-avatar--glass) {
+:where([data-theme] .ac-avatar:not(.ac-avatar--glass)) {
   border-radius: 30%;
 }
 
@@ -1466,7 +1466,7 @@ img.ac-logo__mark {
   color: var(--faint);
 }
 @media (max-width: 760px) {
-  [data-theme] .channel__header,
+  [data-theme] .channel__header:not(.mh),
   [data-theme] .channel__header:has(.channel__head-text) {
     padding: var(--dg-s3) var(--dg-s3) var(--dg-s3);
   }
@@ -1513,7 +1513,7 @@ img.ac-logo__mark {
   min-height: 0;
   border-radius: 999px;
 }
-[data-theme] .ac-composer textarea {
+:where([data-theme] .ac-composer textarea) {
   min-height: 32px;
   padding: 5px var(--dg-s2);
 }
@@ -1566,18 +1566,18 @@ img.ac-logo__mark {
 }
 
 /* ── Menus and popovers (compact panels): a 20 corner, 12 around the rows, rows at 8 (20 less 12) ── */
-[data-theme] :is(.ac-menu, .ac-popover) {
+:where([data-theme] :is(.ac-menu, .ac-popover)) {
   --r-outer: 20px;
   --pad: var(--dg-gap-compact);
   padding: var(--pad);
   border-radius: var(--r-outer);
 }
-[data-theme] .ac-menu .ac-menu__item,
-[data-theme] .ac-popover .ac-menu__item {
+:where([data-theme] .ac-menu .ac-menu__item),
+:where([data-theme] .ac-popover .ac-menu__item) {
   border-radius: var(--r-inner);
 }
 /* Dialogs: a 40 corner, 24 around everything, the close a 32 circle 24 in (16 = 40 less 24). */
-[data-theme] .ac-dialog {
+:where([data-theme] .ac-dialog) {
   --r-outer: 40px;
   --pad: var(--dg-gap-panel);
   --dialog-pad: var(--dg-gap-panel);
@@ -1598,26 +1598,26 @@ img.ac-logo__mark {
   border-radius: 999px;
 }
 /* Cards: a 24 corner, 16 around their words. */
-[data-theme] .ac-card {
+:where([data-theme] .ac-card) {
   --r-outer: 24px;
   --pad: var(--dg-gap-box);
   border-radius: var(--r-outer);
 }
 /* Fields of one line and plated buttons: pills, their words 16 (12 when small) from the round ends. A field of
    several lines is never a pill: its round ends would cut the text, so it keeps the textarea's 16. */
-[data-theme] :is(.ac-input:not(textarea), .ac-select__trigger, .ac-btn:not(.ac-btn--icon):not(.ac-btn--glyph)) {
+:where([data-theme] :is(.ac-input:not(textarea), .ac-select__trigger, .ac-btn:not(.ac-btn--icon):not(.ac-btn--glyph))) {
   border-radius: 999px;
 }
-[data-theme] .ac-btn:not(.ac-btn--icon):not(.ac-btn--glyph):not(.ac-btn--sm) {
+:where([data-theme] .ac-btn:not(.ac-btn--icon):not(.ac-btn--glyph):not(.ac-btn--sm)) {
   padding-inline: var(--dg-s4);
 }
-[data-theme] .ac-btn--sm:not(.ac-btn--icon):not(.ac-btn--glyph) {
+:where([data-theme] .ac-btn--sm:not(.ac-btn--icon):not(.ac-btn--glyph)) {
   padding-inline: var(--dg-s3);
 }
-[data-theme] :is(.ac-textarea, textarea.ac-input) {
+:where([data-theme] :is(.ac-textarea, textarea.ac-input)) {
   border-radius: 16px;
 }
-[data-theme] .ac-toast {
+:where([data-theme] .ac-toast) {
   border-radius: 24px;
   padding: var(--dg-s3) var(--dg-s4);
 }
@@ -1732,7 +1732,7 @@ img.ac-logo__mark {
   height: 20px;
 }
 /* Dialogs: a 44 corner, so a 40 field 24 from it is concentric (20 = 44 less 24). */
-[data-theme] .ac-dialog {
+:where([data-theme] .ac-dialog) {
   --r-outer: 44px;
 }
 [data-theme] .ac-input-affix > input {
@@ -1839,9 +1839,8 @@ img.ac-logo__mark {
 /* ════ The identity over it: the bots, the signature, the boot, the agent's photo ════ */
 /* ── The bots (§2, §6–8): drawn by dougbot-avatar.js in the DOM. No tile, no ring: the bot's own glass and the
    light on its floor, which spills past its box. A photo takes the bot's shape. ── */
-.ac-avatar.ac-avatar--bot {
+:where(.ac-avatar.ac-avatar--bot) {
   background: none;
-  border-radius: 0;
   overflow: visible;
   contain: none;
   box-shadow: none;
@@ -1849,7 +1848,7 @@ img.ac-logo__mark {
 .ac-avatar--bot::after {
   display: none;
 }
-.ac-bot {
+:where(.ac-bot) {
   display: block;
   width: 100%;
   height: 100%;
@@ -1895,7 +1894,7 @@ img.ac-logo__mark {
 .ac-bot--photo[data-estado="trabalhando"] {
   filter: drop-shadow(0 0 0 var(--bot-cor)) drop-shadow(0 0 2px var(--bot-cor));
 }
-.ac-logo__mark {
+:where(.ac-logo__mark) {
   display: inline-block;
   flex: none;
   width: 1em;
@@ -2562,7 +2561,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 [data-theme] .ac-input-affix > input {
   padding-right: var(--dg-s3);
 }
-[data-theme] .ac-select__trigger {
+:where([data-theme] .ac-select__trigger) {
   padding-right: var(--dg-s3);
 }
 [data-theme] .ac-searchfield__icon {
@@ -2578,7 +2577,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   border-radius: 4px;
 }
 /* The members column ends 24 above the sheet's foot, as its top. */
-[data-theme] .members-side {
+:where([data-theme] .members-side) {
   padding-bottom: var(--dg-s6);
 }
 /* ── The workspace's full-screen menu (the head opens it): the app blurred under the stage, no pixel horizon; the
@@ -2984,7 +2983,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   z-index: 2;
   line-height: 0;
 }
-[data-theme] .ac-avatar--bot {
+:where([data-theme] .ac-avatar--bot) {
   position: relative;
 }
 /* …and a small "working" bubble on its top corner (the identity's green, three dots that light in turn), from the
