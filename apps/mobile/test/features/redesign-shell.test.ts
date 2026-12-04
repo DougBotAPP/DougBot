@@ -280,15 +280,19 @@ describe("the glass costs nothing per frame", () => {
     }
   });
 
-  test("light has no black or gray fills (rule 10): its stage, cards and controls are light", () => {
+  test("light has no black or gray fills (rule 10): its stage, cards and controls are light with directional white top bevels", () => {
     expect(stageLook("light").base).toBe("#EEF0EC");
-    // Flat (docs/adr/doug-0070-native-chrome.md, §5): white and near white, one silver edge, no gradient.
+    // Flat fill (docs/adr/doug-0070-native-chrome.md, §5) paired with directional per-side specular bevels (addendum 2026-12-03).
     expect(glassLook("light", "card").solid).toBe("#FFFFFF");
     expect(glassLook("light", "clear").solid).toBe("#F8F9F7");
     for (const kind of ["card", "clear", "green", "own", "plate"] as const) {
-      const look = glassLook("light", kind);
-      expect(new Set(look.fill).size).toBe(1);
-      expect(new Set(Object.values(look.rim)).size).toBe(1);
+      const light = glassLook("light", kind);
+      const dark = glassLook("dark", kind);
+      expect(new Set(light.fill).size).toBe(1);
+      expect(new Set(dark.fill).size).toBe(1);
+      expect(light.rim.borderTopColor).toBe("#FFFFFF");
+      expect(light.rim.borderTopColor).not.toBe(light.rim.borderBottomColor);
+      expect(dark.rim.borderTopColor).not.toBe(dark.rim.borderBottomColor);
     }
     expect(glassLook("light", "green").ink).toBe("#173A00");
     expect(glassInk("dark").green).not.toBe(glassInk("light").green);

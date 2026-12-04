@@ -2192,27 +2192,18 @@ function Chat({
                 },
               ]
             : []),
-          // Agent conversations offer live voice (waveform); human-only conversations keep regular person-to-person
-          // audio calls (handset), never gated on the workspace's AI voice key.
-          ...(controls.liveVoice
+          // Human-only conversations keep regular person-to-person audio calls (handset) in the header;
+          // agent live voice (`waveform`) sits at the end of the composer bar beside the microphone.
+          ...(!controls.liveVoice && controls.callable
             ? [
                 {
-                  icon: "waveform" as const,
-                  sf: "waveform" as const,
-                  label: liveVoice.label,
-                  onPress: liveVoice.onPress,
+                  icon: "handset" as const,
+                  sf: "phone" as const,
+                  label: callAction.label,
+                  onPress: callAction.run,
                 },
               ]
-            : controls.callable
-              ? [
-                  {
-                    icon: "handset" as const,
-                    sf: "phone" as const,
-                    label: callAction.label,
-                    onPress: callAction.run,
-                  },
-                ]
-              : []),
+            : []),
           // "···", the options, where finding here lives in every conversation.
           { icon: "more" as const, sf: "ellipsis" as const, label: t("mobile.chat.options"), onPress: openOptions },
         ]
@@ -3562,9 +3553,9 @@ function Chat({
                       voiceOn={voiceOn}
                       prepareVoiceSend={prepareVoiceFromField}
                       onVoiceSent={voiceSentFromField}
-                      // The green button at the field's end records a voice message; where they are off, it says
-                      // how to turn them on (live voice is the waveform in the bar).
-                      {...(controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}
+                      liveVoice={controls.liveVoice ? liveVoice : null}
+                      // Where neither live voice nor voice messages are active on a callable chat, show why voice is off.
+                      {...(!controls.liveVoice && controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}
                     />
                   ) : (
                     <>
@@ -3656,7 +3647,7 @@ const ChatComposer = memo(function ChatComposer({
     threadId,
     authorId,
     enabled: voiceOn,
-    green: !composer.sendEmpty,
+    green: !composer.sendEmpty && !composer.liveVoice,
     hasAttachments: Boolean(composer.sendEmpty),
     prepareSend: prepareVoiceSend,
     onSent: onVoiceSent,

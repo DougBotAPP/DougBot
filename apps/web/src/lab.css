@@ -320,6 +320,10 @@ html[data-shape="lab"] .ac-composer[data-spec-hot="1"]::after {
 html[data-shape="lab"] .ac-composer:has(.ac-composer__send[data-ready]) {
   box-shadow: var(--lab-composer-ready-shadow);
 }
+html[data-shape="lab"] .shell__main--chat .ac-composer__row {
+  padding: 8px 10px;
+  gap: 6px;
+}
 
 /* Motion: the kit's own tokens (docs/adr/doug-0081-motion-tokens.md), the same in every shape. The shell's own slow
    moves (the old sidebar's fades, the shell's lift) at the fast one. */
@@ -1680,6 +1684,10 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   }
   html[data-shape="lab"] .channel__header.lab-head {
     padding: calc(env(safe-area-inset-top, 0px) + 8px) 8px 8px;
+  }
+  html[data-shape="lab"] .ac-composer__row {
+    padding: 6px 8px;
+    gap: 4px;
   }
 }
 
