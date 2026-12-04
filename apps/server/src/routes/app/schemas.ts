@@ -1367,6 +1367,10 @@ export const AgentBrain = z
         description:
           "The workspace's live API keys, id and provider only: the providers its owner may move it onto (only admins list the keys).",
       }),
+    lackedModels: z.array(z.string()).optional().openapi({
+      description:
+        "API models the workspace's keys can't answer with at all (not offered to them, or a limit of 0), as runs found out: pickers offer none of them. Absent: none known.",
+    }),
   })
   .openapi("AgentBrain");
 

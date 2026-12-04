@@ -94,6 +94,7 @@ import {
   requireMission,
   requireOpen,
 } from "./missions";
+import { lackedModelsOf } from "./model-quota";
 import { planLentGroup, planModelDroppedGroup } from "./notification-producers";
 import { resolveNotifications } from "./notifications";
 import { can, getMembership, requirePermission } from "./organizations";
@@ -517,6 +518,11 @@ export interface AgentBrainView {
    * onto in the model picker, since only admins list the keys themselves.
    */
   keys?: { id: string; provider: string }[];
+  /**
+   * API models the workspace's keys can't answer with at all, as the runs found out (docs/adr/doug-0122): the pickers
+   * offer none of them. Absent: none known.
+   */
+  lackedModels?: string[];
 }
 
 /** The account part of the brain view. */
@@ -967,9 +973,11 @@ export async function getAgentBrain(
       .from(providerCredentials)
       .where(and(eq(providerCredentials.orgId, orgId), isNull(providerCredentials.revokedAt))),
   ]);
+  const lacked = lackedModelsOf(orgId, keys);
   return {
     ...view(agent, machine, machines, accounts, userId),
     keys,
+    ...(lacked.length ? { lackedModels: lacked } : {}),
     ...(access.scope ? { workspaceAi: await workspaceAi(deps.db, access.agent, userId) } : {}),
   };
 }

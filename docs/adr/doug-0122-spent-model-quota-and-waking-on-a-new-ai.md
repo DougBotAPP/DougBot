@@ -164,3 +164,16 @@ the AI provider was down. A run parked on a spent quota now says so wherever its
 the agent's line (`status.quota`), its work in lists (`work.quota`) and the task manager's row (`work.quota`), with when
 it renews. The lists' short words read as out of limit, and the task manager and the agent's pane count it as a wait on
 its AI, never on a person's reply.
+
+## Addendum 2026-12-04: the pickers offer no model the key can't answer with
+
+The same test followed a note's advice ("switch my model") into a picker that opened on another maker's tab and offered
+Gemini 4 Argon and Neon, which that key had already refused.
+
+- The agent's brain view lists the API models the workspace's keys can't answer with at all (`lackedModels`, from the
+  memory above: `keyLacksModel`). With several keys of one provider, only a model all of them refused counts.
+- The model picker, simple mode's, the intents of the Painel de IA and "Quem pensa" leave them out. The one the agent
+  runs stays, marked as refused by the key. As the memory is in process, after a restart or once it ends they show
+  again until a call is refused.
+- The picker opens on the AI the agent thinks with: on Automático with several keys, the maker the server says it runs
+  on. Which tab is open is no longer fixed at the first render, before the workspace's models are in.

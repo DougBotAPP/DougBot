@@ -11,6 +11,7 @@ import {
   createJobHandlers,
   drainOutbox,
   forgetSpentModels,
+  getAgentBrain,
   openPersonAgentDm,
   postPersonMessage,
   receiptsFor,
@@ -194,6 +195,9 @@ test("a fixed model the key can't answer with gives way to another of its maker,
   ]);
   const [agent] = await w.fx.db.select().from(schema.agents).where(eq(schema.agents.id, w.fx.agent.id));
   expect(agent?.model).toBe("gemini-4-argon");
+  // And the pickers are told which ones, so they offer neither.
+  const view = await getAgentBrain({ db: w.fx.db }, w.fx.owner.id, w.fx.org.id, w.fx.agent.id);
+  expect([...(view.lackedModels ?? [])].sort()).toEqual(["gemini-4-argon", "gemini-4-neon"]);
 });
 
 const overloaded = () => new ProviderError("The model is overloaded. Please try again later.", true, 503);

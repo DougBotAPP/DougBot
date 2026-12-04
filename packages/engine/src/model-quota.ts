@@ -1,4 +1,4 @@
-import { keyLacksModel, ProviderError, siblingModels } from "@dougbot/providers";
+import { keyLacksModel, modelInfo, ProviderError, siblingModels } from "@dougbot/providers";
 
 /**
  * Models a key can't answer with for now (docs/adr/doug-0122): its daily quota is spent, or the provider doesn't offer
@@ -100,6 +100,32 @@ export function quotaToWaitFor(error: ProviderError, lacked: boolean, keys: stri
 /** Aside because the key can't answer with it at all (`keyLacksModel`): even a fixed model gives way. */
 export const modelLacked = (key: string, now = Date.now()): boolean =>
   modelSpent(key, now) && spent.get(key)?.lacked === true;
+
+/**
+ * The models this workspace's keys can't answer with at all for now (`modelLacked`): the pickers offer none of them.
+ * `keys`: its live keys. With several keys of one provider only a model every one of them was refused counts, since the
+ * refusal says nothing of the others.
+ */
+export function lackedModelsOf(
+  orgId: string,
+  keys: readonly { id: string; provider: string }[],
+  now = Date.now(),
+): string[] {
+  const prefix = `api:${orgId}:`;
+  const refused = new Map<string, Set<string>>();
+  for (const key of spent.keys()) {
+    if (!key.startsWith(prefix) || !modelLacked(key, now)) continue;
+    // `api:<org>:<credential or "platform">:<model>`; a model's id may hold ":" itself.
+    const rest = key.slice(prefix.length);
+    const at = rest.indexOf(":");
+    const model = rest.slice(at + 1);
+    refused.set(model, (refused.get(model) ?? new Set()).add(rest.slice(0, at)));
+  }
+  return [...refused].flatMap(([model, scopes]) => {
+    const own = keys.filter((k) => k.provider === modelInfo(model)?.provider);
+    return own.length <= 1 || own.every((k) => scopes.has(k.id)) ? [model] : [];
+  });
+}
 
 /** A turn answered on it, or the workspace's keys changed (`orgId`): try again. */
 export function forgetSpentModel(key: string) {

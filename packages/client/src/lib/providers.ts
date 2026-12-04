@@ -255,6 +255,20 @@ export function modelChoices(models: Model[], credentials: readonly KeyLike[], p
   return [...groups.entries()];
 }
 
+/**
+ * `choices` without the models the workspace's keys can't answer with (`AgentBrain.lackedModels`), for a picker that
+ * offers them; `keep`: the one the agent runs, shown all the same.
+ */
+export function offeredChoices(
+  choices: ReturnType<typeof modelChoices>,
+  lacked: readonly string[] | undefined,
+  keep?: string | null,
+): ReturnType<typeof modelChoices> {
+  if (!lacked?.length) return choices;
+  const gone = new Set(lacked);
+  return choices.map(([group, list]) => [group, list.filter((c) => c.model.id === keep || !gone.has(c.model.id))]);
+}
+
 /** The ids of the models `modelChoices` marks usable. */
 export const usableModels = (choices: ReturnType<typeof modelChoices>) =>
   new Set(choices.flatMap(([, list]) => list.filter((c) => c.available).map((c) => c.model.id)));

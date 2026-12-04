@@ -299,7 +299,15 @@ export function intentOptions(
   locale: string,
   view: Pick<
     AgentBrain,
-    "brain" | "model" | "effectiveModel" | "options" | "accounts" | "account" | "ownSignIn" | "ownUsage"
+    | "brain"
+    | "model"
+    | "effectiveModel"
+    | "options"
+    | "accounts"
+    | "account"
+    | "ownSignIn"
+    | "ownUsage"
+    | "lackedModels"
   > & { ownSignedOut?: Parameters<typeof modelPickerTiles>[1]["ownSignedOut"] },
   ownerUserId: string | null,
   api: [string, ModelChoice[]][],
