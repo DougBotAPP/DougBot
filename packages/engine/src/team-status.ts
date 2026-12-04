@@ -12,7 +12,7 @@ import { getMembership } from "./organizations";
 import { personBehindCall } from "./requester";
 import { isRightHand, readsAlone, rightHandReader } from "./right-hand";
 import { loadTeam } from "./team";
-import { incidentReader } from "./team-incidents";
+import { incidentReader } from "./team-incident-reader";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 import { cleanOutside } from "./untrusted";
 import { liveWorksByAgent } from "./works";

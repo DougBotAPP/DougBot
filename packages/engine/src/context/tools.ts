@@ -57,7 +57,7 @@ import {
 } from "../search";
 import { closedRefusal } from "../standing";
 import { noAgentText } from "../team";
-import { incidentReader } from "../team-incidents";
+import { incidentReader } from "../team-incident-reader";
 import type { ToolContext, ToolDefinition, ToolSource } from "../tools/types";
 import { neutralizeUntrusted, untrustedBlock } from "../untrusted";
 import { wikiHitsForAgent } from "../wiki";

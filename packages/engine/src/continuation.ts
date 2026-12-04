@@ -23,7 +23,6 @@ import type { AgentRun } from "./runs";
 import { isSayNow } from "./say-now";
 import { standingErrorDetail } from "./standing";
 import { runStretchOf } from "./stretch";
-import { reportTeamIncident } from "./team-incidents";
 import { HAND_OVER_STEP } from "./tools/directory";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 import { parseUsageCapRunError } from "./usage-caps";
@@ -964,6 +963,7 @@ export async function reportRunFailure(
     const person = accountablePerson(await runAuthority(deps.db, run));
     if (!skipNotify) await notifyRunFailed(deps, run, person, reason, cause);
     if (!skipIncident && !isAgentOnlyDm(channel)) {
+      const { reportTeamIncident } = await import("./team-incidents");
       await reportTeamIncident(deps, {
         orgId: run.orgId,
         targetAgentId: run.agentId,

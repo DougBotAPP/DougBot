@@ -10,7 +10,6 @@ import { readableBody } from "./message-preview";
 import { can, getMembership } from "./organizations";
 import { rondaMail } from "./ronda-mail";
 import { isRoutineRoomKey } from "./routine-brief";
-import { openIncidentsForRonda } from "./team-incidents";
 import { untrustedBlock } from "./untrusted";
 
 export type GoogleCalendarReader = (
@@ -956,6 +955,7 @@ async function openTeamIncidents(
     now: Date;
   },
 ): Promise<Part> {
+  const { openIncidentsForRonda } = await import("./team-incidents");
   const { count, lines } = await openIncidentsForRonda(db, q);
   if (count === 0) return nothing;
   return {

@@ -106,7 +106,7 @@ import { stretchCardOf } from "./stretch";
 import { channelReaderSql, channelReadersSql } from "./task-access";
 import { taskConversationOf, taskOfThread } from "./task-conversation";
 import { loadTeam, rosterScopeNames, TEAM_IN_PROMPT, teammatesFor, teammatesNowPrompt, teamPrompt } from "./team";
-import { incidentReader, RIGHT_HAND_INCIDENT_PROMPT } from "./team-incidents";
+import { incidentReader, RIGHT_HAND_INCIDENT_PROMPT } from "./team-incident-reader";
 import { rangeStillVisible, threadRunInfo } from "./threads";
 import { type ApprovalsLevel, effectiveApprovalsLevel } from "./tools/run-policy";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
