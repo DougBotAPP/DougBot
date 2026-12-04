@@ -901,10 +901,10 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
   border: 0;
   background: var(--lab-hair);
 }
-/* The Doug, alone on top: luminous glass lens with generous clearance so avatar and name never hug the border. */
+/* The Doug, alone on top: its face and name with no lens behind them, hovered, open or not (the owner, 4 December
+   2026: a pinned conversation needs no background). */
 .lab-side__doug {
   position: relative;
-  overflow: hidden;
   align-self: center;
   display: flex;
   flex-direction: column;
@@ -922,47 +922,6 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
   width: 50px;
   height: 50px;
   font-size: 18px;
-}
-.lab-side__doug::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--lab-sheen);
-  background-size: 220% 100%;
-  background-position: 115% 0;
-  opacity: 0;
-  pointer-events: none;
-}
-.lab-side__doug:hover {
-  background: var(--lab-lens-hover-bg);
-  box-shadow: var(--lab-lens-hover-shadow);
-}
-.lab-side__doug:hover::before,
-.lab-side__doug[data-status="active"]::before {
-  opacity: 1;
-  background-position: -20% 0;
-}
-.lab-side__doug[data-status="active"] {
-  background: var(--lab-lens-bg);
-  box-shadow: var(--lab-lens-shadow);
-}
-.lab-side__doug::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(
-    220px circle at var(--spec-x, 50%) var(--spec-y, 50%),
-    var(--lab-pointer-spec),
-    transparent 68%
-  );
-  transition: opacity var(--dur-base) var(--out);
-}
-.lab-side__doug[data-spec-hot="1"]::after {
-  opacity: 1;
 }
 .lab-side__doug-name {
   max-width: 100%;
@@ -2285,11 +2244,6 @@ html[data-shape="lab"] :is(.lab-head__pill, .settings__nav .settings__link, .ac-
 .lab-side__doug .lab-side__face {
   transition: transform var(--dur-base) var(--spring);
 }
-.lab-side__doug::before {
-  transition:
-    opacity var(--dur-base) var(--out),
-    background-position 420ms var(--out);
-}
 .lab-side__new > .ac-icon {
   transition: transform 220ms var(--spring);
 }
@@ -2358,8 +2312,6 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
 @media (prefers-reduced-motion: reduce) {
   :is(
     .lab-side__doug,
-    .lab-side__doug::before,
-    .lab-side__doug::after,
     .lab-side__doug .lab-side__face,
     .lab-side__row,
     .lab-side__rail-face,
@@ -2382,7 +2334,6 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
     transition: none;
     animation: none;
   }
-  .lab-side__doug[data-spec-hot="1"]::after,
   html[data-shape="lab"] .ac-composer[data-spec-hot="1"]::after {
     opacity: 0;
   }
