@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import type { ApiClient, Message } from "../src/index";
+import type { ApiClient, ChannelEvent, Message } from "../src/index";
 import {
+  applyConversationEvent,
   catchUpChannel,
   createHttpApi,
   createRequester,
   keys,
+  markFileDeleted,
   messagesQuery,
   NetworkError,
   openConversation,
@@ -163,4 +165,30 @@ test("a conversation whose last screen closed reads again when shown; one still 
   expect(qc.getQueryState(list)?.isInvalidated).toBe(false);
   again();
   expect(qc.getQueryState(list)?.isInvalidated).toBe(true);
+});
+
+test("artifact.deleted flips matching attachment refs in loaded channel and thread lists without invalidating messages", () => {
+  const qc = new QueryClient();
+  const listKey = keys.messages("o1", "c1");
+  const threadKey = keys.thread("o1", "c1", "root");
+  qc.setQueryData(listKey, [msg({ id: "m-1", meta: { artifacts: [{ id: "art-1", version: 2, title: "spec.pdf" }] } })]);
+  qc.setQueryData(threadKey, [
+    msg({ id: "m-2", threadId: "root", meta: { artifacts: [{ id: "art-1", version: 2, title: "spec.pdf" }] } }),
+  ]);
+
+  expect(markFileDeleted(qc, "o1", "c1", "missing")).toBe(false);
+
+  const event = {
+    type: "artifact.deleted",
+    channelId: "c1",
+    artifactId: "art-1",
+  } as unknown as ChannelEvent;
+  expect(applyConversationEvent(qc, "o1", event)).toBe(true);
+
+  const updatedMain = qc.getQueryData<Message[]>(listKey);
+  const updatedThread = qc.getQueryData<Message[]>(threadKey);
+  expect(updatedMain?.[0]?.meta?.artifacts).toEqual([{ id: "art-1", deleted: true, title: "spec.pdf" }]);
+  expect(updatedThread?.[0]?.meta?.artifacts).toEqual([{ id: "art-1", deleted: true, title: "spec.pdf" }]);
+  expect(qc.getQueryState(listKey)?.isInvalidated).toBe(false);
+  expect(qc.getQueryState(threadKey)?.isInvalidated).toBe(false);
 });

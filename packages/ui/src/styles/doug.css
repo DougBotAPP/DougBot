@@ -2244,6 +2244,11 @@ img.ac-logo__mark {
   animation-play-state: paused !important;
 }
 
+/* When idle (`data-sight="idle"`, ADR 0228), resting CSS-fallback bots stop breathing while working/thinking bots keep moving. */
+html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot--vivo) {
+  animation-play-state: paused;
+}
+
 /* ── Reduced motion: nothing moves (a bot's eyes say its state by their shape, not by moving). ── */
 @media (prefers-reduced-motion: reduce) {
   .ac-bot,

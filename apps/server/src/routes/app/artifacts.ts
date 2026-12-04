@@ -307,7 +307,7 @@ const DriveFolder = z
   .openapi("DriveFolder", { description: "A folder of the Drive (docs/adr/doug-0036-drive-folders.md)." });
 const FolderParams = OrgParams.extend({ folderId: z.uuid() });
 
-const Poll = z
+export const Poll = z
   .object({
     id: z.string(),
     closesAt: z.string(),
@@ -317,7 +317,7 @@ const Poll = z
   })
   .openapi("Poll");
 
-const BlockState = z
+export const BlockState = z
   .object({
     id: z.string(),
     version: z.number(),
@@ -335,7 +335,7 @@ const BlockState = z
   })
   .openapi("BlockState");
 
-const Choices = z
+export const Choices = z
   .object({
     id: z.string(),
     answer: z
@@ -356,7 +356,7 @@ const Choices = z
   })
   .openapi("Choices");
 
-const ArtifactDetail = Artifact.extend({
+export const ArtifactDetail = Artifact.extend({
   shownVersion: z.number(),
   content: Content,
   versioned: z.boolean().openapi({
