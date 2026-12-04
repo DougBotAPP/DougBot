@@ -546,8 +546,8 @@ describe("several requests on one card", () => {
     const en = await translator("en");
     expect(pt("approval.all.approve")).toBe("Aprovar tudo");
     expect(en("approval.all.approve")).toBe("Approve all");
-    expect(pt("approval.all.refuse")).toBe("Agora não para todos");
-    expect(en("approval.all.refuse")).toBe("Not now for all");
+    expect(pt("approval.all.refuse")).toBe("Recusar todos");
+    expect(en("approval.all.refuse")).toBe("Refuse all");
     expect(pt("approval.askMany", { count: 4 })).toBe("Preciso do seu ok para seguir com estes 4:");
     expect(en("approval.askMany", { count: 4 })).toBe("I need your OK for these 4 to go on:");
     expect(pt("approval.all.partial", { mine: 3, count: 4, who: "Bia" })).toBe(
@@ -562,20 +562,16 @@ describe("several requests on one card", () => {
 describe("a request's sheet on the phone", () => {
   const read = (path: string) => readFileSync(join(import.meta.dir, "../../src/features", path), "utf8");
 
-  test("whether it can be undone is a chip after the title, not a line in the foot; what it touches stays there", () => {
+  test("the request's top shows agent face/channel, whole headline, where, one warning, and why without countdowns", () => {
     const sheet = read("approvals/ApprovalSheet.tsx");
-    const who = sheet.slice(sheet.indexOf("const who = ("), sheet.indexOf("body = refusing"));
-    // The title, then the chip on its last line while it fits (a wrapping line), never cut.
-    expect(who.indexOf("<ApprovalUndoChip approval={a} />")).toBeGreaterThan(who.indexOf("approvalTitleText(t, a)"));
-    expect(who).not.toContain("numberOfLines");
-    expect(sheet).toContain('titleLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8');
-    // Where and the fuse go under the face and the title at the sheet's width: never a column beside them.
-    expect(who.indexOf("<View style={styles.whereRow}>")).toBeGreaterThan(who.indexOf("</View>\n        </View>"));
-    expect(sheet).toContain(".filter((tr) => tr !== undo)");
+    const topFn = sheet.slice(sheet.indexOf("function RequestTop("), sheet.indexOf("function RequestText("));
+    expect(topFn).toContain("approvalHeadline(t, a, i18n.language)");
+    expect(topFn).not.toContain("numberOfLines={\n");
+    expect(topFn).toContain("<ApprovalWarningLine approval={a} large />");
+    expect(sheet).not.toContain("ApprovalFuse");
+    expect(sheet).not.toContain("ApprovalUndoChip");
     const parts = read("approvals/parts.tsx");
-    expect(parts).toContain("const { undo } = approvalEffects(a);");
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: the component's own template, read as source text
-    expect(parts).toContain("label={t(`mobile.approval.trait.${undo}`)}");
+    expect(parts).toContain('found.tone === "danger" ? c.danger : found.tone === "warn" ? c.amberInk : c.muted');
   });
 
   test("Aprovar sempre's switch says what it covers behind its ⓘ: no paragraph under it, the sheet ends on its buttons", () => {

@@ -207,6 +207,13 @@ const en = {
     several: "Select several",
     severalOn: "Tap more things to add them",
     count: (n: number) => `${n} selected`,
+    downloadAll: "Download all (.zip)",
+    discardNoteTitle: "Discard this comment?",
+    discardNoteText: "It has not been saved yet.",
+    approveUnsentTitle: "Approve with unsent comments?",
+    approveUnsentText:
+      "You have comments that have not been sent to the maker yet. To send the changes, cancel and ask for changes instead.",
+    approveAnyway: "Approve anyway",
   },
   team: {
     tabs: { mine: "My changes", agents: "Agents", team: "Team" },
@@ -570,6 +577,13 @@ const ptBR: ReviewWords = {
     several: "Selecionar vários",
     severalOn: "Toque em mais coisas para juntar",
     count: (n) => `${n} selecionados`,
+    downloadAll: "Baixar todas (.zip)",
+    discardNoteTitle: "Descartar este comentário?",
+    discardNoteText: "Ele ainda não foi salvo.",
+    approveUnsentTitle: "Aprovar com comentários pendentes?",
+    approveUnsentText:
+      "Você tem comentários que ainda não foram enviados. Para mandar as alterações, cancele e use o botão de pedir ajustes.",
+    approveAnyway: "Aprovar mesmo assim",
   },
   team: {
     tabs: { mine: "Meus ajustes", agents: "Agentes", team: "Equipe" },

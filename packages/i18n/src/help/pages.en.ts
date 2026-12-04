@@ -448,7 +448,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
             ],
           },
           "An action in someone's own mailbox waits for that person alone. New access for an agent waits for those who manage agents.",
-          "Doug, your right hand, can also approve for you the new agents other agents propose and changes to an agent's model, budget and channels, only when you asked for them. Who covers you and what Doug approves are chosen in **Settings\u00a0›\u00a0You\u00a0›\u00a0Approvals**.",
+          "Doug, your right hand, can also approve for you the new agents other agents propose and changes to an agent's model, budget and channels, only when you asked for them. Who covers you and what Doug approves are chosen in **Settings\u00a0›\u00a0Your account\u00a0›\u00a0Approvals**.",
         ],
       },
       {
@@ -765,7 +765,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "owner",
         heading: "Your account",
         blocks: [
-          "Open your server's address and sign up: the first account becomes the owner. Sign-up then closes, and people join by invitation, from **Settings\u00a0›\u00a0Members and invitations**.",
+          "Open your server's address and sign up: the first account becomes the owner. Sign-up then closes, and people join by invitation, from **Settings\u00a0›\u00a0Members\u00a0›\u00a0Invitations**.",
           "On Tailscale, the people you invite need your tailnet too. Invite them first at https://console.tailscale.com/admin/users and then in agentes.chat.",
         ],
       },
@@ -849,6 +849,52 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
       },
     ],
   },
+  "ai-plans": {
+    title: "AI plans and accounts",
+    summary:
+      "What your agents think with, when one sign-in serves them all, and how to switch an agent to another account.",
+    sections: [
+      {
+        id: "connect",
+        heading: "Connect an AI",
+        blocks: [
+          "An agent thinks with an AI account: a plan you already pay for, signed in once, or an API key. The plans are Claude, ChatGPT, Gemini, Grok, Cursor, Devin, OpenCode, GLM Coding, Kimi Code and MiniMax.",
+          "Press **Connect an AI** in **Settings\u00a0›\u00a0AI and usage**. That page lists every AI account in the workspace, with what each one has used.",
+        ],
+      },
+      {
+        id: "one-sign-in",
+        heading: "One sign-in for all your agents",
+        blocks: [
+          "A sign-in stays on the computer where it was made. There, one sign-in of Claude, ChatGPT, Gemini or Grok thinks for every agent of yours that you give it. An API key does too. You never need a plan per agent.",
+        ],
+      },
+      {
+        id: "per-agent",
+        heading: "Cursor, Devin and OpenCode",
+        blocks: [
+          "Where each agent works as its own user on the computer, as on the [workspace computer](/help/workspace-computer), Cursor, Devin and OpenCode ask for one sign-in per agent. It's the same account and the same plan, signed in again for each agent, and they share its limits. **Connect an AI for the team** marks these plans with **One sign-in per agent** and walks you through each agent's sign-in in turn.",
+          "On a computer where the agents work as you, such as the app on your own computer, one sign-in of these thinks for all of them too.",
+        ],
+      },
+      {
+        id: "switch",
+        heading: "Switch an agent's account",
+        blocks: [
+          "On the agent's page, press the AI after **Thinks with**. Pick another account that's already connected, or connect another AI.",
+          "When switching, **Everyone on this account** moves your other agents still on the old account too. If an account signed out, press **Sign in again** on it in **Settings\u00a0›\u00a0AI and usage**.",
+        ],
+      },
+      {
+        id: "limits",
+        heading: "Limits and cost",
+        blocks: [
+          "Runs on a plan count against that plan's own limits, and a key is billed per use. When a plan reaches its limit, the agent can think with another account that's already connected until the plan renews.",
+          "What a plan's terms cover is between you and its provider, and the choice of plan or key is yours.",
+        ],
+      },
+    ],
+  },
   "integration-apps": {
     title: "Integration apps",
     summary: "Connect a support bot, a form or a monitor that posts in your channels as itself, never as a person.",
@@ -867,7 +913,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         blocks: [
           {
             list: [
-              "In **Settings › Connectors › Integrations**, click **Connect an app**, name it and pick its channels.",
+              "In **Settings › Connected apps › Integrations**, click **Connect an app**, name it and pick its channels.",
               "Optionally add a webhook address: each agent reply in its channels is sent there, signed with [Standard Webhooks](https://www.standardwebhooks.com).",
               "Copy the token and the webhook secret. They're shown once.",
               "Post an outside conversation's first message without `thread_id`, and the rest with its `id` as `thread_id`. Send the replies in that thread back to the person.",

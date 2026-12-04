@@ -1382,7 +1382,8 @@
       "lab.sessionFirst",
       "lab.portal.clients",
       "onboarding.first.agents",
-      "integrations.badge"
+      "integrations.badge",
+      "approval.change.message"
     ],
     "de": [
       "approval.draft.bcc",

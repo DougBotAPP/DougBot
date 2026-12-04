@@ -608,6 +608,9 @@ const PLAIN_LINE = new Set([
   "mail.not_reconnectable",
   "mail.preset",
   "mail.window_days",
+  // Worded in `apps/web/src/components/marketplace/words.ts`.
+  "marketplace.not_installed",
+  "marketplace.source_missing",
   "message.attachment_not_found",
   "mission.bad_path",
   "mission.invalid_command_approval",

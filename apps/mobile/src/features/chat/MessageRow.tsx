@@ -170,7 +170,7 @@ import {
   stampRoom,
   workStepsOf,
 } from "./logic";
-import { lookRows, RowPartContext, useRhythm, useRowLook } from "./look";
+import { BubbleHeadContext, lookRows, RowPartContext, useRhythm, useRowLook } from "./look";
 import { MessageText } from "./MessageText";
 import { ProofLine } from "./ProofLine";
 import { PickContext } from "./pick-context";
@@ -780,6 +780,22 @@ function RowBody({
     );
   }
 
+  const tagged = Boolean(app || reminder || via || routine || talker || helping || m.pinned);
+  const nameLine = !grouped && (look.names || tagged);
+  // A message that is only a request (an approval, a question, a secret) dates itself on its card
+  // (`BubbleHeadContext`): the time it was asked while it waits, when it ended once it has, never both, so its name
+  // line keeps none. In bubbles it is a bubble of its own: its name leads the card's top line, not a line above it.
+  // Compact keeps its times on the pull, as every row of it.
+  const askOnly =
+    nameLine &&
+    !body &&
+    !media &&
+    !deviceWait &&
+    !brainWait &&
+    !choiceReply &&
+    !voiceOf(meta) &&
+    [approvalId, question, secret].filter(Boolean).length === 1;
+
   // Under a name, or in a bubble with it: the same line, its time last. In `bubbles` it goes in the bubble's end when
   // there is one; in a DM's bubble the line is only what a tag has to say. A row with no bubble (a card alone) keeps
   // the name ahead of its time, as anywhere else: a time alone beside a face reads as a broken line.
@@ -859,10 +875,14 @@ function RowBody({
       {helping ? <HelpingTag consultation={helping} channelId={m.channelId} inBubble={inBubble} /> : null}
       {!reminder && !routine && !talker && !helping && agent?.role && !inBubble && !compact ? (
         <Text variant="caption" tone="faint" numberOfLines={1} style={styles.shrink}>
-          {bubbled ? `${agent.role} · ${when.time(m.createdAt)}` : agent.role}
+          {bubbled && !askOnly ? `${agent.role} · ${when.time(m.createdAt)}` : agent.role}
         </Text>
       ) : null}
-      {inBubble || compact || (bubbled && !reminder && !routine && !talker && !helping && agent?.role) ? null : (
+      {/* A message that is only a request dates itself on its card (`askOnly`). */}
+      {inBubble ||
+      compact ||
+      askOnly ||
+      (bubbled && !reminder && !routine && !talker && !helping && agent?.role) ? null : (
         <Text
           variant="footnote"
           tone="faint"
@@ -952,7 +972,8 @@ function RowBody({
   // wait): from where its words start to the column's end, as the mockups' card; only people's bubbles keep the room
   // on the other side.
   const agentFrame = bubbled && isAgent && !mentionsMe;
-  const tagged = Boolean(app || reminder || via || routine || talker || helping || m.pinned);
+  const askAlone = bubbled && askOnly;
+  const bubbleHead = askOnly && !compact ? { who: askAlone ? who(true) : null, time: when.time(m.createdAt) } : null;
   const opener = opened?.said ? <MessageText body={opened.said} selectable={false} accent={accent} /> : null;
   // Outside a bubble the line it opened with is a part of its own, as the web's second text.
   const openerPart = opener && words ? <View style={{ marginBottom: rhythm.part }}>{opener}</View> : opener;
@@ -970,7 +991,7 @@ function RowBody({
     ) : null;
 
   const quoteAbove = Boolean(quote && !inBubble);
-  const nameOrWords = Boolean(inBubble || !grouped || pinLine || reportOpened || opener || words);
+  const nameOrWords = Boolean(inBubble || (nameLine && !askAlone) || pinLine || reportOpened || opener || words);
   return (
     <>
       {quote && !inBubble ? <QuoteAbove look={look} reply={quote} onJump={onQuote} gap={rowGap} /> : null}
@@ -1204,18 +1225,20 @@ function RowBody({
             {isAgent && usagePauseCardOf(meta) ? <UsagePauseCard message={m} /> : null}
             {isAgent && usageWaitOf(meta) ? <UsageWaitCancel message={m} /> : null}
             {isAgent && messageToolOff(meta) ? <WaitToolOffAction message={m} /> : null}
-            {isAgent ? <ProposalCard message={m} /> : null}
-            {isAgent ? <TeamCard message={m} /> : null}
-            {isAgent && replyChipsOf(meta) ? <ReplyChips message={m} /> : null}
-            {isAgent ? <OfferCard message={m} /> : null}
-            {isAgent && filesTextOnlyOf(meta) ? <FilesTextOnlyFix message={m} /> : null}
-            {isAgent ? <InstructionProposals message={m} /> : null}
-            {isAgent && settingsCard ? <SettingsProposals message={m} /> : null}
-            {isAgent ? <TeamWeek message={m} /> : null}
-            {approvalId ? <ApprovalInline approvalId={approvalId} messageId={m.id} /> : null}
-            {handoff ? <HandoffCard handoff={handoff} /> : null}
-            {question ? <QuestionCard key={`${question.id}:${question.status}`} question={question} /> : null}
-            {secret ? <SecretCard key={`${secret.id}:${secret.status}`} request={secret} /> : null}
+            <BubbleHeadContext.Provider value={bubbleHead}>
+              {isAgent ? <ProposalCard message={m} /> : null}
+              {isAgent ? <TeamCard message={m} /> : null}
+              {isAgent && replyChipsOf(meta) ? <ReplyChips message={m} /> : null}
+              {isAgent ? <OfferCard message={m} /> : null}
+              {isAgent && filesTextOnlyOf(meta) ? <FilesTextOnlyFix message={m} /> : null}
+              {isAgent ? <InstructionProposals message={m} /> : null}
+              {isAgent && settingsCard ? <SettingsProposals message={m} /> : null}
+              {isAgent ? <TeamWeek message={m} /> : null}
+              {approvalId ? <ApprovalInline approvalId={approvalId} messageId={m.id} /> : null}
+              {handoff ? <HandoffCard handoff={handoff} /> : null}
+              {question ? <QuestionCard key={`${question.id}:${question.status}`} question={question} /> : null}
+              {secret ? <SecretCard key={`${secret.id}:${secret.status}`} request={secret} /> : null}
+            </BubbleHeadContext.Provider>
             {missionDecision}
             {foot}
           </RowPartContext.Provider>

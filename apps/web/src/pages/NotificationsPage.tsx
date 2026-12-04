@@ -30,7 +30,7 @@ import {
 } from "@dougbot/client/lib/decisions";
 import { deviceNoticeOf } from "@dougbot/client/lib/devices";
 import { errorText, restrictionLine } from "@dougbot/client/lib/errors";
-import { daysBetween, formatShortDate, formatTime, namesText, timeLeft } from "@dougbot/client/lib/format";
+import { daysBetween, formatShortDate, formatTime, namesText } from "@dougbot/client/lib/format";
 import { agentGrammar, isFeminineName } from "@dougbot/client/lib/grammar";
 import { plainLine } from "@dougbot/client/lib/markdown";
 import { mediaKindOf, mediaWord, messageMediaOf, textOrMedia } from "@dougbot/client/lib/media";
@@ -67,7 +67,6 @@ import {
   cx,
   DougFace,
   EmptyState,
-  ExpiryFuse,
   GroupHeading,
   Icon,
   type IconName,
@@ -123,14 +122,11 @@ import { ApproveButton } from "./ApprovalsPage";
 import { approvalPictureId, DecisionLead, DecisionsHead, TeamIdeas, usePictureUrl } from "./Decisions";
 import "./notifications.css";
 
-const TTL_MS = 24 * 3_600_000;
 /** Where an item's actions are a row under it, shown by a tap (notifications.css). */
 const NARROW = "(max-width: 720px)";
 
 /** An agent stopped this long on my answer is late (the chip turns to attention). */
 const LATE_MS = 20 * 60_000;
-/** An approval this close to expiring is urgent. */
-const URGENT_MS = 3 * 3_600_000;
 /** The exit: slide out, then fold the space (approvals use the same timing). */
 const LEAVE_MS = 450;
 
@@ -269,20 +265,6 @@ function SourceChip({
       ) : (
         source[1]
       )}
-    </Chip>
-  );
-}
-
-/** How long is left to answer, as a chip that turns to attention in the last hours. */
-function LeftChip({ n, className }: { n: AppNotification; className?: string }) {
-  const { t } = useTranslation();
-  const at = n.latest.expiresAt;
-  const left = at ? timeLeft(t, at) : null;
-  if (!at || !left) return null;
-  const urgent = new Date(at).getTime() - Date.now() <= URGENT_MS;
-  return (
-    <Chip icon="clock" tone={urgent ? "waiting" : "neutral"} className={className}>
-      {urgent ? t("approvals.leftUrgent", { time: left }) : t("approvals.left", { time: left })}
     </Chip>
   );
 }
@@ -1072,12 +1054,6 @@ function WaitCard({
         tail={tail}
         nested={nested}
       >
-        {n.kind === "approval" && l.expiresAt && (
-          <ExpiryFuse
-            left={Math.max(0, new Date(l.expiresAt).getTime() - Date.now()) / TTL_MS}
-            color={colorOf(agent)}
-          />
-        )}
         {n.kind === "change_request" && (
           <div className="nt-wr__card">
             <ChangeRequestCard n={n} />
@@ -1356,7 +1332,6 @@ function WaitRow({
               <span className="nt-wr__tm">{when}</span>
             )}
           </span>
-          <LeftChip n={n} className="nt-wr__left" />
         </div>
         <p className="rq__lead nt-what">
           <Headline n={n} dir={dir} channelName={channelName} />

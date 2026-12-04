@@ -3,7 +3,7 @@
  * agents look up while they wait), then the rest by day, grouped by
  * conversation. Inline actions float on hover / focus (a row on phones),
  * the mini composer opens in place. Pixel pieces from @dougbot/ui:
- * ExpiryFuse (approvals), PlanStrip (mission and routine steps), SkyGlow
+ * PlanStrip (mission and routine steps), SkyGlow
  * (all caught up).
  */
 .nt {
@@ -138,10 +138,7 @@ html:not([data-pointer]) .nt-item:focus-visible {
   max-width: none;
   margin: 0;
 }
-/* Where it is from, then when, as a request's kind; the time left on the right, as its state. */
-.nt-wr__left {
-  margin-left: auto;
-}
+/* Where it is from, then when, as a request's kind. */
 /* The headline is the card's words: their size, its names in bold. */
 .nt-wr .rq__lead.nt-what {
   white-space: normal;

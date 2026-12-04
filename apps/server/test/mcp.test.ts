@@ -90,7 +90,7 @@ describe("protocol", () => {
     });
     const client = new Client({ name: "test", version: "1.0.0" });
     await client.connect(transport);
-    expect(client.getServerVersion()).toMatchObject({ name: "agentes-chat", title: "DougBot" });
+    expect(client.getServerVersion()).toMatchObject({ name: "dougbot", title: "DougBot" });
     expect(client.getInstructions()).toContain('This connection acts as owner in the workspace "Acme"');
     const { tools } = await client.listTools();
     expect(tools.map((x) => x.name)).toEqual([...APP_TOOL_NAMES]);
@@ -121,7 +121,8 @@ describe("protocol", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toStartWith("application/json");
     expect(Buffer.byteLength(text)).toBeLessThan(8 * 1024);
-    expect(text).toContain("agentes-chat");
+    expect(text).toContain("dougbot");
+    expect(text).not.toContain("agentes-chat");
   });
 
   test("tools/list: small, no $schema, every directory rule, nothing that directs the model", async () => {

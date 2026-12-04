@@ -4424,15 +4424,18 @@
     "lead": "Kiedy {{name}} pyta człowieka przed działaniem.",
     "always": {
       "title": "Zawsze pytaj",
-      "text": "Pyta przed każdą zmianą, tutaj, na swoim komputerze i w aplikacji."
+      "text": "Pyta przed każdą zmianą, tutaj, na swoim komputerze i w aplikacji.",
+      "when": "Zawsze"
     },
     "risky": {
       "title": "Tylko to, co ryzykowne",
-      "text": "Pyta przed usunięciem, wysłaniem lub płatnością."
+      "text": "Pyta przed usunięciem, wysłaniem lub płatnością.",
+      "when": "Tylko przy ryzyku"
     },
     "never": {
       "title": "Nigdy nie pytaj",
-      "text": "Nigdy nie pyta, także przy merge, deploy, płatnościach i rutynach."
+      "text": "Nigdy nie pyta, także przy merge, deploy, płatnościach i rutynach.",
+      "when": "Nigdy"
     },
     "change": "Zmień, kiedy pyta",
     "now": "{{name}} teraz: {{level}}.",
@@ -4446,7 +4449,10 @@
     "ownAgents_one": "{{count}} agent ma własny wybór i się nie zmieni.",
     "ownAgents_few": "{{count}} agenci mają własny wybór i się nie zmienią.",
     "ownAgents_many": "{{count}} agentów ma własny wybór i się nie zmieni.",
-    "ownAgents_other": "{{count}} agenta ma własny wybór i się nie zmieni."
+    "ownAgents_other": "{{count}} agenta ma własny wybór i się nie zmieni.",
+    "whenAsks": "Pytaj przed działaniem",
+    "likeWorkspace": "jak workspace",
+    "whenAsksLine": "Pytaj przed działaniem: {{level}}"
   },
   "agentTwins": {
     "title": "W Twoich innych workspace'ach",
@@ -5425,7 +5431,8 @@
     "failed": "Nie udało się dostarczyć. Czy komputer agenta jest włączony?",
     "changed": "Ta prośba zmieniła się w trakcie odpowiedzi. Nic nie wysłano. Wyślij ponownie.",
     "empty": "Wpisz wartość.",
-    "tooLarge": "Za duże (maksymalnie 16 KB)."
+    "tooLarge": "Za duże (maksymalnie 16 KB).",
+    "accountShort": "konto {{username}}"
   },
   "agentSecrets": {
     "title": "Sekrety",
@@ -5879,7 +5886,8 @@
       "codeShort_few": "Wpisz wszystkie {{count}} cyfry.",
       "codeShort_many": "Wpisz wszystkie {{count}} cyfr.",
       "codeShort_other": "Wpisz wszystkie {{count}} cyfry.",
-      "codeWhere": "Wpisuje to tylko przeglądarka agenta {{agent}}, na {{host}}."
+      "codeWhere": "Wpisuje to tylko przeglądarka agenta {{agent}}, na {{host}}.",
+      "saveFor": "Zapisz w Vault dla {{agent}}"
     }
   },
   "question": {
@@ -5999,7 +6007,7 @@
     "askManyOther_other": "Potrzebuję zgody na te {{count}}, żeby kontynuować:",
     "all": {
       "approve": "Zatwierdź wszystko",
-      "refuse": "Nie teraz dla wszystkich",
+      "refuse": "Odrzuć wszystko",
       "partial": "Możesz zdecydować o {{mine}} z {{count}}: Zatwierdź wszystko obejmuje tylko je. Reszta czeka na: {{who}}.",
       "partialAdmin": "administrator",
       "waitingCount_one": "Czeka {{count}}",
@@ -6102,7 +6110,6 @@
     "refusedByYou": "Odrzucone przez ciebie · {{when}}",
     "expiresIn": "Wygasa za {{time}}",
     "expired": "Wygasło",
-    "expiresDetail": "wygasa za {{time}}",
     "ahead": {
       "line": "Zatwierdza przyszłą akcję: wykona się sama {{when}}, bez ponownego pytania",
       "scheduled": "Zaplanowano na {{when}}",
@@ -6141,12 +6148,53 @@
         "other": "Zatwierdź {{target}}"
       },
       "github": {
-        "merge_pull_request": "Wykonaj merge PR #{{number}} w {{repo}}",
+        "merge_pull_request": "Wykonaj merge PR #{{number}}",
         "pull_request_review_write": "Przejrzyj PR #{{number}} w {{repo}}",
         "actions_run_trigger": "Uruchom {{method}} w {{repo}}",
-        "delete_repository": "Usuń repozytorium {{repo}}"
+        "delete_repository": "Usuń repozytorium {{repo}}",
+        "pull": {
+          "body": "Zaktualizuj opis PR #{{number}}",
+          "title": "Zmień nazwę PR #{{number}}",
+          "close": "Zamknij PR #{{number}}",
+          "reopen": "Otwórz ponownie PR #{{number}}",
+          "other": "Zmień PR #{{number}}"
+        },
+        "issue": {
+          "body": "Zaktualizuj opis issue #{{number}}",
+          "title": "Zmień nazwę issue #{{number}}",
+          "close": "Zamknij issue #{{number}}",
+          "reopen": "Otwórz ponownie issue #{{number}}",
+          "other": "Zmień issue #{{number}}"
+        },
+        "comment": "Skomentuj issue #{{number}}",
+        "createIssue": "Utwórz issue „{{title}}”",
+        "createPull": "Otwórz PR „{{title}}”"
       }
-    }
+    },
+    "change": {
+      "description": "Nowy opis",
+      "comment": "Komentarz",
+      "message": "Wiadomość",
+      "text": "Tekst"
+    },
+    "warning": {
+      "production": "Trafia na produkcję",
+      "leaves": "Wychodzi poza firmę · nie da się cofnąć",
+      "leavesPersonal": "Trafia do innej osoby · nie da się cofnąć",
+      "noUndo": "Nie da się cofnąć",
+      "revert": "Można cofnąć przez revert",
+      "unsent": "Zostaje w wersjach roboczych: nic nie zostanie wysłane"
+    },
+    "seeAll": "Zobacz wszystko",
+    "seeRequest": "Zobacz całą prośbę",
+    "seeWholeText": "Zobacz cały tekst",
+    "requestDetails": "Szczegóły prośby",
+    "validUntil": "Ważna do {{when}}",
+    "asksYou": "<b>{{name}}</b> prosi o twoje zatwierdzenie",
+    "asksAny": "<b>{{name}}</b> prosi o zatwierdzenie",
+    "openIn": "Otwórz w {{service}}",
+    "from": "z {{mailbox}}",
+    "nextTime": "Następnym razem"
   },
   "home": {
     "apps": {
@@ -6494,7 +6542,8 @@
       "usageLimitReached": "<b>{{name}}</b> osiąga limit {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> osiąga limit {{amount}} i prosi o więcej",
       "usageLimitRaised": "<b>{{name}}</b> podnosi Twój limit na ten miesiąc",
-      "usageLimitRefused": "<b>{{name}}</b> odrzuca Twoją prośbę o więcej użycia"
+      "usageLimitRefused": "<b>{{name}}</b> odrzuca Twoją prośbę o więcej użycia",
+      "approvalDoing": "<b>{{name}}</b> prosi o zgodę: {{doing}}"
     },
     "usageLimit": {
       "runs_one": "{{count}} prośba w tym miesiącu",
@@ -6646,7 +6695,6 @@
     "summary_few": "{{count}} prośby czekają na ciebie",
     "summary_many": "{{count}} próśb czeka na ciebie",
     "summary_other": "{{count}} prośby czeka na ciebie",
-    "urgent": "najpilniejsza wygasa za {{time}}",
     "nothing": "Nic teraz na ciebie nie czeka.",
     "search": "Szukaj próśb",
     "filters": "Filtr",
@@ -6671,8 +6719,6 @@
       "draft": "chce zapisać wersję roboczą e-maila",
       "other": "prosi o zatwierdzenie"
     },
-    "left": "{{time}} na decyzję",
-    "leftUrgent": "wygasa za {{time}}",
     "trait": {
       "production": "Produkcja",
       "irreversible": "Nie da się cofnąć",
@@ -6799,7 +6845,7 @@
         "readsOnly": "Tylko odczytuje"
       },
       "undo": "Cofnięcie",
-      "deadline": "Pozostały czas",
+      "deadline": "Ważna do",
       "decides": "Kto decyduje",
       "state": "Stan",
       "why": "Dlaczego {{name}} prosi",
@@ -22010,6 +22056,10 @@
       "label": "Otwórz element",
       "description": "Otwiera całe wspomnienie lub wiadomość."
     },
+    "product_help": {
+      "label": "Czytaj strony pomocy",
+      "description": "Sprawdza na stronach pomocy, jak działa DougBot, by odpowiadać na pytania o aplikację."
+    },
     "remember": {
       "label": "Zapamiętaj",
       "description": "Zapisuje to, czego się nauczył: poprawkę, preferencję, fakt."
@@ -22530,7 +22580,6 @@
     "card": {
       "group": "Prośba agenta {{name}} o pomoc w przeglądarce",
       "group_female": "Prośba agentki {{name}} o pomoc w przeglądarce",
-      "left": "pozostało {{time}}",
       "where": "W przeglądarce agenta {{name}}",
       "where_female": "W przeglądarce agentki {{name}}",
       "open": "Otwórz",
@@ -23335,10 +23384,10 @@
       "offline": "Offline od {{time}}"
     },
     "ask": {
-      "banner": "{{name}} potrzebuje ciebie: „{{ask}}” · {{time}}",
-      "banner_female": "{{name}} potrzebuje ciebie: „{{ask}}” · {{time}}",
-      "bannerOther": "{{name}} zapytał {{person}}: „{{ask}}” · {{time}}",
-      "bannerOther_female": "{{name}} zapytała {{person}}: „{{ask}}” · {{time}}"
+      "banner": "{{name}} potrzebuje ciebie: „{{ask}}”",
+      "banner_female": "{{name}} potrzebuje ciebie: „{{ask}}”",
+      "bannerOther": "{{name}} zapytał {{person}}: „{{ask}}”",
+      "bannerOther_female": "{{name}} zapytała {{person}}: „{{ask}}”"
     },
     "state": {
       "opening": "Otwieranie komputera agenta {{name}}…",

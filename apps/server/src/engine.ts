@@ -100,6 +100,7 @@ import {
   createPhoneToolSource,
   createPlaceToolSource,
   createPortalToolSource,
+  createProductHelpToolSource,
   createPurchaseToolSource,
   createReactToolSource,
   createReleaseAsksToolSource,
@@ -724,6 +725,7 @@ export function buildEngine(o: EngineOptions) {
       }),
       createWikiToolSource({ pubsub: adapters.pubsub, search: context }),
       createContextToolSource(context),
+      createProductHelpToolSource(isAgentesCloud(config.PUBLIC_URL) ? "cloud" : "selfhost"),
       createHistoryToolSource({ blobs: artifacts.blobs }),
       createConnectorToolSource({
         ...connectorDeps,

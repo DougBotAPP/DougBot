@@ -4,7 +4,6 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { fullRequest } from "./approval-open";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle, showIn } from "./render";
 
@@ -25,7 +24,7 @@ const following = (state = seedState()) => {
   if (atlas) Object.assign(atlas, { approvalsLevel: "always", approvalsLevelOwn: true });
   return state;
 };
-const card = () => fullRequest();
+const card = async () => screen().getByRole("group", { name: "Pedido de autorização" });
 const openChoices = async (where: HTMLElement) => {
   await click(within(where).getByRole("button", { name: "Mudar quando perguntar" }));
   return screen().getByRole("dialog", { name: "Pedidos de autorização" });
@@ -52,7 +51,7 @@ describe("Mudar quando perguntar", () => {
     expect(calls(state, "approvals.approve")).toEqual([]);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
     expect(screen().queryByRole("dialog", { name: "Pedidos de autorização" })).toBeNull();
-    const toast = screen().getByRole("status");
+    const toast = document.querySelector(".ac-toast[role='status']") as HTMLElement;
     expect(toast.textContent).toContain("Ada agora: Nunca perguntar.");
     // Desfazer at the end of the toast's words: Ada follows the workspace again.
     await click(within(toast).getByRole("button", { name: "Desfazer" }));
@@ -72,7 +71,7 @@ describe("Mudar quando perguntar", () => {
     await click(within(dialog).getByRole("radio", { name: /Nunca perguntar/ }));
     expect(calls(state, "orgs.setApprovalsLevel")).toEqual([[ORG_ID, { level: "never", everyAgent: true }]]);
     expect(state.agents.every((a) => a.approvalsLevel === "never" && a.approvalsLevelOwn === false)).toBe(true);
-    const toast = screen().getByRole("status");
+    const toast = document.querySelector(".ac-toast[role='status']") as HTMLElement;
     expect(toast.textContent).toContain("Todos os agentes agora: Nunca perguntar.");
     await click(within(toast).getByRole("button", { name: "Desfazer" }));
     const atlas = state.agents.find((a) => a.id !== ADA_ID);

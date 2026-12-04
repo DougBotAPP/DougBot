@@ -9,6 +9,7 @@ import type { Permission } from "../lib/permissions";
 import type { Seat } from "../lib/seat";
 import type { AudienceChoice } from "../lib/who-sees";
 import type { LiveRef } from "../live/types";
+import type { MarketplaceOriginView } from "../marketplace/types";
 
 /** Whether a person owns the workspace (ADR 0085); what anyone may do comes from their roles (`OrgRole`). */
 export type Role = "owner" | "member";
@@ -1200,6 +1201,8 @@ export interface Agent {
    * person confirmed. Null or absent: an agent made before it (none shows).
    */
   setup?: AgentSetupChecklist | null;
+  /** Marketplace provenance and safe 3-way sync status (null when authored locally or hidden). */
+  marketplace?: MarketplaceOriginView | null;
 }
 
 /**
@@ -3641,6 +3644,8 @@ export interface AgentDetail {
   createdAt: string;
   /** Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look (absent from an older server). */
   photo?: string | null;
+  /** Marketplace provenance and safe 3-way sync status (null when authored locally or hidden). */
+  marketplace?: MarketplaceOriginView | null;
 }
 
 export interface Run {
@@ -5591,6 +5596,8 @@ export interface Skill {
   } | null;
   /** "Agentes melhoram as skills sozinhos" set for this skill; null: the workspace's setting. */
   agentsImprove?: boolean | null;
+  /** Marketplace provenance and safe 3-way sync status (null when authored locally or hidden). */
+  marketplace?: MarketplaceOriginView | null;
   createdAt: string;
   updatedAt: string;
 }

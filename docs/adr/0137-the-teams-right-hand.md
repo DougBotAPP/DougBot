@@ -641,3 +641,23 @@ thrashing", which reached the chat as the reply.
 - This replaces "It never stands in on an API key" in §7's 2026-11-04 amendment, and §11's "a person's plan on a computer that is away doesn't fall to the workspace's": a person whose own plan can't think is answered by what can, with the line saying so.
 - Upstream, an API key may now be spent for the right hand without anyone choosing it, only while its plan can't think, and the line says so each time it starts. Not in this fork ("never the key" above).
 - `mayFallBack` still excludes it: other agents' fallback rules are unchanged.
+
+## Addendum (2026-12-02): product answers come from the help pages (§3)
+
+Every agent, the right hand included, answers questions about DougBot itself from the help pages the server already
+ships (`@dougbot/i18n/help`), not from facts copied into prompts.
+
+- **`product_help`** (`packages/engine/src/product-help.ts`, `context:read`, read-only): a word match over the pages in
+  the language of the person behind the run, with English beside it, branded through `brandText` and `BRAND_SITE`
+  (`https://dougbot.app/docs/...`) with upstream-only blocks filtered out like `apps/web/src/docs/doug-docs.ts`. Rarer
+  words weigh more, a heading's twice. It returns the best three sections at most, each with its public docs link. No
+  network, no database. A miss lists the pages and says not to guess. Only the pages of the server's edition
+  (`HELP_PAGES`): a Cloud agent never answers from the self-host install, a self-hosted one never from the Cloud's
+  managed computer.
+- **One line in "What you can do"** for every run that has the tool: answer from it and link the page (or open the
+  screen with `offer_open_page` when the run has it), say you're not sure rather than guess, and a computer, a server or
+  a VPS is connected under Settings › Devices.
+- **`AI_PLAN_ANSWER`** keeps the vetted stance on a provider's terms and points at `product_help` (page `ai-plans`) for
+  which AIs, when one sign-in thinks for several agents (noting Cursor, Devin and OpenCode where each agent is its own OS
+  user), and how to switch.
+- The right hand's own lines point at Settings › Devices, where computers moved.
