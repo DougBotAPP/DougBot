@@ -81,6 +81,7 @@ import { useUnreadTitle } from "@/hooks/useUnreadTitle";
 import { inDesktopApp, useWarmDesktopDmRoutes } from "@/lib/desktop";
 import { markOpen } from "@/lib/perf";
 import { AgentAvatar } from "../AgentAvatar";
+import { useLocalAppsWords } from "../local-apps/words";
 import { useMarketplaceWords } from "../marketplace/words";
 import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "../NavDrawer";
 import { NewChannelDialog } from "../NewChannelDialog";
@@ -88,7 +89,7 @@ import { useNewAgent } from "../new-agent/NewAgentDialog";
 import { useOrg } from "../org-context";
 import { ChannelPhoto } from "../ProfilePhoto";
 import { AccountMenu, MenuWorkspaces } from "../Sidebar";
-import { useHiddenTools, useMediaOn, usePortalOn } from "../SidebarSetup";
+import { useHiddenTools, useLocalAppsOn, useMediaOn, usePortalOn } from "../SidebarSetup";
 import { openPalette, useSidebarCollapsed } from "../shell-events";
 import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
@@ -1035,8 +1036,10 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const shown = (id: string) => !hiddenTools.includes(id);
   const portalOn = usePortalOn();
   const mediaOn = useMediaOn();
+  const localAppsOn = useLocalAppsOn();
   const reviews = useVideoReviews(orgId);
   const reviewWords = useReviewWords();
+  const localAppsWords = useLocalAppsWords();
   const marketplaceWords = useMarketplaceWords();
   // Revisão holds materials and decisions (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-27): its dot is both.
   const inReview = (reviews.data ?? []).filter((r) => r.status === "in_review").length;
@@ -1105,6 +1108,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     { id: "usage", to: "/org/$orgId/settings/usage", icon: "chart", label: t("lab.usage") },
     ...page("calendar", "/org/$orgId/calendar", "calendar", t("shell.calendar")),
     ...page("dashboards", "/org/$orgId/dashboards", "chart", t("shell.dashboards")),
+    ...(localAppsOn ? page("localApps", "/org/$orgId/apps", "layers", localAppsWords.title) : []),
     ...(mediaOn ? page("media", "/org/$orgId/media", "image", t("shell.media")) : []),
   ];
   const others = me.organizations.length - 1;

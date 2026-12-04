@@ -52,6 +52,7 @@ export default defineConfig({
         input: {
           app: resolve("electron/preload/app.ts"),
           "main-window": resolve("electron/preload/main-window.ts"),
+          "local-app-window": resolve("electron/preload/local-app-window.ts"),
           cover: resolve("electron/preload/cover.ts"),
         },
         output: { format: "cjs", entryFileNames: "[name].cjs" },

@@ -72,3 +72,12 @@ test("a read of the app that never answers fails after its time, instead of keep
   await expect(readWithin(new Promise(() => {}), 20)).rejects.toThrow("this_mac_timeout");
   expect(await readWithin(Promise.resolve(7), 20)).toBe(7);
 });
+
+test("when sight is away or hidden, desktop.css stops infinite CSS animation loops", () => {
+  const css = readFileSync(path.join(import.meta.dir, "../src/desktop.css"), "utf8");
+  const at = css.indexOf('html[data-sight="away"]');
+  expect(at).toBeGreaterThan(-1);
+  const block = css.slice(at, css.indexOf("}", at));
+  expect(block).toContain('html[data-sight="hidden"]');
+  expect(block).toContain("animation-iteration-count: 1 !important");
+});

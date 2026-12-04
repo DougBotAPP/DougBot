@@ -129,6 +129,7 @@ import {
 import { createModelProviders, enableOpenRouterModels } from "@dougbot/providers";
 import { createApp } from "./app";
 import { createAuth } from "./auth";
+import { clientVitals } from "./client-vitals";
 import { buildEngine } from "./engine";
 import { startFirecrawlLocal } from "./firecrawl-local";
 import { startFreezeWatch } from "./freeze-watch";
@@ -798,6 +799,15 @@ async function boot(
   });
   restartHold = hold;
   const telemetry = worker ? null : startTelemetry({ db: database.db, config, log });
+  const clientVitalsTimer = worker
+    ? null
+    : setInterval(() => {
+        // The apps' starts, step by step and by build, in the log: what two builds did at start, side by side (ADR 0268).
+        for (const line of clientVitals.takeStartups()) log.info("client startups", { ...line });
+        const vitals = clientVitals.take();
+        if (vitals) log.info("client vitals", { vitals });
+      }, 60_000);
+  clientVitalsTimer?.unref?.();
   // Whether a newer DougBot server is out, once a day (docs/adr/doug-0071-outdated-server-notice.md).
   const serverCheck = worker ? null : startServerUpdateCheck({ db: database.db, config, log });
 
@@ -996,6 +1006,7 @@ async function boot(
     // HTTP stops taking requests (the new deploy serves them). Not awaited: the
     // promise resolves only once every socket is closed, and browser tabs never close theirs.
     telemetry?.stop();
+    if (clientVitalsTimer) clearInterval(clientVitalsTimer);
     serverCheck?.stop();
     void server?.stop();
     void operator?.stop();

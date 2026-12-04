@@ -309,6 +309,11 @@ export const RESET_ERASES = [
   // Marketplace installs and published listings (docs/adr/doug-0114-marketplace-bots-skills.md): installs first.
   "marketplace_installs",
   "marketplace_listings",
+  // Installable Mini-Apps (docs/adr/doug-0133-mini-apps.md): states & versions first.
+  "local_app_states",
+  "local_app_versions",
+  "local_app_removed_starters",
+  "local_apps",
 ] as const;
 
 /**

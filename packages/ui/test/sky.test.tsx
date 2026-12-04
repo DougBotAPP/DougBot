@@ -23,6 +23,7 @@ import {
   softTones,
   spriteTone,
   startSky,
+  watchSight,
 } from "../src";
 import { PIXEL_ART } from "../src/brand/doug";
 import { CLEAR_PX } from "../src/sky/engine";
@@ -281,6 +282,35 @@ describe("the sky's loop", () => {
     }
     // Stopped, the sky no longer listens.
     expect(page.listening()).toBe(0);
+  });
+
+  test("nobody looking (sight away/hidden) holds skies still and wakes them when present returns", async () => {
+    Object.defineProperty(document, "hidden", { value: false, configurable: true });
+    document.hasFocus = () => true;
+    const stopSight = watchSight(60_000);
+    const page = await skyPage(false);
+    try {
+      page.frames(200);
+      const before = page.draws();
+      expect(before).toBeGreaterThan(1);
+
+      Object.defineProperty(document, "hidden", { value: true, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      page.frames(100);
+      const frozen = page.draws();
+      page.frames(400);
+      expect(page.draws()).toBe(frozen);
+      expect(page.pending()).toBe(0);
+
+      Object.defineProperty(document, "hidden", { value: false, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      page.frames(300);
+      expect(page.draws()).toBeGreaterThan(frozen + 5);
+    } finally {
+      page.close();
+      stopSight();
+      Object.defineProperty(document, "hidden", { value: false, configurable: true });
+    }
   });
 });
 

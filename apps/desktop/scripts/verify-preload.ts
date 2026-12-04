@@ -166,7 +166,7 @@ function onlyWorlds(file: string, run: Run, names: string[]) {
   const main = run(file, { [CHANNELS.bootInfo]: info });
   onlyWorlds(file, main, ["__agentesDesktop", "__TAURI_INTERNALS__"]);
   const desktop = main.worlds.get("__agentesDesktop") as Record<string, unknown> | undefined;
-  for (const key of ["servers", "files", "connectorReturn", "workspaces", "appIcon"]) {
+  for (const key of ["servers", "files", "connectorReturn", "workspaces", "appIcon", "localApps"]) {
     if (desktop?.[key] !== true) fail(`${file}: __agentesDesktop.${key} must be true.`);
   }
   if (desktop?.version !== info.version || desktop?.platform !== info.platform || desktop?.engine !== "electron") {
@@ -276,6 +276,17 @@ for (const label of APP_WINDOWS) {
   const stranger = run("app.cjs", {});
   if (stranger.worlds.size > 0)
     fail(`app.cjs exposes ${[...stranger.worlds.keys()].join(", ")} to a window the main process doesn't know.`);
+}
+
+// Standalone Mini-App window preload: one frozen global, fixed IPC channels only.
+{
+  const file = "local-app-window.cjs";
+  const localWin = run(file, {});
+  onlyWorlds(file, localWin, ["__dougbotLocalApp"]);
+  const bridge = localWin.worlds.get("__dougbotLocalApp") as Record<string, unknown> | undefined;
+  for (const fn of ["openChat", "install", "uninstall", "addToDesktop", "removeFromDesktop", "listInstalled"]) {
+    if (typeof bridge?.[fn] !== "function") fail(`${file}: __dougbotLocalApp.${fn} must be a function.`);
+  }
 }
 
 if (failures.length > 0) {

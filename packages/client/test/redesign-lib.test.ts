@@ -32,7 +32,11 @@ describe("the five places", () => {
     const tiles = toolTilesHere(["wiki"], { media: false, whatsapp: true });
     expect(tiles).not.toContain("wiki");
     expect(tiles).not.toContain("media");
+    expect(tiles).not.toContain("localApps");
     expect(tiles).toContain("whatsapp");
+
+    expect(toolTilesHere([], { media: false, whatsapp: false, localApps: true })).toContain("localApps");
+    expect(toolTilesHere(["localApps"], { media: false, whatsapp: false, localApps: true })).not.toContain("localApps");
   });
 });
 
