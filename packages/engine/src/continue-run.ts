@@ -15,7 +15,8 @@ import { requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { personCanPost } from "./routine-state";
 import { ACTIVE_RUN_STATUSES, takeInbox } from "./run-inbox";
-import { continuableEnd } from "./runs";
+import { placeAfter } from "./run-scope";
+import { continuableEnd, replyThreadOf } from "./runs";
 import { withoutSteerNote } from "./steer-framing";
 import { announceWork, reopenWork, updatesThreadOf } from "./works";
 
@@ -194,8 +195,9 @@ async function startContinuation(deps: { db: Database; pubsub?: PubSub }, c: Con
   const { stopped, reply, work, ending, transcript } = c;
   const orgId = stopped.orgId;
   // The new run answers where the stopped reply is: its thread, or (flat: a DM) the reply itself. Long work (ADR 0121)
-  // goes on in its own thread, as the same work.
-  const threadRootId = (work ? updatesThreadOf(work) : null) ?? reply.threadId ?? reply.id;
+  // goes on in its own thread, as the same work; a handed one where it was handed the work, not where it reports.
+  const place = placeAfter(stopped, reply);
+  const threadRootId = (work ? updatesThreadOf(work) : null) ?? place.threadRootId;
   const roots = [...new Set([stopped.threadRootId, threadRootId])];
   // A DM is one conversation; a channel's are its threads.
   const inConversation = c.channelKind === "dm" ? undefined : inArray(agentRuns.threadRootId, roots);
@@ -243,6 +245,7 @@ async function startContinuation(deps: { db: Database; pubsub?: PubSub }, c: Con
         channelId: stopped.channelId,
         threadRootId,
         triggerMessageId: reply.id,
+        replyInThread: place.replyInThread,
         trigger: stopped.trigger === "router" ? "mention" : stopped.trigger,
         hop: c.stretch ? c.stretch.hop : 1,
         stretchId: c.stretch ? (c.stretch.id ?? newRunId) : newRunId,
@@ -407,6 +410,8 @@ export async function restartAfterStopAndSend(
   if (!said) return null;
   const [person] = await db.select({ name: users.name }).from(users).where(eq(users.id, by));
   const line = `[${person?.name ?? "A person"} stopped you to say this:]\n\n${said.body}`;
+  // It goes on where the stopped run answers, wherever the message that stopped it is (ADR 0214).
+  const place = placeAfter(stopped, said);
   const newRunId = Bun.randomUUIDv7();
   const created = await db
     .transaction(async (tx) => {
@@ -418,7 +423,7 @@ export async function restartAfterStopAndSend(
           orgId: stopped.orgId,
           agentId: stopped.agentId,
           channelId: stopped.channelId,
-          threadRootId: said.threadId ?? said.id,
+          ...place,
           triggerMessageId: said.id,
           trigger: stopped.trigger === "router" ? "mention" : stopped.trigger,
           // The person's message is its stretch (ADR 0089).
@@ -477,6 +482,7 @@ export async function restartAfterStopAndSend(
     runId: stopped.id,
     messageIds: [said.id],
   });
-  await publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, runId: newRunId });
+  const threadId = replyThreadOf({ ...place, triggerMessageId: said.id });
+  await publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, threadId, runId: newRunId });
   return newRunId;
 }

@@ -11152,6 +11152,7 @@
       "openShort": "열기",
       "reply": "답장",
       "replies_other": "답장 {{count}}개",
+      "replying_other": "스레드에서 답장 중: {{names}}",
       "taskReplies_other": "작업 #{{number}} · 답글 {{count}}개",
       "closed_other": "스레드 닫힘 · {{title}} · 메시지 {{count}}개",
       "archived_other": "보관된 스레드 {{count}}개는 여기에 표시되지 않아요",
@@ -19595,7 +19596,8 @@
       "talk": "{{name}}과(와) 대화",
       "missing": "이 대화는 더 이상 여기에 없어요.",
       "helping": "{{name}} 돕는 중",
-      "see": "대화 보기"
+      "see": "대화 보기",
+      "relay": "{{name}}의 답변: {{excerpt}}. 대화 보기"
     },
     "unshown": "이 메시지를 표시할 수 없어요",
     "unshownPart": "이 메시지의 일부를 표시할 수 없어요",

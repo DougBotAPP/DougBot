@@ -63633,5 +63633,14 @@
   },
   "approvalsLevel.whenAsksLine": {
     "value": "Ask before acting: {{level}}"
+  },
+  "threads.line.replying": {
+    "value": {
+      "one": "{{names}} is replying in the thread",
+      "other": "{{names}} are replying in the thread"
+    }
+  },
+  "chat.consultPanel.relay": {
+    "value": "{{name}}'s answer: {{excerpt}}. See the conversation"
   }
 }

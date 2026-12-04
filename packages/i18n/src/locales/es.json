@@ -11895,6 +11895,9 @@
       "replies_one": "{{count}} respuesta",
       "replies_many": "{{count}} respuestas",
       "replies_other": "{{count}} respuestas",
+      "replying_one": "{{names}} está respondiendo en el hilo",
+      "replying_many": "{{names}} están respondiendo en el hilo",
+      "replying_other": "{{names}} están respondiendo en el hilo",
       "taskReplies_one": "Tarea #{{number}} · {{count}} respuesta",
       "taskReplies_many": "Tarea #{{number}} · {{count}} respuestas",
       "taskReplies_other": "Tarea #{{number}} · {{count}} respuestas",
@@ -20730,7 +20733,8 @@
       "talk": "Hablar con {{name}}",
       "missing": "Esta conversación ya no está aquí.",
       "helping": "ayudando a {{name}}",
-      "see": "Ver conversación"
+      "see": "Ver conversación",
+      "relay": "Respuesta de {{name}}: {{excerpt}}. Ver la conversación"
     },
     "unshown": "Este mensaje no se pudo mostrar",
     "unshownPart": "Parte de este mensaje no se pudo mostrar",

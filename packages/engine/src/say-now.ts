@@ -9,6 +9,7 @@ import { type AgentRun, isTerminal, replyThreadOf } from "./runs";
 import { runStretchOf } from "./stretch";
 import { maskCredentials, scrubSignIns } from "./tool-detail";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { openTurnThreadAfterWork, TURN_THREAD_AFTER_MS } from "./turn-thread";
 import { withWikiLinks } from "./wiki-links";
 import { inTaskRoom, movableRun } from "./works";
 
@@ -32,6 +33,8 @@ export interface SaidNow {
   messageId: string;
   /** The transcript's assistant message that called it: what the model wrote up to it was said, never the reply. */
   at?: number;
+  /** Posted in a channel's main timeline: a second message of the run goes under it (`Transcript.turnLine`). */
+  main?: true;
 }
 
 /**
@@ -178,9 +181,17 @@ export function createSayNowToolSource(deps: { pubsub?: PubSub }): ToolSource {
         };
       const [view] = await withWikiLinks(ctx.db, run.orgId, [messageView(outcome.message)]);
       if (view && deps.pubsub) await publishMessageCreated(deps.pubsub, view);
+      const main = outcome.message.threadId === null;
+      // Said in a channel's main timeline: work that goes on past a while goes on in this line's thread (ADR 0261).
+      // ponytail: an in-process timer, lost if this server stops; the run's second message still opens the thread.
+      if (main)
+        setTimeout(
+          () => void openTurnThreadAfterWork(ctx.db, deps.pubsub, run.id, outcome.message.id).catch(() => false),
+          TURN_THREAD_AFTER_MS,
+        ).unref?.();
       return {
         content: "Posted. Do the work now; your final message brings the result, without repeating this line.",
-        data: { saidNow: { text, messageId: outcome.message.id } },
+        data: { saidNow: { text, messageId: outcome.message.id, ...(main ? { main: true } : {}) } },
       };
     },
   };

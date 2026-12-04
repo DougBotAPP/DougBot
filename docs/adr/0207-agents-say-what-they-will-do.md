@@ -178,3 +178,7 @@ for the answer: the reply does.
   request, with its own model call, its own rules and a race with the task's reply), and it can move the
   conversation: it may answer, promise or ask what the task then doesn't follow, and a message sent meanwhile would
   have two readers.
+
+## Addendum 2026-12-02: a line in a channel no longer opens a thread by itself
+
+In a channel's main timeline the `say_now` line stays there with its run (ADR 0261, addendum of 2026-12-02): the run moves into the line's thread only when the executor posts a second message or is still at work 30 seconds (`TURN_THREAD_AFTER_MS`) after the line (`openTurnThreadAfterWork`). The tool's result carries `saidNow.main` for a line in the main timeline, so the executor treats it as the turn's first line.

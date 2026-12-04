@@ -54,6 +54,81 @@ test("a greeting routine posts exactly one message: the greeting, tagged with th
   expect(rr).toMatchObject({ status: "reported", messageId: posted[0]?.id, summary: "Bom dia enviado." });
 });
 
+test("a routine that posts again in the same place the same day adds to its first post, counting nothing new", async () => {
+  const said = ["Testes de hoje: 41 passaram, 2 falharam.", "Testes de novo: 43 passaram."];
+  let n = 0;
+  f = await setup({
+    handOff: true,
+    reply: (req) => {
+      if (!isRoutine(req)) return { chunks: ["A conversation run should not have run."] };
+      if (seen(req).includes("Posted.")) return { chunks: ["Feito."] };
+      return { chunks: [], toolUses: [{ name: "hand_off", input: { message: said[n++] } }] };
+    },
+  });
+  const routine = await channelRoutine(f, { name: "Testes", prompt: "Rode os testes e diga como foram." });
+  await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+  await drainOutbox(f.db, f.handlers);
+  const notified = (await f.db.select().from(schema.notifications)).length;
+  await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+  await drainOutbox(f.db, f.handlers);
+
+  const posted = await messagesIn(f, f.general.id);
+  expect(posted.map((m) => m.body)).toEqual([`${said[0]}\n\n${said[1]}`]);
+  expect(posted[0]?.editedAt).not.toBeNull();
+  const runs = await f.db.select().from(schema.routineRuns);
+  expect(runs.map((r) => [r.status, r.messageId])).toEqual([
+    ["reported", posted[0]?.id ?? null],
+    ["reported", posted[0]?.id ?? null],
+  ]);
+  expect((await f.db.select().from(schema.notifications)).length).toBe(notified);
+
+  // A sealed post (ADR 0190) keeps its words apart from its body: the next repeat is a message of its own.
+  const night = "Testes à noite: 43 passaram.";
+  said.push(night);
+  await f.db
+    .update(schema.messages)
+    .set({ meta: { ...posted[0]?.meta, confidential: true } })
+    .where(eq(schema.messages.id, posted[0]?.id ?? ""));
+  await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+  await drainOutbox(f.db, f.handlers);
+  expect((await messagesIn(f, f.general.id)).map((m) => m.body)).toEqual([`${said[0]}\n\n${said[1]}`, night]);
+});
+
+test("DougBot: same-day repeat does not fold into a post carrying structured routineReport or proactiveProposals", async () => {
+  const said = ["Relatório com cards.", "Segunda checagem com propostas.", "Terceira checagem."];
+  let n = 0;
+  f = await setup({
+    handOff: true,
+    reply: (req) => {
+      if (!isRoutine(req)) return { chunks: ["A conversation run should not have run."] };
+      if (seen(req).includes("Posted.")) return { chunks: ["Feito."] };
+      return { chunks: [], toolUses: [{ name: "hand_off", input: { message: said[n++] } }] };
+    },
+  });
+  const routine = await channelRoutine(f, { name: "Vigília", prompt: "Cheque e gere relatório." });
+  await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+  await drainOutbox(f.db, f.handlers);
+  const [first] = await messagesIn(f, f.general.id);
+  await f.db
+    .update(schema.messages)
+    .set({ meta: { ...first?.meta, routineReport: { checked: ["ok"], missing: [], next: [] } } })
+    .where(eq(schema.messages.id, first?.id ?? ""));
+
+  await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+  await drainOutbox(f.db, f.handlers);
+  const afterSecond = await messagesIn(f, f.general.id);
+  expect(afterSecond.map((m) => m.body)).toEqual(said.slice(0, 2));
+
+  const second = afterSecond[1];
+  await f.db
+    .update(schema.messages)
+    .set({ meta: { ...second?.meta, proactiveProposals: [{ id: "p1", kind: "task", title: "Criar tarefa" }] } })
+    .where(eq(schema.messages.id, second?.id ?? ""));
+  await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+  await drainOutbox(f.db, f.handlers);
+  expect((await messagesIn(f, f.general.id)).map((m) => m.body)).toEqual(said);
+});
+
 test("a watch routine with news that needs the agent hands off once: one notice, one run that tells the people", async () => {
   f = await setup({
     handOff: true,

@@ -12280,6 +12280,10 @@
       "replies_few": "{{count}} ответа",
       "replies_many": "{{count}} ответов",
       "replies_other": "{{count}} ответа",
+      "replying_one": "{{names}} отвечает в ветке",
+      "replying_few": "{{names}} отвечают в ветке",
+      "replying_many": "{{names}} отвечают в ветке",
+      "replying_other": "{{names}} отвечают в ветке",
       "taskReplies_one": "Задача #{{number}} · {{count}} ответ",
       "taskReplies_few": "Задача #{{number}} · {{count}} ответа",
       "taskReplies_many": "Задача #{{number}} · {{count}} ответов",
@@ -21343,7 +21347,8 @@
       "talk": "Написать {{name}}",
       "missing": "Этого разговора здесь больше нет.",
       "helping": "помогает {{name}}",
-      "see": "Показать разговор"
+      "see": "Показать разговор",
+      "relay": "Ответ от {{name}}: {{excerpt}}. Открыть разговор"
     },
     "unshown": "Это сообщение не удалось показать",
     "unshownPart": "Часть этого сообщения не удалось показать",

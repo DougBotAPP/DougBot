@@ -91,3 +91,13 @@ test("the composer names whom it writes to in its placeholder only: no face in a
       /\bface[=:]\s*[{<]<?AgentFace/,
     );
 });
+
+test("consulted agents' plain talk folds into relays or their pair row on mobile too (PR #1839)", () => {
+  const screen = readFileSync(join(import.meta.dir, "../../src/features/chat/ChatScreen.tsx"), "utf8");
+  expect(screen).toContain("relayedAnswers(");
+  expect(screen).toContain('if (r.standIn) return "consult-line";');
+  expect(screen).toContain("<ConsultPairRow");
+  const row = readFileSync(join(import.meta.dir, "../../src/features/chat/MessageRow.tsx"), "utf8");
+  expect(row).toContain("<RelayQuote relay={relay} channelId={m.channelId} />");
+  expect(row).toContain("<ThreadReplyingLink");
+});
