@@ -151,10 +151,10 @@ export interface ComposerProps {
   /** The button in the empty field that opens the GIFs and stickers (null where neither can be sent). */
   media?: { label: string; onPress: () => void } | null;
   /**
-   * Dictation (null where voice is off): `mic` is the green button at the field's end while nothing is typed (words put
-   * the send in its place); while it records or
-   * makes out the words, `overlay` takes the field's place over its own glass (drawing no surface of its own): the
-   * field's words and "+" go invisible under it and its other buttons step aside.
+   * Dictation (null where voice is off): `mic` stays available when nothing is typed (also with files waiting) and
+   * while recording; typed words put only send in its place. While it records or makes out the words, `overlay` takes
+   * the field's place over its own glass (drawing no surface of its own): the field's words and "+" go invisible under
+   * it and its other buttons step aside.
    */
   dictation?: { mic: ReactNode; overlay: ReactNode | null; active: boolean } | null;
   /**
@@ -390,6 +390,9 @@ export function Composer({
   const button = (has || stopMode || sendPop.popping) && !dictating;
   const mediaButton = media && !has && !dictating ? media : null;
   const mic = dictation?.mic ?? null;
+  // The microphone stays whenever no words are typed (also with files waiting) and while recording;
+  // typed words, stop mode or the send pop hide it (ADR 0100).
+  const showMic = Boolean(mic) && (dictating || (!typed && !stopMode && !sendPop.popping));
 
   const put = (next: string, at = next.length) => {
     setText(next);
@@ -666,11 +669,11 @@ export function Composer({
               </PressScale>
             </Animated.View>
           ) : null}
-          {/* The microphone while nothing is typed (or while it records); words in the field put the send in its place. */}
-          {mic && !button ? <View style={styles.micBox}>{mic}</View> : null}
-          {!button && !mediaButton && !dictating && !holding && !mic && voiceOff ? (
+          {/* The microphone while nothing is typed (also with files waiting) or while it records; typed words hide it. */}
+          {showMic ? <View style={styles.micBox}>{mic}</View> : null}
+          {!button && !mediaButton && !dictating && !holding && !showMic && voiceOff ? (
             <VoiceButton label={voiceOff.label} onPress={voiceOff.onPress} />
-          ) : !button && !mediaButton && !dictating && !holding && !mic ? (
+          ) : !button && !mediaButton && !dictating && !holding && !showMic ? (
             // Nothing to send yet: the send's place stays, quiet, so the field never shifts when words come.
             <View
               style={[styles.send, styles.idle, { backgroundColor: colors.plate }]}
@@ -687,6 +690,7 @@ export function Composer({
               label={stopMode && working?.stop ? working.stop.label : t("mobile.a11y.send")}
               onPress={press}
               hold={hold}
+              instantExit={showMic}
             />
           ) : null}
           {dictation?.overlay ?? null}
@@ -749,6 +753,7 @@ function SendButton({
   onPress,
   hold = null,
   popped,
+  instantExit = false,
 }: {
   /** Changes on every send: the button pops. */
   popped: number;
@@ -756,6 +761,7 @@ function SendButton({
   label: string;
   onPress: () => void;
   hold?: { hint: string; onHold: () => void } | null;
+  instantExit?: boolean;
 }) {
   const { colors, reducedMotion, motion } = useTheme();
   const mode = useSharedValue(stop ? 1 : 0);
@@ -833,7 +839,7 @@ function SendButton({
   return (
     <Animated.View
       entering={reducedMotion ? SEND_FADE_IN : SEND_IN}
-      exiting={reducedMotion ? SEND_FADE_OUT : SEND_OUT}
+      exiting={instantExit ? undefined : reducedMotion ? SEND_FADE_OUT : SEND_OUT}
       style={styles.sendBox}
     >
       <SendPop count={popped} size={SEND} radius={BUTTON_RADIUS} reduced={reducedMotion}>

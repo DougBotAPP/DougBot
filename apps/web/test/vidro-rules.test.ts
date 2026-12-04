@@ -82,4 +82,12 @@ describe("the glass's rules in every stylesheet", () => {
     );
     expect(found).toEqual([]);
   });
+
+  test("attaching files leaves the microphone available until text is typed or Send is stopping an agent", () => {
+    const vidro = sheets.find((s) => s.path.endsWith("styles/vidro.css"))?.css ?? "";
+    expect(vidro).not.toMatch(/\.ac-composer:has\(\.ac-composer__send\[data-ready\]\)\s*\.ac-composer__mic/);
+    expect(vidro).toMatch(
+      /\.ac-composer:is\(\[data-typed\],\s*:has\(\.ac-composer__send\[data-mode="stop"\]\)\)\s*\.ac-composer__mic/,
+    );
+  });
 });
