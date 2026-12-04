@@ -28,9 +28,11 @@ export function smtpFailure(
   const port = parsed.port || (implicit ? "465" : "587");
   if (error.code === "EAUTH" || [530, 534, 535].includes(error.responseCode ?? 0)) return "auth";
   if (/ENOTFOUND|EAI_AGAIN|EDNS|getaddrinfo/i.test(said)) return "host";
-  // TLS spoken to a port that starts in plain text, and the other way round.
-  if (implicit && /wrong version number|packet length too long|record layer|\bEPROTO\b/i.test(said))
+  // TLS spoken to a port that starts in plain text, and the other way round. OpenSSL writes the reason with spaces,
+  // Bun's BoringSSL with underscores.
+  if (implicit && /wrong.version.number|packet.length.too.long|record.layer|\bEPROTO\b/i.test(said)) {
     return "useStarttls";
+  }
   if (!implicit && port === "465" && /greeting|ETIMEDOUT|timeout|closed/i.test(said)) return "useTls";
   if (/certificate|self.signed|CERT_|altnames/i.test(said)) return "certificate";
   if (/STARTTLS|ETLS/i.test(said)) return "noStarttls";

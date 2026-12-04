@@ -407,6 +407,11 @@ test("a wrong SMTP password, STARTTLS missing and a closed port stop the setup, 
   expect(plain.out.replace(/\s+/g, " ")).toContain("smtp:// requires STARTTLS");
   expect(plain.out).toContain("?requireTLS=false");
 
+  // TLS from the start on a port that begins without it: the real error, as Bun words it.
+  const early = await withSmtp(mail.url().replace("smtp://", "smtps://"));
+  expect(early.code).toBe(1);
+  expect(early.out.replace(/\s+/g, " ")).toContain("this port starts without TLS");
+
   const closed = await withSmtp("smtps://ana:x@127.0.0.1:1", "pt_BR.UTF-8");
   expect(closed.code).toBe(1);
   expect(closed.written).not.toContain(".env");
