@@ -45,6 +45,7 @@ const HELD: Readonly<Record<string, Place>> = {
   agents: "tools",
   memory: "tools",
   marketplace: "tools",
+  apps: "tools",
 };
 
 /** The place a page of the workspace belongs to (`/org/{orgId}/…`), or null (the settings, a page of its own). */
@@ -78,6 +79,7 @@ export const TOOL_TILES = [
   "notifications",
   "memory",
   "marketplace",
+  "localApps",
 ] as const;
 export type ToolTile = (typeof TOOL_TILES)[number];
 

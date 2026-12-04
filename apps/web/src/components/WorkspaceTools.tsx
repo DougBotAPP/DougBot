@@ -58,12 +58,27 @@ export function WorkspaceToolsCard() {
         ? review.title
         : id === "marketplace"
           ? marketplace.title
-          : t(`shell.${id}`);
+          : id === "localApps"
+            ? i18n.language?.toLowerCase().startsWith("pt")
+              ? "Mini-apps"
+              : "Mini-apps"
+            : t(`shell.${id}`);
   const mark = (id: WorkspaceTool) =>
     id === "whatsapp" ? (
       <WhatsAppMark size={16} />
     ) : (
-      <Icon name={id === "review" ? "video" : id === "marketplace" ? "sparkle" : SIDEBAR_TOOLS[id].icon} size={16} />
+      <Icon
+        name={
+          id === "review"
+            ? "video"
+            : id === "marketplace"
+              ? "sparkle"
+              : id === "localApps"
+                ? "layers"
+                : SIDEBAR_TOOLS[id].icon
+        }
+        size={16}
+      />
     );
   const set = (id: WorkspaceTool, on: boolean) => {
     const next = on ? hidden.filter((x) => x !== id) : [...hidden.filter((x) => x !== id), id];

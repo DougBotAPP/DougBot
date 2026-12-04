@@ -9,6 +9,7 @@ import type { OnboardingStepId } from "../lib/onboarding";
 import { type LodiPrefs, lodiPrefsOf } from "../lib/right-hand-prefs";
 import { CLOUD_SERVER, withoutTrailingSlashes } from "../lib/server";
 import { createLiveApi } from "../live/api";
+import { createLocalAppsApi } from "../local-apps/api";
 import { createMarketplaceApi } from "../marketplace/api";
 import type { MediaGenerationView, MediaOverview, MediaRef, MediaTopup } from "../media/types";
 import { consultSeeds } from "../realtime/consults";
@@ -2316,6 +2317,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     dashboards: createDashboardsApi(request),
     kanban: createKanbanApi(request, files),
     marketplace: createMarketplaceApi(request),
+    localApps: createLocalAppsApi(request),
     crm: createCrmApi(request, files),
     calibration: createCalibrationApi(request),
     media: {

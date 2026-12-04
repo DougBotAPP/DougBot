@@ -30,6 +30,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { openLivePage } from "@/components/live/open";
+import { SaveAsApp } from "@/components/local-apps/SaveAsApp";
 import { useOrg } from "@/components/org-context";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { copyText } from "@/lib/context-menu";
@@ -95,6 +96,9 @@ export function ArtifactViewer({
   const text = a && !editing ? artifactText(a.content) : undefined;
   // A table is saved whole as a new version; a document is a live file edited on its own page (ADR 0200).
   const canEditNow = Boolean(a?.canEdit && !old && !editing && a?.kind === "table");
+  const canSaveApp = Boolean(
+    a && (a.kind === "html" || (a.content.kind === "block" && !a.content.spec && Boolean(a.content.html?.trim()))),
+  );
   // A snapshot (a screenshot, a photo) has no versions: no history beside it, no "Enviar nova versão" (ADR 0019).
   const versioned = a?.versioned !== false;
   const canUploadVersion = Boolean(a?.canEdit && !old && a?.kind === "file" && versioned);
@@ -220,6 +224,16 @@ export function ArtifactViewer({
           label={uploader.busy ? t("files.uploadingVersion") : t("files.uploadVersion")}
           busy={uploader.busy}
           onFiles={(files) => void uploader.upload(files.slice(0, 1), { artifactId: a.id })}
+        />
+      )}
+      {canSaveApp && a && (
+        <SaveAsApp
+          orgId={org.id}
+          artifactId={a.id}
+          onSaved={(saved) => {
+            onClose();
+            void navigate({ to: "/org/$orgId/apps/$appId", params: { orgId: org.id, appId: saved.id } });
+          }}
         />
       )}
       {canEditNow && (

@@ -30,6 +30,7 @@ export * from "./lib/bot-state";
 export * from "./lib/client-custom";
 export * from "./lib/doug-team";
 export * from "./live/light";
+export * from "./local-apps";
 export * from "./marketplace";
 export * from "./media/brand";
 export * from "./media/inputs";

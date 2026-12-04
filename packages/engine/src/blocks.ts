@@ -17,6 +17,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import type { Judge } from "./judge";
+import { validateUses } from "./local-apps/types";
 import { MAX_MESSAGE_LENGTH, type MessageView, postPersonMessage } from "./messages";
 import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } from "./no-ask";
 import type { Notice } from "./notices";
@@ -470,6 +471,12 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
           type: "string",
           description: "Only when no part can show it: your own page, which runs only when a person presses it",
         },
+        uses: {
+          type: "array",
+          items: { type: "string", maxLength: 160 },
+          maxItems: 32,
+          description: "Optional capabilities for HTML blocks saved as Mini-Apps: 'state' and/or '<connector>:<tool>'",
+        },
         block_id: { type: "string", minLength: 36, maxLength: 36, description: "A block of yours to replace" },
       },
       required: ["title"],
@@ -486,6 +493,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
         const title = str(input.title);
         const subtitle = str(input.subtitle).trim() || undefined;
         const blockId = str(input.block_id);
+        const uses = validateUses(input.uses);
         // A server action is the server's to make (docs/adr/doug-0020-doug-sector-cards.md §4): an agent's block can't.
         if (hasSpec && specActs(parseBlockSpec(spec)).length > 0) {
           return failed(new Error('a button can\'t have "act" in your blocks: use "say" to answer you, or "open"'));
@@ -493,7 +501,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
         // A spec when there is one: a page runs only on a click, so the parts win when the agent sent both.
         const content: Extract<ArtifactContent, { kind: "block" }> = hasSpec
           ? { kind: "block", spec: spec as BlockSpec, subtitle }
-          : { kind: "block", html, subtitle };
+          : { kind: "block", html, subtitle, ...(uses.length > 0 ? { uses } : {}) };
         const a = blockId
           ? await updateArtifact(deps, actor, ctx.orgId, blockId, { content, note: "updated", title })
           : await createConversationArtifact(deps, actor, ctx.orgId, { title, content });

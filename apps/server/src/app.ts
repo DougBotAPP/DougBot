@@ -62,6 +62,7 @@ import { knowledgeRoutes } from "./routes/app/knowledge";
 import { legalRoutes } from "./routes/app/legal";
 import { liveRoutes } from "./routes/app/live";
 import { liveVoiceRoutes } from "./routes/app/live-voice";
+import { localAppRoutes } from "./routes/app/local-apps";
 import { machineAccountRoutes } from "./routes/app/machine-accounts";
 import { mailRoutes } from "./routes/app/mail";
 import { managementRoutes } from "./routes/app/management";
@@ -305,6 +306,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", kanbanRoutes(deps));
     api.route("/app", crmRoutes(deps));
     api.route("/app", marketplaceRoutes(deps));
+    api.route("/app", localAppRoutes(deps));
     api.route("/app", dashboardRoutes(deps));
     api.route("/app", telemetryRoutes(deps));
     api.route("/app", serverUpdateRoutes(deps, { fetch: deps.extras?.updateFetch }));
