@@ -129,3 +129,33 @@ tags and only when Actions run at all.
   without the emulation for arm64 gets the command that installs it, and nothing is pushed.
 - Until dougbot.app's update calls it, `latest` stays amd64 only: wiring it is a change on that machine, made by its
   maintainers.
+
+## Addendum 2026-12-04: the installer and the setup speak Portuguese
+
+`curl -fsSL https://dougbot.app/install | sh` asked every question in English. DougBot's people are in Brazil, and
+someone who never set up a server stops at the first English question.
+
+- **Two languages, Brazilian Portuguese and English**, in both parts: `install.sh` and the setup. Everything a person
+  reads from them is in the layer: questions, options, help, errors, the plan, the `.env`'s header and the end with the
+  address and what to do next.
+- **Which one**, first match: `--lang pt|en`; `DOUGBOT_SETUP_LANG` or `DOUGBOT_LANG`; the computer's locale, read as
+  POSIX does (`LC_ALL`, then `LC_MESSAGES`, then `LANG`): a Portuguese locale gets Portuguese, one of another language
+  English.
+- **A locale that names no language (unset, `C`, `C.UTF-8`, `POSIX`) gets Portuguese.** That is what a new server, a
+  container or cloud-init often has, it says nothing about who is reading, and the people who arrive through
+  dougbot.app are Brazilian: someone who reads English pays one `--lang en`, while the other default would leave the
+  person this is for with English they can't read. A server whose image sets `en_US.UTF-8` does name a language and
+  gets English, whoever rents it; `--lang pt` is the way there.
+- **The words stay in the setup.** `packages/setup` is MIT and bundles nothing of the AGPL workspace, so it doesn't use
+  `@dougbot/i18n`: `src/text/en.ts` and `src/text/pt.ts` hold the same keys (the type and a test hold them together),
+  `src/lang.ts` chooses. `install.sh` has no catalog: each line is written in both languages side by side
+  (`pick "English" "Português"`), and a test holds that nothing is said outside `pick` and that both sides carry the
+  same values. A test holds the shell's choice equal to the setup's.
+- **What scripts read doesn't change with the language:** option names and their values, `--json`'s keys and each
+  failure's `check`. `y` and `n` answer yes-or-no questions in both languages, so piped answers hold; Portuguese takes
+  `s`, `sim` and `não` too. A script that matched an English sentence of the setup has to pass `--lang en`.
+- **The root run speaks the same language:** when the installer runs itself again with `sudo`, which may drop the
+  locale, it passes `--lang`.
+- **Not translated:** what other programs print under a wait or above a failure (Docker, apt, Homebrew, the installer
+  of the agents' computer, the server's log), and the labels of screens that are in English (Tailscale's console,
+  Docker Desktop's settings).
