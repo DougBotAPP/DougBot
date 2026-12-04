@@ -73,6 +73,14 @@ function QrPanel({ account, w }: { account: WhatsAppAccount; w: WhatsAppWords })
   const reconnect = useReconnectWhatsApp(useOrg().org.id);
   const say = useWhatsAppError();
   const toast = useToast();
+  // A number stuck in "pending" without a QR code after 10s gets the reconnect button instead of an endless spinner.
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    setLate(false);
+    if (account.status !== "pending" || account.qr) return;
+    const timer = setTimeout(() => setLate(true), 10_000);
+    return () => clearTimeout(timer);
+  }, [account.status, account.qr]);
   if (account.status === "connected") {
     return (
       <div className="wa-qr wa-qr--done" role="status">
@@ -82,7 +90,7 @@ function QrPanel({ account, w }: { account: WhatsAppAccount; w: WhatsAppWords })
     );
   }
   // Out for good, or a code nobody read in time: only asking again brings a new one.
-  const stale = account.status === "logged_out" || account.status === "disconnected";
+  const stale = account.status === "logged_out" || account.status === "disconnected" || late;
   return (
     <div className="wa-qr">
       <div className="wa-qr__code">
@@ -90,7 +98,7 @@ function QrPanel({ account, w }: { account: WhatsAppAccount; w: WhatsAppWords })
           <img src={account.qr} alt={w.connectDialog.qrLabel} width={224} height={224} />
         ) : stale ? (
           <Button
-            variant="default"
+            variant="primary"
             icon="refresh"
             loading={reconnect.isPending}
             onClick={() => reconnect.mutate(account.id, { onError: (e) => toast.show(say(e), "error") })}
