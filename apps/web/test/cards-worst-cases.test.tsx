@@ -5,7 +5,6 @@ setupDom();
 
 import type { ManagedTask } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { fullRequest } from "./approval-open";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle, showIn } from "./render";
 
@@ -43,25 +42,27 @@ describe("a request card at its worst", () => {
   test("its why draws code as code, Ver detalhes under its words, a long value on a row of its own", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(worst("pending")) });
     await settle(4);
-    const card = await fullRequest("Pedido de autorização");
-    expect(card.querySelector(".rq__lead code.ac-inlinecode")?.textContent).toBe(
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
+    expect(card.querySelector(".rq__why code.ac-inlinecode")?.textContent).toBe(
       "bun test apps/web/test/request-card.test.tsx",
     );
-    expect(card.querySelector(".rq__lead strong")?.textContent).toBe("aprovação");
-    const more = card.querySelector(".rq__wt > .rq__more") as HTMLElement;
+    expect(card.querySelector(".rq__why strong")?.textContent).toBe("aprovação");
+    const more = card.querySelector(":scope > .rq__more") as HTMLElement;
     expect(more).toBeTruthy();
     await act(async () => fireEvent.click(more));
     await settle(3);
+    expect(card.querySelector(".rq-change")?.textContent).toContain(LONG_VALUE);
     const rows = [...card.querySelectorAll(".ap-exact__rows > div")] as HTMLElement[];
-    expect(rows.find((r) => r.textContent?.includes(LONG_VALUE))?.hasAttribute("data-long")).toBe(true);
+    expect(rows.find((r) => r.textContent?.includes(LONG_ADDRESS))?.hasAttribute("data-long")).toBe(true);
   });
 
   test("approved ahead: when it runs is a quiet line under who approved, never the card's time", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(worst("approved")) });
     await settle(4);
-    const pill = await fullRequest("Pedido aprovado");
-    expect(pill.querySelector(".rq__answer-note")?.textContent).toMatch(/^Agendado para /);
-    expect(pill.querySelector(".rq__answer-time")?.textContent).not.toMatch(/Agendado/);
+    const pill = screen().getByRole("group", { name: "Pedido aprovado" });
+    // Folded to its title and how it ended (ADR 0273, addendum of 2026-12-03): when it runs is the note under it.
+    expect(pill.querySelector(".rq__result-note")?.textContent).toMatch(/^Agendado para /);
+    expect(pill.querySelector(".rq__result-line")?.textContent).not.toMatch(/Agendado/);
     expect(within(pill).getByRole("button", { name: "Cancelar" })).toBeTruthy();
   });
 
@@ -102,7 +103,11 @@ describe("a request card at its worst", () => {
     expect(answer.textContent).toContain("Respondida por João Guilherme de Albuquerque Vasconcelos Neto");
     expect(answer.querySelector("b")?.textContent).toContain(LONG_ADDRESS);
     // Ended: the choices are gone and nothing in it can be pressed.
-    expect(within(card).queryByRole("button")).toBeNull();
+    expect(
+      within(card)
+        .queryAllByRole("button")
+        .filter((b) => !b.classList.contains("profile-trigger")),
+    ).toEqual([]);
   });
 });
 
@@ -138,8 +143,8 @@ describe("an email to an address that never breaks on its own", () => {
     };
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    const card = await fullRequest("Pedido de autorização");
-    expect(card.querySelector(".rq__wt b")?.textContent).toContain(LONG_ADDRESS);
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
+    expect(card.querySelector(".rq__heading b")?.textContent).toContain(LONG_ADDRESS);
   });
 });
 
@@ -147,8 +152,6 @@ describe("a request card's footer in long languages", () => {
   test("three buttons and the time left, in German and Japanese: 32 tall, 8 apart, wrapping at their own widths", async () => {
     const { services } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(always()) });
     await settle(4);
-    // The full request is behind the conversation card's "Ver antes" (docs/adr/doug-0055-redesign-vidro.md).
-    await fullRequest();
     const foot = () => document.querySelector('.rq[data-ask-kind="approval"] .rq__foot');
     expect(foot()?.querySelectorAll(":scope > .ac-btn")).toHaveLength(3);
     await showIn(services, "de");

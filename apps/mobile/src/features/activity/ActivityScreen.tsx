@@ -7,6 +7,7 @@ import {
   type PortalItem,
   type Routine,
   useAiStatus,
+  useApprovals,
   useDecideProposals,
   useNotificationAction,
   useNotificationBulkPending,
@@ -15,8 +16,10 @@ import {
   useProposals,
   useRoutines,
 } from "@dougbot/client";
+import { approvalOriginWords } from "@dougbot/client/lib/approval-origin";
+import { approvalDoing } from "@dougbot/client/lib/approval-words";
 import { errorText, restrictionLine } from "@dougbot/client/lib/errors";
-import { timeLeft, upperFirst } from "@dougbot/client/lib/format";
+import { upperFirst } from "@dougbot/client/lib/format";
 import { mediaWord } from "@dougbot/client/lib/media";
 import { latestText } from "@dougbot/client/lib/message-body";
 import { canClearAll, canReadAll, teamWatchOf } from "@dougbot/client/lib/notifications";
@@ -70,7 +73,7 @@ import { ChangeRequestCard } from "../right-hand/SettingsCard";
 import { matches } from "../search/logic";
 import { AdminAskAdd } from "../shared/AdminAsk";
 import { AgentFace, Face } from "../shared/Face";
-import { useColors, useDirectory, useNow, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
+import { useColors, useDirectory, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { Tile } from "../shared/parts";
 import { useWaitingApprovals } from "../shared/queries";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
@@ -82,6 +85,7 @@ import { decisionCount, noticeThumbPath, portalThumbPath } from "./decisions";
 import {
   type ActivityFilter,
   activitySections,
+  approvalDoingLine,
   type DayGroup,
   DECISION_CHIPS,
   type DecisionChip,
@@ -101,12 +105,12 @@ import {
 import { useNoticeTitle } from "./noticeTitle";
 
 /**
- * Atividade: what waits on you on top as the chat's request cards (who asks, the kind, the deadline, the exact
- * request, why, and the decision on the card: Aprovar · Recusar, the page's one primary on the first card), or,
- * with nothing waiting, the sky with the team and "Nada esperando você", then the next real event (a routine's next
- * run); then the rest by day as loose rows. How many wait is said once, on the section (the pills carry no counts).
- * Swipe a row right to mark read or unread, left for "Feito" (a toast offers Desfazer). Tapping opens where it
- * happened. Loading: rows of the list's own shape; a load that failed is one gray line over what was kept.
+ * Atividade: what waits on you on top as the chat's request cards (who asks, the kind, the exact request, why, and the
+ * decision on the card: Aprovar · Recusar, the page's one primary on the first card), or, with nothing waiting, the sky
+ * with the team and "Nada esperando você", then the next real event (a routine's next run); then the rest by day as
+ * loose rows. Nothing counts down on a request (ADR 0273). How many wait is said once, on the section (the pills
+ * carry no counts). Swipe a row right to mark read or unread, left for "Feito" (a toast offers Desfazer). Tapping opens
+ * where it happened. Loading: rows of the list's own shape; a load that failed is one gray line over what was kept.
  */
 export function ActivityScreen() {
   return (
@@ -166,6 +170,9 @@ function ActivityPage() {
   const unreadCount = useNotificationCount(orgId).data?.unread;
   const readAll = useReadAll(filter, counts, unreadCount);
   const clearAll = useClearAll(filter, counts, items);
+  // The requests behind approval rows, by id: a row says what the agent wants to do once its request is known.
+  const approvals = useApprovals(orgId).data;
+  const approvalById = useMemo(() => new Map((approvals ?? []).map((a) => [a.id, a])), [approvals]);
   const reduced = useReducedMotion();
   // A decision taken while the page shows fades out and the rest close up; a new one fades in.
   const cardMotion = reduced ? {} : { entering: CARD_IN, exiting: CARD_OUT, layout: LinearTransition };
@@ -265,7 +272,14 @@ function ActivityPage() {
         <View>
           <SectionHeader title={t("lab.home.waiting")} />
           {waiting.filter(said).map((n, i) => (
-            <ActivityRow key={n.id} item={n} divider={i > 0} />
+            <ActivityRow
+              key={n.id}
+              item={n}
+              approval={
+                n.kind === "approval" && n.source.approvalId ? approvalById.get(n.source.approvalId) : undefined
+              }
+              divider={i > 0}
+            />
           ))}
         </View>
       ) : null}
@@ -274,7 +288,14 @@ function ActivityPage() {
           <SectionHeader title={t(`mobile.activity.day.${group satisfies DayGroup}`)} />
           {/* Loose rows on the page, as Conversas' (no card around them). */}
           {groupItems.filter(said).map((n, i) => (
-            <ActivityRow key={n.id} item={n} divider={i > 0} />
+            <ActivityRow
+              key={n.id}
+              item={n}
+              approval={
+                n.kind === "approval" && n.source.approvalId ? approvalById.get(n.source.approvalId) : undefined
+              }
+              divider={i > 0}
+            />
           ))}
         </View>
       ))}
@@ -316,7 +337,6 @@ function DecisionView({ item: n }: { item: AppNotification }) {
   const orgId = useOrgId();
   const dir = useDirectory();
   const when = useWhen();
-  const now = useNow();
   const act = useNotificationAction(orgId);
   const card = waitingCardOf(n);
   // A widget's alert, or an agent asking to publish a dashboard (ADR 0135): its own word, line and "Open".
@@ -359,7 +379,8 @@ function DecisionView({ item: n }: { item: AppNotification }) {
   const who = actor ? { type: actor.type === "agent" ? "agent" : "person", id: actor.id } : null;
   const name = dir.nameOf(who);
   const kind = dash ? { icon: "chart" as const, label: dash.kind } : kindOf(t, card.kind, n.source.screen);
-  const left = card.expiresAt ? timeLeft(t, card.expiresAt, new Date(now)) : null;
+  // When it was asked (an approval: when the agent asked), never a countdown (ADR 0273).
+  const asked = card.kind === "approval" ? (request?.createdAt ?? n.createdAt) : n.updatedAt;
   const place = placeOf(n);
   const decision = decisionKindOf(n.kind);
   const button = found?.act
@@ -392,10 +413,10 @@ function DecisionView({ item: n }: { item: AppNotification }) {
       </View>
     ) : undefined;
   // A request says who asks and what it is about ("Rosa · Café Aurora · amanhã 10h", the mockups' row); the rest who
-  // and where, and how long it has or since when.
+  // and where, and when it arrived.
   const about =
     card.kind === "approval" || decision === "connect" ? (n.latest.detail ?? request?.detail ?? null) : null;
-  const sub = (about ? [name, about] : [name, place, left ?? when.short(n.updatedAt)]).filter(Boolean).join(" · ");
+  const sub = (about ? [name, about] : [name, place, when.short(asked)]).filter(Boolean).join(" · ");
   const action = decidable ? (
     <ApproveHere approval={decidable} />
   ) : (href || web) && card.kind !== "limit" ? (
@@ -734,7 +755,16 @@ function useClearAll(
  * and when, the snippet and where; a red dot on the right while unread. Swipe right to mark read or unread,
  * left for "Feito"; tapping opens where it happened.
  */
-const ActivityRow = memo(function ActivityRow({ item: n, divider }: { item: AppNotification; divider: boolean }) {
+const ActivityRow = memo(function ActivityRow({
+  item: n,
+  approval,
+  divider,
+}: {
+  item: AppNotification;
+  /** An approval row's request, when it is known: the row says what the agent wants to do (ADR 0273). */
+  approval?: Approval | undefined;
+  divider: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const c = useColors();
@@ -758,13 +788,21 @@ const ActivityRow = memo(function ActivityRow({ item: n, divider }: { item: AppN
     const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
     return tt(w.key, { ...w.values, defaultValue: w.fallback ? tt(w.fallback) : otherwise });
   };
+  // An approval whose request is known says what the agent wants to do: "Ada" over "Quer atualizar …" (ADR 0273),
+  // and under it only who asked while nobody watched (its title is that line now).
+  const wants = approval ? approvalDoingLine(t, names, approvalDoing(t, approval, i18n.language), i18n.language) : null;
+  const origin = wants ? approvalOriginWords({ origin: n.latest.origin }) : null;
   // A GIF or a sticker with no words says which (ADR 0091).
-  const line = subtitleOf(
-    n,
-    say,
-    (kind) => mediaWord(t, kind),
-    (l) => latestText(t, l),
-  );
+  const line = wants
+    ? origin
+      ? say(origin)
+      : ""
+    : subtitleOf(
+        n,
+        say,
+        (kind) => mediaWord(t, kind),
+        (l) => latestText(t, l),
+      );
   const sub = restriction
     ? restrictionLine(t, restriction.code, restriction.facts)
     : n.kind === "usage_limit"
@@ -782,8 +820,10 @@ const ActivityRow = memo(function ActivityRow({ item: n, divider }: { item: AppN
   // As Conversas' rows: line 1 who (the names alone, one line, the time on their baseline), line 2 what they did and
   // where. A sentence that doesn't open with the names (or has none) is line 1 itself, on one line too.
   const [lead = "", did = ""] = parts;
-  const byNames = !failed && !restriction && parts.length === 2 && lead.trim() === "" && Boolean(names);
-  const action = byNames ? upperFirst(did.trim(), i18n.language) : "";
+  const byNames = wants
+    ? Boolean(wants.action)
+    : !failed && !restriction && parts.length === 2 && lead.trim() === "" && Boolean(names);
+  const action = wants ? wants.action : byNames ? upperFirst(did.trim(), i18n.language) : "";
   const second = byNames ? [action, sub].filter(Boolean).join(" · ") : sub;
 
   // The swipe taps on its own (SwipeRow); VoiceOver's actions call these too.
@@ -824,7 +864,9 @@ const ActivityRow = memo(function ActivityRow({ item: n, divider }: { item: AppN
         </View>
       </View>
     );
-  const a11y = [title, sub, time, unread ? t("mobile.activity.unread") : null].filter(Boolean).join(", ");
+  const a11y = [wants?.whole ?? title, sub, time, unread ? t("mobile.activity.unread") : null]
+    .filter(Boolean)
+    .join(", ");
   return (
     <View>
       <SwipeRow
@@ -860,7 +902,7 @@ const ActivityRow = memo(function ActivityRow({ item: n, divider }: { item: AppN
             dot={unread}
             unread={unread}
             leading={leading}
-            title={byNames ? names : title}
+            title={byNames ? names : (wants?.title ?? title)}
             time={time}
             sub={second || null}
             subLines={restriction ? 0 : undefined}

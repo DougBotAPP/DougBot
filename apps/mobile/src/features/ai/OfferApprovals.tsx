@@ -1,7 +1,8 @@
 import { useApprovals, useDecideApprovals } from "@dougbot/client";
 import type { ApprovalsCard } from "@dougbot/client/lib/action-cards";
 import { digestCounts, digestGroups, digestRows } from "@dougbot/client/lib/approval-card";
-import { approvalDetail, digestLine } from "@dougbot/client/lib/approval-words";
+import { approvalDetail } from "@dougbot/client/lib/approval-review";
+import { digestLine } from "@dougbot/client/lib/approval-words";
 import { errorText } from "@dougbot/client/lib/errors";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,7 +10,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { EventPillAction, EventPillText, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
-import { approvalTitleText } from "../approvals/parts";
+import { approvalTitleText, useApprovalSources } from "../approvals/parts";
 import { WhenAsksLink } from "../approvals/when-asks";
 import { AskWaiting } from "../chat/asks";
 import { parseInline } from "../chat/logic";
@@ -36,14 +37,17 @@ export function OfferApprovals({ card }: { card: ApprovalsCard }) {
   const rows = card.approvalIds.map((id) => approvals.data?.find((a) => a.id === id));
   const listed = rows.flatMap((a) => a ?? []);
   const routine = card.digest ? digestGroups(listed).routine : [];
+  const sourceOf = useApprovalSources(routine);
   const next = rows.find((a) => a?.status === "pending");
   const open = () => router.push(`/approval/${next?.id ?? ""}` as never);
   if (routine.length > 0) {
     const count = routine.length;
+    // Under each row, where its requests act in words: a connector's place, else its service's name (the pill draws no
+    // mark); never the values they run with, which each request's screen lists.
     const group = digestRows(
       routine,
       (a) => approvalTitleText(t, a),
-      (a) => approvalDetail(a, i18n.language),
+      (a) => approvalDetail(a, { title: approvalTitleText(t, a), service: sourceOf(a).name }),
       all,
     );
     // "Mudar quando perguntar" names one agent: several agents' requests leave it to each one's sheet.

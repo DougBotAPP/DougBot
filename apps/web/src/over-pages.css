@@ -72,6 +72,50 @@
 }
 
 /*
+ * In bubbles, the cards under someone else's words are bubbles of the same message (as on the phone): the bubble's fill
+ * instead of the raised face and its hairline, no sky, the bubbles' 18px with the run's joined corner at the top left
+ * and the cut one at the bottom left, 3px under the bubble, as wide as what hangs under a bubble. A request that stands
+ * as a line (`.rq-open`, `.rq-done`) keeps its line, and the agents' line (`.ag-rc--talk`) its own. Here, unlayered:
+ * the cards' own sheets are, so in the app's layer their face and corners won.
+ */
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body :is(.ag-rc:not(.ag-rc--talk), .ag-rcg, .rq) {
+  background: var(--msg-bubble);
+  box-shadow: none;
+  border-radius: 6px 18px 18px 6px;
+}
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body .rq {
+  width: 100%;
+  max-width: 520px;
+}
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .rq > .ac-approval__sky {
+  display: none;
+}
+.ac-msg.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body > .ac-msg__text ~ :is(.ag-rcs, .rq) {
+  margin-top: 3px;
+}
+/* A request that is its message's only part (`rq--alone`) is the message's bubble: a bubble's corners in its run. */
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body .rq.rq--alone {
+  border-radius: 18px;
+}
+.ac-msg[data-look="bubbles"][data-run="start"]:not(.ac-msg--own) .ac-msg__body .rq.rq--alone {
+  border-bottom-left-radius: 6px;
+}
+.ac-msg[data-look="bubbles"][data-run="mid"]:not(.ac-msg--own) .ac-msg__body .rq.rq--alone {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+.ac-msg[data-look="bubbles"][data-run="end"]:not(.ac-msg--own) .ac-msg__body .rq.rq--alone {
+  border-top-left-radius: 6px;
+}
+/* Over a background, the bubbles' light shadow (chat-wallpaper.css). */
+.channel__messages[data-wallpaper]
+  .ac-msg[data-look="bubbles"]:not(.ac-msg--own)
+  .ac-msg__body
+  :is(.ag-rc:not(.ag-rc--talk), .ag-rcg, .rq) {
+  box-shadow: var(--e1);
+}
+
+/*
  * Turns are told apart by space. What stands in the list takes the turn gap above it; the next row of a turn, and a
  * quiet line under another, the part gap. A row gives back the room of its plate, so it counts as what shows. Two
  * classes' weight: a notice or a card keeps its margin for where it stands alone, and never here.

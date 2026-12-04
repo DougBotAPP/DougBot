@@ -71,14 +71,13 @@ describe("secret requests (ADR 0027)", () => {
     const pair = await generateSecretKeyPair();
     const { state, secretRequest } = await withRequest("u-walter", pair.publicKey);
     const card = screen().getByRole("group", { name: "Pedido de segredo de Ada" });
-    // The request card: what kind of request and the secret it names (waiting for me needs no words).
+    // The request card: what is asked, its reason, and the input (no encryption travel note, ADR 0273).
     expect(card.getAttribute("data-ask-kind")).toBe("secret");
-    expect(card.textContent).toContain("Pede um segredo");
     expect(card.hasAttribute("data-ask-mine")).toBe(true);
     expect(card.textContent).toContain("publicar o pacote no npm");
     expect(card.textContent).not.toContain("NPM_TOKEN");
-    expect(card.textContent).toContain("Chave para o computador de Ada");
-    expect(card.textContent).toContain("Vai para o computador de Ada, para os comandos.");
+    expect(card.querySelector(".rq__heading b")?.textContent).toBe(KEY_LABEL);
+    expect(card.textContent).not.toContain("Vai para o computador de Ada, para os comandos.");
     const field = within(card).getByLabelText(KEY_LABEL) as HTMLInputElement;
     expect(field.type).toBe("password");
     await type(field, "npm_live_abc123");
@@ -97,26 +96,27 @@ describe("secret requests (ADR 0027)", () => {
     const aad = secretAad({ requestId: secretRequest.id, orgId: ORG_ID, name: "NPM_TOKEN", target: { kind: "env" } });
     expect(await openSecret(pair.privateKey, box, aad)).toBe("npm_live_abc123");
 
-    // Once sent, the same card: which secret and what for stay, and how it ended stands where the field was.
+    // Once sent, the card folds to which secret and one line of how it ended (ADR 0273, addendum of 2026-12-03).
     const done = screen().getByRole("group", { name: "Pedido de segredo de Ada" });
     expect(done.classList.contains("rq--ended")).toBe(true);
     expect(done.querySelector(".rq-done__mark[data-done]")).not.toBeNull();
-    expect(done.querySelector(".rq__wt b")?.textContent).toBe(KEY_LABEL);
-    expect(done.querySelector(".rq__answer-text")?.textContent).toContain("Entregue por você");
-    expect(within(done).queryByRole("button")).toBeNull();
+    expect(done.querySelector(".rq__heading b")?.textContent).toBe(KEY_LABEL);
+    expect(done.querySelector(".rq__result-line")?.textContent).toContain("Entregue por você");
+    expect(done.querySelectorAll(".rq__actions button, .rq__foot button, .rq__result button")).toHaveLength(0);
+    expect(within(done).queryByRole("button", { name: /Enviar|Recusar/ })).toBeNull();
     expect(done.textContent).not.toContain("NPM_TOKEN");
     expect(within(done).queryByLabelText(KEY_LABEL)).toBeNull();
     expect(done.hasAttribute("data-ask-id")).toBe(false);
   });
 
-  test("a site's password: only the agent's browser types it, on its site, and it is sealed to that site", async () => {
+  test("a site's password: its site and icon on the heading, no note on who types it", async () => {
     const pair = await generateSecretKeyPair();
     const site = { kind: "site" as const, site: "https://shop.example.com" };
     const { state, secretRequest } = await withRequest("u-walter", pair.publicKey, site, "SHOP_PASSWORD");
     const card = screen().getByRole("group", { name: "Pedido de segredo de Ada" });
-    expect(card.textContent).toContain(
-      "Só o navegador de Ada digita, em shop.example.com. Fica fora dos comandos de Ada.",
-    );
+    // Where it is used, as the person knows it: the site, in its heading (ADR 0273); no note on who types it.
+    expect(card.querySelector(".rq__heading")?.textContent).toContain("shop.example.com");
+    expect(card.textContent).not.toContain("Só o navegador");
     expect(card.textContent).not.toContain("variável");
     await type(within(card).getByLabelText("Senha de shop.example.com"), "hunter2-for-real");
     await click(within(card).getByRole("button", { name: "Enviar" }));
@@ -132,8 +132,9 @@ describe("secret requests (ADR 0027)", () => {
     const pair = await generateSecretKeyPair();
     await withRequest("u-joao", pair.publicKey);
     const card = screen().getByRole("group", { name: "Pedido de segredo de Ada" });
-    expect(card.textContent).toContain("esperando João");
-    expect(card.textContent).not.toContain("esperando você");
+    // Who else decides stands where the buttons would be (ADR 0273, addendum of 2026-12-03).
+    expect(card.querySelector(".rq__foot .rq__waits")?.textContent).toBe("Esperando João");
+    expect(card.textContent?.toLowerCase()).not.toContain("esperando você");
     expect(within(card).queryByLabelText(KEY_LABEL)).toBeNull();
     expect(within(card).queryByRole("button", { name: "Enviar" })).toBeNull();
     // Not the viewer's to answer: the activity bar never brings it back.
@@ -173,25 +174,24 @@ describe("secret requests (ADR 0027)", () => {
     const site = { kind: "site" as const, site: "https://accounts.google.com" };
     await withRequest("u-walter", pair.publicKey, site, "LIA_GOOGLE_PASSWORD", undefined, {
       label: "Senha da Conta Google",
-      username: "lia@agentes.chat",
+      username: "lia@dougbot.app",
       site: site.site,
       purpose: "Preciso entrar na minha Conta Google.",
     });
     const card = screen().getByRole("group", { name: "Pedido de segredo de Ada" });
     expect(card.textContent).not.toContain("LIA_GOOGLE_PASSWORD");
-    // The reason, then right under it what is asked: nothing between them.
-    const lead = card.querySelector(".rq__lead");
-    expect(lead?.textContent).toBe("Preciso entrar na minha Conta Google.");
-    expect(lead?.nextElementSibling?.querySelector("b")?.textContent).toBe("Senha da Conta Google");
-    expect(card.textContent).toContain("Conta: lia@agentes.chat.");
+    // The agent's why sits under the heading (`.rq__why`), no inline Vault username field on the card (ADR 0273).
+    const why = card.querySelector(".rq__why");
+    expect(why?.textContent).toBe("Preciso entrar na minha Conta Google.");
+    expect(card.querySelector(".rq__heading b")?.textContent).toBe("Senha da Conta Google");
+    expect(card.querySelector(".rq__where")?.textContent).toContain("lia@dougbot.app");
     expect(within(card).getByLabelText("Senha da Conta Google")).not.toBeNull();
-    // The Vault part comes filled in with it.
-    expect((within(card).getByLabelText("Usuário") as HTMLInputElement).value).toBe("lia@agentes.chat");
+    expect(within(card).queryByLabelText("Usuário")).toBeNull();
   });
 
   test("what the card says isn't cut: its title, where it goes and its ended line wrap", () => {
     const css = readFileSync(new URL("../src/components/request-card.css", import.meta.url), "utf8");
-    for (const selector of [".rq__wt b,\n.rq__wt small", ".rq-done__text", ".rq__answer-text"]) {
+    for (const selector of [".rq__wt b,\n.rq__wt small", ".rq-done__text", ".rq__answer-text", ".rq__result-line"]) {
       const rule = css.slice(css.indexOf(`${selector} {`), css.indexOf("}", css.indexOf(`${selector} {`)));
       expect(rule).toContain("overflow-wrap: anywhere");
       expect(rule).not.toContain("ellipsis");
