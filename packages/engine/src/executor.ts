@@ -346,6 +346,7 @@ import {
   modelsStillInQuota,
   noteOverloadedModel,
   noteSpentModel,
+  PICK_FIRST_OUTPUT_MS,
   quotaToWaitFor,
   SUBSTITUTE_FIRST_OUTPUT_MS,
   unspentModel,
@@ -729,6 +730,8 @@ export interface EngineDeps {
   planLimitGraceMs?: number;
   /** Tests: `SUBSTITUTE_FIRST_OUTPUT_MS`. */
   substituteFirstOutputMs?: number;
+  /** Tests: `PICK_FIRST_OUTPUT_MS`. */
+  pickFirstOutputMs?: number;
   /** Tests: `TOOLS_MISSING_RETRY_MS`. */
   toolsMissingRetryMs?: number;
   /**
@@ -4691,6 +4694,19 @@ async function executeRunInner(
     const pick = t.autoModel?.apiModel;
     return isAutoModel(agent.model) && !t.house && pick !== undefined && siblingModels(pick).includes(thinker.model);
   };
+  /**
+   * How long this call has to produce its first output: a stand-in's deadline, or the longer one of "Automático"'s own
+   * pick while another model of its key may still answer. None for a model a person chose.
+   */
+  const firstOutputDeadline = () => {
+    if (standingIn()) return deps.substituteFirstOutputMs ?? SUBSTITUTE_FIRST_OUTPUT_MS;
+    const t = transcript as Transcript;
+    if (!isAutoModel(agent.model) || t.house || t.autoModel?.apiModel !== thinker.model) return undefined;
+    const keyOf = (model: string) => apiFailureKey(run.orgId, thinker.credentialId, model);
+    return modelsStillInQuota(siblingModels(thinker.model), keyOf).length > 0
+      ? (deps.pickFirstOutputMs ?? PICK_FIRST_OUTPUT_MS)
+      : undefined;
+  };
   /** A stand-in said nothing in time since the last turn that answered: with nothing else left, people are told. */
   let wentSilent = false;
   /** The run is no longer moved: its next claim starts on its agent's own account, in a fresh session. */
@@ -6474,11 +6490,10 @@ async function executeRunInner(
         unregisterTurnAbort(run.id, turnAbort);
         continue;
       }
+      const deadline = plan.kind === "model" ? firstOutputDeadline() : undefined;
       const io: BrainIO = {
         signal: turnAbort ? AbortSignal.any([signal, turnAbort.signal]) : signal,
-        ...(plan.kind === "model" && standingIn()
-          ? { firstOutputMs: deps.substituteFirstOutputMs ?? SUBSTITUTE_FIRST_OUTPUT_MS }
-          : {}),
+        ...(deadline === undefined ? {} : { firstOutputMs: deadline }),
         // Brains that run a tool inline (not by yielding `tool_call`). The model brain doesn't; computer
         // brains go through the runner bridge. Both take the bridge's path: a gated call suspends the run,
         // side effects wait for the end of the turn (`takeBridgeResult`).

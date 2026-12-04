@@ -42,6 +42,8 @@ type Reply = (model: string, request: ModelRequest) => Error | FakeReply | null;
 
 /** The deadline for a stand-in's first output, short enough for a test to cross. */
 const DEADLINE_MS = 100;
+/** The same for "Automático"'s own pick, longer. */
+const PICK_DEADLINE_MS = DEADLINE_MS * 5;
 /** A model that takes the call and never produces anything. */
 const silent = (): FakeReply => ({ chunks: [], before: new Promise(() => {}) });
 
@@ -60,7 +62,11 @@ async function world(model: string, reply: Reply, gemini = model.startsWith("gem
     .set({ model, ...(credential ? { credentialId: credential.id } : {}) })
     .where(eq(schema.agents.id, fx.agent.id));
   const dm = await openPersonAgentDm(fx.db, fx.org.id, fx.owner.id, fx.agent.id);
-  const handlers = createJobHandlers({ ...fx.jobDeps, substituteFirstOutputMs: DEADLINE_MS });
+  const handlers = createJobHandlers({
+    ...fx.jobDeps,
+    substituteFirstOutputMs: DEADLINE_MS,
+    pickFirstOutputMs: PICK_DEADLINE_MS,
+  });
   const say = async (body: string) => {
     await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, dm.id, { body });
     await drainOutbox(fx.db, handlers);
@@ -352,16 +358,23 @@ test("with no model left after a silent stand-in, the run waits and says so with
   ]);
 });
 
-test("only a stand-in's first output has a deadline", async () => {
+test('"Automático"\'s own pick that says nothing for its longer deadline is cut off, and another answers', async () => {
+  const w = await freeGemini((model) => (model === "gemini-4-hydrogen" ? silent() : null));
+  await w.say(TASK);
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  expect(w.asked()).toEqual(["gemini-4-hydrogen", "gemini-3.8-flash"]);
+});
+
+test("a pick slower than a stand-in may be, and a model a person fixed, are never cut for it", async () => {
   const slow = (): FakeReply => ({ chunks: ["pronto"], before: Bun.sleep(DEADLINE_MS * 3) });
-  // "Automático"'s own pick, slow to start.
+  // "Automático"'s own pick, slow to start but within its longer deadline.
   let w = await freeGemini(() => slow());
   await w.say(TASK);
   expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
   expect(w.asked()).toEqual(["gemini-4-hydrogen"]);
   await f?.close();
-  // A model a person fixed.
-  w = await world("gemini-3.8-flash", () => slow());
+  // A model a person fixed, past both deadlines.
+  w = await world("gemini-3.8-flash", () => ({ chunks: ["pronto"], before: Bun.sleep(PICK_DEADLINE_MS + 100) }));
   await w.say(TASK);
   expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
   expect(w.asked()).toEqual(["gemini-3.8-flash"]);

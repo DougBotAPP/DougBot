@@ -197,3 +197,19 @@ call costs nothing but the call.
   one answers. Never one the key doesn't offer.
 - This replaces, in the addendum on a run waiting for a renewal, "it costs one refused call per message": while every
   quota is really spent, a message costs one per model that may renew.
+
+## Addendum 2026-12-04: "Automático"'s own pick has a longer deadline
+
+Only a stand-in had a deadline for its first output, so a pick that took the call and said nothing would hold the run
+with only "writing" for as long as the connection lasted.
+
+- "Automático"'s own pick now has `PICK_FIRST_OUTPUT_MS` (180 seconds) to produce its first output, twice a stand-in's:
+  it may be at its largest size, and Gemini sends nothing while it thinks. This replaces "No deadline for
+  'Automático''s own pick" above.
+- Only while another model of the same key may still answer. Cut, it is set aside as overloaded and the run goes to
+  the sibling, as a silent stand-in does. A model a person chose, the house AI and a reply already started are never
+  cut.
+- The 4 minutes 26 seconds a self-hosted test measured before its first notice were not this: the calls failed fast
+  and were tried again on the same model, with the job's backoff (5 s, 30 s, 2 min), before the swap and the silent
+  stand-in. The third of those calls read "provider error" and swapped nothing: a Gemini failure inside the stream
+  carries no HTTP status, so it reads as no cause. That is left as it is.
