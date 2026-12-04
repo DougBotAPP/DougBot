@@ -453,7 +453,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Een actie in iemands eigen mailbox wacht alleen op die persoon. Nieuwe toegang voor een agent wacht op wie agents beheert.",
-          "Doug, je rechterhand, kan ook voor jou nieuwe agents goedkeuren die andere agents voorstellen, en wijzigingen in het model, budget en de kanalen van een agent, alleen als jij erom vroeg. Wie jou vervangt en wat Doug goedkeurt, kies je in **Instellingen\u00a0›\u00a0Jij\u00a0›\u00a0Goedkeuringen**.",
+          "Doug, je rechterhand, kan ook voor jou nieuwe agents goedkeuren die andere agents voorstellen, en wijzigingen in het model, budget en de kanalen van een agent, alleen als jij erom vroeg. Wie jou vervangt en wat Doug goedkeurt, kies je in **Instellingen\u00a0›\u00a0Je account\u00a0›\u00a0Goedkeuringen**.",
         ],
       },
       {
@@ -772,7 +772,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "owner",
         heading: "Je account",
         blocks: [
-          "Open het adres van je server en meld je aan: het eerste account wordt de eigenaar. Daarna gaat aanmelden dicht, en mensen komen erbij via een uitnodiging, vanuit **Instellingen\u00a0›\u00a0Leden en uitnodigingen**.",
+          "Open het adres van je server en meld je aan: het eerste account wordt de eigenaar. Daarna gaat aanmelden dicht, en mensen komen erbij via een uitnodiging, vanuit **Instellingen\u00a0›\u00a0Leden\u00a0›\u00a0Uitnodigingen**.",
           "Bij Tailscale hebben de mensen die je uitnodigt ook je tailnet nodig. Nodig ze eerst uit op https://console.tailscale.com/admin/users en daarna in agentes.chat.",
         ],
       },
@@ -852,6 +852,52 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "De volledige handleiding",
         blocks: [
           "Alle instellingen, een eigen proxy zoals nginx, draaien zonder Docker, een draaiboek voor AI-agents die het zelf installeren en wat je doet als iets misgaat staan in `SELF_HOSTING.md`, in de repository van agentes.chat.",
+        ],
+      },
+    ],
+  },
+  "ai-plans": {
+    title: "AI-abonnementen en -accounts",
+    summary:
+      "Waarmee je agents denken, wanneer één login voor allemaal werkt en hoe je het account van een agent wisselt.",
+    sections: [
+      {
+        id: "connect",
+        heading: "Een AI koppelen",
+        blocks: [
+          "Een agent denkt met een AI-account: een abonnement dat je al betaalt, één keer ingelogd, of een API-sleutel. De abonnementen zijn Claude, ChatGPT, Gemini, Grok, Cursor, Devin, OpenCode, GLM Coding, Kimi Code en MiniMax.",
+          "Druk op **AI koppelen** in **Instellingen\u00a0›\u00a0AI en gebruik**. Die pagina toont alle AI-accounts van de werkruimte, met wat elk account heeft gebruikt.",
+        ],
+      },
+      {
+        id: "one-sign-in",
+        heading: "Eén login voor al je agents",
+        blocks: [
+          "Een login blijft op de computer waar hij is gedaan. Daar denkt één login van Claude, ChatGPT, Gemini of Grok voor elke agent van jou die je hem geeft. Een API-sleutel ook. Je hebt nooit een abonnement per agent nodig.",
+        ],
+      },
+      {
+        id: "per-agent",
+        heading: "Cursor, Devin en OpenCode",
+        blocks: [
+          "Waar elke agent als eigen gebruiker op de computer werkt, zoals op de [computer van de werkruimte](/help/workspace-computer), vragen Cursor, Devin en OpenCode één login per agent. Het is hetzelfde account en hetzelfde abonnement, voor elke agent opnieuw ingelogd, en ze delen de limieten ervan. **Een AI koppelen voor het team** markeert deze abonnementen met **Eén login per agent** en leidt je één voor één door de login van elke agent.",
+          "Op een computer waar de agents als jou werken, zoals de app op je eigen computer, denkt ook hier één login voor allemaal.",
+        ],
+      },
+      {
+        id: "switch",
+        heading: "Het account van een agent wisselen",
+        blocks: [
+          "Druk op de pagina van de agent op de AI na **Denkt met**. Kies een ander account dat al gekoppeld is, of koppel een andere AI.",
+          "Bij het wisselen zet **Iedereen op dit account** je andere agents die nog op het oude account zitten ook over. Is een account uitgelogd, druk er dan op **Opnieuw inloggen** in **Instellingen\u00a0›\u00a0AI en gebruik**.",
+        ],
+      },
+      {
+        id: "limits",
+        heading: "Limieten en kosten",
+        blocks: [
+          "Wat op een abonnement draait, telt mee voor de eigen limieten van dat abonnement, en een sleutel wordt per gebruik betaald. Bereikt een abonnement zijn limiet, dan kan de agent met een ander al gekoppeld account denken tot het abonnement wordt vernieuwd.",
+          "Wat de voorwaarden van een abonnement dekken, is tussen jou en de aanbieder, en de keuze tussen abonnement en sleutel is aan jou.",
         ],
       },
     ],

@@ -1377,7 +1377,8 @@
       "lab.memoryNotes",
       "lab.sessionFirst",
       "lab.portal.clients",
-      "onboarding.first.agents"
+      "onboarding.first.agents",
+      "approval.change.message"
     ],
     "de": [
       "approval.draft.bcc",
@@ -6039,7 +6040,9 @@
       "tray.label",
       "servers.cloud",
       "prefs.thisMac.placeCloud",
-      "own.back"
+      "own.back",
+      "notch.workspaces",
+      "notch.online"
     ],
     "es": [
       "onboarding.flow.brand.instagram",
@@ -6094,7 +6097,8 @@
       "tray.label",
       "servers.cloud",
       "prefs.thisMac.placeCloud",
-      "own.back"
+      "own.back",
+      "notch.agents"
     ],
     "de": [
       "onboarding.flow.brand.instagram",
@@ -6190,7 +6194,8 @@
       "tray.label",
       "servers.cloud",
       "prefs.thisMac.placeCloud",
-      "own.back"
+      "own.back",
+      "notch.agents"
     ],
     "ja": [
       "onboarding.flow.brand.instagram",

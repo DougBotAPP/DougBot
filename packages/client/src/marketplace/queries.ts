@@ -7,6 +7,7 @@ import type {
   MarketplaceCatalogQuery,
   PublishMarketplaceBotInput,
   PublishMarketplaceSkillInput,
+  PublishMarketplaceVersionInput,
 } from "./types";
 
 /**
@@ -112,6 +113,105 @@ export function useDeleteMarketplaceListing(orgId: string) {
     mutationFn: (listingId: string) => api.marketplace.deleteListing(orgId, listingId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
+    },
+  });
+}
+
+export function usePublishMarketplaceVersion(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({ listingId, input }: { listingId: string; input?: PublishMarketplaceVersionInput }) =>
+      api.marketplace.publishVersion(orgId, listingId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
+    },
+  });
+}
+
+export function useSyncMarketplaceAgent(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (agentId: string) => api.marketplace.syncAgent(orgId, agentId),
+    onSuccess: (_res, agentId) => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, agentId) });
+      void qc.invalidateQueries({ queryKey: keys.memory(orgId, agentId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agentSkills(orgId, agentId) });
+    },
+  });
+}
+
+export function useSyncMarketplaceSkill(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (skillId: string) => api.marketplace.syncSkill(orgId, skillId),
+    onSuccess: (_res, skillId) => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.skill(orgId, skillId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId) });
+    },
+  });
+}
+
+export function useSyncMarketplaceOrg(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: () => api.marketplace.syncAll(orgId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+    },
+  });
+}
+
+export function useSetMarketplaceAgentAutoUpdate(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({ agentId, autoUpdate }: { agentId: string; autoUpdate: boolean }) =>
+      api.marketplace.setAgentAutoUpdate(orgId, agentId, autoUpdate),
+    onSuccess: (_res, { agentId }) => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, agentId) });
+    },
+  });
+}
+
+export function useSetMarketplaceSkillAutoUpdate(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({ skillId, autoUpdate }: { skillId: string; autoUpdate: boolean }) =>
+      api.marketplace.setSkillAutoUpdate(orgId, skillId, autoUpdate),
+    onSuccess: (_res, { skillId }) => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.skill(orgId, skillId) });
     },
   });
 }

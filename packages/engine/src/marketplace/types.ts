@@ -40,6 +40,35 @@ export interface MarketplaceBotReference {
   handle: string;
 }
 
+export type MarketplaceSyncStatus = "up_to_date" | "update_available" | "source_removed";
+
+export interface MarketplaceOriginView {
+  itemKey: string;
+  listingId: string | null;
+  source: "builtin" | "listing";
+  sourceName: string;
+  authorName: string;
+  visibility: "curated" | "org" | "public";
+  installedVersion: number;
+  latestVersion: number | null;
+  status: MarketplaceSyncStatus;
+  customizedParts: string[];
+  pendingUpdateParts: string[];
+  conflictingParts: string[];
+  autoUpdate: boolean;
+  installedAt: string;
+  syncedAt: string;
+  lastSync: {
+    at: string;
+    fromVersion: number;
+    toVersion: number;
+    updatedParts: string[];
+    keptCustomParts: string[];
+    addedSkills?: string[];
+    preservedDisabledSkills?: string[];
+  } | null;
+}
+
 export interface MarketplaceBotView {
   id: string;
   slug: string;
@@ -57,8 +86,13 @@ export interface MarketplaceBotView {
   authorName: string;
   source: "builtin" | "listing";
   visibility: "curated" | "org" | "public";
+  version: number;
   installed: boolean;
   installedAgentId: string | null;
+  installedVersion: number | null;
+  updateAvailable: boolean;
+  canPublishVersion: boolean;
+  sourceAgentId?: string | null;
   installCount: number;
   canDelete: boolean;
   createdAt: string | null;
@@ -76,8 +110,13 @@ export interface MarketplaceSkillView {
   authorName: string;
   source: "builtin" | "listing";
   visibility: "curated" | "org" | "public";
+  version: number;
   installed: boolean;
   installedSkillId: string | null;
+  installedVersion: number | null;
+  updateAvailable: boolean;
+  canPublishVersion: boolean;
+  sourceSkillId?: string | null;
   assignedAgentIds: string[];
   installCount: number;
   usedByBots: MarketplaceBotReference[];
@@ -116,6 +155,7 @@ export interface ImportMarketplaceBotInput {
   handle?: string;
   includeSkills?: boolean;
   includeKnowledge?: boolean;
+  autoUpdate?: boolean;
   locale?: string | null;
 }
 
@@ -132,6 +172,7 @@ export interface ImportMarketplaceSkillInput {
   personal?: boolean;
   defaultForNewAgents?: boolean;
   overwrite?: boolean;
+  autoUpdate?: boolean;
   locale?: string | null;
 }
 
@@ -177,8 +218,48 @@ export interface MarketplaceListingSummary {
   tags: string[];
   visibility: "org" | "public";
   authorName: string;
+  version: number;
   installCount: number;
   createdAt: string;
+}
+
+export interface PublishListingVersionInput {
+  agentId?: string;
+  skillId?: string;
+  name?: string;
+  summary?: string;
+  description?: string;
+  category?: string;
+  tags?: string[];
+  visibility?: "org" | "public";
+  authorName?: string;
+}
+
+export interface MarketplaceAgentSyncResult {
+  agentId: string;
+  updated: boolean;
+  fromVersion: number;
+  toVersion: number;
+  updatedParts: schema.MarketplaceBotPart[];
+  keptCustomParts: schema.MarketplaceBotPart[];
+  addedSkills: string[];
+  preservedDisabledSkills: string[];
+  origin: MarketplaceOriginView;
+}
+
+export interface MarketplaceSkillSyncResult {
+  skillId: string;
+  updated: boolean;
+  fromVersion: number;
+  toVersion: number;
+  updatedParts: schema.MarketplaceSkillPart[];
+  keptCustomParts: schema.MarketplaceSkillPart[];
+  origin: MarketplaceOriginView;
+}
+
+export interface MarketplaceOrgSyncResult {
+  agents: MarketplaceAgentSyncResult[];
+  skills: MarketplaceSkillSyncResult[];
 }
 
 export interface MarketplaceBotPublishPreview {

@@ -9,13 +9,16 @@ import {
   type ApiClient,
   ApiError,
   MARKETPLACE_CATEGORIES,
+  type MarketplaceAgentSyncResult,
   type MarketplaceBotPublishPreview,
   type MarketplaceBotView,
   type MarketplaceCatalogView,
   type MarketplaceEditableAgent,
   type MarketplaceImportedSkill,
   type MarketplaceListingSummary,
+  type MarketplaceOriginView,
   type MarketplacePermissions,
+  type MarketplaceSkillSyncResult,
   type MarketplaceSkillView,
   type PublishMarketplaceBotInput,
   type PublishMarketplaceSkillInput,
@@ -25,8 +28,11 @@ import { matchesWords } from "@dougbot/ui";
 import { clone, type MockContext } from "./context";
 
 /** What the catalog holds of an item before this workspace's own state is added to it. */
-type BotSeed = Omit<MarketplaceBotView, "installed" | "installedAgentId">;
-type SkillSeed = Omit<MarketplaceSkillView, "installed" | "installedSkillId" | "assignedAgentIds" | "usedByBots">;
+type BotSeed = Omit<MarketplaceBotView, "installed" | "installedAgentId" | "installedVersion" | "updateAvailable">;
+type SkillSeed = Omit<
+  MarketplaceSkillView,
+  "installed" | "installedSkillId" | "installedVersion" | "updateAvailable" | "assignedAgentIds" | "usedByBots"
+>;
 
 export interface FakeMarketplace {
   client: ApiClient["marketplace"];
@@ -56,6 +62,8 @@ const skillSeed = (slug: string, name: string, category: string, description: st
   authorName: "DougBot",
   source: "builtin",
   visibility: "curated",
+  version: 1,
+  canPublishVersion: false,
   installCount: 0,
   canDelete: false,
   createdAt: null,
@@ -106,6 +114,8 @@ function seeds() {
     authorName: "DougBot",
     source: "builtin",
     visibility: "curated",
+    version: 1,
+    canPublishVersion: false,
     installCount: 3,
     canDelete: false,
     createdAt: null,
@@ -137,6 +147,7 @@ export function createFakeMarketplace(
   const { bots, skills } = seeds();
   /** The agent each bot became here, by item. */
   const made = new Map<string, string>();
+  const skillOrigins = new Map<string, MarketplaceOriginView>();
   const enter = async () => {
     await fake.hold;
     const error = fake.failNext;
@@ -220,6 +231,7 @@ export function createFakeMarketplace(
     tags: item.tags,
     visibility: item.visibility === "public" ? "public" : "org",
     authorName: item.authorName,
+    version: item.version,
     installCount: item.installCount,
     createdAt: item.createdAt ?? "",
   });
@@ -239,6 +251,8 @@ export function createFakeMarketplace(
       authorName: input.authorName ?? "Walter",
       source: "listing" as const,
       visibility: input.visibility ?? ("org" as const),
+      version: 1,
+      canPublishVersion: true,
       installCount: 0,
       canDelete: true,
       createdAt: ctx.now().toISOString(),
@@ -258,18 +272,30 @@ export function createFakeMarketplace(
           query.kind === "skill"
             ? []
             : fake.bots.filter(kept).map((b) => {
-                const agentId = made.get(b.id) ?? null;
-                return { ...b, installed: agentId !== null, installedAgentId: agentId };
+                const agentId = made.get(b.id) ?? agents().find((a) => a.marketplace?.itemKey === b.id)?.id ?? null;
+                const agent = agentId ? agents().find((a) => a.id === agentId) : undefined;
+                const installedVersion = agent?.marketplace?.installedVersion ?? (agentId ? b.version : null);
+                return {
+                  ...b,
+                  installed: agentId !== null,
+                  installedAgentId: agentId,
+                  installedVersion,
+                  updateAvailable: installedVersion !== null && installedVersion < b.version,
+                };
               }),
         skills:
           query.kind === "bot"
             ? []
             : fake.skills.filter(kept).map((s) => {
                 const found = own.find((x) => x.name === s.slug);
+                const origin = found ? (skillOrigins.get(found.id) ?? found.marketplace ?? null) : null;
+                const installedVersion = origin?.installedVersion ?? (found ? s.version : null);
                 return {
                   ...s,
                   installed: Boolean(found),
                   installedSkillId: found?.id ?? null,
+                  installedVersion,
+                  updateAvailable: installedVersion !== null && installedVersion < s.version,
                   assignedAgentIds: team.filter((a) => a.enabledSkillSlugs.includes(s.slug)).map((a) => a.id),
                   usedByBots: fake.bots
                     .filter((b) => b.skills.some((x) => x.slug === s.slug))
@@ -292,6 +318,11 @@ export function createFakeMarketplace(
       const taken = new Set(agents().map((a) => a.handle));
       let handle = wanted;
       for (let n = 2; taken.has(handle); n++) handle = `${wanted}-${n}`;
+      const nowIso = ctx.now().toISOString();
+      const customParts: string[] = [];
+      if (input.name && input.name !== bot.name) customParts.push("name");
+      if (input.includeSkills === false && bot.skills.length > 0) customParts.push("skills");
+      if (input.includeKnowledge === false && bot.knowledge.length > 0) customParts.push("knowledge");
       const agent: Agent = {
         id: crypto.randomUUID(),
         name: input.name ?? bot.name,
@@ -301,8 +332,28 @@ export function createFakeMarketplace(
         model: "auto",
         ownerUserId: (await ctx.lookup.me())?.user.id ?? null,
         hasCredential: true,
-        createdAt: ctx.now().toISOString(),
+        canEdit: true,
+        canManage: true,
+        createdAt: nowIso,
         ...(bot.appearance ? { appearance: bot.appearance as Agent["appearance"] } : {}),
+        marketplace: {
+          itemKey: bot.id,
+          listingId: bot.source === "listing" ? bot.id.replace(/^listing-/, "") : null,
+          source: bot.source,
+          sourceName: bot.name,
+          authorName: bot.authorName,
+          visibility: bot.visibility,
+          installedVersion: bot.version,
+          latestVersion: bot.version,
+          status: "up_to_date",
+          customizedParts: customParts,
+          pendingUpdateParts: [],
+          conflictingParts: [],
+          autoUpdate: input.autoUpdate ?? true,
+          installedAt: nowIso,
+          syncedAt: nowIso,
+          lastSync: null,
+        },
       };
       agents().push(agent);
       made.set(bot.id, agent.id);
@@ -353,6 +404,27 @@ export function createFakeMarketplace(
           assignedAgentIds.push(agentId);
         }
       }
+      const nowIso = ctx.now().toISOString();
+      if (!skillOrigins.has(skill.id)) {
+        skillOrigins.set(skill.id, {
+          itemKey: item.id,
+          listingId: item.source === "listing" ? item.id.replace(/^listing-/, "") : null,
+          source: item.source,
+          sourceName: item.name,
+          authorName: item.authorName,
+          visibility: item.visibility,
+          installedVersion: item.version,
+          latestVersion: item.version,
+          status: "up_to_date",
+          customizedParts: [],
+          pendingUpdateParts: [],
+          conflictingParts: [],
+          autoUpdate: input.autoUpdate ?? true,
+          installedAt: nowIso,
+          syncedAt: nowIso,
+          lastSync: null,
+        });
+      }
       item.installCount += 1;
       return clone({
         skill: importedSkill(skill),
@@ -394,6 +466,7 @@ export function createFakeMarketplace(
       const brought = await Promise.all((await enabledOf(orgId, agent.id)).map((s) => library.get(orgId, s.id)));
       const bot: BotSeed = {
         ...listed(input, { name: agent.name, summary: agent.role }),
+        sourceAgentId: agent.id,
         slug: agent.handle,
         handle: agent.handle,
         role: agent.role,
@@ -411,10 +484,52 @@ export function createFakeMarketplace(
       const source = await library.get(orgId, input.skillId);
       const skill: SkillSeed = {
         ...listed(input, { name: source.name, summary: source.description }),
+        sourceSkillId: source.id,
         slug: source.name,
         body: source.body,
       };
       fake.skills.push(skill);
+      return clone(summaryOf(skill, "skill"));
+    },
+    publishVersion: async (orgId, listingId, input = {}) => {
+      log("marketplace.publishVersion", orgId, listingId, input);
+      await enter();
+      if (!UUID.test(listingId)) throw new ApiError(400, "validation_failed", "Invalid uuid");
+      const id = `listing-${listingId}`;
+      const bot = fake.bots.find((b) => b.id === id);
+      if (bot) {
+        bot.version += 1;
+        if (input.name) bot.name = input.name;
+        if (input.summary) bot.summary = input.summary;
+        if (input.description) bot.description = input.description;
+        for (const a of agents()) {
+          if (a.marketplace?.itemKey === id) {
+            a.marketplace = {
+              ...a.marketplace,
+              latestVersion: bot.version,
+              status: "update_available",
+              pendingUpdateParts: ["instructions"],
+            };
+          }
+        }
+        return clone(summaryOf(bot, "bot"));
+      }
+      const skill = fake.skills.find((s) => s.id === id);
+      if (!skill) throw gone();
+      skill.version += 1;
+      if (input.name) skill.name = input.name;
+      if (input.summary) skill.summary = input.summary;
+      if (input.description) skill.description = input.description;
+      for (const [skillId, origin] of skillOrigins) {
+        if (origin.itemKey === id) {
+          skillOrigins.set(skillId, {
+            ...origin,
+            latestVersion: skill.version,
+            status: "update_available",
+            pendingUpdateParts: ["description"],
+          });
+        }
+      }
       return clone(summaryOf(skill, "skill"));
     },
     deleteListing: async (orgId, listingId) => {
@@ -425,6 +540,128 @@ export function createFakeMarketplace(
       if (![...fake.bots, ...fake.skills].some((x) => x.id === id)) throw gone();
       fake.bots = fake.bots.filter((b) => b.id !== id);
       fake.skills = fake.skills.filter((s) => s.id !== id);
+      for (const a of agents()) {
+        if (a.marketplace?.itemKey === id) {
+          a.marketplace = { ...a.marketplace, status: "source_removed", latestVersion: null };
+        }
+      }
+    },
+    syncAgent: async (orgId, agentId) => {
+      log("marketplace.syncAgent", orgId, agentId);
+      await enter();
+      const agent = agents().find((a) => a.id === agentId);
+      if (!agent) throw gone();
+      if (!agent.marketplace) {
+        throw new ApiError(400, "marketplace.not_installed", "Not installed from Marketplace");
+      }
+      const fromVersion = agent.marketplace.installedVersion;
+      const toVersion = agent.marketplace.latestVersion ?? fromVersion;
+      const updatedParts = (
+        agent.marketplace.pendingUpdateParts.length > 0 ? agent.marketplace.pendingUpdateParts : ["description"]
+      ) as MarketplaceAgentSyncResult["updatedParts"];
+      const keptCustomParts = agent.marketplace.conflictingParts as MarketplaceAgentSyncResult["keptCustomParts"];
+      const nowIso = ctx.now().toISOString();
+      const origin: MarketplaceOriginView = {
+        ...agent.marketplace,
+        installedVersion: toVersion,
+        latestVersion: toVersion,
+        status: "up_to_date",
+        pendingUpdateParts: [],
+        conflictingParts: [],
+        syncedAt: nowIso,
+        lastSync: {
+          at: nowIso,
+          fromVersion,
+          toVersion,
+          updatedParts,
+          keptCustomParts,
+        },
+      };
+      agent.marketplace = origin;
+      return clone({
+        agentId,
+        updated: true,
+        fromVersion,
+        toVersion,
+        updatedParts,
+        keptCustomParts,
+        addedSkills: [],
+        preservedDisabledSkills: [],
+        origin,
+      });
+    },
+    syncSkill: async (orgId, skillId) => {
+      log("marketplace.syncSkill", orgId, skillId);
+      await enter();
+      const s = await library.get(orgId, skillId);
+      const current = skillOrigins.get(skillId) ?? s.marketplace ?? null;
+      if (!current) throw new ApiError(400, "marketplace.not_installed", "Not installed from Marketplace");
+      const fromVersion = current.installedVersion;
+      const toVersion = current.latestVersion ?? fromVersion;
+      const updatedParts = (
+        current.pendingUpdateParts.length > 0 ? current.pendingUpdateParts : ["description"]
+      ) as MarketplaceSkillSyncResult["updatedParts"];
+      const keptCustomParts = current.conflictingParts as MarketplaceSkillSyncResult["keptCustomParts"];
+      const nowIso = ctx.now().toISOString();
+      const origin: MarketplaceOriginView = {
+        ...current,
+        installedVersion: toVersion,
+        latestVersion: toVersion,
+        status: "up_to_date",
+        pendingUpdateParts: [],
+        conflictingParts: [],
+        syncedAt: nowIso,
+        lastSync: { at: nowIso, fromVersion, toVersion, updatedParts, keptCustomParts },
+      };
+      skillOrigins.set(skillId, origin);
+      if (s.marketplace) s.marketplace = origin;
+      return clone({
+        skillId,
+        updated: true,
+        fromVersion,
+        toVersion,
+        updatedParts,
+        keptCustomParts,
+        origin,
+      });
+    },
+    syncAll: async (orgId) => {
+      log("marketplace.syncAll", orgId);
+      await enter();
+      const syncedAgents: MarketplaceAgentSyncResult[] = [];
+      for (const a of agents()) {
+        if (a.marketplace?.status === "update_available") {
+          syncedAgents.push(await client.syncAgent(orgId, a.id));
+        }
+      }
+      const syncedSkills: MarketplaceSkillSyncResult[] = [];
+      for (const s of await library.list(orgId)) {
+        const origin = skillOrigins.get(s.id) ?? s.marketplace;
+        if (origin?.status === "update_available") {
+          syncedSkills.push(await client.syncSkill(orgId, s.id));
+        }
+      }
+      return clone({ agents: syncedAgents, skills: syncedSkills });
+    },
+    setAgentAutoUpdate: async (orgId, agentId, autoUpdate) => {
+      log("marketplace.setAgentAutoUpdate", orgId, agentId, autoUpdate);
+      await enter();
+      const agent = agents().find((a) => a.id === agentId);
+      if (!agent) throw gone();
+      if (!agent.marketplace) throw new ApiError(400, "marketplace.not_installed", "Not installed");
+      agent.marketplace = { ...agent.marketplace, autoUpdate };
+      return clone({ marketplace: agent.marketplace });
+    },
+    setSkillAutoUpdate: async (orgId, skillId, autoUpdate) => {
+      log("marketplace.setSkillAutoUpdate", orgId, skillId, autoUpdate);
+      await enter();
+      const s = await library.get(orgId, skillId);
+      const current = skillOrigins.get(skillId) ?? s.marketplace ?? null;
+      if (!current) throw new ApiError(400, "marketplace.not_installed", "Not installed");
+      const next = { ...current, autoUpdate };
+      skillOrigins.set(skillId, next);
+      if (s.marketplace) s.marketplace = next;
+      return clone({ marketplace: next });
     },
   };
   const fake: FakeMarketplace = { client, bots, skills };

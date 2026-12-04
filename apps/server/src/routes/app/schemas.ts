@@ -19,6 +19,38 @@ import {
 import { CONTEXT_LIMITS, ENDPOINT_STYLES, MODEL_TIERS, PROVIDER_IDS } from "@dougbot/providers";
 import { z } from "@hono/zod-openapi";
 
+/** Provenance and 3-way sync status for an agent or skill installed from the Marketplace (ADR doug-0114). */
+export const MarketplaceOrigin = z
+  .object({
+    itemKey: z.string(),
+    listingId: z.string().nullable(),
+    source: z.enum(["builtin", "listing"]),
+    sourceName: z.string(),
+    authorName: z.string(),
+    visibility: z.enum(["curated", "org", "public"]),
+    installedVersion: z.number().int(),
+    latestVersion: z.number().int().nullable(),
+    status: z.enum(["up_to_date", "update_available", "source_removed"]),
+    customizedParts: z.array(z.string()),
+    pendingUpdateParts: z.array(z.string()),
+    conflictingParts: z.array(z.string()),
+    autoUpdate: z.boolean(),
+    installedAt: z.string(),
+    syncedAt: z.string().nullable(),
+    lastSync: z
+      .object({
+        at: z.string(),
+        fromVersion: z.number().int(),
+        toVersion: z.number().int(),
+        updatedParts: z.array(z.string()),
+        keptCustomParts: z.array(z.string()),
+        addedSkills: z.array(z.string()).optional(),
+        preservedDisabledSkills: z.array(z.string()).optional(),
+      })
+      .nullable(),
+  })
+  .openapi("MarketplaceOrigin");
+
 /** Who a task or a wiki page is for (ADR 0151): "only me" is a list of one. Administrators always see it. */
 export const AudienceChoice = z
   .discriminatedUnion("mode", [
@@ -703,6 +735,9 @@ export const Agent = z
       })
       .optional()
       .openapi({ description: "Who thinks for it (ADR 0032), to show next to its name." }),
+    marketplace: MarketplaceOrigin.nullable().optional().openapi({
+      description: "Marketplace origin and safe 3-way sync status (null when authored locally or hidden).",
+    }),
   })
   .openapi("Agent");
 

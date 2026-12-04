@@ -91,7 +91,9 @@ import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } f
 import { SHARE_HINT, SHARE_INPUT, shareSavedFile } from "../uploads";
 import {
   checkVaultLogin,
+  contactForPlan,
   deleteVaultItemByAgent,
+  FORM_FIELDS,
   recordVaultUse,
   releaseVaultLogin,
   restoreMadePassword,
@@ -643,6 +645,7 @@ const TRAIL_TOOL: Record<ScreenVerb, BrowserToolName> = {
   right_click: "browser_click",
   drag: "browser_click",
   type: "browser_fill",
+  fill_contact: "browser_fill",
 };
 
 function trailOf(report: PlanReport) {
@@ -689,7 +692,25 @@ const VERBS: readonly ScreenVerb[] = [
   "wait",
   "back",
   "read",
+  "fill_contact",
 ];
+
+/** `fill_contact`'s own fields in a step's schema (ADR 0144 §12), as `browser_do` and `person_browser_do` take them. */
+export const CONTACT_STEP_PROPS: Record<string, JsonSchema> = {
+  contact: {
+    type: "string",
+    description:
+      "`fill_contact`: a Vault contact's id (from vault_list). Every field of the page it holds is filled by its label; the answer lists what was filled and what is missing. It never sends the form.",
+    maxLength: 64,
+  },
+  fields: {
+    type: "object",
+    description:
+      'Optional, `fill_contact`: fields whose label doesn\'t say what they ask, as numbers or words (`{"phone": "e7"}`).',
+    properties: Object.fromEntries(FORM_FIELDS.map((f) => [f, { type: "string", maxLength: 500 }])),
+    additionalProperties: false,
+  },
+};
 
 /** One step of `browser_do`. */
 const STEP_SCHEMA: JsonSchema = {
@@ -724,6 +745,7 @@ const STEP_SCHEMA: JsonSchema = {
       description:
         "`type_secret` of a code split in one box per character: every box, in order (numbers or words), instead of `target`.",
     },
+    ...CONTACT_STEP_PROPS,
     direction: { type: "string", enum: ["up", "down", "left", "right"] },
     pixels: { type: "integer", minimum: 50, maximum: 10_000 },
     until: {
@@ -1280,6 +1302,11 @@ export function createBrowserToolSource(
     const sites = new Map<string, string>();
     const logins = new Set<string>();
     for (const s of steps) {
+      // A contact the run can't use is said before anything runs; its fields are read again at its step.
+      if (s.do === "fill_contact" && s.contact?.trim()) {
+        const contact = await contactForPlan(deps.vault, ctx, s.contact.trim());
+        if (typeof contact === "string") return { content: contact, isError: true };
+      }
       if (s.do !== "type_secret") continue;
       // A code in one box per character: only a runner of protocol 45 types one character into each (ADR 0144).
       const boxes = (s.targets ?? []).filter((t) => t.trim()).length;
@@ -1331,6 +1358,7 @@ export function createBrowserToolSource(
         cache: targets,
         scope: key,
         signal: ctx.signal,
+        contact: (id) => contactForPlan(deps.vault, ctx, id),
         // A person taking the browser stops the plan at the next step; the run waits on them.
         hold: async () => {
           const wait = await waitIfPersonInControl(ctx.db, ctx, deps.pubsub);
@@ -1622,7 +1650,7 @@ export function createBrowserToolSource(
   const buildDefinitions = (devices: boolean): ToolDefinition[] => [
     tool(
       "browser_do",
-      `${BROWSER_TOOL_INFO.browser_do.description} The fastest way to use the browser: write the whole task as \`steps\` in one call, from the \`open\` to the last click and wait, the way you'd do it by hand. You don't need to have seen a page to plan on it: name each target in words (\`the Email field\`, \`Export\`) and it is found on the page as it is at that step, even pages the plan reaches on its way. Give \`expect\` on steps whose result matters (\`signed in\`, \`the order is confirmed\`): it's checked, and the plan stops at the first step that fails or doesn't show what you expected, telling you why and what's on the page then, so you can go on from there. To report what the page says at the end, finish with a \`read\` step and \`find\` (\`the status message\`). ${changes}`,
+      `${BROWSER_TOOL_INFO.browser_do.description} The fastest way to use the browser: write the whole task as \`steps\` in one call, from the \`open\` to the last click and wait, the way you'd do it by hand. You don't need to have seen a page to plan on it: name each target in words (\`the Email field\`, \`Export\`) and it is found on the page as it is at that step, even pages the plan reaches on its way. Give \`expect\` on steps whose result matters (\`signed in\`, \`the order is confirmed\`): it's checked, and the plan stops at the first step that fails or doesn't show what you expected, telling you why and what's on the page then, so you can go on from there. To report what the page says at the end, finish with a \`read\` step and \`find\` (\`the status message\`). A form that asks for a name, company, tax id, email, phone or address: look in vault_list (kind "contact") first, fill it with one \`fill_contact\` step, and ask the person only for what it says is missing. ${changes}`,
       {
         type: "object",
         properties: {

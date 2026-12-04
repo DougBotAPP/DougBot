@@ -1,6 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { getAgentCached } from "../agents";
-import { MAX_PLAN_STEPS, wrapPage } from "../browser/tools";
+import { CONTACT_STEP_PROPS, MAX_PLAN_STEPS, wrapPage } from "../browser/tools";
 import { BROWSER_SCOPE } from "../browser/types";
 import { createLookScreen, hiddenData, hiddenResult, screenPageText } from "../hidden-instructions";
 import type { Judge } from "../judge";
@@ -21,6 +21,7 @@ import {
 } from "../screen";
 import type { JsonSchema } from "../tools/json-schema";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
+import { contactForPlan, type VaultDeps } from "../vault";
 import {
   callTab,
   TAB_ACT_MS,
@@ -40,6 +41,8 @@ export interface PersonBrowserDeps {
   vision?: () => boolean;
   targets?: TargetCache;
   now?: () => number;
+  /** The Vault (ADR 0144 §12): a `fill_contact` step fills a saved contact. Without it, those steps are refused. */
+  vault?: VaultDeps;
 }
 
 const VERBS: readonly ScreenVerb[] = [
@@ -58,6 +61,7 @@ const VERBS: readonly ScreenVerb[] = [
   "wait",
   "back",
   "read",
+  "fill_contact",
 ];
 
 const targetProp = {
@@ -81,6 +85,7 @@ const STEP_SCHEMA: JsonSchema = {
     },
     value: { type: "string", description: "`select`: the option's value or visible text.", maxLength: 1000 },
     key: { type: "string", description: "`press`: `Enter`, `Tab`, `Escape`, `Control+a`…", maxLength: 64 },
+    ...CONTACT_STEP_PROPS,
     direction: { type: "string", enum: ["up", "down", "left", "right"] },
     pixels: { type: "integer", minimum: 50, maximum: 10_000 },
     until: { type: "string", description: "`wait`: until this is true on the page, in words.", maxLength: 500 },
@@ -210,6 +215,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         vision: deps.vision?.() === true,
         // A dialog in the person's own browser may be theirs ("Leave this page?"): never closed on a guess.
         dismiss: false,
+        contact: (id) => contactForPlan(deps.vault, ctx, id),
         now,
       },
       steps,
@@ -227,7 +233,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         trail: report.steps
           .filter((s) => s.status !== "skipped")
           .map((s) => ({
-            tool: `person_browser_${s.step.do}`,
+            tool: `person_browser_${s.step.do === "fill_contact" ? "fill" : s.step.do}`,
             ...(s.status === "failed" && !s.ran ? { failed: true } : {}),
           })),
       },
@@ -285,7 +291,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
     },
     {
       name: "person_browser_do",
-      description: `Does steps in the person's own browser in one go (open, fill, click, wait), checking each one. ${WHOSE} The first \`open\` makes a tab of yours there, beside theirs; without one you act on the tab in front of them. Name each target in words or by its number; give \`expect\` on steps whose result matters. Each step waits for the page to settle and the answer says what changed.`,
+      description: `Does steps in the person's own browser in one go (open, fill, click, wait), checking each one. ${WHOSE} The first \`open\` makes a tab of yours there, beside theirs; without one you act on the tab in front of them. Name each target in words or by its number; give \`expect\` on steps whose result matters. Each step waits for the page to settle and the answer says what changed. A form that asks for a name, company, tax id, email, phone or address: look in vault_list (kind "contact") first, fill it with one \`fill_contact\` step, and ask the person only for what it says is missing.`,
       inputSchema: {
         type: "object",
         properties: { steps: { type: "array", minItems: 1, maxItems: MAX_PLAN_STEPS, items: STEP_SCHEMA } },

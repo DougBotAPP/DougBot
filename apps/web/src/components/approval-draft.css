@@ -43,6 +43,9 @@
   box-sizing: border-box;
   padding: var(--space-2) 0 var(--space-3) calc(22px + 10px);
 }
+.rq[data-ask-kind="approval"] .rq__draft {
+  padding-inline-start: 0;
+}
 .rq__draft > .rq-draft {
   border-radius: var(--radius-sm);
   background: var(--sunken);

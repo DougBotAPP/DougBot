@@ -68,7 +68,10 @@ import {
   listFormerAgents,
   listsAgentTo,
   listTeamTemplates,
+  type MarketplaceOriginView,
   type Membership,
+  marketplaceOriginForAgent,
+  marketplaceOriginForAgents,
   moveAgentToGroup,
   NEW_AGENT_DEFAULTS,
   NotFoundError,
@@ -263,6 +266,7 @@ const toAgent = (
   brain: AgentBrainSummary | undefined,
   /** The viewer's membership: the audience rule (ADR 0085) and whether they see how it works. */
   viewer: Membership | null,
+  marketplace: MarketplaceOriginView | null = null,
 ) => {
   const v = agentView(a);
   const { monthlyBudgetNanoUsd, ...rest } = v;
@@ -283,6 +287,7 @@ const toAgent = (
     ...agentRights(a, viewerId, viewer),
     editors: seesDetails ? editorsOf(a) : { userIds: [], roleIds: [] },
     listed: listsAgentTo(a, viewerId, viewer),
+    marketplace: seesDetails ? marketplace : null,
   };
 };
 
@@ -808,6 +813,8 @@ export function agentRoutes(deps: AppDeps) {
         getMembership(db, actor, orgId),
         oldHandlesByAgent(db, orgId),
       ]);
+      const visibleForOrigin = list.filter((a) => seesAgentDetails(a, actor, viewer));
+      const origins = await marketplaceOriginForAgents(db, orgId, visibleForOrigin);
       const percent = (id: string) => {
         const b = budgets.get(id);
         return b ? budgetPercent(b.spentNanoUsd, b.budgetNanoUsd) : 0;
@@ -815,7 +822,7 @@ export function agentRoutes(deps: AppDeps) {
       return c.json(
         {
           agents: list.map((a) => ({
-            ...toAgent(a, actor, seesCost, percent(a.id), brains.get(a.id), viewer),
+            ...toAgent(a, actor, seesCost, percent(a.id), brains.get(a.id), viewer, origins.get(a.id) ?? null),
             previousHandles: old.get(a.id) ?? [],
           })),
         },
@@ -2261,15 +2268,16 @@ export function agentRoutes(deps: AppDeps) {
       if (agent.machineId && editMachineRelevant) {
         await publishMachineAgentsChanged(adapters.pubsub, orgId);
       }
-      const [seesCost, brains, viewer, old] = await Promise.all([
+      const [seesCost, brains, viewer, old, origin] = await Promise.all([
         canViewCost(db, actor, orgId),
         agentBrainLines(db, actor, orgId, [agent]),
         getMembership(db, actor, orgId),
         oldHandlesByAgent(db, orgId),
+        marketplaceOriginForAgent(db, orgId, agent),
       ]);
       return c.json(
         {
-          ...toAgent(agent, actor, seesCost, undefined, brains.get(agent.id), viewer),
+          ...toAgent(agent, actor, seesCost, undefined, brains.get(agent.id), viewer, origin),
           previousHandles: old.get(agent.id) ?? [],
         },
         200,
@@ -2297,15 +2305,16 @@ export function agentRoutes(deps: AppDeps) {
       await publishAgentsChanged(adapters.pubsub, orgId);
       const agent = await getAgent(db, orgId, agentId);
       if (!agent) throw new NotFoundError("Agent not found");
-      const [seesCost, brains, viewer, old] = await Promise.all([
+      const [seesCost, brains, viewer, old, origin] = await Promise.all([
         canViewCost(db, actor, orgId),
         agentBrainLines(db, actor, orgId, [agent]),
         getMembership(db, actor, orgId),
         oldHandlesByAgent(db, orgId),
+        marketplaceOriginForAgent(db, orgId, agent),
       ]);
       return c.json(
         {
-          ...toAgent(agent, actor, seesCost, undefined, brains.get(agent.id), viewer),
+          ...toAgent(agent, actor, seesCost, undefined, brains.get(agent.id), viewer, origin),
           previousHandles: old.get(agent.id) ?? [],
         },
         200,
