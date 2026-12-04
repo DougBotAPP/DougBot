@@ -555,7 +555,7 @@ describe("Quem pensa: Automático", () => {
     );
   });
 
-  test("back to a fixed model: the ramp returns at Médio and the effort is saved", async () => {
+  test("back to a fixed Claude model: the ramp returns at Alto and the effort is saved (doug-0093, 2026-12-03)", async () => {
     const state = await onClaude({ model: "auto", effectiveModel: "auto", effort: "auto" });
     const d = await brainDialog();
     await toScreen(d, "Mais opções");
@@ -570,10 +570,10 @@ describe("Quem pensa: Automático", () => {
     await pickRow(d, "Opus");
     await confirmScreen(d);
     await settle(6);
-    expect(brainCalls(state).at(-1)).toMatchObject({ brain: "claude_code", model: "opus", effort: "medium" });
+    expect(brainCalls(state).at(-1)).toMatchObject({ brain: "claude_code", model: "opus", effort: "high" });
     await toScreen(d, "Mais opções");
     await toScreen(d, "Esforço");
-    expect(within(d).getByRole("slider", { name: "Esforço" }).getAttribute("aria-valuetext")).toBe("Médio");
+    expect(within(d).getByRole("slider", { name: "Esforço" }).getAttribute("aria-valuetext")).toBe("Alto");
   });
 
   test("an API key with a fixed model: the effort is under Mais opções, none chosen until the ramp moves", async () => {
