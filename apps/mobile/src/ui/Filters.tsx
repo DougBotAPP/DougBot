@@ -1,12 +1,13 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Pressable, Text as RNText, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
+import { Text as RNText, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
 import { Count } from "./Count";
 import { fadesOf } from "./filters-edges";
 import { GlassFill } from "./GlassFill";
 import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import type { IconName } from "./icons.data";
+import { PressScale } from "./PressScale";
 import { PAGE_X, TOOL_H, TOUCH } from "./rhythm";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
@@ -39,14 +40,13 @@ export interface FiltersProps {
 }
 
 /**
- * Horizontal glass chips over a list (the redesign's `.chip`): the chosen one solid lime in dark and clear glass in
- * light, the others a faint plate, each rim a per-side border, no shadow. The row follows the chosen one when it
- * changes from outside.
+ * Horizontal glass chips over a list (the redesign's `.chip`): the chosen one tactile lime with directional specular
+ * bevel in both themes, the others a faint glass plate, each rim a per-side border, no shadow. The row follows the
+ * chosen one when it changes from outside.
  */
 export function Filters({ items, value, onChange }: FiltersProps) {
   const { colors, scheme } = useTheme();
-  // The chosen chip: solid lime in dark, clear glass in light (the mockups' `.chip.s`); the others a faint plate.
-  const chosenLook = glassLook(scheme, scheme === "dark" ? "green" : "clear");
+  const chosenLook = glassLook(scheme, "green");
   const plain = glassLook(scheme, "plate");
   const row = useRef<ScrollViewInstance>(null);
   const lefts = useRef(new Map<string, number>());
@@ -88,9 +88,10 @@ export function Filters({ items, value, onChange }: FiltersProps) {
           const look = on ? chosenLook : plain;
           const color = on ? chosenLook.ink : colors.muted;
           const pill = (
-            <Pressable
-              key={item.key}
-              onLayout={(e) => lefts.current.set(item.key, e.nativeEvent.layout.x)}
+            <PressScale
+              to={0.95}
+              fill={false}
+              haptic={false}
               onPress={() => {
                 if (!on) haptics.selection();
                 onChange(item.key);
@@ -99,12 +100,11 @@ export function Filters({ items, value, onChange }: FiltersProps) {
               accessibilityState={{ selected: on }}
               // The slop makes the pill's target the 44 a finger needs without spacing the row out.
               hitSlop={{ top: (TOUCH - CHIP_H) / 2, bottom: (TOUCH - CHIP_H) / 2 }}
-              style={({ pressed }) => (pressed && !on ? { opacity: 0.6 } : null)}
             >
               <View
                 style={{
                   minHeight: CHIP_H,
-                  paddingHorizontal: 12,
+                  paddingHorizontal: 14,
                   // Round, as the mockups' chips: a pill you press to filter.
                   borderRadius: CHIP_H / 2,
                   overflow: "hidden",
@@ -124,11 +124,21 @@ export function Filters({ items, value, onChange }: FiltersProps) {
                 </RNText>
                 {item.count !== undefined ? <Count value={item.count} size={13} color={color} /> : null}
               </View>
-            </Pressable>
+            </PressScale>
           );
-          if (!item.divider) return pill;
+          if (!item.divider) {
+            return (
+              <View key={item.key} onLayout={(e) => lefts.current.set(item.key, e.nativeEvent.layout.x)}>
+                {pill}
+              </View>
+            );
+          }
           return (
-            <View key={item.key} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View
+              key={item.key}
+              onLayout={(e) => lefts.current.set(item.key, e.nativeEvent.layout.x)}
+              style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+            >
               <View
                 style={{ width: 1, height: TOOL_H / 2, backgroundColor: colors.line }}
                 accessibilityElementsHidden

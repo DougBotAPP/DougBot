@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
   initials: { fontFamily: DB_FONTES.titulo700, fontSize: 15 },
   switch: { height: 34, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
   switchWords: { fontFamily: DB_FONTES.texto600, fontSize: 13 },
-  appearance: { paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
+  appearance: { paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
   appearanceHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   tile: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
   appearanceLabel: { fontFamily: DB_FONTES.texto400, fontSize: 14.5, lineHeight: 21 },

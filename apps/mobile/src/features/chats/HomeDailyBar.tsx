@@ -1,9 +1,10 @@
 import { useIssues, usePortalToSchedule, useTeamAgenda, useVideoReviews } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import { localDay } from "@dougbot/client/lib/team-agenda";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
 import { haptics, Icon, SCREEN_X, Segmented, Text, useTheme, weights } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
@@ -41,7 +42,7 @@ export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingI
   const meId = useMeId();
   const dir = useDirectory();
   const c = useColors();
-  const { scheme } = useTheme();
+  const { reducedMotion, scheme } = useTheme();
   const ink = glassInk(scheme);
   const admin = can(org, "administrator");
   const portalOn = usePortalOn();
@@ -56,6 +57,15 @@ export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingI
   const [open, setOpen] = useState(false);
   const [day, setDay] = useState<DailyDay>("today");
   const [who, setWho] = useState<string>(DAILY_ALL);
+  const chevRot = useSharedValue(0);
+  useEffect(() => {
+    chevRot.value = reducedMotion
+      ? open
+        ? 180
+        : 0
+      : withSpring(open ? 180 : 0, { mass: 1, damping: 20, stiffness: 280 });
+  }, [open, reducedMotion, chevRot]);
+  const chevStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${chevRot.value}deg` }] }));
 
   const laneTasks = useMemo(
     () => (admin ? agendaTasks(agenda.data) : myLaneTasks(issues.data, meId)),
@@ -143,14 +153,17 @@ export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingI
                 ))}
               </View>
             ) : null}
-            <View style={open ? styles.chevUp : undefined}>
+            <Animated.View style={chevStyle}>
               <Icon name="chev" size={14} color={c.muted} />
-            </View>
+            </Animated.View>
           </View>
         </Pressable>
 
         {open ? (
-          <View style={[styles.drawer, { borderTopColor: c.line }]}>
+          <Animated.View
+            entering={reducedMotion ? undefined : FadeIn.duration(160)}
+            style={[styles.drawer, { borderTopColor: c.line }]}
+          >
             {hasWaitingSection ? (
               <View style={styles.section}>
                 <Text variant="label" style={[styles.secLabel, { color: ink.label }]}>
@@ -419,7 +432,7 @@ export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingI
                 </Pressable>
               </View>
             ) : null}
-          </View>
+          </Animated.View>
         ) : null}
       </GlassCard>
       {/* Thin travelling green gradient line ONLY on the daily card's bottom edge, with a faint halo underneath. */}
@@ -438,8 +451,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 10,
     minHeight: 54,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   headLeft: { flex: 1, minWidth: 0, gap: 2 },
   headTitleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
@@ -448,8 +461,7 @@ const styles = StyleSheet.create({
   headRight: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
   stack: { flexDirection: "row", alignItems: "center" },
   ring: { borderRadius: 12, borderWidth: 2, overflow: "hidden" },
-  chevUp: { transform: [{ rotate: "180deg" }] },
-  drawer: { borderTopWidth: StyleSheet.hairlineWidth, padding: 12, gap: 14 },
+  drawer: { borderTopWidth: StyleSheet.hairlineWidth, padding: 14, gap: 14 },
   section: { gap: 8 },
   secLabel: { fontWeight: weights.bold, textTransform: "uppercase", letterSpacing: 0.5 },
   rowCard: {
@@ -457,8 +469,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     minHeight: 44,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   iconTile: { width: 24, height: 24, borderRadius: 7, alignItems: "center", justifyContent: "center" },
   rowText: { flex: 1, minWidth: 0, gap: 1 },
@@ -486,8 +498,8 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: 9,
     minHeight: 44,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderRadius: ROW_RADIUS,
   },
   numBadge: { width: 18, height: 18, borderRadius: 6, alignItems: "center", justifyContent: "center", marginTop: 1 },

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text as RNText, View } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { Count } from "./Count";
 import type { FiltersProps } from "./Filters";
 import { GlassFill } from "./GlassFill";
@@ -30,23 +30,23 @@ export type SegmentedProps = Omit<FiltersProps, "value"> & {
 /** The track's inset around the segments; a segment's corner is the track's less it, so the two stay concentric. */
 const PAD = 4;
 /** 30% of the control's height, as every control's corner. */
-const RADIUS = 12;
+const RADIUS = 14;
 /** A screen's views: the button ruler's 48. */
 const PAGE_H = 48;
-const PAGE_RADIUS = Math.round(PAGE_H * 0.3);
+const PAGE_RADIUS = 16;
 
 /**
- * A segmented control (the redesign's `.seg`): a glass track, the selected segment in clear glass; the plate slides to
- * a new choice. Rims are per-side borders, never shadows.
+ * A segmented control (the redesign's `.seg`): a recessed glass well track, the selected segment an elevated luminous
+ * lens; the plate glides via spring physics to a new choice. Rims are directional per-side borders, never shadows.
  */
 export function Segmented({ items, value, onChange, wide = false, size }: SegmentedProps) {
   const page = size === "page";
   const height = page ? PAGE_H : TOOL_H;
   const radius = page ? PAGE_RADIUS : RADIUS;
-  const { colors, motion, reducedMotion, scheme } = useTheme();
-  const track = glassLook(scheme, "card");
-  // The chosen cell: the mockups' `.seg span.s` (a lit white step in dark, clear glass in light).
-  const cell = glassLook(scheme, "clear");
+  const { colors, reducedMotion, scheme } = useTheme();
+  const track = glassLook(scheme, "well");
+  // The chosen lens: pure white elevated card in light, bright clear glass step in dark.
+  const cell = glassLook(scheme, scheme === "light" ? "card" : "clear");
   const [boxes, setBoxes] = useState<Record<string, { x: number; width: number }>>({});
   const at = boxes[value];
   const x = useSharedValue(0);
@@ -55,14 +55,16 @@ export function Segmented({ items, value, onChange, wide = false, size }: Segmen
   const placed = useRef(false);
   useEffect(() => {
     if (!at) return;
-    const timing = {
-      duration: reducedMotion || !placed.current ? 0 : motion.base,
-      easing: Easing.bezier(...motion.out),
-    };
-    x.value = withTiming(at.x, timing);
-    width.value = withTiming(at.width, timing);
+    if (reducedMotion || !placed.current) {
+      x.value = withTiming(at.x, { duration: 0 });
+      width.value = withTiming(at.width, { duration: 0 });
+    } else {
+      const spring = { mass: 1, damping: 22, stiffness: 320 };
+      x.value = withSpring(at.x, spring);
+      width.value = withSpring(at.width, spring);
+    }
     placed.current = true;
-  }, [at, x, width, reducedMotion, motion]);
+  }, [at, x, width, reducedMotion]);
   const plate = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }], width: width.value }));
   // The chosen segment: clear glass with its rim (the mockups' `.seg span.s`).
   const raised = { ...cell.rim, borderWidth: cell.rimWidth, overflow: "hidden" as const };
@@ -122,7 +124,7 @@ export function Segmented({ items, value, onChange, wide = false, size }: Segmen
                 {
                   // Inside the track's inset: the control is a toolbar's 32.
                   minHeight: TOOL_H - 2 * PAD,
-                  paddingHorizontal: 12,
+                  paddingHorizontal: 14,
                   borderRadius: radius - PAD,
                   flexDirection: "row",
                   alignItems: "center",
