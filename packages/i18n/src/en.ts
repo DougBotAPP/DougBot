@@ -4947,6 +4947,14 @@ export const en = {
     screenshot: "Screenshot",
     showAll: "Show all",
   },
+  hiddenInstructions: {
+    /**
+     * Under an agent's reply whose run read web pages that hid instructions aimed at AI agents. {{sites}} is one site
+     * or a list ("example.com and other.com"), as the language writes lists.
+     */
+    line_one: "{{sites}} had hidden instructions for AI agents. They were ignored.",
+    line_other: "{{sites}} had hidden instructions for AI agents. They were ignored.",
+  },
   agentActions: {
     issue: {
       created: "Created task <b>#{{number}}</b> · {{title}}",
@@ -16771,6 +16779,9 @@ export const en = {
       desktop_read: "Read the screen",
       desktop_screenshot: "Take a screenshot",
       desktop_ask_person: "Ask someone to take over the computer",
+      apps_list: "See the open apps",
+      apps_read: "Read an app",
+      apps_act: "Use an app",
       computer_use: "Use the computer",
       computer_status: "Check the computer",
       left_click: "Click",
@@ -18556,6 +18567,22 @@ export const en = {
   },
   /** Bring your own devices: Settings › Devices, a device's page, the connect flows, the chat's waiting card, notices. */
   devices: {
+    permission: {
+      title: "Waiting for {{permission}} on {{computer}}",
+      next: "Allow it in the DougBot app there.",
+      askedBy: "Asked by {{agent}} to run {{trigger}}",
+      asked: "Needed to run {{trigger}}",
+      names: {
+        app_management: "App Management",
+        screen: "Screen Recording",
+        accessibility: "Accessibility",
+        disk: "Full Disk Access",
+        network: "Local Network",
+        camera: "Camera",
+        microphone: "Microphone",
+        automation: "Automation",
+      },
+    },
     leadCloud: "Where your agents work: the workspace computer and the devices people connect.",
     lead: "Where your agents work: the computers and phones people connect.",
     connect: "Connect a device",
@@ -24614,6 +24641,17 @@ export const en = {
       deleteTitle: "Delete this post?",
       deleteOf: "Delete the post {{title}}",
       deleteText: "“{{title}}” leaves the portal and the client no longer sees it. Its files stay in the Drive.",
+      archive: "Take off the portal",
+      archiveOf: "Take off the portal: {{title}}",
+      archiveTitle: "Take this post off the portal?",
+      archiveText:
+        "“{{title}}” leaves the client's page and the board, and the client is no longer told of it. Nothing is deleted, and you can undo it under “Taken off the portal” below the board.",
+      archived: "Post taken off the portal. Undo it under “Taken off the portal”.",
+      archivedList: "Taken off the portal ({{count}})",
+      restore: "Undo",
+      restoreOf: "Bring back to the portal: {{title}}",
+      restored: "Post back at the portal.",
+      archivedWhen: "taken off",
     },
     /** Scheduling a post the client approved: the portal takes it to the publishing service by itself. */
     schedule: {

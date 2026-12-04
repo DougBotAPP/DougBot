@@ -1,4 +1,11 @@
 import { ValidationError } from "./errors";
+import {
+  HIDDEN_INSTRUCTIONS_CUE,
+  type HiddenInstructions,
+  mergeHiddenHosts,
+  screenHtmlPage,
+  screenPageText,
+} from "./hidden-instructions";
 import { untrustedBlock } from "./untrusted";
 
 /**
@@ -339,6 +346,53 @@ export function pageRefOf(meta: Record<string, unknown> | null | undefined): Pag
   };
 }
 
+/**
+ * A page sent along, screened for instructions it hid for agents (ADR 0117, addendum): its words as the browser read
+ * them and the markup of each pinned element, those cut out of it. A person's own pin notes are theirs, never screened.
+ */
+function screenPageRef(page: PageRef): { page: PageRef; reports: HiddenInstructions[] } {
+  const reports: HiddenInstructions[] = [];
+  const words = (text: string) => {
+    const read = screenPageText(page.url, text);
+    reports.push(read.report);
+    return read.text;
+  };
+  const title = words(page.title);
+  const selection = page.selection ? words(page.selection) : undefined;
+  const text = page.text ? words(page.text) : undefined;
+  const annotations = page.annotations?.map((a) => {
+    const elementText = a.text ? words(a.text) : undefined;
+    const markup = a.outerHtmlSnippet ? screenHtmlPage(page.url, a.outerHtmlSnippet) : null;
+    if (markup) reports.push(markup.report);
+    return {
+      ...a,
+      ...(elementText ? { text: elementText } : {}),
+      // Left as it was when nothing in it was hidden: the markup is what the person pinned.
+      ...(markup?.report.detected ? { outerHtmlSnippet: markup.html } : {}),
+    };
+  });
+  return {
+    page: {
+      ...page,
+      title,
+      ...(selection ? { selection } : {}),
+      ...(text ? { text } : {}),
+      ...(annotations ? { annotations } : {}),
+    },
+    reports,
+  };
+}
+
+/** The sites of the page a message was sent with, when it hid instructions for agents. */
+export function hiddenInPageRef(meta: Record<string, unknown> | null | undefined): string[] {
+  const page = pageRefOf(meta);
+  if (!page) return [];
+  return mergeHiddenHosts(
+    [],
+    screenPageRef(page).reports.flatMap((r) => (r.detected && r.host ? [r.host] : [])),
+  );
+}
+
 function formatAnnotationDom(a: PageAnnotation): string {
   const lines: string[] = [];
   lines.push(`tag: <${a.tag}>`);
@@ -377,8 +431,10 @@ function formatAnnotationDom(a: PageAnnotation): string {
  * inside its own `untrustedBlock`.
  */
 export function pageRefLine(meta: Record<string, unknown> | null | undefined): string {
-  const page = pageRefOf(meta);
-  if (!page) return "";
+  const sent = pageRefOf(meta);
+  if (!sent) return "";
+  const { page, reports } = screenPageRef(sent);
+  const cue = reports.some((r) => r.detected) ? `\n${HIDDEN_INSTRUCTIONS_CUE}` : "";
   const head = untrustedBlock("the page's address and title", `${page.url}\n${page.title}`, PAGE_LIMITS.url + 400);
   const selection = page.selection
     ? `\nWhat they selected on it:\n${untrustedBlock("the page's words", page.selection, PAGE_LIMITS.selection)}`
@@ -402,5 +458,5 @@ export function pageRefLine(meta: Record<string, unknown> | null | undefined): s
     : page.annotations?.length
       ? ""
       : "\n(only its address and title came: the page's text could not be read)";
-  return `\n(sent with the web page they have open beside the conversation, read in their own browser; you can't click on it, but you can open its address with your web tools)\n${head}${selection}${annotations}${text}`;
+  return `\n(sent with the web page they have open beside the conversation, read in their own browser; you can't click on it, but you can open its address with your web tools)\n${head}${selection}${annotations}${text}${cue}`;
 }

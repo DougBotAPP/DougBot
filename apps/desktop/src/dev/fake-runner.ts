@@ -4,12 +4,19 @@
  * (two organizations, one with a logo, agents at work, a folder request), so every screen can be seen
  * without the app's shell. Never part of the real app's behaviour: the host picks it only outside Electron.
  */
-import type { RunnerAccess, RunnerAccountInfo, RunnerPause, RunnerPhone } from "@dougbot/adapters/machine-protocol";
+import type {
+  PermissionNeed,
+  RunnerAccess,
+  RunnerAccountInfo,
+  RunnerPause,
+  RunnerPhone,
+} from "@dougbot/adapters/machine-protocol";
 import {
   type ActivityEntry,
   CONTROL_PROTOCOL_VERSION,
   type ControlAccessRequest,
   type ControlAgent,
+  type ControlAppUse,
   type ControlConfig,
   type ControlEvent,
   type ControlIphoneSetup,
@@ -254,6 +261,10 @@ export class FakeRunner {
   server = FAKE_SERVER;
   /** The code of a pairing in progress, for the fake site's confirm. */
   pendingCode: string | null = null;
+  /** The OS permissions agents' work waits on here (`setPermissions`), ended by `permission.clear`. */
+  permissions: PermissionNeed[] = [];
+  /** The person's apps currently used by agents (`setApps`), stopped by `apps.stop`. */
+  apps: ControlAppUse[] = [];
   /** The phones plugged into this computer: a Pixel an agent uses, an iPhone that needs Developer Mode. */
   phones: RunnerPhone[] = [
     {
@@ -372,6 +383,18 @@ export class FakeRunner {
         this.paused = { paused: false };
         this.emit({ kind: "status", status: this.status() });
         return reply({ paused: this.paused });
+      case "permission.clear": {
+        const before = this.permissions.length;
+        this.permissions = this.permissions.filter((n) => n.permission !== msg.permission);
+        this.emit({ kind: "status", status: this.status() });
+        return reply({ cleared: this.permissions.length < before });
+      }
+      case "apps.stop": {
+        const before = this.apps.length;
+        this.apps = this.apps.filter((u) => u.agentId !== msg.agentId);
+        this.emit({ kind: "status", status: this.status() });
+        return reply({ stopped: this.apps.length < before });
+      }
       case "reconnect":
         if (!s) return fail("not_paired", "not paired");
         this.emit({ kind: "status", status: this.status() });
@@ -618,7 +641,7 @@ export class FakeRunner {
       workspace: this.config.workspace,
       agents: s?.agents ?? [],
       access: s?.access,
-      ...(s ? { phones: this.phones, user: "sam" } : {}),
+      ...(s ? { phones: this.phones, user: "sam", permissions: this.permissions, apps: this.apps } : {}),
     };
   }
 
@@ -667,6 +690,12 @@ export class FakeRunner {
     };
     s.jobs.push(job);
     this.emit({ kind: "job.started", job });
+  }
+
+  /** An agent's command macOS refused, or one allowed: the app hears a new status, as the runner sends. */
+  setPermissions(permissions: PermissionNeed[]) {
+    this.permissions = permissions;
+    this.emit({ kind: "status", status: this.status() });
   }
 
   /** The phones change (plugged in, unplugged, a step further): the app hears a new status, as the runner sends. */

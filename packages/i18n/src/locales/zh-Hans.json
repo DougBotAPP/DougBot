@@ -4429,6 +4429,9 @@
     "screenshot": "截图",
     "showAll": "全部显示"
   },
+  "hiddenInstructions": {
+    "line_other": "{{sites}} 含有针对 AI 智能体的隐藏指令，这些指令已被忽略。"
+  },
   "agentActions": {
     "issue": {
       "created": "创建了任务 <b>#{{number}}</b> · {{title}}",
@@ -16066,7 +16069,10 @@
       "list_videos": "列出视频",
       "get_creator_info": "查看发布选项",
       "get_post_status": "查看上传状态",
-      "upload_draft": "发到草稿"
+      "upload_draft": "发到草稿",
+      "apps_list": "查看打开的应用",
+      "apps_read": "读取应用",
+      "apps_act": "使用应用"
     }
   },
   "toolReview": {
@@ -17665,6 +17671,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "正在等待 {{computer}} 上的“{{permission}}”权限",
+      "next": "请在那台电脑上的 DougBot 应用中允许。",
+      "askedBy": "{{agent}} 运行 {{trigger}} 时需要",
+      "asked": "运行 {{trigger}} 时需要",
+      "names": {
+        "app_management": "App 管理",
+        "screen": "屏幕录制",
+        "accessibility": "辅助功能",
+        "disk": "完全磁盘访问权限",
+        "network": "本地网络",
+        "camera": "摄像头",
+        "microphone": "麦克风",
+        "automation": "自动化"
+      }
+    },
     "leadCloud": "你的智能体工作的地方：工作区的电脑，以及成员连接的设备。",
     "lead": "你的智能体工作的地方：成员连接的电脑和手机。",
     "connect": "连接设备",
@@ -23334,7 +23356,17 @@
       "deleted": "帖子已删除。",
       "deleteTitle": "删除这个帖子？",
       "deleteOf": "删除帖子 {{title}}",
-      "deleteText": "“{{title}}”将从门户移除，客户将不再看到它。文件仍保留在 Drive 中。"
+      "deleteText": "“{{title}}”将从门户移除，客户将不再看到它。文件仍保留在 Drive 中。",
+      "archive": "从门户撤下",
+      "archiveOf": "从门户撤下：{{title}}",
+      "archiveTitle": "将这个帖子从门户撤下吗？",
+      "archiveText": "“{{title}}”会离开客户页面和看板，客户也不会再收到它的通知。内容不会被删除，你可以在看板下方的“已从门户撤下”中撤销操作。",
+      "archived": "帖子已从门户撤下。可在“已从门户撤下”中撤销。",
+      "archivedList": "已从门户撤下 ({{count}})",
+      "restore": "撤销",
+      "restoreOf": "恢复到门户：{{title}}",
+      "restored": "帖子已恢复到门户。",
+      "archivedWhen": "撤下时间"
     },
     "schedule": {
       "action": "排期发布",

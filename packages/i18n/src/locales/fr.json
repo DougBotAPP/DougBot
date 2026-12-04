@@ -4713,6 +4713,11 @@
     "screenshot": "Capture",
     "showAll": "Tout afficher"
   },
+  "hiddenInstructions": {
+    "line_one": "{{sites}} contenait des instructions cachées destinées aux agents IA. Elles ont été ignorées.",
+    "line_many": "{{sites}} contenaient des instructions cachées destinées aux agents IA. Elles ont été ignorées.",
+    "line_other": "{{sites}} contenaient des instructions cachées destinées aux agents IA. Elles ont été ignorées."
+  },
   "agentActions": {
     "issue": {
       "created": "A créé la tâche <b>#{{number}}</b> · {{title}}",
@@ -17062,7 +17067,10 @@
       "list_videos": "Lister les vidéos",
       "get_creator_info": "Voir les options de publication",
       "get_post_status": "Voir l'état de l'envoi",
-      "upload_draft": "Envoyer aux brouillons"
+      "upload_draft": "Envoyer aux brouillons",
+      "apps_list": "Voir les apps ouvertes",
+      "apps_read": "Lire une app",
+      "apps_act": "Utiliser une app"
     }
   },
   "toolReview": {
@@ -18729,6 +18737,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "En attente de {{permission}} sur {{computer}}",
+      "next": "Autorisez-le dans l’app DougBot sur cet ordinateur.",
+      "askedBy": "Demandé par {{agent}} pour lancer {{trigger}}",
+      "asked": "Nécessaire pour lancer {{trigger}}",
+      "names": {
+        "app_management": "Gestion des apps",
+        "screen": "Enregistrement de l’écran",
+        "accessibility": "Accessibilité",
+        "disk": "Accès complet au disque",
+        "network": "Réseau local",
+        "camera": "Caméra",
+        "microphone": "Micro",
+        "automation": "Automatisation"
+      }
+    },
     "leadCloud": "Là où travaillent vos agents : l'ordinateur de l'espace de travail et les appareils que les personnes connectent.",
     "lead": "Là où travaillent vos agents : les ordinateurs et les téléphones que les personnes connectent.",
     "connect": "Connecter un appareil",
@@ -24586,7 +24610,17 @@
       "deleted": "Publication supprimée.",
       "deleteTitle": "Supprimer cette publication ?",
       "deleteOf": "Supprimer la publication {{title}}",
-      "deleteText": "« {{title}} » quitte le portail et le client ne la voit plus. Ses fichiers restent dans le Drive."
+      "deleteText": "« {{title}} » quitte le portail et le client ne la voit plus. Ses fichiers restent dans le Drive.",
+      "archive": "Retirer du portail",
+      "archiveOf": "Retirer du portail : {{title}}",
+      "archiveTitle": "Retirer cette publication du portail ?",
+      "archiveText": "« {{title}} » quitte la page du client et le tableau, et le client n'en est plus averti. Rien n'est supprimé et vous pouvez annuler cela sous « Retirées du portail » sous le tableau.",
+      "archived": "Publication retirée du portail. Vous pouvez annuler sous « Retirées du portail ».",
+      "archivedList": "Retirées du portail ({{count}})",
+      "restore": "Annuler",
+      "restoreOf": "Remettre sur le portail : {{title}}",
+      "restored": "Publication de retour sur le portail.",
+      "archivedWhen": "retirée le"
     },
     "schedule": {
       "action": "Programmer la publication",

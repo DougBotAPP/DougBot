@@ -703,6 +703,15 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "portal_posts_client" ON "portal_posts" ("org_id", "client", "updated_at")`,
+  `CREATE TABLE IF NOT EXISTS "portal_post_archive" (
+    "post_id" uuid PRIMARY KEY REFERENCES "portal_posts"("id") ON DELETE CASCADE,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "client" text NOT NULL,
+    "archived_by" text,
+    "reason" text,
+    "archived_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "portal_post_archive_org_client" ON "portal_post_archive" ("org_id", "client", "archived_at")`,
   `CREATE TABLE IF NOT EXISTS "portal_post_files" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
@@ -1856,6 +1865,33 @@ export const EXTRA_COLUMNS = [
     PRIMARY KEY ("org_id", "app_id", "user_id", "key"),
     FOREIGN KEY ("org_id", "app_id") REFERENCES "local_apps"("org_id", "id") ON DELETE CASCADE
   )`,
+  // Automatic team incident response and recovery limits (`schema/incidents.ts`).
+  `CREATE TABLE IF NOT EXISTS "team_incidents" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "target_agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE CASCADE,
+    "channel_id" uuid NOT NULL REFERENCES "channels"("id") ON DELETE CASCADE,
+    "thread_root_id" uuid,
+    "run_id" uuid,
+    "routine_id" uuid,
+    "routine_run_id" uuid,
+    "kind" text NOT NULL,
+    "error_code" text,
+    "detail" text NOT NULL,
+    "non_retryable" boolean NOT NULL DEFAULT false,
+    "status" text NOT NULL DEFAULT 'reported',
+    "woke_right_hand" boolean NOT NULL DEFAULT false,
+    "retry_count" integer NOT NULL DEFAULT 0,
+    "retried_run_id" uuid,
+    "incident_channel_id" uuid,
+    "incident_thread_id" uuid,
+    "accountable_user_id" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "team_incidents_org_thread_idx" ON "team_incidents" ("org_id", "channel_id", "thread_root_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "team_incidents_org_created_idx" ON "team_incidents" ("org_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "team_incidents_org_run_idx" ON "team_incidents" ("org_id", "run_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
