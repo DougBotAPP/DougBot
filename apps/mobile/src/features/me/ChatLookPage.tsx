@@ -501,7 +501,7 @@ const styles = StyleSheet.create({
   compactLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },
   me: { paddingLeft: 64, paddingRight: 16, alignItems: "flex-end" },
   meCorner: { borderBottomRightRadius: 8 },
-  otherCorner: { borderTopLeftRadius: 6 },
+  otherCorner: { borderTopLeftRadius: 4 },
   bubble: { maxWidth: "100%", paddingVertical: 9, paddingHorizontal: 13, borderRadius: 20, borderWidth: 1 },
   // The words end in the stamp's room (`stampRoom`); the time sits over the corner of their last line.
   bubbleLine: { position: "relative" },

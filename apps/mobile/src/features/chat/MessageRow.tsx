@@ -1669,9 +1669,9 @@ const BUBBLE_POINT = 4;
 /** Anyone else's bubble in `bubbles`: the same, on the left, its run's first corner pointing at the face. */
 const OTHER_RUN: Record<RunPosition, { borderTopLeftRadius?: number; borderBottomLeftRadius?: number }> = {
   solo: { borderTopLeftRadius: BUBBLE_POINT },
-  start: { borderTopLeftRadius: BUBBLE_POINT, borderBottomLeftRadius: BUBBLE_JOIN },
-  mid: { borderTopLeftRadius: BUBBLE_JOIN, borderBottomLeftRadius: BUBBLE_JOIN },
-  end: { borderTopLeftRadius: BUBBLE_JOIN },
+  start: { borderTopLeftRadius: BUBBLE_POINT },
+  mid: { borderTopLeftRadius: BUBBLE_POINT },
+  end: { borderTopLeftRadius: BUBBLE_POINT },
 };
 
 const styles = StyleSheet.create({

@@ -50,11 +50,11 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
       live.indexOf("if (org && calmChat(org) && (agents.length > 0 || busy))"),
       live.indexOf("if (entries.length === 0) return rest;"),
     );
-    expect(calm).toContain("<TypingDots color={c.muted} calm />");
+    expect(calm).toContain("<TypingDots color={c.greenText} calm />");
     expect(calm).not.toContain("LineStop");
     expect(calm).not.toContain("took");
     expect(live).toContain("calmBubble: {");
-    expect(live).toContain("dotCalm: { width: 4, height: 4, borderRadius: 2 },");
+    expect(live).toContain("dotCalm: { width: 6, height: 6, borderRadius: 3 },");
     expect(source("ChatScreen.tsx")).toContain("busy: longBusy,");
     // Background work: nothing in the conversation but a failure, and no bar over the composer.
     const work = source("WorkLine.tsx");
