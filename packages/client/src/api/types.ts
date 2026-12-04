@@ -758,8 +758,11 @@ export interface ServerUpdateNotice {
   latest: { version: string | null; commit: string; date: string | null };
   /** What it brings, newest first. */
   notes: string[];
-  /** The guide, and the one command that updates a docker-compose install, run in its folder. */
-  howTo: { guideUrl: string; command: string };
+  /**
+   * The guide, and the one command that updates a docker-compose install, run in its folder. `pinned`: `DOUGBOT_IMAGE`
+   * holds it on a version, and the command takes that out first.
+   */
+  howTo: { guideUrl: string; command: string; pinned?: boolean };
 }
 
 /**

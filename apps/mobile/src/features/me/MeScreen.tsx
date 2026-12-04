@@ -375,7 +375,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
                 onPress={() =>
                   Alert.alert(
                     t("serverOutdated.dialogTitle"),
-                    `${t("serverOutdated.run")}\n\n${outdated.howTo.command}`,
+                    `${t(outdated.howTo.pinned ? "serverOutdated.runPinned" : "serverOutdated.run")}\n\n${outdated.howTo.command}`,
                     [
                       ...(outdated.howTo.guideUrl
                         ? [

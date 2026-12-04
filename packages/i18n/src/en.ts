@@ -2667,6 +2667,9 @@ export const en = {
     dialogTitle: "Update this server",
     fromTo: "From {{from}} to {{to}}",
     run: "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:",
+    /** A server held on a version by DOUGBOT_IMAGE: the command takes that line out of .env before updating. */
+    runPinned:
+      "This server is held on a version (DOUGBOT_IMAGE in .env). In DougBot's folder, this takes that line out and updates:",
     kept: "Your settings stay in .env, and nothing is lost.",
     news: "What's new",
     guide: "Full guide",

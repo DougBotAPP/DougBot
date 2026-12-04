@@ -232,6 +232,10 @@ const Me = z
         howTo: z.object({
           guideUrl: z.string(),
           command: z.string().openapi({ example: "docker compose pull && docker compose up -d" }),
+          pinned: z.literal(true).optional().openapi({
+            description:
+              "`DOUGBOT_IMAGE` holds this server on a version: the command takes that line out of .env first.",
+          }),
         }),
       })
       .optional()
@@ -391,6 +395,7 @@ export function accountRoutes(deps: AppDeps) {
       version: config.APP_VERSION ?? null,
       sourceUrl: config.SOURCE_URL,
       builtAt: config.DOUG_BUILT_AT,
+      image: config.DOUGBOT_IMAGE,
     });
     return notice ? { updateAvailable: notice } : {};
   };

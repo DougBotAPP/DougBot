@@ -2453,6 +2453,7 @@
     "dialogTitle": "이 서버 업데이트",
     "fromTo": "{{from}}에서 {{to}}(으)로",
     "run": "서버의 DougBot 폴더(docker-compose.yml과 .env가 있는 폴더)에서 실행하세요:",
+    "runPinned": "이 서버는 한 버전에 고정되어 있어요 (.env의 DOUGBOT_IMAGE). DougBot 폴더에서 실행하면 그 줄을 지우고 업데이트해요:",
     "kept": "설정은 .env에 남고 잃는 것은 없습니다.",
     "news": "새로운 기능",
     "guide": "전체 가이드"

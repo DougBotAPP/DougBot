@@ -6086,6 +6086,9 @@
   "serverOutdated.run": {
     "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:"
   },
+  "serverOutdated.runPinned": {
+    "value": "This server is held on a version (DOUGBOT_IMAGE in .env). In DougBot's folder, this takes that line out and updates:"
+  },
   "serverOutdated.kept": {
     "value": "Your settings stay in .env, and nothing is lost."
   },
