@@ -34,6 +34,7 @@ import {
   composioConnectorsOf,
   composioRelayForwardHandler,
   connectOverHttp,
+  connectOverHttpWith,
   connectorMediaLinks,
   createAgentGifPoster,
   createAgentStyleToolSource,
@@ -89,6 +90,7 @@ import {
   createMarketplaceToolSource,
   createMediaGenerationToolSource,
   createMediaToolSource,
+  createMeetingToolSource,
   createMissionHooks,
   createMissionRunToolSource,
   createMissionToolSource,
@@ -96,10 +98,12 @@ import {
   createNativeConnectorToolSource,
   createPassToolSource,
   createPermissionToolSource,
+  createPersonAppsToolSource,
   createPersonBrowserToolSource,
   createPhoneToolSource,
   createPlaceToolSource,
   createPortalToolSource,
+  createProductHelpToolSource,
   createPurchaseToolSource,
   createReactToolSource,
   createReleaseAsksToolSource,
@@ -114,6 +118,7 @@ import {
   createSpeechSettings,
   createStreamBroker,
   createSupportToolSource,
+  createTeamIncidentsToolSource,
   createTeamStatusToolSource,
   createToolGateway,
   createUsageToolSource,
@@ -126,6 +131,7 @@ import {
   createWithdrawRequestToolSource,
   createWorkspaceToolSource,
   createWorkToolSource,
+  deliverToApp,
   deviceWaitHooks,
   type EmailArt,
   emailArtAt,
@@ -137,17 +143,19 @@ import {
   getAgentCached,
   type HouseAi,
   hubBrainLink,
+  INTEGRATION_DELIVERY_JOB,
   isAgentesCloud,
-  isRightHand,
   type JobDeps,
   type Judge,
   type LiveDeps,
   type LiveVoiceDeps,
+  locksTurn,
   MACHINE_CALIBRATION_JOB,
   type MailDeps,
   type McpConnect,
   MEDIA_POLL_JOB,
   type MediaDeps,
+  type MeetingDeps,
   machineCalibrationHandler,
   mediaPollHandler,
   messageRouter,
@@ -155,6 +163,7 @@ import {
   notifyOwnerOnBudget,
   OpencodeBrain,
   officeLiveExporter,
+  outboundFetch,
   type PhoneDeps,
   platformCapJudge,
   postPersonMessage,
@@ -218,6 +227,8 @@ export interface EngineOptions {
   jevFetch?: typeof fetch;
   /** Where DougBot's connector relay hands Composio's events on (tests); default: public addresses only. */
   composioRelayFetch?: typeof fetch;
+  /** Where an integration app's webhooks go (ADR 0251; tests); default: public addresses only. */
+  integrationFetch?: typeof fetch;
   /**
    * Tests: how long a person's message waits for their next one before the router decides, or before the run it
    * started makes its first model call (`ROUTER_QUIET_MS`).
@@ -312,6 +323,7 @@ export function buildEngine(o: EngineOptions) {
     },
     embeddings,
     errors: o.errors,
+    ...(o.log ? { log: o.log } : {}),
   });
   const context: ContextDeps = {
     db,
@@ -438,6 +450,22 @@ export function buildEngine(o: EngineOptions) {
     hub: () => machineHub,
     log: o.log,
   });
+  // External meeting bot (docs/adr/doug-0126-meeting-bot.md): optional behind `MEETING_BRIDGE_URL`.
+  // `speech` is attached below once `createSpeechSettings` is built, matching `artifacts.speech`.
+  const meetings: MeetingDeps = {
+    db,
+    bridge: adapters.meeting ?? null,
+    pubsub: adapters.pubsub,
+    keyWrapper: adapters.keyWrapper,
+    keyWrappers,
+    speech: null,
+    artifacts,
+    fixedIpUpstream: (orgId) => fixedIp.upstream(orgId),
+    fixedIpAvailable: Boolean(adapters.zimMedia?.proxy),
+    maxDurationMin: config.MEETING_MAX_DURATION_MIN,
+    lobbyTimeoutSec: config.MEETING_LOBBY_TIMEOUT_SEC,
+    log: o.log,
+  };
   // Agents' computers (ADR 0025): connected machines, through the hub that holds their sockets.
   const machineHub = createMachineHub({
     db,
@@ -549,6 +577,7 @@ export function buildEngine(o: EngineOptions) {
     vision,
     serverBrowser: o.serverBrowser ?? null,
     seatLink: (ctx) => browserTools.seatLink(ctx),
+    vault,
     models: config.NAVIGATOR_MODELS.split(","),
   });
   // Conduct judges switch (docs/adr/doug-0098-agent-communication-policy.md); safety checks stay unconditional.
@@ -558,7 +587,7 @@ export function buildEngine(o: EngineOptions) {
   const tools = createToolGateway({
     sources: [
       // A question for what the agent could find, or a secret asked in the chat, is held first (ADR 0109).
-      createAskUserToolSource({ judge: context.judge, tools: () => tools, conductJudges }),
+      createAskUserToolSource({ judge: context.judge, tools: () => tools, conductJudges, vault }),
       // Missing something a request needs: ask for it (an approval card) instead of failing.
       createPermissionToolSource(),
       // Missing an app the workspace hasn't connected: a Connect card, and the run goes on once it is
@@ -568,7 +597,7 @@ export function buildEngine(o: EngineOptions) {
         catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
       }),
       // The agent browser asks a person for help (ADR 0040 §6).
-      createBrowserHandoffToolSource({ pubsub: adapters.pubsub, machines: { hub: machineHub } }),
+      createBrowserHandoffToolSource({ pubsub: adapters.pubsub, machines: { hub: machineHub }, vault }),
       // The agent takes back a request for a person it no longer needs (listed while it has one open).
       createWithdrawRequestToolSource({ pubsub: adapters.pubsub }),
       // An agent that handled what another waits to answer (its plan, budget or computer) lets it go.
@@ -621,6 +650,8 @@ export function buildEngine(o: EngineOptions) {
       createFollowUpToolSource({ pubsub: adapters.pubsub }),
       // The right hand sees what the team is doing, with no model call (ADR 0137 §13).
       createTeamStatusToolSource(),
+      // The right hand's incident recovery tool (`retry_thread`).
+      createTeamIncidentsToolSource({ pubsub: adapters.pubsub }),
       // Its sector cards when asked (docs/adr/doug-0020-doug-sector-cards.md): read in code, live buttons.
       createSectorCardToolSource({
         ...artifacts,
@@ -662,6 +693,8 @@ export function buildEngine(o: EngineOptions) {
       // who answers there (docs/adr/doug-0004-whatsapp-bridge.md): listed only for an agent that may see one.
       // The workspace's Doug calls a phone, with approval, through an owner's line (docs/adr/doug-0035-phone-calls.md).
       createPhoneToolSource(phone),
+      // External meeting bot controls (docs/adr/doug-0126-meeting-bot.md): listed only when `MEETING_BRIDGE_URL` is set.
+      createMeetingToolSource(meetings),
       // The brand asked for in the Doug's conversation, no longer a screen of the onboarding (docs/adr/doug-0042).
       createBrandToolSource({ pubsub: adapters.pubsub }),
       // With no gateway too: a number of Meta's own Cloud API needs none.
@@ -719,9 +752,14 @@ export function buildEngine(o: EngineOptions) {
       }),
       createWikiToolSource({ pubsub: adapters.pubsub, search: context }),
       createContextToolSource(context),
+      createProductHelpToolSource(isAgentesCloud(config.PUBLIC_URL) ? "cloud" : "selfhost"),
       createHistoryToolSource({ blobs: artifacts.blobs }),
       createConnectorToolSource({
         ...connectorDeps,
+        // MCP Apps (docs/adr/doug-0133-mcp-apps-inline-cards.md): only with `MCP_APPS=on` do these sessions advertise
+        // views, and are they read and kept.
+        connect: withComposio(o.mcpConnect ?? connectOverHttpWith({ mcpApps: config.MCP_APPS === "on" }), composio),
+        mcpApps: config.MCP_APPS === "on",
         artifacts,
         log: o.log,
         judge: context.judge,
@@ -814,9 +852,13 @@ export function buildEngine(o: EngineOptions) {
         vision,
         publicUrl: config.PUBLIC_URL,
       }),
+      // The person's own apps on their connected computer (ADR 0258): off by default (`PERSON_APPS_ENABLED=true` to enable).
+      ...(config.PERSON_APPS_ENABLED
+        ? [createPersonAppsToolSource({ machines: { hub: machineHub }, enabled: true })]
+        : []),
       // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md): only while it is
       // open, and only in a run that person is behind.
-      createPersonBrowserToolSource({ pubsub: adapters.pubsub, judge: context.judge, vision }),
+      createPersonBrowserToolSource({ pubsub: adapters.pubsub, judge: context.judge, vision, vault }),
       // Git through our proxy (ADR 0024): connected machines clone and push through the runner's `git.sync`
       // (only our credential reaches the machine; nothing global changes there).
       createGitToolSource({
@@ -927,8 +969,8 @@ export function buildEngine(o: EngineOptions) {
    * (ADR 0173); a mission's turn follows the mission's own setting.
    */
   const turnPermissions = async (turn: BrainTurn): Promise<BrainTurnRequest["permissions"]> =>
-    // The team's right hand on a plan: our tools and nothing else (ADR 0137 §4).
-    isRightHand(await getAgentCached(db, turn.orgId, turn.agentId))
+    // The team's right hand on a plan, or a run an integration app's message started (ADR 0252): our tools only.
+    (await locksTurn(db, await getAgentCached(db, turn.orgId, turn.agentId), turn))
       ? RIGHT_HAND_TURN
       : ((await missionTurnPermissions(db, turn)) ?? {
           mode: "work",
@@ -1038,6 +1080,7 @@ export function buildEngine(o: EngineOptions) {
   });
   // An audio file an agent opens is heard by the same engines as a voice message.
   artifacts.speech = speech.chain;
+  meetings.speech = speech;
   // A video an agent opens: frames and its sound's words, where ffmpeg is installed (the image has it).
   artifacts.glance = createFfmpegVideoGlance();
   const voice: VoiceDeps = {
@@ -1226,6 +1269,23 @@ export function buildEngine(o: EngineOptions) {
     },
   };
   const handlers = createJobHandlers(jobDeps);
+  // Integration app webhooks (ADR 0251): signed with Standard Webhooks and sent out to public addresses.
+  handlers[INTEGRATION_DELIVERY_JOB] = async (job) => {
+    const orgId = typeof job.payload.orgId === "string" ? job.payload.orgId : "";
+    const appId = typeof job.payload.appId === "string" ? job.payload.appId : "";
+    const messageId = typeof job.payload.messageId === "string" ? job.payload.messageId : "";
+    if (!orgId || !appId || !messageId) return;
+    await deliverToApp(
+      {
+        db,
+        keyWrappers,
+        fetch: o.integrationFetch ?? outboundFetch({ resolveHost: o.resolveHost }),
+      },
+      orgId,
+      appId,
+      messageId,
+    );
+  };
   handlers[MEDIA_POLL_JOB] = mediaPollHandler(media);
   // DougBot's connector relay hands Composio's events on to the installation they are for, only at public addresses
   // (docs/adr/doug-0072-connectors-via-dougbot.md).
@@ -1294,6 +1354,7 @@ export function buildEngine(o: EngineOptions) {
     /** The fixed Brazilian IP, for its settings' routes (docs/adr/doug-0075-ip-fixo.md). */
     fixedIp,
     phone,
+    meetings,
     videoReviews,
     /** The number's agent thinking: drafts of a number's instructions, suggestions, dossiers. */
     whatsappAgent,

@@ -14,6 +14,7 @@ import { cutMarked, cutText } from "./format";
 import { linkIssueToWork, setWorkIssueState } from "./issues";
 import { deliverLive, renderSteered } from "./live-steer";
 import { messageLink } from "./message-links";
+import { ownTyped } from "./message-origin";
 import { insertMessage, type Message, messageView, replyExcerpt } from "./messages";
 import { missionOfThread } from "./missions";
 import { enqueue } from "./outbox";
@@ -25,6 +26,7 @@ import { type AgentRun, continuableEnd, isTerminal, personStopOf, replyThreadOf,
 import { runStretchOf } from "./stretch";
 import { nameConversation } from "./thread-assess";
 import { maskCredentials } from "./tool-detail";
+import { onMessageWhileWaiting, waitsInWords } from "./waits";
 
 const clipStep = (text: string, max = 300) => {
   const t = text.replace(/\s+/g, " ").trim();
@@ -169,6 +171,7 @@ export async function personCardPlace(
     channelId: string;
     threadRootId: string;
     triggerMessageId: string;
+    replyInThread?: boolean;
   },
 ): Promise<{ channelId: string; threadId: string | null }> {
   if (run.workId) {
@@ -649,7 +652,7 @@ export async function moveRun(
   deps: { db: Database; pubsub?: PubSub },
   run: Pick<
     AgentRun,
-    "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "hop" | "workId"
+    "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "hop" | "workId"
   >,
   to: Message,
 ) {
@@ -659,7 +662,7 @@ export async function moveRun(
   const line = await deps.db.transaction(async (tx) => {
     await tx
       .update(agentRuns)
-      .set({ channelId: to.channelId, threadRootId: run.triggerMessageId, updatedAt: now })
+      .set({ channelId: to.channelId, threadRootId: run.triggerMessageId, replyInThread: false, updatedAt: now })
       .where(eq(agentRuns.id, run.id));
     if (run.workId)
       await tx
@@ -1185,9 +1188,12 @@ export async function followUpWork(
     const asks = await tx
       .select({
         id: messages.id,
+        authorType: messages.authorType,
         userId: messages.authorUserId,
         channelId: messages.channelId,
         threadId: messages.threadId,
+        origin: messages.origin,
+        meta: messages.meta,
       })
       .from(messages)
       .where(
@@ -1255,6 +1261,8 @@ export async function followUpWork(
               ...(work.title ? { title: work.title } : {}),
               ...(input.stopped ? { stopped: "1" } : {}),
               ...(home ? {} : { away: "1" }),
+              // Not all typed in DougBot's apps (ADR 0250): the run it wakes answers them, never learns from them as theirs.
+              ...(theirs.every(ownTyped) ? {} : { relayed: "1" }),
             },
           },
           trigger: run.trigger === "dm" ? "dm" : "mention",
@@ -1502,7 +1510,17 @@ export async function workBrief(db: Executor, run: Pick<AgentRun, "orgId" | "age
         return line ? [`${ago(now, st.createdAt)}: ${line}`] : [];
       });
       const doing = lately.length ? ` Latest steps: ${lately.join("; ")}.` : "";
-      return `- work_id ${w.id}: ${w.title ? `"${w.title}"` : "(untitled)"} (${w.status === "queued" ? "waiting in line" : `${minutes} min in`}).${plan}${told}${doing}`;
+      const [current] = await db
+        .select()
+        .from(agentRuns)
+        .where(and(eq(agentRuns.workId, w.id), eq(agentRuns.orgId, w.orgId)))
+        .orderBy(desc(agentRuns.createdAt))
+        .limit(1);
+      const waitingOn = current ? await waitsInWords(db, current).catch(() => null) : null;
+      const stopped = waitingOn
+        ? ` STOPPED now, waiting on ${waitingOn}: nothing moves until then. Say so if asked; never say it is working.`
+        : "";
+      return `- work_id ${w.id}: ${w.title ? `"${w.title}"` : "(untitled)"} (${w.status === "queued" ? "waiting in line" : `${minutes} min in`}).${stopped}${plan}${told}${doing}`;
     }),
   );
   return [
@@ -1517,13 +1535,15 @@ export async function workBrief(db: Executor, run: Pick<AgentRun, "orgId" | "age
  * `steer_work` (§6): the person's message (and the ones it came with) goes on, unchanged. Into the work's inbox when
  * its author asked for the work (live on a steerable turn), so it keeps their words and their authority. Anyone else's
  * never reaches the work, which acts on its asker's access: it waits on the work's anchor (`heldAsks`) and its end
- * gives them a follow-up of their own, with their own access (`queueWorkFollowUp`). `kept`: their names.
+ * gives them a follow-up of their own, with their own access (`queueWorkFollowUp`). `kept`: their names. A work stopped
+ * on something a message moves (a Connect card, help in its browser, another agent) goes on and reads it, as when a
+ * person writes to a waiting run (`onMessageWhileWaiting`); `waitingOn`: what still holds it, in words.
  */
 export async function steerWork(
   deps: { db: Database; pubsub?: PubSub },
   from: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "triggerMessageId" | "pendingMessageIds">,
   workId: string,
-): Promise<{ ok: true; delivered: number; kept: string[] } | { ok: false; reason: string }> {
+): Promise<{ ok: true; delivered: number; kept: string[]; waitingOn: string | null } | { ok: false; reason: string }> {
   const [work] = await deps.db
     .select()
     .from(agentWorks)
@@ -1603,10 +1623,21 @@ export async function steerWork(
       continue;
     }
     delivered++;
-    if (deps.pubsub)
-      await deliverLive({ db: deps.db, pubsub: deps.pubsub }, target, { messageId: m.id, urgent: false });
+    if (deps.pubsub) {
+      const live = { db: deps.db, pubsub: deps.pubsub };
+      await deliverLive(live, target, { messageId: m.id, urgent: false });
+      // Read again: it may have stopped, or been moved on by the message before this one.
+      const [now] = await deps.db.select().from(agentRuns).where(eq(agentRuns.id, target.id));
+      const [message] = await deps.db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.orgId, from.orgId), eq(messages.id, m.id)));
+      if (now?.status === "waiting_input" && message) await onMessageWhileWaiting(live, now, message).catch(() => null);
+    }
   }
-  return { ok: true, delivered, kept: [...kept] };
+  const [after] = await deps.db.select().from(agentRuns).where(eq(agentRuns.id, target.id));
+  const waitingOn = after ? await waitsInWords(deps.db, after).catch(() => null) : null;
+  return { ok: true, delivered, kept: [...kept], waitingOn };
 }
 
 /** The current run of a work, for `stop_work` (its stop goes through `cancelRun`, for whoever may). */

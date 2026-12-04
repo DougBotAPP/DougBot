@@ -234,7 +234,7 @@ export const CHANNEL_PREVIEW_LENGTH = 140;
 
 export interface ChannelLastMessage {
   id: string;
-  authorType: "person" | "agent";
+  authorType: "person" | "agent" | "app";
   authorId: string | null;
   /** Null when the author was deleted. */
   authorName: string | null;
@@ -273,6 +273,8 @@ export interface ChannelListItem {
   categoryId: string | null;
   /** Order inside its category. */
   position: number;
+  /** Agents asked in its main timeline answer in the thread under that message (ADR 0214). */
+  replyInThreads: boolean;
   isMember: boolean;
   /** Listed only because I'm an administrator (ADR 0151): the apps keep it off the sidebar until opened or joined. */
   seenAsAdmin: boolean;
@@ -318,6 +320,7 @@ interface ChannelListRow {
   created_at: Date | string;
   category_id: string | null;
   position: number | string;
+  reply_in_threads: boolean | string;
   is_member: boolean;
   seen_as_admin: boolean;
   unread_count: number | string | null;
@@ -328,7 +331,7 @@ interface ChannelListRow {
   last_body: string | null;
   last_meta: Record<string, unknown> | null;
   last_at: Date | string | null;
-  last_author_type: "person" | "agent" | null;
+  last_author_type: "person" | "agent" | "app" | null;
   last_user_id: string | null;
   last_agent_id: string | null;
   last_author_name: string | null;
@@ -365,14 +368,14 @@ export async function listChannels(db: Database, userId: string, orgId: string):
     await db.execute(sql`select c.id, c.org_id, c.name, c.display_name, c.icon, c.topic, c.visibility, c.audience_role_ids,
         c.lead_mode, c.lead_agent_id, c.isolated, c.browser_mode, c.browser_agent_id,
         c.created_by_user_id, c.created_at,
-        c.category_id, c.position,
+        c.category_id, c.position, c.reply_in_threads,
         (cm.id is not null) as is_member,
         (cm.id is null and c.visibility <> 'public' and not ${channelAudienceSql("c", sql`${userId}`)}) as seen_as_admin,
         coalesce(un.n, 0) as unread_count, coalesce(un.m, 0) as mention_count,
         coalesce(cr.muted, false) as muted, coalesce(cr.last_read_at, cm.created_at) as last_read_at,
         lm.id as last_id, lm.body as last_body, lm.meta as last_meta, lm.created_at as last_at, lm.author_type as last_author_type,
         lm.author_user_id as last_user_id, lm.author_agent_id as last_agent_id,
-        coalesce(lu.name, la.name) as last_author_name,
+        coalesce(lu.name, la.name, lm.meta -> 'app' ->> 'name') as last_author_name,
         ${channelCanSql(orgId, userId, "post")} as can_post,
         ${channelCanSql(orgId, userId, "talk_to_agents")} as can_call,
         (${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "manage_channels")} or (cm.id is not null
@@ -427,6 +430,7 @@ export async function listChannels(db: Database, userId: string, orgId: string):
       createdAt: asDate(r.created_at),
       categoryId: r.category_id,
       position: Number(r.position),
+      replyInThreads: r.reply_in_threads === true || r.reply_in_threads === "t",
       isMember: r.is_member === true,
       seenAsAdmin: r.seen_as_admin === true,
       unreadCount: Number(r.unread_count ?? 0),

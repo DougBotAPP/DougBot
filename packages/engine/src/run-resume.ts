@@ -182,6 +182,7 @@ export async function deliverNoticeToRun(
     | "channelId"
     | "threadRootId"
     | "triggerMessageId"
+    | "replyInThread"
     | "hop"
     | "trigger"
     | "stretchId"
@@ -217,6 +218,7 @@ export async function deliverNoticeToRun(
     notice,
     body: forPeople(notice),
     trigger: run.trigger === "dm" ? ("dm" as const) : ("mention" as const),
+    after: run,
   };
   if (!wake) return deliverNotice(tx, { ...into, wake: false });
   const delivered = await deliverNotice(tx, { ...into, wake: !active });

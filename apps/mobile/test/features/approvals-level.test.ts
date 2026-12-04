@@ -30,16 +30,14 @@ test("Mudar quando perguntar: in the approval sheet's Da próxima vez, not under
   expect(when).toContain("undo.mutate({ before, everyAgent }");
   const sheet = read("features/approvals/ApprovalSheet.tsx");
   expect(sheet).toContain("(approveAlwaysOffered(a) || when.shown)");
-  expect(sheet).toMatch(/label=\{t\("approvalsLevel\.change"\)\}[\s\S]*?chevron[\s\S]*?onPress=\{when\.open\}/);
+  expect(sheet).toMatch(/label=\{t\("approvalsLevel\.whenAsks"\)\}[\s\S]*?menu[\s\S]*?onPress=\{when\.open\}/);
   // Decisões' rows are the redesign's (the `dec` mockup): one line under the title and one button; "Mudar quando
   // perguntar" lives in the request's sheet and on the agent's profile ("Pede seu ok").
   expect(read("features/activity/ActivityScreen.tsx")).not.toContain("<WhenAsksLink");
-  // The conversation's cards, one request or several, as the web's.
+  // The conversation's cards, one request or several, have no "Mudar quando perguntar" link (ADR 0273, 2026-12-02 addendum):
+  // it lives in the request's sheet and on the agent's profile.
   const cards = read("features/chat/cards.tsx");
-  // The single request's card is the redesign's compact one: "Mudar quando perguntar" lives in the request's sheet
-  // and on the agent's profile ("Pede seu ok"), not under its two buttons.
-  expect(cards).not.toContain("<WhenAsksLink approval={a} />");
-  expect(cards).toContain("{decider ? <WhenAsksLink approval={decider} /> : null}");
+  expect(cards).not.toContain("<WhenAsksLink");
   // The right hand's routine group, when one agent asked them all.
   expect(read("features/ai/OfferApprovals.tsx")).toContain("{oneAgent ? <WhenAsksLink approval={oneAgent} /> : null}");
   // The picker's switch starts off on every ask and tells the caller each change.

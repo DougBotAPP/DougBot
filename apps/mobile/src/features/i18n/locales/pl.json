@@ -3,6 +3,117 @@
     "failed": "Nie udało się. Spróbuj ponownie.",
     "send": "Wyślij"
   },
+  "carplay": {
+    "state": {
+      "connecting": "Łączenie",
+      "listening": "Słucha",
+      "thinking": "Pracuje nad tym",
+      "speaking": "Mówi",
+      "muted": "Mikrofon wyłączony"
+    },
+    "notice": {
+      "signedOut": "DougBot jest wylogowany",
+      "noMic": "DougBot nie ma dostępu do mikrofonu",
+      "voiceOff": "Głos nie jest dostępny w tym obszarze roboczym",
+      "noCredits": "Kredyty głosowe się skończyły",
+      "offline": "Brak połączenia w tej chwili",
+      "noAgent": "Nie ma tu agenta do rozmowy",
+      "busy": "W telefonie trwa już połączenie",
+      "failed": "Nie udało się",
+      "paused": "Wstrzymano",
+      "ended": "Można mówić"
+    },
+    "current": "Wybrany",
+    "mute": "Wycisz",
+    "unmute": "Wyłącz wyciszenie",
+    "end": "Zakończ",
+    "agents": "Agenci",
+    "talk": "Mów"
+  },
+  "shortcuts": {
+    "title": "Skróty",
+    "on": "Rozmawiaj z agentem poza aplikacją",
+    "agent": "Agent",
+    "agentDefault": "Prawa ręka",
+    "agentDefaultSub": "Kto prowadzi otwartą przestrzeń",
+    "yourAgent": "twój agent",
+    "modeTitle": "Po naciśnięciu",
+    "modeVoice": "Rozmowa głosowa",
+    "modeVoiceSub": "Otwiera rozmowę, a agent już cię słucha.",
+    "modeDictate": "Podyktuj wiadomość",
+    "modeDictateSub": "Otwiera rozmowę i od razu nagrywa. Wysyłasz, gdy skończysz.",
+    "test": "Wypróbuj teraz",
+    "open": "Otwórz Skróty",
+    "write": "Napisz",
+    "startTalk": "Zacznij mówić",
+    "startDictate": "Podyktuj wiadomość",
+    "turnOnVoice": "Włącz głos",
+    "starting": "Łączenie z: {{name}}",
+    "signInTitle": "Zaloguj się, aby porozmawiać z agentem",
+    "signInBody": "Rozmowa zacznie się zaraz po zalogowaniu.",
+    "bar": {
+      "connecting": "Łączenie",
+      "speaking": "Mówi",
+      "listening": "Słucha",
+      "muted": "Mikrofon wyłączony",
+      "failed": "Brak połączenia",
+      "stop": "Przestań mówić"
+    },
+    "ios": {
+      "title": "Na tym iPhonie",
+      "action": "Przycisk czynności",
+      "actionSteps": "W Ustawieniach iPhone’a otwórz Przycisk czynności, wybierz Skrót, a potem Porozmawiaj z agentem lub Podyktuj agentowi.",
+      "lock": "Przycisk na ekranie blokady",
+      "lockSteps": "Przytrzymaj ekran blokady, stuknij Dostosuj, usuń jeden z dolnych przycisków, stuknij + i wybierz Skrót. iOS 18 lub nowszy.",
+      "siri": "Przez Siri",
+      "siriSteps": "Powiedz: Porozmawiaj z moim agentem w DougBot.",
+      "backTap": "Tył iPhone’a",
+      "backTapSteps": "W Ustawieniach iPhone’a otwórz Dostępność, Dotyk, Stuknij w tył i wybierz skrót.",
+      "openApp": "Otwórz aplikację Skróty",
+      "locked": "Gdy iPhone jest zablokowany, najpierw poprosi o Face ID lub kod. Potem rozmowa zacznie się sama."
+    },
+    "stop": {
+      "confirm": {
+        "title": "Porozmawiać z: {{name}}?",
+        "body": "Ten ekran otworzył link. Mikrofon jest wyłączony, dopóki nie stukniesz przycisku."
+      },
+      "off": {
+        "title": "Skróty są wyłączone",
+        "body": "Włącz je, aby rozmawiać z agentem poza aplikacją."
+      },
+      "gone": {
+        "title": "Tej przestrzeni nie ma na tym telefonie",
+        "body": "Wybierz innego agenta w Skrótach lub zaloguj się na to konto."
+      },
+      "agentGone": {
+        "title": "Tego agenta już nie ma",
+        "body": "Wybierz innego w Skrótach."
+      },
+      "agentLocked": {
+        "title": "Nie możesz rozmawiać z: {{name}}",
+        "body": "Wybierz innego agenta w Skrótach."
+      },
+      "voiceOff": {
+        "title": "Rozmowy głosowe są wyłączone w tej przestrzeni",
+        "body": "Możesz podyktować lub napisać do: {{name}}. Głos może włączyć osoba zarządzająca przestrzenią."
+      },
+      "dictateOff": {
+        "title": "Wiadomości głosowe są wyłączone w tej przestrzeni",
+        "body": "Nadal możesz napisać do: {{name}}."
+      },
+      "micBlocked": {
+        "title": "Mikrofon jest zablokowany",
+        "body": "Zezwól na mikrofon w Ustawieniach telefonu. Rozmowa zacznie się, gdy wrócisz."
+      },
+      "offline": {
+        "title": "Serwer nie odpowiada",
+        "body": "Sprawdź połączenie i spróbuj ponownie."
+      },
+      "failed": {
+        "title": "Rozmowa się nie zaczęła"
+      }
+    }
+  },
   "categories": {
     "title": "Kategorie",
     "where": "Gdzie widać #{{channel}}",
@@ -96,6 +207,21 @@
     "more": "Zobacz wszystkie wiersze ({{count}})",
     "gone": "Ten kod nie jest już otwarty."
   },
+  "table": {
+    "label_one": "Tabela · {{count}} wiersz",
+    "label_few": "Tabela · {{count}} wiersze",
+    "label_many": "Tabela · {{count}} wierszy",
+    "label_other": "Tabela · {{count}} wiersza",
+    "title": "Tabela",
+    "rows_one": "{{count}} wiersz",
+    "rows_few": "{{count}} wiersze",
+    "rows_many": "{{count}} wierszy",
+    "rows_other": "{{count}} wiersza",
+    "copy": "Kopiuj tabelę",
+    "copied": "Skopiowano tabelę",
+    "more": "Zobacz wszystkie wiersze ({{count}})",
+    "gone": "Ta tabela nie jest już otwarta."
+  },
   "time": {
     "today": "Dzisiaj",
     "yesterday": "Wczoraj",
@@ -150,10 +276,6 @@
   "approval": {
     "asksIn": "prosi o zatwierdzenie · #{{channel}}",
     "asksYou": "prosi o zatwierdzenie",
-    "expiresIn_one": "wygasa za {{count}} min",
-    "expiresIn_few": "wygasa za {{count}} min",
-    "expiresIn_many": "wygasa za {{count}} min",
-    "expiresIn_other": "wygasa za {{count}} min",
     "refuse": "Odrzuć",
     "approve": "Zatwierdź",
     "hold": "Przytrzymaj, aby zatwierdzić",
@@ -209,6 +331,13 @@
       "expired": "Wygasło bez odpowiedzi.",
       "canceled": "Agent anulował prośbę.",
       "scheduled": "Zatwierdzono. Akcja wykona się sama {{when}}."
+    },
+    "fromMailbox": "z {{from}}",
+    "details": {
+      "does": "Co zrobi {{name}}",
+      "exact": "Tylko ten raz i z tymi wartościami. Dokładne wywołanie: `{{call}}`",
+      "from": "Skąd pochodzi",
+      "asked": "Zgłoszono"
     }
   },
   "chats": {
@@ -2048,7 +2177,6 @@
       "forgotten": "Zapomniane"
     },
     "thinks": "Myśli za pomocą",
-    "asksApproval": "Prosi o twoje zatwierdzenie",
     "uses": {
       "title": "Czego może używać",
       "title_female": "Czego może używać",
@@ -4064,6 +4192,30 @@
       "editHint": "Edytuje tę część",
       "notHere": "Tę część edytuje się na komputerze"
     }
+  },
+  "talkAndroid": {
+    "title": "Przyciski tego telefonu",
+    "longPress": "Ikona aplikacji",
+    "longPressSteps": "Przytrzymaj ikonę DougBot i wybierz Rozmawiaj lub Dyktuj. Przeciągnij jedną, aby została na ekranie głównym.",
+    "tile": "Szybkie ustawienia",
+    "tileAdd": "Dotknij, aby dodać kafelek Rozmawiaj do panelu wysuwanego z góry.",
+    "tileThere": "Kafelek Rozmawiaj jest już w panelu.",
+    "tileSteps": "Przesuń dwa razy z góry, dotknij ołówka i przeciągnij Rozmawiaj z agentem.",
+    "widget": "Widżet na ekranie głównym",
+    "widgetAdd": "Dotknij, aby dodać Rozmawiaj i Dyktuj do ekranu głównego.",
+    "widgetSteps": "Przytrzymaj puste miejsce na ekranie głównym, dotknij Widżety i wybierz DougBot.",
+    "keys": "Klawisze telefonu",
+    "icon": "Ikona rozmowy na liście aplikacji",
+    "iconSub": "Dla klawiszy i gestów, które otwierają aplikację. Otwiera ekran rozmowy i czeka na dotknięcie, bo każda aplikacja mogłaby go otworzyć.",
+    "iconSamsung": "Dla klawisza bocznego: włącz tutaj, potem Ustawienia, Zaawansowane funkcje, Klawisz boczny, Naciśnij dwukrotnie, Otwórz aplikację i wybierz DougBot Rozmowa. Czeka na dotknięcie, bo każda aplikacja mogłaby go otworzyć.",
+    "routines": "Tryby i rutyny",
+    "routinesSteps": "Utwórz rutynę, wybierz Otwórz aplikację lub wykonaj jej działanie, potem DougBot i Rozmawiaj. Ta zaczyna się sama.",
+    "gesture": "Stuknięcie w tył telefonu",
+    "gestureSteps": "Na Pixelu: Ustawienia, System, Gesty, Szybkie stuknięcie, Otwórz aplikację. W opcjach DougBot wybierz Rozmawiaj, jeśli jest.",
+    "assistant": "Używaj jako asystenta telefonu",
+    "assistantSub": "Pozwala wybrać DougBot zamiast asystenta telefonu, który przestanie reagować na swój klawisz. Reaguje też na przycisk głosowy słuchawek. Czeka na dotknięcie.",
+    "choose": "Wybierz asystenta",
+    "locked": "Gdy telefon jest zablokowany, najpierw go odblokuj. Na ekranie blokady nie widać żadnej rozmowy."
   },
   "vidro": {
     "place": {

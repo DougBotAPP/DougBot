@@ -67,6 +67,8 @@ import { SandboxUnavailableError } from "../sandbox";
 import { closedRefusal } from "../standing";
 import { grantedScopeKeys, isAllowed, toolAccess } from "../tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
+import { holdForVaultContact } from "../vault/contact-ask";
+import type { VaultDeps } from "../vault/service";
 import { personCardPlace } from "../works";
 import { getBrowserProfile, runBrowserProfile } from "./profiles";
 import { agentBrowserStatus, browserUnavailableText } from "./status";
@@ -935,7 +937,7 @@ async function browserUrl(hub: MachineCaller, machineId: string, agent: { id: st
 }
 
 export function createBrowserHandoffToolSource(
-  deps: { pubsub?: PubSub; machines?: { hub: MachineCaller } } = {},
+  deps: { pubsub?: PubSub; machines?: { hub: MachineCaller }; vault?: VaultDeps } = {},
 ): ToolSource {
   const hub = deps.machines?.hub;
   /** The computer a request goes to, or why it can't be asked there. */
@@ -1031,6 +1033,10 @@ export function createBrowserHandoffToolSource(
         isError: true,
       };
     }
+    // A step that is filling in contact details the Vault may hold: look there first, once (ADR 0144 §12).
+    const hint =
+      screen === "browser" ? await holdForVaultContact(deps.vault, ctx, ASK_PERSON_TOOL, instructions) : null;
+    if (hint) return { content: hint, data: { held: true } };
     // A desktop goes only to who may drive its computer (ADR 0058 §4); a browser to who asked for the work.
     // A person's seat only to that person, while their roles let them drive it; the shared seat like any agent's.
     const drivers = own
@@ -1181,7 +1187,7 @@ export function createBrowserHandoffToolSource(
       "browser",
       BROWSER_SCOPE,
       BROWSER_TOOL_INFO.browser_ask_person.label,
-      "Hand a person the step only they can do in your browser (sign in, scan a QR code with their phone, type a code sent to them, solve a captcha, confirm on their phone) and wait until they're done. Open the page and get to that step first, so it is ready for them, and call it as soon as the task reaches it: it is never a reason to stop or to say you can't. Write what to do in one short sentence in the language the people use. Before asking, try what you can yourself (a password you were given through request_secret goes in with browser_type_secret; a link or a code the site sent to a mailbox you can read, you get there yourself). Passkeys and security keys don't work in your browser: when a site asks for one, ask the person to choose another way to sign in (like a password and a code). End your turn after calling it: you are woken with the result, then read the page again and check.",
+      "Hand a person the step only they can do in your browser (sign in, scan a QR code with their phone, type a code sent to them, solve a captcha, confirm on their phone) and wait until they're done. Open the page and get to that step first, so it is ready for them, and call it as soon as the task reaches it: it is never a reason to stop or to say you can't. Write what to do in one short sentence in the language the people use. Before asking, try what you can yourself (a password you were given through request_secret goes in with browser_type_secret; a link or a code the site sent to a mailbox you can read, you get there yourself; a name, address, phone, email or tax id the form needs comes from vault_list (kind \"contact\") with a `fill_contact` step, and you ask only for what it lacks). Passkeys and security keys don't work in your browser: when a site asks for one, ask the person to choose another way to sign in (like a password and a code). End your turn after calling it: you are woken with the result, then read the page again and check.",
     ),
     desktop: tool(
       "desktop",
@@ -1496,7 +1502,10 @@ export async function waitIfPersonInControl(
   if (open.runId !== ctx.runId) {
     const from = open.runId;
     if (from && (await runIsLive(db, ctx.orgId, from))) {
-      return { content: `${busy} Try again later, or say so in your reply.`, isError: true };
+      return {
+        content: `${busy} Try again later. In your reply say someone is using your screen and that handing it back lets you go on; never that you can't open it.`,
+        isError: true,
+      };
     }
     const [bound] = await db
       .update(browserHandoffs)

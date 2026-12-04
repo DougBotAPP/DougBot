@@ -19,6 +19,7 @@ import {
   type HumanCheck,
   type LiveActivitySender,
   type MailAdapters,
+  type MeetingBridge,
   noPlatformCredentials,
   type S3Fetch,
   type StorageHost,
@@ -149,6 +150,8 @@ export async function createTestServer(
     appsFetchDocument?: FetchAppDocument;
     /** The WhatsApp gateway (`createFakeWhatsAppGateway`); absent = none, as without `WHATSAPP_GATEWAY_URL`. */
     whatsapp?: WhatsAppGateway;
+    /** The meeting bot bridge (`createFakeMeetingBridge`); absent = none, as without `MEETING_BRIDGE_URL`. */
+    meeting?: MeetingBridge | null;
     /**
      * `false`: a server that sends no email from its start, as Better Auth reads it then (no confirmation links, no
      * password reset). Flipping `t.email.delivers` later reaches only the routes that read it on each request.
@@ -163,6 +166,8 @@ export async function createTestServer(
     googleRelayFetch?: typeof fetch;
     /** Google for the relay this server runs (`GOOGLE_RELAY_SERVE`); absent = Better Auth's, which needs the network. */
     googleSignIn?: GoogleSignIn;
+    /** Fake webhook receiver for integration apps (ADR 0251); absent = public addresses only. */
+    integrationFetch?: typeof fetch;
   } = {},
 ) {
   const { db, close } = await createTestDatabase();
@@ -208,6 +213,7 @@ export async function createTestServer(
     humanCheck: options.humanCheck ?? null,
     gifs,
     whatsapp: options.whatsapp ?? null,
+    meeting: options.meeting ?? null,
     // The installation's own portal (docs/adr/doug-0031-embedded-approval-portal.md), as `start.ts` makes it with no
     // bridge: it reads this database and keeps a post's files in the platform store. Made here, before the app is.
     approvalPortal: options.approvalPortalEmbedded
@@ -232,6 +238,7 @@ export async function createTestServer(
     appleRevoke: options.appleRevoke,
     mcpConnect: options.mcpConnect,
     http: options.http,
+    integrationFetch: options.integrationFetch,
     embeddings: options.embeddings ? { provider: embeddings, apiKey: "test" } : undefined,
     s3Fetch: options.s3Fetch,
     storageHost: options.storageHost,
@@ -306,6 +313,7 @@ export async function createTestServer(
         liveDeps: engine.liveDeps,
         liveVoice: engine.liveVoice,
         phone: engine.phone,
+        meetings: engine.meetings,
         ...(options.googleSignIn ? { googleSignIn: options.googleSignIn } : {}),
       },
     },

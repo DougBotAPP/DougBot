@@ -143,6 +143,8 @@ export interface StretchHold {
    * (the card says whose money it is; Continuar still wakes the agent that was refused).
    */
   stoppedAgentId?: string;
+  /** The run the wake-up goes on from: Continuar starts it where that run answered (`placeAfter`, ADR 0214). */
+  after?: Pick<AgentRun, "threadRootId" | "replyInThread">;
 }
 
 /** Holds a wake-up: the card job, once per stretch, message (or refused run) and agent. */
@@ -171,6 +173,7 @@ export async function holdOf(
   agentId: string,
   trigger: RunTrigger,
   stop: StretchStop,
+  after?: Pick<AgentRun, "threadRootId" | "replyInThread">,
 ): Promise<StretchHold> {
   const hold: StretchHold = {
     stretchId: stretchOf(message),
@@ -183,6 +186,7 @@ export async function holdOf(
     messageId: message.id,
     trigger,
     stop,
+    ...(after ? { after } : {}),
   };
   const [channel] = await tx
     .select({ kind: channels.kind, dmKey: channels.dmKey })
@@ -209,7 +213,16 @@ export async function holdOf(
 
 type ToolRun = Pick<
   AgentRun,
-  "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "hop" | "stretchId" | "background"
+  | "id"
+  | "orgId"
+  | "agentId"
+  | "channelId"
+  | "threadRootId"
+  | "triggerMessageId"
+  | "replyInThread"
+  | "hop"
+  | "stretchId"
+  | "background"
 >;
 
 /**
@@ -235,6 +248,8 @@ export async function refusedAtLimit(db: Database, run: ToolRun, wakes: string):
     trigger: "mention",
     stop,
     ...(stop.reason === "spend" ? { stoppedAgentId: wakes } : {}),
+    // Continuar wakes it again where it answered; a routine's run, where the routine reports.
+    ...(report ? {} : { after: { threadRootId: at.threadRootId, replyInThread: at.replyInThread } }),
   });
   return { content: STRETCH_REFUSAL, isError: true };
 }
@@ -287,7 +302,14 @@ export interface StretchCard {
   agentIds: string[];
   /** What Continuar starts: each agent on the message that would have woken it (null: on this card). */
   /** `threadId` (when `messageId` is null): the thread of the card's channel it was held in (null: the timeline). */
-  held: { agentId: string; messageId: string | null; threadId?: string | null; trigger: RunTrigger }[];
+  held: {
+    agentId: string;
+    messageId: string | null;
+    threadId?: string | null;
+    trigger: RunTrigger;
+    /** The run it goes on from, whose place it starts in (`StretchHold.after`). */
+    after?: Pick<AgentRun, "threadRootId" | "replyInThread">;
+  }[];
   continuedByUserId: string | null;
   continuedAt: string | null;
 }
@@ -358,6 +380,7 @@ export async function postStretchCard(deps: { db: Database; pubsub?: PubSub }, o
     messageId: hold.messageId,
     ...(hold.messageId ? {} : { threadId: hold.threadId }),
     trigger: hold.trigger,
+    ...(hold.after ? { after: hold.after } : {}),
   };
   const stopped = hold.stoppedAgentId ?? hold.agentId;
   const card = await db.transaction(async (tx) => {
@@ -527,7 +550,10 @@ export async function continueStretch(
       if (!trigger || trigger.deletedAt) continue;
       const [active] = await eligibleChannelAgents(tx, message.orgId, trigger.channelId, [h.agentId]);
       if (!active) continue;
-      const out = await startOrJoinRun(tx, trigger, h.agentId, h.trigger, { granted: stretchId });
+      const out = await startOrJoinRun(tx, trigger, h.agentId, h.trigger, {
+        granted: stretchId,
+        ...(h.after ? { after: h.after } : {}),
+      });
       if (!out) continue;
       // A question or a note the stretch held is answered by the run that takes it now (ADR 0095).
       await takeConsultation(

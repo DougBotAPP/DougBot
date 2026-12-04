@@ -6,6 +6,7 @@ import {
   decideVideoReview,
   deleteReviewNote,
   designPage,
+  designPagesZip,
   designSource,
   getMembership,
   getVideoReview,
@@ -381,6 +382,33 @@ export function videoReviewRoutes(deps: AppDeps) {
 
   // A design version's slide, as a picture (docs/adr/doug-0010-design-review.md). Optional `?w=` serves a cached
   // light preview (WebP/JPEG snapped to fixed widths); without `?w=`, returns the original bytes for zoom/download.
+  // Every slide of a design version in one `.zip` archive, in order, for download.
+  app.get("/organizations/:orgId/video-reviews/:reviewId/versions/:version/pages.zip", async (c) => {
+    const version = Number(c.req.param("version"));
+    if (!Number.isInteger(version) || version < 1) throw new ValidationError("Bad version", "video_review.bad_version");
+    const archive = await designPagesZip(
+      reviews(),
+      c.get("user").id,
+      c.req.param("orgId"),
+      c.req.param("reviewId"),
+      version,
+    );
+    const name =
+      (c.req.query("name") || "carousel")
+        .normalize("NFD")
+        .replace(/\p{M}/gu, "")
+        .replace(/[^\w.-]+/g, "-")
+        .replace(/-+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 80) || "carousel";
+    return c.body(archive as Uint8Array<ArrayBuffer>, 200, {
+      "content-type": "application/zip",
+      "content-disposition": `attachment; filename="${name}.zip"`,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "sandbox",
+      "cache-control": "private, no-store",
+    });
+  });
   app.get("/organizations/:orgId/video-reviews/:reviewId/versions/:version/pages/:page", async (c) => {
     const version = Number(c.req.param("version"));
     const page = Number(c.req.param("page"));

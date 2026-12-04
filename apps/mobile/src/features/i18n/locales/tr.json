@@ -3,6 +3,117 @@
     "failed": "Olmadı. Tekrar deneyin.",
     "send": "Gönder"
   },
+  "carplay": {
+    "state": {
+      "connecting": "Aranıyor",
+      "listening": "Dinliyor",
+      "thinking": "Üzerinde çalışıyor",
+      "speaking": "Konuşuyor",
+      "muted": "Mikrofon kapalı"
+    },
+    "notice": {
+      "signedOut": "DougBot oturumu kapalı",
+      "noMic": "DougBot’un mikrofon erişimi yok",
+      "voiceOff": "Bu çalışma alanında ses kullanılamıyor",
+      "noCredits": "Ses kredileri bitti",
+      "offline": "Şu anda bağlantı yok",
+      "noAgent": "Burada konuşulacak bir ajan yok",
+      "busy": "Telefonda zaten bir arama var",
+      "failed": "Olmadı",
+      "paused": "Duraklatıldı",
+      "ended": "Konuşmaya hazır"
+    },
+    "current": "Seçili",
+    "mute": "Sessize al",
+    "unmute": "Sesi aç",
+    "end": "Bitir",
+    "agents": "Ajanlar",
+    "talk": "Konuş"
+  },
+  "shortcuts": {
+    "title": "Kestirmeler",
+    "on": "Uygulama dışında bir ajanla konuş",
+    "agent": "Ajan",
+    "agentDefault": "Sağ kol",
+    "agentDefaultSub": "Açık çalışma alanını yöneten ajan",
+    "yourAgent": "ajanın",
+    "modeTitle": "Basınca",
+    "modeVoice": "Sesle konuş",
+    "modeVoiceSub": "Sohbeti açar, ajan hemen seni dinler.",
+    "modeDictate": "Mesaj dikte et",
+    "modeDictateSub": "Sohbeti açar ve hemen kaydeder. Bitince sen gönderirsin.",
+    "test": "Şimdi dene",
+    "open": "Kestirmeleri aç",
+    "write": "Yaz",
+    "startTalk": "Konuşmaya başla",
+    "startDictate": "Mesaj dikte et",
+    "turnOnVoice": "Sesi aç",
+    "starting": "{{name}} aranıyor",
+    "signInTitle": "Ajanınla konuşmak için giriş yap",
+    "signInBody": "Giriş yaptığında sohbet başlar.",
+    "bar": {
+      "connecting": "Aranıyor",
+      "speaking": "Konuşuyor",
+      "listening": "Dinliyor",
+      "muted": "Mikrofon kapalı",
+      "failed": "Bağlanamadı",
+      "stop": "Konuşmayı durdur"
+    },
+    "ios": {
+      "title": "Bu iPhone’da",
+      "action": "Eylem düğmesi",
+      "actionSteps": "iPhone Ayarları’nda Eylem düğmesini aç, Kestirme’yi seç ve Ajanla konuş ya da Ajana dikte et’e dokun.",
+      "lock": "Kilit ekranı düğmesi",
+      "lockSteps": "Kilit ekranını basılı tut, Özelleştir’e dokun, alttaki düğmelerden birini kaldır, +’ya dokun ve Kestirme’yi seç. iOS 18 veya sonrası.",
+      "siri": "Siri ile",
+      "siriSteps": "Şunu söyle: DougBot ile ajanımla konuş.",
+      "backTap": "iPhone’un arkası",
+      "backTapSteps": "iPhone Ayarları’nda Erişilebilirlik, Dokunma, Arkaya Dokunma’yı aç ve kestirmeyi seç.",
+      "openApp": "Kestirmeler uygulamasını aç",
+      "locked": "iPhone kilitliyken önce Face ID veya parola ister. Sonra sohbet kendiliğinden başlar."
+    },
+    "stop": {
+      "confirm": {
+        "title": "{{name}} ile konuşulsun mu?",
+        "body": "Bu ekranı bir bağlantı açtı. Düğmeye dokunana kadar mikrofonun kapalı."
+      },
+      "off": {
+        "title": "Kestirmeler kapalı",
+        "body": "Uygulama dışında bir ajanla konuşmak için aç."
+      },
+      "gone": {
+        "title": "Bu çalışma alanı bu telefonda yok",
+        "body": "Kestirmeler’de başka bir ajan seç ya da o hesaba giriş yap."
+      },
+      "agentGone": {
+        "title": "Bu ajan artık yok",
+        "body": "Kestirmeler’de başka birini seç."
+      },
+      "agentLocked": {
+        "title": "{{name}} ile konuşamazsın",
+        "body": "Kestirmeler’de başka bir ajan seç."
+      },
+      "voiceOff": {
+        "title": "Bu çalışma alanında sesli aramalar kapalı",
+        "body": "{{name}} için dikte edebilir ya da yazabilirsin. Çalışma alanını yöneten kişi sesi açabilir."
+      },
+      "dictateOff": {
+        "title": "Bu çalışma alanında sesli mesajlar kapalı",
+        "body": "{{name}} için yine de yazabilirsin."
+      },
+      "micBlocked": {
+        "title": "Mikrofon engellendi",
+        "body": "Telefonun Ayarlar’ında mikrofona izin ver. Döndüğünde sohbet başlar."
+      },
+      "offline": {
+        "title": "Sunucu yanıt vermiyor",
+        "body": "Bağlantını kontrol edip yeniden dene."
+      },
+      "failed": {
+        "title": "Sohbet başlamadı"
+      }
+    }
+  },
   "categories": {
     "title": "Kategoriler",
     "where": "#{{channel}} kanalının göründüğü yer",
@@ -92,6 +203,17 @@
     "more": "{{count}} satırın tümünü gör",
     "gone": "Bu kod artık açık değil."
   },
+  "table": {
+    "label_one": "Tablo · {{count}} satır",
+    "label_other": "Tablo · {{count}} satır",
+    "title": "Tablo",
+    "rows_one": "{{count}} satır",
+    "rows_other": "{{count}} satır",
+    "copy": "Tabloyu kopyala",
+    "copied": "Tablo kopyalandı",
+    "more": "{{count}} satırın tümünü gör",
+    "gone": "Bu tablo artık açık değil."
+  },
   "time": {
     "today": "Bugün",
     "yesterday": "Dün",
@@ -140,8 +262,6 @@
   "approval": {
     "asksIn": "onayınızı istiyor · #{{channel}}",
     "asksYou": "onayınızı istiyor",
-    "expiresIn_one": "{{count}} dk içinde sona eriyor",
-    "expiresIn_other": "{{count}} dk içinde sona eriyor",
     "refuse": "Reddet",
     "approve": "Onayla",
     "hold": "Onaylamak için basılı tutun",
@@ -197,6 +317,13 @@
       "expired": "Yanıt verilmeden süresi doldu.",
       "canceled": "Ajan isteği iptal etti.",
       "scheduled": "Onaylandı. İşlem {{when}} kendiliğinden çalışır."
+    },
+    "fromMailbox": "gönderen: {{from}}",
+    "details": {
+      "does": "{{name}} ne yapacak",
+      "exact": "Yalnızca bu sefer ve bu değerlerle. Tam çağrı: `{{call}}`",
+      "from": "Nereden geldi",
+      "asked": "İstendi"
     }
   },
   "chats": {
@@ -1838,7 +1965,6 @@
       "forgotten": "Unutuldu"
     },
     "thinks": "Düşündüğü model",
-    "asksApproval": "Onayınızı istiyor",
     "uses": {
       "title": "Kullanabildikleri",
       "title_female": "Kullanabildikleri",
@@ -3754,6 +3880,30 @@
       "editHint": "Bu kısmı düzenler",
       "notHere": "Bu kısım bilgisayarda düzenlenir"
     }
+  },
+  "talkAndroid": {
+    "title": "Bu telefonun düğmeleri",
+    "longPress": "Uygulama simgesi",
+    "longPressSteps": "DougBot simgesini basılı tutup Konuş veya Dikte et'i seç. Ana ekranda kalması için birini sürükle.",
+    "tile": "Hızlı Ayarlar",
+    "tileAdd": "Konuş kutucuğunu yukarıdan çekilen panele eklemek için dokun.",
+    "tileThere": "Konuş kutucuğu zaten panelde.",
+    "tileSteps": "Yukarıdan iki kez çek, kaleme dokun ve Ajanınla konuş'u sürükle.",
+    "widget": "Ana ekran widget'ı",
+    "widgetAdd": "Konuş ve Dikte et'i ana ekrana eklemek için dokun.",
+    "widgetSteps": "Ana ekranda boş bir yeri basılı tut, Widget'lar'a dokun ve DougBot'u seç.",
+    "keys": "Telefon tuşları",
+    "icon": "Uygulama listesinde Konuş simgesi",
+    "iconSub": "Uygulama açan tuşlar ve hareketler için. Herhangi bir uygulama açabileceğinden konuşma ekranını açar ve bir dokunuş bekler.",
+    "iconSamsung": "Yan tuş için: bunu aç, sonra Ayarlar, Gelişmiş özellikler, Yan tuş, İki kez bas, Uygulama aç yolunu izleyip DougBot Konuş'u seç. Herhangi bir uygulama açabileceğinden bir dokunuş bekler.",
+    "routines": "Modlar ve Rutinler",
+    "routinesSteps": "Bir rutin oluştur, Uygulama aç veya uygulama eylemi yap'ı, sonra DougBot ve Konuş'u seç. Bu kendiliğinden başlar.",
+    "gesture": "Telefonun arkasına dokunma",
+    "gestureSteps": "Pixel'de: Ayarlar, Sistem, Hareketler, Hızlı Dokunma, Uygulama aç. DougBot seçeneklerinde varsa Konuş'u seç.",
+    "assistant": "Telefonun asistanı olarak kullan",
+    "assistantSub": "Telefonun asistanı yerine DougBot'u seçmeni sağlar, eski asistan kendi tuşuna yanıt vermez. Kulaklığın ses düğmesine de yanıt verir. Bir dokunuş bekler.",
+    "choose": "Asistanı seç",
+    "locked": "Telefon kilitliyse önce kilidini açarsın. Kilit ekranında hiçbir sohbet görünmez."
   },
   "vidro": {
     "place": {

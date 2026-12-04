@@ -21,6 +21,7 @@ import { OnboardingFlow } from "@/features/onboarding/OnboardingFlow";
 import { startPushButtons } from "@/features/push/actions";
 import { ServerDownPanel, useServerDown } from "@/features/server/ServerDown";
 import { ScreenError } from "@/features/shared/ScreenError";
+import { useTalkSignedOut } from "@/features/shortcuts/useTalk";
 import { recordScreen } from "@/lib/breadcrumbs";
 import { catchGlobalErrors, setErrorScope, startErrorReports } from "@/lib/error-reports";
 import { keepLastCrash } from "@/lib/last-crash";
@@ -159,6 +160,7 @@ function Gate() {
     setWelcoming(true);
     setTimeout(() => setWelcoming(false), 1400);
   }, [signedIn, session.pending]);
+  useTalkSignedOut(!signedIn && !session.pending);
   const accepting = useAcceptPendingInvite(signedIn && !session.pending);
   const entering = enteringShown({ signedIn, launching, welcoming, ready, accepting });
   useResumeAsk(!signedIn && !session.pending, pathname);

@@ -76,6 +76,8 @@ export const RESET_KEEPS = [
   "storage_migrations",
   "app_grants",
   "app_tokens",
+  // An integration app (ADR 0251) is the workspace's connection, like a connector: its channels go with the channels.
+  "integration_apps",
   "oauth_app_requests",
   "blobs",
   "usage_records",
@@ -104,6 +106,8 @@ export const RESET_KEEPS = [
   "portal_labels",
   // Who blocked whom (docs/adr/doug-0120-report-and-block.md): about people, who stay.
   "user_blocks",
+  // External meeting usage and STT ledger (docs/adr/doug-0126-meeting-bot.md): quotas survive workspace resets.
+  "meeting_usage",
 ] as const;
 
 /**
@@ -122,6 +126,7 @@ export const RESET_KEEPS_JOBS = [
   "email.send",
   "plan.waiting",
   "usage.person_limit",
+  "usage.cap_reached",
   "join_request.file",
   "connector.forget_accounts",
   "vault.sync",
@@ -141,6 +146,7 @@ export const RESET_TOMBSTONES = ["agents", "right_hand_seats"] as const;
  * `MESSAGE_BATCH` at a time and then whatever came meanwhile.
  */
 export const RESET_ERASES = [
+  "integration_app_channels",
   "agent_actions",
   "agent_budget_periods",
   // A conversation's CLI session (docs/adr/doug-0068-agent-as-cli-session.md): the conversations it bound go too.
@@ -255,6 +261,7 @@ export const RESET_ERASES = [
   "skills",
   "team_action_checks",
   "team_actions",
+  "team_incidents",
   "telegram_updates",
   "thread_follows",
   "thread_reads",
@@ -274,10 +281,13 @@ export const RESET_ERASES = [
   "live_activities",
   "live_voice_rooms",
   "media_generations",
+  "meeting_segments",
+  "meeting_sessions",
   "phone_calls",
   "portal_post_events",
   "portal_post_notes",
   "portal_post_files",
+  "portal_post_archive",
   "portal_posts",
   "portal_card_archives",
   "portal_card_file_backups",
@@ -305,6 +315,11 @@ export const RESET_ERASES = [
   // Marketplace installs and published listings (docs/adr/doug-0114-marketplace-bots-skills.md): installs first.
   "marketplace_installs",
   "marketplace_listings",
+  // Installable Mini-Apps (docs/adr/doug-0133-mini-apps.md): states & versions first.
+  "local_app_states",
+  "local_app_versions",
+  "local_app_removed_starters",
+  "local_apps",
 ] as const;
 
 /**
@@ -461,7 +476,11 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
     // `RESET_PARTIAL`: the Doug team goes with its agents, and each number stays connected with no agent on it.
     await tx
       .update(schema.organizationSettings)
-      .set({ dougTeam: null, commonInstructions: "" })
+      .set({
+        dougTeam: null,
+        commonInstructions: "",
+        usageCaps: sql`${schema.organizationSettings.usageCaps} - 'agents'`,
+      })
       .where(eq(schema.organizationSettings.orgId, orgId));
     await tx
       .update(schema.whatsappAccounts)

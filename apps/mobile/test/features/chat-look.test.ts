@@ -67,14 +67,18 @@ describe("someone else's bubble", () => {
     }
   });
 
-  test("the quiet words inside a bubble take muted, not faint (a step quieter than muted on the dark fill)", async () => {
+  test("list ordinals keep AA contrast in faint while quiet bubble words stay muted", async () => {
+    for (const scheme of ["dark", "light"] as const) {
+      const c = appColors(scheme);
+      expect(contrastOf(c.faint, c.bubbleTheirs)).toBeGreaterThanOrEqual(4.5);
+    }
     const dark = appColors("dark");
     expect(contrastOf(dark.faint, dark.bubbleTheirs)).toBeLessThan(contrastOf(dark.muted, dark.bubbleTheirs));
     const row = await read("chat/MessageRow.tsx");
     expect(row).toContain('tone={inBubble ? "muted" : "faint"}');
     expect(row).toContain("<HelpingTag consultation={helping} channelId={m.channelId} inBubble={inBubble} />");
     expect(await read("chat/MessageText.tsx")).toContain(
-      '<Text variant={variant} tone="muted" style={[line, styles.mark, inked]}',
+      '<Text variant={variant} tone="faint" style={[line, styles.ordinal, inked]}',
     );
   });
 
@@ -91,14 +95,13 @@ describe("someone else's bubble", () => {
 });
 
 describe("the rows follow the same choice as the web", () => {
-  test("defaults: channels and DMs in bubbles; a person's own choice stays", () => {
+  test("bubbles for everyone (ADR doug-0046 addendum 2026-12-04): a layout stored before is read by nobody", () => {
     expect(chatLookOf(undefined, false).style).toBe("bubbles");
     expect(chatLookOf({}, false).style).toBe("bubbles");
     expect(chatLookOf(undefined, true).style).toBe("bubbles");
-    // Whoever picked another look keeps it, on the phone as on the web: never overridden.
-    expect(chatLookOf({ channelStyle: "left" }, false).style).toBe("left");
-    expect(chatLookOf({ channelStyle: "left" }, true).style).toBe("bubbles");
-    expect(mineOnRight("left")).toBe(false);
+    expect(chatLookOf({ channelStyle: "left" }, false).style).toBe("bubbles");
+    expect(chatLookOf({ dmStyle: "compact" }, true).style).toBe("bubbles");
+    expect(mineOnRight("bubbles")).toBe(true);
   });
 
   test("the phone and the web read the same choice, through the same rule", async () => {
@@ -107,17 +110,16 @@ describe("the rows follow the same choice as the web", () => {
     expect(web).toContain("chatLookOf(org.chatPrefs, inDm, isPersonal(org))");
   });
 
-  test("a personal workspace opens every conversation in bubbles; the person's choice wins (ADR 0159)", async () => {
+  test("a personal workspace's conversations are bubbles too (ADR 0159, ADR doug-0046 addendum 2026-12-04)", async () => {
     expect(chatLookOf(undefined, false, true).style).toBe("bubbles");
     expect(chatLookOf(undefined, true, true).style).toBe("bubbles");
-    expect(chatLookOf({ channelStyle: "compact" }, false, true).style).toBe("compact");
-    // Every conversation and the preview read the workspace's mode.
+    expect(chatLookOf({ channelStyle: "compact" }, false, true).style).toBe("bubbles");
+    // Every conversation and the preview read the single unified bubble look.
     expect(await read("chat/look.ts")).toContain("chatLookOf(org?.chatPrefs, dm, isPersonal(org))");
     const page = await read("me/ChatLookPage.tsx");
     expect(page).toContain("chatLookOf(prefs, dm, isPersonal(org))");
-    // Its channels are its group conversations: the tab and the tone's header say so.
-    expect(page).toContain('label: t(modeKey(org, "settings.account.chat.channels"))');
-    expect(page).toContain('modeKey(org, "settings.account.chat.toneChannels")');
+    expect(page).not.toContain("dmTone");
+    expect(page).not.toContain("channelTone");
   });
 
   test("my row reads the conversation's look", async () => {
@@ -194,7 +196,11 @@ describe("the rows follow the same choice as the web", () => {
     expect(await read("me/MeScreen.tsx")).toContain('onPress={() => open("/me/chat-look")}');
     const page = await read("me/ChatLookPage.tsx");
     expect(page).toContain("useSetChatPrefs(orgId)");
-    expect(page).toContain("save(dm ? { dmStyle: s } : { channelStyle: s })");
+    // No layout or tone to pick: single unified bubble look everywhere.
+    expect(page).not.toContain("StylePicker");
+    expect(page).not.toContain("dmStyle");
+    expect(page).not.toContain("dmTone");
+    expect(page).not.toContain("channelTone");
   });
 
   test("a conversation opens at the last read message until the person picks the newest, as on the web", async () => {

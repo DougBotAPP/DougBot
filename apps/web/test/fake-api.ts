@@ -130,6 +130,7 @@ import type { PlanModel } from "@dougbot/client/lib/plans";
 import { type LodiPrefs, lodiPrefsOf } from "@dougbot/client/lib/right-hand-prefs";
 import { grants, rowMax, SUMMARY_ORDER, withRowHolders } from "@dougbot/client/lib/roles";
 import { sidebarItemOrder, sidebarSections } from "@dougbot/client/lib/sidebar-items";
+import { type UnreadThreads, unreadThreadsOf } from "@dougbot/client/lib/unread";
 import { driveFolder, isSecretFile } from "@dougbot/ui/names";
 import { createFakeAccess } from "./fakes/access";
 import { createFakeApps, type FakeApps } from "./fakes/apps";
@@ -141,8 +142,10 @@ import { createMockCustomConnectors } from "./fakes/custom-connectors";
 import { createFakeDashboards, type FakeDashboards } from "./fakes/dashboards";
 import { createFakeDatabases, type FakeDatabases } from "./fakes/databases";
 import { createFakeDevices, type FakeDevices } from "./fakes/devices";
+import { createFakeIntegrationApps } from "./fakes/integration-apps";
 import { createFakeKanban, type FakeKanban } from "./fakes/kanban";
 import { createFakeLive, type FakeLive } from "./fakes/live";
+import { createFakeLocalApps, type FakeLocalApps } from "./fakes/local-apps";
 import { createFakeMachines, type FakeMachines } from "./fakes/machines";
 import { createFakeMail, type FakeMail } from "./fakes/mail";
 import { createFakeMarketplace, type FakeMarketplace } from "./fakes/marketplace";
@@ -151,7 +154,7 @@ import { createFakeNotifications } from "./fakes/notifications";
 import { createMockPlanning } from "./fakes/planning";
 import { createFakePortal, type FakePortal } from "./fakes/portal";
 import { createFakeSandbox } from "./fakes/sandbox";
-import { createFakeSkills } from "./fakes/skills";
+import { createFakeSkills, type FakeRunSkillDraftEntry } from "./fakes/skills";
 import { createMockStorage } from "./fakes/storage";
 import { createFakeThreads } from "./fakes/threads";
 import { createFakeWiki } from "./fakes/wiki";
@@ -296,7 +299,7 @@ export interface FakeState {
   /** The accounts signed in on this browser (`account.deviceAccounts`, ADR 0183); unset: the server names none. */
   deviceAccounts?: DeviceAccount[];
   /** Threads I follow with an unread reply (`reads.unreadThreads`). */
-  unreadThreads?: number;
+  unreadThreads?: number | UnreadThreads;
   /** Tasks whose conversation has a reply I haven't read (`reads.unreadTasks`). */
   unreadTasks?: UnreadTask[];
   /** Secrets on agents' computers, by agent id (`secrets.list`). */
@@ -316,6 +319,8 @@ export interface FakeState {
   channelCategories?: ChannelCategory[];
   channelMembers: Record<string, ChannelMember[]>;
   messages: Message[];
+  /** Seeded run-to-skill drafts or errors by `runId` (`skills.draftFromRun`). */
+  runSkillDrafts?: Record<string, FakeRunSkillDraftEntry>;
   invitations: InvitationWithStatus[];
   credentials: Credential[];
   /** Models after the fake's catalog ones (OpenRouter's list), as `GET /models` sends them. */
@@ -449,6 +454,8 @@ export interface FakeState {
   actionErrors?: Record<string, ApiError>;
   /** Set by `createFakeApi`: `chat.post` with `openThread` marks the thread (the threads fake). */
   openThread?: (orgId: string, threadId: string, at: string) => Promise<void>;
+  /** Set by `createFakeApi`: the server closing a thread by itself (the threads fake). */
+  closeThreadByItself?: (orgId: string, threadId: string) => Promise<void>;
   /** Set by `createFakeApi`: the Drive an import copies the agents' files into (the artifacts fake). */
   drive?: ApiClient["artifacts"];
   /** Make `chat.post` fail (optimistic send tests): `true` is the server refusing it, or this error. */
@@ -854,7 +861,10 @@ export function withChatPrefs(state: FakeState, chatPrefs: ChatPrefs = {}) {
   return state;
 }
 
-/** The original layout everywhere: what pins the parts of my own bubble, under the time on the right. */
+/**
+ * The original layout as an older app stored it. Since every conversation is in bubbles (ADR doug-0046 addendum
+ * 2026-12-04) nothing reads it: it holds a stored choice that must change nothing.
+ */
 export const comfortable = (state: FakeState) =>
   withChatPrefs(state, { channelStyle: "comfortable", dmStyle: "comfortable" });
 
@@ -1368,6 +1378,7 @@ const id = (prefix: string) => `${prefix}-${++n}`;
 /** Served by the in-memory fakes in `test/fakes` (same shapes as the server). */
 type FakedParts =
   | "apps"
+  | "integrationApps"
   | "wiki"
   | "notifications"
   | "sandbox"
@@ -1384,6 +1395,7 @@ type FakedParts =
   | "threads"
   | "missions"
   | "marketplace"
+  | "localApps"
   | "dashboards"
   | "kanban"
   | "crm"
@@ -1944,6 +1956,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         socialProviders: { google: false, github: true },
         signupOpen: true,
         firstRun: false,
+        localApps: false,
         ...state.authConfig,
       }),
       signInOptions: async (input, humanCheck) => {
@@ -2678,6 +2691,36 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           },
         ],
       }),
+      usageCaps: async () => ({
+        stops: "unattended",
+        money: seesCost(),
+        canEdit: seesCost(),
+        workspace: {},
+        agents: {},
+        totals: {
+          today: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+          month: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+        },
+        agentTotals: {},
+        states: [],
+        blockedUnattended: null,
+        blockedEverything: null,
+      }),
+      setUsageCaps: async (_orgId, input) => ({
+        stops: input.stops ?? "unattended",
+        money: seesCost(),
+        canEdit: seesCost(),
+        workspace: input.workspace ?? {},
+        agents: input.agents ?? {},
+        totals: {
+          today: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+          month: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+        },
+        agentTotals: {},
+        states: [],
+        blockedUnattended: null,
+        blockedEverything: null,
+      }),
       audit: async (_orgId, query = {}) => {
         const rows = (state.audit ?? []).filter(
           (r) =>
@@ -2820,6 +2863,36 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           current: agentId === ADA_ID ? account : null,
         };
       },
+      usageCaps: async (_orgId, agentId) => ({
+        agentId,
+        stops: "unattended",
+        money: seesCost(),
+        canEdit: seesCost(),
+        limits: {},
+        totals: {
+          today: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+          month: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+        },
+        states: [],
+        workspaceBlocking: null,
+        blockedUnattended: null,
+        blockedEverything: null,
+      }),
+      setUsageCaps: async (_orgId, agentId, limits) => ({
+        agentId,
+        stops: "unattended",
+        money: seesCost(),
+        canEdit: seesCost(),
+        limits: limits ?? {},
+        totals: {
+          today: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+          month: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+        },
+        states: [],
+        workspaceBlocking: null,
+        blockedUnattended: null,
+        blockedEverything: null,
+      }),
       proposeChannelMove: async (orgId, input) => {
         state.calls.push({ method: "agents.proposeChannelMove", args: [orgId, input] });
         return { channelId: crypto.randomUUID(), messageId: crypto.randomUUID(), rightHandId: crypto.randomUUID() };
@@ -3961,9 +4034,21 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             ...inChannel.filter((m) => m.threadId === options.threadId),
           ]);
         }
-        // Like the server: the latest `limit` before `before`, oldest first.
-        const top = inChannel.filter((m) => m.threadId === null && (!options.before || m.createdAt < options.before));
-        return structuredClone(options.limit ? top.slice(-options.limit) : top);
+        // Like the server: `after` pages forwards ascending; otherwise latest `limit` before `before`, oldest first.
+        const top = inChannel.filter(
+          (m) =>
+            m.threadId === null &&
+            (!options.before || m.createdAt < options.before) &&
+            (!options.after || m.createdAt > options.after),
+        );
+        const page = options.after
+          ? options.limit
+            ? top.slice(0, options.limit)
+            : top
+          : options.limit
+            ? top.slice(-options.limit)
+            : top;
+        return structuredClone(page);
       },
       post: async (orgId, channelId, input) => {
         log("chat.post", orgId, channelId, input);
@@ -4356,7 +4441,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
                 m.threadId && m.threadId !== m.id
                   ? (state.messages.find((r) => r.id === m.threadId)?.body.split("\n")[0] ?? null)
                   : null,
-              author: m.author.id ? { type: m.author.type, id: m.author.id, name } : null,
+              author: m.author.id && m.author.type !== "app" ? { type: m.author.type, id: m.author.id, name } : null,
             };
           });
         const items = state.memories
@@ -4468,7 +4553,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (c) c.muted = muted;
       },
       markThreadRead: async (orgId, threadId) => log("reads.markThreadRead", orgId, threadId),
-      unreadThreads: async () => state.unreadThreads ?? 0,
+      unreadThreads: async () =>
+        typeof state.unreadThreads === "number"
+          ? { count: state.unreadThreads, waiting: 0 }
+          : unreadThreadsOf(state.unreadThreads ?? {}),
       unreadTasks: async () => structuredClone(state.unreadTasks ?? []),
     },
     questions: {
@@ -4785,6 +4873,7 @@ export const fakeKanbanOf = new WeakMap<ApiClient, FakeKanban>();
 export const fakeCrmOf = new WeakMap<ApiClient, FakeCrm>();
 /** The Marketplace fake (docs/adr/doug-0114-marketplace-bots-skills.md) behind each `createFakeApi` client. */
 export const fakeMarketplaceOf = new WeakMap<ApiClient, FakeMarketplace>();
+export const fakeLocalAppsOf = new WeakMap<ApiClient, FakeLocalApps>();
 /** The approval portal behind a fake client (ADR 9001): its cards, posts and sends. */
 export const fakePortalOf = new WeakMap<ApiClient, FakePortal>();
 
@@ -4811,6 +4900,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   };
   const threads = createFakeThreads(ctx, (method, ...args) => state.calls.push({ method, args }));
   state.openThread = threads.openByReply;
+  state.closeThreadByItself = threads.closeByItself;
   const machines = createFakeMachines(ctx, (method, ...args) => state.calls.push({ method, args }));
   const devices = createFakeDevices(
     (method, ...args) => state.calls.push({ method, args }),
@@ -4868,6 +4958,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     () => state.me?.user.id ?? null,
   );
   const apps = createFakeApps((method, ...args) => state.calls.push({ method, args }), ctx.now);
+  const integrationApps = createFakeIntegrationApps((method, ...args) => state.calls.push({ method, args }), ctx.now);
   const artifacts = createMockArtifacts(
     ctx,
     (method, ...args) => state.calls.push({ method, args }),
@@ -4882,6 +4973,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       const github = state.connections.find((c) => c.connector === "github" && !c.revokedAt);
       return !github ? "none" : github.id === state.refusedGithub ? "refused" : "ok";
     },
+    (runId) => state.runSkillDrafts?.[runId],
   );
   const marketplace = createFakeMarketplace(
     ctx,
@@ -4889,9 +4981,11 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     () => state.agents,
     skills,
   );
+  const localApps = createFakeLocalApps(ctx, (method, ...args) => state.calls.push({ method, args }), artifacts);
   const client: ApiClient = {
     ...http,
     apps: apps.client,
+    integrationApps: integrationApps.client,
     sandbox: createFakeSandbox(ctx, (method, ...args) => state.calls.push({ method, args }), machines),
     machines: machines.client,
     devices: devices.client,
@@ -4908,6 +5002,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     threads,
     missions: createFakeMissions(ctx, (method, ...args) => state.calls.push({ method, args })),
     marketplace: marketplace.client,
+    localApps: localApps.client,
     skills,
     access,
     // Someone else's personal server comes with the agents that hold it, as the backend lists it with `others`.
@@ -5214,6 +5309,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   fakeKanbanOf.set(client, kanban);
   fakeCrmOf.set(client, crm);
   fakeMarketplaceOf.set(client, marketplace);
+  fakeLocalAppsOf.set(client, localApps);
   fakePortalOf.set(client, portal);
   fakeLiveOf.set(client, live);
   fakeBrowserOf.set(client, browser);

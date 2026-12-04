@@ -104,6 +104,7 @@ import { DevicePage } from "@/components/devices/DevicePage";
 import { DevicesSection } from "@/components/devices/DevicesSection";
 import { ImportExportSection } from "@/components/ImportFlow";
 import { InstinctModeCard } from "@/components/InstinctModeCard";
+import { IntegrationAppsSection } from "@/components/IntegrationApps";
 import { BillingMeters } from "@/components/Limits";
 import { ErrorState, LoadingLine, LoadingList } from "@/components/Loading";
 import { MediaSettingsSection } from "@/components/MediaSettings";
@@ -123,6 +124,7 @@ import { SupportSection } from "@/components/SupportSettings";
 import { DeveloperSection, StartSection } from "@/components/settings/SettingsLists";
 import { TeamMemoryCard } from "@/components/TeamMemory";
 import { OpenPrefsButton, useLocalServerHere } from "@/components/ThisMac";
+import { WorkspaceUsageCapsCard } from "@/components/UsageCapsCard";
 import { VoiceSettingsSection } from "@/components/VoiceSettings";
 import { VaultSection } from "@/components/vault/VaultSection";
 import { WorkspaceModeDialog } from "@/components/WorkspaceModeDialog";
@@ -345,6 +347,7 @@ function Settings({
         </div>
       )}
       {current === "access" && <AccessMatrixSection />}
+      {current === "integrations" && <IntegrationAppsSection />}
       {current === "connectors" && (
         <ConnectorsSection connected={connected} outcome={outcome} review={review} mail={mail} account={account} />
       )}
@@ -1321,6 +1324,7 @@ function UsageSection() {
     <>
       <PlanUsageCards />
       <StandInOrderCard />
+      <WorkspaceUsageCapsCard />
       {composio.data && showsComposioUsage(composio.data) && (
         <Card>
           <span className="small">{composioUsageText(t, i18n.language, composio.data)}</span>

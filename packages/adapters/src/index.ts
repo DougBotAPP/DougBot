@@ -6,6 +6,7 @@ import type { GifProvider } from "./gifs";
 import type { HumanCheck } from "./human-check";
 import type { KeyWrapper, PlatformCredentials } from "./keys";
 import type { MailAdapters } from "./mail";
+import type { MeetingBridge } from "./meeting";
 import type { Presence } from "./presence";
 import type { PubSub } from "./pubsub";
 import type { PushSender } from "./push";
@@ -32,7 +33,19 @@ export * from "./error-scrub";
 export * from "./file-backup";
 export * from "./gifs";
 export { createGoogleMailAdapter } from "./google-mail";
-export { cleanOutside, decodeEntities, hasInvisible, htmlToText, replaceDisguised } from "./html-text";
+export {
+  type ConcealedPart,
+  cleanOutside,
+  concealedParts,
+  decodeEntities,
+  disguisedSpans,
+  foldDisguised,
+  hasInvisible,
+  htmlToText,
+  replaceDisguised,
+  replaceSpans,
+  withoutCode,
+} from "./html-text";
 export * from "./human-check";
 export * from "./image-preview";
 export * from "./imap";
@@ -41,6 +54,7 @@ export * from "./machine-protocol";
 export * from "./mail";
 export * from "./mail-fake";
 export * from "./mail-presets";
+export * from "./meeting";
 export * from "./outbound-url";
 export * from "./presence";
 export * from "./pubsub";
@@ -137,6 +151,11 @@ export interface Adapters {
    * anywhere in the app.
    */
   whatsapp?: WhatsAppGateway | null;
+  /**
+   * External meeting bot bridge (`MEETING_BRIDGE_URL` and `MEETING_BRIDGE_KEY`, docs/adr/doug-0126-meeting-bot.md);
+   * null/absent = no external meetings anywhere in the app.
+   */
+  meeting?: MeetingBridge | null;
   /**
    * Image and video generation paid in credits (ADR doug-0011), through the Zim Mídia service (`ZIM_MEDIA_URL`,
    * `ZIM_MEDIA_SECRET`); null/absent = no media page, no wallet, no `generate_image`/`generate_video`.

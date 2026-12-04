@@ -22,6 +22,26 @@ export function followsThreadSql(orgId: string | SQL, userId: string | SQL, root
   )`;
 }
 
+/**
+ * These people follow the thread from now on (a card in it waits on them): its replies count as unread for them. A
+ * choice already made, following or muted, stays.
+ */
+export async function followThread(
+  db: Executor,
+  orgId: string,
+  channelId: string,
+  rootId: string,
+  userIds: readonly string[],
+): Promise<void> {
+  if (userIds.length === 0) return;
+  await db
+    .insert(threadFollows)
+    .values(
+      [...new Set(userIds)].map((userId) => ({ orgId, channelId, rootMessageId: rootId, userId, following: true })),
+    )
+    .onConflictDoNothing();
+}
+
 /** Explicit choices about one thread: who follows it on purpose and who muted it. */
 export async function threadFollowChoices(db: Executor, orgId: string, rootId: string) {
   const rows = await db

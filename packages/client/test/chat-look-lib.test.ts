@@ -35,18 +35,22 @@ test("in a personal workspace every conversation opens in bubbles (ADR 0159); in
   expect(chatLookOf({}, false, false)).toEqual({ style: "bubbles", tone: "light" });
 });
 
-test("the person's own choice wins over a personal workspace's default", () => {
+test("bubbles and single tone for everyone (ADR doug-0046 addendum 2026-12-04): stored style/tone prefs are ignored", () => {
   expect(chatLookOf({ channelStyle: "left", channelTone: "strong" }, false, true)).toEqual({
-    style: "left",
-    tone: "strong",
+    style: "bubbles",
+    tone: "light",
   });
-  expect(chatLookOf({ dmStyle: "compact" }, true, true)).toEqual({ style: "compact", tone: "light" });
+  expect(chatLookOf({ dmStyle: "compact", dmTone: "strong" }, true, true)).toEqual({
+    style: "bubbles",
+    tone: "light",
+  });
 });
 
-test("channels and DMs each keep their own choice", () => {
-  const prefs = { channelStyle: "compact", dmStyle: "comfortable", channelTone: "strong" } as const;
-  expect(chatLookOf(prefs, false)).toEqual({ style: "compact", tone: "strong" });
-  expect(chatLookOf(prefs, true)).toEqual({ style: "comfortable", tone: "light" });
+test("channels and DMs always share the same unified bubble tone", () => {
+  const prefs = { channelStyle: "compact", dmStyle: "comfortable", channelTone: "strong", dmTone: "strong" } as const;
+  expect(chatLookOf(prefs, false)).toEqual({ style: "bubbles", tone: "light" });
+  expect(chatLookOf(prefs, true)).toEqual({ style: "bubbles", tone: "light" });
+  expect(chatLookOf({ dmTone: "strong" }, true)).toEqual({ style: "bubbles", tone: "light" });
 });
 
 test("my rows stand apart only in the styles that keep the right side", () => {

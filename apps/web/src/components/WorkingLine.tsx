@@ -12,13 +12,16 @@ import {
   markInk,
   peopleGroups,
 } from "@dougbot/client/lib/activity";
-import { Avatar, Icon, Popover } from "@dougbot/ui";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { Avatar, DougFace, Icon, Popover } from "@dougbot/ui";
 import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useIsDarkTheme } from "@/lib/theme";
+import "./reply-card.css";
 
 /**
  * The working line's pieces: the
@@ -108,6 +111,41 @@ export function TypingMark() {
       <span />
       <span />
     </span>
+  );
+}
+
+/**
+ * Calm chat's agent at work (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the tiny
+ * borderless hopping Doug mascot beside three small pulsing dots under the last message, its words for a screen
+ * reader alone. No border, no pill, no step, no clock, no name.
+ */
+export function CalmTyping({ agentId, label }: { agentId?: string | null; label: string }) {
+  const dark = useIsDarkTheme();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const agent = agentId ? dir.anyAgent(agentId) : undefined;
+  const isDoug =
+    !agentId ||
+    !agent ||
+    isRightHand(agent) ||
+    agent.name.trim().toLowerCase() === "doug" ||
+    agent.handle?.toLowerCase() === "doug";
+  return (
+    <div className="calm-typing" role="status">
+      <span className="calm-typing__bot" aria-hidden="true">
+        {isDoug ? (
+          <DougFace size={15} art="head" face="thinking" alive dark={dark} />
+        ) : (
+          <AgentAvatar agentId={agentId} name={label} size="xs" state="thinking" />
+        )}
+      </span>
+      <span className="calm-typing__dots" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </span>
+      <span className="ac-visually-hidden">{label}</span>
+    </div>
   );
 }
 

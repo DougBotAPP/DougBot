@@ -68,6 +68,7 @@ import { FixedIpCard } from "./FixedIpCard";
 import { HouseAiCard } from "./HouseAiCard";
 import { Meter, PlanMeter, PlanModels, Tag, UsageCard } from "./parts";
 import { MyUsageCard, PeopleList } from "./people";
+import { WorkspaceUsageCapsCard } from "./UsageCapsCard";
 
 /*
  * IA e uso, as the web's Configurações › IA e uso (ADR 0063): the workspace's plan accounts, each a row that opens to
@@ -224,6 +225,7 @@ export function UsageScreen() {
             </UsageCard>
           ) : null}
           {view === "summary" && allowed && usesApi ? <DefaultBudgetCard /> : null}
+          {view === "summary" ? <WorkspaceUsageCapsCard /> : null}
           {view === "summary" ? <HouseAiCard /> : null}
           {view === "summary" ? <FixedIpCard /> : null}
         </LayoutAnimationConfig>

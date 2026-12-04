@@ -36,7 +36,8 @@
   padding: 12px 16px 6px;
 }
 .live-block__titles {
-  flex: 1;
+  /* Its words' own width: in an `.ac-actline` the head's actions go under a title that doesn't fit beside them. */
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -409,4 +410,81 @@
 .choice-reply b {
   font-weight: 600;
   color: var(--ink2);
+}
+
+/*
+ * A connected app's view (docs/adr/doug-0133-mcp-apps-inline-cards.md): the block card with the service's mark beside
+ * its two lines, the page at its whole height, and under it, outside its frame, what the page asks the person to do.
+ */
+.mcp-app__head {
+  gap: var(--space-3);
+}
+.mcp-app__head > .connector-icon {
+  flex: none;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+}
+.mcp-app__head > .ac-actline {
+  flex: 1;
+}
+.mcp-app__body[hidden] {
+  display: none;
+}
+/* A card folded to its head keeps its padding even. */
+.mcp-app__head:has(+ div > .mcp-app__body[hidden]) {
+  padding-bottom: var(--space-3);
+}
+.mcp-app__ask {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.mcp-app__line {
+  flex: 1;
+}
+.mcp-app__words {
+  display: flex;
+  flex-direction: column;
+  padding-block: calc((var(--control-h-sm) - 18px) / 2);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+/* The page's own words, whole, as they would be written: a long one scrolls. */
+.mcp-app__words b {
+  max-height: 144px;
+  overflow: auto;
+  font-weight: 600;
+  color: var(--ink2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mcp-app__failed {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+.mcp-app__failed .ac-btn {
+  align-self: flex-start;
+  margin-top: var(--space-2);
+}
+.mcp-app__failed b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.mcp-app__failed small {
+  font-size: 12.5px;
+  color: var(--faint);
+}
+.mcp-app__failed pre {
+  max-height: 240px;
+  margin: var(--space-2) 0 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

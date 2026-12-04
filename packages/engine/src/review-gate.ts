@@ -15,6 +15,8 @@ export interface ReviewGate {
   unapproved: string[];
   /** The reviews those files are in, still waiting (`in_review`) or sent back (`changes`): what to name to the agent. */
   waiting: { id: string; title: string; status: string; version: number }[];
+  /** The approved reviews matching the files, with their portal card and delivered post id when present. */
+  approved?: { id: string; portalClient: string | null; portalCard: string | null; item: string | null }[];
 }
 
 export async function reviewGate(
@@ -36,6 +38,9 @@ export async function reviewGate(
       status: videoReviews.status,
       current: videoReviews.version,
       post: videoReviews.post,
+      portalClient: videoReviews.portalClient,
+      portalCard: videoReviews.portalCard,
+      delivery: videoReviews.delivery,
       version: videoReviewVersions.version,
       artifactId: videoReviewVersions.artifactId,
       pages: videoReviewVersions.pages,
@@ -63,14 +68,25 @@ export async function reviewGate(
       ),
     );
   const approved = new Set<string>();
+  const approvedReviews = new Map<
+    string,
+    { id: string; portalClient: string | null; portalCard: string | null; item: string | null }
+  >();
   const seenIn = new Map<string, { id: string; title: string; status: string; version: number }>();
   for (const row of rows) {
     const files = [row.artifactId, ...(row.pages ?? []).map((p) => p.artifactId)];
     const ok = row.status === "approved" && row.version === row.current;
     for (const file of files) {
       if (!ids.includes(file)) continue;
-      if (ok) approved.add(file);
-      else seenIn.set(row.reviewId, { id: row.reviewId, title: row.title, status: row.status, version: row.current });
+      if (ok) {
+        approved.add(file);
+        approvedReviews.set(row.reviewId, {
+          id: row.reviewId,
+          portalClient: row.portalClient ?? null,
+          portalCard: row.portalCard ?? null,
+          item: ((row.delivery ?? null) as { item?: string | null } | null)?.item ?? null,
+        });
+      } else seenIn.set(row.reviewId, { id: row.reviewId, title: row.title, status: row.status, version: row.current });
     }
     if (ok && row.post?.cover && row.post.coverOk && ids.includes(row.post.cover)) approved.add(row.post.cover);
   }
@@ -78,6 +94,7 @@ export async function reviewGate(
   return {
     unapproved,
     waiting: unapproved.length ? [...seenIn.values()] : [],
+    approved: [...approvedReviews.values()],
   };
 }
 

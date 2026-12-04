@@ -42,6 +42,8 @@ describe("loadConfig", () => {
     ])
       expect(() => loadConfig({ ...valid, ...wrong })).toThrow(ConfigError);
     expect(config.S3_PATH_STYLE).toBe(false);
+    expect(config.PERSON_APPS_ENABLED).toBe(false);
+    expect(loadConfig({ ...valid, PERSON_APPS_ENABLED: "true" }).PERSON_APPS_ENABLED).toBe(true);
     expect(config.MILLIONSEND_API_URL).toBe("https://api.millionsend.com");
     // Unset: the email senders use ping@ on the host of PUBLIC_URL.
     expect(config.EMAIL_FROM).toBeUndefined();
@@ -211,6 +213,14 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...valid, OPERATOR_API_TOKEN: full, OPERATOR_API_READ_TOKEN: "short" })).toThrow(
       /OPERATOR_API_READ_TOKEN: must be at least 32 characters/,
     );
+  });
+
+  test("MCP_APPS: off unless the installation turns it on (docs/adr/doug-0133-mcp-apps-inline-cards.md)", () => {
+    expect(loadConfig(valid).MCP_APPS).toBe("off");
+    expect(loadConfig({ ...valid, MCP_APPS: "" }).MCP_APPS).toBe("off");
+    for (const on of ["on", "true"]) expect(loadConfig({ ...valid, MCP_APPS: on }).MCP_APPS).toBe("on");
+    for (const off of ["off", "false"]) expect(loadConfig({ ...valid, MCP_APPS: off }).MCP_APPS).toBe("off");
+    expect(() => loadConfig({ ...valid, MCP_APPS: "maybe" })).toThrow(ConfigError);
   });
 
   test("MCP_CALLER_IDENTITY: host=secret pairs, a bare lower-case host and a long secret, each host once, never shown", () => {

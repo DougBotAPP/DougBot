@@ -29,6 +29,7 @@ import { goodId } from "./ids";
 import { register, respond } from "./ipc";
 import * as island from "./island";
 import { beginQuit } from "./lifecycle";
+import * as localApps from "./local-apps";
 import * as local from "./local-server";
 import { mainFocused, mainWindow, setMainWindow } from "./main-ref";
 import * as menus from "./menus";
@@ -391,6 +392,41 @@ export function checked(raw: unknown): Request {
         out.agent = sent;
       }
       return out;
+    }
+    case "localAppOpenWindow": {
+      const orgId = org();
+      const appId = text("appId") ?? "";
+      if (!localApps.LOCAL_APP_ID.test(appId)) throw "bad app id";
+      const title = displayName(raw.title) ?? undefined;
+      return { kind: "localAppOpenWindow", orgId, appId, ...(title ? { title } : {}) };
+    }
+    case "localAppInstall":
+    case "localAppAddToDesktop": {
+      const orgId = org();
+      const appId = text("appId") ?? "";
+      if (!localApps.LOCAL_APP_ID.test(appId)) throw "bad app id";
+      const name = displayName(raw.name);
+      if (!name) throw "bad app name";
+      const kind = raw.kind === "localAppInstall" ? "localAppInstall" : "localAppAddToDesktop";
+      return { kind, orgId, appId, name };
+    }
+    case "localAppUninstall":
+    case "localAppRemoveFromDesktop": {
+      const orgId = org();
+      const appId = text("appId") ?? "";
+      if (!localApps.LOCAL_APP_ID.test(appId)) throw "bad app id";
+      const kind = raw.kind === "localAppUninstall" ? "localAppUninstall" : "localAppRemoveFromDesktop";
+      return { kind, orgId, appId };
+    }
+    case "localAppListInstalled":
+      return { kind: "localAppListInstalled", orgId: org() };
+    case "localAppCleanup": {
+      const orgId = org();
+      if (!Array.isArray(raw.keepIds)) throw "bad keepIds";
+      const keepIds = raw.keepIds
+        .slice(0, 500)
+        .filter((id): id is string => typeof id === "string" && localApps.LOCAL_APP_ID.test(id));
+      return { kind: "localAppCleanup", orgId, keepIds };
     }
     default:
       throw "unknown request";
@@ -994,6 +1030,7 @@ export interface BridgeActions {
   addWorkspace(): void;
   openWorkspace(request: Request): Promise<void>;
   openServer(server: string): Promise<void>;
+  localApp?(request: Request): Promise<unknown>;
 }
 
 const realActions: BridgeActions = {
@@ -1070,6 +1107,33 @@ const realActions: BridgeActions = {
     const url = parseUrl(server);
     if (!url) throw "not a URL";
     await showUrl(url);
+  },
+  localApp: async (request) => {
+    const orgId = String(request.orgId ?? "");
+    const appId = String(request.appId ?? "");
+    switch (request.kind) {
+      case "localAppOpenWindow":
+        await localApps.openLocalAppWindow({
+          orgId,
+          appId,
+          title: typeof request.title === "string" ? request.title : undefined,
+        });
+        return {};
+      case "localAppInstall":
+        return localApps.installLocalApp({ orgId, appId, name: String(request.name ?? "") });
+      case "localAppUninstall":
+        return localApps.uninstallLocalApp(orgId, appId);
+      case "localAppAddToDesktop":
+        return localApps.addLocalAppToDesktop({ orgId, appId, name: String(request.name ?? "") });
+      case "localAppRemoveFromDesktop":
+        return localApps.removeLocalAppFromDesktop(orgId, appId);
+      case "localAppListInstalled":
+        return localApps.listInstalledApps(orgId);
+      case "localAppCleanup":
+        return { removed: localApps.cleanupInstalledLocalApps(orgId, (request.keepIds as string[]) ?? []) };
+      default:
+        throw "unknown request";
+    }
   },
 };
 
@@ -1185,6 +1249,14 @@ export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = rea
       if (!env.servers().includes(String(request.server))) throw "not a server of this app";
       await env.actions.openServer(String(request.server));
       return {};
+    case "localAppOpenWindow":
+    case "localAppInstall":
+    case "localAppUninstall":
+    case "localAppAddToDesktop":
+    case "localAppRemoveFromDesktop":
+    case "localAppListInstalled":
+    case "localAppCleanup":
+      return (await env.actions.localApp?.(request)) ?? {};
     default:
       break;
   }

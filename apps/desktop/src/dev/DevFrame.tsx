@@ -13,7 +13,7 @@ const SIZES: Record<WindowName, { width: number; height: number | "auto" }> = {
   popover: { width: 380, height: "auto" },
   welcome: { width: 720, height: 600 },
   prefs: { width: 860, height: 600 },
-  notch: { width: 700, height: 420 },
+  notch: { width: 720, height: 630 },
 };
 
 export function DevFrame({ host }: { host: FakeHost }) {

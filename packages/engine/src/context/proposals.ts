@@ -417,6 +417,18 @@ async function deciders(db: Database, p: Proposal) {
   }
   if (p.agentId && p.target === "agent_instructions") {
     for (const id of await agentEditorIds(db, p.orgId, p.agentId)) ids.add(id);
+  } else if (p.target === "skill" && p.agentId && !(p.skillPath && runsCode(p.skillPath))) {
+    const id = proposalSkillId(p);
+    if (id) {
+      const [skill] = await db
+        .select({ origin: schema.skills.origin, ownerAgentId: schema.skills.ownerAgentId })
+        .from(schema.skills)
+        .where(and(eq(schema.skills.id, id), eq(schema.skills.orgId, p.orgId)))
+        .limit(1);
+      if (skill && skill.origin === "agent" && skill.ownerAgentId === p.agentId) {
+        for (const editorId of await agentEditorIds(db, p.orgId, p.agentId)) ids.add(editorId);
+      }
+    }
   } else if (p.agentId && ownerDecides(p)) {
     const [agent] = await db.select({ owner: agents.ownerUserId }).from(agents).where(eq(agents.id, p.agentId));
     if (agent?.owner) ids.add(agent.owner);
@@ -483,19 +495,38 @@ async function unsentHidden(db: Database, actorId: string, p: Proposal) {
 async function mayDecide(db: Database, actorId: string, p: Proposal, known?: Membership) {
   const membership = known ?? (await requirePermission(db, actorId, p.orgId, "read"));
   if (p.target === "agent_settings") return !(await unsentHidden(db, actorId, p)) && maySettle(db, actorId, p);
+  if (p.target === "skill") {
+    if (p.skillPath && runsCode(p.skillPath)) return can(membership, "manage_agents");
+    if (can(membership, "manage_agents")) return true;
+    if (p.agentId) {
+      const id = proposalSkillId(p);
+      if (id) {
+        const [agent, skillRows] = await Promise.all([
+          getAgent(db, p.orgId, p.agentId),
+          db
+            .select({ origin: schema.skills.origin, ownerAgentId: schema.skills.ownerAgentId })
+            .from(schema.skills)
+            .where(and(eq(schema.skills.id, id), eq(schema.skills.orgId, p.orgId)))
+            .limit(1),
+        ]);
+        const skill = skillRows[0];
+        if (agent && skill && skill.origin === "agent" && skill.ownerAgentId === p.agentId) {
+          return editsAgent(agent, actorId, membership);
+        }
+      }
+    }
+    return false;
+  }
   if (isAgentSetting(p)) {
     // A team skill: who manages the team's skills. An agent's role: who edits it; its access: who manages it, its
     // owner only taking access away (ADR 0085 addendum of 2026-11-17). With the agent gone, the workspace's key.
-    const agent = p.target !== "skill" && p.agentId ? await getAgent(db, p.orgId, p.agentId) : null;
+    const agent = p.agentId ? await getAgent(db, p.orgId, p.agentId) : null;
     if (!agent) return can(membership, "manage_agents");
     if (managesAgent(agent, actorId, membership)) return true;
     if (p.target === "agent_role") return editsAgent(agent, actorId, membership);
     return ownerDecides(p) && agent.ownerUserId === actorId;
   }
   if (p.target === "org_context") return can(membership, "configure");
-  // A file that runs on agents' computers is a skill change of its own: who manages skills, as an update from its
-  // link that changes one (`approveSkillUpdate`).
-  if (p.target === "skill" && p.skillPath && runsCode(p.skillPath)) return can(membership, "manage_agents");
   if (can(membership, "review_memory")) return true;
   // Its instructions are how it works: who edits it (`editsAgent`), as on its page.
   if (p.target === "agent_instructions" && p.agentId) {
@@ -948,6 +979,18 @@ async function appliedToSkill(deps: { db: Database; blobs?: BlobStoreResolver },
   if (!p.skillPath) {
     if (sha256(skill.body) !== p.baseHash) return false;
     await writeSkillBody(db, skill, p.proposedText);
+    if (p.agentId) {
+      await db
+        .update(schema.agentSkills)
+        .set({ installedRevision: null })
+        .where(
+          and(
+            eq(schema.agentSkills.orgId, p.orgId),
+            eq(schema.agentSkills.agentId, p.agentId),
+            eq(schema.agentSkills.skillId, skill.id),
+          ),
+        );
+    }
     await edited(skill);
     return true;
   }

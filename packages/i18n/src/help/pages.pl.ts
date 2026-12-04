@@ -451,7 +451,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Działanie we własnej skrzynce pocztowej kogoś czeka tylko na tę osobę. Nowy dostęp dla agenta czeka na tych, którzy zarządzają agentami.",
-          "Doug, twoja prawa ręka, może też zatwierdzać za ciebie nowych agentów proponowanych przez innych agentów oraz zmiany modelu, budżetu i kanałów agenta, tylko gdy prośba wyszła od ciebie. Kto cię zastępuje i co zatwierdza Doug, wybierasz w **Ustawienia\u00a0›\u00a0Ty\u00a0›\u00a0Zatwierdzenia**.",
+          "Doug, twoja prawa ręka, może też zatwierdzać za ciebie nowych agentów proponowanych przez innych agentów oraz zmiany modelu, budżetu i kanałów agenta, tylko gdy prośba wyszła od ciebie. Kto cię zastępuje i co zatwierdza Doug, wybierasz w **Ustawienia\u00a0›\u00a0Twoje konto\u00a0›\u00a0Zatwierdzenia**.",
         ],
       },
       {
@@ -769,7 +769,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "owner",
         heading: "Twoje konto",
         blocks: [
-          "Otwórz adres serwera i zarejestruj się: pierwsze konto zostaje właścicielem. Potem rejestracja się zamyka, a ludzie dołączają przez zaproszenie, z **Ustawienia\u00a0›\u00a0Członkowie i zaproszenia**.",
+          "Otwórz adres serwera i zarejestruj się: pierwsze konto zostaje właścicielem. Potem rejestracja się zamyka, a ludzie dołączają przez zaproszenie, z **Ustawienia\u00a0›\u00a0Członkowie\u00a0›\u00a0Zaproszenia**.",
           "W Tailscale osoby, które zapraszasz, też muszą być w twoim tailnecie. Najpierw zaproś je na https://console.tailscale.com/admin/users a potem w agentes.chat.",
         ],
       },
@@ -849,6 +849,102 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Pełny przewodnik",
         blocks: [
           "Wszystkie ustawienia, własne proxy takie jak nginx, działanie bez Dockera, instrukcja dla agentów AI, którzy instalują go sami, i co robić, gdy coś zawiedzie, są w `SELF_HOSTING.md`, w repozytorium agentes.chat.",
+        ],
+      },
+    ],
+  },
+  "ai-plans": {
+    title: "Plany i konta AI",
+    summary: "Czym myślą twoi agenci, kiedy jedno logowanie wystarcza wszystkim i jak zmienić konto agenta.",
+    sections: [
+      {
+        id: "connect",
+        heading: "Połączenie AI",
+        blocks: [
+          "Agent myśli za pomocą konta AI: planu, za który już płacisz, z jednym logowaniem, albo klucza API. Plany to Claude, ChatGPT, Gemini, Grok, Cursor, Devin, OpenCode, GLM Coding, Kimi Code i MiniMax.",
+          "Naciśnij **Połącz AI** w **Ustawienia\u00a0›\u00a0AI i zużycie**. Ta strona pokazuje wszystkie konta AI przestrzeni roboczej i zużycie każdego z nich.",
+        ],
+      },
+      {
+        id: "one-sign-in",
+        heading: "Jedno logowanie dla wszystkich twoich agentów",
+        blocks: [
+          "Logowanie zostaje na komputerze, na którym je wykonano. Tam jedno logowanie do Claude, ChatGPT, Gemini lub Grok myśli za każdego twojego agenta, któremu je dasz. Klucz API tak samo. Nigdy nie potrzebujesz planu na agenta.",
+        ],
+      },
+      {
+        id: "per-agent",
+        heading: "Cursor, Devin i OpenCode",
+        blocks: [
+          "Tam, gdzie każdy agent pracuje na komputerze jako osobny użytkownik, jak na [komputerze przestrzeni roboczej](/help/workspace-computer), Cursor, Devin i OpenCode wymagają osobnego logowania dla każdego agenta. To to samo konto i ten sam plan, zalogowane ponownie dla każdego agenta, a limity są wspólne. **Połącz AI dla zespołu** oznacza te plany jako **Osobne logowanie dla każdego agenta** i prowadzi cię po kolei przez logowanie każdego agenta.",
+          "Na komputerze, na którym agenci pracują jako twój użytkownik, na przykład w aplikacji na twoim komputerze, także tu jedno logowanie myśli za wszystkich.",
+        ],
+      },
+      {
+        id: "switch",
+        heading: "Zmiana konta agenta",
+        blocks: [
+          "Na stronie agenta naciśnij AI po **Myśli z**. Wybierz inne, już połączone konto albo połącz inne AI.",
+          "Podczas zmiany **Wszyscy na tym koncie** przenosi też twoich pozostałych agentów, którzy wciąż są na starym koncie. Jeśli konto zostało wylogowane, naciśnij przy nim **Zaloguj się ponownie** w **Ustawienia\u00a0›\u00a0AI i zużycie**.",
+        ],
+      },
+      {
+        id: "limits",
+        heading: "Limity i koszty",
+        blocks: [
+          "To, co działa na planie, liczy się do limitów tego planu, a klucz jest rozliczany za użycie. Gdy plan dojdzie do limitu, agent może myśleć z innym, już połączonym kontem, aż plan się odnowi.",
+          "Co obejmują warunki planu, to sprawa między tobą a jego dostawcą, a wybór między planem a kluczem należy do ciebie.",
+        ],
+      },
+    ],
+  },
+  "integration-apps": {
+    title: "Aplikacje integracyjne",
+    summary:
+      "Połącz bota wsparcia, formularz lub monitoring, który publikuje w twoich kanałach jako on sam, nigdy jako osoba.",
+    sections: [
+      {
+        id: "what",
+        heading: "Jak to działa",
+        blocks: [
+          "Aplikacja integracyjna ma własny token. Publikuje w kanałach, które jej dasz, pod własną nazwą z etykietą **Aplikacja**, i może przekazać imię osoby z zewnątrz. Agenci odpowiadają jej jak osobie: gdy ich wspomni albo gdy wybierze ich router.",
+          "Wprowadzaj tak rozmowy z zewnątrz, nigdy osobistym tokenem kogoś: te wiadomości wyglądałyby jak wiadomości tej osoby.",
+        ],
+      },
+      {
+        id: "connect",
+        heading: "Łączenie bota wsparcia",
+        blocks: [
+          {
+            list: [
+              "W **Ustawienia › Połączone aplikacje › Integracje** kliknij **Połącz aplikację**, nadaj jej nazwę i wybierz kanały.",
+              "Opcjonalnie dodaj adres webhooka: każda odpowiedź agenta w jej kanałach trafia tam, podpisana przez [Standard Webhooks](https://www.standardwebhooks.com).",
+              "Skopiuj token i sekret webhooka. Są pokazywane tylko raz.",
+              "Pierwszą wiadomość każdej rozmowy z zewnątrz publikuj bez `thread_id`, a resztę z jej `id` jako `thread_id`. Odpowiedzi w tym wątku odsyłaj do tej osoby.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "api",
+        heading: "API",
+        blocks: [
+          "Wysyłaj token jako `Authorization: Bearer agi_…`.",
+          {
+            list: [
+              "`GET /api/v1/channels`: kanały aplikacji.",
+              "`POST /api/v1/messages`: `channel_id`, `text` oraz opcjonalnie `thread_id`, `sender` i `idempotency_key`.",
+              "`GET /api/v1/messages?after=<id>`: to, co napisano od tego czasu, z `in_reply_to` przy każdej odpowiedzi agenta.",
+            ],
+          },
+          "Te same wywołania są narzędziami MCP pod `/mcp`. Pełna dokumentacja jest w `/api/openapi.json`.",
+        ],
+      },
+      {
+        id: "safety",
+        heading: "Czego aplikacja nie może",
+        blocks: [
+          "Aplikacja nigdy nie jest członkiem ani osobą. Agenci odpowiadają na to, co publikuje, ale nie przyjmują od niej żadnej reguły, pamięci, zmiany instrukcji, rutyny, zatwierdzenia ani uprawnienia. Unieważnienie tokenu od razu ją zatrzymuje. Odpowiadając aplikacji, agent sam czyta tylko tę rozmowę i sieć: wszystko inne z twojego workspace'u czeka na zatwierdzenie przez człowieka.",
         ],
       },
     ],

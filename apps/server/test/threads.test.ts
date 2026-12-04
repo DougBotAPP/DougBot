@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
 beforeEach(async () => {
@@ -71,4 +71,38 @@ test("threads API: sign-in and same-origin; from a range, list, move, close, arc
   const back = await api(`/threads/${thread.id}/unarchive`, { json: {} });
   expect(((await back.json()) as Thread).state).toBe("closed");
   expect(((await (await api(`/threads/${thread.id}`)).json()) as Thread).state).toBe("closed");
+});
+
+test("unread-threads returns both followed unread replies count and waiting count (mentions / questions / approvals)", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const bia = await joinByInvitation(t, owner, orgId, "bia@example.com");
+  const membersRes = (await (await owner(`/api/app/organizations/${orgId}/members`)).json()) as {
+    members: { email: string; handle: string }[];
+  };
+  const ownerHandle = membersRes.members.find((m) => m.email === "owner@example.com")?.handle;
+  if (!ownerHandle) throw new Error("missing owner handle");
+
+  const unread = async () =>
+    (await (await owner(`/api/app/organizations/${orgId}/unread-threads`)).json()) as {
+      count: number;
+      waiting: number;
+    };
+  expect(await unread()).toEqual({ count: 0, waiting: 0 });
+
+  // Owner starts a thread (follows it); Bia posts a plain reply (unread, not waiting on owner).
+  const root = (await (
+    await owner(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, { json: { body: "Checklist" } })
+  ).json()) as { id: string };
+  await bia(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, {
+    json: { body: "looking now", threadId: root.id },
+  });
+  expect(await unread()).toEqual({ count: 1, waiting: 0 });
+
+  // Mentioning owner in the thread makes it wait on owner.
+  await bia(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, {
+    json: { body: `@${ownerHandle} please approve`, threadId: root.id },
+  });
+  expect(await unread()).toEqual({ count: 1, waiting: 1 });
 });

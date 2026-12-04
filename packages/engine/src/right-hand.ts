@@ -5,7 +5,7 @@ import { appLocale } from "@dougbot/i18n/locale";
 import { AUTO_MODEL } from "@dougbot/providers";
 import type { Agent } from "./agents";
 import { recordAudit } from "./audit";
-import { accountablePerson, fedByRoutine, personOfMessage, runAuthorityById } from "./authority";
+import { accountablePerson, fedByRoutine, fromApp, personOfMessage, runAuthorityById } from "./authority";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
 import { ForbiddenError } from "./errors";
 import type { ModelGateway } from "./gateway";
@@ -24,6 +24,7 @@ const {
   channelMembers,
   channels,
   machineAccounts,
+  messages,
   organizationMembers,
   organizations,
   users,
@@ -334,6 +335,19 @@ export async function rightHandAwayRun(db: Executor, run: { orgId: string; agent
 
 /** Its computer turns' permission profile: the runner's locked-down `chat` (`LOCKED_BRAIN_PROTOCOL`). */
 export const RIGHT_HAND_TURN = { mode: "chat" } as const;
+
+/**
+ * Whether a computer turn is locked to DougBot's tools (`RIGHT_HAND_TURN`): the right hand's, and one of a run an
+ * integration app's message started (ADR 0252), where the CLI's own shell and files would read the computer, unasked,
+ * for someone outside.
+ */
+export async function locksTurn(
+  db: Executor,
+  agent: Parameters<typeof isRightHand>[0],
+  turn: { orgId: string; runId: string },
+): Promise<boolean> {
+  return isRightHand(agent) || fromApp(await runAuthorityById(db, turn.orgId, turn.runId));
+}
 
 type ThinkingAgent = Pick<Agent, "orgId" | "brainAccountId" | "machineId"> &
   Partial<Pick<Agent, "builtin" | "ownerUserId" | "brain" | "brainModel" | "brainEffort" | "brainAccountLentBy">> &
@@ -694,8 +708,23 @@ async function thinksFor(db: Executor, run: Pick<AgentRun, "orgId" | "id" | "tri
   const authority = await runAuthorityById(db, run.orgId, run.id);
   if (authority.personId) return authority.personId;
   // A run with no row yet reads as an agent's: the person behind its message, as `personBehindCall` says it.
-  if (authority.kind === "unattended" && authority.reason === "agent")
-    return run.triggerMessageId ? personOfMessage(db, run.orgId, run.triggerMessageId) : null;
+  if (authority.kind === "unattended" && authority.reason === "agent") {
+    const fromMsg = run.triggerMessageId ? await personOfMessage(db, run.orgId, run.triggerMessageId) : null;
+    if (fromMsg) return fromMsg;
+    if (run.triggerMessageId) {
+      const [m] = await db
+        .select({ meta: messages.meta })
+        .from(messages)
+        .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
+      const notice = m?.meta?.notice as { kind?: unknown; refs?: Record<string, unknown> } | undefined;
+      const accountable = notice?.kind === "team_incident" ? notice.refs?.accountableUserId : undefined;
+      if (typeof accountable === "string" && accountable.trim()) {
+        const valid = await membersAmong(db, run.orgId, [accountable]);
+        if (valid[0]) return valid[0];
+      }
+    }
+    return null;
+  }
   const brief = authority.kind !== "person" && fedByRoutine(authority) ? authority.brief : null;
   if (!brief) return null;
   if (brief.aiUserId !== undefined) return brief.aiUserId;

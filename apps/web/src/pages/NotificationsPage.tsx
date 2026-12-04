@@ -30,7 +30,7 @@ import {
 } from "@dougbot/client/lib/decisions";
 import { deviceNoticeOf } from "@dougbot/client/lib/devices";
 import { errorText, restrictionLine } from "@dougbot/client/lib/errors";
-import { daysBetween, formatShortDate, formatTime, namesText, timeLeft } from "@dougbot/client/lib/format";
+import { daysBetween, formatShortDate, formatTime, namesText } from "@dougbot/client/lib/format";
 import { agentGrammar, isFeminineName } from "@dougbot/client/lib/grammar";
 import { plainLine } from "@dougbot/client/lib/markdown";
 import { mediaKindOf, mediaWord, messageMediaOf, textOrMedia } from "@dougbot/client/lib/media";
@@ -61,13 +61,13 @@ import { usageLimitLine } from "@dougbot/client/lib/person-usage";
 import { routineNotificationWords } from "@dougbot/client/lib/routine-view";
 import { secretNoticeLine } from "@dougbot/client/lib/secret-requests";
 import { shownName } from "@dougbot/client/lib/shown-name";
+import { usageCapNoticeLine } from "@dougbot/client/lib/usage-caps";
 import {
   Button,
   Chip,
   cx,
   DougFace,
   EmptyState,
-  ExpiryFuse,
   GroupHeading,
   Icon,
   type IconName,
@@ -123,14 +123,11 @@ import { ApproveButton } from "./ApprovalsPage";
 import { approvalPictureId, DecisionLead, DecisionsHead, TeamIdeas, usePictureUrl } from "./Decisions";
 import "./notifications.css";
 
-const TTL_MS = 24 * 3_600_000;
 /** Where an item's actions are a row under it, shown by a tap (notifications.css). */
 const NARROW = "(max-width: 720px)";
 
 /** An agent stopped this long on my answer is late (the chip turns to attention). */
 const LATE_MS = 20 * 60_000;
-/** An approval this close to expiring is urgent. */
-const URGENT_MS = 3 * 3_600_000;
 /** The exit: slide out, then fold the space (approvals use the same timing). */
 const LEAVE_MS = 450;
 
@@ -269,20 +266,6 @@ function SourceChip({
       ) : (
         source[1]
       )}
-    </Chip>
-  );
-}
-
-/** How long is left to answer, as a chip that turns to attention in the last hours. */
-function LeftChip({ n, className }: { n: AppNotification; className?: string }) {
-  const { t } = useTranslation();
-  const at = n.latest.expiresAt;
-  const left = at ? timeLeft(t, at) : null;
-  if (!at || !left) return null;
-  const urgent = new Date(at).getTime() - Date.now() <= URGENT_MS;
-  return (
-    <Chip icon="clock" tone={urgent ? "waiting" : "neutral"} className={className}>
-      {urgent ? t("approvals.leftUrgent", { time: left }) : t("approvals.left", { time: left })}
     </Chip>
   );
 }
@@ -470,7 +453,7 @@ function ThreadReplies({
             <Face actor={actor} dir={dir} size="sm" className="nt-av22" />
             <div>
               <div className="nt-rep__head">
-                <b>{dir.authorName(m.author)}</b>
+                <b>{dir.authorName(m.author, m.meta)}</b>
                 <small>{whenText(t, i18n.language, m.createdAt)}</small>
               </div>
               <p>
@@ -791,18 +774,20 @@ function Row({
     ? restrictionLine(t, restriction.code, restriction.facts)
     : n.kind === "usage_limit"
       ? usageLimitLine(t, n)
-      : n.kind === "device.internet_shared"
-        ? deviceNoticeLine(t, n)
-        : widgetLine
-          ? widgetLine
-          : // What the right hand found is the headline itself: nothing under it says it again.
-            n.kind === "team_watch"
-            ? null
-            : why
-              ? sayWords(t, why, l.text ?? "")
-              : media === "voice"
-                ? mediaWord(t, media)
-                : latestText(t, l) || (media ? mediaWord(t, media) : l.text);
+      : n.kind === "usage_cap"
+        ? usageCapNoticeLine(t, i18n.language, n)
+        : n.kind === "device.internet_shared"
+          ? deviceNoticeLine(t, n)
+          : widgetLine
+            ? widgetLine
+            : // What the right hand found is the headline itself: nothing under it says it again.
+              n.kind === "team_watch"
+              ? null
+              : why
+                ? sayWords(t, why, l.text ?? "")
+                : media === "voice"
+                  ? mediaWord(t, media)
+                  : latestText(t, l) || (media ? mediaWord(t, media) : l.text);
   const stopStep = steps ? (steps.failedAt ?? steps.done + 1) : 0;
   const stepWords = steps
     ? failed
@@ -1072,12 +1057,6 @@ function WaitCard({
         tail={tail}
         nested={nested}
       >
-        {n.kind === "approval" && l.expiresAt && (
-          <ExpiryFuse
-            left={Math.max(0, new Date(l.expiresAt).getTime() - Date.now()) / TTL_MS}
-            color={colorOf(agent)}
-          />
-        )}
         {n.kind === "change_request" && (
           <div className="nt-wr__card">
             <ChangeRequestCard n={n} />
@@ -1272,10 +1251,11 @@ function WaitApproval({
  * hand found say it all in their headline; an agent's hand and an approval add what they are about, a secret its name
  * and what it is for.
  */
-function waitSubLine(t: TFunction, n: AppNotification, dir: Dir) {
+function waitSubLine(t: TFunction, locale: string, n: AppNotification, dir: Dir) {
   if (n.kind === "join_request" || teamWatchOf(n)) return null;
   if (n.kind === "secret_request") return secretNoticeLine(n);
   if (n.kind === "usage_limit") return usageLimitLine(t, n);
+  if (n.kind === "usage_cap") return usageCapNoticeLine(t, locale, n);
   if (deviceNoticeOf(n)) return deviceNoticeLine(t, n);
   return widgetNoticeLine(t, n, dir) ?? n.latest.title ?? n.latest.text;
 }
@@ -1315,7 +1295,7 @@ function WaitRow({
   const { t, i18n } = useTranslation();
   const unread = n.readAt === null;
   const found = teamWatchOf(n);
-  const sub = waitSubLine(t, n, dir);
+  const sub = waitSubLine(t, i18n.language, n, dir);
   const source = sourceOf(t, n, channelName);
   const when = whenText(t, i18n.language, n.createdAt);
   return (
@@ -1356,7 +1336,6 @@ function WaitRow({
               <span className="nt-wr__tm">{when}</span>
             )}
           </span>
-          <LeftChip n={n} className="nt-wr__left" />
         </div>
         <p className="rq__lead nt-what">
           <Headline n={n} dir={dir} channelName={channelName} />
@@ -1457,7 +1436,9 @@ function DecisionRow({
   // An approval says what it is about where its detail has a last part of its own ("Instagram do Café Aurora ·
   // amanhã 10h" → "amanhã 10h"), as the mock; else when it came.
   const about = a?.detail.includes(" · ") ? a.detail.split(" · ").pop()?.trim() : undefined;
-  const meta = (connectAsk ? [name, l.text, when] : [asked ? name : waitSubLine(t, n, dir), where, about || when])
+  const meta = (
+    connectAsk ? [name, l.text, when] : [asked ? name : waitSubLine(t, i18n.language, n, dir), where, about || when]
+  )
     .filter(Boolean)
     .join(" · ");
   const icon: IconName =

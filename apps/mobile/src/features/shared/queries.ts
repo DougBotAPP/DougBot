@@ -1,4 +1,5 @@
 import {
+  MISSIONS_WAITING_COUNT,
   useApprovals,
   useChannels,
   useDms,
@@ -7,6 +8,7 @@ import {
   useSidebarView,
   useTasksUnread,
   useThreadList,
+  useUnreadThreads as useThreadMarksOf,
   useWorkingRuns,
 } from "@dougbot/client";
 import * as Notifications from "expo-notifications";
@@ -14,13 +16,7 @@ import { useEffect, useMemo } from "react";
 import { useOrg } from "@/providers/org";
 import { busyChannels, workingNow } from "../agents/logic";
 import { waitingApprovals } from "../approvals/logic";
-import {
-  appBadgeCount,
-  buildConversations,
-  hiddenAgentIds,
-  unreadConversationCount,
-  unreadThreadCount,
-} from "../chats/logic";
+import { appBadgeCount, buildConversations, hiddenAgentIds, unreadConversationCount } from "../chats/logic";
 import { useDirectory, useNow, useOrgId } from "./hooks";
 
 /**
@@ -130,18 +126,20 @@ export function useAppIconBadge() {
   useEffect(() => () => void Notifications.setBadgeCountAsync(0).catch(() => {}), []);
 }
 
-/** The badge of Threads: thread and mission rows with something unread. */
-export function useUnreadThreads() {
+/**
+ * Threads and missions waiting on you (its red count) and threads you follow with an unread reply (its dot), matching
+ * the web's Threads marks.
+ */
+export function useThreadMarks() {
   const orgId = useOrgId();
-  // The same query as Conversas' list (shared cache); channels and DMs aren't needed for these rows.
-  const threads = useThreadList(orgId, THREAD_LIST);
-  return useMemo(
-    () =>
-      unreadThreadCount(
-        buildConversations({ channels: [], dms: [], threads: threads.data?.pages.flatMap((p) => p.threads) ?? [] }),
-      ),
-    [threads.data],
-  );
+  const marks = useThreadMarksOf(orgId).data;
+  const missions = useMissionList(orgId, MISSIONS_WAITING_COUNT).data;
+  return { waiting: (marks?.waiting ?? 0) + (missions?.counts.waitingYou ?? 0), unread: marks?.count ?? 0 };
+}
+
+/** Waiting threads & missions badge for Conversas (`useTabPlaces`): unread replies alone don't raise it (`doug-0018`). */
+export function useUnreadThreads() {
+  return useThreadMarks().waiting;
 }
 
 /** Tarefas in Você: bold for a reply you haven't read in a task's conversation, its badge for a mention of you there. */

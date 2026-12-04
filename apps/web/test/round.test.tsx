@@ -31,14 +31,18 @@ const pick = async (combobox: HTMLElement, option: RegExp | string) => {
 };
 const nav = () => screen().getByRole("navigation", { name: "Navegação do workspace" });
 
-describe("receipt on the right of the header line", () => {
-  test("a person's message carries the check in the header aside", async () => {
-    // Rows with a header line (DougBot draws bubbles unless the person picks another look; a bubble ends in its check).
+describe("a person's message carries its check", () => {
+  test("at the bubble's end, or on my group's line over it (bubbles for everyone, ADR doug-0046, 2026-12-04)", async () => {
+    // A layout an older app stored changes nothing: every conversation is in bubbles.
     await go(`c/${ENG_ID}`, withChatPrefs(seedState(), { channelStyle: "comfortable" }));
     const ask = screen()
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("o login está devolvendo 401")) as HTMLElement;
-    expect(ask.querySelector(".ac-msg__head .ac-msg__aside .ac-receipt__check")).not.toBeNull();
+    expect(ask.dataset.look).toBe("bubbles");
+    expect(
+      ask.querySelector(":is(.ac-msg__text .ac-msg__stamp, .ac-msg__own-head) .ac-msg__aside .ac-receipt__check"),
+    ).not.toBeNull();
+    expect(ask.querySelector(".ac-msg__head .ac-msg__aside .ac-receipt__check")).toBeNull();
   });
 });
 
@@ -491,9 +495,11 @@ describe("agent questions (ask_user)", () => {
     );
     const card = screen().getByRole("group", { name: "Pergunta de Ada" });
     expect(card.textContent).toContain("Faço o deploy agora ou depois das 18h?");
-    // A request card: what kind of request (waiting for me needs no words); the choices in its footer.
+    // A request card: in bubbles its name leads the top line, then kind, then when asked; once answered, no decision buttons.
     expect(card.getAttribute("data-ask-kind")).toBe("question");
-    expect(card.querySelector(".rq__head")?.textContent).toBe("Pergunta");
+    expect(card.querySelector(".rq__kind")?.textContent).toBe("Pergunta");
+    expect(card.querySelector(".rq__head .rq__name")?.textContent).toContain("Ada");
+    expect(card.querySelector(".rq__head .rq__asked")?.textContent).toBeTruthy();
     // With choices, writing another answer is "Outra resposta": a field opens in the card, focused.
     await click(within(card).getByRole("button", { name: "Outra resposta" }));
     expect(document.activeElement === within(card).getByRole("textbox", { name: "Sua resposta" })).toBe(true);
@@ -504,7 +510,7 @@ describe("agent questions (ask_user)", () => {
     expect(done.classList.contains("rq--ended")).toBe(true);
     expect(done.querySelector(".rq__lead")?.textContent).toBe("Faço o deploy agora ou depois das 18h?");
     expect(done.querySelector(".rq__answer-text")?.textContent).toBe("Você respondeu: Depois das 18h");
-    expect(within(done).queryByRole("button")).toBeNull();
+    expect(done.querySelectorAll(".rq__actions button, .rq__foot button, .rq__choices button")).toHaveLength(0);
     expect(done.querySelector(".rq-done__mark[data-done]")).not.toBeNull();
     expect(done.querySelector("b")?.textContent).toBe("Depois das 18h");
     expect(done.closest("article")?.textContent).toContain("Faço o deploy agora ou depois das 18h?");
@@ -696,6 +702,104 @@ describe("agent questions (ask_user)", () => {
     await settle(4);
     expect(state.calls.filter((c) => c.method === "questions.answer")).toHaveLength(0);
     expect(state.calls.find((c) => c.method === "questions.dismiss")?.args).toEqual([ORG_ID, "q5"]);
+    expect(screen().getByRole("group", { name: "Pergunta de Ada" }).textContent).toContain("Você pulou esta pergunta.");
+  });
+
+  test("calm chat (ADR doug-0046 addendum 2026-12-04): title, body, ×, lettered choices and the hint outside the card", async () => {
+    const state = seedState();
+    const org = state.me?.organizations[0];
+    if (org) org.showActivity = false;
+    const question = {
+      id: "q-calm",
+      agentId: ADA_ID,
+      channelId: ENG_ID,
+      threadId: null,
+      messageId: "msg-q-calm",
+      text: "Como resolvo com o Alex?\n\nO estorno no Mercado Pago eu faço pelo painel deles, o que **você** preferir.",
+      choices: ["Estorna R$ 20 e responde", "Só responde, sem estorno", "Estorna os R$ 60"],
+      status: "open",
+      answer: null,
+      answeredByUserId: null,
+    };
+    state.messages.push({
+      id: "msg-q-calm",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ADA_ID },
+      body: "",
+      mentionedAgentIds: [],
+      agentRunId: "r-q-calm",
+      meta: { question },
+      createdAt: new Date().toISOString(),
+    });
+    await go(`c/${ENG_ID}`, state);
+    await settle();
+    const card = screen().getByRole("group", { name: "Pergunta de Ada" });
+    expect(card.classList.contains("q-card")).toBe(true);
+    expect(card.querySelector(".q-card__title")?.textContent).toBe("Como resolvo com o Alex?");
+    expect(card.querySelector(".q-card__body")?.textContent).toBe(
+      "O estorno no Mercado Pago eu faço pelo painel deles, o que você preferir.",
+    );
+    expect(card.querySelector(".q-card__body b, .q-card__body strong")?.textContent).toBe("você");
+    expect([...card.querySelectorAll(".q-card__choice")].map((b) => b.textContent)).toEqual([
+      "AEstorna R$ 20 e responde",
+      "BSó responde, sem estorno",
+      "CEstorna os R$ 60",
+    ]);
+    // None of the request card's parts: kind, band, field, keys hint, footer.
+    expect(card.querySelector(".rq__kind, .ac-approval__sky, .rq__foot, .rq__keys")).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Outra resposta" })).toBeNull();
+    expect(card.textContent).not.toContain("Pergunta");
+    // The hint stands outside the card's border.
+    const hint = card.parentElement?.querySelector(":scope > .q-card__hint");
+    expect(hint?.textContent).toBe("Ou responda no chat abaixo");
+    expect(card.contains(hint as Node)).toBe(false);
+    // A letter picks, as a number does.
+    within(card).getByRole("button", { name: "Pular" }).focus();
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "b" });
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "questions.answer")?.args).toEqual([
+      ORG_ID,
+      "q-calm",
+      { choice: "Só responde, sem estorno" },
+    ]);
+  });
+
+  test("calm chat: the × skips the question", async () => {
+    const state = seedState();
+    const org = state.me?.organizations[0];
+    if (org) org.showActivity = false;
+    const question = {
+      id: "q-calm-skip",
+      agentId: ADA_ID,
+      channelId: ENG_ID,
+      threadId: null,
+      messageId: "msg-q-calm-skip",
+      text: "Qual ambiente?",
+      choices: null,
+      status: "open",
+      answer: null,
+      answeredByUserId: null,
+    };
+    state.messages.push({
+      id: "msg-q-calm-skip",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ADA_ID },
+      body: "",
+      mentionedAgentIds: [],
+      agentRunId: "r-q-calm-skip",
+      meta: { question },
+      createdAt: new Date().toISOString(),
+    });
+    await go(`c/${ENG_ID}`, state);
+    await settle();
+    const card = screen().getByRole("group", { name: "Pergunta de Ada" });
+    expect(card.querySelector(".q-card__title")?.textContent).toBe("Qual ambiente?");
+    expect(card.querySelector(".q-card__body, .q-card__choices")).toBeNull();
+    await click(within(card).getByRole("button", { name: "Pular" }));
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "questions.dismiss")?.args).toEqual([ORG_ID, "q-calm-skip"]);
     expect(screen().getByRole("group", { name: "Pergunta de Ada" }).textContent).toContain("Você pulou esta pergunta.");
   });
 

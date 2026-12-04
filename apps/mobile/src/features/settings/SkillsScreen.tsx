@@ -20,6 +20,7 @@ import {
   useSkillSettings,
   useSkills,
   useSkillUsage,
+  useSyncMarketplaceSkill,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatBytes, SKILL_ASSET_MB, SKILL_TEXT_MB, SKILL_ZIP_BYTES, SKILL_ZIP_MB } from "@dougbot/client/lib/files";
@@ -247,7 +248,13 @@ export function SkillsScreen() {
                   subLines={2}
                   below={
                     <Text variant="caption" tone="faint" numberOfLines={1}>
-                      {skillLine(t, s, usage.get(s.id)?.length ?? 0)}
+                      {`${skillLine(t, s, usage.get(s.id)?.length ?? 0)}${
+                        s.marketplace
+                          ? ` · Marketplace v${s.marketplace.installedVersion}${
+                              s.marketplace.status === "update_available" ? " (↑)" : ""
+                            }`
+                          : ""
+                      }`}
                     </Text>
                   }
                   chevron
@@ -301,6 +308,8 @@ export function SkillScreen({ id }: { id: string }) {
   const meId = useMe().data?.user.id;
   const skill = useSkill(orgId, id || null);
   const action = useSkillAction(orgId);
+  const syncMarketplace = useSyncMarketplaceSkill(orgId);
+  const isPt = i18n.language.toLowerCase().startsWith("pt");
   const usage = useSkillUsage(orgId, admin);
   const s = skill.data;
   // A personal skill is its person's to change; a team one, who manages agents'. Everyone else reads it.
@@ -375,6 +384,55 @@ export function SkillScreen({ id }: { id: string }) {
             <View style={styles.note}>
               <Note icon={<SocialMark provider="github" color={c.muted} size={15} />}>{via}</Note>
             </View>
+          ) : null}
+          {s.marketplace ? (
+            <>
+              <Gap />
+              <GroupedList>
+                <GroupedRow
+                  icon="sparkle"
+                  label={`${s.marketplace.sourceName} · v${s.marketplace.installedVersion}`}
+                  sub={
+                    s.marketplace.status === "update_available" && s.marketplace.latestVersion
+                      ? isPt
+                        ? `v${s.marketplace.latestVersion} disponível`
+                        : `v${s.marketplace.latestVersion} available`
+                      : s.marketplace.status === "source_removed"
+                        ? isPt
+                          ? "Origem removida · edições mantidas"
+                          : "Source removed · edits kept"
+                        : isPt
+                          ? "Atualizado"
+                          : "Up to date"
+                  }
+                />
+                {manages && s.marketplace.status === "update_available" && s.marketplace.latestVersion ? (
+                  <GroupedRow
+                    icon="replay"
+                    label={
+                      isPt
+                        ? `Atualizar para v${s.marketplace.latestVersion}`
+                        : `Update to v${s.marketplace.latestVersion}`
+                    }
+                    disabled={syncMarketplace.isPending}
+                    onPress={() =>
+                      syncMarketplace.mutate(s.id, {
+                        onSuccess: (res) => {
+                          successHaptic();
+                          toast({
+                            title: isPt
+                              ? `${s.name} sincronizada na v${res.toVersion}`
+                              : `${s.name} synced to v${res.toVersion}`,
+                            icon: "check",
+                          });
+                        },
+                        onError: failed,
+                      })
+                    }
+                  />
+                ) : null}
+              </GroupedList>
+            </>
           ) : null}
           {manages ? <SourceUpdate skill={s} /> : null}
           {manages ? <AgentImprove skill={s} /> : null}

@@ -43,6 +43,15 @@
     "wrapLines": "Zawijaj wiersze",
     "raw": "Oryginał",
     "table": "Tabela",
+    "tableRows_one": "Tabela · {{count}} wiersz",
+    "tableRows_few": "Tabela · {{count}} wiersze",
+    "tableRows_many": "Tabela · {{count}} wierszy",
+    "tableRows_other": "Tabela · {{count}} wiersza",
+    "tableSeeAll": "Zobacz wszystkie wiersze ({{count}})",
+    "tableRowCount_one": "{{count}} wiersz",
+    "tableRowCount_few": "{{count}} wiersze",
+    "tableRowCount_many": "{{count}} wierszy",
+    "tableRowCount_other": "{{count}} wiersza",
     "chartItem": "Element",
     "chartShare": "Udział",
     "you": "ty",
@@ -4424,17 +4433,23 @@
     "lead": "Kiedy {{name}} pyta człowieka przed działaniem.",
     "always": {
       "title": "Zawsze pytaj",
-      "text": "Pyta przed każdą zmianą, tutaj, na swoim komputerze i w aplikacji."
+      "text": "Pyta przed każdą zmianą, tutaj, na swoim komputerze i w aplikacji.",
+      "when": "Zawsze"
     },
     "risky": {
       "title": "Tylko to, co ryzykowne",
-      "text": "Pyta przed usunięciem, wysłaniem lub płatnością."
+      "text": "Pyta przed usunięciem, wysłaniem lub płatnością.",
+      "when": "Tylko przy ryzyku"
     },
     "never": {
       "title": "Nigdy nie pytaj",
-      "text": "Nigdy nie pyta, także przy merge, deploy, płatnościach i rutynach."
+      "text": "Nigdy nie pyta, także przy merge, deploy, płatnościach i rutynach.",
+      "when": "Nigdy"
     },
     "change": "Zmień, kiedy pyta",
+    "whenAsks": "Pytaj przed działaniem",
+    "likeWorkspace": "jak workspace",
+    "whenAsksLine": "Pytaj przed działaniem: {{level}}",
     "now": "{{name}} teraz: {{level}}.",
     "nowEveryAgent": "Wszyscy agenci teraz: {{level}}.",
     "undo": "Cofnij",
@@ -4731,7 +4746,8 @@
       "adminOnly": "Łączy go administrator",
       "continuing": "Połączono, kontynuuje",
       "asked": "Czeka, aż {{names}} to połączy",
-      "expired": "Już nie czeka na {{name}}"
+      "expired": "Już nie czeka na {{name}}",
+      "connector": "Łącznik"
     },
     "invite": {
       "title_one": "Zaproś {{count}} osobę",
@@ -4841,6 +4857,12 @@
     "group": "Co dostarczył",
     "screenshot": "Zrzut ekranu",
     "showAll": "Pokaż wszystko"
+  },
+  "hiddenInstructions": {
+    "line_one": "Na {{sites}} były ukryte instrukcje dla agentów AI. Zostały zignorowane.",
+    "line_few": "Na {{sites}} były ukryte instrukcje dla agentów AI. Zostały zignorowane.",
+    "line_many": "Na {{sites}} były ukryte instrukcje dla agentów AI. Zostały zignorowane.",
+    "line_other": "Na {{sites}} były ukryte instrukcje dla agentów AI. Zostały zignorowane."
   },
   "agentActions": {
     "issue": {
@@ -5403,6 +5425,7 @@
     "labelFile": "Plik {{path}}",
     "placeholder": "Wpisz tutaj",
     "account": "Konto: {{username}}.",
+    "accountShort": "konto {{username}}",
     "private": "Wysyłane szyfrowane prosto na komputer. Nie trafia do czatu ani do agenta.",
     "send": "Wyślij",
     "decline": "Odmów",
@@ -5863,6 +5886,7 @@
     },
     "card": {
       "save": "Zapisz w Vault",
+      "saveFor": "Zapisz w Vault dla {{agent}}",
       "saveText": "Następnym razem twoi agenci użyją tego bez pytania cię.",
       "scope": "Zapisz jako",
       "personalText": "Widzisz to tylko ty",
@@ -5897,7 +5921,8 @@
     "skip": "Pomiń",
     "skipFailed": "Nie udało się pominąć pytania. Spróbuj ponownie.",
     "dismissed": "Pytanie pominięte przez: {{name}}.",
-    "dismissedByYou": "Pominięto to pytanie."
+    "dismissedByYou": "Pominięto to pytanie.",
+    "orAnswerInChat": "Albo odpowiedz w czacie poniżej"
   },
   "ask": {
     "kindOther": {
@@ -5999,7 +6024,7 @@
     "askManyOther_other": "Potrzebuję zgody na te {{count}}, żeby kontynuować:",
     "all": {
       "approve": "Zatwierdź wszystko",
-      "refuse": "Nie teraz dla wszystkich",
+      "refuse": "Odrzuć wszystko",
       "partial": "Możesz zdecydować o {{mine}} z {{count}}: Zatwierdź wszystko obejmuje tylko je. Reszta czeka na: {{who}}.",
       "partialAdmin": "administrator",
       "waitingCount_one": "Czeka {{count}}",
@@ -6041,6 +6066,7 @@
       "to": "Do",
       "cc": "DW",
       "bcc": "UDW",
+      "attachments": "Załączniki",
       "subject": "Temat",
       "noSubject": "(bez tematu)",
       "toSender": "Do nadawcy wiadomości",
@@ -6102,7 +6128,30 @@
     "refusedByYou": "Odrzucone przez ciebie · {{when}}",
     "expiresIn": "Wygasa za {{time}}",
     "expired": "Wygasło",
-    "expiresDetail": "wygasa za {{time}}",
+    "change": {
+      "description": "Nowy opis",
+      "comment": "Komentarz",
+      "message": "Wiadomość",
+      "text": "Tekst"
+    },
+    "warning": {
+      "production": "Trafia na produkcję",
+      "leaves": "Wychodzi poza firmę · nie da się cofnąć",
+      "leavesPersonal": "Trafia do innej osoby · nie da się cofnąć",
+      "noUndo": "Nie da się cofnąć",
+      "revert": "Można cofnąć przez revert",
+      "unsent": "Zostaje w wersjach roboczych: nic nie zostanie wysłane"
+    },
+    "seeAll": "Zobacz wszystko",
+    "seeRequest": "Zobacz całą prośbę",
+    "seeWholeText": "Zobacz cały tekst",
+    "requestDetails": "Szczegóły prośby",
+    "validUntil": "Ważna do {{when}}",
+    "asksYou": "<b>{{name}}</b> prosi o twoje zatwierdzenie",
+    "asksAny": "<b>{{name}}</b> prosi o zatwierdzenie",
+    "openIn": "Otwórz w {{service}}",
+    "from": "z {{mailbox}}",
+    "nextTime": "Następnym razem",
     "ahead": {
       "line": "Zatwierdza przyszłą akcję: wykona się sama {{when}}, bez ponownego pytania",
       "scheduled": "Zaplanowano na {{when}}",
@@ -6141,7 +6190,24 @@
         "other": "Zatwierdź {{target}}"
       },
       "github": {
-        "merge_pull_request": "Wykonaj merge PR #{{number}} w {{repo}}",
+        "merge_pull_request": "Wykonaj merge PR #{{number}}",
+        "pull": {
+          "body": "Zaktualizuj opis PR #{{number}}",
+          "title": "Zmień nazwę PR #{{number}}",
+          "close": "Zamknij PR #{{number}}",
+          "reopen": "Otwórz ponownie PR #{{number}}",
+          "other": "Zmień PR #{{number}}"
+        },
+        "issue": {
+          "body": "Zaktualizuj opis issue #{{number}}",
+          "title": "Zmień nazwę issue #{{number}}",
+          "close": "Zamknij issue #{{number}}",
+          "reopen": "Otwórz ponownie issue #{{number}}",
+          "other": "Zmień issue #{{number}}"
+        },
+        "comment": "Skomentuj issue #{{number}}",
+        "createIssue": "Utwórz issue „{{title}}”",
+        "createPull": "Otwórz PR „{{title}}”",
         "pull_request_review_write": "Przejrzyj PR #{{number}} w {{repo}}",
         "actions_run_trigger": "Uruchom {{method}} w {{repo}}",
         "delete_repository": "Usuń repozytorium {{repo}}"
@@ -6429,6 +6495,7 @@
       "issueStatus": "Obserwowane zadanie przeniesione przez <b>{{name}}</b>",
       "issueDone": "Obserwowane zadanie ukończone przez <b>{{name}}</b>",
       "approval": "Prośba o zatwierdzenie od <b>{{name}}</b>",
+      "approvalDoing": "<b>{{name}}</b> prosi o zgodę: {{doing}}",
       "missionFinished": "Misja ukończona przez <b>{{name}}</b>",
       "missionStopped": "Misja zatrzymana przez <b>{{name}}</b>",
       "routineFinished": "Rutyna ukończona przez <b>{{name}}</b>",
@@ -6646,7 +6713,6 @@
     "summary_few": "{{count}} prośby czekają na ciebie",
     "summary_many": "{{count}} próśb czeka na ciebie",
     "summary_other": "{{count}} prośby czeka na ciebie",
-    "urgent": "najpilniejsza wygasa za {{time}}",
     "nothing": "Nic teraz na ciebie nie czeka.",
     "search": "Szukaj próśb",
     "filters": "Filtr",
@@ -6671,8 +6737,6 @@
       "draft": "chce zapisać wersję roboczą e-maila",
       "other": "prosi o zatwierdzenie"
     },
-    "left": "{{time}} na decyzję",
-    "leftUrgent": "wygasa za {{time}}",
     "trait": {
       "production": "Produkcja",
       "irreversible": "Nie da się cofnąć",
@@ -6799,7 +6863,7 @@
         "readsOnly": "Tylko odczytuje"
       },
       "undo": "Cofnięcie",
-      "deadline": "Pozostały czas",
+      "deadline": "Ważna do",
       "decides": "Kto decyduje",
       "state": "Stan",
       "why": "Dlaczego {{name}} prosi",
@@ -7851,6 +7915,7 @@
         "model_unlisted": "OpenRouter nie oferuje już {{model}}. Wybierz inny model w ustawieniach agenta.",
         "no_ai": "Agent nie miał dostępnej AI.",
         "person_limit": "Osoba, która prosiła, osiągnęła limit użycia w tym miesiącu.",
+        "usage_cap": "Osiągnięto limit użycia. Oczekiwanie na reset.",
         "org_paused": "Agenci przestrzeni roboczej są wstrzymani.",
         "org_suspended": "Przestrzeń robocza jest niedostępna.",
         "org_deleting": "Przestrzeń robocza jest usuwana.",
@@ -10639,7 +10704,8 @@
         "duplicate": "Powtórzone, pominięte",
         "bad_signature": "Odrzucone: zły podpis",
         "too_large": "Odrzucone: ponad 256 KB",
-        "rate_limited": "Odrzucone: za dużo wywołań na minutę"
+        "rate_limited": "Odrzucone: za dużo wywołań na minutę",
+        "usage_cap": "Odrzucono: osiągnięto limit użycia"
       }
     },
     "setup": {
@@ -10938,6 +11004,11 @@
         "text": "Gdy przyjdzie e-mail, agent przygotowuje odpowiedź.",
         "prompt": "Przeczytaj e-mail, który przyszedł, i powiedz, czego dotyczy i jak jest pilny. Napisz propozycję odpowiedzi, ale jej nie wysyłaj."
       },
+      "inbox": {
+        "name": "E-maile, które czekają na odpowiedź",
+        "text": "W dni robocze o 9:00 i 14:00, to, co wymaga odpowiedzi, z wersją roboczą.",
+        "prompt": "Przejrzyj e-maile, które przyszły od ostatniego razu. Wypisz te, które wymagają odpowiedzi, od najpilniejszego, i do każdego napisz wersję roboczą odpowiedzi, bez wysyłania."
+      },
       "tickets": {
         "name": "Zgłoszenia bez odpowiedzi",
         "text": "W dni robocze o 9:00 i 14:00, kto wciąż czeka.",
@@ -11032,6 +11103,11 @@
         "name": "Przeglądaj nowe PR",
         "text": "Gdy pojawi się PR, agent go czyta i komentuje.",
         "prompt": "Przeczytaj diff nowego PR, wskaż ryzyka i powiedz, co przetestować ręcznie."
+      },
+      "openPrs": {
+        "name": "PR czekające na przegląd",
+        "text": "W dni robocze o 10:00, otwarte PR, których nikt jeszcze nie przejrzał.",
+        "prompt": "Przejrzyj otwarte PR, które wciąż czekają na przegląd. Przy każdym napisz, co zmienia, jak długo czeka i na co spojrzeć najpierw."
       },
       "week": {
         "name": "Podsumowanie tygodnia",
@@ -11306,6 +11382,7 @@
       "interrupted": "Przerwane przez restart serwera",
       "no_ai": "Agent nie miał dostępnej AI",
       "person_limit": "Nie uruchomiono: twórca osiągnął limit użycia w tym miesiącu",
+      "usage_cap": "Pominięto: osiągnięto limit użycia",
       "org_paused": "Nie uruchomiono: agenci przestrzeni roboczej byli wstrzymani",
       "org_suspended": "Nie uruchomiono: przestrzeń robocza była niedostępna",
       "org_deleting": "Nie uruchomiono: przestrzeń robocza była usuwana",
@@ -12268,6 +12345,10 @@
       "replies_few": "{{count}} odpowiedzi",
       "replies_many": "{{count}} odpowiedzi",
       "replies_other": "{{count}} odpowiedzi",
+      "replying_one": "{{names}} odpowiada w wątku",
+      "replying_few": "{{names}} odpowiadają w wątku",
+      "replying_many": "{{names}} odpowiadają w wątku",
+      "replying_other": "{{names}} odpowiadają w wątku",
       "taskReplies_one": "Zadanie #{{number}} · {{count}} odpowiedź",
       "taskReplies_few": "Zadanie #{{number}} · {{count}} odpowiedzi",
       "taskReplies_many": "Zadanie #{{number}} · {{count}} odpowiedzi",
@@ -12932,7 +13013,33 @@
     "agentTitle": "Umiejętności",
     "agentSubtitle": "Co {{name}} może otworzyć w razie potrzeby.",
     "agentEmpty": "{{name}} nie ma jeszcze umiejętności.",
-    "manage": "Zarządzaj umiejętnościami"
+    "manage": "Zarządzaj umiejętnościami",
+    "fromRun": {
+      "action": "Zapisz jako umiejętność",
+      "title": "Zapisz jako umiejętność",
+      "subtitle": "Zamień te kroki w wielokrotnie używaną umiejętność dla swoich agentów.",
+      "name": "Nazwa umiejętności",
+      "description": "Kiedy używać",
+      "steps_one": "1 krok",
+      "steps_few": "{{count}} kroki",
+      "steps_many": "{{count}} kroków",
+      "steps_other": "{{count}} kroku",
+      "variables": "Zmienne (opcjonalnie)",
+      "addVariable": "Dodaj zmienną",
+      "varNamePlaceholder": "Nazwa (np. klient)",
+      "varExamplePlaceholder": "Przykład lub wartość domyślna",
+      "removeVariable": "Usuń zmienną",
+      "personalOnly": "Zapisz tylko dla mnie",
+      "personalNote": "Zapisano w twoich osobistych umiejętnościach.",
+      "updating": "Już zapisano jako {{name}}. Zapisanie zaktualizuje ją.",
+      "save": "Zapisz umiejętność",
+      "saving": "Zapisywanie…",
+      "saved": "Umiejętność {{name}} zapisana.",
+      "open": "Otwórz",
+      "undo": "Cofnij",
+      "undone": "Umiejętność usunięta.",
+      "empty": "Ta odpowiedź nie ma wielokrotnie używanych kroków do zapisania."
+    }
   },
   "edit": {
     "unsaved": "Niezapisane zmiany",
@@ -15343,7 +15450,23 @@
     "pollAnswered_other": "Odpowiedziało {{count}} z {{total}}",
     "voteFailed": "Twój głos nie został zapisany.",
     "done": "Gotowe",
-    "actFailed": "Nie udało się. Spróbuj ponownie."
+    "actFailed": "Nie udało się. Spróbuj ponownie.",
+    "app": {
+      "label": "{{title}} z {{server}}",
+      "hide": "Ukryj widok",
+      "show": "Pokaż widok",
+      "messageAsk": "{{server}} proponuje wiadomość",
+      "linkAsk": "{{server}} chce otworzyć link",
+      "addToMessage": "Dodaj do wiadomości",
+      "openLink": "Otwórz link",
+      "dismiss": "Odrzuć",
+      "copyFailed": "Nie udało się skopiować. Zaznacz tekst, aby go skopiować.",
+      "failedTitle": "Nie udało się otworzyć tego widoku",
+      "failedBody": "Wynik znajduje się poniżej jako tekst.",
+      "onPhone": "Otwórz go w przeglądarce, aby używać tego widoku.",
+      "pausedTitle": "Widok wstrzymany",
+      "pausedBody": "Ciągle przejmował klawiaturę podczas pisania."
+    }
   },
   "choices": {
     "step": "{{step}} z {{total}}",
@@ -17379,6 +17502,9 @@
       "desktop_read": "Przeczytaj ekran",
       "desktop_screenshot": "Zrób zrzut ekranu",
       "desktop_ask_person": "Poproś o przejęcie komputera",
+      "apps_list": "Zobacz otwarte aplikacje",
+      "apps_read": "Odczytaj aplikację",
+      "apps_act": "Użyj aplikacji",
       "computer_use": "Użyj komputera",
       "computer_status": "Sprawdź komputer",
       "left_click": "Kliknij",
@@ -17792,6 +17918,28 @@
       "asks_other": "{{count}} akcji prosi o zatwierdzenie na czacie.",
       "adjust": "Dostosuj",
       "ok": "Gotowe"
+    },
+    "routine": {
+      "inbox": "{{name}} czyta Twoje e-maile i wysyła Ci w wiadomości bezpośredniej to, co wymaga odpowiedzi, już z wersją roboczą.",
+      "dayPlan": "{{name}} sprawdza Twój kalendarz i wysyła Ci w wiadomości bezpośredniej dzisiejsze spotkania i to, co przygotować.",
+      "failed": "{{name}} sprawdza odmowy, zwroty i spory i pisze do Ciebie w wiadomości bezpośredniej.",
+      "leads": "{{name}} sprawdza, kto pojawił się w CRM, i pisze Ci w wiadomości bezpośredniej, od kogo zacząć.",
+      "tickets": "{{name}} znajduje zgłoszenia czekające na odpowiedź i wysyła Ci je w wiadomości bezpośredniej, z sugerowaną odpowiedzią.",
+      "late": "{{name}} znajduje zaległe zadania i pisze Ci w wiadomości bezpośredniej, kto zajmuje się każdym z nich.",
+      "traffic": "{{name}} sprawdza liczby strony i pisze Ci w wiadomości bezpośredniej, co zmieniło się w porównaniu z poprzednim tygodniem.",
+      "openPrs": "{{name}} sprawdza PR czekające na przegląd i pisze Ci w wiadomości bezpośredniej, na co spojrzeć najpierw.",
+      "errors": "{{name}} sprawdza nowe błędy i pisze Ci w wiadomości bezpośredniej, co wymaga uwagi.",
+      "noAgent": "Daj dostęp agentowi powyżej, a on się tym zajmie.",
+      "preparing": "Przygotowuję rutynę…",
+      "who": "Kto to robi",
+      "when": "Kiedy",
+      "on": "Utwórz rutynę {{name}}",
+      "created": "Rutyna utworzona: {{name}}",
+      "createdDetail": "{{agent}} już zaczyna: pierwsze podsumowanie przyjdzie w Twojej wiadomości bezpośredniej.",
+      "undo": "Cofnij",
+      "undone": "Rutyna cofnięta",
+      "notCreated": "Nie udało się utworzyć rutyny. Możesz ją utworzyć w Rutynach.",
+      "mailboxOnly": "Tylko skrzynka {{address}}."
     },
     "telegram": {
       "token": "Token bota",
@@ -18903,7 +19051,11 @@
       "noLink": "Z linku aktualizuje się tylko umiejętność z niego zainstalowana.",
       "noPendingUpdate": "Żadna aktualizacja tej umiejętności nie czeka.",
       "fileTooLarge": "{{name}} jest za duży na plik .zip umiejętności.",
-      "notASkillFile": "{{name}} nie jest umiejętnością. Wyślij folder umiejętności jako .zip albo jej plik SKILL.md."
+      "notASkillFile": "{{name}} nie jest umiejętnością. Wyślij folder umiejętności jako .zip albo jej plik SKILL.md.",
+      "nameTaken": "Umiejętność o nazwie {{name}} już istnieje. Wybierz inną nazwę.",
+      "runNoSteps": "Ta odpowiedź nie ma kroków do zapisania jako umiejętność.",
+      "duplicateInput": "Dwie zmienne mają tę samą nazwę ({{name}}).",
+      "stepRequired": "Inny wybrany krok zależy od tego kroku."
     },
     "agentGroup": {
       "notFound": "Ten dział już nie istnieje.",
@@ -19215,6 +19367,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "Czeka na uprawnienie {{permission}} na {{computer}}",
+      "next": "Zezwól na to w aplikacji DougBot na tym komputerze.",
+      "askedBy": "{{agent}} potrzebuje go do uruchomienia {{trigger}}",
+      "asked": "Potrzebne do uruchomienia {{trigger}}",
+      "names": {
+        "app_management": "Zarządzanie aplikacjami",
+        "screen": "Nagrywanie ekranu",
+        "accessibility": "Dostępność",
+        "disk": "Pełny dostęp do dysku",
+        "network": "Sieć lokalna",
+        "camera": "Kamera",
+        "microphone": "Mikrofon",
+        "automation": "Automatyzacja"
+      }
+    },
     "leadCloud": "Gdzie pracują twoi agenci: komputer przestrzeni roboczej i urządzenia, które podłączają osoby z zespołu.",
     "lead": "Gdzie pracują twoi agenci: komputery i telefony, które podłączają osoby z zespołu.",
     "connect": "Podłącz urządzenie",
@@ -19961,6 +20129,65 @@
     "denied": "Komputer nie został podłączony. Jeśli to nie ty, nikt nie uzyskał dostępu.",
     "home": "Przejdź do DougBot"
   },
+  "integrations": {
+    "badge": "Aplikacja",
+    "unknownApp": "Aplikacja",
+    "appTip": "{{name}} to aplikacja połączona z tą przestrzenią roboczą. Publikuje jako ona sama, nigdy jako osoba.",
+    "sender": "od {{sender}}",
+    "senderTip": "Napisane przez {{sender}} poza DougBot. {{name}} to przekazała.",
+    "connect": "Połącz aplikację",
+    "emptyTitle": "Nie ma jeszcze aplikacji",
+    "empty": "Bot wsparcia, formularz lub monitoring publikuje tu jako on sam, z własnym tokenem.",
+    "api": "Dokąd dzwonią aplikacje",
+    "apiHelp": "API i adres MCP, z tokenem aplikacji jako Bearer.",
+    "apiCopied": "Adres skopiowany",
+    "help": "Jak połączyć bota wsparcia",
+    "name": "Nazwa",
+    "color": "Kolor",
+    "colorOf": "Kolor {{color}}",
+    "channels": "Kanały",
+    "channelsHelp": "Czyta odpowiedzi agentów tam, gdzie publikuje.",
+    "channelsEmpty": "Przestrzeń robocza nie ma jeszcze kanałów.",
+    "access": {
+      "none": "Brak dostępu",
+      "read": "Czyta",
+      "post": "Czyta i publikuje"
+    },
+    "webhook": "Adres webhooka",
+    "webhookHelp": "Odpowiedzi agentów stąd trafiają podpisane na ten adres. Puste: aplikacja czyta je przez API.",
+    "save": "Zapisz",
+    "create": "Połącz",
+    "edit": "Edytuj",
+    "actions": "Działania dla {{name}}",
+    "newToken": "Nowy token",
+    "revoke": "Unieważnij token",
+    "newSecret": "Nowy sekret webhooka",
+    "remove": "Usuń",
+    "tokenTitle": "Token aplikacji {{name}}",
+    "secretTitle": "Sekret webhooka aplikacji {{name}}",
+    "secretUse": "Sprawdzaj nim nagłówek webhook-signature każdej dostawy (Standard Webhooks).",
+    "secretCopied": "Sekret skopiowany",
+    "tokenUse": "Aplikacja wysyła go przy każdym wywołaniu jako Authorization: Bearer.",
+    "revokeTitle": "Unieważnić token aplikacji {{name}}?",
+    "revokeText": "Od razu przestaje publikować i czytać, dopóki nie utworzysz nowego tokenu.",
+    "newTokenTitle": "Utworzyć nowy token dla {{name}}?",
+    "newTokenText": "Obecny token od razu przestaje działać.",
+    "newSecretTitle": "Utworzyć nowy sekret webhooka dla {{name}}?",
+    "newSecretText": "Dostawy od razu są podpisywane nowym sekretem. Wpisz go w aplikacji, inaczej sprawdzenie podpisu się nie powiedzie.",
+    "removeTitle": "Usunąć {{name}}?",
+    "removeText": "Jej wiadomości zostają. Nie może już publikować ani czytać.",
+    "removed": "Usunięto {{name}}",
+    "revoked": "Token unieważniony",
+    "facts": {
+      "token": "Token kończący się na {{hint}}",
+      "noToken": "Brak tokenu",
+      "channels_one": "{{count}} kanał",
+      "channels_few": "{{count}} kanały",
+      "channels_many": "{{count}} kanałów",
+      "channels_other": "{{count}} kanału",
+      "webhookFailed": "Webhook nie działa ({{why}})"
+    }
+  },
   "apps": {
     "connect": "Połącz aplikację",
     "server": "Adres serwera",
@@ -20467,6 +20694,7 @@
       "billing": "Plan i płatności",
       "media": "GIF-y i naklejki",
       "voice": "Głos",
+      "integrations": "Integracje",
       "apps": "Aplikacje AI",
       "approvals": "Prośby o zgodę",
       "portal": "Klienci portalu",
@@ -20503,6 +20731,7 @@
       "billing": "Plan, karta i faktury, na naszej stronie poza aplikacją.",
       "media": "Co można wysłać w rozmowie, oraz GIF-y i naklejki agentów.",
       "voice": "Wiadomości głosowe w rozmowach i to, kto zamienia głos na tekst.",
+      "integrations": "Aplikacje, które publikują w kanałach jako one same, jak bot wsparcia.",
       "apps": "Zlecaj zadania agentom z Claude, Cursor i innych aplikacji.",
       "approvals": "Kto decyduje za ciebie, gdy agent prosi o twoją zgodę.",
       "portal": "Klienci, którzy zatwierdzają Twoje posty, i link, który każdy otwiera.",
@@ -21347,7 +21576,8 @@
       "missing": "Tej rozmowy już tu nie ma.",
       "helping": "pomaga agentowi {{name}}",
       "helping_female": "pomaga agentce {{name}}",
-      "see": "Zobacz rozmowę"
+      "see": "Zobacz rozmowę",
+      "relay": "Odpowiedź od {{name}}: {{excerpt}}. Zobacz rozmowę"
     },
     "unshown": "Nie udało się wyświetlić tej wiadomości",
     "unshownPart": "Nie udało się wyświetlić części tej wiadomości",
@@ -21832,6 +22062,7 @@
       "usage_wait_anyway": "{{name}} poprosił, żebym mimo to odpowiedział.",
       "usage_paused": "{{agent}}: praca wstrzymana · plan {{plan}} na {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}}: praca wstrzymana · budżet miesięczny na {{percent}}%",
+      "screen_in_use": "Ktoś właśnie korzysta z mojego ekranu. Oddaj go, a będę kontynuować od tego miejsca.",
       "work_auto_moved": "To trochę potrwa, więc będę kontynuować w tle. Będę tu wrzucać aktualizacje, następną za około {{minutes}} min.",
       "work_auto_movedOver": "To trochę potrwa, więc będę kontynuować w tle. Będę tu wrzucać aktualizacje.",
       "moved_on": "Ciąg dalszy w {{link}}",
@@ -21844,6 +22075,7 @@
       "work_computer_resumed": "Wróciłem. wznawiam przerwane zadanie.",
       "no_ai": "Nie mogę jeszcze odpowiadać: nie mam połączonego AI.",
       "person_limit": "Osoba, która prosiła, osiągnęła limit użycia w tym miesiącu.",
+      "usage_cap": "Osiągnięto limit użycia.",
       "no_ai_signed_out": "Nie mogę jeszcze odpowiadać: moje AI jest wylogowane.",
       "no_ai_not_signed_in": "Nie mogę jeszcze odpowiadać: {{brain}} nie jest zalogowany na moim komputerze.",
       "no_ai_computer_away": "Nie mogę teraz odpowiedzieć: komputer mojego planu jest niedostępny.",
@@ -21948,6 +22180,10 @@
     "expand": {
       "label": "Otwórz element",
       "description": "Otwiera całe wspomnienie lub wiadomość."
+    },
+    "product_help": {
+      "label": "Czytaj strony pomocy",
+      "description": "Sprawdza na stronach pomocy, jak działa DougBot, by odpowiadać na pytania o aplikację."
     },
     "remember": {
       "label": "Zapamiętaj",
@@ -22469,7 +22705,6 @@
     "card": {
       "group": "Prośba agenta {{name}} o pomoc w przeglądarce",
       "group_female": "Prośba agentki {{name}} o pomoc w przeglądarce",
-      "left": "pozostało {{time}}",
       "where": "W przeglądarce agenta {{name}}",
       "where_female": "W przeglądarce agentki {{name}}",
       "open": "Otwórz",
@@ -23274,10 +23509,10 @@
       "offline": "Offline od {{time}}"
     },
     "ask": {
-      "banner": "{{name}} potrzebuje ciebie: „{{ask}}” · {{time}}",
-      "banner_female": "{{name}} potrzebuje ciebie: „{{ask}}” · {{time}}",
-      "bannerOther": "{{name}} zapytał {{person}}: „{{ask}}” · {{time}}",
-      "bannerOther_female": "{{name}} zapytała {{person}}: „{{ask}}” · {{time}}"
+      "banner": "{{name}} potrzebuje ciebie: „{{ask}}”",
+      "banner_female": "{{name}} potrzebuje ciebie: „{{ask}}”",
+      "bannerOther": "{{name}} zapytał {{person}}: „{{ask}}”",
+      "bannerOther_female": "{{name}} zapytała {{person}}: „{{ask}}”"
     },
     "state": {
       "opening": "Otwieranie komputera agenta {{name}}…",
@@ -25118,7 +25353,17 @@
       "deleted": "Post usunięty.",
       "deleteTitle": "Usunąć ten post?",
       "deleteOf": "Usuń post {{title}}",
-      "deleteText": "„{{title}}” znika z portalu i klient już go nie widzi. Pliki zostają w Drive."
+      "deleteText": "„{{title}}” znika z portalu i klient już go nie widzi. Pliki zostają w Drive.",
+      "archive": "Zdejmij z portalu",
+      "archiveOf": "Zdejmij z portalu: {{title}}",
+      "archiveTitle": "Zdjąć ten post z portalu?",
+      "archiveText": "„{{title}}” znika ze strony klienta i tablicy, a klient nie dostaje już o nim powiadomień. Nic nie jest usuwane i możesz to cofnąć w sekcji „Zdjęte z portalu” pod tablicą.",
+      "archived": "Post zdjęty z portalu. Cofnij w sekcji „Zdjęte z portalu”.",
+      "archivedList": "Zdjęte z portalu ({{count}})",
+      "restore": "Cofnij",
+      "restoreOf": "Przywróć do portalu: {{title}}",
+      "restored": "Post wrócił na portal.",
+      "archivedWhen": "zdjęto"
     },
     "schedule": {
       "action": "Zaplanuj post",
@@ -27550,5 +27795,42 @@
     "components": "Zmierzone podzespoły",
     "relative": "{{n}}× referencyjny Mac",
     "findings": "Co zmienia twój dzień"
+  },
+  "usageCaps": {
+    "title": "Limity użycia",
+    "subtitle": "Dzienne i miesięczne limity w USD lub tokenach, resetowane według dnia lub miesiąca UTC",
+    "agentTitle": "Limity użycia agenta",
+    "agentSubtitle": "Opcjonalne limity dzienne i miesięczne dla tego agenta",
+    "stopsLabel": "Po osiągnięciu limitu",
+    "stopsUnattended": "Praca autonomiczna",
+    "stopsEverything": "Wszystko",
+    "stopsUnattendedHelp": "Zatrzymuje zadania cykliczne, webhooki, integracje i autonomiczne przekazania, nigdy ludzkich wiadomości",
+    "stopsEverythingHelp": "Blokuje także nowe tury czatu i uruchomienia ręczne po osiągnięciu limitu",
+    "dailyUsd": "Dzienny limit wydatków (USD)",
+    "monthlyUsd": "Miesięczny limit wydatków (USD)",
+    "dailyTokens": "Dzienny limit tokenów",
+    "monthlyTokens": "Miesięczny limit tokenów",
+    "placeholderNone": "Brak limitu",
+    "utcHint": "Liczy nowe tokeny wejściowe i wyjściowe we wszystkich modelach. Pozostaw puste lub zero, aby usunąć",
+    "todaySummary": "Dzisiaj (UTC): {{tokens}}",
+    "monthSummary": "W tym miesiącu (UTC): {{tokens}}",
+    "scopeWorkspace": "Limit przestrzeni roboczej",
+    "scopeAgent": "Limit agenta",
+    "periodDailyUsd": "USD dziennie",
+    "periodMonthlyUsd": "USD miesięcznie",
+    "periodDailyTokens": "Tokeny dziennie",
+    "periodMonthlyTokens": "Tokeny miesięcznie",
+    "resetsAt": "Reset {{when}}",
+    "nearLimit": "Osiągnięto 80%",
+    "atLimit": "Limit osiągnięty",
+    "workspaceBlockedNote": "Osiągnięto limit przestrzeni roboczej, praca autonomiczna jest zablokowana do {{when}}",
+    "agentsConfigured": "Agenci z limitami",
+    "saved": "Limity użycia zapisane.",
+    "invalid": "Wpisz zero lub poprawny dodatni limit.",
+    "notice": {
+      "workspace": "Osiągnięto limit użycia przestrzeni roboczej",
+      "agent": "{{name}} osiągnął limit użycia",
+      "resets": "Reset {{when}}"
+    }
   }
 }

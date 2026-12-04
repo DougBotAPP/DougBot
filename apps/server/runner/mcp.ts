@@ -34,6 +34,7 @@ import {
 } from "@dougbot/adapters/machine-protocol";
 import { commandApproval, lonePush, pushesOwnBranches, pushThroughProxy } from "./command-gate";
 import { RUNNER_VERSION } from "./errors";
+import { type LocalSpawn, serveLocal } from "./local-mcp";
 import { RUNNER_COMMAND } from "./names";
 
 /**
@@ -93,6 +94,8 @@ export interface McpTaskInfo {
    * `session`, the only way to them; every other executor's list and calls stay as they are.
    */
   delegated?: DelegatedSurface;
+  /** The owner's MCP servers that carry Vault keys (`local-mcp.ts`), opened for this process's current turn. */
+  local?: Map<string, LocalSpawn>;
 }
 
 /** One block of a tool's result (MCP `content`). */
@@ -194,9 +197,10 @@ export interface IpcRequest {
   args: Record<string, unknown>;
   /**
    * `list`: the tools this task (or run) may use (`tool` and `args` unused). `session`: a delegated CLI's relay (the
-   * rest of the connection is MCP itself, `runMcpRelay`). Default: a call.
+   * rest of the connection is MCP itself, `runMcpRelay`). `local`: the owner's local MCP server with Vault keys
+   * (`tool` names it, rest is MCP). Default: a call.
    */
-  kind?: "call" | "list" | "session";
+  kind?: "call" | "list" | "local" | "session";
 }
 
 /**
@@ -674,12 +678,34 @@ export class McpBridge {
         this.session(socket, req, rest);
         return;
       }
+      if (req.kind === "local") {
+        socket.off("data", onData);
+        this.local(socket, req, rest);
+        return;
+      }
       void this.handle(req).then((reply) => {
         if (reply.ok === false && !reply.idle) this.opts.log?.(`mcp ${String(req.tool)} refused: ${reply.error}`);
         socket.end(`${JSON.stringify(reply)}\n`);
       });
     };
     socket.on("data", onData);
+  }
+
+  /**
+   * A brain process's local server with Vault keys (ADR 0144 addendum 2026-12-02): started here, in the agent's
+   * folder, with the keys in its environment only; what it answers goes back with their values hidden.
+   */
+  private local(socket: Socket, req: IpcRequest, rest: string) {
+    const info = typeof req.taskId === "string" ? this.opts.task(req.taskId) : null;
+    const def = typeof req.tool === "string" ? info?.local?.get(req.tool) : undefined;
+    if (!info || !def || typeof req.token !== "string" || !sameToken(info.token, req.token)) {
+      this.opts.log?.(`mcp local ${String(req.tool)} refused: no such server for this process`);
+      socket.end(`${JSON.stringify({ ok: false, error: "Not allowed: no such MCP server for this process." })}\n`);
+      return;
+    }
+    this.sessions.add(socket);
+    socket.once("close", () => this.sessions.delete(socket));
+    serveLocal(socket, def, info.cwd ?? os.homedir(), rest);
   }
 
   /** A delegated CLI's relay: from here on the connection is MCP, served in this process, as the agent. */
@@ -830,8 +856,10 @@ export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
   "search_context",
   "load_skill",
   "update_skill",
+  "create_skill",
   "read_wiki_page",
   "search_wiki",
+  "product_help",
   "ask_agent",
   "tell_agent",
   "follow_up",
@@ -1320,20 +1348,49 @@ export function runMcpRelay(options: {
   taskId: string;
   socketPath: string;
   token: string;
+  /** The owner's local MCP server to start with its Vault keys (`--relay-local`); omit for a delegated session. */
+  local?: string;
   input?: NodeJS.ReadableStream;
   output?: NodeJS.WritableStream;
 }): Promise<number> {
   return new Promise((resolve) => {
     const socket = createConnection(options.socketPath);
+    const output = options.output ?? process.stdout;
+    let code = 0;
     socket.once("error", () => resolve(1));
-    socket.once("close", () => resolve(0));
+    socket.once("close", () => resolve(code));
     socket.once("connect", () => {
-      const hello: IpcRequest = { kind: "session", taskId: options.taskId, token: options.token, tool: "", args: {} };
+      const hello: IpcRequest = options.local
+        ? { kind: "local", taskId: options.taskId, token: options.token, tool: options.local, args: {} }
+        : { kind: "session", taskId: options.taskId, token: options.token, tool: "", args: {} };
       socket.write(`${JSON.stringify(hello)}\n`);
       (options.input ?? process.stdin).pipe(socket);
-      socket.pipe(options.output ?? process.stdout);
+      // The daemon's refusal (or a local server that never started) is no MCP: said on stderr, which the CLI logs, and
+      // the relay fails, so the CLI shows the server as failed rather than reading the line as its answer.
+      socket.once("data", (first: Buffer) => {
+        const refused = relayRefusal(first.toString("utf8"));
+        if (refused) {
+          process.stderr.write(`${RUNNER_COMMAND} mcp: ${refused}\n`);
+          code = 1;
+          socket.destroy();
+          return;
+        }
+        output.write(first);
+        socket.pipe(output);
+      });
     });
   });
+}
+
+/** The error of a `{ ok: false }` line the daemon ends a relay with, or null for the MCP server's own bytes. */
+function relayRefusal(chunk: string): string | null {
+  if (!chunk.startsWith('{"ok":false')) return null;
+  try {
+    const line = JSON.parse(chunk.split("\n")[0] as string) as { ok?: unknown; error?: unknown };
+    return line.ok === false ? String(line.error ?? "refused") : null;
+  } catch {
+    return null;
+  }
 }
 
 // ── How executors get it ─────────────────────────────────────────────────────

@@ -42,6 +42,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { OpenPage, Step, StepTitle } from "@/components/ai/AddAccountFlow";
 import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
+import { MeetingSettingsCard } from "@/meetings/MeetingSettingsCard";
 import { useLiveVoiceActions } from "./LiveVoice";
 import { PhoneLineCard } from "./PhoneLineCard";
 import { type VoicePreview, voiceRefused } from "./preview";
@@ -216,6 +217,7 @@ export function LiveVoiceCard() {
       </Card>
       {on && <CallNotesCard notes={view.callNotes} editable={view.editable} />}
       <PhoneLineCard />
+      <MeetingSettingsCard />
       {on && team.length > 0 && (
         <Card aria-labelledby={`${id}-voices`}>
           <CardHeader id={`${id}-voices`} icon="sound" title={t("liveVoice.settings.voicesTitle")} />

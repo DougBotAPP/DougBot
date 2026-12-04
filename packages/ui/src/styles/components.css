@@ -1337,9 +1337,9 @@ html:not([data-pointer]) .ac-face-edit:focus-visible {
  */
 :root,
 [data-text-size="md"] {
-  --msg-text: 14px;
-  --msg-line: 24px;
-  --msg-line-tight: 20px;
+  --msg-text: 15px;
+  --msg-line: 25px;
+  --msg-line-tight: 22px;
 }
 /* 18px at the least: a reader's face (`.ac-avatar--xs`) and Compacta's face stand on that line. */
 [data-text-size="xs"] {
@@ -6826,6 +6826,13 @@ html:not([data-pointer]) .ac-hint:focus-visible {
 .ac-rolemark .ac-icon {
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.22));
 }
+/* An integration app (ADR 0251): a person's tile shape, its initial in white like a role's icon. */
+.ac-appmark {
+  border-radius: 30%;
+  font-weight: 650;
+  line-height: 1;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.22);
+}
 
 /* People: the tile (a rounded square, radius 30% of the side) in a neutral gradient with initials or a photo; presence badge on the corner */
 .ac-avatar {
@@ -11566,44 +11573,6 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   position: absolute;
   border-radius: 3px;
   background: color-mix(in srgb, var(--run-silver) 22%, transparent);
-}
-/* A request's time left (ExpiryFuse): a 2 px line along its holder's foot, the rest lime, its end a soft glow. */
-.ac-expiry-fuse {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--run-well);
-  pointer-events: none;
-}
-.ac-expiry-fuse::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: calc(var(--left, 1) * 100%);
-  border-radius: 0 999px 999px 0;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--run-now) 55%, transparent), var(--run-now));
-}
-.ac-expiry-fuse::after {
-  content: "";
-  position: absolute;
-  top: -2px;
-  left: calc(var(--left, 1) * 100%);
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--run-now);
-  box-shadow: 0 0 8px var(--run-now);
-  transform: translateX(-50%);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .ac-expiry-fuse::after {
-    animation: ac-run-breathe 1.6s ease-in-out infinite;
-  }
-}
-.ac-expiry-fuse[data-spent]::after {
-  display: none;
 }
 /* ---------- Menu item hint: the current value of what it opens ---------- */
 .ac-menu__hint {

@@ -11,6 +11,7 @@ import {
   useModelLabel,
   useRemoveApprovalRule,
   useRoles,
+  useSyncMarketplaceAgent,
   useUpdateAgent,
   useWidenAudience,
   useWorkspaceUsesApi,
@@ -128,6 +129,8 @@ function AgentSettingsBody({ agent }: { agent: Agent }) {
   const liveVoice = useLiveVoice(orgId).data;
   const roles = useRoles(orgId).data?.roles ?? [];
   const update = useUpdateAgent(orgId, id);
+  const syncMarketplace = useSyncMarketplaceAgent(orgId);
+  const isPt = i18n.language.toLowerCase().startsWith("pt");
   const name = agent.name;
   const g = agentGrammar(name);
   const doug = rightHandOf(dir.agents);
@@ -415,6 +418,56 @@ function AgentSettingsBody({ agent }: { agent: Agent }) {
         <Memories agentId={id} name={name} />
         {agent ? <GivenRules agentId={id} name={name} rightHand={rightHand} /> : null}
         <AlwaysApproved agentId={id} name={name} mayRemove={mine || can(org, "approve_actions")} />
+
+        {details && agent.marketplace ? (
+          <>
+            <GroupedHeader>{isPt ? "Origem no Marketplace" : "Marketplace origin"}</GroupedHeader>
+            <GroupedList>
+              <GroupedRow
+                icon="sparkle"
+                label={`${agent.marketplace.sourceName} · v${agent.marketplace.installedVersion}`}
+                sub={
+                  agent.marketplace.status === "update_available" && agent.marketplace.latestVersion
+                    ? isPt
+                      ? `v${agent.marketplace.latestVersion} disponível`
+                      : `v${agent.marketplace.latestVersion} available`
+                    : agent.marketplace.status === "source_removed"
+                      ? isPt
+                        ? "Origem removida · edições mantidas"
+                        : "Source removed · edits kept"
+                      : isPt
+                        ? "Atualizado"
+                        : "Up to date"
+                }
+              />
+              {edits && agent.marketplace.status === "update_available" && agent.marketplace.latestVersion ? (
+                <GroupedRow
+                  icon="replay"
+                  label={
+                    isPt
+                      ? `Atualizar para v${agent.marketplace.latestVersion}`
+                      : `Update to v${agent.marketplace.latestVersion}`
+                  }
+                  disabled={syncMarketplace.isPending}
+                  onPress={() =>
+                    syncMarketplace.mutate(agent.id, {
+                      onSuccess: (res) => {
+                        successHaptic();
+                        toast({
+                          title: isPt
+                            ? `${name} sincronizado na v${res.toVersion}`
+                            : `${name} synced to v${res.toVersion}`,
+                          icon: "check",
+                        });
+                      },
+                      onError: failed,
+                    })
+                  }
+                />
+              ) : null}
+            </GroupedList>
+          </>
+        ) : null}
 
         {doug ? (
           <>

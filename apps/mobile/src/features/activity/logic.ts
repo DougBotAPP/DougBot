@@ -1,6 +1,6 @@
 import type { AppNotification, MediaKind, NotificationActor, Routine } from "@dougbot/client";
 import { approvalOriginWords } from "@dougbot/client/lib/approval-origin";
-import { namesText } from "@dougbot/client/lib/format";
+import { namesText, upperFirst } from "@dougbot/client/lib/format";
 import { upcomingRoutines } from "@dougbot/client/lib/home";
 import { mediaKindOf } from "@dougbot/client/lib/media";
 import { askersOf, runFailedGroupOf } from "@dougbot/client/lib/notifications";
@@ -130,6 +130,34 @@ export function subtitleOf(
   return written(l) || word || (l.text ?? l.title ?? "");
 }
 
+/** Stands in for the name in an approval's sentence, so the row can set it on a line of its own. */
+const NAME = "\u2063name\u2063";
+
+/**
+ * An approval as the inbox says it once the request is known (ADR 0273): what the agent wants to do ("Ada quer
+ * atualizar a descrição do PR #128", `notifications.what.approvalDoing`), split as the inbox's rows draw a sentence
+ * that opens with who did it: the name as the row's title, "Quer atualizar …" opening the line under it. A language
+ * whose sentence doesn't open with the name keeps it whole as the title (`action` empty). `whole`: read aloud.
+ */
+export function approvalDoingLine(
+  t: TFunction,
+  name: string,
+  doing: string,
+  locale: string,
+): { title: string; action: string; whole: string } {
+  const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
+  // The name is marked to be set apart; the string's own tags only say where it goes.
+  const sentence = tt("notifications.what.approvalDoing", {
+    name: NAME,
+    doing,
+    interpolation: { escapeValue: false },
+  }).replace(/<\/?b>/g, "");
+  const [before = "", after = ""] = sentence.split(NAME);
+  const whole = sentence.split(NAME).join(name);
+  if (name && before.trim() === "") return { title: name, action: upperFirst(after.trim(), locale), whole };
+  return { title: whole, action: "", whole };
+}
+
 /** Where it happened ("#produto", the thread's title, the mission's name); a device's notice names it already. */
 export const placeOf = (n: AppNotification) => (isDeviceNotice(n.kind) ? "" : (n.source.label ?? ""));
 
@@ -208,7 +236,7 @@ const APPROVE: ReadonlySet<string> = new Set([
   "dashboard_proposal",
   "skill_update",
 ]);
-const SPEND: ReadonlySet<string> = new Set(["usage_limit", "composio_limit", "org_standing"]);
+const SPEND: ReadonlySet<string> = new Set(["usage_limit", "usage_cap", "composio_limit", "org_standing"]);
 const CONNECT: ReadonlySet<string> = new Set([
   "browser_handoff",
   "secret_request",

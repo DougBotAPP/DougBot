@@ -24,6 +24,8 @@ export interface AppHooks {
   mainPageUrl(): string | null;
   /** The main window shows `url` (opening it first when it isn't there), switching to that server. */
   showUrl(url: string): void | Promise<void>;
+  /** Opens one installed Mini-App in its standalone window (`dougbot://app/<orgId>/<appId>?window=1`). */
+  openLocalApp(orgId: string, appId: string): void | Promise<void>;
   /** The main window on the server open now, or the first run while there is none (`open_app`). */
   openMain(page?: string | null): void | Promise<void>;
   /** The main window hides (no server is left to open). */
@@ -63,6 +65,7 @@ const defaults: AppHooks = {
   resizePage: nothing,
   mainPageUrl: () => null,
   showUrl: nothing,
+  openLocalApp: nothing,
   openMain: nothing,
   hideMain: nothing,
   followMove: nothing,

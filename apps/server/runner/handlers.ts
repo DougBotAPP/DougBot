@@ -25,6 +25,7 @@ import { redactSecrets } from "@dougbot/adapters/secret-box";
 import { realFoldersFor } from "./access";
 import type { AccountBrains } from "./account-brains";
 import type { AccountFolders, AccountGrant, AccountManager } from "./accounts";
+import type { AppControl } from "./apps";
 import { type BrainManager, brainKey } from "./brain";
 import { type AntigravityBrainTurnRequest, handleAntigravityBrainTurn } from "./brain-antigravity";
 import { steerAntigravityTurn } from "./brain-antigravity-acp";
@@ -48,6 +49,7 @@ import type { MacAutomationRunner } from "./mac-automation";
 import type { MacDesktopManager } from "./mac-desktop";
 import { type McpTaskInfo, redactDeep } from "./mcp";
 import { missionWorktree } from "./mission-worktree";
+import { permissionOfOutput, screenRefused } from "./os-permissions";
 import { agentWorkspace, hiddenIn, isInside, resolveForAgent } from "./paths";
 import type { PhoneManager, PhoneRequest } from "./phones";
 import { pullFile } from "./pull";
@@ -129,6 +131,7 @@ export const NEW_WORK_OPS: ReadonlySet<string> = new Set([
   "desktop.act",
   "desktop.capture",
   "desktop.apps",
+  "apps.run",
   "vault.key",
   "vault.password",
   "phone.claim",
@@ -201,6 +204,8 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "desktop.capture": "agent",
   "desktop.apps": "agent",
   "desktop.text": "agent",
+  // Never in system mode (`hello.apps`): a worker has no `apps` and refuses it.
+  "apps.run": "agent",
   // ADR 0144: the key lives in the process that opens the values (the agent's worker), so root never holds one.
   "vault.key": "agent",
   // The password is made and sealed where the Vault's values open: root relays only the box.
@@ -258,6 +263,21 @@ type AccessAllowOp = Extract<MachineRequest, { op: "access.allow" }>;
 export interface HandlerContext {
   /** Real path of the workspace folder. */
   workspaceReal: string;
+  /** Tests: the system a failed command's output is read for refusals (`permissionOfOutput`). */
+  platform?: string;
+  /**
+   * The DougBot app runs this runner and asks the person for an OS permission a command was refused; from a terminal
+   * nothing would ask, so a refusal stays the command's own output.
+   */
+  appAsks?: boolean;
+  /**
+   * Whether macOS's Screen Recording is on for the app (null: unread), and while it is off a folder put first on a
+   * command's PATH, whose `screencapture` refuses at once (`screenShimDir`), so the app's own dialog asks before
+   * macOS's prompt does.
+   */
+  screen?: () => Promise<{ on: boolean | null; shim?: string }>;
+  /** Whether macOS's Accessibility is on for the app (null: unread). */
+  accessibility?: () => Promise<boolean | null>;
   /** `false`: commands off (`--no-exec`, or `access.tools.commands` off). */
   exec: boolean;
   /** The machine token (authenticates `push` uploads). */
@@ -367,6 +387,8 @@ export interface HandlerContext {
   browserViews?: BrowserViews;
   /** Protocol 21: the agents' use of their own desktops (ADR 0062); without it the runner refuses `desktop.look`… */
   desktopUse?: DesktopManager;
+  /** `PERSON_APPS_PROTOCOL`: the person's apps through `agent-desktop` (ADR 0258); without it `apps.run` is refused. */
+  apps?: AppControl;
   /** Protocol 76 (ADR doug-0100): native macOS automation (darwin only). */
   macAutomation?: MacAutomationRunner;
   /** Protocol 76 (ADR doug-0100, ADR 0031 §7): native macOS Computer Use (darwin only, no Xvnc/XFCE). */
@@ -505,6 +527,10 @@ async function doExec(
     env = { ...(env ?? {}), ...Object.fromEntries(keys.map((k) => [k.name, k.value])) };
     redact = await agentSecrets(ctx.secretsDir, req.agent);
   }
+  const screen = ctx.appAsks ? await ctx.screen?.().catch(() => undefined) : undefined;
+  if (screen?.shim) {
+    env = { ...(env ?? {}), PATH: `${screen.shim}${path.delimiter}${env?.PATH ?? process.env.PATH ?? ""}` };
+  }
   const result = await runCommand({
     command,
     cwd,
@@ -514,7 +540,22 @@ async function doExec(
     ...(env ? { env } : {}),
     ...(redact ? { redact: redact.redact, redactHold: redact.hold } : {}),
   });
-  return merge ? { ...result, merge } : result;
+  const output = `${result.stderr}\n${result.stdout}`;
+  // A script may go on after a refused screenshot and end well: that refusal still asks.
+  const refused = !ctx.appAsks
+    ? null
+    : result.exitCode !== 0
+      ? permissionOfOutput(output, ctx.platform)
+      : screenRefused(output) && (ctx.platform ?? process.platform) === "darwin"
+        ? "screen"
+        : null;
+  // Already on: failed for another reason, and a wait would end at once and wake the agent to retry the same failure.
+  const accessibility = refused === "accessibility" ? await ctx.accessibility?.().catch(() => null) : null;
+  const permission =
+    (refused === "screen" && screen?.on === true) || (refused === "accessibility" && accessibility === true)
+      ? null
+      : refused;
+  return { ...result, ...(merge ? { merge } : {}), ...(permission ? { permission } : {}) };
 }
 
 /**
@@ -859,6 +900,11 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
     req.op === "desktop.text"
   ) {
     return handleDesktopUse(ctx, req);
+  }
+  if (req.op === "apps.run") {
+    if (!ctx.apps) throw new RunnerError("unsupported", "Agents can't use the person's apps on this computer");
+    if (!req.agent) throw new RunnerError("bad_request", "Using apps belongs to an agent");
+    return ctx.apps.run(req.agent, req, scope.signal);
   }
   const secrets = await agentSecrets(ctx.secretsDir, req.agent);
   switch (req.op) {

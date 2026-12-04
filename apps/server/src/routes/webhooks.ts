@@ -87,6 +87,7 @@ const HOOK_REFUSALS = {
   invalid_signature: "The signature doesn't match the routine's signing secret",
   too_large: "The body is larger than 256 KB",
   rate_limited: "Too many calls. Try again in a minute.",
+  usage_cap: "Usage cap reached. Retry after the cap resets.",
 } as const;
 
 const GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
@@ -508,8 +509,16 @@ export function registerRoutineHooks(api: OpenAPIHono, deps: AppDeps) {
       return apiError(c, 405, "method_not_allowed", `Call this address with ${answer.allow.join(" or ")}`);
     }
     if (answer.status !== 202) {
-      if (answer.status === 429) c.header("retry-after", "60");
-      return apiError(c, answer.status, answer.code, HOOK_REFUSALS[answer.code]);
+      if (answer.status === 429) {
+        c.header("retry-after", String(answer.code === "usage_cap" ? answer.retryAfterSeconds : 60));
+      }
+      return apiError(
+        c,
+        answer.status,
+        answer.code,
+        HOOK_REFUSALS[answer.code],
+        answer.code === "usage_cap" ? { resetsAt: answer.resetsAt } : undefined,
+      );
     }
     if (!answer.duplicate) deps.wakeWorkers?.();
     return c.json({ ok: true as const, runId: answer.runId, ...(answer.duplicate ? { duplicate: true } : {}) }, 202);

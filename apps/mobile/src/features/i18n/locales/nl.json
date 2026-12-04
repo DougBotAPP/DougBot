@@ -3,6 +3,117 @@
     "failed": "Dat lukte niet. Probeer het opnieuw.",
     "send": "Versturen"
   },
+  "carplay": {
+    "state": {
+      "connecting": "Belt",
+      "listening": "Luistert",
+      "thinking": "Is ermee bezig",
+      "speaking": "Spreekt",
+      "muted": "Microfoon uit"
+    },
+    "notice": {
+      "signedOut": "DougBot is uitgelogd",
+      "noMic": "DougBot heeft geen toegang tot de microfoon",
+      "voiceOff": "Spraak is niet beschikbaar in deze workspace",
+      "noCredits": "Het spraaktegoed is op",
+      "offline": "Nu geen verbinding",
+      "noAgent": "Hier is geen agent om mee te praten",
+      "busy": "Er is al een gesprek op de telefoon",
+      "failed": "Dat lukte niet",
+      "paused": "Gepauzeerd",
+      "ended": "Klaar om te praten"
+    },
+    "current": "Gekozen",
+    "mute": "Dempen",
+    "unmute": "Dempen uit",
+    "end": "Beëindigen",
+    "agents": "De agents",
+    "talk": "Praten"
+  },
+  "shortcuts": {
+    "title": "Snelkoppelingen",
+    "on": "Praat buiten de app met een agent",
+    "agent": "Agent",
+    "agentDefault": "Rechterhand",
+    "agentDefaultSub": "Wie de open werkruimte leidt",
+    "yourAgent": "je agent",
+    "modeTitle": "Als je drukt",
+    "modeVoice": "Praten met je stem",
+    "modeVoiceSub": "Opent het gesprek terwijl de agent al luistert.",
+    "modeDictate": "Een bericht dicteren",
+    "modeDictateSub": "Opent het gesprek en neemt al op. Je verstuurt als je klaar bent.",
+    "test": "Nu testen",
+    "open": "Snelkoppelingen openen",
+    "write": "Schrijven",
+    "startTalk": "Begin met praten",
+    "startDictate": "Een bericht dicteren",
+    "turnOnVoice": "Stem aanzetten",
+    "starting": "{{name}} wordt gebeld",
+    "signInTitle": "Log in om met je agent te praten",
+    "signInBody": "Het gesprek begint zodra je bent ingelogd.",
+    "bar": {
+      "connecting": "Belt",
+      "speaking": "Praat",
+      "listening": "Luistert",
+      "muted": "Microfoon uit",
+      "failed": "Geen verbinding",
+      "stop": "Stop met praten"
+    },
+    "ios": {
+      "title": "Op deze iPhone",
+      "action": "Actieknop",
+      "actionSteps": "Open in de Instellingen van de iPhone Actieknop, kies Opdracht en tik op Praat met agent of Dicteer aan agent.",
+      "lock": "Knop op het toegangsscherm",
+      "lockSteps": "Houd het toegangsscherm vast, tik op Pas aan, verwijder een knop onderaan, tik op + en kies Opdracht. iOS 18 of nieuwer.",
+      "siri": "Met Siri",
+      "siriSteps": "Zeg: Praat met mijn agent in DougBot.",
+      "backTap": "Achterkant van de iPhone",
+      "backTapSteps": "Open in de Instellingen van de iPhone Toegankelijkheid, Aanraken, Tik op achterkant en kies de opdracht.",
+      "openApp": "Open de app Opdrachten",
+      "locked": "Is de iPhone vergrendeld, dan vraagt hij eerst om Face ID of je code. Daarna begint het gesprek vanzelf."
+    },
+    "stop": {
+      "confirm": {
+        "title": "Met {{name}} praten?",
+        "body": "Een link opende dit scherm. Je microfoon blijft uit tot je op de knop tikt."
+      },
+      "off": {
+        "title": "Snelkoppelingen staan uit",
+        "body": "Zet ze aan om buiten de app met een agent te praten."
+      },
+      "gone": {
+        "title": "Deze werkruimte staat niet op deze telefoon",
+        "body": "Kies een andere agent in Snelkoppelingen of log in op dat account."
+      },
+      "agentGone": {
+        "title": "Deze agent bestaat niet meer",
+        "body": "Kies een andere in Snelkoppelingen."
+      },
+      "agentLocked": {
+        "title": "Je kunt niet met {{name}} praten",
+        "body": "Kies een andere agent in Snelkoppelingen."
+      },
+      "voiceOff": {
+        "title": "Spraakoproepen staan uit in deze werkruimte",
+        "body": "Je kunt {{name}} dicteren of schrijven. Wie de werkruimte beheert kan spraak aanzetten."
+      },
+      "dictateOff": {
+        "title": "Spraakberichten staan uit in deze werkruimte",
+        "body": "Je kunt {{name}} nog wel schrijven."
+      },
+      "micBlocked": {
+        "title": "De microfoon is geblokkeerd",
+        "body": "Sta de microfoon toe in de Instellingen van de telefoon. Het gesprek begint als je terugkomt."
+      },
+      "offline": {
+        "title": "De server antwoordt niet",
+        "body": "Controleer je verbinding en probeer het opnieuw."
+      },
+      "failed": {
+        "title": "Het gesprek is niet begonnen"
+      }
+    }
+  },
   "categories": {
     "title": "Categorieën",
     "where": "Waar #{{channel}} staat",
@@ -92,6 +203,17 @@
     "more": "Alle {{count}} regels bekijken",
     "gone": "Deze code is niet meer open."
   },
+  "table": {
+    "label_one": "Tabel · {{count}} rij",
+    "label_other": "Tabel · {{count}} rijen",
+    "title": "Tabel",
+    "rows_one": "{{count}} rij",
+    "rows_other": "{{count}} rijen",
+    "copy": "De tabel kopiëren",
+    "copied": "Tabel gekopieerd",
+    "more": "Alle {{count}} rijen bekijken",
+    "gone": "Deze tabel is niet meer open."
+  },
   "time": {
     "today": "Vandaag",
     "yesterday": "Gisteren",
@@ -140,8 +262,6 @@
   "approval": {
     "asksIn": "vraagt je goedkeuring · #{{channel}}",
     "asksYou": "vraagt je goedkeuring",
-    "expiresIn_one": "verloopt over {{count}} min",
-    "expiresIn_other": "verloopt over {{count}} min",
     "refuse": "Weigeren",
     "approve": "Goedkeuren",
     "hold": "Ingedrukt houden om goed te keuren",
@@ -197,6 +317,13 @@
       "expired": "Verlopen zonder antwoord.",
       "canceled": "De agent heeft het verzoek ingetrokken.",
       "scheduled": "Goedgekeurd. De actie draait vanzelf {{when}}."
+    },
+    "fromMailbox": "vanaf {{from}}",
+    "details": {
+      "does": "Wat {{name}} gaat doen",
+      "exact": "Alleen deze keer en met deze waarden. De exacte aanroep: `{{call}}`",
+      "from": "Waar het vandaan komt",
+      "asked": "Gevraagd"
     }
   },
   "chats": {
@@ -1838,7 +1965,6 @@
       "forgotten": "Vergeten"
     },
     "thinks": "Denkt met",
-    "asksApproval": "Vraagt je goedkeuring",
     "uses": {
       "title": "Wat hij kan gebruiken",
       "title_female": "Wat zij kan gebruiken",
@@ -3754,6 +3880,30 @@
       "editHint": "Bewerkt dit deel",
       "notHere": "Dit deel bewerk je op de computer"
     }
+  },
+  "talkAndroid": {
+    "title": "Knoppen op deze telefoon",
+    "longPress": "App-pictogram",
+    "longPressSteps": "Houd het DougBot-pictogram ingedrukt en kies Praten of Dicteren. Sleep er een uit om die op het startscherm te houden.",
+    "tile": "Snelle instellingen",
+    "tileAdd": "Tik om de tegel Praten toe te voegen aan het paneel bovenaan.",
+    "tileThere": "De tegel Praten staat al in het paneel.",
+    "tileSteps": "Veeg twee keer van boven naar beneden, tik op het potlood en sleep Praat met je agent erin.",
+    "widget": "Widget op het startscherm",
+    "widgetAdd": "Tik om Praten en Dicteren op het startscherm te zetten.",
+    "widgetSteps": "Houd een lege plek op het startscherm ingedrukt, tik op Widgets en kies DougBot.",
+    "keys": "Toetsen van de telefoon",
+    "icon": "Pictogram Praten in de app-lijst",
+    "iconSub": "Voor toetsen en gebaren die een app openen. Opent het praatscherm en wacht op een tik, omdat elke app het kan openen.",
+    "iconSamsung": "Voor de zijknop: zet dit aan en ga naar Instellingen, Geavanceerde functies, Zijknop, Twee keer indrukken, App openen, en kies DougBot Praten. Wacht op een tik, omdat elke app het kan openen.",
+    "routines": "Modi en routines",
+    "routinesSteps": "Maak een routine, kies Een app openen of een app-actie uitvoeren, dan DougBot en Praten. Deze begint vanzelf.",
+    "gesture": "Tikken op de achterkant",
+    "gestureSteps": "Op een Pixel: Instellingen, Systeem, Gebaren, Snel tikken, App openen. Kies Praten in de opties van DougBot, als dat er staat.",
+    "assistant": "Gebruiken als assistent van de telefoon",
+    "assistantSub": "Zo kun je DougBot kiezen in plaats van de assistent van de telefoon, die dan niet meer op zijn toets reageert. Reageert ook op de spraakknop van een headset. Wacht op een tik.",
+    "choose": "Assistent kiezen",
+    "locked": "Is de telefoon vergrendeld, dan ontgrendel je eerst. Op het vergrendelscherm is geen gesprek te zien."
   },
   "vidro": {
     "place": {

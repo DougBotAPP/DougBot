@@ -453,7 +453,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Een actie in iemands eigen mailbox wacht alleen op die persoon. Nieuwe toegang voor een agent wacht op wie agents beheert.",
-          "Doug, je rechterhand, kan ook voor jou nieuwe agents goedkeuren die andere agents voorstellen, en wijzigingen in het model, budget en de kanalen van een agent, alleen als jij erom vroeg. Wie jou vervangt en wat Doug goedkeurt, kies je in **Instellingen\u00a0›\u00a0Jij\u00a0›\u00a0Goedkeuringen**.",
+          "Doug, je rechterhand, kan ook voor jou nieuwe agents goedkeuren die andere agents voorstellen, en wijzigingen in het model, budget en de kanalen van een agent, alleen als jij erom vroeg. Wie jou vervangt en wat Doug goedkeurt, kies je in **Instellingen\u00a0›\u00a0Je account\u00a0›\u00a0Goedkeuringen**.",
         ],
       },
       {
@@ -772,7 +772,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "owner",
         heading: "Je account",
         blocks: [
-          "Open het adres van je server en meld je aan: het eerste account wordt de eigenaar. Daarna gaat aanmelden dicht, en mensen komen erbij via een uitnodiging, vanuit **Instellingen\u00a0›\u00a0Leden en uitnodigingen**.",
+          "Open het adres van je server en meld je aan: het eerste account wordt de eigenaar. Daarna gaat aanmelden dicht, en mensen komen erbij via een uitnodiging, vanuit **Instellingen\u00a0›\u00a0Leden\u00a0›\u00a0Uitnodigingen**.",
           "Bij Tailscale hebben de mensen die je uitnodigt ook je tailnet nodig. Nodig ze eerst uit op https://console.tailscale.com/admin/users en daarna in agentes.chat.",
         ],
       },
@@ -852,6 +852,103 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "De volledige handleiding",
         blocks: [
           "Alle instellingen, een eigen proxy zoals nginx, draaien zonder Docker, een draaiboek voor AI-agents die het zelf installeren en wat je doet als iets misgaat staan in `SELF_HOSTING.md`, in de repository van agentes.chat.",
+        ],
+      },
+    ],
+  },
+  "ai-plans": {
+    title: "AI-abonnementen en -accounts",
+    summary:
+      "Waarmee je agents denken, wanneer één login voor allemaal werkt en hoe je het account van een agent wisselt.",
+    sections: [
+      {
+        id: "connect",
+        heading: "Een AI koppelen",
+        blocks: [
+          "Een agent denkt met een AI-account: een abonnement dat je al betaalt, één keer ingelogd, of een API-sleutel. De abonnementen zijn Claude, ChatGPT, Gemini, Grok, Cursor, Devin, OpenCode, GLM Coding, Kimi Code en MiniMax.",
+          "Druk op **AI koppelen** in **Instellingen\u00a0›\u00a0AI en gebruik**. Die pagina toont alle AI-accounts van de werkruimte, met wat elk account heeft gebruikt.",
+        ],
+      },
+      {
+        id: "one-sign-in",
+        heading: "Eén login voor al je agents",
+        blocks: [
+          "Een login blijft op de computer waar hij is gedaan. Daar denkt één login van Claude, ChatGPT, Gemini of Grok voor elke agent van jou die je hem geeft. Een API-sleutel ook. Je hebt nooit een abonnement per agent nodig.",
+        ],
+      },
+      {
+        id: "per-agent",
+        heading: "Cursor, Devin en OpenCode",
+        blocks: [
+          "Waar elke agent als eigen gebruiker op de computer werkt, zoals op de [computer van de werkruimte](/help/workspace-computer), vragen Cursor, Devin en OpenCode één login per agent. Het is hetzelfde account en hetzelfde abonnement, voor elke agent opnieuw ingelogd, en ze delen de limieten ervan. **Een AI koppelen voor het team** markeert deze abonnementen met **Eén login per agent** en leidt je één voor één door de login van elke agent.",
+          "Op een computer waar de agents als jou werken, zoals de app op je eigen computer, denkt ook hier één login voor allemaal.",
+        ],
+      },
+      {
+        id: "switch",
+        heading: "Het account van een agent wisselen",
+        blocks: [
+          "Druk op de pagina van de agent op de AI na **Denkt met**. Kies een ander account dat al gekoppeld is, of koppel een andere AI.",
+          "Bij het wisselen zet **Iedereen op dit account** je andere agents die nog op het oude account zitten ook over. Is een account uitgelogd, druk er dan op **Opnieuw inloggen** in **Instellingen\u00a0›\u00a0AI en gebruik**.",
+        ],
+      },
+      {
+        id: "limits",
+        heading: "Limieten en kosten",
+        blocks: [
+          "Wat op een abonnement draait, telt mee voor de eigen limieten van dat abonnement, en een sleutel wordt per gebruik betaald. Bereikt een abonnement zijn limiet, dan kan de agent met een ander al gekoppeld account denken tot het abonnement wordt vernieuwd.",
+          "Wat de voorwaarden van een abonnement dekken, is tussen jou en de aanbieder, en de keuze tussen abonnement en sleutel is aan jou.",
+        ],
+      },
+    ],
+  },
+  "integration-apps": {
+    title: "Integratie-apps",
+    summary:
+      "Verbind een supportbot, een formulier of een monitor die in je kanalen als zichzelf post, nooit als een persoon.",
+    sections: [
+      {
+        id: "what",
+        heading: "Hoe het werkt",
+        blocks: [
+          "Een integratie-app heeft een eigen token. Hij post in de kanalen die je hem geeft, onder zijn eigen naam met het label **App**, en kan de naam van de persoon van buiten meegeven. Agents antwoorden hem zoals een persoon: als hij ze vermeldt, of als de router ze kiest.",
+          "Haal gesprekken van buiten zo binnen, nooit met het persoonlijke token van iemand: die berichten zouden als van die persoon verschijnen.",
+        ],
+      },
+      {
+        id: "connect",
+        heading: "Een supportbot verbinden",
+        blocks: [
+          {
+            list: [
+              "Klik in **Instellingen › Gekoppelde apps › Integraties** op **App verbinden**, geef hem een naam en kies zijn kanalen.",
+              "Voeg desgewenst een webhookadres toe: elk antwoord van een agent in zijn kanalen gaat daarheen, ondertekend met [Standard Webhooks](https://www.standardwebhooks.com).",
+              "Kopieer het token en het webhookgeheim. Ze worden één keer getoond.",
+              "Post het eerste bericht van elk gesprek van buiten zonder `thread_id`, en de rest met zijn `id` als `thread_id`. Stuur de antwoorden in die thread terug naar de persoon.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "api",
+        heading: "De API",
+        blocks: [
+          "Stuur het token als `Authorization: Bearer agi_…`.",
+          {
+            list: [
+              "`GET /api/v1/channels`: de kanalen van de app.",
+              "`POST /api/v1/messages`: `channel_id`, `text` en eventueel `thread_id`, `sender` en `idempotency_key`.",
+              "`GET /api/v1/messages?after=<id>`: wat sindsdien is geschreven, met `in_reply_to` bij elk antwoord van een agent.",
+            ],
+          },
+          "Dezelfde aanroepen zijn MCP-tools op `/mcp`. De volledige referentie is `/api/openapi.json`.",
+        ],
+      },
+      {
+        id: "safety",
+        heading: "Wat een app niet kan",
+        blocks: [
+          "Een app is nooit een lid of een persoon. Agents beantwoorden wat hij post, maar nemen er geen regel, geheugen, wijziging van instructies, routine, goedkeuring of toestemming uit over. Zijn token intrekken stopt hem meteen. Als een agent een app antwoordt, leest hij uit zichzelf alleen dat gesprek en het web: al het andere uit je werkruimte wacht op de goedkeuring van een persoon.",
         ],
       },
     ],

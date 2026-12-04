@@ -49,7 +49,7 @@ import { sentToText } from "@dougbot/client/lib/proposals";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { holdersOf } from "@dougbot/client/lib/roles";
 import { connectorName } from "@dougbot/client/lib/scopes";
-import { simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { SKILL_UPDATE_TOAST } from "@dougbot/client/lib/skills";
 import { Button, Dialog, EventPillAction, Icon, Spinner } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -67,14 +67,7 @@ import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { MailIcon } from "@/components/MailConnect";
 import { useOrg } from "@/components/org-context";
 import { PersonLimitCardView } from "@/components/PeopleUsage";
-import {
-  type RequestAnswer,
-  RequestCard,
-  RequestDone,
-  RequestFuse,
-  RequestOpen,
-  useExpired,
-} from "@/components/RequestCard";
+import { type RequestAnswer, RequestCard, RequestDone, RequestOpen, useExpired } from "@/components/RequestCard";
 import { ApprovalsCardView } from "@/components/RightHandApprovalsCard";
 import {
   MemberChangesCardView,
@@ -95,11 +88,8 @@ import { inPlaceClick } from "@/lib/navigate";
 import { proposedRoutineWhen } from "@/lib/recurrence";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { expiryText } from "@/pages/ApprovalsPage";
+import { MeetingLiveCard } from "@/meetings/MeetingLiveCard";
 import { PhoneCallCardView } from "./PhoneCallCard";
-
-/** The whole time a proposal has (a day when its message doesn't say): the fuse burns down over it. */
-const DAY_MS = 24 * 3_600_000;
 
 /** "Criar agente" in the card's review, loaded when it opens. */
 const NewAgentPage = lazy(() => import("@/pages/NewAgentPage").then((m) => ({ default: m.NewAgentPage })));
@@ -121,14 +111,7 @@ export function ActionCard({ message }: { message: Message }) {
   const card = actionCardOf(message.meta);
   if (!card) return null;
   if (card.kind === "agent_proposal")
-    return (
-      <AgentProposalCardView
-        messageId={message.id}
-        proposerId={message.author.id}
-        sentAt={message.createdAt}
-        card={card}
-      />
-    );
+    return <AgentProposalCardView messageId={message.id} proposerId={message.author.id} card={card} />;
   if (card.kind === "team_proposal") return <TeamPlanCardView message={message} card={card} />;
   if (card.kind === "settings_proposal") return <SettingsProposalCardView message={message} card={card} />;
   if (card.kind === "approvals") return <ApprovalsCardView message={message} card={card} />;
@@ -156,6 +139,7 @@ export function ActionCard({ message }: { message: Message }) {
   if (card.kind === "team_week") return <TeamWeekCardView message={message} card={card} />;
   if (card.kind === "calendar_proposal") return <CalendarProposalCardView message={message} card={card} />;
   if (card.kind === "phone_call") return <PhoneCallCardView card={card} />;
+  if (card.kind === "meeting") return <MeetingLiveCard card={card} />;
   const done = connectAiDone(card, status.data, dir.agentById);
   const agents = joinNames(
     card.agentIds.map((id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent")),
@@ -230,6 +214,50 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
     card,
     connectAppDone(card, connectedItems(connections.data ?? [], servers.data ?? [], defs)),
   );
+  const admin = can(org, "manage_connectors");
+  const may = admin || personalAllowed(card.connector);
+  const asked = (card.request?.askedUserIds ?? []).flatMap(
+    (id) => dir.members.find((p) => p.userId === id)?.name ?? [],
+  );
+  const start = () =>
+    setFlow(def ? { step: 0, def, personal: !admin } : { step: 0, def: null, url: card.url, personal: !admin });
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the app's tile, its name,
+  // "Conector" and one full-width button. No address, no MCP, no state words beyond the button's.
+  if (calmChat(org)) {
+    const done = state === "connected" || state === "continuing";
+    const note =
+      state === "expired"
+        ? t("actionCard.connect_app.expired", { name: name || title })
+        : !done && !may
+          ? asked.length > 0
+            ? t("actionCard.connect_app.asked", { names: joinNames(asked, t) })
+            : t("actionCard.connect_app.adminOnly")
+          : null;
+    return (
+      <>
+        <section className="connect-card" aria-label={title} data-state={state}>
+          <div className="connect-card__head">
+            <ConnectorIcon def={def} label={name || title} size="lg" />
+            <span className="connect-card__words">
+              <b className="connect-card__name">{name || t("apps.connect")}</b>
+              <span className="connect-card__kind">{t("actionCard.connect_app.connector")}</span>
+            </span>
+          </div>
+          {note && <p className="connect-card__note">{note}</p>}
+          {done ? (
+            <Button block disabled icon="check" className="connect-card__btn">
+              {t("actionCard.connected")}
+            </Button>
+          ) : may ? (
+            <Button block className="connect-card__btn" onClick={start}>
+              {t("actionCard.connect")}
+            </Button>
+          ) : null}
+        </section>
+        <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} />
+      </>
+    );
+  }
   if (state === "connected" || state === "continuing") {
     return (
       <RequestDone done label={title}>
@@ -244,11 +272,6 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
       </RequestDone>
     );
   }
-  const admin = can(org, "manage_connectors");
-  const may = admin || personalAllowed(card.connector);
-  const asked = (card.request?.askedUserIds ?? []).flatMap(
-    (id) => dir.members.find((p) => p.userId === id)?.name ?? [],
-  );
   return (
     <>
       <RequestOpen
@@ -257,14 +280,7 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
         label={title}
         action={
           may ? (
-            <EventPillAction
-              primary
-              onClick={() =>
-                setFlow(
-                  def ? { step: 0, def, personal: !admin } : { step: 0, def: null, url: card.url, personal: !admin },
-                )
-              }
-            >
+            <EventPillAction primary onClick={start}>
               {t("actionCard.connect")}
             </EventPillAction>
           ) : undefined
@@ -519,13 +535,10 @@ function InviteCardView({ card }: { card: InviteCard }) {
 export function AgentProposalCardView({
   messageId,
   proposerId,
-  sentAt,
   card,
 }: {
   messageId: string;
   proposerId: string | null;
-  /** When the card was posted: the fuse burns from it to the expiry. */
-  sentAt: string;
   card: AgentProposalCard;
 }) {
   const { t, i18n } = useTranslation();
@@ -640,8 +653,6 @@ export function AgentProposalCardView({
         )}
     </div>
   );
-  const end = Date.parse(card.expiresAt);
-  const span = Math.max(1, end - Date.parse(sentAt) || DAY_MS);
   return (
     <>
       <RequestCard
@@ -729,9 +740,6 @@ export function AgentProposalCardView({
               {t("rightHand.card.askAdmin")}
             </Button>
           ) : undefined
-        }
-        end={
-          open && <RequestFuse left={Math.max(0, end - Date.now()) / span} agent={agent} text={expiryText(t, card)} />
         }
         what={draft.name}
         locked={busy || ask.isPending}

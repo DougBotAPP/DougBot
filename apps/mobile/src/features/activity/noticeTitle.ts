@@ -31,11 +31,13 @@ export function useNoticeTitle(n: AppNotification) {
     ? (n.source.label ?? "")
     : n.kind === "ai_limit"
       ? (n.latest.title ?? "")
-      : who.second
-        ? who.more > 0
-          ? t("mobile.names.more", { first: who.first, second: who.second, count: who.more })
-          : t("mobile.names.two", { first: who.first, second: who.second })
-        : who.first;
+      : n.kind === "usage_cap" && n.source.agentId
+        ? who.first || n.source.label || ""
+        : who.second
+          ? who.more > 0
+            ? t("mobile.names.more", { first: who.first, second: who.second, count: who.more })
+            : t("mobile.names.two", { first: who.first, second: who.second })
+          : who.first;
   const kind =
     n.kind === "browser_handoff" && n.source.screen === "desktop"
       ? "desktop_handoff"
@@ -63,43 +65,47 @@ export function useNoticeTitle(n: AppNotification) {
         : n.kind === "ai_limit"
           ? // An AI account at its limit (ADR doug-0003, addendum 2026-11-27): the account's name in bold, as the alert says it.
             t("aiLimit.titleShared", { account: NAMES })
-          : n.kind === "app_created"
-            ? appCreatedLine(t, n)
-            : isDashboardNotice(n.kind)
-              ? t(`mobile.dashboards.notice.${n.kind}`, { names: NAMES, count: who.total, defaultValue: NAMES })
-              : n.kind === "skill_update"
-                ? t(workspaceHeadline(n) ?? "skills.notice.updated", { name: n.source.label ?? "" })
-                : t(`mobile.activity.kind.${kind}`, {
-                    names: NAMES,
-                    // `catch_up_closed`: the conversations it skipped.
-                    count: n.kind === "catch_up_closed" ? n.count : who.total,
-                    // `plan_reset_unknown`: the plan's name (`plan_lent`, `plan_model_dropped`: in `plan`).
-                    plan:
-                      (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "plan_model_dropped"
-                        ? n.latest.plan
-                        : n.latest.title) ?? "",
-                    // `plan_model_dropped`: the model that left the plan's list and what runs now.
-                    model: n.latest.title ?? "",
-                    runs: n.latest.nowModel ?? "",
-                    // `catch_up_closed_asker`: who was credited.
-                    who: n.latest.title ?? "",
-                    // `usage_limit`: the limit (who decides only) and the share used.
-                    amount: n.latest.limitUsd !== undefined ? formatUsd(i18n.language, n.latest.limitUsd) : "",
-                    percent: Math.round(n.latest.percent ?? 0),
-                    // `desktop_taken`: whose computer, said with its name's gender; `plan_lent`: the agent given the plan.
-                    ...(n.kind === "desktop_taken" || n.kind === "plan_lent"
-                      ? { agent: n.source.label ?? "", context: agentGrammar(n.source.label ?? "").context }
-                      : {}),
-                    // `admin_ask`: the agent to add and where, or the service whose webhook.
-                    ...(n.kind === "admin_ask"
-                      ? {
-                          agent: n.source.agentId ? dir.nameOf({ type: "agent", id: n.source.agentId }) : "",
-                          label: n.source.label ?? "",
-                          service: n.latest.title ?? "",
-                        }
-                      : {}),
-                    defaultValue: NAMES,
-                  });
+          : n.kind === "usage_cap"
+            ? n.source.agentId
+              ? t("usageCaps.notice.agent", { name: NAMES })
+              : t("usageCaps.notice.workspace")
+            : n.kind === "app_created"
+              ? appCreatedLine(t, n)
+              : isDashboardNotice(n.kind)
+                ? t(`mobile.dashboards.notice.${n.kind}`, { names: NAMES, count: who.total, defaultValue: NAMES })
+                : n.kind === "skill_update"
+                  ? t(workspaceHeadline(n) ?? "skills.notice.updated", { name: n.source.label ?? "" })
+                  : t(`mobile.activity.kind.${kind}`, {
+                      names: NAMES,
+                      // `catch_up_closed`: the conversations it skipped.
+                      count: n.kind === "catch_up_closed" ? n.count : who.total,
+                      // `plan_reset_unknown`: the plan's name (`plan_lent`, `plan_model_dropped`: in `plan`).
+                      plan:
+                        (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "plan_model_dropped"
+                          ? n.latest.plan
+                          : n.latest.title) ?? "",
+                      // `plan_model_dropped`: the model that left the plan's list and what runs now.
+                      model: n.latest.title ?? "",
+                      runs: n.latest.nowModel ?? "",
+                      // `catch_up_closed_asker`: who was credited.
+                      who: n.latest.title ?? "",
+                      // `usage_limit`: the limit (who decides only) and the share used.
+                      amount: n.latest.limitUsd !== undefined ? formatUsd(i18n.language, n.latest.limitUsd) : "",
+                      percent: Math.round(n.latest.percent ?? 0),
+                      // `desktop_taken`: whose computer, said with its name's gender; `plan_lent`: the agent given the plan.
+                      ...(n.kind === "desktop_taken" || n.kind === "plan_lent"
+                        ? { agent: n.source.label ?? "", context: agentGrammar(n.source.label ?? "").context }
+                        : {}),
+                      // `admin_ask`: the agent to add and where, or the service whose webhook.
+                      ...(n.kind === "admin_ask"
+                        ? {
+                            agent: n.source.agentId ? dir.nameOf({ type: "agent", id: n.source.agentId }) : "",
+                            label: n.source.label ?? "",
+                            service: n.latest.title ?? "",
+                          }
+                        : {}),
+                      defaultValue: NAMES,
+                    });
   // Agents that failed for one cause close together: one line for all, who they are under it.
   const failed = runFailedLines(t, n, (id) => dir.nameOf({ type: "agent", id }));
   const parts = failed ? [failed.title] : template.split(NAMES);

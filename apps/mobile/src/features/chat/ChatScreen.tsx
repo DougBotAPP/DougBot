@@ -17,6 +17,7 @@ import {
   type ReceiptsState,
   type ReplyRef,
   type RunConsultation,
+  replyingUnder,
   type SearchHit,
   sendHelpers,
   typingIn,
@@ -60,13 +61,14 @@ import {
   consultBlocksNearEnd,
   consultNoticeFolds,
   consultsForLine,
+  relayedAnswers,
 } from "@dougbot/client/lib/consult-group";
 import { errorText, sendNeedsEdit } from "@dougbot/client/lib/errors";
 import { mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
 import { capitalize } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
-import { workIsOver } from "@dougbot/client/lib/long-work";
+import { workIsOver, workKeepsBusy } from "@dougbot/client/lib/long-work";
 import { supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
 import { isMediaAfterReply, isMediaAlone, mediaTabsOf, messageMediaOf, textOrMedia } from "@dougbot/client/lib/media";
 import { isEventLine } from "@dougbot/client/lib/notices";
@@ -77,6 +79,7 @@ import { retryAnswer } from "@dougbot/client/lib/retry-answer";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { lastPostedId } from "@dougbot/client/lib/timeline";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
@@ -178,6 +181,7 @@ import { usePlanHold } from "../ai/parts";
 import { BrowserCard, BrowserRunCard } from "../browser/BrowserCard";
 import { OpenHandoffProvider } from "../browser/open";
 import { useCallAction } from "../call/CallButton";
+import { CallVoiceBar } from "../call/CallVoiceBar";
 import { AllSheet } from "../chats/AllSheet";
 import { threadTitle } from "../chats/logic";
 import { ImageMaking } from "../files/ImageMaking";
@@ -218,6 +222,7 @@ import { ChatBackdrop } from "./ChatBackdrop";
 import { ChatSkeleton } from "./ChatSkeleton";
 import { ChatTitle } from "./ChatTitle";
 import { type OpenedMessages, OpenedMessagesContext } from "./ClippedMessage";
+import { ConsultPairRow } from "./ConsultGroup";
 import { ConversationSwitcher } from "./ConversationSwitcher";
 import { takeComposerRequest, useComposerRequest } from "./composer-request";
 import { conversationStart, introAtTop } from "./conversation-start";
@@ -235,6 +240,7 @@ import { useChatLive } from "./live";
 import {
   approvalIdOf,
   buildRows,
+  byTime,
   type ChatRow,
   conversationControls,
   dayInView,
@@ -330,7 +336,8 @@ type Row =
 
 const rowKey = (r: Row) => r.key;
 const isQuietLine = (r: Row | undefined) =>
-  r?.kind === "message" && (isEventLine(r.message.meta) || issueTakenOf(r.message.meta) !== null);
+  r?.kind === "message" &&
+  (r.standIn !== undefined || isEventLine(r.message.meta) || issueTakenOf(r.message.meta) !== null);
 /**
  * A row's type for the list, which keeps sizes per type: messages by how long they are and whether they carry a card
  * (as Expensify buckets them), so a row not measured yet is guessed close to its size and older pages land without a
@@ -338,6 +345,7 @@ const isQuietLine = (r: Row | undefined) =>
  */
 const rowType = (r: Row) => {
   if (r.kind !== "message") return r.kind;
+  if (r.standIn) return "consult-line";
   // A GIF or a sticker alone (ADR 0091) is about its picture's size, not a text's.
   if (voiceOf(r.message.meta)) return "message-voice";
   const media = r.message.body.trim() ? null : messageMediaOf(r.message.meta);
@@ -771,9 +779,42 @@ function Chat({
   const waitsKey = waitsNow.map((w) => `${w.agentId}:${w.runId}`).join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: new only when the waits change, not on every receipt
   const waits = useMemo(() => waitsNow, [waitsKey]);
+  // Questions agents asked other agents here: words another agent passes on fold into its next message as a quote,
+  // or into their pair row when no message quotes them (`relayedAnswers`).
+  const consultData = useConsultations(orgId, channelId).data;
+  const relaysNow = useMemo(() => {
+    const shown = isThread && threadId ? list.filter((m) => m.id !== threadId) : list.filter((m) => !m.threadId);
+    return relayedAnswers([...shown].sort(byTime), consultData ?? NO_CONSULTATIONS);
+  }, [isThread, threadId, list, consultData]);
+  const relaysKey = [
+    ...[...relaysNow.relays].map(([id, r]) => `${id}:${r.message.id}`),
+    ...[...relaysNow.standIns].map(([id, c]) => `${id}:${c.id}`),
+  ].join(" ");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `relaysKey` stands for the folds
+  const relays = useMemo(() => relaysNow, [relaysKey]);
+  const replying = useMemo(
+    () => (isThread ? new Map<string, string[]>() : replyingUnder(runs, topIds, linkThreads)),
+    [isThread, runs, topIds, linkThreads],
+  );
   // The messages' rows, built again only when the messages (or the thread's head) change: an agent's run events, many a
   // second while it works, touch only the live rows after them.
   const messageRows = useMemo<Row[]>(() => {
+    const withRelays = (rows: Row[]): Row[] =>
+      relays.relays.size === 0 && relays.standIns.size === 0
+        ? rows
+        : rows.map((row, i) => {
+            if (row.kind !== "message") return row;
+            const relay = relays.relays.get(row.message.id);
+            const standIn = relays.standIns.get(row.message.id);
+            if (relay) return { ...row, relay };
+            if (standIn) return { ...row, standIn, grouped: false };
+            // Under a pair row, a row of the same agent shows its face and name again, as on the web.
+            const prev = rows[i - 1];
+            return row.grouped && prev?.kind === "message" && relays.standIns.has(prev.message.id)
+              ? { ...row, grouped: false, above: undefined }
+              : row;
+          });
+    const folded = (m: Message) => relays.relayed.has(m.id) && !relays.standIns.has(m.id);
     if (isThread && threadId) {
       const root = list.find((m) => m.id === threadId);
       const replies = list.filter((m) => m.id !== threadId);
@@ -805,12 +846,12 @@ function Chat({
               },
             ]
           : [];
-      return [...head, ...buildRows(replies, (m) => superseded.has(m.id))];
+      return withRelays([...head, ...buildRows(replies, (m) => superseded.has(m.id) || folded(m))]);
     }
     // A thread's replies live in the thread; the channel shows its link.
-    const hidden = (m: Message) => superseded.has(m.id) || Boolean(m.threadId);
-    return buildRows(list, hidden);
-  }, [isThread, threadId, list, thread.data, channel?.name, dm, superseded, t]);
+    const hidden = (m: Message) => superseded.has(m.id) || Boolean(m.threadId) || folded(m);
+    return withRelays(buildRows(list, hidden));
+  }, [isThread, threadId, list, thread.data, channel?.name, dm, superseded, relays, t]);
   // Replies being written here, where their messages will land (docs/adr/doug-0054-rich-answers.md). Their runs are
   // kept (`draftedRuns`): the message that ends one takes its place without rising in, nothing moves.
   const draftedRuns = useRef(new Set<string>());
@@ -883,7 +924,6 @@ function Chat({
   // and posted nothing yet: its reply brings the row), and the working line without the questions a reply near the
   // end shows (an asker at work shows none: the line says them).
   // An exchange between the same two agents draws on its first asking run's reply (`asExchanges`).
-  const consultData = useConsultations(orgId, channelId).data;
   const consultList = useMemo(() => (consultData ? asExchanges(consultData) : NO_CONSULTATIONS), [consultData]);
   const liveTurns = useMemo(
     () => new Set(atWork.flatMap((r) => (shownMessages.some((m) => m.agentRunId === r.runId) ? [] : [r.runId]))),
@@ -1775,11 +1815,17 @@ function Chat({
       ),
     [workingRuns.data],
   );
+  // A long work here at work or in line: calm chat's dots show for it as for a live run (ADR doug-0046 addendum
+  // 2026-12-04).
+  const busyWork = shownMessages.find((m) => m.author.type === "agent" && m.longWork && workKeepsBusy(m.longWork));
+  const longBusy = Boolean(busyWork);
   // The working line's words and what it does, for the timeline's last row (`WorkRow`).
   const workLine: ComponentProps<typeof WorkingLine> | null =
     member && !awayAsk && !waitingFirst
       ? {
           runs,
+          busy: longBusy,
+          busyAgentId: busyWork?.author.id ?? null,
           consults: lineConsults,
           typing,
           plans,
@@ -2154,27 +2200,18 @@ function Chat({
                 },
               ]
             : []),
-          // Agent conversations offer live voice (waveform); human-only conversations keep regular person-to-person
-          // audio calls (handset), never gated on the workspace's AI voice key.
-          ...(controls.liveVoice
+          // Human-only conversations keep regular person-to-person audio calls (handset) in the header;
+          // agent live voice (`waveform`) sits at the end of the composer bar beside the microphone.
+          ...(!controls.liveVoice && controls.callable
             ? [
                 {
-                  icon: "waveform" as const,
-                  sf: "waveform" as const,
-                  label: liveVoice.label,
-                  onPress: liveVoice.onPress,
+                  icon: "handset" as const,
+                  sf: "phone" as const,
+                  label: callAction.label,
+                  onPress: callAction.run,
                 },
               ]
-            : controls.callable
-              ? [
-                  {
-                    icon: "handset" as const,
-                    sf: "phone" as const,
-                    label: callAction.label,
-                    onPress: callAction.run,
-                  },
-                ]
-              : []),
+            : []),
           // "···", the options, where finding here lives in every conversation.
           { icon: "more" as const, sf: "ellipsis" as const, label: t("mobile.chat.options"), onPress: openOptions },
         ]
@@ -2388,7 +2425,9 @@ function Chat({
         }
         meId={meId}
         thread={isThread ? undefined : linkThreads.get(item.message.id)}
+        replying={isThread ? undefined : replying.get(item.message.id)?.join(",")}
         inThread={isThread}
+        relay={item.relay}
         {...(onLongPress || holdsDecision(item.message) ? { onLongPress: onLongPress ?? sheetMenu } : {})}
         onRetry={onRetry}
         onQuote={onQuote}
@@ -2396,7 +2435,7 @@ function Chat({
         seenBy={item.message.id === seenId ? seenBy : undefined}
       />
     ),
-    [isThread, linkThreads, meId, onLongPress, sheetMenu, onRetry, onQuote, markAt, receipt, seenId, seenBy],
+    [isThread, linkThreads, replying, meId, onLongPress, sheetMenu, onRetry, onQuote, markAt, receipt, seenId, seenBy],
   );
 
   const renderItem = useCallback(
@@ -2474,6 +2513,17 @@ function Chat({
             </Animated.View>
           );
         case "message":
+          // A consulted agent's words no message of its asker quotes: its question's pair row in their place (hidden in calm chat).
+          if (item.standIn)
+            return calmChat(org) ? null : (
+              <ConsultPairRow
+                askerId={item.standIn.agentId}
+                channelId={item.message.channelId}
+                items={[item.standIn]}
+                place="line"
+                gap={item.afterLine ? rhythm.part : rhythm.turn}
+              />
+            );
           // What reached an agent's conversation (a routine's report, another agent's answer) and a routine
           // that ran in the background: quiet lines, never a person's or the agent's own voice.
           if (isEventLine(item.message.meta))
@@ -2563,6 +2613,7 @@ function Chat({
       menuOf,
       offerAt,
       dir,
+      org,
     ],
   );
 
@@ -3438,6 +3489,8 @@ function Chat({
                     style={StyleSheet.absoluteFill}
                   />
                   <Connection status={realtime} />
+                  {/* A call with this agent, had here (its bar at the top is on every other screen). */}
+                  <CallVoiceBar channelId={channelId} />
                   {banner && !org?.deletion ? <NoAiBanner banner={banner} /> : null}
                   <UnavailableLines notices={notices} />
                   {/* Who is working, right above the composer (as on the web), while they work; a request waiting out
@@ -3511,9 +3564,9 @@ function Chat({
                       voiceOn={voiceOn}
                       prepareVoiceSend={prepareVoiceFromField}
                       onVoiceSent={voiceSentFromField}
-                      // The green button at the field's end records a voice message; where they are off, it says
-                      // how to turn them on (live voice is the waveform in the bar).
-                      {...(controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}
+                      liveVoice={controls.liveVoice ? liveVoice : null}
+                      // Where neither live voice nor voice messages are active on a callable chat, show why voice is off.
+                      {...(!controls.liveVoice && controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}
                     />
                   ) : (
                     <>
@@ -3605,7 +3658,7 @@ const ChatComposer = memo(function ChatComposer({
     threadId,
     authorId,
     enabled: voiceOn,
-    green: !composer.sendEmpty,
+    green: !composer.sendEmpty && !composer.liveVoice,
     hasAttachments: Boolean(composer.sendEmpty),
     prepareSend: prepareVoiceSend,
     onSent: onVoiceSent,

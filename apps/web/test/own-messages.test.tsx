@@ -5,7 +5,7 @@ setupDom();
 
 import type { Message } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, comfortable, createFakeApi, ENG_ID, NOW, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -27,7 +27,7 @@ const said = (id: string, who: string, body: string, minutes: number, extra: Par
   }) as Message;
 
 async function open(messages: Message[]) {
-  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(comfortable(seedState({ messages }))) });
+  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState({ messages })) });
   await settle(10);
 }
 
@@ -50,7 +50,7 @@ const row = (id: string) => {
 };
 
 describe("my own messages sit on the right", () => {
-  test("mine get the own class and their place in the run; others' rows stay as they were", async () => {
+  test("mine get the own class and their place in the run; others' rows are bubbles of their own", async () => {
     await open([
       said("j1", "u-joao", "Bom dia!", 10),
       said("w1", "u-walter", "Vi o alerta também", 9),
@@ -67,9 +67,11 @@ describe("my own messages sit on the right", () => {
       [true, "end"],
       [true, "solo"],
     ]);
+    // Bubbles for everyone (ADR doug-0046 addendum 2026-12-04): theirs stand on the left in a run of their own.
     for (const id of ["j1", "a1"]) {
       expect(row(id).classList.contains("ac-msg--own")).toBe(false);
-      expect(row(id).dataset.run).toBeUndefined();
+      expect(row(id).dataset.look).toBe("bubbles");
+      expect(row(id).dataset.run).toBe("solo");
     }
     // No face; the name and time stay for screen readers, and the bar is still named after me.
     expect(row("w1").querySelector(".ac-msg__avatar")).toBeNull();
@@ -77,17 +79,21 @@ describe("my own messages sit on the right", () => {
     expect(head?.className).toBe("ac-visually-hidden");
     expect(head?.textContent).toContain("Walter");
     expect(within(row("w1")).getByRole("toolbar", { name: "Ações da mensagem de Walter" })).toBeTruthy();
-    // The time once per run, under its last row (never read twice).
-    expect(["w1", "w2", "w3", "w4"].map((id) => Boolean(row(id).querySelector(".ac-msg__own-time")))).toEqual([
-      false,
-      false,
+    // The time once per run, on a group's line over its first bubble ("Você · 09:12", never read twice); the later
+    // bubbles keep only their receipt's slot at their end. Nothing under a bubble.
+    expect(["w1", "w2", "w3", "w4"].map((id) => Boolean(row(id).querySelector(".ac-msg__own-head")))).toEqual([
       true,
+      false,
+      false,
       true,
     ]);
-    expect(row("w3").querySelector(".ac-msg__own-time")?.getAttribute("aria-hidden")).toBe("true");
+    expect(row("w1").querySelector(".ac-msg__own-head")?.getAttribute("aria-hidden")).toBe("true");
+    expect(row("w1").querySelector(".ac-msg__own-head time")?.textContent).toMatch(/\d/);
+    for (const id of ["w2", "w3"]) expect(row(id).querySelector(".ac-msg__text .ac-msg__time")).toBeNull();
+    for (const id of ["w1", "w2", "w3", "w4"]) expect(row(id).querySelector(".ac-msg__own-foot")).toBeNull();
   });
 
-  test("the receipt follows the time under the turn's last bubble, and no time hangs in the far-left column", async () => {
+  test("the receipt follows the time at the bubble's end, and no time hangs in the far-left column", async () => {
     await open([
       said("w1", "u-walter", "Vi o alerta também", 9),
       said("w2", "u-walter", "Estou no celular", 9),
@@ -96,15 +102,16 @@ describe("my own messages sit on the right", () => {
         receipts: { seenBy: [ADA_ID], pickedBy: [], handled: [] },
       }),
     ]);
-    // Time, then the check, one line under the turn's last bubble ("8:39 PM ✓"); nothing left of the bubble.
-    const foot = row("w3").querySelector(".ac-msg__own-foot") as HTMLElement;
-    expect([...foot.children].map((part) => part.className)).toEqual(["ac-msg__own-time", "ac-msg__aside"]);
-    expect(foot.querySelector(".ac-msg__aside .ac-receipt__check")?.tagName).toBe("BUTTON");
+    // The check at the end of the turn's last bubble (its time is on the group's line); nothing left of the bubble or
+    // under it.
+    const stamp = row("w3").querySelector(".ac-msg__text .ac-msg__stamp") as HTMLElement;
+    expect([...stamp.children].map((part) => part.className)).toEqual(["ac-msg__aside"]);
+    expect(stamp.querySelector(".ac-msg__aside .ac-receipt__check")?.tagName).toBe("BUTTON");
     expect(row("w3").querySelector(".ac-msg__gutter--aside")).toBeNull();
     // The rows before a run's last: no hover time in the far-left column, where everyone else's grouped rows have it.
     for (const id of ["w1", "w2", "w3"])
       expect(row(id).querySelector(".ac-msg__gutter, .ac-msg__gutter-time")).toBeNull();
-    for (const id of ["w1", "w2"]) expect(row(id).querySelector(".ac-msg__own-foot")).toBeNull();
+    for (const id of ["w1", "w2", "w3"]) expect(row(id).querySelector(".ac-msg__own-foot")).toBeNull();
   });
 
   test("something under a bubble ends the run's look: the next bubble doesn't square off against it", async () => {
@@ -156,8 +163,8 @@ describe("my own messages sit on the right", () => {
     expect(row("w1").textContent).toContain("Não enviada. Algo deu errado.");
     expect(within(row("w1")).getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
     expect(row("w2").classList.contains("ac-msg--pending")).toBe(true);
-    const status = row("w2").querySelector(".ac-msg__own-time");
-    expect(status?.classList.contains("ac-msg__status")).toBe(true);
+    // In the time's place at the bubble's end.
+    const status = row("w2").querySelector(".ac-msg__text .ac-msg__stamp .ac-msg__status");
     expect(status?.textContent).toContain("enviando");
     expect(status?.getAttribute("aria-hidden")).toBeNull();
   });
@@ -330,7 +337,8 @@ describe("the bar hugs my message, a GIF or a picture too", () => {
       // Off touch the bar stands at `right: calc(100% + 2px)` of the body: the body is the bubble's (or GIF's) width.
       expect(row(id).querySelector(".ac-msg__body > .ac-msg__actions")?.getAttribute("role")).toBe("toolbar");
     }
-    expect(taking(row("w1"))).toEqual(["ac-msg__text", "ac-msg__own-foot"]);
+    expect(taking(row("w1"))).toEqual(["ac-msg__own-head", "ac-msg__text"]);
+    // A GIF is no bubble: its time goes under it.
     expect(taking(row("w2"))).toEqual(["ac-gif", "ac-msg__own-foot"]);
     expect((row("w2").querySelector(".ac-gif") as HTMLElement).style.getPropertyValue("--gif-w")).toBe("300px");
     // Someone else's GIF: their face and the bar on the row's right, as before.
@@ -378,7 +386,7 @@ describe("a message I send keeps its size when the server has it", () => {
 
   test("sending and sent: the same row, the same parts, the time in the sending state's box; nothing scrolls", async () => {
     let release = () => {};
-    const state = comfortable(seedState({ messages: [said("j1", "u-joao", "Bom dia!", 10)] }));
+    const state = seedState({ messages: [said("j1", "u-joao", "Bom dia!", 10)] });
     state.holdPosts = new Promise<void>((r) => {
       release = r;
     });
@@ -405,12 +413,11 @@ describe("a message I send keeps its size when the server has it", () => {
     expect(last.classList.contains("ac-msg--pending")).toBe(true);
     const before = [shape(first), shape(last)];
     expect(before.map((s) => s.run)).toEqual(["start", "end"]);
-    // The run's first row has no line under its bubble while it sends either (its state is read in its hidden head).
-    expect(before[0]?.parts).toEqual(["ac-visually-hidden", "ac-msg__text"]);
-    expect(first.querySelector(".ac-visually-hidden")?.textContent).toContain("enviando");
-    expect(before[1]?.parts).toEqual(["ac-visually-hidden", "ac-msg__text", "ac-msg__own-foot"]);
-    const foot = last.querySelector(".ac-msg__own-foot");
-    expect(foot?.querySelector(".ac-msg__status")?.textContent).toContain("enviando");
+    // The run's first row keeps its group line over the bubble; nothing goes under either bubble while they send.
+    expect(before[0]?.parts).toEqual(["ac-visually-hidden", "ac-msg__own-head", "ac-msg__text"]);
+    expect(first.querySelector(".ac-msg__text .ac-msg__stamp .ac-msg__status")?.textContent).toContain("enviando");
+    expect(before[1]?.parts).toEqual(["ac-visually-hidden", "ac-msg__text"]);
+    expect(last.querySelector(".ac-msg__text .ac-msg__stamp .ac-msg__status")?.textContent).toContain("enviando");
     const list = screen().getByRole("region", { name: "Mensagens" });
     const scrolled: unknown[] = [];
     list.scrollTo = ((opts: ScrollToOptions) => scrolled.push(opts)) as typeof list.scrollTo;
@@ -421,9 +428,9 @@ describe("a message I send keeps its size when the server has it", () => {
     expect(rowWith("segunda")).toBe(last);
     expect(last.classList.contains("ac-msg--pending")).toBe(false);
     expect([shape(first), shape(last)]).toEqual(before);
-    // The time took the sending state's place in the same box.
-    expect(last.querySelector(".ac-msg__own-foot") === foot).toBe(true);
-    expect(foot?.querySelector(".ac-msg__own-time")?.textContent).toMatch(/\d/);
+    // Sent: the sending state leaves the bubbles' end, the time is the group line's.
+    for (const row of [first, last]) expect(row.querySelector(".ac-msg__text .ac-msg__status")).toBeNull();
+    expect(first.querySelector(".ac-msg__own-head time")?.textContent).toMatch(/\d/);
     expect(scrolled).toEqual([]);
     expect(list.scrollTop).toBe(top);
   });

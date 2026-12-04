@@ -1,10 +1,8 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
 import type { AgentBrowserSettings, BrowserHandoff, DesktopStatus, PageTarget, ScreenKind } from "../api/types";
-import { timeLeft } from "../lib/format";
 import { can } from "../lib/permissions";
 import { screenId } from "../lib/seat";
 import { useSeat, useSeatFor } from "../lib/seat-context";
@@ -86,20 +84,6 @@ export function handoffIsMine(
   return h.requestedForUserId
     ? h.requestedForUserId === meId
     : can(org, full ? "control_computers" : "control_browsers");
-}
-
-/** The time a waiting request has left ("24 h", "45 min"); null without a deadline or once it passed. */
-export function handoffTimeLeft(t: TFunction, h: Pick<BrowserHandoff, "expiresAt">, now = Date.now()): string | null {
-  return h.expiresAt ? timeLeft(t, h.expiresAt, new Date(now)) : null;
-}
-
-/** How much of a waiting request's time is left, 0–1 (the card's fuse). */
-export function handoffFuse(h: Pick<BrowserHandoff, "createdAt" | "expiresAt">, now = Date.now()): number {
-  if (!h.expiresAt) return 0;
-  const start = new Date(h.createdAt).getTime();
-  const end = new Date(h.expiresAt).getTime();
-  if (end <= start) return 0;
-  return Math.min(1, Math.max(0, (end - now) / (end - start)));
 }
 
 /** A tool of one of the agent's screens: its browser (`browser_open`, …) or its desktop (`desktop_do`, …). */

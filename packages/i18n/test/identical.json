@@ -406,7 +406,8 @@
       "portal.typesLower.reel",
       "portal.typesLower.story",
       "bugReport.pullRequest",
-      "lab.apps"
+      "lab.apps",
+      "integrations.badge"
     ],
     "es": [
       "liveVoice.phoneLine.gptLive",
@@ -764,7 +765,10 @@
       "bugReport.pullRequest",
       "bugReport.plan",
       "lab.apps",
-      "onboarding.first.personal"
+      "onboarding.first.personal",
+      "integrations.badge",
+      "integrations.color",
+      "integrations.colorOf"
     ],
     "fr": [
       "approval.draft.body",
@@ -1377,7 +1381,9 @@
       "lab.memoryNotes",
       "lab.sessionFirst",
       "lab.portal.clients",
-      "onboarding.first.agents"
+      "onboarding.first.agents",
+      "integrations.badge",
+      "approval.change.message"
     ],
     "de": [
       "approval.draft.bcc",
@@ -1954,7 +1960,10 @@
       "lab.apps",
       "lab.folders.name",
       "lab.review.video",
-      "lab.folders.inOther"
+      "lab.folders.inOther",
+      "integrations.badge",
+      "integrations.name",
+      "devices.permission.names.automation"
     ],
     "it": [
       "portal.history.slide",
@@ -2430,7 +2439,8 @@
       "bugReport.pullRequest",
       "bugReport.output",
       "lab.review.video",
-      "lab.folders.inOther"
+      "lab.folders.inOther",
+      "integrations.badge"
     ],
     "nl": [
       "approval.draft.bcc",
@@ -3188,7 +3198,9 @@
       "lab.home.inReview",
       "lab.review.video",
       "onboarding.first.agents",
-      "lab.folders.inOther"
+      "lab.folders.inOther",
+      "integrations.badge",
+      "devices.permission.names.camera"
     ],
     "ja": [
       "approval.draft.bcc",
@@ -4292,7 +4304,9 @@
       "portal.typesLower.carousel",
       "portal.typesLower.story",
       "bugReport.pullRequest",
-      "lab.review.video"
+      "lab.review.video",
+      "integrations.badge",
+      "integrations.edit"
     ],
     "tr": [
       "liveVoice.phoneLine.gptLive",
@@ -5455,7 +5469,8 @@
       "vidro.home.widget",
       "vidro.phone.agent",
       "vidro.phone.minutes",
-      "vidro.place.chats"
+      "vidro.place.chats",
+      "shortcuts.agent"
     ],
     "de": [
       "activityNow.kind.browser",
@@ -5566,7 +5581,8 @@
       "vidro.place.chats",
       "vidro.place.portal",
       "vidro.place.tools",
-      "vidro.toolName.team"
+      "vidro.toolName.team",
+      "shortcuts.agent"
     ],
     "it": [
       "activityNow.kind.browser",
@@ -5778,7 +5794,8 @@
       "vidro.place.tools",
       "vidro.sheet.devMode",
       "vidro.toolName.team",
-      "wiki.links"
+      "wiki.links",
+      "shortcuts.agent"
     ],
     "ja": [
       "agentLite.ai",
@@ -5985,7 +6002,8 @@
       "vidro.home.w.whatsapp",
       "vidro.phone.agent",
       "vidro.phone.minutes",
-      "vidro.place.portal"
+      "vidro.place.portal",
+      "shortcuts.agent"
     ],
     "ru": [
       "browser.live.key.Enter",
@@ -6039,7 +6057,9 @@
       "tray.label",
       "servers.cloud",
       "prefs.thisMac.placeCloud",
-      "own.back"
+      "own.back",
+      "notch.workspaces",
+      "notch.online"
     ],
     "es": [
       "onboarding.flow.brand.instagram",
@@ -6094,7 +6114,8 @@
       "tray.label",
       "servers.cloud",
       "prefs.thisMac.placeCloud",
-      "own.back"
+      "own.back",
+      "notch.agents"
     ],
     "de": [
       "onboarding.flow.brand.instagram",
@@ -6126,7 +6147,8 @@
       "tray.label",
       "servers.cloud",
       "prefs.thisMac.placeCloud",
-      "own.back"
+      "own.back",
+      "permissionAsk.panes.automation"
     ],
     "it": [
       "onboarding.flow.brand.instagram",
@@ -6190,7 +6212,9 @@
       "tray.label",
       "servers.cloud",
       "prefs.thisMac.placeCloud",
-      "own.back"
+      "own.back",
+      "notch.agents",
+      "permissionAsk.panes.camera"
     ],
     "ja": [
       "onboarding.flow.brand.instagram",

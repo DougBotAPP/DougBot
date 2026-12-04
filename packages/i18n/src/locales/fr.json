@@ -43,6 +43,13 @@
     "wrapLines": "Retour à la ligne",
     "raw": "Brut",
     "table": "Tableau",
+    "tableRows_one": "Tableau · {{count}} ligne",
+    "tableRows_many": "Tableau · {{count}} lignes",
+    "tableRows_other": "Tableau · {{count}} lignes",
+    "tableSeeAll": "Voir les {{count}} lignes",
+    "tableRowCount_one": "{{count}} ligne",
+    "tableRowCount_many": "{{count}} lignes",
+    "tableRowCount_other": "{{count}} lignes",
     "chartItem": "Élément",
     "chartShare": "Part",
     "you": "vous",
@@ -4296,17 +4303,23 @@
     "lead": "Quand {{name}} demande à une personne avant d’agir.",
     "always": {
       "title": "Toujours demander",
-      "text": "Demande avant de modifier quoi que ce soit, ici, sur son ordinateur ou dans une app."
+      "text": "Demande avant de modifier quoi que ce soit, ici, sur son ordinateur ou dans une app.",
+      "when": "Toujours"
     },
     "risky": {
       "title": "Seulement ce qui est risqué",
-      "text": "Demande avant de supprimer, envoyer ou payer."
+      "text": "Demande avant de supprimer, envoyer ou payer.",
+      "when": "Seulement si c’est risqué"
     },
     "never": {
       "title": "Ne jamais demander",
-      "text": "Ne demande rien, même pour un merge, un deploy, un paiement ou dans une routine."
+      "text": "Ne demande rien, même pour un merge, un deploy, un paiement ou dans une routine.",
+      "when": "Jamais"
     },
     "change": "Changer quand il demande",
+    "whenAsks": "Demander avant d’agir",
+    "likeWorkspace": "comme le workspace",
+    "whenAsksLine": "Demander avant d’agir : {{level}}",
     "now": "{{name}} désormais : {{level}}.",
     "nowEveryAgent": "Tous les agents désormais : {{level}}.",
     "undo": "Annuler",
@@ -4596,7 +4609,8 @@
       "adminOnly": "Un admin le connecte",
       "continuing": "Connecté, on continue",
       "asked": "En attente de {{names}} pour le connecter",
-      "expired": "N'attend plus {{name}}"
+      "expired": "N'attend plus {{name}}",
+      "connector": "Connecteur"
     },
     "invite": {
       "title_one": "Inviter {{count}} personne",
@@ -4706,6 +4720,11 @@
     "group": "Ce qu'il a livré",
     "screenshot": "Capture",
     "showAll": "Tout afficher"
+  },
+  "hiddenInstructions": {
+    "line_one": "{{sites}} contenait des instructions cachées destinées aux agents IA. Elles ont été ignorées.",
+    "line_many": "{{sites}} contenaient des instructions cachées destinées aux agents IA. Elles ont été ignorées.",
+    "line_other": "{{sites}} contenaient des instructions cachées destinées aux agents IA. Elles ont été ignorées."
   },
   "agentActions": {
     "issue": {
@@ -5261,6 +5280,7 @@
     "labelFile": "Le fichier {{path}}",
     "placeholder": "Saisissez-le ici",
     "account": "Compte : {{username}}.",
+    "accountShort": "compte {{username}}",
     "private": "Envoyé chiffré directement à l'ordinateur. Il reste hors du chat et loin de l'agent.",
     "send": "Envoyer",
     "decline": "Refuser",
@@ -5687,6 +5707,7 @@
     },
     "card": {
       "save": "Enregistrer dans le Vault",
+      "saveFor": "Enregistrer dans le Vault pour {{agent}}",
       "saveText": "La prochaine fois, vos agents l'utilisent sans vous le demander.",
       "scope": "Enregistrer en tant que",
       "personalText": "Vous seul le voyez",
@@ -5720,7 +5741,8 @@
     "skip": "Passer",
     "skipFailed": "Impossible de passer la question. Réessayez.",
     "dismissed": "{{name}} a passé cette question.",
-    "dismissedByYou": "Vous avez passé cette question."
+    "dismissedByYou": "Vous avez passé cette question.",
+    "orAnswerInChat": "Ou répondez dans le chat ci-dessous"
   },
   "ask": {
     "kindOther": {
@@ -5819,7 +5841,7 @@
     "askManyOther_other": "J'ai besoin d'un accord pour continuer ces {{count}} actions :",
     "all": {
       "approve": "Tout approuver",
-      "refuse": "Pas maintenant pour tout",
+      "refuse": "Tout refuser",
       "partial": "Vous pouvez décider pour {{mine}} sur {{count}} : Tout approuver ne couvre que celles-là. Les autres attendent {{who}}.",
       "partialAdmin": "un admin",
       "waitingCount_one": "{{count}} en attente",
@@ -5859,6 +5881,7 @@
       "to": "À",
       "cc": "Cc",
       "bcc": "Cci",
+      "attachments": "Pièces jointes",
       "subject": "Objet",
       "noSubject": "(sans objet)",
       "toSender": "À l’expéditeur du message",
@@ -5920,7 +5943,30 @@
     "refusedByYou": "Refusée par vous · {{when}}",
     "expiresIn": "Expire dans {{time}}",
     "expired": "Expirée",
-    "expiresDetail": "expire dans {{time}}",
+    "change": {
+      "description": "Nouvelle description",
+      "comment": "Commentaire",
+      "message": "Message",
+      "text": "Texte"
+    },
+    "warning": {
+      "production": "Part en production",
+      "leaves": "Sort de l'entreprise · irréversible",
+      "leavesPersonal": "Part chez quelqu'un d'autre · irréversible",
+      "noUndo": "Irréversible",
+      "revert": "Annulable avec un revert",
+      "unsent": "Reste dans les brouillons : rien n'est envoyé"
+    },
+    "seeAll": "Tout voir",
+    "seeRequest": "Voir toute la demande",
+    "seeWholeText": "Voir tout le texte",
+    "requestDetails": "Détails de la demande",
+    "validUntil": "Valable jusqu'à {{when}}",
+    "asksYou": "<b>{{name}}</b> demande votre approbation",
+    "asksAny": "<b>{{name}}</b> demande une approbation",
+    "openIn": "Ouvrir dans {{service}}",
+    "from": "depuis {{mailbox}}",
+    "nextTime": "La prochaine fois",
     "ahead": {
       "line": "Approuve une action future : elle s'exécute toute seule {{when}}, sans redemander",
       "scheduled": "Prévue {{when}}",
@@ -5958,7 +6004,24 @@
         "other": "Approuver {{target}}"
       },
       "github": {
-        "merge_pull_request": "Faire le merge de la PR #{{number}} dans {{repo}}",
+        "merge_pull_request": "Faire le merge de la PR #{{number}}",
+        "pull": {
+          "body": "Mettre à jour la description de la PR #{{number}}",
+          "title": "Renommer la PR #{{number}}",
+          "close": "Fermer la PR #{{number}}",
+          "reopen": "Rouvrir la PR #{{number}}",
+          "other": "Modifier la PR #{{number}}"
+        },
+        "issue": {
+          "body": "Mettre à jour la description de l'issue #{{number}}",
+          "title": "Renommer l'issue #{{number}}",
+          "close": "Fermer l'issue #{{number}}",
+          "reopen": "Rouvrir l'issue #{{number}}",
+          "other": "Modifier l'issue #{{number}}"
+        },
+        "comment": "Commenter l'issue #{{number}}",
+        "createIssue": "Créer l'issue « {{title}} »",
+        "createPull": "Ouvrir la PR « {{title}} »",
         "pull_request_review_write": "Relire la PR #{{number}} dans {{repo}}",
         "actions_run_trigger": "Lancer {{method}} dans {{repo}}",
         "delete_repository": "Supprimer le dépôt {{repo}}"
@@ -6229,6 +6292,7 @@
       "issueStatus": "<b>{{name}}</b> a déplacé une tâche que vous suivez",
       "issueDone": "<b>{{name}}</b> a terminé une tâche que vous suivez",
       "approval": "<b>{{name}}</b> a demandé une approbation",
+      "approvalDoing": "<b>{{name}}</b> veut {{doing}}",
       "missionFinished": "<b>{{name}}</b> a terminé une mission",
       "missionStopped": "<b>{{name}}</b> a arrêté une mission",
       "routineFinished": "<b>{{name}}</b> a terminé une routine",
@@ -6433,7 +6497,6 @@
     "summary_one": "{{count}} demande vous attend",
     "summary_many": "{{count}} demandes vous attendent",
     "summary_other": "{{count}} demandes vous attendent",
-    "urgent": "la plus urgente expire dans {{time}}",
     "nothing": "Rien ne vous attend pour le moment.",
     "search": "Rechercher des demandes",
     "filters": "Filtrer",
@@ -6457,8 +6520,6 @@
       "draft": "veut enregistrer un brouillon d'e-mail",
       "other": "demande une approbation"
     },
-    "left": "{{time}} pour décider",
-    "leftUrgent": "expire dans {{time}}",
     "trait": {
       "production": "Production",
       "irreversible": "Irréversible",
@@ -6585,7 +6646,7 @@
         "readsOnly": "Lecture seule"
       },
       "undo": "Annuler",
-      "deadline": "Temps restant",
+      "deadline": "Valable jusqu'à",
       "decides": "Qui décide",
       "state": "Statut",
       "why": "Pourquoi {{name}} demande",
@@ -7604,6 +7665,7 @@
         "model_unlisted": "OpenRouter ne propose plus {{model}}. Choisissez un autre modèle dans les paramètres de l'agent.",
         "no_ai": "L'agent n'avait aucune IA disponible.",
         "person_limit": "La personne qui a demandé a atteint sa limite d'utilisation ce mois-ci.",
+        "usage_cap": "Un plafond d'utilisation a été atteint. En attente de réinitialisation.",
         "org_paused": "Les agents de l'espace de travail sont en pause.",
         "org_suspended": "L'espace de travail n'est pas disponible.",
         "org_deleting": "L'espace de travail est en cours de suppression.",
@@ -10340,7 +10402,8 @@
         "duplicate": "Doublon, ignoré",
         "bad_signature": "Refusé : signature incorrecte",
         "too_large": "Refusé : plus de 256 Ko",
-        "rate_limited": "Refusé : trop d'appels par minute"
+        "rate_limited": "Refusé : trop d'appels par minute",
+        "usage_cap": "Refusée : plafond d’utilisation atteint"
       }
     },
     "setup": {
@@ -10637,6 +10700,11 @@
         "text": "À l'arrivée d'un e-mail, l'agent prépare la réponse.",
         "prompt": "Lisez l'e-mail reçu et dites de quoi il s'agit et à quel point c'est urgent. Rédigez une proposition de réponse, sans l'envoyer."
       },
+      "inbox": {
+        "name": "E-mails qui attendent une réponse",
+        "text": "Les jours ouvrés à 9 h et 14 h, ce qui attend une réponse, avec un brouillon.",
+        "prompt": "Regarde les e-mails arrivés depuis la dernière fois. Liste ceux qui demandent une réponse, du plus urgent au moins urgent, et rédige un brouillon de réponse pour chacun, sans l'envoyer."
+      },
       "tickets": {
         "name": "Tickets sans réponse",
         "text": "Les jours ouvrés à 9 h et 14 h, qui attend encore.",
@@ -10731,6 +10799,11 @@
         "name": "Relire les nouvelles PR",
         "text": "Quand une PR s'ouvre, l'agent la lit et la commente.",
         "prompt": "Lis le diff de la nouvelle PR, signale les risques et dis quoi tester à la main."
+      },
+      "openPrs": {
+        "name": "PR en attente de relecture",
+        "text": "Les jours ouvrés à 10 h, les PR ouvertes que personne n'a relues.",
+        "prompt": "Regarde les PR ouvertes qui attendent encore une relecture. Pour chacune, dis ce qu'elle change, depuis combien de temps elle attend et ce qu'il faut regarder en premier."
       },
       "week": {
         "name": "Bilan de la semaine",
@@ -10999,6 +11072,7 @@
       "interrupted": "Interrompue par un redémarrage du serveur",
       "no_ai": "L'agent n'avait aucune IA disponible",
       "person_limit": "Non lancée : la personne qui l'a créée a atteint sa limite d'utilisation ce mois-ci",
+      "usage_cap": "Ignorée : plafond d'utilisation atteint",
       "org_paused": "Pas exécutée : les agents de l'espace de travail étaient en pause",
       "org_suspended": "Pas exécutée : l'espace de travail était indisponible",
       "org_deleting": "Pas exécutée : l'espace de travail était en cours de suppression",
@@ -11900,6 +11974,9 @@
       "replies_one": "{{count}} réponse",
       "replies_many": "{{count}} réponses",
       "replies_other": "{{count}} réponses",
+      "replying_one": "{{names}} répond dans le fil",
+      "replying_many": "{{names}} répondent dans le fil",
+      "replying_other": "{{names}} répondent dans le fil",
       "taskReplies_one": "Tâche #{{number}} · {{count}} réponse",
       "taskReplies_many": "Tâche #{{number}} · {{count}} réponses",
       "taskReplies_other": "Tâche #{{number}} · {{count}} réponses",
@@ -12534,7 +12611,31 @@
     "agentTitle": "Compétences",
     "agentSubtitle": "Ce que {{name}} peut ouvrir au besoin.",
     "agentEmpty": "{{name}} n'a pas encore de compétences.",
-    "manage": "Gérer les compétences"
+    "manage": "Gérer les compétences",
+    "fromRun": {
+      "action": "Enregistrer comme compétence",
+      "title": "Enregistrer comme compétence",
+      "subtitle": "Transformez ces étapes en une compétence réutilisable pour vos agents.",
+      "name": "Nom de la compétence",
+      "description": "Quand l’utiliser",
+      "steps_one": "1 étape",
+      "steps_other": "{{count}} étapes",
+      "variables": "Variables (facultatif)",
+      "addVariable": "Ajouter une variable",
+      "varNamePlaceholder": "Nom (ex. client)",
+      "varExamplePlaceholder": "Exemple ou valeur par défaut",
+      "removeVariable": "Supprimer la variable",
+      "personalOnly": "Enregistrer uniquement pour moi",
+      "personalNote": "Enregistrée dans vos compétences personnelles.",
+      "updating": "Déjà enregistrée sous {{name}}. L’enregistrement la met à jour.",
+      "save": "Enregistrer la compétence",
+      "saving": "Enregistrement…",
+      "saved": "Compétence {{name}} enregistrée.",
+      "open": "Ouvrir",
+      "undo": "Annuler",
+      "undone": "Compétence supprimée.",
+      "empty": "Cette réponse n’a aucune étape réutilisable à enregistrer."
+    }
   },
   "edit": {
     "unsaved": "Modifications non enregistrées",
@@ -14834,7 +14935,23 @@
     "pollAnswered_other": "{{count}} sur {{total}} ont répondu",
     "voteFailed": "Votre vote n'est pas passé.",
     "done": "Fait",
-    "actFailed": "Ça n'a pas marché. Réessayez."
+    "actFailed": "Ça n'a pas marché. Réessayez.",
+    "app": {
+      "label": "{{title}} de {{server}}",
+      "hide": "Masquer la vue",
+      "show": "Afficher la vue",
+      "messageAsk": "{{server}} propose un message",
+      "linkAsk": "{{server}} veut ouvrir un lien",
+      "addToMessage": "Ajouter au message",
+      "openLink": "Ouvrir le lien",
+      "dismiss": "Ignorer",
+      "copyFailed": "Impossible de copier. Sélectionnez le texte pour le copier.",
+      "failedTitle": "Cette vue ne s’est pas ouverte",
+      "failedBody": "Le résultat figure ci-dessous en texte.",
+      "onPhone": "Ouvrez-la sur le web pour utiliser cette vue.",
+      "pausedTitle": "Vue en pause",
+      "pausedBody": "Elle reprenait sans cesse le clavier pendant que vous écriviez."
+    }
   },
   "choices": {
     "step": "{{step}} sur {{total}}",
@@ -16852,6 +16969,9 @@
       "desktop_read": "Lire l'écran",
       "desktop_screenshot": "Prendre une capture d'écran",
       "desktop_ask_person": "Demander à quelqu'un de prendre le contrôle de l'ordinateur",
+      "apps_list": "Voir les apps ouvertes",
+      "apps_read": "Lire une app",
+      "apps_act": "Utiliser une app",
       "computer_use": "Utiliser l'ordinateur",
       "computer_status": "Vérifier l'ordinateur",
       "left_click": "Cliquer",
@@ -17242,6 +17362,28 @@
       "asks_other": "{{count}} actions demandent une approbation dans le chat.",
       "adjust": "Ajuster",
       "ok": "Terminé"
+    },
+    "routine": {
+      "inbox": "{{name}} lit vos e-mails et vous envoie en message direct ce qui demande une réponse, avec un brouillon.",
+      "dayPlan": "{{name}} regarde votre agenda et vous envoie en message direct les réunions du jour et ce qu'il faut préparer.",
+      "failed": "{{name}} vérifie les refus, remboursements et litiges et vous écrit en message direct.",
+      "leads": "{{name}} voit qui est arrivé dans le CRM et vous dit en message direct par qui commencer.",
+      "tickets": "{{name}} trouve les tickets qui attendent une réponse et vous les envoie en message direct, avec une réponse suggérée.",
+      "late": "{{name}} trouve les tâches en retard et vous dit en message direct qui s'occupe de chacune.",
+      "traffic": "{{name}} regarde les chiffres du site et vous dit en message direct ce qui a changé par rapport à la semaine précédente.",
+      "openPrs": "{{name}} regarde les PR en attente de relecture et vous dit en message direct quoi regarder en premier.",
+      "errors": "{{name}} vérifie les nouvelles erreurs et vous dit en message direct ce qui demande de l'attention.",
+      "noAgent": "Donnez accès à un agent ci-dessus et il s'en occupe pour vous.",
+      "preparing": "Préparation de la routine…",
+      "who": "Qui s'en charge",
+      "when": "Quand",
+      "on": "Créer la routine {{name}}",
+      "created": "Routine créée : {{name}}",
+      "createdDetail": "{{agent}} a commencé : le premier résumé arrive dans votre message direct.",
+      "undo": "Annuler",
+      "undone": "Routine annulée",
+      "notCreated": "Impossible de créer la routine. Vous pouvez la créer dans Routines.",
+      "mailboxOnly": "Seulement la boîte {{address}}."
     },
     "telegram": {
       "token": "Jeton du bot",
@@ -18339,7 +18481,11 @@
       "noLink": "Seule une compétence installée depuis un lien se met à jour depuis celui-ci.",
       "noPendingUpdate": "Aucune mise à jour de cette compétence n'est en attente.",
       "fileTooLarge": "{{name}} est trop volumineux pour le .zip d’une compétence.",
-      "notASkillFile": "{{name}} n’est pas une compétence. Envoyez le dossier de la compétence en .zip, ou son SKILL.md."
+      "notASkillFile": "{{name}} n’est pas une compétence. Envoyez le dossier de la compétence en .zip, ou son SKILL.md.",
+      "nameTaken": "Une compétence nommée {{name}} existe déjà. Choisissez un autre nom.",
+      "runNoSteps": "Cette réponse n’a aucune étape réutilisable à enregistrer comme compétence.",
+      "duplicateInput": "Deux variables ont le même nom ({{name}}).",
+      "stepRequired": "Une autre étape sélectionnée dépend de cette étape."
     },
     "agentGroup": {
       "notFound": "Ce service n'existe plus.",
@@ -18651,6 +18797,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "En attente de {{permission}} sur {{computer}}",
+      "next": "Autorisez-le dans l’app DougBot sur cet ordinateur.",
+      "askedBy": "Demandé par {{agent}} pour lancer {{trigger}}",
+      "asked": "Nécessaire pour lancer {{trigger}}",
+      "names": {
+        "app_management": "Gestion des apps",
+        "screen": "Enregistrement de l’écran",
+        "accessibility": "Accessibilité",
+        "disk": "Accès complet au disque",
+        "network": "Réseau local",
+        "camera": "Caméra",
+        "microphone": "Micro",
+        "automation": "Automatisation"
+      }
+    },
     "leadCloud": "Là où travaillent vos agents : l'ordinateur de l'espace de travail et les appareils que les personnes connectent.",
     "lead": "Là où travaillent vos agents : les ordinateurs et les téléphones que les personnes connectent.",
     "connect": "Connecter un appareil",
@@ -19384,6 +19546,64 @@
     "denied": "L'ordinateur n'a pas été connecté. Si ce n'est pas vous qui l'avez ouvert, personne n'a obtenu l'accès.",
     "home": "Aller sur DougBot"
   },
+  "integrations": {
+    "badge": "App",
+    "unknownApp": "Une app",
+    "appTip": "{{name}} est une app connectée à cet espace de travail. Elle publie en son propre nom, jamais au nom d'une personne.",
+    "sender": "de {{sender}}",
+    "senderTip": "Écrit par {{sender}} hors d'DougBot. {{name}} l'a transmis.",
+    "connect": "Connecter une app",
+    "emptyTitle": "Aucune app pour l'instant",
+    "empty": "Un bot de support, un formulaire ou un outil de surveillance publie ici en son propre nom, avec son propre token.",
+    "api": "Où les apps appellent",
+    "apiHelp": "L'API et l'adresse MCP, avec le token de l'app en Bearer.",
+    "apiCopied": "Adresse copiée",
+    "help": "Connecter un bot de support",
+    "name": "Nom",
+    "color": "Couleur",
+    "colorOf": "Couleur {{color}}",
+    "channels": "Canaux",
+    "channelsHelp": "Elle lit les réponses des agents là où elle publie.",
+    "channelsEmpty": "L'espace de travail n'a pas encore de canaux.",
+    "access": {
+      "none": "Aucun accès",
+      "read": "Lit",
+      "post": "Lit et publie"
+    },
+    "webhook": "Adresse du webhook",
+    "webhookHelp": "Les réponses des agents d'ici vont à cette adresse, signées. Vide : l'app les lit par l'API.",
+    "save": "Enregistrer",
+    "create": "Connecter",
+    "edit": "Modifier",
+    "actions": "Actions pour {{name}}",
+    "newToken": "Nouveau token",
+    "revoke": "Révoquer le token",
+    "newSecret": "Nouveau secret du webhook",
+    "remove": "Retirer",
+    "tokenTitle": "Token de {{name}}",
+    "secretTitle": "Secret du webhook de {{name}}",
+    "secretUse": "Vérifiez avec lui l'en-tête webhook-signature de chaque envoi (Standard Webhooks).",
+    "secretCopied": "Secret copié",
+    "tokenUse": "L'app l'envoie en Authorization: Bearer à chaque appel.",
+    "revokeTitle": "Révoquer le token de {{name}} ?",
+    "revokeText": "Elle arrête aussitôt de publier et de lire, jusqu'à ce que vous créiez un nouveau token.",
+    "newTokenTitle": "Créer un nouveau token pour {{name}} ?",
+    "newTokenText": "Le token actuel cesse aussitôt de fonctionner.",
+    "newSecretTitle": "Créer un nouveau secret du webhook pour {{name}} ?",
+    "newSecretText": "Les livraisons sont aussitôt signées avec le nouveau secret. Mettez-le dans l'app, sinon sa vérification de signature échoue.",
+    "removeTitle": "Retirer {{name}} ?",
+    "removeText": "Ses messages restent. Elle ne peut plus publier ni lire.",
+    "removed": "{{name}} retirée",
+    "revoked": "Token révoqué",
+    "facts": {
+      "token": "Token se terminant par {{hint}}",
+      "noToken": "Aucun token",
+      "channels_one": "{{count}} canal",
+      "channels_many": "{{count}} canaux",
+      "channels_other": "{{count}} canaux",
+      "webhookFailed": "Le webhook échoue ({{why}})"
+    }
+  },
   "apps": {
     "connect": "Connecter une app",
     "server": "Adresse du serveur",
@@ -19884,6 +20104,7 @@
       "billing": "Abonnement et facturation",
       "media": "GIF et stickers",
       "voice": "Voix",
+      "integrations": "Intégrations",
       "apps": "Applications d'IA",
       "approvals": "Demandes d'autorisation",
       "portal": "Clients du portail",
@@ -19920,6 +20141,7 @@
       "billing": "Le forfait, la carte et les factures, sur une page à nous hors de l'app.",
       "media": "Ce qu'on peut envoyer dans une conversation, et les GIF et stickers des agents.",
       "voice": "Les messages vocaux dans les conversations, et qui transforme la voix en texte.",
+      "integrations": "Des apps qui publient dans les canaux en leur propre nom, comme un bot de support.",
       "apps": "Confiez des tâches aux agents depuis Claude, Cursor et d'autres apps.",
       "approvals": "Qui décide pour vous quand un agent demande votre approbation.",
       "portal": "Les clients qui approuvent vos publications, et le lien que chacun ouvre.",
@@ -20752,7 +20974,8 @@
       "missing": "Cette conversation n'est plus là.",
       "helping": "aide {{name}}",
       "helping_female": "aide {{name}}",
-      "see": "Voir la conversation"
+      "see": "Voir la conversation",
+      "relay": "Réponse de {{name}} : {{excerpt}}. Voir la conversation"
     },
     "unshown": "Ce message n'a pas pu être affiché",
     "unshownPart": "Une partie de ce message n'a pas pu être affichée",
@@ -21232,6 +21455,7 @@
       "usage_wait_anyway": "{{name}} m'a demandé de répondre quand même.",
       "usage_paused": "{{agent}} a mis ce travail en pause · abonnement {{plan}} à {{percent}} % {{window}}",
       "usage_paused_budget": "{{agent}} a mis ce travail en pause · budget mensuel à {{percent}} %",
+      "screen_in_use": "Quelqu'un utilise mon écran en ce moment. Rends-le-moi et je reprends d'ici.",
       "work_auto_moved": "Cela va prendre un moment, je continue donc en arrière-plan. Je publierai des nouvelles ici, la prochaine dans environ {{minutes}} min.",
       "work_auto_movedOver": "Cela va prendre un moment, je continue donc en arrière-plan. Je publierai des nouvelles ici.",
       "moved_on": "La suite dans {{link}}",
@@ -21244,6 +21468,7 @@
       "work_computer_resumed": "Je suis de retour. je reprends là où je me suis arrêté.",
       "no_ai": "Je ne peux pas encore répondre : je n'ai aucune IA connectée.",
       "person_limit": "La personne qui a demandé a atteint sa limite d'utilisation ce mois-ci.",
+      "usage_cap": "Plafond d'utilisation atteint.",
       "no_ai_signed_out": "Je ne peux pas encore répondre : mon IA est déconnectée.",
       "no_ai_not_signed_in": "Je ne peux pas encore répondre : {{brain}} n'est pas connecté sur mon ordinateur.",
       "no_ai_computer_away": "Je ne peux pas répondre maintenant : l'ordinateur de mon abonnement n'est pas disponible.",
@@ -21345,6 +21570,10 @@
     "expand": {
       "label": "Ouvrir l'élément",
       "description": "Ouvre un souvenir ou un message en entier."
+    },
+    "product_help": {
+      "label": "Lire les pages d'aide",
+      "description": "Cherche comment fonctionne DougBot dans ses pages d'aide, pour répondre aux questions sur l'app."
     },
     "remember": {
       "label": "Se souvenir",
@@ -21863,7 +22092,6 @@
     "card": {
       "group": "Demande d'aide de {{name}} dans le navigateur",
       "group_female": "Demande d'aide de {{name}} dans le navigateur",
-      "left": "Encore {{time}}",
       "where": "Dans le navigateur de {{name}}",
       "where_female": "Dans le navigateur de {{name}}",
       "open": "Ouvrir",
@@ -22704,10 +22932,10 @@
       "offline": "Hors ligne depuis {{time}}"
     },
     "ask": {
-      "banner": "{{name}} a besoin de vous : « {{ask}} » · {{time}}",
-      "banner_female": "{{name}} a besoin de vous : « {{ask}} » · {{time}}",
-      "bannerOther": "{{name}} a demandé à {{person}} : « {{ask}} » · {{time}}",
-      "bannerOther_female": "{{name}} a demandé à {{person}} : « {{ask}} » · {{time}}"
+      "banner": "{{name}} a besoin de vous : « {{ask}} »",
+      "banner_female": "{{name}} a besoin de vous : « {{ask}} »",
+      "bannerOther": "{{name}} a demandé à {{person}} : « {{ask}} »",
+      "bannerOther_female": "{{name}} a demandé à {{person}} : « {{ask}} »"
     },
     "state": {
       "opening": "Ouverture de l'ordinateur de {{name}}…",
@@ -24504,7 +24732,17 @@
       "deleted": "Publication supprimée.",
       "deleteTitle": "Supprimer cette publication ?",
       "deleteOf": "Supprimer la publication {{title}}",
-      "deleteText": "« {{title}} » quitte le portail et le client ne la voit plus. Ses fichiers restent dans le Drive."
+      "deleteText": "« {{title}} » quitte le portail et le client ne la voit plus. Ses fichiers restent dans le Drive.",
+      "archive": "Retirer du portail",
+      "archiveOf": "Retirer du portail : {{title}}",
+      "archiveTitle": "Retirer cette publication du portail ?",
+      "archiveText": "« {{title}} » quitte la page du client et le tableau, et le client n'en est plus averti. Rien n'est supprimé et vous pouvez annuler cela sous « Retirées du portail » sous le tableau.",
+      "archived": "Publication retirée du portail. Vous pouvez annuler sous « Retirées du portail ».",
+      "archivedList": "Retirées du portail ({{count}})",
+      "restore": "Annuler",
+      "restoreOf": "Remettre sur le portail : {{title}}",
+      "restored": "Publication de retour sur le portail.",
+      "archivedWhen": "retirée le"
     },
     "schedule": {
       "action": "Programmer la publication",
@@ -26871,5 +27109,42 @@
     "components": "Composants mesurés",
     "relative": "{{n}}× le Mac de référence",
     "findings": "Ce qui change votre journée"
+  },
+  "usageCaps": {
+    "title": "Plafonds d'utilisation",
+    "subtitle": "Plafonds quotidiens et mensuels en USD ou en tokens, réinitialisés par jour ou mois UTC",
+    "agentTitle": "Plafonds d'utilisation de l'agent",
+    "agentSubtitle": "Limites quotidiennes et mensuelles facultatives pour cet agent",
+    "stopsLabel": "Lorsqu'un plafond est atteint",
+    "stopsUnattended": "Tâches autonomes",
+    "stopsEverything": "Tout bloquer",
+    "stopsUnattendedHelp": "Arrête tâches planifiées, webhooks, intégrations et relais autonomes, jamais les messages humains",
+    "stopsEverythingHelp": "Bloque aussi les nouveaux tours de chat et lancements manuels après tout plafond atteint",
+    "dailyUsd": "Plafond de dépense quotidien (USD)",
+    "monthlyUsd": "Plafond de dépense mensuel (USD)",
+    "dailyTokens": "Plafond quotidien de tokens",
+    "monthlyTokens": "Plafond mensuel de tokens",
+    "placeholderNone": "Aucun plafond",
+    "utcHint": "Compte les tokens d'entrée récents et de sortie sur tous les modèles. Laissez vide ou à zéro pour retirer",
+    "todaySummary": "Aujourd'hui (UTC) : {{tokens}}",
+    "monthSummary": "Ce mois-ci (UTC) : {{tokens}}",
+    "scopeWorkspace": "Plafond de l'espace",
+    "scopeAgent": "Plafond de l'agent",
+    "periodDailyUsd": "USD quotidien",
+    "periodMonthlyUsd": "USD mensuel",
+    "periodDailyTokens": "Tokens quotidiens",
+    "periodMonthlyTokens": "Tokens mensuels",
+    "resetsAt": "Réinitialisation {{when}}",
+    "nearLimit": "80% atteint",
+    "atLimit": "Plafond atteint",
+    "workspaceBlockedNote": "Un plafond de l'espace de travail est atteint, bloquant le travail autonome jusqu'à {{when}}",
+    "agentsConfigured": "Agents avec plafond",
+    "saved": "Plafonds d'utilisation enregistrés.",
+    "invalid": "Saisissez zéro ou une limite positive valide.",
+    "notice": {
+      "workspace": "Plafond d'utilisation de l'espace de travail atteint",
+      "agent": "{{name}} a atteint son plafond d'utilisation",
+      "resets": "Réinitialisation {{when}}"
+    }
   }
 }

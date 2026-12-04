@@ -188,6 +188,34 @@ describe("an agent's card to connect an app or an MCP server, and to invite peop
     expect(rows.some((r) => r.includes("Deixou de esperar por Linear"))).toBe(true);
   });
 
+  test("calm chat (ADR doug-0046 addendum 2026-12-04): the app's tile, its name, Conector and one full-width button", async () => {
+    const state = seedState({ connections: [] });
+    const org = state.me?.organizations[0];
+    if (org) org.showActivity = false;
+    const request = (s: string, resumed = false) => ({ id: `r-${s}`, state: s, resumed, askedUserIds: [] });
+    state.messages.push(
+      offer("c-wait", "connect_app", { connector: "linear", why: "Para ler as issues.", request: request("waiting") }),
+      offer("c-went", "connect_app", { connector: "linear", why: "x", request: request("connected", true) }, 1),
+      offer("c-mcp", "connect_app", { url: "https://oauth.acme.example.com/mcp", why: "Você pediu o MCP." }, 2),
+    );
+    await open(state);
+    const cards = Array.from(document.querySelectorAll<HTMLElement>(".connect-card"));
+    expect(cards).toHaveLength(3);
+    // No pill, no address, no MCP, no agent's why: the message above it says that.
+    expect(document.querySelector(".rq-open, .rq-done")).toBeNull();
+    expect(document.body.textContent).not.toContain("https://oauth.acme.example.com/mcp");
+    expect(document.body.textContent).not.toContain("servidor MCP");
+    const [waiting, connected, mcp] = cards as [HTMLElement, HTMLElement, HTMLElement];
+    expect(waiting.querySelector(".connect-card__name")?.textContent).toBe("Linear");
+    expect(waiting.querySelector(".connect-card__kind")?.textContent).toBe("Conector");
+    expect(waiting.querySelector(".connector-icon")).not.toBeNull();
+    expect(within(connected).getByRole("button", { name: "Conectado" }).hasAttribute("disabled")).toBe(true);
+    expect(mcp.querySelector(".connect-card__name")?.textContent).toBe("oauth.acme.example.com");
+    // Conectar opens the same connect step as before.
+    await click(within(waiting).getByRole("button", { name: "Conectar" }));
+    expect(dialog("Conectar Linear")).toBeTruthy();
+  });
+
   test("invites: Convidar opens the invite dialog with the addresses in it; done once they're invited", async () => {
     const state = seedState();
     state.messages.push(

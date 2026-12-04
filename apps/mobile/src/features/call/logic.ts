@@ -93,10 +93,33 @@ const CALL_BAR_GAP = 8;
 
 /**
  * Whether the bar shows: a call on and not over, and the person not on the call's own screen (`/call`, where the bar
- * would sit under it on Android and say nothing new anywhere).
+ * would sit under it on Android and say nothing new anywhere) nor, with an agent, in the conversation it is had in
+ * (`inChat`: its own bar is over the composer there, `CallVoiceBar`).
  */
-export const callBarShown = (on: boolean, phase: string | null, pathname: string) =>
-  on && phase !== "ended" && pathname !== "/call";
+export const callBarShown = (on: boolean, phase: string | null, pathname: string, inChat: string | null = null) =>
+  on && phase !== "ended" && pathname !== "/call" && (inChat === null || pathname !== `/chat/${inChat}`);
+
+/** One turn of what was said on a call with an agent. */
+export interface CallLine {
+  n: number;
+  who: "agent" | "me";
+  text: string;
+}
+
+/** Turns kept, and the words of one. */
+const LINES_MAX = 6;
+const LINE_MAX = 600;
+
+/** The turns with more words: the same speaker goes on in theirs, another starts a new one. */
+export function withLine(lines: readonly CallLine[], who: CallLine["who"], delta: string): CallLine[] {
+  const last = lines.at(-1);
+  if (last?.who === who) {
+    const text = `${last.text}${delta}`;
+    return [...lines.slice(0, -1), { ...last, text: text.length > LINE_MAX ? `…${text.slice(-LINE_MAX)}` : text }];
+  }
+  const text = delta.trimStart();
+  return text ? [...lines, { n: (last?.n ?? 0) + 1, who, text }].slice(-LINES_MAX) : [...lines];
+}
 
 /**
  * The strip the bar takes at the top while it shows: the status bar's room, the bar and a gap. The app is laid out
@@ -127,7 +150,8 @@ export function callLevel(state: { level?: number; levels?: Partial<Record<strin
   return all.length ? Math.max(0, Math.min(1, Math.max(...all))) : 0;
 }
 
-export type CallRoute = "earpiece" | "speaker";
+/** `car`: the system's own route, the car's (docs/adr/doug-0130-carplay-voice.md): nothing forced, no proximity sensor. */
+export type CallRoute = "earpiece" | "speaker" | "car";
 
 export interface CallAudioDriver {
   start(setup?: { auto?: boolean; media?: "video" | "audio"; ringback?: string }): void;
@@ -153,7 +177,7 @@ export function createCallAudio(driver: CallAudioDriver) {
     if (!on) return;
     safe(() => driver.setForceSpeakerphoneOn(route === "speaker" ? true : null));
     // At the ear the screen goes dark (no cheek taps); on the loudspeaker the phone is in the hand or on the table.
-    if (route === "speaker") safe(() => driver.stopProximitySensor());
+    if (route !== "earpiece") safe(() => driver.stopProximitySensor());
     else safe(() => driver.startProximitySensor());
   }
 
@@ -161,7 +185,8 @@ export function createCallAudio(driver: CallAudioDriver) {
     if (!on) {
       on = true;
       safe(() => driver.start({ media: "audio" }));
-      safe(() => driver.setKeepScreenOn(true));
+      // In the car the phone's own screen is left alone (it is often locked in a pocket).
+      safe(() => driver.setKeepScreenOn(route !== "car"));
     }
     setRoute(route);
   }

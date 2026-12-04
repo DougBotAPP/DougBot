@@ -48,6 +48,15 @@ export function proofOf(meta: unknown): ProofItem[] {
   });
 }
 
+/** What a person keeps from a delivery: files, pictures and pages. Tasks and outside actions are the team's record. */
+const DELIVERABLE: readonly ProofKind[] = ["file", "image", "link"];
+
+/**
+ * The proof calm chat shows (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): only what the
+ * person can open and keep (a file, a picture, a page), never a task number or an outside action's target.
+ */
+export const calmProofOf = (meta: unknown): ProofItem[] => proofOf(meta).filter((p) => DELIVERABLE.includes(p.kind));
+
 /** How many chips the line shows before "+N" (one line at a phone's width). */
 export const PROOF_SHOWN = 3;
 

@@ -112,8 +112,8 @@ describe("a message that mentions me", () => {
     expect(value(css, ".ac-mention--person", "background")).toBe("color-mix(in srgb, var(--ink) 10%, transparent)");
   });
 
-  test("only a mention of me tints a row: my own, one row like anyone's, gets no plate even under the pointer", async () => {
-    // A look where my rows are rows like anyone's (DougBot's default, bubbles, puts mine on the right).
+  test("only a mention of me tints a row: my own is my bubble on the right, never tinted", async () => {
+    // A layout an older app stored changes nothing (bubbles for everyone, ADR doug-0046 addendum 2026-12-04).
     const state = withChatPrefs(seedState(), { channelStyle: "left" });
     state.messages.push({
       id: "m-mine",
@@ -129,7 +129,8 @@ describe("a message that mentions me", () => {
     await settle(8);
     const mine = row("m-mine");
     expect(mine.classList.contains("ac-msg--mentions-me")).toBe(false);
-    expect(mine.dataset.own).toBe("true");
+    expect(mine.classList.contains("ac-msg--own")).toBe(true);
+    expect(mine.dataset.look).toBe("bubbles");
     const css = await sheet("packages/ui/src/styles/components.css", "apps/web/src/layout.css");
     expect(value(css, ".ac-msg[data-own]:hover", "background")).toBe("none");
     expect(value(css, '.ac-msg[data-own][data-menu-open="true"]', "background")).toBe("none");
@@ -140,6 +141,15 @@ describe("a message that mentions me", () => {
     );
     expect(
       value(looks, '.ac-msg--mentions-me[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text', "background"),
+    ).toContain("--attention");
+    // The glass draws the other side's bubble itself, and keeps a mention's tint over it.
+    const vidro = await sheet("packages/ui/src/styles/vidro.css");
+    expect(
+      value(
+        vidro,
+        '[data-theme] .ac-msg--mentions-me[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text',
+        "background",
+      ),
     ).toContain("--attention");
     // The just-landed plate is gone; a linked message still fades.
     const layout = await Bun.file(join(ROOT, "apps/web/src/layout.css")).text();

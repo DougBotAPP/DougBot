@@ -18,6 +18,7 @@ import {
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
 import { type ReachEntry, reachKey, reachOf, reachOpens } from "@dougbot/client/lib/reach";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { Button, Dialog, DialogFooter, Icon } from "@dougbot/ui";
 import { type SyntheticEvent, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -37,7 +38,10 @@ export function ReachLines({ message }: { message: Message }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const channel = useChannels(org.id).data?.find((c) => c.id === message.channelId);
-  const list = reachOf(message.meta);
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): an agent handed work to
+  // another by direct message is their own business; what needs a person (who can't be called, and why) stays.
+  const calm = calmChat(org);
+  const list = reachOf(message.meta).filter((e) => !(calm && reachOpens(e) && e.consultationId));
   if (message.author.type !== "agent" || list.length === 0) return null;
   // A DM isn't in the channel list: "in this conversation", and nobody can be added to it.
   const place = channel ? t("reach.inChannel", { name: channel.name }) : t("reach.inHere");

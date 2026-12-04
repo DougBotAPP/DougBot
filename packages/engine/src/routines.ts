@@ -121,6 +121,7 @@ import { describeWhen, parseSchedule, readSchedule, type ScheduleParse } from ".
 import { deliverSectorCards, type SectorCardDeps } from "./sector-cards/cards";
 import { assertCanWork, closedRefusal, deletionPending, orgStanding, standingRefusal } from "./standing";
 import { alwaysAsks } from "./tools/gateway";
+import { checkUsageCap } from "./usage-caps";
 import {
   assertMayContinuePause,
   overrideUsagePause,
@@ -2627,6 +2628,21 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
   // schedule (`standing.ts`).
   const refusal = await standingRefusal(db, run.orgId, routine.agentId);
   if (refusal) return skip(refusal.code.replace(".", "_"));
+  const cap = await checkUsageCap(db, run.orgId, {
+    agentId: routine.agentId,
+    personWaiting: run.trigger === "manual" || isWidgetChangeRun(run),
+  });
+  if (cap.blocked) {
+    const skipped = await skipRoutineRun(db, run.id, "usage_cap");
+    if (routine.triggerType === "once") {
+      await db
+        .update(routines)
+        .set({ active: true, nextRunAt: new Date(cap.blocked.resetsAt), updatedAt: new Date() })
+        .where(eq(routines.id, routine.id));
+    }
+    if (skipped && run.event?.type === "email.received") await releaseRoutineEmails(deps, run.id);
+    return skipped;
+  }
   const paused = async (reason: RoutinePausedReason) => {
     await pauseRoutine(deps, routine, reason);
     // A widget's routine says it on its widget (ADR 0135 §6).
