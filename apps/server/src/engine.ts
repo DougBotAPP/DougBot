@@ -815,8 +815,10 @@ export function buildEngine(o: EngineOptions) {
         vision,
         publicUrl: config.PUBLIC_URL,
       }),
-      // The person's own apps on their connected computer (ADR 0258): with Run code, when its runner serves them.
-      createPersonAppsToolSource({ machines: { hub: machineHub } }),
+      // The person's own apps on their connected computer (ADR 0258): off by default (`PERSON_APPS_ENABLED=true` to enable).
+      ...(config.PERSON_APPS_ENABLED
+        ? [createPersonAppsToolSource({ machines: { hub: machineHub }, enabled: true })]
+        : []),
       // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md): only while it is
       // open, and only in a run that person is behind.
       createPersonBrowserToolSource({ pubsub: adapters.pubsub, judge: context.judge, vision }),

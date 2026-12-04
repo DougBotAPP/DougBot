@@ -37,9 +37,10 @@ const SNAPSHOT = {
   },
 };
 
-async function appsSetup() {
+async function appsSetup(opts?: { enabled?: boolean }) {
   const holder: { hub?: MachineCaller } = {};
   const source = createPersonAppsToolSource({
+    enabled: opts?.enabled ?? true,
     machines: {
       hub: {
         status: (id) => (holder.hub as MachineCaller).status(id),
@@ -85,8 +86,21 @@ async function appsSetup() {
   const invoke = (name: string, input: Record<string, unknown>) =>
     tools.invoke(ctx, { toolUseId: `tu_${Math.random()}`, name, input });
   const runs = () => fake.calls.filter((c): c is Extract<MachineRequest, { op: "apps.run" }> => c.op === "apps.run");
-  return { ...fake, names, invoke, runs };
+  return { ...fake, names, invoke, runs, source, ctx };
 }
+
+test("off by default: no apps_* tools are offered and calls are refused unless enabled", async () => {
+  const a = await appsSetup({ enabled: false });
+  expect(await a.names()).toEqual([]);
+  expect(await a.source.tools(a.ctx)).toEqual([]);
+  const r = await a.invoke("apps_list", {});
+  if (r.type !== "result") throw new Error("expected a result");
+  expect(r.output.isError).toBe(true);
+  expect(a.runs()).toEqual([]);
+
+  const omitted = createPersonAppsToolSource({ machines: { hub: a.hub } });
+  expect(await omitted.tools(a.ctx)).toEqual([]);
+});
 
 test("offered on a connected computer whose runner serves the person's apps, with Run code", async () => {
   const a = await appsSetup();

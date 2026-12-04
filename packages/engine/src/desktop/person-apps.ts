@@ -20,10 +20,11 @@ import { untrustedBlock } from "../untrusted";
 
 /**
  * The person's own apps on their connected computer (ADR 0258): `apps_list`, `apps_read` and `apps_act`, through
- * the runner's `apps.run` and the pinned `agent-desktop`. On by default for every agent that may use that computer
- * and run code (driving apps reaches what commands reach). The agent reads an app's accessibility tree, acts on an
- * element by its ref, and reads again; the person's pointer and keyboard are never taken. An action that sends,
- * pays, publishes or deletes asks a person exactly as the agent's approvals level says.
+ * the runner's `apps.run` and the pinned `agent-desktop`. Off by default on the server (`PERSON_APPS_ENABLED=true` /
+ * `enabled: true`), for agents that may use that computer and run code (driving apps reaches what commands reach).
+ * The agent reads an app's accessibility tree, acts on an element by its ref, and reads again; the person's pointer
+ * and keyboard are never taken. An action that sends, pays, publishes or deletes asks a person exactly as the
+ * agent's approvals level says.
  */
 
 export const APPS_TOOLS = ["apps_list", "apps_read", "apps_act"] as const;
@@ -204,6 +205,8 @@ function explain(error: unknown, machineName: string): string {
 
 export interface PersonAppsToolDeps {
   machines?: { hub: MachineCaller };
+  /** Opt-in flag (off by default): when false or omitted, no `apps_*` tools are offered and `apps.run` is refused. */
+  enabled?: boolean;
 }
 
 const ACT_SCHEMA: JsonSchema = {
@@ -275,6 +278,7 @@ const snapshotOf = (ref: string) => /^@([a-z0-9]+):e\d+$/.exec(ref)?.[1] ?? null
 
 export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource {
   const hub = deps.machines?.hub;
+  const enabled = deps.enabled === true;
   /** Ref -> what it names, for whether acting on it asks a person. */
   const refs = new Map<string, Element>();
   /** Snapshot -> the app it read, so an action's answer can read that app again. */
@@ -303,6 +307,12 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
   };
 
   async function gate(ctx: ToolContext, granted?: Set<string>): Promise<{ refused: string } | { approvals: boolean }> {
+    if (!enabled) {
+      return {
+        refused:
+          "Using apps on your computer is turned off on this server (PERSON_APPS_ENABLED). Tell whoever runs it if you need it.",
+      };
+    }
     const keys = granted ?? (await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId));
     if (!isAllowed(toolAccess(keys, RUN_CODE))) {
       return {
@@ -461,7 +471,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
   return {
     name: "apps",
     async tools(ctx) {
-      if (!hub) return [];
+      if (!enabled || !hub) return [];
       const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
       if (!definitions.some((t) => isAllowed(accessWithNeeds(granted, t).state))) return definitions;
       const g = await gate(ctx, granted);
