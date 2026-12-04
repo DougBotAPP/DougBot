@@ -142,6 +142,7 @@ import { createMockCustomConnectors } from "./fakes/custom-connectors";
 import { createFakeDashboards, type FakeDashboards } from "./fakes/dashboards";
 import { createFakeDatabases, type FakeDatabases } from "./fakes/databases";
 import { createFakeDevices, type FakeDevices } from "./fakes/devices";
+import { createFakeIntegrationApps } from "./fakes/integration-apps";
 import { createFakeKanban, type FakeKanban } from "./fakes/kanban";
 import { createFakeLive, type FakeLive } from "./fakes/live";
 import { createFakeLocalApps, type FakeLocalApps } from "./fakes/local-apps";
@@ -1377,6 +1378,7 @@ const id = (prefix: string) => `${prefix}-${++n}`;
 /** Served by the in-memory fakes in `test/fakes` (same shapes as the server). */
 type FakedParts =
   | "apps"
+  | "integrationApps"
   | "wiki"
   | "notifications"
   | "sandbox"
@@ -2689,6 +2691,36 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           },
         ],
       }),
+      usageCaps: async () => ({
+        stops: "unattended",
+        money: seesCost(),
+        canEdit: seesCost(),
+        workspace: {},
+        agents: {},
+        totals: {
+          today: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+          month: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+        },
+        agentTotals: {},
+        states: [],
+        blockedUnattended: null,
+        blockedEverything: null,
+      }),
+      setUsageCaps: async (_orgId, input) => ({
+        stops: input.stops ?? "unattended",
+        money: seesCost(),
+        canEdit: seesCost(),
+        workspace: input.workspace ?? {},
+        agents: input.agents ?? {},
+        totals: {
+          today: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+          month: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+        },
+        agentTotals: {},
+        states: [],
+        blockedUnattended: null,
+        blockedEverything: null,
+      }),
       audit: async (_orgId, query = {}) => {
         const rows = (state.audit ?? []).filter(
           (r) =>
@@ -2831,6 +2863,36 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           current: agentId === ADA_ID ? account : null,
         };
       },
+      usageCaps: async (_orgId, agentId) => ({
+        agentId,
+        stops: "unattended",
+        money: seesCost(),
+        canEdit: seesCost(),
+        limits: {},
+        totals: {
+          today: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+          month: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+        },
+        states: [],
+        workspaceBlocking: null,
+        blockedUnattended: null,
+        blockedEverything: null,
+      }),
+      setUsageCaps: async (_orgId, agentId, limits) => ({
+        agentId,
+        stops: "unattended",
+        money: seesCost(),
+        canEdit: seesCost(),
+        limits: limits ?? {},
+        totals: {
+          today: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+          month: { ...(seesCost() ? { usd: 0 } : {}), tokens: 0 },
+        },
+        states: [],
+        workspaceBlocking: null,
+        blockedUnattended: null,
+        blockedEverything: null,
+      }),
       proposeChannelMove: async (orgId, input) => {
         state.calls.push({ method: "agents.proposeChannelMove", args: [orgId, input] });
         return { channelId: crypto.randomUUID(), messageId: crypto.randomUUID(), rightHandId: crypto.randomUUID() };
@@ -4379,7 +4441,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
                 m.threadId && m.threadId !== m.id
                   ? (state.messages.find((r) => r.id === m.threadId)?.body.split("\n")[0] ?? null)
                   : null,
-              author: m.author.id ? { type: m.author.type, id: m.author.id, name } : null,
+              author: m.author.id && m.author.type !== "app" ? { type: m.author.type, id: m.author.id, name } : null,
             };
           });
         const items = state.memories
@@ -4896,6 +4958,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     () => state.me?.user.id ?? null,
   );
   const apps = createFakeApps((method, ...args) => state.calls.push({ method, args }), ctx.now);
+  const integrationApps = createFakeIntegrationApps((method, ...args) => state.calls.push({ method, args }), ctx.now);
   const artifacts = createMockArtifacts(
     ctx,
     (method, ...args) => state.calls.push({ method, args }),
@@ -4922,6 +4985,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   const client: ApiClient = {
     ...http,
     apps: apps.client,
+    integrationApps: integrationApps.client,
     sandbox: createFakeSandbox(ctx, (method, ...args) => state.calls.push({ method, args }), machines),
     machines: machines.client,
     devices: devices.client,

@@ -654,7 +654,9 @@ export async function mayJoin(
   const behind = await runAuthorityById(tx, message.orgId, runId);
   if (root.kind === "person") return behind.personId === root.personId;
   if (root.kind === "agent") return behind.personId === null;
-  return behind.kind === "unattended" && behind.reason !== "agent";
+  // An integration app's message joins only a run that answers that same app (ADR 0251).
+  if (root.kind === "app") return behind.kind === "unattended" && behind.appId === root.appId;
+  return behind.kind === "unattended" && behind.reason !== "agent" && behind.reason !== "app";
 }
 
 /** Active agents among `agentIds` that are members of the channel, or the right hand there (re-checked at dispatch time). */

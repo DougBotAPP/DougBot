@@ -130,6 +130,7 @@ import {
   createWithdrawRequestToolSource,
   createWorkspaceToolSource,
   createWorkToolSource,
+  deliverToApp,
   deviceWaitHooks,
   type EmailArt,
   emailArtAt,
@@ -141,12 +142,13 @@ import {
   getAgentCached,
   type HouseAi,
   hubBrainLink,
+  INTEGRATION_DELIVERY_JOB,
   isAgentesCloud,
-  isRightHand,
   type JobDeps,
   type Judge,
   type LiveDeps,
   type LiveVoiceDeps,
+  locksTurn,
   MACHINE_CALIBRATION_JOB,
   type MailDeps,
   type McpConnect,
@@ -160,6 +162,7 @@ import {
   notifyOwnerOnBudget,
   OpencodeBrain,
   officeLiveExporter,
+  outboundFetch,
   type PhoneDeps,
   platformCapJudge,
   postPersonMessage,
@@ -223,6 +226,8 @@ export interface EngineOptions {
   jevFetch?: typeof fetch;
   /** Where DougBot's connector relay hands Composio's events on (tests); default: public addresses only. */
   composioRelayFetch?: typeof fetch;
+  /** Where an integration app's webhooks go (ADR 0251; tests); default: public addresses only. */
+  integrationFetch?: typeof fetch;
   /**
    * Tests: how long a person's message waits for their next one before the router decides, or before the run it
    * started makes its first model call (`ROUTER_QUIET_MS`).
@@ -317,6 +322,7 @@ export function buildEngine(o: EngineOptions) {
     },
     embeddings,
     errors: o.errors,
+    ...(o.log ? { log: o.log } : {}),
   });
   const context: ContextDeps = {
     db,
@@ -958,8 +964,8 @@ export function buildEngine(o: EngineOptions) {
    * (ADR 0173); a mission's turn follows the mission's own setting.
    */
   const turnPermissions = async (turn: BrainTurn): Promise<BrainTurnRequest["permissions"]> =>
-    // The team's right hand on a plan: our tools and nothing else (ADR 0137 §4).
-    isRightHand(await getAgentCached(db, turn.orgId, turn.agentId))
+    // The team's right hand on a plan, or a run an integration app's message started (ADR 0252): our tools only.
+    (await locksTurn(db, await getAgentCached(db, turn.orgId, turn.agentId), turn))
       ? RIGHT_HAND_TURN
       : ((await missionTurnPermissions(db, turn)) ?? {
           mode: "work",
@@ -1258,6 +1264,23 @@ export function buildEngine(o: EngineOptions) {
     },
   };
   const handlers = createJobHandlers(jobDeps);
+  // Integration app webhooks (ADR 0251): signed with Standard Webhooks and sent out to public addresses.
+  handlers[INTEGRATION_DELIVERY_JOB] = async (job) => {
+    const orgId = typeof job.payload.orgId === "string" ? job.payload.orgId : "";
+    const appId = typeof job.payload.appId === "string" ? job.payload.appId : "";
+    const messageId = typeof job.payload.messageId === "string" ? job.payload.messageId : "";
+    if (!orgId || !appId || !messageId) return;
+    await deliverToApp(
+      {
+        db,
+        keyWrappers,
+        fetch: o.integrationFetch ?? outboundFetch({ resolveHost: o.resolveHost }),
+      },
+      orgId,
+      appId,
+      messageId,
+    );
+  };
   handlers[MEDIA_POLL_JOB] = mediaPollHandler(media);
   // DougBot's connector relay hands Composio's events on to the installation they are for, only at public addresses
   // (docs/adr/doug-0072-connectors-via-dougbot.md).

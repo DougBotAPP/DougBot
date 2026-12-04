@@ -55,6 +55,7 @@ import { gifKeyRoutes } from "./routes/app/gif-key";
 import { gifRoutes } from "./routes/app/gifs";
 import { houseAiRoutes } from "./routes/app/house-ai";
 import { instinctRoutes } from "./routes/app/instinct";
+import { integrationAppRoutes } from "./routes/app/integration-apps";
 import { inviteRoutes } from "./routes/app/invites";
 import { issueRoutes } from "./routes/app/issues";
 import { jevRoutes } from "./routes/app/jev";
@@ -95,6 +96,7 @@ import { tabLinkRoutes } from "./routes/app/tab-link";
 import { teamWeekRoutes } from "./routes/app/team-week";
 import { telemetryRoutes } from "./routes/app/telemetry";
 import { threadRoutes } from "./routes/app/threads";
+import { usageCapsRoutes } from "./routes/app/usage-caps";
 import { vaultRoutes } from "./routes/app/vault";
 import { videoReviewRoutes } from "./routes/app/video-reviews";
 import { speechKeyRoutes, voiceRoutes } from "./routes/app/voice";
@@ -115,6 +117,7 @@ import { githubAppRoutes, registerGitHubAppWebhook } from "./routes/github-app";
 import { betterAuthGoogle, googleRelayRoutes } from "./routes/google-relay";
 import { registerHealth } from "./routes/health";
 import { registerInstance, registerServerLatest } from "./routes/instance";
+import { registerIntegrationApi } from "./routes/integration-api";
 import { jevRelayRoutes } from "./routes/jev-relay";
 import { machineAppRoutes, registerMachinePublicRoutes } from "./routes/machines";
 import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./routes/oauth";
@@ -172,6 +175,7 @@ export interface AppOptions {
  * - `/api/waitlist`       public: join the waiting list and confirm the email (the landing page: LANDING_URL's, or this server's own)
  * - `/api/partners/waitlist` public: join the partner program's waiting list (the landing page, only with LANDING_URL)
  * - `/api/oauth/*`        public: the OAuth 2.1 authorization server for AI apps (ADR 0119)
+ * - `/api/v1/*`           public: integration apps' API, `agi_` bearer tokens only (ADR 0251)
  * - `/api/composio-relay/v1/*` other installations' apps through Composio, server to server (only with
  *   COMPOSIO_RELAY_SERVE, docs/adr/doug-0072-connectors-via-dougbot.md)
  * - `/api/push-relay/v1/*` other installations' phone pushes, server to server (only with PUSH_RELAY_SERVE, ADR 0152)
@@ -309,6 +313,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", machineAccountRoutes(deps));
     api.route("/app", planUsageRoutes(deps));
     api.route("/app", personUsageRoutes(deps));
+    api.route("/app", usageCapsRoutes(deps));
     api.route("/app", teamWeekRoutes(deps));
     api.route("/app", sectorCardRoutes(deps));
     api.route("/app", kanbanRoutes(deps));
@@ -341,6 +346,9 @@ export function createApp(options: AppOptions) {
     api.route("/app", channelLeadRoutes(deps));
     api.route("/app", videoReviewRoutes(deps));
     api.route("/app", webhookAdminRoutes(deps));
+    // Integration apps (ADR 0251): Settings › Integrations, and their own public API.
+    api.route("/app", integrationAppRoutes(deps));
+    registerIntegrationApi(api, deps);
     api.route("/app", githubAppRoutes(deps));
     registerOauthRoutes(api, deps, { version, fetchDocument: options.appsFetchDocument });
     registerWebhookReceiver(api, deps);

@@ -6,7 +6,8 @@ import { textOrMedia } from "@dougbot/client/lib/media";
 import { can } from "@dougbot/client/lib/permissions";
 import { quoteExcerpt } from "@dougbot/client/lib/reply";
 import { threadTitle, timeSpan } from "@dougbot/client/lib/threads";
-import { AvatarStack, Button, Chip, cx, Icon, Menu, MenuItem, MenuSeparator } from "@dougbot/ui";
+import { appAuthor } from "@dougbot/client/lib/via";
+import { AppMark, AvatarStack, Button, Chip, cx, Icon, Menu, MenuItem, MenuSeparator } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -159,7 +160,7 @@ export function ThreadHeader({
   const channelParams = { orgId: org.id, channelId: thread.channelId };
   const where = useThreadWhere(thread);
   const archived = thread.state === "archived";
-  const people = thread.participants.flatMap((p) => (p.id ? [{ type: p.type, id: p.id }] : []));
+  const people = thread.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));
   const more = t("threads.view.more");
   // A thread is a conversation, never a to-do of its own (ADR doug-0018): what has to be done is a task, and the
   // conversation becomes that task's without moving.
@@ -385,7 +386,7 @@ export function ContextBlock({ thread }: { thread: ThreadInfo }) {
         <div className="thread-context__body" id={`thread-context-${thread.id}`}>
           {range.isLoading && <p className="thread-context__note">{t("common.loading")}</p>}
           {list.map((m) => {
-            const name = dir.authorName(m.author);
+            const name = dir.authorName(m.author, m.meta);
             return (
               <Link
                 key={m.id}
@@ -395,7 +396,9 @@ export function ContextBlock({ thread }: { thread: ThreadInfo }) {
                 search={{ m: m.id }}
               >
                 <span className="thread-context__who">
-                  {m.author.id ? (
+                  {m.author.type === "app" ? (
+                    <AppMark color={appAuthor(m.meta)?.color ?? "graphite"} name={name} size={18} />
+                  ) : m.author.id ? (
                     <ActorAvatar actor={{ type: m.author.type, id: m.author.id }} name={name} size="xs" />
                   ) : null}
                 </span>

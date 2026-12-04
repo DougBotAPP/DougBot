@@ -57,7 +57,7 @@ import { type AgentAi, agentAiState, noAiReasonOf, ownNotSignedIn } from "./ai-s
 import { answerMeta, runAnswerCards } from "./answer-cards";
 import { heldBehind, markNotRun, notRunAfter, notRunText, wakeLine } from "./approval-order";
 import { deciderName, publishApproval } from "./approvals";
-import { accountablePerson, fedByRoutine, personOfMessage, runAuthority } from "./authority";
+import { accountablePerson, fedByRoutine, fromApp, personOfMessage, runAuthority } from "./authority";
 import { AUTO_CONTINUE_MAX, lastToolsSucceeded, mayContinueAlone, triggerRequester } from "./auto-continue";
 import {
   type AutoChoice,
@@ -273,6 +273,7 @@ import {
   MissingCredentialError,
   NotFoundError,
   PersonLimitError,
+  UsageCapExceededError,
   ValidationError,
 } from "./errors";
 import {
@@ -321,6 +322,7 @@ import { computerBackSoon, type MachineCaller } from "./machine-hub";
 import { TASK_OFFLINE_GRACE_MS } from "./machine-tasks";
 import { getMachine } from "./machines";
 import { MEDIA_TOOLS } from "./media";
+import { ownTypedSql } from "./message-origin";
 import { PLACE_KEPT_MS } from "./message-place";
 import {
   getMessage,
@@ -501,6 +503,7 @@ import {
 } from "./turn-failure";
 import { closeDoneTurnThread, closeEmptyTurnThread, openTurnThread } from "./turn-thread";
 import { neutralizeUntrusted } from "./untrusted";
+import { checkUsageCap, usageCapRunError } from "./usage-caps";
 import {
   budgetUsedPercent,
   continuesPastPlan,
@@ -880,6 +883,8 @@ export interface Transcript {
    * behind it from then on (`authority.ts`, `steeredByOf`).
    */
   steeredBy?: string;
+  /** What `steeredBy` wrote wasn't typed in DougBot's apps (`ownTyped`, ADR 0250): they are behind it, relayed. */
+  steeredRelayed?: true;
   /**
    * Near its tool-call cap it was told once to wrap up (`WRAP_UP_NOTE`, `WRAP_UP_REPLY_NOTE`): its final
    * reply offers Continuar (`meta.stepLimit`).
@@ -1332,6 +1337,7 @@ const STUCK_TEXT = "I got stuck and stopped before finishing.";
 const userFacing = (error: unknown): string | null => {
   if (error instanceof BrainFailure) return error.retryable ? null : error.code;
   if (error instanceof BudgetExceededError) return "budget_exceeded";
+  if (error instanceof UsageCapExceededError) return usageCapRunError({ resetsAt: error.resetsAt });
   // The message says what to do ("Add an API key…"); the UI shows it translated by its code (`runErrorDetail`).
   if (error instanceof MissingCredentialError) return error.message;
   if (error instanceof ValidationError || error instanceof NotFoundError) return error.message;
@@ -2183,6 +2189,15 @@ async function executeRunInner(
     return kept ? failNoAi("plan_hold") : fail(refusal.message);
   }
 
+  // Usage caps: checked ONLY before starting a brand-new run's first turn (never cuts a turn mid-flight or on resume).
+  if (run.turns === 0 && !backFromWait && !run.transcript) {
+    const authority = await runAuthority(db, run);
+    const personWaiting =
+      authority.kind === "person" || (run.background && (await routineRunByHand(db, run.id).catch(() => false)));
+    const cap = await checkUsageCap(db, run.orgId, { agentId: run.agentId, personWaiting });
+    if (cap.blocked) return fail(usageCapRunError(cap.blocked));
+  }
+
   const ctx: ToolContext = {
     db,
     orgId: run.orgId,
@@ -2914,8 +2929,13 @@ async function executeRunInner(
     const skillList = tools.some((t) => t.name === "load_skill")
       ? await enabledSkills(db, run.orgId, agent.id, run.id)
       : [];
-    const readsWiki = tools.some((t) => t.name === "read_wiki_page");
-    const personBehind = () => runAuthority(db, run).then((a) => a.personId);
+    let behind: ReturnType<typeof runAuthority> | undefined;
+    const authority = () => (behind ??= runAuthority(db, run));
+    // Someone outside reads what a run an app's message started replies (ADR 0252): nothing of memory or the wiki
+    // comes in by itself, found by their words; each read of them asks a person. A person's message roots in them.
+    const appRun = trigger?.authorType !== "person" && fromApp(await authority().catch(() => null));
+    const readsWiki = tools.some((t) => t.name === "read_wiki_page") && !viaRoutine && !appRun;
+    const personBehind = () => authority().then((a) => a.personId);
     // Limited to some GitHub repositories: which ones, and where to start.
     const repositories = granted.some((t) => t.scope.startsWith("github:"))
       ? repositoriesPrompt(await agentRepositoryList(db, run.orgId, agent.id).catch(() => []))
@@ -3024,7 +3044,7 @@ async function executeRunInner(
         ai: { gateway: deps.gateway, machines: deps.machines },
         workspaceComputer: deps.workspaceComputer,
       }),
-      contextDeps
+      contextDeps && !appRun
         ? // A person's own message already names who is behind the run: no read for it.
           (trigger?.authorUserId ? Promise.resolve(trigger.authorUserId) : personBehind().catch(() => null))
             .then((personId) =>
@@ -3044,7 +3064,7 @@ async function executeRunInner(
             .catch(() => ({ text: "", itemIds: [] as string[], matchedIds: [] as string[] }))
         : Promise.resolve({ text: "", itemIds: [] as string[], matchedIds: [] as string[] }),
       // A routine's instructions name what it checks; the wiki stays one `read_wiki_page` away.
-      readsWiki && !viaRoutine
+      readsWiki
         ? retrieveWikiForRun(
             { db, search: contextDeps },
             {
@@ -3054,7 +3074,7 @@ async function executeRunInner(
               reader: async () => ({
                 type: "agent",
                 agentId: agent.id,
-                requestedByUserId: wikiPersonOf(await runAuthority(db, run)),
+                requestedByUserId: wikiPersonOf(await authority()),
                 channelId: run.channelId,
               }),
             },
@@ -3657,7 +3677,10 @@ async function executeRunInner(
     if (t.stuck?.endAt === undefined) delete t.stuck;
     if (!run.background && !t.steeredBy) {
       const authority = await runAuthority(db, { ...run, transcript: t as unknown as Record<string, unknown> });
-      if (authority.kind === "unattended") t.steeredBy = person.userId;
+      if (authority.kind === "unattended") {
+        t.steeredBy = person.userId;
+        if (!person.typed) t.steeredRelayed = true;
+      }
     }
     // A person wrote to it: what it starts from here is a new stretch of theirs (ADR 0089).
     if (!run.background) await rerootRun(db, run, person.messageId);
@@ -3969,18 +3992,22 @@ async function executeRunInner(
     const evidence = { means: [] as string[], tried: [] as string[] };
     const gather = async () => {
       const names = new Set([...granted, ...tools].map((x) => x.name));
+      const auth =
+        reachesTeammates(names) || (plan.kind !== "model" && !isRightHand(agent))
+          ? await runAuthority(db, { ...run, transcript: t as unknown as Record<string, unknown> }).catch(() => null)
+          : null;
       const own =
-        // The right hand's turn is locked (`RIGHT_HAND_TURN`): a nudge toward shell or files would get it killed.
-        plan.kind === "model" || isRightHand(agent)
+        // The right hand's turn is locked (`RIGHT_HAND_TURN`), and so is a run an app's message started (ADR 0252):
+        // a nudge toward shell or files would get it killed.
+        plan.kind === "model" || isRightHand(agent) || fromApp(auth)
           ? []
           : // The web is ours on every brain (`web_search`, `web_fetch`, in `turnMeans`).
             ["your computer's own tools: shell and files"];
       // Whose teammates, from the run in memory: the Tool Gateway read its row already.
-      const teammates = reachesTeammates(names)
-        ? await runAuthority(db, { ...run, transcript: t as unknown as Record<string, unknown> })
-            .then((a) => teammateMeans(ctx, a.personId ?? routineCreatorOf(a)))
-            .catch(() => [])
-        : [];
+      const teammates =
+        reachesTeammates(names) && auth
+          ? await teammateMeans(ctx, auth.personId ?? routineCreatorOf(auth)).catch(() => [])
+          : [];
       evidence.means = [...turnMeans(names, teammates, await isPersonalWorkspace(db, run.orgId)), ...own];
       // No call executed in this run: no tool step to read.
       evidence.tried = t.executedCalls ? await triedCalls(db, run, t.harnessTried) : (t.harnessTried ?? []);
@@ -6950,6 +6977,7 @@ async function executeRunInner(
           .catch(() => {});
         // The person behind it is at their monthly limit (ADR 0141) or agent budget exhausted: never trigger failover.
         if (error instanceof PersonLimitError) return failPersonLimit(error.personId);
+        if (error instanceof UsageCapExceededError) return fail(usageCapRunError({ resetsAt: error.resetsAt }));
         if (error instanceof BudgetExceededError) {
           return waitForUsage({ code: "budget", message: error.message, soon: error.byReservations });
         }
@@ -9482,6 +9510,7 @@ export function continuedTranscript(stopped: Transcript, line: string): Transcri
     ...(stopped.standingKey ? { standingKey: stopped.standingKey } : {}),
     // The person who wrote into the stopped run is still behind the work it goes on with (`authority.ts`).
     ...(stopped.steeredBy ? { steeredBy: stopped.steeredBy } : {}),
+    ...(stopped.steeredRelayed ? { steeredRelayed: true } : {}),
     // Pages that hid instructions, not yet said under a reply (ADR 0117, addendum).
     ...(stopped.hiddenInstructions?.length ? { hiddenInstructions: stopped.hiddenInstructions } : {}),
   };
@@ -9608,11 +9637,11 @@ async function lastPersonAmong(
   orgId: string,
   agentId: string,
   ids: string[],
-): Promise<{ userId: string; messageId: string } | null> {
+): Promise<{ userId: string; messageId: string; typed: boolean } | null> {
   if (ids.length === 0) return null;
   const quoted = sql`${messages.meta} #>> '{replyTo,author,type}'`;
   const [row] = await db
-    .select({ userId: messages.authorUserId, messageId: messages.id })
+    .select({ userId: messages.authorUserId, messageId: messages.id, typed: ownTypedSql() })
     .from(messages)
     .where(
       and(
@@ -9627,15 +9656,19 @@ async function lastPersonAmong(
     )
     .orderBy(desc(messages.createdAt))
     .limit(1);
-  return row?.userId ? { userId: row.userId, messageId: row.messageId } : null;
+  return row?.userId ? { userId: row.userId, messageId: row.messageId, typed: row.typed === true } : null;
 }
 
 /**
  * Writes that the run owes an answer (and who wrote into it) onto its row and nothing else: mid-turn a
  * computer brain's bridge writes the same transcript (its pending calls, its side effects).
  */
-async function markAnswerOwed(db: Executor, runId: string, t: Pick<Transcript, "steeredBy">) {
-  const patch = JSON.stringify({ answerOwed: true, ...(t.steeredBy ? { steeredBy: t.steeredBy } : {}) });
+async function markAnswerOwed(db: Executor, runId: string, t: Pick<Transcript, "steeredBy" | "steeredRelayed">) {
+  const patch = JSON.stringify({
+    answerOwed: true,
+    ...(t.steeredBy ? { steeredBy: t.steeredBy } : {}),
+    ...(t.steeredRelayed ? { steeredRelayed: true } : {}),
+  });
   await db
     .update(agentRuns)
     .set({ transcript: sql`coalesce(${agentRuns.transcript}, '{}'::jsonb) || ${patch}::jsonb` })

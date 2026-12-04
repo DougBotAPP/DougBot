@@ -134,6 +134,8 @@ export const keys = {
   /** The usage views; an agent's sits under it, so one invalidation refreshes both. */
   planUsage: (orgId: string) => ["org", orgId, "plan-usage"] as const,
   agentPlanUsage: (orgId: string, agentId: string) => ["org", orgId, "plan-usage", "agent", agentId] as const,
+  usageCaps: (orgId: string) => ["org", orgId, "usage-caps"] as const,
+  agentUsageCaps: (orgId: string, agentId: string) => ["org", orgId, "usage-caps", "agent", agentId] as const,
   /** Uso › Pessoas and a person's month (ADR 0141); one invalidation refreshes both. */
   peopleUsage: (orgId: string, period: object = {}) => ["org", orgId, "people-usage", period] as const,
   personUsage: (orgId: string, userId: string) => ["org", orgId, "people-usage", "person", userId] as const,
@@ -172,6 +174,8 @@ export const keys = {
   connectLink: (orgId: string, linkId: string) => ["org", orgId, "machines", "devices", "link", linkId] as const,
   /** Under `machines`: a computer that changes refreshes what a new agent could think with. */
   brainMachines: (orgId: string) => ["org", orgId, "machines", "brains"] as const,
+  /** Settings › Integrations (ADR 0251). */
+  integrationApps: (orgId: string) => ["org", orgId, "integration-apps"] as const,
   /** What a new agent starts thinking with (ADR 0094). */
   newAgentSetup: (orgId: string) => ["org", orgId, "agent-setup"] as const,
   /** What a setup would do to each agent (`sig`: the setup and the agents, as JSON). */

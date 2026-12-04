@@ -3,6 +3,7 @@ import { useAllAgents, useFormerAgents, useMembers, useRoles } from "@dougbot/cl
 import { agentsByAnyHandle, formerById } from "@dougbot/client/lib/directory";
 import { memberRoleColor } from "@dougbot/client/lib/member-groups";
 import { shownName } from "@dougbot/client/lib/shown-name";
+import { appAuthor } from "@dougbot/client/lib/via";
 import { type AgentColor, agentGradient, botDoAgente, corDoBot, DougBot } from "@dougbot/ui";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -33,10 +34,13 @@ export function useDirectory(orgId: string) {
     const memberByHandle = new Map<string, Member>(
       (members.data ?? []).filter((m) => m.handle).map((m) => [m.handle.toLowerCase(), m]),
     );
-    const authorName = (author: Message["author"]) =>
-      author.type === "agent"
-        ? shownName(anyAgent(author.id ?? "")?.name ?? t("channel.unknownAgent"))
-        : (memberById.get(author.id ?? "")?.name ?? t("channel.unknownPerson"));
+    /** An integration app's name (ADR 0251) is in its message's `meta.app`: pass `meta` where one may be an app's. */
+    const authorName = (author: Message["author"], meta?: Record<string, unknown>) =>
+      author.type === "app"
+        ? (appAuthor(meta)?.name ?? t("integrations.unknownApp"))
+        : author.type === "agent"
+          ? shownName(anyAgent(author.id ?? "")?.name ?? t("channel.unknownAgent"))
+          : (memberById.get(author.id ?? "")?.name ?? t("channel.unknownPerson"));
     // Agents sharing a first letter get two (Ada "A", Atlas "At").
     const initials = new Map<string, string>();
     const used = new Set<string>();

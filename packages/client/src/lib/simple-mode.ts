@@ -78,6 +78,7 @@ export const SIMPLE_SETTINGS_PARTS: Readonly<Record<string, string>> = {
   invites: "members",
   roles: "members",
   apps: "connectors",
+  integrations: "connectors",
   billing: "usage",
   notifications: "account",
   download: "account",

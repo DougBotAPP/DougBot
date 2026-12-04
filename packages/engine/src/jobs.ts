@@ -157,6 +157,7 @@ import { sayTeamHello } from "./team-templates";
 import { postTeamWeek, TEAM_DAY_JOB, TEAM_WEEK_JOB } from "./team-week";
 import { isAgentesCloud } from "./telemetry";
 import { assessThread } from "./thread-assess";
+import { notifyUsageCapReached, USAGE_CAP_JOB } from "./usage-caps";
 import { runVaultSync, VAULT_SYNC_JOB, type VaultDeps } from "./vault";
 import { makeLightCopy, REVIEW_LIGHT_JOB, type VideoReviewDeps } from "./video-reviews";
 import { transcribeVoiceClip, VOICE_JOB, type VoiceDeps } from "./voice";
@@ -626,11 +627,12 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       return;
     }
     if (!routing) return routed("none", [], []);
-    // In a mission's thread only its owner and deciders make the agent work (the router included).
-    if (message.threadId && message.authorUserId) {
+    // In a mission's thread only its owner and deciders make the agent work (the router included); an integration
+    // app is neither (ADR 0251).
+    if (message.threadId && (message.authorUserId || message.authorType === "app")) {
       const mission = await missionOfThread(deps.db, message.orgId, message.threadId);
       if (mission && ["proposed", "active", "paused", "awaiting_close"].includes(mission.status)) {
-        const role = await missionRole(deps.db, mission, message.authorUserId);
+        const role = message.authorUserId ? await missionRole(deps.db, mission, message.authorUserId) : "none";
         if (role !== "owner" && role !== "decide") return routed("none", [], [], "mission_read_only");
       }
     }
@@ -719,7 +721,8 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
           if (role === "owner" || role === "decide") await reactivateMission(missions, waiting, "message");
         }
       }
-      if (message.authorType !== "person") {
+      // A person's message and an integration app's (ADR 0251) go on below; this is an agent's.
+      if (message.authorType === "agent") {
         // Between agents only (`ask_agent`, ADR 0034): the consultation runs are started by the tool.
         if (where && isAgentOnlyDm(where)) return;
         // A member asked from WhatsApp (`whatsapp/contacts.ts`): the agent's words in their conversation go back there,
@@ -1431,6 +1434,9 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         level: job.payload.level === "reached" ? "reached" : "warning",
         period: String(job.payload.period),
       });
+    },
+    [USAGE_CAP_JOB]: async (job) => {
+      await notifyUsageCapReached({ db: deps.db, pubsub: deps.pubsub }, orgOf(job), job.payload);
     },
     // In-app notifications of a message: mentions, thread replies, DMs.
     "notifications.message": async (job) => {

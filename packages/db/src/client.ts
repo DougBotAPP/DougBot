@@ -1737,6 +1737,56 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_skill_idx" ON "marketplace_installs" ("skill_id") WHERE "skill_id" IS NOT NULL`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
   `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
+  // Message origin (ADR 0250): how each message reached DougBot; pre-origin rows default to 'unknown'.
+  `ALTER TABLE "messages" ADD COLUMN IF NOT EXISTS "origin" text DEFAULT 'unknown' NOT NULL`,
+  // Integration apps (ADR 0251): apps post as author_type='app' with dedicated token & webhook tables.
+  `ALTER TYPE "public"."author_type" ADD VALUE IF NOT EXISTS 'app'`,
+  `CREATE TABLE IF NOT EXISTS "integration_apps" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "name" text NOT NULL,
+    "color" text DEFAULT 'graphite' NOT NULL,
+    "token_hash" text UNIQUE,
+    "token_hint" text,
+    "token_created_at" timestamp with time zone,
+    "webhook_url" text,
+    "webhook_secret_ciphertext" text,
+    "webhook_wrapped_data_key" text,
+    "webhook_kek_id" text,
+    "webhook_last_at" timestamp with time zone,
+    "webhook_last_error" text,
+    "created_by_user_id" text REFERENCES "users"("id") ON DELETE set null,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "last_used_at" timestamp with time zone,
+    CONSTRAINT "integration_apps_name" CHECK (char_length("name") between 1 and 64)
+  )`,
+  `CREATE INDEX IF NOT EXISTS "integration_apps_org_id_index" ON "integration_apps" USING btree ("org_id")`,
+  `CREATE TABLE IF NOT EXISTS "integration_app_channels" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "app_id" uuid NOT NULL REFERENCES "integration_apps"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "can_post" boolean DEFAULT false NOT NULL,
+    CONSTRAINT "integration_app_channels_app_id_channel_id_pk" PRIMARY KEY("app_id","channel_id"),
+    CONSTRAINT "integration_app_channels_org_id_channel_id_channels_org_id_id_fk" FOREIGN KEY ("org_id","channel_id") REFERENCES "channels"("org_id","id") ON DELETE cascade
+  )`,
+  `CREATE INDEX IF NOT EXISTS "integration_app_channels_channel_id_index" ON "integration_app_channels" USING btree ("channel_id")`,
+  // Widen messages_author once so author_type = 'app' requires both author_user_id and author_agent_id to be null.
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = 'messages_author'
+        AND conrelid = 'messages'::regclass
+        AND pg_get_constraintdef(oid) LIKE '%''app''%'
+    ) THEN
+      ALTER TABLE "messages" DROP CONSTRAINT IF EXISTS "messages_author";
+      ALTER TABLE "messages" ADD CONSTRAINT "messages_author" CHECK (
+        ("author_type" = 'person' and "author_agent_id" is null)
+        or ("author_type" = 'agent' and "author_user_id" is null)
+        or ("author_type" = 'app' and "author_user_id" is null and "author_agent_id" is null)
+      ) NOT VALID;
+    END IF;
+  END $$`,
   // External meeting bot (docs/adr/doug-0126-meeting-bot.md, `schema/meetings.ts`).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_speech" text`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_egress_mode" text NOT NULL DEFAULT 'direct'`,
@@ -1892,6 +1942,8 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "team_incidents_org_thread_idx" ON "team_incidents" ("org_id", "channel_id", "thread_root_id", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "team_incidents_org_created_idx" ON "team_incidents" ("org_id", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "team_incidents_org_run_idx" ON "team_incidents" ("org_id", "run_id")`,
+  // Daily/monthly usage caps in USD or tokens per workspace and per agent (docs/adr/doug-0134-usage-caps.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "usage_caps" jsonb NOT NULL DEFAULT '{}'::jsonb`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

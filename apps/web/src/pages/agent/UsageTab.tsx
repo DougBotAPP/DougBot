@@ -27,6 +27,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { PlanModels } from "@/components/PlanModels";
 import { AccountHead } from "@/components/PlanUsage";
+import { AgentUsageCapsCard } from "@/components/UsageCapsCard";
 import { useDirectory } from "@/hooks/useDirectory";
 import { brandOf, noWindowsText, partedUsage, planMeterText, usageSourceName, usageSourcePart } from "@/lib/plan-usage";
 import { CardHead, useAgentEdit } from "./context";
@@ -77,6 +78,7 @@ export function UsageTab() {
       <Month data={data} tones={tones} />
       {data.current && <Now data={data} />}
       {data.sources.length > 0 && <BySource data={data} />}
+      <AgentUsageCapsCard agentId={agent.id} />
     </>
   );
 }

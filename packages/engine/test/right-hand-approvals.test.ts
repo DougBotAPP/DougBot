@@ -365,7 +365,14 @@ describe("the right hand approves for a person (ADR 0139 §2)", () => {
     );
     const settings = async (change: Record<string, unknown>, by = ops.id) => {
       // Outside content keeps the card open (ADR 0092 §5): what it relays is what the right hand looks at.
-      const out = await call(await runFor({ userId: f.owner.id }, by, { readOutside: true }), PROPOSE_SETTINGS_TOOL, {
+      await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        author: { type: "agent", agentId: by, runId: null, hop: 1, stretchId: null },
+        body: "The status page says the queue doubled.",
+        meta: { readOutside: true },
+      });
+      const out = await call(await runFor({ userId: f.owner.id }, by), PROPOSE_SETTINGS_TOOL, {
         changes: [{ agent: "@dev", ...change }],
         reason: "mais folga",
       });

@@ -413,7 +413,11 @@ export type OpenTarget =
   | { to: "/org/$orgId/threads/$threadId"; params: { threadId: string }; search?: { m: string } }
   | { to: "/org/$orgId/c/$channelId"; params: { channelId: string }; search?: { m: string } }
   | { to: "/org/$orgId/dm/agent/$agentId"; params: { agentId: string }; search?: { m: string } }
-  | { to: "/org/$orgId/agents/$agentId"; params: { agentId: string }; search?: { sec: "brain"; brain?: "model" } }
+  | {
+      to: "/org/$orgId/agents/$agentId";
+      params: { agentId: string };
+      search?: { sec: "brain"; brain?: "model" } | { tab: "usage" };
+    }
   | { to: "/org/$orgId/dm/person/$userId"; params: { userId: string }; search?: { m: string } }
   | { to: "/org/$orgId/issues/$number"; params: { number: string }; search?: { m: string } }
   | { to: "/org/$orgId/kanban/$boardId"; params: { boardId: string }; search?: { card?: string } }
@@ -549,6 +553,11 @@ export function openTarget(
         : null;
   // The month's Composio calls are counted in Uso.
   if (n.kind === "composio_limit") return { to: "/org/$orgId/settings/$section", params: { section: "usage" } };
+  if (n.kind === "usage_cap") {
+    return s.agentId
+      ? { to: "/org/$orgId/agents/$agentId", params: { agentId: s.agentId }, search: { tab: "usage" } }
+      : { to: "/org/$orgId/settings/$section", params: { section: "usage" } };
+  }
   // A person's limit (ADR 0141): who decides opens that person's month in Uso › Pessoas; the person, Seu uso.
   if (n.kind === "usage_limit") {
     const theirs = n.latest.statusTo === "reached" || n.latest.statusTo === "request";
