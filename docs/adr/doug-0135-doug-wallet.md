@@ -181,6 +181,18 @@ model's with the house key and passes frames both ways. The relay counts the sec
 the installation's own count, closes the session at what the wallet pays for, and charges once at the end at the
 `qwen-live` price, by the session's key. The installation reads what was charged and records it as it did.
 
+How it runs: the installation dials `GET voice/house?key=<its session id>&maxSeconds=<the kind's limit>` with its
+bearer and `x-dougbot-org`; the relay refuses before upgrading (402 `no_credit` without a minute, 409 `key_used` for a
+key seen before, 429 past 16 open sessions per wallet) and writes a `wallet_relay_sessions` row (the wallet, the key,
+the service, its limit, its seconds as they grow, what was charged). A second counts when a frame carrying audio
+(`input_audio_buffer.append`, `response.output_audio.delta`) crossed in either direction, so a muted voice costs
+nothing. The charge's idempotency key at the wallet service is the relay's own row (`relay-voice:<row id>`), never a
+string the installation chose, so one installation's key can never touch another's charge; the row is unique by
+installation and key. `GET voice/sessions/:key` answers `{ seconds, credits, unpaid, ended }` (`credits` null until the
+charge is taken) to the installation that opened it, 404 to any other. The workers' `walletRelayVoice` tick ends the
+sessions a restart lost with the seconds last written and charges again the ones the wallet service didn't take.
+`LiveVoiceDeps.house.charge` is what settles a session: `chargeCall` on a direct server, that read on a relay server.
+
 #### 8.3 GPT-Live
 
 A workspace with no GPT-Live key of its own (and no owner's OpenAI speech key) calls on the house key, paid by the
@@ -188,6 +200,18 @@ wallet: `live_voice_sessions.paid_by` says `wallet`. A session starts only with 
 wallet pays for, and is charged its seconds at GPT-Live's price plus the margin when it ends, by its id. On a `relay`
 server the session is created at the relay, and its sideband is a socket through the relay, which watches the same
 session to meter it whether or not the installation attaches.
+
+How it runs: the house key is `LIVE_VOICE_OPENAI_KEY`. `openKey` answers who pays (`own` or `wallet`), kept in
+`live_voice_sessions.paid_by`; the voices' monthly limit (`live_voice_monthly_credits`) sums the house voice and
+wallet-paid GPT-Live. On a direct server the session is charged `liveVoiceCost(seconds)` as a metered call by its id,
+and the row keeps the meter's estimate in credits. At the relay, `POST voice/gpt-live/sessions` takes
+`{ key, maxSeconds, safetyIdentifier, session, transport }` (OpenAI's body as the installation builds it; any other key,
+another model, another transport or delegation refused, instructions up to 100,000 characters, the SDP up to 64,000),
+sends OpenAI a body it rebuilds itself with the model pinned and the person's id hashed with the installation's, and
+answers OpenAI's answer with the seconds it may run in `x-dougbot-max-seconds` (the body untouched). A refusal from
+OpenAI deletes the row (the installation may try again with the default voice under the same key); the house key's
+401/403 and OpenAI's 5xx read as 503 `gpt_live_unavailable`. The attach socket carries only the server's own sideband
+commands (`session.close`, `session.*.append`, mute and unmute). Its charge's key is `gpt-live:<row id>`.
 
 #### 8.4 Jev
 

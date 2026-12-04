@@ -2017,6 +2017,26 @@ export const EXTRA_COLUMNS = [
     "credits" integer
   )`,
   `CREATE INDEX IF NOT EXISTS "wallet_charges_unsent_index" ON "wallet_charges" ("wallet", "service") WHERE "sent_at" IS NULL`,
+  // The voices the wallet relay carries and who pays a live voice session (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3).
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_sessions" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL,
+    "wallet" text NOT NULL,
+    "key" text NOT NULL,
+    "service" text NOT NULL,
+    "provider_session_id" text,
+    "max_seconds" integer NOT NULL,
+    "started_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "ended_at" timestamp with time zone,
+    "seconds" integer NOT NULL DEFAULT 0,
+    "cost_nano_usd" bigint NOT NULL DEFAULT 0,
+    "credits" integer,
+    "unpaid" integer NOT NULL DEFAULT 0,
+    "charged_at" timestamp with time zone,
+    CONSTRAINT "wallet_relay_sessions_installation_key" UNIQUE ("installation_id", "key")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_sessions_open_index" ON "wallet_relay_sessions" ("started_at") WHERE "charged_at" IS NULL`,
+  `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "paid_by" text NOT NULL DEFAULT 'own'`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "wallet_off" text[] NOT NULL DEFAULT '{}'`,
 ];
 

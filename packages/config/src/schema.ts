@@ -961,6 +961,13 @@ export const envVars = {
     section: "Connectors",
     secret: true,
   },
+  LIVE_VOICE_OPENAI_KEY: {
+    schema: z.string().optional(),
+    description:
+      "The house's OpenAI key for GPT-Live, optional (docs/adr/doug-0135-doug-wallet.md §8.3): a workspace with no GPT-Live key of its own (and no owner's OpenAI speech key) calls on it, paid by its Doug Wallet by the second (GPT-Live's price plus the wallet's margin). Needs `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`; with `WALLET_RELAY_SERVE=on` it also answers other installations' GPT-Live sessions. The key never leaves this server. Unset (default): GPT-Live only on a workspace's own key, or through DougBot's wallet relay.",
+    section: "Connectors",
+    secret: true,
+  },
   HOUSE_AI_DEEPSEEK_KEY: {
     schema: z.string().optional(),
     description:

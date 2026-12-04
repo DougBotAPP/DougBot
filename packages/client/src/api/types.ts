@@ -10328,6 +10328,15 @@ export interface LiveVoice {
     monthlyCredits: number | null;
     spentThisMonth: number;
   } | null;
+  /**
+   * Who pays GPT-Live here (docs/adr/doug-0135-doug-wallet.md §8.3): a key of the workspace's own, Doug Wallet (with a
+   * minute's price in credits and the balance), or nobody. Absent from an older server.
+   */
+  gptLive?: {
+    paidBy: "own" | "wallet" | "none";
+    perMinute: number | null;
+    balance: number | null;
+  };
   /** The key's last 4 characters, for who configures the workspace. */
   hint: string | null;
   editable: boolean;

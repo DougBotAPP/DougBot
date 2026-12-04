@@ -335,6 +335,7 @@ export * from "./live-voice-house";
 export * from "./live-voice-prompt";
 export * from "./live-voice-reply";
 export * from "./live-voice-transcript";
+export * from "./live-voice-wallet";
 export * from "./local-apps";
 export * from "./mac-tools";
 export * from "./machine-access";

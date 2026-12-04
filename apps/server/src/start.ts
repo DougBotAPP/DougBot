@@ -148,6 +148,7 @@ import { createRealtime, type SocketData } from "./realtime/ws";
 import { createRestartHold } from "./restart-hold";
 import { carryDepsOf } from "./routes/app/carry";
 import { workerHealth } from "./routes/health";
+import { walletRelayVoiceSockets } from "./routes/wallet-relay/voice";
 import { startServerBrowser } from "./server-browser";
 import { startServerUpdateCheck } from "./server-update-check";
 import { startTelemetry } from "./telemetry";
@@ -784,6 +785,7 @@ async function boot(
     ...(sandboxes ? { sandboxes } : {}),
     house: engine.house,
     walletCharges: engine.walletCharges,
+    walletRelayVoice: config.WALLET_RELAY_SERVE === "on" ? (engine.walletRelayServices.voice ?? null) : null,
     handlers: engine.handlers,
     pubsub: adapters.pubsub,
     context: engine.context,
@@ -908,6 +910,21 @@ async function boot(
     artifacts: engine.artifacts,
     log,
   });
+  // The wallet relay's voice sockets (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3), only where the relay is mounted.
+  const ownWallet = engine.wallet?.wallet;
+  const walletRelayVoice =
+    config.WALLET_RELAY_SERVE === "on" && ownWallet?.charges && ownWallet.mode === "direct"
+      ? walletRelayVoiceSockets({
+          db: database.db,
+          config,
+          charges: ownWallet.charges,
+          media: ownWallet.media,
+          wallet: ownWallet,
+          rateLimiter: adapters.rateLimiter,
+          log,
+          services: engine.walletRelayServices,
+        })
+      : null;
   const realtime = createRealtime({
     db: database.db,
     auth,
@@ -919,6 +936,7 @@ async function boot(
     liveVoice: engine.liveVoice,
     streams: createStreamSockets({ db: database.db, auth, config, broker: engine.streams }),
     live: liveSockets,
+    ...(walletRelayVoice ? { walletRelayVoice } : {}),
   });
   const publicUrl = new URL(config.PUBLIC_URL);
   const ownHosts = ownHostsOnly

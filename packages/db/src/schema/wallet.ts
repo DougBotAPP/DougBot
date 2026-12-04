@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, index, integer, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 /**
  * Doug Wallet (docs/adr/doug-0135-doug-wallet.md §5, §6). On the server that runs the wallet relay
@@ -68,4 +68,45 @@ export const walletCharges = pgTable(
     credits: integer(),
   },
   (t) => [index("wallet_charges_unsent_index").on(t.wallet, t.service).where(sql`${t.sentAt} IS NULL`)],
+);
+
+/**
+ * A voice session the wallet relay carries for an installation (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3): the
+ * house voice's socket or a GPT-Live session on the house key. Its seconds are the relay's own count, written as they
+ * grow so a restart loses nothing, and it is charged once when it ends; the workers' sweep ends the ones a restart lost
+ * and charges again the ones the wallet service didn't take. Nothing of what was said is kept.
+ */
+export const walletRelaySessions = pgTable(
+  "wallet_relay_sessions",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    installationId: uuid().notNull(),
+    /** The wallet service's key: `relayWalletKey(installation, workspace)`. */
+    wallet: text().notNull(),
+    /** The installation's own id for the session: what it reads the charge back by. */
+    key: text().notNull(),
+    /** `house-voice` or `gpt-live`. */
+    service: text().notNull(),
+    /** GPT-Live's id for the session (`sess_…`); null for the house voice. */
+    providerSessionId: text(),
+    /** The most it may run, in seconds: what the wallet pays for, under the kind's own limit. */
+    maxSeconds: integer().notNull(),
+    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp({ withTimezone: true }),
+    /** Seconds billed: for the house voice, those in which audio crossed; for GPT-Live, OpenAI's count. */
+    seconds: integer().notNull().default(0),
+    /** What it cost the house, in nano-USD (GPT-Live), for the record. */
+    costNanoUsd: bigint({ mode: "number" }).notNull().default(0),
+    /** Credits charged (for GPT-Live, the meter's estimate) and what the wallet couldn't pay. */
+    credits: integer(),
+    unpaid: integer().notNull().default(0),
+    /** When the charge was taken: null while it is still to be sent. */
+    chargedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    unique("wallet_relay_sessions_installation_key").on(t.installationId, t.key),
+    index("wallet_relay_sessions_open_index").on(t.startedAt).where(sql`${t.chargedAt} IS NULL`),
+  ],
 );

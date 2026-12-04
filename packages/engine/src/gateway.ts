@@ -1442,6 +1442,8 @@ export async function recordLiveVoiceUsage(
     costNanoUsd: number;
     /** `openai` for GPT-Live; `empirio` for the house voice (docs/adr/doug-0036-house-voice.md). */
     provider?: string;
+    /** `wallet` when Doug Wallet paid it (docs/adr/doug-0135-doug-wallet.md §7); default the workspace's own. */
+    billedTo?: "org" | "wallet";
   },
   at = new Date(),
 ) {
@@ -1457,6 +1459,7 @@ export async function recordLiveVoiceUsage(
     outputTokens: 0,
     costNanoUsd: input.costNanoUsd,
     personId: input.personId,
+    ...(input.billedTo ? { billedTo: input.billedTo } : {}),
     createdAt: at,
   });
   if (input.agentId && input.costNanoUsd > 0) {

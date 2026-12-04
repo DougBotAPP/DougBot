@@ -168,6 +168,8 @@ export interface WorkerDeps {
   house?: HouseAi | null;
   /** Doug Wallet's metered calls not yet charged (docs/adr/doug-0135-doug-wallet.md §6); null: not a direct server. */
   walletCharges?: WalletCharges | null;
+  /** The voice sessions the wallet relay carries: the ones a restart lost, and charges not yet taken (§8.2, §8.3). */
+  walletRelayVoice?: { sweep(): Promise<number> } | null;
   /** Approval reminder emails. */
   approvalDigest?: { publicUrl: string; afterHours: number };
   /** People's mailboxes (ADR 0038): IMAP polling for routines, and Composio account checks. */
@@ -249,6 +251,7 @@ export const WORKER_INTERVALS_MS = {
   houseAiCharges: 10 * 60_000,
   /** Doug Wallet's metered calls, summed per wallet and service into one charge (docs/adr/doug-0135-doug-wallet.md §6). */
   walletCharges: 20_000,
+  walletRelayVoice: 60_000,
   /** CLI sessions idle past their time read `unloaded` (docs/adr/doug-0068-agent-as-cli-session.md §2). */
   cliSessions: 60_000,
   /** Workspaces waiting for the computer this server starts for them (`MACHINE_PROVISIONING=server`). */
@@ -588,6 +591,14 @@ export function startWorkers(deps: WorkerDeps) {
     every("walletCharges", WORKER_INTERVALS_MS.walletCharges, async () => {
       const sent = await walletCharges.settle();
       if (sent.batches > 0) log.info("Doug Wallet charges sent", sent);
+    });
+  }
+
+  const relayVoice = deps.walletRelayVoice;
+  if (relayVoice) {
+    every("walletRelayVoice", WORKER_INTERVALS_MS.walletRelayVoice, async () => {
+      const settled = await relayVoice.sweep();
+      if (settled > 0) log.info("wallet relay voice sessions settled late", { sessions: settled });
     });
   }
 

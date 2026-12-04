@@ -107,6 +107,8 @@ import {
   createProductHelpToolSource,
   createPurchaseToolSource,
   createReactToolSource,
+  createRelayVoice,
+  createRelayVoiceClient,
   createReleaseAsksToolSource,
   createSandboxToolSource,
   createSayNowToolSource,
@@ -133,6 +135,7 @@ import {
   createWithdrawRequestToolSource,
   createWorkspaceToolSource,
   createWorkToolSource,
+  creditsAt,
   deliverToApp,
   deviceWaitHooks,
   type EmailArt,
@@ -143,7 +146,9 @@ import {
   type GitProxyDeps,
   GrokBrain,
   getAgentCached,
+  gptLiveOwnKey,
   type HouseAi,
+  type HouseVoiceDeps,
   hubBrainLink,
   INTEGRATION_DELIVERY_JOB,
   isAgentesCloud,
@@ -206,6 +211,7 @@ import {
   withoutFinance,
 } from "@dougbot/engine";
 import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider, modelInfo } from "@dougbot/providers";
+import { LIVE_VOICE_NANO_USD_PER_SECOND } from "@dougbot/providers/live-voice";
 import { type AppleTokenRevoker, appleTokenRevoker } from "./auth";
 import { hookConfig, whatsappMeta, whatsappVoiceOut } from "./routes/app/context";
 import { WHATSAPP_NEW_CHATS_PER_NUMBER } from "./routes/app/whatsapp";
@@ -308,7 +314,7 @@ export function buildEngine(o: EngineOptions) {
           // The house voice (§8.2).
           "house-voice": () => Boolean(config.EMPIRIO_API_KEY),
           // GPT-Live on the house key (§8.3).
-          "gpt-live": () => false,
+          "gpt-live": () => Boolean(config.LIVE_VOICE_OPENAI_KEY),
           // Jev on this server's own key (§8.4).
           jev: () => false,
           // The reserve AI (§8.5).
@@ -1167,6 +1173,25 @@ export function buildEngine(o: EngineOptions) {
         }
       : null,
   };
+  // The voices through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3): the installation's side.
+  const relayVoice = dougWallet?.mode === "relay" && dougWallet.relay ? createRelayVoiceClient(dougWallet.relay) : null;
+  const houseVoice: HouseVoiceDeps | null =
+    config.EMPIRIO_API_KEY && directWallet
+      ? { apiKey: config.EMPIRIO_API_KEY, media: directWallet, open: bunHouseSocket }
+      : relayVoice && dougWallet
+        ? {
+            apiKey: "",
+            media: dougWallet.media,
+            open: relayVoice.openHouse,
+            // The relay metered and charged it: what it took is read back.
+            charge: async (session) => {
+              const charged = await relayVoice.charged(session.orgId, session.id);
+              if (charged?.credits == null) throw new Error("the wallet relay hasn't charged it yet");
+              return { credits: charged.credits };
+            },
+            served: () => dougWallet.served("house-voice"),
+          }
+        : null;
   // Live voice (ADR 9003): sessions opened with each workspace's own key; turns judged by its small model.
   const liveVoice: LiveVoiceDeps = {
     db,
@@ -1174,11 +1199,18 @@ export function buildEngine(o: EngineOptions) {
     keyWrapper: adapters.keyWrapper,
     keyWrappers,
     openSideband: bunSideband,
-    // The house voice (docs/adr/doug-0036-house-voice.md): with the server's Empirio key and the credit wallet.
-    house:
-      config.EMPIRIO_API_KEY && directWallet
-        ? { apiKey: config.EMPIRIO_API_KEY, media: directWallet, open: bunHouseSocket }
-        : null,
+    // The house voice (docs/adr/doug-0036-house-voice.md): with the server's Empirio key and the credit wallet, or
+    // through DougBot's wallet relay where it lists it (docs/adr/doug-0135-doug-wallet.md §8.2).
+    house: houseVoice,
+    // GPT-Live on the house key, paid by the workspace's wallet (§8.3): this server's own key where it reaches the
+    // wallet itself, else the relay's.
+    gptLiveWallet: dougWallet
+      ? {
+          wallet: dougWallet,
+          apiKey: directWallet ? (config.LIVE_VOICE_OPENAI_KEY ?? null) : null,
+          relay: relayVoice,
+        }
+      : null,
     // One OpenAI key for voice messages and GPT-Live calls: the one saved in Settings › Voice messages.
     sharedOpenAiKey: speech.openaiKey,
     pickWithSmallModel: async (orgId, system, prompt) => {
@@ -1202,6 +1234,26 @@ export function buildEngine(o: EngineOptions) {
     artifacts,
     log: o.log,
   };
+  // The wallet's page for the voices (§9): a GPT-Live key of the workspace's own wins; a minute's price in credits.
+  walletOwn["gpt-live"] = (orgId) => gptLiveOwnKey(liveVoice, orgId);
+  walletPrice["gpt-live"] = async (pricing) => ({
+    unit: "minute",
+    credits: Math.ceil(creditsAt(60 * LIVE_VOICE_NANO_USD_PER_SECOND, pricing)),
+  });
+  // The relay's side of the voices, where this server reaches the wallet itself (§8.2, §8.3).
+  if (directWallet && walletCharges && dougWallet) {
+    walletRelayServices.voice = createRelayVoice({
+      db,
+      media: directWallet,
+      charges: walletCharges,
+      balance: (wallet) => dougWallet.balance(wallet),
+      houseKey: config.EMPIRIO_API_KEY ?? null,
+      openaiKey: config.LIVE_VOICE_OPENAI_KEY ?? null,
+      openHouse: bunHouseSocket,
+      openSideband: bunSideband,
+      ...(o.log ? { log: o.log } : {}),
+    });
+  }
   // With no gateway too: a number of Meta's own Cloud API needs none.
   const whatsappAgent: WhatsAppAgentDeps = {
     db,
