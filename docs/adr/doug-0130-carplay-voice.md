@@ -72,6 +72,14 @@ microphone; given back within 30 s, it goes on as it was; else it ends. A lost c
 credits, no voice, nobody signed in and no microphone each have their notice. A call started in the phone app ends the
 car's. The turn rules are doug-0006's, not changed here.
 
+### 4b. What the screen shows
+
+The Doug, the identity's own drawing, as each state's picture: eyes open and breathing while listening (a blink now and
+then), looking aside while it works, smiling and pulsing while it speaks, eyes closed with the microphone off. Frames
+drawn by `scripts/carplay-faces.ts` from `features/carplay/faces.ts` into `plugins/carplay/doug` (150 points at twice,
+the cycle inside Apple's 0.3 to 5 seconds), copied into the app only with the switch. The title is the state alone; the
+agent's name shows once, as it calls ("Chamando o Doug").
+
 ### 5. Work and approvals
 
 What is asked is the person's message in the agent's conversation, worked on as any. While the agent works, its pending
