@@ -475,7 +475,11 @@ describe("the pair row before the reply that asked (ConsultPairRow)", () => {
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("fonte paga")) as HTMLElement;
     expect(card.textContent).toContain("ajudando a Ada");
-    await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Ver conversa" })));
+    const openTalk = within(card)
+      .getAllByRole("button", { name: "Ver conversa" })
+      .find((b) => !b.closest(".ac-visually-hidden"));
+    if (!openTalk) throw new Error("missing visible 'Ver conversa' button");
+    await act(async () => fireEvent.click(openTalk));
     await settle(3);
     expect(panelLabel()).toBe("Conversa entre Ada e Atlas");
     // Over the conversation, in the kit's modal dialog, as a long message opens whole.
