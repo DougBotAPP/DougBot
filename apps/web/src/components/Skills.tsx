@@ -92,6 +92,7 @@ import { useTranslation } from "react-i18next";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorCatalog";
 import { LoadingLine, LoadingList, useStepText } from "@/components/Loading";
+import { MarketplaceOriginChip, SkillMarketplaceOrigin } from "@/components/marketplace/OriginBanner";
 import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { ForWhom, type OwnerTab, OwnerTabs } from "@/components/OwnerScope";
@@ -157,6 +158,7 @@ function SkillRow({ skill, users, onOpen }: { skill: Skill; users: number | null
       </button>
       <span className="skill-row__meta">
         <SourceChip skill={skill} />
+        {skill.marketplace && <MarketplaceOriginChip origin={skill.marketplace} />}
         {skill.ownerUserId && <Chip icon="lock">{t("vault.tab.personal")}</Chip>}
         {skill.defaultForNewAgents && <Chip icon="check">{t("skills.defaultChip")}</Chip>}
         {skill.pendingUpdate && !skill.pendingUpdate.dismissed ? (
@@ -1613,6 +1615,9 @@ export function SkillSheet({
             <div className="skill-sheet__main">
               <p className="muted">{s.description}</p>
               {via && <ViaLine>{via}</ViaLine>}
+              {s.marketplace && (
+                <SkillMarketplaceOrigin skillId={s.id} skillName={s.name} origin={s.marketplace} canEdit={manages} />
+              )}
               {manages && <SourceUpdate skill={s} />}
               {manages && <AgentImprove skill={s} />}
               {s.house && <p className="muted">{t("skills.house")}</p>}

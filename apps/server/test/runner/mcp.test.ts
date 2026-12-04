@@ -871,6 +871,7 @@ test("MCP JSON-RPC with the bridge's list: tools/list is the run's; a name it la
     "load_skill",
     "read_wiki_page",
     "search_wiki",
+    "product_help",
     "ask_agent",
     "tell_agent",
     "follow_up",

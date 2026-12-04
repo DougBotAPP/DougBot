@@ -140,8 +140,6 @@
   "approval": {
     "asksIn": "onayınızı istiyor · #{{channel}}",
     "asksYou": "onayınızı istiyor",
-    "expiresIn_one": "{{count}} dk içinde sona eriyor",
-    "expiresIn_other": "{{count}} dk içinde sona eriyor",
     "refuse": "Reddet",
     "approve": "Onayla",
     "hold": "Onaylamak için basılı tutun",
@@ -197,6 +195,13 @@
       "expired": "Yanıt verilmeden süresi doldu.",
       "canceled": "Ajan isteği iptal etti.",
       "scheduled": "Onaylandı. İşlem {{when}} kendiliğinden çalışır."
+    },
+    "fromMailbox": "gönderen: {{from}}",
+    "details": {
+      "does": "{{name}} ne yapacak",
+      "exact": "Yalnızca bu sefer ve bu değerlerle. Tam çağrı: `{{call}}`",
+      "from": "Nereden geldi",
+      "asked": "İstendi"
     }
   },
   "chats": {
@@ -1838,7 +1843,6 @@
       "forgotten": "Unutuldu"
     },
     "thinks": "Düşündüğü model",
-    "asksApproval": "Onayınızı istiyor",
     "uses": {
       "title": "Kullanabildikleri",
       "title_female": "Kullanabildikleri",

@@ -88,6 +88,45 @@ const en = {
     handle: "Handle",
     includeSkills: "Import skills",
     includeKnowledge: "Import knowledge",
+    autoUpdate: "Keep in sync with Marketplace updates",
+  },
+  origin: {
+    sectionTitle: "Marketplace origin",
+    fromLine: (name: string, version: number) => `From ${name} · v${version}`,
+    author: (author: string) => `By ${author}`,
+    latestVersion: (version: number) => `v${version} available`,
+    versionChip: (version: number) => `v${version}`,
+    updateBadge: "Update available",
+    syncing: "Updating…",
+    syncNow: "Update now",
+    syncSafe: (version: number) => `Update to v${version}`,
+    syncAll: (count: number) => `Update all (${count})`,
+    syncedAll: (agents: number, skills: number) => `Updated ${agents} agents and ${skills} skills`,
+    publishVersion: "Publish new version",
+    publishingVersion: "Publishing version…",
+    publishedVersion: (name: string, version: number) => `${name} updated to v${version} on Marketplace`,
+    status: {
+      up_to_date: "Up to date",
+      update_available: "Update available",
+      source_removed: "Source removed",
+    },
+    sourceRemovedNote:
+      "The original listing is no longer on the Marketplace. Your local agent and customizations stay safe.",
+    parts: {
+      name: "name",
+      description: "description",
+      instructions: "instructions",
+      skills: "skills",
+      knowledge: "knowledge",
+    },
+    customizedLine: (parts: string) => `Local customizations preserved: ${parts}`,
+    pendingLine: (parts: string) => `Ready to update without touching local edits: ${parts}`,
+    conflictLine: (parts: string) => `Edited locally (kept instead of overwriting): ${parts}`,
+    disabledSkillsLine: (skills: string) => `Turned off locally (kept off): ${skills}`,
+    autoUpdate: "Auto-update unchanged parts",
+    autoUpdateHint: "Applies future Marketplace updates only to parts you have not edited locally.",
+    syncSuccess: (name: string, version: number) => `${name} synced to v${version} with local edits preserved`,
+    syncNothing: (name: string, version: number) => `${name} is now at v${version}, keeping all local customizations`,
   },
   send: {
     title: (name: string) => `Send ${name}`,
@@ -170,6 +209,8 @@ const en = {
     "marketplace.protected_house": "This comes from the Doug team and can't be published.",
     "marketplace.personal_skill": "Only your own personal skills can be published.",
     "marketplace.reserved_author": "That author name is reserved for the curated catalog.",
+    "marketplace.not_installed": "This item is not linked to a Marketplace origin.",
+    "marketplace.source_missing": "No source bot or skill is linked to publish a new version.",
   } as Record<string, string>,
 };
 
@@ -247,6 +288,45 @@ const ptBR: typeof en = {
     handle: "Identificador",
     includeSkills: "Importar skills",
     includeKnowledge: "Importar conhecimento",
+    autoUpdate: "Receber atualizações seguras do Marketplace",
+  },
+  origin: {
+    sectionTitle: "Origem no Marketplace",
+    fromLine: (name, version) => `Do Marketplace: ${name} · v${version}`,
+    author: (author) => `Por ${author}`,
+    latestVersion: (version) => `v${version} disponível`,
+    versionChip: (version) => `v${version}`,
+    updateBadge: "Atualização disponível",
+    syncing: "Atualizando…",
+    syncNow: "Atualizar agora",
+    syncSafe: (version) => `Atualizar para v${version}`,
+    syncAll: (count) => `Atualizar todos (${count})`,
+    syncedAll: (agents, skills) => `Atualizados ${agents} agentes e ${skills} skills`,
+    publishVersion: "Publicar nova versão",
+    publishingVersion: "Publicando versão…",
+    publishedVersion: (name, version) => `${name} atualizado para v${version} no Marketplace`,
+    status: {
+      up_to_date: "Atualizado",
+      update_available: "Atualização disponível",
+      source_removed: "Origem removida",
+    },
+    sourceRemovedNote:
+      "O item original não está mais no Marketplace. Seu agente local e suas edições continuam salvos.",
+    parts: {
+      name: "nome",
+      description: "descrição",
+      instructions: "instruções",
+      skills: "skills",
+      knowledge: "conhecimento",
+    },
+    customizedLine: (parts) => `Personalizações locais preservadas: ${parts}`,
+    pendingLine: (parts) => `Pronto para atualizar sem sobrescrever edições: ${parts}`,
+    conflictLine: (parts) => `Editado localmente (será mantido): ${parts}`,
+    disabledSkillsLine: (skills) => `Desligadas localmente (permanecem desligadas): ${skills}`,
+    autoUpdate: "Atualizar partes não editadas automaticamente",
+    autoUpdateHint: "Aplica novas versões do Marketplace apenas nas partes que você não personalizou.",
+    syncSuccess: (name, version) => `${name} atualizado para v${version} preservando suas personalizações`,
+    syncNothing: (name, version) => `${name} sincronizado na v${version} mantendo todas as edições locais`,
   },
   send: {
     title: (name) => `Enviar ${name}`,
@@ -331,6 +411,8 @@ const ptBR: typeof en = {
     "marketplace.protected_house": "Isto vem do time Doug e não pode ser publicado.",
     "marketplace.personal_skill": "Apenas suas próprias skills pessoais podem ser publicadas.",
     "marketplace.reserved_author": "Esse nome de autor é reservado para o catálogo curado.",
+    "marketplace.not_installed": "Este item não veio do Marketplace.",
+    "marketplace.source_missing": "Nenhum bot ou skill de origem está vinculado para publicar uma nova versão.",
   },
 };
 
@@ -348,6 +430,10 @@ export function useMarketplaceWords(): MarketplaceWords {
 /** A category's name; one this build doesn't know reads as the server wrote it. */
 export const categoryName = (w: MarketplaceWords, category: string) =>
   w.category[category as MarketplaceCategory] ?? category;
+
+/** Human-readable comma-separated labels for internal 3-way part names (`name`, `description`, etc.). */
+export const formatMarketplaceParts = (w: MarketplaceWords, parts: readonly string[]): string =>
+  parts.map((part) => w.origin.parts[part as keyof MarketplaceWords["origin"]["parts"]] ?? part).join(", ");
 
 /** What a refused request says: the Marketplace's own refusals in its words, anything else as every screen says it. */
 export function useMarketplaceError(): (error: unknown) => string {

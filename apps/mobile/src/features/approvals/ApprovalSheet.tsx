@@ -1,33 +1,27 @@
-import { ApiError, useApproval, useChannels, useDecideApproval } from "@dougbot/client";
+import { ApiError, type Approval, useApproval, useChannels, useDecideApproval } from "@dougbot/client";
 import { aheadPhase } from "@dougbot/client/lib/approval-kind";
-import { approvalEffects } from "@dougbot/client/lib/approval-review";
-import {
-  aheadEndLine,
-  alwaysRoutineName,
-  approvalDetail,
-  approvalWaitsFor,
-  requesterDecidesLine,
-} from "@dougbot/client/lib/approval-words";
+import { aheadEndLine, alwaysRoutineName, approvalWaitsFor } from "@dougbot/client/lib/approval-words";
 import { nextLabel } from "@dougbot/client/lib/format";
-import { isPersonal } from "@dougbot/client/lib/workspace-mode";
+import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { useOrg } from "@/providers/org";
 import {
   Button,
-  GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
   HoldButton,
   IconButton,
+  LineIcon,
   Locked,
   SheetScreen,
   Text,
   useToast,
 } from "@/ui";
-import { ExpiryLine } from "../chat/asks";
+import { router } from "@/ui/navigation";
+import { MessageText } from "../chat/MessageText";
+import { withOpacity } from "../chat/turn";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useNow, useOrgId } from "../shared/hooks";
 import { genderOf } from "../shared/logic";
@@ -38,8 +32,7 @@ import {
   approvalAction,
   approvalRisk,
   approvalSaid,
-  approvalTable,
-  approvalTraits,
+  approvalWrites,
   approveAlwaysHint,
   approveAlwaysLabel,
   approveAlwaysOffered,
@@ -48,25 +41,21 @@ import {
 import {
   ApprovalAheadLine,
   ApprovalEmailLetter,
-  ApprovalUndoChip,
-  approvalTitleText,
-  traitKey,
+  ApprovalMark,
+  ApprovalWarningLine,
+  approvalHeadline,
+  useApprovalWhere,
   useCancelAhead,
-  useConnectorNamer,
-  useOriginShort,
 } from "./parts";
 import { useWhenAsks } from "./when-asks";
 
-/** A value longer than this goes under its label, whole, instead of squeezed at the row's end. */
-const SHORT_VALUE = 22;
-
 /**
- * A request, from anywhere (deep link `approval/<id>`), as the system's sheets read: its title ("Pedido") and ×, who
- * asks with the action in words and whether it can be undone after it, where and the fuse to its deadline under them
- * at the sheet's width; then the request in groups (why, the service it goes through, the values it runs with, what
- * it affects) and, where its kind allows it, "Aprovar sempre" as a switch for next time. Two buttons side by side:
- * Recusar and Aprovar (held, for high risk). Recusar writes the optional reason in the sheet (the deep link's `refuse`
- * opens there; the cards ask in the system's alert).
+ * A request, from anywhere (deep link `approval/<id>`), as the system's sheets read (ADR 0273): its title ("Pedido")
+ * and ×; then who asks (the agent's face, its name, the channel), the action as the heading, the service's mark and
+ * where it acts, its one warning and the agent's why, whole; then what will change (an email as it goes, else the text
+ * it writes cut at about twelve lines with "See the whole text ›" pushing it whole), "Always approve" and "Ask before
+ * acting" for next time where offered, and "Request details ›" pushing the values, origin and until when it holds.
+ * Nothing counts down here. Two buttons side by side: Refuse and Approve (held, for high risk).
  */
 export function ApprovalSheet({
   id,
@@ -79,7 +68,6 @@ export function ApprovalSheet({
 }) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
-  const { org } = useOrg();
   const dir = useDirectory();
   const c = useColors();
   const now = useNow();
@@ -93,12 +81,10 @@ export function ApprovalSheet({
   const [always, setAlways] = useState(false);
   const a = approval.data;
   const when = useWhenAsks(a);
-  const nameOf = useConnectorNamer({ connector: a?.connector ?? null });
   const agent = a ? dir.agentById.get(a.agentId) : undefined;
   const name = agent?.name ?? "";
   const g = genderOf(name);
   const channel = a ? channels.data?.find((x) => x.id === a.channelId) : undefined;
-  const origin = useOriginShort({ origin: a?.origin ?? null });
   const runAt = a?.runAt ? nextLabel(i18n.language, a.runAt) : null;
 
   /** `withAlways`: "Aprovar sempre", this one and the agent's next ones of its kind. */
@@ -161,43 +147,12 @@ export function ApprovalSheet({
   } else {
     const pending = a.status === "pending" && new Date(a.expiresAt).getTime() > now;
     const high = approvalRisk(a) === "high";
-    const owner = approvalWaitsFor(a, a.ownerUserId ? dir.memberById.get(a.ownerUserId)?.name : undefined);
-    const requester = requesterDecidesLine(t, a);
-    const said = approvalSaid(a);
-    const where = [name, channel ? `#${channel.name}` : null, origin].filter(Boolean).join(" · ");
-    // The request's facts: through which service, then the values it runs with, whole.
-    const facts = approvalTable(a, Number.POSITIVE_INFINITY, nameOf, true);
-    // A built-in tool's action in words; a connector's is in its facts, an email is the letter.
-    const detail = !a.connector && !a.email ? approvalDetail(a, i18n.language) : null;
-    // Whether it can be undone is the chip after the title; what it touches stays in the foot.
-    const { undo } = approvalEffects(a);
-    const traits = approvalTraits(a)
-      .filter((tr) => tr !== undo)
-      .map((tr) => t(traitKey(tr, isPersonal(org))));
-    const foot = [traits.join(" · "), requester].filter(Boolean).join("\n");
-    const who = (
-      <View style={styles.who}>
-        <View style={styles.whoHead}>
-          <AgentFace agentId={a.agentId} size={40} />
-          {/* The chip on the title's last line while it fits, under the title otherwise. */}
-          <View style={[styles.grow, styles.titleLine]}>
-            <Text variant="body" style={[styles.semibold, styles.shrink]}>
-              {approvalTitleText(t, a)}
-            </Text>
-            <ApprovalUndoChip approval={a} />
-          </View>
-        </View>
-        <View style={styles.whereRow}>
-          <Text variant="footnote" tone="muted" style={styles.shrink}>
-            {where || t("mobile.approval.asksYou")}
-          </Text>
-          {pending ? <ExpiryLine createdAt={a.createdAt} expiresAt={a.expiresAt} /> : null}
-        </View>
-      </View>
-    );
+    const ownerId = a.ownerUserId ?? agent?.ownerUserId ?? null;
+    const owner = approvalWaitsFor(a, ownerId ? dir.memberById.get(ownerId)?.name : undefined);
+    const top = <RequestTop approval={a} name={name} channel={channel?.name} brief={refusing} />;
     body = refusing ? (
       <>
-        {who}
+        {top}
         <Text variant="small" tone="muted">
           {t("mobile.approval.refuseTitle")}
         </Text>
@@ -233,25 +188,8 @@ export function ApprovalSheet({
       </>
     ) : (
       <>
-        {who}
-        <ApprovalAheadLine approval={a} />
-        {a.email ? <ApprovalEmailLetter email={a.email} full /> : null}
-        <View>
-          <GroupedHeader>{t("mobile.approval.sheet.request")}</GroupedHeader>
-          <GroupedList>
-            {said ? <GroupedRow key="why" label={t("mobile.approval.sheet.why")} sub={said} subLines={6} /> : null}
-            {detail ? <GroupedRow key="detail" label={detail} labelLines={4} /> : null}
-            {facts.map((f) => {
-              const label = f.label ?? t("mobile.approval.sheet.service");
-              return f.value.length > SHORT_VALUE ? (
-                <GroupedRow key={label} label={label} sub={f.value} subLines={8} />
-              ) : (
-                <GroupedRow key={label} label={label} value={f.value} />
-              );
-            })}
-          </GroupedList>
-          {foot ? <GroupedFooter>{foot}</GroupedFooter> : null}
-        </View>
+        {top}
+        {a.email ? <ApprovalEmailLetter email={a.email} full /> : <RequestText approval={a} />}
         {pending && a.canDecide && (approveAlwaysOffered(a) || when.shown) ? (
           <View>
             <GroupedHeader>{t("mobile.approval.sheet.nextTime")}</GroupedHeader>
@@ -272,9 +210,11 @@ export function ApprovalSheet({
               ) : null}
               {when.shown ? (
                 <GroupedRow
-                  label={t("approvalsLevel.change")}
+                  label={t("approvalsLevel.whenAsks")}
                   labelLines={2}
-                  chevron
+                  value={when.value}
+                  valueNote={when.note}
+                  menu
                   disabled={decide.isPending || when.pending}
                   onPress={when.open}
                 />
@@ -282,6 +222,14 @@ export function ApprovalSheet({
             </GroupedList>
           </View>
         ) : null}
+        {/* The values it runs with, where it came from and who may decide: one tap away, on a screen of their own. */}
+        <GroupedList>
+          <GroupedRow
+            label={t("approval.requestDetails")}
+            chevron
+            onPress={() => router.push(`/approval-details/${a.id}`)}
+          />
+        </GroupedList>
         {pending ? (
           a.canDecide ? (
             <View style={styles.pair}>
@@ -349,18 +297,123 @@ export function ApprovalSheet({
   );
 }
 
+/**
+ * The request's top: the asking agent's face with its name and the channel (where it came from is in its details),
+ * the action as the heading, the service's mark with where it acts, its one warning, then the agent's why,
+ * whole, in the body's size. `brief`: over the refusal's field, the why left out.
+ */
+function RequestTop({
+  approval: a,
+  name,
+  channel,
+  brief,
+}: {
+  approval: Approval;
+  name: string;
+  channel: string | undefined;
+  brief: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const where = useApprovalWhere(a);
+  const said = approvalSaid(a);
+  const who = [name, channel ? `#${channel}` : null].filter(Boolean).join(" · ");
+  return (
+    <View style={styles.top}>
+      <View style={styles.meta}>
+        <AgentFace agentId={a.agentId} size={20} live={false} />
+        <Text variant="subhead" tone="muted" numberOfLines={1} style={styles.shrink}>
+          {who || t("mobile.approval.asksYou")}
+        </Text>
+      </View>
+      <Text variant="title2" accessibilityRole="header" style={styles.title}>
+        {approvalHeadline(t, a, i18n.language)}
+      </Text>
+      {/* The service's mark on the words' first line, also when they wrap. */}
+      <View style={styles.target}>
+        <LineIcon variant="subhead" size={16}>
+          <ApprovalMark approval={a} size={16} bare />
+        </LineIcon>
+        <Text variant="subhead" tone="muted" style={styles.shrink}>
+          {where.target}
+        </Text>
+      </View>
+      <ApprovalWarningLine approval={a} large />
+      {/* The agent's why in plain words, whole: not a row among the facts. */}
+      {!brief && said ? (
+        <Text
+          variant="body"
+          tone="ink2"
+          style={styles.why}
+          accessibilityLabel={`${t("mobile.approval.sheet.why")}: ${said}`}
+        >
+          {said}
+        </Text>
+      ) : null}
+      {brief ? null : <ApprovalAheadLine approval={a} />}
+    </View>
+  );
+}
+
+/** About twelve lines of the page's text (24 points each): past it, the text is cut and opens whole on its screen. */
+const TEXT_CAP = 12 * 24;
+
+/**
+ * What a request will write, in a group under its label ("New description"): the text as the app draws messages, at
+ * the page's size; a long one cut at `TEXT_CAP` with a fade, and "See the whole text ›" pushing it whole.
+ */
+function RequestText({ approval: a }: { approval: Approval }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const [long, setLong] = useState(false);
+  const writes = approvalWrites(a);
+  if (!writes) return null;
+  return (
+    <View>
+      <GroupedHeader>{t(`approval.change.${writes.kind}`)}</GroupedHeader>
+      <GroupedList>
+        <View key="text" style={styles.text}>
+          <View style={styles.textCut}>
+            {/* Its own height, uncut: whether it runs past the cap. */}
+            <View onLayout={(e) => setLong(e.nativeEvent.layout.height > TEXT_CAP + 1)}>
+              <MessageText body={writes.text} />
+            </View>
+          </View>
+          {long ? (
+            <LinearGradient
+              pointerEvents="none"
+              colors={[withOpacity(c.raised, 0), c.raised]}
+              style={styles.textFade}
+            />
+          ) : null}
+        </View>
+        {long ? (
+          <GroupedRow
+            key="whole"
+            label={t("approval.seeWholeText")}
+            chevron
+            onPress={() => router.push(`/approval-text/${a.id}`)}
+          />
+        ) : null}
+      </GroupedList>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   // The sheet's own bar: its title centered on the grabber's line, × at the end.
   bar: { height: 44, alignItems: "center", justifyContent: "center", marginTop: -12 },
   barEnd: { position: "absolute", right: -2, top: 0, bottom: 0, justifyContent: "center" },
   semibold: { fontWeight: "600" },
   in: { gap: 24 },
-  // The face beside the title alone (never a column beside where and when): those go under, at the sheet's width.
-  who: { gap: 8 },
-  whoHead: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  titleLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4 },
-  whereRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4 },
-  grow: { flex: 1, minWidth: 0 },
+  top: { gap: 8 },
+  meta: { flexDirection: "row", alignItems: "center", gap: 8 },
+  title: { marginTop: 4 },
+  target: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  why: { marginTop: 8 },
+  // The text inside its group, at the rows' sides; cut at the cap, faded at the cut.
+  text: { paddingHorizontal: 16, paddingVertical: 14 },
+  textCut: { maxHeight: TEXT_CAP, overflow: "hidden" },
+  textFade: { position: "absolute", left: 0, right: 0, bottom: 14, height: 48 },
   shrink: { flexShrink: 1 },
   pair: { flexDirection: "row", gap: 8 },
   half: { flex: 1 },

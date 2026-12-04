@@ -336,6 +336,8 @@
 .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text:has(+ .ac-eventpill) {
   border-bottom-left-radius: 4px;
 }
+/* The cards under someone else's words are bubbles of the same message: in over-pages.css, as the cards' own sheets
+   are unlayered. */
 .ac-msg[data-look="bubbles"] .ac-msg__body > .ac-msg__text + .ac-eventpill {
   width: auto;
   max-width: var(--bubble-w, 76%);

@@ -135,7 +135,6 @@
   "approval": {
     "asksIn": "승인을 요청해요 · #{{channel}}",
     "asksYou": "승인을 요청해요",
-    "expiresIn_other": "{{count}}분 후 만료",
     "refuse": "거절",
     "approve": "승인",
     "hold": "길게 눌러 승인",
@@ -191,6 +190,13 @@
       "expired": "응답 없이 만료됐어요.",
       "canceled": "에이전트가 요청을 취소했어요.",
       "scheduled": "승인됐어요. {{when}}에 알아서 실행돼요."
+    },
+    "fromMailbox": "{{from}}에서 보냄",
+    "details": {
+      "does": "{{name}}이(가) 할 일",
+      "exact": "이번 한 번만, 이 값으로 실행해요. 정확한 호출: `{{call}}`",
+      "from": "요청 출처",
+      "asked": "요청 시각"
     }
   },
   "chats": {
@@ -1733,7 +1739,6 @@
       "forgotten": "잊었어요"
     },
     "thinks": "사용하는 AI",
-    "asksApproval": "승인을 요청해요",
     "uses": {
       "title": "사용할 수 있는 것",
       "title_female": "사용할 수 있는 것",

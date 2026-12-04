@@ -7,7 +7,7 @@ import {
   textSizeOf,
 } from "@dougbot/client/lib/chat-look";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, useWindowDimensions } from "react-native";
 import { useOrg } from "@/providers/org";
 import { useTheme } from "@/ui";
@@ -107,6 +107,21 @@ export const useOwnTop = (marginTop: number) => (useContext(RowPartContext) === 
 
 /** `useOwnTop` for a card, the one thing in a body with room of its own: `CHAT_RHYTHM`'s `card` under words. */
 export const useCardTop = (marginTop = 0) => ({ marginTop: useContext(RowPartContext) ?? marginTop });
+
+/**
+ * A message with no words whose one card is a request (an approval, a question, a secret): the card dates the message
+ * (`time`, while the request waits; once it ends, when it ended instead), and in bubbles its name (`who`) leads the
+ * card's top line. Null elsewhere.
+ */
+export interface BubbleHead {
+  /** The message's name line, in bubbles; null in the other looks, where it stays over the card. */
+  who: ReactNode;
+  time: string;
+}
+
+export const BubbleHeadContext = createContext<BubbleHead | null>(null);
+
+export const useBubbleHead = () => useContext(BubbleHeadContext);
 
 /** `quietInset` in this conversation's look. */
 export const useQuietInset = () => quietInset(useRowLook());
