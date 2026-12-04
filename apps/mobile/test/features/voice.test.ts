@@ -137,10 +137,10 @@ describe("dictation", () => {
     // A send keeps the button a moment for its pop (`SendPop`, docs/adr/doug-0060-animations.md); dictating still hides it.
     expect(composer).toContain("const button = (has || stopMode || sendPop.popping) && !dictating;");
     expect(composer).toContain("const mediaButton = media && !has && !dictating ? media : null;");
-    // The microphone is there with words too, before the send.
-    expect(composer.indexOf("{mic ? <View style={styles.micBox}>{mic}</View> : null}")).toBeLessThan(
-      composer.indexOf("<SendButton"),
-    );
+    // The microphone sits before the send button in the field row.
+    const micAt = composer.indexOf("{showMic ? <View style={styles.micBox}>{mic}</View> : null}");
+    expect(micAt).toBeGreaterThanOrEqual(0);
+    expect(micAt).toBeLessThan(composer.indexOf("<SendButton"));
     const screen = src("features/chat/ChatScreen.tsx");
     expect(screen).toContain("<Composer {...composer} dictation={dictation} />");
   });

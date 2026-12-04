@@ -1116,6 +1116,7 @@ export function Composer({
             ref={box}
             className={cx("ac-composer", className)}
             data-trailing={trailing ? "" : undefined}
+            data-typed={typed || undefined}
             data-disabled={disabled || undefined}
             data-dragging={dragging || undefined}
             data-voice={recording ? rec.phase : undefined}

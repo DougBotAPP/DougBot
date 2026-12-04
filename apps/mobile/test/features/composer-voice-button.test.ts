@@ -27,9 +27,12 @@ test("the composer's green button records a voice message, never opens live voic
   // Live voice no longer reaches the field.
   expect(chat).not.toContain("voice: liveVoice");
   expect(composer).not.toMatch(/\bvoice\?: \{ label/);
-  // The microphone wears the green and stands where the send goes; words put the send in its place.
-  expect(chat).toContain("enabled: voiceOn, green: true");
-  expect(composer).toContain("{mic && !button ? <View style={styles.micBox}>{mic}</View> : null}");
+  // The microphone wears the green when nothing is waiting to send; words put only send in its place.
+  expect(chat).toContain("green: !composer.sendEmpty");
+  expect(composer).toContain(
+    "const showMic = Boolean(mic) && (dictating || (!typed && !stopMode && !sendPop.popping));",
+  );
+  expect(composer).toContain("{showMic ? <View style={styles.micBox}>{mic}</View> : null}");
   // With voice messages off here, the green button is still a microphone, and it says why instead of calling.
   expect(chat).toContain("{...(controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}");
   expect(composer).toContain('<Icon name="mic" size={20} color={look.ink} />');
@@ -39,6 +42,31 @@ test("the composer's green button records a voice message, never opens live voic
 
 test("at rest the microphone is green only where it is asked to be", () => {
   const dictation = read("features/voice/useDictation.tsx");
-  expect(dictation).toContain("fill={held || locked || atRestGreen ? green : null}");
+  expect(dictation).toContain("fill={held || locked || ready || sending || atRestGreen ? green : null}");
   expect(dictation).toContain("green: atRestGreen = false");
+});
+
+test("when files are attached without typed text, the microphone stays available beside Send and uploads them with the audio", () => {
+  const composer = read("ui/Composer.tsx");
+  const chat = read("features/chat/ChatScreen.tsx");
+  const dictation = read("features/voice/useDictation.tsx");
+  const row = read("features/chat/MessageRow.tsx");
+
+  // Mic stays rendered when !typed (even if sendEmpty / button is true), and SendButton exits without layout lag.
+  expect(composer).toContain(
+    "const showMic = Boolean(mic) && (dictating || (!typed && !stopMode && !sendPop.popping));",
+  );
+  expect(composer).toContain("instantExit={showMic}");
+
+  // ChatScreen uploads pending files and passes artifacts + replyTo into useDictation -> queueVoice.
+  expect(chat).toContain("prepareVoiceSend");
+  expect(chat).toContain("hasAttachments: Boolean(composer.sendEmpty)");
+  expect(chat).toContain("prepareSend: prepareVoiceSend");
+  expect(dictation).toContain("artifacts: prepared.artifacts");
+  expect(dictation).toContain("replyTo: prepared.replyTo");
+  // Failed file upload keeps the recording ready so the user can retry or delete it.
+  expect(dictation).toContain('setPhase("ready")');
+
+  // Own voice message without typed text renders its attached files under the voice player.
+  expect(row).toContain("{(choiceReply || body || player || media) && files.length > 0 ? (");
 });
