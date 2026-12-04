@@ -22,8 +22,14 @@ export interface PhoneAgentCallState {
   /** How loud the agent is now, 0 to 1. */
   level: number;
   startedAt: number;
+  /** It handed work to the agent and the answer has not been told yet. */
+  working: boolean;
+  /** Why it ended on its own ("connection_lost", what OpenAI said); null while on, or ended by the person. */
+  closedBy: string | null;
 }
 
+/** Words it says right after handing work over ("deixa eu ver") are not the answer yet. */
+const FILLER_MS = 5000;
 const CAPTION_IDLE_MS = 4200;
 const LEVEL_MS = 250;
 const HUSH_MS = 1200;
@@ -38,7 +44,10 @@ export class PhoneAgentCall {
     lines: [],
     level: 0,
     startedAt: Date.now(),
+    working: false,
+    closedBy: null,
   };
+  private workingSince = 0;
   private listeners = new Set<() => void>();
   private mic: MediaStream | null = null;
   private leg: PhoneLeg | null = null;
@@ -48,7 +57,14 @@ export class PhoneAgentCall {
   private levels: ReturnType<typeof setInterval> | null = null;
 
   constructor(
-    private readonly o: { api: ApiClient; orgId: string; agentId: string; channelId: string; language: string },
+    private readonly o: {
+      api: ApiClient;
+      orgId: string;
+      agentId: string;
+      channelId: string;
+      language: string;
+      rules?: string;
+    },
   ) {}
 
   get agentId() {
@@ -75,6 +91,7 @@ export class PhoneAgentCall {
       const track = this.mic.getAudioTracks()[0];
       if (!track) throw new Error("no microphone");
       callActive.set(true);
+      if (this.done) return this.cleanup();
       startCallAudio(this.state.route);
       this.leg = await PhoneLeg.open(
         track,
@@ -91,15 +108,24 @@ export class PhoneAgentCall {
             if (e.type === "session.started") this.set({ phase: "live", startedAt: Date.now() });
             if (e.type === "session.output_transcript.delta" && e.delta) {
               this.stillTalking();
+              if (this.state.working && Date.now() - this.workingSince > FILLER_MS) this.set({ working: false });
               this.caption("agent", e.delta);
+            }
+            if (e.type === "session.delegation.created") {
+              this.workingSince = Date.now();
+              this.set({ working: true });
             }
             if (e.type === "session.input_transcript.delta" && e.delta) this.caption("me", e.delta);
           },
-          closed: () => void this.stop(),
+          closed: (reason) => {
+            if (!this.done) this.set({ closedBy: reason });
+            void this.stop();
+          },
           // The server takes what it delegates, on its sideband.
           delegation: () => {},
         },
       );
+      if (this.o.rules) this.leg.instruct(this.o.rules);
       if (this.done) void this.leg.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
       else this.levels = setInterval(() => void this.readLevel(), LEVEL_MS);
     } catch (error) {
@@ -133,8 +159,16 @@ export class PhoneAgentCall {
     } catch {}
   }
 
+  /** Something for the voice to know or say, outside what was asked. */
+  tell(content: string) {
+    this.leg?.instruct(content);
+  }
+
   toggleMic() {
-    const on = !this.state.micOn;
+    this.setMic(!this.state.micOn);
+  }
+
+  setMic(on: boolean) {
     for (const t of this.mic?.getAudioTracks() ?? []) t.enabled = on;
     this.set({ micOn: on });
   }

@@ -150,7 +150,8 @@ export function callLevel(state: { level?: number; levels?: Partial<Record<strin
   return all.length ? Math.max(0, Math.min(1, Math.max(...all))) : 0;
 }
 
-export type CallRoute = "earpiece" | "speaker";
+/** `car`: the system's own route, the car's (docs/adr/doug-0130-carplay-voice.md): nothing forced, no proximity sensor. */
+export type CallRoute = "earpiece" | "speaker" | "car";
 
 export interface CallAudioDriver {
   start(setup?: { auto?: boolean; media?: "video" | "audio"; ringback?: string }): void;
@@ -176,7 +177,7 @@ export function createCallAudio(driver: CallAudioDriver) {
     if (!on) return;
     safe(() => driver.setForceSpeakerphoneOn(route === "speaker" ? true : null));
     // At the ear the screen goes dark (no cheek taps); on the loudspeaker the phone is in the hand or on the table.
-    if (route === "speaker") safe(() => driver.stopProximitySensor());
+    if (route !== "earpiece") safe(() => driver.stopProximitySensor());
     else safe(() => driver.startProximitySensor());
   }
 
@@ -184,7 +185,8 @@ export function createCallAudio(driver: CallAudioDriver) {
     if (!on) {
       on = true;
       safe(() => driver.start({ media: "audio" }));
-      safe(() => driver.setKeepScreenOn(true));
+      // In the car the phone's own screen is left alone (it is often locked in a pocket).
+      safe(() => driver.setKeepScreenOn(route !== "car"));
     }
     setRoute(route);
   }

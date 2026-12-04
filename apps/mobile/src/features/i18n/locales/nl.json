@@ -3,6 +3,33 @@
     "failed": "Dat lukte niet. Probeer het opnieuw.",
     "send": "Versturen"
   },
+  "carplay": {
+    "state": {
+      "connecting": "Belt",
+      "listening": "Luistert",
+      "thinking": "Is ermee bezig",
+      "speaking": "Spreekt",
+      "muted": "Microfoon uit"
+    },
+    "notice": {
+      "signedOut": "DougBot is uitgelogd",
+      "noMic": "DougBot heeft geen toegang tot de microfoon",
+      "voiceOff": "Spraak is niet beschikbaar in deze workspace",
+      "noCredits": "Het spraaktegoed is op",
+      "offline": "Nu geen verbinding",
+      "noAgent": "Hier is geen agent om mee te praten",
+      "busy": "Er is al een gesprek op de telefoon",
+      "failed": "Dat lukte niet",
+      "paused": "Gepauzeerd",
+      "ended": "Klaar om te praten"
+    },
+    "current": "Gekozen",
+    "mute": "Dempen",
+    "unmute": "Dempen uit",
+    "end": "Beëindigen",
+    "agents": "De agents",
+    "talk": "Praten"
+  },
   "shortcuts": {
     "title": "Snelkoppelingen",
     "on": "Praat buiten de app met een agent",

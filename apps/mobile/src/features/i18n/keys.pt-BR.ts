@@ -18,6 +18,34 @@ export const featureKeysPtBR = {
     failed: "Não deu certo. Tente de novo.",
     send: "Enviar",
   },
+  /** The app in the car (docs/adr/doug-0130-carplay-voice.md): read at a glance, so short. */
+  carplay: {
+    state: {
+      connecting: "Chamando",
+      listening: "Ouvindo",
+      thinking: "Trabalhando nisso",
+      speaking: "Falando",
+      muted: "Microfone desligado",
+    },
+    notice: {
+      signedOut: "DougBot sem conta aberta",
+      noMic: "DougBot sem acesso ao microfone",
+      voiceOff: "A voz não está disponível neste workspace",
+      noCredits: "Os créditos de voz acabaram",
+      offline: "Sem conexão agora",
+      noAgent: "Nenhum agente para falar aqui",
+      busy: "Já há uma ligação no celular",
+      failed: "Não deu certo",
+      paused: "Em pausa",
+      ended: "Pronto para falar",
+    },
+    current: "Escolhido",
+    mute: "Silenciar",
+    unmute: "Ativar som",
+    end: "Encerrar",
+    agents: "Agentes",
+    talk: "Falar",
+  },
   /** "Falar com o agente" fora do app (docs/adr/doug-0126-talk-from-the-button.md). */
   shortcuts: {
     title: "Atalhos",
