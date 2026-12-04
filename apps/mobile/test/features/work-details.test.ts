@@ -24,7 +24,9 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
     expect(row).toContain("chips: <ProofLine message={m} />,");
     expect(row).toContain('{isAgent && (calm || workLook !== "card") ? <ProofLine message={m} /> : null}');
     expect(row).toContain("title: replyCardDone(t, replyDurationMs(meta)),");
-    expect(row).toContain("line={replyLineText(t, { done: true, steps: stepCount })}");
+    expect(row).toContain(": replyLineText(t, { done: true, steps: stepCount })");
+    // A turn still open (waiting, paused) never reads "✓ Feito".
+    expect(row).toContain("done={!runOpen}");
     // A long work's quiet status line is its own, under the anchor, with its plan and Parar.
     const line = source("WorkLine.tsx");
     expect(line).toContain("<AnchorWorkLine");

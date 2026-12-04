@@ -101,7 +101,7 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".ac-answer-images": "strip",
   ".cl-crew__view": "strip",
   ".cl-strip": "strip",
-  ".plan-legend": "strip",
+  "section.plan-legend": "strip",
   ".portal .plan-legend": "strip",
   ".portal-tabs": "strip",
   ".portal-tabs>.ac-seg": "strip",

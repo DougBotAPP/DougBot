@@ -423,8 +423,8 @@ html[data-shape="lab"] .ac-composer {
    whatever art is behind, in both themes. */
 html[data-shape="lab"] .shell__main--chat .channel__col > .channel__messages {
   padding-bottom: 44px;
-  -webkit-mask-image: linear-gradient(to top, transparent 0, #000 44px);
-  mask-image: linear-gradient(to top, transparent 0, #000 44px);
+  -webkit-mask-image: linear-gradient(to top, transparent 0, #000 44px), var(--scroll-strip);
+  mask-image: linear-gradient(to top, transparent 0, #000 44px), var(--scroll-strip);
 }
 html[data-shape="lab"] .ac-composer::before {
   background: var(--lab-composer-bg);
