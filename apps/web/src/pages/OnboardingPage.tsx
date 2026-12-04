@@ -55,6 +55,7 @@ import { useToast } from "@/lib/toast";
 import { AiHost, AiStep } from "./onboarding/AiStep";
 import {
   BusinessChips,
+  FirstRunHead,
   FirstRunLaunch,
   FirstRunStep,
   TemplateGrid,
@@ -110,6 +111,8 @@ export function OnboardingPage() {
   const [deleting, setDeleting] = useOpenParam("delete");
   const [account, setAccount] = useOpenParam("account");
   const titleRef = useRef<HTMLHeadingElement>(null);
+  // Which way the last step went: forward slides the next screen in from the end, back from the start.
+  const moved = useRef<{ screen: string; at: number; dir: "fwd" | "back" }>({ screen: "", at: -1, dir: "fwd" });
 
   const me = useQuery({ ...meQuery(api), refetchOnWindowFocus: "always" });
   const config = useAuthConfig();
@@ -402,6 +405,9 @@ export function OnboardingPage() {
     screen === "type"
       ? undefined
       : { at, total: flow.length, label: t("onboarding.flow.stepOf", { n: at + 1, total: flow.length }) };
+  // Kept per screen, so a render on the same screen never turns its entrance around.
+  if (moved.current.screen !== screen)
+    moved.current = { screen, at, dir: at >= moved.current.at || moved.current.at < 0 ? "fwd" : "back" };
   const back =
     screen === "company" && orgId === null
       ? () => setPro(false)
@@ -449,14 +455,11 @@ export function OnboardingPage() {
         </span>
       </header>
 
-      <main className="frun__main" key={screen}>
+      <FirstRunHead screen={screen} big={screen === "type"} dots={dots} />
+
+      <main className="frun__main" key={screen} data-dir={moved.current.dir}>
         {screen === "type" && (
-          <FirstRunStep
-            title={t("onboarding.first.title")}
-            lead={t("onboarding.first.lead")}
-            team="big"
-            titleRef={titleRef}
-          >
+          <FirstRunStep title={t("onboarding.first.title")} lead={t("onboarding.first.lead")} big titleRef={titleRef}>
             <TypeCards
               disabled={busy || inviteOnly}
               pending={create.isPending ? "personal" : null}
@@ -519,8 +522,6 @@ export function OnboardingPage() {
           <FirstRunStep
             title={t("onboarding.first.companyTitle")}
             lead={t("onboarding.first.companyLead")}
-            team="small"
-            dots={dots}
             titleRef={titleRef}
           >
             <form
@@ -562,18 +563,22 @@ export function OnboardingPage() {
                       />
                     </Field>
                   )}
-                  <Field label={t("onboarding.company.site")} id="frun-site">
-                    <Input
-                      id="frun-site"
-                      value={company.site}
-                      onChange={(e) => setCompany({ ...company, site: e.target.value })}
-                      placeholder={t("onboarding.company.sitePlaceholder")}
-                      inputMode="url"
-                      autoComplete="url"
-                      spellCheck={false}
-                      maxLength={200}
-                    />
-                  </Field>
+                  {(company.business !== null || company.site !== "") && (
+                    <div className="frun__reveal">
+                      <Field label={t("onboarding.company.site")} id="frun-site">
+                        <Input
+                          id="frun-site"
+                          value={company.site}
+                          onChange={(e) => setCompany({ ...company, site: e.target.value })}
+                          placeholder={t("onboarding.company.sitePlaceholder")}
+                          inputMode="url"
+                          autoComplete="url"
+                          spellCheck={false}
+                          maxLength={200}
+                        />
+                      </Field>
+                    </div>
+                  )}
                 </div>
               </Locked>
               {unpaidElsewhere && (
@@ -608,7 +613,6 @@ export function OnboardingPage() {
           <FirstRunStep
             title={t("onboarding.first.templateTitle")}
             lead={t(personal ? "onboarding.first.templateLeadPersonal" : "onboarding.first.templateLead")}
-            dots={dots}
             wide
             titleRef={titleRef}
           >
@@ -654,7 +658,6 @@ export function OnboardingPage() {
         {screen === "plan" && orgId && (
           <FirstRunStep
             title={t(personal ? "onboarding.flow.plan.titlePersonal" : "onboarding.flow.plan.title")}
-            dots={dots}
             titleRef={titleRef}
           >
             <div className="frun__wide">
@@ -674,12 +677,7 @@ export function OnboardingPage() {
 
         {screen === "ai" && orgId && mine && (
           <AiHost org={mine} me={me.data}>
-            <FirstRunStep
-              title={t("onboarding.first.aiTitle")}
-              lead={t("onboarding.first.aiLead")}
-              dots={dots}
-              titleRef={titleRef}
-            >
+            <FirstRunStep title={t("onboarding.first.aiTitle")} lead={t("onboarding.first.aiLead")} titleRef={titleRef}>
               <div className="frun__wide">
                 <AiStep
                   orgId={orgId}
@@ -700,7 +698,6 @@ export function OnboardingPage() {
             <FirstRunStep
               title={t("onboarding.flow.people.title")}
               lead={t(emails ? "onboarding.flow.people.lead" : "members.dialog.linkStep.lead")}
-              dots={dots}
               titleRef={titleRef}
             >
               <div className="frun__wide">
