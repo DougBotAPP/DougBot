@@ -328,8 +328,12 @@ engines and charges the hour's price by the recording's length. The agent's What
 - **`POST speech/transcribe`**: a form with `audio` (at most a voice clip's 25 MiB), its `type` as a field of its own
   (a part's own type doesn't survive every multipart reader), an optional `language` code and `terms` (a JSON list of
   at most 100 names under 50 characters). The relay transcribes with the environment's engines only (never an owner's
-  saved key), measures the length itself (ffmpeg's decode, else the container's duration, else a bound from the size at
-  16 kbit/s: `createFfmpegAudioLength`), and charges `nanoUsdPerHour × max(seconds, minBilledSeconds) / 3600` of the
+  saved key), measures the length itself (`createFfmpegAudioLength`): ffmpeg decodes the sound to 16 kHz mono samples,
+  as an engine hears it, with the timestamps rewritten from the sample count, and the samples are counted, so
+  timestamps the sender wrote can't shrink it; the length billed is the larger of that and the container's own
+  duration; with nothing decoded, the container's duration; with neither, or a decoding past its minute, a bound from
+  the size at 16 kbit/s. ffmpeg reads only the file it is given (`-protocol_whitelist file`) and only recording
+  containers (`-format_whitelist`: never a playlist or a list of files). It charges `nanoUsdPerHour × max(seconds, minBilledSeconds) / 3600` of the
   engine that answered. It answers `{ text, engine, model, seconds }`; `{ text: null }`, charged nothing, when every
   engine refused the recording; 503 `speech_unavailable` when none could answer. `GET services` gives `speech` the
   first engine's hourly cost and model, which the installation's `wallet` engine records its costs by.
