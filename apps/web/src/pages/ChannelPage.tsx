@@ -201,7 +201,7 @@ import {
 } from "@dougbot/client/lib/threads";
 import { buildTimeline, lastPostedId, mergeTimeline, type TimelineItem } from "@dougbot/client/lib/timeline";
 import { usageWaitOf } from "@dougbot/client/lib/usage-pause";
-import { appVia } from "@dougbot/client/lib/via";
+import { appAuthor, appVia } from "@dougbot/client/lib/via";
 import { listedText, voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
 import {
@@ -218,6 +218,7 @@ import {
   AffixInput,
   type AgentColor,
   AnswerSources,
+  AppMark,
   Avatar,
   Button,
   Composer,
@@ -337,6 +338,7 @@ import { ChannelPinnedBar } from "@/components/ChannelPins";
 import { ChannelPoliciesFields } from "@/components/ChannelPoliciesFields";
 import { InlineProposal, MemoryChangeCard, QuestionCard, SecretCard } from "@/components/ChatCards";
 import {
+  AppAuthorTags,
   AppViaTag,
   NoticeLine,
   RoutineReport,
@@ -728,7 +730,7 @@ function QuotedMessage({ reply }: { reply: ReplyRef }) {
         else actions?.jumpTo?.(reply.messageId);
       }}
     >
-      {reply.author.id ? (
+      {reply.author.id && reply.author.type !== "app" ? (
         <ActorAvatar actor={{ type: reply.author.type, id: reply.author.id }} name={name} size="xs" />
       ) : null}
       <span className="msg-quote__who" aria-hidden="true">
@@ -2427,7 +2429,7 @@ function ChannelView({
       toBottom(true);
       setDraft("");
       const allAttached = extraArtifact ? [...attached, extraArtifact] : attached;
-      const meta = localMeta(quote, quote ? dir.authorName(quote.author) : "", allAttached);
+      const meta = localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", allAttached);
       setQuote(null);
       // About what is selected in the file beside it (ADR 0199): the message carries it, then the quote goes.
       if (fileHere?.about) {
@@ -2481,7 +2483,10 @@ function ChannelView({
   const sendMediaNow = useRef<(media: MessageMedia) => void>(() => {});
   sendMediaNow.current = (media) => {
     toBottom(true);
-    const meta: Record<string, unknown> = { ...localMeta(quote, quote ? dir.authorName(quote.author) : "", []), media };
+    const meta: Record<string, unknown> = {
+      ...localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", []),
+      media,
+    };
     setQuote(null);
     if (thread && chrome?.openThread) meta[OPEN_THREAD] = true;
     send("", thread ? thread.id : null, meta);
@@ -2536,7 +2541,7 @@ function ChannelView({
               replyTo: quote?.id ?? null,
               language: i18n.language.split("-")[0] ?? null,
               text,
-              meta: localMeta(quote, quote ? dir.authorName(quote.author) : "", attached),
+              meta: localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached),
             })
               .then((went) => {
                 // Refused: what was typed and attached comes back to the box (thumbnails as icons: theirs are freed).
@@ -2804,7 +2809,7 @@ function ChannelView({
       send(
         handle ? `@${handle} ${text}` : text,
         thread ? thread.id : (message.threadId ?? null),
-        localMeta(message, dir.authorName(message.author), []),
+        localMeta(message, dir.authorName(message.author, message.meta), []),
       );
     },
     jumpTo,
@@ -3285,7 +3290,7 @@ function ChannelView({
                                 quoteBar={
                                   quote ? (
                                     <QuoteBar
-                                      name={dir.authorName(quote.author)}
+                                      name={dir.authorName(quote.author, quote.meta)}
                                       onCancel={() => {
                                         setQuote(null);
                                         composer.current?.focus();
@@ -5442,7 +5447,9 @@ const TimelineRow = memo(function TimelineRow({
   // Mine in a DM between people: the slot of their face, from the moment it is sent, so it never rewraps a line.
   const own = m.author.type === "person" && m.author.id === me.user.id;
   const seenSlot = dmPersonId !== undefined && own;
-  const name = dir.authorName(m.author);
+  const name = dir.authorName(m.author, m.meta);
+  // An integration app's message (ADR 0251): its mark and an "App" tag, never a person's or an agent's card.
+  const app = m.author.type === "app" ? appAuthor(m.meta) : null;
   // A group's agent row says its role and its time after its name, muted, as the mock ("Rosa  Design · 09:19",
   // docs/adr/doug-0055-redesign-vidro.md); a DM's rows name nobody (the look's `names`).
   const msgLook = useContext(MessageLookContext);
@@ -5473,7 +5480,7 @@ const TimelineRow = memo(function TimelineRow({
     const found = shown.find((x) => x.id === messageId);
     if (!found) return undefined;
     return {
-      author: dir.authorName(found.author),
+      author: dir.authorName(found.author, found.meta),
       mine: found.author.type === "person" && found.author.id === me.user.id,
       text: plainLine(textOrMedia(t, found.body, found.meta)),
     };
@@ -5825,46 +5832,49 @@ const TimelineRow = memo(function TimelineRow({
     !voice &&
     [approvalId, question, secretRequest].filter(Boolean).length === 1;
   const bubbled = msgLook?.style === "bubbles";
-  const authorNode = m.author.id ? (
-    <>
-      <ProfileTrigger
-        actor={{ type: m.author.type, id: m.author.id }}
-        label={t("profile.of", { name })}
-        className="profile-trigger--name"
-      >
-        {name}
-      </ProfileTrigger>
-      {/* A person's written status: its emoji, its words on hover (ADR 0084). An agent's row has none
-          (docs/adr/doug-0055-redesign-vidro.md): its role and the time. */}
-      {m.author.type === "person" && m.author.id && <AuthorStatus actor={{ type: "person", id: m.author.id }} />}
-      {agent && namesShown && !live && (!askOnly || roleLine) && (
-        <span className="vd-who">
-          {askOnly ? roleLine : [roleLine, formatTime(i18n.language, m.createdAt)].filter(Boolean).join(" · ")}
-        </span>
-      )}
-      {reminder && (
-        <span className="msg-reminder">
-          <Icon name="bell" size={14} />
-          {t("channel.reminder")}
-        </span>
-      )}
-      {routine && !routineParts && (
-        <RoutineTag routine={routine} report={report} open={reportOpen} onToggle={() => setReportOpen((o) => !o)} />
-      )}
-      {via && <AppViaTag via={via} person={name} />}
-      {talker && (
-        <span
-          className="msg-reminder msg-talker"
-          title={t(talkerWaited(m.meta) ? "chat.notice.talkerWaitingTip" : "chat.notice.talkerTip")}
+  const authorNode =
+    m.author.type === "app" ? (
+      <AppAuthorTags name={name} sender={app?.sender ?? null} />
+    ) : m.author.id ? (
+      <>
+        <ProfileTrigger
+          actor={{ type: m.author.type, id: m.author.id }}
+          label={t("profile.of", { name })}
+          className="profile-trigger--name"
         >
-          {t(talkerWaited(m.meta) ? "chat.notice.talkerWaiting" : "chat.notice.talker")}
-        </span>
-      )}
-      {helping && <ConsultHelpingTag consultation={helping} />}
-    </>
-  ) : (
-    name
-  );
+          {name}
+        </ProfileTrigger>
+        {/* A person's written status: its emoji, its words on hover (ADR 0084). An agent's row has none
+          (docs/adr/doug-0055-redesign-vidro.md): its role and the time. */}
+        {m.author.type === "person" && m.author.id && <AuthorStatus actor={{ type: "person", id: m.author.id }} />}
+        {agent && namesShown && !live && (!askOnly || roleLine) && (
+          <span className="vd-who">
+            {askOnly ? roleLine : [roleLine, formatTime(i18n.language, m.createdAt)].filter(Boolean).join(" · ")}
+          </span>
+        )}
+        {reminder && (
+          <span className="msg-reminder">
+            <Icon name="bell" size={14} />
+            {t("channel.reminder")}
+          </span>
+        )}
+        {routine && !routineParts && (
+          <RoutineTag routine={routine} report={report} open={reportOpen} onToggle={() => setReportOpen((o) => !o)} />
+        )}
+        {via && <AppViaTag via={via} person={name} />}
+        {talker && (
+          <span
+            className="msg-reminder msg-talker"
+            title={t(talkerWaited(m.meta) ? "chat.notice.talkerWaitingTip" : "chat.notice.talkerTip")}
+          >
+            {t(talkerWaited(m.meta) ? "chat.notice.talkerWaiting" : "chat.notice.talker")}
+          </span>
+        )}
+        {helping && <ConsultHelpingTag consultation={helping} />}
+      </>
+    ) : (
+      name
+    );
   const requestHead = askOnly
     ? {
         who: bubbled && namesShown ? authorNode : null,
@@ -5928,7 +5938,9 @@ const TimelineRow = memo(function TimelineRow({
         onFocus={feedback ? () => setActive(true) : undefined}
         onContextMenu={live || readOnly ? undefined : menu.onContextMenu}
         avatar={
-          m.author.id ? (
+          m.author.type === "app" ? (
+            <AppMark color={app?.color ?? "graphite"} name={name} />
+          ) : m.author.id ? (
             <ProfileTrigger
               actor={{ type: m.author.type, id: m.author.id }}
               label={t("profile.of", { name })}

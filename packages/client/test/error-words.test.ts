@@ -389,6 +389,16 @@ test("a provider refused this server's own OAuth app: what's wrong and who fixes
  * hit goes in `KNOWN` instead.
  */
 const PLAIN_LINE = new Set([
+  // Integration apps (ADR 0251): refusals of the app's own public API and `/mcp`, read by a program, never by the
+  // apps (a color comes from the swatches, a new webhook secret is offered only with a webhook); a rate limit says
+  // `common.tooMany` by its status.
+  "integration.channel_post",
+  "integration.channel_read",
+  "integration.cursor",
+  "integration.color",
+  "integration.no_webhook",
+  "message.empty",
+  "rate_limited",
   // Only an API client, a server talking to another or an agent's tool meets these: a relay's checks (`relay.*`,
   // `invalid_*`, `jev_trial_*`), the lab path's switch the app sends whole, a server that isn't set up (the operator reads
   // it), a page reference the extension builds, and words that only look like codes in the scan.
@@ -557,6 +567,7 @@ const PLAIN_LINE = new Set([
   "channel.invalid_name",
   "channel.leave_kind",
   "channel.mute_dm",
+  "channel.reply_in_threads",
   "claude_auth.invalid",
   "claude_auth.unknown_org",
   "connector.key_too_short",
@@ -588,6 +599,13 @@ const PLAIN_LINE = new Set([
   "invitation.channel",
   // The link's choices offer only these lists' values.
   "invite_link.choice",
+  "local_app.invalid_artifact",
+  "local_app.limit",
+  "local_app.name_invalid",
+  "local_app.not_found",
+  "local_app.not_html",
+  "local_app.too_large",
+  "local_app.version_not_found",
   "machine.access_nothing",
   "machine.device_not_found",
   "machine.host_none",
@@ -598,6 +616,21 @@ const PLAIN_LINE = new Set([
   "mail.not_reconnectable",
   "mail.preset",
   "mail.window_days",
+  // Worded in `apps/web/src/components/marketplace/words.ts`.
+  "marketplace.not_installed",
+  "marketplace.source_missing",
+  "meeting.active_limit",
+  "meeting.daily_limit",
+  "meeting.egress_unavailable",
+  "meeting.fixed_ip_unavailable",
+  "meeting.hourly_limit",
+  "meeting.no_agent",
+  "meeting.no_speech",
+  "meeting.platform_off",
+  "meeting.unavailable",
+  "meeting.url_invalid",
+  "meeting.worker_busy",
+  "meeting.workspace_closed",
   "message.attachment_not_found",
   "mission.bad_path",
   "mission.invalid_command_approval",
