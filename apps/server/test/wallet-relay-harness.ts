@@ -24,7 +24,7 @@ import {
 import type { Hono } from "hono";
 import { createLogger } from "../src/logger";
 import { walletRelayRoutes } from "../src/routes/wallet-relay";
-import type { WalletRelayEnv } from "../src/routes/wallet-relay/kit";
+import type { WalletRelayEnv, WalletRelayServiceDeps } from "../src/routes/wallet-relay/kit";
 
 /** Where the installation thinks the relay is, and its own address. */
 export const RELAY_URL = "https://relay.example/api/wallet-relay/v1";
@@ -69,6 +69,8 @@ export async function createWalletRelayPair(
     credits?: number;
     /** The relay's outbound calls to providers. */
     fetch?: typeof fetch;
+    /** What the service routers under test need (their house key, their client). */
+    services?: WalletRelayServiceDeps;
   } = {},
 ): Promise<WalletRelayPair> {
   const relayDb = await createTestDatabase();
@@ -103,6 +105,7 @@ export async function createWalletRelayPair(
     log: createLogger("error"),
     transport: media.transport(),
     ...(options.fetch ? { fetch: options.fetch } : {}),
+    ...(options.services ? { services: options.services } : {}),
   });
   const base = new URL(RELAY_URL).pathname;
   const relayFetch = (async (input: string | URL | Request, init?: RequestInit) => {

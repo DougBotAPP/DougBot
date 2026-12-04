@@ -24,7 +24,7 @@ export interface WalletRelayCredentials {
 /** What the relay serves now and the hints a screen needs (`GET services`, §5). */
 export interface WalletRelayServices {
   pricing: { creditsPerUsd: number; marginBps: number } | null;
-  services: { id: string; costNanoUsd?: number; unit?: string }[];
+  services: { id: string; costNanoUsd?: number; unit?: string; model?: string }[];
 }
 
 /** A refusal from the relay, read from its answer: `no_credit` (402, with `balance`), `service_off`, `blocked`… */

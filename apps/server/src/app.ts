@@ -455,6 +455,7 @@ export function createApp(options: AppOptions) {
           log,
           trustedProxies: deps.config.TRUSTED_PROXIES,
           ...(deps.extras?.walletRelayTransport ? { transport: deps.extras.walletRelayTransport } : {}),
+          ...(deps.extras?.walletRelayServices ? { services: deps.extras.walletRelayServices } : {}),
         }),
       );
     }

@@ -28,6 +28,7 @@ import type {
   WhatsAppAgentDeps,
 } from "@dougbot/engine";
 import type { GoogleSignIn } from "../google-relay";
+import type { WalletRelayServiceDeps } from "../wallet-relay/kit";
 
 /**
  * Backend services the app API needs beyond the core deps (owned by the
@@ -98,6 +99,8 @@ export interface AppExtras {
   wallet?: WalletViewDeps | null;
   /** The wallet relay's way to the wallet service (`WALLET_RELAY_SERVE`); absent: signed with `ZIM_MEDIA_*` (tests fake it). */
   walletRelayTransport?: ZimMediaTransport;
+  /** What each of the wallet relay's service routers needs (its house key, its client), filled where each is wired. */
+  walletRelayServices?: WalletRelayServiceDeps;
   /** The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md); absent: built without it (its view says unavailable). */
   fixedIp?: FixedIp;
   /** Phone calls through owners' lines (docs/adr/doug-0035-phone-calls.md). */

@@ -9,12 +9,12 @@ import {
 } from "@dougbot/engine";
 import type { Context } from "hono";
 import { requestLimitIp } from "../../http/client-ip";
-import { walletRelayAiRoutes } from "./ai";
-import { walletRelayJevRoutes } from "./jev";
+import { walletRelayAiHints, walletRelayAiRoutes } from "./ai";
+import { walletRelayJevHints, walletRelayJevRoutes } from "./jev";
 import { relayError, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter } from "./kit";
-import { walletRelaySpeechRoutes } from "./speech";
-import { walletRelayVoiceRoutes } from "./voice";
-import { walletRelayWebRoutes } from "./web";
+import { walletRelaySpeechHints, walletRelaySpeechRoutes } from "./speech";
+import { walletRelayVoiceHints, walletRelayVoiceRoutes } from "./voice";
+import { walletRelayWebHints, walletRelayWebRoutes } from "./web";
 
 export type { WalletRelayDeps } from "./kit";
 
@@ -68,8 +68,19 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
 
   app.get("/services", async (c) => {
     const served = await Promise.all(WALLET_SERVICES.map(async (id) => ((await deps.wallet.served(id)) ? id : null)));
+    // Each router says its own services' hints (their cost per unit, their model).
+    const hints = {
+      ...walletRelayJevHints(deps),
+      ...walletRelayVoiceHints(deps),
+      ...walletRelayAiHints(deps),
+      ...walletRelaySpeechHints(deps),
+      ...walletRelayWebHints(deps),
+    };
     return c.json(
-      { pricing: await deps.wallet.pricing(), services: served.filter((id) => id !== null).map((id) => ({ id })) },
+      {
+        pricing: await deps.wallet.pricing(),
+        services: served.filter((id) => id !== null).map((id) => ({ id, ...hints[id] })),
+      },
       200,
     );
   });
