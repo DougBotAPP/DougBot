@@ -44,14 +44,20 @@ import { useColors } from "./hooks";
  */
 
 /** Mentions of me not read yet: the tab bar's red badge, as a channel's on the web. Nothing at zero. */
-export function MentionCount({ count }: { count: number }) {
+export function MentionCount({ count, said }: { count: number; said?: string }) {
   const { t } = useTranslation();
   if (count <= 0) return null;
   return (
-    <View accessible accessibilityLabel={t("shell.unreadMentions", { count })}>
+    <View accessible accessibilityLabel={said ?? t("shell.unreadMentions", { count })}>
       <Count value={count} max={99} inverted fill={TAB_BADGE.background} color={TAB_BADGE.text} />
     </View>
   );
+}
+
+/** Something unread and nothing for you (the web's dot on a column tile): a small dot in the ink, said as `said`. */
+export function UnreadDot({ said }: { said: string }) {
+  const c = useColors();
+  return <View accessible accessibilityLabel={said} style={[styles.unreadDot, { backgroundColor: c.ink }]} />;
 }
 
 /** The rounded square with an icon (channels, threads, missions, sheet actions). */
@@ -436,6 +442,7 @@ export function BottomBar({ bottom, children }: { bottom: number; children: Reac
 }
 
 const styles = StyleSheet.create({
+  unreadDot: { width: 8, height: 8, borderRadius: 4 },
   bar: { paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   tile: { alignItems: "center", justifyContent: "center" },
   action: {

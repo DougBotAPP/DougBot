@@ -2217,6 +2217,11 @@ export interface ActiveRun {
   workingMs?: number;
   /** Messages sent to it while it works that it hasn't read yet (the others steered into it, it read). */
   pendingMessageIds?: string[];
+  /**
+   * It answers in the thread under the message that asked it (ADR 0214). Unknown for older servers, whose channel
+   * runs with a `threadId` always did.
+   */
+  replyInThread?: boolean;
   /** A routine's run working in the background: it holds no conversation and shows no "trabalhando". */
   background?: boolean;
   /** A running run's latest calls (its steps after a reload); absent on a server from before it. */

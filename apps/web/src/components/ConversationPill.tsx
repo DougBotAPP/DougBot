@@ -2,6 +2,7 @@ import type { ConversationSession, LateReply, Message } from "@dougbot/client";
 import {
   sessionOfRun,
   sessionTitle,
+  useApi,
   useCurrentSession,
   useMessages,
   usePhoneCallReadiness,
@@ -28,11 +29,13 @@ import {
   MenuSeparator,
   Textarea,
 } from "@dougbot/ui";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
+import { MeetingJoinDialog } from "@/meetings/MeetingJoinDialog";
 import { useOrg } from "./org-context";
 
 /**
@@ -60,11 +63,18 @@ export function ConversationPill({
   phoneCalls?: boolean;
 }) {
   const { t } = useTranslation();
+  const api = useApi();
   const { org } = useOrg();
   const toast = useToast();
   const start = useStartSession(org.id, channelId);
   const current = useCurrentSession(org.id, sessions ? channelId : null);
-  const [open, setOpen] = useState<"sessions" | "me" | "other" | null>(null);
+  const [open, setOpen] = useState<"sessions" | "me" | "other" | "meeting" | null>(null);
+  const meetingAvailable = useQuery({
+    queryKey: ["meetings", org.id, "status"],
+    enabled: phoneCalls && Boolean(api.meetings),
+    queryFn: () => api.meetings!.status(org.id),
+    staleTime: 60_000,
+  }).data?.available;
   // Empty while nothing was said since it started: the conversation's own messages say so the moment one arrives (the
   // sessions list is read once and kept a while), so the pencil comes back without a reload.
   const loaded = useMessages(org.id, channelId).data;
@@ -119,6 +129,11 @@ export function ConversationPill({
             <MenuItem icon="phone" onSelect={() => setOpen("other")}>
               {t("places.call.other")}
             </MenuItem>
+            {meetingAvailable && (
+              <MenuItem icon="sound" onSelect={() => setOpen("meeting")}>
+                Entrar em reunião (Meet / Teams)
+              </MenuItem>
+            )}
           </>
         )}
         {(sessions || phoneCalls) && more && <MenuSeparator />}
@@ -127,6 +142,9 @@ export function ConversationPill({
       {sessions && open === "sessions" && <SessionsDialog channelId={channelId} onClose={() => setOpen(null)} />}
       {phoneCalls && (open === "me" || open === "other") && (
         <PhoneCallDialog target={open} channelId={channelId} onClose={() => setOpen(null)} />
+      )}
+      {phoneCalls && meetingAvailable && open === "meeting" && (
+        <MeetingJoinDialog channelId={channelId} onClose={() => setOpen(null)} />
       )}
     </div>
   );

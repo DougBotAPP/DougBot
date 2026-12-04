@@ -130,6 +130,7 @@ import type { PlanModel } from "@dougbot/client/lib/plans";
 import { type LodiPrefs, lodiPrefsOf } from "@dougbot/client/lib/right-hand-prefs";
 import { grants, rowMax, SUMMARY_ORDER, withRowHolders } from "@dougbot/client/lib/roles";
 import { sidebarItemOrder, sidebarSections } from "@dougbot/client/lib/sidebar-items";
+import { type UnreadThreads, unreadThreadsOf } from "@dougbot/client/lib/unread";
 import { driveFolder, isSecretFile } from "@dougbot/ui/names";
 import { createFakeAccess } from "./fakes/access";
 import { createFakeApps, type FakeApps } from "./fakes/apps";
@@ -297,7 +298,7 @@ export interface FakeState {
   /** The accounts signed in on this browser (`account.deviceAccounts`, ADR 0183); unset: the server names none. */
   deviceAccounts?: DeviceAccount[];
   /** Threads I follow with an unread reply (`reads.unreadThreads`). */
-  unreadThreads?: number;
+  unreadThreads?: number | UnreadThreads;
   /** Tasks whose conversation has a reply I haven't read (`reads.unreadTasks`). */
   unreadTasks?: UnreadTask[];
   /** Secrets on agents' computers, by agent id (`secrets.list`). */
@@ -452,6 +453,8 @@ export interface FakeState {
   actionErrors?: Record<string, ApiError>;
   /** Set by `createFakeApi`: `chat.post` with `openThread` marks the thread (the threads fake). */
   openThread?: (orgId: string, threadId: string, at: string) => Promise<void>;
+  /** Set by `createFakeApi`: the server closing a thread by itself (the threads fake). */
+  closeThreadByItself?: (orgId: string, threadId: string) => Promise<void>;
   /** Set by `createFakeApi`: the Drive an import copies the agents' files into (the artifacts fake). */
   drive?: ApiClient["artifacts"];
   /** Make `chat.post` fail (optimistic send tests): `true` is the server refusing it, or this error. */
@@ -4485,7 +4488,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (c) c.muted = muted;
       },
       markThreadRead: async (orgId, threadId) => log("reads.markThreadRead", orgId, threadId),
-      unreadThreads: async () => state.unreadThreads ?? 0,
+      unreadThreads: async () =>
+        typeof state.unreadThreads === "number"
+          ? { count: state.unreadThreads, waiting: 0 }
+          : unreadThreadsOf(state.unreadThreads ?? {}),
       unreadTasks: async () => structuredClone(state.unreadTasks ?? []),
     },
     questions: {
@@ -4829,6 +4835,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   };
   const threads = createFakeThreads(ctx, (method, ...args) => state.calls.push({ method, args }));
   state.openThread = threads.openByReply;
+  state.closeThreadByItself = threads.closeByItself;
   const machines = createFakeMachines(ctx, (method, ...args) => state.calls.push({ method, args }));
   const devices = createFakeDevices(
     (method, ...args) => state.calls.push({ method, args }),

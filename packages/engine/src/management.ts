@@ -598,6 +598,7 @@ export async function updateChannel(
     topic?: string;
     visibility?: "public" | "private";
     audienceRoleIds?: string[];
+    replyInThreads?: boolean;
     leadMode?: ChannelLeadMode;
     leadAgentId?: string | null;
     isolated?: boolean;
@@ -625,6 +626,8 @@ export async function updateChannel(
   if (channel.name === "general" && name !== undefined && name !== "general")
     throw new ValidationError("#general can't be renamed");
   if (channel.kind === "dm") throw new ValidationError("A direct conversation keeps its participants");
+  if (input.replyInThreads !== undefined && channel.kind !== "channel")
+    throw new ValidationError("Only a channel can reply in threads", "channel.reply_in_threads");
   const policyChange =
     input.leadMode !== undefined ||
     input.leadAgentId !== undefined ||
@@ -737,6 +740,7 @@ export async function updateChannel(
           ...(name !== undefined ? { name } : {}),
           ...(displayName !== undefined ? { displayName } : {}),
           ...(input.topic !== undefined ? { topic: input.topic } : {}),
+          ...(input.replyInThreads !== undefined ? { replyInThreads: input.replyInThreads } : {}),
           ...access,
           ...policyPatch,
         })

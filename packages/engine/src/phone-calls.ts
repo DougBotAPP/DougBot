@@ -14,6 +14,7 @@ import { insertMessage, messageView } from "./messages";
 import { can, getMembership } from "./organizations";
 import { rightHandId } from "./right-hand";
 import { bodyCode } from "./run-tools";
+import { replyThreadOf } from "./runs";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 
@@ -405,7 +406,7 @@ function phoneCallTool(deps: PhoneDeps): ToolDefinition {
         agentId: ctx.agentId,
         runId: ctx.runId,
         channelId: ctx.channelId,
-        threadId: ctx.threadRootId !== ctx.triggerMessageId ? ctx.threadRootId : null,
+        threadId: replyThreadOf(ctx),
         triggerMessageId: ctx.triggerMessageId,
         requestedBy,
         to,
