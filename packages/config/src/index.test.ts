@@ -215,6 +215,14 @@ describe("loadConfig", () => {
     );
   });
 
+  test("MCP_APPS: off unless the installation turns it on (docs/adr/doug-0133-mcp-apps-inline-cards.md)", () => {
+    expect(loadConfig(valid).MCP_APPS).toBe("off");
+    expect(loadConfig({ ...valid, MCP_APPS: "" }).MCP_APPS).toBe("off");
+    for (const on of ["on", "true"]) expect(loadConfig({ ...valid, MCP_APPS: on }).MCP_APPS).toBe("on");
+    for (const off of ["off", "false"]) expect(loadConfig({ ...valid, MCP_APPS: off }).MCP_APPS).toBe("off");
+    expect(() => loadConfig({ ...valid, MCP_APPS: "maybe" })).toThrow(ConfigError);
+  });
+
   test("MCP_CALLER_IDENTITY: host=secret pairs, a bare lower-case host and a long secret, each host once, never shown", () => {
     const secret = "s".repeat(32);
     const padded = `${"p".repeat(30)}==`;

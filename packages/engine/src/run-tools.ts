@@ -247,6 +247,8 @@ export type ArtifactLink = {
   /** A picture's size (`pictureSize`): its card's box before it loads. */
   width?: number;
   height?: number;
+  /** A connected app's view of a call (docs/adr/doug-0133-mcp-apps-inline-cards.md): a card, never a saved file. */
+  app?: true;
 };
 
 /** Adds files to the reply's cards: one per file, its newest version in the first one's place. */
@@ -271,6 +273,9 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   // Several files from one call (pictures made in a conversation, ADR 0197): each a card on the reply.
   const several = Array.isArray(data.artifacts) ? (data.artifacts as ArtifactLink[]) : [];
   if (several.length > 0) t.artifacts = withArtifacts(t.artifacts, several);
+  // A connected app's view (`mcpApp`): apart from `artifact`, which the proof on delivery counts as a file made.
+  const view = data.mcpApp as ArtifactLink | undefined;
+  if (view?.id) t.artifacts = withArtifacts(t.artifacts, [{ ...view, app: true }]);
   const link = data.missionLink as { missionId: string; threadId: string } | undefined;
   if (link?.missionId && link.threadId) t.missionLink = link;
   if (data.reacted) t.reacted = true;

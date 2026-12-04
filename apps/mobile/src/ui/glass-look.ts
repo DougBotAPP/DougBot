@@ -2,20 +2,20 @@ import type { ViewStyle } from "react-native";
 import type { Scheme } from "./palette";
 
 /**
- * The glass of the redesign (docs/adr/doug-0057-redesign-vidro-celular.md), pure so it is unit-tested, flattened by
- * docs/adr/doug-0070-native-chrome.md (§5): each piece is one light, solid surface (`solid`) and one subtle silver edge,
- * drawn as a plain view with a border, as the system's own grouped surfaces are; never a gradient, a blur or a box
- * shadow. React Native draws a per-side
- * border with the corners blended for nothing, where a gradient border or an inset shadow costs an offscreen layer per
- * card on every frame (`surfaces.ts` tells how that stalled the phone once). Real blur stays on four fixed layers: the
- * tab bar, the composer, the top bar and sheets (`Glass`).
+ * The glass of the redesign (docs/adr/doug-0057-redesign-vidro-celular.md and docs/adr/doug-0045-simple-mode.md
+ * addendum 2026-12-03), pure so it is unit-tested, flattened by docs/adr/doug-0070-native-chrome.md (§5): each piece
+ * is one solid surface (`solid`) and directional per-side specular bevels (`borderTopColor` brighter than
+ * bottom/right), drawn as a plain view with a border and never a box shadow. React Native draws a per-side border
+ * with the corners blended for nothing, where a gradient border or an inset shadow costs an offscreen layer per card
+ * on every frame (`surfaces.ts` tells how that stalled the phone once). Real blur stays on fixed layers: the tab bar,
+ * the composer, the top bar and sheets (`Glass`).
  *
  * - `card`: a panel or a card (widgets, tiles, decision rows, menus).
- * - `clear`: a selected or secondary control (a chip, a secondary button, the selected tab): clear glass in light,
- *   a faint white step in dark.
- * - `green`: the screen's main action: solid lime in dark, green glass (translucent lime, dark green words) in light.
+ * - `clear`: a selected or secondary control (a chip, a secondary button, the selected tab, the composer pill): clear
+ *   glass in light with a bright white top bevel, a faint white step in dark.
+ * - `green`: the screen's main action: solid tactile lime in dark and light, with white top specular bevel.
  * - `own`: my message bubble: the glass itself in dark (the mockups' `.mine.g`), pale green glass in light.
- * - `plate`: a secondary button, a chip, a small control (`.b`, `.sbn`, `.chip`): a faint white step with its rim in
+ * - `plate`: a secondary button, a chip, a small control (`.b`, `.sbn`, `.chip`): a faint white step with its bevel in
  *   dark, clear glass in light.
  */
 export type GlassKind = "card" | "clear" | "green" | "own" | "plate";
@@ -34,7 +34,7 @@ export interface GlassLook {
   fill: readonly [string, string, ...string[]];
   locations: readonly [number, number, ...number[]];
   rim: GlassRim;
-  /** The rim's width: 1 in dark, 1.5 in light (the mockups' brighter rim). */
+  /** The rim's width: 1 in dark and light (zero-cost per-side specular bevel). */
   rimWidth: number;
   /** Words and icons on it. */
   ink: string;
@@ -51,32 +51,95 @@ const rim = (top: string, left: string, right: string, bottom: string): GlassRim
   borderBottomColor: bottom,
 });
 
-/** A look as one light, solid surface and one subtle silver edge (docs/adr/doug-0070-native-chrome.md, §5). */
-const flat = (solid: string, edge: string, ink: string): GlassLook => ({
+/** A flat surface with directional per-side specular bevels and no box shadow (docs/adr/doug-0070-native-chrome.md, §5). */
+const specular = (solid: string, top: string, left: string, right: string, bottom: string, ink: string): GlassLook => ({
   solid,
   fill: [solid, solid],
   locations: [0, 1],
-  rim: rim(edge, edge, edge, edge),
+  rim: rim(top, left, right, bottom),
   rimWidth: 1,
   ink,
 });
 
 const DARK: Record<GlassKind, GlassLook> = {
-  card: flat("#141615", "rgba(220, 226, 232, 0.12)", "#F2F3EF"),
-  clear: flat("#1C1E1D", "rgba(220, 226, 232, 0.1)", "#F2F3EF"),
-  green: flat("#C5FF52", "rgba(132, 228, 7, 0.7)", "#0A0A0A"),
-  own: flat("#232524", "rgba(220, 226, 232, 0.14)", "#F2F3EF"),
-  plate: flat("#181A19", "rgba(220, 226, 232, 0.1)", "#F2F3EF"),
+  card: specular(
+    "#141615",
+    "rgba(255, 255, 255, 0.24)",
+    "rgba(255, 255, 255, 0.14)",
+    "rgba(255, 255, 255, 0.08)",
+    "rgba(255, 255, 255, 0.05)",
+    "#F2F3EF",
+  ),
+  clear: specular(
+    "#1C1E1D",
+    "rgba(255, 255, 255, 0.3)",
+    "rgba(255, 255, 255, 0.16)",
+    "rgba(255, 255, 255, 0.09)",
+    "rgba(255, 255, 255, 0.06)",
+    "#F2F3EF",
+  ),
+  green: specular(
+    "#B8FF33",
+    "rgba(255, 255, 255, 0.72)",
+    "rgba(232, 255, 168, 0.48)",
+    "rgba(132, 228, 7, 0.45)",
+    "rgba(82, 160, 0, 0.55)",
+    "#0C1C00",
+  ),
+  own: specular(
+    "#232524",
+    "rgba(255, 255, 255, 0.24)",
+    "rgba(255, 255, 255, 0.14)",
+    "rgba(255, 255, 255, 0.08)",
+    "rgba(255, 255, 255, 0.05)",
+    "#F2F3EF",
+  ),
+  plate: specular(
+    "#181A19",
+    "rgba(255, 255, 255, 0.2)",
+    "rgba(255, 255, 255, 0.12)",
+    "rgba(255, 255, 255, 0.07)",
+    "rgba(255, 255, 255, 0.04)",
+    "#F2F3EF",
+  ),
 };
 
-const LIGHT_CLEAR = flat("#F8F9F7", "rgba(150, 158, 166, 0.32)", "#0D0E0C");
+const LIGHT_CLEAR = specular(
+  "#F8F9F7",
+  "#FFFFFF",
+  "rgba(255, 255, 255, 0.9)",
+  "rgba(164, 170, 176, 0.34)",
+  "rgba(150, 156, 162, 0.42)",
+  "#0D0E0C",
+);
 
 const LIGHT: Record<GlassKind, GlassLook> = {
   plate: LIGHT_CLEAR,
-  card: flat("#FFFFFF", "rgba(150, 158, 166, 0.36)", "#0D0E0C"),
+  card: specular(
+    "#FFFFFF",
+    "#FFFFFF",
+    "rgba(255, 255, 255, 0.92)",
+    "rgba(164, 170, 176, 0.42)",
+    "rgba(150, 156, 162, 0.48)",
+    "#0D0E0C",
+  ),
   clear: LIGHT_CLEAR,
-  green: flat("#CFF57F", "rgba(80, 150, 0, 0.32)", "#173A00"),
-  own: flat("#E6F5CB", "rgba(80, 150, 0, 0.24)", "#0D0E0C"),
+  green: specular(
+    "#B8F74A",
+    "#FFFFFF",
+    "rgba(255, 255, 255, 0.8)",
+    "rgba(80, 150, 0, 0.32)",
+    "rgba(56, 110, 0, 0.4)",
+    "#173A00",
+  ),
+  own: specular(
+    "#E6F5CB",
+    "#FFFFFF",
+    "rgba(255, 255, 255, 0.8)",
+    "rgba(80, 150, 0, 0.24)",
+    "rgba(68, 130, 0, 0.28)",
+    "#0D0E0C",
+  ),
 };
 
 export const glassLook = (scheme: Scheme, kind: GlassKind): GlassLook => (scheme === "dark" ? DARK : LIGHT)[kind];

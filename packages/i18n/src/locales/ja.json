@@ -13894,7 +13894,23 @@
     "pollAnswered_other": "{{total}}人中{{count}}人が回答",
     "voteFailed": "投票できませんでした。",
     "done": "完了",
-    "actFailed": "うまくいきませんでした。もう一度お試しください。"
+    "actFailed": "うまくいきませんでした。もう一度お試しください。",
+    "app": {
+      "label": "{{server}}の{{title}}",
+      "hide": "ビューを隠す",
+      "show": "ビューを表示",
+      "messageAsk": "{{server}}がメッセージを提案しています",
+      "linkAsk": "{{server}}がリンクを開こうとしています",
+      "addToMessage": "メッセージに追加",
+      "openLink": "リンクを開く",
+      "dismiss": "閉じる",
+      "copyFailed": "コピーできませんでした。テキストを選択してコピーしてください。",
+      "failedTitle": "このビューは開けませんでした",
+      "failedBody": "結果は下にテキストで表示しています。",
+      "onPhone": "このビューを使うにはウェブで開いてください。",
+      "pausedTitle": "ビューを一時停止しました",
+      "pausedBody": "入力中にキーボードを何度も奪おうとしました。"
+    }
   },
   "choices": {
     "step": "{{step}} / {{total}}",

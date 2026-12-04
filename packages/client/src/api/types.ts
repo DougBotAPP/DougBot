@@ -2,6 +2,7 @@
 
 import type { CanvasPreview, DocumentPreview, SheetPreview, SlidesPreview } from "@dougbot/live";
 import type { AnswerCard } from "@dougbot/ui/answer/cards";
+import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { RoleId } from "../lib/new-agent";
 import type { OnboardingStepId } from "../lib/onboarding";
@@ -4566,9 +4567,10 @@ export type ArtifactContent =
   | { kind: "html"; html: string }
   /**
    * Parts the apps draw (`spec`, checked and drawn by `@dougbot/ui/blocks/spec`), or the agent's own page (`html`),
-   * which runs only when a person asks (ADR 0113). Exactly one of the two.
+   * which runs only when a person asks (ADR 0113). Exactly one of the two. With `app`, the `html` is a connected
+   * server's view of one call (docs/adr/doug-0133-mcp-apps-inline-cards.md), run through `lib/mcp-apps`.
    */
-  | { kind: "block"; spec?: Record<string, unknown>; html?: string; subtitle?: string }
+  | { kind: "block"; spec?: Record<string, unknown>; html?: string; subtitle?: string; app?: McpAppInfo }
   | { kind: "poll"; question: string; options: string[]; multiple: boolean }
   | { kind: "choices"; questions: ChoiceQuestion[] }
   | ArtifactFileContent

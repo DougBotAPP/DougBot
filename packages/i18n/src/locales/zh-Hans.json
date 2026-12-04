@@ -13968,7 +13968,23 @@
     "pollAnswered_other": "{{count}} / {{total}} 人已回答",
     "voteFailed": "你的投票没有成功提交。",
     "done": "已完成",
-    "actFailed": "没有成功，请重试。"
+    "actFailed": "没有成功，请重试。",
+    "app": {
+      "label": "来自 {{server}} 的{{title}}",
+      "hide": "隐藏视图",
+      "show": "显示视图",
+      "messageAsk": "{{server}} 建议发送一条消息",
+      "linkAsk": "{{server}} 想打开一个链接",
+      "addToMessage": "添加到消息",
+      "openLink": "打开链接",
+      "dismiss": "忽略",
+      "copyFailed": "无法复制。请选中文本后复制。",
+      "failedTitle": "此视图无法打开",
+      "failedBody": "结果以文本形式显示在下方。",
+      "onPhone": "请在网页版中打开以使用此视图。",
+      "pausedTitle": "视图已暂停",
+      "pausedBody": "在你输入时，它一直抢占键盘。"
+    }
   },
   "choices": {
     "step": "{{step}} / {{total}}",

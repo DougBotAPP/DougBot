@@ -15431,7 +15431,23 @@
     "pollAnswered_other": "Odpowiedziało {{count}} z {{total}}",
     "voteFailed": "Twój głos nie został zapisany.",
     "done": "Gotowe",
-    "actFailed": "Nie udało się. Spróbuj ponownie."
+    "actFailed": "Nie udało się. Spróbuj ponownie.",
+    "app": {
+      "label": "{{title}} z {{server}}",
+      "hide": "Ukryj widok",
+      "show": "Pokaż widok",
+      "messageAsk": "{{server}} proponuje wiadomość",
+      "linkAsk": "{{server}} chce otworzyć link",
+      "addToMessage": "Dodaj do wiadomości",
+      "openLink": "Otwórz link",
+      "dismiss": "Odrzuć",
+      "copyFailed": "Nie udało się skopiować. Zaznacz tekst, aby go skopiować.",
+      "failedTitle": "Nie udało się otworzyć tego widoku",
+      "failedBody": "Wynik znajduje się poniżej jako tekst.",
+      "onPhone": "Otwórz go w przeglądarce, aby używać tego widoku.",
+      "pausedTitle": "Widok wstrzymany",
+      "pausedBody": "Ciągle przejmował klawiaturę podczas pisania."
+    }
   },
   "choices": {
     "step": "{{step}} z {{total}}",

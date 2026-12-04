@@ -24,6 +24,8 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useReveal } from "@/hooks/useReveal";
 import { useDarkTheme } from "@/lib/grow";
 import { useToast } from "@/lib/toast";
+import { McpAppCard } from "./McpAppCard";
+import { useNearScreen } from "./near-screen";
 import { SpecBlock } from "./SpecBlock";
 import "./blocks.css";
 
@@ -60,20 +62,6 @@ function loadFontFace() {
     )
     .catch(() => "");
   return fontFace;
-}
-
-/** Close to the viewport, with room to spare: a long conversation keeps only the frames near what is on screen. */
-function useNearScreen<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [near, setNear] = useState(typeof IntersectionObserver !== "function");
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver !== "function") return;
-    const seen = new IntersectionObserver(([e]) => setNear(e?.isIntersecting ?? true), { rootMargin: "600px 0px" });
-    seen.observe(el);
-    return () => seen.disconnect();
-  }, []);
-  return { ref, near };
 }
 
 /** The sandboxed frame: the page, how tall it says it is, what it proposes. */
@@ -374,6 +362,18 @@ export function LiveBlockCard({ id, version }: { id: string; version?: number })
         <Spinner />
         <span>{t("blocks.building")}</span>
       </div>
+    );
+  }
+  // A connected app's view of a call (docs/adr/doug-0133-mcp-apps-inline-cards.md), run by its own bridge.
+  if (a.content.app) {
+    return (
+      <McpAppCard
+        id={a.id}
+        version={a.shownVersion}
+        html={a.content.html ?? ""}
+        app={a.content.app}
+        inDrive={a.inDrive === true}
+      />
     );
   }
   const agentId = a.createdBy.id;

@@ -26,6 +26,7 @@ import {
 } from "@dougbot/db";
 import type { LiveMode } from "@dougbot/live/protocol";
 import { type BlockSpec, BlockSpecError, blockSpecText, dryRunBlock, parseBlockSpec } from "@dougbot/ui/blocks/spec";
+import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
 import * as Y from "yjs";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-reads";
 import { recordAudit } from "./audit";
@@ -182,9 +183,10 @@ export type ArtifactContent =
   | { kind: "html"; html: string; uses?: string[] }
   /**
    * A live block (ADR 0113): parts the apps draw (`spec`), or, when no part can show it, the agent's own page (`html`),
-   * which runs only when a person asks. Exactly one of the two.
+   * which runs only when a person asks. Exactly one of the two. With `app`, the `html` is a connected server's view of
+   * one call (docs/adr/doug-0133-mcp-apps-inline-cards.md), made only by `createMcpAppArtifact`.
    */
-  | { kind: "block"; spec?: BlockSpec; html?: string; subtitle?: string; uses?: string[] }
+  | { kind: "block"; spec?: BlockSpec; html?: string; subtitle?: string; uses?: string[]; app?: McpAppInfo }
   | { kind: "poll"; question: string; options: string[]; multiple: boolean }
   | { kind: "choices"; questions: ChoiceQuestion[] }
   | FileContent
@@ -504,6 +506,7 @@ function encode(content: TextContent): { body: Uint8Array; contentType: string }
           html: content.html,
           subtitle: content.subtitle,
           ...(content.uses?.length ? { uses: content.uses } : {}),
+          app: content.app,
         }),
         "application/json",
       );
@@ -529,7 +532,10 @@ function decode(kind: Exclude<ArtifactKind, "file" | LiveArtifactKind>, body: Ui
     case "html":
       return { kind, html: s };
     case "block":
-      return { kind, ...(JSON.parse(s) as { spec?: BlockSpec; html?: string; subtitle?: string; uses?: string[] }) };
+      return {
+        kind,
+        ...(JSON.parse(s) as { spec?: BlockSpec; html?: string; subtitle?: string; uses?: string[]; app?: McpAppInfo }),
+      };
     case "poll":
       return { kind, ...(JSON.parse(s) as { question: string; options: string[]; multiple: boolean }) };
     case "choices":
@@ -765,17 +771,19 @@ function excerptOf(content: ArtifactContent): string {
       ? content.name
       : content.kind === "block" && content.spec
         ? blockSpecText(content.spec)
-        : content.kind === "html" || content.kind === "block"
-          ? tagsAsSpaces(content.html ?? "")
-          : content.kind === "poll"
-            ? [content.question, ...content.options].join("\n")
-            : content.kind === "choices"
-              ? choicesText(content.questions)
-              : content.kind === "diagram"
-                ? content.mermaid
-                : content.kind === "table"
-                  ? [content.columns.join(" "), ...content.rows.map((r) => r.join(" "))].join("\n")
-                  : content.files.map((f) => f.path).join("\n");
+        : content.kind === "block" && content.app
+          ? [content.app.title, content.app.server, ...content.app.result.content.map((c) => c.text)].join("\n")
+          : content.kind === "html" || content.kind === "block"
+            ? tagsAsSpaces(content.html ?? "")
+            : content.kind === "poll"
+              ? [content.question, ...content.options].join("\n")
+              : content.kind === "choices"
+                ? choicesText(content.questions)
+                : content.kind === "diagram"
+                  ? content.mermaid
+                  : content.kind === "table"
+                    ? [content.columns.join(" "), ...content.rows.map((r) => r.join(" "))].join("\n")
+                    : content.files.map((f) => f.path).join("\n");
   return s.replace(/\s+/g, " ").trim().slice(0, 20_000);
 }
 
@@ -1583,6 +1591,34 @@ export async function createConversationArtifact(
   return detail(artifact, 1, content);
 }
 
+/**
+ * A connected server's view of one call (docs/adr/doug-0133-mcp-apps-inline-cards.md): a block on the agent's reply,
+ * its page the server's and what it was told beside it. A new one for every call.
+ */
+export async function createMcpAppArtifact(
+  deps: ArtifactDeps,
+  actor: Extract<ArtifactActor, { type: "agent" }>,
+  orgId: string,
+  input: { html: string; app: McpAppInfo },
+): Promise<ArtifactDetailView> {
+  const place = await placeNew(deps.db, actor, orgId, { title: input.app.title });
+  const content = { kind: "block" as const, html: input.html, subtitle: input.app.server, app: input.app };
+  const { artifact } = await insertArtifact(deps, actor, orgId, {
+    ...place,
+    kind: "block",
+    untrusted: true,
+    inDrive: false,
+    excerpt: excerptOf(content),
+    stored: encode(content),
+  });
+  return detail(artifact, 1, content);
+}
+
+async function isAppView(deps: ArtifactDeps, a: ArtifactRow) {
+  const content = await contentOf(deps, a, await versionRow(deps.db, a));
+  return content.kind === "block" && content.app !== undefined;
+}
+
 /** "Guardar no Drive": a block a person wants to keep joins the Drive and search (ADR 0113). */
 export async function keepBlock(deps: ArtifactDeps, userId: string, orgId: string, artifactId: string) {
   const actor: ArtifactActor = { type: "person", userId };
@@ -1625,6 +1661,10 @@ export async function updateArtifact(
   if (isLiveArtifactKind(current.kind)) throw liveOnly(current.kind);
   const content = validateContent(input.content);
   if (content.kind !== current.kind) throw new ValidationError(`this artifact is a ${current.kind}`);
+  // A connected app's view is the record of one call: nothing replaces it (`show_block` with its id included).
+  if (current.kind === "block" && (await isAppView(deps, current))) {
+    throw new ValidationError("this is a connected app's view of one call and can't be changed: show a new block");
+  }
   if (actor.type === "person" && !editableKind(current.kind)) {
     throw new ForbiddenError("Only documents and tables can be edited here");
   }

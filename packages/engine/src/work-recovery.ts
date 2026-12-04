@@ -235,7 +235,8 @@ async function collectWorkProgress(
   transcript: Transcript | null,
 ): Promise<{ executed: string[]; files: string[] }> {
   const executedSet = new Set<string>(transcript?.interruptedTurn?.executed ?? []);
-  const filesSet = new Set<string>((transcript?.artifacts ?? []).map((a) => a.title).filter(Boolean));
+  // A connected app's view waiting for the reply is a card, not a file the work made.
+  const filesSet = new Set<string>((transcript?.artifacts ?? []).flatMap((a) => (!a.app && a.title ? [a.title] : [])));
   const artifactIds = new Set<string>();
   if (runIds.length > 0) {
     const steps = await tx

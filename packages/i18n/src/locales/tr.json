@@ -14364,7 +14364,23 @@
     "pollAnswered_other": "{{total}} kişiden {{count}} kişi yanıtladı",
     "voteFailed": "Oyunuz iletilemedi.",
     "done": "Tamam",
-    "actFailed": "Olmadı. Tekrar dene."
+    "actFailed": "Olmadı. Tekrar dene.",
+    "app": {
+      "label": "{{server}}: {{title}}",
+      "hide": "Görünümü gizle",
+      "show": "Görünümü göster",
+      "messageAsk": "{{server}} bir mesaj öneriyor",
+      "linkAsk": "{{server}} bir bağlantı açmak istiyor",
+      "addToMessage": "Mesaja ekle",
+      "openLink": "Bağlantıyı aç",
+      "dismiss": "Kapat",
+      "copyFailed": "Kopyalanamadı. Kopyalamak için metni seçin.",
+      "failedTitle": "Bu görünüm açılmadı",
+      "failedBody": "Sonuç aşağıda metin olarak yer alıyor.",
+      "onPhone": "Bu görünümü kullanmak için web'de açın.",
+      "pausedTitle": "Görünüm duraklatıldı",
+      "pausedBody": "Siz yazarken klavyeyi sürekli ele geçiriyordu."
+    }
   },
   "choices": {
     "step": "{{step}} / {{total}}",

@@ -276,3 +276,11 @@ the middle, slim floating rail on the right) and keeping Modo Dev (`vidro.css`) 
    - Staggered Bento tile entrance (`--tile-delay`) in `apps/web/src/pages/lab-home.css` via `@starting-style`.
    All transitions, keyframes, and pointer tracking honor `prefers-reduced-motion: reduce` and
    `prefers-reduced-transparency: reduce`.
+5. **Cross-platform alignment across Desktop and Mobile.** `apps/desktop/src/lab.css` mirrors the same directional
+   specular `border-box` bevels, `#ffffff` light-mode highlights, and inner clearances across native windows (`.dk-pop`,
+   `.dk-pbody`, `.dk-card`, `.dk-pnav`), while Desktop's main conversation view loads Web `LabShell` directly. On mobile,
+   `apps/mobile/src/ui/glass-look.ts` upgrades flat single-color rims to zero-cost directional per-side specular borders
+   (`#FFFFFF` top bevel in Light Mode, bright translucent top bevel in Dark Mode, zero `boxShadow`), and
+   `apps/mobile/src/ui/Composer.tsx` + `apps/mobile/src/features/chat/ChatScreen.tsx` align the `"Fale com o Doug"`
+   pill with Web's composer: a 56pt glass pill with generous 6pt clearance around the quiet microphone and tactile lime
+   live-voice waveform button side-by-side (hiding smoothly when typing, attaching files, or recording).

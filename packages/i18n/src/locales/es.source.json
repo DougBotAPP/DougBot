@@ -34876,6 +34876,48 @@
   "blocks.actFailed": {
     "value": "That didn't go through. Try again."
   },
+  "blocks.app.label": {
+    "value": "{{title}} from {{server}}"
+  },
+  "blocks.app.hide": {
+    "value": "Hide view"
+  },
+  "blocks.app.show": {
+    "value": "Show view"
+  },
+  "blocks.app.messageAsk": {
+    "value": "{{server}} suggests a message"
+  },
+  "blocks.app.linkAsk": {
+    "value": "{{server}} wants to open a link"
+  },
+  "blocks.app.addToMessage": {
+    "value": "Add to message"
+  },
+  "blocks.app.openLink": {
+    "value": "Open link"
+  },
+  "blocks.app.dismiss": {
+    "value": "Dismiss"
+  },
+  "blocks.app.copyFailed": {
+    "value": "Couldn't copy. Select the text to copy it."
+  },
+  "blocks.app.failedTitle": {
+    "value": "This view didn't open"
+  },
+  "blocks.app.failedBody": {
+    "value": "The result is below as text."
+  },
+  "blocks.app.onPhone": {
+    "value": "Open it on the web to use this view."
+  },
+  "blocks.app.pausedTitle": {
+    "value": "View paused"
+  },
+  "blocks.app.pausedBody": {
+    "value": "It kept taking the keyboard while you typed."
+  },
   "choices.step": {
     "value": "{{step}} of {{total}}"
   },
