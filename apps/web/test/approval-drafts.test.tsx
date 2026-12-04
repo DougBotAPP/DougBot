@@ -115,21 +115,18 @@ describe("an outbound message, edited before approving", () => {
     ]);
   });
 
-  test("one request: edited in Ver antes, said on its card, and its yes there sends the edit", async () => {
+  test("one request: edited inline on its card, said on its card, and its yes there sends the edit", async () => {
     const state = seeded("We ship on Friday.");
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(6);
-    const compact = () => document.querySelector('.vd-apc[data-ask-id="ap-x1"]') as HTMLElement;
-    await click(within(compact()).getByRole("button", { name: "Ver antes" }));
-    const dialog = () => document.querySelector(".vd-apc-dialog") as HTMLElement;
+    const card = () => document.querySelector('.rq[data-ask-id="ap-x1"]') as HTMLElement;
     // Where it goes stays on the card that offers to edit it: its words alone don't say.
-    expect(dialog().querySelector(".rq")?.textContent).toContain("#sales");
-    await click(within(dialog()).getByRole("button", { name: "Editar" }));
-    await type(within(dialog()).getByRole("textbox", { name: "Mensagem" }), "We ship on Monday.");
-    expect(dialog().textContent).toContain("#sales");
-    await click(within(dialog()).getByRole("button", { name: "Fechar" }));
-    expect(compact().textContent).toContain("Editado por você, ainda não aprovado");
-    await click(compact().querySelector('[data-approve="ap-x1"]') as HTMLElement);
+    expect(card().querySelector(".rq__where")?.textContent).toContain("#sales");
+    await click(within(card()).getByRole("button", { name: "Editar" }));
+    await type(within(card()).getByRole("textbox", { name: "Mensagem" }), "We ship on Monday.");
+    expect(card().querySelector(".rq__where")?.textContent).toContain("#sales");
+    expect(card().querySelector('[data-approve="ap-x1"]')?.textContent).toContain("Aprovar e enviar");
+    await click(card().querySelector('[data-approve="ap-x1"]') as HTMLElement);
     expect(edits(state)).toEqual([["ap-x1", { body: "We ship on Monday." }]]);
   });
 

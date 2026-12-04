@@ -198,10 +198,10 @@ describe("UX audit regressions — Web workflows & Video Review", () => {
     await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(state) });
     await settle(6);
 
-    await click(screen().getByRole("button", { name: "Agora não para todos" }));
+    await click(screen().getByRole("button", { name: "Recusar todos" }));
     // Must not decide immediately; confirmation dialog must be shown first.
     expect(state.calls.some((c) => c.method === "approvals.decideMany")).toBe(false);
-    const dlg = await screen().findByRole("dialog", { name: "Agora não para todos" });
+    const dlg = await screen().findByRole("dialog", { name: "Recusar todos" });
     await click(within(dlg).getByRole("button", { name: "Recusar e avisar" }));
     expect(state.calls.find((c) => c.method === "approvals.decideMany")?.args.slice(0, 3)).toEqual([
       ORG_ID,

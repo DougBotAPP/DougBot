@@ -4032,15 +4032,18 @@
     "lead": "{{name}} 在行动前何时询问人。",
     "always": {
       "title": "始终询问",
-      "text": "在这里、电脑上或应用中更改任何内容前先询问。"
+      "text": "在这里、电脑上或应用中更改任何内容前先询问。",
+      "when": "始终"
     },
     "risky": {
       "title": "仅有风险的操作",
-      "text": "删除、发送或付款前先询问。"
+      "text": "删除、发送或付款前先询问。",
+      "when": "仅在有风险时"
     },
     "never": {
       "title": "从不询问",
-      "text": "从不询问，包括合并、部署、付款和例程。"
+      "text": "从不询问，包括合并、部署、付款和例程。",
+      "when": "从不"
     },
     "change": "更改何时询问",
     "now": "{{name}} 现在：{{level}}。",
@@ -4051,7 +4054,10 @@
     "edit": "更改",
     "workspaceLead": "智能体在行动前何时询问人。",
     "workspaceHelp": "每个智能体都跟随此选择，直到有人在智能体页面上更改它自己的设置。",
-    "ownAgents_other": "{{count}} 个智能体有自己的选择，不会改变。"
+    "ownAgents_other": "{{count}} 个智能体有自己的选择，不会改变。",
+    "whenAsks": "行动前询问",
+    "likeWorkspace": "与工作区相同",
+    "whenAsksLine": "行动前询问：{{level}}"
   },
   "agentTwins": {
     "title": "在你的其他工作区",
@@ -4984,7 +4990,8 @@
     "failed": "无法送达。智能体的电脑开着吗？",
     "changed": "你回复时此请求已更改。未发送任何内容。请重新发送。",
     "empty": "请输入值。",
-    "tooLarge": "太大了（最多 16 KB）。"
+    "tooLarge": "太大了（最多 16 KB）。",
+    "accountShort": "账号 {{username}}"
   },
   "agentSecrets": {
     "title": "机密信息",
@@ -5384,7 +5391,8 @@
       "notSaved": "已发送，但未保存到 Vault",
       "codeBox": "第 {{n}} 位，共 {{total}} 位",
       "codeShort_other": "请输入全部 {{count}} 位数字。",
-      "codeWhere": "只有 {{agent}} 的浏览器会在 {{host}} 上输入它。"
+      "codeWhere": "只有 {{agent}} 的浏览器会在 {{host}} 上输入它。",
+      "saveFor": "为 {{agent}} 保存到 Vault"
     }
   },
   "question": {
@@ -5495,7 +5503,7 @@
     "askManyOther_other": "这 {{count}} 项需要有人同意才能继续：",
     "all": {
       "approve": "全部批准",
-      "refuse": "全部暂不",
+      "refuse": "全部拒绝",
       "partial": "你可以决定其中 {{mine}} 项（共 {{count}} 项）：“全部批准”只包括这些。其余的等待{{who}}处理。",
       "partialAdmin": "管理员",
       "waitingCount_other": "{{count}} 项等待中"
@@ -5592,7 +5600,6 @@
     "refusedByYou": "由你拒绝 · {{when}}",
     "expiresIn": "{{time}}后过期",
     "expired": "已过期",
-    "expiresDetail": "{{time}}后过期",
     "ahead": {
       "line": "批准一项未来的操作：它会在{{when}}自动运行，不再询问",
       "scheduled": "计划于{{when}}",
@@ -5628,12 +5635,53 @@
         "other": "批准 {{target}}"
       },
       "github": {
-        "merge_pull_request": "合并 {{repo}} 的 PR #{{number}}",
+        "merge_pull_request": "合并 PR #{{number}}",
         "pull_request_review_write": "审查 {{repo}} 的 PR #{{number}}",
         "actions_run_trigger": "在 {{repo}} 中运行 {{method}}",
-        "delete_repository": "删除仓库 {{repo}}"
+        "delete_repository": "删除仓库 {{repo}}",
+        "pull": {
+          "body": "更新 PR #{{number}} 的描述",
+          "title": "重命名 PR #{{number}}",
+          "close": "关闭 PR #{{number}}",
+          "reopen": "重新打开 PR #{{number}}",
+          "other": "修改 PR #{{number}}"
+        },
+        "issue": {
+          "body": "更新 issue #{{number}} 的描述",
+          "title": "重命名 issue #{{number}}",
+          "close": "关闭 issue #{{number}}",
+          "reopen": "重新打开 issue #{{number}}",
+          "other": "修改 issue #{{number}}"
+        },
+        "comment": "评论 issue #{{number}}",
+        "createIssue": "创建 issue“{{title}}”",
+        "createPull": "打开 PR“{{title}}”"
       }
-    }
+    },
+    "change": {
+      "description": "新描述",
+      "comment": "评论",
+      "message": "消息",
+      "text": "文本"
+    },
+    "warning": {
+      "production": "会上线到生产环境",
+      "leaves": "会发到公司外部 · 无法撤销",
+      "leavesPersonal": "会发给其他人 · 无法撤销",
+      "noUndo": "无法撤销",
+      "revert": "可以用 revert 撤销",
+      "unsent": "留在草稿中：不会发送任何内容"
+    },
+    "seeAll": "查看全部",
+    "seeRequest": "查看完整请求",
+    "seeWholeText": "查看完整文本",
+    "requestDetails": "请求详情",
+    "validUntil": "有效期至 {{when}}",
+    "asksYou": "<b>{{name}}</b> 请求你的审批",
+    "asksAny": "<b>{{name}}</b> 请求审批",
+    "openIn": "在 {{service}} 中打开",
+    "from": "来自 {{mailbox}}",
+    "nextTime": "下次"
   },
   "home": {
     "apps": {
@@ -5914,7 +5962,8 @@
       "usageLimitReached": "<b>{{name}}</b> 已达到 {{amount}} 的额度",
       "usageLimitRequest": "<b>{{name}}</b> 已达到 {{amount}} 的额度并申请增加",
       "usageLimitRaised": "<b>{{name}}</b> 提高了你本月的额度",
-      "usageLimitRefused": "<b>{{name}}</b> 拒绝了你增加使用的申请"
+      "usageLimitRefused": "<b>{{name}}</b> 拒绝了你增加使用的申请",
+      "approvalDoing": "<b>{{name}}</b> 想要{{doing}}"
     },
     "usageLimit": {
       "runs_other": "本月 {{count}} 次请求",
@@ -6039,7 +6088,6 @@
       "channel": "群组"
     },
     "summary_other": "{{count}} 个请求等你处理",
-    "urgent": "最紧急的一个 {{time}}后过期",
     "nothing": "目前没有需要你处理的事项。",
     "search": "搜索请求",
     "filters": "筛选",
@@ -6061,8 +6109,6 @@
       "draft": "想要保存邮件草稿",
       "other": "请求审批"
     },
-    "left": "还有 {{time}} 可以决定",
-    "leftUrgent": "{{time}}后过期",
     "trait": {
       "production": "生产环境",
       "irreversible": "无法撤销",
@@ -6189,7 +6235,7 @@
         "readsOnly": "只读取"
       },
       "undo": "撤销",
-      "deadline": "剩余时间",
+      "deadline": "有效期至",
       "decides": "由谁决定",
       "state": "状态",
       "why": "{{name}}为什么请求",
@@ -20732,7 +20778,6 @@
     "card": {
       "group": "{{name}} 在浏览器中的求助",
       "group_female": "{{name}} 在浏览器中的求助",
-      "left": "还剩 {{time}}",
       "where": "在 {{name}} 的浏览器中",
       "where_female": "在 {{name}} 的浏览器中",
       "open": "打开",
@@ -21561,10 +21606,10 @@
       "offline": "自 {{time}} 起离线"
     },
     "ask": {
-      "banner": "{{name}} 需要你：“{{ask}}” · {{time}}",
-      "banner_female": "{{name}} 需要你：“{{ask}}” · {{time}}",
-      "bannerOther": "{{name}} 询问了 {{person}}：“{{ask}}” · {{time}}",
-      "bannerOther_female": "{{name}} 询问了 {{person}}：“{{ask}}” · {{time}}"
+      "banner": "{{name}} 需要你：“{{ask}}”",
+      "banner_female": "{{name}} 需要你：“{{ask}}”",
+      "bannerOther": "{{name}} 询问了 {{person}}：“{{ask}}”",
+      "bannerOther_female": "{{name}} 询问了 {{person}}：“{{ask}}”"
     },
     "state": {
       "opening": "正在打开 {{name}} 的电脑…",

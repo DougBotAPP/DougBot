@@ -4166,15 +4166,18 @@
     "lead": "Wann {{name}} vor dem Handeln eine Person fragt.",
     "always": {
       "title": "Immer fragen",
-      "text": "Fragt vor jeder Änderung, hier, auf seinem Computer oder in einer App."
+      "text": "Fragt vor jeder Änderung, hier, auf seinem Computer oder in einer App.",
+      "when": "Immer"
     },
     "risky": {
       "title": "Nur Riskantes",
-      "text": "Fragt vor dem Löschen, Senden oder Bezahlen."
+      "text": "Fragt vor dem Löschen, Senden oder Bezahlen.",
+      "when": "Nur bei Riskantem"
     },
     "never": {
       "title": "Nie fragen",
-      "text": "Fragt nie, auch nicht bei Merge, Deploy, Zahlungen und Routinen."
+      "text": "Fragt nie, auch nicht bei Merge, Deploy, Zahlungen und Routinen.",
+      "when": "Nie"
     },
     "change": "Ändern, wann gefragt wird",
     "now": "{{name}} jetzt: {{level}}.",
@@ -4186,7 +4189,10 @@
     "workspaceLead": "Wann die Agenten vor dem Handeln eine Person fragen.",
     "workspaceHelp": "Jeder Agent folgt dieser Wahl, bis jemand seine eigene auf der Seite des Agenten ändert.",
     "ownAgents_one": "{{count}} Agent hat eine eigene Wahl und ändert sich nicht.",
-    "ownAgents_other": "{{count}} Agenten haben eine eigene Wahl und ändern sich nicht."
+    "ownAgents_other": "{{count}} Agenten haben eine eigene Wahl und ändern sich nicht.",
+    "whenAsks": "Vor dem Handeln fragen",
+    "likeWorkspace": "wie der Workspace",
+    "whenAsksLine": "Vor dem Handeln fragen: {{level}}"
   },
   "agentTwins": {
     "title": "In deinen anderen Workspaces",
@@ -5138,7 +5144,8 @@
     "failed": "Konnte es nicht übermitteln. Ist der Computer des Agenten eingeschaltet?",
     "changed": "Diese Anfrage hat sich geändert, während du geantwortet hast. Nichts wurde gesendet. Sende sie noch einmal.",
     "empty": "Gib den Wert ein.",
-    "tooLarge": "Zu groß (höchstens 16 KB)."
+    "tooLarge": "Zu groß (höchstens 16 KB).",
+    "accountShort": "Konto {{username}}"
   },
   "agentSecrets": {
     "title": "Secrets",
@@ -5556,7 +5563,8 @@
       "codeBox": "Ziffer {{n}} von {{total}}",
       "codeShort_one": "Gib die Ziffer ein.",
       "codeShort_other": "Gib alle {{count}} Ziffern ein.",
-      "codeWhere": "Nur der Browser von {{agent}} gibt es ein, auf {{host}}."
+      "codeWhere": "Nur der Browser von {{agent}} gibt es ein, auf {{host}}.",
+      "saveFor": "Im Vault für {{agent}} speichern"
     }
   },
   "question": {
@@ -5671,7 +5679,7 @@
     "askManyOther_other": "Ich brauche ein OK, damit diese {{count}} weitergehen:",
     "all": {
       "approve": "Alle freigeben",
-      "refuse": "Für alle nicht jetzt",
+      "refuse": "Alle ablehnen",
       "partial": "Du kannst über {{mine}} von {{count}} entscheiden: Alle freigeben gilt nur für diese. Der Rest wartet auf {{who}}.",
       "partialAdmin": "einen Admin",
       "waitingCount_one": "{{count}} wartet",
@@ -5769,7 +5777,6 @@
     "refusedByYou": "Von dir abgelehnt · {{when}}",
     "expiresIn": "Läuft ab in {{time}}",
     "expired": "Abgelaufen",
-    "expiresDetail": "läuft ab in {{time}}",
     "ahead": {
       "line": "Gibt eine künftige Aktion frei: Sie läuft {{when}} von selbst, ohne erneut zu fragen",
       "scheduled": "Geplant für {{when}}",
@@ -5806,12 +5813,53 @@
         "other": "{{target}} freigeben"
       },
       "github": {
-        "merge_pull_request": "PR #{{number}} in {{repo}} mergen",
+        "merge_pull_request": "PR #{{number}} mergen",
         "pull_request_review_write": "PR #{{number}} in {{repo}} prüfen",
         "actions_run_trigger": "{{method}} in {{repo}} ausführen",
-        "delete_repository": "Repository {{repo}} löschen"
+        "delete_repository": "Repository {{repo}} löschen",
+        "pull": {
+          "body": "Beschreibung von PR #{{number}} aktualisieren",
+          "title": "PR #{{number}} umbenennen",
+          "close": "PR #{{number}} schließen",
+          "reopen": "PR #{{number}} wieder öffnen",
+          "other": "PR #{{number}} ändern"
+        },
+        "issue": {
+          "body": "Beschreibung von Issue #{{number}} aktualisieren",
+          "title": "Issue #{{number}} umbenennen",
+          "close": "Issue #{{number}} schließen",
+          "reopen": "Issue #{{number}} wieder öffnen",
+          "other": "Issue #{{number}} ändern"
+        },
+        "comment": "Issue #{{number}} kommentieren",
+        "createIssue": "Issue „{{title}}“ erstellen",
+        "createPull": "PR „{{title}}“ öffnen"
       }
-    }
+    },
+    "change": {
+      "description": "Neue Beschreibung",
+      "comment": "Kommentar",
+      "message": "Nachricht",
+      "text": "Inhalt"
+    },
+    "warning": {
+      "production": "Geht in Produktion",
+      "leaves": "Verlässt die Firma · kann nicht rückgängig gemacht werden",
+      "leavesPersonal": "Geht an jemand anderen · kann nicht rückgängig gemacht werden",
+      "noUndo": "Kann nicht rückgängig gemacht werden",
+      "revert": "Mit einem Revert rückgängig zu machen",
+      "unsent": "Bleibt in den Entwürfen: Es wird nichts gesendet"
+    },
+    "seeAll": "Alles ansehen",
+    "seeRequest": "Ganze Anfrage ansehen",
+    "seeWholeText": "Ganzen Text ansehen",
+    "requestDetails": "Details der Anfrage",
+    "validUntil": "Gültig bis {{when}}",
+    "asksYou": "<b>{{name}}</b> bittet um deine Freigabe",
+    "asksAny": "<b>{{name}}</b> bittet um eine Freigabe",
+    "openIn": "In {{service}} öffnen",
+    "from": "von {{mailbox}}",
+    "nextTime": "Nächstes Mal"
   },
   "home": {
     "apps": {
@@ -6114,7 +6162,8 @@
       "usageLimitReached": "<b>{{name}}</b> hat das Limit von {{amount}} erreicht",
       "usageLimitRequest": "<b>{{name}}</b> hat das Limit von {{amount}} erreicht und bittet um mehr",
       "usageLimitRaised": "<b>{{name}}</b> hat dein Limit für diesen Monat erhöht",
-      "usageLimitRefused": "<b>{{name}}</b> hat deine Bitte um mehr Nutzung abgelehnt"
+      "usageLimitRefused": "<b>{{name}}</b> hat deine Bitte um mehr Nutzung abgelehnt",
+      "approvalDoing": "<b>{{name}}</b> möchte {{doing}}"
     },
     "usageLimit": {
       "runs_one": "{{count}} Anfrage diesen Monat",
@@ -6249,7 +6298,6 @@
     },
     "summary_one": "{{count}} Anfrage wartet auf dich",
     "summary_other": "{{count}} Anfragen warten auf dich",
-    "urgent": "die dringendste läuft in {{time}} ab",
     "nothing": "Gerade wartet nichts auf dich.",
     "search": "Anfragen durchsuchen",
     "filters": "Filtern",
@@ -6272,8 +6320,6 @@
       "draft": "will einen E-Mail-Entwurf speichern",
       "other": "fragt nach einer Freigabe"
     },
-    "left": "{{time}} zum Entscheiden",
-    "leftUrgent": "läuft ab in {{time}}",
     "trait": {
       "production": "Produktion",
       "irreversible": "Nicht umkehrbar",
@@ -6396,7 +6442,7 @@
         "readsOnly": "Liest nur"
       },
       "undo": "Rückgängig",
-      "deadline": "Verbleibende Zeit",
+      "deadline": "Gültig bis",
       "decides": "Wer entscheidet",
       "state": "Status",
       "why": "Warum {{name}} fragt",
@@ -21280,7 +21326,6 @@
     },
     "card": {
       "group": "Hilfeanfrage von {{name}} im Browser",
-      "left": "Noch {{time}}",
       "where": "Im Browser von {{name}}",
       "open": "Öffnen",
       "openHint": "Öffnet die Seite von {{name}} live. Wer sie zuerst öffnet, erledigt die Bitte und drückt auf Fertig.",
@@ -22025,8 +22070,8 @@
       "offline": "Offline seit {{time}}"
     },
     "ask": {
-      "banner": "{{name}} braucht dich: „{{ask}}“ · {{time}}",
-      "bannerOther": "{{name}} hat {{person}} gefragt: „{{ask}}“ · {{time}}"
+      "banner": "{{name}} braucht dich: „{{ask}}“",
+      "bannerOther": "{{name}} hat {{person}} gefragt: „{{ask}}“"
     },
     "state": {
       "opening": "Computer von {{name}} wird geöffnet…",
