@@ -89,6 +89,7 @@ import {
   createMarketplaceToolSource,
   createMediaGenerationToolSource,
   createMediaToolSource,
+  createMeetingToolSource,
   createMissionHooks,
   createMissionRunToolSource,
   createMissionToolSource,
@@ -151,6 +152,7 @@ import {
   type McpConnect,
   MEDIA_POLL_JOB,
   type MediaDeps,
+  type MeetingDeps,
   machineCalibrationHandler,
   mediaPollHandler,
   messageRouter,
@@ -444,6 +446,22 @@ export function buildEngine(o: EngineOptions) {
     hub: () => machineHub,
     log: o.log,
   });
+  // External meeting bot (docs/adr/doug-0126-meeting-bot.md): optional behind `MEETING_BRIDGE_URL`.
+  // `speech` is attached below once `createSpeechSettings` is built, matching `artifacts.speech`.
+  const meetings: MeetingDeps = {
+    db,
+    bridge: adapters.meeting ?? null,
+    pubsub: adapters.pubsub,
+    keyWrapper: adapters.keyWrapper,
+    keyWrappers,
+    speech: null,
+    artifacts,
+    fixedIpUpstream: (orgId) => fixedIp.upstream(orgId),
+    fixedIpAvailable: Boolean(adapters.zimMedia?.proxy),
+    maxDurationMin: config.MEETING_MAX_DURATION_MIN,
+    lobbyTimeoutSec: config.MEETING_LOBBY_TIMEOUT_SEC,
+    log: o.log,
+  };
   // Agents' computers (ADR 0025): connected machines, through the hub that holds their sockets.
   const machineHub = createMachineHub({
     db,
@@ -669,6 +687,8 @@ export function buildEngine(o: EngineOptions) {
       // who answers there (docs/adr/doug-0004-whatsapp-bridge.md): listed only for an agent that may see one.
       // The workspace's Doug calls a phone, with approval, through an owner's line (docs/adr/doug-0035-phone-calls.md).
       createPhoneToolSource(phone),
+      // External meeting bot controls (docs/adr/doug-0126-meeting-bot.md): listed only when `MEETING_BRIDGE_URL` is set.
+      createMeetingToolSource(meetings),
       // The brand asked for in the Doug's conversation, no longer a screen of the onboarding (docs/adr/doug-0042).
       createBrandToolSource({ pubsub: adapters.pubsub }),
       // With no gateway too: a number of Meta's own Cloud API needs none.
@@ -1046,6 +1066,7 @@ export function buildEngine(o: EngineOptions) {
   });
   // An audio file an agent opens is heard by the same engines as a voice message.
   artifacts.speech = speech.chain;
+  meetings.speech = speech;
   // A video an agent opens: frames and its sound's words, where ffmpeg is installed (the image has it).
   artifacts.glance = createFfmpegVideoGlance();
   const voice: VoiceDeps = {
@@ -1319,6 +1340,7 @@ export function buildEngine(o: EngineOptions) {
     /** The fixed Brazilian IP, for its settings' routes (docs/adr/doug-0075-ip-fixo.md). */
     fixedIp,
     phone,
+    meetings,
     videoReviews,
     /** The number's agent thinking: drafts of a number's instructions, suggestions, dossiers. */
     whatsappAgent,

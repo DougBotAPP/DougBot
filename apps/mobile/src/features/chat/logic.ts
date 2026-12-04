@@ -8,6 +8,7 @@ import type {
   MessageConsultation,
   MessagePin,
   ReactionCount,
+  RunConsultation,
   TypingWho,
 } from "@dougbot/client";
 import { agentProposalOf, costlyProposalOf, stretchCardOf } from "@dougbot/client/lib/action-cards";
@@ -21,6 +22,7 @@ import {
 } from "@dougbot/client/lib/activity";
 import { splitChannelRefs } from "@dougbot/client/lib/channel-refs";
 import type { ChatStyle, ChatTextSize } from "@dougbot/client/lib/chat-look";
+import type { RelayedAnswer } from "@dougbot/client/lib/consult-group";
 import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { issueWorkOf } from "@dougbot/client/lib/issues";
@@ -154,7 +156,7 @@ export const rowFrame = (block: number, gap: number) => ({
 
 // ── Timeline ─────────────────────────────────────────────────────────────────
 
-const byTime = (a: Pick<Message, "createdAt" | "id">, b: Pick<Message, "createdAt" | "id">) =>
+export const byTime = (a: Pick<Message, "createdAt" | "id">, b: Pick<Message, "createdAt" | "id">) =>
   a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt < b.createdAt ? -1 : 1;
 
 /** Top-level messages plus loaded thread replies (agents answer inside the thread of the message that called them). */
@@ -190,6 +192,10 @@ export type ChatRow =
       continued?: boolean;
       /** The message it groups under (what hangs under that one ends the run: `runAround`). */
       above?: Message;
+      /** Another agent's words it passes on (`relayedAnswers`): quoted at its top, their own row folded away. */
+      relay?: RelayedAnswer<Message>;
+      /** A consulted agent's words no message of its asker quotes: its question's pair row in their place. */
+      standIn?: RunConsultation;
     };
 
 /** A row's key: an optimistic message keeps it when the server copy (same `clientId`) replaces it. */

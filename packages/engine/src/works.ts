@@ -170,6 +170,7 @@ export async function personCardPlace(
     channelId: string;
     threadRootId: string;
     triggerMessageId: string;
+    replyInThread?: boolean;
   },
 ): Promise<{ channelId: string; threadId: string | null }> {
   if (run.workId) {
@@ -650,7 +651,7 @@ export async function moveRun(
   deps: { db: Database; pubsub?: PubSub },
   run: Pick<
     AgentRun,
-    "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "hop" | "workId"
+    "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "hop" | "workId"
   >,
   to: Message,
 ) {
@@ -660,7 +661,7 @@ export async function moveRun(
   const line = await deps.db.transaction(async (tx) => {
     await tx
       .update(agentRuns)
-      .set({ channelId: to.channelId, threadRootId: run.triggerMessageId, updatedAt: now })
+      .set({ channelId: to.channelId, threadRootId: run.triggerMessageId, replyInThread: false, updatedAt: now })
       .where(eq(agentRuns.id, run.id));
     if (run.workId)
       await tx

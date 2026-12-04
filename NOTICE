@@ -89,6 +89,8 @@ Third-party software keeps its own license. The license texts are next to what t
     pattern (`docs/org-library.md`, `server/package-parts.ts`, `server/org-library-releases.ts`,
     `server/package-import.ts` -> `packages/db/src/schema/marketplace-stamp.ts`,
     `packages/engine/src/marketplace/parts.ts`, `origin.ts`, `sync.ts`).
+  - 1-click workflow skill drafting (`packages/engine/src/run-skill-draft.ts`, adapted from
+    Skill Burger's `shared/skill-burger/*` modules).
 - Packages installed from npm and crates.io: the license in each package. The container
   image is built on the oven/bun image (Debian and Bun), whose parts keep their licenses.
 - deploy/speech: the speech image (the compose file's speech profile) holds NVIDIA's Parakeet TDT

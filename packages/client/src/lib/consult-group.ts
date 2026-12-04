@@ -569,3 +569,78 @@ export function consultLineTarget(
 ): string {
   return firstOfRun(messages, fold.consultation.runId) ?? fold.messageId;
 }
+
+/** A message as `relayedAnswers` reads it: who wrote it, its words, its run. */
+export interface RelayRow extends ConsultRow {
+  author: { type: string; id: string | null };
+  body: string;
+}
+
+/** A consulted agent's words, passed on by the agent that asked it: drawn as the quote at the top of that message. */
+export interface RelayedAnswer<T extends RelayRow = RelayRow> {
+  /** The consulted agent's message, no longer drawn on its own. */
+  message: T;
+  consultation: RunConsultation;
+}
+
+/** What a consulted run posts for the person rather than for the agent that asked: a request, a file, a card. */
+const FOR_PEOPLE = [
+  "approvalId",
+  "question",
+  "secretRequest",
+  "notice",
+  "files",
+  "artifacts",
+  "media",
+  "actionCard",
+  "proactiveProposals",
+  "routineReport",
+  "skillSuggestion",
+  "memoryReview",
+  "browserHandoff",
+  "deviceWait",
+];
+
+/** Words only, nothing the person acts on or opens: they can go into the asker's quote. */
+const relayable = (row: RelayRow) =>
+  row.author.type === "agent" && row.body.trim() !== "" && !FOR_PEOPLE.some((key) => row.meta?.[key] !== undefined);
+
+/**
+ * A consulted agent's words posted here (its run answers a question another agent asked from here,
+ * `consultedRunId`): agents' talk never takes a row of its own in a person's conversation. The agent that asked
+ * passes them on in its next message close below (`CONSULT_NEAR_ROWS`): that message opens with them as a quote,
+ * which opens the two agents' conversation (where the words stay whole). With no such message (not yet, or farther
+ * away) the first of that question's words is its slim pair row (`standIns`), opening the same conversation, and the
+ * rest draw nothing. Requests, files and cards the consulted run posts are for the person and always stay.
+ * `rows`: the conversation's messages in order. `relays`: by the asker's message id; `relayed`: every folded id;
+ * `standIns`: by message id, the question whose pair row takes that message's place.
+ */
+export function relayedAnswers<T extends RelayRow>(
+  rows: readonly T[],
+  list: readonly RunConsultation[],
+): { relays: Map<string, RelayedAnswer<T>>; relayed: Set<string>; standIns: Map<string, RunConsultation> } {
+  const relays = new Map<string, RelayedAnswer<T>>();
+  const relayed = new Set<string>();
+  const standIns = new Map<string, RunConsultation>();
+  if (list.length === 0) return { relays, relayed, standIns };
+  // Latest first, as the server lists them: a run answering two questions answers the latest.
+  const byRun = new Map<string, RunConsultation>();
+  for (const c of list) if (c.consultedRunId && !byRun.has(c.consultedRunId)) byRun.set(c.consultedRunId, c);
+  const stood = new Set<string>();
+  for (const [at, row] of rows.entries()) {
+    const c = row.agentRunId ? byRun.get(row.agentRunId) : undefined;
+    if (!c || !relayable(row)) continue;
+    relayed.add(row.id);
+    const asker = rows
+      .slice(at + 1, at + 1 + CONSULT_NEAR_ROWS)
+      .find((r) => r.author.type === "agent" && r.author.id === c.agentId && r.body.trim() !== "");
+    if (asker) {
+      // Two in a row before the same message: it quotes the later one, and the conversation holds both.
+      relays.set(asker.id, { message: row, consultation: c });
+    } else if (!stood.has(c.id)) {
+      stood.add(c.id);
+      standIns.set(row.id, c);
+    }
+  }
+  return { relays, relayed, standIns };
+}

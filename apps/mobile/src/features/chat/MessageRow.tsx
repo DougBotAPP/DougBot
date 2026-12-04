@@ -28,6 +28,7 @@ import { channelRefsOf } from "@dougbot/client/lib/channel-refs";
 import { type RunPosition, runAround } from "@dougbot/client/lib/chat";
 import { mineOnRight } from "@dougbot/client/lib/chat-look";
 import { choiceReplyLine } from "@dougbot/client/lib/choices";
+import type { RelayedAnswer } from "@dougbot/client/lib/consult-group";
 import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import {
   CONTINUE_ERRORS,
@@ -135,8 +136,8 @@ import { secretRequestOf } from "./ask-store";
 import { bubbleGlass } from "./bubble-glass";
 import { ChatMedia } from "./ChatMedia";
 import { ClippedMessage } from "./ClippedMessage";
-import { ConsultPairRow, useRunConsults } from "./ConsultGroup";
-import { ApprovalInline, QuestionCard, ThreadLink } from "./cards";
+import { ConsultPairRow, RelayQuote, useRunConsults } from "./ConsultGroup";
+import { ApprovalInline, QuestionCard, ThreadLink, ThreadReplyingLink } from "./cards";
 import { FeedbackOfferRow } from "./FeedbackOffer";
 import { HandedTaskChips, IssueWorkCard } from "./issue-work";
 import { keepOpen, keptOpen } from "./kept-sizes";
@@ -222,9 +223,13 @@ interface RowProps {
   /** The message it groups under, and whether that one shows its thread's link: what hangs under it ends the run. */
   above?: Message;
   aboveThread?: boolean;
+  /** Another agent's words it passes on (`relayedAnswers`): quoted at the top of its words. */
+  relay?: RelayedAnswer<Message> | undefined;
   meId: string | null;
   /** Its thread, when it is the root of one the conversation shows as a link. */
   thread?: ThreadInfo;
+  /** With no `thread` yet: the agents answering in the thread under it, comma-joined (ADR 0214 / 0261). */
+  replying?: string | undefined;
   /** Absent where it is read only. */
   onLongPress?: (m: Message) => void;
   onRetry?: (m: Message) => void;
@@ -251,6 +256,7 @@ function RowBody({
   newTurn,
   meId,
   thread,
+  replying,
   onLongPress,
   onRetry,
   onQuote,
@@ -262,6 +268,7 @@ function RowBody({
   run: runAt = "solo",
   above,
   aboveThread = false,
+  relay,
 }: RowProps) {
   const { t, i18n } = useTranslation();
   // Mine and not sent for lack of a connection: it waits and goes by itself when the connection is back.
@@ -368,10 +375,13 @@ function RowBody({
     consulted,
     reached,
   );
+  // The question whose answer it quotes (`relay`) isn't in the pair row under this reply too.
+  const paired = relay ? consults.filter((c) => c.id !== relay.consultation.id) : consults;
   const pair =
-    isAgent && m.author.id && consults.length > 0 ? (
-      <ConsultPairRow askerId={m.author.id} channelId={m.channelId} items={consults} />
+    isAgent && m.author.id && paired.length > 0 ? (
+      <ConsultPairRow askerId={m.author.id} channelId={m.channelId} items={paired} />
     ) : null;
+  const relayQuote = relay && !readOnly ? <RelayQuote relay={relay} channelId={m.channelId} /> : null;
   const grouped = groupedIn;
   // A question to another agent (in their DM) carries the asking run: its work shows on that run's reply.
   const ownWork = isAgent && Boolean(m.agentRunId) && !meta?.consultation && !mediaAfter;
@@ -598,6 +608,10 @@ function RowBody({
       {hasThreadLink && thread ? (
         <View style={onRight ? styles.meEnd : undefined}>
           <ThreadLink thread={thread} />
+        </View>
+      ) : replying && !m.local ? (
+        <View style={onRight ? styles.meEnd : undefined}>
+          <ThreadReplyingLink channelId={m.channelId} threadId={m.id} agentIds={replying.split(",")} />
         </View>
       ) : null}
       {readOnly ? null : <Reactions message={m} meId={meId} end={onRight} />}
@@ -991,7 +1005,9 @@ function RowBody({
     ) : null;
 
   const quoteAbove = Boolean(quote && !inBubble);
-  const nameOrWords = Boolean(inBubble || (nameLine && !askAlone) || pinLine || reportOpened || opener || words);
+  const nameOrWords = Boolean(
+    inBubble || (nameLine && !askAlone) || pinLine || reportOpened || opener || relayQuote || words,
+  );
   return (
     <>
       {quote && !inBubble ? <QuoteAbove look={look} reply={quote} onJump={onQuote} gap={rowGap} /> : null}
@@ -1063,6 +1079,7 @@ function RowBody({
                     >
                       {!grouped && (look.names || tagged) ? who(!(bare && look.names)) : null}
                       {quote ? <QuotePlate reply={quote} onJump={onQuote} /> : null}
+                      {relayQuote}
                       {opener}
                       <View style={stampBeside ? styles.bubbleLine : styles.bubbleLineRow}>
                         {stampBeside ? words : <View style={styles.bubbleWords}>{words}</View>}
@@ -1083,11 +1100,12 @@ function RowBody({
                   <>
                     <View style={styles.compactLine}>
                       {who(false)}
-                      {!reportOpened && !opener ? words : null}
+                      {!reportOpened && !opener && !relayQuote ? words : null}
                     </View>
                     {reportOpened}
                     {openerPart}
-                    {reportOpened || opener ? words : null}
+                    {relayQuote}
+                    {reportOpened || opener || relayQuote ? words : null}
                   </>
                 ) : (
                   <>
@@ -1096,6 +1114,7 @@ function RowBody({
                     {pinLine}
                     {reportOpened}
                     {openerPart}
+                    {relayQuote}
                     {words}
                   </>
                 )}

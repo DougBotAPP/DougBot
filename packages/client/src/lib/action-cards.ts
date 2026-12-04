@@ -265,8 +265,34 @@ export interface PhoneCallCard {
   call: PhoneCallMeta;
 }
 
+export interface MeetingCardMeta {
+  sessionId: string;
+  platform: "google_meet" | "microsoft_teams";
+  urlLabel: string;
+  title: string | null;
+  displayName: string;
+}
+
+export interface MeetingCard {
+  kind: "meeting";
+  meeting: MeetingCardMeta;
+}
+
+export function meetingCardOf(meta: Record<string, unknown> | null | undefined): MeetingCardMeta | null {
+  const raw = meta?.meeting as Partial<MeetingCardMeta> | undefined;
+  if (!raw || typeof raw.sessionId !== "string" || typeof raw.urlLabel !== "string") return null;
+  return {
+    sessionId: raw.sessionId,
+    platform: raw.platform === "microsoft_teams" ? "microsoft_teams" : "google_meet",
+    urlLabel: raw.urlLabel,
+    title: typeof raw.title === "string" ? raw.title : null,
+    displayName: typeof raw.displayName === "string" ? raw.displayName : "DougBot Notes",
+  };
+}
+
 export type ActionCard =
   | PhoneCallCard
+  | MeetingCard
   | CalendarProposalCard
   | WorkspaceActionCard
   | ApprovalsCard
@@ -505,6 +531,8 @@ export function actionCardOf(meta: Record<string, unknown> | null | undefined): 
   if (proposal) return proposal;
   const call = phoneCallOf(meta);
   if (call) return { kind: "phone_call", call };
+  const meeting = meetingCardOf(meta);
+  if (meeting) return { kind: "meeting", meeting };
   const raw = meta?.actionCard;
   if (!raw || typeof raw !== "object") return null;
   const workspace = workspaceActionCardOf(raw);

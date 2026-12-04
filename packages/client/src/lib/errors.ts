@@ -402,6 +402,10 @@ const KNOWN = {
   "skill.no_pending_update": "errors.skill.noPendingUpdate",
   "skill.file_too_large": "errors.skill.fileTooLarge",
   "skill.not_a_skill_file": "errors.skill.notASkillFile",
+  "skill.name_taken": "errors.skill.nameTaken",
+  "skill.run_no_steps": "errors.skill.runNoSteps",
+  "skill.duplicate_input": "errors.skill.duplicateInput",
+  "skill.step_required": "errors.skill.stepRequired",
   // The owner's phone line (docs/adr/doug-0035-phone-calls.md): an address or a token the calling service refused.
   "phone.url_invalid": "errors.said.checkAddress",
   "phone.token_invalid": "errors.phone.tokenInvalid",
