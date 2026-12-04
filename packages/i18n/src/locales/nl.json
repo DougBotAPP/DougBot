@@ -11613,6 +11613,8 @@
       "reply": "Antwoorden",
       "replies_one": "{{count}} antwoord",
       "replies_other": "{{count}} antwoorden",
+      "replying_one": "{{names}} antwoordt in de thread",
+      "replying_other": "{{names}} antwoorden in de thread",
       "taskReplies_one": "Taak #{{number}} · {{count}} antwoord",
       "taskReplies_other": "Taak #{{number}} · {{count}} antwoorden",
       "closed_one": "Thread gesloten · {{title}} · {{count}} bericht",
@@ -20279,7 +20281,8 @@
       "missing": "Dit gesprek is er niet meer.",
       "helping": "helpt {{name}}",
       "helping_female": "helpt {{name}}",
-      "see": "Gesprek bekijken"
+      "see": "Gesprek bekijken",
+      "relay": "Antwoord van {{name}}: {{excerpt}}. Gesprek bekijken"
     },
     "unshown": "Dit bericht kon niet getoond worden",
     "unshownPart": "Een deel van dit bericht kon niet getoond worden",

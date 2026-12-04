@@ -26,6 +26,8 @@ export interface DeliverNoticeInput {
   readOutside?: boolean;
   /** More of the message's `meta` for the apps (a routine's report in parts, `routineReport`). */
   meta?: Record<string, unknown>;
+  /** The run the agent goes on from, the notice coming back where it answered: its run answers there (`placeAfter`). */
+  after?: Pick<AgentRun, "threadRootId" | "replyInThread">;
 }
 
 /**
@@ -50,14 +52,26 @@ export async function deliverNotice(
     meta: { ...input.meta, notice: input.notice, ...(input.readOutside ? { readOutside: true } : {}) },
   });
   const wake = input.wake !== false && !SELF_REPORT_NOTICES.includes(input.notice.kind);
-  const runs = wake ? await createAgentRuns(tx, message, [input.agentId], input.trigger ?? "mention") : [];
+  const runs = wake
+    ? await createAgentRuns(
+        tx,
+        message,
+        [input.agentId],
+        input.trigger ?? "mention",
+        input.after ? { after: input.after } : {},
+      )
+    : [];
   return { message, runs };
 }
 
 /** After the commit: the notice shows up and the agent's working indicator starts. */
-export async function publishDelivery(pubsub: PubSub | undefined, delivered: { message: Message; runs: AgentRun[] }) {
+export async function publishDelivery(
+  pubsub: PubSub | undefined,
+  delivered: { message: Message; runs: AgentRun[]; added?: true },
+) {
   if (!pubsub) return;
-  await publishMessageCreated(pubsub, messageView(delivered.message));
+  // A routine's post grown in place (`deliverRoutineReport`): redrawn where it is, never a new line in the lists.
+  await publishMessageCreated(pubsub, messageView(delivered.message), { activity: !delivered.added });
   for (const run of delivered.runs) {
     await publishChannelEvent(pubsub, {
       type: "agent.thinking",

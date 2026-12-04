@@ -11964,6 +11964,9 @@
       "replies_one": "{{count}} risposta",
       "replies_many": "{{count}} risposte",
       "replies_other": "{{count}} risposte",
+      "replying_one": "{{names}} sta rispondendo nel thread",
+      "replying_many": "{{names}} stanno rispondendo nel thread",
+      "replying_other": "{{names}} stanno rispondendo nel thread",
       "taskReplies_one": "Attività #{{number}} · {{count}} risposta",
       "taskReplies_many": "Attività #{{number}} · {{count}} risposte",
       "taskReplies_other": "Attività #{{number}} · {{count}} risposte",
@@ -20806,7 +20809,8 @@
       "missing": "Questa conversazione non c'è più.",
       "helping": "aiuta {{name}}",
       "helping_female": "aiuta {{name}}",
-      "see": "Vedi conversazione"
+      "see": "Vedi conversazione",
+      "relay": "Risposta di {{name}}: {{excerpt}}. Vedi la conversazione"
     },
     "unshown": "Questo messaggio non si può mostrare",
     "unshownPart": "Una parte di questo messaggio non si può mostrare",

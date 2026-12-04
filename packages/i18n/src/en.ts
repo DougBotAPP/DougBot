@@ -12019,6 +12019,8 @@ export const en = {
       reply: "Reply",
       replies_one: "{{count}} reply",
       replies_other: "{{count}} replies",
+      replying_one: "{{names}} is replying in the thread",
+      replying_other: "{{names}} are replying in the thread",
       /** A thread a task holds, under its message in the channel (ADR doug-0018). */
       taskReplies_one: "Task #{{number}} · {{count}} reply",
       taskReplies_other: "Task #{{number}} · {{count}} replies",
@@ -20740,6 +20742,7 @@ export const en = {
       /** On a card the consulted agent posted where the person asked. */
       helping: "helping {{name}}",
       see: "See conversation",
+      relay: "{{name}}'s answer: {{excerpt}}. See the conversation",
     },
     unshown: "This message couldn't be shown",
     unshownPart: "Part of this message couldn't be shown",

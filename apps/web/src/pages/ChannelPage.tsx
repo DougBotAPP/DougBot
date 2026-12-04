@@ -123,7 +123,7 @@ import {
 import { firstUnreadId, opensAtLastRead, unreadThreadRootId } from "@dougbot/client/lib/chat-look";
 import { choiceReplyLine } from "@dougbot/client/lib/choices";
 import { draftKeyOf } from "@dougbot/client/lib/composer-drafts";
-import { type ConsultPairItem, consultsForLine } from "@dougbot/client/lib/consult-group";
+import { type ConsultPairItem, consultsForLine, type RelayedAnswer } from "@dougbot/client/lib/consult-group";
 import { consultationsOf } from "@dougbot/client/lib/consultations";
 import { deviceWaitOf } from "@dougbot/client/lib/devices";
 import { clearDraft, draftJoins, onDraftFor, peekDraft } from "@dougbot/client/lib/drafts";
@@ -192,7 +192,13 @@ import { seenMessageId } from "@dougbot/client/lib/seen";
 import { shortRole, shownName } from "@dougbot/client/lib/shown-name";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { hiddenCount, tasksOf, todayStart } from "@dougbot/client/lib/task-manager";
-import { contextMarks, hiddenByThreads, rangeCandidates, threadStartOf } from "@dougbot/client/lib/threads";
+import {
+  closedByItself,
+  contextMarks,
+  hiddenByThreads,
+  rangeCandidates,
+  threadStartOf,
+} from "@dougbot/client/lib/threads";
 import { buildTimeline, lastPostedId, mergeTimeline, type TimelineItem } from "@dougbot/client/lib/timeline";
 import { usageWaitOf } from "@dougbot/client/lib/usage-pause";
 import { appVia } from "@dougbot/client/lib/via";
@@ -315,7 +321,6 @@ import { ApprovalAsk, ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { AgentPanelContext, AgentPanelShownContext, useOpenAgentPanel } from "@/components/agent-panel-context";
 import { AgentSidebar } from "@/components/agents/AgentSidebar";
 import { ModelStandInLine } from "@/components/ai/ModelPicker";
-import { ImageSet } from "@/components/artifacts/ArtifactViewer";
 import { objectUrls } from "@/components/artifacts/FileView";
 import { ImageMaking } from "@/components/artifacts/ImageMaking";
 import { ActiveWorkStrip, MessageWorkLine, SeenMessagesContext } from "@/components/BackgroundWork";
@@ -352,6 +357,7 @@ import {
   ConsultGroupsProvider,
   ConsultHelpingTag,
   ConsultPairRow,
+  RelayQuote,
   useConsultGroups,
   useReplyConsults,
 } from "@/components/ConsultGroup";
@@ -454,6 +460,7 @@ import {
   ChannelThreadsContext,
   type ChannelThreadsView,
   ClosedThreadLine,
+  ThreadReplyingLine,
   ThreadReplyLine,
   ThreadStartLine,
   useChannelThreadsView,
@@ -1399,8 +1406,9 @@ function ChannelView({
   const threadLines = useMemo(() => {
     const lines = new Map<string, { thread: ThreadInfo; count: number }>();
     for (const x of threadList) {
-      // A range thread has its marker, a mission its card, a closed thread its own line.
-      if (x.state !== "open" || x.context || x.mission || x.replyCount === 0) continue;
+      // A range thread has its marker, a mission its card, a closed thread its own line (under its root when it
+      // closed by itself).
+      if ((x.state !== "open" && !closedByItself(x)) || x.context || x.mission || x.replyCount === 0) continue;
       lines.set(x.id, { thread: x, count: x.replyCount });
     }
     return lines;
@@ -3987,7 +3995,7 @@ const Timeline = memo(function Timeline({
       // one line leading to it when it is farther up.
       const fold = consultGroups.folds.get(m.id);
       if (fold?.fold === "hide") return <Fragment key={key} />;
-      if (fold?.fold === "line") return <ConsultAnswerLine key={key} message={m} fold={fold} />;
+      if (fold?.fold === "line") return <ConsultAnswerLine key={key} message={m} consultation={fold.consultation} />;
       return <NoticeLine key={key} message={m} />;
     }
     // A mission's automatic lines (the plan changed, the computer went offline, a task ended): not a voice.
@@ -4000,7 +4008,7 @@ const Timeline = memo(function Timeline({
     if (autoGroup) return <AutoApprovedLine key={key} messages={autoGroup} />;
     if (!threadsView) return null;
     const info = threadsView.byId.get(m.id);
-    if (info?.state === "closed") return <ClosedThreadLine key={key} thread={info} />;
+    if (info?.state === "closed" && !closedByItself(info)) return <ClosedThreadLine key={key} thread={info} />;
     const start = threadStartOf(m.meta);
     if (start && !start.moved && linked.has(m.id)) return <Fragment key={key} />;
     // A thread that has a mission (also ones proposed before the link card existed): the same mission card.
@@ -4072,9 +4080,20 @@ const Timeline = memo(function Timeline({
   };
   let sessionPlaced = false;
   let lateAt = 0;
+  // A row after a consulted agent's words folded into its asker's quote (or replaced by a pair row) doesn't group under them.
+  let afterRelayed = false;
   for (const [at, item] of items.entries()) {
     if (at < from) continue;
-    const grouped = item.kind === "message" && item.grouped && !afterUnshown();
+    // A consulted agent's words: the quote at the top of its asker's message right below, else its question's pair
+    // row in their place (agents' talk never takes a row of its own here).
+    if (item.kind === "message" && consultGroups.relayed.has(item.message.id)) {
+      const standIn = consultGroups.standIns.get(item.message.id);
+      if (standIn) rows.push(<ConsultAnswerLine key={item.key} message={item.message} consultation={standIn} />);
+      afterRelayed = true;
+      continue;
+    }
+    const grouped = item.kind === "message" && item.grouped && !afterUnshown() && !afterRelayed;
+    afterRelayed = false;
     const after = items[at + 1];
     // Where it sits in its author's run: my own rows' bubbles square the corners they share.
     const run = runPosition(grouped, after?.kind === "message" && after.grouped && !unshown.has(item.key));
@@ -4128,6 +4147,7 @@ const Timeline = memo(function Timeline({
           replyContext={item.context}
           lastOfRun={lastByRun.get(m.agentRunId) === item.key}
           run={run}
+          relay={consultGroups.relays.get(m.id)}
         />
       ) : (
         <TimelineMessage
@@ -4144,6 +4164,7 @@ const Timeline = memo(function Timeline({
           seen={m.id === seenId}
           helping={m.agentRunId && !isMediaAfterReply(m.meta) ? consultGroups.helping.get(m.agentRunId) : undefined}
           run={run}
+          relay={consultGroups.relays.get(m.id)}
         />
       ),
     );
@@ -4254,6 +4275,7 @@ function RunBlock({
   replyContext?: ReplyRef;
   lastOfRun?: boolean;
   run?: RunPosition;
+  relay?: RelayedAnswer<MessageType>;
 }) {
   const run = useStreams((s) => (message ? undefined : s.runs[runId]));
   const last = useRef<LiveRun | undefined>(undefined);
@@ -5339,6 +5361,7 @@ const TimelineRow = memo(function TimelineRow({
   helping,
   readOnly = false,
   run = "solo",
+  relay,
 }: {
   message: MessageType;
   channelName?: string;
@@ -5365,6 +5388,8 @@ const TimelineRow = memo(function TimelineRow({
   readOnly?: boolean;
   /** Its place in its author's run (`runPosition`): on my own rows, which bubble corners square off. */
   run?: RunPosition;
+  /** Another agent's words this agent passes on (`relayedAnswers`): quoted at its top, as a reply quotes. */
+  relay?: RelayedAnswer<MessageType>;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -5394,6 +5419,8 @@ const TimelineRow = memo(function TimelineRow({
   const pushAsk = useContext(PushAskContext);
   const threadsView = useChannelThreadsView();
   const threadLine = threadsView?.lines.get(m.id);
+  const inChannel = threadsView !== null;
+  const threadKnown = threadsView?.byId.has(m.id) ?? false;
   const [active, setActive] = useState(false);
   const agent = m.author.type === "agent" ? dir.agentById.get(m.author.id ?? "") : undefined;
   const person = m.author.type === "person" ? dir.memberById.get(m.author.id ?? "") : undefined;
@@ -5592,9 +5619,10 @@ const TimelineRow = memo(function TimelineRow({
     !live,
     reached,
   );
+  const paired = relay ? consults.filter((c) => c.id !== relay.consultation.id) : consults;
   const pair =
-    m.author.type === "agent" && m.author.id && consults.length > 0 ? (
-      <ConsultPairRow askerId={m.author.id} items={consults} />
+    m.author.type === "agent" && m.author.id && paired.length > 0 ? (
+      <ConsultPairRow askerId={m.author.id} items={paired} />
     ) : null;
   // Nobody called it: it joined the conversation on its own (`meta.joined`).
   const joined = m.author.type === "agent" && meta.joined === true;
@@ -5848,9 +5876,10 @@ const TimelineRow = memo(function TimelineRow({
         bare={waiting || !bodyShown}
         cardHead={askOnly && bubbled}
         quote={
-          quoted || liveRef || page ? (
+          quoted || liveRef || page || relay ? (
             <>
               {quoted && <QuotedMessage reply={quoted} />}
+              {relay && <RelayQuote relay={relay} />}
               {liveRef && <LiveRefLine liveRef={liveRef} />}
               {page && <PageRefLine page={page} />}
             </>
@@ -6174,11 +6203,7 @@ const TimelineRow = memo(function TimelineRow({
               {issueWork && (
                 <IssueWorkCard work={issueWork} authorId={m.author.type === "person" ? (m.author.id ?? null) : null} />
               )}
-              {artifacts.length > 0 && (
-                <ImageSet refs={artifacts}>
-                  <PickedFiles message={m} refs={artifacts} />
-                </ImageSet>
-              )}
+              {artifacts.length > 0 && <PickedFiles message={m} refs={artifacts} />}
               {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. With the
                 work folded it ends the fold's line instead, after the tools (ADR doug-0046): one quiet line, never two. */}
               {m.author.type === "agent" && !m.local && look !== "card" && <ProofLine message={m} />}
@@ -6274,12 +6299,20 @@ const TimelineRow = memo(function TimelineRow({
               {/* A "Responder" thread went on from here: its line (opens the panel). A background-work anchor already
                 opens that panel from its card (and shows the reply count there), so no second chip under it (ADR 0121
                 addendum 2026-11-29). */}
-              {threadLine && !(look === "card" && m.longWork && !m.local) && (
-                <ThreadReplyLine
-                  thread={threadLine.thread}
-                  count={threadLine.count}
-                  workShown={Boolean(m.longWork && !workOver)}
-                />
+              {threadLine &&
+                !(look === "card" && m.longWork && !m.local) &&
+                (closedByItself(threadLine.thread) ? (
+                  <ClosedThreadLine thread={threadLine.thread} under />
+                ) : (
+                  <ThreadReplyLine
+                    thread={threadLine.thread}
+                    count={threadLine.count}
+                    workShown={Boolean(m.longWork && !workOver)}
+                  />
+                ))}
+              {/* Its agents answer in its thread (ADR 0214) and no reply is there yet: who is replying. */}
+              {inChannel && !threadLine && !m.threadId && !m.local && !threadKnown && (
+                <ThreadReplyingLine messageId={m.id} channelId={m.channelId} />
               )}
               {feedback && (
                 <MessageFeedback

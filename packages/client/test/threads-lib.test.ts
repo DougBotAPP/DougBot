@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Message, ThreadInfo } from "../src/index";
 import {
+  closedByItself,
   contextMarks,
   excludedRuns,
   hiddenByThreads,
@@ -16,6 +17,7 @@ import {
   threadStatus,
   timeSpan,
 } from "../src/lib/threads";
+import { type LiveRun, repliesUnder, replyingUnder } from "../src/realtime/streams";
 
 const at = (minute: number) => new Date(2026, 9, 16, 10, minute).toISOString();
 const msg = (id: string, minute: number, extra: Partial<Message> = {}): Message => ({
@@ -202,5 +204,37 @@ describe("what the channel shows", () => {
     expect(threadMessageCount(thread({ replyCount: 3 }))).toBe(4);
     expect(threadMessageCount(thread({ replyCount: 3, context: ctx }))).toBe(5);
     expect(threadMessageCount(thread({ replyCount: 5, context: { ...ctx, moved: true } }))).toBe(5);
+  });
+
+  test("closedByItself and replyingUnder for turn threads", () => {
+    expect(closedByItself(thread({ state: "closed", closedBy: null }))).toBe(true);
+    expect(closedByItself(thread({ state: "closed", closedBy: "ana" }))).toBe(false);
+    expect(closedByItself(thread({ state: "open", closedBy: null }))).toBe(false);
+
+    const run = (over: Partial<LiveRun>): LiveRun => ({
+      runId: "r1",
+      agentId: "a1",
+      channelId: "c1",
+      threadId: "m1",
+      status: "running",
+      ...over,
+    });
+    expect(repliesUnder(run({}), "m1")).toBe(true);
+    expect(repliesUnder(run({ replyInThread: false }), "m1")).toBe(false);
+    expect(repliesUnder(run({ provisional: true }), "m1")).toBe(false);
+    expect(repliesUnder(run({ status: "failed" }), "m1")).toBe(false);
+
+    const grouped = replyingUnder(
+      [
+        run({ runId: "r1", agentId: "a1", threadId: "m1" }),
+        run({ runId: "r2", agentId: "a2", threadId: "m1" }),
+        run({ runId: "r3", agentId: "a1", threadId: "m1" }),
+        run({ runId: "r4", agentId: "a3", threadId: "m2" }),
+        run({ runId: "r5", agentId: "a4", threadId: "m3", replyInThread: false }),
+      ],
+      new Set(["m1", "m2", "m3"]),
+      new Set(["m2"]),
+    );
+    expect([...grouped.entries()]).toEqual([["m1", ["a1", "a2"]]]);
   });
 });
