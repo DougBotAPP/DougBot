@@ -570,7 +570,8 @@ export type LegalService =
   | "support"
   | "telemetry"
   | "driveBackup"
-  | "houseVoice";
+  | "houseVoice"
+  | "walletRelay";
 
 /** "Abrir no celular": a sign-in for the phone, single use, a few minutes long. */
 export interface PhoneSignIn {

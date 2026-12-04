@@ -142,8 +142,9 @@ when they end, by their own id, and are bounded when they start by what the wall
   workspace switched it off), `empty` (no credits), `unserved` (this server or its relay doesn't offer it) or
   `unavailable` (the wallet didn't answer). A feature then goes one of two ways: on a `direct` server it calls the
   provider with the house key and charges (`charges.charge`); on a `relay` server it calls the relay.
-- On a `relay` server the house AI and the house voice stay off until they go through the relay (§8.2, §8.5): they
-  need the house keys, and the server's `ZimMedia` refuses their charges (403 `relay_charges`) without a request.
+- On a `relay` server the house AI and the house voice go through the relay (§8.2, §8.5): they need the house keys,
+  which only the relay holds, and the server's `ZimMedia` refuses their charges (403 `relay_charges`) without a
+  request, so the relay charges what it served and the installation charges nothing.
 - Usage rows of a wallet-paid call are `billed_to` `wallet` (never `platform`: the platform cap doesn't count them).
 - A server says at every boot that the wallet's services go through DougBot's relay and how to stop it.
 
