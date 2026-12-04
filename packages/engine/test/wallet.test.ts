@@ -1,0 +1,369 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { createFakeZimMedia, createMemoryRateLimiter, type WalletRelayClient, type ZimMedia } from "@dougbot/adapters";
+import { eq, schema } from "@dougbot/db";
+import {
+  authenticateWalletRelay,
+  createDougWallet,
+  createLocalKeyWrapper,
+  createWalletCharges,
+  isWalletService,
+  platformSpendThisMonth,
+  registerWalletRelay,
+  relayPassthrough,
+  relayWalletKey,
+  setWalletRelayBlocked,
+  setWalletService,
+  WALLET_RELAY_LIMITS,
+  WALLET_SERVICES,
+  type WalletServiceId,
+  walletHistory,
+  walletRelayCredentials,
+  walletRelayRequestAllowed,
+  walletView,
+} from "../src";
+import { addMember, type Fixture, setup } from "./fixtures";
+
+// Doug Wallet's engine (docs/adr/doug-0135-doug-wallet.md): the relay's identity and namespacing, the passthrough's
+// allowlist, charges that never get lost, the one question every feature asks, and the wallet's page.
+
+let f: Fixture | null = null;
+afterEach(async () => {
+  await f?.close();
+  f = null;
+});
+
+const INSTALLATION = "0190a0a0-0000-7000-8000-000000000001";
+const OTHER = "0190a0a0-0000-7000-8000-000000000002";
+const ORG = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
+
+const noneServed = Object.fromEntries(WALLET_SERVICES.map((id) => [id, () => false])) as Record<
+  WalletServiceId,
+  () => boolean
+>;
+
+describe("services", () => {
+  test("the ADR's twelve, in its order", () => {
+    expect(WALLET_SERVICES).toEqual([
+      "media",
+      "fixed-ip",
+      "house-voice",
+      "gpt-live",
+      "jev",
+      "house-ai",
+      "navigator",
+      "speech",
+      "tts",
+      "web-search",
+      "web-scrape",
+      "places",
+    ]);
+    expect(isWalletService("jev")).toBe(true);
+    expect(isWalletService("claude")).toBe(false);
+  });
+});
+
+describe("the relay's namespacing (§5)", () => {
+  test("a key per installation and workspace, never a uuid, never another's", () => {
+    const key = relayWalletKey(INSTALLATION, ORG);
+    expect(key).toMatch(/^r_[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{22}$/);
+    expect(key).not.toBe(relayWalletKey(OTHER, ORG));
+    expect(key).not.toBe(relayWalletKey(INSTALLATION, OTHER));
+    expect(relayWalletKey(INSTALLATION, ORG.toUpperCase())).toBe(key);
+    expect(() => relayWalletKey(INSTALLATION, "not-a-uuid")).toThrow();
+    expect(() => relayWalletKey("r_x", ORG)).toThrow();
+  });
+
+  test("the passthrough forwards the allowlist with the wallet's key, and refuses the rest", () => {
+    const key = relayWalletKey(INSTALLATION, ORG);
+    const allowed: [string, string, string][] = [
+      ["GET", "/v1/catalog", "/v1/catalog"],
+      ["POST", "/v1/quote", "/v1/quote"],
+      ["GET", `/v1/wallets/${ORG}/balance?ledger=1`, `/v1/wallets/${key}/balance?ledger=1`],
+      ["GET", `/v1/wallets/${ORG}/usage?since=x`, `/v1/wallets/${key}/usage?since=x`],
+      ["POST", `/v1/wallets/${ORG}/refs`, `/v1/wallets/${key}/refs`],
+      ["POST", `/v1/wallets/${ORG}/generations`, `/v1/wallets/${key}/generations`],
+      ["GET", `/v1/wallets/${ORG}/generations?limit=5`, `/v1/wallets/${key}/generations?limit=5`],
+      ["GET", `/v1/wallets/${ORG}/generations/abc`, `/v1/wallets/${key}/generations/abc`],
+      ["GET", `/v1/wallets/${ORG}/generations/abc/file`, `/v1/wallets/${key}/generations/abc/file`],
+      ["POST", `/v1/wallets/${ORG}/topups`, `/v1/wallets/${key}/topups`],
+      ["GET", `/v1/wallets/${ORG}/topups`, `/v1/wallets/${key}/topups`],
+      ["GET", `/v1/wallets/${ORG}/topups/tp_1`, `/v1/wallets/${key}/topups/tp_1`],
+      ["GET", `/v1/wallets/${ORG}/proxy`, `/v1/wallets/${key}/proxy`],
+      ["PUT", `/v1/wallets/${ORG}/proxy`, `/v1/wallets/${key}/proxy`],
+      ["DELETE", `/v1/wallets/${ORG}/proxy`, `/v1/wallets/${key}/proxy`],
+      ["POST", `/v1/wallets/${ORG}/proxy/replace`, `/v1/wallets/${key}/proxy/replace`],
+    ];
+    for (const [method, path, forwarded] of allowed) {
+      const pass = relayPassthrough(method, path, INSTALLATION);
+      expect(pass.ok ? pass.path : `${pass.code}`).toBe(forwarded);
+    }
+    const refs = relayPassthrough("POST", `/v1/wallets/${ORG}/refs`, INSTALLATION);
+    expect(refs.ok && refs.needsCredit).toBe(true);
+    const topup = relayPassthrough("POST", `/v1/wallets/${ORG}/topups`, INSTALLATION);
+    expect(topup.ok && topup.topup).toBe(true);
+
+    const refused: [string, string, string][] = [
+      ["POST", `/v1/wallets/${ORG}/calls`, "relay_charges"],
+      ["POST", `/v1/wallets/${ORG}/ai`, "relay_charges"],
+      ["POST", `/v1/wallets/${ORG}/usage`, "relay_charges"],
+      ["GET", "/v1/wallets/not-a-uuid/balance", "invalid_org"],
+      // Another wallet's key, or one of the relay's own workspaces under a key: never a uuid, so refused.
+      ["GET", `/v1/wallets/${relayWalletKey(OTHER, ORG)}/balance`, "invalid_org"],
+      ["DELETE", `/v1/wallets/${ORG}/generations/abc`, "not_found"],
+      ["GET", "/v1/admin/wallets", "not_found"],
+      ["GET", `/v1/wallets/${ORG}/../${OTHER}/balance`, "not_found"],
+      ["GET", `/v1/wallets/${ORG}%2F..%2F${OTHER}/balance`, "not_found"],
+    ];
+    for (const [method, path, code] of refused) {
+      const pass = relayPassthrough(method, path, INSTALLATION);
+      expect(pass.ok ? "forwarded" : pass.code).toBe(code);
+    }
+  });
+});
+
+describe("the relay's identity (§5)", () => {
+  test("register, authenticate, keep a moved address, block", async () => {
+    f = await setup();
+    const made = await registerWalletRelay(f.db, { publicUrl: "https://self.example/x", version: "1.2" });
+    const [row] = await f.db.select().from(schema.walletRelayInstallations);
+    expect(row?.publicUrl).toBe("https://self.example");
+    expect(row?.secretHash).not.toBe(made.secret);
+    expect(await authenticateWalletRelay(f.db, `Bearer ${made.id}.wrong`)).toBe("unauthorized");
+    expect(await authenticateWalletRelay(f.db, `Bearer ${OTHER}.${made.secret}`)).toBe("unauthorized");
+    expect(await authenticateWalletRelay(f.db, "")).toBe("unauthorized");
+    const later = new Date(Date.now() + 120_000);
+    const who = await authenticateWalletRelay(f.db, `Bearer ${made.id}.${made.secret}`, "https://moved.example", later);
+    expect(typeof who === "object" && who.publicUrl).toBe("https://moved.example");
+    expect(await setWalletRelayBlocked(f.db, made.id, true)).toBe(true);
+    expect(await authenticateWalletRelay(f.db, `Bearer ${made.id}.${made.secret}`)).toBe("blocked");
+  });
+
+  test("an installation's request limit", async () => {
+    const limiter = createMemoryRateLimiter();
+    for (let i = 0; i < WALLET_RELAY_LIMITS.perMinute.limit; i++) {
+      expect((await walletRelayRequestAllowed(limiter, INSTALLATION)).allowed).toBe(true);
+    }
+    expect((await walletRelayRequestAllowed(limiter, INSTALLATION)).allowed).toBe(false);
+    expect((await walletRelayRequestAllowed(limiter, OTHER)).allowed).toBe(true);
+  });
+
+  test("the installation's credentials, sealed, and none from another relay", async () => {
+    f = await setup();
+    const key = createLocalKeyWrapper("wallet-test-".padEnd(48, "x"));
+    const creds = walletRelayCredentials(f.db, () => [key], "https://relay.example/v1");
+    await creds.save({ instanceId: INSTALLATION, secret: "the-secret" });
+    const [row] = await f.db.select().from(schema.instanceWalletRelay);
+    expect(row?.secret).not.toContain("the-secret");
+    expect(await creds.get()).toEqual({ instanceId: INSTALLATION, secret: "the-secret" });
+    expect(await walletRelayCredentials(f.db, () => [key], "https://other.example/v1").get()).toBeNull();
+    await creds.clear();
+    expect(await creds.get()).toBeNull();
+  });
+});
+
+describe("charges (§6)", () => {
+  test("a key charges once; a batch sums per wallet and service into one charge", async () => {
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 10_000 });
+    const charges = createWalletCharges({ db: f.db, media });
+    await charges.charge({ wallet: ORG, service: "jev", costNanoUsd: 400_000_000, key: "call-1" });
+    await charges.charge({ wallet: ORG, service: "jev", costNanoUsd: 400_000_000, key: "call-1" });
+    await charges.charge({ wallet: ORG, service: "jev", costNanoUsd: 600_000_000, key: "call-2", calls: 2 });
+    await charges.charge({ wallet: ORG, service: "web-search", costNanoUsd: 100_000_000, key: "call-3" });
+    await charges.charge({ wallet: OTHER, service: "jev", costNanoUsd: 100_000_000, key: "call-4" });
+    expect(await charges.settle()).toEqual({ batches: 3, credits: 1150 + 115 + 115 });
+    expect(media.calls.filter((c) => c.startsWith("usage "))).toHaveLength(3);
+    expect(await media.usage(ORG)).toMatchObject({
+      services: expect.arrayContaining([{ service: "jev", credits: 1150, calls: 3 }]),
+    });
+    const rows = await f.db.select().from(schema.walletCharges);
+    expect(rows.every((r) => r.sentAt && r.batchId)).toBe(true);
+    // Nothing left: the next tick sends nothing.
+    expect(await charges.settle()).toEqual({ batches: 0, credits: 0 });
+  });
+
+  test("a failed batch goes again with the same key; a wallet service without the meter keeps the rows", async () => {
+    f = await setup();
+    const warnings: string[] = [];
+    const media = createFakeZimMedia({ credits: 1000 });
+    const charges = createWalletCharges({ db: f.db, media, log: { warn: (m) => warnings.push(m) } });
+    await charges.charge({ wallet: ORG, service: "jev", costNanoUsd: 1e9, key: "a" });
+    media.failNext(502);
+    expect(await charges.settle()).toEqual({ batches: 0, credits: 0 });
+    const [held] = await f.db.select().from(schema.walletCharges);
+    expect(held?.batchId).toBeTruthy();
+    expect(held?.sentAt).toBeNull();
+    // A new call meanwhile gets a batch of its own; the first goes with its own key.
+    await charges.charge({ wallet: ORG, service: "jev", costNanoUsd: 1e9, key: "b" });
+    expect((await charges.settle()).batches).toBe(2);
+    const [again] = await f.db.select().from(schema.walletCharges).where(eq(schema.walletCharges.key, "a"));
+    expect(again?.batchId).toBe(held?.batchId ?? "");
+
+    const old = createFakeZimMedia({ credits: 1000 }).without("usage");
+    const waits = createWalletCharges({ db: f.db, media: old, log: { warn: (m) => warnings.push(m) } });
+    await waits.charge({ wallet: OTHER, service: "jev", costNanoUsd: 1e9, key: "c" });
+    await waits.settle();
+    await waits.settle();
+    const [kept] = await f.db.select().from(schema.walletCharges).where(eq(schema.walletCharges.key, "c"));
+    expect(kept?.sentAt).toBeNull();
+    // Said once per process, not per try.
+    expect(warnings.filter((w) => w.includes("no usage meter"))).toHaveLength(1);
+  });
+
+  test("canPay takes the unsent off the balance; a wallet that didn't answer can pay", async () => {
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 3 });
+    const charges = createWalletCharges({ db: f.db, media });
+    expect(await charges.canPay(ORG, 3)).toBe(true);
+    expect(await charges.creditsFor(1e9)).toBeCloseTo(1150);
+    // 2,000,000 nano-USD is 2.3 credits.
+    await charges.charge({ wallet: ORG, service: "jev", costNanoUsd: 2_000_000, key: "a" });
+    expect(await charges.canPay(ORG, 1)).toBe(false);
+    expect(await charges.canPay(ORG, 0.5)).toBe(true);
+    const down = createFakeZimMedia();
+    down.failNext(502);
+    expect(await createWalletCharges({ db: f.db, media: down }).canPay(OTHER, 100)).toBe(true);
+  });
+});
+
+describe("DougWallet.ready (§7)", () => {
+  test("a direct server: unserved, off, empty, unavailable, ready", async () => {
+    f = await setup();
+    const media = createFakeZimMedia();
+    const charges = createWalletCharges({ db: f.db, media });
+    let jev = false;
+    const wallet = createDougWallet({
+      mode: "direct",
+      db: f.db,
+      media,
+      charges,
+      served: { ...noneServed, jev: () => jev },
+    });
+    const orgId = f.org.id;
+    expect(await wallet.ready(orgId, "jev")).toBe("unserved");
+    jev = true;
+    expect(await wallet.ready(orgId, "jev")).toBe("empty");
+    media.credit(orgId, 10);
+    wallet.forget(orgId);
+    expect(await wallet.ready(orgId, "jev")).toBe("ready");
+    await setWalletService({ db: f.db, wallet }, f.owner.id, orgId, "jev", false);
+    expect(await wallet.ready(orgId, "jev")).toBe("off");
+    await setWalletService({ db: f.db, wallet }, f.owner.id, orgId, "jev", true);
+    wallet.forget(orgId);
+    media.failNext(502);
+    expect(await wallet.ready(orgId, "jev")).toBe("unavailable");
+    expect(wallet.relay).toBeNull();
+    expect(wallet.charges).toBe(charges);
+  });
+
+  test("a relay server: served when the relay lists it, unavailable while it doesn't answer", async () => {
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 5 });
+    let up = true;
+    const relay = {
+      available: () => up,
+      services: async () => ({ pricing: { creditsPerUsd: 1000, marginBps: 2000 }, services: [{ id: "jev" }] }),
+    } as unknown as WalletRelayClient;
+    const relayed: ZimMedia = { ...media, mode: "relay" };
+    const wallet = createDougWallet({ mode: "relay", db: f.db, media: relayed, relay, served: {} });
+    expect(wallet.charges).toBeNull();
+    expect(await wallet.served("jev")).toBe(true);
+    expect(await wallet.ready(f.org.id, "web-search")).toBe("unserved");
+    expect(await wallet.ready(f.org.id, "jev")).toBe("ready");
+    expect(await wallet.pricing()).toEqual({ creditsPerUsd: 1000, marginBps: 2000 });
+    expect(await wallet.creditsFor(1e9)).toBeCloseTo(1200);
+    up = false;
+    expect(await wallet.ready(f.org.id, "jev")).toBe("unavailable");
+  });
+});
+
+describe("the wallet's page (§9)", () => {
+  test("any member reads it; who pays each service and its month", async () => {
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 2000 });
+    const charges = createWalletCharges({ db: f.db, media });
+    const wallet = createDougWallet({
+      mode: "direct",
+      db: f.db,
+      media,
+      charges,
+      served: { ...noneServed, media: () => true, "house-voice": () => true, jev: () => true, "fixed-ip": () => true },
+    });
+    await media.chargeUsage(f.org.id, { idempotencyKey: "x", service: "jev", costNanoUsd: 1e9 });
+    const member = await addMember(f.db, f.org.id, "member");
+    const deps = { db: f.db, wallet, own: { jev: async () => false, speech: async () => true } };
+    const view = await walletView(deps, member.id, f.org.id);
+    expect(view).toMatchObject({ mode: "direct", available: true, balance: 850, canTopUp: false, editable: false });
+    expect(view.month.credits).toBe(1150);
+    const byId = Object.fromEntries(view.services.map((s) => [s.id, s]));
+    expect(byId.jev).toMatchObject({ served: true, on: true, paidBy: "wallet", monthCredits: 1150 });
+    expect(byId["house-voice"]?.price).toEqual({ unit: "minute", credits: 20 });
+    expect(byId["fixed-ip"]?.price).toEqual({ unit: "month", credits: 500 });
+    expect(byId.speech).toMatchObject({ served: false, paidBy: "own" });
+    expect(byId.places).toMatchObject({ served: false, paidBy: "none", price: null });
+    const owner = await walletView(deps, f.owner.id, f.org.id);
+    expect([owner.canTopUp, owner.editable]).toEqual([true, true]);
+  });
+
+  test("switching needs configure and is audited; the history needs manage_billing", async () => {
+    f = await setup();
+    const media = createFakeZimMedia();
+    media.credit(f.org.id, 10);
+    const wallet = createDougWallet({ mode: "direct", db: f.db, media, served: { ...noneServed, jev: () => true } });
+    const deps = { db: f.db, wallet };
+    const member = await addMember(f.db, f.org.id, "member");
+    await expect(setWalletService(deps, member.id, f.org.id, "jev", false)).rejects.toThrow();
+    await expect(setWalletService(deps, f.owner.id, f.org.id, "claude", false)).rejects.toThrow("Not a Doug Wallet");
+    const off = await setWalletService(deps, f.owner.id, f.org.id, "jev", false);
+    expect(off.services.find((s) => s.id === "jev")).toMatchObject({ on: false, paidBy: "none" });
+    await setWalletService(deps, f.owner.id, f.org.id, "jev", false);
+    const [settings] = await f.db
+      .select({ off: schema.organizationSettings.walletOff })
+      .from(schema.organizationSettings)
+      .where(eq(schema.organizationSettings.orgId, f.org.id));
+    expect(settings?.off).toEqual(["jev"]);
+    const audits = await f.db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, "wallet.service_changed"));
+    expect(audits[0]).toMatchObject({
+      targetType: "wallet_service",
+      targetId: "jev",
+      details: { service: "jev", on: false },
+    });
+
+    await expect(walletHistory(deps, member.id, f.org.id)).rejects.toThrow();
+    const history = await walletHistory(deps, f.owner.id, f.org.id);
+    expect(history.balance).toBe(10);
+    expect(history.ledger[0]).toMatchObject({ kind: "adjust", credits: 10, service: null });
+  });
+});
+
+describe("usage billed to the wallet (§7)", () => {
+  test("recordExternalUsage with `wallet` never counts against the platform cap", async () => {
+    f = await setup();
+    await f.gateway.recordExternalUsage({
+      orgId: f.org.id,
+      kind: "agent",
+      provider: "brave",
+      model: "search",
+      inputTokens: 0,
+      outputTokens: 0,
+      costNanoUsd: 5e9,
+      billedTo: "wallet",
+    });
+    expect(await platformSpendThisMonth(f.db, f.org.id)).toBe(0);
+    await f.gateway.recordExternalUsage({
+      orgId: f.org.id,
+      kind: "agent",
+      provider: "brave",
+      model: "search",
+      inputTokens: 0,
+      outputTokens: 0,
+      costNanoUsd: 2e9,
+    });
+    expect(await platformSpendThisMonth(f.db, f.org.id)).toBe(2);
+    const rows = await f.db.select({ billedTo: schema.usageRecords.billedTo }).from(schema.usageRecords);
+    expect(rows.map((r) => r.billedTo).sort()).toEqual(["platform", "wallet"]);
+  });
+});

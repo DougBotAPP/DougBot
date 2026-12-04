@@ -34,8 +34,8 @@ import {
   createRelayPushSender,
   createS3BlobStore,
   createSmtpEmailSender,
-  createWebPushSender,
   createWalletRelayClient,
+  createWebPushSender,
   createZimMedia,
   createZimMediaOver,
   type EmailSender,
@@ -66,7 +66,6 @@ import {
   backfillMemoryTrust,
   cappedPlatformCredentials,
   composioRelayCredentials,
-  walletRelayCredentials,
   composioUsageHook,
   // The approval portal kept in this server's own database (docs/adr/doug-0031-embedded-approval-portal.md).
   createEmbeddedApprovalPortal,
@@ -116,6 +115,7 @@ import {
   surfaceRoomFiles,
   vapidKeys,
   vapidSubject,
+  walletRelayCredentials,
   widenDmHowTos,
 } from "@dougbot/engine";
 import {

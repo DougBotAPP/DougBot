@@ -91,13 +91,18 @@ logic is `packages/engine/src/wallet/relay.ts`.
   builds: `r_<installation id>_<org id>`, both as 22 characters of base64url (`relayWalletKey`). An installation can
   never name another's wallet, nor one of DougBot's own workspaces (their key is the workspace's uuid).
 - **`GET services`**: what this relay serves now and the hints a screen needs: `{ pricing: { creditsPerUsd, marginBps },
-  services: [{ id, costNanoUsd?, unit? }] }` (§8). Cached five minutes by the installation.
+  services: [{ id, costNanoUsd?, unit? }] }` (§8). Cached five minutes by the installation. Each service's hints come
+  with the service; until then an entry is its id alone.
 - **The wallet itself, passed through.** `ANY wallet/v1/…` forwards an allowlist of the wallet service's own routes
   with the workspace's key in place of its id: `GET catalog`, `POST quote`, `GET wallets/:org/balance`,
   `GET wallets/:org/usage`, `POST wallets/:org/refs` (only with at least a credit in the wallet),
   `POST|GET wallets/:org/generations…` (the file included), `POST|GET wallets/:org/topups…`,
   `GET|PUT|DELETE wallets/:org/proxy`, `POST wallets/:org/proxy/replace`. Never `calls`, `ai` or `POST usage`
   (403 `relay_charges`): charging is the relay's own. Status codes and bodies come back as the wallet service gave them.
+  The allowlist is one pure function, `relayPassthrough(method, path, installationId)`: a workspace that isn't a uuid is
+  400 `invalid_org` (so a relayed key, another installation's or one of the relay's own, can never be named), any
+  other route 404 `not_found`, a reference upload with an empty wallet 402 `no_credit` (with `balance`), and a top-up
+  whose `returnUrl` isn't on the installation's own `PUBLIC_URL` 400 `return_url`.
 - **Metered services** (§8). Each one: the wallet must be able to pay (402 `no_credit`, with `balance`), the relay calls
   the provider with the house key, works out what the call cost and charges the workspace's wallet, then answers what
   the provider answered. 404 `service_off` for a service this relay has no key for, 429 past a limit, 503
@@ -132,10 +137,13 @@ when they end, by their own id, and are bounded when they start by what the wall
   its credentials sealed in `instance_wallet_relay` (`walletRelayCredentials`), registers again once on a 401, and
   gives `request(path, { org, … })`, `socket(path, { org, query })` for a WebSocket and `services()`.
 - `DougWallet` (`packages/engine/src/wallet/`): `mode`, `media`, `relay` (relay servers), `charges` (direct servers),
+  `balance(orgId)` (cached 15 seconds), `forget(orgId)` (after a switch changed),
   and one question every feature asks before using a house service: `ready(orgId, service)` → `ready`, `off` (the
   workspace switched it off), `empty` (no credits), `unserved` (this server or its relay doesn't offer it) or
   `unavailable` (the wallet didn't answer). A feature then goes one of two ways: on a `direct` server it calls the
   provider with the house key and charges (`charges.charge`); on a `relay` server it calls the relay.
+- On a `relay` server the house AI and the house voice stay off until they go through the relay (§8.2, §8.5): they
+  need the house keys, and the server's `ZimMedia` refuses their charges (403 `relay_charges`) without a request.
 - Usage rows of a wallet-paid call are `billed_to` `wallet` (never `platform`: the platform cap doesn't count them).
 - A server says at every boot that the wallet's services go through DougBot's relay and how to stop it.
 

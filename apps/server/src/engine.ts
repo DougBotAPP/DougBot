@@ -63,14 +63,13 @@ import {
   createDesktopPointers,
   createDesktopToolSource,
   createDeviceToolSource,
+  createDougWallet,
   createEgressFetch,
   createEgressRelay,
   createFeedbackToolSource,
   createFilePickToolSource,
   createFindAgentToolSource,
-  createDougWallet,
   createFixedIp,
-  createWalletCharges,
   createFollowUpToolSource,
   createGitHubAppSettings,
   createGitToolSource,
@@ -126,6 +125,7 @@ import {
   createUsageToolSource,
   createVaultToolSource,
   createVideoReviewToolSource,
+  createWalletCharges,
   createWebTaskToolSource,
   createWebToolSource,
   createWhatsAppToolSource,
@@ -144,8 +144,6 @@ import {
   GrokBrain,
   getAgentCached,
   type HouseAi,
-  type WalletCharges,
-  type WalletViewDeps,
   hubBrainLink,
   INTEGRATION_DELIVERY_JOB,
   isAgentesCloud,
@@ -198,6 +196,8 @@ import {
   type VaultDeps,
   type VideoReviewDeps,
   type VoiceDeps,
+  type WalletCharges,
+  type WalletViewDeps,
   type WhatsAppAgentDeps,
   warmAgentBrowser,
   withComposio,
@@ -283,7 +283,7 @@ export function buildEngine(o: EngineOptions) {
   const metaGateway = whatsappMeta(o.http);
   // The wallet a house key's service may charge (docs/adr/doug-0135-doug-wallet.md §2): only the one this server reaches
   // itself. Through DougBot's wallet relay a server never charges; the relay meters what it serves.
-  const directWallet = adapters.zimMedia?.mode === "direct" ? adapters.zimMedia : null;
+  const directWallet = adapters.zimMedia && adapters.zimMedia.mode !== "relay" ? adapters.zimMedia : null;
   // Phone calls (docs/adr/doug-0035-phone-calls.md): each owner's line to their calling service.
   const phone: PhoneDeps = {
     db,
@@ -465,7 +465,7 @@ export function buildEngine(o: EngineOptions) {
     : null;
   const dougWallet = adapters.zimMedia
     ? createDougWallet({
-        mode: adapters.zimMedia.mode,
+        mode: directWallet ? "direct" : "relay",
         db,
         media: adapters.zimMedia,
         relay: adapters.walletRelay ?? null,

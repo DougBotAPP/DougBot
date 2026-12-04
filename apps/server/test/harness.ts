@@ -24,9 +24,11 @@ import {
   type S3Fetch,
   type StorageHost,
   TURNSTILE_SCRIPT_URL,
+  type WalletRelayClient,
   type WebPushSender,
   type WhatsAppGateway,
   type ZimMedia,
+  type ZimMediaTransport,
 } from "@dougbot/adapters";
 import { testConfig } from "@dougbot/config";
 import { eq, isNotNull, like, rowsOf, schema, sql, tracingLogger } from "@dougbot/db";
@@ -132,6 +134,10 @@ export async function createTestServer(
     approvalPortalEmbedded?: boolean;
     /** The Zim Mídia service (ADR doug-0011); absent = no media generation. */
     zimMedia?: ZimMedia | null;
+    /** DougBot's wallet relay as an installation reaches it (docs/adr/doug-0135-doug-wallet.md); absent = none. */
+    walletRelay?: WalletRelayClient | null;
+    /** The wallet service as this server's wallet relay reaches it (`WALLET_RELAY_SERVE`); absent = signed with `ZIM_MEDIA_*`. */
+    walletRelayTransport?: ZimMediaTransport;
     /** Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md); absent or null = none, as without its program. */
     firecrawlLocal?: { url: string } | null;
     /** GIF search (ADR 0091); absent = the fake provider (`createFakeGifs`), null = none, as without its key. */
@@ -226,6 +232,7 @@ export async function createTestServer(
       : (options.approvalPortal ?? null),
     ...(options.approvalPortalEmbedded ? { approvalPortalEmbedded: true } : {}),
     zimMedia: options.zimMedia ?? null,
+    walletRelay: options.walletRelay ?? null,
   };
   const provider = createFakeProvider(options.reply);
   const embeddings = createFakeEmbeddings();
@@ -306,6 +313,8 @@ export async function createTestServer(
         speech: engine.speech,
         voice: engine.voice,
         house: engine.house,
+        wallet: engine.wallet,
+        ...(options.walletRelayTransport ? { walletRelayTransport: options.walletRelayTransport } : {}),
         fixedIp: engine.fixedIp,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,
