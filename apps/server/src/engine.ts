@@ -199,6 +199,7 @@ import {
   type WalletCharges,
   type WalletViewDeps,
   type WhatsAppAgentDeps,
+  walletRelayModelAccess,
   warmAgentBrowser,
   withComposio,
   withJudgeFallback,
@@ -314,7 +315,7 @@ export function buildEngine(o: EngineOptions) {
           // The reserve AI (§8.5).
           "house-ai": () => Boolean(config.HOUSE_AI_DEEPSEEK_KEY),
           // The navigator of `web_task` (§8.5).
-          navigator: () => false,
+          navigator: () => Boolean(config.NAVIGATOR_OPENROUTER_KEY),
           // Speech to text on the environment's engines (§8.6).
           speech: () => false,
           // The WhatsApp agent's voice notes (§8.6).
@@ -367,19 +368,48 @@ export function buildEngine(o: EngineOptions) {
             ...tuning,
           }
         : undefined);
-  // The house AI (docs/adr/doug-0047-house-ai.md): with the server's DeepSeek key and the credit wallet.
+  // The house AI (docs/adr/doug-0047-house-ai.md): with the server's DeepSeek key and the credit wallet, or on a server
+  // that reaches the wallet through DougBot's relay, through the relay while it serves it (doug-0135 §8.5). Doug
+  // Wallet's switch for it stops it too.
+  const relayModels = dougWallet?.relay ? walletRelayModelAccess(dougWallet.relay) : null;
+  const houseWalletOn = dougWallet ? (orgId: string) => dougWallet.on(orgId, "house-ai") : undefined;
   const house: HouseAi | null =
     config.HOUSE_AI_DEEPSEEK_KEY && directWallet
-      ? { apiKey: config.HOUSE_AI_DEEPSEEK_KEY, media: directWallet, ...(o.log ? { log: o.log } : {}) }
-      : null;
+      ? {
+          apiKey: config.HOUSE_AI_DEEPSEEK_KEY,
+          media: directWallet,
+          ...(houseWalletOn ? { walletOn: houseWalletOn } : {}),
+          ...(o.log ? { log: o.log } : {}),
+        }
+      : dougWallet && relayModels
+        ? {
+            relay: {
+              served: () => dougWallet.served("house-ai"),
+              baseURL: (orgId) => relayModels.baseURL("house", orgId),
+              key: relayModels.key,
+            },
+            media: dougWallet.media,
+            ...(houseWalletOn ? { walletOn: houseWalletOn } : {}),
+            ...(o.log ? { log: o.log } : {}),
+          }
+        : null;
   const gateway = createModelGateway({
     db,
     keyWrappers,
     providers: o.modelProviders,
     platformCredentials: adapters.platformCredentials,
     house,
-    // The Doug's navigator (docs/adr/doug-0062-doug-server-browser.md): the server's OpenRouter key for it.
+    // The Doug's navigator (docs/adr/doug-0062-doug-server-browser.md): the server's OpenRouter key for it, else the
+    // workspace's, else, on a server on DougBot's wallet relay, the relay paid by the workspace's wallet (doug-0135 §8.5).
     navigatorKey: config.NAVIGATOR_OPENROUTER_KEY ?? null,
+    navigatorRelay:
+      dougWallet && relayModels
+        ? {
+            ready: async (orgId) => (await dougWallet.ready(orgId, "navigator")) === "ready",
+            baseURL: (orgId) => relayModels.baseURL("navigator", orgId),
+            key: relayModels.key,
+          }
+        : null,
     onBudgetThreshold: async (e) => {
       await notifyOwnerOnBudget(adapters.pubsub, db)(e);
       await queueBudgetEmail(db, config.PUBLIC_URL, e);
@@ -648,6 +678,16 @@ export function buildEngine(o: EngineOptions) {
     vault,
     models: config.NAVIGATOR_MODELS.split(","),
   });
+  // The reserve AI and the navigator at the wallet relay and on the wallet's page (docs/adr/doug-0135-doug-wallet.md
+  // §8.5, §9): the relay serves each with its house key; the navigator is the workspace's own with an OpenRouter key of
+  // its own, and the operator's where this server's key answers it.
+  walletRelayServices.ai = {
+    houseKey: config.HOUSE_AI_DEEPSEEK_KEY ?? null,
+    navigatorKey: config.NAVIGATOR_OPENROUTER_KEY ?? null,
+    navigatorModels: config.NAVIGATOR_MODELS.split(","),
+  };
+  walletOwn.navigator = async (orgId) => (await gateway.navigatorSource(orgId)) === "workspace";
+  walletPlatform.navigator = async (orgId) => (await gateway.navigatorSource(orgId)) === "server";
   // Conduct judges switch (docs/adr/doug-0098-agent-communication-policy.md); safety checks stay unconditional.
   const conductJudges = config.CONDUCT_JUDGES !== "off";
   // The workspace's cap of live background works (ADR 0121 §7).
