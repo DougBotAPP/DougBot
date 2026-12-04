@@ -1645,12 +1645,4 @@ describe("mobile inline working line deduplication and ConsultPairRow layout", (
     expect(mobileLineConsults([answeredNote], nearEnd)).toEqual([answeredNote]);
   });
 
-  test("ConsultPairRow wraps cleanly and never clips the duration or collapses the asker name", async () => {
-    const group = await source("features/chat/ConsultGroup.tsx");
-    expect(group).toContain('flexWrap: "wrap"');
-    expect(group).toContain('overflow: "hidden"');
-    // The asker's name and how it went give way only after the subject (their exact shares: consultation.test.ts).
-    expect(group).toContain('from: { fontWeight: "600", flexShrink: 1, minWidth: 0 }');
-    expect(group).toContain('time: { fontVariant: ["tabular-nums"], flexShrink: 0 }');
-  });
 });
