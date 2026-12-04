@@ -6007,3 +6007,25 @@ html:not([data-pointer]) .channel__head-hit:focus-visible {
     transform: scale(0.6) rotate(-12deg);
   }
 }
+
+/* Markdown table cards (ADR 0259): sticky columns and the edge fade need an opaque surface matching the card
+   (inside glass panels, --surface-sunken and --bg are translucent). */
+[data-theme="dark"] .table-card {
+  --table-card-bg: #141514;
+}
+[data-theme="light"] .table-card {
+  --table-card-bg: #fbfcfa;
+}
+[data-theme="dark"] .ac-msg--own .ac-msg__text .md__table.table-card,
+[data-theme="light"] .ac-msg--own .ac-msg__text .md__table.table-card {
+  --table-card-bg: var(--vd-base);
+  background: var(--vd-base);
+}
+[data-theme="dark"] .ac-dialog.table-viewer {
+  --table-card-bg: #141514;
+  background: var(--table-card-bg);
+}
+[data-theme="light"] .ac-dialog.table-viewer {
+  --table-card-bg: #fbfcfa;
+  background: var(--table-card-bg);
+}

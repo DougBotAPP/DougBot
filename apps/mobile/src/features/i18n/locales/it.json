@@ -94,6 +94,19 @@
     "more": "Vedi tutte le {{count}} righe",
     "gone": "Questo codice non è più aperto."
   },
+  "table": {
+    "label_one": "Tabella · {{count}} riga",
+    "label_many": "Tabella · {{count}} righe",
+    "label_other": "Tabella · {{count}} righe",
+    "title": "Tabella",
+    "rows_one": "{{count}} riga",
+    "rows_many": "{{count}} righe",
+    "rows_other": "{{count}} righe",
+    "copy": "Copia la tabella",
+    "copied": "Tabella copiata",
+    "more": "Vedi tutte le {{count}} righe",
+    "gone": "Questa tabella non è più aperta."
+  },
   "time": {
     "today": "Oggi",
     "yesterday": "Ieri",

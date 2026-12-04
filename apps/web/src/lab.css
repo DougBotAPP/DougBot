@@ -2276,3 +2276,18 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
     transform: none;
   }
 }
+
+/* Markdown table cards (ADR 0259) in the lab's shape: opaque surfaces matching the pane, card and dialog. */
+html[data-shape="lab"] .table-card {
+  --table-card-bg: var(--lab-raised);
+}
+html[data-shape="lab"] .ac-msg--own .ac-msg__text .md__table.table-card {
+  --table-card-bg: var(--lab-pane);
+  background: var(--lab-pane);
+}
+html[data-shape="lab"] .ac-dialog.table-viewer {
+  --table-card-bg: var(--lab-float-bg);
+  background:
+    linear-gradient(var(--lab-float-bg), var(--lab-float-bg)) padding-box,
+    var(--lab-pane-rim) border-box;
+}
