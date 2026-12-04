@@ -20612,7 +20612,11 @@
         "thinking": "Nachgedacht",
         "typing": "Geschrieben",
         "recordingVoice": "Audio aufgenommen",
-        "writing": "Geschrieben"
+        "writing": "Geschrieben",
+        "joiningMeeting": "Einem Meeting beigetreten",
+        "followingMeeting": "Meeting verfolgt",
+        "leavingMeeting": "Meeting verlassen",
+        "retryingThread": "Unterhaltung erneut versucht"
       }
     },
     "activity": {
@@ -20741,7 +20745,11 @@
       "updatingThread": "Aktualisieren eines Threads",
       "addingAgent": "Hinzufügen eines Agenten zu einem Kanal",
       "readingConversation": "Lesen der Unterhaltung",
-      "usingTool": "Nutzen eines Tools"
+      "usingTool": "Nutzen eines Tools",
+      "joiningMeeting": "Beitreten eines Meetings",
+      "followingMeeting": "Verfolgen des Meetings",
+      "leavingMeeting": "Verlassen des Meetings",
+      "retryingThread": "Erneuter Versuch der Unterhaltung"
     },
     "tokens": "{{value}} Token",
     "sayHiAgent": "Sag {{name}} Hallo",
