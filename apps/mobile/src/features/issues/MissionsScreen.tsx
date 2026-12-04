@@ -34,7 +34,7 @@ export function MissionsScreen() {
       ) : rows.length === 0 ? (
         <TeamSkyEmpty title={t("mobile.missions.emptyTitle")} text={t("mobile.missions.emptyText")} />
       ) : (
-        rows.map((r, i) => <ConversationRowView key={r.key} row={r} divider={i > 0} live={i < LIVE_ROWS} />)
+        rows.map((r, i) => <ConversationRowView key={r.key} row={r} live={i < LIVE_ROWS} />)
       )}
     </PushedLargeTitle>
   );

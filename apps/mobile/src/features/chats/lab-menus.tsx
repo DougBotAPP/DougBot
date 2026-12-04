@@ -1,17 +1,11 @@
 import { type SidebarFolder, useSetSidebarView, useSidebarView } from "@dougbot/client";
-import {
-  addFolder,
-  type ConversationKey,
-  deleteFolder,
-  folderOf,
-  moveToFolder,
-  renameFolder,
-} from "@dougbot/client/lib/lab-list";
+import { type ConversationKey, deleteFolder, FOLDER_LIMIT, folderOf, moveToFolder } from "@dougbot/client/lib/lab-list";
 import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { router } from "@/ui/navigation";
 import type { RowAction } from "../categories/menus";
 import { useDirectory, useOrgId } from "../shared/hooks";
-import { PromptForm, SheetTitle } from "../shared/PromptForm";
+import { SheetTitle } from "../shared/PromptForm";
 import { ActionList } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { labKeyOf } from "./lab-list";
@@ -20,13 +14,21 @@ import { usePins } from "./pins";
 
 const NO_FOLDERS: SidebarFolder[] = [];
 
-/** A new category's id: short and random, as the web's. */
-const newFolderId = () => Math.random().toString(36).slice(2, 14);
+/**
+ * The category screen (`app/(app)/conversation-category.tsx`): `id` edits one, none makes one, with `key` already in it.
+ */
+export const categoryHref = ({ id, key }: { id?: string; key?: ConversationKey }) =>
+  id
+    ? `/conversation-category?id=${encodeURIComponent(id)}`
+    : key
+      ? `/conversation-category?key=${encodeURIComponent(key)}`
+      : "/conversation-category";
 
 /**
  * The long presses of the lab's list (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): a row's Fixar no topo,
- * Mover para categoria (or a new one) and Tirar de…, and a category's Renomear and Excluir. The person's own pins and
- * categories (`SidebarView.pins`, `.folders`), the same on every device. The Doug stays pinned: his row offers no pin.
+ * Mover para categoria (or a new one, made on the category screen with the row in it) and Tirar de…, and a category's
+ * Editar (its name and conversations, `CategoryEditScreen`) and Excluir. The person's own pins and categories
+ * (`SidebarView.pins`, `.folders`), the same on every device. The Doug stays pinned: his row offers no pin.
  */
 export function useLabMenus(dougId: string | undefined) {
   const { t } = useTranslation();
@@ -39,19 +41,6 @@ export function useLabMenus(dougId: string | undefined) {
   const setFolders = (change: (now: SidebarFolder[]) => SidebarFolder[]) =>
     setView((now) => ({ ...now, folders: change(now.folders ?? []) }));
 
-  const nameFolder = (title: string, initial: string, save: (name: string) => void) =>
-    sheet.open(
-      <PromptForm
-        title={title}
-        placeholder={t("lab.folders.placeholder")}
-        submitLabel={t("common.save")}
-        initial={initial}
-        onSubmit={(name) => {
-          save(name);
-          sheet.close();
-        }}
-      />,
-    );
   const pickFolder = (key: ConversationKey, title: string) => {
     const now = folderOf(folders, key);
     sheet.open(
@@ -70,15 +59,19 @@ export function useLabMenus(dougId: string | undefined) {
                   setFolders((all) => moveToFolder(all, key, f.id));
                 },
               })),
-            {
-              key: "new",
-              icon: "plus" as const,
-              label: t("lab.folders.new"),
-              onPress: () =>
-                nameFolder(t("lab.folders.new"), "", (name) =>
-                  setFolders((all) => addFolder(all, name, newFolderId(), key) ?? all),
-                ),
-            },
+            ...(folders.length < FOLDER_LIMIT
+              ? [
+                  {
+                    key: "new",
+                    icon: "plus" as const,
+                    label: t("lab.folders.new"),
+                    onPress: () => {
+                      sheet.close();
+                      router.push(categoryHref({ key }));
+                    },
+                  },
+                ]
+              : []),
           ]}
         />
       </>,
@@ -156,13 +149,13 @@ export function useLabMenus(dougId: string | undefined) {
         <ActionList
           items={[
             {
-              key: "rename",
+              key: "edit",
               icon: "pen",
-              label: t("lab.folders.rename"),
-              onPress: () =>
-                nameFolder(t("lab.folders.rename"), folder.name, (name) =>
-                  setFolders((all) => renameFolder(all, folder.id, name)),
-                ),
+              label: t("lab.folders.edit"),
+              onPress: () => {
+                sheet.close();
+                router.push(categoryHref({ id: folder.id }));
+              },
             },
             {
               key: "delete",
@@ -178,8 +171,7 @@ export function useLabMenus(dougId: string | undefined) {
         />
       </>,
     );
-  const newFolder = () =>
-    nameFolder(t("lab.folders.new"), "", (name) => setFolders((all) => addFolder(all, name, newFolderId()) ?? all));
+  const newFolder = () => router.push(categoryHref({}));
 
   // One function for every render (the rows are memoized), always running the latest menu.
   const latest = useRef({ rowMenu, rowActions });

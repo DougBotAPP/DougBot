@@ -32,7 +32,10 @@ describe("Conversas in a personal workspace", () => {
     const chats = read("src/features/chats/ChatsScreen.tsx");
     expect(chats).toContain("homeLayout(withoutQuietGeneral(rows, hideGeneral)");
     expect(chats).toContain('t("shell.channelsPersonal")');
-    expect(chats).toContain("isPersonal(org) && ![...memberById.keys()].some((id) => id !== meId)");
+    // The rule itself lives with the lab's source of conversations, which the home and its lists share.
+    expect(read("src/features/chats/useLabSource.ts")).toContain(
+      "isPersonal(org) && ![...memberById.keys()].some((id) => id !== meId)",
+    );
     const list = read("src/features/chats/ConversationListScreen.tsx");
     expect(list).toContain("withoutQuietGeneral(withRightHand(list.rows, rightHandOf(dir.agents)), hideGeneral)");
     expect(list).toContain('kind === "channels" && personal');

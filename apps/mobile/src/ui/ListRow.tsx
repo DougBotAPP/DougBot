@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { Platform, Pressable, type PressableProps, StyleSheet, type TextStyle, View } from "react-native";
+import { glassInk } from "./glass-look";
 import { Icon } from "./Icon";
 import { Text, textLineOf } from "./Text";
-import { useFontScale } from "./text-scale";
+import { useFontScale, useTextScale } from "./text-scale";
 import { useTheme } from "./theme";
-import { weights } from "./type-scale";
+import { scaleMetrics, weights } from "./type-scale";
 
 /** The avatar column of a full-width list row (52pt: an agent's body, a person's photo, a tile). */
 export const LIST_AVATAR = 52;
@@ -60,18 +61,32 @@ export interface ListRowProps extends Omit<PressableProps, "style" | "children">
   /** Pinned on top: a small pin before the time, so what the person pinned reads as pinned. */
   pinned?: boolean;
   /**
-   * Conversas' row (the mockups' `.it`): a 48 face, 13 to the words, 20 from the screen's sides, the name at 15
-   * semibold and the time at 12, so every row's words start on one column (81).
+   * A conversation's row (Conversas, its lists, the search's conversations): a 48 face, 14 to the words, 20 from the
+   * screen's sides, the name strong at 17 semibold, the time quiet at 13, the preview one quiet line under it, no
+   * hairlines (the owner's pass of 4 December 2026: the names read first, the rest steps back).
    */
   compact?: boolean;
-  /** The time at the compact row's 12 on a full row too (Conversas' pinned row). */
+  /** The time at the compact row's size on a full row too. */
   smallTime?: boolean;
 }
 
-/** A compact row's face box, its sides and its gap to the words (`.it`). */
+/** A conversation row's face box, its sides and its gap to the words. */
 export const COMPACT_AVATAR = 48;
 const COMPACT_SIDE = 20;
-const COMPACT_GAP = 13;
+const COMPACT_GAP = 14;
+/** A conversation row's name and time, grown by the person's text size like the variants (`scaleMetrics`). */
+const CONVO_NAME = { fontSize: 17, lineHeight: 22 } as const;
+const CONVO_TIME = { fontSize: 13, lineHeight: 18 } as const;
+/**
+ * A conversation row's second line: the `small` variant (13.5) on an 18 line, one line in the quiet tone. Whatever sits
+ * in that line (a preview, what an agent is doing, what waits on you) takes it, so the line keeps one height.
+ */
+export const CONVO_PREVIEW: TextStyle = { lineHeight: 18 };
+/**
+ * The most a conversation row's words grow with the system's text size: twice. At the largest size they took over three
+ * times, and every name ended in "…" ("Café…"); at twice, a name reads whole on its two lines.
+ */
+export const CONVO_MAX_SCALE = 2;
 
 /**
  * One full-width row of a list: no card, the
@@ -98,12 +113,22 @@ export function ListRow({
   smallTime = false,
   ...press
 }: ListRowProps) {
-  const { colors: c } = useTheme();
+  const { colors: c, scheme } = useTheme();
   const fontScale = useFontScale();
+  const appScale = useTextScale();
+  // A conversation's name and time are set sizes, grown by the person's text size as a variant would be.
+  const convoName = compact ? scaleMetrics(CONVO_NAME.fontSize, CONVO_NAME.lineHeight, appScale) : null;
+  const convoTime = compact || smallTime ? scaleMetrics(CONVO_TIME.fontSize, CONVO_TIME.lineHeight, appScale) : null;
+  // A conversation row's words grow at most `CONVO_MAX_SCALE` with the system's size (the app's own size on top).
+  const convoScale = appScale * Math.min(fontScale / appScale, CONVO_MAX_SCALE);
   // The badge or state stays on the preview's first line: centred on a two-line preview it sat between lines.
-  const previewLine = textLineOf("small", fontScale, LIST_PREVIEW).height;
+  const previewLine = compact
+    ? textLineOf("small", convoScale, CONVO_PREVIEW).height
+    : textLineOf("small", fontScale, LIST_PREVIEW).height;
   // The time likewise stays on the title's first line when the title takes two (Activity's sentences).
-  const titleLine = textLineOf("title", fontScale).height;
+  const titleLine = compact
+    ? textLineOf("title", convoScale, CONVO_NAME).height
+    : textLineOf("title", fontScale).height;
   return (
     <Pressable
       {...press}
@@ -114,17 +139,18 @@ export function ListRow({
         pressed && { backgroundColor: c.sunken },
       ]}
     >
-      {divider ? (
-        <View style={[styles.divider, compact ? styles.compactDivider : null, { backgroundColor: c.line2 }]} />
-      ) : null}
+      {/* A conversation's rows stand apart by their air alone: no hairline between them. */}
+      {divider && !compact ? <View style={[styles.divider, { backgroundColor: c.line2 }]} /> : null}
       <View style={[styles.avatar, compact ? styles.compactAvatar : null]}>{leading}</View>
-      <View style={styles.tx}>
+      <View style={[styles.tx, compact ? styles.compactTx : null]}>
         <View style={styles.l1}>
           {typeof title === "string" ? (
             <Text
-              variant={compact ? "subhead" : "title"}
-              numberOfLines={titleLines}
-              style={[styles.shrink, compact && styles.compactName, unread && styles.unreadName]}
+              variant="title"
+              // A conversation's name wraps to a second line rather than ending in "…" (rule 17).
+              numberOfLines={compact ? 2 : titleLines}
+              {...(compact ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
+              style={[styles.shrink, convoName, unread && styles.unreadName]}
             >
               {title}
             </Text>
@@ -135,9 +161,15 @@ export function ListRow({
             <View style={[styles.time, styles.timeRow, { minHeight: titleLine }]}>
               {pinned ? <Icon name="pin" size={12} color={c.faint} /> : null}
               <Text
-                variant={compact || smallTime ? "caption" : TIME_VARIANT}
-                tone={unread ? "ink2" : "faint"}
-                style={[LIST_TIME, unread && styles.unreadTime]}
+                variant={convoTime ? "caption" : TIME_VARIANT}
+                tone="faint"
+                style={[
+                  LIST_TIME,
+                  convoTime,
+                  unread && styles.unreadTime,
+                  // Something new in it: the time in the brand's green, as a chat app marks it.
+                  unread && compact ? { color: glassInk(scheme).green } : null,
+                ]}
               >
                 {time}
               </Text>
@@ -149,7 +181,13 @@ export function ListRow({
           <View style={styles.l2}>
             <View style={styles.grow}>
               {typeof sub === "string" ? (
-                <Text variant="small" tone={unread ? "ink2" : "muted"} numberOfLines={subLines} style={LIST_PREVIEW}>
+                <Text
+                  variant="small"
+                  tone={unread && !compact ? "ink2" : "muted"}
+                  numberOfLines={compact ? 1 : subLines}
+                  {...(compact ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
+                  style={compact ? CONVO_PREVIEW : LIST_PREVIEW}
+                >
                   {sub}
                 </Text>
               ) : (
@@ -176,10 +214,10 @@ const styles = StyleSheet.create({
     minHeight: 76,
   },
   divider: { position: "absolute", top: 0, left: LIST_INSET, right: 0, height: StyleSheet.hairlineWidth },
-  compactRow: { paddingVertical: 8, paddingHorizontal: COMPACT_SIDE, gap: COMPACT_GAP, minHeight: 64 },
-  compactDivider: { left: COMPACT_SIDE + COMPACT_AVATAR + COMPACT_GAP, right: COMPACT_SIDE },
+  // 12 above and below a 48 face: 72 a row, the air that sets one conversation apart from the next.
+  compactRow: { paddingVertical: 12, paddingHorizontal: COMPACT_SIDE, gap: COMPACT_GAP, minHeight: 72 },
   compactAvatar: { width: COMPACT_AVATAR, height: COMPACT_AVATAR },
-  compactName: { fontWeight: weights.semibold, fontSize: 15, lineHeight: 20 },
+  compactTx: { gap: 3 },
   dot: { width: 10, height: 10, borderRadius: 5, marginLeft: DOT_GAP - GAP },
   avatar: { width: LIST_AVATAR, height: LIST_AVATAR, alignItems: "center", justifyContent: "center" },
   tx: { flex: 1, minWidth: 0, gap: 2 },

@@ -30,7 +30,7 @@ const CARD_RADIUS = 18;
 const ROW_RADIUS = 12;
 
 /**
- * Option 3A ("Faixa única expansível"): compact 54 px daily summary bar at the top of Conversas that expands inline
+ * Option 3A ("Faixa única expansível"): compact one-line 44 px daily summary bar at the top of Conversas that expands inline
  * on tap to show what needs you (asks, approved posts, review count) and today/tomorrow tasks by teammate.
  */
 export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingItem[] }) {
@@ -120,13 +120,12 @@ export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingI
                   { backgroundColor: summary.alertCount > 0 || summary.todayCount > 0 ? c.green : c.faint },
                 ]}
               />
-              <Text variant="subhead" style={styles.headTitle} numberOfLines={1}>
+              {/* Whole at any text size: it wraps rather than ending in "…" (rule 17), and grows as the page's title
+                  does, at most twice. */}
+              <Text variant="subhead" style={styles.headTitle} maxFontSizeMultiplier={2}>
                 {headline}
               </Text>
             </View>
-            <Text variant="footnote" tone="muted" numberOfLines={1}>
-              {subline}
-            </Text>
           </View>
 
           <View style={styles.headRight}>
@@ -437,11 +436,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 10,
-    minHeight: 54,
+    // One line (the owner's pass of 4 December 2026): what the day holds and the chevron; "Toque para ver…" is said
+    // to screen readers only.
+    minHeight: 44,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 8,
   },
-  headLeft: { flex: 1, minWidth: 0, gap: 2 },
+  headLeft: { flex: 1, minWidth: 0 },
   headTitleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   dot: { width: 7, height: 7, borderRadius: 4, flexShrink: 0 },
   headTitle: { fontWeight: weights.bold, flexShrink: 1 },

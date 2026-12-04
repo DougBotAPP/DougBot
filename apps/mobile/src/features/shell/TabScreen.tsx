@@ -160,6 +160,45 @@ export interface TabSearch {
 }
 
 /**
+ * The most the page's title grows with the system's text size: twice its 22, so the longest one ("Ferramentas") still
+ * reads whole on one line of a phone at the largest size, where it took over three times and broke inside the word.
+ */
+const TITLE_MAX_SCALE = 2;
+
+/** The room a header action takes beside the title: its 32 box and the row's 10 gap. */
+const ACTION_ROOM = 32 + 10;
+
+/**
+ * Whether the page's title fits on one line beside the small search field (`actions`: how many header actions sit
+ * beside it; null with no field). At a large text size it doesn't ("Conversas" was cut to "Co…" at the largest one), so
+ * the field takes a row of its own under the title, the row's whole width, and the title stays whole above it (rule 1:
+ * the search never squeezes what's beside it). The title is measured on one line, unseen, in the row (`measure`).
+ */
+function useTitleFit(title: string, actions: number | null) {
+  const [rowWidth, setRowWidth] = useState(0);
+  const [titleWidth, setTitleWidth] = useState(0);
+  const room = rowWidth - 2 * PAGE_X - SEARCH_W - CANCEL_GAP - (actions ?? 0) * ACTION_ROOM;
+  const stacked = actions !== null && rowWidth > 0 && titleWidth > 0 && titleWidth > room;
+  const measure = (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.measure}
+    >
+      <RNText
+        maxFontSizeMultiplier={TITLE_MAX_SCALE}
+        style={styles.title}
+        onLayout={(e) => setTitleWidth(Math.ceil(e.nativeEvent.layout.width))}
+      >
+        {title}
+      </RNText>
+    </View>
+  );
+  return { stacked, measure, onRowWidth: (width: number) => setRowWidth((w) => (w === width ? w : width)) };
+}
+
+/**
  * The page's title, small (≈22 Manrope 800), with the small search field beside it (rule 5). With `find`, the field
  * is the page's own search: a tap grows it over the title, full width with "Cancelar" beside it, and the page
  * filters as the words come; "Cancelar" clears them and puts the title back. Without it, the field opens the
@@ -184,9 +223,16 @@ export function TitleRow({
   const well = sunk
     ? styles.sunk
     : { ...clear.rim, borderWidth: clear.rimWidth, backgroundColor: "rgba(255, 255, 255, 0.62)" };
+  const fit = useTitleFit(title, search ? (actions?.length ?? 0) : null);
   const words = (
     <>
-      <RNText accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: ink.ink }]}>
+      {/* Whole, never cut with "…": stacked over the field, it wraps when it must (rule 17). */}
+      <RNText
+        accessibilityRole="header"
+        numberOfLines={fit.stacked ? undefined : 1}
+        maxFontSizeMultiplier={TITLE_MAX_SCALE}
+        style={[styles.title, { color: ink.ink }]}
+      >
         {title}
       </RNText>
       {(actions ?? []).map((a) => (
@@ -206,20 +252,24 @@ export function TitleRow({
   );
   if (find && search)
     return (
-      <SearchInPlace find={find} well={well}>
+      <SearchInPlace find={find} well={well} stacked={fit.stacked} onRowWidth={fit.onRowWidth} measure={fit.measure}>
         {words}
       </SearchInPlace>
     );
   return (
-    <View style={styles.titleRow}>
-      {words}
+    <View
+      style={[styles.titleRow, fit.stacked ? styles.titleStacked : null]}
+      onLayout={(e) => fit.onRowWidth(e.nativeEvent.layout.width)}
+    >
+      {fit.measure}
+      {fit.stacked ? <View style={styles.titleWords}>{words}</View> : words}
       {search ? (
         <Pressable
           onPress={() => router.push("/search")}
           accessibilityRole="search"
           accessibilityLabel={t("mobile.vidro.search")}
           hitSlop={6}
-          style={[styles.search, well]}
+          style={[styles.search, well, fit.stacked ? styles.searchStacked : null]}
         >
           <Icon name="search" size={14} color={ink.ink3} />
           <RNText
@@ -240,7 +290,23 @@ export function TitleRow({
  * row's width over the title as the title fades, "Cancelar" coming in quietly at its end; the caret and selection in
  * the lime. One shared value drives the three, on the UI thread.
  */
-function SearchInPlace({ find, well, children }: { find: TabSearch; well: object; children: ReactNode }) {
+function SearchInPlace({
+  find,
+  well,
+  stacked,
+  onRowWidth,
+  measure,
+  children,
+}: {
+  find: TabSearch;
+  well: object;
+  /** The title doesn't fit beside the field (a large text size): the field has its own row under the title. */
+  stacked: boolean;
+  onRowWidth: (width: number) => void;
+  /** The title's measure (`useTitleFit`), laid out unseen in the row. */
+  measure: ReactNode;
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
@@ -254,11 +320,16 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
     progress.value = withTiming(open ? 1 : 0, { duration: reduced ? 0 : 260, easing: Easing.out(Easing.cubic) });
   }, [open, reduced, progress]);
   const full = Math.max(SEARCH_W, rowWidth - 2 * PAGE_X - cancelWidth - CANCEL_GAP);
+  // Stacked, the field starts at the row's whole width and only makes room for "Cancelar".
+  const start = stacked ? Math.max(SEARCH_W, rowWidth - 2 * PAGE_X) : SEARCH_W;
+  // Both keys every time: an animated style keeps a key it stops returning, and a `right` left over from beside the
+  // title shifted the stacked field off the page's side.
   const fieldStyle = useAnimatedStyle(() => ({
-    width: SEARCH_W + progress.value * (full - SEARCH_W),
-    right: PAGE_X + progress.value * (cancelWidth + CANCEL_GAP),
+    width: start + progress.value * (full - start),
+    right: stacked ? 0 : PAGE_X + progress.value * (cancelWidth + CANCEL_GAP),
   }));
-  const titleStyle = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
+  // Beside the title the field grows over it, so the title fades; stacked, the title stays.
+  const titleStyle = useAnimatedStyle(() => ({ opacity: stacked ? 1 : 1 - progress.value }));
   const cancelStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
     transform: [{ translateX: (1 - progress.value) * 16 }],
@@ -271,14 +342,21 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
   const lime = scheme === "dark" ? "#C5FF52" : ink.green;
   return (
     <View>
-      <View style={styles.titleRow} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
+      <View
+        style={[styles.titleRow, stacked ? styles.titleStacked : null]}
+        onLayout={(e) => {
+          setRowWidth(e.nativeEvent.layout.width);
+          onRowWidth(e.nativeEvent.layout.width);
+        }}
+      >
+        {measure}
         <Animated.View
-          pointerEvents={open ? "none" : "auto"}
-          style={[styles.titleWords, { marginRight: SEARCH_W + CANCEL_GAP }, titleStyle]}
+          pointerEvents={open && !stacked ? "none" : "auto"}
+          style={[styles.titleWords, stacked ? null : { marginRight: SEARCH_W + CANCEL_GAP }, titleStyle]}
         >
           {children}
         </Animated.View>
-        <Animated.View style={[styles.search, styles.searchOver, well, fieldStyle]}>
+        <Animated.View style={[styles.search, stacked ? styles.searchUnder : styles.searchOver, well, fieldStyle]}>
           <Icon name="search" size={14} color={ink.ink3} />
           <TextInput
             ref={input}
@@ -300,7 +378,10 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
             style={[styles.searchText, styles.searchInput, { color: ink.ink }]}
           />
         </Animated.View>
-        <Animated.View pointerEvents={open ? "auto" : "none"} style={[styles.cancel, cancelStyle]}>
+        <Animated.View
+          pointerEvents={open ? "auto" : "none"}
+          style={[styles.cancel, stacked ? styles.cancelUnder : null, cancelStyle]}
+        >
           <Pressable onPress={cancel} accessibilityRole="button" hitSlop={8}>
             <RNText
               onLayout={(e) => setCancelWidth(Math.ceil(e.nativeEvent.layout.width))}
@@ -546,6 +627,10 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   title: { flexShrink: 1, fontFamily: DB_FONTES.titulo800, fontSize: 22, lineHeight: 28, letterSpacing: -0.66 },
+  // The title over the search field, when they don't fit side by side (`useTitleFit`): 8 between them.
+  titleStacked: { flexDirection: "column", alignItems: "stretch", gap: 8 },
+  // Where the title is measured on one line: far wider than any screen, never seen.
+  measure: { position: "absolute", left: 0, top: 0, width: 4000, flexDirection: "row", opacity: 0 },
   action: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   search: {
     marginLeft: "auto",
@@ -561,8 +646,14 @@ const styles = StyleSheet.create({
   // Over the row's right end, grown by `SearchInPlace` (its `right` and `width` animated).
   // The row's 14 on top, the 32 well centered on the 32 of the title's line.
   searchOver: { position: "absolute", top: 14, marginLeft: 0 },
+  // Stacked: the field in the row's flow under the title, from its start.
+  searchUnder: { marginLeft: 0, alignSelf: "flex-start" },
+  // The pushed search's pill, stacked: the row's whole width.
+  searchStacked: { marginLeft: 0, width: "100%" },
   titleWords: { flex: 1, minWidth: 0, minHeight: 32, flexDirection: "row", alignItems: "center", gap: 10 },
   cancel: { position: "absolute", right: PAGE_X, top: 14, height: 32, justifyContent: "center" },
+  // Stacked: beside the field on its own row, the row's 10 from the bottom.
+  cancelUnder: { top: undefined, bottom: 10 },
   cancelText: { fontFamily: DB_FONTES.texto500, fontSize: 14, lineHeight: 20 },
   chips: { paddingBottom: 8 },
   // `minWidth: 0`: a field's own width never squeezes the magnifier beside it out of the pill.

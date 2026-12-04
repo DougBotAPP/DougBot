@@ -64,7 +64,7 @@ function AiLimitNotice({ alert: a, orgId, onDismiss }: { alert: AiLimit; orgId: 
   const agentId = changeAiAgent(a);
   // The close's middle where the eye reads the title's first line, as the logo across from it.
   const fontScale = useFontScale();
-  const line = textLineOf("callout", fontScale);
+  const line = textLineOf("subhead", fontScale);
   const closeTop = line.middle - CLOSE / 2;
   const logoTop = line.middle - LOGO / 2;
   const change = () => (agentId ? openAgentAi(agentId) : router.push("/ai-accounts" as never));
@@ -92,7 +92,7 @@ function AiLimitNotice({ alert: a, orgId, onDismiss }: { alert: AiLimit; orgId: 
             <ProviderLogo id={a.provider ?? a.kind} size="xs" />
           </View>
           <View style={styles.tx}>
-            <Text variant="callout" tone="ink" style={styles.bold}>
+            <Text variant="subhead" tone="ink" style={styles.bold}>
               {words.title}
             </Text>
             <Text variant="small" tone="muted">

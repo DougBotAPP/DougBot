@@ -7,6 +7,7 @@ import {
   usePortalOverview,
 } from "@dougbot/client";
 import { canTalk } from "@dougbot/client/lib/audience";
+import { FOLDER_LIMIT } from "@dougbot/client/lib/lab-list";
 import { waitingComputerByAgent } from "@dougbot/client/lib/machine-outages";
 import { groupsAreClients } from "@dougbot/client/lib/portal";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
@@ -34,7 +35,7 @@ import { useMachineOutages } from "../outages/queries";
 import { usePortalOn } from "../portal/hooks";
 import type { SearchFilter } from "../search/logic";
 import { SearchResults } from "../search/SearchResults";
-import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
+import { useColors, useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
 import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/queries";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { SheetHostProvider } from "../shared/SheetHost";
@@ -47,7 +48,7 @@ import { HomeDailyBar } from "./HomeDailyBar";
 import { CollapsibleSection, SeeAllRow, useHomeCollapsed } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
 import { type LabRow, labHome } from "./lab-list";
-import { useLabMenus } from "./lab-menus";
+import { categoryHref, useLabMenus } from "./lab-menus";
 import {
   agentStarters,
   type ConversationRow,
@@ -62,21 +63,11 @@ import {
 } from "./logic";
 import { usePins } from "./pins";
 import { useAgentRowStates } from "./useHomeNow";
+import { useHidesQuietGeneral, useLabSource } from "./useLabSource";
 import { useWaitingItems } from "./useWaitingItems";
 
 /** A section's "Ver todos", pushed: a kind, or one channel category (ADR 0080). */
 export const openKindList = (kind: ListKind | `category-${string}`) => router.push(`/conversations/${kind}`);
-
-/**
- * Whether the lists leave a quiet #general out (ADR 0159): in a personal workspace while its person is the only member
- * (or while the members load), as the web's sidebar. With family in it, #general shows.
- */
-export function useHidesQuietGeneral(): boolean {
-  const { org } = useOrg();
-  const meId = useMeId();
-  const { memberById } = useDirectory();
-  return isPersonal(org) && ![...memberById.keys()].some((id) => id !== meId);
-}
 
 /**
  * Início, the home (docs/adr/doug-0014-latest-first.md): no large title and no greeting, the bar holds DougBot's
@@ -92,6 +83,9 @@ export function useHidesQuietGeneral(): boolean {
  * 0159) calls its channels group conversations and, while its person is alone in it, leaves a quiet #general out.
  */
 const OTHER_CHANNELS = "otherChannels";
+/** The chips over the lab's list that aren't a category of the person's: Todas and Não lidas. */
+const ALL_TAB = "all";
+const UNREAD_TAB = "unread";
 
 export function ChatsScreen() {
   return (
@@ -179,24 +173,22 @@ function Home() {
   // Modo Dev and a personal workspace keep the sections below.
   const lab = labShape(org);
   const labMenus = useLabMenus(pinnedId);
-  // The category chip chosen over the list (null: Todas); one that went falls back to Todas.
+  const labSource = useLabSource();
+  // The chip chosen over the list, as the web's tabs: Todas (null), Não lidas, or one of the person's categories; one
+  // that went falls back to Todas.
   const [labTab, setLabTab] = useState<string | null>(null);
-  const openFolder = labTab ? (labMenus.folders.find((f) => f.id === labTab) ?? null) : null;
-  const labList = lab
-    ? labHome(
-        [
-          ...withoutQuietGeneral(allRows, hideGeneral).filter(
-            (r) => !(r.kind === "dm" && r.with.type === "agent" && hidden.has(r.with.id)),
-          ),
-          ...agentStarters(dir.agents, hidden),
-        ],
-        pins.pins,
-        labMenus.folders,
-        pinnedId,
-        labMenus.nameOf,
-        openFolder?.id ?? null,
-      )
+  const unreadOnly = labTab === UNREAD_TAB;
+  const openFolder = labTab && !unreadOnly ? (labMenus.folders.find((f) => f.id === labTab) ?? null) : null;
+  const chosenTab = unreadOnly ? UNREAD_TAB : (openFolder?.id ?? ALL_TAB);
+  const unreadCount = allRows.filter((r) => r.unread > 0).length;
+  const everyLab = lab
+    ? labHome(labSource, pins.pins, labMenus.folders, pinnedId, labMenus.nameOf, openFolder?.id ?? null)
     : null;
+  // Não lidas: only what has something new in it, the pinned rows too, still newest first.
+  const labList =
+    everyLab && unreadOnly
+      ? { pinned: everyLab.pinned.filter((r) => r.row.unread > 0), rest: everyLab.rest.filter((r) => r.row.unread > 0) }
+      : everyLab;
   // Agents and people by their latest message alone, as WhatsApp's chats (docs/adr/doug-0014-latest-first.md): a pin
   // keeps only channels on top.
   const laid = homeLayout(withoutQuietGeneral(rows, hideGeneral), categories.data ?? [], undefined, starters, {
@@ -233,13 +225,11 @@ function Home() {
   // Desafixar) and on a channel Silenciar (or Reativar), on panes.
   const rowMenus = lab ? labMenus : menus;
   // Every visible row joins the shared mobile live-avatar budget (working agents first, capped at MOBILE_ALIVE_MAX).
-  const rowOf = (r: ConversationRow, i: number, shown: boolean, pinned: boolean) => {
+  const rowOf = (r: ConversationRow, shown: boolean, pinned: boolean) => {
     const view = (
       <ConversationRowView
         key={r.key}
         row={r}
-        divider={i > 0}
-        compact
         live={shown}
         agent={agentStates.get(r.key)}
         pinned={pinned}
@@ -277,33 +267,51 @@ function Home() {
       </SwipeRow>
     );
   };
-  // The lab's list: Todas and each of the person's categories as chips (only once one exists), then one list, the
-  // pinned rows first, the rest by its last message. A chosen category's options ("⋯": rename, delete) at the foot.
+  // The lab's list (the owner's pass of 4 December 2026): one list, the pinned rows first, the rest by its last message.
+  // Over it, always, the web's tabs as chips: Todas, Não lidas, the person's own categories (held: Editar, Excluir)
+  // and the round "+" that makes one, choosing its conversations as it is made.
   const labRowsOf = (rows: readonly LabRow[], pinned: boolean) =>
-    rows.map((r, i) => rowOf(r.row, i, true, pinned && !(r.row.kind === "dm" && r.row.with.id === pinnedId)));
+    rows.map((r) => rowOf(r.row, true, pinned && !(r.row.kind === "dm" && r.row.with.id === pinnedId)));
+  const labChips =
+    lab && !failed && !empty && !list.loading ? (
+      <View style={styles.chips}>
+        <Filters
+          items={[
+            { key: ALL_TAB, label: t("lab.all") },
+            { key: UNREAD_TAB, label: t("lab.unread"), ...(unreadCount > 0 ? { count: unreadCount } : {}) },
+            ...labMenus.folders.map((f) => ({ key: f.id, label: f.name })),
+          ]}
+          value={chosenTab}
+          onChange={(k) => setLabTab(k === ALL_TAB ? null : k)}
+          onHold={{
+            keys: labMenus.folders.map((f) => f.id),
+            label: (k) => t("lab.folders.options", { name: labMenus.folders.find((f) => f.id === k)?.name ?? "" }),
+            run: (k) => {
+              const folder = labMenus.folders.find((f) => f.id === k);
+              if (folder) labMenus.folderMenu(folder);
+            },
+          }}
+          // At the most categories there may be (`FOLDER_LIMIT`), no "+": one goes before another comes.
+          {...(labMenus.folders.length < FOLDER_LIMIT
+            ? { add: { label: t("lab.folders.new"), onPress: labMenus.newFolder } }
+            : {})}
+        />
+      </View>
+    ) : undefined;
+  const labNothing = labList ? labList.pinned.length === 0 && labList.rest.length === 0 : false;
   const labView = labList ? (
     <>
-      {labMenus.folders.length > 0 ? (
-        <Filters
-          items={[{ key: "all", label: t("lab.all") }, ...labMenus.folders.map((f) => ({ key: f.id, label: f.name }))]}
-          value={openFolder?.id ?? "all"}
-          onChange={(k) => setLabTab(k === "all" ? null : k)}
-        />
-      ) : null}
       {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen)}</View> : null}
       {labList.rest.length > 0 ? <View>{labRowsOf(labList.rest, false)}</View> : null}
-      {openFolder && labList.pinned.length === 0 && labList.rest.length === 0 ? (
+      {labNothing && (openFolder || unreadOnly) ? (
         <Text variant="small" tone="faint" style={styles.folderEmpty}>
-          {t("lab.folders.empty")}
+          {openFolder ? t("lab.folders.empty") : t("lab.noUnread")}
         </Text>
       ) : null}
-      {openFolder ? (
-        <SeeAllRow
-          label={t("lab.folders.options", { name: openFolder.name })}
-          onPress={() => labMenus.folderMenu(openFolder)}
-        />
+      {/* An empty category's way to fill it, as the web's: the screen that made it. */}
+      {labNothing && openFolder ? (
+        <SeeAllRow label={t("lab.folders.edit")} onPress={() => router.push(categoryHref({ id: openFolder.id }))} />
       ) : null}
-      <SeeAllRow label={t("lab.folders.new")} onPress={labMenus.newFolder} />
     </>
   ) : null;
 
@@ -325,6 +333,7 @@ function Home() {
           <HomeDailyBar waitingItems={waiting.items} />
         ) : undefined
       }
+      below={query.trim() ? undefined : labChips}
     >
       {query.trim() ? (
         <SearchResults q={query.trim()} filter={kind} />
@@ -356,7 +365,6 @@ function Home() {
                   <SectionLabel text={t("mobile.vidro.home.pinned")} />
                   <ConversationRowView
                     row={pinnedRow}
-                    compact={false}
                     live
                     agent={agentStates.get(pinnedRow.key)}
                     {...(pinnedRow.kind === "dm" && !pinnedRow.channelId ? { onStart: startDm } : {})}
@@ -401,7 +409,7 @@ function Home() {
               const off = collapsed.includes(s.key);
               const row = (r: ConversationRow, i: number, shown: boolean) =>
                 // The pin mark only for what the person pinned, not day one's default (every agent they made).
-                rowOf(r, i, shown, pins.chosen && i < (s.pinned ?? 0));
+                rowOf(r, shown, pins.chosen && i < (s.pinned ?? 0));
               const hold = s.categoryId ? menus.categoryMenu(s.categoryId, s.name ?? "") : undefined;
               return (
                 <CollapsibleSection
@@ -454,4 +462,6 @@ function Home() {
 
 const styles = StyleSheet.create({
   folderEmpty: { paddingHorizontal: 22, paddingVertical: 8 },
+  // The chips sit 4 under the title's row and 8 over the first conversation.
+  chips: { paddingTop: 0, paddingBottom: 6 },
 });

@@ -14,10 +14,10 @@ import { FirstUse, LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
 import { FocusLive, PushedHeader } from "../shared/parts";
 import { useConversations, useWorkingNow } from "../shared/queries";
-import { useHidesQuietGeneral } from "./ChatsScreen";
 import { ConversationRowView } from "./ConversationRowView";
 import { type ConversationRow, type ListKind, rowsOfKind, withoutQuietGeneral, withRightHand } from "./logic";
 import { useAgentRowStates } from "./useHomeNow";
+import { useHidesQuietGeneral } from "./useLabSource";
 import { useWaitingItems } from "./useWaitingItems";
 
 /** A row's height (`ListRow`'s 76): the list's guess before it measures, so a long list opens at once. */
@@ -48,9 +48,7 @@ export function ConversationListScreen({ kind, categoryId }: { kind: ListKind; c
   const agentStates = useAgentRowStates(list.rows, work, waiting.items);
   const pull = usePullRefresh(list.refetch);
   const renderRow = useCallback(
-    ({ item, index }: { item: ConversationRow; index: number }) => (
-      <ConversationRowView row={item} divider={index > 0} live agent={agentStates.get(item.key)} />
-    ),
+    ({ item }: { item: ConversationRow }) => <ConversationRowView row={item} live agent={agentStates.get(item.key)} />,
     [agentStates],
   );
   const { org } = useOrg();
