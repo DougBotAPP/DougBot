@@ -5463,6 +5463,27 @@
     "askPlain": "続けるにはあなたの承認が必要です:",
     "askPlainOther": "続けるには承認が必要です:",
     "seeEmail": "メールを見る",
+    "draft": {
+      "edit": "編集",
+      "cancel": "編集をキャンセル",
+      "from": "差出人",
+      "bcc": "Bcc",
+      "bccExample": "taro@example.jp, hanako@example.jp",
+      "subject": "件名",
+      "body": "本文",
+      "send": "承認して送信",
+      "publish": "承認して投稿",
+      "save": "承認して保存",
+      "holdSend": "長押しで送信",
+      "holdPublish": "長押しで投稿",
+      "holdAll": "長押しですべて承認",
+      "edited": "編集済み・未承認",
+      "position": "{{n}}/{{total}}",
+      "previous": "前へ",
+      "next": "次へ",
+      "steps": "確認するメッセージ",
+      "withFile": "ファイル添付あり"
+    },
     "seeDetails": "詳細を見る",
     "go": {
       "post": "投稿していいよ",
@@ -10217,6 +10238,7 @@
       "waitingPlanUnknown": "{{plan}}プランのリセットを待っています"
     },
     "pausedReason": {
+      "completed": "完了：目標を達成しました",
       "creator_left": "一時停止: 作成した人がワークスペースを離れました",
       "creator_no_access": "一時停止: 作成した人がその会話に投稿できなくなりました",
       "agent_archived": "一時停止: エージェントがアーカイブされました",
@@ -10270,6 +10292,7 @@
       "skipped": "実行されませんでした"
     },
     "code": {
+      "completed": "停止：繰り返しタスクはすでに完了していました",
       "previous_running": "スキップ: 前回の実行がまだ続いていました",
       "ronda_nothing": "スキップ：前回の巡回から変化なし",
       "ronda_quiet": "スキップ：対応すべきことなし",
@@ -15823,6 +15846,7 @@
       "create_routine": "ルーティンを作成",
       "update_routine": "ルーティンを更新",
       "delete_routine": "ルーティンを削除",
+      "finish_routine": "ルーティンを終了",
       "run_routine_now": "ルーティンを今すぐ実行",
       "list_routines": "ルーティンを一覧表示",
       "schedule_action": "アクションをスケジュール",
@@ -16924,7 +16948,19 @@
       "notRequester": "送信できるのは、依頼した人だけです。"
     },
     "approval": {
-      "alwaysUnavailable": "このリクエストは常に承認することはできません。今回だけ承認してください。"
+      "alwaysUnavailable": "このリクエストは常に承認することはできません。今回だけ承認してください。",
+      "notEditable": "このリクエストには変更できるテキストがありません。",
+      "editsOnRefuse": "却下ではメッセージを変更できません。変えてほしい点は理由に書いてください。",
+      "fieldNotEditable": "リクエストのその部分は変更できません。",
+      "editInvalid": "アプリはこのテキストを受け付けません。確認してもう一度お試しください。",
+      "bodyRequired": "本文を入力してください。",
+      "subjectRequired": "件名を入力してください。",
+      "subjectOneLine": "件名は1行です。",
+      "textTooLong": "テキストは{{max}}文字までです。",
+      "bccTooMany": "Bccは{{max}}件までです。",
+      "bccInvalid": "「{{value}}」はメールアドレスではありません。",
+      "recipientNotAllowed": "このエージェントは{{value}}にメールを送れません。",
+      "fromNotAllowed": "このエージェントはそのアドレスから送信できません。"
     },
     "mail": {
       "relayUnreachable": "DougBot のコネクタサービスから応答がないため、今はこのアプリを接続できません。数分後にもう一度お試しください。",
@@ -22116,6 +22152,7 @@
       "none": "どれも違う",
       "noneSub": "していることを伝えれば{{name}}が組みます",
       "tailor": "あとは、ビジネスに合わせるよう頼むだけです。",
+      "renamed": "今いるエージェントは削除も名前の変更もされません。@が使われている場合、新しいエージェントは{{handles}}として追加されます。",
       "titlePersonal": "あなたのエージェント",
       "leadPersonal": "手伝ってほしいことに合わせた、すぐ使えるエージェント。そのあと{{name}}があなたに合わせて調整します。",
       "heldLeadPersonal": "必要なものに一番近いものを選んでください。あとで何でも変えられます。",

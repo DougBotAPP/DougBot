@@ -46,6 +46,7 @@ import {
   toolPrefixOfConnection,
 } from "./connections";
 import type { McpCallResult, McpConnect, McpSession, McpTool } from "./mcp";
+import { onFreshSession, relists } from "./mcp-recovery";
 import {
   authServerMetadata,
   ensureOAuthClient,
@@ -76,6 +77,7 @@ import {
 } from "./presets";
 import { checkRequestHeaders, type RequestHeader } from "./request-headers";
 import { type McpServerInfo, refreshServerIcon } from "./server-icon";
+import { usableTools } from "./tool-schema";
 
 const { connectorConnections, customTools, oauthStates, agentScopes, agents } = schema;
 
@@ -731,17 +733,26 @@ export async function syncCustomTools(deps: CustomDeps, c: ConnectorConnection) 
   let info: McpServerInfo | null = null;
   let account: ProviderAccount | null = null;
   try {
-    if (!deps.connect) throw new Error("no MCP connect configured");
-    const session = await deps.connect(c, await connectionHeaders(deps, c));
-    try {
-      listed = await session.listTools();
-      info = session.serverInfo?.() ?? null;
-      if (listed.some((t) => t.name === preset?.account?.tool)) {
-        account = await askAccount(session, preset?.account).catch(() => null);
-      }
-    } finally {
-      await session.close().catch(() => {});
-    }
+    const { connect } = deps;
+    if (!connect) throw new Error("no MCP connect configured");
+    const headers = await connectionHeaders(deps, c);
+    // Tried once more on a fresh session when the failure may pass, or when the list comes back empty: taken at its
+    // word, an empty one removes every tool from the agents (docs/adr/doug-0132-mcp-mid-turn-recovery.md).
+    const all = await onFreshSession(
+      () => connect(c, headers),
+      async (session) => {
+        const tools = await session.listTools();
+        info = session.serverInfo?.() ?? null;
+        if (tools.some((t) => t.name === preset?.account?.tool)) {
+          account = await askAccount(session, preset?.account).catch(() => null);
+        }
+        return tools;
+      },
+      { again: relists, unsatisfied: (tools) => tools.length === 0 },
+    );
+    listed = usableTools(all, (tool, reason) =>
+      deps.log?.warn("connector tool skipped: unusable schema", { orgId: c.orgId, connectionId: c.id, tool, reason }),
+    );
   } catch (error) {
     const reason = oneLine(error instanceof Error ? error.message : String(error), 200) || "failed";
     deps.log?.warn("custom connector tools unreadable", { orgId: c.orgId, connectionId: c.id, reason });

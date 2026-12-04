@@ -1,4 +1,4 @@
-import { and, type Database, eq, inArray, like, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, like, schema } from "@dougbot/db";
 import { type Agent, getAgent } from "../agents";
 import { audienceError, canTalkTo, managesAgent, speakerFor } from "../audience";
 import { recordAudit } from "../audit";
@@ -58,7 +58,7 @@ const policyOf = (row: PolicyRow | undefined): MailPolicy =>
 
 /** An agent's policies on the given mailboxes (defaults where none is saved). */
 export async function agentMailPolicies(
-  db: Database,
+  db: Executor,
   orgId: string,
   agentId: string,
   accountIds: string[],

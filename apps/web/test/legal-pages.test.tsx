@@ -582,4 +582,14 @@ describe("the blocks", () => {
   test("a page opened with no facts yet reads as every optional service off, never as on", () => {
     expect(fillLegal("{{#if svc.jev}}on{{else}}off{{/if}}", undefined, "en")).toBe("off");
   });
+
+  test("the Terms of Use state that the server offers the source code rather than saying it is published in a repo", async () => {
+    await renderApp("/termos", { api: signedOut() });
+    expect(body()).toContain("o servidor oferece o código-fonte desta versão para download");
+    expect(body()).not.toContain("código-fonte do DougBot está publicado");
+    cleanup();
+    await renderApp("/terms", { api: signedOut() });
+    expect(body()).toContain("the server offers this version's source code for download");
+    expect(body()).not.toContain("source code is published");
+  });
 });

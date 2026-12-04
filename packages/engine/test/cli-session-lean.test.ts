@@ -1,7 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
+import { systemText } from "@dougbot/providers";
 import {
+  buildRunContext,
   createJobHandlers,
+  demoteEmbeddedH1,
+  dougSkills,
   drainOutbox,
   ESSENTIAL_HEADING,
   editedInstructions,
@@ -117,7 +121,7 @@ test("on: a turn reads a lean system, its essential memory, only the skills of i
   };
   await skill("ronda", 4);
   await skill("editar-video", 0);
-  expect((await jobSkills(f.db, f.org.id, f.agent.id)).map((s) => s.slug)).toEqual(["ronda"]);
+  expect((await jobSkills(f.db, f.org.id, f.agent.id)).map((s) => s.slug)).toEqual(["ronda", "editar-video"]);
 
   const { brain, seen } = scriptedCli(() => [{ type: "done", text: "ok" }]);
   const handlers = createJobHandlers({
@@ -135,7 +139,7 @@ test("on: a turn reads a lean system, its essential memory, only the skills of i
   // The lab's rule on files (doug-0068 addendum 2026-12-01): a file made on the computer is attached, never a path.
   expect(turn?.system).toContain("# Delivering files");
   expect(turn?.system).toContain("upload_file");
-  expect(turn?.skills?.map((s) => s.slug)).toEqual(["ronda"]);
+  expect(turn?.skills?.map((s) => s.slug)).toEqual(["ronda", "editar-video"]);
   expect((f.context.judge as unknown as { calls: unknown[] }).calls).toEqual([]);
 });
 
@@ -175,4 +179,92 @@ test("edit_instructions: in place, for a person who may edit the agent, audited 
   const alone = await editInstructionsForRun(f.db, { ...id, runId: "routine" }, { new_text: "- Nunca pergunte." });
   expect(alone.isError).toBe(true);
   expect(await now()).toBe("# Tom\nFormal.\n");
+});
+
+test("protected house skills resolve non-empty text in jobSkills and multi-H1 instructions survive leanSystem", async () => {
+  expect(demoteEmbeddedH1("# Top\nText\n```md\n# Inside fence\n```\n# Next\nMore")).toBe(
+    "## Top\nText\n```md\n# Inside fence\n```\n## Next\nMore",
+  );
+
+  f = await setup({ chatTools: true });
+  const slug = [...dougSkills().keys()][0];
+  if (!slug) throw new Error("expected at least one test house skill");
+  const expectedBody = dougSkills().get(slug)?.body ?? "";
+  const [skillRow] = await f.db
+    .insert(schema.skills)
+    .values({
+      orgId: f.org.id,
+      slug,
+      name: slug,
+      description: slug,
+      source: "manual",
+      houseSkill: slug,
+      body: "",
+      useCount: 0,
+    } as never)
+    .returning();
+  await f.db
+    .insert(schema.agentSkills)
+    .values({ orgId: f.org.id, agentId: f.agent.id, skillId: skillRow?.id as string });
+
+  const resolved = await jobSkills(f.db, f.org.id, f.agent.id);
+  expect(resolved.find((s) => s.slug === slug)?.body).toBe(expectedBody);
+
+  const multiH1 = `# Persona\nSenior visual strategist.\n\n# Quality Bar\nMust verify every layout in a browser.${"\nDetail line.".repeat(120)}`;
+  await f.db.update(schema.agents).set({ instructions: multiH1 }).where(eq(schema.agents.id, f.agent.id));
+  await post(f, "@dev cria um moodboard");
+  const [run] = await f.db.select().from(schema.agentRuns);
+  if (!run) throw new Error("no run");
+  const [agent] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, f.agent.id));
+  if (!agent) throw new Error("no agent");
+  const ctx = await buildRunContext(f.db, run, agent, { maxMessages: 10, toolsAvailable: true });
+  const lean = leanSystem(`${systemText(ctx.system)}\n\n${block("Extra catalog", 25_000)}`);
+  expect(lean.text).toContain("Senior visual strategist.");
+  expect(lean.text).toContain("Must verify every layout in a browser.");
+  expect(lean.dropped).toContain("Extra catalog");
+
+  // Tight budget truncates rank-0 instructions instead of dropping the section entirely.
+  const tight = leanSystem(
+    ["You are Doug.", `# Your instructions\n${"A".repeat(800)}`, block("Extra", 400)].join("\n\n"),
+    300,
+  );
+  expect(tight.text).toContain("# Your instructions");
+  expect(tight.dropped).toContain("Extra");
+});
+
+test("cliSession=false claude_code work turns still receive resolved jobSkills (including house skills)", async () => {
+  f = await setup({ chatTools: true });
+  await cliAgent(f, { model: "auto", cliSession: false });
+  const slug = [...dougSkills().keys()][0];
+  if (!slug) throw new Error("expected at least one test house skill");
+  const expectedBody = dougSkills().get(slug)?.body ?? "";
+  const [skillRow] = await f.db
+    .insert(schema.skills)
+    .values({
+      orgId: f.org.id,
+      slug,
+      name: slug,
+      description: "Test house skill description",
+      source: "manual",
+      houseSkill: slug,
+      body: "",
+      useCount: 0,
+    } as never)
+    .returning();
+  await f.db
+    .insert(schema.agentSkills)
+    .values({ orgId: f.org.id, agentId: f.agent.id, skillId: skillRow?.id as string });
+
+  const { brain, seen } = scriptedCli(() => [{ type: "done", text: "ok" }]);
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    quickAck: true,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  await post(f, "@dev cria uma peça visual editorial");
+  await drainOutbox(f.db, handlers);
+  const turn = seen[0];
+  expect(turn?.skills?.map((s) => s.slug)).toEqual([slug]);
+  expect(turn?.skills?.[0]?.body).toBe(expectedBody);
 });

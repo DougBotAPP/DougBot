@@ -1,4 +1,4 @@
-import { and, type Database, desc, type Executor, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
 import { cutText } from "./format";
 import { enqueue } from "./outbox";
 import { routineJobAlive } from "./routine-state";
@@ -10,13 +10,18 @@ type RoutineRow = typeof routines.$inferSelect;
 /**
  * Events that fire routines (ADR 0053 §6.3, §6.5, §6.8): a routine never runs twice at once, so an
  * event that arrives while one of its runs is queued joins that run's event; while one works, events
- * gather in ONE waiting run (`event.gathered`, no job yet) that starts when it ends. Emails of a run
- * that failed or was stopped wait in a held run (`event.held`) that the next email starts. An event
- * with a dedupe key (a provider's delivery id, an issue id) never fires a routine twice.
+ * gather in ONE waiting run (`event.gathered`, no job yet) that starts when it ends. A routine with a
+ * cooldown (docs/adr/doug-0128-finite-routines-and-cooldown.md) gathers them the same way until the
+ * cooldown is over (`startCooledRoutineRuns`). Emails of a run that failed or was stopped wait in a held
+ * run (`event.held`) that the next email starts. An event with a dedupe key (a provider's delivery id,
+ * an issue id) never fires a routine twice.
  */
 
 /** At most this many events go into one run (the rest are only counted). */
 export const MAX_EVENTS_PER_RUN = 20;
+
+/** The longest cooldown a routine may keep between two runs its events start. */
+export const MAX_ROUTINE_COOLDOWN_MINUTES = 24 * 60;
 
 /** An event as a routine run keeps it (`routine_runs.event`). */
 export type RoutineEventPayload = Record<string, unknown> & { type: string; summary: string };
@@ -70,7 +75,24 @@ const keysOf = (event: unknown) =>
     ? ((event as Record<string, unknown>).dedupeKeys as unknown[]).filter((k): k is string => typeof k === "string")
     : [];
 
-const lockRoutine = (tx: Executor, routineId: string) =>
+/**
+ * The routine is on and inside its cooldown at `now`: its last run started less than `cooldown_minutes` ago. A
+ * routine that is off never cools: what waits for it is skipped by its firing as for any routine that is off.
+ */
+const coolingSql = (now: Date) =>
+  sql<boolean>`coalesce(${routines.active} and ${routines.deletedAt} is null and
+    ${routines.lastRunAt} + ${routines.cooldownMinutes} * interval '1 minute' > ${now.toISOString()}::timestamptz, false)`;
+
+async function routineCooling(db: Executor, routineId: string, now: Date): Promise<boolean> {
+  const [row] = await db
+    .select({ id: routines.id })
+    .from(routines)
+    .where(and(eq(routines.id, routineId), coolingSql(now)));
+  return Boolean(row);
+}
+
+/** One writer at a time on a routine's waiting runs. */
+export const lockRoutine = (tx: Executor, routineId: string) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`routine-event:${routineId}`}, 0))`);
 
 /** The job that runs a routine run (one per row). */
@@ -142,19 +164,26 @@ async function insertRun(
   return null;
 }
 
-/** What became of an event: a new run, joined to a queued one, gathered for after the one working, or a repeat. */
+/** What became of an event: a new run, joined to a queued one, gathered for later, or a repeat. */
 export type EventOutcome = "queued" | "merged" | "gathered" | "duplicate";
 
 /**
  * An event for a routine (§6.3, §6.5): a repeat of an event it already got is dropped; else it joins
  * the run still queued with its job alive, or the run waiting to start (gathered, or held emails),
- * which starts now when nothing of the routine is working; else a run starts, or, while one works,
- * a gathered run waits for it to end (`startGatheredRun`). `runId`: the routine run it went into.
+ * which starts now when nothing of the routine is working and it isn't cooling down; else a run starts,
+ * or, while one works or the cooldown lasts, a gathered run waits (`startGatheredRun`). `immediate`: a
+ * person's own try (a webhook's Test) doesn't wait for the cooldown. `runId`: the routine run it went into.
  */
 export async function queueEventRun(
   deps: { db: Database },
   routine: Pick<RoutineRow, "id" | "orgId">,
-  input: { event: RoutineEventPayload; dedupeKey?: string | null; merge?: EventMerge; at?: Date },
+  input: {
+    event: RoutineEventPayload;
+    dedupeKey?: string | null;
+    merge?: EventMerge;
+    at?: Date;
+    immediate?: boolean;
+  },
 ): Promise<{ outcome: EventOutcome; runId: string | null }> {
   const merge = input.merge ?? mergeEvents;
   const key = input.dedupeKey ?? null;
@@ -195,22 +224,24 @@ export async function queueEventRun(
       await join(live, {});
       return { outcome: "merged" as const, runId: live.id };
     }
-    const inFlight = await routineInFlight(tx, routine.id);
+    const waits =
+      (await routineInFlight(tx, routine.id)) ||
+      (!input.immediate && (await routineCooling(tx, routine.id, input.at ?? new Date())));
     const pending = waiting.find((w) => flag(w.event, "gathered") || flag(w.event, "held"));
     if (pending) {
-      await join(pending, { gathered: inFlight });
-      if (inFlight) return { outcome: "gathered" as const, runId: pending.id };
+      await join(pending, { gathered: waits });
+      if (waits) return { outcome: "gathered" as const, runId: pending.id };
       await enqueueRoutineJob(tx, { id: pending.id, orgId: routine.orgId });
       return { outcome: "queued" as const, runId: pending.id };
     }
     const row = await insertRun(tx, routine, {
       at: input.at ?? new Date(),
       trigger: "event",
-      event: withState(input.event, key ? [key] : [], { gathered: inFlight }),
+      event: withState(input.event, key ? [key] : [], { gathered: waits }),
       dedupeKey: key,
     });
     if (!row) return { outcome: "duplicate" as const, runId: null };
-    if (inFlight) return { outcome: "gathered" as const, runId: row.id };
+    if (waits) return { outcome: "gathered" as const, runId: row.id };
     await enqueueRoutineJob(tx, row);
     return { outcome: "queued" as const, runId: row.id };
   });
@@ -299,13 +330,14 @@ export async function deferEventRun(
 }
 
 /**
- * A run of the routine ended (§6.3): the run gathered while it worked starts now, unless another one
- * already works. Returns whether one started.
+ * A run of the routine ended (§6.3) or its cooldown may be over: the gathered run starts now, unless another one
+ * already works or the routine is still cooling down. Returns whether one started.
  */
-export async function startGatheredRun(deps: { db: Database }, routineId: string): Promise<boolean> {
+export async function startGatheredRun(deps: { db: Database }, routineId: string, now = new Date()): Promise<boolean> {
   return deps.db.transaction(async (tx) => {
     await lockRoutine(tx, routineId);
     if (await routineInFlight(tx, routineId)) return false;
+    if (await routineCooling(tx, routineId, now)) return false;
     const [gathered] = await tx
       .select({ id: routineRuns.id, orgId: routineRuns.orgId })
       .from(routineRuns)
@@ -328,3 +360,34 @@ export async function startGatheredRun(deps: { db: Database }, routineId: string
     return true;
   });
 }
+
+/**
+ * Starts the gathered runs that may start at `now` (the cooling ones are left). `cooldownOnly`: only routines with a
+ * cooldown, whose waiting runs no run's ending starts. Returns how many started.
+ */
+export async function startGatheredRuns(
+  deps: { db: Database },
+  options: { now?: Date; cooldownOnly?: boolean } = {},
+): Promise<number> {
+  const now = options.now ?? new Date();
+  const waiting = await deps.db
+    .selectDistinct({ routineId: routineRuns.routineId })
+    .from(routineRuns)
+    .innerJoin(routines, eq(routines.id, routineRuns.routineId))
+    .where(
+      and(
+        eq(routineRuns.status, "queued"),
+        sql`${routineRuns.event}->>'gathered' = 'true'`,
+        options.cooldownOnly ? isNotNull(routines.cooldownMinutes) : undefined,
+        sql`not ${coolingSql(now)}`,
+      ),
+    )
+    .limit(100);
+  let started = 0;
+  for (const w of waiting) if (await startGatheredRun(deps, w.routineId, now).catch(() => false)) started++;
+  return started;
+}
+
+/** Worker tick: what arrived during a cooldown starts, as one run per routine, once the cooldown is over. */
+export const startCooledRoutineRuns = (deps: { db: Database }, now = new Date()) =>
+  startGatheredRuns(deps, { now, cooldownOnly: true });
