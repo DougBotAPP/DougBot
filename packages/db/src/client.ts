@@ -2114,6 +2114,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "paid_by" text NOT NULL DEFAULT 'own'`,
   // A batch the wallet service refused for good is parked, out of the next ticks and of what the wallet owes (§6).
   `ALTER TABLE "wallet_charges" ADD COLUMN IF NOT EXISTS "failed_at" timestamp with time zone`,
+  // The same for a reserve AI call the relay served (§8.5): refused for good, parked, never sent again.
+  `ALTER TABLE "wallet_relay_ai_charges" ADD COLUMN IF NOT EXISTS "failed_at" timestamp with time zone`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "wallet_off" text[] NOT NULL DEFAULT '{}'`,
 ];
 

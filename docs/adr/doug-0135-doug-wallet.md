@@ -311,7 +311,8 @@ tokens. The navigator's models are the relay's own list.
   installation went away) its usage is charged, and a call that reported nothing costs nothing. The reserve AI at its
   list price by `chargeAi`, by a key of the relay's, its tokens kept in `wallet_relay_ai_charges` (the relay's own, no
   `org_id`) until the wallet service took them, so the workers' house AI tick (`settleHouseAiCharges`) sends again with
-  the same key what it didn't take. The navigator through `charges.charge` (§6): what OpenRouter said it cost (the relay
+  the same key what it didn't take; a call the wallet service refused for good is parked (`failed_at`), by the rule of
+  §6's batches. The navigator through `charges.charge` (§6): what OpenRouter said it cost (the relay
   asks for it, `usage.include`), else the catalog's price for its tokens, else a price above every navigator model's.
 - **On a `relay` server.** `HouseAi` exists while the relay lists `house-ai`, and its calls never charge: each row of
   `house_ai_uses` gets the credits the price list says for the month's tokens less what the month's rows already hold

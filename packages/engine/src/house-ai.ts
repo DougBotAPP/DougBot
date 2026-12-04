@@ -5,6 +5,7 @@ import { recordAudit } from "./audit";
 import { ForbiddenError, ValidationError } from "./errors";
 import { can, getMembership, requirePermission } from "./organizations";
 import { monthStartUtc } from "./usage";
+import { refusedForGood } from "./wallet/charges";
 
 /**
  * The house AI (docs/adr/doug-0047-house-ai.md): the last stand-in of the Doug and the WhatsApp agent, after every AI
@@ -267,7 +268,7 @@ export async function settleHouseAiCharges(db: Executor, house: HouseAi, now = n
   // A server on the wallet relay has nothing to send: it only prices the rows it couldn't price then.
   if (house.relay) return priceUnpriced(db, house, limit);
   // The relay's own calls for other installations, on the server that runs it.
-  const relayed = await settleRelayHouseAiCharges(db, house.media, now, limit);
+  const relayed = await settleRelayHouseAiCharges(db, house.media, now, limit, house.log);
   const owed = await db
     .select()
     .from(houseAiUses)
@@ -385,12 +386,17 @@ export async function chargeRelayHouseAi(
   }
 }
 
-/** The wallet relay's reserve AI calls its wallet service didn't take when they were made, charged by their key. */
+/**
+ * The wallet relay's reserve AI calls its wallet service didn't take when they were made, charged by their key. One the
+ * wallet service refused for good (a 4xx but 404, 408 and 429, the rule of `wallet_charges`' batches, §6) is parked
+ * (`failed_at`) and logged: sent again it would be refused again, every sweep for a month.
+ */
 export async function settleRelayHouseAiCharges(
   db: Executor,
   media: Pick<ZimMedia, "chargeAi">,
   now = new Date(),
   limit = 200,
+  log?: HouseAi["log"],
 ) {
   const { walletRelayAiCharges } = schema;
   const owed = await db
@@ -399,6 +405,7 @@ export async function settleRelayHouseAiCharges(
     .where(
       and(
         isNull(walletRelayAiCharges.chargedAt),
+        isNull(walletRelayAiCharges.failedAt),
         sql`${walletRelayAiCharges.createdAt} < ${new Date(now.getTime() - SETTLE_AFTER_MS).toISOString()}::timestamptz`,
         sql`${walletRelayAiCharges.createdAt} > ${new Date(now.getTime() - SETTLE_WITHIN_MS).toISOString()}::timestamptz`,
       ),
@@ -411,7 +418,16 @@ export async function settleRelayHouseAiCharges(
       await chargeRelayOnce(db, media, row);
       charged++;
     } catch (error) {
-      // The wallet service is down: the rest wait for the next sweep. A refusal (an empty wallet) moves on.
+      if (refusedForGood(error)) {
+        await db.update(walletRelayAiCharges).set({ failedAt: now }).where(eq(walletRelayAiCharges.id, row.id));
+        log?.warn("Doug Wallet: the wallet service refused a batch of charges; it is parked", {
+          service: "house-ai",
+          status: error.status,
+          error: error.message,
+        });
+        continue;
+      }
+      // The wallet service is down: the rest wait for the next sweep. Any other refusal moves on.
       if (!(error instanceof Error && "status" in error && (error as { status: number }).status < 500)) break;
     }
   }

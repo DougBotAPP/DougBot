@@ -49,6 +49,8 @@ export const walletRelayAiCharges = pgTable(
     outputTokens: integer().notNull().default(0),
     credits: integer(),
     chargedAt: timestamp({ withTimezone: true }),
+    /** The wallet service refused it for good: parked, never sent again (docs/adr/doug-0135-doug-wallet.md §6). */
+    failedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("wallet_relay_ai_charges_owed_index").on(t.createdAt).where(sql`${t.chargedAt} IS NULL`)],

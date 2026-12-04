@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { ACCOUNTS_PROTOCOL, MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
+import { ACCOUNTS_PROTOCOL, createFakeZimMedia, MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
   type Brain,
@@ -24,6 +24,7 @@ import {
   houseThinker,
   setHouseAi,
   settleHouseAiCharges,
+  settleRelayHouseAiCharges,
 } from "../src/house-ai";
 import { type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -302,4 +303,38 @@ test("a call the wallet didn't take when it was made is charged later, once", as
   const [paid] = await fx.db.select().from(schema.houseAiUses).where(eq(schema.houseAiUses.id, usageRecordId));
   expect(paid?.credits).toBe(3);
   expect(paid?.chargedAt).not.toBeNull();
+});
+
+test("a reserve AI call the relay served that the wallet service refuses for good is parked, never sent again", async () => {
+  f = await setup();
+  const media = createFakeZimMedia({ credits: 1000 });
+  const old = new Date(Date.now() - 10 * 60_000);
+  const row = (id: string) => ({
+    id,
+    wallet: "r_wallet",
+    model: HOUSE_AI_MODEL,
+    inputTokens: 1000,
+    cachedInputTokens: 0,
+    outputTokens: 100,
+    createdAt: old,
+  });
+  await f.db.insert(schema.walletRelayAiCharges).values([
+    row("0193aaaa-0000-7000-8000-000000000001"),
+    row("0193aaaa-0000-7000-8000-000000000002"),
+  ]);
+  const warned: string[] = [];
+  const log = { warn: (m: string) => warned.push(m) };
+  // The first one is refused for good (400): parked, and the one behind it still goes.
+  media.failNext(400, "bad_request");
+  expect(await settleRelayHouseAiCharges(f.db, media, new Date(), 200, log)).toBe(1);
+  const rows = await f.db.select().from(schema.walletRelayAiCharges).orderBy(schema.walletRelayAiCharges.id);
+  expect(rows.map((r) => [r.failedAt !== null, r.chargedAt !== null])).toEqual([
+    [true, false],
+    [false, true],
+  ]);
+  expect(warned).toEqual(["Doug Wallet: the wallet service refused a batch of charges; it is parked"]);
+  // Never sent again.
+  const asked = media.calls.length;
+  expect(await settleRelayHouseAiCharges(f.db, media, new Date(), 200, log)).toBe(0);
+  expect(media.calls.length).toBe(asked);
 });
