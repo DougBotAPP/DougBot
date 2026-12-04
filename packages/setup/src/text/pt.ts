@@ -611,6 +611,52 @@ Guia: ${guide}`,
     goingBack: "O domínio não entrou no ar: voltando ao modo de acesso de antes",
   },
 
+  smtp: {
+    error: (server, reason) => `O servidor de e-mail ${server} não passou no teste: ${reason}`,
+    host: {
+      reason: (_said) => "não existe servidor com esse nome.",
+      fix: (_host) => "Confira o nome do servidor nas configurações de SMTP do seu provedor de e-mail.",
+    },
+    connect: {
+      reason: (_said) => "nada respondeu nesse endereço.",
+      fix: (_host) =>
+        "Confira o nome e a porta nas configurações de SMTP do provedor. Muitas hospedagens bloqueiam a porta 25: use a 465 (smtps://) ou a 587 (smtp://).",
+    },
+    useTls: {
+      reason: (_said) => "a porta 465 usa TLS desde o começo, e smtp:// não.",
+      fix: (host) => `Escreva com smtps://: smtps://usuario:senha@${host}:465`,
+    },
+    useStarttls: {
+      reason: (_said) => "essa porta começa sem TLS, e smtps:// espera TLS desde o começo.",
+      fix: (host) => `Escreva com smtp:// (STARTTLS): smtp://usuario:senha@${host}:587`,
+    },
+    noStarttls: {
+      reason: (_said) => "smtp:// exige STARTTLS, e esse servidor não oferece.",
+      fix: (host) =>
+        `Use smtps://usuario:senha@${host}:465. Só para um servidor dentro da sua própria rede, acrescente ?requireTLS=false no final: aí o e-mail viaja sem criptografia.`,
+    },
+    certificate: {
+      reason: (said) => `o certificado dele não é válido (${said}).`,
+      fix: (_host) =>
+        "Use o nome do servidor exatamente como está no certificado, como mostram as configurações de SMTP do provedor.",
+    },
+    auth: {
+      reason: (_said) => "ele recusou o usuário ou a senha.",
+      fix: (_host) =>
+        "Use o usuário e a senha de SMTP que o provedor fornece (muitas vezes uma senha de app ou uma chave de API), codificando os caracteres especiais: @ vira %40.",
+    },
+    refused: {
+      reason: (said) => `ele respondeu: ${said}`,
+      fix: (_host) => "Confira as configurações de SMTP que o provedor fornece.",
+    },
+    testing: "Testando o servidor de e-mail",
+    passed: "O servidor de e-mail respondeu e aceitou o acesso",
+    again: "Digite outro endereço SMTP, ou só Enter para configurar o e-mail depois",
+    skipped: "sem e-mail por enquanto",
+    skipFix: "Ou deixe o e-mail de fora com --email skip e preencha SMTP_URL no .env depois.",
+    kept: (error, fix) => `${error} ${fix} Convites e e-mails de senha não chegam até o SMTP_URL do .env estar certo.`,
+  },
+
   certificate: {
     error: (domain, reason) => `O HTTPS de ${domain} não ligou: ${reason}`,
     fix: (fix, localChoice) =>

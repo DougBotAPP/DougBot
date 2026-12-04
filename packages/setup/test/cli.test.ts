@@ -1,9 +1,12 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeSmtp } from "./fake-smtp";
 
 const CLI = join(import.meta.dir, "../src/cli.ts");
+const mail = fakeSmtp();
+afterAll(() => mail.stop());
 const COMPOSE = join(import.meta.dir, "../../../docker-compose.yml");
 
 /** The setup as inside the app image (no Docker to drive), in an empty folder, its answers piped in. */
@@ -162,7 +165,7 @@ process.exitCode = await main(["--no-start"]);`;
 }
 
 const ENTER = "\r";
-const SMTP = "smtps://u:p@smtp.exemplo.com:465\r";
+const SMTP = `${mail.url()}\r`;
 
 test("a secret answer piped to the setup leaves only marks in its output", async () => {
   // The second answer is no choice at all: the setup stops there, before it writes anything.
@@ -354,4 +357,47 @@ test("a certificate Caddy got goes live even where this server can't open its ow
   expect(run.code).toBe(0);
   expect(run.env).toContain("PUBLIC_URL=https://chat.example.invalid");
   expect(run.env).toContain("COMPOSE_PROFILES=https");
+}, 60_000);
+
+const WITH_SMTP = [
+  "--network",
+  "local",
+  "--computer",
+  "no",
+  "--telemetry",
+  "off",
+  "--email",
+  "smtp",
+  "--email-from",
+  "a@example.com",
+];
+/** The setup's SMTP question answered by a flag, as inside the image: no terminal, so a server that fails stops it. */
+const withSmtp = (url: string, lang = "en_US.UTF-8") =>
+  setup([...WITH_SMTP, "--smtp-url", url], [], {
+    LANG: lang,
+  });
+
+test("an SMTP server is tried before its address is taken, and a good one is written", async () => {
+  const good = await withSmtp(mail.url());
+  expect(good.out).toContain("The email server answered and took the sign-in");
+  expect(good.code).toBe(0);
+  expect(good.written).toContain(".env");
+}, 60_000);
+
+test("a wrong SMTP password, STARTTLS missing and a closed port stop the setup, saying what to do", async () => {
+  const refused = await withSmtp(mail.url("wr0ng-secret"));
+  expect(refused.code).toBe(1);
+  expect(refused.written).not.toContain(".env");
+  expect(refused.out).toContain("refused the user or the password");
+  expect(refused.out).not.toContain("wr0ng-secret");
+
+  const plain = await withSmtp(mail.url("right", ""));
+  expect(plain.code).toBe(1);
+  expect(plain.out.replace(/\s+/g, " ")).toContain("smtp:// requires STARTTLS");
+  expect(plain.out).toContain("?requireTLS=false");
+
+  const closed = await withSmtp("smtps://ana:x@127.0.0.1:1", "pt_BR.UTF-8");
+  expect(closed.code).toBe(1);
+  expect(closed.written).not.toContain(".env");
+  expect(closed.out.replace(/\s+/g, " ")).toContain("nada respondeu nesse endereço");
 }, 60_000);

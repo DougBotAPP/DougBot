@@ -626,6 +626,54 @@ Guide: ${guide}`,
     goingBack: "The domain didn't go live: going back to the way in from before",
   },
 
+  /** Why the SMTP server given wasn't taken (`smtpProblem`). */
+  smtp: {
+    error: (server: string, reason: string) => `The email server ${server} didn't pass the test: ${reason}`,
+    host: {
+      reason: (_said: string) => "there is no server by that name.",
+      fix: (_host: string) => "Check the server's name in your email provider's SMTP settings.",
+    },
+    connect: {
+      reason: (_said: string) => "nothing answered there.",
+      fix: (_host: string) =>
+        "Check the name and the port in your provider's SMTP settings. Many hosting providers block port 25: use 465 (smtps://) or 587 (smtp://).",
+    },
+    useTls: {
+      reason: (_said: string) => "port 465 speaks TLS from the start, and smtp:// doesn't.",
+      fix: (host: string) => `Write it with smtps://: smtps://user:password@${host}:465`,
+    },
+    useStarttls: {
+      reason: (_said: string) => "this port starts without TLS, and smtps:// expects it from the start.",
+      fix: (host: string) => `Write it with smtp:// (STARTTLS): smtp://user:password@${host}:587`,
+    },
+    noStarttls: {
+      reason: (_said: string) => "smtp:// requires STARTTLS, and this server doesn't offer it.",
+      fix: (host: string) =>
+        `Use smtps://user:password@${host}:465. Only for a server inside your own network, add ?requireTLS=false at the end: mail then travels unencrypted.`,
+    },
+    certificate: {
+      reason: (said: string) => `its certificate isn't valid (${said}).`,
+      fix: (_host: string) =>
+        "Use the server's name exactly as its certificate has it, as your provider's SMTP settings say.",
+    },
+    auth: {
+      reason: (_said: string) => "it refused the user or the password.",
+      fix: (_host: string) =>
+        "Use the SMTP user and password your provider gives (often an app password or an API key), percent-encoding special characters: @ is %40.",
+    },
+    refused: {
+      reason: (said: string) => `it answered: ${said}`,
+      fix: (_host: string) => "Check the SMTP settings your provider gives.",
+    },
+    testing: "Testing the email server",
+    passed: "The email server answered and took the sign-in",
+    again: "Enter another SMTP URL, or Enter alone to set up email later",
+    skipped: "no email for now",
+    skipFix: "Or leave email out with --email skip, and set SMTP_URL in .env later.",
+    kept: (error: string, fix: string) =>
+      `${error} ${fix} Invitations and password emails won't arrive until SMTP_URL in .env is right.`,
+  },
+
   /** Why a domain's certificate didn't come, and what to do (`certificateProblem`). */
   certificate: {
     error: (domain: string, reason: string) => `HTTPS for ${domain} didn't come on: ${reason}`,

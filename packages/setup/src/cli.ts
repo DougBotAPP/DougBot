@@ -142,6 +142,7 @@ import {
   wayIn,
   withNetworkProfile,
 } from "./lib";
+import { checkSmtp } from "./smtp";
 import { createTerm, type ListStyle, type Spinner } from "./term";
 
 const help = () =>
@@ -1126,6 +1127,12 @@ async function emailEntries(
           "skip",
         )
       : "skip");
+  // One kept in .env is only said: a run that updates the server never stops on it.
+  const kept = choice === "set" ? envValue(content, "SMTP_URL") : null;
+  if (kept && !opts.dryRun && smtpUrlProblem(kept) === null) {
+    const problem = await testSmtp(ui, kept);
+    if (problem) ui.warn(t().smtp.kept(problem.error, problem.fix));
+  }
   if (choice === "skip" || choice === "set" || opts.dryRun) return choice;
   const value = (given: string | undefined, flag: string, question: string, o: AskOptions) => {
     const missing = { check: "email", error: t().ui.emailMissing(question, choice), fix: t().ui.pass(flag) };
@@ -1134,10 +1141,20 @@ async function emailEntries(
     return ui.ask(question, { ...o, missing });
   };
   if (choice === "smtp") {
-    entries.SMTP_URL = await value(opts.smtpUrl, "--smtp-url", t().ui.smtpUrl, {
+    let url = await value(opts.smtpUrl, "--smtp-url", t().ui.smtpUrl, {
       secret: true,
       validate: smtpUrlProblem,
     });
+    // Taken only once the server answers and takes the sign-in; asked again, or left for later, where someone can answer.
+    for (;;) {
+      const problem = await testSmtp(ui, url);
+      if (!problem) break;
+      if (!ui.interactive) throw new SetupError({ ...problem, fix: `${problem.fix} ${t().smtp.skipFix}` });
+      ui.fail(problem);
+      url = await ui.ask(t().smtp.again, { secret: true, optional: t().smtp.skipped, validate: smtpUrlProblem });
+      if (!url) return "skip";
+    }
+    entries.SMTP_URL = url;
   } else {
     entries.MILLIONSEND_API_KEY = await value(opts.emailApiKey, "--email-api-key", t().ui.apiKey, { secret: true });
     const url =
@@ -1163,6 +1180,13 @@ async function emailEntries(
     );
   }
   return choice;
+}
+
+async function testSmtp(ui: Ui, url: string): Promise<Problem | null> {
+  ui.wait(t().smtp.testing);
+  const problem = await checkSmtp(url);
+  if (!problem) ui.ok(t().smtp.passed);
+  return problem;
 }
 
 async function ensureComposeFile(ui: Ui, dir: string, file: string | null, network: Network) {
