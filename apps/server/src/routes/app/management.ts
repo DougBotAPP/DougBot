@@ -635,11 +635,20 @@ export function managementRoutes(deps: AppDeps) {
   app.use("/organizations/*", requireSession(deps.auth));
   const AgentParams = OrgParams.extend({ agentId: z.uuid() });
   /** What this server can do for GIFs and agents' stickers (ADR 0091 §5), so no switch does nothing. */
-  const mediaAvailable = async () => ({
+  const mediaAvailable = async (orgId: string) => ({
     // The provider follows the installation's key, which its owner may add or remove at any time.
     gifsAvailable: adapters.gifs?.available() ?? false,
     voiceAvailable: deps.extras?.speech?.available() ?? false,
-    agentMediaAvailable: Boolean((await deps.extras?.jevKey?.view())?.source),
+    // Jev judges an agent's media: the installation's key or week, else the workspace's Doug Wallet paying it
+    // (docs/adr/doug-0135-doug-wallet.md §8.4).
+    agentMediaAvailable: deps.extras?.jevKey
+      ? Boolean((await deps.extras.jevKey.view()).source) ||
+        (await deps.extras.jevKey
+          .forOrg(orgId)
+          .way()
+          .then((way) => way !== null)
+          .catch(() => false))
+      : false,
   });
 
   // ── Organization ──────────────────────────────────────────────────────────
@@ -658,7 +667,10 @@ export function managementRoutes(deps: AppDeps) {
       const actor = c.get("user").id;
       const settings = await getOrgSettings(db, actor, orgId);
       const [seesCost, viewer] = await Promise.all([canViewCost(db, actor, orgId), getMembership(db, actor, orgId)]);
-      return c.json({ ...settingsFor(settings, seesCost, can(viewer, "configure")), ...(await mediaAvailable()) }, 200);
+      return c.json(
+        { ...settingsFor(settings, seesCost, can(viewer, "configure")), ...(await mediaAvailable(orgId)) },
+        200,
+      );
     },
   );
 
@@ -729,7 +741,7 @@ export function managementRoutes(deps: AppDeps) {
         await publishWorkspaceMode(adapters.pubsub, orgId, settings.mode);
       const seesCost = await canViewCost(db, actor, orgId);
       // Only who configures the workspace gets here (`updateOrgSettings`).
-      return c.json({ ...settingsFor(settings, seesCost, true), ...(await mediaAvailable()) }, 200);
+      return c.json({ ...settingsFor(settings, seesCost, true), ...(await mediaAvailable(orgId)) }, 200);
     },
   );
 

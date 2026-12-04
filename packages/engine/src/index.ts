@@ -586,6 +586,7 @@ export * from "./wallet";
 export * from "./web-push";
 export * from "./web-task";
 export * from "./web-tools";
+export * from "./web-wallet";
 export * from "./webhooks";
 export * from "./whatsapp/accounts";
 export * from "./whatsapp/agent";

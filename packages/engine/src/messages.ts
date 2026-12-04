@@ -1666,14 +1666,14 @@ export async function classifyAddressees(
     const scores = targets.map((t) => ({ agentId: t.id, score: judged.get(t.id) ?? 0 }));
     const addressees = pickAddressees(scores);
     return {
-      strategy: `addressees-${judge.name}`,
+      strategy: `addressees-${judge.nameFor?.(input.orgId) ?? judge.name}`,
       scores,
       addressees,
       referenced: everyone.filter((id) => !addressees.includes(id)),
     };
   } catch (error) {
     return {
-      strategy: `addressees-${judge.name}`,
+      strategy: `addressees-${judge.nameFor?.(input.orgId) ?? judge.name}`,
       scores: everyone.map((agentId) => ({ agentId, score: 0 })),
       addressees: everyone,
       referenced: [],
@@ -1766,7 +1766,7 @@ export async function classifyEveryone(
     const runs = answer === "each" ? ids : chosen ? [chosen] : [];
     const scoreIds = chosen && !ids.includes(chosen) ? [...ids, chosen] : ids;
     return {
-      strategy: `everyone-${judge.name}`,
+      strategy: `everyone-${judge.nameFor?.(input.orgId) ?? judge.name}`,
       scores: scoreIds.map((agentId) => ({ agentId, score: runs.includes(agentId) ? 1 : 0 })),
       addressees: runs,
       referenced: ids.filter((id) => !runs.includes(id)),

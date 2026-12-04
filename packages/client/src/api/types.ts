@@ -117,6 +117,8 @@ export interface JevKey {
   trial: { email: string; endsAt: string; ended: boolean } | null;
   /** Whether the owner may start the courtesy week here. */
   trialOffered: boolean;
+  /** Nothing of the installation's is set and Doug Wallet answers Jev, each workspace paying its own calls. */
+  wallet: boolean;
 }
 
 /** A DougBot account's courtesy week of Jev, on DougBot's consent page (`GET /api/app/jev-relay/trial`). */

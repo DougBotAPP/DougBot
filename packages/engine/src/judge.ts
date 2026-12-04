@@ -1,7 +1,7 @@
 import { modelInfo } from "@dougbot/providers";
 import { cutText } from "./format";
 import type { ModelGateway } from "./gateway";
-import { callJev, type JevKeySource } from "./jev-key";
+import { type JevKeySource, jevWayFor } from "./jev-key";
 import { jevCostOf } from "./router-jev";
 
 /**
@@ -90,9 +90,18 @@ export interface JudgeRequest {
 }
 
 export interface Judge {
+  /** Who answers with no workspace in mind (the installation's key). */
   name: string;
+  /**
+   * Who answers for one workspace now: Jev may answer one workspace (paid by its Doug Wallet) and not another
+   * (docs/adr/doug-0135-doug-wallet.md §8.4). Absent: `name`.
+   */
+  nameFor?(orgId: string): string;
   ask(request: JudgeRequest): Promise<Record<string, JudgeAnswer>>;
 }
+
+/** Who a judge would have answer for the workspace now (`Judge.nameFor`, else its `name`). */
+export const judgeNameFor = (judge: Judge, orgId: string) => judge.nameFor?.(orgId) ?? judge.name;
 
 /** The model call a judge made, as an error report tags it (`judgeCallOf`). */
 export interface JudgeCallTags {
@@ -152,28 +161,35 @@ export function createJevJudge(options: {
           { data_base64: image.data, format: image.format },
         ]),
       );
-      const body = await callJev<{
-        model?: string;
-        answers?: Record<string, JudgeAnswer>;
-        usage?: { input_tokens?: number; output_tokens?: number; cost?: number };
-      }>(options.key, {
-        fetch: options.fetch,
-        baseURL: options.baseURL,
-        // Images and Box questions are off unless asked for on each request.
-        headers: vision ? { "TypeSafe-Danger-Zone-Images": "true" } : undefined,
-        body: {
-          state: request.state,
-          model,
-          questions: request.questions,
-          ...(Object.keys(assets).length > 0 ? { assets } : {}),
-        },
-        timeoutMs: vision
-          ? (options.visionTimeoutMs ?? Math.max(6000, options.timeoutMs ?? 0))
-          : (request.timeoutMs ?? options.timeoutMs ?? 2000),
-      }).catch((error: unknown) => {
+      const way = await jevWayFor(options.key, request.orgId).catch((error: unknown) => {
         throw withJudgeCall(error, model, "typesafe");
       });
+      const body = await way
+        .call<{
+          model?: string;
+          answers?: Record<string, JudgeAnswer>;
+          usage?: { input_tokens?: number; output_tokens?: number; cost?: number };
+        }>({
+          fetch: options.fetch,
+          baseURL: options.baseURL,
+          // Images and Box questions are off unless asked for on each request.
+          headers: vision ? { "TypeSafe-Danger-Zone-Images": "true" } : undefined,
+          body: {
+            state: request.state,
+            model,
+            questions: request.questions,
+            ...(Object.keys(assets).length > 0 ? { assets } : {}),
+          },
+          timeoutMs: vision
+            ? (options.visionTimeoutMs ?? Math.max(6000, options.timeoutMs ?? 0))
+            : (request.timeoutMs ?? options.timeoutMs ?? 2000),
+        })
+        .catch((error: unknown) => {
+          throw withJudgeCall(error, model, "typesafe");
+        });
       const inputTokens = body.usage?.input_tokens ?? 0;
+      const costNanoUsd = jevCostOf(body.usage);
+      await way.paid(costNanoUsd);
       await options.gateway
         .recordExternalUsage({
           orgId: request.orgId,
@@ -184,7 +200,9 @@ export function createJevJudge(options: {
           model: body.model ?? model,
           inputTokens,
           outputTokens: body.usage?.output_tokens ?? 0,
-          costNanoUsd: jevCostOf(body.usage),
+          costNanoUsd,
+          // A workspace's Doug Wallet paid it: never the platform's (docs/adr/doug-0135-doug-wallet.md §7).
+          ...(way.billedTo === "wallet" ? { billedTo: "wallet" as const } : {}),
         })
         .catch(() => {});
       const out: Record<string, JudgeAnswer> = {};
@@ -299,13 +317,21 @@ export function createLlmJudge(deps: {
 }
 
 /**
- * `primary`, and `fallback` on any error or timeout. Named after `fallback` while `primaryOn()` is false (no Jev key
- * now), so a decision never names a judge that wasn't asked.
+ * `primary`, and `fallback` on any error or timeout. Named after `fallback` while `primaryOn(orgId)` is false (no Jev
+ * for that workspace now; without a workspace, the installation's key), so a decision never names a judge that wasn't
+ * asked.
  */
-export function withJudgeFallback(primary: Judge, fallback: Judge, primaryOn: () => boolean = () => true): Judge {
+export function withJudgeFallback(
+  primary: Judge,
+  fallback: Judge,
+  primaryOn: (orgId?: string) => boolean = () => true,
+): Judge {
   return {
     get name() {
       return primaryOn() ? primary.name : fallback.name;
+    },
+    nameFor(orgId) {
+      return primaryOn(orgId) ? judgeNameFor(primary, orgId) : judgeNameFor(fallback, orgId);
     },
     async ask(request) {
       try {
