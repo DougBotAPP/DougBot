@@ -1629,7 +1629,7 @@ describe("mobile inline working line deduplication and ConsultPairRow layout", (
       id: "c1",
       runId: "r-doug",
       agentId: "doug",
-      consultedAgentId: "piseiro",
+      consultedAgentId: "scout",
       status: "asking",
       kind: "note",
       since: 1_000,
