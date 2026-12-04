@@ -31,6 +31,7 @@ import { agentFaceWord } from "@dougbot/client/lib/presence";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { siteHost } from "@dougbot/client/lib/secret-requests";
 import { shownName } from "@dougbot/client/lib/shown-name";
+import { taskWaitWords, waitsFor } from "@dougbot/client/lib/task-manager";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, ComputerPortrait, GroupHeading, Icon, InfoHint, PresenceBadge, Switch } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -564,7 +565,10 @@ function AgentNow({ agent, except }: { agent: Agent; except?: string }) {
                     <small>
                       {[
                         ...placeOf(x),
-                        t(`agentSide.now.status.${x.status}`),
+                        // A wait on its AI says what holds it (a spent quota, a provider down), never "waiting for a reply".
+                        waitsFor(x) === "provider"
+                          ? (taskWaitWords(t, i18n.language, x)?.state ?? "")
+                          : t(`agentSide.now.status.${x.status}`),
                         relativeTime(t, i18n.language, since),
                       ].join(" · ")}
                     </small>

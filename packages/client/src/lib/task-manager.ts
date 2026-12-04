@@ -9,6 +9,7 @@ import type {
   TaskNow,
   TaskWait,
 } from "../api/types";
+import { quotaText } from "../realtime/receipts";
 import { type Activity, toolActivity } from "./activity";
 import { durationText, etaMinutes } from "./computer-queue";
 import { agentGrammar } from "./grammar";
@@ -30,15 +31,21 @@ export const taskState = (t: Pick<ManagedTask, "status">): TaskState =>
 
 /**
  * What the waiting is for: your ok (an approval), an answer, or no person: its computer (full or away), its plan's
- * limit, the budget (`held`).
+ * limit, the budget (`held`), or its AI provider (`provider`: down, or a spent quota, `work.quota`).
  */
-export type WaitReason = "ok" | "answer" | "computer_busy" | "computer_offline" | "plan" | "budget";
+export type WaitReason = "ok" | "answer" | "computer_busy" | "computer_offline" | "plan" | "budget" | "provider";
 
-export const waitsFor = (t: Pick<ManagedTask, "status" | "held">): WaitReason | null =>
-  t.status === "waiting_approval" ? "ok" : t.status === "waiting_input" ? (t.held ?? "answer") : null;
+type Waiting = Pick<ManagedTask, "status" | "held"> & Partial<Pick<ManagedTask, "work">>;
 
-/** A wait on a person (your ok, an answer): "espera você". The others wait on a computer, a plan or a budget. */
-export const waitsOnPerson = (t: Pick<ManagedTask, "status" | "held">) => {
+export const waitsFor = (t: Waiting): WaitReason | null =>
+  t.status === "waiting_approval"
+    ? "ok"
+    : t.status === "waiting_input"
+      ? (t.held ?? (t.work?.state === "outage" ? "provider" : "answer"))
+      : null;
+
+/** A wait on a person (your ok, an answer): "espera você". The others wait on a computer, a plan, a budget or an AI. */
+export const waitsOnPerson = (t: Waiting) => {
   const w = waitsFor(t);
   return w === "ok" || w === "answer";
 };
@@ -62,7 +69,9 @@ export const waitKey = (w: WaitReason) =>
           ? "taskManager.state.computerOffline"
           : w === "plan"
             ? "taskManager.state.plan"
-            : "taskManager.state.budget";
+            : w === "provider"
+              ? "presence.agent.provider_down"
+              : "taskManager.state.budget";
 
 const say = (t: TFunction) => t as unknown as (key: string, o?: Record<string, unknown>) => string;
 
@@ -86,7 +95,7 @@ const COMPUTER_GONE = new Set(["machine_offline", "machine_dropped"]);
 export function taskWaitWords(
   t: TFunction,
   locale: string,
-  task: Pick<ManagedTask, "status" | "held" | "line" | "wait">,
+  task: Pick<ManagedTask, "status" | "held" | "line" | "wait"> & Partial<Pick<ManagedTask, "work">>,
   now = Date.now(),
 ): { state: string; next: string | null } | null {
   const reason = waitsFor(task);
@@ -96,6 +105,11 @@ export function taskWaitWords(
   const back = () => s("taskManager.wait.back", { when: backWhen(t, locale, w?.resetsAt ?? null, now) });
   const paused = w?.code === "usage_pause" && w.percent !== null;
   switch (reason) {
+    case "provider": {
+      const quota = task.work?.quota;
+      // Its own words say the retry or the renewal.
+      return { state: quota ? quotaText(t, locale, quota, undefined, now) : s(waitKey(reason)), next: null };
+    }
     case "ok":
       return { state: s(waitKey(reason)), next: s("taskManager.wait.okNext") };
     case "answer":

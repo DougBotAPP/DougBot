@@ -9,6 +9,7 @@ import type {
   MemberPresence,
   MemberStatus,
 } from "../api/types";
+import { quotaText } from "../realtime/receipts";
 import { clockHour } from "./format";
 import { workStatusText } from "./long-work";
 import { usageWhen } from "./plan-usage";
@@ -157,6 +158,9 @@ export function agentStatusText(
 ): { emoji: string | null; icon?: typeof LIMIT_ICON; text: string } | null {
   if (line.text) return { emoji: line.emoji ?? AGENT_KIND_EMOJI.task, text: line.text };
   if (!line.kind) return null;
+  // A spent quota is no provider down: the words the line under the message says, with when it renews.
+  if (line.quota)
+    return { emoji: null, icon: LIMIT_ICON, text: quotaText(t, locale ?? "en", line.quota, undefined, now.getTime()) };
   if (line.kind === "work") return { emoji: line.emoji ?? AGENT_KIND_EMOJI.work, text: workStatusText(t, line) };
   if (isOutOfOffice(line)) {
     const what = t(`presence.agent.${line.kind}`);

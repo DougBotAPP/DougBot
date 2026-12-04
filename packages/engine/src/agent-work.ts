@@ -44,6 +44,13 @@ export interface AgentWork {
   count: number;
   /** With `later`: when it comes back to that conversation. */
   at?: string;
+  /** With `outage`: it waits on a spent AI quota (docs/adr/doug-0122), with when it renews if the provider said. */
+  quota?: QuotaWait;
+}
+
+/** A parked outage that is a spent quota, as the apps are told it. */
+export interface QuotaWait {
+  until?: string;
 }
 
 const OPEN = sql.raw("('queued', 'running', 'waiting_approval', 'waiting_input')");
@@ -86,6 +93,18 @@ export function agentsOnlyIn(c: string) {
 export const outageIn = (r: string) =>
   sql.raw(`(${r}.status = 'waiting_input' and ${r}.transcript -> 'outage' is not null
     and ${r}.waiting_machine_id is null and ${r}.transcript -> 'waitingForBrain' is null)`);
+
+/** For a run parked on a spent quota (`outageQuotaSql`), over the run alias `r`: what `quotaWaitOf` reads. */
+export const outageQuotaIn = (r: string) =>
+  sql`case when ${outageIn(r)} then ${sql.raw(`${r}.transcript -> 'outage' -> 'quota'`)} end`;
+
+/** The stored quota of a parked outage (JSON, as text from some drivers); null when the wait is no spent quota. */
+export function quotaWaitOf(value: unknown): QuotaWait | null {
+  const quota = typeof value === "string" ? (JSON.parse(value) as unknown) : value;
+  if (!quota || typeof quota !== "object") return null;
+  const { until } = quota as QuotaWait;
+  return typeof until === "string" ? { until } : {};
+}
 
 /**
  * Since when a run waits, over `r`: in line for room, on its computer, plan or provider, by that wait's own clock; on a
@@ -133,6 +152,7 @@ type Row = {
   status: string;
   on_machine: boolean | string;
   outage: boolean | string;
+  quota: unknown;
   wait_code: string | null;
   work_since: string | Date;
   wait_since: string | Date;
@@ -206,7 +226,7 @@ export async function agentWorkFor(
   const rows = rowsOf<Row>(
     await db.execute(sql`with ${anchorsSql(orgId)}
       select r.id as run_id, r.agent_id, r.status, r.waiting_machine_id is not null as on_machine,
-        ${outageIn("r")} as outage, r.transcript->'waitingForBrain'->>'code' as wait_code,
+        ${outageIn("r")} as outage, ${outageQuotaIn("r")} as quota, r.transcript->'waitingForBrain'->>'code' as wait_code,
         coalesce(t.handed_at, r.started_at, r.created_at) as work_since, ${waitSinceIn("r")} as wait_since,
         t.for_agent, a.id <> r.id as anchored, a.background as anchor_background,
         c.id as channel_id, c.kind as channel_kind, c.name as channel_name, a.thread_root_id, a.trigger_message_id, a.reply_in_thread,
@@ -236,8 +256,10 @@ export async function agentWorkFor(
     if (!state) continue;
     const routine = truthy(r.anchor_background);
     const placed = truthy(r.readable) && !routine;
+    const quota = state === "outage" ? quotaWaitOf(r.quota) : null;
     const work: AgentWork & { rank: number } = {
       state,
+      ...(quota ? { quota } : {}),
       ask: state !== "you" ? null : r.status === "waiting_approval" ? "approval" : "answer",
       since: iso(state === "working" ? r.work_since : r.wait_since),
       runId: r.run_id,

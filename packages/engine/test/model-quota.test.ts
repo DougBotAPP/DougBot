@@ -3,6 +3,7 @@ import { eq, schema } from "@dougbot/db";
 import { type ModelRequest, ProviderError } from "@dougbot/providers";
 import type { FakeReply } from "@dougbot/providers/testing";
 import {
+  agentStatuses,
   apiFailureKey,
   cancelRun,
   clearProviderFailures,
@@ -13,6 +14,7 @@ import {
   openPersonAgentDm,
   postPersonMessage,
   receiptsFor,
+  taskManager,
   updateAgent,
 } from "../src";
 import { noteProviderFailure } from "../src/brains/select";
@@ -123,6 +125,14 @@ test("a fixed model never changes: it waits for the reset, says until when, and 
   if (!asked) throw new Error("no message");
   const receipt = (await receiptsFor(w.fx.db, w.fx.org.id, [asked])).get(asked.id);
   expect(receipt?.handled[0]).toMatchObject({ outage: true, quota: { until: new Date(until).toISOString() } });
+  // So does everything beside the conversation: the agent's line, its work in lists and the task manager.
+  const quota = { until: new Date(until).toISOString() };
+  const mine = async () =>
+    (await agentStatuses(w.fx.db, w.fx.owner.id, w.fx.org.id)).find((s) => s.agentId === w.fx.agent.id);
+  expect((await mine())?.status).toMatchObject({ kind: "provider_down", quota });
+  expect((await mine())?.work).toMatchObject({ state: "outage", quota });
+  const [task] = (await taskManager(w.fx.db, w.fx.owner.id, w.fx.org.id)).tasks;
+  expect(task?.work).toMatchObject({ state: "outage", quota });
   // A new message asks once more, even with the renewal known: refused, it waits again.
   await w.say("oi?");
   expect(w.asked()).toEqual(["claude-sonnet-5-5", "claude-sonnet-5-5"]);
