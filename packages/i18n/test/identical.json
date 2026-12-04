@@ -6051,7 +6051,9 @@
       "tray.label",
       "servers.cloud",
       "prefs.thisMac.placeCloud",
-      "own.back"
+      "own.back",
+      "notch.workspaces",
+      "notch.online"
     ],
     "es": [
       "onboarding.flow.brand.instagram",
@@ -6106,7 +6108,8 @@
       "tray.label",
       "servers.cloud",
       "prefs.thisMac.placeCloud",
-      "own.back"
+      "own.back",
+      "notch.agents"
     ],
     "de": [
       "onboarding.flow.brand.instagram",
@@ -6202,7 +6205,8 @@
       "tray.label",
       "servers.cloud",
       "prefs.thisMac.placeCloud",
-      "own.back"
+      "own.back",
+      "notch.agents"
     ],
     "ja": [
       "onboarding.flow.brand.instagram",

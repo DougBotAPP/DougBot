@@ -171,6 +171,7 @@ import type {
   ChannelMember,
   ChannelOverride,
   Choices,
+  ClientVitalsReport,
   CliInstall,
   CodeSent,
   CommandApproval,
@@ -309,6 +310,7 @@ import type {
   MemoryReviewSettings,
   Message,
   MessageCard,
+  MessageCards,
   MessagePin,
   Mission,
   MissionBrain,
@@ -508,6 +510,7 @@ import type {
   WorkingRun,
   WorkspaceActionCard,
   WorkspaceActionCardView,
+  WorkspaceBoot,
   WorkspaceLimits,
   WorkspaceMode,
   XcodeFixView,
@@ -533,6 +536,8 @@ export interface ApiClient {
     /** `null` unless I am the installation's owner (and not on DougBot itself). */
     telemetry(): Promise<ServerTelemetry | null>;
     setTelemetry(enabled: boolean): Promise<ServerTelemetry>;
+    /** Reports client startup timings and runtime vitals (`POST /api/app/client-vitals`, ADR 0268). */
+    reportVitals?(report: ClientVitalsReport): Promise<void>;
     /** `null` unless I am the installation's owner on a server the app can update (ADR doug-0063). */
     serverUpdate(): Promise<ServerUpdate | null>;
     /** Asks the machine's updater to install the newest image. */
@@ -869,6 +874,8 @@ export interface ApiClient {
     sidebarToolOrder(orgId: string): Promise<SidebarItem[]>;
     /** Saves my order of the tools here (`null`: the default). */
     setSidebarToolOrder(orgId: string, order: SidebarItem[] | null): Promise<SidebarItem[]>;
+    /** Everything a workspace's first screen reads, in one request (`GET …/boot`, ADR 0268). */
+    boot?(orgId: string, parts?: string[]): Promise<WorkspaceBoot>;
     /** How my sidebar shows the agents, and what I pinned, here. */
     sidebarView(orgId: string): Promise<SidebarView>;
     /** Replaces my sidebar view here; answers with what the server kept. */
@@ -1344,7 +1351,13 @@ export interface ApiClient {
     messages(
       orgId: string,
       channelId: string,
-      options?: { threadId?: string; before?: string; limit?: number },
+      options?: {
+        threadId?: string;
+        before?: string;
+        after?: string;
+        limit?: number;
+        onCards?: (cards: MessageCards) => void;
+      },
     ): Promise<Message[]>;
     post(
       orgId: string,
