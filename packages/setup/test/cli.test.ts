@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -53,6 +53,60 @@ esac
       rmSync(bin, { recursive: true, force: true });
     },
   };
+}
+
+/**
+ * A second run of the installer, started as it starts the setup (Bun in the folder, which loads its .env), with a
+ * `docker` that reads the way in as Compose does: a variable of its environment wins over the line of .env. Nothing
+ * answers outside: `fetch` stands in for the domain's certificate, and Caddy counts as already holding 80 and 443.
+ */
+async function runAgain(env: string, args: string[], o: { fetch?: string; docker?: string } = {}) {
+  const box = sandbox();
+  try {
+    copyFileSync(COMPOSE, join(box.dir, "docker-compose.yml"));
+    writeFileSync(join(box.dir, ".env"), `DOUGBOT_SECRET=secret\nPOSTGRES_PASSWORD=password\n${env}`);
+    const log = join(box.bin, "docker.log");
+    writeFileSync(log, "");
+    writeFileSync(
+      join(box.bin, "docker"),
+      `#!/bin/sh
+line() { sed -n "s/^$1=//p" .env | tail -1; }
+case "$*" in
+  "version --format"*) echo 27.0.0 ;;
+  "compose version --short") echo 2.30.0 ;;
+  "compose ps -q caddy") echo caddy-id ;;
+  "compose exec -T dougbot bun -e"*) echo '{"health":{"status":"ok","version":"1.0.0"},"firstRun":false}' ;;
+  "compose up"* | "compose --profile"*)
+    echo "$* | profiles=\${COMPOSE_PROFILES-$(line COMPOSE_PROFILES)} domain=\${DOMAIN-$(line DOMAIN)} url=\${PUBLIC_URL-$(line PUBLIC_URL)}" >>"${log}" ;;
+${o.docker ?? ""}
+esac
+`,
+      { mode: 0o755 },
+    );
+    const script = `globalThis.fetch = ${o.fetch ?? `async () => new Response("{}")`};
+const { main } = await import(${JSON.stringify(CLI)});
+process.exitCode = await main(${JSON.stringify([...args, "--computer", "no", "--email", "skip", "--telemetry", "off"])});`;
+    const child = Bun.spawn([process.execPath, "-e", script], {
+      cwd: box.dir,
+      env: { PATH: `${box.bin}:/usr/bin:/bin`, HOME: box.dir, NO_COLOR: "1", LANG: "en_US.UTF-8" },
+      stdin: new Blob([""]),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [out, err, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    return {
+      out: out + err,
+      code,
+      env: readFileSync(join(box.dir, ".env"), "utf8"),
+      docker: readFileSync(log, "utf8").trim().split("\n"),
+    };
+  } finally {
+    box.remove();
+  }
 }
 
 /**
@@ -224,3 +278,29 @@ test("--help, --lang and --json: the language asked for wins, and a script's che
   const image = await setup(["--lang", "en", "--network", "local", "--dry-run"], [], {});
   expect(image.out).toContain("The plan (--dry-run: nothing is written or started)");
 }, 90_000);
+
+test("running the installer again from this machine only to a domain starts Caddy on it", async () => {
+  const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", [
+    "--network",
+    "domain",
+    "--domain",
+    "chat.example.invalid",
+  ]);
+  expect(run.out).toContain("https://chat.example.invalid");
+  expect(run.code).toBe(0);
+  expect(run.docker.at(-1)).toEndWith(
+    "| profiles=https domain=chat.example.invalid url=https://chat.example.invalid",
+  );
+}, 60_000);
+
+test("running the installer again from a domain to this machine only removes Caddy and keeps it off", async () => {
+  const run = await runAgain(
+    "DOMAIN=chat.example.invalid\nPUBLIC_URL=https://chat.example.invalid\nCOMPOSE_PROFILES=https\n",
+    ["--network", "local"],
+  );
+  expect(run.code).toBe(0);
+  expect(run.docker[0]).toStartWith("compose --profile https rm -sf caddy |");
+  const ups = run.docker.filter((call) => call.startsWith("compose up"));
+  expect(ups.length).toBeGreaterThan(0);
+  for (const up of ups) expect(up).toEndWith("| profiles= domain= url=http://localhost:3000");
+}, 60_000);

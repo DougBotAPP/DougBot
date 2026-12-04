@@ -417,10 +417,10 @@ describe("install.sh", () => {
     expect(run.out).toContain("◇  Docker 26.1.5\n◇  Compose 2.26.1\n");
     expect(run.out).not.toContain("$ ");
     expect(run.out).toEndWith(
-      `\n◇  The setup, in ${dir}:\n     ${run.bin}/bun ${dir}/.runtime/setup.js --network local\n\n`,
+      `\n◇  The setup, in ${dir}:\n     ${run.bin}/bun --no-env-file ${dir}/.runtime/setup.js --network local\n\n`,
     );
     // The setup draws in the installer's frame: no logo or badge of its own.
-    expect(run.calls).toContain(`bun ${dir}/.runtime/setup.js --network local`);
+    expect(run.calls).toContain(`bun --no-env-file ${dir}/.runtime/setup.js --network local`);
     expect(run.calls).toContain("frame 1 stdin none");
   });
 
@@ -429,7 +429,7 @@ describe("install.sh", () => {
     const machine = { ...linuxRoot, docker: "26.1.5", compose: "2.26.1", bun: "1.4.4" };
     const run = await plan(machine, ["--dir", dir], { real: true, tty: true });
     expect(run.code).toBe(0);
-    expect(plain(run.out)).toContain(`◇  The setup, in ${dir}:\n│    ${run.bin}/bun ${dir}/.runtime/setup.js\n│\n`);
+    expect(plain(run.out)).toContain(`◇  The setup, in ${dir}:\n│    ${run.bin}/bun --no-env-file ${dir}/.runtime/setup.js\n│\n`);
     expect(run.calls.find((call) => call.startsWith("frame "))).toMatch(/^frame 1 stdin \/dev\/(pts\/\d+|ttys\d+)$/);
   });
 
@@ -474,7 +474,7 @@ describe("install.sh", () => {
     expect(run.out).toContain(bunZip("linux-x64-baseline"));
     expect(run.out).toContain("$ mv <tmp>/bun-linux-x64-baseline/bun /opt/dougbot/.runtime/bun");
     expect(run.out).toContain("$ cd /opt/dougbot");
-    expect(run.out).toContain("$ /opt/dougbot/.runtime/bun /opt/dougbot/.runtime/setup.js --network local </dev/null");
+    expect(run.out).toContain("$ /opt/dougbot/.runtime/bun --no-env-file /opt/dougbot/.runtime/setup.js --network local </dev/null");
     expect(run.changes).toEqual([]);
   });
 
@@ -640,7 +640,7 @@ describe("install.sh", () => {
     expect(run.out).toContain("◇  Docker 28.5.1");
     expect(run.out).toContain(`◇  Bun 1.4.4 (${run.bin}/bun)`);
     expect(run.out).toContain(`$ cd ${run.home}/dougbot`);
-    expect(run.out).toContain(`$ ${run.bin}/bun ${run.home}/dougbot/.runtime/setup.js --network local </dev/null`);
+    expect(run.out).toContain(`$ ${run.bin}/bun --no-env-file ${run.home}/dougbot/.runtime/setup.js --network local </dev/null`);
     expect(run.out).not.toContain("--native");
     expect(run.out).toContain("◇  Compose 2.40.0");
     expect(run.changes).toEqual([]);
@@ -1031,6 +1031,6 @@ describe("install.sh", () => {
     });
     expect(run.code).toBe(0);
     expect(run.out).toBe("");
-    expect(run.err).toContain(`$ ${run.bin}/bun ${build} --json </dev/null`);
+    expect(run.err).toContain(`$ ${run.bin}/bun --no-env-file ${build} --json </dev/null`);
   });
 });

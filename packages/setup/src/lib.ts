@@ -430,6 +430,15 @@ export function unquoteEnvValue(raw: string): string {
   return raw.replace(/\s+#.*$/, "");
 }
 
+/**
+ * Takes the folder's .env out of `env`: Bun loads it into the setup's own environment as it starts, and Compose lets a
+ * variable of the environment win over the same line of .env. Left there, the values from before a run undid what it
+ * wrote, and choosing another way in changed nothing. The .env is what the setup writes and Compose is to read.
+ */
+export function forgetDotEnv(env: Record<string, string | undefined>, content: string | null): void {
+  for (const key of envEntries(content ?? "").keys()) delete env[key];
+}
+
 const list = (value: string | null) =>
   (value ?? "")
     .split(",")

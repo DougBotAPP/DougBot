@@ -59,6 +59,7 @@ import {
   emailFromProblem,
   envHeader,
   envValue,
+  forgetDotEnv,
   GUIDE_URL,
   gigabytes,
   HOST_LAUNCHD_LABEL,
@@ -166,6 +167,8 @@ type Result = { ok: boolean } & Record<string, unknown>;
 type App = { health: { status?: string; version?: string } & Record<string, unknown>; firstRun: boolean };
 
 export async function main(argv: string[], context: { image?: boolean } = {}): Promise<number> {
+  // Before anything is read or run: every `docker compose` below reads .env, never what it held when this started.
+  forgetDotEnv(process.env, readOrNull(join(process.cwd(), ".env")));
   // Before anything is read or said, a refused option included.
   setLang(detectLang(argv, process.env));
   const parsed = parseOptions(argv, process.env);
