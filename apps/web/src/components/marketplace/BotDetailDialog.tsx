@@ -1,5 +1,5 @@
 import type { MarketplaceBotView } from "@dougbot/client";
-import { useImportMarketplaceBot } from "@dougbot/client";
+import { useImportMarketplaceBot, usePublishMarketplaceVersion, useSyncMarketplaceAgent } from "@dougbot/client";
 import {
   Alert,
   Button,
@@ -22,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { Markdown } from "@/lib/markdown";
+import { useToast } from "@/lib/toast";
 import { useBotImported } from "./hooks";
 import { DeleteListingButton, Facts, faceOf } from "./parts";
 import { useMarketplaceError, useMarketplaceWords } from "./words";
@@ -42,7 +43,10 @@ export function BotDetailDialog({
   const { org } = useOrg();
   const w = useMarketplaceWords();
   const say = useMarketplaceError();
+  const toast = useToast();
   const importBot = useImportMarketplaceBot(org.id);
+  const syncBot = useSyncMarketplaceAgent(org.id);
+  const publishVersion = usePublishMarketplaceVersion(org.id);
   const imported = useBotImported();
   const id = useId();
   const [tab, setTab] = useState<Tab>("instructions");
@@ -50,8 +54,10 @@ export function BotDetailDialog({
   const [handle, setHandle] = useState("");
   const [includeSkills, setIncludeSkills] = useState(true);
   const [includeKnowledge, setIncludeKnowledge] = useState(true);
+  const [autoUpdate, setAutoUpdate] = useState(true);
+  const busy = importBot.isPending || syncBot.isPending || publishVersion.isPending;
   const close = () => {
-    if (!importBot.isPending) onClose();
+    if (!busy) onClose();
   };
   const submit = () => {
     const typedHandle = handle.trim().replace(/^@/, "");
@@ -63,6 +69,7 @@ export function BotDetailDialog({
           ...(typedHandle ? { handle: typedHandle } : {}),
           includeSkills,
           includeKnowledge,
+          ...(!autoUpdate ? { autoUpdate: false } : {}),
           locale: i18n.language,
         },
       },
@@ -71,6 +78,33 @@ export function BotDetailDialog({
           imported(result);
           onClose();
         },
+      },
+    );
+  };
+  const syncInstalled = () => {
+    if (!bot.installedAgentId) return;
+    syncBot.mutate(bot.installedAgentId, {
+      onSuccess: (res) => {
+        toast.show(
+          res.updatedParts.length > 0 || res.addedSkills.length > 0
+            ? w.origin.syncSuccess(bot.name, res.toVersion)
+            : w.origin.syncNothing(bot.name, res.toVersion),
+        );
+        onClose();
+      },
+      onError: (err) => toast.show(say(err), "error"),
+    });
+  };
+  const publishNext = () => {
+    if (bot.source !== "listing") return;
+    publishVersion.mutate(
+      { listingId: bot.id.replace(/^listing-/, ""), input: {} },
+      {
+        onSuccess: (listing) => {
+          toast.show(w.origin.publishedVersion(listing.name, listing.version));
+          onClose();
+        },
+        onError: (err) => toast.show(say(err), "error"),
       },
     );
   };
@@ -158,6 +192,10 @@ export function BotDetailDialog({
               <Checkbox id={`${id}-knowledge`} checked={includeKnowledge} onCheckedChange={setIncludeKnowledge} />
               <label htmlFor={`${id}-knowledge`}>{w.bot.includeKnowledge}</label>
             </span>
+            <span className="mp-check">
+              <Checkbox id={`${id}-auto`} checked={autoUpdate} onCheckedChange={setAutoUpdate} />
+              <label htmlFor={`${id}-auto`}>{w.bot.autoUpdate}</label>
+            </span>
           </section>
         ) : (
           <Alert tone="neutral" icon="info">
@@ -165,12 +203,24 @@ export function BotDetailDialog({
           </Alert>
         )}
         {importBot.isError && <Alert>{say(importBot.error)}</Alert>}
+        {syncBot.isError && <Alert>{say(syncBot.error)}</Alert>}
+        {publishVersion.isError && <Alert>{say(publishVersion.error)}</Alert>}
       </DialogBody>
       <DialogFooter bar note={bot.canDelete ? <DeleteListingButton item={bot} onDeleted={onClose} /> : undefined}>
-        <Button disabled={importBot.isPending} onClick={close}>
+        <Button disabled={busy} onClick={close}>
           {w.close}
         </Button>
-        <Button variant="primary" loading={importBot.isPending} disabled={!canImport} onClick={submit}>
+        {bot.canPublishVersion && bot.source === "listing" && (
+          <Button icon="upload" loading={publishVersion.isPending} disabled={busy} onClick={publishNext}>
+            {w.origin.publishVersion}
+          </Button>
+        )}
+        {bot.installed && bot.installedAgentId && bot.updateAvailable && (
+          <Button icon="refresh" loading={syncBot.isPending} disabled={busy} onClick={syncInstalled}>
+            {w.origin.syncSafe(bot.version)}
+          </Button>
+        )}
+        <Button variant="primary" loading={importBot.isPending} disabled={!canImport || busy} onClick={submit}>
           {bot.installed ? w.importAnother : w.importFull}
         </Button>
       </DialogFooter>

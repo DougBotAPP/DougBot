@@ -22,7 +22,10 @@ export type DocSlug = HelpSlug | typeof ABOUT_SLUG;
 
 /** The docs' menu, in order: each group and its pages. */
 export const DOC_GROUPS: { id: "using" | "cloud" | "selfhost" | "about"; pages: DocSlug[] }[] = [
-  { id: "using", pages: ["import", "wiki", "memory", "approvals", "who-answers", "apps-de-ia", "computers"] },
+  {
+    id: "using",
+    pages: ["import", "wiki", "memory", "approvals", "who-answers", "apps-de-ia", "computers", "ai-plans"],
+  },
   { id: "cloud", pages: ["workspace-computer"] },
   { id: "selfhost", pages: ["install-on-a-server", "run-on-your-computer", "jev"] },
   { id: "about", pages: [ABOUT_SLUG] },

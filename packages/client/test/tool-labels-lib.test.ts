@@ -5,13 +5,8 @@ import { checkLocale } from "@dougbot/i18n/testing";
 import i18next, { type TFunction } from "i18next";
 import identical from "../../i18n/test/identical.json";
 import type { Approval } from "../src/index";
-import {
-  actionName,
-  approvalDetail,
-  approvalRuleWords,
-  approvalTitle,
-  approveAlwaysWords,
-} from "../src/lib/approval-words";
+import { approvalDetail } from "../src/lib/approval-review";
+import { actionName, approvalRuleWords, approvalTitle, approveAlwaysWords } from "../src/lib/approval-words";
 import { catalogLabel, labelIsName, toolKey } from "../src/lib/tool-labels";
 import { partsOf, toolName } from "../src/lib/tool-review";
 import { stepLabel, toolLineHint } from "../src/lib/work";
@@ -151,21 +146,21 @@ describe("the catalog of tool names", () => {
 });
 
 describe("tool names where people see them", () => {
-  test("an approval card: a risky kind keeps its own words, and the line under it drops the code name", () => {
+  test("an approval card: a risky kind keeps its own words, and the line under it drops the code name and raw params", () => {
     const merge = approval({ detail: "github.merge_pull_request · agentes-chat/app · PR 42" });
     expect(approvalTitle(pt, merge)).toBe("Fazer um merge");
-    expect(approvalDetail(merge, "pt-BR")).toBe("agentes-chat/app · PR 42");
+    expect(approvalDetail(merge, { service: "GitHub" })).toBe("agentes-chat/app · PR 42");
     expect(approvalTitle(pt, approval({ params: { owner: "agentes-chat", repo: "app", pullNumber: 42 } }))).toBe(
-      "Fazer merge do PR #42 em agentes-chat/app",
+      "Fazer merge do PR #42",
     );
-    // A call kept after its connection went: its values in words, never `key=value`.
+    // A call kept after its connection went: never shows `key=value` or formatted raw params (`Owner: acme`).
     const raw = approval({
       detail: "github.merge_pull_request · owner=acme · pullNumber=7",
       params: { owner: "acme", pullNumber: 7 },
     });
-    expect(approvalDetail(raw, "pt-BR")).toBe("Owner: acme · Pull number: 7");
+    expect(approvalDetail(raw)).toBe("");
     // Anything else keeps its own detail (code, a text).
-    expect(approvalDetail(approval({ tool: "run_code", detail: "print(1) · 2" }), "pt-BR")).toBe("print(1) · 2");
+    expect(approvalDetail(approval({ tool: "run_code", detail: "print(1) · 2" }))).toBe("print(1) · 2");
   });
 
   test("GitHub's newer tools in words; a repository's deletion says which repository", () => {

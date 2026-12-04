@@ -45,6 +45,7 @@ export function Facts({ item }: { item: MarketplaceBotView | MarketplaceSkillVie
       <span className="mp-chips">
         <Chip>{categoryName(w, item.category)}</Chip>
         <Chip>{w.visibility[item.visibility]}</Chip>
+        <Chip>{w.origin.versionChip(item.version)}</Chip>
         {item.tags.map((tag) => (
           <Chip key={tag} className="mp-tag">
             {tag}

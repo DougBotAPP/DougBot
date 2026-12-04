@@ -12,8 +12,7 @@ export interface FuseProps {
 }
 
 /**
- * A request's time left to its expiry: a plain bar in amber, the one color for what waits on you and what expires
- * (DougBot "Atenção"); red in its last tenth, when it is about to lapse.
+ * A fuse burning down to a moment (the next try to reach the server): a plain bar in amber, red in its last tenth.
  */
 export function Fuse({ remaining, style }: FuseProps) {
   const { colors } = useTheme();

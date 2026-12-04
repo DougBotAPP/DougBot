@@ -430,7 +430,8 @@ describe("the computer dialog, live", () => {
     const t = await dialog({ handoff: screenAsk() });
     const banner = box().querySelector(".cmp-banner") as HTMLElement;
     expect(banner.dataset.tone).toBe("warn");
-    expect(banner.textContent).toContain("A Ada precisa de você: “Entrar no banco com o token da empresa” · 4 min");
+    expect(banner.textContent).toContain("A Ada precisa de você: “Entrar no banco com o token da empresa”");
+    expect(banner.textContent).not.toContain("4 min");
     // Who asks and what: the banner's alone, its line beside a button.
     expect(sub()).not.toMatch(/precisa de você|pediu/);
     expect(box().querySelector(":scope > .cmp-body > .cmp-banner > .ac-btn")?.textContent).toBe("Ajudar");

@@ -251,6 +251,42 @@ async function itemForRun(deps: VaultDeps, run: VaultRun, person: VaultRunPerson
   return { item, connection, source };
 }
 
+/**
+ * A contact the run may use now, with its fields, to fill a form (ADR 0144 §12): checked as every use is. Nothing is
+ * recorded here: the fill records its use once something was written.
+ */
+export async function vaultContactForRun(
+  deps: VaultDeps,
+  run: VaultRun,
+  itemId: string,
+  given?: VaultRunPerson,
+): Promise<VaultContactFields> {
+  const person = given ?? (await vaultPersonOfRun(deps.db, run));
+  const { item } = await itemForRun(deps, run, person, itemId, "contact");
+  if (item.kind !== "contact") {
+    throw refuse.notFound('No Vault contact with that id is shared with you. Look with vault_list(kind: "contact").');
+  }
+  const { contact } = await readContact(deps, item);
+  if (!contact) throw refuse.noValue(item);
+  return contact;
+}
+
+/**
+ * Whether the run may use some contact with something in it. Records no read: no field of it reaches the agent here.
+ */
+export async function runHasVaultContact(deps: VaultDeps, run: VaultRun): Promise<boolean> {
+  const state = await loadVault(deps.db, run.orgId);
+  const contacts = state.items.filter((item) => item.kind === "contact");
+  if (contacts.length === 0) return false;
+  const person = await vaultPersonOfRun(deps.db, run);
+  for (const item of contacts) {
+    if (!usable(item, connectionOf(state, item), person, run.agentId)) continue;
+    const contact = await contactOf(deps, item);
+    if (Object.values(contact ?? {}).some((v) => typeof v === "string" && v.trim())) return true;
+  }
+  return false;
+}
+
 /** A login's or key's value now, or the refusal that says why not. */
 async function valueForRun(deps: VaultDeps, item: ItemRow, connection: ConnectionRow | undefined, source: string) {
   let value: string | null;
