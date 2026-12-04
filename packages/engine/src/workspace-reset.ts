@@ -104,6 +104,8 @@ export const RESET_KEEPS = [
   "portal_labels",
   // Who blocked whom (docs/adr/doug-0120-report-and-block.md): about people, who stay.
   "user_blocks",
+  // External meeting usage and STT ledger (docs/adr/doug-0126-meeting-bot.md): quotas survive workspace resets.
+  "meeting_usage",
 ] as const;
 
 /**
@@ -275,6 +277,8 @@ export const RESET_ERASES = [
   "live_activities",
   "live_voice_rooms",
   "media_generations",
+  "meeting_segments",
+  "meeting_sessions",
   "phone_calls",
   "portal_post_events",
   "portal_post_notes",

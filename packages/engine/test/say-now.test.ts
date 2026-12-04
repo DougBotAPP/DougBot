@@ -486,6 +486,22 @@ describe("the tool", () => {
     expect(await lines()).toHaveLength(1);
   });
 
+  test("in a channel's main timeline: the line stays there with main: true, and the run still answers there", async () => {
+    f = await setup({ sayNow: true });
+    const run = await runOver(f.general.id);
+    const result = await sayNow(run, LINE);
+    const [line] = await lines();
+    if (!line) throw new Error("no line");
+    expect(line.threadId).toBeNull();
+    expect(result.data).toEqual({ saidNow: { text: LINE, messageId: line.id, main: true } });
+    expect(await runById(run.id)).toMatchObject({ replyInThread: false, threadRootId: run.triggerMessageId });
+    // DougBot keeps one say_now line per run: a second call explains it already told them.
+    expect(await sayNow(run, "Já estou nos números.")).toMatchObject({
+      content: expect.stringContaining("Already told them"),
+    });
+    expect(await lines()).toHaveLength(1);
+  });
+
   test("elsewhere it says why and posts nothing; a routine's run doesn't list it at all", async () => {
     f = await setup({ sayNow: true });
     const at = await places();
@@ -770,7 +786,7 @@ describe("in a run", () => {
     expect(run.status).toBe("done");
     expect(await agentSaid(f.general.id)).toEqual([LINE, BUILT]);
     // The engine heard it from the bridge: its line, never its reply.
-    expect(saidNowOf(run)).toEqual([{ text: LINE, messageId: line.id }]);
+    expect(saidNowOf(run)).toEqual([{ text: LINE, messageId: line.id, main: true }]);
   });
 });
 

@@ -27839,6 +27839,12 @@
       "other": "{{count}} replies"
     }
   },
+  "threads.line.replying": {
+    "value": {
+      "one": "{{names}} is replying in the thread",
+      "other": "{{names}} are replying in the thread"
+    }
+  },
   "threads.line.taskReplies": {
     "value": {
       "one": "Task #{{number}} · {{count}} reply",
@@ -49342,6 +49348,9 @@
   },
   "chat.consultPanel.see": {
     "value": "See conversation"
+  },
+  "chat.consultPanel.relay": {
+    "value": "{{name}}'s answer: {{excerpt}}. See the conversation"
   },
   "chat.unshown": {
     "value": "This message couldn't be shown"

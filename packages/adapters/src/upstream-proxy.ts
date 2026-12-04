@@ -1,5 +1,47 @@
-import { type Socket, connect as tcpConnect } from "node:net";
+import { isIP, type Socket, connect as tcpConnect } from "node:net";
 import type { EgressUpstream } from "./machine-protocol";
+
+/**
+ * Encodes a target host for a SOCKS5 CONNECT request (RFC 1928 §5): literal IPv4 (`0x01`),
+ * literal IPv6 (`0x04`), or domain name (`0x03`). TURN relays often dial literal IPs, which
+ * some SOCKS5 proxies refuse if tagged as `DOMAINNAME` (docs/adr/doug-0126-meeting-bot.md).
+ */
+export function encodeSocks5Address(rawHost: string): Buffer {
+  const host = rawHost.replace(/^\[|\]$/g, "");
+  const family = isIP(host);
+  if (family === 4) {
+    return Buffer.from([1, ...host.split(".").map(Number)]);
+  }
+  if (family === 6) {
+    const zone = host.indexOf("%");
+    const clean = zone >= 0 ? host.slice(0, zone) : host;
+    const [left = "", right = ""] = clean.split("::");
+    const leftParts = left ? left.split(":") : [];
+    const rightParts = right ? right.split(":") : [];
+    const expand = (parts: string[]): number[] => {
+      const out: number[] = [];
+      for (const p of parts) {
+        if (p.includes(".")) {
+          const octets = p.split(".").map(Number);
+          out.push(((octets[0] ?? 0) << 8) | (octets[1] ?? 0), ((octets[2] ?? 0) << 8) | (octets[3] ?? 0));
+        } else {
+          out.push(Number.parseInt(p || "0", 16));
+        }
+      }
+      return out;
+    };
+    const l = expand(leftParts);
+    const r = expand(rightParts);
+    const fill = clean.includes("::") ? Math.max(0, 8 - l.length - r.length) : 0;
+    const groups = [...l, ...Array<number>(fill).fill(0), ...r];
+    const buf = Buffer.alloc(17);
+    buf[0] = 4;
+    for (let i = 0; i < 8; i++) buf.writeUInt16BE(groups[i] ?? 0, 1 + i * 2);
+    return buf;
+  }
+  const hostBytes = Buffer.from(host, "latin1");
+  return Buffer.concat([Buffer.from([3, hostBytes.length]), hostBytes]);
+}
 
 /**
  * One tunnel to `target` through a residential proxy (docs/adr/doug-0075-ip-fixo.md): HTTP `CONNECT` with Basic
@@ -36,7 +78,7 @@ export function dialUpstream(
     };
     const onError = () => fail("the fixed IP's proxy is unreachable");
     const onClose = () => fail("the fixed IP's proxy closed the connection");
-    const hostBytes = Buffer.from(target.host.replace(/^\[|\]$/g, ""), "latin1");
+    const targetAddr = encodeSocks5Address(target.host);
     const port = Buffer.from([target.port >> 8, target.port & 0xff]);
     const onData = (chunk: Buffer) => {
       buf = Buffer.concat([buf, chunk]);
@@ -65,7 +107,7 @@ export function dialUpstream(
         if (buf[1] !== 0) return fail("the fixed IP's proxy refused its credentials");
         buf = buf.subarray(2);
         stage = 2;
-        socket.write(Buffer.concat([Buffer.from([5, 1, 0, 3, hostBytes.length]), hostBytes, port]));
+        socket.write(Buffer.concat([Buffer.from([5, 1, 0]), targetAddr, port]));
       }
       if (stage === 2) {
         if (buf.length < 5) return;
