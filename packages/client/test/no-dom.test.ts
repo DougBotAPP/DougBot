@@ -10,10 +10,11 @@ import { join, relative } from "node:path";
 const SRC = join(import.meta.dir, "..", "src");
 /**
  * Text, not code the client runs: the script of a block's own sandboxed page (ADR 0113), the editor a design
- * piece's sandboxed page runs (docs/adr/doug-0010-design-review.md), and the first script of a connected app's view
- * (docs/adr/doug-0133-mcp-apps-inline-cards.md).
+ * piece's sandboxed page runs (docs/adr/doug-0010-design-review.md), the first script of a connected app's view
+ * (docs/adr/doug-0133-mcp-apps-inline-cards.md), and the bridge inside a mini-app's page
+ * (docs/adr/doug-0133-mini-apps.md).
  */
-const PAGE_TEXT = new Set(["lib/block-kit.ts", "lib/design-bridge.ts", "lib/mcp-app-shim.ts"]);
+const PAGE_TEXT = new Set(["lib/block-kit.ts", "lib/design-bridge.ts", "lib/local-app-page.ts", "lib/mcp-app-shim.ts"]);
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
