@@ -2,13 +2,12 @@ import type { IntegrationApp } from "@dougbot/client";
 import { useIntegrationAppActions, useIntegrationApps } from "@dougbot/client";
 import { settingsFrozen } from "@dougbot/client/lib/deletion";
 import { errorText } from "@dougbot/client/lib/errors";
-import { integrationAddresses, integrationFacts, integrationsSettingsUrl } from "@dougbot/client/lib/integrations";
+import { integrationAddresses, integrationFacts } from "@dougbot/client/lib/integrations";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
 import { AppMark, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, useToast } from "@/ui";
-import { openOwnPage } from "../ai/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
 import { CommandBlock, chooseAction, confirmAction, Gap, SettingsPage } from "./parts";
@@ -27,7 +26,6 @@ export function IntegrationsScreen() {
   const [shown, setShown] = useState<{ name: string; token: string } | null>(null);
   const title = t("settings.section.integrations");
   const addresses = integrationAddresses(serverUrl());
-  const onWeb = () => openOwnPage(integrationsSettingsUrl(serverUrl(), orgId));
   if (!list.data) {
     return (
       <SettingsPage title={title}>
@@ -42,8 +40,8 @@ export function IntegrationsScreen() {
   const act = (app: IntegrationApp) =>
     chooseAction(
       app.name,
+      // Editing an app (its name and what it may do) stays on the web and the computer: every row here is the app's own.
       [
-        { label: t("integrations.edit"), onPress: onWeb },
         {
           label: t("integrations.newToken"),
           onPress: () =>
@@ -128,10 +126,7 @@ export function IntegrationsScreen() {
         <Gap />
         <CommandBlock command={addresses.mcp} copiedTitle={t("integrations.apiCopied")} />
         <GroupedFooter>{t("integrations.apiHelp")}</GroupedFooter>
-        <Gap />
-        <GroupedList>
-          <GroupedRow icon="plus" label={t("integrations.connect")} chevron onPress={onWeb} />
-        </GroupedList>
+        {/* Connecting a new app is the web's and the computer's: no row here leaves the app for the server's page. */}
         {apps.length === 0 ? (
           <GroupedFooter>{t("integrations.empty")}</GroupedFooter>
         ) : (
