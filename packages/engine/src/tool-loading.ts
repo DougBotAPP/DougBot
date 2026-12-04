@@ -1,5 +1,6 @@
 import { and, type Database, desc, eq, gt, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { cutText } from "./format";
+import { tunedBar } from "./jev-tuning";
 import type { Judge } from "./judge";
 import { inChannelRun } from "./run-scope";
 import { replyThreadOf } from "./runs";
@@ -99,6 +100,7 @@ export async function chooseToolGroups(
         runId: input.runId,
         kind: "tool_groups",
         calibrated: true,
+        keys: Object.fromEntries(groups.map((g, i) => [`g${i}`, g.key])),
         state: {
           agent: {
             name: input.agent.name,
@@ -118,7 +120,7 @@ export async function chooseToolGroups(
     groups.forEach((g, i) => {
       const p = answers[`g${i}`]?.noul ?? 0;
       scores[g.key] = Math.round(p * 1000) / 1000;
-      if (p >= TOOL_GROUP_THRESHOLD) chosen.push(g.key);
+      if (p >= tunedBar("tool_groups", TOOL_GROUP_THRESHOLD)) chosen.push(g.key);
     });
     return { groups: chosen, scores, source: "judge", kept };
   } catch {

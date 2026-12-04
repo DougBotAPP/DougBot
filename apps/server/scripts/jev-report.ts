@@ -11,7 +11,7 @@
 import { parseArgs } from "node:util";
 import { loadConfig } from "@dougbot/config";
 import { createDatabase } from "@dougbot/db";
-import { jevReport, jevTable } from "@dougbot/engine";
+import { jevReport, jevTable, tuningTable } from "@dougbot/engine";
 
 const { values } = parseArgs({ options: { days: { type: "string" }, org: { type: "string" } } });
 const days = Number(values.days ?? 7);
@@ -30,6 +30,7 @@ try {
   const until = new Date();
   const since = new Date(until.getTime() - days * 86_400_000);
   console.log(jevTable(await jevReport(database.db, { since, until, orgId: values.org ?? null })));
+  console.log(`\n${await tuningTable(database.db)}`);
 } finally {
   await database.close();
 }
