@@ -1260,6 +1260,8 @@
     "notifications": "Benachrichtigungen",
     "pushOff": "Benachrichtigungen sind aus",
     "pushOffSub": "Schalte sie in den Einstellungen des Handys ein, um Hinweise zu bekommen.",
+    "pushNone": "Keine Benachrichtigungen auf diesem Gerät",
+    "pushNoneHow": "Diese App kann auf diesem Gerät keine Benachrichtigungen empfangen. Nutze DougBot im Browser oder in der Computer-App.",
     "language": "Sprache",
     "start": "Beim Öffnen der App",
     "startHome": "Unterhaltungen",

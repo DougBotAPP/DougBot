@@ -1180,6 +1180,8 @@
     "notifications": "通知",
     "pushOff": "通知已关闭",
     "pushOffSub": "在手机的设置中开启，即可收到提醒。",
+    "pushNone": "此设备没有通知",
+    "pushNoneHow": "此应用无法在这台设备上接收通知。请在浏览器或电脑应用中使用 DougBot。",
     "language": "语言",
     "start": "打开应用时",
     "startHome": "对话",

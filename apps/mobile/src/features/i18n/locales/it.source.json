@@ -3014,6 +3014,12 @@
   "me.pushOffSub": {
     "value": "Turn them on in the phone's Settings to get alerts."
   },
+  "me.pushNone": {
+    "value": "No notifications on this device"
+  },
+  "me.pushNoneHow": {
+    "value": "This app can't receive notifications on this device. Use DougBot in a browser or the computer app."
+  },
   "me.language": {
     "value": "Language"
   },
