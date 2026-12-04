@@ -6094,9 +6094,10 @@ html:not([data-pointer]) .channel__head-hit:focus-visible {
 }
 
 /* The composer's button as Instagram's (the owner, 24 November 2026): with nothing written, the microphone (record a
-   voice message, or dictate) and no send; as soon as there is something to send, the send alone takes its place,
-   popping in. The microphone stays while it records or dictates, and the send while an agent works (it stops it). */
-.ac-composer:has(.ac-composer__send[data-ready])
+   voice message, or dictate) stays available even when files are attached (ADR 0100); once text is typed, or while
+   the send button is stopping an agent, the send alone takes its place, popping in. The microphone stays while it
+   records or dictates. */
+.ac-composer:is([data-typed], :has(.ac-composer__send[data-mode="stop"]))
 .ac-composer__mic:not([data-on], [aria-pressed="true"], [data-state="working"]) {
   display: none;
 }
