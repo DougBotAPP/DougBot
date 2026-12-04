@@ -12,14 +12,34 @@ export {
   releaseVaultKeys,
   releaseVaultLogin,
   restoreMadePassword,
+  runHasVaultContact,
   saveMadePassword,
   saveVaultItemByAgent,
   undoneText,
   VAULT_MAX_KEYS,
   type VaultBrowserProfile,
   type VaultMadeTarget,
+  vaultContactForRun,
 } from "./agents";
 export { connectVaultSource, deleteVaultConnection, syncVaultConnection, updateVaultConnection } from "./connections";
+export { asksForContactDetails, holdForVaultContact, VAULT_CONTACT_HINT } from "./contact-ask";
+export { contactForPlan, maySeeVault, type PlanContact } from "./contact-fill";
+export {
+  type ContactEntry,
+  type ContactKey,
+  type ContactPlan,
+  contactValue,
+  FORM_FIELD_WORDS,
+  FORM_FIELDS,
+  type FormField,
+  type FormInput,
+  formFieldOf,
+  formInputs,
+  MAX_FIELDS_PER_DETAIL,
+  optionFor,
+  planContactForm,
+  sensitiveLabel,
+} from "./contact-match";
 export { importVaultCsv } from "./csv";
 export {
   createVaultItem,

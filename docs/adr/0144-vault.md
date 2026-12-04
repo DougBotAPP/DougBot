@@ -5,6 +5,7 @@
 - Amended 2026-11-16: §2, a run a routine's work or report woke uses the keys listed for that routine
 - Addendum, 2026-11-10: §9, logins agents save in a connected password manager (sources may write)
 - Addendum, 2026-11-11: §11, keys from a .env file, and moving an item between Personal and Team
+- Addendum, 2026-12-04: §12, contact details are filled into forms from the Vault before anyone is asked
 - Date: 2026-11-03
 - Amends: ADR 0027 (§7: a site's password is kept in the runner's memory only, never in `store.json`; a request may
   carry a username and ask for a code; the card can save the value to the Vault), ADR 0040 and 0054 (the browser
@@ -404,6 +405,56 @@ Team from its page (`POST /vault/items/{id}/move`, `moveVaultItem`):
 
 Left out: moving several items at once, moving a password manager's item, renaming keys on import, importing a
 `.env` into a password manager, and other file formats (YAML, TOML, a shell script's logic).
+
+### 12. Contact details are filled before anyone is asked
+
+A form asked for a name, a tax id and an address, and the agent asked the person for all of them in the chat, though
+a contact in the Vault held most. Now an agent looks first, fills what the Vault holds and asks only for the rest.
+
+**One step fills a contact.** `browser_do` and `person_browser_do` take `{"do":"fill_contact","contact":"<id>"}`
+(a plan step of the screen layer, ADR 0054; `vault/contact-match.ts`, `vault/contact-fill.ts`):
+
+- **Access** is §2's, read before the plan runs and again at the step: "See the Vault" for the agent, the contact
+  usable by this run (`vaultPersonOfRun`, `runAccess`), so a personal one only for its owner, and for the right hand
+  only in that person's DM; a team one for its audience and its agents. A contact the run may not use reads the same
+  as one that doesn't exist.
+- **Matching** is code, with no model: a field's label is matched whole, in English or Portuguese (name, first and
+  last name, company, tax id and CPF/CNPJ, email, phone, address, complement, neighbourhood, city, state/UF, postal
+  code/CEP, country). "Nome" beside "Sobrenome" takes the given name; a field for a CNPJ never takes a CPF, nor the
+  reverse; a list takes the option that says the value (state codes and names, countries as people write them); a
+  neighbourhood only when the saved address names one as such, since a contact has no field for it. An unknown label
+  is left alone, and the agent may name a field itself (`fields`).
+- **What it never does:** write into a field that reads as a password, a card, a CVV, a code, a bank account or a
+  sign-in name, or into anything in a group named as a payment card's, even when the agent names it; hidden fields
+  aren't on the page it reads. It only writes into fields and picks list options: no click, no key, no submit. It
+  leaves a field someone already wrote something else in.
+- **The answer** names, by field and element number, what was filled, what was already there, what a list has no
+  option for, and what is **missing**: fields the form asks for that the contact doesn't hold. That is all the agent
+  asks the person for. It carries no value and none of the page's words (the page follows as untrusted content).
+- **Record:** one `fill` use per step that wrote something, on the item and in the audit log (`vault.item_used`),
+  with the page's origin and never a value. The plan's input holds the contact's id only.
+
+**The Doug's `web_task`** (docs/adr/doug-0062-doug-server-browser.md) takes `contact`, an id the Doug picked from
+`vault_list`. The navigator gets the `fill_contact` step then, never the id's fields, and can't choose another
+contact or name fields; the task's answer says what was filled and what is missing. Without `contact` the step isn't
+offered, and a task that gets stuck while the run has a usable contact is told so.
+
+**Asked for anyway.** The rule is in the prompts (`# Conduct`, the Vault guidance, the browser tools). As a
+backstop, `ask_user` and `browser_ask_person` hold a question for contact details once in a run when all of these
+hold: "See the Vault" is on for the agent, the run has a usable contact with something in it, the run hasn't called
+`vault_list` or filled a contact, and the text asks for such details in English or Portuguese (`vault/contact-ask.ts`;
+a question with choices, a sign-in, a code, a captcha, a card or a preference is not one). The tool answers with a
+hint instead; the next question goes through, and any failure of the check lets it through. The check reads no
+contact into the run and records no use.
+
+No migration: nothing new is stored but the run step that says the hint was given.
+
+**What this accepts.** A value written into a page is on that page: the agent's next look shows it, as it shows
+anything typed, and so does `web_task`'s navigator, a model on another provider. A page's words could talk an agent
+or the navigator into filling a contact on a page it shouldn't, as they already could into typing what `vault_list`
+showed (ADR 0117's guards are unchanged). The sensitive-field rule reads labels and groups, not the input's type: a
+page that labels a password field "Email" gets the email there. Labels in other languages aren't matched; the agent
+names those fields or fills them itself. `desktop_do` has no `fill_contact`.
 
 ## Consequences
 

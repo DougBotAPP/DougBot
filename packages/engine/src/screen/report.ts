@@ -1,4 +1,5 @@
 import type { ScreenKind } from "@dougbot/adapters";
+import { FORM_FIELD_WORDS } from "../vault/contact-match";
 import {
   clipLines,
   describeElement,
@@ -7,7 +8,7 @@ import {
   type ScreenObservation,
   screenOverview,
 } from "./observation";
-import type { PlanReport, ScreenStep, ScreenVerb, StepReport } from "./plan";
+import type { ContactFieldReport, ContactFillReport, PlanReport, ScreenStep, ScreenVerb, StepReport } from "./plan";
 
 /**
  * A plan's report as the agent reads it (ADR 0054): what was done, where it
@@ -36,7 +37,40 @@ const DONE: Record<ScreenVerb, string> = {
   right_click: "Right-clicked",
   drag: "Dragged",
   type: "Typed",
+  fill_contact: "Filled in the Vault contact",
 };
+
+const listed = (fields: ContactFieldReport[]) =>
+  fields.map((f) => `${FORM_FIELD_WORDS[f.field]} (${f.role} ${f.ref}${f.required ? ", required" : ""})`).join(", ");
+
+/**
+ * What a `fill_contact` step did (ADR 0144 §12), by field and number only: no value, and none of the page's words.
+ * It ends with what is left to ask a person, so nothing the Vault holds is asked again.
+ */
+export function contactReportText(c: ContactFillReport): string {
+  const lines = [
+    c.filled.length > 0 ? `Filled from the Vault: ${listed(c.filled)}.` : "Nothing was written.",
+    c.already.length > 0 ? `Already there: ${listed(c.already)}.` : null,
+    c.kept.length > 0
+      ? `Left as they were, with something else written in them: ${listed(c.kept)} (a \`fill\` step changes one).`
+      : null,
+    c.noOption.length > 0
+      ? `Saved in the Vault, but no option of the list says it, so pick it yourself: ${listed(c.noOption)}.`
+      : null,
+    c.failed.length > 0 ? `The page didn't take: ${listed(c.failed)} (fill them yourself).` : null,
+    c.missing.length > 0
+      ? `Missing: this Vault contact holds nothing for ${listed(c.missing)}. Ask the person only for these, unless another contact in vault_list holds them.`
+      : "Missing: nothing this form asks of a contact. Don't ask the person for contact details.",
+    c.unplaced.length > 0
+      ? `Also saved, with no field here: ${c.unplaced.map((f) => FORM_FIELD_WORDS[f]).join(", ")}.`
+      : null,
+    c.otherRequired.length > 0
+      ? `Other required fields still empty (not contact details): ${c.otherRequired.join(", ")}.`
+      : null,
+    "Nothing was sent: password, card and code fields are never filled this way.",
+  ];
+  return lines.filter(Boolean).join("\n");
+}
 
 /** One step in a few words ("click "the Sign in button""). */
 export function stepLabel(step: ScreenStep, kind: ScreenKind = "browser"): string {
@@ -55,6 +89,8 @@ export function stepLabel(step: ScreenStep, kind: ScreenKind = "browser"): strin
       return step.until ? `wait until "${step.until}"` : step.text ? `wait for "${step.text}"` : "wait";
     case "back":
       return "back";
+    case "fill_contact":
+      return "fill in the Vault contact";
     case "read":
       return step.find || step.target ? `read "${step.find ?? step.target}"` : `read the ${SCREEN_NOUN[kind]}`;
     default:
@@ -82,6 +118,7 @@ function stepLine(r: StepReport, kind: ScreenKind): string {
     r.expected?.met === true ? `✓ ${JSON.stringify(r.step.expect?.trim() ?? "")}` : null,
   ].filter(Boolean);
   const line = `${what.trim()}${extra.length > 0 ? ` (${extra.join("; ")})` : ""}.`;
+  if (r.contact) return `${line}\n${contactReportText(r.contact)}`;
   return r.landedElsewhere ? `${line} ${LANDED_ELSEWHERE}` : line;
 }
 
@@ -153,14 +190,18 @@ export function formatPlanReport(r: PlanReport): FormattedReport {
       : null;
   // The step that stopped the plan ran, and only its check failed: say it was done, so it isn't done twice.
   const stoppedStep = r.stopped ? (r.steps[r.stopped.index] as StepReport) : null;
-  const ranButUnconfirmed = stoppedStep?.ran
-    ? `${stepLine({ ...stoppedStep, expected: undefined }, kind).replace(/\.$/, "")}, but ${r.stopped?.reason}. It was done: don't do it again; look at what the ${noun} shows.`
-    : null;
+  const ranButUnconfirmed = !stoppedStep?.ran
+    ? null
+    : stoppedStep.contact
+      ? `${r.stopped?.reason}. What was written stays: look at what the ${noun} shows.\n${contactReportText(stoppedStep.contact)}`
+      : `${stepLine({ ...stoppedStep, expected: undefined }, kind).replace(/\.$/, "")}, but ${r.stopped?.reason}. It was done: don't do it again; look at what the ${noun} shows.`;
   if (r.steps.length === 1) {
     const only = r.steps[0] as StepReport;
     if (ranButUnconfirmed) out.push(ranButUnconfirmed);
-    else if (r.stopped) out.push(`Couldn't ${stepLabel(only.step, kind)}: ${r.stopped.reason}`);
-    else out.push(stepLine(only, kind));
+    else if (r.stopped) {
+      out.push(`Couldn't ${stepLabel(only.step, kind)}: ${r.stopped.reason}`);
+      if (only.contact) out.push(contactReportText(only.contact));
+    } else out.push(stepLine(only, kind));
     if (closest) out.push(closest);
   } else {
     if (r.stopped) {
@@ -172,6 +213,7 @@ export function formatPlanReport(r: PlanReport): FormattedReport {
           : `Stopped at step ${n} of ${r.steps.length} (${at}): ${r.stopped.reason}`,
       );
       if (closest) out.push(closest);
+      if (stoppedStep?.contact && !stoppedStep.ran) out.push(contactReportText(stoppedStep.contact));
       out.push(
         done.length > 0 ? `Done before it: ${done.length} step${done.length > 1 ? "s" : ""}.` : "Nothing was done.",
       );
