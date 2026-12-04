@@ -4044,6 +4044,9 @@
       "when": "안 함"
     },
     "change": "묻는 시점 바꾸기",
+    "whenAsks": "실행 전에 묻기",
+    "likeWorkspace": "워크스페이스와 같음",
+    "whenAsksLine": "실행 전에 묻기: {{level}}",
     "now": "{{name}} 이제: {{level}}.",
     "nowEveryAgent": "모든 에이전트 이제: {{level}}.",
     "undo": "실행 취소",
@@ -4052,10 +4055,7 @@
     "edit": "변경",
     "workspaceLead": "에이전트가 실행 전에 사람에게 묻는 경우.",
     "workspaceHelp": "누군가 에이전트 페이지에서 따로 바꾸기 전까지 각 에이전트는 이 선택을 따릅니다.",
-    "ownAgents_other": "에이전트 {{count}}개는 자체 선택이 있어 바뀌지 않습니다.",
-    "whenAsks": "실행 전에 묻기",
-    "likeWorkspace": "워크스페이스와 같음",
-    "whenAsksLine": "실행 전에 묻기: {{level}}"
+    "ownAgents_other": "에이전트 {{count}}개는 자체 선택이 있어 바뀌지 않습니다."
   },
   "agentTwins": {
     "title": "다른 워크스페이스에서",
@@ -4972,6 +4972,7 @@
     "labelFile": "파일 {{path}}",
     "placeholder": "여기에 입력",
     "account": "계정: {{username}}.",
+    "accountShort": "계정 {{username}}",
     "private": "암호화되어 컴퓨터로 바로 전송돼요. 채팅에 남지 않고 에이전트도 볼 수 없어요.",
     "send": "보내기",
     "decline": "거절",
@@ -4994,8 +4995,7 @@
     "failed": "전달하지 못했어요. 에이전트의 컴퓨터가 켜져 있나요?",
     "changed": "답하는 동안 이 요청이 바뀌었어요. 아무것도 보내지 않았어요. 다시 보내 주세요.",
     "empty": "값을 입력하세요.",
-    "tooLarge": "너무 커요(최대 16KB).",
-    "accountShort": "계정 {{username}}"
+    "tooLarge": "너무 커요(최대 16KB)."
   },
   "agentSecrets": {
     "title": "비밀 정보",
@@ -5382,6 +5382,7 @@
     },
     "card": {
       "save": "Vault에 저장",
+      "saveFor": "{{agent}}용으로 Vault에 저장",
       "saveText": "다음부터는 에이전트가 나에게 묻지 않고 사용해요.",
       "scope": "저장 방식",
       "personalText": "나만 볼 수 있어요",
@@ -5395,8 +5396,7 @@
       "notSaved": "보냈지만 Vault에는 저장하지 않았어요",
       "codeBox": "{{total}}자리 중 {{n}}번째 숫자",
       "codeShort_other": "숫자 {{count}}개를 모두 입력하세요.",
-      "codeWhere": "{{host}}에서 {{agent}}의 브라우저만 입력해요.",
-      "saveFor": "{{agent}}용으로 Vault에 저장"
+      "codeWhere": "{{host}}에서 {{agent}}의 브라우저만 입력해요."
     }
   },
   "question": {
@@ -5606,6 +5606,30 @@
     "refusedByYou": "내가 거절함 · {{when}}",
     "expiresIn": "{{time}} 후 만료",
     "expired": "만료됨",
+    "change": {
+      "description": "새 설명",
+      "comment": "댓글",
+      "message": "메시지",
+      "text": "텍스트"
+    },
+    "warning": {
+      "production": "프로덕션에 반영돼요",
+      "leaves": "회사 밖으로 나가요 · 되돌릴 수 없어요",
+      "leavesPersonal": "다른 사람에게 가요 · 되돌릴 수 없어요",
+      "noUndo": "되돌릴 수 없어요",
+      "revert": "revert로 되돌릴 수 있어요",
+      "unsent": "임시 보관함에 남아요: 아무것도 보내지 않아요"
+    },
+    "seeAll": "모두 보기",
+    "seeRequest": "요청 전체 보기",
+    "seeWholeText": "텍스트 전체 보기",
+    "requestDetails": "요청 세부 정보",
+    "validUntil": "{{when}}까지 유효",
+    "asksYou": "<b>{{name}}</b>이(가) 승인을 요청해요",
+    "asksAny": "<b>{{name}}</b>이(가) 승인 요청을 보냈어요",
+    "openIn": "{{service}}에서 열기",
+    "from": "{{mailbox}}에서 보냄",
+    "nextTime": "다음부터",
     "ahead": {
       "line": "앞으로 할 작업을 승인해요. {{when}}에 다시 묻지 않고 자동으로 실행돼요",
       "scheduled": "{{when}}에 예약됨",
@@ -5642,9 +5666,6 @@
       },
       "github": {
         "merge_pull_request": "PR #{{number}} 병합",
-        "pull_request_review_write": "{{repo}}의 PR #{{number}} 검토",
-        "actions_run_trigger": "{{repo}}에서 {{method}} 실행",
-        "delete_repository": "저장소 {{repo}} 삭제",
         "pull": {
           "body": "PR #{{number}} 설명 업데이트",
           "title": "PR #{{number}} 이름 변경",
@@ -5661,33 +5682,12 @@
         },
         "comment": "이슈 #{{number}}에 댓글 달기",
         "createIssue": "이슈 “{{title}}” 만들기",
-        "createPull": "PR “{{title}}” 열기"
+        "createPull": "PR “{{title}}” 열기",
+        "pull_request_review_write": "{{repo}}의 PR #{{number}} 검토",
+        "actions_run_trigger": "{{repo}}에서 {{method}} 실행",
+        "delete_repository": "저장소 {{repo}} 삭제"
       }
-    },
-    "change": {
-      "description": "새 설명",
-      "comment": "댓글",
-      "message": "메시지",
-      "text": "텍스트"
-    },
-    "warning": {
-      "production": "프로덕션에 반영돼요",
-      "leaves": "회사 밖으로 나가요 · 되돌릴 수 없어요",
-      "leavesPersonal": "다른 사람에게 가요 · 되돌릴 수 없어요",
-      "noUndo": "되돌릴 수 없어요",
-      "revert": "revert로 되돌릴 수 있어요",
-      "unsent": "임시 보관함에 남아요: 아무것도 보내지 않아요"
-    },
-    "seeAll": "모두 보기",
-    "seeRequest": "요청 전체 보기",
-    "seeWholeText": "텍스트 전체 보기",
-    "requestDetails": "요청 세부 정보",
-    "validUntil": "{{when}}까지 유효",
-    "asksYou": "<b>{{name}}</b>이(가) 승인을 요청해요",
-    "asksAny": "<b>{{name}}</b>이(가) 승인 요청을 보냈어요",
-    "openIn": "{{service}}에서 열기",
-    "from": "{{mailbox}}에서 보냄",
-    "nextTime": "다음부터"
+    }
   },
   "home": {
     "apps": {
@@ -5913,6 +5913,7 @@
       "issueStatus": "<b>{{name}}</b>이(가) 팔로우하는 작업을 옮겼어요",
       "issueDone": "<b>{{name}}</b>이(가) 팔로우하는 작업을 끝냈어요",
       "approval": "<b>{{name}}</b>이(가) 승인을 요청했어요",
+      "approvalDoing": "“{{doing}}” 승인을 <b>{{name}}</b>이(가) 요청했어요",
       "missionFinished": "<b>{{name}}</b>이(가) 미션을 끝냈어요",
       "missionStopped": "<b>{{name}}</b>이(가) 미션을 중지했어요",
       "routineFinished": "<b>{{name}}</b>이(가) 루틴을 끝냈어요",
@@ -5966,8 +5967,7 @@
       "usageLimitReached": "<b>{{name}}</b> 님이 {{amount}} 한도에 도달했어요",
       "usageLimitRequest": "<b>{{name}}</b> 님이 {{amount}} 한도에 도달해 추가를 요청했어요",
       "usageLimitRaised": "<b>{{name}}</b> 님이 이번 달 내 한도를 올렸어요",
-      "usageLimitRefused": "<b>{{name}}</b> 님이 추가 사용 요청을 거절했어요",
-      "approvalDoing": "“{{doing}}” 승인을 <b>{{name}}</b>이(가) 요청했어요"
+      "usageLimitRefused": "<b>{{name}}</b> 님이 추가 사용 요청을 거절했어요"
     },
     "usageLimit": {
       "runs_other": "이번 달 요청 {{count}}건",
@@ -15891,6 +15891,9 @@
       "desktop_read": "화면 읽기",
       "desktop_screenshot": "스크린샷 찍기",
       "desktop_ask_person": "컴퓨터 넘겨받기 요청",
+      "apps_list": "열린 앱 보기",
+      "apps_read": "앱 읽기",
+      "apps_act": "앱 사용하기",
       "computer_use": "컴퓨터 사용",
       "computer_status": "컴퓨터 상태 확인",
       "left_click": "클릭",
@@ -16027,10 +16030,7 @@
       "list_videos": "동영상 목록",
       "get_creator_info": "게시 옵션 보기",
       "get_post_status": "업로드 상태 보기",
-      "upload_draft": "임시 보관함에 보내기",
-      "apps_list": "열린 앱 보기",
-      "apps_read": "앱 읽기",
-      "apps_act": "앱 사용하기"
+      "upload_draft": "임시 보관함에 보내기"
     }
   },
   "toolReview": {
@@ -20214,6 +20214,7 @@
       "usage_wait_anyway": "{{name}}님이 그래도 답해 달라고 했어요.",
       "usage_paused": "{{agent}}이(가) 이 작업을 일시 중지했어요 · {{plan}} 요금제 {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}}이(가) 이 작업을 일시 중지했어요 · 월 예산 {{percent}}%",
+      "screen_in_use": "지금 누군가 제 화면을 사용하고 있어요. 돌려주시면 여기서부터 이어서 할게요.",
       "work_auto_moved": "시간이 좀 걸릴 것 같아 백그라운드에서 계속할게요. 여기에 진행 상황을 올릴게요. 다음 소식은 약 {{minutes}}분 후예요.",
       "work_auto_movedOver": "시간이 좀 걸릴 것 같아 백그라운드에서 계속할게요. 여기에 진행 상황을 올릴게요.",
       "moved_on": "{{link}} 에서 계속됩니다",

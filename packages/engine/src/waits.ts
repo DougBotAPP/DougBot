@@ -216,7 +216,7 @@ export function detachOf(wait: RunWait): Detach | null {
       waitId: wait.id,
       kind: wait.kind,
       from: "Your request to connect an app",
-      text: `Still open: your request to connect an app (its card stays in the conversation). ${MEANWHILE} Once it is connected you'll get a notice and go on with the task: don't ask again.`,
+      text: `Still open: your request to connect an app (its card stays in the conversation). ${MEANWHILE} Once it is connected you'll get a notice and go on with the task: don't ask again. If their message or what you have now gives you the access another way (a sign-in on your computer or in your browser), go on with that and don't wait for the card.`,
     };
   }
   if (wait.kind === "consultation" && wait.consultation) {
@@ -229,6 +229,37 @@ export function detachOf(wait: RunWait): Detach | null {
     };
   }
   return null;
+}
+
+/** The take over that is all a waiting run waits on: a person is using its screen, and nothing else holds it. */
+export async function waitsOnTakeover(
+  db: Executor,
+  run: Pick<AgentRun, "id" | "orgId" | "transcript">,
+): Promise<string | null> {
+  const waits = await currentWaits(db, run);
+  const [first] = waits;
+  return first?.handoff && waits.every((w) => w.handoff?.kind === "takeover") ? first.handoff.id : null;
+}
+
+/** What a stopped run waits on, in words for the agent that tells people about it. Null: nothing holds it. */
+export async function waitsInWords(
+  db: Executor,
+  run: Pick<AgentRun, "id" | "orgId" | "status" | "transcript">,
+): Promise<string | null> {
+  if (run.status !== "waiting_input" && run.status !== "waiting_approval") return null;
+  const words: Record<WaitKind, string> = {
+    browser_handoff: "a person in its browser or desktop",
+    consultation: "another agent's answer",
+    approval: "a person's approval on its card",
+    question: "a person's answer to its question",
+    secret: "a secret a person has to give on its card",
+    mission: "a decision of its mission",
+    machine: "its computer or its plan",
+    device: "a device",
+    connection: "an app to be connected on its Connect card",
+  };
+  const kinds = [...new Set((await currentWaits(db, run)).map((w) => words[w.kind]))];
+  return kinds.length > 0 ? kinds.join(" and ") : null;
 }
 
 /** Only a short message can only say "done" or "I couldn't" (anything longer is something else to read). */

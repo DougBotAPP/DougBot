@@ -4312,6 +4312,9 @@
       "when": "Nunca"
     },
     "change": "Cambiar cuándo pregunta",
+    "whenAsks": "Preguntar antes de actuar",
+    "likeWorkspace": "como el workspace",
+    "whenAsksLine": "Preguntar antes de actuar: {{level}}",
     "now": "{{name}} ahora: {{level}}.",
     "nowEveryAgent": "Todos los agentes ahora: {{level}}.",
     "undo": "Deshacer",
@@ -4322,10 +4325,7 @@
     "workspaceHelp": "Cada agente sigue esta elección hasta que alguien cambie la suya en la página del agente.",
     "ownAgents_one": "{{count}} agente tiene su propia elección y no cambia.",
     "ownAgents_many": "{{count}} agentes tienen su propia elección y no cambian.",
-    "ownAgents_other": "{{count}} agentes tienen su propia elección y no cambian.",
-    "whenAsks": "Preguntar antes de actuar",
-    "likeWorkspace": "como el workspace",
-    "whenAsksLine": "Preguntar antes de actuar: {{level}}"
+    "ownAgents_other": "{{count}} agentes tienen su propia elección y no cambian."
   },
   "agentTwins": {
     "title": "En tus otros workspaces",
@@ -5275,6 +5275,7 @@
     "labelFile": "El archivo {{path}}",
     "placeholder": "Escríbelo aquí",
     "account": "Cuenta: {{username}}.",
+    "accountShort": "cuenta {{username}}",
     "private": "Se envía cifrado directo a la computadora. Queda fuera del chat y lejos del agente.",
     "send": "Enviar",
     "decline": "Rechazar",
@@ -5297,8 +5298,7 @@
     "failed": "No se pudo entregar. ¿La computadora del agente está encendida?",
     "changed": "Esta solicitud cambió mientras respondías. No se envió nada. Envíala de nuevo.",
     "empty": "Escribe el valor.",
-    "tooLarge": "Demasiado grande (16 KB como máximo).",
-    "accountShort": "cuenta {{username}}"
+    "tooLarge": "Demasiado grande (16 KB como máximo)."
   },
   "agentSecrets": {
     "title": "Secretos",
@@ -5702,6 +5702,7 @@
     },
     "card": {
       "save": "Guardar en el Vault",
+      "saveFor": "Guardar en el Vault para {{agent}}",
       "saveText": "La próxima vez, tus agentes lo usan sin preguntarte.",
       "scope": "Guardar como",
       "personalText": "Solo tú lo ves",
@@ -5716,8 +5717,7 @@
       "codeBox": "Dígito {{n}} de {{total}}",
       "codeShort_one": "Escribe el {{count}} dígito.",
       "codeShort_other": "Escribe los {{count}} dígitos.",
-      "codeWhere": "Solo el navegador de {{agent}} lo escribe, en {{host}}.",
-      "saveFor": "Guardar en el Vault para {{agent}}"
+      "codeWhere": "Solo el navegador de {{agent}} lo escribe, en {{host}}."
     }
   },
   "question": {
@@ -5937,6 +5937,30 @@
     "refusedByYou": "Rechazado por ti · {{when}}",
     "expiresIn": "Vence en {{time}}",
     "expired": "Vencida",
+    "change": {
+      "description": "Nueva descripción",
+      "comment": "Comentario",
+      "message": "Mensaje",
+      "text": "Texto"
+    },
+    "warning": {
+      "production": "Va a producción",
+      "leaves": "Sale de la empresa · no se puede deshacer",
+      "leavesPersonal": "Va a otra persona · no se puede deshacer",
+      "noUndo": "No se puede deshacer",
+      "revert": "Se puede deshacer con un revert",
+      "unsent": "Queda en borradores: no se envía nada"
+    },
+    "seeAll": "Ver todo",
+    "seeRequest": "Ver la solicitud completa",
+    "seeWholeText": "Ver el texto completo",
+    "requestDetails": "Detalles de la solicitud",
+    "validUntil": "Válida hasta {{when}}",
+    "asksYou": "<b>{{name}}</b> pide tu aprobación",
+    "asksAny": "<b>{{name}}</b> pide una aprobación",
+    "openIn": "Abrir en {{service}}",
+    "from": "desde {{mailbox}}",
+    "nextTime": "La próxima vez",
     "ahead": {
       "line": "Aprueba una acción futura: se ejecuta sola {{when}}, sin volver a preguntar",
       "scheduled": "Programada para {{when}}",
@@ -5975,9 +5999,6 @@
       },
       "github": {
         "merge_pull_request": "Hacer merge del PR #{{number}}",
-        "pull_request_review_write": "Revisar el PR #{{number}} en {{repo}}",
-        "actions_run_trigger": "Ejecutar {{method}} en {{repo}}",
-        "delete_repository": "Eliminar el repositorio {{repo}}",
         "pull": {
           "body": "Actualizar la descripción del PR #{{number}}",
           "title": "Renombrar el PR #{{number}}",
@@ -5994,33 +6015,12 @@
         },
         "comment": "Comentar en la issue #{{number}}",
         "createIssue": "Crear la issue “{{title}}”",
-        "createPull": "Abrir el PR “{{title}}”"
+        "createPull": "Abrir el PR “{{title}}”",
+        "pull_request_review_write": "Revisar el PR #{{number}} en {{repo}}",
+        "actions_run_trigger": "Ejecutar {{method}} en {{repo}}",
+        "delete_repository": "Eliminar el repositorio {{repo}}"
       }
-    },
-    "change": {
-      "description": "Nueva descripción",
-      "comment": "Comentario",
-      "message": "Mensaje",
-      "text": "Texto"
-    },
-    "warning": {
-      "production": "Va a producción",
-      "leaves": "Sale de la empresa · no se puede deshacer",
-      "leavesPersonal": "Va a otra persona · no se puede deshacer",
-      "noUndo": "No se puede deshacer",
-      "revert": "Se puede deshacer con un revert",
-      "unsent": "Queda en borradores: no se envía nada"
-    },
-    "seeAll": "Ver todo",
-    "seeRequest": "Ver la solicitud completa",
-    "seeWholeText": "Ver el texto completo",
-    "requestDetails": "Detalles de la solicitud",
-    "validUntil": "Válida hasta {{when}}",
-    "asksYou": "<b>{{name}}</b> pide tu aprobación",
-    "asksAny": "<b>{{name}}</b> pide una aprobación",
-    "openIn": "Abrir en {{service}}",
-    "from": "desde {{mailbox}}",
-    "nextTime": "La próxima vez"
+    }
   },
   "home": {
     "apps": {
@@ -6286,6 +6286,7 @@
       "issueStatus": "<b>{{name}}</b> movió una tarea que sigues",
       "issueDone": "<b>{{name}}</b> terminó una tarea que sigues",
       "approval": "<b>{{name}}</b> pidió una aprobación",
+      "approvalDoing": "<b>{{name}}</b> quiere {{doing}}",
       "missionFinished": "<b>{{name}}</b> terminó una misión",
       "missionStopped": "<b>{{name}}</b> detuvo una misión",
       "routineFinished": "<b>{{name}}</b> terminó una rutina",
@@ -6347,8 +6348,7 @@
       "usageLimitReached": "<b>{{name}}</b> llegó al límite de {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> llegó al límite de {{amount}} y pide más",
       "usageLimitRaised": "<b>{{name}}</b> subió tu límite de este mes",
-      "usageLimitRefused": "<b>{{name}}</b> rechazó tu pedido de más uso",
-      "approvalDoing": "<b>{{name}}</b> quiere {{doing}}"
+      "usageLimitRefused": "<b>{{name}}</b> rechazó tu pedido de más uso"
     },
     "usageLimit": {
       "runs_one": "{{count}} pedido este mes",
@@ -16893,6 +16893,9 @@
       "desktop_read": "Leer la pantalla",
       "desktop_screenshot": "Tomar captura de pantalla",
       "desktop_ask_person": "Pedir a alguien que tome el control de la computadora",
+      "apps_list": "Ver las apps abiertas",
+      "apps_read": "Leer una app",
+      "apps_act": "Usar una app",
       "computer_use": "Usar la computadora",
       "computer_status": "Verificar la computadora",
       "left_click": "Hacer clic",
@@ -17029,10 +17032,7 @@
       "list_videos": "Listar videos",
       "get_creator_info": "Ver opciones de publicación",
       "get_post_status": "Ver estado de la subida",
-      "upload_draft": "Enviar a borradores",
-      "apps_list": "Ver las apps abiertas",
-      "apps_read": "Leer una app",
-      "apps_act": "Usar una app"
+      "upload_draft": "Enviar a borradores"
     }
   },
   "toolReview": {
@@ -21367,6 +21367,7 @@
       "usage_wait_anyway": "{{name}} me pidió que respondiera de todos modos.",
       "usage_paused": "{{agent}} pausó este trabajo · plan {{plan}} al {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}} pausó este trabajo · presupuesto mensual al {{percent}}%",
+      "screen_in_use": "Alguien está usando mi pantalla ahora. Devuélvemela y sigo desde aquí.",
       "work_auto_moved": "Esto va a tardar, así que sigo en segundo plano. Publicaré novedades aquí, la próxima en unos {{minutes}} min.",
       "work_auto_movedOver": "Esto va a tardar, así que sigo en segundo plano. Publicaré novedades aquí.",
       "moved_on": "Continúa en {{link}}",
