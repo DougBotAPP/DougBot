@@ -14,6 +14,7 @@ import type { LinkInfo } from "../shared/types";
 import { hooks } from "./hooks";
 import { computerName } from "./host-sync";
 import { hasControl } from "./ids";
+import { buildLocalAppPageUrl, parseLocalAppLink } from "./local-apps/link";
 import { isHere } from "./local-server";
 import { agentsHere, originOf } from "./servers";
 import { emitTo } from "./windows";
@@ -150,6 +151,23 @@ export async function receive(urls: readonly string[]): Promise<void> {
   if (!url) return;
   if (isOpenApp(url)) {
     await hooks.openMain(null);
+    return;
+  }
+  const appLink = parseLocalAppLink(url);
+  if (appLink) {
+    if (appLink.window) {
+      await hooks.openLocalApp(appLink.orgId, appLink.appId);
+    } else {
+      const site = hooks.mainPageUrl();
+      if (site) {
+        try {
+          const target = buildLocalAppPageUrl(new URL(site), appLink.orgId, appLink.appId, false);
+          await hooks.showUrl(target.toString());
+        } catch {
+          // Ignore malformed current site URL.
+        }
+      }
+    }
     return;
   }
   // On the server open now, where the window is signed in: its state is that person's there.

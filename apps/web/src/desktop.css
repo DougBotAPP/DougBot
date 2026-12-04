@@ -49,6 +49,17 @@ html[data-desktop-renderer="cpu"] *::after {
   /* biome-ignore lint/complexity/noImportantStyles: painting on the CPU must beat every component's own loop */
   animation-iteration-count: 1 !important;
 }
+/* Pause infinite CSS animation loops when nobody is looking (`data-sight="away" | "hidden"`, ADR 0228) without
+   blocking transitions or one-shot entrance animations; leave `idle` running so active work stays visible. */
+html[data-sight="away"] *,
+html[data-sight="away"] *::before,
+html[data-sight="away"] *::after,
+html[data-sight="hidden"] *,
+html[data-sight="hidden"] *::before,
+html[data-sight="hidden"] *::after {
+  /* biome-ignore lint/complexity/noImportantStyles: pause every component animation loop when hidden or away */
+  animation-iteration-count: 1 !important;
+}
 /* Full screen: the Mac's buttons hide, so does their room. Linux keeps the system's own title bar: nothing floats over
    the left end. Windows has no frame (the bar draws its buttons at the right end, DesktopWindow.tsx) but starts at the
    Mac's inset, so the nav and workspace pills sit at the same place on both (that room is the window's drag handle). */

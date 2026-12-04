@@ -20867,6 +20867,10 @@
       "label": "Item openen",
       "description": "Opent een herinnering of bericht volledig."
     },
+    "product_help": {
+      "label": "Helppagina's lezen",
+      "description": "Zoekt in de helppagina's op hoe DougBot werkt, om vragen over de app te beantwoorden."
+    },
     "remember": {
       "label": "Onthouden",
       "description": "Bewaart wat de agent leerde: een correctie, een voorkeur, een feit."

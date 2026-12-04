@@ -21304,6 +21304,10 @@
       "label": "Abrir elemento",
       "description": "Abre un recuerdo o mensaje completo."
     },
+    "product_help": {
+      "label": "Leer las páginas de ayuda",
+      "description": "Consulta cómo funciona DougBot en sus páginas de ayuda, para responder preguntas sobre la app."
+    },
     "remember": {
       "label": "Recordar",
       "description": "Guarda lo que aprendió: una corrección, una preferencia, un dato."

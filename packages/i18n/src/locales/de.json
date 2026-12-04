@@ -20792,6 +20792,10 @@
       "label": "Eintrag öffnen",
       "description": "Öffnet eine Erinnerung oder Nachricht vollständig."
     },
+    "product_help": {
+      "label": "Hilfeseiten lesen",
+      "description": "Schlägt in den Hilfeseiten nach, wie DougBot funktioniert, um Fragen zur App zu beantworten."
+    },
     "remember": {
       "label": "Merken",
       "description": "Speichert, was er gelernt hat: eine Korrektur, eine Vorliebe, einen Fakt."
