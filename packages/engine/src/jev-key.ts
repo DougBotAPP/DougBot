@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import type { KeyWrapper } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, gte, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, gte, ne, schema, sql } from "@dougbot/db";
 import { type AuditEntry, auditEveryOrg } from "./audit";
 import { openSecret, type SealedSecret, sealSecret } from "./crypto";
 import { ConflictError, ValidationError } from "./errors";
 import { monthStartUtc } from "./usage";
+import type { DougWallet, WalletReady } from "./wallet/doug-wallet";
 
 const { instanceJevTrial, instanceSecrets, usageRecords } = schema;
 
@@ -67,6 +69,11 @@ export interface JevKeyView {
   trial: JevTrialHold | null;
   /** Whether the owner may start one: the relay is on (`JEV_RELAY_URL`), no key is in the environment, none started. */
   trialOffered: boolean;
+  /**
+   * Nothing of the installation's is set and Doug Wallet is what answers Jev here, each workspace paying its own calls
+   * (docs/adr/doug-0135-doug-wallet.md §8.4).
+   */
+  wallet: boolean;
 }
 
 export interface JevKey {
@@ -91,10 +98,70 @@ export interface JevKey {
   removeTrial(userId: string): Promise<JevKeyView>;
   /** Asks again. An answer that says nothing about the key leaves its state as it was. */
   check(): Promise<JevKeyView>;
+  /**
+   * Whether the installation's key is one of its own (the environment's or a saved one), never the courtesy week's:
+   * what lets this server serve Jev to others through the wallet relay (docs/adr/doug-0135-doug-wallet.md §8.4).
+   */
+  own(): boolean;
+  /** Where one workspace's calls go and who pays them (§8.4): the installation's key or week, else its wallet. */
+  forOrg(orgId: string): JevOrgSource;
+  /**
+   * Whether a call for the workspace past its platform cap (ADR 0079 §5) is still made: paid by its wallet. With a key
+   * of the installation's own that is only a `direct` server whose wallet is ready; with none, the wallet's own way
+   * decides (its usage is never the platform's).
+   */
+  paysPastCap(orgId: string): Promise<boolean>;
+}
+
+/**
+ * One call's way to Jev and who pays it (docs/adr/doug-0135-doug-wallet.md §8.4): the installation's key or week
+ * (`platform`, as before the wallet), or the workspace's Doug Wallet, with the server's own key on a `direct` server or
+ * through DougBot's wallet relay.
+ */
+export interface JevWay {
+  billedTo: "platform" | "wallet";
+  /** The call, its outcome reported where its key's memory is. Throws as `callJev` does. */
+  call<T>(call: JevCall): Promise<T>;
+  /** After an answer: what it cost, charged where this server charges (a `direct` server's wallet). Never throws. */
+  paid(costNanoUsd: number): Promise<void>;
+}
+
+/** One workspace's Jev (`JevKey.forOrg`). */
+export interface JevOrgSource {
+  /** Whether a call now would likely go: read from memory, never waits (a stale answer is asked again behind it). */
+  usable(): boolean;
+  /** The way a call goes now; null when none (no key, the wallet empty, off or unserved, or skipped for now). */
+  way(): Promise<JevWay | null>;
 }
 
 /** A fixed key (evals, tests), or the installation's. */
-export type JevKeySource = string | (Pick<JevKey, "key" | "report" | "usable"> & { relayUrl?: string | null });
+export type JevKeySource =
+  | string
+  | (Pick<JevKey, "key" | "report" | "usable"> & {
+      relayUrl?: string | null;
+      /** Per-workspace ways (`JevKey.forOrg`); absent: the installation's key for every workspace. */
+      forOrg?: (orgId: string) => JevOrgSource;
+    });
+
+/** Whether Jev would likely answer for the workspace now (a predicate's question about one workspace). */
+export function jevUsableFor(source: JevKeySource, orgId: string): boolean {
+  if (typeof source === "string") return true;
+  return source.forOrg ? source.forOrg(orgId).usable() : source.usable();
+}
+
+/** The way one workspace's call goes: `JevOffError` when there is none now. */
+export async function jevWayFor(source: JevKeySource, orgId: string): Promise<JevWay> {
+  if (typeof source !== "string" && source.forOrg) {
+    const way = await source.forOrg(orgId).way();
+    if (!way) throw new JevOffError();
+    return way;
+  }
+  return {
+    billedTo: "platform",
+    call: (call) => callJev(source, call),
+    paid: async () => {},
+  };
+}
 
 /** No Jev key to call with now: the next step decides. */
 export class JevOffError extends Error {
@@ -113,6 +180,12 @@ const DOWN_SKIP_MS = 60_000;
 const DOWNS_TO_SKIP = 3;
 const REREAD_MS = 60_000;
 const CHECK_TIMEOUT_MS = 5000;
+/** How often a workspace's wallet is asked whether it can pay for Jev (docs/adr/doug-0135-doug-wallet.md §8.4). */
+const WALLET_READY_MS = 15_000;
+/** A workspace whose wallet ran out waits this long before it is asked again. */
+const WALLET_EMPTY_SKIP_MS = 60_000;
+/** The extra wait a call through DougBot's wallet relay gets: one more hop. */
+const RELAY_HOP_MS = 1500;
 const CREDIT_WORDS = /credit|balance|billing|payment|funds/i;
 // A key is printable ASCII. Anything else, like a pasted curly quote or zero-width space, fails in fetch before the
 // request leaves, which would read as an outage and keep a key TypeSafe never saw.
@@ -236,13 +309,20 @@ export async function checkJevKey(
   return r.state ?? "unchecked";
 }
 
-/** Jev's calls this month (UTC), every workspace together: what the key's account pays for. */
+/** Jev's calls this month (UTC), every workspace together: what the installation's key paid for. */
 export async function jevMonth(db: Database, now = new Date()) {
   // ponytail: scans the month's usage rows. Only a self-hosted server's owner asks (404 on the Cloud).
   const [row] = await db
     .select({ decisions: sql<number>`count(*)::int`, cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)` })
     .from(usageRecords)
-    .where(and(eq(usageRecords.provider, "typesafe"), gte(usageRecords.createdAt, monthStartUtc(now))));
+    .where(
+      and(
+        eq(usageRecords.provider, "typesafe"),
+        // What a workspace's Doug Wallet paid isn't the key's account's (docs/adr/doug-0135-doug-wallet.md §8.4).
+        ne(usageRecords.billedTo, "wallet"),
+        gte(usageRecords.createdAt, monthStartUtc(now)),
+      ),
+    );
   return { decisions: row?.decisions ?? 0, costNanoUsd: Number(row?.cost ?? 0) };
 }
 
@@ -274,6 +354,10 @@ export function createJevKey(deps: {
   baseURL?: string;
   /** `JEV_RELAY_URL`: where the courtesy week calls; null or undefined when it is off (or this server is the relay). */
   relayUrl?: string | null;
+  /** Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.4): what answers a workspace where the installation has no key. */
+  wallet?: DougWallet | null;
+  /** A `direct` server: whether the workspace used up its platform AI this month (`platformCapReached`). */
+  platformCap?: (orgId: string) => Promise<boolean>;
   now?: () => number;
 }): JevKey {
   const now = deps.now ?? Date.now;
@@ -359,7 +443,14 @@ export function createJevKey(deps: {
       state: !env && !saved && !onTrial ? "off" : state === "invalid" || state === "no_credit" ? state : "ok",
       trial: trialHold(),
       trialOffered: Boolean(relayUrl) && !env && !trial,
+      wallet: false,
     };
+  };
+  /** The view, with whether the wallet answers where nothing of the installation's is set. */
+  const fullView = async (): Promise<JevKeyView> => {
+    const view = snapshot();
+    if (view.source !== null || !deps.wallet) return view;
+    return { ...view, wallet: await deps.wallet.served("jev").catch(() => false) };
   };
 
   function report(s: JevState, retryAfterMs?: number, key?: string) {
@@ -374,6 +465,138 @@ export function createJevKey(deps: {
     else if (s === "down" && ++downs >= DOWNS_TO_SKIP) skipUntil = t + DOWN_SKIP_MS;
   }
 
+  // ── Doug Wallet, per workspace (docs/adr/doug-0135-doug-wallet.md §8.4) ──────────────────────────────────────
+  const wallet = deps.wallet ?? null;
+  /** Each workspace's last `ready` answer, and when an empty wallet skips it until. */
+  const orgs = new Map<
+    string,
+    { ready: WalletReady | null; at: number; asking: Promise<WalletReady> | null; skip: number }
+  >();
+  /** The relay's outages and limits, as a key's: three outages in a row skip it a minute, for every workspace. */
+  let relayDowns = 0;
+  let relaySkipUntil = 0;
+  const memoOf = (orgId: string) => {
+    let memo = orgs.get(orgId);
+    if (!memo) {
+      memo = { ready: null, at: Number.NEGATIVE_INFINITY, asking: null, skip: 0 };
+      orgs.set(orgId, memo);
+    }
+    return memo;
+  };
+  const walletReady = (orgId: string): Promise<WalletReady> => {
+    const memo = memoOf(orgId);
+    if (!wallet) return Promise.resolve("unserved");
+    if (now() - memo.at < WALLET_READY_MS && memo.ready) return Promise.resolve(memo.ready);
+    memo.asking ??= wallet
+      .ready(orgId, "jev")
+      .catch((): WalletReady => "unavailable")
+      .then((ready) => {
+        memo.ready = ready;
+        memo.at = now();
+        return ready;
+      })
+      .finally(() => {
+        memo.asking = null;
+      });
+    return memo.asking;
+  };
+  const walletSkipped = (orgId: string) => now() < memoOf(orgId).skip || now() < relaySkipUntil;
+  /** An empty wallet: that workspace waits a minute, never the others, never the installation's key. */
+  const walletEmpty = (orgId: string) => {
+    const memo = memoOf(orgId);
+    memo.ready = "empty";
+    memo.at = now();
+    memo.skip = now() + WALLET_EMPTY_SKIP_MS;
+    wallet?.forget(orgId);
+  };
+  const relayReport = (s: "ok" | "down" | "rate_limited", retryAfterMs?: number) => {
+    if (s === "ok") relayDowns = 0;
+    else if (s === "rate_limited") relaySkipUntil = now() + (retryAfterMs ?? RATE_LIMIT_SKIP_MS);
+    else if (++relayDowns >= DOWNS_TO_SKIP) relaySkipUntil = now() + DOWN_SKIP_MS;
+  };
+  const isOwn = () => Boolean(envKey) || Boolean(!env && saved?.key);
+  const directWallet = wallet?.mode === "direct" ? wallet : null;
+
+  /** The installation's key or week: as before the wallet, `billedTo` the platform unless `wallet` says otherwise. */
+  const keyWay = (apiKey: string, orgId: string, billedTo: JevWay["billedTo"]): JevWay => ({
+    billedTo,
+    call: (call) => callJev({ key: async () => apiKey, report, usable: () => true, relayUrl }, call),
+    async paid(costNanoUsd) {
+      if (billedTo !== "wallet" || !directWallet?.charges) return;
+      await directWallet.charges
+        .charge({ wallet: orgId, service: "jev", costNanoUsd, key: randomUUID() })
+        .catch(() => {});
+    },
+  });
+
+  /** A `relay` server's way: TypeSafe's request through DougBot's wallet relay, which calls and charges. */
+  const relayWay = (orgId: string): JevWay | null => {
+    const relay = wallet?.relay;
+    if (!relay) return null;
+    return {
+      billedTo: "wallet",
+      async call<T>(call: JevCall): Promise<T> {
+        let res: Response;
+        try {
+          res = await relay.request("jev/systemone", {
+            method: "POST",
+            org: orgId,
+            body: JSON.stringify(call.body),
+            ...(call.headers ? { headers: call.headers } : {}),
+            // One hop more than a direct call: the relay's own wait to Jev comes on top.
+            timeoutMs: call.timeoutMs + RELAY_HOP_MS,
+          });
+        } catch (error) {
+          // A deadline we set says the request was slow, not that the relay is down.
+          if (!/TimeoutError|AbortError/.test(String(error))) relayReport("down");
+          throw new Error("DougBot's wallet relay didn't answer");
+        }
+        if (res.ok) {
+          relayReport("ok");
+          return (await res.json()) as T;
+        }
+        await res.body?.cancel().catch(() => undefined);
+        if (res.status === 402) walletEmpty(orgId);
+        else if (res.status === 404) {
+          // The relay doesn't serve Jev (any longer): asked again with the wallet's next answer.
+          const memo = memoOf(orgId);
+          memo.ready = "unserved";
+          memo.at = now();
+        } else if (res.status === 429) {
+          const seconds = Number(res.headers.get("retry-after"));
+          relayReport("rate_limited", seconds > 0 ? seconds * 1000 : undefined);
+        } else if (res.status >= 500 || res.status === 401 || res.status === 403) relayReport("down");
+        // A 400 is the request's own fault: it says nothing about the relay or the wallet.
+        throw new Error(`DougBot's wallet relay answered ${res.status}`);
+      },
+      paid: async () => {},
+    };
+  };
+
+  const forOrg = (orgId: string): JevOrgSource => ({
+    usable() {
+      if (current() !== null) return now() >= skipUntil;
+      if (!wallet || walletSkipped(orgId)) return false;
+      const memo = memoOf(orgId);
+      if (now() - memo.at >= WALLET_READY_MS) walletReady(orgId).catch(() => {});
+      return memo.ready === "ready";
+    },
+    async way() {
+      await refresh();
+      const own = current();
+      if (own) {
+        if (now() < skipUntil) return null;
+        // A `direct` server past the workspace's platform cap: the wallet pays its Jev instead of turning it off.
+        if (directWallet && deps.platformCap && (await deps.platformCap(orgId).catch(() => false))) {
+          if (!walletSkipped(orgId) && (await walletReady(orgId)) === "ready") return keyWay(own, orgId, "wallet");
+        }
+        return keyWay(own, orgId, "platform");
+      }
+      if (!wallet || walletSkipped(orgId) || (await walletReady(orgId)) !== "ready") return null;
+      return wallet.mode === "relay" ? relayWay(orgId) : null;
+    },
+  });
+
   return {
     ready: () => initial,
     async key() {
@@ -383,9 +606,16 @@ export function createJevKey(deps: {
     usable: () => current() !== null && now() >= skipUntil,
     report,
     relayUrl,
+    own: isOwn,
+    forOrg,
+    async paysPastCap(orgId) {
+      await refresh();
+      if (current() === null) return true;
+      return Boolean(directWallet) && !walletSkipped(orgId) && (await walletReady(orgId)) === "ready";
+    },
     async view() {
       await refresh();
-      return snapshot();
+      return fullView();
     },
     async save(apiKey, userId, from) {
       if (env) throw envError();
@@ -414,7 +644,7 @@ export function createJevKey(deps: {
       readAt = now();
       restart("unchecked");
       if (checked === "ok" || checked === "no_credit") report(checked);
-      return snapshot();
+      return fullView();
     },
     async remove(userId) {
       if (env) throw envError();
@@ -422,7 +652,7 @@ export function createJevKey(deps: {
       saved = null;
       readAt = now();
       restart("off");
-      return snapshot();
+      return fullView();
     },
     async saveTrial(input, userId) {
       if (!relayUrl) throw new ConflictError("Jev's courtesy week is off on this server.", "jev_trial_off");
@@ -451,7 +681,7 @@ export function createJevKey(deps: {
         at: values.updatedAt.getTime(),
       };
       if (!saved && !env) restart("unchecked");
-      return snapshot();
+      return fullView();
     },
     async removeTrial(userId) {
       await deps.db.transaction(async (tx) => {
@@ -463,7 +693,7 @@ export function createJevKey(deps: {
       });
       trial = null;
       if (!saved && !env) restart("off");
-      return snapshot();
+      return fullView();
     },
     async check() {
       await refresh();
@@ -472,7 +702,7 @@ export function createJevKey(deps: {
         const checked = await checkJevKey(key, tsa);
         if (checked === "ok" || checked === "invalid" || checked === "no_credit") report(checked, undefined, key);
       }
-      return snapshot();
+      return fullView();
     },
   };
 }

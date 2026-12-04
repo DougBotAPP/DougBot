@@ -55,7 +55,11 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
   });
 
   app.use("*", async (c, next) => {
-    const who = await authenticateWalletRelay(db, c.req.header("authorization"), c.req.header("x-dougbot-public-url"));
+    const who = await authenticateWalletRelay(
+      db,
+      c.req.header("authorization") ?? c.req.header("x-api-key"),
+      c.req.header("x-dougbot-public-url"),
+    );
     if (who === "unauthorized") return relayError(c, 401, "unauthorized", "Unknown installation or wrong secret");
     if (who === "blocked")
       return relayError(c, 403, "blocked", "This installation is cut off from DougBot's wallet relay");

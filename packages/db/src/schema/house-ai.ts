@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { organizations } from "./tenancy";
 
@@ -27,4 +28,28 @@ export const houseAiUses = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index().on(t.orgId, t.createdAt)],
+);
+
+/**
+ * The reserve AI's calls DougBot's wallet relay served for other installations (docs/adr/doug-0135-doug-wallet.md
+ * §8.5), on the relay: each call's tokens, charged to the installation's workspace's wallet at the reserve AI's list
+ * price by its own key (`id`), so a call the wallet service didn't take is charged later and never twice. Not a
+ * tenant's (the wallet is a relayed key, `relayWalletKey`), so no `org_id`; nothing of the call but its tokens. Created
+ * by `EXTRA_COLUMNS`.
+ */
+export const walletRelayAiCharges = pgTable(
+  "wallet_relay_ai_charges",
+  {
+    /** The wallet's idempotency key. */
+    id: uuid().primaryKey(),
+    wallet: text().notNull(),
+    model: text().notNull(),
+    inputTokens: integer().notNull().default(0),
+    cachedInputTokens: integer().notNull().default(0),
+    outputTokens: integer().notNull().default(0),
+    credits: integer(),
+    chargedAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("wallet_relay_ai_charges_owed_index").on(t.createdAt).where(sql`${t.chargedAt} IS NULL`)],
 );

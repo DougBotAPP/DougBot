@@ -149,7 +149,7 @@ export async function isStuck(
       },
       questions: { stuck: STUCK_QUESTION },
     });
-    return { stuck: (answers.stuck?.noul ?? 0) >= STUCK.verdict, by: judge.name };
+    return { stuck: (answers.stuck?.noul ?? 0) >= STUCK.verdict, by: judge.nameFor?.(input.orgId) ?? judge.name };
   } catch {
     return { stuck: true, by: "structural" };
   }

@@ -589,8 +589,11 @@ export function createOpenRouterProvider(
   const compatible = options.compatible;
   return {
     id: compatible?.id ?? "openrouter",
-    async stream(input, { apiKey, onDelta, onOutput }): Promise<ModelResult> {
+    async stream(input, { apiKey, endpoint, onDelta, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
+      // OpenRouter's calls on a key that names its own address: DougBot's wallet relay serving the navigator
+      // (docs/adr/doug-0135-doug-wallet.md §8.5), which answers in OpenRouter's own shape, its cost included.
+      const relayed = !compatible && endpoint?.style === "openai" ? endpoint.baseURL : undefined;
       const partial: PartialUsage = {
         inputTokens: null,
         cacheReadTokens: 0,
@@ -607,7 +610,7 @@ export function createOpenRouterProvider(
       try {
         const client = new OpenAI({
           apiKey,
-          baseURL: compatible?.baseURL ?? OPENROUTER_API,
+          baseURL: compatible?.baseURL ?? relayed ?? OPENROUTER_API,
           ...(compatible ? {} : { defaultHeaders: ATTRIBUTION }),
           maxRetries: options.maxRetries ?? 2,
           fetch: options.fetch,

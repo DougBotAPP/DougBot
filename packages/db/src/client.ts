@@ -1302,6 +1302,20 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "house_ai_uses_org_id_created_at_index" ON "house_ai_uses" USING btree ("org_id", "created_at")`,
+  // The reserve AI's calls the wallet relay served for other installations, until their wallet took them
+  // (docs/adr/doug-0135-doug-wallet.md §8.5).
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_ai_charges" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "wallet" text NOT NULL,
+    "model" text NOT NULL,
+    "input_tokens" integer NOT NULL DEFAULT 0,
+    "cached_input_tokens" integer NOT NULL DEFAULT 0,
+    "output_tokens" integer NOT NULL DEFAULT 0,
+    "credits" integer,
+    "charged_at" timestamp with time zone,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_ai_charges_owed_index" ON "wallet_relay_ai_charges" ("created_at") WHERE "charged_at" IS NULL`,
   // The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): the workspace's switch, the wallet's last answer, the
   // proxy's sealed credentials and the next charge.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip" boolean NOT NULL DEFAULT false`,
