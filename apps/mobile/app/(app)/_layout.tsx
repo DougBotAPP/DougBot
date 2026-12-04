@@ -384,6 +384,8 @@ function AppStack() {
       <Stack.Screen name="file-share" options={requestsSheet} />
       <Stack.Screen name="code" options={formSheet} />
       <Stack.Screen name="chart" options={formSheet} />
+      {/* A message's table in full screen: its header row stands below an opaque bar as the rows scroll under it. */}
+      <Stack.Screen name="table" options={pushed} />
       <Stack.Screen
         name="images"
         options={{

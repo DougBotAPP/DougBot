@@ -67,14 +67,18 @@ describe("someone else's bubble", () => {
     }
   });
 
-  test("the quiet words inside a bubble take muted, not faint (a step quieter than muted on the dark fill)", async () => {
+  test("list ordinals keep AA contrast in faint while quiet bubble words stay muted", async () => {
+    for (const scheme of ["dark", "light"] as const) {
+      const c = appColors(scheme);
+      expect(contrastOf(c.faint, c.bubbleTheirs)).toBeGreaterThanOrEqual(4.5);
+    }
     const dark = appColors("dark");
     expect(contrastOf(dark.faint, dark.bubbleTheirs)).toBeLessThan(contrastOf(dark.muted, dark.bubbleTheirs));
     const row = await read("chat/MessageRow.tsx");
     expect(row).toContain('tone={inBubble ? "muted" : "faint"}');
     expect(row).toContain("<HelpingTag consultation={helping} channelId={m.channelId} inBubble={inBubble} />");
     expect(await read("chat/MessageText.tsx")).toContain(
-      '<Text variant={variant} tone="muted" style={[line, styles.mark, inked]}',
+      '<Text variant={variant} tone="faint" style={[line, styles.ordinal, inked]}',
     );
   });
 
