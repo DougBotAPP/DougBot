@@ -17921,7 +17921,7 @@ export const en = {
     },
     replyGone: "The message you were replying to isn't here anymore.",
     wallet: {
-      off: "This server has no Doug Wallet. Its own keys, where set, still work.",
+      off: "Doug Wallet isn't available here. Keys of your own, where set, still work.",
       unavailable: "Doug Wallet didn't answer just now. Try again in a moment.",
       noCredits: "There aren't enough credits for this. Add credits in Doug Wallet and try again.",
       refused: "The service refused this request. Check what was asked and try again.",
@@ -27485,7 +27485,7 @@ export const en = {
     },
     line: {
       own: "using your own key",
-      platform: "included on this server",
+      platform: "included here",
     },
     price: {
       minute: "{{credits}} credits a minute",

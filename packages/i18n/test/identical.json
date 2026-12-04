@@ -413,6 +413,9 @@
       "integrations.badge"
     ],
     "es": [
+      "wallet.title",
+      "wallet.services.gpt-live.name",
+      "wallet.services.jev.name",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.whatsapp",
@@ -774,6 +777,13 @@
       "integrations.colorOf"
     ],
     "fr": [
+      "wallet.title",
+      "wallet.services.gpt-live.name",
+      "wallet.services.jev.name",
+      "wallet.count.transcriptions",
+      "wallet.count.pages",
+      "wallet.services.speech.name",
+      "wallet.history.kinds.usage",
       "approval.draft.body",
       "portal.history.version",
       "members.agentsCount",
@@ -1389,6 +1399,9 @@
       "approval.change.message"
     ],
     "de": [
+      "wallet.title",
+      "wallet.services.gpt-live.name",
+      "wallet.services.jev.name",
       "approval.draft.bcc",
       "portal.history.version",
       "liveVoice.phoneLine.gptLive",
@@ -1969,6 +1982,9 @@
       "devices.permission.names.automation"
     ],
     "it": [
+      "wallet.title",
+      "wallet.services.gpt-live.name",
+      "wallet.services.jev.name",
       "portal.history.slide",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
@@ -2446,6 +2462,13 @@
       "integrations.badge"
     ],
     "nl": [
+      "wallet.title",
+      "wallet.services.gpt-live.name",
+      "wallet.services.jev.name",
+      "wallet.credits",
+      "wallet.creditsCount",
+      "wallet.packs.bonus",
+      "wallet.rail",
       "approval.draft.bcc",
       "install.scene.open",
       "members.agentsCount",
@@ -3206,6 +3229,9 @@
       "devices.permission.names.camera"
     ],
     "ja": [
+      "wallet.title",
+      "wallet.services.gpt-live.name",
+      "wallet.services.jev.name",
       "approval.draft.bcc",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
@@ -3447,6 +3473,9 @@
       "bugReport.pullRequest"
     ],
     "ko": [
+      "wallet.title",
+      "wallet.services.gpt-live.name",
+      "wallet.services.jev.name",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.whatsapp",
@@ -3681,6 +3710,9 @@
       "bugReport.pullRequest"
     ],
     "zh-Hans": [
+      "wallet.title",
+      "wallet.services.gpt-live.name",
+      "wallet.services.jev.name",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.whatsapp",
@@ -3904,6 +3936,10 @@
       "bugReport.pullRequest"
     ],
     "id": [
+      "wallet.title",
+      "wallet.services.gpt-live.name",
+      "wallet.services.jev.name",
+      "wallet.packs.bonus",
       "approval.draft.bcc",
       "portal.history.slide",
       "liveVoice.phoneLine.gptLive",
@@ -4313,6 +4349,9 @@
       "toolNames.noun.media"
     ],
     "tr": [
+      "wallet.title",
+      "wallet.services.gpt-live.name",
+      "wallet.services.jev.name",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.whatsapp",
@@ -4591,6 +4630,9 @@
       "lab.review.video"
     ],
     "pl": [
+      "wallet.title",
+      "wallet.services.gpt-live.name",
+      "wallet.services.jev.name",
       "members.agentsCount",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
@@ -4987,6 +5029,9 @@
       "onboarding.first.agents"
     ],
     "ru": [
+      "wallet.title",
+      "wallet.services.gpt-live.name",
+      "wallet.services.jev.name",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.whatsapp",

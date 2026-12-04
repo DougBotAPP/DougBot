@@ -17028,6 +17028,13 @@
       "lockAdminsOnly": "Hanya Admin yang bisa mengunci halaman."
     },
     "replyGone": "Pesan yang kamu balas sudah tidak ada.",
+    "wallet": {
+      "off": "Doug Wallet tidak tersedia di sini. Kunci sendiri, jika ada, tetap berfungsi.",
+      "unavailable": "Doug Wallet tidak menjawab saat ini. Coba lagi sebentar lagi.",
+      "noCredits": "Kredit tidak cukup untuk ini. Tambahkan kredit di Doug Wallet lalu coba lagi.",
+      "refused": "Layanan menolak permintaan ini. Periksa apa yang diminta lalu coba lagi.",
+      "serviceUnavailable": "Layanan kredit tidak menjawab saat ini. Coba lagi sebentar lagi."
+    },
     "media": {
       "off": "GIF dan stiker dinonaktifkan di ruang kerja ini.",
       "notFound": "GIF itu sudah tidak tersedia. Pilih yang lain.",
@@ -25807,6 +25814,165 @@
       "active": "Rapat berjalan ({{n}})",
       "leave": "Keluar",
       "transcript": "Transkrip →"
+    }
+  },
+  "wallet": {
+    "title": "Doug Wallet",
+    "available": "Saldo tersedia",
+    "credits_other": "kredit",
+    "creditsCount_other": "{{formatted}} kredit",
+    "worth": "≈ {{amount}}",
+    "pace": {
+      "days_other": "cukup sekitar {{count}} hari dengan laju saat ini",
+      "weeks_other": "cukup sekitar {{count}} minggu dengan laju saat ini",
+      "months_other": "cukup sekitar {{count}} bulan dengan laju saat ini",
+      "year": "cukup lebih dari setahun dengan laju saat ini"
+    },
+    "add": "Tambah kredit",
+    "facts": {
+      "month": "Bulan ini",
+      "topup": "Isi ulang terakhir",
+      "topupValue": "{{amount}} · {{date}}",
+      "price": "Harga",
+      "priceValue": "biaya + {{percent}}%"
+    },
+    "empty": {
+      "lead": "Tambahkan kredit untuk menyalakan apa yang ada di DougBot.",
+      "text": "Suara di panggilan, transkripsi, pencarian web, gambar, dan video, tanpa menempel kunci apa pun."
+    },
+    "readOnly": "Yang mengurus tagihan di sini menambahkan kredit.",
+    "unavailable": "Dompet tidak menjawab saat ini. Coba lagi sebentar lagi.",
+    "month": {
+      "title": "Yang dibayar dompet pada {{month}}",
+      "since": "sejak {{date}}",
+      "bar": "Bulan ini per layanan",
+      "nothing": "Belum ada pengeluaran bulan ini."
+    },
+    "count": {
+      "generations_other": "{{formatted}} pembuatan",
+      "monthly": "bulanan",
+      "calls_other": "{{formatted}} panggilan",
+      "uses_other": "{{formatted}} penggunaan",
+      "transcriptions_other": "{{formatted}} transkripsi",
+      "voiceNotes_other": "{{formatted}} pesan suara",
+      "searches_other": "{{formatted}} pencarian",
+      "pages_other": "{{formatted}} halaman"
+    },
+    "paidBy": {
+      "own": "kunci sendiri",
+      "platform": "termasuk",
+      "off": "mati"
+    },
+    "line": {
+      "own": "memakai kunci Anda sendiri",
+      "platform": "termasuk di sini"
+    },
+    "price": {
+      "minute": "{{credits}} kredit per menit",
+      "hour": "{{credits}} kredit per jam",
+      "month": "{{credits}} kredit per bulan",
+      "call": "{{credits}} kredit per panggilan",
+      "query": "{{credits}} kredit per pencarian",
+      "page": "{{credits}} kredit per halaman",
+      "generation": "{{credits}} kredit per pembuatan"
+    },
+    "switchLabel": "Bayar {{name}} dengan dompet",
+    "services": {
+      "media": {
+        "name": "Gambar dan video",
+        "line": "yang Anda dan agen buat di Media"
+      },
+      "fixed-ip": {
+        "name": "IP tetap Brasil",
+        "line": "alamat Brasil untuk komputer"
+      },
+      "house-voice": {
+        "name": "Suara bawaan dan telepon",
+        "line": "panggilan di aplikasi dan lewat telepon"
+      },
+      "gpt-live": {
+        "name": "GPT-Live",
+        "line": "suara OpenAI di panggilan"
+      },
+      "jev": {
+        "name": "Jev",
+        "line": "siapa yang menjawab, penilai, membaca layar"
+      },
+      "house-ai": {
+        "name": "AI cadangan",
+        "line": "menjawab saat AI workspace mati"
+      },
+      "navigator": {
+        "name": "Navigator",
+        "line": "merencanakan tugas Doug di web"
+      },
+      "speech": {
+        "name": "Transkripsi",
+        "line": "pesan suara, dikte, video, dan rapat menjadi teks"
+      },
+      "tts": {
+        "name": "Suara di WhatsApp",
+        "line": "pesan suara yang dikirim agen di WhatsApp"
+      },
+      "web-search": {
+        "name": "Pencarian web",
+        "line": "pencarian dan gambar dari web"
+      },
+      "web-scrape": {
+        "name": "Membaca halaman",
+        "line": "halaman yang tidak terbuka dengan pembacaan biasa"
+      },
+      "places": {
+        "name": "Tempat",
+        "line": "alamat dan usaha di peta"
+      },
+      "other": {
+        "name": "Lainnya",
+        "line": "penggunaan dompet lainnya"
+      }
+    },
+    "packs": {
+      "title": "Tambah kredit",
+      "pay": "Pix atau kartu · Mercado Pago",
+      "trust": "Kredit masuk begitu pembayaran dikonfirmasi.",
+      "highlight": "Paling banyak dipilih",
+      "bonus": "+{{percent}}% bonus",
+      "label": "{{credits}} kredit seharga {{price}}",
+      "labelBonus": "{{credits}} kredit seharga {{price}}, bonus {{percent}}%"
+    },
+    "topup": {
+      "pending": "Menunggu Mercado Pago mengonfirmasi pembayaran…",
+      "approved": "Pembayaran disetujui: +{{credits}} kredit.",
+      "rejected": "Pembayaran tidak disetujui. Tidak ada yang ditagih."
+    },
+    "history": {
+      "title": "Riwayat",
+      "empty": "Belum ada apa pun di dompet.",
+      "balance": "saldo {{balance}}",
+      "waiting": "Isi ulang {{amount}} menunggu pembayaran",
+      "kinds": {
+        "topup": "Isi ulang",
+        "reserve": "Gambar atau video",
+        "release": "Gambar atau video dikembalikan",
+        "adjust": "Penyesuaian",
+        "call": "Panggilan telepon",
+        "ai": "AI cadangan",
+        "usage": "Layanan"
+      }
+    },
+    "brains": "Otak para agen (Claude, ChatGPT, Gemini…) dihubungkan terpisah.",
+    "brainsLink": "Akun AI",
+    "entry": {
+      "text": "Membayar suara, Jev, transkripsi, pencarian, gambar, dan semua yang bukan otak agen.",
+      "open": "Buka Doug Wallet"
+    },
+    "rail": "Doug Wallet · {{credits}} kredit",
+    "card": {
+      "pays": "Doug Wallet membayar ini di sini.",
+      "paysPrice": "Doug Wallet membayar ini di sini: {{price}}.",
+      "open": "Buka Doug Wallet",
+      "ownKey": "Pakai kunci saya sendiri",
+      "ownKeyUsed": "Kunci Anda sendiri yang dipakai. Tidak ada yang ditagihkan ke Doug Wallet."
     }
   }
 }

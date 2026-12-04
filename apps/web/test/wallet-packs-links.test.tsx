@@ -114,7 +114,7 @@ test("the wallet's refusals read as words, each with what to do", () => {
   const i18n = createI18n("pt-BR");
   const say = (code: string) => errorText(i18n.t, new ApiError(402, code, "x"), "pt-BR");
   expect(say("wallet.off")).toBe(
-    "Este servidor não tem a Doug Wallet. As chaves próprias, onde houver, continuam valendo.",
+    "A Doug Wallet não está disponível aqui. As chaves próprias, onde houver, continuam valendo.",
   );
   expect(say("media.no_credits")).toBe("Faltam créditos para isso. Adicione créditos na Doug Wallet e tente de novo.");
   expect(say("media.refused")).toBe("O serviço recusou o pedido. Confira o que foi pedido e tente de novo.");

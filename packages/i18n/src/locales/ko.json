@@ -16968,6 +16968,13 @@
       "lockAdminsOnly": "관리자만 페이지를 잠글 수 있어요."
     },
     "replyGone": "답장하려던 메시지가 더 이상 없습니다.",
+    "wallet": {
+      "off": "여기서는 Doug Wallet을 사용할 수 없습니다. 자체 키가 있다면 그대로 사용할 수 있습니다.",
+      "unavailable": "Doug Wallet이 지금 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
+      "noCredits": "크레딧이 부족합니다. Doug Wallet에서 크레딧을 추가하고 다시 시도하세요.",
+      "refused": "서비스가 요청을 거절했습니다. 요청한 내용을 확인하고 다시 시도하세요.",
+      "serviceUnavailable": "크레딧 서비스가 지금 응답하지 않았습니다. 잠시 후 다시 시도하세요."
+    },
     "media": {
       "off": "이 워크스페이스에서는 GIF와 스티커가 꺼져 있어요.",
       "notFound": "그 GIF는 더 이상 사용할 수 없어요. 다른 걸 고르세요.",
@@ -25696,6 +25703,165 @@
       "active": "진행 중인 회의({{n}})",
       "leave": "나가기",
       "transcript": "녹취록 →"
+    }
+  },
+  "wallet": {
+    "title": "Doug Wallet",
+    "available": "사용 가능한 잔액",
+    "credits_other": "크레딧",
+    "creditsCount_other": "{{formatted}} 크레딧",
+    "worth": "≈ {{amount}}",
+    "pace": {
+      "days_other": "지금 속도로 약 {{count}}일 사용할 수 있습니다",
+      "weeks_other": "지금 속도로 약 {{count}}주 사용할 수 있습니다",
+      "months_other": "지금 속도로 약 {{count}}개월 사용할 수 있습니다",
+      "year": "지금 속도로 1년 넘게 사용할 수 있습니다"
+    },
+    "add": "크레딧 추가",
+    "facts": {
+      "month": "이번 달",
+      "topup": "마지막 충전",
+      "topupValue": "{{amount}} · {{date}}",
+      "price": "가격",
+      "priceValue": "원가 + {{percent}}%"
+    },
+    "empty": {
+      "lead": "크레딧을 추가하면 DougBot에 포함된 기능이 켜집니다.",
+      "text": "통화 음성, 받아쓰기, 웹 검색, 이미지와 동영상을 키 없이 사용할 수 있습니다."
+    },
+    "readOnly": "이곳의 결제를 관리하는 사람이 크레딧을 추가합니다.",
+    "unavailable": "지갑이 지금 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
+    "month": {
+      "title": "{{month}}에 지갑이 지불한 내역",
+      "since": "{{date}}부터",
+      "bar": "서비스별 이번 달",
+      "nothing": "이번 달에는 아직 사용한 것이 없습니다."
+    },
+    "count": {
+      "generations_other": "생성 {{formatted}}건",
+      "monthly": "매월",
+      "calls_other": "통화 {{formatted}}건",
+      "uses_other": "사용 {{formatted}}회",
+      "transcriptions_other": "받아쓰기 {{formatted}}건",
+      "voiceNotes_other": "음성 메시지 {{formatted}}건",
+      "searches_other": "검색 {{formatted}}회",
+      "pages_other": "{{formatted}}페이지"
+    },
+    "paidBy": {
+      "own": "자체 키",
+      "platform": "포함",
+      "off": "꺼짐"
+    },
+    "line": {
+      "own": "자체 키 사용 중",
+      "platform": "여기에 포함"
+    },
+    "price": {
+      "minute": "분당 {{credits}} 크레딧",
+      "hour": "시간당 {{credits}} 크레딧",
+      "month": "월 {{credits}} 크레딧",
+      "call": "통화당 {{credits}} 크레딧",
+      "query": "검색당 {{credits}} 크레딧",
+      "page": "페이지당 {{credits}} 크레딧",
+      "generation": "생성당 {{credits}} 크레딧"
+    },
+    "switchLabel": "{{name}}을(를) 지갑으로 결제",
+    "services": {
+      "media": {
+        "name": "이미지와 동영상",
+        "line": "나와 에이전트가 미디어에서 생성하는 것"
+      },
+      "fixed-ip": {
+        "name": "브라질 고정 IP",
+        "line": "컴퓨터용 브라질 주소"
+      },
+      "house-voice": {
+        "name": "하우스 보이스와 전화",
+        "line": "앱과 전화로 하는 통화"
+      },
+      "gpt-live": {
+        "name": "GPT-Live",
+        "line": "통화 속 OpenAI의 음성"
+      },
+      "jev": {
+        "name": "Jev",
+        "line": "누가 답할지, 판정, 화면 읽기"
+      },
+      "house-ai": {
+        "name": "예비 AI",
+        "line": "워크스페이스의 AI가 멈추면 답합니다"
+      },
+      "navigator": {
+        "name": "내비게이터",
+        "line": "웹에서 Doug의 작업을 계획합니다"
+      },
+      "speech": {
+        "name": "받아쓰기",
+        "line": "음성 메시지, 받아쓰기, 동영상, 회의를 텍스트로"
+      },
+      "tts": {
+        "name": "WhatsApp 음성",
+        "line": "에이전트가 WhatsApp으로 보내는 음성 메시지"
+      },
+      "web-search": {
+        "name": "웹 검색",
+        "line": "웹 검색과 이미지"
+      },
+      "web-scrape": {
+        "name": "페이지 읽기",
+        "line": "일반 읽기로는 열리지 않는 페이지"
+      },
+      "places": {
+        "name": "장소",
+        "line": "지도 위의 주소와 매장"
+      },
+      "other": {
+        "name": "기타",
+        "line": "지갑의 기타 사용"
+      }
+    },
+    "packs": {
+      "title": "크레딧 추가",
+      "pay": "Pix 또는 카드 · Mercado Pago",
+      "trust": "결제가 확인되는 즉시 충전됩니다.",
+      "highlight": "가장 많이 선택",
+      "bonus": "+{{percent}}% 보너스",
+      "label": "{{price}}에 {{credits}} 크레딧",
+      "labelBonus": "{{price}}에 {{credits}} 크레딧, {{percent}}% 보너스"
+    },
+    "topup": {
+      "pending": "Mercado Pago가 결제를 확인하기를 기다리는 중…",
+      "approved": "결제 승인: +{{credits}} 크레딧.",
+      "rejected": "결제가 승인되지 않았습니다. 청구된 금액은 없습니다."
+    },
+    "history": {
+      "title": "기록",
+      "empty": "아직 지갑에 아무것도 없습니다.",
+      "balance": "잔액 {{balance}}",
+      "waiting": "{{amount}} 충전이 결제를 기다리는 중",
+      "kinds": {
+        "topup": "충전",
+        "reserve": "이미지 또는 동영상",
+        "release": "이미지 또는 동영상 환불",
+        "adjust": "조정",
+        "call": "전화",
+        "ai": "예비 AI",
+        "usage": "서비스"
+      }
+    },
+    "brains": "에이전트의 두뇌(Claude, ChatGPT, Gemini…)는 따로 연결합니다.",
+    "brainsLink": "AI 계정",
+    "entry": {
+      "text": "음성, Jev, 받아쓰기, 검색, 이미지 등 에이전트의 두뇌가 아닌 모든 것을 지불합니다.",
+      "open": "Doug Wallet 열기"
+    },
+    "rail": "Doug Wallet · {{credits}} 크레딧",
+    "card": {
+      "pays": "여기서는 Doug Wallet이 이것을 지불합니다.",
+      "paysPrice": "여기서는 Doug Wallet이 이것을 지불합니다: {{price}}.",
+      "open": "Doug Wallet 열기",
+      "ownKey": "내 키 사용",
+      "ownKeyUsed": "사용 중인 것은 자체 키입니다. Doug Wallet에는 아무것도 청구되지 않습니다."
     }
   }
 }

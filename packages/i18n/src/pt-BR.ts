@@ -17853,7 +17853,7 @@ export const ptBR = {
     replyGone: "A mensagem que você estava respondendo não está mais aqui.",
     /** GIFs and stickers (ADR 0091). */
     wallet: {
-      off: "Este servidor não tem a Doug Wallet. As chaves próprias, onde houver, continuam valendo.",
+      off: "A Doug Wallet não está disponível aqui. As chaves próprias, onde houver, continuam valendo.",
       unavailable: "A Doug Wallet não respondeu agora. Tente de novo em instantes.",
       noCredits: "Faltam créditos para isso. Adicione créditos na Doug Wallet e tente de novo.",
       refused: "O serviço recusou o pedido. Confira o que foi pedido e tente de novo.",
@@ -27229,7 +27229,7 @@ export const ptBR = {
     },
     line: {
       own: "usando a sua chave própria",
-      platform: "incluído neste servidor",
+      platform: "incluído aqui",
     },
     price: {
       minute: "{{credits}} créditos por minuto",
