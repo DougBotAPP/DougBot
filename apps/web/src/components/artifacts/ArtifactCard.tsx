@@ -14,8 +14,11 @@ import { PollCard } from "@/components/blocks/PollCard";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { LiveCover } from "@/components/live/LiveCover";
 import { openLivePage } from "@/components/live/open";
+import { useSaveAsAppAction } from "@/components/local-apps/SaveAsApp";
+import { useLocalAppsWords } from "@/components/local-apps/words";
 import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
+import { useLocalAppsOn } from "@/components/SidebarSetup";
 import { contextMenuHandler, type MenuEntry } from "@/lib/context-menu";
 import { Markdown } from "@/lib/markdown";
 import { useArtifactDownload, useDeleteArtifact } from "./ArtifactActions";
@@ -52,6 +55,9 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
   const query = useArtifact(org.id, ref.deleted ? null : ref.id, ref.version);
   const a = query.data;
   const navigate = useNavigate();
+  const localAppsOn = useLocalAppsOn();
+  const localAppsWords = useLocalAppsWords();
+  const saveApp = useSaveAsAppAction(org.id, ref.id);
   // A live file is the file as it is now (ADR 0196 §7), whichever version the message named: its head's preview.
   const live = Boolean(a && isLiveFileKind(a.kind));
   const head = useArtifact(org.id, live && ref.version ? ref.id : null).data;
@@ -88,6 +94,18 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
   const actions = (): MenuEntry[] => [
     { kind: "item", id: "open", label: t("contextMenu.open"), icon: "eye", run: open },
     { kind: "item", id: "download", label: t("contextMenu.download"), icon: "download", run: save },
+    ...(localAppsOn && a.kind === "html"
+      ? ([
+          {
+            kind: "item",
+            id: "save-as-app",
+            label: localAppsWords.saveAsApp,
+            icon: "layers",
+            disabled: saveApp.isPending,
+            run: () => void saveApp.run(),
+          },
+        ] as const)
+      : []),
     ...(a.inDrive !== false
       ? ([
           { kind: "item", id: "share", label: t("share.button"), icon: "personAdd", run: () => share.open(a) },

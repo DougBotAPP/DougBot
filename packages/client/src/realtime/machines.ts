@@ -18,6 +18,7 @@ import { applyCrmEvent } from "../crm/queries";
 import { applyKanbanEvent } from "../kanban/queries";
 import { pacer } from "../lib/pace";
 import { isWorkspaceMode } from "../lib/workspace-mode";
+import { applyLocalAppsEvent } from "../local-apps/queries";
 
 const MACHINE_EVENTS = new Set([
   "machine.status",
@@ -368,8 +369,16 @@ export function applyConversationEvent(qc: QueryClient, orgId: string, event: Ch
         : { queryKey: keys.artifacts(orgId) },
     );
     const channelId = (event as { channelId?: unknown }).channelId;
-    if (type === "artifact.deleted" && typeof channelId === "string")
-      void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId] });
+    if (type === "artifact.deleted" && typeof channelId === "string") {
+      // Keep the conversation's loaded lists in place and flip only the removed file's attachment ref, matching what
+      // the server returns for deleted attachments (`{ id, deleted: true, title }`).
+      const lists = (k: readonly unknown[]) => k[4] === "messages" || k[4] === "thread";
+      if (typeof id === "string") markFileDeleted(qc, orgId, channelId, id);
+      void qc.invalidateQueries({
+        queryKey: ["org", orgId, "channel", channelId],
+        predicate: (q) => typeof id !== "string" || !lists(q.queryKey),
+      });
+    }
     return true;
   }
   if (event.type === "memory.updated") {
@@ -377,6 +386,36 @@ export function applyConversationEvent(qc: QueryClient, orgId: string, event: Ch
     return true;
   }
   return false;
+}
+
+/**
+ * Updates loaded message lists in a channel when a file is deleted, replacing matching attachment entries with
+ * `{ id, deleted: true, title }`. Returns whether any loaded list held that file.
+ */
+export function markFileDeleted(qc: QueryClient, orgId: string, channelId: string, artifactId: string): boolean {
+  let found = false;
+  const lists = {
+    queryKey: ["org", orgId, "channel", channelId],
+    predicate: ({ queryKey: k }: { queryKey: readonly unknown[] }) => k[4] === "messages" || k[4] === "thread",
+  };
+  qc.setQueriesData<unknown>(lists, (data: unknown) => {
+    if (!Array.isArray(data)) return data;
+    const list = data as { meta?: Record<string, unknown> | null }[];
+    let changed = false;
+    const next = list.map((m) => {
+      const files = m?.meta?.artifacts;
+      if (!Array.isArray(files) || !files.some((f) => f?.id === artifactId && f?.deleted !== true)) return m;
+      changed = true;
+      const artifacts = files.map((f) =>
+        f?.id === artifactId ? { id: artifactId, deleted: true, title: typeof f.title === "string" ? f.title : "" } : f,
+      );
+      return { ...m, meta: { ...m.meta, artifacts } };
+    });
+    if (!changed) return data;
+    found = true;
+    return next;
+  });
+  return found;
 }
 
 /**
@@ -541,6 +580,7 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   // Someone changed a board (docs/adr/doug-0050-boards.md) or CRM entity (doug-0088).
   if (applyKanbanEvent(qc, orgId, event)) return true;
   if (applyCrmEvent(qc, orgId, event)) return true;
+  if (applyLocalAppsEvent(qc, orgId, event)) return true;
   // The Drive's lists and its trash; a file's own content follows its conversation (`applyConversationEvent`).
   if (event.type === "artifacts.changed") {
     readList(qc, `${orgId}:drive`, {

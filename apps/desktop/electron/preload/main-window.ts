@@ -62,6 +62,7 @@ if (info) {
       connectorReturn: true,
       workspaces: true,
       appIcon: true,
+      localApps: true,
       renderer: info.renderer,
       system: info.system,
       engine: "electron",

@@ -9,6 +9,7 @@ import type { OnboardingStepId } from "../lib/onboarding";
 import { type LodiPrefs, lodiPrefsOf } from "../lib/right-hand-prefs";
 import { CLOUD_SERVER, withoutTrailingSlashes } from "../lib/server";
 import { createLiveApi } from "../live/api";
+import { createLocalAppsApi } from "../local-apps/api";
 import { createMarketplaceApi } from "../marketplace/api";
 import type { MediaGenerationView, MediaOverview, MediaRef, MediaTopup } from "../media/types";
 import { consultSeeds } from "../realtime/consults";
@@ -223,6 +224,7 @@ import type {
   MemoryReviewSettings,
   Message,
   MessageCard,
+  MessageCards,
   MessagePin,
   Mission,
   MissionBrain,
@@ -355,6 +357,7 @@ import type {
   WorkingRun,
   WorkspaceActionCard,
   WorkspaceActionCardView,
+  WorkspaceBoot,
   WorkspaceLimits,
   XcodeFixView,
 } from "./types";
@@ -980,6 +983,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       legal: () => request<LegalFacts>("/api/app/legal"),
       telemetry: () => nullOn(404, () => request<ServerTelemetry>("/api/app/telemetry")),
       setTelemetry: (enabled) => request<ServerTelemetry>("/api/app/telemetry", { method: "PUT", json: { enabled } }),
+      reportVitals: (report) => request<void>("/api/app/client-vitals", { method: "POST", json: report }),
       serverUpdate: () => nullOn(404, () => request<ServerUpdate>("/api/app/server-update")),
       requestServerUpdate: () => request<ServerUpdate>("/api/app/server-update", { method: "POST", json: {} }),
       sendFeedback: (input) => request<void>("/api/app/feedback", { json: input }),
@@ -1148,6 +1152,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       issuesView: async (orgId) => (await request<{ view: IssuesView }>(`${org(orgId)}/me/issues-view`)).view,
       setIssuesView: async (orgId, view) =>
         (await request<{ view: IssuesView }>(`${org(orgId)}/me/issues-view`, { method: "PUT", json: { view } })).view,
+      boot: (orgId, parts) =>
+        request<WorkspaceBoot>(`${org(orgId)}/boot`, {
+          query: parts?.length ? { parts: parts.join(",") } : undefined,
+          askAgainAfterMs: ASK_AGAIN_MS,
+        }),
       sidebarView: async (orgId) => (await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`)).view,
       setSidebarView: async (orgId, view) =>
         (await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`, { method: "PUT", json: { view } })).view,
@@ -1713,12 +1722,20 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         })) ?? null,
       messages: async (orgId, channelId, options = {}) => {
         const path = `${org(orgId)}/channels/${enc(channelId)}/messages`;
-        const query = { threadId: options.threadId, before: options.before, limit: options.limit };
-        const { messages } = await request<{ messages: Message[] }>(path, {
+        const include = options.onCards ? "cards" : undefined;
+        const query = {
+          threadId: options.threadId,
+          before: options.before,
+          after: options.after,
+          limit: options.limit,
+          include,
+        };
+        const { messages, cards } = await request<{ messages: Message[]; cards?: MessageCards }>(path, {
           query,
           askAgainAfterMs: ASK_AGAIN_MS,
         });
         steerStore.seed(channelId, messages);
+        if (cards) options.onCards?.(cards);
         return messages;
       },
       post: async (orgId, channelId, input) => {
@@ -2324,6 +2341,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     dashboards: createDashboardsApi(request),
     kanban: createKanbanApi(request, files),
     marketplace: createMarketplaceApi(request),
+    localApps: createLocalAppsApi(request),
     crm: createCrmApi(request, files),
     calibration: createCalibrationApi(request),
     media: {
