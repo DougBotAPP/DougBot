@@ -24,8 +24,8 @@
   padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-full);
-  background: var(--lab-control, var(--plate));
-  box-shadow: inset 0 0 0 1px var(--lab-hair, var(--line));
+  background: var(--lab-lens-hover-bg, var(--plate));
+  box-shadow: var(--lab-lens-hover-shadow, inset 0 0 0 1px var(--line));
   color: var(--ink2);
   font: inherit;
   font-size: 12.5px;
@@ -40,12 +40,14 @@
 }
 .proof-line__chip:hover {
   color: var(--ink);
-  background: var(--lab-active, var(--hover));
+  background: var(--lab-lens-bg, var(--hover));
+  box-shadow: var(--lab-lens-shadow, inset 0 0 0 1px var(--line2));
 }
 .proof-line__chip--still,
 .proof-line__chip--still:hover {
   color: var(--ink2);
-  background: var(--lab-control, var(--plate));
+  background: var(--lab-lens-hover-bg, var(--plate));
+  box-shadow: var(--lab-lens-hover-shadow, inset 0 0 0 1px var(--line));
   cursor: default;
 }
 html:not([data-pointer]) .proof-line__chip:focus-visible {

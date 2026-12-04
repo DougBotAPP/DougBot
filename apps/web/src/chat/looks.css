@@ -99,6 +99,7 @@
   max-width: var(--bubble-w);
   padding: 10px 16px;
   border-radius: 20px;
+  border-top-left-radius: 6px;
   background: var(--msg-bubble);
   transition: filter 0.12s;
 }

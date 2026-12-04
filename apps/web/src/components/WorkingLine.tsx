@@ -115,9 +115,9 @@ export function TypingMark() {
 }
 
 /**
- * Calm chat's agent at work (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): a quiet pill
- * with the hopping agent mark beside three pulsing dots under the last message, its words for a screen reader alone.
- * No step, no clock, no name.
+ * Calm chat's agent at work (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the tiny
+ * borderless hopping Doug mascot beside three small pulsing dots under the last message, its words for a screen
+ * reader alone. No border, no pill, no step, no clock, no name.
  */
 export function CalmTyping({ agentId, label }: { agentId?: string | null; label: string }) {
   const dark = useIsDarkTheme();
@@ -134,7 +134,7 @@ export function CalmTyping({ agentId, label }: { agentId?: string | null; label:
     <div className="calm-typing" role="status">
       <span className="calm-typing__bot" aria-hidden="true">
         {isDoug ? (
-          <DougFace size={18} art="head" face="thinking" alive dark={dark} />
+          <DougFace size={15} art="head" face="thinking" alive dark={dark} />
         ) : (
           <AgentAvatar agentId={agentId} name={label} size="xs" state="thinking" />
         )}

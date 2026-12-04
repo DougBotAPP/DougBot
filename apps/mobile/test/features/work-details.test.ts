@@ -54,7 +54,7 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
     expect(calm).not.toContain("LineStop");
     expect(calm).not.toContain("took");
     expect(live).toContain("calmBubble: {");
-    expect(live).toContain("dotCalm: { width: 5, height: 5, borderRadius: 2.5 },");
+    expect(live).toContain("dotCalm: { width: 4, height: 4, borderRadius: 2 },");
     expect(source("ChatScreen.tsx")).toContain("busy: longBusy,");
     // Background work: nothing in the conversation but a failure, and no bar over the composer.
     const work = source("WorkLine.tsx");
