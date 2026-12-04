@@ -99,7 +99,7 @@ in a sheet), which already says what the web's live line and card say; the card 
 ## Adendo (2026-12-04): calm chat
 
 People kept reading the conversation as a control panel: "✓ Feito · 7 passos" under every reply, "Pronto em 7 min ·
-Passos · 4", "#97" beside a PDF, "ana@acme.com" as a chip, the two agents' pill "Doug ⇄ Piseiro · esperando uma resposta
+Passos · 4", "#97" beside a PDF, "ana@acme.com" as a chip, the two agents' pill "Doug ⇄ Rosa · esperando uma resposta
 4 s" (its time spilling past the pill on a narrow phone) and the same wait said again over the composer. The owner
 picked, from two reference apps, a conversation that shows only words and what was delivered.
 
