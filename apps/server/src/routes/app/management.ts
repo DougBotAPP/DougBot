@@ -638,7 +638,8 @@ export function managementRoutes(deps: AppDeps) {
   const mediaAvailable = async (orgId: string) => ({
     // The provider follows the installation's key, which its owner may add or remove at any time.
     gifsAvailable: adapters.gifs?.available() ?? false,
-    voiceAvailable: deps.extras?.speech?.available() ?? false,
+    // An engine of the installation's own, or the workspace's Doug Wallet while it pays (doug-0135 §8.6).
+    voiceAvailable: (await deps.extras?.speech?.availableFor(orgId)) ?? false,
     // Jev judges an agent's media: the installation's key or week, else the workspace's Doug Wallet paying it
     // (docs/adr/doug-0135-doug-wallet.md §8.4).
     agentMediaAvailable: deps.extras?.jevKey

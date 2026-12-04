@@ -8,6 +8,8 @@ import {
   closedRefusal,
   composioConnectorsOf,
   connectOverHttp,
+  createWalletVoiceOut,
+  type DougWallet,
   ForbiddenError,
   getMembership,
   MisconfiguredError,
@@ -79,19 +81,30 @@ export const whatsappDeps = (deps: AppDeps): WhatsAppHearDeps & { artifacts?: Ar
   keyWrappers: [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
   pubsub: deps.adapters.pubsub,
   hookBase: (deps.config.WHATSAPP_HOOK_URL ?? deps.config.PUBLIC_URL).replace(/\/+$/, ""),
-  voiceOut: whatsappVoiceOut(deps.config.ELEVENLABS_API_KEY),
+  voiceOut: whatsappVoiceOut(deps.config.ELEVENLABS_API_KEY, deps.extras?.wallet?.wallet),
   metaGateway: whatsappMeta(deps.extras?.http),
   ...(deps.extras?.speech ? { speech: deps.extras.speech.chain } : {}),
   ...(deps.extras?.artifacts ? { artifacts: deps.extras.artifacts } : {}),
 });
 
 let voiceOut: { key: string; out: VoiceOut } | null = null;
+const walletVoices = new WeakMap<DougWallet, VoiceOut>();
 /**
  * The agents' voice notes on WhatsApp (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-15): ElevenLabs with the
- * key that already hears voice messages; one per process, so its list of voices is kept between requests.
+ * key that already hears voice messages; one per process, so its list of voices is kept between requests. Without a
+ * key, on a server that reaches Doug Wallet through DougBot's relay, the relay's voice paid by each workspace's wallet
+ * (docs/adr/doug-0135-doug-wallet.md §8.6).
  */
-export function whatsappVoiceOut(key: string | undefined): VoiceOut | null {
-  if (!key) return null;
+export function whatsappVoiceOut(key: string | undefined, wallet?: DougWallet | null): VoiceOut | null {
+  if (!key) {
+    if (wallet?.mode !== "relay") return null;
+    let out = walletVoices.get(wallet);
+    if (!out) {
+      out = createWalletVoiceOut(wallet);
+      walletVoices.set(wallet, out);
+    }
+    return out;
+  }
   if (voiceOut?.key !== key) voiceOut = { key, out: createElevenLabsVoiceOut(key) };
   return voiceOut.out;
 }

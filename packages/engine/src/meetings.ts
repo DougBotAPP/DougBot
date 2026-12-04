@@ -15,6 +15,7 @@ import {
   type PubSub,
   type SpeechEngine,
   SpeechError,
+  speechEnginesFor,
 } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, gte, isNull, lte, notInArray, or, schema, sql } from "@dougbot/db";
 import { getAgent } from "./agents";
@@ -312,12 +313,11 @@ export interface MeetingSessionView {
   recentSegments?: MeetingSegmentView[];
 }
 
-function defaultSpeechModeFor(speech?: SpeechSettings | null): {
+function defaultSpeechModeFor(chain: SpeechEngine[]): {
   mode: MeetingSpeechMode;
   localFirst: boolean;
   available: boolean;
 } {
-  const chain = speech?.chain() ?? [];
   const eligible = chain.filter((e) => !ASYNC_POLLING_STT_PROVIDERS.has(e.id));
   const localFirst = eligible[0]?.id === "local";
   return { mode: localFirst ? "local_only" : "chain", localFirst, available: eligible.length > 0 };
@@ -390,7 +390,8 @@ async function readOrgMeetingSettings(deps: MeetingDeps, orgId: string) {
     })
     .from(schema.organizationSettings)
     .where(eq(schema.organizationSettings.orgId, orgId));
-  const speechInfo = defaultSpeechModeFor(deps.speech);
+  // The engines that answer for this workspace: its Doug Wallet's only while ready (docs/adr/doug-0135-doug-wallet.md §8.6).
+  const speechInfo = defaultSpeechModeFor(await speechEnginesFor(deps.speech?.chain() ?? [], orgId));
   const speechMode: MeetingSpeechMode =
     row?.meetingSpeech === "local_only" || row?.meetingSpeech === "chain" ? row.meetingSpeech : speechInfo.mode;
   const fixedIpReady = Boolean(deps.fixedIpAvailable && row?.fixedIp && row.fixedIpStatus === "on");

@@ -129,6 +129,7 @@ import {
   createVaultToolSource,
   createVideoReviewToolSource,
   createWalletCharges,
+  createWalletSpeechEngine,
   createWebTaskToolSource,
   createWebToolSource,
   createWebWallet,
@@ -328,9 +329,9 @@ export function buildEngine(o: EngineOptions) {
           // The navigator of `web_task` (§8.5).
           navigator: () => Boolean(config.NAVIGATOR_OPENROUTER_KEY),
           // Speech to text on the environment's engines (§8.6).
-          speech: () => false,
+          speech: () => speechEnvEngines.length > 0,
           // The WhatsApp agent's voice notes (§8.6).
-          tts: () => false,
+          tts: () => Boolean(config.ELEVENLABS_API_KEY),
           // Web search (§8.7).
           "web-search": () => Boolean(config.BRAVE_SEARCH_API_KEY),
           // Page reading (§8.7).
@@ -1220,31 +1221,49 @@ export function buildEngine(o: EngineOptions) {
       }),
   };
   // Voice messages (ADR 0100): engines from the environment, and on any other server the one its owner sets.
+  const speechEnvEngines = envSpeechEngines(
+    config.SPEECH_ENGINES,
+    {
+      assemblyai: { apiKey: config.ASSEMBLYAI_API_KEY },
+      elevenlabs: { apiKey: config.ELEVENLABS_API_KEY },
+      soniox: { apiKey: config.SONIOX_API_KEY },
+      groq: { apiKey: config.GROQ_API_KEY },
+      openai: { apiKey: config.OPENAI_SPEECH_API_KEY },
+      deepinfra: { apiKey: config.DEEPINFRA_API_KEY },
+      local: {
+        baseUrl: config.LOCAL_SPEECH_URL,
+        model: config.LOCAL_SPEECH_MODEL,
+        apiKey: config.LOCAL_SPEECH_API_KEY,
+        warm: config.LOCAL_SPEECH_WARM === "on",
+      },
+    },
+    { fetch: o.speechFetch },
+  );
   const speech = createSpeechSettings({
     db,
     keyWrapper: adapters.keyWrapper,
     keyWrappers,
     envOnly: isAgentesCloud(config.PUBLIC_URL),
     fetch: o.speechFetch,
-    envEngines: envSpeechEngines(
-      config.SPEECH_ENGINES,
-      {
-        assemblyai: { apiKey: config.ASSEMBLYAI_API_KEY },
-        elevenlabs: { apiKey: config.ELEVENLABS_API_KEY },
-        soniox: { apiKey: config.SONIOX_API_KEY },
-        groq: { apiKey: config.GROQ_API_KEY },
-        openai: { apiKey: config.OPENAI_SPEECH_API_KEY },
-        deepinfra: { apiKey: config.DEEPINFRA_API_KEY },
-        local: {
-          baseUrl: config.LOCAL_SPEECH_URL,
-          model: config.LOCAL_SPEECH_MODEL,
-          apiKey: config.LOCAL_SPEECH_API_KEY,
-          warm: config.LOCAL_SPEECH_WARM === "on",
-        },
-      },
-      { fetch: o.speechFetch },
-    ),
+    envEngines: speechEnvEngines,
+    // Last in the chain, through DougBot's relay and paid by each workspace's Doug Wallet (doug-0135 §8.6).
+    walletEngine: dougWallet?.mode === "relay" ? createWalletSpeechEngine(dougWallet) : null,
   });
+  // Doug Wallet's speech (doug-0135 §8.6): what the relay serves other installations, and the wallet page's hooks.
+  walletRelayServices.speech = {
+    engines: () => speechEnvEngines,
+    voiceOut: config.ELEVENLABS_API_KEY ? whatsappVoiceOut(config.ELEVENLABS_API_KEY) : null,
+  };
+  walletOwn.speech = async () => speech.available();
+  walletOwn.tts = async () => Boolean(config.ELEVENLABS_API_KEY);
+  walletPrice.speech = async (pricing) => {
+    const perHour =
+      dougWallet?.mode === "relay"
+        ? (await dougWallet.relay?.services())?.services.find((s) => s.id === "speech")?.costNanoUsd
+        : speechEnvEngines[0]?.nanoUsdPerHour;
+    return typeof perHour === "number" ? { unit: "hour", credits: creditsAt(perHour, pricing) } : null;
+  };
+  walletPrice.tts = async () => null;
   // An audio file an agent opens is heard by the same engines as a voice message.
   artifacts.speech = speech.chain;
   meetings.speech = speech;
@@ -1362,7 +1381,7 @@ export function buildEngine(o: EngineOptions) {
     // Voice messages heard by the same engines as the app's (ADR 0100) before the agent reads them.
     speech: speech.chain,
     // And spoken, now and then, in the number's voice (ElevenLabs, the same key).
-    voiceOut: whatsappVoiceOut(config.ELEVENLABS_API_KEY),
+    voiceOut: whatsappVoiceOut(config.ELEVENLABS_API_KEY, dougWallet),
     // A GIF now and then, from the same search as the app's (docs/adr/doug-0008-whatsapp-gif.md).
     gifs: adapters.gifs ?? null,
     // Pictures, stickers, videos and documents they send, understood before the agent answers; a member's go to

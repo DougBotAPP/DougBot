@@ -1,4 +1,4 @@
-import { firstWords, ROUTE_LIMITS } from "@dougbot/adapters";
+import { firstWords, ROUTE_LIMITS, speechEnginesFor } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import { getAgent } from "../agents";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
@@ -114,7 +114,7 @@ export async function draftWhatsAppInstructions(
     if ((input.audio.durationMs ?? 0) > WHATSAPP_DIRECTION_AUDIO_MAX_SECONDS * 1000) {
       throw new ValidationError("The recording is too long", "whatsapp.recording_long");
     }
-    const engines = deps.speech?.() ?? [];
+    const engines = await speechEnginesFor(deps.speech?.() ?? [], orgId);
     if (engines.length === 0) throw new ConflictError("This server doesn't hear recordings", "whatsapp.voice_off");
     const words = await firstWords(
       engines,

@@ -1,0 +1,369 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  createFakeVoiceOut,
+  createMemoryBlobStore,
+  createMemoryPubSub,
+  DEFAULT_VOICE_OUT,
+  type SpeechEngine,
+  SpeechError,
+  VOICE_OUT_FAST_MODEL,
+  VOICE_OUT_MODEL,
+  VOICE_OUT_NANO_USD_PER_CHAR,
+  WalletRelayError,
+} from "@dougbot/adapters";
+import { eq, schema } from "@dougbot/db";
+import {
+  acceptVoiceClip,
+  createBlobStoreResolver,
+  createDougWallet,
+  createLocalKeyWrapper,
+  createOrganization,
+  createSpeechSettings,
+  createWalletSpeechEngine,
+  createWalletVoiceOut,
+  type DougWallet,
+  relayWalletKey,
+  transcribeVoiceClip,
+  VOICE_MAX_BYTES,
+  voiceOn,
+} from "@dougbot/engine";
+import { whatsappVoiceOut } from "../src/routes/app/context";
+import type { WalletRelaySpeechDeps } from "../src/routes/wallet-relay/speech";
+import { createWalletRelayPair, type WalletRelayPair } from "./wallet-relay-harness";
+
+// Speech paid by Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.6): the relay transcribes with its own engines and
+// makes voice notes with its own key, charging the workspace's wallet by what it measured; an installation with no
+// engine of its own hears through it while its wallet pays.
+
+let pair: WalletRelayPair | null = null;
+const closers: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  await pair?.close();
+  pair = null;
+  while (closers.length > 0) await closers.pop()?.();
+});
+
+const ORG = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
+const OTHER_ORG = "0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c";
+/** US$ 3.60 an hour: a million nano-USD a second. */
+const PER_HOUR = 3_600_000_000;
+
+/** A relay engine: each call takes the next answer; an Error is thrown. */
+function relayEngine(...answers: (string | Error)[]): SpeechEngine & { calls: number; terms: string[][] } {
+  const terms: string[][] = [];
+  const engine = {
+    id: "groq" as const,
+    model: "whisper-fake",
+    nanoUsdPerHour: PER_HOUR,
+    minBilledSeconds: 10,
+    calls: 0,
+    terms,
+    async file(input: { terms: string[] }) {
+      engine.calls++;
+      terms.push(input.terms);
+      const next = answers.shift() ?? "";
+      if (next instanceof Error) throw next;
+      return { text: next };
+    },
+  };
+  return engine;
+}
+
+async function relayPair(
+  o: { engines?: SpeechEngine[]; seconds?: number; credits?: number; voice?: boolean; slot?: boolean } = {},
+) {
+  const voiceOut = createFakeVoiceOut();
+  const speech: WalletRelaySpeechDeps = {
+    engines: () => o.engines ?? [relayEngine("olá")],
+    voiceOut: o.voice === false ? null : voiceOut,
+    measure: async () => ({ seconds: o.seconds ?? 30, by: "decoded" }),
+  };
+  pair = await createWalletRelayPair({
+    served: { speech: () => (o.engines ?? [1]).length > 0, tts: () => o.voice !== false },
+    ...(o.slot === false ? {} : { services: { speech } }),
+  });
+  // Register, then give the workspace's relayed wallet its credits.
+  await pair.installation.client.services();
+  const [row] = await pair.relay.db.select().from(schema.walletRelayInstallations);
+  const installationId = row?.id ?? "";
+  if (o.credits) pair.relay.media.credit(relayWalletKey(installationId, ORG), o.credits);
+  const wallet = createDougWallet({
+    mode: "relay",
+    db: pair.installation.db,
+    media: pair.installation.media,
+    relay: pair.installation.client,
+    served: {},
+  });
+  return { pair, voiceOut, wallet, installationId };
+}
+
+/** A transcription request as the wallet's engine sends it. */
+async function transcribeBody(o: { bytes?: Uint8Array; type?: string; terms?: unknown; language?: string } = {}) {
+  const form = new FormData();
+  form.set(
+    "audio",
+    new Blob([(o.bytes ?? new Uint8Array([1, 2, 3])) as Uint8Array<ArrayBuffer>], { type: o.type ?? "audio/ogg" }),
+    "audio",
+  );
+  form.set("type", o.type ?? "audio/ogg");
+  if (o.terms !== undefined) form.set("terms", JSON.stringify(o.terms));
+  if (o.language) form.set("language", o.language);
+  const encoded = new Request("http://form.local/", { method: "POST", body: form });
+  const contentType = encoded.headers.get("content-type") ?? "";
+  return { body: new Uint8Array(await encoded.arrayBuffer()), contentType };
+}
+
+const charges = (p: WalletRelayPair) => p.relay.db.select().from(schema.walletCharges);
+
+describe("POST speech/transcribe", () => {
+  test("transcribes with the relay's engine and charges by the length it measured", async () => {
+    const { pair: p } = await relayPair({ credits: 100, seconds: 30 });
+    const res = await p.installation.client.request("speech/transcribe", {
+      method: "POST",
+      org: ORG,
+      ...(await transcribeBody({ terms: ["Ada", "Marina"], language: "pt" })),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ text: "olá", engine: "groq", model: "whisper-fake", seconds: 30 });
+    const rows = await charges(p);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.service).toBe("speech");
+    expect(rows[0]?.costNanoUsd).toBe(30_000_000);
+  });
+
+  test("a short recording is charged the engine's minimum seconds", async () => {
+    const { pair: p } = await relayPair({ credits: 100, seconds: 3 });
+    const res = await p.installation.client.request("speech/transcribe", {
+      method: "POST",
+      org: ORG,
+      ...(await transcribeBody()),
+    });
+    expect(res.status).toBe(200);
+    expect((await charges(p))[0]?.costNanoUsd).toBe(10_000_000);
+  });
+
+  test("402 with nothing transcribed when the wallet can't pay", async () => {
+    const engine = relayEngine("olá");
+    const { pair: p } = await relayPair({ engines: [engine] });
+    const res = await p.installation.client.request("speech/transcribe", {
+      method: "POST",
+      org: ORG,
+      ...(await transcribeBody()),
+    });
+    expect(res.status).toBe(402);
+    expect((await WalletRelayError.from(res)).code).toBe("no_credit");
+    expect(engine.calls).toBe(0);
+    expect(await charges(p)).toHaveLength(0);
+  });
+
+  test("a recording every engine refused answers no words and charges nothing; an outage is a 503", async () => {
+    const { pair: p } = await relayPair({
+      credits: 100,
+      engines: [relayEngine(new SpeechError("refused", "no"), new SpeechError("busy", "down"))],
+    });
+    const refused = await p.installation.client.request("speech/transcribe", {
+      method: "POST",
+      org: ORG,
+      ...(await transcribeBody()),
+    });
+    expect(refused.status).toBe(200);
+    expect(await refused.json()).toEqual({ text: null });
+    const down = await p.installation.client.request("speech/transcribe", {
+      method: "POST",
+      org: ORG,
+      ...(await transcribeBody()),
+    });
+    expect(down.status).toBe(503);
+    expect((await WalletRelayError.from(down)).code).toBe("speech_unavailable");
+    expect(await charges(p)).toHaveLength(0);
+  });
+
+  test("refuses an oversized body, too many or too long terms, a non-recording and a bad language", async () => {
+    const { pair: p } = await relayPair({ credits: 100 });
+    const ask = async (o: Parameters<typeof transcribeBody>[0]) =>
+      p.installation.client.request("speech/transcribe", { method: "POST", org: ORG, ...(await transcribeBody(o)) });
+    expect((await ask({ bytes: new Uint8Array(VOICE_MAX_BYTES + 1) })).status).toBe(413);
+    expect((await ask({ terms: Array.from({ length: 101 }, (_, i) => `name ${i}`) })).status).toBe(400);
+    expect((await ask({ terms: ["x".repeat(80)] })).status).toBe(400);
+    expect((await ask({ terms: "Ada" })).status).toBe(400);
+    expect((await ask({ type: "application/pdf" })).status).toBe(400);
+    expect((await ask({ language: "pt; drop" })).status).toBe(400);
+    expect(await charges(p)).toHaveLength(0);
+  });
+
+  test("a relay without speech serves none (404 service_off), and names its hint in GET services", async () => {
+    const { pair: p } = await relayPair({ credits: 100, slot: false });
+    const off = await p.installation.client.request("speech/transcribe", {
+      method: "POST",
+      org: ORG,
+      ...(await transcribeBody()),
+    });
+    expect(off.status).toBe(404);
+    await p.close();
+    pair = null;
+    const { pair: on } = await relayPair({ credits: 100 });
+    const listed = await on.installation.client.services();
+    expect(listed?.services.find((s) => s.id === "speech")).toEqual({
+      id: "speech",
+      costNanoUsd: PER_HOUR,
+      unit: "hour",
+      model: "whisper-fake",
+    });
+    expect(listed?.services.find((s) => s.id === "tts")?.unit).toBe("character");
+  });
+});
+
+describe("POST speech/speak", () => {
+  test("passes the audio back and charges its characters at the model's price", async () => {
+    const { pair: p, voiceOut } = await relayPair({ credits: 100 });
+    const res = await p.installation.client.request("speech/speak", {
+      method: "POST",
+      org: ORG,
+      body: JSON.stringify({ text: "Bom dia!", model: VOICE_OUT_FAST_MODEL }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("audio/mpeg");
+    expect(new TextDecoder().decode(await res.arrayBuffer())).toBe("mp3:Bom dia!");
+    expect(voiceOut.spoken).toEqual([{ voice: DEFAULT_VOICE_OUT, text: "Bom dia!", model: VOICE_OUT_FAST_MODEL }]);
+    const [row] = await charges(p);
+    expect(row?.service).toBe("tts");
+    expect(row?.costNanoUsd).toBe(8 * VOICE_OUT_NANO_USD_PER_CHAR[VOICE_OUT_FAST_MODEL]);
+  });
+
+  test("refuses an unknown voice or model, a text too long, and a wallet that can't pay", async () => {
+    const { pair: p, voiceOut } = await relayPair({ credits: 100 });
+    const say = (body: unknown, org = ORG) =>
+      p.installation.client.request("speech/speak", { method: "POST", org, body: JSON.stringify(body) });
+    const unknown = await say({ text: "oi", voice: "ZZZZZZZZZZZZZZZZZZZZ" });
+    expect(unknown.status).toBe(400);
+    expect((await WalletRelayError.from(unknown)).code).toBe("unknown_voice");
+    expect((await say({ text: "oi", model: "eleven_v3" })).status).toBe(400);
+    expect((await say({ text: "a".repeat(1201) })).status).toBe(400);
+    expect((await say({ text: "oi" }, OTHER_ORG)).status).toBe(402);
+    expect(voiceOut.spoken).toHaveLength(0);
+    expect(await charges(p)).toHaveLength(0);
+  });
+});
+
+describe("the wallet's speech engine", () => {
+  test("last in the chain; refuses as unavailable while the wallet isn't ready; its cost from the relay's hints", async () => {
+    const { wallet, pair: p } = await relayPair({ credits: 100, seconds: 12 });
+    const own: SpeechEngine = { ...relayEngine("mine"), id: "local", nanoUsdPerHour: 0, minBilledSeconds: 0 };
+    const engine = createWalletSpeechEngine(wallet);
+    const settings = await speechSettings(p, [own], engine);
+    expect(settings.chain().map((e) => e.id)).toEqual(["local", "wallet"]);
+
+    expect(await engine.availableFor?.(OTHER_ORG)).toBe(false);
+    const refused = await engine
+      .file({ audio: new Uint8Array([1]), contentType: "audio/ogg", language: null, terms: [], orgId: OTHER_ORG })
+      .catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(SpeechError);
+    expect((refused as SpeechError).reason).toBe("unavailable");
+
+    const heard = await engine.file({
+      audio: new Uint8Array([1]),
+      contentType: "audio/ogg",
+      language: "pt",
+      terms: ["Ada", "x".repeat(80)],
+      orgId: ORG,
+    });
+    expect(heard.text).toBe("olá");
+    expect(engine.nanoUsdPerHour).toBe(PER_HOUR);
+    expect(engine.model).toBe("whisper-fake");
+  });
+
+  test("a workspace with credits has the microphone, one without hasn't; an engine of one's own keeps it on", async () => {
+    const { wallet, pair: p } = await relayPair({ credits: 100 });
+    const walletOnly = await speechSettings(p, [], createWalletSpeechEngine(wallet));
+    expect(walletOnly.available()).toBe(false);
+    expect(await walletOnly.availableFor(ORG)).toBe(true);
+    expect(await walletOnly.availableFor(OTHER_ORG)).toBe(false);
+    const db = p.installation.db;
+    expect(await voiceOn({ db, engines: walletOnly.chain }, ORG)).toBe(true);
+    expect(await voiceOn({ db, engines: walletOnly.chain }, OTHER_ORG)).toBe(false);
+
+    // DougBot's own servers: the environment's engines, no wallet engine, the same answer for everyone.
+    const own = await speechSettings(p, [relayEngine("x")], null);
+    expect(own.chain().map((e) => e.id)).toEqual(["groq"]);
+    expect(await own.availableFor(OTHER_ORG)).toBe(true);
+    const none = await speechSettings(p, [], null);
+    expect(await none.availableFor(ORG)).toBe(false);
+  });
+});
+
+describe("voice notes through the relay", () => {
+  test("with no key of one's own the wallet speaks for a workspace that pays, and only for it", async () => {
+    const { wallet, pair: p, voiceOut } = await relayPair({ credits: 100 });
+    expect(whatsappVoiceOut(undefined, null)).toBeNull();
+    const out = whatsappVoiceOut(undefined, wallet);
+    expect(out).toBe(whatsappVoiceOut(undefined, wallet));
+    if (!out) throw new Error("no voice");
+    expect(await out.availableFor?.(ORG)).toBe(true);
+    expect(await out.availableFor?.(OTHER_ORG)).toBe(false);
+    const note = await out.speak({ voice: DEFAULT_VOICE_OUT, text: "Pronto, enviei.", orgId: ORG });
+    expect(new TextDecoder().decode(note.bytes)).toBe("mp3:Pronto, enviei.");
+    expect(voiceOut.spoken[0]?.model).toBe(VOICE_OUT_MODEL);
+    expect((await charges(p))[0]?.costNanoUsd).toBe(15 * VOICE_OUT_NANO_USD_PER_CHAR[VOICE_OUT_MODEL]);
+    await expect(out.speak({ voice: DEFAULT_VOICE_OUT, text: "oi", orgId: OTHER_ORG })).rejects.toThrow();
+    // A direct server's wallet never makes this voice: its key is its own.
+    expect(whatsappVoiceOut(undefined, { ...wallet, mode: "direct" } as DougWallet)).toBeNull();
+    expect(createWalletVoiceOut(wallet).id).toBe("elevenlabs");
+  });
+});
+
+describe("end to end", () => {
+  test("an installation's voice message is heard by the relay's engine and one charge waits for its wallet", async () => {
+    const engine = relayEngine("Ada, puxa as vendas");
+    const { wallet, pair: p, installationId } = await relayPair({ engines: [engine], seconds: 20 });
+    const db = p.installation.db;
+    const owner = { id: `user_owner_${crypto.randomUUID().slice(0, 8)}` };
+    await db.insert(schema.users).values({ id: owner.id, name: "Ana", email: `${owner.id}@example.com` });
+    const { organization: org, general } = await createOrganization(db, owner.id, { name: "Acme" });
+    p.relay.media.credit(relayWalletKey(installationId, org.id), 100);
+    const settings = await speechSettings(p, [], createWalletSpeechEngine(wallet));
+    const deps = {
+      db,
+      pubsub: createMemoryPubSub(),
+      blobs: createBlobStoreResolver({ db, keyWrappers: [], platform: createMemoryBlobStore() }),
+      engines: settings.chain,
+      limits: null,
+      retentionDays: 90,
+    };
+    const { clipId } = await acceptVoiceClip(deps, owner.id, org.id, general.id, {
+      audio: new Uint8Array([1, 2, 3, 4]),
+      contentType: "audio/mp4",
+      durationMs: 20_000,
+      peaks: [],
+      clientId: crypto.randomUUID(),
+    });
+    await transcribeVoiceClip(deps, clipId, { finalAttempt: false });
+    const [clip] = await db.select().from(schema.voiceClips).where(eq(schema.voiceClips.id, clipId));
+    expect(clip?.status).toBe("sent");
+    expect(clip?.engine).toBe("wallet");
+    // The provider's cost, as with any engine: the relay's hourly price for the recording.
+    expect(clip?.costNanoUsd).toBe(20_000_000);
+    const [message] = await db
+      .select()
+      .from(schema.messages)
+      .where(eq(schema.messages.id, clip?.messageId ?? ""));
+    expect(message?.body).toBe("Ada, puxa as vendas");
+    const rows = await charges(p);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.wallet).toBe(relayWalletKey(installationId, org.id));
+    expect(rows[0]?.sentAt).toBeNull();
+    expect(rows[0]?.costNanoUsd).toBe(20_000_000);
+  });
+});
+
+async function speechSettings(p: WalletRelayPair, envEngines: SpeechEngine[], walletEngine: SpeechEngine | null) {
+  const keyWrapper = createLocalKeyWrapper("speech-wallet-test-".padEnd(48, "x"));
+  const settings = createSpeechSettings({
+    db: p.installation.db,
+    keyWrapper,
+    keyWrappers: [keyWrapper],
+    envEngines,
+    walletEngine,
+  });
+  await settings.ready();
+  return settings;
+}

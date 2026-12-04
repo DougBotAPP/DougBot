@@ -1,4 +1,4 @@
-import { SPEECH_PROVIDERS } from "@dougbot/adapters";
+import { SPEECH_KEY_PROVIDERS } from "@dougbot/adapters";
 import {
   acceptVoiceClip,
   dictateVoice,
@@ -295,17 +295,17 @@ export function voiceRoutes(deps: AppDeps) {
 
 const KeyView = z
   .object({
-    provider: z.enum(SPEECH_PROVIDERS).nullable(),
+    provider: z.enum(SPEECH_KEY_PROVIDERS).nullable(),
     hint: z.string().nullable().openapi({ description: "The key's last 4 characters, or the server's address." }),
     state: z.enum(["off", "ok", "invalid"]).openapi({
       description: "`invalid`: a saved key that doesn't open on this server (another `AGENTES_SECRET`).",
     }),
-    envProviders: z.array(z.enum(SPEECH_PROVIDERS)).openapi({ description: "Engines set in the environment." }),
+    envProviders: z.array(z.enum(SPEECH_KEY_PROVIDERS)).openapi({ description: "Engines set in the environment." }),
   })
   .openapi("SpeechKey");
 
 const SaveKey = z.object({
-  provider: z.enum(SPEECH_PROVIDERS),
+  provider: z.enum(SPEECH_KEY_PROVIDERS),
   apiKey: z.string().trim().min(8).max(512).optional().openapi({
     description: "The provider's key, tried with a second of silence before it is stored. Never returned.",
   }),

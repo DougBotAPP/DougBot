@@ -1,17 +1,24 @@
 import {
+  cleanTerms,
   createSpeechEngine,
+  DEFAULT_VOICE_OUT,
   type KeyWrapper,
-  SPEECH_PROVIDERS,
+  SPEECH_KEY_PROVIDERS,
   type SpeechCredentials,
   type SpeechEngine,
   SpeechError,
   type SpeechFetch,
-  type SpeechProviderId,
+  type SpeechKeyProviderId,
   silentWav,
+  VOICE_OUT_MAX_CHARS,
+  type VoiceOut,
+  VoiceOutError,
+  WalletRelayError,
 } from "@dougbot/adapters";
 import { type Database, eq, schema } from "@dougbot/db";
 import { openSecret, sealSecret } from "./crypto";
 import { ValidationError } from "./errors";
+import type { DougWallet } from "./wallet/doug-wallet";
 
 const { instanceSecrets } = schema;
 
@@ -22,22 +29,28 @@ const { instanceSecrets } = schema;
  * old, so a second replica sees a change, as the GIF key does.
  */
 export interface SpeechKeyView {
-  provider: SpeechProviderId | null;
+  provider: SpeechKeyProviderId | null;
   /** The key's last 4 characters, or the server's address. The key itself never leaves the server. */
   hint: string | null;
   /** `invalid`: a saved key that doesn't open on this server (another `AGENTES_SECRET`). */
   state: "off" | "ok" | "invalid";
   /** Engines set in this server's environment; they stay behind the saved one. */
-  envProviders: SpeechProviderId[];
+  envProviders: SpeechKeyProviderId[];
 }
 
 export interface SpeechSettings {
   ready(): Promise<void>;
-  /** The engines to try, in order. */
+  /** The engines to try, in order: the owner's saved one, the environment's, and last the wallet's where there is one. */
   chain(): SpeechEngine[];
+  /** Whether the installation has an engine of its own (the environment's or the saved one); the wallet's isn't. */
   available(): boolean;
+  /**
+   * Whether `orgId`'s people have speech now: an engine of the installation's own, or the wallet's while that
+   * workspace's Doug Wallet is ready for it (docs/adr/doug-0135-doug-wallet.md §8.6).
+   */
+  availableFor(orgId: string): Promise<boolean>;
   view(): Promise<SpeechKeyView>;
-  save(input: { provider: SpeechProviderId } & SpeechCredentials, userId: string): Promise<SpeechKeyView>;
+  save(input: { provider: SpeechKeyProviderId } & SpeechCredentials, userId: string): Promise<SpeechKeyView>;
   remove(): Promise<SpeechKeyView>;
   /**
    * The OpenAI key the owner saved here for voice messages, also good for GPT-Live calls (ADR doug-0006): one key
@@ -55,13 +68,13 @@ const invalid = (message: string) => new ValidationError(message, "speech_key_in
 /** The engines the environment sets, in the order it asks for. */
 export function envSpeechEngines(
   order: string | undefined,
-  credentials: Partial<Record<SpeechProviderId, SpeechCredentials>>,
+  credentials: Partial<Record<SpeechKeyProviderId, SpeechCredentials>>,
   options: { fetch?: SpeechFetch } = {},
 ): SpeechEngine[] {
-  const asked = order?.trim() ? order.split(",").map((id) => id.trim()) : [...SPEECH_PROVIDERS];
+  const asked = order?.trim() ? order.split(",").map((id) => id.trim()) : [...SPEECH_KEY_PROVIDERS];
   return asked.flatMap((id) => {
-    if (!(SPEECH_PROVIDERS as readonly string[]).includes(id)) return [];
-    const provider = id as SpeechProviderId;
+    if (!(SPEECH_KEY_PROVIDERS as readonly string[]).includes(id)) return [];
+    const provider = id as SpeechKeyProviderId;
     const engine = createSpeechEngine(provider, credentials[provider] ?? {}, options);
     return engine ? [engine] : [];
   });
@@ -74,12 +87,14 @@ export function createSpeechSettings(deps: {
   envEngines: SpeechEngine[];
   /** DougBot's own servers read only the environment. */
   envOnly?: boolean;
+  /** The wallet's engine (`createWalletSpeechEngine`), last in the chain; absent: none (a `direct` server, or no wallet). */
+  walletEngine?: SpeechEngine | null;
   fetch?: SpeechFetch;
   now?: () => number;
 }): SpeechSettings {
   const now = deps.now ?? Date.now;
   type Saved = {
-    provider: SpeechProviderId;
+    provider: SpeechKeyProviderId;
     engine: SpeechEngine | null;
     hint: string;
     at: number;
@@ -99,7 +114,7 @@ export function createSpeechSettings(deps: {
     const at = row.updatedAt.getTime();
     if (saved?.at === at) return;
     const stored = await openSecret(deps.keyWrappers, row, AAD)
-      .then((text) => JSON.parse(text) as { provider: SpeechProviderId } & SpeechCredentials)
+      .then((text) => JSON.parse(text) as { provider: SpeechKeyProviderId } & SpeechCredentials)
       .catch(() => null);
     saved = {
       provider: stored?.provider ?? "local",
@@ -119,22 +134,27 @@ export function createSpeechSettings(deps: {
   const initial = refresh();
   initial.catch(() => {});
 
-  const chain = () => {
+  const ownChain = () => {
     refresh().catch(() => {});
     const own = saved?.engine ?? null;
     return own ? [own, ...deps.envEngines.filter((e) => e.id !== own.id)] : deps.envEngines;
   };
+  const chain = () => (deps.walletEngine ? [...ownChain(), deps.walletEngine] : ownChain());
   const snapshot = (): SpeechKeyView => ({
     provider: saved?.provider ?? null,
     hint: saved?.hint ?? null,
     state: !saved ? "off" : saved.engine ? "ok" : "invalid",
-    envProviders: deps.envEngines.map((e) => e.id),
+    envProviders: deps.envEngines.flatMap((e) => (e.id === "wallet" ? [] : [e.id])),
   });
 
   return {
     ready: () => initial,
     chain,
-    available: () => chain().length > 0,
+    available: () => ownChain().length > 0,
+    async availableFor(orgId) {
+      if (ownChain().length > 0) return true;
+      return deps.walletEngine?.availableFor ? deps.walletEngine.availableFor(orgId).catch(() => false) : false;
+    },
     async view() {
       await refresh();
       return snapshot();
@@ -178,6 +198,139 @@ export function createSpeechSettings(deps: {
       return saved?.provider === "openai" && saved.engine && saved.apiKey
         ? { key: saved.apiKey, hint: saved.hint }
         : null;
+    },
+  };
+}
+
+/** What the relay answers a transcription (`POST speech/transcribe`). */
+interface RelayWords {
+  text?: unknown;
+}
+
+/**
+ * Speech paid by the workspace's Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.6), on a server that reaches the
+ * wallet through DougBot's relay: one more engine, last in the chain, sending the recording to the relay, which
+ * transcribes it with its own engines and charges the wallet by the length it measures. Its price and model are the
+ * relay's hints (`GET services`), so what a recording cost is recorded as with any engine. A workspace whose wallet
+ * isn't ready (no credits, speech switched off, the relay away) has no such engine: `availableFor` says so before, and
+ * a call that finds it so throws `unavailable`, read like having no engine at all.
+ */
+export function createWalletSpeechEngine(wallet: DougWallet): SpeechEngine {
+  let model = "wallet";
+  let nanoUsdPerHour = 0;
+  const hints = async () => {
+    const listed = await wallet.relay?.services().catch(() => null);
+    const speech = listed?.services.find((s) => s.id === "speech");
+    if (speech?.model) model = speech.model;
+    if (typeof speech?.costNanoUsd === "number" && speech.costNanoUsd >= 0) nanoUsdPerHour = speech.costNanoUsd;
+  };
+  const unavailable = (why: string) => new SpeechError("unavailable", `Doug Wallet: ${why}`);
+  const ready = async (orgId: string) => (await wallet.ready(orgId, "speech").catch(() => "unavailable")) === "ready";
+  return {
+    id: "wallet",
+    get model() {
+      return model;
+    },
+    get nanoUsdPerHour() {
+      return nanoUsdPerHour;
+    },
+    minBilledSeconds: 0,
+    availableFor: ready,
+    async file(input) {
+      const relay = wallet.relay;
+      if (!relay || !input.orgId) throw unavailable("no relay or no workspace");
+      if (!(await ready(input.orgId))) throw unavailable("not ready for this workspace");
+      await hints();
+      const form = new FormData();
+      form.set("audio", new Blob([input.audio as Uint8Array<ArrayBuffer>], { type: input.contentType }), "audio");
+      form.set("type", input.contentType);
+      if (input.language) form.set("language", input.language.slice(0, 16));
+      // What the relay takes: at most its number of names, each under 50 characters.
+      const terms = cleanTerms(input.terms, WALLET_SPEECH_MAX_TERMS, 6);
+      if (terms.length > 0) form.set("terms", JSON.stringify(terms));
+      // A request sets its multipart type and boundary at once (a response, only once read).
+      const encoded = new Request("http://form.local/", { method: "POST", body: form });
+      // Its type is read before its body: once read, the boundary is no longer said.
+      const contentType = encoded.headers.get("content-type") ?? "multipart/form-data";
+      const body = new Uint8Array(await encoded.arrayBuffer());
+      let res: Response;
+      try {
+        res = await relay.request("speech/transcribe", {
+          method: "POST",
+          org: input.orgId,
+          body,
+          contentType,
+          // Twice the recording on top of a minute: the relay's engines may hedge, as here.
+          timeoutMs: 60_000 + 2 * (input.durationMs ?? 5 * 60_000),
+        });
+      } catch (error) {
+        throw new SpeechError("busy", `Doug Wallet's relay didn't answer: ${String(error)}`);
+      }
+      if (res.ok) {
+        const answer = (await res.json().catch(() => ({}))) as RelayWords;
+        if (typeof answer.text !== "string") throw new SpeechError("refused", "Doug Wallet: no words in the recording");
+        return { text: answer.text };
+      }
+      const refusal = await WalletRelayError.from(res);
+      if (res.status === 402 || refusal.code === "service_off") {
+        wallet.forget(input.orgId);
+        throw unavailable(refusal.code);
+      }
+      if (res.status === 400 || res.status === 413) throw new SpeechError("refused", `Doug Wallet: ${refusal.code}`);
+      throw new SpeechError("busy", `Doug Wallet's relay answered ${res.status}`);
+    },
+  };
+}
+
+/** The most terms a recording sends to the relay, which refuses more (the engines' own limit). */
+export const WALLET_SPEECH_MAX_TERMS = 100;
+
+/**
+ * The WhatsApp agent's voice notes paid by the workspace's Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.6), on a
+ * server with no ElevenLabs key of its own that reaches the wallet through DougBot's relay: `POST speech/speak` makes
+ * the note with the relay's key and charges the wallet by its characters. It speaks only for a workspace whose wallet
+ * is ready for `tts` (`availableFor`); its one voice is the default, since the voices are the relay's account's.
+ */
+export function createWalletVoiceOut(wallet: DougWallet): VoiceOut {
+  const ready = async (orgId: string) => (await wallet.ready(orgId, "tts").catch(() => "unavailable")) === "ready";
+  return {
+    id: "elevenlabs",
+    availableFor: ready,
+    async voices() {
+      return [{ id: DEFAULT_VOICE_OUT, name: "Doug", labels: [] }];
+    },
+    async speak({ voice, text, model, orgId }) {
+      const relay = wallet.relay;
+      if (!relay || !orgId || !(await ready(orgId)))
+        throw new VoiceOutError(402, "Doug Wallet can't pay for a voice here");
+      let res: Response;
+      try {
+        res = await relay.request("speech/speak", {
+          method: "POST",
+          org: orgId,
+          body: JSON.stringify({ text: text.slice(0, VOICE_OUT_MAX_CHARS), voice, ...(model ? { model } : {}) }),
+          headers: { accept: "audio/mpeg" },
+          timeoutMs: 60_000,
+        });
+      } catch (error) {
+        throw new VoiceOutError(0, `Doug Wallet's relay didn't answer: ${String(error)}`);
+      }
+      if (!res.ok) {
+        const refusal = await WalletRelayError.from(res);
+        if (res.status === 402) wallet.forget(orgId);
+        throw new VoiceOutError(res.status, `Doug Wallet's relay refused (${refusal.code})`);
+      }
+      return {
+        bytes: new Uint8Array(await res.arrayBuffer()),
+        mimeType: res.headers.get("content-type") ?? "audio/mpeg",
+      };
+    },
+    async stream() {
+      // Calls speak through their own voice (the house voice or GPT-Live), never this one.
+      throw new VoiceOutError(501, "Doug Wallet's voice makes whole notes only");
+    },
+    async preview() {
+      return null;
     },
   };
 }

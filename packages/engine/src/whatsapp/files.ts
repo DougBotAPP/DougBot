@@ -5,6 +5,7 @@ import {
   bareJid,
   firstWords,
   type GlanceVideo,
+  speechEnginesFor,
   type WhatsAppFileKind,
   type WhatsAppMessage,
   whatsappFileMessage,
@@ -227,7 +228,7 @@ async function seeVideo(
     mediaType: "image/jpeg",
     data: Buffer.from(frame).toString("base64"),
   }));
-  const engines = deps.speech?.() ?? [];
+  const engines = await speechEnginesFor(deps.speech?.() ?? [], agent.orgId);
   const [shows, words] = await Promise.all([
     lookAtFile(deps, agent, { images, what: `video (${images.length} frames spread over it)`, ...input }),
     glance.audio && engines.length > 0

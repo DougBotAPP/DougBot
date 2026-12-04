@@ -1084,7 +1084,9 @@ export function whatsappRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(wa.db, c.get("user").id, orgId, "manage_connectors");
-      if (!wa.voiceOut) return c.json({ on: false, default: DEFAULT_VOICE_OUT, voices: [] }, 200);
+      // A voice paid by the workspace's Doug Wallet is on only while it can pay (docs/adr/doug-0135-doug-wallet.md §8.6).
+      const spoken = wa.voiceOut && (!wa.voiceOut.availableFor || (await wa.voiceOut.availableFor(orgId)));
+      if (!wa.voiceOut || !spoken) return c.json({ on: false, default: DEFAULT_VOICE_OUT, voices: [] }, 200);
       try {
         return c.json({ on: true, default: DEFAULT_VOICE_OUT, voices: await wa.voiceOut.voices() }, 200);
       } catch (error) {
