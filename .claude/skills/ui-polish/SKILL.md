@@ -99,6 +99,12 @@ Empty places
     (`labShape`) keeps its ways to create and its "Em breve". `apps/web/test/lab-portal.test.tsx` and
     `apps/mobile/test/features/portal-new.test.ts` hold it for Gestão.
 
+No machine words
+53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
+    (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
+    (`ruleSentence`, `cronSentence`), never the server's `trigger.description`, which is for the models.
+    `packages/ui/test/stray-lines.test.ts` and `apps/web/test/routine-cron-words.test.tsx` hold it.
+
 ## Routine for every UI change
 
 1. A big batch (many screens or reports): show proposals first, with the before, the after and the reporter's exact words per item. Build after the go-ahead.

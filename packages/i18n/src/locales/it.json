@@ -12285,7 +12285,13 @@
       "until": "fino al {{date}}",
       "count_one": "{{count}} volta",
       "count_many": "{{count}} volte",
-      "count_other": "{{count}} volte"
+      "count_other": "{{count}} volte",
+      "hourRange": "Ogni ora, dalle {{from}} alle {{to}}",
+      "hourRangeBusiness": "Dal lunedì al venerdì, ogni ora dalle {{from}} alle {{to}}",
+      "hourRangeOn": "{{days}}: ogni ora dalle {{from}} alle {{to}}",
+      "oddDays": "Nei giorni dispari del mese, alle {{time}}",
+      "monthStep": "Ogni {{n}} giorni a partire dal 1° di ogni mese, alle {{time}}",
+      "custom": "Orario personalizzato ({{cron}})"
     }
   },
   "calendar": {

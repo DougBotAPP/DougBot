@@ -265,7 +265,7 @@ import {
   skeletonOnScreen,
   type VoiceNotice,
 } from "@dougbot/ui";
-import { answerRefs } from "@dougbot/ui/answer/cards";
+import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import {
@@ -5538,7 +5538,10 @@ const TimelineRow = memo(function TimelineRow({
   // A long work's anchor once it's over: no promise left, and dimmed (its line says how it ended).
   // A review's decision: its body is the agent's instructions, shown whole only in the technical style.
   const decided = simple ? reviewDecisionOf(m.body, m.meta) : null;
-  const body = decided ? decided.said : m.longWork ? workAnchorBody(t, said, m.meta, m.longWork) : said;
+  const words = decided ? decided.said : m.longWork ? workAnchorBody(t, said, m.meta, m.longWork) : said;
+  // An agent's line in an answer line's shape that draws nothing never shows, a server from before it read them out
+  // included (docs/adr/doug-0054-rich-answers.md).
+  const body = m.author.type === "agent" ? withoutStrayDirectives(words) : words;
   const workOver = Boolean(m.longWork && workIsOver(m.longWork));
   // The person's pick on a choice card (ADR 0124): one compact line.
   const choiceReply = Boolean(m.meta?.choiceReply);

@@ -12299,6 +12299,15 @@ export const en = {
       until: "until {{date}}",
       count_one: "{{count}} time",
       count_other: "{{count}} times",
+      /** A routine kept as a cron no rule says (an hour range, a step of the month's days, anything else). */
+      hourRange: "Every hour from {{from}} to {{to}}",
+      hourRangeBusiness: "Weekdays, every hour from {{from}} to {{to}}",
+      hourRangeOn: "{{days}}: every hour from {{from}} to {{to}}",
+      oddDays: "On odd days of the month, at {{time}}",
+      /** `n` is 3 or more: "Every 3 days from the 1st of each month, at 07:30". */
+      monthStep: "Every {{n}} days from the 1st of each month, at {{time}}",
+      /** `cron` is the schedule's expression, as written ("0 9 1-7 * 1"). */
+      custom: "Custom schedule ({{cron}})",
     },
   },
   calendar: {

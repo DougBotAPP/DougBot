@@ -11473,7 +11473,13 @@
       "at": "{{times}}",
       "from": "从 {{time}} 开始",
       "until": "直到 {{date}}",
-      "count_other": "{{count}} 次"
+      "count_other": "{{count}} 次",
+      "hourRange": "每天 {{from}} 到 {{to}} 每小时一次",
+      "hourRangeBusiness": "工作日 {{from}} 到 {{to}} 每小时一次",
+      "hourRangeOn": "{{days}}：{{from}} 到 {{to}} 每小时一次",
+      "oddDays": "每月单数日 {{time}}",
+      "monthStep": "每月从 1 日起每 {{n}} 天 {{time}}",
+      "custom": "自定义时间（{{cron}}）"
     }
   },
   "calendar": {

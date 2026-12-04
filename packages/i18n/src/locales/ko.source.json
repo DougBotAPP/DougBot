@@ -28580,6 +28580,24 @@
       "other": "{{count}} times"
     }
   },
+  "recurrence.s.hourRange": {
+    "value": "Every hour from {{from}} to {{to}}"
+  },
+  "recurrence.s.hourRangeBusiness": {
+    "value": "Weekdays, every hour from {{from}} to {{to}}"
+  },
+  "recurrence.s.hourRangeOn": {
+    "value": "{{days}}: every hour from {{from}} to {{to}}"
+  },
+  "recurrence.s.oddDays": {
+    "value": "On odd days of the month, at {{time}}"
+  },
+  "recurrence.s.monthStep": {
+    "value": "Every {{n}} days from the 1st of each month, at {{time}}"
+  },
+  "recurrence.s.custom": {
+    "value": "Custom schedule ({{cron}})"
+  },
   "calendar.title": {
     "value": "Calendar"
   },

@@ -12216,7 +12216,13 @@
       "until": "hasta el {{date}}",
       "count_one": "{{count}} vez",
       "count_many": "{{count}} veces",
-      "count_other": "{{count}} veces"
+      "count_other": "{{count}} veces",
+      "hourRange": "Cada hora, de {{from}} a {{to}}",
+      "hourRangeBusiness": "De lunes a viernes, cada hora de {{from}} a {{to}}",
+      "hourRangeOn": "{{days}}: cada hora de {{from}} a {{to}}",
+      "oddDays": "Los días impares del mes, a las {{time}}",
+      "monthStep": "Cada {{n}} días a partir del día 1 de cada mes, a las {{time}}",
+      "custom": "Horario personalizado ({{cron}})"
     }
   },
   "calendar": {

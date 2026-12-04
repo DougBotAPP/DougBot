@@ -12626,7 +12626,13 @@
       "count_one": "{{count}} раз",
       "count_few": "{{count}} раза",
       "count_many": "{{count}} раз",
-      "count_other": "{{count}} раза"
+      "count_other": "{{count}} раза",
+      "hourRange": "Каждый час с {{from}} до {{to}}",
+      "hourRangeBusiness": "С понедельника по пятницу каждый час с {{from}} до {{to}}",
+      "hourRangeOn": "{{days}}: каждый час с {{from}} до {{to}}",
+      "oddDays": "По нечётным числам месяца в {{time}}",
+      "monthStep": "Раз в {{n}} дн. начиная с 1-го числа каждого месяца в {{time}}",
+      "custom": "Своё расписание ({{cron}})"
     }
   },
   "calendar": {

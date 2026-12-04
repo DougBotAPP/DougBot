@@ -13,6 +13,7 @@ import {
   useRuleParse,
 } from "@dougbot/client";
 import { createsRoutinesFor } from "@dougbot/client/lib/audience";
+import { cronSentence } from "@dougbot/client/lib/cron-words";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { splitAddresses } from "@dougbot/client/lib/mail";
@@ -65,7 +66,6 @@ import {
   draftChanges,
   draftInput,
   draftOf,
-  everyMinutes,
   INBOX,
   inboxOf,
   isDoneOnce,
@@ -256,12 +256,7 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
   const ruleTyped = phraseTyped && phrase.trim().length > 0;
   const cron =
     routine?.trigger.type === "schedule" && !routine.trigger.rule && !ruleTyped && !rulePicked ? routine.trigger : null;
-  const every = cron ? everyMinutes(cron.cron) : null;
-  const sentence = cron
-    ? every
-      ? t("recurrence.s.minutely", { count: every })
-      : cron.description
-    : ruleSentence(t, i18n.language, d.rule, new Date(), false);
+  const sentence = cron ? cronSentence(t, cron.cron) : ruleSentence(t, i18n.language, d.rule, new Date(), false);
   const phraseError = (() => {
     if (!phraseFailed || !parsed.data || parsed.data.ok) return null;
     const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;

@@ -43,7 +43,7 @@ import {
   textOf,
 } from "@dougbot/providers";
 import { autoPlanModel, droppedPlanModel, ownLimitsModel, planModel, planOf } from "@dougbot/providers/plans";
-import { type AnswerCard, answerRefs, shownWhileWriting } from "@dougbot/ui/answer/cards";
+import { type AnswerCard, answerRefs, shownWhileWriting, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { PLAN_NOTICE, PLAN_PAUSE } from "@dougbot/ui/plan-state";
 import { pendingConnectors } from "./access";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
@@ -2719,7 +2719,10 @@ async function executeRunInner(
    * wrote it here. The right hand never posts a sign-in or a key, not even one a person wrote (ADR 0137 §4). Applying
    * it twice changes nothing.
    */
-  const publishable = async (tx: Executor, threadId: string | null, body: string) => {
+  const publishable = async (tx: Executor, threadId: string | null, words: string) => {
+    // A line in the answer lines' shape that draws nothing is never kept (docs/adr/doug-0054-rich-answers.md): the
+    // next turn would read it back and write it again. A reply of nothing else stays, read without it.
+    const body = withoutStrayDirectives(words) || words;
     // The house's material is used, never handed over (docs/adr/doug-0063-protected-house-material.md).
     if (copiesHouseMaterial(body)) return withheldFor(body);
     const current = { ...run, transcript: transcript as unknown as Record<string, unknown> | null };

@@ -11864,7 +11864,13 @@
       "from": "ab {{time}}",
       "until": "bis {{date}}",
       "count_one": "{{count}}-mal",
-      "count_other": "{{count}}-mal"
+      "count_other": "{{count}}-mal",
+      "hourRange": "Stündlich von {{from}} bis {{to}}",
+      "hourRangeBusiness": "Montag bis Freitag, stündlich von {{from}} bis {{to}}",
+      "hourRangeOn": "{{days}}: stündlich von {{from}} bis {{to}}",
+      "oddDays": "An ungeraden Tagen des Monats um {{time}}",
+      "monthStep": "Alle {{n}} Tage ab dem 1. jedes Monats um {{time}}",
+      "custom": "Eigener Zeitplan ({{cron}})"
     }
   },
   "calendar": {

@@ -11429,7 +11429,13 @@
       "at": "{{times}}に",
       "from": "{{time}}から",
       "until": "{{date}}まで",
-      "count_other": "{{count}}回"
+      "count_other": "{{count}}回",
+      "hourRange": "{{from}}から{{to}}まで1時間ごと",
+      "hourRangeBusiness": "平日の{{from}}から{{to}}まで1時間ごと",
+      "hourRangeOn": "{{days}}：{{from}}から{{to}}まで1時間ごと",
+      "oddDays": "毎月の奇数日の{{time}}",
+      "monthStep": "毎月1日から{{n}}日ごとの{{time}}",
+      "custom": "カスタムスケジュール（{{cron}}）"
     }
   },
   "calendar": {
