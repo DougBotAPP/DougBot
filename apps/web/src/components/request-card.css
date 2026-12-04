@@ -1251,7 +1251,10 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
   background: #fff;
   box-shadow: inset 0 0 0 1px rgba(23, 23, 22, 0.12);
 }
-.connect-card .connector-icon__mark {
+/* The tile stays white in the dark theme too, so the mark keeps its own color there: the dark plate's lift toward the
+   ink (doug.css) would draw a near-black logo pale grey on white. */
+.connect-card .connector-icon__mark,
+[data-theme="dark"] .connect-card .connector-icon__mark {
   background: var(--connector-color, #151514);
 }
 .connect-card__words {
