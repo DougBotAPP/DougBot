@@ -77,17 +77,22 @@ Third-party software keeps its own license. The license texts are next to what t
   README in apps/web/public/brands gives each logo's source, and the license texts are in
   apps/web/test/fixtures/agent-import.
 - Parts changed from OpenMausBot (Apache-2.0, "Copyright 2026 Milind Soni and OpenMausBot
-  contributors", https://github.com/milind-soni/OpenMausBot), modified by DougBot:
-  - Marketplace bots and skills: includes the 3-way hash stamping (`r`/`w`), provenance tracking,
-    and safe update pattern (`docs/org-library.md`, `server/package-parts.ts`,
-    `server/org-library-releases.ts`, `server/package-import.ts` ->
-    `packages/db/src/schema/marketplace-stamp.ts`, `packages/engine/src/marketplace/parts.ts`,
-    `origin.ts`, `sync.ts`).
+  contributors", https://github.com/milind-soni/OpenMausBot), modified by DougBot. The license text is
+  in apps/web/test/fixtures/agent-import:
+  - Installable Mini-Apps: packages/engine/src/local-apps/ (types, service, starters and
+    ledger/cohorts/fleet/bigtable HTML apps, RPC gate), apps/server/src/routes/app/local-apps.ts,
+    packages/client/src/local-apps/, packages/client/src/lib/local-app-page.ts,
+    apps/web/src/components/local-apps/, apps/web/src/pages/LocalApp*.tsx,
+    apps/web/src/pages/LocalAppsPage.tsx, apps/web/src/routes/local-app.$orgId.$appId.tsx,
+    apps/desktop/electron/main/local-apps/, and apps/desktop/electron/preload/local-app-window.ts.
+  - Marketplace bots and skills 3-way hash stamping (`r`/`w`), provenance tracking, and safe update
+    pattern (`docs/org-library.md`, `server/package-parts.ts`, `server/org-library-releases.ts`,
+    `server/package-import.ts` -> `packages/db/src/schema/marketplace-stamp.ts`,
+    `packages/engine/src/marketplace/parts.ts`, `origin.ts`, `sync.ts`).
   - Automatic team incident triage, loop bounds, and Right-Hand incident notices
     (`docs/team-incidents.md`, `server/incidents.ts`, `server/chief-of-staff.ts`, and
     `server/host/chief-notices.ts` -> `packages/engine/src/team-incidents.ts`,
     `docs/adr/doug-0133-team-incidents.md`).
-  The Apache-2.0 license text is in apps/web/test/fixtures/agent-import.
 - Packages installed from npm and crates.io: the license in each package. The container
   image is built on the oven/bun image (Debian and Bun), whose parts keep their licenses.
 - deploy/speech: the speech image (the compose file's speech profile) holds NVIDIA's Parakeet TDT

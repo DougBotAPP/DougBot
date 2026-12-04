@@ -14,6 +14,7 @@ import { rebrandLoaded } from "@/i18n";
 import { switchAccount } from "@/lib/accounts";
 import { askForPhone, asksForPhone, inDesktopApp, pageReadyWhenSettled, routeNewWindowLinks } from "@/lib/desktop";
 import { dispatchPushOpen } from "@/lib/push-open";
+import { firstScreenPainted } from "@/lib/vitals";
 import { listenForPushOpens } from "@/lib/web-push";
 
 // An account on its way out sees only this screen: it brings the deletion and sign-in forms, which no other page of the
@@ -51,6 +52,7 @@ function SignedIn() {
   // In the app: once this first screen is on the glass with its first data (or its skeletons, on a slow network), the
   // app's cover over the window goes.
   const queryClient = useQueryClient();
+  useEffect(firstScreenPainted, []);
   useEffect(
     () =>
       pageReadyWhenSettled({

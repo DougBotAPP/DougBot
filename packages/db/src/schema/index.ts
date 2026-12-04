@@ -27,6 +27,7 @@ export * from "./jev-relay";
 export * from "./kanban";
 export * from "./live";
 export * from "./live-voice";
+export * from "./local-apps";
 export * from "./machines";
 export * from "./mail";
 export * from "./marketplace";

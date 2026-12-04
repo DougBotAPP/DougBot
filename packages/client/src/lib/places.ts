@@ -45,6 +45,7 @@ const HELD: Readonly<Record<string, Place>> = {
   agents: "tools",
   memory: "tools",
   marketplace: "tools",
+  apps: "tools",
 };
 
 /** The place a page of the workspace belongs to (`/org/{orgId}/…`), or null (the settings, a page of its own). */
@@ -78,6 +79,7 @@ export const TOOL_TILES = [
   "notifications",
   "memory",
   "marketplace",
+  "localApps",
 ] as const;
 export type ToolTile = (typeof TOOL_TILES)[number];
 
@@ -85,8 +87,15 @@ export type ToolTile = (typeof TOOL_TILES)[number];
  * The tiles this workspace shows: Mídia only where the server makes media, WhatsApp only where it has numbers, none an
  * admin took out of the workspace (`hidden`, Settings › General).
  */
-export function toolTilesHere(hidden: readonly string[], have: { media: boolean; whatsapp: boolean }): ToolTile[] {
+export function toolTilesHere(
+  hidden: readonly string[],
+  have: { media: boolean; whatsapp: boolean; localApps?: boolean },
+): ToolTile[] {
   return TOOL_TILES.filter(
-    (id) => !hidden.includes(id) && (id !== "media" || have.media) && (id !== "whatsapp" || have.whatsapp),
+    (id) =>
+      !hidden.includes(id) &&
+      (id !== "media" || have.media) &&
+      (id !== "whatsapp" || have.whatsapp) &&
+      (id !== "localApps" || have.localApps === true),
   );
 }

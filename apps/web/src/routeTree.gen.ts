@@ -41,6 +41,7 @@ import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as OrgOrgIdRouteImport } from './routes/org.$orgId'
 import { Route as PIndexRouteImport } from './routes/p.index'
 import { Route as PTokenRouteImport } from './routes/p.$token'
+import { Route as LocalAppOrgIdAppIdRouteImport } from './routes/local-app.$orgId.$appId'
 import { Route as OrgOrgIdIndexRouteImport } from './routes/org.$orgId.index'
 import { Route as OrgOrgIdAiRouteImport } from './routes/org.$orgId.ai'
 import { Route as OrgOrgIdApprovalsRouteImport } from './routes/org.$orgId.approvals'
@@ -65,6 +66,8 @@ import { Route as OrgOrgIdWaitingRouteImport } from './routes/org.$orgId.waiting
 import { Route as OrgOrgIdWhatsappRouteImport } from './routes/org.$orgId.whatsapp'
 import { Route as OrgOrgIdWikiRouteImport } from './routes/org.$orgId.wiki'
 import { Route as OrgOrgIdAgentsNewRouteImport } from './routes/org.$orgId.agents.new'
+import { Route as OrgOrgIdAppsIndexRouteImport } from './routes/org.$orgId.apps.index'
+import { Route as OrgOrgIdAppsAppIdRouteImport } from './routes/org.$orgId.apps.$appId'
 import { Route as OrgOrgIdCChannelIdRouteImport } from './routes/org.$orgId.c.$channelId'
 import { Route as OrgOrgIdDashboardsIndexRouteImport } from './routes/org.$orgId.dashboards.index'
 import { Route as OrgOrgIdDashboardsDashboardIdRouteImport } from './routes/org.$orgId.dashboards.$dashboardId'
@@ -250,6 +253,11 @@ const PTokenRoute = PTokenRouteImport.update({
   path: '/p/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LocalAppOrgIdAppIdRoute = LocalAppOrgIdAppIdRouteImport.update({
+  id: '/local-app/$orgId/$appId',
+  path: '/local-app/$orgId/$appId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OrgOrgIdIndexRoute = OrgOrgIdIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -368,6 +376,16 @@ const OrgOrgIdWikiRoute = OrgOrgIdWikiRouteImport.update({
 const OrgOrgIdAgentsNewRoute = OrgOrgIdAgentsNewRouteImport.update({
   id: '/agents/new',
   path: '/agents/new',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
+const OrgOrgIdAppsIndexRoute = OrgOrgIdAppsIndexRouteImport.update({
+  id: '/apps/',
+  path: '/apps/',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
+const OrgOrgIdAppsAppIdRoute = OrgOrgIdAppsAppIdRouteImport.update({
+  id: '/apps/$appId',
+  path: '/apps/$appId',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
 const OrgOrgIdCChannelIdRoute = OrgOrgIdCChannelIdRouteImport.update({
@@ -533,6 +551,7 @@ export interface FileRoutesByFullPath {
   '/p/$token': typeof PTokenRoute
   '/docs/': typeof DocsIndexRoute
   '/p/': typeof PIndexRoute
+  '/local-app/$orgId/$appId': typeof LocalAppOrgIdAppIdRoute
   '/org/$orgId/ai': typeof OrgOrgIdAiRoute
   '/org/$orgId/approvals': typeof OrgOrgIdApprovalsRoute
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
@@ -557,6 +576,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
   '/org/$orgId/': typeof OrgOrgIdIndexRoute
   '/org/$orgId/agents/new': typeof OrgOrgIdAgentsNewRoute
+  '/org/$orgId/apps/$appId': typeof OrgOrgIdAppsAppIdRoute
   '/org/$orgId/c/$channelId': typeof OrgOrgIdCChannelIdRoute
   '/org/$orgId/dashboards/$dashboardId': typeof OrgOrgIdDashboardsDashboardIdRoute
   '/org/$orgId/drive/$fileId': typeof OrgOrgIdDriveFileIdRoute
@@ -566,6 +586,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/settings/$section': typeof OrgOrgIdSettingsSectionRoute
   '/org/$orgId/threads/$threadId': typeof OrgOrgIdThreadsThreadIdRoute
   '/org/$orgId/wiki/$slug': typeof OrgOrgIdWikiSlugRoute
+  '/org/$orgId/apps/': typeof OrgOrgIdAppsIndexRoute
   '/org/$orgId/dashboards/': typeof OrgOrgIdDashboardsIndexRoute
   '/org/$orgId/issues/': typeof OrgOrgIdIssuesIndexRoute
   '/org/$orgId/kanban/': typeof OrgOrgIdKanbanIndexRoute
@@ -614,6 +635,7 @@ export interface FileRoutesByTo {
   '/p/$token': typeof PTokenRoute
   '/docs': typeof DocsIndexRoute
   '/p': typeof PIndexRoute
+  '/local-app/$orgId/$appId': typeof LocalAppOrgIdAppIdRoute
   '/org/$orgId/ai': typeof OrgOrgIdAiRoute
   '/org/$orgId/approvals': typeof OrgOrgIdApprovalsRoute
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
@@ -638,6 +660,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
   '/org/$orgId': typeof OrgOrgIdIndexRoute
   '/org/$orgId/agents/new': typeof OrgOrgIdAgentsNewRoute
+  '/org/$orgId/apps/$appId': typeof OrgOrgIdAppsAppIdRoute
   '/org/$orgId/c/$channelId': typeof OrgOrgIdCChannelIdRoute
   '/org/$orgId/dashboards/$dashboardId': typeof OrgOrgIdDashboardsDashboardIdRoute
   '/org/$orgId/drive/$fileId': typeof OrgOrgIdDriveFileIdRoute
@@ -647,6 +670,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/settings/$section': typeof OrgOrgIdSettingsSectionRoute
   '/org/$orgId/threads/$threadId': typeof OrgOrgIdThreadsThreadIdRoute
   '/org/$orgId/wiki/$slug': typeof OrgOrgIdWikiSlugRoute
+  '/org/$orgId/apps': typeof OrgOrgIdAppsIndexRoute
   '/org/$orgId/dashboards': typeof OrgOrgIdDashboardsIndexRoute
   '/org/$orgId/issues': typeof OrgOrgIdIssuesIndexRoute
   '/org/$orgId/kanban': typeof OrgOrgIdKanbanIndexRoute
@@ -697,6 +721,7 @@ export interface FileRoutesById {
   '/p/$token': typeof PTokenRoute
   '/docs/': typeof DocsIndexRoute
   '/p/': typeof PIndexRoute
+  '/local-app/$orgId/$appId': typeof LocalAppOrgIdAppIdRoute
   '/org/$orgId/ai': typeof OrgOrgIdAiRoute
   '/org/$orgId/approvals': typeof OrgOrgIdApprovalsRoute
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
@@ -721,6 +746,7 @@ export interface FileRoutesById {
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
   '/org/$orgId/': typeof OrgOrgIdIndexRoute
   '/org/$orgId/agents/new': typeof OrgOrgIdAgentsNewRoute
+  '/org/$orgId/apps/$appId': typeof OrgOrgIdAppsAppIdRoute
   '/org/$orgId/c/$channelId': typeof OrgOrgIdCChannelIdRoute
   '/org/$orgId/dashboards/$dashboardId': typeof OrgOrgIdDashboardsDashboardIdRoute
   '/org/$orgId/drive_/$fileId': typeof OrgOrgIdDriveFileIdRoute
@@ -730,6 +756,7 @@ export interface FileRoutesById {
   '/org/$orgId/settings_/$section': typeof OrgOrgIdSettingsSectionRoute
   '/org/$orgId/threads/$threadId': typeof OrgOrgIdThreadsThreadIdRoute
   '/org/$orgId/wiki_/$slug': typeof OrgOrgIdWikiSlugRoute
+  '/org/$orgId/apps/': typeof OrgOrgIdAppsIndexRoute
   '/org/$orgId/dashboards/': typeof OrgOrgIdDashboardsIndexRoute
   '/org/$orgId/issues/': typeof OrgOrgIdIssuesIndexRoute
   '/org/$orgId/kanban/': typeof OrgOrgIdKanbanIndexRoute
@@ -781,6 +808,7 @@ export interface FileRouteTypes {
     | '/p/$token'
     | '/docs/'
     | '/p/'
+    | '/local-app/$orgId/$appId'
     | '/org/$orgId/ai'
     | '/org/$orgId/approvals'
     | '/org/$orgId/calendar'
@@ -805,6 +833,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/wiki'
     | '/org/$orgId/'
     | '/org/$orgId/agents/new'
+    | '/org/$orgId/apps/$appId'
     | '/org/$orgId/c/$channelId'
     | '/org/$orgId/dashboards/$dashboardId'
     | '/org/$orgId/drive/$fileId'
@@ -814,6 +843,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/settings/$section'
     | '/org/$orgId/threads/$threadId'
     | '/org/$orgId/wiki/$slug'
+    | '/org/$orgId/apps/'
     | '/org/$orgId/dashboards/'
     | '/org/$orgId/issues/'
     | '/org/$orgId/kanban/'
@@ -862,6 +892,7 @@ export interface FileRouteTypes {
     | '/p/$token'
     | '/docs'
     | '/p'
+    | '/local-app/$orgId/$appId'
     | '/org/$orgId/ai'
     | '/org/$orgId/approvals'
     | '/org/$orgId/calendar'
@@ -886,6 +917,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/wiki'
     | '/org/$orgId'
     | '/org/$orgId/agents/new'
+    | '/org/$orgId/apps/$appId'
     | '/org/$orgId/c/$channelId'
     | '/org/$orgId/dashboards/$dashboardId'
     | '/org/$orgId/drive/$fileId'
@@ -895,6 +927,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/settings/$section'
     | '/org/$orgId/threads/$threadId'
     | '/org/$orgId/wiki/$slug'
+    | '/org/$orgId/apps'
     | '/org/$orgId/dashboards'
     | '/org/$orgId/issues'
     | '/org/$orgId/kanban'
@@ -944,6 +977,7 @@ export interface FileRouteTypes {
     | '/p/$token'
     | '/docs/'
     | '/p/'
+    | '/local-app/$orgId/$appId'
     | '/org/$orgId/ai'
     | '/org/$orgId/approvals'
     | '/org/$orgId/calendar'
@@ -968,6 +1002,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/wiki'
     | '/org/$orgId/'
     | '/org/$orgId/agents/new'
+    | '/org/$orgId/apps/$appId'
     | '/org/$orgId/c/$channelId'
     | '/org/$orgId/dashboards/$dashboardId'
     | '/org/$orgId/drive_/$fileId'
@@ -977,6 +1012,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/settings_/$section'
     | '/org/$orgId/threads/$threadId'
     | '/org/$orgId/wiki_/$slug'
+    | '/org/$orgId/apps/'
     | '/org/$orgId/dashboards/'
     | '/org/$orgId/issues/'
     | '/org/$orgId/kanban/'
@@ -1027,6 +1063,7 @@ export interface RootRouteChildren {
   PTokenRoute: typeof PTokenRoute
   DocsIndexRoute: typeof DocsIndexRoute
   PIndexRoute: typeof PIndexRoute
+  LocalAppOrgIdAppIdRoute: typeof LocalAppOrgIdAppIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1255,6 +1292,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/local-app/$orgId/$appId': {
+      id: '/local-app/$orgId/$appId'
+      path: '/local-app/$orgId/$appId'
+      fullPath: '/local-app/$orgId/$appId'
+      preLoaderRoute: typeof LocalAppOrgIdAppIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/org/$orgId/': {
       id: '/org/$orgId/'
       path: '/'
@@ -1421,6 +1465,20 @@ declare module '@tanstack/react-router' {
       path: '/agents/new'
       fullPath: '/org/$orgId/agents/new'
       preLoaderRoute: typeof OrgOrgIdAgentsNewRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
+    '/org/$orgId/apps/': {
+      id: '/org/$orgId/apps/'
+      path: '/apps'
+      fullPath: '/org/$orgId/apps/'
+      preLoaderRoute: typeof OrgOrgIdAppsIndexRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
+    '/org/$orgId/apps/$appId': {
+      id: '/org/$orgId/apps/$appId'
+      path: '/apps/$appId'
+      fullPath: '/org/$orgId/apps/$appId'
+      preLoaderRoute: typeof OrgOrgIdAppsAppIdRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
     '/org/$orgId/c/$channelId': {
@@ -1619,6 +1677,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdWikiRoute: typeof OrgOrgIdWikiRoute
   OrgOrgIdIndexRoute: typeof OrgOrgIdIndexRoute
   OrgOrgIdAgentsNewRoute: typeof OrgOrgIdAgentsNewRoute
+  OrgOrgIdAppsAppIdRoute: typeof OrgOrgIdAppsAppIdRoute
   OrgOrgIdCChannelIdRoute: typeof OrgOrgIdCChannelIdRoute
   OrgOrgIdDashboardsDashboardIdRoute: typeof OrgOrgIdDashboardsDashboardIdRoute
   OrgOrgIdDriveFileIdRoute: typeof OrgOrgIdDriveFileIdRoute
@@ -1628,6 +1687,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdSettingsSectionRoute: typeof OrgOrgIdSettingsSectionRoute
   OrgOrgIdThreadsThreadIdRoute: typeof OrgOrgIdThreadsThreadIdRoute
   OrgOrgIdWikiSlugRoute: typeof OrgOrgIdWikiSlugRoute
+  OrgOrgIdAppsIndexRoute: typeof OrgOrgIdAppsIndexRoute
   OrgOrgIdDashboardsIndexRoute: typeof OrgOrgIdDashboardsIndexRoute
   OrgOrgIdIssuesIndexRoute: typeof OrgOrgIdIssuesIndexRoute
   OrgOrgIdKanbanIndexRoute: typeof OrgOrgIdKanbanIndexRoute
@@ -1670,6 +1730,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdWikiRoute: OrgOrgIdWikiRoute,
   OrgOrgIdIndexRoute: OrgOrgIdIndexRoute,
   OrgOrgIdAgentsNewRoute: OrgOrgIdAgentsNewRoute,
+  OrgOrgIdAppsAppIdRoute: OrgOrgIdAppsAppIdRoute,
   OrgOrgIdCChannelIdRoute: OrgOrgIdCChannelIdRoute,
   OrgOrgIdDashboardsDashboardIdRoute: OrgOrgIdDashboardsDashboardIdRoute,
   OrgOrgIdDriveFileIdRoute: OrgOrgIdDriveFileIdRoute,
@@ -1679,6 +1740,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdSettingsSectionRoute: OrgOrgIdSettingsSectionRoute,
   OrgOrgIdThreadsThreadIdRoute: OrgOrgIdThreadsThreadIdRoute,
   OrgOrgIdWikiSlugRoute: OrgOrgIdWikiSlugRoute,
+  OrgOrgIdAppsIndexRoute: OrgOrgIdAppsIndexRoute,
   OrgOrgIdDashboardsIndexRoute: OrgOrgIdDashboardsIndexRoute,
   OrgOrgIdIssuesIndexRoute: OrgOrgIdIssuesIndexRoute,
   OrgOrgIdKanbanIndexRoute: OrgOrgIdKanbanIndexRoute,
@@ -1737,6 +1799,7 @@ const rootRouteChildren: RootRouteChildren = {
   PTokenRoute: PTokenRoute,
   DocsIndexRoute: DocsIndexRoute,
   PIndexRoute: PIndexRoute,
+  LocalAppOrgIdAppIdRoute: LocalAppOrgIdAppIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

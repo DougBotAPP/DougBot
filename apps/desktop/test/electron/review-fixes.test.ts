@@ -644,6 +644,18 @@ describe("the notch's island follows the screens even from a start with no notch
       expect(win.blurCalls).toBe(1);
       expect(FakeWindow.getFocusedWindow()).toBeNull();
       await sleep(notch.COLLAPSE_SETTLE_MS + 60);
+
+      // Blurring while pinned (`expanded === true`) disables focus and restores click-through without shrinking bounds.
+      FakeWindow.focused = prevWin;
+      await notch.setInteractive(true, true, true);
+      expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
+      win.emit("blur");
+      await sleep(10);
+      expect(win.focusable).toBe(false);
+      expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: true, options: { forward: true } });
+      expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
+      await sleep(notch.COLLAPSE_SETTLE_MS + 60);
+      expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
     } finally {
       FakeWindow.focused = null;
       notch.resetNotch();

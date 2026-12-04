@@ -1,13 +1,13 @@
 /**
- * The notch window (`Notch.tsx`): mounts the ported lab Dynamic Island engine (`src/notch/DynamicIsland.tsx`)
- * over the MacBook's camera housing via Electron's non-activating `type: "panel"` window.
+ * The notch window (`Notch.tsx`): mounts the Dynamic Island engine (`src/notch/DynamicIsland.tsx`)
+ * over the MacBook's camera housing via Electron's non-activating `type: "panel"` window with dark
+ * obsidian glass and Bento cards.
  *
- * Behavior matches the lab island:
- * - While idle, folds invisibly inside the physical notch (`idleInsideNotch`), unfolding on hover to show the
- *   DougBot mark and an animated 3D greeting emoji, and opening the main window on click.
- * - While agents work, take over a browser/computer, finish a long run, or send a notification (`island.ts`),
- *   shows compact wings beside the notch with spring-interpolated `ResizeObserver` morphing and coordinated
- *   mode swaps — never stealing focus or expanding on its own without user hover/click.
+ * Behavior:
+ * - While idle, folds invisibly inside the physical notch (`idleFoldedIntoNotch`), peeking on initial
+ *   hover and expanding smoothly into the Bento panel (~240 ms) without stealing focus.
+ * - Retracts on mouse leave (~220 ms) unless the user pins it open, holds focus in a reply input,
+ *   or collapses it manually via the header chevron or Escape.
  * - Clicking the Reply input enables keyboard focus only while typing and returns focus when leaving.
  */
 import "../notch/dynamic-island.css";
@@ -29,7 +29,14 @@ import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../app";
 import { saidText } from "../control/activity";
 import { siteLink } from "../control/browser";
-import { finishedOf, type NotchHelp, type NotchState, type NotchWork, notchStateOf } from "../control/notch";
+import {
+  finishedOf,
+  type NotchHelp,
+  type NotchState,
+  type NotchWork,
+  notchStateOf,
+  oldestStart,
+} from "../control/notch";
 import { homeServer } from "../control/server";
 import { type Home, pairedHomes } from "../control/store";
 import { agentOf, usePending } from "../hooks";
@@ -37,8 +44,6 @@ import type { IslandMessage, NotchInfo } from "../host/types";
 import {
   DYNAMIC_ISLAND_COMPACT_EAR_TRACK_WIDTH,
   DynamicIsland,
-  DynamicIslandIdentity,
-  type DynamicIslandSharedMotion,
   type DynamicIslandStateChangeReason,
   type DynamicIslandViewState,
 } from "../notch/DynamicIsland";
@@ -115,10 +120,6 @@ const DOUGBOT_COMPACT_HOVER_MOTION = {
   translateY: 4,
 } as const;
 
-const WORKING_SHARED_LEADING = { x: 29, y: 52, scale: 32 / 20 } as const;
-const QUESTION_SHARED_LEADING = { x: -54.5, y: 49.5, scale: 35 / 20 } as const;
-const STATUS_SHARED_TRAILING = { x: 33.75, y: 49.5, scale: 1.08 } as const;
-
 type BadgeKind = "working" | "message" | "question" | "approval" | "failed" | "takeover";
 type PresentationMode = BadgeKind | "paused" | "done" | "idle";
 
@@ -159,6 +160,8 @@ export function Notch() {
   const [info, setInfo] = useState<NotchInfo | null>(null);
   const [viewState, setViewState] = useState<DynamicIslandViewState>("compact");
   const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [viewOverride, setViewOverride] = useState<"auto" | "tasks">("auto");
   const [done, setDone] = useState<DoneWork | null>(null);
   const [message, setMessage] = useState<IslandMessage | null>(null);
   const [held, setHeld] = useState(false);
@@ -169,6 +172,8 @@ export function Notch() {
   const queuedMessageRef = useRef<IslandMessage | null | undefined>(undefined);
   const viewStateRef = useRef<DynamicIslandViewState>(viewState);
   viewStateRef.current = viewState;
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
   const heldRef = useRef(held);
   heldRef.current = held;
   const activeMessageRef = useRef<IslandMessage | null>(message);
@@ -240,8 +245,18 @@ export function Notch() {
     [host],
   );
 
-  // If a message was read elsewhere (main chat, mobile, inbox), drop it immediately.
   const activeMessageId = message?.id;
+  const [prevMessageId, setPrevMessageId] = useState(activeMessageId);
+  if (activeMessageId !== prevMessageId) {
+    setPrevMessageId(activeMessageId);
+    setViewOverride("auto");
+  }
+
+  useEffect(() => {
+    if (state.work.length === 0) setViewOverride("auto");
+  }, [state.work.length]);
+
+  // If a message was read elsewhere (main chat, mobile, inbox), drop it immediately.
   useEffect(() => {
     if (!activeMessageId) return;
     return host.onIslandRead((readId) => {
@@ -251,6 +266,8 @@ export function Notch() {
       if (readId !== activeMessageId) return;
       setMessage(null);
       setHeld(false);
+      setPinned(false);
+      setViewOverride("auto");
       focusInsideRef.current = false;
       keyboardInsideRef.current = false;
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -263,6 +280,8 @@ export function Notch() {
   const dropMessage = useCallback(() => {
     setMessage(null);
     setHeld(false);
+    setPinned(false);
+    setViewOverride("auto");
     focusInsideRef.current = false;
     keyboardInsideRef.current = false;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -271,20 +290,21 @@ export function Notch() {
     applyQueuedMessage();
   }, [applyQueuedMessage, syncInteractive]);
 
-  // Auto-collapse any expanded panel after 12s when pointer is away and user isn't typing/holding.
+  // Auto-collapse any unpinned, unhovered expanded panel after 12s when user isn't typing/holding.
   useEffect(() => {
-    if (viewState !== "expanded" || held || hovered) return;
+    if (viewState !== "expanded" || pinned || held || hovered) return;
     const timer = setTimeout(() => {
       if (keyboardInsideRef.current && isTextField(document.activeElement)) return;
       focusInsideRef.current = false;
       keyboardInsideRef.current = false;
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      setViewOverride("auto");
       setViewState("compact");
       void syncInteractive(false);
       applyQueuedMessage();
     }, MESSAGE_MS);
     return () => clearTimeout(timer);
-  }, [applyQueuedMessage, held, hovered, syncInteractive, viewState]);
+  }, [applyQueuedMessage, held, hovered, pinned, syncInteractive, viewState]);
 
   // Track finished runs to display the 5s "Done" peek when all work completes.
   const workKeys = state.work.map((w) => w.key).join("|");
@@ -316,32 +336,40 @@ export function Notch() {
   // Derive target presentation strictly by lab priority order.
   const targetPresentation = buildPresentation(homes, state, message, done, t);
 
-  // Collapse stale expanded panel if idle arrives without an active message or done state.
+  // Collapse unhovered, unpinned expanded panel if idle arrives without an active message or done state.
   useEffect(() => {
-    if (viewState === "expanded" && targetPresentation.mode === "idle") {
+    if (viewState === "expanded" && targetPresentation.mode === "idle" && !hovered && !pinned && !held) {
       focusInsideRef.current = false;
       keyboardInsideRef.current = false;
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      setViewOverride("auto");
       setViewState("compact");
       void syncInteractive(false);
     }
-  }, [syncInteractive, targetPresentation.mode, viewState]);
+  }, [held, hovered, pinned, syncInteractive, targetPresentation.mode, viewState]);
 
-  // Tick 1s timer only while a live mode with timestamps/elapsed clocks is shown (zero work in idle).
+  // Tick 1s timer while a live mode or expanded panel is shown (zero work when compact and idle).
   useEffect(() => {
-    if (targetPresentation.mode === "idle") return;
+    if (targetPresentation.mode === "idle" && viewState !== "expanded") return;
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [targetPresentation.mode]);
+  }, [targetPresentation.mode, viewState]);
 
-  // Reset interaction and collapse when window loses focus (e.g. click outside after typing).
+  // Reset interaction on window blur; keep panel open when pinned while letting outside clicks pass through.
   useEffect(() => {
     const close = () => {
       pointerInsideRef.current = false;
       focusInsideRef.current = false;
       keyboardInsideRef.current = false;
-      setHeld(false);
       setHovered(false);
+      if (pinnedRef.current && viewStateRef.current === "expanded") {
+        void host.notchInteractive(false, false, true).catch(() => {});
+        return;
+      }
+      setHeld(false);
+      setPinned(false);
+      setViewOverride("auto");
       setViewState("compact");
       void host.notchInteractive(false, false, false).catch(() => {});
       applyQueuedMessage();
@@ -537,17 +565,18 @@ export function Notch() {
 
   const handleStateChange = useCallback(
     (next: DynamicIslandViewState, reason: DynamicIslandStateChangeReason) => {
-      if (targetPresentation.mode === "idle") {
-        if (next === "expanded") {
-          haptic();
-          void host.notchOpenApp().catch(() => {});
-        }
+      if (
+        next === "compact" &&
+        reason === "hover-exit" &&
+        (pinnedRef.current || heldRef.current || (keyboardInsideRef.current && isTextField(document.activeElement)))
+      ) {
         return;
       }
-      if (reason === "hover-exit" && keyboardInsideRef.current && isTextField(document.activeElement)) return;
       if (reason === "pointer" || reason === "keyboard" || reason === "escape") haptic();
       setViewState(next);
       if (next === "compact") {
+        setPinned(false);
+        setViewOverride("auto");
         focusInsideRef.current = false;
         keyboardInsideRef.current = false;
         const shouldBlur = reason !== "keyboard" && document.activeElement instanceof HTMLElement;
@@ -567,24 +596,43 @@ export function Notch() {
         void syncInteractive(true);
       }
     },
-    [applyQueuedMessage, haptic, host, syncInteractive, targetPresentation.mode],
+    [applyQueuedMessage, haptic, syncInteractive],
+  );
+
+  const collapseAndRun = useCallback(
+    (action: () => Promise<void>) => {
+      haptic();
+      pointerInsideRef.current = false;
+      focusInsideRef.current = false;
+      keyboardInsideRef.current = false;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      setPinned(false);
+      setViewOverride("auto");
+      setViewState("compact");
+      void host.notchInteractive(false, false, false).catch(() => {});
+      void action().catch(() => {});
+    },
+    [haptic, host],
   );
 
   const openAppWindow = useCallback(() => {
-    haptic();
-    pointerInsideRef.current = false;
-    focusInsideRef.current = false;
-    keyboardInsideRef.current = false;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    setViewState("compact");
-    void host.notchInteractive(false, false, false).catch(() => {});
-    void host.showWindow("popover").catch(() => {});
-  }, [haptic, host]);
+    collapseAndRun(() => host.showWindow("popover"));
+  }, [collapseAndRun, host]);
+
+  const openMainApp = useCallback(() => {
+    collapseAndRun(() => host.notchOpenApp());
+  }, [collapseAndRun, host]);
+
+  const openPrefs = useCallback(() => {
+    collapseAndRun(() => host.showWindow("prefs"));
+  }, [collapseAndRun, host]);
 
   const collapseFromAction = useCallback(() => {
     focusInsideRef.current = false;
     keyboardInsideRef.current = false;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    setPinned(false);
+    setViewOverride("auto");
     setViewState("compact");
     if (!pointerInsideRef.current) {
       void host.notchInteractive(false, false, false).catch(() => {});
@@ -593,6 +641,16 @@ export function Notch() {
       void syncInteractive(false);
     }
   }, [applyQueuedMessage, host, syncInteractive]);
+
+  const collapseFromButton = useCallback(() => {
+    haptic();
+    collapseFromAction();
+  }, [collapseFromAction, haptic]);
+
+  const togglePin = useCallback(() => {
+    haptic();
+    setPinned((cur) => !cur);
+  }, [haptic]);
 
   const nw = info?.width ?? 0;
   const nh = info?.height ?? 0;
@@ -608,15 +666,17 @@ export function Notch() {
           ? statusWidth(nw, compactLayoutPresentation.status)
           : nw + DYNAMIC_ISLAND_COMPACT_EAR_TRACK_WIDTH * 2;
 
-  const sharedMotion = computeSharedMotion(targetPresentation, compactWidth, nh);
   const hasStatusBadge = targetPresentation.status !== null;
+  const hasSwitchableTasks = Boolean(targetPresentation.message) && targetPresentation.state.work.length > 0;
+  const showingTasks = hasSwitchableTasks && viewOverride === "tasks";
   const isWidePanel =
-    targetPresentation.mode === "takeover" ||
-    targetPresentation.mode === "approval" ||
-    targetPresentation.mode === "question" ||
-    targetPresentation.mode === "failed" ||
-    targetPresentation.mode === "message" ||
-    targetPresentation.mode === "done";
+    !showingTasks &&
+    (targetPresentation.mode === "takeover" ||
+      targetPresentation.mode === "approval" ||
+      targetPresentation.mode === "question" ||
+      targetPresentation.mode === "failed" ||
+      targetPresentation.mode === "message" ||
+      targetPresentation.mode === "done");
 
   const modeClassName =
     targetPresentation.mode === "message"
@@ -668,8 +728,8 @@ export function Notch() {
               compactWidth={compactWidth}
               compactHeight={nh}
               compactContentFollowsResize={!modeTransitioning}
-              sharedMotion={sharedMotion}
-              hoverBehavior="grow"
+              hoverBehavior="expand"
+              preventHoverCollapse={pinned || held}
               hoverContentMotion={DOUGBOT_COMPACT_HOVER_MOTION}
               onHoverChange={setHovered}
               className={islandClasses}
@@ -711,11 +771,22 @@ export function Notch() {
                         presentation={outgoingPresentation}
                         homes={homes}
                         now={now}
+                        pinned={pinned}
+                        showingTasks={
+                          Boolean(outgoingPresentation.message) &&
+                          outgoingPresentation.state.work.length > 0 &&
+                          viewOverride === "tasks"
+                        }
+                        onToggleView={() => setViewOverride((v) => (v === "tasks" ? "auto" : "tasks"))}
+                        onTogglePin={togglePin}
+                        onCollapse={collapseFromButton}
                         onHold={setHeld}
                         onAct={haptic}
                         onDoneMessage={dropMessage}
-                        onCollapse={collapseFromAction}
+                        onActionCollapse={collapseFromAction}
                         onOpenApp={openAppWindow}
+                        onOpenMainApp={openMainApp}
+                        onOpenPrefs={openPrefs}
                       />
                     ) : null
                   }
@@ -724,11 +795,18 @@ export function Notch() {
                     presentation={targetPresentation}
                     homes={homes}
                     now={now}
+                    pinned={pinned}
+                    showingTasks={showingTasks}
+                    onToggleView={() => setViewOverride((v) => (v === "tasks" ? "auto" : "tasks"))}
+                    onTogglePin={togglePin}
+                    onCollapse={collapseFromButton}
                     onHold={setHeld}
                     onAct={haptic}
                     onDoneMessage={dropMessage}
-                    onCollapse={collapseFromAction}
+                    onActionCollapse={collapseFromAction}
                     onOpenApp={openAppWindow}
+                    onOpenMainApp={openMainApp}
+                    onOpenPrefs={openPrefs}
                   />
                 </IslandModeSwap>
               }
@@ -1014,42 +1092,135 @@ function IdleGreetingCard({ emoji }: { emoji: IdleGreetingEmoji }) {
   );
 }
 
+function badgeClassFor(badge: CompactStatus["badge"]): string {
+  switch (badge) {
+    case "working":
+    case "done":
+      return "dynamic-island-surface-working-badge";
+    case "message":
+      return "dynamic-island-surface-message-badge";
+    case "question":
+      return "dynamic-island-surface-question-badge";
+    case "approval":
+    case "paused":
+      return "dynamic-island-surface-approval-badge";
+    case "takeover":
+      return "dynamic-island-surface-takeover-badge";
+    default:
+      return "dynamic-island-surface-failed-badge";
+  }
+}
+
 function ExpandedContent({
   presentation,
   homes,
   now,
+  pinned,
+  showingTasks,
+  onToggleView,
+  onTogglePin,
+  onCollapse,
   onHold,
   onAct,
   onDoneMessage,
-  onCollapse,
+  onActionCollapse,
   onOpenApp,
+  onOpenMainApp,
+  onOpenPrefs,
 }: {
   presentation: Presentation;
   homes: Home[];
   now: number;
+  pinned: boolean;
+  showingTasks: boolean;
+  onToggleView: () => void;
+  onTogglePin: () => void;
+  onCollapse: () => void;
   onHold: (held: boolean) => void;
   onAct: () => void;
   onDoneMessage: () => void;
-  onCollapse: () => void;
+  onActionCollapse: () => void;
   onOpenApp: () => void;
+  onOpenMainApp: () => void;
+  onOpenPrefs: () => void;
 }) {
-  if (presentation.mode === "idle") return null;
+  const { t, i18n } = useTranslation();
+  const canSwitchTasks = Boolean(presentation.message) && presentation.state.work.length > 0;
+  const activeMode: PresentationMode = showingTasks
+    ? presentation.state.kind === "paused"
+      ? "paused"
+      : "working"
+    : presentation.mode;
 
-  if (presentation.mode === "takeover") {
-    return (
-      <TakeoverPanel
+  let headerPill: ReactNode;
+  let headerContext: string | null = null;
+
+  if (canSwitchTasks && presentation.message) {
+    const taskCount = presentation.state.work.length;
+    headerPill = showingTasks ? (
+      <button type="button" className="notch-pill" onClick={onToggleView}>
+        <Icon name="chevronLeft" size={14} />
+        <span>{t(`desktop.notch.badge.${presentation.mode}`)}</span>
+      </button>
+    ) : (
+      <button type="button" className="notch-pill" onClick={onToggleView}>
+        <Icon name="chevronLeft" size={14} />
+        <span>{`${t("desktop.notch.tasks")} · ${taskCount}`}</span>
+      </button>
+    );
+    headerContext = showingTasks
+      ? t("desktop.notch.here")
+      : [presentation.message.orgName, presentation.message.label].filter(Boolean).join(" · ") || null;
+  } else {
+    const pillLabel =
+      activeMode === "working"
+        ? t("desktop.notch.tasks")
+        : activeMode === "paused"
+          ? t("desktop.status.paused")
+          : activeMode === "takeover"
+            ? t("desktop.notch.badge.takeover")
+            : activeMode === "done"
+              ? t("desktop.notch.tasks")
+              : activeMode === "idle"
+                ? t("desktop.tray.label")
+                : t(`desktop.notch.badge.${activeMode}`);
+    headerPill = (
+      <span className="notch-pill">
+        <span>{pillLabel}</span>
+      </span>
+    );
+    if (presentation.message) {
+      headerContext = [presentation.message.orgName, presentation.message.label].filter(Boolean).join(" · ") || null;
+    } else if (activeMode === "takeover") {
+      const firstHelp = presentation.state.help[0];
+      const home = firstHelp ? homes.find((h) => h.homeId === firstHelp.homeId) : undefined;
+      headerContext = home?.status?.org?.name || t("desktop.notch.here");
+    } else if (activeMode === "working" || activeMode === "paused") {
+      headerContext = t("desktop.notch.here");
+    } else if (activeMode === "done" && presentation.done) {
+      const home = homes.find((h) => h.homeId === presentation.done?.work.homeId);
+      headerContext = home?.status?.org?.name || t("desktop.notch.here");
+    } else {
+      headerContext = t("desktop.notch.here");
+    }
+  }
+
+  let body: ReactNode;
+  if (showingTasks) {
+    body = <WorkingBento homes={homes} state={presentation.state} now={now} onAct={onAct} onOpenApp={onOpenApp} />;
+  } else if (presentation.mode === "takeover") {
+    body = (
+      <TakeoverBento
         homes={homes}
         helpList={presentation.state.help}
         workList={presentation.state.work}
         onAct={onAct}
-        onCollapse={onCollapse}
+        onCollapse={onActionCollapse}
       />
     );
-  }
-
-  if (presentation.message) {
-    return (
-      <MessagePanel
+  } else if (presentation.message) {
+    body = (
+      <MessageBento
         key={presentation.message.id}
         home={homes.find((h) => h.status?.org?.id === presentation.message?.orgId)}
         message={presentation.message}
@@ -1059,31 +1230,105 @@ function ExpandedContent({
         onDone={onDoneMessage}
       />
     );
-  }
-
-  if (presentation.mode === "done" && presentation.done) {
-    return (
-      <DonePanel
+  } else if (presentation.mode === "done" && presentation.done) {
+    body = (
+      <DoneBento
         home={homes.find((h) => h.homeId === presentation.done?.work.homeId)}
         done={presentation.done}
         onOpenApp={onOpenApp}
       />
     );
+  } else if (presentation.mode === "idle") {
+    body = <IdleBento homes={homes} onAct={onAct} onOpenMainApp={onOpenMainApp} />;
+  } else {
+    body = <WorkingBento homes={homes} state={presentation.state} now={now} onAct={onAct} onOpenApp={onOpenApp} />;
+  }
+
+  const timeText = clock(new Date(now).toISOString(), i18n.language, new Date(now));
+  const onlineCount = homes.filter((h) => h.status?.connection === "online").length;
+  const activeOrgsCount = new Set(presentation.state.work.map((w) => w.homeId)).size;
+
+  let floatText: string;
+  if (activeMode === "paused") {
+    floatText = `${t("desktop.status.paused")} · ${presentation.state.work.length} ${t("desktop.notch.tasks").toLowerCase()}`;
+  } else if (activeMode === "working") {
+    floatText = `${presentation.state.work.length} ${t("desktop.notch.tasks").toLowerCase()} · ${t("desktop.orgCount", { count: activeOrgsCount })}`;
+  } else if (presentation.message) {
+    const when = presentation.message.at ? since(presentation.message.at, t, now) : "";
+    floatText = [t(`desktop.notch.badge.${presentation.mode}`), presentation.message.agent?.name, when]
+      .filter(Boolean)
+      .join(" · ");
+  } else if (activeMode === "takeover") {
+    floatText = `${t("desktop.notch.badge.takeover")} · ${presentation.state.help.length}`;
+  } else if (activeMode === "done" && presentation.done) {
+    floatText = `${t("desktop.notch.badge.working")} · ${elapsedClock(presentation.done.ms)}`;
+  } else {
+    floatText = `${t("desktop.notch.online")} ${onlineCount}/${homes.length} · ${t("desktop.notch.here")}`;
   }
 
   return (
-    <WorkingPanel
-      homes={homes}
-      state={presentation.state}
-      compactFaces={presentation.status?.faces ?? []}
-      now={now}
-      onAct={onAct}
-      onOpenApp={onOpenApp}
-    />
+    <div className="notch-panel-root">
+      <div className="notch-expanded">
+        <header className="notch-header" data-island-motion-content="">
+          <div className="notch-header-left">
+            {headerPill}
+            {headerContext && <span className="notch-header-context">{headerContext}</span>}
+          </div>
+          <div className="notch-header-controls">
+            <button
+              type="button"
+              className="notch-icon-btn"
+              data-active={pinned ? "true" : undefined}
+              aria-pressed={pinned}
+              aria-label={pinned ? t("desktop.notch.unpin") : t("desktop.notch.pin")}
+              onClick={onTogglePin}
+            >
+              <Icon name="pin" size={14} />
+            </button>
+            <button
+              type="button"
+              className="notch-icon-btn"
+              aria-label={t("desktop.notch.collapse")}
+              onClick={onCollapse}
+            >
+              <Icon name="chevronUp" size={14} />
+            </button>
+          </div>
+        </header>
+
+        <div className="notch-body" data-island-motion-content="">
+          {body}
+        </div>
+
+        <footer className="notch-footer" data-island-motion-content="">
+          <span className="notch-footer-meta">{`${t("desktop.notch.here")} · ${timeText}`}</span>
+          <div className="notch-footer-actions">
+            <button
+              type="button"
+              className="notch-icon-btn"
+              aria-label={t("desktop.notch.openApp")}
+              onClick={onOpenMainApp}
+            >
+              <Icon name="external" size={14} />
+            </button>
+            <button type="button" className="notch-icon-btn" aria-label={t("desktop.tray.prefs")} onClick={onOpenPrefs}>
+              <Icon name="settings" size={14} />
+            </button>
+          </div>
+        </footer>
+      </div>
+
+      <div className="notch-float-dock" data-island-motion-content="">
+        <div className="notch-float-pill">
+          <span className={`notch-float-ring notch-float-ring--${activeMode}`} aria-hidden="true" />
+          <span>{floatText}</span>
+        </div>
+      </div>
+    </div>
   );
 }
 
-function TakeoverPanel({
+function TakeoverBento({
   homes,
   helpList,
   workList,
@@ -1118,32 +1363,52 @@ function TakeoverPanel({
   };
 
   return (
-    <article className="dynamic-island-surface-attention-panel">
-      <DynamicIslandIdentity
-        name={titleParts.before ? `${titleParts.before} ${agent.name}` : agent.name}
-        status={titleParts.after}
-        description={detail || undefined}
-      />
-      {helpList.slice(1).map((item) => {
-        const extraAgent = agentOf(homeOf(item.homeId), { id: item.agentId, name: t("desktop.notch.someAgent") });
-        const extraDetail = [item.host, item.request].filter(Boolean).join(" · ");
-        return (
-          <div key={item.key} className="dynamic-island-surface-list">
-            <div className="dynamic-island-surface-row-group">
-              <button type="button" className="dynamic-island-surface-row" onClick={() => openHelp(item)}>
-                <span className="dynamic-island-surface-working-avatar-slot">
-                  <AgentFace agent={extraAgent} size="sm" state="waiting" />
-                </span>
-                <span className="dynamic-island-surface-row-copy" data-island-motion-content="">
-                  <strong>{t("desktop.notch.needs", { agent: extraAgent.name })}</strong>
-                  {extraDetail && <small>{extraDetail}</small>}
-                </span>
-              </button>
-            </div>
+    <article className="notch-body">
+      <div className="notch-bento">
+        <div className="notch-hero-head">
+          <span className="notch-hero-avatar">
+            <AgentFace agent={agent} size="sm" state="waiting" />
+          </span>
+          <div className="notch-hero-title">
+            <span className="notch-hero-name">
+              {titleParts.before ? `${titleParts.before} ${agent.name}` : agent.name}
+            </span>
+            {titleParts.after && <span className="notch-hero-status">{titleParts.after}</span>}
           </div>
-        );
-      })}
-      <div className="dynamic-island-surface-actions" data-island-motion-content="">
+          <div className="notch-hero-meta">
+            <span className="dynamic-island-surface-status-badge dynamic-island-surface-takeover-badge">
+              {t("desktop.notch.badge.takeover")}
+            </span>
+          </div>
+        </div>
+        {detail && <p className="notch-hero-body">{detail}</p>}
+      </div>
+
+      {helpList.length > 1 && (
+        <div className="notch-bento notch-bento--list">
+          <div className="notch-task-list">
+            {helpList.slice(1).map((item) => {
+              const extraAgent = agentOf(homeOf(item.homeId), { id: item.agentId, name: t("desktop.notch.someAgent") });
+              const extraDetail = [item.host, item.request].filter(Boolean).join(" · ");
+              return (
+                <div key={item.key} className="notch-task-row-wrap">
+                  <button type="button" className="notch-task-row" onClick={() => openHelp(item)}>
+                    <span className="notch-task-avatar">
+                      <AgentFace agent={extraAgent} size="sm" state="waiting" />
+                    </span>
+                    <span className="notch-task-copy">
+                      <strong>{t("desktop.notch.needs", { agent: extraAgent.name })}</strong>
+                      {extraDetail && <small>{extraDetail}</small>}
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="notch-actions">
         {macDesktopWork && (
           <Button
             size="sm"
@@ -1165,17 +1430,42 @@ function TakeoverPanel({
   );
 }
 
-function WorkingPanel({
+const SPARK_SLOTS = 24;
+
+function sparkHeights(work: readonly NotchWork[], now: number): number[] {
+  const heights = Array.from({ length: SPARK_SLOTS }, (_, i) => 16 + ((i * 5 + 3) % 16));
+  if (work.length === 0) return heights;
+  const ages = work.map((w, idx) => {
+    const parsed = w.startedAt ? Date.parse(w.startedAt) : Number.NaN;
+    return Number.isFinite(parsed) ? Math.max(4, (now - parsed) / 1000) : 14 + idx * 11;
+  });
+  const maxAge = Math.max(...ages, 30);
+  for (let idx = 0; idx < work.length; idx++) {
+    const age = ages[idx] ?? 14;
+    const ratio = Math.min(1, Math.sqrt(age / maxAge));
+    const slot = Math.min(
+      SPARK_SLOTS - 2,
+      Math.max(2, Math.round(((idx + 0.5) / work.length) * (SPARK_SLOTS - 4)) + 2),
+    );
+    const peak = Math.round(40 + ratio * 56);
+    heights[slot] = Math.max(heights[slot] ?? 0, peak);
+    heights[slot - 1] = Math.max(heights[slot - 1] ?? 0, Math.round(peak * 0.72));
+    heights[slot + 1] = Math.max(heights[slot + 1] ?? 0, Math.round(peak * 0.66));
+    if (slot - 2 >= 0) heights[slot - 2] = Math.max(heights[slot - 2] ?? 0, Math.round(peak * 0.44));
+    if (slot + 2 < SPARK_SLOTS) heights[slot + 2] = Math.max(heights[slot + 2] ?? 0, Math.round(peak * 0.42));
+  }
+  return heights;
+}
+
+function WorkingBento({
   homes,
   state,
-  compactFaces,
   now,
   onAct,
   onOpenApp,
 }: {
   homes: Home[];
   state: NotchState;
-  compactFaces: AgentIdentity[];
   now: number;
   onAct: () => void;
   onOpenApp: () => void;
@@ -1184,23 +1474,59 @@ function WorkingPanel({
   const store = useStore();
   const toast = useToast();
   const [pending, run] = usePending<"resume">();
-  const homeOf = (id: string) => homes.find((h) => h.homeId === id);
+  const [selectedOrg, setSelectedOrg] = useState<string>("all");
+  const [sectionTab, setSectionTab] = useState<"all" | "commands" | "agents">("all");
 
-  // Track which row indices receive a flying compact avatar so slots never render duplicate faces or holes.
-  const flyingSlots = new Set<number>();
-  if (state.kind !== "paused") {
-    if (compactFaces.length === 1) {
-      if (state.work.length > 0) flyingSlots.add(0);
-    } else {
-      const claimedAgents = new Set<string>();
-      state.work.forEach((w, idx) => {
-        if (flyingSlots.size >= compactFaces.length || !w.agent) return;
-        if (claimedAgents.has(w.agent.id)) return;
-        claimedAgents.add(w.agent.id);
-        flyingSlots.add(idx);
-      });
-    }
+  if (selectedOrg !== "all" && !homes.some((h) => h.homeId === selectedOrg)) {
+    setSelectedOrg("all");
   }
+
+  const homeOf = (id: string) => homes.find((h) => h.homeId === id);
+  const isPaused = state.kind === "paused";
+  const orgTabs = homes.filter((h) => h.status?.paired || state.work.some((w) => w.homeId === h.homeId));
+  const visibleWork = selectedOrg === "all" ? state.work : state.work.filter((w) => w.homeId === selectedOrg);
+
+  const oldest = oldestStart(visibleWork);
+  const oldestElapsed = oldest !== null ? elapsedClock(now - oldest) : "0:00";
+  let newest: number | null = null;
+  for (const w of visibleWork) {
+    const at = w.startedAt ? Date.parse(w.startedAt) : Number.NaN;
+    if (Number.isFinite(at) && (newest === null || at > newest)) newest = at;
+  }
+  const newestElapsed = newest !== null ? elapsedClock(now - newest) : "0:00";
+
+  const uniqueAgentsMap = new Map<string, { name: string; agent: ControlAgent | null; count: number; busy: number }>();
+  for (const w of visibleWork) {
+    const home = homeOf(w.homeId);
+    const resolved = w.agent ? agentOf(home, w.agent) : null;
+    const name = resolved?.name || t("desktop.notch.someAgent");
+    const id = resolved?.id || name;
+    const prev = uniqueAgentsMap.get(id);
+    uniqueAgentsMap.set(id, {
+      name,
+      agent: resolved,
+      count: (prev?.count ?? 0) + 1,
+      busy: (prev?.busy ?? 0) + (w.command ? 3 : 2),
+    });
+  }
+  const agentSummaries = [...uniqueAgentsMap.values()];
+  const commandCount = visibleWork.filter((w) => Boolean(w.command)).length;
+  const browserCount = visibleWork.filter((w) => w.browser || w.use === "browser" || w.use === "computer").length;
+  const activeHomesCount = new Set(visibleWork.map((w) => w.homeId)).size;
+  const pendingRequests =
+    homes
+      .filter((h) => selectedOrg === "all" || h.homeId === selectedOrg)
+      .reduce((sum, h) => sum + h.requests.length, 0) +
+    (selectedOrg === "all" ? state.help.length : state.help.filter((help) => help.homeId === selectedOrg).length);
+  const onlineCount = homes.filter((h) => h.status?.connection === "online").length;
+
+  const selectedHome = selectedOrg === "all" ? null : homeOf(selectedOrg);
+  const envTitle =
+    selectedHome?.status?.org?.name ||
+    (onlineCount > 0 ? t("desktop.status.connected") : t("desktop.tray.waitingConnection"));
+  const fillPercent = Math.min(100, Math.max(18, 22 + visibleWork.length * 14));
+  const bars = sparkHeights(visibleWork, now);
+  const filteredRows = sectionTab === "commands" ? visibleWork.filter((w) => Boolean(w.command)) : visibleWork;
 
   const resume = () => {
     onAct();
@@ -1210,112 +1536,316 @@ function WorkingPanel({
   };
 
   return (
-    <div className="dynamic-island-surface-panel">
-      {state.kind === "paused" && (
-        <div className="dynamic-island-surface-list">
-          <div className="dynamic-island-surface-row-group">
+    <div className="notch-body">
+      {orgTabs.length > 0 && (
+        <div className="notch-tabs">
+          <button
+            type="button"
+            className="notch-tab"
+            data-active={selectedOrg === "all" ? "true" : undefined}
+            onClick={() => setSelectedOrg("all")}
+          >
+            <span>{t("desktop.notch.all")}</span>
+          </button>
+          {orgTabs.map((h) => {
+            const name = h.status?.org?.name || t("desktop.notch.here");
+            const initial = name.trim().slice(0, 1).toUpperCase() || "D";
+            return (
+              <button
+                key={h.homeId}
+                type="button"
+                className="notch-tab"
+                data-active={selectedOrg === h.homeId ? "true" : undefined}
+                onClick={() => setSelectedOrg((cur) => (cur === h.homeId ? "all" : h.homeId))}
+              >
+                <span className="notch-tab-badge" aria-hidden="true">
+                  {initial}
+                </span>
+                <span>{name}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="notch-bento-grid">
+        <div className="notch-bento notch-bento-card">
+          <div className="notch-kpi-head">
+            <span className="notch-kpi-eyebrow">
+              <span>{t("desktop.notch.running")}</span>
+            </span>
+            <span className="notch-kpi-right">
+              {selectedHome?.status?.org?.name || t("desktop.orgCount", { count: activeHomesCount })}
+            </span>
+          </div>
+
+          <div className="notch-kpi-row">
+            <div className="notch-kpi-value-wrap">
+              <span className="notch-kpi-value">{visibleWork.length}</span>
+              <span className="notch-kpi-unit">{t("desktop.notch.tasks").toLowerCase()}</span>
+            </div>
+            <span className="notch-kpi-right">
+              {`${agentSummaries.length} ${t("desktop.notch.agents").toLowerCase()}`}
+            </span>
+          </div>
+
+          <div className="notch-bar-track" aria-hidden="true">
+            <div
+              className={`notch-bar-fill ${isPaused ? "notch-bar-fill--paused" : ""}`}
+              style={{ width: `${fillPercent}%` }}
+            />
+          </div>
+
+          <div className="notch-submetrics">
+            <div className="notch-submetric">
+              <span className="notch-submetric-label">{t("desktop.notch.commands")}</span>
+              <span className="notch-submetric-val">{commandCount}</span>
+            </div>
+            <div className="notch-submetric">
+              <span className="notch-submetric-label">{t("desktop.tools.browserName")}</span>
+              <span className="notch-submetric-val">{browserCount}</span>
+            </div>
+            <div className="notch-submetric">
+              <span className="notch-submetric-label">{t("desktop.tray.requests")}</span>
+              <span className="notch-submetric-val">{pendingRequests}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="notch-bento notch-bento-card">
+          <div className="notch-env-card-top">
+            <span className="notch-kpi-eyebrow">{t("desktop.notch.environment")}</span>
+            <strong className="notch-env-title">{envTitle}</strong>
+          </div>
+
+          {isPaused ? (
+            <>
+              <p className="notch-kpi-sub">{t("desktop.notch.pausedBody")}</p>
+              <Button
+                size="sm"
+                variant="primary"
+                icon="play"
+                disabled={pending === "resume"}
+                loading={pending === "resume"}
+                onClick={resume}
+              >
+                {t("desktop.notch.resume")}
+              </Button>
+            </>
+          ) : (
+            <>
+              <div className="notch-env-stat">
+                <span>{t("desktop.notch.workspaces")}</span>
+                <strong>{`${onlineCount}/${homes.length}`}</strong>
+              </div>
+              <div className="notch-env-chip-row">
+                <span className="notch-env-chip" aria-hidden="true">
+                  <Icon name="computerMac" size={16} />
+                </span>
+                <div className="notch-env-chip-meta">
+                  <span className="notch-env-chip-label">{t("desktop.notch.longest")}</span>
+                  <span className="notch-env-chip-val">{oldestElapsed}</span>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="notch-bento notch-rhythm-card">
+        <div className="notch-rhythm-col">
+          <span className="notch-submetric-label">{t("desktop.notch.latest")}</span>
+          <time className="notch-rhythm-val">{newestElapsed}</time>
+          <span className="notch-submetric-label">{t("desktop.notch.running")}</span>
+        </div>
+
+        <div className="notch-spark-bars" aria-hidden="true">
+          {bars.map((h, i) => (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: fixed 24-slot visual column chart
+              key={i}
+              className={`notch-spark-bar ${h >= 78 ? "notch-spark-bar--peak" : h >= 48 ? "notch-spark-bar--mid" : ""}`}
+              style={{ height: `${h}%` }}
+            />
+          ))}
+        </div>
+
+        <div className="notch-rhythm-col notch-rhythm-col--end">
+          <span className="notch-submetric-label">{t("desktop.notch.agents")}</span>
+          <span className="notch-rhythm-val">{agentSummaries.length}</span>
+          <span className="notch-submetric-label">{`${t("desktop.notch.online")} ${onlineCount}/${homes.length}`}</span>
+        </div>
+      </div>
+
+      <div className="notch-bento notch-bento--section">
+        <div className="notch-section-head">
+          <span className="notch-section-title">{t("desktop.notch.inProgress")}</span>
+          <div className="notch-seg" role="tablist" aria-label={t("desktop.notch.inProgress")}>
             <button
               type="button"
-              className="dynamic-island-surface-row"
-              onClick={resume}
-              disabled={pending === "resume"}
+              role="tab"
+              aria-selected={sectionTab === "all"}
+              className="notch-seg-btn"
+              data-active={sectionTab === "all" ? "true" : undefined}
+              onClick={() => setSectionTab("all")}
             >
-              <span className="dynamic-island-surface-working-avatar-slot">
-                <Icon name="pause" size={20} />
-              </span>
-              <span className="dynamic-island-surface-row-copy" data-island-motion-content="">
-                <strong>{t("desktop.notch.pausedTitle")}</strong>
-                <small>{t("desktop.notch.pausedBody")}</small>
-              </span>
-              <span className="dynamic-island-surface-row-clock">{t("desktop.notch.resume")}</span>
+              {t("desktop.notch.all")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sectionTab === "commands"}
+              className="notch-seg-btn"
+              data-active={sectionTab === "commands" ? "true" : undefined}
+              onClick={() => setSectionTab("commands")}
+            >
+              {t("desktop.notch.commands")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sectionTab === "agents"}
+              className="notch-seg-btn"
+              data-active={sectionTab === "agents" ? "true" : undefined}
+              onClick={() => setSectionTab("agents")}
+            >
+              {t("desktop.notch.agents")}
             </button>
           </div>
         </div>
-      )}
-      <div className="dynamic-island-surface-list">
-        {state.work.map((w, index) => {
-          const home = homeOf(w.homeId);
-          const agent = w.agent ? agentOf(home, w.agent) : null;
-          const what = saidText(t, w, (iso) => clock(iso, i18n.language, new Date()));
-          const started = w.startedAt ? Date.parse(w.startedAt) : Number.NaN;
-          const who = agent?.name || t("desktop.notch.someAgent");
-          const title =
-            w.use === "computer"
-              ? t("desktop.notch.usingComputer", { agent: who })
-              : w.browser
-                ? t("desktop.notch.inBrowser", { agent: who })
-                : w.use === "browser"
-                  ? t("desktop.notch.usingBrowser", { agent: who })
-                  : agent
-                    ? agent.name
-                    : what;
-          const detail = [
-            w.use === "computer" ? t("desktop.notch.computerHint") : null,
-            w.where,
-            w.command,
-            agent && what !== title ? what : null,
-          ]
-            .filter(Boolean)
-            .join(" · ");
-          const fliesHere = flyingSlots.has(index);
-          return (
-            <div key={w.key} className="dynamic-island-surface-row-group">
-              <button
-                type="button"
-                className="dynamic-island-surface-row dynamic-island-surface-animated-row"
-                onClick={onOpenApp}
-              >
-                <span className="dynamic-island-surface-working-avatar-slot" aria-hidden="true">
-                  {!fliesHere &&
-                    (agent ? (
-                      <AgentFace agent={agent} size="sm" state={state.kind === "paused" ? "waiting" : "writing"} />
-                    ) : (
-                      <BrandFace size="sm" />
-                    ))}
-                </span>
-                <span className="dynamic-island-surface-row-copy" data-island-motion-content="">
-                  <strong>{title}</strong>
-                  {detail && <small>{detail}</small>}
-                </span>
-                {!w.macDesktop && Number.isFinite(started) && (
-                  <time className="dynamic-island-surface-row-clock">{elapsedClock(now - started)}</time>
-                )}
-              </button>
-              {w.macDesktop && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="stop"
-                  iconOnly
-                  className="dynamic-island-surface-row-stop"
-                  aria-label={t("desktop.notch.stop")}
-                  onClick={() => {
-                    onAct();
-                    void store.request(w.homeId, { type: "desktop.stop" }).catch(() => {});
-                  }}
-                />
-              )}
+
+        <div className="notch-list-scroll">
+          {sectionTab === "agents" ? (
+            <div className="notch-agent-grid">
+              {agentSummaries.map(({ name, agent, count, busy }) => (
+                <div key={agent?.id || name} className="notch-agent-tile">
+                  <div className="notch-agent-tile-id">
+                    <span className="notch-task-avatar" aria-hidden="true">
+                      {agent ? (
+                        <AgentFace agent={agent} size="sm" state={isPaused ? "waiting" : "writing"} />
+                      ) : (
+                        <BrandFace size="sm" />
+                      )}
+                    </span>
+                    <span className="notch-agent-tile-name">{`${name} · ${count}`}</span>
+                  </div>
+                  <div className="notch-heat-cells" aria-hidden="true">
+                    {Array.from({ length: 10 }, (_, idx) => {
+                      const lvl = idx < busy ? (idx < 2 ? "3" : idx < busy - 1 ? "2" : "1") : undefined;
+                      return (
+                        <span
+                          // biome-ignore lint/suspicious/noArrayIndexKey: fixed 10-cell monochrome blue heatmap strip
+                          key={idx}
+                          className="notch-heat-cell"
+                          data-lvl={lvl}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
-          );
-        })}
+          ) : (
+            <div className="notch-task-list">
+              {filteredRows.map((w) => {
+                const home = homeOf(w.homeId);
+                const agent = w.agent ? agentOf(home, w.agent) : null;
+                const what = saidText(t, w, (iso) => clock(iso, i18n.language, new Date(now)));
+                const started = w.startedAt ? Date.parse(w.startedAt) : Number.NaN;
+                const who = agent?.name || t("desktop.notch.someAgent");
+                const title =
+                  w.use === "computer"
+                    ? t("desktop.notch.usingComputer", { agent: who })
+                    : w.browser
+                      ? t("desktop.notch.inBrowser", { agent: who })
+                      : w.use === "browser"
+                        ? t("desktop.notch.usingBrowser", { agent: who })
+                        : agent
+                          ? agent.name
+                          : what;
+                const detail = [
+                  w.use === "computer" ? t("desktop.notch.computerHint") : null,
+                  w.where,
+                  w.command,
+                  agent && what !== title ? what : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                return (
+                  <div key={w.key} className="notch-task-row-wrap">
+                    <button
+                      type="button"
+                      className="notch-task-row dynamic-island-surface-animated-row"
+                      onClick={onOpenApp}
+                    >
+                      <span className="notch-task-avatar" aria-hidden="true">
+                        {agent ? (
+                          <AgentFace agent={agent} size="sm" state={isPaused ? "waiting" : "writing"} />
+                        ) : (
+                          <BrandFace size="sm" />
+                        )}
+                      </span>
+                      <span className="notch-task-copy">
+                        <strong>{title}</strong>
+                        {detail && <small>{detail}</small>}
+                      </span>
+                      {!w.macDesktop && Number.isFinite(started) && (
+                        <time className="notch-task-clock">{elapsedClock(now - started)}</time>
+                      )}
+                    </button>
+                    {w.macDesktop && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon="stop"
+                        iconOnly
+                        className="notch-task-stop ac-btn--danger"
+                        aria-label={t("desktop.notch.stop")}
+                        onClick={() => {
+                          onAct();
+                          void store.request(w.homeId, { type: "desktop.stop" }).catch(() => {});
+                        }}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-function DonePanel({ home, done, onOpenApp }: { home: Home | undefined; done: DoneWork; onOpenApp: () => void }) {
+function DoneBento({ home, done, onOpenApp }: { home: Home | undefined; done: DoneWork; onOpenApp: () => void }) {
   const { t, i18n } = useTranslation();
   const agent = agentOf(home, done.work.agent ?? { id: "", name: t("desktop.notch.someAgent") });
   const what = saidText(t, done.work, (iso) => clock(iso, i18n.language, new Date()));
   const titleParts = splitAgentTitle(t("desktop.notch.done", { agent: "\u0000" }));
   return (
-    <article className="dynamic-island-surface-panel">
-      <DynamicIslandIdentity
-        name={titleParts.before ? `${titleParts.before} ${agent.name}` : agent.name}
-        status={titleParts.after}
-        description={[what, elapsedClock(done.ms)].filter(Boolean).join(" · ") || undefined}
-      />
-      <div className="dynamic-island-surface-actions" data-island-motion-content="">
+    <article className="notch-body">
+      <div className="notch-bento">
+        <div className="notch-hero-head">
+          <span className="notch-hero-avatar">
+            <AgentFace agent={agent} size="sm" expression="happy" />
+          </span>
+          <div className="notch-hero-title">
+            <span className="notch-hero-name">
+              {titleParts.before ? `${titleParts.before} ${agent.name}` : agent.name}
+            </span>
+            {titleParts.after && <span className="notch-hero-status">{titleParts.after}</span>}
+          </div>
+          <div className="notch-hero-meta">
+            <span className="dynamic-island-surface-status-badge dynamic-island-surface-working-badge">
+              <Icon name="check" size={14} className="dynamic-island-surface-status-badge-icon" />
+              <span>{elapsedClock(done.ms)}</span>
+            </span>
+          </div>
+        </div>
+        {what && <p className="notch-hero-body">{what}</p>}
+      </div>
+      <div className="notch-actions">
         <Button size="sm" variant="primary" icon="arrowRight" onClick={onOpenApp}>
           {t("desktop.notch.openApp")}
         </Button>
@@ -1324,7 +1854,95 @@ function DonePanel({ home, done, onOpenApp }: { home: Home | undefined; done: Do
   );
 }
 
-function MessagePanel({
+function IdleBento({ homes, onAct, onOpenMainApp }: { homes: Home[]; onAct: () => void; onOpenMainApp: () => void }) {
+  const { t } = useTranslation();
+  const store = useStore();
+  const toast = useToast();
+  const [pending, run] = usePending<"resume">();
+  const paused = homes.some((h) => h.status?.paused.paused);
+  const online = homes.some((h) => h.status?.connection === "online");
+  const connecting = homes.some((h) => h.status?.connection === "connecting");
+  const statusLabel = paused
+    ? t("desktop.status.paused")
+    : online
+      ? t("desktop.status.connected")
+      : connecting
+        ? t("desktop.status.connecting")
+        : homes.length === 0
+          ? t("desktop.tray.waitingConnection")
+          : t("desktop.status.offline");
+  const workspaceSummary =
+    homes.length === 1
+      ? homes[0]?.status?.org?.name || t("desktop.orgCount", { count: 1 })
+      : homes.length > 1
+        ? t("desktop.orgCount", { count: homes.length })
+        : t("desktop.notch.here");
+
+  const resume = () => {
+    onAct();
+    void run("resume", () =>
+      store.requestAll({ type: "resume" }).catch(() => toast(t("desktop.common.error"), "alert")),
+    );
+  };
+
+  return (
+    <div className="notch-body">
+      <div className="notch-bento-grid">
+        <div className="notch-bento notch-bento-card">
+          <div className="notch-idle-brand">
+            <span className="notch-idle-badge" aria-hidden="true">
+              <Icon name="computerMac" size={14} />
+            </span>
+            <div>
+              <strong className="notch-idle-title">{t("desktop.tray.calmTitle")}</strong>
+              <p className="notch-kpi-sub">{t("desktop.tray.calmBody")}</p>
+            </div>
+          </div>
+        </div>
+        <div className="notch-bento notch-bento-card">
+          <div className="notch-env-card-top">
+            <span className="notch-kpi-eyebrow">{t("desktop.notch.environment")}</span>
+            <strong className="notch-env-title">{statusLabel}</strong>
+          </div>
+          {paused ? (
+            <Button
+              size="sm"
+              variant="primary"
+              icon="play"
+              disabled={pending === "resume"}
+              loading={pending === "resume"}
+              onClick={resume}
+            >
+              {t("desktop.notch.resume")}
+            </Button>
+          ) : (
+            <>
+              <div className="notch-env-stat">
+                <span>{t("desktop.notch.workspaces")}</span>
+                <strong>{`${homes.filter((h) => h.status?.connection === "online").length}/${homes.length}`}</strong>
+              </div>
+              <div className="notch-env-chip-row">
+                <span className="notch-env-chip" aria-hidden="true">
+                  <Icon name="computerMac" size={16} />
+                </span>
+                <div className="notch-env-chip-meta">
+                  <span className="notch-env-chip-label">{workspaceSummary}</span>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      <div className="notch-actions">
+        <Button size="sm" variant="primary" icon="arrowRight" onClick={onOpenMainApp}>
+          {t("desktop.notch.openApp")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function MessageBento({
   home,
   message,
   now,
@@ -1409,22 +2027,38 @@ function MessagePanel({
   };
 
   const said = message.approval?.title || message.text;
-  const panelClass =
-    message.mode === "message" ? "dynamic-island-message-first-panel" : "dynamic-island-surface-attention-panel";
 
   return (
-    <article className={panelClass}>
-      <DynamicIslandIdentity
-        name={titleParts.before ? `${titleParts.before} ${agent.name}` : agent.name}
-        status={titleParts.after}
-        description={said || undefined}
-        trailing={when ? <time dateTime={message.at}>{when}</time> : undefined}
-      />
+    <article className="notch-body">
+      <div className="notch-bento">
+        <div className="notch-hero-head">
+          <span className="notch-hero-avatar">
+            <AgentFace agent={agent} size="sm" expression={message.mode === "message" ? "happy" : undefined} />
+          </span>
+          <div className="notch-hero-title">
+            <span className="notch-hero-name">
+              {titleParts.before ? `${titleParts.before} ${agent.name}` : agent.name}
+            </span>
+            {titleParts.after && <span className="notch-hero-status">{titleParts.after}</span>}
+          </div>
+          <div className="notch-hero-meta">
+            <span className={`dynamic-island-surface-status-badge ${badgeClassFor(message.mode)}`}>
+              {t(`desktop.notch.badge.${message.mode}`)}
+            </span>
+            {when && (
+              <time className="notch-hero-time" dateTime={message.at}>
+                {when}
+              </time>
+            )}
+          </div>
+        </div>
+        {said && <p className="notch-hero-body">{said}</p>}
+      </div>
 
       {canReply && (
-        <form className="dynamic-island-reply" onSubmit={send} data-island-motion-content="">
+        <form className="notch-reply" onSubmit={send}>
           <input
-            className="dynamic-island-reply-input"
+            className="notch-reply-input"
             value={text}
             maxLength={4000}
             placeholder={t("desktop.notch.replyTo", { agent: agent.name })}
@@ -1441,7 +2075,7 @@ function MessagePanel({
             type="submit"
             size="sm"
             variant="primary"
-            className="dynamic-island-reply-send"
+            className="notch-reply-send"
             icon={sending === "sent" ? "check" : "arrowUp"}
             iconOnly
             aria-label={t("desktop.notch.send")}
@@ -1450,20 +2084,51 @@ function MessagePanel({
           />
         </form>
       )}
-      {sending === "failed" && <p className="dynamic-island-surface-action-error">{t("desktop.notch.sendFailed")}</p>}
-      {sending === "sent" && (
-        <p className="dynamic-island-surface-note dynamic-island-surface-note--ok">{t("desktop.notch.sent")}</p>
-      )}
+      {sending === "failed" && <p className="notch-action-error">{t("desktop.notch.sendFailed")}</p>}
+      {sending === "sent" && <p className="notch-note notch-note--ok">{t("desktop.notch.sent")}</p>}
 
-      {message.mode === "message" ? (
-        <footer className="dynamic-island-message-first-footer" data-island-motion-content="">
-          <span className="dynamic-island-message-first-unread">
-            {message.unread > 0 ? t("desktop.notch.unread", { count: message.unread }) : null}
-          </span>
-          <span className="dynamic-island-message-first-actions">
+      <div className="notch-actions">
+        {deciding === "failed" ? (
+          <p className="notch-action-error">{t("desktop.notch.decideFailed")}</p>
+        ) : deciding === "approved" || deciding === "refused" ? (
+          <p className="notch-actions-meta notch-note notch-note--ok">
+            {t(deciding === "approved" ? "desktop.notch.approved" : "desktop.notch.refused")}
+          </p>
+        ) : deciding === "skipped" ? (
+          <p className="notch-actions-meta notch-note">{t("desktop.notch.seeInChat")}</p>
+        ) : message.mode === "message" ? (
+          message.unread > 0 && (
+            <span className="notch-actions-meta">{t("desktop.notch.unread", { count: message.unread })}</span>
+          )
+        ) : (
+          message.unread > 1 && (
+            <span className="notch-actions-meta">{t("desktop.notch.unread", { count: message.unread })}</span>
+          )
+        )}
+
+        {decidable && deciding !== "approved" && deciding !== "refused" && deciding !== "skipped" ? (
+          <>
+            <Button size="sm" onClick={open}>
+              {t("desktop.notch.openChat")}
+            </Button>
+            <Button size="sm" disabled={busy} loading={deciding === "refusing"} onClick={() => decide(false)}>
+              {t("desktop.notch.refuse")}
+            </Button>
             <Button
               size="sm"
-              variant="ghost"
+              className="notch-btn-approve"
+              icon="check"
+              disabled={busy}
+              loading={deciding === "approving"}
+              onClick={() => decide(true)}
+            >
+              {t("desktop.notch.approve")}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              size="sm"
               onClick={() => {
                 onAct();
                 onDone();
@@ -1471,79 +2136,12 @@ function MessagePanel({
             >
               {t("desktop.notch.dismiss")}
             </Button>
-            <Button size="sm" icon="message" onClick={open}>
+            <Button size="sm" variant={message.mode === "failed" ? undefined : "primary"} icon="message" onClick={open}>
               {t("desktop.notch.openChat")}
             </Button>
-          </span>
-        </footer>
-      ) : (
-        <div className="dynamic-island-surface-actions" data-island-motion-content="">
-          {deciding === "failed" ? (
-            <p className="dynamic-island-surface-action-error">{t("desktop.notch.decideFailed")}</p>
-          ) : deciding === "approved" || deciding === "refused" ? (
-            <p className="dynamic-island-surface-actions-meta dynamic-island-surface-note dynamic-island-surface-note--ok">
-              {t(deciding === "approved" ? "desktop.notch.approved" : "desktop.notch.refused")}
-            </p>
-          ) : deciding === "skipped" ? (
-            <p className="dynamic-island-surface-actions-meta dynamic-island-surface-note">
-              {t("desktop.notch.seeInChat")}
-            </p>
-          ) : (
-            message.unread > 1 && (
-              <small className="dynamic-island-surface-actions-meta">
-                {t("desktop.notch.unread", { count: message.unread })}
-              </small>
-            )
-          )}
-          {decidable && deciding !== "approved" && deciding !== "refused" && deciding !== "skipped" ? (
-            <>
-              <Button size="sm" variant="ghost" onClick={open}>
-                {t("desktop.notch.openChat")}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                loading={deciding === "refusing"}
-                onClick={() => decide(false)}
-              >
-                {t("desktop.notch.refuse")}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                icon="check"
-                disabled={busy}
-                loading={deciding === "approving"}
-                onClick={() => decide(true)}
-              >
-                {t("desktop.notch.approve")}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  onAct();
-                  onDone();
-                }}
-              >
-                {t("desktop.notch.dismiss")}
-              </Button>
-              <Button
-                size="sm"
-                variant={message.mode === "failed" ? undefined : "primary"}
-                icon="message"
-                onClick={open}
-              >
-                {t("desktop.notch.openChat")}
-              </Button>
-            </>
-          )}
-        </div>
-      )}
+          </>
+        )}
+      </div>
     </article>
   );
 }
@@ -1655,44 +2253,6 @@ function buildPresentation(
     done: null,
     state,
     usingComputer: false,
-  };
-}
-
-function computeSharedMotion(
-  presentation: Presentation,
-  compactWidth: number | undefined,
-  notchHeight: number,
-): DynamicIslandSharedMotion | undefined {
-  if (presentation.mode === "idle" || presentation.mode === "paused" || compactWidth === undefined) return undefined;
-  const maxForNotch = COMPACT.max;
-  const dyOffset = Math.max(0, (notchHeight - 32) / 2);
-
-  if (presentation.mode === "working") {
-    return {
-      leading: {
-        x: WORKING_SHARED_LEADING.x - (maxForNotch - compactWidth) / 2,
-        y: WORKING_SHARED_LEADING.y + dyOffset,
-        scale: WORKING_SHARED_LEADING.scale,
-      },
-      trailing: {
-        x: STATUS_SHARED_TRAILING.x + (maxForNotch - compactWidth) / 2,
-        y: STATUS_SHARED_TRAILING.y + dyOffset,
-        scale: STATUS_SHARED_TRAILING.scale,
-      },
-    };
-  }
-
-  return {
-    leading: {
-      x: QUESTION_SHARED_LEADING.x - (maxForNotch - compactWidth) / 2,
-      y: QUESTION_SHARED_LEADING.y + dyOffset,
-      scale: QUESTION_SHARED_LEADING.scale,
-    },
-    trailing: {
-      x: STATUS_SHARED_TRAILING.x + (maxForNotch - compactWidth) / 2,
-      y: STATUS_SHARED_TRAILING.y + dyOffset,
-      scale: STATUS_SHARED_TRAILING.scale,
-    },
   };
 }
 
