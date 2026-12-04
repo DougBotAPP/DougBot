@@ -12468,7 +12468,7 @@ export const en = {
     usedBy_one: "{{count}} agent uses it",
     usedBy_other: "{{count}} agents use it",
     updated: "updated {{when}}",
-    source: { github: "GitHub", url: "Link", upload: "Uploaded", manual: "Made here" },
+    source: { github: "GitHub", url: "Link", upload: "Uploaded", manual: "Made here", house: "From the Doug team" },
     defaultChip: "On for new agents",
     defaultForNew: "Turn on for new agents",
     editLinkNote: "This skill came from a link: “Update from link” replaces what you change here.",

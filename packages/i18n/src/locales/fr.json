@@ -12453,7 +12453,8 @@
       "github": "GitHub",
       "url": "Lien",
       "upload": "Importée",
-      "manual": "Créée ici"
+      "manual": "Créée ici",
+      "house": "De l'équipe de Doug"
     },
     "defaultChip": "Activée pour les nouveaux agents",
     "defaultForNew": "Activer pour les nouveaux agents",

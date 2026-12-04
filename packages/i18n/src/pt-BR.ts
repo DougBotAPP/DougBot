@@ -12411,7 +12411,7 @@ export const ptBR = {
     usedBy_one: "{{count}} agente usa",
     usedBy_other: "{{count}} agentes usam",
     updated: "atualizada {{when}}",
-    source: { github: "GitHub", url: "Link", upload: "Enviada", manual: "Criada aqui" },
+    source: { github: "GitHub", url: "Link", upload: "Enviada", manual: "Criada aqui", house: "Do Time Doug" },
     defaultChip: "Em agentes novos",
     defaultForNew: "Ligar em agentes novos",
     editLinkNote: "Esta habilidade veio de um link: “Atualizar do link” substitui o que você mudar aqui.",

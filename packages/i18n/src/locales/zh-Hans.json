@@ -11653,7 +11653,8 @@
       "github": "GitHub",
       "url": "链接",
       "upload": "已上传",
-      "manual": "在这里创建"
+      "manual": "在这里创建",
+      "house": "Doug 的团队"
     },
     "defaultChip": "新智能体默认开启",
     "defaultForNew": "为新智能体开启",

@@ -12402,7 +12402,8 @@
       "github": "GitHub",
       "url": "Enlace",
       "upload": "Subida",
-      "manual": "Hecha aquí"
+      "manual": "Hecha aquí",
+      "house": "Del equipo de Doug"
     },
     "defaultChip": "Activada para agentes nuevos",
     "defaultForNew": "Activar para agentes nuevos",

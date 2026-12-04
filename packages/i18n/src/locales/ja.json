@@ -11609,7 +11609,8 @@
       "github": "GitHub",
       "url": "リンク",
       "upload": "アップロード",
-      "manual": "ここで作成"
+      "manual": "ここで作成",
+      "house": "Dougのチーム"
     },
     "defaultChip": "新しいエージェントでオン",
     "defaultForNew": "新しいエージェントでオンにする",

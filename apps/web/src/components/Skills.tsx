@@ -44,6 +44,7 @@ import {
   skillRefusalText,
   skillRemovalText,
   skillScopes,
+  skillSourceKey,
   skillSourceViaText,
   skillsSplit,
   skillUpdateErrorText,
@@ -113,10 +114,6 @@ const SOURCE_ICON: Record<Skill["source"], IconName> = {
   manual: "edit",
 };
 
-/** "GitHub" for github.com links, "Link" for other URLs, "Enviada", "Criada aqui". */
-const sourceKey = (s: Pick<Skill, "source" | "sourceUrl">) =>
-  s.source === "url" ? (/github\.com/i.test(s.sourceUrl ?? "") ? "github" : "url") : s.source;
-
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 export function searchSkills(skills: Skill[], query: string, { nameOnly = false } = {}) {
@@ -137,11 +134,11 @@ const GITHUB_MARK = { iconUrl: "/connectors/github.svg", brandColor: null };
 
 function SourceChip({ skill }: { skill: Skill }) {
   const { t } = useTranslation();
-  const key = sourceKey(skill);
+  const key = skillSourceKey(skill);
   const name = t(`skills.source.${key}`);
   return (
     <Chip
-      icon={SOURCE_ICON[skill.source] ?? "document"}
+      icon={skill.house ? "members" : (SOURCE_ICON[skill.source] ?? "document")}
       lead={key === "github" ? <ConnectorIcon def={GITHUB_MARK} label={name} /> : undefined}
     >
       {name}
@@ -1550,7 +1547,7 @@ export function SkillSheet({
         subtitle={
           s
             ? [
-                t(`skills.source.${sourceKey(s)}`),
+                t(`skills.source.${skillSourceKey(s)}`),
                 t("skills.version", { version: s.version }),
                 t("skills.updated", { when: relativeTime(t, i18n.language, s.updatedAt) }),
               ]

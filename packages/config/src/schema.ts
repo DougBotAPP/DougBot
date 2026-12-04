@@ -148,7 +148,7 @@ export const envVars = {
       .regex(/^[\w.+-]{1,64}$/, "must be a version such as 2026.10.31.4")
       .optional(),
     description:
-      "This deploy's version: the release error reports are filed under, and `version` in `GET /api/instance` and `/api/health`. `deploy/deploy.sh` sets it in the image it deploys, from its second argument. Unset (default): the server's own version.",
+      "This deploy's version: the release error reports are filed under, and `version` in `GET /api/instance` and `/api/health`. `deploy/deploy.sh` sets it in the image it deploys, from its second argument. Unset (default): the image's name from `DOUG_BUILT_AT` and `DOUG_COMMIT` (`2026.12.04-132086b`), else the server's own version.",
     section: "Server",
     example: "2026.10.31.4",
   },

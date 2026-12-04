@@ -29046,6 +29046,9 @@
   "skills.source.manual": {
     "value": "Made here"
   },
+  "skills.source.house": {
+    "value": "From the Doug team"
+  },
   "skills.defaultChip": {
     "value": "On for new agents"
   },

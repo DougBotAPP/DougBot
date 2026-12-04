@@ -128,10 +128,11 @@ import { registerWaitlist } from "./routes/waitlist";
 import { walletRelayRoutes } from "./routes/wallet-relay";
 import { registerRoutineHooks, registerWebhookReceiver, webhookAdminRoutes } from "./routes/webhooks";
 import { loadSourceOffer, registerSourceOffer } from "./source-offer";
+import { releaseOf } from "./version";
 
 export interface AppOptions {
   edition: Edition;
-  /** The package's version; the config's `APP_VERSION` (the deploy's) takes its place when set. */
+  /** The package's version; the deploy's (`releaseOf`: `APP_VERSION`, else the image's name) takes its place. */
   version: string;
   modules: DougBotModule[];
   /**
@@ -213,7 +214,7 @@ export function extensionFrameCsp(ids: readonly string[] | undefined, developmen
 
 export function createApp(options: AppOptions) {
   const log = options.log ?? createLogger("warn");
-  const version = options.services?.config.APP_VERSION ?? options.version;
+  const version = options.services ? releaseOf(options.services.config, options.version) : options.version;
   const api = new OpenAPIHono({ defaultHook: validationHook() });
   api.openAPIRegistry.registerComponent("securitySchemes", "session", {
     type: "apiKey",
