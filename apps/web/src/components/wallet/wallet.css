@@ -48,50 +48,6 @@
   --card-pad: var(--space-6);
   gap: var(--space-6);
 }
-.wallet-hero__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-width: 0;
-}
-.wallet-hero__name {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-}
-.wallet-hero__mark {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--vd-green, var(--accent));
-  color: var(--vd-on-green, var(--on-accent));
-  box-shadow: var(--vd-green-shadow, none);
-}
-.wallet-hero__title {
-  margin: 0;
-  font-family: var(--db-f-titulo, inherit);
-  font-size: 17px;
-  font-weight: 800;
-  line-height: 24px;
-  letter-spacing: -0.02em;
-}
-.wallet-hero__org {
-  flex: none;
-  max-width: 50%;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--vd-pill, var(--sunken));
-  box-shadow: var(--vd-pill-shadow, none);
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 20px;
-  overflow-wrap: anywhere;
-}
 .wallet-hero__body {
   display: flex;
   flex-wrap: wrap;
@@ -186,12 +142,9 @@
   padding: 0;
   list-style: none;
 }
+/* A MediaRow (the kit's): the mark, the name, the month's credits and the switch on its line; under it, at the row's
+   full width, what the service is and the month's count. */
 .wallet-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 48px;
   padding-block: var(--row-py);
   border-top: 1px solid var(--vd-hair, var(--line));
 }
@@ -201,67 +154,45 @@
 .wallet-row__mark {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--wallet-tone) 22%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wallet-tone) 40%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--wallet-tone) 24%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wallet-tone) 45%, transparent);
   color: var(--ink);
 }
-.wallet-row__text,
-.wallet-row__month {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.wallet-row__name {
-  font-weight: 600;
-}
-.wallet-row__line,
-.wallet-row__count {
+.ac-mediarow__body.wallet-row__body {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0 var(--space-3);
   color: var(--muted);
   font-size: 13px;
 }
-.wallet-row__month {
-  align-items: flex-end;
-  text-align: right;
+.wallet-row__line {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.wallet-row__count {
+  flex: none;
+  white-space: nowrap;
 }
 .wallet-row__credits {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.wallet-row__count {
-  white-space: nowrap;
-}
 .wallet-row--still .wallet-row__credits {
   color: var(--muted);
-}
-/* A phone: the month's numbers go under the words, the switch stays at the end of the first line. */
-@media (max-width: 480px) {
-  .wallet-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-  .wallet-row__month {
-    grid-column: 2;
-    grid-row: 2;
-    flex-direction: row;
-    align-items: baseline;
-    gap: var(--space-2);
-    text-align: left;
-  }
-  .wallet-row .ac-switch {
-    grid-column: 3;
-    grid-row: 1;
-  }
 }
 
 /* ── The packs: side by side, the highlighted one lit in lime ── */
 .wallet-packs {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: var(--space-3);
+  /* Rows apart enough for the highlighted pack's tag, which sits on its top edge. */
+  gap: var(--space-4) var(--space-3);
   padding-top: var(--space-2);
+}
+/* In a dialog (the Mídia page's), two by two. */
+.ac-dialog .wallet-packs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .wallet-pack {
   position: relative;
@@ -336,8 +267,6 @@
   font-weight: 700;
 }
 .wallet-trust {
-  display: flex;
-  align-items: center;
   gap: var(--space-2);
   margin: 0;
   color: var(--muted);
@@ -406,9 +335,6 @@
 .wallet-pays > .ac-icon {
   flex: none;
   color: var(--vd-accent, var(--accent));
-}
-.wallet-ownkey {
-  display: flex;
 }
 .voice-wallet {
   display: flex;

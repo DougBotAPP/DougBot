@@ -24599,7 +24599,7 @@ export const en = {
       text: "1,000 credits make about 60 images or one 5 s video at 720p. Payment opens at Mercado Pago.",
       pay: "Pay with Mercado Pago",
       pending: "Waiting for Mercado Pago to confirm the payment…",
-      approved: "Payment approved: {{credits}} credits in the wallet.",
+      approved: "Payment approved: +{{credits}} credits.",
       rejected: "The payment wasn't approved. Nothing was charged.",
     },
     agent: {
@@ -27523,7 +27523,7 @@ export const en = {
     },
     topup: {
       pending: "Waiting for Mercado Pago to confirm the payment…",
-      approved: "Payment approved: {{credits}} credits in the wallet.",
+      approved: "Payment approved: +{{credits}} credits.",
       rejected: "The payment wasn't approved. Nothing was charged.",
     },
     history: {

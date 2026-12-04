@@ -24465,7 +24465,7 @@ export const ptBR = {
       text: "1.000 créditos geram cerca de 60 imagens ou 1 vídeo de 5 s em 720p. O pagamento abre no Mercado Pago.",
       pay: "Pagar com Mercado Pago",
       pending: "Esperando o Mercado Pago confirmar o pagamento…",
-      approved: "Pagamento aprovado: {{credits}} créditos na carteira.",
+      approved: "Pagamento aprovado: +{{credits}} créditos.",
       rejected: "O pagamento não foi aprovado. Nada foi cobrado.",
     },
     agent: {
@@ -27267,7 +27267,7 @@ export const ptBR = {
     },
     topup: {
       pending: "Esperando o Mercado Pago confirmar o pagamento…",
-      approved: "Pagamento aprovado: {{credits}} créditos na carteira.",
+      approved: "Pagamento aprovado: +{{credits}} créditos.",
       rejected: "O pagamento não foi aprovado. Nada foi cobrado.",
     },
     history: {

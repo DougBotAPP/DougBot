@@ -1507,6 +1507,12 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
 .lab-usage__plan > :first-child {
   grid-column: 1;
 }
+/* Beside a name with a line under it (a key's, the wallet's credits), the mark sits on the name's line, not between
+   the two (rule 10). */
+.lab-usage__plan:has(> .lab-usage__copy) > :first-child {
+  align-self: start;
+  margin-top: 1px;
+}
 /* The bare mark, 16 across, as the lab's card draws it beside the name. */
 .lab-usage__plan > .ac-brand.lab-usage__mark,
 .lab-usage__plan > .ac-brand.lab-usage__mark :is(svg, img) {

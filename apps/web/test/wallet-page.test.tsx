@@ -53,7 +53,8 @@ describe("the balance card", () => {
   test("the balance as the largest number, its worth in reais, its pace, the facts and one action", async () => {
     await open();
     const hero = document.querySelector(".wallet-hero") as HTMLElement;
-    expect(within(hero).getByRole("heading", { level: 1, name: "Doug Wallet" })).toBeTruthy();
+    expect(screen().getByRole("heading", { level: 1, name: "Doug Wallet" })).toBeTruthy();
+    expect(text()).toContain("Acme");
     expect(hero.querySelector(".wallet-hero__number")?.textContent).toBe("24.380");
     expect(hero.querySelector(".wallet-hero__unit")?.textContent).toBe("créditos");
     // 1 credit is R$ 0,01 at the first pack's price; 3.485 in 14 days lasts about 98 days (3 months).
@@ -210,7 +211,7 @@ describe("the packs and the top-up", () => {
   test("back from Mercado Pago: the state said once and the balance followed", async () => {
     const { router } = await open(walletView(), withWalletServer(), `/org/${ORG_ID}/wallet?topup=tp_0123456789abcdef`);
     await settle(8);
-    expect(text()).toContain("Pagamento aprovado: 27.500 créditos na carteira.");
+    expect(text()).toContain("Pagamento aprovado: +27.500 créditos.");
     expect(router.state.location.search).toEqual({});
     expect(document.querySelector(".wallet-hero__number")?.textContent).toBe("51.880");
   });

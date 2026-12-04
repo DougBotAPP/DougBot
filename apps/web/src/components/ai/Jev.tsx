@@ -40,7 +40,7 @@ import { Fragment, type ReactNode, type Ref, useEffect, useId, useRef, useState 
 import { useTranslation } from "react-i18next";
 import { HelpLink } from "@/components/HelpLink";
 import { useOrg } from "@/components/org-context";
-import { OwnKeyButton, OwnKeyNote, WalletPaysLine } from "@/components/wallet/WalletPays";
+import { OwnKeyNote, WalletPaysLine } from "@/components/wallet/WalletPays";
 import { useWalletService } from "@/components/wallet/wallet-links";
 import { OpenPage, Step, StepTitle } from "./AddAccountFlow";
 
@@ -538,8 +538,8 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
         </div>
         {walletPays && wallet ? (
           <div className="ac-list__row jev__body">
-            <WalletPaysLine service={wallet} />
-            {steps ? chooser(false) : <OwnKeyButton onClick={() => open("set")} />}
+            <WalletPaysLine service={wallet} onOwnKey={steps ? undefined : () => open("set")} />
+            {steps && chooser(false)}
           </div>
         ) : view.source === null ? (
           <div className="ac-list__row jev__body">
@@ -602,11 +602,6 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
           </>
         ) : (
           <>
-            {wallet?.paidBy === "own" && (
-              <div className="ac-list__row">
-                <OwnKeyNote />
-              </div>
-            )}
             <div className="ac-list__row jev__key">
               <span className="list-col">
                 <span className="ai-accounts__name">{t(openRouter ? "jev.openRouter.keyName" : "jev.keyName")}</span>
@@ -619,6 +614,7 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
                   ))}
                 </span>
                 {note && <SettingNote icon={view.state === "ok" ? "info" : "alert"}>{codeAndBold(note)}</SettingNote>}
+                {wallet?.paidBy === "own" && <OwnKeyNote />}
               </span>
               {actions && <span className="ac-acts ac-captail">{actions}</span>}
             </div>

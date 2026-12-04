@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
-import { OwnKeyFold, OwnKeyNote, WalletPaysLine } from "@/components/wallet/WalletPays";
+import { OwnKeyNote, WalletPaysFold } from "@/components/wallet/WalletPays";
 import { useWalletService } from "@/components/wallet/wallet-links";
 
 /** Who can be chosen, in the order the list shows them. Their names are the providers' own. */
@@ -101,12 +101,7 @@ export function VoiceSettingsCard({
       </div>
       {walletPays && wallet ? (
         <div className="voice-wallet">
-          <WalletPaysLine service={wallet} />
-          {view && (
-            <OwnKeyFold>
-              <SpeechProviderPicker view={view} />
-            </OwnKeyFold>
-          )}
+          <WalletPaysFold service={wallet}>{view && <SpeechProviderPicker view={view} />}</WalletPaysFold>
         </div>
       ) : (
         view && (

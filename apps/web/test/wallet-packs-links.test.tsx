@@ -36,7 +36,23 @@ describe("the Mídia page's top-up", () => {
     const view = walletView();
     api.media = {
       ...(api.media as MediaApi),
-      overview: async () => ({ balance: 24_380, models: [], packs: view.packs, canTopUp: true }),
+      overview: async () => ({
+        balance: 24_380,
+        models: [
+          {
+            id: "img",
+            kind: "image",
+            label: "Imagem",
+            description: "Rápida, para rascunhos.",
+            qualities: ["standard"],
+            defaultQuality: "standard",
+            aspects: ["1:1"],
+            prices: { standard: 15 },
+          },
+        ],
+        packs: view.packs,
+        canTopUp: true,
+      }),
       generations: async () => [],
     };
     await renderApp(`/org/${ORG_ID}/media`, { api });

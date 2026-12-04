@@ -8,12 +8,12 @@ import "./wallet.css";
 /*
  * A card with a key of one's own, where Doug Wallet answers for that service (docs/adr/doug-0135-doug-wallet.md §9):
  * its first line says the wallet pays it, with the price where there is one and the way to the wallet; the key becomes
- * the advanced way, behind a quiet "Usar minha própria chave" that opens it in place. With a key of one's own set, the
- * card says that key is what is used and nothing goes to the wallet.
+ * the advanced way, a quiet "Usar minha própria chave" at the end of that line that opens it in place. With a key of
+ * one's own set, the card says that key is what is used and nothing goes to the wallet.
  */
 
-/** "A Doug Wallet paga isto aqui: 20 créditos por minuto." and the way to the wallet. */
-export function WalletPaysLine({ service }: { service: WalletServiceView }) {
+/** "A Doug Wallet paga isto aqui: 20 créditos por minuto. Abrir a Doug Wallet · Usar minha própria chave" */
+export function WalletPaysLine({ service, onOwnKey }: { service: WalletServiceView; onOwnKey?: () => void }) {
   const { t, i18n } = useTranslation();
   const price = sayablePrice(service.price)
     ? t(`wallet.price.${service.price.unit}`, { credits: service.price.credits.toLocaleString(i18n.language) })
@@ -24,27 +24,28 @@ export function WalletPaysLine({ service }: { service: WalletServiceView }) {
       <span>
         {price ? t("wallet.card.paysPrice", { price }) : t("wallet.card.pays")}{" "}
         <CreditsLink className="ac-link">{t("wallet.card.open")}</CreditsLink>
+        {onOwnKey && (
+          <>
+            {" · "}
+            <Button variant="link" aria-expanded={false} onClick={onOwnKey}>
+              {t("wallet.card.ownKey")}
+            </Button>
+          </>
+        )}
       </span>
     </p>
   );
 }
 
-/** "Usar minha própria chave": quiet, it opens the card's key steps in place. */
-export function OwnKeyButton({ onClick }: { onClick: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <span className="wallet-ownkey">
-      <Button size="sm" variant="ghost" aria-expanded={false} onClick={onClick}>
-        {t("wallet.card.ownKey")}
-      </Button>
-    </span>
-  );
-}
-
-/** The key of one's own as the advanced way: `OwnKeyButton` until pressed, then what was the card's key part. */
-export function OwnKeyFold({ children }: { children: ReactNode }) {
+/** The wallet's line, and the key of one's own behind its "Usar minha própria chave", opened in place. */
+export function WalletPaysFold({ service, children }: { service: WalletServiceView; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
-  return open ? <>{children}</> : <OwnKeyButton onClick={() => setOpen(true)} />;
+  return (
+    <>
+      <WalletPaysLine service={service} onOwnKey={children && !open ? () => setOpen(true) : undefined} />
+      {open && children}
+    </>
+  );
 }
 
 /** A key of one's own is set: it is what is used, and nothing is charged to the wallet. */

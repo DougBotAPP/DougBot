@@ -41,7 +41,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { OpenPage, Step, StepTitle } from "@/components/ai/AddAccountFlow";
 import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
-import { OwnKeyButton, OwnKeyNote, WalletPaysLine } from "@/components/wallet/WalletPays";
+import { OwnKeyNote, WalletPaysLine } from "@/components/wallet/WalletPays";
 import { CreditsLink, useWalletService } from "@/components/wallet/wallet-links";
 import { MeetingSettingsCard } from "@/meetings/MeetingSettingsCard";
 import { useLiveVoiceActions } from "./LiveVoice";
@@ -165,8 +165,8 @@ export function LiveVoiceCard() {
           )}
           {house ? null : walletPays && wallet ? (
             <div className="ac-list__row jev__body">
-              <WalletPaysLine service={wallet} />
-              {steps ? keySteps : view.editable ? <OwnKeyButton onClick={() => setSteps(true)} /> : null}
+              <WalletPaysLine service={wallet} onOwnKey={!steps && view.editable ? () => setSteps(true) : undefined} />
+              {steps && keySteps}
             </div>
           ) : !on ? (
             <div className="ac-list__row jev__body">
@@ -181,15 +181,11 @@ export function LiveVoiceCard() {
             </div>
           ) : (
             <>
-              {ownKeyNote && (
-                <div className="ac-list__row">
-                  <OwnKeyNote />
-                </div>
-              )}
               <div className="ac-list__row jev__key">
                 <span className="list-col">
                   <span className="ai-accounts__name">{t("settings.keyValue")}</span>
                   {view.hint && <span className="small muted">{t("settings.keyEndsIn", { hint: view.hint })}</span>}
+                  {ownKeyNote && <OwnKeyNote />}
                 </span>
                 {view.editable && (
                   <span className="ac-acts">

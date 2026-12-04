@@ -19,7 +19,7 @@ import {
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatShortDate, formatTime } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
-import { Button, Card, CardHeader, cx, Icon, type IconName, Meter, Switch } from "@dougbot/ui";
+import { Button, Card, CardHeader, cx, Icon, type IconName, Meter, PageHeader, Switch } from "@dougbot/ui";
 import { Link, useSearch } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type CSSProperties, useRef } from "react";
@@ -87,6 +87,8 @@ export function WalletPage() {
   };
   return (
     <div className="page page--narrow wallet-page">
+      {/* The page's title on the line every page's starts on; the workspace it is for beside it, as the mockup's pill. */}
+      <PageHeader title={t("wallet.title")} meta={org.name} />
       {wallet.isLoading && <LoadingCards count={2} />}
       {wallet.isError && !view && <ErrorState error={wallet.error} onRetry={() => void wallet.refetch()} />}
       {view && (
@@ -171,18 +173,7 @@ function BalanceCard({
     { label: t("wallet.facts.price"), value: t("wallet.facts.priceValue", { percent: marginPercent(view.pricing) }) },
   ];
   return (
-    <Card as="section" className="wallet-card wallet-hero" aria-labelledby="wallet-title">
-      <div className="wallet-hero__head ac-actline">
-        <span className="wallet-hero__name ac-iconline">
-          <span className="wallet-hero__mark" aria-hidden="true">
-            <Icon name="wallet" size={16} />
-          </span>
-          <h1 id="wallet-title" className="wallet-hero__title">
-            {t("wallet.title")}
-          </h1>
-        </span>
-        <span className="wallet-hero__org">{org.name}</span>
-      </div>
+    <Card as="section" className="wallet-card wallet-hero" aria-label={t("wallet.available")}>
       {view.available && view.balance !== null ? (
         <div className="wallet-hero__body">
           <div className="wallet-hero__balance">
@@ -313,28 +304,35 @@ function ServiceRow({ row, tone, editable }: { row: WalletRow; tone: string; edi
   // Held at what was chosen until the answer comes back (ui-polish rule 29a).
   const checked = set.isPending && set.variables?.service === row.id ? set.variables.on : Boolean(s?.on && !own);
   return (
-    <li className={cx("wallet-row", own && "wallet-row--still")} style={{ "--wallet-tone": tone } as CSSProperties}>
-      <span className="wallet-row__mark" aria-hidden="true">
-        <Icon name={MARK[row.id]} size={16} />
+    <li
+      className={cx("wallet-row ac-mediarow ac-mediarow--row", own && "wallet-row--still")}
+      style={{ "--wallet-tone": tone } as CSSProperties}
+    >
+      <span className="ac-mediarow__face" aria-hidden="true">
+        <span className="wallet-row__mark">
+          <Icon name={MARK[row.id]} size={14} />
+        </span>
       </span>
-      <span className="wallet-row__text">
-        <span className="wallet-row__name">{name}</span>
-        <span className="wallet-row__line">{line}</span>
+      <span className="ac-mediarow__head">
+        <b className="wallet-row__name">{name}</b>
       </span>
-      <span className="wallet-row__month">
+      <span className="ac-mediarow__end">
         <span className="wallet-row__credits">{row.credits.toLocaleString(lang)}</span>
+        {editable && s && (
+          <Switch
+            checked={checked}
+            disabled={own || set.isPending}
+            aria-label={t("wallet.switchLabel", { name })}
+            onCheckedChange={(on) =>
+              set.mutate({ service: s.id, on }, { onError: (e) => toast.show(errorText(t, e, lang)) })
+            }
+          />
+        )}
+      </span>
+      <span className="ac-mediarow__body wallet-row__body">
+        <span className="wallet-row__line">{line}</span>
         <span className="wallet-row__count">{count}</span>
       </span>
-      {editable && s && (
-        <Switch
-          checked={checked}
-          disabled={own || set.isPending}
-          aria-label={t("wallet.switchLabel", { name })}
-          onCheckedChange={(on) =>
-            set.mutate({ service: s.id, on }, { onError: (e) => toast.show(errorText(t, e, lang)) })
-          }
-        />
-      )}
     </li>
   );
 }
