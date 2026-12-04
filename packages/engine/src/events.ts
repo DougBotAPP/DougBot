@@ -42,7 +42,7 @@ export interface MemoryUpdate {
 }
 
 import type { AgentQuestion } from "./questions";
-import type { RunStatus } from "./runs";
+import type { AgentRun, RunStatus } from "./runs";
 import type { SecretRequestView } from "./secrets";
 import type { ThreadChange, ThreadInfo, ThreadState } from "./threads";
 
@@ -783,7 +783,12 @@ export async function publishTyping(
   );
 }
 
-export async function publishMessageCreated(pubsub: PubSub, message: MessageView) {
+/** `activity: false`: a message changed in place, which the conversation lists don't hear (nothing new to count). */
+export async function publishMessageCreated(
+  pubsub: PubSub,
+  message: MessageView,
+  options: { activity?: boolean } = {},
+) {
   const inline = Buffer.byteLength(JSON.stringify(message)) <= INLINE_LIMIT;
   const authorUserId = message.author.type === "person" ? message.author.id : null;
   await publishChannelEvent(pubsub, {
@@ -792,6 +797,7 @@ export async function publishMessageCreated(pubsub: PubSub, message: MessageView
     messageId: message.id,
     ...(inline ? { message } : { threadId: message.threadId, agentRunId: message.agentRunId, authorUserId }),
   });
+  if (options.activity === false) return;
   try {
     await pubsub.publish(chatActivityTopic, {
       type: "channel.activity",
@@ -805,14 +811,14 @@ export async function publishMessageCreated(pubsub: PubSub, message: MessageView
   }
 }
 
-/** Receipts of a routed message (`message.routed`), then "thinking" for each run it started, where the message is. */
+/** Receipts of a routed message (`message.routed`), then "thinking" for each run it started, where it answers. */
 export async function publishRouted(
   pubsub: PubSub | undefined,
   message: { id: string; channelId: string; threadId: string | null },
   routed: {
     strategy: "mention" | "dm" | "router" | "none";
     seenBy: string[];
-    runs: { id: string; agentId: string }[];
+    runs: Pick<AgentRun, "id" | "agentId" | "threadRootId" | "triggerMessageId" | "replyInThread">[];
     reason?: string;
     decidedBy?: DecidedBy;
     referenced?: string[];
@@ -832,11 +838,13 @@ export async function publishRouted(
     ...(decidedBy ? { decidedBy } : {}),
     ...intent,
   });
+  // Loaded on call: imported at the top, runs.ts closes a cycle back to this module that breaks the engine's start-up.
+  const { replyThreadOf } = await import("./runs");
   for (const run of runs) {
     await publishChannelEvent(pubsub, {
       type: "agent.thinking",
       channelId: message.channelId,
-      threadId: message.threadId,
+      threadId: replyThreadOf(run),
       agentId: run.agentId,
       runId: run.id,
     });

@@ -521,12 +521,10 @@ html:not([data-pointer]) .consult-pair__row:focus-visible {
   color: var(--warn);
   font-weight: 550;
 }
-.consult-pair__wait {
-  display: inline-grid;
-  place-items: center;
-}
-.consult-pair__wait > .rq-wait {
-  vertical-align: top;
+/* The mark itself, on the capitals' middle by its own `vertical-align` (`.rq-wait`): a box around it took its baseline
+   from the mark's line and sat 1.5px low. The 12px mark and these margins fill the arrows' 15px and theirs. */
+.consult-pair__lead > .rq-wait {
+  margin-inline: 7.5px;
 }
 .consult-pair__row--wait .consult-pair__word {
   color: var(--muted);
@@ -1882,6 +1880,30 @@ html:not([data-pointer]) .artifact-tile:has(.artifact-tile__open:focus-visible) 
   --tile-w: 320px;
   --tile-cover: 180px;
 }
+/* "+ N files" after the first tiles, a tile of their size: it opens the viewer on the rest. */
+.artifact-tile--more {
+  align-self: stretch;
+  min-height: var(--tile-cover);
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-3);
+  border: 0;
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink);
+  cursor: pointer;
+}
+.artifact-tile--more:hover {
+  background: color-mix(in srgb, var(--ink) 8%, var(--plate));
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+html:not([data-pointer]) .artifact-tile--more:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
 /* Before its details arrive: the same cover and name (`LoadingTile`), so it has its final size already. */
 .artifact-tile--loading {
   background: var(--sunken);
@@ -2242,6 +2264,9 @@ html:not([data-pointer]) .artifact-tile__open:focus-visible {
   }
   .artifact-tile:not([data-media]) {
     --tile-w: 100%;
+  }
+  .artifact-tile--more {
+    min-height: var(--control-h-md);
   }
   .artifact-tile__table :is(th, td):nth-child(n + 3) {
     display: none;

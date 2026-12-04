@@ -365,9 +365,11 @@ export function ArtifactViewer({
                 onClick={() => move(1)}
               />
             )}
-            {set?.map((item) => (
-              <Preload key={item.id} item={item} bytes={item === prev || item === next} />
-            ))}
+            {set?.map((item, i) =>
+              Math.abs(i - at) <= PRELOAD_AHEAD ? (
+                <Preload key={item.id} item={item} bytes={item === prev || item === next} />
+              ) : null,
+            )}
           </div>
           {sideVersions && <Versions artifact={a} onVersion={onVersion} />}
         </div>
@@ -378,14 +380,19 @@ export function ArtifactViewer({
   );
 }
 
+/** How far either side of the one shown the set loads ahead: a message's "+ N files" set can hold a hundred. */
+const PRELOAD_AHEAD = 3;
+
 /**
- * A picture of the set loads ahead: its details always (the head follows at once, however fast the moves), its bytes
- * when it is beside the one shown (the picture is there at once too).
+ * A file of the set near the one shown loads ahead: its details (the head follows at once, however fast the moves),
+ * and a picture's bytes when it is beside the one shown (the picture is there at once too). A video's never: it loads
+ * on its own page.
  */
 function Preload({ item, bytes }: { item: ViewerItem; bytes: boolean }) {
   const { org } = useOrg();
   const a = useArtifact(org.id, item.id, item.version).data;
-  useArtifactBlob(org.id, item.id, a?.shownVersion ?? 0, bytes && a !== undefined);
+  const picture = a?.content.kind === "file" && isPreviewImage(a.content);
+  useArtifactBlob(org.id, item.id, a?.shownVersion ?? 0, bytes && picture);
   return null;
 }
 

@@ -11913,6 +11913,8 @@ export const ptBR = {
       reply: "Responder",
       replies_one: "{{count}} resposta",
       replies_other: "{{count}} respostas",
+      replying_one: "{{names}} está respondendo na thread",
+      replying_other: "{{names}} estão respondendo na thread",
       taskReplies_one: "Tarefa #{{number}} · {{count}} resposta",
       taskReplies_other: "Tarefa #{{number}} · {{count}} respostas",
       closed_one: "Thread fechada · {{title}} · {{count}} mensagem",
@@ -20536,6 +20538,7 @@ export const ptBR = {
       helping: "ajudando o {{name}}",
       helping_female: "ajudando a {{name}}",
       see: "Ver conversa",
+      relay: "Resposta de {{name}}: {{excerpt}}. Ver a conversa",
     },
     /** In place of a row of the conversation that failed to draw (the rest keeps working). */
     unshown: "Esta mensagem não pôde ser exibida",

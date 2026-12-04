@@ -316,3 +316,60 @@ describe("where a message's words would show", () => {
     expect(previewBody(en, "", null, "sticker")).toBe("Sticker");
   });
 });
+
+describe("a message with many files", () => {
+  /** A message of `files` (name, type) from João, and the details its tiles asked for. */
+  const withFiles = async (files: [string, string][]) => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const ids = [];
+    for (const [name, type] of files)
+      ids.push((await api.artifacts.upload(ORG_ID, new File([new Uint8Array([1])], name, { type }))).id);
+    state.messages.push({
+      id: "m-files",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "person", id: "u-joao" },
+      body: "Anexos",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      meta: { artifacts: ids.map((id) => ({ id, version: 1 })) },
+      createdAt: minutesAgo(1),
+    });
+    const asked = new Set<string>();
+    const get = api.artifacts.get;
+    api.artifacts.get = (orgId, id, version) => {
+      asked.add(id);
+      return get(orgId, id, version);
+    };
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(10);
+    return { ids, asked };
+  };
+  const tiles = () => row("m-files").querySelectorAll(".artifact-cards > *").length;
+
+  test("past six: five tiles and a '+ N arquivos' tile, which opens the viewer on the sixth, to page through all", async () => {
+    const { ids } = await withFiles(Array.from({ length: 9 }, (_, i) => [`notas-${i + 1}.txt`, "text/plain"]));
+    expect(tiles()).toBe(6);
+    await click(within(row("m-files")).getByRole("button", { name: "+ 4 arquivos" }));
+    await settle(6);
+    const viewer = screen().getByRole("dialog", { name: /notas-6\.txt/ });
+    expect(within(viewer).getByText("6 de 9")).toBeTruthy();
+    // The message itself keeps its fold.
+    expect(tiles()).toBe(6);
+    expect(ids).toHaveLength(9);
+  });
+
+  test("six files show all six; no '+ 1'", async () => {
+    await withFiles(Array.from({ length: 6 }, (_, i) => [`notas-${i + 1}.txt`, "text/plain"]));
+    expect(tiles()).toBe(6);
+    expect(within(row("m-files")).queryByRole("button", { name: /arquivo/ })).toBeNull();
+  });
+
+  test("97 files: only the five shown tiles request their details", async () => {
+    const { ids, asked } = await withFiles(Array.from({ length: 97 }, (_, i) => [`notas-${i + 1}.txt`, "text/plain"]));
+    expect(tiles()).toBe(6);
+    expect([...asked].sort()).toEqual(ids.slice(0, 5).sort());
+    expect(within(row("m-files")).getByRole("button", { name: "+ 92 arquivos" })).toBeTruthy();
+  });
+});

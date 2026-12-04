@@ -1713,6 +1713,9 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_org_idx" ON "marketplace_installs" ("org_id")`,
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_item_idx" ON "marketplace_installs" ("org_id", "item_key")`,
+  // Calmer defaults (ADR 0261 / PR #1841): channels reply inline by default; a run's turn thread tracks reply_in_thread.
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "reply_in_threads" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "reply_in_thread" boolean NOT NULL DEFAULT false`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

@@ -555,6 +555,7 @@ export * from "./tools/scopes";
 export * from "./tools/types";
 export * from "./ttf";
 export * from "./turn-failure";
+export * from "./turn-thread";
 export * from "./untrusted";
 export * from "./uploads";
 export * from "./usage";

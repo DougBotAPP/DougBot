@@ -468,6 +468,10 @@ export function chatRoutes(deps: AppDeps) {
                   description:
                     "Work in the background (a routine's, or long work, ADR 0121): not the conversation's working row.",
                 }),
+                replyInThread: z.boolean().optional().openapi({
+                  description:
+                    "It answers in the thread under the message that asked it (ADR 0214 / 0261): its own copy, never the channel's setting now.",
+                }),
                 work: z
                   .array(
                     z.object({
