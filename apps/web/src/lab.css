@@ -1592,6 +1592,10 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
     opacity var(--dur-fast) var(--out),
     transform var(--dur-base) var(--out);
 }
+/* The slide in a rule of its own: beside `translate` in one rule the build's minifier drops the `transform`. */
+.lab-rail-label:not([data-shown]) {
+  transform: translateX(8px);
+}
 .lab-rail-label[data-shown] {
   opacity: 1;
   transform: none;
@@ -1615,6 +1619,7 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
 @media (prefers-reduced-motion: reduce) {
   .lab-rail-label,
   .lab-rail-label[data-glide],
+  .lab-rail-label:not([data-shown]),
   .lab-rail-label[data-side="right"]:not([data-shown]) {
     transform: none;
     transition: opacity var(--dur-fast) linear;

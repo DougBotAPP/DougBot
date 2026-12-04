@@ -41,6 +41,12 @@ const badgeOf = (el: Element | null | undefined) => el?.querySelector(".ac-prese
  * The account's card (the row opens the workspace's own menu) → "Definir status": what I'm up to,
  * "O que você está fazendo?", or my line once I wrote one.
  */
+const press = (el: HTMLElement, key: string) =>
+  act(async () => {
+    el.focus();
+    fireEvent.keyDown(el, { key });
+    fireEvent.keyUp(el, { key });
+  });
 const openDialog = async () => {
   if (nav().getAttribute("data-rail") === "true") {
     // The rail's face opens a small menu, whose "Definir status" holds the choices, the last of which is the line.
