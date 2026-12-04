@@ -192,6 +192,12 @@ const GAP = 8;
  * box shadow; its width comes out of the padding so the buttons keep their place.
  */
 const EDGE_BORDER = 1;
+const DARK_COMPOSER_RIM = {
+  borderTopColor: "rgba(255, 255, 255, 0.15)",
+  borderLeftColor: "rgba(255, 255, 255, 0.09)",
+  borderRightColor: "rgba(255, 255, 255, 0.06)",
+  borderBottomColor: "rgba(255, 255, 255, 0.04)",
+};
 /** The field's geometry inside its edge, for what draws over it (the dictation's overlay). */
 export const COMPOSER_FIELD = {
   button: SEND,
@@ -590,7 +596,7 @@ export function Composer({
           style={[
             styles.field,
             { paddingRight: INSET - EDGE_BORDER, borderWidth: EDGE_BORDER },
-            focused ? { borderColor: colors.greenGlow } : rim.rim,
+            focused ? { borderColor: colors.greenGlow } : scheme === "dark" ? DARK_COMPOSER_RIM : rim.rim,
           ]}
         >
           {/*

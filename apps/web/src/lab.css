@@ -20,28 +20,32 @@ html[data-shape="lab"] [data-theme="dark"] {
   --lab-pane: #101213;
   --lab-raised: #16181a;
   /* Conversation bubbles & inline cards (ADR doug-0046 addendum 2026-12-04): directional specular glass depth over the stage. */
-  --lab-theirs: #2c3138;
-  --lab-theirs-rim: rgba(255, 255, 255, 0.05);
-  --lab-theirs-glass: linear-gradient(155deg, #3a404a 0%, #2c3139 46%, #23272e 100%);
-  --lab-theirs-bevel: linear-gradient(
-    138deg,
-    rgba(255, 255, 255, 0.42) 0%,
-    rgba(210, 220, 232, 0.16) 26%,
-    rgba(255, 255, 255, 0.05) 56%,
-    rgba(210, 220, 232, 0.24) 100%
+  --lab-theirs: #1b1e22;
+  --lab-theirs-rim: rgba(255, 255, 255, 0.085);
+  --lab-theirs-glass: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.072) 0%,
+    rgba(255, 255, 255, 0.036) 52%,
+    rgba(255, 255, 255, 0.022) 100%
   );
-  --lab-theirs-spec: rgba(255, 255, 255, 0.22);
-  --lab-mine: #2a3e19;
-  --lab-mine-rim: rgba(197, 255, 82, 0.1);
-  --lab-mine-glass: linear-gradient(155deg, #3c5823 0%, #2d4318 48%, #223412 100%);
-  --lab-mine-bevel: linear-gradient(
-    138deg,
-    rgba(224, 255, 146, 0.62) 0%,
-    rgba(182, 245, 76, 0.24) 28%,
-    rgba(197, 255, 82, 0.08) 56%,
-    rgba(197, 255, 82, 0.36) 100%
+  --lab-theirs-border-top: rgba(255, 255, 255, 0.14);
+  --lab-theirs-border-left: rgba(255, 255, 255, 0.09);
+  --lab-theirs-border-right: rgba(255, 255, 255, 0.055);
+  --lab-theirs-border-bottom: rgba(255, 255, 255, 0.045);
+  --lab-theirs-spec: rgba(255, 255, 255, 0.09);
+  --lab-mine: #1f2d16;
+  --lab-mine-rim: rgba(197, 255, 82, 0.09);
+  --lab-mine-glass: linear-gradient(
+    160deg,
+    rgba(168, 255, 52, 0.135) 0%,
+    rgba(126, 210, 32, 0.08) 52%,
+    rgba(92, 164, 20, 0.05) 100%
   );
-  --lab-mine-spec: rgba(224, 255, 146, 0.28);
+  --lab-mine-border-top: rgba(210, 252, 128, 0.22);
+  --lab-mine-border-left: rgba(197, 255, 82, 0.13);
+  --lab-mine-border-right: rgba(197, 255, 82, 0.075);
+  --lab-mine-border-bottom: rgba(197, 255, 82, 0.055);
+  --lab-mine-spec: rgba(216, 255, 138, 0.12);
   --lab-widget-bg:
     linear-gradient(160deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.022) 45%, rgba(18, 21, 26, 0.98) 100%),
     #1a1d23;
@@ -116,15 +120,18 @@ html[data-shape="lab"] [data-theme="dark"] {
   --lab-lime-shadow:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.72), inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 4px 12px -4px rgba(0, 0, 0, 0.45);
   --lab-composer-bg: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.09) 0%,
-    rgba(24, 27, 30, 0.76) 52%,
-    rgba(16, 18, 20, 0.84) 100%
+    180deg,
+    rgba(255, 255, 255, 0.05) 0%,
+    rgba(20, 22, 24, 0.56) 46%,
+    rgba(13, 15, 17, 0.68) 100%
   );
-  --lab-composer-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.24), 0 20px 44px -18px rgba(0, 0, 0, 0.82);
+  --lab-composer-border-top: rgba(255, 255, 255, 0.16);
+  --lab-composer-border-side: rgba(255, 255, 255, 0.085);
+  --lab-composer-border-bottom: rgba(255, 255, 255, 0.055);
+  --lab-composer-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11), 0 14px 32px -18px rgba(0, 0, 0, 0.72);
   --lab-composer-focus-shadow:
-    inset 0 1.25px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.16),
-    0 22px 48px -18px rgba(0, 0, 0, 0.88);
+    inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 16px 36px -18px rgba(0, 0, 0, 0.78);
   --lab-card-bg: linear-gradient(165deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018)), #151719;
   --lab-card-rim: linear-gradient(
     142deg,
@@ -137,8 +144,8 @@ html[data-shape="lab"] [data-theme="dark"] {
   --lab-sheen: linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.16) 48%, transparent 74%);
   --lab-pointer-spec: rgba(255, 255, 255, 0.11);
   --lab-composer-ready-shadow:
-    inset 0 1.25px 0 rgba(216, 255, 114, 0.42), inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent),
-    0 22px 48px -18px rgba(0, 0, 0, 0.88);
+    inset 0 1px 0 rgba(216, 255, 114, 0.34), inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent),
+    0 16px 36px -18px rgba(0, 0, 0, 0.78);
   --lab-silver: var(--lab-glass-bg);
   --lab-silver-rim: var(--lab-glass-shadow);
   --lab-light: var(--dg-reflection);
@@ -154,24 +161,18 @@ html[data-shape="lab"] [data-theme="light"] {
   --lab-theirs: #ffffff;
   --lab-theirs-rim: rgba(15, 24, 34, 0.04);
   --lab-theirs-glass: linear-gradient(155deg, #ffffff 0%, #f7faff 56%, #eef3f8 100%);
-  --lab-theirs-bevel: linear-gradient(
-    138deg,
-    #ffffff 0%,
-    rgba(255, 255, 255, 0.94) 24%,
-    rgba(168, 182, 198, 0.56) 62%,
-    #ffffff 100%
-  );
+  --lab-theirs-border-top: #ffffff;
+  --lab-theirs-border-left: rgba(255, 255, 255, 0.85);
+  --lab-theirs-border-right: rgba(168, 182, 198, 0.42);
+  --lab-theirs-border-bottom: rgba(168, 182, 198, 0.52);
   --lab-theirs-spec: #ffffff;
   --lab-mine: var(--vd-mine);
   --lab-mine-rim: rgba(80, 150, 0, 0.08);
   --lab-mine-glass: linear-gradient(155deg, #eefbd6 0%, #dff5b4 54%, #e6f8c4 100%);
-  --lab-mine-bevel: linear-gradient(
-    138deg,
-    #ffffff 0%,
-    rgba(255, 255, 255, 0.92) 24%,
-    rgba(92, 160, 20, 0.34) 60%,
-    #ffffff 100%
-  );
+  --lab-mine-border-top: #ffffff;
+  --lab-mine-border-left: rgba(255, 255, 255, 0.85);
+  --lab-mine-border-right: rgba(92, 160, 20, 0.26);
+  --lab-mine-border-bottom: rgba(80, 150, 0, 0.32);
   --lab-mine-spec: #ffffff;
   --lab-widget-bg: linear-gradient(165deg, #ffffff 0%, #f7fafd 100%);
   --lab-widget-shadow: inset 0 1.5px 0 #ffffff, 0 12px 28px -18px rgba(24, 36, 48, 0.22);
@@ -239,6 +240,9 @@ html[data-shape="lab"] [data-theme="light"] {
     rgba(245, 249, 253, 0.78) 60%,
     rgba(255, 255, 255, 0.88) 100%
   );
+  --lab-composer-border-top: #ffffff;
+  --lab-composer-border-side: rgba(168, 182, 198, 0.42);
+  --lab-composer-border-bottom: rgba(154, 170, 188, 0.5);
   --lab-composer-shadow: inset 0 1.5px 0 #ffffff, 0 14px 32px -16px rgba(24, 36, 48, 0.22);
   --lab-composer-focus-shadow:
     inset 0 1.5px 0 #ffffff, inset 0 0 0 1px rgba(24, 36, 48, 0.16), 0 18px 36px -16px rgba(24, 36, 48, 0.26);
@@ -341,23 +345,32 @@ html[data-shape="lab"][data-theme="light"] .ac-msg[data-look="bubbles"]:not(.ac-
     0 4px 12px -8px rgba(24, 36, 48, 0.16);
 }
 html[data-shape="lab"] .channel__messages .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
-  border: 1px solid transparent;
-  background:
-    var(--lab-theirs-glass) padding-box,
-    var(--lab-theirs-bevel) border-box;
+  border: 1px solid var(--lab-theirs-border-right);
+  border-top-color: var(--lab-theirs-border-top);
+  border-left-color: var(--lab-theirs-border-left);
+  border-bottom-color: var(--lab-theirs-border-bottom);
+  background: var(--lab-theirs-glass);
+  box-shadow:
+    inset 0 1px 0 var(--lab-theirs-spec),
+    0 6px 16px -12px rgba(0, 0, 0, 0.42);
+}
+html[data-shape="lab"][data-theme="light"]
+  .channel__messages
+  .ac-msg[data-look="bubbles"]:not(.ac-msg--own)
+  .ac-msg__text {
+  box-shadow:
+    inset 0 1px 0 var(--lab-theirs-spec),
+    0 4px 12px -8px rgba(24, 36, 48, 0.14);
 }
 html[data-shape="lab"] .ac-msg--mentions-me[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
   background: color-mix(in srgb, var(--attention) 15%, var(--lab-theirs));
 }
 html[data-shape="lab"] .channel__messages .ac-msg--mentions-me[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
-  background:
-    linear-gradient(
-      155deg,
-      color-mix(in srgb, var(--attention) 20%, var(--lab-theirs)),
-      color-mix(in srgb, var(--attention) 11%, var(--lab-theirs))
-    )
-    padding-box,
-    var(--lab-theirs-bevel) border-box;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--attention) 18%, var(--lab-theirs)),
+    color-mix(in srgb, var(--attention) 10%, var(--lab-theirs))
+  );
 }
 html[data-shape="lab"] .ac-msg--own[data-look="bubbles"] {
   --own-bubble: var(--lab-raised);
@@ -378,27 +391,36 @@ html[data-shape="lab"][data-theme="light"] .ac-msg--own[data-look="bubbles"] .ac
   --stamp-ink: var(--muted);
 }
 html[data-shape="lab"] .channel__messages .ac-msg--own[data-look="bubbles"] .ac-msg__text {
-  border: 1px solid transparent;
-  background:
-    var(--lab-mine-glass) padding-box,
-    var(--lab-mine-bevel) border-box;
+  border: 1px solid var(--lab-mine-border-right);
+  border-top-color: var(--lab-mine-border-top);
+  border-left-color: var(--lab-mine-border-left);
+  border-bottom-color: var(--lab-mine-border-bottom);
+  background: var(--lab-mine-glass);
+  box-shadow:
+    inset 0 1px 0 var(--lab-mine-spec),
+    0 6px 16px -12px rgba(0, 0, 0, 0.42);
+}
+html[data-shape="lab"][data-theme="light"] .channel__messages .ac-msg--own[data-look="bubbles"] .ac-msg__text {
+  box-shadow:
+    inset 0 1px 0 var(--lab-mine-spec),
+    0 4px 12px -8px rgba(24, 36, 48, 0.14);
 }
 
 /* The floating composer: clean directional specular bevel without heavy grain. */
 html[data-shape="lab"] .ac-composer {
-  border: 1px solid transparent;
-  background:
-    var(--lab-composer-bg) padding-box,
-    var(--lab-glass-rim) border-box;
+  border: 1px solid var(--lab-composer-border-side);
+  border-top-color: var(--lab-composer-border-top);
+  border-bottom-color: var(--lab-composer-border-bottom);
+  background: var(--lab-composer-bg);
   box-shadow: var(--lab-composer-shadow);
 }
 html[data-shape="lab"] .ac-composer::before {
   background: none;
-  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(150%);
-  backdrop-filter: blur(var(--lab-glass-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
 }
 html[data-shape="lab"] .ac-composer:focus-within {
-  border-color: transparent;
+  border-color: var(--lab-composer-border-top);
   box-shadow: var(--lab-composer-focus-shadow);
 }
 html[data-shape="lab"] .ac-composer::after {
