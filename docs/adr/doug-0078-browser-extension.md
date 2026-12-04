@@ -128,3 +128,10 @@ breathes while the agent works and brightens while it waits on the person; it sl
 - The glow is drawn inside the vignette's own closed shadow root. Before, the host's `all: initial !important`
   overrode the inline `box-shadow` and the edge light never showed.
 - The notch's words come from the panel's language (`agentWorking`, `agentStop`), sent with the `working` status.
+
+## Addendum (2026-12-04): the store's id
+
+The Chrome Web Store gave the extension the id `faacnnilogpdgohkdemnppmmbfjnfkgf`. It joins the default of
+`BROWSER_EXTENSION_IDS` (`DOUGBOT_STORE_EXTENSION_ID` in `packages/config/src/schema.ts`) beside the unpacked id, so
+every server, dougbot.app's and self-hosted ones, opens in the side panel of the extension installed from the store
+with no setting.
