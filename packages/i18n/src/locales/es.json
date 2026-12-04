@@ -12216,7 +12216,13 @@
       "until": "hasta el {{date}}",
       "count_one": "{{count}} vez",
       "count_many": "{{count}} veces",
-      "count_other": "{{count}} veces"
+      "count_other": "{{count}} veces",
+      "hourRange": "Cada hora, de {{from}} a {{to}}",
+      "hourRangeBusiness": "De lunes a viernes, cada hora de {{from}} a {{to}}",
+      "hourRangeOn": "{{days}}: cada hora de {{from}} a {{to}}",
+      "oddDays": "Los días impares del mes, a las {{time}}",
+      "monthStep": "Cada {{n}} días a partir del día 1 de cada mes, a las {{time}}",
+      "custom": "Horario personalizado ({{cron}})"
     }
   },
   "calendar": {
@@ -21351,6 +21357,8 @@
       "provider_wait_ours": "Algo de nuestro lado está bloqueando mi IA, no tu cuenta. Responderé en cuanto se resuelva.",
       "provider_wait_daily_quota": "Se agotó el límite diario de {{model}} en {{provider}}. Se renueva {{when}} y responderé entonces. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",
       "provider_wait_daily_quota_unknown": "Se agotó el límite diario de {{model}} en {{provider}}. Responderé cuando se renueve. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",
+      "provider_wait_daily_quota_key": "Se agotó el límite diario de esta clave en {{provider}}. Se renueva {{when}} y responderé entonces. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",
+      "provider_wait_daily_quota_key_unknown": "Se agotó el límite diario de esta clave en {{provider}}. Responderé cuando se renueve. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",
       "provider_back": "Mi IA ha vuelto.",
       "provider_wait_stopped": "Mi IA no pudo responder y la espera se detuvo. Envíalo de nuevo cuando quieras.",
       "brain_busy": "Mi computadora está ocupada con otras tareas ahora. Responderé en cuanto se libere.",
@@ -24035,8 +24043,7 @@
       "feedback": {
         "title": "Tu feedback decide lo que viene",
         "text": "Cuéntanos qué faltó o qué molestó. Lo leemos todo."
-      },
-      "where": "Para escribirnos, usa Enviar feedback, al final de la barra lateral."
+      }
     },
     "stage": {
       "ready": "Tu equipo está listo",
@@ -24513,8 +24520,9 @@
       }
     },
     "empty": {
-      "clients": "Aún no hay clientes en el portal",
-      "clientsText": "Un cliente aparece aquí en cuanto el portal tenga uno.",
+      "clients": "Aún no hay clientes ni proyectos",
+      "clientsText": "Crea el primero en Nuevo.",
+      "clientsViewer": "El primero lo crea quien puede dar trabajo a los agentes.",
       "column": "Nada por aquí",
       "posted": "Aún no se publicó nada",
       "noDate": "Sin fecha"

@@ -28580,6 +28580,24 @@
       "other": "{{count}} times"
     }
   },
+  "recurrence.s.hourRange": {
+    "value": "Every hour from {{from}} to {{to}}"
+  },
+  "recurrence.s.hourRangeBusiness": {
+    "value": "Weekdays, every hour from {{from}} to {{to}}"
+  },
+  "recurrence.s.hourRangeOn": {
+    "value": "{{days}}: every hour from {{from}} to {{to}}"
+  },
+  "recurrence.s.oddDays": {
+    "value": "On odd days of the month, at {{time}}"
+  },
+  "recurrence.s.monthStep": {
+    "value": "Every {{n}} days from the 1st of each month, at {{time}}"
+  },
+  "recurrence.s.custom": {
+    "value": "Custom schedule ({{cron}})"
+  },
   "calendar.title": {
     "value": "Calendar"
   },
@@ -51016,6 +51034,12 @@
   "chat.body.provider_wait_daily_quota_unknown": {
     "value": "{{provider}}'s daily limit for {{model}} is used up. I'll answer when it resets. To get an answer now, change my model or AI in my settings, or connect a plan."
   },
+  "chat.body.provider_wait_daily_quota_key": {
+    "value": "This key's daily quota at {{provider}} is used up. It resets {{when}}, and I'll answer then. To get an answer now, change my model or AI in my settings, or connect a plan."
+  },
+  "chat.body.provider_wait_daily_quota_key_unknown": {
+    "value": "This key's daily quota at {{provider}} is used up. I'll answer when it resets. To get an answer now, change my model or AI in my settings, or connect a plan."
+  },
   "chat.body.provider_back": {
     "value": "My AI is back."
   },
@@ -56817,9 +56841,6 @@
   "arrival.beta.feedback.text": {
     "value": "Tell us what was missing or got in your way. We read everything."
   },
-  "arrival.beta.where": {
-    "value": "To write to us, use Send feedback, at the bottom of the sidebar."
-  },
   "arrival.stage.ready": {
     "value": "Your team is ready"
   },
@@ -57952,10 +57973,13 @@
     "value": "Published"
   },
   "portal.empty.clients": {
-    "value": "No clients at the portal yet"
+    "value": "No client or project yet"
   },
   "portal.empty.clientsText": {
-    "value": "A client shows here once the portal has one."
+    "value": "Make the first one in New."
+  },
+  "portal.empty.clientsViewer": {
+    "value": "Someone who may give agents work makes the first one."
   },
   "portal.empty.column": {
     "value": "Nothing here"

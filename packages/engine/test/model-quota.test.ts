@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { ProviderError } from "@dougbot/providers";
+import { type ModelRequest, ProviderError } from "@dougbot/providers";
+import type { FakeReply } from "@dougbot/providers/testing";
 import {
   apiFailureKey,
   cancelRun,
@@ -34,8 +35,15 @@ const spent = (retryAt?: number) => {
   return error;
 };
 
-async function world(model: string, reply: (model: string) => Error | null, gemini = model.startsWith("gemini")) {
-  f = await setup({ reply: (request) => reply(request.model) ?? { chunks: ["pronto"] } });
+type Reply = (model: string, request: ModelRequest) => Error | FakeReply | null;
+
+/** The deadline for a stand-in's first output, short enough for a test to cross. */
+const DEADLINE_MS = 100;
+/** A model that takes the call and never produces anything. */
+const silent = (): FakeReply => ({ chunks: [], before: new Promise(() => {}) });
+
+async function world(model: string, reply: Reply, gemini = model.startsWith("gemini")) {
+  f = await setup({ reply: (request) => reply(request.model, request) ?? { chunks: ["pronto"] } });
   const fx = f;
   const credential = gemini
     ? await createCredential(fx.db, fx.keyWrapper, fx.owner.id, fx.org.id, {
@@ -49,7 +57,7 @@ async function world(model: string, reply: (model: string) => Error | null, gemi
     .set({ model, ...(credential ? { credentialId: credential.id } : {}) })
     .where(eq(schema.agents.id, fx.agent.id));
   const dm = await openPersonAgentDm(fx.db, fx.org.id, fx.owner.id, fx.agent.id);
-  const handlers = createJobHandlers(fx.jobDeps);
+  const handlers = createJobHandlers({ ...fx.jobDeps, substituteFirstOutputMs: DEADLINE_MS });
   const say = async (body: string) => {
     await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, dm.id, { body });
     await drainOutbox(fx.db, handlers);
@@ -108,7 +116,7 @@ test("a fixed model never changes: it waits for the reset, says until when, and 
   const notes = await w.fx.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, w.fx.agent.id));
   expect(notes[0]?.meta).toMatchObject({
     bodyCode: "provider_wait_daily_quota",
-    bodyParams: { until: new Date(until).toISOString() },
+    bodyParams: { model: "Claude Sonnet 5.5", until: new Date(until).toISOString() },
   });
   // The receipt says a spent quota with its renewal, not a provider that is down.
   const [asked] = await w.fx.db.select().from(schema.messages).where(eq(schema.messages.authorUserId, w.fx.owner.id));
@@ -183,7 +191,7 @@ const overloaded = () => new ProviderError("The model is overloaded. Please try 
 /** Work, not small talk: "Automático" answers it with the medium tier (Gemini 4 Hydrogen). */
 const TASK = "monte um calendário de cinco posts para uma imobiliária nesta semana, com tema e legenda";
 /** "Automático" on a free Gemini key. */
-const freeGemini = (reply: (model: string) => Error | null) => world("auto", reply, true);
+const freeGemini = (reply: Reply) => world("auto", reply, true);
 
 /** What earlier 503s leave behind on the agent's key: the model aside and cooling down, `ago` ms since it failed. */
 async function failedBefore(fx: Fixture, model: string, ago: number) {
@@ -216,6 +224,8 @@ test('"Automático" out of quota asks again a model that was only overloaded ins
   // The one that failed longest ago first, past its cooldown, until one answers.
   expect(w.asked()).toEqual(["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
   expect((await agentNotes(w.fx)).map((m) => m.body)).toEqual(["pronto"]);
+  // A stand-in of "Automático" is no news about a model the person never chose.
+  expect((await agentNotes(w.fx))[0]?.meta).not.toHaveProperty("modelStandIn");
 });
 
 test('"Automático" with none free starts on the overloaded model that failed longest ago, not on a spent one', async () => {
@@ -260,11 +270,185 @@ test("with every model of the key out of quota it waits for the renewal, and a n
   await w.say(TASK);
   let [run] = await w.runs();
   expect(run?.status).toBe("waiting_input");
-  expect((await agentNotes(w.fx))[0]?.meta).toMatchObject({ bodyCode: "provider_wait_daily_quota" });
+  expect((await agentNotes(w.fx))[0]?.meta).toMatchObject({ bodyCode: "provider_wait_daily_quota_key" });
   const calls = w.asked().length;
   empty = false;
   await w.say("oi?");
   [run] = await w.runs();
   expect(run?.status).toBe("done");
   expect(w.asked()).toHaveLength(calls + 1);
+});
+
+test('a stand-in of "Automático" that says nothing in time is cut off, and the next one answers', async () => {
+  const signals = new Map<string, AbortSignal | undefined>();
+  const w = await freeGemini((model, request) => {
+    signals.set(model, request.signal);
+    if (model === "gemini-4-hydrogen") return overloaded();
+    return model === "gemini-3.8-flash" ? silent() : null;
+  });
+  await w.say(TASK);
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  expect(w.asked()).toEqual(["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+  // The silent stream itself was aborted, and only it.
+  expect(signals.get("gemini-3.8-flash")?.aborted).toBe(true);
+  expect(signals.get("gemini-3.5-flash-lite")?.aborted ?? false).toBe(false);
+  expect((await agentNotes(w.fx)).map((m) => m.body)).toEqual(["pronto"]);
+  // The next run doesn't wait on the silent one again.
+  await w.say(`${TASK}, de novo`);
+  expect(w.asked().slice(3)).not.toContain("gemini-3.8-flash");
+});
+
+test("with no model left after a silent stand-in, the run waits and says so with the way out", async () => {
+  const signals: (AbortSignal | undefined)[] = [];
+  const w = await freeGemini((model, request) => {
+    if (model === "gemini-4-hydrogen") return overloaded();
+    signals.push(request.signal);
+    return silent();
+  });
+  await largeTierLacked(w.fx);
+  await w.say(TASK);
+  expect((await w.runs()).map((r) => r.status)).toEqual(["waiting_input"]);
+  expect(w.asked()).toEqual(["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+  expect(signals.map((s) => s?.aborted)).toEqual([true, true]);
+  expect((await agentNotes(w.fx)).map((m) => m.meta)).toEqual([
+    expect.objectContaining({ bodyCode: "provider_wait_down" }),
+  ]);
+});
+
+test("only a stand-in's first output has a deadline", async () => {
+  const slow = (): FakeReply => ({ chunks: ["pronto"], before: Bun.sleep(DEADLINE_MS * 3) });
+  // "Automático"'s own pick, slow to start.
+  let w = await freeGemini(() => slow());
+  await w.say(TASK);
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  expect(w.asked()).toEqual(["gemini-4-hydrogen"]);
+  await f?.close();
+  // A model a person fixed.
+  w = await world("gemini-3.8-flash", () => slow());
+  await w.say(TASK);
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  expect(w.asked()).toEqual(["gemini-3.8-flash"]);
+  await f?.close();
+  // A stand-in that started in time and takes long to finish.
+  w = await freeGemini((model) =>
+    model === "gemini-4-hydrogen" ? overloaded() : { chunks: ["pron", "to"], hold: Bun.sleep(DEADLINE_MS * 3) },
+  );
+  await w.say(TASK);
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  expect(w.asked()).toEqual(["gemini-4-hydrogen", "gemini-3.8-flash"]);
+});
+
+/** The one note of a wait for a spent quota: the key's, at the provider, naming no model anywhere in it. */
+async function expectKeyNote(fx: Fixture) {
+  const [note, ...more] = await agentNotes(fx);
+  expect(more).toEqual([]);
+  expect(note?.meta.bodyCode).toStartWith("provider_wait_daily_quota_key");
+  expect(note?.meta.bodyParams).toMatchObject({ provider: "Gemini" });
+  expect(note?.meta.bodyParams).not.toHaveProperty("model");
+  expect(note?.body).toStartWith("This key's daily quota at Gemini is used up.");
+  expect(note?.body).not.toMatch(/Hydrogen|Flash|Argon|Neon/);
+}
+
+test('a spent quota\'s note never names a model "Automático" tried on its own', async () => {
+  const until = Date.now() + 16 * 3600_000;
+  const w = await freeGemini((model) => {
+    if (model === "gemini-4-argon") return notOffered();
+    return model === "gemini-4-neon" ? noneOnTier() : spent(until);
+  });
+  await w.say(TASK);
+  expect(w.asked().at(-1)).toBe("gemini-4-neon");
+  await expectKeyNote(w.fx);
+});
+
+test("nor one tried in place of a fixed model the key can't answer with", async () => {
+  const until = Date.now() + 16 * 3600_000;
+  const w = await world("gemini-4-argon", (model) => {
+    if (model === "gemini-4-argon") return notOffered();
+    return model === "gemini-4-neon" ? noneOnTier() : spent(until);
+  });
+  await w.say("oi");
+  expect(w.asked().at(-1)).not.toBe("gemini-4-argon");
+  await expectKeyNote(w.fx);
+});
+
+/** A free key's day: each medium and small model's quota spent, renewing at its own time. */
+const renewals = () => {
+  const hour = 3600_000;
+  const now = Date.now();
+  return {
+    "gemini-4-hydrogen": now + 16 * hour,
+    "gemini-3.8-flash": now + 5 * hour,
+    "gemini-3.5-flash-lite": now + 9 * hour,
+  };
+};
+
+const parkedUntil = async (w: { runs: () => Promise<(typeof schema.agentRuns.$inferSelect)[]> }) => {
+  const [run] = await w.runs();
+  expect(run?.status).toBe("waiting_input");
+  return (run?.transcript as { outage?: { at: number } } | undefined)?.outage?.at;
+};
+
+/** Google's two ways of saying it has no such model for the key. */
+const notThere = {
+  "a 404": notOffered,
+  "words without a 404": () =>
+    new ProviderError("provider rejected the request (400)", false, 400, undefined, "The model does not exist."),
+};
+
+for (const [how, refusal] of Object.entries(notThere)) {
+  test(`the last refusal being a model the key doesn't offer (${how}), the run waits for the renewal`, async () => {
+    const quota: Record<string, number> = renewals();
+    let back = false;
+    const w = await freeGemini((model) => {
+      if (back) return null;
+      return model === "gemini-4-argon" ? refusal() : spent(quota[model]);
+    });
+    // Neon already known as not given to the key: Argon is asked last.
+    const [agent] = await w.fx.db.select().from(schema.agents).where(eq(schema.agents.id, w.fx.agent.id));
+    noteSpentModel(apiFailureKey(w.fx.org.id, agent?.credentialId, "gemini-4-neon"), noneOnTier());
+    await w.say(TASK);
+    expect(w.asked().at(-1)).toBe("gemini-4-argon");
+    // The one that renews first, said in the key's note.
+    expect(await parkedUntil(w)).toBe(quota["gemini-3.8-flash"]);
+    const [note] = await agentNotes(w.fx);
+    expect(note?.meta).toMatchObject({
+      bodyCode: "provider_wait_daily_quota_key",
+      bodyParams: { provider: "Gemini", until: new Date(quota["gemini-3.8-flash"] ?? 0).toISOString() },
+    });
+    back = true;
+    await w.say("e agora?");
+    expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  });
+}
+
+test("a tier limit of 0 refusing last doesn't hide the renewal the others said", async () => {
+  const quota: Record<string, number> = renewals();
+  const w = await freeGemini((model) => {
+    if (model === "gemini-4-argon") return notOffered();
+    return model === "gemini-4-neon" ? noneOnTier() : spent(quota[model]);
+  });
+  await w.say(TASK);
+  expect(w.asked().at(-1)).toBe("gemini-4-neon");
+  expect(await parkedUntil(w)).toBe(quota["gemini-3.8-flash"]);
+  expect((await agentNotes(w.fx))[0]?.meta).toMatchObject({ bodyCode: "provider_wait_daily_quota_key" });
+});
+
+test("a new message to a run of a fixed model the key doesn't offer asks one whose quota may be back", async () => {
+  const quota: Record<string, number> = renewals();
+  let back = false;
+  const w = await world("gemini-4-argon", (model) => {
+    if (model === "gemini-4-argon") return notOffered();
+    if (model === "gemini-4-neon") return noneOnTier();
+    return back ? null : spent(quota[model]);
+  });
+  await w.say("oi");
+  await parkedUntil(w);
+  // Still spent: the message tries and the run keeps waiting.
+  await w.say("oi?");
+  expect(await parkedUntil(w)).toBe(quota["gemini-3.8-flash"]);
+  expect(w.asked().at(-1)).toBe("gemini-3.8-flash");
+  back = true;
+  await w.say("e agora?");
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  expect(w.asked().at(-1)).toBe("gemini-3.8-flash");
 });

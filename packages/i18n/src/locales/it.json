@@ -12285,7 +12285,13 @@
       "until": "fino al {{date}}",
       "count_one": "{{count}} volta",
       "count_many": "{{count}} volte",
-      "count_other": "{{count}} volte"
+      "count_other": "{{count}} volte",
+      "hourRange": "Ogni ora, dalle {{from}} alle {{to}}",
+      "hourRangeBusiness": "Dal lunedì al venerdì, ogni ora dalle {{from}} alle {{to}}",
+      "hourRangeOn": "{{days}}: ogni ora dalle {{from}} alle {{to}}",
+      "oddDays": "Nei giorni dispari del mese, alle {{time}}",
+      "monthStep": "Ogni {{n}} giorni a partire dal 1° di ogni mese, alle {{time}}",
+      "custom": "Orario personalizzato ({{cron}})"
     }
   },
   "calendar": {
@@ -21447,6 +21453,8 @@
       "provider_wait_ours": "Qualcosa da parte nostra sta bloccando la mia IA, non il tuo account. Risponderò appena sarà risolto.",
       "provider_wait_daily_quota": "Il limite giornaliero di {{model}} su {{provider}} è esaurito. Si rinnova {{when}} e risponderò allora. Per una risposta subito, cambia il mio modello o la mia IA nelle impostazioni, oppure collega un piano.",
       "provider_wait_daily_quota_unknown": "Il limite giornaliero di {{model}} su {{provider}} è esaurito. Risponderò quando si rinnova. Per una risposta subito, cambia il mio modello o la mia IA nelle impostazioni, oppure collega un piano.",
+      "provider_wait_daily_quota_key": "Il limite giornaliero di questa chiave su {{provider}} è esaurito. Si rinnova {{when}} e risponderò allora. Per una risposta subito, cambia il mio modello o la mia IA nelle impostazioni, oppure collega un piano.",
+      "provider_wait_daily_quota_key_unknown": "Il limite giornaliero di questa chiave su {{provider}} è esaurito. Risponderò quando si rinnova. Per una risposta subito, cambia il mio modello o la mia IA nelle impostazioni, oppure collega un piano.",
       "provider_back": "La mia IA è tornata.",
       "provider_wait_stopped": "La mia IA non è riuscita a rispondere e l'attesa è stata interrotta. Invialo di nuovo quando vuoi.",
       "brain_busy": "Il mio computer è occupato con altre attività in questo momento. Risponderò appena sarà libero.",
@@ -24192,8 +24200,7 @@
       "feedback": {
         "title": "Il tuo feedback decide cosa arriva",
         "text": "Dicci cosa è mancato o ha dato fastidio. Leggiamo tutto."
-      },
-      "where": "Per scriverci, usa Invia feedback, in fondo alla barra laterale."
+      }
     },
     "stage": {
       "ready": "Il tuo team è pronto",
@@ -24670,8 +24677,9 @@
       }
     },
     "empty": {
-      "clients": "Ancora nessun cliente nel portale",
-      "clientsText": "Un cliente compare qui non appena il portale ne ha uno.",
+      "clients": "Ancora nessun cliente o progetto",
+      "clientsText": "Crea il primo da Nuovo.",
+      "clientsViewer": "Il primo lo crea chi può dare lavoro agli agenti.",
       "column": "Niente qui",
       "posted": "Ancora niente di pubblicato",
       "noDate": "Senza data"

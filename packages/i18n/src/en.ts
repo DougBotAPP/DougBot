@@ -12299,6 +12299,15 @@ export const en = {
       until: "until {{date}}",
       count_one: "{{count}} time",
       count_other: "{{count}} times",
+      /** A routine kept as a cron no rule says (an hour range, a step of the month's days, anything else). */
+      hourRange: "Every hour from {{from}} to {{to}}",
+      hourRangeBusiness: "Weekdays, every hour from {{from}} to {{to}}",
+      hourRangeOn: "{{days}}: every hour from {{from}} to {{to}}",
+      oddDays: "On odd days of the month, at {{time}}",
+      /** `n` is 3 or more: "Every 3 days from the 1st of each month, at 07:30". */
+      monthStep: "Every {{n}} days from the 1st of each month, at {{time}}",
+      /** `cron` is the schedule's expression, as written ("0 9 1-7 * 1"). */
+      custom: "Custom schedule ({{cron}})",
     },
   },
   calendar: {
@@ -21438,6 +21447,10 @@ export const en = {
         "{{provider}}'s daily limit for {{model}} is used up. It resets {{when}}, and I'll answer then. To get an answer now, change my model or AI in my settings, or connect a plan.",
       provider_wait_daily_quota_unknown:
         "{{provider}}'s daily limit for {{model}} is used up. I'll answer when it resets. To get an answer now, change my model or AI in my settings, or connect a plan.",
+      provider_wait_daily_quota_key:
+        "This key's daily quota at {{provider}} is used up. It resets {{when}}, and I'll answer then. To get an answer now, change my model or AI in my settings, or connect a plan.",
+      provider_wait_daily_quota_key_unknown:
+        "This key's daily quota at {{provider}} is used up. I'll answer when it resets. To get an answer now, change my model or AI in my settings, or connect a plan.",
       provider_back: "My AI is back.",
       provider_wait_stopped: "My AI couldn't answer, and the wait was stopped. Send it again when you want.",
       brain_busy: "My computer is busy with other tasks right now. I'll answer as soon as it's free.",
@@ -24220,8 +24233,6 @@ export const en = {
         title: "Your feedback decides what comes next",
         text: "Tell us what was missing or got in your way. We read everything.",
       },
-      /** "Send feedback" is the row at the bottom of the sidebar (`feedback.open`): the same words. */
-      where: "To write to us, use Send feedback, at the bottom of the sidebar.",
     },
     /** Over the sky where the workspace's agents stand: asleep at night, then awake by day. */
     stage: {
@@ -24700,6 +24711,8 @@ export const en = {
     empty: {
       clients: "No client or project yet",
       clientsText: "Make the first one in New.",
+      /** The same empty page for who may not make one. */
+      clientsViewer: "Someone who may give agents work makes the first one.",
       column: "Nothing here",
       posted: "Nothing posted yet",
       noDate: "No date",

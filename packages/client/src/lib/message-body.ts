@@ -152,7 +152,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
     return `${text}\n\n_${why}_`;
   }
   // A model's daily quota (docs/adr/doug-0122): when it renews, in the reader's words and time.
-  if (code === "provider_wait_daily_quota") {
+  if (code === "provider_wait_daily_quota" || code === "provider_wait_daily_quota_key") {
     const when = typeof params.until === "string" ? usageWhen(t, locale, params.until) : "";
     return t(`chat.body.${code}`, { ...params, when, defaultValue: body });
   }

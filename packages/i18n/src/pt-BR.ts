@@ -12247,6 +12247,13 @@ export const ptBR = {
       until: "até {{date}}",
       count_one: "{{count}} vez",
       count_other: "{{count}} vezes",
+      /** A routine kept as a cron no rule says (an hour range, a step of the month's days, anything else). */
+      hourRange: "De hora em hora, das {{from}} às {{to}}",
+      hourRangeBusiness: "De segunda a sexta, de hora em hora das {{from}} às {{to}}",
+      hourRangeOn: "{{days}}: de hora em hora, das {{from}} às {{to}}",
+      oddDays: "Nos dias ímpares do mês, às {{time}}",
+      monthStep: "A cada {{n}} dias a partir do dia 1 de cada mês, às {{time}}",
+      custom: "Horário personalizado ({{cron}})",
     },
   },
   calendar: {
@@ -21281,6 +21288,10 @@ export const ptBR = {
         "O limite diário do {{model}} no {{provider}} acabou. Ele renova {{when}} e eu respondo. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
       provider_wait_daily_quota_unknown:
         "O limite diário do {{model}} no {{provider}} acabou. Respondo quando renovar. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
+      provider_wait_daily_quota_key:
+        "A cota diária desta chave no {{provider}} acabou. Ela renova {{when}} e eu respondo. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
+      provider_wait_daily_quota_key_unknown:
+        "A cota diária desta chave no {{provider}} acabou. Respondo quando renovar. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
       provider_back: "Minha IA voltou.",
       provider_wait_stopped: "Minha IA não conseguiu responder e a espera foi parada. Mande de novo quando quiser.",
       brain_busy: "Meu computador está ocupado com outras tarefas agora. Respondo assim que ele estiver livre.",
@@ -24121,7 +24132,6 @@ export const ptBR = {
         title: "O seu feedback decide o que vem",
         text: "Conte o que faltou ou incomodou. A gente lê tudo.",
       },
-      where: "Para escrever para a gente, use Enviar feedback, no fim da barra lateral.",
     },
     stage: {
       ready: "O seu time está pronto",
@@ -24565,6 +24575,7 @@ export const ptBR = {
     empty: {
       clients: "Nenhum cliente ou projeto ainda",
       clientsText: "Crie o primeiro em Novo.",
+      clientsViewer: "O primeiro é criado por quem pode dar trabalho aos agentes.",
       column: "Nada aqui",
       posted: "Nada postado ainda",
       noDate: "Sem data",

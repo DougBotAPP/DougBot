@@ -11808,7 +11808,13 @@
       "from": "saat {{time}} itibarıyla",
       "until": "{{date}} tarihine kadar",
       "count_one": "{{count}} kez",
-      "count_other": "{{count}} kez"
+      "count_other": "{{count}} kez",
+      "hourRange": "{{from}} ile {{to}} arasında her saat",
+      "hourRangeBusiness": "Hafta içi {{from}} ile {{to}} arasında her saat",
+      "hourRangeOn": "{{days}}: {{from}} ile {{to}} arasında her saat",
+      "oddDays": "Ayın tek günlerinde saat {{time}}",
+      "monthStep": "Her ayın 1'inden başlayarak {{n}} günde bir, saat {{time}}",
+      "custom": "Özel zamanlama ({{cron}})"
     }
   },
   "calendar": {
@@ -20766,6 +20772,8 @@
       "provider_wait_ours": "Hesabınız değil, bizim tarafımızdaki bir sorun yapay zekamı engelliyor. Çözülür çözülmez yanıt vereceğim.",
       "provider_wait_daily_quota": "{{provider}} üzerindeki {{model}} modelinin günlük sınırı doldu. {{when}} yenilenecek ve o zaman yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",
       "provider_wait_daily_quota_unknown": "{{provider}} üzerindeki {{model}} modelinin günlük sınırı doldu. Yenilendiğinde yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",
+      "provider_wait_daily_quota_key": "{{provider}} üzerinde bu anahtarın günlük sınırı doldu. {{when}} yenilenecek ve o zaman yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",
+      "provider_wait_daily_quota_key_unknown": "{{provider}} üzerinde bu anahtarın günlük sınırı doldu. Yenilendiğinde yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",
       "provider_back": "Yapay zekam geri döndü.",
       "provider_wait_stopped": "Yapay zekam yanıt veremedi ve bekleme durduruldu. İstediğinde yeniden gönder.",
       "brain_busy": "Bilgisayarım şu anda başka görevlerle meşgul. Boşalır boşalmaz yanıt vereceğim.",
@@ -23365,8 +23373,7 @@
       "feedback": {
         "title": "Sıradakini sizin geri bildiriminiz belirler",
         "text": "Neyin eksik kaldığını ya da rahatsız ettiğini anlatın. Hepsini okuyoruz."
-      },
-      "where": "Bize yazmak için kenar çubuğunun altındaki Geri bildirim gönder seçeneğini kullanın."
+      }
     },
     "stage": {
       "ready": "Ekibiniz hazır",
@@ -23830,8 +23837,9 @@
       }
     },
     "empty": {
-      "clients": "Portalda henüz müşteri yok",
-      "clientsText": "Portalda bir müşteri olduğunda burada görünür.",
+      "clients": "Henüz müşteri veya proje yok",
+      "clientsText": "İlkini Yeni'den oluşturun.",
+      "clientsViewer": "İlkini, ajanlara iş verebilen biri oluşturur.",
       "column": "Burada bir şey yok",
       "posted": "Henüz paylaşılan yok",
       "noDate": "Tarih yok"

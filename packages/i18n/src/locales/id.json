@@ -11478,7 +11478,13 @@
       "at": "pukul {{times}}",
       "from": "mulai {{time}}",
       "until": "sampai {{date}}",
-      "count_other": "{{count}} kali"
+      "count_other": "{{count}} kali",
+      "hourRange": "Setiap jam dari {{from}} sampai {{to}}",
+      "hourRangeBusiness": "Senin sampai Jumat, setiap jam dari {{from}} sampai {{to}}",
+      "hourRangeOn": "{{days}}: setiap jam dari {{from}} sampai {{to}}",
+      "oddDays": "Pada tanggal ganjil setiap bulan, pukul {{time}}",
+      "monthStep": "Setiap {{n}} hari mulai tanggal 1 setiap bulan, pukul {{time}}",
+      "custom": "Jadwal khusus ({{cron}})"
     }
   },
   "calendar": {
@@ -20260,6 +20266,8 @@
       "provider_wait_ours": "Ada masalah di pihak kami yang menghambat AI-ku, bukan akunmu. Aku akan menjawab begitu selesai.",
       "provider_wait_daily_quota": "Batas harian {{model}} di {{provider}} sudah habis. Batas diatur ulang {{when}} dan saya akan menjawab saat itu. Untuk jawaban sekarang, ganti model atau AI saya di pengaturan, atau hubungkan paket.",
       "provider_wait_daily_quota_unknown": "Batas harian {{model}} di {{provider}} sudah habis. Saya akan menjawab setelah diatur ulang. Untuk jawaban sekarang, ganti model atau AI saya di pengaturan, atau hubungkan paket.",
+      "provider_wait_daily_quota_key": "Batas harian kunci ini di {{provider}} sudah habis. Batas diatur ulang {{when}} dan saya akan menjawab saat itu. Untuk jawaban sekarang, ganti model atau AI saya di pengaturan, atau hubungkan paket.",
+      "provider_wait_daily_quota_key_unknown": "Batas harian kunci ini di {{provider}} sudah habis. Saya akan menjawab setelah diatur ulang. Untuk jawaban sekarang, ganti model atau AI saya di pengaturan, atau hubungkan paket.",
       "provider_back": "AI-ku sudah kembali.",
       "provider_wait_stopped": "AI-ku tidak bisa menjawab dan penantiannya dihentikan. Kirim lagi kapan saja.",
       "brain_busy": "Komputerku sedang sibuk dengan tugas lain. Aku akan menjawab begitu ia luang.",
@@ -22867,8 +22875,7 @@
       "feedback": {
         "title": "Masukanmu menentukan yang berikutnya",
         "text": "Ceritakan apa yang kurang atau mengganggu. Kami baca semuanya."
-      },
-      "where": "Untuk menulis ke kami, pakai Kirim masukan, di bagian bawah bilah sisi."
+      }
     },
     "stage": {
       "ready": "Timmu sudah siap",
@@ -23319,8 +23326,9 @@
       }
     },
     "empty": {
-      "clients": "Belum ada klien di portal",
-      "clientsText": "Klien akan muncul di sini begitu portal punya satu.",
+      "clients": "Belum ada klien atau proyek",
+      "clientsText": "Buat yang pertama di Baru.",
+      "clientsViewer": "Yang pertama dibuat oleh orang yang boleh memberi pekerjaan kepada agen.",
       "column": "Tidak ada apa-apa di sini",
       "posted": "Belum ada yang diposting",
       "noDate": "Tanpa tanggal"

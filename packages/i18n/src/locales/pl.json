@@ -12660,7 +12660,13 @@
       "count_one": "{{count}} raz",
       "count_few": "{{count}} razy",
       "count_many": "{{count}} razy",
-      "count_other": "{{count}} razy"
+      "count_other": "{{count}} razy",
+      "hourRange": "Co godzinę od {{from}} do {{to}}",
+      "hourRangeBusiness": "Od poniedziałku do piątku, co godzinę od {{from}} do {{to}}",
+      "hourRangeOn": "{{days}}: co godzinę od {{from}} do {{to}}",
+      "oddDays": "W nieparzyste dni miesiąca o {{time}}",
+      "monthStep": "Co {{n}} dni od 1. dnia każdego miesiąca o {{time}}",
+      "custom": "Własny harmonogram ({{cron}})"
     }
   },
   "calendar": {
@@ -22046,6 +22052,8 @@
       "provider_wait_ours": "Coś po naszej stronie blokuje moją AI, a nie Twoje konto. Odpowiem, gdy tylko to naprawimy.",
       "provider_wait_daily_quota": "Dzienny limit modelu {{model}} u dostawcy {{provider}} został wyczerpany. Odnowi się {{when}} i wtedy odpowiem. Aby dostać odpowiedź teraz, zmień mój model lub AI w ustawieniach albo podłącz plan.",
       "provider_wait_daily_quota_unknown": "Dzienny limit modelu {{model}} u dostawcy {{provider}} został wyczerpany. Odpowiem, gdy się odnowi. Aby dostać odpowiedź teraz, zmień mój model lub AI w ustawieniach albo podłącz plan.",
+      "provider_wait_daily_quota_key": "Dzienny limit tego klucza u dostawcy {{provider}} został wyczerpany. Odnowi się {{when}} i wtedy odpowiem. Aby dostać odpowiedź teraz, zmień mój model lub AI w ustawieniach albo podłącz plan.",
+      "provider_wait_daily_quota_key_unknown": "Dzienny limit tego klucza u dostawcy {{provider}} został wyczerpany. Odpowiem, gdy się odnowi. Aby dostać odpowiedź teraz, zmień mój model lub AI w ustawieniach albo podłącz plan.",
       "provider_back": "Moja AI wróciła.",
       "provider_wait_stopped": "Moja AI nie mogła odpowiedzieć, a oczekiwanie zostało zatrzymane. Wyślij ponownie, kiedy chcesz.",
       "brain_busy": "Mój komputer jest teraz zajęty innymi zadaniami. Odpowiem, gdy tylko się zwolni.",
@@ -24792,8 +24800,7 @@
       "feedback": {
         "title": "Twoja opinia decyduje, co będzie dalej",
         "text": "Napisz, czego zabrakło albo co przeszkadzało. Czytamy wszystko."
-      },
-      "where": "Aby do nas napisać, użyj opcji Wyślij opinię na dole paska bocznego."
+      }
     },
     "stage": {
       "ready": "Twój zespół jest gotowy",
@@ -25283,8 +25290,9 @@
       }
     },
     "empty": {
-      "clients": "W portalu nie ma jeszcze klientów",
-      "clientsText": "Klient pojawi się tutaj, gdy tylko portal będzie go miał.",
+      "clients": "Nie ma jeszcze klienta ani projektu",
+      "clientsText": "Utwórz pierwszy w menu Nowy.",
+      "clientsViewer": "Pierwszy tworzy osoba, która może zlecać pracę agentom.",
       "column": "Nic tu nie ma",
       "posted": "Nic jeszcze nie opublikowano",
       "noDate": "Brak daty"

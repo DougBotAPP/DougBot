@@ -66,3 +66,47 @@ doesn't try a run waiting for a known renewal.
   for an overloaded provider: the same note and ladder, minutes and never the renewal.
 - A person's new message tries a parked run once, a spent quota's too, known renewal or not, on the choice of model at
   that moment. It costs one refused call per message while the quota is really spent.
+
+## Addendum 2026-12-04: a stand-in of "Automático" has a deadline for its first output
+
+In the same self-hosted test, the model "Automático" switched to took 11 minutes 19 seconds to say its first word, over
+a connection that only trickled bytes: no second switch, no notice, the run just "writing".
+
+- A model standing in for "Automático"'s pick (another model of the same provider, taken in the failover or already at
+  the start of a run) has `SUBSTITUTE_FIRST_OUTPUT_MS` (90 seconds) to produce its first output: text, a tool call or
+  its reasoning. A model that is going to answer starts well within that.
+- The Model Gateway holds the deadline (`GatewayCall.firstOutputMs`) and aborts the stream itself; what the cut call
+  had already cost is recorded as for any stopped call. Adapters say when output starts (`StreamOptions.onOutput`), so a
+  reply that is only a tool call or a long thought isn't cut; the stream's own events and keep-alives don't count.
+  OpenAI streams nothing of its reasoning, so its opening of a reasoning item counts.
+- Cut, the model is set aside as an overloaded one and the run goes to the next sibling. With none left it waits at once
+  as for a provider that is down, with the note that offers switching the agent's AI (`provider_wait_down`), never
+  retrying in silence.
+- No deadline for "Automático"'s own pick, a model or backup a person chose on another line, the house AI, or once the
+  output has started: a long reply is never cut.
+
+## Addendum 2026-12-04: a wait's note names no model the person didn't choose
+
+The same test's first note said the daily limit of Gemini 4 Neon was used up: a model "Automático" had tried on its own,
+the last one to refuse.
+
+- A spent quota's note names a model only where a person chose it: the agent's own fixed model, or one of its backups.
+  Otherwise it is the key's quota at the provider (`provider_wait_daily_quota_key`, with `_unknown` when no renewal was
+  said), as with "Automático" or a stand-in for a model the key can't answer with.
+- The note that a provider is down already names the provider alone. The line under a reply that a stand-in gave
+  (`meta.modelStandIn`) on a key names the fixed model the person chose and the one that answered, and "Automático" on
+  a key never writes it.
+
+## Addendum 2026-12-04: a model the key doesn't offer never decides how a run ends
+
+With every other model of the key out of quota, a run whose last refusal was a model the key doesn't offer (Gemini 4
+Argon's 404) failed instead of waiting, and one ending on a tier limit of 0 (Neon) waited minutes with no renewal. A new
+message to a parked run of a fixed model the key doesn't offer asked for that model alone and ended the run.
+
+- A model the key doesn't offer is a 404, a tier limit of 0, or the provider's words that it has no such model
+  (`model_not_found` with no quota). It renews nothing.
+- With nothing left to ask, a run waits for the quota that renews first among the models it asked or may switch to
+  (`quotaToWaitFor`), whatever refused last, and its note is the key's (`provider_wait_daily_quota_key`). It fails only
+  when none of them is waiting on a quota.
+- A model the key doesn't offer, with every other aside, gives way to the one whose quota renews first
+  (`unspentModel`): a new message asks a model that may answer.

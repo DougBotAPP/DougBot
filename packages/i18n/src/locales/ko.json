@@ -11423,7 +11423,13 @@
       "at": "{{times}}에",
       "from": "{{time}}부터",
       "until": "{{date}}까지",
-      "count_other": "{{count}}회"
+      "count_other": "{{count}}회",
+      "hourRange": "{{from}}부터 {{to}}까지 매시간",
+      "hourRangeBusiness": "평일 {{from}}부터 {{to}}까지 매시간",
+      "hourRangeOn": "{{days}}: {{from}}부터 {{to}}까지 매시간",
+      "oddDays": "매월 홀수 날 {{time}}",
+      "monthStep": "매월 1일부터 {{n}}일마다 {{time}}",
+      "custom": "맞춤 일정({{cron}})"
     }
   },
   "calendar": {
@@ -20198,6 +20204,8 @@
       "provider_wait_ours": "계정 문제가 아니라 저희 쪽 문제로 AI가 막혀 있어요. 해결되는 대로 답할게요.",
       "provider_wait_daily_quota": "{{provider}}의 {{model}} 일일 한도를 모두 사용했습니다. {{when}} 초기화되면 답하겠습니다. 지금 답을 받으려면 설정에서 제 모델이나 AI를 바꾸거나 요금제를 연결하세요.",
       "provider_wait_daily_quota_unknown": "{{provider}}의 {{model}} 일일 한도를 모두 사용했습니다. 초기화되면 답하겠습니다. 지금 답을 받으려면 설정에서 제 모델이나 AI를 바꾸거나 요금제를 연결하세요.",
+      "provider_wait_daily_quota_key": "{{provider}}에서 이 키의 일일 한도를 모두 사용했습니다. {{when}} 초기화되면 답하겠습니다. 지금 답을 받으려면 설정에서 제 모델이나 AI를 바꾸거나 요금제를 연결하세요.",
+      "provider_wait_daily_quota_key_unknown": "{{provider}}에서 이 키의 일일 한도를 모두 사용했습니다. 초기화되면 답하겠습니다. 지금 답을 받으려면 설정에서 제 모델이나 AI를 바꾸거나 요금제를 연결하세요.",
       "provider_back": "AI가 돌아왔어요.",
       "provider_wait_stopped": "AI가 답하지 못했고 대기가 중지되었어요. 원할 때 다시 보내 주세요.",
       "brain_busy": "지금 컴퓨터가 다른 작업으로 바빠요. 여유가 생기는 대로 답할게요.",
@@ -22757,8 +22765,7 @@
       "feedback": {
         "title": "여러분의 피드백이 다음을 정해요",
         "text": "부족했던 점이나 불편했던 점을 알려 주세요. 전부 읽어요."
-      },
-      "where": "저희에게 글을 보내려면 사이드바 맨 아래의 피드백 보내기를 사용하세요."
+      }
     },
     "stage": {
       "ready": "팀이 준비됐어요",
@@ -23209,8 +23216,9 @@
       }
     },
     "empty": {
-      "clients": "포털에 아직 클라이언트가 없어요",
-      "clientsText": "포털에 클라이언트가 생기면 여기에 표시돼요.",
+      "clients": "아직 클라이언트나 프로젝트가 없어요",
+      "clientsText": "‘새로 만들기’에서 첫 항목을 만드세요.",
+      "clientsViewer": "첫 항목은 에이전트에게 일을 맡길 수 있는 사람이 만들어요.",
       "column": "여기에는 아무것도 없어요",
       "posted": "아직 게시된 것이 없어요",
       "noDate": "날짜 없음"

@@ -11864,7 +11864,13 @@
       "from": "ab {{time}}",
       "until": "bis {{date}}",
       "count_one": "{{count}}-mal",
-      "count_other": "{{count}}-mal"
+      "count_other": "{{count}}-mal",
+      "hourRange": "Stündlich von {{from}} bis {{to}}",
+      "hourRangeBusiness": "Montag bis Freitag, stündlich von {{from}} bis {{to}}",
+      "hourRangeOn": "{{days}}: stündlich von {{from}} bis {{to}}",
+      "oddDays": "An ungeraden Tagen des Monats um {{time}}",
+      "monthStep": "Alle {{n}} Tage ab dem 1. jedes Monats um {{time}}",
+      "custom": "Eigener Zeitplan ({{cron}})"
     }
   },
   "calendar": {
@@ -20837,6 +20843,8 @@
       "provider_wait_ours": "Etwas auf unserer Seite blockiert meine KI, nicht dein Konto. Ich antworte, sobald es behoben ist.",
       "provider_wait_daily_quota": "Das Tageslimit für {{model}} bei {{provider}} ist aufgebraucht. Es erneuert sich {{when}}, dann antworte ich. Für eine Antwort jetzt ändere mein Modell oder meine KI in den Einstellungen oder verbinde einen Tarif.",
       "provider_wait_daily_quota_unknown": "Das Tageslimit für {{model}} bei {{provider}} ist aufgebraucht. Ich antworte, sobald es sich erneuert. Für eine Antwort jetzt ändere mein Modell oder meine KI in den Einstellungen oder verbinde einen Tarif.",
+      "provider_wait_daily_quota_key": "Das Tageslimit dieses Schlüssels bei {{provider}} ist aufgebraucht. Es erneuert sich {{when}}, dann antworte ich. Für eine Antwort jetzt ändere mein Modell oder meine KI in den Einstellungen oder verbinde einen Tarif.",
+      "provider_wait_daily_quota_key_unknown": "Das Tageslimit dieses Schlüssels bei {{provider}} ist aufgebraucht. Ich antworte, sobald es sich erneuert. Für eine Antwort jetzt ändere mein Modell oder meine KI in den Einstellungen oder verbinde einen Tarif.",
       "provider_back": "Meine KI ist wieder da.",
       "provider_wait_stopped": "Meine KI konnte nicht antworten, und das Warten wurde gestoppt. Sende es erneut, wann du möchtest.",
       "brain_busy": "Mein Computer ist gerade mit anderen Aufgaben beschäftigt. Ich antworte, sobald er frei ist.",
@@ -23436,8 +23444,7 @@
       "feedback": {
         "title": "Dein Feedback entscheidet, was als Nächstes kommt",
         "text": "Sag uns, was gefehlt oder gestört hat. Wir lesen alles."
-      },
-      "where": "Um uns zu schreiben, nutze „Feedback senden“ unten in der Seitenleiste."
+      }
     },
     "stage": {
       "ready": "Dein Team ist bereit",
@@ -23901,8 +23908,9 @@
       }
     },
     "empty": {
-      "clients": "Noch keine Kunden im Portal",
-      "clientsText": "Ein Kunde erscheint hier, sobald das Portal einen hat.",
+      "clients": "Noch kein Kunde oder Projekt",
+      "clientsText": "Lege den ersten Eintrag unter Neu an.",
+      "clientsViewer": "Den ersten legt an, wer den Agenten Arbeit geben darf.",
       "column": "Nichts hier",
       "posted": "Noch nichts gepostet",
       "noDate": "Kein Datum"
