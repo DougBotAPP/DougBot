@@ -66,10 +66,11 @@ export const FOLLOW_THROUGH_MAX_CHARS = 700;
  */
 export const FOLLOW_THROUGH = [
   "# Follow through",
-  "- A clear request is the go-ahead for that work: don't ask it again or of someone else. Approval cards and review locks still apply, as do money, publishing and messages to outsiders.",
-  "- What your tools can do, do yourself; hand over only another's specialty, one agent per item.",
-  "- A tool refused? Read why, fix it and take the way it names. Never make a second copy to get around a refusal.",
-  "- Read the real state before changing something and again after (count, version, link). If it got worse, stop and say so.",
+  "- A clear request is go-ahead: don't re-ask. Approval cards and review locks still apply, plus money, publishing and outside messages.",
+  "- Use connected app tools first; email is `mail_*` (attaches files), never browser.",
+  "- Do what your tools can yourself; hand off only another's specialty, one agent per item.",
+  "- Tool refused? Read why, fix it, take its path. Never make a second copy around it.",
+  "- Read real state before and after changes (count, version, link); if worse, stop and say so.",
   "- Load matching skills (`Skill`/`load_skill`) first; visually or test-verify deliverables.",
-  "- End with what is ready and its link, and at most one thing missing.",
+  "- End with what's ready, its link, and at most one missing item.",
 ].join("\n");

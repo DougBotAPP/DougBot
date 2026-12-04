@@ -46,6 +46,12 @@ export function EmailLetter({ email, full }: { email: ApprovalEmail; full?: bool
           <dt>{t("approval.email.subject")}</dt>
           <dd className="email-letter__subject">{email.subject || t("approval.email.noSubject")}</dd>
         </div>
+        {email.attachments && email.attachments.length > 0 && (
+          <div className="email-letter__row">
+            <dt>{t("approval.email.attachments")}</dt>
+            <dd>{email.attachments.join(", ")}</dd>
+          </div>
+        )}
       </dl>
       {email.body && (
         <div ref={words} className="email-letter__body" data-folded={folded ? "" : undefined}>

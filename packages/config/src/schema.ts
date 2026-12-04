@@ -1762,6 +1762,12 @@ export const envVars = {
     section: "Sandbox",
     example: "203.0.113.7, 2001:db8::/48",
   },
+  PERSON_APPS_ENABLED: {
+    schema: z.stringbool().default(false),
+    description:
+      "Off by default. Lets agents with Desktop (`desktop:use`) and Run code inspect and operate apps on a person's connected computer via `agent-desktop` (ADR 0258: `apps_list`, `apps_read`, `apps_act`). While off, those tools are not offered and no agent can drive the person's desktop apps.",
+    section: "Sandbox",
+  },
   OPERATOR_API_TOKEN: {
     schema: z
       .string()

@@ -85,6 +85,7 @@ import {
   sweepFeedbackFiles,
   sweepInstinctCheckIns,
   sweepProactiveRoutineEvents,
+  sweepStalledRuns,
   sweepWidgetDrafts,
   syncAllTwins,
   syncLiveActivities,
@@ -532,6 +533,9 @@ export function startWorkers(deps: WorkerDeps) {
     // Long work whose run ended without closing it (a crash between the two) gets its end, once (ADR 0121 §7).
     const closed = await reconcileWorks({ db, pubsub: deps.pubsub });
     if (closed > 0) log.warn("background works closed by the sweep", { works: closed });
+    // Active non-background runs idle past 20 minutes fail as stalled and alert Doug cleanly.
+    const { stalled } = await sweepStalledRuns({ db, pubsub: deps.pubsub });
+    if (stalled.length > 0) log.warn("stalled runs failed and reported", { stalled });
   });
 
   every("inboxes", WORKER_INTERVALS_MS.inboxes, async () => {

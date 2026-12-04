@@ -4562,6 +4562,10 @@
     "screenshot": "Ekran görüntüsü",
     "showAll": "Tümünü göster"
   },
+  "hiddenInstructions": {
+    "line_one": "{{sites}} sitesinde yapay zekâ ajanları için gizli talimatlar vardı. Bunlar yok sayıldı.",
+    "line_other": "{{sites}} sitelerinde yapay zekâ ajanları için gizli talimatlar vardı. Bunlar yok sayıldı."
+  },
   "agentActions": {
     "issue": {
       "created": "<b>#{{number}}</b> görevini oluşturdum · {{title}}",
@@ -5702,6 +5706,7 @@
       "to": "Kime",
       "cc": "Bilgi",
       "bcc": "Gizli",
+      "attachments": "Ekler",
       "subject": "Konu",
       "noSubject": "(konu yok)",
       "toSender": "Mesajı gönderen kişiye",
@@ -16484,7 +16489,10 @@
       "list_videos": "Videoları listele",
       "get_creator_info": "Paylaşım seçeneklerini gör",
       "get_post_status": "Yükleme durumunu gör",
-      "upload_draft": "Taslaklara gönder"
+      "upload_draft": "Taslaklara gönder",
+      "apps_list": "Açık uygulamaları gör",
+      "apps_read": "Bir uygulamayı oku",
+      "apps_act": "Bir uygulamayı kullan"
     }
   },
   "toolReview": {
@@ -18118,6 +18126,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "{{computer}} üzerinde {{permission}} izni bekleniyor",
+      "next": "O bilgisayardaki DougBot uygulamasında izin verin.",
+      "askedBy": "{{agent}}, {{trigger}} komutunu çalıştırmak için istedi",
+      "asked": "{{trigger}} komutunu çalıştırmak için gerekli",
+      "names": {
+        "app_management": "Uygulama Yönetimi",
+        "screen": "Ekran Kaydı",
+        "accessibility": "Erişilebilirlik",
+        "disk": "Tam Disk Erişimi",
+        "network": "Yerel Ağ",
+        "camera": "Kamera",
+        "microphone": "Mikrofon",
+        "automation": "Otomasyon"
+      }
+    },
     "leadCloud": "Ajanlarınızın çalıştığı yer: çalışma alanının bilgisayarı ve kişilerin bağladığı cihazlar.",
     "lead": "Ajanlarınızın çalıştığı yer: kişilerin bağladığı bilgisayarlar ve telefonlar.",
     "connect": "Cihaz bağla",

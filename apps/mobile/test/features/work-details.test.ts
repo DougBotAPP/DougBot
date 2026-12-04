@@ -91,3 +91,13 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
     expect(source("LiveRows.tsx")).toContain("barStep(t, away, i18n.language, now, !org || simpleScreens(org))");
   });
 });
+
+describe("pages that hid instructions for AI agents (ADR 0117, addendum)", () => {
+  test("the line sits under every agent's reply, outside what folds, with the shared words", () => {
+    const row = source("MessageRow.tsx");
+    expect(row).toContain("{isAgent ? <HiddenInstructionsLine message={m} /> : null}");
+    const fold = row.slice(row.indexOf("<WorkFold"), row.indexOf("</WorkFold>"));
+    expect(fold).not.toContain("HiddenInstructionsLine");
+    expect(source("HiddenInstructionsLine.tsx")).toContain('from "@dougbot/client/lib/hidden-instructions"');
+  });
+});

@@ -2,10 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { fakeMailAuthError } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
+  createFileArtifact,
   grantScopes,
   isSensitive,
   listApprovals,
   mailSlugs,
+  parseMailDetail,
   UNTRUSTED_NOTE,
   updateMailAccount,
   wrapUntrusted,
@@ -502,4 +504,50 @@ test("a routine's attachment stays in its room, and the result says nobody sees 
   const id = (r.output.data?.artifact as { id: string } | undefined)?.id ?? "";
   const [artifact] = await m.f.db.select().from(schema.artifacts).where(eq(schema.artifacts.id, id));
   expect(artifact?.channelId).toBe(run.channelId);
+});
+
+test("a send carries Drive files: the mailbox gets their bytes, the card their names", async () => {
+  m = await mailSetup();
+  const account = await imapAccount(m);
+  const ctx = await runContext(m.f);
+  await giveMail(m, account.id, "read_write", { sendWithoutAsking: true, allowedRecipients: ["@acme.com"] });
+  const actor = {
+    type: "agent" as const,
+    agentId: ctx.agentId,
+    channelId: ctx.channelId,
+    threadId: null,
+    runId: ctx.runId,
+  };
+  const bytes = new TextEncoder().encode("%PDF-1.4");
+  const a = await createFileArtifact(m.f.artifactDeps, actor, m.f.org.id, {
+    title: "EX15.pdf",
+    name: "EX15.pdf",
+    bytes,
+    contentType: "application/pdf",
+  });
+  const input = { to: ["bia@acme.com"], subject: "Documentos", body: "Segue.", attachments: [a.id] };
+  const send = (await m.tools.list(ctx)).find((t) => t.name === "mail_support_send");
+  const sent = await m.tools.invoke(ctx, { toolUseId: "tu_1", name: "mail_support_send", input });
+  expect(sent.type === "result" && sent.output.content).toContain("with 1 file attached (EX15.pdf)");
+  expect(m.box.state.sent.at(-1)?.attachments).toEqual([
+    { filename: "EX15.pdf", contentType: "application/pdf", data: bytes },
+  ]);
+  expect(parseMailDetail(send?.describe?.(input)?.detail ?? "")?.attachments).toEqual(["EX15.pdf"]);
+  const bad = await m.tools.invoke(ctx, {
+    toolUseId: "tu_2",
+    name: "mail_support_send",
+    input: { ...input, attachments: ["nie/EX15.pdf"] },
+  });
+  expect(bad.type === "result" && bad.output.content).toContain("upload_file");
+  expect(m.box.state.sent).toHaveLength(1);
+});
+
+test("All Mail picked as the folder lets the agent read every folder", async () => {
+  m = await mailSetup();
+  const { accountId } = await gmailAccount(m);
+  const ctx = await runContext(m.f);
+  await giveMail(m, accountId, "read", { folders: ["ALL"] });
+  m.box.add({ id: "m1", folder: "INBOX", subject: "Oi", from: { address: "bia@acme.com" }, text: "tudo bem?" });
+  const r = await m.tools.invoke(ctx, { toolUseId: "tu_1", name: "mail_team_read", input: { message_id: "m1" } });
+  expect(r.type === "result" && r.output.content).toContain("tudo bem?");
 });

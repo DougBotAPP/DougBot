@@ -210,6 +210,10 @@ describe("Prepare this Mac", () => {
     const prepare = { step: "prepare", org: "Acme", at, page: "https://app.agentes.chat/org/o1" };
     expect(p.resumeOf(prepare, at + 60)).toEqual({ window: "welcome", page: "https://app.agentes.chat/org/o1" });
     expect(p.resumeOf({ step: "prefs", at }, at)).toEqual({ window: "prefs", page: null });
+    expect(p.resumeOf({ step: "permission", permission: "screen", at }, at + 5)).toEqual({
+      window: "welcome",
+      page: null,
+    });
     expect(p.resumeOf(prepare, at + p.RESUME_WITHIN_SECS + 1)).toBeNull();
     expect(p.resumeOf(prepare, at - 1)).toBeNull();
     expect(p.resumeOf({ step: "other", at }, at)).toBeNull();
@@ -260,14 +264,44 @@ describe("Prepare this Mac", () => {
     expect(p.paneUrl("microphone")).toBe(`${base}Privacy_Microphone`);
     expect(p.paneUrl("accessibility")).toBe(`${base}Privacy_Accessibility`);
     expect(p.paneUrl("automation")).toBe(`${base}Privacy_Automation`);
+    expect(p.paneUrl("app_management")).toBe(`${base}Privacy_AppManagement`);
+    expect(p.paneUrl("camera")).toBe(`${base}Privacy_Camera`);
     expect(p.paneUrl("files")).toBeNull();
     expect(p.paneUrl("constructor")).toBeNull();
     expect(p.paneUrl("x-apple.systempreferences:com.apple.Accounts")).toBeNull();
   });
 
+  test("Screen Recording asks macOS once per run after forgetting the old entry, then opens Settings", async () => {
+    const calls: string[] = [];
+    const asked = { current: false };
+    let on = false;
+    const ask = () =>
+      p.screenAsk({
+        allowed: () => on,
+        asked,
+        reset: () => {
+          calls.push("reset");
+        },
+        prompt: () => {
+          calls.push("prompt");
+          return false;
+        },
+        pane: () => {
+          calls.push("pane");
+        },
+      });
+    expect(await ask()).toBe(false);
+    expect(await ask()).toBe(false);
+    expect(await ask()).toBe(false);
+    expect(calls).toEqual(["reset", "prompt", "pane", "pane"]);
+    on = true;
+    expect(await ask()).toBe(true);
+    expect(calls).toHaveLength(4);
+  });
+
   test("off a Mac there is nothing to ask and every answer is yes", async () => {
     configurePaths({ home: root, platform: "linux", env: {}, resources: null });
-    expect(p.screenAccess() && p.screenRequest() && p.accessibilityAccess() && p.diskAccess()).toBe(true);
+    expect(p.screenAccess() && (await p.screenRequest()) && p.accessibilityAccess() && p.diskAccess()).toBe(true);
     expect(p.systemVersion()).toBeNull();
     await p.askLocalNetwork();
     expect(mac.findNotch()).toBeNull();

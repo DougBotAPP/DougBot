@@ -97,6 +97,7 @@ import {
   createNativeConnectorToolSource,
   createPassToolSource,
   createPermissionToolSource,
+  createPersonAppsToolSource,
   createPersonBrowserToolSource,
   createPhoneToolSource,
   createPlaceToolSource,
@@ -116,6 +117,7 @@ import {
   createSpeechSettings,
   createStreamBroker,
   createSupportToolSource,
+  createTeamIncidentsToolSource,
   createTeamStatusToolSource,
   createToolGateway,
   createUsageToolSource,
@@ -641,6 +643,8 @@ export function buildEngine(o: EngineOptions) {
       createFollowUpToolSource({ pubsub: adapters.pubsub }),
       // The right hand sees what the team is doing, with no model call (ADR 0137 §13).
       createTeamStatusToolSource(),
+      // The right hand's incident recovery tool (`retry_thread`).
+      createTeamIncidentsToolSource({ pubsub: adapters.pubsub }),
       // Its sector cards when asked (docs/adr/doug-0020-doug-sector-cards.md): read in code, live buttons.
       createSectorCardToolSource({
         ...artifacts,
@@ -837,6 +841,10 @@ export function buildEngine(o: EngineOptions) {
         vision,
         publicUrl: config.PUBLIC_URL,
       }),
+      // The person's own apps on their connected computer (ADR 0258): off by default (`PERSON_APPS_ENABLED=true` to enable).
+      ...(config.PERSON_APPS_ENABLED
+        ? [createPersonAppsToolSource({ machines: { hub: machineHub }, enabled: true })]
+        : []),
       // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md): only while it is
       // open, and only in a run that person is behind.
       createPersonBrowserToolSource({ pubsub: adapters.pubsub, judge: context.judge, vision, vault }),

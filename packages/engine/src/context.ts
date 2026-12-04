@@ -104,6 +104,7 @@ import { stretchCardOf } from "./stretch";
 import { channelReaderSql, channelReadersSql } from "./task-access";
 import { taskConversationOf, taskOfThread } from "./task-conversation";
 import { loadTeam, rosterScopeNames, TEAM_IN_PROMPT, teammatesFor, teammatesNowPrompt, teamPrompt } from "./team";
+import { incidentReader, RIGHT_HAND_INCIDENT_PROMPT } from "./team-incidents";
 import { rangeStillVisible, threadRunInfo } from "./threads";
 import { type ApprovalsLevel, effectiveApprovalsLevel } from "./tools/run-policy";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
@@ -950,6 +951,19 @@ export async function buildRunContext(
   const agentsDm = !background && isAgentOnlyDm(channel) && !isRoutineRoomKey(channel.dmKey);
   const samePerson = agentsDm ? await forSamePerson(db, run, fullHistory, trigger.id) : null;
   const history = samePerson ? samePerson.history : fullHistory;
+  const triggerNotice = trigger.meta?.notice as { kind?: unknown } | undefined;
+  const incidentAccountable =
+    isRightHand(agent) && triggerNotice?.kind === "team_incident"
+      ? await incidentReader({
+          db,
+          orgId: run.orgId,
+          agentId: agent.id,
+          channelId: run.channelId,
+          runId: run.id,
+          triggerMessageId: run.triggerMessageId,
+        }).catch(() => null)
+      : null;
+  const speakerPerson = trigger.authorUserId ?? incidentAccountable;
 
   const [names, members, zone, talks, personLines, origins] = await Promise.all([
     authorNames(db, history),
@@ -995,7 +1009,7 @@ export async function buildRunContext(
     >,
     zoneOf(db, run.orgId, trigger.authorUserId),
     // Who "# Your team" lists (below) depends on it: read with the rest, not one more round trip before the model call.
-    options.team ? speakerFor(db, run.orgId, trigger.authorUserId) : NO_PERSON,
+    options.team ? speakerFor(db, run.orgId, speakerPerson) : NO_PERSON,
     // No person reads the agents' DM: the asking agent words the answer for its person.
     personNotes(db, run, trigger.authorUserId, { language: !background, style: !agentsDm }),
     originNotes(db, run.orgId, agent.id, run.channelId, history, trigger.authorUserId),
@@ -1107,8 +1121,9 @@ export async function buildRunContext(
   const others = members.filter((m) => m.agentId && m.agentId !== agent.id);
   const here = new Set(others.map((m) => m.agentId as string));
   const teamRows = options.team ? await loadTeam(db, run.orgId) : [];
+  const teamPerson = requester ?? incidentAccountable;
   // Who "# Your team" names (past TEAM_IN_PROMPT, only how many).
-  const named = teammatesFor(teamRows, agent.id, requester, here, talks);
+  const named = teammatesFor(teamRows, agent.id, teamPerson, here, talks);
   const listed = [
     ...others.map((m) => ({ id: m.agentId as string, handle: m.agentHandle as string })),
     ...(named.length > TEAM_IN_PROMPT ? [] : named.map((a) => ({ id: a.id, handle: a.handle }))),
@@ -1148,10 +1163,10 @@ export async function buildRunContext(
   // The rest of the org's agents: channel members are described in "Where you are".
   const team = options.team
     ? [
-        teamPrompt(teamRows, agent.id, requester, here, talks, personal),
+        teamPrompt(teamRows, agent.id, teamPerson, here, talks, personal),
         linePrompt(
           // Its line as this person may know it: an agent they can't talk to stays out, as in "# Your team".
-          teamRows.filter((a) => a.id === agent.id || findsAgent(a, requester, viaAgent(talks))),
+          teamRows.filter((a) => a.id === agent.id || findsAgent(a, teamPerson, viaAgent(talks))),
           agent.id,
         ),
       ]
@@ -1289,6 +1304,7 @@ export async function buildRunContext(
             houseMaterialHere ? HOUSE_SECRECY : "",
             // The right hand with nobody behind the run (another agent's message) still keeps to its tools.
             isRightHand(agent) ? RIGHT_HAND_RESOLVE : "",
+            incidentAccountable ? RIGHT_HAND_INCIDENT_PROMPT : "",
             isRightHand(agent) ? rightHandTools(await seatState(db, run)) : "",
           ]
             .filter(Boolean)
@@ -2432,7 +2448,7 @@ export function devicesText(devices: {
       devices.computers.some((c) => c.os === "windows") ? " Commands on Windows run in cmd.exe." : ""
     }`,
     devices.computers.some((c) => c.os === "darwin")
-      ? 'A screenshot of a person\'s Mac, when commands are on there: run `screencapture -x screen.png` in your folder there (run_code with `computer`), then upload_file it with the same `computer`. If it is refused or comes out blank, ask the person to allow Screen Recording in the DougBot app there (Preferences › General › Permissions). A file there refused with "Operation not permitted" or "Permission denied" needs Full Disk Access, turned on in the same place. Never suggest terminal flags, restarting programs or saving a file for you to read.'
+      ? "A screenshot of a person's Mac, when commands are on there: run `screencapture -x screen.png` in your folder there (run_code with `computer`), then upload_file it with the same `computer`. For one app's window, capture the screen: finding windows through osascript or System Events needs another permission (Automation). If the command says it waits for a permission, the DougBot app there is already asking the person and you will be told once it is allowed: say so in one line, don't ask them again and don't retry. A file there refused with \"Operation not permitted\" or \"Permission denied\" needs Full Disk Access, which the person turns on in the DougBot app there (Preferences › General › Permissions). Never suggest terminal flags, restarting programs or saving a file for you to read."
       : "",
   ]
     .filter(Boolean)

@@ -35,3 +35,17 @@ test("the answered subject drops its reply prefixes", () => {
   expect(withoutReplyPrefix("Fwd: Res: Pedido")).toBe("Pedido");
   expect(withoutReplyPrefix("Rental")).toBe("Rental");
 });
+
+test("the files an email carries come back by name", () => {
+  const preview = {
+    from: "a@acme.com",
+    to: ["b@acme.com"],
+    cc: [],
+    bcc: [],
+    subject: "Docs",
+    body: "Hi",
+    attachments: ["one, two.pdf", "b.csv"],
+    original: null,
+  };
+  expect(parseMailDetail(mailDetail(preview))).toEqual(preview);
+});

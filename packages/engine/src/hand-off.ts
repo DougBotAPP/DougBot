@@ -6,6 +6,7 @@ import { routineBriefOfRun } from "./background";
 import { sameSentence } from "./context/items";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { cutText, stringsOf } from "./format";
+import { hiddenHostsOf, mergeHiddenHosts } from "./hidden-instructions";
 import type { Judge } from "./judge";
 import type { GifMedia } from "./media";
 import type { AgentGifPoster } from "./media-tools";
@@ -344,6 +345,23 @@ async function postOfToday(
   return dayOf(post.createdAt) === dayOf(now) ? post : null;
 }
 
+/** The sites whose pages hid instructions for agents in a run, read from its results' steps. */
+async function hiddenHostsOfRun(db: Executor, orgId: string, runId: string): Promise<string[]> {
+  const rows = await db
+    .select({ hidden: sql<unknown>`${schema.agentRunSteps.data}->'data'->'hiddenInstructions'` })
+    .from(schema.agentRunSteps)
+    .where(
+      and(
+        eq(schema.agentRunSteps.orgId, orgId),
+        eq(schema.agentRunSteps.runId, runId),
+        eq(schema.agentRunSteps.kind, "tool_result"),
+        sql`${schema.agentRunSteps.data}->'data'->'hiddenInstructions' is not null`,
+      ),
+    )
+    .orderBy(schema.agentRunSteps.seq);
+  return rows.reduce<string[]>((list, row) => mergeHiddenHosts(list, hiddenHostsOf(row.hidden)), []);
+}
+
 /** Why a routine's report can't be delivered now (the routine run ends `skipped` with it). */
 export type HandOffBlock = "deleted" | "paused" | "creator_no_access" | "handoff_blocked";
 
@@ -422,6 +440,9 @@ export async function deliverRoutineReport(
     .returning({ id: routineRuns.id });
   if (!open) return null;
   const relays = await runReadOutsideById(tx, run.orgId, run.id);
+  // A routine's report is what its people read of the run: it says which pages hid instructions from it.
+  const hidden = await hiddenHostsOfRun(tx, run.orgId, run.id);
+  const hiding = hidden.length > 0 ? { hiddenInstructions: hidden } : {};
   if (!input.wake) {
     // Agents and people it names outside that conversation: its mention reaches nobody, and the tool's result says so.
     const unreached = await unreachedAgents(tx, {
@@ -489,6 +510,7 @@ export async function deliverRoutineReport(
         ...(unreached.length > 0 ? { unreachedAgents: unreached } : {}),
         ...(missed.length > 0 ? { unreachedPeople: missed } : {}),
         ...(relays ? { readOutside: true } : {}),
+        ...hiding,
       },
     });
     await tx.update(routineRuns).set({ messageId: message.id }).where(eq(routineRuns.id, brief.routineRunId));
@@ -503,7 +525,9 @@ export async function deliverRoutineReport(
     hop: 0,
     stretchId: null,
     readOutside: relays,
-    ...(input.report ? { meta: { routineReport: input.report } } : {}),
+    ...(input.report || hidden.length > 0
+      ? { meta: { ...(input.report ? { routineReport: input.report } : {}), ...hiding } }
+      : {}),
     notice: {
       kind: "routine_handoff",
       text,

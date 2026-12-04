@@ -4715,6 +4715,11 @@
     "screenshot": "Schermata",
     "showAll": "Mostra tutto"
   },
+  "hiddenInstructions": {
+    "line_one": "{{sites}} conteneva istruzioni nascoste per gli agenti IA. Sono state ignorate.",
+    "line_many": "{{sites}} contenevano istruzioni nascoste per gli agenti IA. Sono state ignorate.",
+    "line_other": "{{sites}} contenevano istruzioni nascoste per gli agenti IA. Sono state ignorate."
+  },
   "agentActions": {
     "issue": {
       "created": "Ho creato l'attività <b>#{{number}}</b> · {{title}}",
@@ -5869,6 +5874,7 @@
       "to": "A",
       "cc": "Cc",
       "bcc": "Ccn",
+      "attachments": "Allegati",
       "subject": "Oggetto",
       "noSubject": "(nessun oggetto)",
       "toSender": "A chi ha inviato il messaggio",
@@ -17077,7 +17083,10 @@
       "list_videos": "Elencare i video",
       "get_creator_info": "Vedere le opzioni di pubblicazione",
       "get_post_status": "Vedere lo stato del caricamento",
-      "upload_draft": "Inviare alle bozze"
+      "upload_draft": "Inviare alle bozze",
+      "apps_list": "Vedere le app aperte",
+      "apps_read": "Leggere un'app",
+      "apps_act": "Usare un'app"
     }
   },
   "toolReview": {
@@ -18744,6 +18753,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "In attesa di {{permission}} su {{computer}}",
+      "next": "Consentilo nell’app DougBot su quel computer.",
+      "askedBy": "Richiesto da {{agent}} per eseguire {{trigger}}",
+      "asked": "Serve per eseguire {{trigger}}",
+      "names": {
+        "app_management": "Gestione app",
+        "screen": "Registrazione schermo",
+        "accessibility": "Accessibilità",
+        "disk": "Accesso completo al disco",
+        "network": "Rete locale",
+        "camera": "Fotocamera",
+        "microphone": "Microfono",
+        "automation": "Automazione"
+      }
+    },
     "leadCloud": "Dove lavorano i tuoi agenti: il computer dello spazio di lavoro e i dispositivi che le persone collegano.",
     "lead": "Dove lavorano i tuoi agenti: i computer e i telefoni che le persone collegano.",
     "connect": "Collega un dispositivo",
