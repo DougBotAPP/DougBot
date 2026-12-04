@@ -34,6 +34,7 @@ import { ClientEditSheet } from "./ClientEditSheet";
 import { GlassChips, GlassLabel, ProgressRing } from "./glass-parts";
 import { usePortalKnown, usePortalOn, usePortalRights, usePortalWords } from "./hooks";
 import { approvedShare, latestAnswers, statusLine, summaryStatus } from "./model";
+import { NewBoardSheet } from "./NewBoardSheet";
 import { openCard, openClient, openPost, PortalNotice } from "./parts";
 import { shortWhen } from "./short-when";
 
@@ -75,6 +76,8 @@ function Clients() {
   const { changes } = usePortalRights();
   const sheet = useSheet();
   const edit = changes ? (client: string) => sheet.open(<ClientEditSheet client={client} />) : undefined;
+  // A new client or project, from the title's "+" and from the page with none yet.
+  const make = changes && overview.data ? () => sheet.open(<NewBoardSheet />) : null;
   const asking = (client: string) => (summaries.get(client)?.counts.adjusting ?? 0) > 0;
   // A link kept after the changes were answered shows every client, never an empty list.
   const onlyAsking = alteracoes === "1" && clients.some((c) => asking(c.client));
@@ -111,6 +114,11 @@ function Clients() {
     <TabScreen
       title={w.title}
       {...header}
+      actions={
+        make
+          ? [{ icon: "plus", sf: "plus", label: t("portal.newBoard.label"), onPress: make }, ...header.actions]
+          : header.actions
+      }
       find={{ query, onQuery: setQuery }}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
       pullMark={<PullOrbit refreshing={pull.refreshing} />}
@@ -122,7 +130,15 @@ function Clients() {
         ) : !overview.data ? (
           <RetryLine onRetry={() => void overview.refetch()} />
         ) : clients.length === 0 ? (
-          <EmptyState size="page" agent title={w.noClients} subtitle={w.noClientsText} />
+          <EmptyState
+            size="page"
+            agent
+            title={t("portal.empty.clients")}
+            subtitle={t(changes ? "portal.empty.clientsText" : "portal.empty.clientsViewer")}
+            action={
+              make ? <Button variant="primary" icon="plus" label={t("portal.newBoard.button")} onPress={make} /> : null
+            }
+          />
         ) : view === "answers" ? (
           <>
             <PortalNotice state={overview.data.state} />

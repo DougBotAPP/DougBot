@@ -9,19 +9,28 @@ import { usePortalOverview } from "@dougbot/client";
 import { formatShortDate } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
-import { Button, EmptyState, Icon } from "@dougbot/ui";
+import { Button, Icon } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { ClientMark } from "@/components/portal/client-color";
+import { HiddenClients } from "@/components/portal/client-edit";
+import { NewBoardButton } from "@/components/portal/NewBoardDialog";
 import { usePortalClientsQuery } from "@/components/portal/portal-link";
 import { SendDialog } from "@/components/portal/SendDialog";
+import { usePortalOn } from "@/components/SidebarSetup";
 import { useToast } from "@/lib/toast";
+import { NoClients, PortalSoon } from "../PortalPage";
 import "./lab-pages.css";
 
 export function LabPortal() {
+  // A workspace that doesn't hold the server's portal (ADR 9001 §18) says "Em breve", as the full page does.
+  return usePortalOn() ? <LabPortalHere /> : <PortalSoon />;
+}
+
+function LabPortalHere() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -50,10 +59,15 @@ export function LabPortal() {
               : t("portal.subtitle")}
           </p>
         </div>
-        {changes && clients.length > 0 && (
-          <Button variant="primary" icon="send" onClick={() => setSending(true)}>
-            {t("portal.send")}
-          </Button>
+        {changes && overview.data && (
+          <div className="lab-page__actions">
+            <NewBoardButton />
+            {clients.length > 0 && (
+              <Button variant="primary" icon="send" onClick={() => setSending(true)}>
+                {t("portal.send")}
+              </Button>
+            )}
+          </div>
         )}
       </header>
       {sending && (
@@ -71,9 +85,7 @@ export function LabPortal() {
       ) : overview.isError ? (
         <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
       ) : clients.length === 0 ? (
-        <EmptyState icon="approve" title={t("portal.title")}>
-          {t("portal.subtitle")}
-        </EmptyState>
+        <NoClients changes={changes} />
       ) : (
         <section className="lab-page__section" aria-label={t("lab.portal.clients")}>
           <h2 className="lab-page__section-title">
@@ -129,6 +141,7 @@ export function LabPortal() {
           </ul>
         </section>
       )}
+      {changes && <HiddenClients hidden={overview.data?.hidden ?? []} />}
     </div>
   );
 }

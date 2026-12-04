@@ -85,6 +85,8 @@ export interface NoAiCard extends ConnectIntent {
   own?: AgentAi["own"];
   /** With `model_limit`, `model_region` and `model_off`: the model's name the line says ("Kimi K2"). */
   model?: string;
+  /** With those: "Automático" picked that model, and the apps name "Automático" (`model` says the same). */
+  modelAuto?: true;
   /** With `cli_failed`: what the plan's CLI said (`cliWords`), the cause the line names. */
   why?: string;
   /** With `plans_not_yours`: whose the workspace's plans are, and what they are ("Claude"). */
@@ -136,6 +138,7 @@ export async function postNoAiCard(
   model?: string,
   why?: string,
   notYours?: Pick<AgentAi, "owner" | "plan">,
+  modelAuto?: boolean,
 ): Promise<Message | null> {
   const { db } = deps;
   const threadId = replyThreadOf(run);
@@ -162,6 +165,7 @@ export async function postNoAiCard(
       reason,
       ...(own ? { own } : {}),
       ...(model ? { model } : {}),
+      ...(modelAuto ? { modelAuto: true as const } : {}),
       ...(why && reason === "cli_failed" ? { why } : {}),
       ...(reason === "plans_not_yours" && notYours?.owner ? { owner: notYours.owner, plan: notYours.plan } : {}),
       ...intent,

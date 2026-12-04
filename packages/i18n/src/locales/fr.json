@@ -4003,6 +4003,9 @@
       "model_limit": "{{name}} ne peut pas répondre maintenant : {{model}} a atteint sa propre limite sur l'abonnement. Les autres modèles de l'abonnement fonctionnent toujours.",
       "model_region": "{{name}} ne peut pas répondre : {{model}} a besoin de la région Global activée dans OpenCode (Settings › Privacy).",
       "model_off": "{{name}} ne peut pas répondre : OpenCode a refusé {{model}} avec cette clé. Activez le modèle ou le compte dans OpenCode, ou choisissez un autre modèle.",
+      "model_limitAuto": "{{name}} ne peut pas répondre pour l'instant : un modèle utilisé par Automatique a atteint sa propre limite sur l'abonnement. Les autres modèles fonctionnent toujours.",
+      "model_regionAuto": "{{name}} ne peut pas répondre : un modèle utilisé par Automatique a besoin de la région Global activée dans OpenCode (Settings › Privacy).",
+      "model_offAuto": "{{name}} ne peut pas répondre : OpenCode a refusé avec cette clé un modèle utilisé par Automatique. Activez le modèle ou le compte dans OpenCode, ou choisissez un autre modèle.",
       "plan_inactive": "{{name}} ne peut pas répondre : OpenCode Go n'est pas actif sur le compte OpenCode de cette clé. Vérifiez l'abonnement Go dans OpenCode, ou connectez une clé du compte qui a Go.",
       "commands_off": "{{name}} ne peut pas répondre maintenant : les commandes sont désactivées sur l'ordinateur de l'abonnement, et la personne qui s'en occupe doit les activer.",
       "useKey": "Utiliser une clé API"
@@ -12267,7 +12270,13 @@
       "until": "jusqu'au {{date}}",
       "count_one": "{{count}} fois",
       "count_many": "{{count}} fois",
-      "count_other": "{{count}} fois"
+      "count_other": "{{count}} fois",
+      "hourRange": "Toutes les heures, de {{from}} à {{to}}",
+      "hourRangeBusiness": "Du lundi au vendredi, toutes les heures de {{from}} à {{to}}",
+      "hourRangeOn": "{{days}} : toutes les heures de {{from}} à {{to}}",
+      "oddDays": "Les jours impairs du mois, à {{time}}",
+      "monthStep": "Tous les {{n}} jours à partir du 1er de chaque mois, à {{time}}",
+      "custom": "Horaire personnalisé ({{cron}})"
     }
   },
   "calendar": {
@@ -16201,6 +16210,7 @@
   },
   "toolNames": {
     "order": "head-first",
+    "on": "{{action}} sur {{app}}",
     "verb": {
       "get": "Obtenir",
       "list": "Lister",
@@ -16350,6 +16360,7 @@
       "keyword": "mot-clé|mots-clés|du mot-clé",
       "identity": "identité|identités|de l'identité",
       "post": "publication|publications|de la publication",
+      "media": "média|médias|du média",
       "reply": "réponse|réponses|de la réponse",
       "error": "erreur|erreurs|de l'erreur",
       "alert": "alerte|alertes|de l'alerte",
@@ -20882,7 +20893,8 @@
     },
     "modelStandIn": {
       "text": "{{plan}} a refusé {{from}} avec cette clé. J'ai répondu avec {{to}}, qui fonctionne avec elle.",
-      "useAll": "Utiliser {{model}} pour tous",
+      "auto": "{{plan}} a refusé avec cette clé un modèle choisi par Automatique. J'ai répondu avec un autre, qui fonctionne avec elle.",
+      "useAnswered": "Utiliser pour tous celui qui a répondu",
       "pick": "Choisir le modèle"
     },
     "usageWhen": {
@@ -21185,6 +21197,10 @@
         "creatingVideo": "A créé une vidéo",
         "readingWhatsApp": "A consulté WhatsApp",
         "sendingWhatsApp": "A envoyé un message WhatsApp",
+        "joiningMeeting": "A rejoint une réunion",
+        "followingMeeting": "A suivi la réunion",
+        "leavingMeeting": "A quitté la réunion",
+        "retryingThread": "A relancé la conversation",
         "readingBoards": "A consulté les tableaux",
         "updatingBoard": "A travaillé sur un tableau",
         "usingCrm": "A travaillé sur les contacts et entreprises",
@@ -21212,11 +21228,7 @@
         "thinking": "A réfléchi",
         "typing": "A écrit",
         "recordingVoice": "A enregistré un audio",
-        "writing": "A écrit",
-        "joiningMeeting": "A rejoint une réunion",
-        "followingMeeting": "A suivi la réunion",
-        "leavingMeeting": "A quitté la réunion",
-        "retryingThread": "A relancé la conversation"
+        "writing": "A écrit"
       }
     },
     "activity": {
@@ -21322,6 +21334,10 @@
       "creatingVideo": "création d’une vidéo",
       "readingWhatsApp": "consultation de WhatsApp",
       "sendingWhatsApp": "envoi d’un message WhatsApp",
+      "joiningMeeting": "connexion à une réunion",
+      "followingMeeting": "suivi de la réunion",
+      "leavingMeeting": "départ de la réunion",
+      "retryingThread": "nouvelle tentative de la conversation",
       "readingBoards": "consultation des tableaux",
       "updatingBoard": "travail sur un tableau",
       "usingCrm": "travail sur les contacts et entreprises",
@@ -21345,11 +21361,7 @@
       "updatingThread": "mise à jour d'un fil",
       "addingAgent": "ajout d'un agent à un canal",
       "readingConversation": "lecture de la conversation",
-      "usingTool": "utilisation d'un outil",
-      "joiningMeeting": "connexion à une réunion",
-      "followingMeeting": "suivi de la réunion",
-      "leavingMeeting": "départ de la réunion",
-      "retryingThread": "nouvelle tentative de la conversation"
+      "usingTool": "utilisation d'un outil"
     },
     "tokens": "{{value}} jetons",
     "sayHiAgent": "Dites bonjour à {{name}}",
@@ -21437,6 +21449,8 @@
       "provider_wait_ours": "Un problème de notre côté bloque mon IA, pas votre compte. Je répondrai dès qu'il sera résolu.",
       "provider_wait_daily_quota": "La limite quotidienne de {{model}} chez {{provider}} est atteinte. Elle se renouvelle {{when}} et je répondrai alors. Pour une réponse maintenant, changez mon modèle ou mon IA dans les réglages, ou connectez un forfait.",
       "provider_wait_daily_quota_unknown": "La limite quotidienne de {{model}} chez {{provider}} est atteinte. Je répondrai quand elle se renouvellera. Pour une réponse maintenant, changez mon modèle ou mon IA dans les réglages, ou connectez un forfait.",
+      "provider_wait_daily_quota_key": "La limite quotidienne de cette clé chez {{provider}} est atteinte. Elle se renouvelle {{when}} et je répondrai alors. Pour une réponse maintenant, changez mon modèle ou mon IA dans les réglages, ou connectez un forfait.",
+      "provider_wait_daily_quota_key_unknown": "La limite quotidienne de cette clé chez {{provider}} est atteinte. Je répondrai quand elle se renouvellera. Pour une réponse maintenant, changez mon modèle ou mon IA dans les réglages, ou connectez un forfait.",
       "provider_back": "Mon IA est de retour.",
       "provider_wait_stopped": "Mon IA n'a pas pu répondre et l'attente a été arrêtée. Renvoie le message quand tu veux.",
       "brain_busy": "Mon ordinateur est occupé par d'autres tâches pour le moment. Je répondrai dès qu'il sera libre.",
@@ -21455,6 +21469,10 @@
       "plan_model_limit_wait_unknown": "{{model}} a atteint sa propre limite sur {{plan}}. Les autres modèles de l'abonnement fonctionnent toujours : changez le modèle de {{agent}} ou attendez qu'il se réinitialise.",
       "plan_model_region_wait": "Ce modèle ({{model}}) a besoin de la région Global activée dans OpenCode (Settings › Privacy).",
       "plan_model_off_wait": "OpenCode a refusé {{model}} avec cette clé : le modèle ou le compte y est désactivé. Activez-le dans OpenCode ou changez le modèle de {{agent}}.",
+      "plan_model_auto_limit_wait": "Un modèle utilisé par Automatique a atteint sa propre limite sur {{plan}}. Les autres modèles de l'abonnement fonctionnent toujours : changez le modèle de {{agent}} ou attendez qu'il se réinitialise {{when}}.",
+      "plan_model_auto_limit_wait_unknown": "Un modèle utilisé par Automatique a atteint sa propre limite sur {{plan}}. Les autres modèles de l'abonnement fonctionnent toujours : changez le modèle de {{agent}} ou attendez qu'il se réinitialise.",
+      "plan_model_auto_region_wait": "Un modèle utilisé par Automatique sur {{plan}} a besoin de la région Global activée dans OpenCode (Settings › Privacy).",
+      "plan_model_auto_off_wait": "{{plan}} a refusé avec cette clé un modèle utilisé par Automatique : le modèle ou le compte y est désactivé. Activez-le dans OpenCode ou changez le modèle de {{agent}}.",
       "plan_inactive_wait": "OpenCode Go n'est pas actif sur le compte OpenCode de cette clé, donc aucun de ses modèles ne répond. Vérifiez l'abonnement Go dans OpenCode, ou connectez une clé du compte qui a Go.",
       "budget_wait": "Mon budget du mois est épuisé. Je reprendrai {{when}}, ou plus tôt si un admin l'augmente.",
       "usage_wait_canceled": "Annulé. Ça ne s'exécutera pas quand la limite se renouvellera.",
@@ -21495,6 +21513,9 @@
       "no_ai_model_limit": "Je ne peux pas répondre maintenant : {{model}} a atteint sa propre limite sur mon abonnement.",
       "no_ai_model_region": "Je ne peux pas répondre : {{model}} a besoin de la région Global activée dans OpenCode (Settings › Privacy).",
       "no_ai_model_off": "Je ne peux pas répondre : OpenCode a refusé {{model}} avec ma clé. Activez le modèle ou le compte dans OpenCode, ou changez mon modèle.",
+      "no_ai_model_limitAuto": "Je ne peux pas répondre pour l'instant : un modèle utilisé par Automatique a atteint sa propre limite sur mon abonnement.",
+      "no_ai_model_regionAuto": "Je ne peux pas répondre : un modèle utilisé par Automatique a besoin de la région Global activée dans OpenCode (Settings › Privacy).",
+      "no_ai_model_offAuto": "Je ne peux pas répondre : OpenCode a refusé avec ma clé un modèle utilisé par Automatique. Activez le modèle ou le compte dans OpenCode, ou changez mon modèle.",
       "no_ai_plan_inactive": "Je ne peux pas répondre : OpenCode Go n'est pas actif sur le compte OpenCode de ma clé. Vérifiez l'abonnement Go dans OpenCode, ou connectez une clé du compte qui a Go.",
       "no_ai_commands_off": "Je ne peux pas répondre maintenant : les commandes sont désactivées sur l'ordinateur de mon abonnement.",
       "no_ai_cli_missing": "Je ne peux pas encore répondre : le programme de mon IA n'est pas installé sur mon ordinateur.",
@@ -23089,6 +23110,9 @@
       "planLimit": "Abonnement {{plan}} à sa limite",
       "modelLimit": "{{model}} à sa limite",
       "modelRegion": "{{model}} a besoin de la région Global",
+      "autoModelLimit": "Un modèle d'Automatique est à sa limite",
+      "autoModelRegion": "Un modèle d'Automatique a besoin de la région Global",
+      "autoModelOff": "OpenCode a refusé un modèle d'Automatique",
       "modelRegionNext": "Activez-la dans OpenCode (Settings › Privacy)",
       "modelOff": "OpenCode a refusé {{model}}",
       "modelOffNext": "Activez-le dans OpenCode ou choisissez un autre modèle",
@@ -23115,6 +23139,7 @@
       "pausedBudget": "{{what}} en pause : le budget du mois est à {{percent}} % et revient {{when}}. Le reste est gardé pour les conversations.",
       "planLimit": "{{what}} en attente : l'abonnement {{plan}} a atteint sa limite et revient {{when}}.",
       "modelLimit": "{{what}} en attente : {{model}} a atteint sa limite et revient {{when}}. Les autres modèles de l'abonnement fonctionnent toujours.",
+      "autoModelLimit": "{{what}} en attente : un modèle utilisé par Automatique a atteint sa limite et revient {{when}}. Les autres modèles de l'abonnement fonctionnent toujours.",
       "budgetOut": "{{what}} en attente : le budget du mois est épuisé et revient {{when}}."
     },
     "where": {
@@ -24182,8 +24207,7 @@
       "feedback": {
         "title": "Vos retours décident de la suite",
         "text": "Dites-nous ce qui a manqué ou gêné. Nous lisons tout."
-      },
-      "where": "Pour nous écrire, utilisez Envoyer un retour, en bas de la barre latérale."
+      }
     },
     "stage": {
       "ready": "Votre équipe est prête",
@@ -24660,8 +24684,9 @@
       }
     },
     "empty": {
-      "clients": "Pas encore de clients sur le portail",
-      "clientsText": "Un client s'affiche ici dès que le portail en a un.",
+      "clients": "Pas encore de client ni de projet",
+      "clientsText": "Créez le premier avec Nouveau.",
+      "clientsViewer": "Le premier est créé par une personne qui peut confier du travail aux agents.",
       "column": "Rien ici",
       "posted": "Rien de publié pour l'instant",
       "noDate": "Sans date"

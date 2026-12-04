@@ -98,7 +98,7 @@ export function createAnthropicProvider(
 
   return {
     id,
-    async stream(input, { apiKey, workspaceId, onDelta }): Promise<ModelResult> {
+    async stream(input, { apiKey, workspaceId, onDelta, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
       const info = MODEL_CATALOG[request.model];
       const fallback = !compat && info?.serverSideFallback === true;
@@ -208,6 +208,7 @@ export function createAnthropicProvider(
           signal: request.signal,
         });
         stream.on("streamEvent", (event) => {
+          if (event.type === "content_block_start" || event.type === "content_block_delta") onOutput?.();
           if (event.type === "message_start") {
             partial.inputTokens = event.message.usage.input_tokens;
             partial.cacheReadTokens = event.message.usage.cache_read_input_tokens ?? 0;

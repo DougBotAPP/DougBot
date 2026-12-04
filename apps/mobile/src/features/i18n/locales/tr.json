@@ -1785,16 +1785,16 @@
       "question": "yanıtınızı bekliyor",
       "mission": "incelemenizi bekliyor"
     },
+    "rowWaitLine": {
+      "approval": "Sizi bekliyor",
+      "question": "Yanıtınızı bekliyor",
+      "mission": "İncelemenizi bekliyor"
+    },
     "doingLabel": "çalışıyor: {{what}}",
     "first": {
       "subtitle": "Burada bir sohbet olarak görünür.",
       "create": "İlk ajanımı oluştur",
       "examples": "Ya da bunlardan biriyle başlayın"
-    },
-    "rowWaitLine": {
-      "approval": "Sizi bekliyor",
-      "question": "Yanıtınızı bekliyor",
-      "mission": "İncelemenizi bekliyor"
     }
   },
   "activityNow": {
@@ -3924,6 +3924,13 @@
     "assistantSub": "Telefonun asistanı yerine DougBot'u seçmeni sağlar, eski asistan kendi tuşuna yanıt vermez. Kulaklığın ses düğmesine de yanıt verir. Bir dokunuş bekler.",
     "choose": "Asistanı seç",
     "locked": "Telefon kilitliyse önce kilidini açarsın. Kilit ekranında hiçbir sohbet görünmez."
+  },
+  "usageSheet": {
+    "covering": "{{name}} devraldı.",
+    "usingNow": "Şu an kim kullanıyor",
+    "others": "Diğer hesaplar",
+    "seeAll": "Tümünü gör",
+    "monthWorth": "Bu ay API üzerinden {{amount}} tutardı"
   },
   "vidro": {
     "place": {

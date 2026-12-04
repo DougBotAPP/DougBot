@@ -64,6 +64,7 @@ export async function widgetRunWaits(db: Executor, routineIds: readonly string[]
       scope: wait("scope"),
       plan: wait("plan"),
       model: wait("model"),
+      auto: wait("auto"),
       roomSince: sql<string | null>`${agentRuns.transcript}->>'roomWaitSince'`,
       outageAt: sql<string | null>`${agentRuns.transcript}->'outage'->>'at'`,
     })
@@ -93,7 +94,10 @@ export async function widgetRunWaits(db: Executor, routineIds: readonly string[]
           source: r.code === "budget" || (r.code === "usage_pause" && r.source === "budget") ? "budget" : "plan",
           resetsAt: r.resetsAt,
           scope,
-          model: scope ? waitModel({ scope, model: r.model, ...(r.plan ? { plan: r.plan } : {}) }) : null,
+          model: scope
+            ? waitModel({ scope, model: r.model, auto: r.auto === "true", ...(r.plan ? { plan: r.plan } : {}) })
+            : null,
+          ...(scope && r.auto === "true" ? { auto: true as const } : {}),
         }
       : r.machineId
         ? r.status === "running" || r.code === "busy"

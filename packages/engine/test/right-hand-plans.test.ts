@@ -278,6 +278,57 @@ test("its plan's CLI failing and nothing to stand in: its line says what the CLI
   );
 });
 
+test('its plan\'s "Automático" refused on the model it tried: its card names "Automático", never that model', async () => {
+  const { fx, deps, lodi, noStandIn } = await world();
+  await noStandIn();
+  const [claude] = await fx.db.select().from(schema.machineAccounts).where(eq(schema.machineAccounts.id, ANAS));
+  const GO = "0193dddd-0000-4000-8000-0000000000a9";
+  await fx.db.insert(schema.machineAccounts).values({
+    id: GO,
+    orgId: fx.org.id,
+    machineId: claude?.machineId ?? "",
+    kind: "claude_code",
+    provider: "opencode",
+    label: "Plano Go",
+    status: "active",
+    createdBy: fx.owner.id,
+    shared: true,
+  });
+  await setAgentBrain(deps, fx.owner.id, fx.org.id, (await lodi()).id, {
+    brain: "claude_code",
+    account: GO,
+    model: "auto",
+  });
+  const agent = await lodi();
+  const tried: (string | undefined)[] = [];
+  const brain: Brain = {
+    kind: "claude_code",
+    async *run(turn: BrainTurn) {
+      tried.push(turn.model);
+      yield {
+        type: "error",
+        code: "claude_failed",
+        message:
+          'API Error: 403 {"type":"error","error":{"type":"permission_error","message":"Model access is disabled"}}',
+      };
+    },
+  };
+  const handlers = createJobHandlers({
+    ...fx.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  const dm = await openPersonAgentDm(fx.db, fx.org.id, fx.owner.id, agent.id);
+  await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, dm.id, { body: "oi" });
+  await drainOutbox(fx.db, handlers);
+  const cards = (await fx.db.select().from(schema.messages).where(eq(schema.messages.channelId, dm.id))).filter(
+    (m) => m.meta.bodyCode === "no_ai",
+  );
+  expect(cards.map((m) => m.meta.noAi)).toMatchObject([{ reason: "model_off", model: "Automatic", modelAuto: true }]);
+  expect(tried.length).toBeGreaterThan(0);
+  expect(JSON.stringify(cards.map((m) => [m.body, m.meta]))).not.toMatch(/GLM|MiniMax|DeepSeek|Kimi|Qwen/i);
+});
+
 test("a request no person made, on a plan that answers only its owner: its line never says to connect a plan", async () => {
   const { fx, deps, lodi: helper, noStandIn } = await world();
   await noStandIn();

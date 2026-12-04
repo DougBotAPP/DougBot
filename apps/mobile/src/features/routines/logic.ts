@@ -87,11 +87,7 @@ export function routineTitle(r: Pick<Routine, "name" | "prompt"> & Partial<Pick<
 }
 
 /** Every N minutes for a routine kept as a cron (`*\/N * * * *`, no rule); null otherwise. */
-export function everyMinutes(cron: string): number | null {
-  const c = cron.trim();
-  const every = /^\*\/(\d+) \* \* \* \*$/.exec(c)?.[1] ?? (c === "* * * * *" ? "1" : null);
-  return every ? Number(every) : null;
-}
+export { everyMinutes } from "@dougbot/client/lib/cron-words";
 
 // ── The list ────────────────────────────────────────────────────────────────
 

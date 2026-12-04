@@ -3867,6 +3867,9 @@
       "model_limit": "{{name}} şu an yanıt veremiyor: {{model}} plandaki kendi sınırına ulaştı. Planın diğer modelleri çalışmaya devam ediyor.",
       "model_region": "{{name}} yanıt veremiyor: {{model}} için OpenCode'da Global bölgesinin açık olması gerekiyor (Settings › Privacy).",
       "model_off": "{{name}} yanıt veremiyor: OpenCode bu anahtarla {{model}} modelini reddetti. Modeli ya da hesabı OpenCode'da açın veya başka bir model seçin.",
+      "model_limitAuto": "{{name}} şu anda yanıt veremiyor: Otomatik'in kullandığı bir model planda kendi sınırına ulaştı. Planın diğer modelleri çalışmaya devam ediyor.",
+      "model_regionAuto": "{{name}} yanıt veremiyor: Otomatik'in kullandığı bir model için OpenCode'da Global bölgesinin açık olması gerekiyor (Settings › Privacy).",
+      "model_offAuto": "{{name}} yanıt veremiyor: OpenCode bu anahtarla Otomatik'in kullandığı bir modeli reddetti. Modeli ya da hesabı OpenCode'da açın veya başka bir model seçin.",
       "plan_inactive": "{{name}} yanıt veremiyor: OpenCode Go bu anahtarın OpenCode hesabında etkin değil. Go aboneliğini OpenCode'da kontrol edin veya Go'su olan hesabın anahtarını bağlayın.",
       "commands_off": "{{name}} şu an yanıt veremiyor: planın bilgisayarında komutlar kapalı ve bilgisayarla ilgilenen kişinin bunları açması gerekiyor.",
       "useKey": "API anahtarı kullan"
@@ -11808,7 +11811,13 @@
       "from": "saat {{time}} itibarıyla",
       "until": "{{date}} tarihine kadar",
       "count_one": "{{count}} kez",
-      "count_other": "{{count}} kez"
+      "count_other": "{{count}} kez",
+      "hourRange": "{{from}} ile {{to}} arasında her saat",
+      "hourRangeBusiness": "Hafta içi {{from}} ile {{to}} arasında her saat",
+      "hourRangeOn": "{{days}}: {{from}} ile {{to}} arasında her saat",
+      "oddDays": "Ayın tek günlerinde saat {{time}}",
+      "monthStep": "Her ayın 1'inden başlayarak {{n}} günde bir, saat {{time}}",
+      "custom": "Özel zamanlama ({{cron}})"
     }
   },
   "calendar": {
@@ -15619,6 +15628,7 @@
   },
   "toolNames": {
     "order": "modifiers-first",
+    "on": "{{app}} üzerinden {{action}}",
     "verb": {
       "get": "Getir",
       "list": "Listele",
@@ -15768,6 +15778,7 @@
       "keyword": "anahtar kelime|anahtar kelimeler",
       "identity": "kimlik|kimlikler",
       "post": "gönderi|gönderiler",
+      "media": "medya|medyalar",
       "reply": "yanıt|yanıtlar",
       "error": "hata|hatalar",
       "alert": "uyarı|uyarılar",
@@ -20226,7 +20237,8 @@
     },
     "modelStandIn": {
       "text": "{{plan}} bu anahtarla {{from}} modelini reddetti. Onunla çalışan {{to}} ile yanıt verdim.",
-      "useAll": "Hepsinde {{model}} kullan",
+      "auto": "{{plan}} bu anahtarla Otomatik'in seçtiği bir modeli reddetti. Onunla çalışan başka bir modelle yanıt verdim.",
+      "useAnswered": "Yanıt veren modeli hepsinde kullan",
       "pick": "Model seç"
     },
     "usageWhen": {
@@ -20514,6 +20526,10 @@
         "creatingVideo": "Bir video oluşturdu",
         "readingWhatsApp": "WhatsApp’a baktı",
         "sendingWhatsApp": "WhatsApp mesajı gönderdi",
+        "joiningMeeting": "Bir toplantıya katıldı",
+        "followingMeeting": "Toplantıyı takip etti",
+        "leavingMeeting": "Toplantıdan ayrıldı",
+        "retryingThread": "Konuşmayı yeniden denedi",
         "readingBoards": "Panolara baktı",
         "updatingBoard": "Bir pano üzerinde çalıştı",
         "usingCrm": "Kişiler ve şirketlerle çalıştı",
@@ -20541,11 +20557,7 @@
         "thinking": "Düşündü",
         "typing": "Yazdı",
         "recordingVoice": "Ses kaydetti",
-        "writing": "Yazdı",
-        "joiningMeeting": "Bir toplantıya katıldı",
-        "followingMeeting": "Toplantıyı takip etti",
-        "leavingMeeting": "Toplantıdan ayrıldı",
-        "retryingThread": "Konuşmayı yeniden denedi"
+        "writing": "Yazdı"
       }
     },
     "activity": {
@@ -20651,6 +20663,10 @@
       "creatingVideo": "video oluşturuyor",
       "readingWhatsApp": "WhatsApp’a bakıyor",
       "sendingWhatsApp": "WhatsApp mesajı gönderiyor",
+      "joiningMeeting": "bir toplantıya katılıyor",
+      "followingMeeting": "toplantıyı takip ediyor",
+      "leavingMeeting": "toplantıdan ayrılıyor",
+      "retryingThread": "konuşmayı yeniden deniyor",
       "readingBoards": "panolara bakıyor",
       "updatingBoard": "bir pano üzerinde çalışıyor",
       "usingCrm": "kişiler ve şirketlerle çalışıyor",
@@ -20674,11 +20690,7 @@
       "updatingThread": "bir ileti dizisini güncelliyor",
       "addingAgent": "bir kanala ajan ekliyor",
       "readingConversation": "sohbeti okuyor",
-      "usingTool": "bir araç kullanıyor",
-      "joiningMeeting": "bir toplantıya katılıyor",
-      "followingMeeting": "toplantıyı takip ediyor",
-      "leavingMeeting": "toplantıdan ayrılıyor",
-      "retryingThread": "konuşmayı yeniden deniyor"
+      "usingTool": "bir araç kullanıyor"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "{{name}} ajanına merhaba deyin",
@@ -20764,6 +20776,8 @@
       "provider_wait_ours": "Hesabınız değil, bizim tarafımızdaki bir sorun yapay zekamı engelliyor. Çözülür çözülmez yanıt vereceğim.",
       "provider_wait_daily_quota": "{{provider}} üzerindeki {{model}} modelinin günlük sınırı doldu. {{when}} yenilenecek ve o zaman yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",
       "provider_wait_daily_quota_unknown": "{{provider}} üzerindeki {{model}} modelinin günlük sınırı doldu. Yenilendiğinde yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",
+      "provider_wait_daily_quota_key": "{{provider}} üzerinde bu anahtarın günlük sınırı doldu. {{when}} yenilenecek ve o zaman yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",
+      "provider_wait_daily_quota_key_unknown": "{{provider}} üzerinde bu anahtarın günlük sınırı doldu. Yenilendiğinde yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",
       "provider_back": "Yapay zekam geri döndü.",
       "provider_wait_stopped": "Yapay zekam yanıt veremedi ve bekleme durduruldu. İstediğinde yeniden gönder.",
       "brain_busy": "Bilgisayarım şu anda başka görevlerle meşgul. Boşalır boşalmaz yanıt vereceğim.",
@@ -20782,6 +20796,10 @@
       "plan_model_limit_wait_unknown": "{{model}}, {{plan}} üzerinde kendi sınırına ulaştı. Planın diğer modelleri çalışmaya devam ediyor: {{agent}} için modeli değiştirin veya sıfırlanmasını bekleyin.",
       "plan_model_region_wait": "Bu model ({{model}}) için OpenCode'da Global bölgesinin açık olması gerekiyor (Settings › Privacy).",
       "plan_model_off_wait": "OpenCode bu anahtarla {{model}} modelini reddetti: model ya da hesap orada kapalı. OpenCode'da açın veya {{agent}} adlı ajanın modelini değiştirin.",
+      "plan_model_auto_limit_wait": "Otomatik'in kullandığı bir model {{plan}} üzerinde kendi sınırına ulaştı. Planın diğer modelleri çalışmaya devam ediyor: {{agent}} için modeli değiştirin veya sıfırlanmasını bekleyin ({{when}}).",
+      "plan_model_auto_limit_wait_unknown": "Otomatik'in kullandığı bir model {{plan}} üzerinde kendi sınırına ulaştı. Planın diğer modelleri çalışmaya devam ediyor: {{agent}} için modeli değiştirin veya sıfırlanmasını bekleyin.",
+      "plan_model_auto_region_wait": "Otomatik'in {{plan}} üzerinde kullandığı bir model için OpenCode'da Global bölgesinin açık olması gerekiyor (Settings › Privacy).",
+      "plan_model_auto_off_wait": "{{plan}} bu anahtarla Otomatik'in kullandığı bir modeli reddetti: model ya da hesap orada kapalı. OpenCode'da açın veya {{agent}} adlı ajanın modelini değiştirin.",
       "plan_inactive_wait": "OpenCode Go bu anahtarın OpenCode hesabında etkin değil, bu yüzden modellerinin hiçbiri yanıt vermiyor. Go aboneliğini OpenCode'da kontrol edin veya Go'su olan hesabın anahtarını bağlayın.",
       "budget_wait": "Bu ayki bütçem bitti. {{when}} devam edeceğim, bir yönetici artırırsa daha erken.",
       "usage_wait_canceled": "İptal edildi. Sınır sıfırlanınca çalışmayacak.",
@@ -20822,6 +20840,9 @@
       "no_ai_model_limit": "Şu an yanıt veremiyorum: {{model}} planımdaki kendi sınırına ulaştı.",
       "no_ai_model_region": "Yanıt veremiyorum: {{model}} için OpenCode'da Global bölgesinin açık olması gerekiyor (Settings › Privacy).",
       "no_ai_model_off": "Yanıt veremiyorum: OpenCode benim anahtarımla {{model}} modelini reddetti. Modeli ya da hesabı OpenCode'da açın veya modelimi değiştirin.",
+      "no_ai_model_limitAuto": "Şu anda yanıt veremiyorum: Otomatik'in kullandığı bir model planımda kendi sınırına ulaştı.",
+      "no_ai_model_regionAuto": "Yanıt veremiyorum: Otomatik'in kullandığı bir model için OpenCode'da Global bölgesinin açık olması gerekiyor (Settings › Privacy).",
+      "no_ai_model_offAuto": "Yanıt veremiyorum: OpenCode benim anahtarımla Otomatik'in kullandığı bir modeli reddetti. Modeli ya da hesabı OpenCode'da açın veya modelimi değiştirin.",
       "no_ai_plan_inactive": "Yanıt veremiyorum: OpenCode Go benim anahtarımın OpenCode hesabında etkin değil. Go aboneliğini OpenCode'da kontrol edin veya Go'su olan hesabın anahtarını bağlayın.",
       "no_ai_commands_off": "Şu an yanıt veremiyorum: planımın bilgisayarında komutlar kapalı.",
       "no_ai_cli_missing": "Henüz yanıt veremiyorum: yapay zekamın programı bilgisayarımda kurulu değil.",
@@ -22285,6 +22306,9 @@
       "planLimit": "{{plan}} planı sınırda",
       "modelLimit": "{{model}} sınırda",
       "modelRegion": "{{model}} için Global bölgesi gerekli",
+      "autoModelLimit": "Otomatik'in bir modeli sınırda",
+      "autoModelRegion": "Otomatik'in bir modeli için Global bölgesi gerekli",
+      "autoModelOff": "OpenCode Otomatik'in bir modelini reddetti",
       "modelRegionNext": "OpenCode'da açın (Settings › Privacy)",
       "modelOff": "OpenCode {{model}} modelini reddetti",
       "modelOffNext": "OpenCode'da açın veya başka bir model seçin",
@@ -22310,6 +22334,7 @@
       "pausedBudget": "{{what}} duraklatıldı: aylık bütçe %{{percent}} seviyesinde ve {{when}} devam eder. Kalan kısım konuşmalara ayrılır.",
       "planLimit": "{{what}} bekliyor: {{plan}} planı sınırına ulaştı ve {{when}} devam eder.",
       "modelLimit": "{{what}} bekliyor: {{model}} sınırına ulaştı ve {{when}} devam eder. Planın diğer modelleri çalışmaya devam ediyor.",
+      "autoModelLimit": "{{what}} bekliyor: Otomatik'in kullandığı bir model sınırına ulaştı ve {{when}} devam eder. Planın diğer modelleri çalışmaya devam ediyor.",
       "budgetOut": "{{what}} bekliyor: bu ayın bütçesi bitti ve {{when}} devam eder."
     },
     "where": {
@@ -23363,8 +23388,7 @@
       "feedback": {
         "title": "Sıradakini sizin geri bildiriminiz belirler",
         "text": "Neyin eksik kaldığını ya da rahatsız ettiğini anlatın. Hepsini okuyoruz."
-      },
-      "where": "Bize yazmak için kenar çubuğunun altındaki Geri bildirim gönder seçeneğini kullanın."
+      }
     },
     "stage": {
       "ready": "Ekibiniz hazır",
@@ -23828,8 +23852,9 @@
       }
     },
     "empty": {
-      "clients": "Portalda henüz müşteri yok",
-      "clientsText": "Portalda bir müşteri olduğunda burada görünür.",
+      "clients": "Henüz müşteri veya proje yok",
+      "clientsText": "İlkini Yeni'den oluşturun.",
+      "clientsViewer": "İlkini, ajanlara iş verebilen biri oluşturur.",
       "column": "Burada bir şey yok",
       "posted": "Henüz paylaşılan yok",
       "noDate": "Tarih yok"

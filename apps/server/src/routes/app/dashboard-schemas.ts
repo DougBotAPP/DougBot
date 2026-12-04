@@ -184,6 +184,7 @@ export const Widget = z
             "A `plan_limit` on its model alone: that model's own limit, the region it needs, switched off, or no subscription.",
         }),
         model: z.string().nullable().openapi({ description: "With `scope`: that model's name." }),
+        auto: z.boolean().optional().openapi({ description: 'With `scope`: "Automático" picked that model.' }),
         since: z.string().nullable().openapi({
           description: "`busy`: since when it waits for room on its computer (the apps say so after 10 minutes).",
         }),

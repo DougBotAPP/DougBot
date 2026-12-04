@@ -249,6 +249,8 @@ export interface WidgetWaitView {
   resetsAt: string | null;
   scope: ModelScope | null;
   model: string | null;
+  /** With `scope`: "Automático" picked that model, and the apps name "Automático". */
+  auto?: true;
   since: string | null;
   canContinue: boolean;
 }

@@ -411,6 +411,26 @@ describe("Gemini adapter (Interactions API, scripted transport)", () => {
     });
   });
 
+  test("output is told as it comes, and a silent stream is only bookkeeping that an abort ends", async () => {
+    const told = async (events: Record<string, unknown>[]) => {
+      let outputs = 0;
+      const controller = new AbortController();
+      const provider = createGeminiProvider({ fetch: hanging(events, () => setTimeout(() => controller.abort(), 10)) });
+      const error = await failure(
+        provider.stream(request({ signal: controller.signal }), { ...quiet, onOutput: () => outputs++ }),
+      );
+      expect(error).toMatchObject({ message: "request aborted" });
+      return outputs;
+    };
+    // Google took the call and opened a thought: the model has produced nothing yet.
+    expect(await told([created(), start(0, { type: "thought" })])).toBe(0);
+    // A call with no words, and a thought's signature, are the model's output.
+    expect(await told([created(), start(0, { type: "function_call", id: "c1", name: "search" })])).toBe(1);
+    expect(
+      await told([created(), start(0, { type: "thought" }), delta(0, { type: "thought_signature", signature: "s" })]),
+    ).toBe(1);
+  });
+
   test("another provider's blocks are dropped; a result whose call isn't in the history goes without a name", async () => {
     const { provider, requests } = gemini(sse([created(), ...said(0, "ok"), completed("completed")]));
     await provider.stream(

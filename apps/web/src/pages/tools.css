@@ -1,7 +1,7 @@
 /* Ferramentas (docs/adr/doug-0055-redesign-vidro.md): glass tiles, two to four a row, each its icon on a clear pill, a
    count at its corner, its name and what it is for. Fake glass (vidro.css's `.vd-card`): no blur per tile. */
 .tools-page {
-  padding: 22px 28px 28px;
+  padding: var(--page-top) var(--page-x) 28px;
 }
 .tools-grid {
   display: grid;
@@ -60,7 +60,7 @@ html:not([data-pointer]) .tools-tile:focus-visible {
 }
 @media (max-width: 760px) {
   .tools-page {
-    padding: 16px;
+    padding: var(--page-top) var(--page-x) 16px;
   }
   .tools-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

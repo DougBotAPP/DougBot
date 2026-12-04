@@ -549,6 +549,15 @@ describe("a refresh that waits (ADR 0135 §6)", () => {
     );
   });
 
+  test('a model "Automático" picked is never named on a widget', () => {
+    const auto = (scope: "model" | "region" | "off") => ({ ...plan, scope, model: "Automatic", auto: true });
+    expect(widgetWaitOf(auto("off"))?.auto).toBe(true);
+    const when = usageWhen(t, "en", resetsAt, now);
+    expect(widgetWaitText(t, "en", auto("model"), "Theo", now)).toBe(`Waiting for Theo's plan to reset ${when}`);
+    expect(widgetWaitText(t, "en", auto("region"), "Theo", now)).toBe("A model Automatic uses needs the Global region");
+    expect(widgetWaitText(t, "en", auto("off"), "Theo", now)).toBe("OpenCode refused a model Automatic uses");
+  });
+
   test("a limit of its model alone reads as that model's, as the brain card says it, never as the plan's", () => {
     const own = (scope: "model" | "region" | "off" | "inactive", reset: string | null = null) => ({
       ...plan,

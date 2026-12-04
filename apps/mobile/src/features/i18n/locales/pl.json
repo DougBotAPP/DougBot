@@ -1993,16 +1993,16 @@
       "question": "czeka na twoją odpowiedź",
       "mission": "czeka na twoją ocenę"
     },
+    "rowWaitLine": {
+      "approval": "Czeka na ciebie",
+      "question": "Czeka na twoją odpowiedź",
+      "mission": "Czeka na twoją ocenę"
+    },
     "doingLabel": "pracuje: {{what}}",
     "first": {
       "subtitle": "Pojawi się tutaj jako czat.",
       "create": "Utwórz mojego pierwszego agenta",
       "examples": "Albo zacznij od jednego z tych"
-    },
-    "rowWaitLine": {
-      "approval": "Czeka na ciebie",
-      "question": "Czeka na twoją odpowiedź",
-      "mission": "Czeka na twoją ocenę"
     }
   },
   "activityNow": {
@@ -4242,6 +4242,13 @@
     "assistantSub": "Pozwala wybrać DougBot zamiast asystenta telefonu, który przestanie reagować na swój klawisz. Reaguje też na przycisk głosowy słuchawek. Czeka na dotknięcie.",
     "choose": "Wybierz asystenta",
     "locked": "Gdy telefon jest zablokowany, najpierw go odblokuj. Na ekranie blokady nie widać żadnej rozmowy."
+  },
+  "usageSheet": {
+    "covering": "{{name}} przejmuje zadania.",
+    "usingNow": "Kto teraz z niego korzysta",
+    "others": "Inne konta",
+    "seeAll": "Zobacz wszystko",
+    "monthWorth": "W tym miesiącu przez API kosztowałoby to {{amount}}"
   },
   "vidro": {
     "place": {

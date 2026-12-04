@@ -90,6 +90,20 @@ The phone's Conversas (the owner's pass of 4 December 2026, docs/adr/doug-0045-s
 49. No card pushes the conversations down: over the title only "Hoje", one closed line of what stopped and what counts (`TodayStrip`), whose chevron opens what stopped as a row and the person's own widgets small; it remembers being open. No black fill on the light stage: the kit's glass, the system's Liquid Glass only on fixed bars (a list redraws it as it scrolls).
 50. A page's title never ends in "…" nor breaks inside a word at any text size: it grows at most twice, and a search beside it takes a row of its own when the title doesn't fit. A conversation's name wraps to a second line rather than ending in "…"; its preview is the one line that may.
 51. What waits on the person is a round glass button at the top of every tab root, beside their face, with its count on its corner (the bell, `NoticesButton`), opening its page pushed with a way back. Never a fifth place in the tab bar, which keeps four so iOS 26's round search fits beside it, and never a tab hidden from the bar (it opens alone, with no way out). Where there is no round search, a large page's search is a field under its title, never one more round button at the top: four cut the workspace's name at 375. `apps/mobile/test/features/home-light.test.ts` holds it.
+52. Usage in words people use: a share of a window ("semana 36%") or money, never "tokens"; an address by its start ("ana.ribeiro…"), never wrapped over three lines; what every row would repeat ("de Ana · Todos usam") said once over the list. A plan's bar on the phone is the lime while it has room (`usePlanTone`), never black on the light stage. A tool's app is where it happens ("Publicar no Instagram", `toolNames.on`), never a noun of it. `apps/mobile/test/features/usage-sheet.test.ts` and `packages/client/test/tool-review.test.ts` hold it.
+
+Empty places
+52. An empty place keeps the button that fills it, in simple mode and with every option alike, on the web and the phone:
+    for who may, the button on the empty page (and the head's, where the full page has one), never only a line pointing
+    elsewhere ("on the web"). For who may not, a line saying who can. A simple page that stands in for a full one
+    (`labShape`) keeps its ways to create and its "Em breve". `apps/web/test/lab-portal.test.tsx` and
+    `apps/mobile/test/features/portal-new.test.ts` hold it for Gestão.
+
+No machine words
+53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
+    (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
+    (`ruleSentence`, `cronSentence`), never the server's `trigger.description`, which is for the models.
+    `packages/ui/test/stray-lines.test.ts` and `apps/web/test/routine-cron-words.test.tsx` hold it.
 
 ## Routine for every UI change
 

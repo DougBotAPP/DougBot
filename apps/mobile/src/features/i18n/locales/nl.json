@@ -1785,16 +1785,16 @@
       "question": "wacht op je antwoord",
       "mission": "wacht tot je het nakijkt"
     },
+    "rowWaitLine": {
+      "approval": "Wacht op jou",
+      "question": "Wacht op je antwoord",
+      "mission": "Wacht tot je het nakijkt"
+    },
     "doingLabel": "aan het werk: {{what}}",
     "first": {
       "subtitle": "Hij verschijnt hier, als gesprek.",
       "create": "Mijn eerste agent aanmaken",
       "examples": "Of begin met een van deze"
-    },
-    "rowWaitLine": {
-      "approval": "Wacht op jou",
-      "question": "Wacht op je antwoord",
-      "mission": "Wacht tot je het nakijkt"
     }
   },
   "activityNow": {
@@ -3924,6 +3924,13 @@
     "assistantSub": "Zo kun je DougBot kiezen in plaats van de assistent van de telefoon, die dan niet meer op zijn toets reageert. Reageert ook op de spraakknop van een headset. Wacht op een tik.",
     "choose": "Assistent kiezen",
     "locked": "Is de telefoon vergrendeld, dan ontgrendel je eerst. Op het vergrendelscherm is geen gesprek te zien."
+  },
+  "usageSheet": {
+    "covering": "{{name}} springt in.",
+    "usingNow": "Wie het nu gebruikt",
+    "others": "Andere accounts",
+    "seeAll": "Alles bekijken",
+    "monthWorth": "Deze maand zou via de API {{amount}} kosten"
   },
   "vidro": {
     "place": {

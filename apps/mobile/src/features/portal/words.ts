@@ -9,8 +9,6 @@ const en = {
   off: "Project management isn't on yet",
   offText: "When the approval portal is set up for this workspace, every client and its board shows here.",
   failed: "Management didn't load.",
-  noClients: "No client or project yet",
-  noClientsText: "Make the first one on the web, in Project management.",
   stale: (when: string) => `Couldn't update right now. Showing what it said at ${when}.`,
   staleNoTime: "Couldn't update right now. Showing the last read.",
   queued: (n: number) => (n === 1 ? "1 change waiting to be saved." : `${n} changes waiting to be saved.`),
@@ -324,8 +322,6 @@ const ptBR: PortalWords = {
   offText:
     "Quando o portal de aprovação estiver configurado neste workspace, cada cliente e o quadro dele aparecem aqui.",
   failed: "A Gestão não carregou.",
-  noClients: "Nenhum cliente ou projeto ainda",
-  noClientsText: "Crie o primeiro na web, em Gestão de projetos.",
   stale: (when: string) => `Não deu para atualizar agora. Mostrando os dados de ${when}.`,
   staleNoTime: "Não deu para atualizar agora. Mostrando a última leitura.",
   queued: (n: number) =>

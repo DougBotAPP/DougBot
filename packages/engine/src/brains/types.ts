@@ -244,6 +244,8 @@ export type SteerReply =
 
 export interface BrainIO {
   signal: AbortSignal;
+  /** Model brain: the deadline for the model's first output (`GatewayCall.firstOutputMs`). */
+  firstOutputMs?: number;
   /** Model brain: the engine executes tool calls through the Tool Gateway. */
   executeTool(call: { id: string; name: string; input: unknown }): Promise<ToolResult>;
   /**

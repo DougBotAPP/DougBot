@@ -4371,6 +4371,15 @@
   "homeNow.rowWait.mission": {
     "value": "waits for your review"
   },
+  "homeNow.rowWaitLine.approval": {
+    "value": "Waiting for you"
+  },
+  "homeNow.rowWaitLine.question": {
+    "value": "Waits for your answer"
+  },
+  "homeNow.rowWaitLine.mission": {
+    "value": "Waits for your review"
+  },
   "homeNow.doingLabel": {
     "value": "working: {{what}}"
   },
@@ -9635,6 +9644,21 @@
   "talkAndroid.locked": {
     "value": "With the phone locked, you unlock it first. No conversation shows on the lock screen."
   },
+  "usageSheet.covering": {
+    "value": "{{name}} is standing in."
+  },
+  "usageSheet.usingNow": {
+    "value": "Who's using it now"
+  },
+  "usageSheet.others": {
+    "value": "Other accounts"
+  },
+  "usageSheet.seeAll": {
+    "value": "See all"
+  },
+  "usageSheet.monthWorth": {
+    "value": "This month would cost {{amount}} through the API"
+  },
   "vidro.place.chats": {
     "value": "Chats"
   },
@@ -10546,14 +10570,5 @@
   },
   "vidro.phone.person": {
     "value": "Them"
-  },
-  "homeNow.rowWaitLine.approval": {
-    "value": "Waiting for you"
-  },
-  "homeNow.rowWaitLine.question": {
-    "value": "Waits for your answer"
-  },
-  "homeNow.rowWaitLine.mission": {
-    "value": "Waits for your review"
   }
 }

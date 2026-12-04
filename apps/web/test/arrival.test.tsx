@@ -73,6 +73,13 @@ describe("the arrival, right after the onboarding", () => {
     expect(screen().queryByRole("dialog", { name: CONNECT })).toBeNull();
   });
 
+  test("where the server takes feedback, the notice points at no row and asks nobody to write in", async () => {
+    await open(seedState({ authConfig: { feedback: true } }), "?arrival=beta");
+    const beta = screen().getByRole("dialog", { name: BETA });
+    expect(within(beta).getByText("O seu feedback decide o que vem")).toBeTruthy();
+    expect(beta.textContent).not.toMatch(/barra lateral|escrever para a gente/);
+  });
+
   test("no mark in the address, no notice", async () => {
     await open(withoutAi());
     expect(screen().queryByRole("dialog", { name: BETA })).toBeNull();

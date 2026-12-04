@@ -136,6 +136,7 @@ export function NoAiCard({ message }: { message: Message }) {
         agentId={card.agentId}
         line={card.planLine}
         model={card.model}
+        modelAuto={card.modelAuto}
         why={card.why}
         owner={card.owner}
         plan={card.plan}
@@ -420,6 +421,7 @@ function PlanLineCard({
   agentId,
   line,
   model,
+  modelAuto,
   why,
   owner,
   plan,
@@ -428,6 +430,7 @@ function PlanLineCard({
   agentId: string;
   line: RightHandPlanLine;
   model?: string;
+  modelAuto?: true;
   why?: string;
   owner?: string;
   plan?: string;
@@ -457,7 +460,7 @@ function PlanLineCard({
         {t("noAi.card.connected", { name })}
       </RequestDone>
     );
-  const sentence = t(planLineKey(line, why), { name, model, why, owner, plan });
+  const sentence = t(planLineKey(line, why, modelAuto), { name, model, why, owner, plan });
   const mine = connect !== null && (fix === "connectMine" || fix === "useKey");
   // Nothing else could think for the Doug (ADR doug-0003, addendum 2026-11-20): the cheapest way out comes first.
   const cheap = mine ? cheapestWayOut(agent, me.user.id, org, line) : null;

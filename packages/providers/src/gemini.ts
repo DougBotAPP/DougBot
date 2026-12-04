@@ -101,7 +101,7 @@ export function createGeminiProvider(
   const http = options.fetch ?? fetch;
   return {
     id: "gemini",
-    async stream(input, { apiKey, onDelta }): Promise<ModelResult> {
+    async stream(input, { apiKey, onDelta, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
       const partial: PartialUsage = {
         inputTokens: null,
@@ -118,6 +118,7 @@ export function createGeminiProvider(
       let created = false;
       const out = (text: string) => {
         partial.outputChars += text.length;
+        onOutput?.();
       };
       try {
         let res: Response;
@@ -157,6 +158,8 @@ export function createGeminiProvider(
             // Google may start a reply with its first words already in the step.
             const text = stepText(event.step.content);
             steps[event.index] = { step: { ...event.step }, text, args: "" };
+            // A call's name is the model's output already; an empty step of another kind isn't yet.
+            if (event.step.type === "function_call") onOutput?.();
             if (text) {
               out(text);
               onDelta(text);

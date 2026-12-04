@@ -370,6 +370,7 @@ export function widgetWaitOf(raw: unknown): WidgetWait | null {
     resetsAt: textOf(w.resetsAt),
     scope: typeof w.scope === "string" && WAIT_SCOPES.includes(w.scope) ? (w.scope as WidgetWait["scope"]) : null,
     model: textOf(w.model),
+    ...(w.auto === true ? { auto: true } : {}),
     since: textOf(w.since),
     canContinue: w.canContinue === true,
   };
@@ -388,7 +389,10 @@ export function widgetWaitText(t: TFunction, locale: string, wait: WidgetWait, n
     return wait.resetsAt
       ? t("widgets.wait.provider", { name, when: when(wait.resetsAt) })
       : t("presence.agent.provider_down");
-  if (wait.scope && wait.model) {
+  // "Automático"'s pick is never named: its own limit reads as the plan's wait, with when it resets.
+  if (wait.auto && wait.scope === "region") return t("taskManager.wait.autoModelRegion");
+  if (wait.auto && wait.scope === "off") return t("taskManager.wait.autoModelOff");
+  if (wait.scope && wait.model && !(wait.auto && wait.scope === "model")) {
     const { scope } = wait;
     const until = wait.resetsAt ? Date.parse(wait.resetsAt) : null;
     const limit = { until, region: scope === "region", off: scope === "off", inactive: scope === "inactive" };

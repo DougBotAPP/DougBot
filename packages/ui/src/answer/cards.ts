@@ -10,6 +10,9 @@
  *
  * Ids come from the tools' results: `w` web pages (`web_search`), `p` places (`place_search`), `i` pictures
  * (`image_search`), then a number counted per run.
+ *
+ * Any other line in that shape (`::block[<id>]`, which a small model writes after showing a block, or a `::card` of no
+ * result) draws nothing, so it never shows as words (`withoutStrayDirectives`).
  */
 
 export type AnswerCardKind = "page" | "place" | "image";
@@ -55,6 +58,13 @@ export const ANSWER_CARDS_MAX = 40;
 
 const DIRECTIVE = /^\s*::(card|map|images)\[([^\]\n]{0,200})\]\s*$/;
 const REF = /^[wpi]\d{1,4}$/;
+/** A line made only of `::name[…]` marks, closed or cut before they closed, alone or as a list item. */
+const SHAPED = /^\s*(?:[-*+]\s+)?(?:(?:::[a-z][a-z0-9_-]{0,30}\[[^\]\n]*\]\s*)+|::[a-z][a-z0-9_-]{0,30}\[[^\]\n]*)$/i;
+/** Such a line still being typed: `:`, `::card`, `::artifact[01a2`. */
+const HALF_TYPED = /^\s*:(:([a-z][a-z0-9_-]{0,30}(\[[^\]\n]*)?)?)?$/i;
+/** A fenced code block's first and last lines, as `parseMarkdown` reads them. */
+const FENCE_OPEN = /^\s*```[^`]*$/;
+const FENCE_CLOSE = /^\s*```\s*$/;
 
 /** A line that is a directive, or null. Refs that aren't ids are dropped; a line with none is no directive. */
 export function parseAnswerDirective(line: string): AnswerDirective | null {
@@ -69,6 +79,36 @@ export function parseAnswerDirective(line: string): AnswerDirective | null {
     ),
   ].slice(0, ANSWER_REFS_MAX);
   return refs.length ? { kind: m[1] as AnswerDirective["kind"], refs } : null;
+}
+
+/** A line in an answer line's shape that draws nothing: not one of ours, or one with no result's id. */
+export const isStrayDirective = (line: string) => SHAPED.test(line) && !parseAnswerDirective(line);
+
+/** The text without the lines `drop` names, fenced code left as written; a blank line each leaves doubled goes too. */
+function dropLines(text: string, drop: (line: string) => boolean): string {
+  const out: string[] = [];
+  let fence = false;
+  let gap = false;
+  for (const line of text.split("\n")) {
+    const doubled = gap && !line.trim();
+    gap = false;
+    if (doubled) continue;
+    if (fence) fence = !FENCE_CLOSE.test(line);
+    else if (FENCE_OPEN.test(line)) fence = true;
+    else if (drop(line)) {
+      gap = out.length === 0 || !out.at(-1)?.trim();
+      continue;
+    }
+    out.push(line);
+  }
+  return out.join("\n");
+}
+
+/** An agent's words without the lines in an answer line's shape that draw nothing: what a person reads. */
+export function withoutStrayDirectives(text: string): string {
+  if (!text.includes("::")) return text;
+  const kept = dropLines(text, isStrayDirective);
+  return kept === text ? text : kept.replace(/^\n+|\s+$/g, "");
 }
 
 /** Every id the text's directives name, in order, once. */
@@ -88,10 +128,7 @@ export function answerRefs(text: string): string[] {
  */
 export function withoutAnswerDirectives(text: string): string {
   if (!text.includes("::")) return text;
-  return text
-    .split("\n")
-    .filter((line) => !parseAnswerDirective(line) && !/^\s*::(card|map|images)\[[^\]\n]*$/.test(line))
-    .join("\n")
+  return dropLines(text, (line) => parseAnswerDirective(line) !== null || isStrayDirective(line))
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -104,10 +141,10 @@ export function answerCardsAsText(text: string, cards: readonly AnswerCard[] | n
   if (!text.includes("::")) return text;
   const byId = new Map((cards ?? []).map((c) => [c.id, c]));
   const out: string[] = [];
-  for (const line of text.split("\n")) {
+  for (const line of withoutStrayDirectives(text).split("\n")) {
     const d = parseAnswerDirective(line);
     if (!d) {
-      if (!/^\s*::(card|map|images)\[[^\]\n]*$/.test(line)) out.push(line);
+      out.push(line);
       continue;
     }
     if (d.kind !== "card") continue;
@@ -130,13 +167,14 @@ export function answerCardsAsText(text: string, cards: readonly AnswerCard[] | n
 
 /**
  * What a reply being written shows now: a directive line still being written (`::car`, `::card[w`) waits until it
- * ends, so a half line never shows as text and then turns into a card.
+ * ends, so a half line never shows as text and then turns into a card. One that ends drawing nothing never shows.
  */
 export function shownWhileWriting(text: string): string {
   const cut = text.lastIndexOf("\n");
   const last = text.slice(cut + 1);
-  if (/^\s*:(:([a-z]{0,6}(\[[^\]\n]*)?)?)?$/.test(last) && last.trim()) return text.slice(0, cut + 1);
-  return text;
+  const waits = (HALF_TYPED.test(last) && last.trim()) || isStrayDirective(last);
+  const shown = waits ? text.slice(0, cut + 1) : text;
+  return shown.includes("::") ? dropLines(shown, isStrayDirective) : shown;
 }
 
 /** A page's host without `www.`, or null. */

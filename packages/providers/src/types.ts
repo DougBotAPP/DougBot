@@ -206,6 +206,11 @@ export interface StreamOptions {
   session?: string;
   /** Called with each text fragment as it is generated. */
   onDelta(text: string): void;
+  /**
+   * Called as the model produces anything at all: text, a tool call's input, its thinking. A reply that is only a tool
+   * call or long thinking says so here that it started. The stream's own bookkeeping and keep-alives don't count.
+   */
+  onOutput?(): void;
 }
 
 /**
@@ -269,6 +274,8 @@ export class ProviderError extends Error {
   platformKey?: boolean;
   /** This model's quota is spent: another model of the same key may still answer (docs/adr/doug-0122). */
   quota?: SpentQuota;
+  /** The call was cut for producing nothing by its deadline (docs/adr/doug-0122). */
+  silent?: true;
 }
 
 /**

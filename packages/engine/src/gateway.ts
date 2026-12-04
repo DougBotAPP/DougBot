@@ -148,7 +148,20 @@ export interface GatewayCall {
   navigator?: { model: string };
   onDelta(text: string): void;
   signal?: AbortSignal;
+  /**
+   * The model must produce something within this (ms), else the stream is aborted and the call fails as a `silent`
+   * timeout, billed for what it already cost. Absent: no deadline.
+   */
+  firstOutputMs?: number;
 }
+
+/** A call cut by its deadline for the first output (`GatewayCall.firstOutputMs`), with what the stream had received. */
+const silentCall = (cut: unknown) => {
+  const partial = cut instanceof ProviderError ? cut.partial : undefined;
+  const error = new ProviderError("the model sent nothing before its deadline", true, 408, partial);
+  error.silent = true;
+  return error;
+};
 
 /**
  * A model call made for the organization (router, summaries): billed to the
@@ -268,6 +281,7 @@ const masked = (
     : provider;
   out.platformKey = key.credentialId === null;
   out.quota = error.quota;
+  out.silent = error.silent;
   return out;
 };
 
@@ -902,18 +916,34 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       });
       request.maxTokens = maxTokens;
 
+      // The deadline aborts the stream itself, through the signal the adapter's connection holds.
+      const late = call.firstOutputMs ? new AbortController() : null;
+      const timer = late ? setTimeout(() => late.abort(), call.firstOutputMs) : undefined;
+      const heard = () => clearTimeout(timer);
+      const signal = late && call.signal ? AbortSignal.any([call.signal, late.signal]) : (late?.signal ?? call.signal);
       let result: ModelResult;
       try {
-        result = await provider.stream(request, {
-          apiKey: key.apiKey,
-          workspaceId: key.workspaceId,
-          organization: key.organization,
-          project: key.project,
-          endpoint: key.endpoint,
-          ...(call.session ? { session: call.session } : {}),
-          onDelta: call.onDelta,
-        });
-      } catch (error) {
+        result = await provider.stream(
+          { ...request, signal },
+          {
+            apiKey: key.apiKey,
+            workspaceId: key.workspaceId,
+            organization: key.organization,
+            project: key.project,
+            endpoint: key.endpoint,
+            ...(call.session ? { session: call.session } : {}),
+            onDelta: (text) => {
+              heard();
+              call.onDelta(text);
+            },
+            onOutput: heard,
+          },
+        );
+        heard();
+      } catch (thrown) {
+        heard();
+        // Cut by the deadline and not by the run: said as what it was.
+        const error = late?.signal.aborted && !call.signal?.aborted ? silentCall(thrown) : thrown;
         const usage = error instanceof ProviderError ? await partialUsage(error, provider, request, key) : null;
         let actual = 0;
         let houseRecord: string | null = null;
