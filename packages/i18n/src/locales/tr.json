@@ -4155,15 +4155,18 @@
     "lead": "{{name}} harekete geçmeden önce birine ne zaman sorar.",
     "always": {
       "title": "Her zaman sor",
-      "text": "Burada, bilgisayarında veya bir uygulamada bir şeyi değiştirmeden önce sorar."
+      "text": "Burada, bilgisayarında veya bir uygulamada bir şeyi değiştirmeden önce sorar.",
+      "when": "Her zaman"
     },
     "risky": {
       "title": "Yalnızca riskli olanlar",
-      "text": "Silmeden, göndermeden veya ödemeden önce sorar."
+      "text": "Silmeden, göndermeden veya ödemeden önce sorar.",
+      "when": "Yalnızca riskliyse"
     },
     "never": {
       "title": "Hiç sorma",
-      "text": "Hiç sormaz, merge, deploy, ödemeler ve rutinler dahil."
+      "text": "Hiç sormaz, merge, deploy, ödemeler ve rutinler dahil.",
+      "when": "Hiçbir zaman"
     },
     "change": "Ne zaman soracağını değiştir",
     "now": "{{name}} artık: {{level}}.",
@@ -4175,7 +4178,10 @@
     "workspaceLead": "Ajanların harekete geçmeden önce birine ne zaman sorduğu.",
     "workspaceHelp": "Biri ajanın sayfasında kendi seçimini değiştirene kadar her ajan bu seçimi izler.",
     "ownAgents_one": "{{count}} ajanın kendi seçimi var ve değişmez.",
-    "ownAgents_other": "{{count}} ajanın kendi seçimi var ve değişmez."
+    "ownAgents_other": "{{count}} ajanın kendi seçimi var ve değişmez.",
+    "whenAsks": "Harekete geçmeden önce sor",
+    "likeWorkspace": "workspace’teki gibi",
+    "whenAsksLine": "Harekete geçmeden önce sor: {{level}}"
   },
   "agentTwins": {
     "title": "Diğer çalışma alanlarında",
@@ -5123,7 +5129,8 @@
     "failed": "İletilemedi. Ajanın bilgisayarı açık mı?",
     "changed": "Bu istek sen yanıtlarken değişti. Hiçbir şey gönderilmedi. Yeniden gönder.",
     "empty": "Değeri yazın.",
-    "tooLarge": "Çok büyük (en fazla 16 KB)."
+    "tooLarge": "Çok büyük (en fazla 16 KB).",
+    "accountShort": "hesap {{username}}"
   },
   "agentSecrets": {
     "title": "Gizli bilgiler",
@@ -5541,7 +5548,8 @@
       "codeBox": "Rakam {{n}}/{{total}}",
       "codeShort_one": "Rakamı yazın.",
       "codeShort_other": "{{count}} rakamın hepsini yazın.",
-      "codeWhere": "Bunu yalnızca {{agent}} ajanının tarayıcısı, {{host}} üzerinde yazar."
+      "codeWhere": "Bunu yalnızca {{agent}} ajanının tarayıcısı, {{host}} üzerinde yazar.",
+      "saveFor": "{{agent}} için Vault'a kaydet"
     }
   },
   "question": {
@@ -5655,7 +5663,7 @@
     "askManyOther_other": "Bu {{count}} işlemin devam etmesi için bir onay gerekiyor:",
     "all": {
       "approve": "Tümünü onayla",
-      "refuse": "Tümü için şimdi değil",
+      "refuse": "Tümünü reddet",
       "partial": "{{count}} isteğin {{mine}} tanesine karar verebilirsiniz: Tümünü onayla yalnızca bunları kapsar. Kalanlar {{who}} bekliyor.",
       "partialAdmin": "bir yönetici",
       "waitingCount_one": "{{count}} bekliyor",
@@ -5753,7 +5761,6 @@
     "refusedByYou": "Siz reddettiniz · {{when}}",
     "expiresIn": "{{time}} içinde sona erer",
     "expired": "Süresi doldu",
-    "expiresDetail": "{{time}} içinde sona erer",
     "ahead": {
       "line": "İleri tarihli bir işlemi onaylar: {{when}} kendiliğinden çalışır, yeniden sormaz",
       "scheduled": "Planlanan zaman: {{when}}",
@@ -5790,12 +5797,53 @@
         "other": "{{target}} onayla"
       },
       "github": {
-        "merge_pull_request": "{{repo}} içinde PR #{{number}} birleştir",
+        "merge_pull_request": "PR #{{number}} birleştir",
         "pull_request_review_write": "{{repo}} içinde PR #{{number}} incele",
         "actions_run_trigger": "{{repo}} içinde {{method}} çalıştır",
-        "delete_repository": "{{repo}} deposunu sil"
+        "delete_repository": "{{repo}} deposunu sil",
+        "pull": {
+          "body": "PR #{{number}} açıklamasını güncelle",
+          "title": "PR #{{number}} adını değiştir",
+          "close": "PR #{{number}} kapat",
+          "reopen": "PR #{{number}} yeniden aç",
+          "other": "PR #{{number}} değiştir"
+        },
+        "issue": {
+          "body": "Sorun kaydı #{{number}} açıklamasını güncelle",
+          "title": "Sorun kaydı #{{number}} adını değiştir",
+          "close": "Sorun kaydı #{{number}} kapat",
+          "reopen": "Sorun kaydı #{{number}} yeniden aç",
+          "other": "Sorun kaydı #{{number}} değiştir"
+        },
+        "comment": "Sorun kaydı #{{number}} için yorum yap",
+        "createIssue": "“{{title}}” sorun kaydını oluştur",
+        "createPull": "“{{title}}” PR'ını aç"
       }
-    }
+    },
+    "change": {
+      "description": "Yeni açıklama",
+      "comment": "Yorum",
+      "message": "Mesaj",
+      "text": "Metin"
+    },
+    "warning": {
+      "production": "Üretime gider",
+      "leaves": "Şirketin dışına çıkar · geri alınamaz",
+      "leavesPersonal": "Başka birine gider · geri alınamaz",
+      "noUndo": "Geri alınamaz",
+      "revert": "Bir revert ile geri alınabilir",
+      "unsent": "Taslaklarda kalır: hiçbir şey gönderilmez"
+    },
+    "seeAll": "Tümünü gör",
+    "seeRequest": "Talebin tamamını gör",
+    "seeWholeText": "Metnin tamamını gör",
+    "requestDetails": "Talep ayrıntıları",
+    "validUntil": "Son geçerlilik: {{when}}",
+    "asksYou": "<b>{{name}}</b> onayınızı istiyor",
+    "asksAny": "<b>{{name}}</b> onay istiyor",
+    "openIn": "{{service}} içinde aç",
+    "from": "gönderen: {{mailbox}}",
+    "nextTime": "Bir dahaki sefere"
   },
   "home": {
     "apps": {
@@ -6097,7 +6145,8 @@
       "usageLimitReached": "<b>{{name}}</b> {{amount}} limitine ulaştı",
       "usageLimitRequest": "<b>{{name}}</b> {{amount}} limitine ulaştı ve daha fazlasını istiyor",
       "usageLimitRaised": "<b>{{name}}</b> bu ayki limitini artırdı",
-      "usageLimitRefused": "<b>{{name}}</b> daha fazla kullanım isteğini reddetti"
+      "usageLimitRefused": "<b>{{name}}</b> daha fazla kullanım isteğini reddetti",
+      "approvalDoing": "<b>{{name}}</b> şunu yapmak istiyor: {{doing}}"
     },
     "usageLimit": {
       "runs_one": "Bu ay {{count}} istek",
@@ -6231,7 +6280,6 @@
     },
     "summary_one": "Sizi bekleyen {{count}} istek",
     "summary_other": "Sizi bekleyen {{count}} istek",
-    "urgent": "en acil olanın süresi {{time}} içinde doluyor",
     "nothing": "Şu anda sizi bekleyen bir şey yok.",
     "search": "İsteklerde ara",
     "filters": "Filtrele",
@@ -6254,8 +6302,6 @@
       "draft": "e-posta taslağı kaydetmek istiyor",
       "other": "onay istiyor"
     },
-    "left": "Karar için {{time}}",
-    "leftUrgent": "{{time}} içinde sona erer",
     "trait": {
       "production": "Canlı ortam",
       "irreversible": "Geri alınamaz",
@@ -6378,7 +6424,7 @@
         "readsOnly": "Yalnızca okur"
       },
       "undo": "Geri alma",
-      "deadline": "Kalan süre",
+      "deadline": "Son geçerlilik",
       "decides": "Kim karar verir",
       "state": "Durum",
       "why": "{{name}} neden istiyor",
@@ -20679,6 +20725,10 @@
       "label": "Öğeyi aç",
       "description": "Bir bellek kaydını veya mesajı tamamen açar."
     },
+    "product_help": {
+      "label": "Yardım sayfalarını oku",
+      "description": "Uygulamayla ilgili soruları yanıtlamak için DougBot'un nasıl çalıştığına yardım sayfalarından bakar."
+    },
     "remember": {
       "label": "Hatırla",
       "description": "Öğrendiğini kaydeder: bir düzeltme, bir tercih, bir bilgi."
@@ -21185,7 +21235,6 @@
     },
     "card": {
       "group": "{{name}} ajanının tarayıcıda yardım isteği",
-      "left": "{{time}} kaldı",
       "where": "{{name}} ajanının tarayıcısında",
       "open": "Aç",
       "openHint": "{{name}} ajanının sayfasını canlı açar. İlk açan kişi isteneni yapar ve Bitti'ye basar.",
@@ -21930,8 +21979,8 @@
       "offline": "{{time}} itibarıyla çevrimdışı"
     },
     "ask": {
-      "banner": "{{name}} size ihtiyaç duyuyor: “{{ask}}” · {{time}}",
-      "bannerOther": "{{name}}, {{person}} kişisine sordu: “{{ask}}” · {{time}}"
+      "banner": "{{name}} size ihtiyaç duyuyor: “{{ask}}”",
+      "bannerOther": "{{name}}, {{person}} kişisine sordu: “{{ask}}”"
     },
     "state": {
       "opening": "{{name}} ajanının bilgisayarı açılıyor…",

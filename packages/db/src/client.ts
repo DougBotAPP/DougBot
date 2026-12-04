@@ -1713,6 +1713,18 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_org_idx" ON "marketplace_installs" ("org_id")`,
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_item_idx" ON "marketplace_installs" ("org_id", "item_key")`,
+  // Marketplace 3-way hash stamping and versioned sync (docs/adr/doug-0114-marketplace-bots-skills.md).
+  `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "version" integer NOT NULL DEFAULT 1`,
+  `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "release_hash" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "marketplace_installs" ADD COLUMN IF NOT EXISTS "version" integer NOT NULL DEFAULT 1`,
+  `ALTER TABLE "marketplace_installs" ADD COLUMN IF NOT EXISTS "release_hash" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "marketplace_installs" ADD COLUMN IF NOT EXISTS "part_hashes" jsonb`,
+  `ALTER TABLE "marketplace_installs" ADD COLUMN IF NOT EXISTS "synced_at" timestamp with time zone`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_listing_idx" ON "marketplace_installs" ("listing_id") WHERE "listing_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_agent_idx" ON "marketplace_installs" ("agent_id") WHERE "agent_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_skill_idx" ON "marketplace_installs" ("skill_id") WHERE "skill_id" IS NOT NULL`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
+  `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
   // Daily/monthly usage caps in USD or tokens per workspace and per agent (docs/adr/doug-0133-usage-caps.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "usage_caps" jsonb NOT NULL DEFAULT '{}'::jsonb`,
 ];

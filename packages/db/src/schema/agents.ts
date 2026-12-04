@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { machineAccounts, machines } from "./machines";
+import type { AgentMarketplaceStamp } from "./marketplace-stamp";
 import { organizationMembers, organizations } from "./tenancy";
 import { whatsappAccounts } from "./whatsapp";
 
@@ -452,6 +453,11 @@ export const agents = pgTable(
      * in-flight background review whose snapshot came from an older epoch discards its writes. Created by `EXTRA_COLUMNS`.
      */
     memoryReviewEpoch: integer().notNull().default(0),
+    /**
+     * Marketplace origin & 3-way part-hash stamp (`r`/`w`) for safe updates (docs/adr/doug-0114-marketplace-bots-skills.md).
+     * Never exposed directly on wire responses. Created by `EXTRA_COLUMNS`.
+     */
+    marketplaceSource: jsonb().$type<AgentMarketplaceStamp | null>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp({ withTimezone: true }),

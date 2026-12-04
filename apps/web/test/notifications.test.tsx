@@ -239,9 +239,9 @@ describe("Notificações", () => {
     const region = screen().getByRole("region", { name: "Esperando você" });
     const card = region.querySelector(".rq") as HTMLElement;
     expect(card.getAttribute("data-ask-kind")).toBe("approval");
-    expect(card.querySelector(".rq__kind")?.textContent).toBe("Atlas · Pede sua autorização");
-    expect(card.querySelector(".rq__well")).toBeTruthy();
-    // Decided right here: a deploy takes a hold, and Agora não asks for the reason. Remind me later and Done end it.
+    expect(card.querySelector(".rq__kind")?.textContent).toBe("Atlas");
+    expect(card.querySelector(".rq__heading")).toBeTruthy();
+    // Decided right here: a deploy takes a hold, and Recusar asks for the reason. Remind me later and Done end it.
     expect(within(card).getByRole("button", { name: /segure para confirmar/ })).toBeTruthy();
     expect(
       within(card.querySelector(".rq__end .nt-tail") as HTMLElement)
@@ -250,7 +250,7 @@ describe("Notificações", () => {
     ).toEqual(["Lembrar depois", "Feito"]);
     // Who decides it and manages agents can change when Atlas asks, right on the item.
     expect(within(card).getByRole("button", { name: "Mudar quando perguntar" })).toBeTruthy();
-    await click(within(card).getByRole("button", { name: "Agora não" }));
+    await click(within(card).getByRole("button", { name: "Recusar" }));
     expect(card.querySelector("textarea")).toBeTruthy();
   });
 
@@ -1056,7 +1056,9 @@ describe("an agent asks for a hand (ADR 0040, ADR 0058)", () => {
     const row = document.querySelector('[data-n="n-hand"]') as HTMLElement;
     expect(row.classList.contains("nt-wr")).toBe(true);
     expect(row.querySelector(".nt-wr__sub")?.textContent).toBe("Entrar no painel");
-    expect(row.querySelector(".rq__head > .nt-wr__left.ac-chip--waiting")?.textContent).toMatch(/^expira em /);
+    expect(row.querySelector(".nt-wr__tm")?.textContent).toBeTruthy();
+    expect(row.querySelector(".nt-wr__left")).toBeNull();
+    expect(row.textContent).not.toContain("expira em");
     // Two lines: the first one's capitals start at the face's top.
     await click(row.querySelector(".nt-wr__sub") as HTMLElement);
     await settle(4);
@@ -1084,7 +1086,9 @@ describe("an agent asks for a secret (ADR 0027)", () => {
     expect(row.classList.contains("nt-wr")).toBe(true);
     expect(row.querySelector(".nt-what")?.textContent).toBe("Ada pediu um segredo a você");
     expect(row.querySelector(".nt-wr__sub")?.textContent).toBe("NPM_TOKEN · publicar o pacote no npm");
-    expect(row.querySelector(".rq__head > .nt-wr__left.ac-chip--waiting")?.textContent).toMatch(/^expira em /);
+    expect(row.querySelector(".nt-wr__tm")?.textContent).toBeTruthy();
+    expect(row.querySelector(".nt-wr__left")).toBeNull();
+    expect(row.textContent).not.toContain("expira em");
     await click(row.querySelector(".nt-wr__sub") as HTMLElement);
     await settle(4);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);

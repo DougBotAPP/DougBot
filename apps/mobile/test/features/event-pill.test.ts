@@ -131,7 +131,7 @@ describe("the event pill", () => {
       cards.indexOf("function ApprovalGroupAsk("),
     );
     expect(answer).toContain("words: decisionOutcome(t, a, meId, (id) => dir.memberById.get(id)?.name)");
-    expect(answer).toContain("time: a.decidedAt ? when.short(a.decidedAt) : undefined");
+    expect(answer).toContain("time: endedAt ? when.short(endedAt) : undefined");
     expect(answer).toContain('label={t("approval.ahead.cancel")}');
     expect(answer).toContain('t("approval.reasonLine", { reason: a.reason })');
     // The same card waiting and decided, alone or with others: no pill takes its place.
@@ -139,9 +139,9 @@ describe("the event pill", () => {
     expect(cards).toContain(
       "if (items.length > 1) return <ApprovalGroupAsk items={items} />;\n  return <ApprovalAsk approval={a} />;",
     );
-    // The card says it where its decision was, and stops telling the conversation it waits.
+    // Folded, the card shows AskResult in place of its body and buttons, and stops telling the conversation it waits.
     const asks = src("features/chat/asks.tsx");
-    expect(asks).toContain("{pillWords(answer.words, c.ink)}");
+    expect(asks).toContain("<AskResult answer={answer} />");
     expect(asks).toContain("if (!store || !card || ended) return;");
     expect(asks).toContain("layout={reduced ? undefined : LinearTransition.duration(220)}");
   });

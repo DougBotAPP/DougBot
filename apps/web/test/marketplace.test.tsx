@@ -668,3 +668,198 @@ describe("worst-case data", () => {
     expect(inDialog().getByText("Este bot não traz skills.")).toBeTruthy();
   });
 });
+
+describe("provenance and safe 3-way updates", () => {
+  test("agent settings and hero/profile show Marketplace origin, customized parts, auto-update toggle, and safe sync", async () => {
+    const state = seedState();
+    const ada = stAgentsFind(state, ADA_ID);
+    ada.canEdit = true;
+    ada.marketplace = {
+      itemKey: "builtin-bot-maia",
+      listingId: null,
+      source: "builtin",
+      sourceName: "Ops Mentor",
+      authorName: "DougBot",
+      visibility: "curated",
+      installedVersion: 1,
+      latestVersion: 2,
+      status: "update_available",
+      customizedParts: ["instructions"],
+      pendingUpdateParts: ["description"],
+      conflictingParts: ["instructions"],
+      autoUpdate: true,
+      installedAt: "2026-12-01T00:00:00.000Z",
+      syncedAt: "2026-12-01T00:00:00.000Z",
+      lastSync: null,
+    };
+
+    const api = createFakeApi(state);
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api });
+    await settle(8);
+
+    expect(screen().getByText("Do Marketplace: Ops Mentor · v1")).toBeTruthy();
+    expect(screen().getByText("v2 disponível")).toBeTruthy();
+    expect(screen().getByText("Personalizações locais preservadas: instruções")).toBeTruthy();
+    expect(screen().getByText("Pronto para atualizar sem sobrescrever edições: descrição")).toBeTruthy();
+    expect(screen().getByText("Editado localmente (será mantido): instruções")).toBeTruthy();
+
+    await press(screen(), "Atualizar partes não editadas automaticamente", "switch");
+    expect(calls(state, "marketplace.setAgentAutoUpdate")).toEqual([[ORG_ID, ADA_ID, false]]);
+    expect(ada.marketplace?.autoUpdate).toBe(false);
+
+    await press(screen(), "Atualizar para v2");
+    expect(calls(state, "marketplace.syncAgent")).toEqual([[ORG_ID, ADA_ID]]);
+    expect(screen().getByText("Atualizado")).toBeTruthy();
+    expect(screen().getByText("Do Marketplace: Ops Mentor · v2")).toBeTruthy();
+
+    // Opening the agent profile shows the compact origin chip in the hero/header.
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api });
+    await settle(8);
+    expect(screen().getByText("Ops Mentor · v2")).toBeTruthy();
+  });
+
+  test("skills list and sheet display Marketplace provenance and trigger safe sync and auto-update", async () => {
+    const skillState = seedState();
+    const skillApi = createFakeApi(skillState);
+    const seedSkill = (await skillApi.skills.list(ORG_ID))[0];
+    if (!seedSkill) throw new Error("Expected at least one seeded skill");
+    const listing = await skillApi.marketplace.publishSkill(ORG_ID, {
+      skillId: seedSkill.id,
+      name: "Skill Versionada",
+      summary: "Resumo v1",
+      category: "engineering",
+      visibility: "org",
+    });
+    const imported = await skillApi.marketplace.importSkill(ORG_ID, listing.itemId, { agentIds: [] });
+    const importedSkillId = imported.skill.id;
+    await skillApi.marketplace.publishVersion(ORG_ID, listing.id, { name: "Skill Versionada v2" });
+    skillState.calls.length = 0;
+
+    let originState = {
+      itemKey: listing.itemId,
+      listingId: listing.id,
+      source: "listing" as const,
+      sourceName: "Skill Versionada v2",
+      authorName: "Walter",
+      visibility: "org" as const,
+      installedVersion: 1,
+      latestVersion: 2,
+      status: "update_available" as const,
+      customizedParts: ["instructions"],
+      pendingUpdateParts: ["description"],
+      conflictingParts: ["instructions"],
+      autoUpdate: true,
+      installedAt: "2026-12-01T00:00:00.000Z",
+      syncedAt: "2026-12-01T00:00:00.000Z",
+      lastSync: null,
+    };
+    const origList = skillApi.skills.list;
+    const origGet = skillApi.skills.get;
+    const origSync = skillApi.marketplace.syncSkill;
+    const origAuto = skillApi.marketplace.setSkillAutoUpdate;
+    skillApi.skills.list = async (orgId) =>
+      (await origList(orgId)).map((s) => (s.id === importedSkillId ? { ...s, marketplace: originState } : s));
+    skillApi.skills.get = async (orgId, id) => {
+      const detail = await origGet(orgId, id);
+      return id === importedSkillId ? { ...detail, marketplace: originState } : detail;
+    };
+    skillApi.marketplace.setSkillAutoUpdate = async (orgId, skillId, autoUpdate) => {
+      const res = await origAuto(orgId, skillId, autoUpdate);
+      if (skillId === importedSkillId && res.marketplace) originState = res.marketplace as typeof originState;
+      return res;
+    };
+    skillApi.marketplace.syncSkill = async (orgId, skillId) => {
+      const res = await origSync(orgId, skillId);
+      if (skillId === importedSkillId) originState = res.origin as typeof originState;
+      return res;
+    };
+
+    await renderApp(`/org/${ORG_ID}/settings/skills`, { api: skillApi });
+    await settle(8);
+    fireEvent.click(screen().getByRole("radio", { name: /Equipe/ }));
+    await settle(4);
+    expect(screen().getByText("Skill Versionada v2 · v1 → v2")).toBeTruthy();
+
+    await press(screen(), imported.skill.name);
+    const sheet = () => within(screen().getByRole("dialog", { name: imported.skill.name }));
+    expect(sheet().getByText("Do Marketplace: Skill Versionada v2 · v1")).toBeTruthy();
+
+    await press(sheet(), "Atualizar partes não editadas automaticamente", "switch");
+    expect(calls(skillState, "marketplace.setSkillAutoUpdate")).toEqual([[ORG_ID, importedSkillId, false]]);
+
+    await press(sheet(), "Atualizar para v2");
+    expect(calls(skillState, "marketplace.syncSkill")).toEqual([[ORG_ID, importedSkillId]]);
+    expect(sheet().getByText("Atualizado")).toBeTruthy();
+  });
+
+  test("marketplace cards and dialogs show version badges, publish new version, and batch sync", async () => {
+    const state = seedState();
+    const ada = stAgentsFind(state, ADA_ID);
+    const listingId = "11111111-1111-4111-8111-111111111111";
+    ada.marketplace = {
+      itemKey: `listing-${listingId}`,
+      listingId,
+      source: "listing",
+      sourceName: "Ada Pública",
+      authorName: "Walter",
+      visibility: "org",
+      installedVersion: 1,
+      latestVersion: 2,
+      status: "update_available",
+      customizedParts: [],
+      pendingUpdateParts: ["instructions"],
+      conflictingParts: [],
+      autoUpdate: true,
+      installedAt: "2026-12-01T00:00:00.000Z",
+      syncedAt: "2026-12-01T00:00:00.000Z",
+      lastSync: null,
+    };
+    const { fake, state: st } = await open({
+      state,
+      set: (f) => {
+        f.bots.push({
+          id: `listing-${listingId}`,
+          slug: "ada-publica",
+          name: "Ada Pública",
+          handle: "ada",
+          role: "Dev",
+          summary: "Assistente de código",
+          description: "Assistente de código completo",
+          category: "engineering",
+          tags: ["code"],
+          appearance: null,
+          instructions: "Ajude em PRs",
+          knowledge: [],
+          skills: [],
+          authorName: "Walter",
+          source: "listing",
+          visibility: "org",
+          version: 2,
+          canPublishVersion: true,
+          sourceAgentId: ADA_ID,
+          installCount: 4,
+          canDelete: true,
+          createdAt: "2026-12-01T00:00:00.000Z",
+        });
+      },
+    });
+    expect(fake).toBeTruthy();
+    expect(inCard("Ada Pública").getByText("v2")).toBeTruthy();
+    expect(inCard("Ada Pública").getByText("Atualização disponível")).toBeTruthy();
+    expect(screen().getByRole("button", { name: "Atualizar todos (1)" })).toBeTruthy();
+
+    await press(inCard("Ada Pública"), "Ver detalhes de Ada Pública");
+    expect(inDialog().getByRole("button", { name: "Atualizar para v2" })).toBeTruthy();
+    await press(inDialog(), "Publicar nova versão");
+    expect(calls(st, "marketplace.publishVersion")).toEqual([[ORG_ID, "11111111-1111-4111-8111-111111111111", {}]]);
+
+    await press(screen(), "Atualizar todos (1)");
+    expect(calls(st, "marketplace.syncAll")).toEqual([[ORG_ID]]);
+  });
+});
+
+function stAgentsFind(state: FakeState, id: string): Agent {
+  const found = state.agents.find((a) => a.id === id);
+  if (!found) throw new Error(`Agent ${id} not seeded`);
+  return found;
+}

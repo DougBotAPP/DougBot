@@ -1,4 +1,5 @@
-import type { AppNotification, NotificationActor } from "@dougbot/client";
+import { type AppNotification, type NotificationActor, useApprovals } from "@dougbot/client";
+import { approvalDoing } from "@dougbot/client/lib/approval-words";
 import { appCreatedLine } from "@dougbot/client/lib/apps";
 import { WORKSPACE_COMPUTER_KIND } from "@dougbot/client/lib/computer";
 import { deviceNoticeOf } from "@dougbot/client/lib/devices";
@@ -158,6 +159,7 @@ type WhatKey =
   | "issueStatus"
   | "issueDone"
   | "approval"
+  | "approvalDoing"
   | "missionFinished"
   | "missionStopped"
   | "routineFinished"
@@ -224,7 +226,10 @@ export function Headline({
 }) {
   const { t, i18n } = useTranslation();
   // A personal workspace (ADR 0159): its computer is its person's agents', and its name ("Personal") says no place.
-  const personal = isPersonal(useOrg().org);
+  const { org } = useOrg();
+  const personal = isPersonal(org);
+  // An approval says what it will do (ADR 0273), once its request is known here.
+  const approvals = useApprovals(org.id).data;
   const name = nameOf(t, dir, n.actors[0]);
   const names = namesText(
     t,
@@ -290,8 +295,12 @@ export function Headline({
       return k("issueComment", { names, count });
     case "issue_status":
       return n.latest.statusTo === "done" ? k("issueDone", { name }) : k("issueStatus", { name });
-    case "approval":
-      return k("approval", { name });
+    case "approval": {
+      const asked = n.source.approvalId ? approvals?.find((a) => a.id === n.source.approvalId) : undefined;
+      return asked
+        ? k("approvalDoing", { name, doing: approvalDoing(t, asked, i18n.language) })
+        : k("approval", { name });
+    }
     case "mission_finished":
       return k("missionFinished", { name });
     case "mission_stopped":

@@ -1,4 +1,5 @@
 import { and, asc, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
+import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgent } from "./agents";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
@@ -58,7 +59,7 @@ export const BUILTIN_TOOLS: Record<string, string[]> = {
     "image_search",
     "place_search",
   ],
-  "context:read": ["search_context", "get_summary", "expand"],
+  "context:read": ["search_context", "get_summary", "expand", "product_help"],
   "memory:write": ["remember", "update_memory", "forget", "save_how_to", "propose_instruction_change"],
   "drive:read": [
     "read_artifact",
@@ -204,6 +205,10 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   },
   get_summary: { label: "Read summary", description: "Reads the summary of a thread or period." },
   expand: { label: "Open item", description: "Opens a memory or message in full." },
+  product_help: {
+    label: "Read the help pages",
+    description: `Looks up how ${BRAND_NAME} works in its help pages, to answer questions about the app.`,
+  },
   remember: { label: "Remember", description: "Saves a note when someone asks." },
   update_memory: { label: "Update memory", description: "Corrects a saved note." },
   forget: { label: "Forget", description: "Archives a note when someone asks." },

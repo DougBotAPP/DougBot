@@ -15,6 +15,9 @@ export type AppHref =
   | `/chat/${string}?m=${string}`
   | `/chat/${string}?thread=${string}&m=${string}`
   | `/approval/${string}`
+  | `/approval/${string}?mode=refuse`
+  | `/approval-details/${string}`
+  | `/approval-text/${string}`
   | `/mission/${string}`
   | `/chat/${string}?handoff=${string}`
   | `/chat/${string}?thread=${string}&handoff=${string}`
