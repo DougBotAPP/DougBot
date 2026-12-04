@@ -16,7 +16,8 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, StyleSheet, View } from "react-native";
-import { pushPermission, unregisterPush } from "@/lib/push";
+import { pushPermission, pushSupported, unregisterPush } from "@/lib/push";
+import { pushRefusal } from "@/lib/push-support";
 import { setSoundChoice, useSoundChoice } from "@/lib/sounds";
 import { readValue, STORED } from "@/lib/storage";
 import { deviceLocale, readLocaleState, rememberLocale, setLocale } from "@/providers/i18n";
@@ -56,12 +57,13 @@ export function useSoundLabel() {
 
 /**
  * The phone's notifications as Você shows them: on when allowed and registered (read again each time the screen
- * shows, so the row is right after Notificações), and the switch.
+ * shows, so the row is right after Notificações), and the switch. Where this app can't get them at all (`supported`
+ * false) there is no on or off to say.
  */
 export function usePushSwitch() {
   const { t } = useTranslation();
   const toast = useToast();
-  const { ask } = usePush();
+  const { ask, supported } = usePush();
   const [on, setOn] = useState<boolean | null>(null);
   useFocusEffect(
     useCallback(() => {
@@ -80,7 +82,17 @@ export function usePushSwitch() {
       // Through the provider, so Conversas knows the phone was asked (our sheet won't open after this).
       const ok = await ask();
       setOn(ok);
-      if (!ok)
+      if (ok) return;
+      const why = pushRefusal(await pushSupported(), await pushPermission());
+      if (why === "unsupported")
+        toast({ title: t("mobile.me.pushNone"), subtitle: t("mobile.me.pushNoneHow"), icon: "bell" });
+      else if (why === "failed")
+        toast({
+          title: t("mobile.push.ask.failed"),
+          icon: "x",
+          action: { label: t("mobile.common.retry"), onPress: () => void set(true) },
+        });
+      else
         toast({
           title: t("mobile.me.pushOff"),
           subtitle: t("mobile.me.pushOffSub"),
@@ -89,7 +101,7 @@ export function usePushSwitch() {
         });
     } else await unregisterPush();
   };
-  return { on, set };
+  return { on: supported === false ? null : on, set, supported };
 }
 
 const NOTICE_ICONS: Record<NoticeCategory, IconName> = {
@@ -120,15 +132,20 @@ export function NotificationsPage() {
     <Page title={t("mobile.me.notifications")}>
       <View style={styles.gap} />
       <GroupedList>
-        <GroupedRow
-          label={t("mobile.me.notificationsPhone")}
-          hint={{
-            name: t("common.about", { label: t("mobile.me.notificationsPhone") }),
-            text: on ? t("mobile.me.notificationsOnHint") : t("mobile.me.notificationsOffHint"),
-          }}
-          toggle={on}
-          onPress={() => void push.set(!on)}
-        />
+        {push.supported === false ? (
+          // No switch where nothing would come of it: what this app can't do here, and where notifications do come.
+          <GroupedRow label={t("mobile.me.notificationsPhone")} sub={t("mobile.me.pushNoneHow")} subLines={5} />
+        ) : (
+          <GroupedRow
+            label={t("mobile.me.notificationsPhone")}
+            hint={{
+              name: t("common.about", { label: t("mobile.me.notificationsPhone") }),
+              text: on ? t("mobile.me.notificationsOnHint") : t("mobile.me.notificationsOffHint"),
+            }}
+            toggle={on}
+            onPress={() => void push.set(!on)}
+          />
+        )}
       </GroupedList>
       {/* No heading over nothing: the kinds show only once there are kinds to show. */}
       {prefs.isLoading && !prefs.data ? (

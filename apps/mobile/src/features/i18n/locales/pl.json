@@ -1420,6 +1420,8 @@
     "notifications": "Powiadomienia",
     "pushOff": "Powiadomienia są wyłączone",
     "pushOffSub": "Włącz je w Ustawieniach telefonu, żeby dostawać alerty.",
+    "pushNone": "Brak powiadomień na tym urządzeniu",
+    "pushNoneHow": "Ta aplikacja nie może odbierać powiadomień na tym urządzeniu. Korzystaj z DougBot w przeglądarce lub w aplikacji na komputer.",
     "language": "Język",
     "start": "Po otwarciu aplikacji",
     "startHome": "Rozmowy",

@@ -1180,6 +1180,8 @@
     "notifications": "알림",
     "pushOff": "알림이 꺼져 있어요",
     "pushOffSub": "알림을 받으려면 휴대폰 설정에서 켜 주세요.",
+    "pushNone": "이 기기에는 알림이 없습니다",
+    "pushNoneHow": "이 앱은 이 기기에서 알림을 받을 수 없습니다. 브라우저나 컴퓨터 앱에서 DougBot을 사용하세요.",
     "language": "언어",
     "start": "앱을 열 때",
     "startHome": "대화",

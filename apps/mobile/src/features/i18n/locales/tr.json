@@ -1260,6 +1260,8 @@
     "notifications": "Bildirimler",
     "pushOff": "Bildirimler kapalı",
     "pushOffSub": "Uyarı almak için telefonun Ayarlar bölümünden açın.",
+    "pushNone": "Bu cihazda bildirim yok",
+    "pushNoneHow": "Bu uygulama bu cihazda bildirim alamıyor. DougBot’u tarayıcıda veya bilgisayar uygulamasında kullanın.",
     "language": "Dil",
     "start": "Uygulama açıldığında",
     "startHome": "Sohbetler",

@@ -1260,6 +1260,8 @@
     "notifications": "Meldingen",
     "pushOff": "Meldingen staan uit",
     "pushOffSub": "Zet ze aan in de Instellingen van de telefoon om meldingen te krijgen.",
+    "pushNone": "Geen meldingen op dit apparaat",
+    "pushNoneHow": "Deze app kan op dit apparaat geen meldingen ontvangen. Gebruik DougBot in de browser of in de computerapp.",
     "language": "Taal",
     "start": "Als de app opent",
     "startHome": "Gesprekken",
