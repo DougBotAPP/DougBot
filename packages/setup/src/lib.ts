@@ -316,6 +316,10 @@ export const normalizeDomain = (input: string) =>
     .replace(/[/?#].*$/, "");
 
 export function domainProblem(domain: string): string | null {
+  // An address, with or without its port: no certificate comes for one, so it says what to do instead.
+  if (isIP(domain.replace(/^\[(.*)\](:\d+)?$/, "$1")) || isIP(domain.replace(/:\d+$/, ""))) {
+    return t().answers.domainAddress(t().ui.reachLocal);
+  }
   if (domain.endsWith(".ts.net")) return t().answers.domainTailnet;
   if (!/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$/.test(domain)) {
     return t().answers.domain;

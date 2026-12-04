@@ -109,6 +109,8 @@ Guide: ${guide}`,
     tag: "a tag looks like tag:dougbot.",
     hostname: "a device name has lowercase letters, digits and dashes, like dougbot.",
     domainTailnet: "a ts.net name comes from Tailscale: choose Tailscale instead.",
+    domainAddress: (localChoice: string) =>
+      `an IP address can't get an HTTPS certificate, and DougBot isn't opened without one. Use a domain (a subdomain of one you have works), or stop here (Ctrl-C), run the setup again and choose Tailscale (private HTTPS, no domain needed) or "${localChoice}", which you reach from your computer through an SSH tunnel.`,
     domain: "that isn't a domain name like chat.example.com.",
     smtpUrl:
       "that isn't an SMTP URL like smtps://user:password@smtp.example.com:465 (percent-encode special characters in the user and password).",

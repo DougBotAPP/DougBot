@@ -420,3 +420,16 @@ test("a domain with no DNS record says so in the person's language, with this se
     expect(out).toContain(value);
   }
 }, 60_000);
+
+test("--domain with an IP address says in Portuguese what to do instead", async () => {
+  const { out, code, written } = await setup(["--network", "domain", "--domain", "203.0.113.9"], [], {
+    LANG: "pt_BR.UTF-8",
+  });
+  expect(code).toBe(2);
+  expect(written).not.toContain(".env");
+  const said = out.replace(/[│\s]+/g, " ");
+  expect(said).toContain("um endereço IP não consegue certificado HTTPS");
+  expect(said).toContain("Tailscale");
+  expect(said).toContain("Só nesta máquina (http://localhost)");
+  expect(said).toContain("túnel SSH");
+}, 60_000);

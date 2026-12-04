@@ -103,6 +103,8 @@ Guia: ${guide}`,
     tag: "uma tag é escrita assim: tag:dougbot.",
     hostname: "o nome do aparelho só tem letras minúsculas, números e hífens, como dougbot.",
     domainTailnet: "um nome ts.net vem do Tailscale: escolha Tailscale.",
+    domainAddress: (localChoice) =>
+      `um endereço IP não consegue certificado HTTPS, e o DougBot não abre sem ele. Use um domínio (um subdomínio de um que você já tem serve), ou pare aqui (Ctrl-C), rode a instalação de novo e escolha o Tailscale (HTTPS privado, sem precisar de domínio) ou "${localChoice}", que você acessa do seu computador por um túnel SSH.`,
     domain: "isso não é um domínio como chat.exemplo.com.",
     smtpUrl:
       "isso não é um endereço SMTP como smtps://usuario:senha@smtp.exemplo.com:465 (caracteres especiais no usuário e na senha vão codificados, com %).",

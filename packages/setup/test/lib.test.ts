@@ -2051,3 +2051,20 @@ test("this server's public address as the machine shows it: the SSH session's, e
   expect(localPublicAddress({}, nics)).toBe("203.0.113.9");
   expect(localPublicAddress({}, { eth0: [nic("10.0.2.15")] })).toBeNull();
 });
+
+test("an IP address instead of a domain is refused with what to do: a domain, Tailscale, or this machine and a tunnel", () => {
+  for (const typed of [
+    "203.0.113.9",
+    "http://203.0.113.9:3000/",
+    "[2001:db8::9]",
+    "[2001:db8::9]:443",
+    "2001:db8::9",
+  ]) {
+    const problem = domainProblem(normalizeDomain(typed));
+    expect(problem).toContain("an IP address can't get an HTTPS certificate");
+    expect(problem).toContain("Tailscale");
+    expect(problem).toContain('"This machine only (http://localhost)"');
+    expect(problem).toContain("SSH tunnel");
+  }
+  expect(domainProblem("chat.example.com")).toBeNull();
+});
