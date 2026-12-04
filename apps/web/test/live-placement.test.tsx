@@ -345,7 +345,7 @@ describe("live row in the timeline", () => {
     expect(row()).toBeNull();
   });
 
-  test("two agents: no rows while they think or write, a line for each under the messages", async () => {
+  test("two agents: no rows while they think or write, one line for both under the messages", async () => {
     const { ev } = await open();
     const atlas = { threadId: null, runId: "r-atlas", agentId: ATLAS_ID };
     await ev({ type: "agent.run", ...ids, status: "running" });
@@ -354,12 +354,14 @@ describe("live row in the timeline", () => {
     const atlasRow = () => document.querySelector('[data-run-id="r-atlas"]') as HTMLElement;
     expect(row()).toBeNull();
     expect(atlasRow()).toBeNull();
-    expect(lines().sort()).toEqual(["Ada · Pensando", "Atlas · Pensando"]);
+    // Several at work share one line (27 November 2026): "Ada e Atlas · Pensando".
+    expect(lines()).toEqual(["Ada e Atlas · Pensando"]);
     await ev({ type: "agent.typing", ...atlas });
     await settle(3);
     expect(atlasRow()).toBeNull();
     expect(row()).toBeNull();
-    expect(lines().sort()).toEqual(["Ada · Pensando", "Atlas · Escrevendo"]);
+    // Doing different things, the shared line says they work.
+    expect(lines()).toEqual(["Ada e Atlas · Trabalhando"]);
   });
 
   test("steering: no mark while it waits for the pause, 'leu' under the message once read; 'Leu seu recado' in the reply's steps once it lands", async () => {

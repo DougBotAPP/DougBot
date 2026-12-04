@@ -304,7 +304,8 @@ describe("a setor's ⋯ in the sidebar", () => {
     await act(async () => fireEvent.change(within(edit).getByLabelText("Nome"), { target: { value: "APIs" } }));
     await click(within(edit).getByRole("button", { name: "Salvar" }));
     expect(calls(state, "agentGroups.update")).toEqual([
-      [INTEGRATIONS, { name: "APIs", color: "graphite", icon: "person" }],
+      // The setor's standing instructions (agentGroups.instructionsLabel) go with every save, empty when none.
+      [INTEGRATIONS, { name: "APIs", color: "graphite", icon: "person", instructions: "" }],
     ]);
     expect(rowsIn(section("APIs"))).toEqual(["Atlas"]);
 

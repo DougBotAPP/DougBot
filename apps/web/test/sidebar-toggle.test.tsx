@@ -121,21 +121,13 @@ describe("the sidebar's toggle stays in one place at every width", () => {
     expect(nav().dataset.rail).toBe("true");
   });
 
-  // The drawer is a personal workspace's at a phone's width: a team's has the tab bar, the back arrow in a
-  // conversation and the face's account sheet instead (docs/adr/doug-0055-redesign-vidro.md).
-  test("a phone-width window's drawer has the toggle in the same place, and it closes the drawer", async () => {
-    widthIs(DESKTOP_QUERY);
-    await open(personal());
-    const expanded = place();
-    cleanup();
-    media?.mockRestore();
+  // A phone's browser has no drawer since 30 November 2026: the floating tab bar, as the iPhone app (0d1431dc81),
+  // in a personal workspace too. The Mac app at that width keeps its drawer (the next test).
+  test("a phone-width browser has no drawer toggle: the tab bar takes the drawer's place", async () => {
     widthIs(COMPACT_QUERY);
     await open(personal());
-    await click(screen().getAllByRole("button", { name: "Abrir menu" })[0] as HTMLElement);
-    expect(nav().dataset.open).toBe("true");
-    expect(place()).toEqual(expanded);
-    await click(toggle());
-    expect(nav().dataset.open).toBe("false");
+    expect(screen().queryByRole("button", { name: "Abrir menu" })).toBeNull();
+    expect(document.querySelector(".ac-tabbar__capsule")).toBeTruthy();
   });
 
   test("in the Mac app the title bar carries it at a tablet's width too, and it opens the drawer when the window is that narrow", async () => {

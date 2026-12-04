@@ -73,16 +73,16 @@ describe("while it works its quiet line alone says it: no row in the conversatio
     expect(line()?.textContent).not.toMatch(/\d+ s/);
   });
 
-  test("someone typing beside it: her line under the messages, 'João está digitando…' in the bar", async () => {
+  test("someone typing beside it: one line under the messages says both, 'João está digitando…' after her step", async () => {
     const { ev } = await open();
     await thinking(ev);
     await typing(ev);
     await settle(2);
+    // Who types joins the agent's line (27 November 2026), no bar of its own.
     expect(said()).toStartWith("Ada · Mexendo nos arquivos do PC");
-    expect(bar().querySelector(".ac-typing__text")?.textContent).toBe("João está digitando…");
-    // His face alone in the bar, no clock and no stop there.
-    expect(bar().querySelectorAll(".ac-typing__tok")).toHaveLength(1);
-    expect(bar().querySelector(".ac-typing__elapsed, .stop-run")).toBeNull();
+    expect(said()).toEndWith(" · João está digitando…");
+    expect(bar()?.textContent ?? "").toBe("");
+    expect(line()?.textContent).not.toMatch(/\d+ s/);
   });
 });
 

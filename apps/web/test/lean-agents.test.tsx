@@ -119,7 +119,8 @@ describe("Painel de IA", () => {
     ]);
     expect(choices[2]).toContain("Claude Haiku 5.5");
     await click(within(dialog).getAllByRole("radio")[2] as HTMLElement);
-    expect(within(dialog).getByRole("button", { name: "Trocar para Claude Haiku 5.5" })).toBeTruthy();
+    // From where to where (29 November 2026): the account goes with the model when the choice moves to another one.
+    expect(within(dialog).getByRole("button", { name: /^Trocar para Claude Haiku 5\.5( · .+)?$/ })).toBeTruthy();
     expect(within(dialog).getByRole("link", { name: "Mais opções" }).getAttribute("href")).toBe(
       `/org/${ORG_ID}/agents/${ADA_ID}?tab=settings&sec=brain`,
     );

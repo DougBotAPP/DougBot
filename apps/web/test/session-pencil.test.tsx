@@ -6,7 +6,10 @@ setupDom();
 import type { ConversationSession, Message } from "@dougbot/client";
 import { sessionFresh } from "@dougbot/client/lib/session-fresh";
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ATLAS_ID, createFakeApi, ORG_ID, seedDm, seedState } from "./fake-api";
+
+const DM_ID = `dm-${ATLAS_ID}`;
+
 import { renderApp, screen, settle } from "./render";
 
 /**
@@ -49,7 +52,9 @@ async function open() {
     messages: async () => ({ messages: [] }),
     reopen: async () => ({ session: null }),
   };
-  const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+  // Sessions are a DM's with an agent (a group is everyone's: the owner, 25 November 2026).
+  seedDm(state, { type: "agent", id: ATLAS_ID });
+  const r = await renderApp(`/org/${ORG_ID}/dm/agent/${ATLAS_ID}`, { api });
   const socket = r.sockets.last();
   await act(async () => socket.open());
   await settle(8);
@@ -62,7 +67,9 @@ const press = async () => {
   await settle(6);
 };
 const send = async (text: string) => {
-  const box = screen().getByRole("combobox", { name: "Mensagem para #eng" });
+  const box = screen()
+    .getAllByRole("combobox")
+    .find((b) => b.getAttribute("aria-label")?.startsWith("Mensagem para")) as HTMLElement;
   await act(async () => fireEvent.change(box, { target: { value: text } }));
   await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
   await settle(6);
@@ -83,7 +90,7 @@ describe("the new-session pencil", () => {
       // The agent's answer arrives live too.
       const reply: Message = {
         id: `reply-${round}`,
-        channelId: ENG_ID,
+        channelId: DM_ID,
         threadId: null,
         author: { type: "agent", id: ATLAS_ID },
         body: "Feito.",
@@ -95,8 +102,8 @@ describe("the new-session pencil", () => {
       await act(async () =>
         socket.push({
           type: "event",
-          channelId: ENG_ID,
-          event: { type: "message.created", channelId: ENG_ID, messageId: reply.id, message: reply },
+          channelId: DM_ID,
+          event: { type: "message.created", channelId: DM_ID, messageId: reply.id, message: reply },
         }),
       );
       await settle(4);

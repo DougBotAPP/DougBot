@@ -604,9 +604,9 @@ describe("Grupo", () => {
     const row = screen()
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("Achei a causa")) as HTMLElement;
+    // The hover bar keeps Reagir, Responder and "…" only: the counts live in the pills.
     const bar = within(row).getByRole("toolbar", { name: "Ações da mensagem de Ada" });
-    const counts = [...bar.querySelectorAll(".ac-msg__reaction-count")].map((c) => c.textContent);
-    expect(counts).toEqual(["1.284", "37"]);
+    expect(bar.querySelectorAll(".ac-msg__reaction-count").length).toBe(0);
     const pills = [...row.querySelectorAll(".ac-reacts .ac-react .tabular")].map((c) => c.textContent);
     expect(pills).toEqual(["1.284", "37"]);
   });
@@ -616,24 +616,28 @@ describe("Grupo", () => {
     const reply = screen()
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("Achei a causa")) as HTMLElement;
-    await act(async () => fireEvent.mouseEnter(reply));
-    const bar = within(reply).getByRole("toolbar", { name: "Ações da mensagem de Ada" });
-    const up = within(bar).getByRole("button", { name: "Útil" });
-    expect(up.getAttribute("aria-pressed")).toBe("false");
-    await act(async () => fireEvent.click(up));
-    await settle(4);
+    // The hover bar keeps Reagir, Responder and "…": Útil, Não ajudou and Corrigir resposta are in its menu.
+    const pick = async (name: string) => {
+      await act(async () => fireEvent.mouseEnter(reply));
+      const bar = within(reply).getByRole("toolbar", { name: "Ações da mensagem de Ada" });
+      expect(within(bar).queryByRole("button", { name })).toBeNull();
+      const more = within(bar).getByRole("button", { name: "Mais ações da mensagem" });
+      more.focus();
+      await act(async () => {
+        fireEvent.keyDown(more, { key: "Enter" });
+        fireEvent.keyUp(more, { key: "Enter" });
+      });
+      await act(() => new Promise((r) => setTimeout(r, 0)));
+      await act(async () => fireEvent.click(within(screen().getByRole("menu")).getByRole("menuitem", { name })));
+      await settle(4);
+    };
+    await pick("Útil");
     expect(state.calls.find((c) => c.method === "chat.react")?.args).toEqual([ORG_ID, "m-2", "+1"]);
-    const pressed = within(bar).getByRole("button", { name: "Útil" });
-    expect(pressed.getAttribute("aria-pressed")).toBe("true");
-    // Pressed with its count: one plate around the icon and the "1", never the square of an icon alone.
-    expect(pressed.querySelector(".ac-msg__reaction-count")?.textContent).toBe("1");
-    expect(pressed.classList.contains("ac-btn--icon")).toBe(false);
     // 👎 replaces 👍.
-    await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Não ajudou" })));
-    await settle(4);
+    await pick("Não ajudou");
     expect(state.calls.find((c) => c.method === "chat.unreact")?.args).toEqual([ORG_ID, "m-2", "+1"]);
     expect(state.calls.filter((c) => c.method === "chat.react").at(-1)?.args[2]).toBe("-1");
-    await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Corrigir resposta" })));
+    await pick("Corrigir resposta");
     const dialog = screen().getByRole("dialog", { name: "Corrigir a resposta da Ada" });
     await act(async () =>
       fireEvent.change(within(dialog).getByLabelText("Como deveria ser"), {

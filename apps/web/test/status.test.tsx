@@ -41,10 +41,26 @@ const badgeOf = (el: Element | null | undefined) => el?.querySelector(".ac-prese
  * The account's card (the row opens the workspace's own menu) → "Definir status": what I'm up to,
  * "O que você está fazendo?", or my line once I wrote one.
  */
+const press = (el: HTMLElement, key: string) =>
+  act(async () => {
+    el.focus();
+    fireEvent.keyDown(el, { key });
+    fireEvent.keyUp(el, { key });
+  });
 const openDialog = async () => {
-  await click(account());
+  const face = account();
+  // The rail's card opens its menu beside it (a menu opens from the keyboard or a pointer, not a bare click);
+  // the full sidebar's opens the workspace's full-screen menu.
+  if (face.getAttribute("aria-haspopup") === "menu") await press(face, "Enter");
+  else await click(face);
   await settle(3);
-  await click(screen().getByRole("menuitem", { name: "Definir status" }));
+  const item = screen().getByRole("menuitem", { name: "Definir status" });
+  if (item.getAttribute("aria-haspopup") === "menu") {
+    // Beside the rail "Definir status" holds the choices; its last one writes the line.
+    await press(item, "ArrowRight");
+    await settle(2);
+    await click(screen().getByRole("menuitem", { name: "O que você está fazendo?" }));
+  } else await click(item);
   // The status dialog opens a tick after the full-screen menu closes.
   await settle(4);
   return screen().getByRole("dialog", { name: "Definir status" });
