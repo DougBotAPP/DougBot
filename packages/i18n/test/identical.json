@@ -1393,7 +1393,8 @@
       "crm.contactsTitle",
       "crm.fields.notes",
       "crm.contactsCount",
-      "meetings.hub.schedule.minutes"
+      "meetings.hub.schedule.minutes",
+      "media.word.photo"
     ],
     "de": [
       "approval.draft.bcc",
@@ -2456,7 +2457,8 @@
       "lab.folders.inOther",
       "integrations.badge",
       "crm.fields.email",
-      "meetings.hub.schedule.minutes"
+      "meetings.hub.schedule.minutes",
+      "media.word.file"
     ],
     "nl": [
       "approval.draft.bcc",
@@ -4332,7 +4334,8 @@
       "crm.fields.email",
       "crm.fields.domain",
       "crm.edit",
-      "calibration.levelLabel"
+      "calibration.levelLabel",
+      "media.word.file"
     ],
     "tr": [
       "liveVoice.phoneLine.gptLive",

@@ -2857,6 +2857,9 @@
     "making": "Kod oluşturuluyor…",
     "stepApp": "DougBot uygulamasını telefonunuza yükleyin.",
     "stepAppTestflight": "iPhone'da DougBot'u TestFlight ile yükleyin (kod {{code}}).",
+    "stepAndroidApk": "Android’de telefonun tarayıcısında <0>{{page}}</0> adresini açın ve APK dosyasını yükleyin.",
+    "stepIphoneSoon": "iPhone’da uygulama henüz yok.",
+    "stepAndroidSoon": "Android’de uygulama henüz yok.",
     "stepTailscale": "Telefonunuza Tailscale'i kurun ve bu sunucuyla aynı Tailscale hesabıyla giriş yapın.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -12954,7 +12957,9 @@
   "media": {
     "word": {
       "gif": "GIF",
-      "sticker": "Çıkartma"
+      "sticker": "Çıkartma",
+      "photo": "📷 Fotoğraf",
+      "file": "Dosya"
     },
     "gifMark": "GIF",
     "giphy": "GIPHY",

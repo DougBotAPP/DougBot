@@ -12,7 +12,7 @@ import type { ArtifactDeps } from "./artifacts";
 import { earlierSessionOf } from "./conversation-sessions";
 import { errorNumber } from "./errors";
 import { mediaOf } from "./media";
-import { voiceOf } from "./message-preview";
+import { type PreviewMediaKind, previewMediaKind, voiceOf } from "./message-preview";
 import { type NoticePrefs, noticeOn, readNoticePrefs } from "./notice-prefs";
 import type { NotificationActor, NotificationLatest, NotificationSource } from "./notifications";
 import { enqueue } from "./outbox";
@@ -344,16 +344,22 @@ async function sentMediaOf(
   kind: string,
   source: NotificationSource,
   latest: NotificationLatest,
-): Promise<"gif" | "sticker" | "voice" | null> {
-  if (!SAID_KINDS.has(kind) || latest.text?.trim()) return null;
+): Promise<PreviewMediaKind | null> {
+  if (!SAID_KINDS.has(kind)) return null;
   const carried = "media" in latest ? latest.media : undefined;
-  if (carried === "gif" || carried === "sticker" || carried === "voice") return carried;
+  // A picture with no words: the text carried is its file's name, which the push says as "📷 Photo" instead.
+  if (carried === "photo") return carried;
+  if (latest.text?.trim()) return null;
+  if (carried) return carried;
   if (!source.messageId) return null;
   const [message] = await db
-    .select({ meta: schema.messages.meta })
+    .select({ body: schema.messages.body, meta: schema.messages.meta })
     .from(schema.messages)
     .where(and(eq(schema.messages.orgId, orgId), eq(schema.messages.id, source.messageId)));
-  return voiceOf(message?.meta) ? "voice" : (mediaOf(message?.meta)?.kind ?? null);
+  if (!message) return null;
+  return voiceOf(message.meta)
+    ? "voice"
+    : (mediaOf(message.meta)?.kind ?? previewMediaKind(message.body, message.meta));
 }
 
 /**

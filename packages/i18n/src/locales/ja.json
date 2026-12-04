@@ -2785,6 +2785,9 @@
     "making": "コードを作成中…",
     "stepApp": "スマートフォンにagentesアプリをインストールしてください。",
     "stepAppTestflight": "iPhone では TestFlight から DougBot をインストールします（コード {{code}}）。",
+    "stepAndroidApk": "Androidでは、スマートフォンのブラウザで<0>{{page}}</0>を開き、APKファイルをインストールします。",
+    "stepIphoneSoon": "iPhoneでは、アプリはまだ利用できません。",
+    "stepAndroidSoon": "Androidでは、アプリはまだ利用できません。",
     "stepTailscale": "スマートフォンにTailscaleをインストールし、このサーバーと同じTailscaleアカウントでサインインしてください。",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -12549,7 +12552,9 @@
   "media": {
     "word": {
       "gif": "GIF",
-      "sticker": "スタンプ"
+      "sticker": "スタンプ",
+      "photo": "📷 写真",
+      "file": "ファイル"
     },
     "gifMark": "GIF",
     "giphy": "GIPHY",

@@ -156,6 +156,59 @@ describe("the iPhone app through TestFlight", () => {
     expect(within(app).queryAllByRole("button")).toEqual([]);
   });
 
+  const APK = "https://pub-example.r2.dev/doug-android.apk";
+
+  test("Parear celular says each phone's way in: the iPhone's invitation, and the APK for Android", async () => {
+    const state = seedState();
+    state.instance = { testflight: TESTFLIGHT, androidApk: APK };
+    state.phoneServer = "https://time.example.com";
+    const dialog = await openPhoneDialog(state);
+    const app = within(dialog).getAllByRole("listitem")[0] as HTMLElement;
+    expect(app.textContent).toContain("No iPhone, instale o DougBot pelo TestFlight (código AEMk4kub).");
+    expect(app.textContent).toContain(
+      "No Android, abra time.example.com/download no navegador do celular e instale o arquivo APK.",
+    );
+    expect(
+      within(app)
+        .getByRole("link", { name: /Baixar o APK/ })
+        .getAttribute("href"),
+    ).toBe(APK);
+  });
+
+  test("with only one phone's app offered, the other system is told it isn't there yet", async () => {
+    const state = seedState();
+    state.instance = { testflight: null, androidApk: APK };
+    const dialog = await openPhoneDialog(state);
+    const app = within(dialog).getAllByRole("listitem")[0] as HTMLElement;
+    expect(app.textContent).toContain("No iPhone, o app ainda não está disponível.");
+    expect(
+      within(app)
+        .getByRole("link", { name: /Baixar o APK/ })
+        .getAttribute("href"),
+    ).toBe(APK);
+    expect(within(app).queryByRole("link", { name: /Abrir o convite/ })).toBeNull();
+    cleanup();
+    const iphone = seedState();
+    iphone.instance = { testflight: TESTFLIGHT, androidApk: null };
+    const only = await openPhoneDialog(iphone);
+    expect(only.textContent).toContain("No Android, o app ainda não está disponível.");
+    expect(within(only).queryByRole("link", { name: /Baixar o APK/ })).toBeNull();
+  });
+
+  // The longest address a server answers at, for the layout check.
+  test("on a tailnet with an APK, Tailscale comes first: the phone gets the APK from this server", async () => {
+    const state = seedState();
+    state.instance = { testflight: TESTFLIGHT, androidApk: APK };
+    state.phoneServer = "https://servidor-da-padaria-do-bairro.tail1234.ts.net";
+    const dialog = await openPhoneDialog(state);
+    const steps = within(dialog)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent ?? "");
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toContain("Instale o Tailscale no celular");
+    expect(steps[1]).toContain("servidor-da-padaria-do-bairro.tail1234.ts.net/download");
+  });
+
   test("Apps do DougBot: the iPhone card, its three steps in the app's words, and the pairing QR code", async () => {
     const state = seedState();
     state.instance = { testflight: TESTFLIGHT, cloud: false, url: "https://time.example.com" };

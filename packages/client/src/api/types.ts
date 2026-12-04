@@ -3978,8 +3978,11 @@ export interface ReplyRef {
 
 // ── GIFs and stickers in chat (ADR 0091) ──────────────────────────────────────
 
-/** A message's media: a GIF or one of an agent's stickers. */
-export type MediaKind = "gif" | "sticker" | "voice";
+/**
+ * What a message with no words of its own was, as a preview, a quote or a notification names it: a GIF, one of an
+ * agent's stickers, a voice message, a picture or another file.
+ */
+export type MediaKind = "gif" | "sticker" | "voice" | "photo" | "file";
 
 /**
  * `message.meta.voice` (ADR 0100): the message is this recording. `message.body` holds its words for the agents; people

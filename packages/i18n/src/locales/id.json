@@ -2785,6 +2785,9 @@
     "making": "Membuat kode…",
     "stepApp": "Pasang aplikasi DougBot di ponselmu.",
     "stepAppTestflight": "Di iPhone, pasang DougBot lewat TestFlight (kode {{code}}).",
+    "stepAndroidApk": "Di Android, buka <0>{{page}}</0> di browser ponsel lalu pasang file APK.",
+    "stepIphoneSoon": "Di iPhone, aplikasinya belum tersedia.",
+    "stepAndroidSoon": "Di Android, aplikasinya belum tersedia.",
     "stepTailscale": "Pasang Tailscale di ponselmu dan masuk dengan akun Tailscale yang sama dengan server ini.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -12600,7 +12603,9 @@
   "media": {
     "word": {
       "gif": "GIF",
-      "sticker": "Stiker"
+      "sticker": "Stiker",
+      "photo": "📷 Foto",
+      "file": "File"
     },
     "gifMark": "GIF",
     "giphy": "GIPHY",

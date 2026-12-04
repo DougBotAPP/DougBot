@@ -7013,6 +7013,15 @@
   "openOnPhone.stepAppTestflight": {
     "value": "On an iPhone, install DougBot through TestFlight (code {{code}})."
   },
+  "openOnPhone.stepAndroidApk": {
+    "value": "On Android, open <0>{{page}}</0> in the phone's browser and install the APK file."
+  },
+  "openOnPhone.stepIphoneSoon": {
+    "value": "On an iPhone, the app isn't available yet."
+  },
+  "openOnPhone.stepAndroidSoon": {
+    "value": "On Android, the app isn't available yet."
+  },
   "openOnPhone.stepTailscale": {
     "value": "Install Tailscale on your phone and sign in with the same Tailscale account as this server."
   },
@@ -31358,6 +31367,12 @@
   },
   "media.word.sticker": {
     "value": "Sticker"
+  },
+  "media.word.photo": {
+    "value": "📷 Photo"
+  },
+  "media.word.file": {
+    "value": "File"
   },
   "media.gifMark": {
     "value": "GIF"

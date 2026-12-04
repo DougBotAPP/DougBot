@@ -2931,6 +2931,9 @@
     "making": "Creazione del codice…",
     "stepApp": "Installa l'app DougBot sul telefono.",
     "stepAppTestflight": "Su un iPhone, installa DougBot con TestFlight (codice {{code}}).",
+    "stepAndroidApk": "Su Android, apri <0>{{page}}</0> nel browser del telefono e installa il file APK.",
+    "stepIphoneSoon": "Su iPhone l’app non è ancora disponibile.",
+    "stepAndroidSoon": "Su Android l’app non è ancora disponibile.",
     "stepTailscale": "Installa Tailscale sul telefono e accedi con lo stesso account Tailscale di questo server.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -13483,7 +13486,9 @@
   "media": {
     "word": {
       "gif": "GIF",
-      "sticker": "Sticker"
+      "sticker": "Sticker",
+      "photo": "📷 Foto",
+      "file": "File"
     },
     "gifMark": "GIF",
     "giphy": "GIPHY",

@@ -2929,6 +2929,9 @@ export const ptBR = {
     making: "Gerando o código…",
     stepApp: "Instale o app DougBot no celular.",
     stepAppTestflight: "No iPhone, instale o DougBot pelo TestFlight (código {{code}}).",
+    stepAndroidApk: "No Android, abra <0>{{page}}</0> no navegador do celular e instale o arquivo APK.",
+    stepIphoneSoon: "No iPhone, o app ainda não está disponível.",
+    stepAndroidSoon: "No Android, o app ainda não está disponível.",
     stepTailscale: "Instale o Tailscale no celular e entre com a mesma conta do Tailscale deste servidor.",
     appStore: "App Store",
     googlePlay: "Google Play",
@@ -13472,7 +13475,7 @@ export const ptBR = {
   /** GIFs and the agents' stickers in chat (ADR 0091). */
   media: {
     /** What stands for a message's GIF or sticker where its text would show (lists, quotes, the inbox). */
-    word: { gif: "GIF", sticker: "Figurinha" },
+    word: { gif: "GIF", sticker: "Figurinha", photo: "📷 Foto", file: "Arquivo" },
     /** The small mark on a GIF in a message. */
     gifMark: "GIF",
     /** Where GIFs come from (the provider's name, as it writes it). */

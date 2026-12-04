@@ -3041,6 +3041,11 @@ export const en = {
     stepApp: "Install the DougBot app on your phone.",
     /** The iPhone app through TestFlight (doug-0055): its invitation's code beside the link that opens it. */
     stepAppTestflight: "On an iPhone, install DougBot through TestFlight (code {{code}}).",
+    /** The Android app as an APK file: the page the phone's browser opens to get it (the server's /download). */
+    stepAndroidApk: "On Android, open <0>{{page}}</0> in the phone's browser and install the APK file.",
+    /** Said in its system's place while the server offers the other system's app only. */
+    stepIphoneSoon: "On an iPhone, the app isn't available yet.",
+    stepAndroidSoon: "On Android, the app isn't available yet.",
     stepTailscale: "Install Tailscale on your phone and sign in with the same Tailscale account as this server.",
     /** The links to Tailscale in each store, after the step: the store's own name. */
     appStore: "App Store",
@@ -13487,7 +13492,7 @@ export const en = {
     },
   },
   media: {
-    word: { gif: "GIF", sticker: "Sticker" },
+    word: { gif: "GIF", sticker: "Sticker", photo: "📷 Photo", file: "File" },
     gifMark: "GIF",
     giphy: "GIPHY",
     gifTitled: "GIF: {{title}}",

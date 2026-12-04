@@ -70,6 +70,7 @@ export const strings: Partial<PushStrings> = {
   sentGif: "GIF를 보냈어요",
   sentSticker: "스티커를 보냈어요",
   sentVoice: "음성 메시지를 보냈어요",
+  sentPhoto: "📷 사진",
   usageWarningTitle: (p) => `이번 달 한도의 ${p}%를 사용했어요`,
   usageReachedMineTitle: "이번 달 사용 한도에 도달했어요",
   usageMineBody: "탭해서 사용량을 확인하세요.",

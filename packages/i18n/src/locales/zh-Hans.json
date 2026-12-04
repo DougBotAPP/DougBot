@@ -2785,6 +2785,9 @@
     "making": "正在生成二维码…",
     "stepApp": "在手机上安装 DougBot 应用。",
     "stepAppTestflight": "在 iPhone 上通过 TestFlight 安装 DougBot（代码 {{code}}）。",
+    "stepAndroidApk": "在 Android 手机上，用手机浏览器打开 <0>{{page}}</0>，然后安装 APK 文件。",
+    "stepIphoneSoon": "iPhone 版应用暂未提供。",
+    "stepAndroidSoon": "Android 版应用暂未提供。",
     "stepTailscale": "在手机上安装 Tailscale，并用与这台服务器相同的 Tailscale 账号登录。",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -12621,7 +12624,9 @@
   "media": {
     "word": {
       "gif": "动图",
-      "sticker": "贴纸"
+      "sticker": "贴纸",
+      "photo": "📷 照片",
+      "file": "文件"
     },
     "gifMark": "GIF",
     "giphy": "GIPHY",

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { TFunction } from "i18next";
 import type { Message } from "../src/api/types";
 import { createHttpApi } from "../src/index";
+import { noticeLine } from "../src/lib/island";
 import {
   GIF_CATEGORY_IDS,
   gifLabel,
@@ -10,6 +11,7 @@ import {
   hitText,
   isMediaAfterReply,
   mediaKindOf,
+  mediaWord,
   messageMediaOf,
   postedMedia,
   quoteText,
@@ -18,7 +20,7 @@ import {
   stickerMedia,
   textOrMedia,
 } from "../src/lib/media";
-import { previewBody } from "../src/lib/message-body";
+import { latestText, previewBody } from "../src/lib/message-body";
 import { localMeta, replyOf } from "../src/lib/reply";
 import { buildTimeline } from "../src/lib/timeline";
 
@@ -26,6 +28,8 @@ import { buildTimeline } from "../src/lib/timeline";
 const WORDS: Record<string, string> = {
   "media.word.gif": "GIF",
   "media.word.sticker": "Figurinha",
+  "media.word.photo": "📷 Foto",
+  "media.word.file": "Arquivo",
   "media.gifTitled": "GIF: {{title}}",
   "media.stickerOf": "Figurinha do {{name}}: {{mood}}",
   "media.stickerOf_female": "Figurinha da {{name}}: {{mood}}",
@@ -241,5 +245,27 @@ describe("HTTP client (ADR 0091)", () => {
     const media = { kind: "gif", id: "abc" } as const;
     await api.chat.post("o1", "c1", { body: "", clientId: "k1", media });
     expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ body: "", clientId: "k1", media });
+  });
+});
+
+describe("a message of only files, wherever a line of it shows", () => {
+  const meta = (name: string) => ({ file: { kind: "photo", name } });
+  test("a conversation's last message says photo, or the file's name whole", () => {
+    expect(previewBody(t, "IMG_2041.jpg", meta("IMG_2041.jpg"), "photo")).toBe("📷 Foto");
+    // A server's text that read the name as Markdown never wins over the name itself.
+    expect(previewBody(t, "init.py", { file: { kind: "file", name: "__init__.py" } }, "file")).toBe("__init__.py");
+    expect(previewBody(t, "", null, "file")).toBe("Arquivo");
+  });
+
+  test("the inbox, a search hit, a notice and a message's own line say it the same way", () => {
+    expect(latestText(t, { text: "praia.png", meta: meta("praia.png"), media: "photo" })).toBe("📷 Foto");
+    expect(latestText(t, { text: "contrato.pdf", media: "file" })).toBe("contrato.pdf");
+    expect(hitText(t, { snippet: "praia.png", mediaKind: "photo" })).toBe("📷 Foto");
+    expect(textOrMedia(t, "", { artifacts: [{ id: "a", title: "praia.png" }] })).toBe("📷 Foto");
+    expect(textOrMedia(t, "", { artifacts: [{ id: "a", title: "contrato.pdf" }] })).toBe("contrato.pdf");
+    expect(textOrMedia(t, "", { artifacts: [{ id: "a", deleted: true }] })).toBe("");
+    expect(textOrMedia(t, "olha", { artifacts: [{ id: "a", title: "praia.png" }] })).toBe("olha");
+    const n = { kind: "dm" as const, latest: { text: "praia.png", media: "photo" as const } };
+    expect(noticeLine(n, (kind) => mediaWord(t, kind))).toBe("📷 Foto");
   });
 });
