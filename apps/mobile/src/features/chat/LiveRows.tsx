@@ -16,7 +16,7 @@ import {
   someoneTypes,
 } from "@dougbot/client/lib/activity";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { barStep } from "@dougbot/client/lib/work";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -153,6 +153,28 @@ export function WorkingLine({
   // The run whose steps the sheet shows: by its id, so a later run never opens with it.
   const [stepsOf, setStepsOf] = useState<string | null>(null);
   if (entries.length === 0) return rest;
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): an agent at work, or waiting
+  // on the one it asked, is three dots in a quiet bubble and Parar; no step, no clock, no question to another agent.
+  if (org && calmChat(org) && agents.length > 0)
+    return (
+      <View style={inline ? styles.inline : styles.dock}>
+        <Animated.View
+          entering={reduced ? undefined : LINE_IN}
+          exiting={reduced ? undefined : LINE_OUT}
+          style={styles.calm}
+          accessible
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={t("channel.writing")}
+        >
+          <View style={[styles.calmBubble, { backgroundColor: c.bubbleTheirs, borderColor: c.bubbleTheirsEdge }]}>
+            <TypingDots color={c.muted} large />
+          </View>
+          {stop && stop.runs.length > 0 ? (
+            <LineStop runs={stop.runs} onStop={stop.onStop} about={stop.about} place="word" />
+          ) : null}
+        </Animated.View>
+      </View>
+    );
   // The one agent it speaks for; a question it asks keeps its own phrase.
   const away = awayRun(entries, runs);
   // What the run says it is doing (`WorkingRun.label`, the server's lay words) first, else its current step.
@@ -774,13 +796,17 @@ function RecordingBar({
  * Three dots rising in turn while only people type (the web's `.ac-typing__dots`); still with Reduce Motion. On the
  * UI thread (`useLoop`).
  */
-function TypingDots({ color }: { color: string }) {
+function TypingDots({ color, large = false }: { color: string; large?: boolean }) {
   const reduced = useReducedMotion();
   const phase = useLoop(MARK_ROUND_MS, !reduced);
   return (
-    <View style={styles.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View
+      style={[styles.dots, large && styles.dotsLarge]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       {[0, 1, 2].map((i) => (
-        <TypingDot key={i} color={color} phase={phase} index={i} still={reduced} />
+        <TypingDot key={i} color={color} phase={phase} index={i} still={reduced} large={large} />
       ))}
     </View>
   );
@@ -791,11 +817,14 @@ function TypingDot({
   phase,
   index,
   still,
+  large = false,
 }: {
   color: string;
   phase: SharedValue<number>;
   index: number;
   still: boolean;
+  /** Calm chat's bubble: 8-point dots. */
+  large?: boolean;
 }) {
   const rise = useAnimatedStyle(() => {
     // A 1.2 s round, each dot 0.15 s after the one before: up and bright at 30% of its round.
@@ -803,10 +832,22 @@ function TypingDot({
     const up = still ? 0 : Math.max(0, 1 - Math.abs(at / 1.2 - 0.3) / 0.3);
     return { opacity: 0.4 + 0.6 * up, transform: [{ translateY: -2 * up }] };
   });
-  return <Animated.View style={[styles.dot, { backgroundColor: color }, rise]} />;
+  return <Animated.View style={[styles.dot, large && styles.dotLarge, { backgroundColor: color }, rise]} />;
 }
 
 const styles = StyleSheet.create({
+  // Calm chat's agent at work: a 40-point round bubble of dots on the words' column, Parar beside it.
+  calm: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 40 },
+  calmBubble: {
+    minHeight: 40,
+    paddingHorizontal: 16,
+    justifyContent: "center",
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderCurve: "continuous",
+  },
+  dotsLarge: { gap: 6 },
+  dotLarge: { width: 8, height: 8, borderRadius: 4 },
   // A stop at a row's end never raises the line it ends (24 points drawn in a 16-point line).
   rowStop: {
     width: 24,

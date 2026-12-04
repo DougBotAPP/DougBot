@@ -4731,7 +4731,8 @@
       "adminOnly": "Łączy go administrator",
       "continuing": "Połączono, kontynuuje",
       "asked": "Czeka, aż {{names}} to połączy",
-      "expired": "Już nie czeka na {{name}}"
+      "expired": "Już nie czeka na {{name}}",
+      "connector": "Łącznik"
     },
     "invite": {
       "title_one": "Zaproś {{count}} osobę",
@@ -5897,7 +5898,8 @@
     "skip": "Pomiń",
     "skipFailed": "Nie udało się pominąć pytania. Spróbuj ponownie.",
     "dismissed": "Pytanie pominięte przez: {{name}}.",
-    "dismissedByYou": "Pominięto to pytanie."
+    "dismissedByYou": "Pominięto to pytanie.",
+    "orAnswerInChat": "Albo odpowiedz w czacie poniżej"
   },
   "ask": {
     "kindOther": {

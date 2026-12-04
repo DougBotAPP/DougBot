@@ -99,10 +99,11 @@ describe("agents it talked to: one round pill under the reply it belongs to", ()
     expect(pill).toContain("borderWidth: StyleSheet.hairlineWidth,");
     expect(pill).not.toContain("boxShadow");
     expect(pill).toContain("accessibilityLabel={label}");
-    // How it went and its time never shrink; the names give way.
+    // Its time never shrinks; the names and how it went give way, inside the rim.
     expect(pill).toContain('time: { fontVariant: ["tabular-nums"], flexShrink: 0 },');
-    expect(pill).toContain('from: { fontWeight: "600", flexShrink: 1 },');
-    expect(pill).toContain('name: { fontWeight: "600", flexShrink: 0.0001 },');
+    expect(pill).toContain('from: { fontWeight: "600", flexShrink: 1, minWidth: 0 },');
+    expect(pill).toContain('name: { fontWeight: "600", flexShrink: 0.0001, minWidth: 0 },');
+    expect(pill).toContain('overflow: "hidden",');
   });
 
   test("live: the working line carries the pair, the one asking and the one asked, while the turn works", () => {

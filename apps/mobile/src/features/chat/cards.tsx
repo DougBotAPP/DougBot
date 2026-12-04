@@ -9,7 +9,7 @@ import {
   useDecideApproval,
   useDecideApprovals,
 } from "@dougbot/client";
-import { questionWaitsOn } from "@dougbot/client/lib/agent-questions";
+import { choiceLetter, questionParts, questionWaitsOn } from "@dougbot/client/lib/agent-questions";
 import {
   threadWorkState,
   threadWorkTone,
@@ -46,14 +46,15 @@ import {
 import { formatTime, nextLabel, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { importantApproval } from "@dougbot/ui/motion/micro";
 import { Image } from "expo-image";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ComponentRef, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { useOrg } from "@/providers/org";
+import { useOrg, useOrgMaybe } from "@/providers/org";
 import { ACT_LINE, Button, Count, HoldButton, Icon, PixelOrbit, Text, useReducedMotion, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { approvalAction, approvalRisk, approveAlwaysToast } from "../approvals/logic";
@@ -769,6 +770,7 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
   const asks = useAskStore();
   const [answered, setAnswered] = useState<AgentQuestion | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
+  const calm = calmChat(useOrgMaybe()?.org);
   const q = answered ?? question;
   const choices = q.choices ?? [];
   // Refused because it ended (someone answered, its run stopped): the card closes here, even if no event came.
@@ -859,6 +861,21 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
       />
     );
   }
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): its words, lettered choices
+  // and a ×, as on the web; the composer answers it in words.
+  if (calm)
+    return (
+      <CalmQuestion
+        id={q.id}
+        text={q.text}
+        choices={choices}
+        busy={busy}
+        picking={picking}
+        skipping={skipping}
+        onPick={(choice) => void answer({ choice })}
+        onSkip={skip}
+      />
+    );
   return (
     <AskCard
       id={q.id}
@@ -929,6 +946,96 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
         </AskFoot>
       }
     />
+  );
+}
+
+/**
+ * An open question in calm chat: the question in bold with a × that skips it, what it found in muted words, the
+ * choices as lettered rows, and under the card, outside it, that the composer answers it too. It tells the
+ * conversation where it is while it waits, as `AskCard` does.
+ */
+function CalmQuestion({
+  id,
+  text,
+  choices,
+  busy,
+  picking,
+  skipping,
+  onPick,
+  onSkip,
+}: {
+  id: string;
+  text: string;
+  choices: readonly string[];
+  busy: boolean;
+  picking: string | null;
+  skipping: boolean;
+  onPick: (choice: string) => void;
+  onSkip: () => void;
+}) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const store = useAskStore();
+  const slot = useRef<ComponentRef<typeof View>>(null);
+  useLayoutEffect(() => {
+    const card = slot.current;
+    if (!store || !card) return;
+    return store.register(id, card);
+  }, [store, id]);
+  const { title, body } = questionParts(text);
+  return (
+    <View style={styles.qWrap}>
+      <View ref={slot} style={[styles.qCard, { backgroundColor: c.raised, borderColor: c.line2 }]}>
+        <View style={styles.qHead}>
+          <Text variant="body" tone="ink" style={styles.qTitle}>
+            <Spans inline={parseInline(title)} />
+          </Text>
+          <Pressable
+            onPress={onSkip}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={t("question.skip")}
+            accessibilityState={{ disabled: busy, busy: skipping }}
+            hitSlop={10}
+            style={({ pressed }) => [styles.qSkip, pressed && styles.optPressed]}
+          >
+            {skipping ? <PixelOrbit color="sky" size={14} /> : <Icon name="x" size={18} color={c.muted} />}
+          </Pressable>
+        </View>
+        {body ? (
+          <Text variant="callout" tone="muted">
+            <Spans inline={parseInline(body)} />
+          </Text>
+        ) : null}
+        {choices.length > 0 ? (
+          <View style={styles.qChoices}>
+            {choices.map((choice, i) => (
+              <Pressable
+                key={choice}
+                disabled={busy}
+                onPress={() => onPick(choice)}
+                accessibilityRole="button"
+                accessibilityLabel={choice}
+                accessibilityState={{ disabled: busy, busy: picking === choice }}
+                style={({ pressed }) => [styles.qChoice, pressed && { backgroundColor: c.sunken }]}
+              >
+                <View style={[styles.qLetter, { backgroundColor: c.sunken, borderColor: c.line2 }]}>
+                  <Text variant="footnote" tone="muted" style={styles.qLetterText}>
+                    {choiceLetter(i)}
+                  </Text>
+                </View>
+                <Text variant="callout" tone="ink" style={styles.optText}>
+                  {choice}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+      </View>
+      <Text variant="footnote" tone="muted" style={styles.qHint}>
+        {t("question.orAnswerInChat")}
+      </Text>
+    </View>
   );
 }
 
@@ -1009,6 +1116,33 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
 }
 
 const styles = StyleSheet.create({
+  // Calm chat's question: 16 inside, its corner the rows' 12 plus that 16, every corner alike; the hint outside it.
+  qWrap: { alignSelf: "stretch", gap: 8 },
+  qCard: { gap: 8, padding: 16, borderRadius: 28, borderWidth: StyleSheet.hairlineWidth, borderCurve: "continuous" },
+  qHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  qTitle: { flex: 1, fontWeight: "600" },
+  qSkip: { width: 24, height: 24, alignItems: "center", justifyContent: "center" },
+  qChoices: { gap: 4, marginTop: 4 },
+  qChoice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 40,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderCurve: "continuous",
+  },
+  qLetter: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  qLetterText: { fontWeight: "600" },
+  qHint: { paddingHorizontal: 16 },
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   bold: { fontWeight: "600" },

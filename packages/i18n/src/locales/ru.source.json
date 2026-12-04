@@ -10828,6 +10828,9 @@
   "actionCard.connect_app.expired": {
     "value": "No longer waiting for {{name}}"
   },
+  "actionCard.connect_app.connector": {
+    "value": "Connector"
+  },
   "actionCard.invite.title": {
     "value": {
       "one": "Invite {{count}} person",
@@ -13547,6 +13550,9 @@
   },
   "question.dismissedByYou": {
     "value": "You skipped this question."
+  },
+  "question.orAnswerInChat": {
+    "value": "Or answer in the chat below"
   },
   "ask.kindOther.approval": {
     "value": "Asks for approval"

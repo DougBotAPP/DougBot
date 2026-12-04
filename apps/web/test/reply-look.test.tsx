@@ -66,11 +66,11 @@ const reply = (id: string, minutesAgo: number, over: Partial<Message>): Message 
     ...over,
   }) as Message;
 
-async function open() {
+async function open(showActivity = false) {
   const state = seedState();
-  // The default: the steps folded (the switch that shows them under every reply off).
+  // The default is calm chat (the switch that shows the steps under every reply off); on, the technical view.
   const org = state.me?.organizations[0];
-  if (org) org.showActivity = false;
+  if (org) org.showActivity = showActivity;
   state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
   state.messages.push(
     reply("quick", 9, {
@@ -111,11 +111,9 @@ async function open() {
   return { row };
 }
 
-describe("card or line under a reply", () => {
-  test("long work at it: a card with what's left, the bar, the step, Passos, Tarefa and Parar", async () => {
-    await open();
-    const cards = document.querySelectorAll(".reply-card");
-    expect(cards).toHaveLength(1);
+describe("the technical view: work under a reply (showActivity on)", () => {
+  test("long work at it: what's left, the step, Passos, Tarefa and Parar", async () => {
+    await open(true);
     const working = document.querySelector(".work-chat-line--working") as HTMLElement;
     expect(working.querySelector(".work-chat-line__text")?.textContent).toBe(
       "Buscando filmes de referência com cenas de perseguição noturna em ruas molhadas",
@@ -131,22 +129,44 @@ describe("card or line under a reply", () => {
     expect(document.querySelector(".active-work-strip")).toBeTruthy();
   });
 
-  test("done: quiet Pronto line with #97 and Ver resultado; a reply that delivered files keeps its card", async () => {
-    await open();
+  test("done: the Pronto line with #97 and Ver resultado; every proof chip, the task's too", async () => {
+    const { row } = await open(true);
     const doneWork = document.querySelector(".work-chat-line--done") as HTMLElement;
     expect(doneWork.querySelector(".work-chat-line__text")?.textContent).toBe("Pronto em 7 min");
     expect(within(doneWork).getByRole("button", { name: "Abrir tarefa #97" })).toBeTruthy();
     expect(within(doneWork).getByRole("button", { name: "Ver resultado" })).toBeTruthy();
-    const [files] = Array.from(document.querySelectorAll(".reply-card--done")) as HTMLElement[];
-    expect(files?.querySelector(".reply-card__title")?.textContent).toBe("Pronto em 7 min");
-    expect(files?.querySelectorAll(".proof-line__chip")).toHaveLength(3);
-    expect(within(files as HTMLElement).getByRole("button", { name: "Passos · 4" })).toBeTruthy();
+    expect(row("files").querySelectorAll(".proof-line__chip")).toHaveLength(3);
   });
 
-  test("a quick reply: no card, one quiet line", async () => {
+  test("the mark keeps a column of its own: the words and the actions start on one edge", async () => {
+    await open(true);
+    const working = document.querySelector(".work-chat-line--working") as HTMLElement;
+    const body = working.querySelector(":scope > .work-chat-line__body") as HTMLElement;
+    expect(working.querySelector(":scope > .work-chat-line__mark")).toBeTruthy();
+    expect(body.querySelector(".work-chat-line__head")).toBeTruthy();
+    expect(body.querySelector(".work-chat-line__acts")).toBeTruthy();
+  });
+});
+
+describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12-04)", () => {
+  test("long work at it: one human line and Parar, no clock, no steps, no task number", async () => {
     await open();
-    const lines = document.querySelectorAll(".reply-line");
-    expect(lines).toHaveLength(1);
-    expect(lines[0]?.textContent).toBe("Feito · 2 passos");
+    const working = document.querySelector(".work-chat-line--working") as HTMLElement;
+    expect(working.querySelector(".work-chat-line__text")?.textContent).toBe("Filmes de referência");
+    expect(working.querySelector(".work-chat-line__meta")).toBeNull();
+    expect(within(working).getByRole("button", { name: "Parar" })).toBeTruthy();
+    expect(working.textContent).not.toMatch(/Passos|#97|faltam/);
+    expect(within(working).queryByRole("button", { name: "Abrir tarefa #97" })).toBeNull();
+  });
+
+  test("done: no Pronto line, no done card, no quiet line; files still show, never the task", async () => {
+    const { row } = await open();
+    expect(document.querySelector(".work-chat-line--done")).toBeNull();
+    expect(document.querySelector(".reply-card--done")).toBeNull();
+    expect(document.querySelector(".reply-line")).toBeNull();
+    expect(document.body.textContent).not.toContain("Pronto em 7 min");
+    expect(document.body.textContent).not.toContain("Feito · 2 passos");
+    const chips = Array.from(row("files").querySelectorAll(".proof-line__chip")).map((c) => c.textContent);
+    expect(chips).toEqual(["Filmes de referência com cenas noturnas.pdf", "Trechos.xlsx"]);
   });
 });

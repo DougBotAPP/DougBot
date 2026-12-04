@@ -344,17 +344,26 @@ html:not([data-pointer]) .reply-line__toggle:focus-visible {
 
 /* Quiet in-chat status line under a long work's anchor message (ADR doug-0101): no outer box,
    inline discreet #N link to open the task dialog, expandable steps, and zero background jargon. */
+/* The mark in a column of its own, on the first line's middle; the words, the actions and what opens under them share
+   the body's one left edge, wrapped or not. */
 .work-chat-line {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px var(--space-3);
+  align-items: flex-start;
+  gap: 6px;
   max-width: min(100%, var(--msg-card-w), 560px);
   margin-top: var(--space-2);
   padding: 0;
   color: var(--muted);
   font-size: 12px;
   line-height: 16px;
+}
+.work-chat-line__body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-3);
+  min-width: 0;
 }
 .work-chat-line__head {
   display: inline-flex;
@@ -367,7 +376,7 @@ html:not([data-pointer]) .reply-line__toggle:focus-visible {
   flex: none;
   place-items: center;
   width: 14px;
-  height: 14px;
+  height: 16px;
   color: var(--muted);
 }
 .work-chat-line--working .work-chat-line__mark {
@@ -576,5 +585,45 @@ html:not([data-pointer]) .active-work-strip__act:focus-visible {
 @media (max-width: 380px) {
   .active-work-strip__meta {
     display: none;
+  }
+}
+
+/* Calm chat's agent at work (addendum 2026-12-04): three dots in a quiet bubble, 40 tall and fully round as a label. */
+.calm-typing {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  box-sizing: border-box;
+  border-radius: var(--radius-full);
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line2);
+}
+.calm-typing__dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.calm-typing__dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--muted);
+  opacity: 0.45;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .calm-typing__dots span {
+    animation: calm-typing-dot 1.2s ease-in-out infinite;
+  }
+  .calm-typing__dots span:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .calm-typing__dots span:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+}
+@keyframes calm-typing-dot {
+  30% {
+    opacity: 1;
   }
 }

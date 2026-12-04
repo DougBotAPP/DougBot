@@ -23,10 +23,11 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
 import { type ReachEntry, reachKey, reachOf, reachOpens } from "@dougbot/client/lib/reach";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Alert, StyleSheet, View } from "react-native";
-import { useOrg } from "@/providers/org";
+import { useOrg, useOrgMaybe } from "@/providers/org";
 import { Button, LineIcon, ROW_CARD_INSET, RowAction, Text, useTheme, useToast } from "@/ui";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
@@ -43,7 +44,10 @@ const LIST_GAP = 8;
  * beside it (TeamChecks.tsx): a sunken fill here stood apart from the raised cards under the same reply.
  */
 export function ReachLines({ message: m }: { message: Message }) {
-  const list = reachOf(m.meta);
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): an agent handed work to
+  // another by direct message is their own business; what needs a person stays.
+  const calm = calmChat(useOrgMaybe()?.org);
+  const list = reachOf(m.meta).filter((e) => !(calm && reachOpens(e) && e.consultationId));
   // Cards under the message's words: the body's card gap above them, as every card in a message.
   const cardTop = useCardTop();
   if (m.author.type !== "agent" || list.length === 0) return null;

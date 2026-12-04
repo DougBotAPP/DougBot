@@ -4448,7 +4448,8 @@
       "adminOnly": "Bir yönetici bağlar",
       "continuing": "Bağlandı, devam ediyor",
       "asked": "{{names}} bağlamasını bekliyor",
-      "expired": "Artık {{name}} beklenmiyor"
+      "expired": "Artık {{name}} beklenmiyor",
+      "connector": "Bağlayıcı"
     },
     "invite": {
       "title_one": "{{count}} kişiyi davet et",
@@ -5559,7 +5560,8 @@
     "skip": "Atla",
     "skipFailed": "Soru atlanamadı. Tekrar deneyin.",
     "dismissed": "{{name}} bu soruyu atladı.",
-    "dismissedByYou": "Bu soruyu atladınız."
+    "dismissedByYou": "Bu soruyu atladınız.",
+    "orAnswerInChat": "Ya da aşağıdaki sohbette yanıtla"
   },
   "ask": {
     "kindOther": {

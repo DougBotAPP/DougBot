@@ -4596,7 +4596,8 @@
       "adminOnly": "Un admin le connecte",
       "continuing": "Connecté, on continue",
       "asked": "En attente de {{names}} pour le connecter",
-      "expired": "N'attend plus {{name}}"
+      "expired": "N'attend plus {{name}}",
+      "connector": "Connecteur"
     },
     "invite": {
       "title_one": "Inviter {{count}} personne",
@@ -5720,7 +5721,8 @@
     "skip": "Passer",
     "skipFailed": "Impossible de passer la question. Réessayez.",
     "dismissed": "{{name}} a passé cette question.",
-    "dismissedByYou": "Vous avez passé cette question."
+    "dismissedByYou": "Vous avez passé cette question.",
+    "orAnswerInChat": "Ou répondez dans le chat ci-dessous"
   },
   "ask": {
     "kindOther": {

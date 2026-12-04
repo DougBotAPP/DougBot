@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { PROOF_SHOWN, proofLine, proofOf } from "../src/lib/proof";
+import { calmProofOf, PROOF_SHOWN, proofLine, proofOf } from "../src/lib/proof";
 
 /** Proof on delivery (docs/adr/doug-0040-proof-on-delivery.md): the line under an agent's reply. */
 describe("proofOf", () => {
@@ -53,5 +53,37 @@ describe("proofLine", () => {
     expect(proofLine(items.slice(0, PROOF_SHOWN))).toEqual({ shown: items.slice(0, PROOF_SHOWN), more: 0 });
     expect(proofLine(items)).toEqual({ shown: items.slice(0, PROOF_SHOWN), more: 5 - PROOF_SHOWN });
     expect(proofLine(items, true)).toEqual({ shown: items, more: 0 });
+  });
+});
+
+/** Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): only what a person keeps. */
+describe("calmProofOf", () => {
+  test("keeps files, pictures and pages, never a task number or an outside action", () => {
+    expect(
+      calmProofOf({
+        proof: [
+          { kind: "file", label: "resumo.pdf", ref: "a1" },
+          { kind: "task", label: "#97", ref: "97" },
+          { kind: "action", label: "ana@acme.com" },
+          { kind: "image", label: "", ref: "a2" },
+          { kind: "link", label: "acme.com/relatorio", ref: "https://acme.com/relatorio" },
+        ],
+      }).map((p) => p.kind),
+    ).toEqual(["file", "image", "link"]);
+  });
+
+  test("still leaves out what the message already shows, and is empty with only the team's record", () => {
+    expect(calmProofOf({ proof: [{ kind: "file", label: "a.pdf", ref: "a1" }], artifacts: [{ id: "a1" }] })).toEqual(
+      [],
+    );
+    expect(
+      calmProofOf({
+        proof: [
+          { kind: "task", label: "#1", ref: "1" },
+          { kind: "action", label: "x" },
+        ],
+      }),
+    ).toEqual([]);
+    expect(calmProofOf(undefined)).toEqual([]);
   });
 });

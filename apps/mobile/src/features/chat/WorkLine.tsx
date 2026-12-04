@@ -11,12 +11,13 @@ import {
   workPlanProgress,
 } from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
-import { useOrg } from "@/providers/org";
+import { useOrg, useOrgMaybe } from "@/providers/org";
 import { haptics, LineIcon, PixelOrbit, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
@@ -56,6 +57,7 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
   const live = work.status === "live" || work.status === "queued";
   const now = useNow(live);
   const agent = dir.agentById.get(work.agentId);
+  const org = useOrgMaybe()?.org;
   const stop = useMutation({
     mutationFn: (runId: string) => api.agents.cancelRun(orgId, runId),
     onError: () => toast({ title: t("work.stopFailed"), icon: "info" }),
@@ -70,6 +72,9 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
     agentNameOf: (id: string) => dir.anyAgent(id)?.name,
     canStop: managesAgent(agent) || agent?.ownerUserId === meId || work.requestedByUserId === meId,
     inUpdatesThread,
+    // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): one human line at work,
+    // nothing once done.
+    calm: calmChat(org),
   };
   return { t, meId, stop, ctx };
 }
@@ -305,11 +310,12 @@ function AnchorWorkLine({
   const jump = useContext(JumpToMessageContext);
   const view = workChatLine(t, work, ctx);
   const over = workIsOver(work);
-  const mark = toneMark(view.tone, c);
-  const showLegacyReplies = replyCount > 0 && Boolean(onThread);
+  const showLegacyReplies = !ctx.calm && replyCount > 0 && Boolean(onThread);
   const seeResult = (messageId: string) => {
     if (!jump?.(messageId)) router.push(chatHref(work.channelId, work.homeThreadId, messageId));
   };
+  if (!view) return null;
+  const mark = toneMark(view.tone, c);
 
   return (
     <View style={[styles.chatWrap, cardTop]} accessibilityRole="summary">
@@ -478,6 +484,7 @@ function ActiveWorkStripRow({
   const c = useColors();
   const { stop, ctx, t } = useWorkActions(work);
   const view = workChatLine(t, work, ctx);
+  if (!view) return null;
   const mark = toneMark(view.tone, c);
   return (
     <View style={[styles.stripRow, { backgroundColor: c.raised, borderColor: c.line2 }]}>

@@ -2,8 +2,16 @@ import { type Issue, keys, type Message, useApprovals, useChannels, useMembers, 
 import { approvalCardItems, asOfNow, cardDeadline, workApproval } from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
-import { workChatLine, workIsOver, workLine, workLineText, workPlanProgress } from "@dougbot/client/lib/long-work";
+import {
+  type WorkChatLineView,
+  workChatLine,
+  workIsOver,
+  workLine,
+  workLineText,
+  workPlanProgress,
+} from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { Icon, Spinner, WorkLine, WorkLineAction, WorkPlan } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -49,6 +57,9 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
     agentNameOf: (id: string) => dir.anyAgent(id)?.name,
     canStop,
     inUpdatesThread,
+    // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): one human line at work,
+    // nothing once done.
+    calm: calmChat(org),
   };
   return { t, org, agent, stop, ctx };
 }
@@ -121,7 +132,7 @@ function WorkApproval({ work, excludeMessageIds }: { work: WorkView; excludeMess
 }
 
 /** Status icon matching the work tone without extra noise. */
-function WorkToneMark({ tone }: { tone: ReturnType<typeof workChatLine>["tone"] }) {
+function WorkToneMark({ tone }: { tone: WorkChatLineView["tone"] }) {
   if (tone === "working") return <Spinner size={12} />;
   const icon = tone === "done" ? "check" : tone === "failed" ? "close" : tone === "stopped" ? "pause" : "clock";
   return <Icon name={icon} size={14} />;
@@ -155,68 +166,77 @@ function AnchorWorkLine({
   const openTask = useOpenTask(work);
   const view = workChatLine(t, work, ctx);
   const over = workIsOver(work);
-  const showLegacyReplies = !inThread && replyCount > 0 && Boolean(actions?.openThread && panelThreadId);
+  const showLegacyReplies = !ctx.calm && !inThread && replyCount > 0 && Boolean(actions?.openThread && panelThreadId);
+  if (!view) return null;
 
+  // The mark has its own column: the words, the actions and what opens under them start on one edge, wrapped or not.
   return (
     <div className={`work-chat-line work-chat-line--${view.tone}`} role="status">
-      <span className="work-chat-line__head ac-iconline">
-        <span className="work-chat-line__mark" aria-hidden="true">
-          <WorkToneMark tone={view.tone} />
+      <span className="work-chat-line__mark" aria-hidden="true">
+        <WorkToneMark tone={view.tone} />
+      </span>
+      <div className="work-chat-line__body">
+        <span className="work-chat-line__head">
+          <span className="work-chat-line__text">{view.text}</span>
+          {view.meta ? <span className="work-chat-line__meta">{view.meta}</span> : null}
         </span>
-        <span className="work-chat-line__text">{view.text}</span>
-        {view.meta ? <span className="work-chat-line__meta">{view.meta}</span> : null}
-      </span>
-      <span className="work-chat-line__acts">
-        {view.stepsLabel && work.plan.length > 0 && (
-          <button type="button" className="work-chat-line__act" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-            <span>{view.stepsLabel}</span>
-            <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
-          </button>
+        <span className="work-chat-line__acts">
+          {view.stepsLabel && work.plan.length > 0 && (
+            <button
+              type="button"
+              className="work-chat-line__act"
+              aria-expanded={open}
+              onClick={() => setOpen((v) => !v)}
+            >
+              <span>{view.stepsLabel}</span>
+              <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
+            </button>
+          )}
+          {view.task && (
+            <button type="button" className="work-chat-line__act" aria-label={view.task.ariaLabel} onClick={openTask}>
+              {view.task.label}
+            </button>
+          )}
+          {showLegacyReplies && (
+            <button
+              type="button"
+              className="work-chat-line__act"
+              onClick={() => actions?.openThread?.(panelThreadId, work.question?.messageId ?? undefined)}
+            >
+              {t("threads.line.replies", { count: replyCount })}
+            </button>
+          )}
+          {view.stop && (
+            <button
+              type="button"
+              className="work-chat-line__act work-chat-line__act--danger"
+              disabled={stop.isPending}
+              onClick={() => stop.mutate(view.stop?.runId as string)}
+            >
+              {t("work.stop")}
+            </button>
+          )}
+          {view.result && (
+            <button
+              type="button"
+              className="work-chat-line__act work-chat-line__act--primary"
+              onClick={() => actions?.jumpTo?.(view.result?.messageId as string)}
+            >
+              {view.result.label}
+            </button>
+          )}
+        </span>
+        {over && (
+          <div className="work-chat-line__proof">
+            <ProofLine message={message} />
+          </div>
         )}
-        {view.task && (
-          <button type="button" className="work-chat-line__act" aria-label={view.task.ariaLabel} onClick={openTask}>
-            {view.task.label}
-          </button>
+        {open && work.plan.length > 0 && (
+          <div className="work-chat-line__steps">
+            <PlanSteps plan={work.plan} />
+          </div>
         )}
-        {showLegacyReplies && (
-          <button
-            type="button"
-            className="work-chat-line__act"
-            onClick={() => actions?.openThread?.(panelThreadId, work.question?.messageId ?? undefined)}
-          >
-            {t("threads.line.replies", { count: replyCount })}
-          </button>
-        )}
-        {view.stop && (
-          <button
-            type="button"
-            className="work-chat-line__act work-chat-line__act--danger"
-            disabled={stop.isPending}
-            onClick={() => stop.mutate(view.stop?.runId as string)}
-          >
-            {t("work.stop")}
-          </button>
-        )}
-        {view.result && (
-          <button
-            type="button"
-            className="work-chat-line__act work-chat-line__act--primary"
-            onClick={() => actions?.jumpTo?.(view.result?.messageId as string)}
-          >
-            {view.result.label}
-          </button>
-        )}
-      </span>
-      {over && (
-        <div className="work-chat-line__proof">
-          <ProofLine message={message} />
-        </div>
-      )}
-      {open && work.plan.length > 0 && (
-        <div className="work-chat-line__steps">
-          <PlanSteps plan={work.plan} />
-        </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -279,6 +299,7 @@ function ActiveWorkStripRow({
   const { t, stop, ctx } = useWorkActions(work);
   const openTask = useOpenTask(work);
   const view = workChatLine(t, work, ctx);
+  if (!view) return null;
   return (
     <div className={`active-work-strip__row active-work-strip__row--${view.tone}`}>
       <span className="active-work-strip__mark" aria-hidden="true">

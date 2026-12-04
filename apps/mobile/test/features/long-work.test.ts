@@ -363,6 +363,39 @@ describe("quiet in-chat work line (ADR doug-0101)", () => {
     expect(done.jumpMessageId).toBe("r9");
   });
 
+  test("calm chat (ADR doug-0046 addendum 2026-12-04): one human line at work, nothing once it is done", async () => {
+    const t = await translator("pt-BR");
+    const calm = { ...ctx, calm: true };
+    const live = workChatLine(t, work({ plan: plan(), estimateAt: soon(4) }), calm);
+    expect(live?.text).toBe("Esquema lido; migrando as tabelas.");
+    expect(live?.strip).toBe("Esquema lido; migrando as tabelas.");
+    expect(live?.meta).toBeNull();
+    expect(live?.stepsLabel).toBeNull();
+    expect(live?.task).toBeNull();
+    expect(live?.result).toBeNull();
+    expect(live?.stop).toEqual({ runId: "r1" });
+    // No update yet: its title, else the plain working word.
+    expect(workChatLine(t, work({ lastUpdate: null }), calm)?.text).toBe("Migrar a cobrança");
+    expect(workChatLine(t, work({ lastUpdate: null, title: " " }), calm)?.text).toBe("Trabalhando");
+    expect(workChatLine(t, work({ status: "queued", state: "queued", queuePosition: 2 }), calm)?.text).toBe("Na fila");
+    expect(workChatLine(t, work({ state: "waiting_input" }), calm)?.text).toBe("Aguardando você");
+    // Done or stopped: the reply speaks for itself. Failed: only that, no time and no task.
+    expect(
+      workChatLine(t, work({ status: "done", state: null, plan: plan(), resultMessageId: "r9" }), calm),
+    ).toBeNull();
+    expect(workChatLine(t, work({ status: "canceled", state: null }), calm)).toBeNull();
+    const failed = workChatLine(t, work({ status: "failed", state: null, resultMessageId: "r9" }), calm);
+    expect(failed?.text).toBe("Não terminou");
+    expect([failed?.meta, failed?.task, failed?.stop, failed?.result, failed?.stepsLabel]).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    for (const view of [live, failed]) expect(view?.text).not.toMatch(/#\d|\d+ min|Passos/);
+  });
+
   test("en: matches concise chat-first phrasing without background jargon", async () => {
     const t = await translator("en");
     const live = workChatLine(t, work({ estimateAt: soon(5) }), { ...ctx, locale: "en" });

@@ -4591,7 +4591,8 @@
       "adminOnly": "Lo conecta un admin",
       "continuing": "Conectado, continuando",
       "asked": "Esperando a que {{names}} lo conecte",
-      "expired": "Ya no espera {{name}}"
+      "expired": "Ya no espera {{name}}",
+      "connector": "Conector"
     },
     "invite": {
       "title_one": "Invitar a {{count}} persona",
@@ -5715,7 +5716,8 @@
     "skip": "Omitir",
     "skipFailed": "No se pudo omitir la pregunta. Inténtalo de nuevo.",
     "dismissed": "{{name}} omitió esta pregunta.",
-    "dismissedByYou": "Omitiste esta pregunta."
+    "dismissedByYou": "Omitiste esta pregunta.",
+    "orAnswerInChat": "O responde en el chat de abajo"
   },
   "ask": {
     "kindOther": {

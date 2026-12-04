@@ -95,3 +95,42 @@ Simple screens keep this ADR's rules inside both: steps in lay words, no tool na
 
 **Not yet**: on the phone a run still at work keeps the working line above the composer (step, time, Parar, its steps
 in a sheet), which already says what the web's live line and card say; the card shows once the run has posted.
+
+## Adendo (2026-12-04): calm chat
+
+People kept reading the conversation as a control panel: "✓ Feito · 7 passos" under every reply, "Pronto em 7 min ·
+Passos · 4", "#97" beside a PDF, "ana@acme.com" as a chip, the two agents' pill "Doug ⇄ Piseiro · esperando uma resposta
+4 s" (its time spilling past the pill on a narrow phone) and the same wait said again over the composer. The owner
+picked, from two reference apps, a conversation that shows only words and what was delivered.
+
+**The rule** is `calmChat(org)` in `packages/client/src/lib/simple-mode.ts`: calm whenever the person didn't turn on
+"Mostrar o que os agentes fizeram em cada resposta" (`!showsActivity(org)`), which is everyone's default. With the
+switch on, every screen stays as this ADR and its addendum of 2026-11-27 describe.
+
+In calm chat, on the web and the phone alike:
+
+- **A reply speaks for itself.** `replyLook` returns `none` for every finished reply (no quiet line, no done card) and
+  `card` only for background work still at work or in line. Its line (`workChatLine` with `calm`) is one human sentence,
+  the agent's last update, else the work's title, else "Trabalhando", with Parar alone: no clock, no estimate, no
+  "Passos", no task number. Done or stopped, nothing; failed, only "Não terminou".
+- **What it delivered stays, as deliverables.** `calmProofOf` keeps files, pictures and pages; tasks and outside actions
+  are the team's record, not the person's. The proof line sits under the words on its own.
+- **Agents asking each other are their own business.** No pair row before or under a reply, on a reach line or where
+  an answer arrived; no question, clock or "Ver" in the bar.
+- **An agent at work is three dots** in a quiet round bubble under the last message (web `CalmTyping`, phone the
+  working line's calm branch with Parar beside it), also while it waits on the agent it asked.
+- **The technical lines go:** which model answered and why, team checks, action receipts, memory changes it made on its
+  own, and the DM header's model picker in the lab shape. What waits for a person's click stays (approvals, memory it
+  proposes, secret requests, the reasons someone can't be reached).
+- **A connector is a card:** the app's tile on a light plate, its name, "Conector", and one full-width button
+  (Conectar, or Conectado greyed). No address, no "servidor MCP", no state sentence beyond the button.
+- **A question is a card:** the first line bold, the rest muted, a × that skips it, the choices as rows lettered A, B,
+  C (a number or the letter picks while the focus is in the card) and, outside the card, "Ou responda no chat abaixo":
+  the composer answers it (`afterReplyAnswered`). No kind, no band, no field, no keys hint, no footer.
+
+**In both modes** the pair row never spills past its rim: the subject gives way first, then the names and how it
+went, the time always whole inside. A background work's line keeps its mark in a column of its own, so its words, its
+actions and what opens under them start on one edge.
+
+The folded line and the done card of the addendum of 2026-11-27 stay in the code: the switch on shows the steps
+themselves (`shown`), so they no longer show by default.

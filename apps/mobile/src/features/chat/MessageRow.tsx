@@ -51,7 +51,7 @@ import { missionSetupOf } from "@dougbot/client/lib/missions";
 import { isStandInLine, noAiCardOf } from "@dougbot/client/lib/no-ai";
 import { isTalkerReply, routineReportText, talkerWaited } from "@dougbot/client/lib/notices";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
-import { proofOf } from "@dougbot/client/lib/proof";
+import { calmProofOf, proofOf } from "@dougbot/client/lib/proof";
 import { reachHandoffs } from "@dougbot/client/lib/reach";
 import { replyOf } from "@dougbot/client/lib/reply";
 import {
@@ -63,7 +63,7 @@ import {
 } from "@dougbot/client/lib/reply-details";
 import { decidedBody, reviewDecisionOf } from "@dougbot/client/lib/review-decision";
 import { isReminderMessage, reminderBody, routineReplyOf, routineReportOf } from "@dougbot/client/lib/routines";
-import { simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { replyChipsOf } from "@dougbot/client/lib/team-plan";
 import { usagePauseCardOf, usageWaitOf } from "@dougbot/client/lib/usage-pause";
 import { appVia } from "@dougbot/client/lib/via";
@@ -365,8 +365,11 @@ function RowBody({
     consulted,
     reached,
   );
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the reply speaks for itself.
+  // Who it asked on the way, which model answered, its receipts and checks are the technical view's.
+  const calm = calmChat(org);
   const pair =
-    isAgent && m.author.id && consults.length > 0 ? (
+    !calm && isAgent && m.author.id && consults.length > 0 ? (
       <ConsultPairRow askerId={m.author.id} channelId={m.channelId} items={consults} />
     ) : null;
   const grouped = groupedIn;
@@ -504,7 +507,7 @@ function RowBody({
         ...workInput,
         longWork: m.longWork ?? null,
         durationMs: replyDurationMs(meta),
-        delivered: m.local ? 0 : proofOf(meta).length,
+        delivered: m.local ? 0 : (calm ? calmProofOf : proofOf)(meta).length,
         stopped: Boolean(stopped || atLimit || providerCut),
       })
     : "none";
@@ -1075,8 +1078,8 @@ function RowBody({
             {voiceOf(meta) ? <VoiceMessage message={m} /> : null}
             {/* The agents it talked to for this reply: their pill right under what it said. */}
             {pair}
-            {isAgent && meta?.speedFallback === true ? <SpeedFallbackLine message={m} /> : null}
-            {isAgent && standIn ? <ModelStandInLine message={m} text={standIn} /> : null}
+            {!calm && isAgent && meta?.speedFallback === true ? <SpeedFallbackLine message={m} /> : null}
+            {!calm && isAgent && standIn ? <ModelStandInLine message={m} text={standIn} /> : null}
             {(stopped || atLimit || providerCut) && m.agentRunId ? (
               <StoppedLine
                 message={m}
@@ -1092,9 +1095,9 @@ function RowBody({
                 limit={providerCut ? "failed" : atLimit ? (atLimit.stuck ? "stuck" : "steps") : undefined}
               />
             ) : null}
-            {isAgent && m.actions?.length ? <Receipts message={m} onTap={onTap} onLongPress={press} /> : null}
+            {!calm && isAgent && m.actions?.length ? <Receipts message={m} onTap={onTap} onLongPress={press} /> : null}
             {isAgent ? <HandedTaskChips message={m} /> : null}
-            {isAgent ? <TeamChecks message={m} /> : null}
+            {!calm && isAgent ? <TeamChecks message={m} /> : null}
             {isAgent ? <ReachLines message={m} /> : null}
             {isAgent && feedbackOfferOf(meta) ? <FeedbackOfferRow message={m} /> : null}
             {isAgent && m.longWork ? <MessageWorkLine message={m} replyCount={thread?.replyCount ?? 0} /> : null}
@@ -1115,7 +1118,7 @@ function RowBody({
             ) : null}
             {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md); with the work folded it ends the fold's line
                 instead, under the tools (ADR doug-0046): one quiet line under a reply, never two. */}
-            {isAgent && workLook !== "card" ? <ProofLine message={m} /> : null}
+            {isAgent && (calm || workLook !== "card") ? <ProofLine message={m} /> : null}
             {workShown ? trailCards : null}
             {cards}
             {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}

@@ -49,7 +49,7 @@ import { sentToText } from "@dougbot/client/lib/proposals";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { holdersOf } from "@dougbot/client/lib/roles";
 import { connectorName } from "@dougbot/client/lib/scopes";
-import { simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { SKILL_UPDATE_TOAST } from "@dougbot/client/lib/skills";
 import { Button, Dialog, EventPillAction, Icon, Spinner } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -230,6 +230,50 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
     card,
     connectAppDone(card, connectedItems(connections.data ?? [], servers.data ?? [], defs)),
   );
+  const admin = can(org, "manage_connectors");
+  const may = admin || personalAllowed(card.connector);
+  const asked = (card.request?.askedUserIds ?? []).flatMap(
+    (id) => dir.members.find((p) => p.userId === id)?.name ?? [],
+  );
+  const start = () =>
+    setFlow(def ? { step: 0, def, personal: !admin } : { step: 0, def: null, url: card.url, personal: !admin });
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the app's tile, its name,
+  // "Conector" and one full-width button. No address, no MCP, no state words beyond the button's.
+  if (calmChat(org)) {
+    const done = state === "connected" || state === "continuing";
+    const note =
+      state === "expired"
+        ? t("actionCard.connect_app.expired", { name: name || title })
+        : !done && !may
+          ? asked.length > 0
+            ? t("actionCard.connect_app.asked", { names: joinNames(asked, t) })
+            : t("actionCard.connect_app.adminOnly")
+          : null;
+    return (
+      <>
+        <section className="connect-card" aria-label={title} data-state={state}>
+          <div className="connect-card__head">
+            <ConnectorIcon def={def} label={name || title} size="lg" />
+            <span className="connect-card__words">
+              <b className="connect-card__name">{name || t("apps.connect")}</b>
+              <span className="connect-card__kind">{t("actionCard.connect_app.connector")}</span>
+            </span>
+          </div>
+          {note && <p className="connect-card__note">{note}</p>}
+          {done ? (
+            <Button block disabled icon="check" className="connect-card__btn">
+              {t("actionCard.connected")}
+            </Button>
+          ) : may ? (
+            <Button block className="connect-card__btn" onClick={start}>
+              {t("actionCard.connect")}
+            </Button>
+          ) : null}
+        </section>
+        <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} />
+      </>
+    );
+  }
   if (state === "connected" || state === "continuing") {
     return (
       <RequestDone done label={title}>
@@ -244,11 +288,6 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
       </RequestDone>
     );
   }
-  const admin = can(org, "manage_connectors");
-  const may = admin || personalAllowed(card.connector);
-  const asked = (card.request?.askedUserIds ?? []).flatMap(
-    (id) => dir.members.find((p) => p.userId === id)?.name ?? [],
-  );
   return (
     <>
       <RequestOpen
@@ -257,14 +296,7 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
         label={title}
         action={
           may ? (
-            <EventPillAction
-              primary
-              onClick={() =>
-                setFlow(
-                  def ? { step: 0, def, personal: !admin } : { step: 0, def: null, url: card.url, personal: !admin },
-                )
-              }
-            >
+            <EventPillAction primary onClick={start}>
               {t("actionCard.connect")}
             </EventPillAction>
           ) : undefined

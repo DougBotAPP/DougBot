@@ -64,6 +64,11 @@ export interface WorkLineContext {
   canStop: boolean;
   /** Shown inside the thread its updates go to: they are read there, so the line doesn't repeat the last one. */
   inUpdatesThread?: boolean;
+  /**
+   * Calm chat (`calmChat`, docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): `workChatLine`
+   * says only what a person needs, and nothing once the work is done.
+   */
+  calm?: boolean;
 }
 
 /** The line under a work's anchor, in the reader's language. */
@@ -396,10 +401,17 @@ export interface WorkChatLineView {
   strip: string;
 }
 
-/** Quiet in-chat view of a long work: no background jargon, no duplicate question, discreet #N task link. */
-export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkChatLineView {
+/**
+ * Quiet in-chat view of a long work: no background jargon, no duplicate question, discreet #N task link. In calm chat
+ * (`c.calm`) one human line while it works (its last update, else what it waits on, else "Trabalhando") with only Parar,
+ * and null once it ended well: the reply speaks for itself. A work that didn't finish says only that.
+ */
+export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext & { calm?: false }): WorkChatLineView;
+export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkChatLineView | null;
+export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkChatLineView | null {
   const say = loose(t);
   const line = workLine(t, w, c);
+  if (c.calm) return calmWorkLine(t, w, c, line);
   const now = c.now ?? new Date();
   const since = Date.parse(w.startedAt);
   const plan = workPlanProgress(w);
@@ -468,4 +480,36 @@ export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): Wor
     jumpMessageId,
     strip,
   };
+}
+
+/** `workChatLine` in calm chat: no clock, no steps, no task number, no estimate, only the stop while it works. */
+function calmWorkLine(t: TFunction, w: WorkView, c: WorkLineContext, line: WorkLineView): WorkChatLineView | null {
+  const say = loose(t);
+  if (w.status === "done" || w.status === "canceled") return null;
+  const quiet = { meta: null, stepsLabel: null, task: null, result: null };
+  const jumpMessageId = w.question?.messageId ?? w.resultMessageId ?? w.anchorMessageId;
+  if (w.status === "failed")
+    return {
+      ...quiet,
+      tone: "failed",
+      text: say("work.line.failed"),
+      stop: null,
+      jumpMessageId,
+      strip: say("work.line.failed"),
+    };
+  let text: string;
+  if (w.status === "queued" || w.state === "queued") text = say("work.status.wait.line");
+  else if (w.state === "waiting_approval" || w.state === "waiting_input") {
+    const targetId = (w.state === "waiting_input" ? w.question?.requestedForUserId : null) ?? w.requestedByUserId;
+    const mine = Boolean(c.meId && targetId === c.meId);
+    const name = !mine && targetId ? (c.nameOf?.(targetId) ?? null) : null;
+    text = mine
+      ? say("work.chat.waitingYou")
+      : name
+        ? say("work.chat.waitingOther", { name })
+        : say("work.line.waitingAnswer");
+  } else if (w.state === "waiting_computer" || w.retrying) text = say("work.line.waitingComputer");
+  else if (w.state === "paused") text = say("work.line.paused");
+  else text = (c.inUpdatesThread ? null : w.lastUpdate?.text?.trim()) || w.title.trim() || say("work.card.working");
+  return { ...quiet, tone: line.tone, text, stop: line.stop, jumpMessageId, strip: text };
 }

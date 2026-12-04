@@ -416,6 +416,18 @@ p {
 .consult-pair__row > * {
   flex: none;
 }
+/* Nothing ever spills out of the row on a narrow screen: the subject gives way first, then how it went, then the
+   names; the time stays whole inside it. */
+.consult-pair__row {
+  min-width: 0;
+  overflow: hidden;
+}
+.consult-pair__row > .consult-pair__word {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* The names give way only once the subject has none left: the subject's share of any shrink is so much larger that
    theirs rounds to nothing before then (any share at all would cut them, an ellipsis taking a whole word). Its
    block's 2px above and below keeps the faces' rings out of the clip. */

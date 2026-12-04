@@ -647,10 +647,10 @@ export function RequestNote({
 }
 
 /** The keys a request's answers take: one to nine. */
-const CHOICE_KEYS = 9;
+export const CHOICE_KEYS = 9;
 
 /** A field someone types in: a number there is their words, never a pick. */
-const typing = (el: EventTarget | null) =>
+export const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || el.matches("input, textarea, select"));
 
 /**

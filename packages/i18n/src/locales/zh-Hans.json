@@ -4318,7 +4318,8 @@
       "adminOnly": "由管理员连接",
       "continuing": "已连接，继续中",
       "asked": "正在等待 {{names}} 连接",
-      "expired": "已不再等待 {{name}}"
+      "expired": "已不再等待 {{name}}",
+      "connector": "连接器"
     },
     "invite": {
       "title_other": "邀请 {{count}} 人",
@@ -5402,7 +5403,8 @@
     "skip": "跳过",
     "skipFailed": "无法跳过此问题，请重试。",
     "dismissed": "{{name}}跳过了此问题。",
-    "dismissedByYou": "你跳过了此问题。"
+    "dismissedByYou": "你跳过了此问题。",
+    "orAnswerInChat": "或在下方聊天中回答"
   },
   "ask": {
     "kindOther": {

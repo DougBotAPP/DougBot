@@ -4315,7 +4315,8 @@
       "adminOnly": "管理者が接続します",
       "continuing": "接続済み、続行中",
       "asked": "{{names}} の接続を待っています",
-      "expired": "{{name}} の待機を終了しました"
+      "expired": "{{name}} の待機を終了しました",
+      "connector": "コネクタ"
     },
     "invite": {
       "title_other": "{{count}}人を招待",
@@ -5402,7 +5403,8 @@
     "skip": "スキップ",
     "skipFailed": "質問をスキップできませんでした。もう一度お試しください。",
     "dismissed": "{{name}}がこの質問をスキップしました。",
-    "dismissedByYou": "この質問をスキップしました。"
+    "dismissedByYou": "この質問をスキップしました。",
+    "orAnswerInChat": "または下のチャットで回答"
   },
   "ask": {
     "kindOther": {

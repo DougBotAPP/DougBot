@@ -19,6 +19,7 @@ import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
+import "./reply-card.css";
 
 /**
  * The working line's pieces: the
@@ -108,6 +109,23 @@ export function TypingMark() {
       <span />
       <span />
     </span>
+  );
+}
+
+/**
+ * Calm chat's agent at work (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): a quiet bubble
+ * of three dots under the last message, its words for a screen reader alone. No step, no clock, no name.
+ */
+export function CalmTyping({ label }: { label: string }) {
+  return (
+    <div className="calm-typing" role="status">
+      <span className="calm-typing__dots" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </span>
+      <span className="ac-visually-hidden">{label}</span>
+    </div>
   );
 }
 

@@ -4817,6 +4817,8 @@ export const en = {
       asked: "Waiting for {{names}} to connect it",
       /** Nobody connected it within a day: the agent stopped waiting. */
       expired: "No longer waiting for {{name}}",
+      /** Under the app's name on its connect card in calm chat (docs/adr/doug-0046, addendum 2026-12-04). */
+      connector: "Connector",
     },
     invite: {
       title_one: "Invite {{count}} person",
@@ -6012,6 +6014,8 @@ export const en = {
     skipFailed: "Couldn't skip the question. Try again.",
     dismissed: "{{name}} skipped this question.",
     dismissedByYou: "You skipped this question.",
+    /** Under a question's card in calm chat: the composer answers it too. */
+    orAnswerInChat: "Or answer in the chat below",
   },
   /** A request in the conversation (approval, secret, question, help in the agent's screen, proposal): one card for all. */
   ask: {

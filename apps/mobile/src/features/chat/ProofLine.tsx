@@ -1,9 +1,11 @@
 import type { Message } from "@dougbot/client";
-import { type ProofItem, type ProofKind, proofLine, proofOf } from "@dougbot/client/lib/proof";
+import { calmProofOf, type ProofItem, type ProofKind, proofLine, proofOf } from "@dougbot/client/lib/proof";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { openLink } from "@/lib/open-link";
+import { useOrgMaybe } from "@/providers/org";
 import { Icon, type IconName, Text } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useColors } from "../shared/hooks";
@@ -20,12 +22,14 @@ const ICONS: Record<ProofKind, IconName> = {
  * Proof on delivery (docs/adr/doug-0040-proof-on-delivery.md) on the phone: under an agent's reply, one quiet line of
  * what its run really delivered, each opening what it names (a file's screen, the task, the page in the browser). The
  * first few, then "+N", which shows the rest. The web's `ProofLine`, with the same rules (`proofOf`, `proofLine`).
- * `style`: its place inside another line (the folded work's, `WorkDetails`).
+ * `style`: its place inside another line (the folded work's, `WorkDetails`). In calm chat
+ * (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04) only files, pictures and pages.
  */
 export function ProofLine({ message, style }: { message: Message; style?: StyleProp<ViewStyle> }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const items = proofOf(message.meta);
+  const calm = calmChat(useOrgMaybe()?.org);
+  const items = (calm ? calmProofOf : proofOf)(message.meta);
   if (message.author.type !== "agent" || items.length === 0) return null;
   const { shown, more } = proofLine(items, open);
   return (
