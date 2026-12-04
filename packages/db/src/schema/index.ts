@@ -30,6 +30,7 @@ export * from "./machines";
 export * from "./mail";
 export * from "./marketplace";
 export * from "./media";
+export * from "./meetings";
 export * from "./missions";
 export * from "./notifications";
 export * from "./operator";

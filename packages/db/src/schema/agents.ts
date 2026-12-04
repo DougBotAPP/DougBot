@@ -530,6 +530,22 @@ export const organizationSettings = pgTable("organization_settings", {
    * calling service's own key) or `qwen` (Qwen Audio 3.1 Flash, the house key, paid in the workspace's credits).
    */
   phoneEngine: text().notNull().default("gpt-live"),
+  /**
+   * External meeting bot settings (docs/adr/doug-0126-meeting-bot.md). Created by `EXTRA_COLUMNS`.
+   * - `meetingSpeech`: `local_only` (default when local STT is first) or `chain`.
+   * - `meetingEgressMode`: `direct` or `fixed_ip` (strict, requires `doug-0075` fixed IP).
+   * - `meetingPlatforms`: per-platform kill-switch (`google_meet`, `microsoft_teams`).
+   * - `meetingDisplayName`: bot display name without parentheses (default `DougBot Notes`).
+   * - `meetingLogoCamera`: whether to expose the static 1 FPS DougBot logo virtual camera frame.
+   */
+  meetingSpeech: text().$type<"local_only" | "chain">(),
+  meetingEgressMode: text().$type<"direct" | "fixed_ip">().notNull().default("direct"),
+  meetingPlatforms: jsonb()
+    .$type<{ google_meet: boolean; microsoft_teams: boolean }>()
+    .notNull()
+    .default({ google_meet: true, microsoft_teams: true }),
+  meetingDisplayName: text().notNull().default("DougBot Notes"),
+  meetingLogoCamera: boolean().notNull().default(true),
   /** Model that writes thread/period summaries. Null = `SUMMARY_MODEL` of the deployment. */
   summaryModel: text(),
   /** IANA time zone used as the default for routines, e.g. `America/Sao_Paulo`. */
