@@ -5469,7 +5469,8 @@
       "vidro.home.widget",
       "vidro.phone.agent",
       "vidro.phone.minutes",
-      "vidro.place.chats"
+      "vidro.place.chats",
+      "shortcuts.agent"
     ],
     "de": [
       "activityNow.kind.browser",
@@ -5580,7 +5581,8 @@
       "vidro.place.chats",
       "vidro.place.portal",
       "vidro.place.tools",
-      "vidro.toolName.team"
+      "vidro.toolName.team",
+      "shortcuts.agent"
     ],
     "it": [
       "activityNow.kind.browser",
@@ -5792,7 +5794,8 @@
       "vidro.place.tools",
       "vidro.sheet.devMode",
       "vidro.toolName.team",
-      "wiki.links"
+      "wiki.links",
+      "shortcuts.agent"
     ],
     "ja": [
       "agentLite.ai",
@@ -5999,7 +6002,8 @@
       "vidro.home.w.whatsapp",
       "vidro.phone.agent",
       "vidro.phone.minutes",
-      "vidro.place.portal"
+      "vidro.place.portal",
+      "shortcuts.agent"
     ],
     "ru": [
       "browser.live.key.Enter",

@@ -1,0 +1,78 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- The app's own doors (shortcuts, tile, widget). Never exported: only the app, and the system acting on what
+         the app published, can open it, so this is the one that may start the voice with no further tap. -->
+    <activity
+        android:name="app.dougbot.talkentry.TalkActivity"
+        android:exported="false"
+        android:excludeFromRecents="true"
+        android:launchMode="singleInstance"
+        android:taskAffinity=""
+        android:theme="@style/DougTalkEntry" />
+
+    <!-- The doors any app could knock on (an entry in the app list, the phone's assistant): the voice screen opens
+         and waits for a tap. Reached only through the two aliases, both off until the person turns them on. -->
+    <activity
+        android:name="app.dougbot.talkentry.TalkAskActivity"
+        android:exported="false"
+        android:excludeFromRecents="true"
+        android:launchMode="singleInstance"
+        android:taskAffinity=""
+        android:theme="@style/DougTalkEntry" />
+
+    <!-- Samsung's side key opens an app from the launcher's list. The negative priority keeps this entry behind the
+         app's own, which notifications and the system ask for (getLaunchIntentForPackage). -->
+    <activity-alias
+        android:name="app.dougbot.talkentry.TalkIcon"
+        android:targetActivity="app.dougbot.talkentry.TalkAskActivity"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/doug_talk_icon"
+        android:label="@string/doug_talk_icon_label">
+      <intent-filter android:priority="-1">
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+        android:name="app.dougbot.talkentry.TalkAssistant"
+        android:targetActivity="app.dougbot.talkentry.TalkAskActivity"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/doug_talk_icon"
+        android:label="@string/doug_talk_icon_label">
+      <intent-filter>
+        <action android:name="android.intent.action.ASSIST" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VOICE_COMMAND" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity-alias>
+
+    <service
+        android:name="app.dougbot.talkentry.TalkTileService"
+        android:exported="true"
+        android:icon="@drawable/doug_talk_mic"
+        android:label="@string/doug_talk_talk_long"
+        android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
+
+    <receiver
+        android:name="app.dougbot.talkentry.TalkWidgetProvider"
+        android:exported="false"
+        android:label="@string/doug_talk_talk_long">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/doug_talk_widget" />
+    </receiver>
+  </application>
+</manifest>
