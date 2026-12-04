@@ -3,8 +3,10 @@ import {
   useArchivedChannels,
   useChannelCategories,
   useChannels,
+  useMe,
   useMuteChannel,
   usePortalOverview,
+  useServerUpdate,
 } from "@dougbot/client";
 import { canTalk } from "@dougbot/client/lib/audience";
 import { FOLDER_LIMIT } from "@dougbot/client/lib/lab-list";
@@ -18,9 +20,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, StyleSheet, View } from "react-native";
+import { RefreshControl, Text as RNText, StyleSheet, View } from "react-native";
+import { DB_FONTES } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
-import { Filters, GroupedRow, PULL_TINT, PullOrbit, SkeletonList, SwipeRow, Text } from "@/ui";
+import { Filters, GroupedRow, PULL_TINT, PullOrbit, SCREEN_X, SkeletonList, SwipeRow, Text, useTheme } from "@/ui";
+import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
 import { useCategoryMenus } from "../categories/menus";
@@ -46,7 +50,7 @@ import { DeletingNotice } from "./DeletingNotice";
 import { FirstAgentEmpty } from "./Greeting";
 import { CollapsibleSection, SeeAllRow, useHomeCollapsed } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
-import { type LabRow, labHome } from "./lab-list";
+import { type LabRow, labHome, splitUnreadLab, unreadSectionWords } from "./lab-list";
 import { categoryHref, useLabMenus } from "./lab-menus";
 import {
   agentStarters,
@@ -62,6 +66,8 @@ import {
 } from "./logic";
 import { usePins } from "./pins";
 import { StoppedLine } from "./StoppedLine";
+import { UpdateHero } from "./UpdateHero";
+import { dismissUpdateHero, resolveUpdateHero } from "./update-hero";
 import { useAgentRowStates } from "./useHomeNow";
 import { useHidesQuietGeneral, useLabSource } from "./useLabSource";
 import { useWaitingItems } from "./useWaitingItems";
@@ -96,8 +102,10 @@ export function ChatsScreen() {
 }
 
 function Home() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const c = useColors();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
   const orgId = useOrgId();
   const { org } = useOrg();
   const personal = isPersonal(org);
@@ -268,14 +276,19 @@ function Home() {
       </SwipeRow>
     );
   };
-  // The lab's list (the owner's reference of 4 December 2026): one list, the pinned rows first, the rest by its last
-  // message, a thin line between rows. Over it, the web's tabs as the kit's chips: Todas, Não lidas, the person's
-  // categories (held: Editar, Excluir) and the round "+" that makes one, choosing its conversations as it is made (or
-  // from a conversation's long press, "Mover para categoria").
+  // The lab's list (the owner's passes of 4 December 2026): one list, the unread conversations grouped on top when
+  // viewing Todas, the pinned rows, and the rest by latest message, a thin line between rows. Over it, the web's tabs
+  // as the kit's chips from the first day: Todas, Não lidas, the person's categories (held: Editar, Excluir) and the
+  // round "+" that makes one, choosing its conversations as it is made (or from a conversation's long press, "Mover
+  // para categoria").
   const labRowsOf = (rows: readonly LabRow[], pinned: boolean, after: boolean) =>
     rows.map((r, i) =>
       rowOf(r.row, true, pinned && !(r.row.kind === "dm" && r.row.with.id === pinnedId), after || i > 0),
     );
+  const unreadWords = unreadSectionWords(i18n.language);
+  const unreadSplit = labList && !openFolder && !unreadOnly ? splitUnreadLab(labList.pinned, labList.rest) : null;
+  const unreadPillBg = scheme === "dark" ? "#9CFA05" : "#CFF57F";
+  const unreadPillInk = scheme === "dark" ? "#0A0A0A" : "#173A00";
   const labReady = lab && !org?.deletion && !failed && !empty && !list.loading;
   const labChips = labReady ? (
     <View style={styles.chips}>
@@ -305,8 +318,37 @@ function Home() {
   const labNothing = labList ? labList.pinned.length === 0 && labList.rest.length === 0 : false;
   const labView = labList ? (
     <>
-      {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen, false)}</View> : null}
-      {labList.rest.length > 0 ? <View>{labRowsOf(labList.rest, false, labList.pinned.length > 0)}</View> : null}
+      {unreadSplit && unreadSplit.unread.length > 0 ? (
+        <View>
+          <View style={styles.unreadHead}>
+            <RNText
+              accessibilityRole="header"
+              maxFontSizeMultiplier={1.3}
+              style={[styles.unreadLabel, { color: ink.ink3 }]}
+            >
+              {unreadWords.unread.toUpperCase()}
+            </RNText>
+            <View style={[styles.unreadCountPill, { backgroundColor: unreadPillBg }]}>
+              <RNText maxFontSizeMultiplier={1.2} style={[styles.unreadCountText, { color: unreadPillInk }]}>
+                {String(unreadSplit.unread.length)}
+              </RNText>
+            </View>
+          </View>
+          {labRowsOf(unreadSplit.unread, false, false)}
+          {unreadSplit.pinned.length > 0 || unreadSplit.rest.length > 0 ? (
+            <SectionLabel text={unreadWords.all} />
+          ) : null}
+          {unreadSplit.pinned.length > 0 ? <View>{labRowsOf(unreadSplit.pinned, pins.chosen, false)}</View> : null}
+          {unreadSplit.rest.length > 0 ? (
+            <View>{labRowsOf(unreadSplit.rest, false, unreadSplit.pinned.length > 0)}</View>
+          ) : null}
+        </View>
+      ) : (
+        <>
+          {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen, false)}</View> : null}
+          {labList.rest.length > 0 ? <View>{labRowsOf(labList.rest, false, labList.pinned.length > 0)}</View> : null}
+        </>
+      )}
       {labNothing && (openFolder || unreadOnly) ? (
         <Text variant="small" tone="faint" style={styles.folderEmpty}>
           {openFolder ? t("lab.folders.empty") : t("lab.noUnread")}
@@ -319,14 +361,24 @@ function Home() {
     </>
   ) : null;
 
+  const me = useMe();
+  const serverUpdate = useServerUpdate();
+  const [, setHeroRev] = useState(0);
+  const heroModel = resolveUpdateHero({
+    notice: me.data?.updateAvailable ?? null,
+    serverUpdate: serverUpdate.data ?? null,
+    locale: i18n.language,
+  });
+  const showHero = Boolean(heroModel && !query.trim() && !org?.deletion && !failed && !list.loading);
+
   return (
     <TabScreen
       title={t("mobile.vidro.place.chats")}
-      // No large title and no greeting: the signature in the island says where you are, the tools lead.
       bare
       {...header}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
       pullMark={<PullOrbit refreshing={pull.refreshing} />}
+      hidePullDoug={showHero}
       find={{
         query,
         onQuery: setQuery,
@@ -347,6 +399,20 @@ function Home() {
           }
         : {})}
       below={query.trim() ? undefined : labChips}
+      aboveWithScroll={
+        showHero && heroModel
+          ? (scrollY) => (
+              <UpdateHero
+                model={heroModel}
+                scrollY={scrollY}
+                onDismiss={() => {
+                  dismissUpdateHero(heroModel.key);
+                  setHeroRev((n) => n + 1);
+                }}
+              />
+            )
+          : undefined
+      }
     >
       {query.trim() ? (
         <SearchResults q={query.trim()} filter={kind} />
@@ -482,4 +548,31 @@ const styles = StyleSheet.create({
   chips: { paddingTop: 0, paddingBottom: 6 },
   // The widgets 8 under the top bar.
   widgets: { paddingTop: 8 },
+  unreadHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: SCREEN_X + 6,
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+  unreadLabel: {
+    fontFamily: DB_FONTES.texto500,
+    fontSize: 10.5,
+    letterSpacing: 1.5,
+  },
+  unreadCountPill: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 6,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  unreadCountText: {
+    fontFamily: DB_FONTES.texto700,
+    fontSize: 10.5,
+    lineHeight: 13,
+    fontVariant: ["tabular-nums"],
+  },
 });

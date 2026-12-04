@@ -15,6 +15,7 @@ import { Entering } from "@/features/auth/Entering";
 import { forgetInvite, loadPendingInvite, waitingAsk } from "@/features/auth/invite";
 import { resumesAsk } from "@/features/auth/invite-steps";
 import { LaunchSplash } from "@/features/launch/LaunchSplash";
+import { launchPhaseOf } from "@/features/launch/launch-words";
 import { markLaunched } from "@/features/launch/launched";
 import { takeLink } from "@/features/links/pending";
 import { OnboardingFlow } from "@/features/onboarding/OnboardingFlow";
@@ -176,6 +177,9 @@ function Gate() {
   const suspendedShown = suspended !== null && !deletingAccount;
   const covered = suspendedShown || down !== null || (firstRun && fresh) || !!accountDeletion;
 
+  const launchPhase = launchPhaseOf({ sessionPending: session.pending, signedIn, orgLoading: org.loading });
+  const hasUpdateHero = Boolean(signedIn && me.data?.updateAvailable);
+
   // The navigator is always mounted (so links and pushes can navigate); the splash covers it until ready.
   return (
     // The native bars (headers, back button tint, interface style) read React Navigation's theme: ours.
@@ -219,6 +223,8 @@ function Gate() {
           eyesClosed={down !== null && !down.checking}
           dusk={down !== null && skyHourOf(serverHost(down.server)) === "dusk"}
           toHeader={signedIn}
+          phase={launchPhase}
+          hasUpdateHero={hasUpdateHero}
         />
       ) : null}
     </NavigationThemeProvider>

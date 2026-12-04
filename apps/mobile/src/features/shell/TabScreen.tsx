@@ -51,6 +51,8 @@ import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { OrgAvatar } from "../shared/OrgAvatar";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { useMyFace } from "../shared/tabHeader";
+import { HeaderStatusPill } from "./HeaderStatusPill";
+import { HeaderUsageRing } from "./HeaderUsageRing";
 import { tabRootEnd } from "./places";
 
 export { TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
@@ -63,7 +65,16 @@ export { TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
  * Fixed: clear at rest over the stage, a solid bar fading in once the list passes under it (UI thread, `y`;
  * docs/adr/doug-0070-native-chrome.md: a blur here was redrawn on every frame the list moved).
  */
-export function TabTop({ y, onSearch }: { y?: SharedValue<number>; onSearch?: () => void }) {
+export function TabTop({
+  y,
+  onSearch,
+  paused = false,
+}: {
+  y?: SharedValue<number>;
+  onSearch?: () => void;
+  /** The tab isn't on show: the reconnect pill's timer and spinner stop. */
+  paused?: boolean;
+}) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const safe = useSafeAreaInsets();
@@ -101,6 +112,12 @@ export function TabTop({ y, onSearch }: { y?: SharedValue<number>; onSearch?: ()
           </View>
         </PressScale>
         <View style={styles.right}>
+          <SectionErrorBoundary component="HeaderStatusPill" silent>
+            <HeaderStatusPill paused={paused} />
+          </SectionErrorBoundary>
+          <SectionErrorBoundary component="HeaderUsageRing" silent>
+            <HeaderUsageRing />
+          </SectionErrorBoundary>
           {onSearch ? <IconButton plate icon="search" label={t("mobile.vidro.search")} onPress={onSearch} /> : null}
           {/* "New" left the top bar for the tab bar's "+" (its Create panel, docs/adr/doug-0060-animations.md). */}
           <PressScale
@@ -528,6 +545,10 @@ export interface TabScreenProps {
   find?: TabSearch;
   /** Above the title, scrolling with it (e.g. Conversas' compact daily summary bar). */
   above?: ReactNode;
+  /** Render prop receiving the scroll `y` shared value so UI-thread hero overscroll avoids extra scroll handlers. */
+  aboveWithScroll?: (y: SharedValue<number>) => ReactNode;
+  /** Suppress `PullDoug` when an above hero drives Doug's own overscroll reaction. */
+  hidePullDoug?: boolean;
   /** Between the title and the content, scrolling with it (filters, chips). */
   below?: ReactNode;
   children?: ReactNode;
@@ -552,6 +573,8 @@ export function TabScreen({
   noSearch,
   find,
   above,
+  aboveWithScroll,
+  hidePullDoug = false,
   below,
   children,
   refreshControl,
@@ -578,7 +601,7 @@ export function TabScreen({
   const topSearch = large && search && !noSearch ? search : null;
   const swap = searched && !reducedMotion ? FadeIn.duration(160) : undefined;
   const headerH = tabHeaderHeight(safe.top);
-  const backdropH = headerBackdropHeight(safe.top, Boolean(above));
+  const backdropH = headerBackdropHeight(safe.top, Boolean(above || aboveWithScroll));
   const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version);
   const backdropStyle = useAnimatedStyle(() => ({ transform: [{ translateY: backdropShift(y.value) }] }));
   return (
@@ -614,6 +637,7 @@ export function TabScreen({
           }}
         >
           {above}
+          {aboveWithScroll?.(y)}
           {topSearch && searching ? (
             <Animated.View entering={swap}>
               <TitleRow title={title} titleless find={topSearch.find} autoFocus onClose={() => setSearching(false)} />
@@ -650,13 +674,14 @@ export function TabScreen({
         />
       ) : null}
       {/* Silent when it breaks: an ornament failing must never cost the screen its scroll. */}
-      {refreshControl ? (
+      {refreshControl && !hidePullDoug ? (
         <SectionErrorBoundary component="PullDoug" screen={route} silent>
           <PullDoug y={y} top={headerH} refreshing={pull.refreshing} done={pull.done} />
         </SectionErrorBoundary>
       ) : null}
       <TabTop
         y={y}
+        paused={!focused}
         {...(topSearch
           ? {
               onSearch: () => {

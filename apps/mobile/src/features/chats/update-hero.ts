@@ -1,0 +1,152 @@
+import type { ServerUpdate, ServerUpdateNotice } from "@dougbot/client";
+import { latestLabel } from "@dougbot/client/lib/server-outdated";
+import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
+
+/**
+ * Pure logic, localized copy, session dismissal store, and UI-thread overscroll math for Conversas' `UpdateHero` card.
+ */
+
+export interface UpdateHeroWords {
+  badge: string;
+  title: (version: string) => string;
+  subtitleDefault: string;
+  subtitleUpdating: string;
+  subtitleFailed: string;
+  update: string;
+  updating: string;
+  later: string;
+  whatsNew: string;
+  hideNotes: string;
+}
+
+const WORDS: Record<"pt" | "en", UpdateHeroWords> = {
+  pt: {
+    badge: "Nova versão",
+    title: (version) => (version ? `DougBot ${version} chegou` : "Nova versão do DougBot"),
+    subtitleDefault: "Melhorias de fluidez e novos recursos já disponíveis no seu servidor",
+    subtitleUpdating: "Atualizando seu servidor agora",
+    subtitleFailed: "Não foi possível atualizar agora",
+    update: "Atualizar",
+    updating: "Atualizando…",
+    later: "Depois",
+    whatsNew: "Novidades",
+    hideNotes: "Ocultar",
+  },
+  en: {
+    badge: "New release",
+    title: (version) => (version ? `DougBot ${version} is here` : "New DougBot release"),
+    subtitleDefault: "Fluidity improvements and new features ready on your server",
+    subtitleUpdating: "Updating your server now",
+    subtitleFailed: "Could not update right now",
+    update: "Update",
+    updating: "Updating…",
+    later: "Later",
+    whatsNew: "What's new",
+    hideNotes: "Hide",
+  },
+};
+
+export function updateHeroWords(lang: string | undefined): UpdateHeroWords {
+  return lang?.toLowerCase().startsWith("pt") ? WORDS.pt : WORDS.en;
+}
+
+const dismissed = new Set<string>();
+
+export function dismissUpdateHero(key: string): void {
+  if (key) dismissed.add(key);
+}
+
+export function isUpdateHeroDismissed(key: string): boolean {
+  return dismissed.has(key);
+}
+
+export function resetUpdateHeroDismissed(): void {
+  dismissed.clear();
+}
+
+export interface UpdateHeroModel {
+  key: string;
+  version: string;
+  notes: readonly string[];
+  canOneClick: boolean;
+  state: "idle" | "requested" | "updating" | "failed";
+  guideUrl: string | null;
+  command: string | null;
+}
+
+/**
+ * Resolves the unified Update Hero model from `me.updateAvailable` (notice for owners/admins) and
+ * `useServerUpdate()` (live updater state & commit list). Returns `null` when nothing is pending or the notice was
+ * deferred for this session.
+ */
+export function resolveUpdateHero(input: {
+  notice?: ServerUpdateNotice | null;
+  serverUpdate?: ServerUpdate | null;
+  locale: string;
+  dismissedKeys?: ReadonlySet<string>;
+}): UpdateHeroModel | null {
+  const { notice, serverUpdate, locale, dismissedKeys = dismissed } = input;
+  const liveAvailable = Boolean(
+    serverUpdate &&
+      (serverUpdate.available ||
+        serverUpdate.state === "requested" ||
+        serverUpdate.state === "updating" ||
+        serverUpdate.state === "failed"),
+  );
+  if (!notice && !liveAvailable) return null;
+  if (serverUpdate?.state === "done") return null;
+
+  const key = notice?.latest.commit || serverUpdate?.latest || notice?.latest.version || "latest";
+  if (dismissedKeys.has(key)) return null;
+
+  const version = notice ? latestLabel(notice, locale) : serverUpdate?.latest ? serverUpdate.latest.slice(0, 7) : "";
+
+  const rawNotes = notice?.notes && notice.notes.length > 0 ? notice.notes : (serverUpdate?.changes ?? []);
+  const notes = [...new Set(rawNotes.map((n) => n.trim()).filter(Boolean))].slice(0, 6);
+
+  const state: UpdateHeroModel["state"] =
+    serverUpdate?.state === "requested" || serverUpdate?.state === "updating" || serverUpdate?.state === "failed"
+      ? serverUpdate.state
+      : "idle";
+
+  return {
+    key,
+    version,
+    notes,
+    canOneClick: Boolean(serverUpdate?.updater && (serverUpdate.available || state !== "idle")),
+    state,
+    guideUrl: notice?.howTo.guideUrl ?? null,
+    command: notice?.howTo.command ?? null,
+  };
+}
+
+export interface HeroOverscrollFrame {
+  pull: number;
+  glowExtra: number;
+  dougLift: number;
+  happy: boolean;
+  lookY: number;
+  face: DougFaceName;
+}
+
+/**
+ * UI-thread worklet mapping `TabScreen`'s negative pull-to-refresh `y` offset onto the `UpdateHero` card:
+ * extends top lime glow cleanly with zero seam and makes Doug look up and squint/smile happily past 26pt.
+ */
+export function heroOverscroll(y: number, reduced = false): HeroOverscrollFrame {
+  "worklet";
+  if (reduced || typeof y !== "number" || !Number.isFinite(y) || y >= 0) {
+    return { pull: 0, glowExtra: 0, dougLift: 0, happy: false, lookY: 0, face: "idle" };
+  }
+  const depth = -y;
+  const pull = Math.min(1, depth / 84);
+  const happy = depth >= 26;
+  return {
+    pull,
+    glowExtra: Math.min(48, depth * 0.45),
+    dougLift: -Math.min(8, pull * 8),
+    happy,
+    lookY: -pull * 0.35,
+    face: happy ? "happy" : "idle",
+  };
+}

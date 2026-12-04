@@ -32,8 +32,9 @@ describe("a light Conversas", () => {
     const face = src("features/chats/RowFace.tsx");
     expect(face).toMatch(/size=\{COMPACT_AVATAR\}\s+framed=\{false\}/);
     expect(face).not.toMatch(/glassLook|backgroundColor|#0E0F0D/);
-    // Its presence badge on its corner (rule 40); a group's two faces have none.
-    expect(face).toMatch(/live=\{live\}\s+presence\s+\/>/);
+    // Its presence badge on its corner (rule 40), none while the unread count sits there; a group's two faces have none.
+    expect(face).toMatch(/live=\{live\}\s+presence=\{presence\}\s+\/>/);
+    expect(src("features/chats/ConversationRowView.tsx")).toContain("presence={!badgeOnAvatar}");
     // As `#RRGGBB`: an agent's `color` names a sky.
     expect(src("features/chats/ConversationRowView.tsx")).toContain("color={botColor(agentLook(");
   });

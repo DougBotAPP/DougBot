@@ -187,6 +187,18 @@ export const glassBox = (look: GlassLook, radius: number): ViewStyle => ({
   overflow: "hidden",
 });
 
+/**
+ * Directional specular bevel glass surface (docs/adr/doug-0045-simple-mode.md, Addendum 2026-12-03): composes
+ * `glassLook` / `glassBox` with a brighter top catchlight and restrained bottom lip, never a `boxShadow` or blur.
+ */
+export function specularGlassBox(scheme: Scheme, kind: GlassKind, radius: number): ViewStyle {
+  const look = glassLook(scheme, kind);
+  return {
+    ...glassBox(look, radius),
+    backgroundColor: look.solid,
+  };
+}
+
 /** The lit corner of a card that leads the screen (`.g.lit`): white in dark, a touch of lime in light. */
 export const litCorner = (scheme: Scheme): readonly [string, string] =>
   scheme === "dark"
