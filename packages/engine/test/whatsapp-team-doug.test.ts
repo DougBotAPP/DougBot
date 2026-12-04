@@ -282,6 +282,39 @@ describe("talking with the Doug on a number", () => {
     expect(await says("Proposal", { actionCard: { kind: "agent_proposal" } })).toBe(0);
   });
 
+  test("a connected app's view stays in the app: the words go to WhatsApp, the view never as a file", async () => {
+    f = await setup({ reply, rightHand: true });
+    const doug = (await rightHandId(f.db, f.org.id)) as string;
+    const { gateway, deps, account, hears } = await number(false);
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { teamDoug: true });
+    const first = await hears(ANA, "oi");
+    await setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, first.chatId, { member: f.owner.id });
+    const asked = await hears(ANA, "mostra o quadro");
+    await answerWhatsAppChat(deps, asked.job as { chatId: string; messageId: string });
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, doug);
+    const view = { id: crypto.randomUUID(), version: 1, title: "Board", app: true };
+    const says = async (body: string, at: number) => {
+      const [m] = await f.db
+        .insert(schema.messages)
+        .values({
+          orgId: f.org.id,
+          channelId: dm.id,
+          authorType: "agent",
+          authorAgentId: doug,
+          body,
+          meta: { artifacts: [view] },
+          createdAt: new Date(Date.now() + at),
+        })
+        .returning();
+      if (!m) throw new Error("no message");
+      return mirrorAgentReply(deps, m);
+    };
+    expect(await says("Aqui está o quadro.", 1000)).toBe(1);
+    expect(gateway.last("send")?.text).toBe("Aqui está o quadro.");
+    // A view alone says nothing there, and fails nothing.
+    expect(await says("", 1010)).toBe(0);
+  });
+
   test("the card lines: what each says", () => {
     expect(cardLine({})).toBeUndefined();
     expect(cardLine({ notice: {} })).toBeNull();

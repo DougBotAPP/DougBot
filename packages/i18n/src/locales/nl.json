@@ -14429,7 +14429,9 @@
       "copyFailed": "Kopiëren is niet gelukt. Selecteer de tekst om die te kopiëren.",
       "failedTitle": "Deze weergave kon niet worden geopend",
       "failedBody": "Het resultaat staat hieronder als tekst.",
-      "onPhone": "Open deze op het web om de weergave te gebruiken."
+      "onPhone": "Open deze op het web om de weergave te gebruiken.",
+      "pausedTitle": "Weergave gepauzeerd",
+      "pausedBody": "Ze nam steeds het toetsenbord over terwijl je typte."
     }
   },
   "choices": {

@@ -24,8 +24,19 @@ export const MCP_APP_START_HEIGHT = 240;
 export const MCP_APP_MAX_HEIGHT = 8000;
 export const MCP_APP_MESSAGE_CHARS = 4000;
 export const MCP_APP_URL_CHARS = 2048;
-/** Growths by the very same step in a row past this are a page sized from its own frame (`100vh` and a margin). */
-const SAME_STEPS = 8;
+/** How long a page that asked to start has to say `initialized` before it gets the call's data anyway. */
+export const MCP_APP_INITIALIZED_WAIT_MS = 1500;
+/** How long a person's press inside the page speaks for what the page then does. */
+export const MCP_APP_PRESS_MS = 5000;
+/**
+ * Growths by the very same step, one right after the other, past this are a page sized from its own frame (`100vh` and
+ * a margin). Enough for a view that opens a part of itself over a few frames.
+ */
+const SAME_STEPS = 40;
+/** Further apart than this, two growths aren't one run of them: a person adding rows one by one is never stopped. */
+const STEP_GAP_MS = 500;
+/** After our shim saw a page grow only because its frame did, how long the app's own next growth is put down to it. */
+const FOLLOWS_MS = 200;
 
 export interface McpAppHost {
   theme: "light" | "dark";
@@ -41,9 +52,27 @@ export function mcpAppPage(html: string, theme: McpAppHost["theme"]): string {
   return isolatedPage(html, `${BLOCK_VIEWPORT}<style>html{color-scheme:${theme}}</style>${MCP_APP_SHIM}`);
 }
 
+const ofShim = (raw: unknown) =>
+  typeof raw === "object" && raw !== null ? (raw as { agentesMcpApp?: unknown; key?: unknown; up?: unknown }) : null;
+
 /** Our shim said the page started. */
-export const mcpAppStarted = (raw: unknown) =>
-  typeof raw === "object" && raw !== null && (raw as { agentesMcpApp?: unknown }).agentesMcpApp === "ready";
+export const mcpAppStarted = (raw: unknown) => ofShim(raw)?.agentesMcpApp === "ready";
+
+/**
+ * The word our shim made up as the page started, known to it and to us alone: the page's own scripts run after it and
+ * can't read it. Only the first one a page sends counts.
+ */
+export function mcpAppKey(raw: unknown): string | null {
+  const m = ofShim(raw);
+  return m?.agentesMcpApp === "ready" && typeof m.key === "string" && m.key !== "" ? m.key : null;
+}
+
+/** The person pressed inside the page (a real pointer, as our shim heard it): down, or let go. Null otherwise. */
+export function mcpAppPress(raw: unknown, key: string | null): "down" | "up" | null {
+  const m = ofShim(raw);
+  if (!key || m?.agentesMcpApp !== "press" || m.key !== key) return null;
+  return m.up === true ? "up" : "down";
+}
 
 export type McpAppEvent =
   | { type: "initialized" }
@@ -57,6 +86,8 @@ export interface McpAppReaction {
   /** JSON-RPC messages to post to the frame, in order. */
   send: Record<string, unknown>[];
   event?: McpAppEvent;
+  /** The page asked to start: post `handOver()` after `MCP_APP_INITIALIZED_WAIT_MS` unless it said `initialized`. */
+  awaitInitialized?: true;
 }
 
 const NOTHING: McpAppReaction = { send: [] };
@@ -74,12 +105,19 @@ const notification = (method: string, params: Record<string, unknown>) => ({ jso
 const METHOD_NOT_FOUND = -32601;
 const INVALID_PARAMS = -32602;
 
-/** Marks that hide or reorder text on screen, which would make a proposal read as other than it is. */
-const UNREADABLE = /[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+/**
+ * Marks that hide or reorder text on screen, which would make a proposal read as other than it is: every format
+ * character (bidi controls, zero widths, the invisible "tag" letters that spell words only a model reads) and the
+ * invisible letters and selectors beside them. The two joiners stay: emoji and several scripts are written with them.
+ */
+const UNREADABLE = /[\p{Cf}\u115f\u1160\u3164\uffa0\u{e0000}-\u{e0fff}]/gu;
+const JOINERS = new Set(["\u200c", "\u200d"]);
 
 /** Control characters go too, but for a new line and a tab. */
 const readable = (text: string) =>
-  text.replace(/\p{Cc}/gu, (c) => (c === "\n" || c === "\t" ? c : "")).replace(UNREADABLE, "");
+  text
+    .replace(/\p{Cc}/gu, (c) => (c === "\n" || c === "\t" ? c : ""))
+    .replace(UNREADABLE, (c) => (JOINERS.has(c) ? c : ""));
 
 /** The words of a `ui/message`: its text blocks, plain, within the length a proposal may have. Empty: nothing to say. */
 export function mcpAppMessageText(params: unknown): string {
@@ -139,19 +177,29 @@ const dimensions = (width: number | undefined) => ({
  * One running page's conversation with us. A page loaded again gets a new bridge. `host` is read when the page asks, so
  * it hears the theme and width of that moment.
  */
-export function createMcpAppBridge(app: McpAppInfo, host: () => McpAppHost) {
+export function createMcpAppBridge(app: McpAppInfo, host: () => McpAppHost, now: () => number = Date.now) {
   let told = false;
+  /** The page asked to start and hasn't had the call's data yet. */
+  let owed = false;
   /** The app reports its own height: our shim's measure is no longer heard. */
   let reportsOwnSize = false;
   /** The last height the page measured, and by how much it last grew, that many times in a row. */
   let measured = 0;
   let step = 0;
   let sameSteps = 0;
+  let measuredAt = 0;
+  /** When our shim last saw the page grow with its frame. */
+  let followedAt = Number.NEGATIVE_INFINITY;
 
   function sized(params: unknown): McpAppReaction {
     if (!isRecord(params)) return NOTHING;
     const said = params.height;
     if (typeof said !== "number" || !Number.isFinite(said)) return NOTHING;
+    // Growing only because we grew its frame (`100vh` and a margin): following it would never end.
+    if (params.shim === true && params.follows === true) {
+      followedAt = now();
+      return NOTHING;
+    }
     if (params.shim !== true) reportsOwnSize = true;
     else if (reportsOwnSize) return NOTHING;
     // A page not laid out (hidden, moving between windows) measures nothing: it keeps the height it had.
@@ -159,18 +207,39 @@ export function createMcpAppBridge(app: McpAppInfo, host: () => McpAppHost) {
     const next = Math.min(MCP_APP_MAX_HEIGHT, Math.max(MCP_APP_MIN_HEIGHT, Math.ceil(said)));
     if (next === measured) return NOTHING;
     const grew = measured > 0 && next > measured ? next - measured : 0;
-    sameSteps = grew > 0 && grew === step ? sameSteps + 1 : 0;
+    const at = now();
+    // The app's own report of that same growth.
+    if (grew && params.shim !== true && at - followedAt < FOLLOWS_MS) {
+      followedAt = Number.NEGATIVE_INFINITY;
+      return NOTHING;
+    }
+    sameSteps = grew > 0 && grew === step && at - measuredAt < STEP_GAP_MS ? sameSteps + 1 : 0;
     step = grew;
     measured = next;
+    measuredAt = at;
     // Growing with its own frame, it would never stop.
     if (sameSteps >= SAME_STEPS) return NOTHING;
     return { send: [], event: { type: "height", height: next } };
   }
 
-  function initialize(id: string | number): McpAppReaction {
-    const now = host();
+  /**
+   * The call's arguments and answer, in that order, once for each time the page asked to start: when it says
+   * `initialized` (the specification's moment: its listeners are in place), or when the wait for that runs out.
+   */
+  function handOver(): Record<string, unknown>[] {
+    if (!owed) return [];
+    owed = false;
     const data = mcpAppData(app);
+    return [
+      notification("ui/notifications/tool-input", { arguments: data.input }),
+      notification("ui/notifications/tool-result", { ...data.result }),
+    ];
+  }
+
+  function initialize(id: string | number): McpAppReaction {
+    const seen = host();
     told = true;
+    owed = true;
     return {
       send: [
         result(id, {
@@ -178,19 +247,17 @@ export function createMcpAppBridge(app: McpAppInfo, host: () => McpAppHost) {
           hostInfo: { name: "DougBot", version: "1" },
           hostCapabilities: { openLinks: {}, message: { text: {} } },
           hostContext: {
-            theme: now.theme,
-            locale: now.locale,
-            ...(now.timeZone ? { timeZone: now.timeZone } : {}),
+            theme: seen.theme,
+            locale: seen.locale,
+            ...(seen.timeZone ? { timeZone: seen.timeZone } : {}),
             displayMode: "inline",
             availableDisplayModes: ["inline"],
             platform: "web",
-            containerDimensions: dimensions(now.width),
+            containerDimensions: dimensions(seen.width),
           },
         }),
-        // The call is over when its card shows: the arguments and the answer follow at once, in that order.
-        notification("ui/notifications/tool-input", { arguments: data.input }),
-        notification("ui/notifications/tool-result", { ...data.result }),
       ],
+      awaitInitialized: true,
     };
   }
 
@@ -220,6 +287,7 @@ export function createMcpAppBridge(app: McpAppInfo, host: () => McpAppHost) {
   }
 
   return {
+    handOver,
     /** What a message from the page asks for. Anything that isn't JSON-RPC is ignored. */
     receive(raw: unknown): McpAppReaction {
       if (!isRecord(raw) || raw.jsonrpc !== "2.0" || typeof raw.method !== "string") return NOTHING;
@@ -229,7 +297,7 @@ export function createMcpAppBridge(app: McpAppInfo, host: () => McpAppHost) {
         return request(id, method, params);
       }
       if (method === "ui/notifications/size-changed") return sized(params);
-      if (method === "ui/notifications/initialized") return { send: [], event: { type: "initialized" } };
+      if (method === "ui/notifications/initialized") return { send: handOver(), event: { type: "initialized" } };
       return NOTHING;
     },
     /** What to post when the theme or the frame's width changes; null before the page asked to start. */

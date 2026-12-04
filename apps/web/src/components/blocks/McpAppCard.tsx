@@ -3,10 +3,14 @@ import { DRAFT_SETTLE_MS } from "@dougbot/client/lib/blocks";
 import { PAGE_SANDBOX } from "@dougbot/client/lib/isolated-page";
 import {
   createMcpAppBridge,
+  MCP_APP_INITIALIZED_WAIT_MS,
+  MCP_APP_PRESS_MS,
   MCP_APP_START_HEIGHT,
   type McpAppEvent,
   type McpAppHost,
+  mcpAppKey,
   mcpAppPage,
+  mcpAppPress,
   mcpAppStarted,
 } from "@dougbot/client/lib/mcp-apps";
 import { Button, Menu, MenuItem } from "@dougbot/ui";
@@ -20,19 +24,21 @@ import { useChannelActions } from "@/components/channel-actions";
 import { useOrg } from "@/components/org-context";
 import { useDarkTheme } from "@/lib/grow";
 import { useToast } from "@/lib/toast";
+import { useFocusGuard } from "./focus-guard";
 import { useNearScreen } from "./near-screen";
 import "./blocks.css";
 
 /** How tall each view was last, so a frame that comes back never moves the conversation. */
 const heights = new Map<string, number>();
-/** Between two messages of a page that go straight into the box: the rest wait under the view. */
-const INSERT_GAP_MS = 1000;
 
 type Proposal = { type: "message"; text: string; at: number } | { type: "link"; url: string; at: number };
 
+const proposed = (p: Proposal) => (p.type === "link" ? p.url : p.text);
+
 /**
- * The person is acting inside this frame now: it has the focus and the browser saw their click or key a moment ago
- * (activation reaches the frames above). A page that speaks on its own has neither.
+ * The frame has the focus and the browser saw a click or a key a moment ago (activation reaches the frames above).
+ * Not enough alone: a page can take the focus by itself right after the person types beside it, so a press inside it
+ * is asked for too.
  */
 function actingIn(frame: HTMLIFrameElement | null) {
   return Boolean(frame) && document.activeElement === frame && navigator.userActivation?.isActive === true;
@@ -48,12 +54,16 @@ function McpAppFrame({
   height,
   onEvent,
   onUsed,
+  onGrabbing,
 }: {
   html: string;
   app: McpAppInfo;
   height: number;
-  onEvent: (e: McpAppEvent) => void;
+  /** `byPerson`: right after the person's own press inside the page, once for each press. */
+  onEvent: (e: McpAppEvent, byPerson: boolean) => void;
   onUsed: () => void;
+  /** The page kept taking the focus from what the person was writing. */
+  onGrabbing: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const dark = useDarkTheme();
@@ -67,42 +77,70 @@ function McpAppFrame({
     width: frame.current?.clientWidth,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
-  const handlers = useRef({ onEvent, onUsed });
-  handlers.current = { onEvent, onUsed };
+  const handlers = useRef({ onEvent, onUsed, onGrabbing });
+  handlers.current = { onEvent, onUsed, onGrabbing };
 
   // Built once per view: a new theme is told to the running page, and a rebuild would lose what the person set.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   const page = useMemo(() => mcpAppPage(html, theme), [html]);
-  const { url, failed } = usePageUrl(page, ready);
+  const { url, failed } = usePageUrl(page, ready, { nullOrigin: true });
 
   // A page loaded again talks from the start.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `app` is the same call whenever its page is
   const bridge = useMemo(() => createMcpAppBridge(app, () => hostRef.current()), [url]);
+  /** What our shim told of this page's presses: its word, and when a pointer last went down and was last let go. */
+  const pressed = useRef({ key: null as string | null, down: Number.NEGATIVE_INFINITY, up: Number.NEGATIVE_INFINITY });
 
   useEffect(() => {
+    pressed.current = { key: null, down: Number.NEGATIVE_INFINITY, up: Number.NEGATIVE_INFINITY };
+    let fallback: ReturnType<typeof setTimeout> | undefined;
+    // The frame's origin is opaque: "*" is the only name it has.
+    const post = (messages: Record<string, unknown>[]) => {
+      for (const message of messages) frame.current?.contentWindow?.postMessage(message, "*");
+    };
     const onMessage = (e: MessageEvent) => {
       const target = frame.current?.contentWindow;
       if (!target || e.source !== target) return;
       if (mcpAppStarted(e.data)) {
+        pressed.current.key ??= mcpAppKey(e.data);
         setReady(true);
         return;
       }
+      const press = mcpAppPress(e.data, pressed.current.key);
+      if (press) {
+        pressed.current[press] = Date.now();
+        handlers.current.onUsed();
+        return;
+      }
       const reaction = bridge.receive(e.data);
-      // The frame's origin is opaque: "*" is the only name it has.
-      for (const message of reaction.send) target.postMessage(message, "*");
-      if (reaction.event) handlers.current.onEvent(reaction.event);
-    };
-    // Focus moving into the frame is the person starting to use it.
-    const onBlur = () => {
-      if (document.activeElement && document.activeElement === frame.current) handlers.current.onUsed();
+      post(reaction.send);
+      // A page that never says `initialized` still gets the call's data.
+      if (reaction.awaitInitialized) {
+        clearTimeout(fallback);
+        fallback = setTimeout(() => post(bridge.handOver()), MCP_APP_INITIALIZED_WAIT_MS);
+      }
+      if (!reaction.event) return;
+      let byPerson = false;
+      if (reaction.event.type === "message" && Date.now() - pressed.current.up < MCP_APP_PRESS_MS) {
+        byPerson = actingIn(frame.current);
+        if (byPerson) pressed.current.up = Number.NEGATIVE_INFINITY;
+      }
+      handlers.current.onEvent(reaction.event, byPerson);
     };
     window.addEventListener("message", onMessage);
-    window.addEventListener("blur", onBlur);
     return () => {
+      clearTimeout(fallback);
       window.removeEventListener("message", onMessage);
-      window.removeEventListener("blur", onBlur);
     };
   }, [bridge]);
+
+  useFocusGuard(
+    frame,
+    url,
+    () => pressed.current.down,
+    () => handlers.current.onUsed(),
+    () => handlers.current.onGrabbing(),
+  );
 
   useEffect(() => {
     const message = bridge.contextChanged({ theme });
@@ -170,25 +208,29 @@ export function McpAppView({
   const [used, setUsed] = useState(false);
   const [height, setHeight] = useState(heights.get(blockKey) ?? MCP_APP_START_HEIGHT);
   const [proposal, setProposal] = useState<Proposal | null>(null);
-  const inserted = useRef(0);
-  const body = useRef<HTMLDivElement>(null);
+  /** Taken down for taking the keyboard, until the person asks for it again. */
+  const [paused, setPaused] = useState(false);
 
-  const onEvent = (event: McpAppEvent) => {
+  /** The same words or address asked again keep their moment on screen: a page repeating itself can't hold the button. */
+  const propose = (next: Proposal) =>
+    setProposal((now) =>
+      now && now.type === next.type && proposed(now) === proposed(next) ? now : { ...next, at: Date.now() },
+    );
+
+  const onEvent = (event: McpAppEvent, byPerson: boolean) => {
     if (event.type === "height") {
       heights.set(blockKey, event.height);
       setHeight(event.height);
     }
-    if (event.type === "link") setProposal({ type: "link", url: event.url, at: Date.now() });
+    if (event.type === "link") propose({ type: "link", url: event.url, at: 0 });
     if (event.type !== "message") return;
-    // Their own click in the page, where there is a box to write in: the words go into it, theirs to send.
-    const frame = body.current?.querySelector("iframe") ?? null;
-    if (actions?.addToComposer && actingIn(frame) && Date.now() - inserted.current > INSERT_GAP_MS) {
-      inserted.current = Date.now();
+    // Their own press in the page, where there is a box to write in: the words go into it, theirs to send.
+    if (byPerson && actions?.addToComposer) {
       setProposal(null);
       actions.addToComposer(event.text);
       return;
     }
-    setProposal({ type: "message", text: event.text, at: Date.now() });
+    propose({ type: "message", text: event.text, at: 0 });
   };
 
   /** A proposal that just changed needs a moment on screen: a page can't swap it under a click. */
@@ -208,9 +250,27 @@ export function McpAppView({
 
   return (
     <div ref={ref}>
-      <div ref={body} className="mcp-app__body" hidden={hidden}>
-        {near || used || big ? (
-          <McpAppFrame html={html} app={app} height={height} onEvent={onEvent} onUsed={() => setUsed(true)} />
+      <div className="mcp-app__body" hidden={hidden}>
+        {paused ? (
+          <div className="mcp-app__failed" role="status">
+            <b>{t("blocks.app.pausedTitle")}</b>
+            <small>{t("blocks.app.pausedBody")}</small>
+            <Button size="sm" onClick={() => setPaused(false)}>
+              {t("blocks.app.show")}
+            </Button>
+          </div>
+        ) : near || used || big ? (
+          <McpAppFrame
+            html={html}
+            app={app}
+            height={height}
+            onEvent={onEvent}
+            onUsed={() => setUsed(true)}
+            onGrabbing={() => {
+              setPaused(true);
+              setProposal(null);
+            }}
+          />
         ) : (
           <div className="live-block__room" style={{ height }} />
         )}
@@ -221,7 +281,7 @@ export function McpAppView({
                 {proposal.type === "link"
                   ? t("blocks.app.linkAsk", { server: app.server })
                   : t("blocks.app.messageAsk", { server: app.server })}
-                <b>{proposal.type === "link" ? proposal.url : proposal.text}</b>
+                <b>{proposed(proposal)}</b>
               </span>
               <Button variant="primary" size="sm" onClick={accept}>
                 {proposal.type === "link"

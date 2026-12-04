@@ -14356,7 +14356,9 @@
       "copyFailed": "Kopieren nicht möglich. Markiere den Text, um ihn zu kopieren.",
       "failedTitle": "Diese Ansicht ließ sich nicht öffnen",
       "failedBody": "Das Ergebnis steht unten als Text.",
-      "onPhone": "Öffne sie im Web, um diese Ansicht zu nutzen."
+      "onPhone": "Öffne sie im Web, um diese Ansicht zu nutzen.",
+      "pausedTitle": "Ansicht angehalten",
+      "pausedBody": "Sie hat beim Tippen immer wieder die Tastatur übernommen."
     }
   },
   "choices": {

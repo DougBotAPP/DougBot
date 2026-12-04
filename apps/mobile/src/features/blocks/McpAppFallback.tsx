@@ -17,14 +17,18 @@ const CHARS = 4000;
 export function McpAppFallback({ app, screen = false }: { app: McpAppInfo; screen?: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(screen);
-  const said = app.result.content.map((c) => c.text).join("\n") || JSON.stringify(app.result.structuredContent ?? {});
+  const { content, structuredContent } = app.result;
+  // An answer with neither (a view that only draws) shows no braces, only where it opens.
+  const said = content.map((c) => c.text).join("\n") || (structuredContent ? JSON.stringify(structuredContent) : "");
   const text = said.length > CHARS ? `${said.slice(0, CHARS)}…` : said;
   const long = text.length > 280 || text.split("\n").length > LINES;
   return (
     <View style={styles.body}>
-      <Text variant="footnote" tone="muted" numberOfLines={open ? undefined : LINES} selectable>
-        {text}
-      </Text>
+      {text ? (
+        <Text variant="footnote" tone="muted" numberOfLines={open ? undefined : LINES} selectable>
+          {text}
+        </Text>
+      ) : null}
       {long && !open ? (
         <View style={styles.more}>
           <Button

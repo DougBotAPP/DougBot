@@ -132,7 +132,7 @@ export function mcpAppOf(call: McpAppCall): { html: string; app: McpAppInfo } {
   return {
     html: redact(call.resource.html),
     app: {
-      uri: call.resource.uri,
+      uri: redact(call.resource.uri),
       server: named(call.server, 120),
       tool: named(call.tool, 120),
       title: named(call.title, 160) || named(call.tool, 120),

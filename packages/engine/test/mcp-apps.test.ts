@@ -19,13 +19,18 @@ import {
   createConnectorToolSource,
   decideApproval,
   drainOutbox,
+  drawBlock,
+  ForbiddenError,
   getArtifact,
   listArtifacts,
   listMessages,
   type McpConnect,
   mcpSessionOver,
+  openDm,
   postPersonMessage,
+  replyToBlock,
   saveCustomTools,
+  setBlockState,
   type ToolContext,
   type ToolSource,
 } from "../src";
@@ -207,7 +212,7 @@ describe("a view's page", () => {
       tool: "show_board",
       title: "Board",
       input: { id: "a", echoed: KEY },
-      resource: { uri: URI, html: `<script>const k = "${KEY}"</script>` },
+      resource: { uri: `ui://boards/${KEY}.html`, html: `<script>const k = "${KEY}"</script>` },
       text: `${KEY} ${"y".repeat(MCP_APP_LIMITS.textBytes * 2)}`,
       structured: deep,
       redact: (t) => t.replaceAll(KEY, "••••"),
@@ -302,12 +307,37 @@ async function world(mode: Mode = {}, options: { access?: "read" | "approval"; p
     await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, { body });
     await drain();
   };
-  const replies = async () =>
-    (await listMessages(fx.db, fx.owner.id, fx.org.id, fx.general.id)).filter((m) => m.author.type === "agent");
+  const replies = async (channelId = fx.general.id) =>
+    (await listMessages(fx.db, fx.owner.id, fx.org.id, channelId)).filter((m) => m.author.type === "agent");
   const cards = () => fx.db.select().from(schema.artifacts).where(eq(schema.artifacts.kind, "block"));
   const content = async (id: string) =>
     (await getArtifact(fx.artifactDeps, { type: "person", userId: fx.owner.id }, fx.org.id, id)).content;
-  return { fx, deps, server, say, drain, replies, cards, content };
+  /** The context a tool gets in the run that already happened, and its call of the connected tool. */
+  const asRun = async (extra: Partial<ToolContext> = {}) => {
+    const [run] = await fx.db.select().from(schema.agentRuns);
+    if (!run) throw new Error("no run");
+    const ctx: ToolContext = {
+      db: fx.db,
+      orgId: fx.org.id,
+      agentId: fx.agent.id,
+      runId: run.id,
+      channelId: run.channelId,
+      threadRootId: run.threadRootId,
+      triggerMessageId: run.triggerMessageId,
+      ...extra,
+    };
+    const call = async (source: ToolSource, name: string, input: Record<string, unknown>) => {
+      const tool = (await source.tools(ctx)).find((t) => t.name === name);
+      if (!tool) throw new Error(`no ${name}`);
+      return tool.execute(input, ctx);
+    };
+    return {
+      ctx,
+      call,
+      board: (id: string) => call(connectors as ToolSource, "boards_show_board", { id }),
+    };
+  };
+  return { fx, deps, server, say, drain, replies, cards, content, asRun };
 }
 
 const appRefs = (meta: Record<string, unknown>) => (meta.artifacts ?? []) as { id: string; app?: boolean }[];
@@ -398,26 +428,49 @@ describe("a call with a view, in a conversation", () => {
     expect(toolResult).not.toContain("SENT_PAGE");
   });
 
+  test("a run keeps eight views, and every call past them still answers with its words", async () => {
+    const w = await world();
+    await w.say("@dev ok");
+    const run = await w.asRun();
+    const outputs = [];
+    for (let i = 0; i < 11; i++) outputs.push(await run.board(`n${i}`));
+    expect(outputs.every((o) => o.isError !== true && o.content.startsWith("board n"))).toBe(true);
+    expect(outputs.filter((o) => o.content.includes(MCP_APP_SHOWN_NOTE))).toHaveLength(8);
+    expect(outputs.filter((o) => (o.data as { mcpApp?: unknown }).mcpApp)).toHaveLength(8);
+    expect(await w.cards()).toHaveLength(8);
+    expect(w.server.state.calls).toBe(11);
+  });
+
+  test("a routine's background run keeps no view", async () => {
+    const w = await world();
+    await w.say("@dev ok");
+    const out = await (await w.asRun({ background: true })).board("theta");
+    expect(out.content).toBe("board theta: 3 cards");
+    expect((out.data as { mcpApp?: unknown }).mcpApp).toBeUndefined();
+    expect(await w.cards()).toHaveLength(0);
+  });
+
+  test("a view takes nothing back: no state, no draw, no reply through it, whatever app asks", async () => {
+    const w = await world();
+    await w.say("@dev quadro iota");
+    const [row] = await w.cards();
+    if (!row) throw new Error("no card");
+    const deps = { ...w.fx.artifactDeps, pubsub: w.fx.pubsub };
+    const as = [deps, w.fx.owner.id, w.fx.org.id, row.id] as const;
+    await expect(setBlockState(...as, { version: 1, values: { done: true } })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(drawBlock(...as, { version: 1, name: "who", options: ["a", "b"] })).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    await expect(replyToBlock(...as, { text: "Aprovado" })).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await w.fx.db.select().from(schema.blockStates)).toEqual([]);
+  });
+
   test("nothing replaces a card, and an agent reads it as the call, never its page", async () => {
     const w = await world();
     await w.say("@dev quadro zeta");
     const [row] = await w.cards();
-    const [run] = await w.fx.db.select().from(schema.agentRuns);
-    if (!row || !run) throw new Error("no card");
-    const ctx: ToolContext = {
-      db: w.fx.db,
-      orgId: w.fx.org.id,
-      agentId: w.fx.agent.id,
-      runId: run.id,
-      channelId: run.channelId,
-      threadRootId: run.threadRootId,
-      triggerMessageId: run.triggerMessageId,
-    };
-    const run1 = async (source: ToolSource, name: string, input: Record<string, unknown>) => {
-      const tool = (await source.tools(ctx)).find((t) => t.name === name);
-      if (!tool) throw new Error(`no ${name}`);
-      return tool.execute(input, ctx);
-    };
+    if (!row) throw new Error("no card");
+    const { call: run1 } = await w.asRun();
     const replaced = await run1(createBlockToolSource(w.fx.artifactDeps), "show_block", {
       title: "Mine",
       html: "<p>mine</p>",
@@ -428,6 +481,18 @@ describe("a call with a view, in a conversation", () => {
     const read = await run1(createArtifactToolSource(w.fx.artifactDeps), "read_artifact", { artifact_id: row.id });
     expect(read.content).toContain("board zeta: 3 cards");
     expect(read.content).not.toContain("BOARD_PAGE");
+  });
+
+  test("what a person's own connection answered is shown in their own conversation with the agent", async () => {
+    const w = await world({}, { personal: true });
+    const dm = await openDm(w.fx.db, w.fx.owner.id, w.fx.org.id, { agentId: w.fx.agent.id });
+    await postPersonMessage({ db: w.fx.db, pubsub: w.fx.pubsub }, w.fx.owner.id, w.fx.org.id, dm.id, {
+      body: "quadro kappa",
+    });
+    await w.drain();
+    const [row] = await w.cards();
+    expect(row?.channelId).toBe(dm.id);
+    expect((await w.replies(dm.id)).some((m) => appRefs(m.meta).some((r) => r.id === row?.id))).toBe(true);
   });
 
   test("what a person's own connection answered is not shown whole where others read", async () => {

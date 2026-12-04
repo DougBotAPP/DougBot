@@ -13882,7 +13882,9 @@
       "copyFailed": "Tidak bisa menyalin. Pilih teksnya untuk menyalin.",
       "failedTitle": "Tampilan ini tidak terbuka",
       "failedBody": "Hasilnya ada di bawah sebagai teks.",
-      "onPhone": "Buka di web untuk memakai tampilan ini."
+      "onPhone": "Buka di web untuk memakai tampilan ini.",
+      "pausedTitle": "Tampilan dijeda",
+      "pausedBody": "Tampilan ini terus mengambil alih keyboard saat Anda mengetik."
     }
   },
   "choices": {

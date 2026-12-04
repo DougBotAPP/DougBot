@@ -34771,6 +34771,12 @@
   "blocks.app.onPhone": {
     "value": "Open it on the web to use this view."
   },
+  "blocks.app.pausedTitle": {
+    "value": "View paused"
+  },
+  "blocks.app.pausedBody": {
+    "value": "It kept taking the keyboard while you typed."
+  },
   "choices.step": {
     "value": "{{step}} of {{total}}"
   },

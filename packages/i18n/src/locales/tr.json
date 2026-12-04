@@ -14295,7 +14295,9 @@
       "copyFailed": "Kopyalanamadı. Kopyalamak için metni seçin.",
       "failedTitle": "Bu görünüm açılmadı",
       "failedBody": "Sonuç aşağıda metin olarak yer alıyor.",
-      "onPhone": "Bu görünümü kullanmak için web'de açın."
+      "onPhone": "Bu görünümü kullanmak için web'de açın.",
+      "pausedTitle": "Görünüm duraklatıldı",
+      "pausedBody": "Siz yazarken klavyeyi sürekli ele geçiriyordu."
     }
   },
   "choices": {

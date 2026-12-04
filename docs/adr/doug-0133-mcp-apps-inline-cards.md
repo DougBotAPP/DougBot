@@ -28,6 +28,9 @@ third-party data, so it must get no more than a live block gets.
 - A view from a person's own connection (ADR 0099) is kept only in a direct message whose one person is its owner: a
   card shows the whole answer, which the agent's words may not.
 - At most 8 views a run. A background run keeps none.
+- A view takes nothing back on the server either: block state, draws and replies sent through one are refused
+  (`refuseAppView`). An older phone build, which doesn't know the kind, offers to run the page as an agent's own; this
+  holds there too.
 
 ### Storage
 
@@ -44,16 +47,22 @@ The page runs only inside `isolatedPage()`: `sandbox="allow-scripts allow-forms"
 the policy with `default-src 'none'`, `form-action 'none'`, `webrtc 'block'` and no DNS prefetch. A page that loads
 anything from the network doesn't get it. Resource `_meta.ui.csp`, `permissions` and `domain` are ignored. Unlike a
 block that is the agent's own page (ADR 0113), it runs as soon as it shows: its code is the connected server's, not
-written by an agent that may have been led astray, and it has no way out of its frame but the bridge below.
+written by an agent that may have been led astray, and it is meant to have no way out of its frame but the bridge
+below. The limit ADR 0113 records holds here too: a browser that doesn't know `webrtc 'block'` (Chrome today) lets a
+page that sets out to do it leak a little through a STUN or TURN server of its choosing. What a view holds is the one
+call its own server answered, plus what a person writes in it.
+
+Its frame loads it from a `data:` URL, never a `blob:` one: in a sandboxed blob frame `location.origin` still reads
+as the app's own address, and libraries in apps built with the official SDK take that for a real one and fail.
 
 The bridge speaks a subset of SEP-1865:
 
 | From the page | What happens |
 |---|---|
-| `ui/initialize` | Host info `DougBot`, protocol `2026-01-26`, theme, locale, `inline`, size, then at once `ui/notifications/tool-input` and `tool-result` |
-| `ui/notifications/initialized` | Nothing more to send |
-| `ui/notifications/size-changed` | The frame's height, 24 to 8000 px. A shim measures pages that report none. A page growing by the same step over and over (sized from its own frame) stops growing |
-| `ui/message` | A proposal: plain text, at most 4000 characters, control and reordering characters removed. After the person's own click inside the frame it goes into the conversation's message box, after what it holds. Otherwise it waits under the frame with a button. Where nothing can be written, it can be copied. It is never sent |
+| `ui/initialize` | Host info `DougBot`, protocol `2026-01-26`, theme, locale, `inline`, size |
+| `ui/notifications/initialized` | `ui/notifications/tool-input`, then `tool-result`, once for each `ui/initialize`. A page that never says it gets them 1.5 s after the answer |
+| `ui/notifications/size-changed` | The frame's height, 24 to 8000 px. A shim measures pages that report none, and marks growth that only follows the frame's own (`100vh` and a margin), which isn't followed. As a backstop, a page growing by the very same step over 40 quick times in a row stops growing |
+| `ui/message` | A proposal: plain text, at most 4000 characters, control, format (invisible and reordering) characters removed. Right after the person's own click or tap inside the frame, one message for each, it goes into the conversation's message box, after what it holds. Otherwise it waits under the frame with a button. Where nothing can be written, it can be copied. It is never sent |
 | `ui/open-link` | Only `http` and `https`, with no name or password. The whole address shows under the frame and opens on the person's click, with `noopener,noreferrer` |
 | `ui/request-display-mode` | `inline` |
 | `ping` | Answered |
@@ -61,9 +70,14 @@ The bridge speaks a subset of SEP-1865:
 
 The theme goes to a running page as `ui/notifications/host-context-changed`.
 
-The specification asks a host to wait for `ui/notifications/initialized` before sending anything. We send the call's
-data right after the `ui/initialize` answer, in order, so a page that never says it still gets it; a page receives
-the answer first either way.
+The browser alone can't say a click was inside the frame: any page may take the focus without one, and the click or
+key the person just made beside it then looks like its own. So the shim, which runs before any of the page's scripts,
+tells each real pointer press (`isTrusted`) with a random word the page can't read. A key pressed in the view counts
+for nothing here: words proposed that way wait under the frame.
+
+A page that takes the focus from a field the person is writing in, with no press inside it and no Tab into it, gives
+it back at once; the second time, its view is taken down and says so, with a button that shows it again. Nothing set
+on a frame keeps its own page from calling `focus()`.
 
 The phone app doesn't run the page: it shows the card with the answer as text and says to open it on the web.
 
@@ -72,4 +86,6 @@ The phone app doesn't run the page: it shows the card with the answer as text an
 - No view can call a tool, so approvals and the Tool Gateway are never bypassed. Views that depend on calling back
   into their server show only what the call gave them.
 - Views that load libraries, fonts or pictures from the network show broken. A server must inline them.
+- A view over 512 KiB isn't shown. The small example apps of the official SDK 2 are already 240 to 450 KiB; ones that
+  bundle a large library (its PDF viewer example is 4 MB) answer in words only.
 - Not covered: views from Composio sessions and our own native connectors, and `ui/download-file`.

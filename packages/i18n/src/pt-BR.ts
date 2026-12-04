@@ -14768,6 +14768,8 @@ export const ptBR = {
       failedTitle: "Esta visão não abriu",
       failedBody: "O resultado está abaixo em texto.",
       onPhone: "Abra na web para usar esta visão.",
+      pausedTitle: "Visão pausada",
+      pausedBody: "Ela puxava o teclado enquanto você escrevia.",
     },
   },
   choices: {

@@ -14790,6 +14790,8 @@ export const en = {
       failedTitle: "This view didn't open",
       failedBody: "The result is below as text.",
       onPhone: "Open it on the web to use this view.",
+      pausedTitle: "View paused",
+      pausedBody: "It kept taking the keyboard while you typed.",
     },
   },
   choices: {

@@ -15356,7 +15356,9 @@
       "copyFailed": "Nie udało się skopiować. Zaznacz tekst, aby go skopiować.",
       "failedTitle": "Nie udało się otworzyć tego widoku",
       "failedBody": "Wynik znajduje się poniżej jako tekst.",
-      "onPhone": "Otwórz go w przeglądarce, aby używać tego widoku."
+      "onPhone": "Otwórz go w przeglądarce, aby używać tego widoku.",
+      "pausedTitle": "Widok wstrzymany",
+      "pausedBody": "Ciągle przejmował klawiaturę podczas pisania."
     }
   },
   "choices": {

@@ -13902,7 +13902,9 @@
       "copyFailed": "无法复制。请选中文本后复制。",
       "failedTitle": "此视图无法打开",
       "failedBody": "结果以文本形式显示在下方。",
-      "onPhone": "请在网页版中打开以使用此视图。"
+      "onPhone": "请在网页版中打开以使用此视图。",
+      "pausedTitle": "视图已暂停",
+      "pausedBody": "在你输入时，它一直抢占键盘。"
     }
   },
   "choices": {

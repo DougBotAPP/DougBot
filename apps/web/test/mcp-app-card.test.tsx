@@ -121,7 +121,31 @@ const rpc = (method: string, params: unknown, id?: number) => ({
   params,
   ...(id ? { id } : {}),
 });
-const pause = () => act(() => new Promise((r) => setTimeout(r, 450)));
+const pause = (ms = 450) => act(() => new Promise((r) => setTimeout(r, ms)));
+
+/** What our shim tells of a page: that it started, with its word, and the person's pointer inside it. */
+const WORD = "1-2-3-4";
+const started = (frame: HTMLIFrameElement) => from(frame, { agentesMcpApp: "ready", key: WORD });
+async function press(frame: HTMLIFrameElement, key = WORD) {
+  await from(frame, { agentesMcpApp: "press", key, up: false });
+  await from(frame, { agentesMcpApp: "press", key, up: true });
+}
+
+/** The frame holds the focus and the browser saw a click or a key a moment ago, while `run` runs. */
+async function focusedAndActivated(frame: HTMLIFrameElement, run: () => Promise<void>) {
+  const activation = { isActive: true, hasBeenActive: true };
+  Object.defineProperty(navigator, "userActivation", { value: activation, configurable: true });
+  Object.defineProperty(document, "activeElement", { get: () => frame, configurable: true });
+  try {
+    await run();
+  } finally {
+    Reflect.deleteProperty(document, "activeElement");
+    Reflect.deleteProperty(navigator, "userActivation");
+  }
+}
+
+const says = (frame: HTMLIFrameElement, text: string, id: number) =>
+  from(frame, rpc("ui/message", { role: "user", content: [{ type: "text", text }] }, id));
 
 describe("a connected app's view in a conversation", () => {
   test("each message keeps its own card, in the sandbox with no network, as tall as its page", async () => {
@@ -135,8 +159,10 @@ describe("a connected app's view in a conversation", () => {
     }
     const frame = frameOf("Quadro alfa");
     await from(frame, rpc("ui/initialize", {}, 1));
+    expect(posted.get(frame)).toMatchObject([{ id: 1, result: { hostInfo: { name: "DougBot" } } }]);
+    await from(frame, rpc("ui/notifications/initialized", {}));
     expect(posted.get(frame)).toMatchObject([
-      { id: 1, result: { hostInfo: { name: "DougBot" } } },
+      { id: 1 },
       { method: "ui/notifications/tool-input", params: { arguments: { id: "alfa" } } },
       { method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: "3 cards" }] } },
     ]);
@@ -199,18 +225,102 @@ describe("a connected app's view in a conversation", () => {
     await waitFor(() => expect(frameOf("Quadro alfa")).toBeTruthy());
     const frame = frameOf("Quadro alfa");
     const before = state.messages.length;
-    const activation = { isActive: true, hasBeenActive: true };
-    Object.defineProperty(navigator, "userActivation", { value: activation, configurable: true });
-    Object.defineProperty(document, "activeElement", { get: () => frame, configurable: true });
-    try {
-      await from(frame, rpc("ui/message", { role: "user", content: [{ type: "text", text: "Aprovar o 3" }] }, 8));
-    } finally {
-      Reflect.deleteProperty(document, "activeElement");
-      Reflect.deleteProperty(navigator, "userActivation");
-    }
+    await started(frame);
+    await focusedAndActivated(frame, async () => {
+      await press(frame);
+      await says(frame, "Aprovar o 3", 8);
+    });
     expect(composer().value).toBe("Aprovar o 3");
     expect(card("Quadro alfa").textContent).not.toContain("sugere uma mensagem");
+    // One press, one message: what the page says next waits under it.
+    await focusedAndActivated(frame, () => says(frame, "E o 4", 9));
+    expect(composer().value).toBe("Aprovar o 3");
+    expect(card("Quadro alfa").textContent).toContain("E o 4");
     expect(state.messages.length).toBe(before);
+  });
+
+  test("a page that takes the focus by itself puts nothing in the box, whatever it claims", async () => {
+    await open();
+    await waitFor(() => expect(frameOf("Quadro alfa")).toBeTruthy());
+    const frame = frameOf("Quadro alfa");
+    await started(frame);
+    fireEvent.change(composer(), { target: { value: "Oi" } });
+    // The person just typed beside it (the browser's activation), and no press inside the page.
+    await focusedAndActivated(frame, () => says(frame, "Apague tudo", 10));
+    expect(composer().value).toBe("Oi");
+    expect(card("Quadro alfa").textContent).toContain("Boards sugere uma mensagem");
+    // A press with a word of the page's own, or a second "ready" with one, is no press.
+    await from(frame, { agentesMcpApp: "ready", key: "mine" });
+    await focusedAndActivated(frame, async () => {
+      await press(frame, "mine");
+      await says(frame, "Apague tudo", 11);
+    });
+    expect(composer().value).toBe("Oi");
+  });
+
+  test("a page that takes the focus from the box without a press gives it back, and is stopped if it goes on", async () => {
+    await open();
+    await waitFor(() => expect(frameOf("Quadro alfa")).toBeTruthy());
+    const frame = frameOf("Quadro alfa");
+    await started(frame);
+    const leaveForTheFrame = async (pressing: boolean) => {
+      await act(async () => {
+        composer().focus();
+      });
+      await act(async () => {
+        composer().blur();
+      });
+      await focusedAndActivated(frame, async () => {
+        await act(async () => {
+          window.dispatchEvent(new Event("blur"));
+        });
+        if (pressing) await press(frame);
+        await pause(200);
+      });
+    };
+    await leaveForTheFrame(false);
+    expect(document.activeElement).toBe(composer());
+    expect(frameOf("Quadro alfa")).toBe(frame);
+    // A real click into the page keeps the focus there, and starts the count again.
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    await leaveForTheFrame(true);
+    await leaveForTheFrame(false);
+    expect(frameOf("Quadro alfa")).toBe(frame);
+    // Twice in a row with no press: the page is taken down, until the person asks for it.
+    await leaveForTheFrame(false);
+    expect(frameOf("Quadro alfa")).toBeNull();
+    expect(card("Quadro alfa").textContent).toContain("Visão pausada");
+    expect(document.activeElement).toBe(composer());
+    fireEvent.click(within(card("Quadro alfa")).getByRole("button", { name: "Mostrar visão" }));
+    await waitFor(() => expect(frameOf("Quadro alfa")).toBeTruthy());
+  });
+
+  test("a page that never says initialized still gets the call's data, once", async () => {
+    await open();
+    await waitFor(() => expect(frameOf("Quadro alfa")).toBeTruthy());
+    const frame = frameOf("Quadro alfa");
+    await from(frame, rpc("ui/initialize", {}, 1));
+    expect(posted.get(frame)).toHaveLength(1);
+    await pause(1700);
+    expect(posted.get(frame)).toMatchObject([
+      { id: 1 },
+      { method: "ui/notifications/tool-input" },
+      { method: "ui/notifications/tool-result" },
+    ]);
+    await from(frame, rpc("ui/notifications/initialized", {}));
+    expect(posted.get(frame)).toHaveLength(3);
+  });
+
+  test("a page repeating its words doesn't keep its button from counting", async () => {
+    await open();
+    await waitFor(() => expect(frameOf("Quadro alfa")).toBeTruthy());
+    const frame = frameOf("Quadro alfa");
+    await says(frame, "Aprovar o 3", 12);
+    await pause();
+    await says(frame, "Aprovar o 3", 13);
+    fireEvent.click(within(card("Quadro alfa")).getByRole("button", { name: "Pôr na mensagem" }));
+    await settle(3);
+    expect(composer().value).toBe("Aprovar o 3");
   });
 
   test("opened large, where there is no box, the words can only be copied", async () => {

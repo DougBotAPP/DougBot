@@ -14865,7 +14865,9 @@
       "copyFailed": "Impossibile copiare. Seleziona il testo per copiarlo.",
       "failedTitle": "Questa vista non si è aperta",
       "failedBody": "Il risultato è qui sotto come testo.",
-      "onPhone": "Aprila sul web per usare questa vista."
+      "onPhone": "Aprila sul web per usare questa vista.",
+      "pausedTitle": "Vista in pausa",
+      "pausedBody": "Continuava a prendersi la tastiera mentre scrivevi."
     }
   },
   "choices": {
