@@ -509,32 +509,40 @@ describe("a client's board", () => {
     expect(cardsIn("Em produção")).toEqual([]);
   });
 
-  test("a post waiting for approval or approved is deleted from its card, only after a yes", async () => {
+  test("a post waiting for approval or approved is taken off the portal from its card, only after a yes, and comes back", async () => {
     const { state } = await go("portal?client=acme-foods");
     const waiting = within(column("Para aprovação")).getByRole("article", { name: "Reel de inauguração" });
-    await click(within(waiting).getByRole("button", { name: "Excluir o post Reel de inauguração" }));
-    const dialog = screen().getByRole("dialog", { name: "Excluir este post?" });
-    expect(dialog.textContent).toContain("“Reel de inauguração” sai do portal e o cliente deixa de vê-lo.");
+    await click(within(waiting).getByRole("button", { name: "Retirar do portal: Reel de inauguração" }));
+    const dialog = screen().getByRole("dialog", { name: "Retirar este post do portal?" });
+    expect(dialog.textContent).toContain("Nada é apagado");
+    expect(calls(state, "portal.archiveItem")).toEqual([]);
+    await click(within(dialog).getByRole("button", { name: "Retirar do portal" }));
+    expect(calls(state, "portal.archiveItem")).toEqual([[ORG_ID, "acme-foods", "p1"]]);
     expect(calls(state, "portal.deleteItem")).toEqual([]);
-    await click(within(dialog).getByRole("button", { name: "Excluir" }));
-    expect(calls(state, "portal.deleteItem")).toEqual([[ORG_ID, "acme-foods", "p1"]]);
     expect(cardsIn("Para aprovação")).toEqual([]);
+    // Under the board, "Desfazer" brings it back as it was.
+    await click(await screen().findByText("Retirados do portal (1)"));
+    await click(await screen().findByRole("button", { name: "Trazer de volta ao portal: Reel de inauguração" }));
+    expect(calls(state, "portal.restoreItem")).toEqual([[ORG_ID, "acme-foods", "p1"]]);
+    expect(cardsIn("Para aprovação")).toEqual(["Reel de inauguração"]);
     cleanup();
 
     const approved = await go("portal?client=blue-studio");
     const post = within(column("Aprovado")).getByRole("article", { name: "Antes e depois" });
-    await click(within(post).getByRole("button", { name: "Excluir o post Antes e depois" }));
+    await click(within(post).getByRole("button", { name: "Retirar do portal: Antes e depois" }));
     await click(
-      within(screen().getByRole("dialog", { name: "Excluir este post?" })).getByRole("button", { name: "Excluir" }),
+      within(screen().getByRole("dialog", { name: "Retirar este post do portal?" })).getByRole("button", {
+        name: "Retirar do portal",
+      }),
     );
-    expect(calls(approved.state, "portal.deleteItem")).toEqual([[ORG_ID, "blue-studio", "p5"]]);
+    expect(calls(approved.state, "portal.archiveItem")).toEqual([[ORG_ID, "blue-studio", "p5"]]);
     expect(cardsIn("Aprovado")).toEqual([]);
   });
 
   test("a post on its way out or already out can't be deleted from the board", async () => {
     await go("portal?client=acme-foods");
     const scheduled = within(column("Agendado")).getByRole("article", { name: "Receita da semana" });
-    expect(within(scheduled).queryByRole("button", { name: /^Excluir/ })).toBeNull();
+    expect(within(scheduled).queryByRole("button", { name: /^(Excluir|Retirar)/ })).toBeNull();
   });
 
   test("Tarefas stays a tab: after Cronograma or Materiais, one click brings the board back", async () => {

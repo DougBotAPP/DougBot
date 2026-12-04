@@ -364,6 +364,7 @@ import type {
   PhoneSignIn,
   PlanServes,
   Poll,
+  PortalArchivedItem,
   PortalBoard,
   PortalBoardMode,
   PortalCard,
@@ -422,10 +423,12 @@ import type {
   RuleInfo,
   Run,
   RunConsultation,
+  RunSkillDraft,
   RunStep,
   S3Input,
   SandboxSettings,
   SandboxSettingsInput,
+  SaveRunSkillInput,
   ScheduleParse,
   ScopeGrant,
   ScreenKind,
@@ -1829,6 +1832,10 @@ export interface ApiClient {
     /** The workspace's skill settings (older servers: absent). */
     settings?(orgId: string): Promise<SkillSettings>;
     saveSettings?(orgId: string, input: SkillSettings): Promise<SkillSettings>;
+    /** Draft a reusable workflow skill from a completed run's steps (older servers: absent). */
+    draftFromRun?(orgId: string, runId: string): Promise<RunSkillDraft>;
+    /** Save a completed run as a reusable skill (older servers: absent). */
+    saveFromRun?(orgId: string, runId: string, input?: SaveRunSkillInput): Promise<SkillDetail>;
   };
   access: {
     /**
@@ -2065,6 +2072,10 @@ export interface ApiClient {
      * card it was sent from leaves the board with it.
      */
     deleteItem(orgId: string, client: string, itemId: string): Promise<void>;
+    /** Takes a post off the portal without deleting it; `restoreItem` brings it back. */
+    archiveItem?(orgId: string, client: string, itemId: string, reason?: string): Promise<void>;
+    restoreItem?(orgId: string, client: string, itemId: string): Promise<void>;
+    archived?(orgId: string, client: string): Promise<{ items: PortalArchivedItem[] }>;
     /** Completes or changes a post at the portal. */
     editItem(orgId: string, client: string, itemId: string, edit: PortalItemEdit): Promise<void>;
     /**

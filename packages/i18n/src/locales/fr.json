@@ -12585,7 +12585,31 @@
     "agentTitle": "Compétences",
     "agentSubtitle": "Ce que {{name}} peut ouvrir au besoin.",
     "agentEmpty": "{{name}} n'a pas encore de compétences.",
-    "manage": "Gérer les compétences"
+    "manage": "Gérer les compétences",
+    "fromRun": {
+      "action": "Enregistrer comme compétence",
+      "title": "Enregistrer comme compétence",
+      "subtitle": "Transformez ces étapes en une compétence réutilisable pour vos agents.",
+      "name": "Nom de la compétence",
+      "description": "Quand l’utiliser",
+      "steps_one": "1 étape",
+      "steps_other": "{{count}} étapes",
+      "variables": "Variables (facultatif)",
+      "addVariable": "Ajouter une variable",
+      "varNamePlaceholder": "Nom (ex. client)",
+      "varExamplePlaceholder": "Exemple ou valeur par défaut",
+      "removeVariable": "Supprimer la variable",
+      "personalOnly": "Enregistrer uniquement pour moi",
+      "personalNote": "Enregistrée dans vos compétences personnelles.",
+      "updating": "Déjà enregistrée sous {{name}}. L’enregistrement la met à jour.",
+      "save": "Enregistrer la compétence",
+      "saving": "Enregistrement…",
+      "saved": "Compétence {{name}} enregistrée.",
+      "open": "Ouvrir",
+      "undo": "Annuler",
+      "undone": "Compétence supprimée.",
+      "empty": "Cette réponse n’a aucune étape réutilisable à enregistrer."
+    }
   },
   "edit": {
     "unsaved": "Modifications non enregistrées",
@@ -18390,7 +18414,11 @@
       "noLink": "Seule une compétence installée depuis un lien se met à jour depuis celui-ci.",
       "noPendingUpdate": "Aucune mise à jour de cette compétence n'est en attente.",
       "fileTooLarge": "{{name}} est trop volumineux pour le .zip d’une compétence.",
-      "notASkillFile": "{{name}} n’est pas une compétence. Envoyez le dossier de la compétence en .zip, ou son SKILL.md."
+      "notASkillFile": "{{name}} n’est pas une compétence. Envoyez le dossier de la compétence en .zip, ou son SKILL.md.",
+      "nameTaken": "Une compétence nommée {{name}} existe déjà. Choisissez un autre nom.",
+      "runNoSteps": "Cette réponse n’a aucune étape réutilisable à enregistrer comme compétence.",
+      "duplicateInput": "Deux variables ont le même nom ({{name}}).",
+      "stepRequired": "Une autre étape sélectionnée dépend de cette étape."
     },
     "agentGroup": {
       "notFound": "Ce service n'existe plus.",
@@ -24559,7 +24587,17 @@
       "deleted": "Publication supprimée.",
       "deleteTitle": "Supprimer cette publication ?",
       "deleteOf": "Supprimer la publication {{title}}",
-      "deleteText": "« {{title}} » quitte le portail et le client ne la voit plus. Ses fichiers restent dans le Drive."
+      "deleteText": "« {{title}} » quitte le portail et le client ne la voit plus. Ses fichiers restent dans le Drive.",
+      "archive": "Retirer du portail",
+      "archiveOf": "Retirer du portail : {{title}}",
+      "archiveTitle": "Retirer cette publication du portail ?",
+      "archiveText": "« {{title}} » quitte la page du client et le tableau, et le client n'en est plus averti. Rien n'est supprimé et vous pouvez annuler cela sous « Retirées du portail » sous le tableau.",
+      "archived": "Publication retirée du portail. Vous pouvez annuler sous « Retirées du portail ».",
+      "archivedList": "Retirées du portail ({{count}})",
+      "restore": "Annuler",
+      "restoreOf": "Remettre sur le portail : {{title}}",
+      "restored": "Publication de retour sur le portail.",
+      "archivedWhen": "retirée le"
     },
     "schedule": {
       "action": "Programmer la publication",

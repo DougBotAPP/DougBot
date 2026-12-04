@@ -267,6 +267,7 @@ import type {
   PhoneSignIn,
   PlanServes,
   Poll,
+  PortalArchivedItem,
   PortalBoard,
   PortalBoardMode,
   PortalCard,
@@ -299,6 +300,7 @@ import type {
   RuleInfo,
   Run,
   RunConsultation,
+  RunSkillDraft,
   RunStep,
   SandboxSettings,
   ScheduleParse,
@@ -2126,6 +2128,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       settings: (orgId) => request<SkillSettings>(`${org(orgId)}/skill-settings`),
       saveSettings: (orgId, input) =>
         request<SkillSettings>(`${org(orgId)}/skill-settings`, { method: "PUT", json: input }),
+      draftFromRun: (orgId, runId) => request<RunSkillDraft>(`${org(orgId)}/runs/${enc(runId)}/skill-draft`),
+      saveFromRun: (orgId, runId, input) =>
+        request<SkillDetail>(`${org(orgId)}/runs/${enc(runId)}/skill`, { json: input ?? {} }),
     },
     access: {
       get: (orgId, agentId, options) =>
@@ -2402,6 +2407,14 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       job: async (orgId, jobId) => (await request<{ job: PortalJob }>(`${org(orgId)}/portal/jobs/${enc(jobId)}`)).job,
       deleteItem: (orgId, client, itemId) =>
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}`, { method: "DELETE" }),
+      archiveItem: (orgId, client, itemId, reason) =>
+        request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}/archive`, {
+          json: reason ? { reason } : {},
+        }),
+      restoreItem: (orgId, client, itemId) =>
+        request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}/restore`, { json: {} }),
+      archived: (orgId, client) =>
+        request<{ items: PortalArchivedItem[] }>(`${org(orgId)}/portal/clients/${enc(client)}/archived`),
       editItem: (orgId, client, itemId, edit) =>
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}`, {
           method: "PATCH",

@@ -12223,7 +12223,31 @@
     "agentTitle": "Skills",
     "agentSubtitle": "Wat {{name}} kan openen als het nodig is.",
     "agentEmpty": "{{name}} heeft nog geen skills.",
-    "manage": "Skills beheren"
+    "manage": "Skills beheren",
+    "fromRun": {
+      "action": "Opslaan als skill",
+      "title": "Opslaan als skill",
+      "subtitle": "Zet deze stappen om in een herbruikbare skill voor je agenten.",
+      "name": "Naam van de skill",
+      "description": "Wanneer gebruiken",
+      "steps_one": "1 stap",
+      "steps_other": "{{count}} stappen",
+      "variables": "Variabelen (optioneel)",
+      "addVariable": "Variabele toevoegen",
+      "varNamePlaceholder": "Naam (bijv. klant)",
+      "varExamplePlaceholder": "Voorbeeld of standaardwaarde",
+      "removeVariable": "Variabele verwijderen",
+      "personalOnly": "Alleen voor mij opslaan",
+      "personalNote": "Opgeslagen in je persoonlijke skills.",
+      "updating": "Al opgeslagen als {{name}}. Opslaan werkt deze bij.",
+      "save": "Skill opslaan",
+      "saving": "Opslaan…",
+      "saved": "Skill {{name}} opgeslagen.",
+      "open": "Openen",
+      "undo": "Ongedaan maken",
+      "undone": "Skill verwijderd.",
+      "empty": "Dit antwoord heeft geen herbruikbare stappen om op te slaan."
+    }
   },
   "edit": {
     "unsaved": "Niet-opgeslagen wijzigingen",
@@ -17912,7 +17936,11 @@
       "noLink": "Alleen een skill die vanaf een link is geïnstalleerd, werkt daarvandaan bij.",
       "noPendingUpdate": "Er wacht geen update van deze skill.",
       "fileTooLarge": "{{name}} is te groot voor de .zip van een skill.",
-      "notASkillFile": "{{name}} is geen skill. Stuur de map van de skill als .zip, of de SKILL.md ervan."
+      "notASkillFile": "{{name}} is geen skill. Stuur de map van de skill als .zip, of de SKILL.md ervan.",
+      "nameTaken": "Er bestaat al een skill met de naam {{name}}. Kies een andere naam.",
+      "runNoSteps": "Dit antwoord heeft geen herbruikbare stappen om als skill op te slaan.",
+      "duplicateInput": "Twee variabelen hebben dezelfde naam ({{name}}).",
+      "stepRequired": "Een andere geselecteerde stap is afhankelijk van deze stap."
     },
     "agentGroup": {
       "notFound": "Deze afdeling bestaat niet meer.",
@@ -23986,7 +24014,17 @@
       "deleted": "Post verwijderd.",
       "deleteTitle": "Deze post verwijderen?",
       "deleteOf": "Post {{title}} verwijderen",
-      "deleteText": "“{{title}}” verdwijnt uit het portaal en de klant ziet hem niet meer. De bestanden blijven in de Drive."
+      "deleteText": "“{{title}}” verdwijnt uit het portaal en de klant ziet hem niet meer. De bestanden blijven in de Drive.",
+      "archive": "Van het portaal halen",
+      "archiveOf": "Van het portaal halen: {{title}}",
+      "archiveTitle": "Deze post van het portaal halen?",
+      "archiveText": "“{{title}}” verdwijnt van de pagina van de klant en van het bord, en de klant krijgt er geen melding meer van. Niets wordt verwijderd en je kunt dit ongedaan maken onder “Van het portaal gehaald” onder het bord.",
+      "archived": "Post van het portaal gehaald. Maak ongedaan onder “Van het portaal gehaald”.",
+      "archivedList": "Van het portaal gehaald ({{count}})",
+      "restore": "Ongedaan maken",
+      "restoreOf": "Terugzetten op het portaal: {{title}}",
+      "restored": "Post weer op het portaal.",
+      "archivedWhen": "weggehaald op"
     },
     "schedule": {
       "action": "Post inplannen",
