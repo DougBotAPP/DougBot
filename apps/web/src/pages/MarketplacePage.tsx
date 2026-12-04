@@ -1,5 +1,5 @@
 import type { MarketplaceBotView, MarketplaceSkillView } from "@dougbot/client";
-import { useImportMarketplaceBot, useMarketplaceCatalog } from "@dougbot/client";
+import { useImportMarketplaceBot, useMarketplaceCatalog, useSyncMarketplaceOrg } from "@dougbot/client";
 import {
   Button,
   EmptyState,
@@ -51,6 +51,7 @@ export function MarketplacePage({
   const say = useMarketplaceError();
   const catalog = useMarketplaceCatalog(org.id, { locale: i18n.language });
   const importBot = useImportMarketplaceBot(org.id);
+  const syncOrg = useSyncMarketplaceOrg(org.id);
   const imported = useBotImported();
   const [importing, setImporting] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -61,6 +62,7 @@ export function MarketplacePage({
   const [sending, setSending] = useState<MarketplaceSkillView | null>(null);
   const data = catalog.data;
   const everything = [...(data?.bots ?? []), ...(data?.skills ?? [])];
+  const updatesCount = everything.filter((item) => item.updateAvailable).length;
   const anyPublished = everything.some((item) => item.source === "listing");
   // Only the categories that hold something, and the one in the address, so it can always be turned off.
   const categories = (data?.categories ?? []).filter(
@@ -96,11 +98,27 @@ export function MarketplacePage({
         title={w.title}
         meta={w.subtitle}
         actions={
-          data?.permissions.canPublish && (
-            <Button icon="upload" onClick={() => setPublishing(true)}>
-              {w.publish}
-            </Button>
-          )
+          <div className="ac-acts">
+            {updatesCount > 0 && (
+              <Button
+                icon="refresh"
+                loading={syncOrg.isPending}
+                onClick={() =>
+                  syncOrg.mutate(undefined, {
+                    onSuccess: (res) => toast.show(w.origin.syncedAll(res.agents.length, res.skills.length)),
+                    onError: (e) => toast.show(say(e), "error"),
+                  })
+                }
+              >
+                {w.origin.syncAll(updatesCount)}
+              </Button>
+            )}
+            {data?.permissions.canPublish && (
+              <Button icon="upload" onClick={() => setPublishing(true)}>
+                {w.publish}
+              </Button>
+            )}
+          </div>
         }
       />
       <Toolbar

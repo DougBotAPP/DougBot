@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import {
+  AI_PLAN_ANSWER,
   addChannelMember,
   archiveAgent,
   BUILTIN_SCOPES,
@@ -216,6 +217,13 @@ test("its prompt says what the person may do, and shows only the agents they may
   const owner = await prompt(f.owner.id);
   expect(owner).toContain("You are Doug (@doug)");
   expect(owner).toContain("an owner of this workspace");
+  expect(owner).toContain(AI_PLAN_ANSWER);
+  expect(AI_PLAN_ANSWER).toContain("DougBot supports signing the agents in with a person's own plan");
+  expect(AI_PLAN_ANSWER).not.toContain("agentes.chat");
+  expect(AI_PLAN_ANSWER).toContain("never say their use is or isn't allowed");
+  // The facts on plans and sign-ins live on the help page, never copied here.
+  expect(AI_PLAN_ANSWER).toContain("`product_help` (page `ai-plans`)");
+  expect(AI_PLAN_ANSWER).not.toContain("never say each agent needs a plan");
   // "Edit agents" and "Create routines" reach the agents a person talks to (ADR 0085 addendum of 2026-11-17).
   expect(owner).toContain(
     "They may: create agents; change the settings (model, AI account, budget, owner, who may use it) of the agents they talk to and the ones with no owner (owners and administrators: every agent), archive and delete them;",
@@ -385,7 +393,7 @@ test("what it and the agents advise about computers follows where the server get
     const cloud = await text(agent, run, { billing: true });
     expect(cloud).toContain("The workspace computer is the agents' computer, always on and self-updating.");
     expect(cloud).toContain(
-      "People may connect their own devices (computers, phones) under Settings › Devices; suggest it when a task needs a phone, a Mac or more power.",
+      "People may connect their own devices (computers, phones, a server or a VPS) under Settings › Devices; suggest it when a task needs a phone, a Mac or more power.",
     );
     expect(cloud).toContain("a bigger plan may bring a bigger one (Settings › Plan and billing)");
     expect(cloud).toContain("another workspace, on its own plan, has its own");
@@ -404,7 +412,7 @@ test("what it and the agents advise about computers follows where the server get
   // first-run card set aside: while a row is open the card shows the setup and the prompt names no gap.)
   await f.db.update(schema.agents).set({ setup: null }).where(eq(schema.agents.id, lodi.id));
   const paid = await text(lodi, lodiRun, { billing: true });
-  expect(paid).toContain("Nobody sets it up: it is on its way, and Settings › Computers shows how far it is.");
+  expect(paid).toContain("Nobody sets it up: it is on its way, and Settings › Devices shows how far it is.");
   expect(paid).not.toContain("once the plan is paid");
   expect(paid).not.toContain("say where it is set up");
   expect(await text(lodi, lodiRun, { billing: false })).toContain("it is on its way");
@@ -414,7 +422,7 @@ test("what it and the agents advise about computers follows where the server get
   );
   const own = await text(lodi, lodiRun);
   expect(own).toContain("No computer is ready for the agents yet");
-  expect(own).toContain("say where it is set up (Settings › Computers)");
+  expect(own).toContain("say where it is set up (Settings › Devices)");
   expect(own).not.toContain("Nobody sets it up");
 });
 

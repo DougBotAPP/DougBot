@@ -1,11 +1,12 @@
 import { useAgentDetail } from "@dougbot/client";
-import { opensDm } from "@dougbot/client/lib/audience";
+import { opensDm, seesDetails } from "@dougbot/client/lib/audience";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { type AgentColor, Button, Icon, Menu, MenuItem } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { MarketplaceOriginChip } from "@/components/marketplace/OriginBanner";
 import { NoAiChip } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
 import { AgentCover } from "@/components/Sky";
@@ -174,6 +175,7 @@ export function AgentHero({
             </span>
             <NoAiChip agentId={agent.id} />
             <UsageQueueChip agentId={agent.id} />
+            {agent.marketplace && seesDetails(agent) && <MarketplaceOriginChip origin={agent.marketplace} />}
           </div>
         </div>
       </section>
