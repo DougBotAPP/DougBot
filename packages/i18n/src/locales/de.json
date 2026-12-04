@@ -15684,6 +15684,7 @@
   },
   "toolNames": {
     "order": "head-first",
+    "on": "{{action}} auf {{app}}",
     "verb": {
       "get": "Hole",
       "list": "Liste",
@@ -15833,6 +15834,7 @@
       "keyword": "Keyword|Keywords|des Keywords",
       "identity": "Profil|Profile|des Profils",
       "post": "Beitrag|Beiträge|des Beitrags",
+      "media": "Medium|Medien|des Mediums",
       "reply": "Antwort|Antworten|der Antwort",
       "error": "Fehler|Fehler|des Fehlers",
       "alert": "Alarm|Alarme|des Alarms",
@@ -20585,6 +20587,10 @@
         "creatingVideo": "Ein Video erstellt",
         "readingWhatsApp": "WhatsApp angesehen",
         "sendingWhatsApp": "Eine WhatsApp-Nachricht gesendet",
+        "joiningMeeting": "Einem Meeting beigetreten",
+        "followingMeeting": "Meeting verfolgt",
+        "leavingMeeting": "Meeting verlassen",
+        "retryingThread": "Unterhaltung erneut versucht",
         "readingBoards": "Die Boards angesehen",
         "updatingBoard": "An einem Board gearbeitet",
         "usingCrm": "Mit Kontakten und Unternehmen gearbeitet",
@@ -20612,11 +20618,7 @@
         "thinking": "Nachgedacht",
         "typing": "Geschrieben",
         "recordingVoice": "Audio aufgenommen",
-        "writing": "Geschrieben",
-        "joiningMeeting": "Einem Meeting beigetreten",
-        "followingMeeting": "Meeting verfolgt",
-        "leavingMeeting": "Meeting verlassen",
-        "retryingThread": "Unterhaltung erneut versucht"
+        "writing": "Geschrieben"
       }
     },
     "activity": {
@@ -20722,6 +20724,10 @@
       "creatingVideo": "Erstellen eines Videos",
       "readingWhatsApp": "Ansehen von WhatsApp",
       "sendingWhatsApp": "Senden einer WhatsApp-Nachricht",
+      "joiningMeeting": "Beitreten eines Meetings",
+      "followingMeeting": "Verfolgen des Meetings",
+      "leavingMeeting": "Verlassen des Meetings",
+      "retryingThread": "Erneuter Versuch der Unterhaltung",
       "readingBoards": "Ansehen der Boards",
       "updatingBoard": "Arbeiten an einem Board",
       "usingCrm": "Arbeiten mit Kontakten und Unternehmen",
@@ -20745,11 +20751,7 @@
       "updatingThread": "Aktualisieren eines Threads",
       "addingAgent": "Hinzufügen eines Agenten zu einem Kanal",
       "readingConversation": "Lesen der Unterhaltung",
-      "usingTool": "Nutzen eines Tools",
-      "joiningMeeting": "Beitreten eines Meetings",
-      "followingMeeting": "Verfolgen des Meetings",
-      "leavingMeeting": "Verlassen des Meetings",
-      "retryingThread": "Erneuter Versuch der Unterhaltung"
+      "usingTool": "Nutzen eines Tools"
     },
     "tokens": "{{value}} Token",
     "sayHiAgent": "Sag {{name}} Hallo",

@@ -15199,6 +15199,7 @@
   },
   "toolNames": {
     "order": "modifiers-first",
+    "on": "在{{app}}{{action}}",
     "verb": {
       "get": "获取",
       "list": "列出",
@@ -15348,6 +15349,7 @@
       "keyword": "关键词|关键词",
       "identity": "身份|身份",
       "post": "帖子|帖子",
+      "media": "媒体|媒体",
       "reply": "回复|回复",
       "error": "错误|错误",
       "alert": "告警|告警",
@@ -20030,6 +20032,10 @@
         "creatingVideo": "生成了一个视频",
         "readingWhatsApp": "查看了 WhatsApp",
         "sendingWhatsApp": "发送了一条 WhatsApp 消息",
+        "joiningMeeting": "加入了会议",
+        "followingMeeting": "跟进了会议",
+        "leavingMeeting": "退出了会议",
+        "retryingThread": "重试了对话",
         "readingBoards": "查看了看板",
         "updatingBoard": "更新了一个看板",
         "usingCrm": "处理了联系人和公司",
@@ -20057,11 +20063,7 @@
         "thinking": "思考了",
         "typing": "撰写了",
         "recordingVoice": "录制了语音",
-        "writing": "撰写了",
-        "joiningMeeting": "加入了会议",
-        "followingMeeting": "跟进了会议",
-        "leavingMeeting": "退出了会议",
-        "retryingThread": "重试了对话"
+        "writing": "撰写了"
       }
     },
     "activity": {
@@ -20167,6 +20169,10 @@
       "creatingVideo": "生成视频",
       "readingWhatsApp": "查看 WhatsApp",
       "sendingWhatsApp": "发送 WhatsApp 消息",
+      "joiningMeeting": "加入会议",
+      "followingMeeting": "跟进会议",
+      "leavingMeeting": "退出会议",
+      "retryingThread": "重试对话",
       "readingBoards": "查看看板",
       "updatingBoard": "更新看板",
       "usingCrm": "处理联系人和公司",
@@ -20190,11 +20196,7 @@
       "updatingThread": "更新话题",
       "addingAgent": "把智能体添加到频道",
       "readingConversation": "阅读对话",
-      "usingTool": "使用工具",
-      "joiningMeeting": "加入会议",
-      "followingMeeting": "跟进会议",
-      "leavingMeeting": "退出会议",
-      "retryingThread": "重试对话"
+      "usingTool": "使用工具"
     },
     "tokens": "{{value}} 个 token",
     "sayHiAgent": "跟 {{name}} 打个招呼",

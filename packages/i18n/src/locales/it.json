@@ -16215,6 +16215,7 @@
   },
   "toolNames": {
     "order": "head-first",
+    "on": "{{action}} su {{app}}",
     "verb": {
       "get": "Vedi",
       "list": "Elenca",
@@ -16364,6 +16365,7 @@
       "keyword": "parola chiave|parole chiave|della parola chiave",
       "identity": "identità|identità|dell'identità",
       "post": "post|post|del post",
+      "media": "contenuto multimediale|contenuti multimediali|del contenuto multimediale",
       "reply": "risposta|risposte|della risposta",
       "error": "errore|errori|dell'errore",
       "alert": "avviso|avvisi|dell'avviso",
@@ -21193,6 +21195,10 @@
         "creatingVideo": "Ha creato un video",
         "readingWhatsApp": "Ha guardato WhatsApp",
         "sendingWhatsApp": "Ha inviato un messaggio su WhatsApp",
+        "joiningMeeting": "È entrato in una riunione",
+        "followingMeeting": "Ha seguito la riunione",
+        "leavingMeeting": "È uscito dalla riunione",
+        "retryingThread": "Ha riprovato la conversazione",
         "readingBoards": "Ha guardato le bacheche",
         "updatingBoard": "Ha lavorato su una bacheca",
         "usingCrm": "Ha lavorato con contatti e aziende",
@@ -21220,11 +21226,7 @@
         "thinking": "Ha pensato",
         "typing": "Ha scritto",
         "recordingVoice": "Ha registrato un audio",
-        "writing": "Ha scritto",
-        "joiningMeeting": "È entrato in una riunione",
-        "followingMeeting": "Ha seguito la riunione",
-        "leavingMeeting": "È uscito dalla riunione",
-        "retryingThread": "Ha riprovato la conversazione"
+        "writing": "Ha scritto"
       }
     },
     "activity": {
@@ -21330,6 +21332,10 @@
       "creatingVideo": "creando un video",
       "readingWhatsApp": "guardando WhatsApp",
       "sendingWhatsApp": "inviando un messaggio su WhatsApp",
+      "joiningMeeting": "entrando in una riunione",
+      "followingMeeting": "seguendo la riunione",
+      "leavingMeeting": "uscendo dalla riunione",
+      "retryingThread": "riprovando la conversazione",
       "readingBoards": "guardando le bacheche",
       "updatingBoard": "lavorando su una bacheca",
       "usingCrm": "lavorando con contatti e aziende",
@@ -21353,11 +21359,7 @@
       "updatingThread": "aggiornando un thread",
       "addingAgent": "aggiungendo un agente a un canale",
       "readingConversation": "leggendo la conversazione",
-      "usingTool": "usando uno strumento",
-      "joiningMeeting": "entrando in una riunione",
-      "followingMeeting": "seguendo la riunione",
-      "leavingMeeting": "uscendo dalla riunione",
-      "retryingThread": "riprovando la conversazione"
+      "usingTool": "usando uno strumento"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Saluta {{name}}",

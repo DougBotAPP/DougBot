@@ -4306,7 +4306,8 @@
       "bugReport.pullRequest",
       "lab.review.video",
       "integrations.badge",
-      "integrations.edit"
+      "integrations.edit",
+      "toolNames.noun.media"
     ],
     "tr": [
       "liveVoice.phoneLine.gptLive",

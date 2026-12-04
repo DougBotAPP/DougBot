@@ -1681,16 +1681,16 @@
       "question": "menunggu jawabanmu",
       "mission": "menunggu tinjauanmu"
     },
+    "rowWaitLine": {
+      "approval": "Menunggumu",
+      "question": "Menunggu jawabanmu",
+      "mission": "Menunggu tinjauanmu"
+    },
     "doingLabel": "sedang bekerja: {{what}}",
     "first": {
       "subtitle": "Agen akan muncul di sini, sebagai obrolan.",
       "create": "Buat agen pertamaku",
       "examples": "Atau mulai dengan salah satu ini"
-    },
-    "rowWaitLine": {
-      "approval": "Menunggumu",
-      "question": "Menunggu jawabanmu",
-      "mission": "Menunggu tinjauanmu"
     }
   },
   "activityNow": {
@@ -3765,6 +3765,13 @@
     "assistantSub": "Anda bisa memilih DougBot sebagai ganti asisten ponsel, yang lalu berhenti menjawab tombolnya. Juga menjawab tombol suara headset. Menunggu satu ketukan.",
     "choose": "Pilih asisten",
     "locked": "Saat ponsel terkunci, buka kuncinya dulu. Tidak ada percakapan yang tampil di layar kunci."
+  },
+  "usageSheet": {
+    "covering": "{{name}} sedang menggantikan.",
+    "usingNow": "Siapa yang memakainya sekarang",
+    "others": "Akun lain",
+    "seeAll": "Lihat semua",
+    "monthWorth": "Bulan ini akan menelan biaya {{amount}} lewat API"
   },
   "vidro": {
     "place": {

@@ -1883,16 +1883,16 @@
       "question": "aspetta la tua risposta",
       "mission": "aspetta la tua revisione"
     },
+    "rowWaitLine": {
+      "approval": "Ti aspetta",
+      "question": "Aspetta la tua risposta",
+      "mission": "Aspetta la tua revisione"
+    },
     "doingLabel": "al lavoro: {{what}}",
     "first": {
       "subtitle": "Compare qui, come una chat.",
       "create": "Crea il mio primo agente",
       "examples": "Oppure inizia con uno di questi"
-    },
-    "rowWaitLine": {
-      "approval": "Ti aspetta",
-      "question": "Aspetta la tua risposta",
-      "mission": "Aspetta la tua revisione"
     }
   },
   "activityNow": {
@@ -4068,6 +4068,13 @@
     "assistantSub": "Permette di scegliere DougBot al posto dell'assistente del telefono, che smette di rispondere al suo tasto. Risponde anche al pulsante vocale delle cuffie. Aspetta un tocco.",
     "choose": "Scegli l'assistente",
     "locked": "Con il telefono bloccato, prima lo sblocchi. Nessuna conversazione appare nella schermata di blocco."
+  },
+  "usageSheet": {
+    "covering": "{{name}} sta coprendo.",
+    "usingNow": "Chi lo sta usando ora",
+    "others": "Altri account",
+    "seeAll": "Vedi tutto",
+    "monthWorth": "Questo mese costerebbe {{amount}} tramite l'API"
   },
   "vidro": {
     "place": {

@@ -7,13 +7,14 @@ import {
   renewsWhen,
 } from "@dougbot/client/lib/ai-panel";
 import { agentThinks } from "@dougbot/client/lib/brain";
-import { PLAN_TONE, planLevel } from "@dougbot/ui/plan-state";
+import { planLevel } from "@dougbot/ui/plan-state";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
 import { Icon, PressScale, ProviderLogo, Text, useTheme } from "@/ui";
 import { AgentFace } from "../shared/Face";
+import { usePlanTone } from "../usage/parts";
 
 /*
  * The Painel de IA's pieces (the mock's "Suas contas" and "Quem usa o quê"): an account as a card with its maker's
@@ -38,7 +39,7 @@ const STANDING_WORD: Record<AccountStanding, string> = {
 };
 
 /**
- * How a card's pill is colored: the warning tone near the limit, danger at it (the meters' `PLAN_TONE`, the web's red
+ * How a card's pill is colored: the warning tone near the limit, danger at it (the meters' `usePlanTone`, the web's red
  * "No limite"), never the brand's lime alone, which reads as "all good".
  */
 const warns = (s: AccountStanding) => s === "almost" || s === "limited";
@@ -65,11 +66,12 @@ export function AccountCardView({
 }) {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
+  const toneOf = usePlanTone();
   const warn = warns(card.standing);
   const limited = card.standing === "limited";
   const amber = limited ? colors.danger : colors.amberInk;
   // The first bar and its number follow the meters' own levels: ink, warning from 80%, danger from 90% and at it.
-  const barTone = card.main ? colors[PLAN_TONE[planLevel(card.main.used, limited)]] : colors.ink;
+  const barTone = card.main ? toneOf(planLevel(card.main.used, limited)) : colors.ink;
   const body = (
     <View style={[styles.card, { backgroundColor: colors.raised, borderColor: colors.line }]}>
       <View style={styles.cardHead}>

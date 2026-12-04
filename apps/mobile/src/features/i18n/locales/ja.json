@@ -1681,16 +1681,16 @@
       "question": "があなたの回答を待っています",
       "mission": "があなたのレビューを待っています"
     },
+    "rowWaitLine": {
+      "approval": "あなたの対応待ち",
+      "question": "あなたの回答待ち",
+      "mission": "あなたのレビュー待ち"
+    },
     "doingLabel": "作業中: {{what}}",
     "first": {
       "subtitle": "ここにチャットとして表示されます。",
       "create": "最初のエージェントを作成",
       "examples": "または、これらから始めましょう"
-    },
-    "rowWaitLine": {
-      "approval": "あなたの対応待ち",
-      "question": "あなたの回答待ち",
-      "mission": "あなたのレビュー待ち"
     }
   },
   "activityNow": {
@@ -3765,6 +3765,13 @@
     "assistantSub": "スマホのアシスタントの代わりに DougBot を選べます。元のアシスタントはキーに反応しなくなります。ヘッドセットの音声ボタンにも反応します。タップを待ちます。",
     "choose": "アシスタントを選ぶ",
     "locked": "ロック中は先にロックを解除します。ロック画面に会話は表示されません。"
+  },
+  "usageSheet": {
+    "covering": "{{name}}が代わりに動いています。",
+    "usingNow": "いま使っているエージェント",
+    "others": "ほかのアカウント",
+    "seeAll": "すべて見る",
+    "monthWorth": "今月はAPI経由なら{{amount}}になります"
   },
   "vidro": {
     "place": {
