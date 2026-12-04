@@ -10,6 +10,7 @@ import {
   type ToolDefinition,
 } from "../src";
 import { CONNECTOR_CATALOG } from "../src/connectors/catalog";
+import { MAILBOXES } from "../src/connectors/listing";
 import { MCP_PRESETS } from "../src/connectors/presets";
 import { CONNECTOR_NAMES, CONNECTOR_SITES, connectorsForUrl } from "../src/connectors/sites";
 import { requestSecretTool } from "../src/secret-request-tool";
@@ -262,6 +263,9 @@ test("a connected service's site: its tools first; a site of no connector opens"
   const ctx = await world();
   await connectGithub();
   expect(await open(ctx, "https://github.com/acme/app/pulls")).toContain("use them, not the browser.");
+  // The page asked for again opens in this run; the next run hears of the tools again.
+  expect(await open(ctx, "https://github.com/acme/app/pulls")).toBe("opened");
+  expect(await open(await runContext(f), "https://github.com/acme/app")).toContain("without asking the person");
   expect(await open(ctx, "https://news.example.com/")).toBe("opened");
   // A service this server can't connect (`soon`) leaves the browser as the way.
   expect(await open(ctx, "https://app.asana.com/0/home")).toBe("opened");
@@ -273,6 +277,8 @@ test("a service's sites and other names find its connector", () => {
   expect(connectorsForUrl("https://docs.google.com/spreadsheets/d/1")).toEqual(["google-sheets", "google-workspace"]);
   expect(connectorsForUrl("https://docs.google.com/document/d/1")).toEqual(["google-docs", "google-workspace"]);
   expect(connectorsForUrl("https://acme.atlassian.net/jira")).toEqual(["atlassian"]);
+  expect(connectorsForUrl("https://mail.google.com/mail/u/0/?view=cm")).toEqual(["gmail", "google-workspace"]);
+  expect(connectorsForUrl("https://outlook.office.com/mail")).toEqual(["outlook"]);
   expect(connectorsForUrl("https://acme.github.io/")).toEqual([]);
   expect(connectorsForUrl("https://github.com.example.com/")).toEqual([]);
   expect(connectorsForUrl("not a url")).toEqual([]);
@@ -282,6 +288,10 @@ test("a service's sites and other names find its connector", () => {
 });
 
 test("every site and other name is of a connector this catalog has", () => {
-  const ids = new Set([...Object.keys(CONNECTOR_CATALOG), ...MCP_PRESETS.map((p) => p.id)]);
+  const ids = new Set([
+    ...Object.keys(CONNECTOR_CATALOG),
+    ...MCP_PRESETS.map((p) => p.id),
+    ...MAILBOXES.flatMap((m) => m.names ?? []),
+  ]);
   expect([...Object.keys(CONNECTOR_SITES), ...Object.keys(CONNECTOR_NAMES)].filter((id) => !ids.has(id))).toEqual([]);
 });

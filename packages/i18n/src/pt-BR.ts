@@ -6029,6 +6029,7 @@ export const ptBR = {
       to: "Para",
       cc: "Cc",
       bcc: "Cco",
+      attachments: "Anexos",
       subject: "Assunto",
       noSubject: "(sem assunto)",
       /** A connector's reply: who it goes to is the message's sender, not in its call. */

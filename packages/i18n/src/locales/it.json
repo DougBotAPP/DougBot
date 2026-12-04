@@ -5867,6 +5867,7 @@
       "to": "A",
       "cc": "Cc",
       "bcc": "Ccn",
+      "attachments": "Allegati",
       "subject": "Oggetto",
       "noSubject": "(nessun oggetto)",
       "toSender": "A chi ha inviato il messaggio",

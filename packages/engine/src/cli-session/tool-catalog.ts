@@ -63,9 +63,11 @@ const SEARCH_DEFAULT = 5;
 /** The best matches also carry their schema, so the next call needs no `tool_describe`. */
 const SCHEMA_WITH_BEST = 2;
 /** Most names the search tool's description lists. */
-const CATALOG_NAMES_MAX = 400;
+const CATALOG_NAMES_MAX = 800;
 
-const isDirect = (t: BrainTool) => DIRECT_TOOLS.has(t.name) || t.upFront === true;
+/** Email in hand from the first round: behind a search, a model opened webmail in the browser instead. */
+const MAIL_DIRECT = /^mail_[a-z0-9]+_(search|read|send|reply)$/;
+const isDirect = (t: BrainTool) => DIRECT_TOOLS.has(t.name) || t.upFront === true || MAIL_DIRECT.test(t.name);
 
 /** The names the run may call through `tool_call`, in the search tool's description. */
 function catalogLine(all: readonly BrainTool[]): string {

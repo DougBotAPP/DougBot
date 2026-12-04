@@ -5716,6 +5716,7 @@
       "to": "An",
       "cc": "Cc",
       "bcc": "Bcc",
+      "attachments": "Anhänge",
       "subject": "Betreff",
       "noSubject": "(kein Betreff)",
       "toSender": "An den Absender der Nachricht",

@@ -310,7 +310,7 @@ export function createGoogleMailAdapter(options: { fetch?: typeof fetch } = {}):
       let inReplyTo: string | undefined;
       let references: string[] | undefined;
       let text = mail.text;
-      let attachments: { filename: string; contentType: string; data: Uint8Array }[] | undefined;
+      let attachments = mail.attachments;
 
       if (mail.inReplyTo) {
         const orig = await fetchMessage(mail.inReplyTo);

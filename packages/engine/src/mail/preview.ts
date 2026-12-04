@@ -13,6 +13,8 @@ export interface MailPreview {
   bcc: string[];
   subject: string;
   body: string;
+  /** Names of the files that go with it. */
+  attachments?: string[];
   /** The message this one answers or forwards (its sender may be unknown). */
   original: { subject: string; from: string | null } | null;
 }
@@ -26,6 +28,7 @@ const HEADERS = {
   cc: "Cc",
   bcc: "Bcc",
   subject: "Subject",
+  attachments: "Attachments",
   originalSubject: "Original-Subject",
   originalFrom: "Original-From",
 } as const;
@@ -39,6 +42,8 @@ export function mailDetail(p: MailPreview) {
     ...(p.cc.length > 0 ? [line(HEADERS.cc, p.cc.join(", "))] : []),
     ...(p.bcc.length > 0 ? [line(HEADERS.bcc, p.bcc.join(", "))] : []),
     line(HEADERS.subject, p.subject),
+    // Names never hold the separator (`attachmentName` in tools.ts).
+    ...(p.attachments?.length ? [`${HEADERS.attachments}: ${p.attachments.join(" | ")}`] : []),
     ...(p.original ? [line(HEADERS.originalSubject, p.original.subject)] : []),
     ...(p.original?.from ? [line(HEADERS.originalFrom, p.original.from)] : []),
     "",
@@ -71,6 +76,7 @@ export function parseMailDetail(detail: string): MailPreview | null {
     bcc: list(HEADERS.bcc),
     subject: values.get(HEADERS.subject) ?? "",
     body,
+    ...(values.has(HEADERS.attachments) ? { attachments: values.get(HEADERS.attachments)?.split(" | ") ?? [] } : {}),
     original:
       originalSubject !== undefined
         ? { subject: originalSubject, from: values.get(HEADERS.originalFrom) ?? null }

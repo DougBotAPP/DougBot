@@ -2830,6 +2830,8 @@ export interface ApprovalEmail {
   to: string[];
   cc: string[];
   bcc: string[];
+  /** Names of the files that go with it. */
+  attachments?: string[];
   subject: string;
   /** The text, cut after 1500 characters. */
   body: string;
