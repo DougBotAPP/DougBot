@@ -78,14 +78,14 @@ export function skillWriterPrompt(
     "Rules:",
     "- Write the procedure first: the steps in their order, with the commands, tools and decision points that worked. Attach each pitfall to its step, as a rule with one clause of why.",
     "- Then how the user wants the result, and how to check it.",
-    "- Keep the rules general: no dates, PR or issue numbers, quotes of the user, secrets or personal data, and no failed attempts as a method.",
+    "- Keep rules stated directly by the person in their exact words as a numbered imperative checklist; keep other rules general (no dates, PR or issue numbers, secrets or personal data, and no failed attempts as a method).",
     "- Write for the agent, in the imperative, in concise Markdown.",
     ...(current
       ? [
           "- Keep each part of the current text that the chat does not show is wrong. When it says something wrong, change that sentence; state each lesson once. Do not add a history of changes.",
         ]
       : []),
-    "- The description says in one or two sentences what the skill does and when to use it.",
+    "- The description says in one or two sentences what the skill does, starting with 'Use when…' (or 'Use quando…' in Portuguese).",
     current
       ? "- Write in the language of the current text, with all of its letters."
       : "- Write in the language of the user's messages in the chat.",

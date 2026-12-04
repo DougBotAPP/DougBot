@@ -11614,6 +11614,8 @@
       "reply": "Antwoorden",
       "replies_one": "{{count}} antwoord",
       "replies_other": "{{count}} antwoorden",
+      "replying_one": "{{names}} antwoordt in de thread",
+      "replying_other": "{{names}} antwoorden in de thread",
       "taskReplies_one": "Taak #{{number}} · {{count}} antwoord",
       "taskReplies_other": "Taak #{{number}} · {{count}} antwoorden",
       "closed_one": "Thread gesloten · {{title}} · {{count}} bericht",
@@ -12220,7 +12222,31 @@
     "agentTitle": "Skills",
     "agentSubtitle": "Wat {{name}} kan openen als het nodig is.",
     "agentEmpty": "{{name}} heeft nog geen skills.",
-    "manage": "Skills beheren"
+    "manage": "Skills beheren",
+    "fromRun": {
+      "action": "Opslaan als skill",
+      "title": "Opslaan als skill",
+      "subtitle": "Zet deze stappen om in een herbruikbare skill voor je agenten.",
+      "name": "Naam van de skill",
+      "description": "Wanneer gebruiken",
+      "steps_one": "1 stap",
+      "steps_other": "{{count}} stappen",
+      "variables": "Variabelen (optioneel)",
+      "addVariable": "Variabele toevoegen",
+      "varNamePlaceholder": "Naam (bijv. klant)",
+      "varExamplePlaceholder": "Voorbeeld of standaardwaarde",
+      "removeVariable": "Variabele verwijderen",
+      "personalOnly": "Alleen voor mij opslaan",
+      "personalNote": "Opgeslagen in je persoonlijke skills.",
+      "updating": "Al opgeslagen als {{name}}. Opslaan werkt deze bij.",
+      "save": "Skill opslaan",
+      "saving": "Opslaan…",
+      "saved": "Skill {{name}} opgeslagen.",
+      "open": "Openen",
+      "undo": "Ongedaan maken",
+      "undone": "Skill verwijderd.",
+      "empty": "Dit antwoord heeft geen herbruikbare stappen om op te slaan."
+    }
   },
   "edit": {
     "unsaved": "Niet-opgeslagen wijzigingen",
@@ -17909,7 +17935,11 @@
       "noLink": "Alleen een skill die vanaf een link is geïnstalleerd, werkt daarvandaan bij.",
       "noPendingUpdate": "Er wacht geen update van deze skill.",
       "fileTooLarge": "{{name}} is te groot voor de .zip van een skill.",
-      "notASkillFile": "{{name}} is geen skill. Stuur de map van de skill als .zip, of de SKILL.md ervan."
+      "notASkillFile": "{{name}} is geen skill. Stuur de map van de skill als .zip, of de SKILL.md ervan.",
+      "nameTaken": "Er bestaat al een skill met de naam {{name}}. Kies een andere naam.",
+      "runNoSteps": "Dit antwoord heeft geen herbruikbare stappen om als skill op te slaan.",
+      "duplicateInput": "Twee variabelen hebben dezelfde naam ({{name}}).",
+      "stepRequired": "Een andere geselecteerde stap is afhankelijk van deze stap."
     },
     "agentGroup": {
       "notFound": "Deze afdeling bestaat niet meer.",
@@ -20280,7 +20310,8 @@
       "missing": "Dit gesprek is er niet meer.",
       "helping": "helpt {{name}}",
       "helping_female": "helpt {{name}}",
-      "see": "Gesprek bekijken"
+      "see": "Gesprek bekijken",
+      "relay": "Antwoord van {{name}}: {{excerpt}}. Gesprek bekijken"
     },
     "unshown": "Dit bericht kon niet getoond worden",
     "unshownPart": "Een deel van dit bericht kon niet getoond worden",

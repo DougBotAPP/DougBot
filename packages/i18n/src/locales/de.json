@@ -11569,6 +11569,8 @@
       "reply": "Antworten",
       "replies_one": "{{count}} Antwort",
       "replies_other": "{{count}} Antworten",
+      "replying_one": "{{names}} antwortet im Thread",
+      "replying_other": "{{names}} antworten im Thread",
       "taskReplies_one": "Aufgabe #{{number}} · {{count}} Antwort",
       "taskReplies_other": "Aufgabe #{{number}} · {{count}} Antworten",
       "closed_one": "Thread geschlossen · {{title}} · {{count}} Nachricht",
@@ -12175,7 +12177,31 @@
     "agentTitle": "Skills",
     "agentSubtitle": "Was {{name}} bei Bedarf öffnen kann.",
     "agentEmpty": "{{name}} hat noch keine Skills.",
-    "manage": "Skills verwalten"
+    "manage": "Skills verwalten",
+    "fromRun": {
+      "action": "Als Skill speichern",
+      "title": "Als Skill speichern",
+      "subtitle": "Wandle diese Schritte in einen wiederverwendbaren Skill für deine Agenten um.",
+      "name": "Skill-Name",
+      "description": "Wann verwenden",
+      "steps_one": "1 Schritt",
+      "steps_other": "{{count}} Schritte",
+      "variables": "Variablen (optional)",
+      "addVariable": "Variable hinzufügen",
+      "varNamePlaceholder": "Name (z. B. kunde)",
+      "varExamplePlaceholder": "Beispiel oder Standardwert",
+      "removeVariable": "Variable entfernen",
+      "personalOnly": "Nur für mich speichern",
+      "personalNote": "In deinen persönlichen Skills gespeichert.",
+      "updating": "Bereits als {{name}} gespeichert. Speichern aktualisiert ihn.",
+      "save": "Skill speichern",
+      "saving": "Speichern…",
+      "saved": "Skill {{name}} gespeichert.",
+      "open": "Öffnen",
+      "undo": "Rückgängig",
+      "undone": "Skill entfernt.",
+      "empty": "Diese Antwort enthält keine wiederverwendbaren Schritte zum Speichern."
+    }
   },
   "edit": {
     "unsaved": "Ungespeicherte Änderungen",
@@ -17840,7 +17866,11 @@
       "noLink": "Nur ein Skill, der über einen Link installiert wurde, aktualisiert sich darüber.",
       "noPendingUpdate": "Für diesen Skill wartet kein Update.",
       "fileTooLarge": "{{name}} ist zu groß für die .zip-Datei eines Skills.",
-      "notASkillFile": "{{name}} ist kein Skill. Sende den Ordner des Skills als .zip oder seine SKILL.md."
+      "notASkillFile": "{{name}} ist kein Skill. Sende den Ordner des Skills als .zip oder seine SKILL.md.",
+      "nameTaken": "Ein Skill mit dem Namen {{name}} existiert bereits. Wähle einen anderen Namen.",
+      "runNoSteps": "Diese Antwort enthält keine wiederverwendbaren Schritte zum Speichern als Skill.",
+      "duplicateInput": "Zwei Variablen haben denselben Namen ({{name}}).",
+      "stepRequired": "Ein anderer ausgewählter Schritt hängt von diesem Schritt ab."
     },
     "agentGroup": {
       "notFound": "Diese Abteilung gibt es nicht mehr.",
@@ -20206,7 +20236,8 @@
       "talk": "Mit {{name}} sprechen",
       "missing": "Diese Unterhaltung ist nicht mehr da.",
       "helping": "hilft {{name}}",
-      "see": "Unterhaltung ansehen"
+      "see": "Unterhaltung ansehen",
+      "relay": "Antwort von {{name}}: {{excerpt}}. Unterhaltung ansehen"
     },
     "unshown": "Diese Nachricht konnte nicht angezeigt werden",
     "unshownPart": "Ein Teil dieser Nachricht konnte nicht angezeigt werden",

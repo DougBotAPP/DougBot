@@ -11203,6 +11203,7 @@
       "openShort": "打开",
       "reply": "回复",
       "replies_other": "{{count}} 条回复",
+      "replying_other": "{{names}} 正在话题中回复",
       "taskReplies_other": "任务 #{{number}} · {{count}} 条回复",
       "closed_other": "话题已关闭 · {{title}} · {{count}} 条消息",
       "archived_other": "这里没有显示 {{count}} 个已归档的话题",
@@ -11780,7 +11781,30 @@
     "agentTitle": "技能",
     "agentSubtitle": "{{name}} 在需要时可以打开的内容。",
     "agentEmpty": "{{name}} 还没有技能。",
-    "manage": "管理技能"
+    "manage": "管理技能",
+    "fromRun": {
+      "action": "保存为技能",
+      "title": "保存为技能",
+      "subtitle": "将这些步骤保存为智能体可复用的技能。",
+      "name": "技能名称",
+      "description": "适用场景",
+      "steps_other": "{{count}} 个步骤",
+      "variables": "变量（可选）",
+      "addVariable": "添加变量",
+      "varNamePlaceholder": "名称（如 client）",
+      "varExamplePlaceholder": "示例或默认值",
+      "removeVariable": "移除变量",
+      "personalOnly": "仅自己使用",
+      "personalNote": "已保存到你的个人技能中。",
+      "updating": "已保存为 {{name}}。保存后将更新该技能。",
+      "save": "保存技能",
+      "saving": "保存中…",
+      "saved": "已保存技能 {{name}}。",
+      "open": "打开",
+      "undo": "撤销",
+      "undone": "已移除技能。",
+      "empty": "这条回复没有可保存的复用步骤。"
+    }
   },
   "edit": {
     "unsaved": "有未保存的更改",
@@ -17325,7 +17349,11 @@
       "noLink": "只有从链接安装的技能才会从链接更新。",
       "noPendingUpdate": "这个技能没有待处理的更新。",
       "fileTooLarge": "{{name}} 太大，放不进技能的 .zip。",
-      "notASkillFile": "{{name}} 不是技能。请把技能文件夹作为 .zip 发送，或发送它的 SKILL.md。"
+      "notASkillFile": "{{name}} 不是技能。请把技能文件夹作为 .zip 发送，或发送它的 SKILL.md。",
+      "nameTaken": "已存在名为 {{name}} 的技能。请换一个名称。",
+      "runNoSteps": "这条回复没有可保存为技能的复用步骤。",
+      "duplicateInput": "有两个变量使用了相同的名称（{{name}}）。",
+      "stepRequired": "其他已选步骤依赖此步骤。"
     },
     "agentGroup": {
       "notFound": "这个部门已不存在。",
@@ -19660,7 +19688,8 @@
       "missing": "这段对话已不在这里。",
       "helping": "正在协助 {{name}}",
       "helping_female": "正在协助 {{name}}",
-      "see": "查看对话"
+      "see": "查看对话",
+      "relay": "{{name}} 的回答：{{excerpt}}。查看对话"
     },
     "unshown": "无法显示这条消息",
     "unshownPart": "这条消息的部分内容无法显示",

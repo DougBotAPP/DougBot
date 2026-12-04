@@ -219,4 +219,32 @@ describe("phone browser navigation (single Liquid Glass tab bar + account sheet)
     ).toBe(`/org/${ORG_ID}/waiting`);
     expect(within(tabs).queryByRole("link", { name: /^Tarefas/ })).toBeNull();
   });
+
+  test("Conversas badge counts waiting threads, never passive unread replies alone (PR #1842)", async () => {
+    onCompact(false);
+    const passive = seedState();
+    passive.dms = [];
+    for (const c of passive.channels) {
+      c.unreadCount = 0;
+      c.mentionCount = 0;
+    }
+    passive.unreadThreads = { count: 7, waiting: 0 };
+    await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(passive) });
+    await settle(6);
+    const conversas = () =>
+      within(document.querySelector(".vd-tabbar.ac-tabbar") as HTMLElement).getByRole("link", { name: /^Conversas/ });
+    expect(conversas().querySelector(".ac-tabbar__badge")).toBeNull();
+
+    cleanup();
+    const active = seedState();
+    active.dms = [];
+    for (const c of active.channels) {
+      c.unreadCount = 0;
+      c.mentionCount = 0;
+    }
+    active.unreadThreads = { count: 7, waiting: 2 };
+    await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(active) });
+    await settle(6);
+    expect(conversas().querySelector(".ac-tabbar__badge")?.textContent).toBe("2");
+  });
 });

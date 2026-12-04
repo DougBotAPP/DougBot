@@ -1,4 +1,5 @@
 import type { ArtifactDetail } from "@dougbot/client";
+import { filesShown, MESSAGE_FILES_SHOWN, MESSAGE_VIDEOS_SHOWN } from "@dougbot/client/lib/artifacts";
 import { formatBytes, pictureRatio } from "@dougbot/client/lib/files";
 import { keepWhole } from "@dougbot/client/lib/format";
 import { Image } from "expo-image";
@@ -63,7 +64,7 @@ const GAP = 8;
 const FADE_MS = Platform.OS === "web" ? 0 : 160;
 
 export function MessageFiles({
-  files,
+  files: all,
   align = "start",
   pick,
   saved = 0,
@@ -85,6 +86,34 @@ export function MessageFiles({
 }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
+  // The first `MESSAGE_FILES_SHOWN` (two when the names say more than three videos, which run the full width), then
+  // "+ N files" that opens `/images` when the rest are all pictures, else reveals the rest in place. Folded files load nothing.
+  const [whole, setWhole] = useState(false);
+  const videoNames = all.filter((f) => VIDEO_EXT.has(extensionOf(f.title))).length;
+  const canFold = !whole && !(pick !== undefined && all.length <= ROW_MAX);
+  const files = canFold
+    ? all.slice(
+        0,
+        filesShown(all.length, videoNames > MESSAGE_VIDEOS_SHOWN + 1 ? MESSAGE_VIDEOS_SHOWN : MESSAGE_FILES_SHOWN),
+      )
+    : all;
+  const hidden = all.length - files.length;
+  const openRest = () => {
+    const rest = all.slice(files.length).filter((f) => !f.deleted);
+    const first = rest[0];
+    if (!first || !rest.every((f) => IMAGE_EXT.has(extensionOf(f.title)))) {
+      setWhole(true);
+      return;
+    }
+    const imgs = all.flatMap((f) =>
+      !f.deleted && IMAGE_EXT.has(extensionOf(f.title)) ? [{ id: f.id, version: f.version }] : [],
+    );
+    const at = Math.max(
+      0,
+      imgs.findIndex((i) => i.id === first.id),
+    );
+    router.push({ pathname: "/images", params: { files: encodeFileList(imgs), at: String(at) } });
+  };
   const live = files.filter((f) => !f.deleted);
   const queries = useArtifacts(
     orgId,
@@ -230,6 +259,11 @@ export function MessageFiles({
       {removed.map((file) => (
         <RemovedCard key={file.id} />
       ))}
+      {hidden > 0 ? (
+        <View style={{ width: blockWidth }}>
+          <Button variant="secondary" wide label={t("artifacts.moreFiles", { count: hidden })} onPress={openRest} />
+        </View>
+      ) : null}
     </View>
   );
 }

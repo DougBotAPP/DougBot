@@ -23,6 +23,8 @@ import {
   foldsNotice,
   groupsByRun,
   pairItemOf,
+  type RelayRow,
+  relayedAnswers,
   shownConsultations,
 } from "../src/lib/consult-group";
 import { consultTimeText } from "../src/lib/consultations";
@@ -473,4 +475,85 @@ test("a row's time: its clock while it's out, how long it took once it's back, i
   const t = ((key: string, values: { time: string }) => `${key} ${values.time}`) as unknown as TFunction;
   expect(consultTimeText(t, "en", true, 42)).toBe("42 s");
   expect(consultTimeText(t, "en", false, 1446 * 60)).toBe("chat.consultPair.took 24 h");
+});
+
+describe("a consulted agent's words its asker passes on (relayedAnswers)", () => {
+  const asked = q({
+    id: "q1",
+    runId: "theo-run",
+    agentId: "theo",
+    consultedAgentId: "atlas",
+    consultedRunId: "atlas-run",
+  });
+  const row = (id: string, authorId: string, agentRunId: string | null, meta?: Record<string, unknown>): RelayRow => ({
+    id,
+    body: `message ${id}`,
+    author: { type: agentRunId === null && authorId === "ana" ? "person" : "agent", id: authorId },
+    agentRunId,
+    ...(meta ? { meta } : {}),
+  });
+  const relayOf = (rows: RelayRow[], list = [asked]) => {
+    const { relays, relayed, standIns } = relayedAnswers(rows, list);
+    return {
+      relayed: [...relayed],
+      relays: [...relays].map(([id, r]) => [id, r.message.id, r.consultation.id]),
+      standIns: [...standIns].map(([id, c]) => [id, c.id]),
+    };
+  };
+
+  test("the asker's next message quotes them, and they take no row", () => {
+    expect(relayOf([row("p", "ana", null), row("a", "atlas", "atlas-run"), row("t", "theo", "theo-run-2")])).toEqual({
+      relayed: ["a"],
+      relays: [["t", "a", "q1"]],
+      standIns: [],
+    });
+  });
+
+  test("until the asker writes, or with it farther than a few rows, the question's pair row stands in for them", () => {
+    expect(relayOf([row("p", "ana", null), row("a", "atlas", "atlas-run")])).toEqual({
+      relayed: ["a"],
+      relays: [],
+      standIns: [["a", "q1"]],
+    });
+    const far = [
+      row("a", "atlas", "atlas-run"),
+      row("p1", "ana", null),
+      row("p2", "ana", null),
+      row("p3", "ana", null),
+    ];
+    expect(relayOf([...far, row("t", "theo", "theo-run")])).toEqual({
+      relayed: ["a"],
+      relays: [],
+      standIns: [["a", "q1"]],
+    });
+  });
+
+  test("one pair row per question: its later words draw nothing", () => {
+    const rows = [row("a1", "atlas", "atlas-run"), row("p", "ana", null), row("a2", "atlas", "atlas-run")];
+    expect(relayOf(rows)).toEqual({ relayed: ["a1", "a2"], relays: [], standIns: [["a1", "q1"]] });
+  });
+
+  test("what the consulted run posts for the person stays: a request, a file, or DougBot cards", () => {
+    const kept = [
+      row("q", "atlas", "atlas-run", { question: { id: "aq" } }),
+      row("ap", "atlas", "atlas-run", { approvalId: "ap1" }),
+      row("f", "atlas", "atlas-run", { artifacts: [{ id: "f1" }] }),
+      row("pp", "atlas", "atlas-run", { proactiveProposals: [{ id: "p1" }] }),
+      row("rr", "atlas", "atlas-run", { routineReport: { checked: ["ok"] } }),
+      row("ss", "atlas", "atlas-run", { skillSuggestion: { slug: "s" } }),
+      row("mr", "atlas", "atlas-run", { memoryReview: { id: "m" } }),
+      row("bh", "atlas", "atlas-run", { browserHandoff: { id: "b" } }),
+      row("dw", "atlas", "atlas-run", { deviceWait: { id: "d" } }),
+      row("t", "theo", "theo-run"),
+    ];
+    expect(relayOf(kept)).toEqual({ relayed: [], relays: [], standIns: [] });
+  });
+
+  test("two plain messages before the asker answers quote the last one and fold both", () => {
+    expect(relayOf([row("a1", "atlas", "atlas-run"), row("a2", "atlas", "atlas-run"), row("t", "theo", "r")])).toEqual({
+      relayed: ["a1", "a2"],
+      relays: [["t", "a2", "q1"]],
+      standIns: [],
+    });
+  });
 });

@@ -1,5 +1,5 @@
 import type { Actor, Message, ThreadInfo, ThreadStartMeta } from "@dougbot/client";
-import { runsInChannel, useChannelThreads } from "@dougbot/client";
+import { repliesUnder, runsInChannel, useChannelThreads } from "@dougbot/client";
 import {
   returnClock,
   type ThreadWorkState,
@@ -9,7 +9,7 @@ import {
   WORK_TICK_MS,
   workTime,
 } from "@dougbot/client/lib/agent-work";
-import { formatTime, relativeTime } from "@dougbot/client/lib/format";
+import { formatTime, joinNames, relativeTime } from "@dougbot/client/lib/format";
 import { threadMessageCount, threadTitle } from "@dougbot/client/lib/threads";
 import { AvatarStack, Button, CountBadge, Icon, Popover } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -218,6 +218,41 @@ export function ThreadLineBody({
 }
 
 /**
+ * Under a message in a channel (ADR 0214 / 0261), while its agents answer in a thread and no reply exists yet:
+ * "Ada está respondendo na thread", opening the thread. Once a reply lands, the thread's own line takes its place.
+ */
+export function ThreadReplyingLine({ messageId, channelId }: { messageId: string; channelId: string }) {
+  const { t } = useTranslation();
+  const actors = useActors();
+  const openId = useChannelThreadsView()?.open ?? null;
+  const agentIds = useStreams((s) =>
+    [
+      ...new Set(
+        runsInChannel(s, channelId)
+          .filter((r) => repliesUnder(r, messageId))
+          .map((r) => r.agentId),
+      ),
+    ].join(","),
+  );
+  if (!agentIds) return null;
+  const people = agentIds.split(",").map((id) => ({ type: "agent" as const, id }));
+  return (
+    <OpenThread threadId={messageId} className="thread-line" pressed={openId === messageId}>
+      <ThreadLineBody
+        people={people}
+        label={t("threads.line.replying", {
+          count: people.length,
+          names: joinNames(
+            people.map((p) => actors.name(p)),
+            t,
+          ),
+        })}
+      />
+    </OpenThread>
+  );
+}
+
+/**
  * The root of a thread made from a range. In context: "Este trecho virou
  * contexto da thread …" under the range. Moved: the stub "N mensagens
  * movidas para a thread …". Never a normal message.
@@ -277,11 +312,17 @@ export function ThreadStartLine({
   );
 }
 
-/** A closed thread is one compact line in its channel: "Thread fechada · título · N mensagens". */
-export function ClosedThreadLine({ thread }: { thread: ThreadInfo }) {
+/**
+ * A closed thread is one compact line in its channel: "Thread fechada · título · N mensagens". `under`: under its
+ * root, which stays (a thread that closed by itself), in place of its replies' line.
+ */
+export function ClosedThreadLine({ thread, under }: { thread: ThreadInfo; under?: boolean }) {
   const { t } = useTranslation();
   return (
-    <div className="thread-closed" data-message-id={thread.id}>
+    <div
+      className={under ? "thread-closed thread-closed--under" : "thread-closed"}
+      {...(under ? {} : { "data-message-id": thread.id })}
+    >
       <span className="thread-closed__text ac-iconline">
         <Icon name="check" size={16} />
         <span>{t("threads.line.closed", { title: threadTitle(thread), count: threadMessageCount(thread) })}</span>
