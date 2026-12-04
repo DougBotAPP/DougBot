@@ -46,6 +46,18 @@ type Log = {
   warn(message: string, data?: Record<string, unknown>): void;
 };
 
+/**
+ * A refusal the same batch would get again: a 4xx but 404 (no meter yet), 408 (timed out) and 429 (too many). 5xx,
+ * those three and a network error go again with the same key.
+ */
+const refusedForGood = (error: unknown): error is ZimMediaError =>
+  error instanceof ZimMediaError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  error.status !== 404 &&
+  error.status !== 408 &&
+  error.status !== 429;
+
 /** Credits a cost turns into at a price: `cost × creditsPerUsd × (1 + margin)`, unrounded. */
 export const creditsAt = (costNanoUsd: number, pricing: { creditsPerUsd: number; marginBps: number }) =>
   (costNanoUsd / 1e9) * pricing.creditsPerUsd * (1 + pricing.marginBps / 10_000);
@@ -89,7 +101,7 @@ export function createWalletCharges(deps: {
     const [row] = await db
       .select({ cost: sql<string>`coalesce(sum(${walletCharges.costNanoUsd}), 0)` })
       .from(walletCharges)
-      .where(and(eq(walletCharges.wallet, wallet), isNull(walletCharges.sentAt)));
+      .where(and(eq(walletCharges.wallet, wallet), isNull(walletCharges.sentAt), isNull(walletCharges.failedAt)));
     return Number(row?.cost ?? 0);
   }
 
@@ -130,10 +142,11 @@ export function createWalletCharges(deps: {
           update wallet_charges w set batch_id = g.batch
           from (
             select wallet, service, gen_random_uuid() as batch from wallet_charges
-            where batch_id is null and sent_at is null
+            where batch_id is null and sent_at is null and failed_at is null
             group by wallet, service
           ) g
-          where w.wallet = g.wallet and w.service = g.service and w.batch_id is null and w.sent_at is null`);
+          where w.wallet = g.wallet and w.service = g.service and w.batch_id is null and w.sent_at is null
+            and w.failed_at is null`);
         const batches = await db
           .select({
             batchId: walletCharges.batchId,
@@ -143,7 +156,13 @@ export function createWalletCharges(deps: {
             calls: sql<string>`sum(${walletCharges.calls})`,
           })
           .from(walletCharges)
-          .where(and(isNull(walletCharges.sentAt), sql`${walletCharges.batchId} is not null`))
+          .where(
+            and(
+              isNull(walletCharges.sentAt),
+              isNull(walletCharges.failedAt),
+              sql`${walletCharges.batchId} is not null`,
+            ),
+          )
           .groupBy(walletCharges.batchId, walletCharges.wallet, walletCharges.service)
           .orderBy(sql`min(${walletCharges.createdAt})`)
           .limit(BATCHES_PER_TICK);
@@ -172,6 +191,20 @@ export function createWalletCharges(deps: {
                 });
               }
               break;
+            }
+            if (refusedForGood(error)) {
+              // Sent again it would be refused again, every tick, ahead of the batches behind it: parked, out of
+              // the ticks and of what the wallet owes.
+              await db
+                .update(walletCharges)
+                .set({ failedAt: new Date(now()) })
+                .where(eq(walletCharges.batchId, batchId));
+              deps.log?.warn("Doug Wallet: the wallet service refused a batch of charges; it is parked", {
+                service: batch.service,
+                status: error.status,
+                error: error.message,
+              });
+              continue;
             }
             deps.log?.warn("Doug Wallet: a batch of charges wasn't taken; it goes again with the same key", {
               service: batch.service,

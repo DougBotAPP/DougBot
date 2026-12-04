@@ -2,8 +2,9 @@ import { useApi } from "@dougbot/client";
 import { Button, Icon, PageHeader, Tabs } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
-import { ACTIVE_STATES, type MeetingFocus, PLATFORM_NAMES, SESSION_STATUS_NAMES } from "@/meetings/hub-format";
+import { ACTIVE_STATES, type MeetingFocus, PLATFORM_NAMES, sessionStatusName } from "@/meetings/hub-format";
 import { InsightsTab } from "@/meetings/InsightsTab";
 import { LibraryTab } from "@/meetings/LibraryTab";
 import { UpcomingTab } from "@/meetings/UpcomingTab";
@@ -17,6 +18,7 @@ type HubTab = "upcoming" | "library" | "insights";
  * Transcrições & Atas at its line. Project boards stay in Tarefas and Quadros, never here.
  */
 export function MeetingsPage({ tab, onTab }: { tab: HubTab; onTab: (tab: HubTab) => void }) {
+  const { t } = useTranslation();
   const [focus, setFocus] = useState<MeetingFocus | null>(null);
   const openAt = (next: MeetingFocus) => {
     setFocus(next);
@@ -24,7 +26,7 @@ export function MeetingsPage({ tab, onTab }: { tab: HubTab; onTab: (tab: HubTab)
   };
   return (
     <div className="page page--full mh">
-      <PageHeader title="Reuniões" meta="Agenda, transcrições e atas das chamadas com o Doug" />
+      <PageHeader title={t("meetings.hub.title")} meta={t("meetings.hub.meta")} />
       <ActiveCallBanner />
       <div className="tabs-bar">
         <Tabs
@@ -33,11 +35,11 @@ export function MeetingsPage({ tab, onTab }: { tab: HubTab; onTab: (tab: HubTab)
             setFocus(null);
             onTab(next);
           }}
-          label="Reuniões"
+          label={t("meetings.hub.title")}
           items={[
-            { value: "upcoming", label: "Próximas" },
-            { value: "library", label: "Transcrições & Atas" },
-            { value: "insights", label: "Insights" },
+            { value: "upcoming", label: t("meetings.hub.tabs.upcoming") },
+            { value: "library", label: t("meetings.hub.tabs.library") },
+            { value: "insights", label: t("meetings.hub.tabs.insights") },
           ]}
         >
           {null}
@@ -54,6 +56,7 @@ export function MeetingsPage({ tab, onTab }: { tab: HubTab; onTab: (tab: HubTab)
 
 /** The call the meeting bot is in right now, with a way to take it out. */
 function ActiveCallBanner() {
+  const { t } = useTranslation();
   const api = useApi();
   const { org } = useOrg();
   const qc = useQueryClient();
@@ -83,7 +86,7 @@ function ActiveCallBanner() {
             {s.title || s.urlLabel}
             <span className="mh-muted">
               {" "}
-              · {PLATFORM_NAMES[s.platform]} · {SESSION_STATUS_NAMES[s.status] ?? s.status}
+              · {PLATFORM_NAMES[s.platform]} · {sessionStatusName(t, s.status)}
             </span>
           </span>
           <Button
@@ -93,7 +96,7 @@ function ActiveCallBanner() {
             loading={leave.isPending && leave.variables === s.id}
             onClick={() => leave.mutate(s.id)}
           >
-            Sair da reunião
+            {t("meetings.card.leave")}
           </Button>
         </div>
       ))}

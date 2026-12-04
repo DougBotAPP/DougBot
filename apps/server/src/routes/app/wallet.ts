@@ -80,7 +80,7 @@ export function walletRoutes(deps: AppDeps) {
   const refused = <C extends Context>(c: C, error: unknown) => {
     if (!(error instanceof ZimMediaError)) throw error;
     deps.log?.warn("wallet call failed", { status: error.status, error: error.message });
-    return apiError(c, 502, "wallet.unavailable", "A carteira não está respondendo agora. Tente em instantes.");
+    return apiError(c, 502, "wallet.unavailable", "The wallet isn't answering. Try again shortly.");
   };
 
   app.openapi(

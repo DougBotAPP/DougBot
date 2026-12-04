@@ -15,13 +15,14 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { BriefingPanel } from "./BriefingPanel";
 import {
-  AUTO_JOIN_MODE_NAMES,
-  AUTO_JOIN_REASONS,
+  AUTO_JOIN_MODES,
+  autoJoinModeName,
+  autoJoinReason,
   byDay,
   dayLabel,
   PLATFORM_NAMES,
-  PROVIDER_NAMES,
-  SESSION_STATUS_NAMES,
+  providerName,
+  sessionStatusName,
   timeRange,
 } from "./hub-format";
 import { ScheduleMeetingDialog } from "./ScheduleMeetingDialog";
@@ -92,7 +93,7 @@ export function UpcomingTab() {
   if (query.isPending) return <Skeleton height={160} />;
   if (!data) {
     return (
-      <EmptyState size="page" title="Não deu para ler sua agenda">
+      <EmptyState size="page" title={t("meetings.hub.upcoming.loadFailed")}>
         {errorText(t, query.error)}
       </EmptyState>
     );
@@ -105,13 +106,14 @@ export function UpcomingTab() {
   return (
     <div className="mh-upcoming">
       <div className="mh-bar">
-        <ul className="mh-cals" aria-label="Calendários">
+        <ul className="mh-cals" aria-label={t("meetings.hub.upcoming.calendars")}>
           {data.connections.map((c) => (
             <li key={c.provider}>
               {c.connected ? (
                 <Chip icon="check" tone={c.syncable ? "done" : "neutral"} title={c.accountLabel ?? undefined}>
-                  {PROVIDER_NAMES[c.provider]}
-                  {c.syncable ? "" : " · conectado"}
+                  {c.syncable
+                    ? providerName(t, c.provider)
+                    : t("meetings.hub.upcoming.connected", { name: providerName(t, c.provider) })}
                 </Chip>
               ) : (
                 <Link
@@ -120,7 +122,7 @@ export function UpcomingTab() {
                   className="mh-cals__connect"
                 >
                   <Icon name="plus" />
-                  Conectar {PROVIDER_NAMES[c.provider]}
+                  {t("meetings.hub.upcoming.connect", { name: providerName(t, c.provider) })}
                 </Link>
               )}
             </li>
@@ -128,27 +130,25 @@ export function UpcomingTab() {
         </ul>
         <div className="mh-bar__actions">
           <Button size="sm" icon="refresh" loading={sync.isPending} onClick={() => sync.mutate()}>
-            Sincronizar
+            {t("meetings.hub.upcoming.sync")}
           </Button>
           <Button size="sm" variant="primary" icon="plus" onClick={() => setCreating(true)}>
-            Nova reunião
+            {t("meetings.hub.upcoming.newMeeting")}
           </Button>
         </div>
       </div>
 
-      <section className="mh-rules" aria-label="Quando o Doug entra">
+      <section className="mh-rules" aria-label={t("meetings.hub.upcoming.rules")}>
         <span className="mh-rules__label">
-          <Icon name="sparkle" />O Doug entra em
+          <Icon name="sparkle" />
+          {t("meetings.hub.upcoming.joinsIn")}
         </span>
         <Select
           size="sm"
           value={data.rules.autoJoinMode}
           onValueChange={(v) => rules.mutate({ autoJoinMode: v as MeetingAutoJoinMode })}
-          options={(Object.keys(AUTO_JOIN_MODE_NAMES) as MeetingAutoJoinMode[]).map((v) => ({
-            value: v,
-            label: AUTO_JOIN_MODE_NAMES[v],
-          }))}
-          aria-label="Quando o Doug entra"
+          options={AUTO_JOIN_MODES.map((v) => ({ value: v, label: autoJoinModeName(t, v) }))}
+          aria-label={t("meetings.hub.upcoming.rules")}
         />
         <span className="mh-rules__toggle">
           <Switch
@@ -156,7 +156,7 @@ export function UpcomingTab() {
             checked={data.rules.skipPrivate}
             onCheckedChange={(v) => rules.mutate({ skipPrivate: v })}
           />
-          <label htmlFor={`${uid}-private`}>Pular privados</label>
+          <label htmlFor={`${uid}-private`}>{t("meetings.hub.upcoming.skipPrivate")}</label>
         </span>
         <span className="mh-rules__toggle">
           <Switch
@@ -164,16 +164,17 @@ export function UpcomingTab() {
             checked={data.rules.skipOneOnOne}
             onCheckedChange={(v) => rules.mutate({ skipOneOnOne: v })}
           />
-          <label htmlFor={`${uid}-one`}>Pular 1:1</label>
+          <label htmlFor={`${uid}-one`}>{t("meetings.hub.upcoming.skipOneOnOne")}</label>
         </span>
-        {!data.bridgeAvailable && (
-          <span className="mh-rules__note">O bot de reuniões não está ligado neste servidor.</span>
-        )}
+        {!data.bridgeAvailable && <span className="mh-rules__note">{t("meetings.hub.upcoming.noBridge")}</span>}
       </section>
 
       {(error || data.syncErrors.length > 0) && (
         <p className="mh-error" role="alert">
-          {error ?? data.syncErrors.map((e) => `${PROVIDER_NAMES[e.provider]}: ${e.message}`).join(" · ")}
+          {error ??
+            data.syncErrors
+              .map((failed) => t("meetings.hub.upcoming.syncFailed", { name: providerName(t, failed.provider) }))
+              .join(" ")}
         </p>
       )}
 
@@ -181,19 +182,19 @@ export function UpcomingTab() {
         <EmptyState
           size="page"
           agent
-          title="Nenhuma reunião nos próximos 14 dias"
+          title={t("meetings.hub.upcoming.emptyTitle")}
           actions={
             <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
-              Nova reunião
+              {t("meetings.hub.upcoming.newMeeting")}
             </Button>
           }
         >
-          Agende uma aqui ou conecte seu Google Calendar para o Doug acompanhar suas chamadas.
+          {t("meetings.hub.upcoming.emptyBody")}
         </EmptyState>
       ) : (
         groups.map((g) => (
-          <section key={g.day} className="mh-day" aria-label={dayLabel(g.day, locale)}>
-            <h2 className="mh-day__title">{dayLabel(g.day, locale)}</h2>
+          <section key={g.day} className="mh-day" aria-label={dayLabel(t, g.day, locale)}>
+            <h2 className="mh-day__title">{dayLabel(t, g.day, locale)}</h2>
             <ul className="mh-list">
               {g.items.map((m) => {
                 const started = new Date(m.startAt).getTime() <= now + 10 * 60_000;
@@ -205,21 +206,21 @@ export function UpcomingTab() {
                     <div className="mh-meeting__main">
                       <div className="mh-meeting__title" id={`${uid}-title-${m.id}`}>
                         {m.title}
-                        {m.isPrivate && <Chip>Privado</Chip>}
+                        {m.isPrivate && <Chip>{t("meetings.hub.upcoming.private")}</Chip>}
                       </div>
                       <div className="mh-meeting__meta">
-                        <span>{PROVIDER_NAMES[m.provider]}</span>
+                        <span>{providerName(t, m.provider)}</span>
                         {m.platform && <span>{PLATFORM_NAMES[m.platform]}</span>}
                         {m.attendees.length > 0 && (
                           <span title={m.attendees.map((a) => a.email).join(", ")}>
-                            {m.attendees.length} {m.attendees.length === 1 ? "pessoa" : "pessoas"}
+                            {t("meetings.hub.upcoming.people", { count: m.attendees.length })}
                           </span>
                         )}
-                        <span>{AUTO_JOIN_REASONS[m.autoJoin.reason] ?? m.autoJoin.reason}</span>
+                        <span>{autoJoinReason(t, m.autoJoin.reason)}</span>
                       </div>
                       {m.linkedSession && (
                         <Chip icon="sound" tone="info">
-                          {SESSION_STATUS_NAMES[m.linkedSession.status] ?? m.linkedSession.status}
+                          {sessionStatusName(t, m.linkedSession.status)}
                         </Chip>
                       )}
                     </div>
@@ -232,7 +233,7 @@ export function UpcomingTab() {
                           onCheckedChange={(v) => autoJoin.mutate({ id: m.id, override: v ? "always" : "never" })}
                           aria-describedby={`${uid}-title-${m.id}`}
                         />
-                        <label htmlFor={`${uid}-doug-${m.id}`}>Doug entra</label>
+                        <label htmlFor={`${uid}-doug-${m.id}`}>{t("meetings.hub.upcoming.dougJoins")}</label>
                       </span>
                       {data.bridgeAvailable && m.hasMeetingUrl && !m.linkedSession && (
                         <Button
@@ -241,7 +242,7 @@ export function UpcomingTab() {
                           loading={join.isPending && join.variables === m.id}
                           onClick={() => join.mutate(m.id)}
                         >
-                          Entrar agora
+                          {t("meetings.hub.upcoming.joinNow")}
                         </Button>
                       )}
                       {api.meetings?.briefing && (
@@ -253,22 +254,29 @@ export function UpcomingTab() {
                           aria-controls={`${uid}-brief-${m.id}`}
                           onClick={() => setBriefing(briefing === m.id ? null : m.id)}
                         >
-                          Briefing pré-call
+                          {t("meetings.hub.upcoming.briefing")}
                         </Button>
                       )}
                       <Menu
                         align="end"
-                        label={`Ações de ${m.title}`}
-                        trigger={<Button size="sm" variant="ghost" icon="more" aria-label={`Mais ações: ${m.title}`} />}
+                        label={t("meetings.hub.upcoming.actions", { title: m.title })}
+                        trigger={
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            icon="more"
+                            aria-label={t("meetings.hub.upcoming.moreActions", { title: m.title })}
+                          />
+                        }
                       >
                         {m.autoJoinOverride !== "inherit" && (
                           <MenuItem icon="refresh" onSelect={() => autoJoin.mutate({ id: m.id, override: "inherit" })}>
-                            Seguir a regra
+                            {t("meetings.hub.upcoming.followRule")}
                           </MenuItem>
                         )}
                         {m.canEdit && (
                           <MenuItem icon="edit" onSelect={() => setEditing(m)}>
-                            Remarcar
+                            {t("meetings.hub.upcoming.reschedule")}
                           </MenuItem>
                         )}
                         {m.canEdit && (
@@ -276,12 +284,12 @@ export function UpcomingTab() {
                             icon="trash"
                             danger
                             onSelect={() => {
-                              if (window.confirm(`Cancelar "${m.title}"? Os convidados serão avisados.`)) {
+                              if (window.confirm(t("meetings.hub.upcoming.cancelConfirm", { title: m.title }))) {
                                 cancel.mutate(m.id);
                               }
                             }}
                           >
-                            Cancelar reunião
+                            {t("meetings.hub.upcoming.cancel")}
                           </MenuItem>
                         )}
                       </Menu>

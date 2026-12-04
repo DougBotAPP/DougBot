@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { FollowUpDialog } from "./FollowUpDialog";
-import { msStamp, TEMPLATE_NAMES } from "./hub-format";
+import { msStamp, TEMPLATE_IDS, templateName } from "./hub-format";
 
 /**
  * A meeting's structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2): the template, the overview, what the
@@ -45,7 +45,7 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
     onSuccess: (res) => {
       setError(null);
       keep(res.session);
-      if (res.created) toast.show(`Tarefa #${res.issueNumber} criada em Tarefas`);
+      if (res.created) toast.show(t("meetings.hub.taskCreated", { number: res.issueNumber }));
     },
     onError: (e) => setError(errorText(t, e)),
   });
@@ -54,17 +54,14 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
   const stale = summary && summary.templateId !== template;
 
   return (
-    <section className="mh-summary" aria-label="Resumo da reunião">
+    <section className="mh-summary" aria-label={t("meetings.hub.summary.label")}>
       <div className="mh-summary__bar">
         <Segmented
           size="sm"
-          label="Modelo do resumo"
+          label={t("meetings.hub.summary.template")}
           value={template}
           onValueChange={setTemplate}
-          options={(Object.keys(TEMPLATE_NAMES) as MeetingSummaryTemplateId[]).map((v) => ({
-            value: v,
-            label: TEMPLATE_NAMES[v],
-          }))}
+          options={TEMPLATE_IDS.map((v) => ({ value: v, label: templateName(t, v) }))}
         />
         <div className="mh-summary__acts">
           <Button
@@ -74,11 +71,11 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
             loading={write.isPending}
             onClick={() => write.mutate()}
           >
-            {summary ? "Atualizar" : "Gerar resumo"}
+            {summary ? t("meetings.hub.update") : t("meetings.hub.summary.generate")}
           </Button>
           {summary && (
             <Button size="sm" icon="send" onClick={() => setFollowUp(true)}>
-              Gerar follow-up
+              {t("meetings.hub.summary.followUp")}
             </Button>
           )}
         </div>
@@ -90,7 +87,7 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
       )}
 
       {!summary ? (
-        <p className="mh-muted">Escolha um modelo e gere o resumo com decisões, próximos passos e tempo de fala.</p>
+        <p className="mh-muted">{t("meetings.hub.summary.intro")}</p>
       ) : (
         <div className="mh-summary__body">
           <p className="mh-summary__overview">{summary.overview}</p>
@@ -107,9 +104,9 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
           )}
 
           <div className="mh-summary__block">
-            <h3 className="mh-summary__heading">Decisões</h3>
+            <h3 className="mh-summary__heading">{t("meetings.hub.summary.decisions")}</h3>
             {summary.decisions.length === 0 ? (
-              <p className="mh-muted">Nenhuma decisão registrada.</p>
+              <p className="mh-muted">{t("meetings.hub.summary.noDecisions")}</p>
             ) : (
               <ul className="mh-summary__list">
                 {summary.decisions.map((d) => (
@@ -123,9 +120,9 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
           </div>
 
           <div className="mh-summary__block">
-            <h3 className="mh-summary__heading">Próximos passos</h3>
+            <h3 className="mh-summary__heading">{t("meetings.hub.summary.nextSteps")}</h3>
             {summary.actionItems.length === 0 ? (
-              <p className="mh-muted">Nenhum próximo passo registrado.</p>
+              <p className="mh-muted">{t("meetings.hub.summary.noSteps")}</p>
             ) : (
               <ul className="mh-steps">
                 {summary.actionItems.map((a) => (
@@ -135,7 +132,7 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
                       {(a.ownerHint || a.dueHint || a.quoteSeq != null) && (
                         <span className="mh-meeting__meta">
                           {a.ownerHint && <span>{a.ownerHint}</span>}
-                          {a.dueHint && <span>Prazo: {a.dueHint}</span>}
+                          {a.dueHint && <span>{t("meetings.hub.due", { when: a.dueHint })}</span>}
                           {a.quoteSeq != null && <span>#{a.quoteSeq}</span>}
                         </span>
                       )}
@@ -156,7 +153,7 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
                         disabled={send.isPending && send.variables !== a.id}
                         onClick={() => send.mutate(a.id)}
                       >
-                        Mandar para Projetos →
+                        {t("meetings.hub.toProjects")}
                       </Button>
                     )}
                   </li>
@@ -167,7 +164,7 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
 
           {summary.talkShare.length > 0 && (
             <div className="mh-summary__block">
-              <h3 className="mh-summary__heading">Tempo de fala</h3>
+              <h3 className="mh-summary__heading">{t("meetings.hub.summary.talkTime")}</h3>
               <ul className="mh-talk">
                 {summary.talkShare.map((s) => (
                   <li key={s.speakerName} className="mh-talk__row">

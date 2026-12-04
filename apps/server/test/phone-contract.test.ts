@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { createFakeZimMedia } from "@dougbot/adapters";
 import { createHttpApi } from "@dougbot/client/api/http-client";
 import { clearHouseLineCache } from "@dougbot/engine";
 import {
@@ -164,6 +165,8 @@ test.skipIf(!routes)(
         PHONE_SERVICE_URL: mockLineServer.url.toString().replace(/\/+$/, ""),
         PHONE_SERVICE_SECRET: SECRET,
       },
+      // Calls on the server's own line are paid from the workspace's credits (docs/adr/doug-0035-phone-calls.md).
+      zimMedia: createFakeZimMedia({ credits: 100_000 }),
     });
     const b = browser(t);
     await signUp(b, "ana@acme.test");
@@ -324,6 +327,7 @@ test.skipIf(!routes)(
         PHONE_SERVICE_URL: mockLineServer.url.toString().replace(/\/+$/, ""),
         PHONE_SERVICE_SECRET: SECRET,
       },
+      zimMedia: createFakeZimMedia({ credits: 100_000 }),
     });
     appWsServer = listen(t);
 

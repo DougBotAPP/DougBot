@@ -5,7 +5,21 @@ import {
   type MeetingPlatform,
   type MeetingSessionState,
 } from "@dougbot/adapters";
-import { and, type Database, eq, gte, inArray, isNotNull, isNull, lte, notInArray, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  notInArray,
+  or,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { runPerson } from "./authority";
 import {
@@ -1419,48 +1433,69 @@ export async function joinScheduledMeeting(
 
 const autoJoinTries = new Map<string, number>();
 
+/** Rows read per page by the calendar tick, and the most it reads in one tick. */
+const AUTO_JOIN_PAGE = 100;
+const AUTO_JOIN_SCAN_MAX = 2_000;
+
 /**
  * The meeting bot's calendar tick: joins every scheduled meeting whose rules say "join" once its lead time is reached
  * (and before its end). Runs only with a bridge; a failed join waits `AUTO_JOIN_RETRY_MS` before the next try.
+ * `limit` counts meetings whose rules say "join", never rows read: the rules (each owner's mode, the meeting's
+ * override, lead time) are read per owner, so the tick pages through the window by start time until it has found
+ * `limit` of them, and other people's manual meetings never hide one set to join (docs/adr/doug-0127-meetings-hub.md).
  */
 export async function autoJoinDueMeetings(deps: MeetingHubDeps, options: { limit?: number } = {}): Promise<number> {
   if (!deps.meetings?.bridge) return 0;
   const at = nowOf(deps);
-  const rows = await deps.db
-    .select()
-    .from(schema.meetingScheduledEvents)
-    .where(
-      and(
-        isNull(schema.meetingScheduledEvents.linkedSessionId),
-        isNotNull(schema.meetingScheduledEvents.urlHash),
-        lte(schema.meetingScheduledEvents.startAt, new Date(at.getTime() + 31 * 60_000)),
-        gte(schema.meetingScheduledEvents.endAt, new Date(at.getTime() + 5 * 60_000)),
-        sql`${schema.meetingScheduledEvents.autoJoinOverride} <> 'never'`,
-      ),
-    )
-    .orderBy(schema.meetingScheduledEvents.startAt)
-    .limit(Math.min(Math.max(options.limit ?? 20, 1), 100));
+  const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
+  const t = schema.meetingScheduledEvents;
   let joined = 0;
+  let due = 0;
+  let scanned = 0;
+  let after: { startAt: Date; id: string } | null = null;
   const rulesCache = new Map<string, MeetingHubRulesView>();
   const selfCache = new Map<string, Awaited<ReturnType<typeof selfOf>>>();
-  for (const row of rows) {
-    const key = `${row.orgId}:${row.ownerUserId}`;
-    const rules = rulesCache.get(key) ?? (await readRules(deps.db, row.orgId, row.ownerUserId));
-    rulesCache.set(key, rules);
-    if (row.startAt.getTime() - rules.leadMinutes * 60_000 > at.getTime()) continue;
-    const self = selfCache.get(key) ?? (await selfOf(deps.db, row.orgId, row.ownerUserId));
-    selfCache.set(key, self);
-    if (!autoJoinDecisionFor(row, rules, self).willAutoJoin) continue;
-    const tried = autoJoinTries.get(row.id);
-    if (tried !== undefined && at.getTime() - tried < AUTO_JOIN_RETRY_MS) continue;
-    autoJoinTries.set(row.id, at.getTime());
-    try {
-      await joinScheduledMeeting(deps, row.ownerUserId, row.orgId, row.id, { source: "calendar" });
-      autoJoinTries.delete(row.id);
-      joined++;
-    } catch (error) {
-      deps.log?.warn("meeting auto-join failed", { orgId: row.orgId, eventId: row.id, error: errorMessage(error) });
+  while (due < limit && scanned < AUTO_JOIN_SCAN_MAX) {
+    const rows = await deps.db
+      .select()
+      .from(t)
+      .where(
+        and(
+          isNull(t.linkedSessionId),
+          isNotNull(t.urlHash),
+          lte(t.startAt, new Date(at.getTime() + 31 * 60_000)),
+          gte(t.endAt, new Date(at.getTime() + 5 * 60_000)),
+          sql`${t.autoJoinOverride} <> 'never'`,
+          after ? or(gt(t.startAt, after.startAt), and(eq(t.startAt, after.startAt), gt(t.id, after.id))) : undefined,
+        ),
+      )
+      .orderBy(t.startAt, t.id)
+      .limit(AUTO_JOIN_PAGE);
+    scanned += rows.length;
+    for (const row of rows) {
+      if (due >= limit) break;
+      const key = `${row.orgId}:${row.ownerUserId}`;
+      const rules = rulesCache.get(key) ?? (await readRules(deps.db, row.orgId, row.ownerUserId));
+      rulesCache.set(key, rules);
+      if (row.startAt.getTime() - rules.leadMinutes * 60_000 > at.getTime()) continue;
+      const self = selfCache.get(key) ?? (await selfOf(deps.db, row.orgId, row.ownerUserId));
+      selfCache.set(key, self);
+      if (!autoJoinDecisionFor(row, rules, self).willAutoJoin) continue;
+      due++;
+      const tried = autoJoinTries.get(row.id);
+      if (tried !== undefined && at.getTime() - tried < AUTO_JOIN_RETRY_MS) continue;
+      autoJoinTries.set(row.id, at.getTime());
+      try {
+        await joinScheduledMeeting(deps, row.ownerUserId, row.orgId, row.id, { source: "calendar" });
+        autoJoinTries.delete(row.id);
+        joined++;
+      } catch (error) {
+        deps.log?.warn("meeting auto-join failed", { orgId: row.orgId, eventId: row.id, error: errorMessage(error) });
+      }
     }
+    const last = rows.at(-1);
+    if (rows.length < AUTO_JOIN_PAGE || !last) break;
+    after = { startAt: last.startAt, id: last.id };
   }
   return joined;
 }

@@ -409,7 +409,9 @@
       "lab.apps",
       "integrations.badge",
       "ronda.sectors.whatsapp",
-      "ronda.sectors.mail"
+      "ronda.sectors.mail",
+      "meetings.hub.tabs.insights",
+      "meetings.hub.schedule.minutes"
     ],
     "es": [
       "liveVoice.phoneLine.gptLive",
@@ -771,7 +773,8 @@
       "integrations.badge",
       "integrations.color",
       "integrations.colorOf",
-      "crm.fields.email"
+      "crm.fields.email",
+      "meetings.hub.schedule.minutes"
     ],
     "fr": [
       "approval.draft.body",
@@ -1389,7 +1392,8 @@
       "approval.change.message",
       "crm.contactsTitle",
       "crm.fields.notes",
-      "crm.contactsCount"
+      "crm.contactsCount",
+      "meetings.hub.schedule.minutes"
     ],
     "de": [
       "approval.draft.bcc",
@@ -2451,7 +2455,8 @@
       "lab.review.video",
       "lab.folders.inOther",
       "integrations.badge",
-      "crm.fields.email"
+      "crm.fields.email",
+      "meetings.hub.schedule.minutes"
     ],
     "nl": [
       "approval.draft.bcc",

@@ -85,59 +85,59 @@ export function ScheduleMeetingDialog({
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={editing ? "Remarcar reunião" : "Nova reunião"}
-      description={
-        editing
-          ? "As mudanças vão para o calendário da reunião, que avisa os convidados."
-          : "Os convidados recebem o convite pelo calendário escolhido."
-      }
+      title={editing ? t("meetings.hub.schedule.rescheduleTitle") : t("meetings.hub.upcoming.newMeeting")}
+      description={editing ? t("meetings.hub.schedule.editDescription") : t("meetings.hub.schedule.newDescription")}
       closeLabel={t("common.close")}
       width={520}
     >
       <div className="mh-form">
-        <Field label="Título">
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Proposta com cliente" />
+        <Field label={t("meetings.hub.schedule.name")}>
+          <Input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={t("meetings.hub.schedule.namePlaceholder")}
+          />
         </Field>
         <div className="mh-form__row">
-          <Field label="Dia e hora">
+          <Field label={t("meetings.hub.schedule.when")}>
             <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
           </Field>
-          <Field label="Duração">
+          <Field label={t("meetings.hub.schedule.duration")}>
             <Select
               value={duration}
               onValueChange={setDuration}
-              options={durationOptions.map((d) => ({ value: d, label: `${d} min` }))}
+              options={durationOptions.map((d) => ({ value: d, label: t("meetings.hub.schedule.minutes", { n: d }) }))}
             />
           </Field>
         </div>
-        <Field label="Convidados" example="E-mails separados por vírgula.">
+        <Field label={t("meetings.hub.schedule.attendees")} example={t("meetings.hub.schedule.attendeesHint")}>
           <Input
             value={attendees}
             onChange={(e) => setAttendees(e.target.value)}
-            placeholder="ana@empresa.com, cliente@exemplo.com"
+            placeholder={t("meetings.hub.schedule.attendeesPlaceholder")}
           />
         </Field>
         {!editing && (
           <>
             {googleReady && (
-              <Field label="Calendário" group>
+              <Field label={t("meetings.hub.schedule.calendar")} group>
                 <Segmented
-                  label="Calendário"
+                  label={t("meetings.hub.schedule.calendar")}
                   value={calendar}
                   onValueChange={setCalendar}
                   options={[
                     { value: "google_calendar", label: "Google Calendar" },
-                    { value: "internal", label: "Calendário DougBot" },
+                    { value: "internal", label: t("meetings.hub.internalCalendar") },
                   ]}
                 />
               </Field>
             )}
             <Field
-              label="Link da reunião (opcional)"
+              label={t("meetings.hub.schedule.link")}
               example={
                 calendar === "google_calendar"
-                  ? "Sem link, o Google cria um Google Meet."
-                  : "Cole um link de Google Meet ou Microsoft Teams."
+                  ? t("meetings.hub.schedule.linkGoogle")
+                  : t("meetings.hub.schedule.linkPaste")
               }
             >
               <Input
@@ -148,7 +148,7 @@ export function ScheduleMeetingDialog({
             </Field>
           </>
         )}
-        <Field label="Pauta (opcional)">
+        <Field label={t("meetings.hub.schedule.agenda")}>
           <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
         </Field>
         {error && (
@@ -160,7 +160,7 @@ export function ScheduleMeetingDialog({
       <DialogFooter>
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={!ready} loading={save.isPending} onClick={() => save.mutate()}>
-          {editing ? "Salvar" : "Agendar"}
+          {editing ? t("common.save") : t("meetings.hub.schedule.submit")}
         </Button>
       </DialogFooter>
     </Dialog>

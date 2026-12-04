@@ -75,6 +75,10 @@ test("the page, the switch and the history, each with its permission", async () 
   media.failNext(502);
   const down = await owner(`${base}/wallet/history`);
   expect(down.status).toBe(502);
+  // In English and by code: the apps word it (`errors.wallet.unavailable`).
+  expect(await down.json()).toMatchObject({
+    error: { code: "wallet.unavailable", message: "The wallet isn't answering. Try again shortly." },
+  });
 });
 
 test("a top-up comes back to the page it was asked from, when it is this workspace's", async () => {

@@ -46,13 +46,13 @@ export function BriefingPanel({ eventId, id }: { eventId: string; id: string }) 
             <span className="mh-meeting__meta">
               <span>
                 {b.relatedSessions.length === 0
-                  ? "Nenhuma reunião anterior com essas pessoas ou esse assunto"
-                  : `${b.relatedSessions.length} ${b.relatedSessions.length === 1 ? "reunião anterior" : "reuniões anteriores"}`}
+                  ? t("meetings.hub.briefing.none")
+                  : t("meetings.hub.briefing.earlier", { count: b.relatedSessions.length })}
               </span>
-              <span>Atualizado {dateTime(b.generatedAt, i18n.language)}</span>
+              <span>{t("meetings.hub.briefing.updated", { when: dateTime(b.generatedAt, i18n.language) })}</span>
             </span>
             <Button size="sm" variant="ghost" icon="refresh" loading={refreshing} onClick={refresh}>
-              Atualizar
+              {t("meetings.hub.update")}
             </Button>
           </div>
           {b.relatedSessions.length > 0 && (
@@ -68,13 +68,17 @@ export function BriefingPanel({ eventId, id }: { eventId: string; id: string }) 
           )}
           {b.openActionItems.length > 0 && (
             <div className="mh-brief__block">
-              <h3 className="mh-summary__heading">Próximos passos em aberto</h3>
+              <h3 className="mh-summary__heading">{t("meetings.hub.briefing.openSteps")}</h3>
               <ul className="mh-summary__list">
                 {b.openActionItems.map((a) => (
                   <li key={`${a.sessionId}-${a.itemId}`}>
                     {a.title}
                     <span className="mh-summary__cite">
-                      {[a.ownerHint, a.dueHint ? `prazo: ${a.dueHint}` : null, a.sessionTitle]
+                      {[
+                        a.ownerHint,
+                        a.dueHint ? t("meetings.hub.briefing.dueLower", { when: a.dueHint }) : null,
+                        a.sessionTitle,
+                      ]
                         .filter(Boolean)
                         .map((x) => ` · ${x}`)
                         .join("")}
@@ -86,7 +90,7 @@ export function BriefingPanel({ eventId, id }: { eventId: string; id: string }) 
           )}
           {b.recentDecisions.length > 0 && (
             <div className="mh-brief__block">
-              <h3 className="mh-summary__heading">Decisões anteriores</h3>
+              <h3 className="mh-summary__heading">{t("meetings.hub.briefing.pastDecisions")}</h3>
               <ul className="mh-summary__list">
                 {b.recentDecisions.map((d) => (
                   <li key={`${d.sessionId}-${d.text}`}>

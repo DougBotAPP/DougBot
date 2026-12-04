@@ -544,6 +544,42 @@ describe("Meetings hub engine (PGlite)", () => {
     await expect(joinScheduledMeeting(deps, f.owner.id, f.org.id, view.id)).rejects.toThrow(ValidationError);
   });
 
+  test("auto-join tick looks past manual meetings that start first", async () => {
+    f = await setup();
+    await ensureRightHand(f.db, f.org.id);
+    const meetings: MeetingDeps = {
+      db: f.db,
+      bridge: createFakeMeetingBridge(),
+      pubsub: f.pubsub,
+      keyWrapper: f.keyWrapper,
+      keyWrappers: [f.keyWrapper],
+      speech: fakeSpeech(),
+      artifacts: f.artifactDeps,
+    };
+    const deps = hubDeps(f, { meetings });
+    const meeting = (title: string, inMs: number) =>
+      scheduleMeeting(deps, {
+        orgId: f.org.id,
+        userId: f.owner.id,
+        title,
+        startAt: new Date(Date.now() + inMs).toISOString(),
+        durationMinutes: 30,
+        calendar: "internal",
+        meetingUrl: "https://meet.google.com/abc-defg-hij",
+        source: "ui",
+      });
+    // Manual meetings that start first used to fill the tick's window and hide the one set to join.
+    for (let i = 0; i < 3; i++) await meeting(`Manual ${i}`, 20_000 + i * 1_000);
+    const wanted = await meeting("Entra sozinho", 90_000);
+    await setScheduledEventAutoJoin(deps, f.owner.id, f.org.id, wanted.id, "always");
+    expect(await autoJoinDueMeetings(deps, { limit: 1 })).toBe(1);
+    const [row] = await f.db
+      .select()
+      .from(schema.meetingScheduledEvents)
+      .where(eq(schema.meetingScheduledEvents.id, wanted.id));
+    expect(row?.linkedSessionId).toBeTruthy();
+  });
+
   test("auto-join tick sends the bot into a due meeting once; the library lists the session", async () => {
     f = await setup();
     await ensureRightHand(f.db, f.org.id);

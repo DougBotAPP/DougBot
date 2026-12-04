@@ -17,6 +17,22 @@ function parsed(text: string): unknown {
   }
 }
 
+const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
+
+/** What every item of a list of texts must look like, when its schema says (an email or a pattern); null otherwise. */
+function shapeOf(items: JsonSchema): ((part: string) => boolean) | null {
+  if (items.format === "email") return (part) => EMAIL.test(part);
+  if (typeof items.pattern === "string") {
+    try {
+      const re = new RegExp(items.pattern, "u");
+      return (part) => re.test(part);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 /** A value of the wrong type that says the same thing in the right one; as it came otherwise. */
 function cast(schema: JsonSchema, value: unknown): unknown {
   const types = typesOf(schema);
@@ -32,10 +48,14 @@ function cast(schema: JsonSchema, value: unknown): unknown {
     }
     const items = isRecord(schema.items) ? schema.items : null;
     if (types.includes("array") && items && typesOf(items).includes("string") && text && !/^[[{]/.test(text)) {
-      return text
+      // One text where a list of texts goes is a list of one: "Rua A, 123" is one address. It is read as several
+      // only when the items say what each looks like (an email, a pattern) and every part, and not the whole, fits.
+      const parts = text
         .split(",")
         .map((part) => part.trim())
         .filter(Boolean);
+      const fits = shapeOf(items);
+      return fits && parts.length > 1 && !fits(text) && parts.every(fits) ? parts : [value];
     }
   }
   return value;

@@ -39,9 +39,11 @@ export function FollowUpDialog({ sessionId, onClose }: { sessionId: string; onCl
     const text = draft.subject ? `${draft.subject}\n\n${draft.body}` : draft.body;
     try {
       await navigator.clipboard.writeText(text);
-      toast.show(channel === "email" ? "E-mail copiado" : "Mensagem copiada");
+      toast.show(
+        channel === "email" ? t("meetings.hub.followUp.emailCopied") : t("meetings.hub.followUp.messageCopied"),
+      );
     } catch {
-      toast.show("Não deu para copiar", "error");
+      toast.show(t("meetings.hub.followUp.copyFailed"), "error");
     }
   };
 
@@ -51,39 +53,43 @@ export function FollowUpDialog({ sessionId, onClose }: { sessionId: string; onCl
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title="Gerar follow-up"
-      description="Um rascunho a partir do resumo, para revisar e copiar."
+      title={t("meetings.hub.summary.followUp")}
+      description={t("meetings.hub.followUp.description")}
       closeLabel={t("common.close")}
       width={560}
     >
       <div className="mh-form">
         <div className="mh-form__row">
-          <Field label="Canal" group>
+          <Field label={t("meetings.hub.followUp.channel")} group>
             <Segmented
-              label="Canal"
+              label={t("meetings.hub.followUp.channel")}
               value={channel}
               onValueChange={(v) => {
                 setChannel(v);
                 setDraft(null);
               }}
               options={[
-                { value: "email", label: "E-mail" },
+                { value: "email", label: t("meetings.hub.followUp.email") },
                 { value: "whatsapp", label: "WhatsApp" },
               ]}
             />
           </Field>
-          <Field label="Para (opcional)">
-            <Input value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="Ex.: Ana" />
+          <Field label={t("meetings.hub.followUp.to")}>
+            <Input
+              value={recipient}
+              onChange={(e) => setRecipient(e.target.value)}
+              placeholder={t("meetings.hub.followUp.toPlaceholder")}
+            />
           </Field>
         </div>
         {draft && (
           <>
             {draft.subject !== null && (
-              <Field label="Assunto">
+              <Field label={t("meetings.hub.followUp.subject")}>
                 <Input value={draft.subject} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} />
               </Field>
             )}
-            <Field label="Mensagem">
+            <Field label={t("meetings.hub.followUp.message")}>
               <Textarea value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} rows={12} />
             </Field>
           </>
@@ -99,15 +105,15 @@ export function FollowUpDialog({ sessionId, onClose }: { sessionId: string; onCl
         {draft ? (
           <>
             <Button icon="refresh" loading={make.isPending} onClick={() => make.mutate()}>
-              Gerar de novo
+              {t("meetings.hub.followUp.again")}
             </Button>
             <Button variant="primary" icon="copy" onClick={copy}>
-              Copiar
+              {t("common.copy")}
             </Button>
           </>
         ) : (
           <Button variant="primary" loading={make.isPending} onClick={() => make.mutate()}>
-            Gerar rascunho
+            {t("meetings.hub.followUp.generate")}
           </Button>
         )}
       </DialogFooter>

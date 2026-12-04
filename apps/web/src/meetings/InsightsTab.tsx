@@ -9,10 +9,10 @@ import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { dateTime, type MeetingFocus, msStamp } from "./hub-format";
 
-const RANGES: { value: MeetingInsightRange; label: string; days: number }[] = [
-  { value: "7d", label: "7 dias", days: 7 },
-  { value: "30d", label: "30 dias", days: 30 },
-  { value: "90d", label: "90 dias", days: 90 },
+const RANGES: { value: MeetingInsightRange; days: number }[] = [
+  { value: "7d", days: 7 },
+  { value: "30d", days: 30 },
+  { value: "90d", days: 90 },
 ];
 
 /**
@@ -52,26 +52,26 @@ function AskCard({ onOpen }: { onOpen: (focus: MeetingFocus) => void }) {
 
   return (
     <Card>
-      <CardHeader icon="sparkle" title="Pergunte às suas reuniões" />
+      <CardHeader icon="sparkle" title={t("meetings.hub.insights.askTitle")} />
       <div className="mh-card__body">
         <form className="mh-ask" onSubmit={submit}>
           <Input
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             maxLength={500}
-            placeholder="Ex.: o que combinamos com o cliente Acme?"
-            aria-label="Pergunta sobre as reuniões"
+            placeholder={t("meetings.hub.insights.askPlaceholder")}
+            aria-label={t("meetings.hub.insights.askLabel")}
           />
           <div className="mh-ask__acts">
             <Segmented
               size="sm"
-              label="Período da pergunta"
+              label={t("meetings.hub.insights.askRange")}
               value={range}
               onValueChange={setRange}
-              options={RANGES.map((r) => ({ value: r.value, label: r.label }))}
+              options={RANGES.map((r) => ({ value: r.value, label: t("meetings.hub.insights.days", { n: r.days }) }))}
             />
             <Button type="submit" variant="primary" loading={ask.isPending} disabled={!question.trim()}>
-              Perguntar
+              {t("meetings.hub.insights.ask")}
             </Button>
           </div>
         </form>
@@ -88,7 +88,7 @@ function AskCard({ onOpen }: { onOpen: (focus: MeetingFocus) => void }) {
 
 /** The answer with each `[#n]` it cites made a button, then every citation as a pill under it. */
 function Answer({ answer, onCite }: { answer: MeetingHistoryAnswer; onCite: (c: MeetingHistoryCitation) => void }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const byIndex = new Map(answer.citations.map((c) => [c.index, c]));
   const parts: ReactNode[] = [];
   let last = 0;
@@ -102,7 +102,7 @@ function Answer({ answer, onCite }: { answer: MeetingHistoryAnswer; onCite: (c: 
         type="button"
         className="mh-cite"
         onClick={() => onCite(cite)}
-        aria-label={`Abrir trecho ${cite.index}: ${cite.sessionTitle}`}
+        aria-label={t("meetings.hub.insights.openExcerpt", { n: cite.index, title: cite.sessionTitle })}
       >
         {cite.index}
       </button>,
@@ -120,10 +120,10 @@ function Answer({ answer, onCite }: { answer: MeetingHistoryAnswer; onCite: (c: 
         ))}
       </p>
       {answer.mode === "extractive" && (
-        <p className="mh-muted mh-answer__note">Trechos encontrados, sem resumo da IA.</p>
+        <p className="mh-muted mh-answer__note">{t("meetings.hub.insights.extractive")}</p>
       )}
       {answer.citations.length > 0 && (
-        <ul className="mh-cites" aria-label="Fontes">
+        <ul className="mh-cites" aria-label={t("meetings.hub.insights.sources")}>
           {answer.citations.map((c) => (
             <li key={c.index}>
               <ChipButton onClick={() => onCite(c)}>
@@ -161,7 +161,7 @@ function Digest({
     mutationFn: (item: { sessionId: string; itemId: string }) =>
       api.meetings!.sendToProject!(org.id, item.sessionId, item.itemId),
     onSuccess: (res) => {
-      if (res.created) toast.show(`Tarefa #${res.issueNumber} criada em Tarefas`);
+      if (res.created) toast.show(t("meetings.hub.taskCreated", { number: res.issueNumber }));
       qc.invalidateQueries({ queryKey: ["meetings", org.id, "insights"] });
       qc.invalidateQueries({ queryKey: ["meetings", org.id, "session", res.session.id] });
     },
@@ -171,15 +171,15 @@ function Digest({
   const data = query.data;
   const totals = data?.totals;
   return (
-    <section className="mh-digest" aria-label="Resumo do período">
+    <section className="mh-digest" aria-label={t("meetings.hub.insights.digest")}>
       <div className="mh-digest__bar">
-        <h2 className="mh-digest__title">Resumo do período</h2>
+        <h2 className="mh-digest__title">{t("meetings.hub.insights.digest")}</h2>
         <Segmented
           size="sm"
-          label="Período"
+          label={t("meetings.hub.insights.period")}
           value={range}
           onValueChange={onRange}
-          options={RANGES.map((r) => ({ value: r.value, label: r.label }))}
+          options={RANGES.map((r) => ({ value: r.value, label: t("meetings.hub.insights.days", { n: r.days }) }))}
         />
       </div>
       {query.isPending ? (
@@ -187,28 +187,28 @@ function Digest({
       ) : query.isError ? (
         <EmptyState
           size="panel"
-          title="Não deu para carregar"
-          actions={<Button onClick={() => query.refetch()}>Tentar de novo</Button>}
+          title={t("meetings.hub.loadFailed")}
+          actions={<Button onClick={() => query.refetch()}>{t("common.retry")}</Button>}
         >
           {errorText(t, query.error)}
         </EmptyState>
       ) : !data || !totals || totals.sessionsCount === 0 ? (
-        <EmptyState size="panel" agent title="Nenhuma reunião neste período">
-          Quando o Doug entra numa reunião, os temas, decisões e combinados aparecem aqui.
+        <EmptyState size="panel" agent title={t("meetings.hub.insights.emptyTitle")}>
+          {t("meetings.hub.insights.emptyBody")}
         </EmptyState>
       ) : (
         <>
           <dl className="mh-stats">
-            <Stat label="Reuniões gravadas" value={totals.sessionsCount} />
-            <Stat label="Horas em call" value={hours(totals.totalMinutes)} />
-            <Stat label="Decisões registradas" value={totals.decisionsCount} />
-            <Stat label="Combinados em aberto" value={totals.openActionItemsCount} />
+            <Stat label={t("meetings.hub.insights.recorded")} value={totals.sessionsCount} />
+            <Stat label={t("meetings.hub.insights.hours")} value={hours(totals.totalMinutes, i18n.language)} />
+            <Stat label={t("meetings.hub.insights.decisions")} value={totals.decisionsCount} />
+            <Stat label={t("meetings.hub.insights.openItems")} value={totals.openActionItemsCount} />
             <Stat label="Meet · Teams" value={`${totals.meetCount} · ${totals.teamsCount}`} />
           </dl>
 
           {data.topTopics.length > 0 && (
             <Card>
-              <CardHeader icon="sparkle" title="Temas mais recorrentes" />
+              <CardHeader icon="sparkle" title={t("meetings.hub.insights.topics")} />
               <ul className="mh-card__body mh-topics">
                 {data.topTopics.map((x) => (
                   <li key={x.topic} className="mh-topic">
@@ -222,10 +222,10 @@ function Digest({
 
           <div className="mh-digest__cols">
             <Card>
-              <CardHeader icon="check" title="Decisões recentes" />
+              <CardHeader icon="check" title={t("meetings.hub.insights.recentDecisions")} />
               <div className="mh-card__body">
                 {data.recentDecisions.length === 0 ? (
-                  <p className="mh-muted">Nenhuma decisão nas atas deste período.</p>
+                  <p className="mh-muted">{t("meetings.hub.insights.noDecisions")}</p>
                 ) : (
                   <ul className="mh-rows">
                     {data.recentDecisions.map((d) => (
@@ -251,10 +251,10 @@ function Digest({
             </Card>
 
             <Card>
-              <CardHeader icon="waiting" title="Combinados em aberto" />
+              <CardHeader icon="waiting" title={t("meetings.hub.insights.openItems")} />
               <div className="mh-card__body">
                 {data.openActionItems.length === 0 ? (
-                  <p className="mh-muted">Todos os próximos passos já viraram tarefa.</p>
+                  <p className="mh-muted">{t("meetings.hub.insights.allDone")}</p>
                 ) : (
                   <ul className="mh-steps">
                     {data.openActionItems.map((a) => {
@@ -274,7 +274,7 @@ function Digest({
                             <span className="mh-meeting__meta">
                               <span>{a.sessionTitle}</span>
                               {a.ownerHint && <span>{a.ownerHint}</span>}
-                              {a.dueHint && <span>Prazo: {a.dueHint}</span>}
+                              {a.dueHint && <span>{t("meetings.hub.due", { when: a.dueHint })}</span>}
                             </span>
                           </button>
                           <Button
@@ -284,7 +284,7 @@ function Digest({
                             disabled={send.isPending && !sending}
                             onClick={() => send.mutate({ sessionId: a.sessionId, itemId: a.itemId })}
                           >
-                            Mandar para Projetos →
+                            {t("meetings.hub.toProjects")}
                           </Button>
                         </li>
                       );
@@ -297,7 +297,7 @@ function Digest({
 
           {data.topSpeakers.length > 0 && (
             <Card>
-              <CardHeader icon="members" title="Participação por falante" />
+              <CardHeader icon="members" title={t("meetings.hub.insights.speakers")} />
               <ul className="mh-card__body mh-talk">
                 {data.topSpeakers.map((s) => (
                   <li key={s.speakerName} className="mh-talk__row">
@@ -306,8 +306,8 @@ function Digest({
                       <span className="mh-talk__fill" style={{ width: `${Math.min(100, Math.max(0, s.sharePct))}%` }} />
                     </span>
                     <span className="mh-talk__pct">
-                      {s.sharePct}% · {msStamp(s.durationMs)} · {s.sessionsCount}{" "}
-                      {s.sessionsCount === 1 ? "reunião" : "reuniões"}
+                      {s.sharePct}% · {msStamp(s.durationMs)} ·{" "}
+                      {t("meetings.hub.insights.meetings", { count: s.sessionsCount })}
                     </span>
                   </li>
                 ))}
@@ -329,8 +329,9 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function hours(minutes: number): string {
+function hours(minutes: number, locale: string): string {
   if (minutes < 60) return `${minutes} min`;
   const h = minutes / 60;
-  return `${h < 10 ? h.toFixed(1).replace(".", ",") : Math.round(h)} h`;
+  const shown = new Intl.NumberFormat(locale, { maximumFractionDigits: h < 10 ? 1 : 0 }).format(h);
+  return `${shown} h`;
 }

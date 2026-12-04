@@ -20,7 +20,18 @@ test("a call in slightly the wrong shape is put right", () => {
   });
   expect(repairInput(object({ brandId: text }, ["brandId"]), { brandId: 7390882 })).toEqual({ brandId: "7390882" });
   expect(repairInput(object({ n: { type: "integer" } }), { n: "3" })).toEqual({ n: 3 });
-  expect(repairInput(object({ f: { type: "array", items: text } }), { f: "a, b" })).toEqual({ f: ["a", "b"] });
+  // One text where a list goes is a list of one, commas and all: nothing is guessed.
+  expect(repairInput(object({ f: { type: "array", items: text } }), { f: "a, b" })).toEqual({ f: ["a, b"] });
+  expect(repairInput(object({ to: { type: "array", items: text } }), { to: "Rua A, 123" })).toEqual({
+    to: ["Rua A, 123"],
+  });
+  // Split only when the items say what each looks like and every part fits.
+  const emails = object({ to: { type: "array", items: { type: "string", format: "email" } } });
+  expect(repairInput(emails, { to: "ana@x.com, bia@y.com" })).toEqual({ to: ["ana@x.com", "bia@y.com"] });
+  expect(repairInput(emails, { to: "ana@x.com" })).toEqual({ to: ["ana@x.com"] });
+  expect(repairInput(emails, { to: "Ana, ana@x.com" })).toEqual({ to: ["Ana, ana@x.com"] });
+  const codes = object({ ids: { type: "array", items: { type: "string", pattern: "^[0-9]+$" } } });
+  expect(repairInput(codes, { ids: "12, 34" })).toEqual({ ids: ["12", "34"] });
   expect(repairInput(object({ steps: { type: "array" } }, ["steps"]), { arguments: { steps: [] } })).toEqual({
     steps: [],
   });

@@ -2078,6 +2078,8 @@ export const EXTRA_COLUMNS = [
     "credits" integer
   )`,
   `CREATE INDEX IF NOT EXISTS "wallet_charges_unsent_index" ON "wallet_charges" ("wallet", "service") WHERE "sent_at" IS NULL`,
+  // A batch the wallet service refused for good is parked, out of the next ticks and of what the wallet owes (§6).
+  `ALTER TABLE "wallet_charges" ADD COLUMN IF NOT EXISTS "failed_at" timestamp with time zone`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "wallet_off" text[] NOT NULL DEFAULT '{}'`,
 ];
 

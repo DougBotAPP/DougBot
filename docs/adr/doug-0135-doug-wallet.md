@@ -121,9 +121,11 @@ A metered call is charged beside the answer, never before it. `WalletCharges.cha
 key })` writes one `wallet_charges` row (the call's own key, unique, so a retry never charges twice) and returns. The
 workers' `walletCharges` tick sums the rows not yet sent per wallet and service into one `POST …/usage` (its
 idempotency key is the batch's id, written on its rows first), so a thousand Jev calls are one request and one ledger
-line. A batch the wallet service didn't take is sent again with the same key. `WalletCharges.canPay(wallet)` reads the
-balance at most every 15 seconds and takes what is still to be sent off it. Sessions billed by time (voice) charge once
-when they end, by their own id, and are bounded when they start by what the wallet holds.
+line. A batch the wallet service didn't take is sent again with the same key, unless it refused it for good (a 4xx
+other than 404, 408 or 429): that batch is parked (`failed_at`), logged, never sent again and not counted as owed.
+`WalletCharges.canPay(wallet)` reads the balance at most every 15 seconds and takes what is still to be sent off it.
+Sessions billed by time (voice) charge once when they end, by their own id, and are bounded when they start by what the
+wallet holds.
 
 ### 7. What the engine sees
 

@@ -1,71 +1,78 @@
-import type { MeetingCalendarProvider, UpcomingMeetingItem } from "@dougbot/client";
+import type { MeetingCalendarProvider, MeetingSummaryTemplateId, UpcomingMeetingItem } from "@dougbot/client";
+import type { TFunction } from "i18next";
 
-/**
- * Words and formats shared by the Meetings hub's tabs (docs/adr/doug-0127-meetings-hub.md). The page is written in
- * Portuguese like the meeting bot's other screens (doug-0126).
- */
+/** Words and formats shared by the Meetings hub's tabs (docs/adr/doug-0127-meetings-hub.md). */
 
-export const PROVIDER_NAMES: Record<MeetingCalendarProvider, string> = {
-  internal: "Calendário DougBot",
-  google_calendar: "Google Calendar",
-  microsoft_teams: "Microsoft Teams",
-};
+export function providerName(t: TFunction, provider: MeetingCalendarProvider): string {
+  if (provider === "google_calendar") return "Google Calendar";
+  if (provider === "microsoft_teams") return "Microsoft Teams";
+  return t("meetings.hub.internalCalendar");
+}
 
 export const PLATFORM_NAMES: Record<"google_meet" | "microsoft_teams", string> = {
   google_meet: "Google Meet",
   microsoft_teams: "Microsoft Teams",
 };
 
-export const AUTO_JOIN_MODE_NAMES = {
-  manual: "Só quando eu pedir",
-  ask_before: "Perguntar antes",
-  auto_external: "Reuniões com convidados externos",
-  auto_all: "Todas as reuniões com link",
-} as const;
+export const AUTO_JOIN_MODES = ["manual", "ask_before", "auto_external", "auto_all"] as const;
 
-/** Why the bot will (or won't) join, in a few words. */
-export const AUTO_JOIN_REASONS: Record<string, string> = {
-  no_link: "Sem link de Meet ou Teams",
-  override_always: "Você escolheu: sempre",
-  override_never: "Você escolheu: nunca",
-  private: "Evento privado",
-  one_on_one: "Conversa 1:1",
-  manual: "Entra só quando você pedir",
-  ask_before: "Pergunta antes de entrar",
-  auto_all: "Entra em todas",
-  external: "Tem convidados externos",
-  internal_only: "Só pessoas do time",
-};
+export function autoJoinModeName(t: TFunction, mode: (typeof AUTO_JOIN_MODES)[number]): string {
+  return t(`meetings.hub.autoJoinMode.${mode}`);
+}
+
+/** Why the bot will (or won't) join, in a few words; a reason from a newer server shows as it came. */
+const AUTO_JOIN_REASONS = [
+  "no_link",
+  "override_always",
+  "override_never",
+  "private",
+  "one_on_one",
+  "manual",
+  "ask_before",
+  "auto_all",
+  "external",
+  "internal_only",
+] as const;
+
+export function autoJoinReason(t: TFunction, reason: string): string {
+  const known = AUTO_JOIN_REASONS.find((r) => r === reason);
+  if (!known) return reason;
+  return t(`meetings.hub.reason.${known === "one_on_one" ? "oneOnOne" : known}`);
+}
 
 /** The minutes' templates (phase 2 of doug-0127). */
-export const TEMPLATE_NAMES = {
-  executive: "Executivo",
-  sales: "Vendas",
-  daily: "Daily",
-  one_on_one: "1:1",
-} as const;
+export const TEMPLATE_IDS: MeetingSummaryTemplateId[] = ["executive", "sales", "daily", "one_on_one"];
+
+export function templateName(t: TFunction, id: MeetingSummaryTemplateId): string {
+  return t(`meetings.hub.template.${id === "one_on_one" ? "oneOnOne" : id}`);
+}
 
 export const ACTIVE_STATES = new Set(["requested", "joining", "in_lobby", "gating", "live", "paused", "leaving"]);
 
-export const SESSION_STATUS_NAMES: Record<string, string> = {
-  requested: "Pedido",
-  joining: "Entrando",
-  in_lobby: "Na sala de espera",
-  gating: "Avisando no chat",
-  live: "Transcrevendo",
-  paused: "Pausado",
-  leaving: "Saindo",
-  ended: "Encerrada",
-  interrupted: "Interrompida",
-  failed: "Falhou",
-};
+const SESSION_STATES = [
+  "requested",
+  "joining",
+  "in_lobby",
+  "gating",
+  "live",
+  "paused",
+  "leaving",
+  "ended",
+  "interrupted",
+  "failed",
+] as const;
 
-export function dayLabel(iso: string, locale: string, now = new Date()): string {
+export function sessionStatusName(t: TFunction, status: string): string {
+  const known = SESSION_STATES.find((s) => s === status);
+  return known ? t(`meetings.hub.sessionStatus.${known}`) : status;
+}
+
+export function dayLabel(t: TFunction, iso: string, locale: string, now = new Date()): string {
   const d = new Date(iso);
   const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((startOf(d) - startOf(now)) / 86_400_000);
-  if (diff === 0) return "Hoje";
-  if (diff === 1) return "Amanhã";
+  if (diff === 0) return t("meetings.hub.today");
+  if (diff === 1) return t("meetings.hub.tomorrow");
   return new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(d);
 }
 

@@ -509,6 +509,8 @@ const believedFor = (misses: number) => Math.min(EMPTY_RETRY_MS * 3 ** (misses -
  * whose far end is off) held every run's start for the MCP client's own 60 s.
  */
 export const LIST_TIMEOUT_MS = 8000;
+/** How long a Cloudflare account probe that failed or ran out of time waits before a listing asks again. */
+export const CLOUDFLARE_PROBE_RETRY_MS = 10 * 60_000;
 /** How old a listed set may get and still be served while a refresh runs: a server's tool changes reach the pins check by then. */
 const STALE_MAX_MS = 10 * LIST_TTL_MS;
 
@@ -561,8 +563,12 @@ export function createConnectorToolSource(
   const cache = new Map<string, Listing>();
   const listing = new Map<string, Promise<McpTool[]>>();
   const keepView = createMcpAppCards(deps);
-  /** A Cloudflare sign-in that reaches several accounts: which, as Cloudflare named them. */
-  const cloudflareAccounts = new Map<string, string>();
+  /**
+   * What the Cloudflare account probe found per connection: the accounts as Cloudflare named them when the sign-in
+   * reaches several, `null` when it reaches one (nothing to say). An answer is kept for good; a probe that failed or
+   * ran out of the listing's time is tried again after `CLOUDFLARE_PROBE_RETRY_MS`.
+   */
+  const cloudflareAccounts = new Map<string, { accounts: string | null; until: number }>();
   /** How many times a listing found changed tools and worked out a custom server's levels again. */
   let reclassified = 0;
   const github = { fetch: deps.http ?? fetch, apiUrl: "https://api.github.com", ...deps.githubApp?.http };
@@ -696,6 +702,40 @@ export function createConnectorToolSource(
     return pending;
   }
 
+  /**
+   * Whether a Cloudflare sign-in reaches several accounts, asked once per connection and inside the listing's own
+   * deadline: the probe never makes a listing wait longer than `listTimeoutMs` in all.
+   */
+  async function probeCloudflareAccounts(connection: ConnectorConnection, deadline: number) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let late = false;
+    const left = deadline - Date.now();
+    try {
+      if (left <= 0) throw new McpListTimeout(listTimeoutMs / 1000);
+      const said = await Promise.race([
+        withSession(connection, (s) => s.callTool("workers_list", {}), {
+          again: (f) => recalls(f, true),
+          abandoned: () => late,
+        }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            late = true;
+            reject(new McpListTimeout(listTimeoutMs / 1000));
+          }, left);
+        }),
+      ]);
+      const accounts = said.isError ? accountsIn(said.content) : null;
+      cloudflareAccounts.set(connection.id, { accounts, until: Number.POSITIVE_INFINITY });
+    } catch {
+      cloudflareAccounts.set(connection.id, {
+        accounts: cloudflareAccounts.get(connection.id)?.accounts ?? null,
+        until: Date.now() + CLOUDFLARE_PROBE_RETRY_MS,
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async function listNow(connection: ConnectorConnection, askAgainIfEmpty: boolean): Promise<McpTool[]> {
     const auth =
       connection.authType === GITHUB_APP_AUTH
@@ -705,6 +745,7 @@ export function createConnectorToolSource(
     let timer: ReturnType<typeof setTimeout> | undefined;
     let late = false;
     let listed: McpTool[];
+    const deadline = Date.now() + listTimeoutMs;
     try {
       // Both tries share the one deadline.
       listed = await Promise.race([
@@ -736,12 +777,8 @@ export function createConnectorToolSource(
     const reclassify = isCustom(connection)
       ? () => syncCustomTools({ ...deps, connect }, connection).finally(() => reclassified++)
       : undefined;
-    if (isCloudflare(connection) && !cloudflareAccounts.has(connection.id)) {
-      const said = await withSession(connection, (s) => s.callTool("workers_list", {}), {
-        again: (f) => recalls(f, true),
-      }).catch(() => null);
-      const known = said?.isError ? accountsIn(said.content) : null;
-      if (known) cloudflareAccounts.set(connection.id, known);
+    if (isCloudflare(connection) && (cloudflareAccounts.get(connection.id)?.until ?? 0) <= Date.now()) {
+      await probeCloudflareAccounts(connection, deadline);
     }
     return applyToolPins({ ...deps, reclassify }, connection, usable, pinnedTool(connection));
   }
@@ -922,7 +959,7 @@ export function createConnectorToolSource(
     const composio = composioServiceOf(connection.serverUrl);
     const prefix = toolPrefixOfConnection(connection);
     const named = auditLabel(connection);
-    const accounts = cloudflareAccounts.get(connection.id);
+    const accounts = cloudflareAccounts.get(connection.id)?.accounts;
     const build = (row: (typeof classified)[number]): ToolDefinition[] => {
       const tool = byName.get(row.name);
       const access = row.access as ToolAccess;

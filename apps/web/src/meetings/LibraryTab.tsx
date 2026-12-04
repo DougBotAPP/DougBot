@@ -7,7 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
-import { dateTime, type MeetingFocus, minutesLabel, msStamp, PLATFORM_NAMES, SESSION_STATUS_NAMES } from "./hub-format";
+import { dateTime, type MeetingFocus, minutesLabel, msStamp, PLATFORM_NAMES, sessionStatusName } from "./hub-format";
 import { SummaryPanel } from "./SummaryPanel";
 
 type PlatformFilter = "all" | "google_meet" | "microsoft_teams";
@@ -54,25 +54,25 @@ export function LibraryTab({ focus = null }: { focus?: MeetingFocus | null }) {
     <div className="mh-library" data-open={openId ? "" : undefined}>
       <div className="mh-library__list">
         <Toolbar
-          label="Filtrar reuniões"
+          label={t("meetings.hub.library.filter")}
           search={
             <SearchField
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onClear={() => setQ("")}
-              clearLabel="Limpar busca"
-              placeholder="Buscar por título, pessoa ou fala"
-              aria-label="Buscar reuniões"
+              clearLabel={t("meetings.hub.library.clearSearch")}
+              placeholder={t("meetings.hub.library.searchPlaceholder")}
+              aria-label={t("meetings.hub.library.searchLabel")}
             />
           }
         >
           <Segmented
             size="sm"
-            label="Plataforma"
+            label={t("meetings.hub.library.platform")}
             value={platform}
             onValueChange={setPlatform}
             options={[
-              { value: "all", label: "Todas" },
+              { value: "all", label: t("meetings.hub.library.all") },
               { value: "google_meet", label: "Meet" },
               { value: "microsoft_teams", label: "Teams" },
             ]}
@@ -81,14 +81,14 @@ export function LibraryTab({ focus = null }: { focus?: MeetingFocus | null }) {
         {query.isPending ? (
           <Skeleton height={120} />
         ) : query.isError ? (
-          <EmptyState size="panel" title="Não deu para carregar">
+          <EmptyState size="panel" title={t("meetings.hub.loadFailed")}>
             {errorText(t, query.error)}
           </EmptyState>
         ) : sessions.length === 0 ? (
           search || platform !== "all" ? (
             <EmptyState
               size="panel"
-              title="Nada encontrado"
+              title={t("meetings.hub.library.nothingFound")}
               actions={
                 <Button
                   onClick={() => {
@@ -96,13 +96,13 @@ export function LibraryTab({ focus = null }: { focus?: MeetingFocus | null }) {
                     setPlatform("all");
                   }}
                 >
-                  Limpar filtros
+                  {t("meetings.hub.library.clearFilters")}
                 </Button>
               }
             />
           ) : (
-            <EmptyState size="page" agent title="Nenhuma reunião transcrita ainda">
-              Quando o Doug entra numa reunião, a transcrição e a ata ficam aqui.
+            <EmptyState size="page" agent title={t("meetings.hub.library.emptyTitle")}>
+              {t("meetings.hub.library.emptyBody")}
             </EmptyState>
           )
         ) : (
@@ -123,8 +123,8 @@ export function LibraryTab({ focus = null }: { focus?: MeetingFocus | null }) {
                     <span>{dateTime(s.startedAt ?? s.createdAt, i18n.language)}</span>
                     <span>{PLATFORM_NAMES[s.platform]}</span>
                     {s.durationSeconds > 0 && <span>{minutesLabel(s.durationSeconds)}</span>}
-                    <span>{s.segmentCount} falas</span>
-                    <span>{SESSION_STATUS_NAMES[s.status] ?? s.status}</span>
+                    <span>{t("meetings.hub.library.lines", { count: s.segmentCount })}</span>
+                    <span>{sessionStatusName(t, s.status)}</span>
                   </span>
                 </button>
               </li>
@@ -200,10 +200,16 @@ function SessionDetail({
 
   if (!head) {
     return (
-      <aside className="mh-detail" aria-label="Reunião">
+      <aside className="mh-detail" aria-label={t("meetings.hub.library.meeting")}>
         <header className="mh-detail__head">
           <span />
-          <Button size="sm" variant="ghost" icon="close" aria-label="Fechar transcrição" onClick={onClose} />
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="close"
+            aria-label={t("meetings.hub.library.closeTranscript")}
+            onClick={onClose}
+          />
         </header>
         {detail.isError ? <p className="mh-error">{errorText(t, detail.error)}</p> : <Skeleton height={120} />}
       </aside>
@@ -222,11 +228,17 @@ function SessionDetail({
             {head.durationSeconds > 0 && <span>{minutesLabel(head.durationSeconds)}</span>}
           </div>
         </div>
-        <Button size="sm" variant="ghost" icon="close" aria-label="Fechar transcrição" onClick={onClose} />
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="close"
+          aria-label={t("meetings.hub.library.closeTranscript")}
+          onClick={onClose}
+        />
       </header>
       <div className="mh-detail__facts">
         <Chip icon={live ? "sound" : "check"} tone={live ? "info" : "neutral"}>
-          {SESSION_STATUS_NAMES[head.status] ?? head.status}
+          {sessionStatusName(t, head.status)}
         </Chip>
         {head.transcriptArtifactId && (
           <Link
@@ -235,20 +247,20 @@ function SessionDetail({
             className="mh-detail__drive"
           >
             <Icon name="drive" />
-            Ata e transcrição no Drive
+            {t("meetings.hub.library.drive")}
           </Link>
         )}
       </div>
       {head.participants.length > 0 && (
         <p className="mh-detail__people">
-          <strong>Participantes vistos:</strong> {head.participants.map((p) => p.name).join(", ")}
+          <strong>{t("meetings.hub.library.participants")}</strong> {head.participants.map((p) => p.name).join(", ")}
         </p>
       )}
       {!live && detail.data && <SummaryPanel key={detail.data.id} session={detail.data} />}
       {focus && !focusShown && (
         <blockquote className="mh-quote">
           <span className="mh-meeting__meta">
-            {focus.seq != null && <span>Trecho #{focus.seq}</span>}
+            {focus.seq != null && <span>{t("meetings.hub.library.excerpt", { seq: focus.seq })}</span>}
             {focus.speakerName && <span>{focus.speakerName}</span>}
           </span>
           {focus.excerpt}
@@ -259,16 +271,16 @@ function SessionDetail({
         value={find}
         onChange={(e) => setFind(e.target.value)}
         onClear={() => setFind("")}
-        clearLabel="Limpar busca"
-        placeholder="Buscar na transcrição"
-        aria-label="Buscar na transcrição"
+        clearLabel={t("meetings.hub.library.clearSearch")}
+        placeholder={t("meetings.hub.library.find")}
+        aria-label={t("meetings.hub.library.find")}
       />
       {detail.isPending ? (
         <Skeleton height={120} />
       ) : detail.isError ? (
         <p className="mh-error">{errorText(t, detail.error)}</p>
       ) : segments.length === 0 ? (
-        <p className="mh-muted">{needle ? "Nada com esse termo." : "Sem falas transcritas."}</p>
+        <p className="mh-muted">{needle ? t("meetings.hub.library.noMatch") : t("meetings.hub.library.noLines")}</p>
       ) : (
         <ol className="mh-transcript" ref={listRef}>
           {segments.map((s) => (
@@ -280,7 +292,7 @@ function SessionDetail({
               data-focus={focus?.seq === s.seq ? "" : undefined}
             >
               <span className="mh-seg__at">{msStamp(s.startMs)}</span>
-              <span className="mh-seg__who">{s.speakerName || "Sistema"}</span>
+              <span className="mh-seg__who">{s.speakerName || t("meetings.hub.library.system")}</span>
               <span className="mh-seg__text">{s.text}</span>
             </li>
           ))}
