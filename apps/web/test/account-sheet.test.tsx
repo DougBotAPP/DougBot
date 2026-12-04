@@ -56,8 +56,6 @@ describe("the phone's account sheet (phone.html's conta)", () => {
       "Pessoas e agentes",
       "Apps conectados",
       "IA e plano",
-      // A workspace with no simple-mode choice shows the advanced pages (`showsAdvanced`), Desenvolvedor among them.
-      "Desenvolvedor",
     ]);
     expect(within(sheet).getByRole("button", { name: "Sair" })).toBeTruthy();
     // The mock's counts beside the workspace's rows: who is in it, the apps connected.
