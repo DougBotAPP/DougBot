@@ -535,6 +535,12 @@ test("a system-mode runner (root) without workers does no agent work; machine-le
     "egress.dial",
     "egress.proxy",
     "egress.upstream",
+    // macOS automation (protocol 73) runs as the computer's own person, never in an agent's worker.
+    "mac.open_app",
+    "mac.run_shortcut",
+    "mac.applescript",
+    "mac.clipboard_read",
+    "mac.clipboard_write",
   ]);
   const install = { op: "cli.install", action: "start", tool: "claude" } as unknown as MachineRequest;
   const installer = { ...ctx, cliInstall: () => ({ install: { tool: "claude" as const, state: "running" as const } }) };
