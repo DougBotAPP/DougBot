@@ -36815,9 +36815,6 @@
   "toolNames.label.send_new_version": {
     "value": "Send the new version"
   },
-  "toolNames.label.delete_portal_post": {
-    "value": "Delete the post from the portal"
-  },
   "toolNames.label.schedule_post": {
     "value": "Schedule post"
   },
