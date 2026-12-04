@@ -2013,7 +2013,7 @@ describe("a model OpenCode refuses for the key (a 403: the model or the account 
     );
     await post(f, "@dev olha isso");
     await drainOutbox(f.db, accountHandlers(f, brain));
-    expect(seen.map((t) => t.model)).toEqual(["sonnet", "deepseek-v4.1-flash"]);
+    expect(seen.map((t) => t.model)).toEqual(["opus", "deepseek-v4.1-flash"]);
     const [run] = await runs(f);
     expect(run?.status).toBe("done");
     expect(await notes(f, "plan_model_off_wait")).toEqual([]);
@@ -2032,7 +2032,7 @@ describe("a model OpenCode refuses for the key (a 403: the model or the account 
     const { brain, seen } = scripted(() => [{ type: "error", code: "claude_failed", message: FORBIDDEN }]);
     await post(f, "@dev olha isso");
     await drainOutbox(f.db, accountHandlers(f, brain));
-    expect(seen.map((t) => t.model)).toEqual(["sonnet", "glm-5.3"]);
+    expect(seen.map((t) => t.model)).toEqual(["opus", "glm-5.3"]);
     expect(waitOf((await runs(f))[0])).toMatchObject({ scope: "off" });
     const [note] = await notes(f, "plan_model_off_wait");
     expect(note?.meta.bodyParams).toMatchObject({ model: "GLM-5.3" });
@@ -2046,7 +2046,7 @@ describe("a model OpenCode refuses for the key (a 403: the model or the account 
     );
     await post(f, "@dev olha isso");
     await drainOutbox(f.db, accountHandlers(f, brain));
-    expect(seen.map((t) => t.model)).toEqual(["sonnet", "glm-5.3"]);
+    expect(seen.map((t) => t.model)).toEqual(["opus", "glm-5.3"]);
     const replies = (await listMessages(f.db, f.owner.id, f.org.id, f.general.id, {})).filter(
       (m) => m.author.type === "agent" && m.body === "feito",
     );
