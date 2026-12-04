@@ -538,8 +538,8 @@ Guia: ${guide}`,
     domainMissingFix: "Passe --domain chat.exemplo.com.",
     domainAsk: "Qual é o domínio público?",
     domainLabel: "Domínio",
-    domainRecord:
-      "No painel do seu domínio, crie um registro DNS do tipo A (e AAAA, se o servidor tiver IPv6) apontando para o IP público deste servidor.",
+    domainRecord: (address) =>
+      `Aponte um registro DNS do tipo A dele (e AAAA, se este servidor tem IPv6) para ${address}.`,
     domainPorts:
       "Abra as portas 80 e 443 no firewall do servidor: é por elas que o Caddy consegue o certificado gratuito do Let's Encrypt.",
     removing: (command) => `Removendo o jeito de acesso que o .env não usa mais (docker ${command})`,
@@ -590,8 +590,10 @@ Guia: ${guide}`,
 
   domain: {
     dnsError: (domain) => `O domínio ${domain} ainda não aponta para nenhum endereço.`,
-    dnsFix:
-      "Crie um registro DNS do tipo A apontando para o IP público deste servidor (AAAA para IPv6), espere alguns minutos e rode a instalação de novo.",
+    dnsFix: (domain) =>
+      `No provedor do seu domínio, crie um registro DNS do tipo A para ${domain} apontando para o IP público deste servidor (a sua hospedagem mostra qual é; AAAA para IPv6), espere alguns minutos e rode a instalação de novo.`,
+    dnsFixAt: (domain, record, address) =>
+      `No provedor do seu domínio, crie um registro DNS: tipo ${record}, nome ${domain}, valor ${address} (o IP público deste servidor). Espere alguns minutos e rode a instalação de novo.`,
     points: (domain, addresses) => `${domain} aponta para ${addresses}: precisa ser o IP público deste servidor`,
     againComputer: (domain) =>
       `Rode a instalação de novo: ela liga o HTTPS de ${domain} e transforma esta máquina no computador dos agentes.`,
@@ -658,37 +660,42 @@ Guia: ${guide}`,
   },
 
   certificate: {
+    thisAddress: (address) => (address ? `o IP público deste servidor, ${address}` : "o IP público deste servidor"),
     error: (domain, reason) => `O HTTPS de ${domain} não ligou: ${reason}`,
     fix: (fix, localChoice) =>
       `${fix} Depois rode a instalação de novo. Ou rode de novo e escolha "${localChoice}": o domínio pode esperar, e o DougBot continua funcionando enquanto isso.`,
     dns: {
       reason: "o registro DNS dele ainda não aponta para este servidor.",
-      fix: "Crie um registro DNS do tipo A (AAAA para IPv6) com o IP público deste servidor e espere alguns minutos.",
+      fix: (address) => `Crie um registro DNS do tipo A (AAAA para IPv6) com ${address}, e espere alguns minutos.`,
     },
     ports: {
       reason: "o Let's Encrypt, que emite o certificado, não conseguiu chegar neste servidor pela porta 80 ou 443.",
-      fix: "Abra as portas TCP 80 e 443 no firewall da sua hospedagem (e no deste servidor, como o ufw) e confira se o registro DNS aponta para cá.",
+      fix: (address) =>
+        `Abra as portas TCP 80 e 443 no firewall da sua hospedagem (e no deste servidor, como o ufw) e confira se o registro DNS aponta para ${address}.`,
     },
     elsewhere: {
       reason: "outro servidor respondeu ao Let's Encrypt no lugar deste.",
-      fix: 'Aponte o registro DNS para o IP público deste servidor. Atrás de um proxy como o da Cloudflare, deixe o registro em "Somente DNS".',
+      fix: (address) =>
+        `Aponte o registro DNS para ${address}. Atrás de um proxy como o da Cloudflare, deixe o registro em "Somente DNS".`,
     },
     ratelimit: {
       reason:
         "o Let's Encrypt está recusando certificados novos para ele por um tempo, depois de tentativas demais (limite de uso, rate limit).",
-      fix: "Espere antes de tentar de novo (uma hora depois de tentativas que falharam, até uma semana depois de certificados demais), ou use outro nome, como um subdomínio novo.",
+      fix: (_address) =>
+        "Espere antes de tentar de novo (uma hora depois de tentativas que falharam, até uma semana depois de certificados demais), ou use outro nome, como um subdomínio novo.",
     },
     refused: {
       reason: "o Let's Encrypt não emite certificado para este nome.",
-      fix: "Use um domínio registrado por você, como chat.suaempresa.com.br.",
+      fix: (_address) => "Use um domínio registrado por você, como chat.suaempresa.com.br.",
     },
     caa: {
       reason: "um registro CAA do domínio não permite o Let's Encrypt.",
-      fix: 'Crie o registro DNS CAA 0 issue "letsencrypt.org", ou apague os registros CAA do domínio.',
+      fix: (_address) => 'Crie o registro DNS CAA 0 issue "letsencrypt.org", ou apague os registros CAA do domínio.',
     },
     unknown: {
       reason: "o certificado não chegou a tempo.",
-      fix: "Confira se o registro DNS aponta para o IP público deste servidor e se as portas TCP 80 e 443 estão abertas para a internet (docker compose logs caddy mostra o que o Let's Encrypt respondeu).",
+      fix: (address) =>
+        `Confira se o registro DNS aponta para ${address}, e se as portas TCP 80 e 443 estão abertas para a internet (docker compose logs caddy mostra o que o Let's Encrypt respondeu).`,
     },
   },
 };

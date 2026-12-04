@@ -121,6 +121,8 @@ async function everyQuestion(LANG: string, script: [string, string][]) {
   try {
     copyFileSync(COMPOSE, join(box.dir, "docker-compose.yml"));
     const code = `Object.defineProperty(process, "platform", { value: "darwin" });
+// The server's public address, which the domain question shows: never asked over the network here.
+globalThis.fetch = async () => new Response("203.0.113.9");
 const { main } = await import(${JSON.stringify(CLI)});
 process.exitCode = await main(["--no-start"]);`;
     let raw = "";
@@ -400,4 +402,21 @@ test("a wrong SMTP password, STARTTLS missing and a closed port stop the setup, 
   expect(closed.code).toBe(1);
   expect(closed.written).not.toContain(".env");
   expect(closed.out.replace(/\s+/g, " ")).toContain("nada respondeu nesse endereço");
+}, 60_000);
+
+test("a domain with no DNS record says so in the person's language, with this server's address to point it at", async () => {
+  const fetch = `async (url) => new Response(String(url).endsWith("/install/ip") ? "203.0.113.9\\n" : "{}")`;
+  for (const [lang, said, value] of [
+    ["pt_BR.UTF-8", "ainda não aponta para nenhum endereço", "tipo A, nome chat.example.invalid, valor 203.0.113.9"],
+    ["en_US.UTF-8", "doesn't resolve to an address yet", "type A, name chat.example.invalid, value 203.0.113.9"],
+  ] as const) {
+    const run = await runAgain(
+      "PUBLIC_URL=http://localhost:3000\n",
+      ["--network", "domain", "--domain", "chat.example.invalid"],
+      { fetch, lang },
+    );
+    const out = run.out.replace(/[│\s]+/g, " ");
+    expect(out).toContain(said);
+    expect(out).toContain(value);
+  }
 }, 60_000);

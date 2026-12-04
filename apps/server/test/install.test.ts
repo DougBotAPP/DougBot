@@ -222,6 +222,18 @@ describe("GET /install", () => {
   });
 });
 
+describe("GET /install/ip", () => {
+  test("answers the caller's public address, for the setup to point a domain at, and nothing for a private one", async () => {
+    const server = createApp({ edition: "selfhost", version: "1", modules: [], pingDatabase: async () => {} });
+    const ip = await server.request("/install/ip", {
+      headers: { "x-forwarded-for": "10.0.0.2, 203.0.113.9, 127.0.0.1" },
+    });
+    expect(await ip.text()).toBe("203.0.113.9");
+    expect((await server.request("/install/ip", { headers: { "x-forwarded-for": "192.168.0.4" } })).status).toBe(404);
+    expect((await server.request("/install/ip")).status).toBe(404);
+  });
+});
+
 describe("GET /install/setup.js", () => {
   test("serves the setup built into the image beside the web app, and 404 without it, never the web app", async () => {
     const web = tempDir("web");

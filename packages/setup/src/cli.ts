@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
-import { homedir, totalmem } from "node:os";
+import { homedir, networkInterfaces, totalmem } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { currentLang, detectLang, setLang, t } from "./lang";
@@ -69,9 +69,11 @@ import {
   hostState,
   httpUrlProblem,
   IMAGE,
+  INSTALL_URL,
   ISSUES_URL,
   installedCommands,
   isComposeFile,
+  isPublicAddress,
   isTailnetUrl,
   type JevChoice,
   jevStep,
@@ -79,6 +81,7 @@ import {
   lastLine,
   legacyEntries,
   linkEntries,
+  localPublicAddress,
   MIN_COMPOSE,
   managedEntries,
   memoryEntries,
@@ -787,7 +790,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
       const answer = await ui.ask(t().ui.domainAsk, {
         label: t().ui.domainLabel,
         placeholder: "chat.example.com",
-        description: [t().ui.domainRecord, t().ui.domainPorts],
+        description: [t().ui.domainRecord(t().certificate.thisAddress(await publicAddress())), t().ui.domainPorts],
         missing,
         validate: (v) => domainProblem(normalizeDomain(v)),
       });
@@ -1497,6 +1500,26 @@ const portTaken = (port: number) =>
     probe.listen(port, () => probe.close(() => resolve(false)));
   });
 
+let known: Promise<string | null> | undefined;
+
+/**
+ * This server's public address, to point a domain at: as dougbot.app, which the installer already downloads from,
+ * sees it (the only way behind NAT), else what the machine itself shows. Asked once a run, only for a domain.
+ */
+const publicAddress = () => {
+  known ??= (async () => {
+    try {
+      const response = await fetch(`${INSTALL_URL}/ip`, { signal: AbortSignal.timeout(4000) });
+      const body = (await response.text()).trim();
+      if (response.ok && isPublicAddress(body)) return body;
+    } catch {
+      // Offline, or an older dougbot.app: what the machine shows.
+    }
+    return localPublicAddress(process.env, networkInterfaces());
+  })();
+  return known;
+};
+
 /**
  * What stops a domain from ever going live, said before the person is sent to make the account through a tunnel to
  * it: a name that doesn't resolve, and ports 80 and 443 another program holds. Without a person, only said.
@@ -1504,7 +1527,7 @@ const portTaken = (port: number) =>
 async function checkDomain(ui: Ui, domain: string) {
   const problems: Problem[] = [];
   const addresses = await lookup(domain, { all: true }).catch(() => []);
-  if (addresses.length === 0) problems.push(domainDnsProblem(domain));
+  if (addresses.length === 0) problems.push(domainDnsProblem(domain, await publicAddress()));
   const ours = await exec("docker", ["compose", "ps", "-q", "caddy"], 20_000);
   if (!ours.stdout.trim()) {
     for (const port of [80, 443]) {
@@ -1607,7 +1630,7 @@ async function waitForCaddy(opts: Options, ui: Ui, domain: string) {
         return;
       }
       const why = outcome === "unknown" && /ENOTFOUND|EAI_AGAIN/.test(failure) ? "dns" : outcome;
-      throw new SetupError(certificateProblem(domain, why));
+      throw new SetupError(certificateProblem(domain, why, await publicAddress()));
     }
     await sleep(3000);
   }

@@ -2,8 +2,10 @@
  * The pure parts of the setup: options, .env editing, what Tailscale's status and Docker's errors mean,
  * the plan and the next steps. Everything that touches the disk, Docker or the terminal is in cli.ts.
  */
+
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { isIP } from "node:net";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderUnicodeCompact } from "uqr";
@@ -760,10 +762,10 @@ export function diagnoseDocker(output: string, platform: Platform): Problem {
   return /permission denied/i.test(output) ? problems.permission : problems.down;
 }
 
-export const domainDnsProblem = (domain: string): Problem => ({
+export const domainDnsProblem = (domain: string, address: string | null = null): Problem => ({
   check: "domain.dns",
   error: t().domain.dnsError(domain),
-  fix: t().domain.dnsFix,
+  fix: address ? t().domain.dnsFixAt(domain, address.includes(":") ? "AAAA" : "A", address) : t().domain.dnsFix(domain),
 });
 
 // ── A domain's certificate ──────────────────────────────────────────────────
@@ -797,13 +799,13 @@ export function certificateOutcome(logs: string, domain: string): CertificateFai
 }
 
 /** The certificate's failure as a person reads it: the real reason, what to do, and the way out without the domain. */
-export function certificateProblem(domain: string, why: CertificateFailure): Problem {
+export function certificateProblem(domain: string, why: CertificateFailure, address: string | null = null): Problem {
   const words = t().certificate;
   const said = words[why];
   return {
     check: why === "unknown" ? "domain.https" : `domain.${why}`,
     error: words.error(domain, said.reason),
-    fix: words.fix(said.fix, t().ui.reachLocal),
+    fix: words.fix(said.fix(words.thisAddress(address)), t().ui.reachLocal),
   };
 }
 
@@ -1657,6 +1659,27 @@ export interface SshTarget {
 /** RFC 1918, Tailscale's 100.64.0.0/10, and IPv6 unique local and link-local addresses. */
 const PRIVATE_ADDRESS =
   /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/i;
+
+/** An address the rest of the internet can reach: not this machine's own, a private network's or a tailnet's. */
+export const isPublicAddress = (address: string) =>
+  isIP(address) !== 0 && !PRIVATE_ADDRESS.test(address) && !/^(0\.|127\.|169\.254\.|::1?$)/.test(address);
+
+/**
+ * This server's public address as the machine itself shows it, where nothing outside could be asked: the one the SSH
+ * session came in on, else a public one on an interface. Null behind NAT, where neither knows it.
+ */
+export function localPublicAddress(
+  env: Record<string, string | undefined>,
+  interfaces: Record<string, { address: string; family: string | number; internal: boolean }[] | undefined>,
+): string | null {
+  const ssh = env.SSH_CONNECTION?.trim().split(/\s+/)[2];
+  if (ssh && isPublicAddress(ssh)) return ssh;
+  const reachable = Object.values(interfaces)
+    .flatMap((list) => list ?? [])
+    .filter((i) => !i.internal && isPublicAddress(i.address));
+  // IPv4 first: the record most providers ask for.
+  return (reachable.find((i) => isIP(i.address) === 4) ?? reachable[0])?.address ?? null;
+}
 
 /**
  * The tunnel's login, from the setup's environment. The user: the person behind sudo, else this user; a

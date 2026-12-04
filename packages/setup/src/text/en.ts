@@ -553,7 +553,7 @@ Guide: ${guide}`,
     domainMissingFix: "Pass --domain chat.example.com.",
     domainAsk: "A public domain",
     domainLabel: "Domain",
-    domainRecord: "Point a DNS A record for it (and AAAA if this server has IPv6) at this server's public IP.",
+    domainRecord: (address: string) => `Point a DNS A record for it (and AAAA if this server has IPv6) at ${address}.`,
     domainPorts: "Open ports 80 and 443 in the server's firewall: Caddy gets a Let's Encrypt certificate on them.",
     removing: (command: string) => `Removing the way in .env no longer uses (docker ${command})`,
     removed: (command: string) => `Removed the way in .env no longer uses (docker ${command})`,
@@ -604,8 +604,10 @@ Guide: ${guide}`,
 
   domain: {
     dnsError: (domain: string) => `${domain} doesn't resolve to an address yet.`,
-    dnsFix:
-      "Add a DNS A record for it pointing at this server's public IP (AAAA for IPv6), wait a few minutes, then run the setup again.",
+    dnsFix: (domain: string) =>
+      `At your domain's provider, add a DNS A record for ${domain} pointing at this server's public IP (your hosting provider shows it; AAAA for IPv6), wait a few minutes, then run the setup again.`,
+    dnsFixAt: (domain: string, record: string, address: string) =>
+      `At your domain's provider, add a DNS record: type ${record}, name ${domain}, value ${address} (this server's public IP). Wait a few minutes, then run the setup again.`,
     points: (domain: string, addresses: string) =>
       `${domain} points at ${addresses}: it has to be this server's public IP`,
     againComputer: (domain: string) =>
@@ -676,36 +678,42 @@ Guide: ${guide}`,
 
   /** Why a domain's certificate didn't come, and what to do (`certificateProblem`). */
   certificate: {
+    thisAddress: (address: string | null) =>
+      address ? `this server's public IP, ${address}` : "this server's public IP",
     error: (domain: string, reason: string) => `HTTPS for ${domain} didn't come on: ${reason}`,
     fix: (fix: string, localChoice: string) =>
       `${fix} Then run the setup again. Or run it again and choose "${localChoice}": the domain can wait, and DougBot keeps working meanwhile.`,
     dns: {
       reason: "its DNS record doesn't point at this server yet.",
-      fix: "Create a DNS A record for it (AAAA for IPv6) with this server's public IP, and wait a few minutes.",
+      fix: (address: string) => `Create a DNS A record for it (AAAA for IPv6) with ${address}, and wait a few minutes.`,
     },
     ports: {
       reason: "Let's Encrypt, which gives the certificate, couldn't reach this server on port 80 or 443.",
-      fix: "Open TCP ports 80 and 443 in your hosting provider's firewall (and in this server's, such as ufw), and check that the DNS record points here.",
+      fix: (address: string) =>
+        `Open TCP ports 80 and 443 in your hosting provider's firewall (and in this server's, such as ufw), and check that the DNS record points at ${address}.`,
     },
     elsewhere: {
       reason: "another server answered Let's Encrypt in its place.",
-      fix: "Point the DNS record at this server's public IP. Behind a proxy such as Cloudflare's, set the record to \"DNS only\".",
+      fix: (address: string) =>
+        `Point the DNS record at ${address}. Behind a proxy such as Cloudflare's, set the record to "DNS only".`,
     },
     ratelimit: {
       reason: "Let's Encrypt is refusing new certificates for it for a while, after too many tries (rate limit).",
-      fix: "Wait before trying again (an hour after failed tries, up to a week after too many certificates), or use another name, such as a new subdomain.",
+      fix: (_address: string) =>
+        "Wait before trying again (an hour after failed tries, up to a week after too many certificates), or use another name, such as a new subdomain.",
     },
     refused: {
       reason: "Let's Encrypt doesn't give certificates for this name.",
-      fix: "Use a domain you registered, such as chat.yourcompany.com.",
+      fix: (_address: string) => "Use a domain you registered, such as chat.yourcompany.com.",
     },
     caa: {
       reason: "a CAA record of the domain doesn't allow Let's Encrypt.",
-      fix: 'Add a DNS record CAA 0 issue "letsencrypt.org", or remove the domain\'s CAA records.',
+      fix: (_address: string) => 'Add a DNS record CAA 0 issue "letsencrypt.org", or remove the domain\'s CAA records.',
     },
     unknown: {
       reason: "the certificate didn't arrive in time.",
-      fix: "Check that its DNS record points at this server's public IP and that TCP ports 80 and 443 are open to the internet (docker compose logs caddy says what Let's Encrypt answered).",
+      fix: (address: string) =>
+        `Check that its DNS record points at ${address} and that TCP ports 80 and 443 are open to the internet (docker compose logs caddy says what Let's Encrypt answered).`,
     },
   },
 };

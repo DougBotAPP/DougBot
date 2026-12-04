@@ -42,6 +42,7 @@ import {
   hostState,
   installedCommands,
   isComposeFile,
+  isPublicAddress,
   isTailnetUrl,
   type JevCheck,
   jevStateOf,
@@ -49,6 +50,7 @@ import {
   lastLine,
   legacyEntries,
   linkEntries,
+  localPublicAddress,
   managedEntries,
   memoryEntries,
   networkOf,
@@ -2027,4 +2029,25 @@ test("a certificate's failure is read from Caddy's log: its last answer, and a r
     "obtained",
   );
   expect(certificateOutcome("nothing to read", "a.com")).toBe("unknown");
+});
+
+test("this server's public address as the machine shows it: the SSH session's, else a public interface's, IPv4 first", () => {
+  const nic = (address: string, family = "IPv4", internal = false) => ({ address, family, internal });
+  expect(isPublicAddress("203.0.113.9")).toBe(true);
+  for (const inside of [
+    "10.0.0.4",
+    "172.20.0.1",
+    "192.168.1.9",
+    "100.100.1.2",
+    "127.0.0.1",
+    "169.254.1.1",
+    "::1",
+    "no",
+  ]) {
+    expect(isPublicAddress(inside)).toBe(false);
+  }
+  expect(localPublicAddress({ SSH_CONNECTION: "198.51.100.7 5000 203.0.113.9 22" }, {})).toBe("203.0.113.9");
+  const nics = { lo: [nic("127.0.0.1", "IPv4", true)], eth0: [nic("2001:db8::9", "IPv6"), nic("203.0.113.9")] };
+  expect(localPublicAddress({}, nics)).toBe("203.0.113.9");
+  expect(localPublicAddress({}, { eth0: [nic("10.0.2.15")] })).toBeNull();
 });
