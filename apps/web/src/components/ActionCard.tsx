@@ -67,14 +67,7 @@ import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { MailIcon } from "@/components/MailConnect";
 import { useOrg } from "@/components/org-context";
 import { PersonLimitCardView } from "@/components/PeopleUsage";
-import {
-  type RequestAnswer,
-  RequestCard,
-  RequestDone,
-  RequestFuse,
-  RequestOpen,
-  useExpired,
-} from "@/components/RequestCard";
+import { type RequestAnswer, RequestCard, RequestDone, RequestOpen, useExpired } from "@/components/RequestCard";
 import { ApprovalsCardView } from "@/components/RightHandApprovalsCard";
 import {
   MemberChangesCardView,
@@ -96,11 +89,7 @@ import { proposedRoutineWhen } from "@/lib/recurrence";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { MeetingLiveCard } from "@/meetings/MeetingLiveCard";
-import { expiryText } from "@/pages/ApprovalsPage";
 import { PhoneCallCardView } from "./PhoneCallCard";
-
-/** The whole time a proposal has (a day when its message doesn't say): the fuse burns down over it. */
-const DAY_MS = 24 * 3_600_000;
 
 /** "Criar agente" in the card's review, loaded when it opens. */
 const NewAgentPage = lazy(() => import("@/pages/NewAgentPage").then((m) => ({ default: m.NewAgentPage })));
@@ -122,14 +111,7 @@ export function ActionCard({ message }: { message: Message }) {
   const card = actionCardOf(message.meta);
   if (!card) return null;
   if (card.kind === "agent_proposal")
-    return (
-      <AgentProposalCardView
-        messageId={message.id}
-        proposerId={message.author.id}
-        sentAt={message.createdAt}
-        card={card}
-      />
-    );
+    return <AgentProposalCardView messageId={message.id} proposerId={message.author.id} card={card} />;
   if (card.kind === "team_proposal") return <TeamPlanCardView message={message} card={card} />;
   if (card.kind === "settings_proposal") return <SettingsProposalCardView message={message} card={card} />;
   if (card.kind === "approvals") return <ApprovalsCardView message={message} card={card} />;
@@ -521,13 +503,10 @@ function InviteCardView({ card }: { card: InviteCard }) {
 export function AgentProposalCardView({
   messageId,
   proposerId,
-  sentAt,
   card,
 }: {
   messageId: string;
   proposerId: string | null;
-  /** When the card was posted: the fuse burns from it to the expiry. */
-  sentAt: string;
   card: AgentProposalCard;
 }) {
   const { t, i18n } = useTranslation();
@@ -642,8 +621,6 @@ export function AgentProposalCardView({
         )}
     </div>
   );
-  const end = Date.parse(card.expiresAt);
-  const span = Math.max(1, end - Date.parse(sentAt) || DAY_MS);
   return (
     <>
       <RequestCard
@@ -731,9 +708,6 @@ export function AgentProposalCardView({
               {t("rightHand.card.askAdmin")}
             </Button>
           ) : undefined
-        }
-        end={
-          open && <RequestFuse left={Math.max(0, end - Date.now()) / span} agent={agent} text={expiryText(t, card)} />
         }
         what={draft.name}
         locked={busy || ask.isPending}

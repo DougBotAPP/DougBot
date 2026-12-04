@@ -73,7 +73,7 @@ import { useNotNow } from "../browser/HandoffCard";
 import { keyPastDraft } from "../browser/logic";
 import { TypeBar } from "../browser/parts";
 import { useFinishHandoff } from "../browser/useFinishHandoff";
-import { AskButtons, AskCard, AskFoot, ExpiryLine } from "../chat/asks";
+import { AskButtons, AskCard, AskFoot } from "../chat/asks";
 import { mayStopRun } from "../chat/logic";
 import { useDirectory, useMeId, useNow } from "../shared/hooks";
 import { successHaptic, tapHaptic } from "../shared/parts";
@@ -433,7 +433,6 @@ export function AgentScreen({
             : null
       }
       lead={waiting.instructions}
-      expiry={waiting.expiresAt ? <ExpiryLine createdAt={waiting.createdAt} expiresAt={waiting.expiresAt} /> : null}
       foot={
         mine ? (
           <AskFoot>

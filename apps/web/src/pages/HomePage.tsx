@@ -14,7 +14,7 @@ import {
 } from "@dougbot/client";
 import { canTalk, listsAgent } from "@dougbot/client/lib/audience";
 import { HOME_SECTIONS, type HomeSection } from "@dougbot/client/lib/chat-look";
-import { firstName, relativeTime, timeLeft, upcomingAt } from "@dougbot/client/lib/format";
+import { firstName, relativeTime, upcomingAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import {
   HOME_ROWS,
@@ -552,18 +552,13 @@ function InboxRow({ n, dir, now, waits = false }: { n: AppNotification; dir: Dir
   const opener = useNotificationOpener();
   const ai = useAiStatus(org.id);
   const card = n.waiting ? waitingCardOf(n) : null;
-  const left = card?.expiresAt ? timeLeft(t, card.expiresAt, new Date(now)) : null;
   const sub = card
     ? card.title
     : n.kind === "agent_reply" || n.kind === "mention"
       ? latestText(t, n.latest)
       : (n.source.label ?? n.latest.title ?? n.latest.text);
-  const meta = [
-    left ? t("approvals.left", { time: left }) : "",
-    relativeTime(t, i18n.language, n.updatedAt, new Date(now)),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  // When it came, never the time left on a request (ADR 0273).
+  const meta = relativeTime(t, i18n.language, n.updatedAt, new Date(now));
   const channelName = (id: string) => channels.data?.find((c) => c.id === id)?.name ?? "";
   const menu = useSetAside();
   const open = () => {

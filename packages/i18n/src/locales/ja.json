@@ -4029,15 +4029,18 @@
     "lead": "{{name}} が動く前に人へ確認するタイミング。",
     "always": {
       "title": "常に確認する",
-      "text": "ここでも、コンピューターでも、アプリでも、何かを変更する前に確認します。"
+      "text": "ここでも、コンピューターでも、アプリでも、何かを変更する前に確認します。",
+      "when": "常に"
     },
     "risky": {
       "title": "リスクのあるものだけ",
-      "text": "削除、送信、支払いの前に確認します。"
+      "text": "削除、送信、支払いの前に確認します。",
+      "when": "リスクがあるときだけ"
     },
     "never": {
       "title": "確認しない",
-      "text": "マージ、デプロイ、支払い、ルーティンを含め、一切確認しません。"
+      "text": "マージ、デプロイ、支払い、ルーティンを含め、一切確認しません。",
+      "when": "しない"
     },
     "change": "確認するタイミングを変更",
     "now": "{{name}} は今後：{{level}}。",
@@ -4048,7 +4051,10 @@
     "edit": "変更",
     "workspaceLead": "エージェントが動く前に人へ確認するタイミング。",
     "workspaceHelp": "各エージェントは、誰かがエージェントのページで個別に変更するまでこの設定に従います。",
-    "ownAgents_other": "{{count}} 件のエージェントは個別の設定があり、変わりません。"
+    "ownAgents_other": "{{count}} 件のエージェントは個別の設定があり、変わりません。",
+    "whenAsks": "動く前に確認する",
+    "likeWorkspace": "ワークスペースと同じ",
+    "whenAsksLine": "動く前に確認する：{{level}}"
   },
   "agentTwins": {
     "title": "ほかのワークスペースで",
@@ -4983,7 +4989,8 @@
     "failed": "送信できませんでした。エージェントのコンピューターの電源は入っていますか？",
     "changed": "回答中にこのリクエストが変更されました。何も送信されていません。もう一度送信してください。",
     "empty": "値を入力してください。",
-    "tooLarge": "大きすぎます（最大16 KB）。"
+    "tooLarge": "大きすぎます（最大16 KB）。",
+    "accountShort": "アカウント {{username}}"
   },
   "agentSecrets": {
     "title": "シークレット",
@@ -5383,7 +5390,8 @@
       "notSaved": "送信しましたが、Vaultには保存していません",
       "codeBox": "{{total}}桁中{{n}}桁目",
       "codeShort_other": "{{count}}桁の数字をすべて入力してください。",
-      "codeWhere": "{{host}}で{{agent}}のブラウザーだけが入力します。"
+      "codeWhere": "{{host}}で{{agent}}のブラウザーだけが入力します。",
+      "saveFor": "{{agent}}用にVaultに保存"
     }
   },
   "question": {
@@ -5495,7 +5503,7 @@
     "askManyOther_other": "続けるには、この{{count}}件について承認が必要です:",
     "all": {
       "approve": "すべて承認",
-      "refuse": "すべて今はしない",
+      "refuse": "すべて却下",
       "partial": "{{count}}件中{{mine}}件はあなたが判断できます。「すべて承認」はその分だけが対象です。残りは{{who}}の対応待ちです。",
       "partialAdmin": "管理者",
       "waitingCount_other": "{{count}}件待機中"
@@ -5591,7 +5599,6 @@
     "refusedByYou": "あなたが却下 · {{when}}",
     "expiresIn": "あと{{time}}で期限切れ",
     "expired": "期限切れ",
-    "expiresDetail": "あと{{time}}で期限切れ",
     "ahead": {
       "line": "今後の操作を承認します。{{when}}に自動で実行され、再度確認はしません",
       "scheduled": "{{when}}に予定",
@@ -5627,12 +5634,53 @@
         "other": "{{target}}を承認"
       },
       "github": {
-        "merge_pull_request": "{{repo}}のPR #{{number}}をマージ",
+        "merge_pull_request": "PR #{{number}}をマージ",
         "pull_request_review_write": "{{repo}}のPR #{{number}}をレビュー",
         "actions_run_trigger": "{{repo}}で{{method}}を実行",
-        "delete_repository": "リポジトリ{{repo}}を削除"
+        "delete_repository": "リポジトリ{{repo}}を削除",
+        "pull": {
+          "body": "PR #{{number}}の説明を更新",
+          "title": "PR #{{number}}の名前を変更",
+          "close": "PR #{{number}}をクローズ",
+          "reopen": "PR #{{number}}を再オープン",
+          "other": "PR #{{number}}を変更"
+        },
+        "issue": {
+          "body": "Issue #{{number}}の説明を更新",
+          "title": "Issue #{{number}}の名前を変更",
+          "close": "Issue #{{number}}をクローズ",
+          "reopen": "Issue #{{number}}を再オープン",
+          "other": "Issue #{{number}}を変更"
+        },
+        "comment": "Issue #{{number}}にコメント",
+        "createIssue": "Issue「{{title}}」を作成",
+        "createPull": "PR「{{title}}」を作成"
       }
-    }
+    },
+    "change": {
+      "description": "新しい説明",
+      "comment": "コメント",
+      "message": "メッセージ",
+      "text": "テキスト"
+    },
+    "warning": {
+      "production": "本番環境に反映されます",
+      "leaves": "社外に送られます · 取り消せません",
+      "leavesPersonal": "ほかの人に送られます · 取り消せません",
+      "noUndo": "取り消せません",
+      "revert": "revertで取り消せます",
+      "unsent": "下書きに残ります: 何も送信されません"
+    },
+    "seeAll": "すべて表示",
+    "seeRequest": "依頼全体を表示",
+    "seeWholeText": "テキスト全体を表示",
+    "requestDetails": "依頼の詳細",
+    "validUntil": "{{when}}まで有効",
+    "asksYou": "<b>{{name}}</b>があなたの承認を求めています",
+    "asksAny": "<b>{{name}}</b>が承認を求めています",
+    "openIn": "{{service}}で開く",
+    "from": "{{mailbox}}から",
+    "nextTime": "次回から"
   },
   "home": {
     "apps": {
@@ -5911,7 +5959,8 @@
       "usageLimitReached": "<b>{{name}}</b>さんが上限{{amount}}に達しました",
       "usageLimitRequest": "<b>{{name}}</b>さんが上限{{amount}}に達し、追加を求めています",
       "usageLimitRaised": "<b>{{name}}</b>さんが今月のあなたの上限を引き上げました",
-      "usageLimitRefused": "<b>{{name}}</b>さんが追加利用のリクエストを断りました"
+      "usageLimitRefused": "<b>{{name}}</b>さんが追加利用のリクエストを断りました",
+      "approvalDoing": "「{{doing}}」の承認を<b>{{name}}</b>が求めています"
     },
     "usageLimit": {
       "runs_other": "今月{{count}}件のリクエスト",
@@ -6036,7 +6085,6 @@
       "channel": "グループ"
     },
     "summary_other": "あなたの対応待ちのリクエスト {{count}}件",
-    "urgent": "最も急ぎのものはあと{{time}}で期限切れ",
     "nothing": "今あなたの対応待ちのものはありません。",
     "search": "リクエストを検索",
     "filters": "絞り込み",
@@ -6058,8 +6106,6 @@
       "draft": "メールの下書きを保存しようとしています",
       "other": "承認を求めています"
     },
-    "left": "判断まであと{{time}}",
-    "leftUrgent": "あと{{time}}で期限切れ",
     "trait": {
       "production": "本番環境",
       "irreversible": "元に戻せません",
@@ -6182,7 +6228,7 @@
         "readsOnly": "読み取りのみ"
       },
       "undo": "元に戻す",
-      "deadline": "残り時間",
+      "deadline": "有効期限",
       "decides": "決める人",
       "state": "状況",
       "why": "{{name}}が求める理由",
@@ -20621,7 +20667,6 @@
     },
     "card": {
       "group": "{{name}}からのブラウザでのヘルプ依頼",
-      "left": "残り{{time}}",
       "where": "{{name}}のブラウザ内",
       "open": "開く",
       "openHint": "{{name}}のページをライブで開きます。最初に開いた人が依頼された操作を行い、「完了」を押してください。",
@@ -21360,8 +21405,8 @@
       "offline": "{{time}}からオフライン"
     },
     "ask": {
-      "banner": "{{name}}があなたを待っています:「{{ask}}」 · {{time}}",
-      "bannerOther": "{{name}}が{{person}}に依頼しました:「{{ask}}」 · {{time}}"
+      "banner": "{{name}}があなたを待っています:「{{ask}}」",
+      "bannerOther": "{{name}}が{{person}}に依頼しました:「{{ask}}」"
     },
     "state": {
       "opening": "{{name}}のコンピューターを開いています…",
