@@ -1,0 +1,322 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { PlanAccountUsage, ServerUpdate, ServerUpdateNotice } from "@dougbot/client";
+import { MAKER_WORDS } from "../../../../packages/i18n/test/maker-words";
+import { unreadTopicsLine } from "../../src/features/chat/title-room";
+import type { LabRow } from "../../src/features/chats/lab-list";
+import { splitUnreadLab, unreadSectionWords } from "../../src/features/chats/lab-list";
+import type { ConversationRow } from "../../src/features/chats/logic";
+import {
+  dismissUpdateHero,
+  heroOverscroll,
+  isUpdateHeroDismissed,
+  resetUpdateHeroDismissed,
+  resolveUpdateHero,
+  updateHeroWords,
+} from "../../src/features/chats/update-hero";
+import { CURTAIN, curtainFrame } from "../../src/features/launch/curtain";
+import { launchPhaseOf, launchWords } from "../../src/features/launch/launch-words";
+import {
+  formatReconnectElapsed,
+  headerStatusWords,
+  shouldShowReconnectPill,
+} from "../../src/features/shell/header-status";
+import {
+  ringStrokeDashoffset,
+  ringToneColor,
+  selectHeaderUsage,
+  usageRingWords,
+} from "../../src/features/shell/usage-ring";
+import { glassLook, specularGlassBox } from "../../src/ui/glass-look";
+
+const account = (over: Partial<PlanAccountUsage> = {}): PlanAccountUsage => ({
+  machineId: "m1",
+  machineName: "MacBook",
+  kind: "claude",
+  accountId: "a1",
+  label: "Pro",
+  plan: "pro",
+  provider: null,
+  ownerName: "Ana",
+  mine: true,
+  email: "ana@example.com",
+  signedOut: false,
+  usage: {
+    windows: [
+      { kind: "five_hour", usedPercent: 32, resetsAt: new Date(Date.now() + 3600_000).toISOString(), parts: [] },
+    ],
+    at: new Date().toISOString(),
+  },
+  agents: [],
+  monthTokens: 1000,
+  ...over,
+});
+
+const notice = (over: Partial<ServerUpdateNotice> = {}): ServerUpdateNotice => ({
+  current: { version: "1.0.0", commit: "1111111" },
+  latest: { version: "1.1.0", commit: "2222222", date: "2026-12-04T00:00:00.000Z" },
+  notes: ["Faster UI curtain entrance", "Header live usage ring"],
+  howTo: { guideUrl: "https://docs.dougbot.com/update", command: "docker compose pull && docker compose up -d" },
+  ...over,
+});
+
+const serverUp = (over: Partial<ServerUpdate> = {}): ServerUpdate => ({
+  current: "1111111",
+  latest: "2222222",
+  available: true,
+  behind: 3,
+  changes: ["Upgrade"],
+  updater: true,
+  state: "idle",
+  since: null,
+  ...over,
+});
+
+const dmRow = (id: string, unread: number): LabRow => {
+  const row: ConversationRow = {
+    kind: "dm",
+    key: `dm:${id}`,
+    channelId: `c-${id}`,
+    with: { type: "agent", id, name: id, handle: id },
+    last: null,
+    at: null,
+    unread,
+    working: false,
+  };
+  return { key: `a:${id}`, name: id, at: null, row };
+};
+
+describe("specularGlassBox & Addendum 2026-12-03 consistency", () => {
+  test("applies directional top catchlight and bottom lip without boxShadow while preserving flat glassLook", () => {
+    for (const scheme of ["dark", "light"] as const) {
+      for (const kind of ["card", "clear", "green", "own", "plate"] as const) {
+        const box = specularGlassBox(scheme, kind, 22);
+        expect("boxShadow" in box).toBe(false);
+        expect(box.borderTopColor).toBeTruthy();
+        expect(box.borderBottomColor).toBeTruthy();
+        expect(box.borderTopColor).not.toBe(box.borderBottomColor);
+        expect(box.backgroundColor).toBe(glassLook(scheme, kind).solid);
+      }
+    }
+    expect(specularGlassBox("light", "card", 22).borderTopColor).toBe("#FFFFFF");
+    expect(specularGlassBox("light", "clear", 22).borderTopColor).toBe("#FFFFFF");
+    expect(specularGlassBox("light", "plate", 22).borderTopColor).toBe("#FFFFFF");
+  });
+
+  test("new UI files never introduce boxShadow or BlurView", () => {
+    for (const rel of [
+      "../../src/features/chats/UpdateHero.tsx",
+      "../../src/features/shell/HeaderStatusPill.tsx",
+      "../../src/features/shell/HeaderUsageRing.tsx",
+      "../../src/features/chat/NoAiBanner.tsx",
+      "../../src/features/launch/LaunchSplash.tsx",
+    ]) {
+      const code = readFileSync(join(import.meta.dir, rel), "utf8");
+      expect(code).not.toContain("boxShadow");
+      expect(code).not.toContain("BlurView");
+    }
+  });
+});
+
+describe("curtain morph launch entrance", () => {
+  test("maps session and org loading phases cleanly", () => {
+    expect(launchPhaseOf({ sessionPending: true, signedIn: false, orgLoading: true })).toBe("servers");
+    expect(launchPhaseOf({ sessionPending: false, signedIn: true, orgLoading: true })).toBe("connecting");
+    expect(launchPhaseOf({ sessionPending: false, signedIn: true, orgLoading: false })).toBe("ready");
+    expect(launchPhaseOf({ sessionPending: false, signedIn: false, orgLoading: true })).toBe("ready");
+  });
+
+  test("stays full-screen before exit, retracts cleanly with rounded corners into UpdateHero or glides to header", () => {
+    const idle = curtainFrame(300, -1, 852, 320, -140, -330, 0.3, true, false);
+    expect(idle.curtainHeight).toBe(852);
+    expect(idle.bottomRadius).toBe(0);
+    expect(idle.done).toBe(false);
+
+    const midHero = curtainFrame(1000 + CURTAIN.exitMs / 2, 1000, 852, 320, 0, 0, 1, true, false);
+    expect(midHero.curtainHeight).toBeGreaterThan(320);
+    expect(midHero.curtainHeight).toBeLessThan(852);
+    expect(midHero.bottomRadius).toBeCloseTo(CURTAIN.heroRadius * 0.7, 3);
+    expect(midHero.done).toBe(false);
+
+    const endHero = curtainFrame(1000 + CURTAIN.exitMs, 1000, 852, 320, 0, 0, 1, true, false);
+    expect(endHero.curtainHeight).toBeCloseTo(320, 3);
+    expect(endHero.bottomRadius).toBe(CURTAIN.heroRadius);
+    expect(endHero.curtainOpacity).toBe(0);
+    expect(endHero.done).toBe(true);
+
+    const endHeader = curtainFrame(1000 + CURTAIN.exitMs, 1000, 852, 320, -140, -330, 0.32, false, false);
+    expect(endHeader.curtainHeight).toBe(0);
+    expect(endHeader.logoTranslateX).toBeCloseTo(-140, 3);
+    expect(endHeader.logoTranslateY).toBeCloseTo(-330, 3);
+    expect(endHeader.logoScale).toBeCloseTo(0.32, 3);
+    expect(endHeader.done).toBe(true);
+
+    const red = curtainFrame(1000 + CURTAIN.reducedExitMs / 2, 1000, 852, 320, -140, -330, 0.32, false, true);
+    expect(red.curtainHeight).toBe(852);
+    expect(red.logoTranslateX).toBe(0);
+    expect(red.curtainOpacity).toBeCloseTo(0.5, 3);
+  });
+
+  test("guards adversarial NaN and Infinity numbers without throwing or returning NaN", () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -100, 0]) {
+      const f = curtainFrame(bad, bad, bad, bad, bad, bad, bad, true, false);
+      for (const [k, v] of Object.entries(f)) {
+        if (k === "done") expect(typeof v).toBe("boolean");
+        else expect(Number.isFinite(v as number)).toBe(true);
+      }
+    }
+  });
+});
+
+describe("UpdateHero resolution, session dismissal & overscroll reaction", () => {
+  test("unifies outdated notice with one-click updater and respects session dismissal", () => {
+    resetUpdateHeroDismissed();
+    const m = resolveUpdateHero({ notice: notice(), serverUpdate: serverUp(), locale: "pt-BR" });
+    expect(m).toMatchObject({
+      key: "2222222",
+      version: "1.1.0",
+      canOneClick: true,
+      state: "idle",
+      notes: ["Faster UI curtain entrance", "Header live usage ring"],
+    });
+
+    dismissUpdateHero("2222222");
+    expect(isUpdateHeroDismissed("2222222")).toBe(true);
+    expect(resolveUpdateHero({ notice: notice(), serverUpdate: serverUp(), locale: "pt-BR" })).toBeNull();
+    resetUpdateHeroDismissed();
+
+    expect(
+      resolveUpdateHero({ notice: notice(), serverUpdate: serverUp({ state: "done" }), locale: "pt-BR" }),
+    ).toBeNull();
+    expect(resolveUpdateHero({ notice: null, serverUpdate: null, locale: "en" })).toBeNull();
+  });
+
+  test("heroOverscroll drives Doug happiness past 26pt pull and stays inert with reduced motion or NaN", () => {
+    expect(heroOverscroll(0)).toEqual({
+      pull: 0,
+      glowExtra: 0,
+      dougLift: 0,
+      happy: false,
+      lookY: 0,
+      face: "idle",
+    });
+    expect(heroOverscroll(Number.NaN).face).toBe("idle");
+    expect(heroOverscroll(-60, true).glowExtra).toBe(0);
+
+    const mid = heroOverscroll(-42);
+    expect(mid.happy).toBe(true);
+    expect(mid.face).toBe("happy");
+    expect(mid.lookY).toBeLessThan(0);
+    expect(mid.glowExtra).toBeGreaterThan(0);
+    expect(mid.dougLift).toBeLessThan(0);
+  });
+});
+
+describe("header reconnect pill & concentric AI usage ring", () => {
+  test("reconnect pill visibility and elapsed formatter", () => {
+    expect(shouldShowReconnectPill("idle", false)).toBe(false);
+    expect(shouldShowReconnectPill("connecting", false)).toBe(false);
+    expect(shouldShowReconnectPill("connecting", true)).toBe(true);
+    expect(shouldShowReconnectPill("reconnecting", false)).toBe(true);
+    expect(shouldShowReconnectPill("open", true)).toBe(false);
+
+    expect(formatReconnectElapsed(1)).toBe("0:01");
+    expect(formatReconnectElapsed(65)).toBe("1:05");
+    expect(formatReconnectElapsed(-5)).toBe("0:00");
+    expect(formatReconnectElapsed(Number.NaN)).toBe("0:00");
+  });
+
+  test("selectHeaderUsage picks tightest signed-in account and computes concentric ring arcs", () => {
+    const future = new Date(Date.now() + 3600_000).toISOString();
+    expect(selectHeaderUsage([])).toBeNull();
+    expect(selectHeaderUsage([account({ signedOut: true }), account({ usage: null })])).toBeNull();
+
+    const selected = selectHeaderUsage([
+      account({
+        accountId: "low",
+        usage: { windows: [{ kind: "five_hour", usedPercent: 18, resetsAt: future, parts: [] }], at: future },
+      }),
+      account({
+        accountId: "high",
+        kind: "codex",
+        usage: {
+          windows: [
+            { kind: "five_hour", usedPercent: 86, resetsAt: future, parts: [] },
+            { kind: "seven_day", usedPercent: 44, resetsAt: future, parts: [] },
+          ],
+          at: future,
+        },
+      }),
+    ]);
+
+    expect(selected).toMatchObject({
+      markId: "codex",
+      outerPercent: 86,
+      innerPercent: 44,
+      level: "almost",
+    });
+
+    const arc = ringStrokeDashoffset(50, 14);
+    expect(arc.dashOffset).toBeCloseTo(arc.circumference * 0.5, 4);
+    expect(ringStrokeDashoffset(Number.NaN, 14).dashOffset).toBeCloseTo(arc.circumference, 4);
+    expect(ringToneColor("ok", "dark")).toBe("#9CFA05");
+    expect(ringToneColor("critical", "light")).not.toBe(ringToneColor("ok", "light"));
+  });
+});
+
+describe("Não lidas section separation & unread topics header line", () => {
+  test("splitUnreadLab moves unread rows to the top without duplicating entries", () => {
+    const split = splitUnreadLab([dmRow("doug", 0), dmRow("rosa", 2)], [dmRow("sony", 3), dmRow("dev", 0)]);
+    expect(split.unread.map((r) => r.key)).toEqual(["a:rosa", "a:sony"]);
+    expect(split.pinned.map((r) => r.key)).toEqual(["a:doug"]);
+    expect(split.rest.map((r) => r.key)).toEqual(["a:dev"]);
+  });
+
+  test("unreadTopicsLine handles zero, singular, and plural in pt and en", () => {
+    expect(unreadTopicsLine("pt-BR", 0)).toBeNull();
+    expect(unreadTopicsLine("pt-BR", Number.NaN)).toBeNull();
+    expect(unreadTopicsLine("pt-BR", 1)).toBe("1 tópico não lido");
+    expect(unreadTopicsLine("pt-BR", 4)).toBe("4 tópicos não lidos");
+    expect(unreadTopicsLine("en", 1)).toBe("1 unread topic");
+    expect(unreadTopicsLine("en", 2)).toBe("2 unread topics");
+  });
+});
+
+describe("copy hygiene across all new helpers", () => {
+  test("contains no semicolons, em dashes, or disallowed maker words", () => {
+    const samples: string[] = [];
+    for (const lang of ["pt-BR", "en"]) {
+      const lw = launchWords(lang);
+      const uw = updateHeroWords(lang);
+      const hw = headerStatusWords(lang);
+      const rw = usageRingWords(lang);
+      const sw = unreadSectionWords(lang);
+      samples.push(
+        lw.servers,
+        lw.connecting,
+        uw.badge,
+        uw.title("2026.12"),
+        uw.subtitleDefault,
+        uw.subtitleUpdating,
+        uw.subtitleFailed,
+        uw.update,
+        uw.updating,
+        uw.later,
+        uw.whatsNew,
+        uw.hideNotes,
+        hw.reconnecting,
+        rw.a11y("Claude", 42),
+        sw.unread,
+        sw.all,
+        unreadTopicsLine(lang, 1) ?? "",
+        unreadTopicsLine(lang, 3) ?? "",
+      );
+    }
+    for (const text of samples) {
+      expect(text).not.toContain(";");
+      expect(text).not.toContain("—");
+      expect(MAKER_WORDS.test(text)).toBe(false);
+    }
+  });
+});

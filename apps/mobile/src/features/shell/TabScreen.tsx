@@ -48,6 +48,8 @@ import { Stage } from "@/ui/Stage";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { useMyFace } from "../shared/tabHeader";
+import { HeaderStatusPill } from "./HeaderStatusPill";
+import { HeaderUsageRing } from "./HeaderUsageRing";
 import { tabRootEnd } from "./places";
 
 export { TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
@@ -58,7 +60,7 @@ export { TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
  * under it (UI thread, `y`). No blur of ours (docs/adr/doug-0070-native-chrome.md): a blur here was redrawn on every
  * frame the list moved.
  */
-export function TabTop({ y, badge }: { y?: SharedValue<number>; badge?: ReactNode }) {
+export function TabTop({ y, badge, paused = false }: { y?: SharedValue<number>; badge?: ReactNode; paused?: boolean }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const safe = useSafeAreaInsets();
@@ -113,6 +115,12 @@ export function TabTop({ y, badge }: { y?: SharedValue<number>; badge?: ReactNod
         {/* Beside the workspace's name, what the page sums up there (Conversas' "Hoje"). */}
         {badge ?? null}
         <View style={styles.right}>
+          <SectionErrorBoundary component="HeaderStatusPill" silent>
+            <HeaderStatusPill paused={paused} />
+          </SectionErrorBoundary>
+          <SectionErrorBoundary component="HeaderUsageRing" silent>
+            <HeaderUsageRing />
+          </SectionErrorBoundary>
           {/* "New" left the top bar for the tab bar's "+" (its Create panel, docs/adr/doug-0060-animations.md). */}
           <PressScale
             onPress={() => router.push("/settings-sheet")}
@@ -502,6 +510,10 @@ export interface TabScreenProps {
   find?: TabSearch;
   /** Above the title, scrolling with it (e.g. Conversas' compact daily summary bar). */
   above?: ReactNode;
+  /** Render prop receiving the scroll `y` shared value so UI-thread hero overscroll avoids extra scroll handlers. */
+  aboveWithScroll?: (y: SharedValue<number>) => ReactNode;
+  /** Suppress `PullDoug` when an above hero drives Doug's own overscroll reaction. */
+  hidePullDoug?: boolean;
   /** Between the title and the content, scrolling with it (filters, chips). */
   below?: ReactNode;
   children?: ReactNode;
@@ -526,6 +538,8 @@ export function TabScreen({
   noSearch,
   find,
   above,
+  aboveWithScroll,
+  hidePullDoug = false,
   below,
   children,
   refreshControl,
@@ -546,7 +560,7 @@ export function TabScreen({
   const route = usePathname();
   const search = find ? observeSearch(find, route) : null;
   const headerH = tabHeaderHeight(safe.top);
-  const backdropH = headerBackdropHeight(safe.top, Boolean(above));
+  const backdropH = headerBackdropHeight(safe.top, Boolean(above || aboveWithScroll));
   const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version);
   const backdropStyle = useAnimatedStyle(() => ({ transform: [{ translateY: backdropShift(y.value) }] }));
   return (
@@ -580,6 +594,7 @@ export function TabScreen({
           }}
         >
           {above}
+          {aboveWithScroll?.(y)}
           <TitleRow
             title={title}
             titleless={titleless}
@@ -608,12 +623,12 @@ export function TabScreen({
         />
       ) : null}
       {/* Silent when it breaks: an ornament failing must never cost the screen its scroll. */}
-      {refreshControl ? (
+      {refreshControl && !hidePullDoug ? (
         <SectionErrorBoundary component="PullDoug" screen={route} silent>
           <PullDoug y={y} top={headerH} refreshing={pull.refreshing} done={pull.done} />
         </SectionErrorBoundary>
       ) : null}
-      <TabTop y={y} badge={topBadge} />
+      <TabTop y={y} badge={topBadge} paused={!focused} />
       {foot?.node}
     </View>
   );
