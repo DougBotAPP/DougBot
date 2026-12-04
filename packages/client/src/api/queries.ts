@@ -8699,6 +8699,51 @@ export function useDeletePortalItem(orgId: string) {
   });
 }
 
+/** A client's posts taken off the portal, the latest first. */
+export function usePortalArchived(orgId: string, client: string | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: [...keys.portal(orgId), "archived", client ?? ""] as const,
+    queryFn: async () => {
+      const read = portalOf(api).archived;
+      return read ? (await read(orgId, client ?? "")).items : [];
+    },
+    enabled: client !== null && Boolean(orgId),
+    retry: false,
+    meta: { quiet: true },
+  });
+}
+
+/** Takes a post off the portal without deleting it, refreshing the board on settle. */
+export function useArchivePortalItem(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { client: string; itemId: string; reason?: string }) => {
+      const archive = portalOf(api).archiveItem;
+      if (!archive) throw new ApiError(404, "portal.off", "This server can't take posts off the portal");
+      return archive(orgId, input.client, input.itemId, input.reason);
+    },
+    meta: { silent: true },
+    onSettled: () => refreshPortal(qc, orgId),
+  });
+}
+
+/** Brings back a post taken off the portal, as it was. */
+export function useRestorePortalItem(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { client: string; itemId: string }) => {
+      const restore = portalOf(api).restoreItem;
+      if (!restore) throw new ApiError(404, "portal.off", "This server can't bring posts back to the portal");
+      return restore(orgId, input.client, input.itemId);
+    },
+    meta: { silent: true },
+    onSettled: () => refreshPortal(qc, orgId),
+  });
+}
+
 /** Completes or changes a post at the portal (title, caption, date, status, editor). */
 export function useEditPortalItem(orgId: string) {
   const api = useApi();

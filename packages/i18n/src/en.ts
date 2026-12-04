@@ -24578,6 +24578,17 @@ export const en = {
       deleteTitle: "Delete this post?",
       deleteOf: "Delete the post {{title}}",
       deleteText: "“{{title}}” leaves the portal and the client no longer sees it. Its files stay in the Drive.",
+      archive: "Take off the portal",
+      archiveOf: "Take off the portal: {{title}}",
+      archiveTitle: "Take this post off the portal?",
+      archiveText:
+        "“{{title}}” leaves the client's page and the board, and the client is no longer told of it. Nothing is deleted, and you can undo it under “Taken off the portal” below the board.",
+      archived: "Post taken off the portal. Undo it under “Taken off the portal”.",
+      archivedList: "Taken off the portal ({{count}})",
+      restore: "Undo",
+      restoreOf: "Bring back to the portal: {{title}}",
+      restored: "Post back at the portal.",
+      archivedWhen: "taken off",
     },
     /** Scheduling a post the client approved: the portal takes it to the publishing service by itself. */
     schedule: {

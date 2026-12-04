@@ -25163,7 +25163,17 @@
       "deleted": "Post usunięty.",
       "deleteTitle": "Usunąć ten post?",
       "deleteOf": "Usuń post {{title}}",
-      "deleteText": "„{{title}}” znika z portalu i klient już go nie widzi. Pliki zostają w Drive."
+      "deleteText": "„{{title}}” znika z portalu i klient już go nie widzi. Pliki zostają w Drive.",
+      "archive": "Zdejmij z portalu",
+      "archiveOf": "Zdejmij z portalu: {{title}}",
+      "archiveTitle": "Zdjąć ten post z portalu?",
+      "archiveText": "„{{title}}” znika ze strony klienta i tablicy, a klient nie dostaje już o nim powiadomień. Nic nie jest usuwane i możesz to cofnąć w sekcji „Zdjęte z portalu” pod tablicą.",
+      "archived": "Post zdjęty z portalu. Cofnij w sekcji „Zdjęte z portalu”.",
+      "archivedList": "Zdjęte z portalu ({{count}})",
+      "restore": "Cofnij",
+      "restoreOf": "Przywróć do portalu: {{title}}",
+      "restored": "Post wrócił na portal.",
+      "archivedWhen": "zdjęto"
     },
     "schedule": {
       "action": "Zaplanuj post",

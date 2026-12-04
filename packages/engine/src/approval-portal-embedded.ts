@@ -2,7 +2,15 @@ import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ApprovalPortal, BlobStore, PortalCard, PortalItem, PortalJob, PortalState } from "@dougbot/adapters";
+import type {
+  ApprovalPortal,
+  BlobStore,
+  PortalArchivedItem,
+  PortalCard,
+  PortalItem,
+  PortalJob,
+  PortalState,
+} from "@dougbot/adapters";
 import { ApprovalPortalError, PORTAL_FILE_BYTES, takesNewVersion } from "@dougbot/adapters";
 import type { Database, Executor } from "@dougbot/db";
 import { and, asc, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
@@ -10,12 +18,22 @@ import { portalWorkspaceOf } from "./approval-portal-clients";
 import { ConflictError } from "./errors";
 import { assertStorageRoom } from "./limits";
 import { enqueue } from "./outbox";
+import { notArchivedSql } from "./portal-archive";
 import { archivePortalCard } from "./portal-attachments";
 import { backupCardFiles } from "./portal-card-backup";
 import { recordPostEvent } from "./portal-client-page";
 import { portalNotifyPostKey } from "./portal-notices";
 
-const { portalCards, portalClients, portalJobs, portalLabels, portalLists, portalPostFiles, portalPostNotes } = schema;
+const {
+  portalCards,
+  portalClients,
+  portalJobs,
+  portalLabels,
+  portalLists,
+  portalPostArchive,
+  portalPostFiles,
+  portalPostNotes,
+} = schema;
 
 /** A list as the contract says it, its own week with it (null: none set). */
 const listView = (row: typeof portalLists.$inferSelect) => ({
@@ -130,9 +148,13 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
       ? db
           .select()
           .from(portalPosts)
-          .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.client, client)))
+          .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.client, client), notArchivedSql))
           .orderBy(desc(portalPosts.updatedAt))
-      : db.select().from(portalPosts).where(eq(portalPosts.orgId, orgId)).orderBy(desc(portalPosts.updatedAt));
+      : db
+          .select()
+          .from(portalPosts)
+          .where(and(eq(portalPosts.orgId, orgId), notArchivedSql))
+          .orderBy(desc(portalPosts.updatedAt));
 
   const filesOf = async (orgId: string, postIds: string[]) =>
     postIds.length
@@ -339,6 +361,191 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
       // The same post and version tell once (`portalNotifyPostKey`, portal-notices.ts); a new version is another key.
       dedupeKey: portalNotifyPostKey(postId, version),
     });
+
+  /** The statuses a new version of the same piece replaces: still with the client, or sent back by them. */
+  const REPLACEABLE = ["sent", "seen", "adjusted", "adjust_requested", "adjusting"] as const;
+
+  /** Why a send leaves an existing post alone, in the team's language (shown in review threads and agent replies). */
+  const LOCKED_WORDS: Record<string, string> = {
+    approved: "já foi aprovada pelo cliente",
+    scheduled: "já está agendada",
+    published: "já foi publicada",
+  };
+
+  /**
+   * Finds the active post at the portal for the same piece (`replaces` id first, else newest post for `card`),
+   * excluding posts archived off the portal. Returns null when the piece has no active post yet.
+   */
+  const samePieceOf = async (
+    tx: Executor,
+    orgId: string,
+    client: string,
+    card: string | undefined,
+    replaces: string | undefined,
+  ) => {
+    const pick = async (where: ReturnType<typeof eq>) =>
+      (
+        await tx
+          .select()
+          .from(portalPosts)
+          .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.client, client), where, notArchivedSql))
+          .orderBy(desc(portalPosts.updatedAt))
+          .limit(1)
+      )[0] ?? null;
+    if (replaces && /^[0-9a-f-]{36}$/i.test(replaces)) {
+      const named = await pick(eq(portalPosts.id, replaces));
+      if (named) return named;
+    }
+    return card ? pick(eq(portalPosts.card, card)) : null;
+  };
+
+  /**
+   * Sends a new version onto an existing active post for the same piece instead of creating a duplicate post.
+   * Preserves the post's scheduled date and existing caption (unless the send provides a non-card caption or the post
+   * had none). Refuses with a failed job (`item: null`) once client-approved, scheduled, or published.
+   */
+  const sendAsVersion = async (
+    tx: Executor,
+    orgId: string,
+    post: typeof portalPosts.$inferSelect,
+    input: Parameters<ApprovalPortal["send"]>[0],
+    uploads: (typeof portalUploads.$inferSelect)[],
+    cover: typeof portalUploads.$inferSelect | null | undefined,
+    video: boolean,
+  ) => {
+    if (post.released || !(REPLACEABLE as readonly string[]).includes(post.status)) {
+      const word = post.released
+        ? LOCKED_WORDS.scheduled
+        : (LOCKED_WORDS[post.status] ?? "não está mais com o cliente");
+      const [refused] = await tx
+        .insert(portalJobs)
+        .values({
+          orgId,
+          state: "failed",
+          client: input.client,
+          // Never set `item` to the existing post: callers clean up a failed job's item (`cleanupFailedSend`).
+          item: null,
+          title: post.title,
+          missing: [],
+          error: `esta peça ${word} no portal (item ${post.id}) e não foi alterada. Para trocar, retire o item antigo no portal ("Retirar do portal") e envie de novo`,
+          key: input.key ?? null,
+        })
+        .onConflictDoNothing()
+        .returning();
+      if (!refused) throw SEND_TAKEN;
+      return refused;
+    }
+    const version = post.version + 1;
+    const files = [
+      ...uploads.map((u, position) => ({ u, position, role: "media" as const })),
+      ...(cover ? [{ u: cover, position: 0, role: "cover" as const }] : []),
+    ];
+    for (const { u, position, role } of files) {
+      await tx.insert(portalPostFiles).values({
+        orgId,
+        postId: post.id,
+        version,
+        position,
+        role,
+        name: u.name,
+        contentType: u.contentType,
+        size: u.size,
+        blobKey: u.blobKey,
+        storageConfigId: u.storageConfigId,
+      });
+    }
+    // Keep the previous version's reel cover when the replacement send omits a new cover.
+    let hasCover = Boolean(cover);
+    if (!cover) {
+      const [old] = await tx
+        .select()
+        .from(portalPostFiles)
+        .where(
+          and(
+            eq(portalPostFiles.orgId, orgId),
+            eq(portalPostFiles.postId, post.id),
+            eq(portalPostFiles.version, post.version),
+            eq(portalPostFiles.role, "cover"),
+          ),
+        )
+        .limit(1);
+      if (old) {
+        await tx.insert(portalPostFiles).values({
+          orgId,
+          postId: post.id,
+          version,
+          position: 0,
+          role: "cover",
+          name: old.name,
+          contentType: old.contentType,
+          size: old.size,
+          blobKey: old.blobKey,
+          storageConfigId: old.storageConfigId,
+        });
+        hasCover = true;
+      }
+    }
+    await tx.delete(portalUploads).where(and(eq(portalUploads.orgId, orgId), inArray(portalUploads.id, input.files)));
+    if (cover) await tx.delete(portalUploads).where(eq(portalUploads.id, cover.id));
+    let caption = post.caption;
+    const given = input.caption?.trim() ?? "";
+    if (given) {
+      const [card] = input.card
+        ? await tx
+            .select({ caption: portalCards.caption })
+            .from(portalCards)
+            .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, input.card)))
+        : [];
+      if (!post.caption.trim() || given !== (card?.caption ?? "").trim()) caption = input.caption ?? post.caption;
+    }
+    const sentBack = post.status === "adjust_requested" || post.status === "adjusting" || post.status === "adjusted";
+    const [turned] = await tx
+      .update(portalPosts)
+      .set({
+        version,
+        status: sentBack ? "adjusted" : "sent",
+        type: input.type,
+        video,
+        caption,
+        editor: input.editor ?? post.editor,
+        card: post.card ?? input.card ?? null,
+        seenAt: null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(portalPosts.id, post.id),
+          eq(portalPosts.version, post.version),
+          eq(portalPosts.released, false),
+          inArray(portalPosts.status, [...REPLACEABLE]),
+        ),
+      )
+      .returning();
+    if (!turned) throw new ApprovalPortalError(409, "This post changed while its new version went up, send it again");
+    if (input.card) {
+      await tx
+        .update(portalCards)
+        .set({ item: post.id, updatedAt: new Date() })
+        .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, input.card)));
+    }
+    const [made] = await tx
+      .insert(portalJobs)
+      .values({
+        orgId,
+        state: "done",
+        client: input.client,
+        item: post.id,
+        title: turned.title,
+        missing: missingOf(turned, hasCover),
+        key: input.key ?? null,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (!made) throw SEND_TAKEN;
+    await recordPostEvent(tx, { orgId, postId: post.id, client: input.client, kind: "new_version", version });
+    await notify(tx, orgId, input.client, post.id, version);
+    return made;
+  };
 
   return {
     state: async (): Promise<PortalState> => ({ stale: false, readAt: new Date().toISOString(), queued: 0 }),
@@ -815,6 +1022,13 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
             }
           }
           const video = input.type === "reel" || uploads.some((u) => isVideoFile(u.name, u.contentType));
+          // Re-sending the same piece (matched by card or explicit post id) adds a new version in place instead of
+          // creating a duplicate post. Serialize concurrent sends for the same card across processes.
+          if (input.card) {
+            await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${orgId}:card:${input.card}`}))`);
+          }
+          const same = await samePieceOf(tx, orgId, input.client, input.card, input.replaces);
+          if (same) return [await sendAsVersion(tx, orgId, same, input, uploads, cover, video)];
           // A post's title: the send's own, else the card's it finishes, else its first file's name.
           const title = input.title?.trim() || (await cardTitle(orgId, input.card, tx)) || uploads[0]?.name || "";
           const [post] = await tx
@@ -1150,6 +1364,85 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .set({ released: true, scheduledFor: new Date(when), status: "scheduled", updatedAt: new Date() })
         .where(eq(portalPosts.id, post.id));
       await recordPostEvent(db, { orgId, postId: post.id, client, kind: "scheduled", version: post.version });
+    },
+
+    archiveItem: async (client, item, by, reason) => {
+      const orgId = await org();
+      if (!/^[0-9a-f-]{36}$/i.test(item)) throw new ApprovalPortalError(404, "item not found");
+      const [post] = await db
+        .select()
+        .from(portalPosts)
+        .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.client, client), eq(portalPosts.id, item)));
+      if (!post) throw new ApprovalPortalError(404, "item not found");
+      if (post.released || post.status === "scheduled" || post.status === "published") {
+        throw new ApprovalPortalError(409, "a post already released for publication can't be taken off the portal");
+      }
+      await db
+        .insert(portalPostArchive)
+        .values({
+          postId: post.id,
+          orgId,
+          client,
+          archivedBy: by ?? null,
+          reason: reason?.slice(0, 300) ?? null,
+        })
+        .onConflictDoNothing({ target: portalPostArchive.postId });
+    },
+
+    restoreItem: async (client, item) => {
+      const orgId = await org();
+      if (!/^[0-9a-f-]{36}$/i.test(item)) throw new ApprovalPortalError(404, "item not found");
+      const gone = await db
+        .delete(portalPostArchive)
+        .where(
+          and(
+            eq(portalPostArchive.postId, item),
+            eq(portalPostArchive.orgId, orgId),
+            eq(portalPostArchive.client, client),
+          ),
+        )
+        .returning({ postId: portalPostArchive.postId });
+      if (gone.length === 0) throw new ApprovalPortalError(404, "this post isn't taken off the portal");
+    },
+
+    archivedItems: async (client): Promise<PortalArchivedItem[]> => {
+      const orgId = await org();
+      const rows = await db
+        .select({
+          postId: portalPostArchive.postId,
+          archivedBy: portalPostArchive.archivedBy,
+          archivedAt: portalPostArchive.archivedAt,
+        })
+        .from(portalPostArchive)
+        .where(
+          client
+            ? and(eq(portalPostArchive.orgId, orgId), eq(portalPostArchive.client, client))
+            : eq(portalPostArchive.orgId, orgId),
+        )
+        .orderBy(desc(portalPostArchive.archivedAt));
+      if (rows.length === 0) return [];
+      const ids = rows.map((r) => r.postId);
+      const posts = await db
+        .select()
+        .from(portalPosts)
+        .where(and(eq(portalPosts.orgId, orgId), inArray(portalPosts.id, ids)));
+      const [files, notes] = await Promise.all([filesOf(orgId, ids), notesOf(orgId, ids)]);
+      const byId = new Map(posts.map((p) => [p.id, p]));
+      return rows.flatMap((r) => {
+        const post = byId.get(r.postId);
+        if (!post) return [];
+        return [
+          {
+            ...itemOf(
+              post,
+              files.filter((f) => f.postId === post.id),
+              notes.filter((n) => n.postId === post.id),
+            ),
+            archivedAt: r.archivedAt ? r.archivedAt.toISOString() : null,
+            archivedBy: r.archivedBy,
+          },
+        ];
+      });
     },
 
     markPublished: async (client, item, input) => {

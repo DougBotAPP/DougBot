@@ -23300,7 +23300,17 @@
       "deleted": "帖子已删除。",
       "deleteTitle": "删除这个帖子？",
       "deleteOf": "删除帖子 {{title}}",
-      "deleteText": "“{{title}}”将从门户移除，客户将不再看到它。文件仍保留在 Drive 中。"
+      "deleteText": "“{{title}}”将从门户移除，客户将不再看到它。文件仍保留在 Drive 中。",
+      "archive": "从门户撤下",
+      "archiveOf": "从门户撤下：{{title}}",
+      "archiveTitle": "将这个帖子从门户撤下吗？",
+      "archiveText": "“{{title}}”会离开客户页面和看板，客户也不会再收到它的通知。内容不会被删除，你可以在看板下方的“已从门户撤下”中撤销操作。",
+      "archived": "帖子已从门户撤下。可在“已从门户撤下”中撤销。",
+      "archivedList": "已从门户撤下 ({{count}})",
+      "restore": "撤销",
+      "restoreOf": "恢复到门户：{{title}}",
+      "restored": "帖子已恢复到门户。",
+      "archivedWhen": "撤下时间"
     },
     "schedule": {
       "action": "排期发布",

@@ -24400,7 +24400,17 @@
       "deleted": "Publicación eliminada.",
       "deleteTitle": "¿Eliminar esta publicación?",
       "deleteOf": "Eliminar la publicación {{title}}",
-      "deleteText": "“{{title}}” sale del portal y el cliente deja de verla. Sus archivos siguen en el Drive."
+      "deleteText": "“{{title}}” sale del portal y el cliente deja de verla. Sus archivos siguen en el Drive.",
+      "archive": "Quitar del portal",
+      "archiveOf": "Quitar del portal: {{title}}",
+      "archiveTitle": "¿Quitar esta publicación del portal?",
+      "archiveText": "“{{title}}” sale de la página del cliente y del tablero, y el cliente ya no recibe avisos sobre ella. No se borra nada y puedes deshacerlo en “Quitadas del portal”, debajo del tablero.",
+      "archived": "Publicación quitada del portal. Puedes deshacerlo en “Quitadas del portal”.",
+      "archivedList": "Quitadas del portal ({{count}})",
+      "restore": "Deshacer",
+      "restoreOf": "Volver a poner en el portal: {{title}}",
+      "restored": "Publicación de vuelta en el portal.",
+      "archivedWhen": "quitada el"
     },
     "schedule": {
       "action": "Programar publicación",
