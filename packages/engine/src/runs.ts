@@ -1,5 +1,5 @@
 import { and, type Executor, eq, notInArray, type SQL, schema, sql } from "@dougbot/db";
-import { PROVIDERS, type ProviderCause, ProviderError, providerCause } from "@dougbot/providers";
+import { PROVIDERS, type ProviderCause, ProviderError, providerCause, withoutModelNames } from "@dougbot/providers";
 import { wakeLineOfRun } from "./approval-order";
 import { BRAIN_NAMES, type ComputerBrainKind, planName } from "./brains/types";
 import { cutText, pgSafeJson } from "./format";
@@ -312,7 +312,8 @@ export function providerFailureOf(error: ProviderError) {
   return {
     cause: ours ? "ours" : (found ?? "said"),
     provider: error.provider ?? "",
-    detail: cutText(redactCredentials(error.said ?? error.message), 200),
+    // What people read of the provider's words names no model (docs/adr/doug-0122).
+    detail: cutText(withoutModelNames(redactCredentials(error.said ?? error.message)), 200),
   };
 }
 

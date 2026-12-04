@@ -41,6 +41,7 @@ import {
   siblingModels,
   type ToolImage,
   textOf,
+  withoutModelNames,
 } from "@dougbot/providers";
 import { autoPlanModel, droppedPlanModel, ownLimitsModel, planModel, planOf } from "@dougbot/providers/plans";
 import { type AnswerCard, answerRefs, shownWhileWriting, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
@@ -1433,7 +1434,7 @@ const outageNote = (
   // The computer failing on its own isn't its provider: the wait is said as its brain's, a CLI's with what it said.
   const cli = error instanceof BrainFailure ? cliFailureOf(error, account) : null;
   if (cli && "brain" in cli) {
-    const detail = cli.words || cli.ended;
+    const detail = withoutModelNames(cli.words || cli.ended || "");
     return detail
       ? bodyCode("provider_wait_said", { provider: cli.brain, detail })
       : bodyCode("brain_unavailable", { brain: cli.brain });
