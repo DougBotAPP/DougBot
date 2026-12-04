@@ -14774,6 +14774,23 @@ export const en = {
     /** A card's button that ran on the server (docs/adr/doug-0020-doug-sector-cards.md). */
     done: "Done",
     actFailed: "That didn't go through. Try again.",
+    /** A connected app's interactive view on a message (docs/adr/doug-0133-mcp-apps-inline-cards.md). */
+    app: {
+      /** The view's name for screen readers: the tool, then the connection. */
+      label: "{{title}} from {{server}}",
+      hide: "Hide view",
+      show: "Show view",
+      /** Above the words the view proposes: the person sends them. */
+      messageAsk: "{{server}} suggests a message",
+      linkAsk: "{{server}} wants to open a link",
+      addToMessage: "Add to message",
+      openLink: "Open link",
+      dismiss: "Dismiss",
+      copyFailed: "Couldn't copy. Select the text to copy it.",
+      failedTitle: "This view didn't open",
+      failedBody: "The result is below as text.",
+      onPhone: "Open it on the web to use this view.",
+    },
   },
   choices: {
     step: "{{step}} of {{total}}",

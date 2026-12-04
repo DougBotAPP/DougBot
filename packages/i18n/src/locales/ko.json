@@ -13809,7 +13809,21 @@
     "pollAnswered_other": "{{total}}명 중 {{count}}명 응답",
     "voteFailed": "투표가 반영되지 않았어요.",
     "done": "완료",
-    "actFailed": "처리하지 못했어요. 다시 시도해 주세요."
+    "actFailed": "처리하지 못했어요. 다시 시도해 주세요.",
+    "app": {
+      "label": "{{server}}의 {{title}}",
+      "hide": "보기 숨기기",
+      "show": "보기 표시",
+      "messageAsk": "{{server}}에서 메시지를 제안해요",
+      "linkAsk": "{{server}}에서 링크를 열려고 해요",
+      "addToMessage": "메시지에 추가",
+      "openLink": "링크 열기",
+      "dismiss": "닫기",
+      "copyFailed": "복사하지 못했어요. 텍스트를 선택해서 복사해 주세요.",
+      "failedTitle": "이 보기를 열지 못했어요",
+      "failedBody": "결과는 아래에 텍스트로 있어요.",
+      "onPhone": "이 보기를 쓰려면 웹에서 열어 주세요."
+    }
   },
   "choices": {
     "step": "{{step}}/{{total}}",

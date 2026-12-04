@@ -14416,7 +14416,21 @@
     "pollAnswered_other": "{{count}} van {{total}} hebben geantwoord",
     "voteFailed": "Je stem is niet doorgekomen.",
     "done": "Klaar",
-    "actFailed": "Dat lukte niet. Probeer het opnieuw."
+    "actFailed": "Dat lukte niet. Probeer het opnieuw.",
+    "app": {
+      "label": "{{title}} van {{server}}",
+      "hide": "Weergave verbergen",
+      "show": "Weergave tonen",
+      "messageAsk": "{{server}} stelt een bericht voor",
+      "linkAsk": "{{server}} wil een link openen",
+      "addToMessage": "Toevoegen aan bericht",
+      "openLink": "Link openen",
+      "dismiss": "Negeren",
+      "copyFailed": "Kopiëren is niet gelukt. Selecteer de tekst om die te kopiëren.",
+      "failedTitle": "Deze weergave kon niet worden geopend",
+      "failedBody": "Het resultaat staat hieronder als tekst.",
+      "onPhone": "Open deze op het web om de weergave te gebruiken."
+    }
   },
   "choices": {
     "step": "{{step}} van {{total}}",

@@ -2761,6 +2761,10 @@ function ChannelView({
       setDraft(text);
       composer.current?.focus();
     },
+    addToComposer: (text) => {
+      setDraft((now) => (now.trim() ? `${now.replace(/\s+$/, "")}\n\n${text}` : text));
+      composer.current?.focus();
+    },
     followBottom: () => {
       if (stick.current && Date.now() >= autoScrollUntil.current) follow();
     },
@@ -2815,6 +2819,7 @@ function ChannelView({
       resend: (body, source) => now().resend(body, source),
       focusComposer: () => now().focusComposer(),
       fillComposer: (text) => now().fillComposer(text),
+      addToComposer: takesDrop ? (text) => now().addToComposer(text) : undefined,
       followBottom: () => now().followBottom(),
       letGo: () => now().letGo(),
       channelAgents,
@@ -2827,7 +2832,7 @@ function ChannelView({
       jumpTo: (messageId) => now().jumpTo(messageId),
       replyToMission: (missionId, label) => now().replyToMission(missionId, label),
     };
-  }, [channelAgents, inThread, replies]);
+  }, [channelAgents, inThread, replies, takesDrop]);
 
   // A DM with an agent (not one of its threads): its side column.
   const agentDm = Boolean(chrome?.dmAgentId) && !thread;

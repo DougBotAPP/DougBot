@@ -14834,7 +14834,21 @@
     "pollAnswered_other": "{{count}} sur {{total}} ont répondu",
     "voteFailed": "Votre vote n'est pas passé.",
     "done": "Fait",
-    "actFailed": "Ça n'a pas marché. Réessayez."
+    "actFailed": "Ça n'a pas marché. Réessayez.",
+    "app": {
+      "label": "{{title}} de {{server}}",
+      "hide": "Masquer la vue",
+      "show": "Afficher la vue",
+      "messageAsk": "{{server}} propose un message",
+      "linkAsk": "{{server}} veut ouvrir un lien",
+      "addToMessage": "Ajouter au message",
+      "openLink": "Ouvrir le lien",
+      "dismiss": "Ignorer",
+      "copyFailed": "Impossible de copier. Sélectionnez le texte pour le copier.",
+      "failedTitle": "Cette vue ne s’est pas ouverte",
+      "failedBody": "Le résultat figure ci-dessous en texte.",
+      "onPhone": "Ouvrez-la sur le web pour utiliser cette vue."
+    }
   },
   "choices": {
     "step": "{{step}} sur {{total}}",
