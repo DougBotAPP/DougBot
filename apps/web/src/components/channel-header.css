@@ -256,7 +256,7 @@ html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
     margin: 0;
     position: static;
   }
-  .search-sheet__head .channel__search .search-box__field {
+  .search-sheet .search-sheet__head .channel__search .search-box__field {
     min-height: var(--control-h-md);
   }
   /* The menu as a plain list under the field, to the bottom of the screen. */
