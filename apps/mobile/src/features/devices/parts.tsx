@@ -1,6 +1,6 @@
 import type { ComputerDevice, DeviceStatus, PhoneDevice } from "@dougbot/client";
 import { useRoles } from "@dougbot/client";
-import { lendsInternet } from "@dougbot/client/lib/devices";
+import { lendsInternet, permissionWaitLines } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -278,3 +278,33 @@ const styles = StyleSheet.create({
   bold: { fontWeight: "600" },
   buttons: { marginTop: 12 },
 });
+
+/**
+ * The OS permissions a computer waits on, under its state: what and where, that it is allowed in the DougBot app
+ * there (the only place it can be), and which agent asked it for what. Nothing while none waits.
+ */
+export function PermissionWaits({ device }: { device: ComputerDevice }) {
+  const { t } = useTranslation();
+  const dir = useDirectory();
+  const needs = device.permissions ?? [];
+  if (needs.length === 0) return null;
+  return (
+    <GroupedList>
+      {needs.map((need) => {
+        const agent = need.agentId ? dir.nameOf({ type: "agent", id: need.agentId }) : "";
+        const words = permissionWaitLines(t, need, device.name, agent || undefined);
+        return (
+          <GroupedRow
+            key={need.permission}
+            icon="lock"
+            label={words.title}
+            labelLines={0}
+            sub={words.asked ? `${words.next} ${words.asked}` : words.next}
+            subLines={0}
+            subTone="amber"
+          />
+        );
+      })}
+    </GroupedList>
+  );
+}

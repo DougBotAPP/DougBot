@@ -17591,7 +17591,10 @@
       "list_videos": "Lista filmów",
       "get_creator_info": "Pokaż opcje publikacji",
       "get_post_status": "Pokaż stan przesyłania",
-      "upload_draft": "Wyślij do wersji roboczych"
+      "upload_draft": "Wyślij do wersji roboczych",
+      "apps_list": "Zobacz otwarte aplikacje",
+      "apps_read": "Odczytaj aplikację",
+      "apps_act": "Użyj aplikacji"
     }
   },
   "toolReview": {
@@ -19295,6 +19298,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "Czeka na uprawnienie {{permission}} na {{computer}}",
+      "next": "Zezwól na to w aplikacji DougBot na tym komputerze.",
+      "askedBy": "{{agent}} potrzebuje go do uruchomienia {{trigger}}",
+      "asked": "Potrzebne do uruchomienia {{trigger}}",
+      "names": {
+        "app_management": "Zarządzanie aplikacjami",
+        "screen": "Nagrywanie ekranu",
+        "accessibility": "Dostępność",
+        "disk": "Pełny dostęp do dysku",
+        "network": "Sieć lokalna",
+        "camera": "Kamera",
+        "microphone": "Mikrofon",
+        "automation": "Automatyzacja"
+      }
+    },
     "leadCloud": "Gdzie pracują twoi agenci: komputer przestrzeni roboczej i urządzenia, które podłączają osoby z zespołu.",
     "lead": "Gdzie pracują twoi agenci: komputery i telefony, które podłączają osoby z zespołu.",
     "connect": "Podłącz urządzenie",
@@ -25202,7 +25221,17 @@
       "deleted": "Post usunięty.",
       "deleteTitle": "Usunąć ten post?",
       "deleteOf": "Usuń post {{title}}",
-      "deleteText": "„{{title}}” znika z portalu i klient już go nie widzi. Pliki zostają w Drive."
+      "deleteText": "„{{title}}” znika z portalu i klient już go nie widzi. Pliki zostają w Drive.",
+      "archive": "Zdejmij z portalu",
+      "archiveOf": "Zdejmij z portalu: {{title}}",
+      "archiveTitle": "Zdjąć ten post z portalu?",
+      "archiveText": "„{{title}}” znika ze strony klienta i tablicy, a klient nie dostaje już o nim powiadomień. Nic nie jest usuwane i możesz to cofnąć w sekcji „Zdjęte z portalu” pod tablicą.",
+      "archived": "Post zdjęty z portalu. Cofnij w sekcji „Zdjęte z portalu”.",
+      "archivedList": "Zdjęte z portalu ({{count}})",
+      "restore": "Cofnij",
+      "restoreOf": "Przywróć do portalu: {{title}}",
+      "restored": "Post wrócił na portal.",
+      "archivedWhen": "zdjęto"
     },
     "schedule": {
       "action": "Zaplanuj post",

@@ -3014,3 +3014,33 @@ button.portal-card__link {
   gap: var(--space-1);
   overflow-wrap: anywhere;
 }
+
+/* Posts taken off the portal, collapsible below the board so nothing is silently lost. */
+.portal-archived {
+  margin: var(--space-4) var(--space-1) var(--space-2);
+}
+.portal-archived__summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.portal-archived__list {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-2) 0 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.portal-archived__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.portal-archived__title {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.portal-archived__when {
+  color: var(--muted);
+}

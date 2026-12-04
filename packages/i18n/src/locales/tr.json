@@ -16482,7 +16482,10 @@
       "list_videos": "Videoları listele",
       "get_creator_info": "Paylaşım seçeneklerini gör",
       "get_post_status": "Yükleme durumunu gör",
-      "upload_draft": "Taslaklara gönder"
+      "upload_draft": "Taslaklara gönder",
+      "apps_list": "Açık uygulamaları gör",
+      "apps_read": "Bir uygulamayı oku",
+      "apps_act": "Bir uygulamayı kullan"
     }
   },
   "toolReview": {
@@ -18116,6 +18119,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "{{computer}} üzerinde {{permission}} izni bekleniyor",
+      "next": "O bilgisayardaki DougBot uygulamasında izin verin.",
+      "askedBy": "{{agent}}, {{trigger}} komutunu çalıştırmak için istedi",
+      "asked": "{{trigger}} komutunu çalıştırmak için gerekli",
+      "names": {
+        "app_management": "Uygulama Yönetimi",
+        "screen": "Ekran Kaydı",
+        "accessibility": "Erişilebilirlik",
+        "disk": "Tam Disk Erişimi",
+        "network": "Yerel Ağ",
+        "camera": "Kamera",
+        "microphone": "Mikrofon",
+        "automation": "Otomasyon"
+      }
+    },
     "leadCloud": "Ajanlarınızın çalıştığı yer: çalışma alanının bilgisayarı ve kişilerin bağladığı cihazlar.",
     "lead": "Ajanlarınızın çalıştığı yer: kişilerin bağladığı bilgisayarlar ve telefonlar.",
     "connect": "Cihaz bağla",
@@ -23757,7 +23776,17 @@
       "deleted": "Gönderi silindi.",
       "deleteTitle": "Bu gönderi silinsin mi?",
       "deleteOf": "{{title}} gönderisini sil",
-      "deleteText": "“{{title}}” portaldan çıkar ve müşteri artık onu görmez. Dosyaları Drive'da kalır."
+      "deleteText": "“{{title}}” portaldan çıkar ve müşteri artık onu görmez. Dosyaları Drive'da kalır.",
+      "archive": "Portaldan kaldır",
+      "archiveOf": "Portaldan kaldır: {{title}}",
+      "archiveTitle": "Bu gönderi portaldan kaldırılsın mı?",
+      "archiveText": "“{{title}}” müşteri sayfasından ve panodan çıkar, müşteriye artık bildirilmez. Hiçbir şey silinmez ve panonun altındaki “Portaldan kaldırılanlar” bölümünden geri alabilirsiniz.",
+      "archived": "Gönderi portaldan kaldırıldı. “Portaldan kaldırılanlar” altından geri alabilirsiniz.",
+      "archivedList": "Portaldan kaldırılanlar ({{count}})",
+      "restore": "Geri al",
+      "restoreOf": "Portala geri getir: {{title}}",
+      "restored": "Gönderi portala geri döndü.",
+      "archivedWhen": "kaldırıldı"
     },
     "schedule": {
       "action": "Gönderiyi planla",

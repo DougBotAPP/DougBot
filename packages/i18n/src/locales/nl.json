@@ -16616,7 +16616,10 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen"
+      "upload_draft": "Naar concepten sturen",
+      "apps_list": "Geopende apps bekijken",
+      "apps_read": "Een app lezen",
+      "apps_act": "Een app gebruiken"
     }
   },
   "toolReview": {
@@ -18250,6 +18253,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "Wacht op {{permission}} op {{computer}}",
+      "next": "Sta het toe in de DougBot-app op die computer.",
+      "askedBy": "Gevraagd door {{agent}} om {{trigger}} uit te voeren",
+      "asked": "Nodig om {{trigger}} uit te voeren",
+      "names": {
+        "app_management": "Appbeheer",
+        "screen": "Schermopname",
+        "accessibility": "Toegankelijkheid",
+        "disk": "Volledige schijftoegang",
+        "network": "Lokaal netwerk",
+        "camera": "Camera",
+        "microphone": "Microfoon",
+        "automation": "Automatisering"
+      }
+    },
     "leadCloud": "Waar je agents werken: de computer van de werkruimte en de apparaten die mensen koppelen.",
     "lead": "Waar je agents werken: de computers en telefoons die mensen koppelen.",
     "connect": "Apparaat koppelen",
@@ -24012,7 +24031,17 @@
       "deleted": "Post verwijderd.",
       "deleteTitle": "Deze post verwijderen?",
       "deleteOf": "Post {{title}} verwijderen",
-      "deleteText": "“{{title}}” verdwijnt uit het portaal en de klant ziet hem niet meer. De bestanden blijven in de Drive."
+      "deleteText": "“{{title}}” verdwijnt uit het portaal en de klant ziet hem niet meer. De bestanden blijven in de Drive.",
+      "archive": "Van het portaal halen",
+      "archiveOf": "Van het portaal halen: {{title}}",
+      "archiveTitle": "Deze post van het portaal halen?",
+      "archiveText": "“{{title}}” verdwijnt van de pagina van de klant en van het bord, en de klant krijgt er geen melding meer van. Niets wordt verwijderd en je kunt dit ongedaan maken onder “Van het portaal gehaald” onder het bord.",
+      "archived": "Post van het portaal gehaald. Maak ongedaan onder “Van het portaal gehaald”.",
+      "archivedList": "Van het portaal gehaald ({{count}})",
+      "restore": "Ongedaan maken",
+      "restoreOf": "Terugzetten op het portaal: {{title}}",
+      "restored": "Post weer op het portaal.",
+      "archivedWhen": "weggehaald op"
     },
     "schedule": {
       "action": "Post inplannen",

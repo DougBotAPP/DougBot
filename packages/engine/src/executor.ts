@@ -1862,22 +1862,25 @@ async function executeRunInner(
       if (reviewOn) {
         if (status === "done") {
           const memSteps = await db
-            .select({ id: agentRunSteps.id })
+            .select({ name: sql<string>`${agentRunSteps.data}->>'name'` })
             .from(agentRunSteps)
             .where(
               and(
                 eq(agentRunSteps.runId, run.id),
                 eq(agentRunSteps.kind, "tool_result"),
-                sql`${agentRunSteps.data}->>'name' in ('remember', 'update_memory', 'forget')`,
+                sql`${agentRunSteps.data}->>'name' in ('remember', 'update_memory', 'forget', 'create_skill', 'update_skill')`,
                 sql`coalesce((${agentRunSteps.data}->>'isError')::boolean, false) = false`,
               ),
             )
-            .limit(1)
             .catch(() => []);
+          const memoryCommitted = memSteps.some(
+            (s) => s.name === "remember" || s.name === "update_memory" || s.name === "forget",
+          );
+          const skillCommitted = memSteps.some((s) => s.name === "create_skill" || s.name === "update_skill");
           await recordReviewTurn(
             { db, pubsub: deps.pubsub },
             { ...run, status: "done" },
-            { memoryCommitted: memSteps.length > 0 },
+            { memoryCommitted, skillCommitted },
           ).catch(() => {});
         } else if (status === "failed" || status === "canceled") {
           await flushHeldNotices(

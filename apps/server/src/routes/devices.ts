@@ -1,4 +1,4 @@
-import { pairAddress } from "@dougbot/adapters";
+import { OS_PERMISSIONS, pairAddress } from "@dougbot/adapters";
 import {
   approveDeviceJoin,
   cancelWifiPairing,
@@ -107,6 +107,15 @@ const Phone = z
   })
   .openapi("PhoneDevice");
 
+const PermissionNeed = z
+  .object({
+    permission: z.enum(OS_PERMISSIONS),
+    trigger: z.string().openapi({ description: "What asked, as the person reads it (a command, redacted)." }),
+    agentId: z.string().optional(),
+    since: z.string(),
+  })
+  .openapi("PermissionNeed");
+
 const Computer = z
   .object({
     id: z.uuid(),
@@ -132,6 +141,10 @@ const Computer = z
     status: Status,
     maxTasks: z.number().int().nullable(),
     toolchains: z.record(z.string(), z.string()),
+    permissions: z.array(PermissionNeed).openapi({
+      description:
+        "The OS permissions its agents' work waits on there (macOS's Full Disk Access, Screen Recording…): what asked, which agent, since when. The DougBot app on it asks the person; the wait ends when they allow it there.",
+    }),
     opensXcode: z.boolean().openapi({
       description: "A Mac whose DougBot opens Xcode and looks at its iPhone again for the iPhone guide.",
     }),

@@ -14031,6 +14031,9 @@
   "approval.expired": {
     "value": "Expired"
   },
+  "approval.expiresDetail": {
+    "value": "expires in {{time}}"
+  },
   "approval.ahead.line": {
     "value": "Approves a future action: it runs by itself {{when}}, without asking again"
   },
@@ -15195,6 +15198,9 @@
       "other": "{{count}} requests waiting for you"
     }
   },
+  "approvals.urgent": {
+    "value": "the most urgent expires in {{time}}"
+  },
   "approvals.nothing": {
     "value": "Nothing waiting for you right now."
   },
@@ -15248,6 +15254,12 @@
   },
   "approvals.verb.other": {
     "value": "asks for approval"
+  },
+  "approvals.left": {
+    "value": "{{time}} to decide"
+  },
+  "approvals.leftUrgent": {
+    "value": "expires in {{time}}"
   },
   "approvals.trait.production": {
     "value": "Production"
@@ -50809,12 +50821,6 @@
   "builtinTools.expand.description": {
     "value": "Opens a memory or message in full."
   },
-  "builtinTools.product_help.label": {
-    "value": "Read the help pages"
-  },
-  "builtinTools.product_help.description": {
-    "value": "Looks up how DougBot works in its help pages, to answer questions about the app."
-  },
   "builtinTools.remember.label": {
     "value": "Remember"
   },
@@ -51715,6 +51721,9 @@
   },
   "browser.card.group": {
     "value": "{{name}}'s request for help in the browser"
+  },
+  "browser.card.left": {
+    "value": "{{time}} left"
   },
   "browser.card.where": {
     "value": "In {{name}}'s browser"
@@ -57589,6 +57598,36 @@
   "portal.post.deleteTitle": "Delete this post?",
   "portal.post.deleteOf": "Delete the post {{title}}",
   "portal.post.deleteText": "“{{title}}” leaves the portal and the client no longer sees it. Its files stay in the Drive.",
+  "portal.post.archive": {
+    "value": "Take off the portal"
+  },
+  "portal.post.archiveOf": {
+    "value": "Take off the portal: {{title}}"
+  },
+  "portal.post.archiveTitle": {
+    "value": "Take this post off the portal?"
+  },
+  "portal.post.archiveText": {
+    "value": "“{{title}}” leaves the client's page and the board, and the client is no longer told of it. Nothing is deleted, and you can undo it under “Taken off the portal” below the board."
+  },
+  "portal.post.archived": {
+    "value": "Post taken off the portal. Undo it under “Taken off the portal”."
+  },
+  "portal.post.archivedList": {
+    "value": "Taken off the portal ({{count}})"
+  },
+  "portal.post.restore": {
+    "value": "Undo"
+  },
+  "portal.post.restoreOf": {
+    "value": "Bring back to the portal: {{title}}"
+  },
+  "portal.post.restored": {
+    "value": "Post back at the portal."
+  },
+  "portal.post.archivedWhen": {
+    "value": "taken off"
+  },
   "portal.schedule.action": {
     "value": "Schedule post"
   },
@@ -63424,14 +63463,56 @@
   "calibration.findings": {
     "value": "What changes your day"
   },
-  "threads.line.replying": {
-    "value": {
-      "one": "{{names}} is replying in the thread",
-      "other": "{{names}} are replying in the thread"
-    }
+  "toolNames.label.apps_list": {
+    "value": "See the open apps"
   },
-  "chat.consultPanel.relay": {
-    "value": "{{name}}'s answer: {{excerpt}}. See the conversation"
+  "toolNames.label.apps_read": {
+    "value": "Read an app"
+  },
+  "toolNames.label.apps_act": {
+    "value": "Use an app"
+  },
+  "devices.permission.title": {
+    "value": "Waiting for {{permission}} on {{computer}}"
+  },
+  "devices.permission.next": {
+    "value": "Allow it in the DougBot app there."
+  },
+  "devices.permission.askedBy": {
+    "value": "Asked by {{agent}} to run {{trigger}}"
+  },
+  "devices.permission.asked": {
+    "value": "Needed to run {{trigger}}"
+  },
+  "devices.permission.names.app_management": {
+    "value": "App Management"
+  },
+  "devices.permission.names.screen": {
+    "value": "Screen Recording"
+  },
+  "devices.permission.names.accessibility": {
+    "value": "Accessibility"
+  },
+  "devices.permission.names.disk": {
+    "value": "Full Disk Access"
+  },
+  "devices.permission.names.network": {
+    "value": "Local Network"
+  },
+  "devices.permission.names.camera": {
+    "value": "Camera"
+  },
+  "devices.permission.names.microphone": {
+    "value": "Microphone"
+  },
+  "devices.permission.names.automation": {
+    "value": "Automation"
+  },
+  "builtinTools.product_help.label": {
+    "value": "Read the help pages"
+  },
+  "builtinTools.product_help.description": {
+    "value": "Looks up how DougBot works in its help pages, to answer questions about the app."
   },
   "secret.accountShort": {
     "value": "account {{username}}"
@@ -63558,5 +63639,14 @@
   },
   "approvalsLevel.whenAsksLine": {
     "value": "Ask before acting: {{level}}"
+  },
+  "threads.line.replying": {
+    "value": {
+      "one": "{{names}} is replying in the thread",
+      "other": "{{names}} are replying in the thread"
+    }
+  },
+  "chat.consultPanel.relay": {
+    "value": "{{name}}'s answer: {{excerpt}}. See the conversation"
   }
 }

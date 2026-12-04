@@ -22,6 +22,7 @@
  * (setting up stops there). Cancel ends a setup at once, held or not (it rejects with "cancelled", as the app's
  * does). An update downloads in about 1.5 s with its progress, and Cancel drops it.
  */
+import type { OsPermission } from "@dougbot/adapters/machine-protocol";
 import { CLOUD_SERVER, isLoopback, readInstance, type ServerCheck } from "@dougbot/client/lib/server";
 import type { Candidate } from "../control/first-run";
 import {
@@ -94,8 +95,10 @@ export interface FakeHost extends Host {
     disk: boolean;
     accessibility: boolean;
     networkAsks: number;
+    /** Screen Recording asked for (`requestScreenAccess`): macOS's prompt the first time, its pane after that. */
+    screenAsks: number;
     setup: SetupState | null;
-    panes: (MacPermission | "microphone")[];
+    panes: (MacPermission | OsPermission)[];
   };
   /** The site in the main window asks this computer (ADR 0036): resolves with the popover's reply. */
   askThisMac(request: ThisMacRequest): Promise<{ ok: boolean; data: unknown }>;
@@ -772,11 +775,17 @@ export function createFakeHost(
       disk: options.macReady === true,
       accessibility: options.macReady === true,
       networkAsks: 0,
+      screenAsks: 0,
       setup: null,
       panes: [],
     },
     screenAccess: async () => platform !== "mac" || host.mac.screen,
-    requestScreenAccess: async () => host.mac.screen,
+    // As the app's: macOS's prompt once a run, System Settings's pane after that.
+    requestScreenAccess: async () => {
+      if (host.mac.screen) return true;
+      if (host.mac.screenAsks++ > 0) host.mac.panes.push("screen");
+      return false;
+    },
     diskAccess: async () => platform !== "mac" || host.mac.disk,
     accessibilityAccess: async () => platform !== "mac" || host.mac.accessibility,
     askLocalNetwork: async () => {

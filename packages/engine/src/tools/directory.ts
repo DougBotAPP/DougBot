@@ -401,7 +401,7 @@ const CORE_TOOLS: ReadonlySet<string> = new Set([
 /**
  * Tools of the core groups that few runs use (token-trim B3): a group of their own, loaded on demand like any other.
  * Never what the agent reaches for on its own (react, ask_user, say_now, request_permission, remember, save_how_to,
- * update_memory, forget, update_skill, search_context, the web, ask_agent, tell_agent, follow_up,
+ * update_memory, forget, update_skill, create_skill, search_context, the web, ask_agent, tell_agent, follow_up,
  * work_in_background, post_message, send_dm, post_update, show_block, the skill and wiki readers).
  */
 export const RARE_TOOLS: ReadonlySet<string> = new Set([
@@ -422,7 +422,6 @@ export const RARE_TOOLS: ReadonlySet<string> = new Set([
   "cancel_follow_up",
   "offer_install_skill",
   "update_skill_from_source",
-  "create_skill",
   "read_conversation",
   "history_search",
   "history_read",

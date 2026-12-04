@@ -1,6 +1,7 @@
 import { type BlobStore, firstWords, type PortalStatus, type PortalType, type SpeechEngine } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNull, lt, schema, sql } from "@dougbot/db";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
+import { notArchivedSql } from "./portal-archive";
 import { fireRoutineEvent } from "./routines";
 import { zip } from "./zip";
 
@@ -161,7 +162,7 @@ export async function clientPageData(db: Database, row: ClientRow, now = new Dat
   const posts = await db
     .select()
     .from(portalPosts)
-    .where(and(eq(portalPosts.orgId, row.orgId), eq(portalPosts.client, row.client)))
+    .where(and(eq(portalPosts.orgId, row.orgId), eq(portalPosts.client, row.client), notArchivedSql))
     .orderBy(desc(portalPosts.updatedAt));
   const ids = posts.map((p) => p.id);
   const [files, notes, events] = ids.length
@@ -304,7 +305,14 @@ async function clientPost(db: Database, row: ClientRow, postId: string) {
   const [post] = await db
     .select()
     .from(portalPosts)
-    .where(and(eq(portalPosts.orgId, row.orgId), eq(portalPosts.client, row.client), eq(portalPosts.id, postId)));
+    .where(
+      and(
+        eq(portalPosts.orgId, row.orgId),
+        eq(portalPosts.client, row.client),
+        eq(portalPosts.id, postId),
+        notArchivedSql,
+      ),
+    );
   if (!post) throw new NotFoundError("Post not found");
   return post;
 }
@@ -547,7 +555,7 @@ export async function removeClientMark(deps: { db: Database; blobs: BlobStore },
           deps.db
             .select({ id: portalPosts.id })
             .from(portalPosts)
-            .where(and(eq(portalPosts.orgId, row.orgId), eq(portalPosts.client, row.client))),
+            .where(and(eq(portalPosts.orgId, row.orgId), eq(portalPosts.client, row.client), notArchivedSql)),
         ),
       ),
     )
@@ -714,7 +722,12 @@ export async function clientNoteFile(
     .from(portalPostNotes)
     .innerJoin(portalPosts, eq(portalPosts.id, portalPostNotes.postId))
     .where(
-      and(eq(portalPostNotes.orgId, row.orgId), eq(portalPostNotes.id, noteId), eq(portalPosts.client, row.client)),
+      and(
+        eq(portalPostNotes.orgId, row.orgId),
+        eq(portalPostNotes.id, noteId),
+        eq(portalPosts.client, row.client),
+        notArchivedSql,
+      ),
     );
   if (!note) return null;
   const file =
@@ -749,7 +762,7 @@ export async function sendForgottenMarks(deps: { db: Database; wake?: () => void
     const [post] = await deps.db
       .select({ client: portalPosts.client, orgId: portalPosts.orgId })
       .from(portalPosts)
-      .where(eq(portalPosts.id, one.postId));
+      .where(and(eq(portalPosts.id, one.postId), notArchivedSql));
     if (!post) continue;
     const row: ClientRow = { orgId: post.orgId, client: post.client, name: post.client, logo: null };
     try {
