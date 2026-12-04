@@ -891,6 +891,15 @@ html:not([data-pointer]) .arrival-have__link:focus-visible {
   font-weight: 600;
   white-space: nowrap;
 }
+/*
+ * On the narrowest phones the tag would squeeze its card's title onto two lines beside the tile: the title and its
+ * line already say it ("Começar grátis", "Com os modelos grátis"), so the tag steps aside there.
+ */
+@media (max-width: 359px) {
+  .arrival-opts__tag {
+    display: none;
+  }
+}
 .arrival-opts__tile {
   display: grid;
   place-items: center;
