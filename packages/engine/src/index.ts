@@ -314,6 +314,7 @@ export * from "./issue-work";
 export * from "./issues";
 export * from "./issues-view";
 export * from "./jev-key";
+export * from "./jev-outcomes";
 export * from "./jev-relay";
 export * from "./jobs";
 export * from "./judge";
