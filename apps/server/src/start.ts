@@ -880,6 +880,7 @@ async function boot(
         liveVoice: engine.liveVoice,
         house: engine.house,
         wallet: engine.wallet,
+        walletRelayServices: engine.walletRelayServices,
         fixedIp: engine.fixedIp,
         phone: engine.phone,
         meetings: engine.meetings,

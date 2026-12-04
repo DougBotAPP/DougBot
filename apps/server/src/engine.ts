@@ -211,6 +211,7 @@ import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider, mod
 import { type AppleTokenRevoker, appleTokenRevoker } from "./auth";
 import { hookConfig, whatsappMeta, whatsappVoiceOut } from "./routes/app/context";
 import { WHATSAPP_NEW_CHATS_PER_NUMBER } from "./routes/app/whatsapp";
+import type { WalletRelayServiceDeps } from "./routes/wallet-relay/kit";
 import { version } from "./version";
 
 /** Why `/api/terminal` closes (with 4404) where sessions are screened (ADR 0076 §7). */
@@ -289,6 +290,59 @@ export function buildEngine(o: EngineOptions) {
   // The wallet a house key's service may charge (docs/adr/doug-0135-doug-wallet.md §2): only the one this server reaches
   // itself. Through DougBot's wallet relay a server never charges; the relay meters what it serves.
   const directWallet = adapters.zimMedia && adapters.zimMedia.mode !== "relay" ? adapters.zimMedia : null;
+  // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §6, §7): the metered calls' charges where this server reaches the
+  // wallet itself, and the one wallet every house service asks before it answers.
+  const walletCharges: WalletCharges | null = directWallet
+    ? createWalletCharges({ db, media: directWallet, ...(o.log ? { log: o.log } : {}) })
+    : null;
+  const dougWallet = adapters.zimMedia
+    ? createDougWallet({
+        mode: directWallet ? "direct" : "relay",
+        db,
+        media: adapters.zimMedia,
+        relay: adapters.walletRelay ?? null,
+        charges: walletCharges,
+        // Direct servers: whether each service's house key is here, one line per service in the ADR's order (§8). The
+        // predicates run on each question, so one may read what is built further down. A feature changes only its line.
+        served: {
+          // Images and videos (§8.1).
+          media: () => true,
+          // The fixed IP (§8.1).
+          "fixed-ip": () => Boolean(adapters.zimMedia?.proxy),
+          // The house voice (§8.2).
+          "house-voice": () => Boolean(config.EMPIRIO_API_KEY),
+          // GPT-Live on the house key (§8.3).
+          "gpt-live": () => false,
+          // Jev on this server's own key (§8.4).
+          jev: () => false,
+          // The reserve AI (§8.5).
+          "house-ai": () => Boolean(config.HOUSE_AI_DEEPSEEK_KEY),
+          // The navigator of `web_task` (§8.5).
+          navigator: () => false,
+          // Speech to text on the environment's engines (§8.6).
+          speech: () => false,
+          // The WhatsApp agent's voice notes (§8.6).
+          tts: () => false,
+          // Web search (§8.7).
+          "web-search": () => false,
+          // Page reading (§8.7).
+          "web-scrape": () => false,
+          // Places (§8.7).
+          places: () => false,
+        },
+      })
+    : null;
+  // Who pays each service and its price, for the wallet's page (§9). Each service's feature fills its own entries where
+  // it is wired below (`walletOwn.jev = …`), so no two features touch the same lines.
+  const walletOwn: NonNullable<WalletViewDeps["own"]> = {};
+  const walletPlatform: NonNullable<WalletViewDeps["platform"]> = {};
+  const walletPrice: NonNullable<WalletViewDeps["price"]> = {};
+  const wallet: WalletViewDeps | null = dougWallet
+    ? { db, wallet: dougWallet, own: walletOwn, platform: walletPlatform, price: walletPrice }
+    : null;
+  // What each service router of the wallet relay needs (§5), filled where each service is wired below
+  // (`walletRelayServices.jev = …`); a router without its slot serves nothing.
+  const walletRelayServices: WalletRelayServiceDeps = {};
   const tuning = { kinds: config.EMBEDDINGS_KINDS, queryTimeoutMs: config.EMBEDDINGS_QUERY_TIMEOUT_MS };
   const embeddings: GatewayEmbeddings | undefined =
     o.embeddings ??
@@ -473,47 +527,6 @@ export function buildEngine(o: EngineOptions) {
     hub: () => machineHub,
     log: o.log,
   });
-  // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §6, §7): the metered calls' charges where this server reaches the
-  // wallet itself, and the one wallet every house service asks before it answers.
-  const walletCharges: WalletCharges | null = directWallet
-    ? createWalletCharges({ db, media: directWallet, ...(o.log ? { log: o.log } : {}) })
-    : null;
-  const dougWallet = adapters.zimMedia
-    ? createDougWallet({
-        mode: directWallet ? "direct" : "relay",
-        db,
-        media: adapters.zimMedia,
-        relay: adapters.walletRelay ?? null,
-        charges: walletCharges,
-        // Direct servers: whether each service's house key is here, one line per service in the ADR's order (§8).
-        served: {
-          media: () => true,
-          "fixed-ip": () => Boolean(adapters.zimMedia?.proxy),
-          "house-voice": () => Boolean(config.EMPIRIO_API_KEY),
-          // Not through the wallet yet: GPT-Live on the house key (§8.3).
-          "gpt-live": () => false,
-          // Not through the wallet yet: Jev (§8.4).
-          jev: () => false,
-          "house-ai": () => Boolean(config.HOUSE_AI_DEEPSEEK_KEY),
-          // Not through the wallet yet: the navigator (§8.5).
-          navigator: () => false,
-          // Not through the wallet yet: speech to text (§8.6).
-          speech: () => false,
-          // Not through the wallet yet: the WhatsApp agent's voice notes (§8.6).
-          tts: () => false,
-          // Not through the wallet yet: web search (§8.7).
-          "web-search": () => false,
-          // Not through the wallet yet: page reading (§8.7).
-          "web-scrape": () => false,
-          // Not through the wallet yet: places (§8.7).
-          places: () => false,
-        },
-      })
-    : null;
-  // Who pays each service and its price, for the wallet's page (§9): each service's feature fills its own line.
-  const wallet: WalletViewDeps | null = dougWallet
-    ? { db, wallet: dougWallet, own: {}, platform: {}, price: {} }
-    : null;
   // External meeting bot (docs/adr/doug-0126-meeting-bot.md): optional behind `MEETING_BRIDGE_URL`.
   // `speech` is attached below once `createSpeechSettings` is built, matching `artifacts.speech`.
   const meetings: MeetingDeps = {
@@ -1459,6 +1472,8 @@ export function buildEngine(o: EngineOptions) {
     wallet,
     /** The metered calls to charge, for the workers' tick; null where this server doesn't reach the wallet itself. */
     walletCharges,
+    /** What the wallet relay's service routers need, one slot per service. */
+    walletRelayServices,
     phone,
     meetings,
     meetingsHub,

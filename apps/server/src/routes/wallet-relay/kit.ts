@@ -7,11 +7,17 @@ import {
   relayWalletKey,
   type WalletCharges,
   type WalletRelayInstallation,
+  type WalletServiceId,
 } from "@dougbot/engine";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { apiError } from "../../http/errors";
 import type { Logger } from "../../logger";
+import type { WalletRelayAiDeps } from "./ai";
+import type { WalletRelayJevDeps } from "./jev";
+import type { WalletRelaySpeechDeps } from "./speech";
+import type { WalletRelayVoiceDeps } from "./voice";
+import type { WalletRelayWebDeps } from "./web";
 
 /**
  * What a service router of DougBot's wallet relay needs (docs/adr/doug-0135-doug-wallet.md §5), so each one is small:
@@ -35,7 +41,32 @@ export interface WalletRelayDeps {
   /** The wallet service's routes for the passthrough; absent: signed with `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`. */
   transport?: ZimMediaTransport;
   trustedProxies?: readonly string[];
+  /** What each service's router needs beyond the above; a router without its slot serves nothing. */
+  services?: WalletRelayServiceDeps;
 }
+
+/**
+ * One slot per service router, each declared in the router's own file and filled where that service is wired
+ * (`apps/server/src/engine.ts`), so no two services touch the same lines.
+ */
+export interface WalletRelayServiceDeps {
+  jev?: WalletRelayJevDeps;
+  voice?: WalletRelayVoiceDeps;
+  ai?: WalletRelayAiDeps;
+  speech?: WalletRelaySpeechDeps;
+  web?: WalletRelayWebDeps;
+}
+
+/** What `GET services` says of a served service besides its id: what a screen or an installation's client needs. */
+export interface WalletRelayHint {
+  /** What one unit costs the provider, in nano-USD (the wallet service adds the margin). */
+  costNanoUsd?: number;
+  /** The unit of that cost: `minute`, `hour`, `call`, `page`… */
+  unit?: string;
+  /** The provider's model, where an installation records it. */
+  model?: string;
+}
+export type WalletRelayHints = Partial<Record<WalletServiceId, WalletRelayHint>>;
 
 export type WalletRelayEnv = {
   Variables: {
