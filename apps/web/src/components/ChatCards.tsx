@@ -11,7 +11,6 @@ import { formatTime, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
 import { messagePath } from "@dougbot/client/lib/message-links";
-import { can } from "@dougbot/client/lib/permissions";
 import {
   appLabel,
   cardDecidedBy,
@@ -36,7 +35,6 @@ import {
   secretLabel,
   secretRefusalKey,
   secretValueProblem,
-  secretWhere,
 } from "@dougbot/client/lib/secret-requests";
 import { secretEndedAt, secretOutcome } from "@dougbot/client/lib/secret-words";
 import { labShape } from "@dougbot/client/lib/simple-mode";
@@ -67,7 +65,7 @@ import {
   showRequest,
   useExpired,
 } from "./RequestCard";
-import { savesToVault, VaultSaveBlock, type VaultSaveChoice, vaultSaveDefaults } from "./vault/VaultSave";
+import { savesToVault, VaultSaveLine, vaultSaveInput } from "./vault/VaultSave";
 import "./proposals.css";
 
 /** How long a failed "Save to the Vault" keeps the typed value for Retry (ADR 0144), at most. */
@@ -717,7 +715,7 @@ export function SecretCard({
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   // "Save to the Vault" (ADR 0144): a site's password or a variable, saved after it went to the computer.
-  const [keep, setKeep] = useState<VaultSaveChoice>(() => vaultSaveDefaults(request));
+  const [keep, setKeep] = useState(true);
   // How the save went: saved, failed (Retry while the value is kept), or dropped (failed, and the value is gone).
   const [vaultSave, setVaultSave] = useState<"saved" | "failed" | "dropped" | null>(null);
   const store = useSaveSecretToVault(org.id);
@@ -799,24 +797,16 @@ export function SecretCard({
   const deliver = useMutation({
     meta: { silent: true },
     gcTime: 0,
-    mutationFn: async ({ text }: { text: string; choice: VaultSaveChoice | null }) => {
+    mutationFn: async ({ text }: { text: string; keep: boolean }) => {
       if (!current.publicKey) throw Object.assign(new Error("closed"), { status: 409 });
       const aad = secretAad({ requestId: current.id, orgId: org.id, name: current.name, target: current.target });
       return api.secrets.deliver(org.id, current.id, await sealSecret(current.publicKey, text, aad));
     },
     onMutate: () => setError(null),
-    onSuccess: (res, { text, choice }) => {
+    onSuccess: (res, { text, keep }) => {
       setValue("");
       live.secretAnswered(res);
-      if (choice)
-        saveToVault({
-          value: text,
-          // A site's username always goes: empty means none, even when the agent suggested one (ADR 0144 §6).
-          ...(current.target.kind === "site" ? { username: choice.username.trim() } : {}),
-          scope: choice.scope,
-          allAgents: choice.allAgents,
-          agentIds: choice.allAgents ? [] : choice.agentIds,
-        });
+      if (keep) saveToVault(vaultSaveInput(current, text));
     },
     onError: failed,
   });
@@ -833,11 +823,9 @@ export function SecretCard({
     if (problem) return setError(t(problem));
     if (codeDigits && value.length !== codeDigits) return setError(t("vault.card.codeShort", { count: codeDigits }));
     // Sent (or refused): the typed value leaves the mutation at once.
-    deliver.mutate({ text: value, choice: savable && keep.on ? keep : null }, { onSettled: () => deliver.reset() });
+    deliver.mutate({ text: value, keep: savable && keep }, { onSettled: () => deliver.reset() });
   };
-  const where = secretWhere(t, current, agentName);
   const label = secretLabel(t, current, agentName);
-  const until = t("secret.until", { time: formatTime(i18n.language, current.expiresAt) });
   // A request card; only the person asked gets the field (the whole card is its form). Closed, the same card: how it
   // ended and when where the field and the buttons were, never its value.
   const ended = secretEndedAt(current);
@@ -845,6 +833,7 @@ export function SecretCard({
     ? undefined
     : {
         done: current.status === "delivered",
+        refused: current.status === "declined",
         text: (
           <>
             {secretOutcome(t, current, mine, person, agentName)}
@@ -870,13 +859,22 @@ export function SecretCard({
         mine={mine}
         waitingFor={t("ask.waitingFor", { name: person })}
         answer={how}
-        lead={current.purpose}
-        object={{
-          logo: <RequestTile>{host ? <SiteIcon host={host} /> : <Icon name="lock" size={16} />}</RequestTile>,
+        // The agent's words while it's asked; closed, the card keeps what it was and how it ended.
+        lead={pending ? current.purpose : undefined}
+        // What it is, and where it's typed only when that's a place the person knows (a site, a file): nothing about
+        // how it travels or that it's encrypted (ADR 0273).
+        // The site's mark at the text's size before where it's typed; no icon beside the title.
+        heading={{
+          mark: host ? <SiteIcon host={host} /> : undefined,
           title: label,
-          detail: current.username
-            ? t("common.joinSentences", { a: where, b: t("secret.account", { username: current.username }) })
-            : where,
+          where:
+            [
+              host,
+              current.target.kind === "file" ? current.target.path : null,
+              current.username ? t("secret.accountShort", { username: current.username }) : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || undefined,
         }}
         body={
           mine && pending ? (
@@ -907,24 +905,16 @@ export function SecretCard({
                   />
                 )}
               </div>
-              {error ? (
+              {error && (
                 <p className="rq__error" role="alert">
                   {error}
                 </p>
-              ) : (
-                <p className="rq__note ac-iconline">
-                  <Icon name="lock" size={14} />
-                  <span>
-                    {codeDigits && host ? t("vault.card.codeWhere", { agent: agentName, host }) : t("secret.private")}
-                  </span>
-                </p>
               )}
               {savable && (
-                <VaultSaveBlock
+                <VaultSaveLine
                   request={current}
-                  value={keep}
-                  onChange={setKeep}
-                  canManageTeam={can(org, "manage_credentials")}
+                  checked={keep}
+                  onCheckedChange={setKeep}
                   disabled={deliver.isPending}
                 />
               )}
@@ -955,7 +945,6 @@ export function SecretCard({
             </>
           ) : undefined
         }
-        end={until}
         what={label}
         onSubmit={mine && pending ? submit : undefined}
         locked={deliver.isPending || decline.isPending}

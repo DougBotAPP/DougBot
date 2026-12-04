@@ -140,8 +140,6 @@
   "approval": {
     "asksIn": "vraagt je goedkeuring · #{{channel}}",
     "asksYou": "vraagt je goedkeuring",
-    "expiresIn_one": "verloopt over {{count}} min",
-    "expiresIn_other": "verloopt over {{count}} min",
     "refuse": "Weigeren",
     "approve": "Goedkeuren",
     "hold": "Ingedrukt houden om goed te keuren",
@@ -197,6 +195,13 @@
       "expired": "Verlopen zonder antwoord.",
       "canceled": "De agent heeft het verzoek ingetrokken.",
       "scheduled": "Goedgekeurd. De actie draait vanzelf {{when}}."
+    },
+    "fromMailbox": "vanaf {{from}}",
+    "details": {
+      "does": "Wat {{name}} gaat doen",
+      "exact": "Alleen deze keer en met deze waarden. De exacte aanroep: `{{call}}`",
+      "from": "Waar het vandaan komt",
+      "asked": "Gevraagd"
     }
   },
   "chats": {
@@ -1838,7 +1843,6 @@
       "forgotten": "Vergeten"
     },
     "thinks": "Denkt met",
-    "asksApproval": "Vraagt je goedkeuring",
     "uses": {
       "title": "Wat hij kan gebruiken",
       "title_female": "Wat zij kan gebruiken",

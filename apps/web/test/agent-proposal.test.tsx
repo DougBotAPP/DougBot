@@ -91,15 +91,10 @@ describe("an agent's proposal of a new agent, in the chat", () => {
     expect(card.hasAttribute("data-ask-mine")).toBe(true);
     // Waiting for me needs no words on the card (its buttons say it).
     expect(card.textContent).not.toContain("esperando você");
-    for (const shown of [
-      "Você pediu alguém para o design.",
-      "Nina",
-      "@nina · Designer · Pensa pela API",
-      "para decidir",
-    ])
+    for (const shown of ["Você pediu alguém para o design.", "Nina", "@nina · Designer · Pensa pela API"])
       expect(card.textContent).toContain(shown);
-    // The time left: a smooth silver line (docs/adr/doug-0055-redesign-vidro.md), no pixels.
-    expect(card.querySelector(".rq-fuse")).not.toBeNull();
+    // Countdowns and fuses are gone under ADR 0273.
+    expect(card.querySelector(".rq-fuse")).toBeNull();
     expect(card.textContent).not.toContain("server text");
     // Its name on one line, the handle and role on the next: never run together.
     const who = card.querySelector(".rq__wt");

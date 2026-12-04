@@ -135,7 +135,6 @@
   "approval": {
     "asksIn": "请求你审批 · #{{channel}}",
     "asksYou": "请求你审批",
-    "expiresIn_other": "{{count}} 分钟后过期",
     "refuse": "拒绝",
     "approve": "批准",
     "hold": "长按以批准",
@@ -191,6 +190,13 @@
       "expired": "已过期，未获回复。",
       "canceled": "智能体已取消请求。",
       "scheduled": "已批准。操作将在{{when}}自动执行。"
+    },
+    "fromMailbox": "来自 {{from}}",
+    "details": {
+      "does": "{{name}} 将要做什么",
+      "exact": "仅此一次，使用这些值。确切调用：`{{call}}`",
+      "from": "来源",
+      "asked": "请求时间"
     }
   },
   "chats": {
@@ -1733,7 +1739,6 @@
       "forgotten": "已忘记"
     },
     "thinks": "使用的模型",
-    "asksApproval": "请求你审批",
     "uses": {
       "title": "他可以使用的内容",
       "title_female": "她可以使用的内容",
