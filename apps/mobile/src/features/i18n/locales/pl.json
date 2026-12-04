@@ -1984,6 +1984,11 @@
       "subtitle": "Pojawi się tutaj jako czat.",
       "create": "Utwórz mojego pierwszego agenta",
       "examples": "Albo zacznij od jednego z tych"
+    },
+    "rowWaitLine": {
+      "approval": "Czeka na ciebie",
+      "question": "Czeka na twoją odpowiedź",
+      "mission": "Czeka na twoją ocenę"
     }
   },
   "activityNow": {

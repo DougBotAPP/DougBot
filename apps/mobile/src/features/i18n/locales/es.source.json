@@ -10528,5 +10528,14 @@
   },
   "vidro.phone.person": {
     "value": "Them"
+  },
+  "homeNow.rowWaitLine.approval": {
+    "value": "Waiting for you"
+  },
+  "homeNow.rowWaitLine.question": {
+    "value": "Waits for your answer"
+  },
+  "homeNow.rowWaitLine.mission": {
+    "value": "Waits for your review"
   }
 }

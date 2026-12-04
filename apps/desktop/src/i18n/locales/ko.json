@@ -643,7 +643,9 @@
     "activity": "활동",
     "activeTime": "활성 시간",
     "inProgress": "진행 중",
-    "online": "연결됨"
+    "online": "연결됨",
+    "tasksWord": "작업",
+    "agentsWord": "에이전트"
   },
   "prefs": {
     "nav": {

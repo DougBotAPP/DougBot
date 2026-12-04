@@ -2632,5 +2632,11 @@
   },
   "tray.apps.stopped": {
     "value": "{{agent}} stopped using your apps"
+  },
+  "notch.tasksWord": {
+    "value": "tasks"
+  },
+  "notch.agentsWord": {
+    "value": "agents"
   }
 }

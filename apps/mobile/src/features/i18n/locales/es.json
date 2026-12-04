@@ -1877,6 +1877,11 @@
       "subtitle": "Aparece aquí, como un chat.",
       "create": "Crear mi primer agente",
       "examples": "O empieza con uno de estos"
+    },
+    "rowWaitLine": {
+      "approval": "Esperándote",
+      "question": "Espera tu respuesta",
+      "mission": "Espera tu revisión"
     }
   },
   "activityNow": {

@@ -1681,6 +1681,11 @@
       "subtitle": "Agen akan muncul di sini, sebagai obrolan.",
       "create": "Buat agen pertamaku",
       "examples": "Atau mulai dengan salah satu ini"
+    },
+    "rowWaitLine": {
+      "approval": "Menunggumu",
+      "question": "Menunggu jawabanmu",
+      "mission": "Menunggu tinjauanmu"
     }
   },
   "activityNow": {

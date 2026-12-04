@@ -653,7 +653,9 @@
     "activity": "Actividad",
     "activeTime": "Tiempo activo",
     "inProgress": "En curso",
-    "online": "En línea"
+    "online": "En línea",
+    "tasksWord": "tareas",
+    "agentsWord": "agentes"
   },
   "prefs": {
     "nav": {

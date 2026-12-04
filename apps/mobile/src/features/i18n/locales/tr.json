@@ -1782,6 +1782,11 @@
       "subtitle": "Burada bir sohbet olarak görünür.",
       "create": "İlk ajanımı oluştur",
       "examples": "Ya da bunlardan biriyle başlayın"
+    },
+    "rowWaitLine": {
+      "approval": "Sizi bekliyor",
+      "question": "Yanıtınızı bekliyor",
+      "mission": "İncelemenizi bekliyor"
     }
   },
   "activityNow": {

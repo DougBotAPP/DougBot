@@ -718,6 +718,8 @@ export const desktopEn = {
     tasks: "Tasks",
     all: "All",
     agents: "Agents",
+    tasksWord: "tasks",
+    agentsWord: "agents",
     workspaces: "Workspaces",
     commands: "Commands",
     longest: "Longest",

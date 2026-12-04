@@ -1681,6 +1681,11 @@
       "subtitle": "它会以聊天的形式出现在这里。",
       "create": "创建我的第一个智能体",
       "examples": "或从下面这些开始"
+    },
+    "rowWaitLine": {
+      "approval": "等你处理",
+      "question": "等你回答",
+      "mission": "等你审阅"
     }
   },
   "activityNow": {

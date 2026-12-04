@@ -414,7 +414,7 @@ export const ConversationRowView = memo(function ConversationRowView({
     : null;
   if (status?.kind === "action") {
     // The line says it waits on you, quietly; the button at the right is the action itself.
-    const waits = capitalize(t(`mobile.homeNow.rowWait.${status.wait}`));
+    const waits = t(`mobile.homeNow.rowWaitLine.${status.wait}`);
     label = [waits, agentState?.kind === "waiting" ? agentState.title : null].filter(Boolean).join(" · ");
     line = (
       <Text variant="small" tone="muted" numberOfLines={1} maxFontSizeMultiplier={CONVO_MAX_SCALE} style={PREVIEW}>
@@ -592,7 +592,6 @@ const styles = StyleSheet.create({
 });
 
 /** A word's first letter up ("esperando você" → "Esperando você"), as the line starts. */
-const capitalize = (words: string) => words.charAt(0).toLocaleUpperCase() + words.slice(1);
 
 /** Why an agent stopped, as its tag says it ("Em pausa · limite da IA"). */
 export function pausedWords(

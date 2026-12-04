@@ -6123,7 +6123,8 @@
       "servers.cloud",
       "prefs.thisMac.placeCloud",
       "own.back",
-      "notch.agents"
+      "notch.agents",
+      "notch.agentsWord"
     ],
     "de": [
       "onboarding.flow.brand.instagram",
@@ -6222,6 +6223,7 @@
       "prefs.thisMac.placeCloud",
       "own.back",
       "notch.agents",
+      "notch.agentsWord",
       "permissionAsk.panes.camera"
     ],
     "ja": [

@@ -1877,6 +1877,11 @@
       "subtitle": "Il apparaît ici, comme une discussion.",
       "create": "Créer mon premier agent",
       "examples": "Ou commencez avec l'un de ceux-ci"
+    },
+    "rowWaitLine": {
+      "approval": "Vous attend",
+      "question": "Attend votre réponse",
+      "mission": "Attend votre avis"
     }
   },
   "activityNow": {
