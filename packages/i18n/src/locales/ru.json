@@ -4447,6 +4447,9 @@
       "when": "Никогда"
     },
     "change": "Изменить, когда спрашивать",
+    "whenAsks": "Спрашивать перед действием",
+    "likeWorkspace": "как в workspace",
+    "whenAsksLine": "Спрашивать перед действием: {{level}}",
     "now": "{{name}} теперь: {{level}}.",
     "nowEveryAgent": "Все агенты теперь: {{level}}.",
     "undo": "Отменить",
@@ -4458,10 +4461,7 @@
     "ownAgents_one": "У {{count}} агента свой выбор, он не изменится.",
     "ownAgents_few": "У {{count}} агентов свой выбор, они не изменятся.",
     "ownAgents_many": "У {{count}} агентов свой выбор, они не изменятся.",
-    "ownAgents_other": "У {{count}} агента свой выбор, он не изменится.",
-    "whenAsks": "Спрашивать перед действием",
-    "likeWorkspace": "как в workspace",
-    "whenAsksLine": "Спрашивать перед действием: {{level}}"
+    "ownAgents_other": "У {{count}} агента свой выбор, он не изменится."
   },
   "agentTwins": {
     "title": "В других ваших рабочих пространствах",
@@ -5424,6 +5424,7 @@
     "labelFile": "Файл {{path}}",
     "placeholder": "Введите здесь",
     "account": "Аккаунт: {{username}}.",
+    "accountShort": "аккаунт {{username}}",
     "private": "Отправляется зашифрованным прямо на компьютер. Не попадает в чат и недоступен агенту.",
     "send": "Отправить",
     "decline": "Отказать",
@@ -5446,8 +5447,7 @@
     "failed": "Не удалось передать. Компьютер агента включён?",
     "changed": "Этот запрос изменился, пока вы отвечали. Ничего не отправлено. Отправьте ещё раз.",
     "empty": "Введите значение.",
-    "tooLarge": "Слишком большой (не больше 16 КБ).",
-    "accountShort": "аккаунт {{username}}"
+    "tooLarge": "Слишком большой (не больше 16 КБ)."
   },
   "agentSecrets": {
     "title": "Секреты",
@@ -5885,6 +5885,7 @@
     },
     "card": {
       "save": "Сохранить в Vault",
+      "saveFor": "Сохранить в Vault для {{agent}}",
       "saveText": "В следующий раз ваши агенты используют это, не спрашивая вас.",
       "scope": "Сохранить как",
       "personalText": "Видите только вы",
@@ -5901,8 +5902,7 @@
       "codeShort_few": "Введите все {{count}} цифры.",
       "codeShort_many": "Введите все {{count}} цифр.",
       "codeShort_other": "Введите все {{count}} цифры.",
-      "codeWhere": "Вводит его только браузер {{agent}}, на {{host}}.",
-      "saveFor": "Сохранить в Vault для {{agent}}"
+      "codeWhere": "Вводит его только браузер {{agent}}, на {{host}}."
     }
   },
   "question": {
@@ -6125,6 +6125,30 @@
     "refusedByYou": "Отклонено вами · {{when}}",
     "expiresIn": "Истекает через {{time}}",
     "expired": "Истёк",
+    "change": {
+      "description": "Новое описание",
+      "comment": "Комментарий",
+      "message": "Сообщение",
+      "text": "Текст"
+    },
+    "warning": {
+      "production": "Уходит в продакшен",
+      "leaves": "Уходит за пределы компании · нельзя отменить",
+      "leavesPersonal": "Уходит другому человеку · нельзя отменить",
+      "noUndo": "Нельзя отменить",
+      "revert": "Можно отменить через revert",
+      "unsent": "Остаётся в черновиках: ничего не отправляется"
+    },
+    "seeAll": "Показать всё",
+    "seeRequest": "Показать весь запрос",
+    "seeWholeText": "Показать весь текст",
+    "requestDetails": "Подробности запроса",
+    "validUntil": "Действует до {{when}}",
+    "asksYou": "<b>{{name}}</b> просит вашего одобрения",
+    "asksAny": "<b>{{name}}</b> просит одобрения",
+    "openIn": "Открыть в {{service}}",
+    "from": "с адреса {{mailbox}}",
+    "nextTime": "В следующий раз",
     "ahead": {
       "line": "Одобряет будущее действие: оно выполнится само {{when}}, без повторного вопроса",
       "scheduled": "Запланировано на {{when}}",
@@ -6164,9 +6188,6 @@
       },
       "github": {
         "merge_pull_request": "Выполнить merge PR #{{number}}",
-        "pull_request_review_write": "Проверить PR #{{number}} в {{repo}}",
-        "actions_run_trigger": "Запустить {{method}} в {{repo}}",
-        "delete_repository": "Удалить репозиторий {{repo}}",
         "pull": {
           "body": "Обновить описание PR #{{number}}",
           "title": "Переименовать PR #{{number}}",
@@ -6183,33 +6204,12 @@
         },
         "comment": "Прокомментировать задачу #{{number}}",
         "createIssue": "Создать задачу «{{title}}»",
-        "createPull": "Открыть PR «{{title}}»"
+        "createPull": "Открыть PR «{{title}}»",
+        "pull_request_review_write": "Проверить PR #{{number}} в {{repo}}",
+        "actions_run_trigger": "Запустить {{method}} в {{repo}}",
+        "delete_repository": "Удалить репозиторий {{repo}}"
       }
-    },
-    "change": {
-      "description": "Новое описание",
-      "comment": "Комментарий",
-      "message": "Сообщение",
-      "text": "Текст"
-    },
-    "warning": {
-      "production": "Уходит в продакшен",
-      "leaves": "Уходит за пределы компании · нельзя отменить",
-      "leavesPersonal": "Уходит другому человеку · нельзя отменить",
-      "noUndo": "Нельзя отменить",
-      "revert": "Можно отменить через revert",
-      "unsent": "Остаётся в черновиках: ничего не отправляется"
-    },
-    "seeAll": "Показать всё",
-    "seeRequest": "Показать весь запрос",
-    "seeWholeText": "Показать весь текст",
-    "requestDetails": "Подробности запроса",
-    "validUntil": "Действует до {{when}}",
-    "asksYou": "<b>{{name}}</b> просит вашего одобрения",
-    "asksAny": "<b>{{name}}</b> просит одобрения",
-    "openIn": "Открыть в {{service}}",
-    "from": "с адреса {{mailbox}}",
-    "nextTime": "В следующий раз"
+    }
   },
   "home": {
     "apps": {
@@ -6494,6 +6494,7 @@
       "issueStatus": "<b>{{name}}</b> перенёс(ла) задачу, за которой вы следите",
       "issueDone": "<b>{{name}}</b> завершил(а) задачу, за которой вы следите",
       "approval": "<b>{{name}}</b> просит одобрения",
+      "approvalDoing": "<b>{{name}}</b> хочет {{doing}}",
       "missionFinished": "<b>{{name}}</b> завершил(а) миссию",
       "missionStopped": "<b>{{name}}</b> остановил(а) миссию",
       "routineFinished": "<b>{{name}}</b> выполнил(а) регулярную задачу",
@@ -6559,8 +6560,7 @@
       "usageLimitReached": "<b>{{name}}</b>: лимит {{amount}} исчерпан",
       "usageLimitRequest": "<b>{{name}}</b>: лимит {{amount}} исчерпан, просит больше",
       "usageLimitRaised": "<b>{{name}}</b> повышает ваш лимит на этот месяц",
-      "usageLimitRefused": "<b>{{name}}</b> отклоняет вашу просьбу о большем использовании",
-      "approvalDoing": "<b>{{name}}</b> хочет {{doing}}"
+      "usageLimitRefused": "<b>{{name}}</b> отклоняет вашу просьбу о большем использовании"
     },
     "usageLimit": {
       "runs_one": "{{count}} запрос в этом месяце",
@@ -17433,6 +17433,9 @@
       "desktop_read": "Прочитать экран",
       "desktop_screenshot": "Сделать скриншот",
       "desktop_ask_person": "Попросить человека взять компьютер",
+      "apps_list": "Посмотреть открытые приложения",
+      "apps_read": "Прочитать приложение",
+      "apps_act": "Использовать приложение",
       "computer_use": "Использовать компьютер",
       "computer_status": "Проверить компьютер",
       "left_click": "Кликнуть",
@@ -17569,10 +17572,7 @@
       "list_videos": "Видео",
       "get_creator_info": "Параметры публикации",
       "get_post_status": "Статус загрузки",
-      "upload_draft": "Отправить в черновики",
-      "apps_list": "Посмотреть открытые приложения",
-      "apps_read": "Прочитать приложение",
-      "apps_act": "Использовать приложение"
+      "upload_draft": "Отправить в черновики"
     }
   },
   "toolReview": {
@@ -21958,6 +21958,7 @@
       "usage_wait_anyway": "{{name}} попросил меня всё равно ответить.",
       "usage_paused": "{{agent}} приостановил эту работу · тариф {{plan}} израсходован на {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}} приостановил эту работу · месячный бюджет израсходован на {{percent}}%",
+      "screen_in_use": "Сейчас кто-то пользуется моим экраном. Верните его, и я продолжу с этого места.",
       "work_auto_moved": "Это займёт время, поэтому я продолжу в фоне. Буду писать сюда новости, следующая примерно через {{minutes}} мин.",
       "work_auto_movedOver": "Это займёт время, поэтому я продолжу в фоне. Буду писать сюда новости.",
       "moved_on": "Продолжение в {{link}}",

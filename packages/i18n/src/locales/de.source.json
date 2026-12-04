@@ -50980,6 +50980,9 @@
   "chat.body.usage_paused_budget": {
     "value": "{{agent}} paused this work · monthly budget at {{percent}}%"
   },
+  "chat.body.screen_in_use": {
+    "value": "Someone is using my screen now. Hand it back and I'll go on from here."
+  },
   "chat.body.work_auto_moved": {
     "value": "This will take a while, so I'll keep going in the background. I'll post updates here, the next one in about {{minutes}} min."
   },
