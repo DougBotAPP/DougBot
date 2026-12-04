@@ -44,13 +44,15 @@ export function writtenOnly(text: string) {
  */
 export async function speaksNow(
   deps: Pick<WhatsAppDeps, "db" | "voiceOut">,
-  account: Pick<WhatsAppAccountRow, "agentVoiceNotes">,
+  account: Pick<WhatsAppAccountRow, "agentVoiceNotes" | "orgId">,
   chatId: string,
   input: { text: string; wanted: boolean },
 ) {
   if (!deps.voiceOut || !account.agentVoiceNotes) return false;
   const text = input.text.trim();
   if (!text || text.length > WHATSAPP_VOICE_MAX_CHARS || writtenOnly(text)) return false;
+  // A voice paid by the workspace's Doug Wallet speaks only while it can pay (docs/adr/doug-0135-doug-wallet.md §8.6).
+  if (deps.voiceOut.availableFor && !(await deps.voiceOut.availableFor(account.orgId))) return false;
   const messages = schema.whatsappMessages;
   const recent = await deps.db
     .select({ fromMe: messages.fromMe, kind: messages.kind, agent: messages.sentByAgentId })
@@ -91,7 +93,7 @@ export async function sendVoiceNote(
   const voiceOut = deps.voiceOut;
   if (!voiceOut) throw new Error("no voice on this server");
   const words = sayable(text);
-  const audio = await voiceOut.speak({ voice: voice ?? DEFAULT_VOICE_OUT, text: words });
+  const audio = await voiceOut.speak({ voice: voice ?? DEFAULT_VOICE_OUT, text: words, orgId: account.orgId });
   let sendBytes = audio.bytes;
   let sendMime = audio.mimeType;
   let sendName = "audio.mp3";

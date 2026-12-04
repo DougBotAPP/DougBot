@@ -20,6 +20,7 @@ import type { WhatsAppGateway } from "./whatsapp";
 import type { ZimMedia } from "./zim-media";
 
 export * from "./approval-portal";
+export * from "./audio-length";
 export * from "./blob";
 export * from "./blob-disk";
 export * from "./blob-postgres";

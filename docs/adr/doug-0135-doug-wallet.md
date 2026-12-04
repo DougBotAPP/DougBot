@@ -208,6 +208,27 @@ tokens. The navigator's models are the relay's own list.
 `wallet` is one more speech engine, last in the chain: recordings go to the relay, which transcribes with its own
 engines and charges the hour's price by the recording's length. The agent's WhatsApp voice notes go the same way.
 
+- **`POST speech/transcribe`**: a form with `audio` (at most a voice clip's 25 MiB), its `type` as a field of its own
+  (a part's own type doesn't survive every multipart reader), an optional `language` code and `terms` (a JSON list of
+  at most 100 names under 50 characters). The relay transcribes with the environment's engines only (never an owner's
+  saved key), measures the length itself (ffmpeg's decode, else the container's duration, else a bound from the size at
+  16 kbit/s: `createFfmpegAudioLength`), and charges `nanoUsdPerHour × max(seconds, minBilledSeconds) / 3600` of the
+  engine that answered. It answers `{ text, engine, model, seconds }`; `{ text: null }`, charged nothing, when every
+  engine refused the recording; 503 `speech_unavailable` when none could answer. `GET services` gives `speech` the
+  first engine's hourly cost and model, which the installation's `wallet` engine records its costs by.
+- **`POST speech/speak`** `{ text, voice?, model? }`: at most `VOICE_OUT_MAX_CHARS`, only the default voice or one of
+  the relay's account's, only the two models the adapter uses; the MP3 back, charged by the character at
+  `VOICE_OUT_NANO_USD_PER_CHAR` (ElevenLabs' list price, the higher of the figures it publishes). On a relay server the
+  number's voice list is the default voice alone.
+- Both have a limit per installation besides the relay's (`WALLET_SPEECH_LIMITS`), and 404 `service_off` without the
+  engines or the key.
+- Whether a workspace has speech is a question about that workspace: `SpeechSettings.availableFor(orgId)` and
+  `speechEnginesFor(engines, orgId)` keep the `wallet` engine only while `ready(orgId, "speech")`, so the microphone,
+  dictation, files, meetings, reviews and WhatsApp say "not available here" as with no engine. A call that finds the
+  wallet no longer ready (or the relay's 402) throws `SpeechError` `unavailable`, read like having no engine.
+- Costs stay where they were recorded (`voice_clips.cost_nano_usd`, the meeting's): the provider's, from the relay's
+  hint. None of those writes a usage row, so none is added.
+
 #### 8.7 Web search, page reading and places
 
 `WebToolDeps.wallet` and the place search's twin: asked when the workspace has no key of its own for that service and

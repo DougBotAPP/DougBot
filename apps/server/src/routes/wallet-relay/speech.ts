@@ -1,19 +1,233 @@
-import { type WalletRelayDeps, type WalletRelayHints, walletRelayRouter } from "./kit";
+import {
+  type AudioLength,
+  cleanTerms,
+  createFfmpegAudioLength,
+  DEFAULT_VOICE_OUT,
+  firstWords,
+  isVoiceOutId,
+  isVoiceOutModel,
+  type SpeechEngine,
+  VOICE_OUT_MAX_CHARS,
+  VOICE_OUT_MODEL,
+  VOICE_OUT_NANO_USD_PER_CHAR,
+  type VoiceOut,
+  type VoiceOutModel,
+} from "@dougbot/adapters";
+import { hedgeAfterMs, VOICE_MAX_BYTES, WALLET_SPEECH_MAX_TERMS } from "@dougbot/engine";
+import type { Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import {
+  payable,
+  relayError,
+  requireOrg,
+  type WalletRelayDeps,
+  type WalletRelayEnv,
+  type WalletRelayHints,
+  walletRelayRouter,
+} from "./kit";
 
 /**
  * Speech at the wallet relay (docs/adr/doug-0135-doug-wallet.md §8.6): `POST speech/transcribe` and the WhatsApp agent's voice notes, `POST speech/speak`.
  * Each route declares `requireOrg` on its own paths, checks `payable` before the provider is called, calls it with the
  * house key, charges what it cost with `deps.charges.charge` and answers what the provider answered.
  */
-/** What this router needs beyond `WalletRelayDeps` (its house key, its client…), filled where the service is wired. */
-export type WalletRelaySpeechDeps = Record<never, never>;
-
-/** What `GET services` says of this router's services, by id (their cost per unit, their model). */
-export function walletRelaySpeechHints(_deps: WalletRelayDeps): WalletRelayHints {
-  return {};
+/** What this router needs beyond `WalletRelayDeps`: this server's own engines and voice, filled where speech is wired. */
+export interface WalletRelaySpeechDeps {
+  /** The environment's speech engines, in order (never an owner-saved key); empty: `speech` isn't served. */
+  engines: () => SpeechEngine[];
+  /** ElevenLabs on this server's `ELEVENLABS_API_KEY`; null: `tts` isn't served. */
+  voiceOut: VoiceOut | null;
+  /** How long a recording is, measured here (tests fake it); default: ffmpeg's decode. */
+  measure?: AudioLength;
 }
 
-export function walletRelaySpeechRoutes(_deps: WalletRelayDeps) {
+/** A recording at most: what a voice clip takes, and its form around it. */
+export const WALLET_SPEECH_BODY_BYTES = VOICE_MAX_BYTES + 64 * 1024;
+/** A voice note's request: its text and two short fields. */
+const SPEAK_BODY_BYTES = 16 * 1024;
+/** A term the engines take: under 50 characters. */
+const TERM_MAX_CHARS = 49;
+/** Per installation, beside the relay's own limit: a transcription and a voice note are the expensive calls. */
+export const WALLET_SPEECH_LIMITS = {
+  transcribe: { limit: 60, windowMs: 60_000 },
+  speak: { limit: 30, windowMs: 60_000 },
+} as const;
+/** What a recording is taken as: sound, or a video whose sound is heard. */
+const RECORDING_TYPE = /^(audio\/[a-z0-9.+-]+|video\/(mp4|webm|quicktime|ogg)|application\/ogg)$/;
+const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
+
+/** What `GET services` says of this router's services, by id (their cost per unit, their model). */
+export function walletRelaySpeechHints(deps: WalletRelayDeps): WalletRelayHints {
+  const slot = deps.services?.speech;
+  const first = slot?.engines()[0];
+  return {
+    ...(first ? { speech: { costNanoUsd: first.nanoUsdPerHour, unit: "hour", model: first.model } } : {}),
+    ...(slot?.voiceOut
+      ? {
+          tts: {
+            costNanoUsd: VOICE_OUT_NANO_USD_PER_CHAR[VOICE_OUT_MODEL],
+            unit: "character",
+            model: VOICE_OUT_MODEL,
+          },
+        }
+      : {}),
+  };
+}
+
+export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
   const app = walletRelayRouter();
+  const slot = deps.services?.speech;
+  const measure = slot?.measure ?? createFfmpegAudioLength();
+  app.use("/speech/*", requireOrg);
+  app.use(
+    "/speech/transcribe",
+    bodyLimit({
+      maxSize: WALLET_SPEECH_BODY_BYTES,
+      onError: (c) => relayError(c, 413, "too_large", "The recording is too large"),
+    }),
+  );
+  app.use(
+    "/speech/speak",
+    bodyLimit({
+      maxSize: SPEAK_BODY_BYTES,
+      onError: (c) => relayError(c, 413, "too_large", "The text is too long"),
+    }),
+  );
+
+  const limited = async (c: Context<WalletRelayEnv>, what: keyof typeof WALLET_SPEECH_LIMITS) => {
+    const key = `wallet-relay:speech:${what}:${c.get("installation").id}`;
+    const allowed = await deps.rateLimiter.consume(key, WALLET_SPEECH_LIMITS[what]);
+    if (allowed.allowed) return null;
+    c.header("retry-after", String(Math.max(1, Math.ceil((allowed.resetAt.getTime() - Date.now()) / 1000))));
+    return relayError(c, 429, "rate_limited", "Too many requests. Try again later", { retryable: true });
+  };
+
+  app.post("/speech/transcribe", async (c) => {
+    const engines = slot?.engines() ?? [];
+    if (engines.length === 0) return relayError(c, 404, "service_off", "This relay doesn't transcribe");
+    const form = await c.req.formData().catch(() => null);
+    const audio = form?.get("audio");
+    if (!(audio instanceof Blob) || audio.size === 0) {
+      return relayError(c, 400, "invalid_request", "Send the recording as `audio`");
+    }
+    if (audio.size > VOICE_MAX_BYTES) return relayError(c, 413, "too_large", "The recording is too large");
+    // The type goes as its own field: a part's own `Content-Type` doesn't survive every multipart reader (Bun's).
+    const typed = form?.get("type");
+    const declared = typeof typed === "string" && typed ? typed : audio.type;
+    const contentType = (declared.split(";")[0] ?? "").trim().toLowerCase();
+    if (!RECORDING_TYPE.test(contentType)) return relayError(c, 400, "bad_type", "Not a recording");
+    const language = form?.get("language");
+    if (language !== null && language !== undefined && (typeof language !== "string" || !LANGUAGE.test(language))) {
+      return relayError(c, 400, "invalid_request", "`language` is a language code");
+    }
+    const terms = termsOf(form?.get("terms"));
+    if (!terms) {
+      return relayError(
+        c,
+        400,
+        "invalid_request",
+        `\`terms\` is a JSON list of at most ${WALLET_SPEECH_MAX_TERMS} names`,
+      );
+    }
+    const tooMany = await limited(c, "transcribe");
+    if (tooMany) return tooMany;
+    const unpaid = await payable(c);
+    if (unpaid) return unpaid;
+    const bytes = new Uint8Array(await audio.arrayBuffer());
+    // The length the wallet pays by is measured here: never what the installation says.
+    const { seconds } = await measure(bytes);
+    let words: Awaited<ReturnType<typeof firstWords>>;
+    try {
+      words = await firstWords(
+        engines,
+        {
+          audio: bytes,
+          contentType,
+          language: typeof language === "string" ? language : null,
+          terms,
+          durationMs: Math.round(seconds * 1000),
+        },
+        hedgeAfterMs(seconds * 1000),
+      );
+    } catch {
+      return relayError(c, 503, "speech_unavailable", "No speech engine could answer now", { retryable: true });
+    }
+    // Every engine refused the recording: nothing was heard, and nothing is charged.
+    if (!words) return c.json({ text: null }, 200);
+    const engine = words.engine;
+    const billed = Math.max(seconds, engine.minBilledSeconds);
+    const costNanoUsd = Math.round((engine.nanoUsdPerHour * billed) / 3600);
+    if (costNanoUsd > 0) {
+      await deps.charges.charge({
+        wallet: c.get("wallet"),
+        service: "speech",
+        costNanoUsd,
+        key: `speech:${crypto.randomUUID()}`,
+      });
+    }
+    return c.json({ text: words.text, engine: engine.id, model: engine.model, seconds }, 200);
+  });
+
+  app.post("/speech/speak", async (c) => {
+    const voiceOut = slot?.voiceOut ?? null;
+    if (!voiceOut) return relayError(c, 404, "service_off", "This relay has no voice");
+    const body = (await c.req.json().catch(() => null)) as { text?: unknown; voice?: unknown; model?: unknown } | null;
+    const text = typeof body?.text === "string" ? body.text.trim() : "";
+    if (!text) return relayError(c, 400, "invalid_request", "Send the `text` to say");
+    if (text.length > VOICE_OUT_MAX_CHARS) {
+      return relayError(c, 400, "too_long", `A voice note says at most ${VOICE_OUT_MAX_CHARS} characters`);
+    }
+    if (body?.model !== undefined && !isVoiceOutModel(body.model)) {
+      return relayError(c, 400, "unknown_model", "Not a model this relay speaks with");
+    }
+    const model: VoiceOutModel = (body?.model as VoiceOutModel | undefined) ?? VOICE_OUT_MODEL;
+    const voice = body?.voice === undefined || body.voice === null ? DEFAULT_VOICE_OUT : body.voice;
+    if (!isVoiceOutId(voice) || !(await voiceKnown(voiceOut, voice))) {
+      return relayError(c, 400, "unknown_voice", "Not a voice of this relay");
+    }
+    const tooMany = await limited(c, "speak");
+    if (tooMany) return tooMany;
+    const unpaid = await payable(c);
+    if (unpaid) return unpaid;
+    let audio: { bytes: Uint8Array; mimeType: string };
+    try {
+      audio = await voiceOut.speak({ voice, text, model });
+    } catch {
+      return relayError(c, 503, "tts_unavailable", "The voice isn't answering now", { retryable: true });
+    }
+    await deps.charges.charge({
+      wallet: c.get("wallet"),
+      service: "tts",
+      costNanoUsd: text.length * VOICE_OUT_NANO_USD_PER_CHAR[model],
+      key: `tts:${crypto.randomUUID()}`,
+    });
+    return new Response(audio.bytes as Uint8Array<ArrayBuffer>, {
+      status: 200,
+      headers: { "content-type": audio.mimeType, "content-length": String(audio.bytes.byteLength) },
+    });
+  });
+
   return app;
+}
+
+/** The terms of a request: a JSON list of short strings, at most the engines' own limit; null when it isn't one. */
+function termsOf(raw: string | Blob | null | undefined): string[] | null {
+  if (raw === null || raw === undefined) return [];
+  if (typeof raw !== "string" || raw.length > WALLET_SPEECH_MAX_TERMS * (TERM_MAX_CHARS + 8)) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed.length > WALLET_SPEECH_MAX_TERMS) return null;
+  if (!parsed.every((t) => typeof t === "string" && t.length <= TERM_MAX_CHARS)) return null;
+  return cleanTerms(parsed as string[], WALLET_SPEECH_MAX_TERMS, 6);
+}
+
+/** Only the voices this relay's account has, and the default one. */
+async function voiceKnown(voiceOut: VoiceOut, voice: string): Promise<boolean> {
+  if (voice === DEFAULT_VOICE_OUT) return true;
+  const voices = await voiceOut.voices().catch(() => []);
+  return voices.some((v) => v.id === voice);
 }

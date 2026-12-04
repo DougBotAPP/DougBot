@@ -7,6 +7,7 @@ import {
   type PubSub,
   type SpeechEngine,
   StorageError,
+  speechEnginesFor,
 } from "@dougbot/adapters";
 import {
   and,
@@ -2135,7 +2136,7 @@ async function audioForModel(
     note: "It is an audio file: what is said in it, transcribed, follows.",
   });
   if (kept) return heard(new TextDecoder().decode(kept.body));
-  const engines = deps.speech?.() ?? [];
+  const engines = await speechEnginesFor(deps.speech?.() ?? [], a.orgId);
   if (engines.length === 0) {
     return {
       note: "It is an audio file, and this server has no speech-to-text set up, so it can't be heard here. Tell the person exactly that: what it says written in a message would go through.",
