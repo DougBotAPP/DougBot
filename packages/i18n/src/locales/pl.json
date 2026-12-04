@@ -4447,6 +4447,9 @@
       "when": "Nigdy"
     },
     "change": "Zmień, kiedy pyta",
+    "whenAsks": "Pytaj przed działaniem",
+    "likeWorkspace": "jak workspace",
+    "whenAsksLine": "Pytaj przed działaniem: {{level}}",
     "now": "{{name}} teraz: {{level}}.",
     "nowEveryAgent": "Wszyscy agenci teraz: {{level}}.",
     "undo": "Cofnij",
@@ -4458,10 +4461,7 @@
     "ownAgents_one": "{{count}} agent ma własny wybór i się nie zmieni.",
     "ownAgents_few": "{{count}} agenci mają własny wybór i się nie zmienią.",
     "ownAgents_many": "{{count}} agentów ma własny wybór i się nie zmieni.",
-    "ownAgents_other": "{{count}} agenta ma własny wybór i się nie zmieni.",
-    "whenAsks": "Pytaj przed działaniem",
-    "likeWorkspace": "jak workspace",
-    "whenAsksLine": "Pytaj przed działaniem: {{level}}"
+    "ownAgents_other": "{{count}} agenta ma własny wybór i się nie zmieni."
   },
   "agentTwins": {
     "title": "W Twoich innych workspace'ach",
@@ -5424,6 +5424,7 @@
     "labelFile": "Plik {{path}}",
     "placeholder": "Wpisz tutaj",
     "account": "Konto: {{username}}.",
+    "accountShort": "konto {{username}}",
     "private": "Wysyłane szyfrowane prosto na komputer. Nie trafia do czatu ani do agenta.",
     "send": "Wyślij",
     "decline": "Odmów",
@@ -5446,8 +5447,7 @@
     "failed": "Nie udało się dostarczyć. Czy komputer agenta jest włączony?",
     "changed": "Ta prośba zmieniła się w trakcie odpowiedzi. Nic nie wysłano. Wyślij ponownie.",
     "empty": "Wpisz wartość.",
-    "tooLarge": "Za duże (maksymalnie 16 KB).",
-    "accountShort": "konto {{username}}"
+    "tooLarge": "Za duże (maksymalnie 16 KB)."
   },
   "agentSecrets": {
     "title": "Sekrety",
@@ -5885,6 +5885,7 @@
     },
     "card": {
       "save": "Zapisz w Vault",
+      "saveFor": "Zapisz w Vault dla {{agent}}",
       "saveText": "Następnym razem twoi agenci użyją tego bez pytania cię.",
       "scope": "Zapisz jako",
       "personalText": "Widzisz to tylko ty",
@@ -5901,8 +5902,7 @@
       "codeShort_few": "Wpisz wszystkie {{count}} cyfry.",
       "codeShort_many": "Wpisz wszystkie {{count}} cyfr.",
       "codeShort_other": "Wpisz wszystkie {{count}} cyfry.",
-      "codeWhere": "Wpisuje to tylko przeglądarka agenta {{agent}}, na {{host}}.",
-      "saveFor": "Zapisz w Vault dla {{agent}}"
+      "codeWhere": "Wpisuje to tylko przeglądarka agenta {{agent}}, na {{host}}."
     }
   },
   "question": {
@@ -6126,6 +6126,30 @@
     "refusedByYou": "Odrzucone przez ciebie · {{when}}",
     "expiresIn": "Wygasa za {{time}}",
     "expired": "Wygasło",
+    "change": {
+      "description": "Nowy opis",
+      "comment": "Komentarz",
+      "message": "Wiadomość",
+      "text": "Tekst"
+    },
+    "warning": {
+      "production": "Trafia na produkcję",
+      "leaves": "Wychodzi poza firmę · nie da się cofnąć",
+      "leavesPersonal": "Trafia do innej osoby · nie da się cofnąć",
+      "noUndo": "Nie da się cofnąć",
+      "revert": "Można cofnąć przez revert",
+      "unsent": "Zostaje w wersjach roboczych: nic nie zostanie wysłane"
+    },
+    "seeAll": "Zobacz wszystko",
+    "seeRequest": "Zobacz całą prośbę",
+    "seeWholeText": "Zobacz cały tekst",
+    "requestDetails": "Szczegóły prośby",
+    "validUntil": "Ważna do {{when}}",
+    "asksYou": "<b>{{name}}</b> prosi o twoje zatwierdzenie",
+    "asksAny": "<b>{{name}}</b> prosi o zatwierdzenie",
+    "openIn": "Otwórz w {{service}}",
+    "from": "z {{mailbox}}",
+    "nextTime": "Następnym razem",
     "ahead": {
       "line": "Zatwierdza przyszłą akcję: wykona się sama {{when}}, bez ponownego pytania",
       "scheduled": "Zaplanowano na {{when}}",
@@ -6165,9 +6189,6 @@
       },
       "github": {
         "merge_pull_request": "Wykonaj merge PR #{{number}}",
-        "pull_request_review_write": "Przejrzyj PR #{{number}} w {{repo}}",
-        "actions_run_trigger": "Uruchom {{method}} w {{repo}}",
-        "delete_repository": "Usuń repozytorium {{repo}}",
         "pull": {
           "body": "Zaktualizuj opis PR #{{number}}",
           "title": "Zmień nazwę PR #{{number}}",
@@ -6184,33 +6205,12 @@
         },
         "comment": "Skomentuj issue #{{number}}",
         "createIssue": "Utwórz issue „{{title}}”",
-        "createPull": "Otwórz PR „{{title}}”"
+        "createPull": "Otwórz PR „{{title}}”",
+        "pull_request_review_write": "Przejrzyj PR #{{number}} w {{repo}}",
+        "actions_run_trigger": "Uruchom {{method}} w {{repo}}",
+        "delete_repository": "Usuń repozytorium {{repo}}"
       }
-    },
-    "change": {
-      "description": "Nowy opis",
-      "comment": "Komentarz",
-      "message": "Wiadomość",
-      "text": "Tekst"
-    },
-    "warning": {
-      "production": "Trafia na produkcję",
-      "leaves": "Wychodzi poza firmę · nie da się cofnąć",
-      "leavesPersonal": "Trafia do innej osoby · nie da się cofnąć",
-      "noUndo": "Nie da się cofnąć",
-      "revert": "Można cofnąć przez revert",
-      "unsent": "Zostaje w wersjach roboczych: nic nie zostanie wysłane"
-    },
-    "seeAll": "Zobacz wszystko",
-    "seeRequest": "Zobacz całą prośbę",
-    "seeWholeText": "Zobacz cały tekst",
-    "requestDetails": "Szczegóły prośby",
-    "validUntil": "Ważna do {{when}}",
-    "asksYou": "<b>{{name}}</b> prosi o twoje zatwierdzenie",
-    "asksAny": "<b>{{name}}</b> prosi o zatwierdzenie",
-    "openIn": "Otwórz w {{service}}",
-    "from": "z {{mailbox}}",
-    "nextTime": "Następnym razem"
+    }
   },
   "home": {
     "apps": {
@@ -6493,6 +6493,7 @@
       "issueStatus": "Obserwowane zadanie przeniesione przez <b>{{name}}</b>",
       "issueDone": "Obserwowane zadanie ukończone przez <b>{{name}}</b>",
       "approval": "Prośba o zatwierdzenie od <b>{{name}}</b>",
+      "approvalDoing": "<b>{{name}}</b> prosi o zgodę: {{doing}}",
       "missionFinished": "Misja ukończona przez <b>{{name}}</b>",
       "missionStopped": "Misja zatrzymana przez <b>{{name}}</b>",
       "routineFinished": "Rutyna ukończona przez <b>{{name}}</b>",
@@ -6558,8 +6559,7 @@
       "usageLimitReached": "<b>{{name}}</b> osiąga limit {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> osiąga limit {{amount}} i prosi o więcej",
       "usageLimitRaised": "<b>{{name}}</b> podnosi Twój limit na ten miesiąc",
-      "usageLimitRefused": "<b>{{name}}</b> odrzuca Twoją prośbę o więcej użycia",
-      "approvalDoing": "<b>{{name}}</b> prosi o zgodę: {{doing}}"
+      "usageLimitRefused": "<b>{{name}}</b> odrzuca Twoją prośbę o więcej użycia"
     },
     "usageLimit": {
       "runs_one": "{{count}} prośba w tym miesiącu",
@@ -17500,6 +17500,9 @@
       "desktop_read": "Przeczytaj ekran",
       "desktop_screenshot": "Zrób zrzut ekranu",
       "desktop_ask_person": "Poproś o przejęcie komputera",
+      "apps_list": "Zobacz otwarte aplikacje",
+      "apps_read": "Odczytaj aplikację",
+      "apps_act": "Użyj aplikacji",
       "computer_use": "Użyj komputera",
       "computer_status": "Sprawdź komputer",
       "left_click": "Kliknij",
@@ -17636,10 +17639,7 @@
       "list_videos": "Lista filmów",
       "get_creator_info": "Pokaż opcje publikacji",
       "get_post_status": "Pokaż stan przesyłania",
-      "upload_draft": "Wyślij do wersji roboczych",
-      "apps_list": "Zobacz otwarte aplikacje",
-      "apps_read": "Odczytaj aplikację",
-      "apps_act": "Użyj aplikacji"
+      "upload_draft": "Wyślij do wersji roboczych"
     }
   },
   "toolReview": {
@@ -22060,6 +22060,7 @@
       "usage_wait_anyway": "{{name}} poprosił, żebym mimo to odpowiedział.",
       "usage_paused": "{{agent}}: praca wstrzymana · plan {{plan}} na {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}}: praca wstrzymana · budżet miesięczny na {{percent}}%",
+      "screen_in_use": "Ktoś właśnie korzysta z mojego ekranu. Oddaj go, a będę kontynuować od tego miejsca.",
       "work_auto_moved": "To trochę potrwa, więc będę kontynuować w tle. Będę tu wrzucać aktualizacje, następną za około {{minutes}} min.",
       "work_auto_movedOver": "To trochę potrwa, więc będę kontynuować w tle. Będę tu wrzucać aktualizacje.",
       "moved_on": "Ciąg dalszy w {{link}}",

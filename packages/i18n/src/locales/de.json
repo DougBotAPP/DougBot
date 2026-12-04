@@ -4185,6 +4185,9 @@
       "when": "Nie"
     },
     "change": "Ändern, wann gefragt wird",
+    "whenAsks": "Vor dem Handeln fragen",
+    "likeWorkspace": "wie der Workspace",
+    "whenAsksLine": "Vor dem Handeln fragen: {{level}}",
     "now": "{{name}} jetzt: {{level}}.",
     "nowEveryAgent": "Alle Agenten jetzt: {{level}}.",
     "undo": "Rückgängig",
@@ -4194,10 +4197,7 @@
     "workspaceLead": "Wann die Agenten vor dem Handeln eine Person fragen.",
     "workspaceHelp": "Jeder Agent folgt dieser Wahl, bis jemand seine eigene auf der Seite des Agenten ändert.",
     "ownAgents_one": "{{count}} Agent hat eine eigene Wahl und ändert sich nicht.",
-    "ownAgents_other": "{{count}} Agenten haben eine eigene Wahl und ändern sich nicht.",
-    "whenAsks": "Vor dem Handeln fragen",
-    "likeWorkspace": "wie der Workspace",
-    "whenAsksLine": "Vor dem Handeln fragen: {{level}}"
+    "ownAgents_other": "{{count}} Agenten haben eine eigene Wahl und ändern sich nicht."
   },
   "agentTwins": {
     "title": "In deinen anderen Workspaces",
@@ -5131,6 +5131,7 @@
     "labelFile": "Die Datei {{path}}",
     "placeholder": "Hier eingeben",
     "account": "Konto: {{username}}.",
+    "accountShort": "Konto {{username}}",
     "private": "Wird verschlüsselt direkt an den Computer gesendet. Es bleibt aus dem Chat heraus und vom Agenten fern.",
     "send": "Senden",
     "decline": "Ablehnen",
@@ -5153,8 +5154,7 @@
     "failed": "Konnte es nicht übermitteln. Ist der Computer des Agenten eingeschaltet?",
     "changed": "Diese Anfrage hat sich geändert, während du geantwortet hast. Nichts wurde gesendet. Sende sie noch einmal.",
     "empty": "Gib den Wert ein.",
-    "tooLarge": "Zu groß (höchstens 16 KB).",
-    "accountShort": "Konto {{username}}"
+    "tooLarge": "Zu groß (höchstens 16 KB)."
   },
   "agentSecrets": {
     "title": "Secrets",
@@ -5558,6 +5558,7 @@
     },
     "card": {
       "save": "Im Vault speichern",
+      "saveFor": "Im Vault für {{agent}} speichern",
       "saveText": "Beim nächsten Mal verwenden deine Agenten es, ohne dich zu fragen.",
       "scope": "Speichern als",
       "personalText": "Nur du siehst es",
@@ -5572,8 +5573,7 @@
       "codeBox": "Ziffer {{n}} von {{total}}",
       "codeShort_one": "Gib die Ziffer ein.",
       "codeShort_other": "Gib alle {{count}} Ziffern ein.",
-      "codeWhere": "Nur der Browser von {{agent}} gibt es ein, auf {{host}}.",
-      "saveFor": "Im Vault für {{agent}} speichern"
+      "codeWhere": "Nur der Browser von {{agent}} gibt es ein, auf {{host}}."
     }
   },
   "question": {
@@ -5787,6 +5787,30 @@
     "refusedByYou": "Von dir abgelehnt · {{when}}",
     "expiresIn": "Läuft ab in {{time}}",
     "expired": "Abgelaufen",
+    "change": {
+      "description": "Neue Beschreibung",
+      "comment": "Kommentar",
+      "message": "Nachricht",
+      "text": "Inhalt"
+    },
+    "warning": {
+      "production": "Geht in Produktion",
+      "leaves": "Verlässt die Firma · kann nicht rückgängig gemacht werden",
+      "leavesPersonal": "Geht an jemand anderen · kann nicht rückgängig gemacht werden",
+      "noUndo": "Kann nicht rückgängig gemacht werden",
+      "revert": "Mit einem Revert rückgängig zu machen",
+      "unsent": "Bleibt in den Entwürfen: Es wird nichts gesendet"
+    },
+    "seeAll": "Alles ansehen",
+    "seeRequest": "Ganze Anfrage ansehen",
+    "seeWholeText": "Ganzen Text ansehen",
+    "requestDetails": "Details der Anfrage",
+    "validUntil": "Gültig bis {{when}}",
+    "asksYou": "<b>{{name}}</b> bittet um deine Freigabe",
+    "asksAny": "<b>{{name}}</b> bittet um eine Freigabe",
+    "openIn": "In {{service}} öffnen",
+    "from": "von {{mailbox}}",
+    "nextTime": "Nächstes Mal",
     "ahead": {
       "line": "Gibt eine künftige Aktion frei: Sie läuft {{when}} von selbst, ohne erneut zu fragen",
       "scheduled": "Geplant für {{when}}",
@@ -5824,9 +5848,6 @@
       },
       "github": {
         "merge_pull_request": "PR #{{number}} mergen",
-        "pull_request_review_write": "PR #{{number}} in {{repo}} prüfen",
-        "actions_run_trigger": "{{method}} in {{repo}} ausführen",
-        "delete_repository": "Repository {{repo}} löschen",
         "pull": {
           "body": "Beschreibung von PR #{{number}} aktualisieren",
           "title": "PR #{{number}} umbenennen",
@@ -5843,33 +5864,12 @@
         },
         "comment": "Issue #{{number}} kommentieren",
         "createIssue": "Issue „{{title}}“ erstellen",
-        "createPull": "PR „{{title}}“ öffnen"
+        "createPull": "PR „{{title}}“ öffnen",
+        "pull_request_review_write": "PR #{{number}} in {{repo}} prüfen",
+        "actions_run_trigger": "{{method}} in {{repo}} ausführen",
+        "delete_repository": "Repository {{repo}} löschen"
       }
-    },
-    "change": {
-      "description": "Neue Beschreibung",
-      "comment": "Kommentar",
-      "message": "Nachricht",
-      "text": "Inhalt"
-    },
-    "warning": {
-      "production": "Geht in Produktion",
-      "leaves": "Verlässt die Firma · kann nicht rückgängig gemacht werden",
-      "leavesPersonal": "Geht an jemand anderen · kann nicht rückgängig gemacht werden",
-      "noUndo": "Kann nicht rückgängig gemacht werden",
-      "revert": "Mit einem Revert rückgängig zu machen",
-      "unsent": "Bleibt in den Entwürfen: Es wird nichts gesendet"
-    },
-    "seeAll": "Alles ansehen",
-    "seeRequest": "Ganze Anfrage ansehen",
-    "seeWholeText": "Ganzen Text ansehen",
-    "requestDetails": "Details der Anfrage",
-    "validUntil": "Gültig bis {{when}}",
-    "asksYou": "<b>{{name}}</b> bittet um deine Freigabe",
-    "asksAny": "<b>{{name}}</b> bittet um eine Freigabe",
-    "openIn": "In {{service}} öffnen",
-    "from": "von {{mailbox}}",
-    "nextTime": "Nächstes Mal"
+    }
   },
   "home": {
     "apps": {
@@ -6115,6 +6115,7 @@
       "issueStatus": "<b>{{name}}</b> hat eine Aufgabe verschoben, der du folgst",
       "issueDone": "<b>{{name}}</b> hat eine Aufgabe abgeschlossen, der du folgst",
       "approval": "<b>{{name}}</b> hat um eine Freigabe gebeten",
+      "approvalDoing": "<b>{{name}}</b> möchte {{doing}}",
       "missionFinished": "<b>{{name}}</b> hat eine Mission abgeschlossen",
       "missionStopped": "<b>{{name}}</b> hat eine Mission gestoppt",
       "routineFinished": "<b>{{name}}</b> hat eine Routine abgeschlossen",
@@ -6172,8 +6173,7 @@
       "usageLimitReached": "<b>{{name}}</b> hat das Limit von {{amount}} erreicht",
       "usageLimitRequest": "<b>{{name}}</b> hat das Limit von {{amount}} erreicht und bittet um mehr",
       "usageLimitRaised": "<b>{{name}}</b> hat dein Limit für diesen Monat erhöht",
-      "usageLimitRefused": "<b>{{name}}</b> hat deine Bitte um mehr Nutzung abgelehnt",
-      "approvalDoing": "<b>{{name}}</b> möchte {{doing}}"
+      "usageLimitRefused": "<b>{{name}}</b> hat deine Bitte um mehr Nutzung abgelehnt"
     },
     "usageLimit": {
       "runs_one": "{{count}} Anfrage diesen Monat",
@@ -16450,6 +16450,9 @@
       "desktop_read": "Bildschirm lesen",
       "desktop_screenshot": "Screenshot aufnehmen",
       "desktop_ask_person": "Jemanden bitten, den Computer zu übernehmen",
+      "apps_list": "Geöffnete Apps ansehen",
+      "apps_read": "Eine App lesen",
+      "apps_act": "Eine App benutzen",
       "computer_use": "Computer nutzen",
       "computer_status": "Computer prüfen",
       "left_click": "Klicken",
@@ -16586,10 +16589,7 @@
       "list_videos": "Videos auflisten",
       "get_creator_info": "Post-Optionen ansehen",
       "get_post_status": "Upload-Status ansehen",
-      "upload_draft": "In die Entwürfe senden",
-      "apps_list": "Geöffnete Apps ansehen",
-      "apps_read": "Eine App lesen",
-      "apps_act": "Eine App benutzen"
+      "upload_draft": "In die Entwürfe senden"
     }
   },
   "toolReview": {
@@ -20851,6 +20851,7 @@
       "usage_wait_anyway": "{{name}} hat mich gebeten, trotzdem zu antworten.",
       "usage_paused": "{{agent}} hat diese Arbeit pausiert · {{plan}}-Abo bei {{percent}} % {{window}}",
       "usage_paused_budget": "{{agent}} hat diese Arbeit pausiert · Monatsbudget bei {{percent}} %",
+      "screen_in_use": "Gerade benutzt jemand meinen Bildschirm. Gib ihn mir zurück, dann mache ich hier weiter.",
       "work_auto_moved": "Das dauert eine Weile, also mache ich im Hintergrund weiter. Ich poste hier Updates, das nächste in etwa {{minutes}} Min.",
       "work_auto_movedOver": "Das dauert eine Weile, also mache ich im Hintergrund weiter. Ich poste hier Updates.",
       "moved_on": "Geht weiter in {{link}}",
