@@ -42,6 +42,7 @@ import {
   EmptyState,
   Filters,
   type HeaderAction,
+  IconButton,
   type IconName,
   LIST_AVATAR,
   LIST_INSET,
@@ -75,11 +76,12 @@ import { matches } from "../search/logic";
 import { AdminAskAdd } from "../shared/AdminAsk";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors, useDirectory, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
+import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { Tile } from "../shared/parts";
 import { useWaitingApprovals } from "../shared/queries";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { RetryLine } from "../shared/TeamSkyEmpty";
-import { TabScreen } from "../shell/TabScreen";
+import { SmallSearchField } from "../shell/TabScreen";
 import { UsageLimitActions } from "../usage/people";
 import { DecisionRow } from "./DecisionRow";
 import { decisionCount, noticeThumbPath, portalThumbPath } from "./decisions";
@@ -190,10 +192,24 @@ function ActivityPage() {
   // While words are typed only what they find shows: the page's other rows wait for "Cancelar".
   const asIs = !query.trim();
   return (
-    <TabScreen
+    // Pushed from the top bar's button (the owner, 4 December 2026: out of the tab bar), with its way back; the small
+    // title and the small search beside it (rule 5), "Limpar tudo" in the bar.
+    <PushedLargeTitle
       title={lab ? t("notifications.title") : t("mobile.vidro.place.decisions")}
-      find={{ query, onQuery: setQuery }}
-      {...(clearAll ? { actions: [clearAll] } : {})}
+      keyboard
+      aside={<SmallSearchField value={query} onChangeText={setQuery} placeholder={t("mobile.vidro.search")} />}
+      {...(clearAll
+        ? {
+            right: (
+              <IconButton
+                icon={clearAll.icon}
+                label={clearAll.label}
+                disabled={clearAll.disabled ?? false}
+                onPress={clearAll.onPress}
+              />
+            ),
+          }
+        : {})}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
     >
       <Filters
@@ -254,7 +270,18 @@ function ActivityPage() {
           )
         ) : null
       ) : days.length === 0 ? (
-        <EmptyState size="inline" title={t("mobile.activity.noneDone")} />
+        // Notificações lists what waits above the days: its line only when nothing shows at all (it said "Nada
+        // concluído" over four requests waiting).
+        lab && view === "history" ? (
+          waiting.filter(said).length > 0 ? null : (
+            <EmptyState
+              size="inline"
+              title={asIs ? t("mobile.activity.empty") : t("mobile.find.nothing", { q: query.trim() })}
+            />
+          )
+        ) : (
+          <EmptyState size="inline" title={t("mobile.activity.noneDone")} />
+        )
       ) : null}
       {/* Approved posts ready to schedule: a tap opens the day and time. */}
       {asIs && deciding && (chip === "all" || chip === "approve") && !list.isLoading ? (
@@ -311,7 +338,7 @@ function ActivityPage() {
           </Text>
         </Pressable>
       ) : null}
-    </TabScreen>
+    </PushedLargeTitle>
   );
 }
 

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { notificationHref } from "../../src/features/links/logic";
 import { memoryNotes } from "../../src/features/memory/notes";
-import { PLACES, placeItems, placeLook } from "../../src/features/shell/places";
+import { noticesButton, PLACES } from "../../src/features/shell/places";
 import { LAB_OUT, toolTiles } from "../../src/features/shell/tools";
 import { translator } from "./fixtures";
 
@@ -12,15 +12,18 @@ const ID = "0f3c2a4e-1111-4222-8333-944455556666";
 const ID2 = "0f3c2a4e-1111-4222-8333-944455556667";
 
 describe("the lab's shape on the phone: decisions in the conversation, fewer pages", () => {
-  test("Decisões' place is Notificações, the bell; outside the lab nothing changes", async () => {
+  test("Notificações is the top bar's bell, its count on it; Decisões' check with Modo Dev", async () => {
     const t = await translator("pt-BR");
-    const counts = { chats: 0, portal: 0, decisions: 2, review: 0, tools: 0 };
-    expect(placeItems(t, counts, true, true)[2]?.label).toBe("Notificações");
-    expect(placeItems(t, counts, true, false)[2]?.label).toBe("Decisões");
-    const decisions = PLACES[2];
-    if (!decisions) throw new Error("no place");
-    expect(placeLook(decisions, true)).toEqual({ sf: "bell", glyph: "bell" });
-    expect(placeLook(decisions, false)).toEqual({ sf: "checkmark.circle", glyph: "decisions" });
+    expect(noticesButton(t, 2, true)).toEqual({
+      icon: "bell",
+      label: "Notificações, 2 esperando",
+      count: 2,
+      badge: "2",
+    });
+    expect(noticesButton(t, 0, true)).toEqual({ icon: "bell", label: "Notificações", count: 0 });
+    expect(noticesButton(t, 140, false)).toMatchObject({ icon: "checkc", badge: "99+" });
+    expect(noticesButton(t, 0, false).label).toBe("Decisões");
+    expect(PLACES.map((p) => p.place)).not.toContain("decisions");
   });
 
   test("an approval's or a proposal's notice opens its conversation at the card", () => {

@@ -37,22 +37,22 @@ import { translator } from "./fixtures";
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
 
-describe("the five places (rule 3)", () => {
-  test("exactly Conversas, Portal, Decisões, Revisão and Ferramentas, in that order", () => {
-    expect(PLACES.map((p) => p.place)).toEqual(["chats", "portal", "decisions", "review", "tools"]);
-    // Links that already open Decisões and Revisão keep working.
-    expect(PLACES.map((p) => p.route)).toEqual(["(chats)", "portal", "activity", "reviews", "tools"]);
+describe("the places (rule 3)", () => {
+  test("Conversas, Gestão, Revisão and Ferramentas, in that order: what waits is the top bar's bell", () => {
+    expect(PLACES.map((p) => p.place)).toEqual(["chats", "portal", "review", "tools"]);
+    // Links that already open Revisão keep working; Notificações (`/activity`) is pushed from the top bar.
+    expect(PLACES.map((p) => p.route)).toEqual(["(chats)", "portal", "reviews", "tools"]);
   });
 
   test("a badge where something waits; Portal in every workspace, with none where the portal isn't this one's", async () => {
     const t = await translator("pt-BR");
-    const items = placeItems(t, { chats: 0, portal: 2, decisions: 3, review: 0, tools: 0 }, true);
-    expect(items.map((i) => i.badge)).toEqual([undefined, "2", "3", undefined, undefined]);
-    expect(items.map((i) => i.label)).toEqual(["Conversas", "Gestão", "Decisões", "Revisão", "Ferramentas"]);
+    const items = placeItems(t, { chats: 0, portal: 2, review: 3, tools: 0 }, true);
+    expect(items.map((i) => i.badge)).toEqual([undefined, "2", "3", undefined]);
+    expect(items.map((i) => i.label)).toEqual(["Conversas", "Gestão", "Revisão", "Ferramentas"]);
     expect(items[2]?.a11y).toBe("3 esperando");
     // Without the portal the tab stays (it says "Em breve"), never with a dot or a count, whatever was counted.
-    const off = placeItems(t, { chats: 0, portal: 2, decisions: 0, review: 0, tools: 0 }, false);
-    expect(off.map((i) => i.key)).toEqual(["(chats)", "portal", "activity", "reviews", "tools"]);
+    const off = placeItems(t, { chats: 0, portal: 2, review: 0, tools: 0 }, false);
+    expect(off.map((i) => i.key)).toEqual(["(chats)", "portal", "reviews", "tools"]);
     expect(off[1]).toEqual({ key: "portal", label: "Gestão" });
   });
 
@@ -343,16 +343,18 @@ describe("the glass costs nothing per frame", () => {
 });
 
 describe("search in place (Procurar grows over the title)", () => {
-  test("each of the five places filters itself as the words come, never a page of its own", () => {
+  test("each place filters itself as the words come, never a page of its own; Notificações too, pushed", () => {
     for (const file of [
       "features/chats/ChatsScreen.tsx",
-      "features/activity/ActivityScreen.tsx",
       "features/portal/PortalScreen.tsx",
       "features/review/ReviewsScreen.tsx",
       "features/shell/ToolsScreen.tsx",
     ]) {
       expect(src(file)).toContain("find={");
     }
+    expect(src("features/activity/ActivityScreen.tsx")).toContain(
+      "<SmallSearchField value={query} onChangeText={setQuery}",
+    );
     const tab = src("features/shell/TabScreen.tsx");
     // The caret and the selection in the lime; "Cancelar" clears the words and puts the title back.
     expect(tab).toContain("selectionColor={lime}");

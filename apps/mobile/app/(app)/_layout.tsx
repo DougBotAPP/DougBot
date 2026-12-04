@@ -209,6 +209,8 @@ function AppStack() {
       <Stack.Screen name="threads" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="missions" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="search" options={{ ...pushed, ...scrollUnder }} />
+      {/* What waits on the person, from the top bar's bell (out of the tab bar since 4 December 2026). */}
+      <Stack.Screen name="activity" options={{ ...pushed, ...scrollUnder }} />
       {/* WhatsApp (docs/adr/doug-0001-whatsapp-numbers.md): the numbers from Início, a number's conversations, one. */}
       <Stack.Screen name="whatsapp/index" options={{ ...pushed, ...scrollUnder }} />
       {/* A number's list and a conversation draw WhatsApp's own bars, the app's round back in them. */}
