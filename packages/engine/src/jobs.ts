@@ -108,6 +108,7 @@ import {
   type TaskCall,
   wakeConversationForTask,
 } from "./machine-tasks";
+import { MARKETPLACE_SYNC_LISTING_JOB, runMarketplaceListingSync } from "./marketplace/sync";
 import { isMediaAfterReply, isMediaOnly } from "./media";
 import { getMessage, type Message, referencedOf } from "./messages";
 import { checkMissionDone } from "./mission-delivery";
@@ -1460,6 +1461,14 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [SKILL_UPDATES_JOB]: async (job) => {
       if (!deps.skills) return;
       await runSkillUpdates(deps.skills, orgOf(job));
+    },
+    // Propagates a new Marketplace listing version via 3-way hash sync to opted-in installs.
+    [MARKETPLACE_SYNC_LISTING_JOB]: async (job) => {
+      if (!deps.artifacts?.blobs) return;
+      await runMarketplaceListingSync(
+        { db: deps.db, blobs: deps.artifacts.blobs, pubsub: deps.pubsub },
+        String(job.payload.listingId ?? ""),
+      );
     },
     // One-click accounts of personal connections that went with their person (`dropPersonalConnections`).
     [CONNECTOR_FORGET_JOB]: async (job) => {

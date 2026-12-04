@@ -317,7 +317,7 @@ import { AskAdminButton } from "@/components/AdminAsk";
 import { AgentActionReceipts } from "@/components/AgentActions";
 import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { AgentPanel } from "@/components/AgentPanel";
-import { ApprovalCompact, ApprovalGroupAsk } from "@/components/ApprovalAsk";
+import { ApprovalAsk, ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { AgentPanelContext, AgentPanelShownContext, useOpenAgentPanel } from "@/components/agent-panel-context";
 import { AgentSidebar } from "@/components/agents/AgentSidebar";
 import { ModelStandInLine } from "@/components/ai/ModelPicker";
@@ -434,6 +434,7 @@ import {
   askOf,
   createAskRegistry,
   type PendingAsk,
+  RequestHeadContext,
   sameAsk,
   showRequest,
   useExpired,
@@ -5431,7 +5432,8 @@ const TimelineRow = memo(function TimelineRow({
   const name = dir.authorName(m.author);
   // A group's agent row says its role and its time after its name, muted, as the mock ("Rosa  Design · 09:19",
   // docs/adr/doug-0055-redesign-vidro.md); a DM's rows name nobody (the look's `names`).
-  const namesShown = useContext(MessageLookContext)?.names !== false;
+  const msgLook = useContext(MessageLookContext);
+  const namesShown = msgLook?.names !== false;
   // Its role's first part ("Design", not "Design e capas"); the profile keeps the whole role (`shortRole`).
   const roleLine = agent && namesShown && !live && agent.role?.trim() ? shortRole(agent.role) : null;
   // What a routine found, told by its agent (`meta.routine`): a tag that opens the routine, and the report
@@ -5780,6 +5782,66 @@ const TimelineRow = memo(function TimelineRow({
   ]
     .filter(Boolean)
     .join(" · ");
+  // A message that is only a request (an approval, a question, a secret) says one time: when it was asked while it
+  // waits, when it ended once it has, never both (ADR 0273, addendum of 2026-12-03). In bubbles it is a bubble of its
+  // own: its name leads the card's top line and the asked time ends it. In the other looks its name line keeps the asked
+  // time until the card ends with its own (request-card.css). A grouped row keeps its own times.
+  const askOnly =
+    !live &&
+    !own &&
+    !(grouped && !waiting && !pair) &&
+    msgLook?.style !== "compact" &&
+    !bodyShown &&
+    !media &&
+    !voice &&
+    [approvalId, question, secretRequest].filter(Boolean).length === 1;
+  const bubbled = msgLook?.style === "bubbles";
+  const authorNode = m.author.id ? (
+    <>
+      <ProfileTrigger
+        actor={{ type: m.author.type, id: m.author.id }}
+        label={t("profile.of", { name })}
+        className="profile-trigger--name"
+      >
+        {name}
+      </ProfileTrigger>
+      {/* A person's written status: its emoji, its words on hover (ADR 0084). An agent's row has none
+          (docs/adr/doug-0055-redesign-vidro.md): its role and the time. */}
+      {m.author.type === "person" && m.author.id && <AuthorStatus actor={{ type: "person", id: m.author.id }} />}
+      {agent && namesShown && !live && (!askOnly || roleLine) && (
+        <span className="vd-who">
+          {askOnly ? roleLine : [roleLine, formatTime(i18n.language, m.createdAt)].filter(Boolean).join(" · ")}
+        </span>
+      )}
+      {reminder && (
+        <span className="msg-reminder">
+          <Icon name="bell" size={14} />
+          {t("channel.reminder")}
+        </span>
+      )}
+      {routine && !routineParts && (
+        <RoutineTag routine={routine} report={report} open={reportOpen} onToggle={() => setReportOpen((o) => !o)} />
+      )}
+      {via && <AppViaTag via={via} person={name} />}
+      {talker && (
+        <span
+          className="msg-reminder msg-talker"
+          title={t(talkerWaited(m.meta) ? "chat.notice.talkerWaitingTip" : "chat.notice.talkerTip")}
+        >
+          {t(talkerWaited(m.meta) ? "chat.notice.talkerWaiting" : "chat.notice.talker")}
+        </span>
+      )}
+      {helping && <ConsultHelpingTag consultation={helping} />}
+    </>
+  ) : (
+    name
+  );
+  const requestHead = askOnly
+    ? {
+        who: bubbled && namesShown ? authorNode : null,
+        time: bubbled ? <time dateTime={m.createdAt}>{formatTime(i18n.language, m.createdAt)}</time> : null,
+      }
+    : null;
   return (
     <>
       {pair}
@@ -5812,6 +5874,7 @@ const TimelineRow = memo(function TimelineRow({
           ) : undefined
         }
         bare={waiting || !bodyShown}
+        cardHead={askOnly && bubbled}
         quote={
           quoted || liveRef || page || relay ? (
             <>
@@ -5866,55 +5929,7 @@ const TimelineRow = memo(function TimelineRow({
             <Avatar kind="person" name={name} imageUrl={person?.image} />
           )
         }
-        author={
-          m.author.id ? (
-            <>
-              <ProfileTrigger
-                actor={{ type: m.author.type, id: m.author.id }}
-                label={t("profile.of", { name })}
-                className="profile-trigger--name"
-              >
-                {name}
-              </ProfileTrigger>
-              {/* A person's written status: its emoji, its words on hover (ADR 0084). An agent's row has none
-                  (docs/adr/doug-0055-redesign-vidro.md): its role and the time. */}
-              {m.author.type === "person" && m.author.id && (
-                <AuthorStatus actor={{ type: "person", id: m.author.id }} />
-              )}
-              {agent && namesShown && !live && (
-                <span className="vd-who">
-                  {[roleLine, formatTime(i18n.language, m.createdAt)].filter(Boolean).join(" · ")}
-                </span>
-              )}
-              {reminder && (
-                <span className="msg-reminder">
-                  <Icon name="bell" size={14} />
-                  {t("channel.reminder")}
-                </span>
-              )}
-              {routine && !routineParts && (
-                <RoutineTag
-                  routine={routine}
-                  report={report}
-                  open={reportOpen}
-                  onToggle={() => setReportOpen((o) => !o)}
-                />
-              )}
-              {via && <AppViaTag via={via} person={name} />}
-              {talker && (
-                <span
-                  className="msg-reminder msg-talker"
-                  title={t(talkerWaited(m.meta) ? "chat.notice.talkerWaitingTip" : "chat.notice.talkerTip")}
-                >
-                  {t(talkerWaited(m.meta) ? "chat.notice.talkerWaiting" : "chat.notice.talker")}
-                </span>
-              )}
-              {helping && <ConsultHelpingTag consultation={helping} />}
-            </>
-          ) : (
-            name
-          )
-        }
+        author={authorNode}
         time={
           live ? <RunClock run={live} /> : <time dateTime={m.createdAt}>{formatTime(i18n.language, m.createdAt)}</time>
         }
@@ -6071,243 +6086,251 @@ const TimelineRow = memo(function TimelineRow({
             <RunBrowserCard run={live} name={name} />
           </Parts>
         ) : (
-          <Parts resetKey={m}>
-            {routine && report && reportOpen && <RoutineReport text={report} />}
-            {routine && routineParts && (
-              <RoutineReportCard routineId={routine.id} name={routine.name} parts={routineParts} text={body} />
-            )}
-            {bodyShown && (
-              <MessageText key="body" style={workOver ? { opacity: 0.6 } : undefined}>
-                {decided && <ReviewDecisionHead decision={decided} mention={renderMention} />}
-                {(!decided || body.trim()) && (
-                  <ClippedBody lead={talk?.lead} whole={Boolean(answers)}>
-                    {(clip, lead) => (
-                      <MessageBody
-                        className={clip}
-                        body={lead ?? body}
-                        resolveMention={dir.mentionName}
-                        mentionTone={dir.mentionTone}
-                        renderMention={renderMention}
-                        wikiLink={wikiLink}
-                        channelRefs={channelRefsOf(m.meta)}
-                        accent={chartColorOf(agent)}
-                        answers={answers}
-                        pinFrom={
-                          m.author.type === "agent" && m.author.id && !m.local && !readOnly
-                            ? { messageId: m.id, agentId: m.author.id }
-                            : null
-                        }
-                      />
-                    )}
-                  </ClippedBody>
-                )}
-              </MessageText>
-            )}
-            {sources.length > 0 && (
-              <AnswerSources sources={sources} words={{ sources: t("channel.answers.sources") }} />
-            )}
-            {choiceReply && (
-              <p className="choice-reply">
-                <Icon name="check" size={14} />
-                <b>{choiceReplyLine(body)}</b>
-              </p>
-            )}
-            {media && <ChatMedia media={media} />}
-            {voice && <ChatVoice message={m} voice={voice} />}
-            {m.author.type === "agent" && meta.speedFallback === true && <SpeedFallbackLine agent={agent} />}
-            {m.author.type === "agent" && standIn && <ModelStandInLine text={standIn} agent={agent} meta={meta} />}
-            {(stopped.canceled || atLimit || providerCut) && (
-              <StoppedLine
-                runId={m.agentRunId}
-                byUserId={stopped.byUserId}
-                byAgentId={stopped.byAgentId}
-                code={stopped.code}
-                limit={providerCut ? "failed" : atLimit}
-                owner={
-                  m.author.type === "agent" && m.author.id
-                    ? {
-                        agentId: m.author.id,
-                        channelId: m.channelId,
-                        threadId: m.threadId ?? null,
-                        triggerMessageId:
-                          (typeof meta.triggerMessageId === "string" ? meta.triggerMessageId : null) ??
-                          replyContext?.messageId ??
-                          replyOf(m.meta)?.messageId ??
-                          null,
-                        before: m.createdAt,
-                        byUserId: stopped.byUserId,
-                      }
-                    : null
-                }
-                message={m}
-              />
-            )}
-            {local === "failed" && (
-              // Why it didn't go, then the one way out: the same text again, or back in the field when only a change
-              // to it can make it go.
-              <div className="ac-msg__unsent" role="alert">
-                <p className="ac-msg__error ac-iconline">
-                  <Icon name="alert" size={16} />
-                  <span>{sendFailureText(t, m.sendFailure, i18n.language)}</span>
+          <RequestHeadContext.Provider value={requestHead}>
+            <Parts resetKey={m}>
+              {routine && report && reportOpen && <RoutineReport text={report} />}
+              {routine && routineParts && (
+                <RoutineReportCard routineId={routine.id} name={routine.name} parts={routineParts} text={body} />
+              )}
+              {bodyShown && (
+                <MessageText key="body" style={workOver ? { opacity: 0.6 } : undefined}>
+                  {decided && <ReviewDecisionHead decision={decided} mention={renderMention} />}
+                  {(!decided || body.trim()) && (
+                    <ClippedBody lead={talk?.lead} whole={Boolean(answers)}>
+                      {(clip, lead) => (
+                        <MessageBody
+                          className={clip}
+                          body={lead ?? body}
+                          resolveMention={dir.mentionName}
+                          mentionTone={dir.mentionTone}
+                          renderMention={renderMention}
+                          wikiLink={wikiLink}
+                          channelRefs={channelRefsOf(m.meta)}
+                          accent={chartColorOf(agent)}
+                          answers={answers}
+                          pinFrom={
+                            m.author.type === "agent" && m.author.id && !m.local && !readOnly
+                              ? { messageId: m.id, agentId: m.author.id }
+                              : null
+                          }
+                        />
+                      )}
+                    </ClippedBody>
+                  )}
+                </MessageText>
+              )}
+              {sources.length > 0 && (
+                <AnswerSources sources={sources} words={{ sources: t("channel.answers.sources") }} />
+              )}
+              {choiceReply && (
+                <p className="choice-reply">
+                  <Icon name="check" size={14} />
+                  <b>{choiceReplyLine(body)}</b>
                 </p>
-                <button
-                  type="button"
-                  className="ac-link"
-                  onClick={() => (sendNeedsEdit(m.sendFailure) ? actions?.editUnsent(m) : actions?.retry(m))}
-                >
-                  {t(sendNeedsEdit(m.sendFailure) ? "channel.editSend" : "channel.retrySend")}
-                </button>
-              </div>
-            )}
-            {m.author.type === "agent" && !m.local && <AgentActionReceipts message={m} />}
-            {m.author.type === "agent" && !m.local && <HandedTaskChips message={m} />}
-            {!m.local && <ReviewCards message={m} />}
-            {m.author.type === "agent" && !m.local && <TeamChecks message={m} />}
-            {m.author.type === "agent" && !m.local && <ReachLines message={m} />}
-            {m.author.type === "agent" && !m.local && <FeedbackOfferRow message={m} />}
-            {agent &&
-              memoryUpdates
-                .filter((u) => u.action !== "proposed")
-                .map((u) => <MemoryChangeCard key={`${u.action}-${u.itemId}`} update={u} agentId={agent.id} />)}
-            {workShown && trailCards}
-            {lastOfRun && m.author.type === "agent" && m.author.id && replyRun && !m.local && (
-              <HeldBrowserCard
-                agentId={m.author.id}
-                runId={replyRun}
-                name={name}
-                enabled={Date.now() - Date.parse(m.createdAt) < HELD_RECENT_MS}
-              />
-            )}
-            {missionPlan && <MissionPlanCard plan={missionPlan} />}
-            {missionReview && <MissionReviewCard message={missionReview} />}
-            {missionSetup && <MissionSetupCard setup={missionSetup} threadId={m.threadId ?? null} />}
-            {missionReport && <MissionReportExtras report={missionReport} message={m} />}
-            {missionStart && <MissionStartLink message={m} />}
-            {missionLink && <MissionLinkCard link={missionLink} />}
-            {issueWork && (
-              <IssueWorkCard work={issueWork} authorId={m.author.type === "person" ? (m.author.id ?? null) : null} />
-            )}
-            {artifacts.length > 0 && <PickedFiles message={m} refs={artifacts} />}
-            {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. With the
+              )}
+              {media && <ChatMedia media={media} />}
+              {voice && <ChatVoice message={m} voice={voice} />}
+              {m.author.type === "agent" && meta.speedFallback === true && <SpeedFallbackLine agent={agent} />}
+              {m.author.type === "agent" && standIn && <ModelStandInLine text={standIn} agent={agent} meta={meta} />}
+              {(stopped.canceled || atLimit || providerCut) && (
+                <StoppedLine
+                  runId={m.agentRunId}
+                  byUserId={stopped.byUserId}
+                  byAgentId={stopped.byAgentId}
+                  code={stopped.code}
+                  limit={providerCut ? "failed" : atLimit}
+                  owner={
+                    m.author.type === "agent" && m.author.id
+                      ? {
+                          agentId: m.author.id,
+                          channelId: m.channelId,
+                          threadId: m.threadId ?? null,
+                          triggerMessageId:
+                            (typeof meta.triggerMessageId === "string" ? meta.triggerMessageId : null) ??
+                            replyContext?.messageId ??
+                            replyOf(m.meta)?.messageId ??
+                            null,
+                          before: m.createdAt,
+                          byUserId: stopped.byUserId,
+                        }
+                      : null
+                  }
+                  message={m}
+                />
+              )}
+              {local === "failed" && (
+                // Why it didn't go, then the one way out: the same text again, or back in the field when only a change
+                // to it can make it go.
+                <div className="ac-msg__unsent" role="alert">
+                  <p className="ac-msg__error ac-iconline">
+                    <Icon name="alert" size={16} />
+                    <span>{sendFailureText(t, m.sendFailure, i18n.language)}</span>
+                  </p>
+                  <button
+                    type="button"
+                    className="ac-link"
+                    onClick={() => (sendNeedsEdit(m.sendFailure) ? actions?.editUnsent(m) : actions?.retry(m))}
+                  >
+                    {t(sendNeedsEdit(m.sendFailure) ? "channel.editSend" : "channel.retrySend")}
+                  </button>
+                </div>
+              )}
+              {m.author.type === "agent" && !m.local && <AgentActionReceipts message={m} />}
+              {m.author.type === "agent" && !m.local && <HandedTaskChips message={m} />}
+              {!m.local && <ReviewCards message={m} />}
+              {m.author.type === "agent" && !m.local && <TeamChecks message={m} />}
+              {m.author.type === "agent" && !m.local && <ReachLines message={m} />}
+              {m.author.type === "agent" && !m.local && <FeedbackOfferRow message={m} />}
+              {agent &&
+                memoryUpdates
+                  .filter((u) => u.action !== "proposed")
+                  .map((u) => <MemoryChangeCard key={`${u.action}-${u.itemId}`} update={u} agentId={agent.id} />)}
+              {workShown && trailCards}
+              {lastOfRun && m.author.type === "agent" && m.author.id && replyRun && !m.local && (
+                <HeldBrowserCard
+                  agentId={m.author.id}
+                  runId={replyRun}
+                  name={name}
+                  enabled={Date.now() - Date.parse(m.createdAt) < HELD_RECENT_MS}
+                />
+              )}
+              {missionPlan && <MissionPlanCard plan={missionPlan} />}
+              {missionReview && <MissionReviewCard message={missionReview} />}
+              {missionSetup && <MissionSetupCard setup={missionSetup} threadId={m.threadId ?? null} />}
+              {missionReport && <MissionReportExtras report={missionReport} message={m} />}
+              {missionStart && <MissionStartLink message={m} />}
+              {missionLink && <MissionLinkCard link={missionLink} />}
+              {issueWork && (
+                <IssueWorkCard work={issueWork} authorId={m.author.type === "person" ? (m.author.id ?? null) : null} />
+              )}
+              {artifacts.length > 0 && <PickedFiles message={m} refs={artifacts} />}
+              {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. With the
                 work folded it ends the fold's line instead, after the tools (ADR doug-0046): one quiet line, never two. */}
-            {m.author.type === "agent" && !m.local && look !== "card" && <ProofLine message={m} />}
-            {/* Its tools after its words and what it changed: the same place live, kept and saved. The messages it read
+              {m.author.type === "agent" && !m.local && look !== "card" && <ProofLine message={m} />}
+              {/* Its tools after its words and what it changed: the same place live, kept and saved. The messages it read
                 stay in sight when the rest folds. */}
-            {keptShown && keptSteps && seenLive ? (
-              <LiveTools
-                work={keptSteps}
-                agentName={name}
-                color={colorOf(agent)}
-                steerNote={steerNote}
-                done
-                stopped={stopped.canceled}
-              />
-            ) : null}
-            {/* A question to another agent (in their DM) carries the asking run: its work shows on that run's reply. */}
-            {workShown && savedShown && replyRun && (
-              <SavedTools
-                runId={replyRun}
-                meta={m.meta}
-                agentName={agent?.name ?? name}
-                color={colorOf(agent)}
-                skipScreens={onCards}
-              />
-            )}
-            {/* Long work: one card with what it delivered and its steps folded; a quick reply: one quiet line opening
+              {keptShown && keptSteps && seenLive ? (
+                <LiveTools
+                  work={keptSteps}
+                  agentName={name}
+                  color={colorOf(agent)}
+                  steerNote={steerNote}
+                  done
+                  stopped={stopped.canceled}
+                />
+              ) : null}
+              {/* A question to another agent (in their DM) carries the asking run: its work shows on that run's reply. */}
+              {workShown && savedShown && replyRun && (
+                <SavedTools
+                  runId={replyRun}
+                  meta={m.meta}
+                  agentName={agent?.name ?? name}
+                  color={colorOf(agent)}
+                  skipScreens={onCards}
+                />
+              )}
+              {/* Long work: one card with what it delivered and its steps folded; a quick reply: one quiet line opening
                 its steps (ADR doug-0046 addendum 2026-11-27, doug-0040). A background work's card is its own. */}
-            {look === "card" && m.longWork && !m.local ? (
-              <MessageWorkLine
-                message={m}
-                replyCount={threadLine?.count ?? 0}
-                inThread={!threadsView && (m.threadId ?? m.id) === (m.longWork.threadId ?? m.longWork.anchorMessageId)}
-              />
-            ) : look === "card" ? (
-              <ReplyCard
-                tone="done"
-                title={replyCardDone(t, replyDurationMs(m.meta))}
-                chips={<ProofLine message={m} />}
-                stepsLabel={stepCount > 0 ? t("work.card.stepsAll", { count: stepCount }) : null}
-                steps={foldedSteps}
-              />
-            ) : look === "line" ? (
-              <ReplyLine label={replyLineText(t, { done: true, steps: stepCount })}>{foldedSteps}</ReplyLine>
-            ) : null}
-            {/* What waits for a person's click comes last, after the words and the tools. */}
-            {approvalId && (
-              <MessageApproval messageId={m.id} approvalId={approvalId} agent={agent} members={dir.memberById} />
-            )}
-            {proposalId && <InlineProposal proposalId={proposalId} />}
-            {agent &&
-              memoryUpdates
-                .filter((u) => u.action === "proposed")
-                .map((u) => <MemoryChangeCard key={`${u.action}-${u.itemId}`} update={u} agentId={agent.id} />)}
-            {memoryReviewNotice && (
-              <MemoryReviewNotice message={m} notice={memoryReviewNotice} agentId={agent?.id ?? m.author.id ?? null} />
-            )}
-            {skillSuggestion && (agent?.id || m.author.id) && (
-              <SkillSuggestionCard
-                message={m}
-                suggestion={skillSuggestion}
-                agentId={agent?.id ?? m.author.id ?? ""}
-                readOnly={readOnly}
-              />
-            )}
-            {waitNotice && <WaitingCard notice={waitNotice} agentId={m.author.id ?? null} />}
-            {m.author.type === "agent" && <WaitToolOffAction meta={meta} />}
-            {deviceWait && <DeviceWaitCard wait={deviceWait} message={m} />}
-            {noAi && <NoAiCard message={m} />}
-            {actionCard && <ActionCard message={m} />}
-            {filesFix && m.author.id && <FailedRunFix code={filesFix} agentId={m.author.id} />}
-            {m.author.type === "agent" && !m.local && m.meta?.replyChips ? <ReplyChips message={m} /> : null}
-            {pushAsk?.messageId === m.id && !readOnly && <PushAskInline agent={agent} onClose={pushAsk.close} />}
-            {usageWait?.closed ? (
-              <UsageWaitClosed message={m} wait={{ ...usageWait, closed: usageWait.closed }} />
-            ) : (
-              usageWait && !usageWait.canceled && !usageWait.ended && <UsageWaitCancel message={m} wait={usageWait} />
-            )}
-            {question && <QuestionCard question={question} />}
-            {secretRequest && <SecretCard request={secretRequest} runId={m.agentRunId} />}
-            {browserHandoff && <BrowserHandoffCard handoff={browserHandoff} />}
-            {missionDecision && <MissionDecisionCard message={missionDecision} />}
-            {missionDelivery && <MissionDeliveryCard message={missionDelivery} />}
-            {missionCommand && <MissionCommandCard command={missionCommand} />}
-            {missionSuggestion && <MissionSuggestionBar message={m} suggestion={missionSuggestion} />}
-            {/* Everyone's reactions (👍/👎 on an agent's reply are its feedback, in the same pills). */}
-            {!m.local && !readOnly && <MessageReactions messageId={m.id} initial={m.reactions} feedback={feedback} />}
-            {/* A "Responder" thread went on from here: its line (opens the panel). A background-work anchor already
+              {look === "card" && m.longWork && !m.local ? (
+                <MessageWorkLine
+                  message={m}
+                  replyCount={threadLine?.count ?? 0}
+                  inThread={
+                    !threadsView && (m.threadId ?? m.id) === (m.longWork.threadId ?? m.longWork.anchorMessageId)
+                  }
+                />
+              ) : look === "card" ? (
+                <ReplyCard
+                  tone="done"
+                  title={replyCardDone(t, replyDurationMs(m.meta))}
+                  chips={<ProofLine message={m} />}
+                  stepsLabel={stepCount > 0 ? t("work.card.stepsAll", { count: stepCount }) : null}
+                  steps={foldedSteps}
+                />
+              ) : look === "line" ? (
+                <ReplyLine label={replyLineText(t, { done: true, steps: stepCount })}>{foldedSteps}</ReplyLine>
+              ) : null}
+              {/* What waits for a person's click comes last, after the words and the tools. */}
+              {approvalId && (
+                <MessageApproval messageId={m.id} approvalId={approvalId} agent={agent} members={dir.memberById} />
+              )}
+              {proposalId && <InlineProposal proposalId={proposalId} />}
+              {agent &&
+                memoryUpdates
+                  .filter((u) => u.action === "proposed")
+                  .map((u) => <MemoryChangeCard key={`${u.action}-${u.itemId}`} update={u} agentId={agent.id} />)}
+              {memoryReviewNotice && (
+                <MemoryReviewNotice
+                  message={m}
+                  notice={memoryReviewNotice}
+                  agentId={agent?.id ?? m.author.id ?? null}
+                />
+              )}
+              {skillSuggestion && (agent?.id || m.author.id) && (
+                <SkillSuggestionCard
+                  message={m}
+                  suggestion={skillSuggestion}
+                  agentId={agent?.id ?? m.author.id ?? ""}
+                  readOnly={readOnly}
+                />
+              )}
+              {waitNotice && <WaitingCard notice={waitNotice} agentId={m.author.id ?? null} />}
+              {m.author.type === "agent" && <WaitToolOffAction meta={meta} />}
+              {deviceWait && <DeviceWaitCard wait={deviceWait} message={m} />}
+              {noAi && <NoAiCard message={m} />}
+              {actionCard && <ActionCard message={m} />}
+              {filesFix && m.author.id && <FailedRunFix code={filesFix} agentId={m.author.id} />}
+              {m.author.type === "agent" && !m.local && m.meta?.replyChips ? <ReplyChips message={m} /> : null}
+              {pushAsk?.messageId === m.id && !readOnly && <PushAskInline agent={agent} onClose={pushAsk.close} />}
+              {usageWait?.closed ? (
+                <UsageWaitClosed message={m} wait={{ ...usageWait, closed: usageWait.closed }} />
+              ) : (
+                usageWait && !usageWait.canceled && !usageWait.ended && <UsageWaitCancel message={m} wait={usageWait} />
+              )}
+              {question && <QuestionCard question={question} />}
+              {secretRequest && <SecretCard request={secretRequest} runId={m.agentRunId} />}
+              {browserHandoff && <BrowserHandoffCard handoff={browserHandoff} />}
+              {missionDecision && <MissionDecisionCard message={missionDecision} />}
+              {missionDelivery && <MissionDeliveryCard message={missionDelivery} />}
+              {missionCommand && <MissionCommandCard command={missionCommand} />}
+              {missionSuggestion && <MissionSuggestionBar message={m} suggestion={missionSuggestion} />}
+              {/* Everyone's reactions (👍/👎 on an agent's reply are its feedback, in the same pills). */}
+              {!m.local && !readOnly && <MessageReactions messageId={m.id} initial={m.reactions} feedback={feedback} />}
+              {/* A "Responder" thread went on from here: its line (opens the panel). A background-work anchor already
                 opens that panel from its card (and shows the reply count there), so no second chip under it (ADR 0121
                 addendum 2026-11-29). */}
-            {threadLine &&
-              !(look === "card" && m.longWork && !m.local) &&
-              (closedByItself(threadLine.thread) ? (
-                <ClosedThreadLine thread={threadLine.thread} under />
-              ) : (
-                <ThreadReplyLine
-                  thread={threadLine.thread}
-                  count={threadLine.count}
-                  workShown={Boolean(m.longWork && !workOver)}
+              {threadLine &&
+                !(look === "card" && m.longWork && !m.local) &&
+                (closedByItself(threadLine.thread) ? (
+                  <ClosedThreadLine thread={threadLine.thread} under />
+                ) : (
+                  <ThreadReplyLine
+                    thread={threadLine.thread}
+                    count={threadLine.count}
+                    workShown={Boolean(m.longWork && !workOver)}
+                  />
+                ))}
+              {/* Its agents answer in its thread (ADR 0214) and no reply is there yet: who is replying. */}
+              {inChannel && !threadLine && !m.threadId && !m.local && !threadKnown && (
+                <ThreadReplyingLine messageId={m.id} channelId={m.channelId} />
+              )}
+              {feedback && (
+                <MessageFeedback
+                  messageId={m.id}
+                  agentName={agent?.name ?? t("channel.unknownAgent")}
+                  active={active}
+                  initial={m.reactions}
+                  quick={<ReplyButton message={m} />}
+                  more={<MessageMoreMenu entries={menu.more} />}
                 />
-              ))}
-            {/* Its agents answer in its thread (ADR 0214) and no reply is there yet: who is replying. */}
-            {inChannel && !threadLine && !m.threadId && !m.local && !threadKnown && (
-              <ThreadReplyingLine messageId={m.id} channelId={m.channelId} />
-            )}
-            {feedback && (
-              <MessageFeedback
-                messageId={m.id}
-                agentName={agent?.name ?? t("channel.unknownAgent")}
-                active={active}
-                initial={m.reactions}
-                quick={<ReplyButton message={m} />}
-                more={<MessageMoreMenu entries={menu.more} />}
-              />
-            )}
-            {feedback && <CorrectionAsk message={m} agentName={agent?.name ?? t("channel.unknownAgent")} />}
-            {(personBar || agentCardBar) && !(mediaAfter && readOnly) && !readOnly && (
-              <PersonMessageActions message={m} authorName={name} more={menu.more} />
-            )}
-            {menu.dialog}
-          </Parts>
+              )}
+              {feedback && <CorrectionAsk message={m} agentName={agent?.name ?? t("channel.unknownAgent")} />}
+              {(personBar || agentCardBar) && !(mediaAfter && readOnly) && !readOnly && (
+                <PersonMessageActions message={m} authorName={name} more={menu.more} />
+              )}
+              {menu.dialog}
+            </Parts>
+          </RequestHeadContext.Provider>
         )}
       </Message>
     </>
@@ -6361,8 +6384,7 @@ function MessageApproval({
   // One card, waiting or decided: several requests list on it, each row with how it ended.
   if (items.length > 1)
     return <ApprovalGroupAsk items={items.map((a) => asOfNow(a))} agent={agent} members={members} />;
-  // One request: the mock's card, the rest behind "Ver antes" (docs/adr/doug-0055-redesign-vidro.md).
-  return <ApprovalCompact approval={approval} agent={agent} members={members} />;
+  return <ApprovalAsk approval={approval} agent={agent} members={members} />;
 }
 
 /** Above this many members the channel details list gets a search field. */

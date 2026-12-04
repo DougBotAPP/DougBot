@@ -4169,15 +4169,18 @@
     "lead": "Wanneer {{name}} iemand vraagt voordat er iets gebeurt.",
     "always": {
       "title": "Altijd vragen",
-      "text": "Vraagt voordat er iets verandert, hier, op zijn computer of in een app."
+      "text": "Vraagt voordat er iets verandert, hier, op zijn computer of in een app.",
+      "when": "Altijd"
     },
     "risky": {
       "title": "Alleen wat riskant is",
-      "text": "Vraagt voor verwijderen, verzenden of betalen."
+      "text": "Vraagt voor verwijderen, verzenden of betalen.",
+      "when": "Alleen bij risico"
     },
     "never": {
       "title": "Nooit vragen",
-      "text": "Vraagt nooit, ook niet bij merge, deploy, betalingen en routines."
+      "text": "Vraagt nooit, ook niet bij merge, deploy, betalingen en routines.",
+      "when": "Nooit"
     },
     "change": "Wijzigen wanneer hij vraagt",
     "now": "{{name}} nu: {{level}}.",
@@ -4189,7 +4192,10 @@
     "workspaceLead": "Wanneer agents iemand vragen voordat ze iets doen.",
     "workspaceHelp": "Elke agent volgt deze keuze tot iemand die van de agent wijzigt op zijn pagina.",
     "ownAgents_one": "{{count}} agent heeft een eigen keuze en verandert niet.",
-    "ownAgents_other": "{{count}} agents hebben een eigen keuze en veranderen niet."
+    "ownAgents_other": "{{count}} agents hebben een eigen keuze en veranderen niet.",
+    "whenAsks": "Vragen voordat er iets gebeurt",
+    "likeWorkspace": "zoals de workspace",
+    "whenAsksLine": "Vragen voordat er iets gebeurt: {{level}}"
   },
   "agentTwins": {
     "title": "In je andere workspaces",
@@ -5139,7 +5145,8 @@
     "failed": "Kon het niet leveren. Staat de computer van de agent aan?",
     "changed": "Dit verzoek is gewijzigd terwijl je antwoordde. Er is niets verzonden. Stuur het opnieuw.",
     "empty": "Typ de waarde.",
-    "tooLarge": "Te groot (maximaal 16 KB)."
+    "tooLarge": "Te groot (maximaal 16 KB).",
+    "accountShort": "gebruiker {{username}}"
   },
   "agentSecrets": {
     "title": "Geheimen",
@@ -5557,7 +5564,8 @@
       "codeBox": "Cijfer {{n}} van {{total}}",
       "codeShort_one": "Typ het cijfer.",
       "codeShort_other": "Typ alle {{count}} cijfers.",
-      "codeWhere": "Alleen de browser van {{agent}} typt het, op {{host}}."
+      "codeWhere": "Alleen de browser van {{agent}} typt het, op {{host}}.",
+      "saveFor": "Opslaan in de Vault voor {{agent}}"
     }
   },
   "question": {
@@ -5671,7 +5679,7 @@
     "askManyOther_other": "Ik heb een akkoord nodig om met deze {{count}} door te gaan:",
     "all": {
       "approve": "Alles goedkeuren",
-      "refuse": "Niet nu voor alles",
+      "refuse": "Alles weigeren",
       "partial": "Je kunt over {{mine}} van de {{count}} beslissen: Alles goedkeuren geldt alleen daarvoor. De rest wacht op {{who}}.",
       "partialAdmin": "een beheerder",
       "waitingCount_one": "{{count}} wachtend",
@@ -5770,7 +5778,6 @@
     "refusedByYou": "Geweigerd door jou · {{when}}",
     "expiresIn": "Verloopt over {{time}}",
     "expired": "Verlopen",
-    "expiresDetail": "verloopt over {{time}}",
     "ahead": {
       "line": "Keurt een toekomstige actie goed: die wordt {{when}} vanzelf uitgevoerd, zonder opnieuw te vragen",
       "scheduled": "Gepland voor {{when}}",
@@ -5807,12 +5814,53 @@
         "other": "{{target}} goedkeuren"
       },
       "github": {
-        "merge_pull_request": "PR #{{number}} in {{repo}} mergen",
+        "merge_pull_request": "PR #{{number}} mergen",
         "pull_request_review_write": "PR #{{number}} in {{repo}} beoordelen",
         "actions_run_trigger": "{{method}} in {{repo}} uitvoeren",
-        "delete_repository": "Repository {{repo}} verwijderen"
+        "delete_repository": "Repository {{repo}} verwijderen",
+        "pull": {
+          "body": "Beschrijving van PR #{{number}} bijwerken",
+          "title": "PR #{{number}} hernoemen",
+          "close": "PR #{{number}} sluiten",
+          "reopen": "PR #{{number}} heropenen",
+          "other": "PR #{{number}} wijzigen"
+        },
+        "issue": {
+          "body": "Beschrijving van issue #{{number}} bijwerken",
+          "title": "Issue #{{number}} hernoemen",
+          "close": "Issue #{{number}} sluiten",
+          "reopen": "Issue #{{number}} heropenen",
+          "other": "Issue #{{number}} wijzigen"
+        },
+        "comment": "Reageren op issue #{{number}}",
+        "createIssue": "Issue “{{title}}” aanmaken",
+        "createPull": "PR “{{title}}” openen"
       }
-    }
+    },
+    "change": {
+      "description": "Nieuwe beschrijving",
+      "comment": "Reactie",
+      "message": "Bericht",
+      "text": "Tekst"
+    },
+    "warning": {
+      "production": "Gaat naar productie",
+      "leaves": "Verlaat het bedrijf · kan niet ongedaan worden gemaakt",
+      "leavesPersonal": "Gaat naar iemand anders · kan niet ongedaan worden gemaakt",
+      "noUndo": "Kan niet ongedaan worden gemaakt",
+      "revert": "Kan ongedaan worden gemaakt met een revert",
+      "unsent": "Blijft bij de concepten: er wordt niets verstuurd"
+    },
+    "seeAll": "Alles bekijken",
+    "seeRequest": "Hele verzoek bekijken",
+    "seeWholeText": "Hele tekst bekijken",
+    "requestDetails": "Details van het verzoek",
+    "validUntil": "Geldig tot {{when}}",
+    "asksYou": "<b>{{name}}</b> vraagt om je goedkeuring",
+    "asksAny": "<b>{{name}}</b> vraagt om goedkeuring",
+    "openIn": "Openen in {{service}}",
+    "from": "vanaf {{mailbox}}",
+    "nextTime": "Volgende keer"
   },
   "home": {
     "apps": {
@@ -6117,7 +6165,8 @@
       "usageLimitReached": "<b>{{name}}</b> heeft de limiet van {{amount}} bereikt",
       "usageLimitRequest": "<b>{{name}}</b> heeft de limiet van {{amount}} bereikt en vraagt om meer",
       "usageLimitRaised": "<b>{{name}}</b> heeft je limiet voor deze maand verhoogd",
-      "usageLimitRefused": "<b>{{name}}</b> heeft je verzoek om meer gebruik afgewezen"
+      "usageLimitRefused": "<b>{{name}}</b> heeft je verzoek om meer gebruik afgewezen",
+      "approvalDoing": "<b>{{name}}</b> wil {{doing}}"
     },
     "usageLimit": {
       "runs_one": "{{count}} verzoek deze maand",
@@ -6252,7 +6301,6 @@
     },
     "summary_one": "{{count}} verzoek wacht op jou",
     "summary_other": "{{count}} verzoeken wachten op jou",
-    "urgent": "het dringendste verloopt over {{time}}",
     "nothing": "Er wacht nu niets op jou.",
     "search": "Verzoeken zoeken",
     "filters": "Filter",
@@ -6275,8 +6323,6 @@
       "draft": "wil een e-mailconcept opslaan",
       "other": "vraagt om goedkeuring"
     },
-    "left": "{{time}} om te beslissen",
-    "leftUrgent": "verloopt over {{time}}",
     "trait": {
       "production": "Productie",
       "irreversible": "Kan niet ongedaan worden",
@@ -6403,7 +6449,7 @@
         "readsOnly": "Leest alleen"
       },
       "undo": "Ongedaan maken",
-      "deadline": "Resterende tijd",
+      "deadline": "Geldig tot",
       "decides": "Wie beslist",
       "state": "Status",
       "why": "Waarom {{name}} het vraagt",
@@ -20824,6 +20870,10 @@
       "label": "Item openen",
       "description": "Opent een herinnering of bericht volledig."
     },
+    "product_help": {
+      "label": "Helppagina's lezen",
+      "description": "Zoekt in de helppagina's op hoe DougBot werkt, om vragen over de app te beantwoorden."
+    },
     "remember": {
       "label": "Onthouden",
       "description": "Bewaart wat de agent leerde: een correctie, een voorkeur, een feit."
@@ -21338,7 +21388,6 @@
     "card": {
       "group": "Hulpvraag van {{name}} in de browser",
       "group_female": "Hulpvraag van {{name}} in de browser",
-      "left": "Nog {{time}}",
       "where": "In de browser van {{name}}",
       "where_female": "In de browser van {{name}}",
       "open": "Openen",
@@ -22173,10 +22222,10 @@
       "offline": "Offline sinds {{time}}"
     },
     "ask": {
-      "banner": "{{name}} heeft je nodig: “{{ask}}” · {{time}}",
-      "banner_female": "{{name}} heeft je nodig: “{{ask}}” · {{time}}",
-      "bannerOther": "{{name}} vroeg {{person}}: “{{ask}}” · {{time}}",
-      "bannerOther_female": "{{name}} vroeg {{person}}: “{{ask}}” · {{time}}"
+      "banner": "{{name}} heeft je nodig: “{{ask}}”",
+      "banner_female": "{{name}} heeft je nodig: “{{ask}}”",
+      "bannerOther": "{{name}} vroeg {{person}}: “{{ask}}”",
+      "bannerOther_female": "{{name}} vroeg {{person}}: “{{ask}}”"
     },
     "state": {
       "opening": "Computer van {{name}} openen…",

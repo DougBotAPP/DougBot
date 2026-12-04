@@ -726,6 +726,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         const w = options?.w && options.w > 0 ? `?w=${Math.round(options.w)}` : "";
         return `${base}${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/pages/${page}${w}`;
       },
+      pagesZipUrl: (orgId, reviewId, version, options) => {
+        const name = options?.name ? `?name=${encodeURIComponent(options.name)}` : "";
+        return `${base}${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/pages.zip${name}`;
+      },
       source: async (orgId, reviewId, version) =>
         (await files.blob(`${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/source`)).text(),
       saveDesign: (orgId, reviewId, input) =>

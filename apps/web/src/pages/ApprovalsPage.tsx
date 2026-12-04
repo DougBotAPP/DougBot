@@ -20,7 +20,6 @@ import {
   approveAlwaysAlso,
   approveAlwaysOn,
   byAsked,
-  cardDeadline,
   type LinePlace,
   RUNNING_FOR_MS,
   runKeys,
@@ -53,7 +52,7 @@ import {
   lowerFirst,
   nextLabel,
   relativeTime,
-  timeLeft,
+  whenAt,
 } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { connectorName } from "@dougbot/client/lib/scopes";
@@ -70,7 +69,6 @@ import {
   DialogBody,
   DialogFooter,
   EmptyState,
-  ExpiryFuse,
   type Fact,
   FactStrip,
   Field,
@@ -157,8 +155,6 @@ export interface ApprovalsSearchState {
   filter?: ApprovalFilter;
   q?: string;
 }
-const TTL_MS = 24 * 3_600_000;
-const URGENT_MS = 3_600_000;
 
 /**
  * Where an approval goes on this screen. `queued`: approved, its turn not come yet (a request the agent asked before
@@ -233,7 +229,7 @@ function scalars(params: Record<string, unknown>) {
 }
 
 /** A GitHub PR the action points at, when its values say so. */
-function prLink(a: Approval) {
+export function prLink(a: Approval) {
   if (a.connector !== "github") return null;
   const p = a.params ?? {};
   const pr = p.pullNumber ?? p.pull_number ?? p.pr ?? p.number;
@@ -301,9 +297,6 @@ export function ApprovalsPage({
     .sort((a, b) => decidedAt(b).localeCompare(decidedAt(a)));
   const waiting = open.filter((a) => a.status === "pending");
   const mine = waiting.filter((a) => a.canDecide);
-  // The list goes in the order asked; the header's warning is about the one closest to its deadline.
-  const urgent = mine.reduce<Approval | undefined>((u, a) => (!u || a.expiresAt < u.expiresAt ? a : u), undefined);
-  const urgentLeft = urgent && new Date(urgent.expiresAt).getTime() - Date.now();
   const shownOpen = filter === "pending" || filter === "all" ? open.filter(matches) : [];
   const shownDecided = decided.filter((a) => matches(a) && (filter === "all" || bucketOf(phaseOf(a)) === filter));
   // The rows in the order shown (each card's requests together): what J/K walk, and the first opens beside the list.
@@ -410,18 +403,7 @@ export function ApprovalsPage({
         <div className="ap__main">
           <PageHeader
             title={t("approvals.title")}
-            meta={
-              waitingYou > 0 ? (
-                <>
-                  {t("approvals.summary", { count: waitingYou })}
-                  {urgentLeft && urgentLeft <= 2 * URGENT_MS
-                    ? ` · ${t("approvals.urgent", { time: timeLeft(t, urgent.expiresAt) ?? "" })}`
-                    : ""}
-                </>
-              ) : (
-                t("approvals.nothing")
-              )
-            }
+            meta={waitingYou > 0 ? t("approvals.summary", { count: waitingYou }) : t("approvals.nothing")}
           />
           <ApprovalsTabs value="requests" />
           <Toolbar
@@ -684,26 +666,39 @@ type ApprovalVia = {
 };
 
 /** What an approval goes through: a mailbox, a server connected by address, a catalog connector, or the app itself. */
-function useApprovalVia(approval: Approval): ApprovalVia {
+export function useApprovalVia(approval: Approval): ApprovalVia {
+  return useApprovalVias([approval])(approval);
+}
+
+/**
+ * What each request goes through, as `useApprovalVia` says it, for a list read at once (a digest's rows): the servers
+ * connected by address are asked for only when one of the requests goes through one.
+ */
+export function useApprovalVias(list: readonly Pick<Approval, "connector">[]): (approval: Approval) => ApprovalVia {
   const { t } = useTranslation();
   const { org } = useOrg();
   const catalog = useCatalog();
-  // A server connected by address (`custom:{connectionId}`): its own name, and the preset's icon when it came from one.
-  const customId = approval.connector?.startsWith("custom:") ? approval.connector.slice("custom:".length) : null;
-  const servers = useCustomServers(org.id, customId !== null);
-  // An email goes through a mailbox, not a catalog connector ("email" has no entry): the box and its provider.
-  if (approval.email)
-    return { kind: "mail", name: approval.email.mailbox, account: approval.email.provider, def: null };
-  if (!approval.connector) return { kind: "own", name: t("approvals.panel.builtIn"), account: null, def: null };
-  const server = customId ? servers.data?.find((s) => s.id === customId) : undefined;
-  const custom = server ? fromServer(server, catalog.data?.connectors ?? []) : null;
-  const def = custom ? custom.def : (catalog.data?.connectors.find((c) => c.id === approval.connector) ?? null);
-  const name = custom
-    ? itemName(t, custom)
-    : customId
-      ? t("approvals.panel.orgConnector")
-      : connectorName(t, def ?? { id: approval.connector, label: approval.connector });
-  return { kind: "connector", name, account: approval.connectorAccount ?? null, def, image: custom?.image };
+  const servers = useCustomServers(
+    org.id,
+    list.some((a) => a.connector?.startsWith("custom:")),
+  );
+  return (approval) => {
+    // An email goes through a mailbox, not a catalog connector ("email" has no entry): the box and its provider.
+    if (approval.email)
+      return { kind: "mail", name: approval.email.mailbox, account: approval.email.provider, def: null };
+    if (!approval.connector) return { kind: "own", name: t("approvals.panel.builtIn"), account: null, def: null };
+    // A server connected by address (`custom:{connectionId}`): its own name, and its preset's icon when it has one.
+    const customId = approval.connector.startsWith("custom:") ? approval.connector.slice("custom:".length) : null;
+    const server = customId ? servers.data?.find((s) => s.id === customId) : undefined;
+    const custom = server ? fromServer(server, catalog.data?.connectors ?? []) : null;
+    const def = custom ? custom.def : (catalog.data?.connectors.find((c) => c.id === approval.connector) ?? null);
+    const name = custom
+      ? itemName(t, custom)
+      : customId
+        ? t("approvals.panel.orgConnector")
+        : connectorName(t, def ?? { id: approval.connector, label: approval.connector });
+    return { kind: "connector", name, account: approval.connectorAccount ?? null, def, image: custom?.image };
+  };
 }
 
 function ViaGlyph({ via }: { via: ApprovalVia }) {
@@ -762,10 +757,13 @@ const isField = (key: string): key is (typeof FIELDS)[number] => (FIELDS as read
 export function ExactAction({
   approval,
   max,
+  without,
   bare,
 }: {
   approval: Approval;
   max?: number;
+  /** A value shown on its own above (the text a request writes): left out of the rows, kept in the technical details. */
+  without?: string;
   /** Without the connector line and "Só lê" (the review's facts say both). */
   bare?: boolean;
 }) {
@@ -781,10 +779,14 @@ export function ExactAction({
     const k = key.replace(/_id$/, "");
     return isField(k) ? t(`approvals.fields.${k}`) : undefined;
   };
-  const values = approvalValues(
-    approval,
-    full ? { long: true, code: false, label, ids: !simple } : { max, code: false, label, ids: !simple },
-  );
+  const opts = full ? { long: true, code: false, label, ids: !simple } : { max, code: false, label, ids: !simple };
+  const omitted = without
+    ? approvalValues(
+        { ...approval, params: { [without]: approval.params?.[without] } },
+        { ...opts, max: undefined },
+      )[0]?.[0]
+    : undefined;
+  const values = approvalValues(approval, opts).filter(([k]) => k !== omitted);
   const code = full ? approvalCode(approval) : [];
   // A code action: which language it runs in says nothing to its reader (it is in the technical details), and its
   // saved keys go by what they are.
@@ -833,15 +835,6 @@ export function ExactAction({
       )}
     </div>
   );
-}
-
-/** The time a decision has left ("23 h para decidir", "expira em 12 min"): an approval's, or any request's. */
-export function expiryText(t: TFunction, a: Pick<Approval, "expiresAt">) {
-  const left = timeLeft(t, a.expiresAt);
-  if (!left) return t("approval.expired");
-  return new Date(a.expiresAt).getTime() - Date.now() <= URGENT_MS
-    ? t("approvals.leftUrgent", { time: left })
-    : t("approvals.left", { time: left });
 }
 
 /** Approve: one click, or a hold for high risk (let go early and nothing happens). */
@@ -1218,7 +1211,10 @@ export function RefuseBox({
   );
 }
 
-/** Where a list row of a request goes: its agent, what it wants in one line, where and when, its time left. */
+/**
+ * Where a list row of a request goes: its agent, what it wants in one line, where and when it was asked, and who it
+ * waits for when that isn't the viewer. Nothing counts down on it (ADR 0273).
+ */
 function ReqRow({ approval: a, selected, onOpen }: { approval: Approval; selected: boolean; onOpen: () => void }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -1228,7 +1224,6 @@ function ReqRow({ approval: a, selected, onOpen }: { approval: Approval; selecte
   const p = usePhase(a);
   const place = useLinePlace(a);
   const via = useApprovalVia(a);
-  const leftMs = new Date(a.expiresAt).getTime() - Date.now();
   const waits = approvalWaitsFor(a, dir.memberById.get(a.ownerUserId ?? agent?.ownerUserId ?? "")?.name);
   const where = approvalTarget(a) ?? via.name;
   const lead = approvalLead(a)?.title;
@@ -1236,13 +1231,11 @@ function ReqRow({ approval: a, selected, onOpen }: { approval: Approval; selecte
   const live = p === "waiting" || p === "queued" || p === "running";
   const end =
     p === "waiting" ? (
-      <span className={cx("ap-li__left", leftMs <= URGENT_MS && "is-urgent")}>
-        {a.canDecide
-          ? (timeLeft(t, a.expiresAt) ?? t("approval.expired"))
-          : waits
-            ? t("approval.waitingFor", { name: waits })
-            : t("approval.waitingAdmin")}
-      </span>
+      a.canDecide ? null : (
+        <span className="ap-li__left">
+          {waits ? t("approval.waitingFor", { name: waits }) : t("approval.waitingAdmin")}
+        </span>
+      )
     ) : (
       <PhaseMark approval={a} />
     );
@@ -1293,7 +1286,6 @@ function ReqRow({ approval: a, selected, onOpen }: { approval: Approval; selecte
           </span>
         </span>
       </span>
-      {p === "waiting" && <ExpiryFuse left={Math.max(0, leftMs) / TTL_MS} color={colorOf(agent)} />}
     </button>
   );
 }
@@ -1319,7 +1311,7 @@ function RunRow({
   onToggle: () => void;
   children: ReactNode;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const deciding = useApprovalsDeciding(
     org.id,
@@ -1331,8 +1323,6 @@ function RunRow({
   const head = t("approval.run.head", { count: run.length, name, what: approvalTitle(t, first) });
   const lead = run.find((a) => always.has(a.id) && a.canDecide);
   const decider = run.find((a) => a.canDecide);
-  const deadline = cardDeadline(run) ?? first.expiresAt;
-  const leftMs = new Date(deadline).getTime() - Date.now();
   return (
     <section className="ap-run" data-burst="" aria-label={head}>
       <div className="ac-mediarow ac-mediarow--row">
@@ -1342,9 +1332,7 @@ function RunRow({
         <span className="ac-mediarow__head">
           <b className="ap-li__line">{head}</b>
         </span>
-        <span className={cx("ac-mediarow__end ap-li__left", leftMs <= URGENT_MS && "is-urgent")}>
-          {expiryText(t, { expiresAt: deadline })}
-        </span>
+        <span className="ac-mediarow__end ap-li__left">{relativeTime(t, i18n.language, first.createdAt)}</span>
       </div>
       <div className="ap-run__acts">
         <Locked when={deciding}>
@@ -1463,7 +1451,6 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
   const lead = approvalLead(a);
   const why = lead ? lead.rest : approvalWords(a);
   const pr = prLink(a);
-  const leftMs = new Date(a.expiresAt).getTime() - Date.now();
   const waits = approvalWaitsFor(a, dir.memberById.get(a.ownerUserId ?? agent?.ownerUserId ?? "")?.name);
   const facts: Fact[] = [
     {
@@ -1489,12 +1476,12 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
           key: "when",
           icon: a.canDecide ? "clock" : "person",
           label: a.canDecide ? t("approvals.review.deadline") : t("approvals.review.decides"),
+          // Until when it is valid, never the time left (ADR 0273).
           value: a.canDecide
-            ? (timeLeft(t, a.expiresAt) ?? t("approval.expired"))
+            ? whenAt(t, i18n.language, a.expiresAt)
             : waits
               ? t("approval.waitingFor", { name: waits })
               : t("approval.waitingAdmin"),
-          tone: a.canDecide && leftMs <= URGENT_MS ? "waiting" : undefined,
         }
       : {
           key: "when",

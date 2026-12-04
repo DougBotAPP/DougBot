@@ -15,7 +15,7 @@ test("the one tap approves only what the server calls routine, and the card work
   // Its rows are the web's (the same requests of one agent on one row, the first three until asked for the rest),
   // with the agent that asked and what the calls hold under each name.
   expect(source).toContain("digestRows(");
-  expect(source).toContain("(a) => approvalDetail(a, i18n.language),");
+  expect(source).toContain("(a) => approvalDetail(a, { title: approvalTitleText(t, a), service: sourceOf(a).name }),");
   expect(source).toContain("[dir.anyAgent(row.agentId)?.name, row.detail]");
   expect(source).toContain("{row.count > 1 ? `");
   expect(source).toContain(" × ");

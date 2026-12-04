@@ -4027,15 +4027,18 @@
     "lead": "{{name}}이(가) 실행 전에 사람에게 묻는 경우.",
     "always": {
       "title": "항상 묻기",
-      "text": "여기서든, 컴퓨터에서든, 앱에서든 무언가를 바꾸기 전에 묻습니다."
+      "text": "여기서든, 컴퓨터에서든, 앱에서든 무언가를 바꾸기 전에 묻습니다.",
+      "when": "항상"
     },
     "risky": {
       "title": "위험한 것만",
-      "text": "삭제, 전송, 결제 전에 묻습니다."
+      "text": "삭제, 전송, 결제 전에 묻습니다.",
+      "when": "위험할 때만"
     },
     "never": {
       "title": "묻지 않기",
-      "text": "머지, 배포, 결제, 루틴을 포함해 아무것도 묻지 않습니다."
+      "text": "머지, 배포, 결제, 루틴을 포함해 아무것도 묻지 않습니다.",
+      "when": "안 함"
     },
     "change": "묻는 시점 바꾸기",
     "now": "{{name}} 이제: {{level}}.",
@@ -4046,7 +4049,10 @@
     "edit": "변경",
     "workspaceLead": "에이전트가 실행 전에 사람에게 묻는 경우.",
     "workspaceHelp": "누군가 에이전트 페이지에서 따로 바꾸기 전까지 각 에이전트는 이 선택을 따릅니다.",
-    "ownAgents_other": "에이전트 {{count}}개는 자체 선택이 있어 바뀌지 않습니다."
+    "ownAgents_other": "에이전트 {{count}}개는 자체 선택이 있어 바뀌지 않습니다.",
+    "whenAsks": "실행 전에 묻기",
+    "likeWorkspace": "워크스페이스와 같음",
+    "whenAsksLine": "실행 전에 묻기: {{level}}"
   },
   "agentTwins": {
     "title": "다른 워크스페이스에서",
@@ -4981,7 +4987,8 @@
     "failed": "전달하지 못했어요. 에이전트의 컴퓨터가 켜져 있나요?",
     "changed": "답하는 동안 이 요청이 바뀌었어요. 아무것도 보내지 않았어요. 다시 보내 주세요.",
     "empty": "값을 입력하세요.",
-    "tooLarge": "너무 커요(최대 16KB)."
+    "tooLarge": "너무 커요(최대 16KB).",
+    "accountShort": "계정 {{username}}"
   },
   "agentSecrets": {
     "title": "비밀 정보",
@@ -5381,7 +5388,8 @@
       "notSaved": "보냈지만 Vault에는 저장하지 않았어요",
       "codeBox": "{{total}}자리 중 {{n}}번째 숫자",
       "codeShort_other": "숫자 {{count}}개를 모두 입력하세요.",
-      "codeWhere": "{{host}}에서 {{agent}}의 브라우저만 입력해요."
+      "codeWhere": "{{host}}에서 {{agent}}의 브라우저만 입력해요.",
+      "saveFor": "{{agent}}용으로 Vault에 저장"
     }
   },
   "question": {
@@ -5493,7 +5501,7 @@
     "askManyOther_other": "계속하려면 이 {{count}}개에 대한 확인이 필요해요:",
     "all": {
       "approve": "모두 승인",
-      "refuse": "모두 나중에",
+      "refuse": "모두 거절",
       "partial": "{{count}}개 중 {{mine}}개를 결정할 수 있어요. 모두 승인은 그 항목에만 적용돼요. 나머지는 {{who}}을(를) 기다려요.",
       "partialAdmin": "관리자",
       "waitingCount_other": "{{count}}개 대기 중"
@@ -5589,7 +5597,6 @@
     "refusedByYou": "내가 거절함 · {{when}}",
     "expiresIn": "{{time}} 후 만료",
     "expired": "만료됨",
-    "expiresDetail": "{{time}} 후 만료",
     "ahead": {
       "line": "앞으로 할 작업을 승인해요. {{when}}에 다시 묻지 않고 자동으로 실행돼요",
       "scheduled": "{{when}}에 예약됨",
@@ -5625,12 +5632,53 @@
         "other": "{{target}} 승인"
       },
       "github": {
-        "merge_pull_request": "{{repo}}의 PR #{{number}} 병합",
+        "merge_pull_request": "PR #{{number}} 병합",
         "pull_request_review_write": "{{repo}}의 PR #{{number}} 검토",
         "actions_run_trigger": "{{repo}}에서 {{method}} 실행",
-        "delete_repository": "저장소 {{repo}} 삭제"
+        "delete_repository": "저장소 {{repo}} 삭제",
+        "pull": {
+          "body": "PR #{{number}} 설명 업데이트",
+          "title": "PR #{{number}} 이름 변경",
+          "close": "PR #{{number}} 닫기",
+          "reopen": "PR #{{number}} 다시 열기",
+          "other": "PR #{{number}} 변경"
+        },
+        "issue": {
+          "body": "이슈 #{{number}} 설명 업데이트",
+          "title": "이슈 #{{number}} 이름 변경",
+          "close": "이슈 #{{number}} 닫기",
+          "reopen": "이슈 #{{number}} 다시 열기",
+          "other": "이슈 #{{number}} 변경"
+        },
+        "comment": "이슈 #{{number}}에 댓글 달기",
+        "createIssue": "이슈 “{{title}}” 만들기",
+        "createPull": "PR “{{title}}” 열기"
       }
-    }
+    },
+    "change": {
+      "description": "새 설명",
+      "comment": "댓글",
+      "message": "메시지",
+      "text": "텍스트"
+    },
+    "warning": {
+      "production": "프로덕션에 반영돼요",
+      "leaves": "회사 밖으로 나가요 · 되돌릴 수 없어요",
+      "leavesPersonal": "다른 사람에게 가요 · 되돌릴 수 없어요",
+      "noUndo": "되돌릴 수 없어요",
+      "revert": "revert로 되돌릴 수 있어요",
+      "unsent": "임시 보관함에 남아요: 아무것도 보내지 않아요"
+    },
+    "seeAll": "모두 보기",
+    "seeRequest": "요청 전체 보기",
+    "seeWholeText": "텍스트 전체 보기",
+    "requestDetails": "요청 세부 정보",
+    "validUntil": "{{when}}까지 유효",
+    "asksYou": "<b>{{name}}</b>이(가) 승인을 요청해요",
+    "asksAny": "<b>{{name}}</b>이(가) 승인 요청을 보냈어요",
+    "openIn": "{{service}}에서 열기",
+    "from": "{{mailbox}}에서 보냄",
+    "nextTime": "다음부터"
   },
   "home": {
     "apps": {
@@ -5909,7 +5957,8 @@
       "usageLimitReached": "<b>{{name}}</b> 님이 {{amount}} 한도에 도달했어요",
       "usageLimitRequest": "<b>{{name}}</b> 님이 {{amount}} 한도에 도달해 추가를 요청했어요",
       "usageLimitRaised": "<b>{{name}}</b> 님이 이번 달 내 한도를 올렸어요",
-      "usageLimitRefused": "<b>{{name}}</b> 님이 추가 사용 요청을 거절했어요"
+      "usageLimitRefused": "<b>{{name}}</b> 님이 추가 사용 요청을 거절했어요",
+      "approvalDoing": "“{{doing}}” 승인을 <b>{{name}}</b>이(가) 요청했어요"
     },
     "usageLimit": {
       "runs_other": "이번 달 요청 {{count}}건",
@@ -6034,7 +6083,6 @@
       "channel": "그룹"
     },
     "summary_other": "내 확인을 기다리는 요청 {{count}}개",
-    "urgent": "가장 급한 요청은 {{time}} 후 만료돼요",
     "nothing": "지금은 확인할 요청이 없어요.",
     "search": "요청 검색",
     "filters": "필터",
@@ -6056,8 +6104,6 @@
       "draft": "이메일 임시 저장을 하려고 해요",
       "other": "승인을 요청해요"
     },
-    "left": "결정까지 {{time}}",
-    "leftUrgent": "{{time}} 후 만료",
     "trait": {
       "production": "프로덕션",
       "irreversible": "되돌릴 수 없음",
@@ -6180,7 +6226,7 @@
         "readsOnly": "읽기만 합니다"
       },
       "undo": "되돌리기",
-      "deadline": "남은 시간",
+      "deadline": "유효 기한",
       "decides": "결정하는 사람",
       "state": "상태",
       "why": "{{name}}이(가) 요청하는 이유",
@@ -20112,6 +20158,10 @@
       "label": "항목 열기",
       "description": "메모리나 메시지를 전체로 열어요."
     },
+    "product_help": {
+      "label": "도움말 페이지 읽기",
+      "description": "앱에 관한 질문에 답하려고 도움말 페이지에서 DougBot의 작동 방식을 찾아봅니다."
+    },
     "remember": {
       "label": "기억하기",
       "description": "정정, 선호, 사실 등 배운 것을 저장해요."
@@ -20615,7 +20665,6 @@
     },
     "card": {
       "group": "브라우저에서 도움을 구하는 {{name}}의 요청",
-      "left": "{{time}} 남음",
       "where": "{{name}}의 브라우저에서",
       "open": "열기",
       "openHint": "{{name}}의 페이지를 실시간으로 열어요. 먼저 연 사람이 요청한 일을 하고 완료를 누르세요.",
@@ -21354,8 +21403,8 @@
       "offline": "{{time}}부터 오프라인"
     },
     "ask": {
-      "banner": "{{name}}이(가) 확인을 기다려요: “{{ask}}” · {{time}}",
-      "bannerOther": "{{name}}이(가) {{person}}님에게 물었어요: “{{ask}}” · {{time}}"
+      "banner": "{{name}}이(가) 확인을 기다려요: “{{ask}}”",
+      "bannerOther": "{{name}}이(가) {{person}}님에게 물었어요: “{{ask}}”"
     },
     "state": {
       "opening": "{{name}}의 컴퓨터를 여는 중…",

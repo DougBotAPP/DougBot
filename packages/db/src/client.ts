@@ -1716,6 +1716,18 @@ export const EXTRA_COLUMNS = [
   // Calmer defaults (ADR 0261 / PR #1841): channels reply inline by default; a run's turn thread tracks reply_in_thread.
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "reply_in_threads" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "reply_in_thread" boolean NOT NULL DEFAULT false`,
+  // Marketplace 3-way hash stamping and versioned sync (docs/adr/doug-0114-marketplace-bots-skills.md).
+  `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "version" integer NOT NULL DEFAULT 1`,
+  `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "release_hash" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "marketplace_installs" ADD COLUMN IF NOT EXISTS "version" integer NOT NULL DEFAULT 1`,
+  `ALTER TABLE "marketplace_installs" ADD COLUMN IF NOT EXISTS "release_hash" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "marketplace_installs" ADD COLUMN IF NOT EXISTS "part_hashes" jsonb`,
+  `ALTER TABLE "marketplace_installs" ADD COLUMN IF NOT EXISTS "synced_at" timestamp with time zone`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_listing_idx" ON "marketplace_installs" ("listing_id") WHERE "listing_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_agent_idx" ON "marketplace_installs" ("agent_id") WHERE "agent_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_skill_idx" ON "marketplace_installs" ("skill_id") WHERE "skill_id" IS NOT NULL`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
+  `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
