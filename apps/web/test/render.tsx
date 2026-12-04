@@ -1,3 +1,4 @@
+import { afterAll, beforeAll } from "bun:test";
 import type { ApiClient, SocketFactory } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { domWindow } from "@dougbot/ui/testing/dom";
@@ -10,7 +11,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
-import { type ReactNode, StrictMode } from "react";
+import { type ReactNode, StrictMode, useEffect } from "react";
 import { AppProviders, type AppServices } from "@/app/providers";
 import { createQueryClient } from "@/app/query-client";
 import type { RouterContext } from "@/app/router-context";
@@ -20,6 +21,7 @@ import { OrgProvider } from "@/components/org-context";
 import { loadSidebarState } from "@/components/shell-events";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
 import { createI18n, type LocaleCode, setLocale } from "@/i18n";
+import { dougMomentNow, endDougMoment } from "@/lib/doug-moments";
 import { loadSidebarWidths } from "@/lib/sidebar-width";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { createToastStore } from "@/lib/toast";
@@ -50,6 +52,22 @@ export function makeServices(
   // A query that retries by itself (an invitation that got no answer) does so at once.
   queryClient.setDefaultOptions({ queries: { retry: false, retryDelay: 0, refetchOnWindowFocus: false } });
   return { api, auth, queryClient, i18n, toasts, createSocket };
+}
+
+/**
+ * The sidebar as its rail for the tests around this call, as a person who collapsed it finds it. The stored choice and
+ * the module's copy of it are set together: toggling from what is stored alone opened the sidebar again whenever a
+ * file before had left the copy collapsed.
+ */
+export function withCollapsedSidebar() {
+  const choose = (collapsed: boolean) => {
+    // A top-level `afterAll` runs once the file's DOM is gone, its storage with it.
+    if (collapsed) globalThis.localStorage?.setItem(STORAGE_KEYS.sidebarCollapsed, "1");
+    else globalThis.localStorage?.removeItem(STORAGE_KEYS.sidebarCollapsed);
+    loadSidebarState();
+  };
+  beforeAll(() => choose(true));
+  afterAll(() => choose(false));
 }
 
 /** Lets pending promises and React updates settle. */
@@ -176,6 +194,20 @@ export async function renderPage(
 }
 
 /**
+ * A moment of the Doug still on screen (a workspace made, signing out) goes with its app, as closing the page ends it:
+ * the state is the process's, and its curtain (a `status` over everything) would open on the next test file's screens.
+ */
+function EndsMomentsWithTheApp() {
+  useEffect(
+    () => () => {
+      if (dougMomentNow()) endDougMoment();
+    },
+    [],
+  );
+  return null;
+}
+
+/**
  * Renders the real app routes (route guards, redirects) at `path`. `strict`: inside StrictMode, as development runs
  * the app (every effect twice on mounting).
  */
@@ -224,7 +256,12 @@ export async function renderApp(
       <RouterProvider router={router} />
     </AppProviders>
   );
-  const result = render(options.strict ? <StrictMode>{app}</StrictMode> : app);
+  const result = render(
+    <>
+      <EndsMomentsWithTheApp />
+      {options.strict ? <StrictMode>{app}</StrictMode> : app}
+    </>,
+  );
   await settle(6);
   return { ...result, services, router, sockets };
 }
