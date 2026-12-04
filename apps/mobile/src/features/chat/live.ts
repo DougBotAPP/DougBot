@@ -24,6 +24,7 @@ import {
   cachePinned,
   cacheReceipts,
   cacheTeamCard,
+  callKeys,
   catchUpChannel,
   consultSeeds,
   consultsIn,
@@ -244,6 +245,9 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
     // "Nova sessão" here, or the closed session's summary (docs/adr/doug-0056-conversation-sessions.md).
     case "conversation.session":
       onSessionEvent(qc, orgId, event);
+      break;
+    case "phone.call":
+      qc.setQueryData(callKeys.one(orgId, event.call.id), event.call);
       break;
     // A question to another agent went out, came back or waits on a person: the reply that asked redraws it, and its
     // thread's link says how the work stands.

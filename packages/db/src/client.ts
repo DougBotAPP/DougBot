@@ -1012,6 +1012,23 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "phone_lines" ADD COLUMN IF NOT EXISTS "engines" jsonb NOT NULL DEFAULT '["gpt-live"]'::jsonb`,
   `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "engine" text NOT NULL DEFAULT 'gpt-live'`,
   `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "credits" integer`,
+  // Native live call controls, recording and verified caller ID (docs/adr/doug-0035-phone-calls.md, addendum 2026-12-04).
+  `ALTER TABLE "phone_lines" ADD COLUMN IF NOT EXISTS "capabilities" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "from_number" text`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "name" text`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "answered_at" timestamp with time zone`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "taken_over_by" text REFERENCES "users"("id") ON DELETE SET NULL`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "taken_over_at" timestamp with time zone`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "recording_blob_key" text`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "recording_storage_config_id" uuid`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "recording_mime" text`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verified_at" timestamp with time zone`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_line_url" text`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "use_as_caller_id" boolean NOT NULL DEFAULT true`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_number" text`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_code" text`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_hook_hash" text`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_expires_at" timestamp with time zone`,
   // The Drive's folders, a file's folder and a draft's end (docs/adr/doug-0036-drive-folders.md).
   `CREATE TABLE IF NOT EXISTS "drive_folders" (
     "id" uuid PRIMARY KEY,

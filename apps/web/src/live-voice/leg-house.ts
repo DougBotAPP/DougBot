@@ -11,7 +11,7 @@ import type { LegHandlers, LiveEvent } from "./leg";
  */
 
 /** Resamples the input to the session's rate and posts 40 ms of 16-bit PCM at a time. */
-const CAPTURE_WORKLET = `
+export const CAPTURE_WORKLET = `
 class DougbotPcm extends AudioWorkletProcessor {
   constructor(options) {
     super();
@@ -47,7 +47,7 @@ registerProcessor("dougbot-pcm", DougbotPcm);
 const LEAD_S = 0.06;
 
 /** The voice's stream, played as WebRTC audio of this page (echo cancelled); the plain stream if that fails. */
-async function echoSafe(stream: MediaStream): Promise<{ stream: MediaStream; close(): void }> {
+export async function echoSafe(stream: MediaStream): Promise<{ stream: MediaStream; close(): void }> {
   const a = new RTCPeerConnection();
   const b = new RTCPeerConnection();
   const close = () => {

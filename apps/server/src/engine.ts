@@ -289,18 +289,6 @@ export function buildEngine(o: EngineOptions) {
   // The wallet a house key's service may charge (docs/adr/doug-0135-doug-wallet.md §2): only the one this server reaches
   // itself. Through DougBot's wallet relay a server never charges; the relay meters what it serves.
   const directWallet = adapters.zimMedia && adapters.zimMedia.mode !== "relay" ? adapters.zimMedia : null;
-  // Phone calls (docs/adr/doug-0035-phone-calls.md): each owner's line to their calling service.
-  const phone: PhoneDeps = {
-    db,
-    pubsub: adapters.pubsub,
-    keyWrapper: adapters.keyWrapper,
-    keyWrappers,
-    publicUrl: config.PUBLIC_URL,
-    // The house voice is paid from the same credits as Mídia (ADR doug-0011). Only where this server reaches the wallet
-    // itself: phone calls take nothing through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, "Not done").
-    media: directWallet,
-    log: o.log,
-  };
   const tuning = { kinds: config.EMBEDDINGS_KINDS, queryTimeoutMs: config.EMBEDDINGS_QUERY_TIMEOUT_MS };
   const embeddings: GatewayEmbeddings | undefined =
     o.embeddings ??
@@ -429,6 +417,23 @@ export function buildEngine(o: EngineOptions) {
     blobs: createBlobStoreResolver(storage),
     pubsub: adapters.pubsub,
     portal: agentsPortal,
+  };
+  // Phone calls (docs/adr/doug-0035-phone-calls.md): owner's custom line or the built-in house calling service.
+  const phone: PhoneDeps = {
+    db,
+    pubsub: adapters.pubsub,
+    keyWrapper: adapters.keyWrapper,
+    keyWrappers,
+    publicUrl: config.PUBLIC_URL,
+    // The house voice is paid from the same credits as Mídia (ADR doug-0011). Only where this server reaches the wallet
+    // itself: phone calls take nothing through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, "Not done").
+    media: directWallet,
+    houseLine:
+      config.PHONE_SERVICE_URL && config.PHONE_SERVICE_SECRET
+        ? { url: config.PHONE_SERVICE_URL.replace(/\/+$/, ""), token: config.PHONE_SERVICE_SECRET }
+        : null,
+    blobs: artifacts.blobs,
+    log: o.log,
   };
   const media: MediaDeps = { db, zimMedia: adapters.zimMedia ?? null, artifacts };
   // Videos agents send for the team's review (docs/adr/doug-0007-video-review.md); voice notes use the speech chain.

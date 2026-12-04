@@ -132,6 +132,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (Boolean(config.ZIM_MEDIA_URL) !== Boolean(config.ZIM_MEDIA_SECRET)) {
     throw new ConfigError(["ZIM_MEDIA_URL and ZIM_MEDIA_SECRET go together: set both or neither"]);
   }
+  if (Boolean(config.PHONE_SERVICE_URL) !== Boolean(config.PHONE_SERVICE_SECRET)) {
+    throw new ConfigError(["PHONE_SERVICE_URL and PHONE_SERVICE_SECRET go together: set both or neither"]);
+  }
   if (Boolean(config.BILLING_URL) !== Boolean(config.BILLING_LINK_SECRET)) {
     throw new ConfigError(["BILLING_URL and BILLING_LINK_SECRET go together: set both or neither"]);
   }

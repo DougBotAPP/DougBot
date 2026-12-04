@@ -4,8 +4,11 @@ import type { CalibrationApi } from "../calibration/api";
 import type {
   ConversationSession,
   PhoneCall,
+  PhoneCallerIdProfile,
   PhoneCallReadiness,
   PhoneCallRequest,
+  PhoneTakeOverResult,
+  PhoneVerifyStart,
   SessionMessages,
 } from "../conversation/types";
 import type { CrmApi } from "../crm/api";
@@ -3168,6 +3171,16 @@ export interface ApiClient {
     ready(orgId: string): Promise<PhoneCallReadiness>;
     request(orgId: string, input: PhoneCallRequest): Promise<{ call: PhoneCall; channelId: string; messageId: string }>;
     get(orgId: string, callId: string): Promise<PhoneCall>;
+    end?(orgId: string, callId: string): Promise<PhoneCall>;
+    takeOver?(
+      orgId: string,
+      callId: string,
+      input?: { mode?: "relay" | "phone"; sampleRate?: number },
+    ): Promise<PhoneTakeOverResult>;
+    recordingUrl?(orgId: string, callId: string): string;
+    callerId?(orgId: string): Promise<PhoneCallerIdProfile>;
+    verifyCallerId?(orgId: string, number: string): Promise<PhoneVerifyStart>;
+    setUseCallerId?(enabled: boolean): Promise<{ useAsCallerId: boolean }>;
     myNumber(): Promise<{ number: string | null }>;
     saveMyNumber(number: string | null): Promise<{ number: string | null }>;
   };

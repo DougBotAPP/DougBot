@@ -1,31 +1,46 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { ZimMedia } from "@dougbot/adapters";
+import { channelTopic, createMemoryBlobStore, userTopic, type ZimMedia } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
+  callerIdEligibility,
+  clearHouseLineCache,
+  createBlobStoreResolver,
   createChannel,
   createPhoneToolSource,
+  endPhoneCall,
+  handlePhoneCallEvent,
   handlePhoneCallReport,
+  handlePhoneVerifyReport,
+  myPhoneProfile,
   openDm,
   openPersonAgentDm,
+  openPhoneRelay,
   type PhoneDeps,
   phoneCallReadiness,
+  phoneCallRecording,
   phoneCallView,
   phoneLineView,
   phoneNumberOf,
+  phoneRelayWaiting,
   postPersonMessage,
   removePhoneLine,
   requestPhoneCall,
+  resolvePhoneRelayWsUrl,
   rightHandId,
   savePhoneLine,
   setPhoneEngine,
+  setUseMyCallerId,
+  startPhoneCallerIdVerification,
   type ToolContext,
+  takeOverPhoneCall,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 
-/** Phone calls (docs/adr/doug-0035-phone-calls.md): an owner's line, the Doug's `phone_call`, and the call's report. */
+/** Phone calls (docs/adr/doug-0035-phone-calls.md): house or owner line, Doug's `phone_call`, live events, takeover relay, recording & verified caller ID. */
 
 let f = undefined as unknown as Fixture;
 afterEach(async () => {
+  clearHouseLineCache();
   const open = f;
   f = undefined as unknown as Fixture;
   await open?.close();
@@ -100,6 +115,9 @@ describe("an owner's phone line", () => {
     const d = deps(fake.fetch);
     expect(await phoneLineView(d, f.owner.id, f.org.id)).toEqual({
       state: "off",
+      source: "none",
+      hasHouseLine: false,
+      capabilities: [],
       fromNumber: "",
       mine: null,
       editable: true,
@@ -117,6 +135,9 @@ describe("an owner's phone line", () => {
     const view = await savePhoneLine(d, f.owner.id, f.org.id, { url: `${URL_}/`, token: TOKEN });
     expect(view).toEqual({
       state: "ok",
+      source: "owner",
+      hasHouseLine: false,
+      capabilities: [],
       fromNumber: "+15555550199",
       mine: { url: URL_, fromNumber: "+15555550199", hint: "abcd" },
       editable: true,
@@ -130,6 +151,9 @@ describe("an owner's phone line", () => {
     const admin = await addMember(f.db, f.org.id, "admin", "Bia");
     expect(await phoneLineView(d, admin.id, f.org.id)).toEqual({
       state: "ok",
+      source: "owner",
+      hasHouseLine: false,
+      capabilities: [],
       fromNumber: "+15555550199",
       mine: null,
       editable: false,
@@ -308,7 +332,14 @@ describe("a person asks their Doug for a call (docs/adr/doug-0055-redesign-vidro
     expect(await phoneCallReadiness(d, f.owner.id, f.org.id)).toEqual({
       state: "no_line",
       canSetUp: true,
+      source: "none",
+      fromNumber: "",
       myNumber: null,
+      myNumberVerified: false,
+      useMyNumber: true,
+      canVerifyNumber: false,
+      canTakeOver: false,
+      canEndCall: false,
     });
     await expect(requestPhoneCall(d, f.owner.id, f.org.id, { target: "me" })).rejects.toThrow("line");
     await savePhoneLine(d, f.owner.id, f.org.id, { url: URL_, token: TOKEN });
@@ -415,5 +446,365 @@ describe("a person asks their Doug for a call (docs/adr/doug-0055-redesign-vidro
       }),
     ).rejects.toMatchObject({ code: "phone.no_agent" });
     expect(fake.calls).toHaveLength(0);
+  });
+});
+
+function richService(options: { capabilities?: string[]; recordingBytes?: Uint8Array; recordingMime?: string } = {}) {
+  const HOUSE_URL = "http://phone-house.internal:8080";
+  const HOUSE_TOKEN = "house-token-0123456789-wxyz";
+  const caps = options.capabilities ?? ["live", "end", "takeover_relay", "takeover_phone", "recording", "caller_id"];
+  const requests: { path: string; body: Record<string, unknown> | null }[] = [];
+  const fetch: typeof globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    const parsed = new URL(String(url));
+    const expectedToken = parsed.origin === HOUSE_URL ? HOUSE_TOKEN : TOKEN;
+    if (new Headers(init?.headers).get("authorization") !== `Bearer ${expectedToken}`) {
+      return Response.json({ error: "unauthorized" }, { status: 401 });
+    }
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
+    requests.push({ path: parsed.pathname, body });
+
+    if (parsed.pathname === "/line") {
+      return Response.json({
+        from: parsed.origin === HOUSE_URL ? "+15555550100" : "+15555550199",
+        engines: ["gpt-live", "qwen"],
+        capabilities: caps,
+      });
+    }
+    if (parsed.pathname === "/call") {
+      return Response.json({ sid: "CA-LIVE-1" });
+    }
+    if (parsed.pathname === "/call/CA-LIVE-1/end") {
+      return Response.json({ ok: true });
+    }
+    if (parsed.pathname === "/call/CA-LIVE-1/takeover") {
+      if (body?.mode === "relay") {
+        return Response.json({ wsUrl: "/call/CA-LIVE-1/stream", sampleRate: 16000, token: "relay-ephemeral-tok" });
+      }
+      return Response.json({ ok: true, to: body?.to });
+    }
+    if (parsed.pathname === "/call/CA-LIVE-1/recording") {
+      const bytes = options.recordingBytes ?? new Uint8Array([0x49, 0x44, 0x33, 0x04, 0x00, 0x01]);
+      return new Response(bytes as Uint8Array<ArrayBuffer>, {
+        status: 200,
+        headers: {
+          "content-type": options.recordingMime ?? "audio/mpeg",
+          "content-length": String(bytes.byteLength),
+        },
+      });
+    }
+    if (parsed.pathname === "/caller-id/verify") {
+      return Response.json({ code: "482910", expiresInSeconds: 600 });
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof globalThis.fetch;
+
+  return { fetch, requests, HOUSE_URL, HOUSE_TOKEN };
+}
+
+describe("plug-and-play built-in house line & tool live card", () => {
+  test("house line works without an owner line, posts a live phoneCall card from the tool, and yields to an owner line", async () => {
+    f = await setup({ rightHand: true });
+    const mock = richService();
+    const d: PhoneDeps = {
+      ...deps(mock.fetch),
+      houseLine: { url: mock.HOUSE_URL, token: mock.HOUSE_TOKEN },
+    };
+
+    const viewHouse = await phoneLineView(d, f.owner.id, f.org.id);
+    expect(viewHouse).toMatchObject({
+      state: "ok",
+      source: "house",
+      hasHouseLine: true,
+      fromNumber: "+15555550100",
+      mine: null,
+      capabilities: ["live", "end", "takeover_relay", "takeover_phone", "recording", "caller_id"],
+    });
+
+    expect(await phoneCallReadiness(d, f.owner.id, f.org.id)).toMatchObject({
+      state: "ready",
+      source: "house",
+      fromNumber: "+15555550100",
+      canVerifyNumber: true,
+      canTakeOver: true,
+      canEndCall: true,
+    });
+
+    const { ctx, dm } = await dougRun(f.owner.id);
+    const [tool] = await createPhoneToolSource(d).tools(ctx);
+    const res = await tool?.execute({ to: "+14155550199", name: "Pat", brief: "Confirmar horário." }, ctx);
+    expect(res?.isError).toBeFalsy();
+
+    const [call] = await f.db.select().from(schema.phoneCalls);
+    expect(call).toMatchObject({ lineUserId: null, fromNumber: "+15555550100", to: "+14155550199" });
+
+    // The tool posts the live `meta.phoneCall` card into the conversation immediately.
+    const msgs = await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, dm.id));
+    const card = msgs.find((m) => (m.meta as { phoneCall?: { id?: string } })?.phoneCall?.id === call?.id);
+    expect(card?.meta).toMatchObject({ phoneCall: { id: call?.id, target: "other", to: "+14155550199", name: "Pat" } });
+
+    // Saving an owner line takes precedence over the house line; removing it falls back to house.
+    const viewOwner = await savePhoneLine(d, f.owner.id, f.org.id, { url: URL_, token: TOKEN });
+    expect(viewOwner).toMatchObject({ state: "ok", source: "owner", hasHouseLine: true, fromNumber: "+15555550199" });
+    const afterRemove = await removePhoneLine(d, f.owner.id, f.org.id);
+    expect(afterRemove).toMatchObject({ state: "ok", source: "house", hasHouseLine: true, mine: null });
+  });
+});
+
+describe("live call events, end call, takeover (relay & phone), and recordings", () => {
+  test("live events stream phone.call updates, authorize end & takeover, and bridge PCM frames", async () => {
+    f = await setup({ rightHand: true });
+    const mock = richService();
+    const d = deps(mock.fetch);
+    await savePhoneLine(d, f.owner.id, f.org.id, { url: URL_, token: TOKEN });
+
+    const placed = await requestPhoneCall(d, f.owner.id, f.org.id, {
+      target: "other",
+      to: "+14155550199",
+      name: "Sam",
+      about: "Alinhar entrega",
+    });
+    const eventsUrl = String(mock.requests.find((r) => r.path === "/call")?.body?.events ?? "");
+    expect(eventsUrl).toContain(`/api/webhooks/phone-call/${placed.call.id}/`);
+    const secret = eventsUrl.split("/").slice(-2, -1)[0] as string;
+
+    const seen: unknown[] = [];
+    const unsub = await f.pubsub.subscribe(channelTopic(placed.channelId), (ev) => seen.push(ev));
+    try {
+      expect(await handlePhoneCallEvent(d, placed.call.id, "bad-secret", { type: "answered" })).toBe(false);
+      expect(
+        await handlePhoneCallEvent(d, placed.call.id, secret, {
+          type: "answered",
+          answeredAt: "2026-12-04T20:00:00.000Z",
+        }),
+      ).toBe(true);
+      expect(
+        await handlePhoneCallEvent(d, placed.call.id, secret, {
+          type: "line",
+          line: { who: "person", text: "Alô, aqui é o Sam." },
+        }),
+      ).toBe(true);
+
+      const liveView = await phoneCallView(d, f.owner.id, f.org.id, placed.call.id);
+      expect(liveView).toMatchObject({
+        status: "live",
+        answeredAt: "2026-12-04T20:00:00.000Z",
+        lines: [{ who: "person", text: "Alô, aqui é o Sam." }],
+        canEnd: true,
+        canTakeOver: true,
+      });
+
+      const member = await addMember(f.db, f.org.id, "member", "Caio");
+      await expect(endPhoneCall(d, member.id, f.org.id, placed.call.id)).rejects.toThrow();
+      await expect(takeOverPhoneCall(d, member.id, f.org.id, placed.call.id)).rejects.toThrow();
+
+      // SSRF check on relay WebSocket URL resolution.
+      expect(resolvePhoneRelayWsUrl(URL_, "/call/CA-LIVE-1/stream")).toBe(
+        "wss://ligar.example.com/call/CA-LIVE-1/stream",
+      );
+      expect(resolvePhoneRelayWsUrl(URL_, "wss://evil.example.com/stream")).toBeNull();
+      expect(resolvePhoneRelayWsUrl(URL_, "ws://169.254.169.254/latest")).toBeNull();
+
+      // In-app relay takeover + ticket & bidirectional bridge.
+      const relayRes = await takeOverPhoneCall(d, f.owner.id, f.org.id, placed.call.id);
+      expect(relayRes).toMatchObject({
+        transport: "relay",
+        path: "/api/phone-calls/relay",
+        sampleRate: 16000,
+        call: { status: "taken_over", takenOverBy: f.owner.id },
+      });
+      if (relayRes.transport !== "relay") throw new Error("expected relay transport");
+      expect(phoneRelayWaiting(relayRes.ticket)).toBe(true);
+
+      const toClient: (string | Uint8Array)[] = [];
+      const toUpstream: (string | Uint8Array)[] = [];
+      let upstreamOpen = false;
+      const session = openPhoneRelay(
+        relayRes.ticket,
+        {
+          text: (txt) => toClient.push(txt),
+          binary: (pcm) => toClient.push(pcm),
+          close: () => {},
+        },
+        {
+          openSocket: (url, token, cb) => {
+            expect(url).toBe("wss://ligar.example.com/call/CA-LIVE-1/stream");
+            expect(token).toBe("relay-ephemeral-tok");
+            setTimeout(() => {
+              upstreamOpen = true;
+              cb.open();
+              cb.text(JSON.stringify({ type: "ready" }));
+              cb.binary(new Uint8Array([1, 2, 3, 4]));
+            }, 0);
+            return {
+              send: (data) => toUpstream.push(data),
+              close: () => {},
+            };
+          },
+        },
+      );
+      expect(session).not.toBeNull();
+      expect(phoneRelayWaiting(relayRes.ticket)).toBe(false);
+      // Buffered before upstream opens, flushed on open.
+      session?.message(new Uint8Array([9, 8]));
+      await new Promise((r) => setTimeout(r, 15));
+      expect(upstreamOpen).toBe(true);
+      session?.message(JSON.stringify({ type: "mute" }));
+      expect(toUpstream).toHaveLength(2);
+      expect(toClient).toHaveLength(2);
+      session?.close();
+
+      // Phone bridge takeover requires the user's kept number first, then bridges cleanly.
+      await expect(takeOverPhoneCall(d, f.owner.id, f.org.id, placed.call.id, { mode: "phone" })).rejects.toMatchObject(
+        {
+          code: "phone.number_needed",
+        },
+      );
+      const phoneBridge = await requestPhoneCall(d, f.owner.id, f.org.id, { target: "me", to: "+5511999990101" });
+      const bridgeRes = await takeOverPhoneCall(d, f.owner.id, f.org.id, phoneBridge.call.id, { mode: "phone" });
+      expect(bridgeRes).toMatchObject({ transport: "phone", to: "+5511999990101", call: { status: "taken_over" } });
+
+      // Ending a live call transitions to wrapping_up and refuses subsequent takeover once ended.
+      const wrapping = await endPhoneCall(d, f.owner.id, f.org.id, placed.call.id);
+      expect(wrapping).toMatchObject({ status: "wrapping_up" });
+
+      const reportUrl = String(mock.requests.find((r) => r.path === "/call")?.body?.report ?? "");
+      const reportSecret = reportUrl.split("/").at(-1) as string;
+      await handlePhoneCallReport(d, placed.call.id, reportSecret, {
+        status: "ended",
+        seconds: 40,
+        lines: [{ who: "person", text: "Combinado!" }],
+      });
+      await expect(takeOverPhoneCall(d, f.owner.id, f.org.id, placed.call.id)).rejects.toMatchObject({
+        code: "phone.call_ended",
+      });
+      expect(await handlePhoneCallEvent(d, placed.call.id, secret, { type: "wrapping_up" })).toBe(false);
+      expect(seen.some((e) => (e as { type?: string }).type === "phone.call")).toBe(true);
+    } finally {
+      await unsub();
+    }
+  });
+
+  test("takeover without capability refuses with phone.takeover_unsupported; recording downloads into org blob store with SSRF check", async () => {
+    f = await setup({ rightHand: true });
+    const audioBytes = new Uint8Array([0x49, 0x44, 0x33, 0x04, 0xaa, 0xbb]);
+    const mockNoCap = richService({ capabilities: ["recording"], recordingBytes: audioBytes });
+    const blobs = createBlobStoreResolver({
+      db: f.db,
+      keyWrappers: [f.keyWrapper],
+      platform: createMemoryBlobStore(),
+    });
+    const d: PhoneDeps = { ...deps(mockNoCap.fetch), blobs };
+    await savePhoneLine(d, f.owner.id, f.org.id, { url: URL_, token: TOKEN });
+
+    const placed = await requestPhoneCall(d, f.owner.id, f.org.id, {
+      target: "other",
+      to: "+14155550199",
+      about: "Teste de gravação",
+    });
+    await expect(takeOverPhoneCall(d, f.owner.id, f.org.id, placed.call.id)).rejects.toMatchObject({
+      code: "phone.takeover_unsupported",
+    });
+
+    const reportUrl = String(mockNoCap.requests.find((r) => r.path === "/call")?.body?.report ?? "");
+    const secret = reportUrl.split("/").at(-1) as string;
+
+    // Cross-host recording path is safely skipped without breaking call completion.
+    const placedBadRec = await requestPhoneCall(d, f.owner.id, f.org.id, {
+      target: "other",
+      to: "+14155550198",
+      about: "Caminho inválido",
+    });
+    const secretBad = String(mockNoCap.requests.filter((r) => r.path === "/call")[1]?.body?.report ?? "")
+      .split("/")
+      .at(-1) as string;
+    expect(
+      await handlePhoneCallReport(d, placedBadRec.call.id, secretBad, {
+        status: "ended",
+        seconds: 15,
+        lines: [{ who: "person", text: "Alô" }],
+        recording: { path: "//evil.example/leak.mp3" },
+      }),
+    ).toBe(true);
+    expect((await phoneCallView(d, f.owner.id, f.org.id, placedBadRec.call.id)).hasRecording).toBe(false);
+
+    // Valid recording stores bytes and streams to authorized org members only.
+    expect(
+      await handlePhoneCallReport(d, placed.call.id, secret, {
+        status: "ended",
+        seconds: 25,
+        lines: [{ who: "person", text: "Obrigado" }],
+        recording: { path: "/call/CA-LIVE-1/recording" },
+      }),
+    ).toBe(true);
+    expect((await phoneCallView(d, f.owner.id, f.org.id, placed.call.id)).hasRecording).toBe(true);
+    const rec = await phoneCallRecording(d, f.owner.id, f.org.id, placed.call.id);
+    expect(rec.contentType).toBe("audio/mpeg");
+    expect(Array.from(rec.bytes)).toEqual(Array.from(audioBytes));
+
+    const outsider = await addMember(f.db, f.org.id, "member", "Dan");
+    await expect(phoneCallRecording(d, outsider.id, f.org.id, placed.call.id)).rejects.toThrow();
+  });
+});
+
+describe("verified outbound caller ID and Brazil (+55) fallback", () => {
+  test("verifies user number once, emits user event, and sends `from` only on eligible destinations", async () => {
+    f = await setup({ rightHand: true });
+    const mock = richService();
+    const d: PhoneDeps = {
+      ...deps(mock.fetch),
+      houseLine: { url: mock.HOUSE_URL, token: mock.HOUSE_TOKEN },
+    };
+
+    expect(callerIdEligibility("+14155550101", "+14155550199")).toEqual({ allowed: true, reason: "ok" });
+    expect(callerIdEligibility("+14155550101", "+14155550101")).toEqual({ allowed: false, reason: "same_number" });
+    expect(callerIdEligibility("+14155550101", "+5511999998888")).toEqual({ allowed: false, reason: "brazil_blocked" });
+
+    const started = await startPhoneCallerIdVerification(d, f.owner.id, f.org.id, "+1 (415) 555-0101");
+    expect(started.number).toBe("+14155550101");
+    expect(started.code).toBe("482910");
+    expect(await myPhoneProfile(d, f.owner.id, f.org.id)).toMatchObject({
+      number: "+14155550101",
+      verified: false,
+      pending: { number: "+14155550101", code: "482910" },
+    });
+
+    const verifyHook = String(mock.requests.find((r) => r.path === "/caller-id/verify")?.body?.report ?? "");
+    const verifySecret = verifyHook.split("/").at(-1) as string;
+
+    const userEvents: unknown[] = [];
+    const unsub = await f.pubsub.subscribe(userTopic(f.org.id, f.owner.id), (ev) => userEvents.push(ev));
+    try {
+      expect(await handlePhoneVerifyReport(d, f.owner.id, "wrong-secret", { status: "verified" })).toBe(false);
+      expect(await handlePhoneVerifyReport(d, f.owner.id, verifySecret, { status: "verified" })).toBe(true);
+      expect(userEvents).toContainEqual({ type: "phone.caller_id", number: "+14155550101", verified: true });
+
+      expect(await myPhoneProfile(d, f.owner.id, f.org.id)).toEqual({
+        number: "+14155550101",
+        verified: true,
+        useAsCallerId: true,
+        pending: null,
+      });
+
+      // US outbound call to someone else gets the verified caller ID.
+      await requestPhoneCall(d, f.owner.id, f.org.id, { target: "other", to: "+14155550199", about: "Agendar" });
+      // Brazil (+55) call omits caller ID and goes out from the calling line's number.
+      await requestPhoneCall(d, f.owner.id, f.org.id, { target: "other", to: "+5511999998888", about: "Brasil" });
+      // Calling the user's own number omits caller ID (would be calling self from self).
+      await requestPhoneCall(d, f.owner.id, f.org.id, { target: "me", about: "Resumo" });
+      // Disabling caller ID omits `from` even on US numbers.
+      await setUseMyCallerId(d, f.owner.id, false);
+      await requestPhoneCall(d, f.owner.id, f.org.id, { target: "other", to: "+14155550198", about: "Sem caller ID" });
+
+      const dialed = mock.requests.filter((r) => r.path === "/call").map((r) => r.body);
+      expect(dialed[0]).toMatchObject({ to: "+14155550199", from: "+14155550101" });
+      expect(dialed[1]).toMatchObject({ to: "+5511999998888" });
+      expect(dialed[1]?.from).toBeUndefined();
+      expect(dialed[2]).toMatchObject({ to: "+14155550101" });
+      expect(dialed[2]?.from).toBeUndefined();
+      expect(dialed[3]).toMatchObject({ to: "+14155550198" });
+      expect(dialed[3]?.from).toBeUndefined();
+    } finally {
+      await unsub();
+    }
   });
 });

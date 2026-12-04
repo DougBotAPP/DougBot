@@ -943,6 +943,20 @@ export const envVars = {
       "Runs DougBot's wallet relay at `/api/wallet-relay/v1` for other installations (docs/adr/doug-0135-doug-wallet.md), with this server's `ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET` and house keys: DougBot's own servers. `on` without the wallet service serves nothing.",
     section: "Connectors",
   },
+  PHONE_SERVICE_URL: {
+    schema: z.url({ protocol: /^https?$/ }).optional(),
+    description:
+      "Address of the server's built-in calling service, optional (docs/adr/doug-0035-phone-calls.md): when set with `PHONE_SERVICE_SECRET`, workspaces can place phone calls immediately without any owner connecting their own line. An owner's own line in `phone_lines` still wins when set. Unset (default): only workspaces whose owner connected a calling service can place phone calls.",
+    section: "Connectors",
+    example: "https://phone.example.com",
+  },
+  PHONE_SERVICE_SECRET: {
+    schema: z.string().min(16, "must be at least 16 characters").optional(),
+    description:
+      "Bearer token for the built-in calling service (`PHONE_SERVICE_URL`). Goes with `PHONE_SERVICE_URL`; it never leaves this server.",
+    section: "Connectors",
+    secret: true,
+  },
   DOUG_TEAM_TEXTS: {
     schema: z.string().min(1).optional(),
     description:
