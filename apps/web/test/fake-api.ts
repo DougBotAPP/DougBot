@@ -144,6 +144,7 @@ import { createFakeDatabases, type FakeDatabases } from "./fakes/databases";
 import { createFakeDevices, type FakeDevices } from "./fakes/devices";
 import { createFakeKanban, type FakeKanban } from "./fakes/kanban";
 import { createFakeLive, type FakeLive } from "./fakes/live";
+import { createFakeLocalApps, type FakeLocalApps } from "./fakes/local-apps";
 import { createFakeMachines, type FakeMachines } from "./fakes/machines";
 import { createFakeMail, type FakeMail } from "./fakes/mail";
 import { createFakeMarketplace, type FakeMarketplace } from "./fakes/marketplace";
@@ -1387,6 +1388,7 @@ type FakedParts =
   | "threads"
   | "missions"
   | "marketplace"
+  | "localApps"
   | "dashboards"
   | "kanban"
   | "crm"
@@ -1947,6 +1949,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         socialProviders: { google: false, github: true },
         signupOpen: true,
         firstRun: false,
+        localApps: false,
         ...state.authConfig,
       }),
       signInOptions: async (input, humanCheck) => {
@@ -4803,6 +4806,7 @@ export const fakeKanbanOf = new WeakMap<ApiClient, FakeKanban>();
 export const fakeCrmOf = new WeakMap<ApiClient, FakeCrm>();
 /** The Marketplace fake (docs/adr/doug-0114-marketplace-bots-skills.md) behind each `createFakeApi` client. */
 export const fakeMarketplaceOf = new WeakMap<ApiClient, FakeMarketplace>();
+export const fakeLocalAppsOf = new WeakMap<ApiClient, FakeLocalApps>();
 /** The approval portal behind a fake client (ADR 9001): its cards, posts and sends. */
 export const fakePortalOf = new WeakMap<ApiClient, FakePortal>();
 
@@ -4908,6 +4912,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     () => state.agents,
     skills,
   );
+  const localApps = createFakeLocalApps(ctx, (method, ...args) => state.calls.push({ method, args }), artifacts);
   const client: ApiClient = {
     ...http,
     apps: apps.client,
@@ -4927,6 +4932,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     threads,
     missions: createFakeMissions(ctx, (method, ...args) => state.calls.push({ method, args })),
     marketplace: marketplace.client,
+    localApps: localApps.client,
     skills,
     access,
     // Someone else's personal server comes with the agents that hold it, as the backend lists it with `others`.
@@ -5233,6 +5239,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   fakeKanbanOf.set(client, kanban);
   fakeCrmOf.set(client, crm);
   fakeMarketplaceOf.set(client, marketplace);
+  fakeLocalAppsOf.set(client, localApps);
   fakePortalOf.set(client, portal);
   fakeLiveOf.set(client, live);
   fakeBrowserOf.set(client, browser);

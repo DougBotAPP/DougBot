@@ -65,6 +65,8 @@ import {
   versionDoc,
 } from "./live/preview";
 import { docOf, liveDocMeta, loadStored, toB64 } from "./live/store";
+import { syncLocalAppFromArtifact } from "./local-apps/sync";
+import { validateUses } from "./local-apps/types";
 import { cachedPicture, isRasterPicture, makePicture, type PictureSize, picturesRedraw } from "./picture";
 import { archiveReviewsForRemovedArtifacts, reopenReviewsForRestoredArtifacts } from "./review-files";
 
@@ -177,12 +179,12 @@ export type ArtifactContent =
   | { kind: "table"; columns: string[]; rows: string[][] }
   | { kind: "diff"; files: { path: string; patch: string }[] }
   | { kind: "diagram"; mermaid: string }
-  | { kind: "html"; html: string }
+  | { kind: "html"; html: string; uses?: string[] }
   /**
    * A live block (ADR 0113): parts the apps draw (`spec`), or, when no part can show it, the agent's own page (`html`),
    * which runs only when a person asks. Exactly one of the two.
    */
-  | { kind: "block"; spec?: BlockSpec; html?: string; subtitle?: string }
+  | { kind: "block"; spec?: BlockSpec; html?: string; subtitle?: string; uses?: string[] }
   | { kind: "poll"; question: string; options: string[]; multiple: boolean }
   | { kind: "choices"; questions: ChoiceQuestion[] }
   | FileContent
@@ -371,7 +373,8 @@ export function validateContent(raw: unknown): TextContent {
     case "html": {
       if (typeof c.html !== "string") throw new ValidationError("html needs html");
       if (bytes(c.html) > ARTIFACT_LIMITS.htmlBytes) throw tooBig("html page");
-      return { kind: "html", html: c.html };
+      const uses = validateUses(c.uses);
+      return uses.length > 0 ? { kind: "html", html: c.html, uses } : { kind: "html", html: c.html };
     }
     case "block": {
       const subtitle = typeof c.subtitle === "string" ? c.subtitle.trim().slice(0, 120) : "";
@@ -393,7 +396,8 @@ export function validateContent(raw: unknown): TextContent {
       }
       if (typeof c.html !== "string" || !c.html.trim()) throw new ValidationError("a block needs a spec or html");
       if (bytes(c.html) > ARTIFACT_LIMITS.blockBytes) throw tooBig("block");
-      return { kind: "block", html: c.html, ...more };
+      const uses = validateUses(c.uses);
+      return { kind: "block", html: c.html, ...more, ...(uses.length > 0 ? { uses } : {}) };
     }
     case "poll": {
       const options = Array.isArray(c.options) ? c.options.map((o) => String(o).trim()).filter(Boolean) : [];
@@ -486,11 +490,21 @@ function documentMarkdown(c: Record<string, unknown>): string {
 function encode(content: TextContent): { body: Uint8Array; contentType: string } {
   const text = (s: string, contentType: string) => ({ body: new TextEncoder().encode(s), contentType });
   switch (content.kind) {
-    case "html":
-      return text(content.html, "text/html; charset=utf-8");
+    case "html": {
+      const html =
+        content.uses?.length && !/dougbot-uses/i.test(content.html)
+          ? `<!-- dougbot-uses:${JSON.stringify(content.uses)} -->\n${content.html}`
+          : content.html;
+      return text(html, "text/html; charset=utf-8");
+    }
     case "block":
       return text(
-        JSON.stringify({ spec: content.spec, html: content.html, subtitle: content.subtitle }),
+        JSON.stringify({
+          spec: content.spec,
+          html: content.html,
+          subtitle: content.subtitle,
+          ...(content.uses?.length ? { uses: content.uses } : {}),
+        }),
         "application/json",
       );
     case "poll":
@@ -515,7 +529,7 @@ function decode(kind: Exclude<ArtifactKind, "file" | LiveArtifactKind>, body: Ui
     case "html":
       return { kind, html: s };
     case "block":
-      return { kind, ...(JSON.parse(s) as { spec?: BlockSpec; html?: string; subtitle?: string }) };
+      return { kind, ...(JSON.parse(s) as { spec?: BlockSpec; html?: string; subtitle?: string; uses?: string[] }) };
     case "poll":
       return { kind, ...(JSON.parse(s) as { question: string; options: string[]; multiple: boolean }) };
     case "choices":
@@ -1623,6 +1637,7 @@ export async function updateArtifact(
     note: input.note,
     title: input.title,
   });
+  await syncLocalAppFromArtifact(deps.db, deps.pubsub, orgId, artifactId, version, content).catch(() => {});
   return detail(artifact, version, content);
 }
 

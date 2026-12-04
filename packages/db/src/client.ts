@@ -1728,6 +1728,53 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_skill_idx" ON "marketplace_installs" ("skill_id") WHERE "skill_id" IS NOT NULL`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
   `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
+  // Installable Mini-Apps (docs/adr/doug-0133-mini-apps.md, adapted from OpenMausBot)
+  `CREATE TABLE IF NOT EXISTS "local_apps" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "id" text NOT NULL,
+    "name" text NOT NULL,
+    "icon" text,
+    "agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL,
+    "channel_id" uuid,
+    "thread_id" uuid,
+    "artifact_id" uuid REFERENCES "artifacts"("id") ON DELETE SET NULL,
+    "owner_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "sample" boolean NOT NULL DEFAULT false,
+    "pinned_rev" integer,
+    "manifest" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("org_id", "id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "local_apps_org_updated_idx" ON "local_apps" ("org_id", "updated_at")`,
+  `CREATE INDEX IF NOT EXISTS "local_apps_org_artifact_idx" ON "local_apps" ("org_id", "artifact_id")`,
+  `CREATE TABLE IF NOT EXISTS "local_app_versions" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "app_id" text NOT NULL,
+    "rev" integer NOT NULL,
+    "html" text NOT NULL,
+    "source_version" integer,
+    "uses" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("org_id", "app_id", "rev"),
+    FOREIGN KEY ("org_id", "app_id") REFERENCES "local_apps"("org_id", "id") ON DELETE CASCADE
+  )`,
+  `CREATE TABLE IF NOT EXISTS "local_app_removed_starters" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "starter_id" text NOT NULL,
+    "removed_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("org_id", "starter_id")
+  )`,
+  `CREATE TABLE IF NOT EXISTS "local_app_states" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "app_id" text NOT NULL,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "key" text NOT NULL,
+    "value" jsonb NOT NULL,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("org_id", "app_id", "user_id", "key"),
+    FOREIGN KEY ("org_id", "app_id") REFERENCES "local_apps"("org_id", "id") ON DELETE CASCADE
+  )`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
