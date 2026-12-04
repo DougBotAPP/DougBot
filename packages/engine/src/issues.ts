@@ -2295,6 +2295,7 @@ export async function openTasksBrief(
         criteria: issues.criteria,
         project: issueProjects.name,
         conversationChannelId: issues.conversationChannelId,
+        queuePosition: schema.issueAssignees.queuePosition,
       })
       .from(issues)
       // Its own row of each task: the agent's place in that task's queue (ADR doug-0022).
@@ -2307,7 +2308,15 @@ export async function openTasksBrief(
       // Its queue's order (ADR doug-0022): the team's priority, which an administrator may have moved.
       .orderBy(...queueOrder())
       .limit(OPEN_TASKS_SHOWN);
-  const [rows, reviewing] = await Promise.all([readByStatuses(CREATION_ISSUE_STATUSES), readByStatuses(["in_review"])]);
+  // The open tasks and the ones in review, each list cut on its own, in one statement: it is read before the model
+  // call on every run (packages/engine/test/budget-queries). A union keeps no order, so each list is sorted back
+  // here by the same queue order.
+  const both = await readByStatuses(CREATION_ISSUE_STATUSES).unionAll(readByStatuses(["in_review"]));
+  const inQueueOrder = (a: (typeof both)[number], b: (typeof both)[number]) =>
+    (a.queuePosition ?? Number.POSITIVE_INFINITY) - (b.queuePosition ?? Number.POSITIVE_INFINITY) ||
+    a.number - b.number;
+  const rows = both.filter((r) => r.status !== "in_review").sort(inQueueOrder);
+  const reviewing = both.filter((r) => r.status === "in_review").sort(inQueueOrder);
   if (rows.length === 0 && reviewing.length === 0) return null;
   // Another session of the agent already on a task, in a conversation other than this one (an agent put on a portal
   // card works in the card's own conversation while its person writes to it in a channel).
